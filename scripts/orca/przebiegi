@@ -8,7 +8,9 @@ Usage:
   przebiegi archive [--hours 24] [--yes]                mark finished runs older than N hours
                                                         archived (dry run without --yes)
 
-Run records live in .ai/orca/runs/<id>.json (git-ignored) in the clone that runs the engine.
+Run records live in one registry per host, ~/.local/state/homelab/orca-runs/<id>.json (env
+ORCA_RUNS_DIR), shared by every clone and automation (HOM-659). Scripts read it through
+scripts/orca/rejestr.py, which also works over HTTP from CT 103.
 The field names match Cezar's /api/v1/runs, so `status`, `workflow`, `costUsd`, `tokensUsed`,
 `steps`, `graphState.taken` and `archived` mean what they meant there.
 """

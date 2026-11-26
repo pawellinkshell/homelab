@@ -28,9 +28,10 @@ Node types and their ports (an unwired port ends the run `failed`, as in Cezar):
   github.wait-ci timeoutMs      -> green | red | timeout | failed
   end     status success|failed
 
-Run record: `.ai/orca/runs/<id>.json` with the field names Cezar's API used (`status`,
-`workflow`, `costUsd`, `tokensUsed`, `steps`, `graphState.taken`, `archived`), so consumers
-(pr-review, automerge, ledger, cost reports) change their source, not their parsing.
+Run record: `~/.local/state/homelab/orca-runs/<id>.json` (`ORCA_RUNS_DIR`, HOM-659) with the
+field names Cezar's API used (`status`, `workflow`, `costUsd`, `tokensUsed`, `steps`,
+`graphState.taken`, `archived`), so consumers (pr-review, automerge, ledger, cost reports)
+change their source, not their parsing.
 """
 import datetime
 import fnmatch
@@ -45,7 +46,9 @@ import time
 import uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-RUNS_DIR = os.environ.get("ORCA_RUNS_DIR") or os.path.join(ROOT, ".ai", "orca", "runs")
+# HOM-659: one registry for every engine on the host (session clones, automations, the
+# orca-rejestr server), outside any clone; scripts/orca/rejestr.py reads the same default.
+RUNS_DIR = os.path.expanduser(os.environ.get("ORCA_RUNS_DIR") or "~/.local/state/homelab/orca-runs")
 WORKFLOWS_DIR = os.path.join(ROOT, ".ai", "orca", "workflows")
 OUTPUT_LIMIT = 20000
 FAIL_PORTS = ("failed", "fail", "exhausted", "reject", "red", "timeout", "conflict")

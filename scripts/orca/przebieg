@@ -10,7 +10,7 @@ Usage:
   przebieg validate NAME|PATH...     parse and check workflow files, run nothing
 
 --issue reads the issue text from Linear (scripts/agent/linear get); --pr builds the task from
-the PR. --here runs in the current checkout instead of a new worktree (tests, probes).
+the PR; with --task as well, that text is the task and --issue/--pr only tag the run. --here runs in the current checkout instead of a new worktree (tests, probes).
 Exit: 0 run done, 1 run failed, 2 bad usage or invalid workflow, 3 run left waiting (detached).
 """
 import argparse
@@ -66,13 +66,15 @@ def cmd_start(a):
     path = workflow_path(a.workflow)
     wf = silnik.load_workflow(path)
     task, title = a.task or "", a.title
-    if a.issue:
+    if a.task:
+        pass  # HOM-659: a script (pr-review, higiena) writes its own task; --issue/--pr only tag the run
+    elif a.issue:
         task, t = issue_task(a.issue)
         title = title or t
     elif a.pr:
         task, t = pr_task(a.pr)
         title = title or t
-    elif not a.task:
+    else:
         raise silnik.WorkflowError("give --issue, --pr or --task")
     run = silnik.new_run(wf, path, task, title, issue=a.issue, pr=a.pr, base=a.base,
                          source=a.source)
