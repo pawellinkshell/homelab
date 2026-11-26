@@ -38,9 +38,12 @@ Workflow leżą w [`.ai/orca/workflows/`](../../.ai/orca/workflows/). Format to 
 python3 scripts/orca/przebieg start --workflow proba --task "Dry-Verdict: pass"
 python3 scripts/orca/przebieg start --workflow proba --task "Dry-Verdict: fail" --detach
 python3 scripts/orca/przebieg start --workflow pr-review --pr 123 --detach
+python3 scripts/orca/przebieg start --workflow homelab-pr --issue HOM-<n> --detach
 python3 scripts/orca/przebiegi runs
 python3 scripts/orca/przebiegi show <id>
 ```
+
+Przebieg `homelab-pr` dla zadania z Lineara kończy się PR i komentarzem w tym zadaniu.
 
 Każdy przebieg dostaje własny worktree: w Orca (widać go w panelu bocznym), a bez Orca `git worktree add` w `.ai/orca/worktrees/`. Kroki agentów działają w terminalach Orca, więc można je oglądać na żywo. Rekord przebiegu zapisuje się w `.ai/orca/runs/<id>.json` (poza gitem).
 
