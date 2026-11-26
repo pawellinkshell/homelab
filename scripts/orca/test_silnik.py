@@ -163,7 +163,7 @@ class NodesTest(Base):
 
     def test_check_sees_run_env(self):
         wf = graph([START, {"id": "c", "type": "check",
-                            "command": "[ \"$ORCA_BASE\" = main ] && [ -n \"$ORCA_RUN_ID\" ] && [ \"$CEZ_BASE\" = main ]"},
+                            "command": "[ \"$ORCA_BASE\" = main ] && [ -n \"$ORCA_RUN_ID\" ] && [ \"$CEZ_BASE\" = origin/main ]"},
                     OK, FAILED],
                    [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"},
                     {"from": "c.fail", "to": "failed"}])

@@ -76,7 +76,7 @@ nodes:
     name: Repo checks
     # --require-changes: no changes vs base = task not done (HOM-53).
     type: check
-    command: python3 scripts/checks/run_checks.py --require-changes
+    command: python3 scripts/checks/run_checks.py --require-changes --base "origin/$ORCA_BASE"
   - id: check-rounds
     name: Check fix rounds
     type: loop
