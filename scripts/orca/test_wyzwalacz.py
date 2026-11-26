@@ -125,7 +125,7 @@ class PrReview(Base):
         self.assertEqual(len(self.started), 2, "a new head gets a new review")
 
     def test_tylko_limits_to_one_pr(self):
-        wz.cykl("pr-review", cfg=CFG, tylko="12", sources={
+        wz.cykl("pr-review", cfg=CFG, tylko="#12", sources={
             "prs": lambda: [pr(11), pr(12), pr(121)], "runs": lambda: [],
             "rollup": lambda sha: "SUCCESS", "klasa": lambda n: "A", "start": self.fake_start()})
         self.assertEqual(self.started, [("pr-review", "--pr", "12")])

@@ -339,7 +339,8 @@ def cykl(rodzaj, proba=False, cfg=None, now=None, sources=None, tylko=None):
         else:
             raise ValueError("unknown kind %r" % rodzaj)
         if tylko:
-            todo = [t for t in todo if str(tylko) in t[2]]
+            only = str(tylko).lstrip("#")
+            todo = [t for t in todo if only in t[2]]
         if not todo:
             lines.append("%s: nothing to do" % rodzaj)
         for key, wf, args in todo[:max_startow]:
