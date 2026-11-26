@@ -262,6 +262,26 @@ class GateTest(Base):
         self.assertEqual(silnik.load_run(eng.run["id"])["gate"]["decision"], "approve")
 
 
+class StartTaskTest(Base):
+    """HOM-659: pr-review and higiena write their own task; --pr/--issue then only tag the run."""
+
+    def test_task_with_pr_keeps_task(self):
+        przebieg = load_cli("przebieg")
+        przebieg.pr_task = lambda pr: self.fail("pr_task must not run when --task is given")
+        wf = os.path.join(self.tmp.name, "wf.yaml")
+        with open(wf, "w") as f:
+            json.dump(graph([START, OK], [{"from": "start", "to": "ok"}]), f)
+        old = os.getcwd()
+        os.chdir(self.repo)
+        try:
+            self.assertEqual(przebieg.main(["start", "--workflow", wf, "--pr", "7",
+                                            "--task", "PR: #7\nHead: abc", "--here"]), 0)
+        finally:
+            os.chdir(old)
+        run = silnik.list_runs()[0]
+        self.assertEqual((run["pr"], run["task"]), (7, "PR: #7\nHead: abc"))
+
+
 class ReviewFixesTest(Base):
     """Findings of Cezar pr-review e7af245b on PR #702 (C1, V8 and notes)."""
 

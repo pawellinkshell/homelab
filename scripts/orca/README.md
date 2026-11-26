@@ -45,7 +45,7 @@ python3 scripts/orca/przebiegi show <id>
 
 Przebieg `homelab-pr` dla zadania z Lineara kończy się PR i komentarzem w tym zadaniu.
 
-Każdy przebieg dostaje własny worktree: w Orca (widać go w panelu bocznym), a bez Orca `git worktree add` w `.ai/orca/worktrees/`. Kroki agentów działają w terminalach Orca, więc można je oglądać na żywo. Rekord przebiegu zapisuje się w `.ai/orca/runs/<id>.json` (poza gitem).
+Każdy przebieg dostaje własny worktree: w Orca (widać go w panelu bocznym), a bez Orca `git worktree add` w `.ai/orca/worktrees/`. Kroki agentów działają w terminalach Orca, więc można je oglądać na żywo. Rekord przebiegu zapisuje się w jednym rejestrze na hosta, `~/.local/state/homelab/orca-runs/<id>.json` (zmienna `ORCA_RUNS_DIR`), wspólnym dla wszystkich klonów, automatyzacji i serwera rejestru ([HOM-659](https://linear.app/pawel-linkshell-homelab/issue/HOM-659)). Skrypty czytają go przez `scripts/orca/rejestr.py`: w CT 104 z katalogu, gdzie indziej (CT 103) przez HTTP.
 
 Z `--detach` sam silnik też działa w terminalu Orca (`przebieg resume <id>`). Tak trzeba uruchamiać przebiegi z bramką: przebiegi i bramki orkiestracji Orca przyjmuje tylko od procesu w terminalu Orca.
 
