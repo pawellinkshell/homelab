@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""raport: Linear report at the end of a homelab-pr run on Orca (HOM-71 port, HOM-657).
+
+A `check` step runs this; there is no agent step in between (Cezar needed one because only agent
+steps had the tracker capability). The text and the status change are fixed here (WF-03), and the
+Linear writes go through `orca linear` on the Orca server, which holds the key.
+
+    raport ok      comment „PR gotowy, CI zielone” + status In Review
+    raport blad    comment „przebieg nieudany, krok X”; status unchanged
+
+The run comes from $ORCA_RUN_FILE, the issue from the run (`issue`). A run without an issue
+(started with --task) has nothing to report: exit 0.
+
+Idempotent (WF-07, policy clean-agent: read state before retrying a write): each comment carries
+`<!-- orca-raport run=<id> wynik=<ok|blad> -->`; before writing, the issue's comments are read
+and an existing marker means the comment is already there. A write whose answer is lost is read
+back the same way, never sent twice blindly.
+
+Exit: 0 reported (or nothing to report), 1 a write failed or its result is unknown.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+TARGET_STATUS = "In Review"
+MAX_MATRIX = 20000
+
+
+def orca(*args, stdin=None):
+    """`orca linear ... --json` → (ok, parsed JSON or raw text)."""
+    binary = os.environ.get("ORCA_BIN") or shutil.which("orca") or "orca"
+    try:
+        p = subprocess.run([binary, "linear", *args, "--json"], input=stdin, capture_output=True,
+                           text=True, timeout=90)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+    try:
+        data = json.loads(p.stdout)
+    except ValueError:
+        data = (p.stdout + p.stderr).strip()
+    ok = p.returncode == 0 and not (isinstance(data, dict) and data.get("ok") is False)
+    return ok, data
+
+
+def marker(run_id, wynik):
+    return "<!-- orca-raport run=%s wynik=%s -->" % (run_id, wynik)
+
+
+def comments(issue):
+    ok, data = orca("issue", issue, "--comments")
+    if not ok or not isinstance(data, dict):
+        return None
+    return [c.get("body") or "" for c in ((data.get("result") or {}).get("comments") or [])]
+
+
+def status_of(issue):
+    ok, data = orca("issue", issue)
+    issue_data = ((data.get("result") or {}).get("issue") or {}) if ok and isinstance(data, dict) else {}
+    st = issue_data.get("state") or issue_data.get("status") or {}
+    return (st.get("name") if isinstance(st, dict) else st) or None
+
+
+def failed_step(run):
+    bad = [s for s in run.get("steps") or [] if s.get("status") == "failed"]
+    if not bad:
+        return run.get("error") or "nieznany"
+    s = bad[-1]
+    return "%s (`%s`)" % (s.get("name") or s.get("id"), s.get("id"))
+
+
+def matrix(git_dir):
+    try:
+        with open(os.path.join(git_dir, "orca-review.md"), encoding="utf-8") as f:
+            text = f.read().strip()
+    except OSError:
+        return "_Brak macierzy przeglądu (krok review nie zapisał `orca-review.md`)._"
+    if len(text) > MAX_MATRIX:
+        text = text[:MAX_MATRIX] + "\n\n… (ucięte, pełna macierz w przebiegu Orca)"
+    return text
+
+
+def build(wynik, run, git_dir):
+    lines = ["**Orca: wynik przebiegu `%s`**" % run.get("workflow", "homelab-pr"), ""]
+    if wynik == "ok":
+        lines.append("**Wynik:** PR gotowy, CI zielone. Zadanie przechodzi do In Review.")
+    else:
+        lines.append("**Wynik:** przebieg nieudany, krok %s. Status zadania bez zmian." % failed_step(run))
+    pr = run.get("pr")
+    tokens = run.get("tokensUsed") or {}
+    lines += ["**PR:** " + ("#%s" % pr if pr else "brak"),
+              "**Koszt:** %.2f USD, %s tokenów" % (run.get("costUsd") or 0,
+                                                  (tokens.get("input") or 0) + (tokens.get("output") or 0)),
+              "**Przebieg:** `%s`" % run.get("id"),
+              "", "**Macierz przeglądu:**", "", matrix(git_dir), "", marker(run.get("id"), wynik)]
+    return "\n".join(lines) + "\n"
+
+
+def report(wynik, run, git_dir):
+    issue = run.get("issue")
+    if not issue:
+        print("Run %s has no issue: nothing to report." % run.get("id"))
+        return 0
+    mark = marker(run["id"], wynik)
+    seen = comments(issue)
+    if seen is None:
+        print("Cannot read the comments of %s: no write without reading the state first." % issue)
+        return 1
+    if any(mark in b for b in seen):
+        print("Comment for run %s (%s) already on %s." % (run["id"], wynik, issue))
+    else:
+        body = build(wynik, run, git_dir)
+        ok, data = orca("comment", "add", issue, "--body-file", "-", stdin=body)
+        if not ok:
+            again = comments(issue)  # the answer may be lost while the write happened
+            if not (again and any(mark in b for b in again)):
+                print("Comment on %s failed or unknown: %s" % (issue, str(data)[-300:]))
+                return 1
+        print("Comment for run %s (%s) written on %s." % (run["id"], wynik, issue))
+    if wynik != "ok":
+        return 0
+    if (status_of(issue) or "").lower() == TARGET_STATUS.lower():
+        print("%s is already In Review." % issue)
+        return 0
+    ok, data = orca("status", "set", issue, "--to", TARGET_STATUS)
+    if not ok and (status_of(issue) or "").lower() != TARGET_STATUS.lower():
+        print("Status of %s not changed: %s" % (issue, str(data)[-300:]))
+        return 1
+    print("%s moved to In Review." % issue)
+    return 0
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 1 or argv[0] not in ("ok", "blad"):
+        print(__doc__)
+        return 1
+    try:
+        with open(os.environ["ORCA_RUN_FILE"], encoding="utf-8") as f:
+            run = json.load(f)
+    except (KeyError, OSError, ValueError) as e:
+        print("raport: cannot read the run (%s)" % e)
+        return 1
+    git_dir = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], capture_output=True,
+                             text=True).stdout.strip() or "."
+    return report(argv[0], run, git_dir)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

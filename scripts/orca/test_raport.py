@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Tests of scripts/orca/raport and scripts/orca/pr-opis (HOM-657).
+Run: python3 -m unittest scripts/orca/test_raport.py
+
+`orca` is a fake on ORCA_BIN that keeps the issue's comments and status in a JSON file and can
+be told to lose the answer of a write (the write happens, the CLI fails)."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+FAKE = r'''#!/usr/bin/env python3
+import json, os, sys
+state_file = os.environ["FAKE_ORCA_STATE"]
+st = json.load(open(state_file))
+a = [x for x in sys.argv[1:] if x != "--json"]
+st["calls"].append(a)
+def out(obj, rc=0):
+    json.dump(st, open(state_file, "w"))
+    print(json.dumps(obj)); sys.exit(rc)
+if a[:2] == ["linear", "issue"]:
+    out({"ok": True, "result": {"issue": {"identifier": a[2], "state": {"name": st["status"]}},
+                                "comments": [{"body": b} for b in st["comments"]]}})
+if a[:3] == ["linear", "comment", "add"]:
+    st["comments"].append(sys.stdin.read())
+    out({"ok": not st.get("lose")}, 1 if st.get("lose") else 0)
+if a[:3] == ["linear", "status", "set"]:
+    st["status"] = a[a.index("--to") + 1]
+    out({"ok": True})
+out({"ok": False}, 2)
+'''
+
+
+def load(name):
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), os.path.join(HERE, name))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+raport = load("raport")
+pr_opis = load("pr-opis")
+
+
+class RaportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        fake = os.path.join(self.tmp.name, "orca")
+        with open(fake, "w") as f:
+            f.write(FAKE)
+        os.chmod(fake, 0o755)
+        self.state = os.path.join(self.tmp.name, "state.json")
+        self.set_state(comments=[], status="In Progress", calls=[])
+        self.env = {"ORCA_BIN": fake, "FAKE_ORCA_STATE": self.state}
+        self.old = {k: os.environ.get(k) for k in self.env}
+        os.environ.update(self.env)
+        self.addCleanup(self.restore)
+        self.gd = os.path.join(self.tmp.name, "gd")
+        os.makedirs(self.gd)
+        with open(os.path.join(self.gd, "orca-review.md"), "w") as f:
+            f.write("Task: HOM-9\n| A1 | x | PASS | y |\nVERDICT: pass\n")
+        self.run = {"id": "r1", "workflow": "homelab-pr", "issue": "HOM-9", "pr": 77, "costUsd": 1.5,
+                    "tokensUsed": {"input": 10, "output": 5},
+                    "steps": [{"id": "checks", "name": "Repo checks", "status": "failed"}]}
+
+    def restore(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def set_state(self, **kw):
+        with open(self.state, "w") as f:
+            json.dump(kw, f)
+
+    def get_state(self):
+        with open(self.state) as f:
+            return json.load(f)
+
+    def test_ok_comments_and_moves_to_in_review(self):
+        self.assertEqual(raport.report("ok", self.run, self.gd), 0)
+        st = self.get_state()
+        self.assertEqual(st["status"], "In Review")
+        self.assertEqual(len(st["comments"]), 1)
+        self.assertIn("PR gotowy, CI zielone", st["comments"][0])
+        self.assertIn("#77", st["comments"][0])
+        self.assertIn("VERDICT: pass", st["comments"][0])
+        self.assertIn(raport.marker("r1", "ok"), st["comments"][0])
+
+    def test_second_call_writes_nothing(self):
+        self.assertEqual(raport.report("ok", self.run, self.gd), 0)
+        self.assertEqual(raport.report("ok", self.run, self.gd), 0)
+        st = self.get_state()
+        self.assertEqual(len(st["comments"]), 1)
+        self.assertEqual(sum(1 for c in st["calls"] if c[:3] == ["linear", "status", "set"]), 1)
+
+    def test_blad_keeps_status(self):
+        self.assertEqual(raport.report("blad", self.run, self.gd), 0)
+        st = self.get_state()
+        self.assertEqual(st["status"], "In Progress")
+        self.assertIn("Repo checks", st["comments"][0])
+
+    def test_lost_answer_is_read_back_not_resent(self):
+        self.set_state(comments=[], status="In Progress", calls=[], lose=True)
+        self.assertEqual(raport.report("blad", self.run, self.gd), 0)
+        self.assertEqual(len(self.get_state()["comments"]), 1)
+
+    def test_no_issue_nothing_to_do(self):
+        self.run["issue"] = None
+        self.assertEqual(raport.report("ok", self.run, self.gd), 0)
+        self.assertEqual(self.get_state()["calls"], [])
+
+    def test_unreadable_issue_fails_without_write(self):
+        os.environ["ORCA_BIN"] = "/bin/false"
+        self.assertEqual(raport.report("ok", self.run, self.gd), 1)
+        self.assertEqual(self.get_state()["comments"], [])
+
+
+class PrOpisTest(unittest.TestCase):
+    def test_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            z = os.path.join(tmp, "orca-pr-zmiany.md")
+            args = pr_opis.arguments({"tytul": "Tytuł (HOM-9)", "zmiany": "- a", "dowody": ["A1=ok"],
+                                      "delta": ["orca=Zmienione: x"], "uwagi": "u"},
+                                     "HOM-9", "/i", z, existing=12)
+            self.assertEqual(args[:4], ["--issue", "HOM-9", "--tytul", "Tytuł (HOM-9)"])
+            self.assertIn("--dowod", args)
+            self.assertEqual(args[-2:], ["--edytuj", "12"])
+            self.assertIn("--uwagi", args)
+            with open(z) as f:
+                self.assertEqual(f.read(), "- a\n")
+
+    def test_bad_data(self):
+        for bad in ([], {"tytul": "t"}, {"tytul": "t", "zmiany": "z", "dowody": "A1=x"},
+                    {"tytul": "t", "zmiany": "z", "dowody": [""]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                pr_opis.arguments(bad, "HOM-9", "/i", "/tmp/orca-pr-zmiany-test.md")
+
+
+if __name__ == "__main__":
+    unittest.main()

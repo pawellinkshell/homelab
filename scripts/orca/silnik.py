@@ -655,6 +655,33 @@ class Engine:
         self.run["pr"] = int(m.group(1)) if m else None
         return "created", {"number": self.run["pr"], "url": url, "existing": False}
 
+    ROLLUP_QUERY = ("query($owner:String!,$name:String!,$oid:GitObjectID!){repository(owner:$owner,"
+                    "name:$name){object(oid:$oid){... on Commit{statusCheckRollup{state}}}}}")
+
+    def pr_head_state(self):
+        """(head SHA, rollup state, error) of the run's PR. Only the commit's rollup `state`
+        (SUCCESS|FAILURE|ERROR|PENDING|EXPECTED|None): the CT 104 token may read commit statuses
+        and Actions, not single check runs, so `statusCheckRollup` contexts are 403 (HOM-490)."""
+        rc, out = sh(["gh", "pr", "view", str(self.run["pr"]), "--json", "headRefOid,url"],
+                     cwd=self.cwd)
+        if rc != 0:
+            return None, None, out
+        try:
+            data = json.loads(out)
+            owner, name = re.search(r"github\.com/([^/]+)/([^/]+)/pull/", data["url"]).groups()
+        except (ValueError, KeyError, AttributeError) as exc:
+            return None, None, "cannot read the PR: %s" % exc
+        head = data.get("headRefOid")
+        rc, out = sh(["gh", "api", "graphql", "-f", "query=" + self.ROLLUP_QUERY, "-F",
+                      "owner=" + owner, "-F", "name=" + name, "-F", "oid=" + head], cwd=self.cwd)
+        if rc != 0:
+            return head, None, out
+        try:
+            obj = (json.loads(out).get("data") or {}).get("repository", {}).get("object") or {}
+        except (ValueError, AttributeError) as exc:
+            return head, None, "bad GraphQL answer: %s" % exc
+        return head, ((obj.get("statusCheckRollup") or {}).get("state") or None), None
+
     def do_wait_ci(self, node):
         """Green/red only for checks of the commit this run pushed (WF-04): until the PR's head
         equals the worktree's HEAD, the old head's results count as pending."""
@@ -665,23 +692,15 @@ class Engine:
         deadline = self.clock() + node.get("timeoutMs", 3600000) / 1000
         poll = node.get("pollMs", self.poll_s * 1000) / 1000
         while True:
-            rc, out = sh(["gh", "pr", "view", str(self.run["pr"]), "--json",
-                          "statusCheckRollup,headRefOid"], cwd=self.cwd)
-            if rc != 0:
-                return "failed", {"output": out[-2000:]}
-            data = json.loads(out)
-            head = data.get("headRefOid")
-            checks = data.get("statusCheckRollup") or []
-            states = [(c.get("conclusion") or c.get("state") or "").upper() for c in checks]
-            pending = [s for s in states if s in ("", "PENDING", "QUEUED", "IN_PROGRESS", "EXPECTED")]
-            bad = [s for s in states if s in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT",
-                                              "ACTION_REQUIRED", "STARTUP_FAILURE")]
+            head, state, err = self.pr_head_state()
+            if err:
+                return "failed", {"output": err[-2000:]}
             same_head = bool(local) and head == local
-            if same_head and checks and not pending:
-                port = "red" if bad else "green"
-                return port, {"head": head, "checks": len(checks), "bad": len(bad)}
+            if same_head and state in ("SUCCESS", "FAILURE", "ERROR"):
+                port = "green" if state == "SUCCESS" else "red"
+                return port, {"head": head, "state": state}
             if self.clock() >= deadline:
-                return "timeout", {"head": head, "local": local, "pending": len(pending),
+                return "timeout", {"head": head, "local": local, "state": state,
                                    "sameHead": same_head}
             self.sleep(poll)
             self.check_cancelled()

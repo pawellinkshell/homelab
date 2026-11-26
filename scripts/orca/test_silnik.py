@@ -315,19 +315,23 @@ class ReviewFixesTest(Base):
             with self.assertRaisesRegex(silnik.WorkflowError, "another engine"):
                 eng.walk()
 
-    def fake_gh(self, heads):
-        """A `gh` on PATH that answers `pr view` with the given heads in turn, all checks green."""
+    def fake_gh(self, heads, state_word="SUCCESS"):
+        """A `gh` on PATH: `pr view` answers the given heads in turn, `api graphql` the rollup
+        state of the commit (only the rollup: the CT 104 token cannot read single checks)."""
         bindir = os.path.join(self.tmp.name, "bin")
         os.makedirs(bindir, exist_ok=True)
         state = os.path.join(self.tmp.name, "gh-calls")
         with open(os.path.join(bindir, "gh"), "w") as f:
-            f.write("#!/bin/sh\nn=$(cat %s 2>/dev/null || echo 0); echo $((n+1)) > %s\n"
+            f.write("#!/bin/sh\nif [ \"$1\" = api ]; then\n"
+                    "  echo '{\"data\":{\"repository\":{\"object\":{\"statusCheckRollup\":"
+                    "{\"state\":\"%s\"}}}}}'; exit 0\nfi\n" % state_word)
+            f.write("n=$(cat %s 2>/dev/null || echo 0); echo $((n+1)) > %s\n"
                     "case $n in\n" % (state, state))
             for i, head in enumerate(heads):
                 f.write("  %d) h=%s ;;\n" % (i, head))
             f.write("  *) h=%s ;;\nesac\n" % heads[-1])
-            f.write("echo '{\"headRefOid\":\"'$h'\",\"statusCheckRollup\":"
-                    "[{\"conclusion\":\"SUCCESS\"}]}'\n")
+            f.write("echo '{\"headRefOid\":\"'$h'\","
+                    "\"url\":\"https://github.com/o/r/pull/7\"}'\n")
         os.chmod(os.path.join(bindir, "gh"), 0o755)
         old = os.environ["PATH"]
         os.environ["PATH"] = bindir + os.pathsep + old
@@ -351,6 +355,21 @@ class ReviewFixesTest(Base):
         run = eng.walk()
         self.assertEqual(run["end"], "ok")
         self.assertEqual(run["steps"][0]["outputs"]["head"], self.head())
+
+    def test_wait_ci_red_and_pending(self):
+        self.fake_gh([self.head()], "FAILURE")
+        eng = self.engine(self.wait_ci_wf())
+        eng.run["pr"] = 7
+        self.assertEqual(eng.walk()["end"], "failed")
+        t = [0.0]
+
+        def clock():
+            t[0] += 4.0
+            return t[0]
+        self.fake_gh([self.head()], "PENDING")
+        eng = self.engine(self.wait_ci_wf(), clock=clock)
+        eng.run["pr"] = 7
+        self.assertEqual(eng.walk()["end"], "late")
 
     def test_wait_ci_old_head_only_times_out(self):
         self.fake_gh(["0" * 40])

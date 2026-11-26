@@ -11,11 +11,15 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | `glowa-pr` | krok recenzji: pobiera i wybiera commit PR podany w nagłówku zadania (`Head:`), sprawdza, czy PR zmienia tylko `docs/` |
 | `eval-przebieg` | zamienia przebieg Orca na pliki, które czyta `.ai/cezar/eval/grade.py` (agent-eval) |
 | `test_pomocnicze.py` | testy `glowa-pr` i `eval-przebieg` |
+| `pr-opis` | krok `homelab-pr`: z danych agenta (`orca-pr.json`) otwiera albo poprawia PR przez `scripts/agent/pr-utworz` |
+| `raport` | krok `homelab-pr`: komentarz z wynikiem w zadaniu Linear i status In Review po sukcesie (`orca linear`) |
+| `test_raport.py` | testy `raport` i `pr-opis` |
 
 ## Workflow
 
 | Workflow | Co robi | Modele |
 |---|---|---|
+| `homelab-pr` | zadanie HOM → zmiana → sprawdzenia → recenzja → bramka klasy C → PR → CI → raport do Lineara; każda pętla najwyżej 2 razy | Opus (zmiana, recenzja), Sonnet (tekst PR) |
 | `pr-review` | recenzja PR dla jednego commita, macierz PASS/FAIL w `orca-review.md` | Sonnet (tylko `docs/`) albo Opus |
 | `pr-review-b` | druga, niezależna recenzja PR klasy B i kontrole K1–K3 | Codex `gpt-6.2-sol` |
 | `pve-diagnoza` | odpowiedź o stanie Proxmoksa z `pve-diag` i jej sprawdzenie | Sonnet |
