@@ -623,6 +623,41 @@ class CancelTest(Base):
         self.assertEqual(orca.calls, [("linear", "label", "remove", "HOM-2", "--label",
                                        silnik.OWNER_LABEL), ("gate-resolve", "gate_2", "reject")])
 
+    def test_cancel_finished_run_says_so(self):
+        eng = self.engine(GateTest.WF)
+        eng.run["status"] = "done"
+        silnik.save(eng.run)
+        self.assertEqual(silnik.cancel_run(eng.run["id"], "x", RecordingOrca()), "finished:done")
+        self.assertFalse(os.path.exists(silnik.cancel_path(eng.run["id"])))
+        self.assertEqual(silnik.load_run(eng.run["id"])["status"], "done")
+
+    def test_cancel_gate_open_without_terminal(self):
+        eng = self.engine(GateTest.WF)
+        eng.run.update(status="waiting", gate={"node": "g", "message": "m", "orcaGateId": "gate_3"})
+        silnik.save(eng.run)
+
+        class NoSender(RecordingOrca):
+            def gate_resolve(self, gate_id, resolution):
+                return None
+        self.assertEqual(silnik.cancel_run(eng.run["id"], "x", NoSender()), "stopped-gate-open")
+
+    def test_cancel_after_last_check_wins(self):
+        wf = graph([START, {"id": "c", "type": "check", "command": "true"}, OK],
+                   [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"}])
+        eng = self.engine(wf)
+        real = silnik.Engine.check_cancelled
+        calls = []
+
+        def late(engine):  # the cancel lands after the engine's last check
+            calls.append(1)
+            real(engine)
+            if len(calls) == 4:  # the check before the end node
+                with open(silnik.cancel_path(engine.run["id"]), "w") as f:
+                    f.write("{}")
+        eng.check_cancelled = lambda: late(eng)
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+
     def test_cancel_cli(self):
         eng = self.engine(GateTest.WF)
         silnik.save(eng.run)
@@ -665,7 +700,7 @@ class AgentOutputTest(Base):
         claude = eng.agent_command({"model": "opus"}, "/p", "/r")
         self.assertIn("--output-format stream-json --verbose", claude)
         codex = eng.agent_command({"runner": "codex", "model": "gpt-x"}, "/p", "/r")
-        self.assertIn("--add-dir %s" % shlex.quote(eng.git_dir()), codex)
+        self.assertNotIn("--add-dir", codex)  # never the git dir (review 358e515b)
 
     def test_detach_passes_orca_environment(self):
         przebieg = load_cli("przebieg")

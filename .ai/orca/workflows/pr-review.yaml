@@ -15,13 +15,15 @@ nodes:
     name: Check out the PR head
     type: check
     command: |
+      gd="$(git rev-parse --git-dir)"
       git fetch -q origin "$ORCA_BASE" &&
-      git show "origin/$ORCA_BASE:scripts/orca/glowa-pr" | python3 -I - checkout
+      git show "origin/$ORCA_BASE:scripts/orca/glowa-pr" > "$gd/glowa-pr" &&
+      python3 -I "$gd/glowa-pr" checkout
   - id: scope
     name: Docs-only PR?
     type: check
     command: |
-      git show "origin/$ORCA_BASE:scripts/orca/glowa-pr" | python3 -I - docs-only
+      python3 -I "$(git rev-parse --git-dir)/glowa-pr" docs-only
   - id: review-opus
     name: PR review (Opus)
     type: agent

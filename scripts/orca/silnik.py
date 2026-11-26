@@ -415,11 +415,12 @@ class Engine:
     def agent_command(self, node, prompt_file, result_file):
         model = node["model"]
         if node.get("runner", "claude") == "codex":
-            # The sandbox may write the worktree only; the git dir (report files) is added.
+            # The sandbox may write the worktree only, never the git dir (`commondir`, refs and
+            # config there steer every later check, HOM-657 review 358e515b): a Codex step
+            # answers, and the codex CLI itself writes that answer to the result file.
             return ("codex exec --skip-git-repo-check --sandbox workspace-write --model %s "
-                    "--add-dir %s --output-last-message %s - < %s"
-                    % (shlex.quote(model), shlex.quote(self.git_dir()), shlex.quote(result_file),
-                       shlex.quote(prompt_file)))
+                    "--output-last-message %s - < %s"
+                    % (shlex.quote(model), shlex.quote(result_file), shlex.quote(prompt_file)))
         # stream-json keeps every tool call (agent-eval grades the trace); its last line is the
         # `result` event with the answer, cost and tokens.
         return ("claude -p --model %s --output-format stream-json --verbose "
@@ -759,6 +760,9 @@ class Engine:
         return self.finish(None, False)
 
     def finish(self, end_id, success):
+        if os.path.exists(cancel_path(self.run["id"])):  # a cancel after the last check wins
+            self.run["status"] = "cancelled"
+            self.run["error"] = self.run.get("error") or "cancelled"
         if self.run.get("status") != "cancelled":  # a cancel is final: never overwritten
             self.run["status"] = "done" if success else "failed"
         self.run["end"] = end_id
@@ -798,7 +802,9 @@ def close_gate(run, orca):
 
 def cancel_run(run_id, reason, orca=None):
     """`przebieg cancel`: write the marker; when no engine drives the run (its lock is free),
-    also mark the run file and close its gate here. Returns 'engine' or 'stopped'."""
+    also mark the run file and close its gate here. Returns 'engine' (the engine stops at its
+    next check), 'stopped', 'stopped-gate-open' (no Orca terminal to close the Orca gate from)
+    or 'finished:<status>' (nothing to cancel)."""
     import fcntl
     run_id = load_run(run_id)["id"]
     tmp = cancel_path(run_id) + ".tmp"
@@ -812,11 +818,17 @@ def cancel_run(run_id, reason, orca=None):
             return "engine"  # the engine sees the marker at its next check and stops itself
         run = load_run(run_id)
         if run.get("status") in ("done", "failed", "cancelled"):
-            return "stopped"
+            os.remove(cancel_path(run_id))  # nothing to cancel: leave no marker behind
+            return "finished:%s" % run["status"]
+        had_orca_gate = bool((run.get("gate") or {}).get("orcaGateId"))
         close_gate(run, orca or Orca())
         run["status"], run["error"] = "cancelled", reason or "cancelled"
         run["current"], run["finishedAt"] = None, now()
         save(run)
+        gate_out = [o for o in run["graphState"]["outputs"].values()
+                    if isinstance(o, dict) and o.get("decision") == "cancelled"]
+        if had_orca_gate and not (gate_out and gate_out[-1].get("orcaGateClosed")):
+            return "stopped-gate-open"
         return "stopped"
 
 
