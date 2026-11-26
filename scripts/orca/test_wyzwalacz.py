@@ -124,6 +124,12 @@ class PrReview(Base):
         self.run_cycle([pr(5, head="b" * 40)])
         self.assertEqual(len(self.started), 2, "a new head gets a new review")
 
+    def test_tylko_limits_to_one_pr(self):
+        wz.cykl("pr-review", cfg=CFG, tylko="12", sources={
+            "prs": lambda: [pr(11), pr(12), pr(121)], "runs": lambda: [],
+            "rollup": lambda sha: "SUCCESS", "klasa": lambda n: "A", "start": self.fake_start()})
+        self.assertEqual(self.started, [("pr-review", "--pr", "12")])
+
     def test_skips_draft_renovate_red_and_no_issue(self):
         self.run_cycle([pr(1, draft=True), pr(2, author="app/renovate"),
                         pr(3, branch="renovate/x"), pr(4, body="no issue")])

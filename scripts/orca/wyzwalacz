@@ -25,7 +25,9 @@ Before choosing, the cycle fast-forwards the server clone to origin/main when it
 clean, so merged workflow changes go live within one tick (as Cezar's repo sync did).
 
 Usage:
-  wyzwalacz cykl RODZAJ [--proba]   # --proba: print the choice, start and write nothing
+  wyzwalacz cykl RODZAJ [--proba] [--tylko PR|HOM-x]
+                                    # --proba: print the choice, start and write nothing;
+                                    # --tylko: only this PR number or issue (same rules)
   wyzwalacz stan RODZAJ             # print the ledger
 Exit: 1 after every cycle (Orca: skip the agent), 2 bad usage.
 Env: ORCA_BIN, GH_BIN, ORCA_WYZWALACZE_STAN (state dir), ORCA_WYZWALACZ_BEZ_SYNC=1 (no git sync).
@@ -298,7 +300,7 @@ def start(workflow, *args):
 
 # ---------------------------------------------------------------- cycle
 
-def cykl(rodzaj, proba=False, cfg=None, now=None, sources=None):
+def cykl(rodzaj, proba=False, cfg=None, now=None, sources=None, tylko=None):
     """Lines describing what the cycle chose and started. `sources` overrides live reads
     (tests): issues, prs, runs, rollup, klasa, start, higiena."""
     cfg = cfg if cfg is not None else load_config()
@@ -336,6 +338,8 @@ def cykl(rodzaj, proba=False, cfg=None, now=None, sources=None):
                                      "HOM-658)" % key[5:]])]
         else:
             raise ValueError("unknown kind %r" % rodzaj)
+        if tylko:
+            todo = [t for t in todo if str(tylko) in t[2]]
         if not todo:
             lines.append("%s: nothing to do" % rodzaj)
         for key, wf, args in todo[:max_startow]:
@@ -367,6 +371,7 @@ def main(argv=None):
     c = sub.add_parser("cykl")
     c.add_argument("rodzaj", choices=RODZAJE)
     c.add_argument("--proba", action="store_true")
+    c.add_argument("--tylko")
     s = sub.add_parser("stan")
     s.add_argument("rodzaj", choices=RODZAJE)
     a = p.parse_args(argv)
@@ -375,7 +380,7 @@ def main(argv=None):
         return 0
     print("%s %s" % (iso(utcnow()), "proba" if a.proba else sync_repo()), flush=True)
     try:
-        for line in cykl(a.rodzaj, proba=a.proba):
+        for line in cykl(a.rodzaj, proba=a.proba, tylko=a.tylko):
             print(line, flush=True)
     except (RuntimeError, OSError, ValueError) as exc:
         print("%s: ERROR %s" % (a.rodzaj, exc), flush=True)
