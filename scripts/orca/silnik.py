@@ -111,8 +111,15 @@ def validate(wf, path="<workflow>"):
             raise WorkflowError("%s: check node %s needs a command" % (path, nid))
         if typ == "loop" and not isinstance(n.get("max"), int):
             raise WorkflowError("%s: loop node %s needs an integer max" % (path, nid))
-        if typ == "if" and not isinstance(n.get("condition"), dict):
-            raise WorkflowError("%s: if node %s needs a condition" % (path, nid))
+        if typ == "if":
+            cond = n.get("condition")
+            if not isinstance(cond, dict) or cond.get("kind") not in ("output", "paths-changed"):
+                raise WorkflowError("%s: if node %s needs a condition of kind output|paths-changed"
+                                    % (path, nid))
+            if cond["kind"] == "output" and not (cond.get("ref") and "value" in cond):
+                raise WorkflowError("%s: if node %s (output) needs ref and value" % (path, nid))
+            if cond["kind"] == "paths-changed" and not cond.get("glob"):
+                raise WorkflowError("%s: if node %s (paths-changed) needs a glob" % (path, nid))
         if typ == "end" and n.get("status") not in ("success", "failed"):
             raise WorkflowError("%s: end node %s needs status success|failed" % (path, nid))
         nodes[nid] = n
@@ -303,12 +310,27 @@ class Orca:
 
 # ---------------------------------------------------------------- the engine
 
+class Cancelled(Exception):
+    """`przebieg cancel` marked the run cancelled; the walk stops before the next effect."""
+
+
 class Engine:
     def __init__(self, wf, run, orca=None, repo_root=ROOT, poll_s=60, clock=time.time,
                  sleep=time.sleep):
         self.wf, self.run, self.orca = wf, run, orca or Orca()
         self.nodes = {n["id"]: n for n in wf["nodes"]}
         self.repo_root, self.poll_s, self.clock, self.sleep = repo_root, poll_s, clock, sleep
+
+    def check_cancelled(self):
+        """Re-read the run file: `przebieg cancel` writes there, never into this process."""
+        try:
+            on_disk = load_run(self.run["id"])
+        except (WorkflowError, OSError, ValueError):
+            return
+        if on_disk.get("status") == "cancelled":
+            self.run["status"] = "cancelled"
+            self.run["error"] = on_disk.get("error") or "cancelled"
+            raise Cancelled()
 
     # -- helpers
     @property
@@ -500,6 +522,7 @@ class Engine:
                 decision = "timeout"
                 break
             self.sleep(self.poll_s)
+            self.check_cancelled()
         self.run["gate"] = None
         self.run["status"] = "running"
         label_issue(self.run.get("issue"), add=False)
@@ -549,8 +572,12 @@ class Engine:
         return "created", {"number": self.run["pr"], "url": url, "existing": False}
 
     def do_wait_ci(self, node):
+        """Green/red only for checks of the commit this run pushed (WF-04): until the PR's head
+        equals the worktree's HEAD, the old head's results count as pending."""
         if not self.run.get("pr"):
             return "failed", {"output": "no PR in this run"}
+        rc, local = sh(["git", "rev-parse", "HEAD"], cwd=self.cwd)
+        local = local.strip() if rc == 0 else ""
         deadline = self.clock() + node.get("timeoutMs", 3600000) / 1000
         poll = node.get("pollMs", self.poll_s * 1000) / 1000
         while True:
@@ -559,17 +586,21 @@ class Engine:
             if rc != 0:
                 return "failed", {"output": out[-2000:]}
             data = json.loads(out)
+            head = data.get("headRefOid")
             checks = data.get("statusCheckRollup") or []
             states = [(c.get("conclusion") or c.get("state") or "").upper() for c in checks]
             pending = [s for s in states if s in ("", "PENDING", "QUEUED", "IN_PROGRESS", "EXPECTED")]
             bad = [s for s in states if s in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT",
                                               "ACTION_REQUIRED", "STARTUP_FAILURE")]
-            if checks and not pending:
+            same_head = bool(local) and head == local
+            if same_head and checks and not pending:
                 port = "red" if bad else "green"
-                return port, {"head": data.get("headRefOid"), "checks": len(checks), "bad": len(bad)}
+                return port, {"head": head, "checks": len(checks), "bad": len(bad)}
             if self.clock() >= deadline:
-                return "timeout", {"head": data.get("headRefOid"), "pending": len(pending)}
+                return "timeout", {"head": head, "local": local, "pending": len(pending),
+                                   "sameHead": same_head}
             self.sleep(poll)
+            self.check_cancelled()
 
     HANDLERS = {"agent": do_agent, "check": do_check, "if": do_if, "loop": do_loop,
                 "gate": do_gate, "git.sync-base": do_sync_base, "git.push": do_push,
@@ -577,9 +608,26 @@ class Engine:
 
     # -- walk
     def walk(self, max_steps=500):
+        """Walk the graph under an exclusive lock on the run, so two engines (a detached run
+        and a `resume`) never drive the same run at once."""
+        import fcntl
+        os.makedirs(RUNS_DIR, exist_ok=True)
+        with open(run_path(self.run["id"]) + ".lock", "w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise WorkflowError("run %s is already being driven by another engine"
+                                    % self.run["id"])
+            try:
+                return self._walk(max_steps)
+            except Cancelled:
+                return self.finish(None, False)
+
+    def _walk(self, max_steps):
         run = self.run
         nid = run.get("current") or "start"
         for _ in range(max_steps):
+            self.check_cancelled()
             node = self.nodes[nid]
             if node["type"] == "end":
                 return self.finish(nid, node["status"] == "success")
@@ -591,6 +639,7 @@ class Engine:
                 save(run)
                 port, outputs = self.HANDLERS[node["type"]](self, node)
                 self.step(nid, "done" if port not in FAIL_PORTS else "failed", outputs, started)
+                self.check_cancelled()  # before the save below could overwrite a cancel
             nxt = next_node(self.wf, nid, port)
             run["graphState"]["taken"].append("%s%s->%s" % (nid, "." + port if port else "",
                                                              nxt or ""))
@@ -604,7 +653,8 @@ class Engine:
         return self.finish(None, False)
 
     def finish(self, end_id, success):
-        self.run["status"] = "done" if success else "failed"
+        if self.run.get("status") != "cancelled":  # a cancel is final: never overwritten
+            self.run["status"] = "done" if success else "failed"
         self.run["end"] = end_id
         self.run["current"] = None
         self.run["finishedAt"] = now()

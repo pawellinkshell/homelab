@@ -260,6 +260,116 @@ class GateTest(Base):
         self.assertEqual(silnik.load_run(eng.run["id"])["gate"]["decision"], "approve")
 
 
+class ReviewFixesTest(Base):
+    """Findings of Cezar pr-review e7af245b on PR #702 (C1, V8 and notes)."""
+
+    def test_if_kind_validated(self):
+        wf = graph([START, {"id": "c", "type": "if", "condition": {"kind": "exit"}}, OK],
+                   [{"from": "start", "to": "c"}, {"from": "c.true", "to": "ok"}])
+        with self.assertRaisesRegex(silnik.WorkflowError, "output|paths-changed"):
+            silnik.validate(wf)
+
+    def test_cancel_during_gate_is_final(self):
+        wf = GateTest.WF
+        eng = self.engine(wf)
+
+        def sleep(_s):  # `przebieg cancel` from another process while the gate waits
+            przebieg = load_cli("przebieg")
+            self.assertEqual(przebieg.main(["cancel", eng.run["id"], "--reason", "owner"]), 0)
+        eng.sleep = sleep
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+        self.assertEqual(silnik.load_run(run["id"])["status"], "cancelled")
+        self.assertNotIn("g.approve->ok", run["graphState"]["taken"])
+
+    def test_cancel_between_nodes_stops_before_next_effect(self):
+        marker = os.path.join(self.tmp.name, "second-ran")
+        wf = graph([START,
+                    {"id": "c1", "type": "check", "command": "true"},
+                    {"id": "c2", "type": "check", "command": "touch %s" % shlex.quote(marker)}, OK],
+                   [{"from": "start", "to": "c1"}, {"from": "c1.pass", "to": "c2"},
+                    {"from": "c2.pass", "to": "ok"}])
+        eng = self.engine(wf)
+        real = silnik.Engine.do_check
+
+        def check_then_cancel(engine, node):
+            port = real(engine, node)
+            if node["id"] == "c1":
+                on_disk = silnik.load_run(engine.run["id"])
+                on_disk["status"] = "cancelled"
+                silnik.save(on_disk)
+            return port
+        eng.HANDLERS = dict(silnik.Engine.HANDLERS, check=check_then_cancel)
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+        self.assertFalse(os.path.exists(marker))
+
+    def test_second_engine_refused(self):
+        import fcntl
+        eng = self.engine(GateTest.WF)
+        silnik.save(eng.run)
+        with open(silnik.run_path(eng.run["id"]) + ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(silnik.WorkflowError, "another engine"):
+                eng.walk()
+
+    def fake_gh(self, heads):
+        """A `gh` on PATH that answers `pr view` with the given heads in turn, all checks green."""
+        bindir = os.path.join(self.tmp.name, "bin")
+        os.makedirs(bindir, exist_ok=True)
+        state = os.path.join(self.tmp.name, "gh-calls")
+        with open(os.path.join(bindir, "gh"), "w") as f:
+            f.write("#!/bin/sh\nn=$(cat %s 2>/dev/null || echo 0); echo $((n+1)) > %s\n"
+                    "case $n in\n" % (state, state))
+            for i, head in enumerate(heads):
+                f.write("  %d) h=%s ;;\n" % (i, head))
+            f.write("  *) h=%s ;;\nesac\n" % heads[-1])
+            f.write("echo '{\"headRefOid\":\"'$h'\",\"statusCheckRollup\":"
+                    "[{\"conclusion\":\"SUCCESS\"}]}'\n")
+        os.chmod(os.path.join(bindir, "gh"), 0o755)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = bindir + os.pathsep + old
+        self.addCleanup(os.environ.__setitem__, "PATH", old)
+
+    def wait_ci_wf(self):
+        return graph([START, {"id": "ci", "type": "github.wait-ci", "timeoutMs": 10000}, OK, FAILED,
+                      {"id": "late", "type": "end", "status": "failed"}],
+                     [{"from": "start", "to": "ci"}, {"from": "ci.green", "to": "ok"},
+                      {"from": "ci.red", "to": "failed"}, {"from": "ci.failed", "to": "failed"},
+                      {"from": "ci.timeout", "to": "late"}])
+
+    def head(self):
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True,
+                              text=True, check=True).stdout.strip()
+
+    def test_wait_ci_ignores_old_head(self):
+        self.fake_gh(["0" * 40, "0" * 40, self.head()])
+        eng = self.engine(self.wait_ci_wf())
+        eng.run["pr"] = 7
+        run = eng.walk()
+        self.assertEqual(run["end"], "ok")
+        self.assertEqual(run["steps"][0]["outputs"]["head"], self.head())
+
+    def test_wait_ci_old_head_only_times_out(self):
+        self.fake_gh(["0" * 40])
+        t = [0.0]
+
+        def clock():
+            t[0] += 4.0
+            return t[0]
+        eng = self.engine(self.wait_ci_wf(), clock=clock)
+        eng.run["pr"] = 7
+        run = eng.walk()
+        self.assertEqual(run["end"], "late")
+        self.assertFalse(run["steps"][0]["outputs"]["sameHead"])
+
+    def test_get_missing_field(self):
+        przebiegi = load_cli("przebiegi")
+        eng = self.engine(GateTest.WF)
+        silnik.save(eng.run)
+        self.assertEqual(przebiegi.main(["get", eng.run["id"], "--field", "status.x"]), 2)
+
+
 class RegistryTest(Base):
     def test_runs_show_archive(self):
         self.answers = [{"result": "VERDICT: pass"}]

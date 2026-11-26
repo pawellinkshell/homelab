@@ -56,7 +56,13 @@ def cmd_get(a):
     r = silnik.load_run(a.id)
     if a.field:
         for part in a.field.split("."):
-            r = r[int(part)] if isinstance(r, list) else r.get(part)
+            if isinstance(r, list) and part.isdigit() and int(part) < len(r):
+                r = r[int(part)]
+            elif isinstance(r, dict) and part in r:
+                r = r[part]
+            else:
+                print("przebiegi: no field %r in run %s" % (a.field, a.id), file=sys.stderr)
+                return 2
     print(json.dumps(r, ensure_ascii=False, indent=1))
     return 0
 

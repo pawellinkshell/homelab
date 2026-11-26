@@ -15,7 +15,8 @@ Workflow leżą w [`.ai/orca/workflows/`](../../.ai/orca/workflows/). Format to 
 
 ```bash
 python3 scripts/orca/przebieg start --workflow proba --task "Dry-Verdict: pass"
-python3 scripts/orca/przebieg start --workflow homelab-pr --issue HOM-123 --detach
+python3 scripts/orca/przebieg start --workflow proba --task "Dry-Verdict: fail" --detach
+# workflow homelab-pr, pr-review i pozostałe dochodzą w etapie 3 (HOM-657)
 python3 scripts/orca/przebiegi runs
 python3 scripts/orca/przebiegi show <id>
 ```
