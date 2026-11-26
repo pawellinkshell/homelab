@@ -538,6 +538,196 @@ class LockedWritesTest(Base):
         self.assertEqual(run["orca"]["engineTerminal"], "term_engine")
 
 
+class RecordingOrca(silnik.Orca):
+    """Orca that records linear and gate calls and has a sender, without a CLI."""
+
+    def __init__(self, gate_id=None):
+        self.disabled, self.bin, self.env, self.calls, self.gate_id = False, "orca", None, [], gate_id
+
+    def call(self, *args, timeout=120):
+        self.calls.append(args)
+        return {"ok": True}
+
+    def gate_create(self, objective, question):
+        return self.gate_id
+
+    def gate_resolution(self, gate_id):
+        return None
+
+    def gate_resolve(self, gate_id, resolution):
+        self.calls.append(("gate-resolve", gate_id, resolution))
+        return {"ok": True}
+
+    def run_create(self, objective):
+        return None
+
+
+class CancelTest(Base):
+    """HOM-657 carry-over of review dc9b55e5: cancel never races an engine save; a cancel at a
+    gate removes the owner label and closes the Orca gate."""
+
+    def setUp(self):
+        super().setUp()
+        os.environ.pop("ORCA_ENGINE_NO_LINEAR", None)
+        self.addCleanup(os.environ.__setitem__, "ORCA_ENGINE_NO_LINEAR", "1")
+
+    def test_cancel_with_engine_running_writes_marker_only(self):
+        import fcntl
+        eng = self.engine(GateTest.WF)
+        silnik.save(eng.run)
+        path = silnik.run_path(eng.run["id"])
+        with open(path, "rb") as f:
+            before = f.read()
+        with open(path + ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(silnik.cancel_run(eng.run["id"], "owner", RecordingOrca()), "engine")
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), before)  # the engine's file is untouched
+        self.assertTrue(os.path.exists(silnik.cancel_path(eng.run["id"])))
+        run = eng.walk()  # the engine sees the marker before its first node
+        self.assertEqual(run["status"], "cancelled")
+        self.assertEqual(run["error"], "owner")
+        self.assertEqual(run["graphState"]["taken"], [])
+
+    def test_engine_save_cannot_overwrite_marker(self):
+        eng = self.engine(GateTest.WF)
+        eng.run["issue"] = "HOM-1"
+        orca = RecordingOrca(gate_id="gate_1")
+        eng.orca = orca
+
+        def sleep(_s):  # cancel while the gate waits; the engine saves after this
+            silnik.cancel_run(eng.run["id"], "owner", orca)
+            on_disk = silnik.load_run(eng.run["id"])
+            on_disk["status"] = "waiting"  # what a late engine save would write back
+            silnik.save(on_disk)
+        eng.sleep = sleep
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+        self.assertIsNone(run["gate"])
+        self.assertIn(("linear", "label", "add", "HOM-1", "--label", silnik.OWNER_LABEL), orca.calls)
+        self.assertIn(("linear", "label", "remove", "HOM-1", "--label", silnik.OWNER_LABEL),
+                      orca.calls)
+        self.assertIn(("gate-resolve", "gate_1", "reject"), orca.calls)
+        self.assertEqual(silnik.load_run(run["id"])["status"], "cancelled")
+
+    def test_cancel_waiting_gate_without_engine(self):
+        eng = self.engine(GateTest.WF)
+        eng.run.update(status="waiting", issue="HOM-2",
+                       gate={"node": "g", "message": "m", "orcaGateId": "gate_2", "decision": None})
+        silnik.save(eng.run)
+        orca = RecordingOrca()
+        self.assertEqual(silnik.cancel_run(eng.run["id"][:8], "stop", orca), "stopped")
+        run = silnik.load_run(eng.run["id"])
+        self.assertEqual((run["status"], run["error"], run["gate"]), ("cancelled", "stop", None))
+        self.assertEqual(run["graphState"]["outputs"]["g"]["decision"], "cancelled")
+        self.assertEqual(orca.calls, [("linear", "label", "remove", "HOM-2", "--label",
+                                       silnik.OWNER_LABEL), ("gate-resolve", "gate_2", "reject")])
+
+    def test_cancel_finished_run_says_so(self):
+        eng = self.engine(GateTest.WF)
+        eng.run["status"] = "done"
+        silnik.save(eng.run)
+        self.assertEqual(silnik.cancel_run(eng.run["id"], "x", RecordingOrca()), "finished:done")
+        self.assertFalse(os.path.exists(silnik.cancel_path(eng.run["id"])))
+        self.assertEqual(silnik.load_run(eng.run["id"])["status"], "done")
+
+    def test_cancel_gate_open_without_terminal(self):
+        eng = self.engine(GateTest.WF)
+        eng.run.update(status="waiting", gate={"node": "g", "message": "m", "orcaGateId": "gate_3"})
+        silnik.save(eng.run)
+
+        class NoSender(RecordingOrca):
+            def gate_resolve(self, gate_id, resolution):
+                return None
+        self.assertEqual(silnik.cancel_run(eng.run["id"], "x", NoSender()), "stopped-gate-open")
+
+    def test_cancel_after_last_check_wins(self):
+        wf = graph([START, {"id": "c", "type": "check", "command": "true"}, OK],
+                   [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"}])
+        eng = self.engine(wf)
+        real = silnik.Engine.check_cancelled
+        calls = []
+
+        def late(engine):  # the cancel lands after the engine's last check
+            calls.append(1)
+            real(engine)
+            if len(calls) == 4:  # the check before the end node
+                with open(silnik.cancel_path(engine.run["id"]), "w") as f:
+                    f.write("{}")
+        eng.check_cancelled = lambda: late(eng)
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+
+    def test_cancel_cli(self):
+        eng = self.engine(GateTest.WF)
+        silnik.save(eng.run)
+        self.assertEqual(load_cli("przebieg").main(["cancel", eng.run["id"]]), 0)
+        self.assertEqual(silnik.load_run(eng.run["id"])["status"], "cancelled")
+
+
+class AgentOutputTest(Base):
+    def test_stream_json_result(self):
+        raw = "\n".join([json.dumps({"type": "system", "subtype": "init", "model": "claude-x"}),
+                         json.dumps({"type": "assistant", "message": {"content": [
+                             {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}]}}),
+                         json.dumps({"type": "result", "result": "VERDICT: pass",
+                                     "total_cost_usd": 0.02, "usage": {"input_tokens": 5,
+                                                                        "output_tokens": 2}})])
+        self.assertEqual(silnik.Engine.claude_result(raw)["result"], "VERDICT: pass")
+        with self.assertRaises(ValueError):
+            silnik.Engine.claude_result('{"type": "system"}\n{"type": "assistant"}')
+
+    def test_stream_json_step_cost(self):
+        wf = graph([START, {"id": "a", "type": "agent", "model": "haiku", "prompt": "x"}, OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"},
+                    {"from": "a.failed", "to": "failed"}])
+        eng = self.engine(wf)
+        lines = [{"type": "system", "subtype": "init"},
+                 {"type": "result", "result": "hi", "total_cost_usd": 0.5,
+                  "usage": {"input_tokens": 1, "output_tokens": 1}}]
+        payload = "\n".join(json.dumps(x) for x in lines)
+        eng.agent_command = lambda node, p, r: "printf '%%s\\n' %s > %s" % (shlex.quote(payload),
+                                                                            shlex.quote(r))
+        run = eng.walk()
+        self.assertEqual(run["end"], "ok")
+        self.assertAlmostEqual(run["costUsd"], 0.5)
+        self.assertEqual(run["steps"][0]["outputs"]["summary"], "hi")
+
+    def test_commands(self):
+        eng = silnik.Engine(graph([START], []), silnik.new_run(graph([START, OK], []), "wf", "t", "T"),
+                            orca=silnik.Orca(), repo_root=self.repo)
+        eng.run["worktree"] = self.repo
+        claude = eng.agent_command({"model": "opus"}, "/p", "/r")
+        self.assertIn("--output-format stream-json --verbose", claude)
+        codex = eng.agent_command({"runner": "codex", "model": "gpt-x"}, "/p", "/r")
+        self.assertNotIn("--add-dir", codex)  # never the git dir (review 358e515b)
+
+    def test_detach_passes_orca_environment(self):
+        przebieg = load_cli("przebieg")
+        eng = self.engine(GateTest.WF)
+        fake = FakeOrcaTerminal()
+        fake.terminal = lambda worktree, title, command: fake.commands.append(command) or "term_x"
+        old = os.environ.get("ORCA_ENVIRONMENT")
+        os.environ["ORCA_ENVIRONMENT"] = "ct104-orca"
+        try:
+            self.assertEqual(przebieg.detach(eng.run, fake), 3)
+        finally:
+            if old is None:
+                del os.environ["ORCA_ENVIRONMENT"]
+            else:
+                os.environ["ORCA_ENVIRONMENT"] = old
+        self.assertIn("ORCA_ENVIRONMENT=ct104-orca", fake.commands[0])
+
+    def test_base_sha_env(self):
+        wf = graph([START, {"id": "c", "type": "check", "command": "[ \"$ORCA_BASE_SHA\" = abc ]"},
+                    OK, FAILED],
+                   [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"},
+                    {"from": "c.fail", "to": "failed"}])
+        eng = self.engine(wf)
+        eng.run["baseSha"] = "abc"
+        self.assertEqual(eng.walk()["end"], "ok")
+
+
 class RegistryTest(Base):
     def test_runs_show_archive(self):
         self.answers = [{"result": "VERDICT: pass"}]

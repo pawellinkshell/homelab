@@ -26,6 +26,8 @@ Usage:
     scripts/agent/kontekst --labels paperless --deny-mcp  # --disallowedTools values
     scripts/agent/kontekst --cezar                      # Cezar step: task of $CEZ_RUN_ID →
                                                         # <git dir>/cezar-kontekst.md, exit 0
+    scripts/agent/kontekst --orca                       # Orca step: task of $ORCA_RUN_FILE →
+                                                        # <git dir>/orca-kontekst.md, exit 0
 """
 import argparse
 import fnmatch
@@ -342,21 +344,32 @@ def cezar_task():
     return (run.get("task") or run.get("title") or "") if run else None
 
 
+def orca_task():
+    """Task of the Orca run in $ORCA_RUN_FILE (HOM-657); None without a run file."""
+    path = os.environ.get("ORCA_RUN_FILE")
+    if not path:
+        return None
+    run = json.loads(Path(path).read_text(encoding="utf-8"))
+    return run.get("task") or run.get("title") or ""
+
+
 def git_dir():
     r = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], capture_output=True,
                        text=True, timeout=10)
     return r.stdout.strip() if not r.returncode else None
 
 
-def cezar(task=None):
-    """Cezar step: write the block for the run's task; never fails the run."""
+def cezar(task=None, engine="cezar"):
+    """Cezar/Orca step: write the block for the run's task; never fails the run."""
     try:
-        task = cezar_task() if task is None else task
+        if task is None:
+            task = orca_task() if engine == "orca" else cezar_task()
     except Exception as e:  # noqa: BLE001 - the step must not stop the run
         print(f"kontekst: cannot read the task ({str(e)[:160]}); no Bounded Context, run continues")
         return 0
     if task is None:
-        print("kontekst: no task (no CEZ_RUN_ID or run not found); run continues")
+        src = "ORCA_RUN_FILE" if engine == "orca" else "CEZ_RUN_ID"
+        print(f"kontekst: no task (no {src} or run not found); run continues")
         return 0
     labels = []
     m = ISSUE_RE.search(task)
@@ -365,7 +378,7 @@ def cezar(task=None):
         labels = labels or []
     tgts = targets(labels, task)
     gd = git_dir()
-    path = Path(gd) / "cezar-kontekst.md" if gd else None
+    path = Path(gd) / f"{engine}-kontekst.md" if gd else None
     if not tgts:
         if path and path.exists():
             path.unlink()
@@ -387,9 +400,12 @@ def main(argv=None):
     ap.add_argument("--text-file", help="task text (description) from a file, - = stdin")
     ap.add_argument("--deny-mcp", action="store_true", help="print --disallowedTools values")
     ap.add_argument("--cezar", action="store_true", help="Cezar step (see module doc)")
+    ap.add_argument("--orca", action="store_true", help="Orca step: task from $ORCA_RUN_FILE")
     a = ap.parse_args(argv)
     if a.cezar:
         return cezar()
+    if a.orca:
+        return cezar(engine="orca")
     labels = [l.strip() for l in a.labels.split(",") if l.strip()]
     text = ""
     if a.text_file:
