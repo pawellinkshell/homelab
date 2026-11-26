@@ -1,0 +1,3 @@
+// CT 104: unattended-upgrades instaluje też GitHub CLI (gh) z repozytorium cli.github.com (HOM-660).
+// Plik: /etc/apt/apt.conf.d/53cezar-gh
+Unattended-Upgrade::Origins-Pattern:: "origin=gh,label=gh";

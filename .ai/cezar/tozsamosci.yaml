@@ -1,4 +1,4 @@
-# Identity profiles of Cezar runs (HOM-595, audit row T10 in docs/tozsamosc-agentow.md).
+# Identity profiles of Cezar and Orca runs (HOM-595, audit row T10 in docs/tozsamosc-agentow.md).
 # Names only, never token values. Read by scripts/agent/zdarzenia-hostow: every
 # execution.cezar_run.* ledger event carries `konto` (OS account the run really used),
 # `profil` (profile below) and `tokeny_rozdzielone` (false until the profile's tokens exist
@@ -17,6 +17,16 @@ tokeny_ct104:            # what account `dev` can read now (audit HOM-576)
   - paperless-mcp-ct104  # /opt/paperless/sekrety/mcp/ct104.token
   - openrouter-jev-ct104 # ~dev/.config/homelab/openrouter-jev (Jev gate)
   - claude-subskrypcja   # ~dev/.claude/.credentials.json (shared subscription, T6)
+  - codex-auth-ct104     # ~dev/.codex/auth.json (owner's ChatGPT login, Codex steps of Orca runs, HOM-660)
+  - orca-daemon-token    # ~dev/.orca/daemon/daemon-v62.token (local Orca terminal daemon, HOM-655)
+# Orca runs (HOM-654, HOM-660) use the same account and profiles: the profile follows the workflow
+# name, so a ported workflow (.ai/orca/workflows/<name>.yaml) keeps its profile below. Codex steps
+# (runner: codex) add codex-auth-ct104 to the profile's tokens; Claude steps use claude-subskrypcja.
+orca:
+  konto: dev
+  runner_tokeny:
+    claude: [claude-subskrypcja]
+    codex: [codex-auth-ct104]
 # Profile of a run: `workflows` first; homelab-pr resolves the domain agent from the task
 # text (`Obszar:` line or repo paths, scripts/agent/kontekst targets) → `agent/<service>`
 # or `domena/<domain>`; nothing resolved → profile `zmiana`. Unknown workflow → `inny`.

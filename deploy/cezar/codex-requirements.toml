@@ -1,0 +1,24 @@
+# HOM-660: managed Codex policy in CT 104 (/etc/codex/requirements.toml, root 644).
+# Installed from origin/main by cezar-repo-sync, like the Claude Code managed settings.
+# Codex agent steps of Orca runs (`codex exec --sandbox workspace-write`) get the same Jev gate
+# as Claude steps. User hooks (~dev/.codex/hooks.json: Orca status hooks) still run, because
+# allow_managed_hooks_only stays false; they cannot switch this hook off.
+
+# No `danger-full-access`: `--dangerously-bypass-approvals-and-sandbox` and `-s danger-full-access`
+# are refused. workspace-write = writes only in the run worktree (and /tmp), no network.
+allowed_sandbox_modes = ["read-only", "workspace-write"]
+
+[features]
+hooks = true
+
+[hooks]
+managed_dir = "/usr/local/lib/jev-gate"
+
+[[hooks.PreToolUse]]
+matcher = "^(Bash|apply_patch)$"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "JEV_TIMEOUT=15 python3 -I /usr/local/lib/jev-gate/gate.py"
+timeout = 60
+statusMessage = "Jev gate (HOM-74)"

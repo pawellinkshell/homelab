@@ -68,6 +68,14 @@ class FirewallFiles(unittest.TestCase):
             self.assertEqual(v4[-1][:2], ("REJECT", "192.168.51.0/24"), name)
         self.assertIn("enable: 0", open(os.path.join(FW_DIR, "host.fw"), encoding="utf-8").read())
 
+    def test_orca_ssh_from_laptop_stays_open(self):
+        """HOM-660: Orca on the owner's laptop (DHCP address) reaches its server in CT 104 over SSH;
+        incoming traffic is not filtered and no IN rule narrows it."""
+        text = open(os.path.join(FW_DIR, "104.fw"), encoding="utf-8").read()
+        self.assertIn("policy_in: ACCEPT", text)
+        self.assertNotRegex(text, r"(?m)^IN ")
+        self.assertIn("Orca", text)
+
     def test_internet_is_not_touched(self):
         for name in CT.values():
             self.assertEqual(verdict(rules(name), "160.79.104.10", 443), "ACCEPT")

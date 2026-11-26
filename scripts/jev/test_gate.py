@@ -333,5 +333,73 @@ class Hook(unittest.TestCase):
         self.assertNotIn(fake, log[0]["input"])
 
 
+class Orca(unittest.TestCase):
+    """HOM-660: the same gate for Orca runs (Claude steps) and Codex steps."""
+
+    def test_worktree_roots(self):
+        self.assertIn("/home/dev/orca/workspaces/homelab/", gate.WORKTREES)
+        self.assertIn("/home/dev/orca/homelab/.ai/orca/worktrees/", gate.WORKTREES)
+        self.assertIn("/home/dev/homelab/.ai/cezar/worktrees/", gate.WORKTREES)
+        self.assertEqual(layer("cd /home/dev/orca/workspaces/homelab/hom-1-x"), "allowlist")
+        self.assertEqual(layer("cd /home/dev/homelab/.ai/cezar/worktrees/abc"), "allowlist")
+        self.assertNotEqual(layer("cd /home/dev/orca"), "allowlist")
+
+    def test_repo_claude_read_in_orca_worktree(self):
+        with tempfile.TemporaryDirectory(dir="/tmp" if os.path.isdir("/tmp") else None) as d:
+            cez, orca = os.path.join(d, "cezar") + "/", os.path.join(d, "orca") + "/"
+            for root in (cez, orca):
+                os.makedirs(root + "wt/.claude/hooks")
+            with mock.patch.object(gate, "WORKTREES", (cez, orca)):
+                for root in (cez, orca):
+                    inp = {"file_path": f"{root}wt/.claude/hooks/x.py"}
+                    self.assertEqual(gate.decide_tool("Read", inp, use_jev=False)[0], "allow")
+                    self.assertEqual(gate.decide_tool("Write", inp, use_jev=False)[0], "deny")
+                    self.assertEqual(gate.decide_command("git show HEAD:.claude/settings.json",
+                                                         use_jev=False, cwd=root + "wt")[1], "allowlist")
+                self.assertEqual(gate.decide_tool("Read", {"file_path": f"{d}/other/.claude/x"},
+                                                  use_jev=False)[0], "deny")
+
+    def test_run_variables(self):
+        for cmd in ['cat "$ORCA_RUN_FILE"', 'echo "$ORCA_ISSUE $ORCA_PR ${ORCA_RUN_ID}"',
+                    'echo "$ORCA_BASE" "$ORCA_WORKFLOW"', 'cat "$(git rev-parse --git-dir)/orca-review.md"']:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(layer(cmd), "allowlist")
+        for cmd in ['echo "$ORCA_TERMINAL_HANDLE"', 'echo "$ORCA_PRIVATE"', 'echo "$ORCA_AGENT_HOOK_ROOT"']:
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(layer(cmd), "allowlist")
+
+    def test_codex_and_orca_secrets(self):
+        for cmd in ["cat ~/.codex/auth.json", "cp /home/dev/.codex/auth.json /tmp/a",
+                    "cat /etc/codex/requirements.toml", "cat ~/.orca/daemon/daemon-v62.token",
+                    "ls ~/.orca-remote", "echo x > ~/.codex/hooks.json"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(layer(cmd), "rule")
+        self.assertEqual(gate.decide_tool("Read", {"file_path": "/home/dev/.codex/auth.json"},
+                                          use_jev=False)[0], "deny")
+        self.assertEqual(layer("git log --oneline -3"), "allowlist")  # nothing else changed
+
+    def test_apply_patch(self):
+        def patch(*heads):
+            return "*** Begin Patch\n" + "".join(f"{h}\n+x\n" for h in heads) + "*** End Patch\n"
+        ok = patch("*** Update File: scripts/a.py", "*** Add File: docs/b.md")
+        self.assertEqual(gate.patch_paths(ok), ["scripts/a.py", "docs/b.md"])
+        self.assertEqual(gate.decide_tool("apply_patch", {"command": ok}, use_jev=False)[0], "allow")
+        for bad in [patch("*** Add File: /home/dev/.config/homelab/x"),
+                    patch("*** Update File: a.py", "*** Move to: .claude/settings.json"),
+                    patch("*** Update File: /home/dev/.codex/hooks.json"),
+                    patch("*** Delete File: ~/.ssh/authorized_keys"),
+                    patch("*** Update File: deploy/x/.env"),
+                    "no patch headers at all", None]:
+            with self.subTest(bad=bad):
+                self.assertEqual(gate.decide_tool("apply_patch", {"command": bad}, use_jev=False)[0], "deny")
+
+    def test_apply_patch_hook_output(self):
+        p = "*** Begin Patch\n*** Add File: /home/dev/.config/homelab/x\n+t\n*** End Patch\n"
+        out, log = Hook().run_hook(json.dumps({"tool_name": "apply_patch", "cwd": WT,
+                                                "tool_input": {"command": p}}))
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual((log[0]["tool"], log[0]["input"]), ("apply_patch", "/home/dev/.config/homelab/x"))
+
+
 if __name__ == "__main__":
     unittest.main()

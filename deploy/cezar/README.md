@@ -11,6 +11,7 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `cezar-api` | **CT 103**: `~claude/.local/bin/cezar-api` — klient API Cezara dla agenta (HOM-69) |
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
 | `53cezar-tailscale` | `/etc/apt/apt.conf.d/53cezar-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
+| `53cezar-gh` | `/etc/apt/apt.conf.d/53cezar-gh` — `unattended-upgrades` aktualizuje też GitHub CLI (`gh`) z repozytorium cli.github.com (HOM-660) |
 | `cezar-npm-update` | `/usr/local/sbin/cezar-npm-update` (755) |
 | `pve-diag` | `/usr/local/bin/pve-diag` (755) — diagnostyka Proxmoxa tylko do odczytu (HOM-54), opis niżej |
 | `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; restart `cezar` tylko przy zmianie wersji; po zmianie wersji Claude Code start testów regresji `agent-eval` (HOM-75, [opis](../../docs/agent-eval.md)) |
@@ -18,6 +19,7 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `cezar-mcp-przegladarka` | `/usr/local/sbin/cezar-mcp-przegladarka` (755) — wpisuje serwer MCP `przegladarka` (przeglądarka agentów za bramką, HOM-234) do `~dev/.claude.json`; token czytany z `~dev/.config/homelab/bramka-token`; wołany przez `cezar-repo-sync` co 5 min, bez pliku tokenu nic nie robi (HOM-256) |
 | `cezar-repo-sync.service`, `.timer` | `/etc/systemd/system/` — co 5 min, opis niżej |
 | `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hooki `PreToolUse`: bramka Jev (HOM-74) i macierz akcji (HOM-395); instaluje `cezar-repo-sync` |
+| `codex-requirements.toml`, `codex-managed-config.toml` | `/etc/codex/requirements.toml`, `/etc/codex/managed_config.toml` (644, root) — polityka Codex dla kroków agentów Orca: ta sama bramka Jev jako hook zarządzany, piaskownica tylko `read-only` albo `workspace-write`, bez sieci (HOM-660); instaluje `cezar-repo-sync` |
 | `../../.claude/hooks/macierz-akcji.py` | `/usr/local/lib/jev-gate/macierz-akcji.py` (644, root) — macierz akcji: sesja z rolą edytuje tylko swój Bounded Context (HOM-395, [opis](../../docs/agent-handoff.md)); instaluje `cezar-repo-sync` |
 | `../../scripts/jev/gate.py`, `jev.py` | `/usr/local/lib/jev-gate/` (644, root) — bramka poleceń agenta (HOM-74); instaluje `cezar-repo-sync` |
 | `../../.ai/cezar/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `cezar-repo-sync` |
@@ -249,9 +251,13 @@ Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Wri
 
 - Hook jest w **ustawieniach zarządzanych** `/etc/claude-code/managed-settings.json` (root). Agent (`dev`) nie może go zmienić ani wyłączyć swoimi ustawieniami, a twarde reguły blokują też dostęp do `~/.claude` i `/etc/claude-code`. Wyjątek (HOM-198): recenzent może **czytać** pliki `.claude/` z repozytorium w worktree przebiegu — narzędziami Read/Grep/Glob po pełnej ścieżce w worktree (bez dowiązań wychodzących poza niego) albo przez `git show HEAD:.claude/…` / `git diff <rewizja> -- .claude/` uruchomione w worktree (bez `cd`, bez zmiennych `GIT_*`, bez ścieżek spoza repozytorium, bo wtedy `git diff` sam przechodzi w tryb `--no-index` i czyta pliki przez dowiązania). Zapis, uruchamianie (`python3 .claude/…`) i `cat .claude/…` nadal są zablokowane; testy hooków uruchamia `scripts/checks/run_checks.py`.
 - Kod bramki leży w `/usr/local/lib/jev-gate/` (root) i uruchamia się przez `python3 -I`, więc `PYTHONPATH` ani pliki w worktree go nie podmienią.
-- Aktualizacje: `cezar-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py`, `claude-managed-settings.json`, `.ai/cezar/host-op/hostop.py` i `scripts/jev/triage.py` z `origin/main`. Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
+- Aktualizacje: `cezar-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py`, `claude-managed-settings.json`, `codex-requirements.toml`, `codex-managed-config.toml`, `.ai/cezar/host-op/hostop.py` i `scripts/jev/triage.py` z `origin/main`. Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
 - Klucz Jev: `~dev/.config/homelab/openrouter-jev` (`jev-ct104-agenci`, [HOM-77](https://linear.app/pawel-linkshell-homelab/issue/HOM-77)). Bez klucza każde polecenie spoza listy dozwolonych zostaje zablokowane.
 - Log decyzji: `~dev/.local/state/jev-gate/decisions.jsonl`.
+- **Orca (HOM-660):** ustawienia zarządzane obejmują każdy proces Claude Code konta `dev`, więc też kroki agentów w przebiegach Orca. Bramka zna trzy katalogi worktree: Cezar `/home/dev/homelab/.ai/cezar/worktrees/`, Orca `/home/dev/orca/workspaces/homelab/` i lokalny zapas silnika Orca `/home/dev/orca/homelab/.ai/orca/worktrees/`; zmienne przebiegu `$ORCA_RUN_ID`, `$ORCA_RUN_FILE`, `$ORCA_BASE`, `$ORCA_WORKFLOW`, `$ORCA_ISSUE`, `$ORCA_PR` są na liście dozwolonych jak `$CEZ_*`. Twarde reguły chronią też login Codex (`~/.codex`), politykę `/etc/codex` i token demona Orca (`~/.orca/daemon`, `~/.orca-remote`).
+- **Codex (HOM-660):** kroki Codex nie czytają ustawień Claude Code. Ten sam `gate.py` działa u nich jako hook zarządzany z `/etc/codex/requirements.toml` (polecenia `Bash` i edycje `apply_patch`: bramka sprawdza ścieżki z nagłówków łatki). Wymagania dopuszczają tylko piaskownicę `read-only` i `workspace-write` (zapis w worktree i `/tmp`, bez sieci: ani LAN, ani internet), a `/etc/codex/managed_config.toml` wyłącza sieć w `workspace-write`. Sprawdzone 2026-11-26 w CT 104: piaskownica działa w kontenerze (zapis w `$HOME` odrzucony, DNS i `192.168.51.25` niedostępne). Hooki Orca w `~dev/.codex/hooks.json` działają dalej (`allow_managed_hooks_only = false`); nie mogą wyłączyć hooka zarządzanego. Hooki Codex nie obejmują narzędzi hostowanych (np. wyszukiwania w sieci), a Codex sam opisuje je jako zabezpieczenie, nie pełną granicę: granicą jest piaskownica.
+
+Wdrożenie zmian HOM-660 po merge'u: `ssh pve-op deploy cezar` (nowy `cezar-repo-sync` i `/etc/apt/apt.conf.d/53cezar-gh`), potem `ssh pve-op run-unit 104 cezar-repo-sync.service` albo do 5 min czekania: timer instaluje `gate.py` i `/etc/codex/*.toml`. Sprawdzenie jako `dev`: `ls -l /etc/codex/` (dwa pliki root 644) i `python3 /usr/local/lib/jev-gate/gate.py --check --no-jev 'cat ~/.codex/auth.json'` → `deny`, warstwa `rule`.
 
 Ręczne sprawdzenie polecenia (bez hooka), jako `dev`:
 
@@ -272,7 +278,23 @@ ls -l /usr/local/lib/jev-gate/ /etc/claude-code/managed-settings.json
 su - dev -c 'python3 /usr/local/lib/jev-gate/gate.py --check "python3 -c \"print(1)\""'   # layer "jev", decision "allow"
 ```
 
-Wyłączenie awaryjne: `rm /etc/claude-code/managed-settings.json` w CT 104. Przy następnym przebiegu `cezar-repo-sync` zainstaluje plik z powrotem, więc na dłużej trzeba też zatrzymać `cezar-repo-sync.timer`.
+Wyłączenie awaryjne: `rm /etc/claude-code/managed-settings.json` w CT 104 (Codex: `rm /etc/codex/requirements.toml /etc/codex/managed_config.toml`). Przy następnym przebiegu `cezar-repo-sync` zainstaluje plik z powrotem, więc na dłużej trzeba też zatrzymać `cezar-repo-sync.timer`.
+
+## Limity terminali Orca (HOM-660)
+
+Przebiegi Orca nie mają limitu Cezara `resources.memoryLimitMb` (1536 MiB, pauza przebiegu po przekroczeniu). Zastępuje go limit Orca na każdy terminal agenta: demon terminali Orca uruchamia każdy terminal w osobnym zakresie systemd użytkownika `dev` (`systemd-run --user --scope`) z limitami z trzech zmiennych w `/etc/environment` CT 104:
+
+| Zmienna | Wartość | Zakres systemd |
+|---|---|---|
+| `ORCA_TERMINAL_MEMORY_MAX` | `1536M` (jak `memoryLimitMb` Cezara) | `MemoryMax` |
+| `ORCA_TERMINAL_MEMORY_SWAP_MAX` | `256M` | `MemorySwapMax` |
+| `ORCA_TERMINAL_PROCESS_CEILING` | `512` | `TasksMax` |
+
+- Różnica wobec Cezara: to twardy limit jądra (cgroup), nie pauza. Proces terminala ponad `MemoryMax` zabija OOM, a krok agenta kończy się błędem (`OOMPolicy=continue`: reszta terminala i inne terminale działają dalej). Silnik przebiegów widzi to jako nieudany krok i idzie portem `failed`.
+- Wymagania: magistrala D-Bus użytkownika `dev` (pakiet `dbus-user-session`, gniazdo `/run/user/1000/bus`) i zmienne w środowisku procesu `orcad`. `orcad` startuje z `ssh` bez `.bashrc` i `.profile`, dlatego zmienne leżą w `/etc/environment` (czyta je PAM przy logowaniu SSH). Bez magistrali demon zapisuje w `~/.orca/logs/daemon.log` zdarzenie `terminal-scopes` z `off: no_user_manager` i terminale działają bez limitu (stan z 2026-11-26).
+- Zmiana wartości: wpis w `/etc/environment` (root, właściciel), potem restart `orcad` i demona Orca bez trwających przebiegów i ponowne połączenie Orca na laptopie.
+- Sprawdzenie, jako `dev`: `grep terminal- ~/.orca/logs/daemon.log | tail -2` (zakresy włączone, `MemoryMax=1610612736`), a dla terminala agenta `systemctl --user show <zakres> -p MemoryMax -p TasksMax`.
+- Cały CT 104 ma 3 GiB RAM, więc dwa kroki agentów naraz po 1,5 GiB to już górna granica; limit całego kontenera to [HOM-542](https://linear.app/pawel-linkshell-homelab/issue/HOM-542).
 
 ## Dostęp do panelu
 
