@@ -63,6 +63,24 @@ class NoteTest(unittest.TestCase):
         self.assertEqual(pw.pending_note({}, {}, "b1"), (None, None))
 
 
+class NoFcntlTest(unittest.TestCase):
+    """HOM-672: on Windows (no fcntl) the hook and the scan do nothing and exit 0."""
+
+    def test_no_fcntl_is_a_no_op(self):
+        saved = pw.fcntl
+        calls = []
+        saved_hook, saved_scan = pw.hook, pw.scan
+        pw.fcntl = None
+        pw.hook = lambda data, now: calls.append("hook")
+        pw.scan = lambda now: calls.append("scan")
+        try:
+            self.assertEqual(pw.main(["pr-watch.py"]), 0)
+            self.assertEqual(pw.main(["pr-watch.py", "scan"]), 0)
+        finally:
+            pw.fcntl, pw.hook, pw.scan = saved, saved_hook, saved_scan
+        self.assertEqual(calls, [])
+
+
 class OrphanTest(unittest.TestCase):
     def test_orphans(self):
         now = 10_000

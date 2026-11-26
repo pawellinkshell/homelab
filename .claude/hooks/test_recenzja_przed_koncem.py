@@ -76,6 +76,14 @@ class DecideTest(unittest.TestCase):
         self.comments = [marker(SHA, "fail")]
         self.assertIsNone(self.decide())
 
+    def test_orca_review_for_head_lets_stop_through(self):  # HOM-659
+        self.comments = ["<!-- orca-pr-review run=0123456789ab sha=%s verdict=pass -->" % SHA]
+        self.assertIsNone(self.decide())
+
+    def test_second_review_alone_does_not_count(self):
+        self.comments = ["<!-- orca-pr-review-b run=0123456789ab sha=%s verdict=pass -->" % SHA]
+        self.assertEqual(self.decide()["decision"], "block")
+
     def test_review_for_old_sha_does_not_count(self):
         self.comments = [marker(OTHER)]
         self.assertEqual(self.decide()["decision"], "block")
