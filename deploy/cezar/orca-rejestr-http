@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""orca-rejestr-http: the Orca run registry of CT 104 over HTTP for CT 103 (HOM-659).
+
+Successor of Cezar's /api/v1/runs for the scripts in CT 103 (pr-review, higiena, the event
+ledger, costs, Langfuse), which reach CT 104 only on port 80. Caddy (Caddyfile) puts the same
+login in front and strips `/orca`, so `http://cezar.home/orca/api/v1/runs` lands here as
+`/api/v1/runs`. Listens on 127.0.0.1 only. Client: scripts/orca/rejestr.py.
+
+  GET  /api/v1/runs               every run, newest first (the JSON the engine writes)
+  GET  /api/v1/runs/<id>          one run (id or a unique prefix)
+  POST /api/v1/runs               {"workflow", "task"?, "pr"?, "issue"?, "title"?} → 201 {"id"}
+                                  only START_WORKFLOWS; fast-forwards $ORCA_REPO to origin/main,
+                                  then `scripts/orca/przebieg start --detach` there
+  POST /api/v1/runs/<id>/archive  mark a finished run archived → the run
+
+Registry: $ORCA_RUNS_DIR, default ~/.local/state/homelab/orca-runs (same as the engine).
+Installed root-owned by deploy/cezar/manifest.json; runs as dev (orca-rejestr.service).
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+RUNS = os.path.expanduser(os.environ.get("ORCA_RUNS_DIR") or "~/.local/state/homelab/orca-runs")
+REPO = os.path.expanduser(os.environ.get("ORCA_REPO") or "~/orca/homelab")
+PORT = int(os.environ.get("ORCA_REJESTR_PORT") or 4322)
+START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena")
+FINISHED = ("done", "failed", "cancelled")
+RUN_ID = re.compile(r"[0-9a-f]{6,32}")
+ISSUE = re.compile(r"HOM-\d{1,6}")
+MAX_BODY = 256 * 1024
+START_LOCK = threading.Lock()   # one fast-forward and start at a time
+
+
+class Problem(Exception):
+    def __init__(self, code, text):
+        super().__init__(text)
+        self.code, self.text = code, text
+
+
+def read_run(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            r = json.load(f)
+        return r if isinstance(r, dict) and r.get("id") else None
+    except (OSError, ValueError):
+        return None   # being replaced right now
+
+
+def all_runs():
+    if not os.path.isdir(RUNS):
+        return []
+    out = [read_run(os.path.join(RUNS, f)) for f in sorted(os.listdir(RUNS)) if f.endswith(".json")]
+    out = [r for r in out if r]
+    out.sort(key=lambda r: r.get("createdAt") or "", reverse=True)
+    return out
+
+
+def run_path(run_id):
+    if not RUN_ID.fullmatch(run_id):
+        raise Problem(400, "bad run id")
+    hits = [f for f in (os.listdir(RUNS) if os.path.isdir(RUNS) else [])
+            if f.endswith(".json") and f.startswith(run_id)]
+    if run_id + ".json" in hits:
+        hits = [run_id + ".json"]
+    if len(hits) != 1:
+        raise Problem(404, "no single run matches %s" % run_id)
+    return os.path.join(RUNS, hits[0])
+
+
+def start(body):
+    wf = body.get("workflow")
+    if wf not in START_WORKFLOWS:
+        raise Problem(403, "workflow %r may not be started over HTTP" % (wf,))
+    args = ["--workflow", wf, "--detach"]
+    task, pr, issue, title = body.get("task"), body.get("pr"), body.get("issue"), body.get("title")
+    if task is not None:
+        if not isinstance(task, str) or not task.strip():
+            raise Problem(400, "task must be text")
+        args += ["--task", task]
+    if pr is not None:
+        if isinstance(pr, bool) or not isinstance(pr, int) or pr <= 0:
+            raise Problem(400, "pr must be a positive number")
+        args += ["--pr", str(pr)]
+    if issue is not None:
+        if not isinstance(issue, str) or not ISSUE.fullmatch(issue):
+            raise Problem(400, "issue must look like HOM-123")
+        args += ["--issue", issue]
+    if title is not None:
+        if not isinstance(title, str) or len(title) > 200:
+            raise Problem(400, "title must be text up to 200 chars")
+        args += ["--title", title]
+    if task is None and pr is None and issue is None:
+        raise Problem(400, "give task, pr or issue")
+    with START_LOCK:
+        # The engine and its workflows come from main, never from a stale checkout.
+        for cmd in (["git", "-C", REPO, "fetch", "-q", "origin", "main"],
+                    ["git", "-C", REPO, "merge", "-q", "--ff-only", "origin/main"]):
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if p.returncode:
+                raise Problem(503, "%s: %s" % (" ".join(cmd[3:5]), (p.stderr or p.stdout).strip()[-300:]))
+        p = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "orca", "przebieg"), "start"]
+                           + args, cwd=REPO, capture_output=True, text=True, timeout=600,
+                           env=dict(os.environ, ORCA_RUNS_DIR=RUNS))
+    m = re.search(r"^run ([0-9a-f]{12})\b", p.stdout, re.M)
+    if p.returncode not in (0, 1, 3) or not m:
+        raise Problem(502, "przebieg start exit %d: %s" % (p.returncode, (p.stderr or p.stdout).strip()[-300:]))
+    return m.group(1)
+
+
+def archive(run_id):
+    path = run_path(run_id)
+    r = read_run(path)
+    if not r or r.get("status") not in FINISHED:
+        raise Problem(409, "run %s is not finished" % run_id)
+    r["archived"] = True
+    tmp = path + ".archive.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(r, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+    return r
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "orca-rejestr"
+
+    def log_message(self, fmt, *args):  # journald: method, path, code; never bodies
+        sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+
+    def reply(self, code, data):
+        raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def parts(self):
+        path = self.path.split("?", 1)[0].rstrip("/")
+        if not path.startswith("/api/v1/runs"):
+            raise Problem(404, "not found")
+        return [p for p in path[len("/api/v1/runs"):].split("/") if p]
+
+    def handle_one(self, method):
+        try:
+            parts = self.parts()
+            if method == "GET" and not parts:
+                return self.reply(200, all_runs())
+            if method == "GET" and len(parts) == 1:
+                r = read_run(run_path(parts[0]))
+                if not r:
+                    raise Problem(503, "run cannot be read now, retry")
+                return self.reply(200, r)
+            if method == "POST" and not parts:
+                return self.reply(201, {"id": start(self.body())})
+            if method == "POST" and len(parts) == 2 and parts[1] == "archive":
+                return self.reply(200, archive(parts[0]))
+            raise Problem(404, "not found")
+        except Problem as e:
+            self.reply(e.code, {"error": e.text})
+        except (OSError, subprocess.SubprocessError) as e:
+            self.reply(500, {"error": type(e).__name__})
+
+    def body(self):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise Problem(400, "bad Content-Length")
+        if n <= 0 or n > MAX_BODY:
+            raise Problem(413 if n > MAX_BODY else 400, "body must be JSON up to %d bytes" % MAX_BODY)
+        try:
+            data = json.loads(self.rfile.read(n).decode("utf-8"))
+        except ValueError:
+            raise Problem(400, "body is not JSON")
+        if not isinstance(data, dict):
+            raise Problem(400, "body must be a JSON object")
+        return data
+
+    def do_GET(self):
+        self.handle_one("GET")
+
+    def do_POST(self):
+        self.handle_one("POST")
+
+
+def main():
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

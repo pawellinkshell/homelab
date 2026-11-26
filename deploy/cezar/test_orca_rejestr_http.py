@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Tests of deploy/cezar/orca-rejestr-http, the Orca run registry server for CT 103 (HOM-659)."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load():
+    loader = importlib.machinery.SourceFileLoader("orca_rejestr_http", os.path.join(HERE, "orca-rejestr-http"))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+srv = load()
+
+
+def git(cwd, *args):
+    subprocess.run(["git"] + list(args), cwd=cwd, check=True, capture_output=True)
+
+
+FAKE_ENGINE = """import json, os, sys
+json.dump([sys.argv[1:], os.environ['ORCA_RUNS_DIR'], os.getcwd()], open(os.environ['FAKE_LOG'], 'w'))
+print('run 0123456789ab  workflow x  worktree /w')
+sys.exit(3)
+"""
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        srv.RUNS = os.path.join(t, "runs")
+        os.makedirs(srv.RUNS)
+        for rid, status, created in (("aaaaaaaaaaaa", "done", "2026-11-25T00:00:00Z"),
+                                     ("bbbbbbbbbbbb", "running", "2026-11-26T00:00:00Z"),
+                                     ("abcabcabcabc", "failed", "2026-11-24T00:00:00Z")):
+            with open(os.path.join(srv.RUNS, rid + ".json"), "w") as f:
+                json.dump({"id": rid, "status": status, "createdAt": created, "workflow": "proba"}, f)
+        # origin with the engine on main, and the server repo cloned from it
+        origin = os.path.join(t, "origin")
+        os.makedirs(os.path.join(origin, "scripts", "orca"))
+        git(origin, "init", "-q", "-b", "main")
+        git(origin, "config", "user.email", "t@example.invalid")
+        git(origin, "config", "user.name", "t")
+        with open(os.path.join(origin, "scripts", "orca", "przebieg"), "w") as f:
+            f.write("raise SystemExit('old engine')\n")
+        git(origin, "add", ".")
+        git(origin, "commit", "-qm", "init")
+        srv.REPO = os.path.join(t, "repo")
+        git(t, "clone", "-q", origin, srv.REPO)
+        with open(os.path.join(origin, "scripts", "orca", "przebieg"), "w") as f:
+            f.write(FAKE_ENGINE)
+        git(origin, "commit", "-qam", "new engine")   # the server must fast-forward to this
+        self.log = os.path.join(t, "engine.json")
+        os.environ["FAKE_LOG"] = self.log
+        self.httpd = srv.ThreadingHTTPServer(("127.0.0.1", 0), srv.Handler)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.base = "http://127.0.0.1:%d" % self.httpd.server_port
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        os.environ.pop("FAKE_LOG", None)
+        self.tmp.cleanup()
+
+    def call(self, method, path, body=None, raw=None):
+        data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+        req = urllib.request.Request(self.base + path, data=data, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_list_newest_first(self):
+        code, data = self.call("GET", "/api/v1/runs")
+        self.assertEqual(code, 200)
+        self.assertEqual([r["id"] for r in data], ["bbbbbbbbbbbb", "aaaaaaaaaaaa", "abcabcabcabc"])
+
+    def test_one_run_by_id_and_prefix(self):
+        self.assertEqual(self.call("GET", "/api/v1/runs/aaaaaaaaaaaa")[1]["status"], "done")
+        self.assertEqual(self.call("GET", "/api/v1/runs/abcabc")[1]["status"], "failed")
+        self.assertEqual(self.call("GET", "/api/v1/runs/a")[0], 400)     # too short for an id
+        self.assertEqual(self.call("GET", "/api/v1/runs/aaa")[0], 404)   # two runs match
+        self.assertEqual(self.call("GET", "/api/v1/runs/..%2f..")[0], 400)
+        self.assertEqual(self.call("GET", "/api/v1/other")[0], 404)
+
+    def test_start_fast_forwards_and_runs_engine(self):
+        code, data = self.call("POST", "/api/v1/runs", {"workflow": "pr-review", "task": "PR: #7\n", "pr": 7})
+        self.assertEqual((code, data), (201, {"id": "0123456789ab"}))
+        with open(self.log) as f:
+            args, runs_dir, cwd = json.load(f)
+        self.assertEqual(args[:4], ["start", "--workflow", "pr-review", "--detach"])
+        self.assertEqual(args[args.index("--pr") + 1], "7")
+        self.assertEqual((runs_dir, cwd), (srv.RUNS, srv.REPO))
+
+    def test_start_refuses(self):
+        cases = [({"workflow": "host-op", "task": "x"}, 403),
+                 ({"workflow": "pr-review"}, 400),
+                 ({"workflow": "pr-review", "pr": "7; rm"}, 400),
+                 ({"workflow": "pr-review", "pr": True}, 400),
+                 ({"workflow": "higiena", "issue": "HOM-1 x"}, 400),
+                 ({"workflow": "higiena", "task": "x", "title": 5}, 400)]
+        for body, want in cases:
+            self.assertEqual(self.call("POST", "/api/v1/runs", body)[0], want, body)
+        self.assertEqual(self.call("POST", "/api/v1/runs", raw=b"not json")[0], 400)
+        self.assertEqual(self.call("POST", "/api/v1/runs", raw=b"[1]")[0], 400)
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_body_too_large(self):
+        big = json.dumps({"workflow": "higiena", "task": "x" * (srv.MAX_BODY + 1)}).encode()
+        self.assertEqual(self.call("POST", "/api/v1/runs", raw=big)[0], 413)
+
+    def test_archive_only_finished(self):
+        code, data = self.call("POST", "/api/v1/runs/aaaaaaaaaaaa/archive", {"archived": True})
+        self.assertEqual((code, data["archived"]), (200, True))
+        self.assertTrue(self.call("GET", "/api/v1/runs/aaaaaaaaaaaa")[1]["archived"])
+        self.assertEqual(self.call("POST", "/api/v1/runs/bbbbbbbbbbbb/archive", {"archived": True})[0], 409)
+
+
+class ConfigTest(unittest.TestCase):
+    def test_manifest_and_unit_agree(self):
+        with open(os.path.join(HERE, "manifest.json")) as f:
+            files = {e["src"]: e for e in json.load(f)["files"]}
+        self.assertEqual(files["orca-rejestr-http"]["dest"], "/usr/local/lib/orca-rejestr/orca-rejestr-http")
+        self.assertIn("orca-rejestr.service", files["orca-rejestr.service"]["enable"])
+        with open(os.path.join(HERE, "orca-rejestr.service")) as f:
+            unit = f.read()
+        self.assertIn("ExecStart=/usr/bin/python3 -I /usr/local/lib/orca-rejestr/orca-rejestr-http", unit)
+        self.assertIn("User=dev", unit)
+        self.assertIn("KillMode=process", unit)
+
+    def test_caddy_routes_registry_for_agent_login(self):
+        with open(os.path.join(HERE, "Caddyfile")) as f:
+            caddy = f.read()
+        self.assertIn("handle_path /orca/*", caddy)
+        self.assertIn("reverse_proxy 127.0.0.1:%d" % srv.PORT, caddy)
+        self.assertIn('!path("/orca/api/v1/*")', caddy)
+        # basic auth comes before every proxy
+        self.assertLess(caddy.index("basicauth"), caddy.index("handle_path /orca/*"))
+
+
+if __name__ == "__main__":
+    unittest.main()

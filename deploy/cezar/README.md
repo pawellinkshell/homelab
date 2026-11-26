@@ -7,6 +7,8 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `cezar.service` | `/etc/systemd/system/cezar.service` (tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0`; poziom agentów `CLAUDE_CODE_EFFORT_LEVEL=medium`, HOM-179) |
 | `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth → `127.0.0.1:4321` (HOM-60) |
 | `caddy-cezar-auth.conf` | `/etc/systemd/system/caddy.service.d/cezar-auth.conf` — wczytuje `/etc/caddy/cezar-auth.env`; brak pliku = Caddy nie startuje |
+| `orca-rejestr-http` | `/usr/local/lib/orca-rejestr/orca-rejestr-http` (755, root) — rejestr przebiegów Orca po HTTP dla CT 103 (HOM-659), opis niżej |
+| `orca-rejestr.service` | `/etc/systemd/system/orca-rejestr.service` — serwer rejestru jako `dev`, tylko `127.0.0.1:4322`, za Caddy pod `/orca/` |
 | `cezar-add-agent` | `/usr/local/sbin/cezar-add-agent` — właściciel dodaje login agenta z CT 103 (tylko API, HOM-69) z podanego hasha |
 | `cezar-api` | **CT 103**: `~claude/.local/bin/cezar-api` — klient API Cezara dla agenta (HOM-69) |
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
@@ -182,7 +184,7 @@ Zmiany w `.ai/cezar/workflows/` po merge'u wdraża sam timer `cezar-repo-sync` (
 
 Agent w CT 103 sam sprawdza, czy przebieg się skończył i z jakim wynikiem, i sam może go uruchomić. Właściciel nie przekleja wyników.
 
-- W Caddy jest drugi login, `claude-ct103`. Ma dostęp tylko do `/api/v1/*`, a interfejs w przeglądarce zwraca mu 403. Reguła jest w [`Caddyfile`](Caddyfile).
+- W Caddy jest drugi login, `claude-ct103`. Ma dostęp tylko do `/api/v1/*` (i rejestru Orca `/orca/api/v1/*`, niżej), a interfejs w przeglądarce zwraca mu 403. Reguła jest w [`Caddyfile`](Caddyfile).
 - Hasło wygenerował agent w CT 103 i trzyma je w `~/.config/homelab/cezar-api` (600). Do CT 104 trafia tylko hash bcrypt, który nie jest sekretem.
 - Klient: `cezar-api runs` (lista: stan, workflow, runner, koszt), `cezar-api show <id>` (użyte narzędzia i końcowa odpowiedź agenta) i surowe `cezar-api GET /runs/<id>`. Hasło przekazuje do `curl` przez stdin, nie w linii poleceń. `/events` jest strumieniem SSE, który się nie zamyka, więc `show` czyta go 8 s i parsuje to, co przyszło. Trasy API opisuje dokumentacja Cezara (`/api/v1`, bez wbudowanego logowania).
 
@@ -198,6 +200,18 @@ install -m 755 /home/dev/homelab/deploy/cezar/cezar-add-agent /usr/local/sbin/ce
 ```
 
 Skrypt przed restartem sprawdza konfigurację (`caddy validate`). Gdy coś się nie zgadza, przywraca poprzedni plik z hasłami. Wtedy przywróć też `Caddyfile.bak-hom69`.
+
+## Rejestr przebiegów Orca dla CT 103 (HOM-659)
+
+Następca API Cezara dla skryptów w CT 103 (`pr-review`, `higiena`, dziennik zdarzeń, koszty, Langfuse). Zapora pozwala CT 103 łączyć się z CT 104 tylko na porcie 80, więc rejestr stoi za tym samym Caddy i tym samym loginem `claude-ct103`.
+
+- `http://cezar.home/orca/api/v1/runs` → Caddy obcina `/orca` → `orca-rejestr.service` na `127.0.0.1:4322`. Login agenta ma dostęp do `/api/v1/*` i `/orca/api/v1/*`.
+- Trasy: `GET /runs` (wszystkie przebiegi, najnowsze pierwsze), `GET /runs/<id>`, `POST /runs` (tylko workflow `pr-review`, `pr-review-b` i `higiena`; przed startem repo serwera `~dev/orca/homelab` jest przewijane do `origin/main`), `POST /runs/<id>/archive` (tylko zakończone).
+- Dane: `~dev/.local/state/homelab/orca-runs/` — jeden rejestr dla wszystkich silników w CT 104. Kopia zapasowa: nocny `vzdump` całego CT 104.
+- Klient: `scripts/orca/rejestr.py` (w CT 104 czyta katalog, w CT 103 HTTP; login i adres z `~/.config/homelab/cezar-api`, `/api/v1` → `/orca/api/v1`). Nowego sekretu nie ma.
+- Aktualizacje: kod z repo przez `ssh pve-op deploy cezar`; Python z `unattended-upgrades`.
+
+Sprawdzenie w CT 104: `curl -s 127.0.0.1:4322/api/v1/runs | head -c 200`; z CT 103: `python3 scripts/orca/rejestr.py runs --limit 3`.
 
 ## Diagnostyka Proxmoxa: `pve-diag` (HOM-54)
 
