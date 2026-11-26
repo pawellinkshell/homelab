@@ -8,6 +8,23 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | `przebieg` | uruchamianie: `start`, `resume`, `decyzja`, `cancel`, `validate` |
 | `przebiegi` | rejestr przebiegów (zastępuje `cezar-api`): `runs`, `show`, `get`, `archive` |
 | `test_silnik.py` | testy silnika i walidacja każdego pliku z `.ai/orca/workflows/` |
+| `glowa-pr` | krok recenzji: pobiera i wybiera commit PR podany w nagłówku zadania (`Head:`), sprawdza, czy PR zmienia tylko `docs/` |
+| `eval-przebieg` | zamienia przebieg Orca na pliki, które czyta `.ai/cezar/eval/grade.py` (agent-eval) |
+| `test_pomocnicze.py` | testy `glowa-pr` i `eval-przebieg` |
+
+## Workflow
+
+| Workflow | Co robi | Modele |
+|---|---|---|
+| `pr-review` | recenzja PR dla jednego commita, macierz PASS/FAIL w `orca-review.md` | Sonnet (tylko `docs/`) albo Opus |
+| `pr-review-b` | druga, niezależna recenzja PR klasy B i kontrole K1–K3 | Codex `gpt-6.2-sol` |
+| `pve-diagnoza` | odpowiedź o stanie Proxmoksa z `pve-diag` i jej sprawdzenie | Sonnet |
+| `host-op` | plan operacji root przez `pve-op`, recenzja planu, wykonanie, raport | Opus (plan, recenzja), Sonnet (raport) |
+| `agent-eval`, `agent-eval-rfc` | cotygodniowe testy agentów i scenariusze Clean Agent, ocena kluczem | Sonnet, Opus (przypadek kodu) |
+| `higiena` | przegląd kandydatów do sprzątania repo | Sonnet |
+| `proba`, `proba-bramka` | próby silnika i bramki | Haiku |
+
+Anulowanie (`przebieg cancel`) zapisuje znacznik `<id>.json.cancel`; silnik zatrzymuje się przy najbliższym sprawdzeniu. Anulowanie przy bramce zdejmuje etykietę `czeka-na-właściciela` i zamyka bramkę w Orca.
 
 Workflow leżą w [`.ai/orca/workflows/`](../../.ai/orca/workflows/). Format to graf `version: 2`, taki sam jak w Cezarze. Opis węzłów i portów jest w karcie [`orca`](../../.ai/okf/orca.md).
 
@@ -16,7 +33,7 @@ Workflow leżą w [`.ai/orca/workflows/`](../../.ai/orca/workflows/). Format to 
 ```bash
 python3 scripts/orca/przebieg start --workflow proba --task "Dry-Verdict: pass"
 python3 scripts/orca/przebieg start --workflow proba --task "Dry-Verdict: fail" --detach
-# workflow homelab-pr, pr-review i pozostałe dochodzą w etapie 3 (HOM-657)
+python3 scripts/orca/przebieg start --workflow pr-review --pr 123 --detach
 python3 scripts/orca/przebiegi runs
 python3 scripts/orca/przebiegi show <id>
 ```
