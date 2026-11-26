@@ -95,9 +95,7 @@ def detach(run, orca):
         shlex.quote(log))
     handle = orca.terminal(run["worktree"], "przebieg %s %s" % (run["workflow"], run["id"][:6]),
                            command)
-    if handle:
-        run["orca"]["engineTerminal"] = handle
-        silnik.save(run)
+    if handle:  # the engine in that terminal records its handle itself, under the run lock
         print("run %s runs in Orca terminal %s" % (run["id"], handle))
         return 3
     with open(log, "a", encoding="utf-8") as fh:
@@ -120,12 +118,8 @@ def cmd_resume(a):
         print("run %s already %s" % (run["id"], run["status"]))
         return 0 if run["status"] == "done" else 1
     wf = silnik.load_workflow(os.path.join(silnik.ROOT, run["workflowFile"]))
-    run["status"] = "running" if not run.get("gate") else "waiting"
-    orca = silnik.Orca()
-    if not run["orca"].get("runId"):  # only inside an Orca terminal (needs its handle)
-        run["orca"]["runId"] = orca.run_create("%s: %s" % (wf["name"], run["title"]))
-    silnik.save(run)
-    return finish(silnik.Engine(wf, run, orca).walk())
+    # No write here: the engine re-reads the run, opens the Orca run and saves under its lock.
+    return finish(silnik.Engine(wf, run, silnik.Orca()).walk())
 
 
 def cmd_decyzja(a):

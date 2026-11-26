@@ -3,7 +3,9 @@ name: proba-bramka
 description: Probe of the owner gate on Orca (HOM-655) → a decision gate in Orca (and Linear label czeka-na-właściciela when the run has an issue) → approve ends done, reject or 15 min without a decision ends failed. No agent, no repo changes, no PR.
 # Start it detached so it runs in an Orca terminal (orchestration gates need the calling
 # terminal): `scripts/orca/przebieg start --workflow proba-bramka --task "probe" --detach`.
-# Decide in Orca (decision gates) or with `scripts/orca/przebieg decyzja <id> approve|reject`.
+# Decide with `scripts/orca/przebieg decyzja <id> approve|reject`, or have an agent resolve the
+# Orca gate (`orca orchestration gate-resolve`) on the owner's explicit decision only: Orca has
+# no UI for a person to resolve a gate.
 nodes:
   - id: start
     type: start

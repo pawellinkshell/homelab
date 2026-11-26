@@ -355,6 +355,7 @@ class Engine:
 
     def env(self):
         env = dict(os.environ)
+        env.pop("ORCA_TERMINAL_HANDLE", None)  # the engine's own terminal, never a step's
         env.update({
             "ORCA_RUN_ID": self.run["id"], "ORCA_RUN_FILE": run_path(self.run["id"]),
             "ORCA_BASE": self.run["base"], "ORCA_WORKFLOW": self.run["workflow"],
@@ -412,16 +413,23 @@ class Engine:
         exit_file = stem + ".exit"
         if os.path.exists(exit_file):
             os.remove(exit_file)
+        # Write the exit code to a temporary file and rename it: a poll never sees it half-written.
         handle = self.orca.terminal(self.cwd, "%s · %s" % (self.run["title"][:40], node["id"]),
-                                    "cd %s && export %s && %s; echo \"exit=$?\" > %s"
+                                    "cd %s && export %s && %s; echo \"exit=$?\" > %s.tmp && "
+                                    "mv %s.tmp %s"
                                     % (shlex.quote(self.cwd), exports, command,
+                                       shlex.quote(exit_file), shlex.quote(exit_file),
                                        shlex.quote(exit_file)))
         if handle:
             self.run["orca"].setdefault("terminals", {})[node["id"]] = handle
             deadline = self.clock() + timeout_ms / 1000
             while not os.path.exists(exit_file) and self.clock() < deadline:
                 self.sleep(AGENT_POLL_S)
-                self.check_cancelled()
+                try:
+                    self.check_cancelled()
+                except Cancelled:  # stop the agent too: it runs with skipped permissions
+                    self.orca.call("terminal", "close", "--terminal", handle)
+                    raise
             try:
                 with open(exit_file, encoding="utf-8") as f:
                     rc = int(f.read().strip().split("=")[1])
@@ -638,10 +646,32 @@ class Engine:
             except OSError:
                 raise WorkflowError("run %s is already being driven by another engine"
                                     % self.run["id"])
+            # Every write of the run file happens from here on, under the lock, starting from
+            # the state on disk (a cancel or a decision written before the lock is kept).
             try:
+                self.run = load_run(self.run["id"])
+            except (WorkflowError, OSError, ValueError):
+                pass  # a run that was never saved (tests): keep the in-memory one
+            if self.run.get("status") in ("done", "failed", "cancelled"):
+                return self.run
+            try:
+                self.attach_orca()
                 return self._walk(max_steps)
             except Cancelled:
                 return self.finish(None, False)
+
+    def attach_orca(self):
+        """Inside an Orca terminal: record it and open the run's orchestration run (once)."""
+        handle = os.environ.get("ORCA_TERMINAL_HANDLE")
+        if handle:
+            self.run["orca"]["engineTerminal"] = handle
+        if not self.run["orca"].get("runId"):
+            run_id = self.orca.run_create("%s: %s" % (self.run["workflow"], self.run["title"]))
+            if run_id:
+                self.run["orca"]["runId"] = run_id
+        self.check_cancelled()  # a cancel during the CLI call wins over this run's state
+        self.run["status"] = "waiting" if self.run.get("gate") else "running"
+        save(self.run)
 
     def _walk(self, max_steps):
         run = self.run

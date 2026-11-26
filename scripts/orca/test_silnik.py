@@ -442,6 +442,102 @@ class OrcaTerminalTest(Base):
                 os.environ["ORCA_TERMINAL_HANDLE"] = old
 
 
+class LockedWritesTest(Base):
+    """Findings of Cezar pr-review-b aaa3387c on PR #703 (B3 and notes)."""
+
+    def two_checks(self, marker):
+        return graph([START, {"id": "c1", "type": "check", "command": "touch %s" % shlex.quote(marker)},
+                      OK], [{"from": "start", "to": "c1"}, {"from": "c1.pass", "to": "ok"}])
+
+    def test_cancel_during_run_create_wins(self):
+        marker = os.path.join(self.tmp.name, "ran")
+        eng = self.engine(self.two_checks(marker))
+        silnik.save(eng.run)
+        run_id = eng.run["id"]
+
+        class CancelOnCreate(silnik.Orca):
+            def __init__(self):
+                self.disabled, self.bin, self.env = True, None, None
+
+            def run_create(self, objective):  # `przebieg cancel` lands during the CLI call
+                on_disk = silnik.load_run(run_id)
+                on_disk["status"], on_disk["error"] = "cancelled", "owner"
+                silnik.save(on_disk)
+                return "run_x"
+        eng.orca = CancelOnCreate()
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+        self.assertEqual(silnik.load_run(run_id)["status"], "cancelled")
+        self.assertFalse(os.path.exists(marker))
+
+    def test_locked_resume_leaves_file_unchanged(self):
+        import fcntl
+        eng = self.engine(GateTest.WF)
+        eng.run["status"] = "waiting"
+        silnik.save(eng.run)
+        path = silnik.run_path(eng.run["id"])
+        with open(path, "rb") as f:
+            before = f.read()
+        przebieg = load_cli("przebieg")
+        wf_file = os.path.join(self.tmp.name, "wf.yaml")
+        import yaml
+        with open(wf_file, "w") as f:
+            yaml.safe_dump(GateTest.WF, f)
+        on_disk = silnik.load_run(eng.run["id"])
+        on_disk["workflowFile"] = os.path.relpath(wf_file, silnik.ROOT)
+        silnik.save(on_disk)
+        with open(path, "rb") as f:
+            before = f.read()
+        with open(path + ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(przebieg.main(["resume", eng.run["id"]]), 2)
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_cancel_during_agent_closes_terminal(self):
+        wf = graph([START, {"id": "a", "type": "agent", "model": "haiku", "prompt": "x"}, OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"},
+                    {"from": "a.failed", "to": "failed"}])
+        eng = self.engine(wf)
+        silnik.save(eng.run)
+        closed = []
+
+        class NeverEnds(FakeOrcaTerminal):
+            def terminal(self, worktree, title, command):
+                return "term_agent"
+
+            def call(self, *args, timeout=120):
+                if args[:2] == ("terminal", "close"):
+                    closed.append(args[-1])
+                return None
+
+        def sleep(_s):
+            on_disk = silnik.load_run(eng.run["id"])
+            on_disk["status"] = "cancelled"
+            silnik.save(on_disk)
+        eng.orca, eng.sleep = NeverEnds(), sleep
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+        self.assertEqual(closed, ["term_agent"])
+
+    def test_subprocess_step_gets_no_engine_handle(self):
+        wf = graph([START, {"id": "c", "type": "check", "command": "[ -z \"$ORCA_TERMINAL_HANDLE\" ]"},
+                    OK, FAILED],
+                   [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"},
+                    {"from": "c.fail", "to": "failed"}])
+        old = os.environ.get("ORCA_TERMINAL_HANDLE")
+        os.environ["ORCA_TERMINAL_HANDLE"] = "term_engine"
+        try:
+            run = self.engine(wf).walk()
+        finally:
+            if old is None:
+                del os.environ["ORCA_TERMINAL_HANDLE"]
+            else:
+                os.environ["ORCA_TERMINAL_HANDLE"] = old
+        self.assertEqual(run["end"], "ok")
+        self.assertEqual(run["orca"]["engineTerminal"], "term_engine")
+
+
 class RegistryTest(Base):
     def test_runs_show_archive(self):
         self.answers = [{"result": "VERDICT: pass"}]
