@@ -28,6 +28,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 CONFIG = os.path.join(ROOT, ".ai", "orca", "automatyzacje.yaml")
 PRECHECK = "python3 scripts/orca/wyzwalacz cykl %s"
 PRECHECK_TIMEOUT_S = 600
+# The kinds `scripts/orca/wyzwalacz cykl` accepts (kept equal by test_repo_config_is_valid).
+RODZAJE = ("linear-agent", "pr-review", "agent-eval", "higiena")
 MODEL_ARGS = "--model haiku"
 PROMPT = ("This automation does its work in its precheck (`%s`), which starts the Orca runs "
           "and exits 1, so a scheduled run never reaches you. If you were started by hand: run "
@@ -75,6 +77,10 @@ def load(path=CONFIG):
         for key in ("rodzaj", "harmonogram"):
             if not a.get(key):
                 raise ConfigError("automation %s: missing `%s`" % (name, key))
+        if a["rodzaj"] not in RODZAJE:
+            # unquoted in the precheck shell string; a typo would exit 2 and start the agent
+            raise ConfigError("automation %s: rodzaj %r not in %s" % (name, a["rodzaj"],
+                                                                     ", ".join(RODZAJE)))
         if not isinstance(a.get("wlaczona"), bool):
             raise ConfigError("automation %s: `wlaczona` must be true or false" % name)
         seen.add(name)

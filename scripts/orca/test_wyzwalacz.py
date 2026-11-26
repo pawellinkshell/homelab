@@ -184,6 +184,7 @@ class Main(Base):
         acfg, entries = au.load()
         kinds = {e["rodzaj"] for e in entries}
         self.assertEqual(kinds, set(wz.RODZAJE))
+        self.assertEqual(set(au.RODZAJE), set(wz.RODZAJE))
         self.assertTrue(all(e["wlaczona"] is False for e in entries),
                         "Orca triggers stay disabled until the cutover (HOM-662)")
 
@@ -302,6 +303,12 @@ class Apply(unittest.TestCase):
         with open(bad, "w") as f:
             f.write("prefiks: homelab/\nrepo: /r\nautomatyzacje:\n"
                     "  - {nazwa: obca, rodzaj: higiena, harmonogram: '* * * * *', wlaczona: false}\n")
+        with self.assertRaises(au.ConfigError):
+            au.load(bad)
+        with open(bad, "w") as f:
+            f.write("prefiks: homelab/\nrepo: /r\nautomatyzacje:\n"
+                    "  - {nazwa: homelab/x, rodzaj: 'higiena; rm', harmonogram: '* * * * *', "
+                    "wlaczona: false}\n")
         with self.assertRaises(au.ConfigError):
             au.load(bad)
 

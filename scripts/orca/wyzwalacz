@@ -362,7 +362,8 @@ def run_higiena(proba):
     cmd = [sys.executable, os.path.join(ROOT, "scripts", "higiena", "higiena"), "cykl"]
     if proba:
         cmd.append("--proba")
-    rc, out = silnik.sh(cmd, cwd=ROOT, timeout=900)
+    # below the automation's precheck timeout (600 s), so Orca never kills the cycle first
+    rc, out = silnik.sh(cmd, cwd=ROOT, timeout=540)
     return ["higiena: rc %s" % rc] + [ln for ln in out.strip().splitlines()[-10:] if ln]
 
 
