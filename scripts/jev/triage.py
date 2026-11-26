@@ -201,7 +201,7 @@ def main(argv=None):
         print("Jev triage (SHADOW): no-triage\n  cannot read the task: %s" % str(e)[:200])
         return 0
     if text is None:
-        print("Jev triage (SHADOW): no-triage\n  no task (no CEZ_RUN_ID or run not found); the run continues")
+        print("Jev triage (SHADOW): no-triage\n  no task (no ORCA_RUN_FILE or CEZ_RUN_ID, or run not found); the run continues")
         return 0
 
     rec = triage(text, wf)

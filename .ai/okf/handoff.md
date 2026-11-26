@@ -4,7 +4,7 @@ description: Starting the next session: handoff flags and exit codes, preamble, 
 domain: agent-factory
 code_refs: [scripts/agent/handoff, scripts/agent/kontekst, .ai/cezar/obszary.yaml, scripts/agent/test_handoff.py, scripts/agent/test_kontekst.py]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T02:34:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-26T21:56:00Z}
 stale_after: "2027-02-21"
 ---
 # Handoff: the next session

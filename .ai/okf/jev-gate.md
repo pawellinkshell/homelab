@@ -4,7 +4,7 @@ description: Jev: command gate hook in Cezar runs (hard rules, .claude/ reads, g
 domain: agent-factory
 code_refs: [scripts/jev/**]
 docs: [docs/jev.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T04:05:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-26T21:56:00Z}
 stale_after: "2027-02-22"
 ---
 # Jev command gate and measurements
