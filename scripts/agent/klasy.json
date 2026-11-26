@@ -54,6 +54,7 @@
     ["A", "/.ai/cezar/services/*/*"],
     ["A", "/.ai/cezar/domains/*.yaml"],
     ["B", "/.ai/cezar/workflows/"],
+    ["B", "/.ai/orca/workflows/"],
     ["B", "/scripts/agent/"],
     ["B", "/scripts/jev/"],
     ["A", "/scripts/"],

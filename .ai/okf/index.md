@@ -32,6 +32,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [langfuse](langfuse.md) - Langfuse CT 110: LLM agent traces, langfuse-import of CT 103 sessions, tags HOM-xx
 * [cezar](cezar.md) - CT 104, cezar-api, archive, repo sync, context node, CT 104 tokens
 * [cezar-workflows](cezar-workflows.md) - workflow files, v1 vs version 2 graphs, homelab-pr path, engine 0.20.0 capabilities
+* [orca](orca.md) - Orca workflow engine (scripts/orca/przebieg), run registry, graph shape, local fallback; successor of Cezar (HOM-654)
 * [jev-gate](jev-gate.md) - Jev command gate in Cezar runs, .claude/ and git disk reads, Jev measurements
 * [agent-eval](agent-eval.md) - agent-eval and agent-eval-rfc runs, gates.json check, task-cost comment
 * [agent-browser](agent-browser.md) - look at a service page as an agent: Playwright MCP behind the gate, snapshot not screenshots, e2e.py

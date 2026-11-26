@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Tests of the Orca workflow engine (HOM-656). Run: python3 -m unittest scripts/orca/test_silnik.py
+
+Agents are faked: Engine.agent_command is replaced by a shell line that writes a canned result
+file, and the Orca CLI is disabled, so the engine takes its local paths (git, subprocess, file
+decisions). Every workflow file in .ai/orca/workflows must validate.
+"""
+import glob
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+os.environ["ORCA_ENGINE_LOCAL"] = "1"
+os.environ["ORCA_ENGINE_NO_LINEAR"] = "1"
+import silnik  # noqa: E402
+
+
+def load_cli(name):
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), os.path.join(HERE, name))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def git(cwd, *args):
+    subprocess.run(["git"] + list(args), cwd=cwd, check=True, capture_output=True)
+
+
+def graph(nodes, edges, name="t"):
+    return {"version": 2, "name": name, "nodes": nodes, "edges": edges}
+
+
+START = {"id": "start", "type": "start"}
+OK = {"id": "ok", "type": "end", "status": "success"}
+FAILED = {"id": "failed", "type": "end", "status": "failed"}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = os.path.join(self.tmp.name, "repo")
+        os.makedirs(self.repo)
+        git(self.repo, "init", "-q", "-b", "main")
+        git(self.repo, "config", "user.email", "t@example.invalid")
+        git(self.repo, "config", "user.name", "t")
+        with open(os.path.join(self.repo, "a.txt"), "w") as f:
+            f.write("a\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-qm", "chore(test): init HOM-1")
+        self.old_runs = silnik.RUNS_DIR
+        silnik.RUNS_DIR = os.path.join(self.tmp.name, "runs")
+        self.answers = []  # canned agent answers, consumed in order
+        self.calls = []
+
+    def tearDown(self):
+        silnik.RUNS_DIR = self.old_runs
+        self.tmp.cleanup()
+
+    def engine(self, wf, task="task", **kw):
+        silnik.validate(wf)
+        run = silnik.new_run(wf, os.path.join(self.repo, "wf.yaml"), task, "Test run")
+        run["worktree"] = self.repo
+        clock = kw.pop("clock", None)
+        eng = silnik.Engine(wf, run, orca=silnik.Orca(), repo_root=self.repo, poll_s=1,
+                            clock=clock or (lambda: 0.0), sleep=kw.pop("sleep", lambda s: None))
+        test = self
+
+        def fake_command(node, prompt_file, result_file):
+            answer = test.answers.pop(0) if test.answers else {"result": "nothing"}
+            with open(prompt_file, encoding="utf-8") as f:
+                test.calls.append((node["id"], f.read()))
+            if node.get("runner", "claude") == "codex":
+                payload, rc = answer.get("result", ""), answer.get("rc", 0)
+            else:
+                payload, rc = json.dumps(answer), answer.get("rc", 0)
+            return "printf %%s %s > %s; exit %d" % (shlex.quote(payload), shlex.quote(result_file), rc)
+
+        eng.agent_command = fake_command
+        return eng
+
+
+class ValidateTest(Base):
+    def test_agent_needs_model(self):
+        wf = graph([START, {"id": "a", "type": "agent", "prompt": "x"}, OK],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"}])
+        with self.assertRaisesRegex(silnik.WorkflowError, "explicit model"):
+            silnik.validate(wf)
+
+    def test_unknown_port(self):
+        wf = graph([START, {"id": "c", "type": "check", "command": "true"}, OK],
+                   [{"from": "start", "to": "c"}, {"from": "c.done", "to": "ok"}])
+        with self.assertRaisesRegex(silnik.WorkflowError, "no port 'done'"):
+            silnik.validate(wf)
+
+    def test_claude_model_list(self):
+        wf = graph([START, {"id": "a", "type": "agent", "model": "gpt", "prompt": "x"}, OK],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"}])
+        with self.assertRaisesRegex(silnik.WorkflowError, "not in"):
+            silnik.validate(wf)
+
+    def test_repo_workflows_validate(self):
+        files = sorted(glob.glob(os.path.join(silnik.WORKFLOWS_DIR, "*.yaml")))
+        self.assertTrue(files, "no workflow files in .ai/orca/workflows")
+        for path in files:
+            with self.subTest(path=os.path.basename(path)):
+                silnik.load_workflow(path)
+
+
+class ProbaTest(Base):
+    def proba(self):
+        return silnik.load_workflow(os.path.join(silnik.WORKFLOWS_DIR, "proba.yaml"))
+
+    def test_pass_path(self):
+        self.answers = [{"result": "VERDICT: pass", "total_cost_usd": 0.01,
+                         "usage": {"input_tokens": 10, "output_tokens": 3}}]
+        run = self.engine(self.proba(), "Dry-Verdict: pass").walk()
+        self.assertEqual(run["status"], "done")
+        self.assertEqual(run["end"], "ok")
+        self.assertEqual(run["graphState"]["taken"],
+                         ["start->review", "review.done->verdict", "verdict.true->ok"])
+        self.assertAlmostEqual(run["costUsd"], 0.01)
+        self.assertEqual(run["tokensUsed"], {"input": 10, "output": 3})
+        self.assertIn("Dry-Verdict: pass", self.calls[0][1])  # {{task}} rendered
+        saved = silnik.load_run(run["id"])
+        self.assertEqual(saved["status"], "done")
+
+    def test_fail_path_repeats_once(self):
+        self.answers = [{"result": "VERDICT: fail"}, {"result": "VERDICT: fail"}]
+        run = self.engine(self.proba(), "Dry-Verdict: fail").walk()
+        self.assertEqual(run["status"], "failed")
+        self.assertEqual(run["end"], "failed")
+        self.assertEqual([c[0] for c in self.calls], ["review", "review"])
+        self.assertIn("retry.repeat->review", run["graphState"]["taken"])
+        self.assertEqual(run["graphState"]["taken"][-1], "retry.exhausted->failed")
+        self.assertEqual(run["graphState"]["loops"], {"retry": 1})
+
+    def test_agent_error_takes_failed_port(self):
+        self.answers = [{"result": "boom", "is_error": True}]
+        run = self.engine(self.proba(), "x").walk()
+        self.assertEqual(run["graphState"]["taken"][1], "review.failed->failed")
+
+
+class NodesTest(Base):
+    def test_check_fail_unwired_ends_failed(self):
+        wf = graph([START, {"id": "c", "type": "check", "command": "echo nope; exit 3"}, OK],
+                   [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"}])
+        run = self.engine(wf).walk()
+        self.assertEqual(run["status"], "failed")
+        self.assertEqual(run["error"], "unwired port c.fail")
+        self.assertEqual(run["steps"][0]["outputs"]["exitCode"], 3)
+        self.assertIn("nope", run["steps"][0]["outputs"]["output"])
+
+    def test_check_sees_run_env(self):
+        wf = graph([START, {"id": "c", "type": "check",
+                            "command": "[ \"$ORCA_BASE\" = main ] && [ -n \"$ORCA_RUN_ID\" ] && [ \"$CEZ_BASE\" = main ]"},
+                    OK, FAILED],
+                   [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"},
+                    {"from": "c.fail", "to": "failed"}])
+        self.assertEqual(self.engine(wf).walk()["end"], "ok")
+
+    def test_paths_changed(self):
+        git(self.repo, "switch", "-qc", "feature")
+        os.makedirs(os.path.join(self.repo, "docs"))
+        with open(os.path.join(self.repo, "docs", "CLAUDE.md"), "w") as f:
+            f.write("x\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-qm", "docs: x HOM-1")
+        wf = graph([START, {"id": "c", "type": "if",
+                            "condition": {"kind": "paths-changed", "glob": "**/CLAUDE*.md"}}, OK, FAILED],
+                   [{"from": "start", "to": "c"}, {"from": "c.true", "to": "ok"},
+                    {"from": "c.false", "to": "failed"}])
+        self.assertEqual(self.engine(wf).walk()["end"], "ok")
+
+    def test_glob(self):
+        m = silnik.Engine.glob_match
+        self.assertTrue(m("CLAUDE.md", "**/CLAUDE*.md"))
+        self.assertTrue(m("a/b/CLAUDE.local.md", "**/CLAUDE*.md"))
+        self.assertTrue(m(".github/workflows/ci.yml", ".github/**"))
+        self.assertFalse(m("x/.github/a", ".github/**"))
+        self.assertTrue(m("x/.claude/settings.json", "**/.claude/**"))
+        self.assertFalse(m("scripts/agentx/a", "scripts/agent/**"))
+
+    def test_loop_counter_never_resets(self):
+        wf = graph([START, {"id": "l", "type": "loop", "max": 2},
+                    {"id": "c", "type": "check", "command": "exit 1"}, FAILED],
+                   [{"from": "start", "to": "c"}, {"from": "c.fail", "to": "l"},
+                    {"from": "c.pass", "to": "failed"},
+                    {"from": "l.repeat", "to": "c"}, {"from": "l.exhausted", "to": "failed"}])
+        run = self.engine(wf).walk()
+        self.assertEqual(len([s for s in run["steps"] if s["id"] == "c"]), 3)
+        self.assertEqual(run["graphState"]["loops"]["l"], 2)
+
+    def test_codex_runner(self):
+        wf = graph([START, {"id": "a", "type": "agent", "runner": "codex", "model": "gpt-5-codex",
+                            "prompt": "review {{issue}}"},
+                    {"id": "v", "type": "if", "condition": {"kind": "output", "ref": "a.summary",
+                                                            "op": "contains", "value": "VERDICT: pass"}},
+                    OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "v"},
+                    {"from": "a.failed", "to": "failed"}, {"from": "v.true", "to": "ok"},
+                    {"from": "v.false", "to": "failed"}])
+        self.answers = [{"result": "matrix\nVERDICT: pass"}]
+        run = self.engine(wf).walk()
+        self.assertEqual(run["end"], "ok")
+        self.assertEqual(run["steps"][0]["outputs"]["runner"], "codex")
+
+
+class GateTest(Base):
+    WF = graph([START, {"id": "g", "type": "gate", "message": "OK? {{title}}", "timeoutMs": 10000},
+                OK, FAILED, {"id": "late", "type": "end", "status": "failed"}],
+               [{"from": "start", "to": "g"}, {"from": "g.approve", "to": "ok"},
+                {"from": "g.reject", "to": "failed"}, {"from": "g.timeout", "to": "late"}])
+
+    def decide_on_sleep(self, decision):
+        def sleep(_s):
+            run = silnik.load_run(self.run_id)
+            self.assertEqual(run["status"], "waiting")
+            self.assertIn("Test run", run["gate"]["message"])
+            run["gate"]["decision"] = decision
+            silnik.save(run)
+        return sleep
+
+    def walk(self, decision=None, clock=None):
+        eng = self.engine(self.WF, sleep=self.decide_on_sleep(decision) if decision else (lambda s: None),
+                          clock=clock)
+        self.run_id = eng.run["id"]
+        return eng.walk()
+
+    def test_approve(self):
+        run = self.walk("approve")
+        self.assertEqual(run["end"], "ok")
+        self.assertIsNone(run["gate"])
+
+    def test_reject(self):
+        self.assertEqual(self.walk("reject")["end"], "failed")
+
+    def test_timeout(self):
+        t = [0.0]
+
+        def clock():
+            t[0] += 6.0
+            return t[0]
+        self.assertEqual(self.walk(clock=clock)["end"], "late")
+
+    def test_decision_cli(self):
+        przebieg = load_cli("przebieg")
+        eng = self.engine(self.WF)
+        eng.run["gate"] = {"node": "g"}
+        silnik.save(eng.run)
+        self.assertEqual(przebieg.main(["decyzja", eng.run["id"], "approve"]), 0)
+        self.assertEqual(silnik.load_run(eng.run["id"])["gate"]["decision"], "approve")
+
+
+class ReviewFixesTest(Base):
+    """Findings of Cezar pr-review e7af245b on PR #702 (C1, V8 and notes)."""
+
+    def test_if_kind_validated(self):
+        wf = graph([START, {"id": "c", "type": "if", "condition": {"kind": "exit"}}, OK],
+                   [{"from": "start", "to": "c"}, {"from": "c.true", "to": "ok"}])
+        with self.assertRaisesRegex(silnik.WorkflowError, "output|paths-changed"):
+            silnik.validate(wf)
+
+    def test_cancel_during_gate_is_final(self):
+        wf = GateTest.WF
+        eng = self.engine(wf)
+
+        def sleep(_s):  # `przebieg cancel` from another process while the gate waits
+            przebieg = load_cli("przebieg")
+            self.assertEqual(przebieg.main(["cancel", eng.run["id"], "--reason", "owner"]), 0)
+        eng.sleep = sleep
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+        self.assertEqual(silnik.load_run(run["id"])["status"], "cancelled")
+        self.assertNotIn("g.approve->ok", run["graphState"]["taken"])
+
+    def test_cancel_between_nodes_stops_before_next_effect(self):
+        marker = os.path.join(self.tmp.name, "second-ran")
+        wf = graph([START,
+                    {"id": "c1", "type": "check", "command": "true"},
+                    {"id": "c2", "type": "check", "command": "touch %s" % shlex.quote(marker)}, OK],
+                   [{"from": "start", "to": "c1"}, {"from": "c1.pass", "to": "c2"},
+                    {"from": "c2.pass", "to": "ok"}])
+        eng = self.engine(wf)
+        real = silnik.Engine.do_check
+
+        def check_then_cancel(engine, node):
+            port = real(engine, node)
+            if node["id"] == "c1":
+                on_disk = silnik.load_run(engine.run["id"])
+                on_disk["status"] = "cancelled"
+                silnik.save(on_disk)
+            return port
+        eng.HANDLERS = dict(silnik.Engine.HANDLERS, check=check_then_cancel)
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+        self.assertFalse(os.path.exists(marker))
+
+    def test_second_engine_refused(self):
+        import fcntl
+        eng = self.engine(GateTest.WF)
+        silnik.save(eng.run)
+        with open(silnik.run_path(eng.run["id"]) + ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(silnik.WorkflowError, "another engine"):
+                eng.walk()
+
+    def fake_gh(self, heads):
+        """A `gh` on PATH that answers `pr view` with the given heads in turn, all checks green."""
+        bindir = os.path.join(self.tmp.name, "bin")
+        os.makedirs(bindir, exist_ok=True)
+        state = os.path.join(self.tmp.name, "gh-calls")
+        with open(os.path.join(bindir, "gh"), "w") as f:
+            f.write("#!/bin/sh\nn=$(cat %s 2>/dev/null || echo 0); echo $((n+1)) > %s\n"
+                    "case $n in\n" % (state, state))
+            for i, head in enumerate(heads):
+                f.write("  %d) h=%s ;;\n" % (i, head))
+            f.write("  *) h=%s ;;\nesac\n" % heads[-1])
+            f.write("echo '{\"headRefOid\":\"'$h'\",\"statusCheckRollup\":"
+                    "[{\"conclusion\":\"SUCCESS\"}]}'\n")
+        os.chmod(os.path.join(bindir, "gh"), 0o755)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = bindir + os.pathsep + old
+        self.addCleanup(os.environ.__setitem__, "PATH", old)
+
+    def wait_ci_wf(self):
+        return graph([START, {"id": "ci", "type": "github.wait-ci", "timeoutMs": 10000}, OK, FAILED,
+                      {"id": "late", "type": "end", "status": "failed"}],
+                     [{"from": "start", "to": "ci"}, {"from": "ci.green", "to": "ok"},
+                      {"from": "ci.red", "to": "failed"}, {"from": "ci.failed", "to": "failed"},
+                      {"from": "ci.timeout", "to": "late"}])
+
+    def head(self):
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True,
+                              text=True, check=True).stdout.strip()
+
+    def test_wait_ci_ignores_old_head(self):
+        self.fake_gh(["0" * 40, "0" * 40, self.head()])
+        eng = self.engine(self.wait_ci_wf())
+        eng.run["pr"] = 7
+        run = eng.walk()
+        self.assertEqual(run["end"], "ok")
+        self.assertEqual(run["steps"][0]["outputs"]["head"], self.head())
+
+    def test_wait_ci_old_head_only_times_out(self):
+        self.fake_gh(["0" * 40])
+        t = [0.0]
+
+        def clock():
+            t[0] += 4.0
+            return t[0]
+        eng = self.engine(self.wait_ci_wf(), clock=clock)
+        eng.run["pr"] = 7
+        run = eng.walk()
+        self.assertEqual(run["end"], "late")
+        self.assertFalse(run["steps"][0]["outputs"]["sameHead"])
+
+    def test_get_missing_field(self):
+        przebiegi = load_cli("przebiegi")
+        eng = self.engine(GateTest.WF)
+        silnik.save(eng.run)
+        self.assertEqual(przebiegi.main(["get", eng.run["id"], "--field", "status.x"]), 2)
+
+
+class RegistryTest(Base):
+    def test_runs_show_archive(self):
+        self.answers = [{"result": "VERDICT: pass"}]
+        wf = silnik.load_workflow(os.path.join(silnik.WORKFLOWS_DIR, "proba.yaml"))
+        run = self.engine(wf, "Dry-Verdict: pass").walk()
+        run["finishedAt"] = "2000-01-01T00:00:00Z"
+        silnik.save(run)
+        przebiegi = load_cli("przebiegi")
+        self.assertEqual(przebiegi.main(["runs"]), 0)
+        self.assertEqual(przebiegi.main(["show", run["id"][:6]]), 0)
+        self.assertEqual(przebiegi.main(["archive", "--yes"]), 0)
+        self.assertTrue(silnik.load_run(run["id"])["archived"])
+
+
+if __name__ == "__main__":
+    unittest.main()
