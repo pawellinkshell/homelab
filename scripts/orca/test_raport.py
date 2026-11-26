@@ -134,6 +134,7 @@ class PrOpisTest(unittest.TestCase):
             self.assertEqual(args[:4], ["--issue", "HOM-9", "--tytul", "Tytuł (HOM-9)"])
             self.assertIn("--dowod", args)
             self.assertEqual(args[-2:], ["--edytuj", "12"])
+            self.assertEqual(args[args.index("--base") + 1], "origin/main")
             self.assertIn("--uwagi", args)
             with open(z) as f:
                 self.assertEqual(f.read(), "- a\n")

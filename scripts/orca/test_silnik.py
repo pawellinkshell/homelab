@@ -664,16 +664,13 @@ class CancelTest(Base):
         wf = graph([START, {"id": "c", "type": "check", "command": "true"}, OK],
                    [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"}])
         eng = self.engine(wf)
-        real = silnik.Engine.check_cancelled
-        calls = []
+        real = eng.finish
 
-        def late(engine):  # the cancel lands after the engine's last check
-            calls.append(1)
-            real(engine)
-            if len(calls) == 4:  # the check before the end node
-                with open(silnik.cancel_path(engine.run["id"]), "w") as f:
-                    f.write("{}")
-        eng.check_cancelled = lambda: late(eng)
+        def late(end_id, success):  # the cancel lands after the engine's last check
+            with open(silnik.cancel_path(eng.run["id"]), "w") as f:
+                f.write("{}")
+            return real(end_id, success)
+        eng.finish = late
         run = eng.walk()
         self.assertEqual(run["status"], "cancelled")
 

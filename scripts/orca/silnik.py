@@ -839,14 +839,14 @@ def cancel_run(run_id, reason, orca=None):
         if run.get("status") in ("done", "failed", "cancelled"):
             os.remove(cancel_path(run_id))  # nothing to cancel: leave no marker behind
             return "finished:%s" % run["status"]
-        had_orca_gate = bool((run.get("gate") or {}).get("orcaGateId"))
+        gate = run.get("gate") or {}
+        had_orca_gate = bool(gate.get("orcaGateId"))
         close_gate(run, orca or Orca())
         run["status"], run["error"] = "cancelled", reason or "cancelled"
         run["current"], run["finishedAt"] = None, now()
         save(run)
-        gate_out = [o for o in run["graphState"]["outputs"].values()
-                    if isinstance(o, dict) and o.get("decision") == "cancelled"]
-        if had_orca_gate and not (gate_out and gate_out[-1].get("orcaGateClosed")):
+        gate_out = run["graphState"]["outputs"].get(gate.get("node") or "gate") or {}
+        if had_orca_gate and not gate_out.get("orcaGateClosed"):
             return "stopped-gate-open"
         return "stopped"
 

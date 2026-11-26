@@ -30,7 +30,7 @@ def sh(*args, stdin=None):
     return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
 
 
-def arguments(data, issue, issue_file, zmiany_file, existing=None):
+def arguments(data, issue, issue_file, zmiany_file, existing=None, base="main"):
     """pr-utworz arguments from the agent's JSON; ValueError names the first bad field."""
     if not isinstance(data, dict):
         raise ValueError("orca-pr.json is not an object")
@@ -42,7 +42,9 @@ def arguments(data, issue, issue_file, zmiany_file, existing=None):
         raise ValueError("`dowody` must be a list of `A<n>=<evidence>` strings")
     with open(zmiany_file, "w", encoding="utf-8") as f:
         f.write(zmiany + "\n")
-    args = ["--issue", issue, "--tytul", tytul, "--zmiany", zmiany_file, "--issue-file", issue_file]
+    # The remote base, never a local branch: the run worktree's local `main` may be stale.
+    args = ["--issue", issue, "--tytul", tytul, "--zmiany", zmiany_file, "--issue-file", issue_file,
+            "--base", "origin/" + base]
     for d in dowody:
         args += ["--dowod", d.strip()]
     for d in data.get("delta") or []:
@@ -87,7 +89,8 @@ def main():
         info = json.loads(out)
         existing = info["number"] if info.get("state") == "OPEN" else None
     try:
-        args = arguments(data, issue, issue_file, os.path.join(gd, "orca-pr-zmiany.md"), existing)
+        args = arguments(data, issue, issue_file, os.path.join(gd, "orca-pr-zmiany.md"), existing,
+                         os.environ.get("ORCA_BASE") or run.get("base") or "main")
     except ValueError as e:
         print("pr-opis: %s" % e)
         return 1
