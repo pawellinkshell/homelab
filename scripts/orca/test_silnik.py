@@ -667,6 +667,22 @@ class AgentOutputTest(Base):
         codex = eng.agent_command({"runner": "codex", "model": "gpt-x"}, "/p", "/r")
         self.assertIn("--add-dir %s" % shlex.quote(eng.git_dir()), codex)
 
+    def test_detach_passes_orca_environment(self):
+        przebieg = load_cli("przebieg")
+        eng = self.engine(GateTest.WF)
+        fake = FakeOrcaTerminal()
+        fake.terminal = lambda worktree, title, command: fake.commands.append(command) or "term_x"
+        old = os.environ.get("ORCA_ENVIRONMENT")
+        os.environ["ORCA_ENVIRONMENT"] = "ct104-orca"
+        try:
+            self.assertEqual(przebieg.detach(eng.run, fake), 3)
+        finally:
+            if old is None:
+                del os.environ["ORCA_ENVIRONMENT"]
+            else:
+                os.environ["ORCA_ENVIRONMENT"] = old
+        self.assertIn("ORCA_ENVIRONMENT=ct104-orca", fake.commands[0])
+
     def test_base_sha_env(self):
         wf = graph([START, {"id": "c", "type": "check", "command": "[ \"$ORCA_BASE_SHA\" = abc ]"},
                     OK, FAILED],

@@ -23,6 +23,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import silnik  # noqa: E402
 
+DETACH_ENV = ("ORCA_BIN", "ORCA_ENVIRONMENT", "ORCA_ENGINE_NO_LINEAR", "ORCA_RUNS_DIR")
+
 
 def workflow_path(name):
     if os.path.exists(name):
@@ -92,7 +94,9 @@ def detach(run, orca):
     log = silnik.run_path(run["id"]) + ".log"
     me = shlex.quote(os.path.abspath(__file__))
     env = "export PATH=%s" % shlex.quote(os.environ.get("PATH", ""))
-    for key in ("ORCA_BIN", "ORCA_ENGINE_NO_LINEAR", "ORCA_RUNS_DIR"):
+    # ORCA_ENVIRONMENT too: the engine in that terminal must talk to the same Orca server
+    # (finding B1 of the Codex review 84f74e9140bf on #703, HOM-657).
+    for key in DETACH_ENV:
         if os.environ.get(key):
             env += " %s=%s" % (key, shlex.quote(os.environ[key]))
     command = "cd %s && %s && %s %s resume %s 2>&1 | tee -a %s" % (
