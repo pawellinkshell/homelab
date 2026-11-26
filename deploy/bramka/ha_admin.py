@@ -16,8 +16,15 @@ template light helper (HA config flow over REST) from a name and entity lists on
 writes every template and action itself, so the agent never sends free-form actions or Jinja.
 On = relays on, wait for the Hue lamps, lamps on; off = relays off (the wall key keeps working).
 Brightness (HOM-477): level = mean of the lamps that are on; set_level = power as on, then the
-lamps at that brightness. Same name again = options flow update of that entry (ids stay).
-Deleting is limited to template entries whose title starts with ROOM_PREFIX.
+lamps at that brightness. Colour temperature (HOM-651): temperature = mean colour temperature of
+the lamps that are on (mireds, as the template light expects), set_temperature = power as on, then
+the lamps at that kelvin (and brightness, when HA sends both). Same name again = options flow
+update of that entry (ids stay). `bramka/barwa_pomieszczenia` adds a template sensor „Barwa <pokój>”
+(K) for Assist: HA's GetLiveContext shows a light's brightness only, never its colour temperature.
+`bramka/swiatlo_adaptacyjne` (HOM-652) adds a template switch „Światło adaptacyjne <pokój>”: on =
+room light on, then the room's Hue smart scene (the bridge changes colour over the day); state =
+the scene's is_active (Hue stops it on any manual change); off = lamps frozen at their colour.
+Deleting is limited to template entries whose title starts with ROOM_PREFIX or COLOR_PREFIX.
 
 Areas and the „Dom” dashboard (HOM-265): new area by name, device area and name_by_user, and one
 Lovelace dashboard (`dashboard-dom`). Its config is checked recursively (safe_dashboard): built-in
@@ -118,11 +125,31 @@ def light_ids(lo, hi):
 
 
 def light_target(v):
-    # light.turn_on/turn_off on named light entities only: no area/device/label targets, no data.
-    return isinstance(v, dict) and set(v) == {"entity_id"} and light_ids(1, 50)(v["entity_id"])
+    # turn_on/turn_off on named light entities (or the gate's adaptive switches, HOM-652) only:
+    # no area/device/label targets. The domain must match (check()).
+    if not (isinstance(v, dict) and set(v) == {"entity_id"}):
+        return False
+    ids = v["entity_id"]
+    return light_ids(1, 50)(ids) or (isinstance(ids, list) and 0 < len(ids) <= 10 and len(set(ids)) == len(ids)
+                                     and all(is_entity_id(e) and e.startswith(ADAPT_SWITCH) for e in ids))
+
+
+KELVIN = (2000, 6535)   # template light defaults (153–500 mireds); Hue clamps to its own range
+
+
+def light_data(v):
+    # HOM-651: colour temperature (K) and brightness (%) only; nothing else reaches light.turn_on.
+    if not (isinstance(v, dict) and v and set(v) <= {"color_temp_kelvin", "brightness_pct"}):
+        return False
+    k, b = v.get("color_temp_kelvin", KELVIN[0]), v.get("brightness_pct", 1)
+    return (type(k) is int and KELVIN[0] <= k <= KELVIN[1]) and (type(b) is int and 1 <= b <= 100)
 
 
 ROOM_PREFIX = "Światło "
+COLOR_PREFIX = "Barwa "                    # HOM-651: colour temperature sensor of a room light
+ADAPT_PREFIX = "Światło adaptacyjne "      # HOM-652: adaptive (Hue smart scene) switch of a room
+ADAPT_SWITCH = "switch.swiatlo_adaptacyjne_"
+ROOM_LIGHT = "light.swiatlo_"
 ROOM_MARK = "{# bramka HOM-357: światło pomieszczenia #}"
 ENTRY_ID = re.compile(r"^[A-Za-z0-9]{1,64}$")
 AUTOMATION_NAME = re.compile(r"^[a-z0-9_]{1,40}$")
@@ -132,6 +159,21 @@ AUTOMATIONS_DIR = os.environ.get("AUTOMATYKI_DIR", "/automatyki")
 def room_name(v):
     return (isinstance(v, str) and v.startswith(ROOM_PREFIX) and len(v.strip()) > len(ROOM_PREFIX)
             and len(v) <= 60 and "\n" not in v and not set(v) & set("{}%#"))
+
+
+def helper_name(prefix):
+    def ok(v):
+        return (isinstance(v, str) and v.startswith(prefix) and len(v.strip()) > len(prefix)
+                and len(v) <= 60 and "\n" not in v and not set(v) & set("{}%#"))
+    return ok
+
+
+def room_light_id(v):
+    return is_entity_id(v) and v.startswith(ROOM_LIGHT)
+
+
+def scene_id(v):
+    return is_entity_id(v) and v.startswith("scene.")
 
 
 def is_entry_id(v):
@@ -222,11 +264,17 @@ OPERACJE = {
     "config/entity_registry/update": ({"entity_id": is_entity_id, "aliases": entity_aliases,
                                        "area_id": area_or_none, "name": name_or_none},
                                       ("entity_id",), True),
-    "call_service": ({"domain": lambda v: v == "light", "service": lambda v: v in ("turn_on", "turn_off"),
-                      "target": light_target}, ("domain", "service", "target"), True),
+    "call_service": ({"domain": lambda v: v in ("light", "switch"),
+                      "service": lambda v: v in ("turn_on", "turn_off"),
+                      "target": light_target, "service_data": light_data}, ("domain", "service", "target"), True),
     "bramka/swiatlo_pomieszczenia": ({"nazwa": room_name, "przekazniki": light_ids(1, 4),
                                       "lampy": light_ids(1, 30)}, ("nazwa", "przekazniki", "lampy"), True),
     "bramka/swiatlo_pomieszczenia/usun": ({"entry_id": is_entry_id}, ("entry_id",), True),
+    # HOM-651: sensor „Barwa <pokój>” (K) of a room light; HOM-652: „Światło adaptacyjne <pokój>”.
+    "bramka/barwa_pomieszczenia": ({"nazwa": helper_name(COLOR_PREFIX), "swiatlo": room_light_id},
+                                   ("nazwa", "swiatlo"), True),
+    "bramka/swiatlo_adaptacyjne": ({"nazwa": helper_name(ADAPT_PREFIX), "swiatlo": room_light_id,
+                                    "scena": scene_id}, ("nazwa", "swiatlo", "scena"), True),
     "bramka/listwa_asus": ({"webhook_id": is_webhook_id, "webhook_wylacz_id": is_webhook_id},
                            (), True),   # HOM-602, HOM-20
     # HOM-265: areas named like Aqara rooms, every device in its room, the „Dom” dashboard.
@@ -249,7 +297,7 @@ OPERACJE = {
                                     ("assistants", "entity_ids", "should_expose"), True),
 }
 TARGET_FIELDS = ("area_id", "entity_id", "entity_ids", "target", "nazwa", "entry_id", "device_id", "url_path",
-                 "name")
+                 "name", "swiatlo", "scena")
 
 
 class Refused(Exception):
@@ -282,6 +330,11 @@ def check(cmd):
             raise Refused(400, f"{op}: niepoprawna wartość pola {k}")
     if op == "bramka/swiatlo_pomieszczenia" and set(fields["przekazniki"]) & set(fields["lampy"]):
         raise Refused(400, f"{op}: encja jednocześnie przekaźnikiem i lampą")
+    if op == "call_service":
+        if not all(e.startswith(fields["domain"] + ".") for e in fields["target"]["entity_id"]):
+            raise Refused(400, f"{op}: encje spoza domeny {fields['domain']}")
+        if "service_data" in fields and (fields["domain"], fields["service"]) != ("light", "turn_on"):
+            raise Refused(400, f"{op}: service_data tylko dla light.turn_on")
     return op, fields, write
 
 
@@ -417,12 +470,23 @@ def ha_rest(token, method, path, body=None, host=None, port=None):
         return r.status, None
 
 
-def _power_then(przekazniki, lampy, lamp_data=None):
-    """Relays on, wait for the Hue lamps to join, then the lamps on (with lamp_data, e.g. brightness)."""
-    p, l = json.dumps(przekazniki), json.dumps(lampy)
+def _lamps_on(lampy, lamp_data=None):
     last = {"action": "light.turn_on", "target": {"entity_id": lampy}, "continue_on_error": True}
     if lamp_data:
         last["data"] = lamp_data
+    return last
+
+
+def _power_then(przekazniki, lampy, lamp_data=None, with_brightness=False):
+    """Relays on, wait for the Hue lamps to join, then the lamps on (with lamp_data, e.g. brightness).
+    with_brightness: HA runs set_temperature alone when a call carries kelvin and brightness, so the
+    brightness goes along when the variable is defined."""
+    p, l = json.dumps(przekazniki), json.dumps(lampy)
+    last = _lamps_on(lampy, lamp_data)
+    if with_brightness:
+        last = {"if": [{"condition": "template", "value_template": "{{ brightness is defined }}"}],
+                "then": [_lamps_on(lampy, {**lamp_data, "brightness": "{{ brightness }}"})],
+                "else": [last]}
     return [
         {"variables": {"bylo_wlaczone": f"{{{{ {p} | reject('is_state', 'on') | list | count == 0 }}}}"}},
         {"action": "light.turn_on", "target": {"entity_id": przekazniki}},
@@ -448,6 +512,13 @@ def room_light_options(nazwa, przekazniki, lampy):
         "level": (f"{{% set b = {l} | select('is_state', 'on') | map('state_attr', 'brightness') "
                   f"| select('number') | list %}}{{{{ ((b | sum) / (b | count)) | round | int if b else 0 }}}}"),
         "set_level": _power_then(przekazniki, lampy, {"brightness": "{{ brightness }}"}),
+        # HOM-651: without temperature/set_temperature HA drops color_temp_kelvin of HassLightSet and
+        # still reports success. Template value = mireds (153–500) of the mean kelvin of lamps that are on.
+        "temperature": (f"{{% set k = {l} | select('is_state', 'on') | map('state_attr', 'color_temp_kelvin') "
+                        f"| select('number') | list %}}{{{{ [153, [(1000000 / ((k | sum) / (k | count))) | round "
+                        f"| int, 500] | min] | max if k else None }}}}"),
+        "set_temperature": _power_then(przekazniki, lampy, {"color_temp_kelvin": "{{ color_temp_kelvin }}"},
+                                       with_brightness=True),
         # Relays only: Hue keeps its own on state, so the wall key lights the lamps again.
         "turn_off": [{"action": "light.turn_off", "target": {"entity_id": przekazniki}}],
     }
@@ -460,12 +531,12 @@ def template_entries(token):
     return msg.get("result") or []
 
 
-def room_light_create(token, fields):
-    """Config flow template → light; an existing „Światło …” entry of that title gets new options
-    (options flow, HOM-477), so entity id, area, aliases and Assist exposure stay. HA-like result."""
-    own = [e for e in template_entries(token) if e.get("title") == fields["nazwa"]]
+def template_helper(token, step, title, opts):
+    """Config flow template → <step> (light/sensor/switch); an existing entry with that title gets new
+    options (options flow, HOM-477), so entity id, area, aliases and Assist exposure stay. HA-like result."""
+    own = [e for e in template_entries(token) if e.get("title") == title]
     if own:
-        return room_light_update(token, own[0].get("entry_id"), fields)
+        return template_helper_update(token, own[0].get("entry_id"), step, title, opts)
     base = "/api/config/config_entries/flow"
     st, flow = ha_rest(token, "POST", base, {"handler": "template", "show_advanced_options": False})
     if st != 200 or not isinstance(flow, dict) or flow.get("type") != "menu":
@@ -474,13 +545,12 @@ def room_light_create(token, fields):
     if not ENTRY_ID.match(str(fid)):
         return {"success": False, "error": {"code": "flow", "message": "nieoczekiwany flow_id"}}
     try:
-        st, form = ha_rest(token, "POST", f"{base}/{fid}", {"next_step_id": "light"})
-        if st != 200 or not isinstance(form, dict) or form.get("step_id") != "light":
-            raise WsError(f"menu → light: HTTP {st} {str(form)[:200]}")
-        opts = room_light_options(fields["nazwa"], fields["przekazniki"], fields["lampy"])
-        st, done = ha_rest(token, "POST", f"{base}/{fid}", opts)
+        st, form = ha_rest(token, "POST", f"{base}/{fid}", {"next_step_id": step})
+        if st != 200 or not isinstance(form, dict) or form.get("step_id") != step:
+            raise WsError(f"menu → {step}: HTTP {st} {str(form)[:200]}")
+        st, done = ha_rest(token, "POST", f"{base}/{fid}", {"name": title, **opts})
         if st != 200 or not isinstance(done, dict) or done.get("type") != "create_entry":
-            raise WsError(f"formularz light: HTTP {st} {str(done)[:300]}")
+            raise WsError(f"formularz {step}: HTTP {st} {str(done)[:300]}")
     except (WsError, OSError) as e:
         ha_rest(token, "DELETE", f"{base}/{fid}")
         return {"success": False, "error": {"code": "flow", "message": str(e)}}
@@ -488,35 +558,87 @@ def room_light_create(token, fields):
     return {"success": True, "result": {"entry_id": entry.get("entry_id"), "title": entry.get("title")}}
 
 
-def room_light_update(token, eid, fields):
-    """Options flow of an own template light: same options as create, without the name."""
+def template_helper_update(token, eid, step, title, opts):
+    """Options flow of an own template helper: same options as create, without the name."""
     if not ENTRY_ID.match(str(eid)):
         return {"success": False, "error": {"code": "flow", "message": "nieoczekiwany entry_id"}}
     base = "/api/config/config_entries/options/flow"
     st, form = ha_rest(token, "POST", base, {"handler": eid, "show_advanced_options": False})
-    if st != 200 or not isinstance(form, dict) or form.get("step_id") != "light":
+    if st != 200 or not isinstance(form, dict) or form.get("step_id") != step:
         return {"success": False, "error": {"code": "flow", "message": f"opcje: HTTP {st} {str(form)[:200]}"}}
     fid = form.get("flow_id")
     if not ENTRY_ID.match(str(fid)):
         return {"success": False, "error": {"code": "flow", "message": "nieoczekiwany flow_id"}}
     try:
-        opts = room_light_options(fields["nazwa"], fields["przekazniki"], fields["lampy"])
-        opts.pop("name")
         st, done = ha_rest(token, "POST", f"{base}/{fid}", opts)
         if st != 200 or not isinstance(done, dict) or done.get("type") != "create_entry":
-            raise WsError(f"opcje light: HTTP {st} {str(done)[:300]}")
+            raise WsError(f"opcje {step}: HTTP {st} {str(done)[:300]}")
     except (WsError, OSError) as e:
         ha_rest(token, "DELETE", f"{base}/{fid}")
         return {"success": False, "error": {"code": "flow", "message": str(e)}}
-    return {"success": True, "result": {"entry_id": eid, "title": fields["nazwa"], "zmienione": True}}
+    return {"success": True, "result": {"entry_id": eid, "title": title, "zmienione": True}}
+
+
+def room_light_create(token, fields):
+    opts = room_light_options(fields["nazwa"], fields["przekazniki"], fields["lampy"])
+    opts.pop("name")
+    return template_helper(token, "light", fields["nazwa"], opts)
+
+
+def color_sensor_options(swiatlo):
+    """HOM-651: „Barwa <pokój>” = colour temperature (K) of the room light; unknown while it is off or
+    its lamps show a colour instead. Assist reads it through GetLiveContext (state and unit)."""
+    e = json.dumps(swiatlo)
+    return {"state": (f"{{% set k = state_attr({e}, 'color_temp_kelvin') %}}"
+                      f"{{{{ k | round | int if is_state({e}, 'on') and k is number else None }}}}"),
+            "unit_of_measurement": "K", "state_class": "measurement"}
+
+
+def color_sensor_create(token, fields):
+    return template_helper(token, "sensor", fields["nazwa"], color_sensor_options(fields["swiatlo"]))
+
+
+def adaptive_options(swiatlo, scena):
+    """HOM-652: on = room light on (relays, lamps), then the Hue smart scene, which the bridge runs.
+    State = the room light is on and the scene is active. Off = lamps frozen at their current colour
+    temperature (any manual change stops a Hue smart scene)."""
+    e, sc = json.dumps(swiatlo), json.dumps(scena)
+    return {
+        "value_template": f"{{{{ is_state({e}, 'on') and is_state_attr({sc}, 'is_active', true) }}}}",
+        "turn_on": [
+            {"action": "light.turn_on", "target": {"entity_id": swiatlo}},
+            {"action": "scene.turn_on", "target": {"entity_id": scena}},
+        ],
+        "turn_off": [
+            {"if": [{"condition": "template", "value_template":
+                     f"{{{{ is_state({e}, 'on') and state_attr({e}, 'color_temp_kelvin') is number }}}}"}],
+             "then": [{"action": "light.turn_on", "target": {"entity_id": swiatlo},
+                       "data": {"color_temp_kelvin": f"{{{{ state_attr({e}, 'color_temp_kelvin') | int }}}}"}}]},
+        ],
+    }
+
+
+def adaptive_create(token, fields):
+    """Only a Hue smart scene (state attribute is_active) and an existing room light pass."""
+    msg = ha_call(token, {"type": "get_states"})
+    if not msg.get("success"):
+        return msg
+    states = {s.get("entity_id"): s for s in msg.get("result") or [] if isinstance(s, dict)}
+    if "is_active" not in ((states.get(fields["scena"]) or {}).get("attributes") or {}):
+        return {"success": False, "error": {"code": "not_allowed",
+                                            "message": "scena musi być sceną inteligentną Hue (atrybut is_active)"}}
+    if fields["swiatlo"] not in states:
+        return {"success": False, "error": {"code": "not_found", "message": f"brak {fields['swiatlo']}"}}
+    return template_helper(token, "switch", fields["nazwa"], adaptive_options(fields["swiatlo"], fields["scena"]))
 
 
 def room_light_delete(token, fields):
     eid = fields["entry_id"]
     entry = next((e for e in template_entries(token) if e.get("entry_id") == eid), None)
-    if not entry or not str(entry.get("title", "")).startswith(ROOM_PREFIX):
+    if not entry or not str(entry.get("title", "")).startswith((ROOM_PREFIX, COLOR_PREFIX)):
         return {"success": False, "error": {"code": "not_allowed",
-                                            "message": f"tylko pomocnik szablonu z tytułem „{ROOM_PREFIX}…”"}}
+                                            "message": f"tylko pomocnik szablonu z tytułem „{ROOM_PREFIX}…” "
+                                                       f"lub „{COLOR_PREFIX}…”"}}
     st, res = ha_rest(token, "DELETE", f"/api/config/config_entries/entry/{eid}")
     if st != 200:
         return {"success": False, "error": {"code": "delete", "message": f"HTTP {st} {str(res)[:200]}"}}
@@ -552,11 +674,38 @@ def automation_deploy(token, fields):
     return {"success": True, "result": {"nazwa": name, "id": aid, "alias": alias, **(res or {})}}
 
 
+LIGHT_ATTRS = ("friendly_name", "brightness", "color_mode", "supported_color_modes", "color_temp_kelvin",
+               "min_color_temp_kelvin", "max_color_temp_kelvin")   # HOM-651: colour temperature read-back
+
+
+def _shown(s):
+    """Attributes get_states keeps for an entity; None = entity not shown."""
+    eid, a = str(s.get("entity_id", "")), s.get("attributes") or {}
+    if eid.startswith("light."):
+        return LIGHT_ATTRS
+    if eid.startswith("scene.") and "is_active" in a:            # HOM-652: Hue smart scenes
+        return ("friendly_name", "is_active", "group_name")
+    if eid.startswith("sensor.") and str(a.get("friendly_name") or "").startswith(COLOR_PREFIX):
+        return ("friendly_name", "unit_of_measurement")
+    if eid.startswith(ADAPT_SWITCH):
+        return ("friendly_name",)
+    return None
+
+
 def light_states(states):
-    """get_states narrowed to lights: other entities carry camera tokens, GPS and the like."""
-    return [{"entity_id": s.get("entity_id"), "state": s.get("state"), "last_changed": s.get("last_changed"),
-             "attributes": {"friendly_name": (s.get("attributes") or {}).get("friendly_name")}}
-            for s in states or [] if isinstance(s, dict) and str(s.get("entity_id", "")).startswith("light.")]
+    """get_states narrowed to lights, Hue smart scenes and the gate's colour helpers: other entities
+    carry camera tokens, GPS and the like."""
+    out = []
+    for s in states or []:
+        keep = _shown(s) if isinstance(s, dict) else None
+        if keep is None:
+            continue
+        a = s.get("attributes") or {}
+        attrs = {k: a[k] for k in keep if k in a}
+        attrs["friendly_name"] = a.get("friendly_name")
+        out.append({"entity_id": s.get("entity_id"), "state": s.get("state"),
+                    "last_changed": s.get("last_changed"), "attributes": attrs})
+    return out
 
 
 def asus_strip_config(webhook_id):
@@ -608,6 +757,8 @@ def asus_strip_save(token, fields):
 
 CUSTOM = {"bramka/swiatlo_pomieszczenia": room_light_create,
           "bramka/swiatlo_pomieszczenia/usun": room_light_delete,
+          "bramka/barwa_pomieszczenia": color_sensor_create,
+          "bramka/swiatlo_adaptacyjne": adaptive_create,
           "bramka/listwa_asus": asus_strip_save,
           "bramka/automatyka": automation_deploy}
 

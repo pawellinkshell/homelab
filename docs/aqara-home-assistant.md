@@ -153,6 +153,7 @@ Mapa (18.11.2026, sprawdzona włączaniem po jednym przekaźniku i obserwacją, 
 
 - Przekaźniki bez lamp Hue (zasilają coś innego): H2 `_3` (łazienka), T1 `_2` („TV Living Room”), T1 `_8` („Entry Door Hall”). T1 `_1`, `_3` (stoły w pokoju do pracy) i `_7` (lustro w łazience) były włączone i nie zostały przełączone.
 - Jasność (HOM-477): „Światło <pokój>” ma suwak jasności i reaguje na „przyciemnij”/„rozjaśnij” (Assist i Claude ustawiają jasność wszystkim lampom pomieszczenia naraz).
+- Barwa ([HOM-651](https://linear.app/pawel-linkshell-homelab/issue/HOM-651)): „Światło <pokój>” ma też barwę (2000–6535 K, średnia z włączonych lamp); czujnik „Barwa <pokój>” podaje ją asystentowi. Światło adaptacyjne ([HOM-652](https://linear.app/pawel-linkshell-homelab/issue/HOM-652)): przełącznik „Światło adaptacyjne <pokój>” uruchamia scenę Hue „Światło naturalne” danego pokoju (balkon: „Światło naturalne 2”).
 - Lampy bez przekaźnika z mapy (zostają widoczne dla Assist): IKEA Tradfri w pokoju do pracy.
 - Agent nigdy nie przełącza przekaźników, które nie zasilają świateł: Roomba, suszarka do butów, odkurzacz (przedpokój), wentylator i grzałka lustra (łazienka). „Point Living Room” (`_5`/`_6`) zasila też lewy i prawy wentylator sufitowy w salonie, na tej samej linii co Tento. Wentylatory nie włączają się same po podaniu zasilania: włącza się je pilotem albo pilotem IR w Tuya (HOM-477, właściciel 24.11.2026).
 - Włączenie: przekaźnik od razu, lampy świecą ~1 s później (ustawienie Hue po włączeniu zasilania: ostatni stan, włączone); HA widzi lampy po ~15 s.

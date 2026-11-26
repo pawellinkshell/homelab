@@ -16,11 +16,14 @@ gate log (CT 108 /var/log/bramka/ha-admin.log). Docs: docs/bramka-podgladu.md.
     ha-admin obszar-encji ENTITY AREA|-            # '-' = no area of its own (device area applies)
     ha-admin udostepnij ENTITY... [--nie]          # expose to Assist (conversation) or stop
     ha-admin nazwa-encji ENTITY NAZWA|-            # '-' = back to the integration's own name
-    ha-admin stany [--domena light] [--wzor aqara]   # entity_id, state, friendly_name
-    ha-admin swiatlo wlacz|wylacz LIGHT...         # light.turn_on/turn_off, no data (HOM-357)
+    ha-admin stany [--domena light] [--wzor aqara]   # entity_id, state, friendly_name, colour (HOM-651)
+    ha-admin swiatlo wlacz|wylacz LIGHT... [--kelwiny K] [--jasnosc PCT]   # light.turn_on/off (HOM-357, 651)
+    ha-admin przelacznik wlacz|wylacz SWITCH...    # HOM-652: only switch.swiatlo_adaptacyjne_*
     ha-admin swiatla-pomieszczen                   # gate-made template lights (entry_id, title)
     ha-admin swiatlo-pomieszczenia "Światło salon" --przekaznik light.a [--przekaznik …] --lampa light.h…
-    ha-admin usun-swiatlo-pomieszczenia ENTRY_ID   # only titles „Światło …”
+    ha-admin usun-swiatlo-pomieszczenia ENTRY_ID   # only titles „Światło …” / „Barwa …”
+    ha-admin barwa-pomieszczenia "Barwa salon" light.swiatlo_salon     # HOM-651: sensor K for Assist
+    ha-admin swiatlo-adaptacyjne "Światło adaptacyjne salon" light.swiatlo_salon scene.…_swiatlo_naturalne
     ha-admin automatyka NAZWA                      # HOM-421: save deploy/bramka/automatyki/NAZWA.json (repo-held)
     ha-admin nowy-obszar NAZWA                     # HOM-265: new area (name only)
     ha-admin obszar-urzadzenia DEVICE_ID AREA|-    # HOM-265: device → area ('-' = none)
@@ -106,6 +109,18 @@ def main(argv=None):
     s = sub.add_parser("swiatlo")
     s.add_argument("akcja", choices=("wlacz", "wylacz"))
     s.add_argument("entities", nargs="+")
+    s.add_argument("--kelwiny", type=int, help="barwa w K (2000–6535), tylko wlacz")
+    s.add_argument("--jasnosc", type=int, help="jasność w %% (1–100), tylko wlacz")
+    s = sub.add_parser("przelacznik")
+    s.add_argument("akcja", choices=("wlacz", "wylacz"))
+    s.add_argument("entities", nargs="+")
+    s = sub.add_parser("barwa-pomieszczenia")
+    s.add_argument("nazwa")
+    s.add_argument("swiatlo")
+    s = sub.add_parser("swiatlo-adaptacyjne")
+    s.add_argument("nazwa")
+    s.add_argument("swiatlo")
+    s.add_argument("scena")
     sub.add_parser("swiatla-pomieszczen")
     s = sub.add_parser("swiatlo-pomieszczenia")
     s.add_argument("nazwa")
@@ -185,17 +200,48 @@ def main(argv=None):
                     continue
                 if a.wzor and a.wzor.lower() not in (eid + " " + name).lower():
                     continue
-                rows.append((eid, st.get("state"), name))
+                at = st.get("attributes") or {}
+                extra = []
+                if at.get("color_temp_kelvin") is not None:
+                    extra.append(f"{at['color_temp_kelvin']} K")
+                if at.get("min_color_temp_kelvin") is not None:
+                    extra.append(f"zakres {at['min_color_temp_kelvin']}–{at.get('max_color_temp_kelvin')} K")
+                if at.get("supported_color_modes"):
+                    extra.append("tryby " + ",".join(at["supported_color_modes"]))
+                if at.get("brightness") is not None:
+                    extra.append(f"jasność {at['brightness']}")
+                if "is_active" in at:
+                    extra.append(f"aktywna {at['is_active']} ({at.get('group_name')})")
+                if at.get("unit_of_measurement"):
+                    extra.append(at["unit_of_measurement"])
+                rows.append((eid, st.get("state"), name) + (("; ".join(extra),) if extra else ()))
             table(sorted(rows))
         elif a.cmd == "swiatlo":
             service = "turn_on" if a.akcja == "wlacz" else "turn_off"
-            call({"type": "call_service", "domain": "light", "service": service,
+            cmd = {"type": "call_service", "domain": "light", "service": service,
+                   "target": {"entity_id": a.entities}}
+            data = {k: v for k, v in (("color_temp_kelvin", a.kelwiny), ("brightness_pct", a.jasnosc))
+                    if v is not None}
+            if data:
+                cmd["service_data"] = data
+            call(cmd)
+            print(f"light.{service}: {', '.join(a.entities)} {data or ''}".rstrip())
+        elif a.cmd == "przelacznik":
+            service = "turn_on" if a.akcja == "wlacz" else "turn_off"
+            call({"type": "call_service", "domain": "switch", "service": service,
                   "target": {"entity_id": a.entities}})
-            print(f"light.{service}: {', '.join(a.entities)}")
+            print(f"switch.{service}: {', '.join(a.entities)}")
+        elif a.cmd == "barwa-pomieszczenia":
+            res = call({"type": "bramka/barwa_pomieszczenia", "nazwa": a.nazwa, "swiatlo": a.swiatlo})
+            print(f"{res.get('title')}: entry_id {res.get('entry_id')}")
+        elif a.cmd == "swiatlo-adaptacyjne":
+            res = call({"type": "bramka/swiatlo_adaptacyjne", "nazwa": a.nazwa, "swiatlo": a.swiatlo,
+                        "scena": a.scena})
+            print(f"{res.get('title')}: entry_id {res.get('entry_id')}")
         elif a.cmd == "swiatla-pomieszczen":
             table(sorted((e.get("entry_id"), e.get("title"), e.get("state"))
                          for e in call({"type": "config_entries/get", "domain": "template"})
-                         if str(e.get("title", "")).startswith("Światło ")))
+                         if str(e.get("title", "")).startswith(("Światło ", "Barwa "))))
         elif a.cmd == "swiatlo-pomieszczenia":
             res = call({"type": "bramka/swiatlo_pomieszczenia", "nazwa": a.nazwa,
                         "przekazniki": a.przekaznik, "lampy": a.lampa})
