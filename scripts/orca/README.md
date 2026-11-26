@@ -55,3 +55,5 @@ Agent może rozstrzygnąć bramkę (`orca orchestration gate-resolve`) wyłączn
 ## Praca bez Orca
 
 Gdy polecenie `orca` jest niedostępne albo zwraca błąd, silnik przechodzi na tryb lokalny: zwykły git, podprocesy i decyzje z pliku. Zmienna `ORCA_ENGINE_LOCAL=1` wymusza ten tryb, czego używają testy.
+
+Kroki sprawdzające, które potrzebują treści zadania, czytają ją z pliku przebiegu (`$ORCA_RUN_FILE`), nigdy z szablonu: tak robią triage Jev (`scripts/jev/triage.py`) i `scripts/agent/kontekst --orca`.
