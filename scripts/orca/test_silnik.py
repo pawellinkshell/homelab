@@ -82,7 +82,9 @@ class Base(unittest.TestCase):
                 payload, rc = answer.get("result", ""), answer.get("rc", 0)
             else:
                 payload, rc = json.dumps(answer), answer.get("rc", 0)
-            return "printf %%s %s > %s; exit %d" % (shlex.quote(payload), shlex.quote(result_file), rc)
+            # `(exit N)`, not `exit N`: the engine appends `; echo exit=$? > <file>` in a terminal
+            return "printf %%s %s > %s; (exit %d)" % (shlex.quote(payload), shlex.quote(result_file),
+                                                     rc)
 
         eng.agent_command = fake_command
         return eng
@@ -368,6 +370,172 @@ class ReviewFixesTest(Base):
         eng = self.engine(GateTest.WF)
         silnik.save(eng.run)
         self.assertEqual(przebiegi.main(["get", eng.run["id"], "--field", "status.x"]), 2)
+
+
+class FakeOrcaTerminal(silnik.Orca):
+    """An Orca whose terminals run the command in the background, like a real Orca terminal:
+    the call returns at once and the shell's exit is never reported."""
+
+    def __init__(self):
+        self.disabled, self.bin, self.env, self.procs, self.commands = False, "orca", None, [], []
+
+    def terminal(self, worktree, title, command):
+        self.commands.append(command)
+        self.procs.append(subprocess.Popen(["bash", "-c", command]))
+        return "term_fake"
+
+    def call(self, *args, timeout=120):
+        return None
+
+
+class OrcaTerminalTest(Base):
+    def test_agent_step_waits_for_exit_file(self):
+        self.answers = [{"result": "VERDICT: pass"}]
+        wf = silnik.load_workflow(os.path.join(silnik.WORKFLOWS_DIR, "proba.yaml"))
+        import time
+        eng = self.engine(wf, "Dry-Verdict: pass", sleep=lambda s: time.sleep(0.05),
+                          clock=time.time)  # a real clock: a missing exit file fails, not hangs
+        fake = FakeOrcaTerminal()
+        eng.orca = fake
+        old = os.environ.get("ORCA_TERMINAL_HANDLE")
+        os.environ["ORCA_TERMINAL_HANDLE"] = "term_engine"
+        try:
+            run = eng.walk()
+        finally:
+            if old is None:
+                del os.environ["ORCA_TERMINAL_HANDLE"]
+            else:
+                os.environ["ORCA_TERMINAL_HANDLE"] = old
+            for p in fake.procs:
+                p.wait(timeout=10)
+        self.assertEqual(run["end"], "ok")
+        self.assertEqual(run["orca"]["terminals"]["review"], "term_fake")
+        self.assertNotIn("ORCA_TERMINAL_HANDLE", fake.commands[0])
+        self.assertIn("ORCA_RUN_ID=", fake.commands[0])
+
+    def test_agent_step_timeout_without_exit_file(self):
+        wf = graph([START, {"id": "a", "type": "agent", "model": "haiku", "prompt": "x",
+                            "timeoutMs": 5000}, OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"},
+                    {"from": "a.failed", "to": "failed"}])
+        t = [0.0]
+
+        def clock():
+            t[0] += 2.0
+            return t[0]
+        eng = self.engine(wf, clock=clock)
+        fake = FakeOrcaTerminal()
+        fake.terminal = lambda worktree, title, command: "term_never"  # never writes the file
+        eng.orca = fake
+        run = eng.walk()
+        self.assertEqual(run["end"], "failed")
+        self.assertEqual(run["steps"][0]["outputs"]["exitCode"], 124)
+
+    def test_orchestration_needs_sender(self):
+        orca = silnik.Orca(binary="/bin/false")
+        orca.disabled = False
+        old = os.environ.pop("ORCA_TERMINAL_HANDLE", None)
+        try:
+            self.assertIsNone(orca.run_create("x"))  # no call at all without a sender
+        finally:
+            if old is not None:
+                os.environ["ORCA_TERMINAL_HANDLE"] = old
+
+
+class LockedWritesTest(Base):
+    """Findings of Cezar pr-review-b aaa3387c on PR #703 (B3 and notes)."""
+
+    def two_checks(self, marker):
+        return graph([START, {"id": "c1", "type": "check", "command": "touch %s" % shlex.quote(marker)},
+                      OK], [{"from": "start", "to": "c1"}, {"from": "c1.pass", "to": "ok"}])
+
+    def test_cancel_during_run_create_wins(self):
+        marker = os.path.join(self.tmp.name, "ran")
+        eng = self.engine(self.two_checks(marker))
+        silnik.save(eng.run)
+        run_id = eng.run["id"]
+
+        class CancelOnCreate(silnik.Orca):
+            def __init__(self):
+                self.disabled, self.bin, self.env = True, None, None
+
+            def run_create(self, objective):  # `przebieg cancel` lands during the CLI call
+                on_disk = silnik.load_run(run_id)
+                on_disk["status"], on_disk["error"] = "cancelled", "owner"
+                silnik.save(on_disk)
+                return "run_x"
+        eng.orca = CancelOnCreate()
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+        self.assertEqual(silnik.load_run(run_id)["status"], "cancelled")
+        self.assertFalse(os.path.exists(marker))
+
+    def test_locked_resume_leaves_file_unchanged(self):
+        import fcntl
+        eng = self.engine(GateTest.WF)
+        eng.run["status"] = "waiting"
+        silnik.save(eng.run)
+        path = silnik.run_path(eng.run["id"])
+        with open(path, "rb") as f:
+            before = f.read()
+        przebieg = load_cli("przebieg")
+        wf_file = os.path.join(self.tmp.name, "wf.yaml")
+        import yaml
+        with open(wf_file, "w") as f:
+            yaml.safe_dump(GateTest.WF, f)
+        on_disk = silnik.load_run(eng.run["id"])
+        on_disk["workflowFile"] = os.path.relpath(wf_file, silnik.ROOT)
+        silnik.save(on_disk)
+        with open(path, "rb") as f:
+            before = f.read()
+        with open(path + ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(przebieg.main(["resume", eng.run["id"]]), 2)
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_cancel_during_agent_closes_terminal(self):
+        wf = graph([START, {"id": "a", "type": "agent", "model": "haiku", "prompt": "x"}, OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"},
+                    {"from": "a.failed", "to": "failed"}])
+        eng = self.engine(wf)
+        silnik.save(eng.run)
+        closed = []
+
+        class NeverEnds(FakeOrcaTerminal):
+            def terminal(self, worktree, title, command):
+                return "term_agent"
+
+            def call(self, *args, timeout=120):
+                if args[:2] == ("terminal", "close"):
+                    closed.append(args[-1])
+                return None
+
+        def sleep(_s):
+            on_disk = silnik.load_run(eng.run["id"])
+            on_disk["status"] = "cancelled"
+            silnik.save(on_disk)
+        eng.orca, eng.sleep = NeverEnds(), sleep
+        run = eng.walk()
+        self.assertEqual(run["status"], "cancelled")
+        self.assertEqual(closed, ["term_agent"])
+
+    def test_subprocess_step_gets_no_engine_handle(self):
+        wf = graph([START, {"id": "c", "type": "check", "command": "[ -z \"$ORCA_TERMINAL_HANDLE\" ]"},
+                    OK, FAILED],
+                   [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"},
+                    {"from": "c.fail", "to": "failed"}])
+        old = os.environ.get("ORCA_TERMINAL_HANDLE")
+        os.environ["ORCA_TERMINAL_HANDLE"] = "term_engine"
+        try:
+            run = self.engine(wf).walk()
+        finally:
+            if old is None:
+                del os.environ["ORCA_TERMINAL_HANDLE"]
+            else:
+                os.environ["ORCA_TERMINAL_HANDLE"] = old
+        self.assertEqual(run["end"], "ok")
+        self.assertEqual(run["orca"]["engineTerminal"], "term_engine")
 
 
 class RegistryTest(Base):

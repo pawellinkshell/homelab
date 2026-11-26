@@ -16,6 +16,7 @@ Exit: 0 run done, 1 run failed, 2 bad usage or invalid workflow, 3 run left wait
 import argparse
 import json
 import os
+import shlex
 import subprocess
 import sys
 
@@ -69,7 +70,6 @@ def cmd_start(a):
     run = silnik.new_run(wf, path, task, title, issue=a.issue, pr=a.pr, base=a.base,
                          source=a.source)
     orca = silnik.Orca()
-    run["orca"]["runId"] = orca.run_create("%s: %s" % (wf["name"], run["title"]))
     if a.here:
         run["worktree"] = os.getcwd()
     else:
@@ -77,12 +77,32 @@ def cmd_start(a):
     silnik.save(run)
     print("run %s  workflow %s  worktree %s" % (run["id"], wf["name"], run["worktree"]), flush=True)
     if a.detach:
-        log = silnik.run_path(run["id"]) + ".log"
-        with open(log, "a", encoding="utf-8") as fh:
-            subprocess.Popen([sys.executable, os.path.abspath(__file__), "resume", run["id"]],
-                             stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
-        return 3
+        return detach(run, orca)
     return finish(silnik.Engine(wf, run, orca).walk())
+
+
+def detach(run, orca):
+    """Drive the run from an Orca terminal (visible in Orca, and orchestration gates get the
+    calling terminal they need); without Orca, from a background process. Exit 3."""
+    log = silnik.run_path(run["id"]) + ".log"
+    me = shlex.quote(os.path.abspath(__file__))
+    env = "export PATH=%s" % shlex.quote(os.environ.get("PATH", ""))
+    for key in ("ORCA_BIN", "ORCA_ENGINE_NO_LINEAR", "ORCA_RUNS_DIR"):
+        if os.environ.get(key):
+            env += " %s=%s" % (key, shlex.quote(os.environ[key]))
+    command = "cd %s && %s && %s %s resume %s 2>&1 | tee -a %s" % (
+        shlex.quote(silnik.ROOT), env, shlex.quote(sys.executable), me, shlex.quote(run["id"]),
+        shlex.quote(log))
+    handle = orca.terminal(run["worktree"], "przebieg %s %s" % (run["workflow"], run["id"][:6]),
+                           command)
+    if handle:  # the engine in that terminal records its handle itself, under the run lock
+        print("run %s runs in Orca terminal %s" % (run["id"], handle))
+        return 3
+    with open(log, "a", encoding="utf-8") as fh:
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "resume", run["id"]],
+                         stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+    print("run %s runs in the background, log %s" % (run["id"], log))
+    return 3
 
 
 def finish(run):
@@ -98,8 +118,8 @@ def cmd_resume(a):
         print("run %s already %s" % (run["id"], run["status"]))
         return 0 if run["status"] == "done" else 1
     wf = silnik.load_workflow(os.path.join(silnik.ROOT, run["workflowFile"]))
-    run["status"] = "running" if not run.get("gate") else "waiting"
-    return finish(silnik.Engine(wf, run).walk())
+    # No write here: the engine re-reads the run, opens the Orca run and saves under its lock.
+    return finish(silnik.Engine(wf, run, silnik.Orca()).walk())
 
 
 def cmd_decyzja(a):

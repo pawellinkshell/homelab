@@ -61,6 +61,9 @@ PORTS = {
     "github.wait-ci": ("green", "red", "timeout", "failed"),
 }
 MODELS = {"claude": ("haiku", "sonnet", "opus"), "codex": None}
+RUN_ENV_KEYS = ("ORCA_RUN_ID", "ORCA_RUN_FILE", "ORCA_BASE", "ORCA_WORKFLOW", "ORCA_ISSUE",
+                "ORCA_PR", "CEZ_BASE", "CEZ_RUN_ID")
+AGENT_POLL_S = 2
 
 
 class WorkflowError(Exception):
@@ -269,30 +272,39 @@ class Orca:
         return path if path and os.path.isdir(str(path)) else None
 
     def terminal(self, worktree, title, command):
+        """An Orca terminal running `command`. Its shell stays open afterwards (so the owner can
+        read it in Orca), therefore callers wait on a file the command writes, never on exit."""
         res = self.call("terminal", "create", "--worktree", "path:" + worktree, "--title", title,
                         "--command", command)
         return self.find(res, "handle", "terminal", "terminalHandle") if res else None
 
-    def wait_exit(self, handle, timeout_ms):
-        return self.call("terminal", "wait", "--terminal", handle, "--for", "exit",
-                         "--timeout-ms", str(timeout_ms), timeout=timeout_ms / 1000 + 60)
+    @property
+    def sender(self):
+        """Orchestration commands need the calling Orca terminal (`--from`); the engine has one
+        only when it runs inside Orca (`przebieg start --detach`)."""
+        return os.environ.get("ORCA_TERMINAL_HANDLE")
+
+    def orchestration(self, *args):
+        if not self.sender:
+            return None
+        return self.call("orchestration", *args, "--from", self.sender)
 
     def run_create(self, objective):
-        res = self.call("orchestration", "run-create", "--objective", objective)
+        res = self.orchestration("run-create", "--objective", objective)
         return self.find(res, "runId", "id") if res else None
 
     def gate_create(self, objective, question):
-        task = self.call("orchestration", "task-create", "--spec", objective,
-                         "--task-title", objective[:80])
+        task = self.orchestration("task-create", "--spec", objective,
+                                  "--task-title", objective[:80])
         task_id = self.find(task, "taskId", "id") if task else None
         if not task_id:
             return None
-        gate = self.call("orchestration", "gate-create", "--task", str(task_id), "--question",
-                         question, "--options", json.dumps(["approve", "reject"]))
+        gate = self.orchestration("gate-create", "--task", str(task_id), "--question",
+                                  question, "--options", json.dumps(["approve", "reject"]))
         return self.find(gate, "gateId", "id") if gate else None
 
     def gate_resolution(self, gate_id):
-        res = self.call("orchestration", "gate-list")
+        res = self.orchestration("gate-list", "--full")  # only --full carries `resolution`
         if not res:
             return None
         stack = [res]
@@ -343,6 +355,7 @@ class Engine:
 
     def env(self):
         env = dict(os.environ)
+        env.pop("ORCA_TERMINAL_HANDLE", None)  # the engine's own terminal, never a step's
         env.update({
             "ORCA_RUN_ID": self.run["id"], "ORCA_RUN_FILE": run_path(self.run["id"]),
             "ORCA_BASE": self.run["base"], "ORCA_WORKFLOW": self.run["workflow"],
@@ -393,21 +406,36 @@ class Engine:
         command = self.agent_command(node, prompt_file, result_file)
         timeout_ms = node.get("timeoutMs", 3600000)
         rc = None
-        # An Orca terminal does not inherit this process's environment: export the run's vars.
-        exports = " ".join("%s=%s" % (k, shlex.quote(v)) for k, v in sorted(self.env().items())
-                           if k.startswith(("ORCA_", "CEZ_")))
-        if os.path.exists(stem + ".exit"):
-            os.remove(stem + ".exit")
+        # An Orca terminal does not inherit this process's environment: export the run's own
+        # vars only (never ORCA_TERMINAL_HANDLE: the agent would act on the engine's mailbox).
+        env = self.env()
+        exports = " ".join("%s=%s" % (k, shlex.quote(env[k])) for k in RUN_ENV_KEYS)
+        exit_file = stem + ".exit"
+        if os.path.exists(exit_file):
+            os.remove(exit_file)
+        # Write the exit code to a temporary file and rename it: a poll never sees it half-written.
         handle = self.orca.terminal(self.cwd, "%s · %s" % (self.run["title"][:40], node["id"]),
-                                    "cd %s && export %s && %s; echo \"exit=$?\" > %s.exit"
-                                    % (shlex.quote(self.cwd), exports, command, shlex.quote(stem)))
+                                    "cd %s && export %s && %s; echo \"exit=$?\" > %s.tmp && "
+                                    "mv %s.tmp %s"
+                                    % (shlex.quote(self.cwd), exports, command,
+                                       shlex.quote(exit_file), shlex.quote(exit_file),
+                                       shlex.quote(exit_file)))
         if handle:
-            self.orca.wait_exit(handle, timeout_ms)
+            self.run["orca"].setdefault("terminals", {})[node["id"]] = handle
+            deadline = self.clock() + timeout_ms / 1000
+            while not os.path.exists(exit_file) and self.clock() < deadline:
+                self.sleep(AGENT_POLL_S)
+                try:
+                    self.check_cancelled()
+                except Cancelled:  # stop the agent too: it runs with skipped permissions
+                    self.orca.call("terminal", "close", "--terminal", handle)
+                    raise
             try:
-                with open(stem + ".exit", encoding="utf-8") as f:
+                with open(exit_file, encoding="utf-8") as f:
                     rc = int(f.read().strip().split("=")[1])
             except (OSError, ValueError, IndexError):
-                rc = 1
+                rc = 124  # no exit file by the deadline: the step timed out
+                self.orca.call("terminal", "close", "--terminal", handle)
         else:
             rc, _ = sh(["bash", "-c", command], cwd=self.cwd, env=self.env(),
                        timeout=timeout_ms / 1000)
@@ -618,10 +646,32 @@ class Engine:
             except OSError:
                 raise WorkflowError("run %s is already being driven by another engine"
                                     % self.run["id"])
+            # Every write of the run file happens from here on, under the lock, starting from
+            # the state on disk (a cancel or a decision written before the lock is kept).
             try:
+                self.run = load_run(self.run["id"])
+            except (WorkflowError, OSError, ValueError):
+                pass  # a run that was never saved (tests): keep the in-memory one
+            if self.run.get("status") in ("done", "failed", "cancelled"):
+                return self.run
+            try:
+                self.attach_orca()
                 return self._walk(max_steps)
             except Cancelled:
                 return self.finish(None, False)
+
+    def attach_orca(self):
+        """Inside an Orca terminal: record it and open the run's orchestration run (once)."""
+        handle = os.environ.get("ORCA_TERMINAL_HANDLE")
+        if handle:
+            self.run["orca"]["engineTerminal"] = handle
+        if not self.run["orca"].get("runId"):
+            run_id = self.orca.run_create("%s: %s" % (self.run["workflow"], self.run["title"]))
+            if run_id:
+                self.run["orca"]["runId"] = run_id
+        self.check_cancelled()  # a cancel during the CLI call wins over this run's state
+        self.run["status"] = "waiting" if self.run.get("gate") else "running"
+        save(self.run)
 
     def _walk(self, max_steps):
         run = self.run

@@ -23,15 +23,17 @@ python3 scripts/orca/przebiegi show <id>
 
 Każdy przebieg dostaje własny worktree: w Orca (widać go w panelu bocznym), a bez Orca `git worktree add` w `.ai/orca/worktrees/`. Kroki agentów działają w terminalach Orca, więc można je oglądać na żywo. Rekord przebiegu zapisuje się w `.ai/orca/runs/<id>.json` (poza gitem).
 
+Z `--detach` sam silnik też działa w terminalu Orca (`przebieg resume <id>`). Tak trzeba uruchamiać przebiegi z bramką: przebiegi i bramki orkiestracji Orca przyjmuje tylko od procesu w terminalu Orca.
+
 ## Zgoda właściciela
 
-Węzeł `gate` zakłada bramkę decyzji w Orca i dodaje zadaniu w Linearze etykietę `czeka-na-właściciela`. Decyzję podejmuje się w Orca albo poleceniem:
+Węzeł `gate` zakłada bramkę decyzji w orkiestracji Orca i dodaje zadaniu w Linearze etykietę `czeka-na-właściciela`. Orca nie ma ekranu, w którym człowiek rozstrzyga bramkę. Właściciel decyduje więc poleceniem albo przez bota Orca (HOM-658), który rozstrzyga bramkę na jego wyraźne polecenie:
 
 ```bash
 python3 scripts/orca/przebieg decyzja <id> approve   # albo reject
 ```
 
-Brak decyzji w czasie `timeoutMs` (domyślnie 3 dni) kończy węzeł portem `timeout`.
+Agent może rozstrzygnąć bramkę (`orca orchestration gate-resolve`) wyłącznie na wyraźną decyzję właściciela. Brak decyzji w czasie `timeoutMs` (domyślnie 3 dni) kończy węzeł portem `timeout`.
 
 ## Praca bez Orca
 
