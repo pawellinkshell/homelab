@@ -1,0 +1,651 @@
+#!/usr/bin/env python3
+"""Deterministic workflow engine for the agent factory on Orca (HOM-656, epic HOM-654).
+
+Orca has no declarative workflow engine: its orchestration is driven by an agent. Our policy
+`clean-workflow` wants gates outside the prompt and bounded retries, so this engine walks a
+`version: 2` graph file (the Cezar 0.20.0 graph shape, `.ai/orca/workflows/*.yaml`) itself and
+uses Orca only for what Orca is good at:
+
+- a worktree per run (`orca worktree create`), visible in Orca's sidebar,
+- agent steps as Orca terminals (`orca terminal create --command ...`), watched live in Orca,
+- owner gates as Orca decision gates (`orca orchestration gate-create`) plus the Linear label
+  `czeka-na-właściciela`.
+
+When the `orca` CLI is missing or fails (tests, a host without Orca), each of these falls back
+to plain git/subprocess and a file-based decision (`przebieg decyzja <id> approve|reject`), so the
+graph semantics never depend on Orca being reachable.
+
+Node types and their ports (an unwired port ends the run `failed`, as in Cezar):
+  start                         -> (single edge from `start`)
+  agent   runner claude|codex   -> done | failed
+  check   command               -> pass | fail
+  if      condition             -> true | false
+  loop    max                   -> repeat | exhausted   (counter never resets within a run)
+  gate    message, timeoutMs    -> approve | reject | timeout
+  git.sync-base                 -> done | conflict | failed
+  git.push                      -> done | failed
+  github.pr  title, body        -> created | failed
+  github.wait-ci timeoutMs      -> green | red | timeout | failed
+  end     status success|failed
+
+Run record: `.ai/orca/runs/<id>.json` with the field names Cezar's API used (`status`,
+`workflow`, `costUsd`, `tokensUsed`, `steps`, `graphState.taken`, `archived`), so consumers
+(pr-review, automerge, ledger, cost reports) change their source, not their parsing.
+"""
+import datetime
+import fnmatch
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RUNS_DIR = os.environ.get("ORCA_RUNS_DIR") or os.path.join(ROOT, ".ai", "orca", "runs")
+WORKFLOWS_DIR = os.path.join(ROOT, ".ai", "orca", "workflows")
+OUTPUT_LIMIT = 20000
+FAIL_PORTS = ("failed", "fail", "exhausted", "reject", "red", "timeout", "conflict")
+PORTS = {
+    "agent": ("done", "failed"),
+    "check": ("pass", "fail"),
+    "if": ("true", "false"),
+    "loop": ("repeat", "exhausted"),
+    "gate": ("approve", "reject", "timeout"),
+    "git.sync-base": ("done", "conflict", "failed"),
+    "git.push": ("done", "failed"),
+    "github.pr": ("created", "failed"),
+    "github.wait-ci": ("green", "red", "timeout", "failed"),
+}
+MODELS = {"claude": ("haiku", "sonnet", "opus"), "codex": None}
+
+
+class WorkflowError(Exception):
+    pass
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# ---------------------------------------------------------------- workflow file
+
+def load_workflow(path):
+    import yaml  # python3-yaml in CT 104; imported late so `przebiegi` works without it
+    with open(path, encoding="utf-8") as f:
+        wf = yaml.safe_load(f)
+    validate(wf, path)
+    return wf
+
+
+def validate(wf, path="<workflow>"):
+    """Reject a graph the engine would walk wrongly; message names the first problem."""
+    if not isinstance(wf, dict) or wf.get("version") != 2:
+        raise WorkflowError("%s: needs `version: 2`" % path)
+    for key in ("name", "nodes", "edges"):
+        if not wf.get(key):
+            raise WorkflowError("%s: missing `%s`" % (path, key))
+    nodes = {}
+    for n in wf["nodes"]:
+        nid, typ = n.get("id"), n.get("type")
+        if not nid or nid in nodes:
+            raise WorkflowError("%s: node without id or duplicate id %r" % (path, nid))
+        if typ not in PORTS and typ not in ("start", "end"):
+            raise WorkflowError("%s: node %s has unknown type %r" % (path, nid, typ))
+        if typ == "agent":
+            runner = n.get("runner", "claude")
+            if runner not in MODELS:
+                raise WorkflowError("%s: node %s runner %r (claude|codex)" % (path, nid, runner))
+            if not n.get("model"):
+                raise WorkflowError("%s: agent node %s needs an explicit model (skill model-routing)"
+                                    % (path, nid))
+            if MODELS[runner] and n["model"] not in MODELS[runner]:
+                raise WorkflowError("%s: node %s model %r not in %s" % (path, nid, n["model"],
+                                                                       MODELS[runner]))
+            if not n.get("prompt"):
+                raise WorkflowError("%s: agent node %s needs a prompt" % (path, nid))
+        if typ == "check" and not n.get("command"):
+            raise WorkflowError("%s: check node %s needs a command" % (path, nid))
+        if typ == "loop" and not isinstance(n.get("max"), int):
+            raise WorkflowError("%s: loop node %s needs an integer max" % (path, nid))
+        if typ == "if" and not isinstance(n.get("condition"), dict):
+            raise WorkflowError("%s: if node %s needs a condition" % (path, nid))
+        if typ == "end" and n.get("status") not in ("success", "failed"):
+            raise WorkflowError("%s: end node %s needs status success|failed" % (path, nid))
+        nodes[nid] = n
+    if "start" not in nodes or nodes["start"]["type"] != "start":
+        raise WorkflowError("%s: needs a node `start` of type start" % path)
+    for e in wf["edges"]:
+        src, dst = e.get("from", ""), e.get("to", "")
+        nid, _, port = src.partition(".")
+        if nid not in nodes or dst not in nodes:
+            raise WorkflowError("%s: edge %s -> %s names an unknown node" % (path, src, dst))
+        typ = nodes[nid]["type"]
+        if typ == "start":
+            if port:
+                raise WorkflowError("%s: edge from start has no port" % path)
+        elif typ == "end":
+            raise WorkflowError("%s: edge from end node %s" % (path, nid))
+        elif port not in PORTS[typ]:
+            raise WorkflowError("%s: %s has no port %r (ports: %s)" % (path, nid, port,
+                                                                      ", ".join(PORTS[typ])))
+    return nodes
+
+
+def next_node(wf, nid, port):
+    key = nid if not port else "%s.%s" % (nid, port)
+    for e in wf["edges"]:
+        if e["from"] == key:
+            return e["to"]
+    return None
+
+
+# ---------------------------------------------------------------- run record
+
+def run_path(run_id):
+    return os.path.join(RUNS_DIR, run_id + ".json")
+
+
+def save(run):
+    os.makedirs(RUNS_DIR, exist_ok=True)
+    run["updatedAt"] = now()
+    tmp = run_path(run["id"]) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(run, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, run_path(run["id"]))
+
+
+def load_run(run_id):
+    path = run_path(run_id)
+    if not os.path.exists(path):
+        matches = [f for f in os.listdir(RUNS_DIR) if f.startswith(run_id) and f.endswith(".json")] \
+            if os.path.isdir(RUNS_DIR) else []
+        if len(matches) != 1:
+            raise WorkflowError("no single run matches %r" % run_id)
+        path = os.path.join(RUNS_DIR, matches[0])
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def list_runs():
+    if not os.path.isdir(RUNS_DIR):
+        return []
+    out = []
+    for f in sorted(os.listdir(RUNS_DIR)):
+        if f.endswith(".json"):
+            with open(os.path.join(RUNS_DIR, f), encoding="utf-8") as fh:
+                out.append(json.load(fh))
+    out.sort(key=lambda r: r.get("createdAt", ""), reverse=True)
+    return out
+
+
+def new_run(wf, wf_path, task, title, issue=None, pr=None, base="main", source="manual"):
+    run_id = uuid.uuid4().hex[:12]
+    return {
+        "id": run_id, "workflow": wf["name"], "workflowFile": os.path.relpath(wf_path, ROOT),
+        "title": title or (task.splitlines()[0][:80] if task else wf["name"]),
+        "task": task, "issue": issue, "pr": pr, "base": base, "source": source,
+        "status": "running", "createdAt": now(), "finishedAt": None,
+        "costUsd": 0.0, "tokensUsed": {"input": 0, "output": 0},
+        "worktree": None, "branch": None, "archived": False,
+        "current": "start", "end": None, "error": None,
+        "steps": [], "graphState": {"taken": [], "outputs": {}, "loops": {}},
+        "gate": None, "orca": {},
+    }
+
+
+# ---------------------------------------------------------------- shell + orca
+
+def sh(cmd, cwd=None, env=None, timeout=None, stdin=None):
+    """Run a shell command; return (exit code, combined output). Never raises on failure."""
+    try:
+        p = subprocess.run(cmd, shell=isinstance(cmd, str), cwd=cwd, env=env, input=stdin,
+                           capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except subprocess.TimeoutExpired as exc:
+        out = (exc.stdout or "") if isinstance(exc.stdout, str) else ""
+        return 124, out + "\n[timeout after %ss]" % timeout
+    except OSError as exc:
+        return 127, str(exc)
+
+
+class Orca:
+    """Thin wrapper over the `orca` CLI. Every method returns None when Orca cannot do it."""
+
+    def __init__(self, binary=None, environment=None):
+        self.bin = binary or os.environ.get("ORCA_BIN") or shutil.which("orca")
+        self.env = environment or os.environ.get("ORCA_ENVIRONMENT")
+        self.disabled = os.environ.get("ORCA_ENGINE_LOCAL") == "1" or not self.bin
+
+    def call(self, *args, timeout=120):
+        if self.disabled:
+            return None
+        cmd = [self.bin] + list(args) + ["--json"]
+        if self.env:
+            cmd += ["--environment", self.env]
+        rc, out = sh(cmd, timeout=timeout)
+        if rc != 0:
+            sys.stderr.write("orca %s failed (%s): %s\n" % (args[0:2], rc, out.strip()[-300:]))
+            return None
+        try:
+            return json.loads(out)
+        except ValueError:
+            return {"raw": out}
+
+    @staticmethod
+    def find(obj, *keys):
+        """First value of any of `keys` anywhere in a JSON tree (CLI shapes vary by version)."""
+        stack = [obj]
+        while stack:
+            cur = stack.pop()
+            if isinstance(cur, dict):
+                for k in keys:
+                    if isinstance(cur.get(k), (str, int)) and cur.get(k) != "":
+                        return cur[k]
+                stack.extend(cur.values())
+            elif isinstance(cur, list):
+                stack.extend(cur)
+        return None
+
+    def worktree(self, repo, name, base, issue=None, pr=None):
+        args = ["worktree", "create", "--repo", repo, "--name", name, "--base-branch", base,
+                "--setup", "skip", "--no-parent"]
+        if issue:
+            args += ["--linear-issue", issue]
+        if pr:
+            args += ["--pr", str(pr)]
+        res = self.call(*args)
+        path = self.find(res, "path", "worktreePath") if res else None
+        return path if path and os.path.isdir(str(path)) else None
+
+    def terminal(self, worktree, title, command):
+        res = self.call("terminal", "create", "--worktree", "path:" + worktree, "--title", title,
+                        "--command", command)
+        return self.find(res, "handle", "terminal", "terminalHandle") if res else None
+
+    def wait_exit(self, handle, timeout_ms):
+        return self.call("terminal", "wait", "--terminal", handle, "--for", "exit",
+                         "--timeout-ms", str(timeout_ms), timeout=timeout_ms / 1000 + 60)
+
+    def run_create(self, objective):
+        res = self.call("orchestration", "run-create", "--objective", objective)
+        return self.find(res, "runId", "id") if res else None
+
+    def gate_create(self, objective, question):
+        task = self.call("orchestration", "task-create", "--spec", objective,
+                         "--task-title", objective[:80])
+        task_id = self.find(task, "taskId", "id") if task else None
+        if not task_id:
+            return None
+        gate = self.call("orchestration", "gate-create", "--task", str(task_id), "--question",
+                         question, "--options", json.dumps(["approve", "reject"]))
+        return self.find(gate, "gateId", "id") if gate else None
+
+    def gate_resolution(self, gate_id):
+        res = self.call("orchestration", "gate-list")
+        if not res:
+            return None
+        stack = [res]
+        while stack:
+            cur = stack.pop()
+            if isinstance(cur, dict):
+                if str(cur.get("id") or cur.get("gateId")) == str(gate_id):
+                    val = cur.get("resolution") or cur.get("answer")
+                    return str(val).strip().lower() if val else None
+                stack.extend(cur.values())
+            elif isinstance(cur, list):
+                stack.extend(cur)
+        return None
+
+
+# ---------------------------------------------------------------- the engine
+
+class Engine:
+    def __init__(self, wf, run, orca=None, repo_root=ROOT, poll_s=60, clock=time.time,
+                 sleep=time.sleep):
+        self.wf, self.run, self.orca = wf, run, orca or Orca()
+        self.nodes = {n["id"]: n for n in wf["nodes"]}
+        self.repo_root, self.poll_s, self.clock, self.sleep = repo_root, poll_s, clock, sleep
+
+    # -- helpers
+    @property
+    def cwd(self):
+        return self.run.get("worktree") or self.repo_root
+
+    def git_dir(self):
+        rc, out = sh(["git", "rev-parse", "--absolute-git-dir"], cwd=self.cwd)
+        return out.strip() if rc == 0 else os.path.join(self.cwd, ".git")
+
+    def env(self):
+        env = dict(os.environ)
+        env.update({
+            "ORCA_RUN_ID": self.run["id"], "ORCA_RUN_FILE": run_path(self.run["id"]),
+            "ORCA_BASE": self.run["base"], "ORCA_WORKFLOW": self.run["workflow"],
+            "ORCA_ISSUE": self.run.get("issue") or "", "ORCA_PR": str(self.run.get("pr") or ""),
+            # Scripts written for Cezar read these two; kept until HOM-659 renames them.
+            "CEZ_BASE": self.run["base"], "CEZ_RUN_ID": self.run["id"],
+        })
+        return env
+
+    def render(self, text):
+        values = {"task": self.run.get("task") or "", "issue": self.run.get("issue") or "",
+                  "pr": str(self.run.get("pr") or ""), "run_id": self.run["id"],
+                  "base": self.run["base"], "title": self.run.get("title") or ""}
+        return re.sub(r"\{\{\s*(\w+)\s*\}\}", lambda m: values.get(m.group(1), m.group(0)), text)
+
+    def step(self, nid, status, outputs=None, started=None):
+        node = self.nodes[nid]
+        entry = {"id": nid, "name": node.get("name", nid), "type": node["type"], "status": status,
+                 "startedAt": started or now(), "finishedAt": now(), "outputs": outputs or {}}
+        self.run["steps"].append(entry)
+        self.run["graphState"]["outputs"][nid] = outputs or {}
+
+    # -- node handlers return a port name
+    def do_check(self, node):
+        rc, out = sh(["bash", "-c", node["command"]], cwd=self.cwd, env=self.env(),
+                     timeout=node.get("timeoutMs", 1800000) / 1000)
+        return ("pass" if rc == 0 else "fail"), {"exitCode": rc, "output": out[-OUTPUT_LIMIT:]}
+
+    def agent_command(self, node, prompt_file, result_file):
+        model = node["model"]
+        if node.get("runner", "claude") == "codex":
+            return ("codex exec --skip-git-repo-check --sandbox workspace-write --model %s "
+                    "--output-last-message %s - < %s"
+                    % (shlex.quote(model), shlex.quote(result_file), shlex.quote(prompt_file)))
+        return ("claude -p --model %s --output-format json --dangerously-skip-permissions "
+                "< %s > %s" % (shlex.quote(model), shlex.quote(prompt_file),
+                               shlex.quote(result_file)))
+
+    def do_agent(self, node):
+        gd = self.git_dir()
+        os.makedirs(os.path.join(gd, "orca"), exist_ok=True)
+        stem = os.path.join(gd, "orca", "%s-%s" % (self.run["id"], node["id"]))
+        prompt_file, result_file = stem + ".prompt.md", stem + ".result"
+        with open(prompt_file, "w", encoding="utf-8") as f:
+            f.write(self.render(node["prompt"]))
+        if os.path.exists(result_file):
+            os.remove(result_file)
+        command = self.agent_command(node, prompt_file, result_file)
+        timeout_ms = node.get("timeoutMs", 3600000)
+        rc = None
+        # An Orca terminal does not inherit this process's environment: export the run's vars.
+        exports = " ".join("%s=%s" % (k, shlex.quote(v)) for k, v in sorted(self.env().items())
+                           if k.startswith(("ORCA_", "CEZ_")))
+        if os.path.exists(stem + ".exit"):
+            os.remove(stem + ".exit")
+        handle = self.orca.terminal(self.cwd, "%s · %s" % (self.run["title"][:40], node["id"]),
+                                    "cd %s && export %s && %s; echo \"exit=$?\" > %s.exit"
+                                    % (shlex.quote(self.cwd), exports, command, shlex.quote(stem)))
+        if handle:
+            self.orca.wait_exit(handle, timeout_ms)
+            try:
+                with open(stem + ".exit", encoding="utf-8") as f:
+                    rc = int(f.read().strip().split("=")[1])
+            except (OSError, ValueError, IndexError):
+                rc = 1
+        else:
+            rc, _ = sh(["bash", "-c", command], cwd=self.cwd, env=self.env(),
+                       timeout=timeout_ms / 1000)
+        return self.agent_result(node, rc, result_file)
+
+    def agent_result(self, node, rc, result_file):
+        summary, cost, tokens, is_error = "", 0.0, {"input": 0, "output": 0}, rc != 0
+        try:
+            with open(result_file, encoding="utf-8") as f:
+                raw = f.read()
+        except OSError:
+            raw = ""
+            is_error = True
+        if node.get("runner", "claude") == "claude" and raw.strip():
+            try:
+                data = json.loads(raw)
+                summary = str(data.get("result") or "")
+                cost = float(data.get("total_cost_usd") or 0)
+                usage = data.get("usage") or {}
+                tokens = {"input": int(usage.get("input_tokens") or 0)
+                          + int(usage.get("cache_read_input_tokens") or 0)
+                          + int(usage.get("cache_creation_input_tokens") or 0),
+                          "output": int(usage.get("output_tokens") or 0)}
+                is_error = is_error or bool(data.get("is_error"))
+            except ValueError:
+                summary, is_error = raw, True
+        else:
+            summary = raw
+        self.run["costUsd"] = round(self.run["costUsd"] + cost, 6)
+        self.run["tokensUsed"]["input"] += tokens["input"]
+        self.run["tokensUsed"]["output"] += tokens["output"]
+        outputs = {"summary": summary[-OUTPUT_LIMIT:], "costUsd": cost, "exitCode": rc,
+                   "runner": node.get("runner", "claude"), "model": node["model"]}
+        return ("failed" if is_error else "done"), outputs
+
+    def changed_paths(self):
+        base = self.run["base"]
+        ref = "origin/" + base
+        if sh(["git", "rev-parse", "-q", "--verify", ref], cwd=self.cwd)[0] != 0:
+            ref = base
+        rc, out = sh(["git", "diff", "--name-only", ref + "...HEAD"], cwd=self.cwd)
+        return [p for p in out.splitlines() if p.strip()] if rc == 0 else []
+
+    @staticmethod
+    def glob_match(path, glob):
+        """Cezar's `paths-changed` glob: `*` within a segment, `**` across segments, `?`."""
+        rx = ""
+        i = 0
+        while i < len(glob):
+            if glob.startswith("**/", i):
+                rx += "(?:.*/)?"
+                i += 3
+            elif glob.startswith("**", i):
+                rx += ".*"
+                i += 2
+            elif glob[i] == "*":
+                rx += "[^/]*"
+                i += 1
+            elif glob[i] == "?":
+                rx += "[^/]"
+                i += 1
+            else:
+                rx += re.escape(glob[i])
+                i += 1
+        return re.fullmatch(rx, path) is not None
+
+    def do_if(self, node):
+        cond = node["condition"]
+        kind = cond.get("kind")
+        if kind == "output":
+            ref_node, _, field = cond["ref"].partition(".")
+            value = str(self.run["graphState"]["outputs"].get(ref_node, {}).get(field or "summary", ""))
+            op = cond.get("op", "contains")
+            ok = (cond["value"] in value) if op == "contains" else (value.strip() == cond["value"])
+            return ("true" if ok else "false"), {"result": ok, "value": value[-500:]}
+        if kind == "paths-changed":
+            hits = [p for p in self.changed_paths() if self.glob_match(p, cond["glob"])]
+            return ("true" if hits else "false"), {"result": bool(hits), "value": hits[:20]}
+        raise WorkflowError("if node %s: unknown condition kind %r" % (node["id"], kind))
+
+    def do_loop(self, node):
+        loops = self.run["graphState"]["loops"]
+        used = loops.get(node["id"], 0)
+        if used < node["max"]:
+            loops[node["id"]] = used + 1
+            return "repeat", {"round": used + 1, "max": node["max"]}
+        return "exhausted", {"round": used, "max": node["max"]}
+
+    def do_gate(self, node):
+        gate = self.run.get("gate")
+        if not gate or gate.get("node") != node["id"]:
+            message = self.render(node.get("message", "Zgoda właściciela?"))
+            gate_id = self.orca.gate_create("%s: %s" % (self.run["title"], node["id"]), message)
+            gate = {"node": node["id"], "message": message, "orcaGateId": gate_id,
+                    "openedAt": now(), "openedTs": self.clock(),
+                    "deadlineTs": self.clock() + node.get("timeoutMs", 259200000) / 1000,
+                    "decision": None}
+            self.run["gate"] = gate
+            self.run["status"] = "waiting"
+            save(self.run)
+            label_issue(self.run.get("issue"), add=True)
+        while True:
+            decision = gate.get("decision")
+            if not decision and gate.get("orcaGateId"):
+                decision = self.orca.gate_resolution(gate["orcaGateId"])
+            if not decision:
+                fresh = load_run(self.run["id"])  # `przebieg decyzja` writes here
+                decision = (fresh.get("gate") or {}).get("decision")
+            if decision in ("approve", "reject"):
+                break
+            if self.clock() >= gate["deadlineTs"]:
+                decision = "timeout"
+                break
+            self.sleep(self.poll_s)
+        self.run["gate"] = None
+        self.run["status"] = "running"
+        label_issue(self.run.get("issue"), add=False)
+        return decision, {"decision": decision, "message": gate["message"]}
+
+    def do_sync_base(self, node):
+        base = self.run["base"]
+        sh(["git", "fetch", "origin", base], cwd=self.cwd)
+        rc, out = sh(["git", "merge", "--no-edit", "origin/" + base], cwd=self.cwd)
+        if rc == 0:
+            return "done", {"output": out[-2000:]}
+        unmerged = sh(["git", "diff", "--name-only", "--diff-filter=U"], cwd=self.cwd)[1].strip()
+        return ("conflict" if unmerged else "failed"), {"output": out[-2000:], "conflicts": unmerged}
+
+    def do_push(self, node):
+        rc, out = sh(["git", "push", "-u", "origin", "HEAD"], cwd=self.cwd)
+        return ("done" if rc == 0 else "failed"), {"exitCode": rc, "output": out[-2000:]}
+
+    def do_pr(self, node):
+        rc, out = sh(["gh", "pr", "view", "--json", "number,url"], cwd=self.cwd)
+        if rc == 0:
+            data = json.loads(out)
+            self.run["pr"] = data["number"]
+            return "created", {"number": data["number"], "url": data["url"], "existing": True}
+        sh(["git", "push", "-u", "origin", "HEAD"], cwd=self.cwd)
+        title = self.render(node.get("title", "{{title}}"))
+        body = self.render(node.get("body", "{{task}}"))
+        body_file = os.path.join(self.git_dir(), "orca", "%s-pr-body.md" % self.run["id"])
+        os.makedirs(os.path.dirname(body_file), exist_ok=True)
+        if node.get("bodyFile"):
+            src = os.path.join(self.git_dir(), self.render(node["bodyFile"]))
+            if os.path.exists(src):
+                with open(src, encoding="utf-8") as f:
+                    body = f.read()
+        with open(body_file, "w", encoding="utf-8") as f:
+            f.write(body)
+        args = ["gh", "pr", "create", "--base", self.run["base"], "--title", title,
+                "--body-file", body_file]
+        if node.get("draft"):
+            args.append("--draft")
+        rc, out = sh(args, cwd=self.cwd)
+        if rc != 0:
+            return "failed", {"output": out[-2000:]}
+        url = out.strip().splitlines()[-1]
+        m = re.search(r"/pull/(\d+)", url)
+        self.run["pr"] = int(m.group(1)) if m else None
+        return "created", {"number": self.run["pr"], "url": url, "existing": False}
+
+    def do_wait_ci(self, node):
+        if not self.run.get("pr"):
+            return "failed", {"output": "no PR in this run"}
+        deadline = self.clock() + node.get("timeoutMs", 3600000) / 1000
+        poll = node.get("pollMs", self.poll_s * 1000) / 1000
+        while True:
+            rc, out = sh(["gh", "pr", "view", str(self.run["pr"]), "--json",
+                          "statusCheckRollup,headRefOid"], cwd=self.cwd)
+            if rc != 0:
+                return "failed", {"output": out[-2000:]}
+            data = json.loads(out)
+            checks = data.get("statusCheckRollup") or []
+            states = [(c.get("conclusion") or c.get("state") or "").upper() for c in checks]
+            pending = [s for s in states if s in ("", "PENDING", "QUEUED", "IN_PROGRESS", "EXPECTED")]
+            bad = [s for s in states if s in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT",
+                                              "ACTION_REQUIRED", "STARTUP_FAILURE")]
+            if checks and not pending:
+                port = "red" if bad else "green"
+                return port, {"head": data.get("headRefOid"), "checks": len(checks), "bad": len(bad)}
+            if self.clock() >= deadline:
+                return "timeout", {"head": data.get("headRefOid"), "pending": len(pending)}
+            self.sleep(poll)
+
+    HANDLERS = {"agent": do_agent, "check": do_check, "if": do_if, "loop": do_loop,
+                "gate": do_gate, "git.sync-base": do_sync_base, "git.push": do_push,
+                "github.pr": do_pr, "github.wait-ci": do_wait_ci}
+
+    # -- walk
+    def walk(self, max_steps=500):
+        run = self.run
+        nid = run.get("current") or "start"
+        for _ in range(max_steps):
+            node = self.nodes[nid]
+            if node["type"] == "end":
+                return self.finish(nid, node["status"] == "success")
+            if node["type"] == "start":
+                port = ""
+            else:
+                started = now()
+                run["current"] = nid
+                save(run)
+                port, outputs = self.HANDLERS[node["type"]](self, node)
+                self.step(nid, "done" if port not in FAIL_PORTS else "failed", outputs, started)
+            nxt = next_node(self.wf, nid, port)
+            run["graphState"]["taken"].append("%s%s->%s" % (nid, "." + port if port else "",
+                                                             nxt or ""))
+            if nxt is None:
+                run["error"] = "unwired port %s.%s" % (nid, port)
+                return self.finish(None, False)
+            nid = nxt
+            run["current"] = nid
+            save(run)
+        run["error"] = "step limit %d reached" % max_steps
+        return self.finish(None, False)
+
+    def finish(self, end_id, success):
+        self.run["status"] = "done" if success else "failed"
+        self.run["end"] = end_id
+        self.run["current"] = None
+        self.run["finishedAt"] = now()
+        save(self.run)
+        return self.run
+
+
+def label_issue(issue, add):
+    """`czeka-na-właściciela` on the run's Linear issue while a gate waits (best effort)."""
+    if not issue:
+        return
+    tool = os.path.join(ROOT, "scripts", "agent", "linear")
+    if not os.path.exists(tool) or os.environ.get("ORCA_ENGINE_NO_LINEAR") == "1":
+        return
+    flag = "--add-label" if add else "--remove-label"
+    sh([sys.executable, tool, "update", issue, flag, "czeka-na-właściciela"], timeout=60)
+
+
+def prepare_worktree(run, orca, repo_root=ROOT, repo_selector="name:homelab"):
+    """A fresh worktree per run: Orca's first, then plain `git worktree add`."""
+    slug = re.sub(r"[^a-z0-9]+", "-", (run.get("issue") or run["workflow"]).lower()).strip("-")
+    name = "%s-%s" % (slug, run["id"][:6])
+    base = "origin/" + run["base"]
+    sh(["git", "fetch", "origin", run["base"]], cwd=repo_root)
+    path = orca.worktree(repo_selector, name, base, issue=run.get("issue"), pr=run.get("pr"))
+    if path:
+        run["orca"]["worktree"] = True
+    else:
+        path = os.path.join(repo_root, ".ai", "orca", "worktrees", name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if run.get("pr"):
+            rc, out = sh(["gh", "pr", "view", str(run["pr"]), "--json", "headRefName"], cwd=repo_root)
+            head = json.loads(out)["headRefName"] if rc == 0 else None
+            if head:
+                sh(["git", "fetch", "origin", head], cwd=repo_root)
+                rc, out = sh(["git", "worktree", "add", "-B", name, path, "origin/" + head],
+                             cwd=repo_root)
+        else:
+            rc, out = sh(["git", "worktree", "add", "-b", name, path, base], cwd=repo_root)
+        if rc != 0:
+            raise WorkflowError("git worktree add failed: %s" % out.strip()[-400:])
+    run["worktree"] = path
+    run["branch"] = sh(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=path)[1].strip()
+    return path

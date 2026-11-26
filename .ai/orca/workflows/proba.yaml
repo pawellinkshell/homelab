@@ -1,0 +1,58 @@
+version: 2
+name: proba
+description: Dry probe of the Orca engine (HOM-656, successor of Cezar's graf-proba) → the agent echoes a canned verdict from the task, an `if` node branches on it, a `loop` allows one repeat. No review, no repo changes, no PR.
+# Start with task text `Dry-Verdict: pass` (run ends done, path start→review→verdict.true→ok) or
+# `Dry-Verdict: fail` (verdict.false→retry repeats review once, then retry.exhausted→failed).
+# The path is in the run's `graphState.taken` (`scripts/orca/przebiegi show <id>`). Cheap
+# regression probe after an Orca or engine update; never for real reviews.
+nodes:
+  - id: start
+    type: start
+  - id: review
+    name: Dry review
+    type: agent
+    runner: claude
+    model: haiku
+    timeoutMs: 300000
+    prompt: |
+      This is a dry probe of the Orca workflow engine (HOM-656), not a real review.
+      Do not read or change files, do not run commands, do not use any tool.
+
+      {{task}}
+
+      The task text above should contain a line `Dry-Verdict: pass` or `Dry-Verdict: fail`.
+      Reply with exactly one line: `VERDICT: pass` or `VERDICT: fail`, copying that word.
+      If there is no such line, reply `VERDICT: fail`.
+  - id: verdict
+    name: Verdict is pass?
+    type: if
+    condition:
+      kind: output
+      ref: review.summary
+      op: contains
+      value: "VERDICT: pass"
+  - id: retry
+    name: One repeat
+    type: loop
+    max: 1
+  - id: ok
+    type: end
+    status: success
+  - id: failed
+    type: end
+    status: failed
+edges:
+  - from: start
+    to: review
+  - from: review.done
+    to: verdict
+  - from: review.failed
+    to: failed
+  - from: verdict.true
+    to: ok
+  - from: verdict.false
+    to: retry
+  - from: retry.repeat
+    to: review
+  - from: retry.exhausted
+    to: failed
