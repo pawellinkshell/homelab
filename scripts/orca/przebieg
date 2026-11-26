@@ -23,6 +23,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import silnik  # noqa: E402
 
+DETACH_ENV = ("ORCA_BIN", "ORCA_ENVIRONMENT", "ORCA_ENGINE_NO_LINEAR", "ORCA_RUNS_DIR")
+
 
 def workflow_path(name):
     if os.path.exists(name):
@@ -33,12 +35,17 @@ def workflow_path(name):
     return path
 
 
-def issue_task(issue):
-    tool = os.path.join(silnik.ROOT, "scripts", "agent", "linear")
-    rc, out = silnik.sh([sys.executable, tool, "get", issue, "--json"], timeout=60)
-    if rc != 0:
-        raise silnik.WorkflowError("cannot read %s from Linear: %s" % (issue, out.strip()[-300:]))
-    data = json.loads(out)
+def issue_task(issue, orca=None):
+    """Issue text from `orca linear issue` (CT 104 keeps the Linear key in Orca), else from
+    scripts/agent/linear."""
+    res = (orca or silnik.Orca()).linear("issue", issue)
+    data = ((res or {}).get("result") or {}).get("issue") if isinstance(res, dict) else None
+    if not data:
+        tool = os.path.join(silnik.ROOT, "scripts", "agent", "linear")
+        rc, out = silnik.sh([sys.executable, tool, "get", issue, "--json"], timeout=60)
+        if rc != 0:
+            raise silnik.WorkflowError("cannot read %s from Linear: %s" % (issue, out.strip()[-300:]))
+        data = json.loads(out)
     title = data.get("title") or issue
     text = "%s: %s (%s)\n\n%s" % (issue, title, data.get("url", ""), data.get("description") or "")
     return text, "%s (%s)" % (title, issue)
@@ -87,7 +94,9 @@ def detach(run, orca):
     log = silnik.run_path(run["id"]) + ".log"
     me = shlex.quote(os.path.abspath(__file__))
     env = "export PATH=%s" % shlex.quote(os.environ.get("PATH", ""))
-    for key in ("ORCA_BIN", "ORCA_ENGINE_NO_LINEAR", "ORCA_RUNS_DIR"):
+    # ORCA_ENVIRONMENT too: the engine in that terminal must talk to the same Orca server
+    # (finding B1 of the Codex review 84f74e9140bf on #703, HOM-657).
+    for key in DETACH_ENV:
         if os.environ.get(key):
             env += " %s=%s" % (key, shlex.quote(os.environ[key]))
     command = "cd %s && %s && %s %s resume %s 2>&1 | tee -a %s" % (
@@ -134,11 +143,17 @@ def cmd_decyzja(a):
 
 
 def cmd_cancel(a):
-    run = silnik.load_run(a.id)
-    run["status"], run["error"] = "cancelled", a.reason or "cancelled"
-    run["finishedAt"] = silnik.now()
-    silnik.save(run)
-    print("run %s cancelled" % run["id"])
+    # HOM-657: a marker file, never a write to the run file an engine owns (it could overwrite
+    # it); with no engine running the run file is marked under the lock and the gate closed.
+    how = silnik.cancel_run(a.id, a.reason, silnik.Orca())
+    if how.startswith("finished:"):
+        print("run %s already %s: nothing to cancel" % (a.id, how.split(":", 1)[1]))
+        return 0
+    print("run %s cancelled%s" % (a.id, {
+        "engine": " (the engine stops at its next check)",
+        "stopped-gate-open": "; its Orca gate is still open: close it from an Orca terminal "
+                             "(`orca orchestration gate-resolve`) or ignore it",
+    }.get(how, "")))
     return 0
 
 

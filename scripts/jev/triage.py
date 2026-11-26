@@ -178,7 +178,7 @@ def triage(text, run_workflow=None, decide=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--task-file", help="task text from a file instead of the Cezar run")
+    ap.add_argument("--task-file", help="task text from a file instead of the Cezar/Orca run")
     ap.add_argument("--workflow", help="workflow the run uses (with --task-file)")
     ap.add_argument("--dry-run", action="store_true", help="print only, write no files")
     a = ap.parse_args(argv)
@@ -188,6 +188,11 @@ def main(argv=None):
         if a.task_file:
             with open(a.task_file, encoding="utf-8") as f:
                 text = f.read()
+        elif os.environ.get("ORCA_RUN_FILE"):  # Orca run (HOM-657): the run file, no API
+            with open(os.environ["ORCA_RUN_FILE"], encoding="utf-8") as f:
+                run = json.load(f)
+            run_id = run.get("id") or os.environ.get("ORCA_RUN_ID")
+            text, wf = run.get("task") or run.get("title") or "", wf or run.get("workflow")
         elif run_id:
             run = run_record(run_id)
             if run:
@@ -196,7 +201,7 @@ def main(argv=None):
         print("Jev triage (SHADOW): no-triage\n  cannot read the task: %s" % str(e)[:200])
         return 0
     if text is None:
-        print("Jev triage (SHADOW): no-triage\n  no task (no CEZ_RUN_ID or run not found); the run continues")
+        print("Jev triage (SHADOW): no-triage\n  no task (no ORCA_RUN_FILE or CEZ_RUN_ID, or run not found); the run continues")
         return 0
 
     rec = triage(text, wf)

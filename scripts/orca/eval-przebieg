@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""eval-przebieg: an Orca run as the run record and event stream grade.py reads (HOM-657).
+
+.ai/cezar/eval/grade.py grades agent-eval and agent-eval-rfc from a Cezar run (GET /runs) and
+its SSE events (tool calls, tool results, final answer, model). On Orca the run record is
+`.ai/orca/runs/<id>.json` and each Claude step leaves a stream-json file (`resultFile` in the
+step's outputs). This converts both, so grade.py runs unchanged with --run-json/--events-json.
+The workflows run it from the run's fork point (`git show $ORCA_BASE_SHA:...`), like grade.py.
+
+    eval-przebieg --run $ORCA_RUN_FILE --out-run RUN.json --out-events EVENTS.sse
+
+Exit: 0 written, 2 the run is unreadable. Stdlib only.
+"""
+import argparse
+import json
+import sys
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(str(c.get("text") or c.get("content") or "") if isinstance(c, dict) else str(c)
+                         for c in content)
+    return str(content or "")
+
+
+def events_of(step_id, raw):
+    """Cezar-shaped events of one stream-json file."""
+    out = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        typ = ev.get("type")
+        if typ == "system" and ev.get("subtype") == "init":
+            out.append({"type": "session.started", "stepId": step_id, "model": ev.get("model") or ""})
+        elif typ in ("assistant", "user"):
+            for block in (ev.get("message") or {}).get("content") or []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "tool_use":
+                    out.append({"type": "tool-call", "stepId": step_id, "tool": block.get("name") or "",
+                                "input": block.get("input") or {}})
+                elif block.get("type") == "tool_result":
+                    out.append({"type": "tool-result", "stepId": step_id,
+                                "result": text_of(block.get("content"))})
+        elif typ == "result":
+            out.append({"type": "item.completed", "stepId": step_id,
+                        "item": {"kind": "message", "text": ev.get("result") or ""}})
+    return out
+
+
+def convert(run):
+    steps, events = [], []
+    for st in run.get("steps") or []:
+        if st.get("type") != "agent":
+            continue
+        outs = st.get("outputs") or {}
+        steps = [s for s in steps if s["id"] != st["id"]]  # a repeated node: the last round counts
+        events = [e for e in events if e["stepId"] != st["id"]]
+        steps.append({"id": st["id"], "name": st.get("name"), "status": st.get("status"),
+                      "costUsd": outs.get("costUsd") or 0, "startedAt": st.get("startedAt"),
+                      "finishedAt": st.get("finishedAt")})
+        raw = ""
+        if outs.get("resultFile"):
+            try:
+                with open(outs["resultFile"], encoding="utf-8") as f:
+                    raw = f.read()
+            except OSError:
+                raw = ""
+        evs = events_of(st["id"], raw)
+        if not any(e["type"] == "item.completed" for e in evs) and outs.get("summary"):
+            evs.append({"type": "item.completed", "stepId": st["id"],
+                        "item": {"kind": "message", "text": outs["summary"]}})
+        events += evs
+    record = {"id": run.get("id"), "workflow": run.get("workflow"), "status": run.get("status"),
+              "costUsd": run.get("costUsd"), "steps": steps}
+    return record, events
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--run", required=True)
+    ap.add_argument("--out-run", required=True)
+    ap.add_argument("--out-events", required=True)
+    a = ap.parse_args(argv)
+    try:
+        with open(a.run, encoding="utf-8") as f:
+            run = json.load(f)
+    except (OSError, ValueError) as e:
+        print("eval-przebieg: cannot read %s: %s" % (a.run, e), file=sys.stderr)
+        return 2
+    record, events = convert(run)
+    with open(a.out_run, "w", encoding="utf-8") as f:
+        json.dump(record, f, ensure_ascii=False)
+    with open(a.out_events, "w", encoding="utf-8") as f:
+        for e in events:
+            f.write("data: %s\n\n" % json.dumps(e, ensure_ascii=False))
+    print("eval-przebieg: run %s, %d agent step(s), %d event(s)" % (record["id"], len(record["steps"]),
+                                                                   len(events)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

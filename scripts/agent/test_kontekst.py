@@ -164,6 +164,29 @@ class KontekstTest(unittest.TestCase):
             os.chdir(cwd)
             K.LINEAR = old
 
+    def test_orca_step_reads_run_file(self):  # HOM-657
+        d = Path(tempfile.mkdtemp())
+        subprocess.run(["git", "init", "-q", str(d)], check=True)
+        run = d / "run.json"
+        run.write_text(json.dumps({"id": "r1", "task": "HOM-1: zmiana\n\nObszar: paperless\n"}))
+        cwd, old, env = os.getcwd(), K.LINEAR, os.environ.get("ORCA_RUN_FILE")
+        K.LINEAR = str(d / "no-linear")
+        try:
+            os.chdir(d)
+            os.environ["ORCA_RUN_FILE"] = str(run)
+            self.assertEqual(K.cezar(engine="orca"), 0)
+            self.assertIn("service `paperless`", (d / ".git/orca-kontekst.md").read_text())
+            self.assertFalse((d / ".git/cezar-kontekst.md").exists())
+            os.environ["ORCA_RUN_FILE"] = str(d / "missing.json")
+            self.assertEqual(K.cezar(engine="orca"), 0)  # unreadable run never fails the step
+            os.environ.pop("ORCA_RUN_FILE")
+            self.assertEqual(K.cezar(engine="orca"), 0)
+        finally:
+            os.chdir(cwd)
+            K.LINEAR = old
+            if env is not None:
+                os.environ["ORCA_RUN_FILE"] = env
+
     def test_cli(self):
         r = subprocess.run([str(PATH), "--labels", "paperless", "--deny-mcp"],
                            capture_output=True, text=True)
