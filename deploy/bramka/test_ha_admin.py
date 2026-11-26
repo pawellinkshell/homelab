@@ -312,7 +312,7 @@ class FakeRest:
     """REST side of HA: config entry flow for template helpers, entry delete."""
 
     def __init__(self, final="create_entry"):
-        self.calls, self.final = [], final
+        self.calls, self.final, self.step = [], final, "light"
         outer = self
 
         class H(BaseHTTPRequestHandler):
@@ -337,15 +337,15 @@ class FakeRest:
                 if self.path.startswith("/api/config/automation/config/"):   # HOM-602
                     return self.answer(200 if outer.final == "create_entry" else 400, {"result": "ok"})
                 if self.path == "/api/config/config_entries/options/flow":
-                    return self.answer(200, {"type": "form", "flow_id": "opt456", "step_id": "light"})
+                    return self.answer(200, {"type": "form", "flow_id": "opt456", "step_id": outer.step})
                 if self.path.startswith("/api/config/config_entries/options/flow/"):
                     if outer.final == "create_entry":
                         return self.answer(200, {"type": "create_entry", "result": True})
                     return self.answer(400, {"message": "bad"})
                 if self.path.endswith("/flow"):
                     return self.answer(200, {"type": "menu", "flow_id": "abc123", "step_id": "user"})
-                if body == {"next_step_id": "light"}:
-                    return self.answer(200, {"type": "form", "flow_id": "abc123", "step_id": "light"})
+                if isinstance(body, dict) and set(body) == {"next_step_id"}:
+                    return self.answer(200, {"type": "form", "flow_id": "abc123", "step_id": body["next_step_id"]})
                 if outer.final == "create_entry":
                     return self.answer(200, {"type": "create_entry", "result": {
                         "entry_id": "E1", "title": body["name"]}})
@@ -389,8 +389,6 @@ class RoomLight(Base):
     def test_light_service_limits(self):
         forbidden = [  # extra fields: 403
             {"type": "call_service", "domain": "light", "service": "turn_on",
-             "target": {"entity_id": ["light.a"]}, "service_data": {"brightness": 1}},
-            {"type": "call_service", "domain": "light", "service": "turn_on",
              "target": {"entity_id": ["light.a"]}, "return_response": True}]
         bad = [  # bad values: 400
             {"type": "call_service", "domain": "switch", "service": "turn_off", "target": {"entity_id": ["switch.a"]}},
@@ -402,7 +400,27 @@ class RoomLight(Base):
              "target": {"entity_id": ["light.a"], "area_id": ["salon"]}},
             {"type": "call_service", "domain": "light", "service": "turn_on", "target": {"entity_id": "light.a"}},
             {"type": "call_service", "domain": "light", "service": "turn_on", "target": {"entity_id": []}},
-            {"type": "call_service", "domain": "light", "service": "turn_on"}]
+            {"type": "call_service", "domain": "light", "service": "turn_on"},
+            # HOM-651/652: service_data only kelvin/brightness_pct in range, only light.turn_on
+            {"type": "call_service", "domain": "light", "service": "turn_on",
+             "target": {"entity_id": ["light.a"]}, "service_data": {"brightness": 1}},
+            {"type": "call_service", "domain": "light", "service": "turn_on",
+             "target": {"entity_id": ["light.a"]}, "service_data": {"color_temp_kelvin": 9000}},
+            {"type": "call_service", "domain": "light", "service": "turn_on",
+             "target": {"entity_id": ["light.a"]}, "service_data": {"color_temp_kelvin": "4000"}},
+            {"type": "call_service", "domain": "light", "service": "turn_on",
+             "target": {"entity_id": ["light.a"]}, "service_data": {"brightness_pct": 0}},
+            {"type": "call_service", "domain": "light", "service": "turn_on",
+             "target": {"entity_id": ["light.a"]}, "service_data": {}},
+            {"type": "call_service", "domain": "light", "service": "turn_off",
+             "target": {"entity_id": ["light.a"]}, "service_data": {"color_temp_kelvin": 4000}},
+            {"type": "call_service", "domain": "switch", "service": "turn_on",
+             "target": {"entity_id": ["switch.swiatlo_adaptacyjne_salon"]},
+             "service_data": {"color_temp_kelvin": 4000}},
+            {"type": "call_service", "domain": "light", "service": "turn_on",
+             "target": {"entity_id": ["switch.swiatlo_adaptacyjne_salon"]}},
+            {"type": "call_service", "domain": "switch", "service": "turn_on",
+             "target": {"entity_id": ["light.a"]}}]
         for cmd in forbidden:
             self.assertEqual(self.post(cmd)[0], 403, cmd)
         for cmd in bad:
@@ -450,7 +468,8 @@ class RoomLight(Base):
                                     {"handler": "template", "show_advanced_options": False}))
         self.assertEqual(steps[1], ("POST", "/api/config/config_entries/flow/abc123", {"next_step_id": "light"}))
         opts = steps[2][2]
-        self.assertEqual(set(opts), {"name", "state", "turn_on", "turn_off", "level", "set_level"})
+        self.assertEqual(set(opts), {"name", "state", "turn_on", "turn_off", "level", "set_level",
+                                     "temperature", "set_temperature"})
         self.assertEqual(opts["set_level"][-1], {"action": "light.turn_on",
                                                  "target": {"entity_id": ["light.hue_a", "light.hue_b"]},
                                                  "continue_on_error": True,
@@ -510,7 +529,8 @@ class RoomLight(Base):
         self.assertEqual(steps[0], ("POST", "/api/config/config_entries/options/flow",
                                     {"handler": "X1", "show_advanced_options": False}))
         self.assertEqual(steps[1][1], "/api/config/config_entries/options/flow/opt456")
-        self.assertEqual(set(steps[1][2]), {"state", "turn_on", "turn_off", "level", "set_level"})
+        self.assertEqual(set(steps[1][2]), {"state", "turn_on", "turn_off", "level", "set_level",
+                                              "temperature", "set_temperature"})
         self.assertEqual(len(steps), 2)
         self.rest.final = "error"
         self.assertEqual(self.post(cmd)[0], 422)
@@ -557,6 +577,133 @@ class RoomLight(Base):
         self.assertEqual(o["state"].count("{{"), 1)
         self.assertIn('["light.h1"]', o["level"])
         self.assertTrue(o["level"].endswith("if b else 0 }}"))
+
+
+    def test_light_service_kelvin_and_adaptive_switch(self):
+        """HOM-651/652: kelvin read-back test and the gate's adaptive switches pass, logged."""
+        cmd = {"type": "call_service", "domain": "light", "service": "turn_on",
+               "target": {"entity_id": ["light.swiatlo_salon"]},
+               "service_data": {"color_temp_kelvin": 6535, "brightness_pct": 80}}
+        self.assertEqual(self.post(cmd)[0], 200)
+        self.assertEqual(self.ha.commands[-1], {"id": 1, **cmd})
+        sw = {"type": "call_service", "domain": "switch", "service": "turn_off",
+              "target": {"entity_id": ["switch.swiatlo_adaptacyjne_salon"]}}
+        self.assertEqual(self.post(sw)[0], 200)
+        self.assertEqual([x["op"] for x in self.log_lines()], ["call_service"] * 2)
+
+    def test_room_light_temperature(self):
+        """HOM-651: temperature in mireds (template light), set_temperature = power then lamps at kelvin;
+        brightness rides along only when HA sends it (one script per call)."""
+        o = ha_admin.room_light_options("Światło salon", ["light.r1"], ["light.h1", "light.h2"])
+        self.assertIn('["light.h1", "light.h2"]', o["temperature"])
+        self.assertIn("color_temp_kelvin", o["temperature"])
+        self.assertTrue(o["temperature"].endswith("| max if k else None }}"))
+        st = o["set_temperature"]
+        self.assertEqual(st[1], {"action": "light.turn_on", "target": {"entity_id": ["light.r1"]}})
+        last = st[-1]
+        self.assertEqual(last["if"][0]["value_template"], "{{ brightness is defined }}")
+        self.assertEqual(last["then"][0]["data"], {"color_temp_kelvin": "{{ color_temp_kelvin }}",
+                                                   "brightness": "{{ brightness }}"})
+        self.assertEqual(last["else"][0], {"action": "light.turn_on", "target": {"entity_id": ["light.h1", "light.h2"]},
+                                           "continue_on_error": True,
+                                           "data": {"color_temp_kelvin": "{{ color_temp_kelvin }}"}})
+        self.assertNotIn("if", o["set_level"][-1])
+
+    def test_color_sensor_create(self):
+        self.ha.result = [{"entry_id": "X", "title": "Światło salon"}]
+        cmd = {"type": "bramka/barwa_pomieszczenia", "nazwa": "Barwa salon", "swiatlo": "light.swiatlo_salon"}
+        status, body = self.post(cmd)
+        self.assertEqual(status, 200, body)
+        steps = [(m, path, b) for m, path, b, _ in self.rest.calls]
+        self.assertEqual(steps[1][2], {"next_step_id": "sensor"})
+        opts = steps[2][2]
+        self.assertEqual(opts["name"], "Barwa salon")
+        self.assertEqual((opts["unit_of_measurement"], opts["state_class"]), ("K", "measurement"))
+        self.assertIn("state_attr(\"light.swiatlo_salon\", 'color_temp_kelvin')", opts["state"])
+        self.assertIn("is_state(\"light.swiatlo_salon\", 'on')", opts["state"])
+        line = self.log_lines()[0]
+        self.assertEqual((line["op"], line["nazwa"], line["swiatlo"], line["status"]),
+                         ("bramka/barwa_pomieszczenia", "Barwa salon", "light.swiatlo_salon", 200))
+        bad = [{"nazwa": "Barwa "}, {"nazwa": "Światło salon"}, {"nazwa": "Barwa {{ x }}"},
+               {"swiatlo": "light.aqara_1"}, {"swiatlo": "sensor.swiatlo_salon"}]
+        n = len(self.rest.calls)
+        for change in bad:
+            self.assertEqual(self.post({**cmd, **change})[0], 400, change)
+        self.assertEqual(self.post({**cmd, "state": "{{ 1 }}"})[0], 403)
+        self.assertEqual(len(self.rest.calls), n)
+
+    def test_color_sensor_existing_updates(self):
+        self.ha.result = [{"entry_id": "S1", "title": "Barwa salon"}]
+        self.rest.step = "sensor"
+        cmd = {"type": "bramka/barwa_pomieszczenia", "nazwa": "Barwa salon", "swiatlo": "light.swiatlo_salon"}
+        status, body = self.post(cmd)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body)["result"], {"entry_id": "S1", "title": "Barwa salon", "zmienione": True})
+        self.assertNotIn("name", self.rest.calls[1][2])
+
+    def test_adaptive_switch(self):
+        """HOM-652: only a Hue smart scene (is_active) and an existing room light; switch template."""
+        self.ha.result = [
+            {"entity_id": "light.swiatlo_salon", "state": "off", "attributes": {}},
+            {"entity_id": "scene.salon_swiatlo_naturalne", "state": "x", "attributes": {"is_active": False}},
+            {"entity_id": "scene.salon_czytanie", "state": "x", "attributes": {"is_dynamic": False}},
+            {"entry_id": "X", "title": "Światło salon"}]
+        cmd = {"type": "bramka/swiatlo_adaptacyjne", "nazwa": "Światło adaptacyjne salon",
+               "swiatlo": "light.swiatlo_salon", "scena": "scene.salon_swiatlo_naturalne"}
+        status, body = self.post(cmd)
+        self.assertEqual(status, 200, body)
+        steps = [(m, path, b) for m, path, b, _ in self.rest.calls]
+        self.assertEqual(steps[1][2], {"next_step_id": "switch"})
+        opts = steps[2][2]
+        self.assertEqual(set(opts), {"name", "value_template", "turn_on", "turn_off"})
+        self.assertEqual(opts["turn_on"], [
+            {"action": "light.turn_on", "target": {"entity_id": "light.swiatlo_salon"}},
+            {"action": "scene.turn_on", "target": {"entity_id": "scene.salon_swiatlo_naturalne"}}])
+        self.assertIn("is_state_attr(\"scene.salon_swiatlo_naturalne\", 'is_active', true)", opts["value_template"])
+        off = opts["turn_off"][0]["then"][0]
+        self.assertEqual((off["action"], off["target"]), ("light.turn_on", {"entity_id": "light.swiatlo_salon"}))
+        self.assertIn("color_temp_kelvin", off["data"])
+        n = len(self.rest.calls)
+        for change in ({"scena": "scene.salon_czytanie"}, {"scena": "scene.brak"},
+                       {"swiatlo": "light.swiatlo_brak"}):
+            status, body = self.post({**cmd, **change})
+            self.assertEqual(status, 422, (change, body))
+        for change in ({"scena": "light.swiatlo_salon"}, {"nazwa": "Światło salon"}, {"swiatlo": "light.hue_a"}):
+            self.assertEqual(self.post({**cmd, **change})[0], 400, change)
+        self.assertEqual(len(self.rest.calls), n)
+
+    def test_get_states_colour_attributes(self):
+        """HOM-651/652: lights keep colour attributes; Hue smart scenes, „Barwa …” sensors and adaptive
+        switches are shown; other scenes, sensors and switches are not."""
+        self.ha.result = [
+            {"entity_id": "light.swiatlo_salon", "state": "on", "last_changed": "t", "attributes": {
+                "friendly_name": "Światło salon", "color_mode": "color_temp", "color_temp_kelvin": 6535,
+                "min_color_temp_kelvin": 2000, "max_color_temp_kelvin": 6535, "brightness": 255,
+                "supported_color_modes": ["color_temp"], "effect_list": ["x"]}},
+            {"entity_id": "scene.salon_swiatlo_naturalne", "state": "x", "last_changed": "t",
+             "attributes": {"friendly_name": "Światło naturalne", "is_active": True, "group_name": "Living room",
+                            "id": "abc"}},
+            {"entity_id": "scene.salon_czytanie", "state": "x", "attributes": {"friendly_name": "Czytanie"}},
+            {"entity_id": "sensor.barwa_salon", "state": "6535", "last_changed": "t",
+             "attributes": {"friendly_name": "Barwa salon", "unit_of_measurement": "K"}},
+            {"entity_id": "sensor.telefon_gps", "state": "1", "attributes": {"friendly_name": "Telefon"}},
+            {"entity_id": "switch.swiatlo_adaptacyjne_salon", "state": "on", "last_changed": "t",
+             "attributes": {"friendly_name": "Światło adaptacyjne salon"}},
+            {"entity_id": "switch.aqara_plug", "state": "on", "attributes": {"friendly_name": "Plug"}}]
+        status, body = self.post({"type": "get_states"})
+        self.assertEqual(status, 200)
+        res = {s["entity_id"]: s["attributes"] for s in json.loads(body)["result"]}
+        self.assertEqual(set(res), {"light.swiatlo_salon", "scene.salon_swiatlo_naturalne", "sensor.barwa_salon",
+                                    "switch.swiatlo_adaptacyjne_salon"})
+        self.assertEqual(res["light.swiatlo_salon"]["color_temp_kelvin"], 6535)
+        self.assertNotIn("effect_list", res["light.swiatlo_salon"])
+        self.assertEqual(res["scene.salon_swiatlo_naturalne"],
+                         {"friendly_name": "Światło naturalne", "is_active": True, "group_name": "Living room"})
+        self.assertEqual(res["sensor.barwa_salon"]["unit_of_measurement"], "K")
+
+    def test_delete_color_sensor_allowed(self):
+        self.ha.result = [{"entry_id": "S1", "title": "Barwa salon"}]
+        self.assertEqual(self.post({"type": "bramka/swiatlo_pomieszczenia/usun", "entry_id": "S1"})[0], 200)
 
 
 class Gate(Base):

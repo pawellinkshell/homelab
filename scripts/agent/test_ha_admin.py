@@ -73,6 +73,30 @@ class Cli(unittest.TestCase):
         _, _, out, _ = self.run_cli(["stany", "--domena", "light"], {"get_states": states})
         self.assertEqual(out, "light.aqara_1\ton\tT1\n")
 
+    def test_colour_commands(self):
+        """HOM-651/652: kelvin and brightness, adaptive switch, colour sensor, colour in stany."""
+        _, sent, _, _ = self.run_cli(["swiatlo", "wlacz", "light.swiatlo_salon", "--kelwiny", "6535",
+                                      "--jasnosc", "80"])
+        self.assertEqual(sent[0], {"type": "call_service", "domain": "light", "service": "turn_on",
+                                   "target": {"entity_id": ["light.swiatlo_salon"]},
+                                   "service_data": {"color_temp_kelvin": 6535, "brightness_pct": 80}})
+        _, sent, _, _ = self.run_cli(["przelacznik", "wylacz", "switch.swiatlo_adaptacyjne_salon"])
+        self.assertEqual(sent[0], {"type": "call_service", "domain": "switch", "service": "turn_off",
+                                   "target": {"entity_id": ["switch.swiatlo_adaptacyjne_salon"]}})
+        _, sent, _, _ = self.run_cli(["barwa-pomieszczenia", "Barwa salon", "light.swiatlo_salon"],
+                                     {"bramka/barwa_pomieszczenia": {"entry_id": "S1", "title": "Barwa salon"}})
+        self.assertEqual(sent[0], {"type": "bramka/barwa_pomieszczenia", "nazwa": "Barwa salon",
+                                   "swiatlo": "light.swiatlo_salon"})
+        _, sent, _, _ = self.run_cli(["swiatlo-adaptacyjne", "Światło adaptacyjne salon", "light.swiatlo_salon",
+                                      "scene.n"], {"bramka/swiatlo_adaptacyjne": {"entry_id": "A1"}})
+        self.assertEqual(sent[0]["scena"], "scene.n")
+        states = [{"entity_id": "light.swiatlo_salon", "state": "on", "attributes": {
+            "friendly_name": "Światło salon", "color_temp_kelvin": 6535, "min_color_temp_kelvin": 2000,
+            "max_color_temp_kelvin": 6535, "supported_color_modes": ["color_temp"], "brightness": 255}}]
+        _, _, out, _ = self.run_cli(["stany", "--wzor", "salon"], {"get_states": states})
+        self.assertEqual(out, "light.swiatlo_salon\ton\tŚwiatło salon\t6535 K; zakres 2000–6535 K; "
+                              "tryby color_temp; jasność 255\n")
+
     def test_areas_table(self):
         res = {"config/area_registry/list": [{"area_id": "kitchen", "name": "Kitchen", "aliases": ["kuchnia"]},
                                              {"area_id": "bedroom", "name": "Bedroom", "aliases": []}]}

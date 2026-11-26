@@ -5,7 +5,7 @@ service: pytania
 domain: home
 code_refs: [deploy/pytania/**, .ai/cezar/services/pytania/events.yaml, .ai/cezar/services/pytania/invariants.yaml, .ai/cezar/services/pytania/agent.yaml]
 docs: [deploy/pytania/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-26T16:00:00Z}
 stale_after: "2027-02-18"
 ---
 # Pytania (service card)
@@ -16,6 +16,7 @@ Context „Asystent głosowy” (`voice`) of domain home (HOM-315). Smart-home f
 - CT 101 `/opt/pytania`; containers `claude` (`serwer.py`, fake Ollama API `192.168.51.12:11434`) and `whisper` (image `rhasspy/wyoming-whisper`, `--stt-library sherpa`, model Parakeet TDT 0.6B v3 int8, pl, Wyoming `:10301`; HOM-506: ~0.5 s vs ~8 s for Whisper medium; onnx-asr mode advertises only `ru` to HA, so not usable), LAN address only (invariant `lan-only-on-ct101`).
 - Each question → `claude -p --tools "" --model haiku`; at most `PYTANIA_LIMIT` (30) Claude calls a day (`stan/licznik.json`), over it a fixed answer.
 - HOM-376: with HA tools Claude returns `tool_calls`, HA executes them; each takeover with tools is a line in `stan/przejecia.jsonl` (`voice.takeover.recorded`, read weekly by [glos](../glos/card.md)). Tool results reach Claude whole up to `MAKS_NARZEDZIE` 60,000 chars, unwrapped and with area aliases cut (HOM-500); never cap them with the 2,000-char user-text limit. HOM-501: up to `MAKS_RUNDY` 4 tool rounds per command (each round keyed via `wydaj`/`odbierz`, whole command counted once, one takeover line at the end; last round forces text); replay set `zestaw.json` + `zestaw.py` (simulated home, real local Claude, no HA, no counter): run it after any prompt or loop change.
+- HOM-651/652 (`SYSTEM_NARZEDZIA`): after a light change read the state back (GetLiveContext; colour via sensor „Barwa <room>”, 2000–6535 K) and claim success only when the read confirms; „Światło adaptacyjne <room>” (also „światło naturalne”) is a switch, a manual colour/brightness change turns it off, say so.
 - Cost lines in `stan/claude-koszty.jsonl` (`voice.question.answered`, counts only).
 - Token `sekrety/claude` (own `claude setup-token`); Claude never gets an HA token.
 - Manifest + pve-op `[apps]`; image built locally (`docker compose build --pull claude` after a Dockerfile/CLI bump).

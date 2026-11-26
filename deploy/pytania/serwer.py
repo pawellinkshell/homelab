@@ -68,7 +68,14 @@ Używaj tylko argumentów opisanych w schemacie narzędzia; narzędzie bez param
 Złożone polecenia wykonuj krokami: najpierw odczytaj stan (np. GetLiveContext), potem na jego podstawie
 wywołaj kolejne narzędzia. Gdy w rozmowie są już wyniki narzędzi (role „Narzędzie”), nie powtarzaj tych
 samych wywołań; wywołaj następne tylko wtedy, gdy polecenie wciąż tego wymaga. Gdy narzędzie nie znajdzie
-urządzenia, odczytaj prawdziwe nazwy przez GetLiveContext i spróbuj raz jeszcze z właściwą nazwą. Gdy wszystko zrobione albo
+urządzenia, odczytaj prawdziwe nazwy przez GetLiveContext i spróbuj raz jeszcze z właściwą nazwą.
+Po zmianie światła odczytaj stan przez GetLiveContext. Mów, że zrobione, tylko gdy odczyt to potwierdza;
+gdy nie potwierdza albo nie widać wartości, powiedz wprost, że się nie udało (sukces narzędzia to za mało).
+Barwa światła (temperatura barwowa) jest w kelwinach: najniższa i najcieplejsza 2000 K, najwyższa
+i najzimniejsza 6535 K. Aktualną barwę pomieszczenia podaje czujnik „Barwa <pokój>” (brak liczby: światło
+wyłączone albo świeci kolorem). Barwę ustawiaj narzędziem światła z argumentem temperatury w kelwinach.
+„Światło adaptacyjne <pokój>” (inaczej światło naturalne) to przełącznik: włączony zmienia barwę w ciągu
+dnia; ręczna zmiana barwy lub jasności go wyłącza, więc wtedy powiedz o tym. Gdy wszystko zrobione albo
 coś się nie udało, odpowiedz {"odpowiedz": ...}: krótko, co zrobiono, a przy pytaniu o stan podaj wynik."""
 
 OSTATNIA_RUNDA = "To ostatni krok: odpowiedz wyłącznie {\"odpowiedz\": ...}, bez kolejnych narzędzi."
