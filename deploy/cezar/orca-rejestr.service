@@ -1,0 +1,21 @@
+[Unit]
+Description=Orca: rejestr przebiegów po HTTP dla CT 103 (HOM-659), tylko 127.0.0.1:4322
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=dev
+Group=dev
+Environment=HOME=/home/dev
+Environment=LANG=C.UTF-8
+# Silnik startuje z repo serwera Orca (przed startem przewijane do origin/main); orca, claude i codex z PATH.
+Environment=ORCA_REPO=/home/dev/orca/homelab
+Environment=PATH=/home/dev/.orca/cli/bin:/home/dev/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 -I /usr/local/lib/orca-rejestr/orca-rejestr-http
+# Przebieg odpięty (--detach) bez terminala Orca to proces potomny: restart usługi go nie zabija.
+KillMode=process
+Restart=on-failure
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

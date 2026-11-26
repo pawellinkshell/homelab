@@ -353,6 +353,28 @@ class Coverage(unittest.TestCase):
         run.assert_not_called()
         self.assertEqual({r["result"] for r in res}, {"SKIP"})
 
+    def test_orca_registry_probe(self):
+        """HOM-659: GET /orca/api/v1/runs with the cezar-api login; no login file = SKIP."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(smoke, "in_backup_window", return_value=False):
+            with mock.patch.object(smoke, "TOKEN_DIR", d):
+                with self.assertRaises(smoke.Skip):
+                    smoke.rejestr_orca()
+                with open(os.path.join(d, "cezar-api"), "w") as f:
+                    f.write('CEZAR_API_URL="http://cezar.home/api/v1"\nCEZAR_API_USER=a\nCEZAR_API_PASS=b\n')
+                with mock.patch.object(smoke, "http", return_value=(200, {}, b'[{"id": "x"}]')) as h:
+                    self.assertIn("HTTP 200", smoke.rejestr_orca())
+                url, = h.call_args.args
+                self.assertEqual(url, "http://cezar.home/orca/api/v1/runs")
+                self.assertEqual(h.call_args.kwargs["headers"]["Authorization"], "Basic YTpi")
+                with mock.patch.object(smoke, "http", return_value=(502, {}, b"")):
+                    with self.assertRaises(smoke.Fail):
+                        smoke.rejestr_orca()
+                with mock.patch.object(smoke, "http", return_value=(200, {}, b"<html>")):
+                    with self.assertRaises(smoke.Fail):
+                        smoke.rejestr_orca()
+
     def test_uu_targets_follow_the_manifest(self):
         with open(os.path.join(smoke.HERE, "..", "..", "deploy", "unattended-upgrades", "manifest.json")) as f:
             self.assertEqual(smoke.UU_CTS, json.load(f)["targets"])
