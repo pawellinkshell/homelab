@@ -434,6 +434,16 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("Zmiany", r.stderr)
         self.assertFalse((self.tmp / "posted.json").exists())
 
+    def test_crashing_validator_is_not_a_form_finding(self):
+        """HOM-675: a validator that crashes (exit 1 with a traceback) only warns."""
+        stub = self.tmp / "forma.py"
+        stub.write_text("import rejestr_missing_module\n")
+        self.env["PR_REVIEW_FORMA"] = str(stub)
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("form check crashed", r.stderr)
+        self.assertTrue((self.tmp / "posted.json").exists())
+
     def test_form_clean_or_broken_validator_runs_review(self):
         for code in (0, 2):
             (self.tmp / "posted.json").unlink(missing_ok=True)
