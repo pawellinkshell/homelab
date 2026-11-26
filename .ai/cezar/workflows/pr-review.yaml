@@ -37,7 +37,8 @@ steps:
          With them (incremental review, HOM-190), verify the previous run yourself, P = Previous-Head:
          a. `git fetch -q origin P && git merge-base --is-ancestor P HEAD`.
          b. `gh pr view <n> --json comments --jq '.comments[] | {body, includesCreatedEdit}'` and
-            find the comment with `<!-- cezar-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`.
+            find the comment with `<!-- cezar-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`
+            or, for an Orca run, `<!-- orca-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`.
             Exactly one must match, be unedited (`includesCreatedEdit` false) and carry a full
             matrix; that matrix is the previous result. <v> must equal the verdict named in the task
             block. If <v> is fail, the matrix and the task block must both list FAIL rows, and each

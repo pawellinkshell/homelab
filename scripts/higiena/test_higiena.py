@@ -149,8 +149,8 @@ class Cykl(unittest.TestCase):
             "head_sha": lambda: "abcdef1234567890" + "0" * 24,
             "scan": lambda files, today: list(self.cands),
             "cezar": self.fake_cezar,
-            "find_run": lambda rid: self.cur,
-            "run_text": lambda rid: self.text,
+            "find_run": lambda rid, silnik="cezar": self.cur,
+            "run_text": lambda rid, silnik="cezar", run=None: self.text,
             "create_issue": self.fake_issue,
             "ledger": self.fake_ledger,
             "reported": lambda skan: skan in self.ledger_keys,
@@ -181,6 +181,33 @@ class Cykl(unittest.TestCase):
     def state(self):
         with open(h.STAN) as f:
             return json.load(f)
+
+    def test_orca_run_started_and_finished_on_orca(self):
+        """HOM-659: with HIGIENA_SILNIK=orca the run starts in the Orca registry and the state
+        remembers the engine, so the next cycle reads that run there."""
+        self.cands = [{"rodzaj": "nieuzywany", "gdzie": ["deploy/x"], "opis": "o"}]
+        started, seen = [], []
+        old = (h.SILNIK, h.rejestr.start)
+        h.SILNIK = "orca"
+        h.rejestr.start = lambda wf, **kw: started.append((wf, kw)) or "0123456789ab"
+        h.find_run = lambda rid, silnik="cezar": seen.append((rid, silnik)) or self.cur
+        try:
+            self.assertEqual(h.cykl(), 0)
+        finally:
+            h.SILNIK, h.rejestr.start = old
+        self.assertEqual(started[0][0], "higiena")
+        self.assertTrue(started[0][1]["task"].startswith("Skan: "))
+        self.assertEqual((self.state()["run"], self.state()["silnik"]), ("0123456789ab", "orca"))
+        self.assertEqual(self.calls, [])  # no Cezar call
+        self.cur = {"id": "0123456789ab", "status": "done"}
+        self.text = 'HYGIENE: 1 of 1 kept\n```json\n[{"rodzaj": "nieuzywany", "gdzie": ["deploy/x"], "opis": "o"}]\n```'
+        self.assertEqual(h.cykl(), 0)
+        self.assertEqual(seen[-1], ("0123456789ab", "orca"))
+        self.assertEqual([c[0] for c in self.calls], ["issue", "ledger"])
+
+    def test_orca_run_text_from_agent_steps(self):
+        run = {"id": "0123456789ab", "steps": [{"outputs": {"runner": "claude", "summary": "HYGIENE: 0 of 1 kept\n```json\n[]\n```"}}]}
+        self.assertTrue(self.saved["run_text"]("0123456789ab", "orca", run).startswith("HYGIENE: 0 of 1"))
 
     def test_no_candidates_event_only(self):
         self.assertEqual(h.cykl(), 0)
