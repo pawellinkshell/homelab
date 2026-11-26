@@ -82,7 +82,9 @@ class Base(unittest.TestCase):
                 payload, rc = answer.get("result", ""), answer.get("rc", 0)
             else:
                 payload, rc = json.dumps(answer), answer.get("rc", 0)
-            return "printf %%s %s > %s; exit %d" % (shlex.quote(payload), shlex.quote(result_file), rc)
+            # `(exit N)`, not `exit N`: the engine appends `; echo exit=$? > <file>` in a terminal
+            return "printf %%s %s > %s; (exit %d)" % (shlex.quote(payload), shlex.quote(result_file),
+                                                     rc)
 
         eng.agent_command = fake_command
         return eng
@@ -368,6 +370,76 @@ class ReviewFixesTest(Base):
         eng = self.engine(GateTest.WF)
         silnik.save(eng.run)
         self.assertEqual(przebiegi.main(["get", eng.run["id"], "--field", "status.x"]), 2)
+
+
+class FakeOrcaTerminal(silnik.Orca):
+    """An Orca whose terminals run the command in the background, like a real Orca terminal:
+    the call returns at once and the shell's exit is never reported."""
+
+    def __init__(self):
+        self.disabled, self.bin, self.env, self.procs, self.commands = False, "orca", None, [], []
+
+    def terminal(self, worktree, title, command):
+        self.commands.append(command)
+        self.procs.append(subprocess.Popen(["bash", "-c", command]))
+        return "term_fake"
+
+    def call(self, *args, timeout=120):
+        return None
+
+
+class OrcaTerminalTest(Base):
+    def test_agent_step_waits_for_exit_file(self):
+        self.answers = [{"result": "VERDICT: pass"}]
+        wf = silnik.load_workflow(os.path.join(silnik.WORKFLOWS_DIR, "proba.yaml"))
+        import time
+        eng = self.engine(wf, "Dry-Verdict: pass", sleep=lambda s: time.sleep(0.05),
+                          clock=time.time)  # a real clock: a missing exit file fails, not hangs
+        fake = FakeOrcaTerminal()
+        eng.orca = fake
+        old = os.environ.get("ORCA_TERMINAL_HANDLE")
+        os.environ["ORCA_TERMINAL_HANDLE"] = "term_engine"
+        try:
+            run = eng.walk()
+        finally:
+            if old is None:
+                del os.environ["ORCA_TERMINAL_HANDLE"]
+            else:
+                os.environ["ORCA_TERMINAL_HANDLE"] = old
+            for p in fake.procs:
+                p.wait(timeout=10)
+        self.assertEqual(run["end"], "ok")
+        self.assertEqual(run["orca"]["terminals"]["review"], "term_fake")
+        self.assertNotIn("ORCA_TERMINAL_HANDLE", fake.commands[0])
+        self.assertIn("ORCA_RUN_ID=", fake.commands[0])
+
+    def test_agent_step_timeout_without_exit_file(self):
+        wf = graph([START, {"id": "a", "type": "agent", "model": "haiku", "prompt": "x",
+                            "timeoutMs": 5000}, OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"},
+                    {"from": "a.failed", "to": "failed"}])
+        t = [0.0]
+
+        def clock():
+            t[0] += 2.0
+            return t[0]
+        eng = self.engine(wf, clock=clock)
+        fake = FakeOrcaTerminal()
+        fake.terminal = lambda worktree, title, command: "term_never"  # never writes the file
+        eng.orca = fake
+        run = eng.walk()
+        self.assertEqual(run["end"], "failed")
+        self.assertEqual(run["steps"][0]["outputs"]["exitCode"], 124)
+
+    def test_orchestration_needs_sender(self):
+        orca = silnik.Orca(binary="/bin/false")
+        orca.disabled = False
+        old = os.environ.pop("ORCA_TERMINAL_HANDLE", None)
+        try:
+            self.assertIsNone(orca.run_create("x"))  # no call at all without a sender
+        finally:
+            if old is not None:
+                os.environ["ORCA_TERMINAL_HANDLE"] = old
 
 
 class RegistryTest(Base):
