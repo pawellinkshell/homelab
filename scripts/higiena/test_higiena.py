@@ -205,6 +205,21 @@ class Cykl(unittest.TestCase):
         self.assertEqual(seen[-1], ("0123456789ab", "orca"))
         self.assertEqual([c[0] for c in self.calls], ["issue", "ledger"])
 
+    def test_orca_missing_run_is_none_local_and_http(self):
+        find = self.saved["find_run"]
+        old = h.rejestr.run
+        try:
+            for msg in ("no single Orca run matches 'x'", "orca-rejestr GET /runs/x: HTTP 404 {}"):
+                def gone(rid, msg=msg):
+                    raise h.rejestr.RejestrError(msg)
+                h.rejestr.run = gone
+                self.assertIsNone(find("0123456789ab", "orca"))
+            h.rejestr.run = lambda rid: (_ for _ in ()).throw(h.rejestr.RejestrError("HTTP 502"))
+            with self.assertRaises(RuntimeError):
+                find("0123456789ab", "orca")
+        finally:
+            h.rejestr.run = old
+
     def test_orca_run_text_from_agent_steps(self):
         run = {"id": "0123456789ab", "steps": [{"outputs": {"runner": "claude", "summary": "HYGIENE: 0 of 1 kept\n```json\n[]\n```"}}]}
         self.assertTrue(self.saved["run_text"]("0123456789ab", "orca", run).startswith("HYGIENE: 0 of 1"))

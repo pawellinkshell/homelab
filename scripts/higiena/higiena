@@ -377,7 +377,7 @@ def find_run(run_id, silnik="cezar"):
         try:
             return rejestr.run(run_id)
         except rejestr.RejestrError as e:
-            if "no single" in str(e):
+            if "no single" in str(e) or "HTTP 404" in str(e):  # local or HTTP: no such run
                 return None
             raise RuntimeError("Orca run registry: %s" % e)
     for r in json.loads(cezar("GET", "/runs")):

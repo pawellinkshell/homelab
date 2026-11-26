@@ -650,6 +650,14 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("run 1 of 5", r.stdout)
 
+    def test_orca_usage_limit_result_is_interrupted(self):
+        self.orca([orca_run(1, SHA, summary="You've hit your 5-hour limit")])
+        r = self.run_pr("--result", "%012x" % 0xabc001)
+        self.assertEqual(r.returncode, 7, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "comment").exists())
+        self.assertEqual(ledger(self.tmp / "zdarzenia.jsonl"), [])
+        self.assertIn("state=pending", (self.tmp / "statuses").read_text())
+
     def test_cezar_mode_survives_missing_registry(self):
         self.env.update({"ORCA_RUNS_DIR": str(self.tmp / "missing"),
                          "CEZAR_API_CONF": str(self.tmp / "missing.conf")})

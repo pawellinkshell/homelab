@@ -488,7 +488,12 @@ def start(number, issue_file, owner_approved=False):
 
 
 def find_run(run_id):
-    m = [r for r in all_runs() if r["id"].startswith(run_id)]
+    """The run in the engine in use; the other engine is read only when the id is not there
+    (a `--result` of an older run), so a poll never reads both sources."""
+    first, second = (orca_runs, cezar_runs) if SILNIK == "orca" else (cezar_runs, orca_runs)
+    m = [r for r in first() if r["id"].startswith(run_id)]
+    if not m:
+        m = [r for r in second() if r["id"].startswith(run_id)]
     if len(m) != 1:
         die(2, "no unique run for %s" % run_id)
     return m[0]
@@ -647,6 +652,14 @@ def report(run_id, comment=True):
               "comment, not counted as a round. Cezar resumes it after the reset; then run: "
               "scripts/agent/pr-review --result %s" % (run["id"][:8], number, err, run["id"]),
               file=sys.stderr)
+        print("\nverdict=interrupted run=%s sha=%s pr=%d" % (run["id"], sha, number))
+        return INTERRUPTED
+    if orca_limit_stop(run):  # HOM-659: Orca never resumes; not a FAIL, not a round
+        set_status(sha, "pending", "Przerwane limitem; uruchom recenzję ponownie po resecie")
+        print("pr-review: Orca run %s for PR #%d was stopped by the usage limit. Not a FAIL: no PR "
+              "comment, not counted as a round, and Orca does not resume it. After the reset run "
+              "scripts/agent/pr-review %d --issue-file F again (same head allowed)."
+              % (run["id"], number, number), file=sys.stderr)
         print("\nverdict=interrupted run=%s sha=%s pr=%d" % (run["id"], sha, number))
         return INTERRUPTED
     text = review_text(run)
