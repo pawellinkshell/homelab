@@ -34,7 +34,6 @@ class Base(unittest.TestCase):
         os.makedirs(self.dir)
         self.env = mock.patch.dict(os.environ, {
             "ORCA_RUNS_DIR": self.dir,
-            "ORCA_REJESTR_CONF": os.path.join(self.tmp.name, "none"),
             "CEZAR_API_CONF": os.path.join(self.tmp.name, "none")}, clear=False)
         self.env.start()
         os.environ.pop("ORCA_REJESTR_URL", None)
@@ -60,12 +59,12 @@ class ZrodloTest(Base):
         os.environ["CEZAR_API_CONF"] = conf
         self.assertEqual(rejestr.zrodlo(), ("http", "http://cezar.home/orca/api/v1", "agent", "s3"))
 
-    def test_own_conf_wins(self):
-        os.environ["ORCA_RUNS_DIR"] = os.path.join(self.tmp.name, "missing")
-        conf = os.path.join(self.tmp.name, "orca-rejestr")
+    def test_env_url_keeps_cezar_login(self):
+        conf = os.path.join(self.tmp.name, "cezar-api")
         with open(conf, "w") as f:
-            f.write("export ORCA_REJESTR_URL=http://h/r\nORCA_REJESTR_USER=u\nORCA_REJESTR_PASS='p'\n")
-        os.environ["ORCA_REJESTR_CONF"] = conf
+            f.write("export CEZAR_API_URL=http://c/api/v1\nCEZAR_API_USER=u\nCEZAR_API_PASS='p'\n")
+        os.environ["CEZAR_API_CONF"] = conf
+        os.environ["ORCA_REJESTR_URL"] = "http://h/r"
         self.assertEqual(rejestr.zrodlo(), ("http", "http://h/r", "u", "p"))
 
     def test_nothing_set_up(self):

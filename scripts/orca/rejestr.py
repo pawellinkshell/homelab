@@ -7,10 +7,10 @@ this module instead of calling Cezar's API. Stdlib only, so CT 103 can use it wi
 Where the runs are:
   local  the registry directory exists on this machine (CT 104): `$ORCA_RUNS_DIR`, default
          ~/.local/state/homelab/orca-runs, written by every engine (scripts/orca/silnik.py).
-  http   anywhere else (CT 103): the read-only registry server `orca-rejestr` in CT 104 behind
-         Caddy, `<url>/runs`. URL and login from ~/.config/homelab/orca-rejestr (ORCA_REJESTR_URL,
-         ORCA_REJESTR_USER, ORCA_REJESTR_PASS), else from the cezar-api file of the same login
-         (CEZAR_API_URL with /api/v1 → /orca/api/v1). `$ORCA_REJESTR_URL` in the env forces http.
+  http   anywhere else (CT 103): the registry server `orca-rejestr` in CT 104 behind
+         Caddy, `<url>/runs`. Login and URL from the cezar-api file (same Caddy login of CT 103,
+         CEZAR_API_URL with /api/v1 → /orca/api/v1); `$ORCA_REJESTR_URL` in the env forces http
+         and overrides the URL.
 
 A run is the JSON the engine writes (field names of Cezar's /api/v1/runs: `status`, `workflow`,
 `costUsd`, `tokensUsed`, `steps`, `graphState.taken`, `archived`, plus `issue`, `pr`, `end`).
@@ -31,7 +31,6 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_DIR = "~/.local/state/homelab/orca-runs"   # same default as silnik.RUNS_DIR
-CONF = "~/.config/homelab/orca-rejestr"
 CEZAR_CONF = "~/.config/homelab/cezar-api"
 START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena")   # what scripts may start (also server)
 FINISHED = ("done", "failed", "cancelled")
@@ -66,22 +65,15 @@ def _conf_file(path):
 def zrodlo():
     """("local", dir) or ("http", url, user, password). RejestrError when neither is set up."""
     url = os.environ.get("ORCA_REJESTR_URL")
-    conf = _conf_file(os.environ.get("ORCA_REJESTR_CONF", CONF))
     if not url and os.path.isdir(katalog()):
         return ("local", katalog())
+    cez = _conf_file(os.environ.get("CEZAR_API_CONF", CEZAR_CONF))
+    if not url and cez.get("CEZAR_API_URL"):
+        base = cez["CEZAR_API_URL"].rstrip("/")
+        url = (base[:-len("/api/v1")] if base.endswith("/api/v1") else base) + "/orca/api/v1"
     if not url:
-        url = conf.get("ORCA_REJESTR_URL")
-    user, password = conf.get("ORCA_REJESTR_USER"), conf.get("ORCA_REJESTR_PASS")
-    if not url or not user:
-        cez = _conf_file(os.environ.get("CEZAR_API_CONF", CEZAR_CONF))
-        if not url and cez.get("CEZAR_API_URL"):
-            base = cez["CEZAR_API_URL"].rstrip("/")
-            url = (base[:-len("/api/v1")] if base.endswith("/api/v1") else base) + "/orca/api/v1"
-        user = user or cez.get("CEZAR_API_USER")
-        password = password or cez.get("CEZAR_API_PASS")
-    if not url:
-        raise RejestrError("no Orca run registry: no %s and no %s or %s" % (katalog(), CONF, CEZAR_CONF))
-    return ("http", url.rstrip("/"), user or "", password or "")
+        raise RejestrError("no Orca run registry: no %s and no %s" % (katalog(), CEZAR_CONF))
+    return ("http", url.rstrip("/"), cez.get("CEZAR_API_USER") or "", cez.get("CEZAR_API_PASS") or "")
 
 
 # ---------------------------------------------------------------- backends
