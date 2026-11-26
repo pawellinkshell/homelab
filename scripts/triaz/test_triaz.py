@@ -126,6 +126,28 @@ class Check(unittest.TestCase):
     def test_empty_list_ok(self):
         self.assertEqual(t.sprawdz([], self.task), [])
 
+    def test_malformed_items_are_errors_not_crashes(self):
+        kept = ["HOM-1", {"rodzaj": "uzupelnij", "zadania": [["HOM-1"]], "propozycja": "x",
+                          "powod": "y"},
+                {"rodzaj": "uzupelnij", "zadania": ["HOM-1"], "etykiety": "backup",
+                 "propozycja": "x", "powod": "y"},
+                {"rodzaj": "uzupelnij", "zadania": ["HOM-1"], "etykiety": [["backup"]],
+                 "propozycja": "x", "powod": "y"}]
+        errs = t.sprawdz(kept, self.task)
+        self.assertEqual(len(errs), 4)
+
+
+class ExistingRun(unittest.TestCase):
+    def test_adopts_the_days_run_from_the_registry(self):
+        runs = [{"id": "old111", "workflow": "linear-triaz", "title": t.run_title("2026-11-26")},
+                {"id": "rev222", "workflow": "pr-review", "title": t.run_title("2026-11-27")},
+                {"id": "day333", "workflow": "linear-triaz", "title": t.run_title("2026-11-27")}]
+        self.assertEqual(t.existing_run(runs, "2026-11-27"), "day333")
+
+    def test_none_when_not_started(self):
+        runs = [{"id": "old111", "workflow": "linear-triaz", "title": t.run_title("2026-11-26")}]
+        self.assertIsNone(t.existing_run(runs, "2026-11-27"))
+
 
 class Report(unittest.TestCase):
     def test_nothing_no_comment(self):

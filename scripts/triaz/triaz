@@ -30,7 +30,9 @@ Usage:
     scripts/triaz/triaz skanuj [--json] [--wejscie FILE] [--pelny] [--od ISO]
     scripts/triaz/triaz cykl [--proba]          # --proba: scan and print the task, write nothing
     scripts/triaz/triaz raport RUN_ID           # print the comment a finished run would give
-    scripts/triaz/triaz sprawdz FILE TASK_FILE  # format check of the agent's list (workflow)
+    scripts/triaz/triaz sprawdz FILE TASK_FILE  # format check of a saved kept list
+    scripts/triaz/triaz sprawdz-przebieg        # the same for the answer of the run in $ORCA_RUN_FILE
+                                                # (workflow check)
 
 Exit codes: 0 ok, 1 a write failed or its result is unknown, 2 bad usage, 3 Linear/Orca error.
 """
@@ -190,10 +192,14 @@ def sprawdz(kept, task):
         return ["not a list"]
     for n, k in enumerate(kept):
         where = "item %d" % n
+        if not isinstance(k, dict):
+            errs.append("%s: not an object" % where)
+            continue
         if k.get("rodzaj") not in ("uzupelnij", "mozliwy-duplikat"):
             errs.append("%s: bad rodzaj %r" % (where, k.get("rodzaj")))
         ids = k.get("zadania")
-        if not isinstance(ids, list) or not ids or not set(ids) <= known:
+        if (not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids)
+                or not set(ids) <= known):
             errs.append("%s: zadania %r not from the task" % (where, ids))
         for key in ("propozycja", "powod"):
             if not (isinstance(k.get(key), str) and k[key].strip()):
@@ -201,7 +207,11 @@ def sprawdz(kept, task):
         p = k.get("priorytet")
         if p is not None and p not in (1, 2, 3, 4):
             errs.append("%s: bad priorytet %r" % (where, p))
-        bad = [e for e in k.get("etykiety") or [] if e not in allowed]
+        labels = k.get("etykiety") or []
+        if not isinstance(labels, list):
+            errs.append("%s: etykiety is not a list" % where)
+            continue
+        bad = [e for e in labels if not isinstance(e, str) or e not in allowed]
         if bad:
             errs.append("%s: labels outside the team list %r" % (where, bad))
     return errs
@@ -262,6 +272,20 @@ def from_run(run):
         if o.get("runner") and MARKER_WYNIKU in (o.get("summary") or ""):
             return kept_from_answer(o["summary"]), "the answer of step %s" % step.get("id")
     return None, "nowhere"
+
+
+def run_title(dzien):
+    return "Triaż Linear %s" % dzien
+
+
+def existing_run(runs, dzien):
+    """Id of a linear-triaz run already started for this day (system of record = the run
+    registry, not only the state file: a crash between start and write_stan, or a run started
+    by hand, must not start the same work twice), else None."""
+    for r in runs:
+        if r.get("workflow") == WORKFLOW and r.get("title") == run_title(dzien):
+            return r.get("id")
+    return None
 
 
 def due(stan, now_local):
@@ -390,7 +414,12 @@ def cykl(proba):
         return 0
     if scan["ocena"]:
         rejestr = _load("rejestr", os.path.join(ROOT, "scripts", "orca", "rejestr.py"))
-        run_id = rejestr.start(WORKFLOW, task=task, title="Triaż Linear %s" % dzien)
+        run_id = existing_run(rejestr.runs(), dzien)
+        if run_id:
+            print("Run %s for %s already in the registry: adopted, not started again." % (
+                run_id, dzien))
+        else:
+            run_id = rejestr.start(WORKFLOW, task=task, title=run_title(dzien))
         write_stan({"run": run_id, "dzien": dzien, "zakres": zakres, "start": now.isoformat(),
                     "kandydaci": len(scan["ocena"]), "pewne": scan["pewne"],
                     "ostatni": stan.get("ostatni")})
