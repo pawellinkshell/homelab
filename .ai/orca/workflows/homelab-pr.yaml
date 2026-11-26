@@ -165,10 +165,10 @@ nodes:
     # (both are owner merges), listed in the output. Classifier and class list from origin/main.
     type: check
     command: |
-      gd="$(git rev-parse --git-dir)"; rm -rf "$gd/orca-klasy" && mkdir -p "$gd/orca-klasy/scripts/agent" &&
+      # The whole scripts/agent of origin/main: automerge imports its sibling modules.
+      gd="$(git rev-parse --git-dir)"; rm -rf "$gd/orca-klasy" && mkdir -p "$gd/orca-klasy" &&
       git fetch -q origin main &&
-      git show origin/main:scripts/agent/automerge > "$gd/orca-klasy/scripts/agent/automerge" &&
-      git show origin/main:scripts/agent/klasy.json > "$gd/orca-klasy/scripts/agent/klasy.json" &&
+      git archive origin/main scripts/agent | tar -x -C "$gd/orca-klasy" &&
       python3 -I - "$gd/orca-klasy/scripts/agent/automerge" <<'EOF'
       import importlib.machinery, importlib.util, os, subprocess, sys
       base = os.environ.get("ORCA_BASE") or "main"
