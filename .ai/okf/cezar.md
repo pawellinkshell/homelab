@@ -9,7 +9,7 @@ stale_after: "2027-02-11"
 ---
 # Cezar: agent task runner in CT 104
 
-Related: [cezar-workflows](cezar-workflows.md) (workflow files, graphs, homelab-pr path, engine 0.20.0 capabilities), [jev-gate](jev-gate.md) (command gate, Jev measurements), [agent-eval](agent-eval.md) (agent and gate grading), [pr-review](pr-review.md).
+Related: [cezar-workflows](cezar-workflows.md) (workflow files, graphs, homelab-pr path, engine 0.20.0 capabilities), [jev-gate](jev-gate.md) (command gate, Jev measurements), [agent-eval](agent-eval.md) (agent and gate grading), [pr-review](pr-review.md). Successor in migration (HOM-654): [orca](orca.md).
 
 ## Facts
 - CT 104 `cezar`, 192.168.51.16 (`cezar.home`); Caddy :80 with basic auth → Cezar `127.0.0.1:4321`. Hosted mode `CEZ_REMOTE=1`, terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).
