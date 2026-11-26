@@ -36,6 +36,8 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 | Langfuse `192.168.51.27:3000` | ✅ | ❌ | `langfuse-import` wysyła ślady sesji, `langfuse-zrodla` przebiegi Cezara (z `cezar-api`) i wywołania `claude -p` z CT 101 (przez `ssh docker`), test `smoke langfuse` ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519), [HOM-520](https://linear.app/pawel-linkshell-homelab/issue/HOM-520)); CT 104 nic nie wysyła, więc bez reguły w `104.fw` |
 | CT 103 `192.168.51.15:8770` | — | ✅ | koszty zadań dla cotygodniowej oceny agentów (`agent-eval`, `grade.py`) |
 
+**Ruch przychodzący do CT 104** nie jest filtrowany (`policy_in: ACCEPT`), więc Orca na laptopie łączy się ze swoim serwerem w CT 104 przez SSH (`dev@cezar.home`, [HOM-660](https://linear.app/pawel-linkshell-homelab/issue/HOM-660)). Serwer Orca (`orcad`) słucha tylko na `127.0.0.1`, a laptop dostaje adres z puli DHCP, więc reguła na adres źródłowy nie miałaby sensu. Kroki agentów Orca wychodzą z CT 104 tymi samymi drzwiami co Cezar (tabela wyżej); kroki Codex dodatkowo nie mają sieci w swojej piaskownicy. `scripts/smoke/test_zapora.py` pilnuje, żeby `104.fw` nie dostał reguły `IN`.
+
 Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Homepage i `hoststats` — Homepage ma zapisane dane logowania widżetów, Jellyfin, Navidrome, Spliit, File Browser, poczta), `pve:8006` (API i panel PVE), Home Assistant, panele AdGuarda i routera. IPv6 w LAN też jest zablokowany (dziś CT i tak go nie używają).
 
 ## Ograniczenia

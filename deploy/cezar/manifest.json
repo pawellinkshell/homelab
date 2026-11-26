@@ -10,6 +10,7 @@
     {"src": "cezar-add-agent", "dest": "/usr/local/sbin/cezar-add-agent", "mode": "0755"},
     {"src": "cezar-set-password", "dest": "/usr/local/sbin/cezar-set-password", "mode": "0755"},
     {"src": "53cezar-tailscale", "dest": "/etc/apt/apt.conf.d/53cezar-tailscale", "mode": "0644"},
+    {"src": "53cezar-gh", "dest": "/etc/apt/apt.conf.d/53cezar-gh", "mode": "0644"},
     {"src": "pve-diag", "dest": "/usr/local/bin/pve-diag", "mode": "0755"},
     {"src": "cezar-npm-update", "dest": "/usr/local/sbin/cezar-npm-update", "mode": "0755"},
     {"src": "cezar-npm-update.service", "dest": "/etc/systemd/system/cezar-npm-update.service", "mode": "0644"},

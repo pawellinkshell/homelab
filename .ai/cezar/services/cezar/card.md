@@ -5,7 +5,7 @@ service: cezar
 domain: agent-factory
 code_refs: [deploy/cezar/**, .ai/cezar/services/cezar/events.yaml, .ai/cezar/services/cezar/invariants.yaml, .ai/cezar/services/cezar/agent.yaml]
 docs: [deploy/cezar/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T05:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-26T21:30:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `cezar` (Cezar task panel) (host agent card)
@@ -15,7 +15,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 ## Facts
 - Host stack: `deploy/cezar/manifest.json`, installed with `ssh pve-op deploy cezar` (class C files).
 - `cezar.service` (hosted mode, `CEZ_REMOTE=1`, effort medium) on 127.0.0.1:4321; Caddy `:80` with basic auth in front.
-- Timers: `cezar-repo-sync`, `cezar-npm-update`; pve-op can run them and restart `caddy.service`, `cezar.service`.
+- Timers: `cezar-repo-sync`, `cezar-npm-update`; pve-op can run them and restart `caddy.service`, `cezar.service`. `cezar-repo-sync` also installs the managed Codex policy in `/etc/codex/` (HOM-660); `53cezar-gh` lets unattended-upgrades update `gh` from cli.github.com.
 - CT 103 reaches it with `cezar-api` (API-only login, HOM-69).
 - Workflow and process detail: cards [cezar](../../../okf/cezar.md), [cezar-workflows](../../../okf/cezar-workflows.md).
 - Linear (HOM-71): key `cezar-ct104` reads and writes (issues + comments, team Homelab only). Tracker automation „issue created + label `agent`” → `homelab-pr` is made by the owner in the cockpit (write grants only there); the run reports back to its issue (card cezar-workflows).

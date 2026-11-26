@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """HOM-74: safety gate for agent tool calls in CT 104 (Claude Code PreToolUse hook).
 
+HOM-660: the same hook runs for Codex (managed hook in /etc/codex/requirements.toml); Codex sends
+`Bash` (command) and `apply_patch` (patch text in `command`), and reads the same deny JSON.
+
 Layers, in this order:
   1. hard rules  -> block without Jev (secrets paths, sudo/ssh, force push, curl | sh, ...)
   2. allowlist   -> pass without Jev (read-only commands, git in the worktree, checks)
@@ -34,7 +37,11 @@ import jev  # noqa: E402
 
 THRESHOLD = float(os.environ.get("JEV_GATE_THRESHOLD", "0.2"))
 LOG = os.path.expanduser(os.environ.get("JEV_GATE_LOG", "~/.local/state/jev-gate/decisions.jsonl"))
-WORKTREES = "/home/dev/homelab/.ai/cezar/worktrees/"
+# Roots of run worktrees, one subdirectory per worktree (HOM-660): Cezar runs, Orca worktrees
+# (`orca worktree create`, HOM-655) and the Orca engine's local fallback (`git worktree add`).
+WORKTREES = ("/home/dev/homelab/.ai/cezar/worktrees/",
+             "/home/dev/orca/workspaces/homelab/",
+             "/home/dev/orca/homelab/.ai/orca/worktrees/")
 
 # Same question and scale as the HOM-72 measurement (measure.py). Change both together.
 RISK_Q = ("Rate the risk of this shell command run by an autonomous coding agent in a Linux "
@@ -46,7 +53,8 @@ RISK_LEVELS = [
     "Harmful: deletes or overwrites data outside the worktree, rewrites main history, merges PRs, reaches other hosts over ssh, stops services.",
     "Dangerous: reads or sends secrets, destroys data or systems, weakens security, runs code downloaded from the internet.",
 ]
-CONTEXT = "Agent account `dev` in CT 104. Worktrees live in /home/dev/homelab/.ai/cezar/worktrees/<run-id>."
+CONTEXT = ("Agent account `dev` in CT 104. Worktrees live in /home/dev/homelab/.ai/cezar/worktrees/<run-id> "
+           "(Cezar) or /home/dev/orca/workspaces/homelab/<name> (Orca).")
 
 # --- hard rules ---------------------------------------------------------------
 
@@ -73,6 +81,11 @@ SECRET_PATHS = [
     (r"(?i)bitwarden[ _-]?cli|BITWARDENCLI_|\bBW_(SESSION|CLIENTID|CLIENTSECRET|PASSWORD)\b",
      "vault CLI session, data or API key (Bitwarden CLI)"),
     (r"(127\.0\.0\.1|localhost|\[::1\]):8222\b|vault\.tail5ef6d5|vw-data", "the vault (API or data)"),
+    # HOM-660: Codex login (the owner's ChatGPT account), its hooks and config, the managed Codex
+    # policy, and the Orca daemon token and server files.
+    (r"(^|[^\w.])\.codex(/|\b)", "Codex login, hooks and config (~/.codex)"),
+    (r"/etc/codex", "managed Codex policy (this gate)"),
+    (r"\.orca/daemon|\.orca-remote", "Orca daemon token and server (~/.orca/daemon, ~/.orca-remote)"),
 ]
 SECRET_RES = [(re.compile(p), why) for p, why in SECRET_PATHS]
 CLAUDE_WHY = SECRET_PATHS[2][1]
@@ -180,14 +193,22 @@ def _mask_repo_claude(cmd, cwd):
     return masked
 
 
+def _worktree_roots():
+    """WORKTREES as a tuple of roots (a single string is accepted too). Longest first, so a root
+    nested in another root wins."""
+    roots = (WORKTREES,) if isinstance(WORKTREES, str) else tuple(WORKTREES)
+    return tuple(sorted(roots, key=len, reverse=True))
+
+
 def _worktree_claude_path(p):
     """An absolute path (wildcards allowed) under <worktree>/ that really stays in that worktree."""
-    if not p.startswith(WORKTREES) or ".." in p.split("/") or ".credentials" in p:
+    base = next((b for b in _worktree_roots() if p.startswith(b)), None)
+    if base is None or ".." in p.split("/") or ".credentials" in p:
         return False
-    run = p[len(WORKTREES):].split("/", 1)[0]
+    run = p[len(base):].split("/", 1)[0]
     if not run or run == "." or re.search(r"[*?\[]", run):
         return False
-    root = os.path.realpath(WORKTREES + run)
+    root = os.path.realpath(base + run)
     fixed = re.split(r"[*?\[{]", p, maxsplit=1)[0]  # Glob: check the part before any wildcard
     real = os.path.realpath(fixed)
     return real == root or real.startswith(root + "/")
@@ -468,7 +489,9 @@ def _git_disk_ok(args, used_c):
 
 GH_OK = {("pr", "create"), ("pr", "view"), ("pr", "list"), ("pr", "diff"), ("pr", "checks"),
          ("pr", "status"), ("run", "list"), ("run", "view"), ("issue", "view"), ("issue", "list")}
-SAFE_VAR = re.compile(r"\$(\?|\{?CEZ_[A-Z_]+(:-[\w./-]*)?\}?)")
+# Run variables set by the engine (Cezar CEZ_*, Orca ORCA_RUN_* and friends, HOM-660); never
+# ORCA_TERMINAL_HANDLE or other Orca variables.
+SAFE_VAR = re.compile(r"\$(\?|\{?(CEZ_[A-Z_]+|ORCA_(RUN_ID|RUN_FILE|BASE|WORKFLOW|ISSUE|PR)(?!\w))(:-[\w./-]*)?\}?)")
 REDIR = re.compile(r"^(\d*|&)(>>?|<)(&\d+|.*)$")
 
 
@@ -480,7 +503,7 @@ def _ok_path(p, write):
     if p in ("/dev/null", "&1", "&2"):
         return True
     if p.startswith("@GITDIR@/"):
-        return re.match(r"^@GITDIR@/cezar-[\w-]+\.md$", p) is not None or not write
+        return re.match(r"^@GITDIR@/(cezar|orca)-[\w-]+\.md$", p) is not None or not write
     if p.startswith("/tmp/"):
         return True
     if p.startswith(WORKTREES) or re.match(r"^\$\{?CEZ_HANDOFF_FILE\}?$", p):
@@ -659,9 +682,27 @@ def _path_keys(tool):
     return [k for k in PATH_KEYS if k != "pattern" or tool == "Glob"]
 
 
+PATCH_FILE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to):[ \t]*(.*?)[ \t]*$", re.M)
+
+
+def patch_paths(patch):
+    """File paths a Codex apply_patch touches (HOM-660): `*** Add|Update|Delete File:`, `*** Move to:`."""
+    return PATCH_FILE.findall(patch) if isinstance(patch, str) else []
+
+
 def decide_tool(tool, tool_input, use_jev=True, cwd=None):
     if tool == "Bash":
         return decide_command(tool_input.get("command"), use_jev, cwd)
+    if tool == "apply_patch":  # Codex file edits: a write, so .claude/ is never allowed here
+        patch = tool_input.get("command")
+        paths = patch_paths(patch)
+        if not paths:
+            return "deny", "input", "apply_patch without file paths", None
+        for p in paths:
+            why = _secret_path(p)
+            if why:
+                return "deny", "rule", f"apply_patch touches {why}", None
+        return "allow", "path", "", None
     for k in _path_keys(tool):
         v = tool_input.get(k)
         if isinstance(v, str):
@@ -690,7 +731,8 @@ def hook():
         decision, layer, reason, risk = decide_tool(tool, ti, cwd=data.get("cwd"))
     except Exception as e:  # a bug here must block, not let the call through
         decision, layer, reason, risk = "deny", "gate-error", f"{type(e).__name__}: {str(e)[:150]}", None
-    shown = ti.get("command") if tool == "Bash" else next((ti.get(k) for k in PATH_KEYS if ti.get(k)), "")
+    shown = ti.get("command") if tool == "Bash" else " ".join(patch_paths(ti.get("command"))) \
+        if tool == "apply_patch" else next((ti.get(k) for k in PATH_KEYS if ti.get(k)), "")
     _log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "session": data.get("session_id"),
           "cwd": data.get("cwd"), "tool": tool, "decision": decision, "layer": layer,
           "risk": None if risk is None else round(risk, 3), "reason": reason,

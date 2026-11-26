@@ -1,0 +1,8 @@
+# HOM-660: managed Codex defaults in CT 104 (/etc/codex/managed_config.toml, root 644).
+# Installed from origin/main by cezar-repo-sync. Overrides ~dev/.codex/config.toml.
+# The sandbox keeps the network closed: a Codex agent step reaches neither the LAN nor the internet
+# (the Codex process itself still talks to its model API). git push and PRs are engine steps.
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+network_access = false

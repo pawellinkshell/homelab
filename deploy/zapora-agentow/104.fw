@@ -1,6 +1,7 @@
 # HOM-247: CT 104 (Cezar, 192.168.51.16) may reach the LAN only through these doors.
 # Owner installs it on pve as /etc/pve/firewall/104.fw (deploy/zapora-agentow/README.md).
-# Incoming traffic is not filtered (panel cezar.home, cezar-api from CT 103, claude-gate to Jev).
+# Incoming traffic is not filtered (panel cezar.home, cezar-api from CT 103, claude-gate to Jev,
+# HOM-660: Orca on the owner's laptop over SSH to dev@cezar.home; the Orca server listens on 127.0.0.1 only).
 # Internet stays open (Claude, GitHub, OpenRouter, Tailscale). Check: python3 scripts/smoke/zapora.py
 # Tailscale in CT 104 is a tunnel this firewall cannot see into: the tailnet ACL decides there.
 [OPTIONS]
