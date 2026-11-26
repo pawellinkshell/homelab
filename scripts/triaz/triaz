@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""triaz: workday read-only triage report of Linear HOM issues (HOM-673, bot homelab).
+
+Nothing in Linear is changed except ONE comment per workday on the standing report issue
+(HOM-674). Every line of the report is a proposal; the owner decides.
+
+Fixed rules (`skanuj`, no model) find candidates. Two kinds need judgement and go to the Orca
+run `linear-triaz` (Sonnet, read-only, skill .ai/orca/boty/homelab/skills/linear-triaz):
+  uzupelnij          an issue in scope without priority, type label or area label
+                     → the agent proposes the missing values or drops the issue
+  mozliwy-duplikat   two open issues with similar titles (one of them in scope)
+                     → the agent confirms or drops the pair
+The rest is certain and goes straight to the report:
+  etykieta-po-zamknieciu  Done/Canceled issue still labelled czeka-na-właściciela
+  zastoj                  started issue not updated for ZASTOJ_DNI days
+  agent-bez-kryteriow     open issue labelled agent without „Kryteria akceptacji”
+
+Scope: issues created since the last report (first run: 7 days back); on Monday every open
+issue (weekly full sweep). Labels: type = TYPY, special = SPECJALNE, area = every other team label.
+
+`cykl` (Orca automation homelab/linear-triaz, `*/15 7-9 * * 1-5`, Europe/Warsaw; CT 104):
+  1. a started run is finished → report = certain candidates + the agent's kept list
+     (a failed run still reports, with the unjudged count), comment, clear the run;
+  2. else, on a workday not reported yet: scan; judgement candidates → start the run;
+     none → report now (nothing at all → no comment, the day is still marked done).
+State: ~/.local/state/homelab/triaz.json (TRIAZ_STAN). The comment carries
+`<!-- linear-triaz dzien=YYYY-MM-DD -->` and is read back before any write (never twice).
+
+Usage:
+    scripts/triaz/triaz skanuj [--json] [--wejscie FILE] [--pelny] [--od ISO]
+    scripts/triaz/triaz cykl [--proba]          # --proba: scan and print the task, write nothing
+    scripts/triaz/triaz raport RUN_ID           # print the comment a finished run would give
+    scripts/triaz/triaz sprawdz FILE TASK_FILE  # format check of the agent's list (workflow)
+
+Exit codes: 0 ok, 1 a write failed or its result is unknown, 2 bad usage, 3 Linear/Orca error.
+"""
+import argparse
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from zoneinfo import ZoneInfo
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+STAN = os.environ.get("TRIAZ_STAN", os.path.expanduser("~/.local/state/homelab/triaz.json"))
+ZESPOL = "HOM"
+ZADANIE_RAPORTOW = os.environ.get("TRIAZ_ZADANIE", "HOM-674")
+WORKFLOW = "linear-triaz"
+STREFA = ZoneInfo("Europe/Warsaw")
+TYPY = ("Bug", "Feature", "Improvement", "Pomysł", "Do sprawdzenia")
+SPECJALNE = ("agent", "czeka-na-właściciela")
+CZEKA = "czeka-na-właściciela"
+ZASTOJ_DNI = 7
+ZAMKNIETE_DNI = 60       # how far back a closed issue with the owner label still counts
+PIERWSZY_ZAKRES_DNI = 7
+PODOBIENSTWO = 0.5       # title token Jaccard for mozliwy-duplikat
+MAX_PAR = 15             # most duplicate pairs per run (strongest first)
+MAX_UZUPELNIJ = 40       # most issues to complete per run (newest first)
+ZWIN = 10                # a certain section longer than this is one line of issue ids
+RUN_ZA_STARY_H = 20      # a run still not finished after this counts as failed
+MARKER_WYNIKU = "TRIAGE:"
+STOP = {"dla", "nie", "lub", "oraz", "przez", "po", "bez", "przy", "jak", "się", "and", "the",
+        "with", "for", "from", "krok", "etap", "orca", "hom"}
+
+
+# ---------------------------------------------------------------- pure rules
+
+def parse_ts(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+
+
+def names(issue):
+    return [lab.get("name") for lab in issue.get("labels") or [] if lab.get("name")]
+
+
+def state_type(issue):
+    return (issue.get("state") or {}).get("type") or ""
+
+
+def is_open(issue):
+    return state_type(issue) not in ("completed", "canceled", "duplicate")
+
+
+def tokens(title):
+    words = re.findall(r"[0-9a-ząćęłńóśźż]+", (title or "").lower())
+    return {w for w in words if len(w) >= 3 and w not in STOP and not w.isdigit()}
+
+
+def similarity(a, b):
+    ta, tb = tokens(a), tokens(b)
+    return len(ta & tb) / len(ta | tb) if ta and tb else 0.0
+
+
+def area_labels(team_labels):
+    return sorted(n for n in team_labels if n not in TYPY and n not in SPECJALNE)
+
+
+def short(issue):
+    return {"id": issue["identifier"], "tytul": issue.get("title") or "",
+            "stan": (issue.get("state") or {}).get("name") or "",
+            "etykiety": names(issue), "priorytet": issue.get("priority") or 0,
+            "opis": (issue.get("description") or "")[:600]}
+
+
+def skanuj(issues, closed, team_labels, now, od, pelny=False, pomin=(ZADANIE_RAPORTOW,)):
+    """Pure: inputs → {"ocena": [...], "pewne": [...]} (no clock, no I/O)."""
+    areas = set(area_labels(team_labels))
+    open_ = [i for i in issues if is_open(i) and i["identifier"] not in pomin]
+    in_scope = [i for i in open_ if pelny or (parse_ts(i.get("createdAt")) or now) >= od]
+    ocena, pewne = [], []
+
+    rows = []
+    for i in sorted(in_scope, key=lambda x: x.get("createdAt") or "", reverse=True):
+        labs = set(names(i))
+        braki = [b for b, missing in (("priorytet", not i.get("priority")),
+                                       ("typ", not labs & set(TYPY)),
+                                       ("obszar", not labs & areas)) if missing]
+        if braki:
+            rows.append(dict(short(i), rodzaj="uzupelnij", braki=braki))
+    ocena += rows[:MAX_UZUPELNIJ]
+
+    scope_ids = {i["identifier"] for i in in_scope}
+    pairs = []
+    for x in range(len(open_)):
+        for y in range(x + 1, len(open_)):
+            a, b = open_[x], open_[y]
+            if a["identifier"] not in scope_ids and b["identifier"] not in scope_ids:
+                continue
+            s = similarity(a.get("title"), b.get("title"))
+            if s >= PODOBIENSTWO:
+                pairs.append((s, a, b))
+    pairs.sort(key=lambda p: (-p[0], p[1]["identifier"], p[2]["identifier"]))
+    for s, a, b in pairs[:MAX_PAR]:
+        ocena.append({"rodzaj": "mozliwy-duplikat", "podobienstwo": round(s, 2),
+                      "zadania": [short(a), short(b)]})
+
+    for i in sorted(closed, key=lambda x: x["identifier"]):
+        recent = pelny or (parse_ts(i.get("updatedAt")) or now) >= od
+        if CZEKA in names(i) and not is_open(i) and recent:
+            pewne.append({"rodzaj": "etykieta-po-zamknieciu", "zadania": [i["identifier"]],
+                          "tytul": i.get("title") or "",
+                          "opis": "zamknięte (%s), a wciąż ma etykietę %s"
+                                  % ((i.get("state") or {}).get("name"), CZEKA)})
+    for i in sorted(open_, key=lambda x: x["identifier"]):
+        upd = parse_ts(i.get("updatedAt"))
+        if state_type(i) == "started" and upd and (now - upd).days >= ZASTOJ_DNI:
+            pewne.append({"rodzaj": "zastoj", "zadania": [i["identifier"]],
+                          "tytul": i.get("title") or "",
+                          "opis": "w toku, bez zmian od %d dni" % (now - upd).days})
+        if "agent" in names(i) and "kryteria akceptacji" not in (i.get("description") or "").lower():
+            pewne.append({"rodzaj": "agent-bez-kryteriow", "zadania": [i["identifier"]],
+                          "tytul": i.get("title") or "",
+                          "opis": "etykieta agent, ale opis nie ma sekcji „Kryteria akceptacji”"})
+    return {"ocena": ocena, "pewne": pewne}
+
+
+def task_text(scan, team_labels, dzien, od, pelny):
+    return "\n".join([
+        "Triaż: %s" % dzien,
+        "Zakres: %s" % ("pełny przegląd otwartych" if pelny else "nowe od " + od.isoformat()),
+        "Kandydaci: %d" % len(scan["ocena"]),
+        "Priorytety: 1=Urgent 2=High 3=Medium 4=Low",
+        "Typy: " + ", ".join(TYPY),
+        "Obszary: " + ", ".join(area_labels(team_labels)),
+        "```json", json.dumps(scan["ocena"], ensure_ascii=False, indent=1), "```"])
+
+
+def parse_task(text):
+    m = re.search(r"^Obszary: (.*)$", text, re.M)
+    areas = [a.strip() for a in m.group(1).split(",") if a.strip()] if m else []
+    m = re.search(r"```json\n(.*?)\n```", text, re.S)
+    return areas, (json.loads(m.group(1)) if m else [])
+
+
+def sprawdz(kept, task):
+    """Format errors of the agent's kept list against the task (empty list = ok)."""
+    areas, cands = parse_task(task)
+    known = set()
+    for c in cands:
+        for z in c.get("zadania") or [c]:
+            known.add(z.get("id"))
+    allowed = set(TYPY) | set(areas)
+    errs = []
+    if not isinstance(kept, list):
+        return ["not a list"]
+    for n, k in enumerate(kept):
+        where = "item %d" % n
+        if k.get("rodzaj") not in ("uzupelnij", "mozliwy-duplikat"):
+            errs.append("%s: bad rodzaj %r" % (where, k.get("rodzaj")))
+        ids = k.get("zadania")
+        if not isinstance(ids, list) or not ids or not set(ids) <= known:
+            errs.append("%s: zadania %r not from the task" % (where, ids))
+        for key in ("propozycja", "powod"):
+            if not (isinstance(k.get(key), str) and k[key].strip()):
+                errs.append("%s: no %s" % (where, key))
+        p = k.get("priorytet")
+        if p is not None and p not in (1, 2, 3, 4):
+            errs.append("%s: bad priorytet %r" % (where, p))
+        bad = [e for e in k.get("etykiety") or [] if e not in allowed]
+        if bad:
+            errs.append("%s: labels outside the team list %r" % (where, bad))
+    return errs
+
+
+PRIORYTET = {1: "Urgent", 2: "High", 3: "Medium", 4: "Low"}
+SEKCJE = (("uzupelnij", "Do uzupełnienia"), ("mozliwy-duplikat", "Możliwe duplikaty"),
+          ("etykieta-po-zamknieciu", "Etykieta „czeka-na-właściciela” na zamkniętym zadaniu"),
+          ("zastoj", "Zastój"), ("agent-bez-kryteriow", "Etykieta agent bez kryteriów akceptacji"))
+
+
+def marker(dzien):
+    return "<!-- linear-triaz dzien=%s -->" % dzien
+
+
+def report(dzien, zakres, pewne, kept, run_id=None, nieocenione=0):
+    """The Polish comment, or None when there is nothing to say."""
+    rows = {k: [] for k, _ in SEKCJE}
+    for k in kept or []:
+        what = []
+        if k.get("priorytet"):
+            what.append("priorytet " + PRIORYTET[k["priorytet"]])
+        if k.get("etykiety"):
+            what.append("etykiety " + ", ".join(k["etykiety"]))
+        head = " i ".join(k["zadania"])
+        rows[k["rodzaj"]].append("- %s — %s%s Powód: %s" % (
+            head, k["propozycja"].rstrip("."), " (%s)." % "; ".join(what) if what else ".",
+            k["powod"]))
+    for p in pewne:
+        rows[p["rodzaj"]].append("- %s „%s” — %s." % (p["zadania"][0], p["tytul"], p["opis"]))
+    for key, lines in rows.items():  # a long certain list is one line of ids (a cleanup batch)
+        if key not in ("uzupelnij", "mozliwy-duplikat") and len(lines) > ZWIN:
+            ids = [p["zadania"][0] for p in pewne if p["rodzaj"] == key]
+            rows[key] = ["- %s." % ", ".join(ids)] + [""] * (len(ids) - 1)
+    if not any(rows.values()) and not nieocenione:
+        return None
+    out = ["**Triaż Linear %s** · %s" % (dzien, zakres), ""]
+    for key, title in SEKCJE:
+        if rows[key]:
+            out += ["### %s (%d)" % (title, len(rows[key]))] + [r for r in rows[key] if r] + [""]
+    if nieocenione:
+        out.append("Ocena agenta się nie udała: %d kandydatów bez oceny (przebieg %s). "
+                   "Następny triaż sprawdzi ich znowu." % (nieocenione, run_id or "?"))
+    out += ["Bot niczego nie zmienił. Każdy wiersz to propozycja do Twojej decyzji.", marker(dzien)]
+    return "\n".join(out)
+
+
+def kept_from_answer(text):
+    m = re.findall(r"```json\n(.*?)\n```", text or "", re.S)
+    return json.loads(m[-1]) if m else None
+
+
+def from_run(run):
+    """The agent's kept list = the last ```json block of its answer with the TRIAGE marker (the
+    agent writes no file: the Jev gate refuses heredocs under .git). → (list or None, source)."""
+    for step in reversed(run.get("steps") or []):
+        o = step.get("outputs") or {}
+        if o.get("runner") and MARKER_WYNIKU in (o.get("summary") or ""):
+            return kept_from_answer(o["summary"]), "the answer of step %s" % step.get("id")
+    return None, "nowhere"
+
+
+def due(stan, now_local):
+    return now_local.weekday() < 5 and stan.get("dzien") != now_local.date().isoformat()
+
+
+def scope_start(stan, now):
+    last = parse_ts(stan.get("ostatni"))
+    return last or now - dt.timedelta(days=PIERWSZY_ZAKRES_DNI)
+
+
+# ---------------------------------------------------------------- I/O
+
+def _load(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    spec = importlib.util.spec_from_loader(name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def orca_linear(*args):
+    binary = os.environ.get("ORCA_BIN") or shutil.which("orca") or os.path.expanduser(
+        "~/.orca/cli/bin/orca")
+    p = subprocess.run([binary, "linear", *args, "--json"], capture_output=True, text=True,
+                       timeout=120)
+    data = json.loads(p.stdout or "{}")
+    if p.returncode or data.get("ok") is False:
+        raise RuntimeError("orca linear %s: %s" % (args[0], (p.stderr or p.stdout)[-300:]))
+    return data.get("result") or {}
+
+
+def gather(now):
+    issues = orca_linear("list-issues", "--team", ZESPOL, "--state", "open")["issues"]
+    od = (now - dt.timedelta(days=ZAMKNIETE_DNI)).isoformat()
+    closed = orca_linear("list-issues", "--team", ZESPOL, "--label", CZEKA, "--updated-at", od,
+                         "--include-archived")["issues"]
+    team = [lab["name"] for lab in orca_linear("team", "labels", "--team", ZESPOL)["labels"]]
+    return issues, closed, team
+
+
+def read_stan():
+    try:
+        with open(STAN, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def write_stan(stan):
+    os.makedirs(os.path.dirname(STAN), exist_ok=True)
+    tmp = STAN + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(stan, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, STAN)
+
+
+def post(dzien, body):
+    """Comment on the report issue once; read back first (policy clean-agent). True = there."""
+    # raport finds orca on PATH only; an Orca precheck or ssh shell may lack ~/.orca/cli/bin
+    os.environ.setdefault("ORCA_BIN", shutil.which("orca") or os.path.expanduser(
+        "~/.orca/cli/bin/orca"))
+    raport = _load("raport", os.path.join(ROOT, "scripts", "orca", "raport"))
+    seen = raport.comments(ZADANIE_RAPORTOW)
+    if seen is None:
+        print("Cannot read the comments of %s: no write." % ZADANIE_RAPORTOW)
+        return False
+    if any(marker(dzien) in c for c in seen):
+        print("Report %s already on %s." % (dzien, ZADANIE_RAPORTOW))
+        return True
+    ok, data = raport.orca("comment", "add", ZADANIE_RAPORTOW, "--body-file", "-", stdin=body)
+    if ok:
+        print("Report %s posted on %s." % (dzien, ZADANIE_RAPORTOW))
+        return True
+    again = raport.comments(ZADANIE_RAPORTOW) or []
+    if any(marker(dzien) in c for c in again):
+        return True
+    print("Comment failed: %s" % str(data)[-300:])
+    return False
+
+
+def finish(stan, now, read_run=None, poster=None, save=None):
+    """Report a started run once it ended. Returns exit code, or None while it runs.
+    read_run/poster/save are injected by tests."""
+    if read_run is None:
+        read_run = _load("rejestr", os.path.join(ROOT, "scripts", "orca", "rejestr.py")).run
+    post_ = poster or post
+    save = save or write_stan
+    r = read_run(stan["run"])
+    started = parse_ts(stan.get("start")) or now
+    status = r.get("status")
+    if status in ("running", "waiting") and now - started < dt.timedelta(hours=RUN_ZA_STARY_H):
+        print("Run %s: %s." % (stan["run"], status))
+        return None
+    kept = from_run(r)[0] if status == "done" else None
+    nieocenione = 0 if kept is not None else stan.get("kandydaci", 0)
+    body = report(stan["dzien"], stan["zakres"], stan.get("pewne") or [], kept or [],
+                  stan["run"], nieocenione)
+    if body and not post_(stan["dzien"], body):
+        return 1
+    save({"dzien": stan["dzien"], "ostatni": stan["start"]})
+    return 0
+
+
+def cykl(proba):
+    now = dt.datetime.now(dt.timezone.utc)
+    stan = read_stan()
+    if stan.get("run") and not proba:
+        rc = finish(stan, now)
+        return 0 if rc is None else rc
+    local = now.astimezone(STREFA)
+    if not proba and not due(stan, local):
+        print("Not due (day %s already reported)." % stan.get("dzien"))
+        return 0
+    pelny = local.weekday() == 0
+    od = scope_start(stan, now)
+    issues, closed, team = gather(now)
+    scan = skanuj(issues, closed, team, now, od, pelny)
+    dzien = local.date().isoformat()
+    zakres = "pełny przegląd otwartych zadań" if pelny else "nowe od %s" % od.astimezone(
+        STREFA).strftime("%Y-%m-%d %H:%M")
+    task = task_text(scan, team, dzien, od, pelny)
+    if proba:
+        print(task)
+        print("Pewne: %d" % len(scan["pewne"]))
+        return 0
+    if scan["ocena"]:
+        rejestr = _load("rejestr", os.path.join(ROOT, "scripts", "orca", "rejestr.py"))
+        run_id = rejestr.start(WORKFLOW, task=task, title="Triaż Linear %s" % dzien)
+        write_stan({"run": run_id, "dzien": dzien, "zakres": zakres, "start": now.isoformat(),
+                    "kandydaci": len(scan["ocena"]), "pewne": scan["pewne"],
+                    "ostatni": stan.get("ostatni")})
+        print("Run %s started: %d to judge, %d certain." % (
+            run_id, len(scan["ocena"]), len(scan["pewne"])))
+        return 0
+    body = report(dzien, zakres, scan["pewne"], [])
+    if body and not post(dzien, body):
+        return 1
+    write_stan({"dzien": dzien, "ostatni": now.isoformat()})
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="triaz", description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("skanuj")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--wejscie", help="saved inputs {issues, closed, team_labels, now}")
+    s.add_argument("--pelny", action="store_true")
+    s.add_argument("--od", help="scope start, ISO (default: 7 days back)")
+    c = sub.add_parser("cykl")
+    c.add_argument("--proba", action="store_true")
+    r = sub.add_parser("raport")
+    r.add_argument("run_id")
+    k = sub.add_parser("sprawdz")
+    k.add_argument("plik")
+    k.add_argument("zadanie")
+    sub.add_parser("sprawdz-przebieg", help="check the answer of the run in $ORCA_RUN_FILE")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "skanuj":
+            if a.wejscie:
+                with open(a.wejscie, encoding="utf-8") as f:
+                    w = json.load(f)
+                now = parse_ts(w["now"])
+                issues, closed, team = w["issues"], w["closed"], w["team_labels"]
+            else:
+                now = dt.datetime.now(dt.timezone.utc)
+                issues, closed, team = gather(now)
+            od = parse_ts(a.od) if a.od else now - dt.timedelta(days=PIERWSZY_ZAKRES_DNI)
+            scan = skanuj(issues, closed, team, now, od, a.pelny)
+            print(json.dumps(scan, ensure_ascii=False, indent=1) if a.json
+                  else task_text(scan, team, now.date().isoformat(), od, a.pelny))
+            return 0
+        if a.cmd == "cykl":
+            return cykl(a.proba)
+        if a.cmd == "raport":
+            rejestr = _load("rejestr", os.path.join(ROOT, "scripts", "orca", "rejestr.py"))
+            kept = kept_from_answer(rejestr.last_marked(rejestr.run(a.run_id), MARKER_WYNIKU))
+            print(report("?", "podgląd", [], kept or []) or "(nic do zgłoszenia)")
+            return 0
+        if a.cmd == "sprawdz-przebieg":
+            with open(os.environ["ORCA_RUN_FILE"], encoding="utf-8") as f:
+                run = json.load(f)
+            kept, zrodlo = from_run(run)
+            print("Result from %s." % zrodlo)
+            if kept is None:
+                print("No result: no TRIAGE answer with a ```json block.")
+                return 1
+            task = run.get("task") or ""
+        else:
+            with open(a.plik, encoding="utf-8") as f:
+                kept = json.load(f)
+            with open(a.zadanie, encoding="utf-8") as f:
+                task = f.read()
+        errs = sprawdz(kept, task)
+        for e in errs:
+            print(e)
+        return 1 if errs else 0
+    except (RuntimeError, OSError, ValueError, KeyError) as e:
+        print("triaz: %s" % e, file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())
