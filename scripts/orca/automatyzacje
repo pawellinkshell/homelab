@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""automatyzacje: Orca automations of the agent factory as code (HOM-658, epic HOM-654).
+
+Reconciles the Orca server's automations with `.ai/orca/automatyzacje.yaml`. Only automations
+whose name starts with the file's `prefiks` are managed: apply creates the missing ones, edits
+the ones that differ and removes managed ones the file no longer lists. Others are never touched.
+
+Each entry becomes a project automation in the existing workspace `repo` (no new worktree per
+run) whose precheck is `python3 scripts/orca/wyzwalacz cykl <rodzaj>`: the precheck starts the
+work and exits 1, so no agent session starts (see scripts/orca/wyzwalacz).
+
+Usage (on the Orca server, CT 104, user dev):
+  automatyzacje apply [--dry-run]   # --dry-run: print the diff, change nothing
+  automatyzacje list                # managed automations with state and next run
+Exit: 0 in sync / applied, 1 an Orca call failed, 2 bad file or usage, 3 --dry-run found a diff.
+Env: ORCA_BIN (orca CLI), ORCA_ENVIRONMENT (paired server, from the laptop).
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+CONFIG = os.path.join(ROOT, ".ai", "orca", "automatyzacje.yaml")
+PRECHECK = "python3 scripts/orca/wyzwalacz cykl %s"
+PRECHECK_TIMEOUT_S = 600
+MODEL_ARGS = "--model haiku"
+PROMPT = ("This automation does its work in its precheck (`%s`), which starts the Orca runs "
+          "and exits 1, so a scheduled run never reaches you. If you were started by hand: run "
+          "nothing, reply `nic do zrobienia: zrob to precheckiem` and stop.")
+FIELDS = ("rrule", "precheck", "precheckTimeout", "prompt", "enabled", "grace", "extraAgentArgs",
+          "workspace", "timezone")
+
+
+class ConfigError(Exception):
+    pass
+
+
+def orca_bin():
+    return (os.environ.get("ORCA_BIN") or shutil.which("orca")
+            or os.path.expanduser("~/.orca/cli/bin/orca"))
+
+
+def orca(*args):
+    """Parsed JSON of an orca CLI call; raises RuntimeError on failure."""
+    cmd = [orca_bin()] + list(args) + ["--json"]
+    if os.environ.get("ORCA_ENVIRONMENT"):
+        cmd += ["--environment", os.environ["ORCA_ENVIRONMENT"]]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if p.returncode != 0:
+        raise RuntimeError("orca %s: rc %s: %s" % (" ".join(args[:2]), p.returncode,
+                                                   (p.stdout + p.stderr).strip()[-300:]))
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        raise RuntimeError("orca %s: no JSON" % " ".join(args[:2]))
+
+
+def load(path=CONFIG):
+    import yaml
+    with open(path, encoding="utf-8") as f:
+        cfg = yaml.safe_load(f) or {}
+    prefix, repo = cfg.get("prefiks"), cfg.get("repo")
+    if not prefix or not repo:
+        raise ConfigError("%s: needs `prefiks` and `repo`" % path)
+    seen, out = set(), []
+    for a in cfg.get("automatyzacje") or []:
+        name = a.get("nazwa") or ""
+        if not name.startswith(prefix) or name in seen:
+            raise ConfigError("automation %r: name must start with %r and be unique" % (name, prefix))
+        for key in ("rodzaj", "harmonogram"):
+            if not a.get(key):
+                raise ConfigError("automation %s: missing `%s`" % (name, key))
+        if not isinstance(a.get("wlaczona"), bool):
+            raise ConfigError("automation %s: `wlaczona` must be true or false" % name)
+        seen.add(name)
+        out.append(a)
+    return cfg, out
+
+
+def desired(cfg, entry):
+    precheck = PRECHECK % entry["rodzaj"]
+    return {
+        "name": entry["nazwa"], "rrule": entry["harmonogram"], "precheck": precheck,
+        "precheckTimeout": int(entry.get("precheck_s", PRECHECK_TIMEOUT_S)),
+        "prompt": PROMPT % precheck, "enabled": entry["wlaczona"],
+        "grace": int(entry.get("zaleglosc_min", 720)), "extraAgentArgs": MODEL_ARGS,
+        "workspace": cfg["repo"], "timezone": cfg.get("strefa") or "Europe/Warsaw",
+    }
+
+
+def actual(a):
+    """The FIELDS of an automation as `orca automations list|show --json` returns it."""
+    pre = a.get("precheck") or {}
+    ws = a.get("workspaceId") or ""
+    return {
+        "id": a.get("id"), "name": a.get("name"), "rrule": a.get("rrule"),
+        "precheck": pre.get("command"), "precheckTimeout": pre.get("timeoutSeconds"),
+        "prompt": a.get("prompt"), "enabled": a.get("enabled"),
+        "grace": a.get("missedRunGraceMinutes"), "extraAgentArgs": a.get("extraAgentArgs") or "",
+        "workspace": ws.split("::", 1)[1] if "::" in ws else ws, "timezone": a.get("timezone"),
+    }
+
+
+def plan(want, have, prefix):
+    """[(op, name, detail)] with op create|edit|remove; `have` = actual() of every automation."""
+    managed = {}
+    ops = []
+    for h in have:
+        if not (h.get("name") or "").startswith(prefix):
+            continue
+        if h["name"] in managed:  # a duplicate of a managed name: keep the first, drop the rest
+            ops.append(("remove", h["name"], h))
+            continue
+        managed[h["name"]] = h
+    for w in want:
+        h = managed.get(w["name"])
+        if not h:
+            ops.append(("create", w["name"], w))
+            continue
+        diff = {k: (h.get(k), w[k]) for k in FIELDS if h.get(k) != w[k]}
+        if diff:
+            ops.append(("edit", w["name"], dict(w, id=h["id"], diff=diff)))
+    names = {w["name"] for w in want}
+    for name, h in managed.items():
+        if name not in names:
+            ops.append(("remove", name, h))
+    return ops
+
+
+def flags(w):
+    out = ["--name", w["name"], "--trigger", w["rrule"], "--precheck", w["precheck"],
+           "--precheck-timeout", str(w["precheckTimeout"]), "--prompt", w["prompt"],
+           "--missed-run-grace-minutes", str(w["grace"]), "--timezone", w["timezone"],
+           "--extra-agent-args=" + w["extraAgentArgs"],
+           "--enabled" if w["enabled"] else "--disabled"]
+    return out
+
+
+def execute(op, name, w):
+    if op == "create":
+        return orca("automations", "create", "--provider", "claude",
+                    "--workspace", "path:" + w["workspace"], *flags(w))
+    if op == "edit":
+        args = ["automations", "edit", w["id"]] + flags(w)
+        if "workspace" in w["diff"]:
+            args += ["--workspace", "path:" + w["workspace"]]
+        return orca(*args)
+    return orca("automations", "remove", w["id"])
+
+
+def describe(op, name, w):
+    if op == "edit":
+        return "~ edit   %s: %s" % (name, "; ".join(
+            "%s %r -> %r" % (k, a, b) for k, (a, b) in sorted(w["diff"].items())))
+    sign = {"create": "+", "remove": "-"}[op]
+    extra = (" (%s, %s)" % (w["rrule"], "enabled" if w["enabled"] else "disabled")
+             if op == "create" else " (id %s)" % w.get("id"))
+    return "%s %-6s %s%s" % (sign, op, name, extra)
+
+
+def current():
+    data = orca("automations", "list")
+    return [actual(a) for a in ((data.get("result") or {}).get("automations") or [])]
+
+
+def cmd_apply(dry_run):
+    cfg, entries = load()
+    ops = plan([desired(cfg, e) for e in entries], current(), cfg["prefiks"])
+    if not ops:
+        print("in sync: %d managed automations" % len(entries))
+        return 0
+    for op, name, w in ops:
+        print(describe(op, name, w))
+        if not dry_run:
+            execute(op, name, w)
+    if dry_run:
+        return 3
+    left = plan([desired(cfg, e) for e in entries], current(), cfg["prefiks"])
+    if left:
+        for op, name, w in left:
+            print("still differs: " + describe(op, name, w))
+        return 1
+    print("applied %d changes; in sync" % len(ops))
+    return 0
+
+
+def cmd_list():
+    cfg, _ = load()
+    data = orca("automations", "list")
+    for a in (data.get("result") or {}).get("automations") or []:
+        if not (a.get("name") or "").startswith(cfg["prefiks"]):
+            continue
+        nxt = a.get("nextRunAt")
+        when = dt.datetime.fromtimestamp(nxt / 1000).strftime("%Y-%m-%d %H:%M") if nxt else "-"
+        print("%-24s %-8s %-16s next %s  id %s" % (a["name"], "on" if a.get("enabled") else "off",
+                                                  a.get("rrule"), when, a.get("id")))
+    return 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="automatyzacje", description=__doc__.splitlines()[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("apply")
+    s.add_argument("--dry-run", action="store_true")
+    sub.add_parser("list")
+    a = p.parse_args(argv)
+    try:
+        return cmd_apply(a.dry_run) if a.cmd == "apply" else cmd_list()
+    except ConfigError as exc:
+        print("ERROR %s" % exc, file=sys.stderr)
+        return 2
+    except RuntimeError as exc:
+        print("ERROR %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
