@@ -114,7 +114,9 @@ class ServerTest(unittest.TestCase):
                  ({"workflow": "pr-review", "pr": "7; rm"}, 400),
                  ({"workflow": "pr-review", "pr": True}, 400),
                  ({"workflow": "higiena", "issue": "HOM-1 x"}, 400),
-                 ({"workflow": "higiena", "task": "x", "title": 5}, 400)]
+                 ({"workflow": "higiena", "task": "x", "title": 5}, 400),
+                 ({"workflow": "pr-review", "pr": 7, "issue": "HOM-1"}, 400),
+                 ({"workflow": "higiena", "task": "--here"}, 400)]
         for body, want in cases:
             self.assertEqual(self.call("POST", "/api/v1/runs", body)[0], want, body)
         self.assertEqual(self.call("POST", "/api/v1/runs", raw=b"not json")[0], 400)

@@ -95,6 +95,10 @@ def start(body):
         args += ["--title", title]
     if task is None and pr is None and issue is None:
         raise Problem(400, "give task, pr or issue")
+    if pr is not None and issue is not None:
+        raise Problem(400, "give pr or issue, not both")
+    if any(isinstance(v, str) and v.startswith("-") for v in (task, title)):
+        raise Problem(400, "task and title must not start with '-'")
     with START_LOCK:
         # The engine and its workflows come from main, never from a stale checkout.
         for cmd in (["git", "-C", REPO, "fetch", "-q", "origin", "main"],
