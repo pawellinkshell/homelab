@@ -145,6 +145,17 @@ class Main(unittest.TestCase):
         self.assertEqual(json.loads(files["triage-shadow.jsonl"].splitlines()[0])["decision"],
                          "would-comment")
 
+    def test_run_from_orca_run_file(self):  # HOM-657: no Cezar API
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "run.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"id": "o1", "task": NO_CRITERIA, "workflow": "pve-diagnoza"}, f)
+            rc, out, files = self.run_main({"ORCA_RUN_FILE": path}, run=None)
+        self.assertEqual(rc, 0)
+        rec = json.loads(files["triage.json"])
+        self.assertEqual(rec["run"], "o1")
+        self.assertEqual(rec["run_workflow"], "pve-diagnoza")
+
     def test_missing_run_never_fails(self):
         rc, out, _ = self.run_main({"CEZ_RUN_ID": "nope"}, run=None)
         self.assertEqual(rc, 0)
