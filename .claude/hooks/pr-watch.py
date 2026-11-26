@@ -22,7 +22,10 @@ for the CI of the pushed head and starts the Cezar review the moment it is green
 Red CI (HOM-397): `pr-powiadomienia` writes CI_NOTES {branch: {pr, sha, run, log}} for a red PR
 whose branch has a live session; the hook adds that note (trimmed failed log) once per head SHA.
 """
-import fcntl
+try:
+    import fcntl
+except ImportError:  # HOM-672: Windows laptop; scans, handoffs and pr-powiadomienia are Linux-host work
+    fcntl = None
 import json
 import os
 import re
@@ -304,7 +307,7 @@ def log(entry):
 
 def main(argv):
     now = time.time()
-    if any(os.environ.get(k) for k in CEZAR_ENV):
+    if fcntl is None or any(os.environ.get(k) for k in CEZAR_ENV):
         return 0
     if argv[1:2] == ["scan"]:
         try:
