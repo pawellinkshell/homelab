@@ -64,9 +64,14 @@ class Base(unittest.TestCase):
 
 
 class LinearAgent(Base):
-    def run_cycle(self, issues, rc=3):
+    def run_cycle(self, issues, rc=3, runs=()):
         return wz.cykl("linear-agent", cfg=CFG, sources={"issues": lambda: issues,
+                                                         "runs": lambda: list(runs),
                                                          "start": self.fake_start(rc)})
+
+    def test_issue_with_a_registry_run_is_not_started(self):
+        self.run_cycle([issue("HOM-701")], runs=[{"workflow": "homelab-pr", "issue": "HOM-701"}])
+        self.assertEqual(self.started, [])
 
     def test_starts_new_labelled_issue_once(self):
         lines = self.run_cycle([issue("HOM-700")])
@@ -94,7 +99,8 @@ class LinearAgent(Base):
 
     def test_proba_starts_and_writes_nothing(self):
         lines = wz.cykl("linear-agent", proba=True, cfg=CFG,
-                        sources={"issues": lambda: [issue("HOM-700")], "start": self.fake_start()})
+                        sources={"issues": lambda: [issue("HOM-700")], "runs": lambda: [],
+                                 "start": self.fake_start()})
         self.assertEqual(self.started, [])
         self.assertIn("would start homelab-pr --issue HOM-700", lines[0])
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "linear-agent.json")))
@@ -158,16 +164,43 @@ class PrReview(Base):
         self.assertEqual(len(self.started), 2)
 
 
+    def test_registry_run_of_head_blocks_first_review_with_empty_ledger(self):
+        manual = {"workflow": "pr-review", "pr": 20, "status": "running",
+                  "task": "Head: %s\n" % SHA}
+        self.run_cycle([pr(20)], runs=[manual])
+        self.assertEqual(self.started, [])
+
+    def test_registry_ok_review_leads_to_second_review_with_empty_ledger(self):
+        ok = {"workflow": "pr-review", "pr": 21, "status": "done", "end": "ok",
+              "task": "Head: %s\n" % SHA}
+        self.run_cycle([pr(21)], runs=[ok], klasa="B")
+        self.assertEqual(self.started, [("pr-review-b", "--pr", "21")])
+
+    def test_registry_second_review_of_head_blocks_it(self):
+        ok = {"workflow": "pr-review", "pr": 22, "status": "done", "end": "ok",
+              "task": "Head: %s\n" % SHA}
+        b = dict(ok, workflow="pr-review-b", status="running", end=None)
+        self.run_cycle([pr(22)], runs=[ok, b], klasa="B")
+        self.assertEqual(self.started, [])
+
+
 class AgentEval(Base):
     def test_once_per_iso_week(self):
         mon = dt.datetime(2026, 11, 30, 3, 30, tzinfo=dt.timezone.utc)
-        src = {"start": self.fake_start()}
+        src = {"start": self.fake_start(), "runs": lambda: []}
         wz.cykl("agent-eval", cfg=CFG, now=mon, sources=src)
         wz.cykl("agent-eval", cfg=CFG, now=mon + dt.timedelta(days=2), sources=src)
         self.assertEqual(len(self.started), 1)
         self.assertEqual(self.started[0][:2], ("agent-eval", "--task"))
         wz.cykl("agent-eval", cfg=CFG, now=mon + dt.timedelta(days=7), sources=src)
         self.assertEqual(len(self.started), 2)
+
+    def test_registry_run_of_the_week_blocks_it(self):
+        mon = dt.datetime(2026, 11, 30, 3, 30, tzinfo=dt.timezone.utc)
+        run = {"workflow": "agent-eval", "task": "Cotygodniowy agent-eval 2026-W49 (…)"}
+        wz.cykl("agent-eval", cfg=CFG, now=mon, sources={"start": self.fake_start(),
+                                                       "runs": lambda: [run]})
+        self.assertEqual(self.started, [])
 
 
 class Main(Base):
