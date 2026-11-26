@@ -92,7 +92,10 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/v1/runs/aaaaaaaaaaaa")[1]["status"], "done")
         self.assertEqual(self.call("GET", "/api/v1/runs/abcabc")[1]["status"], "failed")
         self.assertEqual(self.call("GET", "/api/v1/runs/a")[0], 400)     # too short for an id
-        self.assertEqual(self.call("GET", "/api/v1/runs/aaa")[0], 404)   # two runs match
+        with open(os.path.join(srv.RUNS, "aaaaaa000000.json"), "w") as f:
+            json.dump({"id": "aaaaaa000000", "status": "done"}, f)
+        self.assertEqual(self.call("GET", "/api/v1/runs/aaaaaa")[0], 404)   # two runs match
+        self.assertEqual(self.call("GET", "/api/v1/runs/aaaaaa000000")[0], 200)  # exact id wins
         self.assertEqual(self.call("GET", "/api/v1/runs/..%2f..")[0], 400)
         self.assertEqual(self.call("GET", "/api/v1/other")[0], 404)
 
