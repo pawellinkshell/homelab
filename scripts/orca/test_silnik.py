@@ -163,7 +163,7 @@ class NodesTest(Base):
 
     def test_check_sees_run_env(self):
         wf = graph([START, {"id": "c", "type": "check",
-                            "command": "[ \"$ORCA_BASE\" = main ] && [ -n \"$ORCA_RUN_ID\" ] && [ \"$CEZ_BASE\" = main ]"},
+                            "command": "[ \"$ORCA_BASE\" = main ] && [ -n \"$ORCA_RUN_ID\" ] && [ \"$CEZ_BASE\" = origin/main ]"},
                     OK, FAILED],
                    [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"},
                     {"from": "c.fail", "to": "failed"}])
@@ -315,19 +315,23 @@ class ReviewFixesTest(Base):
             with self.assertRaisesRegex(silnik.WorkflowError, "another engine"):
                 eng.walk()
 
-    def fake_gh(self, heads):
-        """A `gh` on PATH that answers `pr view` with the given heads in turn, all checks green."""
+    def fake_gh(self, heads, state_word="SUCCESS"):
+        """A `gh` on PATH: `pr view` answers the given heads in turn, `api graphql` the rollup
+        state of the commit (only the rollup: the CT 104 token cannot read single checks)."""
         bindir = os.path.join(self.tmp.name, "bin")
         os.makedirs(bindir, exist_ok=True)
         state = os.path.join(self.tmp.name, "gh-calls")
         with open(os.path.join(bindir, "gh"), "w") as f:
-            f.write("#!/bin/sh\nn=$(cat %s 2>/dev/null || echo 0); echo $((n+1)) > %s\n"
+            f.write("#!/bin/sh\nif [ \"$1\" = api ]; then\n"
+                    "  echo '{\"data\":{\"repository\":{\"object\":{\"statusCheckRollup\":"
+                    "{\"state\":\"%s\"}}}}}'; exit 0\nfi\n" % state_word)
+            f.write("n=$(cat %s 2>/dev/null || echo 0); echo $((n+1)) > %s\n"
                     "case $n in\n" % (state, state))
             for i, head in enumerate(heads):
                 f.write("  %d) h=%s ;;\n" % (i, head))
             f.write("  *) h=%s ;;\nesac\n" % heads[-1])
-            f.write("echo '{\"headRefOid\":\"'$h'\",\"statusCheckRollup\":"
-                    "[{\"conclusion\":\"SUCCESS\"}]}'\n")
+            f.write("echo '{\"headRefOid\":\"'$h'\","
+                    "\"url\":\"https://github.com/o/r/pull/7\"}'\n")
         os.chmod(os.path.join(bindir, "gh"), 0o755)
         old = os.environ["PATH"]
         os.environ["PATH"] = bindir + os.pathsep + old
@@ -352,6 +356,21 @@ class ReviewFixesTest(Base):
         self.assertEqual(run["end"], "ok")
         self.assertEqual(run["steps"][0]["outputs"]["head"], self.head())
 
+    def test_wait_ci_red_and_pending(self):
+        self.fake_gh([self.head()], "FAILURE")
+        eng = self.engine(self.wait_ci_wf())
+        eng.run["pr"] = 7
+        self.assertEqual(eng.walk()["end"], "failed")
+        t = [0.0]
+
+        def clock():
+            t[0] += 4.0
+            return t[0]
+        self.fake_gh([self.head()], "PENDING")
+        eng = self.engine(self.wait_ci_wf(), clock=clock)
+        eng.run["pr"] = 7
+        self.assertEqual(eng.walk()["end"], "late")
+
     def test_wait_ci_old_head_only_times_out(self):
         self.fake_gh(["0" * 40])
         t = [0.0]
@@ -364,6 +383,34 @@ class ReviewFixesTest(Base):
         run = eng.walk()
         self.assertEqual(run["end"], "late")
         self.assertFalse(run["steps"][0]["outputs"]["sameHead"])
+
+    def fake_gh_pr(self, answer, rc=0):
+        bindir = os.path.join(self.tmp.name, "bin")
+        os.makedirs(bindir, exist_ok=True)
+        with open(os.path.join(bindir, "gh"), "w") as f:
+            f.write("#!/bin/sh\necho %s\nexit %d\n" % (shlex.quote(answer), rc))
+        os.chmod(os.path.join(bindir, "gh"), 0o755)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = bindir + os.pathsep + old
+        self.addCleanup(os.environ.__setitem__, "PATH", old)
+
+    def pr_wf(self):
+        return graph([START, {"id": "pr", "type": "github.pr", "existingOnly": True}, OK, FAILED],
+                     [{"from": "start", "to": "pr"}, {"from": "pr.created", "to": "ok"},
+                      {"from": "pr.failed", "to": "failed"}])
+
+    def test_pr_existing_only_records_open_pr(self):
+        self.fake_gh_pr('{"number": 9, "url": "u", "state": "OPEN"}')
+        run = self.engine(self.pr_wf()).walk()
+        self.assertEqual((run["end"], run["pr"]), ("ok", 9))
+
+    def test_pr_existing_only_never_creates(self):
+        for answer, rc in (('{"number": 9, "url": "u", "state": "CLOSED"}', 0), ("no pr", 1)):
+            with self.subTest(answer=answer):
+                self.fake_gh_pr(answer, rc)
+                run = self.engine(self.pr_wf()).walk()
+                self.assertEqual(run["end"], "failed")
+                self.assertIsNone(run["pr"])
 
     def test_get_missing_field(self):
         przebiegi = load_cli("przebiegi")
@@ -645,16 +692,13 @@ class CancelTest(Base):
         wf = graph([START, {"id": "c", "type": "check", "command": "true"}, OK],
                    [{"from": "start", "to": "c"}, {"from": "c.pass", "to": "ok"}])
         eng = self.engine(wf)
-        real = silnik.Engine.check_cancelled
-        calls = []
+        real = eng.finish
 
-        def late(engine):  # the cancel lands after the engine's last check
-            calls.append(1)
-            real(engine)
-            if len(calls) == 4:  # the check before the end node
-                with open(silnik.cancel_path(engine.run["id"]), "w") as f:
-                    f.write("{}")
-        eng.check_cancelled = lambda: late(eng)
+        def late(end_id, success):  # the cancel lands after the engine's last check
+            with open(silnik.cancel_path(eng.run["id"]), "w") as f:
+                f.write("{}")
+            return real(end_id, success)
+        eng.finish = late
         run = eng.walk()
         self.assertEqual(run["status"], "cancelled")
 

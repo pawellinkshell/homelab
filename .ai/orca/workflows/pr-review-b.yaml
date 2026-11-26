@@ -21,7 +21,8 @@ nodes:
       git fetch -q origin "$ORCA_BASE" &&
       git show "origin/$ORCA_BASE:scripts/orca/glowa-pr" > "$gd/glowa-pr" &&
       python3 -I "$gd/glowa-pr" checkout &&
-      git show origin/main:scripts/agent/recenzja-b > "$gd/recenzja-b"
+      git show origin/main:scripts/agent/recenzja-b > "$gd/recenzja-b" &&
+      git rev-parse --absolute-git-dir > "$ORCA_RUN_FILE.gitdir"
   - id: review
     name: Second review (class B, Codex)
     type: agent
@@ -73,10 +74,14 @@ nodes:
       `VERDICT: fail`.
   - id: zapis
     name: Save the review
-    # The codex CLI wrote the answer to the step's result file (outside the sandbox).
+    # The codex CLI wrote the answer to the step's result file (outside the sandbox). The git
+    # dir must be the one `checkout` pinned in the run dir (outside the sandbox): the worktree's
+    # `.git` pointer file is inside it.
     type: check
     command: |
-      gd="$(git rev-parse --git-dir)"
+      gd="$(git rev-parse --absolute-git-dir)"
+      [ "$gd" = "$(cat "$ORCA_RUN_FILE.gitdir")" ] || { echo "The git dir changed during the review: $gd"; exit 1; }
+      [ "$(cat .git)" = "gitdir: $gd" ] || { echo "The worktree's .git pointer changed."; exit 1; }
       cp "$gd/orca/$ORCA_RUN_ID-review.result" "$gd/orca-review-b.md"
   - id: kontrole
     name: Deterministic checks K1–K3

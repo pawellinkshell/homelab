@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""pr-opis: open or update the PR of a homelab-pr run through scripts/agent/pr-utworz (HOM-657).
+
+A `check` step runs this after the branch is pushed. The `pr-text` agent step wrote only data,
+`<git dir>/orca-pr.json`:
+
+    {"tytul": "Polski tytuł (HOM-xx)", "zmiany": "…", "dowody": ["A1=…", "A2=N/A: …"],
+     "delta": ["orca=Zmienione: …"], "uwagi": "…"}
+
+This script turns it into pr-utworz arguments, so the form rules of scripts/checks/forma.json
+hold before GitHub sees the PR (HOM-645), and the agent never touches GitHub. The issue id comes
+from the run (`issue`), the issue text (criteria A1..An) from the run's task. The PR is not a
+draft (HOM-564). When the branch already has a PR (a fix round), its title and body are
+replaced (`--edytuj`).
+
+Exit: 0 PR created or updated (URL printed), 1 form findings or bad data (nothing sent),
+2 git/gh error.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+ISSUE = re.compile(r"^HOM-\d+$")
+
+
+def sh(*args, stdin=None):
+    p = subprocess.run(args, capture_output=True, text=True, input=stdin, timeout=300)
+    return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+
+
+def arguments(data, issue, issue_file, zmiany_file, existing=None, base="main"):
+    """pr-utworz arguments from the agent's JSON; ValueError names the first bad field."""
+    if not isinstance(data, dict):
+        raise ValueError("orca-pr.json is not an object")
+    tytul, zmiany = str(data.get("tytul") or "").strip(), str(data.get("zmiany") or "").strip()
+    dowody = data.get("dowody") or []
+    if not tytul or not zmiany:
+        raise ValueError("orca-pr.json needs `tytul` and `zmiany`")
+    if not isinstance(dowody, list) or not all(isinstance(d, str) and d.strip() for d in dowody):
+        raise ValueError("`dowody` must be a list of `A<n>=<evidence>` strings")
+    with open(zmiany_file, "w", encoding="utf-8") as f:
+        f.write(zmiany + "\n")
+    # The remote base, never a local branch: the run worktree's local `main` may be stale.
+    args = ["--issue", issue, "--tytul", tytul, "--zmiany", zmiany_file, "--issue-file", issue_file,
+            "--base", "origin/" + base]
+    for d in dowody:
+        args += ["--dowod", d.strip()]
+    for d in data.get("delta") or []:
+        args += ["--delta", str(d).strip()]
+    if str(data.get("uwagi") or "").strip():
+        uwagi_file = zmiany_file.replace("zmiany", "uwagi")
+        with open(uwagi_file, "w", encoding="utf-8") as f:
+            f.write(str(data["uwagi"]).strip() + "\n")
+        args += ["--uwagi", uwagi_file]
+    if existing:
+        args += ["--edytuj", str(existing)]
+    return args
+
+
+def main():
+    try:
+        with open(os.environ["ORCA_RUN_FILE"], encoding="utf-8") as f:
+            run = json.load(f)
+    except (KeyError, OSError, ValueError) as e:
+        print("pr-opis: cannot read the run (%s)" % e)
+        return 1
+    issue = run.get("issue") or ""
+    if not ISSUE.match(issue):
+        print("pr-opis: the run has no HOM issue (start it with --issue)")
+        return 1
+    rc, gd, err = sh("git", "rev-parse", "--absolute-git-dir")
+    if rc:
+        print("pr-opis: %s" % err)
+        return 2
+    try:
+        with open(os.path.join(gd, "orca-pr.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        print("pr-opis: no PR data from the pr-text step (%s)" % e)
+        return 1
+    issue_file = os.path.join(gd, "orca-issue.md")
+    with open(issue_file, "w", encoding="utf-8") as f:
+        f.write(run.get("task") or "")
+    rc, out, _ = sh("gh", "pr", "view", "--json", "number,state")
+    existing = None
+    if rc == 0:
+        info = json.loads(out)
+        existing = info["number"] if info.get("state") == "OPEN" else None
+    try:
+        args = arguments(data, issue, issue_file, os.path.join(gd, "orca-pr-zmiany.md"), existing,
+                         os.environ.get("ORCA_BASE") or run.get("base") or "main")
+    except ValueError as e:
+        print("pr-opis: %s" % e)
+        return 1
+    rc, out, err = sh(sys.executable, "scripts/agent/pr-utworz", *args)
+    print(out)
+    if err:
+        print(err)
+    return 0 if rc == 0 else (1 if rc == 1 else 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

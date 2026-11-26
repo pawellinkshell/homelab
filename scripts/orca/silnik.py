@@ -388,8 +388,9 @@ class Engine:
             "ORCA_BASE": self.run["base"], "ORCA_BASE_SHA": self.run.get("baseSha") or "",
             "ORCA_WORKFLOW": self.run["workflow"],
             "ORCA_ISSUE": self.run.get("issue") or "", "ORCA_PR": str(self.run.get("pr") or ""),
-            # Scripts written for Cezar read these two; kept until HOM-659 renames them.
-            "CEZ_BASE": self.run["base"], "CEZ_RUN_ID": self.run["id"],
+            # Scripts written for Cezar read these two (HOM-659 renames them). CEZ_BASE is the remote
+            # ref: a worktree's local base branch may be stale (review a5aab012).
+            "CEZ_BASE": "origin/" + self.run["base"], "CEZ_RUN_ID": self.run["id"],
         })
         return env
 
@@ -626,11 +627,20 @@ class Engine:
         return ("done" if rc == 0 else "failed"), {"exitCode": rc, "output": out[-2000:]}
 
     def do_pr(self, node):
-        rc, out = sh(["gh", "pr", "view", "--json", "number,url"], cwd=self.cwd)
+        """The branch's open PR, or a new one. `existingOnly: true`: only record the open PR a
+        check step opened (homelab-pr: pr-opis with the form rules); never create one here."""
+        rc, out = sh(["gh", "pr", "view", "--json", "number,url,state"], cwd=self.cwd)
+        data = None
         if rc == 0:
-            data = json.loads(out)
+            try:
+                data = json.loads(out)
+            except ValueError:
+                data = None
+        if data and data.get("state", "OPEN") == "OPEN":
             self.run["pr"] = data["number"]
             return "created", {"number": data["number"], "url": data["url"], "existing": True}
+        if node.get("existingOnly"):
+            return "failed", {"output": "no open PR for this branch: %s" % out.strip()[-300:]}
         sh(["git", "push", "-u", "origin", "HEAD"], cwd=self.cwd)
         title = self.render(node.get("title", "{{title}}"))
         body = self.render(node.get("body", "{{task}}"))
@@ -655,6 +665,33 @@ class Engine:
         self.run["pr"] = int(m.group(1)) if m else None
         return "created", {"number": self.run["pr"], "url": url, "existing": False}
 
+    ROLLUP_QUERY = ("query($owner:String!,$name:String!,$oid:GitObjectID!){repository(owner:$owner,"
+                    "name:$name){object(oid:$oid){... on Commit{statusCheckRollup{state}}}}}")
+
+    def pr_head_state(self):
+        """(head SHA, rollup state, error) of the run's PR. Only the commit's rollup `state`
+        (SUCCESS|FAILURE|ERROR|PENDING|EXPECTED|None): the CT 104 token may read commit statuses
+        and Actions, not single check runs, so `statusCheckRollup` contexts are 403 (HOM-490)."""
+        rc, out = sh(["gh", "pr", "view", str(self.run["pr"]), "--json", "headRefOid,url"],
+                     cwd=self.cwd)
+        if rc != 0:
+            return None, None, out
+        try:
+            data = json.loads(out)
+            owner, name = re.search(r"github\.com/([^/]+)/([^/]+)/pull/", data["url"]).groups()
+        except (ValueError, KeyError, AttributeError) as exc:
+            return None, None, "cannot read the PR: %s" % exc
+        head = data.get("headRefOid")
+        rc, out = sh(["gh", "api", "graphql", "-f", "query=" + self.ROLLUP_QUERY, "-F",
+                      "owner=" + owner, "-F", "name=" + name, "-F", "oid=" + head], cwd=self.cwd)
+        if rc != 0:
+            return head, None, out
+        try:
+            obj = (json.loads(out).get("data") or {}).get("repository", {}).get("object") or {}
+        except (ValueError, AttributeError) as exc:
+            return head, None, "bad GraphQL answer: %s" % exc
+        return head, ((obj.get("statusCheckRollup") or {}).get("state") or None), None
+
     def do_wait_ci(self, node):
         """Green/red only for checks of the commit this run pushed (WF-04): until the PR's head
         equals the worktree's HEAD, the old head's results count as pending."""
@@ -665,23 +702,15 @@ class Engine:
         deadline = self.clock() + node.get("timeoutMs", 3600000) / 1000
         poll = node.get("pollMs", self.poll_s * 1000) / 1000
         while True:
-            rc, out = sh(["gh", "pr", "view", str(self.run["pr"]), "--json",
-                          "statusCheckRollup,headRefOid"], cwd=self.cwd)
-            if rc != 0:
-                return "failed", {"output": out[-2000:]}
-            data = json.loads(out)
-            head = data.get("headRefOid")
-            checks = data.get("statusCheckRollup") or []
-            states = [(c.get("conclusion") or c.get("state") or "").upper() for c in checks]
-            pending = [s for s in states if s in ("", "PENDING", "QUEUED", "IN_PROGRESS", "EXPECTED")]
-            bad = [s for s in states if s in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT",
-                                              "ACTION_REQUIRED", "STARTUP_FAILURE")]
+            head, state, err = self.pr_head_state()
+            if err:
+                return "failed", {"output": err[-2000:]}
             same_head = bool(local) and head == local
-            if same_head and checks and not pending:
-                port = "red" if bad else "green"
-                return port, {"head": head, "checks": len(checks), "bad": len(bad)}
+            if same_head and state in ("SUCCESS", "FAILURE", "ERROR"):
+                port = "green" if state == "SUCCESS" else "red"
+                return port, {"head": head, "state": state}
             if self.clock() >= deadline:
-                return "timeout", {"head": head, "local": local, "pending": len(pending),
+                return "timeout", {"head": head, "local": local, "state": state,
                                    "sameHead": same_head}
             self.sleep(poll)
             self.check_cancelled()
@@ -820,14 +849,14 @@ def cancel_run(run_id, reason, orca=None):
         if run.get("status") in ("done", "failed", "cancelled"):
             os.remove(cancel_path(run_id))  # nothing to cancel: leave no marker behind
             return "finished:%s" % run["status"]
-        had_orca_gate = bool((run.get("gate") or {}).get("orcaGateId"))
+        gate = run.get("gate") or {}
+        had_orca_gate = bool(gate.get("orcaGateId"))
         close_gate(run, orca or Orca())
         run["status"], run["error"] = "cancelled", reason or "cancelled"
         run["current"], run["finishedAt"] = None, now()
         save(run)
-        gate_out = [o for o in run["graphState"]["outputs"].values()
-                    if isinstance(o, dict) and o.get("decision") == "cancelled"]
-        if had_orca_gate and not (gate_out and gate_out[-1].get("orcaGateClosed")):
+        gate_out = run["graphState"]["outputs"].get(gate.get("node") or "gate") or {}
+        if had_orca_gate and not gate_out.get("orcaGateClosed"):
             return "stopped-gate-open"
         return "stopped"
 
