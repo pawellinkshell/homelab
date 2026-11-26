@@ -540,9 +540,20 @@ def wait(run_id):
 
 def orca_limit_stop(run):
     """HOM-659: an Orca run whose agent hit the usage limit ends failed and is never resumed:
-    not a round, and its head may be reviewed again."""
-    return (engine(run) == "orca" and run.get("status") == "failed"
-            and any(LIMIT_RE.search(t) for t in rejestr.messages(run)))
+    not a round, and its head may be reviewed again. Only when the review never reached the
+    `verdict` check and a failed agent step (or the run's error) carries the limit text: a FAIL
+    review that merely quotes the phrase is a real FAIL (review 455b7d90, C1)."""
+    if engine(run) != "orca" or run.get("status") != "failed":
+        return False
+    taken = (run.get("graphState") or {}).get("taken") or []
+    if any(t.startswith("verdict.") for t in taken):
+        return False
+    texts = [run.get("error") or ""]
+    for s in run.get("steps") or []:
+        o = s.get("outputs") or {}
+        if o.get("runner") and s.get("status") == "failed":
+            texts += [o.get("summary") or "", s.get("error") or ""]
+    return any(LIMIT_RE.search(t) for t in texts)
 
 
 def review_text(run):

@@ -589,13 +589,16 @@ sys.exit(3)
 """
 
 
-def orca_run(i, sha, status="failed", summary="VERDICT: fail", workflow="pr-review"):
+def orca_run(i, sha, status="failed", summary="VERDICT: fail", workflow="pr-review", limit=False):
+    """A finished Orca review; limit=True: the agent step failed on the usage limit, so the
+    walk left the agent by `failed` and never reached `verdict`."""
     return {"id": "%012x" % (0xabc000 + i), "workflow": workflow, "status": status,
             "createdAt": "2026-11-13T1%d:00:00Z" % i, "costUsd": 0.5,
             "task": "PR: #87\nHead: %s\nBase: origin/main\n" % sha,
-            "steps": [{"id": "review-opus", "status": "done",
+            "steps": [{"id": "review-opus", "status": "failed" if limit else "done",
                        "outputs": {"runner": "claude", "summary": summary}}],
-            "graphState": {"taken": ["verdict.fail->failed"]}}
+            "graphState": {"taken": ["review-opus.failed->failed"] if limit
+                           else ["review-opus.done->verdict", "verdict.fail->failed"]}}
 
 
 class OrcaReviewTest(unittest.TestCase):
@@ -645,13 +648,22 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertEqual(self.run_pr("87", "--issue-file", str(self.tmp / "issue.md")).returncode, 6)
 
     def test_orca_usage_limit_stop_not_counted(self):
-        self.orca([orca_run(1, SHA, summary="You've hit your 5-hour limit")])
+        self.orca([orca_run(1, SHA, summary="You've hit your 5-hour limit", limit=True)])
         r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("run 1 of 5", r.stdout)
 
+    def test_fail_review_quoting_limit_text_still_counts(self):
+        """Review 455b7d90 C1: a FAIL whose text mentions the limit reached `verdict`: a round."""
+        quoted = "| C1 | x | FAIL | a stop says \"You've hit your 5-hour limit\" |\nVERDICT: fail"
+        self.orca([orca_run(1, SHA, summary=quoted)])
+        self.assertEqual(self.run_pr("87", "--issue-file", str(self.tmp / "issue.md")).returncode, 6)
+        r = self.run_pr("--result", "%012x" % 0xabc001)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("Recenzja Orca: FAIL", (self.tmp / "comment").read_text())
+
     def test_orca_usage_limit_result_is_interrupted(self):
-        self.orca([orca_run(1, SHA, summary="You've hit your 5-hour limit")])
+        self.orca([orca_run(1, SHA, summary="You've hit your 5-hour limit", limit=True)])
         r = self.run_pr("--result", "%012x" % 0xabc001)
         self.assertEqual(r.returncode, 7, r.stdout + r.stderr)
         self.assertFalse((self.tmp / "comment").exists())

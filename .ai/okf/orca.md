@@ -4,7 +4,7 @@ description: Orca workflow engine for the agent factory - graph files, run regis
 domain: agent-factory
 code_refs: [scripts/orca/**, .ai/orca/workflows/**]
 docs: [https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-26T22:47:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-26T23:09:00Z}
 stale_after: "2027-02-24"
 ---
 # Orca: workflow engine (migration from Cezar, HOM-654)
