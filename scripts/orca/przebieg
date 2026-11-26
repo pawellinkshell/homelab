@@ -33,12 +33,17 @@ def workflow_path(name):
     return path
 
 
-def issue_task(issue):
-    tool = os.path.join(silnik.ROOT, "scripts", "agent", "linear")
-    rc, out = silnik.sh([sys.executable, tool, "get", issue, "--json"], timeout=60)
-    if rc != 0:
-        raise silnik.WorkflowError("cannot read %s from Linear: %s" % (issue, out.strip()[-300:]))
-    data = json.loads(out)
+def issue_task(issue, orca=None):
+    """Issue text from `orca linear issue` (CT 104 keeps the Linear key in Orca), else from
+    scripts/agent/linear."""
+    res = (orca or silnik.Orca()).linear("issue", issue)
+    data = ((res or {}).get("result") or {}).get("issue") if isinstance(res, dict) else None
+    if not data:
+        tool = os.path.join(silnik.ROOT, "scripts", "agent", "linear")
+        rc, out = silnik.sh([sys.executable, tool, "get", issue, "--json"], timeout=60)
+        if rc != 0:
+            raise silnik.WorkflowError("cannot read %s from Linear: %s" % (issue, out.strip()[-300:]))
+        data = json.loads(out)
     title = data.get("title") or issue
     text = "%s: %s (%s)\n\n%s" % (issue, title, data.get("url", ""), data.get("description") or "")
     return text, "%s (%s)" % (title, issue)
@@ -134,11 +139,11 @@ def cmd_decyzja(a):
 
 
 def cmd_cancel(a):
-    run = silnik.load_run(a.id)
-    run["status"], run["error"] = "cancelled", a.reason or "cancelled"
-    run["finishedAt"] = silnik.now()
-    silnik.save(run)
-    print("run %s cancelled" % run["id"])
+    # HOM-657: a marker file, never a write to the run file an engine owns (it could overwrite
+    # it); with no engine running the run file is marked under the lock and the gate closed.
+    how = silnik.cancel_run(a.id, a.reason, silnik.Orca())
+    print("run %s cancelled%s" % (a.id, " (the engine stops at its next check)" if how == "engine"
+                                   else ""))
     return 0
 
 

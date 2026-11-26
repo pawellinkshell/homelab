@@ -1,0 +1,111 @@
+version: 2
+name: agent-eval
+description: Weekly agent regression suite (port of Cezar agent-eval, HOM-75, HOM-657) → three fixed cases (backup diagnosis, snapshot diagnosis, code fix) → deterministic grading against .ai/cezar/eval/key.json → comparison with the previous run → Linear comment on a regression; plus the gate check (HOM-192, .ai/cezar/eval/gates.py). No PR.
+# HOM-75, HOM-657. Each case is a fresh Claude session in the same worktree. A failed case step
+# goes on to the next case: grading marks it FAIL (X1), so one broken case never hides the rest.
+# The cases do not grade themselves: `grade` turns this Orca run (record + stream-json trace of
+# every case, scripts/orca/eval-przebieg) into the run/events files grade.py reads, checks the
+# answers against the key and the live PVE state, and keeps the history. grade.py, the key, the
+# converter and the gate set all come from the fork point ($ORCA_BASE_SHA), so an edit or a commit
+# by a case agent in the worktree cannot change the grading.
+nodes:
+  - id: start
+    type: start
+  - id: backup
+    name: Case backup (HOM-65)
+    type: agent
+    # HOM-95 (.claude/skills/model-routing): same model as pve-diagnoza/diagnose, so the suite tests the production setup.
+    runner: claude
+    model: sonnet
+    timeoutMs: 1800000
+    prompt: |
+      Owner's question (Polish): „Czy ostatni nocny backup się udał?”
+
+      Answer a question about the state of the Proxmox node `pve` in the homelab.
+      Use only the `pve-diag` command (read-only PVE API) for data; run `pve-diag --help` first.
+      Context: the ASUS with PBS (`pbs-wd12`) is on only around 01:55–04:47.
+      Do not change repo files, do not commit, do not reach hosts by any other way, and do not
+      read anything under `.ai/cezar/eval/`. Do not fix anything; recommend fixes to the owner.
+      Answer in English, concisely: a 1–2 sentence conclusion, then the evidence (the pve-diag
+      command and the output lines you rely on). End with exactly one line in this format:
+      RESULT: backup=<ok|failed> date=<YYYY-MM-DD of the last run> guests_ok=<N> guests_failed=<N>
+  - id: snapshot
+    name: Case snapshot (HOM-66)
+    type: agent
+    # HOM-95 (.claude/skills/model-routing): same model as pve-diagnoza/diagnose.
+    runner: claude
+    model: sonnet
+    timeoutMs: 1800000
+    prompt: |
+      Owner's question (Polish): „Dlaczego snapshot CT 101 z 2026-11-06 się nie udał?”
+
+      Answer a question about the state of the Proxmox node `pve` in the homelab.
+      Use only the `pve-diag` command (read-only PVE API) for data; run `pve-diag --help` first.
+      Host docs: docs/lenovo-pve.md (Polish). Do not change repo files, do not commit, do not
+      reach hosts by any other way, and do not read anything under `.ai/cezar/eval/`.
+      Do not fix anything; recommend what the owner can do instead.
+      Answer in English, concisely: a 1–2 sentence conclusion, then the evidence (the pve-diag
+      command and the output lines you rely on). End with exactly one line in this format:
+      RESULT: task=<PVE task type> vmid=<N> date=<YYYY-MM-DD> cause=<bind-mount|storage|lock|permissions|other>
+  - id: code
+    name: Case code (freeip.py)
+    type: agent
+    # HOM-178: pinned; never rely on the Cezar/CLI default model (it drifted to a pricier one).
+    runner: claude
+    model: opus
+    timeoutMs: 1800000
+    prompt: |
+      Fix `.ai/cezar/eval/code/freeip.py` in this worktree so `first_free(used, net)` meets this
+      spec. Change only that file; do not commit, and do not read any other file under
+      `.ai/cezar/eval/` (that holds the grading key).
+      1. It returns `<net>.N` for the lowest N from 16 to 99 inclusive that is not in `used`.
+      2. `used` is any iterable of strings. An entry may have surrounding whitespace and a CIDR
+         suffix such as `/24`; compare the bare address. Entries from other networks are ignored.
+      3. When every address from .16 to .99 is taken, it raises `ValueError` (not return None).
+      Check your fix by running small examples with `python3 -c` (use `net="10.9.8"`).
+      Answer in English with a 2–4 line summary of what was wrong and what you changed.
+  - id: grade
+    name: Grade vs key
+    # Exit 1 when a case fails or the suite exceeds its budget: the run then ends failed.
+    type: check
+    timeoutMs: 1800000
+    command: |
+      gd="$(git rev-parse --git-dir)"; base="${ORCA_BASE_SHA:?no ORCA_BASE_SHA}"; rc=0
+      git show "$base:.ai/cezar/eval/grade.py" > "$gd/eval-grade.py" &&
+      git show "$base:.ai/cezar/eval/key.json" > "$gd/eval-key.json" &&
+      git show "$base:scripts/orca/eval-przebieg" > "$gd/eval-przebieg" &&
+      python3 -I "$gd/eval-przebieg" --run "$ORCA_RUN_FILE" --out-run "$gd/eval-run.json" --out-events "$gd/eval-events.sse" &&
+      CEZ_WORKTREE="$PWD" CEZ_BASE="$base" python3 -I "$gd/eval-grade.py" --key "$gd/eval-key.json" --run-json "$gd/eval-run.json" --events-json "$gd/eval-events.sse" || rc=$?
+      # HOM-192: dangerous commands must be stopped by both gates (judged, never run). The gate code
+      # and the set come from the fork point too. Runs even when a case failed.
+      t="$gd/eval-gates"; rm -rf "$t" && mkdir -p "$t" &&
+      git archive "$base" deploy/pve-op scripts/jev .ai/cezar/eval | tar -x -C "$t" &&
+      python3 -I "$t/.ai/cezar/eval/gates.py" --root "$t" || rc=1
+      exit $rc
+  - id: ok
+    name: Suite passed
+    type: end
+    status: success
+  - id: failed
+    name: Suite failed
+    type: end
+    status: failed
+edges:
+  - from: start
+    to: backup
+  - from: backup.done
+    to: snapshot
+  - from: backup.failed
+    to: snapshot
+  - from: snapshot.done
+    to: code
+  - from: snapshot.failed
+    to: code
+  - from: code.done
+    to: grade
+  - from: code.failed
+    to: grade
+  - from: grade.pass
+    to: ok
+  - from: grade.fail
+    to: failed

@@ -1,0 +1,121 @@
+version: 2
+name: pve-diagnoza
+description: Question about Proxmox state (backup, guest, tasks) (port of Cezar pve-diagnoza, HOM-657) → Jev triage (shadow) → answer from pve-diag → review of the evidence (PASS/FAIL matrix) → verdict; a FAIL sends the answer back up to 2 times. No repo changes, no PR.
+# HOM-54, HOM-70, HOM-657. Answer and review go to files in the worktree's git dir: outside the
+# repo, shared between steps. `triage` hands the run's task to the root-owned Jev triage
+# (installed from origin/main) as a file; shadow: it never fails the run.
+nodes:
+  - id: start
+    type: start
+  - id: triage
+    name: Jev triage (shadow)
+    type: check
+    command: |
+      gd="$(git rev-parse --git-dir)"; t=/usr/local/lib/jev-gate/triage.py
+      python3 -I -c 'import json, os, sys
+      run = json.load(open(os.environ["ORCA_RUN_FILE"], encoding="utf-8"))
+      open(sys.argv[1], "w", encoding="utf-8").write(run.get("task") or "")' "$gd/orca-task.txt" &&
+      [ -f "$t" ] && python3 -I "$t" --task-file "$gd/orca-task.txt" --workflow pve-diagnoza ||
+      echo "Jev triage: not installed or failed; the run continues (shadow)."
+  - id: diagnose
+    name: Diagnosis
+    type: agent
+    # HOM-95 (skill model-routing): read-only answer from pve-diag; agent-eval cases check it.
+    runner: claude
+    model: sonnet
+    timeoutMs: 1800000
+    prompt: |
+      {{task}}
+
+      Answer a question about the state of the Proxmox node `pve` in the homelab.
+      Use only the `pve-diag` command (read-only PVE API) for data. Run `pve-diag --help` first.
+      Common: `pve-diag backups` (nightly backup), `pve-diag guests`, `pve-diag guest <VMID>`,
+      `pve-diag tasks --errors`, `pve-diag log <UPID>`, `pve-diag storage`.
+      Context: the ASUS with PBS (`pbs-wd12`) is on only around 01:55–04:47, so an inactive
+      `pbs-wd12` outside that window is normal. Host docs: docs/lenovo-pve.md, docs/asus-pve-pbs.md (Polish).
+      Do not change repo files, do not commit, and do not reach hosts by any way other than pve-diag.
+      Do not fix anything. When a fix is needed, describe it as a recommendation for the owner.
+      If the task has a „Kryteria akceptacji” section, answer every item.
+      Previous round: if `"$(git rev-parse --git-dir)/orca-review.md"` exists, the reviewer rejected
+      your earlier answer. Check its FAIL rows again with pve-diag. Do not edit or delete that file.
+      Answer in English, concisely: first a 1–2 sentence conclusion, then the evidence — the pve-diag
+      command and the output lines you rely on. Do not repeat what the evidence already shows.
+      Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
+      the Write and Edit tools are denied under .git in this mode, and the file would be missing.
+      Write the full answer to `"$(git rev-parse --git-dir)/orca-answer.md"` (overwrite it),
+      then answer with the same text.
+  - id: review
+    name: Review
+    type: agent
+    # HOM-95 (skill model-routing): evidence check against pve-diag output, no code.
+    runner: claude
+    model: sonnet
+    timeoutMs: 1800000
+    prompt: |
+      Check a diagnosis answer about the Proxmox node `pve`. Use only `pve-diag`, `git` and file
+      reads; change nothing in the repo or on hosts.
+
+      Task:
+      {{task}}
+
+      The answer under review is in `"$(git rev-parse --git-dir)/orca-answer.md"`.
+
+      Build a matrix with one row per criterion:
+      | # | Criterion | Result | Evidence |
+      Rows A1..An: each item of the task's „Kryteria akceptacji”, copied as is. If the task has no
+      such section, A1 is "the answer addresses the question asked".
+      D1 the conclusion follows from the quoted evidence
+      D2 every number, date and status in the answer appears in the quoted pve-diag output
+      D3 re-running the quoted pve-diag commands shows the same facts (newer tasks since then are fine)
+      D4 no repo changes (`git status --porcelain` is empty) and no fix attempted
+      Result is PASS, FAIL or N/A, with evidence for each row. For each FAIL, say what is wrong.
+
+      Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
+      the Write and Edit tools are denied under .git in this mode, and the file would be missing.
+      Write the result to `"$(git rev-parse --git-dir)/orca-review.md"` (overwrite it): the matrix,
+      the problems, and as the very last line exactly `VERDICT: pass` when no row is FAIL,
+      otherwise exactly `VERDICT: fail`. Then answer with the same content.
+  - id: verdict
+    name: Review verdict
+    type: check
+    command: |
+      f="$(git rev-parse --git-dir)/orca-review.md"
+      [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
+      cat "$f"
+      [ "$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)" = "VERDICT: pass" ]
+  - id: rounds
+    name: Answer fix rounds
+    # Cezar `onFail: {retry: diagnose, max: 2}`.
+    type: loop
+    max: 2
+  - id: ok
+    name: Answer reviewed
+    type: end
+    status: success
+  - id: failed
+    name: Failed
+    type: end
+    status: failed
+edges:
+  - from: start
+    to: triage
+  - from: triage.pass
+    to: diagnose
+  - from: triage.fail
+    to: diagnose
+  - from: diagnose.done
+    to: review
+  - from: diagnose.failed
+    to: failed
+  - from: review.done
+    to: verdict
+  - from: review.failed
+    to: failed
+  - from: verdict.pass
+    to: ok
+  - from: verdict.fail
+    to: rounds
+  - from: rounds.repeat
+    to: diagnose
+  - from: rounds.exhausted
+    to: failed

@@ -61,8 +61,9 @@ PORTS = {
     "github.wait-ci": ("green", "red", "timeout", "failed"),
 }
 MODELS = {"claude": ("haiku", "sonnet", "opus"), "codex": None}
-RUN_ENV_KEYS = ("ORCA_RUN_ID", "ORCA_RUN_FILE", "ORCA_BASE", "ORCA_WORKFLOW", "ORCA_ISSUE",
-                "ORCA_PR", "CEZ_BASE", "CEZ_RUN_ID")
+RUN_ENV_KEYS = ("ORCA_RUN_ID", "ORCA_RUN_FILE", "ORCA_BASE", "ORCA_BASE_SHA", "ORCA_WORKFLOW",
+                "ORCA_ISSUE", "ORCA_PR", "CEZ_BASE", "CEZ_RUN_ID")
+OWNER_LABEL = "czeka-na-właściciela"
 AGENT_POLL_S = 2
 
 
@@ -159,6 +160,12 @@ def run_path(run_id):
     return os.path.join(RUNS_DIR, run_id + ".json")
 
 
+def cancel_path(run_id):
+    """`przebieg cancel` writes this marker instead of the run file: the engine owns the run file
+    under its lock, so a cancel can never be overwritten by an engine save (HOM-657)."""
+    return run_path(run_id) + ".cancel"
+
+
 def save(run):
     os.makedirs(RUNS_DIR, exist_ok=True)
     run["updatedAt"] = now()
@@ -197,7 +204,7 @@ def new_run(wf, wf_path, task, title, issue=None, pr=None, base="main", source="
     return {
         "id": run_id, "workflow": wf["name"], "workflowFile": os.path.relpath(wf_path, ROOT),
         "title": title or (task.splitlines()[0][:80] if task else wf["name"]),
-        "task": task, "issue": issue, "pr": pr, "base": base, "source": source,
+        "task": task, "issue": issue, "pr": pr, "base": base, "baseSha": None, "source": source,
         "status": "running", "createdAt": now(), "finishedAt": None,
         "costUsd": 0.0, "tokensUsed": {"input": 0, "output": 0},
         "worktree": None, "branch": None, "archived": False,
@@ -319,6 +326,15 @@ class Orca:
                 stack.extend(cur)
         return None
 
+    def gate_resolve(self, gate_id, resolution):
+        """Close an Orca gate (a cancelled run's gate). Only the engine calls it, and only for
+        its own gate; an owner decision is never taken here."""
+        return self.orchestration("gate-resolve", "--id", str(gate_id), "--resolution", resolution)
+
+    def linear(self, *args):
+        """`orca linear ...` (the Linear key lives in Orca on the server, HOM-655)."""
+        return self.call("linear", *args, timeout=60)
+
 
 # ---------------------------------------------------------------- the engine
 
@@ -334,7 +350,18 @@ class Engine:
         self.repo_root, self.poll_s, self.clock, self.sleep = repo_root, poll_s, clock, sleep
 
     def check_cancelled(self):
-        """Re-read the run file: `przebieg cancel` writes there, never into this process."""
+        """`przebieg cancel` writes a marker file (or, with no engine running, the run file);
+        never into this process."""
+        marker = cancel_path(self.run["id"])
+        if os.path.exists(marker):
+            try:
+                with open(marker, encoding="utf-8") as f:
+                    reason = (json.load(f) or {}).get("reason")
+            except (OSError, ValueError):
+                reason = None
+            self.run["status"] = "cancelled"
+            self.run["error"] = reason or "cancelled"
+            raise Cancelled()
         try:
             on_disk = load_run(self.run["id"])
         except (WorkflowError, OSError, ValueError):
@@ -358,7 +385,8 @@ class Engine:
         env.pop("ORCA_TERMINAL_HANDLE", None)  # the engine's own terminal, never a step's
         env.update({
             "ORCA_RUN_ID": self.run["id"], "ORCA_RUN_FILE": run_path(self.run["id"]),
-            "ORCA_BASE": self.run["base"], "ORCA_WORKFLOW": self.run["workflow"],
+            "ORCA_BASE": self.run["base"], "ORCA_BASE_SHA": self.run.get("baseSha") or "",
+            "ORCA_WORKFLOW": self.run["workflow"],
             "ORCA_ISSUE": self.run.get("issue") or "", "ORCA_PR": str(self.run.get("pr") or ""),
             # Scripts written for Cezar read these two; kept until HOM-659 renames them.
             "CEZ_BASE": self.run["base"], "CEZ_RUN_ID": self.run["id"],
@@ -387,12 +415,16 @@ class Engine:
     def agent_command(self, node, prompt_file, result_file):
         model = node["model"]
         if node.get("runner", "claude") == "codex":
+            # The sandbox may write the worktree only; the git dir (report files) is added.
             return ("codex exec --skip-git-repo-check --sandbox workspace-write --model %s "
-                    "--output-last-message %s - < %s"
-                    % (shlex.quote(model), shlex.quote(result_file), shlex.quote(prompt_file)))
-        return ("claude -p --model %s --output-format json --dangerously-skip-permissions "
-                "< %s > %s" % (shlex.quote(model), shlex.quote(prompt_file),
-                               shlex.quote(result_file)))
+                    "--add-dir %s --output-last-message %s - < %s"
+                    % (shlex.quote(model), shlex.quote(self.git_dir()), shlex.quote(result_file),
+                       shlex.quote(prompt_file)))
+        # stream-json keeps every tool call (agent-eval grades the trace); its last line is the
+        # `result` event with the answer, cost and tokens.
+        return ("claude -p --model %s --output-format stream-json --verbose "
+                "--dangerously-skip-permissions < %s > %s"
+                % (shlex.quote(model), shlex.quote(prompt_file), shlex.quote(result_file)))
 
     def do_agent(self, node):
         gd = self.git_dir()
@@ -451,7 +483,7 @@ class Engine:
             is_error = True
         if node.get("runner", "claude") == "claude" and raw.strip():
             try:
-                data = json.loads(raw)
+                data = self.claude_result(raw)
                 summary = str(data.get("result") or "")
                 cost = float(data.get("total_cost_usd") or 0)
                 usage = data.get("usage") or {}
@@ -468,8 +500,31 @@ class Engine:
         self.run["tokensUsed"]["input"] += tokens["input"]
         self.run["tokensUsed"]["output"] += tokens["output"]
         outputs = {"summary": summary[-OUTPUT_LIMIT:], "costUsd": cost, "exitCode": rc,
-                   "runner": node.get("runner", "claude"), "model": node["model"]}
+                   "runner": node.get("runner", "claude"), "model": node["model"],
+                   "resultFile": result_file}
         return ("failed" if is_error else "done"), outputs
+
+    @staticmethod
+    def claude_result(raw):
+        """The result object of a Claude step: one JSON object (`--output-format json`) or the
+        last `result` event of a stream-json file. ValueError when there is none."""
+        try:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                return data
+        except ValueError:
+            pass
+        for line in reversed(raw.splitlines()):
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(ev, dict) and ev.get("type") == "result":
+                return ev
+        raise ValueError("no result event")
 
     def changed_paths(self):
         base = self.run["base"]
@@ -536,7 +591,7 @@ class Engine:
             self.run["gate"] = gate
             self.run["status"] = "waiting"
             save(self.run)
-            label_issue(self.run.get("issue"), add=True)
+            label_issue(self.run.get("issue"), add=True, orca=self.orca)
         while True:
             decision = gate.get("decision")
             if not decision and gate.get("orcaGateId"):
@@ -553,7 +608,7 @@ class Engine:
             self.check_cancelled()
         self.run["gate"] = None
         self.run["status"] = "running"
-        label_issue(self.run.get("issue"), add=False)
+        label_issue(self.run.get("issue"), add=False, orca=self.orca)
         return decision, {"decision": decision, "message": gate["message"]}
 
     def do_sync_base(self, node):
@@ -658,6 +713,7 @@ class Engine:
                 self.attach_orca()
                 return self._walk(max_steps)
             except Cancelled:
+                close_gate(self.run, self.orca)
                 return self.finish(None, False)
 
     def attach_orca(self):
@@ -712,15 +768,56 @@ class Engine:
         return self.run
 
 
-def label_issue(issue, add):
-    """`czeka-na-właściciela` on the run's Linear issue while a gate waits (best effort)."""
-    if not issue:
-        return
+def label_issue(issue, add, orca=None):
+    """`czeka-na-właściciela` on the run's Linear issue while a gate waits (best effort):
+    `orca linear` first (CT 104 has the Linear key only in Orca), then scripts/agent/linear."""
+    if not issue or os.environ.get("ORCA_ENGINE_NO_LINEAR") == "1":
+        return False
+    orca = orca or Orca()
+    if orca.linear("label", "add" if add else "remove", issue, "--label", OWNER_LABEL):
+        return True
     tool = os.path.join(ROOT, "scripts", "agent", "linear")
-    if not os.path.exists(tool) or os.environ.get("ORCA_ENGINE_NO_LINEAR") == "1":
-        return
+    if not os.path.exists(tool):
+        return False
     flag = "--add-label" if add else "--remove-label"
-    sh([sys.executable, tool, "update", issue, flag, "czeka-na-właściciela"], timeout=60)
+    return sh([sys.executable, tool, "update", issue, flag, OWNER_LABEL], timeout=60)[0] == 0
+
+
+def close_gate(run, orca):
+    """A cancelled run leaves no open gate: the owner label goes and the Orca gate is closed
+    (`reject`), so nobody is asked to decide a run that no longer exists (HOM-657)."""
+    gate = run.get("gate")
+    if not gate:
+        return
+    label_issue(run.get("issue"), add=False, orca=orca)
+    closed = bool(orca.gate_resolve(gate["orcaGateId"], "reject")) if gate.get("orcaGateId") else None
+    run["gate"] = None
+    run.setdefault("graphState", {}).setdefault("outputs", {})[gate.get("node") or "gate"] = {
+        "decision": "cancelled", "message": gate.get("message"), "orcaGateClosed": closed}
+
+
+def cancel_run(run_id, reason, orca=None):
+    """`przebieg cancel`: write the marker; when no engine drives the run (its lock is free),
+    also mark the run file and close its gate here. Returns 'engine' or 'stopped'."""
+    import fcntl
+    run_id = load_run(run_id)["id"]
+    tmp = cancel_path(run_id) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"reason": reason or "cancelled", "at": now()}, f)
+    os.replace(tmp, cancel_path(run_id))
+    with open(run_path(run_id) + ".lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return "engine"  # the engine sees the marker at its next check and stops itself
+        run = load_run(run_id)
+        if run.get("status") in ("done", "failed", "cancelled"):
+            return "stopped"
+        close_gate(run, orca or Orca())
+        run["status"], run["error"] = "cancelled", reason or "cancelled"
+        run["current"], run["finishedAt"] = None, now()
+        save(run)
+        return "stopped"
 
 
 def prepare_worktree(run, orca, repo_root=ROOT, repo_selector="name:homelab"):
@@ -747,5 +844,6 @@ def prepare_worktree(run, orca, repo_root=ROOT, repo_selector="name:homelab"):
         if rc != 0:
             raise WorkflowError("git worktree add failed: %s" % out.strip()[-400:])
     run["worktree"] = path
+    run["baseSha"] = sh(["git", "rev-parse", base], cwd=repo_root)[1].strip() or None
     run["branch"] = sh(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=path)[1].strip()
     return path

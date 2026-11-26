@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""glowa-pr: check out the PR head a review run is pinned to (HOM-657).
+
+A `check` step of the Orca workflows pr-review and pr-review-b runs this before the reviewer, so
+the checkout is deterministic and the reviewer (Codex has no network in its sandbox) starts on
+the right commit. The workflows run it from the base branch (`git show origin/$ORCA_BASE:...`),
+never the PR's copy. The PR number and head come from the run's task header (`$ORCA_RUN_FILE`):
+the lines before the first blank line, written by the review script, never the PR body.
+
+    glowa-pr checkout     fetch origin <head> + origin/<base>, `git checkout --detach <head>`
+    glowa-pr docs-only    exit 0 when every changed file is under docs/ (model Sonnet), else 1
+
+Exit: 0 ok / docs-only, 1 not docs-only or checkout failed, 2 no valid header.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HEAD_RE = re.compile(r"^Head: ([0-9a-f]{40})$")
+PR_RE = re.compile(r"^PR: #(\d+)\b")
+
+
+def header(task):
+    """PR number and head SHA from the header lines only (before the first blank line)."""
+    pr = head = None
+    for line in (task or "").splitlines():
+        if not line.strip():
+            break
+        m = HEAD_RE.match(line.strip())
+        if m:
+            head = m.group(1)
+        m = PR_RE.match(line.strip())
+        if m:
+            pr = int(m.group(1))
+    return pr, head
+
+
+def git(*args):
+    r = subprocess.run(["git", *args], capture_output=True, text=True)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def changed(base):
+    rc, out = git("diff", "--no-renames", "--name-only", "origin/%s...HEAD" % base)
+    return [p for p in out.splitlines() if p.strip()] if rc == 0 else None
+
+
+def docs_only(paths):
+    """Same rule as review_model() in scripts/agent/pr-review (HOM-95): only docs/ = Sonnet;
+    gh lists at most 100 files, so a list that long is not trusted as docs-only."""
+    return bool(paths) and len(paths) < 100 and all(p.startswith("docs/") for p in paths)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    mode = argv[0] if argv else ""
+    if mode not in ("checkout", "docs-only"):
+        print(__doc__)
+        return 2
+    try:
+        with open(os.environ["ORCA_RUN_FILE"], encoding="utf-8") as f:
+            run = json.load(f)
+    except (KeyError, OSError, ValueError) as e:
+        print("glowa-pr: cannot read the run (%s)" % e)
+        return 2
+    pr, head = header(run.get("task"))
+    base = os.environ.get("ORCA_BASE") or run.get("base") or "main"
+    if not head:
+        print("glowa-pr: no `Head: <sha>` header line in the task")
+        return 2
+    if mode == "checkout":
+        # origin/main too: the reviewers read the rules from main (Codex has no network later).
+        steps = [("fetch", "-q", "origin", head), ("fetch", "-q", "origin", base)]
+        if base != "main":
+            steps.append(("fetch", "-q", "origin", "main"))
+        for args in steps + [("checkout", "-q", "--detach", head)]:
+            rc, out = git(*args)
+            if rc:
+                print("glowa-pr: git %s failed: %s" % (" ".join(args), out[-300:]))
+                return 1
+        rc, now = git("rev-parse", "HEAD")
+        if now != head:
+            print("glowa-pr: HEAD is %s, expected %s" % (now, head))
+            return 1
+        print("PR #%s head %s checked out (base origin/%s)" % (pr, head, base))
+        return 0
+    paths = changed(base)
+    if paths is None:
+        print("glowa-pr: cannot diff against origin/%s" % base)
+        return 1
+    print("%d changed file(s): %s" % (len(paths), ", ".join(paths[:10])))
+    if docs_only(paths):
+        print("docs-only: yes (Sonnet)")
+        return 0
+    print("docs-only: no (Opus)")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
