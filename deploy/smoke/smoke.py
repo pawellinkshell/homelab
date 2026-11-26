@@ -24,6 +24,7 @@ check -> reason) is shown as SKIP). The stack `przegladarka` comes from e2e.py (
 that the gate must refuse, aimed at nonexistent objects).
 """
 import argparse
+import base64
 import datetime as dt
 import json
 import os
@@ -470,6 +471,34 @@ def simple(url, want_body=None, want_status=200):
     return check
 
 
+def rejestr_orca():
+    """HOM-659: the Orca run registry of CT 104 (orca-rejestr.service behind Caddy), read the way
+    CT 103 scripts read it (scripts/orca/rejestr.py): the cezar-api login, /api/v1 -> /orca/api/v1.
+    Without that login file (not CT 103) or in the backup window: SKIP."""
+    if in_backup_window():
+        raise Skip("okno kopii zapasowej 01:55-04:47")
+    path = os.path.join(TOKEN_DIR, "cezar-api")
+    conf = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if "=" in line and not line.lstrip().startswith("#"):
+                    k, v = line.strip().split("=", 1)
+                    conf[k.removeprefix("export ").strip()] = v.strip().strip("'\"")
+    except OSError:
+        raise Skip(f"brak {path} (login agenta CT 103)")
+    base = conf.get("CEZAR_API_URL", "").rstrip("/")
+    if not base:
+        raise Fail(f"{path}: brak CEZAR_API_URL")
+    url = (base[:-len("/api/v1")] if base.endswith("/api/v1") else base) + "/orca/api/v1/runs"
+    login = base64.b64encode(f"{conf.get('CEZAR_API_USER', '')}:{conf.get('CEZAR_API_PASS', '')}".encode())
+    status, _, body = http(url, headers={"Authorization": "Basic " + login.decode()})
+    expect(status, 200, url)
+    if not body.lstrip().startswith(b"["):
+        raise Fail(f"{url}: odpowiedź nie jest listą przebiegów")
+    return f"HTTP {status}, lista przebiegów"
+
+
 def wyoming(port, want):
     """Wyoming `describe` → `info` (HOM-259): a JSON header line, then `data_length` bytes of JSON.
     `want` must appear in the reply, e.g. a Polish voice or model."""
@@ -632,7 +661,8 @@ STACKS = {
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
     "update-report": jednostki("pve", ["update-report.timer"]),
     "glances": jednostki("pve", ["glances-api@192.168.51.10.service"]),
-    "cezar": jednostki("104", ["cezar.service", "cezar-repo-sync.timer", "cezar-npm-update.timer"]),
+    "cezar": jednostki("104", ["cezar.service", "cezar-repo-sync.timer", "cezar-npm-update.timer"])
+             + [("rejestr Orca", rejestr_orca)],  # HOM-659: orca-rejestr.service through Caddy
     "unattended-upgrades": [c for ct in UU_CTS for c in jednostki(ct, ["unattended-upgrades.service"])],
     "vzdump-check": jednostki("pve", ["vzdump-check.timer"]),
     "nightly-backup": jednostki("pve", ["wake-pbs-for-backup.timer", "kopia-poza-domem.timer",
