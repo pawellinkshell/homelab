@@ -626,11 +626,20 @@ class Engine:
         return ("done" if rc == 0 else "failed"), {"exitCode": rc, "output": out[-2000:]}
 
     def do_pr(self, node):
-        rc, out = sh(["gh", "pr", "view", "--json", "number,url"], cwd=self.cwd)
+        """The branch's open PR, or a new one. `existingOnly: true`: only record the open PR a
+        check step opened (homelab-pr: pr-opis with the form rules); never create one here."""
+        rc, out = sh(["gh", "pr", "view", "--json", "number,url,state"], cwd=self.cwd)
+        data = None
         if rc == 0:
-            data = json.loads(out)
+            try:
+                data = json.loads(out)
+            except ValueError:
+                data = None
+        if data and data.get("state", "OPEN") == "OPEN":
             self.run["pr"] = data["number"]
             return "created", {"number": data["number"], "url": data["url"], "existing": True}
+        if node.get("existingOnly"):
+            return "failed", {"output": "no open PR for this branch: %s" % out.strip()[-300:]}
         sh(["git", "push", "-u", "origin", "HEAD"], cwd=self.cwd)
         title = self.render(node.get("title", "{{title}}"))
         body = self.render(node.get("body", "{{task}}"))

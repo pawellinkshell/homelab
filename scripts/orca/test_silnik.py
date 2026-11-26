@@ -384,6 +384,34 @@ class ReviewFixesTest(Base):
         self.assertEqual(run["end"], "late")
         self.assertFalse(run["steps"][0]["outputs"]["sameHead"])
 
+    def fake_gh_pr(self, answer, rc=0):
+        bindir = os.path.join(self.tmp.name, "bin")
+        os.makedirs(bindir, exist_ok=True)
+        with open(os.path.join(bindir, "gh"), "w") as f:
+            f.write("#!/bin/sh\necho %s\nexit %d\n" % (shlex.quote(answer), rc))
+        os.chmod(os.path.join(bindir, "gh"), 0o755)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = bindir + os.pathsep + old
+        self.addCleanup(os.environ.__setitem__, "PATH", old)
+
+    def pr_wf(self):
+        return graph([START, {"id": "pr", "type": "github.pr", "existingOnly": True}, OK, FAILED],
+                     [{"from": "start", "to": "pr"}, {"from": "pr.created", "to": "ok"},
+                      {"from": "pr.failed", "to": "failed"}])
+
+    def test_pr_existing_only_records_open_pr(self):
+        self.fake_gh_pr('{"number": 9, "url": "u", "state": "OPEN"}')
+        run = self.engine(self.pr_wf()).walk()
+        self.assertEqual((run["end"], run["pr"]), ("ok", 9))
+
+    def test_pr_existing_only_never_creates(self):
+        for answer, rc in (('{"number": 9, "url": "u", "state": "CLOSED"}', 0), ("no pr", 1)):
+            with self.subTest(answer=answer):
+                self.fake_gh_pr(answer, rc)
+                run = self.engine(self.pr_wf()).walk()
+                self.assertEqual(run["end"], "failed")
+                self.assertIsNone(run["pr"])
+
     def test_get_missing_field(self):
         przebiegi = load_cli("przebiegi")
         eng = self.engine(GateTest.WF)

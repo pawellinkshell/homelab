@@ -8,8 +8,10 @@ description: HOM task from Linear (port of Cezar homelab-pr, HOM-398, HOM-657) â
 # - Judge a run by `status`, `end` and `graphState.taken`, never by a step being `done`.
 # The reviewer writes its matrix and verdict to orca-review.md in the worktree's git dir: outside
 # the diff, read by `implement` on the next round and quoted in the Linear report.
-# Checks that run a helper take it from the base branch (`git show origin/$ORCA_BASE:...`), so the
-# change under work cannot alter the PR text builder or the report.
+# Checks that run pr-opis, raport and the class C classifier take them from the base branch
+# (`git show origin/...`), so the change under work cannot alter them. pr-opis then runs the
+# worktree's scripts/agent/pr-utworz (it imports scripts/checks): a change to either is class C,
+# so it stops at the owner gate first, and CI checks the PR form again.
 nodes:
   - id: start
     type: start
@@ -55,8 +57,9 @@ nodes:
       matrix for this task. Fix every FAIL row first. Do not edit or delete that file.
       If `git status` shows a merge in progress, the workflow merged the latest base branch and hit
       conflicts: resolve them (keep both sides' intent), then `git commit --no-edit` before anything else.
-      If CI on this task's pull request is red, read the failing checks (`gh pr checks`, then the job
-      log) and fix the cause.
+      If CI on this task's pull request is red, find the failed run with
+      `gh run list --branch "$(git branch --show-current)" --limit 5` and read its log with
+      `gh run view <id> --log-failed` (`gh pr checks` is not allowed for this token), then fix the cause.
       Do not push, open or edit pull requests, or write to Linear: later workflow steps do that.
       The task is done only when you have changed files in the repo; a text answer alone is not enough.
       Run your code against the real repo files, then `python3 scripts/checks/run_checks.py`.
@@ -231,8 +234,9 @@ nodes:
       python3 -I "$gd/pr-opis"
   - id: pr
     name: Record the PR
-    # Finds the PR pr-opis opened for this branch and records its number for wait-ci.
+    # Records the open PR pr-opis opened for this branch (number for wait-ci); never creates one.
     type: github.pr
+    existingOnly: true
   - id: ci
     name: Wait for CI
     type: github.wait-ci
