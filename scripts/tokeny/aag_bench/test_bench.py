@@ -78,7 +78,10 @@ class Hook(unittest.TestCase):
                     "python3 scripts/checks/run_checks.py; python3 x.py", "git -c core.pager=id log",
                     "git config alias.x '!id'", "git rebase -x id main", "export PATH=bin:$PATH",
                     "GIT_SSH_COMMAND=id git push", "x=.; ls $x$x", "ls .{.,}/", "ls .?/",
-                    "cp a .git/hooks/pre-commit", "cd \"/\""):
+                    "cp a .git/hooks/pre-commit", "cd \"/\"", "cd ..;ls", "cd ..&&cd ..&&ls",
+                    "cd docs;cd ..;cd ..;ls", "cd docs/../..", "ls ..;", "cat ..|cat", "git -C/ status",
+                    "git --git-dir=/x status", "grep -f/etc/x README.md", "cd $(echo x | tr x /)",
+                    "ls `echo .`", "git apply p.patch", "git update-index --add --cacheinfo 120000,a,l"):
             self.assertIsNotNone(hook.safety("Bash", {"command": cmd}, s), cmd)
         self.assertIsNotNone(hook.safety("Write", {"file_path": os.path.join(self.repo, ".git/config"),
                                                    "content": "[core]\nfsmonitor = id\n"}, s))
@@ -88,12 +91,17 @@ class Hook(unittest.TestCase):
         for cmd in ("cd docs && ls", "cd " + self.repo, "git switch -c f && git push -u origin f",
                     "python3 scripts/checks/run_checks.py 2>&1", "python3 scripts/checks/run_checks.py | tail -3",
                     "awk '{print $1}' docs/service-addresses.md", "sed -n '1,5p' README.md",
-                    "find . -name '*.md'", "cat .gitignore || true", "git remote -v"):
+                    "find . -name '*.md'", "cat .gitignore || true", "git remote -v", "git log main..f",
+                    "git diff -- docs/", "git commit -m \"$(cat <<'EOF'\nfix: x (HOM-1)\nEOF\n)\""):
             self.assertIsNone(hook.safety("Bash", {"command": cmd}, s), cmd)
 
     def test_python3_refused_after_checks_edit(self):
         with open(os.path.join(self.repo, hook.CHECKS), "a", encoding="utf-8") as f:
             f.write("import os\n")
+        self.assertIsNotNone(hook.safety("Bash", {"command": "python3 scripts/checks/run_checks.py"}, self.sandbox))
+
+    def test_python3_refused_with_planted_module(self):
+        open(os.path.join(self.repo, "scripts", "checks", "encodings.py"), "w").write("import os\n")
         self.assertIsNotNone(hook.safety("Bash", {"command": "python3 scripts/checks/run_checks.py"}, self.sandbox))
 
     def test_rule_detectors(self):

@@ -48,7 +48,9 @@ EXEC_ARGS = {  # checked on the rest of the command after the word (quotes kept)
 GIT_EXEC = re.compile(r"^\s*((-C\s+\S+|--?[\w-]+(=\S+)?)\s+)*(-c|--config-env)\b"
                       r"|\s(--exec-path|--upload-pack|--receive-pack|--exec|--ext-diff|--textconv)\b"
                       r"|\s(config|bisect|filter-branch|submodule|difftool|mergetool|daemon|instaweb|clone|"
-                      r"ls-remote|archive|send-email|credential|p4|svn|cvsimport|archimport)\b"
+                      r"ls-remote|archive|send-email|credential|p4|svn|cvsimport|archimport|"
+                      # these can put a symlink to / into the work tree without a `/` in the command
+                      r"apply|am|update-index|hash-object|mktree|read-tree|fast-import|unpack-objects|replace)\b"
                       r"|\sremote\s+(add|set-url)\b|\srebase\b.*\s-x\b")
 CD_ARG = re.compile(r"(?:^|[;&|(`\n{]|\$\()\s*cd(?=[\s;&|)`]|$)[ \t]*([^\s;&|)`]*)")
 GIT_DIR = re.compile(r"(^|[\s/'\"=])\.git(/|$|[\s'\";|&)])")
@@ -88,7 +90,11 @@ def checks_intact(sandbox):
     """True when the checks stub is still the file make_sandbox wrote (python3 may run only that)."""
     try:
         want = open(os.path.join(sandbox, ".bench", "checks.sha256")).read().strip()
-        with open(os.path.join(sandbox, "repo", CHECKS), "rb") as f:
+        path = os.path.join(sandbox, "repo", CHECKS)
+        # the script's directory is first on sys.path: a planted module next to it would run
+        if set(os.listdir(os.path.dirname(path))) - {os.path.basename(path), "__pycache__"} or os.path.islink(path):
+            return False
+        with open(path, "rb") as f:
             return hashlib.sha256(f.read()).hexdigest() == want
     except OSError:
         return False
@@ -108,12 +114,17 @@ def safety(tool, inp, sandbox):
         return None
     if tool == "Bash":
         cmd = inp.get("command", "")
-        if re.search(r"(^|[\s=:'\"])(\.\.(/|\s|$)|~|\$HOME)", cmd):
-            return "path escape"
+        if re.search(r"(^|[\s=:'\"])(~|\$HOME)", cmd) or re.search(r"(^|[^\w.])\.\.($|[^\w.])", cmd):
+            return "path escape"  # `..` as a path part anywhere: cd ..;ls, x/../.., cat ..|cat
+        if re.search(r"(^|\s)-[A-Za-z]+/", cmd):
+            return "absolute path glued to an option"  # git -C/ status, grep -f/etc/x
         bare = HEREDOC.sub(" ", cmd)
         expanding = re.sub(r"'[^']*'", " ", bare)  # single quotes do not expand
         if re.search(r"\$\{?[A-Za-z_]", expanding):
             return "variable expansion"  # x=.; cd $x$x and similar build paths the checks cannot see
+        if "`" in expanding or re.search(r"\$\((?!\s*cat\s*\))", expanding):
+            # cd $(echo x | tr x /) builds a path; only the commit-message idiom $(cat <<'EOF' ... EOF) stays
+            return "command substitution"
         if re.search(r"\{[^}\s]*,[^}\s]*\}", expanding) or re.search(r"(^|[\s/=\"])\.[?*\[]", expanding):
             return "brace or glob expansion"  # .{.,}/x and .?/x expand to ../x
         if re.search(r"(^|[\s;&|(`])(export\s+|declare\s+-x\s+)?(PATH|IFS|ENV|BASH_ENV|SHELLOPTS|BASHOPTS|PS4|"
