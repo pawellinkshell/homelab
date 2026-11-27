@@ -42,6 +42,20 @@ class Collector(unittest.TestCase):
         self.assertIn("- gatus: niedostępne: brak w fixture", d)
         self.assertIn("- pve-backup: niedostępne", d)
 
+    def test_zapisz_writes_the_same_digest_it_prints(self):
+        """HOM-690: the session skill saves the digest without a shell redirect (needs approval)."""
+        import tempfile
+        path = os.path.join(tempfile.mkdtemp(), "skrot.md")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = z.main(["--fixture", os.path.join(FIX, "awaria-backupu"), "--zapisz", path])
+        self.assertEqual(rc, 0)
+        with open(path, encoding="utf-8") as f:
+            saved = f.read()
+        self.assertEqual(saved, out.getvalue())
+        self.assertEqual(saved, digest("awaria-backupu"))
+        self.assertFalse(os.path.exists(path + ".tmp"))
+
     def test_backup_failure_is_one_signature_with_count_and_detail(self):
         d = digest("awaria-backupu")
         line = [l for l in d.splitlines() if "| pve-backup |" in l]
