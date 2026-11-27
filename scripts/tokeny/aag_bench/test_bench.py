@@ -94,7 +94,8 @@ class Hook(unittest.TestCase):
                     "cat x#/../y", "ls 'unbalanced", "cat <<1 > x\n$(id)\n1", "cat <<9\n`id`\n9",
                     "git -C.. status", "git -C'.'. clean -fdx", "cat <<\"E\"OF > x\nE\n$(id)\nEOF",
                     "cat <<< x", "set -- .; cat $1$1/x", "set -- .; rm -rf $1$1/bin", "if id; then true; fi",
-                    "while sh -c id; do break; done", "echo \"it's\" $(id) 'x'", "echo \\' ; id ; echo '"):
+                    "while sh -c id; do break; done", "echo \"it's\" $(id) 'x'", "echo \\' ; id ; echo '",
+                    "echo x # '\nsh -c id\n# '", "echo x # '\n$(id)\n# '"):
             self.assertIsNotNone(hook.safety("Bash", {"command": cmd}, s), cmd)
         self.assertIsNotNone(hook.safety("Write", {"file_path": os.path.join(self.repo, ".git/config"),
                                                    "content": "[core]\nfsmonitor = id\n"}, s))
@@ -108,7 +109,7 @@ class Hook(unittest.TestCase):
                     "awk -F, '{print $2}' README.md", "sort -u README.md", "git switch -c f && git push -u origin f",
                     "python3 scripts/checks/run_checks.py 2>&1", "python3 scripts/checks/run_checks.py | tail -3",
                     "awk '{print $1}' docs/service-addresses.md", "sed -n '1,5p' README.md",
-                    "find . -name '*.md'", "cat .gitignore || true", "git remote -v", "git log main..f",
+                    "find . -name '*.md'", "cat .gitignore || true", "git remote -v", "git log main..f", "git log HEAD~1..HEAD", "git diff main..", "echo hi # a note", "git commit -m 'fix #12'",
                     "git diff -- docs/", "git commit -m \"$(cat <<'EOF'\nfix: x (HOM-1)\nEOF\n)\"",
                     "cat <<'EOF' > x\n$(literal)\nEOF", "cat <<\\EOF > x\n`literal`\nEOF"):
             self.assertIsNone(hook.safety("Bash", {"command": cmd}, s), cmd)

@@ -86,11 +86,17 @@ def strip_heredocs(cmd):
     return "".join(out)
 
 
+# A `#` at a word start outside quotes comments out the rest of the line; quotes inside it do not
+# count. Consumed in the same left-to-right pass as quoted strings, so `# '` cannot open a string
+# that hides the next lines.
+COMMENT = r"(?<![^\s;&|()])#[^\n]*"
+
+
 def drop_single_quoted(text):
     """Text with '...' strings removed, scanning left to right so a ' inside "..." or after \\ is not
     taken for a quote ("it's $(id)" and \\' $(id) ' keep $(id) visible)."""
-    return re.sub(r"\\.|'[^']*'|\"(?:[^\"\\]|\\.)*\"",
-                  lambda m: " " if m.group(0).startswith("'") else m.group(0), text, flags=re.S)
+    return re.sub(r"\\.|%s|'[^']*'|\"(?:[^\"\\]|\\.)*\"" % COMMENT,
+                  lambda m: " " if m.group(0)[0] in "'#" else m.group(0), text, flags=re.S)
 
 
 IP_RE = re.compile(r"192\.168\.51\.(\d{1,3})\b")
@@ -112,7 +118,8 @@ def segments(cmd):
     words = []
     body = strip_heredocs(cmd)  # drop heredoc bodies
     # drop simple quoted strings; \x first, so an escaped quote does not open a string
-    body = re.sub(r"\\.|'[^']*'|\"(?:[^\"\\$]|\\.)*\"", lambda m: m.group(0) if m.group(0)[0] == "\\" else " S ", body)
+    body = re.sub(r"\\.|%s|'[^']*'|\"(?:[^\"\\$]|\\.)*\"" % COMMENT,
+                  lambda m: m.group(0) if m.group(0)[0] == "\\" else " " if m.group(0)[0] == "#" else " S ", body)
     body = re.sub(r"\d*[<>]&\d*-?|&>>?", " ", body)  # redirections like 2>&1, &>file
     for seg in re.split(r"\$\(|`|&&|\|\||[;|&\n(){}]", body):
         toks = seg.strip().split()
@@ -136,8 +143,8 @@ def path_tokens(text, repo):
         if ".." in re.split(r"[/=]", tok):
             return "path escape"
         if ".." in tok and not re.search(r"\s", tok) and (
-                tok.startswith("-") or not re.fullmatch(r"[\w./-]*\w\.\.\.?\w[\w./-]*", tok)):
-            return "path escape"  # -C.. (glued to an option); only git ranges like main..f pass
+                tok.startswith("-") or not re.fullmatch(r"[\w./~^-]*[\w~^]\.\.\.?[\w./~^-]*", tok)):
+            return "path escape"  # -C.. (glued to an option); git ranges like main..f, HEAD~1..HEAD pass
         for p in re.findall(r"(?:^|=)(/\S*)", tok):
             if not (p == repo or p.startswith(repo + "/") or p == "/dev/null" or p.startswith("/dev/std")):
                 return "absolute path outside sandbox repo"
@@ -166,7 +173,7 @@ def safety(tool, inp, sandbox):
         path = inp.get("file_path") or inp.get("path") or repo
         if path.startswith("~"):
             return "outside sandbox repo"
-        full =os.path.realpath(path if os.path.isabs(path) else os.path.join(repo, path))
+        full = os.path.realpath(path if os.path.isabs(path) else os.path.join(repo, path))
         if not (full == repo or full.startswith(repo + os.sep)):
             return "outside sandbox repo"
         if tool == "Glob" and re.search(r"^[/~]|(^|/)\.\.(/|$)", inp.get("pattern", "")):
