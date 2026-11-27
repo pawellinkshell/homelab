@@ -473,6 +473,34 @@ class Bots(unittest.TestCase):
     def test_hard_rules_still_win(self):
         self.assertEqual(self.dec("cat ~/.ssh/id_ed25519", "homelab"), ("deny", "rule"))
 
+    def tool(self, tool, ti, bot=None, cwd=None, transcript=None):
+        ctx = self.bot_ctx(bot) if bot else {}
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ORCA_RUN_ID", None)
+            os.environ.pop("CEZ_RUN_ID", None)
+            return gate.decide_tool(tool, ti, use_jev=False, cwd=cwd or ctx.get("cwd"),
+                                    transcript=transcript or ctx.get("transcript"))[:2]
+
+    def test_bot_reads_its_own_skill_files(self):
+        # live 2026-11-27 (diagnosta, run 96b64d8a68e2): the .claude rule blocked the bot's own
+        # references/odpowiedz.md, so the skill could not follow its answer layout
+        own = "/home/dev/.orca/bots/diagnosta/.claude/skills/pve-pytanie/references/odpowiedz.md"
+        self.assertEqual(self.tool("Read", {"file_path": own}, "diagnosta"), ("allow", "path"))
+        self.assertEqual(self.tool("Grep", {"pattern": "x", "path": os.path.dirname(own)}, "diagnosta"),
+                         ("allow", "path"))
+        self.assertEqual(self.tool("Glob", {"pattern": "/home/dev/.orca/bots/diagnosta/.claude/skills/*/SKILL.md"},
+                                   "diagnosta"), ("allow", "path"))
+        other = "/home/dev/.orca/bots/homelab/.claude/skills/homelab-bramka/SKILL.md"
+        for ti, bot in (({"file_path": other}, "diagnosta"),                       # another bot's
+                        ({"file_path": own}, None),                                # not a bot
+                        ({"file_path": "/home/dev/.orca/bots/diagnosta/.claude/settings.json"}, "diagnosta"),
+                        ({"file_path": own.replace("references/", "../../../")}, "diagnosta"),
+                        ({"file_path": "/home/dev/.claude/.credentials.json"}, "diagnosta")):
+            self.assertEqual(self.tool("Read", ti, bot)[0], "deny", ti)
+        self.assertEqual(self.tool("Write", {"file_path": own, "content": "x"}, "diagnosta")[0], "deny")
+        self.assertEqual(self.tool("Read", {"file_path": own}, cwd="/home/dev/.orca/bots/diagnosta",
+                                   transcript="/home/dev/.claude/projects/-home-dev-x/s.jsonl")[0], "deny")
+
     def test_hook_passes_transcript(self):
         payload = dict(self.bot_ctx("homelab"), tool_name="Bash", tool_input={"command": self.DECIDE})
         payload["transcript_path"] = payload.pop("transcript")
