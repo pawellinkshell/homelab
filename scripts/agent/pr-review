@@ -47,7 +47,7 @@ A missing validator on main or a validator error only warns. PR_REVIEW_FORMA=non
 PR_REVIEW_FORMA=<file> runs another validator (tests).
 
 HOM-659 (Orca, migration from Cezar): PR_REVIEW_SILNIK=orca|cezar (else HOMELAB_SILNIK, default
-cezar until automerge reads Orca runs) picks the engine that runs the review. Orca runs come
+cezar until the cutover, HOM-662) picks the engine that runs the review. Orca runs come
 from the run registry (scripts/orca/rejestr.py: local in CT 104, HTTP from CT 103) and post the
 marker `orca-pr-review` (`orca-pr-review-b`); the run limit, the reviewed-SHA rule and the
 incremental review count Cezar and Orca runs of the PR together. A source that cannot be read
@@ -175,7 +175,9 @@ def cezar(method, path, body=None, allow_timeout=False):
 def cezar_runs():
     """Cezar's runs, tagged; an unreadable API only warns while Orca runs the reviews."""
     if SILNIK == "orca":
-        if not os.path.exists(CEZAR):
+        if not os.path.exists(CEZAR):  # e.g. CT 104 without the client: Cezar runs not counted
+            print("pr-review: warning: Cezar runs not read (no client %s); the run limit and the "
+                  "reviewed-SHA rule count Orca runs only" % CEZAR, file=sys.stderr)
             return []
         r = subprocess.run([CEZAR, "GET", "/runs"], capture_output=True, text=True)
         try:
@@ -488,8 +490,9 @@ def start(number, issue_file, owner_approved=False):
     else:
         run_id = json.loads(cezar("POST", "/runs", body))["id"]
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run_id[:8])
-    print("started %s run %s for PR #%d at %s (model %s, run %d of %d%s)"
-          % (SILNIK, run_id, number, pr["headRefOid"][:7], model, len(runs) + 1, MAX_RUNS,
+    # `started run <id>` is a contract: deploy/claude-usage/pr-powiadomienia parses it.
+    print("started run %s for PR #%d at %s (engine %s, model %s, run %d of %d%s)"
+          % (run_id, number, pr["headRefOid"][:7], SILNIK, model, len(runs) + 1, MAX_RUNS,
              ", incremental" if header else ""))
     return run_id
 

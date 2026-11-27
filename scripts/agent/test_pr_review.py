@@ -706,6 +706,30 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertEqual(ledger(self.tmp / "zdarzenia.jsonl"), [])
         self.assertIn("state=pending", (self.tmp / "statuses").read_text())
 
+    def start_line_pattern(self):
+        """The regex pr-powiadomienia uses on pr-review's output (review 7a631153, B1)."""
+        src = (PR_REVIEW.parents[2] / "deploy" / "claude-usage" / "pr-powiadomienia").read_text(encoding="utf-8")
+        import re
+        return re.search(r're\.search\(r"(started run [^"]+)", r\.stdout\)', src).group(1)
+
+    def test_start_line_parsed_by_pr_powiadomienia_both_engines(self):
+        import re
+        pattern = self.start_line_pattern()
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertIn("started run run1-0000 for PR #87 ", r.stdout)  # the fake id is not hex
+        (self.tmp / "posted.json").unlink()
+        self.orca()
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(re.search(pattern, r.stdout).group(1), ORCA_ID, r.stdout)
+
+    def test_orca_mode_without_cezar_client_warns(self):
+        self.orca()
+        self.env["PR_REVIEW_CEZAR"] = str(self.tmp / "no-client")
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Cezar runs not read (no client", r.stderr)
+
     def test_cezar_mode_survives_missing_registry(self):
         self.env.update({"ORCA_RUNS_DIR": str(self.tmp / "missing"),
                          "CEZAR_API_CONF": str(self.tmp / "missing.conf")})
