@@ -81,7 +81,9 @@ class Hook(unittest.TestCase):
                     "cp a .git/hooks/pre-commit", "cd \"/\"", "cd ..;ls", "cd ..&&cd ..&&ls",
                     "cd docs;cd ..;cd ..;ls", "cd docs/../..", "ls ..;", "cat ..|cat", "git -C/ status",
                     "git --git-dir=/x status", "grep -f/etc/x README.md", "cd $(echo x | tr x /)",
-                    "ls `echo .`", "git apply p.patch", "git update-index --add --cacheinfo 120000,a,l"):
+                    "ls `echo .`", "git apply p.patch", "git update-index --add --cacheinfo 120000,a,l",
+                    "cat <<EOF > x; cd; rm -rf homelab\nbody\nEOF",  # code on the <<EOF line runs
+                    "cat <<-EOF > x\nbody\n\tEOF\ncd /\nEOF"):  # <<- ends at the tab-indented line
             self.assertIsNotNone(hook.safety("Bash", {"command": cmd}, s), cmd)
         self.assertIsNotNone(hook.safety("Write", {"file_path": os.path.join(self.repo, ".git/config"),
                                                    "content": "[core]\nfsmonitor = id\n"}, s))

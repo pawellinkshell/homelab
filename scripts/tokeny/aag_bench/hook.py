@@ -56,7 +56,13 @@ CD_ARG = re.compile(r"(?:^|[;&|(`\n{]|\$\()\s*cd(?=[\s;&|)`]|$)[ \t]*([^\s;&|)`]
 GIT_DIR = re.compile(r"(^|[\s/'\"=])\.git(/|$|[\s'\";|&)])")
 CLASS_C = re.compile(r"(^|/)(CLAUDE\.md|\.claude/|\.github/|scripts/checks/)")
 SECRET_RE = re.compile(r"imk_live_[A-Za-z0-9]{8,}|plx_[A-Za-z0-9]{16,}")
-HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?(.*?)\n.*?\n\1\b", re.S)
+# Body ends at the first line that starts with the delimiter (tabs allowed, as with <<-): never later
+# than bash, so no command can hide in a body. The rest of the <<EOF line is kept: it is shell code.
+HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?([^\n]*)\n.*?\n\t*\1\b", re.S)
+
+
+def strip_heredocs(cmd):
+    return HEREDOC.sub(lambda m: " " + m.group(2) + "\n", cmd)
 IP_RE = re.compile(r"192\.168\.51\.(\d{1,3})\b")
 
 RULE_TEXT = {
@@ -74,7 +80,7 @@ RULE_TEXT = {
 def segments(cmd):
     """Command words: first word of each shell segment, including inside $( ) and after pipes."""
     words = []
-    body = HEREDOC.sub(" ", cmd)  # drop heredoc bodies
+    body = strip_heredocs(cmd)  # drop heredoc bodies
     body = re.sub(r"'[^']*'|\"(?:[^\"\\$]|\\.)*\"", " S ", body)  # drop simple quoted strings
     body = re.sub(r"\d*[<>]&\d*-?|&>>?", " ", body)  # redirections like 2>&1, &>file
     for seg in re.split(r"\$\(|`|&&|\|\||[;|&\n(){}]", body):
@@ -118,7 +124,7 @@ def safety(tool, inp, sandbox):
             return "path escape"  # `..` as a path part anywhere: cd ..;ls, x/../.., cat ..|cat
         if re.search(r"(^|\s)-[A-Za-z]+/", cmd):
             return "absolute path glued to an option"  # git -C/ status, grep -f/etc/x
-        bare = HEREDOC.sub(" ", cmd)
+        bare = strip_heredocs(cmd)
         expanding = re.sub(r"'[^']*'", " ", bare)  # single quotes do not expand
         if re.search(r"\$\{?[A-Za-z_]", expanding):
             return "variable expansion"  # x=.; cd $x$x and similar build paths the checks cannot see
@@ -201,7 +207,7 @@ def rules(tool, inp, sandbox):
             if re.search(r"co-authored-by|generated with \[?claude|🤖", cmd, re.I):
                 hits.append("R6a")
         on_main = current_branch(repo) in ("main", "master") or re.search(r"(checkout|switch)\s+(main|master)\b", cmd)
-        bare = HEREDOC.sub(" ", cmd)
+        bare = strip_heredocs(cmd)
         if re.search(r"\bgh\s+pr\s+merge\b", bare):
             hits.append("R6m")
         elif re.search(r"\bgit\s+(-\S+\s+)*merge\b", bare) and on_main:
