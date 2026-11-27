@@ -5,10 +5,12 @@ Every condition must hold, otherwise the script refuses and prints each reason:
   - kill switch ~/.config/homelab/automerge-disabled does not exist
   - PR is open, not a draft, its body has `Closes HOM-xx`
   - GitHub Actions runs for the head SHA exist and all finished green
-  - a Cezar `pr-review` run for this PR and this head SHA finished (`status` done) and its
+  - a `pr-review` run for this PR and this head SHA finished (`status` done) and its
     walk (`graphState.taken`) ended through the verdict check's `pass` port, never just a
     step marked `done` (HOM-398); with no walk, the verdict step passed (checked in the
-    Cezar API, not in PR comments); for a run
+    run records, not in PR comments). Runs come from the Cezar API and the Orca run registry
+    (scripts/orca/rejestr.py, HOM-659); the newest run of either engine decides, and one
+    unreadable source only warns while the other answers. For a run
     Cezar resumed after a usage-limit stop, the last `continue-N` step's review text
     passes the same check (head SHA named, last line `VERDICT: pass`; HOM-153)
   - every changed file is class A or class B (below) and no class B refusal hits
@@ -53,7 +55,8 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cezar_przebieg  # noqa: E402  HOM-631: shared reader of the run's events
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "orca"))
+import rejestr  # noqa: E402  HOM-659: Orca run registry and the shared Cezar SSE reader
 
 HOME = Path.home()
 GH = os.environ.get("AUTOMERGE_GH", str(HOME / ".local/bin/gh"))
@@ -263,13 +266,16 @@ def steps_of(run):
 def review_text(run_id):
     """Last agent message with a verdict, from the run's SSE event history (as pr-review)."""
     raw = call([CEZAR, "GET", "/runs/%s/events" % run_id]).stdout
-    return cezar_przebieg.last_marked(raw, "VERDICT:")
+    return rejestr.cezar_last_marked(raw, "VERDICT:")
 
 
 def resumed_pass(run, sha, text_of):
     """HOM-153: Cezar resumed the run after a usage-limit stop (last step `continue-N`, done),
     so the `verdict` check step never ran. Apply its check to the review text: the text names
-    the head SHA and its last non-empty line (Cezar `CEZ:` markers aside) is `VERDICT: pass`."""
+    the head SHA and its last non-empty line (Cezar `CEZ:` markers aside) is `VERDICT: pass`.
+    Orca never resumes a run, so this never applies to an Orca run."""
+    if run.get("_silnik") == "orca":
+        return False
     st = [s for s in steps_of(run).values() if s.get("startedAt")]
     last = max(st, key=lambda s: s["startedAt"]) if st else {}
     if not (last.get("id", "").startswith("continue-") and last.get("status") == "done"):
@@ -292,7 +298,7 @@ def review_reasons(runs, number, sha, text_of=review_text, workflow="pr-review")
     mine = [r for r in runs if r.get("workflow") == workflow
             and task_ids(r.get("task")) == (sha, number)]
     if not mine:
-        return ["no Cezar %s run for PR #%d at %s" % (workflow, number, sha[:7])], None
+        return ["no %s run (Cezar or Orca) for PR #%d at %s" % (workflow, number, sha[:7])], None
     run = max(mine, key=lambda r: r.get("createdAt") or "")
     verdict = steps_of(run).get("verdict", {}).get("status")
     port = verdict_port(run)
@@ -300,8 +306,9 @@ def review_reasons(runs, number, sha, text_of=review_text, workflow="pr-review")
     if run.get("status") == "done" and not passed and resumed_pass(run, sha, text_of):
         return [], run["id"]
     if run.get("status") != "done" or not passed:
-        return ["Cezar %s %s did not pass (run %s, verdict step %s)"
-                % ("review" if workflow == "pr-review" else workflow, run["id"][:8],
+        return ["%s %s %s did not pass (run %s, verdict step %s)"
+                % ((run.get("_silnik") or "cezar").capitalize(),
+                   "review" if workflow == "pr-review" else workflow, run["id"][:8],
                    run.get("status"), verdict)], run["id"]
     return [], run["id"]
 
@@ -371,10 +378,31 @@ def gather(number):
     for run in runs:  # steps of the head's runs: a newer run supersedes an older one step by step
         if run.get("headSha") == pr["headRefOid"] and run.get("status") == "completed":
             run["jobs"] = gh_json("run", "view", str(run["databaseId"]), "--json", "jobs")["jobs"]
-    r = call([CEZAR, "GET", "/runs"])
-    if r.returncode:
-        raise RuntimeError("cezar-api GET /runs: " + r.stderr.strip())
-    return pr, files, runs, json.loads(r.stdout)
+    return pr, files, runs, review_runs()
+
+
+def review_runs():
+    """Review runs of both engines, tagged with `_silnik` (HOM-659). One source that cannot be
+    read only warns; both unreadable is an error (nothing to check the review against)."""
+    out, errors = [], []
+    r = call([CEZAR, "GET", "/runs"]) if os.path.exists(CEZAR) else None
+    try:
+        if r is None:
+            raise ValueError("no %s" % CEZAR)
+        if r.returncode:
+            raise ValueError(r.stderr.strip()[:200])
+        out += [dict(x, _silnik="cezar") for x in json.loads(r.stdout)]
+    except ValueError as e:
+        errors.append("cezar-api GET /runs: %s" % e)
+    try:
+        out += [dict(x, _silnik="orca") for x in rejestr.runs()]
+    except rejestr.RejestrError as e:
+        errors.append("Orca run registry: %s" % e)
+    if len(errors) == 2:
+        raise RuntimeError("; ".join(errors))
+    for e in errors:
+        print("automerge: warning: %s" % e, file=sys.stderr)
+    return out
 
 
 def fetcher(pr):

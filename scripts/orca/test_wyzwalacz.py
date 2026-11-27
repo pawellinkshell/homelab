@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""Tests of scripts/orca/wyzwalacz and scripts/orca/automatyzacje (HOM-658).
+Run: python3 -m unittest scripts/orca/test_wyzwalacz.py
+
+Live sources (Linear, GitHub, registry, przebieg) are passed in as fakes; `automatyzacje` talks
+to a fake `orca` on ORCA_BIN that keeps the automations in a JSON file."""
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+
+def load(name):
+    loader = importlib.machinery.SourceFileLoader(name, os.path.join(HERE, name))
+    spec = importlib.util.spec_from_loader(name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+wz = load("wyzwalacz")
+au = load("automatyzacje")
+
+CFG = {"max_startow": 2, "max_prob": 2,
+       "linear-agent": {"zespol": "HOM", "etykieta": "agent", "od": "2026-11-27T00:00:00Z",
+                        "stany": ["triage", "backlog", "unstarted"]},
+       "pr-review": {"limit_recenzji": 5}}
+SHA = "a" * 40
+
+
+def issue(ident, created="2026-11-28T10:00:00Z", state="backlog", labels=("agent",)):
+    return {"identifier": ident, "createdAt": created, "state": {"type": state},
+            "labels": [{"name": n} for n in labels]}
+
+
+def pr(n, draft=False, body="Closes HOM-1", author="pawellinkshell", head=SHA, branch="x"):
+    return {"number": n, "isDraft": draft, "body": body, "author": {"login": author},
+            "headRefOid": head, "headRefName": branch}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["ORCA_WYZWALACZE_STAN"] = self.tmp.name
+        self.started = []
+
+    def tearDown(self):
+        os.environ.pop("ORCA_WYZWALACZE_STAN", None)
+        self.tmp.cleanup()
+
+    def fake_start(self, rc=3):
+        def start(workflow, *args):
+            self.started.append((workflow,) + args)
+            return ("%012d" % len(self.started) if rc in (0, 1, 3) else None), rc
+        return start
+
+
+class LinearAgent(Base):
+    def run_cycle(self, issues, rc=3, runs=()):
+        return wz.cykl("linear-agent", cfg=CFG, sources={"issues": lambda: issues,
+                                                         "runs": lambda: list(runs),
+                                                         "start": self.fake_start(rc)})
+
+    def test_issue_with_a_registry_run_is_not_started(self):
+        self.run_cycle([issue("HOM-701")], runs=[{"workflow": "homelab-pr", "issue": "HOM-701"}])
+        self.assertEqual(self.started, [])
+
+    def test_starts_new_labelled_issue_once(self):
+        lines = self.run_cycle([issue("HOM-700")])
+        self.assertEqual(self.started, [("homelab-pr", "--issue", "HOM-700")])
+        self.assertIn("run 000000000001", lines[0])
+        self.run_cycle([issue("HOM-700")])
+        self.assertEqual(len(self.started), 1, "ledger must block a second start")
+
+    def test_skips_old_started_and_unlabelled(self):
+        lines = self.run_cycle([issue("HOM-1", created="2026-11-20T00:00:00Z"),
+                                issue("HOM-2", state="started"),
+                                issue("HOM-3", labels=("Bug",))])
+        self.assertEqual(self.started, [])
+        self.assertEqual(lines, ["linear-agent: nothing to do"])
+
+    def test_bounded_starts_and_retries(self):
+        lines = self.run_cycle([issue("HOM-%d" % i) for i in (10, 11, 12)])
+        self.assertEqual(len(self.started), 2)
+        self.assertIn("1 more wait", lines[-1])
+        self.started.clear()
+        # a failed start (rc 2, no run) is retried once more, then never again
+        for _ in range(3):
+            self.run_cycle([issue("HOM-50")], rc=2)
+        self.assertEqual(len(self.started), 2)
+
+    def test_proba_starts_and_writes_nothing(self):
+        lines = wz.cykl("linear-agent", proba=True, cfg=CFG,
+                        sources={"issues": lambda: [issue("HOM-700")], "runs": lambda: [],
+                                 "start": self.fake_start()})
+        self.assertEqual(self.started, [])
+        self.assertIn("would start homelab-pr --issue HOM-700", lines[0])
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "linear-agent.json")))
+
+    def test_lock_held_means_no_work(self):
+        held = wz.Ledger("linear-agent")
+        self.assertTrue(held.acquire())
+        try:
+            lines = self.run_cycle([issue("HOM-700")])
+        finally:
+            held.release()
+        self.assertEqual(self.started, [])
+        self.assertIn("another cycle", lines[0])
+
+
+class PrReview(Base):
+    def run_cycle(self, prs, runs=(), state="SUCCESS", klasa="A"):
+        return wz.cykl("pr-review", cfg=CFG, sources={
+            "prs": lambda: prs, "runs": lambda: list(runs), "rollup": lambda sha: state,
+            "klasa": lambda n: klasa, "start": self.fake_start()})
+
+    def test_green_ready_pr_gets_one_review_per_head(self):
+        self.run_cycle([pr(5)])
+        self.assertEqual(self.started, [("pr-review", "--pr", "5")])
+        self.run_cycle([pr(5)])
+        self.assertEqual(len(self.started), 1)
+        self.run_cycle([pr(5, head="b" * 40)])
+        self.assertEqual(len(self.started), 2, "a new head gets a new review")
+
+    def test_tylko_limits_to_one_pr(self):
+        wz.cykl("pr-review", cfg=CFG, tylko="#12", sources={
+            "prs": lambda: [pr(11), pr(12), pr(121)], "runs": lambda: [],
+            "rollup": lambda sha: "SUCCESS", "klasa": lambda n: "A", "start": self.fake_start()})
+        self.assertEqual(self.started, [("pr-review", "--pr", "12")])
+
+    def test_skips_draft_renovate_red_and_no_issue(self):
+        self.run_cycle([pr(1, draft=True), pr(2, author="app/renovate"),
+                        pr(3, branch="renovate/x"), pr(4, body="no issue")])
+        self.run_cycle([pr(6)], state="PENDING")
+        self.run_cycle([pr(7)], state="FAILURE")
+        self.assertEqual(self.started, [])
+
+    def test_review_limit_goes_to_owner(self):
+        runs = [{"workflow": "pr-review", "pr": 8} for _ in range(5)]
+        lines = self.run_cycle([pr(8)], runs=runs)
+        self.assertEqual(self.started, [])
+        self.assertTrue(any("limit 5" in ln for ln in lines))
+
+    def test_class_b_second_review_after_pass_of_same_head(self):
+        self.run_cycle([pr(9)], klasa="B")
+        self.assertEqual(self.started, [("pr-review", "--pr", "9")])
+        ok = {"workflow": "pr-review", "pr": 9, "status": "done", "end": "ok",
+              "task": "PR: #9 x\nHead: %s\n" % SHA}
+        self.run_cycle([pr(9)], runs=[dict(ok, end="failed", status="failed")], klasa="B")
+        self.assertEqual(len(self.started), 1, "no second review after a failed first")
+        self.run_cycle([pr(9)], runs=[ok], klasa="A")
+        self.assertEqual(len(self.started), 1, "class A gets no second review")
+        self.run_cycle([pr(9)], runs=[ok], klasa="B")
+        self.assertEqual(self.started[-1], ("pr-review-b", "--pr", "9"))
+        self.run_cycle([pr(9)], runs=[ok], klasa="B")
+        self.assertEqual(len(self.started), 2)
+
+
+    def test_registry_run_of_head_blocks_first_review_with_empty_ledger(self):
+        manual = {"workflow": "pr-review", "pr": 20, "status": "running",
+                  "task": "Head: %s\n" % SHA}
+        self.run_cycle([pr(20)], runs=[manual])
+        self.assertEqual(self.started, [])
+
+    def test_registry_ok_review_leads_to_second_review_with_empty_ledger(self):
+        ok = {"workflow": "pr-review", "pr": 21, "status": "done", "end": "ok",
+              "task": "Head: %s\n" % SHA}
+        self.run_cycle([pr(21)], runs=[ok], klasa="B")
+        self.assertEqual(self.started, [("pr-review-b", "--pr", "21")])
+
+    def test_registry_second_review_of_head_blocks_it(self):
+        ok = {"workflow": "pr-review", "pr": 22, "status": "done", "end": "ok",
+              "task": "Head: %s\n" % SHA}
+        b = dict(ok, workflow="pr-review-b", status="running", end=None)
+        self.run_cycle([pr(22)], runs=[ok, b], klasa="B")
+        self.assertEqual(self.started, [])
+
+
+class AgentEval(Base):
+    def test_once_per_iso_week(self):
+        mon = dt.datetime(2026, 11, 30, 3, 30, tzinfo=dt.timezone.utc)
+        src = {"start": self.fake_start(), "runs": lambda: []}
+        wz.cykl("agent-eval", cfg=CFG, now=mon, sources=src)
+        wz.cykl("agent-eval", cfg=CFG, now=mon + dt.timedelta(days=2), sources=src)
+        self.assertEqual(len(self.started), 1)
+        self.assertEqual(self.started[0][:2], ("agent-eval", "--task"))
+        wz.cykl("agent-eval", cfg=CFG, now=mon + dt.timedelta(days=7), sources=src)
+        self.assertEqual(len(self.started), 2)
+
+    def test_registry_run_of_the_week_blocks_it(self):
+        mon = dt.datetime(2026, 11, 30, 3, 30, tzinfo=dt.timezone.utc)
+        run = {"workflow": "agent-eval", "task": "Cotygodniowy agent-eval 2026-W49 (…)"}
+        wz.cykl("agent-eval", cfg=CFG, now=mon, sources={"start": self.fake_start(),
+                                                       "runs": lambda: [run]})
+        self.assertEqual(self.started, [])
+
+
+class Main(Base):
+    def test_precheck_always_exits_1(self):
+        env = dict(os.environ, ORCA_WYZWALACZ_BEZ_SYNC="1", ORCA_BIN="/bin/false", GH_BIN="/bin/false")
+        p = subprocess.run([sys.executable, os.path.join(HERE, "wyzwalacz"), "cykl", "pr-review"],
+                           capture_output=True, text=True, env=env, cwd=ROOT)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("pr-review: ERROR", p.stdout)
+
+    def test_repo_config_is_valid(self):
+        cfg = wz.load_config()
+        self.assertIn("od", cfg["linear-agent"])
+        acfg, entries = au.load()
+        kinds = {e["rodzaj"] for e in entries}
+        self.assertEqual(kinds, set(wz.RODZAJE))
+        self.assertEqual(set(au.RODZAJE), set(wz.RODZAJE))
+        self.assertTrue(all(e["wlaczona"] is False for e in entries),
+                        "Orca triggers stay disabled until the cutover (HOM-662)")
+
+
+FAKE_ORCA = r'''#!/usr/bin/env python3
+import json, os, sys
+path = os.environ["FAKE_ORCA_STATE"]
+st = json.load(open(path))
+a = [x for x in sys.argv[1:] if x != "--json"]
+st["calls"].append(a)
+def opt(name, default=None):
+    for i, x in enumerate(a):
+        if x == name:
+            return a[i + 1]
+        if x.startswith(name + "="):
+            return x.split("=", 1)[1]
+    return default
+def fill(obj):
+    for k, f in (("name", "--name"), ("rrule", "--trigger"), ("prompt", "--prompt"),
+                 ("timezone", "--timezone"), ("extraAgentArgs", "--extra-agent-args")):
+        if opt(f) is not None:
+            obj[k] = opt(f)
+    if opt("--precheck") is not None:
+        obj["precheck"] = {"command": opt("--precheck"),
+                           "timeoutSeconds": int(opt("--precheck-timeout", 60))}
+    if opt("--missed-run-grace-minutes"):
+        obj["missedRunGraceMinutes"] = int(opt("--missed-run-grace-minutes"))
+    if "--enabled" in a: obj["enabled"] = True
+    if "--disabled" in a: obj["enabled"] = False
+    if opt("--workspace"):
+        obj["workspaceId"] = "repo::" + opt("--workspace")[len("path:"):]
+def done(obj):
+    json.dump(st, open(path, "w")); print(json.dumps({"ok": True, "result": obj})); sys.exit(0)
+if a[:2] == ["automations", "list"]:
+    done({"automations": st["automations"]})
+if a[:2] == ["automations", "create"]:
+    obj = {"id": "id-%d" % len(st["calls"])}; fill(obj); st["automations"].append(obj)
+    done({"automation": obj})
+if a[:2] == ["automations", "edit"]:
+    obj = [x for x in st["automations"] if x["id"] == a[2]][0]; fill(obj); done({"automation": obj})
+if a[:2] == ["automations", "remove"]:
+    st["automations"] = [x for x in st["automations"] if x["id"] != a[2]]; done({"removed": True})
+print("bad call"); sys.exit(2)
+'''
+
+
+class Apply(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.bin = os.path.join(self.tmp.name, "orca")
+        with open(self.bin, "w") as f:
+            f.write(FAKE_ORCA)
+        os.chmod(self.bin, 0o755)
+        self.state = os.path.join(self.tmp.name, "state.json")
+        self.write({"automations": [{"id": "x1", "name": "Daily review", "rrule": "0 9 * * *"},
+                                    {"id": "x2", "name": "homelab/stara", "rrule": "* * * * *"}],
+                    "calls": []})
+        os.environ.update(ORCA_BIN=self.bin, FAKE_ORCA_STATE=self.state)
+        os.environ.pop("ORCA_ENVIRONMENT", None)
+
+    def tearDown(self):
+        for k in ("ORCA_BIN", "FAKE_ORCA_STATE"):
+            os.environ.pop(k, None)
+        self.tmp.cleanup()
+
+    def write(self, st):
+        with open(self.state, "w") as f:
+            json.dump(st, f)
+
+    def read(self):
+        with open(self.state) as f:
+            return json.load(f)
+
+    def test_dry_run_changes_nothing(self):
+        self.assertEqual(au.main(["apply", "--dry-run"]), 3)
+        st = self.read()
+        self.assertEqual(len(st["automations"]), 2)
+        self.assertTrue(all(c[:2] == ["automations", "list"] for c in st["calls"]))
+
+    def test_apply_reconciles_only_managed(self):
+        self.assertEqual(au.main(["apply"]), 0)
+        names = sorted(a["name"] for a in self.read()["automations"])
+        self.assertIn("Daily review", names, "an unmanaged automation is never touched")
+        self.assertNotIn("homelab/stara", names, "a managed one the file dropped is removed")
+        cfg, entries = au.load()
+        for e in entries:
+            self.assertIn(e["nazwa"], names)
+        a = [x for x in self.read()["automations"] if x["name"] == "homelab/pr-review"][0]
+        self.assertEqual(a["precheck"]["command"], "python3 scripts/orca/wyzwalacz cykl pr-review")
+        self.assertFalse(a["enabled"])
+        self.assertEqual(a["extraAgentArgs"], "--model haiku")
+        # second apply: in sync, no write calls
+        before = len(self.read()["calls"])
+        self.assertEqual(au.main(["apply", "--dry-run"]), 0)
+        self.assertEqual(au.main(["apply"]), 0)
+        calls = self.read()["calls"][before:]
+        self.assertTrue(all(c[:2] == ["automations", "list"] for c in calls))
+
+    def test_drift_is_edited_back(self):
+        au.main(["apply"])
+        st = self.read()
+        for a in st["automations"]:
+            if a["name"] == "homelab/higiena":
+                a["rrule"], a["enabled"] = "0 1 * * *", True
+        self.write(st)
+        ops = au.plan([au.desired(*x) for x in [(au.load()[0], e) for e in au.load()[1]]],
+                      [au.actual(a) for a in self.read()["automations"]], "homelab/")
+        self.assertEqual([(o, n) for o, n, _ in ops], [("edit", "homelab/higiena")])
+        self.assertEqual(set(ops[0][2]["diff"]), {"rrule", "enabled"})
+        self.assertEqual(au.main(["apply"]), 0)
+        a = [x for x in self.read()["automations"] if x["name"] == "homelab/higiena"][0]
+        self.assertEqual((a["rrule"], a["enabled"]), ("20 6 * * *", False))
+
+    def test_bad_name_is_refused(self):
+        bad = os.path.join(self.tmp.name, "a.yaml")
+        with open(bad, "w") as f:
+            f.write("prefiks: homelab/\nrepo: /r\nautomatyzacje:\n"
+                    "  - {nazwa: obca, rodzaj: higiena, harmonogram: '* * * * *', wlaczona: false}\n")
+        with self.assertRaises(au.ConfigError):
+            au.load(bad)
+        with open(bad, "w") as f:
+            f.write("prefiks: homelab/\nrepo: /r\nautomatyzacje:\n"
+                    "  - {nazwa: homelab/x, rodzaj: 'higiena; rm', harmonogram: '* * * * *', "
+                    "wlaczona: false}\n")
+        with self.assertRaises(au.ConfigError):
+            au.load(bad)
+
+
+if __name__ == "__main__":
+    unittest.main()
