@@ -32,7 +32,7 @@ Why: `scripts/agent/kryteria-dowody` and the review count a criterion as met onl
 ## Where it runs and CI
 
 - The red commit is a local commit on the PR branch. Push only after step 5 is green: CI runs on the branch head, so the red commit never lands alone and never reaches `main` red. Don't push between step 4 and 5.
-- Repo tests are Linux-only. From the Windows laptop, run them in CT 104 (skill `homelab-z-laptopa` → `homelab-wysylka-ct104`); the SHAs stay the same after a `git bundle` move.
+- Repo tests are Linux-only. Outside CT 103/104 (e.g. the owner's Windows laptop), move the commits to CT 104 with a `git bundle` and run the tests there; a bundle keeps the SHAs, so the evidence line stays valid.
 - Never amend or rebase the red commit away after it is pushed: the evidence points at it.
 
 ## Output template
@@ -48,6 +48,6 @@ For a host-only criterion the first line is `A<n>: N/A: <reason>`; when blocked 
 
 **Example.** Criterion A2: „Zakładając plik z dowodem `test x czerwony @1234567 → zielony @7654321`, gdy uruchomię `kryteria-dowody`, wtedy A2 nie ma znaleziska.” →
 ```
-A2: test test_red_green_evidence czerwony @b0912bc → zielony @6dad873
+A2: test test_red_green_evidence czerwony @b0912bc → zielony @e48d037
 Status: gotowe
 ```
