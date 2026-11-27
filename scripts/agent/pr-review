@@ -39,6 +39,12 @@ and the PR body: open `[NIEJASNE` questions, acceptance criteria without an evid
 header as an `E: …` line; the reviewer grades them as rows E1..En (FAIL).
 PR_REVIEW_DOWODY=<file> runs another script, PR_REVIEW_DOWODY=none sends no E rows.
 
+HOM-681: every live decision card of .ai/okf/decisions (read from origin/main, like the matrix;
+not index.md, `status: deprecated` or `superseded_by` cards) goes into the task header as a
+`K: <card> | <description>` line, after the V lines; the reviewer grades the decisions the diff
+touches as rows K1..Kn and the rest as one row K0. PR_REVIEW_DECYZJE=<dir> reads another
+directory, PR_REVIEW_DECYZJE=none sends no K rows. Not for --drugi.
+
 HOM-645: before any run, scripts/checks/check_forma.py (with scripts/checks and scripts/agent
 taken from origin/main) checks the form of the PR: title, body (`Closes HOM-xx`, „Zmiany”,
 „Weryfikacja” with evidence per A<n>, „Delta karty”, `Klasa:`), commit messages. Findings →
@@ -81,6 +87,7 @@ TIMEOUT = int(os.environ.get("PR_REVIEW_TIMEOUT", "2400"))
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 DOWODY_FILE = "scripts/agent/kryteria-dowody"
+DECISIONS_DIR = ".ai/okf/decisions"
 SILNIK = os.environ.get("PR_REVIEW_SILNIK") or os.environ.get("HOMELAB_SILNIK") or "cezar"
 SECOND = False
 # HOM-659: the comment marker names the engine of the run; every reader accepts both.
@@ -244,6 +251,65 @@ def matrix_rows(files):
         print("pr-review: no matrix V rows: %s" % e, file=sys.stderr)
         return ""
     return "".join("V: %s | %s\n" % (tid, " ".join(row.split())) for tid, row in rows)
+
+
+def card_meta(text):
+    """Top-level `key: value` pairs of an OKF card's frontmatter (one-line values only)."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    meta = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        m = re.match(r"([A-Za-z_]+):\s*(.*)$", line)
+        if m:
+            meta[m.group(1)] = m.group(2).strip()
+    return meta
+
+
+def decision_rows():
+    """HOM-681: header lines `K: <card> | <description>` for every live decision card of
+    .ai/okf/decisions (index.md, `status: deprecated` and `superseded_by` cards skipped). The
+    cards come from origin/main (or PR_REVIEW_DECYZJE=<dir>) so a PR cannot weaken its own
+    oracle; an unreadable source only warns: no K rows."""
+    src = os.environ.get("PR_REVIEW_DECYZJE")
+    if src == "none":
+        return ""
+    try:
+        cards = {}
+        if src:
+            for name in sorted(os.listdir(src)):
+                if name.endswith(".md"):
+                    with open(os.path.join(src, name), encoding="utf-8") as f:
+                        cards[name] = f.read()
+        else:
+            subprocess.run(["git", "-C", ROOT, "fetch", "-q", "origin", "main"], capture_output=True,
+                           timeout=60)
+            ls = subprocess.run(["git", "-C", ROOT, "ls-tree", "--name-only", "origin/main",
+                                 DECISIONS_DIR + "/"], capture_output=True, text=True, timeout=30)
+            names = [os.path.basename(p) for p in ls.stdout.splitlines() if p.endswith(".md")]
+            if ls.returncode or not names:
+                raise RuntimeError("origin/main has no cards in %s" % DECISIONS_DIR)
+            for name in sorted(names):
+                r = subprocess.run(["git", "-C", ROOT, "show",
+                                    "origin/main:%s/%s" % (DECISIONS_DIR, name)],
+                                   capture_output=True, text=True, timeout=30)
+                if r.returncode:
+                    raise RuntimeError("cannot read %s from origin/main" % name)
+                cards[name] = r.stdout
+        out = []
+        for name, text in sorted(cards.items()):
+            meta = card_meta(text)
+            desc = " ".join(meta.get("description", "").split())
+            if (name == "index.md" or not desc or meta.get("status") == "deprecated"
+                    or meta.get("superseded_by")):
+                continue
+            out.append("K: %s | %s\n" % (name, desc))
+    except Exception as e:  # noqa: BLE001 - review still runs without K rows
+        print("pr-review: no K rows: %s" % e, file=sys.stderr)
+        return ""
+    return "".join(out)
 
 
 def evidence_rows(pr, issue_text):
@@ -469,6 +535,7 @@ def start(number, issue_file, owner_approved=False):
     second = WORKFLOW == SECOND_WORKFLOW
     header = incremental_header(runs[-1]) if runs and not second else ""
     vrows = "" if second else matrix_rows(pr.get("files"))
+    krows = "" if second else decision_rows()  # HOM-681
     erows = "" if second else evidence_rows(pr, issue_text)
     erows += "F: pass\n" if form_ok else ""  # HOM-645: R8 takes the validator's result
     # No previous head SHA → no trusted header → full review; the block would only mislead.
@@ -477,7 +544,7 @@ def start(number, issue_file, owner_approved=False):
         title = title.replace(" review ", " review B ", 1)
     title += " run %d" % (len(runs) + 1)
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
-    body = {"title": title, "task": build_task(pr, issue_text, incremental, header + vrows + erows), "workflow": WORKFLOW,
+    body = {"title": title, "task": build_task(pr, issue_text, incremental, header + vrows + krows + erows), "workflow": WORKFLOW,
             "runner": "claude"}
     model = SECOND_MODEL if second else review_model(pr.get("files"))
     body["model"] = model  # HOM-178: always pinned; the run's model applies to steps without one
