@@ -12,7 +12,9 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    evidence line `A<n>: …` (or `A1, A3: …`) in a section „Weryfikacja” of the PR body or
    the session report, holding a `command`/result in backticks, a commit SHA, or
    `N/A: <reason>` (a criterion that needs a host or a live run; `N/A` is
-   case-sensitive, so the Polish word „na” is no evidence).
+   case-sensitive, so the Polish word „na” is no evidence), or the test-first form
+   `test <name> czerwony @<sha1> → zielony @<sha2>` (HOM-682). A criterion written as
+   „Zakładając …, gdy …, wtedy …” is one bullet, so one A<n>.
 3. Card delta (OpenSpec): a PR that changes an OKF card (`.ai/okf/**.md`, not `index.md`)
    or a service card (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
    each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. Whether
@@ -49,6 +51,9 @@ MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
 EVID_LINE = re.compile(r"^\s*(?:[*+-]|\d+[.)])?\s*\**\s*(A\d+(?:\s*(?:,|i)\s*A\d+)*)\s*\**\s*[:.)–—-]\s*(.*)$")
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
 CODE = re.compile(r"`[^`\s][^`]*`")
+# HOM-682 test-first evidence: `test <name> czerwony @<sha1> → zielony @<sha2>`. After `@` an
+# abbreviated SHA may be all digits, which SHA above rejects.
+RED_GREEN = re.compile(r"\btest\s+\S+\s+czerwony\s+@[0-9a-f]{7,40}\s*(?:→|->)\s*zielony\s+@[0-9a-f]{7,40}\b")
 NA = re.compile(r"(?<![\w/])N/A(?![\w/])\s*[:(–—-]\s*\S.{2,}")  # case-sensitive: „na” is Polish
 
 
@@ -102,7 +107,7 @@ SAFE_PATH = re.compile(r"[A-Za-z0-9_./-]+")
 
 
 def has_evidence(text):
-    return bool(CODE.search(text) or SHA.search(text) or NA.search(text))
+    return bool(CODE.search(text) or SHA.search(text) or RED_GREEN.search(text) or NA.search(text))
 
 
 def evidenced(texts):
