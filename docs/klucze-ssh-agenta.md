@@ -31,6 +31,19 @@ grep -H ct103-homelab-agent /home/claude/.ssh/authorized_keys /root/.ssh/authori
 
 Pusty wynik na obu hostach = dobrze.
 
+## Laptop właściciela (WSL)
+
+Od 28.11 laptop właściciela uruchamia Claude Code i Codexa w WSL ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Ma **własne klucze**, a klucze CT 103 nie są kopiowane. Hosty widzą adres Wi-Fi laptopa `192.168.51.28` (rezerwacja `pawel`), bo WSL wychodzi przez NAT Windows. Poza domem klucze nie działają: przez tailnet hosty widzą adres routera podsieci.
+
+| Plik w WSL (`~pawel/.ssh/`) | Komentarz | Alias | Konto docelowe | Ograniczenia na hoście |
+|---|---|---|---|---|
+| `id_ed25519_pve_op` | `pve-op@laptop-wsl` | `pve-op` | `pve-agent` | jak CT 103, `from="192.168.51.28"`; adres także w `SSH_CALLERS` w `pve-op` |
+| `id_ed25519_hosts` | `claude@laptop-wsl-hosts` | `pve`, `asus` (pas 2) | `claude` | `command="claude-gate-check <host>"`, `from="192.168.51.28"` |
+| `id_ed25519_hosts_ask` | `claude@laptop-wsl-hosts-ask` | `pve-ask`, `asus-ask` (pas 3) | `claude` | `command="claude-gate-check <host> ask"`, `from="192.168.51.28"` |
+| `id_ed25519_ct101`, `_ct101_op`, `_ct109` | `claude@laptop-wsl-…` | `docker`, `docker-op`, `krytyczne` | `claude` | jak CT 103, `from="192.168.51.28"` (wpisuje agent) |
+
+Wpisy na hostach `pve` i ASUS dodaje właściciel. Ustawienia zarządzane z [`deploy/claude-code`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-code) leżą w WSL w `/etc/claude-code/managed-settings.json`, tak jak w CT 103.
+
 ## Kto używa `ssh docker` i `ssh krytyczne`
 
 | Grupa | Wywołujący | Co robi w CT 101 / CT 109 |
