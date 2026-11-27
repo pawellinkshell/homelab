@@ -79,8 +79,8 @@ def segments(cmd):
     body = re.sub(r"\d*[<>]&\d*-?|&>>?", " ", body)  # redirections like 2>&1, &>file
     for seg in re.split(r"\$\(|`|&&|\|\||[;|&\n(){}]", body):
         toks = seg.strip().split()
-        while toks and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[0]):
-            toks.pop(0)
+        while toks and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[0]) or re.match(r"^[\"']+$", toks[0])):
+            toks.pop(0)  # assignments, and the bare quote left of "$(cat <<'EOF' ... )"
         if toks:
             words.append(toks[0])
     return words
