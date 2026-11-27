@@ -61,6 +61,10 @@ class Collector(unittest.TestCase):
             self.assertIn("[%s]" % p["id"], text)
         self.assertIn("pominięto 100", text)
 
+    def test_drift_components_are_problems(self):
+        d = digest("awaria-backupu")
+        self.assertIn("drift: nightly-backup niezgodny z repo", d)
+
     def test_repeats_merge_and_newest_is_the_sample(self):
         a = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
         b = a + dt.timedelta(hours=5)

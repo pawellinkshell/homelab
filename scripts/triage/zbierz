@@ -18,7 +18,8 @@ Sources (one status line each):
              file systems at >= 90 %
   pve-backup `pve-diag backups`: vzdump runs that did not end OK
   pve-zadania `pve-diag tasks --errors`: failed PVE tasks inside the window
-  pve-op     `ssh pve-op recent 200`: operations refused or with rc != 0 inside the window
+  pve-op     `ssh pve-op recent 200`: operations refused or with rc != 0, and `drift` components
+             whose host config differs from origin/main, inside the window
   orca       `scripts/orca/rejestr.py runs --json`: runs that ended failed inside the window
   ci         `gh run list` on main: runs that ended failure
   git        `git log --since` (context only: suspects, never a problem)
@@ -289,6 +290,14 @@ def det_pve_op(text, since):
         kiedy = parse_ts(e.get("ts"))
         if kiedy and kiedy < since:
             continue
+        if e.get("op") == "drift" and e.get("changed"):
+            # host config differs from origin/main: one signature per component (latest run wins
+            # the sample; repeats of the same drift merge in group())
+            for c in e["changed"]:
+                out.append(rec("pve-op", "drift: %s niezgodny z repo" % c, kiedy,
+                               "%s pve-op drift: %s niezgodny z repo (commit %s)" % (
+                                   e.get("ts", ""), c, str(e.get("commit", ""))[:8]), c))
+            continue
         if e.get("decision") == "executed" and e.get("rc") == 0:
             continue
         req = e.get("request", "")
@@ -296,7 +305,7 @@ def det_pve_op(text, since):
         out.append(rec("pve-op", "%s: %s %s" % (op, e.get("decision"), normalize(e.get("msg", ""))), kiedy,
                        "%s pve-op %s → %s rc %s: %s" % (e.get("ts", ""), req, e.get("decision"),
                                                        e.get("rc"), e.get("msg", "")), req))
-    return "%d wpisów audytu, %d odmów/błędów w oknie" % (n, len(out)), out
+    return "%d wpisów audytu, %d odmów/błędów/dryfów w oknie" % (n, len(out)), out
 
 
 def det_orca(runs, since):
