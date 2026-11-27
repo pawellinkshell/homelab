@@ -19,7 +19,7 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
     - `pct`/`qm` tylko `exec` i `snapshot`, a w `diag` także `config` i `listsnapshot` (nigdy `destroy`, `rollback`, `delsnapshot`, `stop`, `set`);
     - żaden argument nie zawiera `..` ani nie zaczyna się od `/`. Wyjątek: ścieżki, które buduje sam kod (`/opt/<nazwa>` w `mkdir-app` po sprawdzeniu nazwy, klucz wyłączania ASUS-a).
 5. **Tryb, limit, blokada.** Tryb cienia jest domyślny. Limit zmian na dzień (100, od 2026-11-24; wcześniej 40, a do 2026-11-13 20). Jedna operacja zmieniająca naraz; kolejne wywołanie (zmiana albo odczyt z gitem: `*-diff`, `drift`, `can-i` komponentu lub stosu) czeka na blokadę do 90 s, a potem odmawia i podaje, co ją trzyma i od kiedy (HOM-641). Warunki wstępne (np. brak aktywnego przebiegu Cezara przed restartem `cezar`).
-6. **Dostęp.** Klucz tylko z `192.168.51.15` i `.16` (`from=`, `restrict`), konto `pve-agent` bez hasła, `sudo` tylko na `/usr/local/sbin/pve-op --ssh`.
+6. **Dostęp.** Klucz tylko z `192.168.51.15`, `.16` i z laptopa właściciela `.28` (`from=`, `restrict` i lista `SSH_CALLERS` w kodzie; laptop: [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)), konto `pve-agent` bez hasła, `sudo` tylko na `/usr/local/sbin/pve-op --ssh`.
 
 ## Operacje i model zagrożeń
 
