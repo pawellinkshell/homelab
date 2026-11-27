@@ -5,7 +5,7 @@ description: okf-agent-memory (pinned okf binary, MCP) is used; knowledge-compil
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-23T15:05:44Z}
+generated: {by: claude-code/homelab, at: 2026-11-27T15:00:00Z}
 sources:
   - {id: HOM-449, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-449"}
   - {id: HOM-452, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-452"}
@@ -23,3 +23,4 @@ Use okf-agent-memory's `okf` binary in CT 103 for search and the MCP server. Do 
 ## Consequences
 - `okf` v0.9.0+ reads OKF v0.3; `okf validate .ai` must stay at 0 warnings ([agent-memory](../agent-memory.md)).
 - Cards carry code evidence for changing facts: [claims-with-evidence](claims-with-evidence.md).
+- AAG grammar and upstream token claims were audited separately: [aag-okf-audit](aag-okf-audit.md).
