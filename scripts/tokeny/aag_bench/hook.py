@@ -89,7 +89,7 @@ def strip_heredocs(cmd):
 # A `#` at a word start outside quotes comments out the rest of the line; quotes inside it do not
 # count. Consumed in the same left-to-right pass as quoted strings, so `# '` cannot open a string
 # that hides the next lines.
-COMMENT = r"(?<![^\s;&|()])#[^\n]*"
+COMMENT = r"(?<![^\s;&|()])(?<!\\[\s;&|()])#[^\n]*"  # `a\ #` is one word: no comment
 
 
 def drop_single_quoted(text):
