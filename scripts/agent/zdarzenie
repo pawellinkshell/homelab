@@ -982,7 +982,7 @@ FACTORY_PATHS = ["/scripts/agent/", "/scripts/orca/", "/scripts/higiena/", "/scr
                  "/scripts/okf/", "/scripts/cezar/", "/.ai/", "/.agents/", "/.codex/",
                  "/AGENTS.md", "/deploy/claude-usage/", "/deploy/gh-runner/", "/deploy/langfuse/",
                  "/scripts/audyt/", "/deploy/homepage/audyt/"]  # audit pages built from OKF cards
-DOC_PATHS = ["/docs/", "/.ai/okf/*.md", "/.ai/cezar/services/", "README.md", "/mkdocs.yml"]
+DOC_PATHS = ["/docs/", "/.ai/okf/*.md", "/.ai/cezar/services/*/card.md", "README.md", "/mkdocs.yml"]
 _MATCHES = []
 
 
@@ -1038,8 +1038,8 @@ def git_commits(repo, start, end, ref="origin/main"):
     since = (start - dt.timedelta(days=1)).isoformat()
     until = (end + dt.timedelta(days=1)).isoformat()
     try:
-        r = subprocess.run(["git", "-C", repo, "log", "--first-parent", "--diff-merges=first-parent",
-                            "--no-renames", "--name-only", "--format=%x00%H %ct",
+        r = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", "log", "--first-parent",
+                            "--diff-merges=first-parent", "--no-renames", "--name-only", "--format=%x00%H %ct",
                             "--since=" + since, "--until=" + until, ref, "--"],
                            capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):

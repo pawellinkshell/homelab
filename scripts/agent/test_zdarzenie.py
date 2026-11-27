@@ -612,7 +612,7 @@ class TestKaizenRalph(Base):
 
     def test_split(self):
         self.assertEqual(self.kr(["docs/a.md", ".ai/okf/orca.md", "deploy/x/README.md",
-                                  ".ai/cezar/services/s.md"]),
+                                  ".ai/cezar/services/s/card.md"]),
                          {"kaizen": 0, "ralph": 0, "dokumentacja": 1, "ralph_pct": None})
         self.assertEqual(self.kr(["scripts/agent/zdarzenie"])["kaizen"], 1)
         self.assertEqual(self.kr(["CLAUDE.md"])["kaizen"], 1)                       # class C
@@ -622,6 +622,7 @@ class TestKaizenRalph(Base):
         self.assertEqual(self.kr(["scripts/orca/przebieg", ".ai/okf/orca.md"])["kaizen"], 1)
         self.assertEqual(self.kr(["deploy/homepage/config/services.yaml"])["ralph"], 1)
         self.assertEqual(self.kr(["deploy/homepage/audyt/fabryka.html"])["kaizen"], 1)
+        self.assertEqual(self.kr([".ai/cezar/services/s/serwis.yaml"])["kaizen"], 1)  # not a card
         # mixed: one product path makes it Ralph
         m = self.kr(["scripts/agent/zdarzenie", "deploy/homepage/x.py", "docs/a.md"])
         self.assertEqual((m["kaizen"], m["ralph"]), (0, 1))
@@ -666,13 +667,13 @@ class TestKaizenRalph(Base):
         self.commit(repo, "scripts/agent/y", "2026-11-17T10:00:00+01:00")    # W47: Kaizen
         self.commit(repo, "deploy/a/x", "2026-11-18T10:00:00+01:00")         # W47: Ralph
         self.commit(repo, "deploy/b/x", "2026-11-19T10:00:00+01:00")         # W47: Ralph
-        self.commit(repo, "docs/z.md", "2026-11-22T23:30:00+01:00")          # W47: docs
+        self.commit(repo, "docs/ż.md", "2026-11-22T23:30:00+01:00")          # W47: docs
         self.commit(repo, "deploy/a/x", "2026-11-23T00:30:00+01:00")         # W48
         self.git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
         _, start, end = zd.week_bounds("2026-W47")
         commits = zd.git_commits(repo, start, end)
         self.assertEqual(sorted(p for _, ps in commits for p in ps),
-                         ["deploy/a/x", "deploy/b/x", "docs/z.md", "scripts/agent/y"])
+                         ["deploy/a/x", "deploy/b/x", "docs/ż.md", "scripts/agent/y"])
         self.assertIsNone(zd.git_commits(os.path.join(self.tmp.name, "brak"), start, end))
         r = self.cli("metryki", "--tydzien", "2026-W47", "--koszty", "/nonexistent",
                      "--repo", repo)
