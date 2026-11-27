@@ -665,8 +665,8 @@ class TestKaizenRalph(Base):
         self.commit(repo, "scripts/agent/y", "2026-11-17T10:00:00+01:00")    # W47: Kaizen
         self.commit(repo, "deploy/a/x", "2026-11-18T10:00:00+01:00")         # W47: Ralph
         self.commit(repo, "deploy/b/x", "2026-11-19T10:00:00+01:00")         # W47: Ralph
-        self.commit(repo, "docs/z.md", "2026-11-23T23:30:00+01:00")          # W47: docs
-        self.commit(repo, "deploy/a/x", "2026-11-24T00:30:00+01:00")         # W48
+        self.commit(repo, "docs/z.md", "2026-11-22T23:30:00+01:00")          # W47: docs
+        self.commit(repo, "deploy/a/x", "2026-11-23T00:30:00+01:00")         # W48
         self.git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
         _, start, end = zd.week_bounds("2026-W47")
         commits = zd.git_commits(repo, start, end)
