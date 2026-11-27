@@ -270,6 +270,49 @@ class Sources(unittest.TestCase):
         self.assertEqual(blind, sorted(z.KLUCZOWE))
 
 
+class MoreSources(unittest.TestCase):
+    since = dt.datetime(2026, 11, 20, tzinfo=dt.timezone.utc)
+
+    def test_pve_op_limit_is_accepted_by_pve_op(self):
+        self.assertTrue(1 <= z.LIMIT_PVE_OP <= 999)
+
+    def test_orca_cap_is_marked_truncated(self):
+        runs = [{"status": "done", "createdAt": "2026-11-26T10:00:00Z"}] * z.LIMIT_ORCA
+        summary, out = z.det_orca(runs, self.since)
+        self.assertIn("UCIĘTE", summary)
+        self.assertEqual(out, [])
+
+    def test_can_i_answer_is_not_a_problem(self):
+        line = json.dumps({"ts": "2026-11-26T10:00:00+01:00", "request": "can-i deploy x", "op": "can-i",
+                           "decision": "checked", "rc": 0, "msg": "allowed"})
+        _, out = z.det_pve_op(line, self.since)
+        self.assertEqual(out, [])
+
+    def test_backup_outside_window_or_running_is_ignored(self):
+        text = "\n".join([
+            "2026-11-10 02:00  vzdump  -  root@pam  some old error  UPID:pve:1:vzdump::root@pam:",
+            "2026-11-26 02:00  vzdump  -  root@pam  running  UPID:pve:2:vzdump::root@pam:",
+            "2026-11-26 03:00  vzdump  -  root@pam  new error  UPID:pve:3:vzdump::root@pam:"])
+        _, out = z.det_pve_backup(text, self.since)
+        self.assertEqual([r["linia"].split(": ", 1)[1] for r in out], ["new error"])
+
+
+class DigestIntegrity(unittest.TestCase):
+    def run_file(self, sha):
+        import tempfile
+        f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+        json.dump({"graphState": {"outputs": {"collect": {"output": "...\nSKROT-SHA: %s\n" % sha}}}}, f)
+        f.close()
+        return f.name
+
+    def test_unchanged_digest_passes_and_edited_fails(self):
+        import hashlib
+        d = "digest\n"
+        good = self.run_file(hashlib.sha256(d.encode()).hexdigest())
+        self.assertEqual(t.skrot_nietkniety(d, good), "")
+        self.assertIn("changed after collect", t.skrot_nietkniety(d + "forged line\n", good))
+
+
 class Slots(unittest.TestCase):
     def test_slots(self):
         tz = dt.timezone(dt.timedelta(hours=1))

@@ -23,7 +23,7 @@ Report (`triage.json`):
    "brak_danych": ["<source>: <what could not be checked>"]}
 
 Usage:
-  scripts/triage/triage sprawdz --skrot DIGEST --wynik TRIAGE.json
+  scripts/triage/triage sprawdz --skrot DIGEST --wynik TRIAGE.json [--run-file $ORCA_RUN_FILE]
   scripts/triage/triage zglos --wynik TRIAGE.json [--tak]
   scripts/triage/triage cykl [--proba]
 Exit codes: 0 ok, 1 report invalid / run failed, 2 bad usage, 3 registry or Linear error.
@@ -132,6 +132,21 @@ def kanon(wynik):
     """sha256 of the canonical JSON: `sprawdz` prints it, `cykl` files only a report with it."""
     text = json.dumps(wynik, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def skrot_nietkniety(skrot, run_file):
+    """Error text when the digest differs from what `collect` hashed (SKROT-SHA), else ''."""
+    try:
+        run = json.load(open(run_file, encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return "cannot read the run file %s: %s" % (run_file, e)
+    out = str((((run.get("graphState") or {}).get("outputs") or {}).get("collect") or {}).get("output") or "")
+    hits = re.findall(r"^SKROT-SHA: ([0-9a-f]{64})$", out, re.M)
+    if not hits:
+        return "no SKROT-SHA in the collect step's output"
+    if hashlib.sha256(skrot.encode("utf-8")).hexdigest() != hits[-1]:
+        return "the digest was changed after collect (SKROT-SHA differs)"
+    return ""
 
 
 def sha_sprawdzonego(run):
@@ -305,6 +320,7 @@ def main(argv=None):
     s = sub.add_parser("sprawdz")
     s.add_argument("--skrot", required=True)
     s.add_argument("--wynik", required=True)
+    s.add_argument("--run-file", help="workflow run file: the digest must match collect's SKROT-SHA")
     s = sub.add_parser("zglos")
     s.add_argument("--wynik", required=True)
     s.add_argument("--tak", action="store_true")
@@ -320,7 +336,11 @@ def main(argv=None):
         return 1
     if a.cmd == "zglos":
         return zglos(wynik, a.tak)
-    errors = sprawdz(open(a.skrot, encoding="utf-8").read(), wynik)
+    skrot = open(a.skrot, encoding="utf-8").read()
+    errors = sprawdz(skrot, wynik)
+    if a.run_file:
+        zmiana = skrot_nietkniety(skrot, a.run_file)
+        errors = ([zmiana] if zmiana else []) + errors
     for e in errors:
         print("FAIL " + e)
     if not errors:

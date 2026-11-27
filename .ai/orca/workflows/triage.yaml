@@ -13,7 +13,8 @@ nodes:
     type: check
     command: |
       gd="$(git rev-parse --git-dir)"
-      python3 -I scripts/triage/zbierz > "$gd/triage-skrot.md" && cat "$gd/triage-skrot.md"
+      python3 -I scripts/triage/zbierz > "$gd/triage-skrot.md" && cat "$gd/triage-skrot.md" &&
+      echo "SKROT-SHA: $(sha256sum < "$gd/triage-skrot.md" | cut -c1-64)"
   - id: triage
     name: Triage (root cause + area)
     type: agent
@@ -43,6 +44,7 @@ nodes:
          as partly checked; never guess what they would show.
       Write the JSON to `"$(git rev-parse --git-dir)/triage.json"` with a Bash heredoc (Write
       and Edit are denied under .git), format in the header of `scripts/triage/triage`.
+      Do not change triage-skrot.md: the check compares its hash with the one collect printed.
       If `"$(git rev-parse --git-dir)/triage-bledy.txt"` exists, the check rejected your last
       report: fix exactly those errors.
       Answer: the ranked list in Polish (one line each: rank, waga, tytul, obszar), then a line
@@ -55,7 +57,7 @@ nodes:
     command: |
       gd="$(git rev-parse --git-dir)"
       [ -z "$(git status --porcelain)" ] || { echo "The analyst changed repo files."; exit 1; }
-      python3 -I scripts/triage/triage sprawdz --skrot "$gd/triage-skrot.md" --wynik "$gd/triage.json" > "$gd/triage-bledy.txt"
+      python3 -I scripts/triage/triage sprawdz --skrot "$gd/triage-skrot.md" --wynik "$gd/triage.json" --run-file "$ORCA_RUN_FILE" > "$gd/triage-bledy.txt"
       rc=$?; cat "$gd/triage-bledy.txt"; [ $rc -eq 0 ] && rm -f "$gd/triage-bledy.txt"; exit $rc
   - id: rounds
     name: Report fix rounds

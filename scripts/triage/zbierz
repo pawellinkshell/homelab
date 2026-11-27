@@ -32,7 +32,7 @@ Usage:
     --stan FILE    previous fingerprints (default ~/.local/state/homelab/triage-stan.json):
                    marks each problem `nowy` or `trwa`, then saves the current set.
     --bez-stanu    do not read or write the state (manual runs from a session).
-Capped sources (pve-zadania, pve-op, ci) say `UCIĘTE` in their status line when the cap was hit
+Capped sources (pve-zadania, pve-op, orca, ci) say `UCIĘTE` in their status line when the cap was hit
 and the oldest record returned is still inside the window. In live mode an unreadable key
 source (KLUCZOWE) is also a problem of source `zrodla`, so a blind run never ends empty.
 Exit codes: 0 digest printed (also with unavailable sources), 2 bad usage.
@@ -63,7 +63,8 @@ DIGEST_MAX = 12000        # characters; over it samples shrink, then git lines g
 GIT_MAX = 30
 FS_LIMIT = 90.0
 LIMIT_ZADANIA = 300       # pve-diag tasks --errors --limit
-LIMIT_PVE_OP = 5000       # ssh pve-op recent N (audit lines)
+LIMIT_PVE_OP = 999        # ssh pve-op recent N (audit lines; pve-op allows 1..999)
+LIMIT_ORCA = 1000         # rejestr.py runs --limit (newest first, all statuses)
 LIMIT_CI = 300            # gh run list -L
 CI_ZLE = ("failure", "timed_out", "startup_failure")
 KLUCZOWE = ("gatus", "metryki", "pve-backup", "pve-zadania", "orca", "ci")   # unreadable = a problem
@@ -186,7 +187,7 @@ class Reader:
         if self.fixture:
             return json.loads(self._file("orca.json"))
         out = run([sys.executable, "-I", os.path.join(ROOT, "scripts/orca/rejestr.py"),
-                   "runs", "--json", "--limit", "200"])
+                   "runs", "--json", "--limit", str(LIMIT_ORCA)])
         return json.loads(out)
 
     def ci(self):
@@ -272,15 +273,15 @@ def det_pve_backup(text, since):
             detail = line.strip()
     for (start, typ, gosc, kto, wynik, upid), line in _pve_rows(text):
         total += 1
-        if wynik.strip() == "OK":
-            continue
         kiedy = parse_ts(start)
+        if wynik.strip() in ("OK", "", "running") or (kiedy and kiedy < since):
+            continue   # success, still running, or a night outside the window
         sample = "%s %s %s: %s" % (start, typ, gosc, wynik)
         out.append(rec("pve-backup", "%s %s: %s" % (typ, gosc, normalize(wynik)), kiedy, sample, "backup"))
     if out and detail:   # the full error of the newest failed run, as its own evidence line
         newest = max(out, key=lambda r: r["kiedy"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc))
         newest["szczegol"] = detail
-    return "%d ostatnich vzdump, %d nieudanych" % (total, len(out)), out
+    return "%d ostatnich vzdump, %d nieudanych w oknie" % (total, len(out)), out
 
 
 def det_pve_zadania(text, since):
@@ -318,8 +319,8 @@ def det_pve_op(text, since):
                                "%s pve-op drift: %s niezgodny z repo (commit %s)" % (
                                    e.get("ts", ""), c, str(e.get("commit", ""))[:8]), c))
             continue
-        if e.get("decision") == "executed" and e.get("rc") == 0:
-            continue
+        if e.get("rc") == 0 and e.get("decision") in ("executed", "checked"):
+            continue   # done, or a can-i answer
         req = e.get("request", "")
         op = " ".join(req.split()[:2])
         out.append(rec("pve-op", "%s: %s %s" % (op, e.get("decision"), normalize(e.get("msg", ""))), kiedy,
@@ -330,9 +331,11 @@ def det_pve_op(text, since):
 
 
 def det_orca(runs, since):
-    out = []
+    out, oldest = [], None
     for r in runs or []:
         kiedy = parse_ts(r.get("updatedAt") or r.get("createdAt"))
+        if kiedy and (oldest is None or kiedy < oldest):
+            oldest = kiedy
         if r.get("status") != "failed" or (kiedy and kiedy < since):
             continue
         wf = r.get("workflow", "?")
@@ -341,7 +344,8 @@ def det_orca(runs, since):
         out.append(rec("orca", "%s: %s" % (wf, normalize(str(last))), kiedy,
                        "%s orca %s %s failed (%s) %s" % (r.get("createdAt", ""), r.get("id", ""), wf, last,
                                                          (r.get("title") or "")[:80]), wf))
-    return "%d nieudanych przebiegów w oknie" % len(out), out
+    return "%d nieudanych przebiegów w oknie%s" % (
+        len(out), uciete(len(runs or []), LIMIT_ORCA, oldest, since)), out
 
 
 def det_ci(runs, since):
