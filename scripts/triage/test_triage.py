@@ -312,6 +312,46 @@ class MoreSources(unittest.TestCase):
         self.assertIn("UCIĘTE", summary)
 
 
+    def test_gatus_short_history_is_marked_truncated(self):
+        # a full page of green results that starts after the window start: part of 72 h unseen
+        res = [{"success": True, "errors": [], "timestamp": "2026-11-26T10:%02d:00Z" % (i % 60)}
+               for i in range(z.GATUS_PAGE)]
+        summary, out = z.det_gatus([{"group": "G", "name": "N", "results": res}], self.since)
+        self.assertEqual(out, [])
+        self.assertIn("UCIĘTE", summary)
+        # a heartbeat with few results is complete, not truncated
+        summary, _ = z.det_gatus([{"group": "G", "name": "H", "results": res[:2]}], self.since)
+        self.assertNotIn("UCIĘTE", summary)
+
+    def test_unreadable_rows_are_counted(self):
+        summary, _ = z.det_pve_backup("2026-11-26 02:00 garbage without upid", self.since)
+        self.assertIn("pominięto 1", summary)
+        summary, _ = z.det_pve_op('not json\n{"ts": "2026-11-26T10:00:00+01:00", "rc": 0, "decision": "executed"}', self.since)
+        self.assertIn("pominięto 1", summary)
+
+    def test_backup_keeps_per_guest_errors(self):
+        text = "\n".join([
+            "2026-11-26 02:00  vzdump  -  root@pam  job errors  UPID:pve:3:vzdump::root@pam:",
+            "  ERROR: Backup of VM 105 failed - unable to open file",
+            "  TASK ERROR: job errors"])
+        _, out = z.det_pve_backup(text, self.since)
+        self.assertIn("ERROR: Backup of VM 105 failed", out[0]["szczegol"])
+
+    def test_short_commit_hashes_merge(self):
+        self.assertEqual(z.normalize("fix a1b2c3d broke"), z.normalize("fix f9e8d7c broke"))
+        self.assertIn("facade", z.normalize("facade error"))   # a word without digits stays
+
+    def test_every_source_has_a_coverage_contract(self):
+        import inspect
+        self.assertEqual(set(z.POKRYCIE), set(z.SOURCES))
+        for src, (kind, cap) in z.POKRYCIE.items():
+            self.assertIn(kind, ("window+cap", "snapshot", "context"))
+            if kind == "window+cap":
+                self.assertIsInstance(getattr(z, cap), int, src)
+                det = z.DETECTORS[src][1]
+                self.assertIn("UCIĘTE" if src == "gatus" else "uciete(", inspect.getsource(det), src)
+
+
 class DigestIntegrity(unittest.TestCase):
     def run_file(self, sha):
         import tempfile

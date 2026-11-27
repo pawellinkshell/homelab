@@ -11,19 +11,23 @@ merged, never removed; the size cap trims samples and the git log, never signatu
 how much it cut. A source that cannot be read is printed as `niedostępne: <reason>`, never
 silently skipped, so the report can say what it could not see.
 
-Sources (one status line each):
-  gatus      GET <GATUS_URL>/api/v1/endpoints/statuses: failed results inside the window, also of
-             endpoints that recovered since (the sample says `teraz OK` or `nadal czerwony`)
-  metryki    GET <METRYKI_URL>/zdrowie: not 200 or stats older than 60 s
-  glances    GET <GLANCES_URL>/api/4/fs (basic auth, password file ~/.config/homelab/glances):
-             file systems at >= 90 %
-  pve-backup `pve-diag backups`: vzdump runs that did not end OK
-  pve-zadania `pve-diag tasks --errors`: failed PVE tasks inside the window
-  pve-op     `ssh pve-op recent 200`: operations refused or with rc != 0, and `drift` components
-             whose host config differs from origin/main, inside the window
-  orca       `scripts/orca/rejestr.py runs --json`: runs that ended failed inside the window
-  ci         `gh run list` on main: runs that ended failure, timed_out or startup_failure
-  git        `git log --since` (context only: suspects, never a problem)
+Sources (one status line each) and their coverage contract (POKRYCIE, checked by a test):
+  source      kind          cap constant   what is a problem / truncation signal
+  gatus       window+cap    GATUS_PAGE     failed results in the window, also of endpoints that
+                                           recovered (`teraz OK` / `nadal czerwony`); Gatus keeps
+                                           GATUS_PAGE results per endpoint → `UCIĘTE` with the
+                                           real coverage start when that hides part of the window
+  metryki     snapshot      -              /zdrowie now: not 200 or stats older than 60 s
+  glances     snapshot      -              /api/4/fs now: file systems >= 90 % (optional password)
+  pve-backup  window+cap    LIMIT_BACKUP   vzdump runs in the window not OK (+ TASK ERROR and
+                                           per-guest ERROR lines of the newest failed run)
+  pve-zadania window+cap    LIMIT_ZADANIA  failed PVE tasks in the window (vzdump is pve-backup's)
+  pve-op      window+cap    LIMIT_PVE_OP   refused or rc != 0 ops, `drift` components
+  orca        window+cap    LIMIT_ORCA     runs that ended failed
+  ci          window+cap    LIMIT_CI       main runs: failure, timed_out, startup_failure
+  git         context       GIT_MAX        `git log --since`: suspects, never a problem
+Snapshot sources say nothing about the past 72 h. Every line parser counts the rows it could
+not read and prints `pominięto N nieczytelnych` in the status line.
 
 Usage:
   scripts/triage/zbierz [--okno-h 72] [--fixture DIR] [--stan FILE | --bez-stanu] [--json]
@@ -67,9 +71,18 @@ LIMIT_ZADANIA = 300       # pve-diag tasks --errors --limit
 LIMIT_PVE_OP = 999        # ssh pve-op recent N (audit lines; pve-op allows 1..999)
 LIMIT_ORCA = 1000         # rejestr.py runs --limit (newest first, all statuses)
 LIMIT_BACKUP = 100        # pve-diag backups --limit (vzdump runs, newest first)
+GATUS_PAGE = 100          # results per endpoint: Gatus keeps (and serves) at most 100
+BACKUP_DETAIL_MAX = 20    # per-guest ERROR lines kept from the newest failed vzdump
 LIMIT_CI = 300            # gh run list -L
 CI_ZLE = ("failure", "timed_out", "startup_failure")
 KLUCZOWE = ("gatus", "metryki", "pve-backup", "pve-zadania", "orca", "ci")   # unreadable = a problem
+POKRYCIE = {   # source -> (kind, cap constant name or None); see the module docstring
+    "gatus": ("window+cap", "GATUS_PAGE"), "metryki": ("snapshot", None),
+    "glances": ("snapshot", None), "pve-backup": ("window+cap", "LIMIT_BACKUP"),
+    "pve-zadania": ("window+cap", "LIMIT_ZADANIA"), "pve-op": ("window+cap", "LIMIT_PVE_OP"),
+    "orca": ("window+cap", "LIMIT_ORCA"), "ci": ("window+cap", "LIMIT_CI"),
+    "git": ("context", "GIT_MAX"),
+}
 SOURCES = ("gatus", "metryki", "glances", "pve-backup", "pve-zadania", "pve-op", "orca", "ci", "git")
 
 
@@ -100,7 +113,7 @@ def parse_ts(s):
 def normalize(msg):
     """Message → signature text: numbers, hex ids and UPIDs become '#' so repeats merge."""
     m = re.sub(r"UPID:\S+", "UPID", msg or "")
-    m = re.sub(r"\b[0-9a-f]{8,}\b", "#", m)
+    m = re.sub(r"\b(?=[0-9a-f]*\d)[0-9a-f]{7,}\b", "#", m)
     m = re.sub(r"\d+", "#", m)
     return re.sub(r"\s+", " ", m).strip()[:160]
 
@@ -150,7 +163,7 @@ class Reader:
     def gatus(self):
         if self.fixture:
             return json.loads(self._file("gatus.json"))
-        code, d = http_json(GATUS_URL + "/api/v1/endpoints/statuses")
+        code, d = http_json(GATUS_URL + "/api/v1/endpoints/statuses?page=1&pageSize=%d" % GATUS_PAGE)
         if code != 200 or d is None:
             raise Niedostepne("HTTP %s" % code)
         return d
@@ -223,12 +236,15 @@ def rec(zrodlo, sygnatura, kiedy, linia, obiekt=""):
 
 def det_gatus(d, since):
     """Every failed result inside the window, also of endpoints that recovered since (flapping)."""
-    out, red_now = [], 0
+    out, red_now, short = [], 0, []
     for e in d or []:
         res = e.get("results") or []
         name = "%s / %s" % (e.get("group", ""), e.get("name", ""))
         if res and not res[-1].get("success"):
             red_now += 1
+        first = parse_ts(res[0].get("timestamp")) if res else None
+        if len(res) >= GATUS_PAGE and first and first > since:
+            short.append(first)   # history cut by Gatus storage: part of the window unseen
         for r in res:
             kiedy = parse_ts(r.get("timestamp"))
             if r.get("success") or (kiedy and kiedy < since):
@@ -238,8 +254,13 @@ def det_gatus(d, since):
             out.append(rec("gatus", "%s: %s" % (name, normalize(err)), kiedy,
                            "%s: %s (%s)" % (name, err, stan), e.get("group", "")))
     flap = len({r["sygnatura"] for r in out})
-    return "%d endpointów, %d czerwonych teraz, %d sygnatur błędów w oknie" % (
-        len(d or []), red_now, flap), out
+    trunc = ""
+    if short:
+        trunc = "; UCIĘTE: %d endpointów ma historię krótszą niż okno (pokrycie od %s, u najkrótszego od %s)" % (
+            len(short), min(short).astimezone().strftime("%Y-%m-%d %H:%M"),
+            max(short).astimezone().strftime("%Y-%m-%d %H:%M"))
+    return "%d endpointów, %d czerwonych teraz, %d sygnatur błędów w oknie%s" % (
+        len(d or []), red_now, flap, trunc), out
 
 
 def det_metryki(resp, since):
@@ -264,20 +285,28 @@ def det_glances(d, since):
 ROW = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*?)\s+(UPID:\S+)\s*$")
 
 
-def _pve_rows(text):
+DATE_LINE = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d\b")
+
+
+def _pve_rows(text, skipped):
+    """Rows of a pve-diag task table; a dated line that does not parse is counted in `skipped`."""
     for line in text.splitlines():
         m = ROW.match(line.strip())
         if m:
             yield m.groups(), line.strip()
+        elif DATE_LINE.match(line.strip()):
+            skipped.append(line.strip())
+
+
+def pominiete(skipped):
+    return "; pominięto %d nieczytelnych" % len(skipped) if skipped else ""
 
 
 def det_pve_backup(text, since):
-    out, total, oldest = [], 0, None
-    detail = ""
-    for line in text.splitlines():
-        if line.strip().startswith("TASK ERROR:"):
-            detail = line.strip()
-    for (start, typ, gosc, kto, wynik, upid), line in _pve_rows(text):
+    out, total, oldest, skipped = [], 0, None, []
+    detail = [l.strip() for l in text.splitlines()
+              if l.strip().startswith(("TASK ERROR:", "ERROR:"))][:BACKUP_DETAIL_MAX]
+    for (start, typ, gosc, kto, wynik, upid), line in _pve_rows(text, skipped):
         total += 1
         kiedy = parse_ts(start)
         if kiedy and (oldest is None or kiedy < oldest):
@@ -288,14 +317,14 @@ def det_pve_backup(text, since):
         out.append(rec("pve-backup", "%s %s: %s" % (typ, gosc, normalize(wynik)), kiedy, sample, "backup"))
     if out and detail:   # the full error of the newest failed run, as its own evidence line
         newest = max(out, key=lambda r: r["kiedy"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc))
-        newest["szczegol"] = detail
-    return "%d ostatnich vzdump, %d nieudanych w oknie%s" % (
-        total, len(out), uciete(total, LIMIT_BACKUP, oldest, since)), out
+        newest["szczegol"] = "\n".join(detail)
+    return "%d ostatnich vzdump, %d nieudanych w oknie%s%s" % (
+        total, len(out), uciete(total, LIMIT_BACKUP, oldest, since), pominiete(skipped)), out
 
 
 def det_pve_zadania(text, since):
-    out, n, oldest = [], 0, None
-    for (start, typ, gosc, kto, wynik, upid), line in _pve_rows(text):
+    out, n, oldest, skipped = [], 0, None, []
+    for (start, typ, gosc, kto, wynik, upid), line in _pve_rows(text, skipped):
         kiedy = parse_ts(start)
         n += 1
         if kiedy and (oldest is None or kiedy < oldest):
@@ -304,15 +333,22 @@ def det_pve_zadania(text, since):
             continue   # vzdump is pve-backup's; old tasks are outside the window
         out.append(rec("pve-zadania", "%s %s: %s" % (typ, gosc, normalize(wynik)), kiedy,
                        "%s %s %s: %s" % (start, typ, gosc, wynik), gosc))
-    return "%d błędów zadań w oknie (bez vzdump)%s" % (len(out), uciete(n, LIMIT_ZADANIA, oldest, since)), out
+    return "%d błędów zadań w oknie (bez vzdump)%s%s" % (
+        len(out), uciete(n, LIMIT_ZADANIA, oldest, since), pominiete(skipped)), out
 
 
 def det_pve_op(text, since):
-    out, n, oldest = [], 0, None
+    out, n, oldest, skipped = [], 0, None, []
     for line in text.splitlines():
+        if not line.strip():
+            continue
         try:
             e = json.loads(line)
         except ValueError:
+            skipped.append(line)
+            continue
+        if not isinstance(e, dict):
+            skipped.append(line)
             continue
         n += 1
         kiedy = parse_ts(e.get("ts"))
@@ -335,8 +371,8 @@ def det_pve_op(text, since):
         out.append(rec("pve-op", "%s: %s %s" % (op, e.get("decision"), normalize(e.get("msg", ""))), kiedy,
                        "%s pve-op %s → %s rc %s: %s" % (e.get("ts", ""), req, e.get("decision"),
                                                        e.get("rc"), e.get("msg", "")), req))
-    return "%d wpisów audytu, %d odmów/błędów/dryfów w oknie%s" % (
-        n, len(out), uciete(n, LIMIT_PVE_OP, oldest, since)), out
+    return "%d wpisów audytu, %d odmów/błędów/dryfów w oknie%s%s" % (
+        n, len(out), uciete(n, LIMIT_PVE_OP, oldest, since), pominiete(skipped)), out
 
 
 def det_orca(runs, since):
@@ -422,8 +458,7 @@ def render(meta, status, problems, git_lines, sample_max=SAMPLE_MAX, git_max=GIT
             p["sygnatura"]))
         sample = p["probka"]
         out.append("  > " + (sample if len(sample) <= sample_max else sample[:sample_max] + " …"))
-        if p.get("szczegol"):
-            d = p["szczegol"]
+        for d in (p.get("szczegol") or "").splitlines():
             out.append("  > " + (d if len(d) <= sample_max else d[:sample_max] + " …"))
     out += ["", "## Zmiany w repo w oknie (kontekst, nie problemy)"]
     shown = git_lines[:git_max]
