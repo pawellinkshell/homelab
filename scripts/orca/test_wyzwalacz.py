@@ -207,10 +207,11 @@ class Delegated(Base):
     """higiena and linear-triaz hand the cycle to their own script (HOM-677)."""
 
     def test_linear_triaz_runs_triaz_cykl(self):
-        calls = []
+        calls, envs = [], []
 
-        def sh(cmd, cwd=None, timeout=None):
+        def sh(cmd, cwd=None, env=None, timeout=None):
             calls.append((cmd, cwd, timeout))
+            envs.append(env)
             return 0, "Run abc started: 2 to judge, 1 certain.\n"
 
         for proba in (False, True):
@@ -222,6 +223,25 @@ class Delegated(Base):
         self.assertTrue(all(cwd == ROOT and timeout < 600 for _, cwd, timeout in calls))
         self.assertTrue(os.path.isfile(calls[0][0][1]))
 
+    def test_delegate_sets_orca_bin_without_it_on_path(self):
+        """The precheck PATH lacks the orca CLI; triaz's `przebieg start` needs ORCA_BIN."""
+        envs = []
+        old = {k: os.environ.get(k) for k in ("ORCA_BIN", "PATH", "ORCA_TERMINAL_HANDLE")}
+        try:
+            os.environ.pop("ORCA_BIN", None)
+            os.environ["PATH"] = "/usr/bin:/bin"
+            os.environ["ORCA_TERMINAL_HANDLE"] = "t1"
+            wz.delegate("linear-triaz", False,
+                        sh=lambda cmd, cwd=None, env=None, timeout=None: envs.append(env) or (0, ""))
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        self.assertEqual(envs[0]["ORCA_BIN"], os.path.expanduser("~/.orca/cli/bin/orca"))
+        self.assertNotIn("ORCA_TERMINAL_HANDLE", envs[0])
+
     def test_cykl_delegates_without_ledger_or_starts(self):
         seen = []
         src = {"linear-triaz": lambda proba: seen.append(proba) or ["linear-triaz: rc 0"],
@@ -230,7 +250,17 @@ class Delegated(Base):
         wz.cykl("linear-triaz", proba=True, cfg=CFG, sources=src)
         self.assertEqual(seen, [False, True])
         self.assertEqual(self.started, [])
-        self.assertEqual(os.listdir(self.tmp.name), [])
+        self.assertFalse([f for f in os.listdir(self.tmp.name) if not f.endswith(".lock")])
+
+    def test_second_cycle_while_one_runs_does_nothing(self):
+        held = wz.Ledger("linear-triaz")
+        self.assertTrue(held.acquire())
+        try:
+            src = {"linear-triaz": lambda proba: self.fail("ran while locked")}
+            self.assertEqual(wz.cykl("linear-triaz", cfg=CFG, sources=src),
+                             ["linear-triaz: another cycle is running"])
+        finally:
+            held.release()
 
     def test_every_delegated_script_exists(self):
         for parts in wz.DELEGOWANE.values():

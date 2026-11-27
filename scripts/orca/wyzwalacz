@@ -58,7 +58,8 @@ import silnik  # noqa: E402  read-only use: list_runs() of the registry
 
 CONFIG = os.path.join(ROOT, ".ai", "orca", "automatyzacje.yaml")
 RODZAJE = ("linear-agent", "pr-review", "agent-eval", "higiena", "linear-triaz")
-# Kinds that hand the whole cycle to their own script (its own due rule, state and lock).
+# Kinds that hand the whole cycle to their own script (its own due rule and state); the
+# wrapper holds only this kind's cycle lock, so two ticks never run the script at once.
 DELEGOWANE = {"higiena": ("scripts", "higiena", "higiena"),
               "linear-triaz": ("scripts", "triaz", "triaz")}
 SKIP_AGENT = 1  # precheck exit code: Orca skips the agent session
@@ -328,9 +329,14 @@ def cykl(rodzaj, proba=False, cfg=None, now=None, sources=None, tylko=None):
     max_startow = int(cfg.get("max_startow", 2))
     max_prob = int(cfg.get("max_prob", 2))
     lines = []
-    if rodzaj in DELEGOWANE:
-        return lines + src[rodzaj](proba)
     ledger = Ledger(rodzaj)
+    if rodzaj in DELEGOWANE:
+        if not proba and not ledger.acquire():
+            return ["%s: another cycle is running" % rodzaj]
+        try:
+            return lines + src[rodzaj](proba)
+        finally:
+            ledger.release()
     if not proba and not ledger.acquire():
         return ["%s: another cycle is running" % rodzaj]
     if proba:
@@ -378,12 +384,16 @@ def cykl(rodzaj, proba=False, cfg=None, now=None, sources=None, tylko=None):
 
 
 def delegate(rodzaj, proba, sh=None):
-    """Run `<script> cykl [--proba]` of a delegated kind; its --proba writes nothing."""
+    """Run `<script> cykl [--proba]` of a delegated kind; its --proba writes nothing.
+    The precheck PATH has no orca CLI, so ORCA_BIN is set as for start(): the script's own
+    `przebieg start` (triaz via rejestr.start) needs it to reach the Orca server."""
     cmd = [sys.executable, os.path.join(ROOT, *DELEGOWANE[rodzaj]), "cykl"]
     if proba:
         cmd.append("--proba")
+    env = dict(os.environ, ORCA_BIN=orca_bin())
+    env.pop("ORCA_TERMINAL_HANDLE", None)
     # below the automation's precheck timeout (600 s), so Orca never kills the cycle first
-    rc, out = (sh or silnik.sh)(cmd, cwd=ROOT, timeout=480)
+    rc, out = (sh or silnik.sh)(cmd, cwd=ROOT, env=env, timeout=480)
     return ["%s: rc %s" % (rodzaj, rc)] + [ln for ln in out.strip().splitlines()[-10:] if ln]
 
 
