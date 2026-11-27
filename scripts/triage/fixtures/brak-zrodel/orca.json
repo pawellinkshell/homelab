@@ -1,0 +1,171 @@
+[
+ {
+  "id": "3dbda4a191ee",
+  "workflow": "linear-triaz",
+  "status": "failed",
+  "title": "Próba triażu HOM-673 (2)",
+  "createdAt": "2026-11-26T22:52:29Z",
+  "updatedAt": "2026-11-26T22:54:29Z",
+  "end": "failed",
+  "costUsd": 0.426044,
+  "graphState": {
+   "taken": [
+    "start->triage",
+    "triage.done->check",
+    "check.fail->failed"
+   ]
+  }
+ },
+ {
+  "id": "10b986000237",
+  "workflow": "linear-triaz",
+  "status": "failed",
+  "title": "Próba triażu HOM-673",
+  "createdAt": "2026-11-26T22:51:58Z",
+  "updatedAt": "2026-11-26T22:51:59Z",
+  "end": "failed",
+  "costUsd": 0.0,
+  "graphState": {
+   "taken": [
+    "start->triage",
+    "triage.failed->failed"
+   ]
+  }
+ },
+ {
+  "id": "d2c2eb796ee9",
+  "workflow": "pr-review",
+  "status": "failed",
+  "title": "PR #714 review (HOM-675) 2c660d5 run 1",
+  "createdAt": "2026-11-26T22:50:32Z",
+  "updatedAt": "2026-11-26T22:55:19Z",
+  "end": "failed",
+  "costUsd": 1.001877,
+  "graphState": {
+   "taken": [
+    "scope.fail->review-opus",
+    "review-opus.done->verdict",
+    "verdict.fail->failed"
+   ]
+  }
+ },
+ {
+  "id": "465c1cafad1a",
+  "workflow": "pr-review-b",
+  "status": "failed",
+  "title": "Próba pr-review-b bez add-dir (HOM-657)",
+  "createdAt": "2026-11-26T21:21:18Z",
+  "updatedAt": "2026-11-26T21:22:07Z",
+  "end": "failed",
+  "costUsd": 0.0,
+  "graphState": {
+   "taken": [
+    "zapis.pass->kontrole",
+    "kontrole.pass->verdict",
+    "verdict.fail->failed"
+   ]
+  }
+ },
+ {
+  "id": "84f74e9140bf",
+  "workflow": "pr-review-b",
+  "status": "failed",
+  "title": "Próba pr-review-b na #703 (HOM-657)",
+  "createdAt": "2026-11-26T20:47:03Z",
+  "updatedAt": "2026-11-26T20:48:13Z",
+  "end": "failed",
+  "costUsd": 0.0,
+  "graphState": {
+   "taken": [
+    "review.done->kontrole",
+    "kontrole.pass->verdict",
+    "verdict.fail->failed"
+   ]
+  }
+ },
+ {
+  "id": "2662e351cfc0",
+  "workflow": "agent-eval-rfc",
+  "status": "failed",
+  "title": "Próba agent-eval-rfc (HOM-657)",
+  "createdAt": "2026-11-26T20:43:25Z",
+  "updatedAt": "2026-11-26T20:46:32Z",
+  "end": "failed",
+  "costUsd": 0.848523,
+  "graphState": {
+   "taken": [
+    "utkniecie.done->literowka",
+    "literowka.done->grade",
+    "grade.fail->failed"
+   ]
+  }
+ },
+ {
+  "id": "a3bb47feb45e",
+  "workflow": "linear-triaz",
+  "status": "done",
+  "title": "Próba triażu HOM-673 (4)",
+  "createdAt": "2026-11-26T23:00:54Z",
+  "updatedAt": "2026-11-26T23:02:17Z",
+  "end": "ok",
+  "costUsd": 0.295523,
+  "graphState": {
+   "taken": [
+    "start->triage",
+    "triage.done->check",
+    "check.pass->ok"
+   ]
+  }
+ },
+ {
+  "id": "db5ce68b1a12",
+  "workflow": "linear-triaz",
+  "status": "done",
+  "title": "Próba triażu HOM-673 (3)",
+  "createdAt": "2026-11-26T22:55:28Z",
+  "updatedAt": "2026-11-26T22:57:08Z",
+  "end": "ok",
+  "costUsd": 0.384473,
+  "graphState": {
+   "taken": [
+    "start->triage",
+    "triage.done->check",
+    "check.pass->ok"
+   ]
+  }
+ },
+ {
+  "id": "960fac757d6b",
+  "workflow": "proba",
+  "status": "done",
+  "title": "Dry-Verdict: pass",
+  "createdAt": "2026-11-26T22:30:17Z",
+  "updatedAt": "2026-11-26T22:30:20Z",
+  "end": "ok",
+  "costUsd": 0.003345,
+  "graphState": {
+   "taken": [
+    "start->review",
+    "review.done->verdict",
+    "verdict.true->ok"
+   ]
+  }
+ },
+ {
+  "id": "10932c2d0e5e",
+  "workflow": "homelab-pr",
+  "status": "done",
+  "title": "Orca: przykład uruchomienia homelab-pr w README silnika (HOM-666)",
+  "createdAt": "2026-11-26T22:09:47Z",
+  "updatedAt": "2026-11-26T22:12:23Z",
+  "end": "ok",
+  "costUsd": 0.624872,
+  "graphState": {
+   "taken": [
+    "pr.created->ci",
+    "ci.green->raport-ok",
+    "raport-ok.pass->ok"
+   ]
+  }
+ }
+]

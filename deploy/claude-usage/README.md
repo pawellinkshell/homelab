@@ -192,6 +192,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-metryki.timer` | poniedziałek 07:10 | `scripts/agent/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |
 | `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
 | `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `scripts/higiena/higiena cykl` (HOM-405, opis niżej) |
+| `ct103-triage.timer` | co 15 min (nowy przebieg w slotach 07:15 i 17:15) | `scripts/triage/triage cykl` (HOM-689, opis niżej) |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
 
@@ -228,3 +229,14 @@ scripts/agent/zdarzenie lista -n 50 | grep hygiene
 ```
 
 Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.
+
+### Triage awarii (HOM-689)
+
+Dwa razy dziennie (07:15 i 17:15) `scripts/triage/triage cykl` uruchamia w Orca workflow `triage` (`.ai/orca/workflows/triage.yaml`). Skrypt `scripts/triage/zbierz` zbiera sygnały awarii (Gatus, metryki, glances, `pve-diag`, audyt `pve-op`, nieudane przebiegi Orca, czerwone CI na `main`, `git log`) i skleja powtórzenia. Błędów nie odrzuca jako szumu. Sonnet układa ranking przyczyn z dosłownymi dowodami i przypisuje obszar (`Obszar/<etykieta>`). `triage sprawdz` odrzuca raport z dowodem spoza danych. Zadania w Linear (jedno na problem, klucz `triage-<id>`) powstają dopiero po zatwierdzeniu bramki właściciela w Orca. Brak odpowiedzi przez 9 h oznacza, że nic się nie zapisuje.
+
+```bash
+scripts/triage/triage cykl --proba         # co by uruchomił albo zgłosił, nic nie zapisuje
+journalctl -u ct103-zadanie@triage -n 30
+```
+
+Stan: `~/.local/state/homelab/triage.json` (trwający przebieg, ostatni slot). Opis dla agentów: karta OKF `triage`.

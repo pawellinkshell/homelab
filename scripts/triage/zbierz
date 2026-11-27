@@ -1,0 +1,467 @@
+#!/usr/bin/env python3
+"""zbierz: phase 1 of homelab triage (HOM-689) — collect failure signals, print a compact digest.
+
+Raw data (Gatus statuses, pve-diag tables, pve-op audit, Orca runs, CI runs, git log) never goes
+to a model. This script reads every source, keeps only failing records, merges repeats into one
+signature (count, first/last seen, one sample line) and prints a digest small enough for the
+triage agent. The agent may quote only lines of this digest as evidence (`triage sprawdz`).
+
+Guard (statistical-process-control rule): a failing record is never dropped as noise. Repeats are
+merged, never removed; the size cap trims samples and the git log, never signatures, and says
+how much it cut. A source that cannot be read is printed as `niedostępne: <reason>`, never
+silently skipped, so the report can say what it could not see.
+
+Sources (one status line each):
+  gatus      GET <GATUS_URL>/api/v1/endpoints/statuses: endpoints whose last result failed
+  metryki    GET <METRYKI_URL>/zdrowie: not 200 or stats older than 60 s
+  glances    GET <GLANCES_URL>/api/4/fs (basic auth, password file ~/.config/homelab/glances):
+             file systems at >= 90 %
+  pve-backup `pve-diag backups`: vzdump runs that did not end OK
+  pve-zadania `pve-diag tasks --errors`: failed PVE tasks inside the window
+  pve-op     `ssh pve-op recent 200`: operations refused or with rc != 0 inside the window
+  orca       `scripts/orca/rejestr.py runs --json`: runs that ended failed inside the window
+  ci         `gh run list` on main: runs that ended failure
+  git        `git log --since` (context only: suspects, never a problem)
+
+Usage:
+  scripts/triage/zbierz [--okno-h 72] [--fixture DIR] [--stan FILE | --bez-stanu] [--json]
+    --fixture DIR  read sources from files (gatus.json, metryki.json, glances.json,
+                   pve-backup.txt, pve-zadania.txt, pve-op.jsonl, orca.json, ci.json,
+                   git.txt, teraz.txt = the clock); a missing file = source unavailable.
+    --stan FILE    previous fingerprints (default ~/.local/state/homelab/triage-stan.json):
+                   marks each problem `nowy` or `trwa`, then saves the current set.
+    --bez-stanu    do not read or write the state (manual runs from a session).
+Exit codes: 0 digest printed (also with unavailable sources), 2 bad usage.
+"""
+import argparse
+import base64
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+GATUS_URL = os.environ.get("TRIAGE_GATUS_URL", "http://192.168.51.26:8170")
+METRYKI_URL = os.environ.get("TRIAGE_METRYKI_URL", "http://192.168.51.12:8180")
+GLANCES_URL = os.environ.get("TRIAGE_GLANCES_URL", "http://192.168.51.10:61208")
+GLANCES_PWD = "~/.config/homelab/glances"
+STAN = "~/.local/state/homelab/triage-stan.json"
+REPO_GH = "pawellinkshell/homelab"
+TIMEOUT = 20
+SAMPLE_MAX = 240          # characters of the one sample line per signature
+DIGEST_MAX = 12000        # characters; over it samples shrink, then git lines go
+GIT_MAX = 30
+FS_LIMIT = 90.0
+SOURCES = ("gatus", "metryki", "glances", "pve-backup", "pve-zadania", "pve-op", "orca", "ci", "git")
+
+
+class Niedostepne(Exception):
+    """The source could not be read; the message is the reason."""
+
+
+# ---------- helpers ----------
+
+def now_utc():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def parse_ts(s):
+    """ISO or 'YYYY-MM-DD HH:MM' (local) → aware datetime, or None."""
+    s = (s or "").strip()
+    if not s:
+        return None
+    try:
+        if re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d$", s):
+            return dt.datetime.strptime(s, "%Y-%m-%d %H:%M").astimezone()
+        d = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return d if d.tzinfo else d.astimezone()
+    except ValueError:
+        return None
+
+
+def normalize(msg):
+    """Message → signature text: numbers, hex ids and UPIDs become '#' so repeats merge."""
+    m = re.sub(r"UPID:\S+", "UPID", msg or "")
+    m = re.sub(r"\b[0-9a-f]{8,}\b", "#", m)
+    m = re.sub(r"\d+", "#", m)
+    return re.sub(r"\s+", " ", m).strip()[:160]
+
+
+def fingerprint(zrodlo, sygnatura):
+    return "P" + hashlib.sha1(("%s|%s" % (zrodlo, sygnatura)).encode()).hexdigest()[:6]
+
+
+def http_json(url, auth=None):
+    req = urllib.request.Request(url)
+    if auth:
+        req.add_header("Authorization", "Basic " + base64.b64encode(auth.encode()).decode())
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return r.status, json.loads(r.read().decode() or "null")
+    except urllib.error.HTTPError as e:
+        return e.code, None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise Niedostepne(str(getattr(e, "reason", e))[:120])
+
+
+def run(cmd, timeout=60):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError:
+        raise Niedostepne("brak polecenia %s" % cmd[0])
+    except subprocess.TimeoutExpired:
+        raise Niedostepne("przekroczony czas %ss" % timeout)
+    if r.returncode != 0:
+        raise Niedostepne(("rc %d: %s" % (r.returncode, (r.stderr or r.stdout).strip()))[:160])
+    return r.stdout
+
+
+class Reader:
+    """Live sources, or files of a fixture directory (a missing file = unavailable)."""
+
+    def __init__(self, fixture=None):
+        self.fixture = fixture
+
+    def _file(self, name):
+        p = os.path.join(self.fixture, name)
+        if not os.path.exists(p):
+            raise Niedostepne("brak w fixture (%s)" % name)
+        with open(p, encoding="utf-8") as f:
+            return f.read()
+
+    def gatus(self):
+        if self.fixture:
+            return json.loads(self._file("gatus.json"))
+        code, d = http_json(GATUS_URL + "/api/v1/endpoints/statuses")
+        if code != 200 or d is None:
+            raise Niedostepne("HTTP %s" % code)
+        return d
+
+    def metryki(self):
+        if self.fixture:
+            d = json.loads(self._file("metryki.json"))
+            return d.get("kod", 200), d.get("tresc")
+        return http_json(METRYKI_URL + "/zdrowie")
+
+    def glances(self):
+        if self.fixture:
+            return json.loads(self._file("glances.json"))
+        p = os.path.expanduser(GLANCES_PWD)
+        if not os.path.exists(p):
+            raise Niedostepne("brak hasła %s" % GLANCES_PWD)
+        with open(p, encoding="utf-8") as f:
+            pwd = f.read().strip()
+        code, d = http_json(GLANCES_URL + "/api/4/fs", auth="glances:" + pwd)
+        if code != 200 or d is None:
+            raise Niedostepne("HTTP %s" % code)
+        return d
+
+    def pve_backup(self):
+        return self._file("pve-backup.txt") if self.fixture else run(["pve-diag", "backups"])
+
+    def pve_zadania(self):
+        return self._file("pve-zadania.txt") if self.fixture else run(["pve-diag", "tasks", "--errors"])
+
+    def pve_op(self):
+        if self.fixture:
+            return self._file("pve-op.jsonl")
+        return run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "pve-op", "recent", "200"])
+
+    def orca(self):
+        if self.fixture:
+            return json.loads(self._file("orca.json"))
+        out = run([sys.executable, "-I", os.path.join(ROOT, "scripts/orca/rejestr.py"),
+                   "runs", "--json", "--limit", "200"])
+        return json.loads(out)
+
+    def ci(self):
+        if self.fixture:
+            return json.loads(self._file("ci.json"))
+        out = run(["gh", "run", "list", "-R", REPO_GH, "-b", "main", "-L", "50", "--json",
+                   "conclusion,status,name,createdAt,url,displayTitle"])
+        return json.loads(out)
+
+    def git(self, since):
+        if self.fixture:
+            return self._file("git.txt")
+        return run(["git", "-C", ROOT, "log", "origin/main", "--since", since.isoformat(),
+                    "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"])
+
+
+# ---------- detectors: each returns (summary, [record]) ----------
+# record = {zrodlo, sygnatura, kiedy (datetime|None), linia (sample), obiekt}
+
+def rec(zrodlo, sygnatura, kiedy, linia, obiekt=""):
+    return {"zrodlo": zrodlo, "sygnatura": sygnatura, "kiedy": kiedy,
+            "linia": re.sub(r"\s+", " ", linia).strip(), "obiekt": obiekt}
+
+
+def det_gatus(d, since):
+    out = []
+    for e in d or []:
+        res = e.get("results") or []
+        if not res or res[-1].get("success"):
+            continue
+        last = res[-1]
+        err = "; ".join(last.get("errors") or []) or "niepowodzenie bez opisu"
+        fails = [r for r in res if not r.get("success")]
+        name = "%s / %s" % (e.get("group", ""), e.get("name", ""))
+        for r in fails:
+            out.append(rec("gatus", "%s: %s" % (name, normalize(err)), parse_ts(r.get("timestamp")),
+                           "%s: %s" % (name, "; ".join(r.get("errors") or []) or err), e.get("group", "")))
+    red = len({r["sygnatura"] for r in out})
+    return "%d endpointów, %d czerwonych" % (len(d or []), red), out
+
+
+def det_metryki(resp, since):
+    code, body = resp
+    if code == 200 and isinstance(body, dict) and (body.get("stats_wiek_s") or 0) <= 60:
+        return "zdrowie 200, stats_wiek_s %s" % body.get("stats_wiek_s"), []
+    line = "metryki /zdrowie: HTTP %s %s" % (code, json.dumps(body, ensure_ascii=False)[:120])
+    return "problem", [rec("metryki", "metryki /zdrowie niezdrowe", now_utc(), line, "metryki")]
+
+
+def det_glances(d, since):
+    out = []
+    for fs in d or []:
+        pct = float(fs.get("percent") or 0)
+        if pct >= FS_LIMIT:
+            mnt = fs.get("mnt_point", "?")
+            out.append(rec("glances", "dysk %s >= %d%%" % (mnt, FS_LIMIT), now_utc(),
+                           "glances fs %s: %.1f%% zajęte" % (mnt, pct), "pve"))
+    return "%d systemów plików, %d >= %d%%" % (len(d or []), len(out), FS_LIMIT), out
+
+
+ROW = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*?)\s+(UPID:\S+)\s*$")
+
+
+def _pve_rows(text):
+    for line in text.splitlines():
+        m = ROW.match(line.strip())
+        if m:
+            yield m.groups(), line.strip()
+
+
+def det_pve_backup(text, since):
+    out, total = [], 0
+    detail = ""
+    for line in text.splitlines():
+        if line.strip().startswith("TASK ERROR:"):
+            detail = line.strip()
+    for (start, typ, gosc, kto, wynik, upid), line in _pve_rows(text):
+        total += 1
+        if wynik.strip() == "OK":
+            continue
+        kiedy = parse_ts(start)
+        sample = "%s %s %s: %s" % (start, typ, gosc, wynik)
+        out.append(rec("pve-backup", "%s %s: %s" % (typ, gosc, normalize(wynik)), kiedy, sample, "backup"))
+    if out and detail:   # the full error of the newest failed run, as its own evidence line
+        newest = max(out, key=lambda r: r["kiedy"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc))
+        newest["szczegol"] = detail
+    return "%d ostatnich vzdump, %d nieudanych" % (total, len(out)), out
+
+
+def det_pve_zadania(text, since):
+    out = []
+    for (start, typ, gosc, kto, wynik, upid), line in _pve_rows(text):
+        kiedy = parse_ts(start)
+        if typ == "vzdump" or (kiedy and kiedy < since):
+            continue   # vzdump is pve-backup's; old tasks are outside the window
+        out.append(rec("pve-zadania", "%s %s: %s" % (typ, gosc, normalize(wynik)), kiedy,
+                       "%s %s %s: %s" % (start, typ, gosc, wynik), gosc))
+    return "%d błędów zadań w oknie (bez vzdump)" % len(out), out
+
+
+def det_pve_op(text, since):
+    out, n = [], 0
+    for line in text.splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        n += 1
+        kiedy = parse_ts(e.get("ts"))
+        if kiedy and kiedy < since:
+            continue
+        if e.get("decision") == "executed" and e.get("rc") == 0:
+            continue
+        req = e.get("request", "")
+        op = " ".join(req.split()[:2])
+        out.append(rec("pve-op", "%s: %s %s" % (op, e.get("decision"), normalize(e.get("msg", ""))), kiedy,
+                       "%s pve-op %s → %s rc %s: %s" % (e.get("ts", ""), req, e.get("decision"),
+                                                       e.get("rc"), e.get("msg", "")), req))
+    return "%d wpisów audytu, %d odmów/błędów w oknie" % (n, len(out)), out
+
+
+def det_orca(runs, since):
+    out = []
+    for r in runs or []:
+        kiedy = parse_ts(r.get("updatedAt") or r.get("createdAt"))
+        if r.get("status") != "failed" or (kiedy and kiedy < since):
+            continue
+        wf = r.get("workflow", "?")
+        taken = ((r.get("graphState") or {}).get("taken") or [])
+        last = taken[-1] if taken else (r.get("end") or "")
+        out.append(rec("orca", "%s: %s" % (wf, normalize(str(last))), kiedy,
+                       "%s orca %s %s failed (%s) %s" % (r.get("createdAt", ""), r.get("id", ""), wf, last,
+                                                         (r.get("title") or "")[:80]), wf))
+    return "%d nieudanych przebiegów w oknie" % len(out), out
+
+
+def det_ci(runs, since):
+    out = []
+    for r in runs or []:
+        kiedy = parse_ts(r.get("createdAt"))
+        if r.get("conclusion") != "failure" or (kiedy and kiedy < since):
+            continue
+        out.append(rec("ci", "main: %s" % r.get("name", "?"), kiedy,
+                       "%s CI main %s failure: %s %s" % (r.get("createdAt", ""), r.get("name", ""),
+                                                        (r.get("displayTitle") or "")[:80], r.get("url", "")),
+                       r.get("name", "")))
+    return "%d czerwonych runów na main w oknie" % len(out), out
+
+
+DETECTORS = {
+    "gatus": ("gatus", det_gatus), "metryki": ("metryki", det_metryki), "glances": ("glances", det_glances),
+    "pve-backup": ("pve_backup", det_pve_backup), "pve-zadania": ("pve_zadania", det_pve_zadania),
+    "pve-op": ("pve_op", det_pve_op), "orca": ("orca", det_orca), "ci": ("ci", det_ci),
+}
+
+
+# ---------- grouping (the guard) ----------
+
+def group(records):
+    """Merge repeats into one problem per (source, signature). Nothing is dropped."""
+    g = {}
+    for r in records:
+        key = (r["zrodlo"], r["sygnatura"])
+        p = g.get(key)
+        if p is None:
+            p = g[key] = {"id": fingerprint(*key), "zrodlo": r["zrodlo"], "sygnatura": r["sygnatura"],
+                          "obiekt": r["obiekt"], "liczba": 0, "pierwszy": None, "ostatni": None,
+                          "probka": r["linia"], "szczegol": r.get("szczegol", "")}
+        p["liczba"] += 1
+        k = r["kiedy"]
+        if k and (p["pierwszy"] is None or k < p["pierwszy"]):
+            p["pierwszy"] = k
+        if k and (p["ostatni"] is None or k >= p["ostatni"]):
+            p["ostatni"], p["probka"] = k, r["linia"]   # the newest occurrence is the sample
+        if r.get("szczegol"):
+            p["szczegol"] = r["szczegol"]
+    return sorted(g.values(), key=lambda p: (-p["liczba"], p["id"]))
+
+
+def fmt_ts(d):
+    return d.astimezone().strftime("%Y-%m-%d %H:%M") if d else "?"
+
+
+def render(meta, status, problems, git_lines, sample_max=SAMPLE_MAX, git_max=GIT_MAX):
+    out = ["# Triage homelabu: skrót danych", "",
+           "Zebrano: %s · okno: %d h · problemów: %d" % (meta["teraz"], meta["okno_h"], len(problems)), "",
+           "## Źródła"]
+    for s in SOURCES:
+        out.append("- %s: %s" % (s, status.get(s, "niedostępne: nie sprawdzono")))
+    out += ["", "## Problemy"]
+    if not problems:
+        out.append("(brak)")
+    for p in problems:
+        out.append("[%s] %s | %s | x%d | %s → %s | %s" % (
+            p["id"], p["stan"], p["zrodlo"], p["liczba"], fmt_ts(p["pierwszy"]), fmt_ts(p["ostatni"]),
+            p["sygnatura"]))
+        sample = p["probka"]
+        out.append("  > " + (sample if len(sample) <= sample_max else sample[:sample_max] + " …"))
+        if p.get("szczegol"):
+            d = p["szczegol"]
+            out.append("  > " + (d if len(d) <= sample_max else d[:sample_max] + " …"))
+    out += ["", "## Zmiany w repo w oknie (kontekst, nie problemy)"]
+    shown = git_lines[:git_max]
+    out += ["- " + g for g in shown] or ["(brak albo niedostępne)"]
+    if len(git_lines) > len(shown):
+        out.append("- … pominięto %d starszych commitów (limit rozmiaru)" % (len(git_lines) - len(shown)))
+    return "\n".join(out) + "\n"
+
+
+def fit(meta, status, problems, git_lines):
+    """Shrink samples and git lines until the digest fits; signatures always stay."""
+    for sample_max, git_max in ((SAMPLE_MAX, GIT_MAX), (160, 15), (100, 5), (60, 0)):
+        text = render(meta, status, problems, git_lines, sample_max, git_max)
+        if len(text) <= DIGEST_MAX:
+            break
+    return text
+
+
+# ---------- main ----------
+
+def collect(reader, okno_h, poprzednie, teraz=None):
+    teraz = teraz or now_utc()
+    since = teraz - dt.timedelta(hours=okno_h)
+    status, records = {}, []
+    for name, (method, det) in DETECTORS.items():
+        try:
+            summary, recs = det(getattr(reader, method)(), since)
+            status[name] = "ok (%s)" % summary
+            records += recs
+        except Niedostepne as e:
+            status[name] = "niedostępne: %s" % e
+        except Exception as e:   # a parser bug must not hide the other sources
+            status[name] = "niedostępne: błąd parsera %s: %s" % (type(e).__name__, str(e)[:100])
+    try:
+        git_lines = [l for l in reader.git(since).splitlines() if l.strip()]
+        status["git"] = "ok (%d commitów)" % len(git_lines)
+    except Niedostepne as e:
+        git_lines, status["git"] = [], "niedostępne: %s" % e
+    problems = group(records)
+    for p in problems:
+        p["stan"] = "trwa" if p["id"] in poprzednie else "nowy"
+    meta = {"teraz": teraz.astimezone().strftime("%Y-%m-%d %H:%M %z"), "okno_h": okno_h}
+    return meta, status, problems, git_lines
+
+
+def main(argv=None):
+    for st in (sys.stdout, sys.stderr):   # Windows consoles default to a code page
+        if hasattr(st, "reconfigure"):
+            st.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(prog="zbierz", description=__doc__.splitlines()[0])
+    ap.add_argument("--okno-h", type=int, default=72)
+    ap.add_argument("--fixture")
+    ap.add_argument("--stan", default=STAN)
+    ap.add_argument("--bez-stanu", action="store_true")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    if a.fixture and not os.path.isdir(a.fixture):
+        print("zbierz: no fixture dir %s" % a.fixture, file=sys.stderr)
+        return 2
+    stan = None if (a.bez_stanu or a.fixture) else os.path.expanduser(a.stan)
+    poprzednie = set()
+    if stan and os.path.exists(stan):
+        try:
+            poprzednie = set(json.load(open(stan, encoding="utf-8")).get("ids", []))
+        except (ValueError, OSError):
+            pass
+    teraz = None
+    if a.fixture and os.path.exists(os.path.join(a.fixture, "teraz.txt")):
+        teraz = parse_ts(open(os.path.join(a.fixture, "teraz.txt"), encoding="utf-8").read())
+    meta, status, problems, git_lines = collect(Reader(a.fixture), a.okno_h, poprzednie, teraz)
+    if a.json:
+        print(json.dumps({"meta": meta, "zrodla": status, "git": git_lines, "problemy": [
+            dict(p, pierwszy=fmt_ts(p["pierwszy"]), ostatni=fmt_ts(p["ostatni"])) for p in problems]},
+            ensure_ascii=False, indent=1))
+    else:
+        sys.stdout.write(fit(meta, status, problems, git_lines))
+    if stan:
+        os.makedirs(os.path.dirname(stan), exist_ok=True)
+        tmp = stan + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"ids": sorted(p["id"] for p in problems), "teraz": meta["teraz"]}, f)
+        os.replace(tmp, stan)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

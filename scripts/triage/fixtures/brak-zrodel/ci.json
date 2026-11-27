@@ -1,0 +1,122 @@
+[
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T10:57:56Z",
+  "displayTitle": "Spliit wdro\u0139\u013dony: test dzia\u0139\u201aania w\u0139\u201a\u00c4\u2026czony, kopie smoke.py zgodne (HOM-\u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43413192476"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T10:03:42Z",
+  "displayTitle": "Firefly: poprawna \u0139\u203acie\u0139\u013dka do token\u0102\u0142w w dokumentacji (HOM-209) (#180)",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43406191791"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T09:43:19Z",
+  "displayTitle": "Jev: Anthropic w Allowed Authors OpenRoutera (HOM-207) (#178)",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43403669912"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T09:32:39Z",
+  "displayTitle": "Bramka Jev: git diff/blame/grep czytaj\u00c4\u2026ce z dysku id\u00c4\u2026 do Jev (HOM-199\u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43402187487"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T09:31:45Z",
+  "displayTitle": "Muzyka: jedna kopia utworu nagranego przez Reson\u00c4\u2122 dwa razy (HOM-204) \u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43402064919"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T09:31:09Z",
+  "displayTitle": "Koszt zada\u0139\u201e agent\u0102\u0142w: tokeny i szacunek USD na zadanie HOM, co tydzie\u0139\u201e\u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43401979718"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T09:07:07Z",
+  "displayTitle": "Opis Tailscale na iPhonie zgodny z regu\u0139\u201a\u00c4\u2026 On Demand (HOM-206) (#177)",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43398636215"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T08:59:17Z",
+  "displayTitle": "Poczta: lista subskrypcji z maili, nieudane p\u0139\u201aatno\u0139\u203aci i zmiany cen w \u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43397546945"
+ },
+ {
+  "conclusion": "cancelled",
+  "createdAt": "2026-11-13T08:58:45Z",
+  "displayTitle": "Recenzent Cezara czyta pliki .claude/ z PR (HOM-198) (#164)",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43397476464"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T08:58:05Z",
+  "displayTitle": "Paperless w Home Assistancie: liczniki, terminy i powiadomienie (HOM-\u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43397390174"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T08:57:02Z",
+  "displayTitle": "D\u0139\u201au\u0139\u013dsza retencja kopii: rok dla zdj\u00c4\u2122\u00c4\u2021, dokument\u0102\u0142w, poczty i VM/CT, mi\u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43397257785"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T08:55:21Z",
+  "displayTitle": "Poczta: LinkedIn w drzewie regu\u0139\u201a, oferty pracy ze stawk\u00c4\u2026, etykieta \u00e2\u20ac\u017eo\u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43397035000"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T08:54:25Z",
+  "displayTitle": "Smoke po wdro\u0139\u013deniu z automatycznym wycofaniem i kafelek \u00e2\u20ac\u017eTesty dzia\u0139\u201aa\u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43396908954"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T08:51:03Z",
+  "displayTitle": "Poczta: pe\u0139\u201any raport w webmailu, porzucone wiadomo\u0139\u203aci, cotygodniowa o\u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43396458479"
+ },
+ {
+  "conclusion": "success",
+  "createdAt": "2026-11-13T08:50:27Z",
+  "displayTitle": "claude-gate: lista odczyt\u0102\u0142w tylko dla najprostszej postaci polecenia \u00e2\u20ac\u00a6",
+  "name": "Build and publish homelab documentation",
+  "status": "completed",
+  "url": "https://github.com/pawellinkshell/homelab/actions/runs/43396379633"
+ }
+]

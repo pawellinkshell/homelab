@@ -1,0 +1,10 @@
+[Unit]
+Description=Triage homelabu: co 15 min konczy przebieg, nowy w slotach 07:15 i 17:15 (HOM-689)
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=false
+Unit=ct103-zadanie@triage.service
+
+[Install]
+WantedBy=timers.target

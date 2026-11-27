@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Tests of scripts/triage/zbierz and scripts/triage/triage (HOM-689).
+Run: python3 scripts/triage/test_triage.py"""
+import contextlib
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIX = os.path.join(HERE, "fixtures")
+
+
+def load(name):
+    loader = importlib.machinery.SourceFileLoader(name, os.path.join(HERE, name))
+    spec = importlib.util.spec_from_loader(name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+z = load("zbierz")
+t = load("triage")
+
+
+def digest(fixture):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = z.main(["--fixture", os.path.join(FIX, fixture)])
+    assert rc == 0
+    return out.getvalue()
+
+
+class Collector(unittest.TestCase):
+    def test_every_source_has_a_status_line(self):
+        d = digest("brak-zrodel")
+        for s in z.SOURCES:
+            self.assertRegex(d, r"(?m)^- %s: (ok|niedostępne)" % s)
+        self.assertIn("- gatus: niedostępne: brak w fixture", d)
+        self.assertIn("- pve-backup: niedostępne", d)
+
+    def test_backup_failure_is_one_signature_with_count_and_detail(self):
+        d = digest("awaria-backupu")
+        line = [l for l in d.splitlines() if "| pve-backup |" in l]
+        self.assertEqual(len(line), 1)
+        self.assertIn("x3", line[0])
+        self.assertIn("No route to host", d)
+
+    def test_guard_never_drops_failing_signatures_over_the_size_cap(self):
+        since = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
+        recs = [z.rec("gatus", "endpoint-%03d down" % i, since, "x" * 400, "") for i in range(300)]
+        probs = z.group(recs + recs[:5])    # repeats merge, never vanish
+        self.assertEqual(len(probs), 300)
+        for p in probs:
+            p["stan"] = "nowy"
+        text = z.fit({"teraz": "t", "okno_h": 72}, {}, probs, ["c"] * 100)
+        for p in probs:
+            self.assertIn("[%s]" % p["id"], text)
+        self.assertIn("pominięto 100", text)
+
+    def test_repeats_merge_and_newest_is_the_sample(self):
+        a = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
+        b = a + dt.timedelta(hours=5)
+        p, = z.group([z.rec("ci", "main: X", a, "old", ""), z.rec("ci", "main: X", b, "new", "")])
+        self.assertEqual((p["liczba"], p["probka"], p["pierwszy"], p["ostatni"]), (2, "new", a, b))
+
+    def test_fingerprint_is_stable_and_marks_ongoing(self):
+        self.assertEqual(z.fingerprint("ci", "main: X"), z.fingerprint("ci", "main: X"))
+        rd = z.Reader(os.path.join(FIX, "awaria-backupu"))
+        teraz = z.parse_ts(open(os.path.join(FIX, "awaria-backupu", "teraz.txt")).read())
+        _, _, first, _ = z.collect(rd, 72, set(), teraz)
+        _, _, again, _ = z.collect(rd, 72, {p["id"] for p in first}, teraz)
+        self.assertTrue(all(p["stan"] == "trwa" for p in again))
+
+    def test_parser_error_marks_source_unavailable_not_crash(self):
+        class Bad(z.Reader):
+            def gatus(self):
+                return [{"results": "not a list"}]
+        _, status, _, _ = z.collect(Bad(os.path.join(FIX, "brak-zrodel")), 72, set())
+        self.assertTrue(status["gatus"].startswith("niedostępne: błąd parsera"))
+
+
+def good_report(d):
+    ids = t.PID.findall(d)
+    pid = next(l for l in d.splitlines() if "| pve-backup |" in l)[1:8]
+    ev = next(l.strip()[2:] for l in d.splitlines() if l.strip().startswith("> TASK ERROR"))
+    return {"problemy": [{"id": pid, "ranga": 1, "waga": "krytyczna", "tytul": "Nocny backup nie działa",
+                          "przyczyna": "PBS na ASUS nieosiągalny o 02:00.", "dowody": [ev], "obszar": "backup",
+                          "karta": ".ai/okf/backup.md", "kroki": ["pve-diag backups"]}],
+            "pozostale": [{"id": i, "powod": "szum"} for i in ids if i != pid],
+            "brak_danych": ["glances: brak"]}
+
+
+class Check(unittest.TestCase):
+    def setUp(self):
+        self.d = digest("awaria-backupu")
+
+    def test_valid_report_passes(self):
+        self.assertEqual(t.sprawdz(self.d, good_report(self.d)), [])
+
+    def test_invented_evidence_fails(self):
+        r = good_report(self.d)
+        r["problemy"][0]["dowody"] = ["PBS datastore corrupted on disk sdb, SMART errors 512"]
+        self.assertTrue(any("not in the digest" in e for e in t.sprawdz(self.d, r)))
+
+    def test_silently_dropped_problem_fails(self):
+        r = good_report(self.d)
+        r["pozostale"].pop()
+        self.assertTrue(any("neither ranked nor" in e for e in t.sprawdz(self.d, r)))
+
+    def test_unknown_area_and_missing_card_fail(self):
+        r = good_report(self.d)
+        r["problemy"][0].update(obszar="kopie", karta=".ai/okf/nie-ma.md")
+        errs = t.sprawdz(self.d, r)
+        self.assertTrue(any("obszar" in e for e in errs) and any("does not exist" in e for e in errs))
+
+    def test_more_than_five_ranked_fails(self):
+        r = good_report(self.d)
+        p = r["problemy"][0]
+        moved = r["pozostale"][:5]
+        r["pozostale"] = r["pozostale"][5:]
+        r["problemy"] = [p] + [dict(p, id=m["id"], ranga=i) for i, m in enumerate(moved, 2)]
+        self.assertTrue(any("at most 5" in e for e in t.sprawdz(self.d, r)))
+
+    def test_draft_mode_writes_nothing(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = t.zglos(good_report(self.d), tak=False)
+        self.assertEqual(rc, 0)
+        self.assertIn("SZKIC", out.getvalue())
+
+
+class Slots(unittest.TestCase):
+    def test_slots(self):
+        tz = dt.timezone(dt.timedelta(hours=1))
+        at = lambda h, m: dt.datetime(2026, 11, 27, h, m, tzinfo=tz)
+        self.assertEqual(t.slot_teraz(at(7, 15)), "2026-11-27 07:15")
+        self.assertEqual(t.slot_teraz(at(9, 0)), "2026-11-27 07:15")
+        self.assertIsNone(t.slot_teraz(at(9, 15)))
+        self.assertEqual(t.slot_teraz(at(17, 30)), "2026-11-27 17:15")
+        self.assertIsNone(t.slot_teraz(at(3, 0)))
+
+    def test_areas_are_read_from_obszary_yaml(self):
+        self.assertIn("backup", t.obszary())
+        self.assertIn("lenovo-pve", t.obszary())
+
+
+if __name__ == "__main__":
+    unittest.main()

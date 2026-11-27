@@ -1,0 +1,660 @@
+[
+ {
+  "name": "Kopia iPhone'a (ping)",
+  "group": "ASUS · CT 201 kopia iPhone'a",
+  "key": "asus-·-ct-201-kopia-iphone'a_kopia-iphone'a-(ping)",
+  "results": [
+   {
+    "success": false,
+    "errors": [
+     "heartbeat: no update received within 25h0m0s"
+    ],
+    "timestamp": "2026-11-26T00:12:10.145517347Z",
+    "duration": 0
+   }
+  ]
+ },
+ {
+  "name": "ASUS PVE",
+  "group": "ASUS",
+  "key": "asus_asus-pve",
+  "results": [
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8006)"
+    ],
+    "timestamp": "2026-11-27T03:20:16.759670291Z",
+    "duration": 2002000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8006)"
+    ],
+    "timestamp": "2026-11-27T03:22:21.047099097Z",
+    "duration": 2002000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8006)"
+    ],
+    "timestamp": "2026-11-27T03:24:26.05856462Z",
+    "duration": 1002000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8006)"
+    ],
+    "timestamp": "2026-11-27T03:26:31.159378463Z",
+    "duration": 2002000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8006)"
+    ],
+    "timestamp": "2026-11-27T03:28:36.21526919Z",
+    "duration": 2002000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8006)"
+    ],
+    "timestamp": "2026-11-27T03:30:41.271644859Z",
+    "duration": 2002000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8006)"
+    ],
+    "timestamp": "2026-11-27T03:32:46.328515564Z",
+    "duration": 2002000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8006)"
+    ],
+    "timestamp": "2026-11-27T03:34:51.383523265Z",
+    "duration": 2002000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8006)"
+    ],
+    "timestamp": "2026-11-27T03:36:56.439696589Z",
+    "duration": 2002000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8006)"
+    ],
+    "timestamp": "2026-11-27T03:39:01.495156468Z",
+    "duration": 2002000000
+   }
+  ]
+ },
+ {
+  "name": "Proxmox Backup Server",
+  "group": "ASUS",
+  "key": "asus_proxmox-backup-server",
+  "results": [
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8007)"
+    ],
+    "timestamp": "2026-11-27T03:20:16.760891756Z",
+    "duration": 1047000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8007)"
+    ],
+    "timestamp": "2026-11-27T03:22:21.048565434Z",
+    "duration": 280000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8007)"
+    ],
+    "timestamp": "2026-11-27T03:24:26.059825017Z",
+    "duration": 2002000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8007)"
+    ],
+    "timestamp": "2026-11-27T03:26:31.16110209Z",
+    "duration": 1092000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8007)"
+    ],
+    "timestamp": "2026-11-27T03:28:36.216544974Z",
+    "duration": 1047000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8007)"
+    ],
+    "timestamp": "2026-11-27T03:30:41.272957594Z",
+    "duration": 1048000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8007)"
+    ],
+    "timestamp": "2026-11-27T03:32:46.329749172Z",
+    "duration": 1048000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8007)"
+    ],
+    "timestamp": "2026-11-27T03:34:51.384783108Z",
+    "duration": 1047000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8007)"
+    ],
+    "timestamp": "2026-11-27T03:36:56.441226981Z",
+    "duration": 1047000000
+   },
+   {
+    "success": false,
+    "errors": [
+     "nie odpowiada w oknie backupu (192.168.51.14:8007)"
+    ],
+    "timestamp": "2026-11-27T03:39:01.496787659Z",
+    "duration": 1047000000
+   }
+  ]
+ },
+ {
+  "name": "Dysk sieciowy (SMB)",
+  "group": "Lenovo · CT 106 NAS",
+  "key": "lenovo-·-ct-106-nas_dysk-sieciowy-(smb)",
+  "results": [
+   {
+    "success": false,
+    "errors": null,
+    "timestamp": "2026-11-27T08:24:13.925428288Z",
+    "duration": 3099739306
+   },
+   {
+    "success": false,
+    "errors": null,
+    "timestamp": "2026-11-27T08:26:13.924436237Z",
+    "duration": 3098672277
+   },
+   {
+    "success": false,
+    "errors": null,
+    "timestamp": "2026-11-27T08:28:13.92442729Z",
+    "duration": 3098485657
+   },
+   {
+    "success": false,
+    "errors": null,
+    "timestamp": "2026-11-27T08:30:13.924463767Z",
+    "duration": 3098103559
+   },
+   {
+    "success": false,
+    "errors": null,
+    "timestamp": "2026-11-27T08:32:13.924488139Z",
+    "duration": 3098131519
+   },
+   {
+    "success": false,
+    "errors": null,
+    "timestamp": "2026-11-27T08:34:13.924426644Z",
+    "duration": 3098760036
+   },
+   {
+    "success": false,
+    "errors": null,
+    "timestamp": "2026-11-27T08:36:13.924472384Z",
+    "duration": 3098740503
+   },
+   {
+    "success": false,
+    "errors": null,
+    "timestamp": "2026-11-27T08:38:13.924475718Z",
+    "duration": 3098049365
+   },
+   {
+    "success": false,
+    "errors": null,
+    "timestamp": "2026-11-27T08:40:13.924493168Z",
+    "duration": 3098811008
+   },
+   {
+    "success": false,
+    "errors": null,
+    "timestamp": "2026-11-27T08:42:13.925474561Z",
+    "duration": 3099738194
+   }
+  ]
+ },
+ {
+  "name": "Asystent głosowy",
+  "group": "Lenovo · CT 101 docker",
+  "key": "lenovo-·-ct-101-docker_asystent-głosowy",
+  "results": [
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:26:05.476508123Z",
+    "duration": 1068091
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:28:05.477158669Z",
+    "duration": 1990537
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:30:05.476027003Z",
+    "duration": 1158386
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:32:05.476502926Z",
+    "duration": 1087261
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:34:05.475997075Z",
+    "duration": 910241
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:36:05.476314314Z",
+    "duration": 953191
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:38:05.475600759Z",
+    "duration": 970876
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:40:05.476029269Z",
+    "duration": 1363256
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:42:05.476235894Z",
+    "duration": 1553639
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:44:05.476042424Z",
+    "duration": 1001707
+   }
+  ]
+ },
+ {
+  "name": "CT 101 pamięć",
+  "group": "Lenovo · CT 101 docker",
+  "key": "lenovo-·-ct-101-docker_ct-101-pamięć",
+  "results": [
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T07:57:09.321809397Z",
+    "duration": 19765826
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:02:09.32223261Z",
+    "duration": 19660500
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:07:09.319339933Z",
+    "duration": 17475922
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:12:09.322166411Z",
+    "duration": 20259949
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:17:09.31882617Z",
+    "duration": 17232875
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:22:09.336944467Z",
+    "duration": 34848322
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:27:09.338754809Z",
+    "duration": 36693640
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:32:09.321116037Z",
+    "duration": 18716551
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:37:09.320073456Z",
+    "duration": 17873146
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:42:09.324627995Z",
+    "duration": 21964622
+   }
+  ]
+ },
+ {
+  "name": "FileBrowser Quantum",
+  "group": "Lenovo · CT 101 docker",
+  "key": "lenovo-·-ct-101-docker_filebrowser-quantum",
+  "results": [
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:26:02.137604864Z",
+    "duration": 867800
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:28:02.138244533Z",
+    "duration": 766205
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:30:02.138243776Z",
+    "duration": 780840
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:32:02.138074694Z",
+    "duration": 727472
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:34:02.137673663Z",
+    "duration": 930373
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:36:02.137825582Z",
+    "duration": 739018
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:38:02.138091467Z",
+    "duration": 1215727
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:40:02.138447664Z",
+    "duration": 1064386
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:42:02.13791295Z",
+    "duration": 1068594
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:44:02.138023514Z",
+    "duration": 700656
+   }
+  ]
+ },
+ {
+  "name": "Firefly III",
+  "group": "Lenovo · CT 101 docker",
+  "key": "lenovo-·-ct-101-docker_firefly-iii",
+  "results": [
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:26:02.945402264Z",
+    "duration": 58995994
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:28:02.921998438Z",
+    "duration": 35628037
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:30:02.925409199Z",
+    "duration": 39156699
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:32:02.920599571Z",
+    "duration": 34388049
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:34:02.920969041Z",
+    "duration": 34841282
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:36:02.930848006Z",
+    "duration": 44410189
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:38:02.932716893Z",
+    "duration": 46495993
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:40:02.95040527Z",
+    "duration": 64200504
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:42:02.948177133Z",
+    "duration": 61877146
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:44:02.928189408Z",
+    "duration": 41816176
+   }
+  ]
+ },
+ {
+  "name": "Immich",
+  "group": "Lenovo · CT 101 docker",
+  "key": "lenovo-·-ct-101-docker_immich",
+  "results": [
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:26:01.245785987Z",
+    "duration": 1160570
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:28:01.245381966Z",
+    "duration": 931339
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:30:01.245830205Z",
+    "duration": 1016090
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:32:01.246079081Z",
+    "duration": 925764
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:34:01.245888688Z",
+    "duration": 900219
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:36:01.244966645Z",
+    "duration": 848000
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:38:01.245497601Z",
+    "duration": 1272157
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:40:01.246563672Z",
+    "duration": 1358566
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:42:01.246042356Z",
+    "duration": 1014830
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:44:01.246449395Z",
+    "duration": 2231040
+   }
+  ]
+ },
+ {
+  "name": "Immich Power Tools",
+  "group": "Lenovo · CT 101 docker",
+  "key": "lenovo-·-ct-101-docker_immich-power-tools",
+  "results": [
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:26:01.484548614Z",
+    "duration": 3281813
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:28:01.48381072Z",
+    "duration": 2823335
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:30:01.483938821Z",
+    "duration": 2544786
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:32:01.484459314Z",
+    "duration": 2754080
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:34:01.483276067Z",
+    "duration": 2617100
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:36:01.484875818Z",
+    "duration": 3469302
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:38:01.483897817Z",
+    "duration": 3164517
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:40:01.485735789Z",
+    "duration": 4963402
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:42:01.487144775Z",
+    "duration": 5694943
+   },
+   {
+    "success": true,
+    "errors": null,
+    "timestamp": "2026-11-27T08:44:01.484850875Z",
+    "duration": 4082703
+   }
+  ]
+ }
+]

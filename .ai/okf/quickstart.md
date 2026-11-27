@@ -24,7 +24,7 @@ Every task: [agent-workflow](agent-workflow.md) (PR, CI, review loop, merge, han
 | Agent reads a service API or page | [agent-gate](../cezar/services/bramka/card.md), [agent-browser](agent-browser.md) |
 | Cezar workflow, pr-review run | [cezar](cezar.md), [cezar-workflows](cezar-workflows.md) |
 | Jev command gate, agent-eval | [jev-gate](jev-gate.md), [agent-eval](agent-eval.md) |
-| Owner ask, owner inbox, PR notices, PR timer, factory metrics, hygiene scan | [owner-loop](owner-loop.md), [owner-inbox](owner-inbox.md), [pr-watch](pr-watch.md), [pr-timer](pr-timer.md), [factory-metrics](factory-metrics.md), [hygiene-review](hygiene-review.md) |
+| Owner ask, owner inbox, PR notices, PR timer, factory metrics, hygiene scan, failure triage | [owner-loop](owner-loop.md), [owner-inbox](owner-inbox.md), [pr-watch](pr-watch.md), [pr-timer](pr-timer.md), [factory-metrics](factory-metrics.md), [hygiene-review](hygiene-review.md), [triage](triage.md) |
 | See all cards as a graph, the „Wiedza” page | [wiedza](wiedza.md) |
 | Metrics, health checks, Gatus | [monitoring](monitoring.md) |
 | Nightly backup, restore, offsite | [backup](backup.md), [nas](nas.md), service folder [nightly-backup](../cezar/services/nightly-backup/card.md) |

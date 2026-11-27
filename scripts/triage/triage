@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""triage: phase 2 harness of homelab triage (HOM-689) — validate the report, route it to Linear.
+
+The triage agent (Orca workflow `triage`, or skill homelab-triage in a session) reads the digest
+of `scripts/triage/zbierz` and writes `triage.json`. This script holds the deterministic parts:
+
+  sprawdz  the report is well formed and grounded: every evidence line appears verbatim in the
+           digest, every digest problem id is either ranked or listed in `pozostale` with a
+           reason (nothing dropped in silence), every `obszar` is a key of .ai/cezar/obszary.yaml
+           or `brak`, every `karta` exists in the repo, at most 5 ranked problems.
+  zglos    turns ranked problems into Linear issues (one per problem id, `linear create --key
+           triage-<id>`, so a problem seen in many runs gives one issue), label Obszar/<obszar>.
+           Without --tak it only prints what it would create (the draft for the owner).
+  cykl     timer ct103-triage (CT 103): finish the started run (the owner approved its gate →
+           zglos --tak), else start a new run in slots 07:15 and 17:15.
+
+Report (`triage.json`):
+  {"problemy": [{"id": "P1a2b3c", "ranga": 1, "waga": "krytyczna|wysoka|srednia|niska",
+                 "tytul": "...", "przyczyna": "...", "dowody": ["<digest line>", ...],
+                 "obszar": "backup|...|brak", "karta": ".ai/...md", "kroki": ["..."]}],
+   "pozostale": [{"id": "P...", "powod": "..."}],
+   "brak_danych": ["<source>: <what could not be checked>"]}
+
+Usage:
+  scripts/triage/triage sprawdz --skrot DIGEST --wynik TRIAGE.json
+  scripts/triage/triage zglos --wynik TRIAGE.json [--tak]
+  scripts/triage/triage cykl [--proba]
+Exit codes: 0 ok, 1 report invalid / run failed, 2 bad usage, 3 registry or Linear error.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+OBSZARY = os.path.join(ROOT, ".ai/cezar/obszary.yaml")
+LINEAR = os.environ.get("TRIAGE_LINEAR", os.path.join(ROOT, "scripts/agent/linear"))
+STAN = os.path.expanduser(os.environ.get("TRIAGE_STAN", "~/.local/state/homelab/triage.json"))
+WORKFLOW = "triage"
+SLOTY = ((7, 15), (17, 15))      # local start times; a slot stays open for 2 h
+OKNO_SLOTU = dt.timedelta(hours=2)
+MAX_RANKED = 5
+WAGI = ("krytyczna", "wysoka", "srednia", "niska")
+PID = re.compile(r"^\[(P[0-9a-f]{6})\]", re.M)
+
+
+def obszary():
+    """Keys under `obszary:` in obszary.yaml (stdlib only: one key per indented line)."""
+    keys, inside = set(), False
+    for line in open(OBSZARY, encoding="utf-8"):
+        if line.startswith("obszary:"):
+            inside = True
+        elif inside:
+            m = re.match(r"^  ([^\s:#][^:]*):", line)
+            if m:
+                keys.add(m.group(1).strip())
+            elif line.strip() and not line.startswith(" "):
+                break
+    return keys
+
+
+def sprawdz(skrot, wynik):
+    """List of errors (empty = valid)."""
+    err = []
+    if not isinstance(wynik, dict):
+        return ["the report is not a JSON object"]
+    ids = set(PID.findall(skrot))
+    lines = {l.strip() for l in skrot.splitlines() if l.strip()}
+    allowed = obszary() | {"brak"}
+    probs = wynik.get("problemy")
+    rest = wynik.get("pozostale", [])
+    if not isinstance(probs, list) or not isinstance(rest, list):
+        return ["`problemy` and `pozostale` must be lists"]
+    if not isinstance(wynik.get("brak_danych", []), list):
+        err.append("`brak_danych` must be a list")
+    if len(probs) > MAX_RANKED:
+        err.append("%d ranked problems, at most %d: move the rest to `pozostale`" % (len(probs), MAX_RANKED))
+    seen = []
+    for i, p in enumerate(probs, 1):
+        tag = "problemy[%d] %s" % (i, p.get("id") if isinstance(p, dict) else "?")
+        if not isinstance(p, dict):
+            err.append("%s: not an object" % tag)
+            continue
+        if p.get("id") not in ids:
+            err.append("%s: id is not a problem of the digest" % tag)
+        if p.get("ranga") != i:
+            err.append("%s: ranga must be %d (list order = ranking)" % (tag, i))
+        if p.get("waga") not in WAGI:
+            err.append("%s: waga must be one of %s" % (tag, ", ".join(WAGI)))
+        for k in ("tytul", "przyczyna"):
+            if not str(p.get(k) or "").strip():
+                err.append("%s: empty %s" % (tag, k))
+        dowody = p.get("dowody")
+        if not isinstance(dowody, list) or not dowody:
+            err.append("%s: no evidence" % tag)
+        else:
+            for d in dowody:
+                d = str(d).strip()
+                if d not in lines and not any(d in l for l in lines if len(d) >= 20):
+                    err.append("%s: evidence not in the digest: %r" % (tag, d[:100]))
+        if p.get("obszar") not in allowed:
+            err.append("%s: obszar %r not in obszary.yaml (or `brak`)" % (tag, p.get("obszar")))
+        karta = p.get("karta") or ""
+        if karta and not os.path.isfile(os.path.join(ROOT, karta)):
+            err.append("%s: karta %s does not exist" % (tag, karta))
+        if not isinstance(p.get("kroki"), list) or not p.get("kroki"):
+            err.append("%s: no kroki" % tag)
+        seen.append(p.get("id"))
+    for r in rest:
+        if not isinstance(r, dict) or r.get("id") not in ids or not str(r.get("powod") or "").strip():
+            err.append("pozostale: %r needs a digest id and a powod" % (r,))
+        else:
+            seen.append(r["id"])
+    missing = ids - set(seen)
+    if missing:
+        err.append("digest problems neither ranked nor in pozostale: %s" % ", ".join(sorted(missing)))
+    dup = {x for x in seen if seen.count(x) > 1}
+    if dup:
+        err.append("ids listed twice: %s" % ", ".join(sorted(dup)))
+    return err
+
+
+def tresc(p):
+    """Polish issue body for one problem."""
+    out = ["**Waga:** %s · **Obszar:** %s" % (p["waga"], p["obszar"])]
+    if p.get("karta"):
+        out.append("**Karta:** `%s`" % p["karta"])
+    out += ["", "## Przyczyna", p["przyczyna"], "", "## Dowody"]
+    out += ["```"] + [str(d) for d in p["dowody"]] + ["```", "", "## Kroki"]
+    out += ["%d. %s" % (i, k) for i, k in enumerate(p["kroki"], 1)]
+    out += ["", "Zgłoszone przez triage homelabu (HOM-689), problem `%s`." % p["id"]]
+    return "\n".join(out) + "\n"
+
+
+def zglos(wynik, tak=False):
+    rc = 0
+    for p in wynik.get("problemy", []):
+        title = "Triage: %s" % p["tytul"]
+        cmd = [LINEAR, "create", "--title", title, "--key", "triage-%s" % p["id"]]
+        if p.get("obszar") and p["obszar"] != "brak":
+            cmd += ["--label", "Obszar/%s" % p["obszar"]]
+        if p["waga"] in ("krytyczna", "wysoka"):
+            cmd += ["--priority", "1" if p["waga"] == "krytyczna" else "2"]
+        if not tak:
+            print("SZKIC %s [%s] %s → %s" % (p["id"], p["waga"], title, p.get("obszar")))
+            continue
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
+            f.write(tresc(p))
+        r = subprocess.run(cmd + ["-f", f.name], capture_output=True, text=True)
+        os.unlink(f.name)
+        print("%s %s: %s" % (p["id"], "ok" if r.returncode == 0 else "rc %d" % r.returncode,
+                             (r.stdout or r.stderr).strip()[:200]))
+        rc = rc or (3 if r.returncode else 0)
+    return rc
+
+
+def z_przebiegu(run):
+    """triage.json out of the run's last `TRIAGE:` answer (```json block)."""
+    sys.path.insert(0, os.path.join(ROOT, "scripts/orca"))
+    import rejestr
+    text = rejestr.last_marked(run, "TRIAGE:")
+    m = re.search(r"```json\s*(\{.*\})\s*```", text, re.S)
+    return json.loads(m.group(1)) if m else None
+
+
+def slot_teraz(now):
+    for h, mi in SLOTY:
+        start = now.replace(hour=h, minute=mi, second=0, microsecond=0)
+        if start <= now < start + OKNO_SLOTU:
+            return start.strftime("%Y-%m-%d %H:%M")
+    return None
+
+
+def cykl(proba=False, now=None):
+    sys.path.insert(0, os.path.join(ROOT, "scripts/orca"))
+    import rejestr
+    now = now or dt.datetime.now().astimezone()
+    stan = json.load(open(STAN, encoding="utf-8")) if os.path.exists(STAN) else {}
+    if stan.get("run"):
+        try:
+            run = rejestr.run(stan["run"])
+        except rejestr.RejestrError as e:
+            print("triage: registry: %s" % e, file=sys.stderr)
+            return 3
+        if run.get("status") not in rejestr.FINISHED:
+            print("triage: run %s still %s" % (stan["run"], run.get("status")))
+            return 0
+        taken = (run.get("graphState") or {}).get("taken") or []
+        approved = any(t.startswith("owner.approve") for t in taken)
+        rc = 0
+        if run.get("status") == "done" and approved:
+            wynik = z_przebiegu(run)
+            rc = zglos(wynik, tak=not proba) if wynik else 1
+        else:
+            print("triage: run %s ended %s, owner approval: %s; nothing written" % (
+                stan["run"], run.get("status"), approved))
+        if not proba:
+            stan.pop("run")
+            _zapisz(stan)
+        return rc
+    slot = slot_teraz(now)
+    if not slot or stan.get("slot") == slot:
+        return 0
+    if proba:
+        print("triage: would start workflow %s for slot %s" % (WORKFLOW, slot))
+        return 0
+    try:
+        rid = rejestr.start(WORKFLOW, task="Triage homelabu, slot %s." % slot, title="Triage homelabu %s" % slot)
+    except rejestr.RejestrError as e:
+        print("triage: start: %s" % e, file=sys.stderr)
+        return 3
+    _zapisz({"run": rid, "slot": slot})
+    print("triage: started %s for slot %s" % (rid, slot))
+    return 0
+
+
+def _zapisz(stan):
+    os.makedirs(os.path.dirname(STAN), exist_ok=True)
+    tmp = STAN + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(stan, f)
+    os.replace(tmp, STAN)
+
+
+def main(argv=None):
+    for st in (sys.stdout, sys.stderr):   # Windows consoles default to a code page
+        if hasattr(st, "reconfigure"):
+            st.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(prog="triage", description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("sprawdz")
+    s.add_argument("--skrot", required=True)
+    s.add_argument("--wynik", required=True)
+    s = sub.add_parser("zglos")
+    s.add_argument("--wynik", required=True)
+    s.add_argument("--tak", action="store_true")
+    s = sub.add_parser("cykl")
+    s.add_argument("--proba", action="store_true")
+    a = ap.parse_args(argv)
+    if a.cmd == "cykl":
+        return cykl(a.proba)
+    try:
+        wynik = json.load(open(a.wynik, encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print("triage: cannot read %s: %s" % (a.wynik, e), file=sys.stderr)
+        return 1
+    if a.cmd == "zglos":
+        return zglos(wynik, a.tak)
+    errors = sprawdz(open(a.skrot, encoding="utf-8").read(), wynik)
+    for e in errors:
+        print("FAIL " + e)
+    print("triage sprawdz: %s" % ("ok" if not errors else "%d errors" % len(errors)))
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
