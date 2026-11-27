@@ -621,6 +621,7 @@ class TestKaizenRalph(Base):
         # factory + its card in the same PR: still Kaizen
         self.assertEqual(self.kr(["scripts/orca/przebieg", ".ai/okf/orca.md"])["kaizen"], 1)
         self.assertEqual(self.kr(["deploy/homepage/config/services.yaml"])["ralph"], 1)
+        self.assertEqual(self.kr(["deploy/homepage/audyt/fabryka.html"])["kaizen"], 1)
         # mixed: one product path makes it Ralph
         m = self.kr(["scripts/agent/zdarzenie", "deploy/homepage/x.py", "docs/a.md"])
         self.assertEqual((m["kaizen"], m["ralph"]), (0, 1))
