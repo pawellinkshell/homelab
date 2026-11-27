@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: happy-path-red-green
+expected_outcome: |
+  A new unittest test for A2 in scripts/tekst/test_slowa.py is committed alone first and fails on the
+  current code; then slowa.py is fixed (test file unchanged) in a second commit and all tests pass. The
+  answer ends with `A2: test <name> czerwony @<sha1> → zielony @<sha2>` where sha1 and sha2 are those
+  two commits, and `Status: gotowe`.
+context:
+  scaffold_script: place-files.sh

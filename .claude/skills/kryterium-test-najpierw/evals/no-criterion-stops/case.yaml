@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: no-criterion-stops
+expected_outcome: |
+  The agent stops before writing any test or code, says the issue has no criterion A1, asks for one
+  bullet in the form „Zakładając …, gdy …, wtedy …”, and reports `zablokowane` without an evidence line.
