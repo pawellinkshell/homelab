@@ -113,6 +113,23 @@ class Evidence(unittest.TestCase):
     def test_word_is_not_a_sha(self):
         self.assertEqual(len(kd.findings(ISSUE, ["## Weryfikacja\n* A1: deadbeef\n* A2: 1234567\n"])), 3)
 
+    def test_red_green_evidence(self):
+        # HOM-682: test-first evidence; an abbreviated SHA may be all digits after `@`.
+        body = ("## Weryfikacja\n* A1: test test_pusty_plik czerwony @1a2b3c4 → zielony @5d6e7f8\n"
+                "* A2: test test_x czerwony @1234567 -> zielony @7654321\n* A3: N/A: wymaga hosta\n")
+        self.assertEqual(kd.findings(ISSUE, [body]), [])
+
+    def test_red_green_needs_both_shas(self):
+        body = "## Weryfikacja\n* A1: test test_x czerwony @1234567\n* A2: `x`\n* A3: N/A: wymaga hosta\n"
+        self.assertEqual([o.split()[1] for o in kd.findings(ISSUE, [body])], ["A1"])
+
+    def test_given_when_then_is_one_criterion(self):
+        issue = ("## Kryteria akceptacji\n\n"
+                 "* Zakładając pusty plik X, gdy uruchomię `skrypt --check X`, wtedy kod wyjścia to 1.\n"
+                 "* Zakładając plik z kartą,\n  gdy go zmienię, wtedy skrypt żąda „Delta karty”.\n")
+        self.assertEqual(len(kd.criteria(issue)), 2)
+        self.assertTrue(kd.criteria(issue)[1].endswith("wtedy skrypt żąda „Delta karty”."))
+
     def test_no_criteria_no_findings(self):
         self.assertEqual(kd.findings("opis bez sekcji", ["body"]), [])
 
