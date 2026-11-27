@@ -163,5 +163,16 @@ class Plan(unittest.TestCase):
         self.assertEqual(remove, ["do-wdrożenia", "klasa:C", "obszar:media"])
 
 
+
+class OrcaMarkerTest(unittest.TestCase):
+    """HOM-659: an Orca review comment counts like a Cezar one; a second review (-b) does not."""
+
+    def test_orca_marker(self):
+        sha = "c" * 40
+        orca = "**Recenzja Orca**\n<!-- orca-pr-review run=0123456789ab sha=%s verdict=pass -->" % sha
+        self.assertEqual(pe.recenzja([marker(sha, "fail"), orca], sha), "pass")
+        second = "<!-- orca-pr-review-b run=0123456789ab sha=%s verdict=fail -->" % sha
+        self.assertEqual(pe.recenzja([orca, second], sha), "pass")
+
 if __name__ == "__main__":
     unittest.main()

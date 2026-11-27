@@ -51,6 +51,9 @@ WoL został przetestowany i uruchomił laptop także przy zamkniętej klapie. AS
 
 ### Listwa i gniazdko Aqara (HOM-602)
 
+!!! warning "Stan 27.11: ASUS nie wstaje"
+    Od nocy 24/25.11 (pierwsza po przełączeniu na listwę) ASUS nie odpowiada po wybudzeniu: sprawdzone noce 25, 26 i 27.11 oraz dwie próby przyciskiem **Włącz** 25.11 ([HOM-496](https://linear.app/pawel-linkshell-homelab/issue/HOM-496/nocna-kopia-2026-11-23-niezmiennik-zlamany)). Przyczyna nie jest potwierdzona. Dopóki WoL nie działa, **nie wdrażaj `nightly-backup`**: wdrożenie włącza [wyłączanie listwy z HOM-20](#wyłączanie-listwy-po-wyłączeniu-asus-a-hom-20), więc przycisk **Wyłącz** odcinałby prąd. Co sprawdzić: [Gdy ASUS nie wstaje](#asus-nie-wstaje).
+
 Od 24.11.2026 zasilacz ASUS-a i dysk WD12 są na listwie przeciwprzepięciowej Brennenstuhl, a listwa jest wpięta w gniazdko Aqara Power Plug H2 **„ASUS Backup Power Plug RGB”** (przedpokój, encja `switch.aqara_power_plug_h2_eu_2`). Wyłączone gniazdko = brak prądu dla ASUS-a i WD12, więc WoL nic nie da.
 
 Dlatego każde wybudzenie (nocne 01:55 i przycisk **Włącz**) idzie w tej kolejności:
@@ -83,6 +86,19 @@ actions:
 
 Nie wyłączaj gniazdka, gdy ASUS działa (WD12 na tej samej listwie, ryzyko uszkodzenia datastore).
 
+### Gdy ASUS nie wstaje { #asus-nie-wstaje }
+
+Objaw: `ssh pve-op logs pve wake-pbs-for-backup.service` kończy się błędem „PBS … nie odpowiedział w ciągu 15 minut”. Linia „HA przyjął włączenie gniazdka” **nie dowodzi**, że gniazdko jest włączone: Home Assistant odpowiada tak na każdy identyfikator webhooka.
+
+Sprawdzenie na miejscu, poza 01:55–05:00. **Nigdy nie wyłączaj gniazdka ani listwy, gdy ASUS działa.**
+
+1. [Historia gniazdka w Home Assistant](http://192.168.51.11/history?entity_id=switch.aqara_power_plug_h2_eu_2): włączone, wyłączone czy niedostępne i od kiedy.
+2. Przy ASUS-ie: listwa i lampka zasilacza, kabel sieciowy i diody portu, zasilanie i kabel USB dysku WD12, to, co widać na ekranie.
+3. Włącz ASUS-a przyciskiem zasilania i sprawdź [panel PBS](https://192.168.51.14:8007).
+4. Wyłącz go przyciskiem **Wyłącz** na Homepage, poczekaj 5 minut i kliknij **Włącz**. To sprawdza WoL z prądem czuwania. WoL po odcięciu prądu sprawdza osobny test z HOM-20 (niżej).
+
+Gdy nie ma czasu na diagnozę albo test się nie udaje: zostaw włączonego ASUS-a. Nocna kopia pójdzie i po sukcesie go wyłączy.
+
 ### Wyłączanie listwy po wyłączeniu ASUS-a ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20))
 
 Cel: zasilacz ASUS-a nie wisi pod prądem ok. 19 h na dobę (bateria stoi wtedy na 100%). Gniazdko wyłącza Lenovo, a nie HA:
@@ -96,7 +112,7 @@ Automatykę wyłączającą zapisuje ta sama operacja bramki `bramka/listwa_asus
 
 Kiedy działa:
 
-- **Przycisk Wyłącz** na Homepage: od wdrożenia. Tym przyciskiem właściciel robi jednorazowy test: ASUS wyłączony → listwa wyłączona → **Włącz** → PBS odpowiada. Sprawdza on, czy WoL działa po odcięciu prądu (wcześniej sprawdzono tylko WoL z prądem czuwania).
+- **Przycisk Wyłącz** na Homepage: od wdrożenia (stan 27.11: jeszcze niewdrożone, patrz ostrzeżenie wyżej). Tym przyciskiem właściciel robi jednorazowy test: ASUS wyłączony → listwa wyłączona → **Włącz** → PBS odpowiada. Sprawdza on, czy WoL działa po odcięciu prądu (wcześniej sprawdzono tylko WoL z prądem czuwania).
 - **Noc**: dopiero po udanym teście. Przełącznik `LISTWA_WYLACZ_PO_NOCY` w `pbs-poweroff` zmienia się z `0` na `1` osobnym PR. Gdyby WoL po odcięciu prądu nie działał, zostaje `0` i noc działa jak dotąd.
 
 Ślad w dzienniku: `ssh pve-op logs pve listwa-asus-wylacz.service` (oraz `asus-zasilanie.service` dla przycisków; obie usługi są na liście odczytu pve-op od HOM-20).

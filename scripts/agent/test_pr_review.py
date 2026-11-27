@@ -95,7 +95,10 @@ class PrReviewTest(unittest.TestCase):
                     "PR_REVIEW_CEZAR": str(self.tmp / "cezar-api"),
                     "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl"),
                     "PR_REVIEW_MATRIX": "none", "PR_REVIEW_DOWODY": "none",
-                    "PR_REVIEW_FORMA": "none"}
+                    "PR_REVIEW_FORMA": "none",
+                    # HOM-659: an empty Orca registry of the test, never the host's real one
+                    "ORCA_RUNS_DIR": str(self.tmp / "orca-runs")}
+        (self.tmp / "orca-runs").mkdir()
 
     def run_pr(self, *args):
         return subprocess.run([str(PR_REVIEW), *args], capture_output=True, text=True, env=self.env)
@@ -596,6 +599,151 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("context=Cezar review B", (self.tmp / "statuses").read_text())
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
         self.assertEqual(z["data"]["workflow"], "pr-review-b")
+
+
+# --- HOM-659: reviews on Orca (run registry instead of the Cezar API) -----------------------
+
+ORCA_ID = "0123456789ab"
+# Fake engine: `przebieg start --workflow W --detach --task T --pr N --title X` writes a finished
+# run into $ORCA_RUNS_DIR the way scripts/orca/silnik.py does, with FAKE_ORCA_END deciding it.
+FAKE_ENGINE = r"""import json, os, sys
+a = sys.argv[1:]
+task = a[a.index("--task") + 1]
+end = os.environ.get("FAKE_ORCA_END", "pass")
+answer = "PR: #87\nHead: %s\n| A1 | x | PASS | f:1 |\nVERDICT: %s" % ("a" * 40, end)
+run = {"id": "0123456789ab", "workflow": a[a.index("--workflow") + 1], "status": "done" if end == "pass" else "failed",
+       "task": task, "pr": int(a[a.index("--pr") + 1]), "title": a[a.index("--title") + 1],
+       "createdAt": "2026-11-27T00:00:00Z", "costUsd": 0.7,
+       "steps": [{"id": "checkout", "status": "done", "outputs": {"output": ""}},
+                 {"id": "review-opus", "status": "done", "outputs": {"runner": "claude", "summary": answer}},
+                 {"id": "verdict", "status": "done", "outputs": {"output": "", "exitCode": 0 if end == "pass" else 1}}],
+       "graphState": {"taken": ["review-opus.done->verdict", "verdict.%s->%s" % (end, "ok" if end == "pass" else "failed")]}}
+open(os.path.join(os.environ["ORCA_RUNS_DIR"], "0123456789ab.json"), "w").write(json.dumps(run))
+open(os.environ["FAKE_DIR"] + "/engine_args.json", "w").write(json.dumps(a))
+print("run 0123456789ab  workflow x  worktree /w")
+sys.exit(3)
+"""
+
+
+def orca_run(i, sha, status="failed", summary="VERDICT: fail", workflow="pr-review", limit=False):
+    """A finished Orca review; limit=True: the agent step failed on the usage limit, so the
+    walk left the agent by `failed` and never reached `verdict`."""
+    return {"id": "%012x" % (0xabc000 + i), "workflow": workflow, "status": status,
+            "createdAt": "2026-11-13T1%d:00:00Z" % i, "costUsd": 0.5,
+            "task": "PR: #87\nHead: %s\nBase: origin/main\n" % sha,
+            "steps": [{"id": "review-opus", "status": "failed" if limit else "done",
+                       "outputs": {"runner": "claude", "summary": summary}}],
+            "graphState": {"taken": ["review-opus.failed->failed"] if limit
+                           else ["review-opus.done->verdict", "verdict.fail->failed"]}}
+
+
+class OrcaReviewTest(unittest.TestCase):
+    setUp = PrReviewTest.setUp
+    run_pr = PrReviewTest.run_pr
+
+    def orca(self, runs=()):
+        engine = self.tmp / "repo" / "scripts" / "orca" / "przebieg"
+        engine.parent.mkdir(parents=True)
+        engine.write_text(FAKE_ENGINE)
+        for r in runs:
+            (self.tmp / "orca-runs" / (r["id"] + ".json")).write_text(json.dumps(r))
+        self.env.update({"PR_REVIEW_SILNIK": "orca", "ORCA_REPO": str(self.tmp / "repo")})
+
+    def test_orca_start_wait_comment_pass(self):
+        self.orca()
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())  # no Cezar run
+        args = json.loads((self.tmp / "engine_args.json").read_text())
+        self.assertEqual(args[:4], ["start", "--workflow", "pr-review", "--detach"])
+        self.assertTrue(args[args.index("--task") + 1].startswith("PR: #87\nHead: %s\n" % SHA))
+        self.assertEqual(args[args.index("--pr") + 1], "87")
+        comment = (self.tmp / "comment").read_text()
+        self.assertIn("Recenzja Orca: PASS", comment)
+        self.assertIn("<!-- orca-pr-review run=%s sha=%s verdict=pass -->" % (ORCA_ID, SHA), comment)
+        [z] = ledger(self.tmp / "zdarzenia.jsonl")
+        self.assertEqual((z["type"], z["data"]["silnik"]), ("REVIEW_PASS", "orca"))
+
+    def test_orca_fail_gives_findings_to_next_round(self):
+        self.orca([orca_run(1, OLD, summary=FAIL_OUT)])
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        task = json.loads((self.tmp / "engine_args.json").read_text())
+        task = task[task.index("--task") + 1]
+        self.assertIn("Previous-Run: %s\nPrevious-Head: %s\n" % ("%012x" % 0xabc001, OLD), task)
+        self.assertIn("off by one", task)  # the FAIL row from the Orca agent's answer
+
+    def test_limit_counts_cezar_and_orca_runs(self):
+        self.orca([orca_run(i, "%d" % i * 40) for i in range(1, 3)])
+        (self.tmp / "prior.json").write_text(json.dumps([prior(i, "%d" % (i + 4) * 40) for i in range(1, 4)]))
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+
+    def test_reviewed_sha_on_orca_refused(self):
+        self.orca([orca_run(1, SHA)])
+        self.assertEqual(self.run_pr("87", "--issue-file", str(self.tmp / "issue.md")).returncode, 6)
+
+    def test_orca_usage_limit_stop_not_counted(self):
+        self.orca([orca_run(1, SHA, summary="You've hit your 5-hour limit", limit=True)])
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("run 1 of 5", r.stdout)
+
+    def test_fail_review_quoting_limit_text_still_counts(self):
+        """Review 455b7d90 C1: a FAIL whose text mentions the limit reached `verdict`: a round."""
+        quoted = "| C1 | x | FAIL | a stop says \"You've hit your 5-hour limit\" |\nVERDICT: fail"
+        self.orca([orca_run(1, SHA, summary=quoted)])
+        self.assertEqual(self.run_pr("87", "--issue-file", str(self.tmp / "issue.md")).returncode, 6)
+        r = self.run_pr("--result", "%012x" % 0xabc001)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("Recenzja Orca: FAIL", (self.tmp / "comment").read_text())
+
+    def test_orca_usage_limit_result_is_interrupted(self):
+        self.orca([orca_run(1, SHA, summary="You've hit your 5-hour limit", limit=True)])
+        r = self.run_pr("--result", "%012x" % 0xabc001)
+        self.assertEqual(r.returncode, 7, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "comment").exists())
+        self.assertEqual(ledger(self.tmp / "zdarzenia.jsonl"), [])
+        self.assertIn("state=pending", (self.tmp / "statuses").read_text())
+
+    def start_line_pattern(self):
+        """The regex pr-powiadomienia uses on pr-review's output (review 7a631153, B1)."""
+        src = (PR_REVIEW.parents[2] / "deploy" / "claude-usage" / "pr-powiadomienia").read_text(encoding="utf-8")
+        import re
+        return re.search(r're\.search\(r"(started run [^"]+)", r\.stdout\)', src).group(1)
+
+    def test_start_line_parsed_by_pr_powiadomienia_both_engines(self):
+        import re
+        pattern = self.start_line_pattern()
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertIn("started run run1-0000 for PR #87 ", r.stdout)  # the fake id is not hex
+        (self.tmp / "posted.json").unlink()
+        self.orca()
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(re.search(pattern, r.stdout).group(1), ORCA_ID, r.stdout)
+
+    def test_orca_mode_without_cezar_client_warns(self):
+        self.orca()
+        self.env["PR_REVIEW_CEZAR"] = str(self.tmp / "no-client")
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Cezar runs not read (no client", r.stderr)
+
+    def test_cezar_mode_survives_missing_registry(self):
+        self.env.update({"ORCA_RUNS_DIR": str(self.tmp / "missing"),
+                         "CEZAR_API_CONF": str(self.tmp / "missing.conf")})
+        self.env.pop("ORCA_REJESTR_URL", None)
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Orca runs not read", r.stderr)
+        self.assertIn("Recenzja Cezara: PASS", (self.tmp / "comment").read_text())
+
+    def test_orca_mode_without_registry_is_api_error(self):
+        self.orca()
+        self.env.update({"ORCA_RUNS_DIR": str(self.tmp / "missing"),
+                         "CEZAR_API_CONF": str(self.tmp / "missing.conf")})
+        self.assertEqual(self.run_pr("87", "--issue-file", str(self.tmp / "issue.md")).returncode, 3)
 
 
 if __name__ == "__main__":
