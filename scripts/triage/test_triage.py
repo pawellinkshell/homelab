@@ -210,6 +210,19 @@ class Cycle(unittest.TestCase):
         self.assertEqual(rc, 3)
         self.assertEqual(stan["run"], "abcdef123456")
 
+    def test_linear_retries_are_bounded(self):
+        for i in range(t.MAX_PROB_ZGLOSZENIA - 1):
+            rc, stan, _ = self.go(self.answer(self.report()), zglos_rc=3)
+            self.assertEqual(stan.get("proby"), i + 1)
+        rc, stan, err = self.go(self.answer(self.report()), zglos_rc=3)
+        self.assertNotIn("run", stan)
+        self.assertIn("dropped", err)
+
+    def test_id_must_match_exactly(self):
+        r = self.report()
+        r["problemy"][0]["id"] = r["problemy"][0]["id"] + "]x"
+        self.assertTrue(any("bad id" in e for e in t.ksztalt(r)))
+
     def test_rejected_gate_files_nothing(self):
         run = {"status": "done", "graphState": {"taken": ["owner.reject->rejected"]}}
         rc, stan, _ = self.go(self.answer(self.report()), run=run)

@@ -46,6 +46,7 @@ SLOTY = ((7, 15), (17, 15))      # local start times; a slot stays open for 2 h
 OKNO_SLOTU = dt.timedelta(hours=2)
 MAX_RANKED = 5
 WAGI = ("krytyczna", "wysoka", "srednia", "niska")
+MAX_PROB_ZGLOSZENIA = 8     # Linear retries of one run (every 15 min = 2 h), then the run is dropped
 PID = re.compile(r"^\[(P[0-9a-f]{6})\]", re.M)
 
 
@@ -135,7 +136,7 @@ def ksztalt(wynik):
         if not isinstance(p, dict):
             err.append("problemy[%d]: not an object" % i)
             continue
-        if not PID.match("[%s]" % p.get("id")):
+        if not re.fullmatch(r"P[0-9a-f]{6}", str(p.get("id"))):
             err.append("problemy[%d]: bad id %r" % (i, p.get("id")))
         if p.get("waga") not in WAGI:
             err.append("problemy[%d]: bad waga %r" % (i, p.get("waga")))
@@ -229,18 +230,29 @@ def cykl(proba=False, now=None):
             except ValueError as e:      # bad JSON in the answer: nothing to file, never retried
                 wynik, rc = None, 1
                 print("triage: run %s: bad JSON block: %s" % (stan["run"], e), file=sys.stderr)
+            except rejestr.RejestrError as e:
+                print("triage: registry: %s" % e, file=sys.stderr)
+                return 3
             errors = ksztalt(wynik) if wynik is not None else ["no ```json block after TRIAGE:"]
             if errors:
                 rc = 1
                 print("triage: run %s: report not filed: %s" % (stan["run"], "; ".join(errors)), file=sys.stderr)
             else:
                 rc = zglos(wynik, tak=not proba)
-                keep = rc == 3           # Linear error: retry next tick; --key keeps it idempotent
+                # Linear error: retry next tick (--key keeps it idempotent), at most N times
+                proby = stan.get("proby", 0) + 1
+                keep = rc == 3 and proby < MAX_PROB_ZGLOSZENIA
+                if keep:
+                    stan["proby"] = proby
+                elif rc == 3:
+                    print("triage: run %s: Linear failed %d times, dropped" % (stan["run"], proby), file=sys.stderr)
         else:
             print("triage: run %s ended %s, owner approval: %s; nothing written" % (
                 stan["run"], run.get("status"), approved))
-        if not proba and not keep:
-            stan.pop("run")
+        if not proba:
+            if not keep:
+                stan.pop("run")
+                stan.pop("proby", None)
             _zapisz(stan)
         return rc
     slot = slot_teraz(now)
