@@ -37,7 +37,7 @@ Usage:
     --stan FILE    previous fingerprints (default ~/.local/state/homelab/triage-stan.json):
                    marks each problem `nowy` or `trwa`, then saves the current set.
     --bez-stanu    do not read or write the state (manual runs from a session).
-Capped sources (pve-backup, pve-zadania, pve-op, orca, ci) say `UCIĘTE` in their status line when the cap was hit
+Capped sources (pve-backup, pve-zadania, pve-op, orca, ci) say `UCIĘTE` in their status line whenever the cap was hit
 and the oldest record returned is still inside the window. In live mode an unreadable key
 source (KLUCZOWE) is also a problem of source `zrodla`, so a blind run never ends empty.
 Exit codes: 0 digest printed (also with unavailable sources), 2 bad usage.
@@ -220,10 +220,16 @@ class Reader:
 
 
 def uciete(n, limit, oldest, since):
-    """Summary suffix when a capped source may hide older records inside the window."""
-    if n >= limit and oldest and oldest > since:
-        return "; UCIĘTE: limit %d, najstarszy wpis %s jest w oknie" % (limit, oldest.astimezone().strftime("%Y-%m-%d %H:%M"))
-    return ""
+    """Summary suffix whenever a capped source hit its cap.
+
+    Always, not only when the oldest returned record is inside the window: sources do not
+    order by the window's key (PVE lists tasks by end time, the run registry by createdAt
+    while a run is placed by updatedAt), so a returned old record does not prove that
+    nothing inside the window was cut."""
+    if n < limit:
+        return ""
+    od = " (najstarszy zwrócony wpis %s)" % oldest.astimezone().strftime("%Y-%m-%d %H:%M") if oldest else ""
+    return "; UCIĘTE: osiągnięto limit %d, część okna może być niewidoczna%s" % (limit, od)
 
 
 # ---------- detectors: each returns (summary, [record]) ----------
@@ -265,7 +271,8 @@ def det_gatus(d, since):
 
 def det_metryki(resp, since):
     code, body = resp
-    if code == 200 and isinstance(body, dict) and (body.get("stats_wiek_s") or 0) <= 60:
+    wiek = body.get("stats_wiek_s") if isinstance(body, dict) else None
+    if code == 200 and isinstance(wiek, (int, float)) and wiek <= 60:
         return "zdrowie 200, stats_wiek_s %s" % body.get("stats_wiek_s"), []
     line = "metryki /zdrowie: HTTP %s %s" % (code, json.dumps(body, ensure_ascii=False)[:120])
     return "problem", [rec("metryki", "metryki /zdrowie niezdrowe", now_utc(), line, "metryki")]

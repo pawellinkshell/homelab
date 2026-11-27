@@ -352,6 +352,23 @@ class MoreSources(unittest.TestCase):
                 self.assertIn("UCIĘTE" if src == "gatus" else "uciete(", inspect.getsource(det), src)
 
 
+    def test_cap_hit_is_truncated_even_with_an_old_record(self):
+        # PVE orders by end time: one long task that started before the window must not hide the cap
+        rows = ["2026-11-10 02:00  vncshell  -  root@pam  unexpected status  UPID:pve:0:vncshell::root@pam:"]
+        rows += ["2026-11-26 10:00  vzstart  101  root@pam  failed  UPID:pve:%d:vzstart:101:root@pam:" % i
+                 for i in range(1, z.LIMIT_ZADANIA)]
+        summary, _ = z.det_pve_zadania("\n".join(rows), self.since)
+        self.assertIn("UCIĘTE", summary)
+        runs = [{"status": "done", "createdAt": "2026-11-26T10:00:00Z"}] * (z.LIMIT_ORCA - 1)
+        runs.append({"status": "done", "createdAt": "2026-11-01T10:00:00Z"})
+        summary, _ = z.det_orca(runs, self.since)
+        self.assertIn("UCIĘTE", summary)
+
+    def test_metrics_without_age_is_unhealthy(self):
+        _, out = z.det_metryki((200, {}), self.since)
+        self.assertEqual(len(out), 1)
+
+
 class DigestIntegrity(unittest.TestCase):
     def run_file(self, sha):
         import tempfile
