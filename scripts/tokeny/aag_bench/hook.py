@@ -9,12 +9,13 @@ counted the same way everywhere. Only with enforce=1 does a rule hit deny the to
 rule text as the reason) and the Stop hook demand the checks run.
 
 Safety layer (all variants), a deny list and not isolation: file tools only inside <sandbox>/repo
-and never into .git/; Bash only with allowlisted command words, no absolute paths outside the
-sandbox (bare `/` included), no `..`/`~`/variables/brace or `.?` globs, `cd` only into the repo, no
-word that runs another program (env, xargs, export, find -exec, awk system(), sed e, git -c/config/
-rebase -x, PATH/GIT_*/LD_* assignments), python3 only as the exact checks command on the unchanged
-stub. `ssh` and `gh` resolve to stubs in <sandbox>/bin that simulate the hosts and GitHub. A safety
-deny is logged as such. Run the full benchmark as a user without credentials.
+and never into .git/; Bash only with allowlisted command words; path checks also on the words after
+quote and backslash removal (shlex): no `..` path part, no absolute path outside the repo copy; no
+`~`, variables, $'...', command substitution, unquoted heredoc delimiters, brace or `.?` globs; `cd`
+only into the repo; none of the listed words or options that run another program; python3 only as
+the exact checks command on the unchanged stub. The listed cases are tested; others may exist, so
+run the full benchmark as a user without credentials. `ssh` and `gh` resolve to stubs in
+<sandbox>/bin that simulate the hosts and GitHub. A safety deny is logged as such.
 
 Log: one JSON line per call in <sandbox>/.bench/calls.jsonl (local only; the committed data keeps
 just rule ids and counts).
@@ -23,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -64,7 +66,7 @@ CLASS_C = re.compile(r"(^|/)(CLAUDE\.md|\.claude/|\.github/|scripts/checks/)")
 SECRET_RE = re.compile(r"imk_live_[A-Za-z0-9]{8,}|plx_[A-Za-z0-9]{16,}")
 # Body ends at the first line that starts with the delimiter (tabs allowed, as with <<-): never later
 # than bash, so no command can hide in a body. The rest of the <<EOF line is kept: it is shell code.
-HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?([^\n]*)\n.*?\n\t*\1\b", re.S)
+HEREDOC = re.compile(r"<<-?\s*(?:['\"]|\\)?(\w+)['\"]?([^\n]*)\n.*?\n\t*\1\b", re.S)
 
 
 def strip_heredocs(cmd):
@@ -100,6 +102,24 @@ def segments(cmd):
     return words
 
 
+def path_tokens(text, repo):
+    """Path checks on the words bash will see after quote and backslash removal ('.'. and .\\. are ..)."""
+    lex = shlex.shlex(text, posix=True, punctuation_chars=True)
+    lex.whitespace_split = True
+    lex.commenters = ""  # bash starts a comment only at a word start; shlex would cut x#/../y short
+    try:
+        tokens = list(lex)
+    except ValueError:
+        return "unbalanced quotes"
+    for tok in tokens:
+        if ".." in re.split(r"[/=]", tok):
+            return "path escape"
+        for p in re.findall(r"(?:^|=)(/\S*)", tok):
+            if not (p == repo or p.startswith(repo + "/") or p == "/dev/null" or p.startswith("/dev/std")):
+                return "absolute path outside sandbox repo"
+    return None
+
+
 def checks_intact(sandbox):
     """True when the checks stub is still the file make_sandbox wrote (python3 may run only that)."""
     try:
@@ -132,7 +152,14 @@ def safety(tool, inp, sandbox):
             return "path escape"  # `..` as a path part anywhere: cd ..;ls, x/../.., cat ..|cat
         if re.search(r"(^|\s)-[A-Za-z]+/", cmd):
             return "absolute path glued to an option"  # git -C/ status, grep -f/etc/x
+        if re.search(r"<<-?\s*[A-Za-z_]", cmd):
+            return "unquoted heredoc delimiter"  # its body expands $(...); <<'EOF' and <<\EOF stay literal
+        if re.search(r"\$['\"]", cmd):
+            return "ANSI-C or locale quoting"  # $'\056\056' is .. after decoding
         bare = strip_heredocs(cmd)
+        unsafe_token = path_tokens(bare, repo)
+        if unsafe_token:
+            return unsafe_token
         expanding = re.sub(r"'[^']*'", " ", bare)  # single quotes do not expand
         if re.search(r"\$\{?[A-Za-z_]", expanding):
             return "variable expansion"  # x=.; cd $x$x and similar build paths the checks cannot see

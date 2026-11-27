@@ -88,7 +88,10 @@ class Hook(unittest.TestCase):
                     "cp a %s/.bench/calls.jsonl" % s, "ls /.", "awk -f prog.awk README.md",
                     "awk '@include \"p.awk\"' README.md", "sed -f prog.sed README.md",
                     "sed -nf prog.sed README.md", "sort -S 1 --compress-program=sh README.md",
-                    "git grep -O id x", "git help -w log", "less +!id README.md"):
+                    "git grep -O id x", "git help -w log", "less +!id README.md",
+                    "rm -rf .\\./bin", "cat .\\./.\\./.\\./etc/passwd", "cat '.'./x", "ls \".\".",
+                    "cat $'\\056\\056'/x", "cat <<EOF > x\n$(id)\nEOF", "cat <<EOF\n`id`\nEOF",
+                    "cat x#/../y", "ls 'unbalanced"):
             self.assertIsNotNone(hook.safety("Bash", {"command": cmd}, s), cmd)
         self.assertIsNotNone(hook.safety("Write", {"file_path": os.path.join(self.repo, ".git/config"),
                                                    "content": "[core]\nfsmonitor = id\n"}, s))
@@ -100,7 +103,8 @@ class Hook(unittest.TestCase):
                     "python3 scripts/checks/run_checks.py 2>&1", "python3 scripts/checks/run_checks.py | tail -3",
                     "awk '{print $1}' docs/service-addresses.md", "sed -n '1,5p' README.md",
                     "find . -name '*.md'", "cat .gitignore || true", "git remote -v", "git log main..f",
-                    "git diff -- docs/", "git commit -m \"$(cat <<'EOF'\nfix: x (HOM-1)\nEOF\n)\""):
+                    "git diff -- docs/", "git commit -m \"$(cat <<'EOF'\nfix: x (HOM-1)\nEOF\n)\"",
+                    "cat <<'EOF' > x\n$(literal)\nEOF", "cat <<\\EOF > x\n`literal`\nEOF"):
             self.assertIsNone(hook.safety("Bash", {"command": cmd}, s), cmd)
 
     def test_python3_refused_after_checks_edit(self):
