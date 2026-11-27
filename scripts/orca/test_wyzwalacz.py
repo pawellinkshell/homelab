@@ -211,8 +211,7 @@ class Delegated(Base):
 
         def sh(cmd, cwd=None, timeout=None):
             calls.append((cmd, cwd, timeout))
-            return 0, "Run abc started: 2 to judge, 1 certain.
-"
+            return 0, "Run abc started: 2 to judge, 1 certain.\n"
 
         for proba in (False, True):
             lines = wz.delegate("linear-triaz", proba, sh=sh)
