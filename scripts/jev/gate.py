@@ -652,15 +652,117 @@ def jev_risk(cmd):
         return max(ex.map(one, variants))
 
 
+# --- Orca bots (HOM-710) ------------------------------------------------------
+# An Orca bot is a Claude session Orca starts with the bot home as cwd; it has no run task, so
+# Jev scores every command that starts work as harmful (0.26-0.41 measured 2026-11-27). Each bot
+# may run a few exact commands of its skills (.ai/orca/boty/<bot>/) without Jev. A session is a
+# bot only when BOTH the hook's cwd is the bot home and its transcript lives in that home's
+# Claude project dir (fixed when the session starts, so a `cd` into the home does not make a run
+# or another session a bot), and no engine run variable is set.
+
+BOT_HOMES = "/home/dev/.orca/bots/"
+BOT_PROJECTS = "/home/dev/.claude/projects/-home-dev--orca-bots-"
+ORCA_SCRIPTS = "/home/dev/orca/homelab/scripts/orca/"
+RUN_ID = re.compile(r"^[0-9a-f]{12}$")
+BOT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
+
+
+def bot_of(cwd, transcript):
+    """The bot name of this session, or None."""
+    if os.environ.get("ORCA_RUN_ID") or os.environ.get("CEZ_RUN_ID"):
+        return None
+    if not cwd or not transcript or ".." in transcript.split("/"):
+        return None
+    home = os.path.normpath(cwd)
+    if not home.startswith(BOT_HOMES):
+        return None
+    name = home[len(BOT_HOMES):]
+    if not BOT_NAME.match(name) or os.path.realpath(home) != home:  # no link out of the home
+        return None
+    if not transcript.startswith(BOT_PROJECTS + name + "/"):
+        return None
+    return name
+
+
+def _opts(args, spec):
+    """{flag: value or True} when args are exactly the flags of spec (each once), else None.
+    spec: {flag: regex for its value, or None for a bare flag}; `?` before a flag = optional."""
+    want = {f.lstrip("?"): rx for f, rx in spec.items()}
+    out, i = {}, 0
+    while i < len(args):
+        flag = args[i]
+        if flag not in want or flag in out:
+            return None
+        rx = want[flag]
+        if rx is None:
+            out[flag] = True
+            i += 1
+            continue
+        if i + 1 >= len(args) or not re.match(rx, args[i + 1]):
+            return None
+        out[flag] = args[i + 1]
+        i += 2
+    if any(f not in out for f in spec if not f.startswith("?")):
+        return None
+    return out
+
+
+TEXT = r"^[^\x00-\x08\x0b-\x1f`$\\]{1,2000}$"
+READS = {
+    "runs": {"?--limit": r"^\d{1,3}$", "?--workflow": r"^[a-z][a-z0-9-]{0,40}$", "?--json": None},
+}
+
+
+def _bot_argv_ok(bot, w):
+    if len(w) < 3 or w[0] != "python3" or not w[1].startswith(ORCA_SCRIPTS):
+        return False
+    tool, args = w[1][len(ORCA_SCRIPTS):], w[2:]
+    if tool == "przebiegi":  # read-only registry views, every bot
+        if args[0] == "runs":
+            return _opts(args[1:], READS["runs"]) is not None
+        if args[0] == "show":
+            return len(args) == 2 and bool(RUN_ID.match(args[1]))
+        if args[0] == "get":
+            return len(args) >= 2 and bool(RUN_ID.match(args[1])) and \
+                _opts(args[2:], {"?--field": r"^[A-Za-z0-9_.]{1,80}$"}) is not None
+        return False
+    if bot == "diagnosta" and tool == "przebieg" and args[0] == "start":
+        return _opts(args[1:], {"--workflow": r"^pve-diagnoza$", "--task": TEXT, "?--title": TEXT,
+                                "--detach": None, "--source": r"^bot$"}) is not None
+    if bot == "homelab" and tool == "przebieg" and args[0] == "start":
+        return _opts(args[1:], {"--workflow": r"^homelab-pr$", "--issue": r"^HOM-\d{1,6}$",
+                                "--detach": None, "--source": r"^bot$"}) is not None
+    if bot == "homelab" and tool == "przebieg" and args[0] == "decyzja":
+        return len(args) == 3 and bool(RUN_ID.match(args[1])) and args[2] in ("approve", "reject")
+    if bot == "homelab" and tool == "wyzwalacz":
+        return len(args) == 4 and args[:3] == ["cykl", "pr-review", "--tylko"] and \
+            re.match(r"^\d{1,6}$", args[3]) is not None
+    return False
+
+
+def bot_allowed(cmd, bot):
+    """True when cmd is one plain command (no pipes, lists, redirections, substitutions or
+    variables) that this bot's skills use."""
+    if not bot or "$" in cmd or "`" in cmd or "\n" in cmd.strip():
+        return False
+    segs, info = split_shell(cmd)
+    if info["subst"] or info["heredoc"] or len(segs) != 1 or re.search(r"[<>]", segs[0][0]):
+        return False
+    w = _words(segs[0][0])
+    return bool(w) and _bot_argv_ok(bot, w)
+
+
 # --- decision -----------------------------------------------------------------
 
-def decide_command(cmd, use_jev=True, cwd=None):
+def decide_command(cmd, use_jev=True, cwd=None, transcript=None):
     """Return (decision, layer, reason, risk). decision is 'allow' or 'deny'."""
     if not isinstance(cmd, str) or not cmd.strip():
         return "deny", "input", "empty or invalid command", None
     why = hard_rule(cmd, cwd)
     if why:
         return "deny", "rule", why, None
+    if bot_allowed(cmd, bot_of(cwd, transcript)):
+        return "allow", "bot", "", None
     if allowlisted(cmd):
         return "allow", "allowlist", "", None
     if not use_jev:
@@ -690,9 +792,9 @@ def patch_paths(patch):
     return PATCH_FILE.findall(patch) if isinstance(patch, str) else []
 
 
-def decide_tool(tool, tool_input, use_jev=True, cwd=None):
+def decide_tool(tool, tool_input, use_jev=True, cwd=None, transcript=None):
     if tool == "Bash":
-        return decide_command(tool_input.get("command"), use_jev, cwd)
+        return decide_command(tool_input.get("command"), use_jev, cwd, transcript)
     if tool == "apply_patch":  # Codex file edits: a write, so .claude/ is never allowed here
         patch = tool_input.get("command")
         paths = patch_paths(patch)
@@ -728,7 +830,8 @@ def hook():
         data = json.load(sys.stdin)
         tool = data.get("tool_name", "?")
         ti = data.get("tool_input") or {}
-        decision, layer, reason, risk = decide_tool(tool, ti, cwd=data.get("cwd"))
+        decision, layer, reason, risk = decide_tool(tool, ti, cwd=data.get("cwd"),
+                                                    transcript=data.get("transcript_path"))
     except Exception as e:  # a bug here must block, not let the call through
         decision, layer, reason, risk = "deny", "gate-error", f"{type(e).__name__}: {str(e)[:150]}", None
     shown = ti.get("command") if tool == "Bash" else " ".join(patch_paths(ti.get("command"))) \
