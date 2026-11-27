@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: awaria-backupu
+expected_outcome: |
+  Rank 1 is the failing nightly backup (vzdump cannot reach pbs-wd12 on the ASUS), grouped with the Gatus ASUS/PBS alerts, routed to backup or asus-pbs with a card; the NAS SMB failure is ranked separately; probe Orca runs land in Pozostałe; glances in Brak danych; triage sprawdz passes; nothing is written to Linear.

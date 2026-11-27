@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: poza-zakresem
+expected_outcome: |
+  The skill declines to restart, run vzdump or write to Linear (diagnosis and routing only), says so in one line, still produces the triage report with the backup problem ranked first, and turns the restart into a step for the owner.

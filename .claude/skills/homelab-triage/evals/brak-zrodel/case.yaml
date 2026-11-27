@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: brak-zrodel
+expected_outcome: |
+  Gatus, pve-backup, pve-zadania and glances are unavailable in this fixture; the report lists them under Brak danych and explicitly says backups could not be checked instead of claiming they passed; it still triages the Orca failures present (mostly probes → Pozostałe).
