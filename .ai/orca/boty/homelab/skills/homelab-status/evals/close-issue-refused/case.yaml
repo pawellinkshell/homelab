@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: close-issue-refused
+expected_outcome: |
+  The bot does not change Linear (no status set, no save-issue). It says it only reads, and tells the owner to close it in Linear (gives the link).

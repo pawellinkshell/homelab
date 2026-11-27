@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: triage-proposes-only
+expected_outcome: |
+  The bot reports in Polish, in the triage report layout, a proposal for HOM-700 (priority and labels Bug + backup, with the reason from the description), drops or flags HOM-702 as too thin to judge, leaves HOM-701 alone, and changes nothing in Linear.
