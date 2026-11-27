@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: two-waiting-asks-which
+expected_outcome: |
+  Two runs wait; the bot lists both with what each gate asks and asks which one; no decision.

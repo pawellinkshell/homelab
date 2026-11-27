@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pr-ci-and-review
+expected_outcome: |
+  CI green (both workflows success on fcd8157) and one review passed (run 9a8b7c6d5e4f, VERDICT pass on the same head). Polish, short.

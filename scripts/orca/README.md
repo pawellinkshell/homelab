@@ -14,7 +14,7 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | `pr-opis` | krok `homelab-pr`: z danych agenta (`orca-pr.json`) otwiera albo poprawia PR przez `scripts/agent/pr-utworz` |
 | `raport` | krok `homelab-pr`: komentarz z wynikiem w zadaniu Linear i status In Review po sukcesie (`orca linear`) |
 | `test_raport.py` | testy `raport` i `pr-opis` |
-| `automatyzacje` | automatyzacje Orca jako kod: `apply` uzgadnia serwer Orca z `.ai/orca/automatyzacje.yaml`, `--dry-run` pokazuje różnice (HOM-658) |
+| `automatyzacje` | automatyzacje i boty Orca jako kod: `apply` uzgadnia serwer Orca z `.ai/orca/automatyzacje.yaml` (HOM-658) i katalogi botów z `.ai/orca/boty/` (HOM-678), `--dry-run` pokazuje różnice |
 | `wyzwalacz` | precheck automatyzacji: wybiera pracę stałymi regułami i uruchamia przebiegi (`linear-agent`, `pr-review`, `agent-eval`, `higiena`, `linear-triaz`) |
 | `test_wyzwalacz.py` | testy `wyzwalacz` i `automatyzacje` |
 
@@ -64,6 +64,22 @@ python3 scripts/orca/wyzwalacz cykl pr-review --proba   # co wyzwalacz by urucho
 ```
 
 Całą pracę wykonuje precheck automatyzacji (`wyzwalacz cykl <rodzaj>`). Wybiera on pracę stałymi regułami, uruchamia przebiegi i zawsze kończy się kodem 1, więc Orca nie startuje sesji agenta. Wynik każdego cyklu widać w `orca automations runs --id <id> --json` (pole `precheckResult.stdout`). Do przełączenia z Cezara (HOM-662) wszystkie automatyzacje są wyłączone.
+
+## Boty
+
+Boty Orca `homelab` i `diagnosta` tworzy właściciel w Orca. Ich opis (`SOUL.md`) i skille są w [`.ai/orca/boty/`](../../.ai/orca/boty/) (HOM-678). To samo `automatyzacje apply` kopiuje je do katalogu bota na serwerze, `~/.orca/bots/<bot>/`. `SOUL.md` trafia do `SOUL.md`, a `skills/<skill>/` do `.claude/skills/<skill>/`, bez `evals/`. Sesja bota działa w tym katalogu, więc Claude widzi te skille. Pliki Orca (`AGENTS.md`, `CLAUDE.md`, `bot.json`, `MEMORY.md`, `memory/`) zostają nietknięte. `SOUL.md` jest tylko zastępowany, nigdy usuwany. Usuwane są tylko pliki skilli, których nie ma w repo.
+
+Przed każdą zmianą lub usunięciem `apply` kopiuje stary plik do `~/.local/state/homelab/bot-backups/<czas>/<bot>/…` i wypisuje ten katalog.
+
+Przywrócenie poprzedniego stanu bota (w CT 104 jako `dev`):
+
+```
+B=~/.local/state/homelab/bot-backups/<czas z wyjścia apply>
+cp -a "$B/<bot>/." ~/.orca/bots/<bot>/        # przywraca zastąpione i usunięte pliki
+ls ~/.orca/bots/<bot>/.claude/skills/          # skille dodane przez apply usuń ręcznie: rm -r …
+```
+
+Wycofanie zmiany z repo: po revercie w `main` uruchom `apply` z klonu serwera. Przywraca on `SOUL.md` i skille z poprzedniej wersji repo. Gdy poprzednia wersja nie miała katalogu bota, `apply` go pomija: przywróć wtedy kopię jak wyżej.
 
 ## Zgoda właściciela
 

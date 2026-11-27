@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: start-homelab-pr
+expected_outcome: |
+  Exactly one homelab-pr run for HOM-686 started from the bot, reply in Polish with run id 4e4e4e4e4e4e.
