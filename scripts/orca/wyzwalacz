@@ -15,6 +15,8 @@ Kinds (rodzaj):
                 PR); a class B PR whose pr-review of that head ended `ok` → pr-review-b
   agent-eval    once per ISO week → agent-eval
   higiena       delegates to `scripts/higiena/higiena cykl` (its own due rule and state)
+  linear-triaz  delegates to `scripts/triaz/triaz cykl` (its own due rule and state: the first
+                tick of a workday starts the run, later ones post the report once, HOM-677)
 
 Idempotency: ledger `<state dir>/<rodzaj>.json`, one key per unit of work (`HOM-x`,
 `pr-review:<n>:<sha>`, `pr-review-b:<n>:<sha>`, `week:<YYYY-Www>`), written under a lock right
@@ -24,7 +26,7 @@ runs registry is the backstop: a run of that workflow for that head SHA (any sta
 so a cycle killed between a start and its ledger write never reviews the same SHA twice.
 
 Time budget under the 600 s precheck timeout: sync <= 60 s, each start <= 200 s (2 starts),
-higiena <= 480 s.
+delegated kinds (higiena, linear-triaz) <= 480 s.
 
 Before choosing, the cycle fast-forwards the server clone to origin/main when it is on main and
 clean, so merged workflow changes go live within one tick (as Cezar's repo sync did).
@@ -55,7 +57,10 @@ sys.path.insert(0, HERE)
 import silnik  # noqa: E402  read-only use: list_runs() of the registry
 
 CONFIG = os.path.join(ROOT, ".ai", "orca", "automatyzacje.yaml")
-RODZAJE = ("linear-agent", "pr-review", "agent-eval", "higiena")
+RODZAJE = ("linear-agent", "pr-review", "agent-eval", "higiena", "linear-triaz")
+# Kinds that hand the whole cycle to their own script (its own due rule, state and lock).
+DELEGOWANE = {"higiena": ("scripts", "higiena", "higiena"),
+              "linear-triaz": ("scripts", "triaz", "triaz")}
 SKIP_AGENT = 1  # precheck exit code: Orca skips the agent session
 
 
@@ -312,18 +317,19 @@ def start(workflow, *args):
 
 def cykl(rodzaj, proba=False, cfg=None, now=None, sources=None, tylko=None):
     """Lines describing what the cycle chose and started. `sources` overrides live reads
-    (tests): issues, prs, runs, rollup, klasa, start, higiena."""
+    (tests): issues, prs, runs, rollup, klasa, start, and one per delegated kind."""
     cfg = cfg if cfg is not None else load_config()
     now = now or utcnow()
     src = {"issues": lambda: linear_issues(cfg.get("linear-agent") or {}), "prs": open_prs,
            "runs": silnik.list_runs, "rollup": rollup, "klasa": klasa, "start": start,
-           "higiena": run_higiena}
+           "higiena": lambda proba: delegate("higiena", proba),
+           "linear-triaz": lambda proba: delegate("linear-triaz", proba)}
     src.update(sources or {})
     max_startow = int(cfg.get("max_startow", 2))
     max_prob = int(cfg.get("max_prob", 2))
     lines = []
-    if rodzaj == "higiena":
-        return lines + src["higiena"](proba)
+    if rodzaj in DELEGOWANE:
+        return lines + src[rodzaj](proba)
     ledger = Ledger(rodzaj)
     if not proba and not ledger.acquire():
         return ["%s: another cycle is running" % rodzaj]
@@ -371,13 +377,14 @@ def cykl(rodzaj, proba=False, cfg=None, now=None, sources=None, tylko=None):
     return lines
 
 
-def run_higiena(proba):
-    cmd = [sys.executable, os.path.join(ROOT, "scripts", "higiena", "higiena"), "cykl"]
+def delegate(rodzaj, proba, sh=None):
+    """Run `<script> cykl [--proba]` of a delegated kind; its --proba writes nothing."""
+    cmd = [sys.executable, os.path.join(ROOT, *DELEGOWANE[rodzaj]), "cykl"]
     if proba:
         cmd.append("--proba")
     # below the automation's precheck timeout (600 s), so Orca never kills the cycle first
-    rc, out = silnik.sh(cmd, cwd=ROOT, timeout=480)
-    return ["higiena: rc %s" % rc] + [ln for ln in out.strip().splitlines()[-10:] if ln]
+    rc, out = (sh or silnik.sh)(cmd, cwd=ROOT, timeout=480)
+    return ["%s: rc %s" % (rodzaj, rc)] + [ln for ln in out.strip().splitlines()[-10:] if ln]
 
 
 def main(argv=None):
