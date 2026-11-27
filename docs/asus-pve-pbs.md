@@ -52,7 +52,7 @@ WoL został przetestowany i uruchomił laptop także przy zamkniętej klapie. AS
 ### Listwa i gniazdko Aqara (HOM-602)
 
 !!! warning "Stan 27.11: ASUS nie wstaje"
-    Od nocy 24/25.11 (pierwsza po przełączeniu na listwę) ASUS nie odpowiada po wybudzeniu: sprawdzone noce 25, 26 i 27.11 oraz dwie próby przyciskiem **Włącz** 25.11 ([HOM-496](https://linear.app/pawel-linkshell-homelab/issue/HOM-496/nocna-kopia-2026-11-23-niezmiennik-zlamany)). Przyczyna nie jest potwierdzona. Dopóki WoL nie działa, **nie wdrażaj `nightly-backup`**: wdrożenie włącza [wyłączanie listwy z HOM-20](#wylaczanie-listwy), więc przycisk **Wyłącz** odcinałby prąd. Co sprawdzić: [Gdy ASUS nie wstaje](#asus-nie-wstaje).
+    Od nocy 24/25.11 (pierwsza po przełączeniu na listwę) ASUS nie odpowiada po wybudzeniu: sprawdzone noce 25, 26 i 27.11 oraz dwie próby przyciskiem **Włącz** 25.11 ([HOM-496](https://linear.app/pawel-linkshell-homelab/issue/HOM-496/nocna-kopia-2026-11-23-niezmiennik-zlamany)). Przyczyna nie jest potwierdzona. Dopóki WoL nie działa, **nie wdrażaj `nightly-backup`**: wdrożenie włącza [wyłączanie listwy z HOM-20](#wyłączanie-listwy-po-wyłączeniu-asus-a-hom-20), więc przycisk **Wyłącz** odcinałby prąd. Co sprawdzić: [Gdy ASUS nie wstaje](#asus-nie-wstaje).
 
 Od 24.11.2026 zasilacz ASUS-a i dysk WD12 są na listwie przeciwprzepięciowej Brennenstuhl, a listwa jest wpięta w gniazdko Aqara Power Plug H2 **„ASUS Backup Power Plug RGB”** (przedpokój, encja `switch.aqara_power_plug_h2_eu_2`). Wyłączone gniazdko = brak prądu dla ASUS-a i WD12, więc WoL nic nie da.
 
@@ -99,7 +99,7 @@ Sprawdzenie na miejscu, poza 01:55–05:00. **Nigdy nie wyłączaj gniazdka ani 
 
 Gdy nie ma czasu na diagnozę albo test się nie udaje: zostaw włączonego ASUS-a. Nocna kopia pójdzie i po sukcesie go wyłączy.
 
-### Wyłączanie listwy po wyłączeniu ASUS-a ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)) { #wylaczanie-listwy }
+### Wyłączanie listwy po wyłączeniu ASUS-a ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20))
 
 Cel: zasilacz ASUS-a nie wisi pod prądem ok. 19 h na dobę (bateria stoi wtedy na 100%). Gniazdko wyłącza Lenovo, a nie HA:
 
