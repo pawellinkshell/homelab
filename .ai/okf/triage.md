@@ -1,9 +1,9 @@
 ---
 type: Workflow
-description: Homelab failure triage (HOM-689): scripts/triage/zbierz digests failure signals, Orca workflow triage ranks root causes with verbatim evidence and an Obszar, Linear issues only after the owner's gate; a session skill follows in HOM-690.
+description: Homelab failure triage (HOM-689, HOM-690): scripts/triage/zbierz digests failure signals, Orca workflow triage ranks root causes with verbatim evidence and an Obszar, Linear issues only after the owner's gate; timer ct103-triage starts it twice a day, skill homelab-triage runs the same process in a session.
 domain: agent-factory
-code_refs: [scripts/triage/zbierz, scripts/triage/triage, scripts/triage/test_triage.py, scripts/triage/fixtures/**, .ai/orca/workflows/triage.yaml]
-docs: [docs/agent-handoff.md]
+code_refs: [scripts/triage/zbierz, scripts/triage/triage, scripts/triage/test_triage.py, scripts/triage/fixtures/**, .ai/orca/workflows/triage.yaml, .claude/skills/homelab-triage/**, .claude/agents/homelab-triage.md, deploy/claude-usage/ct103-triage.timer]
+docs: [docs/agent-handoff.md, deploy/claude-usage/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-27T15:00:00Z}
 stale_after: "2027-02-25"
 ---
@@ -17,11 +17,12 @@ Part of [owner-loop](owner-loop.md). Same shape as [hygiene-review](hygiene-revi
 - Problem id `P<6 hex>` = sha1(source|signature); state file `~/.local/state/homelab/triage-stan.json` (on the host that collects) marks `nowy`/`trwa`. `--bez-stanu` for sessions, `--fixture DIR` (+ `teraz.txt`) for tests and skill evals.
 - Workflow `.ai/orca/workflows/triage.yaml`: `collect` (check, digest to `<git dir>/triage-skrot.md`) → `triage` (Sonnet, read-only, `triage.json` + last answer `TRIAGE:` with a json block) → `check` (`triage sprawdz --run-file`: also refuses a digest whose sha256 differs from the `SKROT-SHA` that `collect` printed; 1 fix round) → `pusty` (no ranked problems → end `empty`) → gate `owner` (9 h) → `ok` | `rejected`.
 - `triage sprawdz`: evidence lines verbatim in the digest, every digest id ranked or in `pozostale` with a reason, at most 5 ranked, `obszar` ∈ `.ai/cezar/obszary.yaml` or `brak`, `karta` exists.
-- `triage cykl` (one tick; the CT 103 timer every 15 min lands with HOM-690, none is installed now): a finished run with `owner.approve`, a report of valid shape (`ksztalt`) whose canonical sha256 equals the `TRIAGE-SHA` the `check` step printed for triage.json → `triage zglos --tak` = `scripts/agent/linear create --key triage-<id>` (one issue per problem across runs), label `Obszar/<obszar>`, priority 1/2 for krytyczna/wysoka; a malformed report is logged and dropped, a Linear error (exit 3) keeps the run for the next tick, at most 8 tries (`MAX_PROB_ZGLOSZENIA`, 2 h), then drops it; else starts a run in slots 07:15 / 17:15 (open 2 h, CT 103 local time). State `~/.local/state/homelab/triage.json`.
-- Starting (and so `cykl`) needs `triage` in `START_WORKFLOWS` of `scripts/orca/rejestr.py` and `deploy/cezar/orca-rejestr-http` (class C).
+- `triage cykl` (one tick; CT 103 timer `ct103-triage` every 15 min → `ct103-zadanie@triage`, HOM-690; installed by `ssh pve-op deploy claude-usage` after `deploy cezar`, rollback steps in `deploy/claude-usage/README.md`): a finished run with `owner.approve`, a report of valid shape (`ksztalt`) whose canonical sha256 equals the `TRIAGE-SHA` the `check` step printed for triage.json → `triage zglos --tak` = `scripts/agent/linear create --key triage-<id>` (one issue per problem across runs), label `Obszar/<obszar>`, priority 1/2 for krytyczna/wysoka; a malformed report is logged and dropped, a Linear error (exit 3) keeps the run for the next tick, at most 8 tries (`MAX_PROB_ZGLOSZENIA`, 2 h), then drops it; else starts a run in slots 07:15 / 17:15 (open 2 h, CT 103 local time). State `~/.local/state/homelab/triage.json`.
+- Starting (and so `cykl`) needs `triage` in `START_WORKFLOWS` of `scripts/orca/rejestr.py` and `deploy/cezar/orca-rejestr-http` (class C, both since HOM-690). Exit 1 (report refused) and 3 (registry or Linear down) leave the unit `failed` on purpose, no drop-in.
+- Skill `homelab-triage` (`.claude/skills/homelab-triage/`, HOM-690): forks into the read-only subagent `.claude/agents/homelab-triage.md` (Sonnet; read-only by its instructions, not by a sandbox), runs `scripts/zbierz.sh` (`--bez-stanu` live, `--fixture DIR` for evals), validates with `triage sprawdz`, drafts with `triage zglos` without `--tak`. Evals `awaria-backupu`, `brak-zrodel`, `poza-zakresem` in `evals/`. Not for Linear backlog triage (that is `linear-triaz`).
 
 ## Do
-- Session: `python3 -I scripts/triage/zbierz --bez-stanu` on CT 104 (skill `homelab-triage` planned in HOM-690).
+- Session: skill `homelab-triage` („zrób triage”, „co się sypie”), or `python3 -I scripts/triage/zbierz --bez-stanu` on CT 104.
 - Draft without writing: `scripts/triage/triage zglos --wynik triage.json`.
 - Code change: `python3 scripts/triage/test_triage.py`.
 

@@ -196,6 +196,15 @@ class HttpTest(Base):
         self.assertEqual(FakeServer.seen[-1], ("POST", "/orca/api/v1/runs",
                                                {"workflow": "higiena", "task": "scan"}))
 
+    def test_start_triage_as_cycle_sends_it(self):
+        """HOM-690: `scripts/triage/triage cykl` in CT 103 starts workflow triage over HTTP."""
+        self.assertIn("triage", rejestr.START_WORKFLOWS)
+        self.assertEqual(rejestr.start("triage", task="Triage homelabu, slot 07:15.",
+                                       title="Triage homelabu 07:15", src=self.src), "0123456789ab")
+        self.assertEqual(FakeServer.seen[-1], ("POST", "/orca/api/v1/runs",
+                                               {"workflow": "triage", "task": "Triage homelabu, slot 07:15.",
+                                                "title": "Triage homelabu 07:15"}))
+
     def test_unreachable(self):
         with self.assertRaises(rejestr.RejestrError):
             rejestr.runs(("http", "http://127.0.0.1:9/x", "", ""))

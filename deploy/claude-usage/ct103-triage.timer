@@ -1,0 +1,10 @@
+[Unit]
+Description=Triage awarii homelabu: tick co 15 min, przebieg Orca w slotach 07:15 i 17:15 (HOM-690)
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+Unit=ct103-zadanie@triage.service
+
+[Install]
+WantedBy=timers.target

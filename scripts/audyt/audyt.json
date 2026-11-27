@@ -4370,6 +4370,11 @@
    "name": "Higiena repo (przegląd co tydzień)",
    "area": "sesje-agentow",
    "host": "CT 103"
+  },
+  "ct103-triage.timer": {
+   "name": "Triage awarii (przebieg 07:15 i 17:15)",
+   "area": "sesje-agentow",
+   "host": "CT 103"
   }
  },
  "timeline_extra": [

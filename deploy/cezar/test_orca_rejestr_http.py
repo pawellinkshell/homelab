@@ -108,6 +108,15 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(args[args.index("--pr") + 1], "7")
         self.assertEqual((runs_dir, cwd), (srv.RUNS, srv.REPO))
 
+    def test_start_triage_with_task_and_title(self):
+        """HOM-690: the body `scripts/triage/triage cykl` sends from CT 103 is accepted."""
+        body = {"workflow": "triage", "task": "Triage homelabu, slot 07:15.", "title": "Triage homelabu 07:15"}
+        self.assertEqual(self.call("POST", "/api/v1/runs", body), (201, {"id": "0123456789ab"}))
+        with open(self.log) as f:
+            args, _, _ = json.load(f)
+        self.assertEqual(args[:4], ["start", "--workflow", "triage", "--detach"])
+        self.assertEqual(args[args.index("--title") + 1], "Triage homelabu 07:15")
+
     def test_start_refuses(self):
         cases = [({"workflow": "host-op", "task": "x"}, 403),
                  ({"workflow": "pr-review"}, 400),

@@ -192,6 +192,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-metryki.timer` | poniedziałek 07:10 | `scripts/agent/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |
 | `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
 | `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `scripts/higiena/higiena cykl` (HOM-405, opis niżej) |
+| `ct103-triage.timer` | co 15 min (przebieg tylko w slotach 07:15 i 17:15) | `scripts/triage/triage cykl` (HOM-690, opis niżej) |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
 
@@ -228,3 +229,26 @@ scripts/agent/zdarzenie lista -n 50 | grep hygiene
 ```
 
 Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.
+
+## Triage awarii (HOM-690)
+
+Dwa razy dziennie `scripts/triage/triage cykl` uruchamia w CT 104 workflow Orca `triage` (karta `.ai/okf/triage.md`): kolektor `scripts/triage/zbierz` zbiera sygnały awarii (Gatus, kopie i zadania PVE, audyt `pve-op`, nieudane przebiegi Orca, czerwone CI na `main`), Sonnet układa ranking przyczyn z dowodami, `triage sprawdz` go sprawdza, a właściciel zatwierdza bramkę `owner`. Timer tyka co 15 min, ale nowy przebieg startuje tylko w slocie 07:15 albo 17:15 (otwartym 2 h, czas CT 103); pozostałe tyki kończą zatwierdzony przebieg: dopiero wtedy `triage zglos --tak` zakłada zadania w Linear (jedno na problem, etykieta `Obszar/<obszar>`).
+
+```bash
+scripts/triage/triage cykl --proba        # co by uruchomił albo zgłosił, nic nie zapisuje
+journalctl -u ct103-zadanie@triage -n 30
+```
+
+Stan: `~/.local/state/homelab/triage.json` (trwający przebieg, slot, liczba prób zgłoszenia). Kody: 0 nic do zrobienia, przebieg trwa albo wystartował; 1 raport przebiegu nie przeszedł kontroli kształtu albo `TRIAGE-SHA` (nic nie zgłoszono, stan wyczyszczony); 3 rejestr albo Linear niedostępny (ponowienie w następnym tyku, zgłoszenie najwyżej 8 razy). Kody 1 i 3 celowo oznaczają usługę jako `failed`, bez drop-inu jak przy `zdarzenia-hostow`: to awaria, nie werdykt; następny udany tyk czyści stan.
+
+Start przez rejestr wymaga `triage` w `START_WORKFLOWS` serwera rejestru w CT 104, więc po scaleniu kolejność wdrożenia: najpierw `ssh pve-op deploy cezar`, potem `ssh pve-op deploy claude-usage`. W odwrotnej kolejności pierwszy slot dostaje 403 i kod 3 do czasu wdrożenia `cezar`.
+
+Wycofanie: `ssh pve-op deploy` nigdy nie usuwa jednostek, więc samo cofnięcie commita zostawia działający timer. Do 24 h od wdrożenia, gdy to nadal ostatnie wdrożenie `claude-usage`: `ssh pve-op deploy-rollback claude-usage` (wyłącza i usuwa dodany timer, przywraca poprzednie pliki). Później właściciel na `pve`:
+
+```bash
+pct exec 103 -- systemctl disable --now ct103-triage.timer  # HOM-690
+pct exec 103 -- rm /etc/systemd/system/ct103-triage.timer   # HOM-690
+pct exec 103 -- systemctl daemon-reload                     # HOM-690
+```
+
+Samo wstrzymanie (bez cofania commita): tylko pierwsze polecenie; `ssh pve-op deploy claude-usage` włączy timer ponownie.

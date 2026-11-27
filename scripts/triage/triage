@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """triage: phase 2 harness of homelab triage (HOM-689) — validate the report, route it to Linear.
 
-The triage agent (Orca workflow `triage`; a session skill is planned in HOM-690) reads the digest
+The triage agent (Orca workflow `triage`, or skill homelab-triage in a session) reads the digest
 of `scripts/triage/zbierz` and writes `triage.json`. This script holds the deterministic parts:
 
   sprawdz  the report is well formed and grounded: every evidence line appears verbatim in the
@@ -11,7 +11,7 @@ of `scripts/triage/zbierz` and writes `triage.json`. This script holds the deter
   zglos    turns ranked problems into Linear issues (one per problem id, `linear create --key
            triage-<id>`, so a problem seen in many runs gives one issue), label Obszar/<obszar>.
            Without --tak it only prints what it would create (the draft for the owner).
-  cykl     one tick (a CT 103 timer is planned in HOM-690): finish the started run (the owner
+  cykl     one tick (CT 103 timer ct103-triage, every 15 min): finish the started run (the owner
            approved its gate and the answer's report is byte-for-byte the one `sprawdz` passed,
            by TRIAGE-SHA → zglos --tak), else start a new run in slots 07:15 and 17:15.
 
