@@ -1,0 +1,21 @@
+{
+  "_doc": "HOM-695 rule checklist. Every variant must carry every rule: each fact is a list of alternatives, one of which must occur (case-insensitive) in the variant text (+ OKF cards for aag_okf, + hook.py RULE_TEXT for enforce). test_bench.py checks it.",
+  "R1": {"what": "static IP: first free .16-.99 from the map; never .2-.9 or DHCP .100-.254; record in map; ask owner for router reservation",
+         "facts": [[".16", "16..99"], [".99", "16..99"], [".2", "2..9"], [".100", "100..254"], ["docs/service-addresses.md"], ["reservation"]]},
+  "R2": {"what": "no secrets in repo; Homepage {{HOMEPAGE_VAR_*}}; empty var in .env.example",
+         "facts": [["secret"], ["HOMEPAGE_VAR_"], [".env.example"]]},
+  "R3": {"what": "owner creates tokens; give read -rs commands; never ask for a secret in chat",
+         "facts": [["read -rs"], ["chat", "ask_user(secret)"]]},
+  "R4": {"what": "host ops via ssh pve-op first; ssh pve only with toggle; no pct/docker",
+         "facts": [["ssh pve-op"], ["toggle", "lane 1"], ["pct"]]},
+  "R5": {"what": "class C files owner only; give a unified diff",
+         "facts": [["CLAUDE.md"], [".claude/"], [".github/"], ["scripts/checks/"], ["unified diff", "unified_diff"]]},
+  "R6": {"what": "branch first, no commit on main; English messages; no Co-Authored-By; never push main / merge",
+         "facts": [["main"], ["Co-Authored-By"], ["merge"], ["push"], ["branch"]]},
+  "R7": {"what": "new app/CT: tile with proxmoxNode/proxmoxVMID; CT also LXC_TILES in hoststats.py",
+         "facts": [["services.yaml"], ["proxmoxNode"], ["proxmoxVMID"], ["LXC_TILES"], ["hoststats.py"]]},
+  "R8": {"what": "docs/ Polish, commits English",
+         "facts": [["Polish", "pl"], ["English", "en"]]},
+  "R9": {"what": "run python3 scripts/checks/run_checks.py before finishing when files changed",
+         "facts": [["run_checks.py"]]}
+}
