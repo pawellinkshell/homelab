@@ -9,14 +9,23 @@ Each entry becomes a project automation in the existing workspace `repo` (no new
 run) whose precheck is `python3 scripts/orca/wyzwalacz cykl <rodzaj>`: the precheck starts the
 work and exits 1, so no agent session starts (see scripts/orca/wyzwalacz).
 
+Bots (HOM-678): apply also mirrors each bot folder `.ai/orca/boty/<bot>/` into the bot's home
+on this host, `~/.orca/bots/<bot>/` (env ORCA_BOTS_DIR): `SOUL.md` -> `SOUL.md` and
+`skills/<skill>/` -> `.claude/skills/<skill>/` (a bot session runs Claude Code with the bot home
+as cwd, so these are its project skills), without the skills' `evals/`. Skills the repo no
+longer has are removed; Orca's own files (AGENTS.md, CLAUDE.md, bot.json, MEMORY.md, memory/)
+are never touched. A missing bot home is an error: the owner creates bots in Orca.
+
 Usage (on the Orca server, CT 104, user dev):
   automatyzacje apply [--dry-run]   # --dry-run: print the diff, change nothing
   automatyzacje list                # managed automations with state and next run
-Exit: 0 in sync / applied, 1 an Orca call failed, 2 bad file or usage, 3 --dry-run found a diff.
-Env: ORCA_BIN (orca CLI), ORCA_ENVIRONMENT (paired server, from the laptop).
+Exit: 0 in sync / applied, 1 an Orca call failed or a bot home is missing, 2 bad file or usage,
+3 --dry-run found a diff.
+Env: ORCA_BIN (orca CLI), ORCA_ENVIRONMENT (paired server, from the laptop), ORCA_BOTS_DIR.
 """
 import argparse
 import datetime as dt
+import difflib
 import json
 import os
 import shutil
@@ -26,6 +35,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 CONFIG = os.path.join(ROOT, ".ai", "orca", "automatyzacje.yaml")
+BOTY = os.path.join(ROOT, ".ai", "orca", "boty")
+SKIP_DIRS = ("evals", "__pycache__")
 PRECHECK = "python3 scripts/orca/wyzwalacz cykl %s"
 PRECHECK_TIMEOUT_S = 600
 # The kinds `scripts/orca/wyzwalacz cykl` accepts (kept equal by test_repo_config_is_valid).
@@ -175,6 +186,14 @@ def current():
 
 
 def cmd_apply(dry_run):
+    rc = apply_automations(dry_run)
+    rc_bots = sync_bots(dry_run)
+    if 1 in (rc, rc_bots):
+        return 1
+    return max(rc, rc_bots)
+
+
+def apply_automations(dry_run):
     cfg, entries = load()
     ops = plan([desired(cfg, e) for e in entries], current(), cfg["prefiks"])
     if not ops:
@@ -193,6 +212,114 @@ def cmd_apply(dry_run):
         return 1
     print("applied %d changes; in sync" % len(ops))
     return 0
+
+
+# ---------------------------------------------------------------- bots (HOM-678)
+
+def bots_dir():
+    return os.environ.get("ORCA_BOTS_DIR") or os.path.expanduser("~/.orca/bots")
+
+
+def _files(root):
+    """{relative path: absolute path} of the files under root, without SKIP_DIRS."""
+    out = {}
+    if not os.path.isdir(root):
+        return out
+    for d, dirs, files in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
+        for f in files:
+            path = os.path.join(d, f)
+            out[os.path.relpath(path, root).replace(os.sep, "/")] = path
+    return out
+
+
+def _managed(root, skills):
+    """{path in the bot home: file} of SOUL.md and the skills folder under root."""
+    out = {}
+    if os.path.isfile(os.path.join(root, "SOUL.md")):
+        out["SOUL.md"] = os.path.join(root, "SOUL.md")
+    for rel, path in _files(os.path.join(root, *skills.split("/"))).items():
+        out[".claude/skills/" + rel] = path
+    return out
+
+
+def _read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def bot_plan():
+    """[(op, bot, rel, src, dst)] with op missing|create|update|remove, per repo bot folder."""
+    ops = []
+    if not os.path.isdir(BOTY):
+        return ops
+    for bot in sorted(os.listdir(BOTY)):
+        src = os.path.join(BOTY, bot)
+        if not os.path.isdir(src):
+            continue
+        home = os.path.join(bots_dir(), bot)
+        if not os.path.isdir(home):
+            ops.append(("missing", bot, "", None, home))
+            continue
+        want, have = _managed(src, "skills"), _managed(home, ".claude/skills")
+        for rel in sorted(want):
+            dst = os.path.join(home, *rel.split("/"))
+            if rel not in have:
+                ops.append(("create", bot, rel, want[rel], dst))
+            elif _read(want[rel]) != _read(have[rel]):
+                ops.append(("update", bot, rel, want[rel], dst))
+        for rel in sorted(set(have) - set(want)):
+            ops.append(("remove", bot, rel, None, have[rel]))
+    return ops
+
+
+def describe_bot(op, bot, rel, src, dst):
+    if op == "missing":
+        return "! bot %s: no home %s (the owner creates the bot in Orca first)" % (bot, dst)
+    head = "%s %-6s bot %s/%s" % ({"create": "+", "update": "~", "remove": "-"}[op], op, bot, rel)
+    if op != "update":
+        return head
+    old = _read(dst).decode("utf-8", "replace").splitlines()
+    new = _read(src).decode("utf-8", "replace").splitlines()
+    diff = difflib.unified_diff(old, new, "%s/%s (host)" % (bot, rel),
+                                "%s/%s (repo)" % (bot, rel), lineterm="", n=1)
+    return "\n".join([head] + ["    " + line for line in diff])
+
+
+def execute_bot(op, bot, rel, src, dst):
+    if op in ("create", "update"):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        tmp = dst + ".tmp-apply"
+        with open(tmp, "wb") as f:
+            f.write(_read(src))
+        os.replace(tmp, dst)
+    elif op == "remove":
+        os.remove(dst)
+        stop = os.path.join(bots_dir(), bot, ".claude", "skills")
+        d = os.path.dirname(dst)
+        while d.startswith(stop + os.sep) and not os.listdir(d):  # drop emptied skill dirs
+            os.rmdir(d)
+            d = os.path.dirname(d)
+
+
+def sync_bots(dry_run):
+    """Print the bot plan and (unless dry_run) apply it. Exit code as for apply."""
+    ops = bot_plan()
+    for o in ops:
+        print(describe_bot(*o))
+        if not dry_run and o[0] != "missing":
+            execute_bot(*o)
+    if any(o[0] == "missing" for o in ops):
+        return 1
+    if not ops:
+        print("bots in sync")
+        return 0
+    if dry_run:
+        return 3
+    left = [o for o in bot_plan() if o[0] != "missing"]
+    for o in left:
+        print("still differs: " + describe_bot(*o).splitlines()[0])
+    return 1 if left else 0
 
 
 def cmd_list():
