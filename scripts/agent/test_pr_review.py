@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -435,7 +436,7 @@ class PrReviewTest(unittest.TestCase):
         self.assertFalse((self.tmp / "posted.json").exists())
 
     def test_crashing_validator_is_not_a_form_finding(self):
-        """HOM-675: a validator that crashes (exit 1 with a traceback) only warns."""
+        """HOM-688: a validator that crashes (exit 1 with a traceback) only warns."""
         stub = self.tmp / "forma.py"
         stub.write_text("import rejestr_missing_module\n")
         self.env["PR_REVIEW_FORMA"] = str(stub)
@@ -443,6 +444,31 @@ class PrReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("form check crashed", r.stderr)
         self.assertTrue((self.tmp / "posted.json").exists())
+
+    def test_archived_validator_tree_imports(self):
+        """HOM-688: the tree pr-review unpacks for the validator (FORMA_DIRS, here from HEAD)
+        can load check_forma and automerge, whose imports reach beyond scripts/agent."""
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("pr_review_mod", str(PR_REVIEW))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)  # main() runs only as a script, so this only defines names
+        dirs = list(mod.FORMA_DIRS)
+        self.assertIn("scripts/orca", dirs)
+        root = PR_REVIEW.parents[2]
+        arch = subprocess.run(["git", "-C", str(root), "archive", "HEAD", *dirs], capture_output=True)
+        self.assertEqual(arch.returncode, 0, arch.stderr)
+        tree = self.tmp / "tree"
+        tree.mkdir()
+        subprocess.run(["tar", "-x", "-C", str(tree)], input=arch.stdout, check=True)
+        code = ("import importlib.machinery as m, importlib.util as u, sys\n"
+                "for name, path in (('automerge', 'scripts/agent/automerge'),\n"
+                "                   ('check_forma', 'scripts/checks/check_forma.py')):\n"
+                "    l = m.SourceFileLoader(name, path)\n"
+                "    mod = u.module_from_spec(u.spec_from_loader(name, l))\n"
+                "    l.exec_module(mod)\n")
+        r = subprocess.run([sys.executable, "-c", code], cwd=str(tree), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_form_clean_or_broken_validator_runs_review(self):
         for code in (0, 2):

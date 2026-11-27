@@ -55,6 +55,8 @@
     ["A", "/.ai/cezar/domains/*.yaml"],
     ["B", "/.ai/cezar/workflows/"],
     ["B", "/.ai/orca/workflows/"],
+    ["B", "/.ai/orca/automatyzacje.yaml"],
+    ["B", "/.ai/orca/boty/"],
     ["B", "/scripts/agent/"],
     ["B", "/scripts/jev/"],
     ["A", "/scripts/"],

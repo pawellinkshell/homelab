@@ -390,6 +390,9 @@ def split_hint(number, files):
 
 
 FORMA_FILE = "scripts/checks/check_forma.py"
+# What the form validator needs from origin/main. scripts/orca too: automerge (loaded through
+# pr-etykiety for the classes) imports scripts/orca/rejestr.py since #716 (HOM-688).
+FORMA_DIRS = ("scripts/checks", "scripts/agent", "scripts/orca")
 
 
 class _Done(Exception):
@@ -414,10 +417,8 @@ def form_check(number, issue_file):
                 raise _Done(r)
             subprocess.run(["git", "-C", ROOT, "fetch", "-q", "origin", "main"], capture_output=True,
                            timeout=60)
-            # scripts/orca too: automerge (loaded by the validator for the classes) imports
-            # scripts/orca/rejestr.py since HOM-679; without it every PR failed the form check.
-            arch = subprocess.run(["git", "-C", ROOT, "archive", "origin/main", "scripts/checks",
-                                   "scripts/agent", "scripts/orca"], capture_output=True, timeout=60)
+            arch = subprocess.run(["git", "-C", ROOT, "archive", "origin/main", *FORMA_DIRS],
+                                  capture_output=True, timeout=60)
             if arch.returncode:
                 raise RuntimeError("git archive origin/main failed")
             subprocess.run(["tar", "-x", "-C", tmp], input=arch.stdout, check=True, timeout=60)
@@ -433,7 +434,7 @@ def form_check(number, issue_file):
         print("pr-review: no form check: %s" % e, file=sys.stderr)
         return
     if r.returncode == 1 and "Traceback (most recent call last)" in (r.stderr or ""):
-        # a crash of the validator is not a form finding: warn, and the review still runs
+        # HOM-688: a crash of the validator is not a form finding: warn, the review still runs
         print("pr-review: form check crashed: %s" % r.stderr.strip()[-300:], file=sys.stderr)
         return
     if r.returncode == 1:
