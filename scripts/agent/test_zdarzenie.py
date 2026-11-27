@@ -591,13 +591,93 @@ class TestMetrics(Base):
         os.makedirs(os.path.dirname(self.path))
         for e in self.sample():
             zd.append(e, self.path)
-        r = self.cli("metryki", "--tydzien", "2026-W47", "--json", "--koszty", "/nonexistent")
+        r = self.cli("metryki", "--tydzien", "2026-W47", "--json", "--koszty", "/nonexistent",
+                     "--repo", os.path.join(self.tmp.name, "brak-repo"))
         self.assertEqual(r.returncode, 0, r.stderr)
         d = json.loads(r.stdout)
         self.assertEqual((d["teraz"]["tydzien"], d["teraz"]["fpy"]["pct"],
                           d["poprzednio"]["fpy"]["prs"]), ("2026-W47", 66.7, 1))
+        self.assertNotIn("kaizen_ralph", d["teraz"])  # no repo: no line, metrics unharmed
         r = self.cli("metryki", "--koszty", "/nonexistent")
         self.assertIn("Poprawki na zmergowany PR: 1,00", r.stdout)
+
+
+class TestKaizenRalph(Base):
+    """HOM-680: Kaizen (factory) / Ralph (product) / documentation commits in the weekly metrics."""
+
+    W = zd.kaizen_patterns()
+
+    def kr(self, *commits):
+        return zd.kaizen_ralph([("s%d" % i, paths) for i, paths in enumerate(commits)], self.W)
+
+    def test_split(self):
+        self.assertEqual(self.kr(["docs/a.md", ".ai/okf/orca.md", "deploy/x/README.md",
+                                  ".ai/cezar/services/s.md"]),
+                         {"kaizen": 0, "ralph": 0, "dokumentacja": 1, "ralph_pct": None})
+        self.assertEqual(self.kr(["scripts/agent/zdarzenie"])["kaizen"], 1)
+        self.assertEqual(self.kr(["CLAUDE.md"])["kaizen"], 1)                       # class C
+        self.assertEqual(self.kr([".ai/okf/policies/clean-agent.md"])["kaizen"], 1)  # class C
+        self.assertEqual(self.kr([".ai/orca/workflows/x.yaml"])["kaizen"], 1)
+        # factory + its card in the same PR: still Kaizen
+        self.assertEqual(self.kr(["scripts/orca/przebieg", ".ai/okf/orca.md"])["kaizen"], 1)
+        self.assertEqual(self.kr(["deploy/homepage/config/services.yaml"])["ralph"], 1)
+        # mixed: one product path makes it Ralph
+        m = self.kr(["scripts/agent/zdarzenie", "deploy/homepage/x.py", "docs/a.md"])
+        self.assertEqual((m["kaizen"], m["ralph"]), (0, 1))
+        # a commit with no paths is not counted
+        self.assertEqual(self.kr([]), {"kaizen": 0, "ralph": 0, "dokumentacja": 0,
+                                       "ralph_pct": None})
+        m = self.kr(["scripts/agent/x"], ["deploy/a/b"], ["deploy/c/d"], ["docs/x.md"])
+        self.assertEqual(m, {"kaizen": 1, "ralph": 2, "dokumentacja": 1, "ralph_pct": 66.7})
+
+    def test_render(self):
+        m = zd.metrics([])
+        cur = dict(m, kaizen_ralph={"kaizen": 7, "ralph": 12, "dokumentacja": 3,
+                                    "ralph_pct": 63.2})
+        prev = dict(m, kaizen_ralph={"kaizen": 5, "ralph": 5, "dokumentacja": 0,
+                                     "ralph_pct": 50.0})
+        text = zd.render(cur, prev, "T")
+        self.assertIn("* Kaizen / Ralph: 7 / 12 commitów (Ralph 63%, dokumentacja 3) "
+                      "(↑ +13,2 pp, lepiej)", text)
+        self.assertNotIn("Kaizen", zd.render(m, None, "T"))
+
+    def git(self, repo, *args, date=None):
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        if date:
+            env.update(GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
+        subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, env=env)
+
+    def commit(self, repo, path, date):
+        full = os.path.join(repo, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "a") as f:
+            f.write(date + "\n")
+        self.git(repo, "add", "-A")
+        self.git(repo, "commit", "-qm", path, date=date)
+
+    def test_git_commits_and_cli(self):
+        repo = os.path.join(self.tmp.name, "repo")
+        os.makedirs(repo)
+        self.git(repo, "init", "-q")
+        self.commit(repo, "deploy/a/x", "2026-11-12T10:00:00+01:00")         # W46: Ralph
+        self.commit(repo, "scripts/agent/y", "2026-11-13T10:00:00+01:00")    # W46: Kaizen
+        self.commit(repo, "scripts/agent/y", "2026-11-17T10:00:00+01:00")    # W47: Kaizen
+        self.commit(repo, "deploy/a/x", "2026-11-18T10:00:00+01:00")         # W47: Ralph
+        self.commit(repo, "deploy/b/x", "2026-11-19T10:00:00+01:00")         # W47: Ralph
+        self.commit(repo, "docs/z.md", "2026-11-23T23:30:00+01:00")          # W47: docs
+        self.commit(repo, "deploy/a/x", "2026-11-24T00:30:00+01:00")         # W48
+        self.git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        _, start, end = zd.week_bounds("2026-W47")
+        commits = zd.git_commits(repo, start, end)
+        self.assertEqual(sorted(p for _, ps in commits for p in ps),
+                         ["deploy/a/x", "deploy/b/x", "docs/z.md", "scripts/agent/y"])
+        self.assertIsNone(zd.git_commits(os.path.join(self.tmp.name, "brak"), start, end))
+        r = self.cli("metryki", "--tydzien", "2026-W47", "--koszty", "/nonexistent",
+                     "--repo", repo)
+        self.assertEqual(r.returncode, 4, r.stderr)  # empty ledger, the line still printed
+        self.assertIn("* Kaizen / Ralph: 1 / 2 commitów (Ralph 67%, dokumentacja 1) "
+                      "(↑ +16,7 pp, lepiej)", r.stdout)
 
 
 class TestRestartPoint(Base):

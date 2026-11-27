@@ -30,7 +30,7 @@ The file is only ever appended to, under an exclusive flock, one write() per lin
     zdarzenie noc YYYY-MM-DD [--json]   # backup steps of one night and what is missing
     zdarzenie czekanie [--days 30] [--json]   # owner answer times: median, longest (HOM-441)
     zdarzenie typy [--json]             # the event types, their meaning and new name (HOM-442)
-    zdarzenie metryki [--tydzien [YYYY-Www]] [--json] [--koszty PATH] [--opublikuj]
+    zdarzenie metryki [--tydzien [YYYY-Www]] [--json] [--koszty PATH] [--repo DIR] [--opublikuj]
                                         # factory metrics: FPY, fixes, owner asks, cost (HOM-406)
 
 Callers (handoff, nadzorca, pr-review, automerge, pr-powiadomienia) run `dodaj` through a wrapper that never
@@ -975,6 +975,99 @@ def ct103_load(path, start=None, end=None):
             "hamulec_pct": round(100 * sum(1 for r in rows if r.get("hamulec")) / len(rows), 1)}
 
 
+# HOM-680: Kaizen (the factory changes itself) vs Ralph (the product changes). Patterns use the
+# CODEOWNERS syntax of automerge `matches`; the factory = class C of klasy.json plus this list.
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+FACTORY_PATHS = ["/scripts/agent/", "/scripts/orca/", "/scripts/higiena/", "/scripts/jev/",
+                 "/scripts/okf/", "/scripts/cezar/", "/.ai/", "/.agents/", "/.codex/",
+                 "/AGENTS.md", "/deploy/claude-usage/", "/deploy/gh-runner/", "/deploy/langfuse/"]
+DOC_PATHS = ["/docs/", "/.ai/okf/*.md", "/.ai/cezar/services/", "README.md", "/mkdocs.yml"]
+_MATCHES = []
+
+
+def _matches(pattern, path):
+    """automerge `matches`, loaded on first use (only `metryki --tydzien` needs it)."""
+    if not _MATCHES:
+        path_am = os.path.join(os.path.dirname(os.path.abspath(__file__)), "automerge")
+        loader = importlib.machinery.SourceFileLoader("automerge_kr", path_am)
+        spec = importlib.util.spec_from_loader("automerge_kr", loader)
+        am = importlib.util.module_from_spec(spec)
+        loader.exec_module(am)
+        _MATCHES.append(am.matches)
+    return _MATCHES[0](pattern, path)
+
+
+def kaizen_patterns(klasy=None):
+    """{'dokumentacja': [...], 'fabryka': [...]}: class C of klasy.json + FACTORY_PATHS."""
+    if klasy is None:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "klasy.json")) as f:
+            klasy = json.load(f)
+    return {"dokumentacja": list(DOC_PATHS), "fabryka": list(klasy.get("C", [])) + FACTORY_PATHS}
+
+
+def kaizen_ralph(commits, wzorce, matches=None):
+    """commits = [(sha, [paths])] → {kaizen, ralph, dokumentacja, ralph_pct}. Per path the first
+    of documentation, factory, product matches; a commit with one product path is Ralph, else
+    with one factory path Kaizen, else documentation; no paths = not counted.
+    ralph_pct = ralph / (kaizen + ralph)."""
+    match = matches or _matches
+    out = {"kaizen": 0, "ralph": 0, "dokumentacja": 0}
+    for _, paths in commits:
+        kinds = set()
+        for p in paths:
+            if any(match(w, p) for w in wzorce["dokumentacja"]):
+                kinds.add("dokumentacja")
+            elif any(match(w, p) for w in wzorce["fabryka"]):
+                kinds.add("kaizen")
+            else:
+                kinds.add("ralph")
+        for kind in ("ralph", "kaizen", "dokumentacja"):
+            if kind in kinds:
+                out[kind] += 1
+                break
+    n = out["kaizen"] + out["ralph"]
+    out["ralph_pct"] = round(100.0 * out["ralph"] / n, 1) if n else None
+    return out
+
+
+def git_commits(repo, start, end, ref="origin/main"):
+    """[(sha, [paths])] of `git log --first-parent ref` with commit time in [start, end);
+    None when git fails (no repo, no ref, timeout)."""
+    import subprocess
+    since = (start - dt.timedelta(days=1)).isoformat()
+    until = (end + dt.timedelta(days=1)).isoformat()
+    try:
+        r = subprocess.run(["git", "-C", repo, "log", "--first-parent", "--diff-merges=first-parent",
+                            "--no-renames", "--name-only", "--format=%x00%H %ct",
+                            "--since=" + since, "--until=" + until, ref, "--"],
+                           capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode:
+        return None
+    out = []
+    for block in r.stdout.split("\0")[1:]:
+        lines = block.strip().splitlines()
+        if not lines:
+            continue
+        sha, ct = lines[0].split()
+        t = dt.datetime.fromtimestamp(int(ct), dt.timezone.utc)
+        if start <= t < end:
+            out.append((sha, [p for p in lines[1:] if p]))
+    return out
+
+
+def kaizen_week(repo, start, end):
+    """kaizen_ralph() of [start, end) or None (git error, unreadable klasy.json or automerge)."""
+    commits = git_commits(repo, start, end)
+    if commits is None:
+        return None
+    try:
+        return kaizen_ralph(commits, kaizen_patterns())
+    except Exception:  # the metric line is optional: never break the weekly metrics
+        return None
+
+
 def render(m, prev=None, title=None):
     """Polish Markdown summary of metrics(); with `prev` the trend to the previous period."""
     def was(sect, key):
@@ -1009,6 +1102,11 @@ def render(m, prev=None, title=None):
                       _pct(c["swap_max"]),
                       _pct(c["hamulec_pct"]), c["probki"],
                       _trend(c["psi_cpu_sr"], was("ct103", "psi_cpu_sr"), " pp", better_up=False)))
+    kr = m.get("kaizen_ralph")
+    if kr:
+        out.append("* Kaizen / Ralph: %d / %d commitów (Ralph %s, dokumentacja %d)%s"
+                   % (kr["kaizen"], kr["ralph"], _pct(kr["ralph_pct"]), kr["dokumentacja"],
+                      _trend(kr["ralph_pct"], was("kaizen_ralph", "ralph_pct"), " pp")))
     top = m.get("najdrozsze")
     if top:
         out += ["", "**5 najdroższych zadań i dlaczego** (szacunek po cenach API; „limit” = przybliżony "
@@ -1072,6 +1170,10 @@ def cmd_metryki(a):
         prev = metrics(events, start - dt.timedelta(days=7), start, costs)
         m["ct103"] = ct103_load(ZASOBY_HIST, start, end)
         prev["ct103"] = ct103_load(ZASOBY_HIST, start - dt.timedelta(days=7), start)
+        for d, s0, e0 in ((m, start, end), (prev, start - dt.timedelta(days=7), start)):
+            kr = kaizen_week(a.repo, s0, e0)
+            if kr is not None:
+                d["kaizen_ralph"] = kr
         m["tydzien"] = label
         m["najdrozsze"] = load_top(a.koszty)
         title = "Metryki fabryki, tydzień %s (%s – %s), trend do poprzedniego tygodnia" % (
@@ -1160,6 +1262,8 @@ def main(argv=None):
                    help="one ISO week (default the last complete one) and the trend to the week "
                         "before; without it the whole ledger")
     p.add_argument("--koszty", default=TASK_COST, help="task-cost tasks.json (missing = ledger only)")
+    p.add_argument("--repo", default=ROOT,
+                   help="git repo for the Kaizen / Ralph line (commits of origin/main, HOM-680)")
     p.add_argument("--opublikuj", action="store_true",
                    help="post the week once as a status update of Linear project P-HOM-16")
     p.add_argument("--json", action="store_true")
