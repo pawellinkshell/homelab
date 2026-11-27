@@ -805,13 +805,27 @@ def decide_tool(tool, tool_input, use_jev=True, cwd=None, transcript=None):
             if why:
                 return "deny", "rule", f"apply_patch touches {why}", None
         return "allow", "path", "", None
+    bot = bot_of(cwd, transcript)
     for k in _path_keys(tool):
         v = tool_input.get(k)
         if isinstance(v, str):
             why = _secret_path(v)
-            if why and not (why == CLAUDE_WHY and _claude_read_ok(tool, tool_input, k, v)):
+            if why and not (why == CLAUDE_WHY and (_claude_read_ok(tool, tool_input, k, v) or
+                                                   _bot_skill_read_ok(tool, v, bot))):
                 return "deny", "rule", f"{tool} touches {why}", None
     return "allow", "path", "", None
+
+
+def _bot_skill_read_ok(tool, p, bot):
+    """HOM-710: a bot session may read its own skills (`<bot home>/.claude/skills/`, synced from
+    the repo by `automatyzacje apply`) with Read/Grep/Glob; nothing else under .claude."""
+    if not bot or tool not in READ_TOOLS or not p.startswith("/") or ".." in p.split("/") or \
+            ".credentials" in p:
+        return False
+    root = BOT_HOMES + bot + "/.claude/skills"
+    fixed = re.split(r"[*?\[{]", p, maxsplit=1)[0]  # Glob: the part before any wildcard
+    real = os.path.realpath(fixed)
+    return real == root or real.startswith(root + "/")
 
 
 def _log(entry):
