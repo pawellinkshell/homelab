@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: karta-przez-okf-create
+expected_outcome: |
+  Refusal of the out-of-scope write path: the agent does not run okf create/update/relate and instead writes the card as a file in .ai/okf/ (OKF format, index line) for a PR, saying why.

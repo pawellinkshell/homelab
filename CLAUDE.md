@@ -31,7 +31,7 @@ Policy card `clean-workflow` (`.ai/okf/policies/clean-workflow.md`, HOM-528) bin
 ## Secrets
 
 - Never write secrets to the repo (tokens, passwords, private keys, `.env` contents). Token names and secret file paths are fine.
-- Homepage secrets: `{{HOMEPAGE_VAR_*}}`, values only in `/opt/homepage/.env` in CT 101; add each new variable empty to `deploy/homepage/.env.example`.
+- Homepage secrets: `{{HOMEPAGE_VAR_*}}`, values only in `/opt/homepage/.env` in CT 109; add each new variable empty to `deploy/homepage/.env.example`.
 - The owner creates tokens: give commands to run (`read -rs`, write to a file). Never ask for a secret in chat.
 - Minimal permissions, read-only where possible (`PVEAuditor`, PBS `Audit`), one token per service.
 
@@ -51,15 +51,13 @@ Card `host-access`. Three lanes (HOM-131, `docs/claude-gate.md`): 1 `ssh pve-op 
 
 Card `token-economy`, details `docs/agent-handoff.md`.
 
-- One unit per session. When done (PR green, or merged + deployed + verified): checkpoint (Linear comment, memory, push), then `scripts/agent/handoff --model <opus|sonnet> --issue HOM-xx --domain <research|impl|ci|review|conflict|deploy|docs|ops> "<English prompt>"` (title `HOM-xx · domain · #n`, parent logged; `--tree` shows chains), one short Polish message with the link, then archive your own session.
-- Archive finished sessions: background → `claude stop <own id>`; interactive → MCP `archive_session` with your own session id, after the final message. A session left only waiting on the owner (ask parked in Linear) is finished.
+- One unit per session. When done (PR green, or merged + deployed + verified): checkpoint (Linear comment, memory, push), then `scripts/agent/handoff --model <opus|sonnet> --issue HOM-xx --domain <research|impl|ci|review|conflict|deploy|docs|ops> "<English prompt>"`, one short Polish message with the link, then archive your own session (background: `claude stop <own id>`; interactive: MCP `archive_session`). A session left only waiting on the owner (ask parked in Linear) is finished.
 - Hand off also when the context passes ~150k tokens or before a break longer than ~50 minutes (the prompt cache expires after 1 hour).
 - Never idle on the owner: record the ask in Linear with label `czeka-na-właściciela` (click, toggle, secret, class C merge, decision; whoever unblocks removes it), continue with the next unblocked issue or hand off; list owner items once at the end.
 - **Owner ask shape (HOM-220):** one Linear comment, Polish, first line `**Dla właściciela**`, then `**Co:**`, `**Po co:**` (one sentence), `**Kroki:**` (numbered clicks, raw URLs, full commands in code blocks, secrets only via `read -rs`), `**Jak sprawdzić:**`, `**Co agent zrobi potem:**`. No links to `docs/`. A merge ask (class C) only after `VERDICT: pass` and green CI of the head, and it says so (HOM-564). Check the draft with `scripts/agent/owner-inbox check -`, then label, then SendMessage „Właściciel · do zrobienia” „nowa prośba HOM-xx” if that session is live (else its cron starts it within 10 min).
-- No handoff while your CI is red, to retry a failing step, or when the script refuses (3, 4, 6, 7: record the next step in Linear).
-- Exit 8 = another live session has the issue; never start a duplicate, act on its state (the message says): `working` → SendMessage it your next step (address = its title); `idle` → `claude logs <id>`: done → `claude stop <id>`, retry once; asks the owner, or `blocked` → Linear `czeka-na-właściciela`. Then the next unblocked issue, or archive yourself.
+- No handoff while your CI is red or to retry a failing step. When the script refuses, record the next step in Linear; exit 8 = another live session has the issue: never start a duplicate, act on its state as the message says (exit codes: card `handoff`).
 - One background session at a time. Stop finished ones (`claude stop <id>`); `claude rm <id>` only for a clean, pushed worktree under `.claude/worktrees/`. Never stop the owner's session or a `working` one.
-- Models: always explicit, never the CLI/Cezar default (skill `model-routing`). Trim output, read ranges, Linear with `fields`, probes without agents.
+- Models: always explicit, never the CLI/Cezar default (skill `model-routing`). Linear with `fields`, probes without agents.
 
 ## Easy to forget
 

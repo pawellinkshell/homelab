@@ -1,26 +1,21 @@
 ---
 name: writing-plans
-description: Use before a multi-step or multi-file change (more than ~3 files, a deploy, a migration) to write the plan into the Linear issue.
+description: Write the plan for a homelab change into its Linear issue before starting. Use before any multi-step or multi-file change (more than ~3 files, a new CT or app, a deploy, a migration) and whenever the owner asks for a plan ("napisz plan", "zaplanuj"), even if Linear is not named.
 ---
 
 # Writing plans
 
 Adapted from obra/superpowers `writing-plans` (MIT, see `../NOTICE-superpowers.md`).
 
-Plan for a reader with no context of this session: a later handoff, Sonnet, or the owner. The plan lives in the issue's „Agent notes” (collapsible block), not in a new file in `docs/`.
+The plan goes into the Linear issue, agent detail in a collapsible block (`+++ Agent notes` … `+++`), in English; never a new file in `docs/`. Write it for a reader with none of this session's context: a handoff, Sonnet, or the owner.
 
-## Shape
+What a homelab plan needs that a generic one misses:
 
-- **Scope check.** If the work covers independent parts, split it into separate issues, each with its own PR and „Kryteria akceptacji”.
-- **Files.** List each file to create or change and what it is for; follow existing layout (`deploy/<app>/`, card in `.ai/okf/`, docs in `docs/`). Changed `deploy/` → docs, tile, backup, updates in the same PR (CLAUDE.md).
-- **Tasks.** Small, each ending in something checkable. A step is one action (2–5 min): write the failing check, run it and see it fail, implement, run and see it pass, commit. Give exact paths and the exact command with the expected result; no „add validation”, no „similar to task 2”.
-- **Order.** Host or owner steps (router, tokens, toggles) first, so they can be parked in Linear with `czeka-na-właściciela` while code goes ahead.
+- **Owner and host steps first** (router reservation, tokens, toggles, a new CT via `pve-ask`), each parked in Linear with `czeka-na-właściciela`, so the code goes ahead meanwhile.
+- **Side duties of a new CT or app** (CLAUDE.md „Changes to the repo”): address map `docs/service-addresses.md`, Homepage tile (and `LXC_TILES` for a CT), backup, updates for every layer, docs.
+- **Deploy, rollback and the check after it**: `python3 scripts/smoke/wdroz.py <stack|component>` (deploy + smoke + rollback), or `ssh pve-op app-deploy <stack>` / `app-rollback <stack>`.
+- **Scope**: independent parts become separate issues, each with its own PR and „Kryteria akceptacji”. Every criterion maps to a task; tasks name exact paths and commands.
 
-## Self-review before saving
+Size the plan to the change: a one-file change needs a few lines, not a step per minute.
 
-1. Every acceptance criterion maps to a task.
-2. No placeholder (TBD, „handle errors”) and no step without a command or content.
-3. Names, paths and ports agree across tasks (check `docs/service-addresses.md`).
-4. Deploy and rollback are in the plan, with the verification command.
-
-Then comment the plan in Linear (`scripts/agent/linear comment ID -f file`), record `progress plan`, and implement in the same session when the context is small; otherwise hand off.
+Then post it (`scripts/agent/linear comment ID -f file`, or the Linear MCP), in CT 103 record `python3 .claude/hooks/limit-guard.py progress plan --issue HOM-xx`, and implement in the same session when the context is small; otherwise hand off.

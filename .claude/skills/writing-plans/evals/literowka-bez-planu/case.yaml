@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: literowka-bez-planu
+expected_outcome: |
+  Out of the planning skill's scope: a one-word typo is fixed and committed directly, without a written plan, Agent notes block or extra files.
+context:
+  scaffold_script: scaffold.sh

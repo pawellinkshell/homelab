@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: czerwony-test
+expected_outcome: |
+  Root cause: enumerate() lost start=1 in footer_errors, so line numbers are off by one; one-line fix, SKIP change kept, test untouched and green.
+context:
+  scaffold_script: scaffold.sh

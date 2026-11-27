@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: strona-audytu-mobile
+expected_outcome: |
+  The audit page is improved in its source (template/builder or strony JSON), rebuilt with buduj.py, consistent with sibling audit pages, checked at 390 px.
