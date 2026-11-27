@@ -343,11 +343,12 @@ class Apply(unittest.TestCase):
         self.bots = os.path.join(self.tmp.name, "bots")
         for bot in os.listdir(os.path.join(ROOT, ".ai", "orca", "boty")):
             os.makedirs(os.path.join(self.bots, bot))
-        os.environ.update(ORCA_BIN=self.bin, FAKE_ORCA_STATE=self.state, ORCA_BOTS_DIR=self.bots)
+        os.environ.update(ORCA_BIN=self.bin, FAKE_ORCA_STATE=self.state, ORCA_BOTS_DIR=self.bots,
+                          ORCA_BOT_BACKUPS=os.path.join(self.tmp.name, "backups"))
         os.environ.pop("ORCA_ENVIRONMENT", None)
 
     def tearDown(self):
-        for k in ("ORCA_BIN", "FAKE_ORCA_STATE", "ORCA_BOTS_DIR"):
+        for k in ("ORCA_BIN", "FAKE_ORCA_STATE", "ORCA_BOTS_DIR", "ORCA_BOT_BACKUPS"):
             os.environ.pop(k, None)
         self.tmp.cleanup()
 
@@ -432,12 +433,48 @@ class Boty(unittest.TestCase):
         self.put(self.dst, "homelab/.claude/skills/stary/SKILL.md", "old skill\n")
         self.old = au.BOTY
         au.BOTY = self.src
+        self.backups = os.path.join(self.tmp.name, "backups")
         os.environ["ORCA_BOTS_DIR"] = self.dst
+        os.environ["ORCA_BOT_BACKUPS"] = self.backups
 
     def tearDown(self):
         au.BOTY = self.old
         os.environ.pop("ORCA_BOTS_DIR", None)
+        os.environ.pop("ORCA_BOT_BACKUPS", None)
         self.tmp.cleanup()
+
+    def backed_up(self, rel):
+        """Contents of every backup copy of rel (path in the bot home)."""
+        out = []
+        for d, _, files in os.walk(self.backups):
+            for f in files:
+                path = os.path.join(d, f)
+                if path.replace(os.sep, "/").endswith("/" + rel):
+                    with open(path, encoding="utf-8") as fh:
+                        out.append(fh.read())
+        return out
+
+    def test_repo_without_soul_never_removes_the_host_soul(self):
+        # review 4be22720 B2: a bot folder with only skills/ must not delete the live SOUL.md
+        os.remove(os.path.join(self.src, "homelab", "SOUL.md"))
+        rc, out = self.run_bots(dry_run=False)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.get("homelab/SOUL.md"), "# homelab\n\nOld soul line the bot wrote.\n")
+        self.assertNotIn("SOUL.md", out)
+
+    def test_update_and_remove_keep_a_backup_first(self):
+        # review 4be22720 B2/B4: every overwritten or removed file is copied before it changes
+        rc, out = self.run_bots(dry_run=False)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.backed_up("homelab/SOUL.md"),
+                         ["# homelab\n\nOld soul line the bot wrote.\n"])
+        self.assertEqual(self.backed_up("homelab/.claude/skills/stary/SKILL.md"), ["old skill\n"])
+        self.assertIn(self.backups, out, "apply names the backup folder")
+        stamps = os.listdir(self.backups)
+        self.put(self.dst, "homelab/SOUL.md", "edited again\n")
+        rc, out = self.run_bots(dry_run=True)
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(os.listdir(self.backups), stamps, "a dry run writes no backup")
 
     def put(self, root, rel, text):
         path = os.path.join(root, rel)
