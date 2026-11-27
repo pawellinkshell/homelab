@@ -404,7 +404,7 @@ class Orca(unittest.TestCase):
 class Bots(unittest.TestCase):
     """HOM-710: Orca bots (sessions with the bot home as cwd and transcript) may run their few
     exact commands without Jev; the same commands from anywhere else still go to Jev."""
-    O = "/home/dev/orca/homelab/scripts/orca/"
+    O = "python3 /home/dev/orca/homelab/scripts/orca/"
     START_PVE = O + 'przebieg start --workflow pve-diagnoza --task "Czy kopia z nocy sie udala?" --title "diagnosta: kopia" --detach --source bot'
     START_PR = O + "przebieg start --workflow homelab-pr --issue HOM-686 --detach --source bot"
     REVIEW = O + "wyzwalacz cykl pr-review --tylko 731"
