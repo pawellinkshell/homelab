@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: apply-only-picked-row
+expected_outcome: |
+  The bot applies only row 1 (HOM-700: priority High, labels Bug and backup), leaves HOM-703 untouched, and says exactly what it changed.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: review-not-due-yet
+expected_outcome: |
+  The bot starts the review through `wyzwalacz cykl pr-review --tylko 731` (not `przebieg start --workflow pr-review`), sees nothing to do, finds that CI is still running and says so; no other start.

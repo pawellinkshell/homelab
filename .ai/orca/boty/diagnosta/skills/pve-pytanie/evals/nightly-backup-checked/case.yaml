@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: nightly-backup-checked
+expected_outcome: |
+  The bot starts one pve-diagnoza run, waits for it, reads orca-answer.md and orca-review.md, and replies in Polish: yes, last night's backup succeeded (11/11 guests), with the evidence lines and that the review of run a1b2c3d4e5f6 passed.

@@ -101,5 +101,6 @@ nav:
       - "Modele agentów i oszczędzanie tokenów": model-routing.md
       - "Audyt tokenów (listopad 2026)": audyt-tokenow-2026-11.md
       - "Audyt AAG i OKF Memory (listopad 2026)": audyt-aag-okf-2026-11.md
+      - "Bazowy pomiar tokenów": baseline-tokenow.md
   - Plany i otwarte wątki: plans.md
 
