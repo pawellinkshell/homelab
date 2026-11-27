@@ -23,3 +23,4 @@ Use okf-agent-memory's `okf` binary in CT 103 for search and the MCP server. Do 
 ## Consequences
 - `okf` v0.9.0+ reads OKF v0.3; `okf validate .ai` must stay at 0 warnings ([agent-memory](../agent-memory.md)).
 - Cards carry code evidence for changing facts: [claims-with-evidence](claims-with-evidence.md).
+- AAG grammar and upstream token claims were audited separately: [aag-okf-audit](aag-okf-audit.md).
