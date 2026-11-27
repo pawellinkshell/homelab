@@ -74,12 +74,13 @@ pve-agent ALL=(root) NOPASSWD: /usr/local/sbin/pve-op --ssh
 EOF
 chmod 440 /etc/sudoers.d/pve-agent && visudo -c
 
-# /home/pve-agent/.ssh/authorized_keys: osobny klucz dla CT 103 i CT 104, każdy tylko z adresu swojego CT
+# /home/pve-agent/.ssh/authorized_keys: osobny klucz dla CT 103, CT 104 i laptopa, każdy tylko z adresu swojego miejsca
 command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.15" ssh-ed25519 AAAA… pve-op@ct103
 command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.16" ssh-ed25519 AAAA… pve-op@ct104
+command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.28" ssh-ed25519 AAAA… pve-op@laptop-wsl
 ```
 
-Klucze: CT 103 `~claude/.ssh/id_ed25519_pve_op`, CT 104 `~dev/.ssh/id_ed25519_pve_op`. W obu wpis `Host pve-op` w `~/.ssh/config` (`HostName 192.168.51.10`, `User pve-agent`, `StrictHostKeyChecking yes`; w CT 104 klucz hosta `pve` w `~/.ssh/known_hosts.pve-op`, wpisany z samego `pve`).
+Klucze: CT 103 `~claude/.ssh/id_ed25519_pve_op`, CT 104 `~dev/.ssh/id_ed25519_pve_op`, laptop właściciela w WSL `~pawel/.ssh/id_ed25519_pve_op` ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714); działa tylko w domu, z adresu `192.168.51.28`). We wszystkich wpis `Host pve-op` w `~/.ssh/config` (`HostName 192.168.51.10`, `User pve-agent`, `StrictHostKeyChecking yes`; w CT 104 klucz hosta `pve` w `~/.ssh/known_hosts.pve-op`, wpisany z samego `pve`).
 
 W CT 103 Claude Code ma w ustawieniach zarządzanych ([`deploy/claude-code`](../claude-code/README.md)) regułę `allow` dla `Bash(ssh pve-op:*)` i `deny` dla `Bash(ssh pve-op -*)` oraz `Bash(ssh -* pve-op*)`: opcja ssh po nazwie hosta (np. `-o ProxyCommand=…`) uruchomiłaby polecenie lokalnie z pominięciem zatwierdzania.
 

@@ -422,14 +422,17 @@ class Main(MainBase):
     def test_ssh_caller_and_command(self):
         env = {"SSH_CLIENT": "192.168.51.16 5000 22", "SSH_ORIGINAL_COMMAND": "status 104 cezar.service"}
         self.assertEqual(self.main("--ssh", env=env)[0], 0)
-        env["SSH_CLIENT"] = "10.9.9.9 5000 22"
-        self.assertEqual(self.main("--ssh", env=env)[0], 3)
+        env["SSH_CLIENT"] = "192.168.51.28 5000 22"  # owner laptop WSL (HOM-714)
+        self.assertEqual(self.main("--ssh", env=env)[0], 0)
+        for other in ("10.9.9.9", "100.109.18.15"):  # foreign, laptop over tailnet
+            env["SSH_CLIENT"] = f"{other} 5000 22"
+            self.assertEqual(self.main("--ssh", env=env)[0], 3)
         env = {"SSH_CLIENT": "192.168.51.15 5000 22", "SSH_ORIGINAL_COMMAND": "status 104 x; id"}
         self.assertEqual(self.main("--ssh", env=env)[0], 2)
         with mock.patch.dict(os.environ, {"SSH_CLIENT": "192.168.51.15 1 22"}):
             os.environ.pop("SSH_ORIGINAL_COMMAND", None)
             self.assertEqual(po.main(["--ssh"], now=NOON), 2)  # no command = no shell
-        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(len(self.calls), 2)  # CT 104 and the laptop ran; the rest denied
 
     def test_lock_busy(self):
         self.set_mode("enforce")
