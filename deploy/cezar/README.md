@@ -126,6 +126,8 @@ Szablon zadania dla agenta (opis zadania w Linearze):
 ## Kryteria akceptacji
 
 * <sprawdzalny warunek, np. plik X zawiera Y, sprawdzenie Z przechodzi>
+* <opcjonalnie kryterium zachowania w jednej linii: Zakładając <stan>, gdy <akcja>, wtedy <wynik>>
+  <!-- dowód w PR: A<n>: test <nazwa> czerwony @<sha1> → zielony @<sha2> -->
 
 ## Poza zakresem
 
@@ -140,7 +142,7 @@ brak
 Wzorce ze spec-kit i OpenSpec ([HOM-611](https://linear.app/pawel-linkshell-homelab/issue/HOM-611)), część deterministyczna w `scripts/agent/kryteria-dowody`:
 
 - **Pytania otwarte.** Implementacja zaczyna się dopiero, gdy sekcja „Pytania otwarte” jest pusta albo ma „brak”. Każda niejasność to znacznik `[NIEJASNE: …]`; po odpowiedzi właściciela usuwa się go z opisu. Stary szablon bez tej sekcji nadal przechodzi. Sprawdzenie przed startem: `scripts/agent/kryteria-dowody --issue-file <plik> --pytania` (kod 1 = są otwarte pytania).
-- **Kryteria z dowodem.** Kryterium n z listy „Kryteria akceptacji” to A<n> (ta sama numeracja co wiersze A recenzji). Sekcja „Weryfikacja” opisu PR albo raportu ma dla każdego linię `A<n>: …` z poleceniem lub wynikiem w `backtickach`, SHA commita albo `N/A: <powód>` (kryterium hostowe). Brak dowodu = FAIL recenzji: `scripts/agent/pr-review` dopisuje każde znalezisko skryptu do nagłówka zadania jako linię `E: …`, a recenzent ocenia je jako wiersze E.
+- **Kryteria z dowodem.** Kryterium n z listy „Kryteria akceptacji” to A<n> (ta sama numeracja co wiersze A recenzji). Sekcja „Weryfikacja” opisu PR albo raportu ma dla każdego linię `A<n>: …` z poleceniem lub wynikiem w `backtickach`, SHA commita albo `N/A: <powód>` (kryterium hostowe). Kryterium zachowania (*Zakładając …, gdy …, wtedy …*, [HOM-682](https://linear.app/pawel-linkshell-homelab/issue/HOM-682)) mieści się w jednym punktorze, więc to jedno A<n>; agent najpierw pisze test `unittest`, który nie przechodzi, potem kod (skill `.claude/skills/kryterium-test-najpierw/`), a dowód ma postać `A<n>: test <nazwa> czerwony @<sha1> → zielony @<sha2>`. Brak dowodu = FAIL recenzji: `scripts/agent/pr-review` dopisuje każde znalezisko skryptu do nagłówka zadania jako linię `E: …`, a recenzent ocenia je jako wiersze E.
 - **Delta karty.** PR, który zmienia kartę OKF (`.ai/okf/`) albo kartę usługi (`.ai/cezar/services/*/card.md`), ma w opisie sekcję „Delta karty” z nazwą karty i podziałem „Dodane / Zmienione / Usunięte”. Skrypt sprawdza, że sekcja jest; recenzent, że zgadza się z diffem karty.
 
 Kryterium, którego nie da się sprawdzić w repo (wymaga hosta albo przebiegu), recenzent oznacza N/A i tego nie liczy jako FAIL, o ile linia dowodu podaje powód.
