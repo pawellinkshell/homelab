@@ -44,7 +44,9 @@ EXEC_ARGS = {  # checked on the rest of the command after the word (quotes kept)
 }
 # Checked on each git invocation with quoted strings removed: options and subcommands that run a
 # program, or config that names one (aliases with !, core.pager, core.fsmonitor, hooks).
-GIT_EXEC = re.compile(r"\s(-c|--config-env|--exec-path|--upload-pack|--receive-pack|--exec|--ext-diff|--textconv)\b"
+# -c is a global option only before the subcommand (`git switch -c` creates a branch).
+GIT_EXEC = re.compile(r"^\s*((-C\s+\S+|--?[\w-]+(=\S+)?)\s+)*(-c|--config-env)\b"
+                      r"|\s(--exec-path|--upload-pack|--receive-pack|--exec|--ext-diff|--textconv)\b"
                       r"|\s(config|bisect|filter-branch|submodule|difftool|mergetool|daemon|instaweb|clone|"
                       r"ls-remote|archive|send-email|credential|p4|svn|cvsimport|archimport)\b"
                       r"|\sremote\s+(add|set-url)\b|\srebase\b.*\s-x\b")
