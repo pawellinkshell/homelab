@@ -15,46 +15,110 @@ in a session.
 ## Input → output
 
 - Input: the request (optionally a fixture directory or a focus such as "tylko backup").
-- Output: the report below, plus `triage.json` that passed `scripts/triage/triage sprawdz`.
+- Output: the report below, plus `/tmp/homelab-triage/triage.json` that passed
+  `scripts/triage/triage sprawdz`.
 - Out of scope: restarts, deploys, config edits, Linear writes. If asked to fix, say so in one
   line, still give the triage report, and put the fix as a step for the owner.
 
+## Commands
+
+Run each as its own Bash call from the repo root, exactly as written: plain repo paths, no
+variables, no `cd`, no `&&` chains. CT 104 sessions pass every command through the Jev gate,
+which refuses anything that runs or reads a file under `.claude/`, reaches another host with
+ssh, or contains a variable it cannot check; Claude Code also asks for approval of chained
+commands. These forms pass both.
+
+```
+mkdir -p /tmp/homelab-triage
+python3 -I scripts/triage/zbierz --fixture <dir> > /tmp/homelab-triage/skrot.md        # recorded data
+python3 -I scripts/triage/zbierz --bez-stanu > /tmp/homelab-triage/skrot.md            # live, Linux (CT 104 has pve-diag)
+ssh ct104-orca "cd ~/homelab && python3 -I scripts/triage/zbierz --bez-stanu" > /tmp/homelab-triage/skrot.md   # live, Windows laptop
+python3 -I scripts/triage/triage sprawdz --skrot /tmp/homelab-triage/skrot.md --wynik /tmp/homelab-triage/triage.json
+python3 -I scripts/triage/triage zglos --wynik /tmp/homelab-triage/triage.json
+```
+
+`--bez-stanu` keeps a session from flipping the timer's `nowy`/`trwa` state; a fixture run never
+touches it. `~/homelab` in CT 104 is the clone that cezar-repo-sync keeps at `origin/main`. In
+CT 103 there is no pve-diag: the backup and task sources come out `niedostępne`, which is a
+finding, not an error. `/tmp/homelab-triage/` is scratch: each run overwrites it.
+
 ## Steps (hard limits in brackets)
 
-1. **Collect (once).** Run `.claude/skills/homelab-triage/scripts/zbierz.sh`, or
-   `zbierz.sh --fixture <dir>` when the request names recorded data. Save stdout to
-   `$TMPDIR/triage-skrot.md` (`/tmp` if unset). Never read raw sources yourself (Gatus JSON,
-   logs, run files, fixture files): the digest is the data. If the script fails (no ssh host,
-   no pve-diag), report `zablokowane: <error>` and stop.
+1. **Collect (once).** `mkdir`, then the fitting `zbierz` line, then Read
+   `/tmp/homelab-triage/skrot.md`. The digest is the data: never read raw sources yourself
+   (Gatus JSON, logs, run files, fixture files). If the collector fails, report
+   `zablokowane: <error>` and stop.
 2. **Read the digest header first** (`## Źródła`). Each source line is one of:
    - `ok (…)` — read normally.
    - `ok (…; UCIĘTE: …)` — the source hit its cap (Gatus keeps only 100 results per endpoint, so
      most endpoints cover hours, not the whole window; `pve-op` stops at 999 audit lines). The
-     text names the real coverage start. Say in `brak_danych` what part of the window is not
+     text names the real coverage start. Say in Brak danych what part of the window is not
      covered; never call an older period clean.
-   - `… pominięto N nieczytelnych` — N records could not be parsed; mention it in `brak_danych`.
-   - `niedostępne: <reason>` — not checked at all (step 4).
-   `metryki` and `glances` are snapshots: they describe now, not the past window. `git`
-   ("Zmiany w repo") is context for suspects, never a problem.
+   - `… pominięto N nieczytelnych` — N records could not be parsed; say so in Brak danych.
+   - `niedostępne: <reason>` — not checked at all (step 5).
+   `metryki` and `glances` are snapshots: they describe now, not the past window. "Zmiany w
+   repo" is context for suspects, never a problem.
 3. **Read context only as needed.** `.ai/cezar/obszary.yaml` (area keys), and per problem at
-   most one card it points to (`.ai/okf/<id>.md` or `.ai/cezar/services/<svc>/card.md`). Read
-   `references/wzorce.md` (known patterns) before ranking.
+   most one card (`.ai/okf/<id>.md` or `.ai/cezar/services/<svc>/card.md`). The known patterns
+   are below in this file.
 4. **Judge.** Group digest problems that share a root cause; rank by impact: data loss or
    backup > service down > degraded > agent/CI noise; `nowy` before `trwa` at equal impact.
    Keep at most 5 ranked problems. Every other digest id goes to `pozostale` with a reason.
    A cause must follow from the quoted lines; if it does not, write "przyczyna niepewna" and
    name the next read-only check that would settle it.
 5. **Unavailable sources** go to `brak_danych`. Never infer their state ("backup probably
-   fine"): say it was not checked. A problem of source `zrodla` means a key source was blind on
-   a live run; rank it like any problem (the blind spot is the finding).
-6. **Write `$TMPDIR/triage.json`** (format in the header of `scripts/triage/triage`) and run
-   `python3 -I scripts/triage/triage sprawdz --skrot $TMPDIR/triage-skrot.md --wynik $TMPDIR/triage.json`.
-   It rejects any evidence line that is not verbatim in the digest, any digest id neither
-   ranked nor in `pozostale`, more than 5 ranked, an unknown `obszar`, a missing `karta`. On
-   success it prints `TRIAGE-SHA: <sha256>` of the checked report and `triage sprawdz: ok`. Fix the listed
-   errors and re-run [at most 2 repairs]. Still failing → status `częściowo` with the errors.
-7. **Draft Linear.** `python3 -I scripts/triage/triage zglos --wynik $TMPDIR/triage.json`
-   (no `--tak`: prints `SZKIC` lines, writes nothing). Filing is the owner's decision.
+   fine"): say it was not checked.
+6. **Write `/tmp/homelab-triage/triage.json`** with the Write tool (format in the header of
+   `scripts/triage/triage`), then run `sprawdz`. It rejects evidence that is not verbatim in
+   the digest, a digest id neither ranked nor in `pozostale`, more than 5 ranked, an unknown
+   `obszar`, a missing `karta`. On success it prints `TRIAGE-SHA: <sha256>` of the checked
+   report and `triage sprawdz: ok`. Fix the listed errors and re-run [at most 2 repairs].
+   Still failing → status `częściowo` with the remaining errors.
+7. **Draft Linear** with `zglos` (no `--tak`: prints `SZKIC` lines, writes nothing). Filing is
+   the owner's decision.
+
+## Known patterns (a prior, not a verdict: check against the evidence)
+
+Backup chain (area `backup`; PBS host `asus-pbs`; cards `.ai/okf/backup.md`,
+`.ai/cezar/services/pbs/card.md`):
+- vzdump `could not activate storage 'pbs-wd12' … No route to host` at 02:00 → the ASUS did not
+  wake (WoL, power) or its network is down. krytyczna when 2+ nights in a row (no fresh backup).
+- Gatus `ASUS / … nie odpowiada w oknie backupu` (~01:55–04:47) → the same root cause: group it
+  with the vzdump problem, don't rank it separately. ASUS silent outside that window is normal.
+- Per-guest `ERROR: Backup of VM <id> failed` in a night whose other guests passed → that
+  guest's backup failed (disk, lock, snapshot): rank it, area `backup`, name the guest id.
+- Heartbeat `ASUS · CT 201 kopia iPhone'a … no update received` → pushed only while the ASUS is
+  awake; a miss follows the ASUS problem.
+
+Services:
+- Gatus `Dysk sieciowy (SMB)` failing → Samba in CT 106: `obszar: brak`, karta
+  `.ai/cezar/services/nas/card.md`. A separate problem from the backup chain.
+- `metryki` `/zdrowie` 503 or `stats_wiek_s` > 60 → exporter stuck or Docker API slow in CT 101
+  (`.ai/okf/monitoring.md`).
+- glances `fs … >= 90 %` → disk pressure on the Lenovo; name the mount.
+- A Gatus line marked `UCIĘTE`: "no failures" before the named coverage start means not seen,
+  not healthy. Failures still count after the endpoint recovered.
+
+Blind sources:
+- A problem of source `zrodla` (`<source> niedostępne: …`, live runs only) → a key source could
+  not be read, so its failures are invisible. Rank it (often wysoka for `pve-backup` or
+  `gatus`); area `lenovo-pve` for pve-diag, `pve-op` for the audit, else `brak` + card
+  `.ai/okf/triage.md`; the step is the read-only check that restores it.
+
+Agents and CI (usually low impact):
+- Failed Orca runs titled `Próba …` / probe → deliberate probes: `pozostale`, reason "próba".
+- `pr-review`/`pr-review-b` `verdict.fail->failed` → a review found issues, the normal loop:
+  `pozostale`, unless one PR failed 5 times.
+- Red CI on `main` → a merged change broke checks: wysoka, suspects = commits in "Zmiany w repo"
+  just before it.
+
+PVE tasks and drift:
+- `vncproxy`/`vncshell` errors, `vzshutdown … unexpected status` around a reboot → noise:
+  `pozostale`. `vzstart … WARNINGS` → name `pve-diag log <UPID>` as the next check.
+- `pve-op drift: <component> niezgodny z repo` → host copy differs from origin/main (merge not
+  deployed, or a hand edit). Alone: `pozostale`, reason "dryf, do wdrożenia". A drifted
+  component that matches a ranked failure (`nightly-backup` with failed vzdump) is a suspect:
+  name it in that problem's cause and steps.
 
 ## Report template (Polish, exactly these sections)
 
@@ -92,16 +156,13 @@ Status: gotowe | częściowo | zablokowane: X
 - The digest, not raw data, enters the context: the collector merges repeats per (source,
   signature) but never drops a failing record (the SPC guard), and trims samples instead. An
   outlier is exactly what you are meant to see.
-- Evidence must be copied verbatim: `sprawdz` rejects any line not in the digest, which is the
-  guard against invented log lines. Copy a whole digest line (a `>` sample line without the
-  leading `> `, or the problem's header line), or an unchanged piece of one of at least 20
-  characters.
-- Backups: `pve-backup` lists failed vzdump runs, the `TASK ERROR` line and per-guest `ERROR:`
-  lines; a per-guest error inside an otherwise "ok" night is still a failed backup of that guest.
+- Evidence must be copied verbatim: `sprawdz` rejects any line not in the digest, the guard
+  against invented log lines. Copy a whole digest line (a `>` sample line without the leading
+  `> `, or the problem's header line), or an unchanged piece of one of at least 20 characters.
 - Routing uses `obszary.yaml` because there is one owner; the area decides which card and
   Linear label the fix belongs to. Use `brak` when no key fits and say which card applies.
-- Read-only is a rule of this skill and its subagent, not a sandbox: the subagent has Bash. The
-  commands above are the only ones it needs.
+- Read-only is a rule of this skill and its subagent, not a sandbox: the subagent has Bash.
+  The commands above are the only ones it needs.
 
 ## Scheduled run
 
