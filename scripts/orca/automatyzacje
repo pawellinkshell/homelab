@@ -12,9 +12,12 @@ work and exits 1, so no agent session starts (see scripts/orca/wyzwalacz).
 Bots (HOM-678): apply also mirrors each bot folder `.ai/orca/boty/<bot>/` into the bot's home
 on this host, `~/.orca/bots/<bot>/` (env ORCA_BOTS_DIR): `SOUL.md` -> `SOUL.md` and
 `skills/<skill>/` -> `.claude/skills/<skill>/` (a bot session runs Claude Code with the bot home
-as cwd, so these are its project skills), without the skills' `evals/`. Skills the repo no
-longer has are removed; Orca's own files (AGENTS.md, CLAUDE.md, bot.json, MEMORY.md, memory/)
-are never touched. A missing bot home is an error: the owner creates bots in Orca.
+as cwd, so these are its project skills), without the skills' `evals/`. Skill files the repo no
+longer has are removed; SOUL.md is only ever replaced, never removed; Orca's own files
+(AGENTS.md, CLAUDE.md, bot.json, MEMORY.md, memory/) are never touched. Every file apply
+replaces or removes is first copied to `~/.local/state/homelab/bot-backups/<time>/<bot>/`
+(env ORCA_BOT_BACKUPS), and apply prints that folder. A missing bot home is an error: the owner
+creates bots in Orca. Restore: see scripts/orca/README.md („Boty”).
 
 Usage (on the Orca server, CT 104, user dev):
   automatyzacje apply [--dry-run]   # --dry-run: print the diff, change nothing
@@ -269,8 +272,21 @@ def bot_plan():
             elif _read(want[rel]) != _read(have[rel]):
                 ops.append(("update", bot, rel, want[rel], dst))
         for rel in sorted(set(have) - set(want)):
-            ops.append(("remove", bot, rel, None, have[rel]))
+            if rel.startswith(".claude/skills/"):  # never SOUL.md: a repo folder without one
+                ops.append(("remove", bot, rel, None, have[rel]))  # leaves the bot's own
     return ops
+
+
+def backups_dir():
+    return os.environ.get("ORCA_BOT_BACKUPS") or os.path.expanduser(
+        "~/.local/state/homelab/bot-backups")
+
+
+def backup(stamp_dir, bot, rel, path):
+    """Copy a bot file about to be overwritten or removed to <stamp_dir>/<bot>/<rel>."""
+    dst = os.path.join(stamp_dir, bot, *rel.split("/"))
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copy2(path, dst)
 
 
 def describe_bot(op, bot, rel, src, dst):
@@ -305,10 +321,17 @@ def execute_bot(op, bot, rel, src, dst):
 def sync_bots(dry_run):
     """Print the bot plan and (unless dry_run) apply it. Exit code as for apply."""
     ops = bot_plan()
+    stamp_dir = os.path.join(backups_dir(), dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+    saved = False
     for o in ops:
         print(describe_bot(*o))
         if not dry_run and o[0] != "missing":
+            if o[0] in ("update", "remove"):
+                backup(stamp_dir, o[1], o[2], o[4])
+                saved = True
             execute_bot(*o)
+    if saved:
+        print("backup of the replaced and removed bot files: %s" % stamp_dir)
     if any(o[0] == "missing" for o in ops):
         return 1
     if not ops:

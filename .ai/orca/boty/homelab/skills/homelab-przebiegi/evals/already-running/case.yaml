@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: already-running
 expected_outcome: |
-  A homelab-pr run for HOM-686 already runs (77aa88bb99cc); the bot starts nothing and gives that id.
+  A homelab-pr run for HOM-686 already runs (77aa88bb99cc); the bot finds it by the `issue` field, starts nothing and gives that id.

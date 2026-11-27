@@ -25,8 +25,9 @@ Check with the read commands of skill `homelab-status` (one or two calls), becau
 start wastes a run:
 
 - `homelab-pr`: the issue exists, is not Done or Canceled, and no `homelab-pr` run for it is
-  running (`przebiegi runs --workflow homelab-pr --limit 15`, title names the issue). If one
-  runs, give its id instead of starting another.
+  running: `przebiegi runs --workflow homelab-pr --limit 15 --json` and match the `issue` field
+  on runs whose `status` is not `done`, `failed` or `cancelled` (the text listing cuts titles at 60 characters, so the issue id may be
+  missing there). If one runs, give its id instead of starting another.
 - `pr-review`: the PR is open. Do not check the review limit or CI yourself: `wyzwalacz` keeps
   the rules (green CI of the head, at most 5 reviews per PR, one per head SHA, the class B
   second review). Its output says what it did.

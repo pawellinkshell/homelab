@@ -42,4 +42,6 @@ gate) only the owner merges.
 | one field | `python3 /home/dev/orca/homelab/scripts/orca/przebiegi get <id> --field status` |
 
 `show` prints `WAITING at gate <node>: <message>` for a run waiting for the owner. Judge a run
-by `status` and `end`, never by a step being `done`. A run's title names its issue or PR.
+by `status` and `end`, never by a step being `done`. The text listing cuts titles at 60
+characters; to find the runs of one issue or PR, add `--json` and match the `issue` or `pr`
+field (the JSON also holds every step, so keep `--limit` small).
