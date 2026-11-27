@@ -15,7 +15,7 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | `raport` | krok `homelab-pr`: komentarz z wynikiem w zadaniu Linear i status In Review po sukcesie (`orca linear`) |
 | `test_raport.py` | testy `raport` i `pr-opis` |
 | `automatyzacje` | automatyzacje Orca jako kod: `apply` uzgadnia serwer Orca z `.ai/orca/automatyzacje.yaml`, `--dry-run` pokazuje różnice (HOM-658) |
-| `wyzwalacz` | precheck automatyzacji: wybiera pracę stałymi regułami i uruchamia przebiegi (`linear-agent`, `pr-review`, `agent-eval`, `higiena`) |
+| `wyzwalacz` | precheck automatyzacji: wybiera pracę stałymi regułami i uruchamia przebiegi (`linear-agent`, `pr-review`, `agent-eval`, `higiena`, `linear-triaz`) |
 | `test_wyzwalacz.py` | testy `wyzwalacz` i `automatyzacje` |
 
 ## Workflow

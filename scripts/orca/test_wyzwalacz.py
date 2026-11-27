@@ -203,6 +203,70 @@ class AgentEval(Base):
         self.assertEqual(self.started, [])
 
 
+class Delegated(Base):
+    """higiena and linear-triaz hand the cycle to their own script (HOM-677)."""
+
+    def test_linear_triaz_runs_triaz_cykl(self):
+        calls, envs = [], []
+
+        def sh(cmd, cwd=None, env=None, timeout=None):
+            calls.append((cmd, cwd, timeout))
+            envs.append(env)
+            return 0, "Run abc started: 2 to judge, 1 certain.\n"
+
+        for proba in (False, True):
+            lines = wz.delegate("linear-triaz", proba, sh=sh)
+            self.assertEqual(lines, ["linear-triaz: rc 0", "Run abc started: 2 to judge, 1 certain."])
+        self.assertEqual([c[0][1:] for c in calls],
+                         [[os.path.join(ROOT, "scripts", "triaz", "triaz"), "cykl"],
+                          [os.path.join(ROOT, "scripts", "triaz", "triaz"), "cykl", "--proba"]])
+        self.assertTrue(all(cwd == ROOT and timeout < 600 for _, cwd, timeout in calls))
+        self.assertTrue(os.path.isfile(calls[0][0][1]))
+
+    def test_delegate_sets_orca_bin_without_it_on_path(self):
+        """The precheck PATH lacks the orca CLI; triaz's `przebieg start` needs ORCA_BIN."""
+        envs = []
+        old = {k: os.environ.get(k) for k in ("ORCA_BIN", "PATH", "ORCA_TERMINAL_HANDLE")}
+        try:
+            os.environ.pop("ORCA_BIN", None)
+            os.environ["PATH"] = "/usr/bin:/bin"
+            os.environ["ORCA_TERMINAL_HANDLE"] = "t1"
+            wz.delegate("linear-triaz", False,
+                        sh=lambda cmd, cwd=None, env=None, timeout=None: envs.append(env) or (0, ""))
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        self.assertEqual(envs[0]["ORCA_BIN"], os.path.expanduser("~/.orca/cli/bin/orca"))
+        self.assertNotIn("ORCA_TERMINAL_HANDLE", envs[0])
+
+    def test_cykl_delegates_without_ledger_or_starts(self):
+        seen = []
+        src = {"linear-triaz": lambda proba: seen.append(proba) or ["linear-triaz: rc 0"],
+               "start": self.fake_start(), "runs": lambda: self.fail("registry read")}
+        self.assertEqual(wz.cykl("linear-triaz", cfg=CFG, sources=src), ["linear-triaz: rc 0"])
+        wz.cykl("linear-triaz", proba=True, cfg=CFG, sources=src)
+        self.assertEqual(seen, [False, True])
+        self.assertEqual(self.started, [])
+        self.assertFalse([f for f in os.listdir(self.tmp.name) if not f.endswith(".lock")])
+
+    def test_second_cycle_while_one_runs_does_nothing(self):
+        held = wz.Ledger("linear-triaz")
+        self.assertTrue(held.acquire())
+        try:
+            src = {"linear-triaz": lambda proba: self.fail("ran while locked")}
+            self.assertEqual(wz.cykl("linear-triaz", cfg=CFG, sources=src),
+                             ["linear-triaz: another cycle is running"])
+        finally:
+            held.release()
+
+    def test_every_delegated_script_exists(self):
+        for parts in wz.DELEGOWANE.values():
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, *parts)), parts)
+
+
 class Main(Base):
     def test_precheck_always_exits_1(self):
         env = dict(os.environ, ORCA_WYZWALACZ_BEZ_SYNC="1", ORCA_BIN="/bin/false", GH_BIN="/bin/false")
