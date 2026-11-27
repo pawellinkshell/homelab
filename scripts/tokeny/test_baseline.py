@@ -1,0 +1,136 @@
+"""Tests of scripts/tokeny/baseline.py (HOM-694): python3 -m unittest scripts/tokeny/test_baseline.py"""
+import csv
+import importlib.util
+import io
+import json
+import os
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("baseline", os.path.join(HERE, "baseline.py"))
+b = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(b)
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def read(path):
+    with open(path) as f:
+        return f.read()
+
+
+def stream(model="claude-opus-5-5", tools=2, cost=0.5, is_error=False, thinking=30):
+    lines = [{"type": "system", "subtype": "init"}]
+    for i in range(tools):
+        lines.append({"type": "assistant", "message": {"id": "m%d" % i, "model": model, "content": [
+            {"type": "text", "text": "SECRET-PROMPT-TEXT"},
+            {"type": "tool_use", "id": "t%d" % i, "name": "Bash", "input": {"command": "ls"}}]}})
+    lines.append({"type": "result", "is_error": is_error, "num_turns": tools + 1,
+                  "total_cost_usd": cost, "result": "SECRET-ANSWER",
+                  "usage": {"input_tokens": 10, "cache_read_input_tokens": 1000,
+                            "cache_creation_input_tokens": 200, "output_tokens": 50,
+                            "output_tokens_details": {"thinking_tokens": thinking}},
+                  "modelUsage": {model: {"costUSD": cost, "thinkingTokens": thinking}}})
+    return "\n".join(json.dumps(x) for x in lines) + "\nnot json\n"
+
+
+class Baseline(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = self.tmp.name
+        self.runs = os.path.join(self.d, "runs")
+        self.git = os.path.join(self.d, "git")
+        run = {"id": "aaaaaaaaaaaa", "workflow": "homelab-pr", "status": "done", "end": "ok",
+               "createdAt": "2026-11-26T10:00:00Z", "costUsd": 0.9,
+               "steps": [{"id": "implement", "type": "agent", "outputs": {"model": "opus", "costUsd": 0.3}},
+                         {"id": "implement", "type": "agent", "outputs": {"model": "opus", "costUsd": 0.5}},
+                         {"id": "pr-text", "type": "agent", "outputs": {"model": "sonnet", "costUsd": 0.1}},
+                         {"id": "checks", "type": "check"}]}
+        write(os.path.join(self.runs, "aaaaaaaaaaaa.json"), json.dumps(run))
+        write(os.path.join(self.runs, "bbbbbbbbbbbb.json"), json.dumps(
+            {"id": "bbbbbbbbbbbb", "workflow": "pr-review", "status": "failed", "end": "failed",
+             "costUsd": 0.7, "createdAt": "2026-11-26T11:00:00Z",
+             "steps": [{"id": "review-opus", "type": "agent", "outputs": {"model": "opus"}}]}))
+        wt = os.path.join(self.git, "worktrees", "hom-1-aaaaaa", "orca")
+        write(os.path.join(wt, "aaaaaaaaaaaa-implement.result"), stream(cost=0.5))
+        write(os.path.join(wt, "aaaaaaaaaaaa-pr-text.result"), stream("claude-sonnet-5-5", 1, 0.1))
+        write(os.path.join(self.git, "worktrees", "pr-review-cccccc", "orca",
+                           "cccccccccccc-review-opus.result"), stream(cost=0.6, is_error=True))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def rows(self):
+        return {r["run_id"]: r for r in b.orca_rows(self.runs, b.index_results([self.git]))}
+
+    def test_orca_run_sums_steps_and_counts_retries(self):
+        r = self.rows()["aaaaaaaaaaaa"]
+        self.assertEqual((r["agent_steps"], r["steps_with_usage"], r["retries"]), (3, 2, 1))
+        self.assertEqual((r["tool_calls"], r["requests"], r["turns"]), (3, 3, 5))
+        self.assertEqual((r["cache_read"], r["cache_write"], r["output"], r["thinking"]),
+                         (2000, 400, 100, 60))
+        self.assertEqual((r["model"], r["success"], r["cost_usd"]), ("opus+sonnet", 1, 0.9))
+
+    def test_run_without_step_file_keeps_model_and_registry_cost(self):
+        r = self.rows()["bbbbbbbbbbbb"]
+        self.assertEqual((r["model"], r["success"], r["steps_with_usage"], r["cost_usd"]),
+                         ("opus", 0, 0, 0.7))
+
+    def test_step_file_without_registry_entry_is_a_row(self):
+        r = self.rows()["cccccccccccc"]
+        self.assertEqual((r["source"], r["workflow"], r["success"], r["cost_usd"]),
+                         ("orca-file", "pr-review", 0, 0.6))
+
+    def test_percentiles_nearest_rank(self):
+        self.assertEqual(b.pct([5, 1, 3, 2, 4], 90), 5)
+        self.assertEqual(b.pct(list(range(1, 11)), 90), 9)
+        self.assertEqual(b.median([4, 1, 3, 2]), 2.5)
+        self.assertEqual(b.pct([], 90), 0)
+
+    def test_transcripts_dedupe_requests_and_never_keep_text(self):
+        u = {"input_tokens": 1, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 0,
+             "output_tokens": 10}
+        lines = [{"type": "user", "message": {"content": "Session HOM-5 · impl · #1 SECRET"}},
+                 {"type": "assistant", "requestId": "r1", "timestamp": "2026-11-20T00:00:00Z",
+                  "message": {"id": "m1", "model": "claude-opus-5-5", "usage": u,
+                              "content": [{"type": "tool_use", "id": "t1"}]}},
+                 {"type": "assistant", "requestId": "r1",
+                  "message": {"id": "m1", "model": "claude-opus-5-5", "usage": u,
+                              "content": [{"type": "tool_use", "id": "t2"}]}}]
+        write(os.path.join(self.d, "proj", "p", "s1.jsonl"), "\n".join(json.dumps(x) for x in lines))
+        [r] = b.transcript_rows(os.path.join(self.d, "proj"))
+        self.assertEqual((r["workflow"], r["requests"], r["tool_calls"], r["cache_read"]),
+                         ("handoff", 1, 2, 1000))
+        self.assertAlmostEqual(r["cost_usd"], (1 * 4 + 10 * 20 + 1000 * 0.2) / 1e6)
+        self.assertNotIn("SECRET", json.dumps(r))
+
+    def test_outputs_are_deterministic_and_text_free(self):
+        out = []
+        for i in range(2):
+            c, j = os.path.join(self.d, "o%d.csv" % i), os.path.join(self.d, "o%d.json" % i)
+            with redirect_stdout(io.StringIO()) as s:
+                b.main(["--runs", self.runs, "--results", self.git, "--csv", c, "--json", j])
+            out.append((read(c), read(j), s.getvalue()))
+        self.assertEqual(out[0], out[1])
+        self.assertNotIn("SECRET", out[0][0] + out[0][1])
+        rows = list(csv.DictReader(io.StringIO(out[0][0])))
+        self.assertEqual([r["run_id"] for r in rows], ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"])
+        self.assertIn("| orca | homelab-pr | opus+sonnet | 1 | 100% |", out[0][2])
+
+    def test_cezar_runs(self):
+        p = os.path.join(self.d, "cezar.json")
+        write(p, json.dumps({"runs": [{"id": "x1", "workflow": "pr-review", "status": "done",
+                                       "modelIdentity": "anthropic/opus", "inputTokens": 5,
+                                       "outputTokens": 2, "costUsd": 1.5}]}))
+        [r] = b.cezar_rows(p)
+        self.assertEqual((r["model"], r["success"], r["cost_usd"]), ("opus", 1, 1.5))
+
+
+if __name__ == "__main__":
+    unittest.main()
