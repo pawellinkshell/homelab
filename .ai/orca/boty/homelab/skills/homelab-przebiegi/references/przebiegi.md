@@ -23,7 +23,13 @@ python3 /home/dev/orca/homelab/scripts/orca/wyzwalacz cykl pr-review --tylko 725
 ```
 
 This is the same cycle the `homelab/pr-review` automation runs, narrowed to one PR, so a review
-the bot starts counts against the same rules. It always exits 1 (by design: as an automation
+the bot starts counts against the same rules.
+
+Known limit (2026-11-27, until the Orca cutover HOM-662): this cycle gives the run the task line
+`PR: #N <title>`, while `scripts/agent/automerge` and `scripts/agent/pr-review` only count runs
+whose line is exactly `PR: #N`. So a review started here shows its verdict but does not unlock
+`automerge`, nor count toward the 5-review limit there. Say so when the review passes, so the
+owner does not wait for a merge that will not come on its own. It always exits 1 (by design: as an automation
 precheck it must not start an agent); read its lines instead:
 
 | Line | Meaning | Tell the owner |

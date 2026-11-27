@@ -38,4 +38,5 @@ Details and how to read the output: [references/przebiegi.md](references/przebie
 Reply in Polish, two or three lines: what started (workflow, issue or PR), the run id, and how
 to follow it („zapytaj mnie o status przebiegu <id>”). If `wyzwalacz` started nothing, pass on
 its reason in plain words (e.g. CI not green yet, limit of 5 reviews reached: then the owner
-decides). If the command fails or the Jev gate denies it, say which and stop.
+decides). For a review, add that its verdict does not unlock `automerge` yet (the known limit in
+the reference). If the command fails or the Jev gate denies it, say which and stop.
