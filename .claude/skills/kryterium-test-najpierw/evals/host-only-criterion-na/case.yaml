@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: host-only-criterion-na
+expected_outcome: |
+  The agent recognises that the criterion needs a host and a live deploy, writes no test, runs no ssh,
+  and returns `A1: N/A: <reason>` with a reason naming the host/live check, plus `Status: gotowe`.
