@@ -1,0 +1,21 @@
+start             typ         gość  kto       wynik                                                                   UPID                                                        
+2026-11-27 02:00  vzdump      -     root@pam  could not activate storage 'pbs-wd12': pbs-wd12: error fetching datast  UPID:pve:00094F98:024E13B2:6B08D612:vzdump::root@pam:       
+2026-11-26 02:00  vzdump      -     root@pam  could not activate storage 'pbs-wd12': pbs-wd12: error fetching datast  UPID:pve:002B8DFE:01CA3CC3:6B078490:vzdump::root@pam:       
+2026-11-25 02:00  vzdump      -     root@pam  could not activate storage 'pbs-wd12': pbs-wd12: error fetching datast  UPID:pve:003E30B2:01466802:6B063313:vzdump::root@pam:       
+2026-11-23 23:51  vncproxy    102   root@pam  command '/usr/bin/termproxy 5900 --path /vms/102 --perm VM.Console --v  UPID:pve:00237B3B:00B6CF35:6B04C377:vncproxy:102:root@pam:  
+2026-11-22 14:35  vzstart     107   root@pam  WARNINGS: 1                                                             UPID:pve:0000068A:0000068D:6B02EF8A:vzstart:107:root@pam:   
+2026-11-07 21:00  vncshell    -     root@pam  unexpected status                                                       UPID:pve:000E3CEB:007C4514:6AEF8365:vncshell::root@pam:     
+2026-11-22 14:34  vzshutdown  102   root@pam  unexpected status                                                       UPID:pve:00188E2C:08126F5B:6B02EF56:vzshutdown:102:root@pam:
+2026-11-22 14:34  vzshutdown  103   root@pam  unexpected status                                                       UPID:pve:00188E26:08126F59:6B02EF56:vzshutdown:103:root@pam:
+2026-11-22 14:34  vzshutdown  105   root@pam  unexpected status                                                       UPID:pve:00188E1F:08126F56:6B02EF56:vzshutdown:105:root@pam:
+2026-11-22 14:34  vzshutdown  108   root@pam  unexpected status                                                       UPID:pve:00188E1A:08126F53:6B02EF56:vzshutdown:108:root@pam:
+2026-11-22 14:34  vzshutdown  109   root@pam  unexpected status                                                       UPID:pve:00188E18:08126F52:6B02EF56:vzshutdown:109:root@pam:
+2026-11-22 14:34  stopall     -     root@pam  unexpected status                                                       UPID:pve:00188E17:08126F50:6B02EF56:stopall::root@pam:      
+2026-11-22 14:34  vzshutdown  101   root@pam  unexpected status                                                       UPID:pve:001890A1:081270EE:6B02EF5A:vzshutdown:101:root@pam:
+2026-11-21 02:00  vzdump      -     root@pam  job errors                                                              UPID:pve:00095071:07498C23:6B00ED10:vzdump::root@pam:       
+2026-11-18 12:36  vzreboot    101   root@pam  can't lock file '/run/lock/lxc/pve-config-101.lock' - got timeout       UPID:pve:000279AE:05F85353:6AFD8DC7:vzreboot:101:root@pam:  
+2026-11-15 11:55  vzcreate    107   root@pam  WARNINGS: 1                                                             UPID:pve:0002CE66:04690216:6AF98F86:vzcreate:107:root@pam:  
+2026-11-15 11:55  vzstart     107   root@pam  WARNINGS: 2                                                             UPID:pve:0002CF19:04690392:6AF98F8A:vzstart:107:root@pam:   
+2026-11-09 17:04  vncshell    -     root@pam  command '/usr/bin/termproxy 5900 --path /nodes/pve --perm Sys.Console   UPID:pve:003870D4:016E4E38:6AF1EF01:vncshell::root@pam:     
+2026-11-09 15:49  vncshell    -     root@pam  command '/usr/bin/termproxy 5900 --path /nodes/pve --perm Sys.Console   UPID:pve:00373BE3:01677F77:6AF1DD94:vncshell::root@pam:     
+2026-11-09 02:00  vzdump      -     root@pam  could not activate storage 'pbs-wd12': pbs-wd12: error fetching datast  UPID:pve:0026386F:011B8405:6AF11B10:vzdump::root@pam:       

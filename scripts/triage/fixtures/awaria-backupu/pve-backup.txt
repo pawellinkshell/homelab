@@ -1,0 +1,16 @@
+zadanie backup-265f73d4-1e21: 02:00 → pbs-wd12, wszyscy goście, włączone, następne 2026-11-28 02:00
+
+ostatnie uruchomienia:
+start             typ     gość  kto       wynik                                                                   UPID                                                 
+2026-11-27 02:00  vzdump  -     root@pam  could not activate storage 'pbs-wd12': pbs-wd12: error fetching datast  UPID:pve:00094F98:024E13B2:6B08D612:vzdump::root@pam:
+2026-11-26 02:00  vzdump  -     root@pam  could not activate storage 'pbs-wd12': pbs-wd12: error fetching datast  UPID:pve:002B8DFE:01CA3CC3:6B078490:vzdump::root@pam:
+2026-11-25 02:00  vzdump  -     root@pam  could not activate storage 'pbs-wd12': pbs-wd12: error fetching datast  UPID:pve:003E30B2:01466802:6B063313:vzdump::root@pam:
+2026-11-24 02:00  vzdump  -     root@pam  OK                                                                      UPID:pve:00301968:00C291CD:6B04E192:vzdump::root@pam:
+2026-11-23 02:00  vzdump  -     root@pam  OK                                                                      UPID:pve:001DB936:003EBCDE:6B039015:vzdump::root@pam:
+2026-11-22 02:00  vzdump  -     root@pam  OK                                                                      UPID:pve:003F4264:07CD6472:6B023E96:vzdump::root@pam:
+2026-11-21 20:52  vzdump  -     root@pam  OK                                                                      UPID:pve:0034EBD2:07B13242:6B01F668:vzdump::root@pam:
+
+szczegóły ostatniego (2026-11-27 02:00, could not activate storage 'pbs-wd12': pbs-wd12: error fetching datastores - 500 Can't connect to 192.168.51.14:8007 (No route to host)):
+  TASK ERROR: could not activate storage 'pbs-wd12': pbs-wd12: error fetching datastores - 500 Can't connect to 192.168.51.14:8007 (No route to host)
+
+podsumowanie: 0 gości OK, 0 z błędem
