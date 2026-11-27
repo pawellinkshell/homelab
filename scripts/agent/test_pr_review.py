@@ -95,6 +95,7 @@ class PrReviewTest(unittest.TestCase):
                     "PR_REVIEW_CEZAR": str(self.tmp / "cezar-api"),
                     "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl"),
                     "PR_REVIEW_MATRIX": "none", "PR_REVIEW_DOWODY": "none",
+                    "PR_REVIEW_DECYZJE": "none",
                     "PR_REVIEW_FORMA": "none",
                     # HOM-659: an empty Orca registry of the test, never the host's real one
                     "ORCA_RUNS_DIR": str(self.tmp / "orca-runs")}
@@ -421,6 +422,81 @@ class PrReviewTest(unittest.TestCase):
         r = self.start()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("no E rows", r.stderr)
+
+    # HOM-681: decision cards (.ai/okf/decisions) are K lines of the trusted header.
+    def decisions(self):
+        d = self.tmp / "decisions"
+        d.mkdir()
+        card = "---\ntype: Decision\ntitle: T\ndescription: %s\nstatus: %s\n%s---\n# T\n\nbody\n"
+        (d / "b-live.md").write_text(card % ("Second  live\tone.", "stable", ""))
+        (d / "a-live.md").write_text(card % ("First live one.", "stable", ""))
+        (d / "old.md").write_text(card % ("Old one.", "deprecated", ""))
+        (d / "moved.md").write_text(card % ("Moved one.", "stable", "superseded_by: a-live.md\n"))
+        (d / "index.md").write_text("# Decisions\n\n* [a](a-live.md) - First\n")
+        (d / "notes.txt").write_text("description: not a card\n")
+        self.env["PR_REVIEW_DECYZJE"] = str(d)
+        return d
+
+    def test_decision_rows_in_header(self):
+        self.decisions()
+        self.assertEqual(self.start().returncode, 0)
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertEqual(header.splitlines()[3:],
+                         ["K: a-live.md | First live one.", "K: b-live.md | Second live one."])
+
+    def test_decision_rows_after_v_before_e(self):
+        self.decisions()
+        m = {"oracles": {"r": {"kind": "cross", "stage": "review"}},
+             "types": [{"id": "any", "paths": ["*"], "review": ["checks pass"]}]}
+        (self.tmp / "m.json").write_text(json.dumps(m))
+        self.env["PR_REVIEW_MATRIX"] = str(self.tmp / "m.json")
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        kinds = [l[:2] for l in header.splitlines()[3:]]
+        self.assertEqual(kinds, ["V:", "K:", "K:", "E:"], header)
+
+    def test_decision_rows_none(self):
+        self.decisions()
+        self.env["PR_REVIEW_DECYZJE"] = "none"
+        self.start()
+        self.assertNotIn("\nK: ", json.loads((self.tmp / "posted.json").read_text())["task"])
+
+    def test_decision_rows_unreadable_only_warns(self):
+        self.env["PR_REVIEW_DECYZJE"] = str(self.tmp / "nope")
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("no K rows", r.stderr)
+        self.assertNotIn("\nK: ", json.loads((self.tmp / "posted.json").read_text())["task"])
+
+    def test_second_review_has_no_decision_rows(self):
+        self.decisions()
+        self.assertEqual(self.start("--drugi").returncode, 0)
+        self.assertNotIn("K: ", json.loads((self.tmp / "posted.json").read_text())["task"])
+
+    def test_real_decision_cards(self):
+        self.env["PR_REVIEW_DECYZJE"] = str(PR_REVIEW.parents[2] / ".ai" / "okf" / "decisions")
+        self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        rows = [l for l in header.splitlines() if l.startswith("K: ")]
+        self.assertGreater(len(rows), 5)
+        self.assertIn("\nK: review-limit.md | ", header)
+        self.assertNotIn("agent-per-domain.md", header)  # deprecated, superseded
+        self.assertNotIn("index.md", header)
+        for row in rows:
+            self.assertRegex(row, r"^K: [a-z0-9-]+\.md \| \S")
+
+    def test_decision_rows_from_origin_main(self):
+        # Without PR_REVIEW_DECYZJE the cards come from origin/main, not the PR's worktree.
+        root = PR_REVIEW.parents[2]
+        ls = subprocess.run(["git", "-C", str(root), "ls-tree", "--name-only", "origin/main",
+                             ".ai/okf/decisions/"], capture_output=True, text=True)
+        if ls.returncode or not ls.stdout.strip():
+            self.skipTest("no origin/main with decision cards")
+        del self.env["PR_REVIEW_DECYZJE"]
+        self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("\nK: review-limit.md | ", header)
 
     def forma(self, code, out=""):
         stub = self.tmp / "forma.py"
