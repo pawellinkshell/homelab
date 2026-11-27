@@ -69,7 +69,8 @@ DESCRIPTIONS = {
 }
 RODZAJ = [("Bug", "bug"), ("Feature", "feature"), ("Improvement", "improvement"),
           ("dokumentacja", "docs")]
-MARKER = re.compile(r"<!-- cezar-pr-review run=\S+ sha=([0-9a-f]+) verdict=(\w+) -->")
+# HOM-659: reviews run on Cezar or Orca; both markers count (not the -b second review).
+MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review run=\S+ sha=([0-9a-f]+) verdict=(\w+) -->")
 OKF_TOOLING = re.compile(r"scripts/okf/.*|scripts/checks/(test_)?check_okf\.py|\.ai/okf-format\.md"
                          r"|\.ai/okf/(index|quickstart)\.md|\.ai/okf/(decisions|policies)/.*")
 ALIAS = {"index": "okf", "quickstart": "okf"}  # the bundle entry cards

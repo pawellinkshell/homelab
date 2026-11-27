@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""wyzwalacz: deterministic triggers of the Orca automations (HOM-658, epic HOM-654).
+
+Each Orca automation in `.ai/orca/automatyzacje.yaml` runs `wyzwalacz cykl <rodzaj>` as its
+precheck. The cycle picks the work with fixed rules, starts at most `max_startow` Orca runs
+(`scripts/orca/przebieg start --detach --source automation`) and ALWAYS exits 1, so Orca starts
+no agent session: the choice needs no model, and Orca's Claude TUI in CT 104 stops at the
+Bypass Permissions screen. Its stdout is the precheck output in `orca automations runs`.
+
+Kinds (rodzaj):
+  linear-agent  HOM issues with label `agent`, created since `od`, state type in `stany`
+                → workflow homelab-pr --issue (replaces Cezar's tracker automation, HOM-71)
+  pr-review     open non-draft non-Renovate PRs with `Closes HOM-` whose head rollup is SUCCESS
+                → pr-review --pr (one per head SHA, at most `limit_recenzji` Orca reviews per
+                PR); a class B PR whose pr-review of that head ended `ok` → pr-review-b
+  agent-eval    once per ISO week → agent-eval
+  higiena       delegates to `scripts/higiena/higiena cykl` (its own due rule and state)
+  linear-triaz  delegates to `scripts/triaz/triaz cykl` (its own due rule and state: the first
+                tick of a workday starts the run, later ones post the report once, HOM-677)
+
+Idempotency: ledger `<state dir>/<rodzaj>.json`, one key per unit of work (`HOM-x`,
+`pr-review:<n>:<sha>`, `pr-review-b:<n>:<sha>`, `week:<YYYY-Www>`), written under a lock right
+after each start; a key with a run is never started again, a failed start is retried up to
+`max_prob` times in total. A second cycle while one runs exits at once (lock). For reviews the
+runs registry is the backstop: a run of that workflow for that head SHA (any status) also counts,
+so a cycle killed between a start and its ledger write never reviews the same SHA twice.
+
+Time budget under the 600 s precheck timeout: sync <= 60 s, each start <= 200 s (2 starts),
+delegated kinds (higiena, linear-triaz) <= 480 s.
+
+Before choosing, the cycle fast-forwards the server clone to origin/main when it is on main and
+clean, so merged workflow changes go live within one tick (as Cezar's repo sync did).
+
+Usage:
+  wyzwalacz cykl RODZAJ [--proba] [--tylko PR|HOM-x]
+                                    # --proba: print the choice, start and write nothing;
+                                    # --tylko: only this PR number or issue (same rules)
+  wyzwalacz stan RODZAJ             # print the ledger
+Exit: 1 after every cycle (Orca: skip the agent), 2 bad usage.
+Env: ORCA_BIN, GH_BIN, ORCA_WYZWALACZE_STAN (state dir), ORCA_WYZWALACZ_BEZ_SYNC=1 (no git sync).
+"""
+import argparse
+import datetime as dt
+import fcntl
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import silnik  # noqa: E402  read-only use: list_runs() of the registry
+
+CONFIG = os.path.join(ROOT, ".ai", "orca", "automatyzacje.yaml")
+RODZAJE = ("linear-agent", "pr-review", "agent-eval", "higiena", "linear-triaz")
+# Kinds that hand the whole cycle to their own script (its own due rule and state); the
+# wrapper holds only this kind's cycle lock, so two ticks never run the script at once.
+DELEGOWANE = {"higiena": ("scripts", "higiena", "higiena"),
+              "linear-triaz": ("scripts", "triaz", "triaz")}
+SKIP_AGENT = 1  # precheck exit code: Orca skips the agent session
+
+
+def state_dir():
+    return os.environ.get("ORCA_WYZWALACZE_STAN") or os.path.expanduser(
+        "~/.local/state/orca-wyzwalacze")
+
+
+def orca_bin():
+    return (os.environ.get("ORCA_BIN") or shutil.which("orca")
+            or os.path.expanduser("~/.orca/cli/bin/orca"))
+
+
+def gh_bin():
+    return os.environ.get("GH_BIN") or "gh"
+
+
+def utcnow():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def iso(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def load_config(path=CONFIG):
+    import yaml
+    with open(path, encoding="utf-8") as f:
+        cfg = yaml.safe_load(f) or {}
+    return cfg.get("wyzwalacze") or {}
+
+
+def run_json(cmd, timeout=120):
+    """(data, error): parsed JSON stdout of a command, or an error text."""
+    rc, out = silnik.sh(cmd, cwd=ROOT, timeout=timeout)
+    if rc != 0:
+        return None, "%s rc %s: %s" % (os.path.basename(cmd[0]), rc, out.strip()[-300:])
+    try:
+        return json.loads(out), None
+    except ValueError:
+        return None, "%s: no JSON" % os.path.basename(cmd[0])
+
+
+# ---------------------------------------------------------------- ledger
+
+class Ledger:
+    """JSON map key → {at, run, rc, proby} guarded by a non-blocking flock."""
+
+    def __init__(self, rodzaj, directory=None):
+        self.dir = directory or state_dir()
+        self.path = os.path.join(self.dir, rodzaj + ".json")
+        self.lock_fh = None
+        self.data = {}
+
+    def acquire(self):
+        os.makedirs(self.dir, exist_ok=True)
+        self.lock_fh = open(self.path + ".lock", "w")
+        try:
+            fcntl.flock(self.lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.lock_fh.close()
+            self.lock_fh = None
+            return False
+        self.data = self.read()
+        return True
+
+    def read(self):
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def save(self):
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, indent=1, sort_keys=True)
+        os.replace(tmp, self.path)
+
+    def release(self):
+        if self.lock_fh:
+            self.lock_fh.close()
+            self.lock_fh = None
+
+    def blocked(self, key, max_prob):
+        """True when the key already has a run or used up its tries."""
+        e = self.data.get(key)
+        return bool(e) and (bool(e.get("run")) or e.get("proby", 0) >= max_prob)
+
+    def record(self, key, run_id, rc):
+        e = self.data.get(key) or {"proby": 0}
+        e.update({"at": iso(utcnow()), "run": run_id, "rc": rc, "proby": e.get("proby", 0) + 1})
+        self.data[key] = e
+        self.save()
+
+
+# ---------------------------------------------------------------- selection (pure)
+
+def pick_issues(issues, cfg, ledger, max_prob, runs=()):
+    """[(key, issue id)] of HOM issues waiting for homelab-pr, oldest first."""
+    od = cfg.get("od") or "1970-01-01T00:00:00Z"
+    stany = set(cfg.get("stany") or ("triage", "backlog", "unstarted"))
+    label = cfg.get("etykieta", "agent")
+    out = []
+    for i in sorted(issues, key=lambda x: x.get("createdAt", "")):
+        ident = i.get("identifier")
+        if not ident or (i.get("createdAt") or "") < od:
+            continue
+        if ((i.get("state") or {}).get("type")) not in stany:
+            continue
+        if label not in [lb.get("name") for lb in i.get("labels") or []]:
+            continue
+        if ledger.blocked(ident, max_prob) or any(
+                r.get("workflow") == "homelab-pr" and r.get("issue") == ident for r in runs):
+            continue  # the registry is the backstop: any homelab-pr run of the issue counts
+        out.append((ident, ident))
+    return out
+
+
+def is_renovate(pr):
+    login = ((pr.get("author") or {}).get("login") or "").lower()
+    return "renovate" in login or (pr.get("headRefName") or "").startswith("renovate/")
+
+
+def run_head(run):
+    m = re.search(r"^Head: ([0-9a-f]{7,40})$", run.get("task") or "", re.M)
+    return m.group(1) if m else None
+
+
+def review_runs(runs, workflow, number):
+    return [r for r in runs if r.get("workflow") == workflow and r.get("pr") == number]
+
+
+def pick_reviews(prs, runs, rollup, klasa, ledger, limit, max_prob):
+    """[(key, workflow, pr number)]. rollup(sha) → state, klasa(number) → 'A'|'B'|...;
+    both are called only for PRs that pass the cheap rules. A head counts as reviewed when the
+    ledger has its key OR the registry (the system of record) has a run of that workflow for that
+    head in any status, so a review started by hand, a lost ledger or a cycle killed between the
+    start and the ledger write never brings a second review of the same SHA."""
+    out, notes = [], []
+    for pr in sorted(prs, key=lambda p: p["number"]):
+        n, sha = pr["number"], pr.get("headRefOid") or ""
+        if pr.get("isDraft") or is_renovate(pr) or not re.search(r"Closes HOM-\d+",
+                                                                   pr.get("body") or ""):
+            continue
+        first = "pr-review:%s:%s" % (n, sha)
+        second = "pr-review-b:%s:%s" % (n, sha)
+        firsts = review_runs(runs, "pr-review", n)
+        if not (ledger.blocked(first, max_prob) or any(run_head(r) == sha for r in firsts)):
+            if len(firsts) >= limit:
+                notes.append("#%s: %d review runs, limit %d: owner" % (n, limit, limit))
+                continue
+            if rollup(sha) != "SUCCESS":
+                continue
+            out.append((first, "pr-review", n))
+            continue
+        seconds = review_runs(runs, "pr-review-b", n)
+        if ledger.blocked(second, max_prob) or any(run_head(r) == sha for r in seconds):
+            continue
+        passed = [r for r in firsts
+                  if r.get("status") == "done" and r.get("end") == "ok" and run_head(r) == sha]
+        if not passed or len(seconds) >= limit:
+            continue
+        if klasa(n) == "B":
+            out.append((second, "pr-review-b", n))
+    return out, notes
+
+
+def week_key(now):
+    y, w, _ = now.isocalendar()
+    return "week:%d-W%02d" % (y, w)
+
+
+# ---------------------------------------------------------------- live sources
+
+def linear_issues(cfg):
+    data, err = run_json([orca_bin(), "linear", "list-issues", "--team", cfg.get("zespol", "HOM"),
+                          "--label", cfg.get("etykieta", "agent"), "--created-at",
+                          cfg.get("od") or "-P7D", "--json"])
+    if err:
+        raise RuntimeError(err)
+    return (data.get("result") or {}).get("issues") or []
+
+
+def open_prs():
+    data, err = run_json([gh_bin(), "pr", "list", "--state", "open", "--limit", "100", "--json",
+                          "number,isDraft,headRefOid,headRefName,author,body"])
+    if err:
+        raise RuntimeError(err)
+    return data
+
+
+def repo_slug():
+    rc, out = silnik.sh(["git", "remote", "get-url", "origin"], cwd=ROOT)
+    m = re.search(r"github\.com[:/]([^/]+)/([^/.]+)", out) if rc == 0 else None
+    return m.groups() if m else ("pawellinkshell", "homelab")
+
+
+def rollup(sha):
+    owner, name = repo_slug()
+    data, err = run_json([gh_bin(), "api", "graphql", "-f", "query=" + silnik.Engine.ROLLUP_QUERY,
+                          "-F", "owner=" + owner, "-F", "name=" + name, "-F", "oid=" + sha])
+    if err:
+        return None
+    obj = ((data.get("data") or {}).get("repository") or {}).get("object") or {}
+    return (obj.get("statusCheckRollup") or {}).get("state")
+
+
+def klasa(number):
+    """'B' when a changed file is class B by scripts/agent/klasy.json (read-only use of
+    automerge.classify), else 'A'; None when the files cannot be read."""
+    data, err = run_json([gh_bin(), "pr", "view", str(number), "--json", "files"])
+    if err:
+        return None
+    path = os.path.join(ROOT, "scripts", "agent", "automerge")
+    loader = importlib.machinery.SourceFileLoader("automerge_klasy", path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    files = [f.get("path") for f in data.get("files") or []]
+    return "B" if any(mod.classify(f) == "B" for f in files) else "A"
+
+
+def sync_repo():
+    """Fast-forward the server clone to origin/main when it is on main and clean."""
+    if os.environ.get("ORCA_WYZWALACZ_BEZ_SYNC") == "1":
+        return "sync off"
+    rc, branch = silnik.sh(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=ROOT)
+    rc2, dirty = silnik.sh(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT)
+    if rc or rc2 or branch.strip() != "main" or dirty.strip():
+        return "sync skipped (not a clean main)"
+    rc, out = silnik.sh("git fetch -q origin main && git merge -q --ff-only origin/main",
+                        cwd=ROOT, timeout=60)
+    if rc:
+        return "sync failed: %s" % out.strip()[-200:]
+    _, head = silnik.sh(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT)
+    return "main %s" % head.strip()
+
+
+def start(workflow, *args):
+    """(run id or None, rc) of `przebieg start ... --detach --source automation`."""
+    env = dict(os.environ, ORCA_BIN=orca_bin())
+    env.pop("ORCA_TERMINAL_HANDLE", None)
+    cmd = [sys.executable, os.path.join(HERE, "przebieg"), "start", "--workflow", workflow,
+           "--source", "automation", "--detach"] + list(args)
+    rc, out = silnik.sh(cmd, cwd=ROOT, env=env, timeout=200)
+    m = re.search(r"^run ([0-9a-f]{12})\b", out, re.M)
+    if rc not in (0, 1, 3):
+        sys.stderr.write("przebieg %s: rc %s: %s\n" % (workflow, rc, out.strip()[-300:]))
+    return (m.group(1) if m else None), rc
+
+
+# ---------------------------------------------------------------- cycle
+
+def cykl(rodzaj, proba=False, cfg=None, now=None, sources=None, tylko=None):
+    """Lines describing what the cycle chose and started. `sources` overrides live reads
+    (tests): issues, prs, runs, rollup, klasa, start, and one per delegated kind."""
+    cfg = cfg if cfg is not None else load_config()
+    now = now or utcnow()
+    src = {"issues": lambda: linear_issues(cfg.get("linear-agent") or {}), "prs": open_prs,
+           "runs": silnik.list_runs, "rollup": rollup, "klasa": klasa, "start": start,
+           "higiena": lambda proba: delegate("higiena", proba),
+           "linear-triaz": lambda proba: delegate("linear-triaz", proba)}
+    src.update(sources or {})
+    max_startow = int(cfg.get("max_startow", 2))
+    max_prob = int(cfg.get("max_prob", 2))
+    lines = []
+    ledger = Ledger(rodzaj)
+    if rodzaj in DELEGOWANE:
+        if not proba and not ledger.acquire():
+            return ["%s: another cycle is running" % rodzaj]
+        try:
+            return lines + src[rodzaj](proba)
+        finally:
+            ledger.release()
+    if not proba and not ledger.acquire():
+        return ["%s: another cycle is running" % rodzaj]
+    if proba:
+        ledger.data = ledger.read()
+    try:
+        if rodzaj == "linear-agent":
+            todo = [(key, "homelab-pr", ["--issue", ident])
+                    for key, ident in pick_issues(src["issues"](), cfg.get("linear-agent") or {},
+                                                  ledger, max_prob, src["runs"]())]
+        elif rodzaj == "pr-review":
+            picked, notes = pick_reviews(src["prs"](), src["runs"](), src["rollup"],
+                                         src["klasa"], ledger,
+                                         int((cfg.get("pr-review") or {}).get("limit_recenzji", 5)),
+                                         max_prob)
+            lines += notes
+            todo = [(key, wf, ["--pr", str(n)]) for key, wf, n in picked]
+        elif rodzaj == "agent-eval":
+            key = week_key(now)
+            done = ledger.blocked(key, max_prob) or any(
+                r.get("workflow") == "agent-eval" and key[5:] in (r.get("task") or "")
+                for r in src["runs"]())
+            todo = [] if done else [
+                (key, "agent-eval", ["--task", "Cotygodniowy agent-eval %s (automatyzacja Orca, "
+                                     "HOM-658)" % key[5:]])]
+        else:
+            raise ValueError("unknown kind %r" % rodzaj)
+        if tylko:
+            only = str(tylko).lstrip("#")
+            todo = [t for t in todo if only in t[2]]
+        if not todo:
+            lines.append("%s: nothing to do" % rodzaj)
+        for key, wf, args in todo[:max_startow]:
+            if proba:
+                lines.append("%s: would start %s %s" % (rodzaj, wf, " ".join(args)))
+                continue
+            run_id, rc = src["start"](wf, *args)
+            ledger.record(key, run_id, rc)
+            lines.append("%s: %s %s -> run %s (rc %s)" % (rodzaj, wf, " ".join(args),
+                                                         run_id or "-", rc))
+        if len(todo) > max_startow:
+            lines.append("%s: %d more wait for the next cycle" % (rodzaj, len(todo) - max_startow))
+    finally:
+        ledger.release()
+    return lines
+
+
+def delegate(rodzaj, proba, sh=None):
+    """Run `<script> cykl [--proba]` of a delegated kind; its --proba writes nothing.
+    The precheck PATH has no orca CLI, so ORCA_BIN is set as for start(): the script's own
+    `przebieg start` (triaz via rejestr.start) needs it to reach the Orca server."""
+    cmd = [sys.executable, os.path.join(ROOT, *DELEGOWANE[rodzaj]), "cykl"]
+    if proba:
+        cmd.append("--proba")
+    env = dict(os.environ, ORCA_BIN=orca_bin())
+    env.pop("ORCA_TERMINAL_HANDLE", None)
+    # below the automation's precheck timeout (600 s), so Orca never kills the cycle first
+    rc, out = (sh or silnik.sh)(cmd, cwd=ROOT, env=env, timeout=480)
+    return ["%s: rc %s" % (rodzaj, rc)] + [ln for ln in out.strip().splitlines()[-10:] if ln]
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="wyzwalacz", description=__doc__.splitlines()[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("cykl")
+    c.add_argument("rodzaj", choices=RODZAJE)
+    c.add_argument("--proba", action="store_true")
+    c.add_argument("--tylko")
+    s = sub.add_parser("stan")
+    s.add_argument("rodzaj", choices=RODZAJE)
+    a = p.parse_args(argv)
+    if a.cmd == "stan":
+        print(json.dumps(Ledger(a.rodzaj).read(), indent=1, sort_keys=True))
+        return 0
+    print("%s %s" % (iso(utcnow()), "proba" if a.proba else sync_repo()), flush=True)
+    try:
+        for line in cykl(a.rodzaj, proba=a.proba, tylko=a.tylko):
+            print(line, flush=True)
+    except (RuntimeError, OSError, ValueError) as exc:
+        print("%s: ERROR %s" % (a.rodzaj, exc), flush=True)
+    return SKIP_AGENT
+
+
+if __name__ == "__main__":
+    sys.exit(main())

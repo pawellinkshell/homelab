@@ -14,6 +14,9 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | `pr-opis` | krok `homelab-pr`: z danych agenta (`orca-pr.json`) otwiera albo poprawia PR przez `scripts/agent/pr-utworz` |
 | `raport` | krok `homelab-pr`: komentarz z wynikiem w zadaniu Linear i status In Review po sukcesie (`orca linear`) |
 | `test_raport.py` | testy `raport` i `pr-opis` |
+| `automatyzacje` | automatyzacje Orca jako kod: `apply` uzgadnia serwer Orca z `.ai/orca/automatyzacje.yaml`, `--dry-run` pokazuje różnice (HOM-658) |
+| `wyzwalacz` | precheck automatyzacji: wybiera pracę stałymi regułami i uruchamia przebiegi (`linear-agent`, `pr-review`, `agent-eval`, `higiena`, `linear-triaz`) |
+| `test_wyzwalacz.py` | testy `wyzwalacz` i `automatyzacje` |
 
 ## Workflow
 
@@ -48,6 +51,19 @@ Przebieg `homelab-pr` dla zadania z Lineara kończy się PR i komentarzem w tym 
 Każdy przebieg dostaje własny worktree: w Orca (widać go w panelu bocznym), a bez Orca `git worktree add` w `.ai/orca/worktrees/`. Kroki agentów działają w terminalach Orca, więc można je oglądać na żywo. Rekord przebiegu zapisuje się w jednym rejestrze na hosta, `~/.local/state/homelab/orca-runs/<id>.json` (zmienna `ORCA_RUNS_DIR`), wspólnym dla wszystkich klonów, automatyzacji i serwera rejestru ([HOM-659](https://linear.app/pawel-linkshell-homelab/issue/HOM-659)). Skrypty czytają go przez `scripts/orca/rejestr.py`: w CT 104 z katalogu, gdzie indziej (CT 103) przez HTTP.
 
 Z `--detach` sam silnik też działa w terminalu Orca (`przebieg resume <id>`). Tak trzeba uruchamiać przebiegi z bramką: przebiegi i bramki orkiestracji Orca przyjmuje tylko od procesu w terminalu Orca.
+
+## Automatyzacje
+
+Wyzwalacze fabryki to automatyzacje Orca na serwerze w CT 104. Ich definicje są w [`.ai/orca/automatyzacje.yaml`](../../.ai/orca/automatyzacje.yaml). Zarządzane są tylko automatyzacje z nazwą `homelab/…`:
+
+```bash
+python3 scripts/orca/automatyzacje apply --dry-run   # różnice, nic nie zmienia
+python3 scripts/orca/automatyzacje apply             # tworzy, poprawia, usuwa
+python3 scripts/orca/automatyzacje list              # stan i najbliższe uruchomienie
+python3 scripts/orca/wyzwalacz cykl pr-review --proba   # co wyzwalacz by uruchomił
+```
+
+Całą pracę wykonuje precheck automatyzacji (`wyzwalacz cykl <rodzaj>`). Wybiera on pracę stałymi regułami, uruchamia przebiegi i zawsze kończy się kodem 1, więc Orca nie startuje sesji agenta. Wynik każdego cyklu widać w `orca automations runs --id <id> --json` (pole `precheckResult.stdout`). Do przełączenia z Cezara (HOM-662) wszystkie automatyzacje są wyłączone.
 
 ## Zgoda właściciela
 
