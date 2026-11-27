@@ -1,6 +1,6 @@
 ---
 name: okf
-description: Read the short OKF knowledge card for a homelab module before docs or code, and update it in the same commit when you change a file it governs. Use at the start of any task that touches a module, host, service or agent workflow, and before committing a change under deploy/, scripts/, .ai/ or .claude/.
+description: Finds and reads the short OKF knowledge card for a homelab module before docs or code, and updates it in the same commit when a file it governs changes; returns the card facts the task needs, or the card edit plus `generated.at`. Use at the start of any task that touches a module, host, service or agent workflow ("gdzie jest", "jak działa", "na jakim porcie", "jak się wdraża"), before committing a change under deploy/, scripts/, .ai/ or .claude/, and when asked to add or fix a card ("karta OKF").
 ---
 
 # OKF cards

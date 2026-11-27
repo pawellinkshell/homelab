@@ -1,6 +1,6 @@
 ---
 name: systematic-debugging
-description: Find the root cause of a homelab bug before fixing it. Use on any failing test or check, red CI, broken deploy, a Homepage tile showing an error, or unexpected host/service behaviour, before proposing a fix.
+description: Finds the root cause of a homelab bug before any fix and returns the cause with its evidence, the one fix, and the check that proves it (or what was ruled out and the probe that would settle it). Use on any failing test or check, red CI, broken deploy, a Homepage tile showing an error, or unexpected host/service behaviour ("nie działa", "czerwone CI", "API Error", "od wczoraj się sypie", "napraw"), before proposing a fix, and when asked for a quick workaround such as disabling TLS checks.
 ---
 
 # Systematic debugging
