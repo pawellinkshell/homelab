@@ -95,7 +95,8 @@ class Hook(unittest.TestCase):
                     "git -C.. status", "git -C'.'. clean -fdx", "cat <<\"E\"OF > x\nE\n$(id)\nEOF",
                     "cat <<< x", "set -- .; cat $1$1/x", "set -- .; rm -rf $1$1/bin", "if id; then true; fi",
                     "while sh -c id; do break; done", "echo \"it's\" $(id) 'x'", "echo \\' ; id ; echo '",
-                    "echo x # '\nsh -c id\n# '", "echo x # '\n$(id)\n# '"):
+                    "echo x # '\nsh -c id\n# '", "echo x # '\n$(id)\n# '",
+                    "echo a\\ # ; sh -c id", "echo a\\;#; sh -c id", "echo a\\ # | sh"):
             self.assertIsNotNone(hook.safety("Bash", {"command": cmd}, s), cmd)
         self.assertIsNotNone(hook.safety("Write", {"file_path": os.path.join(self.repo, ".git/config"),
                                                    "content": "[core]\nfsmonitor = id\n"}, s))
