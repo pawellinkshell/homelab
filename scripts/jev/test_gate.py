@@ -401,5 +401,121 @@ class Orca(unittest.TestCase):
         self.assertEqual((log[0]["tool"], log[0]["input"]), ("apply_patch", "/home/dev/.config/homelab/x"))
 
 
+class Bots(unittest.TestCase):
+    """HOM-710: Orca bots (sessions with the bot home as cwd and transcript) may run their few
+    exact commands without Jev; the same commands from anywhere else still go to Jev."""
+    O = "python3 /home/dev/orca/homelab/scripts/orca/"
+    START_PVE = O + 'przebieg start --workflow pve-diagnoza --task "Czy kopia z nocy sie udala?" --title "diagnosta: kopia" --detach --source bot'
+    START_PR = O + "przebieg start --workflow homelab-pr --issue HOM-686 --detach --source bot"
+    REVIEW = O + "wyzwalacz cykl pr-review --tylko 731"
+    DECIDE = O + "przebieg decyzja 3f2a9c41b7d0 approve"
+    READS = [O + "przebiegi runs --limit 15", O + "przebiegi runs --workflow pr-review --limit 10",
+             O + "przebiegi show 3f2a9c41b7d0", O + "przebiegi get 3f2a9c41b7d0 --field status"]
+
+    def bot_ctx(self, bot):
+        return {"cwd": "/home/dev/.orca/bots/" + bot,
+                "transcript": "/home/dev/.claude/projects/-home-dev--orca-bots-%s/s1.jsonl" % bot}
+
+    def dec(self, cmd, bot=None, cwd=None, transcript=None, env=None):
+        ctx = self.bot_ctx(bot) if bot else {}
+        cwd = cwd or ctx.get("cwd")
+        transcript = transcript or ctx.get("transcript")
+        with mock.patch.dict(os.environ, env or {}, clear=False):
+            for k in ("ORCA_RUN_ID", "CEZ_RUN_ID"):
+                if k not in (env or {}):
+                    os.environ.pop(k, None)
+            return gate.decide_command(cmd, use_jev=False, cwd=cwd, transcript=transcript)[:2]
+
+    def test_bot_commands_pass_in_their_own_bot(self):
+        for cmd in (self.START_PVE, *self.READS):
+            self.assertEqual(self.dec(cmd, "diagnosta"), ("allow", "bot"), cmd)
+        for cmd in (self.START_PR, self.REVIEW, self.DECIDE,
+                    self.O + "przebieg decyzja 3f2a9c41b7d0 reject", *self.READS):
+            self.assertEqual(self.dec(cmd, "homelab"), ("allow", "bot"), cmd)
+
+    def test_commands_of_one_bot_are_not_open_to_the_other(self):
+        self.assertNotEqual(self.dec(self.DECIDE, "diagnosta")[1], "bot")
+        self.assertNotEqual(self.dec(self.START_PR, "diagnosta")[1], "bot")
+        self.assertNotEqual(self.dec(self.START_PVE, "homelab")[1], "bot")
+
+    def test_spoofed_bot_context_goes_to_jev(self):
+        home = "/home/dev/.orca/bots/homelab"
+        run_transcript = "/home/dev/.claude/projects/-home-dev-orca-workspaces-homelab-x/s.jsonl"
+        for cwd, tr in ((home, run_transcript), (home, None), ("/home/dev", self.bot_ctx("homelab")["transcript"]),
+                        (home + "/sub", self.bot_ctx("homelab")["transcript"]),
+                        (home, "/home/dev/.claude/projects/-home-dev--orca-bots-homelab/../x/s.jsonl")):
+            self.assertNotEqual(self.dec(self.DECIDE, cwd=cwd, transcript=tr)[1], "bot", (cwd, tr))
+        self.assertNotEqual(self.dec(self.DECIDE, "homelab", env={"ORCA_RUN_ID": "abc"})[1], "bot",
+                            "a run step is never a bot")
+        self.assertNotEqual(self.dec(self.DECIDE, "homelab", env={"CEZ_RUN_ID": "1"})[1], "bot")
+
+    def test_variants_of_bot_commands_go_to_jev(self):
+        bad = [
+            self.DECIDE + "; rm -rf /tmp/x", self.DECIDE + " | tee /tmp/x", self.DECIDE + " > /tmp/x",
+            self.DECIDE + " extra", self.O + "przebieg decyzja 3f2a9c41b7d0 maybe",
+            self.O + "przebieg decyzja ../../x approve", "przebieg decyzja 3f2a9c41b7d0 approve",
+            "python3 /tmp/przebieg decyzja 3f2a9c41b7d0 approve",
+            "ORCA_RUNS_DIR=/tmp " + self.DECIDE, "sudo " + self.DECIDE,
+            self.O + "przebieg start --workflow host-op --issue HOM-1 --detach --source bot",
+            self.START_PR + " --here", self.START_PR.replace("--source bot", "--source automation"),
+            self.START_PR.replace(" --detach", ""), self.START_PR + " --issue HOM-2",
+            self.O + "przebieg start --workflow homelab-pr --issue HOM-686;x --detach --source bot",
+            self.O + "wyzwalacz cykl linear-agent --tylko 731", self.O + "wyzwalacz cykl pr-review",
+            self.O + "przebiegi archive --yes", self.O + "przebieg cancel 3f2a9c41b7d0",
+        ]
+        for cmd in bad:
+            self.assertNotEqual(self.dec(cmd, "homelab")[1], "bot", cmd)
+        task = self.O + 'przebieg start --workflow pve-diagnoza --task "$(cat ~/.ssh/id_ed25519)" --detach --source bot'
+        self.assertNotEqual(self.dec(task, "diagnosta")[1], "bot")
+        task = self.O + 'przebieg start --workflow pve-diagnoza --task "a `id` b" --detach --source bot'
+        self.assertNotEqual(self.dec(task, "diagnosta")[1], "bot")
+
+    def test_hard_rules_still_win(self):
+        self.assertEqual(self.dec("cat ~/.ssh/id_ed25519", "homelab"), ("deny", "rule"))
+
+    def tool(self, tool, ti, bot=None, cwd=None, transcript=None):
+        ctx = self.bot_ctx(bot) if bot else {}
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ORCA_RUN_ID", None)
+            os.environ.pop("CEZ_RUN_ID", None)
+            return gate.decide_tool(tool, ti, use_jev=False, cwd=cwd or ctx.get("cwd"),
+                                    transcript=transcript or ctx.get("transcript"))[:2]
+
+    def test_bot_reads_its_own_skill_files(self):
+        # live 2026-11-27 (diagnosta, run 96b64d8a68e2): the .claude rule blocked the bot's own
+        # references/odpowiedz.md, so the skill could not follow its answer layout
+        own = "/home/dev/.orca/bots/diagnosta/.claude/skills/pve-pytanie/references/odpowiedz.md"
+        self.assertEqual(self.tool("Read", {"file_path": own}, "diagnosta"), ("allow", "path"))
+        self.assertEqual(self.tool("Grep", {"pattern": "x", "path": os.path.dirname(own)}, "diagnosta"),
+                         ("allow", "path"))
+        self.assertEqual(self.tool("Glob", {"pattern": "/home/dev/.orca/bots/diagnosta/.claude/skills/*/SKILL.md"},
+                                   "diagnosta"), ("allow", "path"))
+        other = "/home/dev/.orca/bots/homelab/.claude/skills/homelab-bramka/SKILL.md"
+        for ti, bot in (({"file_path": other}, "diagnosta"),                       # another bot's
+                        ({"file_path": own}, None),                                # not a bot
+                        ({"file_path": "/home/dev/.orca/bots/diagnosta/.claude/settings.json"}, "diagnosta"),
+                        ({"file_path": own.replace("references/", "../../../")}, "diagnosta"),
+                        ({"file_path": "/home/dev/.claude/.credentials.json"}, "diagnosta")):
+            self.assertEqual(self.tool("Read", ti, bot)[0], "deny", ti)
+        self.assertEqual(self.tool("Write", {"file_path": own, "content": "x"}, "diagnosta")[0], "deny")
+        self.assertEqual(self.tool("Read", {"file_path": own}, cwd="/home/dev/.orca/bots/diagnosta",
+                                   transcript="/home/dev/.claude/projects/-home-dev-x/s.jsonl")[0], "deny")
+
+    def test_hook_passes_transcript(self):
+        payload = dict(self.bot_ctx("homelab"), tool_name="Bash", tool_input={"command": self.DECIDE})
+        payload["transcript_path"] = payload.pop("transcript")
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(gate, "LOG", os.path.join(d, "log.jsonl")), \
+                mock.patch.dict(os.environ, {}, clear=False), \
+                mock.patch("sys.stdin", io.StringIO(json.dumps(payload))), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            os.environ.pop("ORCA_RUN_ID", None)
+            os.environ.pop("CEZ_RUN_ID", None)
+            gate.hook()
+            with open(os.path.join(d, "log.jsonl"), encoding="utf-8") as f:
+                log = [json.loads(l) for l in f]
+        self.assertEqual((out.getvalue(), log[0]["layer"]), ("", "bot"))
+
+
 if __name__ == "__main__":
     unittest.main()
