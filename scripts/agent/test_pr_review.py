@@ -445,10 +445,13 @@ class PrReviewTest(unittest.TestCase):
     def test_archived_validator_tree_imports(self):
         """HOM-688: the tree pr-review unpacks for the validator (FORMA_DIRS, here from HEAD)
         can load check_forma and automerge, whose imports reach beyond scripts/agent."""
-        import re
-        src = PR_REVIEW.read_text(encoding="utf-8")
-        dirs = re.search(r"^FORMA_DIRS = \((.*?)\)$", src, re.M).group(1)
-        dirs = [d.strip().strip('"') for d in dirs.split(",") if d.strip()]
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("pr_review_mod", str(PR_REVIEW))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)  # main() runs only as a script, so this only defines names
+        dirs = list(mod.FORMA_DIRS)
+        self.assertIn("scripts/orca", dirs)
         root = PR_REVIEW.parents[2]
         arch = subprocess.run(["git", "-C", str(root), "archive", "HEAD", *dirs], capture_output=True)
         self.assertEqual(arch.returncode, 0, arch.stderr)
