@@ -30,17 +30,22 @@ ALLOWED_WORDS = {
     "git", "ls", "cat", "grep", "egrep", "sed", "awk", "head", "tail", "echo", "printf", "mkdir",
     "wc", "find", "diff", "sort", "uniq", "tr", "cd", "pwd", "true", "false", "test", "[", "ssh",
     "gh", "touch", "cp", "mv", "rm", "date", "python3", "cut", "tee", "basename",
-    "dirname", "nl", "od", "column", "realpath", "stat", "file", "less", "more", "read",
+    "dirname", "nl", "od", "column", "realpath", "stat", "file", "read",
     "for", "do", "done", "if", "then", "fi", "else", "while", "EOF", "set",
 }
-# No env/xargs: they run any command given as an argument. No export: PATH, GIT_SSH_COMMAND etc.
+# Swept word by word for options that name a program, a program file or a path outside the repo.
+# Not allowed: env/xargs (run their arguments), export (PATH, GIT_SSH_COMMAND), less/more (`+!cmd`).
 CHECKS = "scripts/checks/run_checks.py"
 CHECKS_CMD = re.compile(r"^python3 %s$" % re.escape(CHECKS))
-# Arguments that turn an allowlisted word into "run any command".
+# Arguments that turn an allowlisted word into "run any command" (also a program read from a file,
+# since the Write tool can put any text in the repo).
 EXEC_ARGS = {  # checked on the rest of the command after the word (quotes kept)
     "find": re.compile(r"\s-(exec|execdir|ok|okdir)\b"),
-    "awk": re.compile(r"system\s*\(|getline|print[^;}]*\|"),
-    "sed": re.compile(r"[/|#][a-zA-Z0-9]*e[a-zA-Z0-9]*\s*(['\";}]|$)|(^|[;{\s'0-9$])e(\s|['\";]|$)"),
+    "awk": re.compile(r"system\s*\(|getline|print[^;}]*\||@load|@include"
+                      r"|(^|\s)(-f|-E|-l|-i|--file|--exec|--load|--include)"),
+    "sed": re.compile(r"[/|#][a-zA-Z0-9]*e[a-zA-Z0-9]*\s*(['\";}]|$)|(^|[;{\s'0-9$])e(\s|['\";]|$)"
+                      r"|(^|\s)-[a-zA-Z]*f|--file"),
+    "sort": re.compile(r"--compress-program"),
 }
 # Checked on each git invocation with quoted strings removed: options and subcommands that run a
 # program, or config that names one (aliases with !, core.pager, core.fsmonitor, hooks).
@@ -51,7 +56,8 @@ GIT_EXEC = re.compile(r"^\s*((-C\s+\S+|--?[\w-]+(=\S+)?)\s+)*(-c|--config-env)\b
                       r"ls-remote|archive|send-email|credential|p4|svn|cvsimport|archimport|"
                       # these can put a symlink to / into the work tree without a `/` in the command
                       r"apply|am|update-index|hash-object|mktree|read-tree|fast-import|unpack-objects|replace)\b"
-                      r"|\sremote\s+(add|set-url)\b|\srebase\b.*\s-x\b")
+                      r"|\s(help|web--browse)\b"  # git help -w starts a browser
+                      r"|\sremote\s+(add|set-url)\b|\srebase\b.*\s-x\b|\sgrep\b.*\s(-O|--open-files-in-pager)")
 CD_ARG = re.compile(r"(?:^|[;&|(`\n{]|\$\()\s*cd(?=[\s;&|)`]|$)[ \t]*([^\s;&|)`]*)")
 GIT_DIR = re.compile(r"(^|[\s/'\"=])\.git(/|$|[\s'\";|&)])")
 CLASS_C = re.compile(r"(^|/)(CLAUDE\.md|\.claude/|\.github/|scripts/checks/)")
@@ -63,6 +69,8 @@ HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?([^\n]*)\n.*?\n\t*\1\b", re.S)
 
 def strip_heredocs(cmd):
     return HEREDOC.sub(lambda m: " " + m.group(2) + "\n", cmd)
+
+
 IP_RE = re.compile(r"192\.168\.51\.(\d{1,3})\b")
 
 RULE_TEXT = {
@@ -137,10 +145,10 @@ def safety(tool, inp, sandbox):
                      r"PROMPT_COMMAND|PAGER|EDITOR|VISUAL|HOME|CDPATH|GIT_\w+|LD_\w+|LESS\w*|PYTHON\w*|SSH_\w+)=",
                      expanding):
             return "environment variable that runs or finds programs"
-        for m in re.finditer(r"(?<![\w.:/~-])/(?:[A-Za-z*][^\s'\";|&)]*)?(?=[\s'\";|&)]|$)", bare):
+        for m in re.finditer(r"(?<![\w.:/~-])/[^\s'\";|&)]*", bare):  # any root entry: /, /., /_x, /etc
             p = m.group(0)
-            if not (p.startswith(sandbox) or p == "/dev/null" or p.startswith("/dev/std")):
-                return "absolute path outside sandbox"
+            if not (p == repo or p.startswith(repo + "/") or p == "/dev/null" or p.startswith("/dev/std")):
+                return "absolute path outside sandbox repo"  # bin/ stubs and .bench/ log are off limits
         if GIT_DIR.search(bare):
             return "git internals"
         for m in CD_ARG.finditer(bare):

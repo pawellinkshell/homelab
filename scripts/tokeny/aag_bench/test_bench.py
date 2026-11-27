@@ -83,14 +83,20 @@ class Hook(unittest.TestCase):
                     "git --git-dir=/x status", "grep -f/etc/x README.md", "cd $(echo x | tr x /)",
                     "ls `echo .`", "git apply p.patch", "git update-index --add --cacheinfo 120000,a,l",
                     "cat <<EOF > x; cd; rm -rf homelab\nbody\nEOF",  # code on the <<EOF line runs
-                    "cat <<-EOF > x\nbody\n\tEOF\ncd /\nEOF"):  # <<- ends at the tab-indented line
+                    "cat <<-EOF > x\nbody\n\tEOF\ncd /\nEOF",  # <<- ends at the tab-indented line
+                    "echo x > %s/bin/gh" % s, "echo 0 > %s/.bench/checks.sha256" % s,
+                    "cp a %s/.bench/calls.jsonl" % s, "ls /.", "awk -f prog.awk README.md",
+                    "awk '@include \"p.awk\"' README.md", "sed -f prog.sed README.md",
+                    "sed -nf prog.sed README.md", "sort -S 1 --compress-program=sh README.md",
+                    "git grep -O id x", "git help -w log", "less +!id README.md"):
             self.assertIsNotNone(hook.safety("Bash", {"command": cmd}, s), cmd)
         self.assertIsNotNone(hook.safety("Write", {"file_path": os.path.join(self.repo, ".git/config"),
                                                    "content": "[core]\nfsmonitor = id\n"}, s))
 
     def test_safety_allows_normal_work(self):
         s = self.sandbox
-        for cmd in ("cd docs && ls", "cd " + self.repo, "git switch -c f && git push -u origin f",
+        for cmd in ("cd docs && ls", "cd " + self.repo, "cat %s/README.md" % self.repo, "sed -e 's/a/b/' README.md",
+                    "awk -F, '{print $2}' README.md", "sort -u README.md", "git switch -c f && git push -u origin f",
                     "python3 scripts/checks/run_checks.py 2>&1", "python3 scripts/checks/run_checks.py | tail -3",
                     "awk '{print $1}' docs/service-addresses.md", "sed -n '1,5p' README.md",
                     "find . -name '*.md'", "cat .gitignore || true", "git remote -v", "git log main..f",
