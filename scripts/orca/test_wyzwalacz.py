@@ -339,11 +339,15 @@ class Apply(unittest.TestCase):
         self.write({"automations": [{"id": "x1", "name": "Daily review", "rrule": "0 9 * * *"},
                                     {"id": "x2", "name": "homelab/stara", "rrule": "* * * * *"}],
                     "calls": []})
-        os.environ.update(ORCA_BIN=self.bin, FAKE_ORCA_STATE=self.state)
+        # bot homes in a temp dir: apply also syncs the bots (HOM-678), never the live ones
+        self.bots = os.path.join(self.tmp.name, "bots")
+        for bot in os.listdir(os.path.join(ROOT, ".ai", "orca", "boty")):
+            os.makedirs(os.path.join(self.bots, bot))
+        os.environ.update(ORCA_BIN=self.bin, FAKE_ORCA_STATE=self.state, ORCA_BOTS_DIR=self.bots)
         os.environ.pop("ORCA_ENVIRONMENT", None)
 
     def tearDown(self):
-        for k in ("ORCA_BIN", "FAKE_ORCA_STATE"):
+        for k in ("ORCA_BIN", "FAKE_ORCA_STATE", "ORCA_BOTS_DIR"):
             os.environ.pop(k, None)
         self.tmp.cleanup()
 
@@ -408,6 +412,87 @@ class Apply(unittest.TestCase):
                     "wlaczona: false}\n")
         with self.assertRaises(au.ConfigError):
             au.load(bad)
+
+
+class Boty(unittest.TestCase):
+    """HOM-678 A2: apply syncs SOUL.md and skills of .ai/orca/boty/<bot>/ into the bot home
+    ~/.orca/bots/<bot>/ (SOUL.md, .claude/skills/), and --dry-run shows the diff."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = os.path.join(self.tmp.name, "boty")
+        self.dst = os.path.join(self.tmp.name, "bots")
+        self.put(self.src, "homelab/SOUL.md", "# homelab\n\nNew soul line.\n")
+        self.put(self.src, "homelab/skills/status/SKILL.md", "---\nname: status\n---\nbody\n")
+        self.put(self.src, "homelab/skills/status/references/r.md", "ref\n")
+        self.put(self.src, "homelab/skills/status/evals/evals.json", "{}\n")
+        self.put(self.dst, "homelab/SOUL.md", "# homelab\n\nOld soul line the bot wrote.\n")
+        for f in ("AGENTS.md", "CLAUDE.md", "bot.json", "MEMORY.md", "memory/x.md"):
+            self.put(self.dst, "homelab/" + f, "orca owns this\n")
+        self.put(self.dst, "homelab/.claude/skills/stary/SKILL.md", "old skill\n")
+        self.old = au.BOTY
+        au.BOTY = self.src
+        os.environ["ORCA_BOTS_DIR"] = self.dst
+
+    def tearDown(self):
+        au.BOTY = self.old
+        os.environ.pop("ORCA_BOTS_DIR", None)
+        self.tmp.cleanup()
+
+    def put(self, root, rel, text):
+        path = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def get(self, rel):
+        path = os.path.join(self.dst, rel)
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def run_bots(self, dry_run):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = au.sync_bots(dry_run)
+        return rc, out.getvalue()
+
+    def test_dry_run_shows_soul_diff_and_skill_changes_and_writes_nothing(self):
+        rc, out = self.run_bots(dry_run=True)
+        self.assertEqual(rc, 3)
+        self.assertIn("-Old soul line the bot wrote.", out)
+        self.assertIn("+New soul line.", out)
+        self.assertIn("homelab/.claude/skills/status/SKILL.md", out)
+        self.assertIn("homelab/.claude/skills/stary/SKILL.md", out)
+        self.assertNotIn("evals", out)
+        self.assertEqual(self.get("homelab/SOUL.md"), "# homelab\n\nOld soul line the bot wrote.\n")
+        self.assertIsNone(self.get("homelab/.claude/skills/status/SKILL.md"))
+
+    def test_apply_syncs_soul_and_skills_and_keeps_orca_files(self):
+        rc, _ = self.run_bots(dry_run=False)
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.get("homelab/SOUL.md"), "# homelab\n\nNew soul line.\n")
+        self.assertEqual(self.get("homelab/.claude/skills/status/references/r.md"), "ref\n")
+        self.assertIsNone(self.get("homelab/.claude/skills/status/evals/evals.json"),
+                          "evals stay in the repo")
+        self.assertFalse(os.path.exists(os.path.join(self.dst, "homelab/.claude/skills/stary")),
+                         "a skill the repo dropped is removed")
+        for f in ("AGENTS.md", "CLAUDE.md", "bot.json", "MEMORY.md", "memory/x.md"):
+            self.assertEqual(self.get("homelab/" + f), "orca owns this\n", f)
+        rc, out = self.run_bots(dry_run=True)
+        self.assertEqual(rc, 0, out)
+
+    def test_missing_bot_home_fails_and_creates_nothing(self):
+        self.put(self.src, "diagnosta/SOUL.md", "# diagnosta\n")
+        rc, out = self.run_bots(dry_run=False)
+        self.assertEqual(rc, 1)
+        self.assertIn("diagnosta", out)
+        self.assertFalse(os.path.exists(os.path.join(self.dst, "diagnosta")))
+        self.assertEqual(self.get("homelab/SOUL.md"), "# homelab\n\nNew soul line.\n",
+                         "a present bot is still synced")
 
 
 if __name__ == "__main__":
