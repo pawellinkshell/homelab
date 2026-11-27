@@ -1041,7 +1041,7 @@ def git_commits(repo, start, end, ref="origin/main"):
         r = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", "log", "--first-parent",
                             "--diff-merges=first-parent", "--no-renames", "--name-only", "--format=%x00%H %ct",
                             "--since=" + since, "--until=" + until, ref, "--"],
-                           capture_output=True, text=True, timeout=60)
+                           capture_output=True, text=True, errors="replace", timeout=60)
     except (OSError, subprocess.SubprocessError):
         return None
     if r.returncode:
@@ -1059,11 +1059,12 @@ def git_commits(repo, start, end, ref="origin/main"):
 
 
 def kaizen_week(repo, start, end):
-    """kaizen_ralph() of [start, end) or None (git error, unreadable klasy.json or automerge)."""
-    commits = git_commits(repo, start, end)
-    if commits is None:
-        return None
+    """kaizen_ralph() of [start, end) or None (git error or odd output, unreadable klasy.json or
+    automerge)."""
     try:
+        commits = git_commits(repo, start, end)
+        if commits is None:
+            return None
         return kaizen_ralph(commits, kaizen_patterns())
     except Exception:  # the metric line is optional: never break the weekly metrics
         return None

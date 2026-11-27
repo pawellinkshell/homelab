@@ -675,6 +675,12 @@ class TestKaizenRalph(Base):
         self.assertEqual(sorted(p for _, ps in commits for p in ps),
                          ["deploy/a/x", "deploy/b/x", "docs/ż.md", "scripts/agent/y"])
         self.assertIsNone(zd.git_commits(os.path.join(self.tmp.name, "brak"), start, end))
+        old = zd.git_commits
+        try:
+            zd.git_commits = lambda *a: [("s", None)]  # odd git output: no line, no crash
+            self.assertIsNone(zd.kaizen_week(repo, start, end))
+        finally:
+            zd.git_commits = old
         r = self.cli("metryki", "--tydzien", "2026-W47", "--koszty", "/nonexistent",
                      "--repo", repo)
         self.assertEqual(r.returncode, 4, r.stderr)  # empty ledger, the line still printed

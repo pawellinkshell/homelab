@@ -21,7 +21,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [owner-inbox](owner-inbox.md) - owner to-do session „Właściciel · do zrobienia”, owner-inbox commands, ct103-owner-inbox timer
 * [pr-watch](pr-watch.md) - session hook: heartbeat, merge/conflict/red-CI notes, handoff of abandoned conflicting PRs
 * [pr-timer](pr-timer.md) - pr-powiadomienia: conflict auto-merge, iPhone notices, red CI loop, review on CI-green, review sweep, owner merges
-* [factory-metrics](factory-metrics.md) - weekly factory metrics (zdarzenie metryki), P-HOM-16 status update
+* [factory-metrics](factory-metrics.md) - weekly factory metrics (zdarzenie metryki, Kaizen / Ralph commits), P-HOM-16 status update, label kaizen
 * [hygiene-review](hygiene-review.md) - periodic hygiene scan (higiena: daily timer, due after 7 days or 10 merged PRs), one Linear issue from confirmed candidates
 * [agent-memory](agent-memory.md) - decisions and policies as cards, okf CLI and MCP, distill-session
 * [token-economy](token-economy.md) - model/effort choice, long sessions, breaks, cache; core rules only
