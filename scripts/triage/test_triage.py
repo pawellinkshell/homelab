@@ -161,6 +161,11 @@ class FakeRejestr:
 class Cycle(unittest.TestCase):
     RUN = {"status": "done", "graphState": {"taken": ["pusty.fail->owner", "owner.approve->ok"]}}
 
+    def run_for(self, report):
+        run = json.loads(json.dumps(self.RUN))
+        run["graphState"]["outputs"] = {"check": {"exitCode": 0, "output": "TRIAGE-SHA: %s\ntriage sprawdz: ok" % t.kanon(report)}}
+        return run
+
     def setUp(self):
         import tempfile
         self.dir = tempfile.mkdtemp()
@@ -178,7 +183,8 @@ class Cycle(unittest.TestCase):
         return "1. x\nTRIAGE: 1 z 1 problemów\n```json\n%s\n```" % json.dumps(report)
 
     def go(self, answer, zglos_rc=0, run=None):
-        t._rejestr = lambda: FakeRejestr(run or self.RUN, answer)
+        run = run or self.run_for(self.report())
+        t._rejestr = lambda: FakeRejestr(run, answer)
         t.zglos = lambda w, tak=False: (self.filed.append(w), zglos_rc)[1]
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
@@ -223,11 +229,45 @@ class Cycle(unittest.TestCase):
         r["problemy"][0]["id"] = r["problemy"][0]["id"] + "]x"
         self.assertTrue(any("bad id" in e for e in t.ksztalt(r)))
 
+    def test_answer_differing_from_checked_report_is_not_filed(self):
+        other = self.report()
+        other["problemy"][0]["dowody"] = ["invented line"]
+        rc, stan, err = self.go(self.answer(other))
+        self.assertEqual((rc, self.filed), (1, []))
+        self.assertIn("TRIAGE-SHA", err)
+
     def test_rejected_gate_files_nothing(self):
         run = {"status": "done", "graphState": {"taken": ["owner.reject->rejected"]}}
         rc, stan, _ = self.go(self.answer(self.report()), run=run)
         self.assertEqual((rc, self.filed), (0, []))
         self.assertNotIn("run", stan)
+
+
+class Sources(unittest.TestCase):
+    since = dt.datetime(2026, 11, 20, tzinfo=dt.timezone.utc)
+
+    def test_ci_timeouts_and_startup_failures_count(self):
+        runs = [{"conclusion": c, "name": c, "createdAt": "2026-11-26T10:00:00Z"}
+                for c in ("failure", "timed_out", "startup_failure", "success", "cancelled")]
+        _, out = z.det_ci(runs, self.since)
+        self.assertEqual(sorted(r["obiekt"] for r in out), ["failure", "startup_failure", "timed_out"])
+
+    def test_capped_source_is_marked_truncated(self):
+        runs = [{"conclusion": "success", "name": "x", "createdAt": "2026-11-26T10:00:00Z"}] * z.LIMIT_CI
+        summary, _ = z.det_ci(runs, self.since)
+        self.assertIn("UCIĘTE", summary)
+        summary, _ = z.det_ci(runs[:5], self.since)
+        self.assertNotIn("UCIĘTE", summary)
+
+    def test_blind_key_source_is_a_problem_live(self):
+        class Blind(z.Reader):
+            pass
+        for m in ("gatus", "metryki", "glances", "pve_backup", "pve_zadania", "pve_op", "orca", "ci"):
+            setattr(Blind, m, lambda self: (_ for _ in ()).throw(z.Niedostepne("timeout")))
+        Blind.git = lambda self, since: ""
+        _, status, probs, _ = z.collect(Blind(None), 72, set())
+        blind = sorted(p["obiekt"] for p in probs if p["zrodlo"] == "zrodla")
+        self.assertEqual(blind, sorted(z.KLUCZOWE))
 
 
 class Slots(unittest.TestCase):

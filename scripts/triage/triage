@@ -11,8 +11,9 @@ of `scripts/triage/zbierz` and writes `triage.json`. This script holds the deter
   zglos    turns ranked problems into Linear issues (one per problem id, `linear create --key
            triage-<id>`, so a problem seen in many runs gives one issue), label Obszar/<obszar>.
            Without --tak it only prints what it would create (the draft for the owner).
-  cykl     timer ct103-triage (CT 103): finish the started run (the owner approved its gate →
-           zglos --tak), else start a new run in slots 07:15 and 17:15.
+  cykl     one tick (a CT 103 timer is planned in HOM-690): finish the started run (the owner
+           approved its gate and the answer's report is byte-for-byte the one `sprawdz` passed,
+           by TRIAGE-SHA → zglos --tak), else start a new run in slots 07:15 and 17:15.
 
 Report (`triage.json`):
   {"problemy": [{"id": "P1a2b3c", "ranga": 1, "waga": "krytyczna|wysoka|srednia|niska",
@@ -29,6 +30,7 @@ Exit codes: 0 ok, 1 report invalid / run failed, 2 bad usage, 3 registry or Line
 """
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -124,6 +126,19 @@ def sprawdz(skrot, wynik):
     if dup:
         err.append("ids listed twice: %s" % ", ".join(sorted(dup)))
     return err
+
+
+def kanon(wynik):
+    """sha256 of the canonical JSON: `sprawdz` prints it, `cykl` files only a report with it."""
+    text = json.dumps(wynik, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def sha_sprawdzonego(run):
+    """TRIAGE-SHA printed by the workflow's last `check` step, or None."""
+    out = str((((run.get("graphState") or {}).get("outputs") or {}).get("check") or {}).get("output") or "")
+    hits = re.findall(r"^TRIAGE-SHA: ([0-9a-f]{64})$", out, re.M)
+    return hits[-1] if hits else None
 
 
 def ksztalt(wynik):
@@ -234,6 +249,8 @@ def cykl(proba=False, now=None):
                 print("triage: registry: %s" % e, file=sys.stderr)
                 return 3
             errors = ksztalt(wynik) if wynik is not None else ["no ```json block after TRIAGE:"]
+            if not errors and kanon(wynik) != sha_sprawdzonego(run):
+                errors = ["the answer's report is not the one `triage sprawdz` passed (TRIAGE-SHA)"]
             if errors:
                 rc = 1
                 print("triage: run %s: report not filed: %s" % (stan["run"], "; ".join(errors)), file=sys.stderr)
@@ -306,6 +323,8 @@ def main(argv=None):
     errors = sprawdz(open(a.skrot, encoding="utf-8").read(), wynik)
     for e in errors:
         print("FAIL " + e)
+    if not errors:
+        print("TRIAGE-SHA: %s" % kanon(wynik))
     print("triage sprawdz: %s" % ("ok" if not errors else "%d errors" % len(errors)))
     return 1 if errors else 0
 

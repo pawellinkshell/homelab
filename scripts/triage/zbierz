@@ -21,7 +21,7 @@ Sources (one status line each):
   pve-op     `ssh pve-op recent 200`: operations refused or with rc != 0, and `drift` components
              whose host config differs from origin/main, inside the window
   orca       `scripts/orca/rejestr.py runs --json`: runs that ended failed inside the window
-  ci         `gh run list` on main: runs that ended failure
+  ci         `gh run list` on main: runs that ended failure, timed_out or startup_failure
   git        `git log --since` (context only: suspects, never a problem)
 
 Usage:
@@ -32,6 +32,9 @@ Usage:
     --stan FILE    previous fingerprints (default ~/.local/state/homelab/triage-stan.json):
                    marks each problem `nowy` or `trwa`, then saves the current set.
     --bez-stanu    do not read or write the state (manual runs from a session).
+Capped sources (pve-zadania, pve-op, ci) say `UCIĘTE` in their status line when the cap was hit
+and the oldest record returned is still inside the window. In live mode an unreadable key
+source (KLUCZOWE) is also a problem of source `zrodla`, so a blind run never ends empty.
 Exit codes: 0 digest printed (also with unavailable sources), 2 bad usage.
 """
 import argparse
@@ -59,6 +62,11 @@ SAMPLE_MAX = 240          # characters of the one sample line per signature
 DIGEST_MAX = 12000        # characters; over it samples shrink, then git lines go
 GIT_MAX = 30
 FS_LIMIT = 90.0
+LIMIT_ZADANIA = 300       # pve-diag tasks --errors --limit
+LIMIT_PVE_OP = 5000       # ssh pve-op recent N (audit lines)
+LIMIT_CI = 300            # gh run list -L
+CI_ZLE = ("failure", "timed_out", "startup_failure")
+KLUCZOWE = ("gatus", "metryki", "pve-backup", "pve-zadania", "orca", "ci")   # unreadable = a problem
 SOURCES = ("gatus", "metryki", "glances", "pve-backup", "pve-zadania", "pve-op", "orca", "ci", "git")
 
 
@@ -167,12 +175,12 @@ class Reader:
         return self._file("pve-backup.txt") if self.fixture else run(["pve-diag", "backups"])
 
     def pve_zadania(self):
-        return self._file("pve-zadania.txt") if self.fixture else run(["pve-diag", "tasks", "--errors"])
+        return self._file("pve-zadania.txt") if self.fixture else run(["pve-diag", "tasks", "--errors", "--limit", str(LIMIT_ZADANIA)])
 
     def pve_op(self):
         if self.fixture:
             return self._file("pve-op.jsonl")
-        return run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "pve-op", "recent", "200"])
+        return run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "pve-op", "recent", str(LIMIT_PVE_OP)])
 
     def orca(self):
         if self.fixture:
@@ -184,7 +192,7 @@ class Reader:
     def ci(self):
         if self.fixture:
             return json.loads(self._file("ci.json"))
-        out = run(["gh", "run", "list", "-R", REPO_GH, "-b", "main", "-L", "50", "--json",
+        out = run(["gh", "run", "list", "-R", REPO_GH, "-b", "main", "-L", str(LIMIT_CI), "--json",
                    "conclusion,status,name,createdAt,url,displayTitle"])
         return json.loads(out)
 
@@ -193,6 +201,13 @@ class Reader:
             return self._file("git.txt")
         return run(["git", "-C", ROOT, "log", "origin/main", "--since", since.isoformat(),
                     "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"])
+
+
+def uciete(n, limit, oldest, since):
+    """Summary suffix when a capped source may hide older records inside the window."""
+    if n >= limit and oldest and oldest > since:
+        return "; UCIĘTE: limit %d, najstarszy wpis %s jest w oknie" % (limit, oldest.astimezone().strftime("%Y-%m-%d %H:%M"))
+    return ""
 
 
 # ---------- detectors: each returns (summary, [record]) ----------
@@ -269,18 +284,21 @@ def det_pve_backup(text, since):
 
 
 def det_pve_zadania(text, since):
-    out = []
+    out, n, oldest = [], 0, None
     for (start, typ, gosc, kto, wynik, upid), line in _pve_rows(text):
         kiedy = parse_ts(start)
+        n += 1
+        if kiedy and (oldest is None or kiedy < oldest):
+            oldest = kiedy
         if typ == "vzdump" or (kiedy and kiedy < since):
             continue   # vzdump is pve-backup's; old tasks are outside the window
         out.append(rec("pve-zadania", "%s %s: %s" % (typ, gosc, normalize(wynik)), kiedy,
                        "%s %s %s: %s" % (start, typ, gosc, wynik), gosc))
-    return "%d błędów zadań w oknie (bez vzdump)" % len(out), out
+    return "%d błędów zadań w oknie (bez vzdump)%s" % (len(out), uciete(n, LIMIT_ZADANIA, oldest, since)), out
 
 
 def det_pve_op(text, since):
-    out, n = [], 0
+    out, n, oldest = [], 0, None
     for line in text.splitlines():
         try:
             e = json.loads(line)
@@ -288,6 +306,8 @@ def det_pve_op(text, since):
             continue
         n += 1
         kiedy = parse_ts(e.get("ts"))
+        if kiedy and (oldest is None or kiedy < oldest):
+            oldest = kiedy
         if kiedy and kiedy < since:
             continue
         if e.get("op") == "drift" and e.get("changed"):
@@ -305,7 +325,8 @@ def det_pve_op(text, since):
         out.append(rec("pve-op", "%s: %s %s" % (op, e.get("decision"), normalize(e.get("msg", ""))), kiedy,
                        "%s pve-op %s → %s rc %s: %s" % (e.get("ts", ""), req, e.get("decision"),
                                                        e.get("rc"), e.get("msg", "")), req))
-    return "%d wpisów audytu, %d odmów/błędów/dryfów w oknie" % (n, len(out)), out
+    return "%d wpisów audytu, %d odmów/błędów/dryfów w oknie%s" % (
+        n, len(out), uciete(n, LIMIT_PVE_OP, oldest, since)), out
 
 
 def det_orca(runs, since):
@@ -324,16 +345,19 @@ def det_orca(runs, since):
 
 
 def det_ci(runs, since):
-    out = []
+    out, oldest = [], None
     for r in runs or []:
         kiedy = parse_ts(r.get("createdAt"))
-        if r.get("conclusion") != "failure" or (kiedy and kiedy < since):
+        if kiedy and (oldest is None or kiedy < oldest):
+            oldest = kiedy
+        if r.get("conclusion") not in CI_ZLE or (kiedy and kiedy < since):
             continue
         out.append(rec("ci", "main: %s" % r.get("name", "?"), kiedy,
-                       "%s CI main %s failure: %s %s" % (r.get("createdAt", ""), r.get("name", ""),
+                       "%s CI main %s %s: %s %s" % (r.get("createdAt", ""), r.get("name", ""), r.get("conclusion"),
                                                         (r.get("displayTitle") or "")[:80], r.get("url", "")),
                        r.get("name", "")))
-    return "%d czerwonych runów na main w oknie" % len(out), out
+    return "%d czerwonych runów na main w oknie%s" % (
+        len(out), uciete(len(runs or []), LIMIT_CI, oldest, since)), out
 
 
 DETECTORS = {
@@ -420,6 +444,11 @@ def collect(reader, okno_h, poprzednie, teraz=None):
             status[name] = "niedostępne: %s" % e
         except Exception as e:   # a parser bug must not hide the other sources
             status[name] = "niedostępne: błąd parsera %s: %s" % (type(e).__name__, str(e)[:100])
+        if status[name].startswith("niedostępne") and name in KLUCZOWE and not reader.fixture:
+            # a blind key source is itself a failure signal: never let the run end `empty` on it
+            why = status[name][len("niedostępne: "):]
+            records.append(rec("zrodla", "%s niedostępne: %s" % (name, normalize(why)), teraz,
+                               "źródło %s niedostępne: %s" % (name, why), name))
     try:
         git_lines = [l for l in reader.git(since).splitlines() if l.strip()]
         status["git"] = "ok (%d commitów)" % len(git_lines)

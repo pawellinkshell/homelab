@@ -1,9 +1,10 @@
 version: 2
 name: triage
-description: Twice-daily read-only homelab triage (HOM-689, NVIDIA handover pattern) → `zbierz` digests failure signals (Gatus, metryki, glances, pve-diag, pve-op audit, Orca runs, CI, git) → the agent ranks root causes with verbatim evidence and routes each to an Obszar → `triage sprawdz` validates → the owner's gate decides whether `triage cykl` (CT 103) files Linear issues. No repo changes, no PR, no host changes.
-# HOM-689. Started only by `scripts/triage/triage cykl` (timer ct103-triage). Collection is a
+description: Read-only homelab triage, twice daily once its timer lands (HOM-690) (HOM-689, NVIDIA handover pattern) → `zbierz` digests failure signals (Gatus, metryki, glances, pve-diag, pve-op audit, Orca runs, CI, git) → the agent ranks root causes with verbatim evidence and routes each to an Obszar → `triage sprawdz` validates → the owner's gate decides whether `triage cykl` (CT 103) files Linear issues. No repo changes, no PR, no host changes.
+# HOM-689. Started by `scripts/triage/triage cykl` (its CT 103 timer: HOM-690). Collection is a
 # check (deterministic, no model); the agent sees only the digest file. `triage cykl` reads the
-# agent's last `TRIAGE:` answer (```json block) and writes to Linear only after `owner.approve`.
+# agent's last `TRIAGE:` answer (```json block) and writes to Linear only after `owner.approve`
+# and only when that block hashes to the TRIAGE-SHA that `check` printed for triage.json.
 nodes:
   - id: start
     type: start
@@ -38,14 +39,16 @@ nodes:
          lines copied exactly from the digest (without the leading `> `), `obszar` = a key of
          obszary.yaml or `brak`, `karta` = the most relevant card path, 1–4 next steps for the
          owner (commands only `pve-op`/`pve-diag` read ops or what the card says).
-      4. Sources marked `niedostępne` go to `brak_danych`; never guess what they would show.
+      4. Sources marked `niedostępne` go to `brak_danych`, and sources marked `UCIĘTE` go there
+         as partly checked; never guess what they would show.
       Write the JSON to `"$(git rev-parse --git-dir)/triage.json"` with a Bash heredoc (Write
       and Edit are denied under .git), format in the header of `scripts/triage/triage`.
       If `"$(git rev-parse --git-dir)/triage-bledy.txt"` exists, the check rejected your last
       report: fix exactly those errors.
       Answer: the ranked list in Polish (one line each: rank, waga, tytul, obszar), then a line
-      `TRIAGE: <ranked> z <all> problemów`, then the same JSON in a ```json fenced block, and
-      nothing after it.
+      `TRIAGE: <ranked> z <all> problemów`, then the exact content of triage.json (print it with
+      `cat`, do not retype it) in a ```json fenced block, and nothing after it. Keep `pozostale`
+      reasons to a few words: the answer is cut after 20000 characters.
   - id: check
     name: Report check
     type: check

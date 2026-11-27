@@ -2,9 +2,9 @@
 type: Workflow
 description: Homelab failure triage (HOM-689): scripts/triage/zbierz digests failure signals, Orca workflow triage ranks root causes with verbatim evidence and an Obszar, Linear issues only after the owner's gate; a session skill follows in HOM-690.
 domain: agent-factory
-code_refs: [scripts/triage/zbierz, scripts/triage/triage, scripts/triage/test_triage.py, scripts/triage/fixtures/**, .ai/orca/workflows/triage.yaml, deploy/claude-usage/ct103-triage.timer]
+code_refs: [scripts/triage/zbierz, scripts/triage/triage, scripts/triage/test_triage.py, scripts/triage/fixtures/**, .ai/orca/workflows/triage.yaml]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-11-27T13:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-27T15:00:00Z}
 stale_after: "2027-02-25"
 ---
 # Triage of failure signals
@@ -12,13 +12,13 @@ stale_after: "2027-02-25"
 Part of [owner-loop](owner-loop.md). Same shape as [hygiene-review](hygiene-review.md): fixed rules first, one Sonnet judgement, a script writes to Linear.
 
 ## Facts
-- Phase 1 `scripts/triage/zbierz` (stdlib, no model): sources `gatus` (`192.168.51.26:8170/api/v1/endpoints/statuses`, last result failed), `metryki` (`:8180/zdrowie`, [monitoring](monitoring.md)), `glances` (`/api/4/fs` >= 90 %, needs `~/.config/homelab/glances`; else `niedostępne`), `pve-backup` / `pve-zadania` (`pve-diag backups`, `tasks --errors`), `pve-op` (`ssh pve-op recent 200`: refused or rc != 0, plus each `drift` component that differs from origin/main), `orca` (`rejestr.py runs --json`: failed), `ci` (`gh run list -b main`: failure), `git` (log in the window, context only). Window 72 h.
-- Guard (SPC rule): failing records are never dropped. Repeats merge per (source, signature) with count, first → last, newest sample; the 12 kB cap trims samples and git lines, never signatures. An unreadable source prints `niedostępne: <reason>`.
+- Phase 1 `scripts/triage/zbierz` (stdlib, no model): sources `gatus` (`192.168.51.26:8170/api/v1/endpoints/statuses`, last result failed), `metryki` (`:8180/zdrowie`, [monitoring](monitoring.md)), `glances` (`/api/4/fs` >= 90 %, needs `~/.config/homelab/glances`; else `niedostępne`), `pve-backup` / `pve-zadania` (`pve-diag backups`, `tasks --errors --limit 300`), `pve-op` (`ssh pve-op recent 5000`: refused or rc != 0, plus each `drift` component that differs from origin/main), `orca` (`rejestr.py runs --json`: failed), `ci` (`gh run list -b main -L 300`: failure, timed_out, startup_failure), `git` (log in the window, context only). Window 72 h.
+- Guard (SPC rule): failing records are never dropped. Repeats merge per (source, signature) with count, first → last, newest sample; the 12 kB cap trims samples and git lines, never signatures. An unreadable source prints `niedostępne: <reason>`; live, an unreadable key source (`KLUCZOWE`) is also a problem of source `zrodla`. A capped source whose oldest record is still in the window says `UCIĘTE`.
 - Problem id `P<6 hex>` = sha1(source|signature); state file `~/.local/state/homelab/triage-stan.json` (on the host that collects) marks `nowy`/`trwa`. `--bez-stanu` for sessions, `--fixture DIR` (+ `teraz.txt`) for tests and skill evals.
 - Workflow `.ai/orca/workflows/triage.yaml`: `collect` (check, digest to `<git dir>/triage-skrot.md`) → `triage` (Sonnet, read-only, `triage.json` + last answer `TRIAGE:` with a json block) → `check` (`triage sprawdz`, 1 fix round) → `pusty` (no ranked problems → end `empty`) → gate `owner` (9 h) → `ok` | `rejected`.
 - `triage sprawdz`: evidence lines verbatim in the digest, every digest id ranked or in `pozostale` with a reason, at most 5 ranked, `obszar` ∈ `.ai/cezar/obszary.yaml` or `brak`, `karta` exists.
-- `triage cykl` (timer `ct103-triage` every 15 min, CT 103 via `ct103-zadanie@triage`): a finished run with `owner.approve` and a report of valid shape (`ksztalt`) → `triage zglos --tak` = `scripts/agent/linear create --key triage-<id>` (one issue per problem across runs), label `Obszar/<obszar>`, priority 1/2 for krytyczna/wysoka; a malformed report is logged and dropped, a Linear error (exit 3) keeps the run for the next tick, at most 8 tries (`MAX_PROB_ZGLOSZENIA`, 2 h), then drops it; else starts a run in slots 07:15 / 17:15 (open 2 h, CT 103 local time). State `~/.local/state/homelab/triage.json`.
-- Starting needs `triage` in `START_WORKFLOWS` of `scripts/orca/rejestr.py` and `deploy/cezar/orca-rejestr-http` (class C).
+- `triage cykl` (one tick; the CT 103 timer every 15 min lands with HOM-690, none is installed now): a finished run with `owner.approve`, a report of valid shape (`ksztalt`) whose canonical sha256 equals the `TRIAGE-SHA` the `check` step printed for triage.json → `triage zglos --tak` = `scripts/agent/linear create --key triage-<id>` (one issue per problem across runs), label `Obszar/<obszar>`, priority 1/2 for krytyczna/wysoka; a malformed report is logged and dropped, a Linear error (exit 3) keeps the run for the next tick, at most 8 tries (`MAX_PROB_ZGLOSZENIA`, 2 h), then drops it; else starts a run in slots 07:15 / 17:15 (open 2 h, CT 103 local time). State `~/.local/state/homelab/triage.json`.
+- Starting (and so `cykl`) needs `triage` in `START_WORKFLOWS` of `scripts/orca/rejestr.py` and `deploy/cezar/orca-rejestr-http` (class C).
 
 ## Do
 - Session: `python3 -I scripts/triage/zbierz --bez-stanu` on CT 104 (skill `homelab-triage` planned in HOM-690).
