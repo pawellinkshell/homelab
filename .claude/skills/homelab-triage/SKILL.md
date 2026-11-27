@@ -30,22 +30,26 @@ commands. These forms pass both.
 
 ```
 mkdir -p /tmp/homelab-triage
-python3 -I scripts/triage/zbierz --fixture <dir> > /tmp/homelab-triage/skrot.md        # recorded data
-python3 -I scripts/triage/zbierz --bez-stanu > /tmp/homelab-triage/skrot.md            # live, Linux (CT 104 has pve-diag)
-ssh ct104-orca "cd ~/homelab && python3 -I scripts/triage/zbierz --bez-stanu" > /tmp/homelab-triage/skrot.md   # live, Windows laptop
+python3 -I scripts/triage/zbierz --fixture <dir> --zapisz /tmp/homelab-triage/skrot.md     # recorded data
+python3 -I scripts/triage/zbierz --bez-stanu --zapisz /tmp/homelab-triage/skrot.md         # live, Linux
 python3 -I scripts/triage/triage sprawdz --skrot /tmp/homelab-triage/skrot.md --wynik /tmp/homelab-triage/triage.json
 python3 -I scripts/triage/triage zglos --wynik /tmp/homelab-triage/triage.json
 ```
 
-`--bez-stanu` keeps a session from flipping the timer's `nowy`/`trwa` state; a fixture run never
-touches it. `~/homelab` in CT 104 is the clone that cezar-repo-sync keeps at `origin/main`. In
-CT 103 there is no pve-diag: the backup and task sources come out `niedostępne`, which is a
-finding, not an error. `/tmp/homelab-triage/` is scratch: each run overwrites it.
+`--zapisz` prints the digest and saves the same text, so no shell redirect is needed (Claude
+Code asks before a redirect). `--bez-stanu` keeps a session from flipping the timer's
+`nowy`/`trwa` state; a fixture run never touches it. Live data needs CT 104 (pve-diag, the
+Orca registry). In CT 103 there is no pve-diag: the backup and task sources come out
+`niedostępne`, which is a finding, not an error. On the Windows laptop, use your scratchpad
+directory instead of `/tmp/homelab-triage` and collect live data through CT 104:
+`ssh ct104-orca "cd ~/homelab && python3 -I scripts/triage/zbierz --bez-stanu"` (that clone
+is kept at `origin/main` by cezar-repo-sync), then Write its output to `skrot.md` unchanged.
+The scratch directory is overwritten by each run.
 
 ## Steps (hard limits in brackets)
 
-1. **Collect (once).** `mkdir`, then the fitting `zbierz` line, then Read
-   `/tmp/homelab-triage/skrot.md`. The digest is the data: never read raw sources yourself
+1. **Collect (once).** `mkdir`, then the fitting `zbierz` line; its output is the digest
+   (also in `/tmp/homelab-triage/skrot.md`). The digest is the data: never read raw sources yourself
    (Gatus JSON, logs, run files, fixture files). If the collector fails, report
    `zablokowane: <error>` and stop.
 2. **Read the digest header first** (`## Źródła`). Each source line is one of:

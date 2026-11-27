@@ -30,13 +30,15 @@ Snapshot sources say nothing about the past 72 h. Every line parser counts the r
 not read and prints `pominięto N nieczytelnych` in the status line.
 
 Usage:
-  scripts/triage/zbierz [--okno-h 72] [--fixture DIR] [--stan FILE | --bez-stanu] [--json]
+  scripts/triage/zbierz [--okno-h 72] [--fixture DIR] [--stan FILE | --bez-stanu] [--json] [--zapisz FILE]
     --fixture DIR  read sources from files (gatus.json, metryki.json, glances.json,
                    pve-backup.txt, pve-zadania.txt, pve-op.jsonl, orca.json, ci.json,
                    git.txt, teraz.txt = the clock); a missing file = source unavailable.
     --stan FILE    previous fingerprints (default ~/.local/state/homelab/triage-stan.json):
                    marks each problem `nowy` or `trwa`, then saves the current set.
     --bez-stanu    do not read or write the state (manual runs from a session).
+    --zapisz FILE  also write the printed digest to FILE (atomic; the session skill uses it,
+                   since a shell redirect needs approval in Claude Code, HOM-690).
 Capped sources (pve-backup, pve-zadania, pve-op, orca, ci) say `UCIĘTE` in their status line whenever the cap was hit
 and the oldest record returned is still inside the window. In live mode an unreadable key
 source (KLUCZOWE) is also a problem of source `zrodla`, so a blind run never ends empty.
@@ -526,6 +528,7 @@ def main(argv=None):
     ap.add_argument("--stan", default=STAN)
     ap.add_argument("--bez-stanu", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--zapisz", metavar="FILE")
     a = ap.parse_args(argv)
     if a.fixture and not os.path.isdir(a.fixture):
         print("zbierz: no fixture dir %s" % a.fixture, file=sys.stderr)
@@ -542,11 +545,17 @@ def main(argv=None):
         teraz = parse_ts(open(os.path.join(a.fixture, "teraz.txt"), encoding="utf-8").read())
     meta, status, problems, git_lines = collect(Reader(a.fixture), a.okno_h, poprzednie, teraz)
     if a.json:
-        print(json.dumps({"meta": meta, "zrodla": status, "git": git_lines, "problemy": [
+        text = json.dumps({"meta": meta, "zrodla": status, "git": git_lines, "problemy": [
             dict(p, pierwszy=fmt_ts(p["pierwszy"]), ostatni=fmt_ts(p["ostatni"])) for p in problems]},
-            ensure_ascii=False, indent=1))
+            ensure_ascii=False, indent=1) + "\n"
     else:
-        sys.stdout.write(fit(meta, status, problems, git_lines))
+        text = fit(meta, status, problems, git_lines)
+    sys.stdout.write(text)
+    if a.zapisz:
+        tmp = a.zapisz + ".tmp"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp, a.zapisz)
     if stan:
         os.makedirs(os.path.dirname(stan), exist_ok=True)
         tmp = stan + ".tmp"
