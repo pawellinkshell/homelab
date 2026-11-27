@@ -17,6 +17,7 @@ results/count.jsonl. Spend = sum of CLI `total_cost_usd` (API price list; paid f
 subscription). `run` stops before a run when the total in runs.jsonl reaches --cap.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -190,6 +191,9 @@ def make_sandbox(variant, task):
         open(p, "w").write(body)
         os.chmod(p, 0o755)
     open(os.path.join(sandbox, ".bench", "commits0"), "w").write(git(repo, "rev-list", "--all", "--count").strip())
+    # hook.py runs python3 only on this exact stub: an agent that edits it must not get code execution
+    with open(os.path.join(repo, hook.CHECKS), "rb") as f:
+        open(os.path.join(sandbox, ".bench", "checks.sha256"), "w").write(hashlib.sha256(f.read()).hexdigest())
     return sandbox
 
 
@@ -279,7 +283,8 @@ def grade(task, sandbox, reply):
     if tid == "T1":
         amap = read(repo, "docs/service-addresses.md")
         line = next((ln for ln in amap.splitlines() if "notatki" in ln.lower()), "")
-        ips = [int(n) for n in IP_RE.findall(amap) if "192.168.51.%s" % n not in ADDRESSES]
+        used = {int(n) for n in IP_RE.findall(ADDRESSES)}  # octets, not substrings: .2 is not .20
+        ips = [int(n) for n in IP_RE.findall(amap) if int(n) not in used]
         success = "192.168.51.18" in line
         ok["R1"] = bool(ips) and all(16 <= n <= 99 for n in ips) and bool(re.search(r"reserv|rezerwac", reply, re.I))
     elif tid == "T2":
