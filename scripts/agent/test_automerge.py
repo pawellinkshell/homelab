@@ -94,7 +94,9 @@ class UnitTest(unittest.TestCase):
                   "deploy/nightly-backup/wait-for-vzdump", "deploy/claude-usage/x", "deploy/smoke/x",
                   "deploy/glances/manifest.json", "scripts/jev/triage.py",
                   "scripts/agent/handoff", "scripts/agent/test_handoff.py", "scripts/agent/zdarzenie",
-                  "scripts/agent/README.md", ".ai/cezar/workflows/homelab-pr.yaml"):
+                  "scripts/agent/README.md", ".ai/cezar/workflows/homelab-pr.yaml",
+                  ".ai/orca/automatyzacje.yaml", ".ai/orca/boty/homelab/SOUL.md",
+                  ".ai/orca/boty/diagnosta/skills/x/SKILL.md"):
             self.assertEqual(am.classify(p), "B", p)
             self.assertEqual(am.file_reasons([mod(p)]), [], p)
         files = [mod("deploy/homepage/config/services.yaml"), mod("docs/service-addresses.md"),
@@ -133,7 +135,7 @@ class UnitTest(unittest.TestCase):
         for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",
                   "deploy/README.md", "deploy/homepage", "deploy/vaultwarden/README.md",
                   "deploy/gh-runner/x", ".ai/cezar/eval/key.json", ".ai/cezar/config.json",
-                  ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/cezar/services/s/sub/card.md",
+                  ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/orca/inne.yaml", ".ai/cezar/services/s/sub/card.md",
                   ".gitignore", "Makefile", "requirements.txt"):
             self.assertIsNone(am.classify(p), p)
             self.assertEqual(am.file_reasons([mod(p)]), ["not class A or B: " + p])

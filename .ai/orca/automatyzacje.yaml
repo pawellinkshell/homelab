@@ -1,0 +1,60 @@
+# Orca automations of the agent factory as code (HOM-658, epic HOM-654).
+# Deployed with `scripts/orca/automatyzacje apply` on the Orca server in CT 104 (user dev);
+# `apply --dry-run` prints the diff. Only automations whose name starts with `prefiks` are
+# managed: apply creates, edits and removes those, never any other.
+#
+# Every automation is a schedule whose precheck IS the trigger: `scripts/orca/wyzwalacz cykl
+# <rodzaj>` picks the work with fixed rules, starts the Orca runs (`przebieg start --detach`)
+# and always exits 1, so Orca starts no agent session (Orca's Claude TUI in CT 104 stops at the
+# Bypass Permissions screen, and choosing work needs no model). What it did is the precheck
+# stdout in `orca automations runs --id <id>`.
+#
+# All start disabled: Cezar still fires the same work until the cutover (HOM-662). Enable them
+# there by setting `wlaczona: true` and running apply.
+prefiks: homelab/
+# The Orca server's clean main clone: precheck cwd and the runs registry (.ai/orca/runs).
+repo: /home/dev/orca/homelab
+strefa: Europe/Warsaw
+
+wyzwalacze:
+  # Most runs one cycle may start (bounded effect per tick, policy clean-workflow).
+  max_startow: 2
+  # A start that failed is retried at most this many times in total per key.
+  max_prob: 2
+  linear-agent:
+    zespol: HOM
+    etykieta: agent
+    # Issues created earlier belong to Cezar's tracker automation (HOM-71); move this to the
+    # cutover time when HOM-662 enables the automation.
+    od: "2026-11-27T00:00:00Z"
+    # Linear state types that still wait for work (a started or reviewed issue is skipped).
+    stany: [triage, backlog, unstarted]
+  pr-review:
+    # CLAUDE.md: at most 5 pr-review runs per PR (owner, 2026-11-13); counts Orca runs.
+    limit_recenzji: 5
+
+automatyzacje:
+  - nazwa: homelab/linear-agent
+    opis: Zadanie HOM z etykietą agent → homelab-pr
+    rodzaj: linear-agent
+    harmonogram: "*/5 * * * *"
+    zaleglosc_min: 4
+    wlaczona: false
+  - nazwa: homelab/pr-review
+    opis: PR gotowy z zielonym CI → pr-review (klasa B także pr-review-b po zaliczonej pierwszej)
+    rodzaj: pr-review
+    harmonogram: "2-59/5 * * * *"
+    zaleglosc_min: 4
+    wlaczona: false
+  - nazwa: homelab/agent-eval
+    opis: Cotygodniowy agent-eval (poniedziałek 03:30)
+    rodzaj: agent-eval
+    harmonogram: "30 3 * * 1"
+    zaleglosc_min: 720
+    wlaczona: false
+  - nazwa: homelab/higiena
+    opis: Codzienny cykl higieny repo (scripts/higiena/higiena cykl)
+    rodzaj: higiena
+    harmonogram: "20 6 * * *"
+    zaleglosc_min: 720
+    wlaczona: false
