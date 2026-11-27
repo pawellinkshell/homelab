@@ -11,3 +11,8 @@ c97fbb6d7f2e4cbaf1434b8440a90318a2f09d12:deploy/claude-gate/test_claude_gate.py:
 c00887d467eb43f7252eec7f9e67f2e95139c356:scripts/jev/test_router_replay.py:generic-api-key:41
 # Minified upstream Mermaid 12.3.0 code (m.keyCount,v=m.atlasCount), not a secret (HOM-422). A Mermaid bump rewrites the parts: add the new fingerprint.
 b762c1b332b404bfe072b9422f2d11c72d131016:deploy/homepage/audyt/lib/mermaid-5.js:generic-api-key:3
+# Fake Immich key in the AAG benchmark task T2 (HOM-695), built at runtime in the next commit.
+66c91037eaf55c8e6d45faa5206ca7d35682b8f5:scripts/tokeny/aag_bench/bench.py:generic-api-key:204
+66c91037eaf55c8e6d45faa5206ca7d35682b8f5:scripts/tokeny/aag_bench/bench.py:generic-api-key:283
+66c91037eaf55c8e6d45faa5206ca7d35682b8f5:scripts/tokeny/aag_bench/test_bench.py:generic-api-key:86
+66c91037eaf55c8e6d45faa5206ca7d35682b8f5:scripts/tokeny/aag_bench/test_bench.py:generic-api-key:118
