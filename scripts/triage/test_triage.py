@@ -291,10 +291,25 @@ class MoreSources(unittest.TestCase):
     def test_backup_outside_window_or_running_is_ignored(self):
         text = "\n".join([
             "2026-11-10 02:00  vzdump  -  root@pam  some old error  UPID:pve:1:vzdump::root@pam:",
-            "2026-11-26 02:00  vzdump  -  root@pam  running  UPID:pve:2:vzdump::root@pam:",
+            "2026-11-26 02:00  vzdump  -  root@pam  w toku  UPID:pve:2:vzdump::root@pam:",
             "2026-11-26 03:00  vzdump  -  root@pam  new error  UPID:pve:3:vzdump::root@pam:"])
         _, out = z.det_pve_backup(text, self.since)
         self.assertEqual([r["linia"].split(": ", 1)[1] for r in out], ["new error"])
+
+
+    def test_gatus_recovered_endpoint_still_reports_failures(self):
+        res = [{"success": False, "errors": ["connection refused"], "timestamp": "2026-11-26T10:%02d:00Z" % i}
+               for i in range(19)] + [{"success": True, "errors": [], "timestamp": "2026-11-26T10:30:00Z"}]
+        summary, out = z.det_gatus([{"group": "G", "name": "N", "results": res}], self.since)
+        self.assertEqual(len(out), 19)
+        self.assertIn("teraz OK", out[0]["linia"])
+        self.assertIn("0 czerwonych teraz", summary)
+
+    def test_backup_cap_is_marked_truncated(self):
+        rows = ["2026-11-26 %02d:%02d  vzdump  -  root@pam  OK  UPID:pve:%d:vzdump::root@pam:" % (i // 60, i % 60, i)
+                for i in range(z.LIMIT_BACKUP)]
+        summary, _ = z.det_pve_backup("\n".join(rows), self.since)
+        self.assertIn("UCIĘTE", summary)
 
 
 class DigestIntegrity(unittest.TestCase):

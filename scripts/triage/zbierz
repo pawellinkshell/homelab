@@ -12,7 +12,8 @@ how much it cut. A source that cannot be read is printed as `niedostępne: <reas
 silently skipped, so the report can say what it could not see.
 
 Sources (one status line each):
-  gatus      GET <GATUS_URL>/api/v1/endpoints/statuses: endpoints whose last result failed
+  gatus      GET <GATUS_URL>/api/v1/endpoints/statuses: failed results inside the window, also of
+             endpoints that recovered since (the sample says `teraz OK` or `nadal czerwony`)
   metryki    GET <METRYKI_URL>/zdrowie: not 200 or stats older than 60 s
   glances    GET <GLANCES_URL>/api/4/fs (basic auth, password file ~/.config/homelab/glances):
              file systems at >= 90 %
@@ -32,7 +33,7 @@ Usage:
     --stan FILE    previous fingerprints (default ~/.local/state/homelab/triage-stan.json):
                    marks each problem `nowy` or `trwa`, then saves the current set.
     --bez-stanu    do not read or write the state (manual runs from a session).
-Capped sources (pve-zadania, pve-op, orca, ci) say `UCIĘTE` in their status line when the cap was hit
+Capped sources (pve-backup, pve-zadania, pve-op, orca, ci) say `UCIĘTE` in their status line when the cap was hit
 and the oldest record returned is still inside the window. In live mode an unreadable key
 source (KLUCZOWE) is also a problem of source `zrodla`, so a blind run never ends empty.
 Exit codes: 0 digest printed (also with unavailable sources), 2 bad usage.
@@ -65,6 +66,7 @@ FS_LIMIT = 90.0
 LIMIT_ZADANIA = 300       # pve-diag tasks --errors --limit
 LIMIT_PVE_OP = 999        # ssh pve-op recent N (audit lines; pve-op allows 1..999)
 LIMIT_ORCA = 1000         # rejestr.py runs --limit (newest first, all statuses)
+LIMIT_BACKUP = 100        # pve-diag backups --limit (vzdump runs, newest first)
 LIMIT_CI = 300            # gh run list -L
 CI_ZLE = ("failure", "timed_out", "startup_failure")
 KLUCZOWE = ("gatus", "metryki", "pve-backup", "pve-zadania", "orca", "ci")   # unreadable = a problem
@@ -173,7 +175,7 @@ class Reader:
         return d
 
     def pve_backup(self):
-        return self._file("pve-backup.txt") if self.fixture else run(["pve-diag", "backups"])
+        return self._file("pve-backup.txt") if self.fixture else run(["pve-diag", "backups", "--limit", str(LIMIT_BACKUP)])
 
     def pve_zadania(self):
         return self._file("pve-zadania.txt") if self.fixture else run(["pve-diag", "tasks", "--errors", "--limit", str(LIMIT_ZADANIA)])
@@ -220,20 +222,24 @@ def rec(zrodlo, sygnatura, kiedy, linia, obiekt=""):
 
 
 def det_gatus(d, since):
-    out = []
+    """Every failed result inside the window, also of endpoints that recovered since (flapping)."""
+    out, red_now = [], 0
     for e in d or []:
         res = e.get("results") or []
-        if not res or res[-1].get("success"):
-            continue
-        last = res[-1]
-        err = "; ".join(last.get("errors") or []) or "niepowodzenie bez opisu"
-        fails = [r for r in res if not r.get("success")]
         name = "%s / %s" % (e.get("group", ""), e.get("name", ""))
-        for r in fails:
-            out.append(rec("gatus", "%s: %s" % (name, normalize(err)), parse_ts(r.get("timestamp")),
-                           "%s: %s" % (name, "; ".join(r.get("errors") or []) or err), e.get("group", "")))
-    red = len({r["sygnatura"] for r in out})
-    return "%d endpointów, %d czerwonych" % (len(d or []), red), out
+        if res and not res[-1].get("success"):
+            red_now += 1
+        for r in res:
+            kiedy = parse_ts(r.get("timestamp"))
+            if r.get("success") or (kiedy and kiedy < since):
+                continue
+            err = "; ".join(r.get("errors") or []) or "niepowodzenie bez opisu"
+            stan = "teraz OK" if res[-1].get("success") else "nadal czerwony"
+            out.append(rec("gatus", "%s: %s" % (name, normalize(err)), kiedy,
+                           "%s: %s (%s)" % (name, err, stan), e.get("group", "")))
+    flap = len({r["sygnatura"] for r in out})
+    return "%d endpointów, %d czerwonych teraz, %d sygnatur błędów w oknie" % (
+        len(d or []), red_now, flap), out
 
 
 def det_metryki(resp, since):
@@ -266,7 +272,7 @@ def _pve_rows(text):
 
 
 def det_pve_backup(text, since):
-    out, total = [], 0
+    out, total, oldest = [], 0, None
     detail = ""
     for line in text.splitlines():
         if line.strip().startswith("TASK ERROR:"):
@@ -274,14 +280,17 @@ def det_pve_backup(text, since):
     for (start, typ, gosc, kto, wynik, upid), line in _pve_rows(text):
         total += 1
         kiedy = parse_ts(start)
-        if wynik.strip() in ("OK", "", "running") or (kiedy and kiedy < since):
+        if kiedy and (oldest is None or kiedy < oldest):
+            oldest = kiedy
+        if wynik.strip() in ("OK", "", "w toku", "running") or (kiedy and kiedy < since):
             continue   # success, still running, or a night outside the window
         sample = "%s %s %s: %s" % (start, typ, gosc, wynik)
         out.append(rec("pve-backup", "%s %s: %s" % (typ, gosc, normalize(wynik)), kiedy, sample, "backup"))
     if out and detail:   # the full error of the newest failed run, as its own evidence line
         newest = max(out, key=lambda r: r["kiedy"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc))
         newest["szczegol"] = detail
-    return "%d ostatnich vzdump, %d nieudanych w oknie" % (total, len(out)), out
+    return "%d ostatnich vzdump, %d nieudanych w oknie%s" % (
+        total, len(out), uciete(total, LIMIT_BACKUP, oldest, since)), out
 
 
 def det_pve_zadania(text, since):
