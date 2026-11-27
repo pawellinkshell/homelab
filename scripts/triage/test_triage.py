@@ -137,6 +137,86 @@ class Check(unittest.TestCase):
         self.assertIn("SZKIC", out.getvalue())
 
 
+class FakeRejestr:
+    """Stub of scripts/orca/rejestr.py for cykl."""
+    FINISHED = ("done", "failed", "cancelled")
+
+    class RejestrError(RuntimeError):
+        pass
+
+    def __init__(self, run, answer):
+        self._run, self._answer, self.started = run, answer, []
+
+    def run(self, rid):
+        return self._run
+
+    def last_marked(self, run, marker):
+        return self._answer
+
+    def start(self, wf, task=None, title=None):
+        self.started.append(wf)
+        return "abcdef123456"
+
+
+class Cycle(unittest.TestCase):
+    RUN = {"status": "done", "graphState": {"taken": ["pusty.fail->owner", "owner.approve->ok"]}}
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+        self.stan = os.path.join(self.dir, "triage.json")
+        with open(self.stan, "w") as f:
+            json.dump({"run": "abcdef123456", "slot": "2026-11-27 07:15"}, f)
+        self.saved = (t.STAN, t._rejestr, t.zglos)
+        t.STAN = self.stan
+        self.filed = []
+
+    def tearDown(self):
+        t.STAN, t._rejestr, t.zglos = self.saved
+
+    def answer(self, report):
+        return "1. x\nTRIAGE: 1 z 1 problemów\n```json\n%s\n```" % json.dumps(report)
+
+    def go(self, answer, zglos_rc=0, run=None):
+        t._rejestr = lambda: FakeRejestr(run or self.RUN, answer)
+        t.zglos = lambda w, tak=False: (self.filed.append(w), zglos_rc)[1]
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = t.cykl()
+        return rc, json.load(open(self.stan)), err.getvalue()
+
+    def report(self):
+        return good_report(digest("awaria-backupu"))
+
+    def test_approved_valid_report_is_filed_and_run_cleared(self):
+        rc, stan, _ = self.go(self.answer(self.report()))
+        self.assertEqual((rc, len(self.filed)), (0, 1))
+        self.assertNotIn("run", stan)
+
+    def test_malformed_report_is_not_filed_and_run_cleared(self):
+        bad = {"problemy": [{"id": "P123456", "tytul": "x"}]}
+        rc, stan, err = self.go(self.answer(bad))
+        self.assertEqual((rc, self.filed), (1, []))
+        self.assertNotIn("run", stan)
+        self.assertIn("not filed", err)
+
+    def test_broken_json_is_not_filed_and_run_cleared(self):
+        rc, stan, _ = self.go('TRIAGE: 1\n```json\n{"problemy": [\n```')
+        self.assertEqual((rc, self.filed), (1, []))
+        self.assertNotIn("run", stan)
+
+    def test_linear_error_keeps_run_for_retry(self):
+        rc, stan, _ = self.go(self.answer(self.report()), zglos_rc=3)
+        self.assertEqual(rc, 3)
+        self.assertEqual(stan["run"], "abcdef123456")
+
+    def test_rejected_gate_files_nothing(self):
+        run = {"status": "done", "graphState": {"taken": ["owner.reject->rejected"]}}
+        rc, stan, _ = self.go(self.answer(self.report()), run=run)
+        self.assertEqual((rc, self.filed), (0, []))
+        self.assertNotIn("run", stan)
+
+
 class Slots(unittest.TestCase):
     def test_slots(self):
         tz = dt.timezone(dt.timedelta(hours=1))

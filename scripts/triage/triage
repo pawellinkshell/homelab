@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """triage: phase 2 harness of homelab triage (HOM-689) — validate the report, route it to Linear.
 
-The triage agent (Orca workflow `triage`, or skill homelab-triage in a session) reads the digest
+The triage agent (Orca workflow `triage`; a session skill is planned in HOM-690) reads the digest
 of `scripts/triage/zbierz` and writes `triage.json`. This script holds the deterministic parts:
 
   sprawdz  the report is well formed and grounded: every evidence line appears verbatim in the
@@ -125,6 +125,33 @@ def sprawdz(skrot, wynik):
     return err
 
 
+def ksztalt(wynik):
+    """Errors of the report's shape alone (cykl has no digest): what zglos needs to file."""
+    if not isinstance(wynik, dict) or not isinstance(wynik.get("problemy"), list):
+        return ["the report is not an object with a `problemy` list"]
+    err = []
+    allowed = obszary() | {"brak"}
+    for i, p in enumerate(wynik["problemy"], 1):
+        if not isinstance(p, dict):
+            err.append("problemy[%d]: not an object" % i)
+            continue
+        if not PID.match("[%s]" % p.get("id")):
+            err.append("problemy[%d]: bad id %r" % (i, p.get("id")))
+        if p.get("waga") not in WAGI:
+            err.append("problemy[%d]: bad waga %r" % (i, p.get("waga")))
+        if p.get("obszar") not in allowed:
+            err.append("problemy[%d]: bad obszar %r" % (i, p.get("obszar")))
+        for k in ("tytul", "przyczyna"):
+            if not isinstance(p.get(k), str) or not p[k].strip():
+                err.append("problemy[%d]: empty %s" % (i, k))
+        for k in ("dowody", "kroki"):
+            if not isinstance(p.get(k), list) or not p[k]:
+                err.append("problemy[%d]: empty %s" % (i, k))
+    if len(wynik["problemy"]) > MAX_RANKED:
+        err.append("more than %d ranked problems" % MAX_RANKED)
+    return err
+
+
 def tresc(p):
     """Polish issue body for one problem."""
     out = ["**Waga:** %s · **Obszar:** %s" % (p["waga"], p["obszar"])]
@@ -159,11 +186,15 @@ def zglos(wynik, tak=False):
     return rc
 
 
-def z_przebiegu(run):
-    """triage.json out of the run's last `TRIAGE:` answer (```json block)."""
+def _rejestr():
     sys.path.insert(0, os.path.join(ROOT, "scripts/orca"))
     import rejestr
-    text = rejestr.last_marked(run, "TRIAGE:")
+    return rejestr
+
+
+def z_przebiegu(run):
+    """triage.json out of the run's last `TRIAGE:` answer (```json block); ValueError if broken."""
+    text = _rejestr().last_marked(run, "TRIAGE:")
     m = re.search(r"```json\s*(\{.*\})\s*```", text, re.S)
     return json.loads(m.group(1)) if m else None
 
@@ -177,8 +208,7 @@ def slot_teraz(now):
 
 
 def cykl(proba=False, now=None):
-    sys.path.insert(0, os.path.join(ROOT, "scripts/orca"))
-    import rejestr
+    rejestr = _rejestr()
     now = now or dt.datetime.now().astimezone()
     stan = json.load(open(STAN, encoding="utf-8")) if os.path.exists(STAN) else {}
     if stan.get("run"):
@@ -192,14 +222,24 @@ def cykl(proba=False, now=None):
             return 0
         taken = (run.get("graphState") or {}).get("taken") or []
         approved = any(t.startswith("owner.approve") for t in taken)
-        rc = 0
+        rc, keep = 0, False
         if run.get("status") == "done" and approved:
-            wynik = z_przebiegu(run)
-            rc = zglos(wynik, tak=not proba) if wynik else 1
+            try:
+                wynik = z_przebiegu(run)
+            except ValueError as e:      # bad JSON in the answer: nothing to file, never retried
+                wynik, rc = None, 1
+                print("triage: run %s: bad JSON block: %s" % (stan["run"], e), file=sys.stderr)
+            errors = ksztalt(wynik) if wynik is not None else ["no ```json block after TRIAGE:"]
+            if errors:
+                rc = 1
+                print("triage: run %s: report not filed: %s" % (stan["run"], "; ".join(errors)), file=sys.stderr)
+            else:
+                rc = zglos(wynik, tak=not proba)
+                keep = rc == 3           # Linear error: retry next tick; --key keeps it idempotent
         else:
             print("triage: run %s ended %s, owner approval: %s; nothing written" % (
                 stan["run"], run.get("status"), approved))
-        if not proba:
+        if not proba and not keep:
             stan.pop("run")
             _zapisz(stan)
         return rc
