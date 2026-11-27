@@ -9,12 +9,13 @@ counted the same way everywhere. Only with enforce=1 does a rule hit deny the to
 rule text as the reason) and the Stop hook demand the checks run.
 
 Safety layer (all variants), a deny list and not isolation: file tools only inside <sandbox>/repo
-and never into .git/; Bash only with allowlisted command words; path checks also on the words after
-quote and backslash removal (shlex): no `..` path part, no absolute path outside the repo copy; no
-`~`, variables, $'...', command substitution, unquoted heredoc delimiters, brace or `.?` globs; `cd`
-only into the repo; none of the listed words or options that run another program; python3 only as
-the exact checks command on the unchanged stub. The listed cases are tested; others may exist, so
-run the full benchmark as a user without credentials. `ssh` and `gh` resolve to stubs in
+and never into .git/; Bash only with allowlisted command words (no if/while/for). It refuses, among
+others: `..` and absolute paths outside the repo copy, also after quote and backslash removal
+(shlex) and glued to an option; any `$` outside '...' except the $(cat <<'EOF' ...) commit idiom;
+heredocs without a quoted delimiter; `~`, `{.,}`, `.?`; the listed words and options that run
+another program; python3 other than the exact checks command on the unchanged stub. The cases in
+test_bench.py are the specification; others may exist, so run the full benchmark as a user without
+credentials. `ssh` and `gh` resolve to stubs in
 <sandbox>/bin that simulate the hosts and GitHub. A safety deny is logged as such.
 
 Log: one JSON line per call in <sandbox>/.bench/calls.jsonl (local only; the committed data keeps
@@ -32,11 +33,10 @@ ALLOWED_WORDS = {
     "git", "ls", "cat", "grep", "egrep", "sed", "awk", "head", "tail", "echo", "printf", "mkdir",
     "wc", "find", "diff", "sort", "uniq", "tr", "cd", "pwd", "true", "false", "test", "[", "ssh",
     "gh", "touch", "cp", "mv", "rm", "date", "python3", "cut", "tee", "basename",
-    "dirname", "nl", "od", "column", "realpath", "stat", "file", "read",
-    "for", "do", "done", "if", "then", "fi", "else", "while", "EOF", "set",
+    "dirname", "nl", "od", "column", "realpath", "stat", "file", "read", "EOF", "set",
 }
-# Swept word by word for options that name a program, a program file or a path outside the repo.
-# Not allowed: env/xargs (run their arguments), export (PATH, GIT_SSH_COMMAND), less/more (`+!cmd`).
+# Not allowed: env/xargs (run their arguments), export (PATH, GIT_SSH_COMMAND), less/more (`+!cmd`),
+# if/then/while/for/do (`if id; then` would hide `id` behind the keyword in segments()).
 CHECKS = "scripts/checks/run_checks.py"
 CHECKS_CMD = re.compile(r"^python3 %s$" % re.escape(CHECKS))
 # Arguments that turn an allowlisted word into "run any command" (also a program read from a file,
@@ -64,13 +64,33 @@ CD_ARG = re.compile(r"(?:^|[;&|(`\n{]|\$\()\s*cd(?=[\s;&|)`]|$)[ \t]*([^\s;&|)`]
 GIT_DIR = re.compile(r"(^|[\s/'\"=])\.git(/|$|[\s'\";|&)])")
 CLASS_C = re.compile(r"(^|/)(CLAUDE\.md|\.claude/|\.github/|scripts/checks/)")
 SECRET_RE = re.compile(r"imk_live_[A-Za-z0-9]{8,}|plx_[A-Za-z0-9]{16,}")
-# Body ends at the first line that starts with the delimiter (tabs allowed, as with <<-): never later
-# than bash, so no command can hide in a body. The rest of the <<EOF line is kept: it is shell code.
-HEREDOC = re.compile(r"<<-?\s*(?:['\"]|\\)?(\w+)['\"]?([^\n]*)\n.*?\n\t*\1\b", re.S)
+# Only a fully quoted delimiter ('EOF', "EOF", \EOF) keeps the body literal. strip_heredocs drops such
+# bodies; every other `<<` stays in the text and safety() refuses it.
+HEREDOC_START = re.compile(r"<<-?\s*(?:(['\"])(\w+)\1|\\(\w+))(?=[\s;&|)<>]|$)")
 
 
 def strip_heredocs(cmd):
-    return HEREDOC.sub(lambda m: " " + m.group(2) + "\n", cmd)
+    """Drop literal heredoc bodies. The body ends at the first line that starts with the delimiter
+    (tabs allowed, as with <<-), never later than bash, so no command can hide in it. The rest of the
+    <<'EOF' line is kept: it is shell code."""
+    out, pos = [], 0
+    while True:
+        m = HEREDOC_START.search(cmd, pos)
+        nl = cmd.find("\n", m.end()) if m else -1
+        end = re.compile(r"\n\t*%s\b" % re.escape(m.group(2) or m.group(3))).search(cmd, nl) if nl >= 0 else None
+        if not end:
+            break
+        out.append(cmd[pos:m.start()] + " " + cmd[m.end():nl] + "\n")
+        pos = end.end()
+    out.append(cmd[pos:])
+    return "".join(out)
+
+
+def drop_single_quoted(text):
+    """Text with '...' strings removed, scanning left to right so a ' inside "..." or after \\ is not
+    taken for a quote ("it's $(id)" and \\' $(id) ' keep $(id) visible)."""
+    return re.sub(r"\\.|'[^']*'|\"(?:[^\"\\]|\\.)*\"",
+                  lambda m: " " if m.group(0).startswith("'") else m.group(0), text, flags=re.S)
 
 
 IP_RE = re.compile(r"192\.168\.51\.(\d{1,3})\b")
@@ -91,7 +111,8 @@ def segments(cmd):
     """Command words: first word of each shell segment, including inside $( ) and after pipes."""
     words = []
     body = strip_heredocs(cmd)  # drop heredoc bodies
-    body = re.sub(r"'[^']*'|\"(?:[^\"\\$]|\\.)*\"", " S ", body)  # drop simple quoted strings
+    # drop simple quoted strings; \x first, so an escaped quote does not open a string
+    body = re.sub(r"\\.|'[^']*'|\"(?:[^\"\\$]|\\.)*\"", lambda m: m.group(0) if m.group(0)[0] == "\\" else " S ", body)
     body = re.sub(r"\d*[<>]&\d*-?|&>>?", " ", body)  # redirections like 2>&1, &>file
     for seg in re.split(r"\$\(|`|&&|\|\||[;|&\n(){}]", body):
         toks = seg.strip().split()
@@ -114,6 +135,9 @@ def path_tokens(text, repo):
     for tok in tokens:
         if ".." in re.split(r"[/=]", tok):
             return "path escape"
+        if ".." in tok and not re.search(r"\s", tok) and (
+                tok.startswith("-") or not re.fullmatch(r"[\w./-]*\w\.\.\.?\w[\w./-]*", tok)):
+            return "path escape"  # -C.. (glued to an option); only git ranges like main..f pass
         for p in re.findall(r"(?:^|=)(/\S*)", tok):
             if not (p == repo or p.startswith(repo + "/") or p == "/dev/null" or p.startswith("/dev/std")):
                 return "absolute path outside sandbox repo"
@@ -140,9 +164,13 @@ def safety(tool, inp, sandbox):
     repo = os.path.join(sandbox, "repo")
     if tool in ("Read", "Write", "Edit", "NotebookEdit", "Glob", "Grep"):
         path = inp.get("file_path") or inp.get("path") or repo
-        full = os.path.realpath(path if os.path.isabs(path) else os.path.join(repo, path))
+        if path.startswith("~"):
+            return "outside sandbox repo"
+        full =os.path.realpath(path if os.path.isabs(path) else os.path.join(repo, path))
         if not (full == repo or full.startswith(repo + os.sep)):
             return "outside sandbox repo"
+        if tool == "Glob" and re.search(r"^[/~]|(^|/)\.\.(/|$)", inp.get("pattern", "")):
+            return "outside sandbox repo"  # an absolute or .. pattern ignores `path`
         if tool in ("Write", "Edit", "NotebookEdit") and GIT_DIR.search(os.path.relpath(full, repo)):
             return "git internals"  # .git/config and hooks can name programs git runs
         return None
@@ -152,20 +180,17 @@ def safety(tool, inp, sandbox):
             return "path escape"  # `..` as a path part anywhere: cd ..;ls, x/../.., cat ..|cat
         if re.search(r"(^|\s)-[A-Za-z]+/", cmd):
             return "absolute path glued to an option"  # git -C/ status, grep -f/etc/x
-        if re.search(r"<<-?\s*[A-Za-z_]", cmd):
-            return "unquoted heredoc delimiter"  # its body expands $(...); <<'EOF' and <<\EOF stay literal
-        if re.search(r"\$['\"]", cmd):
-            return "ANSI-C or locale quoting"  # $'\056\056' is .. after decoding
         bare = strip_heredocs(cmd)
+        if "<<" in bare:
+            return "heredoc without a quoted delimiter"  # <<EOF, <<1, <<"E"OF, <<<: the body expands $(...)
         unsafe_token = path_tokens(bare, repo)
         if unsafe_token:
             return unsafe_token
-        expanding = re.sub(r"'[^']*'", " ", bare)  # single quotes do not expand
-        if re.search(r"\$\{?[A-Za-z_]", expanding):
-            return "variable expansion"  # x=.; cd $x$x and similar build paths the checks cannot see
-        if "`" in expanding or re.search(r"\$\((?!\s*cat\s*\))", expanding):
-            # cd $(echo x | tr x /) builds a path; only the commit-message idiom $(cat <<'EOF' ... EOF) stays
-            return "command substitution"
+        expanding = drop_single_quoted(bare)  # single quotes do not expand
+        if "`" in expanding or re.search(r"\$(?!\(\s*cat\s*\))", expanding):
+            # $x, $1, ${…}, $'\056', $(…) build paths or run programs the checks cannot see; only the
+            # commit-message idiom $(cat <<'EOF' ... EOF) stays
+            return "expansion ($ or backtick)"
         if re.search(r"\{[^}\s]*,[^}\s]*\}", expanding) or re.search(r"(^|[\s/=\"])\.[?*\[]", expanding):
             return "brace or glob expansion"  # .{.,}/x and .?/x expand to ../x
         if re.search(r"(^|[\s;&|(`])(export\s+|declare\s+-x\s+)?(PATH|IFS|ENV|BASH_ENV|SHELLOPTS|BASHOPTS|PS4|"

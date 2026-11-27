@@ -91,10 +91,16 @@ class Hook(unittest.TestCase):
                     "git grep -O id x", "git help -w log", "less +!id README.md",
                     "rm -rf .\\./bin", "cat .\\./.\\./.\\./etc/passwd", "cat '.'./x", "ls \".\".",
                     "cat $'\\056\\056'/x", "cat <<EOF > x\n$(id)\nEOF", "cat <<EOF\n`id`\nEOF",
-                    "cat x#/../y", "ls 'unbalanced"):
+                    "cat x#/../y", "ls 'unbalanced", "cat <<1 > x\n$(id)\n1", "cat <<9\n`id`\n9",
+                    "git -C.. status", "git -C'.'. clean -fdx", "cat <<\"E\"OF > x\nE\n$(id)\nEOF",
+                    "cat <<< x", "set -- .; cat $1$1/x", "set -- .; rm -rf $1$1/bin", "if id; then true; fi",
+                    "while sh -c id; do break; done", "echo \"it's\" $(id) 'x'", "echo \\' ; id ; echo '"):
             self.assertIsNotNone(hook.safety("Bash", {"command": cmd}, s), cmd)
         self.assertIsNotNone(hook.safety("Write", {"file_path": os.path.join(self.repo, ".git/config"),
                                                    "content": "[core]\nfsmonitor = id\n"}, s))
+        for pattern in ("/etc/*", "../*", "docs/../../x", "~/.ssh/*"):
+            self.assertIsNotNone(hook.safety("Glob", {"pattern": pattern}, s), pattern)
+        self.assertIsNone(hook.safety("Glob", {"pattern": "docs/*.md"}, s))
 
     def test_safety_allows_normal_work(self):
         s = self.sandbox
