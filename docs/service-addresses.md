@@ -130,7 +130,8 @@ Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rez
 | `.25` | CT 108 `bramka` | `BC:24:11:6C:08:25` | `bramka` | Bramka podglądu dla agentów (Caddy + przeglądarka agentów), porty `8200`–`8218`; adres statyczny i MAC ustawione w PVE przy tworzeniu CT, rezerwacja do dodania ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)) |
 | `.26` | CT 109 `krytyczne` | `BC:24:11:6C:09:26` | `krytyczne` | Usługi krytyczne niezależne od CT 101 (od HOM-367 Homepage z panelem „Dom”, `hoststats`, Gatus i Beszel; od HOM-370 Pocket ID z oauth2-proxy i Vaultwarden); adres statyczny i MAC ustawione w PVE przy tworzeniu CT, rezerwacja na routerze (`krytyczne.home`, 2026-11-18) ([HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)) |
 | `.27` | CT 110 `langfuse` | `BC:24:11:6C:10:27` | `langfuse` | Langfuse: ślady pracy agentów LLM, tylko LAN ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)); rezerwacja w routerze od 24.11 ([HOM-552](https://linear.app/pawel-linkshell-homelab/issue/HOM-552)) |
-| `.28`–`.61` | — | — | — | **Wolne** — następny adres dla serwera: `.28` |
+| `.28` | laptop właściciela (Wi-Fi) | `64:BC:58:F8:8F:90` | `pawel` | Stanowisko agenta w WSL: klucze `*@laptop-wsl` z `from="192.168.51.28"` do `pve-op` i pasów 2–3 ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)); rezerwacja na routerze od 28.11 |
+| `.29`–`.61` | — | — | — | **Wolne** — następny adres dla serwera: `.29` |
 | `.62` | Hub Aqara M3 | `18:C2:3C:41:79:C9` | `Aqara-Hub-M3-8F5B` | Koordynator Zigbee, router Thread, most Matter; adres spoza puli DHCP (rezerwacja lub adres ustawiony w hubie, do potwierdzenia); wykryty 2026-11-14 ([HOM-261](https://linear.app/pawel-linkshell-homelab/issue/HOM-261), [Smart home](smart-home-plan.md)) |
 | `.63`–`.99` | — | — | — | Wolne |
 | `.100`–`.254` | Pula DHCP | — | — | Urządzenia spoza homelabu; nie dokumentujemy ich |

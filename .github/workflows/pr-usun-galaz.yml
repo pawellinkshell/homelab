@@ -1,0 +1,50 @@
+name: Usuń gałąź po zamknięciu PR
+
+# Scalone PR-y obsługuje ustawienie repo „Automatically delete head branches”.
+# Ten workflow usuwa gałąź PR-a zamkniętego BEZ scalenia.
+# `pull_request_target`: plik zawsze z main, działa też przy konflikcie z main.
+# Nie pobiera i nie uruchamia kodu z PR.
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  usun-galaz:
+    name: Usuń gałąź
+    if: >-
+      github.event.pull_request.merged == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch
+    runs-on: [self-hosted, homelab]
+    timeout-minutes: 5
+    steps:
+      - name: Usuń gałąź
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.event.pull_request.head.ref }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          for side in head base; do
+            otwarte=$(gh pr list -R "$REPO" --state open --"$side" "$REF" --json number --jq length)
+            if [ "$otwarte" != 0 ]; then
+              echo "::notice::Gałąź $REF zostaje: używa jej otwarty PR ($side)."
+              exit 0
+            fi
+          done
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          git init -q "$tmp"
+          g() { git -C "$tmp" -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
+          url="https://github.com/$REPO.git"
+          if [ -z "$(g ls-remote "$url" "refs/heads/$REF")" ]; then
+            echo "Gałąź $REF już nie istnieje."
+            exit 0
+          fi
+          # Lease: usuwa tylko wtedy, gdy gałąź nadal wskazuje na head zamkniętego PR-a.
+          g push --force-with-lease="refs/heads/$REF:$SHA" "$url" ":refs/heads/$REF"
