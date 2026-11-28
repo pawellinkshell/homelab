@@ -11,7 +11,7 @@ local branches; nothing removed them, squash merges hide them from `git branch -
 
 Without --wykonaj it only prints the plan. Only clean, pushed work is removed:
 - a branch goes when its last PR is merged or closed and the branch tip is that PR's
-  head (or behind it); a branch without a PR goes only when origin/main contains it;
+  head (or behind it; in `zadanie` only merged PRs); without a PR only when origin/main has it;
 - a branch with an open PR stays; in `wszystko` a branch of a task in progress (Linear
   state not completed/canceled) stays unless its PR is merged;
 - a worktree goes when its branch goes and `git status` is empty; a dirty, locked or

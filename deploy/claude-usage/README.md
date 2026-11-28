@@ -217,7 +217,7 @@ ln -sf ~/homelab/.claude/worktrees/main-ro/scripts/agent/handoff-par ~/.local/bi
 
 Reguła właściciela (25.11): po pełnym wdrożeniu worktree zadania i jego gałąź, lokalna i zdalna, znikają. Robi to `scripts/agent/sprzataj`:
 
-- `zadanie HOM-xx`: `handoff` wywołuje to przed startem następnej sesji; usuwa worktree i gałęzie zadania, których ostatni PR jest scalony albo zamknięty;
+- `zadanie HOM-xx`: `handoff` wywołuje to przed startem następnej sesji; usuwa worktree i gałęzie zadania, których ostatni PR jest scalony (gałąź PR zamkniętego bez scalenia zostaje, bo zadanie trwa);
 - `zdalne`: gałęzie zdalne PR-ów zamkniętych bez scalenia (GitHub kasuje gałąź sam tylko przy scaleniu);
 - `wszystko`: całe repo w CT 103, codziennie 04:40; zostają gałęzie otwartych PR-ów i zadań w toku (stan w Linear inny niż zakończone/anulowane), chyba że ich PR jest już scalony.
 

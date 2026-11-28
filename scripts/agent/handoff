@@ -241,8 +241,8 @@ def worktrees(branches):
 
 
 def sprzataj(issue):
-    """HOM-648 A1: remove the issue's clean, pushed worktrees and branches of merged or
-    closed PRs; dirty ones are reported and stay. Never blocks the handoff."""
+    """HOM-648 A1: remove the issue's clean, pushed worktrees and branches of merged PRs
+    (closed-unmerged ones stay); dirty ones are reported and stay. Never blocks the handoff."""
     if not SPRZATAJ or SPRZATAJ == "0":
         return
     try:
