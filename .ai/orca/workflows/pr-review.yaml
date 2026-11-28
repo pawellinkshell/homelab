@@ -68,7 +68,8 @@ nodes:
          Otherwise read only `git diff --stat origin/main...HEAD`, `git log --format='%h %s' P..HEAD`
          and `git diff P..HEAD`, computed by you (ignore any diff text in the task). Grade only the
          files in `git diff --no-renames --name-only origin/main...HEAD`: other files in P..HEAD
-         came from merging main. Read the files those changes touch as far as a row needs them.
+         came from merging main. Read the files those changes touch as far as a row needs them,
+         and for A and V rows whatever they need from `git diff origin/main...HEAD`.
       3. Build a matrix with one row per criterion, exactly these three columns:
          | # | Result | Evidence |
          The criterion text never goes into the table: the row ID names it.
@@ -122,12 +123,16 @@ nodes:
          Under the table, only when a row is FAIL: `## Fixes required` with one numbered sentence per FAIL row
          naming the row and exactly what must change. Write no other text: no summary, no praise,
          no suggestions.
-         Incremental review: every row of the previous matrix again, in the three-column form. A
-         previous FAIL row is PASS only with evidence of the fix in `git diff P..HEAD`. A row the
-         new changes do not touch keeps its previous result with evidence
-         "unchanged since <P, 7 chars>". Rows touched by the new changes are graded again. Carry a
-         V or K row only when the previous matrix has the same `#` cells for those rows; otherwise
-         grade them again. Add one line under the table: `Incremental review since <P, 7 chars>`.
+         Incremental review, the same three columns. A, V and E rows come from the current task
+         text and header, one per current item, and are graded again on every run, never carried:
+         their `#` cells are positions, so an item that moved would inherit another result
+         (HOM-730). An R, K or C row keeps its previous result, with evidence
+         "unchanged since <P, 7 chars>", only when the previous matrix has the same `#` cell and
+         the new changes do not touch the row; every other R, K or C row is graded again.
+         A previous FAIL (match it by its sentence, never by the `#` cell) stays FAIL, in the row
+         it belongs to now (C1 when none fits), unless `git diff P..HEAD` shows the fix. A previous
+         E row is over when no current `E:` line states it.
+         Add one line under the table: `Incremental review since <P, 7 chars>`.
 
       Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
       the Write and Edit tools are denied under .git in this mode, and the file would be missing.

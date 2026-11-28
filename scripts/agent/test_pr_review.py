@@ -867,7 +867,7 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertIn("A, V and E rows come from the current task text and header", text)
                 self.assertIn("graded again on every run, never carried", text)
                 self.assertNotIn("Carry a V or K row", text)
-                self.assertIn("Carry a K row only when the previous matrix has the same `#` cell", text)
+                self.assertIn("only when the previous matrix has the same `#` cell", text)
 
     def test_previous_fail_is_matched_by_sentence(self):
         for f, text in self.prompts(self.FIRST):
