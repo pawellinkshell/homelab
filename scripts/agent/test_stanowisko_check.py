@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Tests of scripts/agent/stanowisko-check (HOM-714 A6): black box, fake HOME, /etc and PATH."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent / "stanowisko-check"
+
+MANAGED = '{"permissions": {}}\n'
+REQUIREMENTS = "[features]\nhooks = true\n"
+GUARD = "#!/usr/bin/env python3\n"
+NODE_UPDATE = "NODE_MAJOR=22   # line\nOKF_VERSION=v0.9.0\n"
+
+TOOLS = {
+    "claude": "2.1.332 (Claude Code)", "codex": "codex-cli 0.172.0", "git": "git version 2.47.3",
+    "gh": "gh version 2.46.0", "rg": "ripgrep 14.1.1", "python3": "Python 3.13.5", "jq": "jq-1.7",
+    "okf": "okf version v0.9.0 (OKF v0.3 specification)", "node": "v22.23.5", "npm": "10.9.9",
+    "pyright": "pyright 1.1.414",
+}
+ALIASES = {
+    "pve-op": ("192.168.51.10", "pve-agent", "id_ed25519_pve_op"),
+    "pve": ("192.168.51.10", "claude", "id_ed25519_hosts"),
+    "pve-ask": ("192.168.51.10", "claude", "id_ed25519_hosts_ask"),
+    "asus": ("192.168.51.14", "claude", "id_ed25519_hosts"),
+    "asus-ask": ("192.168.51.14", "claude", "id_ed25519_hosts_ask"),
+    "docker": ("192.168.51.12", "claude", "id_ed25519_ct101"),
+    "docker-op": ("192.168.51.12", "claude", "id_ed25519_ct101_op"),
+    "krytyczne": ("192.168.51.26", "claude", "id_ed25519_ct109"),
+}
+
+
+class Workstation:
+    """A workstation that matches the reference; tests break one thing at a time."""
+
+    def __init__(self, root, role):
+        self.role = role
+        self.home = root / "home"
+        self.etc = root / "etc"
+        self.repo = root / "repo"
+        self.bin = root / "bin"
+        for d in (self.home / ".ssh", self.home / ".local/bin", self.home / ".codex",
+                  self.etc / "claude-code", self.etc / "codex/hooks", self.bin):
+            d.mkdir(parents=True)
+        self.aliases = dict(ALIASES)
+        self.write(self.repo / "deploy/claude-code/managed-settings.json", MANAGED)
+        self.write(self.repo / "deploy/codex/requirements.toml", REQUIREMENTS)
+        self.write(self.repo / "deploy/codex/ssh-straznik.py", GUARD)
+        self.write(self.repo / "scripts/agent/node-update", NODE_UPDATE)
+        self.write(self.repo / ".mcp.json",
+                   '{"mcpServers": {"okf": {"command": "${HOME}/.local/bin/okf", "args": ["mcp", ".ai"]}}}')
+        self.write(self.repo / ".claude/settings.json", '{"enabledMcpjsonServers": ["okf"]}')
+        self.write(self.repo / "AGENTS.md", "Read `CLAUDE.md` first.\n")
+        self.write(self.etc / "claude-code/managed-settings.json", MANAGED)
+        for name, version in TOOLS.items():
+            self.tool(name, version)
+        self.tool("okf", TOOLS["okf"], self.home / ".local/bin")
+        for _, _, key in ALIASES.values():
+            self.write(self.home / ".ssh" / key, "key\n")
+        if role == "wsl":
+            self.write(self.etc / "codex/requirements.toml", REQUIREMENTS)
+            self.write(self.etc / "codex/hooks/ssh-straznik.py", GUARD)
+            self.write(self.home / ".codex/config.toml",
+                       '[mcp_servers.okf]\ncommand = "%s"\nargs = ["mcp", ".ai"]\n'
+                       % (self.home / ".local/bin/okf"))
+        else:
+            (self.bin / "codex").unlink()
+
+    @staticmethod
+    def write(path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def tool(self, name, version, where=None):
+        path = (where or self.bin) / name
+        # `git show` must fail, so the script falls back to the files of the fake repo.
+        self.write(path, '#!/bin/sh\ncase "$*" in *show*) exit 128;; esac\necho "%s"\n' % version)
+        path.chmod(0o755)
+
+    def fake_ssh(self):
+        cases = "".join(
+            "  %s) printf 'hostname %s\\nuser %s\\nidentityfile ~/.ssh/%s\\n';;\n" % ((a,) + v)
+            for a, v in self.aliases.items())
+        path = self.bin / "ssh"
+        self.write(path, '#!/bin/sh\n[ "$1" = -G ] || exit 99\ncase "$2" in\n%s'
+                   "  *) printf 'hostname %%s\\nuser pawel\\nidentityfile ~/.ssh/id_rsa\\n' \"$2\";;\n"
+                   "esac\n" % cases)
+        path.chmod(0o755)
+
+    def run(self):
+        self.fake_ssh()
+        env = {"HOME": str(self.home), "PATH": str(self.bin), "STANOWISKO_ETC": str(self.etc)}
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--role", self.role, "--repo", str(self.repo)],
+            capture_output=True, text=True, env=env, timeout=60)
+
+
+class StanowiskoCheckTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.count = 0
+
+    def station(self, role="wsl"):
+        self.count += 1
+        return Workstation(self.tmp / str(self.count), role)
+
+    def assert_difference(self, w, *needles):
+        r = w.run()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        diffs = [line for line in r.stdout.splitlines() if line.startswith("DIFF ")]
+        self.assertEqual(len(diffs), 1, r.stdout)
+        for needle in needles:
+            self.assertIn(needle, diffs[0])
+
+    def test_matching_workstation_exits_zero_on_both_roles(self):
+        # HOM-714 A6
+        for role in ("wsl", "ct103"):
+            with self.subTest(role=role):
+                r = self.station(role).run()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertNotIn("DIFF ", r.stdout)
+
+    def test_missing_tool_is_named(self):
+        w = self.station("ct103")
+        (w.bin / "pyright").unlink()
+        self.assert_difference(w, "pyright")
+
+    def test_pinned_versions_are_compared(self):
+        for name, version in (("node", "v20.1.0"), ("okf", "okf version v0.8.0 (x)")):
+            with self.subTest(name=name):
+                w = self.station()
+                w.tool(name, version)
+                w.tool(name, version, w.home / ".local/bin")
+                self.assert_difference(w, name)
+
+    def test_other_version_of_unpinned_tool_is_not_a_difference(self):
+        w = self.station()
+        w.tool("gh", "gh version 1.0.0")
+        self.assertEqual(w.run().returncode, 0)
+
+    def test_wrong_or_missing_ssh_alias_is_named(self):
+        w = self.station()
+        del w.aliases["krytyczne"]
+        self.assert_difference(w, "krytyczne")
+        w = self.station()
+        w.aliases["pve"] = ("192.168.51.10", "claude", "id_ed25519_hosts_ask")
+        self.assert_difference(w, "pve", "id_ed25519_hosts")
+
+    def test_missing_ssh_key_file_is_named(self):
+        w = self.station()
+        (w.home / ".ssh/id_ed25519_ct109").unlink()
+        self.assert_difference(w, "krytyczne", "id_ed25519_ct109")
+
+    def test_managed_settings_missing_or_changed(self):
+        w = self.station("ct103")
+        (w.etc / "claude-code/managed-settings.json").write_text("{}\n")
+        self.assert_difference(w, "managed-settings.json")
+        w = self.station()
+        (w.etc / "claude-code/managed-settings.json").unlink()
+        self.assert_difference(w, "managed-settings.json")
+
+    def test_codex_rules_are_required_only_on_wsl(self):
+        for path in ("codex/requirements.toml", "codex/hooks/ssh-straznik.py"):
+            with self.subTest(path=path):
+                w = self.station()
+                (w.etc / path).unlink()
+                self.assert_difference(w, path)
+
+    def test_okf_mcp_of_claude_and_codex(self):
+        w = self.station("ct103")
+        w.write(w.repo / ".claude/settings.json", "{}")
+        self.assert_difference(w, "okf", "settings.json")
+        w = self.station()
+        w.write(w.home / ".codex/config.toml", "")
+        self.assert_difference(w, "okf", "config.toml")
+
+    def test_agents_md_must_point_to_claude_md(self):
+        w = self.station()
+        (w.repo / "AGENTS.md").unlink()
+        self.assert_difference(w, "AGENTS.md")
+
+    def test_unknown_role_is_a_usage_error(self):
+        r = subprocess.run([sys.executable, str(SCRIPT), "--role", "windows"],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("invalid choice", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
