@@ -1,6 +1,13 @@
 # Agent skills (SKILL.md): research synthesis and homelab gap analysis
 
-Version 2, 2026-11-29 (v1: 2026-11-28). Repo state: worktree `stingaree`, branch `pawellinkshell/skill-authoring-research`, base `0b3a4a8`. Read-only on the repo.
+Version 2.1, 2026-11-29 (v2: 2026-11-29, v1: 2026-11-28). Repo state: worktree `stingaree`, branch `pawellinkshell/skill-authoring-research`, base `0b3a4a8`. Read-only on the repo.
+
+## v2.1 changes (2026-11-29)
+
+- **Last gap closed**: the owner supplied the transcript of "Don't Ship Skills Without Evals" (Philipp Schmid, Google DeepMind, 2026-07-14). All 60 sources now have content.
+- **Support added** to R02, R03, R05, R06, R07, R09, R10, R11, R17, R18, R19, R23, R25, R26. R19 confidence medium → high: a large lab runs an eval per skill on every change and merges only changes that improve it.
+- **New nuances**: *capability* skills (teach what the model cannot do yet; temporary, retire when evals pass without them) vs *preference* skills (team workflow and style; durable, guarded by evals). Keep the eval after retiring a skill to catch regressions. Grade the outcome, not whether the skill loaded on turn one. Run in isolated workspaces (agents "cheat" from prior context), 3–6 trials per case, across harnesses. Start with 5 should-trigger + 5 should-not prompts, then add production traces. Cheap regex asserts first, LLM judge with a rubric only for complex skills.
+- **Mild tension**: R17 tests triggering itself; Schmid says grade outcomes and accept late or no loading. Both fit: trigger tests for routing, outcome tests for value.
 
 ## v2 changes (vs v1, 2026-11-28)
 
@@ -19,8 +26,8 @@ Version 2, 2026-11-29 (v1: 2026-11-28). Repo state: worktree `stingaree`, branch
 |---|---|---|
 | Web pages | 2 | agentskills.io spec (undated, fetched 2026-11-28); addyosmani/agent-skills (fetched 2026-11-28) |
 | Medium/Substack articles | 36 | 2025-12-20 → ~2026-11-27; most authors not identifiable; 3 dates estimated from "N days ago" |
-| Videos with transcript | 21 | 11 in batch 1, 2 in batch D, 8 in batch 2 (v2); auto-generated transcripts, model names garbled |
-| Videos without transcript | 1 | "Don't Ship Skills Without Evals" (2026-07-14); **not used for any rule** |
+| Videos with transcript | 22 | 11 in batch 1, 2 in batch D, 8 in batch 2 (v2); auto-generated transcripts, model names garbled |
+| Videos without transcript | 0 | "Don't Ship Skills Without Evals" (2026-07-14) added in v2.1 |
 
 All inputs are second-hand summaries. Many articles recap the same Anthropic sources, so "N sources agree" overstates independence. Three of the new videos (Ben AI 07-18 and 10-06, Simon Scrapes 10-01) recap Anthropic's best-practices guide, and Ben AI's two videos largely repeat each other. Recaps are counted but treated as weaker.
 
@@ -37,7 +44,7 @@ All inputs are second-hand summaries. Many articles recap the same Anthropic sou
 | 2026-10-28 | Jay E RoboNuggets | Anthropic Just Shipped Claude 2.0 | low | product tour; `/skill doctor` shows per-skill context cost and usage (unverified); skills/memory/MCP preload on every chat |
 | 2026-11-23 | Jay E RoboNuggets | Anthropic's Engineers Stopped Building AI Agents | high | skills not agents; six creation levels; non-procedure skills (database, artifact, definition); have the agent check a third-party skill before install; periodic ablation of CLAUDE.md/skills/hooks on new models ("hobbling"), safer as A/B with vs without |
 
-Remaining gap: the DeepMind eval talk (07-14). The eval rules (R17–R19) still rest on articles and creator videos, not on it.
+Gap closed in v2.1: the DeepMind eval talk (07-14) confirms R17–R19 from a practitioner at a large lab.
 
 ## 1. Timeline
 
@@ -61,7 +68,7 @@ Sources: Missing Manual (06-29, v2), IBM "MCP vs Skills" (07-07), "Why Skills Ma
 - Added (articles/IBM): spec limits as a checklist (64/1024); "pushy" descriptions because models under-trigger; build from real expertise, not LLM boilerplate; "run, not see" wording; money/policy logic in code; one skill = one job (~20 skills, not 200); output format + "avoid" list; first supply-chain numbers (~4,000 skills audited).
 - New direction (RoboNuggets 08-03, relaying Thariq): stronger models need fewer rules, more judgment; examples narrow the solution space; thin routers instead of giant files.
 - Tension: Ben AI recommends against auto-invocation for token savings; superpowers-style skills rely on it. Treated as a trade-off (R25), not a default.
-- Still missing: the DeepMind eval talk (07-14).
+- DeepMind eval talk (07-14) added in v2.1.
 
 ### P4 — Skills as engineering artifacts and supply chain (2026-10 → 2026-11-12)
 Sources: Simon Scrapes "OUTDATED" (10-01, v2), RoboNuggets "10 NEW rules" (10-05), Ben AI "8 New Rules" (10-06, v2), Jay E "Claude 2.0" (10-28, v2, low), "Stop Repeating Prompts" (~10-23), "Agentic AI Engineer" (10-16, low), "5 Best Practices" (10-27), "Writing Better Agent Skills" (10-28), "book-to-skill" (10-29), "3 NEW Rules" (11-01), "Are Agent Skills Overrated" (11-07), "4 Habits" (11-08), "Skills Never Fire" (11-09), "Skills That Work" (11-10), "Part 12" (11-10), Lydia Hallie (11-12), SkillSpector (11-12).
@@ -271,7 +278,7 @@ The GitHub owner slug in the `gh api` fallback is a guess — verify with `gh re
 6. Bot skills: `evals/` are stripped on deploy, so run them from the repo.
 
 ## 5. Gaps and open questions
-- 1 video without transcript: 07-14 "Don't Ship Skills Without Evals" (DeepMind); the provided file was a duplicate. The other 8 were filled in v2.
+- No source without content since v2.1 (DeepMind talk supplied 2026-11-29).
 - Missing Manual speaker is inferred (Matt Pocock), not stated.
 - Unverified v2 claims: `head -100` reading, `/skill doctor` usage numbers, "90% of skills", "70 platforms", "80% prompt cut", attributions to Anthropic's guide (§2.2).
 - No recorded invocation-mode decision (R25) and no per-model testing (R26).

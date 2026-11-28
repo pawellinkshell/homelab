@@ -1,6 +1,6 @@
 # Wnioski: reguły tworzenia skilli (R01–R26)
 
-Wygenerowane z `analysis/synthesis.json` (wersja 2, 2026-11-29). To kandydaci na reguły; które przyjęliśmy, zapisuje `decisions/`.
+Wygenerowane z `analysis/synthesis.json` (wersja 2.1, 2026-11-29). To kandydaci na reguły; które przyjęliśmy, zapisuje `decisions/`.
 
 Pewność: `high`/`medium`/`low`. „Stan w repo” na bazie `0b3a4a8`.
 
@@ -15,18 +15,18 @@ Pewność: `high`/`medium`/`low`. „Stan w repo” na bazie `0b3a4a8`.
 ## R02. Opis mówi co robi i kiedy użyć, słowami użytkownika (także po polsku), w trzeciej osobie, słowa wyzwalające na początku.
 
 - **Dlaczego:** Przy starcie ładuje się tylko nazwa i opis; to cały mechanizm wyboru skilla (etykieta na skrzynce z narzędziami); treść czyta się dopiero po wyborze.
-- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 16
+- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 17
 - **Stan w repo:** częściowo — dobre: okf/SKILL.md:3, systematic-debugging/SKILL.md:3, writing-plans/SKILL.md:3; słabe: verification-before-completion/SKILL.md:3 (brak co i polskich fraz), frontend-design/SKILL.md:3 (brak kiedy)
 - **Co poprawić:** Przepisać opis verification-before-completion; frontend-design to kopia dostawcy, zostawić.
-- **Źródła:** Agent Skills Specification; addyosmani/agent-skills; The Complete Guide to Building Skills for Claude (2026-02-11); Nate Herk (2026-02-27); IBM 5 Best Practices (2026-08-10); Shailesh Sharma (2026-09-06); 5 Best Practices (2026-10-27); RoboNuggets 10 NEW Rules (2026-10-05); 4 Habits (2026-11-08); Skills Never Fire (2026-11-09); How to Build AI Agent Skills That Work (2026-11-10); Part 12 (2026-11-10); Hype Kevin Uber (2026-11-27); Santosh Shinde (~2026-11-25); Nate Herk Codex Skills (2026-09-19); Anthropic's Engineers Stopped Building AI Agents (2026-11-23)
+- **Źródła:** Agent Skills Specification; addyosmani/agent-skills; The Complete Guide to Building Skills for Claude (2026-02-11); Nate Herk (2026-02-27); IBM 5 Best Practices (2026-08-10); Shailesh Sharma (2026-09-06); 5 Best Practices (2026-10-27); RoboNuggets 10 NEW Rules (2026-10-05); 4 Habits (2026-11-08); Skills Never Fire (2026-11-09); How to Build AI Agent Skills That Work (2026-11-10); Part 12 (2026-11-10); Hype Kevin Uber (2026-11-27); Santosh Shinde (~2026-11-25); Nate Herk Codex Skills (2026-09-19); Anthropic's Engineers Stopped Building AI Agents (2026-11-23); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R03. Opis ma granicę negatywną (Nie dla …), gdy istnieje skill sąsiedni lub częsty prawie-trafiony prompt.
 
 - **Dlaczego:** Skill załadowany niepotrzebnie potrafi pogorszyć wynik.
-- **Pewność:** medium; **da się wymusić checkiem:** nie; **źródeł:** 6
+- **Pewność:** medium; **da się wymusić checkiem:** nie; **źródeł:** 7
 - **Stan w repo:** częściowo — tylko writing-plans/SKILL.md:3 (Not for a one-file fix) i linear-triaz/SKILL.md:3
 - **Co poprawić:** Dopisać Nie dla … w okf, systematic-debugging, verification-before-completion, model-routing.
-- **Źródła:** The Complete Guide (2026-02-11); Shailesh Sharma (2026-09-06); Stop Repeating Prompts (~2026-10-23); Skills Never Fire (2026-11-09); 4-Stage Code Health (2026-11-19); NVIDIA SkillEvaluator (2026-11-16)
+- **Źródła:** The Complete Guide (2026-02-11); Shailesh Sharma (2026-09-06); Stop Repeating Prompts (~2026-10-23); Skills Never Fire (2026-11-09); 4-Stage Code Health (2026-11-19); NVIDIA SkillEvaluator (2026-11-16); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R04. Opis lekko nachalny (modele częściej nie włączają skilla niż włączają za często), bez upychania słów kluczowych.
 
@@ -39,26 +39,26 @@ Pewność: `high`/`medium`/`low`. „Stan w repo” na bazie `0b3a4a8`.
 ## R05. SKILL.md poniżej 500 linii (~5k tokenów); rzeczy niezbędne w pierwszych ~100 liniach.
 
 - **Dlaczego:** Długie pliki gubią środek; modele czytają częściowo; mały SKILL.md łatwiej utrzymać i audytować. Limit 500 linii ma wysoką pewność. Sprzeczność: Simon Scrapes (2026-10-01) przywołuje dawną regułę < 200 linii, ale sam podaje 500 jak specyfikacja; Missing Manual i Ben AI mówią tylko jak najmniej, bez liczby. Teza o czytaniu ok. 100 pierwszych linii ma 3 źródła, ale żadne nie jest pierwotne; pewność niska.
-- **Pewność:** high; **da się wymusić checkiem:** tak; **źródeł:** 14
+- **Pewność:** high; **da się wymusić checkiem:** tak; **źródeł:** 15
 - **Stan w repo:** spełnione — najdłuższy model-routing/SKILL.md ma 86 linii; brak sprawdzenia
 - **Co poprawić:** Linter: błąd > 500, ostrzeżenie > 150 linii.
-- **Źródła:** Agent Skills Specification; addyosmani/agent-skills; Nate Herk (2026-02-27); IBM 5 Best Practices; Shailesh Sharma; How to Build AI Agent Skills That Work; Part 12; RoboNuggets 10 NEW Rules; 3 NEW Rules (2026-11-01); Hype Kevin Uber; Santosh Shinde; Everything You Know About Skills IS OUTDATED (2026-10-01); Building Great Agent Skills: The Missing Manual (2026-06-29); How to Actually Build Claude Skills like a Pro (2026-07-18)
+- **Źródła:** Agent Skills Specification; addyosmani/agent-skills; Nate Herk (2026-02-27); IBM 5 Best Practices; Shailesh Sharma; How to Build AI Agent Skills That Work; Part 12; RoboNuggets 10 NEW Rules; 3 NEW Rules (2026-11-01); Hype Kevin Uber; Santosh Shinde; Everything You Know About Skills IS OUTDATED (2026-10-01); Building Great Agent Skills: The Missing Manual (2026-06-29); How to Actually Build Claude Skills like a Pro (2026-07-18); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R06. Referencje jeden poziom w głąb, linkowane z SKILL.md jako czytaj X, gdy Y; reguły potrzebne przed decyzją zostają w SKILL.md; spis treści w plikach > 100 linii.
 
 - **Dlaczego:** Zagnieżdżone referencje są czytane częściowo albo wcale. Referencja podana w kroku, który jej potrzebuje, poprawia wynik; materiał tylko dla jednej gałęzi nie powinien zajmować SKILL.md. Spis treści pozwala przeskoczyć do sekcji w długim pliku.
-- **Pewność:** high; **da się wymusić checkiem:** tak; **źródeł:** 12
+- **Pewność:** high; **da się wymusić checkiem:** tak; **źródeł:** 13
 - **Stan w repo:** częściowo — okf/SKILL.md:10 warunkowy link (dobrze); linear-triaz/SKILL.md:9-10 łańcuch dwóch skoków; najdłuższa referencja ma 60 linii (.ai/orca/boty/homelab/skills/linear-triaz/references/kryteria.md), więc wymóg spisu treści dziś nie dotyczy żadnego pliku
 - **Co poprawić:** Opisać wyjątek dla opakowania albo linkować kryteria.md bezpośrednio.
-- **Źródła:** Agent Skills Specification; addyosmani/agent-skills; Shailesh Sharma; Stop Repeating Prompts; Writing Better Agent Skills (2026-10-28); Part 12; RoboNuggets 10 NEW Rules; 3 NEW Rules; Everything You Know About Skills IS OUTDATED (2026-10-01); Building Great Agent Skills: The Missing Manual (2026-06-29); How to Actually Build Claude Skills like a Pro (2026-07-18); Ben AI 8 New Rules (2026-10-06)
+- **Źródła:** Agent Skills Specification; addyosmani/agent-skills; Shailesh Sharma; Stop Repeating Prompts; Writing Better Agent Skills (2026-10-28); Part 12; RoboNuggets 10 NEW Rules; 3 NEW Rules; Everything You Know About Skills IS OUTDATED (2026-10-01); Building Great Agent Skills: The Missing Manual (2026-06-29); How to Actually Build Claude Skills like a Pro (2026-07-18); Ben AI 8 New Rules (2026-10-06); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R07. Nie pisz oczywistości; pisz tylko to, co zmienia domyślne zachowanie modelu lub czego model nie widzi; przycinaj po zmianie modelu.
 
 - **Dlaczego:** Marnowany kontekst; nowe modele same znają ogólne rady, a przesadnie nakazowe instrukcje potrafią obniżyć ich wynik (hobbling). Praktyczna miara: test usunięcia, czyli czy zachowanie zmieni się po skasowaniu tekstu; jeśli nie, to no-op. Skille pisane przez AI są szczególnie podatne na wypełniacz.
-- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 12
+- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 13
 - **Stan w repo:** częściowo — model-routing/SKILL.md:64-68 proza o stanie i pomiarach, szybko się zestarzeje; verification-before-completion dubluje regułę rzetelnego raportowania z CLAUDE.md (kandydat do testu usunięcia)
 - **Co poprawić:** Przenieść stan do Linear lub karty OKF; przy przeglądzie skilla stosować test usunięcia do każdego akapitu; po zmianie modelu uruchomić /doctor prompt-audit.
-- **Źródła:** 9 Tips (2026-05-17); IBM 5 Best Practices; RoboNuggets 6 NEW Rules (2026-08-03); RoboNuggets 10 NEW Rules; Lydia Hallie (2026-11-12); RoboNuggets NEW rules (2026-11-24); Hype Kevin Uber; Are Agent Skills Overrated (2026-11-07); Building Great Agent Skills: The Missing Manual (2026-06-29); Everything You Know About Skills IS OUTDATED (2026-10-01); Anthropic's Engineers Stopped Building AI Agents (2026-11-23); How to Actually Build Claude Skills like a Pro (2026-07-18)
+- **Źródła:** 9 Tips (2026-05-17); IBM 5 Best Practices; RoboNuggets 6 NEW Rules (2026-08-03); RoboNuggets 10 NEW Rules; Lydia Hallie (2026-11-12); RoboNuggets NEW rules (2026-11-24); Hype Kevin Uber; Are Agent Skills Overrated (2026-11-07); Building Great Agent Skills: The Missing Manual (2026-06-29); Everything You Know About Skills IS OUTDATED (2026-10-01); Anthropic's Engineers Stopped Building AI Agents (2026-11-23); How to Actually Build Claude Skills like a Pro (2026-07-18); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R08. Sekcja gotchas z realnych porażek; każda reguła ma ślad do porażki; przyczyna potwierdzona, zanim reguła zostanie na stałe.
 
@@ -71,26 +71,26 @@ Pewność: `high`/`medium`/`low`. „Stan w repo” na bazie `0b3a4a8`.
 ## R09. Skill z prawdziwej ekspertyzy (zrób zadanie, wyciągnij poprawki, runbooki, uwagi z review), nie z generowanego tekstu.
 
 - **Dlaczego:** Generowane treści dają ogólniki. Twórcy w 2026 zgodnie: najlepsza ścieżka to wykonać zadanie z modelem, poprawić je i dopiero wtedy zamienić na skill (albo nagrać ekran z komentarzem, albo odtworzyć kroki od dobrego wyniku); skill z jednego promptu jest najgorszy. Spór: Jay E (2026-11-23) zaleca skill-creator jako domyślny start; tu tylko jako rusztowanie.
-- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 11
+- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 12
 - **Stan w repo:** spełnione — NOTICE-superpowers.md:3 adaptacje z homelabowymi szczegółami; kryterium-test-najpierw/SKILL.md:10 z workflow repo
 - **Co poprawić:** Brak.
-- **Źródła:** IBM 5 Best Practices; Shailesh Sharma; 5 Best Practices; Writing Better Agent Skills; Nate Herk; The Complete Guide; How to Actually Build Claude Skills like a Pro (2026-07-18); Building Claude Skills Just Got 10x Easier (2026-08-26); Nate Herk Codex Skills (2026-09-19); Ben AI 8 New Rules (2026-10-06); Anthropic's Engineers Stopped Building AI Agents (2026-11-23)
+- **Źródła:** IBM 5 Best Practices; Shailesh Sharma; 5 Best Practices; Writing Better Agent Skills; Nate Herk; The Complete Guide; How to Actually Build Claude Skills like a Pro (2026-07-18); Building Claude Skills Just Got 10x Easier (2026-08-26); Nate Herk Codex Skills (2026-09-19); Ben AI 8 New Rules (2026-10-06); Anthropic's Engineers Stopped Building AI Agents (2026-11-23); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R10. Rygor dobrany do kruchości kroku: cel dla osądu, szablon dla średnich, dokładne polecenie dla kruchych; jeden wariant domyślny, nie menu.
 
 - **Dlaczego:** Nadmierne sterowanie szkodzi nowym modelom, za mało szkodzi przy kruchych krokach. Test: co się stanie, jeśli model zrobi to inaczej? Swoboda niska zwykle oznacza skrypt; jeden skill może mieszać poziomy.
-- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 10
+- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 11
 - **Stan w repo:** spełnione — kryterium-test-najpierw/SKILL.md:24-27 ściśle przy dowodach; writing-plans/SKILL.md:19 dopasuj plan do zmiany
 - **Co poprawić:** Brak.
-- **Źródła:** The Complete Guide; 9 Tips; IBM 5 Best Practices; How to Build AI Agent Skills That Work; Part 12; RoboNuggets 10 NEW Rules; 3 NEW Rules; Writing Better Agent Skills; Nate Herk Codex Skills (2026-09-19); Everything You Know About Skills IS OUTDATED (2026-10-01)
+- **Źródła:** The Complete Guide; 9 Tips; IBM 5 Best Practices; How to Build AI Agent Skills That Work; Part 12; RoboNuggets 10 NEW Rules; 3 NEW Rules; Writing Better Agent Skills; Nate Herk Codex Skills (2026-09-19); Everything You Know About Skills IS OUTDATED (2026-10-01); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R11. Kroki dokładne i kruche w skrypcie, który skill każe uruchomić; skrypt bez zbędnych zależności, z czytelnymi błędami, krótkim wyjściem i testami.
 
 - **Dlaczego:** Deterministyczność; kod skryptu nie zajmuje kontekstu; skrypt wyrównuje też różnice między modelami (gdy słabszy model pomija krok, skryptuj go).
-- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 12
+- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 13
 - **Stan w repo:** spełnione — okf/SKILL.md:9 scripts/okf/service_facts.py; kryterium-test-najpierw/SKILL.md:10 scripts/agent/kryteria-dowody; writing-plans/SKILL.md:16 scripts/smoke/wdroz.py
 - **Co poprawić:** Brak.
-- **Źródła:** Don't Build Agents, Build Skills Instead (2025-12-08); Agent Skills Specification; addyosmani/agent-skills; IBM 5 Best Practices; Shailesh Sharma; 5 Best Practices; Writing Better Agent Skills; Part 12; 4 Habits; Hype Kevin Uber; Authoring k6 Tests (2026-04-10); Everything You Know About Skills IS OUTDATED (2026-10-01)
+- **Źródła:** Don't Build Agents, Build Skills Instead (2025-12-08); Agent Skills Specification; addyosmani/agent-skills; IBM 5 Best Practices; Shailesh Sharma; 5 Best Practices; Writing Better Agent Skills; Part 12; 4 Habits; Hype Kevin Uber; Authoring k6 Tests (2026-04-10); Everything You Know About Skills IS OUTDATED (2026-10-01); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R12. Reguły, które muszą zawsze obowiązywać, w hookach, uprawnieniach, checkach lub CI, nie w prozie; bez wyróżnień wielkimi literami.
 
@@ -135,26 +135,26 @@ Pewność: `high`/`medium`/`low`. „Stan w repo” na bazie `0b3a4a8`.
 ## R17. Testy wyzwalania: ≥3 prompty, które powinny włączyć skill, ≥2 prawie-trafione, które nie powinny; świeże sesje; ≥3 przebiegi; podział na dostrajanie i sprawdzenie.
 
 - **Dlaczego:** Skill, który się nie włącza, jest bezużyteczny; podanie nazwy skilla omija wykrywanie. Skill model-invoked bywa pominięty mimo idealnego dopasowania, dlatego trzeba testować samo wywołanie (dotyczy tylko skilli wywoływanych przez model, zob. R25).
-- **Pewność:** high; **da się wymusić checkiem:** tak; **źródeł:** 10
+- **Pewność:** high; **da się wymusić checkiem:** tak; **źródeł:** 11
 - **Stan w repo:** częściowo — evals dla 4 z 8 skilli projektu; jedyny przypadek negatywny writing-plans/evals/literowka-bez-planu; brak pomiaru odsetka wyzwoleń i brak uruchamiacza
 - **Co poprawić:** evals/triggers.yaml w każdym skillu i uruchamiacz scripts/agent/skill-trigger-eval.
-- **Źródła:** The Complete Guide; Simon Scrapes (2026-03-13); Skills Never Fire; 4 Habits; 5 Best Practices; Stop Repeating Prompts; addyosmani/agent-skills; Santosh Shinde; NVIDIA SkillEvaluator; Building Great Agent Skills: The Missing Manual (2026-06-29)
+- **Źródła:** The Complete Guide; Simon Scrapes (2026-03-13); Skills Never Fire; 4 Habits; 5 Best Practices; Stop Repeating Prompts; addyosmani/agent-skills; Santosh Shinde; NVIDIA SkillEvaluator; Building Great Agent Skills: The Missing Manual (2026-06-29); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R18. Udowodnij zysk: próby parami z i bez skilla, ten sam model, ślepy sędzia lub zamrożone asercje, poziom szumu; zostaw tylko skille ponad szumem; powtórz po zmianie modelu.
 
-- **Dlaczego:** Średni zysk jest mały; część skilli model już wchłonął; statyczne oceny słabo przewidują zysk. Przy nowym modelu skill potrafi hamować wynik (hobbling), więc zamiast usuwać wszystko na próbę lepiej porównać przebiegi z i bez skilla.
-- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 13
+- **Dlaczego:** Średni zysk jest mały; część skilli model już wchłonął; statyczne oceny słabo przewidują zysk. Przy nowym modelu skill potrafi hamować wynik (hobbling), więc zamiast usuwać wszystko na próbę lepiej porównać przebiegi z i bez skilla. DeepMind: wycofany skill zostawia ewaluację, która wykryje regres po zmianie modelu.
+- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 14
 - **Stan w repo:** brak — .ai/okf/agent-hooks.md:22 mierzy tylko koszt tokenów skilli (309 → 807), nie zysk
 - **Co poprawić:** Próby parami dla 5 skilli z evals; wyniki w evals/results.md z SHA skilla, modelem i kosztem.
-- **Źródła:** Hype Kevin Uber; NVIDIA SkillEvaluator; Santosh Shinde; How to Build AI Agent Skills That Work; Part 12; RoboNuggets 10 NEW Rules; 4 Habits; 5 Best Practices; Are Agent Skills Overrated; Don't Build Agents, Build Skills Instead; 8 AI Coding Agent Skills (2026-11-24); Anthropic's Engineers Stopped Building AI Agents (2026-11-23); Everything You Know About Skills IS OUTDATED (2026-10-01)
+- **Źródła:** Hype Kevin Uber; NVIDIA SkillEvaluator; Santosh Shinde; How to Build AI Agent Skills That Work; Part 12; RoboNuggets 10 NEW Rules; 4 Habits; 5 Best Practices; Are Agent Skills Overrated; Don't Build Agents, Build Skills Instead; 8 AI Coding Agent Skills (2026-11-24); Anthropic's Engineers Stopped Building AI Agents (2026-11-23); Everything You Know About Skills IS OUTDATED (2026-10-01); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R19. Binarne asercje zamrożone przed przebiegami; zestaw regresji; k=3 po każdej zmianie; sprawdzenie sąsiednich skilli.
 
-- **Dlaczego:** Subiektywnych ocen nie da się liczyć; zmiany psują po cichu. Test w osobnej, świeżej sesji (nie w czacie, w którym skill budowano), przez subagenty bez kontekstu budowy; w pracy subiektywnej sprawdzaj funkcję (kolejność kroków, ładowanie referencji) albo użyj sędziego z opisem dobrego wyniku.
-- **Pewność:** medium; **da się wymusić checkiem:** tak; **źródeł:** 9
+- **Dlaczego:** Subiektywnych ocen nie da się liczyć; zmiany psują po cichu. Test w osobnej, świeżej sesji (nie w czacie, w którym skill budowano), przez subagenty bez kontekstu budowy; w pracy subiektywnej sprawdzaj funkcję (kolejność kroków, ładowanie referencji) albo użyj sędziego z opisem dobrego wyniku. DeepMind: ewaluacja przy każdej zmianie, zmiana tylko gdy poprawia wynik; 3–6 prób, izolowane środowisko; oceniaj wynik, nie ścieżkę.
+- **Pewność:** high; **da się wymusić checkiem:** tak; **źródeł:** 10
 - **Stan w repo:** częściowo — graders/*.md i expected_outcome w case.yaml (np. okf/evals/*); brak k i bramki
 - **Co poprawić:** Uruchamiacz z k=3 dla zmienionego skilla.
-- **Źródła:** Simon Scrapes; The Skill Engineering Playbook; Santosh Shinde; addyosmani/agent-skills; Stop Repeating Prompts; 5 Best Practices; How to Actually Build Claude Skills like a Pro (2026-07-18); Nate Herk Codex Skills (2026-09-19); Ben AI 8 New Rules (2026-10-06)
+- **Źródła:** Simon Scrapes; The Skill Engineering Playbook; Santosh Shinde; addyosmani/agent-skills; Stop Repeating Prompts; 5 Best Practices; How to Actually Build Claude Skills like a Pro (2026-07-18); Nate Herk Codex Skills (2026-09-19); Ben AI 8 New Rules (2026-10-06); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R20. Skille jak kod: Git, przegląd PR, właściciel, wersja zapisana w przebiegu, usuwanie nieaktualnych reguł.
 
@@ -183,10 +183,10 @@ Pewność: `high`/`medium`/`low`. „Stan w repo” na bazie `0b3a4a8`.
 ## R23. Poprawki do najmniejszego trwałego miejsca; mierz użycie; usuwaj nieużywane i wchłonięte skille, ale najpierw ustal, po co jest linia.
 
 - **Dlaczego:** Skille starzeją się wraz z postępem modeli. Wspólne pliki zbierają osad (dopiski, których nikt nie śmie usunąć). Poprawki z rozmowy wracają do skilla tylko po potwierdzeniu człowieka (reguła samodoskonalenia, iteracja bez końca). /skill doctor pokazuje koszt i użycie każdego skilla (wg filmu z 2026-10-28, niezweryfikowane).
-- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 13
+- **Pewność:** high; **da się wymusić checkiem:** nie; **źródeł:** 14
 - **Stan w repo:** brak — nie znaleziono telemetrii użycia skilli ani procesu przycinania
 - **Co poprawić:** Sprawdzić, czy /skill doctor działa w naszej wersji Claude Code i czy daje liczby użycia; jeśli nie, log użycia skilli hookiem. Kwartalny przegląd przycinania z testem usunięcia.
-- **Źródła:** Nate Herk; 4 Habits; 9 Tips; Hype Kevin Uber; Lydia Hallie; RoboNuggets 6 NEW Rules; The Skill Engineering Playbook; Building Great Agent Skills: The Missing Manual (2026-06-29); How to Actually Build Claude Skills like a Pro (2026-07-18); Nate Herk Codex Skills (2026-09-19); Ben AI 8 New Rules (2026-10-06); Anthropic Just Shipped Claude 2.0 (2026-10-28); Anthropic's Engineers Stopped Building AI Agents (2026-11-23)
+- **Źródła:** Nate Herk; 4 Habits; 9 Tips; Hype Kevin Uber; Lydia Hallie; RoboNuggets 6 NEW Rules; The Skill Engineering Playbook; Building Great Agent Skills: The Missing Manual (2026-06-29); How to Actually Build Claude Skills like a Pro (2026-07-18); Nate Herk Codex Skills (2026-09-19); Ben AI 8 New Rules (2026-10-06); Anthropic Just Shipped Claude 2.0 (2026-10-28); Anthropic's Engineers Stopped Building AI Agents (2026-11-23); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R24. Deklaruj wymagania i środowisko (binaria, system, sieć, kompatybilność).
 
@@ -199,18 +199,18 @@ Pewność: `high`/`medium`/`low`. „Stan w repo” na bazie `0b3a4a8`.
 ## R25. Tryb wywołania to jawna decyzja dla każdego skilla: model-invoked tylko wtedy, gdy skill ma się włączać sam; skille zawsze uruchamiane slashem dostają disable-model-invocation: true. Decyzję zapisać w przewodniku lub w skillu.
 
 - **Dlaczego:** Opis każdego skilla model-invoked siedzi w kontekście każdego zapytania, a model i tak może pominąć pasujący skill, co wymusza testy wyzwalania (R17). User-invoked usuwa opis z kontekstu i niespodziewane wyzwolenia, ale obciąża pamięć użytkownika. To kompromis, nie reguła domyślna: Ben AI odradza auto-wywołanie, superpowers stawia na nie.
-- **Pewność:** medium; **da się wymusić checkiem:** nie; **źródeł:** 5
+- **Pewność:** medium; **da się wymusić checkiem:** nie; **źródeł:** 6
 - **Stan w repo:** brak — żaden SKILL.md w repo nie ma disable-model-invocation (grep: 0 trafień); wszystkie 8 skilli projektu jest model-invoked, decyzja nigdzie nie jest zapisana; najdłuższe opisy (kryterium-test-najpierw ~830 znaków) ładują się w każdej sesji
 - **Co poprawić:** W przewodniku dodać pytanie: czy skill ma się włączać sam? Przejrzeć 8 skilli; dziś żaden nie jest wyraźnie tylko-slash, więc zmiana flag raczej nie jest potrzebna, ale skrócić opis kryterium-test-najpierw. Linter: disable-model-invocation na liście kluczy Claude Code (S11); ostrzeżenie, gdy suma opisów model-invoked rośnie ponad próg.
-- **Źródła:** Building Great Agent Skills: The Missing Manual (2026-06-29); How to Actually Build Claude Skills like a Pro (2026-07-18); Ben AI 8 New Rules (2026-10-06); Skills Never Fire (2026-11-09); Anthropic Just Shipped Claude 2.0 (2026-10-28)
+- **Źródła:** Building Great Agent Skills: The Missing Manual (2026-06-29); How to Actually Build Claude Skills like a Pro (2026-07-18); Ben AI 8 New Rules (2026-10-06); Skills Never Fire (2026-11-09); Anthropic Just Shipped Claude 2.0 (2026-10-28); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## R26. Testuj skill na każdym modelu i harnessie, który go uruchamia (u nas Sonnet, Opus, Codex przez AGENTS.md). Słabszy model pomija krok: doprecyzuj albo skryptuj. Nowszy model radzi sobie lepiej bez nakazu: usuń nakaz. Zostaw najtańszy model i wysiłek, który trzyma jakość.
 
 - **Dlaczego:** To samo SKILL.md daje różne wyniki na różnych modelach; instrukcje pisane pod starsze modele hamują nowsze. Pojedynczy przebieg niewiele dowodzi (Nate Herk), więc test per model korzysta z tych samych prób co R18.
-- **Pewność:** medium; **da się wymusić checkiem:** nie; **źródeł:** 5
+- **Pewność:** medium; **da się wymusić checkiem:** nie; **źródeł:** 6
 - **Stan w repo:** brak — model-routing/SKILL.md przypisuje zadania do Sonnet i Opus; AGENTS.md:7 każe Codexowi czytać .claude/skills/<name>/SKILL.md; evals/*/case.yaml nie mają macierzy modeli i nie znaleziono uruchamiacza
 - **Co poprawić:** Uruchamiacz ewaluacji z parametrem --model (sonnet, opus; codex dla skilli wskazanych w AGENTS.md); model zapisany w evals/results.md; powtórka przy zmianie domyślnego modelu.
-- **Źródła:** RoboNuggets 10 NEW Rules (2026-10-05); Part 12 (2026-11-10); Everything You Know About Skills IS OUTDATED (2026-10-01); Nate Herk Codex Skills (2026-09-19); Anthropic's Engineers Stopped Building AI Agents (2026-11-23)
+- **Źródła:** RoboNuggets 10 NEW Rules (2026-10-05); Part 12 (2026-11-10); Everything You Know About Skills IS OUTDATED (2026-10-01); Nate Herk Codex Skills (2026-09-19); Anthropic's Engineers Stopped Building AI Agents (2026-11-23); Don't Ship Skills Without Evals (DeepMind, 2026-07-14)
 
 ## Okresy (jak zmieniały się zalecenia)
 
@@ -222,7 +222,7 @@ Pewność: `high`/`medium`/`low`. „Stan w repo” na bazie `0b3a4a8`.
 
 ## Luki
 
-- 1 film bez transkrypcji: Don't Ship Skills Without Evals (2026-07-14, DeepMind); dostarczony plik był duplikatem. Reguły o ewaluacjach (R17–R19) opierają się bez niego na artykułach i filmach twórców.
+- Brak luk w źródłach: transkrypcję Don't Ship Skills Without Evals (2026-07-14, DeepMind) właściciel dostarczył 2026-11-29 (v2.1).
 - Niezweryfikowane twierdzenia z nowych filmów: czytanie ok. 100 pierwszych linii referencji (head -100), /skill doctor z liczbami użycia, 90% skilli w sieci łamie układ, ponad 70 platform, cięcie promptu systemowego o 80%, jakość 95% kontra 75–80%; przypisania do przewodników Anthropic w filmach Bena AI i Simona Scrapesa.
 - Brak decyzji o trybie wywołania skilli (R25) i testów per model (R26).
 - Brak lintera skilli w scripts/checks/.
