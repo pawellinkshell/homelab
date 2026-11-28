@@ -3,12 +3,14 @@
 
 Roles: `ct103` (agent host), `ct104` (Cezar) and `wsl` (owner's laptop, also runs Codex). Prints
 the versions of claude, okf, node and pyright and one `DIFF` line per difference: tools, MCP
-server okf and managed settings on every role; pinned versions, SSH aliases and key files on
+server okf, managed settings (sha256 of the base file of the role and of the shared drop-in)
+and the project plugins on every role; pinned versions, SSH aliases and key files on
 ct103 and wsl; Codex rules on wsl. Offline (`ssh -G` opens no connection), changes nothing.
 Reference files come from the local `origin/main` (no fetch), else from the working tree.
 Exit 0 = matches, 1 = differences, 2 = usage error or unknown workstation.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -48,10 +50,13 @@ ALIASES = {
     "krytyczne": (CT109, "claude", "id_ed25519_ct109"),
 }
 
+DROP_INS = "claude-code/managed-settings.d"
+
 # (reference file in the repo, installed path under /etc, roles)
 MANAGED = (
     ("deploy/claude-code/managed-settings.json", "claude-code/managed-settings.json", WORKSTATIONS),
     ("deploy/cezar/claude-managed-settings.json", "claude-code/managed-settings.json", ("ct104",)),
+    ("deploy/claude-code/managed-settings.d/10-wspolne.json", DROP_INS + "/10-wspolne.json", ROLES),
     ("deploy/codex/requirements.toml", "codex/requirements.toml", ("wsl",)),
     ("deploy/codex/ssh-straznik.py", "codex/hooks/ssh-straznik.py", ("wsl",)),
 )
@@ -67,10 +72,10 @@ def detect_role():
     return {"claude": "ct103", "cezar": "ct104"}.get(socket.gethostname())
 
 
-def output(cmd):
-    """stdout of cmd, or None when it cannot run or fails."""
+def output(cmd, text=True):
+    """stdout of cmd (bytes with text=False), or None when it cannot run or fails."""
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        r = subprocess.run(cmd, capture_output=True, text=text, timeout=20)
     except (OSError, subprocess.TimeoutExpired, UnicodeError):
         return None
     return r.stdout if r.returncode == 0 else None
@@ -87,11 +92,13 @@ class Check:
         self.diffs.append("DIFF %s: %s" % (item, text))
 
     def reference(self, rel):
-        text = output([self.which("git") or "git", "-C", str(self.repo), "show", "origin/main:" + rel])
-        if text is not None:
-            return text
+        """Bytes of the file on the local origin/main, else in the working tree."""
+        data = output([self.which("git") or "git", "-C", str(self.repo), "show", "origin/main:" + rel],
+                      text=False)
+        if data is not None:
+            return data
         try:
-            return (self.repo / rel).read_text()
+            return (self.repo / rel).read_bytes()
         except OSError:
             return None
 
@@ -109,7 +116,7 @@ class Check:
         for module in MODULES if found["python3"] else ():
             if output([found["python3"], "-c", "import " + module]) is None:
                 self.diff("python3", "module %s not importable" % module)
-        pins = self.reference("scripts/agent/node-update") or ""
+        pins = (self.reference("scripts/agent/node-update") or b"").decode(errors="replace")
         for name, args, pattern, wanted in (
                 ("okf", ["version"], r"v\d+\.\d+\.\d+", r"^OKF_VERSION=(v[\d.]+)"),
                 ("node", ["--version"], r"v\d+", r"^NODE_MAJOR=(\d+)")):
@@ -159,21 +166,38 @@ class Check:
                 self.diff("ssh " + alias, "key file ~/.ssh/%s is missing" % key)
 
     def managed(self):
+        wanted = set()
         for rel, installed, roles in MANAGED:
             if self.role not in roles:
                 continue
             path = self.etc / installed
+            wanted.add(path)
             expected = self.reference(rel)
             if expected is None:
                 self.diff(str(path), "no reference file %s in the repo" % rel)
                 continue
             try:
-                actual = path.read_text()
-            except (OSError, UnicodeError):
+                actual = path.read_bytes()
+            except OSError:
                 self.diff(str(path), "missing or unreadable, install %s" % rel)
                 continue
-            if actual != expected:
-                self.diff(str(path), "differs from %s" % rel)
+            got, want = (hashlib.sha256(data).hexdigest()[:12] for data in (actual, expected))
+            if got != want:
+                self.diff(str(path), "sha256 %s differs from %s (%s)" % (got, rel, want))
+        # every *.json there is merged into the managed settings, so a stray one is drift too
+        for path in sorted((self.etc / DROP_INS).glob("*.json")):
+            if path not in wanted:
+                self.diff(str(path), "settings file that is not in the repo")
+
+    def plugins(self):
+        """Every plugin the project enables must be installed for this user."""
+        enabled = self.load(self.repo / ".claude/settings.json", json.loads).get("enabledPlugins", {})
+        state = self.load(self.home / ".claude/plugins/installed_plugins.json", json.loads)
+        installed = state.get("plugins", {})
+        for name in sorted(n for n, on in enabled.items() if on):
+            paths = [e.get("installPath") for e in installed.get(name, [])]
+            if not any(p and Path(p).is_dir() for p in paths):
+                self.diff("plugin " + name, "enabled in .claude/settings.json, not installed")
 
     def load(self, path, parse):
         try:
@@ -210,6 +234,7 @@ class Check:
         if self.role in WORKSTATIONS:
             self.ssh()
         self.managed()
+        self.plugins()
         return self.diffs
 
 
