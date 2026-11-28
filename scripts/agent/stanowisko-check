@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""HOM-714: compare this agent workstation with the reference in the repo.
+"""HOM-714, HOM-718: compare this Claude Code instance with the reference in the repo.
 
-Roles: `ct103` (agent host) and `wsl` (owner's laptop, also runs Codex). Prints one `DIFF` line
-per difference: tools and pinned versions, MCP server okf, SSH aliases and key files, managed
-settings, Codex rules. Offline (`ssh -G` opens no connection), changes nothing.
+Roles: `ct103` (agent host), `ct104` (Cezar) and `wsl` (owner's laptop, also runs Codex). Prints
+the versions of claude, okf, node and pyright and one `DIFF` line per difference: tools, MCP
+server okf, managed settings (sha256 of the base file of the role and of the shared drop-in)
+and the project plugins on every role; pinned versions, SSH aliases and key files on
+ct103 and wsl; Codex rules on wsl. Offline (`ssh -G` opens no connection), changes nothing.
 Reference files come from the local `origin/main` (no fetch), else from the working tree.
-Exit 0 = matches, 1 = differences, 2 = usage error or unknown workstation.
+Exit 0 = matches, 1 = differences, 2 = usage error or unknown workstation. `--quiet` (SessionStart
+hook in `.claude/settings.json`) prints at most one warning line and always exits 0.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -19,10 +23,15 @@ import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-ROLES = ("ct103", "wsl")
+ROLES = ("ct103", "ct104", "wsl")
+WORKSTATIONS = ("ct103", "wsl")  # interactive stations: SSH lanes, full tool set, pinned versions
 
 TOOLS = ("claude", "git", "gh", "rg", "python3", "jq", "okf", "node", "npm", "pyright")
-TOOLS_ROLE = {"wsl": ("codex",)}
+TOOLS_ROLE = {"ct103": TOOLS, "wsl": TOOLS + ("codex",),
+              "ct104": ("claude", "git", "okf", "node", "pyright")}
+# printed with their version; a version alone is a difference only where node-update pins it
+REPORTED = (("claude", "--version"), ("okf", "version"), ("node", "--version"),
+            ("pyright", "--version"))
 # python3 modules the repo tests import (apt: python3-yaml, python3-venv)
 MODULES = ("yaml", "ensurepip")
 
@@ -42,9 +51,13 @@ ALIASES = {
     "krytyczne": (CT109, "claude", "id_ed25519_ct109"),
 }
 
+DROP_INS = "claude-code/managed-settings.d"
+
 # (reference file in the repo, installed path under /etc, roles)
 MANAGED = (
-    ("deploy/claude-code/managed-settings.json", "claude-code/managed-settings.json", ROLES),
+    ("deploy/claude-code/managed-settings.json", "claude-code/managed-settings.json", WORKSTATIONS),
+    ("deploy/cezar/claude-managed-settings.json", "claude-code/managed-settings.json", ("ct104",)),
+    ("deploy/claude-code/managed-settings.d/10-wspolne.json", DROP_INS + "/10-wspolne.json", ROLES),
     ("deploy/codex/requirements.toml", "codex/requirements.toml", ("wsl",)),
     ("deploy/codex/ssh-straznik.py", "codex/hooks/ssh-straznik.py", ("wsl",)),
 )
@@ -57,13 +70,13 @@ def detect_role():
         release = ""
     if "microsoft" in release:
         return "wsl"
-    return "ct103" if socket.gethostname() == "claude" else None
+    return {"claude": "ct103", "cezar": "ct104"}.get(socket.gethostname())
 
 
-def output(cmd):
-    """stdout of cmd, or None when it cannot run or fails."""
+def output(cmd, text=True):
+    """stdout of cmd (bytes with text=False), or None when it cannot run or fails."""
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        r = subprocess.run(cmd, capture_output=True, text=text, timeout=20)
     except (OSError, subprocess.TimeoutExpired, UnicodeError):
         return None
     return r.stdout if r.returncode == 0 else None
@@ -80,11 +93,13 @@ class Check:
         self.diffs.append("DIFF %s: %s" % (item, text))
 
     def reference(self, rel):
-        text = output([self.which("git") or "git", "-C", str(self.repo), "show", "origin/main:" + rel])
-        if text is not None:
-            return text
+        """Bytes of the file on the local origin/main, else in the working tree."""
+        data = output([self.which("git") or "git", "-C", str(self.repo), "show", "origin/main:" + rel],
+                      text=False)
+        if data is not None:
+            return data
         try:
-            return (self.repo / rel).read_text()
+            return (self.repo / rel).read_bytes()
         except OSError:
             return None
 
@@ -93,14 +108,16 @@ class Check:
 
     def tools(self):
         found = {}
-        for name in TOOLS + TOOLS_ROLE.get(self.role, ()):
+        for name in TOOLS_ROLE[self.role]:
             found[name] = self.which(name)
             if not found[name]:
                 self.diff(name, "tool not found")
+        if self.role not in WORKSTATIONS:
+            return
         for module in MODULES if found["python3"] else ():
             if output([found["python3"], "-c", "import " + module]) is None:
                 self.diff("python3", "module %s not importable" % module)
-        pins = self.reference("scripts/agent/node-update") or ""
+        pins = (self.reference("scripts/agent/node-update") or b"").decode(errors="replace")
         for name, args, pattern, wanted in (
                 ("okf", ["version"], r"v\d+\.\d+\.\d+", r"^OKF_VERSION=(v[\d.]+)"),
                 ("node", ["--version"], r"v\d+", r"^NODE_MAJOR=(\d+)")):
@@ -115,6 +132,16 @@ class Check:
             actual = got.group(0) if got else "unknown"
             if actual != expected:
                 self.diff(name, "version %s, expected %s" % (actual, expected))
+
+    def versions(self):
+        """One `tool <name>: <version>` line per reported tool that exists."""
+        lines = []
+        for name, arg in REPORTED:
+            path = self.which(name)
+            if path:
+                text = (output([path, arg]) or "").strip()
+                lines.append("tool %s: %s" % (name, text.splitlines()[0] if text else "unknown"))
+        return lines
 
     def ssh(self):
         ssh = self.which("ssh")
@@ -140,21 +167,38 @@ class Check:
                 self.diff("ssh " + alias, "key file ~/.ssh/%s is missing" % key)
 
     def managed(self):
+        wanted = set()
         for rel, installed, roles in MANAGED:
             if self.role not in roles:
                 continue
             path = self.etc / installed
+            wanted.add(path)
             expected = self.reference(rel)
             if expected is None:
                 self.diff(str(path), "no reference file %s in the repo" % rel)
                 continue
             try:
-                actual = path.read_text()
-            except (OSError, UnicodeError):
+                actual = path.read_bytes()
+            except OSError:
                 self.diff(str(path), "missing or unreadable, install %s" % rel)
                 continue
-            if actual != expected:
-                self.diff(str(path), "differs from %s" % rel)
+            got, want = (hashlib.sha256(data).hexdigest()[:12] for data in (actual, expected))
+            if got != want:
+                self.diff(str(path), "sha256 %s differs from %s (%s)" % (got, rel, want))
+        # every *.json there is merged into the managed settings, so a stray one is drift too
+        for path in sorted((self.etc / DROP_INS).glob("*.json")):
+            if path not in wanted:
+                self.diff(str(path), "settings file that is not in the repo")
+
+    def plugins(self):
+        """Every plugin the project enables must be installed for this user."""
+        enabled = self.load(self.repo / ".claude/settings.json", json.loads).get("enabledPlugins", {})
+        state = self.load(self.home / ".claude/plugins/installed_plugins.json", json.loads)
+        installed = state.get("plugins", {})
+        for name in sorted(n for n, on in enabled.items() if on):
+            paths = [e.get("installPath") for e in installed.get(name, [])]
+            if not any(p and Path(p).is_dir() for p in paths):
+                self.diff("plugin " + name, "enabled in .claude/settings.json, not installed")
 
     def load(self, path, parse):
         try:
@@ -188,23 +232,49 @@ class Check:
     def run(self):
         self.tools()
         self.mcp()
-        self.ssh()
+        if self.role in WORKSTATIONS:
+            self.ssh()
         self.managed()
+        self.plugins()
         return self.diffs
+
+
+def quiet(role, repo, etc):
+    """SessionStart hook: at most one warning line for the owner (JSON `systemMessage`), exit 0."""
+    try:
+        if not role:
+            return 0  # not one of the three instances (e.g. the Actions runner)
+        diffs = Check(role, repo.resolve(), Path.home(), etc).run()
+        if not diffs:
+            return 0
+        names = [line[len("DIFF "):].split(": ", 1)[0] for line in diffs]
+        more = ", +%d" % (len(names) - 3) if len(names) > 3 else ""
+        text = "Rozjazd stanowiska (%s), różnic: %d (%s%s). Szczegóły: scripts/agent/stanowisko-check" % (
+            role, len(diffs), ", ".join(names[:3]), more)
+    except Exception as e:  # a broken check must not get in the way of a session
+        text = "stanowisko-check nie zadziałał (%s); uruchom scripts/agent/stanowisko-check" % type(e).__name__
+    print(json.dumps({"systemMessage": " ".join(text.split())}))
+    return 0
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Compare this agent workstation with the reference.")
-    ap.add_argument("--role", choices=ROLES, help="default: detected (WSL kernel or hostname claude)")
+    ap.add_argument("--role", choices=ROLES,
+                    help="default: detected (WSL kernel, hostname claude or cezar)")
     ap.add_argument("--repo", type=Path, default=REPO)
+    ap.add_argument("--quiet", action="store_true", help="hook mode: one line on drift, always exit 0")
     a = ap.parse_args(argv)
     role = a.role or detect_role()
-    if not role:
-        print("stanowisko-check: unknown workstation, pass --role ct103|wsl", file=sys.stderr)
-        return 2
     etc = Path(os.environ.get("STANOWISKO_ETC", "/etc"))  # tests only
-    diffs = Check(role, a.repo.resolve(), Path.home(), etc).run()
-    for line in diffs:
+    if a.quiet:
+        return quiet(role, a.repo, etc)
+    if not role:
+        print("stanowisko-check: unknown workstation, pass --role %s" % "|".join(ROLES),
+              file=sys.stderr)
+        return 2
+    check = Check(role, a.repo.resolve(), Path.home(), etc)
+    diffs = check.run()
+    for line in check.versions() + diffs:
         print(line)
     print("stanowisko %s: %s" % (role, "%d difference(s)" % len(diffs) if diffs else "OK"))
     return 1 if diffs else 0

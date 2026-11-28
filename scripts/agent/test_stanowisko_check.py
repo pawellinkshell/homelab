@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of scripts/agent/stanowisko-check (HOM-714 A6): black box, fake HOME, /etc and PATH."""
+"""Tests of scripts/agent/stanowisko-check (HOM-714 A6, HOM-718): black box, fake HOME, /etc and PATH."""
+import json
 import os
 import shutil
 import subprocess
@@ -13,6 +14,12 @@ SCRIPT = Path(__file__).resolve().parent / "stanowisko-check"
 MANAGED = '{"permissions": {}}\n'
 REQUIREMENTS = "[features]\nhooks = true\n"
 GUARD = "#!/usr/bin/env python3\n"
+CEZAR_MANAGED = '{"hooks": {}}\n'
+SHARED = '{"autoCompactWindow": 200000}\n'
+SHARED_REL = "deploy/claude-code/managed-settings.d/10-wspolne.json"
+SHARED_ETC = "claude-code/managed-settings.d/10-wspolne.json"
+PLUGINS = ("playground@claude-plugins-official", "pyright-lsp@claude-plugins-official")
+CT104_TOOLS = ("claude", "git", "okf", "node", "pyright")
 NODE_UPDATE = "NODE_MAJOR=22   # line\nOKF_VERSION=v0.9.0\n"
 
 TOOLS = {
@@ -52,7 +59,12 @@ class Workstation:
         self.write(self.repo / "scripts/agent/node-update", NODE_UPDATE)
         self.write(self.repo / ".mcp.json",
                    '{"mcpServers": {"okf": {"command": "${HOME}/.local/bin/okf", "args": ["mcp", ".ai"]}}}')
-        self.write(self.repo / ".claude/settings.json", '{"enabledMcpjsonServers": ["okf"]}')
+        self.write(self.repo / ".claude/settings.json", json.dumps(
+            {"enabledMcpjsonServers": ["okf"], "enabledPlugins": {name: True for name in PLUGINS}}))
+        self.write(self.repo / "deploy/cezar/claude-managed-settings.json", CEZAR_MANAGED)
+        self.write(self.repo / SHARED_REL, SHARED)
+        self.write(self.etc / SHARED_ETC, SHARED)
+        self.plugins(PLUGINS)
         self.write(self.repo / "AGENTS.md", "Read `CLAUDE.md` first.\n")
         self.write(self.etc / "claude-code/managed-settings.json", MANAGED)
         for name, version in TOOLS.items():
@@ -68,6 +80,24 @@ class Workstation:
                        % (self.home / ".local/bin/okf"))
         else:
             (self.bin / "codex").unlink()
+        if role == "ct104":
+            # Cezar's host: own base file, own node version, no SSH aliases, only the required tools.
+            self.write(self.etc / "claude-code/managed-settings.json", CEZAR_MANAGED)
+            for name in set(TOOLS) - set(CT104_TOOLS) - {"codex"}:
+                (self.bin / name).unlink()
+            self.tool("node", "v24.1.0")
+            for _, _, key in ALIASES.values():
+                (self.home / ".ssh" / key).unlink(missing_ok=True)
+            self.aliases = {}
+
+    def plugins(self, installed):
+        entries = {}
+        for name in installed:
+            path = self.home / ".claude/plugins/cache" / name
+            path.mkdir(parents=True, exist_ok=True)
+            entries[name] = [{"scope": "project", "projectPath": "/elsewhere", "installPath": str(path)}]
+        self.write(self.home / ".claude/plugins/installed_plugins.json",
+                   json.dumps({"version": 2, "plugins": entries}))
 
     @staticmethod
     def write(path, text):
@@ -90,11 +120,11 @@ class Workstation:
                    "esac\n" % cases)
         path.chmod(0o755)
 
-    def run(self):
+    def run(self, *args):
         self.fake_ssh()
         env = {"HOME": str(self.home), "PATH": str(self.bin), "STANOWISKO_ETC": str(self.etc)}
         return subprocess.run(
-            [sys.executable, str(SCRIPT), "--role", self.role, "--repo", str(self.repo)],
+            [sys.executable, str(SCRIPT), "--role", self.role, "--repo", str(self.repo), *args],
             capture_output=True, text=True, env=env, timeout=60)
 
 
@@ -123,6 +153,17 @@ class StanowiskoCheckTest(unittest.TestCase):
                 r = self.station(role).run()
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 self.assertNotIn("DIFF ", r.stdout)
+
+    def test_station_with_current_settings_tools_and_plugins_exits_zero(self):
+        # HOM-718 A3
+        for role in ("wsl", "ct103", "ct104"):
+            with self.subTest(role=role):
+                r = self.station(role).run()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertNotIn("DIFF ", r.stdout)
+                for name in ("claude", "okf", "node", "pyright"):
+                    version = "v24.1.0" if (role, name) == ("ct104", "node") else TOOLS[name]
+                    self.assertIn("tool %s: %s" % (name, version), r.stdout.splitlines())
 
     def test_missing_tool_is_named(self):
         w = self.station("ct103")
@@ -169,6 +210,76 @@ class StanowiskoCheckTest(unittest.TestCase):
         w = self.station()
         (w.etc / "claude-code/managed-settings.json").unlink()
         self.assert_difference(w, "managed-settings.json")
+
+    def test_settings_tool_or_plugin_drift_exits_one_and_is_named(self):
+        # HOM-718 A4
+        base = "claude-code/managed-settings.json"
+        for role in ("wsl", "ct103", "ct104"):
+            with self.subTest(role=role, drift="shared file missing"):
+                w = self.station(role)
+                (w.etc / SHARED_ETC).unlink()
+                self.assert_difference(w, SHARED_ETC, "missing")
+            with self.subTest(role=role, drift="shared file changed"):
+                w = self.station(role)
+                (w.etc / SHARED_ETC).write_bytes(SHARED.replace("\n", "\r\n").encode())
+                self.assert_difference(w, SHARED_ETC, "differs")
+            with self.subTest(role=role, drift="extra settings file"):
+                w = self.station(role)
+                w.write(w.etc / "claude-code/managed-settings.d/99-local.json", "{}\n")
+                self.assert_difference(w, "99-local.json")
+            with self.subTest(role=role, drift="base file of another role"):
+                w = self.station(role)
+                (w.etc / base).write_text(MANAGED if role == "ct104" else CEZAR_MANAGED)
+                self.assert_difference(w, base, "differs")
+            for tool in ("claude", "node", "pyright"):
+                with self.subTest(role=role, drift="tool", tool=tool):
+                    w = self.station(role)
+                    (w.bin / tool).unlink()
+                    self.assert_difference(w, tool, "not found")
+            with self.subTest(role=role, drift="plugin not installed"):
+                w = self.station(role)
+                w.plugins(PLUGINS[:1])
+                self.assert_difference(w, PLUGINS[1])
+            with self.subTest(role=role, drift="plugin files gone"):
+                w = self.station(role)
+                shutil.rmtree(w.home / ".claude/plugins/cache" / PLUGINS[0])
+                self.assert_difference(w, PLUGINS[0])
+            with self.subTest(role=role, drift="no plugin state"):
+                w = self.station(role)
+                (w.home / ".claude/plugins/installed_plugins.json").unlink()
+                r = w.run()
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                for name in PLUGINS:
+                    self.assertIn("DIFF plugin %s: " % name, r.stdout)
+
+    def test_session_start_shows_one_line_on_drift_and_never_blocks(self):
+        # HOM-718 A5
+        w = self.station()
+        r = w.run("--quiet")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        (w.etc / SHARED_ETC).unlink()
+        w.plugins(())
+        r = w.run("--quiet")
+        self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout + r.stderr)
+        self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout)
+        warning = json.loads(r.stdout)["systemMessage"]
+        self.assertEqual(len(warning.splitlines()), 1, warning)
+        for needle in ("3", "10-wspolne.json", "scripts/agent/stanowisko-check"):
+            self.assertIn(needle, warning)
+        # a check that breaks says so in one line and still exits 0
+        w.write(w.repo / ".claude/settings.json", "[]")
+        r = w.run("--quiet")
+        self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout + r.stderr)
+        self.assertIn("AttributeError", json.loads(r.stdout)["systemMessage"])
+        # the project hook runs the quiet mode and exits 0 even without a runnable script
+        settings = json.loads((SCRIPT.parents[2] / ".claude/settings.json").read_text())
+        commands = [hook["command"] for group in settings["hooks"]["SessionStart"]
+                    for hook in group["hooks"] if "stanowisko-check" in hook["command"]]
+        self.assertEqual(len(commands), 1, commands)
+        self.assertIn("--quiet", commands[0])
+        r = subprocess.run(["sh", "-c", commands[0]], capture_output=True, text=True, timeout=60,
+                           env={"PATH": os.environ["PATH"], "CLAUDE_PROJECT_DIR": str(self.tmp)})
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_codex_rules_are_required_only_on_wsl(self):
         for path in ("codex/requirements.toml", "codex/hooks/ssh-straznik.py"):
