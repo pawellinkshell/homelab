@@ -142,7 +142,9 @@
   "enabledMcpjsonServers": ["okf"],
   "permissions": {
     "allow": ["mcp__okf__okf_search", "mcp__okf__okf_show", "mcp__okf__okf_validate"],
-    "deny": ["mcp__okf__okf_create", "mcp__okf__okf_update", "mcp__okf__okf_relate"]
+    "deny": ["mcp__okf__okf_create", "mcp__okf__okf_update", "mcp__okf__okf_relate",
+             "Bash(git update-ref refs/heads/main *)", "Bash(git update-ref main *)",
+             "Bash(git branch -f main *)", "Bash(git branch --force main *)"]
   },
   "enabledPlugins": {
     "session-report@claude-plugins-official": true,
