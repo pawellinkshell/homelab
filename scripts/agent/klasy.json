@@ -27,6 +27,8 @@
     "/deploy/pve-op/",
     "/deploy/claude-gate/",
     "/deploy/claude-code/",
+    "/deploy/codex/",
+    "AGENTS.md",
     "/deploy/cezar/",
     "/deploy/bramka/",
     "/deploy/zapora-agentow/",

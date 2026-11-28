@@ -5,7 +5,7 @@ service: claude-gate
 domain: platform
 code_refs: [deploy/claude-gate/**, .ai/cezar/services/claude-gate/events.yaml, .ai/cezar/services/claude-gate/invariants.yaml, .ai/cezar/services/claude-gate/agent.yaml]
 docs: [deploy/claude-gate/README.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-28T01:00:00Z}
 stale_after: "2027-02-22"
 ---
 # claude-gate (lane 2 toggle and judge on pve and ASUS) (gate agent card)
@@ -18,6 +18,7 @@ Narrow gate agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 - Lane 3 `ssh pve-ask|asus-ask`: a separate key, owner click in Claude Code.
 - `claude-gate.py` + `claude-gate.service`; also writes owner ASUS button requests (HOM-272). `pve-op drift` compares its pve files (kind owner).
 - `deploy/claude-gate/**` is class C; the owner installs and restarts it.
+- Key lines on the hosts (HOM-714): CT 103 `from="192.168.51.15"`; the owner's laptop WSL has its own lane 2/3 lines with `from="192.168.51.28"` on `pve`, none on ASUS yet. The tile names only CT 103/104 callers (`claude-gate.py`), laptop calls show the address.
 
 ## Do
 1. Change rules in `claude-gate.py` with tests (`test_claude_gate.py`) in a PR; the owner merges and installs.

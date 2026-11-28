@@ -8,6 +8,8 @@ Plik [`managed-settings.json`](managed-settings.json) to ustawienia zarządzane 
 | Kto zmienia | Właściciel, po merge'u PR. Konto `claude` nie ma `sudo` w CT 103, więc agent nie zmieni własnych reguł |
 | Pierwszeństwo | Ustawienia zarządzane wygrywają z `~/.claude/settings.json` i z ustawieniami repo. Reguła `ask` stąd wygrywa z `allow` z innych plików |
 
+Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`scripts/agent/stanowisko-check`](../../scripts/agent/stanowisko-check). Codex ma osobne reguły: [`deploy/codex`](../codex/README.md).
+
 ## Co zawiera
 
 - **`allow`:** `ssh pve-op <op>` ([pve-op](../../docs/pve-op.md), zamknięta lista operacji) oraz `ssh pve <polecenie>` i `ssh asus <polecenie>` (pas 2: polecenie ocenia na hoście [bramka pasa 2](../../docs/claude-gate.md)).

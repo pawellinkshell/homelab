@@ -1,0 +1,23 @@
+# Codex managed requirements for the owner's laptop (HOM-714). Installed by the owner as
+# /etc/codex/requirements.toml (root:root 644); user and project config cannot loosen it.
+# Two layers: static forbidden prefixes (work without Python) and the PreToolUse hook, which
+# also sees options, IP forms, wrappers and scripts passed to a shell. See README.md.
+
+[features]
+hooks = true
+
+[hooks]
+managed_dir = "/etc/codex/hooks"
+
+[[hooks.PreToolUse]]
+matcher = "^Bash$"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "/usr/bin/python3 -I /etc/codex/hooks/ssh-straznik.py"
+timeout = 10
+
+[rules]
+prefix_rules = [
+  { pattern = [{ token = "ssh" }, { any_of = ["pve-ask", "asus-ask", "pve", "asus", "pbs", "pve.home", "asus.home", "pbs.home", "claude@pve", "claude@asus", "root@pve", "root@asus", "192.168.51.10", "192.168.51.14", "claude@192.168.51.10", "claude@192.168.51.14", "root@192.168.51.10", "root@192.168.51.14"] }], decision = "forbidden", justification = "HOM-714: Codex reaches pve and ASUS only with `ssh pve-op <op>`." },
+]
