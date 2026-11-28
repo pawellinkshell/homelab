@@ -177,10 +177,12 @@ def hook(data, now):
             write_json(hb_path, {b: v for b, v in hb.items() if now - v.get("ts", 0) < HB_KEEP})
     if os.environ.get("PR_WATCH_NO_SCAN") != "1":
         maybe_start_scan(now)
-    if not branch or branch == "main":
+    if not branch:
         return None
     seen_path = os.path.join(STATE_DIR, "seen", sid + ".json")
     seen = read_json(seen_path, {})
+    if branch == "main":
+        return behind_note(read_json(STATE, {}), seen, seen_path, data)
     note, mark = pending_note(read_json(STATE, {}), seen, branch)
     if mark:
         seen[branch] = mark
@@ -192,6 +194,22 @@ def hook(data, now):
     note = "\n\n".join(x for x in (note, cnote) if x)
     if not note:
         return None
+    event = data.get("hook_event_name") or "PostToolUse"
+    return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": note}}
+
+
+BEHIND = ("dirty", "not fast-forward", "fetch failed", "error")
+
+
+def behind_note(state, seen, seen_path, data):
+    """HOM-720: the scan could not bring the main checkout up to date; say so once per main."""
+    if state.get("synced") not in BEHIND or seen.get("main#behind") == state.get("main"):
+        return None
+    seen["main#behind"] = state.get("main")
+    write_json(seen_path, seen)
+    note = ("Checkout %s on main is behind origin/main (sync: %s), so its scripts, hooks and rules are "
+            "old. If `git status` shows changes you did not make, the main ref was moved without its "
+            "files: report it in HOM-720, do not commit them." % (REPO, state["synced"]))
     event = data.get("hook_event_name") or "PostToolUse"
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": note}}
 
@@ -248,18 +266,39 @@ def scan(now):
 
 def sync_checkout():
     """Fast-forward the repo this hook runs from when it sits clean on main, so merged hooks,
-    settings and OKF cards reach sessions started there. Never touches a dirty tree."""
+    settings and OKF cards reach sessions started there. Never touches a dirty tree, except one
+    that only looks dirty because the `main` ref moved without its files (HOM-720)."""
     try:
         if run(["git", "branch", "--show-current"], cwd=REPO).stdout.strip() != "main":
             return "not on main"
+        repaired = False
         if run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=REPO).stdout.strip():
-            return "dirty"
+            if not repair_moved_ref():
+                return "dirty"
+            repaired = True
         if run(["git", "fetch", "-q", "origin", "main"], cwd=REPO, timeout=60).returncode:
             return "fetch failed"
         r = run(["git", "merge", "-q", "--ff-only", "origin/main"], cwd=REPO)
-        return "ok" if r.returncode == 0 else "not fast-forward"
+        if r.returncode:
+            return "not fast-forward"
+        return "repaired" if repaired else "ok"
     except (OSError, subprocess.TimeoutExpired):
         return "error"
+
+
+def repair_moved_ref():
+    """HOM-720: `git update-ref refs/heads/main X` from a worktree moves the branch checked out here
+    and leaves the index and files at an older main. When the files equal the index and the index
+    equals the tree of an earlier `main` from its reflog, nothing local is at stake: a two-tree
+    read-tree from that commit to HEAD updates the files, as the owner did by hand on 28.11."""
+    if run(["git", "diff", "--quiet"], cwd=REPO).returncode:
+        return False  # unstaged edits: a person may be working here
+    tree = run(["git", "write-tree"], cwd=REPO).stdout.strip()
+    log = run(["git", "log", "-g", "-n", "200", "--format=%H %T", "refs/heads/main", "--"], cwd=REPO)
+    old = next((c for c, t in (l.split() for l in log.stdout.splitlines() if " " in l) if t == tree), None)
+    if not tree or not old:
+        return False
+    return run(["git", "read-tree", "-m", "-u", old, "HEAD"], cwd=REPO).returncode == 0
 
 
 def orphans(state, heartbeats, now):

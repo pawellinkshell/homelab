@@ -1,0 +1,24 @@
+{
+  "syncClaudeAiSkills": false,
+  "skillOverrides": {
+    "dataviz": "off",
+    "keybindings-help": "off",
+    "plugin-authoring": "off",
+    "init": "off",
+    "claude-approvals": "off",
+    "schedule": "off"
+  },
+  "deniedMcpServers": [
+    {"serverName": "claude.ai Gmail"},
+    {"serverName": "claude.ai Google Drive"},
+    {"serverName": "claude.ai Claude Docs"}
+  ],
+  "autoCompactWindow": 200000,
+  "env": {
+    "CLAUDE_CODE_EFFORT_LEVEL": "medium",
+    "BASH_MAX_OUTPUT_LENGTH": "15000",
+    "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS": "12000"
+  },
+  "attribution": {"commit": "", "pr": ""},
+  "claudeMd": "# Shared rules (laptop, CT 103, CT 104; HOM-735)\n\n## Session status\n\nEnd every reply to the owner in an interactive session with one last line saying whether the session can be closed: `Exit yes` or `Exit no`.\n- Exactly 2 tokens: key `Exit` (capital first letter), value `yes` or `no` (lower case). Nothing else on that line.\n- `yes`: no background task of this session is running, no uncommitted or unpushed work, no question or step waiting in this session.\n- `no`: anything else; say what blocks closing above that line.\n- Omit the line when something else fixes the output format or its last line (`VERDICT:`, JSON, a commit message), and in headless runs, workflow steps and subagents.\n\n## New rules\n\nWhen the owner asks to add a rule, it applies to all these instances: add it to `claudeMd` in `deploy/claude-code/managed-settings.d/10-wspolne.json` of the `homelab` repo, through a PR."
+}

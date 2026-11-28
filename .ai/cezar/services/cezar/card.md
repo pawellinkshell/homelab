@@ -5,7 +5,7 @@ service: cezar
 domain: agent-factory
 code_refs: [deploy/cezar/**, .ai/cezar/services/cezar/events.yaml, .ai/cezar/services/cezar/invariants.yaml, .ai/cezar/services/cezar/agent.yaml]
 docs: [deploy/cezar/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-11-26T22:36:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-28T01:16:18Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `cezar` (Cezar task panel) (host agent card)
@@ -15,7 +15,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 ## Facts
 - Host stack: `deploy/cezar/manifest.json`, installed with `ssh pve-op deploy cezar` (class C files).
 - `cezar.service` (hosted mode, `CEZ_REMOTE=1`, effort medium) on 127.0.0.1:4321; Caddy `:80` with basic auth in front.
-- Timers: `cezar-repo-sync`, `cezar-npm-update`; pve-op can run them and restart `caddy.service`, `cezar.service`. `cezar-repo-sync` also installs the managed Codex policy in `/etc/codex/` (HOM-660); `53cezar-gh` lets unattended-upgrades update `gh` from cli.github.com.
+- Timers: `cezar-repo-sync`, `cezar-npm-update`; pve-op can run them and restart `caddy.service`, `cezar.service`. `cezar-repo-sync` also installs the managed Codex policy in `/etc/codex/` (HOM-660) and, from `origin/main`, the Claude Code settings: base file with the Jev hooks and the shared `managed-settings.d/10-wspolne.json` from `deploy/claude-code` (HOM-718); `53cezar-gh` lets unattended-upgrades update `gh` from cli.github.com.
 - CT 103 reaches it with `cezar-api` (API-only login, HOM-69) and the Orca run registry at `/orca/api/v1` (`orca-rejestr.service`, 127.0.0.1:4322, same login).
 - pve-op `deploy cezar` enables and restarts `orca-rejestr.service` because the manifest installs its unit file; `status` of it is not in the pve-op policy, so check it with `curl -s 127.0.0.1:4322/api/v1/runs` in CT 104.
 - Workflow and process detail: cards [cezar](../../../okf/cezar.md), [cezar-workflows](../../../okf/cezar-workflows.md).

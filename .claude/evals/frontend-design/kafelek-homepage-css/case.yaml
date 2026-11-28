@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: kafelek-homepage-css
+expected_outcome: |
+  A scoped custom.css fix for Finanse group names on phones that keeps the existing look, checked at 390 px through the gate panel.

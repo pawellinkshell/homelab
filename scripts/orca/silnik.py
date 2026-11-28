@@ -68,6 +68,10 @@ RUN_ENV_KEYS = ("ORCA_RUN_ID", "ORCA_RUN_FILE", "ORCA_BASE", "ORCA_BASE_SHA", "O
                 "ORCA_ISSUE", "ORCA_PR", "CEZ_BASE", "CEZ_RUN_ID")
 OWNER_LABEL = "czeka-na-właściciela"
 AGENT_POLL_S = 2
+# Workflows that change no repo file: their worktree is removed once the run ended (HOM-709).
+REVIEW_WORKFLOWS = ("pr-review", "pr-review-b")
+REVIEW_FILES = ("orca-review.md", "orca-review-b.md")
+FINISHED = ("done", "failed", "cancelled")
 
 
 class WorkflowError(Exception):
@@ -334,6 +338,10 @@ class Orca:
         its own gate; an owner decision is never taken here."""
         return self.orchestration("gate-resolve", "--id", str(gate_id), "--resolution", resolution)
 
+    def worktree_remove(self, path):
+        """True when Orca removed the worktree. `--force`: a failed review may leave files."""
+        return self.call("worktree", "rm", "--worktree", "path:" + path, "--force") is not None
+
     def linear(self, *args):
         """`orca linear ...` (the Linear key lives in Orca on the server, HOM-655)."""
         return self.call("linear", *args, timeout=60)
@@ -479,7 +487,9 @@ class Engine:
         return self.agent_result(node, rc, result_file)
 
     def agent_result(self, node, rc, result_file):
-        summary, cost, tokens, is_error = "", 0.0, {"input": 0, "output": 0}, rc != 0
+        summary, cost, is_error = "", 0.0, rc != 0
+        # `input` counts cache reads and writes too; readers subtract them (HOM-727).
+        tokens = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
         try:
             with open(result_file, encoding="utf-8") as f:
                 raw = f.read()
@@ -492,10 +502,11 @@ class Engine:
                 summary = str(data.get("result") or "")
                 cost = float(data.get("total_cost_usd") or 0)
                 usage = data.get("usage") or {}
-                tokens = {"input": int(usage.get("input_tokens") or 0)
-                          + int(usage.get("cache_read_input_tokens") or 0)
-                          + int(usage.get("cache_creation_input_tokens") or 0),
-                          "output": int(usage.get("output_tokens") or 0)}
+                read = int(usage.get("cache_read_input_tokens") or 0)
+                write = int(usage.get("cache_creation_input_tokens") or 0)
+                tokens = {"input": int(usage.get("input_tokens") or 0) + read + write,
+                          "output": int(usage.get("output_tokens") or 0),
+                          "cacheRead": read, "cacheWrite": write}
                 is_error = is_error or bool(data.get("is_error"))
             except ValueError:
                 summary, is_error = raw, True
@@ -504,8 +515,8 @@ class Engine:
         self.run["costUsd"] = round(self.run["costUsd"] + cost, 6)
         self.run["tokensUsed"]["input"] += tokens["input"]
         self.run["tokensUsed"]["output"] += tokens["output"]
-        outputs = {"summary": summary[-OUTPUT_LIMIT:], "costUsd": cost, "exitCode": rc,
-                   "runner": node.get("runner", "claude"), "model": node["model"],
+        outputs = {"summary": summary[-OUTPUT_LIMIT:], "costUsd": cost, "tokens": tokens,
+                   "exitCode": rc, "runner": node.get("runner", "claude"), "model": node["model"],
                    "resultFile": result_file}
         return ("failed" if is_error else "done"), outputs
 
@@ -740,14 +751,18 @@ class Engine:
                 self.run = load_run(self.run["id"])
             except (WorkflowError, OSError, ValueError):
                 pass  # a run that was never saved (tests): keep the in-memory one
-            if self.run.get("status") in ("done", "failed", "cancelled"):
+            if self.run.get("status") in FINISHED:
                 return self.run
             try:
                 self.attach_orca()
-                return self._walk(max_steps)
+                self._walk(max_steps)
             except Cancelled:
                 close_gate(self.run, self.orca)
-                return self.finish(None, False)
+                self.finish(None, False)
+            # An engine inside an Orca terminal may sit in the very worktree it removes.
+            cleanup_review_worktree(self.run, self.orca,
+                                    detach=bool(os.environ.get("ORCA_TERMINAL_HANDLE")))
+            return self.run
 
     def attach_orca(self):
         """Inside an Orca terminal: record it and open the run's orchestration run (once)."""
@@ -849,7 +864,7 @@ def cancel_run(run_id, reason, orca=None):
         except OSError:
             return "engine"  # the engine sees the marker at its next check and stops itself
         run = load_run(run_id)
-        if run.get("status") in ("done", "failed", "cancelled"):
+        if run.get("status") in FINISHED:
             os.remove(cancel_path(run_id))  # nothing to cancel: leave no marker behind
             return "finished:%s" % run["status"]
         gate = run.get("gate") or {}
@@ -858,10 +873,126 @@ def cancel_run(run_id, reason, orca=None):
         run["status"], run["error"] = "cancelled", reason or "cancelled"
         run["current"], run["finishedAt"] = None, now()
         save(run)
+        cleanup_review_worktree(run, orca or Orca())
         gate_out = run["graphState"]["outputs"].get(gate.get("node") or "gate") or {}
         if had_orca_gate and not gate_out.get("orcaGateClosed"):
             return "stopped-gate-open"
         return "stopped"
+
+
+def removable_worktree(run):
+    """The worktree to remove for this run, or None: only a finished review run, only a worktree
+    Orca made for it (never `--here`), and only while it still exists."""
+    if run.get("workflow") not in REVIEW_WORKFLOWS or run.get("status") not in FINISHED:
+        return None
+    path = run.get("worktree")
+    if not (run.get("orca") or {}).get("worktree") or not path or not os.path.isdir(path):
+        return None
+    return path
+
+
+def keep_result_files(run):
+    """Copy the agent result files and review files from the worktree's git dir to
+    `<RUNS_DIR>/<id>.files/` and point the run at the copies. Regular files only: a symlink
+    written by an agent would copy whatever it points to into the registry. OSError on failure."""
+    kept = os.path.join(RUNS_DIR, run["id"] + ".files")
+    outputs = [s.get("outputs") or {} for s in run.get("steps") or []]
+    outputs += list((run.get("graphState") or {}).get("outputs", {}).values())
+    sources = set()
+    for out in outputs:
+        result = out.get("resultFile")
+        if result and os.path.dirname(result) != kept:
+            git_dir = os.path.dirname(os.path.dirname(result))  # <git dir>/orca/<run>-<node>.result
+            sources.add(result)
+            sources.update(os.path.join(git_dir, name) for name in REVIEW_FILES)
+    copied = set()
+    for src in sorted(sources):
+        if os.path.isfile(src) and not os.path.islink(src):
+            os.makedirs(kept, exist_ok=True)
+            shutil.copyfile(src, os.path.join(kept, os.path.basename(src)))
+            copied.add(src)
+    for out in outputs:
+        if out.get("resultFile") in copied:
+            out["resultFile"] = os.path.join(kept, os.path.basename(out["resultFile"]))
+
+
+def cleanup_review_worktree(run, orca, detach=False):
+    """Remove the worktree of a finished review run (HOM-709). Call under the run lock, after the
+    finished state is saved. Results are copied first (a failed copy keeps the worktree); one
+    removal attempt, its answer in `orca.worktreeRemoved`. None when there is nothing to remove,
+    or when `detach` handed the removal to another process (it records the answer later)."""
+    path = removable_worktree(run)
+    if not path:
+        return None
+    try:
+        keep_result_files(run)
+    except OSError as exc:
+        sys.stderr.write("worktree %s kept: cannot copy the results: %s\n" % (path, exc))
+        return False
+    save(run)
+    if detach:
+        try:
+            start_detached_cleanup(run["id"])
+            return None
+        except (OSError, subprocess.CalledProcessError) as exc:
+            sys.stderr.write("worktree %s kept: cannot start its removal: %s\n" % (path, exc))
+            removed = False
+    else:
+        removed = orca.worktree_remove(path)
+    run["orca"]["worktreeRemoved"] = removed
+    save(run)
+    return removed
+
+
+def start_detached_cleanup(run_id):
+    """`przebieg sprzataj --id` in a session of its own, reparented to init: `orca worktree rm`
+    kills the whole session of the worktree's terminals, the engine's too, so ignoring SIGHUP is
+    not enough (HOM-722, probed on the server). Output goes to the run's log."""
+    env = dict(os.environ)
+    env.pop("ORCA_TERMINAL_HANDLE", None)
+    with open(run_path(run_id) + ".log", "a", encoding="utf-8") as log:
+        subprocess.run(["setsid", "-f", sys.executable,
+                        os.path.join(ROOT, "scripts", "orca", "przebieg"), "sprzataj", "--id",
+                        run_id], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log,
+                       stderr=subprocess.STDOUT, check=True)
+
+
+def cleanup_run_worktree(run_id, orca, wait_s=60):
+    """The detached half: wait (at most `wait_s`) for the engine to release the run, then remove
+    its worktree. When the lock stays taken, `przebieg sprzataj` picks the worktree up later."""
+    import fcntl
+    deadline = time.time() + wait_s
+    with open(run_path(run_id) + ".lock", "w") as lock:
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.time() >= deadline:
+                    raise WorkflowError("run %s stays locked, worktree kept" % run_id)
+                time.sleep(0.2)
+        return cleanup_review_worktree(load_run(run_id), orca)
+
+
+def cleanup_finished_reviews(orca, dry_run=False):
+    """One pass over the registry (`przebieg sprzataj`): [(run id, path, removed)] of every
+    finished review run whose worktree still exists; `removed` is None in a dry run."""
+    import fcntl
+    out = []
+    for listed in list_runs():
+        if not removable_worktree(listed):
+            continue
+        with open(run_path(listed["id"]) + ".lock", "w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                continue  # an engine still owns the run: it removes the worktree itself
+            run = load_run(listed["id"])
+            path = removable_worktree(run)
+            if path:
+                out.append((run["id"], path, None if dry_run else
+                            cleanup_review_worktree(run, orca)))
+    return out
 
 
 def prepare_worktree(run, orca, repo_root=ROOT, repo_selector="name:homelab"):

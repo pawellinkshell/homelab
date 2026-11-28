@@ -25,13 +25,13 @@ steps:
 
       1. `git fetch -q origin <sha> && git checkout -q --detach <sha> && git rev-parse HEAD`
          with the SHA of the `Head:` line. On failure or another SHA, write the file below with
-         row `S1 PR head checked out | FAIL | <error>` and `VERDICT: fail`, then stop.
+         row `| S1 | FAIL | head checkout: <error> |` and `VERDICT: fail`, then stop.
       2. `git fetch -q origin main`. Rules come from main: `git show origin/main:CLAUDE.md`.
          Read `git diff origin/main...HEAD` and every changed file as far as a row needs it.
       3. Do not run scripts/agent/recenzja-b yourself (the Jev gate stops it, HOM-586 trial run
          34a0da66): the `kontrole` step after you runs it from main, and any finding there fails
          the run whatever you write. Judge K1–K3 by reading, with rules from main only.
-      4. Matrix, one row per criterion: | # | Criterion | Result | Evidence |
+      4. Matrix, one row per criterion, exactly three columns: | # | Result | Evidence |
          K1 no owner-only file: no changed path (or rename source) is owned in
             `git show origin/main:.github/CODEOWNERS` (last matching pattern wins)
          K2 no secret value in added lines (tokens, passwords, keys, URLs with credentials,
@@ -45,11 +45,16 @@ steps:
          B3 exposure: no new port, route, login bypass, wider permission or weaker check
          B4 rollback: reverting this commit and redeploying restores the old behaviour
          B5 claims: each acceptance criterion the PR body says is done is visible in the diff
-         Result PASS, FAIL or N/A (N/A needs a reason; something only a live run proves is N/A).
-         For each FAIL say what must change.
+         Result PASS, FAIL or N/A. Evidence cell, kept short (HOM-730):
+         PASS or N/A: one `path:line` anchor, one test name or at most 4 words (the N/A reason;
+         something only a live run proves is N/A).
+         FAIL: one sentence saying what is wrong, with a `path:line` anchor.
+         Under the table, only when a row is FAIL: `## Fixes required` with one numbered sentence per FAIL row
+         naming the row and exactly what must change. Write no other text: no criterion text in the table,
+         no summary, no suggestions.
       Write the result with a Bash heredoc to `"$(git rev-parse --git-dir)/cezar-review-b.md"`
       (Write/Edit tools are denied under .git): first lines `PR: #<n>` and `Head: <sha>` from the
-      task, then the matrix, fixes and notes, and as the very last line exactly `VERDICT: pass`
+      task, then the matrix, the fixes if any, and as the very last line exactly `VERDICT: pass`
       when no row is FAIL, otherwise exactly `VERDICT: fail`. Then answer with the same content.
   - id: kontrole
     name: Deterministic checks K1–K3

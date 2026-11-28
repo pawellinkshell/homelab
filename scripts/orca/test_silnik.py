@@ -14,12 +14,14 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 os.environ["ORCA_ENGINE_LOCAL"] = "1"
 os.environ["ORCA_ENGINE_NO_LINEAR"] = "1"
+os.environ.pop("ORCA_TERMINAL_HANDLE", None)  # tests may run in an Orca terminal
 import silnik  # noqa: E402
 
 
@@ -134,6 +136,17 @@ class ProbaTest(Base):
         self.assertIn("Dry-Verdict: pass", self.calls[0][1])  # {{task}} rendered
         saved = silnik.load_run(run["id"])
         self.assertEqual(saved["status"], "done")
+
+    def test_agent_step_keeps_the_token_split(self):
+        # HOM-727: readers need cache reads apart from input; run totals keep their shape.
+        self.answers = [{"result": "VERDICT: pass",
+                         "usage": {"input_tokens": 10, "cache_read_input_tokens": 500,
+                                   "cache_creation_input_tokens": 20, "output_tokens": 3}}]
+        run = self.engine(self.proba(), "Dry-Verdict: pass").walk()
+        step = [s for s in run["steps"] if s["id"] == "review"][0]
+        self.assertEqual(step["outputs"]["tokens"],
+                         {"input": 530, "output": 3, "cacheRead": 500, "cacheWrite": 20})
+        self.assertEqual(run["tokensUsed"], {"input": 530, "output": 3})
 
     def test_fail_path_repeats_once(self):
         self.answers = [{"result": "VERDICT: fail"}, {"result": "VERDICT: fail"}]
@@ -790,6 +803,223 @@ class AgentOutputTest(Base):
         eng = self.engine(wf)
         eng.run["baseSha"] = "abc"
         self.assertEqual(eng.walk()["end"], "ok")
+
+
+class ReviewWorktreeOrca(RecordingOrca):
+    """Orca whose `worktree rm` removes the git worktree, like the real server."""
+
+    def __init__(self, repo, rm_ok=True):
+        super().__init__()
+        self.repo, self.rm_ok = repo, rm_ok
+
+    def call(self, *args, timeout=120):
+        self.calls.append(args)
+        if args[:2] == ("worktree", "rm"):
+            if not self.rm_ok:
+                return None
+            path = args[args.index("--worktree") + 1][len("path:"):]
+            git(self.repo, "worktree", "remove", "--force", path)
+        return {"ok": True}
+
+    def removals(self):
+        return [c for c in self.calls if c[:2] == ("worktree", "rm")]
+
+
+# An `orca` CLI whose `worktree rm` removes the worktree and, like the real daemon (probed on the
+# server 2026-11-28), kills the whole session of the engine's terminal.
+FAKE_ORCA = """#!%(python)s
+import json, os, signal, subprocess, sys
+if sys.argv[1:3] == ["worktree", "rm"]:
+    path = sys.argv[sys.argv.index("--worktree") + 1][len("path:"):]
+    subprocess.run(["git", "worktree", "remove", "--force", path], cwd=%(repo)r, check=True)
+    try:
+        os.killpg(int(os.environ["FAKE_TERMINAL_PGID"]), signal.SIGKILL)
+    except ProcessLookupError:
+        pass  # the terminal's processes have already ended
+print(json.dumps({"ok": True}))
+"""
+
+
+class ReviewWorktreeTest(Base):
+    """HOM-709: a finished review run leaves no worktree on the Orca server."""
+
+    WRITE_REVIEW = 'echo "VERDICT: pass" > "$(git rev-parse --git-dir)/orca-review.md"'
+
+    def run_engine(self, name, command=WRITE_REVIEW, answer=None):
+        """An engine whose run has its own Orca-made worktree, one agent step and one check."""
+        self.answers = [answer or {"result": "VERDICT: pass"}]
+        wf = graph([START, {"id": "review", "type": "agent", "model": "haiku", "prompt": "x"},
+                    {"id": "save", "type": "check", "command": command}, OK, FAILED],
+                   [{"from": "start", "to": "review"}, {"from": "review.done", "to": "save"},
+                    {"from": "review.failed", "to": "failed"}, {"from": "save.pass", "to": "ok"},
+                    {"from": "save.fail", "to": "failed"}], name=name)
+        eng = self.engine(wf)
+        path = os.path.join(self.tmp.name, "wt-" + eng.run["id"])
+        git(self.repo, "worktree", "add", "-q", "--detach", path)
+        eng.run["worktree"] = path
+        eng.run["orca"]["worktree"] = True
+        eng.orca = ReviewWorktreeOrca(self.repo)
+        silnik.save(eng.run)
+        return eng
+
+    def test_finished_review_run_removes_worktree_and_keeps_results(self):
+        # HOM-709 A1: done, failed or cancelled -> `orca worktree rm`; record and results stay.
+        cases = [("pr-review", "done", self.WRITE_REVIEW, None),
+                 ("pr-review-b", "failed", self.WRITE_REVIEW.replace(".md", "-b.md") + "; false",
+                  None),
+                 ("pr-review", "cancelled", self.WRITE_REVIEW, None)]
+        for name, status, command, answer in cases:
+            with self.subTest(status):
+                eng = self.run_engine(name, command, answer)
+                path = eng.run["worktree"]
+                if status == "cancelled":
+                    with open(silnik.cancel_path(eng.run["id"]), "w") as f:
+                        f.write("{}")
+                run = eng.walk()
+                self.assertEqual(run["status"], status)
+                self.assertEqual(eng.orca.removals(),
+                                 [("worktree", "rm", "--worktree", "path:" + path, "--force")])
+                self.assertFalse(os.path.exists(path))
+                saved = silnik.load_run(run["id"])
+                self.assertEqual(saved["status"], status)
+                self.assertTrue(saved["orca"]["worktreeRemoved"])
+                if status == "cancelled":
+                    continue  # stopped before its first step: no result files
+                kept = os.path.join(silnik.RUNS_DIR, run["id"] + ".files")
+                result = saved["steps"][0]["outputs"]["resultFile"]
+                self.assertEqual(os.path.dirname(result), kept)
+                self.assertEqual(saved["graphState"]["outputs"]["review"]["resultFile"], result)
+                with open(result, encoding="utf-8") as f:
+                    self.assertIn("VERDICT: pass", f.read())
+                review = "orca-review-b.md" if name.endswith("-b") else "orca-review.md"
+                with open(os.path.join(kept, review), encoding="utf-8") as f:
+                    self.assertEqual(f.read(), "VERDICT: pass\n")
+
+    def test_repo_changing_runs_keep_their_worktree(self):
+        # HOM-709 A2: `homelab-pr` and `host-op` change the repo; their worktree stays.
+        for name in ("homelab-pr", "host-op"):
+            with self.subTest(name):
+                eng = self.run_engine(name)
+                run = eng.walk()
+                self.assertEqual(run["status"], "done")
+                self.assertEqual(eng.orca.removals(), [])
+                self.assertTrue(os.path.isdir(run["worktree"]))
+
+
+    def finished_without_cleanup(self, name="pr-review"):
+        """A run that ended before HOM-709: finished in the registry, its worktree still there."""
+        eng = self.run_engine(name)
+        eng.run.update(status="done", finishedAt=silnik.now())
+        silnik.save(eng.run)
+        return eng
+
+    def test_here_run_keeps_the_checkout(self):
+        # `--here`: the directory is the caller's checkout, not a worktree Orca made.
+        eng = self.run_engine("pr-review")
+        eng.run["orca"].pop("worktree")
+        silnik.save(eng.run)
+        self.assertEqual(eng.walk()["status"], "done")
+        self.assertEqual(eng.orca.removals(), [])
+        self.assertTrue(os.path.isdir(eng.run["worktree"]))
+
+    def test_symlinked_review_file_is_not_copied(self):
+        secret = os.path.join(self.tmp.name, "secret")
+        with open(secret, "w") as f:
+            f.write("token")
+        eng = self.run_engine("pr-review",
+                              'ln -s %s "$(git rev-parse --git-dir)/orca-review.md"' % secret)
+        run = eng.walk()
+        kept = os.path.join(silnik.RUNS_DIR, run["id"] + ".files")
+        self.assertFalse(os.path.exists(os.path.join(kept, "orca-review.md")))
+
+    def test_failed_copy_keeps_the_worktree(self):
+        eng = self.run_engine("pr-review")
+        with open(os.path.join(silnik.RUNS_DIR, eng.run["id"] + ".files"), "w") as f:
+            f.write("a file where the directory should be")
+        run = eng.walk()
+        self.assertEqual(run["status"], "done")
+        self.assertEqual(eng.orca.removals(), [])
+        self.assertTrue(os.path.isdir(run["worktree"]))
+
+    def test_engine_in_removed_terminal_still_records_removal(self):
+        # HOM-722 A1: the engine runs in a terminal of its own worktree and `orca worktree rm`
+        # kills that terminal's whole session; the record must still say the worktree is gone.
+        eng = self.run_engine("pr-review")
+        path = eng.run["worktree"]
+        eng.run["workflowFile"] = os.path.join(self.tmp.name, "wf.json")  # JSON is valid YAML
+        with open(eng.run["workflowFile"], "w") as f:
+            json.dump(graph([START, {"id": "save", "type": "check", "command": self.WRITE_REVIEW},
+                             OK, FAILED],
+                            [{"from": "start", "to": "save"}, {"from": "save.pass", "to": "ok"},
+                             {"from": "save.fail", "to": "failed"}], name="pr-review"), f)
+        silnik.save(eng.run)
+        fake = os.path.join(self.tmp.name, "orca")
+        with open(fake, "w") as f:
+            f.write(FAKE_ORCA % {"python": sys.executable, "repo": self.repo})
+        os.chmod(fake, 0o755)
+        env = dict(os.environ, ORCA_BIN=fake, ORCA_RUNS_DIR=silnik.RUNS_DIR,
+                   ORCA_TERMINAL_HANDLE="term_engine")
+        env.pop("ORCA_ENGINE_LOCAL")
+        env.pop("ORCA_ENVIRONMENT", None)
+        # The terminal: a session of its own, whose id the fake `worktree rm` kills.
+        subprocess.run(["sh", "-c", 'FAKE_TERMINAL_PGID=$$ exec "$0" "$1" resume "$2"',
+                        sys.executable, os.path.join(HERE, "przebieg"), eng.run["id"]],
+                       env=env, start_new_session=True, capture_output=True, timeout=60)
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            saved = silnik.load_run(eng.run["id"])
+            if "worktreeRemoved" in saved["orca"]:
+                break
+            time.sleep(0.1)
+        self.assertEqual(saved["status"], "done")
+        self.assertFalse(os.path.exists(path))
+        self.assertIs(saved["orca"].get("worktreeRemoved"), True)
+
+    def test_failed_removal_is_recorded(self):
+        eng = self.run_engine("pr-review")
+        eng.orca = ReviewWorktreeOrca(self.repo, rm_ok=False)
+        run = eng.walk()
+        self.assertEqual(run["status"], "done")
+        self.assertEqual(len(eng.orca.removals()), 1)
+        self.assertFalse(silnik.load_run(run["id"])["orca"]["worktreeRemoved"])
+
+    def test_waiting_run_keeps_the_worktree(self):
+        eng = self.run_engine("pr-review")
+        eng.run["status"] = "waiting"
+        self.assertIsNone(silnik.cleanup_review_worktree(eng.run, eng.orca))
+        self.assertEqual(eng.orca.removals(), [])
+
+    def test_cancel_without_engine_removes_worktree(self):
+        eng = self.run_engine("pr-review-b")
+        self.assertEqual(silnik.cancel_run(eng.run["id"], "stop", eng.orca), "stopped")
+        self.assertEqual(len(eng.orca.removals()), 1)
+        self.assertFalse(os.path.exists(eng.run["worktree"]))
+
+    def test_sprzataj_lists_then_removes_only_finished_reviews(self):
+        old = self.finished_without_cleanup()
+        keep = self.finished_without_cleanup("homelab-pr")
+        busy = self.run_engine("pr-review")
+        orca = ReviewWorktreeOrca(self.repo)
+        przebieg = load_cli("przebieg")
+        real = silnik.Orca
+        silnik.Orca = lambda: orca
+        try:
+            self.assertEqual(przebieg.main(["sprzataj", "--proba"]), 0)
+            self.assertEqual(orca.removals(), [])
+            self.assertEqual(przebieg.main(["sprzataj"]), 0)
+        finally:
+            silnik.Orca = real
+        self.assertEqual([c[3] for c in orca.removals()], ["path:" + old.run["worktree"]])
+        self.assertTrue(os.path.isdir(keep.run["worktree"]))
+        self.assertTrue(os.path.isdir(busy.run["worktree"]))
+
+    def test_sprzataj_skips_a_run_whose_engine_holds_the_lock(self):
+        import fcntl
+        eng = self.finished_without_cleanup()
+        with open(silnik.run_path(eng.run["id"]) + ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(silnik.cleanup_finished_reviews(eng.orca), [])
+        self.assertEqual(eng.orca.removals(), [])
 
 
 class RegistryTest(Base):

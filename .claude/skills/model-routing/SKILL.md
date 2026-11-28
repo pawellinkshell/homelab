@@ -37,7 +37,7 @@ Never save tokens by skipping a Cezar review, CI, or a check before a root chang
 
 ## Step type → model → effort (HOM-575)
 
-Pick the row by what the step does, not by who runs it. Effort is `medium` everywhere today (owner 2026-11-12: CT 103 `effortLevel`, Cezar `CLAUDE_CODE_EFFORT_LEVEL`; Cezar 0.18 has no per-step effort), so the column records the target (`CLI default` = `claude -p` in a CT 101 service without an effort setting, not Cezar's `medium`); `low` is not used until the measurement below shows no loss. `pr-review` and class C work stay on Opus (out of HOM-575 scope).
+Pick the row by what the step does, not by who runs it. Effort is `medium` everywhere today (owner 2026-11-12; since HOM-718 the shared managed file `deploy/claude-code/managed-settings.d/10-wspolne.json` forces it on CT 103, CT 104 and the laptop, so `/effort` and `--effort` do nothing; Cezar 0.18 has no per-step effort), so the column records the target (`CLI default` = `claude -p` in a CT 101 service without an effort setting, not Cezar's `medium`); `low` is not used until the measurement below shows no loss. `pr-review` and class C work stay on Opus (out of HOM-575 scope).
 
 | Step type | Model | Effort | Where it is set (state 2026-11-25) |
 | -- | -- | -- | -- |

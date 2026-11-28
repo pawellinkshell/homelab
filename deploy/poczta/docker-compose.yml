@@ -158,7 +158,7 @@ services:
     restart: unless-stopped
 
   webmail:
-    image: roundcube/roundcubemail:1.7.6-fpm-alpine@sha256:a3678dcee5f90b97ecd915041ab14a404a4884fe23ef116f1b2cc09f0daedf96
+    image: roundcube/roundcubemail:1.7.6-fpm-alpine@sha256:5548378b4d4863ed85346c21976ceedf8941e5133fcc85013838897b84fa870f
     container_name: poczta-webmail
     depends_on:
       - dovecot

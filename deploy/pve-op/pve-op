@@ -2,7 +2,7 @@
 """pve-op — closed list of root operations on `pve` for agents (HOM-82).
 
 Called over SSH with a forced command (key of the `pve-agent` account):
-    command="sudo -n /usr/local/sbin/pve-op --ssh",from="192.168.51.15,192.168.51.16",restrict
+    command="sudo -n /usr/local/sbin/pve-op --ssh",from="192.168.51.15,192.168.51.16,192.168.51.28",restrict
 The requested operation comes from SSH_ORIGINAL_COMMAND (sudoers env_keep).
 The owner can run it locally as root: pve-op <op> <args...>
 
@@ -81,8 +81,9 @@ LOCK_FILE = "/run/pve-op.lock"
 LOCK_WAIT_S = 90
 LOCK_POLL_S = 0.5
 
-# Callers allowed over SSH (CT 103 claude, CT 104 cezar). authorized_keys from= is the main check.
-SSH_CALLERS = {"192.168.51.15", "192.168.51.16"}
+# Callers allowed over SSH (CT 103 claude, CT 104 cezar, owner laptop WSL `pawel` HOM-714).
+# authorized_keys from= is the main check.
+SSH_CALLERS = {"192.168.51.15", "192.168.51.16", "192.168.51.28"}
 CHILD_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
 
 # --- deny list (code, not policy) -----------------------------------------------------------

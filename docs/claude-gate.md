@@ -16,6 +16,8 @@ Kod i instalacja: [`deploy/claude-gate`](https://github.com/pawellinkshell/homel
 
 Pas 2 i pas 3 używają osobnych kluczy SSH. Na hoście każdy klucz ma wymuszone polecenie `claude-gate-check`, więc pasa nie da się wybrać inaczej niż kluczem. Reguła `ask` w CT 103 dotyczy `ssh pve-ask`, `ssh asus-ask` i każdej innej formy połączenia z hostami (adres IP, opcje `ssh`, `scp`, `rsync`, `sftp`).
 
+Od 28.11 te same pasy ma laptop właściciela w WSL ([HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)): własne klucze `claude@laptop-wsl-hosts` i `-hosts-ask` z `from="192.168.51.28"` (CT 103: `from="192.168.51.15"`), te same wymuszone polecenia, ten sam przełącznik i te same ustawienia zarządzane. Wpisy są na `pve`; na ASUS-ie ich nie ma. Codex na laptopie ma zostać przy pasie 1 ([`deploy/codex`](https://github.com/pawellinkshell/homelab/tree/main/deploy/codex)). Lista wywołujących na kafelku nazywa tylko CT 103 i CT 104, więc wywołania z laptopa pokazują sam adres.
+
 ## Jak bramka ocenia polecenie (pas 2)
 
 Kolejność jest stała. Pierwsza warstwa, która zatrzyma polecenie, kończy ocenę.

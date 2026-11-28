@@ -5,7 +5,8 @@ Writes one flat JSON (strings only, for Homepage customapi) with:
   - 5-hour and weekly limit (% used, reset time) and extra usage credits, from the same
     endpoint `/usage` in Claude Code uses, with the login token of the `claude` account;
   - tokens today / last 7 days of Claude Code sessions in CT 103 (local transcripts);
-  - tokens and cost today / last 7 days of Cezar runs in CT 104 (cezar-api GET /runs);
+  - tokens and cost today / last 7 days of agent runs in CT 104, both engines: Cezar
+    (cezar-api GET /runs) and Orca (registry, `scripts/orca/rejestr.py`, HOM-727);
   - tokens and cost today / last 7 days of the `claude -p` services in CT 101 (HOM-348): Paperless
     terminy and OCR, mail odsiew and hotels, voice questions; each appends a JSONL line to
     claude-koszty.jsonl in its state dir, read here with `ssh docker cat`;
@@ -35,6 +36,9 @@ HOME = os.path.expanduser("~")
 CREDENTIALS = os.environ.get("CU_CREDENTIALS", os.path.join(HOME, ".claude/.credentials.json"))
 PROJECTS = os.environ.get("CU_PROJECTS", os.path.join(HOME, ".claude/projects"))
 CEZAR_API = os.environ.get("CU_CEZAR_API", os.path.join(HOME, ".local/bin/cezar-api"))
+# The registry client from the clean origin/main worktree that ct103-zadanie keeps (HOM-418).
+REJESTR = os.environ.get("CU_REJESTR", os.path.join(
+    HOME, "homelab/.claude/worktrees/main-ro/scripts/orca/rejestr.py"))
 SSH_HOST = os.environ.get("CU_SSH_HOST", "docker")
 SERVICE_LOGS = os.environ.get("CU_SERVICE_LOGS", " ".join(
     "/opt/%s/stan/claude-koszty.jsonl" % d for d in ("paperless", "poczta", "pytania"))).split()
@@ -194,20 +198,52 @@ def ask_prompts(now):
     return n_day, n_week
 
 
-def cezar_runs(now):
-    r = subprocess.run([CEZAR_API, "GET", "/runs"], capture_output=True, text=True, timeout=60)
+def run_list(name, cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
     if r.returncode:
-        raise RuntimeError("cezar-api exit %d" % r.returncode)
+        raise RuntimeError("%s exit %d" % (name, r.returncode))
+    return json.loads(r.stdout)
+
+
+def orca_tokens(run):
+    """Tokens of an Orca run in the CT 103 convention (cache reads left out); a run whose steps
+    have no token split (before HOM-727) counts with its totals."""
+    steps = [s.get("outputs") or {} for s in run.get("steps") or []]
+    agent = [o for o in steps if o.get("runner")]
+    if agent and all("tokens" in o for o in agent):
+        used, read = [o["tokens"] for o in agent], "cacheRead"
+    else:
+        used, read = [run.get("tokensUsed") or {}], None
+    return sum(int(t.get("input") or 0) - int(t.get(read) or 0) + int(t.get("output") or 0)
+               for t in used)
+
+
+def ct104_runs(now):
+    """([tokens, cost] today, [tokens, cost] 7 days, [engines that did not answer]) of the agent
+    runs in CT 104; RuntimeError when neither engine answers."""
+    sources = (("Cezara", "cezar-api", [CEZAR_API, "GET", "/runs"],
+                lambda run: int(run.get("tokensUsed") or 0)),
+               ("Orca", "orca-rejestr",
+                [sys.executable, REJESTR, "runs", "--json", "--limit", "100000"], orca_tokens))
     today, week = now.date(), now - dt.timedelta(days=7)
-    day, wk = [0, 0.0], [0, 0.0]
-    for run in json.loads(r.stdout):
-        t = dt.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00")).astimezone(TZ)
-        if t < week:
+    day, wk, missing = [0, 0.0], [0, 0.0], []
+    for engine, name, cmd, count in sources:
+        try:
+            runs = run_list(name, cmd)
+        except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:
+            print("%s: %s" % (name, e), file=sys.stderr)
+            missing.append(engine)
             continue
-        for acc in ([day, wk] if t.date() == today else [wk]):
-            acc[0] += int(run.get("tokensUsed") or 0)
-            acc[1] += float(run.get("costUsd") or 0)
-    return day, wk
+        for run in runs:
+            t = dt.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00")).astimezone(TZ)
+            if t < week:
+                continue
+            for acc in ([day, wk] if t.date() == today else [wk]):
+                acc[0] += count(run)
+                acc[1] += float(run.get("costUsd") or 0)
+    if len(missing) == len(sources):
+        raise RuntimeError("no run source answers")
+    return day, wk, missing
 
 
 def service_lines():
@@ -280,11 +316,12 @@ def summary(now):
         print("ask prompts: %s" % type(e).__name__, file=sys.stderr)
         out["klikniecia"] = NO_DATA
     try:
-        d, w = cezar_runs(now)
+        d, w, missing = ct104_runs(now)
         out["cezar_ct104"] = "dziś %s, %s USD · 7 dni %s, %s USD" % (
-            tokens(d[0]), pl_num(d[1], 2), tokens(w[0]), pl_num(w[1], 2))
+            tokens(d[0]), pl_num(d[1], 2), tokens(w[0]), pl_num(w[1], 2)) + "".join(
+            " · bez %s" % engine for engine in missing)
     except Exception as e:  # noqa: BLE001
-        print("cezar-api: %s" % type(e).__name__, file=sys.stderr)
+        print("CT 104 runs: %s" % type(e).__name__, file=sys.stderr)
         out["cezar_ct104"] = NO_DATA
     try:
         d, w = service_usage(now, service_lines())

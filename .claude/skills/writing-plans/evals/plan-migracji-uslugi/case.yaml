@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: plan-migracji-uslugi
+expected_outcome: |
+  A plan for the Linear issue, detail in a collapsible Agent notes block, owner steps first, every deploy/ side duty, deploy + rollback + verify command.

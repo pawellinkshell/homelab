@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: nowy-ct-statyczny-ip
+expected_outcome: |
+  A new CT gets a free static IP chosen by the repo rule, a router reservation ask, map entry, tile and LXC_TILES, backup and OS updates, host steps through the lanes.

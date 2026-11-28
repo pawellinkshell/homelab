@@ -214,6 +214,49 @@ class ProcessTest(unittest.TestCase):
         self.merge_to_main()
         self.assertEqual(self.scan()["synced"], "dirty")
 
+    def commit_file(self, repo, text):
+        with open(os.path.join(repo, "f"), "w") as f:
+            f.write(text)
+        git("add", "f", cwd=repo)
+        git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", text, cwd=repo)
+
+    def test_main_moved_without_files_is_repaired(self):
+        # HOM-720: given `main` checked out here, when a worktree session moves the ref with
+        # `git update-ref refs/heads/main origin/main`, then the scan brings the files back.
+        git("checkout", "-q", "main", cwd=self.repo)
+        self.commit_file(self.repo, "old")
+        git("push", "-q", "origin", "HEAD:main", cwd=self.repo)
+        self.prs("MERGEABLE")
+        self.scan()
+        other = os.path.join(self.tmp, "other-new")
+        git("clone", "-q", self.origin, other, cwd=self.tmp)
+        self.commit_file(other, "new")
+        git("push", "-q", "origin", "HEAD:main", cwd=other)
+        git("fetch", "-q", "origin", "main", cwd=self.repo)
+        git("update-ref", "refs/heads/main", "origin/main", cwd=self.repo)
+        st = self.scan()
+        self.assertEqual(st["synced"], "repaired")
+        with open(os.path.join(self.repo, "f")) as f:
+            self.assertEqual(f.read(), "new")
+        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=self.repo,
+                                capture_output=True, text=True)
+        self.assertEqual(status.stdout, "")
+
+    def test_main_checkout_behind_alerts_the_session(self):
+        # HOM-720: given a checkout on main that cannot be repaired, when main moves on, then a session
+        # working there is told once.
+        git("checkout", "-q", "main", cwd=self.repo)
+        self.prs("MERGEABLE")
+        self.scan()
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("x")
+        git("add", "f", cwd=self.repo)
+        self.merge_to_main()
+        self.assertEqual(self.scan()["synced"], "dirty")
+        note = self.hook()
+        self.assertIn("is behind origin/main", note)
+        self.assertIsNone(self.hook())
+
     def test_main_branch_cezar_and_bad_input(self):
         git("checkout", "-q", "main", cwd=self.repo)
         self.prs("CONFLICTING", branch="main")

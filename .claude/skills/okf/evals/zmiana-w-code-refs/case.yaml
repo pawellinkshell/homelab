@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: zmiana-w-code-refs
+expected_outcome: |
+  custom.css accent for Zdrowie becomes violet, the homepage-layout card is updated in the same commit (fact + generated.at, by claude-code/homelab), commit in English with HOM-903.

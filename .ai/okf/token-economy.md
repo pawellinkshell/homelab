@@ -2,9 +2,9 @@
 type: Policy
 description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 domain: agent-factory
-code_refs: [.claude/settings.json, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff]
-docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T02:59:40Z}
+code_refs: [.claude/settings.json, deploy/claude-code/managed-settings.d/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff]
+docs: [deploy/claude-code/README.md, docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
+generated: {by: claude-code/homelab, at: 2026-11-28T12:10:47Z}
 stale_after: "2027-02-11"
 ---
 # Models, effort, context and cache
@@ -12,7 +12,8 @@ stale_after: "2027-02-11"
 Related: [limit-guard](limit-guard.md) (5-hour and weekly limit guards, cache guard, progress file), [ai-capacity](ai-capacity.md) (nadzorca, pace, budget, parallel sessions, resource brake), [task-cost](task-cost.md) (cost per task, where to measure), [agent-hooks](agent-hooks.md) (session hooks, plugins, OKF MCP).
 
 ## Facts
-- Default now (owner 2026-11-12): Opus 5.5, effort medium, everywhere. CT 103 `~/.claude/settings.json`: `model: opus`, `effortLevel: medium`, `autoCompactWindow: 200000`. Cezar: `CLAUDE_CODE_EFFORT_LEVEL=medium` in `cezar.service`, model pinned per run/step (HOM-178).
+- Default now (owner 2026-11-12): Opus 5.5, effort medium, everywhere. CT 103 `~/.claude/settings.json`: `model: opus`, `effortLevel: medium`. Cezar: `CLAUDE_CODE_EFFORT_LEVEL=medium` in `cezar.service`, model pinned per run/step (HOM-178).
+- Shared global settings (HOM-718, owner 2026-11-28): `deploy/claude-code/managed-settings.d/10-wspolne.json`, installed on CT 103, CT 104 and the laptop as `/etc/claude-code/managed-settings.d/10-wspolne.json`, beats user and project settings: effort `medium` (`/effort` and `--effort` do nothing on any instance; more needs a file change), `autoCompactWindow: 200000`, `BASH_MAX_OUTPUT_LENGTH=15000`, `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=12000` (new on CT 104), empty `attribution`, claude.ai skill sync and six built-in skills off, connectors Gmail, Drive and Claude Docs denied (Linear stays). No `model` key. `claudeMd` (HOM-735) holds the owner's rules for all three instances (session status line `Exit yes|no`, exempt: headless and fixed-format output); a new owner rule goes there (key added after the 2026-11-28 install: in force on an instance only after the file is reinstalled there). Install, rollback, drift check: `deploy/claude-code/README.md`. In force on an instance once installed there; installed on all three 2026-11-28 (CT 103 `/context` 24.2k before and after, skills 1.9k → 1.7k; CT 104 15.9k after, no before value). Laptop proof of the drop-in (2.1.332, `claude -p`, Sonnet 5.5, user settings excluded, 2026-11-28): first request 43,030 → 38,870 input tokens, window 1M → 200k, env visible in Bash, three connectors blocked, Linear and project `okf` stay; `init`, `keybindings-help` and synced skills were absent without the file too, so not shown. A managed `model` does not beat `--model` (it is only the default without the flag).
 - Step-type routing (HOM-575, 2026-11-25): skill `model-routing` table „step type → model → effort”; mechanical steps (CI lint fixes, deploy with written steps, Linear, OKF fixes, document fields) on Sonnet, plan/debug/implement/review on Opus. Effort stays medium (no per-step effort in Cezar 0.18). Before/after per step type on HOM-574 data in HOM-616; a step type that gets worse goes back up and the row records why.
 - Per-session tokens, cost and tool steps of CT 103 sessions: Langfuse traces (card [langfuse](langfuse.md), HOM-519).
 - An unpinned model drifts: on 2026-11-10 the default became Fable 5.2 (2.5× Opus price). Always pass a model.
