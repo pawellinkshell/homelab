@@ -176,6 +176,13 @@ class BodyLinesTests(unittest.TestCase):
         self.assertTrue(self.found(self.CEZAR, "Eval: nie dotyczy: x"))
         self.assertEqual(self.found(self.CEZAR, "Eval: nie dotyczy: x, agent-eval-rfc po merge'u"), [])
 
+    def test_rfc_paths_equal_matrix_row(self):
+        import json
+        with open(os.path.join(cf.ROOT, ".ai", "verifiability-matrix.json"), encoding="utf-8") as f:
+            row = next(t for t in json.load(f)["types"] if t["id"] == "model-prompt")
+        rule = next(r for r in cf.rules()["pr"]["linie"] if r.get("wymaga") == "agent-eval-rfc")
+        self.assertEqual(rule["sciezki"], row["paths"])
+
     def test_findings_never_quote_author_text(self):
         out = self.found(self.ORCA, "Eval: redakcyjna")
         self.assertNotIn("Eval: redakcyjna", "".join(out))

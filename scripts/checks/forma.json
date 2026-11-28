@@ -14,6 +14,26 @@
     "sekcje": ["Zmiany", "Weryfikacja"],
     "klasa": "^Klasa:\\s*([ABC])\\s*$",
     "wip": "(?i)(?:^|[^0-9a-z])wip(?:[^0-9a-z]|$)",
-    "max_tytul": 120
+    "max_tytul": 120,
+    "linie": [
+      {
+        "_opis": "HOM-732 A2: a change under deploy/ other than .md says how it is deployed, or why not.",
+        "linia": "Wdrożenie",
+        "sciezki": ["deploy/*"],
+        "bez": ["*.md"]
+      },
+      {
+        "_opis": "HOM-732 A3: a Cezar or Orca workflow or the model choice quotes an eval run, or gives `redakcyjna: <powód>` / `nie dotyczy: <powód>`.",
+        "linia": "Eval",
+        "sciezki": [".ai/cezar/workflows/*", ".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md"],
+        "bez_powodu": ["redakcyjna", "nie dotyczy"]
+      },
+      {
+        "_opis": "HOM-732, matrix row model-prompt (Clean Agent M9): these paths also name the agent-eval-rfc run; keep the paths equal to that row of .ai/verifiability-matrix.json.",
+        "linia": "Eval",
+        "sciezki": [".ai/cezar/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md"],
+        "wymaga": "agent-eval-rfc"
+      }
+    ]
   }
 }
