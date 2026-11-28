@@ -17,6 +17,7 @@ Jak tworzyć i utrzymywać skille agentów (Claude Code, Codex i inne narzędzia
 | `analysis/synthesis.json` | te same dane w JSON (źródła, okresy, reguły, przegląd, propozycja) |
 | `analysis/synthesis-v1.md` | poprzednia wersja syntezy (2026-11-28), dla porównania |
 | `analysis/playground-2026-11-29.html` | playground z sesji: oś czasu, reguły do przyjęcia lub odrzucenia, propozycja wdrożenia; otwórz w przeglądarce |
+| [analysis/debata-2026-11-29/](analysis/debata-2026-11-29/README.md) | debata Opus ↔ Fable: obalone tezy, 15 ustaleń, blok `claudeMd`, werdykt |
 | [conclusions/reguly.md](conclusions/reguly.md) | 26 reguł-kandydatów R01–R26 z uzasadnieniem, pewnością i stanem w repo |
 | [decisions/README.md](decisions/README.md) | przyjęte i odrzucone reguły |
 
@@ -24,7 +25,7 @@ Jak tworzyć i utrzymywać skille agentów (Claude Code, Codex i inne narzędzia
 
 - Zalecenia przeszły od „skill to folder ładowany etapami” (koniec 2025) do „mało skilli, każdy sprawdzony testem z nim i bez niego; usuń, co nic nie zmienia; reguły, które muszą zawsze obowiązywać, wymuszaj hakami i checkami” (jesień 2026).
 - Google DeepMind (2026-07-14) robi tak samo: ewaluacja obok każdego skilla, zmiana wchodzi tylko, gdy poprawia wynik; wycofany skill zostawia ewaluację.
-- W repo brakuje głównie porównań z/bez skilla i pomiaru, czy skille są używane.
+- W repo brakuje głównie pomiaru, czy skille są używane, i zapisanych wyników porównań z/bez skilla. Narzędzie do porównań już jest (`.claude/evals/ab.py`, HOM-670); synteza v2.1 tego nie zauważyła, poprawka w debacie.
 - Najlepszy nasz skill: `kryterium-test-najpierw` (9/10); najsłabszy: `model-routing` (5/10).
 
 ## Luki

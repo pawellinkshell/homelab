@@ -2,6 +2,8 @@
 
 Wygenerowane z `analysis/synthesis.json` (wersja 2.1, 2026-11-29). To kandydaci na reguły; które przyjęliśmy, zapisuje `decisions/`.
 
+**Korekta po debacie (2026-11-29, `analysis/debata-2026-11-29/`):** R18 i R19 to „częściowo”, nie „brak”: `.claude/evals/ab.py` (HOM-670) już porównuje warianty z/bez skilla. Evals ma 6 skilli, nie 4.
+
 Pewność: `high`/`medium`/`low`. „Stan w repo” na bazie `0b3a4a8`.
 
 ## R01. Frontmatter zgodny ze specyfikacją: name 1–64 znaki, małe litery, cyfry, myślniki, równy nazwie folderu; description 1–1024 znaki; plik dokładnie SKILL.md; dodatkowe klucze tylko tam, gdzie powierzchnia je przyjmuje.
