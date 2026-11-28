@@ -276,7 +276,7 @@ Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Wri
 
 Wdrożenie zmian HOM-660 po merge'u: `ssh pve-op deploy cezar` (nowy `cezar-repo-sync` i `/etc/apt/apt.conf.d/53cezar-gh`), potem `ssh pve-op run-unit 104 cezar-repo-sync.service` albo do 5 min czekania: timer instaluje `gate.py` i `/etc/codex/*.toml`. Sprawdzenie jako `dev`: `ls -l /etc/codex/` (dwa pliki root 644) i `python3 /usr/local/lib/jev-gate/gate.py --check --no-jev 'cat ~/.codex/auth.json'` → `deny`, warstwa `rule`.
 
-Wdrożenie HOM-718 po merge'u: `ssh pve-op deploy cezar` (nowy `cezar-repo-sync`), do 5 minut timer instaluje plik wspólny. Sprawdzenie: `ssh pve-op diag 104 sums`; w CT 104 jako `dev` w `~/homelab`: `scripts/agent/stanowisko-check`; w logu bramki (niżej) przebieg po zmianie ma nowe decyzje, czyli hook nadal działa. Limit odczytu pliku 12 000 tokenów jest w CT 104 nowy, więc obejrzyj najbliższy przebieg `pr-review`.
+Wdrożenie HOM-718 po merge'u: `ssh pve-op deploy cezar` (nowy `cezar-repo-sync`), do 5 minut timer instaluje plik wspólny. Sprawdzenie: `ssh pve-op diag 104 sums`; w CT 104 jako `dev` w `~/homelab`: `scripts/agent/stanowisko-check` (`OK`; wymaga tam tylko `claude`, `git`, `node` i plików ustawień); w logu bramki (niżej) przebieg po zmianie ma nowe decyzje, czyli hook nadal działa. Limit odczytu pliku 12 000 tokenów jest w CT 104 nowy, więc obejrzyj najbliższy przebieg `pr-review`.
 
 Ręczne sprawdzenie polecenia (bez hooka), jako `dev`:
 

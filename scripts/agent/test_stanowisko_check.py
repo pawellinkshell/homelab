@@ -19,7 +19,7 @@ SHARED = '{"autoCompactWindow": 200000}\n'
 SHARED_REL = "deploy/claude-code/managed-settings.d/10-wspolne.json"
 SHARED_ETC = "claude-code/managed-settings.d/10-wspolne.json"
 PLUGINS = ("playground@claude-plugins-official", "pyright-lsp@claude-plugins-official")
-CT104_TOOLS = ("claude", "git", "okf", "node", "pyright")
+CT104_TOOLS = ("claude", "git", "node")
 NODE_UPDATE = "NODE_MAJOR=22   # line\nOKF_VERSION=v0.9.0\n"
 
 TOOLS = {
@@ -86,6 +86,7 @@ class Workstation:
             for name in set(TOOLS) - set(CT104_TOOLS) - {"codex"}:
                 (self.bin / name).unlink()
             self.tool("node", "v24.1.0")
+            (self.home / ".local/bin/okf").unlink()
             for _, _, key in ALIASES.values():
                 (self.home / ".ssh" / key).unlink(missing_ok=True)
             self.aliases = {}
@@ -161,9 +162,47 @@ class StanowiskoCheckTest(unittest.TestCase):
                 r = self.station(role).run()
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 self.assertNotIn("DIFF ", r.stdout)
-                for name in ("claude", "okf", "node", "pyright"):
+                for name in ("claude", "node") if role == "ct104" else ("claude", "okf", "node", "pyright"):
                     version = "v24.1.0" if (role, name) == ("ct104", "node") else TOOLS[name]
                     self.assertIn("tool %s: %s" % (name, version), r.stdout.splitlines())
+
+    def test_ct104_needs_no_okf_pyright_or_plugins(self):
+        # HOM-723 A1
+        w = self.station("ct104")
+        for path in (w.bin / "okf", w.home / ".local/bin/okf", w.bin / "pyright"):
+            path.unlink(missing_ok=True)
+        shutil.rmtree(w.home / ".claude")
+        r = w.run()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("DIFF ", r.stdout)
+
+    def test_claude_in_npm_global_bin_is_found(self):
+        # HOM-723 A2: CT 104 installs Claude Code there and `su - dev` has no such PATH entry
+        w = self.station("ct104")
+        (w.bin / "claude").unlink()
+        w.tool("claude", TOOLS["claude"], w.home / ".npm-global/bin")
+        r = w.run()
+        self.assertNotIn("DIFF claude", r.stdout)
+        self.assertIn("tool claude: %s" % TOOLS["claude"], r.stdout.splitlines())
+
+    def test_workstation_without_okf_pyright_or_plugin_exits_one(self):
+        # HOM-723 A3
+        for role in ("wsl", "ct103"):
+            with self.subTest(role=role, drift="pyright"):
+                w = self.station(role)
+                (w.bin / "pyright").unlink()
+                self.assert_difference(w, "pyright", "not found")
+            with self.subTest(role=role, drift="okf"):
+                w = self.station(role)
+                (w.bin / "okf").unlink()
+                (w.home / ".local/bin/okf").unlink()
+                r = w.run()
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("DIFF okf: tool not found", r.stdout.splitlines())
+            with self.subTest(role=role, drift="plugin"):
+                w = self.station(role)
+                w.plugins(PLUGINS[:1])
+                self.assert_difference(w, PLUGINS[1])
 
     def test_missing_tool_is_named(self):
         w = self.station("ct103")
@@ -231,11 +270,13 @@ class StanowiskoCheckTest(unittest.TestCase):
                 w = self.station(role)
                 (w.etc / base).write_text(MANAGED if role == "ct104" else CEZAR_MANAGED)
                 self.assert_difference(w, base, "differs")
-            for tool in ("claude", "node", "pyright"):
+            for tool in ("claude", "node") if role == "ct104" else ("claude", "node", "pyright"):
                 with self.subTest(role=role, drift="tool", tool=tool):
                     w = self.station(role)
                     (w.bin / tool).unlink()
                     self.assert_difference(w, tool, "not found")
+            if role == "ct104":
+                continue  # HOM-723: CT 104 needs no project plugins
             with self.subTest(role=role, drift="plugin not installed"):
                 w = self.station(role)
                 w.plugins(PLUGINS[:1])
