@@ -19,7 +19,7 @@ SHARED = '{"autoCompactWindow": 200000}\n'
 SHARED_REL = "deploy/claude-code/managed-settings.d/10-wspolne.json"
 SHARED_ETC = "claude-code/managed-settings.d/10-wspolne.json"
 PLUGINS = ("playground@claude-plugins-official", "pyright-lsp@claude-plugins-official")
-CT104_TOOLS = ("claude", "git", "okf", "node", "pyright")
+CT104_TOOLS = ("claude", "git", "node")
 NODE_UPDATE = "NODE_MAJOR=22   # line\nOKF_VERSION=v0.9.0\n"
 
 TOOLS = {
@@ -86,6 +86,7 @@ class Workstation:
             for name in set(TOOLS) - set(CT104_TOOLS) - {"codex"}:
                 (self.bin / name).unlink()
             self.tool("node", "v24.1.0")
+            (self.home / ".local/bin/okf").unlink()
             for _, _, key in ALIASES.values():
                 (self.home / ".ssh" / key).unlink(missing_ok=True)
             self.aliases = {}
@@ -161,7 +162,7 @@ class StanowiskoCheckTest(unittest.TestCase):
                 r = self.station(role).run()
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 self.assertNotIn("DIFF ", r.stdout)
-                for name in ("claude", "okf", "node", "pyright"):
+                for name in ("claude", "node") if role == "ct104" else ("claude", "okf", "node", "pyright"):
                     version = "v24.1.0" if (role, name) == ("ct104", "node") else TOOLS[name]
                     self.assertIn("tool %s: %s" % (name, version), r.stdout.splitlines())
 
@@ -269,11 +270,13 @@ class StanowiskoCheckTest(unittest.TestCase):
                 w = self.station(role)
                 (w.etc / base).write_text(MANAGED if role == "ct104" else CEZAR_MANAGED)
                 self.assert_difference(w, base, "differs")
-            for tool in ("claude", "node", "pyright"):
+            for tool in ("claude", "node") if role == "ct104" else ("claude", "node", "pyright"):
                 with self.subTest(role=role, drift="tool", tool=tool):
                     w = self.station(role)
                     (w.bin / tool).unlink()
                     self.assert_difference(w, tool, "not found")
+            if role == "ct104":
+                continue  # HOM-723: CT 104 needs no project plugins
             with self.subTest(role=role, drift="plugin not installed"):
                 w = self.station(role)
                 w.plugins(PLUGINS[:1])

@@ -2,10 +2,11 @@
 """HOM-714, HOM-718: compare this Claude Code instance with the reference in the repo.
 
 Roles: `ct103` (agent host), `ct104` (Cezar) and `wsl` (owner's laptop, also runs Codex). Prints
-the versions of claude, okf, node and pyright and one `DIFF` line per difference: tools, MCP
-server okf, managed settings (sha256 of the base file of the role and of the shared drop-in)
-and the project plugins on every role; pinned versions, SSH aliases and key files on
-ct103 and wsl; Codex rules on wsl. Offline (`ssh -G` opens no connection), changes nothing.
+the versions of claude, okf, node and pyright it finds and one `DIFF` line per difference:
+tools and managed settings (sha256 of the base file of the role and of the shared drop-in) on
+every role; MCP server okf, project plugins, pinned versions, SSH aliases and key files on
+ct103 and wsl; Codex rules on wsl. CT 104 needs only claude, git and node (HOM-723). Offline
+(`ssh -G` opens no connection), changes nothing.
 Reference files come from the local `origin/main` (no fetch), else from the working tree.
 Exit 0 = matches, 1 = differences, 2 = usage error or unknown workstation. `--quiet` (SessionStart
 hook in `.claude/settings.json`) prints at most one warning line and always exits 0.
@@ -28,7 +29,7 @@ WORKSTATIONS = ("ct103", "wsl")  # interactive stations: SSH lanes, full tool se
 
 TOOLS = ("claude", "git", "gh", "rg", "python3", "jq", "okf", "node", "npm", "pyright")
 TOOLS_ROLE = {"ct103": TOOLS, "wsl": TOOLS + ("codex",),
-              "ct104": ("claude", "git", "okf", "node", "pyright")}
+              "ct104": ("claude", "git", "node")}
 # printed with their version; a version alone is a difference only where node-update pins it
 REPORTED = (("claude", "--version"), ("okf", "version"), ("node", "--version"),
             ("pyright", "--version"))
@@ -85,8 +86,9 @@ def output(cmd, text=True):
 class Check:
     def __init__(self, role, repo, home, etc):
         self.role, self.repo, self.home, self.etc = role, repo, home, etc
-        # cron and non-login shells have no ~/.local/bin
-        self.path = os.pathsep.join([str(home / ".local/bin"), os.environ.get("PATH", "")])
+        # cron, `su -` and non-login shells have no ~/.local/bin or ~/.npm-global/bin (CT 104 claude)
+        self.path = os.pathsep.join([str(home / ".local/bin"), str(home / ".npm-global/bin"),
+                                     os.environ.get("PATH", "")])
         self.diffs = []
 
     def diff(self, item, text):
@@ -231,11 +233,12 @@ class Check:
 
     def run(self):
         self.tools()
-        self.mcp()
         if self.role in WORKSTATIONS:
+            self.mcp()
             self.ssh()
         self.managed()
-        self.plugins()
+        if self.role in WORKSTATIONS:
+            self.plugins()
         return self.diffs
 
 
