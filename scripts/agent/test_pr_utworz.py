@@ -39,6 +39,26 @@ class BodyTests(unittest.TestCase):
         b = self.body(["A1, A2=`python3 t.py` OK"], [])
         self.assertTrue(any("card delta" in x for x in cf.pr_findings("T", b, FILES, ISSUE)))
 
+    def test_deploy_and_eval_lines(self):
+        """HOM-732 A4: --wdrozenie and --eval add `Wdrożenie: …` and `Eval: …` above `Klasa:`."""
+        cards = cf.dowody().changed_cards([f["filename"] for f in FILES])
+        b = pu.build_body("HOM-9", "Z.", pu.parse_dowody(["A1, A2=ok"]), pu.parse_delty(["pr-review=Zmienione: x"]),
+                          "", cf.klasa(FILES), cards, wdrozenie="brak (tylko dokumentacja)",
+                          eval_="nie dotyczy: brak zmiany promptu")
+        lines = b.splitlines()
+        self.assertIn("Wdrożenie: brak (tylko dokumentacja)", lines)
+        self.assertIn("Eval: nie dotyczy: brak zmiany promptu", lines)
+        self.assertLess(lines.index("Eval: nie dotyczy: brak zmiany promptu"), lines.index("Klasa: A"))
+        self.assertEqual(cf.pr_findings("Tytuł PR", b, FILES, ISSUE), [], b)
+        plain = self.body(["A1, A2=ok"], ["pr-review=Zmienione: x"])
+        self.assertNotIn("Wdrożenie:", plain)
+        self.assertNotIn("Eval:", plain)
+
+    def test_deploy_and_eval_flags_parse(self):
+        a = pu.parser().parse_args(["--issue", "HOM-9", "--tytul", "t", "--zmiany", "z",
+                                    "--wdrozenie", "app-deploy x", "--eval", "redakcyjna: literówka"])
+        self.assertEqual((a.wdrozenie, a.eval), ("app-deploy x", "redakcyjna: literówka"))
+
     def test_bad_arguments(self):
         with self.assertRaises(pu.Usage):
             pu.parse_dowody(["evidence without a criterion"])
