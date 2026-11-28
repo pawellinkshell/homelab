@@ -79,6 +79,26 @@ class HandoffTest(unittest.TestCase):
                     "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl"),
                     "CLAUDE_CODE_SESSION_ID": "me000000-0000"}
 
+    def test_sprzataj_runs_before_start(self):
+        """HOM-648 A1: handoff cleans the issue's finished worktrees and branches first."""
+        fake = self.tmp / "sprzataj"
+        fake.write_text("#!/bin/sh\necho \"$@\" > \"$FAKE_SPRZ\"\n"
+                        "echo 'worktree  /w/x: zostaw: brudny'\necho 'sprzataj zadanie HOM-82: ok'\n")
+        fake.chmod(0o755)
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests",
+                       HANDOFF_SPRZATAJ=str(fake), FAKE_SPRZ=str(self.tmp / "sprz"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.tmp / "sprz").read_text().split(), ["zadanie", "HOM-82", "--wykonaj"])
+        self.assertIn("sprzataj zadanie HOM-82: ok", r.stderr)
+        self.assertIn("zostaw: brudny", r.stderr)
+
+    def test_fresh_start_names_branch(self):
+        """HOM-648 A4: the first session gets a hom-xx-<slug> branch, not worktree-*."""
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        args = (self.tmp / "args").read_text()
+        self.assertIn("-b hom-82-<slug> origin/main", args)
+
     def run_h(self, *args, **env):
         return subprocess.run([str(HANDOFF), *args], capture_output=True, text=True,
                               env={**self.env, **env})

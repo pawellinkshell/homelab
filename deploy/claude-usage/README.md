@@ -195,6 +195,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-metryki.timer` | poniedziałek 07:10 | `scripts/agent/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |
 | `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
 | `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `scripts/higiena/higiena cykl` (HOM-405, opis niżej) |
+| `ct103-sprzatanie.timer` | codziennie 04:40 | `scripts/agent/sprzataj zdalne --wykonaj`, potem `sprzataj wszystko --wykonaj` (HOM-648, opis niżej) |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
 
@@ -211,6 +212,23 @@ Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i w
 ```bash
 ln -sf ~/homelab/.claude/worktrees/main-ro/scripts/agent/handoff-par ~/.local/bin/handoff-par
 ```
+
+## Sprzątanie worktree i gałęzi (HOM-648)
+
+Reguła właściciela (25.11): po pełnym wdrożeniu worktree zadania i jego gałąź, lokalna i zdalna, znikają. Robi to `scripts/agent/sprzataj`:
+
+- `zadanie HOM-xx`: `handoff` wywołuje to przed startem następnej sesji; usuwa worktree i gałęzie zadania, których ostatni PR jest scalony albo zamknięty;
+- `zdalne`: gałęzie zdalne PR-ów zamkniętych bez scalenia (GitHub kasuje gałąź sam tylko przy scaleniu);
+- `wszystko`: całe repo w CT 103, codziennie 04:40; zostają gałęzie otwartych PR-ów i zadań w toku (stan w Linear inny niż zakończone/anulowane), chyba że ich PR jest już scalony.
+
+Usuwa tylko pracę czystą i wypchniętą: końcówka gałęzi = głowa PR (albo starsza), a gałąź bez PR tylko wtedy, gdy zawiera ją `origin/main`. Gałąź wypchnięta pod inną nazwą (np. `worktree-hom-12` jako `hom-12-opis`) jest rozpoznawana po SHA głowy PR. Zostają i są wypisane: worktree brudne, zablokowane, w użyciu (proces ma w nim katalog roboczy albo HEAD ruszył się w ostatnich 2 h), główna kopia, `main-ro`, worktree wywołującego, gałęzie z commitami po PR. Bez `--wykonaj` tylko plan. Zamknięty PR da się odtworzyć z `refs/pull/<n>/head` na GitHubie.
+
+```bash
+scripts/agent/sprzataj wszystko | tail -3     # plan: co zostaje i dlaczego, liczby przed → po
+journalctl -u ct103-zadanie@sprzatanie -n 30
+```
+
+Gałęzie `worktree-*` (domyślna nazwa EnterWorktree) są poza konwencją `hom-xx-<opis>`: `handoff` każe tworzyć worktree przez `git worktree add … -b hom-xx-<opis>`, a `pr-utworz` odmawia PR z takiej gałęzi.
 
 ## Przegląd higieny repo (HOM-405)
 

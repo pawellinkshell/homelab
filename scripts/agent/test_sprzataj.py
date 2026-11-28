@@ -12,7 +12,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _loader = importlib.machinery.SourceFileLoader("sprzataj", os.path.join(HERE, "sprzataj"))
-sp = importlib.util.module_from_spec(importlib.util.spec_from_loader("sprzataj", _loader))
+sp = importlib.util.module_from_spec(importlib.util.spec_from_loader("sprzataj", _loader))  # type: ignore[arg-type]
 _loader.exec_module(sp)
 
 
@@ -98,6 +98,16 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(a[("lokalna", "hom-3-a")], "usun")          # in origin/main
         self.assertEqual(a[("lokalna", "hom-4-a")], "zostaw: zadanie w toku")
         self.assertEqual(a[("lokalna", "hom-5-a")], "zostaw: bez PR, nie w main")
+
+    def test_pushed_under_other_name(self):
+        pr = [{"number": 9, "headRefName": "hom-12-x", "state": "MERGED", "headRefOid": "s7"}]
+        st = state(prs=pr, worktrees=[wt("/w/hom-12", "worktree-hom-12", "s7")],
+                   local={"worktree-hom-12": "s7", "worktree-hom-13": "s8"},
+                   issues={"HOM-12": "completed", "HOM-13": "completed"})
+        a = actions(st)
+        self.assertEqual(a[("worktree", "/w/hom-12")], "usun")
+        self.assertEqual(a[("lokalna", "worktree-hom-12")], "usun")
+        self.assertEqual(a[("lokalna", "worktree-hom-13")], "zostaw: bez PR, nie w main")
 
     def test_detached_worktree(self):
         st = state(worktrees=[wt("/w/d1", None, "s1"), wt("/w/d2", None, "s9")],
