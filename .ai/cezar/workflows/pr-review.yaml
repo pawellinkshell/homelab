@@ -32,13 +32,15 @@ steps:
          `git fetch -q origin <sha> && git checkout -q --detach <sha> && git rev-parse HEAD`.
          If that fails or prints another SHA, write the file below with the matrix row
          `| S1 | FAIL | head checkout: <error or actual sha> |` and `VERDICT: fail`, then stop.
+         Then `git fetch -q origin main`, so the checks compare with the current main; if that
+         fails, write the row `| S1 | FAIL | fetch origin main: <error> |` and `VERDICT: fail`, then stop.
          Then run the checks before anything else (HOM-731):
          `python3 scripts/checks/run_checks.py --base origin/main --no-events > "$(git rev-parse --git-dir)/checks.log" 2>&1; echo "exit $?"`.
          If the exit code is not 0, grade nothing else: write the file below with `PR:` and `Head:`,
          the table header, the single row `| S2 | FAIL | run_checks.py: <its "Failed:" line> |`,
          then the last 40 lines of checks.log in a ```text block, then `VERDICT: fail`, and stop.
          Read nothing more and give no other rows. Exit 0: go on; C3 may cite it as `run_checks`.
-      2. `git fetch -q origin main`. Read the rules from main, not from the PR:
+      2. Read the rules from main (fetched in step 1), not from the PR:
          `git show origin/main:CLAUDE.md` (a PR that changes CLAUDE.md is graded by the old rules).
          Output over 15000 characters is saved to a file that the gate does not let you read
          (HOM-725), so read every diff whole, in 12000-byte chunks, one command per call:

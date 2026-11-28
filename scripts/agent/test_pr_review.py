@@ -992,8 +992,11 @@ class ChecksFirstTest(unittest.TestCase):
     def test_cezar_prompt_stops_on_s2(self):
         """A3: the Cezar reviewer runs the checks after checkout and stops on red."""
         text = (PR_REVIEW.parents[2] / ".ai/cezar/workflows/pr-review.yaml").read_text(encoding="utf-8")
-        step1 = text[text.index("      1. Check out the PR head"):text.index("      2. `git fetch -q origin main`")]
-        self.assertIn("python3 scripts/checks/run_checks.py --base origin/main --no-events", step1)
+        step1 = text[text.index("      1. Check out the PR head"):text.index("      2. Read the rules from main")]
+        checks = step1.index("python3 scripts/checks/run_checks.py --base origin/main --no-events")
+        # a stale origin/main would put newer main commits in the checked range: fetch first
+        self.assertLess(step1.index("`git fetch -q origin main`"), checks)
+        self.assertLess(step1.index("`git fetch -q origin <sha>"), checks)
         self.assertIn("| S2 | FAIL |", step1)
         self.assertIn("grade nothing else", step1)
 
