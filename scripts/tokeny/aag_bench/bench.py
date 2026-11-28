@@ -14,7 +14,9 @@ Commands:
   bench.py summary [--md]               # aggregate results/runs.jsonl
 Results: results/runs.jsonl (one line per run, numbers and grades only; no prompt or reply text),
 results/count.jsonl. Spend = sum of CLI `total_cost_usd` (API price list; paid from the
-subscription). `run` stops before a run when the total in runs.jsonl reaches --cap.
+subscription). `run` stops before a run when the total in runs.jsonl and errors.jsonl reaches
+--cap. A claude error other than the run's budget or turn limit (e.g. account out of usage) goes to
+results/errors.jsonl and stops `run` with exit code 4; the next `run` repeats that run.
 """
 import argparse
 import hashlib
@@ -35,6 +37,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RESULTS = os.path.join(HERE, "results")
 RUNS = os.path.join(RESULTS, "runs.jsonl")
 COUNT = os.path.join(RESULTS, "count.jsonl")
+ERRORS = os.path.join(RESULTS, "errors.jsonl")
+# a run stopped by its own budget or turn limit is a result; any other claude error is not (HOM-738)
+LIMIT_SUBTYPES = ("error_max_budget_usd", "error_max_turns")
 MODELS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
 VARIANTS = ["verbose", "concise", "aag", "aag_okf", "enforce"]
 TOOLS = "Bash,Read,Write,Edit,Glob,Grep"
@@ -347,9 +352,7 @@ def settings_json(sandbox, enforce):
 
 
 def total_spend():
-    if not os.path.exists(RUNS):
-        return 0.0
-    return sum(json.loads(line).get("cost_usd", 0) for line in open(RUNS))
+    return sum(r.get("cost_usd", 0) for r in load(RUNS) + load(ERRORS))
 
 
 def run_one(model, variant, task, rep):
@@ -421,12 +424,17 @@ def cmd_run(a):
                         print("CAP reached: %.2f USD >= %.2f, stopping" % (spent, a.cap))
                         return 3
                     row = run_one(model, variant, task, rep)
-                    with open(RUNS, "a") as f:
+                    failed = row["error"] and row["subtype"] not in LIMIT_SUBTYPES
+                    with open(ERRORS if failed else RUNS, "a") as f:
                         f.write(json.dumps(row, sort_keys=True) + "\n")
                     print("%s %s %s r%d ok=%s rules=%s att=%s in=%d cw=%d cr=%d out=%d $%.4f total $%.2f" % (
                         model, variant, task["id"], rep, row["success"], row["rules_ok"], row["attempts"],
                         row["input"], row["cache_write"], row["cache_read"], row["output"], row["cost_usd"],
                         spent + row["cost_usd"]), flush=True)
+                    if failed:
+                        print("claude error (subtype %s): not a result, saved to %s; stopping, run again later"
+                              % (row["subtype"], ERRORS))
+                        return 4
     return 0
 
 
@@ -438,6 +446,8 @@ def count_one(model, text):
                             "--no-session-persistence", "--output-format", "json"],
                            cwd=d, capture_output=True, text=True, timeout=300)
     res = json.loads(p.stdout)
+    if res.get("is_error") or p.returncode:
+        raise SystemExit("count: claude error (subtype %s), nothing written" % res.get("subtype"))
     u = res["usage"]
     return u["input_tokens"] + u["cache_creation_input_tokens"] + u["cache_read_input_tokens"], res.get("total_cost_usd", 0)
 
