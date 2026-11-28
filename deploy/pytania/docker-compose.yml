@@ -45,7 +45,7 @@ services:
     # Mowa na tekst dla potoku „Polski (Claude)”: NVIDIA Parakeet TDT 0.6B v3 int8 przez sherpa-onnx (HOM-506).
     # Pomiar HOM-505 na tym CPU: ok. 0,5 s na krótkie polecenie, ok. 0,8 s na długie pytanie (Whisper medium-int8: ok. 8 s).
     # Tryb sherpa, bo zgłasza HA język pl (onnx-asr w tym obrazie zgłasza tylko ru). Model pobiera się sam do ./whisper-data.
-    image: rhasspy/wyoming-whisper:3.9.0@sha256:3cc01f646c8b149fe47b2a5e8bfaf31866e1bc18faffadb26c9b8be58cbe5703
+    image: rhasspy/wyoming-whisper:3.9.1@sha256:ac3fdbdb4d6d7c5899634a63cfe4bac78634d27c7a1b061b2bb5d8f1054853b5
     command: ["--stt-library", "sherpa", "--model", "${WHISPER_MODEL:-sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8}",
               "--language", "pl", "--cpu-threads", "${WHISPER_WATKI:-4}"]
     ports:
