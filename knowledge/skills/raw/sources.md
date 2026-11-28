@@ -1,0 +1,70 @@
+# Źródła — temat „skills”
+
+Spis wszystkich źródeł, od najstarszego. Kolumna „Plik” wskazuje surową kopię w tym katalogu.
+
+Artykuły zapisał właściciel z płatnego konta Medium (2026-11-28). Transkrypcje filmów: napisy automatyczne YouTube (yt-dlp) albo pliki od właściciela. Strony internetowe mają tylko notatki, bez kopii.
+
+Zmiany w surowych artykułach: linki względne Medium (`/@autor/...`, `/tag/...`) zamienione na pełne `https://medium.com/...`, a jeden przykładowy link w „Part 12” zamaskowany, bo `check_links.py` sprawdza wszystkie pliki `.md`. Treść bez zmian.
+
+| Data | Typ | Tytuł | Autor | Link | Plik |
+|---|---|---|---|---|---|
+| 2025-12-08 | film | Don't Build Agents, Build Skills Instead | Anthropic (prelegenci Anthropic) | [link](https://www.youtube.com/watch?v=CEvIs9y1uog) | [2025-12-08-don-t-build-agents-build-skills-instead.txt](filmy/2025-12-08-don-t-build-agents-build-skills-instead.txt) |
+| 2025-12-20 | artykuł | What Are Agent Skills? | nieznany | — | [2025-12-20-what-are-agent-skills.md](artykuly/2025-12-20-what-are-agent-skills.md) |
+| 2026-01-22 | artykuł | AI Agent Skills: Complete Tutorials… | nieznany | — | [2026-01-22-ai-agent-skills-complete-tutorials.md](artykuly/2026-01-22-ai-agent-skills-complete-tutorials.md) |
+| 2026-01-31 | artykuł | Agent Skills Vs MCP Vs Prompts Vs Projects Vs Subagents | nieznany | — | [2026-01-31-agent-skills-vs-mcp-vs-prompts-vs-projects-vs-subagents.md](artykuly/2026-01-31-agent-skills-vs-mcp-vs-prompts-vs-projects-vs-subagents.md) |
+| 2026-02-11 | artykuł | The Complete Guide to Building Skills for Claude | nieznany (parafraza przewodnika Anthropic) | — | [2026-02-11-the-complete-guide-to-building-skills-for-claude.md](artykuly/2026-02-11-the-complete-guide-to-building-skills-for-claude.md) |
+| 2026-02-27 | film | Build Claude Skills Better than 95% of People in 28 Minutes | Nate Herk | [link](https://www.youtube.com/watch?v=zKBPwDpBfhs) | [2026-02-27-build-claude-skills-better-than-95-of-people-in-28-minutes.txt](filmy/2026-02-27-build-claude-skills-better-than-95-of-people-in-28-minutes.txt) |
+| 2026-03-13 | film | Self-improving Claude Skills | Simon Scrapes | [link](https://www.youtube.com/watch?v=wQ0duoTeAAU) | [2026-03-13-self-improving-claude-skills.txt](filmy/2026-03-13-self-improving-claude-skills.txt) |
+| 2026-04-10 | artykuł | Authoring k6 Tests with AI Agent Skills | ankur22 | — | [2026-04-10-authoring-k6-tests-with-ai-agent-skills.md](artykuly/2026-04-10-authoring-k6-tests-with-ai-agent-skills.md) |
+| 2026-04-14 | film | 7 AI skills (kariera) | IBM Technology | [link](https://www.youtube.com/watch?v=mtiOK2QG9Q0) | [2026-04-14-7-ai-skills-kariera.txt](filmy/2026-04-14-7-ai-skills-kariera.txt) |
+| 2026-04-24 | artykuł | AI Agent Skills Explained Simply | nieznany | — | [2026-04-24-ai-agent-skills-explained-simply.md](artykuly/2026-04-24-ai-agent-skills-explained-simply.md) |
+| 2026-05-15 | artykuł | Learn How to Write Effective Agent Skills | Tahir | — | [2026-05-15-learn-how-to-write-effective-agent-skills.md](artykuly/2026-05-15-learn-how-to-write-effective-agent-skills.md) |
+| 2026-05-17 | artykuł | 9 Tips for Building Claude Agent Skills | nieznany (streszczenie wpisu Thariqa) | — | [2026-05-17-9-tips-for-building-claude-agent-skills.md](artykuly/2026-05-17-9-tips-for-building-claude-agent-skills.md) |
+| 2026-05-21 | film | Core AI skills | Google | [link](https://www.youtube.com/watch?v=q_Jq4IgYImk) | [2026-05-21-core-ai-skills.txt](filmy/2026-05-21-core-ai-skills.txt) |
+| 2026-06-29 | film | Building Great Agent Skills: The Missing Manual | prawdopodobnie Matt Pocock (wnioskowane) | [link](https://www.youtube.com/watch?v=UNzCG3lw6O0) | [2026-06-29-building-great-agent-skills-the-missing-manual.md](filmy/2026-06-29-building-great-agent-skills-the-missing-manual.md) |
+| 2026-07-07 | film | MCP vs Skills | IBM Technology | [link](https://www.youtube.com/watch?v=goU9VIXA8II) | [2026-07-07-mcp-vs-skills.txt](filmy/2026-07-07-mcp-vs-skills.txt) |
+| 2026-07-10 | artykuł | Why Skills Matter in the Agentic World | nieznany | — | [2026-07-10-why-skills-matter-in-the-agentic-world.md](artykuly/2026-07-10-why-skills-matter-in-the-agentic-world.md) |
+| 2026-07-14 | film | Don't Ship Skills Without Evals — Philipp Schmid, Google DeepMind | AI Engineer | [link](https://www.youtube.com/watch?v=0vphxNt4wyk) | **brak** (dostarczony plik był duplikatem) |
+| 2026-07-18 | film | How to Actually Build Claude Skills like a Pro | Ben AI | [link](https://www.youtube.com/watch?v=rjtZv2eXeR4) | [2026-07-18-how-to-actually-build-claude-skills-like-a-pro.md](filmy/2026-07-18-how-to-actually-build-claude-skills-like-a-pro.md) |
+| 2026-08-03 | film | Claude Code Just Changed Forever (6 NEW Rules) | RoboNuggets | [link](https://www.youtube.com/watch?v=gQeRjkb_Hlc) | [2026-08-03-claude-code-just-changed-forever-6-new-rules.txt](filmy/2026-08-03-claude-code-just-changed-forever-6-new-rules.txt) |
+| 2026-08-07 | artykuł | 5 Claude Tricks… | nieznany | — | [2026-08-07-5-claude-tricks.md](artykuly/2026-08-07-5-claude-tricks.md) |
+| 2026-08-10 | film | 5 Best Practices for Agent Skills | IBM Technology | [link](https://www.youtube.com/watch?v=qYNs80FKIVc) | [2026-08-10-5-best-practices-for-agent-skills.txt](filmy/2026-08-10-5-best-practices-for-agent-skills.txt) |
+| 2026-08-26 | film | Building Claude Skills Just Got 10x Easier | Ben AI | [link](https://www.youtube.com/watch?v=zEv0lLYjUHw) | [2026-08-26-building-claude-skills-just-got-10x-easier.md](filmy/2026-08-26-building-claude-skills-just-got-10x-easier.md) |
+| 2026-09-06 | artykuł | AI Agent Skills Best Practices (5 Problems…) | Shailesh Sharma | — | [2026-09-06-ai-agent-skills-best-practices-5-problems.md](artykuly/2026-09-06-ai-agent-skills-best-practices-5-problems.md) |
+| 2026-09-19 | film | How to Build Codex Skills Better than 99% of People | Nate Herk | [link](https://www.youtube.com/watch?v=9KOtMsZ9I28) | [2026-09-19-how-to-build-codex-skills-better-than-99-of-people.md](filmy/2026-09-19-how-to-build-codex-skills-better-than-99-of-people.md) |
+| 2026-09-21 | artykuł | AI Agents (06): Agent Skills | 0s & 1s | — | [2026-09-21-ai-agents-06-agent-skills.md](artykuly/2026-09-21-ai-agents-06-agent-skills.md) |
+| 2026-10-01 | film | Everything You Know About Skills IS OUTDATED | Simon Scrapes | [link](https://www.youtube.com/watch?v=e7TY56-yIvM) | [2026-10-01-everything-you-know-about-skills-is-outdated.md](filmy/2026-10-01-everything-you-know-about-skills-is-outdated.md) |
+| 2026-10-05 | film | Anthropic Just Revealed 10 NEW Rules for Claude Skills | RoboNuggets | [link](https://www.youtube.com/watch?v=VQyYzLJ6xos) | [2026-10-05-anthropic-just-revealed-10-new-rules-for-claude-skills.txt](filmy/2026-10-05-anthropic-just-revealed-10-new-rules-for-claude-skills.txt) |
+| 2026-10-06 | film | Anthropic Just Revealed 8 New Rules for Building Great Claude Skills | Ben AI | [link](https://www.youtube.com/watch?v=npS5jzOoji8) | [2026-10-06-anthropic-just-revealed-8-new-rules-for-building-great-claud.md](filmy/2026-10-06-anthropic-just-revealed-8-new-rules-for-building-great-claud.md) |
+| 2026-10-16 | artykuł | How to Become an Agentic AI Engineer | nieznany | — | [2026-10-16-how-to-become-an-agentic-ai-engineer.md](artykuly/2026-10-16-how-to-become-an-agentic-ai-engineer.md) |
+| 2026-10-23 | artykuł | Stop Repeating Prompts: Build Agent Skills Your Team Can Maintain | nieznany | — | [2026-10-23-stop-repeating-prompts-build-agent-skills-your-team-can-main.md](artykuly/2026-10-23-stop-repeating-prompts-build-agent-skills-your-team-can-main.md) |
+| 2026-10-27 | artykuł | How to Build Reliable AI Agent Skills: 5 Best Practices | nieznany | — | [2026-10-27-how-to-build-reliable-ai-agent-skills-5-best-practices.md](artykuly/2026-10-27-how-to-build-reliable-ai-agent-skills-5-best-practices.md) |
+| 2026-10-28 | artykuł | Writing Better Agent Skills: Best Practices from Real-World Engineering | nieznany | — | [2026-10-28-writing-better-agent-skills-best-practices-from-real-world-e.md](artykuly/2026-10-28-writing-better-agent-skills-best-practices-from-real-world-e.md) |
+| 2026-10-28 | film | Anthropic Just Shipped Claude 2.0 | Jay E RoboNuggets | [link](https://www.youtube.com/watch?v=yMnFHFf43Qg) | [2026-10-28-anthropic-just-shipped-claude-2-0.md](filmy/2026-10-28-anthropic-just-shipped-claude-2-0.md) |
+| 2026-10-29 | artykuł | Turning Books into Actionable Agent Skills | nieznany | — | [2026-10-29-turning-books-into-actionable-agent-skills.md](artykuly/2026-10-29-turning-books-into-actionable-agent-skills.md) |
+| 2026-11-01 | artykuł | Anthropic Just Revealed 3 NEW Rules for Claude Skills | nieznany | — | [2026-11-01-anthropic-just-revealed-3-new-rules-for-claude-skills.md](artykuly/2026-11-01-anthropic-just-revealed-3-new-rules-for-claude-skills.md) |
+| 2026-11-07 | artykuł | Are Agent Skills Overrated | nieznany | — | [2026-11-07-are-agent-skills-overrated.md](artykuly/2026-11-07-are-agent-skills-overrated.md) |
+| 2026-11-08 | artykuł | How to Make AI Agent Skills Work Better: 4 Habits From Anthropic's Engineers | nieznany | — | [2026-11-08-how-to-make-ai-agent-skills-work-better-4-habits-from-anthro.md](artykuly/2026-11-08-how-to-make-ai-agent-skills-work-better-4-habits-from-anthro.md) |
+| 2026-11-09 | artykuł | Skills Never Fire | nieznany | — | [2026-11-09-skills-never-fire.md](artykuly/2026-11-09-skills-never-fire.md) |
+| 2026-11-10 | artykuł | How to Build AI Agent Skills That Work | nieznany (Level Up Coding) | — | [2026-11-10-how-to-build-ai-agent-skills-that-work.md](artykuly/2026-11-10-how-to-build-ai-agent-skills-that-work.md) |
+| 2026-11-10 | artykuł | Part 12: Agent Skills, Teaching Claude Your Procedures | nieznany | — | [2026-11-10-part-12-agent-skills-teaching-claude-your-procedures.md](artykuly/2026-11-10-part-12-agent-skills-teaching-claude-your-procedures.md) |
+| 2026-11-12 | film | Claude Code best practices | Lydia Hallie | [link](https://www.youtube.com/watch?v=vlfCjWuv4es) | [2026-11-12-claude-code-best-practices.txt](filmy/2026-11-12-claude-code-best-practices.txt) |
+| 2026-11-12 | artykuł | How to Install NVIDIA SkillSpector… | nieznany | — | [2026-11-12-how-to-install-nvidia-skillspector.md](artykuly/2026-11-12-how-to-install-nvidia-skillspector.md) |
+| 2026-11-14 | artykuł | What Are AI Agent Skills? | Women in Technology | — | [2026-11-14-what-are-ai-agent-skills.md](artykuly/2026-11-14-what-are-ai-agent-skills.md) |
+| 2026-11-16 | artykuł | A Software Engineer's Workflow with Matt Pocock's Agent Skills | nieznany | — | [2026-11-16-a-software-engineer-s-workflow-with-matt-pocock-s-agent-skil.md](artykuly/2026-11-16-a-software-engineer-s-workflow-with-matt-pocock-s-agent-skil.md) |
+| 2026-11-16 | artykuł | NVIDIA SkillEvaluator… Paired Trials | prawdopodobnie Sajjad Psavoji | — | [2026-11-16-nvidia-skillevaluator-paired-trials.md](artykuly/2026-11-16-nvidia-skillevaluator-paired-trials.md) |
+| 2026-11-17 | artykuł | Agent Skills Are Dependencies Now | SimpleTech | — | [2026-11-17-agent-skills-are-dependencies-now.md](artykuly/2026-11-17-agent-skills-are-dependencies-now.md) |
+| 2026-11-17 | artykuł | Build Once, Run on Any Agent | nieznany | — | [2026-11-17-build-once-run-on-any-agent.md](artykuly/2026-11-17-build-once-run-on-any-agent.md) |
+| 2026-11-17 | artykuł | The Skill Engineering Playbook | thecrazyhippo | — | [2026-11-17-the-skill-engineering-playbook.md](artykuly/2026-11-17-the-skill-engineering-playbook.md) |
+| 2026-11-18 | artykuł | AI Agents: Skills and Prompt Stitching | nieznany | — | [2026-11-18-ai-agents-skills-and-prompt-stitching.md](artykuly/2026-11-18-ai-agents-skills-and-prompt-stitching.md) |
+| 2026-11-19 | artykuł | Agent Skills in Production: The 4-Stage Code Health Pipeline | nieznany | — | [2026-11-19-agent-skills-in-production-the-4-stage-code-health-pipeline.md](artykuly/2026-11-19-agent-skills-in-production-the-4-stage-code-health-pipeline.md) |
+| 2026-11-20 | artykuł | From 98% to 100% with coding agents… runtime plugins work | nieznany | — | [2026-11-20-from-98-to-100-with-coding-agents-runtime-plugins-work.md](artykuly/2026-11-20-from-98-to-100-with-coding-agents-runtime-plugins-work.md) |
+| 2026-11-20 | film | Code Mode | RoboNuggets | [link](https://www.youtube.com/watch?v=Qf0EzOEall8) | [2026-11-20-code-mode.txt](filmy/2026-11-20-code-mode.txt) |
+| 2026-11-23 | film | Anthropic's Engineers Stopped Building AI Agents | Jay E RoboNuggets | [link](https://www.youtube.com/watch?v=IMSYKloMFrE) | [2026-11-23-anthropic-s-engineers-stopped-building-ai-agents.md](filmy/2026-11-23-anthropic-s-engineers-stopped-building-ai-agents.md) |
+| 2026-11-24 | artykuł | 8 AI Coding Agent Skills I Use Every Day | Yaroslav | — | [2026-11-24-8-ai-coding-agent-skills-i-use-every-day.md](artykuly/2026-11-24-8-ai-coding-agent-skills-i-use-every-day.md) |
+| 2026-11-24 | film | NEW rules of Claude Code | RoboNuggets | [link](https://www.youtube.com/watch?v=nT_oMAIZ3P4) | [2026-11-24-new-rules-of-claude-code.txt](filmy/2026-11-24-new-rules-of-claude-code.txt) |
+| 2026-11-25 | artykuł | How I Measure the Quality of an Agent Skill | Santosh Shinde | — | [2026-11-25-how-i-measure-the-quality-of-an-agent-skill.md](artykuly/2026-11-25-how-i-measure-the-quality-of-an-agent-skill.md) |
+| 2026-11-26 | artykuł | Your Agents Skills Are Dependencies: Treat Them Like It | nieznany | — | [2026-11-26-your-agents-skills-are-dependencies-treat-them-like-it.md](artykuly/2026-11-26-your-agents-skills-are-dependencies-treat-them-like-it.md) |
+| 2026-11-27 | film | Uber: 11 kinds of skills, 7 help | Hype Kevin | [link](https://www.youtube.com/watch?v=uxOFtimifMo) | [2026-11-27-uber-11-kinds-of-skills-7-help.txt](filmy/2026-11-27-uber-11-kinds-of-skills-7-help.txt) |
+| 2026-11-28 | strona | Agent Skills Specification | agentskills.io | [link](https://agentskills.io/specification) | [notatki](strony/notatki.md) |
+| 2026-11-28 | strona | addyosmani/agent-skills | Addy Osmani | [link](https://github.com/addyosmani/agent-skills) | [notatki](strony/notatki.md) |

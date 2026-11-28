@@ -1,0 +1,36 @@
+# Temat: skille agentów (SKILL.md)
+
+Jak tworzyć i utrzymywać skille agentów (Claude Code, Codex i inne narzędzia zgodne z agentskills.io). Badanie z 2026-11-28/29, zadanie HOM-739.
+
+**Stan:** źródła zebrane i streszczone, analiza w wersji 2, decyzje właściciela w toku.
+
+## Co jest gdzie
+
+| Ścieżka | Zawartość |
+|---|---|
+| [raw/sources.md](raw/sources.md) | spis 60 źródeł od najstarszego (2025-12-08 → 2026-11-28) |
+| `raw/artykuly/` | 36 artykułów (Medium i in.), zapisanych przez właściciela |
+| `raw/filmy/` | 21 transkrypcji filmów (`.txt` z napisów YouTube, `.md` od właściciela) |
+| `raw/strony/notatki.md` | notatki ze stron agentskills.io i addyosmani/agent-skills (bez kopii stron) |
+| `summary/` | streszczenia źródeł po angielsku, w partiach (strony, filmy 1–2, artykuły A–D) |
+| `analysis/synthesis.md` | synteza chronologiczna i przegląd skilli z `.claude/skills/` (v2, 2026-11-29) |
+| `analysis/synthesis.json` | te same dane w JSON (źródła, okresy, reguły, przegląd, propozycja) |
+| `analysis/synthesis-v1.md` | poprzednia wersja syntezy (2026-11-28), dla porównania |
+| `analysis/playground-2026-11-29.html` | playground z sesji: oś czasu, reguły do przyjęcia lub odrzucenia, propozycja wdrożenia; otwórz w przeglądarce |
+| [conclusions/reguly.md](conclusions/reguly.md) | 26 reguł-kandydatów R01–R26 z uzasadnieniem, pewnością i stanem w repo |
+| [decisions/README.md](decisions/README.md) | przyjęte i odrzucone reguły |
+
+## Najważniejsze wnioski
+
+- Zalecenia przeszły od „skill to folder ładowany etapami” (koniec 2025) do „mało skilli, każdy sprawdzony testem z nim i bez niego; usuń, co nic nie zmienia; reguły, które muszą zawsze obowiązywać, wymuszaj hakami i checkami” (jesień 2026).
+- W repo brakuje głównie porównań z/bez skilla i pomiaru, czy skille są używane.
+- Najlepszy nasz skill: `kryterium-test-najpierw` (9/10); najsłabszy: `model-routing` (5/10).
+
+## Luki
+
+- Brak transkrypcji filmu „Don't Ship Skills Without Evals” (Philipp Schmid, Google DeepMind, 2026-07-14); dostarczony plik był kopią „Building Great Agent Skills: The Missing Manual”.
+- Streszczenia są z drugiej ręki, a wiele źródeł powtarza te same materiały Anthropic, więc liczba źródeł zawyża niezależność. Szczegóły w `conclusions/reguly.md`, sekcja „Luki”.
+
+## Następne kroki
+
+Po decyzjach właściciela: osobny PR (klasa C) z blokiem reguł w `claudeMd` (`deploy/claude-code/managed-settings.d/10-wspolne.json`), kartą OKF `skill-authoring` i checkiem `check_skills.py`.
