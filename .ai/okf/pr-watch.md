@@ -4,7 +4,7 @@ description: PR watch session hook: heartbeat, detached scan, merge/conflict/red
 domain: agent-factory
 code_refs: [.claude/hooks/pr-watch.py]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-11-26T22:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-28T02:01:59Z}
 stale_after: "2027-02-21"
 ---
 # PR watch hook
