@@ -99,8 +99,10 @@ class HandoffTest(unittest.TestCase):
         args = (self.tmp / "args").read_text()
         self.assertIn("-b hom-82-<slug> origin/main", args)
         # absolute path under the main checkout, never nested in the caller's worktree
-        main = str(Path(HANDOFF).resolve().parents[2])
-        main = main.split("/.claude/worktrees/")[0]
+        common = subprocess.run(["git", "-C", str(Path(HANDOFF).resolve().parent), "rev-parse",
+                                 "--path-format=absolute", "--git-common-dir"],
+                                capture_output=True, text=True).stdout.strip()
+        main = str(Path(common).parent)
         self.assertIn(f"git -C {main} worktree add {main}/.claude/worktrees/hom-82 ", args)
 
     def run_h(self, *args, **env):
