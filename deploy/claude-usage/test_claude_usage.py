@@ -144,7 +144,7 @@ class SummaryTest(Base):
              "tokensUsed": {"input": 910000, "output": 40000}},
             # run without the split: its totals
             {"createdAt": "2026-11-04T18:00:00Z", "costUsd": 0.1, "steps": [],
-             "tokensUsed": {"input": 200000, "output": 50000}},
+             "tokensUsed": {"input": 200000, "output": 60000}},
             {"createdAt": "2026-10-01T18:00:00Z", "costUsd": 9.0, "tokensUsed": {"input": 9, "output": 9}},
         ])
         with mock.patch.object(cu, "fetch_usage", return_value=USAGE):
