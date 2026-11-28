@@ -40,7 +40,6 @@ import os
 import re
 import shlex
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -757,7 +756,9 @@ class Engine:
             except Cancelled:
                 close_gate(self.run, self.orca)
                 self.finish(None, False)
-            cleanup_review_worktree(self.run, self.orca)
+            # An engine inside an Orca terminal may sit in the very worktree it removes.
+            cleanup_review_worktree(self.run, self.orca,
+                                    detach=bool(os.environ.get("ORCA_TERMINAL_HANDLE")))
             return self.run
 
     def attach_orca(self):
@@ -912,10 +913,11 @@ def keep_result_files(run):
             out["resultFile"] = os.path.join(kept, os.path.basename(out["resultFile"]))
 
 
-def cleanup_review_worktree(run, orca):
+def cleanup_review_worktree(run, orca, detach=False):
     """Remove the worktree of a finished review run (HOM-709). Call under the run lock, after the
     finished state is saved. Results are copied first (a failed copy keeps the worktree); one
-    removal attempt, its answer in `orca.worktreeRemoved`. None when there is nothing to remove."""
+    removal attempt, its answer in `orca.worktreeRemoved`. None when there is nothing to remove,
+    or when `detach` handed the removal to another process (it records the answer later)."""
     path = removable_worktree(run)
     if not path:
         return None
@@ -925,20 +927,48 @@ def cleanup_review_worktree(run, orca):
         sys.stderr.write("worktree %s kept: cannot copy the results: %s\n" % (path, exc))
         return False
     save(run)
-    # A detached engine runs in a terminal of this very worktree: removing it hangs up that
-    # terminal, and neither this process nor the `orca` call may die of it half-way.
-    try:
-        previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)
-    except ValueError:  # not the main thread
-        previous = None
-    try:
+    if detach:
+        try:
+            start_detached_cleanup(run["id"])
+            return None
+        except (OSError, subprocess.CalledProcessError) as exc:
+            sys.stderr.write("worktree %s kept: cannot start its removal: %s\n" % (path, exc))
+            removed = False
+    else:
         removed = orca.worktree_remove(path)
-        run["orca"]["worktreeRemoved"] = removed
-        save(run)
-    finally:
-        if previous is not None:
-            signal.signal(signal.SIGHUP, previous)
+    run["orca"]["worktreeRemoved"] = removed
+    save(run)
     return removed
+
+
+def start_detached_cleanup(run_id):
+    """`przebieg sprzataj --id` in a session of its own, reparented to init: `orca worktree rm`
+    kills the whole session of the worktree's terminals, the engine's too, so ignoring SIGHUP is
+    not enough (HOM-722, probed on the server). Output goes to the run's log."""
+    env = dict(os.environ)
+    env.pop("ORCA_TERMINAL_HANDLE", None)
+    with open(run_path(run_id) + ".log", "a", encoding="utf-8") as log:
+        subprocess.run(["setsid", "-f", sys.executable,
+                        os.path.join(ROOT, "scripts", "orca", "przebieg"), "sprzataj", "--id",
+                        run_id], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log,
+                       stderr=subprocess.STDOUT, check=True)
+
+
+def cleanup_run_worktree(run_id, orca, wait_s=60):
+    """The detached half: wait (at most `wait_s`) for the engine to release the run, then remove
+    its worktree. When the lock stays taken, `przebieg sprzataj` picks the worktree up later."""
+    import fcntl
+    deadline = time.time() + wait_s
+    with open(run_path(run_id) + ".lock", "w") as lock:
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.time() >= deadline:
+                    raise WorkflowError("run %s stays locked, worktree kept" % run_id)
+                time.sleep(0.2)
+        return cleanup_review_worktree(load_run(run_id), orca)
 
 
 def cleanup_finished_reviews(orca, dry_run=False):

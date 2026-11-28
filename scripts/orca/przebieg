@@ -175,6 +175,11 @@ def cmd_validate(a):
 
 def cmd_sprzataj(a):
     """Exit 1 when a worktree could not be removed."""
+    if a.id:
+        removed = silnik.cleanup_run_worktree(a.id, silnik.Orca())
+        print("run %s worktree %s" % (a.id, {None: "nothing to remove", True: "removed",
+                                              False: "NOT removed"}[removed]))
+        return 1 if removed is False else 0
     found = silnik.cleanup_finished_reviews(silnik.Orca(), dry_run=a.proba)
     print("worktrees of finished review runs: %d" % len(found))
     for run_id, path, removed in found:
@@ -219,7 +224,9 @@ def main(argv=None):
     s.add_argument("workflows", nargs="+")
     s.set_defaults(fn=cmd_validate)
     s = sub.add_parser("sprzataj")
-    s.add_argument("--proba", action="store_true")
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--proba", action="store_true")
+    g.add_argument("--id", help="one run, after its engine ends (used by the engine itself)")
     s.set_defaults(fn=cmd_sprzataj)
     a = p.parse_args(argv)
     try:
