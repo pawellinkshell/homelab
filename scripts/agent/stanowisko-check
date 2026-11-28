@@ -23,6 +23,8 @@ ROLES = ("ct103", "wsl")
 
 TOOLS = ("claude", "git", "gh", "rg", "python3", "jq", "okf", "node", "npm", "pyright")
 TOOLS_ROLE = {"wsl": ("codex",)}
+# python3 modules the repo tests import (apt: python3-yaml, python3-venv)
+MODULES = ("yaml", "ensurepip")
 
 PVE = ("192.168.51.10", "pve.home")
 ASUS = ("192.168.51.14", "asus.home", "pbs.home")
@@ -95,6 +97,9 @@ class Check:
             found[name] = self.which(name)
             if not found[name]:
                 self.diff(name, "tool not found")
+        for module in MODULES if found["python3"] else ():
+            if output([found["python3"], "-c", "import " + module]) is None:
+                self.diff("python3", "module %s not importable" % module)
         pins = self.reference("scripts/agent/node-update") or ""
         for name, args, pattern, wanted in (
                 ("okf", ["version"], r"v\d+\.\d+\.\d+", r"^OKF_VERSION=(v[\d.]+)"),
