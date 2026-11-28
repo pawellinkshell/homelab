@@ -861,10 +861,19 @@ class ReportFormatTest(unittest.TestCase):
             with self.subTest(f):
                 self.assertIn("an older comment with a Criterion column is still a full matrix", text)
 
-    def test_shifted_rows_are_not_carried_over(self):
+    def test_positional_rows_are_graded_again(self):
         for f, text in self.prompts(self.FIRST):
             with self.subTest(f):
-                self.assertIn("Carry a V or K row only when the previous matrix has the same `#` cells", text)
+                self.assertIn("A, V and E rows come from the current task text and header", text)
+                self.assertIn("graded again on every run, never carried", text)
+                self.assertNotIn("Carry a V or K row", text)
+                self.assertIn("Carry a K row only when the previous matrix has the same `#` cell", text)
+
+    def test_previous_fail_is_matched_by_sentence(self):
+        for f, text in self.prompts(self.FIRST):
+            with self.subTest(f):
+                self.assertIn("match it by its sentence, never by the `#` cell", text)
+                self.assertIn("unless `git diff P..HEAD` shows the fix", text)
 
     def test_findings_of_short_matrix(self):
         loader = importlib.machinery.SourceFileLoader("pr_review_fmt", str(PR_REVIEW))
