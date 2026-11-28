@@ -1,4 +1,4 @@
-# claude-code — reguły uprawnień sesji Claude w CT 103
+# claude-code — ustawienia zarządzane Claude Code
 
 Plik [`managed-settings.json`](managed-settings.json) to ustawienia zarządzane Claude Code dla stałego agenta w CT 103 ([HOM-129](https://linear.app/pawel-linkshell-homelab/issue/HOM-129), etap 1 planu [HOM-126](https://linear.app/pawel-linkshell-homelab/issue/HOM-126)).
 
@@ -8,7 +8,7 @@ Plik [`managed-settings.json`](managed-settings.json) to ustawienia zarządzane 
 | Kto zmienia | Właściciel, po merge'u PR. Konto `claude` nie ma `sudo` w CT 103, więc agent nie zmieni własnych reguł |
 | Pierwszeństwo | Ustawienia zarządzane wygrywają z `~/.claude/settings.json` i z ustawieniami repo. Reguła `ask` stąd wygrywa z `allow` z innych plików |
 
-Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`scripts/agent/stanowisko-check`](../../scripts/agent/stanowisko-check). Codex ma osobne reguły: [`deploy/codex`](../codex/README.md).
+Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`scripts/agent/stanowisko-check`](../../scripts/agent/stanowisko-check) (opis niżej). Ustawienia wspólne dla CT 103, CT 104 i laptopa są w osobnym pliku ([niżej](#ustawienia-wspólne-hom-718)). Codex ma osobne reguły: [`deploy/codex`](../codex/README.md).
 
 ## Co zawiera
 
@@ -39,6 +39,58 @@ rm /tmp/managed-settings.json
 Sprawdzenie w CT 103 (konto `claude`): `claude auto-mode config` pokazuje wpisy z `environment`, a `sha256sum /etc/claude-code/managed-settings.json` zgadza się z plikiem w repo. Nowe reguły obowiązują w sesjach uruchomionych po zmianie.
 
 `pve-op deploy` nie instaluje tego pliku: to zabezpieczenie agenta, więc zmiana jest czynnością właściciela (poziom 3).
+
+## Ustawienia wspólne (HOM-718)
+
+Plik [`managed-settings.d/10-wspolne.json`](managed-settings.d/10-wspolne.json) to te same ustawienia globalne Claude Code na trzech instancjach, we wszystkich projektach. Claude Code dokłada go do pliku bazowego `managed-settings.json`. Jak plik bazowy, wygrywa z ustawieniami użytkownika i projektu.
+
+| Ustawienie | Wartość |
+|---|---|
+| Skille synchronizowane z claude.ai | wyłączone |
+| Skille wbudowane `dataviz`, `keybindings-help`, `plugin-authoring`, `init`, `claude-approvals`, `schedule` | wyłączone |
+| Konektory Gmail, Google Drive, Claude Docs | wyłączone (Linear zostaje) |
+| Effort | `medium`. `/effort` i `--effort` nie działają; wyższy effort wymaga zmiany pliku |
+| Autokompakcja | 200 000 tokenów |
+| Limit wyjścia poleceń / odczytu pliku | 15 000 znaków / 12 000 tokenów |
+| Stopka Claude w commitach i PR | pusta |
+
+Celowo różne zostają: reguły uprawnień (plik bazowy CT 103 i laptopa), bramka Jev (plik bazowy CT 104, [`deploy/cezar`](../cezar/README.md#bramka-poleceń-jev-hom-74)) i klucze SSH. Domyślnego modelu plik nie ustawia.
+
+### Instalacja
+
+| Instancja | Kto i jak instaluje `/etc/claude-code/managed-settings.d/10-wspolne.json` (`root:root 644`) |
+|---|---|
+| CT 104 | `cezar-repo-sync` z `origin/main`, do 5 minut po merge'u. Nowy `cezar-repo-sync` instaluje raz `ssh pve-op deploy cezar` |
+| CT 103 | właściciel, jako root na `pve` (polecenia niżej) |
+| Laptop (WSL) | właściciel, w klonie repo na `main`: `sudo install -D -m 644 deploy/claude-code/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json` |
+
+CT 103, na `pve`:
+
+```bash
+pve-op deploy-diff update-report > /dev/null   # odświeża lustro
+git --git-dir=/var/lib/pve-op/repo.git show origin/main:deploy/claude-code/managed-settings.d/10-wspolne.json > /tmp/10-wspolne.json
+python3 -m json.tool /tmp/10-wspolne.json > /dev/null
+pct exec 103 -- install -d -m 0755 /etc/claude-code/managed-settings.d
+pct push 103 /tmp/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json --perms 0644 --user 0 --group 0
+rm /tmp/10-wspolne.json
+```
+
+Po instalacji usuń z `~/.claude/settings.json` (CT 103 i laptop) klucze powtórzone w pliku wspólnym: `syncClaudeAiSkills`, `skillOverrides`, `deniedMcpServers`, `autoCompactWindow`, `attribution` i trzy zmienne w `env` (`CLAUDE_CODE_EFFORT_LEVEL`, `BASH_MAX_OUTPUT_LENGTH`, `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`). Reszta pliku zostaje. Nowe ustawienia obowiązują w sesjach uruchomionych po zmianie.
+
+### Cofnięcie
+
+Zmień zawartość pliku na `main` albo ustaw `{}` (CT 104 zainstaluje go sama; CT 103 i laptop: ponowna instalacja). Samo usunięcie pliku z `main` zostawia kopię w CT 104, więc usuwa ją właściciel. CT 103 i laptop: `rm /etc/claude-code/managed-settings.d/10-wspolne.json`. Potem `stanowisko-check` i nowa sesja.
+
+## Kontrola rozjazdu: `stanowisko-check`
+
+`scripts/agent/stanowisko-check` działa na wszystkich trzech instancjach (rola wykrywana sama: `ct103`, `ct104`, `wsl`) i nie używa sieci. Porównuje z lokalnym `origin/main`:
+
+- wszędzie: sha256 pliku bazowego danej roli i pliku wspólnego (obcy `*.json` w `managed-settings.d/` to też różnica), narzędzia `claude`, `okf`, `node`, `pyright` (wypisuje wersje), serwer MCP `okf`, wtyczki z `enabledPlugins` w [`.claude/settings.json`](../../.claude/settings.json);
+- CT 103 i laptop: dodatkowo pozostałe narzędzia, przypięte wersje `okf` i `node`, aliasy i klucze SSH; laptop także reguły Codexa.
+
+Kod wyjścia: 0 zgodne, 1 różnice (po jednej linii `DIFF`), 2 błąd użycia. Gdy `origin/main` jest nieaktualny, najpierw `git fetch`. Brakującą wtyczkę instaluje w katalogu repo `claude plugin install <nazwa>@claude-plugins-official --scope project` (potem `git status`: `.claude/settings.json` ma zostać bez zmian).
+
+Przy starcie sesji w repo hook `SessionStart` uruchamia `stanowisko-check --quiet`: przy rozjeździe jedna linia ostrzeżenia, bez rozjazdu nic. Ten tryb zawsze kończy się kodem 0, więc błąd sprawdzenia nie blokuje sesji.
 
 ## Kopia i aktualizacje
 
