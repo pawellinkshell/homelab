@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Cost per HOM task closed with a Cezar PASS (HOM-175). Runs in CT 103, daily.
+"""Cost per HOM task closed with a pr-review PASS (HOM-175). Runs in CT 103, daily.
 
 A task is a HOM issue named in `Closes HOM-xx` of a PR merged in the last N days (default 7)
-that got a Cezar pr-review PASS (the `verdict=pass` marker comment `scripts/agent/pr-review`
-posts). For each task it sums, over all its work (not only the window):
+that got a pr-review PASS from Cezar or Orca (the `verdict=pass` marker comment
+`scripts/agent/pr-review` posts). For each task it sums, over all its work (not only the window):
   - Claude Code sessions in CT 103: transcript lines whose git branch or worktree names
     `hom-NNN` (input, output, cache read, cache write tokens; USD estimated from PRICES);
   - Cezar runs in CT 104: runs on a `hom-NNN` branch or for one of the task's PRs (`PR: #n`
-    in the run task); tokens from the run events, USD = Cezar's own `costUsd`.
-It also counts CT 103 sessions, Cezar runs, review rounds (pr-review runs not cancelled and
-not stopped by the usage limit) and retries (Cezar runs that failed or were cancelled, plus
-repeated step iterations), and sums usage of the window that no HOM task claims.
+    in the run task); tokens from the run events, USD = Cezar's own `costUsd`;
+  - Orca runs in CT 104 (registry, read with `scripts/orca/rejestr.py`, HOM-727): runs of the
+    issue, its branch or one of its PRs; tokens and USD from the agent steps.
+It also counts CT 103 sessions, CT 104 runs, review rounds (pr-review runs not cancelled and
+not stopped by the usage limit) and retries (CT 104 runs that failed or were cancelled, plus
+repeated step iterations), and sums usage of the window that no HOM task claims. One run source
+that does not answer is named in `missing_sources`; none answering is an error. The `*cezar*`
+field names mean „CT 104, both engines” until HOM-661 renames them.
 
 Every USD figure is an estimate at API list prices, not money charged: the subscription
 covers it. Real money is only the extra usage credits (tile line `kredyty`).
@@ -34,6 +38,14 @@ import time
 HOME = os.path.expanduser("~")
 PROJECTS = os.environ.get("CU_PROJECTS", os.path.join(HOME, ".claude/projects"))
 CEZAR_API = os.environ.get("CU_CEZAR_API", os.path.join(HOME, ".local/bin/cezar-api"))
+# The registry client from the clean origin/main worktree that ct103-zadanie keeps (HOM-418).
+REJESTR = os.environ.get("CU_REJESTR", os.path.join(
+    HOME, "homelab/.claude/worktrees/main-ro/scripts/orca/rejestr.py"))
+RUN_LIMIT = 100000  # `rejestr runs` prints 20 by default; read them all
+# Orca steps name a model alias; the priced ids keep one name per model across sources.
+ORCA_MODELS = {"opus": "claude-opus-5-5", "fable": "claude-fable-5-2",
+               "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
+SOURCES = {"cezar": "Cezara", "orca": "Orca"}  # genitive, for the Polish note
 GH = os.environ.get("CU_GH", os.path.join(HOME, ".local/bin/gh"))
 REPO = os.environ.get("CU_REPO", "pawellinkshell/homelab")
 OUT = os.environ.get("CU_TASKS_OUT", "/var/lib/claude-usage/tasks.json")
@@ -59,7 +71,8 @@ KINDS = ("input", "output", "cache_read", "cache_write")
 ISSUE_RE = re.compile(r"\bhom-(\d+)", re.I)
 WORKTREE_RE = re.compile(r"/worktrees/(?:cf-)?hom-(\d+)", re.I)
 CLOSES_RE = re.compile(r"\b(?:closes|fixes|resolves)\s+(HOM-\d+)", re.I)
-PASS_RE = re.compile(r"<!-- cezar-pr-review [^>]*verdict=pass")
+# The space keeps the second review (`-pr-review-b`) out.
+PASS_RE = re.compile(r"<!-- (?:cezar|orca)-pr-review [^>]*verdict=pass")
 PR_RE = re.compile(r"^PR: #(\d+)", re.M)
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)
 # Task type from the paths the task's PRs changed: the area with the most files.
@@ -197,7 +210,7 @@ def why(t, median_usd):
     if t["sessions"] >= 4:
         out.append("%d sesji" % t["sessions"])
     if t["retries"] >= 3:
-        out.append("%d ponowień Cezara" % t["retries"])
+        out.append("%d ponowień w CT 104" % t["retries"])
     if t.get("model") and "fable" in t["model"]:
         out.append("model Fable")
     if not out and t["usd"] > 2 * median_usd:
@@ -307,7 +320,7 @@ def merged_prs(since, now=None, fetch=gh_merged_on):
 
 
 def tasks_of(prs):
-    """HOM issue -> its merged PRs, only issues with at least one Cezar PASS."""
+    """HOM issue -> its merged PRs, only issues with at least one pr-review PASS."""
     tasks = collections.defaultdict(list)
     for p in prs:
         issues = sorted(set(m.upper() for m in CLOSES_RE.findall(p.get("body") or "")))
@@ -323,6 +336,80 @@ def run_issue(run, pr_issue):
         return "HOM-%s" % m.group(1)
     m = PR_RE.search(run.get("task") or "")
     return pr_issue.get(int(m.group(1))) if m else None
+
+
+def orca_runs(timeout=120):
+    r = subprocess.run([sys.executable, REJESTR, "runs", "--json", "--limit", str(RUN_LIMIT)],
+                       capture_output=True, text=True, timeout=timeout)
+    if r.returncode:
+        raise RuntimeError("rejestr exit %d: %s" % (r.returncode, r.stderr.strip()[-200:]))
+    return json.loads(r.stdout)
+
+
+def orca_issue(run, pr_issue):
+    m = (ISSUE_RE.search(run.get("issue") or "") or ISSUE_RE.search(run.get("branch") or ""))
+    if m:
+        return "HOM-%s" % m.group(1)
+    number = str(run.get("pr") or "").lstrip("#")
+    if number.isdigit() and int(number) in pr_issue:
+        return pr_issue[int(number)]
+    return run_issue({"task": run.get("task")}, pr_issue)
+
+
+def agent_steps(run):
+    return [s for s in run.get("steps") or [] if (s.get("outputs") or {}).get("runner")]
+
+
+def orca_usage(run):
+    """Per-model tokens and USD of one Orca run, from its agent steps. Steps written before
+    HOM-727 have no token split: then the run totals (cache reads inside input) go to the
+    costliest model."""
+    outputs = [s["outputs"] for s in agent_steps(run)]
+    split = all("tokens" in o for o in outputs)
+    models = {}
+    for o in outputs:
+        name = ORCA_MODELS.get(o.get("model"), o.get("model") or "?")
+        m = models.setdefault(name, dict(zero(), usd=0.0, unpriced=0))
+        m["usd"] += float(o.get("costUsd") or 0)
+        if split:
+            t = o["tokens"]
+            read, write = int(t.get("cacheRead") or 0), int(t.get("cacheWrite") or 0)
+            m["input"] += max(0, int(t.get("input") or 0) - read - write)
+            m["output"] += int(t.get("output") or 0)
+            m["cache_read"] += read
+            m["cache_write"] += write
+    if models and not split:
+        top = models[max(models, key=lambda k: models[k]["usd"])]
+        total = run.get("tokensUsed") or {}
+        top["input"], top["output"] = int(total.get("input") or 0), int(total.get("output") or 0)
+    return models
+
+
+def orca_limit_stop(run):
+    """The rule of `scripts/agent/pr-review`: failed before the `verdict` check, with the limit
+    text in the run error or in a failed agent step (a FAIL that quotes it is a real round)."""
+    taken = (run.get("graphState") or {}).get("taken") or []
+    if run.get("status") != "failed" or any(e.startswith("verdict.") for e in taken):
+        return False
+    texts = [run.get("error") or ""]
+    for s in agent_steps(run):
+        if s.get("status") == "failed":
+            texts += [s["outputs"].get("summary") or "", s.get("error") or ""]
+    return any(LIMIT_RE.search(t) for t in texts)
+
+
+def read_runs():
+    """({engine: its runs}, [engines that did not answer]); RuntimeError when none answers."""
+    found, missing = {}, []
+    for engine, read in (("cezar", lambda: json.loads(cezar("GET", "/runs"))), ("orca", orca_runs)):
+        try:
+            found[engine] = read()
+        except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:
+            print("%s runs: %s" % (engine, e), file=sys.stderr)
+            missing.append(engine)
+    if not found:
+        raise RuntimeError("no run source answers (%s)" % ", ".join(missing))
+    return found, missing
 
 
 def add(acc, models):
@@ -358,32 +445,41 @@ def build(now, days, fetch_events=run_events, cache_path=None, ledger=None, usag
     pr_issue = {p["number"]: issue for issue, ps in tasks.items() for p in ps}
     per_issue = transcripts(now, since)
     ci = ledger_ci(LEDGER if ledger is None else ledger)
-    runs = json.loads(cezar("GET", "/runs"))
+    runs, missing = read_runs()
     out = []
-    cezar_free = {"runs": 0, "usd": 0.0}
+    free_runs = {"runs": 0, "usd": 0.0}
     rows = {issue: {"models_ct103": {}, "models_cezar": {}, "runs": 0, "review_rounds": 0,
                     "retries": 0} for issue in tasks}
-    for run in runs:
-        issue = run_issue(run, pr_issue)
+    for engine, run in [(e, r) for e, found in runs.items() for r in found]:
+        issue = (orca_issue if engine == "orca" else run_issue)(run, pr_issue)
         if issue not in rows:
             if issue is None and run.get("createdAt") and parse_ts(run["createdAt"]) >= since:
-                cezar_free["runs"] += 1
-                cezar_free["usd"] += float(run.get("costUsd") or 0)
+                free_runs["runs"] += 1
+                free_runs["usd"] += float(run.get("costUsd") or 0)
             continue
         r = rows[issue]
         r["runs"] += 1
-        status, limit = run.get("status"), bool(LIMIT_RE.search(last_error(run)))
-        if run.get("workflow") == "pr-review" and status not in ("cancelled",) and not (
-                limit and status != "done"):
+        status = run.get("status")
+        if engine == "orca":
+            stopped = orca_limit_stop(run)
+            ids = [s.get("id") for s in agent_steps(run)]
+            repeats = len(ids) - len(set(ids))
+        else:
+            stopped = status != "done" and bool(LIMIT_RE.search(last_error(run)))
+            repeats = sum(max(0, int(s.get("iterations") or 1) - 1) for s in run.get("steps") or [])
+        if run.get("workflow") == "pr-review" and status != "cancelled" and not stopped:
             r["review_rounds"] += 1
         if status in ("failed", "cancelled"):
             r["retries"] += 1
-        r["retries"] += sum(max(0, int(s.get("iterations") or 1) - 1) for s in run.get("steps") or [])
-        usage = cache.get(run["id"])
-        if usage is None:
-            usage = run_usage(run, fetch_events(run["id"]))
-            if status in FINISHED:
-                cache[run["id"]] = usage
+        r["retries"] += repeats
+        if engine == "orca":
+            usage = orca_usage(run)
+        else:
+            usage = cache.get(run["id"])
+            if usage is None:
+                usage = run_usage(run, fetch_events(run["id"]))
+                if status in FINISHED:
+                    cache[run["id"]] = usage
         add(r["models_cezar"], usage)
     if cache_path:
         save_cache(cache_path, cache)
@@ -421,7 +517,7 @@ def build(now, days, fetch_events=run_events, cache_path=None, ledger=None, usag
     free = per_issue.get(None)
     free_models = free["models"] if free else {}
     total = (sum(t["usd"] for t in out) + sum(m["usd"] for m in free_models.values())
-             + cezar_free["usd"])
+             + free_runs["usd"])
     used = week_used_pct(USAGE_JSON if usage_json is None else usage_json)
     median = statistics.median([t["usd"] for t in out]) if out else 0
     for t in out:
@@ -434,7 +530,10 @@ def build(now, days, fetch_events=run_events, cache_path=None, ledger=None, usag
         "days": days,
         "since": since.isoformat(timespec="seconds"),
         "note": "USD = szacunek po cenach API (subskrypcja to pokrywa); realny koszt to tylko "
-                "kredyty extra usage",
+                "kredyty extra usage" + "".join(
+                    "; brak przebiegów %s, więc koszt CT 104 jest zaniżony" % SOURCES[e]
+                    for e in missing),
+        "missing_sources": missing,
         "prices_usd_per_mtok": {k: dict(zip(("input", "output", "cache_write_5m",
                                              "cache_write_1h", "cache_read"), v))
                                 for k, v in PRICES.items()},
@@ -443,8 +542,8 @@ def build(now, days, fetch_events=run_events, cache_path=None, ledger=None, usag
         "unattributed": {
             "ct103_tokens": sum(m[k] for m in free_models.values() for k in KINDS),
             "ct103_usd": round(sum(m["usd"] for m in free_models.values()), 2),
-            "cezar_runs": cezar_free["runs"],
-            "cezar_usd": round(cezar_free["usd"], 2),
+            "cezar_runs": free_runs["runs"],
+            "cezar_usd": round(free_runs["usd"], 2),
         },
     }
 
