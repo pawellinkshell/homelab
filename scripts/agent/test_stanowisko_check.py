@@ -211,6 +211,47 @@ class StanowiskoCheckTest(unittest.TestCase):
         (w.etc / "claude-code/managed-settings.json").unlink()
         self.assert_difference(w, "managed-settings.json")
 
+    def test_settings_tool_or_plugin_drift_exits_one_and_is_named(self):
+        # HOM-718 A4
+        base = "claude-code/managed-settings.json"
+        for role in ("wsl", "ct103", "ct104"):
+            with self.subTest(role=role, drift="shared file missing"):
+                w = self.station(role)
+                (w.etc / SHARED_ETC).unlink()
+                self.assert_difference(w, SHARED_ETC, "missing")
+            with self.subTest(role=role, drift="shared file changed"):
+                w = self.station(role)
+                (w.etc / SHARED_ETC).write_bytes(SHARED.replace("\n", "\r\n").encode())
+                self.assert_difference(w, SHARED_ETC, "differs")
+            with self.subTest(role=role, drift="extra settings file"):
+                w = self.station(role)
+                w.write(w.etc / "claude-code/managed-settings.d/99-local.json", "{}\n")
+                self.assert_difference(w, "99-local.json")
+            with self.subTest(role=role, drift="base file of another role"):
+                w = self.station(role)
+                (w.etc / base).write_text(MANAGED if role == "ct104" else CEZAR_MANAGED)
+                self.assert_difference(w, base, "differs")
+            for tool in ("claude", "node", "pyright"):
+                with self.subTest(role=role, drift="tool", tool=tool):
+                    w = self.station(role)
+                    (w.bin / tool).unlink()
+                    self.assert_difference(w, tool, "not found")
+            with self.subTest(role=role, drift="plugin not installed"):
+                w = self.station(role)
+                w.plugins(PLUGINS[:1])
+                self.assert_difference(w, PLUGINS[1])
+            with self.subTest(role=role, drift="plugin files gone"):
+                w = self.station(role)
+                shutil.rmtree(w.home / ".claude/plugins/cache" / PLUGINS[0])
+                self.assert_difference(w, PLUGINS[0])
+            with self.subTest(role=role, drift="no plugin state"):
+                w = self.station(role)
+                (w.home / ".claude/plugins/installed_plugins.json").unlink()
+                r = w.run()
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                for name in PLUGINS:
+                    self.assertIn("DIFF plugin %s: " % name, r.stdout)
+
     def test_codex_rules_are_required_only_on_wsl(self):
         for path in ("codex/requirements.toml", "codex/hooks/ssh-straznik.py"):
             with self.subTest(path=path):
