@@ -60,6 +60,15 @@ incremental review count Cezar and Orca runs of the PR together. A source that c
 only warns unless it is the engine in use. An Orca run stopped by the usage limit is not
 resumed: it is not counted, and the same head may be reviewed again.
 
+HOM-731: the checks run before the reviewer. Orca: the workflow's `checks` node runs
+scripts/checks/run_checks.py on the pinned head; red ends the run on `checks.fail` without a model.
+`--result` then posts the comment itself (row `S2 | FAIL`, the tail of the output, `VERDICT: fail`)
+and writes REVIEW_FAIL, so the PR timer does not start it again. Such a run is not a round
+(MAX_RUNS) and never the base of an incremental review; its head still counts as reviewed (exit 6).
+Cezar: the reviewer runs the checks right after checkout and stops with the `S2 | FAIL` row; that
+run counts as a round (the model ran), but the next incremental review skips it for the last run
+with a full matrix.
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
@@ -349,13 +358,16 @@ def build_task(pr, issue_text, incremental="", header=""):
                pr["body"] or "(empty)", issue_text.strip()))
 
 
-def pr_runs(number):
+def pr_runs(number, with_checks_stop=False):
     """HOM-180: earlier pr-review runs of this PR, oldest first. The `PR: #n` line this script
     writes first in the task decides; the API's prNumber is only a fallback, because Cezar
-    derives it from any PR mentioned in the task text (HOM-190: runs of #149 got 148)."""
+    derives it from any PR mentioned in the task text (HOM-190: runs of #149 got 148).
+    HOM-731: Orca runs stopped on red checks (no model) only with `with_checks_stop`."""
     out = []
     for r in all_runs():
         if r.get("workflow") != WORKFLOW or r.get("status") in NOT_COUNTED or orca_limit_stop(r):
+            continue
+        if orca_checks_stop(r) and not with_checks_stop:
             continue
         n = head_of(r)[1] or r.get("prNumber")
         if n == number:
@@ -413,8 +425,8 @@ def incremental_section(prev, head):
 def check_limits(number, head, owner_approved):
     """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past MAX_RUNS
     (exit 5) unless the owner approved it. Returns the earlier runs, oldest first."""
-    every = pr_runs(number)
-    runs = [r for r in every if not interrupted(r)]  # HOM-153: a limit stop is not a round
+    every = pr_runs(number, with_checks_stop=True)  # HOM-731: a head stopped on S2 was reviewed
+    runs = [r for r in every if not interrupted(r) and not orca_checks_stop(r)]  # HOM-153: a limit stop is not a round
     same = [r for r in every if head_of(r)[0] == head]
     if same and interrupted(same[-1]) and not owner_approved:
         die(INTERRUPTED, "PR #%d head %s: run %s was stopped by the usage limit (%s). Cezar "
@@ -533,13 +545,14 @@ def start(number, issue_file, owner_approved=False):
     form_ok = WORKFLOW != SECOND_WORKFLOW and form_check(number, issue_file)
     runs = check_limits(number, pr["headRefOid"], owner_approved)
     second = WORKFLOW == SECOND_WORKFLOW
-    header = incremental_header(runs[-1]) if runs and not second else ""
+    prev = None if second else last_full(runs)  # HOM-731: never a run stopped on S2
+    header = incremental_header(prev) if prev else ""
     vrows = "" if second else matrix_rows(pr.get("files"))
     krows = "" if second else decision_rows()  # HOM-681
     erows = "" if second else evidence_rows(pr, issue_text)
     erows += "F: pass\n" if form_ok else ""  # HOM-645: R8 takes the validator's result
     # No previous head SHA → no trusted header → full review; the block would only mislead.
-    incremental = incremental_section(runs[-1], pr["headRefOid"]) if header else ""
+    incremental = incremental_section(prev, pr["headRefOid"]) if header else ""
     if second:
         title = title.replace(" review ", " review B ", 1)
     title += " run %d" % (len(runs) + 1)
@@ -631,6 +644,56 @@ def orca_limit_stop(run):
         if o.get("runner") and s.get("status") == "failed":
             texts += [o.get("summary") or "", s.get("error") or ""]
     return any(LIMIT_RE.search(t) for t in texts)
+
+
+CHECKS_NODE = "checks"
+S2_ROW = re.compile(r"^\|\s*S2\s*\|\s*FAIL\s*\|")
+CHECKS_TAIL = 40  # lines of run_checks.py output in the PR comment
+FENCE = "`" * 3
+
+
+def orca_checks_stop(run):
+    """HOM-731: the Orca walk left the `checks` node (run_checks.py) by `fail`: no model ran."""
+    taken = (run.get("graphState") or {}).get("taken") or []
+    return engine(run) == "orca" and any(t.startswith(CHECKS_NODE + ".fail->") for t in taken)
+
+
+def checks_stop(run):
+    """HOM-731: a run that ended on red checks, without a full matrix. Orca from the walk; Cezar
+    from its review text, whose only matrix row is `S2 | FAIL` (a run that passed never is)."""
+    if orca_checks_stop(run):
+        return True
+    if engine(run) != "cezar" or verdict_of(run) == "pass":
+        return False
+    rows = [l for l in findings_of(run).splitlines() if l.startswith("|")]
+    return bool(rows) and all(S2_ROW.match(l) for l in rows)
+
+
+def last_full(runs):
+    """HOM-731 (A4): the newest run with a full matrix; runs stopped on S2 are skipped."""
+    for r in reversed(runs):
+        if not checks_stop(r):
+            return r
+    return None
+
+
+def checks_text(run, sha, number):
+    """HOM-731 (A1): the review text of an Orca run stopped on red checks, built from the
+    `checks` node's output: one matrix row S2, the tail of the output, `VERDICT: fail`."""
+    out = ((run.get("graphState") or {}).get("outputs") or {}).get(CHECKS_NODE) or {}
+    if not out.get("output"):
+        for st in run.get("steps") or []:
+            if st.get("id") == CHECKS_NODE:
+                out = st.get("outputs") or {}
+    lines = (out.get("output") or "").replace(FENCE, "` ` `").rstrip().splitlines()
+    failed = [l for l in lines if l.startswith("Failed: ")] or [l for l in lines if l.startswith("FAIL")]
+    what = failed[-1][:200].replace("|", "/") if failed else "exit %s" % out.get("exitCode", "?")
+    tail = "\n".join(lines[-CHECKS_TAIL:]) or "(no output recorded)"
+    return ("PR: #%d\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n"
+            "| S2 | FAIL | run_checks.py: %s |\n\n## Fixes required\n"
+            "1. S2: make `python3 scripts/checks/run_checks.py --base origin/main` pass on this head.\n\n"
+            "Recenzja zatrzymana na S2, bez modelu; nie liczy się do limitu %d przebiegów.\n\n"
+            "%stext\n%s\n%s\n\nVERDICT: fail" % (number, sha, what, MAX_RUNS, FENCE, tail, FENCE))
 
 
 def review_text(run):
@@ -750,7 +813,8 @@ def report(run_id, comment=True):
               % (run["id"], number, number), file=sys.stderr)
         print("\nverdict=interrupted run=%s sha=%s pr=%d" % (run["id"], sha, number))
         return INTERRUPTED
-    text = review_text(run)
+    stop = orca_checks_stop(run)
+    text = checks_text(run, sha, number) if stop else review_text(run)
     verdict = verdict_of(run, text)
     cost = run.get("costUsd") or 0
     name = "Cezara" if engine(run) == "cezar" else "Orca"
@@ -763,14 +827,15 @@ def report(run_id, comment=True):
     if comment and number:
         url = post_comment(number, sha, body, template)
     set_status(sha, "success" if verdict == "pass" else "failure",
-               "%s (przebieg %s, $%.2f)" % ("PASS" if verdict == "pass" else "FAIL", run["id"][:8], cost),
+               "%s (przebieg %s, $%.2f)" % ("PASS" if verdict == "pass" else "FAIL S2" if stop else "FAIL",
+                                            run["id"][:8], cost),
                url if url and url.startswith("https://") else None)
     issue = re.search(r"\bCloses (HOM-\d+)\b", run.get("task") or "")
     caller = os.environ.get("CLAUDE_CODE_SESSION_ID")
     # HOM-404: the review was asked for by the calling session: its RUN_STARTED is the cause
     zdarzenie("REVIEW_PASS" if verdict == "pass" else "REVIEW_FAIL", issue and issue.group(1),
               caller, przyczyna=caller and "RUN_STARTED session=%s" % caller, pr=number, sha=sha, run=run["id"],
-              cost_usd=cost, workflow=WORKFLOW, silnik=engine(run))
+              cost_usd=cost, workflow=WORKFLOW, silnik=engine(run), **({"etap": "S2"} if stop else {}))
     if comment and number:
         etykiety(number)
     print(body)

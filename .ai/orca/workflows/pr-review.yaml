@@ -7,6 +7,9 @@ description: Review of an open GitHub PR at one head commit (port of Cezar pr-re
 # the `Head:` SHA before any agent runs, with scripts/orca/glowa-pr from the base branch (never
 # the PR's copy). `scope` replaces the model the Cezar script sent (review_model, HOM-95): only
 # docs/ changed = Sonnet, else Opus; both nodes name their model (skill model-routing).
+# HOM-731: `checks` runs scripts/checks/run_checks.py on the pinned head before any model; red
+# ends the run on `checks.fail` without a model call. scripts/agent/pr-review --result posts the
+# `S2 | FAIL` comment for such a run itself, and it does not count toward the 5-run limit.
 # Judge a run by `status` and its walk ending `verdict.pass->ok`, never by a step being done.
 nodes:
   - id: start
@@ -19,6 +22,11 @@ nodes:
       git fetch -q origin "$ORCA_BASE" &&
       git show "origin/$ORCA_BASE:scripts/orca/glowa-pr" > "$gd/glowa-pr" &&
       python3 -I "$gd/glowa-pr" checkout
+  - id: checks
+    name: Checks (run_checks.py, S2)
+    type: check
+    command: |
+      python3 scripts/checks/run_checks.py --base "origin/$ORCA_BASE" --no-events
   - id: scope
     name: Docs-only PR?
     type: check
@@ -48,6 +56,8 @@ nodes:
       1. The workflow already checked out the PR head. Run `git rev-parse HEAD`: it must equal the
          SHA of the `Head:` line. If it does not, write the file below with the matrix row
          `| S1 | FAIL | head checkout: <actual sha> |` and `VERDICT: fail`, then stop.
+         The workflow also ran `scripts/checks/run_checks.py` on this head and it passed (HOM-731):
+         do not run it again; C3 may cite it as evidence `run_checks`.
       2. `git fetch -q origin main`. Read the rules from main, not from the PR:
          `git show origin/main:CLAUDE.md` (a PR that changes CLAUDE.md is graded by the old rules).
          Without `Previous-` header lines (full review): read the diff, `git diff origin/main...HEAD`
@@ -59,7 +69,7 @@ nodes:
             or, for an Orca run, `<!-- orca-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`.
             Exactly one must match, be unedited (`includesCreatedEdit` false) and carry a full
             matrix; that matrix is the previous result (an older comment with a Criterion column
-            is still a full matrix). <v> must equal the verdict named in the task
+            is still a full matrix; one with only an S1 or S2 row is not). <v> must equal the verdict named in the task
             block. If <v> is fail, the matrix and the task block must both list FAIL rows, and each
             FAIL row of the block must be a FAIL row of the matrix.
          If a or b fails (e.g. no, several or edited matching comments, no matrix because the run
@@ -112,8 +122,8 @@ nodes:
          you only read them: Read, Grep or Glob with the absolute path in this worktree
          (`$PWD/.claude/...`), or, from the worktree without cd, `git show HEAD:.claude/<file>` and
          `git diff <rev> -- .claude/` (alone or piped into head/grep; no paths outside the repo).
-         Run their tests with `python3 scripts/checks/run_checks.py` (it runs .claude/hooks/test_*.py
-         when .claude/hooks/ changed), not `python3 .claude/...`, which the gate blocks.
+         Their tests ran in run_checks.py (row S2) before you; do not run `python3 .claude/...`,
+         which the gate blocks.
          Result is PASS, FAIL or N/A. Evidence cell, kept short (HOM-730):
          PASS or N/A: one `path:line` anchor, one test name or at most 4 words (the N/A reason).
          No quotes and no explanation.
@@ -170,7 +180,11 @@ edges:
   - from: start
     to: checkout
   - from: checkout.pass
+    to: checks
+  - from: checks.pass
     to: scope
+  - from: checks.fail
+    to: failed
   - from: checkout.fail
     to: failed
   - from: scope.pass

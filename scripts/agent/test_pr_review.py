@@ -888,5 +888,115 @@ class ReportFormatTest(unittest.TestCase):
                          "| C1 | FAIL | Off by one at `f.py:3`. |\n## Fixes required\n1. C1: fix `f.py:3`.")
 
 
+# --- HOM-731: run_checks.py before the reviewer (row S2) ------------------------------------
+
+CHECKS_OUT = "".join("l%03d\n" % i for i in range(60)) + "Failed: test_x.py\n"
+S2_TEXT = ("PR: #87\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n"
+           "| S2 | FAIL | run_checks.py: Failed: test_x.py |\n\n```text\nFailed: test_x.py\n```\n\nVERDICT: fail")
+
+
+def orca_s2(i, sha):
+    """An Orca review whose `checks` node failed: the walk ended on `checks.fail`, no agent ran."""
+    out = {"exitCode": 1, "output": CHECKS_OUT}
+    return {"id": "%012x" % (0xabc000 + i), "workflow": "pr-review", "status": "failed",
+            "createdAt": "2026-11-13T1%d:00:00Z" % i, "costUsd": 0,
+            "task": "PR: #87\nHead: %s\nBase: origin/main\n" % sha,
+            "steps": [{"id": "checkout", "status": "done", "outputs": {"exitCode": 0, "output": ""}},
+                      {"id": "checks", "status": "failed", "outputs": out}],
+            "graphState": {"taken": ["start->checkout", "checkout.pass->checks", "checks.fail->failed"],
+                           "outputs": {"checks": out}}}
+
+
+class ChecksFirstTest(unittest.TestCase):
+    setUp = PrReviewTest.setUp
+    run_pr = PrReviewTest.run_pr
+    orca = OrcaReviewTest.orca
+
+    def started_task(self):
+        args = json.loads((self.tmp / "engine_args.json").read_text())
+        return args[args.index("--task") + 1]
+
+    def test_orca_checks_stop_comment(self):
+        """A1: a run stopped on red checks gets the S2 row, the output tail and VERDICT: fail."""
+        self.orca([orca_s2(1, SHA)])
+        r = self.run_pr("--result", "%012x" % 0xabc001)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        comment = (self.tmp / "comment").read_text()
+        self.assertIn("Recenzja Orca: FAIL", comment)
+        self.assertIn("| S2 | FAIL | run_checks.py: Failed: test_x.py |", comment)
+        self.assertIn("l059", comment)  # the tail of the output
+        self.assertNotIn("l010", comment)  # only the last lines
+        self.assertIn("VERDICT: fail\n\n<!-- orca-pr-review run=%012x sha=%s verdict=fail -->"
+                      % (0xabc001, SHA), comment)
+        [z] = ledger(self.tmp / "zdarzenia.jsonl")  # the PR timer sees a review and stops
+        self.assertEqual((z["type"], z["data"]["etap"]), ("REVIEW_FAIL", "S2"))
+        self.assertIn("FAIL S2", (self.tmp / "statuses").read_text())
+
+    def test_orca_checks_stop_not_counted(self):
+        """A2: four full runs and one stopped on S2 leave room for the fifth review."""
+        self.orca([orca_run(i, "%d" % i * 40) for i in range(1, 5)] + [orca_s2(5, "5" * 40)])
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("run 5 of 5", r.stdout)
+
+    def test_orca_checks_stop_head_still_reviewed(self):
+        """A red head is not reviewed again without a new commit (exit 6)."""
+        self.orca([orca_s2(1, SHA)])
+        self.assertEqual(self.run_pr("87", "--issue-file", str(self.tmp / "issue.md")).returncode, 6)
+
+    def test_incremental_skips_orca_checks_stop(self):
+        """A4: the incremental review builds on the last run with a full matrix."""
+        self.orca([orca_run(1, OLD, summary=FAIL_OUT), orca_s2(2, "c" * 40)])
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        task = self.started_task()
+        self.assertIn("Previous-Run: %012x\nPrevious-Head: %s\n" % (0xabc001, OLD), task)
+        self.assertIn("off by one", task)
+
+    def test_only_checks_stop_means_full_review(self):
+        """A4: no earlier full matrix → a full review."""
+        self.orca([orca_s2(1, "c" * 40)])
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("Previous-", self.started_task())
+        self.assertIn("run 1 of 5", r.stdout)
+
+    def test_incremental_skips_cezar_checks_stop(self):
+        """A4 on Cezar: a run whose only row is S2 is no base; it still counts as a round."""
+        s2 = prior(2, "c" * 40)
+        s2["graphState"]["outputs"]["verdict"]["output"] = S2_TEXT % ("c" * 40)
+        (self.tmp / "prior.json").write_text(json.dumps([prior(1, OLD), s2]))
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        self.assertIn("Previous-Run: old1-0000\nPrevious-Head: %s\n" % OLD, task)
+        self.assertIn("run 3 of 5", r.stdout)
+
+    def test_orca_workflow_runs_checks_before_any_model(self):
+        """A1: checkout → checks → scope; red checks end the run before an agent node."""
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML missing")
+        sys.path.insert(0, str(PR_REVIEW.parents[1] / "orca"))
+        import silnik
+        wf = silnik.load_workflow(str(PR_REVIEW.parents[2] / ".ai/orca/workflows/pr-review.yaml"))
+        nodes = {n["id"]: n for n in wf["nodes"]}
+        self.assertEqual(silnik.next_node(wf, "checkout", "pass"), "checks")
+        self.assertEqual(silnik.next_node(wf, "checks", "pass"), "scope")
+        self.assertEqual(silnik.next_node(wf, "checks", "fail"), "failed")
+        self.assertEqual(nodes["checks"]["type"], "check")
+        self.assertIn("scripts/checks/run_checks.py", nodes["checks"]["command"])
+        self.assertEqual(nodes["failed"]["status"], "failed")
+
+    def test_cezar_prompt_stops_on_s2(self):
+        """A3: the Cezar reviewer runs the checks after checkout and stops on red."""
+        text = (PR_REVIEW.parents[2] / ".ai/cezar/workflows/pr-review.yaml").read_text(encoding="utf-8")
+        step1 = text[text.index("      1. Check out the PR head"):text.index("      2. `git fetch -q origin main`")]
+        self.assertIn("python3 scripts/checks/run_checks.py --base origin/main --no-events", step1)
+        self.assertIn("| S2 | FAIL |", step1)
+        self.assertIn("grade nothing else", step1)
+
+
 if __name__ == "__main__":
     unittest.main()

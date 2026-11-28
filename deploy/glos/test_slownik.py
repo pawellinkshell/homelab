@@ -9,6 +9,9 @@
 
 Wymaga PyYAML, hassil i home-assistant-intents. Brak: skrypt sam tworzy venv w
 ~/.cache/homelab-glos-venv (albo $HOMELAB_GLOS_VENV) i uruchamia się w nim ponownie.
+Gdy venv nie powstaje (brak python3-venv, brak sieci dla pip), test poza CI kończy się wierszem
+`SKIP deploy/glos/test_slownik.py: …` i kodem 0, żeby środowisko nie dawało czerwonego wyniku
+(HOM-731); w CI (zmienna CI) taki błąd dalej jest błędem.
 """
 import os
 import shutil
@@ -32,11 +35,18 @@ def _w_venv():
         shutil.rmtree(venv, ignore_errors=True)
         tmp = venv + ".tmp-%d" % os.getpid()
         shutil.rmtree(tmp, ignore_errors=True)
-        os.makedirs(os.path.dirname(venv), exist_ok=True)
         try:
+            os.makedirs(os.path.dirname(venv), exist_ok=True)
             subprocess.run([sys.executable, "-m", "venv", tmp], check=True)
             subprocess.run([os.path.join(tmp, "bin", "python"), "-m", "pip", "install", "-q", *WYMAGANE], check=True)
             os.rename(tmp, venv)
+        except (OSError, subprocess.CalledProcessError) as e:
+            if os.environ.get("CI"):
+                raise
+            # HOM-731: an environment gap (no python3-venv, no network) is not a red check.
+            print("SKIP deploy/glos/test_slownik.py: no venv with %s (%s)" % (", ".join(WYMAGANE), e),
+                  flush=True)
+            sys.exit(0)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     os.execv(python, [python, "-I", os.path.abspath(__file__), *sys.argv[1:]])
