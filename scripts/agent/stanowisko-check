@@ -7,7 +7,8 @@ server okf, managed settings (sha256 of the base file of the role and of the sha
 and the project plugins on every role; pinned versions, SSH aliases and key files on
 ct103 and wsl; Codex rules on wsl. Offline (`ssh -G` opens no connection), changes nothing.
 Reference files come from the local `origin/main` (no fetch), else from the working tree.
-Exit 0 = matches, 1 = differences, 2 = usage error or unknown workstation.
+Exit 0 = matches, 1 = differences, 2 = usage error or unknown workstation. `--quiet` (SessionStart
+hook in `.claude/settings.json`) prints at most one warning line and always exits 0.
 """
 import argparse
 import hashlib
@@ -238,18 +239,39 @@ class Check:
         return self.diffs
 
 
+def quiet(role, repo, etc):
+    """SessionStart hook: at most one warning line for the owner (JSON `systemMessage`), exit 0."""
+    try:
+        if not role:
+            return 0  # not one of the three instances (e.g. the Actions runner)
+        diffs = Check(role, repo.resolve(), Path.home(), etc).run()
+        if not diffs:
+            return 0
+        names = [line[len("DIFF "):].split(": ", 1)[0] for line in diffs]
+        more = ", +%d" % (len(names) - 3) if len(names) > 3 else ""
+        text = "Rozjazd stanowiska (%s), różnic: %d (%s%s). Szczegóły: scripts/agent/stanowisko-check" % (
+            role, len(diffs), ", ".join(names[:3]), more)
+    except Exception as e:  # a broken check must not get in the way of a session
+        text = "stanowisko-check nie zadziałał (%s); uruchom scripts/agent/stanowisko-check" % type(e).__name__
+    print(json.dumps({"systemMessage": " ".join(text.split())}))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Compare this agent workstation with the reference.")
     ap.add_argument("--role", choices=ROLES,
                     help="default: detected (WSL kernel, hostname claude or cezar)")
     ap.add_argument("--repo", type=Path, default=REPO)
+    ap.add_argument("--quiet", action="store_true", help="hook mode: one line on drift, always exit 0")
     a = ap.parse_args(argv)
     role = a.role or detect_role()
+    etc = Path(os.environ.get("STANOWISKO_ETC", "/etc"))  # tests only
+    if a.quiet:
+        return quiet(role, a.repo, etc)
     if not role:
         print("stanowisko-check: unknown workstation, pass --role %s" % "|".join(ROLES),
               file=sys.stderr)
         return 2
-    etc = Path(os.environ.get("STANOWISKO_ETC", "/etc"))  # tests only
     check = Check(role, a.repo.resolve(), Path.home(), etc)
     diffs = check.run()
     for line in check.versions() + diffs:
