@@ -44,6 +44,12 @@ Od 28.11 laptop właściciela uruchamia Claude Code i Codexa w WSL ([HOM-714](ht
 
 Wpisy na hostach `pve` i ASUS dodaje właściciel. Ustawienia zarządzane z [`deploy/claude-code`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-code) leżą w WSL w `/etc/claude-code/managed-settings.json`, tak jak w CT 103.
 
+**Stan 28.11:** `pve-op` i pasy 2–3 na `pve` działają. Wpisów w CT 101 i CT 109 jeszcze nie ma (`ssh docker` i `ssh krytyczne` kończą się `Permission denied`), na ASUS-ie też nie (odłożone). Do CT 101 i CT 109 mają trafić z tymi ograniczeniami: `docker` `from="192.168.51.28",no-agent-forwarding,no-X11-forwarding,no-port-forwarding`; `docker-op` `command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.28",restrict`; `krytyczne` `from="192.168.51.28",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"`.
+
+Codex działa na tym samym koncie, więc widzi te klucze. Reguły z [`deploy/codex`](https://github.com/pawellinkshell/homelab/tree/main/deploy/codex) zostawiają mu do `pve` i ASUS-a tylko `ssh pve-op` (zabezpieczenie przed pomyłką, nie granica bezpieczeństwa).
+
+Zgodność stanowiska (narzędzia, wersje, MCP, aliasy SSH, ustawienia zarządzane, reguły Codexa) sprawdza `scripts/agent/stanowisko-check`; uruchom go w CT 103 albo w WSL, kod 0 = zgodne. Kluczy na hostach nie sprawdza.
+
 ## Kto używa `ssh docker` i `ssh krytyczne`
 
 | Grupa | Wywołujący | Co robi w CT 101 / CT 109 |

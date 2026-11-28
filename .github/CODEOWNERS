@@ -15,6 +15,8 @@ CLAUDE.local.md @pawellinkshell
 /deploy/pve-op/ @pawellinkshell
 /deploy/claude-gate/ @pawellinkshell
 /deploy/claude-code/ @pawellinkshell
+/deploy/codex/ @pawellinkshell
+AGENTS.md @pawellinkshell
 /deploy/cezar/ @pawellinkshell
 /deploy/bramka/ @pawellinkshell
 /deploy/zapora-agentow/ @pawellinkshell
