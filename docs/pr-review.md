@@ -10,7 +10,7 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (nic na żywo) i klasy B (
    - wiersze A: „Kryteria akceptacji” z zadania,
    - wiersze R: zasady z `CLAUDE.md` (język, dokumentacja, sekrety, adresy IP, `.github/workflows/`, zakres, commity),
    - wiersze V: wiersze recenzji z Macierzy Sprawdzalności dla typów zmian w tym PR (niżej),
-   - wiersze K (HOM-681): karty decyzji z `.ai/okf/decisions/` na `main` (bez `index.md`, kart wycofanych i zastąpionych); recenzent ocenia osobno tylko decyzje, których dotyczy diff, a resztę zbiera w jednym wierszu K0 „nie dotyczy”,
+   - wiersze K (HOM-681): karty decyzji z `.ai/okf/decisions/` na `main` (bez `index.md`, kart wycofanych i zastąpionych); recenzent ocenia osobno tylko decyzje, których dotyczy diff, a resztę zbiera w jednym wierszu `K0` z wynikiem `N/A`,
    - wiersze C: poprawność kodu, bezpieczeństwo, testy.
 
    Komentarz to tabela `# | Result | Evidence` ([HOM-730](https://linear.app/pawel-linkshell-homelab/issue/HOM-730)), bez tekstu kryteriów. W wierszu PASS i N/A dowód to jedna kotwica `plik:linia`, nazwa testu albo najwyżej 4 słowa. W wierszu FAIL jedno zdanie, a pod tabelą sekcja „Fixes required” z jednym zdaniem na taki wiersz. Innego tekstu nie ma. Druga recenzja ma ten sam format.
