@@ -52,7 +52,7 @@ def zla_nazwa(branch):
 
 
 def plan(prs, worktrees, local, remote, issues, main, protect, is_anc, issue=None, mode="wszystko",
-         covered=None):
+         covered=None, remote_ok=True):
     """Decisions as [{co, cel, decyzja, ...}]; decyzja is "usun" or "zostaw: <why>".
     co: worktree | lokalna | zdalna. issues None = Linear unknown (everything in progress).
     covered(tip, pr_head): the tip has no commit outside the PR head and origin/main (a
@@ -115,6 +115,8 @@ def plan(prs, worktrees, local, remote, issues, main, protect, is_anc, issue=Non
                 d = "zostaw: chroniony"
             elif w.get("locked"):
                 d = "zostaw: zablokowany"
+            elif w.get("zawiera"):  # `worktree remove` would take the inner one along
+                d = "zostaw: zawiera inny worktree"
             elif b:
                 v = verdict(b, w["head"]) or "zostaw: bez decyzji"
                 d = v if v != "usun" else (
@@ -144,6 +146,8 @@ def plan(prs, worktrees, local, remote, issues, main, protect, is_anc, issue=Non
         if not in_scope(name):
             continue
         v = verdict(name, tip)
+        if v == "usun" and not remote_ok:
+            v = "zostaw: fetch nieudany"
         if v is not None:
             out.append({"co": "zdalna", "cel": name, "decyzja": v})
     return out
@@ -218,10 +222,12 @@ def run(repo, prs, issues, mode="wszystko", issue=None, wykonaj=False, active_ho
         protect=(), fetch=True):
     """Collect the state, plan, and (with wykonaj) remove. Returns (rc, report text)."""
     lines = []
+    remote_ok = True
     if fetch:
         f = git(repo, "fetch", "-q", "--prune", "origin", timeout=300)
-        if f.returncode:
-            lines.append(f"uwaga: git fetch nieudany: {f.stderr.strip()[:200]}")
+        if f.returncode:  # stale remote refs: delete no remote branch on them
+            remote_ok = False
+            lines.append(f"uwaga: git fetch nieudany, gałęzie zdalne zostają: {f.stderr.strip()[:200]}")
     if wykonaj:
         git(repo, "worktree", "prune")
     wts = [w for w in read_worktrees(repo) if not w.get("prunable") and os.path.isdir(w["path"])]
@@ -234,6 +240,8 @@ def run(repo, prs, issues, mode="wszystko", issue=None, wykonaj=False, active_ho
         guard.add(here.stdout.strip())
     cwds = busy_paths()
     for w in wts:
+        p = w["path"].rstrip("/") + "/"
+        w["zawiera"] = any(o["path"].startswith(p) for o in wts if o is not w)
         w["clean"] = git(w["path"], "status", "--porcelain").stdout.strip() == "" if w["path"] not in guard else True
         w["active"] = w["path"] not in guard and is_busy(w["path"], cwds, active_hours)
     local = refs(repo, "refs/heads")
@@ -257,7 +265,7 @@ def run(repo, prs, issues, mode="wszystko", issue=None, wykonaj=False, active_ho
         return r.returncode == 0 and r.stdout.strip() == "0"
 
     acts = plan(prs, wts, local, remote, issues, main, guard, is_anc, issue=issue, mode=mode,
-                covered=covered)
+                covered=covered, remote_ok=remote_ok)
     before = {"worktree": len(wts), "lokalna": len([b for b in local if b not in SKIP]),
               "zdalna": len([b for b in remote if b not in SKIP])}
     usun = [a for a in acts if a["decyzja"] == "usun"]
@@ -290,7 +298,9 @@ def run(repo, prs, issues, mode="wszystko", issue=None, wykonaj=False, active_ho
         names = [a["cel"] for a in usun if a["co"] == "zdalna"]
         for i in range(0, len(names), 50):
             chunk = names[i:i + 50]
-            r = git(repo, "push", "-q", "origin", "--delete", *chunk, timeout=300)
+            # lease on the planned sha: a branch someone pushed to since stays
+            lease = [f"--force-with-lease=refs/heads/{n}:{remote[n]}" for n in chunk]
+            r = git(repo, "push", "-q", *lease, "origin", "--delete", *chunk, timeout=300)
             if r.returncode:
                 rc = 1
                 lines.append(f"błąd: push --delete: {r.stderr.strip()[:300]}")

@@ -98,6 +98,10 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         args = (self.tmp / "args").read_text()
         self.assertIn("-b hom-82-<slug> origin/main", args)
+        # absolute path under the main checkout, never nested in the caller's worktree
+        main = str(Path(HANDOFF).resolve().parents[2])
+        main = main.split("/.claude/worktrees/")[0]
+        self.assertIn(f"git -C {main} worktree add {main}/.claude/worktrees/hom-82 ", args)
 
     def run_h(self, *args, **env):
         return subprocess.run([str(HANDOFF), *args], capture_output=True, text=True,

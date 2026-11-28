@@ -237,6 +237,59 @@ class GitTests(unittest.TestCase):
             self.assertNotIn("hom-1-a", git(repo, "ls-remote", "--heads", "origin"))
             self.assertIn("brudny", out)
 
+    def setup_repo(self, d):
+        origin, repo = os.path.join(d, "o.git"), os.path.join(d, "r")
+        git(d, "init", "-q", "--bare", "-b", "main", origin)
+        git(d, "clone", "-q", origin, repo)
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c0")
+        git(repo, "push", "-q", "origin", "main")
+        return origin, repo
+
+    def merged(self, repo, path, branch):
+        git(repo, "worktree", "add", "-q", "-b", branch, path, "origin/main")
+        git(path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", branch)
+        git(path, "push", "-q", "-u", "origin", branch)
+        return {"number": len(branch), "headRefName": branch, "state": "MERGED",
+                "headRefOid": git(path, "rev-parse", "HEAD")}
+
+    def test_nested_dirty_worktree_survives(self):
+        """B2 (#778): a clean merged worktree that holds another worktree stays with it."""
+        with tempfile.TemporaryDirectory() as d:
+            _, repo = self.setup_repo(d)
+            outer = os.path.join(repo, ".claude", "worktrees", "hom-1")
+            inner = os.path.join(outer, ".claude", "worktrees", "hom-3")
+            prs = [self.merged(repo, outer, "hom-1-a")]
+            git(repo, "worktree", "add", "-q", "-b", "hom-3-a", inner, "origin/main")
+            with open(os.path.join(inner, "praca"), "w") as f:
+                f.write("x")
+            rc, out = sp.run(repo, prs, {}, mode="wszystko", wykonaj=True, active_hours=0)
+            self.assertTrue(os.path.exists(os.path.join(inner, "praca")), out)
+            self.assertIn("zawiera inny worktree", out)
+
+    def test_failed_fetch_keeps_remote(self):
+        """B2 (#778): after a failed fetch no remote branch is deleted from stale refs."""
+        with tempfile.TemporaryDirectory() as d:
+            origin, repo = self.setup_repo(d)
+            prs = [self.merged(repo, os.path.join(d, "w1"), "hom-1-a")]
+            git(repo, "remote", "set-url", "origin", os.path.join(d, "brak.git"))
+            rc, out = sp.run(repo, prs, {}, mode="zdalne", wykonaj=True, active_hours=0)
+            self.assertIn("hom-1-a", git(origin, "branch"), out)
+            self.assertIn("fetch nieudany", out)
+
+    def test_lease_keeps_branch_pushed_since(self):
+        """B2 (#778): a remote branch that moved after the plan's refs is not deleted."""
+        with tempfile.TemporaryDirectory() as d:
+            origin, repo = self.setup_repo(d)
+            w1 = os.path.join(d, "w1")
+            prs = [self.merged(repo, w1, "hom-1-a")]
+            other = os.path.join(d, "inny")
+            git(d, "clone", "-q", "-b", "hom-1-a", origin, other)
+            git(other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "nowe")
+            git(other, "push", "-q", "origin", "hom-1-a")
+            rc, out = sp.run(repo, prs, {}, mode="zdalne", wykonaj=True, active_hours=0, fetch=False)
+            self.assertEqual(rc, 1, out)
+            self.assertIn("hom-1-a", git(origin, "branch"), out)
+
 
 if __name__ == "__main__":
     unittest.main()

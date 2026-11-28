@@ -228,6 +228,8 @@ scripts/agent/sprzataj wszystko | tail -3     # plan: co zostaje i dlaczego, lic
 journalctl -u ct103-zadanie@sprzatanie -n 30
 ```
 
+Worktree, w którym siedzi inny worktree, zostaje. Po nieudanym `git fetch` gałęzie zdalne zostają, a usuwanie zdalnej gałęzi idzie z `--force-with-lease` na sha z planu (gałąź, do której ktoś w międzyczasie wypchnął, zostaje).
+
 Gałęzie `worktree-*` (domyślna nazwa EnterWorktree) są poza konwencją `hom-xx-<opis>`: `handoff` każe tworzyć worktree przez `git worktree add … -b hom-xx-<opis>`, a `pr-utworz` odmawia PR z takiej gałęzi.
 
 ## Przegląd higieny repo (HOM-405)

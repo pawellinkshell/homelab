@@ -131,14 +131,25 @@ def issue_branches(issue):
     return sorted(h for h in heads if pat.search(h.lower()))
 
 
+def main_checkout():
+    """The main checkout (parent of the common git dir), also when run from a worktree."""
+    r = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute",
+                        "--git-common-dir"], capture_output=True, text=True)
+    p = Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
+    return str(p.parent if p and p.name == ".git" else REPO)
+
+
 def start_line(issue, seq, branches):
     """How the session starts: fresh (#1, no branch) or from the checkpoint.
     The old preamble always said "resume", also to a first session with nothing to resume."""
     # HOM-648 A4: EnterWorktree with a name makes branch `worktree-<name>`, outside the
     # `hom-xx-<slug>` convention; create it with git and enter it by path.
+    # Absolute, under the main checkout: a relative path from a session worktree would
+    # nest the new worktree inside it, and cleanup of the outer one would take it along.
+    wt = f"{main_checkout()}/.claude/worktrees/{issue.lower()}"
     fresh = (f"Start from the issue (description, Agent notes, acceptance criteria) and your "
-             f"own worktree from origin/main: `git worktree add .claude/worktrees/{issue.lower()} "
-             f"-b {issue.lower()}-<slug> origin/main`, then EnterWorktree with that path (never "
+             f"own worktree from origin/main: `git -C {main_checkout()} worktree add {wt} "
+             f"-b {issue.lower()}-<slug> origin/main`, then EnterWorktree with path {wt} (never "
              "with a name: that makes a `worktree-*` branch). ")
     resume = (f"Resume from the checkpoint: the last {issue} comment that is not an owner ask "
               "and the memory file, both in the issue state below,")
