@@ -14,12 +14,14 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 os.environ["ORCA_ENGINE_LOCAL"] = "1"
 os.environ["ORCA_ENGINE_NO_LINEAR"] = "1"
+os.environ.pop("ORCA_TERMINAL_HANDLE", None)  # tests may run in an Orca terminal
 import silnik  # noqa: E402
 
 
@@ -812,6 +814,21 @@ class ReviewWorktreeOrca(RecordingOrca):
         return [c for c in self.calls if c[:2] == ("worktree", "rm")]
 
 
+# An `orca` CLI whose `worktree rm` removes the worktree and, like the real daemon (probed on the
+# server 2026-11-28), kills the whole session of the engine's terminal.
+FAKE_ORCA = """#!%(python)s
+import json, os, signal, subprocess, sys
+if sys.argv[1:3] == ["worktree", "rm"]:
+    path = sys.argv[sys.argv.index("--worktree") + 1][len("path:"):]
+    subprocess.run(["git", "worktree", "remove", "--force", path], cwd=%(repo)r, check=True)
+    try:
+        os.killpg(int(os.environ["FAKE_TERMINAL_PGID"]), signal.SIGKILL)
+    except ProcessLookupError:
+        pass  # the terminal's processes have already ended
+print(json.dumps({"ok": True}))
+"""
+
+
 class ReviewWorktreeTest(Base):
     """HOM-709: a finished review run leaves no worktree on the Orca server."""
 
@@ -912,6 +929,40 @@ class ReviewWorktreeTest(Base):
         self.assertEqual(run["status"], "done")
         self.assertEqual(eng.orca.removals(), [])
         self.assertTrue(os.path.isdir(run["worktree"]))
+
+    def test_engine_in_removed_terminal_still_records_removal(self):
+        # HOM-722 A1: the engine runs in a terminal of its own worktree and `orca worktree rm`
+        # kills that terminal's whole session; the record must still say the worktree is gone.
+        eng = self.run_engine("pr-review")
+        path = eng.run["worktree"]
+        eng.run["workflowFile"] = os.path.join(self.tmp.name, "wf.json")  # JSON is valid YAML
+        with open(eng.run["workflowFile"], "w") as f:
+            json.dump(graph([START, {"id": "save", "type": "check", "command": self.WRITE_REVIEW},
+                             OK, FAILED],
+                            [{"from": "start", "to": "save"}, {"from": "save.pass", "to": "ok"},
+                             {"from": "save.fail", "to": "failed"}], name="pr-review"), f)
+        silnik.save(eng.run)
+        fake = os.path.join(self.tmp.name, "orca")
+        with open(fake, "w") as f:
+            f.write(FAKE_ORCA % {"python": sys.executable, "repo": self.repo})
+        os.chmod(fake, 0o755)
+        env = dict(os.environ, ORCA_BIN=fake, ORCA_RUNS_DIR=silnik.RUNS_DIR,
+                   ORCA_TERMINAL_HANDLE="term_engine")
+        env.pop("ORCA_ENGINE_LOCAL")
+        env.pop("ORCA_ENVIRONMENT", None)
+        # The terminal: a session of its own, whose id the fake `worktree rm` kills.
+        subprocess.run(["sh", "-c", 'FAKE_TERMINAL_PGID=$$ exec "$0" "$1" resume "$2"',
+                        sys.executable, os.path.join(HERE, "przebieg"), eng.run["id"]],
+                       env=env, start_new_session=True, capture_output=True, timeout=60)
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            saved = silnik.load_run(eng.run["id"])
+            if "worktreeRemoved" in saved["orca"]:
+                break
+            time.sleep(0.1)
+        self.assertEqual(saved["status"], "done")
+        self.assertFalse(os.path.exists(path))
+        self.assertIs(saved["orca"].get("worktreeRemoved"), True)
 
     def test_failed_removal_is_recorded(self):
         eng = self.run_engine("pr-review")
