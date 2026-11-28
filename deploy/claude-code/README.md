@@ -65,7 +65,15 @@ Plik [`managed-settings.d/10-wspolne.json`](managed-settings.d/10-wspolne.json) 
 | Stopka commitów i PR w instrukcjach | jest | brak |
 | Tokeny wejściowe pierwszego zapytania | 43 030 | 38 870 |
 
-Skilli `init` i `keybindings-help` nie było na liście także bez pliku, a skille synchronizowane z claude.ai nie pojawiły się w żadnym z dwóch przebiegów, więc tych trzech wyłączeń ten pomiar nie pokazuje. Zarządzany klucz `model` nie nadpisuje `--model` (działa tylko jako domyślny, gdy brak `--model`); plik go nie ustawia. CT 103 i CT 104: niezmierzone.
+Skilli `init` i `keybindings-help` nie było na liście także bez pliku, a skille synchronizowane z claude.ai nie pojawiły się w żadnym z dwóch przebiegów, więc tych trzech wyłączeń ten pomiar nie pokazuje. Zarządzany klucz `model` nie nadpisuje `--model` (działa tylko jako domyślny, gdy brak `--model`); plik go nie ustawia. Na CT 103 i CT 104 nie było takiego pomiaru tokenów przed i po.
+
+**Wdrożenie 2026-11-28** (Claude Code 2.1.332):
+
+| Instancja | Wynik po instalacji |
+|---|---|
+| CT 104 (`dev`) | `medium`, `15000`, `12000`; okno 200k; wyłączonych skilli brak; Gmail, Drive i Docs zablokowane; Linear i `przegladarka` połączone; hook bramki Jev dopisał decyzję. Pomiaru „przed” nie ma |
+| CT 103 (`claude`) | `stanowisko-check` `OK`; wyłączonych skilli brak; Linear, `przegladarka` i `okf` połączone; `/context` 24,2k przed i po (skille 1,9k → 1,7k) |
+| Laptop | `stanowisko-check` `OK` po instalacji wtyczek |
 
 Celowo różne zostają: reguły uprawnień (plik bazowy CT 103 i laptopa), bramka Jev (plik bazowy CT 104, [`deploy/cezar`](../cezar/README.md#bramka-poleceń-jev-hom-74)) i klucze SSH. Domyślnego modelu plik nie ustawia.
 
@@ -88,7 +96,23 @@ pct push 103 /tmp/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne
 rm /tmp/10-wspolne.json
 ```
 
-Po instalacji usuń z `~/.claude/settings.json` (CT 103 i laptop) klucze powtórzone w pliku wspólnym: `syncClaudeAiSkills`, `skillOverrides`, `deniedMcpServers`, `autoCompactWindow`, `attribution` i trzy zmienne w `env` (`CLAUDE_CODE_EFFORT_LEVEL`, `BASH_MAX_OUTPUT_LENGTH`, `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`). Reszta pliku zostaje. Nowe ustawienia obowiązują w sesjach uruchomionych po zmianie.
+Po instalacji usuń z `~/.claude/settings.json` (CT 103: konto `claude`; laptop) tylko to, co powtarza plik wspólny. Własne wpisy w `skillOverrides`, `env` i `deniedMcpServers` zostają; kopia trafia do `settings.json.bak-hom718`. Nową pozycję w pliku wspólnym dopisz też tutaj (pilnuje tego `scripts/agent/test_przycinanie_ustawien.py`).
+
+```bash
+cp -n ~/.claude/settings.json ~/.claude/settings.json.bak-hom718
+(umask 077; jq '
+del(.syncClaudeAiSkills, .autoCompactWindow, .attribution,
+    .skillOverrides["dataviz","keybindings-help","plugin-authoring","init","claude-approvals","schedule"],
+    .env["CLAUDE_CODE_EFFORT_LEVEL","BASH_MAX_OUTPUT_LENGTH","CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS"])
+| if .deniedMcpServers then .deniedMcpServers -= [{"serverName":"claude.ai Gmail"},{"serverName":"claude.ai Google Drive"},{"serverName":"claude.ai Claude Docs"}] else . end
+| if .deniedMcpServers == [] then del(.deniedMcpServers) else . end
+| if .skillOverrides == {} then del(.skillOverrides) else . end
+| if .env == {} then del(.env) else . end
+' ~/.claude/settings.json > ~/.claude/settings.json.tmp) \
+  && cat ~/.claude/settings.json.tmp > ~/.claude/settings.json && rm ~/.claude/settings.json.tmp
+```
+
+Nowe ustawienia obowiązują w sesjach uruchomionych po zmianie.
 
 ### Cofnięcie
 
@@ -98,10 +122,12 @@ Zmień zawartość pliku na `main` albo ustaw `{}` (CT 104 zainstaluje go sama; 
 
 `scripts/agent/stanowisko-check` działa na wszystkich trzech instancjach (rola wykrywana sama: `ct103`, `ct104`, `wsl`) i nie używa sieci. Porównuje z lokalnym `origin/main`:
 
-- wszędzie: sha256 pliku bazowego danej roli i pliku wspólnego (obcy `*.json` w `managed-settings.d/` to też różnica), narzędzia `claude`, `okf`, `node`, `pyright` (wypisuje wersje), serwer MCP `okf`, wtyczki z `enabledPlugins` w [`.claude/settings.json`](../../.claude/settings.json);
-- CT 103 i laptop: dodatkowo pozostałe narzędzia, przypięte wersje `okf` i `node`, aliasy i klucze SSH; laptop także reguły Codexa.
+- wszędzie: sha256 pliku bazowego danej roli i pliku wspólnego (obcy `*.json` w `managed-settings.d/` to też różnica), narzędzia `claude`, `git` i `node`; szuka ich też w `~/.local/bin` i `~/.npm-global/bin`, i wypisuje znalezione wersje;
+- CT 103 i laptop: dodatkowo pozostałe narzędzia (w tym `okf` i `pyright`), przypięte wersje `okf` i `node`, serwer MCP `okf`, wtyczki z `enabledPlugins` w [`.claude/settings.json`](../../.claude/settings.json), aliasy i klucze SSH; laptop także reguły Codexa.
 
-Kod wyjścia: 0 zgodne, 1 różnice (po jednej linii `DIFF`), 2 błąd użycia. Gdy `origin/main` jest nieaktualny, najpierw `git fetch`. Brakującą wtyczkę instaluje w katalogu repo `claude plugin install <nazwa>@claude-plugins-official --scope project` (potem `git status`: `.claude/settings.json` ma zostać bez zmian).
+CT 104 nie wymaga `okf`, `pyright` ani wtyczek ([HOM-723](https://linear.app/pawel-linkshell-homelab/issue/HOM-723)): nie ma ich tam co aktualizować, a Cezar działa bez nich.
+
+Kod wyjścia: 0 zgodne, 1 różnice (po jednej linii `DIFF`), 2 błąd użycia. Gdy `origin/main` jest nieaktualny, najpierw `git fetch`. Brakującą wtyczkę instaluje w katalogu repo `claude plugin install <nazwa>@claude-plugins-official --scope project` (instalacja przepisuje formatowanie `.claude/settings.json` bez zmiany treści; cofnij je: `git restore .claude/settings.json`, o ile nie masz tam własnych zmian).
 
 Przy starcie sesji w repo hook `SessionStart` uruchamia `stanowisko-check --quiet`: przy rozjeździe jedna linia ostrzeżenia, bez rozjazdu nic. Ten tryb zawsze kończy się kodem 0, więc błąd sprawdzenia nie blokuje sesji.
 
