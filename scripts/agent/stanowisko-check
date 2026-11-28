@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""HOM-714: compare this agent workstation with the reference in the repo.
+
+Roles: `ct103` (agent host) and `wsl` (owner's laptop, also runs Codex). Prints one `DIFF` line
+per difference: tools and pinned versions, MCP server okf, SSH aliases and key files, managed
+settings, Codex rules. Offline (`ssh -G` opens no connection), changes nothing.
+Reference files come from the local `origin/main` (no fetch), else from the working tree.
+Exit 0 = matches, 1 = differences, 2 = usage error or unknown workstation.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+ROLES = ("ct103", "wsl")
+
+TOOLS = ("claude", "git", "gh", "rg", "python3", "jq", "okf", "node", "npm", "pyright")
+TOOLS_ROLE = {"wsl": ("codex",)}
+
+PVE = ("192.168.51.10", "pve.home")
+ASUS = ("192.168.51.14", "asus.home", "pbs.home")
+CT101 = ("192.168.51.12", "docker.home", "immich.home")
+CT109 = ("192.168.51.26", "krytyczne.home")
+# alias: (accepted HostName values, user, key file in ~/.ssh), docs/klucze-ssh-agenta.md
+ALIASES = {
+    "pve-op": (PVE, "pve-agent", "id_ed25519_pve_op"),
+    "pve": (PVE, "claude", "id_ed25519_hosts"),
+    "pve-ask": (PVE, "claude", "id_ed25519_hosts_ask"),
+    "asus": (ASUS, "claude", "id_ed25519_hosts"),
+    "asus-ask": (ASUS, "claude", "id_ed25519_hosts_ask"),
+    "docker": (CT101, "claude", "id_ed25519_ct101"),
+    "docker-op": (CT101, "claude", "id_ed25519_ct101_op"),
+    "krytyczne": (CT109, "claude", "id_ed25519_ct109"),
+}
+
+# (reference file in the repo, installed path under /etc, roles)
+MANAGED = (
+    ("deploy/claude-code/managed-settings.json", "claude-code/managed-settings.json", ROLES),
+    ("deploy/codex/requirements.toml", "codex/requirements.toml", ("wsl",)),
+    ("deploy/codex/ssh-straznik.py", "codex/hooks/ssh-straznik.py", ("wsl",)),
+)
+
+
+def detect_role():
+    try:
+        release = Path("/proc/sys/kernel/osrelease").read_text().lower()
+    except OSError:
+        release = ""
+    if "microsoft" in release:
+        return "wsl"
+    return "ct103" if socket.gethostname() == "claude" else None
+
+
+def output(cmd):
+    """stdout of cmd, or None when it cannot run or fails."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+class Check:
+    def __init__(self, role, repo, home, etc):
+        self.role, self.repo, self.home, self.etc = role, repo, home, etc
+        # cron and non-login shells have no ~/.local/bin
+        self.path = os.pathsep.join([str(home / ".local/bin"), os.environ.get("PATH", "")])
+        self.diffs = []
+
+    def diff(self, item, text):
+        self.diffs.append("DIFF %s: %s" % (item, text))
+
+    def reference(self, rel):
+        text = output([self.which("git") or "git", "-C", str(self.repo), "show", "origin/main:" + rel])
+        if text is not None:
+            return text
+        try:
+            return (self.repo / rel).read_text()
+        except OSError:
+            return None
+
+    def which(self, name):
+        return shutil.which(name, path=self.path)
+
+    def tools(self):
+        found = {}
+        for name in TOOLS + TOOLS_ROLE.get(self.role, ()):
+            found[name] = self.which(name)
+            if not found[name]:
+                self.diff(name, "tool not found")
+        pins = self.reference("scripts/agent/node-update") or ""
+        for name, args, pattern, wanted in (
+                ("okf", ["version"], r"v\d+\.\d+\.\d+", r"^OKF_VERSION=(v[\d.]+)"),
+                ("node", ["--version"], r"v\d+", r"^NODE_MAJOR=(\d+)")):
+            pin = re.search(wanted, pins, re.M)
+            if not pin:
+                self.diff(name, "no pinned version in scripts/agent/node-update")
+                continue
+            expected = pin.group(1) if name == "okf" else "v" + pin.group(1)
+            if not found.get(name):
+                continue
+            got = re.search(pattern, output([found[name]] + args) or "")
+            actual = got.group(0) if got else "unknown"
+            if actual != expected:
+                self.diff(name, "version %s, expected %s" % (actual, expected))
+
+    def ssh(self):
+        ssh = self.which("ssh")
+        if not ssh:
+            self.diff("ssh", "tool not found")
+            return
+        for alias, (hosts, user, key) in ALIASES.items():
+            text = output([ssh, "-G", alias])
+            if text is None:
+                self.diff("ssh " + alias, "`ssh -G` failed")
+                continue
+            conf = {}
+            for line in text.splitlines():
+                k, _, v = line.partition(" ")
+                conf.setdefault(k.lower(), []).append(v)
+            host = conf.get("hostname", [""])[0]
+            got_user = conf.get("user", [""])[0]
+            keys = [os.path.basename(v) for v in conf.get("identityfile", [])]
+            if host not in hosts or got_user != user or keys[:1] != [key]:
+                self.diff("ssh " + alias, "is %s@%s with %s, expected %s@%s with %s" % (
+                    got_user, host, ", ".join(keys) or "no key", user, hosts[0], key))
+            elif not (self.home / ".ssh" / key).is_file():
+                self.diff("ssh " + alias, "key file ~/.ssh/%s is missing" % key)
+
+    def managed(self):
+        for rel, installed, roles in MANAGED:
+            if self.role not in roles:
+                continue
+            path = self.etc / installed
+            expected = self.reference(rel)
+            if expected is None:
+                self.diff(str(path), "no reference file %s in the repo" % rel)
+                continue
+            try:
+                actual = path.read_text()
+            except (OSError, UnicodeError):
+                self.diff(str(path), "missing or unreadable, install %s" % rel)
+                continue
+            if actual != expected:
+                self.diff(str(path), "differs from %s" % rel)
+
+    def load(self, path, parse):
+        try:
+            return parse(path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def server(self, item, entry):
+        """The configured okf MCP server must point at an executable."""
+        command = str(entry.get("command", "")).replace("${HOME}", str(self.home))
+        if entry.get("args") != ["mcp", ".ai"] or not command or not self.which(command):
+            self.diff(item, "okf MCP server missing or not runnable")
+
+    def mcp(self):
+        project = self.load(self.repo / ".mcp.json", json.loads)
+        self.server("okf in .mcp.json", project.get("mcpServers", {}).get("okf", {}))
+        settings = self.load(self.repo / ".claude/settings.json", json.loads)
+        if "okf" not in settings.get("enabledMcpjsonServers", []):
+            self.diff("okf in .claude/settings.json", "not in enabledMcpjsonServers")
+        if self.role != "wsl":
+            return
+        codex = self.load(self.home / ".codex/config.toml", tomllib.loads)
+        self.server("okf in ~/.codex/config.toml", codex.get("mcp_servers", {}).get("okf", {}))
+        try:
+            agents = (self.repo / "AGENTS.md").read_text()
+        except OSError:
+            agents = ""
+        if "CLAUDE.md" not in agents:
+            self.diff("AGENTS.md", "missing or does not point to CLAUDE.md")
+
+    def run(self):
+        self.tools()
+        self.mcp()
+        self.ssh()
+        self.managed()
+        return self.diffs
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Compare this agent workstation with the reference.")
+    ap.add_argument("--role", choices=ROLES, help="default: detected (WSL kernel or hostname claude)")
+    ap.add_argument("--repo", type=Path, default=REPO)
+    a = ap.parse_args(argv)
+    role = a.role or detect_role()
+    if not role:
+        print("stanowisko-check: unknown workstation, pass --role ct103|wsl", file=sys.stderr)
+        return 2
+    etc = Path(os.environ.get("STANOWISKO_ETC", "/etc"))  # tests only
+    diffs = Check(role, a.repo.resolve(), Path.home(), etc).run()
+    for line in diffs:
+        print(line)
+    print("stanowisko %s: %s" % (role, "%d difference(s)" % len(diffs) if diffs else "OK"))
+    return 1 if diffs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
