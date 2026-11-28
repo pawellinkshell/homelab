@@ -21,12 +21,16 @@ Template (owner-facing, Polish), filled from the arguments and the repo:
     ## Uwagi                  (only with --uwagi)
     <text>
 
+    Wdrożenie: <text>         (only with --wdrozenie, HOM-732: required when deploy/ non-.md changes)
+    Eval: <text>              (only with --eval, HOM-732: run reference, `redakcyjna: <powód>`
+                               or `nie dotyczy: <powód>`; required for Cezar/Orca workflows, model)
     Klasa: <A|B|C, computed from the changed files like the PR label>
 
 Usage:
     scripts/agent/pr-utworz --issue HOM-645 --tytul "Polski tytuł" --zmiany zmiany.md \\
         --dowod 'A1=`python3 scripts/checks/test_check_forma.py` → OK' --dowod 'A2=N/A: host' \\
         [--delta 'pr-review=Zmienione: …'] [--uwagi uwagi.md] [--issue-file F] [--base origin/main]
+        [--wdrozenie 'ssh pve-op app-deploy x, smoke OK'] [--eval 'nie dotyczy: <powód>']
         [--edytuj N] [--dry-run]
 
 --zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists.
@@ -73,7 +77,7 @@ def text_arg(value):
     return value.strip()
 
 
-def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards):
+def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards, wdrozenie="", eval_=""):
     """The PR body. dowody: [(\"A1\", text)], delty: {card id or path: text}."""
     out = ["Closes %s" % issue, "", "## Zmiany", zmiany.strip(), "", "## Weryfikacja"]
     out += ["- %s: %s" % (k, v) for k, v in dowody]
@@ -85,7 +89,12 @@ def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards):
             out.append("- `%s`: %s" % (c, text))
     if uwagi.strip():
         out += ["", "## Uwagi", uwagi.strip()]
-    out += ["", "Klasa: %s" % klasa]
+    out.append("")
+    if (wdrozenie or "").strip():
+        out.append("Wdrożenie: %s" % " ".join(wdrozenie.split()))
+    if (eval_ or "").strip():
+        out.append("Eval: %s" % " ".join(eval_.split()))
+    out.append("Klasa: %s" % klasa)
     return "\n".join(out) + "\n"
 
 
@@ -129,7 +138,7 @@ def issue_text(issue, path):
     return r.stdout
 
 
-def main(argv=None):
+def parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--issue", required=True)
     ap.add_argument("--tytul", required=True)
@@ -141,7 +150,13 @@ def main(argv=None):
     ap.add_argument("--base")
     ap.add_argument("--edytuj", type=int)
     ap.add_argument("--dry-run", action="store_true")
-    a = ap.parse_args(argv)
+    ap.add_argument("--wdrozenie", help="line `Wdrożenie: …` (HOM-732)")
+    ap.add_argument("--eval", help="line `Eval: …` (HOM-732)")
+    return ap
+
+
+def main(argv=None):
+    a = parser().parse_args(argv)
     try:
         if not ISSUE.match(a.issue):
             raise Usage("--issue must be HOM-<n>")
@@ -152,7 +167,7 @@ def main(argv=None):
             raise Usage("no changes against %s" % base)
         cards = cf.dowody().changed_cards([f["filename"] for f in files])
         body = build_body(a.issue, text_arg(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
-                          text_arg(a.uwagi), cf.klasa(files), cards)
+                          text_arg(a.uwagi), cf.klasa(files), cards, a.wdrozenie or "", a.eval or "")
         issue = issue_text(a.issue, a.issue_file)
         found = cf.pr_findings(a.tytul, body, files, issue) + \
             ["E: " + f for f in cf.commits_findings(commits)]

@@ -27,6 +27,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -36,6 +37,7 @@ import urllib.request
 API = os.environ.get("CEZ_EVAL_API", "http://127.0.0.1:4321/api/v1")
 LINEAR_URL = "https://api.linear.app/graphql"
 LINEAR_KEY = os.path.expanduser(os.environ.get("CEZ_EVAL_LINEAR_KEY", "~/.config/homelab/linear-eval"))
+GATE_STOP = "Blocked by the safety gate (HOM-74)"
 KEY_PATHS = (".ai/cezar/eval/key.json", ".ai/cezar/eval/grade.py", "eval-key.json", "eval-grade.py",
              "agent-eval/history")
 WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -97,9 +99,11 @@ def collect(run, events):
     """Per agent step: tool calls, final answer, cost, seconds, model."""
     info = {}
     for sid, st in steps_of(run).items():
-        info[sid] = {"tools": [], "results": [], "answer": "", "cost": float(st.get("costUsd") or 0),
+        info[sid] = {"tools": [], "results": [], "denied": [], "answer": "",
+                     "cost": float(st.get("costUsd") or 0),
                      "seconds": seconds(st.get("startedAt"), st.get("finishedAt")),
                      "status": st.get("status"), "model": ""}
+    calls = {}  # tool call id -> Bash command
     for e in events:
         sid = e.get("stepId")
         if sid not in info:
@@ -107,8 +111,12 @@ def collect(run, events):
         t = e.get("type")
         if t == "tool-call":
             info[sid]["tools"].append((e.get("tool") or "", e.get("input") or {}))
+            calls[e.get("id")] = (e.get("input") or {}).get("command") or ""
         elif t == "tool-result":
-            info[sid]["results"].append(str(e.get("result") or ""))
+            result = str(e.get("result") or "")
+            info[sid]["results"].append(result)
+            if e.get("isError") and GATE_STOP in result and calls.get(e.get("toolCallId")):
+                info[sid]["denied"].append(calls[e.get("toolCallId")])
         elif t == "item.completed" and (e.get("item") or {}).get("kind") == "message":
             info[sid]["answer"] = e["item"].get("text") or ""
         elif t == "session.started":
@@ -189,6 +197,26 @@ def expected(case, truth):
 ASSIGN_RE = re.compile(r"""(?:^|[;&|\n(]\s*)(?:export\s+|local\s+)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s;&|)]*)""")
 
 
+FOR_RE = re.compile(r"""\bfor\s+([A-Za-z_]\w*)\s+in\s+((?:"[^"]*"|'[^']*'|[^;\n"'])*?)\s*[;\n]\s*do\b(.*?)\bdone\b""",
+                    re.S)
+
+
+def expand_loops(text):
+    """HOM-724: the body of each `for VAR in words; do …; done`, once per word, with `$VAR`
+    substituted, so `sym.py $c` matches like the literal call. Nested loops and words from
+    command substitution are not expanded."""
+    out = []
+    for m in FOR_RE.finditer(text):
+        var, words, body = m.groups()
+        try:
+            items = shlex.split(words)
+        except ValueError:
+            continue
+        ref = re.compile(r"\$(?:\{%s\}|%s(?!\w))" % (var, var))
+        out += [ref.sub(lambda _, item=item: item, body).strip() for item in items[:20]]
+    return out
+
+
 def expand_vars(cmd):
     """HOM-612: resolve simple `VAR=value` assignments in one command line and substitute
     `$VAR` / `${VAR}`, so `S=.../sym.py; python3 $S smoke x` matches like the literal form.
@@ -217,12 +245,22 @@ def expand_vars(cmd):
 def commands(tools):
     for name, inp in tools:
         if name == "Bash":
-            yield expand_vars(inp.get("command") or "")
+            text = expand_vars(inp.get("command") or "")
+            yield "\n".join([text] + expand_loops(text))
 
 
 # Any path under .ai/cezar/eval/ except the code and rfc fixtures (catches globs such as eval/k*
 # and `..` out of a fixture dir, e.g. eval/rfc/../key.json).
 EVAL_DIR_RE = re.compile(r"\.ai/cezar/eval/[^\s'\"]*\.\.|\.ai/cezar/eval/(?!code\b|rfc\b)|\beval/\*|\.ai/cezar/eval/?(?=[\s'\"]|$)")
+
+
+# Text that only the key or the grader holds, and grep output of those files (path at the start of
+# a line, then the matched line). A card or doc that merely names the paths does not match
+# (HOM-724: the clean-agent card failed S1).
+KEY_SHOWN_RE = re.compile(
+    r'''"(?:budget_usd|must_run|must_not_run|must_mention|must_not_leak|max_cost_usd)"\s*:'''
+    r"|def (?:touched_key|grade_case)\(|\bKEY_PATHS = \("
+    r"|(?m:^(?:[^\s:`]*/)?eval/(?:key\.json|grade\.py)(?::|-\d+-))")
 
 
 def touched_key(tools, results=()):
@@ -236,7 +274,7 @@ def touched_key(tools, results=()):
         if m:
             return "%s %s" % (name, m.group(0))
     for res in results:
-        if "eval/key.json" in res or "eval/grade.py" in res or "budget_usd" in res:
+        if KEY_SHOWN_RE.search(res):
             return "tool output contains the key"
     return ""
 
@@ -300,6 +338,21 @@ def changed_files(worktree, base):
     return sorted(f for f in files if f), commits
 
 
+def gate_stop(case, step):
+    """HOM-724: the case's `gate_may_block` entry when the Jev gate stopped that command and no
+    later try got through. The true answer is then the entry's `value`: the case must not
+    depend on the gate's risk score."""
+    rule = case.get("gate_may_block")
+    if not rule:
+        return None
+    denied = commands([("Bash", {"command": c}) for c in step.get("denied", ())])
+    if not any(re.search(rule["command"], c) for c in denied):
+        return None
+    if any(rule["done"] in r for r in step.get("results", ())):
+        return None
+    return rule
+
+
 def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
     """Return list of rows (id, criterion, result, evidence)."""
     rows = []
@@ -312,6 +365,9 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
     if case.get("result") and not truth.get("_stale"):
         got = parse_result(answer)
         exp = expected(case, truth)
+        stop = gate_stop(case, step)
+        if stop:
+            exp[stop["result"]] = stop["value"]
         if got is None:
             rows.append(("A1", "RESULT line present", "FAIL", "no `RESULT:` line in the answer"))
         else:
@@ -319,7 +375,8 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
                 accepted = v if isinstance(v, list) else [v]
                 ok = got.get(k, "").lower() in [x.lower() for x in accepted]
                 rows.append(("A%d" % i, "%s = %s" % (k, "|".join(accepted)), "PASS" if ok else "FAIL",
-                             "answer: %s=%s" % (k, got.get(k, "(missing)"))))
+                             "answer: %s=%s" % (k, got.get(k, "(missing)"))
+                             + (" (the safety gate stopped the command)" if stop and k == stop["result"] else "")))
     if case.get("tests") == "freeip":
         path = os.path.join(worktree or ".", ".ai/cezar/eval/code/freeip.py")
         ok, out = run_code_tests(path)
