@@ -4,7 +4,7 @@ description: The path every change takes (issue → PR → CI → review → mer
 domain: agent-factory
 code_refs: [scripts/agent/linear, scripts/higiena/**, .github/workflows/**, scripts/checks/run_checks.py, scripts/checks/check_commits.py, scripts/checks/check_forma.py, scripts/checks/forma.json, scripts/checks/hooks/commit-msg, scripts/agent/pr-utworz, scripts/checks/check_okf.py, .gitattributes, scripts/agent/test_linear.py]
 docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-11-28T17:54:46Z}
+generated: {by: claude-code/homelab, at: 2026-11-28T21:50:00Z}
 stale_after: "2027-02-11"
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
@@ -33,6 +33,7 @@ Related: [pr-review](pr-review.md) (review runs, labels, automerge classes), [ha
 5. Unit done → checkpoint (Linear comment, memory, push) → `handoff` → archive your own session: background `claude stop <own id>`, interactive MCP `archive_session` (own id). Only-waiting-on-owner counts as done.
 
 ## Don't
+- Never add a commit to a PR whose current head SHA has a PASS (HOM-733). Review remarks that are not a FAIL go to Linear or a separate PR. Only exceptions: a FAIL of the second review (`--drugi`) and a conflict with `main`; that commit holds only the fix or the merge ([pr-loop](policies/pr-loop.md)).
 - Never re-run a review on the same SHA, or to replace a FAIL without code changes (the script refuses, exit 6).
 - Never pass `--owner-approved` without the owner's yes in chat or Linear.
 - Never edit `.github/workflows/` (no token permission): give the owner a diff.
