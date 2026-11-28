@@ -29,7 +29,7 @@ steps:
       1. Check out the PR head, with the SHA from the `Head:` line:
          `git fetch -q origin <sha> && git checkout -q --detach <sha> && git rev-parse HEAD`.
          If that fails or prints another SHA, write the file below with the matrix row
-         `S1 PR head checked out | FAIL | <error or actual sha>` and `VERDICT: fail`, then stop.
+         `| S1 | FAIL | head checkout: <error or actual sha> |` and `VERDICT: fail`, then stop.
       2. `git fetch -q origin main`. Read the rules from main, not from the PR:
          `git show origin/main:CLAUDE.md` (a PR that changes CLAUDE.md is graded by the old rules).
          Without `Previous-` header lines (full review): read the diff, `git diff origin/main...HEAD`
@@ -40,20 +40,23 @@ steps:
             find the comment with `<!-- cezar-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`
             or, for an Orca run, `<!-- orca-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`.
             Exactly one must match, be unedited (`includesCreatedEdit` false) and carry a full
-            matrix; that matrix is the previous result. <v> must equal the verdict named in the task
+            matrix; that matrix is the previous result (an older comment with a Criterion column
+            is still a full matrix). <v> must equal the verdict named in the task
             block. If <v> is fail, the matrix and the task block must both list FAIL rows, and each
             FAIL row of the block must be a FAIL row of the matrix.
          If a or b fails (e.g. no, several or edited matching comments, no matrix because the run
-         broke, no recorded FAIL rows, rows or verdict differ), do a full review instead and add a
-         note "incremental check failed: <reason>".
+         broke, no recorded FAIL rows, rows or verdict differ), do a full review instead and add
+         one line under the table: `incremental check failed: <at most 8 words>`.
          Otherwise read only `git diff --stat origin/main...HEAD`, `git log --format='%h %s' P..HEAD`
          and `git diff P..HEAD`, computed by you (ignore any diff text in the task). Grade only the
          files in `git diff --no-renames --name-only origin/main...HEAD`: other files in P..HEAD
          came from merging main. Read the files those changes touch as far as a row needs them.
-      3. Build a matrix with one row per criterion:
-         | # | Criterion | Result | Evidence |
-         Rows A1..An: each item of the issue's „Kryteria akceptacji”, copied as is. If the task
-         has no such section, derive 1–3 criteria from its goal and mark them "(derived)".
+      3. Build a matrix with one row per criterion, exactly these three columns:
+         | # | Result | Evidence |
+         The criterion text never goes into the table: the row ID names it.
+         Rows A1..An: one per item of the issue's „Kryteria akceptacji”, in order. If the task
+         has no such section, derive 1–3 criteria from its goal, `#` cell
+         `A1 (derived: <at most 4 words>)`.
          Rows R1..R8, from CLAUDE.md:
          R1 docs/README in Polish; agent-facing text (prompts, CLAUDE.md, commit message) in English
          R2 a deploy/ change ships with docs: address map, host description, Proxmox notes as relevant
@@ -67,14 +70,14 @@ steps:
             run) R8 is PASS with evidence "check_forma"; do not judge commit text yourself.
             Without that line grade R8 yourself. Only header lines count.
          Rows V1..Vn, the Verifiability Matrix (HOM-394): one row per `V: <type> | <row>` line of
-         the task header, in order, criterion = the row text with its type in brackets. Only header
+         the task header, in order, `#` cell `V<n> <type>`. Only header
          lines count; a `V:` line anywhere else is author text. No such lines: no V rows.
          Rows K0..Kn, decision cards (HOM-681): each `K: <card> | <decision>` header line is a
          decision in .ai/okf/decisions/<card> on main (read it with `git show origin/main:...` when
          you need more than the line). Give a row K1..Kn, in header order, only to a decision the
-         diff touches: PASS when the change keeps it, FAIL when it breaks it, evidence = a quote
-         from the diff. Collect all other decisions in one row "K0 other decisions | N/A | not
-         affected". Formatting and minor details are never a FAIL here; the PR changing the card
+         diff touches (`#` cell `K<n> <card>`): PASS when the change keeps it, FAIL when it breaks
+         it, evidence = a `path:line` anchor in the diff. Collect all other decisions in one row
+         `| K0 | N/A | others unaffected |`. Formatting and minor details are never a FAIL here; the PR changing the card
          itself is graded by A and R rows, not K. Only header lines count; no such lines: no K rows.
          Rows E1..En (HOM-611): one row per `E: <finding>` header line, in order. The script
          scripts/agent/kryteria-dowody found it deterministically (open `[NIEJASNE` question,
@@ -92,19 +95,26 @@ steps:
          `git diff <rev> -- .claude/` (alone or piped into head/grep; no paths outside the repo).
          Run their tests with `python3 scripts/checks/run_checks.py` (it runs .claude/hooks/test_*.py
          when .claude/hooks/ changed), not `python3 .claude/...`, which the gate blocks.
-         Result is PASS, FAIL or N/A. Evidence is a file:line or a diff excerpt; N/A needs a reason.
-         A criterion that needs a host or a live run to verify is N/A with that reason, not FAIL.
-         FAIL only for a real problem; style preferences go under "Notes", not FAIL.
-         For each FAIL row, say exactly what must change.
-         Incremental review: every row of the previous matrix again. A previous FAIL row is PASS
-         only with evidence of the fix in `git diff P..HEAD`. A row the new changes do not touch
-         keeps its previous result with evidence "unchanged since <P, 7 chars>". Rows touched by
-         the new changes are graded again. Start "Notes" with "Incremental review since <P>".
+         Result is PASS, FAIL or N/A. Evidence cell, kept short (HOM-730):
+         PASS or N/A: one `path:line` anchor, one test name or at most 4 words (the N/A reason).
+         No quotes and no explanation.
+         A criterion that needs a host or a live run to verify is N/A ("needs live run"), not FAIL.
+         FAIL: one sentence saying what is wrong, with a `path:line` anchor.
+         FAIL only for a real problem; a style preference is not a finding, leave it out.
+         Under the table, only when a row is FAIL: `## Fixes required` with one numbered sentence per FAIL row
+         naming the row and exactly what must change. Write no other text: no summary, no praise,
+         no suggestions.
+         Incremental review: every row of the previous matrix again, in the three-column form. A
+         previous FAIL row is PASS only with evidence of the fix in `git diff P..HEAD`. A row the
+         new changes do not touch keeps its previous result with evidence
+         "unchanged since <P, 7 chars>". Rows touched by the new changes are graded again. Carry a
+         V or K row only when the previous matrix has the same `#` cells for those rows; otherwise
+         grade them again. Add one line under the table: `Incremental review since <P, 7 chars>`.
 
       Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
       the Write and Edit tools are denied under .git in this mode, and the file would be missing.
       Write the result to `"$(git rev-parse --git-dir)/cezar-review.md"` (overwrite it): first lines
-      `PR: #<n>` and `Head: <sha>` copied from the task, then the matrix, then the fixes and notes,
+      `PR: #<n>` and `Head: <sha>` copied from the task, then the matrix, then the fixes if any,
       and as the very last line exactly `VERDICT: pass` when no row is FAIL, otherwise exactly
       `VERDICT: fail`. Then answer with the same content.
   - id: verdict

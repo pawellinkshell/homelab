@@ -861,6 +861,11 @@ class ReportFormatTest(unittest.TestCase):
             with self.subTest(f):
                 self.assertIn("an older comment with a Criterion column is still a full matrix", text)
 
+    def test_shifted_rows_are_not_carried_over(self):
+        for f, text in self.prompts(self.FIRST):
+            with self.subTest(f):
+                self.assertIn("Carry a V or K row only when the previous matrix has the same `#` cells", text)
+
     def test_findings_of_short_matrix(self):
         loader = importlib.machinery.SourceFileLoader("pr_review_fmt", str(PR_REVIEW))
         mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
