@@ -140,10 +140,17 @@ def record(results, base, issue):
         print("run_checks: ledger: %s" % e, file=sys.stderr)
 
 
+def default_base():
+    """origin/main when the clone has it: a worktree cannot move the local `main` checked out in the
+    main checkout, and moving it by hand leaves that checkout's files stale (HOM-720)."""
+    r = subprocess.run(["git", "rev-parse", "--verify", "-q", "origin/main"], capture_output=True, text=True)
+    return "origin/main" if r.returncode == 0 else "main"
+
+
 def main():
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    ap.add_argument("--base", default=os.environ.get("CEZ_BASE") or "main",
-                    help="base branch or commit (default: $CEZ_BASE or main)")
+    ap.add_argument("--base", default=os.environ.get("CEZ_BASE") or default_base(),
+                    help="base branch or commit (default: $CEZ_BASE, else origin/main, else main)")
     ap.add_argument("--require-changes", action="store_true",
                     help="fail when nothing changed vs base (agent workflows)")
     ap.add_argument("--all", action="store_true", help="run every check regardless of changes")
