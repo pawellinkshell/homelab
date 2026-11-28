@@ -785,6 +785,7 @@ def main(argv=None):
                   file=sys.stderr)
             a.model = "sonnet"
     cmd += ["--model", a.model]
+    sprzataj(a.issue)  # first: the preamble then names only the branches that remain
     branches = issue_branches(a.issue)
     start = start_line(a.issue, seq, branches)
     state, info = issue_state(a.issue, seq, branches, now, good, good_err)
@@ -801,7 +802,6 @@ def main(argv=None):
                  "hook; a denial is a ledger event, not a reason to work around it.\n") if a.rola else ""
     cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + state + ctx + prompt
                + role_line)
-    sprzataj(a.issue)
     r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
     m = re.search(r"backgrounded\s*·\s*(\w+)", ANSI.sub("", r.stdout + r.stderr))
     entry = {"ts": now.isoformat(timespec="seconds"), "issue": a.issue, "domain": a.domain,

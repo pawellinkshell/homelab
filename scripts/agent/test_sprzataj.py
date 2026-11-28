@@ -134,6 +134,14 @@ class ClosedPrTests(unittest.TestCase):
         self.assertEqual(a[("zdalna", "hom-8-x")], "usun")
         self.assertNotIn(("zdalna", "hom-9-y"), a)   # no PR: zdalne leaves it alone
 
+    def test_closed_unmerged_stays_in_zadanie(self):
+        """handoff runs while the task goes on: its closed PR branch may be reopened."""
+        st = state(prs=[{"number": 7, "headRefName": "hom-8-x", "state": "CLOSED", "headRefOid": "s1"}],
+                   local={"hom-8-x": "s1"}, remote={"hom-8-x": "s1"})
+        a = actions(st, issue="HOM-8", mode="zadanie")
+        self.assertEqual(a[("lokalna", "hom-8-x")], "zostaw: PR zamknięty bez scalenia")
+        self.assertEqual(a[("zdalna", "hom-8-x")], "zostaw: PR zamknięty bez scalenia")
+
     def test_closed_unmerged_of_started_issue_stays_in_wszystko(self):
         st = state(prs=[{"number": 7, "headRefName": "hom-8-x", "state": "CLOSED", "headRefOid": "s1"}],
                    remote={"hom-8-x": "s1"}, issues={"HOM-8": "started"})
@@ -157,6 +165,44 @@ class NameTests(unittest.TestCase):
 
 def git(cwd, *args):
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+class BusyTests(unittest.TestCase):
+    """A worktree a live session uses stays: a process cwd inside, or HEAD moved < N h."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.repo = os.path.join(self.d.name, "r")
+        git(self.d.name, "init", "-q", "-b", "main", self.repo)
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c0")
+        self.logs = os.path.join(self.repo, ".git", "logs", "HEAD")
+        self.head = os.path.join(self.repo, ".git", "HEAD")
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def age(self, seconds):
+        t = sp.time.time() - seconds
+        for f in (self.logs, self.head):
+            os.utime(f, (t, t))
+
+    def test_threshold_boundary(self):
+        self.age(2 * 3600 - 60)
+        self.assertTrue(sp.is_busy(self.repo, set(), 2))      # just under 2 h
+        self.age(2 * 3600)
+        self.assertFalse(sp.is_busy(self.repo, set(), 2))     # equal: not busy
+        self.age(2 * 3600 + 60)
+        self.assertFalse(sp.is_busy(self.repo, set(), 2))     # just over
+
+    def test_zero_hours_only_cwd(self):
+        self.age(0)
+        self.assertFalse(sp.is_busy(self.repo, set(), 0))
+
+    def test_process_cwd_inside(self):
+        self.age(10 * 3600)
+        self.assertTrue(sp.is_busy(self.repo, {os.path.join(self.repo, "sub")}, 2))
+        self.assertTrue(sp.is_busy(self.repo, {self.repo}, 0))
+        self.assertFalse(sp.is_busy(self.repo, {self.repo + "-inny"}, 2))  # prefix, other dir
 
 
 class GitTests(unittest.TestCase):

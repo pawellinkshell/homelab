@@ -90,6 +90,10 @@ def plan(prs, worktrees, local, remote, issues, main, protect, is_anc, issue=Non
             last = max(mine, key=lambda p: p["number"])
             if not covered(tip, last["headRefOid"]):
                 return f"zostaw: commity po PR #{last['number']}"
+            if last["state"] == "CLOSED" and mode == "zadanie":
+                # handoff runs while the task goes on: a closed PR may be reopened from
+                # its branch; the remote one goes with `zdalne` (timer), the rest later
+                return "zostaw: PR zamknięty bez scalenia"
             if last["state"] == "CLOSED" and in_progress(name):
                 return "zostaw: zadanie w toku"
             return "usun"
