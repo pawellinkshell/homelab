@@ -9,9 +9,10 @@
 
 Wymaga PyYAML, hassil i home-assistant-intents. Brak: skrypt sam tworzy venv w
 ~/.cache/homelab-glos-venv (albo $HOMELAB_GLOS_VENV) i uruchamia się w nim ponownie.
-Gdy venv nie powstaje (brak python3-venv, brak sieci dla pip), test poza CI kończy się wierszem
+Gdy venv nie powstaje (brak python3-venv, brak sieci dla pip), a `deploy/glos/` nie różni się
+od bazy ($CEZ_BASE, inaczej origin/main), test kończy się wierszem
 `SKIP deploy/glos/test_slownik.py: …` i kodem 0, żeby środowisko nie dawało czerwonego wyniku
-(HOM-731); w CI (zmienna CI) taki błąd dalej jest błędem.
+(HOM-731). Gdy `deploy/glos/` się zmienił albo różnicy nie da się odczytać, brak venv jest błędem.
 """
 import os
 import shutil
@@ -23,6 +24,24 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # Wersje przypięte do tego, co niesie HA 2026.11 (VM 100). Podbicie: razem z aktualizacją HA, w tym PR
 # (sprawdź wersje `hassil` i `home-assistant-intents` w manifeście jądra HA) i ponowny przebieg testu.
 WYMAGANE = ("pyyaml==6.0.3", "hassil==3.12.1", "home-assistant-intents==2026.10.27")
+
+
+def _glos_bez_zmian():
+    """HOM-731: True only when git shows deploy/glos/ equal to the base and clean in the tree.
+    Any git error counts as a change, so a broken dictionary never skips its own test."""
+    baza = os.environ.get("CEZ_BASE") or "origin/main"
+    repo = os.path.dirname(os.path.dirname(HERE))
+    for cmd in (["git", "diff", "--quiet", baza, "--", HERE],  # committed and uncommitted changes
+                ["git", "ls-files", "--others", "--exclude-standard", "--error-unmatch", HERE]):
+        try:
+            r = subprocess.run(cmd, cwd=repo, capture_output=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if cmd[1] == "diff" and r.returncode != 0:
+            return False
+        if cmd[1] == "ls-files" and r.returncode == 0:  # an untracked file is a change
+            return False
+    return True
 
 
 def _w_venv():
@@ -41,9 +60,10 @@ def _w_venv():
             subprocess.run([os.path.join(tmp, "bin", "python"), "-m", "pip", "install", "-q", *WYMAGANE], check=True)
             os.rename(tmp, venv)
         except (OSError, subprocess.CalledProcessError) as e:
-            if os.environ.get("CI"):
+            if not _glos_bez_zmian():
                 raise
-            # HOM-731: an environment gap (no python3-venv, no network) is not a red check.
+            # HOM-731: an environment gap (no python3-venv, no network) on an unchanged
+            # deploy/glos/ is not a red check; a changed one must be tested.
             print("SKIP deploy/glos/test_slownik.py: no venv with %s (%s)" % (", ".join(WYMAGANE), e),
                   flush=True)
             sys.exit(0)
@@ -125,6 +145,40 @@ def kontekst_przykladu(s, p):
     if p.get("domena"):
         ctx["domain"] = p["domena"]
     return ctx
+
+
+class TestBrakVenv(unittest.TestCase):
+    """HOM-731: without a venv the test skips only an unchanged deploy/glos/."""
+
+    def uruchom(self, baza):
+        env = dict(os.environ, HOMELAB_GLOS_VENV="/proc/nope/venv", CEZ_BASE=baza)
+        env.pop("HOMELAB_GLOS_REEXEC", None)
+        # the system python has no hassil, so the script goes to _w_venv() and cannot build it
+        return subprocess.run(["/usr/bin/python3", "-I", os.path.abspath(__file__)], env=env,
+                              capture_output=True, text=True, timeout=120)
+
+    def ostatnia_zmiana(self):
+        return subprocess.run(["git", "log", "-1", "--format=%H", "--", HERE], cwd=HERE,
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_bez_zmian_skip(self):
+        if subprocess.run(
+                ["git", "status", "--porcelain", "--", HERE], cwd=HERE,
+                capture_output=True, text=True).stdout.strip():
+            self.skipTest("deploy/glos/ has uncommitted changes")
+        r = self.uruchom("HEAD")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("SKIP deploy/glos/test_slownik.py:", r.stdout)
+
+    def test_zmiana_blad(self):
+        r = self.uruchom(self.ostatnia_zmiana() + "~1")  # deploy/glos/ differs from this base
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("SKIP", r.stdout)
+
+    def test_nieczytelna_baza_blad(self):
+        r = self.uruchom("no-such-ref-hom-731")
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("SKIP", r.stdout)
 
 
 class TestSlownik(unittest.TestCase):
