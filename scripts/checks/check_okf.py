@@ -21,6 +21,8 @@ Errors:
 - a changed file (vs --base) inside a card's code_refs while that card did not
   change, unless a commit in the range carries "OKF-unchanged: <id>" (or "all"),
 - a card past stale_after that the change touches (the card or its code_refs).
+- a card changed vs the merge base and present there whose generated.at is not strictly
+  newer (HOM-732); a change of only `verified`, a new card and Renovate pass.
 - a service folder without its five files (card.md, generated.md, invariants.yaml,
   events.yaml, agent.yaml), a YAML file that does not parse or whose `service:` is not
   the folder name, an agent.yaml without `kind:` service, host or gate (HOM-512), a card whose `domain` has no .ai/cezar/domains/<domain>.yaml listing
@@ -605,8 +607,12 @@ def staleness(cards, touched, now):
     return errors, warnings
 
 
+def merge_base(base):
+    return git("merge-base", base, "HEAD").strip()
+
+
 def changed_since(base):
-    mb = git("merge-base", base, "HEAD").strip()
+    mb = merge_base(base)
     changed = [p for p in git("diff", "--name-only", mb).splitlines() if p]
     changed += [p for p in git("ls-files", "--others", "--exclude-standard").splitlines() if p]
     msgs = git("log", "--format=%B", f"{mb}..HEAD")
@@ -614,6 +620,59 @@ def changed_since(base):
     for m in WAIVER.findall(msgs):
         waived |= {x.strip() for x in m.split(",") if x.strip()}
     return sorted(set(changed)), waived
+
+
+def pr_changed(changed):
+    """The changed paths the per-change rules see: none for Renovate (it never edits cards)."""
+    return [] if os.environ.get("PR_AUTHOR") == "renovate[bot]" else changed
+
+
+def _without_verified(text):
+    """Frontmatter minus `verified`, plus the body: what a card says apart from verification."""
+    _, body, _ = split_frontmatter(text)
+    fm, err = parse_card(text)
+    if err or fm is None:
+        return text
+    return {k: v for k, v in fm.items() if k != "verified"}, body
+
+
+def _generated_at(text):
+    fm, err = parse_card(text)
+    gen = fm.get("generated") if fm and not err else None
+    return parse_instant(str(gen.get("at") or "")) if isinstance(gen, dict) else None
+
+
+def date_bump(changed, cards, base_text, head_text):
+    """HOM-732: a card changed against the merge base, and present there, needs a strictly newer
+    generated.at. A change of only `verified` and a new card pass. base_text/head_text: path ->
+    text or None. Errors name the card file only (they go into the trusted review header)."""
+    errors = []
+    for path in changed:
+        cid = card_id(path)
+        if cid not in cards or card_file(cid) != path:
+            continue
+        base, head = base_text(path), head_text(path)
+        if base is None or head is None or _without_verified(base) == _without_verified(head):
+            continue
+        old, new = _generated_at(base), _generated_at(head)
+        if old and (new is None or new <= old):
+            errors.append(f"{path} changed, but generated.at is not newer than on the merge base "
+                          f"({old.strftime('%Y-%m-%dT%H:%M:%SZ')}): set it to the time of the change")
+    return errors
+
+
+def git_text(rev, path):
+    """Text of path at rev, or None when it does not exist there."""
+    r = subprocess.run(["git", "-C", ROOT, "show", f"{rev}:{path}"], capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def file_text(path):
+    try:
+        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 def claim_check(cards, changed, root=ROOT, repo=None):
@@ -660,9 +719,10 @@ def main():
     errors = (validate(cards, index_links(), tracked) + validate_bundle(tracked) + validate_services()
               + validate_domains(cards))
     changed, waived = changed_since(args.base)
-    if os.environ.get("PR_AUTHOR") == "renovate[bot]":
-        changed = []
+    changed = pr_changed(changed)
+    mb = merge_base(args.base)
     d_err, touched = drift(changed, cards, waived)
+    d_err += date_bump(changed, cards, lambda p: git_text(mb, p), file_text)
     s_err, warnings = staleness(cards, touched, dt.datetime.now(dt.timezone.utc))
     c_err, c_warn = claim_check(cards, changed, repo=claims_mod.repo_url())
     errors += d_err + s_err + c_err

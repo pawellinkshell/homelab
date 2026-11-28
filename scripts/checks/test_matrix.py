@@ -38,6 +38,13 @@ class TestMatrixFile(unittest.TestCase):
                 self.assertTrue(b if isinstance(b, list) else b.get("none", "").strip(), "behavioral")
                 self.assertTrue(t["cross"])
 
+    def test_okf_card_review_asks_for_generated_at(self):
+        """HOM-732 A5: the card-date row names generated.at, not the v0.2 key check_okf rejects."""
+        row = next(t for t in M["types"] if t["id"] == "okf-card")
+        text = " ".join(row["review"])
+        self.assertNotIn("updated:", text)
+        self.assertIn("generated.at", text)
+
     def test_issue_change_types_present(self):
         ids = {t["id"] for t in M["types"]}
         for want in ("okf-card", "script", "agent-script", "app-stack", "cezar-workflow", "docs", "class-c"):

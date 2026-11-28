@@ -7,7 +7,8 @@ commit or the PR body is written, not in the review. This script is the single c
 - a commit message (Conventional Commits `type(scope): subject`, English, HOM-xx, see
   forma.json `commit`; commits authored before `cc_od` need only English + HOM-xx),
 - a PR title and body (forma.json `pr`: `Closes HOM-xx`, sections „Zmiany” and „Weryfikacja”,
-  a `Klasa: A|B|C` line equal to the class of the changed files, no WIP), plus every finding of
+  a `Klasa: A|B|C` line equal to the class of the changed files, no WIP, the lines
+  `Wdrożenie: …` / `Eval: …` that the changed paths require, `pr.linie`, HOM-732), plus every finding of
   scripts/agent/kryteria-dowody (evidence per criterion A<n>, „Delta karty”, no footer).
 
 Usage:
@@ -25,6 +26,7 @@ PR_AUTHOR=renovate[bot]: PR rules and commit rules are skipped.
 """
 import argparse
 import datetime
+import fnmatch
 import importlib.machinery
 import importlib.util
 import json
@@ -148,7 +150,47 @@ def pr_findings(title, body, files=None, issue=None, r=None):
         if declared[0] != want:
             out.append("E: PR body says `Klasa: %s`, the changed files are class %s" % (declared[0], want))
     names = [f["filename"] for f in files or []]
+    out += line_findings(body, names, p)
     out += dowody().findings(issue or "", [body], names)
+    return out
+
+
+def _glob(path, patterns):
+    return any(fnmatch.fnmatchcase(path, g) or fnmatch.fnmatchcase(os.path.basename(path), g)
+               for g in patterns)
+
+
+def line_findings(body, names, p):
+    """HOM-732: body lines (`Wdrożenie: …`, `Eval: …`) that changed paths require, from forma.json
+    `pr.linie`. Only the form is checked; whether the sentence is true stays with the reviewer.
+    Findings quote forma.json, never the body or the file names."""
+    out, missing = [], set()
+    for rule in p.get("linie", []):
+        if not any(_glob(n, rule["sciezki"]) and not _glob(n, rule.get("bez", [])) for n in names):
+            continue
+        name = rule["linia"]
+        texts = [m.group(1).strip() for m in
+                 re.finditer(r"^[ \t]*%s:[ \t]*(.*)$" % re.escape(name), body, re.M)]
+        texts = [t for t in texts if t]
+        if not texts:
+            if name in missing:
+                continue
+            missing.add(name)
+            msg = ("E: PR body has no line `%s: …`; the changed files match %s (forma.json "
+                   "`pr.linie`, HOM-732; pr-utworz --%s)"
+                   % (name, ", ".join("`%s`" % g for g in rule["sciezki"]),
+                      {"Wdrożenie": "wdrozenie"}.get(name, name.lower())))
+            out.append(msg)
+            continue
+        bare = rule.get("bez_powodu") or []
+        if bare and any(re.fullmatch(r"(?:%s)\s*:?\s*" % "|".join(map(re.escape, bare)), t, re.I)
+                        for t in texts):
+            out.append("E: line `%s:` needs a reason after %s (`%s: <powód>`)"
+                       % (name, " / ".join("`%s:`" % b for b in bare), bare[0]))
+        if rule.get("wymaga") and not any(rule["wymaga"] in t for t in texts):
+            out.append("E: line `%s:` must name `%s`; the changed files match %s (matrix row "
+                       "model-prompt, Clean Agent M9)"
+                       % (name, rule["wymaga"], ", ".join("`%s`" % g for g in rule["sciezki"])))
     return out
 
 

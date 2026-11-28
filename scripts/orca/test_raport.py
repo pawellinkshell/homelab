@@ -139,6 +139,19 @@ class PrOpisTest(unittest.TestCase):
             with open(z) as f:
                 self.assertEqual(f.read(), "- a\n")
 
+    def test_deploy_and_eval_lines_forwarded(self):
+        """HOM-732: the lines check_forma.py requires reach pr-utworz; empty ones are left out."""
+        with tempfile.TemporaryDirectory() as tmp:
+            z = os.path.join(tmp, "orca-pr-zmiany.md")
+            data = {"tytul": "t (HOM-9)", "zmiany": "- a", "wdrozenie": "brak: x",
+                    "eval": "redakcyjna: y"}
+            args = pr_opis.arguments(data, "HOM-9", "/i", z)
+            self.assertEqual(args[args.index("--wdrozenie") + 1], "brak: x")
+            self.assertEqual(args[args.index("--eval") + 1], "redakcyjna: y")
+            args = pr_opis.arguments(dict(data, wdrozenie="", eval=None), "HOM-9", "/i", z)
+            self.assertNotIn("--wdrozenie", args)
+            self.assertNotIn("--eval", args)
+
     def test_bad_data(self):
         for bad in ([], {"tytul": "t"}, {"tytul": "t", "zmiany": "z", "dowody": "A1=x"},
                     {"tytul": "t", "zmiany": "z", "dowody": [""]}):

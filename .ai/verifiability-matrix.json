@@ -88,7 +88,7 @@
       "static": ["okf"],
       "behavioral": ["okf-check-tests"],
       "cross": ["pr-review"],
-      "review": ["Every changed OKF card fact matches the code at HEAD (file:line), and `updated:` is the date of the change"]
+      "review": ["Every changed OKF card fact matches the code at HEAD (file:line); `generated.at` newer than on the merge base is checked by check_okf.py (HOM-732), not by the reviewer"]
     },
     {
       "id": "service-folder",

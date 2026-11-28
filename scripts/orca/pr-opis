@@ -5,7 +5,7 @@ A `check` step runs this after the branch is pushed. The `pr-text` agent step wr
 `<git dir>/orca-pr.json`:
 
     {"tytul": "Polski tytuł (HOM-xx)", "zmiany": "…", "dowody": ["A1=…", "A2=N/A: …"],
-     "delta": ["orca=Zmienione: …"], "uwagi": "…"}
+     "delta": ["orca=Zmienione: …"], "uwagi": "…", "wdrozenie": "…", "eval": "…"}
 
 This script turns it into pr-utworz arguments, so the form rules of scripts/checks/forma.json
 hold before GitHub sees the PR (HOM-645), and the agent never touches GitHub. The issue id comes
@@ -54,6 +54,10 @@ def arguments(data, issue, issue_file, zmiany_file, existing=None, base="main"):
         with open(uwagi_file, "w", encoding="utf-8") as f:
             f.write(str(data["uwagi"]).strip() + "\n")
         args += ["--uwagi", uwagi_file]
+    # HOM-732: the body lines forma.json `pr.linie` requires for some changed paths.
+    for field in ("wdrozenie", "eval"):
+        if str(data.get(field) or "").strip():
+            args += ["--" + field, str(data[field]).strip()]
     if existing:
         args += ["--edytuj", str(existing)]
     return args
