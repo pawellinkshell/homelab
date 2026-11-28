@@ -165,6 +165,44 @@ class StanowiskoCheckTest(unittest.TestCase):
                     version = "v24.1.0" if (role, name) == ("ct104", "node") else TOOLS[name]
                     self.assertIn("tool %s: %s" % (name, version), r.stdout.splitlines())
 
+    def test_ct104_needs_no_okf_pyright_or_plugins(self):
+        # HOM-723 A1
+        w = self.station("ct104")
+        for path in (w.bin / "okf", w.home / ".local/bin/okf", w.bin / "pyright"):
+            path.unlink(missing_ok=True)
+        shutil.rmtree(w.home / ".claude")
+        r = w.run()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("DIFF ", r.stdout)
+
+    def test_claude_in_npm_global_bin_is_found(self):
+        # HOM-723 A2: CT 104 installs Claude Code there and `su - dev` has no such PATH entry
+        w = self.station("ct104")
+        (w.bin / "claude").unlink()
+        w.tool("claude", TOOLS["claude"], w.home / ".npm-global/bin")
+        r = w.run()
+        self.assertNotIn("DIFF claude", r.stdout)
+        self.assertIn("tool claude: %s" % TOOLS["claude"], r.stdout.splitlines())
+
+    def test_workstation_without_okf_pyright_or_plugin_exits_one(self):
+        # HOM-723 A3
+        for role in ("wsl", "ct103"):
+            with self.subTest(role=role, drift="pyright"):
+                w = self.station(role)
+                (w.bin / "pyright").unlink()
+                self.assert_difference(w, "pyright", "not found")
+            with self.subTest(role=role, drift="okf"):
+                w = self.station(role)
+                (w.bin / "okf").unlink()
+                (w.home / ".local/bin/okf").unlink()
+                r = w.run()
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("DIFF okf: tool not found", r.stdout.splitlines())
+            with self.subTest(role=role, drift="plugin"):
+                w = self.station(role)
+                w.plugins(PLUGINS[:1])
+                self.assert_difference(w, PLUGINS[1])
+
     def test_missing_tool_is_named(self):
         w = self.station("ct103")
         (w.bin / "pyright").unlink()
