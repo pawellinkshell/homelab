@@ -159,6 +159,10 @@ class BodyLinesTests(unittest.TestCase):
             out = self.found(files, "Wdrożenie: brak")
             self.assertTrue(any("Eval:" in x for x in out), (files, out))
 
+    def test_a3_missing_line_reported_once(self):
+        out = self.found(self.CEZAR, "Wdrożenie: brak")
+        self.assertEqual(len(out), 1, out)
+
     def test_a3_orca_with_eval_passes(self):
         self.assertEqual(self.found(self.ORCA, "Eval: nie dotyczy: tylko komentarz w pliku"), [])
         self.assertEqual(self.found(self.ORCA, "Eval: przebieg 20261128-abc, bez regresji"), [])

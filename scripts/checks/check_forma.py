@@ -164,7 +164,7 @@ def line_findings(body, names, p):
     """HOM-732: body lines (`Wdrożenie: …`, `Eval: …`) that changed paths require, from forma.json
     `pr.linie`. Only the form is checked; whether the sentence is true stays with the reviewer.
     Findings quote forma.json, never the body or the file names."""
-    out = []
+    out, missing = [], set()
     for rule in p.get("linie", []):
         if not any(_glob(n, rule["sciezki"]) and not _glob(n, rule.get("bez", [])) for n in names):
             continue
@@ -173,12 +173,14 @@ def line_findings(body, names, p):
                  re.finditer(r"^[ \t]*%s:[ \t]*(.*)$" % re.escape(name), body, re.M)]
         texts = [t for t in texts if t]
         if not texts:
+            if name in missing:
+                continue
+            missing.add(name)
             msg = ("E: PR body has no line `%s: …`; the changed files match %s (forma.json "
                    "`pr.linie`, HOM-732; pr-utworz --%s)"
                    % (name, ", ".join("`%s`" % g for g in rule["sciezki"]),
                       {"Wdrożenie": "wdrozenie"}.get(name, name.lower())))
-            if msg not in out:
-                out.append(msg)
+            out.append(msg)
             continue
         bare = rule.get("bez_powodu") or []
         if bare and any(re.fullmatch(r"(?:%s)\s*:?\s*" % "|".join(map(re.escape, bare)), t, re.I)
