@@ -28,6 +28,15 @@ steps:
          row `S1 PR head checked out | FAIL | <error>` and `VERDICT: fail`, then stop.
       2. `git fetch -q origin main`. Rules come from main: `git show origin/main:CLAUDE.md`.
          Read `git diff origin/main...HEAD` and every changed file as far as a row needs it.
+         Output over 15000 characters is saved to a file that the gate does not let you read
+         (HOM-725), so read every diff whole, in 12000-byte chunks, one command per call:
+         `git diff origin/main...HEAD | wc -c`
+         `git diff origin/main...HEAD | head -c 12000`
+         `git diff origin/main...HEAD | tail -c +12001 | head -c 12000`
+         then `+24001`, `+36001` and so on (12000 more each time) until the byte count is covered.
+         Another range (`P..HEAD`) is read the same way. Never shorten diff lines with `cut` and never
+         skip a chunk. When any other output was saved to a file, do not read that file: run the command
+         again with the same `head -c` / `tail -c` pipes.
       3. Do not run scripts/agent/recenzja-b yourself (the Jev gate stops it, HOM-586 trial run
          34a0da66): the `kontrole` step after you runs it from main, and any finding there fails
          the run whatever you write. Judge K1–K3 by reading, with rules from main only.
