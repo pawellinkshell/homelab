@@ -368,6 +368,9 @@ class PrReviewTest(unittest.TestCase):
         self.assertNotIn("| C1 | correctness | PASS", task)
         self.assertNotIn("## Notes", task)
         self.assertIn("git diff %s..%s" % (OLD, SHA), task)
+        # HOM-737: the block agrees with the prompt: positional rows are never carried.
+        self.assertIn("Grade every A, V and E row again", task)
+        self.assertIn("Only an R, C or K row the new changes do not touch keeps the previous result", task)
         self.assertIn("  ## Fixes required", task)  # indented: not a task section
         self.assertNotIn("```diff", task)  # HOM-190: the reviewer computes the diff itself
         self.assertIn("Kryteria akceptacji", task)
