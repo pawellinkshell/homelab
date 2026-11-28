@@ -55,16 +55,24 @@ class Base(unittest.TestCase):
         with open(self.cezar, "w") as f:
             f.write("#!/bin/sh\ncat <<'EOF'\n%s\nEOF\n" % json.dumps(runs))
         os.chmod(self.cezar, 0o755)
+        self.rejestr = os.path.join(d, "rejestr.py")
+        self.orca([])
         self.out = os.path.join(d, "usage.json")
         self.managed = os.path.join(d, "managed-settings.json")
         with open(self.managed, "w") as f:
             json.dump({"permissions": {"ask": ["Bash(ssh *-ask*)", "Bash(scp *pve*)", "Bash(ssh pve -*)",
                                                "Bash(rsync:*)", "Read(/etc/**)"]}}, f)
         self.env = mock.patch.multiple(cu, CREDENTIALS=self.creds, PROJECTS=os.path.dirname(self.projects),
-                                       CEZAR_API=self.cezar, OUT=self.out, MANAGED=self.managed)
+                                       CEZAR_API=self.cezar, OUT=self.out, MANAGED=self.managed,
+                                       REJESTR=self.rejestr)
         self.env.start()
         self.lines = mock.patch.object(cu, "service_lines", return_value=[])
         self.lines.start()
+
+    def orca(self, runs):
+        """A fake `rejestr.py`; runs None = the registry does not answer."""
+        with open(self.rejestr, "w") as f:
+            f.write("raise SystemExit(2)\n" if runs is None else "print(%r)\n" % json.dumps(runs))
 
     def tearDown(self):
         self.lines.stop()
@@ -127,7 +135,31 @@ class SummaryTest(Base):
         self.assertEqual(s["uslugi_ct101"], cu.NO_DATA)
         self.assertEqual(s["limit_5h"], "6% · odnowienie 22:39")
 
-    def test_cezar_failure_only_affects_its_line(self):
+    def test_orca_runs_add_to_the_ct104_line(self):
+        split = {"outputs": {"runner": "claude", "tokens": {"input": 910000, "output": 40000,
+                                                           "cacheRead": 800000, "cacheWrite": 100000}}}
+        self.orca([
+            # new run: cache reads left out (150 000 tokens)
+            {"createdAt": "2026-11-08T18:00:00Z", "costUsd": 0.5, "steps": [split],
+             "tokensUsed": {"input": 910000, "output": 40000}},
+            # run without the split: its totals
+            {"createdAt": "2026-11-04T18:00:00Z", "costUsd": 0.1, "steps": [],
+             "tokensUsed": {"input": 200000, "output": 50000}},
+            {"createdAt": "2026-10-01T18:00:00Z", "costUsd": 9.0, "tokensUsed": {"input": 9, "output": 9}},
+        ])
+        with mock.patch.object(cu, "fetch_usage", return_value=USAGE):
+            s = cu.summary(NOW)
+        self.assertEqual(s["cezar_ct104"], "dziś 200 tys., 0,82 USD · 7 dni 2,0 mln, 2,92 USD")
+
+    def test_one_run_source_down_is_named(self):
+        self.orca(None)
+        with mock.patch.object(cu, "fetch_usage", return_value=USAGE), mock.patch("sys.stderr"):
+            s = cu.summary(NOW)
+        self.assertEqual(s["cezar_ct104"],
+                         "dziś 50 tys., 0,32 USD · 7 dni 1,6 mln, 2,32 USD · bez Orca")
+
+    def test_both_run_sources_down_only_affect_their_line(self):
+        self.orca(None)
         with open(self.cezar, "w") as f:
             f.write("#!/bin/sh\nexit 2\n")
         with mock.patch.object(cu, "fetch_usage", return_value=USAGE), mock.patch("sys.stderr"):

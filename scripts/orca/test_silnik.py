@@ -137,6 +137,17 @@ class ProbaTest(Base):
         saved = silnik.load_run(run["id"])
         self.assertEqual(saved["status"], "done")
 
+    def test_agent_step_keeps_the_token_split(self):
+        # HOM-727: readers need cache reads apart from input; run totals keep their shape.
+        self.answers = [{"result": "VERDICT: pass",
+                         "usage": {"input_tokens": 10, "cache_read_input_tokens": 500,
+                                   "cache_creation_input_tokens": 20, "output_tokens": 3}}]
+        run = self.engine(self.proba(), "Dry-Verdict: pass").walk()
+        step = [s for s in run["steps"] if s["id"] == "review"][0]
+        self.assertEqual(step["outputs"]["tokens"],
+                         {"input": 530, "output": 3, "cacheRead": 500, "cacheWrite": 20})
+        self.assertEqual(run["tokensUsed"], {"input": 530, "output": 3})
+
     def test_fail_path_repeats_once(self):
         self.answers = [{"result": "VERDICT: fail"}, {"result": "VERDICT: fail"}]
         run = self.engine(self.proba(), "Dry-Verdict: fail").walk()
