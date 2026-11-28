@@ -52,7 +52,8 @@
       "Bash(sftp *192.168.51.10*)",
       "Bash(sftp *192.168.51.14*)",
       "Bash(*id_ed25519_hosts*)"
-    ]
+    ],
+    "disableBypassPermissionsMode": "disable"
   },
   "autoMode": {
     "environment": [

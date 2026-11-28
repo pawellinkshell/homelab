@@ -5,7 +5,7 @@ service: claude-code
 domain: agent-factory
 code_refs: [deploy/claude-code/**, .ai/cezar/services/claude-code/events.yaml, .ai/cezar/services/claude-code/invariants.yaml, .ai/cezar/services/claude-code/agent.yaml]
 docs: [deploy/claude-code/README.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-28T00:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 103 `claude` (agent host) (host agent card)
@@ -15,7 +15,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 ## Facts
 - Unprivileged Debian 13, 4 cores, 8 GB RAM; static 192.168.51.15 with a matching router reservation; DNS AdGuard.
 - `claude-rc.service`: tmux with `claude remote-control --spawn=same-dir` in `/home/claude/homelab`; handoff starts background sessions (`scripts/agent/handoff`).
-- `/etc/claude-code/managed-settings.json` from `deploy/claude-code/managed-settings.json` (root 644, owner installs; class C); it wins over user and repo settings.
+- `/etc/claude-code/managed-settings.json` from `deploy/claude-code/managed-settings.json` (root 644, owner installs; class C); it wins over user and repo settings. `disableBypassPermissionsMode: disable` (HOM-716): bypass mode skips `ask` rules, so lane 3 would run without the owner's click; sessions use `--permission-mode auto`. The owner's laptop WSL installs the same file (HOM-714).
 - `claude-usage.timer` every 5 min → `/var/lib/claude-usage/usage.json`, served on :8770 for Homepage (stack `deploy/claude-usage`, `ssh pve-op deploy claude-usage`).
 - Account `claude` has no sudo; pve-op ops for CT 103: snapshot, apt-upgrade.
 
