@@ -8,6 +8,8 @@ Usage:
   przebieg decyzja ID approve|reject owner decision for a waiting gate (Orca's gate also works)
   przebieg cancel ID [--reason T]
   przebieg validate NAME|PATH...     parse and check workflow files, run nothing
+  przebieg sprzataj [--proba]        remove the worktrees left by finished review runs (HOM-709);
+                                     --proba only lists them
 
 --issue reads the issue text from Linear (scripts/agent/linear get); --pr builds the task from
 the PR; with --task as well, that text is the task and --issue/--pr only tag the run. --here runs in the current checkout instead of a new worktree (tests, probes).
@@ -171,6 +173,22 @@ def cmd_validate(a):
     return 2 if bad else 0
 
 
+def cmd_sprzataj(a):
+    """Exit 1 when a worktree could not be removed."""
+    found = silnik.cleanup_finished_reviews(silnik.Orca(), dry_run=a.proba)
+    print("worktrees of finished review runs: %d" % len(found))
+    for run_id, path, removed in found:
+        print("  %s  %s  %s" % (run_id, path, {None: "to remove", True: "removed",
+                                              False: "NOT removed"}[removed]))
+    if a.proba:
+        return 0
+    left = silnik.cleanup_finished_reviews(silnik.Orca(), dry_run=True)
+    print("left after: %d" % len(left))
+    for run_id, path, _ in left:
+        print("  %s  %s" % (run_id, path))
+    return 1 if left else 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="przebieg", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -200,6 +218,9 @@ def main(argv=None):
     s = sub.add_parser("validate")
     s.add_argument("workflows", nargs="+")
     s.set_defaults(fn=cmd_validate)
+    s = sub.add_parser("sprzataj")
+    s.add_argument("--proba", action="store_true")
+    s.set_defaults(fn=cmd_sprzataj)
     a = p.parse_args(argv)
     try:
         return a.fn(a)
