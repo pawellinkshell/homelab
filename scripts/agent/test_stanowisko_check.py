@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of scripts/agent/stanowisko-check (HOM-714 A6): black box, fake HOME, /etc and PATH."""
+"""Tests of scripts/agent/stanowisko-check (HOM-714 A6, HOM-718): black box, fake HOME, /etc and PATH."""
+import json
 import os
 import shutil
 import subprocess
@@ -13,6 +14,12 @@ SCRIPT = Path(__file__).resolve().parent / "stanowisko-check"
 MANAGED = '{"permissions": {}}\n'
 REQUIREMENTS = "[features]\nhooks = true\n"
 GUARD = "#!/usr/bin/env python3\n"
+CEZAR_MANAGED = '{"hooks": {}}\n'
+SHARED = '{"autoCompactWindow": 200000}\n'
+SHARED_REL = "deploy/claude-code/managed-settings.d/10-wspolne.json"
+SHARED_ETC = "claude-code/managed-settings.d/10-wspolne.json"
+PLUGINS = ("playground@claude-plugins-official", "pyright-lsp@claude-plugins-official")
+CT104_TOOLS = ("claude", "git", "okf", "node", "pyright")
 NODE_UPDATE = "NODE_MAJOR=22   # line\nOKF_VERSION=v0.9.0\n"
 
 TOOLS = {
@@ -52,7 +59,12 @@ class Workstation:
         self.write(self.repo / "scripts/agent/node-update", NODE_UPDATE)
         self.write(self.repo / ".mcp.json",
                    '{"mcpServers": {"okf": {"command": "${HOME}/.local/bin/okf", "args": ["mcp", ".ai"]}}}')
-        self.write(self.repo / ".claude/settings.json", '{"enabledMcpjsonServers": ["okf"]}')
+        self.write(self.repo / ".claude/settings.json", json.dumps(
+            {"enabledMcpjsonServers": ["okf"], "enabledPlugins": {name: True for name in PLUGINS}}))
+        self.write(self.repo / "deploy/cezar/claude-managed-settings.json", CEZAR_MANAGED)
+        self.write(self.repo / SHARED_REL, SHARED)
+        self.write(self.etc / SHARED_ETC, SHARED)
+        self.plugins(PLUGINS)
         self.write(self.repo / "AGENTS.md", "Read `CLAUDE.md` first.\n")
         self.write(self.etc / "claude-code/managed-settings.json", MANAGED)
         for name, version in TOOLS.items():
@@ -68,6 +80,24 @@ class Workstation:
                        % (self.home / ".local/bin/okf"))
         else:
             (self.bin / "codex").unlink()
+        if role == "ct104":
+            # Cezar's host: own base file, own node version, no SSH aliases, only the required tools.
+            self.write(self.etc / "claude-code/managed-settings.json", CEZAR_MANAGED)
+            for name in set(TOOLS) - set(CT104_TOOLS) - {"codex"}:
+                (self.bin / name).unlink()
+            self.tool("node", "v24.1.0")
+            for _, _, key in ALIASES.values():
+                (self.home / ".ssh" / key).unlink(missing_ok=True)
+            self.aliases = {}
+
+    def plugins(self, installed):
+        entries = {}
+        for name in installed:
+            path = self.home / ".claude/plugins/cache" / name
+            path.mkdir(parents=True, exist_ok=True)
+            entries[name] = [{"scope": "project", "projectPath": "/elsewhere", "installPath": str(path)}]
+        self.write(self.home / ".claude/plugins/installed_plugins.json",
+                   json.dumps({"version": 2, "plugins": entries}))
 
     @staticmethod
     def write(path, text):
@@ -123,6 +153,17 @@ class StanowiskoCheckTest(unittest.TestCase):
                 r = self.station(role).run()
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 self.assertNotIn("DIFF ", r.stdout)
+
+    def test_station_with_current_settings_tools_and_plugins_exits_zero(self):
+        # HOM-718 A3
+        for role in ("wsl", "ct103", "ct104"):
+            with self.subTest(role=role):
+                r = self.station(role).run()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertNotIn("DIFF ", r.stdout)
+                for name in ("claude", "okf", "node", "pyright"):
+                    version = "v24.1.0" if (role, name) == ("ct104", "node") else TOOLS[name]
+                    self.assertIn("tool %s: %s" % (name, version), r.stdout.splitlines())
 
     def test_missing_tool_is_named(self):
         w = self.station("ct103")
