@@ -65,6 +65,13 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(a[("lokalna", "hom-1-a")].startswith("zostaw: commity po PR #5"))
         self.assertTrue(a[("worktree", "/w/hom-1")].startswith("zostaw"))
 
+    def test_main_merged_after_pr_is_not_new_work(self):
+        pr = [{"number": 5, "headRefName": "hom-1-a", "state": "MERGED", "headRefOid": "s1"}]
+        st = state(prs=pr, local={"hom-1-a": "s2", "hom-1-b": "s3"})
+        out = sp.plan(st["prs"], [], {"hom-1-a": "s2"}, {}, {}, "m0", set(), anc(set()),
+                      covered=lambda tip, head: tip == "s2")
+        self.assertEqual(out[0]["decyzja"], "usun")
+
     def test_open_pr_is_kept(self):
         st = state(prs=[{"number": 5, "headRefName": "hom-1-a", "state": "CLOSED", "headRefOid": "s0"},
                         {"number": 6, "headRefName": "hom-1-a", "state": "OPEN", "headRefOid": "s1"}],

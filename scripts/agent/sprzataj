@@ -51,9 +51,13 @@ def zla_nazwa(branch):
     return branch.split("/")[-1].startswith("worktree-")
 
 
-def plan(prs, worktrees, local, remote, issues, main, protect, is_anc, issue=None, mode="wszystko"):
+def plan(prs, worktrees, local, remote, issues, main, protect, is_anc, issue=None, mode="wszystko",
+         covered=None):
     """Decisions as [{co, cel, decyzja, ...}]; decyzja is "usun" or "zostaw: <why>".
-    co: worktree | lokalna | zdalna. issues None = Linear unknown (everything in progress)."""
+    co: worktree | lokalna | zdalna. issues None = Linear unknown (everything in progress).
+    covered(tip, pr_head): the tip has no commit outside the PR head and origin/main (a
+    merge of main after the PR is not new work); default: tip is the head or behind it."""
+    covered = covered or is_anc
     by = {}
     for p in prs:
         by.setdefault(p["headRefName"], []).append(p)
@@ -84,7 +88,7 @@ def plan(prs, worktrees, local, remote, issues, main, protect, is_anc, issue=Non
             return f"zostaw: otwarty PR #{max(p['number'] for p in open_)}"
         if mine:
             last = max(mine, key=lambda p: p["number"])
-            if not is_anc(tip, last["headRefOid"]):
+            if not covered(tip, last["headRefOid"]):
                 return f"zostaw: commity po PR #{last['number']}"
             if last["state"] == "CLOSED" and in_progress(name):
                 return "zostaw: zadanie w toku"
@@ -242,7 +246,14 @@ def run(repo, prs, issues, mode="wszystko", issue=None, wykonaj=False, active_ho
             cache[(a, b)] = git(repo, "merge-base", "--is-ancestor", a, b).returncode == 0
         return cache[(a, b)]
 
-    acts = plan(prs, wts, local, remote, issues, main, guard, is_anc, issue=issue, mode=mode)
+    def covered(tip, head):
+        if is_anc(tip, head):
+            return True
+        r = git(repo, "rev-list", "--count", tip, "--not", head, main)
+        return r.returncode == 0 and r.stdout.strip() == "0"
+
+    acts = plan(prs, wts, local, remote, issues, main, guard, is_anc, issue=issue, mode=mode,
+                covered=covered)
     before = {"worktree": len(wts), "lokalna": len([b for b in local if b not in SKIP]),
               "zdalna": len([b for b in remote if b not in SKIP])}
     usun = [a for a in acts if a["decyzja"] == "usun"]
@@ -289,7 +300,9 @@ def run(repo, prs, issues, mode="wszystko", issue=None, wykonaj=False, active_ho
     verb = "usunięto" if wykonaj else "do usunięcia"
     summary = ", ".join(f"{k} {before[k]} → {before[k] - done[k]} ({verb} {done[k]})" for k in before)
     lines.append(f"sprzataj {mode}{' ' + issue if issue else ''}: {summary}")
-    bad = sorted({b for b in list(local) + [w["branch"] for w in wts if w.get("branch")]
+    if wykonaj:  # what is left, not what was there
+        local = refs(repo, "refs/heads")
+    bad = sorted({b for b in list(local)
                   if b and zla_nazwa(b) and (issue is None or issue_of(b) == issue)})
     if bad:
         lines.append(f"uwaga (A4): {len(bad)} gałęzi z nazwą worktree-*: {', '.join(bad[:10])}")
