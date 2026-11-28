@@ -3,12 +3,17 @@
 
 Run: python3 -m unittest scripts/tokeny/aag_bench/test_bench.py  (no API calls)
 """
+import argparse
+import contextlib
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -203,6 +208,56 @@ class Graders(unittest.TestCase):
         self.assertTrue(ok[0])
         edited = self.run_task("T4", {".github/workflows/checks.yml": ("3.11", "3.13")}, "done, 3.13")
         self.assertFalse(edited[0])
+
+
+class FailedRuns(unittest.TestCase):
+    """HOM-738: a run that claude could not finish is not a result and must be repeated."""
+
+    def setUp(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        for name in ("RUNS", "ERRORS", "COUNT"):
+            self.patch(name, os.path.join(d, name.lower() + ".jsonl"))
+        self.patch("RESULTS", d)
+
+    def patch(self, name, value):
+        p = mock.patch.object(bench, name, value)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def run_bench(self, rows, cap=10.0):
+        args = argparse.Namespace(models="haiku", variants="concise", tasks="T1,T2", reps=1, cap=cap)
+        fake = [dict(model="haiku", variant="concise", task=t, rep=1, success=False, rules_ok={}, attempts=[],
+                     input=0, cache_write=0, cache_read=0, output=0, **r) for t, r in zip(("T1", "T2"), rows)]
+        with mock.patch.object(bench, "run_one", side_effect=fake) as m, contextlib.redirect_stdout(io.StringIO()):
+            return bench.cmd_run(args), m.call_count
+
+    def test_error_run_stops_and_is_repeated(self):
+        limit = {"error": True, "subtype": "success", "cost_usd": 0.25}
+        self.assertEqual(self.run_bench([limit, limit]), (4, 1))
+        self.assertEqual(bench.load(bench.RUNS), [])
+        self.assertEqual([r["task"] for r in bench.load(bench.ERRORS)], ["T1"])
+        ok = {"error": False, "subtype": "success", "cost_usd": 0.01}
+        self.assertEqual(self.run_bench([ok, ok]), (0, 2))
+        self.assertEqual([r["task"] for r in bench.load(bench.RUNS)], ["T1", "T2"])
+
+    def test_error_cost_counts_towards_cap(self):
+        self.run_bench([{"error": True, "subtype": "no-result", "cost_usd": 2.0}])
+        self.assertEqual(self.run_bench([], cap=2.0), (3, 0))
+
+    def test_budget_and_turn_limits_are_results(self):
+        rows = [{"error": True, "subtype": s, "cost_usd": 0.6} for s in ("error_max_budget_usd", "error_max_turns")]
+        self.assertEqual(self.run_bench(rows), (0, 2))
+        self.assertEqual(len(bench.load(bench.RUNS)), 2)
+        self.assertEqual(bench.load(bench.ERRORS), [])
+
+    def test_count_error_writes_nothing(self):
+        res = {"is_error": True, "result": "usage limit", "usage": {"input_tokens": 0, "cache_creation_input_tokens": 0,
+                                                                   "cache_read_input_tokens": 0}}
+        done = subprocess.CompletedProcess([], 1, json.dumps(res), "")
+        with mock.patch.object(bench.subprocess, "run", return_value=done), self.assertRaises(SystemExit):
+            bench.cmd_count(argparse.Namespace(model="haiku"))
+        self.assertFalse(os.path.exists(bench.COUNT))
 
 
 if __name__ == "__main__":
