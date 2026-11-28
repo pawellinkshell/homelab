@@ -120,11 +120,11 @@ class Workstation:
                    "esac\n" % cases)
         path.chmod(0o755)
 
-    def run(self):
+    def run(self, *args):
         self.fake_ssh()
         env = {"HOME": str(self.home), "PATH": str(self.bin), "STANOWISKO_ETC": str(self.etc)}
         return subprocess.run(
-            [sys.executable, str(SCRIPT), "--role", self.role, "--repo", str(self.repo)],
+            [sys.executable, str(SCRIPT), "--role", self.role, "--repo", str(self.repo), *args],
             capture_output=True, text=True, env=env, timeout=60)
 
 
@@ -251,6 +251,35 @@ class StanowiskoCheckTest(unittest.TestCase):
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                 for name in PLUGINS:
                     self.assertIn("DIFF plugin %s: " % name, r.stdout)
+
+    def test_session_start_shows_one_line_on_drift_and_never_blocks(self):
+        # HOM-718 A5
+        w = self.station()
+        r = w.run("--quiet")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        (w.etc / SHARED_ETC).unlink()
+        w.plugins(())
+        r = w.run("--quiet")
+        self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout + r.stderr)
+        self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout)
+        warning = json.loads(r.stdout)["systemMessage"]
+        self.assertEqual(len(warning.splitlines()), 1, warning)
+        for needle in ("3", "10-wspolne.json", "scripts/agent/stanowisko-check"):
+            self.assertIn(needle, warning)
+        # a check that breaks says so in one line and still exits 0
+        w.write(w.repo / ".claude/settings.json", "[]")
+        r = w.run("--quiet")
+        self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout + r.stderr)
+        self.assertIn("AttributeError", json.loads(r.stdout)["systemMessage"])
+        # the project hook runs the quiet mode and exits 0 even without a runnable script
+        settings = json.loads((SCRIPT.parents[2] / ".claude/settings.json").read_text())
+        commands = [hook["command"] for group in settings["hooks"]["SessionStart"]
+                    for hook in group["hooks"] if "stanowisko-check" in hook["command"]]
+        self.assertEqual(len(commands), 1, commands)
+        self.assertIn("--quiet", commands[0])
+        r = subprocess.run(["sh", "-c", commands[0]], capture_output=True, text=True, timeout=60,
+                           env={"PATH": os.environ["PATH"], "CLAUDE_PROJECT_DIR": str(self.tmp)})
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_codex_rules_are_required_only_on_wsl(self):
         for path in ("codex/requirements.toml", "codex/hooks/ssh-straznik.py"):
