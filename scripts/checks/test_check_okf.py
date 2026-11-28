@@ -114,6 +114,55 @@ class Drift(unittest.TestCase):
         self.assertEqual((errs, touched), ([], set()))
 
 
+class DateBump(unittest.TestCase):
+    """HOM-732 A1: a card changed against the merge base must carry a newer generated.at."""
+    PATH = ".ai/okf/foo.md"
+
+    def run_bump(self, head, base, path=PATH):
+        cs = cards(head)
+        return c.date_bump([path], cs, lambda p: base if p == path else None, lambda p: head)
+
+    def test_changed_card_without_new_date_fails(self):
+        head = CARD.replace("# Foo", "# Foo\nNew fact.")
+        out = self.run_bump(head, CARD)
+        self.assertEqual(len(out), 1)
+        self.assertIn(".ai/okf/foo.md", out[0])
+        self.assertIn("generated.at", out[0])
+
+    def test_changed_card_with_older_or_same_date_fails(self):
+        head = CARD.replace("# Foo", "# Foo\nNew fact.").replace("2026-11-13T00", "2026-11-12T00")
+        self.assertEqual(len(self.run_bump(head, CARD)), 1)
+
+    def test_changed_card_with_newer_date_passes(self):
+        head = CARD.replace("# Foo", "# Foo\nNew fact.").replace("2026-11-13T00", "2026-11-14T00")
+        self.assertEqual(self.run_bump(head, CARD), [])
+
+    def test_only_verified_changed_passes(self):
+        head = CARD.replace("stale_after:", "verified: [{by: owner:pawel, at: 2026-11-20T00:00:00Z}]\nstale_after:")
+        self.assertEqual(self.run_bump(head, CARD), [])
+
+    def test_new_card_passes(self):
+        self.assertEqual(self.run_bump(CARD, None), [])
+
+    def test_unchanged_text_and_non_card_pass(self):
+        self.assertEqual(self.run_bump(CARD, CARD), [])
+        self.assertEqual(c.date_bump(["deploy/foo/x.sh"], cards(), lambda p: "x", lambda p: "y"), [])
+
+    def test_renovate_changes_nothing(self):
+        with mock.patch.dict(os.environ, {"PR_AUTHOR": "renovate[bot]"}):
+            self.assertEqual(c.pr_changed([self.PATH]), [])
+        with mock.patch.dict(os.environ, {"PR_AUTHOR": "someone"}):
+            self.assertEqual(c.pr_changed([self.PATH]), [self.PATH])
+
+    def test_service_card(self):
+        path = ".ai/cezar/services/foo/card.md"
+        head = CARD.replace("# Foo", "# Foo\nX")
+        cs = {"services/foo": cards(head)["foo"]}
+        out = c.date_bump([path], cs, lambda p: CARD, lambda p: head)
+        self.assertEqual(len(out), 1)
+        self.assertIn(path, out[0])
+
+
 class Staleness(unittest.TestCase):
     def test_fresh(self):
         self.assertEqual(c.staleness(cards(), {"foo"}, NOW), ([], []))

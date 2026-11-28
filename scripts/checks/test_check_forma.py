@@ -128,6 +128,59 @@ class PrTests(unittest.TestCase):
         self.assertTrue(out and out[0].startswith("commit abcdef1: "), out)
 
 
+class BodyLinesTests(unittest.TestCase):
+    """HOM-732 A2/A3: required body lines `Wdrożenie: …` and `Eval: …` by changed paths."""
+    DEPLOY = [{"filename": "deploy/poczta/docker-compose.yml", "status": "modified"}]
+    DEPLOY_MD = [{"filename": "deploy/poczta/README.md", "status": "modified"}]
+    CEZAR = [{"filename": ".ai/cezar/workflows/pr-review-b.yaml", "status": "modified"}]
+    ORCA = [{"filename": ".ai/orca/workflows/homelab-pr.yaml", "status": "modified"}]
+    MODEL = [{"filename": ".claude/skills/model-routing/SKILL.md", "status": "modified"}]
+
+    def found(self, files, *lines):
+        return cf.pr_findings("Tytuł", body(*lines, klasa=cf.klasa(files)), files, ISSUE)
+
+    def test_a2_deploy_without_line_fails(self):
+        out = self.found(self.DEPLOY)
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("Wdrożenie:", out[0])
+
+    def test_a2_deploy_with_line_passes(self):
+        self.assertEqual(self.found(self.DEPLOY, "Wdrożenie: ssh pve-op app-deploy poczta, smoke OK"), [])
+
+    def test_a2_empty_line_fails(self):
+        self.assertEqual(len(self.found(self.DEPLOY, "Wdrożenie:")), 1)
+
+    def test_a2_markdown_only_needs_nothing(self):
+        self.assertEqual(self.found(self.DEPLOY_MD), [])
+        self.assertEqual(self.found(DOC), [])
+
+    def test_a3_workflow_without_eval_fails(self):
+        for files in (self.CEZAR, self.ORCA, self.MODEL):
+            out = self.found(files, "Wdrożenie: brak")
+            self.assertTrue(any("Eval:" in x for x in out), (files, out))
+
+    def test_a3_orca_with_eval_passes(self):
+        self.assertEqual(self.found(self.ORCA, "Eval: nie dotyczy: tylko komentarz w pliku"), [])
+        self.assertEqual(self.found(self.ORCA, "Eval: przebieg 20261128-abc, bez regresji"), [])
+
+    def test_a3_bare_keyword_needs_reason(self):
+        out = self.found(self.ORCA, "Eval: redakcyjna")
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("reason", out[0])
+
+    def test_a3_model_prompt_needs_agent_eval_rfc(self):
+        out = self.found(self.MODEL, "Eval: redakcyjna: literówka")
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("agent-eval-rfc", out[0])
+        self.assertEqual(self.found(self.MODEL, "Eval: agent-eval-rfc po merge'u na main"), [])
+        self.assertTrue(self.found(self.CEZAR, "Eval: nie dotyczy: x"))
+        self.assertEqual(self.found(self.CEZAR, "Eval: nie dotyczy: x, agent-eval-rfc po merge'u"), [])
+
+    def test_findings_never_quote_author_text(self):
+        out = self.found(self.ORCA, "Eval: redakcyjna")
+        self.assertNotIn("Eval: redakcyjna", "".join(out))
+
+
 class Head(unittest.TestCase):
     """CI checks out the merge commit: the PR head comes from the event (HOM-645)."""
 
