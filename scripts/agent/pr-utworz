@@ -128,6 +128,16 @@ def pushed():
     return bool(head) and head == up
 
 
+def branch_findings(branch):
+    """HOM-648 A4: `worktree-*` is Claude Code's default worktree branch, outside the
+    `hom-xx-<slug>` convention; rename it before the push (`git branch -m`)."""
+    name = branch.split("/")[-1]
+    if name.startswith("worktree-"):
+        return ["E: branch %s: rename to hom-xx-<slug> before the PR (git branch -m, then push; "
+                "HOM-648)" % branch]
+    return []
+
+
 def issue_text(issue, path):
     if path:
         with open(path, encoding="utf-8") as f:
@@ -171,6 +181,8 @@ def main(argv=None):
         issue = issue_text(a.issue, a.issue_file)
         found = cf.pr_findings(a.tytul, body, files, issue) + \
             ["E: " + f for f in cf.commits_findings(commits)]
+        if not a.edytuj:
+            found += branch_findings(run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip())
     except Usage as e:
         print("pr-utworz: %s" % e, file=sys.stderr)
         return 2
