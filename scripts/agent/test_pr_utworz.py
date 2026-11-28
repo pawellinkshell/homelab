@@ -42,7 +42,7 @@ class BodyTests(unittest.TestCase):
     def test_deploy_and_eval_lines(self):
         """HOM-732 A4: --wdrozenie and --eval add `Wdrożenie: …` and `Eval: …` above `Klasa:`."""
         cards = cf.dowody().changed_cards([f["filename"] for f in FILES])
-        b = pu.build_body("HOM-9", "Z.", pu.parse_dowody(["A1, A2=ok"]), pu.parse_delty(["pr-review=Zmienione: x"]),
+        b = pu.build_body("HOM-9", "Z.", pu.parse_dowody(["A1, A2=`python3 t.py` OK"]), pu.parse_delty(["pr-review=Zmienione: x"]),
                           "", cf.klasa(FILES), cards, wdrozenie="brak (tylko dokumentacja)",
                           eval_="nie dotyczy: brak zmiany promptu")
         lines = b.splitlines()
@@ -50,7 +50,7 @@ class BodyTests(unittest.TestCase):
         self.assertIn("Eval: nie dotyczy: brak zmiany promptu", lines)
         self.assertLess(lines.index("Eval: nie dotyczy: brak zmiany promptu"), lines.index("Klasa: A"))
         self.assertEqual(cf.pr_findings("Tytuł PR", b, FILES, ISSUE), [], b)
-        plain = self.body(["A1, A2=ok"], ["pr-review=Zmienione: x"])
+        plain = self.body(["A1, A2=`python3 t.py` OK"], ["pr-review=Zmienione: x"])
         self.assertNotIn("Wdrożenie:", plain)
         self.assertNotIn("Eval:", plain)
 
