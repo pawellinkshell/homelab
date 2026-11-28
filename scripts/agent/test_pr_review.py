@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Tests for scripts/agent/pr-review with fake `gh` and `cezar-api` (HOM-86)."""
+import importlib.machinery
+import importlib.util
 import json
 import os
 import subprocess
@@ -366,6 +368,9 @@ class PrReviewTest(unittest.TestCase):
         self.assertNotIn("| C1 | correctness | PASS", task)
         self.assertNotIn("## Notes", task)
         self.assertIn("git diff %s..%s" % (OLD, SHA), task)
+        # HOM-737: the block agrees with the prompt: positional rows are never carried.
+        self.assertIn("Grade every A, V and E row again", task)
+        self.assertIn("Only an R, C or K row the new changes do not touch keeps the previous result", task)
         self.assertIn("  ## Fixes required", task)  # indented: not a task section
         self.assertNotIn("```diff", task)  # HOM-190: the reviewer computes the diff itself
         self.assertIn("Kryteria akceptacji", task)
@@ -820,6 +825,67 @@ class OrcaReviewTest(unittest.TestCase):
         self.env.update({"ORCA_RUNS_DIR": str(self.tmp / "missing"),
                          "CEZAR_API_CONF": str(self.tmp / "missing.conf")})
         self.assertEqual(self.run_pr("87", "--issue-file", str(self.tmp / "issue.md")).returncode, 3)
+
+
+class ReportFormatTest(unittest.TestCase):
+    """HOM-730: the posted comment is a narrow table; prose only for FAIL rows."""
+
+    ROOT = Path(__file__).resolve().parents[2]
+    FIRST = [".ai/%s/workflows/pr-review.yaml" % e for e in ("cezar", "orca")]
+    SECOND = [".ai/%s/workflows/pr-review-b.yaml" % e for e in ("cezar", "orca")]
+
+    def prompts(self, files):
+        """[(file, prompt text with collapsed whitespace)]."""
+        return [(f, " ".join((self.ROOT / f).read_text(encoding="utf-8").split())) for f in files]
+
+    def test_matrix_has_three_columns(self):
+        for f, text in self.prompts(self.FIRST + self.SECOND):
+            with self.subTest(f):
+                self.assertIn("| # | Result | Evidence |", text)
+                self.assertNotIn("| # | Criterion |", text)
+                self.assertNotIn("copied as is", text)
+
+    def test_pass_evidence_is_short(self):
+        for f, text in self.prompts(self.FIRST + self.SECOND):
+            with self.subTest(f):
+                self.assertIn("PASS or N/A: one `path:line` anchor, one test name or at most 4 words", text)
+
+    def test_prose_only_for_fail_rows(self):
+        for f, text in self.prompts(self.FIRST + self.SECOND):
+            with self.subTest(f):
+                self.assertIn("FAIL: one sentence", text)
+                self.assertIn("`## Fixes required` with one numbered sentence per FAIL row", text)
+                self.assertIn("Write no other text", text)
+                self.assertNotIn('"Notes"', text)
+                self.assertNotIn("fixes and notes", text)
+
+    def test_old_long_matrix_still_counts_as_previous_result(self):
+        for f, text in self.prompts(self.FIRST):
+            with self.subTest(f):
+                self.assertIn("an older comment with a Criterion column is still a full matrix", text)
+
+    def test_positional_rows_are_graded_again(self):
+        for f, text in self.prompts(self.FIRST):
+            with self.subTest(f):
+                self.assertIn("A, V and E rows come from the current task text and header", text)
+                self.assertIn("graded again on every run, never carried", text)
+                self.assertNotIn("Carry a V or K row", text)
+                self.assertIn("only when the previous matrix has the same `#` cell", text)
+
+    def test_previous_fail_is_matched_by_sentence(self):
+        for f, text in self.prompts(self.FIRST):
+            with self.subTest(f):
+                self.assertIn("match it by its sentence, never by the `#` cell", text)
+                self.assertIn("unless `git diff P..HEAD` shows the fix", text)
+
+    def test_findings_of_short_matrix(self):
+        loader = importlib.machinery.SourceFileLoader("pr_review_fmt", str(PR_REVIEW))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        text = ("| # | Result | Evidence |\n|---|---|---|\n| A1 | PASS | `f.py:1` |\n"
+                "| C1 | FAIL | Off by one at `f.py:3`. |\n\n## Fixes required\n1. C1: fix `f.py:3`.\n\nVERDICT: fail")
+        self.assertEqual(mod.findings_of({"graphState": {"outputs": {"verdict": {"output": text}}}}),
+                         "| C1 | FAIL | Off by one at `f.py:3`. |\n## Fixes required\n1. C1: fix `f.py:3`.")
 
 
 if __name__ == "__main__":

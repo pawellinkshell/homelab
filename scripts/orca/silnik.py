@@ -487,7 +487,9 @@ class Engine:
         return self.agent_result(node, rc, result_file)
 
     def agent_result(self, node, rc, result_file):
-        summary, cost, tokens, is_error = "", 0.0, {"input": 0, "output": 0}, rc != 0
+        summary, cost, is_error = "", 0.0, rc != 0
+        # `input` counts cache reads and writes too; readers subtract them (HOM-727).
+        tokens = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
         try:
             with open(result_file, encoding="utf-8") as f:
                 raw = f.read()
@@ -500,10 +502,11 @@ class Engine:
                 summary = str(data.get("result") or "")
                 cost = float(data.get("total_cost_usd") or 0)
                 usage = data.get("usage") or {}
-                tokens = {"input": int(usage.get("input_tokens") or 0)
-                          + int(usage.get("cache_read_input_tokens") or 0)
-                          + int(usage.get("cache_creation_input_tokens") or 0),
-                          "output": int(usage.get("output_tokens") or 0)}
+                read = int(usage.get("cache_read_input_tokens") or 0)
+                write = int(usage.get("cache_creation_input_tokens") or 0)
+                tokens = {"input": int(usage.get("input_tokens") or 0) + read + write,
+                          "output": int(usage.get("output_tokens") or 0),
+                          "cacheRead": read, "cacheWrite": write}
                 is_error = is_error or bool(data.get("is_error"))
             except ValueError:
                 summary, is_error = raw, True
@@ -512,8 +515,8 @@ class Engine:
         self.run["costUsd"] = round(self.run["costUsd"] + cost, 6)
         self.run["tokensUsed"]["input"] += tokens["input"]
         self.run["tokensUsed"]["output"] += tokens["output"]
-        outputs = {"summary": summary[-OUTPUT_LIMIT:], "costUsd": cost, "exitCode": rc,
-                   "runner": node.get("runner", "claude"), "model": node["model"],
+        outputs = {"summary": summary[-OUTPUT_LIMIT:], "costUsd": cost, "tokens": tokens,
+                   "exitCode": rc, "runner": node.get("runner", "claude"), "model": node["model"],
                    "resultFile": result_file}
         return ("failed" if is_error else "done"), outputs
 
