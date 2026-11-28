@@ -54,6 +54,19 @@ Plik [`managed-settings.d/10-wspolne.json`](managed-settings.d/10-wspolne.json) 
 | Limit wyjścia poleceń / odczytu pliku | 15 000 znaków / 12 000 tokenów |
 | Stopka Claude w commitach i PR | pusta |
 
+**Sprawdzone 2026-11-28** na laptopie (Claude Code 2.1.332, nowe sesje `claude -p`, Sonnet 5.5, bez ustawień użytkownika), przed i po instalacji pliku:
+
+| Co | Bez pliku | Z plikiem |
+|---|---|---|
+| Konektory | Linear, Gmail, Drive, Claude Docs | Linear (serwer `okf` z projektu bez zmian) |
+| `dataviz`, `plugin-authoring`, `claude-approvals`, `schedule` | na liście skilli | brak |
+| Zmienne w poleceniu Bash | nieustawione | `medium`, `15000`, `12000` |
+| Okno w `/context` | 1M | 200k |
+| Stopka commitów i PR w instrukcjach | jest | brak |
+| Tokeny wejściowe pierwszego zapytania | 43 030 | 38 870 |
+
+Skilli `init` i `keybindings-help` nie było na liście także bez pliku, a skille synchronizowane z claude.ai nie pojawiły się w żadnym z dwóch przebiegów, więc tych trzech wyłączeń ten pomiar nie pokazuje. Zarządzany klucz `model` nie nadpisuje `--model` (działa tylko jako domyślny, gdy brak `--model`); plik go nie ustawia. CT 103 i CT 104: niezmierzone.
+
 Celowo różne zostają: reguły uprawnień (plik bazowy CT 103 i laptopa), bramka Jev (plik bazowy CT 104, [`deploy/cezar`](../cezar/README.md#bramka-poleceń-jev-hom-74)) i klucze SSH. Domyślnego modelu plik nie ustawia.
 
 ### Instalacja
