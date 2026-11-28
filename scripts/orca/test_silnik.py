@@ -792,6 +792,59 @@ class AgentOutputTest(Base):
         self.assertEqual(eng.walk()["end"], "ok")
 
 
+class ReviewWorktreeOrca(RecordingOrca):
+    """Orca whose `worktree rm` removes the git worktree, like the real server."""
+
+    def __init__(self, repo, rm_ok=True):
+        super().__init__()
+        self.repo, self.rm_ok = repo, rm_ok
+
+    def call(self, *args, timeout=120):
+        self.calls.append(args)
+        if args[:2] == ("worktree", "rm"):
+            if not self.rm_ok:
+                return None
+            path = args[args.index("--worktree") + 1][len("path:"):]
+            git(self.repo, "worktree", "remove", "--force", path)
+        return {"ok": True}
+
+    def removals(self):
+        return [c for c in self.calls if c[:2] == ("worktree", "rm")]
+
+
+class ReviewWorktreeTest(Base):
+    """HOM-709: a finished review run leaves no worktree on the Orca server."""
+
+    WRITE_REVIEW = 'echo "VERDICT: pass" > "$(git rev-parse --git-dir)/orca-review.md"'
+
+    def run_engine(self, name, command=WRITE_REVIEW, answer=None):
+        """An engine whose run has its own Orca-made worktree, one agent step and one check."""
+        self.answers = [answer or {"result": "VERDICT: pass"}]
+        wf = graph([START, {"id": "review", "type": "agent", "model": "haiku", "prompt": "x"},
+                    {"id": "save", "type": "check", "command": command}, OK, FAILED],
+                   [{"from": "start", "to": "review"}, {"from": "review.done", "to": "save"},
+                    {"from": "review.failed", "to": "failed"}, {"from": "save.pass", "to": "ok"},
+                    {"from": "save.fail", "to": "failed"}], name=name)
+        eng = self.engine(wf)
+        path = os.path.join(self.tmp.name, "wt-" + eng.run["id"])
+        git(self.repo, "worktree", "add", "-q", "--detach", path)
+        eng.run["worktree"] = path
+        eng.run["orca"]["worktree"] = True
+        eng.orca = ReviewWorktreeOrca(self.repo)
+        silnik.save(eng.run)
+        return eng
+
+    def test_repo_changing_runs_keep_their_worktree(self):
+        # HOM-709 A2: `homelab-pr` and `host-op` change the repo; their worktree stays.
+        for name in ("homelab-pr", "host-op"):
+            with self.subTest(name):
+                eng = self.run_engine(name)
+                run = eng.walk()
+                self.assertEqual(run["status"], "done")
+                self.assertEqual(eng.orca.removals(), [])
+                self.assertTrue(os.path.isdir(run["worktree"]))
+
+
 class RegistryTest(Base):
     def test_runs_show_archive(self):
         self.answers = [{"result": "VERDICT: pass"}]
