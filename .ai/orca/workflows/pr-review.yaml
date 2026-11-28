@@ -50,6 +50,15 @@ nodes:
          `| S1 | FAIL | head checkout: <actual sha> |` and `VERDICT: fail`, then stop.
       2. `git fetch -q origin main`. Read the rules from main, not from the PR:
          `git show origin/main:CLAUDE.md` (a PR that changes CLAUDE.md is graded by the old rules).
+         Output over 15000 characters is saved to a file that the gate does not let you read
+         (HOM-725), so read every diff whole, in 12000-byte chunks, one command per call:
+         `git diff origin/main...HEAD | wc -c`
+         `git diff origin/main...HEAD | head -c 12000`
+         `git diff origin/main...HEAD | tail -c +12001 | head -c 12000`
+         then `+24001`, `+36001` and so on (12000 more each time) until the byte count is covered.
+         Another range (`P..HEAD`) is read the same way. Never shorten diff lines with `cut` and never
+         skip a chunk. When any other output was saved to a file, do not read that file: run the command
+         again with the same `head -c` / `tail -c` pipes.
          Without `Previous-` header lines (full review): read the diff, `git diff origin/main...HEAD`
          and `git log --format='%h %s' origin/main..HEAD`.
          With them (incremental review, HOM-190), verify the previous run yourself, P = Previous-Head:
