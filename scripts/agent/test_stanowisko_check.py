@@ -129,6 +129,13 @@ class StanowiskoCheckTest(unittest.TestCase):
         (w.bin / "pyright").unlink()
         self.assert_difference(w, "pyright")
 
+    def test_missing_python_module_is_named(self):
+        for module in ("yaml", "ensurepip"):
+            with self.subTest(module=module):
+                w = self.station()
+                w.write(w.bin / "python3", '#!/bin/sh\ncase "$*" in *%s*) exit 1;; esac\n' % module)
+                self.assert_difference(w, "python3", module)
+
     def test_pinned_versions_are_compared(self):
         for name, version in (("node", "v20.1.0"), ("okf", "okf version v0.8.0 (x)")):
             with self.subTest(name=name):
