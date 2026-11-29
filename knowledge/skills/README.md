@@ -16,6 +16,7 @@ Jak tworzyć i utrzymywać skille agentów (Claude Code, Codex i inne narzędzia
 | `analysis/synthesis.md` | synteza chronologiczna i przegląd skilli z `.claude/skills/` (v2.1, 2026-11-29) |
 | `analysis/synthesis.json` | te same dane w JSON (źródła, okresy, reguły, przegląd, propozycja) |
 | `analysis/synthesis-v1.md` | poprzednia wersja syntezy (2026-11-28), dla porównania |
+| [analysis/uzycie-2026-11-29.md](analysis/uzycie-2026-11-29.md) | krok 0: użycie skilli repo w sesjach CT 103 i CT 104 (HOM-740) |
 | `analysis/playground-2026-11-29.html` | playground z sesji: oś czasu, reguły do przyjęcia lub odrzucenia, propozycja wdrożenia; otwórz w przeglądarce |
 | [analysis/debata-2026-11-29/](analysis/debata-2026-11-29/README.md) | debata Opus ↔ Fable: obalone tezy, 15 ustaleń, blok `claudeMd`, werdykt |
 | [conclusions/reguly.md](conclusions/reguly.md) | 26 reguł-kandydatów R01–R26 z uzasadnieniem, pewnością i stanem w repo |
