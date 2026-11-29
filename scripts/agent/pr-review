@@ -54,7 +54,7 @@ A missing validator on main or a validator error only warns. PR_REVIEW_FORMA=non
 PR_REVIEW_FORMA=<file> runs another validator (tests).
 
 HOM-659 (Orca, migration from Cezar): PR_REVIEW_SILNIK=orca|cezar (else HOMELAB_SILNIK, default
-cezar until the cutover, HOM-662) picks the engine that runs the review. Orca runs come
+orca since HOM-728; HOMELAB_SILNIK=cezar goes back) picks the engine that runs the review. Orca runs come
 from the run registry (scripts/orca/rejestr.py: local in CT 104, HTTP from CT 103) and post the
 marker `orca-pr-review` (`orca-pr-review-b`); the run limit, the reviewed-SHA rule and the
 incremental review count Cezar and Orca runs of the PR together. A source that cannot be read
@@ -98,7 +98,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__))
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 DOWODY_FILE = "scripts/agent/kryteria-dowody"
 DECISIONS_DIR = ".ai/okf/decisions"
-SILNIK = os.environ.get("PR_REVIEW_SILNIK") or os.environ.get("HOMELAB_SILNIK") or "cezar"
+SILNIK = os.environ.get("PR_REVIEW_SILNIK") or os.environ.get("HOMELAB_SILNIK") or "orca"  # HOM-728
 SECOND = False
 # HOM-659: the comment marker names the engine of the run; every reader accepts both.
 MARKERS = {("cezar", False): "<!-- cezar-pr-review run={run} sha={sha} verdict={verdict} -->",

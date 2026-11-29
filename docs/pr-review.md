@@ -1,6 +1,6 @@
 # Recenzja PR przez Cezara i auto-merge
 
-Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (nic na żywo) i klasy B (na żywo z potokiem, smoke i wycofaniem) agent merguje sam, gdy CI i recenzja przejdą; klasa B potrzebuje dwóch niezależnych recenzji. Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
+Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zostaje jako powrót ([niżej](#silnik-recenzji-hom-728)). PR klasy A (nic na żywo) i klasy B (na żywo z potokiem, smoke i wycofaniem) agent merguje sam, gdy CI i recenzja przejdą; klasa B potrzebuje dwóch niezależnych recenzji. Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
 
 ## Przepływ
 
@@ -26,6 +26,15 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (nic na żywo) i klasy B (
 **Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także szkic i PR z gałęzi `worktree-*`. Jeśli PR nie ma żadnego wyniku recenzji (`REVIEW_PASS`/`REVIEW_FAIL` w dzienniku zdarzeń) 20 minut po tym, jak CI na jego czubku zrobiło się zielone, timer `pr-powiadomienia` w CT 103 sam oznacza szkic jako gotowy, pobiera treść zadania z Lineara i uruchamia `pr-review`. Robi to raz na commit, najwyżej dwa PR-y na przebieg; nieudany start ponawia po 30 minutach. Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego).
 
 Na laptopie właściciela (WSL) `pr-review` i `automerge` wykonują się w CT 103 i pokazują ten sam wynik ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757), [opis](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-code/README.md)).
+
+## Silnik recenzji (HOM-728)
+
+Od [HOM-728](https://linear.app/pawel-linkshell-homelab/issue/HOM-728) `pr-review` (także `--drugi`) i higiena bez żadnych zmiennych startują przebiegi w Orca (rejestr przebiegów w CT 104, usługa `orca-rejestr`). Komentarz recenzji ma nagłówek „Recenzja Orca” i znacznik `orca-pr-review`. Cezar dalej działa i jest powrotem:
+
+- wszystko naraz: `HOMELAB_SILNIK=cezar`,
+- tylko jeden skrypt: `PR_REVIEW_SILNIK=cezar` (recenzje) albo `HIGIENA_SILNIK=cezar` (higiena).
+
+Zmienna skryptu ma pierwszeństwo przed `HOMELAB_SILNIK`. Limit 5 przebiegów na PR, zasada „ten commit już zrecenzowany” i recenzja przyrostowa liczą przebiegi obu silników razem. Higiena kończy rozpoczęty przebieg na silniku zapisanym w swoim pliku stanu. Gdy laptop nie jest połączony (brak serwera Orca), przebieg działa w tle w usłudze `orca-rejestr` (limit 512 MB pamięci). Zdalne wywołanie z laptopa nie przekazuje tych zmiennych: w CT 103 obowiązuje domyślna Orca. Pełny powrót: revert PR HOM-728.
 
 ## Forma commitów i opisu PR (HOM-645)
 
