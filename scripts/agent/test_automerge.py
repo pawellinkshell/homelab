@@ -275,6 +275,37 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(am.ci_reasons([run(1, None, status="queued"), run(2, "success", edited_ok)], SHA),
                          ["CI Sprawdzenia PR still queued (run 1)"])
 
+    @staticmethod
+    def pr_run(id_, concl, steps):
+        return {"databaseId": id_, "name": "Sprawdzenia PR", "headSha": SHA, "status": "completed",
+                "conclusion": concl, "jobs": [{"name": "Sprawdzenia PR", "steps": [
+                    {"name": n, "conclusion": c} for n, c in steps.items()]}]}
+
+    FORMA = "Forma PR i commitów (check_forma, HOM-645)"
+
+    def test_newer_green_run_supersedes_red_description_step(self):
+        """HOM-765 A1 (PR #783): older full run red only on „Forma PR i commitów” (PR body),
+        newer green `edited` run that skips that step; the step is judged again now."""
+        old = self.pr_run(1, "failure", {"Opis PR": "success", "gitleaks": "success", self.FORMA: "failure"})
+        new = self.pr_run(2, "success", {"Opis PR": "success", "gitleaks": "skipped", self.FORMA: "skipped"})
+        asked = []
+        ok = lambda step: asked.append(step) or True  # noqa: E731
+        self.assertEqual(am.ci_reasons([old, new], SHA, rejudge=ok), [])
+        self.assertEqual(asked, [self.FORMA])
+        # the description is still wrong now: refused, by the step
+        reasons = am.ci_reasons([old, new], SHA, rejudge=lambda step: False)
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("Forma PR", reasons[0])
+        # a red code step is never re-judged
+        code = self.pr_run(1, "failure", {"Opis PR": "success", "gitleaks": "failure", self.FORMA: "success"})
+        self.assertIn("gitleaks", am.ci_reasons([code, new], SHA, rejudge=ok)[0])
+
+    def test_newer_red_run_still_refuses(self):
+        """HOM-765 A2: a newer red run over an older green one blocks, re-judging or not."""
+        green = self.pr_run(1, "success", {"Opis PR": "success", self.FORMA: "success"})
+        red = self.pr_run(2, "failure", {"Opis PR": "success", self.FORMA: "failure"})
+        self.assertTrue(am.ci_reasons([green, red], SHA, rejudge=lambda step: True))
+
     def test_review(self):
         self.assertEqual(am.review_reasons([review_run()], 87, SHA)[0], [])
         # stale SHA, other PR, other workflow: not a review of this head
