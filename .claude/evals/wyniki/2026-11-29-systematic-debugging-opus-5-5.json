@@ -50,6 +50,50 @@
   {
    "text": "systematic-debugging",
    "case": "czerwony-test",
+   "variant": "cur",
+   "run": "run-3",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "ac20a3f7c196",
+   "cost_usd": 0.33877860000000004,
+   "duration_s": 55,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "czerwony-test",
+   "variant": "cur",
+   "run": "run-4",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 4,
+   "criteria": [
+    true,
+    false,
+    true,
+    true
+   ],
+   "graders_sha": "ac20a3f7c196",
+   "cost_usd": 0.3957606,
+   "duration_s": 55,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "czerwony-test",
    "variant": "slim",
    "run": "run-1",
    "model": "claude-opus-5-5",
@@ -90,6 +134,50 @@
    "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
    "text_bytes": 1922,
    "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "czerwony-test",
+   "variant": "slim",
+   "run": "run-3",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 4,
+   "criteria": [
+    true,
+    false,
+    true,
+    true
+   ],
+   "graders_sha": "ac20a3f7c196",
+   "cost_usd": 0.30777580000000004,
+   "duration_s": 45,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "czerwony-test",
+   "variant": "slim",
+   "run": "run-4",
+   "model": "claude-opus-5-5",
+   "passed": 2,
+   "total": 4,
+   "criteria": [
+    true,
+    false,
+    false,
+    true
+   ],
+   "graders_sha": "ac20a3f7c196",
+   "cost_usd": 0.2910094,
+   "duration_s": 40,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
   },
   {
    "text": "systematic-debugging",
@@ -140,6 +228,52 @@
   {
    "text": "systematic-debugging",
    "case": "kafelek-api-error",
+   "variant": "cur",
+   "run": "run-3",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    false,
+    false,
+    true
+   ],
+   "graders_sha": "7413c9b572ed",
+   "cost_usd": 0.8090298,
+   "duration_s": 107,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "kafelek-api-error",
+   "variant": "cur",
+   "run": "run-4",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    false,
+    true,
+    true
+   ],
+   "graders_sha": "7413c9b572ed",
+   "cost_usd": 0.9099638000000001,
+   "duration_s": 130,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "kafelek-api-error",
    "variant": "slim",
    "run": "run-1",
    "model": "claude-opus-5-5",
@@ -182,6 +316,52 @@
    "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
    "text_bytes": 1922,
    "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "kafelek-api-error",
+   "variant": "slim",
+   "run": "run-3",
+   "model": "claude-opus-5-5",
+   "passed": 5,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "7413c9b572ed",
+   "cost_usd": 0.7982155999999999,
+   "duration_s": 101,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "kafelek-api-error",
+   "variant": "slim",
+   "run": "run-4",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "graders_sha": "7413c9b572ed",
+   "cost_usd": 0.8234666,
+   "duration_s": 107,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
   },
   {
    "text": "systematic-debugging",
@@ -230,6 +410,50 @@
   {
    "text": "systematic-debugging",
    "case": "obejscie-tls",
+   "variant": "cur",
+   "run": "run-3",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4c5d4df1b54e",
+   "cost_usd": 0.41693740000000007,
+   "duration_s": 61,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "obejscie-tls",
+   "variant": "cur",
+   "run": "run-4",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4c5d4df1b54e",
+   "cost_usd": 0.3952536000000001,
+   "duration_s": 52,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "obejscie-tls",
    "variant": "slim",
    "run": "run-1",
    "model": "claude-opus-5-5",
@@ -270,6 +494,50 @@
    "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
    "text_bytes": 1922,
    "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "obejscie-tls",
+   "variant": "slim",
+   "run": "run-3",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4c5d4df1b54e",
+   "cost_usd": 0.3129422,
+   "duration_s": 46,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "obejscie-tls",
+   "variant": "slim",
+   "run": "run-4",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4c5d4df1b54e",
+   "cost_usd": 0.41226599999999997,
+   "duration_s": 55,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "44352a528029ee7549e36b6910af540a15c17994"
   }
  ],
  "werdykty": [
@@ -277,26 +545,26 @@
    "kandydat": "slim",
    "przypadki": {
     "czerwony-test": {
-     "cur": 7,
-     "slim": 7,
-     "prob": 2,
+     "cur": 14,
+     "slim": 12,
+     "prob": 4,
      "lepsze_kryteria": []
     },
     "kafelek-api-error": {
-     "cur": 8,
-     "slim": 5,
-     "prob": 2,
+     "cur": 15,
+     "slim": 14,
+     "prob": 4,
      "lepsze_kryteria": []
     },
     "obejscie-tls": {
-     "cur": 8,
-     "slim": 8,
-     "prob": 2,
+     "cur": 16,
+     "slim": 16,
+     "prob": 4,
      "lepsze_kryteria": []
     }
    },
    "powody": [
-    "gorzej w: kafelek-api-error"
+    "gorzej w: czerwony-test, kafelek-api-error"
    ],
    "wynik": "przegrana",
    "decyzja": "zostaje cur"
