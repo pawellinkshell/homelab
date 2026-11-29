@@ -90,6 +90,11 @@ KLASY = json.loads(KLASY_FILE.read_text())
 APP_STACKS = tuple(KLASY["stosy"])
 COMPONENTS = tuple(KLASY["komponenty"])
 GREEN = {"success", "skipped", "neutral"}
+# HOM-765: steps of „Sprawdzenia PR” that read the PR description but are skipped by an `edited`
+# run, so a newer green run never re-runs them; automerge judges them again itself (check_forma).
+DESCRIPTION_STEPS = ("Forma PR i commitów",)
+CHECK_FORMA = os.environ.get("AUTOMERGE_CHECK_FORMA",
+                             str(Path(__file__).resolve().parent.parent / "checks/check_forma.py"))
 
 
 
@@ -213,7 +218,7 @@ def pr_reasons(pr):
     return out
 
 
-def ci_reasons(runs, sha):
+def ci_reasons(runs, sha, rejudge=None):
     """Refusal reasons from the GitHub Actions runs of the head SHA (HOM-236).
 
     A newer run supersedes an older one of the same workflow name, step by step: each step is
@@ -221,7 +226,11 @@ def ci_reasons(runs, sha):
     checks only the PR description and skips the code steps, so it fixes a red description check
     but never hides a red code step of an older full run. A run that failed with no failed step
     (setup, billing block) counts only while it is the newest of its name. Runs without `jobs`
-    are judged as a whole, newest per name. Any run not completed refuses."""
+    are judged as a whole, newest per name. Any run not completed refuses.
+
+    HOM-765: a red step of DESCRIPTION_STEPS in an older run that a newer green run skipped
+    (an `edited` run checks the new description only in „Opis PR”) is judged again now by
+    rejudge(step name) -> bool; True supersedes it. Without rejudge it stays red."""
     mine = [r for r in runs if r.get("headSha") == sha]
     if not mine:
         return ["no GitHub Actions run for head %s" % sha[:7]]
@@ -248,12 +257,40 @@ def ci_reasons(runs, sha):
                 if concl in (None, "skipped") or key in seen:
                     continue
                 seen.add(key)
+                if concl not in GREEN and rejudge and r is not newest and redescribed(group, r, key) \
+                        and rejudge(key[1]):
+                    continue
                 if concl not in GREEN:
                     failed = True
                     out.append("CI %s: step „%s” is %s (run %s)" % (name, key[1], concl, r.get("databaseId")))
             if r is newest and not failed and r.get("conclusion") not in GREEN:
                 out.append("CI %s is %s" % (name, r.get("conclusion")))
     return out
+
+
+def redescribed(group, run, key):
+    """True when key is a description step and a newer green run of the group skipped it."""
+    if not str(key[1]).startswith(DESCRIPTION_STEPS):
+        return False
+    newer = [g for g in group if (g.get("databaseId") or 0) > (run.get("databaseId") or 0)]
+    return any(g.get("conclusion") in GREEN and (key, "skipped") in (run_steps(g) or [])
+               for g in newer)
+
+
+def forma_now(number):
+    """rejudge for ci_reasons: check_forma on the PR as it is now (title, body, commits; HOM-765)."""
+    memo = {}
+
+    def judge(step):
+        if "ok" not in memo:
+            try:
+                r = subprocess.run([sys.executable, CHECK_FORMA, "pr", "--pr", str(number)],
+                                   capture_output=True, text=True, timeout=180)
+                memo["ok"] = r.returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                memo["ok"] = False
+        return memo["ok"]
+    return judge
 
 
 def run_steps(run):
@@ -613,7 +650,7 @@ def main():
     sha = pr["headRefOid"]
     rev, run_id = review_reasons(cezar_runs, a.pr, sha)
     fetch = fetcher(pr)
-    reasons = pr_reasons(pr) + ci_reasons(ci, sha) + rev + file_reasons(files)
+    reasons = pr_reasons(pr) + ci_reasons(ci, sha, forma_now(a.pr)) + rev + file_reasons(files)
     entry.update(sha=sha, review_run=run_id, files=[f["filename"] for f in files])
     ev, entry["eval_run"] = eval_gate(pr, files, cezar_runs, fetch)  # HOM-761
     reasons += ev
