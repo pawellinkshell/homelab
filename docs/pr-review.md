@@ -58,7 +58,7 @@ Recenzja zaczyna od `python3 scripts/checks/run_checks.py` na head SHA PR. Czerw
 - **Cezar:** krok poleceń nie zna bezpiecznie head SHA, więc recenzent uruchamia sprawdzenia zaraz po checkoucie i przy czerwonym wyniku kończy na wierszu `S2 | FAIL`. Model już działał, więc taki przebieg liczy się do limitu.
 - **Tryb przyrostowy** bierze za punkt odniesienia ostatni przebieg z pełną macierzą; przebieg z samym wierszem `S2` (albo `S1`) pomija. Gdy innego nie ma, recenzja jest pełna.
 
-Środowisko nie daje czerwonego wyniku: `deploy/glos/test_slownik.py` bez `python3-venv` albo sieci dla pip pisze `SKIP deploy/glos/test_slownik.py: …` i kończy się kodem 0 tylko wtedy, gdy `deploy/glos/` nie różni się od bazy; gdy się zmienił albo różnicy nie da się odczytać, brak venv jest błędem (zepsuty słownik nie przejdzie bez testu). Testy `pr-powiadomienia` nie potrzebują katalogu `~/homelab`.
+Środowisko nie daje czerwonego wyniku: `deploy/glos/test_slownik.py` bez `python3-venv` albo sieci dla pip pisze `SKIP deploy/glos/test_slownik.py: …` i kończy się kodem 0 tylko wtedy, gdy `deploy/glos/` nie różni się od bazy; gdy się zmienił albo różnicy nie da się odczytać, brak venv jest błędem (zepsuty słownik nie przejdzie bez testu). Dlatego host recenzji potrzebuje pakietu `python3-venv`, żeby ocenić PR zmieniający `deploy/glos/`; w CT 104 jest zainstalowany od 29.11.2026 (`apt-get install -y python3-venv`). Testy `pr-powiadomienia` nie potrzebują katalogu `~/homelab`.
 
 ## Przebieg przerwany limitem użycia (HOM-153)
 
