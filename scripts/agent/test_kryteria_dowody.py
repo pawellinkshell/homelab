@@ -222,6 +222,21 @@ class DeltaMatchesDiff(unittest.TestCase):
                                "front-matter key code_refs under „Zmienione”"])
         self.assertEqual(self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: `code_refs` + skrypt b\n", diff), [])
 
+    def test_any_front_matter_key_counts(self):
+        # Review B B5: a key outside the known list (e.g. governance) is a front-matter key too.
+        diff = diff_of(self.CARD, ["governance: a"], ["governance: b"])
+        out = self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: opis\n", diff)
+        self.assertEqual(len(out), 1)
+        self.assertIn("front-matter key governance", out[0])
+
+    def test_key_under_usuniete_is_not_under_zmienione(self):
+        # Review B B5: only the „Zmienione” part of the entry names changed keys.
+        diff = diff_of(self.CARD, ["docs: [a]"], ["docs: [b]"])
+        out = self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: opis. Usunięte: `docs` a\n", diff)
+        self.assertEqual(len(out), 1)
+        self.assertIn("front-matter key docs", out[0])
+        self.assertEqual(self.run_delta("- `.ai/okf/pr-review.md`: Usunięte: x. Zmienione: `docs` na b\n", diff), [])
+
     def test_added_facts_need_dodane(self):
         diff = diff_of(self.CARD, [], ["- Nowy fakt (HOM-749)."], start=20)
         out = self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: opis recenzji\n", diff)

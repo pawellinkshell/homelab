@@ -484,6 +484,20 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("no PR diff for E rows", r.stderr)
         self.assertNotIn("E:", json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0])
 
+    def test_evidence_rows_kept_when_diff_times_out(self):
+        # Review B B3: a failing optional input (here gh pr diff hangs) keeps the other E rows.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        self.env["PR_REVIEW_DIFF_TIMEOUT"] = "0.5"
+        (self.tmp / "pr.diff").write_text("SLEEP")
+        gh = (self.tmp / "gh").read_text().replace(
+            'elif a[:2] == ["pr", "diff"]', 'elif a[:2] == ["pr", "diff"] and open(d + "/pr.diff").read() == "SLEEP":\n'
+            '    import time; time.sleep(5)\nelif a[:2] == ["pr", "diff"]', 1)
+        (self.tmp / "gh").write_text(gh)
+        r = self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("E: A1 has no evidence", header, r.stderr)
+        self.assertIn("no PR diff for E rows", r.stderr)
+
     def test_evidence_script_missing_only_warns(self):
         self.env["PR_REVIEW_DOWODY"] = str(self.tmp / "nope")
         r = self.start()
