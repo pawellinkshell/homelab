@@ -5,7 +5,7 @@ decision in knowledge/skills/decisions/2026-11-29-reguly-skilli.md).
 Counts, per skill in .claude/skills/: Skill tool calls, slash commands typed by a person, and
 reads of its SKILL.md (Read tool, or a shell command that names the file). Sessions that edit
 a skill (Edit/Write/apply_patch or a shell write on .claude/skills/) are left out, and so are
-ab.py eval runs (cwd under instr-eval): both would inflate the count.
+ab.py eval runs (recognised by their cwd, see EVAL_CWD): both would inflate the count.
 
 Reads Claude Code transcripts (~/.claude/projects/**.jsonl, subagents count for their parent
 session) and Codex rollouts (~/.codex/sessions/**.jsonl). Standard library only, so it can be
@@ -20,6 +20,8 @@ import glob, json, os, re, sys
 SKILLS = ["frontend-design", "kryterium-test-najpierw", "linear-triaz", "model-routing", "okf",
           "systematic-debugging", "verification-before-completion", "writing-plans"]
 SKILL_MD = re.compile(r"\.claude/skills/([a-z0-9-]+)/SKILL\.md")
+# cwd of an ab.py run: <EVAL_ROOT>/runs/<text>-<case>-<variant>-<n>; EVAL_ROOT varies per task
+EVAL_CWD = re.compile(r"instr-eval|/runs/[a-z0-9-]+-(cur|bez|slim)-\d+(/|$)")
 EDIT_SHELL = re.compile(r"(sed\s+-i|>\s*\S*\.claude/skills/|tee\s+\S*\.claude/skills/|"
                         r"git\s+mv\s+\S*\.claude/skills/|rm\s+(-\S+\s+)*\S*\.claude/skills/|"
                         r"\*\*\* (Add|Update|Delete) File: \S*\.claude/skills/)")
@@ -27,7 +29,7 @@ EDIT_SHELL = re.compile(r"(sed\s+-i|>\s*\S*\.claude/skills/|tee\s+\S*\.claude/sk
 
 def new_session(kind):
     return {"kind": kind, "calls": {}, "slash": {}, "reads": {}, "edits": False, "eval": False,
-            "first": None, "last": None}
+            "first": None, "last": None, "cwd": ""}
 
 
 def bump(d, k):
@@ -49,9 +51,16 @@ def seen(s, ts):
         s["last"] = max(s["last"] or ts, ts)
 
 
+def place(cwd):
+    """cwd with ids and numbers masked, so sessions of one kind of run group together."""
+    cwd = re.sub(r"^/home/[^/]+", "~", cwd or "?")
+    return re.sub(r"[0-9a-f]{8}(-[0-9a-f]{4,12})*|(?<=hom-)\d+", "*", cwd)
+
+
 def claude_event(s, ev):
     seen(s, ev.get("timestamp"))
-    if "instr-eval" in (ev.get("cwd") or ""):
+    s["cwd"] = s["cwd"] or str(ev.get("cwd") or "")
+    if EVAL_CWD.search(str(ev.get("cwd") or "")):
         s["eval"] = True
     msg = ev.get("message") or {}
     content = msg.get("content")
@@ -84,8 +93,10 @@ def claude_event(s, ev):
 def codex_event(s, ev):
     seen(s, ev.get("timestamp"))
     p = ev.get("payload") or {}
-    if ev.get("type") == "session_meta" and "instr-eval" in str(p.get("cwd", "")):
-        s["eval"] = True
+    if ev.get("type") == "session_meta":
+        s["cwd"] = s["cwd"] or str(p.get("cwd", ""))
+        if EVAL_CWD.search(s["cwd"]):
+            s["eval"] = True
     if ev.get("type") != "response_item" or p.get("type") not in (
             "function_call", "custom_tool_call", "local_shell_call"):
         return   # skill listings in the developer prompt name every SKILL.md: not a read
@@ -127,13 +138,15 @@ def summarise(host, sessions):
            "from": min((s["first"] for s in kept), default=None),
            "to": max((s["last"] for s in kept), default=None), "skills": {}}
     for sk in SKILLS:
-        row = {"calls": 0, "slash": 0, "reads": 0, "sessions": 0}
+        row = {"calls": 0, "slash": 0, "reads": 0, "sessions": 0, "where": {}}
         for s in kept:
             c, sl, r = s["calls"].get(sk, 0), s["slash"].get(sk, 0), s["reads"].get(sk, 0)
             row["calls"] += c
             row["slash"] += sl
             row["reads"] += r
-            row["sessions"] += 1 if (c or sl or r) else 0
+            if c or sl or r:
+                row["sessions"] += 1
+                bump(row["where"], place(s["cwd"]))
         out["skills"][sk] = row
     return out
 
@@ -158,10 +171,24 @@ def table(results):
     return "\n".join(lines)
 
 
+def places(results):
+    """Where the counted sessions ran: shows whether a count comes from real work."""
+    lines = ["| skill | host | sesje według katalogu roboczego |", "|---|---|---|"]
+    for sk in SKILLS:
+        for r in results:
+            where = r["skills"][sk].get("where") or {}
+            if where:
+                top = sorted(where.items(), key=lambda kv: (-kv[1], kv[0]))
+                lines.append(f"| `{sk}` | {r['host']} | "
+                             + ", ".join(f"`{k}` {v}" for k, v in top) + " |")
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "merge":
-        print(table([json.load(open(f)) for f in args[1:]]))
+        results = [json.load(open(f)) for f in args[1:]]
+        print(table(results) + "\n\n" + places(results))
         sys.exit(0)
     host = args[args.index("--host") + 1] if "--host" in args else os.uname().nodename
     res = summarise(host, collect(os.path.expanduser("~")))
