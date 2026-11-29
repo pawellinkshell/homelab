@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Codex PreToolUse hook (HOM-714): on the owner's laptop Codex reaches pve and ASUS only
-with `ssh pve-op <op>`.
+with `ssh pve-op <op>`, and reaches no CT 103 (HOM-757).
 
 Claude Code asks the owner before lane 3 (managed `ask` rule); Codex has no such rule and runs
 as the same user, so the lane 2/3 keys are readable by it. This hook reads the shell command and
 exits 2 (deny) for ssh/scp/sftp/rsync to those hosts by any route other than plain pve-op, and
-for any mention of the lane key files. Applications (`docker`, `krytyczne`) stay open.
+for any mention of the lane key files. Applications (`docker`, `krytyczne`) stay open. It also
+denies ssh to CT 103, any mention of the laptop's CT 103 key and running `handoff`: a handoff
+delegates over ssh from inside the script and would start a session in CT 103 with permissions
+this guard does not limit. `pr-review`, `automerge` and `wdroz.py` stay allowed.
 
 A guardrail against mistakes, not a security boundary: a script that opens the connection
 itself is not seen here. Installed root-owned in /etc/codex/hooks (README.md).
@@ -16,9 +19,11 @@ import re
 import shlex
 import sys
 
-HOSTS = {"pve", "pve-ask", "asus", "asus-ask", "pbs"}
-ADDRESSES = {"192.168.51.10", "192.168.51.14"}
-KEY_NAME = "id_ed25519_hosts"
+HOSTS = {"pve", "pve-ask", "asus", "asus-ask", "pbs", "ct103", "claude"}
+ADDRESSES = {"192.168.51.10", "192.168.51.14", "192.168.51.15"}
+KEY_NAMES = {"id_ed25519_hosts": "the lane 2/3 key files belong to Claude Code and the owner",
+             "id_ed25519_ct103": "the CT 103 key belongs to Claude Code and the owner"}
+HANDOFF = {"handoff", "handoff-par"}
 SSH_FAMILY = {"ssh", "scp", "sftp", "rsync", "sshfs", "ssh-copy-id", "autossh", "mosh"}
 SHELLS = {"bash", "sh", "dash", "zsh"}
 PREFIXES = {"sudo", "env", "command", "exec", "nohup", "time", "nice", "setsid", "stdbuf",
@@ -141,8 +146,10 @@ def scan(text):
 
 
 def check_option_value(value, depth):
-    if any(protected(part) for part in re.split(r"[\s=,@\[\]]+", value) if part):
-        raise Denied("an ssh option points at pve or ASUS")
+    if re.match(r"(?i)\s*user[\s=]", value):
+        return  # a login name, never a destination (`claude` is also the name of CT 103)
+    if any(protected(part) for part in re.split(r"[\s=,\[\]]+", value) if part):
+        raise Denied("an ssh option points at pve, ASUS or CT 103")
     key, _, rest = value.partition("=")
     if key.lower() in ("proxycommand", "localcommand"):
         check(rest, depth + 1)
@@ -162,7 +169,8 @@ def check_ssh(args, through_xargs, depth):
                         value = args[i]
                     if letter == "F":
                         raise Denied("ssh -F can point an alias anywhere")
-                    check_option_value(value, depth)
+                    if letter != "l":  # -l is a login name
+                        check_option_value(value, depth)
                     break
         elif destination is None:
             destination = arg
@@ -208,6 +216,18 @@ def check_copy(program, args, depth):
         i += 1
 
 
+def python_script(args):
+    """The script a `python3 …` call runs, or "" (code from -c, a module or stdin)."""
+    i = 0
+    while i < len(args):
+        if args[i] in ("-c", "-m", "-"):
+            return ""
+        if not args[i].startswith("-"):
+            return args[i]
+        i += 2 if args[i] in ("-W", "-X") else 1
+    return ""
+
+
 def check_segment(words, depth):
     i, skip_value = 0, False
     while i < len(words):
@@ -226,6 +246,9 @@ def check_segment(words, depth):
         return
     program, args = os.path.basename(words[i]).lower(), words[i + 1:]
     through_xargs = "xargs" in words[:i]
+    script = python_script(args) if re.fullmatch(r"python[\d.]*", program) else ""
+    if program in HANDOFF or os.path.basename(script) in HANDOFF:
+        raise Denied("handoff starts a session in CT 103")
     if program == "ssh":
         check_ssh(args, through_xargs, depth)
     elif program in SSH_FAMILY:
@@ -242,7 +265,7 @@ def check_segment(words, depth):
 
 
 def check(text, depth=0):
-    """Raise Denied when the shell text reaches pve or ASUS around pve-op."""
+    """Raise Denied when the shell text reaches pve or ASUS around pve-op, CT 103 or handoff."""
     if depth > 5:
         raise Denied("command nested too deeply to check")
     try:
@@ -252,8 +275,9 @@ def check(text, depth=0):
             raise Denied("cannot parse a command that uses ssh")
         return
     for words in segments:
-        if any(KEY_NAME in w.lower() for w in words):
-            raise Denied("the lane 2/3 key files belong to Claude Code and the owner")
+        for name, why in KEY_NAMES.items():
+            if any(name in w.lower() for w in words):
+                raise Denied(why)
         check_segment(words, depth)
     for inner in nested:
         check(inner, depth + 1)
@@ -271,7 +295,8 @@ def main():
     except Exception as e:  # fail closed: a crash would let the command run
         reason = "the guard could not read the command (%s)" % type(e).__name__
     print("ssh-straznik (HOM-714): denied, %s. Codex reaches pve and ASUS only with "
-          "`ssh pve-op <op>` (`ssh pve-op help`). Do not rephrase the command; tell the owner."
+          "`ssh pve-op <op>` (`ssh pve-op help`) and neither logs in to CT 103 nor starts a "
+          "handoff. Do not rephrase the command; tell the owner."
           % reason, file=sys.stderr)
     return 2
 

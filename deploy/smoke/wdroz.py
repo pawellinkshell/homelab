@@ -320,4 +320,11 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, os.path.join(HERE, "..", "agent"))
+    try:
+        import zdalnie  # HOM-757: on the owner's laptop the deploy and smoke run in CT 103
+    except ModuleNotFoundError:  # the installed copy (homelab-renowacja) has no scripts/agent
+        pass
+    else:
+        zdalnie.przekaz("wdroz", sys.argv[1:])
     sys.exit(main())

@@ -164,4 +164,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    try:
+        import zdalnie
+    except ModuleNotFoundError:
+        pass  # installed copy without scripts/agent
+    else:
+        zdalnie.tylko_ct103("duplikaty.py")
     sys.exit(main())

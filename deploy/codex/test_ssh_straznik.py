@@ -55,6 +55,31 @@ DENIED = (
     "rsync -a ./x/ asus:/tmp/x/",
     "sftp pve",
     "rsync -e 'ssh -i k' x claude@pve:/tmp",
+    # HOM-757 A7: CT 103 (agent host), its key and handoffs stay out of Codex's reach
+    "ssh ct103",
+    "ssh claude uptime",
+    "ssh claude.home uptime",
+    "ssh claude@claude.home id",
+    "ssh claude@192.168.51.15 id",
+    "ssh -o BatchMode=yes ct103",
+    "ssh -o HostName=192.168.51.15 docker id",
+    "ssh -o HostName=claude.home docker id",
+    "ssh -J ct103 docker id",
+    "scp notes.txt ct103:/tmp/",
+    "rsync -a ./x/ claude@192.168.51.15:/tmp/x/",
+    "sftp claude.home",
+    "cat ~/.ssh/id_ed25519_ct103",
+    "ssh -i ~/.ssh/id_ed25519_ct103 claude@somewhere id",
+    "scripts/agent/handoff --check",
+    "./scripts/agent/handoff --issue HOM-1 --domain impl --model opus x",
+    "scripts/agent/handoff-par --help",
+    "python3 scripts/agent/handoff --check",
+    "python3 -I /home/x/homelab/scripts/agent/handoff --tree",
+    "python3 -X utf8 scripts/agent/handoff --check",
+    "/usr/bin/python3.11 scripts/agent/handoff-par",
+    '"$(git rev-parse --show-toplevel)"/scripts/agent/handoff --check',
+    "cd scripts/agent && timeout 60 ./handoff --check",
+    "bash -lc 'scripts/agent/handoff --check'",
 )
 ALLOWED = (
     "ssh pve-op help",
@@ -75,6 +100,19 @@ ALLOWED = (
     "cat > /tmp/n.md <<'EOF'\nssh pve-ask uptime\nEOF",
     "ls deploy/pve-op # don't",
     "python3 -m unittest deploy/pve-op/test_pve_op.py",
+    # HOM-757 A7: delegated commands without a session of their own, and reading files
+    "scripts/agent/pr-review 790",
+    "scripts/agent/automerge 790 --check",
+    "python3 scripts/smoke/wdroz.py paperless",
+    "python3 scripts/agent/zdalnie.py ping",
+    "cat scripts/agent/handoff",
+    "python3 -m unittest scripts/agent/test_handoff.py",
+    "git log --oneline -- scripts/agent/handoff",
+    "rg -n 'scripts/agent/handoff' docs",
+    "ssh -o User=claude docker true",
+    "ssh -l claude krytyczne true",
+    "ssh -J claude@docker krytyczne true",
+    "scp claude@docker:/opt/x/a.yml /tmp/",
 )
 
 
@@ -116,7 +154,8 @@ class SshGuardTest(unittest.TestCase):
             if first.get("token") == "ssh":
                 forbidden.update(second.get("any_of", [second.get("token")]))
         for target in ("pve", "pve-ask", "asus", "asus-ask", "pbs", "192.168.51.10",
-                       "192.168.51.14"):
+                       "192.168.51.14", "ct103", "claude", "claude.home", "192.168.51.15",
+                       "claude@192.168.51.15"):
             self.assertIn(target, forbidden)
         self.assertNotIn("pve-op", forbidden)
         self.assertEqual(data["hooks"]["managed_dir"], "/etc/codex/hooks")
