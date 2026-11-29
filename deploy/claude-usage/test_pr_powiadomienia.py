@@ -580,9 +580,10 @@ class CollectStuck(unittest.TestCase):
             for rc, want in ((0, "pass"), (1, "fail"), (7, "interrupted"), (10, "running"),
                              (3, "error 3")):
                 calls = []
-                pp.subprocess.run = lambda cmd, **kw: calls.append(cmd) or R(rc)
+                pp.subprocess.run = lambda cmd, **kw: calls.append((cmd, kw["env"])) or R(rc)
                 self.assertEqual(pp.collect_result(self.RUN), want, rc)
-                self.assertEqual(calls[0][-3:], ["--result", self.RUN, "--if-done"])
+                self.assertEqual(calls[0][0][-2:], ["--result", self.RUN])
+                self.assertEqual(calls[0][1]["PR_REVIEW_IF_DONE"], "1")
         finally:
             pp.subprocess.run = old
 

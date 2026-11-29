@@ -40,6 +40,12 @@
    e.g. the session's own) and exit 5 (run limit) count as handled; a failed start is retried after
    REVIEW_RETRY_MIN; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
    stay with the session (a merge-only fix needs no new review).
+   Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
+   (przebieg <run>)” (a `--no-wait` start whose caller never ran `--result`) gets
+   `PR_REVIEW_IF_DONE=1 pr-review --result <run>` here: a finished run posts its comment, status and ledger
+   event; a running or limit-stopped run is left alone (exit 10) and asked again next run. Once
+   per run; skipped when the ledger has the run or a live pr-review process will collect it;
+   at most COLLECTS_PER_RUN per run, an error retried after REVIEW_RETRY_MIN.
    Event first (HOM-604): this sweep is only the safety net. A push to a PR branch (session hook
    after `git push` / `gh pr create` / `gh pr ready`, or this timer's own auto-fix push) starts
    `pr-powiadomienia po-ci <pr|branch>` detached: it waits for the CI of that head SHA and, the
@@ -96,6 +102,12 @@ PO_CI_POLL_S = 20              # s between CI looks of the waiter
 REVIEW_RUNNING_H = 3           # a review started here this recently counts as reviewed (no verdict yet)
 REVIEW_RETRY_MIN = 30          # a failed review start is retried after this
 REVIEWS_PER_RUN = 2            # review starts per timer run
+COLLECTS_PER_RUN = 4           # collects of finished, uncollected reviews per timer run (HOM-758)
+COLLECT_TIMEOUT = 600          # s for one `PR_REVIEW_IF_DONE=1 pr-review --result`
+COLLECT_KEEP_D = 7             # collected run ids remembered this long
+NOT_DONE = 10                  # PR_REVIEW_IF_DONE=1 pr-review --result: run not finished, nothing changed
+REVIEW_CONTEXTS = ("Cezar review", "Cezar review B")
+RUNNING = re.compile(r"^Recenzja trwa \(przebieg ([0-9a-f]{8})\)$")  # set by pr-review start
 HANDOFFS_PER_RUN = 1           # CI fix sessions started per timer run
 LOG_LINES = 60                 # tail of the failed log handed to the fixer
 LOG_CHARS = 3000
@@ -474,6 +486,103 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None):
         rec.update(tried=now, done=ok)
         did[str(p["number"])] = why
         started += why.startswith("started")
+    return did
+
+
+# --- collect of finished reviews nobody collected (HOM-758) ---
+
+def head_statuses(sha):
+    """Latest commit status per context of a head SHA (GitHub combined status)."""
+    return (gh_json(["api", "repos/{owner}/{repo}/commits/%s/status" % sha]) or {}).get("statuses") or []
+
+
+def stuck_reviews(open_prs, statuses_of):
+    """[(pr, sha, context, run8)]: the head's review status still says the run is going (pure but
+    for statuses_of). Limit stops have another description and stay with the resume logic."""
+    out = []
+    for p in sorted(open_prs, key=lambda p: p["number"]):
+        sha = p.get("headRefOid") or ""
+        if not sha or author(p) in SKIP_AUTHORS:
+            continue
+        for st in statuses_of(sha):
+            m = RUNNING.match(st.get("description") or "")
+            if st.get("context") in REVIEW_CONTEXTS and st.get("state") == "pending" and m:
+                out.append((p["number"], sha, st["context"], m.group(1)))
+    return out
+
+
+def collected_runs(path=None):
+    """Run ids with a REVIEW_PASS or REVIEW_FAIL in the event ledger."""
+    out = set()
+    try:
+        with open(path or LEDGER, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                    if e.get("type") in ("REVIEW_PASS", "REVIEW_FAIL") and (e.get("data") or {}).get("run"):
+                        out.add(str(e["data"]["run"]))
+                except (ValueError, TypeError, AttributeError):
+                    continue
+    except OSError:
+        pass
+    return out
+
+
+def live_collectors(ps_text):
+    """({run8}, {pr}) a live pr-review process on this host will collect: `--result <run>`, or a
+    start without --no-wait (it waits for its own run)."""
+    runs, prs = set(), set()
+    for line in ps_text.splitlines():
+        args = line.split()
+        if not any(a.endswith("/pr-review") or a == "pr-review" for a in args[:3]):
+            continue
+        if "--result" in args and args.index("--result") + 1 < len(args):
+            runs.add(args[args.index("--result") + 1][:8])
+        elif "--no-wait" not in args and "--issue-file" in args:
+            prs.update(int(a) for a in args if a.isdigit())
+    return runs, prs
+
+
+def collect_result(run8):
+    """`PR_REVIEW_IF_DONE=1 pr-review --result <run>`: 'pass', 'fail', 'interrupted', 'running' or 'error N'."""
+    r = subprocess.run([sys.executable, PR_REVIEW, "--result", run8], cwd=REPO,
+                       capture_output=True, text=True, timeout=COLLECT_TIMEOUT,
+                       stdin=subprocess.DEVNULL, env={**os.environ, "PR_REVIEW_IF_DONE": "1"})
+    with open(os.path.join(STATE_DIR, "collect-%s.log" % run8), "a", encoding="utf-8") as f:
+        f.write((r.stdout or "")[-4000:] + (r.stderr or "")[-2000:])
+    return {0: "pass", 1: "fail", 7: "interrupted", NOT_DONE: "running"}.get(r.returncode,
+                                                                          "error %d" % r.returncode)
+
+
+def collect_sweep(state, stuck, now, collected=None, alive=None, collect=None):
+    """Collect the verdict of each finished review run left pending (HOM-758). Once per run; a
+    running run is asked again next time, an error after REVIEW_RETRY_MIN. Returns {run8: why}."""
+    collect = collect or collect_result
+    collected = collected_runs() if collected is None else collected
+    if alive is None:
+        ps = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True, timeout=30)
+        alive = live_collectors(ps.stdout)
+    rec = state.setdefault("collect", {})
+    did = {}
+    for n, sha, context, run8 in stuck:
+        if len(did) >= COLLECTS_PER_RUN:
+            break
+        r = rec.get(run8) or {}
+        if r.get("done") or (r.get("tried") and now - r["tried"] < REVIEW_RETRY_MIN * 60):
+            continue
+        if any(c.startswith(run8) for c in collected) or run8 in alive[0] or n in alive[1]:
+            continue
+        try:
+            why = collect(run8)
+        except (OSError, subprocess.SubprocessError) as e:
+            why = "error " + type(e).__name__
+        did[run8] = why
+        if why == "running":
+            rec.pop(run8, None)
+        else:
+            rec[run8] = {"pr": n, "ts": now, "done": not why.startswith("error"),
+                         **({"tried": now} if why.startswith("error") else {})}
+    state["collect"] = {k: v for k, v in rec.items() if now - v.get("ts", now) < COLLECT_KEEP_D * 86400}
     return did
 
 
@@ -908,6 +1017,11 @@ def main(argv):
         for p, issue in review_plan(json.loads(json.dumps(state)), open_prs, runs, reviewed_prs(), now):
             print("review:%d | %s%s" % (p["number"], issue or "no HOM-xx",
                                         " (draft → ready)" if p.get("isDraft") else ""))
+        try:
+            for n, _sha, context, run8 in stuck_reviews(open_prs, head_statuses):
+                print("collect:%d | %s %s" % (n, context, run8))
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+            print("collect: error %s" % type(e).__name__)
     else:
         try:
             handoff = pw.HANDOFF if pw else os.path.join(REPO, "scripts/agent/handoff")
@@ -923,6 +1037,12 @@ def main(argv):
             review = {"error": type(e).__name__}
         if review:
             entry["review"] = review
+        try:  # HOM-758: verdicts of --no-wait runs nobody collected
+            collect = collect_sweep(state, stuck_reviews(open_prs, head_statuses), now)
+        except Exception as e:  # noqa: BLE001 — notifications go on without the collect
+            collect = {"error": type(e).__name__}
+        if collect:
+            entry["collect"] = collect
         write_json(state_path, state)
     if proba:
         for p, issue in merges_to_record(merged, ledger_merges(), now):
@@ -958,7 +1078,7 @@ def main(argv):
     write_json(state_path, record(state, done, open_numbers))
     entry.update(main=(main_sha or "")[:7], pending=[i["key"] for i in items],
                  sent=[i["key"] for i in done])
-    if items or any(entry.get(k) for k in ("scan_error", "autofix", "cifix", "review", "ledger")):
+    if items or any(entry.get(k) for k in ("scan_error", "autofix", "cifix", "review", "collect", "ledger")):
         log(entry)
     return 0
 

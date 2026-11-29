@@ -183,7 +183,8 @@ class PrReviewTest(unittest.TestCase):
         """HOM-758 A2: the PR timer's collect never touches a run that is still going."""
         (self.tmp / "runs.json").write_text(json.dumps(run_rec(status="running")))
         (self.tmp / "posted.json").write_text("{}")
-        r = self.run_pr("--result", "run1", "--if-done")
+        self.env["PR_REVIEW_IF_DONE"] = "1"
+        r = self.run_pr("--result", "run1")
         self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
         self.assertIn("verdict=running", r.stdout)
         self.assertEqual(self.statuses(), [])
@@ -192,7 +193,8 @@ class PrReviewTest(unittest.TestCase):
 
     def test_if_done_collects_finished_run(self):
         (self.tmp / "posted.json").write_text("{}")
-        r = self.run_pr("--result", "run1", "--if-done")
+        self.env["PR_REVIEW_IF_DONE"] = "1"
+        r = self.run_pr("--result", "run1")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("state=success", self.statuses()[-1])
 
