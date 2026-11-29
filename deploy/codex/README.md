@@ -1,6 +1,6 @@
 # codex — reguły Codexa na laptopie właściciela
 
-Codex na laptopie (WSL, [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)) działa na tym samym koncie co Claude Code, więc widzi klucze SSH pasów 2 i 3. Ustawienia zarządzane Claude Code ([`deploy/claude-code`](../claude-code/README.md)) go nie obejmują. Te pliki zostawiają Codexowi do `pve` i ASUS-a tylko `ssh pve-op <operacja>`.
+Codex na laptopie (WSL, [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)) działa na tym samym koncie co Claude Code, więc widzi klucze SSH pasów 2 i 3. Ustawienia zarządzane Claude Code ([`deploy/claude-code`](../claude-code/README.md)) go nie obejmują. Te pliki zostawiają Codexowi do `pve` i ASUS-a tylko `ssh pve-op <operacja>`. Blokują też logowanie do CT 103 (także kluczem `id_ed25519_ct103`) i uruchamianie `handoff` ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)).
 
 | Plik w repo | Cel na laptopie (`root:root`) | Co robi |
 |---|---|---|

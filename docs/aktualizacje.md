@@ -246,11 +246,12 @@ Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i ak
 | `pyright` (wtyczka `pyright-lsp`) | npm, `~/.local/bin/pyright` | codziennie 05:25, `pyright@latest` |
 | claude-hud (pasek stanu) | commit przypięty w skrypcie (`HUD_COMMIT`) | tylko przez PR, bez automatu |
 | `okf` (okf-agent-memory: wyszukiwarka kart wiedzy agentów i serwer MCP) | wydanie GitHub przypięte w skrypcie (`OKF_VERSION`), suma SHA-256 z `checksums.txt` wydania | Renovate otwiera PR z nową wersją (klasa C, scala właściciel); po merge'u skrypt instaluje ją o 05:25 |
+| `gh` (GitHub CLI; skrypty repo wołają `~/.local/bin/gh`, HOM-757) | wydanie GitHub przypięte w skrypcie (`GH_VERSION`), suma SHA-256 z listy wydania | Renovate otwiera PR z nową wersją (scala właściciel); w CT 103 instaluje ją skrypt o 05:25 |
 
-- Harmonogram: timer `ct103-node-update` (05:25) z `deploy/claude-usage` (HOM-418), wcześniej wpis w crontabie konta `claude`. Skrypt można uruchomić ręcznie (`scripts/agent/node-update [all|node|pyright|hud|okf]`).
+- Harmonogram: timer `ct103-node-update` (05:25) z `deploy/claude-usage` (HOM-418), wcześniej wpis w crontabie konta `claude`. Skrypt można uruchomić ręcznie (`scripts/agent/node-update [all|node|pyright|hud|okf|gh]`). Na laptopie `okf` i `gh` instaluje się ręcznie (`node-update okf`, `node-update gh`); różnicę wersji pokazuje `stanowisko-check`.
 - `statusLine` w `.claude/settings.json` uruchamia `~/.local/bin/node ~/.local/share/claude-hud/hud.mjs`. claude-hud nie ma zależności ani zapytań sieciowych. Ustawienie jest w repo, więc dotyczy też sesji poza CT 103 (np. Cezara w CT 104); bez `~/.local/bin/node` pasek stanu jest po prostu pusty.
 - Zmiana wersji claude-hud: nowy commit w `HUD_COMMIT` po przejrzeniu zmian (klasa C).
-- Sprawdzenie: `~/.local/bin/node -v`, `~/.local/bin/pyright --version`, `~/.local/bin/okf version`, `journalctl -u ct103-zadanie@node-update -n 30`.
+- Sprawdzenie: `~/.local/bin/node -v`, `~/.local/bin/pyright --version`, `~/.local/bin/okf version`, `~/.local/bin/gh --version`, `journalctl -u ct103-zadanie@node-update -n 30`.
 
 ## Faza 5: okno serwisowe hostów PVE i PBS
 

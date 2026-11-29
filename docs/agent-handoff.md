@@ -12,6 +12,8 @@ Agent Claude Code w CT 103 sam czyści kontekst. Po skończonym etapie zapisuje 
 
 Opcja `--model sonnet` startuje sesję na Sonnecie, np. dla zadania tylko z dokumentacją. Bez niej sesja dostaje Opus (model jest zawsze przypięty). Zasady wyboru: [Modele agentów](model-routing.md).
 
+Z laptopa (WSL) to samo polecenie wykonuje się w CT 103 i tam startuje nowa sesja. Przedtem zrób commit i push ([jak to działa](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-code/README.md), [HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)).
+
 ## Nazwy sesji i rodowód ([HOM-218](https://linear.app/pawel-linkshell-homelab/issue/HOM-218))
 
 Nazwa sesji ma trzy części, np. `HOM-171 · ci · #3`:
