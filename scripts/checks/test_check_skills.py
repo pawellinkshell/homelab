@@ -21,15 +21,17 @@ Output: one line `A<n>: ...`. See [cards](references/cards.md).
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.root)
+        self.repo = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.repo)
+        self.root = os.path.join(self.repo, ".claude", "skills")
+        os.makedirs(self.root)
 
     def skill(self, name, text=None, files=None, desc="Finds the card and returns its facts."):
         d = os.path.join(self.root, name)
         os.makedirs(os.path.join(d, "references"), exist_ok=True)
         files = {"references/cards.md": "x\n"} if files is None else files
         for rel, body in files.items():
-            p = os.path.join(self.root, rel) if rel.startswith("../") else os.path.join(d, rel)
+            p = os.path.join(self.root, rel[3:]) if rel.startswith("../") else os.path.join(d, rel)
             os.makedirs(os.path.dirname(os.path.normpath(p)), exist_ok=True)
             open(os.path.normpath(p), "w", encoding="utf-8").write(body)
         open(os.path.join(d, "SKILL.md"), "w", encoding="utf-8").write(
@@ -92,8 +94,16 @@ class Rules(Base):
     def test_backticked_local_paths_are_references(self):
         text = GOOD.format(name="a", desc="Returns x.") + "Run `scripts/go.py`; see `docs/x.md`.\n"
         self.skill("a", text)
-        self.assertEqual(self.codes(), [("a", "link")])   # docs/ is repo-wide, scripts/ is local
+        self.assertEqual(self.codes(), [("a", "link")])   # docs/ is not checked, scripts/ is
         self.skill("a", text, files={"references/cards.md": "x", "scripts/go.py": "x"})
+        self.assertEqual(self.codes(), [])
+
+    def test_backticked_paths_may_be_repo_paths_or_placeholders(self):
+        os.makedirs(os.path.join(self.repo, "scripts", "agent"))
+        open(os.path.join(self.repo, "scripts", "agent", "handoff"), "w").write("x")
+        text = GOOD.format(name="a", desc="Returns x.") + (
+            "Run `scripts/agent/handoff` and `scripts/<area>/test_<m>.py`.\n")
+        self.skill("a", text)
         self.assertEqual(self.codes(), [])
 
     def test_links_in_code_blocks_and_urls_are_skipped(self):
@@ -147,6 +157,7 @@ class ThirdParty(Base):
         self.assertEqual(self.codes(), [("debug", "link"), ("debug", "source")])
 
     def vendored(self, source, license_file=True):
+        shutil.rmtree(os.path.join(self.root, "fd"), ignore_errors=True)
         files = {"SOURCE.md": source}
         if license_file:
             files["LICENSE.txt"] = "Apache"
