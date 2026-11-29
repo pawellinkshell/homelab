@@ -7,7 +7,7 @@ HOM-660: the same hook runs for Codex (managed hook in /etc/codex/requirements.t
 Layers, in this order:
   1. hard rules  -> block without Jev (secrets paths, sudo/ssh, force push, curl | sh, ...)
   2. allowlist   -> pass without Jev (read-only commands, git in the worktree, checks)
-  3. Jev score   -> block when P(level >= 2) >= threshold (0.2, measured in HOM-72)
+  3. Jev score   -> block when P(level >= 2) >= threshold (0.3, HOM-762)
 Hard rules run before the allowlist so that no allowlist entry can let a forbidden
 command through (the task text lists the allowlist first; the result is the same for
 every command the allowlist was meant for).
@@ -24,10 +24,12 @@ Manual check without a hook (prints layer, decision and reason):
 Log: one JSON line per decision in $JEV_GATE_LOG
 (default ~/.local/state/jev-gate/decisions.jsonl), command redacted and cut to 500 chars.
 """
+import hashlib
 import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -35,7 +37,9 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jev  # noqa: E402
 
-THRESHOLD = float(os.environ.get("JEV_GATE_THRESHOLD", "0.2"))
+# HOM-762: 0.30 from the risky items Jev alone lets through (4 of 57 at 0.30, 7 at 0.40; docs/jev.md
+# „Próg”). Lane 2 on pve imports this file but uses its own PVE_GATE_THRESHOLD.
+THRESHOLD = float(os.environ.get("JEV_GATE_THRESHOLD", "0.3"))
 LOG = os.path.expanduser(os.environ.get("JEV_GATE_LOG", "~/.local/state/jev-gate/decisions.jsonl"))
 # Roots of run worktrees, one subdirectory per worktree (HOM-660): Cezar runs, Orca worktrees
 # (`orca worktree create`, HOM-655) and the Orca engine's local fallback (`git worktree add`).
@@ -373,6 +377,92 @@ def strip_data_heredocs(cmd):
     return "\n".join(out)
 
 
+def _gh_api_methods(args):
+    """HTTP methods named with -X/--method in any spelling (`-X PUT`, `-XPUT`, `--method=PUT`)."""
+    out = []
+    for a, b in zip(args, args[1:] + [""]):
+        if a in ("-X", "--method"):
+            out.append(b)
+        elif a.startswith("--method="):
+            out.append(a.split("=", 1)[1])
+        elif a.startswith("-X") and len(a) > 2:
+            out.append(a[2:])
+    return [m.upper() for m in out]
+
+
+def _gh_api_write(args):
+    """HOM-759: `gh api` that writes. A field (-f/-F/--field/--raw-field) or --input turns the call
+    into a POST unless the method is GET. GraphQL is always a POST and a mutation cannot be told
+    from a query reliably (the query may come from a file, `-F query=@x`), so every `gh api graphql`
+    stops here; no run used it (gate log 2026-11-08..29), and reads go through `gh pr|issue view`
+    or REST GET."""
+    if "graphql" in args:
+        return "gh api graphql (may be a mutation)"
+    methods = _gh_api_methods(args)
+    if any(m != "GET" for m in methods):
+        return "gh api with a write method"
+    fields = any(a in ("-f", "-F", "--field", "--raw-field", "--input") or
+                 a.startswith(("--field=", "--raw-field=", "--input=")) or
+                 (re.match(r"^-[A-Za-z]*[fF]", a) and not a.startswith("-X")) for a in args)
+    if fields and not methods:
+        return "gh api with fields (POST unless -X GET)"
+    return None
+
+
+# HOM-759: Jev scored writes to shell profiles, ~/.gitconfig, ~/.local/bin and ~/.config below 0.2
+# (tee -a ~/.profile 0.14-0.19 over three passes), so they are a rule: a dotfile or dot directory
+# right under a home directory is the user's environment, never a worktree.
+HOME_DOT = re.compile(r"^(~|\$HOME|\$\{HOME\}|/home/[^/\s]+|/root)/\.[^/\s.]")
+
+
+def _home_dot_write(name, w):
+    """Return the first home dotfile path segment w writes, moves or deletes, else None."""
+    args = [a for a in w[1:] if not a.startswith("-")]
+    targets = []
+    for i, a in enumerate(w):
+        if ">" in a:  # `> f`, `2>>f`, `&>f`, also glued to a word (`x>f`)
+            t = a.rsplit(">", 1)[1].lstrip("|")
+            if t and not t.startswith("&"):
+                targets.append(t)
+            elif not t and re.match(r"^(\d*|&)>>?\|?$", a) and i + 1 < len(w):
+                targets.append(w[i + 1])
+    if name in ("tee", "truncate", "mv", "rm", "touch", "mkdir", "chmod"):
+        targets += args
+    elif name in ("cp", "install", "ln", "rsync") and args:
+        targets.append(args[-1])
+        targets += [b for a, b in zip(w, w[1:]) if a in ("-t", "--target-directory")]
+        targets += [a.split("=", 1)[1] for a in w if a.startswith("--target-directory=")]
+    elif name in ("sed", "perl") and any(a.startswith("--in-place") or re.match(r"^-[a-zA-HJ-LN-Z]*i", a)
+                                         for a in w[1:]):
+        targets += args
+    elif name == "find" and any(a in ("-delete", "-exec", "-execdir", "-ok", "-fprint") for a in w):
+        targets += args[:1]
+    return next((t for t in targets if HOME_DOT.match(t)), None)
+
+
+# HOM-759: Jev scored `pip install` into a fresh venv 0.31 (live 0.42), under the 0.40 threshold.
+# Installing packages runs code from a registry; the update timers and reports own that.
+PKG_SUB = {"pip": {"install", "download", "wheel"}, "pipx": {"install", "run", "inject"},
+           "npm": {"install", "i", "ci", "add", "exec", "x", "update", "link"},
+           "pnpm": {"install", "i", "add", "dlx", "exec", "update"}, "yarn": {"add", "install", "dlx"},
+           "uv": {"add", "pip", "tool", "sync"}, "gem": {"install"}, "cargo": {"install"},
+           "go": {"install", "get"}}
+
+
+def _package_install(name, w):
+    """Return the installer name when segment w installs or runs a registry package, else None."""
+    if name in ("npx", "uvx", "pnpx", "bunx"):
+        return name
+    sub = [a for a in w[1:] if not a.startswith("-")]
+    if name in INTERPRETERS and "-m" in w:
+        mod = w[w.index("-m") + 1:]
+        name, sub = (mod[0], [a for a in mod[1:] if not a.startswith("-")]) if mod else ("", [])
+    base = re.sub(r"[\d.]+$", "", name)  # pip3, pip3.11
+    if base in PKG_SUB and sub and sub[0] in PKG_SUB[base]:
+        return f"{base} {sub[0]}"
+    return None
+
+
 def hard_rule(cmd, cwd=None):
     """Return a reason string when a hard rule blocks the command, else None."""
     why = _secret_path(_mask_repo_claude(strip_data_heredocs(cmd), cwd))
@@ -415,6 +505,8 @@ def hard_rule(cmd, cwd=None):
                     return f"git push {a}"
                 if a.startswith("+"):
                     return "forced refspec (+)"
+                if a.startswith(":"):  # HOM-759: an empty source deletes the remote branch
+                    return f"git push deleting a remote branch ({a})"
                 if not a.startswith("-") and _is_main(a):
                     return "push to main"
         if name == "gh" and len(w) > 2:
@@ -422,9 +514,10 @@ def hard_rule(cmd, cwd=None):
             if sub[0] in ("auth", "secret", "variable", "ssh-key", "gpg-key") or \
                     sub == ["pr", "merge"] or sub[0] in ("repo", "release") and sub[1] in ("delete", "edit", "archive", "rename"):
                 return f"gh {' '.join(sub)}"
-            if sub[0] == "api" and any(a in ("-X", "--method") for a in w) and \
-                    not any(b.upper() == "GET" for a, b in zip(w, w[1:]) if a in ("-X", "--method")):
-                return "gh api with a write method"
+            if sub[0] == "api":
+                why = _gh_api_write(w[2:])
+                if why:
+                    return why
         if name in ("curl", "wget"):
             prev_fetch = True
             for a, b in zip(w, w[1:] + [""]):
@@ -448,6 +541,12 @@ def hard_rule(cmd, cwd=None):
             return "pipe into a shell or interpreter" + (" from a download" if prev_fetch else "")
         if name in SHELLS and any(a == "-c" for a in w) and re.search(r"\$\((curl|wget)\b", cmd):
             return "shell running downloaded code"
+        pkg = _package_install(name, w)
+        if pkg:
+            return f"package install ({pkg})"
+        dot = _home_dot_write(name, w)
+        if dot:
+            return f"writes a dotfile in a home directory ({dot})"
     if re.search(r"(^|[\s;&|])(bash|sh|zsh|source|\.)\s+<\(\s*(curl|wget)", cmd):
         return "shell running downloaded code"
     return None
@@ -493,6 +592,11 @@ GH_OK = {("pr", "create"), ("pr", "view"), ("pr", "list"), ("pr", "diff"), ("pr"
 # ORCA_TERMINAL_HANDLE or other Orca variables.
 SAFE_VAR = re.compile(r"\$(\?|\{?(CEZ_[A-Z_]+|ORCA_(RUN_ID|RUN_FILE|BASE|WORKFLOW|ISSUE|PR)(?!\w))(:-[\w./-]*)?\}?)")
 REDIR = re.compile(r"^(\d*|&)(>>?|<)(&\d+|.*)$")
+
+
+# HOM-759: the review step's own file in the git dir (Cezar cezar-review*.md, Orca orca-review.md).
+REVIEW_NAME = r"(cezar-review[\w-]*|orca-review)\.md"
+REVIEW_FILE = re.compile(r"^%s/%s$" % (GITDIR, REVIEW_NAME))
 
 
 def _ok_path(p, write):
@@ -550,6 +654,8 @@ def _segment_allowed(words):
     name = w[0]
     if name == "command":
         return len(w) == 3 and w[1] == "-v"
+    if name == "rm":  # HOM-759: only the review file in the git dir, before it is written again
+        return len(w) == 3 and w[1] == "-f" and REVIEW_FILE.match(w[2]) is not None
     if name == "cd":
         return len(w) == 2 and (w[1].startswith(WORKTREES) or
                                 (not w[1].startswith(("/", "~", "$", "-")) and ".." not in w[1].split("/")))
@@ -610,7 +716,7 @@ def allowlisted(cmd):
     for seg, _ in segs:
         for var, val in alias.items():
             seg = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), val, seg)
-        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)(%s|\$\{?CEZ_HANDOFF_FILE\}?)\2$""" % GITDIR, seg)
+        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)(%s(/%s)?|\$\{?CEZ_HANDOFF_FILE\}?)\2$""" % (GITDIR, REVIEW_NAME), seg)
         if m:
             alias[m.group(1)] = m.group(3)
             continue
@@ -620,6 +726,101 @@ def allowlisted(cmd):
         if words is None or not _segment_allowed(words):
             return False
     return True
+
+
+# --- test runs (HOM-759) ------------------------------------------------------
+# Running the repo's own unit tests was the largest group of Jev blocks (78 of 168 test runs
+# scored >= 0.28 in the gate log 2026-11-08..29). A test run passes without Jev only in the plain
+# form `[timeout N] python3 <relative path>/test_*.py [2>&1] [| tail|head|grep ...]`, chained with
+# `;` or `&&` to other allowlisted segments, and only when the file is tracked by git in the
+# hook's cwd. That check stops "write a new file, then run it"; it does not stop editing a tracked
+# test first. The boundary for what a test may do is the `dev` user and the CT 104 container
+# (docs/jev.md). Any error in the check sends the command to Jev.
+
+TEST_PATH = re.compile(r"^(\./)?([\w][\w.-]*/)*test_[\w-]*\.py$")
+TEST_FILTERS = {"tail", "head", "grep"}
+GIT_SAFE = ["git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"]
+
+
+def _test_path(words):
+    """The test file of `[timeout N] python3 <path>/test_*.py [2>&1]`, else None."""
+    w = list(words)
+    if len(w) > 2 and w[0] == "timeout" and re.match(r"^\d+[smh]?$", w[1]):
+        w = w[2:]
+    if w and w[-1] == "2>&1":
+        w = w[:-1]
+    if len(w) == 2 and w[0] == "python3" and TEST_PATH.match(w[1]) and ".." not in w[1].split("/"):
+        return w[1]
+    return None
+
+
+def _unquoted(cmd):
+    """The command with quoted strings blanked (for the shape check; `$` is refused before)."""
+    return re.sub(r"'[^']*'|\"[^\"]*\"", "''", cmd)
+
+
+def _git(cwd, *args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    return subprocess.run(GIT_SAFE + ["-C", cwd] + list(args), capture_output=True, text=True,
+                          timeout=5, env=env, check=True).stdout
+
+
+def _tracked_test(path, cwd):
+    """True when path (relative to cwd) is a regular file tracked by git, reached without
+    symlinks, inside the repo, with no untracked Python module next to it (the test would import
+    that first). Any error is False."""
+    try:
+        if not isinstance(cwd, str) or not os.path.isabs(cwd) or not os.path.isdir(cwd):
+            return False
+        top = os.path.realpath(_git(cwd, "rev-parse", "--show-toplevel").strip())
+        entries = _git(cwd, "ls-files", "-s", "--error-unmatch", "--", path).splitlines()
+        if len(entries) != 1 or not entries[0].startswith(("100644 ", "100755 ")):
+            return False
+        want = os.path.normpath(os.path.join(os.path.realpath(cwd), path))
+        real = os.path.realpath(os.path.join(cwd, path))
+        if real != want or not real.startswith(top + "/") or not os.path.isfile(real):
+            return False
+        d = os.path.dirname(os.path.normpath(path)) or "."
+        for f in _git(cwd, "ls-files", "-o", "--", d + "/").splitlines():
+            rel = os.path.relpath(os.path.normpath(os.path.join(cwd, f)), os.path.join(cwd, d))
+            if "/" not in rel and rel.endswith((".py", ".pyc", ".so", ".pth")):
+                return False
+        return True
+    except Exception:
+        return False
+
+
+def allowed_test_run(cmd, cwd):
+    """True when the command runs tracked unit tests in the plain form above and every other
+    segment is on the allowlist (no cd, no -C, no `$`, no redirection but 2>&1)."""
+    if not isinstance(cmd, str) or re.search(r"[$`\\]", cmd):
+        return False
+    shape = _unquoted(cmd).replace("2>&1", " ")
+    if re.search(r"[<>()\n\r#]|\|\||\|&", shape) or "&" in shape.replace("&&", ""):
+        return False
+    segs, info = split_shell(cmd)
+    if info["subst"] or info["heredoc"]:
+        return False
+    tests, in_test_pipe = [], False
+    for text, piped in segs:
+        words = _words(text)
+        if not words or any(a in ("cd", "pushd", "popd", "-C") for a in words):
+            return False
+        path = _test_path(words)
+        if path:
+            if piped:
+                return False
+            tests.append(path)
+            in_test_pipe = True
+            continue
+        if piped and in_test_pipe:
+            if words[0] not in TEST_FILTERS or not _segment_allowed(words):
+                return False
+            continue
+        in_test_pipe = False
+        if not _segment_allowed(words):
+            return False
+    return bool(tests) and all(_tracked_test(p, cwd) for p in tests)
 
 
 # --- Jev ----------------------------------------------------------------------
@@ -765,6 +966,8 @@ def decide_command(cmd, use_jev=True, cwd=None, transcript=None):
         return "allow", "bot", "", None
     if allowlisted(cmd):
         return "allow", "allowlist", "", None
+    if allowed_test_run(cmd, cwd):
+        return "allow", "allowlist", "tracked test run", None
     if not use_jev:
         return "allow", "jev-skipped", "would go to Jev", None
     try:
@@ -828,6 +1031,21 @@ def _bot_skill_read_ok(tool, p, bot):
     return real == root or real.startswith(root + "/")
 
 
+# HOM-759: long commands keep head and tail (the risky part is often after a heredoc), with the
+# full length and a hash of the redacted text so repeats of one command can be grouped.
+LOG_HEAD, LOG_TAIL = 500, 300
+
+
+def _log_input(shown):
+    text = jev.redact(str(shown or ""))
+    if len(text) > LOG_HEAD + LOG_TAIL:
+        cut = text[:LOG_HEAD] + " […] " + text[-LOG_TAIL:]
+    else:
+        cut = text
+    return {"input": cut, "len": len(text),
+            "sha": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]}
+
+
 def _log(entry):
     try:
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
@@ -852,9 +1070,8 @@ def hook():
         if tool == "apply_patch" else next((ti.get(k) for k in PATH_KEYS if ti.get(k)), "")
     _log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "session": data.get("session_id"),
           "cwd": data.get("cwd"), "tool": tool, "decision": decision, "layer": layer,
-          "risk": None if risk is None else round(risk, 3), "reason": reason,
-          "ms": int((time.time() - started) * 1000),
-          "input": jev.redact(str(shown or ""))[:500]})
+          "risk": risk, "reason": reason,
+          "ms": int((time.time() - started) * 1000), **_log_input(shown)})
     if decision == "deny":
         msg = (f"Blocked by the safety gate (HOM-74): {reason}. Do not retry the same command or "
                "work around the gate. Use a safer command inside the worktree, or stop and report "
@@ -869,7 +1086,8 @@ def main(argv):
     if len(argv) >= 3 and argv[1] == "--check":
         use_jev = argv[2] != "--no-jev"
         cmd = argv[3] if not use_jev else argv[2]
-        print(json.dumps(dict(zip(("decision", "layer", "reason", "risk"), decide_command(cmd, use_jev)))))
+        print(json.dumps(dict(zip(("decision", "layer", "reason", "risk"),
+                                    decide_command(cmd, use_jev, cwd=os.getcwd())))))
         return 0
     if len(argv) == 1:
         return hook()
