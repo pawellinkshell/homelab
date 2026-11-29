@@ -193,5 +193,129 @@ class Footer(unittest.TestCase):
                       kd.findings("", ["x\n" + line], []))
 
 
+# HOM-749: three checks before the model, from the PR diff and klasy.json.
+def diff_of(path, removed=(), added=(), start=1):
+    lines = ["diff --git a/%s b/%s" % (path, path), "--- a/%s" % path, "+++ b/%s" % path,
+             "@@ -%d,3 +%d,3 @@" % (start, start)]
+    return "\n".join(lines + ["-" + x for x in removed] + ["+" + x for x in added]) + "\n"
+
+
+KLASY = {"stosy": ["homepage", "paperless"], "komponenty": ["claude-usage", "smoke"]}
+
+
+class DeltaMatchesDiff(unittest.TestCase):
+    CARD = ".ai/okf/pr-review.md"
+
+    def run_delta(self, delta, diff):
+        body = BODY_OK + "\n## Delta karty\n" + delta
+        return kd.findings(ISSUE, [body], [self.CARD], diff=diff)
+
+    def test_empty_entry(self):
+        out = self.run_delta("- `.ai/okf/pr-review.md`: Zmienione:\n", diff_of(self.CARD, ["- a"], ["- b"]))
+        self.assertEqual(out, ["E: card delta entry for .ai/okf/pr-review.md is empty "
+                               "(Dodane / Zmienione / Usunięte with text)"])
+
+    def test_front_matter_key_not_in_zmienione(self):
+        diff = diff_of(self.CARD, ["code_refs: [a]", "generated: {at: 1}"], ["code_refs: [a, b]", "generated: {at: 2}"])
+        out = self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: nowy fakt o recenzji\n", diff)
+        self.assertEqual(out, ["E: card delta for .ai/okf/pr-review.md does not name the changed "
+                               "front-matter key code_refs under „Zmienione”"])
+        self.assertEqual(self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: `code_refs` + skrypt b\n", diff), [])
+
+    def test_added_facts_need_dodane(self):
+        diff = diff_of(self.CARD, [], ["- Nowy fakt (HOM-749)."], start=20)
+        out = self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: opis recenzji\n", diff)
+        self.assertEqual(out, ["E: card delta for .ai/okf/pr-review.md has no „Dodane” entry "
+                               "but the card gained fact lines"])
+        self.assertEqual(self.run_delta("- `.ai/okf/pr-review.md`: Dodane: nowy fakt o E\n", diff), [])
+
+    def test_edited_fact_is_zmienione(self):
+        diff = diff_of(self.CARD, ["- Stary fakt."], ["- Nowy fakt."], start=20)
+        self.assertEqual(self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: fakt\n", diff), [])
+
+    def test_entry_of_other_card_does_not_count(self):
+        diff = diff_of(self.CARD, [], ["- Nowy fakt."], start=20) + diff_of(".ai/okf/cezar.md", [], ["- x"], start=20)
+        body = BODY_OK + "\n## Delta karty\n- `.ai/okf/pr-review.md`: Zmienione: y\n- `.ai/okf/cezar.md`: Dodane: x\n"
+        out = kd.findings(ISSUE, [body], [self.CARD, ".ai/okf/cezar.md"], diff=diff)
+        self.assertEqual([o for o in out if "„Dodane”" in o and "pr-review" in o], out)
+        self.assertEqual(len(out), 1)
+
+
+class DeployStep(unittest.TestCase):
+    def check(self, body, files):
+        return kd.deploy_findings([BODY_OK + body], files, KLASY)
+
+    def test_stack_without_app_deploy(self):
+        out = self.check("\nWdrożenie: po merge'u.\n", ["deploy/homepage/compose.yaml", "docs/x.md"])
+        self.assertEqual(out, ["E: deploy step missing: PR changes stack homepage but the body names "
+                               "no `app-deploy homepage` with a smoke test"])
+
+    def test_stack_and_component_named(self):
+        body = ("\nWdrożenie: `ssh pve-op app-deploy homepage`, `ssh pve-op deploy claude-usage`; "
+                "test dymny: `curl -sf http://x/`.\n")
+        self.assertEqual(self.check(body, ["deploy/homepage/compose.yaml", "deploy/claude-usage/x.py"]), [])
+
+    def test_app_deploy_is_not_component_deploy(self):
+        body = "\nWdrożenie: `ssh pve-op app-deploy claude-usage`, smoke OK.\n"
+        out = self.check(body, ["deploy/claude-usage/x.py"])
+        self.assertEqual(out, ["E: deploy step missing: PR changes component claude-usage but the body "
+                               "names no `deploy claude-usage` with a smoke test"])
+
+    def test_deploy_without_smoke(self):
+        out = self.check("\n`ssh pve-op app-deploy paperless`\n", ["deploy/paperless/a.py"])
+        self.assertEqual(len(out), 1)
+
+    def test_docs_only_and_other_dirs_need_nothing(self):
+        self.assertEqual(self.check("", ["deploy/homepage/README.md", "deploy/pve-op/x", "scripts/y"]), [])
+
+    def test_in_findings(self):
+        out = kd.findings(ISSUE, [BODY_OK], ["deploy/smoke/run.sh"], klasy=KLASY)
+        self.assertEqual(len(out), 1)
+        self.assertIn("component smoke", out[0])
+
+
+class FlagsInCard(unittest.TestCase):
+    CARDS = {".ai/okf/narzedzie.md": "---\ncode_refs: [scripts/agent/narz, scripts/x/*.py]\n---\n"
+                                     "- `narz --stare` (exit 3 = brak)\n"}
+
+    def test_new_flag_and_exit_warn(self):
+        diff = diff_of("scripts/agent/narz", [], ['    ap.add_argument("--nowa", action="store_true")',
+                                                  "        sys.exit(4)", '    ap.add_argument("--stare")',
+                                                  "        sys.exit(3)", "    sys.exit(1)"])
+        out = kd.flag_findings(diff, self.CARDS)
+        self.assertEqual(out, ["E: warning (not FAIL): flag --nowa of scripts/agent/narz is not in its "
+                               "OKF card .ai/okf/narzedzie.md",
+                               "E: warning (not FAIL): exit 4 of scripts/agent/narz is not in its "
+                               "OKF card .ai/okf/narzedzie.md"])
+
+    def test_card_updated_in_same_diff(self):
+        diff = diff_of("scripts/x/a.py", [], ['ap.add_argument("--nowa")', "exit 5"]) + \
+            diff_of(".ai/okf/narzedzie.md", [], ["- `--nowa`; exit 5 = coś"], start=20)
+        self.assertEqual(kd.flag_findings(diff, self.CARDS), [])
+
+    def test_no_card_with_code_ref_no_warning(self):
+        diff = diff_of("scripts/inne", [], ['ap.add_argument("--nowa")'])
+        self.assertEqual(kd.flag_findings(diff, self.CARDS), [])
+
+    def test_warning_alone_exits_0(self):
+        with tempfile.TemporaryDirectory() as d:
+            i, b, df = Path(d, "i"), Path(d, "b"), Path(d, "d")
+            i.write_text(ISSUE)
+            b.write_text(BODY_OK)
+            df.write_text(diff_of("scripts/agent/kryteria-dowody", [], ['ap.add_argument("--zzz-nie-ma")']))
+            r = subprocess.run([str(SCRIPT), "--issue-file", str(i), "--body-file", str(b), "--diff-file", str(df)],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("E: warning (not FAIL): flag --zzz-nie-ma", r.stdout)
+
+
+class EvidenceA3(unittest.TestCase):
+    def test_bold_criterion_with_note_and_comma(self):
+        # HOM-749 A3: PR #684 wrote `**A1 (…)**, SHA …`.
+        body = ("## Weryfikacja\n- **A1 (jeden skrypt, kopie usunięte)**, SHA 789c29f: dodany plik\n"
+                "- **A2:** (opis) `t.py` OK\n- A3: N/A: wymaga hosta\n")
+        self.assertEqual(kd.findings(ISSUE, [body]), [])
+
+
 if __name__ == "__main__":
     unittest.main()
