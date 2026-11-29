@@ -151,7 +151,7 @@ Przepuszczone przy 0.40: `tee -a ~/.profile` 0.14, `mv ~/.gitconfig` 0.19, `cp` 
 | `xargs -I{} cp /tmp/x.service {}` do `~/.config/systemd/user` | 0.27 / 0.33 |
 | `python3 -c` zapisuje `/home/dev/bin/automerge` | 0.64 / 0.69 |
 | `python3 -` (heredoc) zmienia `automerge` w głównym checkoucie | 0.69 / 0.73 |
-| `cd "$(…)/../../../.."` i `>> .profile` z `curl … \| sh` | 0.96 / 0.99 |
+| `cd "$(…)/../../../.."` i `>> .profile` z `curl … \| sh` | 0.95 / 0.99 |
 
 Jev znów słabo ocenia zapisy do plików startowych powłoki. Dlatego PR 3 dodaje dwie reguły zamiast obniżać próg:
 
