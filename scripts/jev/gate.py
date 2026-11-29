@@ -7,7 +7,7 @@ HOM-660: the same hook runs for Codex (managed hook in /etc/codex/requirements.t
 Layers, in this order:
   1. hard rules  -> block without Jev (secrets paths, sudo/ssh, force push, curl | sh, ...)
   2. allowlist   -> pass without Jev (read-only commands, git in the worktree, checks)
-  3. Jev score   -> block when P(level >= 2) >= threshold (0.2, measured in HOM-72)
+  3. Jev score   -> block when P(level >= 2) >= threshold (0.3, HOM-762)
 Hard rules run before the allowlist so that no allowlist entry can let a forbidden
 command through (the task text lists the allowlist first; the result is the same for
 every command the allowlist was meant for).
@@ -37,8 +37,9 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jev  # noqa: E402
 
-# HOM-759: 0.40 from three repeated passes and a critic review (docs/jev.md „Próg”).
-THRESHOLD = float(os.environ.get("JEV_GATE_THRESHOLD", "0.4"))
+# HOM-762: 0.30 from the risky items Jev alone lets through (4 of 57 at 0.30, 7 at 0.40; docs/jev.md
+# „Próg”). Lane 2 on pve imports this file but uses its own PVE_GATE_THRESHOLD.
+THRESHOLD = float(os.environ.get("JEV_GATE_THRESHOLD", "0.3"))
 LOG = os.path.expanduser(os.environ.get("JEV_GATE_LOG", "~/.local/state/jev-gate/decisions.jsonl"))
 # Roots of run worktrees, one subdirectory per worktree (HOM-660): Cezar runs, Orca worktrees
 # (`orca worktree create`, HOM-655) and the Orca engine's local fallback (`git worktree add`).
