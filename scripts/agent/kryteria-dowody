@@ -181,6 +181,53 @@ FM_IGNORED = ("generated", "stale_after", "verified")  # bookkeeping, not card c
 FACT = re.compile(r"^\s*[*+-]\s+\S")
 
 
+def front_matter_keys(base):
+    """{old line number: top-level key} for the front-matter lines of card text `base`
+    (between the opening and closing `---`); multi-line values belong to their key."""
+    lines, out, key = (base or "").splitlines(), {}, None
+    if not lines or lines[0].strip() != "---":
+        return {}
+    for n, line in enumerate(lines[1:], 2):
+        if line.strip() == "---":
+            out[n] = key  # an insertion right before the closing line extends the last key
+            break
+        m = FM_KEY.match(line)
+        key = m.group(1) if m else key
+        out[n] = key
+    return out
+
+
+def positioned_keys(diff, path, base):
+    """Review B B5: top-level front-matter keys whose value lines (also items of a multi-line
+    value) the diff of `path` removes or inserts, located by old line numbers in `base`;
+    plus the net count of front-matter list items that look like fact lines."""
+    owner = front_matter_keys(base)
+    keys, cur, old, facts = [], None, 0, 0
+    for line in (diff or "").splitlines():
+        if line.startswith("diff --git "):
+            m = re.match(r"diff --git a/(\S+) b/(\S+)$", line)
+            cur = bool(m and m.group(2) == path)
+        elif not cur or line.startswith(("+++ ", "--- ")):
+            continue
+        elif line.startswith("@@"):
+            m = re.match(r"@@ -(\d+)", line)
+            old = int(m.group(1)) if m else 0
+        else:
+            k = None
+            if line.startswith("-"):
+                k = owner.get(old)
+            elif line.startswith("+"):  # inserted after old line `old - 1`
+                m = FM_KEY.match(line[1:])
+                k = m.group(1) if m and old in owner else owner.get(old - 1)
+            if k and FACT.match(line[1:]):  # a YAML list item, not a card fact
+                facts += 1 if line.startswith("+") else -1
+            if k and k not in FM_IGNORED and k not in keys:
+                keys.append(k)
+            if not line.startswith("+"):
+                old += 1
+    return keys, facts
+
+
 def delta_entry(delta, card):
     """Text of the delta bullets (continuation lines joined) that name `card`."""
     items = []
@@ -200,7 +247,7 @@ def filled(entry, word):
     return re.search(r"%s\s*:\s*(?!brak\b)[^\s.,;]" % word, entry, re.I)
 
 
-def card_diff_findings(delta, card, removed, added):
+def card_diff_findings(delta, card, removed, added, extra_keys=(), fm_facts=0):
     """HOM-749: the delta entry of one card against that card's diff lines."""
     entry = delta_entry(delta, card)
     if not entry:
@@ -212,19 +259,20 @@ def card_diff_findings(delta, card, removed, added):
         m = FM_KEY.match(line)
         if m and m.group(1) not in FM_IGNORED and m.group(1) not in keys:
             keys.append(m.group(1))
+    keys += [k for k in extra_keys if k not in keys]
     # Only the „Zmienione” parts: from each „Zmienione:” to the next delta word.
     zm = " ".join(re.findall(r"zmienione\s*:(.*?)(?=(?:dodane|usunięte|zmienione)\s*:|$)", entry, re.I | re.S))
     for k in keys:
         if not re.search(r"(?<![\w-])%s(?![\w-])" % k, zm):
             out.append("E: card delta for %s does not name the changed front-matter key %s "
                        "under „Zmienione”" % (card, k))
-    gained = sum(1 for x in added if FACT.match(x)) - sum(1 for x in removed if FACT.match(x))
+    gained = sum(1 for x in added if FACT.match(x)) - sum(1 for x in removed if FACT.match(x)) - fm_facts
     if gained > 0 and not filled(entry, "dodane"):
         out.append("E: card delta for %s has no „Dodane” entry but the card gained fact lines" % card)
     return out
 
 
-def delta_findings(texts, files, diff=None):
+def delta_findings(texts, files, diff=None, card_texts=None):
     cards = changed_cards(files)
     if not cards:
         return []
@@ -245,7 +293,9 @@ def delta_findings(texts, files, diff=None):
         parsed = parse_diff(diff)
         for c in named:
             removed, added = parsed.get(c, ([], []))
-            out += card_diff_findings(delta, c, removed, added)
+            base = (card_texts or {}).get(c)
+            extra, fm_facts = positioned_keys(diff, c, base) if base else ([], 0)
+            out += card_diff_findings(delta, c, removed, added, extra, fm_facts)
     return out
 
 
@@ -272,7 +322,9 @@ def deploy_findings(texts, files, klasy):
         else:
             continue
         seen.add(name)
-        if not (re.search(pat % re.escape(name), body) and SMOKE.search(body)):
+        named = re.compile(pat % re.escape(name))
+        # Review B B5: the smoke test is a separate action, not the deploy command itself.
+        if not (named.search(body) and SMOKE.search(named.sub(" ", body))):
             out.append("E: deploy step missing: PR changes %s %s but the body names no `%s %s` "
                        "with a smoke test" % (kind, name, cmd, name))
     return out
@@ -365,7 +417,7 @@ def findings(issue, texts=None, files=None, questions_only=False, diff=None, kla
             out.append("E: A%d has no evidence in „Weryfikacja” (command, result or SHA; "
                        "`N/A: <reason>` only for a host criterion)" % n)
     files = files or []
-    return (out + delta_findings(texts, files, diff) + deploy_findings(texts, files, klasy)
+    return (out + delta_findings(texts, files, diff, cards) + deploy_findings(texts, files, klasy)
             + footer_findings(texts) + flag_findings(diff, cards))
 
 

@@ -361,7 +361,13 @@ def evidence_rows(pr, issue_text):
         exec(compile(code, DOWODY_FILE, "exec"), mod)  # noqa: S102 - our own script from main
         files = [f.get("path", "") for f in pr.get("files") or []]
         extra = dowody_inputs(pr, mod, from_main=not src)
-        out = mod["findings"](issue_text, [pr.get("body") or ""], files, **extra)
+        try:
+            out = mod["findings"](issue_text, [pr.get("body") or ""], files, **extra)
+        except Exception as e:  # noqa: BLE001 - review B B3: a bad diff/card input keeps the base rows
+            if not extra:
+                raise
+            print("pr-review: diff checks skipped for E rows: %s" % e, file=sys.stderr)
+            out = mod["findings"](issue_text, [pr.get("body") or ""], files)
     except Exception as e:  # noqa: BLE001 - review still runs; the reviewer grades A rows itself
         print("pr-review: no E rows: %s" % e, file=sys.stderr)
         return ""
@@ -383,7 +389,7 @@ def dowody_inputs(pr, mod, from_main):
         if r.returncode:
             raise RuntimeError(r.stderr.strip()[:200])
         out["diff"] = r.stdout
-    except (OSError, RuntimeError, subprocess.SubprocessError) as e:  # review B B3: other rows stay
+    except Exception as e:  # noqa: BLE001 - review B B3 (also UnicodeDecodeError): other rows stay
         print("pr-review: no PR diff for E rows: %s" % e, file=sys.stderr)
     try:
         if not from_main:
@@ -397,7 +403,7 @@ def dowody_inputs(pr, mod, from_main):
                 if a.returncode:
                     raise RuntimeError(a.stderr.strip()[:200])
             out["klasy"], out["cards"] = mod["load_repo"](d)
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
+    except Exception as e:  # noqa: BLE001 - review B B3: other rows stay
         print("pr-review: no klasy/cards for E rows: %s" % e, file=sys.stderr)
     return out
 
