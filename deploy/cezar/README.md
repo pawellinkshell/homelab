@@ -28,7 +28,7 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `../../.ai/cezar/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `cezar-repo-sync` |
 | `../../scripts/jev/triage.py` | `/usr/local/lib/jev-gate/triage.py` (644, root) — triage Jev, pierwszy krok `homelab-pr` i `pve-diagnoza`, tryb cienia (HOM-73, [opis](../../docs/jev.md#triage-na-starcie-przebiegu-hom-73)); instaluje `cezar-repo-sync` |
 
-**Aktualizacja plików po merge'u:** `ssh pve-op deploy cezar` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem `cezar-api` (CT 103) i plików bramki Jev (instaluje je `cezar-repo-sync`). `cezar` restartuje tylko bez aktywnego przebiegu. Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrozenie-z-repo-deploy).
+**Aktualizacja plików po merge'u:** `ssh pve-op deploy cezar` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem `cezar-api` (CT 103) i plików bramki Jev (instaluje je `cezar-repo-sync`). `cezar` restartuje tylko bez aktywnego przebiegu. Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
 
 ## Instalacja (wykonane 2026-11-07)
 

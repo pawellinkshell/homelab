@@ -41,7 +41,7 @@ ssh pve-op self-update              # instalacja obu z origin/main: testy, kopia
 
 Plik w manifeście stosu może mieć `"build": ["<usługa>"]` (HOM-417): gdy `app-deploy` go zmienia, najpierw uruchamia `docker compose build --pull <usługa>` (limit 900 s), potem `up -d`, które odtwarza kontener z nowym obrazem; `app-rollback` buduje go z przywróconych plików. Tak działają obrazy lokalne `terminy` (paperless), `zbieracz` (zdrowie), `beets` i `essentia` (beets). Gdy kontekst budowania to katalog stosu z danymi, obok `Dockerfile` leży `Dockerfile.dockerignore` (BuildKit), żeby `build` nie wysyłał danych do Dockera (zdrowie, beets).
 
-`deploy` wymaga jednorazowej konfiguracji (klucz wdrożeniowy, lustro repo): [docs/pve-op.md](../../docs/pve-op.md#wdrozenie-z-repo-deploy).
+`deploy` wymaga jednorazowej konfiguracji (klucz wdrożeniowy, lustro repo): [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
 
 ## Aktualizacja `pve-op` i `policy.toml`
 

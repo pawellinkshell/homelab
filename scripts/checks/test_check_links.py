@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Tests of the anchor check in check_links.py (HOM-753). Run: python3 scripts/checks/test_check_links.py"""
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_links  # noqa: E402
+
+
+class AnchorCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp.name)
+
+    def write(self, path, text):
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def broken(self, path):
+        """Link targets reported for `path`."""
+        return [e.split(": ", 1)[1].split(" ", 1)[0] for e in check_links.check_file(path)]
+
+    def links(self, path, *targets, body=""):
+        self.write(path, "".join(f"[t]({t})\n" for t in targets) + body)
+        return self.broken(path)
+
+
+class TestAnchors(AnchorCase):
+    def test_existing_anchor_passes(self):
+        # HOM-753 A1, A2: other file and the same file
+        self.write("docs/b.md", "# Tytuł\n\n## Druga część\n")
+        self.assertEqual(self.links("docs/a.md", "b.md#druga-część", "#tutaj", body="\n## Tutaj\n"), [])
+
+    def test_missing_anchor_is_reported(self):
+        # HOM-753 A1, A2
+        self.write("docs/b.md", "## Jest\n")
+        self.assertEqual(self.links("docs/a.md", "b.md#nie-ma", "#też-nie", "b.md#jest"), ["b.md#nie-ma", "#też-nie"])
+
+    def test_polish_letters_are_kept_and_lowercased(self):
+        # HOM-753 A2: pymdownx slugify(case=lower) keeps Polish letters
+        self.write("docs/b.md", "## Łącze — Źródło i `app-deploy` (Tailscale)\n")
+        ok = "b.md#łącze--źródło-i-app-deploy-tailscale"
+        encoded = "b.md#%C5%82%C4%85cze--%C5%BAr%C3%B3d%C5%82o-i-app-deploy-tailscale"
+        folded = "b.md#lacze--zrodlo-i-app-deploy-tailscale"
+        self.assertEqual(self.links("docs/a.md", ok, encoded, folded), [folded])
+
+    def test_heading_markup_is_not_part_of_the_slug(self):
+        # HOM-753 A1: the slug is made from the rendered text of the heading
+        self.write("docs/b.md", "## [Opis](https://example.org/x) **pasa** _drugiego_: a_b &amp; <b>c</b>  d ##\n")
+        self.assertEqual(self.links("docs/a.md", "b.md#opis-pasa-drugiego-a_b--c-d"), [])
+
+    def test_explicit_id_replaces_the_heading_slug(self):
+        # HOM-753 A1, A2 (case of PR #719)
+        self.write("docs/b.md", "## Wyłączanie listwy { #wylaczanie-listwy }\n\n## Inne {: .x #inne-id }\n")
+        self.assertEqual(
+            self.links("docs/a.md", "b.md#wylaczanie-listwy", "b.md#inne-id", "b.md#wyłączanie-listwy"),
+            ["b.md#wyłączanie-listwy"])
+
+    def test_standalone_attr_list_and_html_id_are_anchors(self):
+        # HOM-753 A1: explicit ids outside headings, as used in docs/
+        self.write("docs/b.md", 'Akapit.\n{ #akapit }\n\n<a id="incydent-2026-11-06"></a>\n')
+        self.assertEqual(self.links("docs/a.md", "b.md#akapit", "b.md#incydent-2026-11-06"), [])
+
+    def test_duplicate_headings_in_docs_get_mkdocs_suffix(self):
+        # HOM-753 A2: MkDocs (Python-Markdown toc) numbers duplicates _1, _2
+        self.write("docs/b.md", "## Test\n## Test\n## Test\n")
+        self.assertEqual(
+            self.links("docs/a.md", "b.md#test", "b.md#test_1", "b.md#test_2", "b.md#test-1", "b.md#test_3"),
+            ["b.md#test-1", "b.md#test_3"])
+
+    def test_duplicate_headings_outside_docs_get_github_suffix(self):
+        # HOM-753 A2: files outside docs/ are rendered by GitHub only (-1, -2; no attr_list)
+        self.write("deploy/x/README.md", "## Test\n## Test\n## Test\n## Z id { #moje }\n")
+        self.assertEqual(
+            self.links("README.md", "deploy/x/README.md#test", "deploy/x/README.md#test-1",
+                       "deploy/x/README.md#test-2", "deploy/x/README.md#z-id--moje-",
+                       "deploy/x/README.md#test_1", "deploy/x/README.md#moje"),
+            ["deploy/x/README.md#test_1", "deploy/x/README.md#moje"])
+
+    def test_link_in_code_block_is_skipped(self):
+        # HOM-753 A2
+        body = "```\n[t](#nie-ma)\n```\n~~~~md\n~~~\n[t](#też-nie)\n~~~~\n`[t](#w-linii)`\n"
+        self.assertEqual(self.links("docs/a.md", body=body), [])
+
+    def test_heading_in_code_block_is_no_anchor(self):
+        # HOM-753 A1
+        self.write("docs/b.md", "````md\n```\n## W bloku\n```\n````\n```bash\n# komentarz\n```\n## Po bloku\n")
+        self.assertEqual(
+            self.links("docs/a.md", "b.md#w-bloku", "b.md#komentarz", "b.md#po-bloku"),
+            ["b.md#w-bloku", "b.md#komentarz"])
+
+    def test_anchor_of_a_non_markdown_target_is_not_checked(self):
+        self.write("deploy/x/run.sh", "echo\n")
+        self.assertEqual(self.links("README.md", "deploy/x/run.sh#L1"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

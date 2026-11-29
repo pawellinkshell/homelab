@@ -33,7 +33,7 @@ Raport obu hostów zawiera działające kontenery LXC (`lxc`). Na ASUS-ie to CT 
 
 ## Instalacja / aktualizacja
 
-Na `pve` po merge'u: `ssh pve-op deploy update-report` (bez przełącznika, według [`manifest.json`](manifest.json); [opis](../../docs/pve-op.md#wdrozenie-z-repo-deploy)). Ręcznie, np. na ASUS-ie:
+Na `pve` po merge'u: `ssh pve-op deploy update-report` (bez przełącznika, według [`manifest.json`](manifest.json); [opis](../../docs/pve-op.md#wdrożenie-z-repo-deploy)). Ręcznie, np. na ASUS-ie:
 
 Z CT 103, przy włączonym dostępie do hosta w claude-gate:
 
