@@ -476,6 +476,21 @@ class ReviewSweep(unittest.TestCase):
         pp.review_sweep(state, prs, self.GREEN, later, reviewed=set(), start=start)
         self.assertEqual(calls[-1], (8, False))
 
+    def test_sweep_counts_timed_out_starts(self):
+        """HOM-728 (review abf05ec2 B1): a start that timed out used START_TIMEOUT of the run, so
+        it counts toward REVIEWS_PER_RUN; the sweep stays inside the unit's TimeoutStartSec."""
+        calls = []
+
+        def start(p, issue):
+            calls.append(p["number"])
+            if p["number"] == 11:
+                raise subprocess.TimeoutExpired("pr-review", pp.START_TIMEOUT)
+            return False, "pr-review timeout"
+        prs, state = [pr(n) for n in (10, 11, 12, 13)], {}
+        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
+        did = pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start)
+        self.assertEqual(len(calls), pp.REVIEWS_PER_RUN, did)
+
     def test_new_head_resets_and_closed_pr_forgotten(self):
         state = {"review": {"9": {"sha": "old", "green": 0, "done": True}, "99": {"sha": "x"}}}
         self.plan(state, [pr(9)], now=NOW)
