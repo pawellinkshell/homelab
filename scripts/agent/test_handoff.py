@@ -501,6 +501,15 @@ class HandoffTest(unittest.TestCase):
             with self.subTest(limit=limit):
                 self.assertEqual(self.run_h("--check", HANDOFF_DAILY_LIMIT=limit).returncode, code)
 
+    def test_on_demand_skips_daily_limit(self):
+        """HOM-774: the owner asked (--on-demand) → no daily limit; --urgent alone still stops at 4."""
+        for _ in range(2):
+            self.assertEqual(self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests").returncode, 0)
+        self.assertEqual(self.run_h("--check", "--urgent").returncode, 4)
+        self.assertEqual(self.run_h("--check", "--on-demand").returncode, 0)
+        r = self.run_h("--on-demand", "--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_bad_input(self):
         self.assertEqual(self.run_h("too short").returncode, 2)
         self.assertEqual(self.run_h("--issue", "rm -rf /", "Continue HOM-82: PR 2 deploy").returncode, 2)
