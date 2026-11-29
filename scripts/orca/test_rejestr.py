@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -142,6 +143,8 @@ class LocalTest(Base):
 
 class FakeServer(http.server.BaseHTTPRequestHandler):
     seen = []
+    slow = None    # HOM-728: dict = a run this slow POST starts; {} = it starts none
+    started = []
 
     def log_message(self, *a):
         pass
@@ -156,7 +159,7 @@ class FakeServer(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         FakeServer.seen.append(("GET", self.path, self.headers.get("Authorization")))
         if self.path == "/orca/api/v1/runs":
-            self._send(200, [RUN])
+            self._send(200, FakeServer.started + [RUN])
         elif self.path == "/orca/api/v1/runs/abc123def456":
             self._send(200, RUN)
         else:
@@ -165,16 +168,21 @@ class FakeServer(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FakeServer.seen.append(("POST", self.path, body))
+        if FakeServer.slow is not None:  # the run starts, the answer comes too late
+            if FakeServer.slow:
+                FakeServer.started.append(dict(FakeServer.slow, task=body.get("task"),
+                                               workflow=body["workflow"]))
+            time.sleep(1)
         self._send(201, {"id": "0123456789ab"})
 
 
 class HttpTest(Base):
     def setUp(self):
         super().setUp()
-        self.srv = http.server.HTTPServer(("127.0.0.1", 0), FakeServer)
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeServer)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.src = ("http", "http://127.0.0.1:%d/orca/api/v1" % self.srv.server_port, "agent", "pw")
-        FakeServer.seen = []
+        FakeServer.seen, FakeServer.slow, FakeServer.started = [], None, []
 
     def tearDown(self):
         self.srv.shutdown()
@@ -195,6 +203,21 @@ class HttpTest(Base):
         self.assertEqual(rejestr.start("higiena", task="scan", src=self.src), "0123456789ab")
         self.assertEqual(FakeServer.seen[-1], ("POST", "/orca/api/v1/runs",
                                                {"workflow": "higiena", "task": "scan"}))
+
+    def test_start_timeout_recovers_the_started_run(self):
+        """HOM-728 (review 2226b67c B1): the POST answer times out, but the server started the
+        run: start() finds it by workflow and task and returns its id instead of failing."""
+        old = (rejestr.TIMEOUT, rejestr.RECOVER_S)
+        rejestr.TIMEOUT, rejestr.RECOVER_S = 0.3, 2
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        FakeServer.slow = {"id": "fedcba987654", "createdAt": now, "status": "running"}
+        try:
+            self.assertEqual(rejestr.start("higiena", task="scan 2", src=self.src), "fedcba987654")
+            FakeServer.slow = {}  # nothing started: the timeout stays an error
+            with self.assertRaisesRegex(rejestr.RejestrError, "timed out"):
+                rejestr.start("higiena", task="scan 3", src=self.src)
+        finally:
+            rejestr.TIMEOUT, rejestr.RECOVER_S = old
 
     def test_start_eval_names_the_head(self):  # HOM-761
         head = "d" * 40
