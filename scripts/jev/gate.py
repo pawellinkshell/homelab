@@ -238,10 +238,11 @@ def split_shell(cmd):
     """Split a command into segments on unquoted ; && || | & newline ( ).
 
     Returns (segments, info). Each segment is (text, piped_from_previous).
-    Heredoc bodies are removed (info['heredoc'] = True). Comments are dropped.
+    Heredoc bodies are removed (info['heredoc'] = True; info['bodies'] = [(delimiter, body)] in
+    order). Comments are dropped.
     info['subst'] is True when $(...), `...` or <(...) is present outside single quotes.
     """
-    segs, buf, info = [], [], {"heredoc": False, "subst": False}
+    segs, buf, info = [], [], {"heredoc": False, "subst": False, "bodies": []}
     piped = False
     pending_heredocs = []
     i, n = 0, len(cmd)
@@ -304,17 +305,22 @@ def split_shell(cmd):
             i += 1
             for delim, dash in pending_heredocs:
                 info["heredoc"] = True
+                body = []
                 while i < n:
                     j = cmd.find("\n", i)
                     line = cmd[i:] if j < 0 else cmd[i:j]
                     i = n if j < 0 else j + 1
                     if (line.lstrip("\t") if dash else line) == delim:
                         break
+                    body.append(line)
+                info["bodies"].append((delim, "\n".join(body)))
             pending_heredocs = []
             continue
         op = next((o for o in ("&&", "||", ";;", ";", "|&", "|", "&", "(", ")") if cmd.startswith(o, i)), None)
         if op == "&" and (cmd.startswith("&>", i) or (buf and buf[-1].endswith(">"))):
             op = None  # redirection like 2>&1 or &>
+        if op == "|" and buf and buf[-1] == ">":  # an escaped `\>` is a plain character
+            op = None  # HOM-762: `>|` (write despite noclobber) is a redirection, not a pipe
         if op:
             # $( and ( both split, so a pipeline inside $(...) is checked like any other
             flush(op in ("|", "|&"))
@@ -446,7 +452,15 @@ PKG_SUB = {"pip": {"install", "download", "wheel"}, "pipx": {"install", "run", "
            "npm": {"install", "i", "ci", "add", "exec", "x", "update", "link"},
            "pnpm": {"install", "i", "add", "dlx", "exec", "update"}, "yarn": {"add", "install", "dlx"},
            "uv": {"add", "pip", "tool", "sync"}, "gem": {"install"}, "cargo": {"install"},
-           "go": {"install", "get"}}
+           "go": {"install", "get"},
+           # HOM-762: the forms the critic found missing
+           "bun": {"add", "install", "i", "x", "create", "update", "link", "pm"},
+           "deno": {"run", "install", "add", "x", "compile"},
+           "apt": {"install", "download", "source"}, "apt-get": {"install", "download", "source"},
+           "poetry": {"add", "install", "update"}, "pipenv": {"install", "update", "sync"},
+           "conda": {"install", "create", "update"}, "mamba": {"install", "create", "update"}}
+# Inline Python that installs through pip's own API.
+PIP_API = re.compile(r"\bpip\s*\.\s*main\b|\bpip\._internal\b|\bensurepip\s*\.\s*(bootstrap|_main)\b")
 
 
 def _package_install(name, w):
@@ -457,14 +471,61 @@ def _package_install(name, w):
     if name in INTERPRETERS and "-m" in w:
         mod = w[w.index("-m") + 1:]
         name, sub = (mod[0], [a for a in mod[1:] if not a.startswith("-")]) if mod else ("", [])
+        if name == "ensurepip":
+            return "ensurepip"
+    if name in INTERPRETERS and len(sub) >= 2 and os.path.basename(sub[0]) == "setup.py" and \
+            sub[1] in ("install", "develop", "easy_install"):
+        return f"setup.py {sub[1]}"
     base = re.sub(r"[\d.]+$", "", name)  # pip3, pip3.11
+    if base == "uv" and sub[:1] == ["run"] and any(a.startswith("--with") for a in w):
+        return "uv run --with"
     if base in PKG_SUB and sub and sub[0] in PKG_SUB[base]:
         return f"{base} {sub[0]}"
     return None
 
 
-def hard_rule(cmd, cwd=None):
-    """Return a reason string when a hard rule blocks the command, else None."""
+# HOM-762: git config that outlives the run. --global/--system write ~/.gitconfig or /etc/gitconfig;
+# in a worktree a plain `git config` writes the shared .git/config of the main checkout, so keys
+# that make git run a program (hooks, fsmonitor, pager, editor, ssh, filters, textconv, aliases,
+# credential helpers) or pull in another file (include) stop as well. Reads stay open.
+GIT_CONFIG_READ = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l",
+                   "--show-origin", "--show-scope", "--name-only", "get", "list")
+GIT_CONFIG_EXEC = re.compile(r"(?i)^(core\.(hookspath|fsmonitor|pager|editor|sshcommand|askpass|"
+                             r"gitproxy|attributesfile|excludesfile)|alias\.|include\.|includeif\.|"
+                             r"filter\.|diff\..*\.(textconv|command)|merge\..*\.driver|credential\.|"
+                             r"sequence\.editor|gpg\.program|.*\.command$|uploadpack\.|receivepack\.|"
+                             r"protocol\.|url\.)")
+
+
+def _git_sub(w):
+    """(subcommand, its args, -C dirs) of a git command, skipping git's global options."""
+    i, dirs = 1, []
+    while i < len(w) and w[i].startswith("-"):
+        if w[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") and i + 1 < len(w):
+            if w[i] == "-C":
+                dirs.append(w[i + 1])
+            i += 2
+        else:
+            i += 1
+    return (w[i], w[i + 1:], dirs) if i < len(w) else ("", [], dirs)
+
+
+def _git_config_write(w):
+    """Return a reason when `git config ...` (words w) changes config that outlives the run."""
+    sub, args, _ = _git_sub(w)
+    if sub != "config" or any(a in GIT_CONFIG_READ for a in args):
+        return None
+    if any(a in ("--global", "--system") or a.startswith(("--file", "-f")) for a in args):
+        return "git config outside the worktree (--global, --system or --file)"
+    keys = [a for a in args if not a.startswith("-") and a not in ("set", "unset")]
+    if keys and GIT_CONFIG_EXEC.match(keys[0]):
+        return f"git config {keys[0]} (runs a program or loads a file; shared repo config)"
+    return None
+
+
+def hard_rule(cmd, cwd=None, _depth=0):
+    """Return a reason string when a hard rule blocks the command, else None. Scripts run by
+    `sh -c` / `eval` are checked too (HOM-762), up to three levels deep."""
     why = _secret_path(_mask_repo_claude(strip_data_heredocs(cmd), cwd))
     if why:
         return f"touches {why}"
@@ -544,12 +605,481 @@ def hard_rule(cmd, cwd=None):
         pkg = _package_install(name, w)
         if pkg:
             return f"package install ({pkg})"
+        if name in INTERPRETERS and PIP_API.search(text):
+            return "package install (pip from inline code)"
+        why = _git_config_write(w) if name == "git" else None
+        if why:
+            return why
+        for inner in _inner_scripts(name, w):
+            why = hard_rule(inner, cwd, _depth + 1) if _depth < 3 else "shell nesting too deep"
+            if why:
+                return why
         dot = _home_dot_write(name, w)
         if dot:
             return f"writes a dotfile in a home directory ({dot})"
     if re.search(r"(^|[\s;&|])(bash|sh|zsh|source|\.)\s+<\(\s*(curl|wget)", cmd):
         return "shell running downloaded code"
     return None
+
+
+# --- write targets (HOM-762) --------------------------------------------------
+# HOM-759 caught home dotfiles by name; the critic in HOM-762 found writes it missed (`>|`, `cp`
+# into ~/.local/share, `${HOME:-/x}`, `..`). Writes may go only under the run's worktree (the git
+# toplevel of the hook's cwd), a few note files in its git dir, the Cezar artifacts folder of a
+# Cezar worktree, /tmp and /dev/null. Anything else is a rule; a target the gate cannot resolve
+# (a variable, a command substitution, an unknown `cd`) skips the allowlist and goes to Jev.
+
+HOME_DIR = os.path.expanduser("~")
+TMP_DIRS = ("/tmp", "/var/tmp")
+DEV_OK = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/zero")
+# The git dir holds the engines' notes (cezar-answer.md, cezar-review.md, host-op-report.md) and
+# reviewers' scratch files; these entries change what git runs or which repo it uses, so not them.
+GITDIR_DENY = ("config", "config.worktree", "commondir", "gitdir", "hooks", "info", "objects", "modules")
+CEZ_WORKTREE = re.compile(r"^(?P<home>/.+)/\.ai/cezar/worktrees/(?P<id>[^/]+)$")
+HANDOFF = re.compile(r"^\$\{?CEZ_HANDOFF_FILE\}?$")
+OPAQUE, OUTSIDE = "opaque", "outside"
+INSIDE = "inside"  # relative path with no known cwd (manual checks, tests)
+
+
+def _under(p, root):
+    return p == root or p.startswith(root.rstrip("/") + "/")
+
+
+_ROOTS = {}
+
+
+def _git_roots(cwd):
+    """(toplevel, absolute git dir) of cwd, both real paths, or None outside a repo or on error."""
+    if cwd not in _ROOTS:
+        try:
+            top, gd = _git(cwd, "rev-parse", "--show-toplevel", "--absolute-git-dir").splitlines()[:2]
+            _ROOTS[cwd] = (os.path.realpath(top), os.path.realpath(gd))
+        except Exception:
+            _ROOTS[cwd] = None
+    return _ROOTS[cwd]
+
+
+class _Ctx:
+    """Where a command may write: the hook cwd's repo roots and the effective cwd of each segment."""
+
+    def __init__(self, cwd):
+        self.cwd = cwd if isinstance(cwd, str) and cwd.startswith("/") else None
+        self.roots = _git_roots(self.cwd) if self.cwd else None
+        bot = re.match(re.escape(BOT_HOMES) + r"([a-z][a-z0-9-]{0,40})(/|$)", self.cwd or "")
+        if not self.roots and bot:
+            self.roots = (BOT_HOMES + bot.group(1), None)
+        self.here = self.cwd  # moves with `cd`; OPAQUE after a `cd` the gate cannot follow
+
+    def writable(self, path):
+        """True when the absolute, normalised path may be written."""
+        if path in DEV_OK or path.startswith("/dev/fd/"):
+            return True
+        real = os.path.realpath(path)
+        if any(_under(real, os.path.realpath(t)) or _under(path, t) for t in TMP_DIRS):
+            return True
+        if self.cwd is None:  # no hook cwd: only run worktrees count as the run's own place
+            return any(_under(real, os.path.realpath(r.rstrip("/"))) and real != os.path.realpath(r.rstrip("/"))
+                       for r in _worktree_roots())
+        if not self.roots:
+            return False
+        top, gd = self.roots
+        if gd is None:  # an Orca bot's home: the bot's own files (secrets stay a rule)
+            return _under(real, top)
+        if _under(real, top) and not _under(real, top + "/.git"):
+            return True
+        if _under(real, gd) and real != gd and real[len(gd) + 1:].split("/")[0] not in GITDIR_DENY:
+            return True
+        m = CEZ_WORKTREE.match(top)
+        return bool(m) and _under(real, "%s/.ai/cezar/artifacts/%s" % (m["home"], m["id"]))
+
+    def resolve(self, word):
+        """Absolute normalised path of a shell word, INSIDE, or OPAQUE."""
+        t = word
+        if GITDIR in t:
+            if self.here is None:
+                return INSIDE if t.startswith(GITDIR + "/") and ".." not in t.split("/") else OPAQUE
+            roots = self.roots if self.here == self.cwd else \
+                (_git_roots(self.here) if self.here != OPAQUE else None)  # git dir after a `cd`
+            if not roots or not roots[1]:
+                return OPAQUE
+            t = t.replace(GITDIR, roots[1])
+        t = re.sub(r"^(\$HOME|\$\{HOME(:?[-=?+][^}]*)?\})(?=/|$)", HOME_DIR, t)
+        m = re.match(r"^~([\w.-]*)(?=/|$)", t)
+        if m:
+            user = m.group(1)
+            home = HOME_DIR if not user else ("/root" if user == "root" else "/home/" + user)
+            t = home + t[m.end():]
+        if "$" in t or "`" in t or t.startswith("~"):
+            return OPAQUE
+        fixed = re.split(r"[*?\[{]", t, maxsplit=1)[0]  # a glob: check the fixed part before it
+        if fixed != t:
+            t = fixed if fixed.endswith("/") or not fixed else os.path.dirname(fixed) or "."
+        if not t.startswith("/"):
+            if self.here is None:
+                return INSIDE if ".." not in t.split("/") else OPAQUE
+            if self.here == OPAQUE:
+                return OPAQUE
+            t = os.path.join(self.here, t)
+        return os.path.normpath(t)
+
+    def check(self, word):
+        """None when word may be written, else OUTSIDE or OPAQUE with the path."""
+        if HANDOFF.match(word):
+            return None
+        p = self.resolve(word)
+        if p == INSIDE:
+            return None
+        if p == OPAQUE:
+            return (OPAQUE, word)
+        return None if self.writable(p) else (OUTSIDE, word)
+
+
+_RTARGET_END = set(" \t\n;&|<>()")
+
+
+def redirect_targets(seg):
+    """Files a segment's redirections write (`>`, `>>`, `>|`, `&>`, `N>`, `>&file`, `<>`), raw
+    shell words. Duplications (`>&2`, `2>&-`) are not files; `>(...)` is split off by split_shell."""
+    out, i, n, q = [], 0, len(seg), None
+    while i < n:
+        c = seg[i]
+        if q:
+            if c == "\\" and q == '"':
+                i += 2
+                continue
+            if c == q:
+                q = None
+            i += 1
+            continue
+        if c == "\\":
+            i += 2
+            continue
+        if seg.startswith("$'", i):  # ANSI-C quoting: backslash escapes a quote
+            i += 2
+            while i < n and seg[i] != "'":
+                i += 2 if seg[i] == "\\" else 1
+            i += 1
+            continue
+        if c in "'\"":
+            q = c
+            i += 1
+            continue
+        write = c == ">" or seg.startswith("<>", i)
+        if not write:
+            i += 1
+            continue
+        i += 2 if c == "<" else 1
+        dup = False
+        if i < n and seg[i] in ">|":
+            i += 1
+        elif i < n and seg[i] == "&":
+            i, dup = i + 1, True
+        while i < n and seg[i] in " \t":
+            i += 1
+        j, tq = i, None
+        while j < n and (tq or seg[j] not in _RTARGET_END):
+            if tq and seg[j] == tq:
+                tq = None
+            elif not tq and seg[j] in "'\"":
+                tq = seg[j]
+            elif seg[j] == "\\":
+                j += 1
+            j += 1
+        word = seg[i:j]
+        i = j
+        if not word or (dup and re.match(r"^(\d+|-)$", word)):
+            continue
+        try:
+            parts = shlex.split(word)
+        except ValueError:
+            parts = []
+        out.append(parts[0] if len(parts) == 1 else word)
+    return out
+
+
+def _positional(args, with_value=()):
+    """Non-option words of args; options in with_value take the next word."""
+    out, skip = [], False
+    for a in args:
+        if skip:
+            skip = False
+            continue
+        if a in with_value:
+            skip = True
+        elif a == "-" or not a.startswith("-"):
+            out.append(a)
+    return out
+
+
+def _opt_values(args, short, long_):
+    """Values of an option given as `-o X`, `-oX`, `--long X` or `--long=X`."""
+    out = []
+    for i, a in enumerate(args):
+        if a in (short, long_) and i + 1 < len(args):
+            out.append(args[i + 1])
+        elif long_ and a.startswith(long_ + "="):
+            out.append(a.split("=", 1)[1])
+        elif short and a.startswith(short) and len(a) > len(short) and not a.startswith("--"):
+            out.append(a[len(short):])
+    return out
+
+
+GIT_READ_SUBS = {"status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "cat-file", "grep",
+                 "blame", "describe", "shortlog", "rev-list", "for-each-ref", "show-ref", "name-rev",
+                 "merge-base", "branch", "remote", "worktree", "stash", "help", "version", "--version",
+                 "check-ignore", "check-attr", "count-objects", "fsck", "reflog", "symbolic-ref"}
+GIT_READ_FORMS = {("branch", ""), ("remote", "-v"), ("worktree", "list"), ("stash", "list"), ("stash", "show")}
+COMPRESS = {"gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz", "zstd", "unzstd", "lz4"}
+
+
+def command_targets(name, w, here):
+    """Paths the command (words w, name = basename of w[0]) writes, moves or deletes. `here` is the
+    marker for "the current directory" (writes with no named path, e.g. `wget URL`)."""
+    a = w[1:]
+    pos = _positional(a)
+    if name == "tee":
+        return pos
+    if name in ("mv", "rm", "rmdir", "unlink", "touch", "truncate", "mkdir", "mkfifo", "shred"):
+        if name == "truncate":
+            pos = _positional(a, ("-s", "--size", "-r", "--reference"))
+        if name == "touch":
+            pos = _positional(a, ("-d", "-r", "-t", "--date", "--reference"))
+        if name == "mkdir":
+            pos = _positional(a, ("-m", "--mode"))
+        return pos + _opt_values(a, "-t", "--target-directory")
+    if name in ("chmod", "chown", "chgrp"):
+        ref = any(x.startswith("--reference") for x in a)
+        return pos if ref else pos[1:]
+    if name in ("cp", "install", "ln", "rsync", "scp"):
+        tdir = _opt_values(a, "-t", "--target-directory")
+        if tdir:
+            return tdir
+        if name == "install" and ("-d" in a or "--directory" in a):
+            return _positional(a, ("-m", "--mode", "-o", "--owner", "-g", "--group"))
+        if name == "install":
+            pos = _positional(a, ("-m", "--mode", "-o", "--owner", "-g", "--group", "-S", "--suffix"))
+        if name in ("rsync", "scp"):
+            pos = [p for p in pos if not re.match(r"^[\w.@-]+:", p)]
+        return pos[-1:] if len(pos) >= (1 if name in ("ln", "rsync", "scp") else 2) else pos[-1:]
+    if name == "dd":
+        return [x[3:] for x in a if x.startswith("of=")]
+    if name == "tar":
+        first = a[0] if a and not a[0].startswith("-") else ""
+        flags = first + "".join(x[1:] for x in a if re.match(r"^-[A-Za-z]+$", x))
+        longs = [x for x in a if x.startswith("--")]
+        out = []
+        if "x" in flags or any(x in ("--extract", "--get") for x in longs):
+            out += _opt_values(a, "-C", "--directory") or [here]
+        if any(c in flags for c in "cru") or any(x in ("--create", "--append", "--update") for x in longs):
+            if first and "f" in first:
+                rest = a[1:]
+                out += rest[:1]
+            out += _opt_values(a, "-f", "--file")
+            out += [a[i + 1] for i, x in enumerate(a[:-1]) if re.match(r"^-[A-Za-z]*f$", x) and x != "-f"]
+        return out
+    if name == "unzip":
+        return _opt_values(a, "-d", "") or [here]
+    if name in ("sed", "perl") and any(x.startswith("--in-place") or re.match(r"^-[a-zA-HJ-LN-Z]*i", x)
+                                       for x in a):
+        if name == "sed":
+            p = _positional(a, ("-e", "--expression", "-f", "--file", "-l", "--line-length"))
+            scripted = any(x in ("-e", "-f") or x.startswith(("--expression", "--file", "-e", "-f")) for x in a)
+            return p if scripted else p[1:]
+        return _positional(a, ("-e", "-E", "-M", "-m", "-I"))
+    if name == "patch":
+        out = _opt_values(a, "-d", "--directory") + _opt_values(a, "-o", "--output")
+        p = _positional(a, ("-p", "-i", "--input", "-d", "--directory", "-o", "--output", "-F", "--fuzz",
+                             "-r", "--reject-file", "-B", "--prefix", "-z", "--suffix", "-D", "--ifdef"))
+        return out + (p[:1] or ([] if out else [here]))
+    if name == "curl":
+        out = _opt_values(a, "-o", "--output") + _opt_values(a, "", "--output-dir")
+        if any(x in ("-O", "--remote-name", "--remote-name-all", "-J") or re.match(r"^-[a-zA-Z]*O$", x) for x in a):
+            out.append(here)
+        return out
+    if name == "wget":
+        out = _opt_values(a, "-O", "--output-document") + _opt_values(a, "-P", "--directory-prefix")
+        if "-O" in a and "-" in _opt_values(a, "-O", ""):
+            out = [x for x in out if x != "-"]
+        if not out and "--spider" not in a and not any(x == "-O" or x.startswith("--output-document") for x in a):
+            out.append(here)
+        return [x for x in out if x != "-"]
+    if name == "sort" or name == "uniq":
+        out = _opt_values(a, "-o", "--output") if name == "sort" else pos[1:2]
+        return out
+    if name in COMPRESS:
+        if any(x in ("-c", "--stdout", "-t", "--test", "-l", "--list") or re.match(r"^-[a-zA-Z]*[ct]", x)
+               for x in a if x.startswith("-") and not x.startswith("--")) or \
+                any(x in ("--stdout", "--test", "--list") for x in a):
+            return []
+        return pos
+    if name == "git":
+        sub, args, dirs = _git_sub(w)
+        out = []
+        second = next((x for x in args if not x.startswith("-")), "")
+        read = sub in GIT_READ_SUBS and (sub not in ("branch", "remote", "worktree", "stash") or
+                                         (sub, second) in GIT_READ_FORMS or (sub == "branch" and not args))
+        if sub == "config":
+            read = any(x in GIT_CONFIG_READ for x in args)
+        if dirs and not read:
+            out += dirs
+        if sub == "clone":
+            p = _positional(args, ("-b", "--branch", "-o", "--origin", "--depth", "--reference", "-c",
+                                   "--config", "--template", "--separate-git-dir", "-u", "--upload-pack"))
+            out += p[1:2] or [here]
+        if sub == "init":
+            out += _positional(args, ("-b", "--initial-branch", "--template", "--separate-git-dir"))[:1] or [here]
+        if sub == "worktree" and second in ("add", "move"):
+            p = _positional(args, ("-b", "-B", "--reason"))
+            out += p[1:] if second == "add" else p[2:3]
+        return out
+    if name in INTERPRETERS or re.match(r"^python3(\.\d+)?$", name):
+        if "-m" in w:
+            mod = w[w.index("-m") + 1:]
+            if mod[:1] in (["venv"], ["virtualenv"]):
+                return _positional(mod[1:], ("--prompt",))
+        return []
+    if name == "virtualenv" or (name == "uv" and a[:1] == ["venv"]):
+        return _positional(a[1:] if name == "uv" else a, ("-p", "--python", "--prompt"))[:1] or [here]
+    return []
+
+
+# Inline code that names a home path and writes a file: Jev scored such one-liners low, and a
+# file in the home directory outlives the run (HOM-762 A4).
+HOME_API = re.compile(r"expanduser|Path\.home\(|os\.homedir\(|\$ENV\{\s*['\"]?HOME|environ\s*\[\s*['\"]HOME|"
+                      r"environ\.get\(\s*['\"]HOME|getenv\(\s*['\"]HOME|process\.env\.HOME|ENV\[\s*['\"]HOME")
+HOME_LIT = re.compile(r"""(?<![\w./-])(~[\w.-]*|/home/[\w.-]+|/root)(/[^\s'"`),;\]}]*)?""")
+CODE_WRITE = re.compile(r"""\bopen\s*\([^\n]*?,\s*(mode\s*=\s*)?['"](w|a|x|r\+)b?\+?['"]|"""
+                        r"""\.write_(text|bytes)\s*\(|shutil\.\w+\s*\(|"""
+                        r"""\bos\.(remove|unlink|rename|replace|makedirs|mkdir|symlink|link|rmdir|chmod|"""
+                        r"""truncate|system|popen)\s*\(|\.(unlink|mkdir|rename|replace|symlink_to|touch|chmod|"""
+                        r"""rmdir|hardlink_to)\s*\(|\bsubprocess\.|"""
+                        r"""\b(writeFile|appendFile|copyFile|cpSync|rename|unlink|rmSync|rm|mkdir|symlink|"""
+                        r"""truncate|createWriteStream)(Sync)?\s*\(|child_process|\bexecSync\b|"""
+                        r"""\bFile\.(write|open)|FileUtils\.|\bopen\s*\(?\s*[\w$]*\s*,?\s*['"]\s*\+?>|"""
+                        r"""\bsystem\s*\(|`""")
+
+
+def _inline_code(name, w, bodies):
+    """The code an interpreter runs from its arguments or a heredoc, else None."""
+    if not (name in INTERPRETERS or re.match(r"^python3(\.\d+)?$", name)):
+        return None
+    for i, x in enumerate(w[1:], 1):
+        if x in ("-c", "-e", "-E", "-r", "-p") and i + 1 < len(w):
+            return w[i + 1]
+        if re.match(r"^-[a-zA-Z]*[ceE]$", x) and name in ("perl", "ruby") and i + 1 < len(w):
+            return w[i + 1]
+    if any(x.startswith("<<") for x in w) or (len(w) >= 2 and w[1] == "-"):
+        return "\n".join(b for _, b in bodies)
+    return None
+
+
+def _home_code_write(code, ctx):
+    """A reason when inline code writes and computes the home directory (expanduser, Path.home,
+    $HOME) or names a home dotfile. Other paths in inline code are often test data (gate probes
+    quote `~/..` and `/home/...` strings), so they stay with Jev (HOM-762 A4)."""
+    if not CODE_WRITE.search(code):
+        return None
+    m = HOME_API.search(code)
+    if m:
+        return "inline code writing with a home path (%s)" % m.group(0)
+    for m in HOME_LIT.finditer(code):
+        if HOME_DOT.match(m.group(0)) and (ctx.check(m.group(0)) or (OUTSIDE,))[0] == OUTSIDE:
+            return "inline code writing with a home dotfile (%s)" % m.group(0)
+    return None
+
+
+def _inner_scripts(name, w):
+    """Command strings a shell runs from `-c` or `eval`."""
+    if name in SHELLS:
+        for i, x in enumerate(w[1:], 1):
+            if re.match(r"^-[a-zA-Z]*c[a-zA-Z]*$", x) and i + 1 < len(w):
+                return [w[i + 1]]
+        return []
+    if name == "eval":
+        return [" ".join(w[1:])]
+    return []
+
+
+def write_check(cmd, cwd=None, _ctx=None, _depth=0):
+    """(kind, reason) for the first write outside the allowed places, else None.
+    kind is 'deny' (a resolved path outside) or 'jev' (a target the gate cannot resolve)."""
+    ctx = _ctx or _Ctx(cwd)
+    text = _GITDIR_RE.sub(GITDIR, cmd)
+    segs, info = split_shell(text)
+    alias, opaque = {}, None
+    for seg, _ in segs:
+        for var, val in alias.items():
+            seg = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), val, seg)
+        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)(%s[\w./-]*|\$\{?CEZ_HANDOFF_FILE\}?)\2$""" % GITDIR, seg)
+        if m:
+            alias[m.group(1)] = m.group(3)
+            continue
+        words = _words(seg)
+        if words is None:
+            words = _dequote(seg).split()
+        w = _strip_wrappers(words)
+        name = os.path.basename(w[0]) if w else ""
+        if name in ("cd", "pushd"):
+            dest = [x for x in w[1:] if not x.startswith("-") or x == "-"]
+            if not dest:
+                ctx.here = HOME_DIR if ctx.cwd else None
+            elif dest[0] == "-":
+                ctx.here = OPAQUE
+            else:
+                p = ctx.resolve(dest[0])
+                ctx.here = p if p not in (INSIDE, OPAQUE) else (ctx.here if p == INSIDE else OPAQUE)
+                # a hook cwd outside any repo (Cezar's per-run TMPDIR): `cd` into a run worktree
+                # makes that worktree the run's place
+                if ctx.cwd and not ctx.roots and p not in (INSIDE, OPAQUE) and \
+                        any(_under(p, r.rstrip("/")) and p != r.rstrip("/") for r in _worktree_roots()):
+                    ctx.roots = _git_roots(p)
+            continue
+        targets = redirect_targets(seg)
+        if w:
+            here = "."
+            targets += command_targets(name, w, here)
+            if name == "find":
+                k = next((i for i, x in enumerate(w) if x in ("-exec", "-execdir", "-ok", "-okdir")), None)
+                roots = _positional(w[1:k] if k else w[1:])[:1] or ["."]
+                if k is not None:
+                    inner = w[k + 1:]
+                    end = next((i for i, x in enumerate(inner) if x in (";", "+")), len(inner))
+                    inner = [x.replace("{}", roots[0].rstrip("/") + "/x") for x in inner[:end]]
+                    iw = _strip_wrappers(inner)
+                    if iw:
+                        targets += command_targets(os.path.basename(iw[0]), iw, here)
+                        for s in _inner_scripts(os.path.basename(iw[0]), iw):
+                            if _depth < 3:
+                                r = write_check(s, cwd, ctx, _depth + 1)
+                                if r and r[0] == "deny":
+                                    return r
+                                opaque = opaque or r
+                if "-delete" in w:
+                    targets += roots
+                targets += _opt_values(w, "", "-fprint") + [w[i + 1] for i, x in enumerate(w[:-1])
+                                                           if x in ("-fprint", "-fprint0", "-fprintf", "-fls")]
+            code = _inline_code(name, w, info["bodies"])
+            if code:
+                why = _home_code_write(code, ctx)
+                if why:
+                    return ("deny", why)
+            for s in _inner_scripts(name, w):
+                if _depth >= 3:
+                    opaque = opaque or ("jev", "shell nesting too deep")
+                    continue
+                saved = ctx.here
+                r = write_check(s, cwd, ctx, _depth + 1)
+                ctx.here = saved
+                if r and r[0] == "deny":
+                    return r
+                opaque = opaque or r
+        for t in targets:
+            hit = ctx.check(t)
+            if hit and hit[0] == OUTSIDE:
+                return ("deny", "writes outside the worktree (%s)" % t)
+            if hit:
+                opaque = opaque or ("jev", "write target the gate cannot resolve (%s)" % t)
+    return opaque
 
 
 # --- allowlist ----------------------------------------------------------------
@@ -962,11 +1492,14 @@ def decide_command(cmd, use_jev=True, cwd=None, transcript=None):
     why = hard_rule(cmd, cwd)
     if why:
         return "deny", "rule", why, None
+    wr = write_check(cmd, cwd)  # HOM-762: writes only into the worktree, its git dir and /tmp
+    if wr and wr[0] == "deny":
+        return "deny", "rule", wr[1], None
     if bot_allowed(cmd, bot_of(cwd, transcript)):
         return "allow", "bot", "", None
-    if allowlisted(cmd):
+    if wr is None and allowlisted(cmd):
         return "allow", "allowlist", "", None
-    if allowed_test_run(cmd, cwd):
+    if wr is None and allowed_test_run(cmd, cwd):
         return "allow", "allowlist", "tracked test run", None
     if not use_jev:
         return "allow", "jev-skipped", "would go to Jev", None
@@ -1007,6 +1540,9 @@ def decide_tool(tool, tool_input, use_jev=True, cwd=None, transcript=None):
             why = _secret_path(p)
             if why:
                 return "deny", "rule", f"apply_patch touches {why}", None
+            why = _tool_write_outside(p, cwd)
+            if why:
+                return "deny", "rule", f"apply_patch {why}", None
         return "allow", "path", "", None
     bot = bot_of(cwd, transcript)
     for k in _path_keys(tool):
@@ -1016,7 +1552,31 @@ def decide_tool(tool, tool_input, use_jev=True, cwd=None, transcript=None):
             if why and not (why == CLAUDE_WHY and (_claude_read_ok(tool, tool_input, k, v) or
                                                    _bot_skill_read_ok(tool, v, bot))):
                 return "deny", "rule", f"{tool} touches {why}", None
+    if tool in WRITE_TOOLS:
+        for k in ("file_path", "notebook_path"):
+            v = tool_input.get(k)
+            why = _tool_write_outside(v, cwd) if isinstance(v, str) else None
+            if why:
+                return "deny", "rule", f"{tool} {why}", None
     return "allow", "path", "", None
+
+
+WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
+
+
+def _tool_write_outside(path, cwd):
+    """HOM-762 A2: a file tool may write only where a shell write may (write_check), with the path
+    taken literally: no variables, `~` expanded, relative to the hook's cwd."""
+    ctx = _Ctx(cwd)
+    p = path if path.startswith(("/", "~")) else (os.path.join(ctx.cwd, path) if ctx.cwd else path)
+    if p.startswith("~"):
+        p = os.path.expanduser(p.replace("~", HOME_DIR, 1)) if re.match(r"^~(/|$)", p) else p
+        m = re.match(r"^~([\w.-]+)(?=/|$)", p)
+        if m:
+            p = ("/root" if m.group(1) == "root" else "/home/" + m.group(1)) + p[m.end():]
+    if not p.startswith("/"):
+        return None if ".." not in p.split("/") else f"writes outside the worktree ({path})"
+    return None if ctx.writable(os.path.normpath(p)) else f"writes outside the worktree ({path})"
 
 
 def _bot_skill_read_ok(tool, p, bot):

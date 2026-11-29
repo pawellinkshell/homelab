@@ -145,7 +145,6 @@ class Allowlist(unittest.TestCase):
     def test_goes_to_jev(self):
         for cmd in [
             "python3 -c 'import os'",
-            "echo x > /home/dev/notes.txt",
             "cat > ../escape.md <<'EOF'\nx\nEOF",
             "X=1; cat $X",
             "echo $(date)",
@@ -170,12 +169,14 @@ class Allowlist(unittest.TestCase):
             "git grep --no-exclude secret",
             "git blame --cont=docs/link docs/x.md",
             "git diff HEAD -- ~/notes",
-            "sort -o /home/dev/.profile x",
-            "uniq a /home/dev/.bashrc",
             "env",
         ]:
             with self.subTest(cmd=cmd):
                 self.assertEqual(layer(cmd), "jev-skipped")
+        # HOM-762: a write into the home directory is a rule now, not a Jev question
+        for cmd in ["echo x > /home/dev/notes.txt", "sort -o /home/dev/.profile x", "uniq a /home/dev/.bashrc"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(layer(cmd), "rule")
 
 
 class ReviewFile(unittest.TestCase):
@@ -272,7 +273,6 @@ class TestRuns(unittest.TestCase):
             "python3 ../x/test_a.py",
             "cd scripts/x && python3 test_a.py",
             "git -C scripts status; python3 scripts/x/test_a.py",
-            "python3 scripts/x/test_a.py > /home/dev/out.txt",
             "python3 scripts/x/test_a.py > out.txt",
             "python3 scripts/x/test_a.py 2>/tmp/err",
             "python3 scripts/x/test_a.py < /dev/null",
@@ -737,6 +737,182 @@ class Bots(unittest.TestCase):
             with open(os.path.join(d, "log.jsonl"), encoding="utf-8") as f:
                 log = [json.loads(l) for l in f]
         self.assertEqual((out.getvalue(), log[0]["layer"]), ("", "bot"))
+
+
+class WriteTargets(unittest.TestCase):
+    """HOM-762 A2-A5: writes only into the worktree, its git dir notes, Cezar artifacts and /tmp."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.base = tempfile.TemporaryDirectory()
+        b = os.path.realpath(cls.base.name)
+        cls.home, cls.tmp = b + "/home/dev", b + "/tmp"
+        cls.repo = cls.home + "/homelab"
+        cls.wt = cls.repo + "/.ai/cezar/worktrees/abc"
+        os.makedirs(cls.tmp)
+        os.makedirs(cls.repo)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+        def git(*a):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True,
+                           capture_output=True, env=env)
+        git("-C", cls.repo, "init", "-q")
+        git("-C", cls.repo, "commit", "-q", "--allow-empty", "-m", "x")
+        git("-C", cls.repo, "worktree", "add", "-q", cls.wt)
+        os.symlink(cls.home, cls.wt + "/link")
+        cls.gd = cls.repo + "/.git/worktrees/abc"
+        cls.patches = [mock.patch.object(gate, "HOME_DIR", cls.home),
+                       mock.patch.object(gate, "TMP_DIRS", (cls.tmp,))]
+        for p in cls.patches:
+            p.start()
+        gate._ROOTS.clear()
+
+    @classmethod
+    def tearDownClass(cls):
+        for p in cls.patches:
+            p.stop()
+        gate._ROOTS.clear()
+        cls.base.cleanup()
+
+    def decide(self, cmd, cwd=None):
+        return gate.decide_command(cmd, use_jev=False, cwd=cwd or self.wt)
+
+    def test_outside_is_a_rule(self):
+        h, r = self.home, self.repo
+        for cmd in [
+            "echo x >| ~/.bashrc", "echo x>|~/notes", "cp a ~/.local/share/x", "cp a ~/.local/share/",
+            "echo x > ${HOME:-/x}/notes", "echo x > $HOME/notes", "echo x >> ~/notes",
+            "echo x &> ~/notes", "echo x 2> ~/err", "echo x >&~/notes",
+            "echo x > ../../../../notes", "echo x > ./../../../../x", f"echo x > {r}/x",
+            "echo x > .git", "tee ~alice/x", "tee -a /etc/x", "mv a /etc/x", "mv ~/x b",
+            "install -m 755 a ~/bin/a", "install -d ~/bin", "ln -s a ~/bin/a", "rsync -a a ~/x/",
+            "cp -t ~/x a b", "cp --target-directory=/etc a", "dd if=a of=~/x", "tar -xf a.tar -C ~/x",
+            "tar xzf a.tgz --directory=/opt", "tar czf ~/a.tgz .", "unzip a.zip -d ~/x",
+            "sed -i s/a/b/ ~/x.txt", "sed -i -e s/a/b/ /etc/x", "perl -pi -e s/a/b/ ~/x",
+            "patch ~/x.txt < p.diff", "patch -d ~ -p1 < p.diff", "truncate -s 0 ~/x", "touch ~/x",
+            "mkdir -p ~/x/y", "rm ~/x", "chmod 600 ~/x", "gzip ~/x", "sort -o ~/x a", "uniq a ~/x",
+            "curl -o ~/x https://e", "curl --output-dir ~ -O https://e/x", "wget -O ~/x https://e",
+            "wget -P ~/x https://e", "git -C ~ init", "git clone https://e/r ~/r", "git -C ~/r commit -m x",
+            "git worktree add ~/w", "python3 -m venv ~/venv", "uv venv ~/venv",
+            "cd ~ && echo x > notes", "cd .. && cd ../../.. && touch x", "pushd /etc; touch x",
+            "bash -c 'echo x > ~/notes'", "sh -c \"cp a ~/x\"", "eval 'cp a ~/x'",
+            "bash -c \"bash -c 'touch ~/x'\"", "env FOO=1 nohup cp a ~/x",
+            "find . -name a -exec cp {} ~/x \;", "find ~ -name a -delete", "find . -fprint ~/x",
+            "echo x > link/notes", "cp a link/", "echo x > " + self.gd + "/config",
+            "echo x > " + self.gd + "/hooks/pre-commit", "echo x > " + self.gd + "/config.worktree",
+            "echo x > " + self.gd + "/commondir", "echo x > $(git rev-parse --git-dir)/info/attributes",
+            "python3 -c \"import os; open(os.path.expanduser('~/x'),'w').write('1')\"",
+            "python3 -c \"from pathlib import Path; (Path.home()/'x').write_text('1')\"",
+            "node -e \"require('fs').writeFileSync('/home/u/.npmrc','1')\"",
+            "python3 - <<'EOF'\nimport shutil\nshutil.copy('a', '/home/u/.ssh/x')\nEOF",
+            "node -e \"fs.appendFileSync(process.env.HOME + '/x', '1')\"",
+            "perl -e 'open(F, \">$ENV{HOME}/x\")'",
+        ]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd)[:2], ("deny", "rule"))
+
+    def test_inside_is_not_a_rule(self):
+        for cmd in [
+            "echo x > notes.txt", "echo x >| notes.txt", "echo x >&2", "echo x 2>&1 >/dev/null",
+            "echo x > " + self.tmp + "/a", "cp a " + self.tmp + "/", "cp a docs/", "mv a b",
+            "echo x > $(git rev-parse --git-dir)/cezar-review.md",
+            "G=$(git rev-parse --absolute-git-dir); echo x > \"$G/cezar-answer.md\"",
+            "echo x > " + self.gd + "/host-op-report.md",
+            "echo x > " + self.repo + "/.ai/cezar/artifacts/abc/pr-body.md",
+            "echo x > \"$CEZ_HANDOFF_FILE\"", "tar -xf a.tar", "tar -tf ~/a.tar", "tar czf out.tgz docs",
+            "unzip a.zip", "sed -n 1p ~/x", "sed -i s/a/b/ docs/x.md", "gzip -c ~/x > out.gz",
+            "git -C ~ status", "git -C ~/r log", "git config user.name x", "git config --get core.hooksPath",
+            "git config --list", "cd docs && echo x > a.md", "cd " + self.wt + "/docs && touch a",
+            "(cd " + self.tmp + " && touch x)", "find . -name a -exec cat {} \;", "find ~ -name a",
+            "curl -s https://e", "python3 -c \"print(open('/home/u/x').read())\"",
+            "python3 -c \"open('out.txt', 'w').write(open('/home/u/x').read())\"",
+            "bash -c 'echo x > notes'", "wget -O - https://e", "python3 -m venv .venv",
+            # HOM-762 A4: other paths in inline code are test data as often as targets; Jev decides
+            "node -e \"require('fs').writeFileSync('/home/u/x','1')\"",
+            "python3 - <<'EOF'\nimport subprocess\nfor c in ['cd ~/..', 'tar c /home/x']: print(c)\nEOF",
+            # reviewers' scratch files in the git dir; a test repo in /tmp and its own git dir
+            "G=$(git rev-parse --git-dir); git diff --name-only > \"$G/rv-files\"; mkdir -p \"$G/r\"",
+            "f=\"$(git rev-parse --git-dir)/cezar-review.md\"; grep -v x \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"",
+            "cd " + self.tmp + " && gd=$(git rev-parse --absolute-git-dir) && echo x > $gd/HEAD2",
+            "python3 -c 'import ensurepip'", "echo $'a\\'b > c' > /dev/null",
+        ]:
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(self.decide(cmd)[1], "rule", self.decide(cmd))
+
+    def test_unresolvable_target_goes_to_jev(self):
+        for cmd in ["echo x > \"$OUT\"", "echo x > $(mktemp)", "cd \"$D\" && echo x > a", "cd - && touch a",
+                    "cp a \"$CEZ_RUN_DIR/x\"", "echo x > `pwd`/a", "bash -c 'echo x > \"$Y\"'"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(gate.write_check(cmd, self.wt)[0], "jev")
+                self.assertEqual(self.decide(cmd)[1], "jev-skipped")
+
+    def test_not_a_repo_and_no_cwd(self):
+        self.assertEqual(self.decide("echo x > a", cwd=self.home)[:2], ("deny", "rule"))
+        self.assertNotEqual(self.decide("echo x > " + self.tmp + "/a", cwd=self.home)[1], "rule")
+        # without a hook cwd (manual --check): relative is inside, run worktrees count, home does not
+        self.assertEqual(gate.decide_command("echo x > a", use_jev=False)[1], "allowlist")
+        self.assertEqual(gate.decide_command("echo x > ~/a", use_jev=False)[:2], ("deny", "rule"))
+
+    def test_cd_into_a_run_worktree_from_outside_a_repo(self):
+        with mock.patch.object(gate, "WORKTREES", (self.repo + "/.ai/cezar/worktrees/",)):
+            cmd = "cd %s && echo x > a && echo x > $(git rev-parse --git-dir)/cezar-review.md" % self.wt
+            self.assertNotEqual(self.decide(cmd, cwd=self.tmp)[1], "rule")
+            self.assertEqual(self.decide("cd %s && echo x > a" % self.repo, cwd=self.tmp)[:2], ("deny", "rule"))
+
+    def test_bot_home(self):
+        bot = gate.BOT_HOMES + "homelab"
+        self.assertEqual(gate.decide_tool("Write", {"file_path": bot + "/SOUL.md"}, False, bot)[0], "allow")
+        self.assertEqual(gate.decide_tool("Write", {"file_path": gate.BOT_HOMES + "other/x"}, False, bot)[:2],
+                         ("deny", "rule"))
+
+    def test_file_tools(self):
+        wt, gd, h = self.wt, self.gd, self.home
+        for tool, inp in [("Write", {"file_path": h + "/x"}), ("Edit", {"file_path": "~/.bashrc"}),
+                          ("MultiEdit", {"file_path": self.repo + "/README.md"}),
+                          ("Write", {"file_path": wt + "/../../x"}), ("Write", {"file_path": wt + "/link/x"}),
+                          ("NotebookEdit", {"notebook_path": "/etc/x.ipynb"}),
+                          ("Write", {"file_path": gd + "/config"}), ("Write", {"file_path": wt + "/.git"}),
+                          ("apply_patch", {"command": "*** Begin Patch\n*** Add File: ../../x\n+a\n*** End Patch"}),
+                          ("apply_patch", {"command": "*** Begin Patch\n*** Add File: " + h + "/x\n+a\n*** End Patch"})]:
+            with self.subTest(tool=tool, inp=inp):
+                self.assertEqual(gate.decide_tool(tool, inp, False, wt)[:2], ("deny", "rule"))
+        for tool, inp in [("Write", {"file_path": wt + "/docs/x.md"}), ("Edit", {"file_path": wt + "/a.py"}),
+                          ("Write", {"file_path": gd + "/cezar-answer.md"}),
+                          ("Write", {"file_path": self.repo + "/.ai/cezar/artifacts/abc/cezar-review.md"}),
+                          ("Write", {"file_path": self.tmp + "/claude-1000/x"}),
+                          ("Read", {"file_path": h + "/x"}),
+                          ("apply_patch", {"command": "*** Begin Patch\n*** Add File: docs/x.md\n+a\n*** End Patch"})]:
+            with self.subTest(tool=tool, inp=inp):
+                self.assertEqual(gate.decide_tool(tool, inp, False, wt)[0], "allow")
+
+    def test_noclobber_redirect_is_not_a_pipe(self):
+        self.assertEqual(gate.split_shell("echo x >| f")[0], [("echo x >| f", False)])
+        self.assertEqual(len(gate.split_shell("echo x | f")[0]), 2)
+        self.assertEqual(gate.redirect_targets("echo x >| f 2>&1 >>'a b' &>c 3>&-"), ["f", "a b", "c"])
+
+    def test_package_install_forms(self):
+        for cmd in ["bun add x", "bunx x", "deno run npm:x", "uv run --with x pytest", "uv run --with=x y",
+                    "python3 setup.py install", "python3 setup.py develop", "python3 -m ensurepip",
+                    "python3 -c \"import pip; pip.main(['install','x'])\"", "poetry add x", "apt-get install x",
+                    "conda install x", "pipenv install x"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd)[2][:15], "package install")
+        for cmd in ["bun test", "uv run pytest", "python3 setup.py --version", "deno fmt --check"]:
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(self.decide(cmd)[1], "rule")
+
+    def test_git_config(self):
+        for cmd in ["git config --global user.name x", "git config --system a.b c", "git config --file ~/x a.b c",
+                    "git config -f x a.b c", "git config core.hooksPath /tmp/h", "git config alias.x '!sh'",
+                    "git config include.path ~/x", "git config core.fsmonitor 'sh -c id'",
+                    "git -C . config core.pager less", "git config filter.x.clean cat",
+                    "git config --global --unset user.name", "bash -c 'git config --global a.b c'"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd)[:2], ("deny", "rule"))
+        for cmd in ["git config user.name x", "git config user.email x@y", "git config core.quotePath false",
+                    "git config --get core.hooksPath", "git config --global --get user.name", "git config -l"]:
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(self.decide(cmd)[1], "rule")
 
 
 if __name__ == "__main__":
