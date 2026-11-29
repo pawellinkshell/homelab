@@ -229,6 +229,26 @@ class DeltaMatchesDiff(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertIn("front-matter key governance", out[0])
 
+    BASE = "---\ntitle: X\nsources:\n  - a\n  - b\ntype: t\n---\n\n# X\n- fakt\n"
+
+    def run_base(self, delta, diff):
+        body = BODY_OK + "\n## Delta karty\n" + delta
+        return kd.findings(ISSUE, [body], [self.CARD], diff=diff, cards={self.CARD: self.BASE})
+
+    def test_multiline_front_matter_value(self):
+        # Review B round 2 B5: an item of a multi-line key (sources) changes that key.
+        changed = diff_of(self.CARD, ["  - b"], ["  - c"], start=5)
+        out = self.run_base("- `.ai/okf/pr-review.md`: Zmienione: opis\n", changed)
+        self.assertEqual(out, ["E: card delta for .ai/okf/pr-review.md does not name the changed "
+                               "front-matter key sources under „Zmienione”"])
+        inserted = diff_of(self.CARD, [], ["  - d"], start=5)
+        self.assertEqual(len(self.run_base("- `.ai/okf/pr-review.md`: Zmienione: opis\n", inserted)), 1)
+        self.assertEqual(self.run_base("- `.ai/okf/pr-review.md`: Zmienione: `sources` + c\n", changed), [])
+
+    def test_body_line_is_not_front_matter(self):
+        diff = diff_of(self.CARD, ["- fakt"], ["- fakt 2"], start=10)
+        self.assertEqual(self.run_base("- `.ai/okf/pr-review.md`: Zmienione: fakt 2\n", diff), [])
+
     def test_key_under_usuniete_is_not_under_zmienione(self):
         # Review B B5: only the „Zmienione” part of the entry names changed keys.
         diff = diff_of(self.CARD, ["docs: [a]"], ["docs: [b]"])
@@ -275,6 +295,12 @@ class DeployStep(unittest.TestCase):
         out = self.check(body, ["deploy/claude-usage/x.py"])
         self.assertEqual(out, ["E: deploy step missing: PR changes component claude-usage but the body "
                                "names no `deploy claude-usage` with a smoke test"])
+
+    def test_component_named_smoke_needs_its_own_smoke_test(self):
+        # Review B round 2 B5: `deploy smoke` alone is the command, not also its smoke test.
+        self.assertEqual(len(self.check("\n`ssh pve-op deploy smoke`\n", ["deploy/smoke/x.sh"])), 1)
+        self.assertEqual(self.check("\n`ssh pve-op deploy smoke`, potem `curl -sf http://x/`\n",
+                                    ["deploy/smoke/x.sh"]), [])
 
     def test_deploy_without_smoke(self):
         out = self.check("\n`ssh pve-op app-deploy paperless`\n", ["deploy/paperless/a.py"])
