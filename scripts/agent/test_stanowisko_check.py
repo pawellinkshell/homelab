@@ -20,11 +20,11 @@ SHARED_REL = "deploy/claude-code/managed-settings.d/10-wspolne.json"
 SHARED_ETC = "claude-code/managed-settings.d/10-wspolne.json"
 PLUGINS = ("playground@claude-plugins-official", "pyright-lsp@claude-plugins-official")
 CT104_TOOLS = ("claude", "git", "node")
-NODE_UPDATE = "NODE_MAJOR=22   # line\nOKF_VERSION=v0.9.0\n"
+NODE_UPDATE = "NODE_MAJOR=22   # line\nOKF_VERSION=v0.9.0\nGH_VERSION=v2.103.3\n"
 
 TOOLS = {
     "claude": "2.1.332 (Claude Code)", "codex": "codex-cli 0.172.0", "git": "git version 2.47.3",
-    "gh": "gh version 2.46.0", "rg": "ripgrep 14.1.1", "python3": "Python 3.13.5", "jq": "jq-1.7",
+    "gh": "gh version 2.103.3 (2026-10-26)", "rg": "ripgrep 14.1.1", "python3": "Python 3.13.5", "jq": "jq-1.7",
     "okf": "okf version v0.9.0 (OKF v0.3 specification)", "node": "v22.23.5", "npm": "10.9.9",
     "pyright": "pyright 1.1.414",
 }
@@ -40,6 +40,15 @@ ALIASES = {
 }
 
 
+# HOM-757: the laptop's own alias; the fake `ssh -T` below plays the gate in CT 103
+ALIASES_WSL = {"ct103": ("192.168.51.15", "claude", "id_ed25519_ct103")}
+GATE = {
+    "ok": "printf '\\036zdalnie start\\n' >&2; echo pong; printf '\\036zdalnie koniec 0\\n' >&2; exit 0",
+    "down": "echo 'ssh: connect to host 192.168.51.15 port 22: Connection timed out' >&2; exit 255",
+    "refused": "printf '\\036zdalnie odmowa nieznana wersja\\n' >&2; exit 2",
+}
+
+
 class Workstation:
     """A workstation that matches the reference; tests break one thing at a time."""
 
@@ -52,7 +61,8 @@ class Workstation:
         for d in (self.home / ".ssh", self.home / ".local/bin", self.home / ".codex",
                   self.etc / "claude-code", self.etc / "codex/hooks", self.bin):
             d.mkdir(parents=True)
-        self.aliases = dict(ALIASES)
+        self.aliases = dict(ALIASES, **(ALIASES_WSL if role == "wsl" else {}))
+        self.gate = "ok"
         self.write(self.repo / "deploy/claude-code/managed-settings.json", MANAGED)
         self.write(self.repo / "deploy/codex/requirements.toml", REQUIREMENTS)
         self.write(self.repo / "deploy/codex/ssh-straznik.py", GUARD)
@@ -70,7 +80,8 @@ class Workstation:
         for name, version in TOOLS.items():
             self.tool(name, version)
         self.tool("okf", TOOLS["okf"], self.home / ".local/bin")
-        for _, _, key in ALIASES.values():
+        self.tool("gh", TOOLS["gh"], self.home / ".local/bin")
+        for _, _, key in self.aliases.values():
             self.write(self.home / ".ssh" / key, "key\n")
         if role == "wsl":
             self.write(self.etc / "codex/requirements.toml", REQUIREMENTS)
@@ -87,6 +98,7 @@ class Workstation:
                 (self.bin / name).unlink()
             self.tool("node", "v24.1.0")
             (self.home / ".local/bin/okf").unlink()
+            (self.home / ".local/bin/gh").unlink()
             for _, _, key in ALIASES.values():
                 (self.home / ".ssh" / key).unlink(missing_ok=True)
             self.aliases = {}
@@ -116,9 +128,10 @@ class Workstation:
             "  %s) printf 'hostname %s\\nuser %s\\nidentityfile ~/.ssh/%s\\n';;\n" % ((a,) + v)
             for a, v in self.aliases.items())
         path = self.bin / "ssh"
-        self.write(path, '#!/bin/sh\n[ "$1" = -G ] || exit 99\ncase "$2" in\n%s'
+        gate = GATE[self.gate] if self.role == "wsl" else "exit 98"  # only the laptop connects
+        self.write(path, '#!/bin/sh\n[ "$1" = -T ] && { %s; }\n[ "$1" = -G ] || exit 99\ncase "$2" in\n%s'
                    "  *) printf 'hostname %%s\\nuser pawel\\nidentityfile ~/.ssh/id_rsa\\n' \"$2\";;\n"
-                   "esac\n" % cases)
+                   "esac\n" % (gate, cases))
         path.chmod(0o755)
 
     def run(self, *args):
@@ -226,8 +239,39 @@ class StanowiskoCheckTest(unittest.TestCase):
 
     def test_other_version_of_unpinned_tool_is_not_a_difference(self):
         w = self.station()
-        w.tool("gh", "gh version 1.0.0")
+        w.tool("jq", "jq-1.0")
         self.assertEqual(w.run().returncode, 0)
+
+    def test_laptop_without_a_working_connection_to_ct103_is_named(self):
+        # HOM-757 A6
+        for gate, needle in (("down", "Remote Control"), ("refused", "nieznana wersja")):
+            with self.subTest(gate=gate):
+                w = self.station()
+                w.gate = gate
+                self.assert_difference(w, "ct103", needle)
+        w = self.station()
+        del w.aliases["ct103"]
+        self.assert_difference(w, "ssh ct103")
+        w = self.station()
+        (w.home / ".ssh/id_ed25519_ct103").unlink()
+        self.assert_difference(w, "ssh ct103", "id_ed25519_ct103")
+        w = self.station()
+        w.gate = "down"
+        r = w.run("--quiet")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ct103", json.loads(r.stdout)["systemMessage"])
+
+    def test_gh_in_local_bin_is_required_and_pinned(self):
+        # HOM-757 A6: repo scripts call ~/.local/bin/gh, the system gh of the laptop is too old
+        for role in ("wsl", "ct103"):
+            with self.subTest(role=role, drift="only the system gh"):
+                w = self.station(role)
+                (w.home / ".local/bin/gh").unlink()
+                self.assert_difference(w, "gh", "node-update gh")
+            with self.subTest(role=role, drift="old version"):
+                w = self.station(role)
+                w.tool("gh", "gh version 2.46.0 (2025-01-13)", w.home / ".local/bin")
+                self.assert_difference(w, "gh", "v2.46.0", "v2.103.3")
 
     def test_wrong_or_missing_ssh_alias_is_named(self):
         w = self.station()

@@ -8,7 +8,7 @@ Plik [`managed-settings.json`](managed-settings.json) to ustawienia zarządzane 
 | Kto zmienia | Właściciel, po merge'u PR. Konto `claude` nie ma `sudo` w CT 103, więc agent nie zmieni własnych reguł |
 | Pierwszeństwo | Ustawienia zarządzane wygrywają z `~/.claude/settings.json` i z ustawieniami repo. Reguła `ask` stąd wygrywa z `allow` z innych plików |
 
-Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`scripts/agent/stanowisko-check`](../../scripts/agent/stanowisko-check) (opis niżej). Ustawienia wspólne dla CT 103, CT 104 i laptopa są w osobnym pliku ([niżej](#ustawienia-wspólne-hom-718)). Codex ma osobne reguły: [`deploy/codex`](../codex/README.md).
+Ten sam plik ma laptop właściciela w WSL (`/etc/claude-code/managed-settings.json`, instaluje właściciel z `sudo`; [HOM-714](https://linear.app/pawel-linkshell-homelab/issue/HOM-714)). Zgodność obu stanowisk sprawdza [`scripts/agent/stanowisko-check`](../../scripts/agent/stanowisko-check) (opis niżej). Ustawienia wspólne dla CT 103, CT 104 i laptopa są w osobnym pliku ([niżej](#ustawienia-wspólne-hom-718)). Codex ma osobne reguły: [`deploy/codex`](../codex/README.md). Recenzję, scalanie, przekazanie i wdrożenie ze smoke laptop [wykonuje w CT 103](#laptop-polecenia-wykonywane-w-ct-103-hom-757).
 
 ## Co zawiera
 
@@ -121,16 +121,87 @@ Zmień zawartość pliku na `main` albo ustaw `{}` (CT 104 zainstaluje go sama; 
 
 ## Kontrola rozjazdu: `stanowisko-check`
 
-`scripts/agent/stanowisko-check` działa na wszystkich trzech instancjach (rola wykrywana sama: `ct103`, `ct104`, `wsl`) i nie używa sieci. Porównuje z lokalnym `origin/main`:
+`scripts/agent/stanowisko-check` działa na wszystkich trzech instancjach (rola wykrywana sama: `ct103`, `ct104`, `wsl`). Sieci używa tylko na laptopie, do sprawdzenia połączenia z CT 103. Porównuje z lokalnym `origin/main`:
 
 - wszędzie: sha256 pliku bazowego danej roli i pliku wspólnego (obcy `*.json` w `managed-settings.d/` to też różnica), narzędzia `claude`, `git` i `node`; szuka ich też w `~/.local/bin` i `~/.npm-global/bin`, i wypisuje znalezione wersje;
-- CT 103 i laptop: dodatkowo pozostałe narzędzia (w tym `okf` i `pyright`), przypięte wersje `okf` i `node`, serwer MCP `okf`, wtyczki z `enabledPlugins` w [`.claude/settings.json`](../../.claude/settings.json), aliasy i klucze SSH; laptop także reguły Codexa.
+- CT 103 i laptop: dodatkowo pozostałe narzędzia (w tym `okf` i `pyright`), przypięte wersje `okf` i `node`, serwer MCP `okf`, wtyczki z `enabledPlugins` w [`.claude/settings.json`](../../.claude/settings.json), aliasy i klucze SSH, `~/.local/bin/gh` w wersji przypiętej w [`node-update`](../../scripts/agent/node-update); laptop także reguły Codexa oraz alias `ct103` i odpowiedź bramki w CT 103 (`zdalnie.py ping`).
 
 CT 104 nie wymaga `okf`, `pyright` ani wtyczek ([HOM-723](https://linear.app/pawel-linkshell-homelab/issue/HOM-723)): nie ma ich tam co aktualizować, a Cezar działa bez nich.
 
 Kod wyjścia: 0 zgodne, 1 różnice (po jednej linii `DIFF`), 2 błąd użycia. Gdy `origin/main` jest nieaktualny, najpierw `git fetch`. Brakującą wtyczkę instaluje w katalogu repo `claude plugin install <nazwa>@claude-plugins-official --scope project` (instalacja przepisuje formatowanie `.claude/settings.json` bez zmiany treści; cofnij je: `git restore .claude/settings.json`, o ile nie masz tam własnych zmian).
 
 Przy starcie sesji w repo hook `SessionStart` uruchamia `stanowisko-check --quiet`: przy rozjeździe jedna linia ostrzeżenia, bez rozjazdu nic. Ten tryb zawsze kończy się kodem 0, więc błąd sprawdzenia nie blokuje sesji.
+
+## Laptop: polecenia wykonywane w CT 103 (HOM-757)
+
+Laptop (WSL) nie ma stanu, z którego korzystają niektóre skrypty: `cezar-api`, rejestru Orca, tokenów i wyłączników. Te skrypty wykonują się dlatego w CT 103, a na laptopie widać ten sam wynik i ten sam kod wyjścia ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757)). Uruchamiasz je tak jak w CT 103.
+
+| Polecenie na laptopie | Uwagi |
+|---|---|
+| `scripts/agent/pr-review` | plik z `--issue-file` jest wysyłany jako treść |
+| `scripts/agent/automerge` | `--codeowners` działa lokalnie |
+| `scripts/agent/handoff` | nowa sesja startuje **w CT 103**; wymaga czystego `git status` i wypchniętego `HEAD` (nie dotyczy `--check` i `--tree`) |
+| `scripts/smoke/wdroz.py` | wdrożenie, smoke i wycofanie z CT 103 |
+
+Dozwolone polecenia i flagi wymienia [`zdalne.json`](zdalne.json). `-h` i `--help` działają lokalnie.
+
+**Jak to działa.** `scripts/agent/zdalnie.py` rozpoznaje WSL i wysyła zapytanie przez `ssh ct103`. Klucz laptopa ma w CT 103 wymuszone polecenie [`laptop-brama`](laptop-brama): sprawdza listę, uruchamia skrypt z checkoutu `/home/claude/homelab` bez powłoki i odsyła wynik. Skrypt kończy pracę także po zerwaniu połączenia. Gdy ten checkout jest nieaktualny, działa stara wersja skryptu.
+
+| Kod | Znaczenie |
+|---|---|
+| 2 | odmowa (np. flaga spoza listy, niewypchnięta praca); nic nie ruszyło |
+| 69 | CT 103 nieosiągalny albo skrypt działa tylko w CT 103; nic nie ruszyło |
+| 75 | połączenie zerwane w trakcie; wynik nieznany, sprawdź stan przed ponowieniem |
+
+Inne kody pochodzą od uruchomionego skryptu. Nic nie przełącza się po cichu na uruchomienie lokalne.
+
+**Pozostałe skrypty.** `zdalne.json` (pole `skrypty`) mówi o każdym skrypcie ze stanem na maszynie, gdzie działa. Skrypty `tylko-ct103` (m.in. `sekret`, `sejf-dostep`, `smoke.py`, `higiena`) na laptopie kończą się komunikatem i kodem 69: uruchom je w sesji CT 103 (Remote Control). Test pilnuje, żeby nowy skrypt nie został bez wpisu.
+
+**Granice.** Działa tylko z sieci domowej (`from="192.168.51.28"`); poza domem użyj Remote Control. Codex nie ma dostępu do CT 103 ([`deploy/codex`](../codex/README.md)). Bramka ogranicza, co może uruchomić klucz laptopa; nie chroni przed samym kontem `claude` w CT 103.
+
+### Instalacja (właściciel, po merge'u)
+
+1. W WSL: klucz tylko do CT 103.
+
+    ```bash
+    cd ~/projekty/homelab && git pull --ff-only
+    ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_ct103 -C claude@laptop-wsl-ct103 -N ""
+    cat >> ~/.ssh/config <<'EOF'
+
+    Host ct103
+      HostName 192.168.51.15
+      User claude
+      IdentityFile ~/.ssh/id_ed25519_ct103
+      IdentitiesOnly yes
+    EOF
+    echo '192.168.51.15 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDDQyWO/PNiYeA09Duy/EX8xe9zT/MHIj5jkOKavd1KY' >> ~/.ssh/known_hosts
+    cat ~/.ssh/id_ed25519_ct103.pub
+    ```
+
+2. W powłoce `pve` jako root: najpierw samo `read`. Wklej linię klucza publicznego z kroku 1 i naciśnij Enter.
+
+    ```bash
+    read -r KLUCZ
+    ```
+
+    Potem:
+
+    ```bash
+    pct exec 103 -- su claude -c 'install -d -m 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
+    printf 'restrict,from="192.168.51.28",command="/home/claude/homelab/deploy/claude-code/laptop-brama" %s\n' "$KLUCZ" \
+      | pct exec 103 -- su claude -c 'cat >> ~/.ssh/authorized_keys'
+    ```
+
+3. W WSL: `gh` i reguły Codexa ([„Instalacja”](../codex/README.md#instalacja-właściciel-w-wsl-po-mergeu)), potem sprawdzenie.
+
+    ```bash
+    cd ~/projekty/homelab
+    scripts/agent/node-update gh
+    python3 scripts/agent/zdalnie.py ping    # odpowiedź: pong
+    scripts/agent/stanowisko-check
+    ```
+
+**Wycofanie:** usuń tę linię z `/home/claude/.ssh/authorized_keys` w CT 103 (albo cofnij PR).
 
 ## Kopia i aktualizacje
 

@@ -24,7 +24,7 @@
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION=(?<currentValue>\\S+)"]
     },
     {
-      "description": "okf (okf-agent-memory, HOM-452): wersja w scripts/agent/node-update; skrypt sprawdza sumę z checksums.txt wydania i instaluje ją w CT 103 o 05:25. Klasa C: scala właściciel.",
+      "description": "okf (okf-agent-memory, HOM-452) i gh (HOM-757): wersje w scripts/agent/node-update; skrypt sprawdza sumy z listy wydania i instaluje je w CT 103 o 05:25 (na laptopie ręcznie: node-update okf, node-update gh). Scala właściciel.",
       "customType": "regex",
       "managerFilePatterns": ["/^scripts/agent/node-update$/"],
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION=(?<currentValue>\\S+)"]

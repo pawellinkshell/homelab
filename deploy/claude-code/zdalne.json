@@ -1,0 +1,98 @@
+{
+  "_opis": "HOM-757: what the laptop may run in CT 103 (scripts/agent/zdalnie.py, laptop-brama) and where each script with machine-local state works (`skrypty`; a test fails on a missing or stale entry): lokalnie = the same on every machine; przez-ct103 = the laptop runs it in CT 103 (`polecenia`); tylko-ct103 = refuses on the laptop (`zdalnie.tylko_ct103`); biblioteka = imported by other scripts, the caller's entry decides. Flag kinds: null = switch, liczba/nazwa/id/tekst = value (tekst? = optional value), plik = file, sent as content.",
+  "polecenia": {
+    "pr-review": {
+      "skrypt": "scripts/agent/pr-review",
+      "pozycyjne": "liczba",
+      "flagi": {
+        "--issue-file": "plik",
+        "--no-wait": null,
+        "--result": "id",
+        "--no-comment": null,
+        "--owner-approved": null,
+        "--drugi": null
+      },
+      "lokalnie_gdy": ["PR_REVIEW_GH", "PR_REVIEW_CEZAR"]
+    },
+    "automerge": {
+      "skrypt": "scripts/agent/automerge",
+      "pozycyjne": "liczba",
+      "flagi": {
+        "--check": null
+      },
+      "lokalne_flagi": ["--codeowners"],
+      "lokalnie_gdy": ["AUTOMERGE_GH", "AUTOMERGE_CEZAR"]
+    },
+    "handoff": {
+      "skrypt": "scripts/agent/handoff",
+      "pozycyjne": "tekst",
+      "flagi": {
+        "--issue": "tekst",
+        "--domain": "tekst",
+        "--check": null,
+        "--urgent": null,
+        "--on-demand": null,
+        "--tree": "tekst?",
+        "--od": "tekst",
+        "--model": "tekst",
+        "--rola": "tekst"
+      },
+      "lokalnie_gdy": ["HANDOFF_CLAUDE"]
+    },
+    "wdroz": {
+      "skrypt": "scripts/smoke/wdroz.py",
+      "pozycyjne": "nazwa",
+      "flagi": {}
+    }
+  },
+  "skrypty": {
+    ".claude/hooks/claude-path.py": "lokalnie",
+    ".claude/hooks/pr-watch.py": "lokalnie",
+    ".claude/hooks/recenzja-przed-koncem.py": "lokalnie",
+    "scripts/agent/automerge": "przez-ct103",
+    "scripts/agent/cezar_przebieg.py": "biblioteka",
+    "scripts/agent/ha-admin": "tylko-ct103",
+    "scripts/agent/handoff": "przez-ct103",
+    "scripts/agent/handoff-par": "tylko-ct103",
+    "scripts/agent/kryteria-dowody": "lokalnie",
+    "scripts/agent/langfuse-import": "tylko-ct103",
+    "scripts/agent/langfuse-zrodla": "tylko-ct103",
+    "scripts/agent/linear": "lokalnie",
+    "scripts/agent/macierz": "lokalnie",
+    "scripts/agent/node-update": "lokalnie",
+    "scripts/agent/owner-inbox": "lokalnie",
+    "scripts/agent/podziel-pr": "lokalnie",
+    "scripts/agent/pr-etykiety": "lokalnie",
+    "scripts/agent/pr-review": "przez-ct103",
+    "scripts/agent/sekret": "tylko-ct103",
+    "scripts/agent/sesje-stan": "lokalnie",
+    "scripts/agent/stanowisko-check": "lokalnie",
+    "scripts/agent/zdarzenia-hostow": "tylko-ct103",
+    "scripts/agent/zdarzenie": "lokalnie",
+    "scripts/audyt/vzdump.py": "tylko-ct103",
+    "scripts/cezar/archiwizuj": "tylko-ct103",
+    "scripts/checks/check_forma.py": "lokalnie",
+    "scripts/checks/check_okf.py": "lokalnie",
+    "scripts/checks/check_secrets.py": "lokalnie",
+    "scripts/finanse/kategorie.py": "tylko-ct103",
+    "scripts/finanse/paragony.py": "tylko-ct103",
+    "scripts/higiena/higiena": "tylko-ct103",
+    "scripts/immich/duplikaty.py": "tylko-ct103",
+    "scripts/jev/gate.py": "lokalnie",
+    "scripts/jev/jev.py": "biblioteka",
+    "scripts/jev/pve_gate.py": "lokalnie",
+    "scripts/jev/renovate_notes.py": "lokalnie",
+    "scripts/orca/przebiegi": "tylko-ct103",
+    "scripts/orca/rejestr.py": "tylko-ct103",
+    "scripts/sejf/sejf-dostep": "tylko-ct103",
+    "scripts/smart-home/inwentarz.py": "tylko-ct103",
+    "scripts/smoke/e2e.py": "tylko-ct103",
+    "scripts/smoke/notatki.py": "biblioteka",
+    "scripts/smoke/renowacja.py": "tylko-ct103",
+    "scripts/smoke/smoke.py": "tylko-ct103",
+    "scripts/smoke/wdroz.py": "przez-ct103",
+    "scripts/smoke/zapora.py": "lokalnie",
+    "scripts/tokeny/baseline.py": "lokalnie",
+    "scripts/triage/zbierz": "tylko-ct103"
+  }
+}
