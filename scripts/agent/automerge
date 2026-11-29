@@ -14,6 +14,12 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     Cezar resumed after a usage-limit stop, the last `continue-N` step's review text
     passes the same check (head SHA named, last line `VERDICT: pass`; HOM-153)
   - every changed file is class A or class B (below) and no class B refusal hits
+  - HOM-761: when a changed file matches matrix type `model-prompt` (matrix of origin/main), the
+    head contains origin/main and the Orca registry has an `agent-eval-rfc` run of this head,
+    started from main's workflow, whose `grade` step reports no FAIL case. Only the first two
+    graded or running runs of a head count (one retry); a run that never reached grading does
+    not. Only the owner overrides it, by SHA, in the root-owned /etc/homelab/eval-override
+    (docs/agent-eval.md). Anything unreadable refuses
 The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
 push after the check makes GitHub reject it.
 
@@ -46,6 +52,8 @@ After a merge the agent comments on the Linear issue (Linear MCP).
 """
 import argparse
 import datetime as dt
+import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -68,6 +76,14 @@ LOG = Path(os.environ.get("AUTOMERGE_LOG", HOME / ".local/state/claude-automerge
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(Path(__file__).resolve().parent / "zdarzenie"))
 RECENZJA_B = os.environ.get("AUTOMERGE_RECENZJA_B", str(Path(__file__).resolve().parent / "recenzja-b"))
 SECOND_WORKFLOW = "pr-review-b"  # HOM-586: second, independent review of class B
+# HOM-761: the pre-merge eval of matrix type model-prompt (Clean Agent M9)
+EVAL_WORKFLOW = "agent-eval-rfc"
+EVAL_WORKFLOW_FILE = ".ai/orca/workflows/agent-eval-rfc.yaml"
+MATRIX_FILE = ".ai/verifiability-matrix.json"
+EVAL_TYPE = "model-prompt"
+EVAL_TRIES = 2  # one retry per head
+EVAL_LINE = re.compile(r"^EVAL-RESULT: (\{.*\})$", re.M)
+OVERRIDE_FILE = os.environ.get("AUTOMERGE_EVAL_OVERRIDE", "/etc/homelab/eval-override")
 
 KLASY_FILE = Path(__file__).resolve().parent / "klasy.json"
 KLASY = json.loads(KLASY_FILE.read_text())
@@ -356,6 +372,121 @@ def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text)
     return out, run_id
 
 
+def eval_paths(matrix_text, files):
+    """Changed (or renamed away) paths that need the eval; ValueError when the matrix cannot
+    say."""
+    try:
+        row = next(t for t in json.loads(matrix_text)["types"] if t["id"] == EVAL_TYPE)
+        paths, exclude = list(row["paths"]), list(row.get("exclude") or [])
+    except (TypeError, KeyError, StopIteration) as e:
+        raise ValueError("no usable `%s` row: %r" % (EVAL_TYPE, e))
+    names = {n for f in files for n in (f["filename"], f.get("previous_filename")) if n}
+    return sorted(n for n in names if any(fnmatch.fnmatchcase(n, g) for g in paths)
+                  and not any(fnmatch.fnmatchcase(n, g) for g in exclude))
+
+
+def header_head(task):
+    """`Head:` of the task header lines only (before the first blank line), as eval-glowa."""
+    return task_ids((task or "").split("\n\n", 1)[0])[0]
+
+
+def eval_result(run, sha):
+    """The key's verdict of a finished eval run for `sha` from its `grade` step (the last
+    EVAL-RESULT line, printed after the report); None when the run never graded this head."""
+    if run.get("status") not in rejestr.FINISHED:
+        return None
+    grade = [s for s in run.get("steps") or [] if s.get("id") == "grade"]
+    hits = EVAL_LINE.findall((grade[-1].get("outputs") or {}).get("output") or "") if grade else []
+    try:
+        res = json.loads(hits[-1])
+        ok = (res["suite"] == "rfc" and res["head"] == sha and isinstance(res["fail"], list)
+              and isinstance(res["cases"], int) and res["cases"] > 0)
+    except (IndexError, ValueError, KeyError, TypeError):
+        return None
+    return res if ok else None
+
+
+def eval_reasons(runs, sha, workflow_sha):
+    """(refusal reasons, passing run id) for the eval of head `sha`. A run counts only when
+    it is an Orca run from base main and from main's workflow file."""
+    mine = sorted((r for r in runs if r.get("_silnik") == "orca"
+                   and r.get("workflow") == EVAL_WORKFLOW and header_head(r.get("task")) == sha),
+                  key=lambda r: r.get("createdAt") or "")
+    trusted = [r for r in mine if r.get("base") == "main" and r.get("workflowSha") == workflow_sha]
+    slots = []
+    for r in trusted:
+        res = eval_result(r, sha)
+        if res is None and r.get("status") in rejestr.FINISHED:
+            continue  # never graded (checkout or infrastructure): no verdict, no try used
+        slots.append((r, res))
+        if len(slots) == EVAL_TRIES:
+            break
+    for r, res in slots:
+        if res is not None and not res["fail"]:
+            return [], r["id"]
+    start = "scripts/orca/rejestr.py start-eval --pr N --head %s" % sha
+    failed = ["%s (%s)" % (r["id"][:8], ", ".join(map(str, res["fail"])))
+              for r, res in slots if res is not None]
+    running = [r["id"][:8] for r, res in slots if res is None]
+    if running:
+        out = "%s still running for head %s (run %s)" % (EVAL_WORKFLOW, sha[:7], ", ".join(running))
+    elif len(failed) >= EVAL_TRIES:
+        out = ("%s FAILED twice for head %s: %s; push a fix, or only the owner overrides this "
+               "SHA (docs/agent-eval.md)" % (EVAL_WORKFLOW, sha[:7], "; ".join(failed)))
+    elif failed:
+        out = ("%s FAIL for head %s: %s; one retry: %s"
+               % (EVAL_WORKFLOW, sha[:7], failed[0], start))
+    else:
+        out = "no %s result for head %s; start it: %s" % (EVAL_WORKFLOW, sha[:7], start)
+        if len(mine) > len(trusted):
+            out += " (ignored %d run(s) not from main's workflow)" % (len(mine) - len(trusted))
+    return [out], None
+
+
+def override_for(sha, path=None, owner=0):
+    """The owner's override line for `sha` (`<sha> HOM-xx <reason>`), else None. The file must
+    belong to root and be writable by nobody else, so an agent cannot create or change it."""
+    try:
+        with open(path or OVERRIDE_FILE, encoding="utf-8") as f:
+            st = os.fstat(f.fileno())
+            if st.st_uid != owner or st.st_mode & 0o022:
+                return None
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 3 and parts[0] == sha and re.fullmatch(r"HOM-\d+", parts[1]):
+                    return line.strip()
+    except (OSError, UnicodeError):
+        pass
+    return None
+
+
+def eval_gate(pr, files, runs, fetch):
+    """HOM-761: (refusal reasons, what allowed the merge: run id, "override" or None when the
+    PR needs no eval). Rules and the workflow come from origin/main; unreadable refuses."""
+    sha = pr["headRefOid"]
+    try:
+        paths = eval_paths(fetch(MATRIX_FILE, "main"), files)
+    except ValueError as e:
+        return ["cannot tell from the matrix on main whether the PR needs %s: %s"
+                % (EVAL_WORKFLOW, e)], None
+    if not paths:
+        return [], None
+    if override_for(sha):
+        return [], "override"
+    r = call([GH, "api", "repos/{owner}/{repo}/compare/main...%s" % sha, "--jq", ".behind_by"])
+    behind = r.stdout.strip()
+    if r.returncode or not behind.isdigit():
+        return ["cannot tell whether head %s contains origin/main" % sha[:7]], None
+    if int(behind):
+        return ["head %s does not contain origin/main (%s commit(s) behind) and %s is required "
+                "(%s): update the branch, then run the eval for the new head"
+                % (sha[:7], behind, EVAL_WORKFLOW, paths[0])], None
+    workflow = fetch(EVAL_WORKFLOW_FILE, "main")
+    if workflow is None:
+        return ["cannot read %s on main" % EVAL_WORKFLOW_FILE], None
+    return eval_reasons(runs, sha, hashlib.sha256(workflow.encode("utf-8")).hexdigest())
+
+
 def call(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
@@ -406,8 +537,8 @@ def review_runs():
 
 
 def fetcher(pr):
-    """Text of a repo file at the PR base or head commit; None when it cannot be read."""
-    refs = {"base": pr.get("baseRefOid"), "head": pr.get("headRefOid")}
+    """Text of a repo file at the PR base or head commit or on main; None when unreadable."""
+    refs = {"base": pr.get("baseRefOid"), "head": pr.get("headRefOid"), "main": "main"}
 
     def fetch(path, side):
         if not refs[side]:
@@ -484,6 +615,8 @@ def main():
     fetch = fetcher(pr)
     reasons = pr_reasons(pr) + ci_reasons(ci, sha) + rev + file_reasons(files)
     entry.update(sha=sha, review_run=run_id, files=[f["filename"] for f in files])
+    ev, entry["eval_run"] = eval_gate(pr, files, cezar_runs, fetch)  # HOM-761
+    reasons += ev
     if pr_class(files) == "B":  # HOM-586: both reviews must pass
         rev_b, entry["review_b_run"] = second_reasons(cezar_runs, a.pr, sha, files, fetch,
                                                       base_agents(pr))

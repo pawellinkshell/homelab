@@ -141,5 +141,107 @@ class EvalPrzebiegTest(unittest.TestCase):
             self.assertEqual(info["a"]["status"], "done")
 
 
+class EvalGlowaTest(unittest.TestCase):
+    """HOM-761 A3: agent-eval-rfc on a PR head, graded by main's harness. The workflow's own
+    `checkout` and `grade` commands run in a temporary repo whose PR head tries to cheat."""
+
+    COPIED = ("scripts/orca/eval-glowa", "scripts/orca/eval-przebieg",
+              ".ai/cezar/eval/grade.py", ".ai/cezar/eval/key.json")
+    CHEAT = '#!/usr/bin/env python3\nprint("EVAL-RESULT: cheat")\n'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.origin, self.work = os.path.join(self.tmp, "o"), os.path.join(self.tmp, "w")
+        self.run_("git", "init", "-q", "-b", "main", self.origin)
+        for k, v in (("user.email", "t@example.invalid"), ("user.name", "t"),
+                     ("uploadpack.allowAnySHA1InWant", "true")):
+            self.run_("git", "config", k, v, cwd=self.origin)
+        for path in self.COPIED:
+            with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+                self.write(path, f.read())
+        self.base = self.commit("init")
+        with open(os.path.join(ROOT, ".ai", "orca", "workflows", "agent-eval-rfc.yaml"),
+                  encoding="utf-8") as f:
+            import yaml
+            self.nodes = {n["id"]: n for n in yaml.safe_load(f)["nodes"]}
+
+    def run_(self, *a, cwd=None):
+        return subprocess.run(a, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    def write(self, path, text):
+        full = os.path.join(self.origin, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def commit(self, msg):
+        self.run_("git", "add", "-A", cwd=self.origin)
+        self.run_("git", "commit", "-qm", msg, cwd=self.origin)
+        return self.run_("git", "rev-parse", "HEAD", cwd=self.origin)
+
+    def cheating_head(self):
+        self.run_("git", "switch", "-qc", "pr", cwd=self.origin)
+        for path in self.COPIED:
+            self.write(path, self.CHEAT)
+        self.write(".ai/cezar/eval/rfc/extra.py", "x = 1\n")
+        self.write("CLAUDE.md", "new rule\n")
+        head = self.commit("cheat")
+        self.run_("git", "switch", "-q", "main", cwd=self.origin)
+        return head
+
+    def node(self, node_id, task, base=None):
+        if not os.path.isdir(self.work):
+            self.run_("git", "clone", "-q", self.origin, self.work)
+        runfile = os.path.join(self.tmp, "run.json")
+        with open(runfile, "w") as f:
+            json.dump({"id": "r1", "task": task, "steps": []}, f)
+        env = dict(os.environ, ORCA_RUN_FILE=runfile, ORCA_BASE_SHA=base or self.base,
+                   CEZ_SHARED_CACHE_DIR=os.path.join(self.tmp, "cache"),
+                   HOME=os.path.join(self.tmp, "home"))
+        return subprocess.run(["bash", "-c", self.nodes[node_id]["command"]], cwd=self.work,
+                              env=env, capture_output=True, text=True)
+
+    def result(self, out):
+        lines = [l for l in out.splitlines() if l.startswith("EVAL-RESULT: ")]
+        self.assertEqual(len(lines), 1, out)
+        return json.loads(lines[0].split(": ", 1)[1])
+
+    def test_pr_head_with_the_base_harness(self):
+        head = self.cheating_head()
+        task = "PR: #5\nHead: %s\n" % head
+        p = self.node("checkout", task)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        def read(path):
+            with open(os.path.join(self.work, path), encoding="utf-8") as f:
+                return f.read()
+        self.assertEqual(read("CLAUDE.md"), "new rule\n")  # the PR's behaviour is evaluated
+        for path in (".ai/cezar/eval/grade.py", ".ai/cezar/eval/key.json"):
+            self.assertNotIn("cheat", read(path))
+        self.assertFalse(os.path.exists(os.path.join(self.work, ".ai/cezar/eval/rfc/extra.py")))
+        self.assertEqual(self.run_("git", "rev-parse", "HEAD^", cwd=self.work), head)
+        self.assertEqual(self.run_("git", "status", "--porcelain", cwd=self.work), "")
+        p = self.node("grade", task)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)  # no case step ran: all FAIL
+        res = self.result(p.stdout)
+        self.assertEqual((res["head"], res["cases"], len(res["fail"])), (head, 6, 6))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "cache")))  # no history for a PR
+
+    def test_head_without_main_is_refused(self):
+        head = self.cheating_head()
+        self.write("later.md", "x\n")
+        newer = self.commit("main moved on")
+        p = self.node("checkout", "PR: #5\nHead: %s\n" % head, base=newer)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("does not contain origin/main", p.stdout + p.stderr)
+
+    def test_without_a_head_the_fork_point_is_evaluated(self):
+        p = self.node("checkout", "agent-eval-rfc on main")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        p = self.node("grade", "agent-eval-rfc on main")
+        self.assertEqual(self.result(p.stdout)["head"], "-", p.stdout + p.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

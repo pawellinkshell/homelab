@@ -52,7 +52,7 @@
     "mkdocs-build": {"kind": "behavioral", "stage": "ci", "what": "mkdocs build --strict in GitHub CI (docs/**, mkdocs.yml, requirements.txt)"},
     "deploy-smoke": {"kind": "behavioral", "stage": "deploy", "what": "python3 scripts/smoke/wdroz.py <stack> (deploy, smoke, rollback on failure); other hosts: the deploy procedure of the card plus smoke.py"},
     "cezar-load": {"kind": "behavioral", "stage": "deploy", "what": "after merge Cezar loads the workflow from main and one run of it passes"},
-    "agent-eval-run": {"kind": "behavioral", "stage": "deploy", "what": "Clean Agent M9 (HOM-527): after merge start the Cezar workflow agent-eval-rfc on main (cezar-api POST /runs, workflow agent-eval-rfc) and quote its grade report: no case FAIL or regression; the run id and main SHA go to the issue"},
+    "agent-eval-run": {"kind": "behavioral", "stage": "deploy", "what": "Clean Agent M9 (HOM-527, HOM-761): before the merge, Orca workflow agent-eval-rfc for the PR head SHA (scripts/orca/rejestr.py start-eval --pr N --head SHA) with no FAIL case; automerge refuses without it; the run id and head SHA go to the issue"},
     "pr-review": {"kind": "cross", "stage": "review", "what": "Cezar pr-review on the head SHA: rows A, R, C and the V rows of this matrix"}
   },
   "types": [
@@ -211,11 +211,11 @@
     {
       "id": "model-prompt",
       "name": "model or prompt of unattended runs (Clean Agent M9, HOM-527)",
-      "paths": [".ai/cezar/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md"],
+      "paths": [".ai/cezar/workflows/*", ".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", "CLAUDE.md", ".claude/settings.json", ".claude/hooks/*", ".ai/okf/policies/clean-agent.md", ".ai/cezar/eval/*"],
       "static": ["syntax"],
       "behavioral": ["agent-eval-run"],
       "cross": ["pr-review"],
-      "review": ["M9: the PR description plans the agent-eval-rfc run after merge; a removed or weakened RFC case (suite rfc in .ai/cezar/eval/key.json) is named with a reason"]
+      "review": ["M9: the evaluation of the head commit passed (an agent-eval-rfc run for this head SHA with no FAIL case, run id in the PR line `Eval:` or in a script-written row), not one planned after the merge; missing → FAIL, unless the PR is the one that adds the head evaluation itself (HOM-761). A removed or weakened RFC case (suite rfc in .ai/cezar/eval/key.json) is named with a reason"]
     },
     {
       "id": "class-c",

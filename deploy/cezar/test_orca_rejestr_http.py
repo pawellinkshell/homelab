@@ -108,6 +108,11 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(args[args.index("--pr") + 1], "7")
         self.assertEqual((runs_dir, cwd), (srv.RUNS, srv.REPO))
 
+    def test_start_eval_allowed(self):  # HOM-761: the merge gate needs a run per PR head
+        code, data = self.call("POST", "/api/v1/runs",
+                               {"workflow": "agent-eval-rfc", "task": "PR: #7\n", "pr": 7})
+        self.assertEqual((code, data), (201, {"id": "0123456789ab"}))
+
     def test_start_refuses(self):
         cases = [({"workflow": "host-op", "task": "x"}, 403),
                  ({"workflow": "pr-review"}, 400),
