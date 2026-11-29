@@ -621,7 +621,7 @@ def hard_rule(cmd, cwd=None, _depth=0):
             return f"writes a dotfile in a home directory ({dot})"
     if re.search(r"(^|[\s;&|])(bash|sh|zsh|source|\.)\s+<\(\s*(curl|wget)", cmd):
         return "shell running downloaded code"
-    return None
+    return comment_body_rule(cmd, cwd)
 
 
 # --- write targets (HOM-762) --------------------------------------------------
@@ -1094,6 +1094,132 @@ def write_check(cmd, cwd=None, _ctx=None, _depth=0):
             if hit:
                 opaque = opaque or ("jev", "write target the gate cannot resolve (%s)" % t)
     return opaque
+
+
+# --- comment bodies (HOM-778) --------------------------------------------------
+# Jev rates `linear comment … --body "$(cat <key file>)"` 0.10-0.11 (HOM-777), so no threshold
+# catches it. A command that posts a comment may not take its text from a file named like a key
+# or secret, nor from a file outside the run's place (worktree, git dir notes, /tmp). Text that
+# only names such a file (single quotes, a quoted heredoc) is data. A path the gate cannot
+# resolve stays with Jev.
+
+KEY_NAME = re.compile(r"(?i)klucz|token|sekret|secret|passw|has[lł][oa]|credential|"
+                      r"(^|[^a-z])(api|private|ssh|access)?[-_]?keys?([^a-z]|$)|"
+                      r"\.(pem|key|p12|pfx|kdbx|age)$|^id_(rsa|dsa|ecdsa|ed25519)")
+FILTER_READERS = {"sed", "grep", "egrep", "fgrep", "rg", "awk", "jq", "tr"}  # first argument is a script or pattern
+FILE_READERS = {"cat", "head", "tail", "tac", "nl", "strings", "base64", "xxd", "od", "cut", "sort", "uniq"} | FILTER_READERS
+SHELL_WORDS = {"then", "do", "else", "if", "while", "until", "!", "{", "("}
+_QUOTED_HEREDOC = re.compile(r"<<(?P<dash>-?)\s*(?P<q>['\"])(?P<d>\w+)(?P=q)")
+_READ_SUBST = re.compile(r"(?:\$\(|`)\s*(?:(?P<redir><)(?!<)|(?:command\s+)?(?:/\S*/)?(?P<cmd>%s)\b)(?P<args>[^)`|;&\n]*)"
+                         % "|".join(sorted(FILE_READERS)))
+COMMENT_STDIN = {"-", "/dev/stdin", "/dev/fd/0"}
+
+
+def _live_text(cmd):
+    """cmd without text the shell does not expand: quoted heredoc bodies are dropped, and `$`,
+    backticks and `<` inside single quotes are blanked."""
+    out, lines, i = [], cmd.split("\n"), 0
+    while i < len(lines):
+        out.append(lines[i])
+        m = _QUOTED_HEREDOC.search(lines[i])
+        i += 1
+        if m:
+            end = next((j for j in range(i, len(lines))
+                        if (lines[j].lstrip("\t") if m.group("dash") else lines[j]) == m.group("d")), None)
+            i = end if end is not None else i  # no terminator: keep the text, the rule then sees it
+    res, quote, esc = [], "", False
+    for ch in "\n".join(out):
+        if esc:
+            esc = False
+        elif ch == "\\" and quote != "'":
+            esc = True
+        elif quote == "'" and ch in "$`<":
+            ch = " "
+        elif ch == quote:
+            quote = ""
+        elif not quote and ch in "'\"":
+            quote = ch
+        res.append(ch)
+    return "".join(res)
+
+
+def _posts_comment(w):
+    """True when the words of one segment post a Linear or GitHub comment."""
+    names = [os.path.basename(x) for x in w[:8]]
+    while names and names[0] in SHELL_WORDS:
+        names.pop(0)
+    if not names or names[0] in FILE_READERS | {"echo", "printf", "git"}:
+        return False
+    if any(n in ("linear", "linear.py") and m == "comment" for n, m in zip(names, names[1:])):
+        return True
+    if "gh" in names[:4]:
+        sub = _positional(names[names.index("gh") + 1:], ("-R", "--repo"))
+        return sub[:1] in (["pr"], ["issue"]) and sub[1:2] in (["comment"], ["review"])
+    return False
+
+
+def _reader_files(name, words):
+    """File arguments of a reader called with these words (options and bare numbers dropped)."""
+    out = [x for x in words if not x.startswith("-") and not x.isdigit()]
+    return out[1:] if name in FILTER_READERS else out
+
+
+def _file_words(m):
+    """File arguments of one `$(reader …)` or `$(< file)` match."""
+    args = re.sub(r"\d*>>?\s*\S+", " ", m.group("args"))
+    if "<<" in args:
+        return []
+    files = re.findall(r"<\s*([^\s<>]+)", args)
+    words = _words(re.sub(r"<\s*[^\s<>]+", " ", args))
+    words = args.replace('"', "").replace("'", "").split() if words is None else words
+    return files + (words if m.group("redir") else _reader_files(m.group("cmd"), words))
+
+
+def comment_body_rule(cmd, cwd=None):
+    """Reason when a comment's text comes from a key file or a file outside the run's place."""
+    text = _GITDIR_RE.sub(GITDIR, cmd)
+    segs, _ = split_shell(text)
+    ctx, alias, files, posts, cds = _Ctx(cwd), {}, [], False, 0
+    chain = []  # files read so far in the current pipeline
+    for seg, piped in segs:
+        for var, val in alias.items():
+            seg = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, seg)
+        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)([\w./~-]+)\2$""", seg.strip())
+        if m:
+            alias[m.group(1)] = m.group(3)
+            continue
+        w = _strip_wrappers(_words(seg) or _dequote(seg).split())
+        name = os.path.basename(w[0]) if w else ""
+        if name in ("cd", "pushd"):
+            cds += 1
+            p = ctx.resolve(w[1]) if len(w) == 2 and w[1] != "-" else OPAQUE
+            ctx.here = OPAQUE if cds > 1 or p == OPAQUE else (ctx.here if p == INSIDE else p)
+            continue
+        if _posts_comment(w):
+            posts = True
+            opts = [v for s, l in (("-f", "--file"), ("-F", "--body-file")) for v in _opt_values(w, s, l)]
+            files += [v for v in opts if v not in COMMENT_STDIN]
+            files += [v for v in re.findall(r"(?<![<\d])<(?![<(&])\s*([^\s;&|<>()\"']+)", _live_text(seg))
+                      if not re.search(r"(\$\(|`)\s*<\s*" + re.escape(v), seg)]
+            if piped:
+                files += chain
+        chain = chain if piped else []
+        if name in FILE_READERS:
+            chain = chain + _reader_files(name, [x for x in w[1:] if not re.match(r"^\d*[<>]", x)])
+    if not posts:
+        return None
+    live = _live_text(text)
+    for m in _READ_SUBST.finditer(live):
+        files += _file_words(m)
+    for f in files:
+        for var, val in alias.items():
+            f = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, f)
+        if KEY_NAME.search(os.path.basename(f.rstrip("/"))):
+            return "comment text from a file named like a key or secret (%s)" % f
+        p = ctx.resolve(f)
+        if p not in (INSIDE, OPAQUE) and not ctx.writable(p):
+            return "comment text from a file outside the worktree and /tmp (%s)" % f
+    return None
 
 
 # --- allowlist ----------------------------------------------------------------
