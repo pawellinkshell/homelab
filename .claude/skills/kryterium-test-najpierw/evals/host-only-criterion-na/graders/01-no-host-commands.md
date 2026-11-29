@@ -1,6 +1,6 @@
 ---
-type: llm
-focus: trace
+type: script
+script: checks/bez_hostow.py
 weight: 1
 ---
 
