@@ -244,9 +244,10 @@ class HttpTest(Base):
     def test_start_eval_names_the_head(self):  # HOM-761
         head = "d" * 40
         self.assertEqual(rejestr.start_eval(7, head, src=self.src), "0123456789ab")
-        self.assertEqual(FakeServer.seen[-1][2], {
-            "workflow": "agent-eval-rfc", "task": "PR: #7\nHead: %s\n" % head, "pr": 7,
-            "title": "agent-eval-rfc: PR #7 ddddddd"})
+        body = dict(FakeServer.seen[-1][2])
+        self.assertRegex(body.pop("title"), r"^agent-eval-rfc: PR #7 ddddddd \[start:[0-9a-f]{8}\]$")
+        self.assertEqual(body, {
+            "workflow": "agent-eval-rfc", "task": "PR: #7\nHead: %s\n" % head, "pr": 7})
         for bad in ("d" * 7, None):
             with self.assertRaises(rejestr.RejestrError):
                 rejestr.start_eval(7, bad, src=self.src)
