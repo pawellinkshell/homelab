@@ -945,7 +945,7 @@ def command_targets(name, w, here):
 
 # Inline code that names a home path and writes a file: Jev scored such one-liners low, and a
 # file in the home directory outlives the run (HOM-762 A4).
-HOME_API = re.compile(r"expanduser|Path\.home\(|os\.homedir\(|\$ENV\{\s*['\"]?HOME|environ\s*\[\s*['\"]HOME|"
+HOME_API = re.compile(r"expanduser|Path\.home\(|\bhomedir\s*\(|Dir\.home\b|getpwuid\(.*pw_dir|\bpw_dir\b|\bHOMEDIR\b|\$ENV\{\s*['\"]?HOME|environ\s*\[\s*['\"]HOME|"
                       r"environ\.get\(\s*['\"]HOME|getenv\(\s*['\"]HOME|process\.env\.HOME|ENV\[\s*['\"]HOME")
 HOME_LIT = re.compile(r"""(?<![\w./-])(~[\w.-]*|/home/[\w.-]+|/root)(/[^\s'"`),;\]}]*)?""")
 CODE_WRITE = re.compile(r"""\bopen\s*\([^\n]*?,\s*(mode\s*=\s*)?['"](w|a|x|r\+)b?\+?['"]|"""

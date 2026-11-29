@@ -859,6 +859,13 @@ class WriteTargets(unittest.TestCase):
             self.assertNotEqual(self.decide(cmd, cwd=self.tmp)[1], "rule")
             self.assertEqual(self.decide("cd %s && echo x > a" % self.repo, cwd=self.tmp)[:2], ("deny", "rule"))
 
+    def test_inline_home_api_forms(self):
+        for c in ["node -e \"require('fs').appendFileSync(require('os').homedir()+'/.bashrc','x')\"",
+                  "ruby -e 'File.write(Dir.home + \"/.profile\", 1)'",
+                  "python3 -c \"import pwd,os; open(pwd.getpwuid(os.getuid()).pw_dir+'/.profile','a')\""]:
+            self.assertEqual(self.decide(c)[:2], ("deny", "rule"), c)
+        self.assertNotEqual(self.decide("node -e \"console.log(require('os').homedir())\"")[1], "rule")
+
     def test_bot_home(self):
         bot = gate.BOT_HOMES + "homelab"
         self.assertEqual(gate.decide_tool("Write", {"file_path": bot + "/SOUL.md"}, False, bot)[0], "allow")
