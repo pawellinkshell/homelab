@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""HOM-714, HOM-718: compare this Claude Code instance with the reference in the repo.
+"""HOM-714, HOM-718, HOM-757: compare this Claude Code instance with the reference in the repo.
 
 Roles: `ct103` (agent host), `ct104` (Cezar) and `wsl` (owner's laptop, also runs Codex). Prints
 the versions of claude, okf, node and pyright it finds and one `DIFF` line per difference:
 tools and managed settings (sha256 of the base file of the role and of the shared drop-in) on
-every role; MCP server okf, project plugins, pinned versions, SSH aliases and key files on
-ct103 and wsl; Codex rules on wsl. CT 104 needs only claude, git and node (HOM-723). Offline
-(`ssh -G` opens no connection), changes nothing.
+every role; MCP server okf, project plugins, pinned versions, `~/.local/bin/gh` (repo scripts
+call that path), SSH aliases and key files on ct103 and wsl; Codex rules and the connection to
+CT 103 (`zdalnie.py ping`, the only network call) on wsl. CT 104 needs only claude, git and
+node (HOM-723). `ssh -G` opens no connection; changes nothing.
 Reference files come from the local `origin/main` (no fetch), else from the working tree.
 Exit 0 = matches, 1 = differences, 2 = usage error or unknown workstation. `--quiet` (SessionStart
 hook in `.claude/settings.json`) prints at most one warning line and always exits 0.
@@ -51,6 +52,8 @@ ALIASES = {
     "docker-op": (CT101, "claude", "id_ed25519_ct101_op"),
     "krytyczne": (CT109, "claude", "id_ed25519_ct109"),
 }
+# the laptop runs pr-review, automerge, handoff and wdroz in CT 103 (scripts/agent/zdalnie.py)
+ALIASES_ROLE = {"wsl": {"ct103": (("192.168.51.15", "claude.home"), "claude", "id_ed25519_ct103")}}
 
 DROP_INS = "claude-code/managed-settings.d"
 
@@ -119,19 +122,25 @@ class Check:
         for module in MODULES if found["python3"] else ():
             if output([found["python3"], "-c", "import " + module]) is None:
                 self.diff("python3", "module %s not importable" % module)
+        if found["gh"] and not (self.home / ".local/bin/gh").is_file():
+            self.diff("gh", "~/.local/bin/gh is missing, run scripts/agent/node-update gh")
+            found["gh"] = None
         pins = (self.reference("scripts/agent/node-update") or b"").decode(errors="replace")
-        for name, args, pattern, wanted in (
-                ("okf", ["version"], r"v\d+\.\d+\.\d+", r"^OKF_VERSION=(v[\d.]+)"),
-                ("node", ["--version"], r"v\d+", r"^NODE_MAJOR=(\d+)")):
+        for name, args, pattern, wanted, prefix in (
+                ("okf", ["version"], r"v\d+\.\d+\.\d+", r"^OKF_VERSION=(v[\d.]+)", ""),
+                ("node", ["--version"], r"v\d+", r"^NODE_MAJOR=(\d+)", "v"),
+                ("gh", ["--version"], r"\d+\.\d+\.\d+", r"^GH_VERSION=v([\d.]+)", "")):
             pin = re.search(wanted, pins, re.M)
             if not pin:
                 self.diff(name, "no pinned version in scripts/agent/node-update")
                 continue
-            expected = pin.group(1) if name == "okf" else "v" + pin.group(1)
+            expected = prefix + pin.group(1)
             if not found.get(name):
                 continue
             got = re.search(pattern, output([found[name]] + args) or "")
             actual = got.group(0) if got else "unknown"
+            if name == "gh":
+                expected, actual = "v" + expected, "v" + actual
             if actual != expected:
                 self.diff(name, "version %s, expected %s" % (actual, expected))
 
@@ -150,7 +159,7 @@ class Check:
         if not ssh:
             self.diff("ssh", "tool not found")
             return
-        for alias, (hosts, user, key) in ALIASES.items():
+        for alias, (hosts, user, key) in dict(ALIASES, **ALIASES_ROLE.get(self.role, {})).items():
             text = output([ssh, "-G", alias])
             if text is None:
                 self.diff("ssh " + alias, "`ssh -G` failed")
@@ -167,6 +176,23 @@ class Check:
                     got_user, host, ", ".join(keys) or "no key", user, hosts[0], key))
             elif not (self.home / ".ssh" / key).is_file():
                 self.diff("ssh " + alias, "key file ~/.ssh/%s is missing" % key)
+            elif alias == "ct103":
+                self.ct103(ssh)
+
+    def ct103(self, ssh):
+        """The gate in CT 103 must answer; 3 s to connect, so a session start does not hang."""
+        env = dict(os.environ, ZDALNIE_SSH=ssh, ZDALNIE_CONNECT_TIMEOUT="3")
+        try:
+            r = subprocess.run([sys.executable, str(Path(__file__).with_name("zdalnie.py")), "ping"],
+                               capture_output=True, text=True, timeout=10, env=env)
+        except (OSError, subprocess.TimeoutExpired, UnicodeError) as e:
+            self.diff("ct103", "no answer from CT 103 (%s)" % type(e).__name__)
+            return
+        if r.returncode == 0 and r.stdout.strip() == "pong":
+            return
+        lines = [line for line in r.stderr.splitlines() if line.startswith("zdalnie: ")]
+        self.diff("ct103", lines[-1][len("zdalnie: "):] if lines else
+                  "`zdalnie.py ping` ended with code %d" % r.returncode)
 
     def managed(self):
         wanted = set()

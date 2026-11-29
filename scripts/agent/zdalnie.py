@@ -143,7 +143,8 @@ def powiedz(text):
 def wyslij(data):
     """Run the request in CT 103; stdout goes straight through, stderr minus the markers."""
     cmd = [os.environ.get("ZDALNIE_SSH", "ssh"), "-T", "-o", "BatchMode=yes",
-           "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=30", HOST]
+           "-o", "ConnectTimeout=" + os.environ.get("ZDALNIE_CONNECT_TIMEOUT", "5"),
+           "-o", "ServerAliveInterval=30", HOST]
     sys.stdout.flush()
     try:
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)

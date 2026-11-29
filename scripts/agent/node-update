@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # HOM-374: Node.js (LTS line NODE_MAJOR), pyright (npm) and claude-hud (pinned commit) for
-# the `claude` account in CT 103, all under ~/.local (the account has no sudo).
+# the `claude` account in CT 103, all under ~/.local (the account has no sudo). okf and gh also
+# serve the owner's laptop (`node-update okf`, `node-update gh`; HOM-757).
 # Daily from the user crontab (docs/aktualizacje.md); safe to rerun. Not run as root.
 set -euo pipefail
 [ "$(id -u)" -ne 0 ] || { echo "node-update: run as the claude account, not root" >&2; exit 1; }
@@ -11,6 +12,10 @@ HUD_COMMIT=9d2b6fa4df43c8ced61c0c23956fd291551726ac   # v0.15.3; change only in 
 # renovate: datasource=github-releases depName=okf-memory/okf-agent-memory
 OKF_VERSION=v0.9.0
 OKF_URL="https://github.com/okf-memory/okf-agent-memory/releases/download"
+# gh: repo scripts call ~/.local/bin/gh; the distro package is too old (HOM-757).
+# renovate: datasource=github-releases depName=cli/cli
+GH_VERSION=v2.103.3
+GH_URL="https://github.com/cli/cli/releases/download"
 BASE="$HOME/.local/share"
 BIN="$HOME/.local/bin"
 export PATH="$BIN:$PATH"                        # cron has no ~/.local/bin; pyright needs node
@@ -88,11 +93,32 @@ okf_update() {
   log "okf $OKF_VERSION installed"
 }
 
+gh_update() {
+  local arch name tmp current sum
+  case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) log "unknown arch"; exit 1 ;; esac
+  current=$("$BIN/gh" --version 2>/dev/null | awk 'NR==1 {print $3}' || true)
+  if [ "v$current" = "$GH_VERSION" ]; then
+    log "gh $GH_VERSION is current"; return
+  fi
+  name="gh_${GH_VERSION#v}_linux_$arch"
+  tmp=$(mktemp -d); TMP=$tmp
+  curl -fsSL -o "$tmp/$name.tar.gz" "$GH_URL/$GH_VERSION/$name.tar.gz"
+  curl -fsSL -o "$tmp/checksums.txt" "$GH_URL/$GH_VERSION/gh_${GH_VERSION#v}_checksums.txt"
+  sum=$(grep -E "^[0-9a-f]{64} +$name\.tar\.gz\$" "$tmp/checksums.txt" | head -1 | cut -d' ' -f1)
+  [ -n "$sum" ] || { log "no checksum for $name in $GH_VERSION"; exit 1; }
+  echo "$sum  $tmp/$name.tar.gz" | sha256sum -c - >/dev/null
+  mkdir "$tmp/x" && tar -xzf "$tmp/$name.tar.gz" -C "$tmp/x" --strip-components=1
+  install -m 0755 "$tmp/x/bin/gh" "$BIN/gh"
+  rm -rf "$tmp"; TMP=""
+  log "gh $GH_VERSION installed"
+}
+
 case "${1:-all}" in
   node) node_update ;;
   pyright) node_update; pyright_update ;;
   hud) hud_update ;;
   okf) okf_update ;;
-  all) node_update; pyright_update; hud_update; okf_update ;;
-  *) echo "usage: node-update [all|node|pyright|hud|okf]" >&2; exit 2 ;;
+  gh) gh_update ;;
+  all) node_update; pyright_update; hud_update; okf_update; gh_update ;;
+  *) echo "usage: node-update [all|node|pyright|hud|okf|gh]" >&2; exit 2 ;;
 esac
