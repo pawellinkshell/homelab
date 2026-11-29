@@ -82,6 +82,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -359,11 +360,41 @@ def evidence_rows(pr, issue_text):
         mod = {"__name__": "kryteria_dowody"}
         exec(compile(code, DOWODY_FILE, "exec"), mod)  # noqa: S102 - our own script from main
         files = [f.get("path", "") for f in pr.get("files") or []]
-        out = mod["findings"](issue_text, [pr.get("body") or ""], files)
+        extra = dowody_inputs(pr, mod, from_main=not src)
+        out = mod["findings"](issue_text, [pr.get("body") or ""], files, **extra)
     except Exception as e:  # noqa: BLE001 - review still runs; the reviewer grades A rows itself
         print("pr-review: no E rows: %s" % e, file=sys.stderr)
         return ""
     return "".join(" ".join(line.split()) + "\n" for line in out if line.startswith("E: "))
+
+
+def dowody_inputs(pr, mod, from_main):
+    """HOM-749: PR diff (gh pr diff) plus klasy.json and OKF cards for the diff checks of
+    kryteria-dowody; from origin/main (git archive) unless the script came from PR_REVIEW_DOWODY
+    (tests: this checkout). An older script without these parameters gets nothing; any part
+    that fails is skipped with a warning (its check does not run)."""
+    if "load_repo" not in mod:
+        return {}
+    out = {}
+    r = subprocess.run([GH, "pr", "diff", str(pr["number"])], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        print("pr-review: no PR diff for E rows: %s" % r.stderr.strip()[:200], file=sys.stderr)
+    else:
+        out["diff"] = r.stdout
+    if not from_main:
+        out["klasy"], out["cards"] = mod["load_repo"](ROOT)
+        return out
+    with tempfile.TemporaryDirectory() as d:
+        tar = os.path.join(d, "main.tar")
+        a = subprocess.run(["git", "-C", ROOT, "archive", "-o", tar, "origin/main", "scripts/agent/klasy.json",
+                            ".ai/okf", ".ai/cezar/services"], capture_output=True, text=True, timeout=60)
+        if not a.returncode:
+            a = subprocess.run(["tar", "-x", "-f", tar, "-C", d], capture_output=True, text=True, timeout=60)
+        if a.returncode:
+            print("pr-review: no klasy/cards for E rows: %s" % a.stderr.strip()[:200], file=sys.stderr)
+            return out
+        out["klasy"], out["cards"] = mod["load_repo"](d)
+    return out
 
 
 def build_task(pr, issue_text, incremental="", header=""):

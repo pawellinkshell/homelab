@@ -17,22 +17,37 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    „Zakładając …, gdy …, wtedy …” is one bullet, so one A<n>.
 3. Card delta (OpenSpec): a PR that changes an OKF card (`.ai/okf/**.md`, not `index.md`)
    or a service card (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
-   each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. Whether
-   the delta matches the card diff is the reviewer's call.
+   each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. With the
+   PR diff (HOM-749) the entry naming the card must also have text after a delta word; a
+   changed front-matter key (not `generated`, `stale_after`, `verified`) must be named in
+   it under „Zmienione”; more added than removed fact bullets need „Dodane: <text>”.
+   Whether the text matches the card diff stays the reviewer's call.
 4. No Claude Code footer (HOM-613): a PR body or report with „Generated with [Claude Code]”
    and its link is a finding. CI cannot check it (the agent token cannot edit workflows),
    so every PR meets it in pr-review.
+5. Deploy step (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` where x
+   is a stack (`stosy`) or a component (`komponenty`) of `scripts/agent/klasy.json` names
+   `app-deploy <x>` or `deploy <x>` and a smoke test (smoke, dymny, curl, sprawdzenie) in
+   its body.
+6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
+   `exit N`/`sys.exit(N)`/`die(N` (N ≥ 2) to a file in some OKF card's `code_refs`, while
+   that card (base text or its added lines) has no `--x` or `exit N`/`kod N`/`N =`: a warning
+   line `E: warning (not FAIL): …`, which the reviewer grades N/A.
 
 Usage:
     scripts/agent/kryteria-dowody --issue-file F --pytania           # gate before implement
     scripts/agent/kryteria-dowody --issue-file F --body-file PR.md [--body-file REPORT.md]
-                                  [--changed-files FILES|-]          # before the PR / review
-    scripts/agent/kryteria-dowody --issue-file F --pr 87             # body and files via gh
+                                  [--changed-files FILES|-] [--diff-file DIFF|-]
+                                  [--repo DIR]                       # before the PR / review
+    scripts/agent/kryteria-dowody --issue-file F --pr 87             # body, files, diff via gh
 
-Prints one finding per line (`E: …`), nothing when all is well.
-Exit codes: 0 no findings, 1 findings, 2 bad usage or unreadable input.
+Prints one finding per line (`E: …`), nothing when all is well. `--repo` (default: this
+script's checkout) gives klasy.json and the OKF cards for checks 5 and 6.
+Exit codes: 0 no findings (warnings only also 0), 1 findings, 2 bad usage or unreadable input.
 """
 import argparse
+import fnmatch
+import glob
 import json
 import os
 import re
@@ -40,6 +55,9 @@ import subprocess
 import sys
 
 GH = os.environ.get("GH", os.path.expanduser("~/.local/bin/gh"))
+# Checkout of this script; pr-review exec()s the source without __file__ and passes its inputs.
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(globals().get("__file__", "."))),
+                                     "..", ".."))
 CRITERIA = "kryteria akceptacji"
 QUESTIONS = "pytania otwarte"
 EVIDENCE = "weryfikacja"
@@ -48,7 +66,9 @@ DELTA_WORDS = ("dodane", "zmienione", "usunięte")
 KNOWN = (CRITERIA, QUESTIONS, EVIDENCE, DELTA, "poza zakresem", "zmiany", "otwarte")
 BULLET = re.compile(r"^( ?)(?:[*+-]|\d+[.)])\s+(.*)$")
 MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
-EVID_LINE = re.compile(r"^\s*(?:[*+-]|\d+[.)])?\s*\**\s*(A\d+(?:\s*(?:,|i)\s*A\d+)*)\s*\**\s*[:.)–—-]\s*(.*)$")
+# HOM-749 A3: also `**A1 (note)**, SHA …` (PR #684): an optional note in brackets and a comma.
+EVID_LINE = re.compile(r"^\s*(?:[*+-]|\d+[.)])?\s*\**\s*(A\d+(?:\s*(?:,|i)\s*A\d+)*)\s*(?:\([^)]*\))?"
+                       r"\s*\**\s*[:.,)–—-]\s*(.*)$")
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
 CODE = re.compile(r"`[^`\s][^`]*`")
 # HOM-682 test-first evidence: `test <name> czerwony @<sha1> → zielony @<sha2>`. After `@` an
@@ -139,7 +159,73 @@ def card_id(path):
     return os.path.splitext(os.path.basename(path))[0]
 
 
-def delta_findings(texts, files):
+def parse_diff(diff):
+    """{path: (removed lines, added lines)} of a unified diff; paths not SAFE_PATH dropped."""
+    out, cur = {}, None
+    for line in (diff or "").splitlines():
+        if line.startswith("diff --git "):
+            m = re.match(r"diff --git a/(\S+) b/(\S+)$", line)
+            cur = out.setdefault(m.group(2), ([], [])) if m and SAFE_PATH.fullmatch(m.group(2)) else None
+        elif cur is None or line.startswith(("+++ ", "--- ", "@@")):
+            continue
+        elif line.startswith("-"):
+            cur[0].append(line[1:])
+        elif line.startswith("+"):
+            cur[1].append(line[1:])
+    return out
+
+
+FM_KEY = re.compile(r"^([a-z_]+):(?:\s|$)")
+FM_IGNORED = ("generated", "stale_after", "verified")  # bookkeeping, not card content
+FM_KEYS = ("type", "description", "domain", "code_refs", "docs", "status", "superseded_by",
+           "title", "tags", "sources", "service")
+FACT = re.compile(r"^\s*[*+-]\s+\S")
+
+
+def delta_entry(delta, card):
+    """Text of the delta bullets (continuation lines joined) that name `card`."""
+    items = []
+    for line in delta.splitlines():
+        if not line.strip():
+            continue
+        if BULLET.match(line.strip()) or not items:
+            items.append(line)
+        else:
+            items[-1] += " " + line.strip()
+    pat = re.compile(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(card)))
+    return " ".join(i for i in items if card in i or pat.search(i))
+
+
+def filled(entry, word):
+    """`word: <text>` with text that is not „brak” or empty."""
+    return re.search(r"%s\s*:\s*(?!brak\b)[^\s.,;]" % word, entry, re.I)
+
+
+def card_diff_findings(delta, card, removed, added):
+    """HOM-749: the delta entry of one card against that card's diff lines."""
+    entry = delta_entry(delta, card)
+    if not entry:
+        return []  # „does not name the changed card” covers it
+    if not any(filled(entry, w) for w in DELTA_WORDS):
+        return ["E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)" % card]
+    out, keys = [], []
+    for line in removed + added:
+        m = FM_KEY.match(line)
+        if m and m.group(1) in FM_KEYS and m.group(1) not in keys:
+            keys.append(m.group(1))
+    low = entry.lower()
+    zm = entry[low.find("zmienione"):] if "zmienione" in low else ""
+    for k in keys:
+        if not re.search(r"(?<![\w-])%s(?![\w-])" % k, zm):
+            out.append("E: card delta for %s does not name the changed front-matter key %s "
+                       "under „Zmienione”" % (card, k))
+    gained = sum(1 for x in added if FACT.match(x)) - sum(1 for x in removed if FACT.match(x))
+    if gained > 0 and not filled(entry, "dodane"):
+        out.append("E: card delta for %s has no „Dodane” entry but the card gained fact lines" % card)
+    return out
+
+
+def delta_findings(texts, files, diff=None):
     cards = changed_cards(files)
     if not cards:
         return []
@@ -147,14 +233,110 @@ def delta_findings(texts, files):
     if not delta.strip():
         return ["E: card delta missing: PR changes %s but has no section „Delta karty” "
                 "(Dodane / Zmienione / Usunięte)" % ", ".join(cards)]
-    out = []
+    out, named = [], []
     low = delta.lower()
     if not any(w in low for w in DELTA_WORDS):
         out.append("E: card delta has none of „Dodane”, „Zmienione”, „Usunięte”")
     for c in cards:
         if c not in delta and not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c)), delta):
             out.append("E: card delta does not name the changed card %s" % c)
+        else:
+            named.append(c)
+    if diff is not None and not out:
+        parsed = parse_diff(diff)
+        for c in named:
+            removed, added = parsed.get(c, ([], []))
+            out += card_diff_findings(delta, c, removed, added)
     return out
+
+
+SMOKE = re.compile(r"smoke|dymn|\bcurl\b|sprawdzenie", re.I)  # „sprawdzenie: …” as in PR #798
+
+
+def deploy_findings(texts, files, klasy):
+    """HOM-749: a changed [apps] stack / [deploy] component (klasy.json) names its deploy
+    command and a smoke test in the PR body."""
+    if not klasy:
+        return []
+    body = "\n".join(texts)
+    out, seen = [], set()
+    for f in files:
+        f = f.strip()
+        m = re.match(r"deploy/([A-Za-z0-9_.-]+)/", f)
+        if not m or f.endswith(".md") or m.group(1) in seen:
+            continue
+        name = m.group(1)
+        if name in (klasy.get("stosy") or []):
+            kind, cmd, pat = "stack", "app-deploy", r"\bapp-deploy\s+%s(?![\w-])"
+        elif name in (klasy.get("komponenty") or []):
+            kind, cmd, pat = "component", "deploy", r"(?<![\w-])deploy\s+%s(?![\w-])"
+        else:
+            continue
+        seen.add(name)
+        if not (re.search(pat % re.escape(name), body) and SMOKE.search(body)):
+            out.append("E: deploy step missing: PR changes %s %s but the body names no `%s %s` "
+                       "with a smoke test" % (kind, name, cmd, name))
+    return out
+
+
+FLAG_ADD = re.compile(r"""add_argument\(\s*["'](--[a-z0-9][a-z0-9-]*)["']""")
+EXIT_ADD = re.compile(r"(?:\bsys\.exit\(\s*|\bdie\(\s*|^\s*exit\s+)(\d+)\b")
+CODE_REFS = re.compile(r"^code_refs:\s*\[(.*)\]\s*$", re.M)
+WARNING = "E: warning (not FAIL): "
+
+
+def card_refs(text):
+    m = CODE_REFS.search(text or "")
+    return [r.strip().strip("\"'") for r in m.group(1).split(",") if r.strip()] if m else []
+
+
+def flag_findings(diff, cards):
+    """HOM-749: warnings for new argparse flags and exit codes (N ≥ 2) that the OKF card whose
+    `code_refs` cover the file does not mention (base text or its lines added in the diff)."""
+    if not diff or not cards:
+        return []
+    parsed = parse_diff(diff)
+    out = []
+    for path, (_, added) in parsed.items():
+        owners = [c for c, t in sorted(cards.items())
+                  if any(fnmatch.fnmatchcase(path, r) for r in card_refs(t))]
+        if not owners:
+            continue
+        text = "\n".join(cards[c] + "\n" + "\n".join(parsed.get(c, ([], []))[1]) for c in owners)
+        new = []
+        for line in added:
+            new += [("flag", f) for f in FLAG_ADD.findall(line)]
+            new += [("exit", n) for n in EXIT_ADD.findall(line) if int(n) >= 2]
+        for kind, v in dict.fromkeys(new):
+            if kind == "flag":
+                ok = re.search(r"%s(?![\w-])" % re.escape(v), text)
+            else:
+                ok = re.search(r"(?:exit|kod|code)\s*%s\b|(?<![\w.])%s\s*=" % (v, v), text, re.I)
+            if not ok:
+                out.append("%s%s %s of %s is not in its OKF card %s" % (WARNING, kind, v, path, owners[0]))
+    return out
+
+
+def repo_cards(root):
+    """{relative path: text} of the OKF cards and service cards in a checkout."""
+    out = {}
+    for pat in (".ai/okf/*.md", ".ai/okf/*/*.md", ".ai/cezar/services/*/card.md"):
+        for p in glob.glob(os.path.join(root, pat)):
+            rel = os.path.relpath(p, root)
+            if os.path.basename(rel) != "index.md":
+                with open(p, encoding="utf-8") as f:
+                    out[rel] = f.read()
+    return out
+
+
+def load_repo(root):
+    """klasy.json and OKF cards of a checkout; a missing part is None (its check skips)."""
+    try:
+        with open(os.path.join(root, "scripts/agent/klasy.json"), encoding="utf-8") as f:
+            klasy = json.load(f)
+    except (OSError, ValueError):
+        klasy = None
+    return klasy, repo_cards(root) or None
 
 
 FOOTER = re.compile(r"Generated with \[Claude Code\]\(https")
@@ -165,8 +347,10 @@ def footer_findings(texts):
         if any(FOOTER.search(t) for t in texts) else []
 
 
-def findings(issue, texts=None, files=None, questions_only=False):
-    """All findings as `E: …` lines. texts: PR body and/or session report; files: changed paths."""
+def findings(issue, texts=None, files=None, questions_only=False, diff=None, klasy=None, cards=None):
+    """All findings as `E: …` lines. texts: PR body and/or session report; files: changed paths;
+    HOM-749: diff = unified PR diff, klasy = scripts/agent/klasy.json, cards = {path: text}.
+    A check whose input is None is skipped."""
     # Findings carry only this script's text, never issue or PR prose: pr-review puts them
     # into the trusted task header (HOM-611 review). The reviewer reads the text in the issue.
     out = ["E: open question %d in „Pytania otwarte” (`[NIEJASNE` marker)" % n
@@ -179,7 +363,9 @@ def findings(issue, texts=None, files=None, questions_only=False):
         if n not in have:
             out.append("E: A%d has no evidence in „Weryfikacja” (command, result or SHA; "
                        "`N/A: <reason>` only for a host criterion)" % n)
-    return out + delta_findings(texts, files or []) + footer_findings(texts)
+    files = files or []
+    return (out + delta_findings(texts, files, diff) + deploy_findings(texts, files, klasy)
+            + footer_findings(texts) + flag_findings(diff, cards))
 
 
 def read(path):
@@ -196,11 +382,14 @@ def main(argv=None):
     ap.add_argument("--changed-files", help="file with one changed path per line, or -")
     ap.add_argument("--pr", type=int, help="read the body and changed files with gh")
     ap.add_argument("--pytania", action="store_true", help="only the open questions gate")
+    ap.add_argument("--diff-file", help="unified PR diff, or - (HOM-749)")
+    ap.add_argument("--repo", default=ROOT, help="checkout with klasy.json and the OKF cards")
     a = ap.parse_args(argv)
     try:
         issue = read(a.issue_file)
         texts = [read(p) for p in a.body_file]
         files = read(a.changed_files).split() if a.changed_files else []
+        diff = read(a.diff_file) if a.diff_file else None
         if a.pr:
             r = subprocess.run([GH, "pr", "view", str(a.pr), "--json", "body,files"],
                                capture_output=True, text=True, timeout=60)
@@ -209,13 +398,19 @@ def main(argv=None):
             pr = json.loads(r.stdout)
             texts.append(pr.get("body") or "")
             files += [f.get("path", "") for f in pr.get("files") or []]
+            if diff is None:
+                r = subprocess.run([GH, "pr", "diff", str(a.pr)], capture_output=True, text=True, timeout=60)
+                if r.returncode:
+                    raise OSError("gh pr diff: " + r.stderr.strip())
+                diff = r.stdout
+        klasy, cards = load_repo(a.repo)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         print("kryteria-dowody: %s" % e, file=sys.stderr)
         return 2
-    out = findings(issue, texts, files, a.pytania)
+    out = findings(issue, texts, files, a.pytania, diff, klasy, cards)
     for line in out:
         print(line)
-    return 1 if out else 0
+    return 1 if any(not x.startswith(WARNING) for x in out) else 0
 
 
 if __name__ == "__main__":

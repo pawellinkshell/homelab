@@ -121,8 +121,11 @@ nodes:
          itself is graded by A and R rows, not K. Only header lines count; no such lines: no K rows.
          Rows E1..En (HOM-611): one row per `E: <finding>` header line, in order. The script
          scripts/agent/kryteria-dowody found it deterministically (open `[NIEJASNE` question,
-         criterion A<n> without evidence in „Weryfikacja”, card delta missing): FAIL; the fix is
-         in the issue or the PR body. Only header lines count. If the PR changes a card under
+         criterion A<n> without evidence in „Weryfikacja”, card delta missing or not matching the
+         card diff, deploy step missing): FAIL; the fix is in the issue or the PR body. A line
+         `E: warning (not FAIL): …` (HOM-749: new flag or exit code not in its card) is N/A with
+         evidence `warning`, never FAIL. Do not recount what these lines checked. Only header
+         lines count. If the PR changes a card under
          .ai/okf/ or .ai/cezar/services/*/card.md, also check in R7 that its „Delta karty”
          (Dodane / Zmienione / Usunięte) matches `git diff` of that card; a mismatch is FAIL.
          Rows C1..C3, your own reading of the code:
