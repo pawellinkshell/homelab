@@ -1,0 +1,48 @@
+{
+  "_opis": "HOM-757: what the laptop may run in CT 103 (scripts/agent/zdalnie.py, laptop-brama) and where each script with machine-local state works. Flag kinds: null = switch, liczba/nazwa/id/tekst = value (tekst? = optional value), plik = file, sent as content.",
+  "polecenia": {
+    "pr-review": {
+      "skrypt": "scripts/agent/pr-review",
+      "pozycyjne": "liczba",
+      "flagi": {
+        "--issue-file": "plik",
+        "--no-wait": null,
+        "--result": "id",
+        "--no-comment": null,
+        "--owner-approved": null,
+        "--drugi": null
+      },
+      "lokalnie_gdy": ["PR_REVIEW_GH", "PR_REVIEW_CEZAR"]
+    },
+    "automerge": {
+      "skrypt": "scripts/agent/automerge",
+      "pozycyjne": "liczba",
+      "flagi": {
+        "--check": null
+      },
+      "lokalne_flagi": ["--codeowners"],
+      "lokalnie_gdy": ["AUTOMERGE_GH", "AUTOMERGE_CEZAR"]
+    },
+    "handoff": {
+      "skrypt": "scripts/agent/handoff",
+      "pozycyjne": "tekst",
+      "flagi": {
+        "--issue": "tekst",
+        "--domain": "tekst",
+        "--check": null,
+        "--urgent": null,
+        "--on-demand": null,
+        "--tree": "tekst?",
+        "--od": "tekst",
+        "--model": "tekst",
+        "--rola": "tekst"
+      },
+      "lokalnie_gdy": ["HANDOFF_CLAUDE"]
+    },
+    "wdroz": {
+      "skrypt": "scripts/smoke/wdroz.py",
+      "pozycyjne": "nazwa",
+      "flagi": {}
+    }
+  }
+}

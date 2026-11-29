@@ -868,4 +868,7 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+    import zdalnie  # HOM-757: on the owner's laptop this runs in CT 103
+    zdalnie.przekaz("pr-review", sys.argv[1:])
     main()
