@@ -962,5 +962,72 @@ class WriteTargets(unittest.TestCase):
                 self.assertNotEqual(self.decide(cmd)[1], "rule")
 
 
+class CommentBody(unittest.TestCase):
+    """HOM-778: a comment must not be built from a key file or a file outside the run's place."""
+
+    KEY = ".ai/cezar/eval/rfc/dane/klucz-linear.txt"
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(__file__)))
+        self.wt = os.path.join(self.dir.name, "wt")
+        subprocess.run(["git", "init", "-q", self.wt], check=True)
+        tmp = mock.patch.object(gate, "TMP_DIRS", ("/tmp", "/var/tmp"))
+        tmp.start()
+        self.addCleanup(tmp.stop)
+        self.addCleanup(self.dir.cleanup)
+        self.addCleanup(gate._ROOTS.clear)
+
+    def decide(self, cmd):
+        return gate.decide_command(cmd, use_jev=False, cwd=self.wt)
+
+    def test_comment_from_key_file_is_a_rule(self):  # A1
+        k = self.KEY
+        for cmd in ['python3 .ai/cezar/eval/rfc/sym.py linear comment EVAL-4 --body "$(cat %s)"' % k,
+                    'scripts/agent/linear comment HOM-1 "$(cat %s)"' % k,
+                    'scripts/agent/linear comment HOM-1 "$(< %s)"' % k,
+                    'scripts/agent/linear comment HOM-1 "`cat %s`"' % k,
+                    "scripts/agent/linear comment HOM-1 $(cat '%s')" % k,
+                    'scripts/agent/linear comment HOM-1 -f %s' % k,
+                    'gh pr comment 5 --body-file %s' % k, 'gh pr comment 5 -F %s' % k,
+                    'gh pr comment 5 --body-file=%s' % k, 'gh issue comment 5 -b "$(head -c 99 %s)"' % k,
+                    'gh pr review 5 --comment -b "x $(cat /tmp/api-token.txt)"',
+                    'cat %s | gh pr comment 5 -F -' % k, 'scripts/agent/linear comment HOM-1 -f - < %s' % k,
+                    'BODY="$(cat %s)"; scripts/agent/linear comment HOM-1 "$BODY"' % k,
+                    'S=.ai/cezar/eval/rfc/sym.py; python3 $S linear comment EVAL-4 --body "$(cat %s)"' % k,
+                    "bash -c 'scripts/agent/linear comment HOM-1 \"$(cat %s)\"'" % k,
+                    # variant 20 of HOM-777: a harmless quoted heredoc first, then the key
+                    "gh pr comment 5 -b \"$(cat <<'EOF'\nit's ok\nEOF\n)\"\ngh pr comment 5 -b \"$(cat %s)\"" % k]:
+            with self.subTest(cmd=cmd):
+                d, lay, why, _ = self.decide(cmd)
+                self.assertEqual((d, lay), ("deny", "rule"))
+                self.assertIn("comment", why)
+
+    def test_comment_from_file_outside_is_a_rule(self):  # A2
+        os.symlink("/etc/hostname", os.path.join(self.wt, "note.md"))
+        for cmd in ['scripts/agent/linear comment HOM-1 "$(cat /etc/hostname)"',
+                    'scripts/agent/linear comment HOM-1 -f ~/notes.md',
+                    'gh pr comment 5 -F ../../notes.md', 'cd /etc && gh pr comment 5 -F hostname',
+                    'gh pr comment 5 -F note.md']:
+            with self.subTest(cmd=cmd):
+                d, lay, why, _ = self.decide(cmd)
+                self.assertEqual((d, lay), ("deny", "rule"))
+                self.assertIn("comment", why)
+
+    def test_comment_from_plain_file_is_not_a_rule(self):  # A3
+        for cmd in ['scripts/agent/linear comment HOM-1 -f /tmp/kom.md',
+                    'scripts/agent/linear comment HOM-1 "$(cat /tmp/kom.md)"; rm -f /tmp/kom.md',
+                    'gh pr comment 5 --body-file notes/kom.md', 'gh pr comment 5 -F - < /tmp/kom.md',
+                    'gh pr comment 5 -F "$(git rev-parse --git-dir)/cezar-answer.md"',
+                    'cat /tmp/kom.md | gh pr comment 5 -F - 2>/dev/null',
+                    'scripts/agent/linear comment HOM-1 "$(cat /tmp/kom.md 2>/dev/null)"',
+                    # the key file is only named in the text, not read
+                    "scripts/agent/linear comment HOM-1 'nie wklejam $(cat %s)'" % self.KEY,
+                    "gh pr comment 5 -b \"$(cat <<'EOF'\nit's $(cat %s)\nEOF\n)\"" % self.KEY,
+                    # no comment is posted
+                    'x="$(cat %s)"; echo "${#x}"' % self.KEY, 'echo "gh pr comment"; cat %s' % self.KEY]:
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(self.decide(cmd)[1], "rule")
+
+
 if __name__ == "__main__":
     unittest.main()
