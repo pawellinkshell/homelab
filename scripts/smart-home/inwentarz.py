@@ -1190,6 +1190,13 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    try:
+        import zdalnie
+    except ModuleNotFoundError:
+        pass  # installed copy without scripts/agent
+    else:
+        zdalnie.tylko_ct103("inwentarz.py")
     VPY = os.path.join(VENV, "bin", "python3")
     if not in_venv() and os.path.exists(VPY):  # Roomba and Garmin need the pinned libraries
         os.execv(VPY, [VPY, os.path.abspath(__file__)] + sys.argv[1:])

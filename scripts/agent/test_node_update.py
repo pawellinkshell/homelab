@@ -22,6 +22,8 @@ case "$url" in
   *claude-hud*) cp "$STUB/hud.tgz" "$out" ;;
   */okf-agent-memory/*/checksums.txt) cp "$STUB/okf-checksums.txt" "$out" ;;
   */okf-agent-memory/*/okf-linux-*) cp "$STUB/okf" "$out" ;;
+  */cli/cli/*_checksums.txt) cp "$STUB/gh-checksums.txt" "$out" ;;
+  */cli/cli/*.tar.gz) cp "$STUB/gh.tgz" "$out" ;;
   *) echo "stub curl: $url" >&2; exit 22 ;;
 esac
 """
@@ -129,6 +131,32 @@ class NodeUpdate(unittest.TestCase):
         r = self.run_script("okf")
         self.assertNotEqual(r.returncode, 0)
         self.assertFalse((self.home / ".local/bin/okf").exists())
+
+    def gh_stub(self, bad=False):
+        pinned = [ln.split("=", 1)[1] for ln in SCRIPT.read_text().splitlines()
+                  if ln.startswith("GH_VERSION=")]
+        pinned = pinned[0] if pinned else "v0.0.0"
+        arch = {"x86_64": "amd64", "aarch64": "arm64"}[os.uname().machine]
+        name = f"gh_{pinned[1:]}_linux_{arch}"
+        body = f"#!/bin/sh\necho 'gh version {pinned[1:]} (2026-10-26)'\n".encode()
+        make_tar(self.stub / "gh.tgz", "w:gz", {f"{name}/bin/gh": body})
+        h = "0" * 64 if bad else hashlib.sha256((self.stub / "gh.tgz").read_bytes()).hexdigest()
+        (self.stub / "gh-checksums.txt").write_text(
+            f"{'1' * 64}  gh_{pinned[1:]}_macOS_{arch}.zip\n{h}  {name}.tar.gz\n")
+
+    def test_gh_installed_then_skipped(self):
+        """HOM-757 A6: pinned gh in ~/.local/bin, checked against the release checksums."""
+        self.gh_stub()
+        r = self.run_script("gh")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.access(self.home / ".local/bin/gh", os.X_OK))
+        self.assertIn("is current", self.run_script("gh").stdout)
+
+    def test_gh_checksum_mismatch_aborts(self):
+        self.gh_stub(bad=True)
+        r = self.run_script("gh")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertFalse((self.home / ".local/bin/gh").exists())
 
     def test_bad_argument(self):
         self.assertEqual(self.run_script("zle").returncode, 2)

@@ -6,8 +6,9 @@ Decision knowledge/skills/decisions/2026-11-29-reguly-skilli.md (R12): the rule 
 the hook reads the transcript. It blocks the stop once when both are true:
   - the last reply of the turn claims the work is ready, green, fixed or deployed
     (Polish or English words, outside code; a negation just before the word does not count);
-  - the session edited a file (Edit, Write, MultiEdit, NotebookEdit) and no Bash command after
-    the last edit proves anything (`run_checks.py`, tests, `gh run`/`gh pr checks`, smoke or deploy).
+  - the session edited a repo file (Edit, Write, MultiEdit, NotebookEdit on a path inside the
+    hook input's `cwd`; agent memory or a scratchpad does not count, HOM-748) and no Bash command
+    after the last such edit proves anything (`run_checks.py`, tests, `gh run`/`gh pr checks`, smoke or deploy).
 Word matching is approximate, so the hook only reminds: one block per session, then the stop
 goes through.
 
@@ -78,7 +79,19 @@ def is_prompt(d):
     return isinstance(c, list) and any(x.get("type") == "text" for x in c if isinstance(x, dict))
 
 
-def scan(path):
+def in_repo(inp, root):
+    """True when the edited path lies inside root (the session cwd); every edit counts without root."""
+    if not root:
+        return True
+    target = inp.get("file_path") or inp.get("notebook_path")
+    if not target:
+        return True
+    root = os.path.realpath(root)
+    target = os.path.realpath(os.path.join(root, target))
+    return target == root or target.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def scan(path, root=None):
     """(text of the turn's last reply, edited after the last proof?, any edit at all)."""
     last_text, edited, unproven = "", False, False
     for d in entries(path):
@@ -94,7 +107,7 @@ def scan(path):
                 last_text = x["text"]
             elif x.get("type") == "tool_use":
                 name, inp = x.get("name"), x.get("input") or {}
-                if name in EDIT_TOOLS:
+                if name in EDIT_TOOLS and in_repo(inp, root):
                     edited, unproven = True, True
                 elif name == "Bash" and PROOF.search(str(inp.get("command") or "")):
                     unproven = False
@@ -141,7 +154,7 @@ def decide(data, now):
     seen = load_seen(now)
     if sid in seen:
         return None
-    text, unproven, _ = scan(path)
+    text, unproven, _ = scan(path, data.get("cwd"))
     if not unproven:
         return None
     word = claim(text)

@@ -113,6 +113,36 @@ class DecideTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CEZ_TREE_DIR": "/t"}):
             self.assertIsNone(self.decide(rows))
 
+    def test_edit_outside_cwd_does_not_count(self):
+        """HOM-748 A1: agent memory or a scratchpad is not a repo change."""
+        for t in (tool("Write", file_path="/home/u/.claude/projects/p/memory/m.md", content="x"),
+                  tool("Edit", file_path="/tmp/claude-1000/s/scratchpad/n.md", old_string="a", new_string="b"),
+                  tool("NotebookEdit", notebook_path="/home/u/other/n.ipynb", new_source="x"),
+                  tool("Edit", file_path="/repo-other/a.py", old_string="a", new_string="b")):
+            with self.subTest(t=t):
+                rows = [prompt("x"), t, tool_result(), say("Gotowe.")]
+                self.assertIsNone(self.decide(rows, cwd="/repo", session_id=str(t)[-40:]))
+
+    def test_edit_in_cwd_counts(self):
+        """HOM-748 A2: absolute or relative path inside cwd, and edits without cwd as before."""
+        for kw, t in (({"cwd": "/repo"}, tool("Edit", file_path="/repo/.claude/hooks/a.py")),
+                      ({"cwd": "/repo"}, tool("Write", file_path="docs/a.md", content="x")),
+                      ({"cwd": "/repo/"}, tool("MultiEdit", file_path="/repo/sub/../b.py")),
+                      ({}, tool("Write", file_path="/home/u/.claude/projects/p/memory/m.md"))):
+            with self.subTest(kw=kw, t=t):
+                rows = [prompt("x"), t, tool_result(), say("Gotowe.")]
+                out = self.decide(rows, session_id=str(t)[-40:] + str(kw), **kw)
+                self.assertEqual((out or {}).get("decision"), "block")
+
+    def test_outside_edit_after_repo_edit_keeps_it_unproven(self):
+        rows = [prompt("x"), tool("Edit", file_path="/repo/a.py"), CHECKS,
+                tool("Write", file_path="/home/u/mem.md"), tool("Edit", file_path="/repo/b.py"),
+                tool("Write", file_path="/home/u/mem.md"), say("Done.")]
+        self.assertEqual(self.decide(rows, cwd="/repo")["decision"], "block")
+        rows = [prompt("x"), tool("Edit", file_path="/repo/a.py"), CHECKS,
+                tool("Write", file_path="/home/u/mem.md"), say("Done.")]
+        self.assertIsNone(self.decide(rows, cwd="/repo", session_id="s2"))
+
     def test_missing_transcript_path(self):
         self.assertIsNone(wk.decide({"session_id": "s"}, 1.0))
 
