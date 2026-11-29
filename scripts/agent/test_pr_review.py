@@ -99,6 +99,8 @@ class PrReviewTest(unittest.TestCase):
                     "PR_REVIEW_MATRIX": "none", "PR_REVIEW_DOWODY": "none",
                     "PR_REVIEW_DECYZJE": "none",
                     "PR_REVIEW_FORMA": "none",
+                    # HOM-728: Orca is the default; these tests pin Cezar, OrcaReviewTest Orca
+                    "PR_REVIEW_SILNIK": "cezar",
                     # HOM-659: an empty Orca registry of the test, never the host's real one
                     "ORCA_RUNS_DIR": str(self.tmp / "orca-runs")}
         (self.tmp / "orca-runs").mkdir()
@@ -771,6 +773,29 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertIn("<!-- orca-pr-review run=%s sha=%s verdict=pass -->" % (ORCA_ID, SHA), comment)
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
         self.assertEqual((z["type"], z["data"]["silnik"]), ("REVIEW_PASS", "orca"))
+
+    def test_default_engine_is_orca(self):
+        """HOM-728 A1: with no engine variable the review starts an Orca run."""
+        self.orca()
+        self.env.pop("PR_REVIEW_SILNIK")
+        self.env.pop("HOMELAB_SILNIK", None)
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())  # no Cezar run
+        self.assertEqual(json.loads((self.tmp / "engine_args.json").read_text())[:3],
+                         ["start", "--workflow", "pr-review"])
+        self.assertIn("Recenzja Orca: PASS", (self.tmp / "comment").read_text())
+
+    def test_homelab_silnik_cezar_goes_back(self):
+        """HOM-728 A2: HOMELAB_SILNIK=cezar (no script variable) runs the review on Cezar."""
+        self.orca()
+        self.env.pop("PR_REVIEW_SILNIK")
+        self.env["HOMELAB_SILNIK"] = "cezar"
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.tmp / "posted.json").exists())
+        self.assertFalse((self.tmp / "engine_args.json").exists())
+        self.assertIn("Recenzja Cezara: PASS", (self.tmp / "comment").read_text())
 
     def test_orca_fail_gives_findings_to_next_round(self):
         self.orca([orca_run(1, OLD, summary=FAIL_OUT)])

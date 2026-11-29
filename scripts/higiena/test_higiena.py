@@ -144,6 +144,7 @@ class Cykl(unittest.TestCase):
         self.saved = {}
         patch = {
             "STAN": os.path.join(self.tmp.name, "higiena.json"),
+            "SILNIK": "cezar",  # HOM-728: Orca is the default; these tests pin Cezar
             "merged_since": lambda iso: 0,
             "load_files": lambda: {},
             "head_sha": lambda: "abcdef1234567890" + "0" * 24,
@@ -181,6 +182,12 @@ class Cykl(unittest.TestCase):
     def state(self):
         with open(h.STAN) as f:
             return json.load(f)
+
+    def test_default_engine_is_orca(self):
+        """HOM-728 A1: no engine variable → Orca; HOMELAB_SILNIK=cezar or HIGIENA_SILNIK=cezar → Cezar."""
+        self.assertEqual(h.silnik({}), "orca")
+        self.assertEqual(h.silnik({"HOMELAB_SILNIK": "cezar"}), "cezar")
+        self.assertEqual(h.silnik({"HIGIENA_SILNIK": "cezar", "HOMELAB_SILNIK": "orca"}), "cezar")
 
     def test_orca_run_started_and_finished_on_orca(self):
         """HOM-659: with HIGIENA_SILNIK=orca the run starts in the Orca registry and the state
