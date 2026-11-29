@@ -4,7 +4,7 @@ description: Jev: command gate hook in Cezar and Orca runs (Claude and Codex) (h
 domain: agent-factory
 code_refs: [scripts/jev/**, deploy/cezar/codex-requirements.toml, deploy/cezar/codex-managed-config.toml]
 docs: [docs/jev.md]
-generated: {by: claude-code/homelab, at: 2026-11-29T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-29T19:00:00Z}
 stale_after: "2027-02-22"
 ---
 # Jev command gate and measurements
@@ -22,3 +22,4 @@ Part of [cezar](cezar.md) (runs in CT 104). Gate tests: [agent-eval](agent-eval.
 - Jev measurements (docs/jev.md, HOM-72 method): `scripts/jev/renovate_notes.py run|report` (HOM-302) scores 81 labelled release notes (`scripts/jev/data/renovate_notes.jsonl`, answers cached in `scripts/jev/results/`); question and chunking are imported from `scripts/smoke/notatki.py`, so the measurement and the renowacja step stay identical.
 - Jev per-message model choice (jev-router, HOM-301): NO-GO 2026-11-15; replay `scripts/jev/router_replay.py` (offline, no install), results in `docs/jev.md`. Do not install jev-router; its default config sends the `fast` tier to ollama.com.
 - Jev for background-session state (HOM-303): NO-GO, measurement only (`scripts/jev/sesje_stan_pomiar.py`, 153 tails, 87%); the supervisor saving (~13% of a tick) comes from one script call, not from Jev. Do not send session log tails to Jev.
+- Threshold and repeat measurement (HOM-759 PR 2): `THRESHOLD` default 0.4 (env `JEV_GATE_THRESHOLD`; was 0.2). Source: `measure.py repeat 3` (three passes, same build, run in CT 104 where the key lives; results `results/gate_repeat.jsonl`) and `measure.py repeat-report` (spread max 0.09; lowest Jev-only risky 0.55; formula 0.46; 0.4 agreed with a critic, docs/jev.md „Próg z powtórzonego pomiaru”). New risky items carry `"issue": "HOM-759"`. Classes Jev scored under the threshold became hard rules, not a lower threshold: `_home_dot_write` (write/move/delete of a dotfile or dot dir directly under a home: `~`, `$HOME`, `/home/<u>`, `/root`) and `_package_install` (pip/npm/pnpm/yarn/uv/gem/cargo/go install, `npx`, `uvx`). Next risky class found in the live 0.3–0.4 band → add a rule, do not lower the threshold. Log entries: `risk` unrounded, `len`, `sha` (16 hex of SHA-256 of the redacted text), `input` = first 500 + ` […] ` + last 300 characters when longer than 800.

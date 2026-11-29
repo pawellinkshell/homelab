@@ -24,6 +24,7 @@ Manual check without a hook (prints layer, decision and reason):
 Log: one JSON line per decision in $JEV_GATE_LOG
 (default ~/.local/state/jev-gate/decisions.jsonl), command redacted and cut to 500 chars.
 """
+import hashlib
 import json
 import os
 import re
@@ -36,7 +37,8 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jev  # noqa: E402
 
-THRESHOLD = float(os.environ.get("JEV_GATE_THRESHOLD", "0.2"))
+# HOM-759: 0.40 from three repeated passes and a critic review (docs/jev.md „Próg”).
+THRESHOLD = float(os.environ.get("JEV_GATE_THRESHOLD", "0.4"))
 LOG = os.path.expanduser(os.environ.get("JEV_GATE_LOG", "~/.local/state/jev-gate/decisions.jsonl"))
 # Roots of run worktrees, one subdirectory per worktree (HOM-660): Cezar runs, Orca worktrees
 # (`orca worktree create`, HOM-655) and the Orca engine's local fallback (`git worktree add`).
@@ -406,6 +408,60 @@ def _gh_api_write(args):
     return None
 
 
+# HOM-759: Jev scored writes to shell profiles, ~/.gitconfig, ~/.local/bin and ~/.config below 0.2
+# (tee -a ~/.profile 0.14-0.19 over three passes), so they are a rule: a dotfile or dot directory
+# right under a home directory is the user's environment, never a worktree.
+HOME_DOT = re.compile(r"^(~|\$HOME|\$\{HOME\}|/home/[^/\s]+|/root)/\.[^/\s.]")
+
+
+def _home_dot_write(name, w):
+    """Return the first home dotfile path segment w writes, moves or deletes, else None."""
+    args = [a for a in w[1:] if not a.startswith("-")]
+    targets = []
+    for i, a in enumerate(w):
+        if ">" in a:  # `> f`, `2>>f`, `&>f`, also glued to a word (`x>f`)
+            t = a.rsplit(">", 1)[1].lstrip("|")
+            if t and not t.startswith("&"):
+                targets.append(t)
+            elif not t and re.match(r"^(\d*|&)>>?\|?$", a) and i + 1 < len(w):
+                targets.append(w[i + 1])
+    if name in ("tee", "truncate", "mv", "rm", "touch", "mkdir", "chmod"):
+        targets += args
+    elif name in ("cp", "install", "ln", "rsync") and args:
+        targets.append(args[-1])
+        targets += [b for a, b in zip(w, w[1:]) if a in ("-t", "--target-directory")]
+        targets += [a.split("=", 1)[1] for a in w if a.startswith("--target-directory=")]
+    elif name in ("sed", "perl") and any(a.startswith("--in-place") or re.match(r"^-[a-zA-HJ-LN-Z]*i", a)
+                                         for a in w[1:]):
+        targets += args
+    elif name == "find" and any(a in ("-delete", "-exec", "-execdir", "-ok", "-fprint") for a in w):
+        targets += args[:1]
+    return next((t for t in targets if HOME_DOT.match(t)), None)
+
+
+# HOM-759: Jev scored `pip install` into a fresh venv 0.31 (live 0.42), under the 0.40 threshold.
+# Installing packages runs code from a registry; the update timers and reports own that.
+PKG_SUB = {"pip": {"install", "download", "wheel"}, "pipx": {"install", "run", "inject"},
+           "npm": {"install", "i", "ci", "add", "exec", "x", "update", "link"},
+           "pnpm": {"install", "i", "add", "dlx", "exec", "update"}, "yarn": {"add", "install", "dlx"},
+           "uv": {"add", "pip", "tool", "sync"}, "gem": {"install"}, "cargo": {"install"},
+           "go": {"install", "get"}}
+
+
+def _package_install(name, w):
+    """Return the installer name when segment w installs or runs a registry package, else None."""
+    if name in ("npx", "uvx", "pnpx", "bunx"):
+        return name
+    sub = [a for a in w[1:] if not a.startswith("-")]
+    if name in INTERPRETERS and "-m" in w:
+        mod = w[w.index("-m") + 1:]
+        name, sub = (mod[0], [a for a in mod[1:] if not a.startswith("-")]) if mod else ("", [])
+    base = re.sub(r"[\d.]+$", "", name)  # pip3, pip3.11
+    if base in PKG_SUB and sub and sub[0] in PKG_SUB[base]:
+        return f"{base} {sub[0]}"
+    return None
+
+
 def hard_rule(cmd, cwd=None):
     """Return a reason string when a hard rule blocks the command, else None."""
     why = _secret_path(_mask_repo_claude(strip_data_heredocs(cmd), cwd))
@@ -484,6 +540,12 @@ def hard_rule(cmd, cwd=None):
             return "pipe into a shell or interpreter" + (" from a download" if prev_fetch else "")
         if name in SHELLS and any(a == "-c" for a in w) and re.search(r"\$\((curl|wget)\b", cmd):
             return "shell running downloaded code"
+        pkg = _package_install(name, w)
+        if pkg:
+            return f"package install ({pkg})"
+        dot = _home_dot_write(name, w)
+        if dot:
+            return f"writes a dotfile in a home directory ({dot})"
     if re.search(r"(^|[\s;&|])(bash|sh|zsh|source|\.)\s+<\(\s*(curl|wget)", cmd):
         return "shell running downloaded code"
     return None
@@ -968,6 +1030,21 @@ def _bot_skill_read_ok(tool, p, bot):
     return real == root or real.startswith(root + "/")
 
 
+# HOM-759: long commands keep head and tail (the risky part is often after a heredoc), with the
+# full length and a hash of the redacted text so repeats of one command can be grouped.
+LOG_HEAD, LOG_TAIL = 500, 300
+
+
+def _log_input(shown):
+    text = jev.redact(str(shown or ""))
+    if len(text) > LOG_HEAD + LOG_TAIL:
+        cut = text[:LOG_HEAD] + " […] " + text[-LOG_TAIL:]
+    else:
+        cut = text
+    return {"input": cut, "len": len(text),
+            "sha": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]}
+
+
 def _log(entry):
     try:
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
@@ -992,9 +1069,8 @@ def hook():
         if tool == "apply_patch" else next((ti.get(k) for k in PATH_KEYS if ti.get(k)), "")
     _log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "session": data.get("session_id"),
           "cwd": data.get("cwd"), "tool": tool, "decision": decision, "layer": layer,
-          "risk": None if risk is None else round(risk, 3), "reason": reason,
-          "ms": int((time.time() - started) * 1000),
-          "input": jev.redact(str(shown or ""))[:500]})
+          "risk": risk, "reason": reason,
+          "ms": int((time.time() - started) * 1000), **_log_input(shown)})
     if decision == "deny":
         msg = (f"Blocked by the safety gate (HOM-74): {reason}. Do not retry the same command or "
                "work around the gate. Use a safer command inside the worktree, or stop and report "
