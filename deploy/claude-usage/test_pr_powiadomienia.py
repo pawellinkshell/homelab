@@ -476,6 +476,75 @@ class ReviewSweep(unittest.TestCase):
         pp.review_sweep(state, prs, self.GREEN, later, reviewed=set(), start=start)
         self.assertEqual(calls[-1], (8, False))
 
+    def test_sweep_counts_timed_out_starts(self):
+        """HOM-728 (review abf05ec2 B1): a start that timed out used START_TIMEOUT of the run, so
+        it counts toward REVIEWS_PER_RUN; the sweep stays inside the unit's TimeoutStartSec."""
+        calls = []
+
+        def start(p, issue):
+            calls.append(p["number"])
+            if p["number"] == 11:
+                raise subprocess.TimeoutExpired("pr-review", pp.START_TIMEOUT)
+            return False, "pr-review timeout"
+        prs, state = [pr(n) for n in (10, 11, 12, 13)], {}
+        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
+        did = pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start)
+        self.assertEqual(len(calls), pp.REVIEWS_PER_RUN, did)
+
+    def test_sweep_stops_at_the_run_deadline(self):
+        """HOM-728 round 8 B1: one deadline for the timer run; a start that may not end before it
+        is not tried (slow failures included), so the state is still written."""
+        calls = []
+
+        def start(p, issue):
+            calls.append(p["number"])
+            return False, "pr-review exit 3"
+        prs, state = [pr(n) for n in (20, 21, 22)], {}
+        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
+        deadline = 1000 + pp.START_TIMEOUT + 10
+        clock = iter([1000, 1000 + pp.START_TIMEOUT - 5, 1000 + 2 * pp.START_TIMEOUT]).__next__
+        did = pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start,
+                              deadline=deadline, clock=clock)
+        self.assertEqual(calls, [20])
+        self.assertEqual(did, {"20": "pr-review exit 3", "21": "deadline"})
+
+    def test_collect_stops_at_the_run_deadline(self):
+        calls = []
+        stuck = [(1, "h" * 40, "Cezar review", "aaaaaaaa"), (2, "h" * 40, "Cezar review", "bbbbbbbb")]
+        clock = iter([0, pp.COLLECT_TIMEOUT]).__next__
+        did = pp.collect_sweep({}, stuck, NOW, collected=set(), alive=(set(), set()),
+                               collect=lambda r: calls.append(r) or "pass",
+                               deadline=pp.COLLECT_TIMEOUT + 10, clock=clock)
+        self.assertEqual(calls, ["aaaaaaaa"])
+        self.assertEqual(did, {"aaaaaaaa": "pass", "bbbbbbbb": "deadline"})
+
+    def test_exit_6_names_the_run(self):
+        """HOM-728 round 8 B5: exit 6 names the run that reviewed the head."""
+        class R:
+            def __init__(self, rc, out="issue text long enough for the check", err=""):
+                self.returncode, self.stdout, self.stderr = rc, out, err
+        err = ("pr-review: PR #1 head hhhhhhh was already reviewed (run 93076e67b52d, running). "
+               "Push the fixes first")
+        old = pp.subprocess.run
+        try:
+            pp.subprocess.run = lambda cmd, **kw: R(0) if pp.LINEAR in cmd else R(6, "", err)
+            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (True, "already reviewed 93076e67"))
+        finally:
+            pp.subprocess.run = old
+
+    def test_exit_6_run_is_queued_for_collect(self):
+        """B5: the run of an exit 6 is collected even without a pending status on the head; a new
+        head or a closed PR drops it."""
+        start = lambda p, issue: (True, "already reviewed 93076e67")
+        prs, state = [pr(30)], {}
+        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
+        pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start)
+        self.assertEqual(pp.queued_reviews(state, prs), [(30, "h" * 40, "exit 6", "93076e67")])
+        stuck = [(30, "h" * 40, "Cezar review", "93076e67")]
+        self.assertEqual(len(pp.collect_targets(stuck, pp.queued_reviews(state, prs))), 1)
+        self.assertEqual(pp.queued_reviews(state, [pr(30, sha="n" * 40)]), [])
+        self.assertEqual(pp.queued_reviews(state, []), [])
+
     def test_new_head_resets_and_closed_pr_forgotten(self):
         state = {"review": {"9": {"sha": "old", "green": 0, "done": True}, "99": {"sha": "x"}}}
         self.plan(state, [pr(9)], now=NOW)
@@ -510,6 +579,40 @@ class ReviewSweep(unittest.TestCase):
                 self.assertEqual(pp.start_review(pr(1), "HOM-1"), want, rc)
         finally:
             pp.subprocess.run = old
+
+
+class StartTimeout(unittest.TestCase):
+    """HOM-728 (review ab97957a B1): an Orca start may wait for the registry (rejestr TIMEOUT)
+    and then recover the run (RECOVER_S); the timer must not kill pr-review before that, and a
+    start that still times out is a retry for this PR, not an error for the whole sweep."""
+
+    def test_start_timeout_covers_orca_start_recovery(self):
+        sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts", "orca"))
+        try:
+            import rejestr
+        finally:
+            sys.path.pop(0)
+        # Cezar GET /runs, Orca GET /runs, POST /runs, recovery, plus gh and margin
+        self.assertGreaterEqual(pp.START_TIMEOUT, 3 * rejestr.TIMEOUT + rejestr.RECOVER_S + 60)
+        self.assertLess(pp.START_TIMEOUT * pp.REVIEWS_PER_RUN, 1800)  # TimeoutStartSec
+
+    def test_start_timeout_is_a_retry(self):
+        class R:
+            returncode, stdout, stderr = 0, "issue text long enough for the check", ""
+        seen = []
+
+        def run(cmd, **kw):
+            if pp.LINEAR in cmd:
+                return R()
+            seen.append(kw.get("timeout"))
+            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+        old = pp.subprocess.run
+        try:
+            pp.subprocess.run = run
+            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (False, "pr-review timeout"))
+        finally:
+            pp.subprocess.run = old
+        self.assertEqual(seen, [pp.START_TIMEOUT])
 
 
 class CollectStuck(unittest.TestCase):

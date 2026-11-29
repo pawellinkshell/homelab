@@ -29,6 +29,8 @@ nodes:
     # Model-routing: Codex' default coding tier, the Sonnet-equivalent of the Cezar step.
     runner: codex
     model: gpt-6.2-sol
+    # HOM-728 (review 2226b67c B3): no AGENTS.md from the PR head steers the verdict.
+    isolate: true
     timeoutMs: 3600000
     prompt: |
       You are the second, independent reviewer of a pull request in the homelab repo. If you

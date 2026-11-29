@@ -111,14 +111,19 @@ class ValidateTest(Base):
         with self.assertRaisesRegex(silnik.WorkflowError, "not in"):
             silnik.validate(wf)
 
-    def test_isolate_is_claude_bool(self):
+    def test_isolate_is_bool(self):
         for node in ({"id": "a", "type": "agent", "model": "opus", "prompt": "x", "isolate": "yes"},
                      {"id": "a", "type": "agent", "runner": "codex", "model": "gpt", "prompt": "x",
-                      "isolate": True}):
+                      "isolate": 1}):
             wf = graph([START, node, OK],
                        [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"}])
             with self.subTest(node=node), self.assertRaisesRegex(silnik.WorkflowError, "isolate"):
                 silnik.validate(wf)
+        # HOM-728 (review 2226b67c B3): a Codex reviewer may be isolated too.
+        node = {"id": "a", "type": "agent", "runner": "codex", "model": "gpt", "prompt": "x",
+                "isolate": True}
+        silnik.validate(graph([START, node, OK],
+                              [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"}]))
 
     def test_only_pr_review_readers_isolated(self):
         # HOM-744 A1: both diff readers of pr-review run isolated; every other agent step as before.
@@ -127,8 +132,10 @@ class ValidateTest(Base):
             for n in silnik.load_workflow(path)["nodes"]:
                 if n["type"] == "agent" and n.get("isolate"):
                     isolated.add((os.path.basename(path), n["id"]))
+        # HOM-728: and the Codex reviewer of pr-review-b (review 2226b67c B3).
         self.assertEqual(isolated, {("pr-review.yaml", "review-opus"),
-                                    ("pr-review.yaml", "review-sonnet")})
+                                    ("pr-review.yaml", "review-sonnet"),
+                                    ("pr-review-b.yaml", "review")})
 
     def test_repo_workflows_validate(self):
         files = sorted(glob.glob(os.path.join(silnik.WORKFLOWS_DIR, "*.yaml")))
@@ -806,6 +813,12 @@ class AgentOutputTest(Base):
         self.assertEqual(iso[-4:], ["<", "/p", ">", "/r"])
         codex = eng.agent_command({"runner": "codex", "model": "gpt-x"}, "/p", "/r")
         self.assertNotIn("--add-dir", codex)  # never the git dir (review 358e515b)
+        self.assertNotIn("project_doc_max_bytes", codex)
+        # HOM-728 (review 2226b67c B3): an isolated Codex step reads no AGENTS.md of the PR head.
+        iso = shlex.split(eng.agent_command({"runner": "codex", "model": "gpt-x", "isolate": True},
+                                            "/p", "/r"))
+        self.assertEqual(iso[iso.index("-c") + 1], "project_doc_max_bytes=0")
+        self.assertEqual(iso[-3:], ["-", "<", "/p"])
 
     def test_detach_passes_orca_environment(self):
         przebieg = load_cli("przebieg")
@@ -1010,6 +1023,29 @@ class ReviewWorktreeTest(Base):
         self.assertEqual(run["status"], "done")
         self.assertEqual(len(eng.orca.removals()), 1)
         self.assertFalse(silnik.load_run(run["id"])["orca"]["worktreeRemoved"])
+
+    def test_fallback_git_worktree_is_removed(self):
+        # HOM-728 (review 398ccadd B1): without the Orca server the engine made the worktree
+        # with `git worktree add`; a finished review removes it and its branch, results kept.
+        eng = self.run_engine("pr-review")
+        old = eng.run["worktree"]
+        git(self.repo, "worktree", "remove", "--force", old)
+        name = "pr-review-" + eng.run["id"][:6]
+        path = os.path.join(self.repo, ".ai", "orca", "worktrees", name)
+        git(self.repo, "worktree", "add", "-q", "-b", name, path)
+        eng.run.update(worktree=path, branch=name)
+        eng.run["orca"] = {"gitWorktree": True}
+        silnik.save(eng.run)
+        run = eng.walk()
+        self.assertEqual(run["status"], "done")
+        self.assertEqual(eng.orca.removals(), [])
+        self.assertFalse(os.path.exists(path))
+        self.assertIs(silnik.load_run(run["id"])["orca"]["worktreeRemoved"], True)
+        branches = subprocess.run(["git", "branch", "--list", name], cwd=self.repo,
+                                  capture_output=True, text=True).stdout
+        self.assertEqual(branches.strip(), "")
+        kept = os.path.join(silnik.RUNS_DIR, run["id"] + ".files", "orca-review.md")
+        self.assertTrue(os.path.isfile(kept))
 
     def test_waiting_run_keeps_the_worktree(self):
         eng = self.run_engine("pr-review")

@@ -102,6 +102,10 @@ PO_CI_POLL_S = 20              # s between CI looks of the waiter
 REVIEW_RUNNING_H = 3           # a review started here this recently counts as reviewed (no verdict yet)
 REVIEW_RETRY_MIN = 30          # a failed review start is retried after this
 REVIEWS_PER_RUN = 2            # review starts per timer run
+RUN_BUDGET_S = 1500            # one deadline for the timer run's starts and collects: 300 s of
+                               # TimeoutStartSec=1800 stay for the state, ledger and notices (HOM-728)
+START_TIMEOUT = 420            # s for `pr-review --no-wait`: an Orca start may wait 30 s and recover
+                               # the run for 120 s more (rejestr TIMEOUT, RECOVER_S; HOM-728)
 COLLECTS_PER_RUN = 4           # collects of finished, uncollected reviews per timer run (HOM-758)
 COLLECT_TIMEOUT = 600          # s for one `PR_REVIEW_IF_DONE=1 pr-review --result`
 COLLECT_KEEP_D = 7             # collected run ids remembered this long
@@ -450,10 +454,14 @@ def start_review(p, issue):
     issue_file = os.path.join(STATE_DIR, "issue-%s.md" % issue)
     with open(issue_file, "w", encoding="utf-8") as f:
         f.write(r.stdout)
-    r = subprocess.run([sys.executable, PR_REVIEW, str(n), "--issue-file", issue_file, "--no-wait"],
-                       cwd=REPO, capture_output=True, text=True, timeout=180)
-    if r.returncode == 6:
-        return True, "already reviewed"
+    try:
+        r = subprocess.run([sys.executable, PR_REVIEW, str(n), "--issue-file", issue_file, "--no-wait"],
+                           cwd=REPO, capture_output=True, text=True, timeout=START_TIMEOUT)
+    except subprocess.TimeoutExpired:  # retried for this PR; the other PRs still get their start
+        return False, "pr-review timeout"
+    if r.returncode == 6:  # HOM-728 B5: the run that reviewed the head, collected by collect_sweep
+        m = re.search(r"already reviewed \(run ([0-9a-f]{8})", r.stderr or "")
+        return True, "already reviewed" + (" " + m.group(1) if m else "")
     if r.returncode == 5:
         return True, "run limit"
     if r.returncode == 8:
@@ -470,13 +478,18 @@ def start_review(p, issue):
     return True, "started " + m.group(1)[:8]
 
 
-def review_sweep(state, open_prs, runs, now, reviewed=None, start=None):
-    """Start the missing reviews (HOM-564). Returns {pr: what happened} for the log."""
+def review_sweep(state, open_prs, runs, now, reviewed=None, start=None, deadline=None,
+                 clock=time.time):
+    """Start the missing reviews (HOM-564). A start that could outlive the run's deadline is not
+    tried (HOM-728). Returns {pr: what happened} for the log."""
     start = start or start_review
     did, started = {}, 0
     plan = review_plan(state, open_prs, runs, reviewed_prs() if reviewed is None else reviewed, now)
     for p, issue in plan:
         if started >= REVIEWS_PER_RUN:
+            break
+        if deadline is not None and clock() + START_TIMEOUT > deadline:
+            did[str(p["number"])] = "deadline"
             break
         rec = state["review"][str(p["number"])]
         try:
@@ -485,8 +498,33 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None):
             ok, why = False, type(e).__name__
         rec.update(tried=now, done=ok)
         did[str(p["number"])] = why
-        started += why.startswith("started")
+        # HOM-728: a timed-out start used START_TIMEOUT too; the cap keeps the sweep within
+        # REVIEWS_PER_RUN * START_TIMEOUT, inside the unit's TimeoutStartSec
+        started += why.startswith("started") or why in ("pr-review timeout", "TimeoutExpired")
+        m = re.match(r"already reviewed ([0-9a-f]{8})$", why)
+        if m:  # HOM-728 B5: no pending status may name this run; collect_sweep asks for it
+            state.setdefault("exit6", {})[m.group(1)] = {"pr": p["number"], "sha": p.get("headRefOid"),
+                                                         "ts": now}
     return did
+
+
+def queued_reviews(state, open_prs):
+    """[(pr, sha, 'exit 6', run8)] runs named by an exit 6 of the PR's current head (HOM-728 B5);
+    entries of a new head or a closed PR are dropped."""
+    heads = {p["number"]: p.get("headRefOid") for p in open_prs}
+    q = {k: v for k, v in state.get("exit6", {}).items() if heads.get(v.get("pr")) == v.get("sha")}
+    state["exit6"] = q
+    return [(v["pr"], v["sha"], "exit 6", k) for k, v in sorted(q.items())]
+
+
+def collect_targets(stuck, queued):
+    """Pending-status runs, then exit 6 runs, each run once."""
+    seen, out = set(), []
+    for t in list(stuck) + list(queued):
+        if t[3] not in seen:
+            seen.add(t[3])
+            out.append(t)
+    return out
 
 
 # --- collect of finished reviews nobody collected (HOM-758) ---
@@ -554,7 +592,8 @@ def collect_result(run8):
                                                                           "error %d" % r.returncode)
 
 
-def collect_sweep(state, stuck, now, collected=None, alive=None, collect=None):
+def collect_sweep(state, stuck, now, collected=None, alive=None, collect=None, deadline=None,
+                  clock=time.time):
     """Collect the verdict of each finished review run left pending (HOM-758). Once per run; a
     running run is asked again next time, an error after REVIEW_RETRY_MIN. Returns {run8: why}."""
     collect = collect or collect_result
@@ -572,6 +611,9 @@ def collect_sweep(state, stuck, now, collected=None, alive=None, collect=None):
             continue
         if any(c.startswith(run8) for c in collected) or run8 in alive[0] or n in alive[1]:
             continue
+        if deadline is not None and clock() + COLLECT_TIMEOUT > deadline:  # HOM-728
+            did[run8] = "deadline"
+            break
         try:
             why = collect(run8)
         except (OSError, subprocess.SubprocessError) as e:
@@ -1032,13 +1074,15 @@ def main(argv):
         if cifix:
             entry["cifix"] = cifix
         try:
-            review = review_sweep(state, open_prs, runs, now)
+            review = review_sweep(state, open_prs, runs, now, deadline=now + RUN_BUDGET_S)
         except Exception as e:  # noqa: BLE001 — notifications go on without the review sweep
             review = {"error": type(e).__name__}
         if review:
             entry["review"] = review
         try:  # HOM-758: verdicts of --no-wait runs nobody collected
-            collect = collect_sweep(state, stuck_reviews(open_prs, head_statuses), now)
+            targets = collect_targets(stuck_reviews(open_prs, head_statuses),
+                                      queued_reviews(state, open_prs))
+            collect = collect_sweep(state, targets, now, deadline=now + RUN_BUDGET_S)
         except Exception as e:  # noqa: BLE001 — notifications go on without the collect
             collect = {"error": type(e).__name__}
         if collect:

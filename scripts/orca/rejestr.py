@@ -26,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -38,6 +39,8 @@ START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena", "linear-triaz", "agent
 FINISHED = ("done", "failed", "cancelled")
 RUN_ID = re.compile(r"^[0-9a-f]{6,32}$")
 TIMEOUT = 30
+# HOM-728 (review 2226b67c B1): how long start() looks for a run whose POST answer timed out.
+RECOVER_S = 120
 
 
 class RejestrError(RuntimeError):
@@ -96,7 +99,34 @@ def _http(src, method, path, body=None):
         detail = e.read().decode("utf-8", "replace")[:300]
         raise RejestrError("orca-rejestr %s %s: HTTP %d %s" % (method, path, e.code, detail))
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise RejestrError("orca-rejestr %s %s: %s" % (method, path, e))
+        err = RejestrError("orca-rejestr %s %s: %s" % (method, path, e))
+        err.no_answer = True  # the server may have acted (start(): look for the run)
+        raise err
+
+
+def _recover_start(src, workflow, title, since):
+    """HOM-728: the id of the run a timed-out POST /runs started. The run carries this request's
+    start tag in its title (review 81926eb1 B1: an earlier or overlapping start with the same
+    task never matches); created at most 2 min before the request (clock skew).
+    None when not exactly one shows up in time."""
+    deadline = time.time() + RECOVER_S
+    while True:
+        try:
+            found = [r["id"] for r in _http(src, "GET", "/runs") or []
+                     if isinstance(r, dict) and r.get("workflow") == workflow
+                     and r.get("title") == title and (r.get("createdAt") or "") >= since]
+        except (RejestrError, KeyError):
+            found = []
+        if len(found) == 1:
+            return found[0]
+        if len(found) > 1 or time.time() >= deadline:
+            return None
+        time.sleep(min(5, max(RECOVER_S / 10, 0.1)))
+
+
+def start_tag():
+    """A tag unique to one start request, appended to the run title (HOM-728)."""
+    return " [start:%s]" % os.urandom(4).hex()
 
 
 def _read(path):
@@ -177,9 +207,21 @@ def start(workflow, task=None, pr=None, issue=None, title=None, src=None):
         raise RejestrError("workflow %r may not be started from a script" % workflow)
     src = src or zrodlo()
     if src[0] == "http":
+        tag = start_tag()
+        base = title or (task.splitlines()[0][:80] if task else workflow)  # silnik.py default
+        title = base[:200 - len(tag)] + tag
         body = {k: v for k, v in (("workflow", workflow), ("task", task), ("pr", pr),
                                   ("issue", issue), ("title", title)) if v}
-        res = _http(src, "POST", "/runs", body)
+        since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 120))
+        try:
+            res = _http(src, "POST", "/runs", body)
+        except RejestrError as e:
+            rid = getattr(e, "no_answer", False) and _recover_start(src, workflow, title, since)
+            if not rid:
+                raise
+            print("rejestr: POST /runs gave no answer (%s); found the started run %s"
+                  % (str(e)[:80], rid), file=sys.stderr)
+            return rid
         if not isinstance(res, dict) or not RUN_ID.match(str(res.get("id") or "")):
             raise RejestrError("orca-rejestr POST /runs: no run id in %r" % (res,))
         return res["id"]
