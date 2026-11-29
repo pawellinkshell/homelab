@@ -47,7 +47,7 @@ To jest wersjonowanie na tym samym dysku, nie druga lokalizacja. Kopię poza dom
 
 ## Kontener
 
-CT 201 na ASUS-ie (węzeł `pbs`), Debian 13, **uprzywilejowany**, bo parowanie i awaryjna kopia idą przez USB telefonu. Numer 201, żeby grupa nie myliła się z kopiami gości Lenovo (100–105) w tym samym datastore. Adres `192.168.51.18` ([mapa adresów](../../docs/service-addresses.md#mapa-adresow)).
+CT 201 na ASUS-ie (węzeł `pbs`), Debian 13, **uprzywilejowany**, bo parowanie i awaryjna kopia idą przez USB telefonu. Numer 201, żeby grupa nie myliła się z kopiami gości Lenovo (100–105) w tym samym datastore. Adres `192.168.51.18` ([mapa adresów](../../docs/service-addresses.md#adresacja)).
 
 Na ASUS-ie jako root (nazwy storage i mostu sprawdź w `pvesm status` i `ip -br link`):
 

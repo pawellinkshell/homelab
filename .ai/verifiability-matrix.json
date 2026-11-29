@@ -10,7 +10,7 @@
     "service-facts": {"kind": "static", "stage": "checks", "run": ["scripts/okf/service_facts.py"], "what": "service folders (HOM-380): generated.md equals the facts from deploy/<service>/, Homepage and backup scripts; invariants.yaml holds"},
     "stopka": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_stopka.py"], "what": "no Claude Code PR footer, attribution.pr empty (HOM-613)"},
     "skills": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_skills.py"], "what": "skill linter (HOM-740): name = folder, description <= 1024 chars, SKILL.md <= 500 lines, references resolve, third-party skills pinned, says what it returns (R14); known errors in scripts/checks/skills_znane.json"},
-    "links": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_links.py"], "what": "relative Markdown links resolve"},
+    "links": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_links.py"], "what": "relative Markdown links and their #anchors resolve (HOM-753)"},
     "homepage": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_homepage.py"], "what": "Homepage config: tiles, tabs, LXC_TILES"},
     "manifests": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_manifests.py"], "what": "pve-op deploy manifests list existing files"},
     "deploy-docs": {"kind": "static", "stage": "checks", "builtin": true, "what": "a deploy/ change ships docs (docs/** or *.md) in the same PR; skipped for Renovate"},

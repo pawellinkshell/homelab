@@ -104,7 +104,7 @@ echo 'command="/usr/local/sbin/claude-gate-check asus ask",from="192.168.51.15",
 
 Klucz prywatny pasa 3 (`~/.ssh/id_ed25519_hosts_ask`) i aliasy `pve-ask` / `asus-ask` w `~/.ssh/config` są już w CT 103. Sprawdzenie po instalacji, z włączonym przełącznikiem: `ssh pve 'sudo pct list'` kończy się odmową z odesłaniem do `pve-ask`, a `ssh pve-ask 'sudo pct list'` po kliknięciu wypisuje listę i po chwili pojawia się na kafelku z dopiskiem „cień: przeszłoby (lista odczytu)”.
 
-Włączenie pasa 2 (`enforce`) po co najmniej 30 ocenionych poleceniach: [Bramka pasa 2 → Tryb cienia i włączenie](../../docs/claude-gate.md#tryb-cienia-i-wlaczenie).
+Włączenie pasa 2 (`enforce`) po co najmniej 30 ocenionych poleceniach: [Bramka pasa 2 → Tryb cienia i włączenie](../../docs/claude-gate.md#tryb-cienia-i-włączenie).
 
 Testy: `python3 deploy/claude-gate/test_claude_gate.py` (pasy, tryby, log) i `python3 scripts/jev/test_pve_gate.py` (reguły i zbiór testowy).
 

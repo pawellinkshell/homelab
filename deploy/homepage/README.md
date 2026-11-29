@@ -202,7 +202,7 @@ WUD 9 nie uruchomi się bez konta administratora:
 
 Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
 
-## Panel „Dom” { #panel-dom }
+## Panel „Dom”
 
 Drugi Homepage z tego samego obrazu dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)): kontener `homepage-dom` w tym stosie, konfiguracja w [`dom/`](dom/), port `3001` (`http://192.168.51.26:3001`), adres dla ludzi `https://lab.home:3001` (Caddy w CT 107). Na iPhonie: Safari → Udostępnij → „Do ekranu początkowego”, nazwa „Dom”.
 
