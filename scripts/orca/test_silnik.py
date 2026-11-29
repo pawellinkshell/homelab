@@ -936,6 +936,33 @@ class ReviewWorktreeTest(Base):
                 with open(os.path.join(kept, review), encoding="utf-8") as f:
                     self.assertEqual(f.read(), "VERDICT: pass\n")
 
+    def test_finished_eval_run_removes_worktree_and_keeps_results(self):
+        # HOM-775 A1: an eval leaves a changed file (EVAL-6) and no PR; its traces stay.
+        dirty = "echo x >> a.txt"
+        cases = [("agent-eval-rfc", "done", dirty), ("agent-eval-rfc", "failed", dirty + "; false"),
+                 ("agent-eval", "done", dirty), ("agent-eval", "cancelled", dirty)]
+        for name, status, command in cases:
+            with self.subTest(name + " " + status):
+                eng = self.run_engine(name, command)
+                path = eng.run["worktree"]
+                if status == "cancelled":
+                    with open(silnik.cancel_path(eng.run["id"]), "w") as f:
+                        f.write("{}")
+                run = eng.walk()
+                self.assertEqual(run["status"], status)
+                self.assertEqual(eng.orca.removals(),
+                                 [("worktree", "rm", "--worktree", "path:" + path, "--force")])
+                self.assertFalse(os.path.exists(path))
+                saved = silnik.load_run(run["id"])
+                self.assertTrue(saved["orca"]["worktreeRemoved"])
+                if status == "cancelled":
+                    continue  # stopped before its first step: no result files
+                result = saved["steps"][0]["outputs"]["resultFile"]
+                self.assertEqual(os.path.dirname(result),
+                                 os.path.join(silnik.RUNS_DIR, run["id"] + ".files"))
+                with open(result, encoding="utf-8") as f:
+                    self.assertIn("VERDICT: pass", f.read())
+
     def test_repo_changing_runs_keep_their_worktree(self):
         # HOM-709 A2: `homelab-pr` and `host-op` change the repo; their worktree stays.
         for name in ("homelab-pr", "host-op"):
