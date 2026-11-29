@@ -512,6 +512,40 @@ class ReviewSweep(unittest.TestCase):
             pp.subprocess.run = old
 
 
+class StartTimeout(unittest.TestCase):
+    """HOM-728 (review ab97957a B1): an Orca start may wait for the registry (rejestr TIMEOUT)
+    and then recover the run (RECOVER_S); the timer must not kill pr-review before that, and a
+    start that still times out is a retry for this PR, not an error for the whole sweep."""
+
+    def test_start_timeout_covers_orca_start_recovery(self):
+        sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts", "orca"))
+        try:
+            import rejestr
+        finally:
+            sys.path.pop(0)
+        # Cezar GET /runs, Orca GET /runs, POST /runs, recovery, plus gh and margin
+        self.assertGreaterEqual(pp.START_TIMEOUT, 3 * rejestr.TIMEOUT + rejestr.RECOVER_S + 60)
+        self.assertLess(pp.START_TIMEOUT * pp.REVIEWS_PER_RUN, 1800)  # TimeoutStartSec
+
+    def test_start_timeout_is_a_retry(self):
+        class R:
+            returncode, stdout, stderr = 0, "issue text long enough for the check", ""
+        seen = []
+
+        def run(cmd, **kw):
+            if pp.LINEAR in cmd:
+                return R()
+            seen.append(kw.get("timeout"))
+            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+        old = pp.subprocess.run
+        try:
+            pp.subprocess.run = run
+            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (False, "pr-review timeout"))
+        finally:
+            pp.subprocess.run = old
+        self.assertEqual(seen, [pp.START_TIMEOUT])
+
+
 class CollectStuck(unittest.TestCase):
     """HOM-758: a finished review started with --no-wait that nobody collected gets its verdict."""
     RUN = "0cc84295"
