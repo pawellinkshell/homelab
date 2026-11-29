@@ -512,6 +512,94 @@ class ReviewSweep(unittest.TestCase):
             pp.subprocess.run = old
 
 
+class CollectStuck(unittest.TestCase):
+    """HOM-758: a finished review started with --no-wait that nobody collected gets its verdict."""
+    RUN = "0cc84295"
+
+    def status(self, desc="Recenzja trwa (przebieg 0cc84295)", state="pending", ctx="Cezar review"):
+        return {"context": ctx, "state": state, "description": desc}
+
+    def stuck(self, statuses, prs=None):
+        return pp.stuck_reviews(prs or [pr(783)], lambda sha: statuses)
+
+    def test_a1_finished_run_collected_once(self):
+        stuck = self.stuck([self.status(), self.status(ctx="CI", state="success", desc="x")])
+        self.assertEqual(stuck, [(783, "h" * 40, "Cezar review", self.RUN)])
+        calls, state = [], {}
+        collect = lambda run: calls.append(run) or "pass"
+        did = pp.collect_sweep(state, stuck, NOW, collected=set(), alive=(set(), set()), collect=collect)
+        self.assertEqual(did, {"0cc84295": "pass"})
+        pp.collect_sweep(state, stuck, NOW + 300, collected=set(), alive=(set(), set()), collect=collect)
+        self.assertEqual(calls, [self.RUN])                           # once per run
+
+    def test_a1_second_review_context_and_ledger_known_run(self):
+        stuck = self.stuck([self.status(ctx="Cezar review B", desc="Recenzja trwa (przebieg b9224432)")])
+        self.assertEqual(stuck, [(783, "h" * 40, "Cezar review B", "b9224432")])
+        calls = []
+        did = pp.collect_sweep({}, stuck, NOW, collected={"b9224432-full-id"}, alive=(set(), set()),
+                               collect=lambda run: calls.append(run) or "pass")
+        self.assertEqual((did, calls), ({}, []))                      # verdict already in the ledger
+
+    def test_a2_running_run_untouched_and_retried(self):
+        stuck = self.stuck([self.status()])
+        calls, state = [], {}
+        collect = lambda run: calls.append(run) or "running"
+        pp.collect_sweep(state, stuck, NOW, collected=set(), alive=(set(), set()), collect=collect)
+        pp.collect_sweep(state, stuck, NOW + 300, collected=set(), alive=(set(), set()), collect=collect)
+        self.assertEqual(calls, [self.RUN, self.RUN])                 # not marked: asked again later
+
+    def test_a2_limit_stop_and_final_statuses_not_selected(self):
+        for st in (self.status(desc="Przerwane limitem; Cezar wznowi przebieg 0cc84295"),
+                   self.status(state="success", desc="PASS (przebieg 0cc84295, $0.50)"),
+                   self.status(state="failure", desc="FAIL (przebieg 0cc84295, $0.50)")):
+            self.assertEqual(self.stuck([st]), [], st)
+        self.assertEqual(self.stuck([self.status()], prs=[pr(1, who=BOT)]), [])
+
+    def test_live_collector_skipped(self):
+        stuck = self.stuck([self.status()])
+        calls = []
+        for alive in (({self.RUN}, set()), (set(), {783})):
+            pp.collect_sweep({}, stuck, NOW, collected=set(), alive=alive,
+                             collect=lambda run: calls.append(run) or "pass")
+        self.assertEqual(calls, [])
+
+    def test_live_collectors_from_ps(self):
+        ps = ("/usr/bin/python3 /home/claude/homelab/scripts/agent/pr-review --result 0cc84295-aaaa\n"
+              "python3 scripts/agent/pr-review 790 --issue-file /tmp/i.md\n"
+              "python3 scripts/agent/pr-review 791 --issue-file /tmp/i.md --no-wait\n"
+              "python3 scripts/agent/pr-review --drugi 792 --issue-file f\n"
+              "vim scripts/agent/pr-review\n")
+        self.assertEqual(pp.live_collectors(ps), ({"0cc84295"}, {790, 792}))
+
+    def test_collect_result_maps_exit_codes(self):
+        class R:
+            def __init__(self, rc):
+                self.returncode, self.stdout, self.stderr = rc, "", ""
+        old = pp.subprocess.run
+        try:
+            for rc, want in ((0, "pass"), (1, "fail"), (7, "interrupted"), (10, "running"),
+                             (3, "error 3")):
+                calls = []
+                pp.subprocess.run = lambda cmd, **kw: calls.append((cmd, kw["env"])) or R(rc)
+                self.assertEqual(pp.collect_result(self.RUN), want, rc)
+                self.assertEqual(calls[0][0][-2:], ["--result", self.RUN])
+                self.assertEqual(calls[0][1]["PR_REVIEW_IF_DONE"], "1")
+        finally:
+            pp.subprocess.run = old
+
+    def test_error_retried_after_wait_and_per_run_cap(self):
+        stuck = [(i, "h" * 40, "Cezar review", "%08x" % i) for i in range(1, 8)]
+        calls, state = [], {}
+        collect = lambda run: calls.append(run) or "error 3"
+        pp.collect_sweep(state, stuck, NOW, collected=set(), alive=(set(), set()), collect=collect)
+        self.assertEqual(len(calls), pp.COLLECTS_PER_RUN)
+        pp.collect_sweep(state, stuck[:1], NOW + 60, collected=set(), alive=(set(), set()), collect=collect)
+        self.assertEqual(len(calls), pp.COLLECTS_PER_RUN)            # error waits for the retry
+        pp.collect_sweep(state, stuck[:1], NOW + pp.REVIEW_RETRY_MIN * 60, collected=set(),
+                         alive=(set(), set()), collect=collect)
+        self.assertEqual(len(calls), pp.COLLECTS_PER_RUN + 1)
+
+
 class PoCi(unittest.TestCase):
     """HOM-604: a push starts a waiter that reviews on the CI-green event."""
     S = "h" * 40

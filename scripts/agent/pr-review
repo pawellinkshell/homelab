@@ -10,6 +10,7 @@ Usage:
     scripts/agent/pr-review 87 --issue-file /path/HOM-86.md   # start, wait, comment
     scripts/agent/pr-review 87 --issue-file F --no-wait       # start only, print run id
     scripts/agent/pr-review --result <run-id>                 # wait, comment, print verdict
+    PR_REVIEW_IF_DONE=1 scripts/agent/pr-review --result <id> # finished runs only, else exit 10 (HOM-758)
     scripts/agent/pr-review 87 --issue-file F --drugi         # second review of a class B PR (HOM-586)
 
 --issue-file holds the Linear issue text (title, description with „Kryteria
@@ -109,6 +110,7 @@ MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
 NOT_COUNTED = {"cancelled", "canceled"}  # stopped before review: no verdict, no full cost
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)  # HOM-153: Claude usage-limit error
 INTERRUPTED = 7
+NOT_DONE = 10  # HOM-758: `PR_REVIEW_IF_DONE=1 --result` of a run still going or waiting for its resume
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN",
                            os.path.join(os.path.dirname(os.path.realpath(__file__)), "zdarzenie"))
 
@@ -791,8 +793,14 @@ def etykiety(number, *extra):
         print(out[-500:], file=sys.stderr)
 
 
-def report(run_id, comment=True):
-    run = wait(run_id)
+def report(run_id, comment=True, if_done=False):
+    if if_done:  # HOM-758: the PR timer collects only finished runs, never waits or touches others
+        run = find_run(run_id)
+        if run.get("status") in ACTIVE or interrupted(run):
+            print("verdict=running run=%s status=%s" % (run["id"], run.get("status")))
+            return NOT_DONE
+    else:
+        run = wait(run_id)
     if run.get("workflow") == SECOND_WORKFLOW:  # `--result` of a second review (HOM-586)
         use_second()
     sha, number = head_of(run)
@@ -858,11 +866,16 @@ def main():
     if a.drugi:
         use_second()
     if a.result:
-        sys.exit(report(a.result, not a.no_comment))
+        # HOM-758: env, not a flag (the laptop table deploy/claude-code/zdalne.json lists flags);
+        # only the PR timer in CT 103 uses it
+        sys.exit(report(a.result, not a.no_comment, os.environ.get("PR_REVIEW_IF_DONE") == "1"))
     if not a.pr or not a.issue_file:
         die(2, "need a PR number and --issue-file (or --result RUN_ID)")
     run_id = start(a.pr, a.issue_file, a.owner_approved)
-    if a.no_wait:
+    if a.no_wait:  # HOM-758: nobody else posts the verdict right away
+        print("pr-review: the verdict is not collected yet. Run `scripts/agent/pr-review --result %s` "
+              "(waits, then posts the comment and the status). Without it the PR timer in CT 103 "
+              "collects a finished run within ~5 min." % run_id, file=sys.stderr)
         return
     sys.exit(report(run_id, not a.no_comment))
 
