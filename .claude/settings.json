@@ -144,6 +144,11 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/recenzja-przed-koncem.py\"",
             "timeout": 40
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/weryfikacja-przed-koncem.py\"",
+            "timeout": 15
           }
         ]
       }
