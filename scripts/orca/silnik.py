@@ -99,6 +99,9 @@ def load_workflow(path):
 # writes files with a Bash heredoc); the comma list keeps the variadic flag off the next word.
 # The prompt reads the rules from `git show origin/main:CLAUDE.md`, the only trusted copy.
 ISOLATE_FLAGS = '--setting-sources "" --strict-mcp-config --tools Bash,Read,Grep,Glob '
+# HOM-728 (review 2226b67c B3): an isolated Codex reviewer reads no AGENTS.md of the head it
+# grades; managed /etc/codex policy (Jev hook, sandbox) still applies.
+CODEX_ISOLATE_FLAGS = "-c project_doc_max_bytes=0 "
 
 
 def validate(wf, path="<workflow>"):
@@ -127,9 +130,8 @@ def validate(wf, path="<workflow>"):
                                                                        MODELS[runner]))
             if not n.get("prompt"):
                 raise WorkflowError("%s: agent node %s needs a prompt" % (path, nid))
-            if "isolate" in n and (not isinstance(n["isolate"], bool) or runner != "claude"):
-                raise WorkflowError("%s: node %s `isolate` is true|false and claude only"
-                                    % (path, nid))
+            if "isolate" in n and not isinstance(n["isolate"], bool):
+                raise WorkflowError("%s: node %s `isolate` is true|false" % (path, nid))
         if typ == "check" and not n.get("command"):
             raise WorkflowError("%s: check node %s needs a command" % (path, nid))
         if typ == "loop" and not isinstance(n.get("max"), int):
@@ -453,9 +455,10 @@ class Engine:
             # The sandbox may write the worktree only, never the git dir (`commondir`, refs and
             # config there steer every later check, HOM-657 review 358e515b): a Codex step
             # answers, and the codex CLI itself writes that answer to the result file.
-            return ("codex exec --skip-git-repo-check --sandbox workspace-write --model %s "
+            return ("codex exec --skip-git-repo-check --sandbox workspace-write %s--model %s "
                     "--output-last-message %s - < %s"
-                    % (shlex.quote(model), shlex.quote(result_file), shlex.quote(prompt_file)))
+                    % (CODEX_ISOLATE_FLAGS if node.get("isolate") else "", shlex.quote(model),
+                       shlex.quote(result_file), shlex.quote(prompt_file)))
         # stream-json keeps every tool call (agent-eval grades the trace); its last line is the
         # `result` event with the answer, cost and tokens.
         return ("claude -p --model %s --output-format stream-json --verbose %s"
