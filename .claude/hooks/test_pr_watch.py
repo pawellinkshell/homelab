@@ -242,6 +242,67 @@ class ProcessTest(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(status.stdout, "")
 
+    def linked_worktree(self):
+        path = os.path.join(self.tmp, "wt")
+        git("worktree", "add", "-q", "--detach", path, cwd=self.repo)
+        return path
+
+    def head(self, repo):
+        r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True)
+        return r.stdout.strip()
+
+    def test_scan_from_a_worktree_syncs_the_checkout_on_main(self):
+        # HOM-647: given `main` checked out in the main checkout, when the scan runs from a session in
+        # another worktree (handoff sessions start in `main-ro`), then the checkout on main is repaired
+        # and fast-forwarded and the scanning worktree stays where it was.
+        git("checkout", "-q", "main", cwd=self.repo)
+        self.commit_file(self.repo, "old")
+        git("push", "-q", "origin", "HEAD:main", cwd=self.repo)
+        wt = self.linked_worktree()
+        before = self.head(wt)
+        self.prs("MERGEABLE")
+        self.scan(PR_WATCH_REPO=wt)
+        other = os.path.join(self.tmp, "other-new")
+        git("clone", "-q", self.origin, other, cwd=self.tmp)
+        self.commit_file(other, "new")
+        git("push", "-q", "origin", "HEAD:main", cwd=other)
+        git("fetch", "-q", "origin", "main", cwd=wt)
+        git("update-ref", "refs/heads/main", "origin/main", cwd=wt)
+        self.assertEqual(self.scan(PR_WATCH_REPO=wt)["synced"], "repaired")
+        with open(os.path.join(self.repo, "f")) as f:
+            self.assertEqual(f.read(), "new")
+        self.merge_to_main()
+        self.assertEqual(self.scan(PR_WATCH_REPO=wt)["synced"], "ok")
+        remote = subprocess.run(["git", "ls-remote", "origin", "refs/heads/main"], cwd=self.repo,
+                                capture_output=True, text=True)
+        self.assertEqual(self.head(self.repo), remote.stdout.split()[0])
+        self.assertEqual(self.head(wt), before)
+
+    def test_no_checkout_on_main_is_left_alone(self):
+        # HOM-647: given no worktree has `main` checked out, when main moves, then nothing is synced.
+        wt = self.linked_worktree()
+        self.prs("MERGEABLE")
+        self.scan(PR_WATCH_REPO=wt)
+        before = self.head(self.repo)
+        self.merge_to_main()
+        self.assertEqual(self.scan(PR_WATCH_REPO=wt)["synced"], "not on main")
+        self.assertEqual(self.head(self.repo), before)
+
+    def test_behind_note_names_the_checkout_on_main(self):
+        # HOM-647: given the checkout on main cannot be synced and the scan ran from a worktree, when a
+        # session on main hears about it, then the note names the stale checkout, not the worktree.
+        git("checkout", "-q", "main", cwd=self.repo)
+        wt = self.linked_worktree()
+        self.prs("MERGEABLE")
+        self.scan(PR_WATCH_REPO=wt)
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("x")
+        git("add", "f", cwd=self.repo)
+        self.merge_to_main()
+        self.assertEqual(self.scan(PR_WATCH_REPO=wt)["synced"], "dirty")
+        note = self.hook(env=dict(self.env, PR_WATCH_REPO=wt))
+        self.assertIn("Checkout %s on main is behind" % os.path.realpath(self.repo), note)
+
     def test_main_checkout_behind_alerts_the_session(self):
         # HOM-720: given a checkout on main that cannot be repaired, when main moves on, then a session
         # working there is told once.
