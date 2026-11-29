@@ -491,6 +491,60 @@ class ReviewSweep(unittest.TestCase):
         did = pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start)
         self.assertEqual(len(calls), pp.REVIEWS_PER_RUN, did)
 
+    def test_sweep_stops_at_the_run_deadline(self):
+        """HOM-728 round 8 B1: one deadline for the timer run; a start that may not end before it
+        is not tried (slow failures included), so the state is still written."""
+        calls = []
+
+        def start(p, issue):
+            calls.append(p["number"])
+            return False, "pr-review exit 3"
+        prs, state = [pr(n) for n in (20, 21, 22)], {}
+        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
+        deadline = 1000 + pp.START_TIMEOUT + 10
+        clock = iter([1000, 1000 + pp.START_TIMEOUT - 5, 1000 + 2 * pp.START_TIMEOUT]).__next__
+        did = pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start,
+                              deadline=deadline, clock=clock)
+        self.assertEqual(calls, [20])
+        self.assertEqual(did, {"20": "pr-review exit 3", "21": "deadline"})
+
+    def test_collect_stops_at_the_run_deadline(self):
+        calls = []
+        stuck = [(1, "h" * 40, "Cezar review", "aaaaaaaa"), (2, "h" * 40, "Cezar review", "bbbbbbbb")]
+        clock = iter([0, pp.COLLECT_TIMEOUT]).__next__
+        did = pp.collect_sweep({}, stuck, NOW, collected=set(), alive=(set(), set()),
+                               collect=lambda r: calls.append(r) or "pass",
+                               deadline=pp.COLLECT_TIMEOUT + 10, clock=clock)
+        self.assertEqual(calls, ["aaaaaaaa"])
+        self.assertEqual(did, {"aaaaaaaa": "pass", "bbbbbbbb": "deadline"})
+
+    def test_exit_6_names_the_run(self):
+        """HOM-728 round 8 B5: exit 6 names the run that reviewed the head."""
+        class R:
+            def __init__(self, rc, out="issue text long enough for the check", err=""):
+                self.returncode, self.stdout, self.stderr = rc, out, err
+        err = ("pr-review: PR #1 head hhhhhhh was already reviewed (run 93076e67b52d, running). "
+               "Push the fixes first")
+        old = pp.subprocess.run
+        try:
+            pp.subprocess.run = lambda cmd, **kw: R(0) if pp.LINEAR in cmd else R(6, "", err)
+            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (True, "already reviewed 93076e67"))
+        finally:
+            pp.subprocess.run = old
+
+    def test_exit_6_run_is_queued_for_collect(self):
+        """B5: the run of an exit 6 is collected even without a pending status on the head; a new
+        head or a closed PR drops it."""
+        start = lambda p, issue: (True, "already reviewed 93076e67")
+        prs, state = [pr(30)], {}
+        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
+        pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start)
+        self.assertEqual(pp.queued_reviews(state, prs), [(30, "h" * 40, "exit 6", "93076e67")])
+        stuck = [(30, "h" * 40, "Cezar review", "93076e67")]
+        self.assertEqual(len(pp.collect_targets(stuck, pp.queued_reviews(state, prs))), 1)
+        self.assertEqual(pp.queued_reviews(state, [pr(30, sha="n" * 40)]), [])
+        self.assertEqual(pp.queued_reviews(state, []), [])
+
     def test_new_head_resets_and_closed_pr_forgotten(self):
         state = {"review": {"9": {"sha": "old", "green": 0, "done": True}, "99": {"sha": "x"}}}
         self.plan(state, [pr(9)], now=NOW)
