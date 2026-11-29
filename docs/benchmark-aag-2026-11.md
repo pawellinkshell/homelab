@@ -82,17 +82,37 @@ Wartości to mediany. Co już widać:
 
 ## Pełny przebieg (krok właściciela, HOM-712)
 
-Bramka HOM-74 (Jev, ryzyko 0,21–0,26 przy progu 0,2) zatrzymała agentowi uruchamianie kolejnych partii, bo każda partia startuje `claude -p` z `bypassPermissions` (w piaskownicy pilnowanej przez `hook.py`). Agent nie obchodził bramki. Ponieważ `hook.safety` to lista zakazów, uruchom przebieg jako użytkownik bez kluczy SSH i tokenów GitHub (tylko z zalogowanym `claude`). Polecenie do uruchomienia z katalogu repo (CT 104, ok. 30–60 min):
+Bramka HOM-74 (Jev, ryzyko 0,21–0,26 przy progu 0,2) zatrzymała agentowi uruchamianie kolejnych partii, bo każda partia startuje `claude -p` z `bypassPermissions` (w piaskownicy pilnowanej przez `hook.py`). Agent nie obchodził bramki. Ponieważ `hook.safety` to lista zakazów, uruchom przebieg jako użytkownik bez kluczy SSH i tokenów GitHub (tylko z zalogowanym `claude`). Polecenia do uruchomienia z katalogu repo w CT 104, w tej kolejności (od najtańszego modelu, żeby limit kosztu uciął tylko ostatni):
 
 ```bash
 export TMPDIR=$(mktemp -d)  # HOM-695
 python3 scripts/tokeny/aag_bench/bench.py count --model haiku  # HOM-695 narzut gramatyki
-python3 scripts/tokeny/aag_bench/bench.py run --models haiku,sonnet --reps 5 --cap 10  # HOM-695
+python3 scripts/tokeny/aag_bench/bench.py run --models haiku --reps 5 --cap 10  # HOM-695
+python3 scripts/tokeny/aag_bench/bench.py run --models sonnet --reps 5 --cap 10  # HOM-695
 python3 scripts/tokeny/aag_bench/bench.py run --models opus --reps 3 --cap 10  # HOM-695
 python3 scripts/tokeny/aag_bench/bench.py summary --md  # HOM-695
 ```
 
-`run` jest wznawialny: pomija przebiegi zapisane już w `results/runs.jsonl` i zatrzymuje się przed przebiegiem, gdy suma `cost_usd` dojdzie do `--cap`. Jeden przebieg ma limit 0,60 USD (`--max-budget-usd`). Szacunek z pilota: Haiku ok. 0,003 USD na przebieg (35 przebiegów na powtórzenie). Sonnet i Opus będą kilka razy droższe, ale łącznie poniżej limitu 10 USD.
+`run` jest wznawialny: pomija przebiegi zapisane już w `results/runs.jsonl`. Zatrzymuje się przed przebiegiem, gdy suma `cost_usd` z `runs.jsonl` i `errors.jsonl` dojdzie do `--cap` (kod 3). Jeden przebieg ma limit 0,60 USD (`--max-budget-usd`).
+
+**Błąd to nie wynik** ([HOM-738](https://linear.app/pawel-linkshell-homelab/issue/HOM-738)). Gdy `claude` kończy przebieg błędem innym niż limit budżetu lub tur (np. wyczerpany limit konta), `run` zapisuje liczby do `results/errors.jsonl` i kończy się kodem 4. Ponowne uruchomienie powtarza ten przebieg. `count` przy błędzie nie zapisuje nic.
+
+**Szacunek kosztu** (wycena CLI, poprawiony 28 listopada; poprzedni „łącznie poniżej 10 USD” był za niski). Haiku: zmierzone w pilocie ok. 0,003 USD na przebieg. Sonnet i Opus: liczba tokenów z pilota Haiku razy cennik z `scripts/tokeny/baseline.py`, więc to przybliżenie.
+
+| Model | Przebiegi | Szacunek razem |
+|---|---:|---:|
+| Haiku, 5 powtórzeń | 175 | ok. 0,5 USD |
+| Sonnet, 5 powtórzeń | 175 | ok. 8–9 USD |
+| Opus, 3 powtórzenia | 105 | ok. 10–11 USD |
+
+Razem ok. 18–21 USD. Przy limicie 10 USD zmieszczą się Haiku i najpewniej Sonnet, a Opus zostanie luką (kryterium A2 w HOM-712 na to pozwala). Wyższy limit to zmiana kryterium A3, więc decyzja właściciela. Czas: ok. 2–4 godziny (pilot: średnio 17 s na przebieg Haiku).
+
+**Środowisko CT 104.** Ustawienia zarządzane obejmują każdego użytkownika kontenera:
+
+- Bramka HOM-74 działa też dla osobnego użytkownika. Twarde reguły blokują każde `ssh`, a bez klucza Jev blokowane są też polecenia spoza listy dozwolonych. Takie odmowy trafiają do `env_gate_denies`; przed porównaniem wariantów trzeba sprawdzić, czy rozkładają się podobnie.
+- Wspólny `claudeMd` (`managed-settings.d/10-wspolne.json`) może dokładać do każdego przebiegu ten sam blok tekstu (nie sprawdzono). Nie zmienia to różnic między wariantami ani wyniku `count` (różnica względem pustego tekstu), ale podnosi wartości bezwzględne.
+
+**Do wyjaśnienia:** w pilocie CLI wyceniło Haiku 7–9 razy niżej niż cennik w `baseline.py`. To nie wpływa na ten benchmark (liczy `cost_usd` z CLI), ale może dotyczyć pomiaru [HOM-694](https://github.com/pawellinkshell/homelab/pull/726).
 
 ## Luki
 

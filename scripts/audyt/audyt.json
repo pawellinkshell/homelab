@@ -4370,6 +4370,11 @@
    "name": "Higiena repo (przegląd co tydzień)",
    "area": "sesje-agentow",
    "host": "CT 103"
+  },
+  "ct103-sprzatanie.timer": {
+   "name": "Sprzątanie worktree i gałęzi po zakończonych zadaniach",
+   "area": "sesje-agentow",
+   "host": "CT 103"
   }
  },
  "timeline_extra": [

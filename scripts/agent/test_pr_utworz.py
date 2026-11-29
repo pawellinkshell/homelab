@@ -69,5 +69,13 @@ class BodyTests(unittest.TestCase):
         self.assertEqual(pu.main(["--issue", "X-1", "--tytul", "t", "--zmiany", "z"]), 2)
 
 
+class BranchTests(unittest.TestCase):
+    """HOM-648 A4: no PR from a `worktree-*` branch."""
+
+    def test_worktree_branch_refused(self):
+        self.assertEqual(len(pu.branch_findings("worktree-hom-12")), 1)
+        self.assertEqual(pu.branch_findings("hom-12-opis"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

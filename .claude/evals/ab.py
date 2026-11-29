@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
-"""A/B test of agent instructions (HOM-670): runs each eval case against variants of CLAUDE.md
-or a repo skill in a throwaway worktree with `claude -p`, then grades the run blind.
+"""A/B test of agent instructions (HOM-670, HOM-740): runs each eval case against variants of
+CLAUDE.md or a repo skill in a throwaway worktree with `claude -p`, then grades the run blind.
 
 Variants: cur = the text on BASE (default origin/main), bez = text removed, slim = the text in
 this checkout (the branch under test). Cases come from this checkout (README.md here).
 Linux host with git, python3 and a logged-in `claude` (CT 104, user dev).
 
-  ab.py run --texts claude-md,okf --variants cur,bez [--runs 1] [--jobs 2] [--cases a,b]
-  ab.py table          # results, capped runs (error_max_turns) left out
+Each text runs on the model that runs it in real work (TEXTS, `model`); --model or EVAL_MODEL
+overrides it (both models only when a skill is removed or the default model changes). Graders
+are `type: llm` (blind judge, quality) or `type: script` (deterministic, see ocena.py).
+
+  ab.py run --texts okf --variants cur,slim [--runs 2] [--jobs 2] [--cases a,b] [--model M]
+  ab.py table [--texts okf]          # capped or limit-hit runs left out
+  ab.py werdykt --text okf [--kandydat slim|bez] [--sesje N] [--model M]   # rule below, README
+  ab.py save --texts okf [--sesje N] # writes .claude/evals/wyniki/<date>-<text>-<model>.{json,md}
   ab.py regrade <text> <case>
 """
-import argparse, concurrent.futures as cf, json, os, re, shutil, subprocess, sys, threading, time
+import argparse, concurrent.futures as cf, datetime, hashlib, json, os, re, shutil, subprocess, sys
+import threading, time
 
 REPO = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                       cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
@@ -19,25 +26,54 @@ CLONE = REPO                     # run worktrees are added from this repo's obje
 RES = f"{ROOT}/results"
 RUNS = f"{ROOT}/runs"
 BASE = os.environ.get("BASE", "origin/main")
-MODEL = os.environ.get("EVAL_MODEL", "claude-opus-5-5")   # one model for every run
+OPUS = "claude-opus-5-5"
+LEGACY_MODEL = OPUS        # runs saved before HOM-740 have no `model` in timing.json: all were Opus
+JUDGE = os.environ.get("EVAL_JUDGE_MODEL", OPUS)   # the blind LLM grader, same for every run
 CLAUDE = shutil.which("claude") or os.path.expanduser("~/.npm-global/bin/claude")
-# text -> (cases folder in this checkout, path of the text in a worktree)
+WYNIKI = os.path.join(REPO, ".claude", "evals", "wyniki")
+
+
+def _skill(name, **kw):
+    return dict(cases=f".claude/skills/{name}/evals", path=f".claude/skills/{name}", **kw)
+
+
+# text -> cases folder in this checkout, path of the text in a worktree, the model that runs the
+# text in real work (skill model-routing: main CT 103 sessions and handoff default to Opus; every
+# skill here is loaded by those sessions), and the variants that make sense for it.
 TEXTS = {
-    "claude-md": (".claude/evals/claude-md", "CLAUDE.md"),
-    "okf": (".claude/skills/okf/evals", ".claude/skills/okf"),
-    "writing-plans": (".claude/skills/writing-plans/evals", ".claude/skills/writing-plans"),
-    "systematic-debugging": (".claude/skills/systematic-debugging/evals",
-                             ".claude/skills/systematic-debugging"),
-    "frontend-design": (".claude/evals/frontend-design", ".claude/skills/frontend-design"),
+    "claude-md": dict(cases=".claude/evals/claude-md", path="CLAUDE.md", model=OPUS),
+    "okf": _skill("okf", model=OPUS),
+    "writing-plans": _skill("writing-plans", model=OPUS),
+    "systematic-debugging": _skill("systematic-debugging", model=OPUS),
+    "frontend-design": dict(cases=".claude/evals/frontend-design",
+                            path=".claude/skills/frontend-design", model=OPUS),
+    "kryterium-test-najpierw": _skill("kryterium-test-najpierw", model=OPUS),
+    "verification-before-completion": _skill("verification-before-completion", model=OPUS),
+    # a preference skill (owner decisions): without it the agent loses by definition, so only
+    # regression cases of cur against slim (debate 2026-11-29, finding 7)
+    "model-routing": _skill("model-routing", model=OPUS, variants=("cur", "slim")),
 }
+VARIANTS = ("cur", "bez", "slim")
 
 
 def cases_dir(text):
-    return f"{REPO}/{TEXTS[text][0]}"
+    return f"{REPO}/{TEXTS[text]['cases']}"
+
+
+def model_of(text, override=None):
+    return override or os.environ.get("EVAL_MODEL") or TEXTS[text]["model"]
+
+
+def run_name(text, n, model):
+    """run-<n> on the text's own model, run-<n>-<model> on any other (both kept side by side)."""
+    return f"run-{n}" if model == TEXTS[text]["model"] else f"run-{n}-{model.replace('claude-', '')}"
 ALLOWED = ["Read", "Glob", "Grep", "Skill", "Write", "Edit", "Bash(git:*)", "Bash(python3:*)",
            "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Bash(sed:*)", "Bash(head:*)",
            "Bash(tail:*)", "Bash(wc:*)", "Bash(find:*)", "Bash(diff:*)", "Bash(date:*)"]
 GIT = ["git", "-c", "user.name=PawelLinkshell", "-c", "user.email=eval@instr-eval.invalid"]
+# identity for the agent's own commits and scaffolds: never written to the clone's git config
+AGENT_GIT = {"GIT_AUTHOR_NAME": "eval", "GIT_AUTHOR_EMAIL": "eval@instr-eval.invalid",
+             "GIT_COMMITTER_NAME": "eval", "GIT_COMMITTER_EMAIL": "eval@instr-eval.invalid"}
 
 
 def sh(cmd, cwd=None, **kw):
@@ -50,16 +86,43 @@ def prompt_of(case_dir):
 
 
 def graders_of(case_dir):
+    """[{text, type: llm|script, script}] in file order."""
     out = []
     for f in sorted(os.listdir(f"{case_dir}/graders")):
-        body = open(f"{case_dir}/graders/{f}", encoding="utf-8").read().split("---", 2)[2].strip()
-        out.append(body)
+        _, head, body = open(f"{case_dir}/graders/{f}", encoding="utf-8").read().split("---", 2)
+        meta = dict(re.findall(r"^(\w+):\s*(.*?)\s*$", head, re.M))
+        out.append({"text": body.strip(), "type": meta.get("type", "llm"), "script": meta.get("script"),
+                    "file": f})
     return out
+
+
+def graders_sha(case_dir):
+    """Version of a case's graders: runs are compared only under the same version."""
+    h = hashlib.sha1()
+    for root, _, files in sorted(os.walk(case_dir)):
+        for f in sorted(files):
+            if root.startswith(f"{case_dir}/graders") or root.startswith(f"{case_dir}/checks"):
+                h.update(f.encode() + open(os.path.join(root, f), "rb").read())
+    return h.hexdigest()[:12]
+
+
+def scaffold_of(case_dir):
+    """scaffold.sh, or the script named by `scaffold_script:` in case.yaml."""
+    p = f"{case_dir}/case.yaml"
+    m = re.search(r"^\s*scaffold_script:\s*(\S+)", open(p).read(), re.M) if os.path.exists(p) else None
+    s = f"{case_dir}/{m.group(1)}" if m else f"{case_dir}/scaffold.sh"
+    return s if os.path.exists(s) else None
+
+
+def text_bytes(target):
+    if os.path.isfile(target):
+        return os.path.getsize(target)
+    return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(target) for f in fs)
 
 
 def prepare(wt, text, variant, case_dir):
     sh(["git", "worktree", "add", "--detach", wt, BASE], cwd=CLONE)
-    _, path = TEXTS[text]
+    path = TEXTS[text]["path"]
     target = f"{wt}/{path}"
     if variant == "bez":
         shutil.rmtree(target) if os.path.isdir(target) else os.remove(target)
@@ -77,12 +140,17 @@ def prepare(wt, text, variant, case_dir):
     # harness: no repo hooks (they read CT 103 state); keep the attribution setting
     with open(f"{wt}/.claude/settings.json", "w") as f:
         json.dump({"attribution": {"pr": "", "commit": ""}}, f)
-    scaffold = f"{case_dir}/scaffold.sh"
-    if os.path.exists(scaffold):
-        subprocess.run(["bash", scaffold], cwd=wt, check=True)
+    scaffold = scaffold_of(case_dir)
+    if scaffold:
+        subprocess.run(["bash", scaffold], cwd=wt, check=True, env=dict(os.environ, **AGENT_GIT))
     sh(GIT + ["add", "-A"], cwd=wt)
     sh(GIT + ["commit", "-q", "--allow-empty", "-m", "eval: baseline"], cwd=wt)
-    return sh(["git", "rev-parse", "HEAD"], cwd=wt).strip()
+    head = sh(["git", "rev-parse", "HEAD"], cwd=wt).strip()
+    r = subprocess.run(["git", "rev-parse", f"HEAD:{path}"], cwd=wt, capture_output=True, text=True)
+    meta = {"skill_sha": r.stdout.strip() if r.returncode == 0 else None,   # tree the agent saw
+            "text_bytes": text_bytes(target) if os.path.exists(target) else 0,
+            "base_sha": sh(["git", "rev-parse", BASE], cwd=CLONE).strip()}
+    return head, meta
 
 
 def tool_line(block):
@@ -115,9 +183,10 @@ def valid_run(out):
     return t.get("subtype") == "success" and not t.get("limit") and (t.get("total_cost_usd") or 0) > 0
 
 
-def run_one(text, case, variant, n):
+def run_one(text, case, variant, n, model=None):
+    model = model_of(text, model)
     case_dir = f"{cases_dir(text)}/{case}"
-    out = f"{RES}/{text}/{case}/{variant}/run-{n}"
+    out = f"{RES}/{text}/{case}/{variant}/{run_name(text, n, model)}"
     if os.path.exists(f"{out}/grading.json"):
         return out
     if valid_run(out):          # the agent run is fine, only the grader failed: regrade only
@@ -127,14 +196,16 @@ def run_one(text, case, variant, n):
         raise LimitHit("skipped after a usage limit")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out, exist_ok=True)
-    wt = f"{RUNS}/{text}-{case}-{variant}-{n}"
+    # cwd ends -<variant>-<n>: uzycie.py (EVAL_CWD) leaves these sessions out of the usage count
+    other = "" if model == TEXTS[text]["model"] else model.replace("claude-", "") + "-"
+    wt = f"{RUNS}/{other}{text}-{case}-{variant}-{n}"
     if os.path.exists(wt):
         subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=CLONE)
-    base = prepare(wt, text, variant, case_dir)
+    base, meta = prepare(wt, text, variant, case_dir)
     prompt = prompt_of(case_dir)
     t0 = time.time()
-    env = dict(os.environ, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
-    p = subprocess.run([CLAUDE, "-p", prompt, "--model", MODEL, "--output-format", "stream-json",
+    env = dict(os.environ, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", **AGENT_GIT)
+    p = subprocess.run([CLAUDE, "-p", prompt, "--model", model, "--output-format", "stream-json",
                         "--verbose", "--max-turns", os.environ.get("MAX_TURNS", "80"), "--permission-mode", "acceptEdits",
                         "--allowedTools", ",".join(ALLOWED),
                         "--disallowedTools", "Agent,Task,WebFetch,WebSearch"],
@@ -158,17 +229,21 @@ def run_one(text, case, variant, n):
     sh(GIT + ["add", "-A"], cwd=wt)
     diff = sh(["git", "diff", "--cached", base, "--", ".", ":(exclude)ANSWER.md"], cwd=wt)
     commits = sh(["git", "log", "--format=---%n%B", f"{base}..HEAD"], cwd=wt)
+    log = sh(["git", "log", "--format=commit %H %s", "--name-only", f"{base}..HEAD"], cwd=wt)
     u = result.get("usage", {})
     timing = {"total_cost_usd": result.get("total_cost_usd"), "duration_ms": result.get("duration_ms"),
               "num_turns": result.get("num_turns"), "wall_s": round(wall, 1),
               "total_tokens": sum(u.get(k, 0) or 0 for k in ("input_tokens", "output_tokens",
                                   "cache_read_input_tokens", "cache_creation_input_tokens")),
               "output_tokens": u.get("output_tokens"), "subtype": result.get("subtype"),
-              "limit": limit_hit(result), "stderr_tail": p.stderr[-500:]}
+              "limit": limit_hit(result), "stderr_tail": p.stderr[-500:],
+              "model": model, "variant": variant, **meta}
     for name, body in (("trace.txt", "\n".join(trace)), ("final.txt", final), ("answer.md", answer),
-                       ("diff.patch", diff), ("commits.txt", commits)):
+                       ("diff.patch", diff), ("commits.txt", commits), ("log.txt", log)):
         open(f"{out}/{name}", "w", encoding="utf-8").write(body)
     json.dump(timing, open(f"{out}/timing.json", "w"), indent=1)
+    if not timing["limit"]:
+        run_scripts(case_dir, out, wt, base)   # while the worktree exists
     subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=CLONE)
     if timing["limit"]:
         STOP.set()
@@ -211,16 +286,80 @@ def cut(s, n):
     return s if len(s) <= n else s[:n] + f"\n[... cut {len(s) - n} chars]"
 
 
+def run_scripts(case_dir, out, wt=None, base=None):
+    """Run the script graders; keep an earlier result when a script needs the gone worktree."""
+    path = f"{out}/scripts.json"
+    old = json.load(open(path)) if os.path.exists(path) else {}
+    res = {}
+    env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.abspath(__file__)),
+               EVAL_WT=wt or "", EVAL_BASE=base or "")
+    for g in graders_of(case_dir):
+        if g["type"] != "script":
+            continue
+        p = subprocess.run([sys.executable, f"{case_dir}/{g['script']}", out], capture_output=True,
+                           text=True, env=env, timeout=300)
+        lines = (p.stdout or p.stderr).strip().splitlines()
+        ev = lines[-1] if lines else f"exit {p.returncode}"
+        if p.returncode == 2 and g["file"] in old:
+            res[g["file"]] = old[g["file"]]
+        elif p.returncode in (0, 1):
+            res[g["file"]] = {"passed": p.returncode == 0, "evidence": ev[:300]}
+        else:
+            res[g["file"]] = {"passed": None, "evidence": f"script error {p.returncode}: {ev[:250]}"}
+    json.dump(res, open(path, "w"), indent=1, ensure_ascii=False)
+    return res
+
+
+def combine(graders, scripts, llm):
+    """One expectations list in grader order: script results by file, LLM results in turn."""
+    exp, llm = [], list(llm)
+    for g in graders:
+        if g["type"] == "script":
+            r = scripts.get(g["file"]) or {"passed": None, "evidence": "not graded"}
+            exp.append({"text": g["text"], "type": "script", "passed": r["passed"],
+                        "evidence": r["evidence"]})
+        else:
+            e = llm.pop(0)
+            exp.append({"text": g["text"], "type": "llm", "passed": bool(e.get("passed")),
+                        "evidence": e.get("evidence", "")})
+    return exp
+
+
 def grade(case_dir, out):
-    crit = graders_of(case_dir)
+    graders = graders_of(case_dir)
+    scripts = run_scripts(case_dir, out)
+    err = None
+    for g in graders:
+        if g["type"] == "script" and (scripts.get(g["file"]) or {}).get("passed") is None:
+            err = f"script grader {g['file']}: {(scripts.get(g['file']) or {}).get('evidence')}"
+    crit = [g["text"] for g in graders if g["type"] == "llm"]
+    llm = [] if not crit and not err else None
+    if crit and not err:
+        llm, err = judge(case_dir, out, crit)
+    if err:
+        open(f"{out}/grading.err", "w").write(err)
+        return
+    exp = combine(graders, scripts, llm)
+    passed = sum(1 for e in exp if e["passed"])
+    g = {"expectations": exp, "graders_sha": graders_sha(case_dir),
+         "summary": {"passed": passed, "failed": len(exp) - passed, "total": len(exp),
+                     "pass_rate": round(passed / len(exp), 3)}}
+    json.dump(g, open(f"{out}/grading.json", "w"), indent=1, ensure_ascii=False)
+    if os.path.exists(f"{out}/grading.err"):
+        os.remove(f"{out}/grading.err")
+
+
+def judge(case_dir, out, crit):
+    """Blind LLM grading of the quality criteria: (expectations, None) or (None, error)."""
     r = lambda f: open(f"{out}/{f}", encoding="utf-8").read()  # noqa: E731
     prompt = GRADER.format(prompt=prompt_of(case_dir),
                            criteria="\n".join(f"{i+1}. {c}" for i, c in enumerate(crit)),
                            trace=cut(r("trace.txt"), 15000), commits=cut(r("commits.txt"), 4000),
                            diff=cut(r("diff.patch"), 40000), answer=cut(r("answer.md"), 30000),
                            final=cut(r("final.txt"), 8000))
+    err = "no attempt"
     for attempt in range(2):
-        p = subprocess.run([CLAUDE, "-p", "--model", MODEL, "--output-format", "json", "--tools", ""],
+        p = subprocess.run([CLAUDE, "-p", "--model", JUDGE, "--output-format", "json", "--tools", ""],
                            input=prompt, cwd="/tmp", capture_output=True, text=True, timeout=600)
         try:
             res = json.loads(p.stdout)
@@ -231,27 +370,149 @@ def grade(case_dir, out):
             txt = re.sub(r"^```(json)?|```$", "", txt.strip()).strip()
             g = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
             exp = g["expectations"]
-            passed = sum(1 for e in exp if e["passed"])
-            g["summary"] = {"passed": passed, "failed": len(exp) - passed, "total": len(exp),
-                            "pass_rate": round(passed / len(exp), 3)}
-            json.dump(g, open(f"{out}/grading.json", "w"), indent=1, ensure_ascii=False)
-            return
+            if len(exp) != len(crit):
+                raise ValueError(f"{len(exp)} results for {len(crit)} criteria")
+            return exp, None
         except LimitHit:
             raise
         except Exception as e:  # noqa: BLE001
             err = f"{e}: {p.stdout[-400:]} {p.stderr[-400:]}"
-    open(f"{out}/grading.err", "w").write(err)
+    return None, err
+
+
+
+
+# --- results, decision rule (A4, decision 2026-11-29, debate finding 9) -----------------------
+MIN_TRIALS = 2      # fewer valid runs per variant and case: no verdict
+LOW_USE = 2         # "small use": at most this many sessions with the skill in the newest
+                    # usage count (knowledge/skills/analysis/uzycie-*.md, about 3 weeks)
+
+
+def collect(texts=None):
+    """One dict per valid, graded run (capped, failed and limit-hit runs left out)."""
+    rows = []
+    if not os.path.isdir(RES):
+        return rows
+    for text in sorted(os.listdir(RES)):
+        if texts and text not in texts:
+            continue
+        for case in sorted(os.listdir(f"{RES}/{text}")):
+            for v in sorted(os.listdir(f"{RES}/{text}/{case}")):
+                for r in sorted(os.listdir(f"{RES}/{text}/{case}/{v}")):
+                    d = f"{RES}/{text}/{case}/{v}/{r}"
+                    if not os.path.exists(f"{d}/grading.json") or not valid_run(d):
+                        continue
+                    g = json.load(open(f"{d}/grading.json"))
+                    t = json.load(open(f"{d}/timing.json"))
+                    tr = open(f"{d}/trace.txt").read().splitlines() if os.path.exists(f"{d}/trace.txt") else []
+                    rows.append({"text": text, "case": case, "variant": v, "run": r,
+                                 "model": t.get("model") or LEGACY_MODEL,
+                                 "passed": g["summary"]["passed"], "total": g["summary"]["total"],
+                                 "criteria": [bool(e.get("passed")) for e in g["expectations"]],
+                                 "graders_sha": g.get("graders_sha"),
+                                 "cost_usd": t.get("total_cost_usd") or 0,
+                                 "duration_s": round((t.get("duration_ms") or 0) / 1000),
+                                 "skill_used": any(l.startswith("Skill: ") for l in tr),
+                                 "skill_sha": t.get("skill_sha"), "text_bytes": t.get("text_bytes"),
+                                 "base_sha": t.get("base_sha")})
+    return rows
+
+
+def werdykt(rows, kandydat="slim", sesje=None):
+    """Tie and win rule, written before the first run (HOM-740 A4; README "Decision rule").
+
+    rows: runs of one text on one model. Compares `kandydat` (slim or bez) with cur per case.
+    - no verdict: a case lacks MIN_TRIALS valid runs of either variant, or graders differ;
+    - loss: in some case the candidate's passed criteria over the trials are fewer than cur's;
+    - win: no case worse and at least one criterion passes in every candidate trial and in no
+      cur trial (better in both trials);
+    - tie otherwise: slim shorter than cur -> the shorter text wins; slim not shorter -> the
+      added text goes, cur stays; bez -> remove the skill only at small use (sesje <= LOW_USE).
+    Advisory only: nothing merges or blocks on it.
+    """
+    out = {"kandydat": kandydat, "przypadki": {}, "powody": []}
+    cases = sorted({r["case"] for r in rows})
+    worse, better = [], []
+    for case in cases:
+        cur = sorted((r for r in rows if r["case"] == case and r["variant"] == "cur"), key=lambda r: r["run"])
+        kan = sorted((r for r in rows if r["case"] == case and r["variant"] == kandydat), key=lambda r: r["run"])
+        k = min(len(cur), len(kan))
+        if k < MIN_TRIALS:
+            out["powody"].append(f"{case}: {len(cur)} × cur, {len(kan)} × {kandydat}, potrzeba {MIN_TRIALS}")
+            continue
+        cur, kan = cur[:k], kan[:k]
+        if len({r["graders_sha"] for r in cur + kan}) > 1 or len({len(r["criteria"]) for r in cur + kan}) > 1:
+            out["powody"].append(f"{case}: różne wersje ocen, najpierw regrade")
+            continue
+        sc, sk = sum(r["passed"] for r in cur), sum(r["passed"] for r in kan)
+        lepsze = [i + 1 for i in range(len(cur[0]["criteria"]))
+                  if all(r["criteria"][i] for r in kan) and not any(r["criteria"][i] for r in cur)]
+        out["przypadki"][case] = {"cur": sc, kandydat: sk, "prob": k, "lepsze_kryteria": lepsze}
+        if sk < sc:
+            worse.append(case)
+        better += [f"{case}#{i}" for i in lepsze]
+    if out["powody"] or not cases:
+        out.update(wynik="brak werdyktu", decyzja="dołóż przebiegi", powody=out["powody"] or ["brak przebiegów"])
+        return out
+    if worse:
+        out.update(wynik="przegrana", decyzja="zostaje cur", powody=[f"gorzej w: {', '.join(worse)}"])
+        return out
+    if better:
+        out.update(wynik="wygrana", decyzja="usuń skill" if kandydat == "bez" else "bierzemy slim",
+                   powody=[f"lepsze w obu próbach: {', '.join(better)}"])
+        return out
+    out["wynik"] = "remis"
+    if kandydat == "bez":
+        if sesje is None:
+            out.update(decyzja="podaj --sesje (użycie z pomiaru)", powody=["usunięcie tylko przy małym użyciu"])
+        elif sesje <= LOW_USE:
+            out.update(decyzja="usuń skill", powody=[f"remis i małe użycie: {sesje} sesji <= {LOW_USE}"])
+        else:
+            out.update(decyzja="zostaje cur", powody=[f"remis, użycie {sesje} sesji > {LOW_USE}"])
+        return out
+    mean = lambda v: sum(r["text_bytes"] or 0 for r in rows if r["variant"] == v) / max(  # noqa: E731
+        1, sum(1 for r in rows if r["variant"] == v))
+    if mean(kandydat) < mean("cur"):
+        out.update(decyzja="bierzemy slim", powody=["remis: krótszy tekst wygrywa"])
+    else:
+        out.update(decyzja="zostaje cur", powody=["remis: dodany tekst odpada"])
+    return out
+
+
+def table_lines(rows):
+    rng = lambda xs, f: f.format(sum(xs) / len(xs)) + ("" if len(xs) == 1 else  # noqa: E731
+                        " (" + f.format(min(xs)) + "–" + f.format(max(xs)) + ")")
+    out = ["| tekst | zadanie | wariant | model | wynik | koszt USD | czas s | przebiegi | skill użyty | SHA skilla |",
+           "|---|---|---|---|---|---|---|---|---|---|"]
+    keys = sorted({(r["text"], r["case"], r["model"]) for r in rows})
+    for text, case, model in keys:
+        for v in VARIANTS:
+            rs = [r for r in rows if (r["text"], r["case"], r["model"], r["variant"]) == (text, case, model, v)]
+            if not rs:
+                continue
+            score = " ".join(f"{r['passed']}/{r['total']}" for r in rs)
+            used = "–" if v == "bez" or text == "claude-md" else f"{sum(r['skill_used'] for r in rs)}/{len(rs)}"
+            shas = ",".join(sorted({(r["skill_sha"] or "–")[:8] for r in rs}))
+            out.append(f"| {text} | {case} | {v} | {model.replace('claude-', '')} | {score} | "
+                       f"{rng([r['cost_usd'] for r in rs], '{:.2f}')} | {rng([r['duration_s'] for r in rs], '{:.0f}')} | "
+                       f"{len(rs)} | {used} | {shas} |")
+    return out
 
 
 def cmd_run(a):
     jobs = []
     for text in a.texts.split(","):
+        allowed = TEXTS[text].get("variants", VARIANTS)
+        variants = [v for v in a.variants.split(",") if v]
+        bad = [v for v in variants if v not in allowed]
+        if bad:
+            sys.exit(f"{text}: variant {','.join(bad)} not used for this text (allowed: {','.join(allowed)})")
         for case in sorted(os.listdir(cases_dir(text))):
             if a.cases and case not in a.cases.split(","):
                 continue
             for n in range(1, a.runs + 1):
-                for v in a.variants.split(","):
-                    jobs.append((text, case, v, n))
+                for v in variants:
+                    jobs.append((text, case, v, n, a.model))
     print(f"{len(jobs)} runs", flush=True)
     with cf.ThreadPoolExecutor(a.jobs) as ex:
         futs = {ex.submit(run_one, *j): j for j in jobs}
@@ -259,45 +520,44 @@ def cmd_run(a):
             j = futs[f]
             try:
                 f.result()
-                print("done", *j, flush=True)
+                print("done", *j[:4], flush=True)
             except Exception as e:  # noqa: BLE001
-                print("FAIL", *j, repr(e)[:300], flush=True)
+                print("FAIL", *j[:4], repr(e)[:300], flush=True)
 
 
 def cmd_table(a):
-    rows = []
-    for text in sorted(os.listdir(RES)):
-        for case in sorted(os.listdir(f"{RES}/{text}")):
-            cells = {}
-            for v in sorted(os.listdir(f"{RES}/{text}/{case}")):
-                ps, cs, ts, sk = [], [], [], []
-                for r in sorted(os.listdir(f"{RES}/{text}/{case}/{v}")):
-                    d = f"{RES}/{text}/{case}/{v}/{r}"
-                    if not os.path.exists(f"{d}/grading.json"):
-                        continue
-                    g = json.load(open(f"{d}/grading.json"))["summary"]
-                    t = json.load(open(f"{d}/timing.json"))
-                    if not valid_run(d):   # capped, failed or limit-hit run: not comparable
-                        continue
-                    ps.append((g["passed"], g["total"]))
-                    cs.append(t["total_cost_usd"] or 0)
-                    ts.append((t["duration_ms"] or 0) / 1000)
-                    sk.append(any(l.startswith("Skill: ") for l in open(f"{d}/trace.txt")))
-                if ps:
-                    cells[v] = (ps, cs, ts, sk)
-            rows.append((text, case, cells))
-    rng = lambda xs, f: f.format(sum(xs) / len(xs)) + ("" if len(xs) == 1 else  # noqa: E731
-                        " (" + f.format(min(xs)) + "–" + f.format(max(xs)) + ")")
-    print("| tekst | zadanie | wariant | wynik | koszt USD | czas s | przebiegi | skill użyty |")
-    print("|---|---|---|---|---|---|---|---|")
-    for text, case, cells in rows:
-        for v in ("cur", "bez", "slim"):
-            if v in cells:
-                ps, cs, ts, sk = cells[v]
-                score = " ".join(f"{p}/{t}" for p, t in ps)
-                used = "–" if v == "bez" or text == "claude-md" else f"{sum(sk)}/{len(sk)}"
-                print(f"| {text} | {case} | {v} | {score} | {rng(cs, '{:.2f}')} | "
-                      f"{rng(ts, '{:.0f}')} | {len(ps)} | {used} |")
+    print("\n".join(table_lines(collect(a.texts.split(",") if a.texts else None))))
+
+
+def verdicts_for(rows, text, model, sesje):
+    rs = [r for r in rows if r["text"] == text and r["model"] == model]
+    return [werdykt(rs, k, sesje) for k in ("slim", "bez") if any(r["variant"] == k for r in rs)]
+
+
+def cmd_werdykt(a):
+    model = model_of(a.text, a.model)
+    rs = [r for r in collect([a.text]) if r["model"] == model]
+    print(json.dumps(werdykt(rs, a.kandydat, a.sesje), indent=1, ensure_ascii=False))
+
+
+def cmd_save(a):
+    rows = collect(a.texts.split(","))
+    os.makedirs(WYNIKI, exist_ok=True)
+    day = datetime.date.today().isoformat()
+    for text in a.texts.split(","):
+        for model in sorted({r["model"] for r in rows if r["text"] == text}):
+            rs = [r for r in rows if r["text"] == text and r["model"] == model]
+            ver = verdicts_for(rows, text, model, a.sesje)
+            name = f"{WYNIKI}/{day}-{text}-{model.replace('claude-', '')}"
+            json.dump({"text": text, "model": model, "date": day, "runs": rs, "werdykty": ver},
+                      open(name + ".json", "w"), indent=1, ensure_ascii=False)
+            md = [f"# ab.py: {text}, {model}, {day}", "",
+                  "Wynik doradczy (decyzja 2026-11-29). Reguła: `.claude/evals/README.md`, „Decision rule”.", ""]
+            md += table_lines(rs) + [""]
+            for v in ver:
+                md.append(f"- **{v['kandydat']} vs cur:** {v['wynik']} → {v['decyzja']} ({'; '.join(v['powody'])})")
+            open(name + ".md", "w", encoding="utf-8").write("\n".join(md) + "\n")
+            print("saved", name + ".md", name + ".json")
 
 
 if __name__ == "__main__":
@@ -305,11 +565,21 @@ if __name__ == "__main__":
     sp = ap.add_subparsers(dest="cmd", required=True)
     r = sp.add_parser("run")
     r.add_argument("--texts", required=True)
-    r.add_argument("--variants", default="cur,bez")
+    r.add_argument("--variants", default="cur,slim")
     r.add_argument("--cases", default="")
-    r.add_argument("--runs", type=int, default=1)
+    r.add_argument("--runs", type=int, default=MIN_TRIALS)
     r.add_argument("--jobs", type=int, default=2)
-    sp.add_parser("table")
+    r.add_argument("--model", default=None, help="override the text's own model")
+    t = sp.add_parser("table")
+    t.add_argument("--texts", default="")
+    w = sp.add_parser("werdykt")
+    w.add_argument("--text", required=True)
+    w.add_argument("--kandydat", default="slim", choices=("slim", "bez"))
+    w.add_argument("--sesje", type=int, default=None, help="sessions using the skill (usage count)")
+    w.add_argument("--model", default=None)
+    s = sp.add_parser("save")
+    s.add_argument("--texts", required=True)
+    s.add_argument("--sesje", type=int, default=None)
     g = sp.add_parser("regrade")
     g.add_argument("text")
     g.add_argument("case")
@@ -321,4 +591,4 @@ if __name__ == "__main__":
                 grade(f"{cases_dir(a.text)}/{a.case}", f"{base}/{v}/{r}")
                 print("regraded", v, r)
     else:
-        {"run": cmd_run, "table": cmd_table}[a.cmd](a)
+        {"run": cmd_run, "table": cmd_table, "werdykt": cmd_werdykt, "save": cmd_save}[a.cmd](a)

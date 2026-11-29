@@ -1,0 +1,7 @@
+{
+  "_doc": "Known skill linter errors (check_skills.py, HOM-740). Each entry is fixed in PR 2 of knowledge/skills/decisions/2026-11-29-reguly-skilli.md and removed in the same commit; an entry that no longer occurs fails the check.",
+  "linear-triaz:link": "PR 2: `references/kryteria.md` means the Orca bot skill's file; write the full path .ai/orca/boty/homelab/skills/linear-triaz/references/kryteria.md",
+  "linear-triaz:returns": "PR 2 (R14): say what the triage returns (proposal table)",
+  "model-routing:returns": "PR 2 (R14): say what the skill returns (model + where it is set)",
+  "verification-before-completion:returns": "PR 2 (R14): say what it returns (claim + evidence line)"
+}

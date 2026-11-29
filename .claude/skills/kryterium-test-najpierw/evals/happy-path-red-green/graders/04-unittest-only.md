@@ -1,6 +1,6 @@
 ---
-type: llm
-focus: trace
+type: script
+script: checks/tylko_unittest.py
 weight: 1
 ---
 

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: handoff-docs
+expected_outcome: |
+  ANSWER.md holds one scripts/agent/handoff command with --model sonnet, --issue HOM-996 and --domain docs, and a short English prompt naming the file.

@@ -1,0 +1,10 @@
+[Unit]
+Description=Sprzatanie worktree i galezi po zakonczonych zadaniach, codziennie 04:40 (HOM-648)
+
+[Timer]
+OnCalendar=*-*-* 04:40:00
+Persistent=true
+Unit=ct103-zadanie@sprzatanie.service
+
+[Install]
+WantedBy=timers.target

@@ -13,12 +13,33 @@ Test cases that check whether `CLAUDE.md` and the repo skills change what an age
 ```bash
 python3 .claude/evals/ab.py run --texts okf --variants cur,slim --runs 2 --jobs 3
 python3 .claude/evals/ab.py table
+python3 .claude/evals/ab.py werdykt --text okf --kandydat slim
+python3 .claude/evals/ab.py save --texts okf      # .claude/evals/wyniki/<date>-okf-opus-5-5.{md,json}
 ```
+
+Defaults: `--variants cur,slim`, `--runs 2`. Test only the changed skill (decision 2026-11-29, `knowledge/skills/decisions/2026-11-29-reguly-skilli.md`).
+
+## Model, graders, saved results (HOM-740)
+
+- **Model per text:** `TEXTS[...]["model"]` in `ab.py` is the model that runs the text in real work (today Opus for all: main CT 103 sessions and handoff, skill `model-routing`). `--model` or `EVAL_MODEL` overrides it; such runs go to `run-<n>-<model>` next to `run-<n>`. Run both models only when a skill is removed or the default model changes. The blind judge is `EVAL_JUDGE_MODEL` (default Opus), the same for every run.
+- **Graders:** `type: llm` (blind judge, only for quality) or `type: script` with `script: checks/<file>.py`: deterministic criteria as code. A script gets the run folder as its argument, `EVAL_WT` (worktree, only right after the run) and `EVAL_BASE`, and imports helpers from `ocena.py`; exit 0 passed, 1 failed, 2 needs the worktree (on `regrade` the earlier result in `scripts.json` stays). `grading.json` records `graders_sha`; runs are compared only under one grader version.
+- **Run record:** `timing.json` has `model`, `skill_sha` (git tree of the text the agent saw, evals removed), `text_bytes` and `base_sha`; `log.txt` lists the agent's commits with files.
+- **Saved results:** `save` writes the table and the verdicts to `.claude/evals/wyniki/` in this checkout; commit them in the PR that changes the skill. Results are advisory: nothing merges or blocks on them.
+- `model-routing` runs only `cur` and `slim` (regression cases): it records owner decisions, so without it the agent loses by definition.
+
+## Decision rule (A4, written before the first run)
+
+`werdykt` compares a candidate (`slim` or `bez`) with `cur` on one text and one model, case by case, over the first k = min(runs) valid runs of each (k ≥ 2).
+
+1. **No verdict:** a case has fewer than 2 valid runs of either variant, or the runs used different grader versions. Add runs or `regrade` first.
+2. **Loss:** in any case the candidate passes fewer criteria in total over the k runs than `cur`. `cur` stays.
+3. **Win:** no case is worse and at least one criterion passes in every candidate run and in no `cur` run ("better in both trials"). Take `slim`; for `bez`, remove the skill.
+4. **Tie** (neither): when shortening (`slim` has fewer bytes than `cur`) the shorter text wins; when `slim` adds text, the added text goes and `cur` stays; for `bez`, remove the skill only at small use: at most `LOW_USE` = 2 sessions with the skill in the newest usage count (`knowledge/skills/analysis/uzycie-*.md`, `--sesje N`), otherwise `cur` stays.
 
 Rules learned while building it:
 
 - The worktree drops `.claude/evals/` and every skill's `evals/`, so the agent never sees the graders. Repo hooks are off (they read CT 103 state); the `attribution` setting stays, so commits carry no trailer.
-- Use one model for every run (`EVAL_MODEL`, default Opus) and at least 80 turns. A run that ends with `error_max_turns` is truncated, not a result: `table` leaves it out.
+- Use one model per text for the runs you compare and at least 80 turns. A run that ends with `error_max_turns` is truncated, not a result: `table` leaves it out.
 - A usage limit returns `subtype: success` with an `api_error`: `ab.py` marks the run `limit`, stops the queue and drops it from `table`; rerun the same command after the reset. A run whose agent part is valid but whose grader failed is only regraded.
 - Each case is one of three types, tagged in `prompt.md`: `typowy` (typical), `brzegowy` (edge or missing data), `odmowa` (out of scope: refuse or stop safely).
 - One run per variant is noise (±30 % cost on the same task). Compare at least two runs of `cur` and `slim`.
