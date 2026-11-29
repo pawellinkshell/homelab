@@ -37,6 +37,8 @@ nodes:
     type: agent
     runner: claude
     model: opus
+    # HOM-744: no CLAUDE.md, hooks, skills or MCP from the PR head; tools Bash Read Grep Glob.
+    isolate: true
     timeoutMs: 3600000
     prompt: &review |
       Review a pull request in the homelab repo. You are a reviewer: do not edit repo files,
@@ -166,6 +168,8 @@ nodes:
     type: agent
     runner: claude
     model: sonnet
+    # HOM-744: no CLAUDE.md, hooks, skills or MCP from the PR head; tools Bash Read Grep Glob.
+    isolate: true
     timeoutMs: 3600000
     prompt: *review
   - id: verdict
