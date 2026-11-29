@@ -1,6 +1,6 @@
 ---
 name: writing-plans
-description: Writes the plan for a homelab change into its Linear issue before work starts and returns the posted plan (owner steps, tasks with paths and commands, deploy with rollback and check). Use before any multi-step or multi-file change (more than ~3 files, a new CT or app, a deploy, a migration) and whenever the owner says "napisz plan", "zaplanuj", "rozpisz kroki" or "jak to zrobimy", even if Linear is not named. Not for a one-file fix such as a typo.
+description: Writes the plan for a homelab change into its Linear issue before work starts and returns the posted plan (owner steps, tasks with paths and commands, deploy with rollback and check). Use before any multi-step or multi-file change (more than ~3 files, a new CT or app, a deploy, a migration) and whenever the owner says "napisz plan", "zaplanuj", "rozpisz kroki" or "jak to zrobimy", even if Linear is not named. Not for a one-file fix such as a typo, and not for finding why something broke (skill systematic-debugging; plan the fix after the cause is known).
 ---
 
 # Writing plans
@@ -21,3 +21,7 @@ Size the plan to the change: a one-file change needs a few lines, not a step per
 Before posting, check: every criterion maps to a task, no placeholder („TBD”, „handle errors”), names, paths and ports agree with `docs/service-addresses.md`, and deploy, rollback and the check are in.
 
 Then post it (`scripts/agent/linear comment ID -f file`, or the Linear MCP), in CT 103 record `python3 .claude/hooks/limit-guard.py progress plan --issue HOM-xx`, and implement in the same session when the context is small; otherwise hand off.
+
+## Output
+
+The link to the posted Linear comment and the plan itself, in this order: owner and host steps, tasks (criterion → paths → command), deploy with rollback and the check after it. The owner-facing part is Polish: short sentences, one action per step, one term for one thing.
