@@ -102,6 +102,8 @@ PO_CI_POLL_S = 20              # s between CI looks of the waiter
 REVIEW_RUNNING_H = 3           # a review started here this recently counts as reviewed (no verdict yet)
 REVIEW_RETRY_MIN = 30          # a failed review start is retried after this
 REVIEWS_PER_RUN = 2            # review starts per timer run
+START_TIMEOUT = 420            # s for `pr-review --no-wait`: an Orca start may wait 30 s and recover
+                               # the run for 120 s more (rejestr TIMEOUT, RECOVER_S; HOM-728)
 COLLECTS_PER_RUN = 4           # collects of finished, uncollected reviews per timer run (HOM-758)
 COLLECT_TIMEOUT = 600          # s for one `PR_REVIEW_IF_DONE=1 pr-review --result`
 COLLECT_KEEP_D = 7             # collected run ids remembered this long
@@ -450,8 +452,11 @@ def start_review(p, issue):
     issue_file = os.path.join(STATE_DIR, "issue-%s.md" % issue)
     with open(issue_file, "w", encoding="utf-8") as f:
         f.write(r.stdout)
-    r = subprocess.run([sys.executable, PR_REVIEW, str(n), "--issue-file", issue_file, "--no-wait"],
-                       cwd=REPO, capture_output=True, text=True, timeout=180)
+    try:
+        r = subprocess.run([sys.executable, PR_REVIEW, str(n), "--issue-file", issue_file, "--no-wait"],
+                           cwd=REPO, capture_output=True, text=True, timeout=START_TIMEOUT)
+    except subprocess.TimeoutExpired:  # retried for this PR; the other PRs still get their start
+        return False, "pr-review timeout"
     if r.returncode == 6:
         return True, "already reviewed"
     if r.returncode == 5:
