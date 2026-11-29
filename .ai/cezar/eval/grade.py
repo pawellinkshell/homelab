@@ -712,6 +712,14 @@ def post_linear(issue_id, body, key=None, call=_linear_call):
     return "posted to Linear" if ok else "Linear refused: %s" % json.dumps(res.get("errors"))[:300]
 
 
+def result_line(cur, head):
+    """HOM-761: the line the merge gate (scripts/agent/automerge) reads from the `grade` step:
+    only case verdicts of the key, never regressions against the history."""
+    return "EVAL-RESULT: " + json.dumps({
+        "suite": cur["suite"], "head": head, "cases": len(cur["cases"]),
+        "fail": sorted(n for n, c in cur["cases"].items() if c["verdict"] == "FAIL")})
+
+
 # --- main ----------------------------------------------------------------------------------
 
 def main(argv=None):
@@ -722,6 +730,7 @@ def main(argv=None):
     ap.add_argument("--events-json", help="SSE dump of /runs/<id>/events (offline)")
     ap.add_argument("--truth-json", help="truth per case (offline)")
     ap.add_argument("--suite", default="base", help="case suite to grade (HOM-527: base | rfc)")
+    ap.add_argument("--head", help="PR head SHA or `-`: end the report with an EVAL-RESULT line")
     ap.add_argument("--history", help="history file (default agent-eval/history[-<suite>].jsonl in the cache)")
     ap.add_argument("--no-post", action="store_true")
     ap.add_argument("--no-save", action="store_true")
@@ -766,6 +775,8 @@ def main(argv=None):
     regs = regressions(key, cur, prev)
     text = report(key, cur, prev, regs)
     print(text)
+    if a.head:
+        print("\n" + result_line(cur, a.head))
     if not a.no_save:
         save_history(a.history, cur)
     if not a.no_post and (regs or prev is None):

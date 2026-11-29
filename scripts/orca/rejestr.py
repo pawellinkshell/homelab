@@ -18,6 +18,7 @@ The agent's text of a run = the `summary` of its agent steps (Cezar: `item.compl
 `last_marked` picks the last one that carries a marker such as `VERDICT:` or `HYGIENE:`.
 
 CLI (for shells and checks): rejestr runs [--json] | get ID | tekst ID --znacznik M | zrodlo
+  | start-eval --pr N --head SHA
 """
 import base64
 import json
@@ -32,7 +33,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_DIR = "~/.local/state/homelab/orca-runs"   # same default as silnik.RUNS_DIR
 CEZAR_CONF = "~/.config/homelab/cezar-api"
-START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena", "linear-triaz")   # what scripts may start (also server)
+# what scripts may start (the server has its own list)
+START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena", "linear-triaz", "agent-eval-rfc")
 FINISHED = ("done", "failed", "cancelled")
 RUN_ID = re.compile(r"^[0-9a-f]{6,32}$")
 TIMEOUT = 30
@@ -199,6 +201,14 @@ def start(workflow, task=None, pr=None, issue=None, title=None, src=None):
     return m.group(1)
 
 
+def start_eval(pr, head, src=None):
+    """HOM-761: start agent-eval-rfc for one PR head (the merge gate reads its result)."""
+    if not re.match(r"^[0-9a-f]{40}$", head or ""):
+        raise RejestrError("head must be a full commit SHA, got %r" % head)
+    return start("agent-eval-rfc", task="PR: #%d\nHead: %s\n" % (pr, head), pr=pr,
+                 title="agent-eval-rfc: PR #%d %s" % (pr, head[:7]), src=src)
+
+
 def archive(run_id, src=None):
     """Mark a finished run archived (Cezar: POST /runs/<id>/archive). Returns the run."""
     src = src or zrodlo()
@@ -259,6 +269,9 @@ def main(argv=None):
     s.add_argument("id")
     s.add_argument("--znacznik", default="")
     sub.add_parser("zrodlo")
+    s = sub.add_parser("start-eval", help="agent-eval-rfc for a PR head (merge gate, HOM-761)")
+    s.add_argument("--pr", type=int, required=True)
+    s.add_argument("--head", required=True)
     a = p.parse_args(argv)
     try:
         if a.cmd == "zrodlo":
@@ -272,6 +285,8 @@ def main(argv=None):
                 print("%s  %-9s %-14s %7.4f USD  %s  %s" % (
                     r["id"], r.get("status"), r.get("workflow"), r.get("costUsd") or 0,
                     r.get("createdAt", ""), (r.get("title") or "")[:60]))
+        elif a.cmd == "start-eval":
+            print(start_eval(a.pr, a.head))
         elif a.cmd == "get":
             print(json.dumps(run(a.id), ensure_ascii=False, indent=1))
         else:

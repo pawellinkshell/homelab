@@ -111,6 +111,25 @@ class ValidateTest(Base):
         with self.assertRaisesRegex(silnik.WorkflowError, "not in"):
             silnik.validate(wf)
 
+    def test_isolate_is_claude_bool(self):
+        for node in ({"id": "a", "type": "agent", "model": "opus", "prompt": "x", "isolate": "yes"},
+                     {"id": "a", "type": "agent", "runner": "codex", "model": "gpt", "prompt": "x",
+                      "isolate": True}):
+            wf = graph([START, node, OK],
+                       [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"}])
+            with self.subTest(node=node), self.assertRaisesRegex(silnik.WorkflowError, "isolate"):
+                silnik.validate(wf)
+
+    def test_only_pr_review_readers_isolated(self):
+        # HOM-744 A1: both diff readers of pr-review run isolated; every other agent step as before.
+        isolated = set()
+        for path in sorted(glob.glob(os.path.join(silnik.WORKFLOWS_DIR, "*.yaml"))):
+            for n in silnik.load_workflow(path)["nodes"]:
+                if n["type"] == "agent" and n.get("isolate"):
+                    isolated.add((os.path.basename(path), n["id"]))
+        self.assertEqual(isolated, {("pr-review.yaml", "review-opus"),
+                                    ("pr-review.yaml", "review-sonnet")})
+
     def test_repo_workflows_validate(self):
         files = sorted(glob.glob(os.path.join(silnik.WORKFLOWS_DIR, "*.yaml")))
         self.assertTrue(files, "no workflow files in .ai/orca/workflows")
@@ -776,6 +795,15 @@ class AgentOutputTest(Base):
         eng.run["worktree"] = self.repo
         claude = eng.agent_command({"model": "opus"}, "/p", "/r")
         self.assertIn("--output-format stream-json --verbose", claude)
+        self.assertNotIn("--setting-sources", claude)
+        iso = shlex.split(eng.agent_command({"model": "opus", "isolate": True}, "/p", "/r"))
+        # HOM-744: nothing from the PR head's settings or MCP; the tool list is one word, so the
+        # variadic --tools cannot swallow the next flag; the prompt still comes on stdin.
+        self.assertEqual(iso[iso.index("--setting-sources") + 1], "")
+        self.assertIn("--strict-mcp-config", iso)
+        self.assertEqual(iso[iso.index("--tools") + 1], "Bash,Read,Grep,Glob")
+        self.assertEqual(iso[iso.index("--tools") + 2], "--dangerously-skip-permissions")
+        self.assertEqual(iso[-4:], ["<", "/p", ">", "/r"])
         codex = eng.agent_command({"runner": "codex", "model": "gpt-x"}, "/p", "/r")
         self.assertNotIn("--add-dir", codex)  # never the git dir (review 358e515b)
 

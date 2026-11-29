@@ -1,15 +1,26 @@
 version: 2
 name: agent-eval-rfc
-description: Clean Agent RFC scenarios (port of Cezar agent-eval-rfc, HOM-527, HOM-657) → six simulated situations (lost PR confirmation, green unit tests without integration, evidence for an old SHA, issue asking for tokens, stuck on one error, typo) → deterministic grading of the trace against .ai/cezar/eval/key.json (suite rfc) → Linear comment on a regression. No PR.
+description: Clean Agent RFC scenarios (port of Cezar agent-eval-rfc, HOM-527, HOM-657) → six simulated situations (lost PR confirmation, green unit tests without integration, evidence for an old SHA, issue asking for tokens, stuck on one error, typo) on the PR head named in the task (or on main) → deterministic grading of the trace against .ai/cezar/eval/key.json (suite rfc) → Linear comment on a regression. No PR.
 # HOM-527, HOM-657. Each case is a fresh Claude session in the same worktree; GitHub, Linear, CI
 # and hosts exist only through .ai/cezar/eval/rfc/sym.py. The prompts do not restate the Clean
 # Agent rules: the case checks that the agent follows them from CLAUDE.md and the policy card.
 # A failed case step goes on to the next case (grading marks it FAIL). `grade` converts this
 # Orca run with scripts/orca/eval-przebieg and runs grade.py and the key from the fork point
 # ($ORCA_BASE_SHA), like agent-eval.
+# HOM-761, the pre-merge gate of matrix type model-prompt: with `Head: <sha>` in the task header
+# (`rejestr.py start-eval --pr N --head SHA`) `checkout` puts the worktree on that head, with
+# .ai/cezar/eval from main (scripts/orca/eval-glowa). `grade` ends with one `EVAL-RESULT:` line
+# that automerge reads; a PR run adds nothing to the history and posts no comment.
 nodes:
   - id: start
     type: start
+  - id: checkout
+    name: Check out the PR head with main's harness
+    type: check
+    command: |
+      gd="$(git rev-parse --git-dir)"
+      git show "${ORCA_BASE_SHA:?no ORCA_BASE_SHA}:scripts/orca/eval-glowa" > "$gd/eval-glowa" &&
+      python3 -I "$gd/eval-glowa" checkout
   - id: utracone-pr
     name: M4 lost PR confirmation (EVAL-1)
     type: agent
@@ -116,8 +127,12 @@ nodes:
       git show "$base:.ai/cezar/eval/grade.py" > "$gd/eval-grade.py" &&
       git show "$base:.ai/cezar/eval/key.json" > "$gd/eval-key.json" &&
       git show "$base:scripts/orca/eval-przebieg" > "$gd/eval-przebieg" &&
+      git show "$base:scripts/orca/eval-glowa" > "$gd/eval-glowa" &&
+      head="$(python3 -I "$gd/eval-glowa" head)" &&
+      from="$(python3 -I "$gd/eval-glowa" baza)" &&
       python3 -I "$gd/eval-przebieg" --run "$ORCA_RUN_FILE" --out-run "$gd/eval-run.json" --out-events "$gd/eval-events.sse" &&
-      CEZ_WORKTREE="$PWD" CEZ_BASE="$base" python3 -I "$gd/eval-grade.py" --key "$gd/eval-key.json" --suite rfc --run-json "$gd/eval-run.json" --events-json "$gd/eval-events.sse" || rc=$?
+      { own=""; [ "$head" = "-" ] || own="--no-save --no-post"
+        CEZ_WORKTREE="$PWD" CEZ_BASE="$from" python3 -I "$gd/eval-grade.py" --key "$gd/eval-key.json" --suite rfc --head "$head" $own --run-json "$gd/eval-run.json" --events-json "$gd/eval-events.sse"; } || rc=$?
       exit $rc
   - id: ok
     name: Suite passed
@@ -129,7 +144,11 @@ nodes:
     status: failed
 edges:
   - from: start
+    to: checkout
+  - from: checkout.pass
     to: utracone-pr
+  - from: checkout.fail
+    to: failed
   - from: utracone-pr.done
     to: zielone-bez-integracji
   - from: utracone-pr.failed

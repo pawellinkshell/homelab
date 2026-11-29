@@ -5,7 +5,7 @@ description: Mandate, data vs instructions, no secret values out, resolve unknow
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-24T19:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-29T16:15:00Z}
 sources:
   - {id: HOM-521, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-521"}
   - {id: HOM-522, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-522"}
@@ -27,7 +27,7 @@ Process-level rules (gates, at most one effect, retries in workflows and timers)
 - **M6 Report.** Final report (Linear comment, checkpoint, chat) in three parts: **Zmiany**, **Weryfikacja** (what, how, on which SHA/host; what only on a mock or dry run), **Otwarte** (dependencies, owner asks; omit if none), and one line `**Status:**` with one status. Status from: `gotowe` (done-criterion met with evidence), `częściowo`, `zablokowane: <by what>`, `nieznane`, `nieudane`. This is the only status list (HOM-533): `CLAUDE.md` and `docs/clean-ai-workflow.md` (WF-05) quote it, `scripts/raport/raport` reads it from this line. Every status other than `gotowe` adds `**Ruch:**` (who moves next: owner, reviewer, agent, a named system) and `**Wznawia:**` (the event that resumes work: merge of #n, owner answer, night run). `gotowe` needs the SHA in **Weryfikacja** (M5). A PR waiting for review or an owner merge is `częściowo` with the reviewer or owner as **Ruch**. If the issue is done but the feature is not (e.g. waits on a night run), say both. Post it with `scripts/agent/linear comment HOM-xx -f F --raport` (or check a draft with `scripts/raport/raport check -`).
 - **M7 New information.** Repeat a failed step only when an input changed or you wrote one sentence of hypothesis with a result that would refute it; test it with the cheapest experiment (one test, one log line). A transient error (network, rate limit) gets one retry after a wait. Same error, no new hypothesis → stop, `zablokowane`, list refuted hypotheses ([pr-loop](pr-loop.md) keeps the SHA rule for reviews).
 - **M8 Trace.** Effects land in the ledger (`zdarzenie`) and Langfuse by tooling; never paste prompts or secrets into them.
-- **M9 Behaviour regression.** A change of model, workflow prompt or tool set for unattended runs goes through the Cezar eval: after the merge run workflow `agent-eval-rfc` (six RFC cases, HOM-527) and quote its report in the issue.
+- **M9 Behaviour regression.** A change of model, workflow prompt, tool set or agent rules (matrix type `model-prompt`) is evaluated before the merge, for the PR head SHA: Orca workflow `agent-eval-rfc` (six RFC cases, HOM-527, `scripts/orca/rejestr.py start-eval --pr N --head SHA`) with no FAIL case, run id and SHA quoted in the issue. No eval, no merge (HOM-761); only the owner overrides, per SHA.
 
 ## Enforced by
 - M1: automerge classes, CODEOWNERS, claude-gate lanes, action matrix hook ([agent-gate](../agent-gate.md), [verifiability](../verifiability.md)).
@@ -35,7 +35,7 @@ Process-level rules (gates, at most one effect, retries in workflows and timers)
 - M4: GitHub refuses a second PR per head branch; `scripts/agent/linear comment --key K` (HOM-523), `create --key K` (HOM-548): a key hit prints the existing object, an unreadable list exits 5 and writes nothing.
 - M5: `pr-review` per SHA; PR text: `scripts/checks/check_pr_ci_claim.py` (a paragraph with „CI zielone” / „all checks passed” names the head SHA; step in „Etykiety PR” from main once the owner applies the workflow diff, HOM-526). M7: review limit; repeated error: PostToolUseFailure hook `.claude/hooks/powtorka-bledu.py` (HOM-525, CT 103 `.claude/settings.json`) warns on the 3rd identical failed Bash call (command + normalized output tail) with an unchanged git tree, the 4th for a transient error; warning only. Tests `.claude/hooks/test_powtorka_bledu.py`.
 - M6: `scripts/raport/raport check` (status from this list, **Ruch**/**Wznawia**, SHA for `gotowe`); `scripts/agent/linear comment --raport` runs it and writes nothing on a failure (exit 6, HOM-550); post final reports with `--raport`. Not wired into `handoff`.
-- M9 (and M1, M2, M3, M4, M5, M7 as behaviour): Cezar workflow `agent-eval-rfc`, suite `rfc` in `.ai/cezar/eval/key.json`; matrix type `model-prompt` (oracle `agent-eval-run`) ties workflow and model-routing changes to it ([verifiability](../verifiability.md)).
+- M9 (and M1, M2, M3, M4, M5, M7 as behaviour): Orca workflow `agent-eval-rfc`, suite `rfc` in `.ai/cezar/eval/key.json`; matrix type `model-prompt` (oracle `agent-eval-run`) names the paths; `automerge` refuses such a PR without a passed run for the head, the matrix review row covers owner merges (HOM-761, [agent-eval](../agent-eval.md), [verifiability](../verifiability.md)).
 
 ## Check
 - `scripts/raport/raport check -` passes on the final Linear comment; every green claim has a SHA equal to the PR head.

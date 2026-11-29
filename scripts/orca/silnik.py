@@ -35,6 +35,7 @@ change their source, not their parsing.
 """
 import datetime
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -92,6 +93,14 @@ def load_workflow(path):
     return wf
 
 
+# HOM-744: a reviewer node (`isolate: true`) starts in a worktree already at the PR head, so
+# without these flags it would load CLAUDE.md, hooks, skills and .mcp.json from the branch it
+# grades. Managed settings (the Jev gate) still apply. Tools are the reviewer's only ones (it
+# writes files with a Bash heredoc); the comma list keeps the variadic flag off the next word.
+# The prompt reads the rules from `git show origin/main:CLAUDE.md`, the only trusted copy.
+ISOLATE_FLAGS = '--setting-sources "" --strict-mcp-config --tools Bash,Read,Grep,Glob '
+
+
 def validate(wf, path="<workflow>"):
     """Reject a graph the engine would walk wrongly; message names the first problem."""
     if not isinstance(wf, dict) or wf.get("version") != 2:
@@ -118,6 +127,9 @@ def validate(wf, path="<workflow>"):
                                                                        MODELS[runner]))
             if not n.get("prompt"):
                 raise WorkflowError("%s: agent node %s needs a prompt" % (path, nid))
+            if "isolate" in n and (not isinstance(n["isolate"], bool) or runner != "claude"):
+                raise WorkflowError("%s: node %s `isolate` is true|false and claude only"
+                                    % (path, nid))
         if typ == "check" and not n.get("command"):
             raise WorkflowError("%s: check node %s needs a command" % (path, nid))
         if typ == "loop" and not isinstance(n.get("max"), int):
@@ -206,10 +218,21 @@ def list_runs():
     return out
 
 
+def file_sha(path):
+    """SHA-256 of the workflow file the run was started from (HOM-761: the eval merge gate
+    compares it with the file on main); None when it cannot be read."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
 def new_run(wf, wf_path, task, title, issue=None, pr=None, base="main", source="manual"):
     run_id = uuid.uuid4().hex[:12]
     return {
         "id": run_id, "workflow": wf["name"], "workflowFile": os.path.relpath(wf_path, ROOT),
+        "workflowSha": file_sha(wf_path),
         "title": title or (task.splitlines()[0][:80] if task else wf["name"]),
         "task": task, "issue": issue, "pr": pr, "base": base, "baseSha": None, "source": source,
         "status": "running", "createdAt": now(), "finishedAt": None,
@@ -435,9 +458,10 @@ class Engine:
                     % (shlex.quote(model), shlex.quote(result_file), shlex.quote(prompt_file)))
         # stream-json keeps every tool call (agent-eval grades the trace); its last line is the
         # `result` event with the answer, cost and tokens.
-        return ("claude -p --model %s --output-format stream-json --verbose "
+        return ("claude -p --model %s --output-format stream-json --verbose %s"
                 "--dangerously-skip-permissions < %s > %s"
-                % (shlex.quote(model), shlex.quote(prompt_file), shlex.quote(result_file)))
+                % (shlex.quote(model), ISOLATE_FLAGS if node.get("isolate") else "",
+                   shlex.quote(prompt_file), shlex.quote(result_file)))
 
     def do_agent(self, node):
         gd = self.git_dir()
