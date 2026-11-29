@@ -217,8 +217,10 @@ class TestRuns(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
-        cls.outside = tempfile.TemporaryDirectory()
+        # dir=/tmp: in CT 104 TMPDIR is under ~/.cezar, a secret path, so absolute paths hit a rule
+        tmp = "/tmp" if os.path.isdir("/tmp") else None
+        cls.tmp = tempfile.TemporaryDirectory(dir=tmp)
+        cls.outside = tempfile.TemporaryDirectory(dir=tmp)
         r = cls.repo = os.path.realpath(cls.tmp.name)
         os.makedirs(f"{r}/scripts/x")
         os.makedirs(f"{r}/scripts/y")
@@ -293,7 +295,7 @@ class TestRuns(unittest.TestCase):
             "(python3 scripts/x/test_a.py)",
             "python3 scripts/x/test_a.py\nrm -f x",
             "cat > scripts/x/test_a.py <<'EOF'\nimport os\nEOF\npython3 scripts/x/test_a.py",
-            "python3 scripts/x/test_a.py; npm install x",
+            "python3 scripts/x/test_a.py; node build.js",
             "python3 scripts/x/test_a.py # comment",
         ]:
             with self.subTest(cmd=cmd):
