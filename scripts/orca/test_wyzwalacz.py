@@ -149,6 +149,18 @@ class PrReview(Base):
         self.assertEqual(self.started, [])
         self.assertTrue(any("limit 5" in ln for ln in lines))
 
+    def test_run_stopped_on_checks_is_not_in_the_limit(self):
+        """HOM-731 A2: 4 full runs and 1 stopped on red checks still allow a review of a new
+        head; the head stopped on checks counts as reviewed."""
+        full = [{"workflow": "pr-review", "pr": 8, "graphState": {"taken": ["checks.pass->scope"]}}
+                for _ in range(4)]
+        stop = {"workflow": "pr-review", "pr": 8, "task": "Head: %s\n" % SHA,
+                "graphState": {"taken": ["checkout.pass->checks", "checks.fail->failed"]}}
+        self.run_cycle([pr(8)], runs=full + [stop])
+        self.assertEqual(self.started, [], "the head stopped on checks was reviewed")
+        lines = self.run_cycle([pr(8, head="b" * 40)], runs=full + [stop])
+        self.assertEqual(self.started, [("pr-review", "--pr", "8")], lines)
+
     def test_class_b_second_review_after_pass_of_same_head(self):
         self.run_cycle([pr(9)], klasa="B")
         self.assertEqual(self.started, [("pr-review", "--pr", "9")])

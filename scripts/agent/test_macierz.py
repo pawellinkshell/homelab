@@ -103,6 +103,15 @@ class EvaluateTest(unittest.TestCase):
         self.assertIn("retry-limit", rules(r))
         self.assertIn("PR #200: 5/5", r["reasons"][0]["detail"])
 
+    def test_retry_limit_skips_run_stopped_on_checks(self):
+        """HOM-731 A2: a run stopped on red checks (REVIEW_FAIL with etap S2) is not a round."""
+        inp = copy.deepcopy(BASE)
+        inp["events"] = [ev("REVIEW_FAIL", 10, pr=200, run=f"r{i}") for i in range(1, 5)]
+        inp["events"].append(ev("REVIEW_FAIL", 10, pr=200, run="s2", etap="S2"))
+        self.assertNotIn("retry-limit", rules(rows(inp)["HOM-10"]))
+        inp["events"].append(ev("REVIEW_PASS", 10, pr=200, run="r5"))
+        self.assertIn("PR #200: 5/5", rows(inp)["HOM-10"]["reasons"][0]["detail"])
+
     def test_merged_pr_has_no_retry_limit(self):
         inp = copy.deepcopy(BASE)
         inp["events"].append(ev("PR_MERGED", 10, pr=200))

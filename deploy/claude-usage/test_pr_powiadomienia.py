@@ -277,13 +277,14 @@ class CiFix(unittest.TestCase):
                 f.write('#!/bin/sh\necho "%s $*" >> %s\n[ "%s" = gh ] && printf "j\\ts\\t2026-11-19T10:00:00Z boom\\n"\nexit %s\n'
                         % (name, self.calls, name, rc))
             os.chmod(path, 0o755)
-        self.saved = (pp.LINEAR, pp.ZDARZENIE, pp.GH, pp.STATE_DIR, sys.executable)
+        self.saved = (pp.LINEAR, pp.ZDARZENIE, pp.GH, pp.STATE_DIR, pp.REPO)
         pp.LINEAR, pp.GH, pp.STATE_DIR = os.path.join(self.d, "linear"), os.path.join(self.d, "gh"), self.d
+        pp.REPO = self.d  # HOM-731: subprocess cwd; ~/homelab is missing on the laptop and in CT 104
         pp.ZDARZENIE = os.path.join(self.d, "zdarzenie")
         self.notes = os.path.join(self.d, "ci-notes.json")
 
     def tearDown(self):
-        pp.LINEAR, pp.ZDARZENIE, pp.GH, pp.STATE_DIR, _ = self.saved
+        pp.LINEAR, pp.ZDARZENIE, pp.GH, pp.STATE_DIR, pp.REPO = self.saved
         shutil.rmtree(self.d)
 
     def lines(self, who):

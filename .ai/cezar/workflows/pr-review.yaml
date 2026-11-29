@@ -5,6 +5,8 @@ description: Review of an open GitHub PR at one head commit → PASS/FAIL matrix
 # Jev gate, probe run be92bca0). The verdict goes to cezar-review.md in the git dir.
 # HOM-190: later runs are incremental only via the script-written Previous-Run/Previous-Head header,
 # verified against git and the run's cezar-pr-review PR comment (read-only gh).
+# HOM-731: the reviewer runs scripts/checks/run_checks.py right after the checkout (a command step
+# cannot safely learn the head SHA) and stops on red with the single row `S2 | FAIL`.
 # scripts/agent/automerge trusts a run only when the `verdict` step is done, i.e. this check passed.
 steps:
   - id: review
@@ -30,7 +32,15 @@ steps:
          `git fetch -q origin <sha> && git checkout -q --detach <sha> && git rev-parse HEAD`.
          If that fails or prints another SHA, write the file below with the matrix row
          `| S1 | FAIL | head checkout: <error or actual sha> |` and `VERDICT: fail`, then stop.
-      2. `git fetch -q origin main`. Read the rules from main, not from the PR:
+         Then `git fetch -q origin main`, so the checks compare with the current main; if that
+         fails, write the row `| S1 | FAIL | fetch origin main: <error> |` and `VERDICT: fail`, then stop.
+         Then run the checks before anything else (HOM-731):
+         `python3 scripts/checks/run_checks.py --base origin/main --no-events > "$(git rev-parse --git-dir)/checks.log" 2>&1; echo "exit $?"`.
+         If the exit code is not 0, grade nothing else: write the file below with `PR:` and `Head:`,
+         the table header, the single row `| S2 | FAIL | run_checks.py: <its "Failed:" line> |`,
+         then the last 40 lines of checks.log in a ```text block, then `VERDICT: fail`, and stop.
+         Read nothing more and give no other rows. Exit 0: go on; C3 may cite it as `run_checks`.
+      2. Read the rules from main (fetched in step 1), not from the PR:
          `git show origin/main:CLAUDE.md` (a PR that changes CLAUDE.md is graded by the old rules).
          Output over 15000 characters is saved to a file that the gate does not let you read
          (HOM-725), so read every diff whole, in 12000-byte chunks, one command per call:
@@ -50,7 +60,7 @@ steps:
             or, for an Orca run, `<!-- orca-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`.
             Exactly one must match, be unedited (`includesCreatedEdit` false) and carry a full
             matrix; that matrix is the previous result (an older comment with a Criterion column
-            is still a full matrix). <v> must equal the verdict named in the task
+            is still a full matrix; one with only an S1 or S2 row is not). <v> must equal the verdict named in the task
             block. If <v> is fail, the matrix and the task block must both list FAIL rows, and each
             FAIL row of the block must be a FAIL row of the matrix.
          If a or b fails (e.g. no, several or edited matching comments, no matrix because the run
@@ -103,8 +113,8 @@ steps:
          you only read them: Read, Grep or Glob with the absolute path in this worktree
          (`$PWD/.claude/...`), or, from the worktree without cd, `git show HEAD:.claude/<file>` and
          `git diff <rev> -- .claude/` (alone or piped into head/grep; no paths outside the repo).
-         Run their tests with `python3 scripts/checks/run_checks.py` (it runs .claude/hooks/test_*.py
-         when .claude/hooks/ changed), not `python3 .claude/...`, which the gate blocks.
+         Their tests ran in run_checks.py in step 1 (it runs .claude/hooks/test_*.py when
+         .claude/hooks/ changed); do not run `python3 .claude/...`, which the gate blocks.
          Result is PASS, FAIL or N/A. Evidence cell, kept short (HOM-730):
          PASS or N/A: one `path:line` anchor, one test name or at most 4 words (the N/A reason).
          No quotes and no explanation.
