@@ -1,6 +1,6 @@
 ---
 name: kryterium-test-najpierw
-description: 'Test-first for one acceptance criterion A<n> of a homelab Linear issue - writes a failing `unittest` test from the criterion (ideally „Zakładając …, gdy …, wtedy …”), commits it red, implements until it is green, and returns the evidence line `A<n>: test <name> czerwony @<sha1> → zielony @<sha2>` for the PR „Weryfikacja”. Use it whenever an issue''s „Kryteria akceptacji” describes script or code behaviour and you are about to implement it, or the user says „test najpierw”, „TDD”, „najpierw czerwony test”, „Zakładając/gdy/wtedy” or asks for red-green evidence - even if they only say „zrób A2”. Stops and asks when there is no criterion; returns an `N/A:` line, without a test, for a criterion that needs a host or a live run.'
+description: 'Test-first for one acceptance criterion A<n> of a homelab Linear issue - writes a failing `unittest` test from the criterion (ideally „Zakładając …, gdy …, wtedy …”), commits it red, implements until it is green, and returns the evidence line `A<n>: test <name> czerwony @<sha1> → zielony @<sha2>` for the PR „Weryfikacja”. Use it whenever an issue''s „Kryteria akceptacji” describes script or code behaviour and you are about to implement it, or the user says „test najpierw”, „TDD”, „najpierw czerwony test”, „Zakładając/gdy/wtedy” or asks for red-green evidence - even if they only say „zrób A2”. Stops and asks when there is no criterion; returns an `N/A:` line, without a test, for a criterion that needs a host or a live run. Not for checking finished work before a done claim (skill verification-before-completion).'
 ---
 
 # Criterion → red test → green code → evidence line
@@ -32,7 +32,7 @@ Why: `scripts/agent/kryteria-dowody` and the review count a criterion as met onl
 ## Where it runs and CI
 
 - The red commit is a local commit on the PR branch. Push only after step 5 is green: CI runs on the branch head, so the red commit never lands alone and never reaches `main` red. Don't push between step 4 and 5.
-- Repo tests are Linux-only. Outside CT 103/104 (e.g. the owner's Windows laptop), move the commits to CT 104 with a `git bundle` and run the tests there; a bundle keeps the SHAs, so the evidence line stays valid.
+- Requires: Linux with `python3` (stdlib `unittest`) and `git`; CT 103, CT 104 and the owner's laptop (WSL Debian since 2026-11-28) all qualify. On a host without them, move the commits to CT 104 with a `git bundle` and run the tests there; a bundle keeps the SHAs, so the evidence line stays valid.
 - Never amend or rebase the red commit away after it is pushed: the evidence points at it.
 
 ## Output template

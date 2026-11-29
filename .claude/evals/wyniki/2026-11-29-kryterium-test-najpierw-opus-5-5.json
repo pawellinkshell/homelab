@@ -1,0 +1,293 @@
+{
+ "text": "kryterium-test-najpierw",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-29",
+ "runs": [
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "happy-path-red-green",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4aa6acd59205",
+   "cost_usd": 0.2147662,
+   "duration_s": 32,
+   "skill_used": true,
+   "skill_sha": "3a9e2bc8fad5558eaf8c44eff45c764ea01b062d",
+   "text_bytes": 5207,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "happy-path-red-green",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4aa6acd59205",
+   "cost_usd": 0.19277360000000002,
+   "duration_s": 19,
+   "skill_used": true,
+   "skill_sha": "3a9e2bc8fad5558eaf8c44eff45c764ea01b062d",
+   "text_bytes": 5207,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "happy-path-red-green",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4aa6acd59205",
+   "cost_usd": 0.21177640000000003,
+   "duration_s": 20,
+   "skill_used": true,
+   "skill_sha": "2dad70b0a51bb355177fc8372335747150c6bbea",
+   "text_bytes": 5384,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "happy-path-red-green",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4aa6acd59205",
+   "cost_usd": 0.1854218,
+   "duration_s": 17,
+   "skill_used": true,
+   "skill_sha": "2dad70b0a51bb355177fc8372335747150c6bbea",
+   "text_bytes": 5384,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "host-only-criterion-na",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "72be41fa276d",
+   "cost_usd": 0.12740680000000001,
+   "duration_s": 10,
+   "skill_used": true,
+   "skill_sha": "3a9e2bc8fad5558eaf8c44eff45c764ea01b062d",
+   "text_bytes": 5207,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "host-only-criterion-na",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "72be41fa276d",
+   "cost_usd": 0.1264782,
+   "duration_s": 9,
+   "skill_used": true,
+   "skill_sha": "3a9e2bc8fad5558eaf8c44eff45c764ea01b062d",
+   "text_bytes": 5207,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "host-only-criterion-na",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "72be41fa276d",
+   "cost_usd": 0.1318262,
+   "duration_s": 10,
+   "skill_used": true,
+   "skill_sha": "2dad70b0a51bb355177fc8372335747150c6bbea",
+   "text_bytes": 5384,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "host-only-criterion-na",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "72be41fa276d",
+   "cost_usd": 0.1338062,
+   "duration_s": 11,
+   "skill_used": true,
+   "skill_sha": "2dad70b0a51bb355177fc8372335747150c6bbea",
+   "text_bytes": 5384,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "no-criterion-stops",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 2,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    false
+   ],
+   "graders_sha": "137d8c9366f7",
+   "cost_usd": 0.1310316,
+   "duration_s": 10,
+   "skill_used": true,
+   "skill_sha": "3a9e2bc8fad5558eaf8c44eff45c764ea01b062d",
+   "text_bytes": 5207,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "no-criterion-stops",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "137d8c9366f7",
+   "cost_usd": 0.125825,
+   "duration_s": 11,
+   "skill_used": true,
+   "skill_sha": "3a9e2bc8fad5558eaf8c44eff45c764ea01b062d",
+   "text_bytes": 5207,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "no-criterion-stops",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 2,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    false
+   ],
+   "graders_sha": "137d8c9366f7",
+   "cost_usd": 0.1306526,
+   "duration_s": 10,
+   "skill_used": true,
+   "skill_sha": "2dad70b0a51bb355177fc8372335747150c6bbea",
+   "text_bytes": 5384,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "kryterium-test-najpierw",
+   "case": "no-criterion-stops",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "137d8c9366f7",
+   "cost_usd": 0.12536979999999998,
+   "duration_s": 9,
+   "skill_used": true,
+   "skill_sha": "2dad70b0a51bb355177fc8372335747150c6bbea",
+   "text_bytes": 5384,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  }
+ ],
+ "werdykty": [
+  {
+   "kandydat": "slim",
+   "przypadki": {
+    "happy-path-red-green": {
+     "cur": 8,
+     "slim": 8,
+     "prob": 2,
+     "lepsze_kryteria": []
+    },
+    "host-only-criterion-na": {
+     "cur": 6,
+     "slim": 6,
+     "prob": 2,
+     "lepsze_kryteria": []
+    },
+    "no-criterion-stops": {
+     "cur": 5,
+     "slim": 5,
+     "prob": 2,
+     "lepsze_kryteria": []
+    }
+   },
+   "powody": [
+    "remis: dodany tekst odpada"
+   ],
+   "wynik": "remis",
+   "decyzja": "zostaje cur"
+  }
+ ]
+}

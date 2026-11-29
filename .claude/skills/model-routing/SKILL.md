@@ -6,7 +6,7 @@ description: Which agent and which Claude model does which homelab task, and how
 # Model routing (HOM-95)
 
 Goal: the cheapest model that gives the same result. Where a cheaper model would lower quality, use Opus.
-Owner decision 2026-11-08. Owner-facing copy (Polish): `docs/model-routing.md`; keep both in sync.
+Owner decision 2026-11-08. This skill is the single source of the tables (R16): `docs/model-routing.md` is a short Polish summary that links here, so change a row only here.
 
 ## Table
 
@@ -61,11 +61,13 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 | Review of code, `deploy/`, `.ai/`, root plans | opus | medium | `pr-review` (script), Cezar `homelab-pr/review`, `host-op/review` `model: opus` |
 | Review of a `docs/`-only PR | sonnet | medium | `scripts/agent/pr-review` run model |
 
-Inventory 2026-11-25: every agent step in `.ai/cezar/workflows/*.yaml` already has the model of its row (no change needed); `pr-review/review` takes the run model from the script. A new step picks its row here first.
+A new agent step picks its row here first. The before/after measurement of these rows is tracked in HOM-616.
 
-**Measurement (before/after):** before = from 2026-11-24 to the merge of HOM-575 (at least a week) on the HOM-574 data (`:8770/tasks.json` per issue and session domain, Langfuse `cezar` traces per step `costUsd` and level). After = the 7 days following the merge; the two windows never overlap. Per step type: cost and failure share (Cezar step failed/retried, CI rerun, session handed back to opus). Results go to HOM-616 (measurement after HOM-575).
+**Fallback:** a step type where the cheaper model fails more often than before or gives a wrong result goes back to the stronger model; record the decision in the row above (date, HOM-xx, numbers). Automatic escalation after a failure is HOM-578 (cascade).
 
-**Fallback:** a step type where the cheaper model fails more often than before or gives a wrong result goes back to the stronger model; record the decision in the row above (date, HOM-xx, numbers) and in `docs/model-routing.md`. Automatic escalation after a failure is HOM-578 (cascade).
+## Output
+
+The model (`opus`, `sonnet`, `haiku` or none), the row it comes from, and where it is set: the CLI or `handoff` flag, the step's `model:` key, or the run body. Example: `sonnet` (row „Handoff session: only docs/ / Linear text”), `scripts/agent/handoff --model sonnet --domain docs`.
 
 ## How to set the model
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A/B test of agent instructions (HOM-670, HOM-740): runs each eval case against variants of
-CLAUDE.md or a repo skill in a throwaway worktree with `claude -p`, then grades the run blind.
+CLAUDE.md or a repo skill in a throwaway clone with `claude -p`, then grades the run blind.
 
 Variants: cur = the text on BASE (default origin/main), bez = text removed, slim = the text in
 this checkout (the branch under test). Cases come from this checkout (README.md here).
@@ -22,7 +22,7 @@ import threading, time
 REPO = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                       cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
 ROOT = os.path.expanduser(os.environ.get("EVAL_ROOT", "~/instr-eval"))
-CLONE = REPO                     # run worktrees are added from this repo's object store
+CLONE = REPO                     # run clones share this repo's object store
 RES = f"{ROOT}/results"
 RUNS = f"{ROOT}/runs"
 BASE = os.environ.get("BASE", "origin/main")
@@ -120,8 +120,22 @@ def text_bytes(target):
     return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(target) for f in fs)
 
 
+def add_tree(wt):
+    """A private shared clone at BASE. Its own branches let parallel runs of one case create the
+    same scaffold branch (hom-990, ...) without colliding (HOM-742); pushes go nowhere."""
+    sha = sh(["git", "rev-parse", BASE], cwd=CLONE).strip()
+    sh(["git", "clone", "-q", "--shared", "--no-checkout", CLONE, wt])
+    sh(["git", "remote", "set-url", "--push", "origin", "no-push-from-eval"], cwd=wt)
+    sh(["git", "update-ref", "refs/remotes/origin/main", sha], cwd=wt)
+    sh(["git", "checkout", "-q", "--detach", sha], cwd=wt)
+
+
+def drop_tree(wt):
+    shutil.rmtree(wt, ignore_errors=True)
+
+
 def prepare(wt, text, variant, case_dir):
-    sh(["git", "worktree", "add", "--detach", wt, BASE], cwd=CLONE)
+    add_tree(wt)
     path = TEXTS[text]["path"]
     target = f"{wt}/{path}"
     if variant == "bez":
@@ -200,7 +214,7 @@ def run_one(text, case, variant, n, model=None):
     other = "" if model == TEXTS[text]["model"] else model.replace("claude-", "") + "-"
     wt = f"{RUNS}/{other}{text}-{case}-{variant}-{n}"
     if os.path.exists(wt):
-        subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=CLONE)
+        drop_tree(wt)
     base, meta = prepare(wt, text, variant, case_dir)
     prompt = prompt_of(case_dir)
     t0 = time.time()
@@ -244,7 +258,7 @@ def run_one(text, case, variant, n, model=None):
     json.dump(timing, open(f"{out}/timing.json", "w"), indent=1)
     if not timing["limit"]:
         run_scripts(case_dir, out, wt, base)   # while the worktree exists
-    subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=CLONE)
+    drop_tree(wt)
     if timing["limit"]:
         STOP.set()
         raise LimitHit(final[:120])

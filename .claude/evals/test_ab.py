@@ -94,6 +94,38 @@ class Texts(unittest.TestCase):
         self.assertIsNone(ab.scaffold_of(os.path.join(KTN, "no-criterion-stops")))
 
 
+class RunTrees(unittest.TestCase):
+    """HOM-742: parallel runs of one case each create the scaffold branch in their own clone."""
+
+    def test_two_runs_create_the_same_branch(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "src")
+            subprocess.run(["git", "init", "-q", "-b", "main", src], check=True)
+            env = dict(os.environ, **GIT_ID)
+            subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "base"], cwd=src, check=True, env=env)
+            subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=src, check=True)
+            old = (ab.CLONE, ab.BASE)
+            ab.CLONE, ab.BASE = src, "origin/main"
+            try:
+                for n in (1, 2):
+                    wt = os.path.join(d, f"run-{n}")
+                    ab.add_tree(wt)
+                    subprocess.run(["git", "switch", "-q", "-c", "hom-990"], cwd=wt, check=True)
+                    push = subprocess.run(["git", "push", "-q", "origin", "hom-990"], cwd=wt,
+                                          capture_output=True, env=env)
+                    self.assertNotEqual(push.returncode, 0)
+                    head = subprocess.run(["git", "rev-parse", "origin/main"], cwd=wt, check=True,
+                                          capture_output=True, text=True).stdout
+                    self.assertTrue(head.strip())
+                ab.drop_tree(os.path.join(d, "run-1"))
+                self.assertFalse(os.path.exists(os.path.join(d, "run-1")))
+                branches = subprocess.run(["git", "branch", "--list", "hom-990"], cwd=src,
+                                          capture_output=True, text=True).stdout
+                self.assertEqual(branches, "")
+            finally:
+                ab.CLONE, ab.BASE = old
+
+
 class Combine(unittest.TestCase):
     def test_order_follows_the_graders(self):
         graders = [{"text": "a", "type": "script", "file": "01"}, {"text": "b", "type": "llm", "file": "02"},

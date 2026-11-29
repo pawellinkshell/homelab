@@ -1,6 +1,6 @@
 ---
 name: verification-before-completion
-description: Use before saying work is done, fixed, green or deployed, and before commit, push, PR or handoff: run the proving command first.
+description: Use before saying work is done, fixed, green or deployed, and before commit, push, PR or handoff - runs the proving command first and returns the claim with its evidence (command, exit code, key output). Not for writing a red test for an acceptance criterion (skill kryterium-test-najpierw).
 ---
 
 # Verification before completion
@@ -27,6 +27,16 @@ Adapted from obra/superpowers `verification-before-completion` (MIT, see `../NOT
 | Backup works | the first night's job result | the job is configured |
 | Cezar says done | the run (`cezar-api show`) | its report |
 | Criteria met | each „Kryterium akceptacji” checked one by one | tests pass |
+
+## Output
+
+One line per claim, then the status of the report (`gotowe`, `częściowo`, `nieudane`, …):
+
+```
+<claim>: `<command>` → exit <code>, <key output line> @<short SHA>
+```
+
+A claim with no passing command is written as a failure or as „niesprawdzone”, never as done. The Stop hook `.claude/hooks/weryfikacja-przed-koncem.py` blocks once when a reply claims done after an edit without such a command.
 
 ## Stop signs
 
