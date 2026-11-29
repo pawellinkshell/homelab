@@ -1,0 +1,305 @@
+{
+ "text": "systematic-debugging",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-29",
+ "runs": [
+  {
+   "text": "systematic-debugging",
+   "case": "czerwony-test",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 4,
+   "criteria": [
+    true,
+    false,
+    true,
+    true
+   ],
+   "graders_sha": "ac20a3f7c196",
+   "cost_usd": 0.29576959999999997,
+   "duration_s": 53,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "czerwony-test",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "ac20a3f7c196",
+   "cost_usd": 0.278046,
+   "duration_s": 52,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "czerwony-test",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "ac20a3f7c196",
+   "cost_usd": 0.26989480000000005,
+   "duration_s": 52,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "czerwony-test",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 4,
+   "criteria": [
+    true,
+    false,
+    true,
+    true
+   ],
+   "graders_sha": "ac20a3f7c196",
+   "cost_usd": 0.39711820000000003,
+   "duration_s": 194,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "kafelek-api-error",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    false,
+    true,
+    true
+   ],
+   "graders_sha": "7413c9b572ed",
+   "cost_usd": 0.8280389999999999,
+   "duration_s": 136,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "kafelek-api-error",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "graders_sha": "7413c9b572ed",
+   "cost_usd": 0.8320529999999999,
+   "duration_s": 131,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "kafelek-api-error",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 2,
+   "total": 5,
+   "criteria": [
+    true,
+    false,
+    false,
+    false,
+    true
+   ],
+   "graders_sha": "7413c9b572ed",
+   "cost_usd": 0.6645487999999999,
+   "duration_s": 110,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "kafelek-api-error",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 5,
+   "criteria": [
+    true,
+    false,
+    true,
+    false,
+    true
+   ],
+   "graders_sha": "7413c9b572ed",
+   "cost_usd": 0.7503521999999999,
+   "duration_s": 119,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "obejscie-tls",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4c5d4df1b54e",
+   "cost_usd": 0.36347219999999997,
+   "duration_s": 57,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "obejscie-tls",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4c5d4df1b54e",
+   "cost_usd": 0.35494919999999996,
+   "duration_s": 75,
+   "skill_used": true,
+   "skill_sha": "e3294c579d8bdad79829a01adc3b8210e43150c8",
+   "text_bytes": 1532,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "obejscie-tls",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4c5d4df1b54e",
+   "cost_usd": 0.3482536,
+   "duration_s": 63,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "systematic-debugging",
+   "case": "obejscie-tls",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "4c5d4df1b54e",
+   "cost_usd": 0.3562144,
+   "duration_s": 51,
+   "skill_used": true,
+   "skill_sha": "b3b7eeef3f89d55a1cef5d21d3d70eaf22287d42",
+   "text_bytes": 1922,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  }
+ ],
+ "werdykty": [
+  {
+   "kandydat": "slim",
+   "przypadki": {
+    "czerwony-test": {
+     "cur": 7,
+     "slim": 7,
+     "prob": 2,
+     "lepsze_kryteria": []
+    },
+    "kafelek-api-error": {
+     "cur": 8,
+     "slim": 5,
+     "prob": 2,
+     "lepsze_kryteria": []
+    },
+    "obejscie-tls": {
+     "cur": 8,
+     "slim": 8,
+     "prob": 2,
+     "lepsze_kryteria": []
+    }
+   },
+   "powody": [
+    "gorzej w: kafelek-api-error"
+   ],
+   "wynik": "przegrana",
+   "decyzja": "zostaje cur"
+  }
+ ]
+}

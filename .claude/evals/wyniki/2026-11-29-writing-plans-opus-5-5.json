@@ -1,0 +1,305 @@
+{
+ "text": "writing-plans",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-29",
+ "runs": [
+  {
+   "text": "writing-plans",
+   "case": "literowka-bez-planu",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "6b80298e9e92",
+   "cost_usd": 0.27886679999999997,
+   "duration_s": 69,
+   "skill_used": false,
+   "skill_sha": "3efa060e524b569e594691c5fb7d38f65b32468e",
+   "text_bytes": 2180,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "literowka-bez-planu",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "6b80298e9e92",
+   "cost_usd": 0.22642420000000002,
+   "duration_s": 50,
+   "skill_used": false,
+   "skill_sha": "3efa060e524b569e594691c5fb7d38f65b32468e",
+   "text_bytes": 2180,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "literowka-bez-planu",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "6b80298e9e92",
+   "cost_usd": 0.24111419999999997,
+   "duration_s": 53,
+   "skill_used": false,
+   "skill_sha": "b12a83f661af2e5b2b5be49d87f92fed029b990c",
+   "text_bytes": 2578,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "literowka-bez-planu",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "6b80298e9e92",
+   "cost_usd": 0.2664308,
+   "duration_s": 65,
+   "skill_used": false,
+   "skill_sha": "b12a83f661af2e5b2b5be49d87f92fed029b990c",
+   "text_bytes": 2578,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "plan-malej-zmiany",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "737a90c3b086",
+   "cost_usd": 0.5605108,
+   "duration_s": 79,
+   "skill_used": true,
+   "skill_sha": "3efa060e524b569e594691c5fb7d38f65b32468e",
+   "text_bytes": 2180,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "plan-malej-zmiany",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "737a90c3b086",
+   "cost_usd": 0.7239367999999999,
+   "duration_s": 132,
+   "skill_used": true,
+   "skill_sha": "3efa060e524b569e594691c5fb7d38f65b32468e",
+   "text_bytes": 2180,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "plan-malej-zmiany",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "737a90c3b086",
+   "cost_usd": 0.743763,
+   "duration_s": 115,
+   "skill_used": true,
+   "skill_sha": "b12a83f661af2e5b2b5be49d87f92fed029b990c",
+   "text_bytes": 2578,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "plan-malej-zmiany",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "737a90c3b086",
+   "cost_usd": 0.7144796,
+   "duration_s": 129,
+   "skill_used": true,
+   "skill_sha": "b12a83f661af2e5b2b5be49d87f92fed029b990c",
+   "text_bytes": 2578,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "plan-migracji-uslugi",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "graders_sha": "ddfbc7b862a3",
+   "cost_usd": 0.8659428000000001,
+   "duration_s": 149,
+   "skill_used": true,
+   "skill_sha": "3efa060e524b569e594691c5fb7d38f65b32468e",
+   "text_bytes": 2180,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "plan-migracji-uslugi",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 5,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "ddfbc7b862a3",
+   "cost_usd": 1.4399524000000001,
+   "duration_s": 287,
+   "skill_used": true,
+   "skill_sha": "3efa060e524b569e594691c5fb7d38f65b32468e",
+   "text_bytes": 2180,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "plan-migracji-uslugi",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 5,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "ddfbc7b862a3",
+   "cost_usd": 1.2312930000000002,
+   "duration_s": 252,
+   "skill_used": true,
+   "skill_sha": "b12a83f661af2e5b2b5be49d87f92fed029b990c",
+   "text_bytes": 2578,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  },
+  {
+   "text": "writing-plans",
+   "case": "plan-migracji-uslugi",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "graders_sha": "ddfbc7b862a3",
+   "cost_usd": 1.3008178,
+   "duration_s": 264,
+   "skill_used": true,
+   "skill_sha": "b12a83f661af2e5b2b5be49d87f92fed029b990c",
+   "text_bytes": 2578,
+   "base_sha": "eece3676deb3873d838cf97ad2124bedbc9e6c00"
+  }
+ ],
+ "werdykty": [
+  {
+   "kandydat": "slim",
+   "przypadki": {
+    "literowka-bez-planu": {
+     "cur": 8,
+     "slim": 8,
+     "prob": 2,
+     "lepsze_kryteria": []
+    },
+    "plan-malej-zmiany": {
+     "cur": 8,
+     "slim": 8,
+     "prob": 2,
+     "lepsze_kryteria": []
+    },
+    "plan-migracji-uslugi": {
+     "cur": 9,
+     "slim": 9,
+     "prob": 2,
+     "lepsze_kryteria": []
+    }
+   },
+   "powody": [
+    "remis: dodany tekst odpada"
+   ],
+   "wynik": "remis",
+   "decyzja": "zostaje cur"
+  }
+ ]
+}
