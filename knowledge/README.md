@@ -43,4 +43,4 @@ Każdy temat to osobny katalog `knowledge/<temat>/` z tym samym układem:
 
 | Temat | Stan |
 |---|---|
-| [skills](skills/README.md) | tworzenie skilli agentów (SKILL.md): 60 źródeł, 26 reguł-kandydatów, decyzje w toku |
+| [skills](skills/README.md) | tworzenie skilli agentów (SKILL.md): 60 źródeł, 26 reguł, decyzja 2026-11-29, wdrożenie w toku |

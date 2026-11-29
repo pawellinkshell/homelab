@@ -1,6 +1,6 @@
 # Decyzje — temat „skills”
 
-**Stan na 2026-11-29: decyzje w toku.** Właściciel jeszcze nie wybrał reguł.
+**Stan na 2026-11-29: decyzja podjęta** ([2026-11-29-reguly-skilli.md](2026-11-29-reguly-skilli.md)).
 
 ## Jak podjąć decyzje
 
@@ -15,4 +15,4 @@ Agent zapisze wynik tutaj jako `RRRR-MM-DD-reguly-skilli.md`: lista przyjętych 
 
 | Data | Decyzja | Plik | Wdrożenie |
 |---|---|---|---|
-| — | (czeka na właściciela) | — | — |
+| 2026-11-29 | 26 reguł: 23 jak w debacie; R03 i R14 wdrażamy, R12 z hookiem Stop | [2026-11-29-reguly-skilli.md](2026-11-29-reguly-skilli.md) | krok 0, PR 1–3 (w toku) |

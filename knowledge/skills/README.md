@@ -2,7 +2,7 @@
 
 Jak tworzyć i utrzymywać skille agentów (Claude Code, Codex i inne narzędzia zgodne z agentskills.io). Badanie z 2026-11-28/29, zadanie HOM-739.
 
-**Stan:** wszystkie 60 źródeł zebrane i streszczone, analiza w wersji 2.1, decyzje właściciela w toku.
+**Stan:** wszystkie 60 źródeł zebrane i streszczone, analiza w wersji 2.1, debata zakończona, decyzja właściciela z 2026-11-29 ([decisions/](decisions/2026-11-29-reguly-skilli.md)); wdrożenie w toku.
 
 ## Co jest gdzie
 
@@ -19,7 +19,7 @@ Jak tworzyć i utrzymywać skille agentów (Claude Code, Codex i inne narzędzia
 | `analysis/playground-2026-11-29.html` | playground z sesji: oś czasu, reguły do przyjęcia lub odrzucenia, propozycja wdrożenia; otwórz w przeglądarce |
 | [analysis/debata-2026-11-29/](analysis/debata-2026-11-29/README.md) | debata Opus ↔ Fable: obalone tezy, 15 ustaleń, blok `claudeMd`, werdykt |
 | [conclusions/reguly.md](conclusions/reguly.md) | 26 reguł-kandydatów R01–R26 z uzasadnieniem, pewnością i stanem w repo |
-| [decisions/README.md](decisions/README.md) | przyjęte i odrzucone reguły |
+| [decisions/README.md](decisions/README.md) | przyjęte i odrzucone reguły; decyzja z 2026-11-29 |
 
 ## Najważniejsze wnioski
 
@@ -35,4 +35,4 @@ Jak tworzyć i utrzymywać skille agentów (Claude Code, Codex i inne narzędzia
 
 ## Następne kroki
 
-Po decyzjach właściciela: osobny PR (klasa C) z blokiem reguł w `claudeMd` (`deploy/claude-code/managed-settings.d/10-wspolne.json`), kartą OKF `skill-authoring` i checkiem `check_skills.py`.
+Krok 0 (pomiar użycia), potem PR 1 (`ab.py` + linter), PR 2 (zmiany skilli + hook Stop dla weryfikacji), PR 3 (karta OKF `skill-authoring` + blok `claudeMd` w `deploy/claude-code/managed-settings.d/10-wspolne.json`). Szczegóły w decyzji.
