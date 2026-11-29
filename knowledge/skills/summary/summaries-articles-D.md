@@ -144,3 +144,10 @@ Note: the two video transcripts are auto-generated and machine-translated; they 
 - With stronger models the advice shifts from strict rules and many examples toward principles, judgment and thin routers. Calibrate "degrees of freedom" per task risk and re-test old skills on new models.
 - Catalog and popularity signals (stars, install counts) are explicitly distrusted. Judge domain fit and "when not to use" instead. Repo-local rules override external skills.
 - Quality of sources is uneven: many are listicles, marketing or relayed summaries with unverified numbers (stars, installs, internal benchmarks, a translated video). Low-signal items are 2 and 4.
+
+## Addendum 2026-11-29: Karpathy / ASD-STE100 (article, 2026-10-03, owner-supplied)
+- Claim (relayed from a Karpathy post): humans now mostly review AI output, so make output easy to review. (1) Constrain text in the spirit of ASD-STE100: procedure sentences under 20 words, one action per instruction, one term per concept. (2) Prefer non-text output: procedural animations > interactive HTML > diagrams > constrained text; throwaway artifacts are cheap.
+- Evidence: one author, one week, anecdotes, no measurement. Second-hand. Low confidence.
+- Relevance to skills: about the shape of output for a human reader, not about authoring, testing or loading skills. Supports R14 (output contract) and R07 (no padding). No new rule.
+- Caveat: do not apply strict STE to SKILL.md instructions; Anthropic and DeepMind advise explaining the why, which a 20-word cap and restricted vocabulary tend to remove.
+- Already in this repo: Orca visuals and playgrounds, numbered single-action owner steps (HOM-220), same-term rule in Linear instructions.

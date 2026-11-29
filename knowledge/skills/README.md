@@ -2,14 +2,14 @@
 
 Jak tworzyć i utrzymywać skille agentów (Claude Code, Codex i inne narzędzia zgodne z agentskills.io). Badanie z 2026-11-28/29, zadanie HOM-739.
 
-**Stan:** wszystkie 60 źródeł zebrane i streszczone, analiza w wersji 2.1, debata zakończona, decyzja właściciela z 2026-11-29 ([decisions/](decisions/2026-11-29-reguly-skilli.md)); wdrożenie w toku.
+**Stan:** wszystkie 61 źródeł zebrane i streszczone, analiza w wersji 2.1, debata zakończona, decyzja właściciela z 2026-11-29 ([decisions/](decisions/2026-11-29-reguly-skilli.md)); wdrożenie w toku.
 
 ## Co jest gdzie
 
 | Ścieżka | Zawartość |
 |---|---|
-| [raw/sources.md](raw/sources.md) | spis 60 źródeł od najstarszego (2025-12-08 → 2026-11-28) |
-| `raw/artykuly/` | 36 artykułów (Medium i in.), zapisanych przez właściciela |
+| [raw/sources.md](raw/sources.md) | spis 61 źródeł od najstarszego (2025-12-08 → 2026-11-28) |
+| `raw/artykuly/` | 37 artykułów (Medium i in.), zapisanych przez właściciela |
 | `raw/filmy/` | 22 transkrypcje filmów (`.txt` z napisów YouTube, `.md` od właściciela) |
 | `raw/strony/notatki.md` | notatki ze stron agentskills.io i addyosmani/agent-skills (bez kopii stron) |
 | `summary/` | streszczenia źródeł po angielsku, w partiach (strony, filmy 1–2, artykuły A–D) |

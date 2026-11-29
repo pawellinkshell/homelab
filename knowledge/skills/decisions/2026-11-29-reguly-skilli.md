@@ -8,7 +8,7 @@ Właściciel ocenił 26 reguł R01–R26 w playgroundzie z ustaleniami debaty Op
 |---|---|---|---|
 | R03 Granica „Nie dla …” w opisie | odłożona do pomiaru | **wdrażamy teraz** („nie zgadzam się” z odłożeniem) | PR 2: granica „Nie dla …” w opisach skilli, których zakresy się stykają (np. `writing-plans` ↔ `systematic-debugging`, `verification-before-completion` ↔ `kryterium-test-najpierw`); karta `skill-authoring` zaleca ją każdemu nowemu skillowi |
 | R12 Twarde reguły w hookach | bez hooka dla `verification-before-completion` | **robimy hook**: głównym agentem jest Claude, więc to, że Codex nie ma hooków, nie jest argumentem | PR 2: hook Stop `weryfikacja-przed-koncem.py` na wzór `recenzja-przed-koncem.py` (niżej) |
-| R14 Kontrakt wyjścia | nie wdrażamy | **wdrażamy** („nie zgadzam się” z odrzuceniem) | PR 2: każdy skill ma w treści stały kształt wyniku (co zwraca, jakie sekcje albo linia dowodu); PR 1: linter sprawdza, że opis albo treść mówi, co skill zwraca |
+| R14 Kontrakt wyjścia | nie wdrażamy | **wdrażamy** („nie zgadzam się” z odrzuceniem) | PR 2: każdy skill ma w treści stały kształt wyniku (co zwraca, jakie sekcje albo linia dowodu); tekst wyniku dla właściciela: krótkie zdania, jedna czynność na krok, jeden termin dla jednej rzeczy (w duchu ASD-STE100, źródło z 2026-10-03; nie dotyczy instrukcji w `SKILL.md`); PR 1: linter sprawdza, że opis albo treść mówi, co skill zwraca |
 
 Interpretacja R03 i R14: „nie zgadzam się” ze statusem „odłożone” albo „nie wdrażamy” czytamy jako „wdrażamy”. Jeśli właściciel miał na myśli co innego, poprawia ten plik.
 
