@@ -190,33 +190,47 @@ def cezar(method, path, body=None, allow_timeout=False):
     return r.stdout
 
 
-def cezar_runs():
-    """Cezar's runs, tagged. While Orca runs the reviews a missing client only warns (CT 104);
-    an API that does not answer stops the review (HOM-728)."""
+def cezar_runs(strict=True):
+    """Cezar's runs, tagged. While Orca runs the reviews the Cezar history still bounds the
+    5-run limit and the reviewed-SHA rule (HOM-728): no client or no answer stops the review
+    (exit 3), unless the host has no Cezar (PR_REVIEW_BEZ_CEZARA=1: warn, count Orca only).
+    `strict=False` (find_run) only warns."""
     if SILNIK == "orca":
-        if not os.path.exists(CEZAR):  # e.g. CT 104 without the client: Cezar runs not counted
-            print("pr-review: warning: Cezar runs not read (no client %s); the run limit and the "
-                  "reviewed-SHA rule count Orca runs only" % CEZAR, file=sys.stderr)
+        bez = os.environ.get("PR_REVIEW_BEZ_CEZARA") == "1"
+        if not os.path.exists(CEZAR):
+            why = "no client %s" % CEZAR
+        else:
+            r = subprocess.run([CEZAR, "GET", "/runs"], capture_output=True, text=True)
+            try:
+                runs = json.loads(r.stdout) if not r.returncode else None
+            except ValueError:
+                runs = None
+            why = None if isinstance(runs, list) else r.stderr.strip()[:120]
+        if why is not None:
+            if strict and not bez:
+                die(3, "Cezar runs not read (%s); the run limit and the reviewed-SHA rule need "
+                    "them (a host without Cezar: PR_REVIEW_BEZ_CEZARA=1)" % why)
+            print("pr-review: warning: Cezar runs not read (%s); the run limit and the "
+                  "reviewed-SHA rule count Orca runs only" % why, file=sys.stderr)
             return []
-        r = subprocess.run([CEZAR, "GET", "/runs"], capture_output=True, text=True)
-        try:
-            runs = json.loads(r.stdout) if not r.returncode else None
-        except ValueError:
-            runs = None
-        if not isinstance(runs, list):  # review 398ccadd B3: the limits cannot be checked
-            die(3, "Cezar runs not read (%s); the run limit and the reviewed-SHA rule need them"
-                % r.stderr.strip()[:120])
     else:
-        runs = json.loads(cezar("GET", "/runs"))
+        try:
+            runs = json.loads(cezar("GET", "/runs"))
+        except (SystemExit, OSError, ValueError):
+            if strict:
+                raise
+            print("pr-review: warning: Cezar runs not read", file=sys.stderr)
+            return []
     return [dict(r, _silnik="cezar") for r in runs]
 
 
-def orca_runs():
-    """Orca's runs from the registry, tagged; unreadable only warns while Cezar reviews."""
+def orca_runs(strict=True):
+    """Orca's runs from the registry, tagged; unreadable only warns while Cezar reviews, or
+    with `strict=False` (find_run)."""
     try:
         return [dict(r, _silnik="orca") for r in rejestr.runs()]
     except rejestr.RejestrError as e:
-        if SILNIK == "orca":
+        if SILNIK == "orca" and strict:
             die(3, "Orca run registry: %s" % e)
         print("pr-review: warning: Orca runs not read (%s)" % str(e)[:120], file=sys.stderr)
         return []
@@ -584,9 +598,11 @@ def find_run(run_id):
     """The run in the engine in use; the other engine is read only when the id is not there
     (a `--result` of an older run), so a poll never reads both sources."""
     first, second = (orca_runs, cezar_runs) if SILNIK == "orca" else (cezar_runs, orca_runs)
-    m = [r for r in first() if r["id"].startswith(run_id)]
+    # HOM-728 (review fccb5555 B1): an unreadable source only warns here; a run is found in
+    # the other one, an error comes only when neither has it.
+    m = [r for r in first(strict=False) if r["id"].startswith(run_id)]
     if not m:
-        m = [r for r in second() if r["id"].startswith(run_id)]
+        m = [r for r in second(strict=False) if r["id"].startswith(run_id)]
     if len(m) != 1:
         die(2, "no unique run for %s" % run_id)
     return m[0]
