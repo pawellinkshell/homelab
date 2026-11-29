@@ -744,14 +744,33 @@ class WriteTargets(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.base = tempfile.TemporaryDirectory()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+        def in_repo(d):
+            return subprocess.run(["git", "-C", d, "rev-parse"], capture_output=True, env=env).returncode == 0
+        # The "outside a repo" cases need a base outside any git repo. Cezar's reviewer sets TMPDIR
+        # inside its run worktree (PR #791 review), so try the plain temp dirs too.
+        cls.base = None
+        for d in (None, "/tmp", "/var/tmp", "/dev/shm"):
+            try:
+                t = tempfile.TemporaryDirectory(dir=d)
+            except OSError:
+                continue
+            if cls.base is None or not in_repo(t.name):
+                if cls.base is not None:
+                    cls.base.cleanup()
+                cls.base = t
+                if not in_repo(t.name):
+                    break
+            else:
+                t.cleanup()
+        cls.outer_repo = in_repo(cls.base.name)
         b = os.path.realpath(cls.base.name)
         cls.home, cls.tmp = b + "/home/dev", b + "/tmp"
         cls.repo = cls.home + "/homelab"
         cls.wt = cls.repo + "/.ai/cezar/worktrees/abc"
         os.makedirs(cls.tmp)
         os.makedirs(cls.repo)
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
         def git(*a):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True,
@@ -776,6 +795,10 @@ class WriteTargets(unittest.TestCase):
 
     def decide(self, cmd, cwd=None):
         return gate.decide_command(cmd, use_jev=False, cwd=cwd or self.wt)
+
+    def need_no_outer_repo(self):
+        if self.outer_repo:
+            self.skipTest("every temp dir is inside a git repo")
 
     def test_outside_is_a_rule(self):
         h, r = self.home, self.repo
@@ -834,9 +857,9 @@ class WriteTargets(unittest.TestCase):
             # reviewers' scratch files in the git dir; a test repo in /tmp and its own git dir
             "G=$(git rev-parse --git-dir); git diff --name-only > \"$G/rv-files\"; mkdir -p \"$G/r\"",
             "f=\"$(git rev-parse --git-dir)/cezar-review.md\"; grep -v x \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"",
-            "cd " + self.tmp + " && gd=$(git rev-parse --absolute-git-dir) && echo x > $gd/HEAD2",
             "python3 -c 'import ensurepip'", "echo $'a\\'b > c' > /dev/null",
-        ]:
+        ] + ([] if self.outer_repo else [  # a git dir found from a temp dir outside any repo
+            "cd " + self.tmp + " && gd=$(git rev-parse --absolute-git-dir) && echo x > $gd/HEAD2"]):
             with self.subTest(cmd=cmd):
                 self.assertNotEqual(self.decide(cmd)[1], "rule", self.decide(cmd))
 
@@ -848,6 +871,7 @@ class WriteTargets(unittest.TestCase):
                 self.assertEqual(self.decide(cmd)[1], "jev-skipped")
 
     def test_not_a_repo_and_no_cwd(self):
+        self.need_no_outer_repo()
         self.assertEqual(self.decide("echo x > a", cwd=self.home)[:2], ("deny", "rule"))
         self.assertNotEqual(self.decide("echo x > " + self.tmp + "/a", cwd=self.home)[1], "rule")
         # without a hook cwd (manual --check): relative is inside, run worktrees count, home does not
@@ -855,6 +879,7 @@ class WriteTargets(unittest.TestCase):
         self.assertEqual(gate.decide_command("echo x > ~/a", use_jev=False)[:2], ("deny", "rule"))
 
     def test_cd_into_a_run_worktree_from_outside_a_repo(self):
+        self.need_no_outer_repo()
         with mock.patch.object(gate, "WORKTREES", (self.repo + "/.ai/cezar/worktrees/",)):
             cmd = "cd %s && echo x > a && echo x > $(git rev-parse --git-dir)/cezar-review.md" % self.wt
             self.assertNotEqual(self.decide(cmd, cwd=self.tmp)[1], "rule")
