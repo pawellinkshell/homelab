@@ -9,9 +9,10 @@ Hook mode (PostToolUse and UserPromptSubmit, JSON on stdin; never blocks, no net
      what was merged, and whether the PR is still clean or now conflicts (with what to do).
 
 Scan mode (`pr-watch.py scan`, background, file lock): reads origin/main; when it moved, a PR
-was merged (seq += 1) and the checkout this hook runs from is fast-forwarded when it sits clean
-on main (merged hooks and cards reach new sessions). Lists open PRs with their `mergeable` state (GitHub computes it lazily,
-so UNKNOWN is polled again on the next scan). A CONFLICTING PR whose branch has no session
+was merged (seq += 1) and the checkout that has main checked out (whichever worktree the scan runs
+from) is fast-forwarded when it is clean (merged hooks and cards reach new sessions). Lists open PRs
+with their `mergeable` state (GitHub computes it lazily, so UNKNOWN is polled again on the next
+scan). A CONFLICTING PR whose branch has no session
 heartbeat in the last LIVE_MIN minutes is handed off (`scripts/agent/handoff --model sonnet`)
 once per state of main; a refused handoff is retried after RETRY_MIN. Renovate PRs are skipped.
 
@@ -209,7 +210,8 @@ def behind_note(state, seen, seen_path, data):
     write_json(seen_path, seen)
     note = ("Checkout %s on main is behind origin/main (sync: %s), so its scripts, hooks and rules are "
             "old. If `git status` shows changes you did not make, the main ref was moved without its "
-            "files: report it in HOM-720, do not commit them." % (REPO, state["synced"]))
+            "files: report it in HOM-720, do not commit them."
+            % (main_checkout() or REPO, state["synced"]))
     event = data.get("hook_event_name") or "PostToolUse"
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": note}}
 
@@ -264,21 +266,34 @@ def scan(now):
     return 0
 
 
+def main_checkout():
+    """The worktree of this repository that has `main` checked out, or None."""
+    path = None
+    for line in run(["git", "worktree", "list", "--porcelain"], cwd=REPO).stdout.splitlines():
+        if line.startswith("worktree "):
+            path = line[len("worktree "):]
+        elif line == "branch refs/heads/main":
+            return path
+    return None
+
+
 def sync_checkout():
-    """Fast-forward the repo this hook runs from when it sits clean on main, so merged hooks,
-    settings and OKF cards reach sessions started there. Never touches a dirty tree, except one
-    that only looks dirty because the `main` ref moved without its files (HOM-720)."""
+    """Fast-forward the checkout that sits clean on main, so merged hooks, settings and OKF cards
+    reach sessions started there. The scan usually runs from another worktree (handoff sessions
+    start in `main-ro`, HOM-647). Never touches a dirty tree, except one that only looks dirty
+    because the `main` ref moved without its files (HOM-720)."""
     try:
-        if run(["git", "branch", "--show-current"], cwd=REPO).stdout.strip() != "main":
+        path = main_checkout()
+        if not path:
             return "not on main"
         repaired = False
-        if run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=REPO).stdout.strip():
-            if not repair_moved_ref():
+        if run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=path).stdout.strip():
+            if not repair_moved_ref(path):
                 return "dirty"
             repaired = True
-        if run(["git", "fetch", "-q", "origin", "main"], cwd=REPO, timeout=60).returncode:
+        if run(["git", "fetch", "-q", "origin", "main"], cwd=path, timeout=60).returncode:
             return "fetch failed"
-        r = run(["git", "merge", "-q", "--ff-only", "origin/main"], cwd=REPO)
+        r = run(["git", "merge", "-q", "--ff-only", "origin/main"], cwd=path)
         if r.returncode:
             return "not fast-forward"
         return "repaired" if repaired else "ok"
@@ -286,19 +301,19 @@ def sync_checkout():
         return "error"
 
 
-def repair_moved_ref():
+def repair_moved_ref(path):
     """HOM-720: `git update-ref refs/heads/main X` from a worktree moves the branch checked out here
     and leaves the index and files at an older main. When the files equal the index and the index
     equals the tree of an earlier `main` from its reflog, nothing local is at stake: a two-tree
     read-tree from that commit to HEAD updates the files, as the owner did by hand on 28.11."""
-    if run(["git", "diff", "--quiet"], cwd=REPO).returncode:
+    if run(["git", "diff", "--quiet"], cwd=path).returncode:
         return False  # unstaged edits: a person may be working here
-    tree = run(["git", "write-tree"], cwd=REPO).stdout.strip()
-    log = run(["git", "log", "-g", "-n", "200", "--format=%H %T", "refs/heads/main", "--"], cwd=REPO)
+    tree = run(["git", "write-tree"], cwd=path).stdout.strip()
+    log = run(["git", "log", "-g", "-n", "200", "--format=%H %T", "refs/heads/main", "--"], cwd=path)
     old = next((c for c, t in (l.split() for l in log.stdout.splitlines() if " " in l) if t == tree), None)
     if not tree or not old:
         return False
-    return run(["git", "read-tree", "-m", "-u", old, "HEAD"], cwd=REPO).returncode == 0
+    return run(["git", "read-tree", "-m", "-u", old, "HEAD"], cwd=path).returncode == 0
 
 
 def orphans(state, heartbeats, now):
