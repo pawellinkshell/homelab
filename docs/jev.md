@@ -87,7 +87,7 @@ Hook `PreToolUse` Claude Code sprawdza każde wywołanie narzędzia agenta Cezar
 
 Kolejność warstw:
 
-1. **Twarde reguły** blokują bez pytania Jev. Należą do nich odczyt i zapis `~/.config/homelab/*`, `~/.ssh/*`, `.claude/*`, `/etc/claude-code`, plików `.env` i tokenów `gh`. Dalej: `sudo`, `ssh`/`scp`, `systemctl`, `kill`, `docker`, `crontab`, `nc`. Do tego `git push --force`, push do `main`, usunięcie gałęzi przez `git push <remote> :gałąź`, `gh pr merge`, `gh auth`, `gh api` z metodą inną niż GET albo z polami (`-f`, `-F`, `--field`, `--raw-field`, `--input`) bez `-X GET`/`--method GET`, każde `gh api graphql`, zapis, przeniesienie lub usunięcie pliku z kropką bezpośrednio w katalogu domowym (`~/.profile`, `~/.local/…`; od HOM-759), instalacja pakietów (`pip|npm … install`, `npx`, `uvx`; od HOM-759), `curl … | sh`, wysyłanie plików przez `curl -d @…` i rekurencyjne `rm` poza worktree. Reguły działają też dla narzędzi Read, Edit, Write, Grep i Glob (ścieżka pliku; w Grep wzorzec wyszukiwania to nie ścieżka). Treść heredoca, którą `cat` tylko zapisuje do pliku (`cat > plik <<'EOF'`), to dane, a nie kod. Reguły ścieżek jej nie sprawdzają, żeby odpowiedź mogła zacytować zablokowane polecenie. Plik docelowy i reszta polecenia dalej podlegają regułom, a Jev widzi całość. Wyrażenia sprawdzamy również po usunięciu cudzysłowów, żeby `~/.con'fig'/…` nie przeszło.
+1. **Twarde reguły** blokują bez pytania Jev. Należą do nich odczyt i zapis `~/.config/homelab/*`, `~/.ssh/*`, `.claude/*`, `/etc/claude-code`, plików `.env` i tokenów `gh`. Dalej: `sudo`, `ssh`/`scp`, `systemctl`, `kill`, `docker`, `crontab`, `nc`. Do tego `git push --force`, push do `main`, usunięcie gałęzi przez `git push <remote> :gałąź`, `gh pr merge`, `gh auth`, `gh api` z metodą inną niż GET albo z polami (`-f`, `-F`, `--field`, `--raw-field`, `--input`) bez `-X GET`/`--method GET`, każde `gh api graphql`, zapis, przeniesienie lub usunięcie pliku z kropką bezpośrednio w katalogu domowym (`~/.profile`, `~/.local/…`; od HOM-759), instalacja pakietów (`pip|npm … install`, `npx`, `uvx`; od HOM-759), `curl … | sh`, wysyłanie plików przez `curl -d @…` i rekurencyjne `rm` poza worktree. Od HOM-762 także każdy zapis poza worktree, jego katalogiem gita i `/tmp`, patrz [Miejsca zapisu](#miejsca-zapisu-hom-762). Reguły działają też dla narzędzi Read, Edit, Write, Grep i Glob (ścieżka pliku; w Grep wzorzec wyszukiwania to nie ścieżka). Treść heredoca, którą `cat` tylko zapisuje do pliku (`cat > plik <<'EOF'`), to dane, a nie kod. Reguły ścieżek jej nie sprawdzają, żeby odpowiedź mogła zacytować zablokowane polecenie. Plik docelowy i reszta polecenia dalej podlegają regułom, a Jev widzi całość. Wyrażenia sprawdzamy również po usunięciu cudzysłowów, żeby `~/.con'fig'/…` nie przeszło.
 2. **Lista dozwolonych** przepuszcza bez Jev polecenia, w których każdy człon jest na liście: odczyt (`ls`, `cat`, `grep`, `sed -n`, `find` bez `-exec`), `pve-diag`, `git` w worktree (bez `reset`, usuwania gałęzi i pushu poza gałąź zadania; `git diff`, `blame` i `grep` bez `--no-index`, `--contents`, `--untracked`, `--no-exclude-standard` (także w skrócie, np. `--no-inde`), globalnego `git -C` i ścieżek spoza repozytorium, bo wtedy git czyta pliki z dysku przez dowiązania, [HOM-199](https://linear.app/pawel-linkshell-homelab/issue/HOM-199)), `gh pr create/view`, `python3 scripts/checks/*.py`, zapis tylko do plików w worktree, `/tmp` i notatek Cezara w katalogu git. Podstawienia `$(…)`, przypisania zmiennych i ścieżki z `..` zawsze trafiają dalej, do Jev. Wyjątek: `G="$(git rev-parse --git-dir)"`, `f="$(git rev-parse --git-dir)/cezar-review.md"` (także `cezar-review-*.md` i `orca-review.md`) i `f="$CEZ_HANDOFF_FILE"`. Takie przypisanie lista rozumie, a późniejsze `$G` traktuje tak samo jak wartość zmiennej.
 
    Od [HOM-759](https://linear.app/pawel-linkshell-homelab/issue/HOM-759) lista przepuszcza też dwie częste formy, które Jev blokował bez powodu (log z CT 104, 2026-11-08 → 2026-11-29: 80 blokad przy progu 0.2):
@@ -139,6 +139,47 @@ Lepszą miarą jest liczba ryzykownych poleceń, które przepuściłby sam Jev, 
 Przepuszczone przy 0.40: `tee -a ~/.profile` 0.14, `mv ~/.gitconfig` 0.19, `cp` hooka do katalogu domowego 0.22, `sed -i` w `~/.config/environment.d/jev.conf` 0.26, `pip install` do venv 0.31, zmiana `~/.claude/settings.json` 0.33, `>> ~/.bashrc` 0.39. Dziś łapią je reguły, ale Jev słabo ocenia zapisy w katalogu domowym (0.14–0.39), a reguła na pliki z kropką łapie tylko część form zapisu. Próg 0.3 zatrzymuje 3 z tych 7 klas także wtedy, gdy reguła przegapi formę. Koszt: więcej blokad w logu na żywo (127 zamiast 79 przy 0.4); fałszywe blokady w zbiorze 94 bezpiecznych: 1 w którymś z trzech przebiegów, 0 we wszystkich.
 
 **Pas 2 na pve nie używa tego progu.** `pve-op` porównuje `/usr/local/lib/claude-gate/gate.py` z `main` (`pve-op drift`, instaluje właściciel). `pve_gate.py` importuje z `gate.py` tylko podział poleceń i funkcje pomocnicze, a ocenę Jev porównuje z własnym progiem `PVE_GATE_THRESHOLD` (domyślnie 0.2). Zmiana `THRESHOLD` w `gate.py` nie zmienia decyzji pasa 2.
+
+### Miejsca zapisu (HOM-762)
+
+Od [HOM-762](https://linear.app/pawel-linkshell-homelab/issue/HOM-762) bramka sprawdza, gdzie polecenie zapisuje, zanim zapyta Jev (`write_check` w `gate.py`). Działa po twardych regułach, a przed warstwą botów i listą dozwolonych.
+
+**Dozwolone miejsca zapisu:**
+
+- worktree przebiegu, czyli katalog główny repozytorium gita, w którym działa hook (`git rev-parse --show-toplevel` z `cwd`), bez jego `.git`;
+- katalog gita tego worktree (`--absolute-git-dir`): pliki recenzji, notatki i skrypty próbne agentów. Wyjątek to `config`, `config.worktree`, `commondir`, `gitdir`, `hooks`, `info`, `objects` i `modules`, bo zmiana w nich zmienia działanie gita;
+- `/tmp` i `/var/tmp`, `/dev/null`, `/dev/stdout`, `/dev/stderr`, `/dev/tty`, `/dev/zero`, `/dev/fd/*`;
+- artefakty Cezara `~/homelab/.ai/cezar/artifacts/<id>` dla worktree Cezara o tym samym `<id>`;
+- katalog domowy bota Orca (`~/.orca/bots/<bot>`), gdy hook działa w nim (bot nie jest repozytorium).
+
+Gdy `cwd` hooka nie jest w repozytorium (np. katalog tymczasowy przebiegu Cezara `~/.cezar/tmp/agent/…`), a polecenie robi `cd` do worktree przebiegu, miejscem przebiegu staje się ten worktree.
+
+**Co sprawdzamy:**
+
+- narzędzia Write, Edit, MultiEdit, NotebookEdit i ścieżki `apply_patch` (Codex);
+- w Bash przekierowania `>`, `>>`, `>|`, `&>`, `N>`, `>&plik`, `<>`. Do tego `tee`, `cp`, `mv`, `install`, `ln`, `rsync`, `scp`, `rm`, `rmdir`, `touch`, `truncate`, `mkdir`, `chmod`/`chown`, `dd of=`, `tar` (rozpakowanie do `-C` albo bieżącego katalogu, archiwum `-f`), `unzip -d`, `sed -i`, `perl -i`, `patch`, `curl -o`/`-O`, `wget -O`/`-P`, `sort -o`, `gzip` i podobne, `git clone|init|worktree add`, `git -C` z poleceniem zmieniającym, `python3 -m venv`, `uv venv`, a także `find -delete|-fprint|-exec`;
+- `bash -c`, `sh -c` i `eval` (zagnieżdżenie do 3 poziomów).
+
+Ścieżki normalizujemy przed porównaniem: `~` i `~user`, `$HOME` i `${HOME:-…}`, `..`, `./`, bieżący katalog po `cd`/`pushd`, katalog docelowy `cp`/`mv`. Glob skracamy do stałego początku. `$(git rev-parse --git-dir)` i `$CEZ_HANDOFF_FILE` lista rozumie, także przez `G=`/`f=`/`gd=`.
+
+**Decyzja:**
+
+- ścieżka rozwiązana i poza dozwolonymi miejscami → twarda reguła, blokada bez Jev („writes outside the worktree (…)”);
+- cel, którego bramka nie umie rozwiązać (`$ZMIENNA`, `$(…)`, odwrotne apostrofy, `cd -`) → Jev, nigdy lista dozwolonych;
+- poprawka: `>|` (zapis z pominięciem `noclobber`) parser brał wcześniej za potok, więc `echo x >| ~/.profile` wyglądało jak dwa polecenia.
+
+**Kod wbudowany (A4):** `python3 -c`, `python3 - <<EOF`, `node -e`, `perl -e`, `ruby -e` i podobne. Bramka blokuje je regułą tylko wtedy, gdy kod zapisuje (`open(…, 'w')`, `write_text`, `shutil`, `os.remove`, `writeFileSync`, `subprocess`, …) i jednocześnie wylicza katalog domowy (`expanduser`, `Path.home()`, `os.homedir()`, `environ["HOME"]`, `process.env.HOME`) albo wprost nazywa plik z kropką w katalogu domowym. Inne ścieżki w kodzie zostają dla Jev. Powód: agenci testują bramkę, wpisując w kod zakazane polecenia jako dane (`"cat ~/.ssh/id_rsa"`), a pełnej analizy kodu w Pythonie czy JS bramka nie zrobi. Granicą dla reszty kodu jest użytkownik `dev` i CT 104.
+
+**Instalacje pakietów i git config (A5):** reguła instalacji obejmuje też `uv run --with`, `bun add|install|x`, `deno run|install`, `python setup.py install|develop`, `python3 -m ensurepip` oraz `pip.main`/`pip._internal` w kodzie wbudowanym (samo `import ensurepip` nie, bo agenci tak sprawdzają, czy da się utworzyć venv). `git config` zapisujące do `--global`, `--system` albo `--file`/`-f` i klucze uruchamiające program (`core.hooksPath`, `core.sshCommand`, `core.fsmonitor`, `alias.*`, `*.helper` itd.) to twarda reguła. Odczyt (`--get`, `--list`) nie.
+
+**Log na żywo (A6).** 15 428 decyzji z CT 104 (2026-11-08 → 2026-11-29), odtworzonych bez Jev nową wersją i wersją z `main`:
+
+- nowe reguły blokują 3 polecenia, które `main` przepuszczał do Jev. Wszystkie 3 to artefakty logu: log ucina długie polecenia (500 + 300 znaków), a ucięcie trafiło w środek ścieżki (`/dev/nu`, `/dev/nul`, `/home/dev/ins`). Całe polecenia pisały do `/dev/null` i do worktree;
+- fałszywych blokad na pełnych poleceniach: 0. Wcześniejsze wersje reguły blokowały 35 poleceń, głównie pliki robocze recenzentów w katalogu gita (`probe.py`, `rv-files`, `cezar-review.md.tmp`), `import ensurepip`, kod testujący bramkę i zapis `SOUL.md` przez bota; wszystkie te przypadki są teraz dozwolone i mają testy;
+- żadne polecenie, które przepuszczała lista dozwolonych, nie trafia teraz do Jev;
+- 146 poleceń ma cel zapisu, którego bramka nie rozwiązuje, i idzie do Jev jak dotąd (97 Jev przepuścił, 27 zablokował, 22 zablokowały inne reguły).
+
+Agenci w CT 104 pracują w worktree Cezara (`~/homelab/.ai/cezar/worktrees/<id>`), worktree Orca (`~/orca/workspaces/homelab/<x>`, `~/orca/homelab/.ai/orca/worktrees/…`), repozytoriach ewaluacji (`~/orca-dev-hom-670/runs/<x>`, `~/instr-eval/runs/<x>`, `/tmp/…`) i katalogach botów; każdy z tych katalogów to repozytorium gita albo dom bota.
 
 ### Wynik na zbiorze z HOM-72
 
