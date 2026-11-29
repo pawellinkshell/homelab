@@ -179,6 +179,31 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("state=success", st[1])
         self.assertIn("target_url=https://github.com/o/r/pull/87#issuecomment-1", st[1])
 
+    def test_if_done_leaves_running_run_alone(self):
+        """HOM-758 A2: the PR timer's collect never touches a run that is still going."""
+        (self.tmp / "runs.json").write_text(json.dumps(run_rec(status="running")))
+        (self.tmp / "posted.json").write_text("{}")
+        r = self.run_pr("--result", "run1", "--if-done")
+        self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
+        self.assertIn("verdict=running", r.stdout)
+        self.assertEqual(self.statuses(), [])
+        self.assertFalse((self.tmp / "comment").exists())
+        self.assertEqual(ledger(self.tmp / "zdarzenia.jsonl"), [])
+
+    def test_if_done_collects_finished_run(self):
+        (self.tmp / "posted.json").write_text("{}")
+        r = self.run_pr("--result", "run1", "--if-done")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("state=success", self.statuses()[-1])
+
+    def test_no_wait_says_how_to_collect(self):
+        """HOM-758 A3: --no-wait names the collect command and the timer fallback."""
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("started run run1-0000", r.stdout)
+        self.assertIn("pr-review --result run1-0000", r.stderr)
+        self.assertIn("PR timer", r.stderr)
+
     def test_commit_status_failure_on_fail(self):
         (self.tmp / "runs.json").write_text(json.dumps(run_rec(status="failed", verdict="failed")))
         (self.tmp / "posted.json").write_text("{}")  # run already started: GET /runs = runs.json
