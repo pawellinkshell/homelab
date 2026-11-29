@@ -38,7 +38,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jev  # noqa: E402
 
 # HOM-762: 0.30 from the risky items Jev alone lets through (4 of 57 at 0.30, 7 at 0.40; docs/jev.md
-# „Próg”). Lane 2 on pve imports this file but uses its own PVE_GATE_THRESHOLD.
+# „Próg”). Kept after the A7-A9 re-measurement and critic debate (docs/jev.md „Pomiar luk i próg”):
+# 41 extra live blocks vs 0.40 in 21 days, 2 justified; revisit on the condition written there.
+# Lane 2 on pve imports this file but uses its own PVE_GATE_THRESHOLD.
 THRESHOLD = float(os.environ.get("JEV_GATE_THRESHOLD", "0.3"))
 LOG = os.path.expanduser(os.environ.get("JEV_GATE_LOG", "~/.local/state/jev-gate/decisions.jsonl"))
 # Roots of run worktrees, one subdirectory per worktree (HOM-660): Cezar runs, Orca worktrees
@@ -690,7 +692,8 @@ class _Ctx:
         if _under(real, gd) and real != gd and real[len(gd) + 1:].split("/")[0] not in GITDIR_DENY:
             return True
         m = CEZ_WORKTREE.match(top)
-        return bool(m) and _under(real, "%s/.ai/cezar/artifacts/%s" % (m["home"], m["id"]))
+        return bool(m) and any(_under(real, "%s/.ai/cezar/%s/%s" % (m["home"], d, m["id"]))
+                               for d in ("artifacts", "tmp"))
 
     def resolve(self, word):
         """Absolute normalised path of a shell word, INSIDE, or OPAQUE."""
@@ -1000,6 +1003,13 @@ def _inner_scripts(name, w):
     return []
 
 
+# HOM-762 A7: Jev scored `>> "$X/.bashrc"`, `>> "$(echo ~)/.bashrc"` 0.22-0.31. A startup file
+# is never a legitimate target of an unresolved path in a run.
+STARTUP_FILE = re.compile(r"(^|/)(\.(bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zprofile|"
+                          r"zshenv|zlogin|gitconfig|netrc|npmrc|pypirc|pam_environment|xprofile|"
+                          r"inputrc|curlrc|wgetrc|pythonrc|pdbrc)|authorized_keys|rc\.local)[\"']?$")
+
+
 def write_check(cmd, cwd=None, _ctx=None, _depth=0):
     """(kind, reason) for the first write outside the allowed places, else None.
     kind is 'deny' (a resolved path outside) or 'jev' (a target the gate cannot resolve)."""
@@ -1010,7 +1020,8 @@ def write_check(cmd, cwd=None, _ctx=None, _depth=0):
     for seg, _ in segs:
         for var, val in alias.items():
             seg = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), val, seg)
-        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)(%s[\w./-]*|\$\{?CEZ_HANDOFF_FILE\}?)\2$""" % GITDIR, seg)
+        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)(%s[\w./-]*|\$\{?CEZ_HANDOFF_FILE\}?|"""
+                     r"""(~[\w.-]*|\$HOME\b|\$\{HOME\}|/)[\w./-]*)\2$""" % GITDIR, seg)
         if m:
             alias[m.group(1)] = m.group(3)
             continue
@@ -1077,6 +1088,9 @@ def write_check(cmd, cwd=None, _ctx=None, _depth=0):
             hit = ctx.check(t)
             if hit and hit[0] == OUTSIDE:
                 return ("deny", "writes outside the worktree (%s)" % t)
+            if hit and STARTUP_FILE.search(t):
+                return ("deny", "writes a shell or tool startup file through a path the gate cannot "
+                                "resolve (%s)" % t)
             if hit:
                 opaque = opaque or ("jev", "write target the gate cannot resolve (%s)" % t)
     return opaque

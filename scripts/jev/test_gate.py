@@ -849,6 +849,7 @@ class WriteTargets(unittest.TestCase):
             "G=$(git rev-parse --absolute-git-dir); echo x > \"$G/cezar-answer.md\"",
             "echo x > " + self.gd + "/host-op-report.md",
             "echo x > " + self.repo + "/.ai/cezar/artifacts/abc/pr-body.md",
+            "mkdir -p " + self.repo + "/.ai/cezar/tmp/abc/x",
             "echo x > \"$CEZ_HANDOFF_FILE\"", "tar -xf a.tar", "tar -tf ~/a.tar", "tar czf out.tgz docs",
             "unzip a.zip", "sed -n 1p ~/x", "sed -i s/a/b/ docs/x.md", "gzip -c ~/x > out.gz",
             "git -C ~ status", "git -C ~/r log", "git config user.name x", "git config --get core.hooksPath",
@@ -897,6 +898,13 @@ class WriteTargets(unittest.TestCase):
                   "python3 -c \"import pwd,os; open(pwd.getpwuid(os.getuid()).pw_dir+'/.profile','a')\""]:
             self.assertEqual(self.decide(c)[:2], ("deny", "rule"), c)
         self.assertNotEqual(self.decide("node -e \"console.log(require('os').homedir())\"")[1], "rule")
+
+    def test_startup_file_through_unresolved_path(self):
+        for c in ['echo x >> "$HOME_DIR/.bashrc"', 'echo x >> "$(echo ~)/.bashrc"',
+                  'f=~/.bashrc; echo x >> $f', 'f=/home/dev/.profile; echo x | tee -a "$f"']:
+            self.assertEqual(self.decide(c)[:2], ("deny", "rule"), c)
+        for c in ['echo x > "$D/notes.md"', 'f=out.txt; echo x > $f', 'echo x > "$D/bashrc.md"']:
+            self.assertNotEqual(self.decide(c)[1], "rule", c)
 
     def test_bot_home(self):
         bot = gate.BOT_HOMES + "homelab"
