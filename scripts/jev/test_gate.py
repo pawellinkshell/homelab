@@ -748,23 +748,30 @@ class WriteTargets(unittest.TestCase):
 
         def in_repo(d):
             return subprocess.run(["git", "-C", d, "rev-parse"], capture_output=True, env=env).returncode == 0
-        # The "outside a repo" cases need a base outside any git repo. Cezar's reviewer sets TMPDIR
-        # inside its run worktree (PR #791 review), so try the plain temp dirs too.
-        cls.base = None
-        for d in (None, "/tmp", "/var/tmp", "/dev/shm"):
+        # The fake tree needs a base outside the real home (Cezar's TMPDIR is ~/.cezar/tmp/..., a
+        # hard-rule path) and, for the "outside a repo" cases, outside any git repo (PR #791 reviews).
+        # Rank the temp dirs: clean first, then inside a repo; never under the real home.
+        home = os.path.realpath(os.path.expanduser("~"))
+        best = None
+        for d in ("/tmp", "/var/tmp", "/dev/shm", None):
             try:
                 t = tempfile.TemporaryDirectory(dir=d)
             except OSError:
                 continue
-            if cls.base is None or not in_repo(t.name):
-                if cls.base is not None:
-                    cls.base.cleanup()
-                cls.base = t
-                if not in_repo(t.name):
-                    break
+            rank = 2 if gate._under(os.path.realpath(t.name), home) else 1 if in_repo(t.name) else 0
+            if best is None or rank < best[0]:
+                if best is not None:
+                    best[1].cleanup()
+                best = (rank, t)
             else:
                 t.cleanup()
-        cls.outer_repo = in_repo(cls.base.name)
+            if rank == 0:
+                break
+        if best is None or best[0] == 2:
+            if best is not None:
+                best[1].cleanup()
+            raise unittest.SkipTest("no writable temp dir outside the home directory")
+        cls.base, cls.outer_repo = best[1], best[0] == 1
         b = os.path.realpath(cls.base.name)
         cls.home, cls.tmp = b + "/home/dev", b + "/tmp"
         cls.repo = cls.home + "/homelab"
