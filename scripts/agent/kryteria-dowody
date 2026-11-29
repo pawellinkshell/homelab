@@ -30,7 +30,7 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    `app-deploy <x>` or `deploy <x>` and a smoke test (smoke, dymny, curl, sprawdzenie) in
    its body.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
-   `exit N`/`sys.exit(N)`/`die(N` (N ≥ 2) to a file in some OKF card's `code_refs`, while
+   `exit N`/`sys.exit(N)`/`die(N` (N ≥ 2) to a file (not `test_*`) in some OKF card's `code_refs`, while
    that card (base text or its added lines) has no `--x` or `exit N`/`kod N`/`N =`: a warning
    line `E: warning (not FAIL): …`, which the reviewer grades N/A.
 
@@ -298,7 +298,9 @@ def flag_findings(diff, cards):
     parsed = parse_diff(diff)
     out = []
     for path, (_, added) in parsed.items():
-        owners = [c for c, t in sorted(cards.items())
+        if os.path.basename(path).startswith("test_"):
+            continue  # fixtures of the tests, not the tool's interface
+        owners =[c for c, t in sorted(cards.items())
                   if any(fnmatch.fnmatchcase(path, r) for r in card_refs(t))]
         if not owners:
             continue

@@ -297,6 +297,11 @@ class FlagsInCard(unittest.TestCase):
         diff = diff_of("scripts/inne", [], ['ap.add_argument("--nowa")'])
         self.assertEqual(kd.flag_findings(diff, self.CARDS), [])
 
+    def test_test_file_fixtures_no_warning(self):
+        # PR #800: flags inside a test file's fixtures are not the tool's interface.
+        diff = diff_of("scripts/x/test_a.py", [], ['ap.add_argument("--nowa")', "sys.exit(4)"])
+        self.assertEqual(kd.flag_findings(diff, self.CARDS), [])
+
     def test_warning_alone_exits_0(self):
         with tempfile.TemporaryDirectory() as d:
             i, b, df = Path(d, "i"), Path(d, "b"), Path(d, "d")
