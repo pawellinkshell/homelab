@@ -1024,6 +1024,29 @@ class ReviewWorktreeTest(Base):
         self.assertEqual(len(eng.orca.removals()), 1)
         self.assertFalse(silnik.load_run(run["id"])["orca"]["worktreeRemoved"])
 
+    def test_fallback_git_worktree_is_removed(self):
+        # HOM-728 (review 398ccadd B1): without the Orca server the engine made the worktree
+        # with `git worktree add`; a finished review removes it and its branch, results kept.
+        eng = self.run_engine("pr-review")
+        old = eng.run["worktree"]
+        git(self.repo, "worktree", "remove", "--force", old)
+        name = "pr-review-" + eng.run["id"][:6]
+        path = os.path.join(self.repo, ".ai", "orca", "worktrees", name)
+        git(self.repo, "worktree", "add", "-q", "-b", name, path)
+        eng.run.update(worktree=path, branch=name)
+        eng.run["orca"] = {"gitWorktree": True}
+        silnik.save(eng.run)
+        run = eng.walk()
+        self.assertEqual(run["status"], "done")
+        self.assertEqual(eng.orca.removals(), [])
+        self.assertFalse(os.path.exists(path))
+        self.assertIs(silnik.load_run(run["id"])["orca"]["worktreeRemoved"], True)
+        branches = subprocess.run(["git", "branch", "--list", name], cwd=self.repo,
+                                  capture_output=True, text=True).stdout
+        self.assertEqual(branches.strip(), "")
+        kept = os.path.join(silnik.RUNS_DIR, run["id"] + ".files", "orca-review.md")
+        self.assertTrue(os.path.isfile(kept))
+
     def test_waiting_run_keeps_the_worktree(self):
         eng = self.run_engine("pr-review")
         eng.run["status"] = "waiting"

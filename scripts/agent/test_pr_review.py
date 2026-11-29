@@ -36,6 +36,8 @@ FAKE_CEZAR = r"""#!/usr/bin/env python3
 import os, sys
 d = os.environ["FAKE_DIR"]
 m, p = sys.argv[1], sys.argv[2]
+if os.environ.get("FAKE_CEZAR_DOWN"):
+    sys.stderr.write("cezar-api: connection refused"); sys.exit(7)
 if m == "POST":
     open(d + "/posted.json", "w").write(sys.argv[3]); print('{"id": "run1-0000"}')
 elif p == "/runs":
@@ -862,6 +864,16 @@ class OrcaReviewTest(unittest.TestCase):
         r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("Cezar runs not read (no client", r.stderr)
+
+    def test_orca_mode_cezar_api_down_blocks(self):
+        # HOM-728 (review 398ccadd B3): the client exists but the API does not answer: the
+        # 5-run limit and the reviewed-SHA rule cannot be checked, so no review starts.
+        self.orca()
+        self.env["FAKE_CEZAR_DOWN"] = "1"
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn("Cezar runs not read", r.stderr)
+        self.assertFalse((self.tmp / "engine_args.json").exists())
 
     def test_cezar_mode_survives_missing_registry(self):
         self.env.update({"ORCA_RUNS_DIR": str(self.tmp / "missing"),

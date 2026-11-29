@@ -219,6 +219,21 @@ class HttpTest(Base):
         finally:
             rejestr.TIMEOUT, rejestr.RECOVER_S = old
 
+    def test_start_timeout_ignores_an_older_run(self):
+        """HOM-728 (review 398ccadd B5): a matching run that existed before the POST is not
+        the one this POST started; with none new the timeout stays an error."""
+        old = (rejestr.TIMEOUT, rejestr.RECOVER_S)
+        rejestr.TIMEOUT, rejestr.RECOVER_S = 0.3, 1
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        FakeServer.started = [{"id": "aaaaaaaaaaaa", "createdAt": now, "status": "running",
+                               "workflow": "higiena", "task": "scan 4"}]
+        FakeServer.slow = {}
+        try:
+            with self.assertRaisesRegex(rejestr.RejestrError, "timed out"):
+                rejestr.start("higiena", task="scan 4", src=self.src)
+        finally:
+            rejestr.TIMEOUT, rejestr.RECOVER_S = old
+
     def test_start_eval_names_the_head(self):  # HOM-761
         head = "d" * 40
         self.assertEqual(rejestr.start_eval(7, head, src=self.src), "0123456789ab")
