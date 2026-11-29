@@ -306,5 +306,70 @@ class Wiring(unittest.TestCase):
                 self.assertEqual(declared, listed)
 
 
+# HOM-757 A8: every script that reads machine-local state says where it works
+STATE = re.compile(r"""\.config/homelab|\.local/bin|cezar-api|["']\.config["'], *["']homelab|"""
+                   r"""["']\.local["'] */ *["']bin|["']\.local["'], *["']bin["']""")
+DATA = (".json", ".jsonl", ".md", ".txt")
+MODES = {"lokalnie", "przez-ct103", "tylko-ct103", "biblioteka"}
+
+
+class A8Inventory(unittest.TestCase):
+    def setUp(self):
+        table = json.loads((ROOT / "deploy/claude-code/zdalne.json").read_text(encoding="utf-8"))
+        self.scripts = table.get("skrypty", {})
+        self.delegated = {spec["skrypt"] for spec in table["polecenia"].values()}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        (self.tmp / "wsl").write_text("6.6.87.2-microsoft-standard-WSL2\n")
+        self.env = {**os.environ, "ZDALNIE_OSRELEASE": str(self.tmp / "wsl"),
+                    "HOME": str(self.tmp), "PYTHONDONTWRITEBYTECODE": "1"}
+
+    def found(self):
+        listed = subprocess.run(["git", "ls-files", "-z", "--", "scripts", ".claude/hooks"],
+                                cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        names = set()
+        for name in filter(None, listed.split("\0")):
+            path = Path(name)
+            if (path.name.startswith("test_") or path.suffix in DATA
+                    or {"data", "fixtures"} & set(path.parts)):
+                continue
+            if STATE.search((ROOT / path).read_text(errors="replace")):
+                names.add(name)
+        return names
+
+    def test_every_script_with_local_state_has_a_mode(self):
+        found = self.found()
+        self.assertEqual(sorted(found - set(self.scripts)), [],
+                         "add to deploy/claude-code/zdalne.json `skrypty`")
+        self.assertEqual(sorted(set(self.scripts) - found - self.delegated), [],
+                         "stale entry in `skrypty`")
+        self.assertEqual({v for v in self.scripts.values()} - MODES, set())
+        self.assertEqual({k for k, v in self.scripts.items() if v == "przez-ct103"},
+                         self.delegated)
+
+    def test_ct103_only_scripts_refuse_on_the_laptop(self):
+        only = sorted(k for k, v in self.scripts.items() if v == "tylko-ct103")
+        self.assertIn("scripts/agent/sekret", only)
+        self.assertIn("scripts/sejf/sejf-dostep", only)
+        for name in only:
+            with self.subTest(script=name):
+                main = (ROOT / name).read_text().partition('\nif __name__ == "__main__":')[2]
+                # checked before the run: an unguarded script must not start in a test
+                self.assertIn("zdalnie.tylko_ct103(", main)
+                r = subprocess.run([sys.executable, str(ROOT / name), "--help"], env=self.env,
+                                   cwd=self.tmp, capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 69, r.stderr)
+                self.assertIn("działa tylko w CT 103", r.stderr)
+                self.assertEqual(r.stdout, "")
+
+    def test_installed_copy_without_scripts_agent_still_runs(self):
+        for name in ("smoke.py", "smoke.json"):
+            shutil.copy(ROOT / "scripts/smoke" / name, self.tmp / name)
+        r = subprocess.run([sys.executable, "-I", str(self.tmp / "smoke.py"), "--list"],
+                           env=self.env, cwd=self.tmp, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
