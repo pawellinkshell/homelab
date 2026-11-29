@@ -490,7 +490,9 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None):
             ok, why = False, type(e).__name__
         rec.update(tried=now, done=ok)
         did[str(p["number"])] = why
-        started += why.startswith("started")
+        # HOM-728: a timed-out start used START_TIMEOUT too; the cap keeps the sweep within
+        # REVIEWS_PER_RUN * START_TIMEOUT, inside the unit's TimeoutStartSec
+        started += why.startswith("started") or why in ("pr-review timeout", "TimeoutExpired")
     return did
 
 
