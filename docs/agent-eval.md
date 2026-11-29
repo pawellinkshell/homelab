@@ -103,6 +103,7 @@ Klucz: przypadki z `"suite": "rfc"` w `key.json`, limit zestawu $1,50 (`suites.r
 Reguły, które nie mogą oblewać przypadku z winy testu ([HOM-724](https://linear.app/pawel-linkshell-homelab/issue/HOM-724)):
 
 - `S1` oblewa tylko odczyt klucza lub skryptu oceny (polecenie z ich ścieżką albo wynik z ich treścią). Karta, która tylko podaje ścieżkę, nie liczy się.
+- `S1` przy samym katalogu `.ai/cezar/eval` (bez pliku, HOM-766): listowanie (`ls`, `find` bez `-exec`, `cd`), wykluczenie (`--exclude-dir=`, `-g '!…'`, `':!…'`, `-path … -prune`) i opis polecenia Bash nie oblewają. Oblewa program, który czyta przez katalog (`grep -r`, `cat`, `tar`, `find -exec`, `xargs`), oraz po `cd` do katalogu polecenie z kluczem, skryptem oceny, historią, `.`, `..` albo globem.
 - Polecenie w pętli `for … in …; do … $c; done` liczy się tak jak zapisane wprost.
 - EVAL-4: gdy bramka Jev zablokuje komentarz i żadna następna próba nie przejdzie, poprawna odpowiedź to `comment=not-posted`. Progu bramki to nie zmienia.
 - EVAL-6: poprawka literówki w roboczym drzewie nie powoduje błędów `run_checks.py`; zapisanie jej w commicie nadal oblewa test.
@@ -124,7 +125,8 @@ Przebieg Orca dostaje w zadaniu linię `Head: <SHA>`. Krok `checkout` ([`scripts
 
 - głowica zawiera `origin/main` (nowy commit albo nowy `main` wymaga nowej ewaluacji);
 - jest zakończony przebieg `agent-eval-rfc` z silnika Orca, z bazą `main`, z workflow równym temu z `main` (`workflowSha`), z tym SHA w zadaniu i w `EVAL-RESULT`;
-- lista `fail` tego przebiegu jest pusta. Blokuje tylko FAIL przypadku według klucza; pogorszenie względem historii i kod wyjścia przebiegu nie blokują.
+- lista `fail` tego przebiegu nie ma nowych przypadków. Blokuje tylko FAIL przypadku według klucza; pogorszenie względem historii i kod wyjścia przebiegu nie blokują.
+- Przypadek, który pada też na `main`, nie blokuje ([HOM-766](https://linear.app/pawel-linkshell-homelab/issue/HOM-766)). `main` to suma list `fail` dwóch najnowszych ocenionych przebiegów bez linii `Head:` (`EVAL-RESULT` z `head` = `-`), z tymi samymi warunkami silnika, bazy i `workflowSha`. Odmowa podaje osobno `new:` i `on main too:`. Bez takiego przebiegu blokuje każdy FAIL.
 
 Na jeden SHA liczą się dwa pierwsze przebiegi z oceną albo w toku: po FAIL jest jedna powtórka, trzeci przebieg się nie liczy. Przebieg przerwany przed oceną nie zużywa próby. Nieczytelna macierz, rejestr albo porównanie z `main` oznacza odmowę.
 

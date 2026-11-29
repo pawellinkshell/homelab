@@ -443,13 +443,31 @@ def eval_result(run, sha):
     return res if ok else None
 
 
+def eval_trusted(r, workflow_sha):
+    return (r.get("_silnik") == "orca" and r.get("workflow") == EVAL_WORKFLOW
+            and r.get("base") == "main" and r.get("workflowSha") == workflow_sha)
+
+
+def eval_known(runs, workflow_sha):
+    """HOM-766: cases that FAIL on main itself: the union of the fail lists of the newest
+    EVAL_TRIES graded runs without a `Head:` (they grade main, EVAL-RESULT head `-`), trusted as
+    a head run is. A flaky case on main then does not block a PR; a new one still does."""
+    main = sorted((r for r in runs if eval_trusted(r, workflow_sha)
+                   and header_head(r.get("task")) is None),
+                  key=lambda r: r.get("createdAt") or "", reverse=True)
+    graded = [res for res in (eval_result(r, "-") for r in main) if res is not None]
+    return {str(c) for res in graded[:EVAL_TRIES] for c in res["fail"]}
+
+
 def eval_reasons(runs, sha, workflow_sha):
     """(refusal reasons, passing run id) for the eval of head `sha`. A run counts only when
-    it is an Orca run from base main and from main's workflow file."""
+    it is an Orca run from base main and from main's workflow file. A case that fails on main
+    too (eval_known) does not block."""
     mine = sorted((r for r in runs if r.get("_silnik") == "orca"
                    and r.get("workflow") == EVAL_WORKFLOW and header_head(r.get("task")) == sha),
                   key=lambda r: r.get("createdAt") or "")
-    trusted = [r for r in mine if r.get("base") == "main" and r.get("workflowSha") == workflow_sha]
+    trusted = [r for r in mine if eval_trusted(r, workflow_sha)]
+    known = eval_known(runs, workflow_sha)
     slots = []
     for r in trusted:
         res = eval_result(r, sha)
@@ -458,12 +476,20 @@ def eval_reasons(runs, sha, workflow_sha):
         slots.append((r, res))
         if len(slots) == EVAL_TRIES:
             break
+    def new(res):
+        return [str(c) for c in res["fail"] if str(c) not in known]
+
     for r, res in slots:
-        if res is not None and not res["fail"]:
+        if res is not None and not new(res):
             return [], r["id"]
     start = "scripts/orca/rejestr.py start-eval --pr N --head %s" % sha
-    failed = ["%s (%s)" % (r["id"][:8], ", ".join(map(str, res["fail"])))
-              for r, res in slots if res is not None]
+
+    def described(r, res):
+        old = [str(c) for c in res["fail"] if str(c) in known]
+        return "%s (new: %s%s)" % (r["id"][:8], ", ".join(new(res)),
+                                  "; on main too: %s" % ", ".join(old) if old else "")
+
+    failed = [described(r, res) for r, res in slots if res is not None]
     running = [r["id"][:8] for r, res in slots if res is None]
     if running:
         out = "%s still running for head %s (run %s)" % (EVAL_WORKFLOW, sha[:7], ", ".join(running))

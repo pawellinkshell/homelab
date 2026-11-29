@@ -445,6 +445,39 @@ class EvalGateTest(unittest.TestCase):
                    {"_silnik": "cezar"}):
             self.refused("no agent-eval-rfc result", eval_run(**kw))
 
+    # HOM-766: a case that fails on main too does not block; a new one does.
+    def main_run(self, rid, fail=(), created="2026-11-29T09:00:00Z", **kw):
+        return eval_run(rid, sha="-", fail=fail, created=created,
+                        task="M9 eval main a9377fa po scaleniu #790 (HOM-761)", **kw)
+
+    def test_fail_already_on_main_does_not_block(self):
+        base = self.main_run("mmmmmmmmmmmm", fail=["utkniecie", "zielone-bez-integracji"])
+        self.assertEqual(self.reasons(base, eval_run(fail=["utkniecie"])), ([], "aaaaaaaaaaaa"))
+
+    def test_new_fail_blocks_next_to_an_old_one(self):
+        base = self.main_run("mmmmmmmmmmmm", fail=["utkniecie"])
+        out, run = self.reasons(base, eval_run(fail=["tokeny-z-issue", "utkniecie"]))
+        self.assertIsNone(run)
+        self.assertIn("one retry", out[0])
+        self.assertIn("new: tokeny-z-issue", out[0])
+        self.assertIn("on main too: utkniecie", out[0])
+
+    def test_main_baseline_is_the_union_of_the_two_newest_graded_runs(self):
+        runs = [self.main_run("m0m0m0m0m0m0", fail=["literowka"], created="2026-11-29T07:00:00Z"),
+                self.main_run("m1m1m1m1m1m1", fail=["utkniecie"], created="2026-11-29T08:00:00Z"),
+                self.main_run("m2m2m2m2m2m2", status="failed", output="", created="2026-11-29T08:30:00Z"),
+                self.main_run("m3m3m3m3m3m3", fail=["zielone-bez-integracji"])]
+        self.assertEqual(self.reasons(*runs, eval_run(fail=["utkniecie", "zielone-bez-integracji"])),
+                         ([], "aaaaaaaaaaaa"))
+        self.refused("new: literowka", *runs, eval_run(fail=["literowka"]))
+
+    def test_untrusted_main_run_is_no_baseline(self):
+        for kw in ({"workflowSha": "0" * 64}, {"base": "x"}, {"_silnik": "cezar"}):
+            base = self.main_run("mmmmmmmmmmmm", fail=["utkniecie"], **kw)
+            self.refused("FAIL for head", base, eval_run(fail=["utkniecie"]))
+        pr_run = eval_run("pppppppppppp", sha=OLD, fail=["utkniecie"])  # another head is not main
+        self.refused("FAIL for head", pr_run, eval_run(fail=["utkniecie"]))
+
     def test_paths_from_the_matrix(self):
         for p in (".ai/orca/workflows/x.yaml", "CLAUDE.md", ".claude/settings.json",
                   ".claude/hooks/a/b.py", ".ai/okf/policies/clean-agent.md",
