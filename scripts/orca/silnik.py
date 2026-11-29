@@ -35,6 +35,7 @@ change their source, not their parsing.
 """
 import datetime
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -206,10 +207,21 @@ def list_runs():
     return out
 
 
+def file_sha(path):
+    """SHA-256 of the workflow file the run was started from (HOM-761: the eval merge gate
+    compares it with the file on main); None when it cannot be read."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
 def new_run(wf, wf_path, task, title, issue=None, pr=None, base="main", source="manual"):
     run_id = uuid.uuid4().hex[:12]
     return {
         "id": run_id, "workflow": wf["name"], "workflowFile": os.path.relpath(wf_path, ROOT),
+        "workflowSha": file_sha(wf_path),
         "title": title or (task.splitlines()[0][:80] if task else wf["name"]),
         "task": task, "issue": issue, "pr": pr, "base": base, "baseSha": None, "source": source,
         "status": "running", "createdAt": now(), "finishedAt": None,

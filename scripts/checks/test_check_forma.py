@@ -163,14 +163,13 @@ class BodyLinesTests(unittest.TestCase):
         out = self.found(self.CEZAR, "Wdrożenie: brak")
         self.assertEqual(len(out), 1, out)
 
-    def test_a3_orca_with_eval_passes(self):
-        self.assertEqual(self.found(self.ORCA, "Eval: nie dotyczy: tylko komentarz w pliku"), [])
-        self.assertEqual(self.found(self.ORCA, "Eval: przebieg 20261128-abc, bez regresji"), [])
+    def test_a3_orca_with_eval_passes(self):  # HOM-761: Orca workflows are model-prompt too
+        self.assertEqual(self.found(self.ORCA, "Eval: nie dotyczy: komentarz; agent-eval-rfc abc dla head"), [])
+        self.assertEqual(self.found(self.ORCA, "Eval: agent-eval-rfc 0123456789ab, bez FAIL"), [])
 
     def test_a3_bare_keyword_needs_reason(self):
         out = self.found(self.ORCA, "Eval: redakcyjna")
-        self.assertEqual(len(out), 1, out)
-        self.assertIn("reason", out[0])
+        self.assertTrue(any("reason" in x for x in out), out)
 
     def test_a3_model_prompt_needs_agent_eval_rfc(self):
         out = self.found(self.MODEL, "Eval: redakcyjna: literówka")
@@ -178,6 +177,12 @@ class BodyLinesTests(unittest.TestCase):
         self.assertIn("agent-eval-rfc", out[0])
         self.assertEqual(self.found(self.MODEL, "Eval: agent-eval-rfc po merge'u na main"), [])
         self.assertTrue(self.found(self.CEZAR, "Eval: nie dotyczy: x"))
+        self.assertTrue(self.found(self.ORCA, "Eval: nie dotyczy: x"))
+        for path in ("CLAUDE.md", ".claude/settings.json", ".claude/hooks/limit-guard.py",
+                     ".ai/okf/policies/clean-agent.md", ".ai/cezar/eval/grade.py"):  # HOM-761
+            self.assertTrue(any("agent-eval-rfc" in x for x in
+                                self.found([{"filename": path, "status": "modified"}],
+                                           "Eval: nie dotyczy: x")), path)
         self.assertEqual(self.found(self.CEZAR, "Eval: nie dotyczy: x, agent-eval-rfc po merge'u"), [])
 
     def test_rfc_paths_equal_matrix_row(self):

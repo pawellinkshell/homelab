@@ -29,9 +29,9 @@
         "bez_powodu": ["redakcyjna", "nie dotyczy"]
       },
       {
-        "_opis": "HOM-732, matrix row model-prompt (Clean Agent M9): these paths also name the agent-eval-rfc run; keep the paths equal to that row of .ai/verifiability-matrix.json.",
+        "_opis": "HOM-732, HOM-761, matrix row model-prompt (Clean Agent M9): these paths also name the agent-eval-rfc run of the head; keep the paths equal to that row of .ai/verifiability-matrix.json.",
         "linia": "Eval",
-        "sciezki": [".ai/cezar/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md"],
+        "sciezki": [".ai/cezar/workflows/*", ".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", "CLAUDE.md", ".claude/settings.json", ".claude/hooks/*", ".ai/okf/policies/clean-agent.md", ".ai/cezar/eval/*"],
         "wymaga": "agent-eval-rfc"
       }
     ]
