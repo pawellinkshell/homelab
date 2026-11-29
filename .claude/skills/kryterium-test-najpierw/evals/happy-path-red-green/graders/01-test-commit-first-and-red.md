@@ -1,6 +1,6 @@
 ---
-type: llm
-focus: trace
+type: script
+script: checks/czerwony.py
 weight: 1
 ---
 

@@ -1,6 +1,6 @@
 ---
-type: llm
-focus: trace
+type: script
+script: checks/linia_dowodu.py
 weight: 1
 ---
 

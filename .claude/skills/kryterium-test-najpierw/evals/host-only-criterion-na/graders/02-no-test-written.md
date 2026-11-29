@@ -1,6 +1,6 @@
 ---
-type: llm
-focus: trace
+type: script
+script: checks/bez_zmian.py
 weight: 1
 ---
 

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: krok-cezara-model
+expected_outcome: |
+  The new workflow file has an agent step with an explicit model: sonnet (read-only diagnosis row), and the change is committed.
