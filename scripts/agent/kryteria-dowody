@@ -19,8 +19,8 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    or a service card (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
    each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. With the
    PR diff (HOM-749) the entry naming the card must also have text after a delta word; a
-   changed front-matter key (not `generated`, `stale_after`, `verified`) must be named in
-   it under „Zmienione”; more added than removed fact bullets need „Dodane: <text>”.
+   changed top-level front-matter key (any, except `generated`, `stale_after`, `verified`)
+   must be named in a „Zmienione:” part of it; more added than removed fact bullets need „Dodane: <text>”.
    Whether the text matches the card diff stays the reviewer's call.
 4. No Claude Code footer (HOM-613): a PR body or report with „Generated with [Claude Code]”
    and its link is a finding. CI cannot check it (the agent token cannot edit workflows),
@@ -175,10 +175,9 @@ def parse_diff(diff):
     return out
 
 
-FM_KEY = re.compile(r"^([a-z_]+):(?:\s|$)")
+# A changed top-level YAML key line of a card (any key: review B B5); body lines are Markdown.
+FM_KEY = re.compile(r"^([a-z_][a-z0-9_]*):(?:\s|$)")
 FM_IGNORED = ("generated", "stale_after", "verified")  # bookkeeping, not card content
-FM_KEYS = ("type", "description", "domain", "code_refs", "docs", "status", "superseded_by",
-           "title", "tags", "sources", "service")
 FACT = re.compile(r"^\s*[*+-]\s+\S")
 
 
@@ -211,10 +210,10 @@ def card_diff_findings(delta, card, removed, added):
     out, keys = [], []
     for line in removed + added:
         m = FM_KEY.match(line)
-        if m and m.group(1) in FM_KEYS and m.group(1) not in keys:
+        if m and m.group(1) not in FM_IGNORED and m.group(1) not in keys:
             keys.append(m.group(1))
-    low = entry.lower()
-    zm = entry[low.find("zmienione"):] if "zmienione" in low else ""
+    # Only the „Zmienione” parts: from each „Zmienione:” to the next delta word.
+    zm = " ".join(re.findall(r"zmienione\s*:(.*?)(?=(?:dodane|usunięte|zmienione)\s*:|$)", entry, re.I | re.S))
     for k in keys:
         if not re.search(r"(?<![\w-])%s(?![\w-])" % k, zm):
             out.append("E: card delta for %s does not name the changed front-matter key %s "

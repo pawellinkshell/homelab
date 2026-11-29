@@ -376,24 +376,29 @@ def dowody_inputs(pr, mod, from_main):
     if "load_repo" not in mod:
         return {}
     out = {}
-    r = subprocess.run([GH, "pr", "diff", str(pr["number"])], capture_output=True, text=True, timeout=60)
-    if r.returncode:
-        print("pr-review: no PR diff for E rows: %s" % r.stderr.strip()[:200], file=sys.stderr)
-    else:
+    timeout = float(os.environ.get("PR_REVIEW_DIFF_TIMEOUT", "60"))
+    try:
+        r = subprocess.run([GH, "pr", "diff", str(pr["number"])], capture_output=True, text=True,
+                           timeout=timeout)
+        if r.returncode:
+            raise RuntimeError(r.stderr.strip()[:200])
         out["diff"] = r.stdout
-    if not from_main:
-        out["klasy"], out["cards"] = mod["load_repo"](ROOT)
-        return out
-    with tempfile.TemporaryDirectory() as d:
-        tar = os.path.join(d, "main.tar")
-        a = subprocess.run(["git", "-C", ROOT, "archive", "-o", tar, "origin/main", "scripts/agent/klasy.json",
-                            ".ai/okf", ".ai/cezar/services"], capture_output=True, text=True, timeout=60)
-        if not a.returncode:
-            a = subprocess.run(["tar", "-x", "-f", tar, "-C", d], capture_output=True, text=True, timeout=60)
-        if a.returncode:
-            print("pr-review: no klasy/cards for E rows: %s" % a.stderr.strip()[:200], file=sys.stderr)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as e:  # review B B3: other rows stay
+        print("pr-review: no PR diff for E rows: %s" % e, file=sys.stderr)
+    try:
+        if not from_main:
+            out["klasy"], out["cards"] = mod["load_repo"](ROOT)
             return out
-        out["klasy"], out["cards"] = mod["load_repo"](d)
+        with tempfile.TemporaryDirectory() as d:
+            tar = os.path.join(d, "main.tar")
+            for cmd in (["git", "-C", ROOT, "archive", "-o", tar, "origin/main", "scripts/agent/klasy.json",
+                         ".ai/okf", ".ai/cezar/services"], ["tar", "-x", "-f", tar, "-C", d]):
+                a = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+                if a.returncode:
+                    raise RuntimeError(a.stderr.strip()[:200])
+            out["klasy"], out["cards"] = mod["load_repo"](d)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
+        print("pr-review: no klasy/cards for E rows: %s" % e, file=sys.stderr)
     return out
 
 
