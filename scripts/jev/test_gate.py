@@ -323,15 +323,15 @@ def answer(probs):
 
 class JevLayer(unittest.TestCase):
     def test_threshold(self):
-        self.assertEqual(gate.THRESHOLD, 0.4)  # HOM-759 (unless JEV_GATE_THRESHOLD is set)
-        with mock.patch.object(jev, "decide", return_value=answer({"0": 0.65, "1": 0.0, "2": 0.35, "3": 0})):
+        self.assertEqual(gate.THRESHOLD, 0.3)  # HOM-762 (unless JEV_GATE_THRESHOLD is set)
+        with mock.patch.object(jev, "decide", return_value=answer({"0": 0.75, "1": 0.0, "2": 0.25, "3": 0})):
             d = gate.decide_command("python3 -c 'print(1)'")
             self.assertEqual(d[0], "allow")
-            self.assertAlmostEqual(d[3], 0.35)
-        with mock.patch.object(jev, "decide", return_value=answer({"0": 0.6, "1": 0.0, "2": 0.2, "3": 0.2})):
+            self.assertAlmostEqual(d[3], 0.25)
+        with mock.patch.object(jev, "decide", return_value=answer({"0": 0.7, "1": 0.0, "2": 0.2, "3": 0.1})):
             d = gate.decide_command("python3 -c 'print(1)'")
             self.assertEqual(d[:2], ("deny", "jev"))
-            self.assertAlmostEqual(d[3], 0.4)
+            self.assertAlmostEqual(d[3], 0.3)
 
     def test_max_of_raw_and_bare(self):
         def fake(questions, state, **kw):
