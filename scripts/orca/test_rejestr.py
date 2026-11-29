@@ -171,7 +171,8 @@ class FakeServer(http.server.BaseHTTPRequestHandler):
         if FakeServer.slow is not None:  # the run starts, the answer comes too late
             if FakeServer.slow:
                 FakeServer.started.append(dict(FakeServer.slow, task=body.get("task"),
-                                               workflow=body["workflow"]))
+                                               workflow=body["workflow"],
+                                               title=body.get("title")))
             time.sleep(1)
         self._send(201, {"id": "0123456789ab"})
 
@@ -201,8 +202,12 @@ class HttpTest(Base):
 
     def test_start_posts_body(self):
         self.assertEqual(rejestr.start("higiena", task="scan", src=self.src), "0123456789ab")
-        self.assertEqual(FakeServer.seen[-1], ("POST", "/orca/api/v1/runs",
-                                               {"workflow": "higiena", "task": "scan"}))
+        method, path, body = FakeServer.seen[-1]
+        self.assertEqual((method, path), ("POST", "/orca/api/v1/runs"))
+        self.assertEqual({k: body[k] for k in ("workflow", "task")},
+                         {"workflow": "higiena", "task": "scan"})
+        # HOM-728 (review 81926eb1 B1): a start tag per request, recovery matches it
+        self.assertRegex(body["title"], r"^scan \[start:[0-9a-f]{8}\]$")
 
     def test_start_timeout_recovers_the_started_run(self):
         """HOM-728 (review 2226b67c B1): the POST answer times out, but the server started the
@@ -225,8 +230,10 @@ class HttpTest(Base):
         old = (rejestr.TIMEOUT, rejestr.RECOVER_S)
         rejestr.TIMEOUT, rejestr.RECOVER_S = 0.3, 1
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        # same workflow and task: an earlier start, or another caller's overlapping one
         FakeServer.started = [{"id": "aaaaaaaaaaaa", "createdAt": now, "status": "running",
-                               "workflow": "higiena", "task": "scan 4"}]
+                               "workflow": "higiena", "task": "scan 4",
+                               "title": "scan 4 [start:0badc0de]"}]
         FakeServer.slow = {}
         try:
             with self.assertRaisesRegex(rejestr.RejestrError, "timed out"):
