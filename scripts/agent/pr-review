@@ -191,7 +191,8 @@ def cezar(method, path, body=None, allow_timeout=False):
 
 
 def cezar_runs():
-    """Cezar's runs, tagged; an unreadable API only warns while Orca runs the reviews."""
+    """Cezar's runs, tagged. While Orca runs the reviews a missing client only warns (CT 104);
+    an API that does not answer stops the review (HOM-728)."""
     if SILNIK == "orca":
         if not os.path.exists(CEZAR):  # e.g. CT 104 without the client: Cezar runs not counted
             print("pr-review: warning: Cezar runs not read (no client %s); the run limit and the "
@@ -202,9 +203,9 @@ def cezar_runs():
             runs = json.loads(r.stdout) if not r.returncode else None
         except ValueError:
             runs = None
-        if not isinstance(runs, list):
-            print("pr-review: warning: Cezar runs not read (%s)" % r.stderr.strip()[:120], file=sys.stderr)
-            return []
+        if not isinstance(runs, list):  # review 398ccadd B3: the limits cannot be checked
+            die(3, "Cezar runs not read (%s); the run limit and the reviewed-SHA rule need them"
+                % r.stderr.strip()[:120])
     else:
         runs = json.loads(cezar("GET", "/runs"))
     return [dict(r, _silnik="cezar") for r in runs]

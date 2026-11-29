@@ -912,10 +912,24 @@ def removable_worktree(run):
     Orca made for it (never `--here`), and only while it still exists."""
     if run.get("workflow") not in REVIEW_WORKFLOWS or run.get("status") not in FINISHED:
         return None
-    path = run.get("worktree")
-    if not (run.get("orca") or {}).get("worktree") or not path or not os.path.isdir(path):
+    path, made = run.get("worktree"), run.get("orca") or {}
+    if not (made.get("worktree") or made.get("gitWorktree")) or not path or not os.path.isdir(path):
         return None
     return path
+
+
+def git_worktree_remove(run, path):
+    """HOM-728 (review 398ccadd B1): remove a fallback `git worktree add` worktree and its
+    branch (named like the worktree folder). True when the worktree is gone."""
+    common = sh(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=path)[1]
+    root = os.path.dirname(common.strip())
+    if not common.strip() or not os.path.isdir(root):
+        return False
+    rc, _ = sh(["git", "worktree", "remove", "--force", path], cwd=root)
+    branch = os.path.basename(path.rstrip("/"))
+    if rc == 0 and run.get("branch") == branch:
+        sh(["git", "branch", "-D", branch], cwd=root)
+    return rc == 0 and not os.path.exists(path)
 
 
 def keep_result_files(run):
@@ -964,6 +978,8 @@ def cleanup_review_worktree(run, orca, detach=False):
         except (OSError, subprocess.CalledProcessError) as exc:
             sys.stderr.write("worktree %s kept: cannot start its removal: %s\n" % (path, exc))
             removed = False
+    elif (run.get("orca") or {}).get("gitWorktree"):
+        removed = git_worktree_remove(run, path)
     else:
         removed = orca.worktree_remove(path)
     run["orca"]["worktreeRemoved"] = removed
@@ -1045,6 +1061,7 @@ def prepare_worktree(run, orca, repo_root=ROOT, repo_selector="name:homelab"):
             rc, out = sh(["git", "worktree", "add", "-b", name, path, base], cwd=repo_root)
         if rc != 0:
             raise WorkflowError("git worktree add failed: %s" % out.strip()[-400:])
+        run["orca"]["gitWorktree"] = True  # HOM-728: removed with git when a review ends
     run["worktree"] = path
     run["baseSha"] = sh(["git", "rev-parse", base], cwd=repo_root)[1].strip() or None
     run["branch"] = sh(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=path)[1].strip()

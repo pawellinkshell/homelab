@@ -34,7 +34,7 @@ Od [HOM-728](https://linear.app/pawel-linkshell-homelab/issue/HOM-728) `pr-revie
 - wszystko naraz: `HOMELAB_SILNIK=cezar`,
 - tylko jeden skrypt: `PR_REVIEW_SILNIK=cezar` (recenzje) albo `HIGIENA_SILNIK=cezar` (higiena).
 
-Zmienna skryptu ma pierwszeństwo przed `HOMELAB_SILNIK`. Limit 5 przebiegów na PR, zasada „ten commit już zrecenzowany” i recenzja przyrostowa liczą przebiegi obu silników razem. Higiena kończy rozpoczęty przebieg na silniku zapisanym w swoim pliku stanu. Gdy laptop nie jest połączony (brak serwera Orca), przebieg działa w tle w usłudze `orca-rejestr` (limit 512 MB pamięci). Zdalne wywołanie z laptopa nie przekazuje tych zmiennych: w CT 103 obowiązuje domyślna Orca. Pełny powrót: revert PR HOM-728.
+Zmienna skryptu ma pierwszeństwo przed `HOMELAB_SILNIK`. Limit 5 przebiegów na PR, zasada „ten commit już zrecenzowany” i recenzja przyrostowa liczą przebiegi obu silników razem. Gdy API Cezara nie odpowiada, recenzja Orca nie startuje (kod 3), bo nie da się sprawdzić limitu. Higiena kończy rozpoczęty przebieg na silniku zapisanym w swoim pliku stanu. Gdy laptop nie jest połączony (brak serwera Orca), przebieg działa w tle w usłudze `orca-rejestr` (limit 512 MB pamięci). Zdalne wywołanie z laptopa nie przekazuje tych zmiennych: w CT 103 obowiązuje domyślna Orca. Pełny powrót: revert PR HOM-728.
 
 ## Forma commitów i opisu PR (HOM-645)
 

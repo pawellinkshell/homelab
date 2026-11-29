@@ -104,21 +104,27 @@ def _http(src, method, path, body=None):
         raise err
 
 
-def _recover_start(src, workflow, task, pr, since):
+def _matching(src, workflow, task, pr, since):
+    """Ids of runs with this workflow, task and PR created since `since` (GET /runs)."""
+    return {r["id"] for r in _http(src, "GET", "/runs") or []
+            if isinstance(r, dict) and r.get("workflow") == workflow
+            and (r.get("task") or None) == (task or None)
+            and str(r.get("pr") or "") == str(pr or "")
+            and (r.get("createdAt") or "") >= since}
+
+
+def _recover_start(src, workflow, task, pr, since, before):
     """HOM-728: the id of the run a timed-out POST /runs started: same workflow, task and PR,
-    created at most 2 min before the request (clock skew); None when none shows up in time."""
+    created at most 2 min before the request (clock skew), and not among `before` (the matching
+    runs read just before the POST, review 398ccadd B5); None when not exactly one shows up."""
     deadline = time.time() + RECOVER_S
     while True:
         try:
-            found = [r for r in _http(src, "GET", "/runs") or []
-                     if isinstance(r, dict) and r.get("workflow") == workflow
-                     and (r.get("task") or None) == (task or None)
-                     and str(r.get("pr") or "") == str(pr or "")
-                     and (r.get("createdAt") or "") >= since]
+            found = _matching(src, workflow, task, pr, since) - before
         except RejestrError:
-            found = []
+            found = set()
         if len(found) == 1:
-            return found[0]["id"]
+            return found.pop()
         if len(found) > 1 or time.time() >= deadline:
             return None
         time.sleep(min(5, max(RECOVER_S / 10, 0.1)))
@@ -206,9 +212,14 @@ def start(workflow, task=None, pr=None, issue=None, title=None, src=None):
                                   ("issue", issue), ("title", title)) if v}
         since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 120))
         try:
+            before = _matching(src, workflow, task, pr, since)
+        except RejestrError:
+            before = None  # unknown: a timed-out POST then stays an error
+        try:
             res = _http(src, "POST", "/runs", body)
         except RejestrError as e:
-            rid = getattr(e, "no_answer", False) and _recover_start(src, workflow, task, pr, since)
+            rid = (getattr(e, "no_answer", False) and before is not None
+                   and _recover_start(src, workflow, task, pr, since, before))
             if not rid:
                 raise
             print("rejestr: POST /runs gave no answer (%s); found the started run %s"
