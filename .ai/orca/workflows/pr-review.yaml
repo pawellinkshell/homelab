@@ -155,6 +155,8 @@ nodes:
 
       Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
       the Write and Edit tools are denied under .git in this mode, and the file would be missing.
+      Write the review file in its own Bash call: only `rm -f`, `G=`/`f=` for that file and the heredoc,
+      nothing else before or after it in that call (the safety gate passes that form without a score, HOM-759).
       Write the result to `"$(git rev-parse --git-dir)/orca-review.md"` (overwrite it): first lines
       `PR: #<n>` and `Head: <sha>` copied from the task, then the matrix, then the fixes if any,
       and as the very last line exactly `VERDICT: pass` when no row is FAIL, otherwise exactly
