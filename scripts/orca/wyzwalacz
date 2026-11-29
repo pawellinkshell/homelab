@@ -12,7 +12,7 @@ Kinds (rodzaj):
                 → workflow homelab-pr --issue (replaces Cezar's tracker automation, HOM-71)
   pr-review     open non-draft non-Renovate PRs with `Closes HOM-` whose head rollup is SUCCESS
                 → pr-review --pr (one per head SHA, at most `limit_recenzji` Orca reviews per
-                PR); a class B PR whose pr-review of that head ended `ok` → pr-review-b
+                PR, runs stopped on red checks not counted); a class B PR whose pr-review of that head ended `ok` → pr-review-b
   agent-eval    once per ISO week → agent-eval
   higiena       delegates to `scripts/higiena/higiena cykl` (its own due rule and state)
   linear-triaz  delegates to `scripts/triaz/triaz cykl` (its own due rule and state: the first
@@ -195,6 +195,12 @@ def review_runs(runs, workflow, number):
     return [r for r in runs if r.get("workflow") == workflow and r.get("pr") == number]
 
 
+def stopped_on_checks(run):
+    """HOM-731: the walk left `checks` (run_checks.py) by `fail`: no model ran, not a round."""
+    taken = (run.get("graphState") or {}).get("taken") or []
+    return any(t.startswith("checks.fail->") for t in taken)
+
+
 def pick_reviews(prs, runs, rollup, klasa, ledger, limit, max_prob):
     """[(key, workflow, pr number)]. rollup(sha) → state, klasa(number) → 'A'|'B'|...;
     both are called only for PRs that pass the cheap rules. A head counts as reviewed when the
@@ -211,7 +217,7 @@ def pick_reviews(prs, runs, rollup, klasa, ledger, limit, max_prob):
         second = "pr-review-b:%s:%s" % (n, sha)
         firsts = review_runs(runs, "pr-review", n)
         if not (ledger.blocked(first, max_prob) or any(run_head(r) == sha for r in firsts)):
-            if len(firsts) >= limit:
+            if sum(not stopped_on_checks(r) for r in firsts) >= limit:
                 notes.append("#%s: %d review runs, limit %d: owner" % (n, limit, limit))
                 continue
             if rollup(sha) != "SUCCESS":

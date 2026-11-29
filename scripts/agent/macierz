@@ -8,6 +8,7 @@ backlog/unstarted/started) the matrix gives `executable: true/false`, a status a
               a `blocked by` issue not Done/Canceled and no merged PR of it in the ledger
                                                                           (rule blocked-by)
               an unmerged PR of the issue already had REVIEW_LIMIT (5) reviews in the ledger
+              (a run stopped on red checks, `etap` S2, does not count; HOM-731)
                                                                           (rule retry-limit)
               a Claude limit window (5 h or weekly) is exhausted: last ledger event
               ai-capacity.window.exhausted and its reset not passed (rule capacity, HOM-443;
@@ -187,6 +188,8 @@ def project(events, issue):
             continue
         p = prs.setdefault(str(pr), {"reviews": 0, "merged": False})
         if e.get("type") in ("REVIEW_PASS", "REVIEW_FAIL"):
+            if d.get("etap") == "S2":  # HOM-731: stopped on red checks, no model, not a round
+                continue
             run = d.get("run")
             if run and (str(pr), run) in seen:
                 continue
