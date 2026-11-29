@@ -104,6 +104,20 @@ class Base(unittest.TestCase):
         return log.read_text() if log.exists() else ""
 
 
+class Concurrent(Base):
+    def test_two_concurrent_results_both_run_in_ct103(self):
+        """HOM-758: two `pr-review --result` started at once both go over ssh; none runs locally."""
+        procs = [subprocess.Popen([str(self.tree / SCRIPTS["pr-review"]), "--result", rid],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                  cwd=self.tmp, env=self.env)
+                 for rid in ("556a0fb3", "596561a0")]
+        for p in procs:
+            p.communicate(timeout=60)
+            self.assertEqual(p.returncode, 0)
+        self.assertEqual(len(self.sshed().splitlines()), 2)
+        self.assertEqual(sorted(r["argv"][1] for r in self.ran()), ["556a0fb3", "596561a0"])
+
+
 class A1Delegation(Base):
     def test_four_commands_run_in_ct103_with_output_and_exit_code(self):
         issue = self.tmp / "issue.md"
