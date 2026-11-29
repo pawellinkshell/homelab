@@ -69,8 +69,9 @@ RUN_ENV_KEYS = ("ORCA_RUN_ID", "ORCA_RUN_FILE", "ORCA_BASE", "ORCA_BASE_SHA", "O
                 "ORCA_ISSUE", "ORCA_PR", "CEZ_BASE", "CEZ_RUN_ID")
 OWNER_LABEL = "czeka-na-właściciela"
 AGENT_POLL_S = 2
-# Workflows that change no repo file: their worktree is removed once the run ended (HOM-709).
-REVIEW_WORKFLOWS = ("pr-review", "pr-review-b")
+# Workflows that deliver no repo change: their worktree is removed once the run ended (HOM-709;
+# evals HOM-775: the edits their cases make are graded before the end and go nowhere).
+DISPOSABLE_WORKFLOWS = ("pr-review", "pr-review-b", "agent-eval", "agent-eval-rfc")
 REVIEW_FILES = ("orca-review.md", "orca-review-b.md")
 FINISHED = ("done", "failed", "cancelled")
 
@@ -908,9 +909,9 @@ def cancel_run(run_id, reason, orca=None):
 
 
 def removable_worktree(run):
-    """The worktree to remove for this run, or None: only a finished review run, only a worktree
-    Orca made for it (never `--here`), and only while it still exists."""
-    if run.get("workflow") not in REVIEW_WORKFLOWS or run.get("status") not in FINISHED:
+    """The worktree to remove for this run, or None: only a finished review or eval run, only a
+    worktree Orca made for it (never `--here`), and only while it still exists."""
+    if run.get("workflow") not in DISPOSABLE_WORKFLOWS or run.get("status") not in FINISHED:
         return None
     path, made = run.get("worktree"), run.get("orca") or {}
     if not (made.get("worktree") or made.get("gitWorktree")) or not path or not os.path.isdir(path):
@@ -958,8 +959,8 @@ def keep_result_files(run):
 
 
 def cleanup_review_worktree(run, orca, detach=False):
-    """Remove the worktree of a finished review run (HOM-709). Call under the run lock, after the
-    finished state is saved. Results are copied first (a failed copy keeps the worktree); one
+    """Remove the worktree of a finished review or eval run (HOM-709). Call under the run lock,
+    after the finished state is saved. Results are copied first (a failed copy keeps the worktree); one
     removal attempt, its answer in `orca.worktreeRemoved`. None when there is nothing to remove,
     or when `detach` handed the removal to another process (it records the answer later)."""
     path = removable_worktree(run)
@@ -1019,7 +1020,7 @@ def cleanup_run_worktree(run_id, orca, wait_s=60):
 
 def cleanup_finished_reviews(orca, dry_run=False):
     """One pass over the registry (`przebieg sprzataj`): [(run id, path, removed)] of every
-    finished review run whose worktree still exists; `removed` is None in a dry run."""
+    finished review or eval run whose worktree still exists; `removed` is None in a dry run."""
     import fcntl
     out = []
     for listed in list_runs():
