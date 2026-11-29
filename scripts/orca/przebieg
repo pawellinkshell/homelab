@@ -8,8 +8,8 @@ Usage:
   przebieg decyzja ID approve|reject owner decision for a waiting gate (Orca's gate also works)
   przebieg cancel ID [--reason T]
   przebieg validate NAME|PATH...     parse and check workflow files, run nothing
-  przebieg sprzataj [--proba]        remove the worktrees left by finished review runs (HOM-709);
-                                     --proba only lists them
+  przebieg sprzataj [--proba]        remove the worktrees left by finished review and eval runs
+                                     (HOM-709, HOM-775); --proba only lists them
 
 --issue reads the issue text from Linear (scripts/agent/linear get); --pr builds the task from
 the PR; with --task as well, that text is the task and --issue/--pr only tag the run. --here runs in the current checkout instead of a new worktree (tests, probes).
@@ -181,7 +181,7 @@ def cmd_sprzataj(a):
                                               False: "NOT removed"}[removed]))
         return 1 if removed is False else 0
     found = silnik.cleanup_finished_reviews(silnik.Orca(), dry_run=a.proba)
-    print("worktrees of finished review runs: %d" % len(found))
+    print("worktrees of finished review and eval runs: %d" % len(found))
     for run_id, path, removed in found:
         print("  %s  %s  %s" % (run_id, path, {None: "to remove", True: "removed",
                                               False: "NOT removed"}[removed]))
