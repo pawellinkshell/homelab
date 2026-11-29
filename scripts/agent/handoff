@@ -102,6 +102,11 @@ REPO = Path(__file__).resolve().parents[2]
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(Path(__file__).resolve().parent / "zdarzenie"))
 MIN_PROMPT = 20
 ISSUE_RE = r"HOM-\d{1,5}"
+# HOM-648 A1: before the next session starts, the issue's finished worktrees and branches go
+# (sprzataj zadanie). Tests that fake claude or git skip it unless they name a fake sprzataj.
+SPRZATAJ = os.environ.get("HANDOFF_SPRZATAJ") or (
+    "" if {"HANDOFF_CLAUDE", "HANDOFF_GIT"} & set(os.environ)
+    else str(Path(__file__).resolve().parent / "sprzataj"))
 # Kind of work, the middle part of the session title (HOM-218).
 DOMAINS = ("research", "impl", "ci", "review", "conflict", "deploy", "docs", "ops")
 
@@ -126,11 +131,26 @@ def issue_branches(issue):
     return sorted(h for h in heads if pat.search(h.lower()))
 
 
+def main_checkout():
+    """The main checkout (parent of the common git dir), also when run from a worktree."""
+    r = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute",
+                        "--git-common-dir"], capture_output=True, text=True)
+    p = Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
+    return str(p.parent if p and p.name == ".git" else REPO)
+
+
 def start_line(issue, seq, branches):
     """How the session starts: fresh (#1, no branch) or from the checkpoint.
     The old preamble always said "resume", also to a first session with nothing to resume."""
+    # HOM-648 A4: EnterWorktree with a name makes branch `worktree-<name>`, outside the
+    # `hom-xx-<slug>` convention; create it with git and enter it by path.
+    # Absolute, under the main checkout: a relative path from a session worktree would
+    # nest the new worktree inside it, and cleanup of the outer one would take it along.
+    wt = f"{main_checkout()}/.claude/worktrees/{issue.lower()}"
     fresh = (f"Start from the issue (description, Agent notes, acceptance criteria) and your "
-             f"own worktree from origin/main under .claude/worktrees/{issue.lower()}. ")
+             f"own worktree from origin/main: `git -C {main_checkout()} worktree add {wt} "
+             f"-b {issue.lower()}-<slug> origin/main`, then EnterWorktree with path {wt} (never "
+             "with a name: that makes a `worktree-*` branch). ")
     resume = (f"Resume from the checkpoint: the last {issue} comment that is not an owner ask "
               "and the memory file, both in the issue state below,")
     if branches is None and seq > 1:
@@ -229,6 +249,23 @@ def worktrees(branches):
         elif l.startswith("branch refs/heads/") and l[18:] in branches and path:
             out.append(f"{path} ({l[18:]})")
     return out
+
+
+def sprzataj(issue):
+    """HOM-648 A1: remove the issue's clean, pushed worktrees and branches of merged PRs
+    (closed-unmerged ones stay); dirty ones are reported and stay. Never blocks the handoff."""
+    if not SPRZATAJ or SPRZATAJ == "0":
+        return
+    try:
+        r = subprocess.run([SPRZATAJ, "zadanie", issue, "--wykonaj"], cwd=REPO,
+                           capture_output=True, text=True, timeout=300)
+        out = (r.stdout + r.stderr).strip().splitlines()
+        print(f"handoff: sprzataj (rc {r.returncode}): " + (out[-1] if out else ""), file=sys.stderr)
+        for line in out[:-1]:
+            if "brudny" in line or line.startswith("błąd"):
+                print(f"handoff:   {line}", file=sys.stderr)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"handoff: sprzataj failed: {e}", file=sys.stderr)
 
 
 def load_zdarzenie():
@@ -759,6 +796,7 @@ def main(argv=None):
                   file=sys.stderr)
             a.model = "sonnet"
     cmd += ["--model", a.model]
+    sprzataj(a.issue)  # first: the preamble then names only the branches that remain
     branches = issue_branches(a.issue)
     start = start_line(a.issue, seq, branches)
     state, info = issue_state(a.issue, seq, branches, now, good, good_err)

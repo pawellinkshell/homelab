@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""sprzataj: remove worktrees and branches of finished work (HOM-648).
+
+Owner rule 2026-11-25: after a full deploy (merged + deployed + verified) the task's
+worktree and its local and remote branch go. Audit 11-25: 382 worktrees (4.3 GB), 668
+local branches; nothing removed them, squash merges hide them from `git branch --merged`.
+
+    scripts/agent/sprzataj zadanie HOM-xx [--wykonaj]   # A1: one task, from handoff
+    scripts/agent/sprzataj zdalne [--wykonaj]           # A2: remote branches of closed PRs
+    scripts/agent/sprzataj wszystko [--wykonaj]         # A3: everything, daily timer
+
+Without --wykonaj it only prints the plan. Only clean, pushed work is removed:
+- a branch goes when its last PR is merged or closed and the branch tip is that PR's
+  head (or behind it; in `zadanie` only merged PRs); without a PR only when origin/main has it;
+- a branch with an open PR stays; in `wszystko` a branch of a task in progress (Linear
+  state not completed/canceled) stays unless its PR is merged;
+- a worktree goes when its branch goes and `git status` is empty; a dirty, locked or
+  busy one (a process has its cwd inside, or its HEAD moved in the last
+  --aktywne-godziny hours) is reported and stays; so does the main checkout, main-ro
+  and the caller's own worktree. A detached worktree goes when origin/main contains it.
+`git worktree remove` without --force refuses a dirty tree, a second safety net.
+
+Exit codes: 0 done (or plan printed), 1 some removal failed, 2 bad usage,
+3 PR list unreadable (nothing removed).
+"""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GH = os.environ.get("GH", "gh")
+ISSUE_RE = re.compile(r"(?:^|[/-])hom-(\d+)(?:-|$)", re.I)
+DONE = ("completed", "canceled")
+SKIP = ("main", "HEAD")
+SKIP_PREFIX = ("renovate/",)  # Renovate removes its own branches
+
+
+def issue_of(branch):
+    m = ISSUE_RE.search(branch)
+    return f"HOM-{m.group(1)}" if m else None
+
+
+def zla_nazwa(branch):
+    """A4: `worktree-<name>` is Claude Code's default, not the `hom-xx-<slug>` convention."""
+    return branch.split("/")[-1].startswith("worktree-")
+
+
+def plan(prs, worktrees, local, remote, issues, main, protect, is_anc, issue=None, mode="wszystko",
+         covered=None, remote_ok=True):
+    """Decisions as [{co, cel, decyzja, ...}]; decyzja is "usun" or "zostaw: <why>".
+    co: worktree | lokalna | zdalna. issues None = Linear unknown (everything in progress).
+    covered(tip, pr_head): the tip has no commit outside the PR head and origin/main (a
+    merge of main after the PR is not new work); default: tip is the head or behind it."""
+    covered = covered or is_anc
+    by = {}
+    for p in prs:
+        by.setdefault(p["headRefName"], []).append(p)
+    closed_heads = {p["headRefOid"] for p in prs if p["state"] != "OPEN"}
+    by_sha = {}
+    for p in prs:
+        by_sha.setdefault(p["headRefOid"], []).append(p)
+
+    def in_scope(name):
+        if name in SKIP or name.startswith(SKIP_PREFIX):
+            return False
+        return issue is None or issue_of(name) == issue
+
+    def in_progress(name):
+        if mode != "wszystko":
+            return False
+        if issues is None:
+            return True
+        iss = issue_of(name)
+        return bool(iss) and iss in issues and issues[iss] not in DONE
+
+    def verdict(name, tip):
+        # A branch pushed under another name (`git push origin HEAD:hom-12-x`, the usual
+        # path of `worktree-hom-12`) is matched by its tip: the PR head is that sha.
+        mine = by.get(name, []) or [p for p in by_sha.get(tip, []) if p["state"] != "OPEN"]
+        open_ = [p for p in mine if p["state"] == "OPEN"]
+        if open_:
+            return f"zostaw: otwarty PR #{max(p['number'] for p in open_)}"
+        if mine:
+            last = max(mine, key=lambda p: p["number"])
+            if not covered(tip, last["headRefOid"]):
+                return f"zostaw: commity po PR #{last['number']}"
+            if last["state"] == "CLOSED" and mode == "zadanie":
+                # handoff runs while the task goes on: a closed PR may be reopened from
+                # its branch; the remote one goes with `zdalne` (timer), the rest later
+                return "zostaw: PR zamknięty bez scalenia"
+            if last["state"] == "CLOSED" and in_progress(name):
+                return "zostaw: zadanie w toku"
+            return "usun"
+        if mode == "zdalne":
+            return None
+        if in_progress(name):
+            return "zostaw: zadanie w toku"
+        return "usun" if is_anc(tip, main) else "zostaw: bez PR, nie w main"
+
+    out, wt_of = [], {}
+    if mode != "zdalne":
+        for w in worktrees:
+            b = w.get("branch")
+            if b and not in_scope(b) and w["path"] not in protect:
+                continue
+            if not b and issue is not None:
+                continue
+            if w["path"] in protect:
+                d = "zostaw: chroniony"
+            elif w.get("locked"):
+                d = "zostaw: zablokowany"
+            elif w.get("zawiera"):  # `worktree remove` would take the inner one along
+                d = "zostaw: zawiera inny worktree"
+            elif b:
+                v = verdict(b, w["head"]) or "zostaw: bez decyzji"
+                d = v if v != "usun" else (
+                    "zostaw: brudny" if not w["clean"] else
+                    "zostaw: w użyciu" if w.get("active") else "usun")
+            elif not w["clean"]:
+                d = "zostaw: brudny"
+            elif w.get("active"):
+                d = "zostaw: w użyciu"
+            elif is_anc(w["head"], main) or w["head"] in closed_heads:
+                d = "usun"
+            else:
+                d = "zostaw: odłączony, nie w main"
+            if b:
+                wt_of[b] = d
+            out.append({"co": "worktree", "cel": w["path"], "decyzja": d, "galaz": b})
+        for name, tip in sorted(local.items()):
+            if not in_scope(name):
+                continue
+            v = verdict(name, tip) or "zostaw: bez decyzji"
+            if name in wt_of and wt_of[name] != "usun":
+                w = wt_of[name]
+                v = ("zostaw: brudny worktree" if w == "zostaw: brudny" else
+                     v if v != "usun" else "zostaw: worktree zostaje")
+            out.append({"co": "lokalna", "cel": name, "decyzja": v})
+    for name, tip in sorted(remote.items()):
+        if not in_scope(name):
+            continue
+        v = verdict(name, tip)
+        if v == "usun" and not remote_ok:
+            v = "zostaw: fetch nieudany"
+        if v is not None:
+            out.append({"co": "zdalna", "cel": name, "decyzja": v})
+    return out
+
+
+def git(repo, *args, check=False, timeout=120):
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True,
+                          check=check, timeout=timeout)
+
+
+def read_worktrees(repo):
+    r = git(repo, "worktree", "list", "--porcelain", check=True)
+    out, cur = [], None
+    for line in r.stdout.splitlines() + [""]:
+        if line.startswith("worktree "):
+            cur = {"path": line[9:], "branch": None, "head": "", "locked": False}
+        elif cur is None:
+            continue
+        elif line.startswith("HEAD "):
+            cur["head"] = line[5:]
+        elif line.startswith("branch refs/heads/"):
+            cur["branch"] = line[18:]
+        elif line.startswith("locked"):
+            cur["locked"] = True
+        elif line.startswith("prunable"):
+            cur["prunable"] = True
+        elif not line:
+            out.append(cur)
+            cur = None
+    return out
+
+
+def busy_paths():
+    """cwd of every process we can see: a worktree a live session sits in stays."""
+    cwds = set()
+    for pid in os.listdir("/proc") if os.path.isdir("/proc") else []:
+        if pid.isdigit():
+            try:
+                cwds.add(os.readlink(f"/proc/{pid}/cwd"))
+            except OSError:
+                pass
+    return cwds
+
+
+def is_busy(path, cwds, hours):
+    p = path.rstrip("/") + "/"
+    if any((c + "/").startswith(p) for c in cwds):
+        return True
+    if hours <= 0:
+        return False
+    # logs/HEAD (commit, checkout, reset), not the index: `git status` rewrites the index.
+    gd = git(path, "rev-parse", "--absolute-git-dir").stdout.strip()
+    stamps = []
+    for f in ("logs/HEAD", "HEAD"):
+        try:
+            stamps.append(os.path.getmtime(os.path.join(gd, f)))
+        except OSError:
+            pass
+    return bool(stamps) and time.time() - max(stamps) < hours * 3600
+
+
+def refs(repo, prefix):
+    r = git(repo, "for-each-ref", prefix, "--format=%(refname) %(objectname)", check=True)
+    out = {}
+    for line in r.stdout.splitlines():
+        ref, sha = line.split()
+        out[ref[len(prefix):].lstrip("/")] = sha
+    return out
+
+
+def run(repo, prs, issues, mode="wszystko", issue=None, wykonaj=False, active_hours=2.0,
+        protect=(), fetch=True):
+    """Collect the state, plan, and (with wykonaj) remove. Returns (rc, report text)."""
+    lines = []
+    remote_ok = True
+    if fetch:
+        f = git(repo, "fetch", "-q", "--prune", "origin", timeout=300)
+        if f.returncode:  # stale remote refs: delete no remote branch on them
+            remote_ok = False
+            lines.append(f"uwaga: git fetch nieudany, gałęzie zdalne zostają: {f.stderr.strip()[:200]}")
+    if wykonaj:
+        git(repo, "worktree", "prune")
+    wts = [w for w in read_worktrees(repo) if not w.get("prunable") and os.path.isdir(w["path"])]
+    guard = set(protect)
+    if wts:
+        guard.add(wts[0]["path"])  # the main checkout
+    guard |= {w["path"] for w in wts if w["path"].rstrip("/").endswith("/main-ro")}
+    here = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if here.returncode == 0:
+        guard.add(here.stdout.strip())
+    cwds = busy_paths()
+    for w in wts:
+        p = w["path"].rstrip("/") + "/"
+        w["zawiera"] = any(o["path"].startswith(p) for o in wts if o is not w)
+        w["clean"] = git(w["path"], "status", "--porcelain").stdout.strip() == "" if w["path"] not in guard else True
+        w["active"] = w["path"] not in guard and is_busy(w["path"], cwds, active_hours)
+    local = refs(repo, "refs/heads")
+    remote = refs(repo, "refs/remotes/origin")
+    main = remote.get("main") or local.get("main", "")
+    cache = {}
+
+    def is_anc(a, b):
+        if a == b:
+            return True
+        if not a or not b:
+            return False
+        if (a, b) not in cache:
+            cache[(a, b)] = git(repo, "merge-base", "--is-ancestor", a, b).returncode == 0
+        return cache[(a, b)]
+
+    def covered(tip, head):
+        if is_anc(tip, head):
+            return True
+        r = git(repo, "rev-list", "--count", tip, "--not", head, main)
+        return r.returncode == 0 and r.stdout.strip() == "0"
+
+    acts = plan(prs, wts, local, remote, issues, main, guard, is_anc, issue=issue, mode=mode,
+                covered=covered, remote_ok=remote_ok)
+    before = {"worktree": len(wts), "lokalna": len([b for b in local if b not in SKIP]),
+              "zdalna": len([b for b in remote if b not in SKIP])}
+    usun = [a for a in acts if a["decyzja"] == "usun"]
+    rc = 0
+    for a in acts:
+        if a["decyzja"] != "usun" and not a["decyzja"].startswith(("zostaw: otwarty", "zostaw: chroniony")):
+            lines.append(f"{a['co']:9} {a['cel']}: {a['decyzja']}")
+    for a in usun:
+        lines.append(f"{a['co']:9} {a['cel']}: {'usuwam' if wykonaj else 'do usunięcia'}")
+    done = {"worktree": 0, "lokalna": 0, "zdalna": 0}
+    if wykonaj:
+        for a in usun:
+            if a["co"] == "worktree":
+                r = git(repo, "worktree", "remove", a["cel"])
+                if r.returncode:
+                    rc = 1
+                    lines.append(f"błąd: worktree {a['cel']}: {r.stderr.strip()[:200]}")
+                    if a.get("galaz"):  # its branch stays checked out: keep it too
+                        usun = [x for x in usun if not (x["co"] == "lokalna" and x["cel"] == a["galaz"])]
+                else:
+                    done["worktree"] += 1
+        for a in usun:
+            if a["co"] == "lokalna":
+                r = git(repo, "branch", "-D", a["cel"])
+                if r.returncode:
+                    rc = 1
+                    lines.append(f"błąd: gałąź {a['cel']}: {r.stderr.strip()[:200]}")
+                else:
+                    done["lokalna"] += 1
+        names = [a["cel"] for a in usun if a["co"] == "zdalna"]
+        for i in range(0, len(names), 50):
+            chunk = names[i:i + 50]
+            # lease on the planned sha: a branch someone pushed to since stays
+            lease = [f"--force-with-lease=refs/heads/{n}:{remote[n]}" for n in chunk]
+            r = git(repo, "push", "-q", *lease, "origin", "--delete", *chunk, timeout=300)
+            if r.returncode:
+                rc = 1
+                lines.append(f"błąd: push --delete: {r.stderr.strip()[:300]}")
+                left = set(refs(repo, "refs/remotes/origin"))
+                done["zdalna"] += len([n for n in chunk if n not in left])
+            else:
+                done["zdalna"] += len(chunk)
+    else:
+        for a in usun:
+            done[a["co"]] += 1
+    verb = "usunięto" if wykonaj else "do usunięcia"
+    summary = ", ".join(f"{k} {before[k]} → {before[k] - done[k]} ({verb} {done[k]})" for k in before)
+    lines.append(f"sprzataj {mode}{' ' + issue if issue else ''}: {summary}")
+    if wykonaj:  # what is left, not what was there
+        local = refs(repo, "refs/heads")
+    bad = sorted({b for b in list(local)
+                  if b and zla_nazwa(b) and (issue is None or issue_of(b) == issue)})
+    if bad:
+        lines.append(f"uwaga (A4): {len(bad)} gałęzi z nazwą worktree-*: {', '.join(bad[:10])}")
+    return rc, "\n".join(lines)
+
+
+def read_prs():
+    r = subprocess.run([GH, "pr", "list", "--state", "all", "--limit", "5000",
+                        "--json", "number,headRefName,state,headRefOid"],
+                       capture_output=True, text=True, timeout=120, cwd=HERE)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[:300] or "gh failed")
+    return json.loads(r.stdout)
+
+
+def read_issues(numbers):
+    """{HOM-n: state type} for the branch issues; None when Linear is unreadable."""
+    try:
+        loader = importlib.machinery.SourceFileLoader("linear_mod", os.path.join(HERE, "linear"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("linear_mod", loader))  # type: ignore[arg-type]
+        loader.exec_module(mod)
+        out, nums = {}, sorted(numbers)
+        q = ("query($n:[Float!]) { issues(first: 100, includeArchived: true, filter: "
+             "{team: {key: {eq: \"HOM\"}}, number: {in: $n}}) { nodes { number state { type } } } }")
+        for i in range(0, len(nums), 100):
+            data = mod.gql(q, {"n": nums[i:i + 100]})
+            for n in data["issues"]["nodes"]:
+                out[f"HOM-{n['number']}"] = n["state"]["type"]
+        return out
+    except Exception as e:  # noqa: BLE001 - any failure means "unknown", the safe side
+        print(f"sprzataj: Linear unreadable ({type(e).__name__}): branches of open tasks kept",
+              file=sys.stderr)
+        return None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Remove worktrees and branches of finished work (HOM-648).")
+    ap.add_argument("tryb", choices=["zadanie", "zdalne", "wszystko"])
+    ap.add_argument("issue", nargs="?", help="HOM-xx (tryb zadanie)")
+    ap.add_argument("--wykonaj", action="store_true", help="remove; without it only the plan")
+    ap.add_argument("--aktywne-godziny", type=float, default=2.0,
+                    help="a worktree whose HEAD moved within this many hours is busy (default 2)")
+    ap.add_argument("--repo", default=None, help="repository (default: this script's checkout)")
+    ap.add_argument("--chron", action="append", default=[], help="worktree path to keep (repeatable)")
+    a = ap.parse_args(argv)
+    if a.tryb == "zadanie" and not (a.issue and re.fullmatch(r"HOM-\d+", a.issue)):
+        print("sprzataj: zadanie needs HOM-xx", file=sys.stderr)
+        return 2
+    if a.tryb != "zadanie" and a.issue:
+        print("sprzataj: HOM-xx only with zadanie", file=sys.stderr)
+        return 2
+    repo = a.repo or subprocess.run(["git", "-C", HERE, "rev-parse", "--show-toplevel"],
+                                    capture_output=True, text=True).stdout.strip()
+    try:
+        prs = read_prs()
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:
+        print(f"sprzataj: PR list unreadable, nothing removed: {e}", file=sys.stderr)
+        return 3
+    issues = {}
+    if a.tryb == "wszystko":
+        heads = refs(repo, "refs/heads")
+        heads.update(refs(repo, "refs/remotes/origin"))
+        nums = {int(i.split("-")[1]) for i in map(issue_of, heads) if i}
+        issues = read_issues(nums)
+    rc, text = run(repo, prs, issues, mode=a.tryb, issue=a.issue if a.tryb == "zadanie" else None,
+                   wykonaj=a.wykonaj, active_hours=a.aktywne_godziny, protect=a.chron)
+    print(text)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
