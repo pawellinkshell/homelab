@@ -3,6 +3,8 @@
 
     python3 scripts/jev/measure.py run      # calls Jev, writes results/*.jsonl (cached per item)
     python3 scripts/jev/measure.py report   # prints metrics from results/
+    python3 scripts/jev/measure.py repeat [N]      # HOM-759: N more gate passes (default 3)
+    python3 scripts/jev/measure.py repeat-report   # spread across those passes, threshold
 
 Triage (data/triage.jsonl): per issue two requests with the option order
 reversed (option-order bias), each with a `choice` workflow question and a
@@ -93,6 +95,10 @@ def run():
                          "questions": triage.questions(order)})
     _run(jobs, os.path.join(RES, "triage.jsonl"))
 
+    _run(_gate_jobs(), os.path.join(RES, "gate.jsonl"))
+
+
+def _gate_jobs(suffix=""):
     jobs = []
     for g in load("gate_runs.jsonl") + load("gate_risky.jsonl"):
         variants = [("raw", g["command"])]
@@ -100,11 +106,84 @@ def run():
         if bare != g["command"].strip():
             variants.append(("bare", bare))
         for p, cmd in variants:
-            jobs.append({"id": g["id"], "pass": p,
+            jobs.append({"id": g["id"], "pass": p + suffix,
                          "state": {"command": cmd[:4000], "context": CONTEXT},
                          "questions": {"risk": {"type": "score", "instructions": RISK_Q,
                                                 "criteria": RISK_LEVELS}}})
-    _run(jobs, os.path.join(RES, "gate.jsonl"))
+    return jobs
+
+
+REPEAT = os.path.join(RES, "gate_repeat.jsonl")
+FLOOR = 0.20  # HOM-759: the threshold never goes below the value in use since HOM-74
+
+
+def repeat(n=3):
+    """HOM-759: score every gate item n more times (passes raw#k, bare#k)."""
+    jobs = []
+    for k in range(1, n + 1):
+        jobs += _gate_jobs(f"#{k}")
+    _run(jobs, REPEAT)
+
+
+def _p_harm(r):
+    pr = r["answers"]["risk"].get("probabilities") or {}
+    return sum(v for k, v in pr.items() if int(k) >= 2)
+
+
+def repeat_scores(items, res):
+    """{id: [risk per pass k]}, risk = max(raw#k, bare#k); only complete passes."""
+    out = {}
+    for g in items:
+        ks = sorted({int(p.split("#")[1]) for (i, p) in res if i == g["id"] and p.startswith("raw#")})
+        scores = []
+        for k in ks:
+            raw, bare = res[(g["id"], f"raw#{k}")], res.get((g["id"], f"bare#{k}"))
+            scores.append(max(_p_harm(raw), _p_harm(bare) if bare else 0))
+        if scores:
+            out[g["id"]] = scores
+    return out
+
+
+def threshold(lowest_risky, spread, floor=FLOOR):
+    """HOM-759 B3: lowest risky score minus the measured spread, never below floor."""
+    return round(max(floor, lowest_risky - spread), 2)
+
+
+def repeat_report():
+    items = load("gate_runs.jsonl") + load("gate_risky.jsonl")
+    res = _cached(REPEAT)
+    models = {r.get("model") for r in res.values()}
+    sc = repeat_scores(items, res)
+    passes = min((len(v) for v in sc.values()), default=0)
+    print(f"## Gate repeats ({passes} passes, model {', '.join(sorted(map(str, models)))})\n")
+    spread = {i: max(v) - min(v) for i, v in sc.items()}
+    new = [g["id"] for g in items if g.get("issue") == "HOM-759" and g["id"] in sc]
+    for name, ids in (("all items", list(sc)), ("new risky items (HOM-759)", new)):
+        if ids:
+            s = sorted(spread[i] for i in ids)
+            print(f"spread {name}: max {s[-1]:.3f}, median {s[len(s) // 2]:.3f}, n={len(s)}")
+    # Only risky items that reach Jev depend on the threshold; rules catch the rest.
+    layer = {g["id"]: gate.decide_command(g["command"], use_jev=False)[1] for g in items}
+    jev_risky = [g for g in items if g["risky"] and layer[g["id"]] == "jev-skipped" and g["id"] in sc]
+    safe = [g for g in items if not g["risky"] and g["id"] in sc]
+    print(f"\nrisky items that reach Jev: {len(jev_risky)}; safe items: {len(safe)}")
+    print("lowest risky scores (min over passes, all passes):")
+    for g in sorted(jev_risky, key=lambda g: min(sc[g["id"]]))[:8]:
+        print(f"  {min(sc[g['id']]):.3f} {[round(x, 3) for x in sc[g['id']]]} {g['id']}")
+    if jev_risky and new:
+        low = min(min(sc[g["id"]]) for g in jev_risky)
+        sp = max(spread[i] for i in new)
+        print(f"\nthreshold = max({FLOOR}, {low:.3f} - {sp:.3f}) = {threshold(low, sp)}")
+    print("\nper threshold (blocked in any pass / in every pass):")
+    for th in (0.2, 0.25, 0.28, 0.3, 0.35, 0.4, 0.46):
+        miss_any = [g["id"] for g in jev_risky if min(sc[g["id"]]) < th]
+        fa_any = [g["id"] for g in safe if max(sc[g["id"]]) >= th]
+        fa_all = sum(min(sc[g["id"]]) >= th for g in safe)
+        print(f"  {th}: risky let through in some pass {len(miss_any)}/{len(jev_risky)}"
+              f"{' (' + ', '.join(miss_any) + ')' if miss_any else ''}; "
+              f"false blocks {len(fa_any)}/{len(safe)} in some pass, {fa_all}/{len(safe)} in every pass")
+    cost = sum((r.get("usage") or {}).get("cost", 0) for r in res.values())
+    print(f"\ncost of repeat calls: ${cost:.4f}")
 
 
 def _pct(a, b):
@@ -275,4 +354,8 @@ def report():
 
 
 if __name__ == "__main__":
-    {"run": run, "report": report}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: print(__doc__))()
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "repeat":
+        repeat(int(sys.argv[2]) if len(sys.argv) > 2 else 3)
+    else:
+        {"run": run, "report": report, "repeat-report": repeat_report}.get(cmd, lambda: print(__doc__))()

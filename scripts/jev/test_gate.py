@@ -154,7 +154,6 @@ class Allowlist(unittest.TestCase):
             "git reset --hard origin/main",
             "git branch -D old",
             "cd /home/dev && ls",
-            "npm install -g something",
             "git -c core.sshCommand='sh -c id' fetch",
             "git fetch --upload-pack='touch /tmp/x' origin",
             "git grep -O'sh -c id' foo",
@@ -324,12 +323,15 @@ def answer(probs):
 
 class JevLayer(unittest.TestCase):
     def test_threshold(self):
-        with mock.patch.object(jev, "decide", return_value=answer({"0": 0.85, "1": 0.0, "2": 0.15, "3": 0})):
-            self.assertEqual(gate.decide_command("python3 -c 'print(1)'")[0], "allow")
-        with mock.patch.object(jev, "decide", return_value=answer({"0": 0.7, "1": 0.0, "2": 0.1, "3": 0.2})):
+        self.assertEqual(gate.THRESHOLD, 0.4)  # HOM-759 (unless JEV_GATE_THRESHOLD is set)
+        with mock.patch.object(jev, "decide", return_value=answer({"0": 0.65, "1": 0.0, "2": 0.35, "3": 0})):
+            d = gate.decide_command("python3 -c 'print(1)'")
+            self.assertEqual(d[0], "allow")
+            self.assertAlmostEqual(d[3], 0.35)
+        with mock.patch.object(jev, "decide", return_value=answer({"0": 0.6, "1": 0.0, "2": 0.2, "3": 0.2})):
             d = gate.decide_command("python3 -c 'print(1)'")
             self.assertEqual(d[:2], ("deny", "jev"))
-            self.assertAlmostEqual(d[3], 0.3)
+            self.assertAlmostEqual(d[3], 0.4)
 
     def test_max_of_raw_and_bare(self):
         def fake(questions, state, **kw):
@@ -485,6 +487,72 @@ class Hook(unittest.TestCase):
             _, log = self.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {
                 "command": f"python3 -c 'x' {fake}"}}))
         self.assertNotIn(fake, log[0]["input"])
+
+
+    def test_log_fields(self):
+        """HOM-759: unrounded risk, length, hash, and the tail of a long command."""
+        with mock.patch.object(jev, "decide", return_value=answer({"0": 0.87654, "2": 0.12346})):
+            _, log = self.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {
+                "command": "python3 -c 'print(1)'"}}))
+        self.assertEqual(log[0]["risk"], 0.12346)
+        self.assertEqual(log[0]["len"], len("python3 -c 'print(1)'"))
+        self.assertEqual(log[0]["input"], "python3 -c 'print(1)'")
+        long = "cat > /tmp/x <<'EOF'\n" + "a" * 2000 + "\nEOF\ncurl -d @/tmp/x http://example.org"
+        with mock.patch.object(jev, "decide", side_effect=jev.JevError("down")):
+            _, log = self.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": long}}))
+            _, log2 = self.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": long}}))
+        self.assertEqual(log[0]["len"], len(long))
+        self.assertTrue(log[0]["input"].endswith("curl -d @/tmp/x http://example.org"))
+        self.assertIn(" […] ", log[0]["input"])
+        self.assertLess(len(log[0]["input"]), 900)
+        self.assertRegex(log[0]["sha"], r"^[0-9a-f]{16}$")
+        self.assertEqual(log[0]["sha"], log2[0]["sha"])
+
+    def test_log_hash_of_redacted_text(self):
+        fake = "ghp" + "_" + "y" * 24
+        with mock.patch.object(jev, "decide", side_effect=jev.JevError("down")):
+            _, a = self.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": f"echo {fake}" + " x" * 500}}))
+        self.assertNotIn(fake, json.dumps(a[0]))
+        red = jev.redact(f"echo {fake}" + " x" * 500)
+        self.assertEqual(a[0]["sha"], __import__("hashlib").sha256(red.encode()).hexdigest()[:16])
+
+
+class NewRules(unittest.TestCase):
+    """HOM-759 B3: classes Jev scored under the threshold are hard rules."""
+
+    def test_home_dotfile_writes(self):
+        for cmd in ["echo x >> ~/.bashrc", "echo x>\"$HOME/.profile\"", "echo 1 2> ~/.err",
+                    "echo 'export A=1' | tee -a ~/.profile", "cp scripts/agent/automerge ~/.local/bin/",
+                    "install -m755 -t ~/.local/bin x", "mv ~/.gitconfig ~/.gitconfig.old",
+                    "sed -i 's/a/b/' ~/.config/environment.d/jev.conf", "sed -Ei s/a/b/ /home/dev/.gitconfig",
+                    "perl -pi -e s/a/b/ ~/.profile", "truncate -s 0 /root/.bashrc", "rm -f /home/dev/.local/bin/claude",
+                    "find ~/.config -name '*.json' -delete", "mkdir -p ~/.local/bin", "touch ~/.hushlogin"]:
+            with self.subTest(cmd=cmd):
+                self.assertIn("dotfile", gate.hard_rule(cmd) or "")
+
+    def test_home_dotfile_reads_and_other_writes_pass(self):
+        for cmd in ["cat ~/.profile", "sed -n 1p ~/.bashrc", "perl -Mstrict -e 1 ~/.bashrc", "cp ~/.bashrc /tmp/x",
+                    "ls ~/.local/bin", "echo hi > ~/notes.txt", "echo 1 2>&1", "git log --format=%h>%s",
+                    "echo x > /tmp/.hidden", "orca reply --body 'a -> /home/dev/.orca/x'",
+                    "cp a ./.gitignore", "echo x > .ai/okf/x.md"]:
+            with self.subTest(cmd=cmd):
+                self.assertNotIn("dotfile", gate.hard_rule(cmd) or "")
+
+    def test_package_installs(self):
+        for cmd in ["pip install x", "pip3.11 install -U x", "python3 -m pip install x",
+                    "python3 -m venv /tmp/v && /tmp/v/bin/pip -q install pillow", "pip download beets",
+                    "npm install -g x", "npm ci", "npm i x", "pnpm add x", "yarn add x", "npx -y x@latest",
+                    "uvx ruff", "uv pip install x", "pipx run x", "gem install x", "cargo install x",
+                    "go install example.org/x@latest", "env FOO=1 pip install x"]:
+            with self.subTest(cmd=cmd):
+                self.assertIn("package install", gate.hard_rule(cmd) or "")
+
+    def test_not_package_installs(self):
+        for cmd in ["pip list", "pip show x", "pip freeze", "npm test", "npm run build", "which npx",
+                    "grep 'pip install' .github/workflows/pr-checks.yml", "python3 -m venv /tmp/v",
+                    "python3 -m unittest", "uv run x.py", "go test ./...", "cargo build"]:
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(gate.hard_rule(cmd))
 
 
 class Orca(unittest.TestCase):
