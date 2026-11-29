@@ -27,7 +27,7 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | `pr-review-b` | druga, niezależna recenzja PR klasy B i kontrole K1–K3 | Codex `gpt-6.2-sol` |
 | `pve-diagnoza` | odpowiedź o stanie Proxmoksa z `pve-diag` i jej sprawdzenie | Sonnet |
 | `host-op` | plan operacji root przez `pve-op`, recenzja planu, wykonanie, raport | Opus (plan, recenzja), Sonnet (raport) |
-| `agent-eval`, `agent-eval-rfc` | cotygodniowe testy agentów i scenariusze Clean Agent, ocena kluczem | Sonnet, Opus (przypadek kodu) |
+| `agent-eval`, `agent-eval-rfc` | cotygodniowe testy agentów; scenariusze Clean Agent dla głowicy PR przed scaleniem ([`docs/agent-eval.md`](../../docs/agent-eval.md)), ocena kluczem z `main` | Sonnet, Opus (przypadek kodu) |
 | `higiena` | przegląd kandydatów do sprzątania repo | Sonnet |
 | `proba`, `proba-bramka` | próby silnika i bramki | Haiku |
 

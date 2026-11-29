@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""eval-glowa: pin an agent-eval-rfc run to a PR head, with the base's harness (HOM-761).
+
+The head comes from the run's task header (`Head: <sha>`, before the first blank line). A run
+without it evaluates its fork point (main).
+
+    eval-glowa checkout   fetch the head, require that it contains $ORCA_BASE_SHA, check it out
+                          with .ai/cezar/eval taken from the base (a harness commit on top of
+                          the head when the two differ), so a PR cannot change its own test
+    eval-glowa head       print the PR head, `-` for a run without one
+    eval-glowa baza       print the commit the case steps start from (grading CEZ_BASE)
+
+The workflow runs it from the fork point (`git show $ORCA_BASE_SHA:...`), never the PR's copy.
+Exit: 0 ok, 1 refused or failed, 2 bad input. Stdlib only.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HEAD_RE = re.compile(r"^Head: ([0-9a-f]{40})$")
+HARNESS = ".ai/cezar/eval"
+WHO = {"NAME": "eval-glowa", "EMAIL": "eval-glowa@invalid", "DATE": "@0 +0000"}
+
+
+class Refused(Exception):
+    pass
+
+
+def head_of(task):
+    """The `Head:` SHA of the header lines only, as glowa-pr reads it; None without one."""
+    head = None
+    for line in (task or "").splitlines():
+        if not line.strip():
+            break
+        m = HEAD_RE.match(line.strip())
+        if m:
+            head = m.group(1)
+    return head
+
+
+def git(*args, env=None):
+    r = subprocess.run(["git", *args], capture_output=True, text=True,
+                       env=dict(os.environ, **(env or {})))
+    if r.returncode:
+        raise Refused("git %s failed: %s" % (" ".join(args), (r.stderr or r.stdout).strip()[-300:]))
+    return r.stdout.strip()
+
+
+def harness(base, head):
+    """The commit the cases run on: the head, or a commit on it with the base's HARNESS folder.
+    Deterministic (fixed author and date), so `baza` computes it again after the agents ran."""
+    with tempfile.TemporaryDirectory() as tmp:
+        index = {"GIT_INDEX_FILE": os.path.join(tmp, "index")}
+        git("read-tree", head, env=index)
+        git("rm", "-r", "-f", "-q", "--cached", "--ignore-unmatch", "--", ":/" + HARNESS, env=index)
+        git("read-tree", "--prefix=%s/" % HARNESS, "%s:%s" % (base, HARNESS), env=index)
+        tree = git("write-tree", env=index)
+    if tree == git("rev-parse", head + "^{tree}"):
+        return head
+    who = {"GIT_%s_%s" % (r, k): v for r in ("AUTHOR", "COMMITTER") for k, v in WHO.items()}
+    return git("commit-tree", tree, "-p", head, "-m", "eval harness from the base (HOM-761)",
+               env=who)
+
+
+def checkout(base, head):
+    git("fetch", "-q", "origin", head)
+    try:
+        git("merge-base", "--is-ancestor", base, head)
+    except Refused:
+        raise Refused("head %s does not contain origin/main (%s): merge main into the branch, "
+                      "push and start the eval for the new head" % (head[:7], base[:7]))
+    start = harness(base, head)
+    git("checkout", "-q", "--detach", start)
+    if git("rev-parse", "HEAD") != start:
+        raise Refused("HEAD is not %s after the checkout" % start)
+    note = "" if start == head else ", %s from the base (%s)" % (HARNESS, start[:7])
+    print("head %s checked out%s" % (head, note))
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    mode = argv[0] if argv else ""
+    if mode not in ("checkout", "head", "baza"):
+        print(__doc__)
+        return 2
+    base = os.environ.get("ORCA_BASE_SHA")
+    try:
+        with open(os.environ["ORCA_RUN_FILE"], encoding="utf-8") as f:
+            head = head_of(json.load(f).get("task"))
+    except (KeyError, OSError, ValueError) as e:
+        print("eval-glowa: cannot read the run (%s)" % e, file=sys.stderr)
+        return 2
+    if not base:
+        print("eval-glowa: no ORCA_BASE_SHA", file=sys.stderr)
+        return 2
+    try:
+        if mode == "head":
+            print(head or "-")
+        elif mode == "baza":
+            print(harness(base, head) if head else base)
+        elif head:
+            checkout(base, head)
+        else:
+            print("no `Head:` line: evaluating the fork point %s" % base[:7])
+    except Refused as e:
+        print("eval-glowa: %s" % e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

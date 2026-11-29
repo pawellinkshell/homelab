@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 RUNS = os.path.expanduser(os.environ.get("ORCA_RUNS_DIR") or "~/.local/state/homelab/orca-runs")
 REPO = os.path.expanduser(os.environ.get("ORCA_REPO") or "~/orca/homelab")
 PORT = int(os.environ.get("ORCA_REJESTR_PORT") or 4322)
-START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena")
+START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena", "agent-eval-rfc")
 FINISHED = ("done", "failed", "cancelled")
 RUN_ID = re.compile(r"[0-9a-f]{6,32}")
 ISSUE = re.compile(r"HOM-\d{1,6}")

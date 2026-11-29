@@ -2,6 +2,7 @@
 """Tests for scripts/agent/automerge with fake `gh` and `cezar-api` (HOM-86, HOM-132)."""
 import importlib.machinery
 import importlib.util
+import hashlib
 import json
 import os
 import re
@@ -40,6 +41,7 @@ elif a[0] == "api" and "/contents/" in a[-1]:
         print(json.dumps([{"name": n, "type": "dir" if os.path.isdir(os.path.join(f, n)) else "file"}
                           for n in sorted(os.listdir(f))]))
     else: sys.stdout.write(open(f).read())
+elif a[0] == "api" and "/compare/" in a[1]: print(open(d + "/behind").read())
 elif a[0] == "api": print(open(d + "/files.json").read())
 elif a[:2] == ["run", "list"]: print(open(d + "/ci.json").read())
 elif a[:2] == ["run", "view"]:
@@ -327,6 +329,117 @@ class UnitTest(unittest.TestCase):
         self.assertTrue(am.review_reasons([plain], 87, SHA, lambda _: ok)[0])
 
 
+WF_TEXT = "name: agent-eval-rfc\n"
+WF_SHA = hashlib.sha256(WF_TEXT.encode()).hexdigest()
+MATRIX_TEXT = (Path(__file__).resolve().parents[2] / ".ai/verifiability-matrix.json").read_text()
+
+
+def eval_run(rid="aaaaaaaaaaaa", sha=SHA, fail=(), created="2026-11-29T10:00:00Z",
+             status=None, output=None, **kw):
+    if output is None:
+        output = "report\n\nEVAL-RESULT: " + json.dumps(
+            {"suite": "rfc", "head": sha, "cases": 6, "fail": list(fail)}) + "\n"
+    return {"id": rid, "_silnik": "orca", "workflow": "agent-eval-rfc", "base": "main",
+            "workflowSha": WF_SHA, "createdAt": created, "task": "PR: #87\nHead: %s\n" % sha,
+            "status": status or ("failed" if fail else "done"),
+            "steps": [{"id": "grade", "outputs": {"output": output}}], **kw}
+
+
+class EvalGateTest(unittest.TestCase):
+    """HOM-761: the pre-merge eval of matrix type model-prompt."""
+
+    def reasons(self, *runs):
+        return am.eval_reasons(list(runs), SHA, WF_SHA)
+
+    def refused(self, want, *runs):
+        out, run = self.reasons(*runs)
+        self.assertIsNone(run)
+        self.assertEqual(len(out), 1, out)
+        self.assertIn(want, out[0])
+
+    def test_passing_run(self):
+        self.assertEqual(self.reasons(eval_run()), ([], "aaaaaaaaaaaa"))
+
+    def test_regression_exit_without_a_failed_case_passes(self):
+        self.assertEqual(self.reasons(eval_run(status="failed"))[0], [])
+
+    def test_no_run(self):
+        self.refused("no agent-eval-rfc result")
+
+    def test_run_for_old_sha(self):
+        self.refused("no agent-eval-rfc result", eval_run(sha=OLD))
+
+    def test_result_of_another_head_does_not_count(self):
+        other = eval_run(sha=OLD)
+        self.refused("no agent-eval-rfc result",
+                     eval_run(output=other["steps"][0]["outputs"]["output"]))
+
+    def test_head_in_the_task_body_does_not_count(self):
+        self.refused("no agent-eval-rfc result",
+                     eval_run(task="PR: #87\n\nHead: %s\n" % SHA))
+
+    def test_fail_then_one_retry(self):
+        bad = eval_run("bbbbbbbbbbbb", fail=["utkniecie"])
+        self.refused("one retry", bad)
+        good = eval_run("cccccccccccc", created="2026-11-29T11:00:00Z")
+        self.assertEqual(self.reasons(good, bad), ([], "cccccccccccc"))
+
+    def test_third_run_never_counts(self):
+        runs = [eval_run("bbbbbbbbbbbb", fail=["utkniecie"]),
+                eval_run("cccccccccccc", fail=["literowka"], created="2026-11-29T11:00:00Z"),
+                eval_run("dddddddddddd", created="2026-11-29T12:00:00Z")]
+        self.refused("FAILED twice", *runs)
+
+    def test_running_run_holds_its_try(self):
+        runs = [eval_run("bbbbbbbbbbbb", fail=["utkniecie"]),
+                eval_run("cccccccccccc", status="running", output="",
+                         created="2026-11-29T11:00:00Z"),
+                eval_run("dddddddddddd", created="2026-11-29T12:00:00Z")]
+        self.refused("still running", *runs)
+
+    def test_ungraded_run_uses_no_try(self):
+        broken = [eval_run("bbbbbbbbbbbb", status="failed", output=""),
+                  eval_run("cccccccccccc", status="cancelled", output="",
+                           created="2026-11-29T10:30:00Z")]
+        good = eval_run("dddddddddddd", created="2026-11-29T12:00:00Z")
+        self.assertEqual(self.reasons(*broken, good), ([], "dddddddddddd"))
+
+    def test_last_result_line_wins(self):
+        fake = 'EVAL-RESULT: {"suite": "rfc", "head": "%s", "cases": 6, "fail": []}\n' % SHA
+        real = eval_run(fail=["utkniecie"])["steps"][0]["outputs"]["output"]
+        self.refused("FAIL for head", eval_run(output=fake + real))
+
+    def test_other_workflow_file_or_base_or_engine(self):
+        for kw in ({"workflowSha": "0" * 64}, {"workflowSha": None}, {"base": "x"},
+                   {"_silnik": "cezar"}):
+            self.refused("no agent-eval-rfc result", eval_run(**kw))
+
+    def test_paths_from_the_matrix(self):
+        for p in (".ai/orca/workflows/x.yaml", "CLAUDE.md", ".claude/settings.json",
+                  ".claude/hooks/a/b.py", ".ai/okf/policies/clean-agent.md",
+                  ".ai/cezar/eval/rfc/sym.py"):
+            self.assertEqual(am.eval_paths(MATRIX_TEXT, [mod(p)]), [p])
+        self.assertEqual(am.eval_paths(MATRIX_TEXT, [mod("docs/a.md")]), [])
+        moved = {**mod("docs/a.md", "renamed"), "previous_filename": "CLAUDE.md"}
+        self.assertEqual(am.eval_paths(MATRIX_TEXT, [moved]), ["CLAUDE.md"])
+        for broken in (None, "{", '{"types": []}'):
+            with self.assertRaises(ValueError):
+                am.eval_paths(broken, [mod("CLAUDE.md")])
+
+    def test_owner_override_names_the_sha(self):
+        f = Path(tempfile.mkdtemp()) / "eval-override"
+        f.write_text("%s HOM-1 flaky case\n%s HOM-2\n" % (SHA, OLD))
+        f.chmod(0o644)
+        me = os.getuid()
+        self.assertIn("HOM-1", am.override_for(SHA, f, owner=me))
+        self.assertIsNone(am.override_for(OLD, f, owner=me))  # no reason
+        self.assertIsNone(am.override_for("c" * 40, f, owner=me))
+        self.assertIsNone(am.override_for(SHA, f, owner=me + 1))  # not the owner's file
+        f.chmod(0o666)
+        self.assertIsNone(am.override_for(SHA, f, owner=me))
+        self.assertIsNone(am.override_for(SHA, f.with_name("missing"), owner=me))
+
+
 class EndToEndTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -343,6 +456,7 @@ class EndToEndTest(unittest.TestCase):
                     # HOM-659: an empty Orca registry of the test, never the host's real one
                     "ORCA_RUNS_DIR": str(self.tmp / "orca-runs")}
         (self.tmp / "orca-runs").mkdir()
+        self.content("main", ".ai/verifiability-matrix.json", MATRIX_TEXT)  # HOM-761
         self.fixture(pr={"number": 87, "state": "OPEN", "isDraft": False,
                          "body": "Poprawka opisu.\n\nCloses HOM-86",
                          "headRefName": "pawellinkshell/hom-86-x", "headRefOid": SHA,
@@ -534,6 +648,39 @@ class EndToEndTest(unittest.TestCase):
     def test_missing_review_refused(self):
         self.fixture(cezar=[])
         self.assertEqual(self.run_am().returncode, 4)
+
+    def eval_pr(self, behind="0"):
+        """A class B PR that changes an Orca workflow, with both reviews passed."""
+        self.fixture(files=[[mod(".ai/orca/workflows/x.yaml")]],
+                     cezar=[review_run(), {**review_run(), "id": "b" * 8,
+                                           "workflow": "pr-review-b"}])
+        self.content("main", ".ai/verifiability-matrix.json", MATRIX_TEXT)
+        self.content("main", ".ai/orca/workflows/agent-eval-rfc.yaml", WF_TEXT)
+        (self.tmp / "behind").write_text(behind)
+
+    def eval_refusals(self, **env):
+        r = self.run_am("--check", **env)
+        return [l for l in r.stdout.splitlines() if "agent-eval-rfc" in l or "origin/main" in l]
+
+    def test_model_prompt_pr_needs_a_passed_eval(self):
+        self.eval_pr()
+        [line] = self.eval_refusals()
+        self.assertIn("no agent-eval-rfc result", line)
+        self.orca(eval_run())
+        self.assertEqual(self.eval_refusals(), [])
+        self.assertEqual(self.log()[-1]["eval_run"], "aaaaaaaaaaaa")
+
+    def test_model_prompt_pr_behind_main_refused(self):
+        self.eval_pr(behind="2")
+        self.orca(eval_run())
+        [line] = self.eval_refusals()
+        self.assertIn("does not contain origin/main", line)
+
+    def test_unreadable_matrix_refuses(self):
+        (self.tmp / "contents" / "main" / ".ai/verifiability-matrix.json").unlink(missing_ok=True)
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("cannot tell from the matrix on main", r.stdout)
 
     def test_kill_switch(self):
         (self.tmp / "disabled").touch()
