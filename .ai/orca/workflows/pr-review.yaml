@@ -26,7 +26,7 @@ nodes:
     name: Checks (run_checks.py, S2)
     type: check
     command: |
-      python3 scripts/checks/run_checks.py --base "origin/$ORCA_BASE" --no-events
+      python3 -u scripts/checks/run_checks.py --base "origin/$ORCA_BASE" --no-events 2>&1
   - id: scope
     name: Docs-only PR?
     type: check

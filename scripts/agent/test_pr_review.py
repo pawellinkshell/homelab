@@ -989,6 +989,36 @@ class ChecksFirstTest(unittest.TestCase):
         self.assertIn("scripts/checks/run_checks.py", nodes["checks"]["command"])
         self.assertEqual(nodes["failed"]["status"], "failed")
 
+    def test_orca_checks_output_keeps_failed_line(self):
+        """A1: the engine appends stderr after stdout, so the `checks` command merges the two;
+        otherwise a noisy stderr pushes the `Failed:` line out of the comment tail."""
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML missing")
+        sys.path.insert(0, str(PR_REVIEW.parents[1] / "orca"))
+        import silnik
+        wf = silnik.load_workflow(str(PR_REVIEW.parents[2] / ".ai/orca/workflows/pr-review.yaml"))
+        command = {n["id"]: n for n in wf["nodes"]}["checks"]["command"]
+        fake = self.tmp / "tree" / "scripts" / "checks" / "run_checks.py"
+        fake.parent.mkdir(parents=True)
+        fake.write_text("import sys\n"
+                        "print('== test_x.py')\n"
+                        "sys.stderr.write('noise\\n' * 5000)\n"  # over OUTPUT_LIMIT
+                        "sys.stderr.flush()\n"
+                        "print('Failed: test_x.py')\n"
+                        "sys.exit(1)\n")
+        rc, out = silnik.sh(["bash", "-c", command], cwd=str(self.tmp / "tree"),
+                            env=dict(os.environ, ORCA_BASE="main"))
+        self.assertEqual(rc, 1, out[-500:])
+        run = orca_s2(1, SHA)
+        run["graphState"]["outputs"]["checks"]["output"] = out[-silnik.OUTPUT_LIMIT:]
+        self.orca([run])
+        self.run_pr("--result", run["id"])
+        comment = (self.tmp / "comment").read_text()
+        self.assertIn("| S2 | FAIL | run_checks.py: Failed: test_x.py |", comment)
+        self.assertIn("noise\nFailed: test_x.py", comment)  # the tail ends with the summary
+
     def test_cezar_prompt_stops_on_s2(self):
         """A3: the Cezar reviewer runs the checks after checkout and stops on red."""
         text = (PR_REVIEW.parents[2] / ".ai/cezar/workflows/pr-review.yaml").read_text(encoding="utf-8")
