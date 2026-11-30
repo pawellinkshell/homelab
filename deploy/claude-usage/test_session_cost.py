@@ -53,6 +53,12 @@ class SessionCost(unittest.TestCase):
         out = self.run_script({"a": [user(ts, "hej"), call("m1", 100_001)]}, "2026-11-17T00:00")
         self.assertIn("cost=$25 ", out)
 
+    def test_older_haiku_keeps_its_price(self):
+        ts = "2026-11-17T16:00:00Z"
+        out = self.run_script({"a": [user(ts, "hej"), asst(ts, "m1", "claude-haiku-4-5", 10_000_000)]},
+                              "2026-11-17T00:00")
+        self.assertIn("cost=$50 ", out)
+
     def test_since_bounds_calls_and_prompts(self):
         out = self.run_script({"a": [
             user("2026-11-17T10:00:00Z", "stare"), asst("2026-11-17T10:00:01Z", "m1"),
