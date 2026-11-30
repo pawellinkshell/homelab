@@ -181,6 +181,41 @@ class TestSyntax(unittest.TestCase):
         self.assertIn("FAIL", out.stdout)
 
 
+class TestShown(unittest.TestCase):
+    """HOM-779: a passing check prints its warnings and last line, a failing one everything."""
+
+    TEXT = "start\nWARN a\nnoise\n\nOK all\n"
+
+    def test_pass_is_short(self):
+        self.assertEqual(run_checks.shown(self.TEXT, 0), ["WARN a", "OK all"])
+        self.assertEqual(run_checks.shown("", 0), [])
+
+    def test_warnings_are_capped(self):
+        text = "\n".join(["WARN %d" % i for i in range(30)] + ["x" * 1000])
+        out = run_checks.shown(text, 0)
+        self.assertEqual((len(out), len(out[-1])), (11, 300))
+
+    def test_failure_is_complete(self):
+        self.assertEqual(run_checks.shown(self.TEXT, 1), ["start", "WARN a", "noise", "", "OK all"])
+
+    def captured(self, argv, env):
+        """True when main() captures the output of the check it runs."""
+        done = subprocess.CompletedProcess([], 0, "OK\n")
+        with mock.patch.dict(os.environ, env), \
+             mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", *argv]), \
+             mock.patch.object(run_checks, "changed_files", return_value=(["README.md"], set())), \
+             mock.patch.object(run_checks, "select", return_value=[("links", "scripts/checks/x.py", "t")]), \
+             mock.patch.object(run_checks.subprocess, "run", return_value=done) as run, \
+             mock.patch("builtins.print"):
+            self.assertEqual(run_checks.main(), 0)
+        return "stdout" in run.call_args.kwargs
+
+    def test_ci_and_verbose_print_everything(self):
+        self.assertTrue(self.captured([], {"CI": ""}))
+        self.assertFalse(self.captured([], {"CI": "true"}))
+        self.assertFalse(self.captured(["--verbose"], {"CI": ""}))
+
+
 class TestLedger(unittest.TestCase):
     def test_events_pass_first_then_fail(self):
         with tempfile.TemporaryDirectory() as d:

@@ -114,7 +114,7 @@ Agent nie przekazuje pracy, gdy:
 
 - chciałby tylko ponowić ten sam nieudany krok,
 - CI na jego PR jest czerwone (najpierw naprawia),
-- działa wyłącznik albo wyczerpał się limit dzienny (domyślnie 10 przekazań na dobę; sesje `--on-demand`, o które prosi właściciel, mają zamiast niego bezpiecznik 30 na dobę, `HANDOFF_ON_DEMAND_LIMIT`, HOM-774),
+- działa wyłącznik albo wyczerpał się limit dzienny (domyślnie 10 przekazań na dobę; sesje `--on-demand`, o które prosi właściciel, mają stały bezpiecznik 30 na dobę albo limit dzienny, jeśli jest wyższy, jak 100 w `handoff-par`; HOM-774, HOM-783),
 - poprzednia sesja z przekazania jeszcze pracuje albo stoi na prośbie o zgodę (`working`, `blocked`): naraz działa najwyżej jedna sesja w tle, sesja przekazująca się nie liczy ([HOM-143](https://linear.app/pawel-linkshell-homelab/issue/HOM-143)),
 - 5-godzinny limit Claude jest zużyty w co najmniej 85% (plik kafelka „Claude” `/var/lib/claude-usage/usage.json`, [HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)). Brak pliku albo plik starszy niż 2 h nie blokuje.
 
