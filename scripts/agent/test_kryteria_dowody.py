@@ -331,8 +331,8 @@ class DeployStep(unittest.TestCase):
 
     def test_stack_without_app_deploy(self):
         out = self.check("\nWdrożenie: po merge'u.\n", ["deploy/homepage/compose.yaml", "docs/x.md"])
-        self.assertEqual(out, ["E: deploy step missing: PR changes stack homepage but the body names "
-                               "no `app-deploy homepage` with a smoke test"])
+        self.assertEqual(out, ["E: deploy command missing: PR changes stack homepage but the body names "
+                               "no `app-deploy homepage`"])
 
     def test_stack_and_component_named(self):
         body = ("\nWdrożenie: `ssh pve-op app-deploy homepage`, `ssh pve-op deploy claude-usage`; "
@@ -342,26 +342,22 @@ class DeployStep(unittest.TestCase):
     def test_app_deploy_is_not_component_deploy(self):
         body = "\nWdrożenie: `ssh pve-op app-deploy claude-usage`, smoke OK.\n"
         out = self.check(body, ["deploy/claude-usage/x.py"])
-        self.assertEqual(out, ["E: deploy step missing: PR changes component claude-usage but the body "
-                               "names no `deploy claude-usage` with a smoke test"])
+        self.assertEqual(out, ["E: deploy command missing: PR changes component claude-usage but the body "
+                               "names no `deploy claude-usage`"])
 
-    def test_component_named_smoke_needs_its_own_smoke_test(self):
-        # Review B round 2 B5: `deploy smoke` alone is the command, not also its smoke test.
-        self.assertEqual(len(self.check("\n`ssh pve-op deploy smoke`\n", ["deploy/smoke/x.sh"])), 1)
-        self.assertEqual(self.check("\n`ssh pve-op deploy smoke`, potem `curl -sf http://x/`\n",
-                                    ["deploy/smoke/x.sh"]), [])
+    def test_component_named_smoke(self):
+        self.assertEqual(len(self.check("\nSmoke test deploy/smoke OK\n", ["deploy/smoke/x.sh"])), 1)
+        self.assertEqual(self.check("\n`ssh pve-op deploy smoke`\n", ["deploy/smoke/x.sh"]), [])
 
-    def test_other_component_deploy_is_no_smoke_test(self):
-        # Review B round 3 B5: no deploy command of any stack/component is a smoke test.
+    def test_only_the_command_counts(self):
+        # HOM-749, owner decision „węziej”: the script checks the command, the reviewer the smoke test.
         files = ["deploy/homepage/compose.yaml"]
-        for cmd in ("ssh pve-op deploy smoke", "ssh pve-op app-deploy smoke", "python3 scripts/smoke/wdroz.py smoke"):
-            self.assertEqual(len(self.check("\n`ssh pve-op app-deploy homepage`, `%s`\n" % cmd, files)), 1, cmd)
-        self.assertEqual(self.check("\n`ssh pve-op app-deploy homepage`, `ssh pve-op deploy smoke`, "
-                                    "test dymny OK\n", files), [])
-
-    def test_deploy_without_smoke(self):
-        out = self.check("\n`ssh pve-op app-deploy paperless`\n", ["deploy/paperless/a.py"])
-        self.assertEqual(len(out), 1)
+        for body in ("`app-deploy homepage`", "`app-deploy homepage`, smoke test for paperless",
+                     "app-deploy homepage\n\n## Weryfikacja\nkontrola po wdrożeniu"):
+            self.assertEqual(self.check("\n%s\n" % body, files), [], body)
+        for body in ("smoke test homepage OK", "`app-deploy paperless`, smoke homepage",
+                     "`app-deploy homepage-x`", "`deploy homepage`, smoke OK"):
+            self.assertEqual(len(self.check("\n%s\n" % body, files)), 1, body)
 
     def test_docs_only_and_other_dirs_need_nothing(self):
         self.assertEqual(self.check("", ["deploy/homepage/README.md", "deploy/pve-op/x", "scripts/y"]), [])
@@ -522,17 +518,10 @@ class IndependentCheck(unittest.TestCase):
     def deploy(self, body, path="deploy/homepage/a.yaml"):
         return kd.deploy_findings([body], [path], KLASY)
 
-    def test_paths_and_any_wdroz_are_no_smoke_test(self):
-        for tail in ("Testy: `python3 scripts/smoke/test_smoke.py` OK", "(deploy/smoke/ bez zmian)",
-                     "`python3 scripts/smoke/wdroz.py bramka`"):
-            self.assertEqual(len(self.deploy("app-deploy homepage " + tail)), 1, tail)
-        self.assertEqual(self.deploy("app-deploy homepage, `scripts/smoke/smoke.py homepage`"), [])
-
-    def test_smoke_wording_and_formatting(self):
-        for body in ("app-deploy homepage, test dymowy",
-                     "app-deploy **homepage**, smoke", "`app-deploy` `homepage`, smoke"):
+    def test_deploy_command_formatting(self):
+        for body in ("app-deploy **homepage**", "`app-deploy` `homepage`"):
             self.assertEqual(self.deploy(body), [], body)
-        self.assertEqual(self.deploy("Deploy claude-usage, smoke", "deploy/claude-usage/x"), [])
+        self.assertEqual(self.deploy("Deploy claude-usage", "deploy/claude-usage/x"), [])
 
     def test_each_card_on_a_shared_line_has_its_own_entry(self):
         # Review B round 4 B5: one card's „Dodane” is not another card's entry.
@@ -547,27 +536,6 @@ class IndependentCheck(unittest.TestCase):
                         ("- Dodane: `orca`: x; `pr-review`:\n", 1)):
             self.assertEqual(len(self.delta(text, self.X, self.Y)), n, text)
 
-    def test_smoke_test_is_tied_to_the_deploy(self):
-        # Review B round 4 B3: a check before the merge, or of another stack, is no smoke test.
-        for body in ("Sprawdzenie składni YAML OK. Po scaleniu `app-deploy homepage`.",
-                     "## Weryfikacja\n- A1: sprawdzenie `x` → OK\n\n## Uwagi\napp-deploy homepage",
-                     "Po scaleniu `app-deploy homepage`; sprawdzenie składni przed scaleniem OK",
-                     "- A1: `app-deploy homepage`\n- A2: smoke testy `x` OK",
-                     "`app-deploy homepage`, potem smoke paperless",
-                     "app-deploy homepage\n\n## Weryfikacja\nsmoke OK"):
-            self.assertEqual(len(self.deploy(body)), 1, body)
-        for body in ("Test dymny po `app-deploy homepage`", "1. `app-deploy homepage`\n2. smoke homepage",
-                     "`app-deploy homepage`, `app-deploy paperless`, potem smoke paperless, homepage",
-                     "Po scaleniu: `app-deploy homepage` i sprawdzenie `/api`."):
-            self.assertEqual(self.deploy(body), [], body)
-
-    def test_long_deploy_text_is_fast(self):
-        t = time.time()
-        for body in ("app-deploy homepage\n" * 3000, "app-deploy homepage " * 3000,
-                     "app-deploy homepage " + "smoke paperless " * 4000):
-            self.assertEqual(len(self.deploy(body)), 1)
-        self.assertLess(time.time() - t, 5)
-
     def test_long_input_is_fast(self):
         start = time.monotonic()
         kd.evidenced(["## Weryfikacja\nA1" + " " * 1600 + "x"])
@@ -578,7 +546,9 @@ class IndependentCheck(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             gh, issue, body, diff, card = (Path(d, n) for n in ("gh", "i", "b", "diff", "r/.ai/okf/zla.md"))
             gh.write_text("#!/bin/sh\n[ \"$2\" = view ] && { echo '{\"body\":\"x\",\"files\":"
-                          "[{\"path\":\"deploy/homepage/a\"}]}'; exit 0; }\n"
+                          "[{\"path\":\"deploy/homepage/a\"}],\"headRefOid\":\"%s\"}'; exit 0; }\n"
+                          "case \"$*\" in *commits/main*) echo %s; exit 0;; *) echo \"$*\" >> '%s';; esac\n"
+                          % ("a" * 40, "b" * 40, Path(d, "log")) +
                           "[ \"$FAKE\" = bad ] && { printf 'diff --git a/x b/x\\n+\\377\\n'; exit 0; }\nexit 1\n")
             gh.chmod(0o755)
             issue.write_text("## Kryteria akceptacji\n- a\n")
@@ -596,7 +566,9 @@ class IndependentCheck(unittest.TestCase):
                                    env={**os.environ, "GH": str(gh), "FAKE": fake})
                 self.assertEqual(r.returncode, 1, r.stderr)
                 self.assertIn("E: A1 has no evidence", r.stdout)
-                self.assertIn("E: deploy step missing", r.stdout)
+                self.assertIn("E: deploy command missing", r.stdout)
+            # Review B round 5 B3: the diff is of the head read with the body, not of the PR number.
+            self.assertEqual(Path(d, "log").read_text().count("/compare/%s...%s" % ("b" * 40, "a" * 40)), 2)
 
 
 if __name__ == "__main__":

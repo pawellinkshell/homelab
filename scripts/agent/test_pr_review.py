@@ -18,7 +18,11 @@ import os, sys
 d = os.environ["FAKE_DIR"]
 a = sys.argv[1:]
 if a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
-elif a[:2] == ["pr", "diff"] and os.path.exists(d + "/pr.diff"): print(open(d + "/pr.diff").read(), end="")
+elif a[0] == "api" and "/commits/main" in " ".join(a): print("b" * 40)
+elif a[0] == "api" and "/compare/" in " ".join(a):
+    open(d + "/compare", "w").write(" ".join(a))
+    if not os.path.exists(d + "/pr.diff"): sys.exit(9)
+    print(open(d + "/pr.diff").read(), end="")
 elif a[:2] == ["pr", "comment"]:
     open(d + "/comment", "w").write(sys.stdin.read()); print("https://github.com/o/r/pull/87#issuecomment-1")
 elif a[0] == "api" and "issues/87/comments" in " ".join(a):
@@ -474,8 +478,10 @@ class PrReviewTest(unittest.TestCase):
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         self.assertEqual([l[:60] for l in header.splitlines()[3:]], [
             "E: card delta for .ai/okf/cezar.md does not name the changed",
-            "E: deploy step missing: PR changes stack homepage but the bo",
+            "E: deploy command missing: PR changes stack homepage but the",
             "E: warning (not FAIL): flag --zzz-nowa of scripts/agent/kryt"], r.stderr)
+        # Review B round 5 B3: the diff is of the reviewed head, not of the PR number.
+        self.assertIn("/compare/%s...%s" % ("b" * 40, SHA), (self.tmp / "compare").read_text())
 
     def test_evidence_rows_without_diff_skip_diff_checks(self):
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
@@ -487,13 +493,12 @@ class PrReviewTest(unittest.TestCase):
         self.assertNotIn("E:", json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0])
 
     def test_evidence_rows_kept_when_diff_times_out(self):
-        # Review B B3: a failing optional input (here gh pr diff hangs) keeps the other E rows.
+        # Review B B3: a failing optional input (here the diff fetch hangs) keeps the other E rows.
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
         self.env["PR_REVIEW_DIFF_TIMEOUT"] = "0.5"
         (self.tmp / "pr.diff").write_text("SLEEP")
         gh = (self.tmp / "gh").read_text().replace(
-            'elif a[:2] == ["pr", "diff"]', 'elif a[:2] == ["pr", "diff"] and open(d + "/pr.diff").read() == "SLEEP":\n'
-            '    import time; time.sleep(5)\nelif a[:2] == ["pr", "diff"]', 1)
+            '    open(d + "/compare", "w")', '    import time; time.sleep(5)\n    open(d + "/compare", "w")', 1)
         (self.tmp / "gh").write_text(gh)
         r = self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
