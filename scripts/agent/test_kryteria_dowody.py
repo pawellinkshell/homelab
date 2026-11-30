@@ -443,6 +443,7 @@ class IndependentCheck(unittest.TestCase):
         for text in ("- `.ai/okf/pr-review.md`:\n  - Dodane: fakt X\n  - Zmienione: `generated.at`\n",
                      "\n`pr-review`:\n- Dodane: fakt X\n- Usunięte: nic.\n",
                      "- **Dodane:**\n  - `pr-review`: fakt X\n",
+                     "**Dodane**\n- `pr-review`: fakt X\n\n**Usunięte**\n- brak\n",
                      "`pr-review`:\n- Dodane:\n  - fakt X\n",
                      "- `pr-review`:\n  Dodane: fakt X\n"):
             self.assertEqual(self.delta(text), [], text)
@@ -528,7 +529,7 @@ class IndependentCheck(unittest.TestCase):
         self.assertEqual(self.deploy("app-deploy homepage, `scripts/smoke/smoke.py homepage`"), [])
 
     def test_smoke_wording_and_formatting(self):
-        for body in ("app-deploy homepage, potem sprawdzę kafelek", "app-deploy homepage, test dymowy",
+        for body in ("app-deploy homepage, test dymowy",
                      "app-deploy **homepage**, smoke", "`app-deploy` `homepage`, smoke"):
             self.assertEqual(self.deploy(body), [], body)
         self.assertEqual(self.deploy("Deploy claude-usage, smoke", "deploy/claude-usage/x"), [])

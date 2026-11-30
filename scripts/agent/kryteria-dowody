@@ -18,7 +18,8 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
 3. Card delta (OpenSpec): a PR that changes an OKF card (`.ai/okf/**.md`, not `index.md`)
    or a service card (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
    each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. With the
-   PR diff (HOM-749) the entry naming the card must also have text after a delta word; a
+   PR diff (HOM-749) the entry of the card (the line naming it and the lines under it) must
+   also have text after a delta word (not „brak”, „nic” or a dash); a
    changed top-level front-matter key (any, except `generated`, `stale_after`, `verified`)
    must be named in a „Zmienione:” part of it; more added than removed fact bullets need „Dodane: <text>”.
    Whether the text matches the card diff stays the reviewer's call.
@@ -27,10 +28,11 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    so every PR meets it in pr-review.
 5. Deploy step (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` where x
    is a stack (`stosy`) or a component (`komponenty`) of `scripts/agent/klasy.json` names
-   `app-deploy <x>` or `deploy <x>` and a smoke test (smoke, dymny, curl, sprawdzenie) in
-   its body.
+   `app-deploy <x>` or `deploy <x>` and a smoke test (smoke, dymny, curl, sprawdzenie;
+   no deploy command, `deploy/smoke` path or `test_*` file) in its body.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
-   `exit N`/`sys.exit(N)`/`die(N` (N ≥ 2) to a file (not `test_*`) in some OKF card's `code_refs`, while
+   `exit N`/`sys.exit(N)`/`SystemExit(N)`/`die(N` (N ≥ 2; not in a
+   comment, not only moved) to a file (not `test_*`) in some OKF card's `code_refs`, while
    that card (base text or its added lines) has no `--x` or `exit N`/`kod N`/`N =`: a warning
    line `E: warning (not FAIL): …`, which the reviewer grades N/A.
 
@@ -67,8 +69,8 @@ KNOWN = (CRITERIA, QUESTIONS, EVIDENCE, DELTA, "poza zakresem", "zmiany", "otwar
 BULLET = re.compile(r"^( ?)(?:[*+-]|\d+[.)])\s+(.*)$")
 MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
 # HOM-749 A3: also `**A1 (note)**, SHA …` (PR #684): an optional note in brackets and a comma.
-EVID_LINE = re.compile(r"^\s*(?:[*+-]|\d+[.)])?\s*\**\s*(A\d+(?:\s*(?:,|i)\s*A\d+)*)\s*(?:\([^)]*\))?"
-                       r"\s*\**\s*[:.,)–—-]\s*(.*)$")
+EVID_LINE = re.compile(r"^\s*(?:[*+-]|\d+[.)])?\s*\**\s*(A\d+(?:\s*(?:,|i)\s*A\d+)*)(?:\s*\([^)]*\))?"
+                       r"(?:\s*\*+)?\s*[:.,)–—-]\s*(.*)$")
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
 CODE = re.compile(r"`[^`\s][^`]*`")
 # HOM-682 test-first evidence: `test <name> czerwony @<sha1> → zielony @<sha2>`. After `@` an
@@ -181,6 +183,13 @@ FM_IGNORED = ("generated", "stale_after", "verified")  # bookkeeping, not card c
 FACT = re.compile(r"^\s*[*+-]\s+\S")
 
 
+def shown(name):
+    """A key or flag name from the diff for a finding (trusted header): short names only, so
+    an author cannot put a sentence there."""
+    short = len(name) <= 24 and len(re.findall(r"[_-]+[a-z0-9]", name.lstrip("-"))) <= 2
+    return name if short else "(long name, see diff)"
+
+
 def front_matter_keys(lines):
     """{line number: top-level key} for the lines between the opening and closing `---` of a
     card; multi-line values belong to their key."""
@@ -197,7 +206,7 @@ def front_matter_keys(lines):
 
 
 def file_hunks(diff, path):
-    """(is new file, [[old start, [(sign, text)]]]) of `path` in a unified diff."""
+    """(is new or deleted file, [[old start, [(sign, text)]]]) of `path` in a unified diff."""
     new, hunks, cur = False, [], False
     for line in (diff or "").split("\n"):
         if line.startswith("diff --git "):
@@ -214,7 +223,7 @@ def file_hunks(diff, path):
             hunks.append([old, []])
             in_hunk = True
         elif not in_hunk:
-            new = new or line == "--- /dev/null"
+            new = new or line in ("--- /dev/null", "+++ /dev/null")
         elif line[:1] in ("+", "-", " "):
             hunks[-1][1].append((line[0], line[1:]))
     return new, hunks
@@ -269,39 +278,88 @@ def positioned_keys(hunks, text):
     return keys, facts
 
 
-def delta_entry(delta, card):
-    """Text of the delta bullets (continuation lines joined) that name `card`."""
-    items = []
-    for line in delta.splitlines():
-        if not line.strip():
+# A delta word that opens its text: „Dodane: …”, „Zmienione (front matter): …”, „Dodane — …”.
+DELTA_OPEN = r"\b%s\s*(?:\([^)]*\))?\s*[:—–-]"
+ANY_WORD = r"(?:%s)" % "|".join(DELTA_WORDS)
+ANY_OPEN = re.compile(DELTA_OPEN % ANY_WORD, re.I)
+WORD_ONLY = re.compile(r"%s\s*(?:\([^)]*\))?\s*:?" % ANY_WORD, re.I)
+EMPTY_TEXT = (r"(?:brak|nic|n/d|nie dotyczy)(?:\s+(?:zmian|nowych|faktów))*\s*(?:[.;,)]|$|%s\b)" % ANY_WORD)
+
+
+def named_in(text, cards):
+    """Cards a delta line is about. A full path or `id:` always names; a bare id names only in
+    the head of the line (before the delta word). Last resort: an id anywhere (weak)."""
+    masked = re.sub(r"\.ai/\S+?\.md", " ", text)
+    word = ANY_OPEN.search(masked)
+    head = masked[:word.start()] if word else masked if masked.endswith(":") else ""
+    strong, weak = [], []
+    for c in cards:
+        cid = r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c))
+        if c in text or re.search(cid, head) or re.search(cid + r"\s*:", masked) or masked == card_id(c):
+            strong.append(c)
+        elif re.search(cid, masked):
+            weak.append(c)
+    return strong or weak
+
+
+def delta_entries(delta, cards):
+    """{card: text of its delta lines}: the lines naming it and the lines under them (nested
+    bullets, „Dodane:” bullets of a group); a card nested under a bare „Dodane:” gets that word."""
+    out = {c: [] for c in cards}
+    cur, cur_ind, word = [], 0, None  # word = (indent, text) of a bare delta word above
+    for raw in delta.splitlines():
+        line = raw.strip()
+        m = BULLET.match(line)
+        text = (m.group(2) if m else line).replace("`", "").replace("*", "").strip()
+        if not text:
             continue
-        if BULLET.match(line.strip()) or not items:
-            items.append(line)
-        else:
-            items[-1] += " " + line.strip()
-    pat = re.compile(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(card)))
-    return " ".join(i for i in items if card in i or pat.search(i))
+        ind = len(raw) - len(raw.lstrip())
+        if word and ind <= word[0]:
+            word = None
+        if WORD_ONLY.fullmatch(text):
+            word = (ind if m else -1, text)  # a paragraph heads the bullets at its own indent
+        opens = re.match(ANY_WORD + r"\b", text, re.I)
+        names = named_in(text, cards)
+        under = cur and (ind > cur_ind or opens)
+        part = text
+        for c in names:
+            part = re.sub(r"%s:?|(?<![\w-])%s\s*:" % (re.escape(c), re.escape(card_id(c))), " ", part)
+        for c in names:
+            out[c].append((word[1].rstrip(":") + ": " if word and not WORD_ONLY.fullmatch(text) else "") + part)
+        if under:
+            for c in cur:
+                if c not in names:
+                    out[c].append(part)
+            if ind == cur_ind:
+                cur = cur + [c for c in names if c not in cur]
+        elif names:
+            cur, cur_ind = names, ind
+        elif m:
+            cur = []
+        else:  # a continuation line of the item above
+            for c in cur:
+                out[c].append(part)
+    return {c: " ".join(v) for c, v in out.items()}
 
 
 def filled(entry, word):
-    """`word: <text>` with text that is not „brak” or empty."""
-    return re.search(r"%s\s*:\s*(?!brak\b)[^\s.,;]" % word, entry, re.I)
+    """`word: <text>` with text that is not „brak”, „nic”, a dash or the next delta word."""
+    pat = r"%s[\s—–/.,;:-]*(?!%s|%s\b\s*[:(—–-])[\w„”\"'(<+]"
+    return re.search(pat % (DELTA_OPEN % word, EMPTY_TEXT, ANY_WORD), entry, re.I)
 
 
-def card_diff_findings(delta, card, removed, added, keys=(), fm_facts=0):
-    """HOM-749: the delta entry of one card against that card's diff lines."""
-    entry = delta_entry(delta, card)
-    if not entry:
-        return []  # „does not name the changed card” covers it
+def card_diff_findings(entry, card, removed, added, keys=(), fm_facts=0):
+    """HOM-749: the delta entry (text) of one card against that card's diff lines."""
     if not any(filled(entry, w) for w in DELTA_WORDS):
         return ["E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)" % card]
     out = []
     # Only the „Zmienione” parts: from each „Zmienione:” to the next delta word.
-    zm = " ".join(re.findall(r"zmienione\s*:(.*?)(?=(?:dodane|usunięte|zmienione)\s*:|$)", entry, re.I | re.S))
+    zm = " ".join(re.findall(r"%s(.*?)(?=%s|$)" % (DELTA_OPEN % "zmienione", DELTA_OPEN % ANY_WORD),
+                             entry, re.I | re.S))
     for k in keys:
-        if not re.search(r"(?<![\w-])%s(?![\w-])" % k, zm):
+        if not re.search(r"(?<![\w/-])%s(?![\w/-])" % k, zm):
             out.append("E: card delta for %s does not name the changed front-matter key %s "
-                       "under „Zmienione”" % (card, k))
+                       "under „Zmienione”" % (card, shown(k)))
     gained = sum(1 for x in added if FACT.match(x)) - sum(1 for x in removed if FACT.match(x)) - fm_facts
     if gained > 0 and not filled(entry, "dodane"):
         out.append("E: card delta for %s has no „Dodane” entry but the card gained fact lines" % card)
@@ -325,23 +383,24 @@ def delta_findings(texts, files, diff=None, card_texts=None):
             out.append("E: card delta does not name the changed card %s" % c)
         else:
             named.append(c)
-    if diff is not None and not out:
+    if diff is not None and any(w in low for w in DELTA_WORDS):
         parsed = parse_diff(diff)
+        entries = delta_entries(delta, cards)
         for c in named:
             removed, added = parsed.get(c, ([], []))
             new, hunks = file_hunks(diff, c)
-            place = ([], 0)  # a new card has no changed keys; without card texts the check skips
+            place = ([], 0)  # a new or deleted card has no changed keys; no card texts = skipped
             if card_texts is not None and hunks and not new:
                 place = positioned_keys(hunks, card_texts.get(c))
                 if place is None:
-                    out.append("%sfront matter of %s not checked (card text does not match the diff)"
+                    out.append("%sfront matter of %s not checked (card text missing or does not match the diff)"
                                % (WARNING, c))
                     place = ([], 0)
-            out += card_diff_findings(delta, c, removed, added, *place)
+            out += card_diff_findings(entries[c], c, removed, added, *place)
     return out
 
 
-SMOKE = re.compile(r"smoke|dymn|\bcurl\b|sprawdzenie", re.I)  # „sprawdzenie: …” as in PR #798
+SMOKE = re.compile(r"smoke|dymn|dymow|\bcurl\b|sprawdzenie", re.I)  # „sprawdzenie: …” as in PR #798
 
 
 def deploy_findings(texts, files, klasy):
@@ -349,11 +408,16 @@ def deploy_findings(texts, files, klasy):
     command and a smoke test in the PR body."""
     if not klasy:
         return []
-    body = "\n".join(texts)
+    body = re.sub(r"[`*]", "", "\n".join(texts))
     known = [*(klasy.get("stosy") or []), *(klasy.get("komponenty") or [])]
-    # Review B B5: no deploy command (of any stack or component) is a smoke test.
-    rest = re.sub(r"(?<![\w-])(?:app-deploy|deploy|(?:[\w.-]+/)*wdroz(?:\.py)?)\s+(?:%s)(?![\w-])"
-                  % "|".join(map(re.escape, known)), " ", body) if known else body
+    # Review B B5: no deploy command (of any stack or component) is a smoke test, nor is a
+    # path of the smoke component or a test file.
+    rest = re.sub(r"(?<![\w./-])[\w./-]*wdroz(?:\.py)?\s+\S+", " ", body)
+    rest = re.sub(r"(?<![\w./-])[\w./-]+",
+                  lambda m: " " if re.search(r"deploy/smoke|(?:^|/)test_", m.group()) else m.group(), rest)
+    if known:
+        rest = re.sub(r"(?<![\w-])(?:app-deploy|deploy)\s+(?:%s)(?![\w-])" % "|".join(map(re.escape, known)),
+                      " ", rest, flags=re.I)
     out, seen = [], set()
     for f in files:
         f = f.strip()
@@ -368,14 +432,15 @@ def deploy_findings(texts, files, klasy):
         else:
             continue
         seen.add(name)
-        if not (re.search(pat % re.escape(name), body) and SMOKE.search(rest)):
+        if not (re.search(pat % re.escape(name), body, re.I) and SMOKE.search(rest)):
             out.append("E: deploy step missing: PR changes %s %s but the body names no `%s %s` "
                        "with a smoke test" % (kind, name, cmd, name))
     return out
 
 
-FLAG_ADD = re.compile(r"""add_argument\(\s*["'](--[a-z0-9][a-z0-9-]*)["']""")
-EXIT_ADD = re.compile(r"(?:\bsys\.exit\(\s*|\bdie\(\s*|^\s*exit\s+)(\d+)\b")
+FLAG_ADD = re.compile(r"""add_argument\(\s*(?:["']-\w["']\s*,\s*)?["'](--[a-z0-9][a-z0-9-]*)["']""")
+EXIT_ADD = re.compile(r"(?:\bsys\.exit\(\s*|\bSystemExit\(\s*|\bdie\(\s*|(?:^|[;|&{])\s*exit\s+"
+                      r"|\b(?:then|do|else)\s+exit\s+)(\d{1,3})\b")
 CODE_REFS = re.compile(r"^code_refs:\s*\[(.*)\]\s*$", re.M)
 WARNING = "E: warning (not FAIL): "
 
@@ -385,6 +450,13 @@ def card_refs(text):
     return [r.strip().strip("\"'") for r in m.group(1).split(",") if r.strip()] if m else []
 
 
+def interface(lines):
+    """[("flag", --x) | ("exit", N)] of script lines, comments skipped; N ≥ 2."""
+    text = "\n".join(x for x in lines if not x.lstrip().startswith("#"))
+    return [("flag", f) for f in FLAG_ADD.findall(text)] + \
+        [("exit", n) for x in text.split("\n") for n in EXIT_ADD.findall(x) if int(n) >= 2]
+
+
 def flag_findings(diff, cards):
     """HOM-749: warnings for new argparse flags and exit codes (N ≥ 2) that the OKF card whose
     `code_refs` cover the file does not mention (base text or its lines added in the diff)."""
@@ -392,25 +464,24 @@ def flag_findings(diff, cards):
         return []
     parsed = parse_diff(diff)
     out = []
-    for path, (_, added) in parsed.items():
+    for path, (removed, added) in parsed.items():
         if os.path.basename(path).startswith("test_"):
             continue  # fixtures of the tests, not the tool's interface
-        owners =[c for c, t in sorted(cards.items())
-                  if any(fnmatch.fnmatchcase(path, r) for r in card_refs(t))]
+        # code_refs of the card before the change, or added in this diff (a new script).
+        owners = [c for c, t in sorted(cards.items())
+                  if any(fnmatch.fnmatchcase(path, r)
+                         for r in card_refs(t) + card_refs("\n".join(parsed.get(c, ([], []))[1])))]
         if not owners:
             continue
         text = "\n".join(cards[c] + "\n" + "\n".join(parsed.get(c, ([], []))[1]) for c in owners)
-        new = []
-        for line in added:
-            new += [("flag", f) for f in FLAG_ADD.findall(line)]
-            new += [("exit", n) for n in EXIT_ADD.findall(line) if int(n) >= 2]
-        for kind, v in dict.fromkeys(new):
+        new, old = interface(added), interface(removed)
+        for kind, v in dict.fromkeys(n for n in new if n not in old):
             if kind == "flag":
                 ok = re.search(r"%s(?![\w-])" % re.escape(v), text)
             else:
                 ok = re.search(r"(?:exit|kod|code)\s*%s\b|(?<![\w.])%s\s*=" % (v, v), text, re.I)
             if not ok:
-                out.append("%s%s %s of %s is not in its OKF card %s" % (WARNING, kind, v, path, owners[0]))
+                out.append("%s%s %s of %s is not in its OKF card %s" % (WARNING, kind, shown(v), path, owners[0]))
     return out
 
 
@@ -420,9 +491,13 @@ def repo_cards(root):
     for pat in (".ai/okf/*.md", ".ai/okf/*/*.md", ".ai/cezar/services/*/card.md"):
         for p in glob.glob(os.path.join(root, pat)):
             rel = os.path.relpath(p, root)
-            if os.path.basename(rel) != "index.md":
+            if rel == ".ai/okf/index.md":
+                continue
+            try:
                 with open(p, encoding="utf-8") as f:
                     out[rel] = f.read()
+            except (OSError, ValueError) as e:
+                print("kryteria-dowody: card %s skipped: %s" % (rel, e), file=sys.stderr)
     return out
 
 
@@ -472,6 +547,20 @@ def read(path):
         return f.read()
 
 
+def pr_diff(pr):
+    """The PR diff, or None with a warning (too large, timeout): only the diff checks skip."""
+    try:
+        r = subprocess.run([GH, "pr", "diff", str(pr)], capture_output=True, text=True, timeout=60,
+                           encoding="utf-8", errors="replace")
+        if not r.returncode:
+            return r.stdout
+        err = r.stderr.strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        err = str(e)
+    print("kryteria-dowody: no PR diff, diff checks skipped: %s" % err, file=sys.stderr)
+    return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--issue-file", required=True)
@@ -496,10 +585,9 @@ def main(argv=None):
             texts.append(pr.get("body") or "")
             files += [f.get("path", "") for f in pr.get("files") or []]
             if diff is None:
-                r = subprocess.run([GH, "pr", "diff", str(a.pr)], capture_output=True, text=True, timeout=60)
-                if r.returncode:
-                    raise OSError("gh pr diff: " + r.stderr.strip())
-                diff = r.stdout
+                diff = pr_diff(a.pr)
+        if diff and not a.pr and not a.changed_files:
+            files = list(parse_diff(diff))
         klasy, cards = load_repo(a.repo)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         print("kryteria-dowody: %s" % e, file=sys.stderr)
