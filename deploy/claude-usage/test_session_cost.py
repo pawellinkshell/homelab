@@ -42,6 +42,17 @@ class SessionCost(unittest.TestCase):
         self.assertIn("handoff: sessions=1 calls=1 cost=$20", out)
         self.assertIn("supervisor: sessions=1 calls=1", out)
 
+    def test_haiku_long_prompt_price(self):
+        ts = "2026-11-17T16:00:00Z"
+        def call(mid, prompt):
+            e = asst(ts, mid, "claude-haiku-5-5", 10_000_000)
+            e["message"]["usage"]["cache_read_input_tokens"] = prompt
+            return e
+        out = self.run_script({"a": [user(ts, "hej"), call("m1", 100_000)]}, "2026-11-17T00:00")
+        self.assertIn("cost=$5 ", out)
+        out = self.run_script({"a": [user(ts, "hej"), call("m1", 100_001)]}, "2026-11-17T00:00")
+        self.assertIn("cost=$25 ", out)
+
     def test_since_bounds_calls_and_prompts(self):
         out = self.run_script({"a": [
             user("2026-11-17T10:00:00Z", "stare"), asst("2026-11-17T10:00:01Z", "m1"),
