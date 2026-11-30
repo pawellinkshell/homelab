@@ -132,6 +132,18 @@ class GateTest(unittest.TestCase):
         self.review(11)
         self.assertEqual(self.starts(), ["agent-eval-rfc"])
 
+    def test_a2_two_runs_without_a_grade_start_the_last_one(self):
+        self.add(*[ta.eval_run(rid="%012x" % (i + 1), status="failed", output="no grade")
+                   for i in range(2)])
+        self.review(11)
+        self.assertEqual(self.starts(), ["agent-eval-rfc"])
+
+    def test_a2_four_runs_without_a_grade_stop(self):
+        self.add(*[ta.eval_run(rid="%012x" % (i + 1), status="failed", output="no grade")
+                   for i in range(4)])
+        self.assertIn("4", self.review(8).stderr)
+        self.assertEqual(self.starts(), [])
+
     def test_a3_fail_exits_8_without_a_retry(self):
         self.add(ta.eval_run(fail=["literowka"]))
         r = self.review(8)
