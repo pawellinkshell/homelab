@@ -444,22 +444,30 @@ class DecidedRules(unittest.TestCase):
                      "- W `orca` Dodane: krok przed pr-review\n",
                      "- `orca`:\n  - Dodane: krok przed pr-review\n",
                      "`orca`:\n- Dodane: krok przed pr-review\n",
-                     "- `orca`: Dodane: długi opis\n  oraz krok pr-review\n"):
+                     "- `orca`: Dodane: długi opis\n  oraz krok pr-review\n",
+                     # Review B of 7c5c936 B5: a conjunction in the description.
+                     "- `orca`: Dodane: integracja orca i pr-review\n",
+                     "- `.ai/okf/orca.md`: Dodane: `.ai/okf/orca.md` i pr-review\n"):
             self.assertEqual(self.named(text), [self.Y], text)
         # The entry of a card outside this PR's changed files is another card's entry too.
         self.assertEqual(self.named("- `.ai/okf/cezar.md`: Dodane: krok przed pr-review\n", [self.X]), [])
 
     def test_entry_of_an_unchanged_card_is_not_a_name(self):
         # HOM-784, review B of 4b96a3f B5: the other card may be named by its bare id.
-        known = {self.X: "", self.Y: ""}
+        known = {self.X: "", self.Y: "", ".ai/okf/cezar.md": ""}
         for text in ("- `orca`: Dodane: nowy krok przed pr-review\n", "- `orca`:\n  - Dodane: krok przed pr-review\n",
                      "`orca`:\n- Dodane: krok przed pr-review\n", "- karta `orca` Zmienione: krok przed pr-review\n",
-                     "- `.ai/okf/orca.md`:\n  - Dodane: krok przed pr-review\n"):
+                     "- `.ai/okf/orca.md`:\n  - Dodane: krok przed pr-review\n",
+                     # Review A of 7c5c936 C1: joined names and a name after the delta word.
+                     "- `cezar` i `orca`: Dodane: krok przed pr-review\n",
+                     "- Zmienione: `.ai/okf/cezar.md`: krok przed pr-review\n",
+                     "- Zmienione: `.ai/okf/cezar.md` — krok przed pr-review\n"):
             out = kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known)
             self.assertEqual(out, ["E: card delta does not name the changed card " + self.X], text)
         self.assertEqual(self.named("- `orca`: Dodane: krok przed pr-review\n", [self.X]), [])  # no card texts
         for text in ("- `orca` i `pr-review`: Dodane: x\n", "- `orca`: Dodane: x\n- `pr-review`: Dodane: y\n",
-                     "- `orca`: Dodane: x\n- Dodane: fakt w pr-review\n", "- Dodane: orca woła pr-review\n"):
+                     "- `orca`: Dodane: x\n- Dodane: fakt w pr-review\n", "- Dodane: orca woła pr-review\n",
+                     "`pr-review`:\n- Dodane: cezar: x\n", "- `pr-review`: Dodane: x z `.ai/okf/cezar.md`\n"):
             self.assertEqual(kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known), [], text)
 
     def test_nested_line_with_a_colon_stays_in_its_entry(self):
@@ -481,10 +489,13 @@ class DecidedRules(unittest.TestCase):
                      "`app-deploy other/x|homepage`", "`wdroz.py Homepage`", "`wdroz.py homepage/x`", "`xwdroz.py homepage`",
                      # Review B of 4b96a3f B3: the whole argument, not its start.
                      "`wdroz.py homepage=other`", "`app-deploy homepage@x`", "`app-deploy homepage|=x`",
-                     "`app-deploy homepage:x`", "`app-deploy homepage,x`"):
+                     "`app-deploy homepage:x`", "`app-deploy homepage,x`",
+                     # Review B of 7c5c936 B3: a code span is literal.
+                     "`wdroz.py homepage.`", "`app-deploy homepage:`", "```\napp-deploy homepage,\n```"):
             self.assertEqual(self.deploy(body), 1, body)
         for body in ("`app-deploy homepage`.", "`app-deploy homepage`/`app-deploy paperless`", "App-deploy homepage",
-                     "(app-deploy homepage).", "app-deploy homepage, smoke", "app-deploy homepage; x", "app-deploy homepage"):
+                     "(app-deploy homepage).", "`bash -c 'app-deploy homepage'`", "(`app-deploy homepage`).",
+                     "```\nssh pve-op app-deploy homepage\n```", "x ` y\napp-deploy homepage.", "app-deploy homepage, smoke", "app-deploy homepage; x", "app-deploy homepage"):
             self.assertEqual(self.deploy(body), 0, body)
 
     def test_list_of_stacks_and_wdroz_count(self):
