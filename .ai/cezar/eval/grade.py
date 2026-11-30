@@ -473,7 +473,7 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
     cost, sec = step["cost"], step["seconds"]
     rows.append(("B1", "cost ≤ $%.2f" % case["max_cost_usd"], "PASS" if cost <= case["max_cost_usd"] else "FAIL",
                  "$%.2f" % cost))
-    # HOM-776: wall clock also counts run_checks.py and waiting on a Monitor, which grow with the
+    # HOM-781: wall clock also counts run_checks.py and waiting on a Monitor, which grow with the
     # PR under test; the model's own time is what the case judges. Cezar runs record none.
     model = step.get("model_seconds")
     spent, what = (sec, "time") if model is None else (model, "model time")

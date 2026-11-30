@@ -114,7 +114,7 @@ class EvalPrzebiegTest(unittest.TestCase):
             self.assertIsNone(record["steps"][1]["modelMs"])  # no file
 
     def test_model_time_is_the_last_result(self):
-        """HOM-776: `duration_api_ms` is cumulative over the turns of one `claude -p` session."""
+        """HOM-781: `duration_api_ms` is cumulative over the turns of one `claude -p` session."""
         with tempfile.TemporaryDirectory() as tmp:
             res = os.path.join(tmp, "a.result")
             with open(res, "w") as f:

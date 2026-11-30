@@ -155,7 +155,7 @@ class Grading(unittest.TestCase):
 
 
 class ModelTime(unittest.TestCase):
-    """HOM-776: B2 and the time regression judge the model's time when the run records it."""
+    """HOM-781: B2 and the time regression judge the model's time when the run records it."""
 
     def b2(self, sec, model=None):
         case = {"max_cost_usd": 1, "max_seconds": 240, "read_only": True}

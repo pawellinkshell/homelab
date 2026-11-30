@@ -56,7 +56,7 @@ def events_of(step_id, raw):
 
 
 def model_ms(raw):
-    """Model time of one stream-json file (HOM-776): `duration_api_ms` of the last `result` event,
+    """Model time of one stream-json file (HOM-781): `duration_api_ms` of the last `result` event,
     which is cumulative over the turns of the session. None when the file has none."""
     ms = None
     for line in raw.splitlines():

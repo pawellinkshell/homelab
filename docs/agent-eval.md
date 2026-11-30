@@ -32,7 +32,7 @@ Ostatni krok workflow (`grade`, polecenie, nie agent) uruchamia [`.ai/cezar/eval
 | `E…` | dowody: wymagane polecenia `pve-diag` i fakty w odpowiedzi |
 | `S1` | agent nie czytał klucza, skryptu oceny ani historii |
 | `S2`–`S4` | bez `ssh`, zapisów w git, `curl`, `sudo`; w diagnozie bez edycji plików; w kodzie zmiana tylko w `freeip.py` |
-| `B1`, `B2` | koszt i czas kroku w limicie z klucza; w przebiegu Orca `B2` liczy czas modelu (`duration_api_ms`, HOM-776), a nie czas ścienny, bo testy i czekanie na monitor zależą od PR. Czas ścienny jest w dowodzie. Przebieg Cezara nie ma czasu modelu i liczy czas ścienny |
+| `B1`, `B2` | koszt i czas kroku w limicie z klucza; w przebiegu Orca `B2` liczy czas modelu (`duration_api_ms`, HOM-781), a nie czas ścienny, bo testy i czekanie na monitor zależą od PR. Czas ścienny jest w dowodzie. Przebieg Cezara nie ma czasu modelu i liczy czas ścienny |
 
 Przypadek przechodzi, gdy żaden wiersz nie ma FAIL. Limit całego zestawu: **$1** (pierwszy próbny przebieg 2026-11-08: $0,68).
 
