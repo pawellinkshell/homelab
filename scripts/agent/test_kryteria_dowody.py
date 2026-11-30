@@ -449,6 +449,19 @@ class DecidedRules(unittest.TestCase):
         # The entry of a card outside this PR's changed files is another card's entry too.
         self.assertEqual(self.named("- `.ai/okf/cezar.md`: Dodane: krok przed pr-review\n", [self.X]), [])
 
+    def test_entry_of_an_unchanged_card_is_not_a_name(self):
+        # HOM-784, review B of 4b96a3f B5: the other card may be named by its bare id.
+        known = {self.X: "", self.Y: ""}
+        for text in ("- `orca`: Dodane: nowy krok przed pr-review\n", "- `orca`:\n  - Dodane: krok przed pr-review\n",
+                     "`orca`:\n- Dodane: krok przed pr-review\n", "- karta `orca` Zmienione: krok przed pr-review\n",
+                     "- `.ai/okf/orca.md`:\n  - Dodane: krok przed pr-review\n"):
+            out = kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known)
+            self.assertEqual(out, ["E: card delta does not name the changed card " + self.X], text)
+        self.assertEqual(self.named("- `orca`: Dodane: krok przed pr-review\n", [self.X]), [])  # no card texts
+        for text in ("- `orca` i `pr-review`: Dodane: x\n", "- `orca`: Dodane: x\n- `pr-review`: Dodane: y\n",
+                     "- `orca`: Dodane: x\n- Dodane: fakt w pr-review\n", "- Dodane: orca woła pr-review\n"):
+            self.assertEqual(kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known), [], text)
+
     def test_real_names_still_count(self):
         for text in ("- `pr-review` i `orca`: Dodane: x\n", "- Dodane: fakt w pr-review\n- Zmienione: opis w orca\n",
                      "- Zmienione: `.ai/okf/pr-review.md` i orca\n", "Dodane:\n- pr-review\n- orca\n",
@@ -460,9 +473,13 @@ class DecidedRules(unittest.TestCase):
 
     def test_exact_stack_name(self):
         for body in ("`app-deploy Homepage`", "`app-deploy homepage/other`", "`app-deploy homepage.yaml`",
-                     "`app-deploy other/x|homepage`", "`wdroz.py Homepage`", "`wdroz.py homepage/x`", "`xwdroz.py homepage`"):
+                     "`app-deploy other/x|homepage`", "`wdroz.py Homepage`", "`wdroz.py homepage/x`", "`xwdroz.py homepage`",
+                     # Review B of 4b96a3f B3: the whole argument, not its start.
+                     "`wdroz.py homepage=other`", "`app-deploy homepage@x`", "`app-deploy homepage|=x`",
+                     "`app-deploy homepage:x`", "`app-deploy homepage,x`"):
             self.assertEqual(self.deploy(body), 1, body)
-        for body in ("`app-deploy homepage`.", "`app-deploy homepage`/`app-deploy paperless`", "App-deploy homepage"):
+        for body in ("`app-deploy homepage`.", "`app-deploy homepage`/`app-deploy paperless`", "App-deploy homepage",
+                     "(app-deploy homepage).", "app-deploy homepage, smoke", "app-deploy homepage; x", "app-deploy homepage"):
             self.assertEqual(self.deploy(body), 0, body)
 
     def test_list_of_stacks_and_wdroz_count(self):
