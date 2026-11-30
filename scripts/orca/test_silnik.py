@@ -159,6 +159,51 @@ class ValidateTest(Base):
         edges = {(e["from"], e["to"]) for e in wf["edges"]}
         self.assertIn(("review.done", "kontrole"), edges)
 
+    def test_second_review_checks_ignore_a_tampered_git_dir(self):
+        # HOM-785 A3: the reviewer replaced the saved script and moved origin/main; `kontrole`
+        # still runs recenzja-b of the real main, and a changed `.git` pointer stops it.
+        wf = silnik.load_workflow(os.path.join(silnik.WORKFLOWS_DIR, "pr-review-b.yaml"))
+        command = {n["id"]: n for n in wf["nodes"]}["kontrole"]["command"]
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args, cwd):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd,
+                                      check=True, capture_output=True, text=True).stdout.strip()
+            src, wt = os.path.join(tmp, "src"), os.path.join(tmp, "wt")
+            git("init", "-q", "-b", "main", src, cwd=tmp)
+            script = os.path.join(src, "scripts", "agent", "recenzja-b")
+            os.makedirs(os.path.dirname(script))
+            with open(script, "w") as f:
+                f.write("print('real main')\nraise SystemExit(1)\n")
+            git("add", "-A", cwd=src)
+            git("commit", "-qm", "main", cwd=src)
+            clone = os.path.join(tmp, "clone")
+            git("clone", "-q", src, clone, cwd=tmp)
+            git("worktree", "add", "-q", "--detach", wt, cwd=clone)
+            gd = git("rev-parse", "--absolute-git-dir", cwd=wt)
+            run_file = os.path.join(tmp, "run.json")
+            with open(run_file + ".gitdir", "w") as f:
+                f.write(gd + "\n")
+            # tampering: a fake script in the git dir and in a fake origin/main
+            with open(os.path.join(gd, "recenzja-b"), "w") as f:
+                f.write("raise SystemExit(0)\n")
+            fake = os.path.join(wt, "scripts", "agent", "recenzja-b")
+            with open(fake, "w") as f:
+                f.write("raise SystemExit(0)\n")
+            git("commit", "-qam", "fake", cwd=wt)
+            git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=wt)
+            env = dict(os.environ, ORCA_RUN_FILE=run_file)
+
+            def kontrole():
+                return subprocess.run(["bash", "-c", command], cwd=wt, env=env,
+                                      capture_output=True, text=True)
+            r = kontrole()
+            self.assertEqual((r.returncode, r.stdout.strip()), (1, "real main"), r.stderr)
+            with open(run_file + ".gitdir", "w") as f:
+                f.write("/elsewhere\n")
+            r = kontrole()
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("The git dir changed", r.stdout)
+
     def test_repo_workflows_validate(self):
         files = sorted(glob.glob(os.path.join(silnik.WORKFLOWS_DIR, "*.yaml")))
         self.assertTrue(files, "no workflow files in .ai/orca/workflows")
