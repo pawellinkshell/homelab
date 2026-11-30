@@ -302,46 +302,65 @@ def name_pattern(cards):
                     [r"(?<![\w./-])(?:[\w.-]+/)*%s(?![\w-])" % i for i in ids])
 
 
+CARD_WORD = r"(?:kart[aęy]\s+(?:usługi\s+|serwisu\s+)?)?"
+# What may stand before an entry header inside a line (the text before it, cut to its tail).
+PART_START = re.compile(r"[;.,]\s*$|%s\s*$" % (DELTA_OPEN % ANY_WORD), re.I)
+JOIN_START = re.compile(r"(?:\s(?:i|oraz)\s|[+/&])\s*$", re.I)
+
+
+# After the names: an optional note, then `:` or a spaced dash.
+HEADER_END = re.compile(r"(?:\s{0,9}\([^()]{0,200}\))?(?:\s{0,9}:|\s{1,9}[—–-](?=\s|$))")
+
+
+def headers(text, cards):
+    """Entry headers of a line: runs of card names („a, b i karta c (opis)”) that end with `:` or
+    a spaced dash and open the line, or follow a delta word, `;`, `.`, `,` (before a dash also a
+    joiner: „a — x i b — y”). Returns (start, end of the header, names)."""
+    name = CARD_WORD + "(?:%s)" % name_pattern(cards)
+    out = []
+    for m in re.finditer(r"%s(?:%s%s)*" % (name, JOINER, name), text):
+        end = HEADER_END.match(text, m.end())
+        if not end:
+            continue
+        tail = text[max(0, m.start() - 80):m.start()]
+        if not tail.strip() or PART_START.search(tail) or (
+                not end.group().endswith(":") and JOIN_START.search(tail)):
+            out.append((m.start(), end.end(), m.group()))
+    return out
+
+
+def names_in_run(run, cards):
+    """Cards a naming run names: by full path or by id."""
+    bare = re.sub(r"\.ai/\S+?\.md", " ", run)
+    return [c for c in cards if c in run or re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c)), bare)]
+
+
 def named_in(text, cards, others=()):
-    """(strong, weak): cards a delta line is about. A full path or `id:` always names; a bare id
-    names in the head of the line (before the delta word) or joined to such a name („a i b”).
-    Weak: an id anywhere. `others`: paths of cards that may share a naming run."""
+    """(strong, weak): cards a delta line is about. A full path always names; a bare id names in
+    the head of the line (before the delta word), in an entry header, or joined to such a name
+    right after the delta word that opens the line. Weak: an id anywhere. `others`: paths of
+    cards that may share a naming run."""
+    if not cards:
+        return [], []
     masked = re.sub(r"\.ai/\S+?\.md", " ", text)
     word = ANY_OPEN.search(masked)
     head = masked[:word.start()] if word else masked if masked.endswith(":") else ""
-    strong, weak = [], []
-    dash = names_before_dash(masked, [*cards, *others]) if cards else ""
+    heads = " ".join(names for _, _, names in headers(text, [*cards, *others]))
+    strong, weak = names_in_run(heads, cards), []
     for c in cards:
         cid = r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c))
-        if c in text or re.search(cid, head) or re.search(cid, dash) or re.search(cid + r"\s*:", masked) or masked == card_id(c):
+        if c in strong:
+            continue
+        if c in text or re.search(cid, head) or masked == card_id(c):
             strong.append(c)
         elif re.search(cid, masked):
             weak.append(c)
     if strong and weak:
-        name = name_pattern(cards)
-        # The naming portion: right after the delta word that opens the line, or before a `:`.
-        lead = LEAD_OPEN.match(text)
-        for m in re.finditer(r"(?:%s)(?:%s(?:%s))+(\s*:)?" % (name, JOINER, name), text):
-            if not (m.group(1) or (lead and m.start() == lead.end())):
-                continue
-            bare = re.sub(r"\.ai/\S+?\.md", " ", m.group())
-            group = [c for c in weak if re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c)), bare)]
-            strong += group
-            weak = [c for c in weak if c not in group]
+        name, lead = name_pattern(cards), LEAD_OPEN.match(text)
+        m = lead and re.compile(r"(?:%s)(?:%s(?:%s))+" % (name, JOINER, name)).match(text, lead.end())
+        group = names_in_run(m.group(), weak) if m else []
+        strong, weak = strong + group, [c for c in weak if c not in group]
     return strong, weak
-
-
-CARD_WORD = r"(?:kart[aęy]\s+(?:usługi\s+|serwisu\s+)?)?"
-
-
-def names_before_dash(text, cards):
-    """The naming runs that open the line (after the delta word) or a `;` part of it and end with
-    a spaced dash: „Zmienione: a i karta b — …; c — …”."""
-    lead = LEAD_OPEN.match(text)
-    name = CARD_WORD + "(?:%s)" % name_pattern(cards)
-    run = re.compile(r"(%s(?:%s%s)*)(?:\s*\([^)]*\))?\s+[—–-]\s" % (name, JOINER, name))
-    starts = [lead.end() if lead else 0] + [m.end() for m in re.finditer(r";\s*", text)]
-    return " ".join(m.group(1) for m in (run.match(text, at) for at in starts) if m)
 
 
 # `id: Dodane…`: an entry of some card even when the card texts are not given.
@@ -367,24 +386,27 @@ def other_entry(text, cards, others):
 
 def own_parts(text, names):
     """{card: its part of a line}: text after a card's name up to the next card's name; names
-    joined by `,`, `i`, `oraz`, `+`, `/` share one part. Text before the first name (a delta
-    word) opens every part. A name counts as a path or `id` followed by `:`/`,`/a joiner."""
+    joined by `,`, `i`, `oraz`, `+`, `/` share one part. A delta word right before a name opens
+    its part, else the word that opens the line does. A name counts as a path (with the names
+    joined to it) or in an entry header."""
     name = name_pattern(names)
-    # A path, a name with `:`, or a run of names ending with `:` or a path.
-    group = re.compile(r"(?:%s)(?:%s(?:%s))*\s*:?" % (name, JOINER, name))
-    spans = [m for m in group.finditer(text) if m.group().endswith(":") or ".md" in m.group()]
+    paths = [(m.start(), m.end(), m.group())
+             for m in re.finditer(r"(?:%s)(?:%s(?:%s))*\s*:?" % (name, JOINER, name), text) if ".md" in m.group()]
+    spans = sorted(paths + [h for h in headers(text, names)
+                            if not any(start <= h[0] < end for start, end, _ in paths)])
     if not spans:
         return {c: text for c in names}
     out = {c: [] for c in names}
-    lead = text[:spans[0].start()]
+    lead = text[:spans[0][0]]
     lead = lead if WORD_ONLY.fullmatch(lead.strip()) else ""
-    for m, nxt in zip(spans, spans[1:] + [None]):
-        part = text[m.end():nxt.start() if nxt else len(text)]
-        here = m.group()
-        for c in names:
-            bare = re.sub(r"\.ai/\S+?\.md", " ", here)
-            if c in here or re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c)), bare):
-                out[c].append(lead + part)
+    end_word = re.compile(r"%s\s*$" % (DELTA_OPEN % ANY_WORD), re.I)
+    for (start, end, run), nxt in zip(spans, spans[1:] + [None]):
+        part = text[end:nxt[0] if nxt else len(text)]
+        own = end_word.search(text[max(0, start - 80):start])
+        if nxt:  # the delta word that opens the next part is not this part's text
+            part = end_word.sub("", part)
+        for c in names_in_run(run, names):
+            out[c].append((own.group() if own else lead) + part)
     if not any(out.values()):
         return {c: text for c in names}
     # A card named only inside another card's part keeps nothing of its own there.
@@ -412,6 +434,11 @@ def delta_entries(delta, cards, others=()):
             word = (ind if m else -1, text)  # a paragraph heads the bullets at its own indent
         opens = re.match(ANY_WORD + r"\b", text, re.I)
         strong, weak = named_in(text, cards, others)
+        if cur and cur_strong and ind > cur_ind:
+            # Below a card's entry only a path or an id before a delta word opens another card's.
+            word_at = ANY_OPEN.search(text)
+            head = text[:word_at.start()] if word_at else ""
+            strong = [c for c in strong if c in cur or c in text or names_in_run(head, [c])]
         under = cur and (ind > cur_ind or opens)
         nested = cur and (ind > cur_ind or (m and opens and not cur_bullet))
         if not strong and not nested and other_entry(text, cards, others):
