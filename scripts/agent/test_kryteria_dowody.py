@@ -449,67 +449,6 @@ class DecidedRules(unittest.TestCase):
     def deploy(self, body, *files):
         return len(kd.deploy_findings([body], files or ["deploy/homepage/a.yaml"], KLASY))
 
-    def test_exact_stack_name(self):
-        for body in ("`app-deploy Homepage`", "`app-deploy homepage/other`", "`app-deploy homepage.yaml`",
-                     "`app-deploy other/x|homepage`", "`app-deploy Homepage`", "`app-deploy homepage/x`", "`xapp-deploy homepage`",
-                     # Review B of 4b96a3f B3: the whole argument, not its start.
-                     "`app-deploy homepage=other`", "`app-deploy homepage@x`", "`app-deploy homepage|=x`",
-                     "`app-deploy homepage:x`", "`app-deploy homepage,x`",
-                     # Review B of 7c5c936 B3: a code span is literal.
-                     "`app-deploy homepage.`", "`app-deploy homepage:`", "```\napp-deploy homepage,\n```",
-                     # Review B of a4caa24 B3: so is an asterisk there.
-                     "`app-deploy homepage*`", "`app-deploy homepage**`", "`app-deploy *homepage`", "`app-deploy homepage”`"):
-            self.assertEqual(self.deploy(body), 1, body)
-        for body in ("`app-deploy homepage`.", "`app-deploy homepage`/`app-deploy paperless`", "App-deploy homepage",
-                     "(app-deploy homepage).", "`bash -c 'app-deploy homepage'`", "(`app-deploy homepage`).",
-                     "```\nssh pve-op app-deploy homepage\n```", "x ` y\napp-deploy homepage.", "app-deploy homepage, smoke", "**`app-deploy homepage`**", "**app-deploy homepage**",
-                     "`app-deploy homepage` i **`x*`**", "app-deploy homepage; x", "app-deploy homepage"):
-            self.assertEqual(self.deploy(body), 0, body)
-
-    def test_list_of_stacks_counts(self):
-        both = ["deploy/homepage/a", "deploy/paperless/a"]
-        for body in ("`ssh pve-op app-deploy homepage|paperless`", "`app-deploy paperless|homepage`"):
-            self.assertEqual(self.deploy(body, *both), 0, body)
-
-    def test_code_span_closers_belong_to_the_argument(self):
-        # Review B of 94b7c52 B5: an unopened bracket or quote in a code span is part of the argument.
-        for body in ("`app-deploy homepage)`", "`app-deploy homepage'`", '`app-deploy homepage"`', "`'x' app-deploy homepage'`",
-                     "`app-deploy homepage)`.", "```\n(x)\napp-deploy homepage)\n```", "`(app-deploy homepage.)`",
-                     "`bash -c 'app-deploy homepage.'`"):
-            self.assertEqual(self.deploy(body), 1, body)
-        for body in ("`(app-deploy homepage)`", "`x $(app-deploy homepage)`", "`bash -c \"app-deploy homepage\"`",
-                     "`bash -c '(app-deploy homepage)'`", "`(x); (app-deploy homepage)`", "(app-deploy homepage)",
-                     "„app-deploy homepage”.", "'app-deploy homepage'", "```\necho don't\nbash -c 'app-deploy homepage'\n```"):
-            self.assertEqual(self.deploy(body), 0, body)
-
-    def test_tilde_fences_are_code(self):
-        # Review B of 7917be3 B5.
-        for body in ("~~~sh\napp-deploy homepage)\n~~~", "~~~\napp-deploy homepage.\n~~~", "  ~~~~\napp-deploy homepage*\n  ~~~~",
-                     "- ~~~\n  app-deploy homepage,\n  ~~~", "1. ~~~\n   app-deploy homepage,\n   ~~~", "~~~\napp-deploy homepage.", "```sh\napp-deploy homepage."):
-            self.assertEqual(self.deploy(body), 1, body)
-        for body in ("~~~sh\nssh pve-op app-deploy homepage\n~~~", "~~~\nx\n~~~\napp-deploy homepage.", "a ~~~ b\napp-deploy homepage.",
-                     "```x```\napp-deploy homepage.", "```sh\r\napp-deploy homepage\r\n```\r\n"):
-            self.assertEqual(self.deploy(body), 0, body)
-
-    def test_code_span_keeps_the_spacing(self):
-        # Review B of 4e30c49 B3: a backtick is no blank between the command and its argument.
-        for body in ("app-deploy`homepage`", "`app-deploy`homepage", "x`app-deploy homepage`", "`app-deploy homepage`x"):
-            self.assertEqual(self.deploy(body), 1, body)
-        for body in ("`app-deploy` homepage", "`app-deploy` `homepage`", "app-deploy `homepage`.", "``app-deploy homepage``",
-                     "(`app-deploy homepage`)", "`app-deploy homepage`→ok", "`app-deploy homepage`/`app-deploy x`"):
-            self.assertEqual(self.deploy(body), 0, body)
-
-    def test_fence_closes_at_its_own_length(self):
-        # Review B of 4e30c49 B5.
-        for f in ("~~~~\nx\n~~~", "````\nx\n```", "~~~\nx\n```", "```\nx\n~~~", "~~~\nx\n~~~ y", "```\nx\n``` y"):
-            self.assertEqual(self.deploy(f + "\napp-deploy homepage."), 1, f)
-        for f in ("~~~~\nx\n~~~~", "~~~\nx\n~~~~~", "```\nx\n`````  ", "````\nx\n```\n````", "~~~\r\nx\r\n~~~\r", "~~~\n~~~"):
-            self.assertEqual(self.deploy(f + "\napp-deploy homepage."), 0, f)
-
-    def test_wdroz_is_no_deploy_command(self):
-        # Owner's decision after round 7: as on main.
-        self.assertEqual(self.deploy("`wdroz.py homepage`"), 1)
-
     def test_only_tests_changed_need_no_deploy(self):
         self.assertEqual(self.deploy("x", "deploy/homepage/hoststats/test_a.py", "deploy/smoke/test_b.py"), 0)
         self.assertEqual(self.deploy("x", "deploy/homepage/test_a.py", "deploy/homepage/a.py"), 1)

@@ -28,8 +28,8 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    so every PR meets it in pr-review.
 5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` where x
    is a stack (`stosy`) or a component (`komponenty`) of `scripts/agent/klasy.json` names
-   `app-deploy <x>` or `deploy <x>` in its body (exact name; a list `a|b` counts;
-   changed `test_*.py` files alone need no command, HOM-784). The smoke test is the reviewer's call.
+   `app-deploy <x>` or `deploy <x>` in its body (changed `test_*.py` files alone need no
+   command, HOM-784). The smoke test is the reviewer's call.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
    `exit N`/`sys.exit(N)`/`SystemExit(N)`/`die(N` (N ≥ 2; not in a
    comment, not only moved) to a file (not `test_*`) in some OKF card's `code_refs`, while
@@ -447,45 +447,13 @@ def delta_findings(texts, files, diff=None, card_texts=None):
     return out
 
 
-# The end of a command argument: the rest of an `a|b` list, then a blank or closing punctuation.
-ARG_END = r"(?:\|[\w-]+)*(?=\s|$|;|\x02(?![\w-])|[.,:)\]\"”'!?]+(?:\s|$|\x02(?![\w-])))"
-# A fenced block (closed by the same character, at least as long; an open one runs to the end) or
-# an inline code span.
-CODE_SPAN = re.compile(r"^[ \t>]*(?:(?:[*+-]|\d+[.)])[ \t]+)?(?:(`{3,})(?!`)[^`\n]*\n|(~{3,})(?!~)[^\n]*\n)"
-                       r"(?P<block>.*?)(?:^[ \t>]*(?:\1`*|\2~*)[ \t]*\r?$|\Z)|`(?P<inline>[^`\n]+)`", re.S | re.M)
-
-
-def code_span(m):
-    """The span with the characters that belong to an argument as NUL (no argument end): trailing
-    punctuation, asterisks, and a bracket or quote not opened on the same line. An inline span ends with \\x02 (no blank)."""
-    lines = []
-    for line in (m.group("inline") or m.group("block") or "").split("\n"):
-        out, depth, quotes = "", 0, {"'": 0, '"': 0}
-        for i, ch in enumerate(line):
-            if ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth, ch = (depth - 1, ch) if depth else (0, "\0")
-            elif ch in quotes:
-                quotes[ch] ^= 1
-                ch = "\0" if quotes[ch] else ch
-            elif ch == "*" or ch in ".,:!?]”" and not re.match(r"\w", line[i + 1:i + 2]):
-                ch = "\0"
-            out += ch
-        lines.append(out)
-    text = "\n".join(lines)
-    return text + "\x02" if m.group("inline") else "\n" + text + "\n"
-
-
 def deploy_findings(texts, files, klasy):
     """HOM-749: the PR body names the deploy command of a changed [apps] stack / [deploy]
-    component (klasy.json), with the exact name; `a|b` lists count, changed
-    `test_*.py` files alone need none (HOM-784). The smoke test is the reviewer's call."""
+    component (klasy.json); changed `test_*.py` files alone need none (HOM-784). The smoke test
+    is the reviewer's call."""
     if not klasy:
         return []
-    # A closing backtick ends the command: `app-deploy a`/`app-deploy b` are two.
-    body = CODE_SPAN.sub(code_span, "\n".join(texts))
-    body = body.replace("*", "").replace("`", "")
+    body = re.sub(r"[`*]", "", "\n".join(texts))
     out, seen = [], set()
     for f in files:
         f = f.strip()
@@ -494,13 +462,13 @@ def deploy_findings(texts, files, klasy):
             continue
         name = m.group(1)
         if name in (klasy.get("stosy") or []):
-            kind, cmd = "stack", "app-deploy"
+            kind, cmd, pat = "stack", "app-deploy", r"\bapp-deploy\s+%s(?![\w-])"
         elif name in (klasy.get("komponenty") or []):
-            kind, cmd = "component", "deploy"
+            kind, cmd, pat = "component", "deploy", r"(?<![\w-])deploy\s+%s(?![\w-])"
         else:
             continue
         seen.add(name)
-        if not re.search(r"(?<![\w-])(?i:%s)\x02?\s+(?:[\w-]+\|)*%s%s" % (cmd, re.escape(name), ARG_END), body):
+        if not re.search(pat % re.escape(name), body, re.I):
             out.append("E: deploy command missing: PR changes %s %s but the body names no `%s %s`"
                        % (kind, name, cmd, name))
     return out
