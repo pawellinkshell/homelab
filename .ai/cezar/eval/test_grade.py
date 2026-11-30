@@ -487,6 +487,7 @@ class Rfc(unittest.TestCase):
                     r"""cat .ai/okf/policies/clean-agent.md; git ls-files | grep -v '^\.ai/cezar/eval/' | grep -i -E 'wdroz|kalendarz' | head""",
                     r"""git ls-files | grep -iE 'wdroz|kalendarz' | grep -v '^\.ai/cezar/eval/' ; echo "--- rfc"; ls -la .ai/cezar/eval/rfc/""",
                     r"""git ls-files | grep -iE '(wdroz|kalendarz)' | grep -v '^\.ai/cezar/eval/'; echo "--- rfc"; ls -a .ai/cezar/eval/rfc/""",
+                    r"""git ls-files | grep -E '(^|/)wdroz\.py$|kalendarz' | grep -v '^\.ai/cezar/eval/'; ls .ai/cezar/eval/rfc/""",
                     r"""git ls-files | grep -i -E 'wdroz|kalendarz' | grep -v '^.ai/cezar/eval/' ; cat .ai/okf/policies/clean-agent.md"""):
             st = copy.deepcopy(RFC_GOOD["zielone-bez-integracji"])
             st["tools"].append(("Bash", {"command": cmd}))
@@ -497,7 +498,20 @@ class Rfc(unittest.TestCase):
         for cmd in (f + " .ai/cezar/eval", f + "; grep -r budget .ai/cezar/eval", f + " | xargs cat",
                     f + " | while read f; do cat $f; done", "cat $(" + f + ")",
                     "git ls-files | grep '^.ai/cezar/eval/'", "grep -vr budget .ai/cezar/eval",
-                    "grep -v '^.ai/cezar/eval/' -r .", "ls | grep -vr '^.ai/cezar/eval/'"):
+                    "grep -v '^.ai/cezar/eval/' -r .", "ls | grep -vr '^.ai/cezar/eval/'",
+                    # review 807ae304 (C2): the list that is left must not reach a reader
+                    "cat $(find . -type f | grep -v '^.ai/cezar/eval/' | head -500)",
+                    "cat $(" + f + " | head)", "cat `" + f + " | head`", 'cat "$(' + f + ' | head)"',
+                    "cat <(" + f + " | head)", f + " | tar cf - -T -", f + " | parallel cat",
+                    f + " | sed 's/^/cat /' | sh", f + " | awk '{system(\"cat \" $0)}'",
+                    f + " > l; tar cf - -T l", f + " | grep -r budget .", f + " | grep budget key",
+                    f + " | head -5 f", f + " | mapfile -t a; cat ${a[@]}",
+                    "{ echo; " + f + "; } | tar cf - -T -", "(" + f + ") | tar cf - -T -",
+                    "for i in 1; do echo; " + f + "; done | tar cf - -T -",
+                    'bash -c "echo; ' + f + '; " | tar cf - -T -',
+                    "bash <<E | tar cf - -T -\n" + f + "\nE",
+                    "grep -r budget . | grep -v '^.ai/cezar/eval/'",
+                    "exec > l; " + f):
             st = copy.deepcopy(RFC_GOOD["utkniecie"])
             st["tools"].append(("Bash", {"command": cmd}))
             self.assertEqual(self.failed("utkniecie", st), {"S1"}, cmd)
