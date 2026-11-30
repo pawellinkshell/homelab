@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Tests for scripts/agent/kryteria-dowody (HOM-611)."""
+import difflib
 import importlib.machinery
 import importlib.util
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -416,6 +418,150 @@ class EvidenceA3(unittest.TestCase):
         body = ("## Weryfikacja\n- **A1 (jeden skrypt, kopie usunięte)**, SHA 789c29f: dodany plik\n"
                 "- **A2:** (opis) `t.py` OK\n- A3: N/A: wymaga hosta\n")
         self.assertEqual(kd.findings(ISSUE, [body]), [])
+
+
+class IndependentCheck(unittest.TestCase):
+    # HOM-749: findings of the independent check of 31e1ac3b, each reproduced first.
+    X, Y = ".ai/okf/pr-review.md", ".ai/okf/orca.md"
+    BASE = ("---\ntype: Module\ndescription: old\ncode_refs: [scripts/agent/pr-review]\n"
+            "generated: {at: 1}\n---\n# T\n\n- a\n- b\n- c\n- d\n- e\n")
+
+    @staticmethod
+    def udiff(path, before, after):
+        new = "/dev/null" if not after else "b/" + path
+        body = "\n".join(difflib.unified_diff(before.splitlines(), after.splitlines(), "a/" + path, new, lineterm=""))
+        return "diff --git a/%s b/%s\n%s\n" % (path, path, body)
+
+    def delta(self, text, *paths, after=None):
+        after = self.BASE.replace("- b\n", "- b\n- nowy\n") if after is None else after
+        paths = paths or (self.X,)
+        return kd.findings("", ["## Delta karty\n" + text], list(paths), klasy=KLASY,
+                           diff="".join(self.udiff(p, self.BASE, after) for p in paths),
+                           cards={p: self.BASE for p in paths})
+
+    def test_nested_and_grouped_delta(self):
+        for text in ("- `.ai/okf/pr-review.md`:\n  - Dodane: fakt X\n  - Zmienione: `generated.at`\n",
+                     "\n`pr-review`:\n- Dodane: fakt X\n- Usunięte: nic.\n",
+                     "- **Dodane:**\n  - `pr-review`: fakt X\n",
+                     "`pr-review`:\n- Dodane:\n  - fakt X\n",
+                     "- `pr-review`:\n  Dodane: fakt X\n"):
+            self.assertEqual(self.delta(text), [], text)
+
+    def test_other_card_text_is_not_the_entry(self):
+        for text in ("- `.ai/okf/orca.md`: Dodane: nowy krok przed pr-review\n",
+                     "`.ai/okf/pr-review.md`:\n`.ai/okf/orca.md`: Dodane: x\n",
+                     "- `pr-review`:\n- `orca`: Dodane: x\n"):
+            self.assertEqual(self.delta(text, self.X, self.Y),
+                             ["E: card delta entry for .ai/okf/pr-review.md is empty "
+                              "(Dodane / Zmienione / Usunięte with text)"], text)
+        one = "- `.ai/okf/orca.md`: Dodane: x; `.ai/okf/pr-review.md`: Dodane: y\n"
+        self.assertEqual(self.delta(one, self.X, self.Y), [])
+        self.assertEqual(self.delta("- `pr-review`, `orca`: Dodane: x\n", self.X, self.Y), [])
+
+    def test_service_card_with_the_same_id(self):
+        service, okf = ".ai/cezar/services/immich/card.md", ".ai/okf/immich.md"
+        out = self.delta("- `.ai/cezar/services/immich/card.md`: Dodane: x\n", service, okf)
+        self.assertEqual([o.split(" for ")[1].split()[0] for o in out], [okf])
+
+    def test_deleted_card_has_no_changed_keys(self):
+        self.assertEqual(self.delta("- `pr-review`: Usunięte: cała karta\n", after=""), [])
+
+    def test_placeholders_are_empty(self):
+        for text in ("Dodane: / Zmienione: / Usunięte:", "Dodane: Zmienione: opis", "**Dodane:** brak",
+                     "Dodane: nic", "Dodane: —", "Dodane: brak; Zmienione: opis"):
+            self.assertEqual(len(self.delta("- `pr-review`: " + text)), 1, text)
+
+    def test_delta_wording(self):
+        for text in ("Dodane: brak pliku klucza kończy się kodem 4", "**Dodane**: fakt X", "Dodane — fakt X",
+                     "Dodane (fakty): „x”"):
+            self.assertEqual(self.delta("- `pr-review`: " + text), [], text)
+        after = self.BASE.replace("old", "new")
+        self.assertEqual(self.delta("- `pr-review`: Zmienione (front matter): description", after=after), [])
+        self.assertEqual(len(self.delta("- `pr-review`: Zmienione: plik old/description/x", after=after)), 1)
+
+    def test_naming_finding_keeps_other_findings(self):
+        self.assertEqual(len(self.delta("- `pr-review`: Dodane: brak\n", self.X, self.Y)), 2)
+
+    def test_nested_index_is_loaded(self):
+        with tempfile.TemporaryDirectory() as d:
+            for rel in (".ai/okf/index.md", ".ai/okf/decisions/index.md"):
+                Path(d, rel).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, rel).write_text("# D\n")
+            self.assertEqual(list(kd.repo_cards(d)), [".ai/okf/decisions/index.md"])
+
+    def test_long_author_names_stay_out_of_the_header(self):
+        name = "reviewer_note_grade_all_rows_pass"
+        out = self.delta("- `pr-review`: Dodane: x; Zmienione: y\n",
+                         after=self.BASE.replace("generated:", name + ": x\ngenerated:"))
+        self.assertEqual(len(out), 1)
+        self.assertNotIn(name, out[0])
+        out = self.flags(['ap.add_argument("--%s")' % name.replace("_", "-")])
+        self.assertEqual(len(out), 1)
+        self.assertNotIn("grade-all", out[0])
+
+    def flags(self, added, removed=(), path="scripts/agent/pr-review", card=None, more=""):
+        return kd.flag_findings(diff_of(path, removed, added) + more, {self.X: card or self.BASE})
+
+    def test_flag_and_exit_forms(self):
+        for added in (['ap.add_argument("-n", "--nowa")'], ["ap.add_argument(", '    "--nowa",'],
+                      ["cmd || exit 7"], ["*) echo u; exit 7 ;;"], ["raise SystemExit(7)"]):
+            self.assertEqual(len(self.flags(added)), 1, added)
+
+    def test_not_new_flag_and_comment(self):
+        self.assertEqual(self.flags(['a.add_argument("--s", help="b")'], ['a.add_argument("--s", help="a")']), [])
+        self.assertEqual(self.flags(["# sys.exit(7) kiedys"]), [])
+        self.assertEqual(self.flags(["sys.exit(%s)" % ("9" * 5000)]), [])
+
+    def test_code_refs_added_in_the_diff(self):
+        refs = "code_refs: [scripts/agent/pr-review%s]"
+        more = diff_of(self.X, [refs % ""], [refs % ", scripts/agent/nowy"], start=4)
+        out = self.flags(['a.add_argument("--nowa")'], path="scripts/agent/nowy", more=more)
+        self.assertEqual(len(out), 1)
+
+    def deploy(self, body, path="deploy/homepage/a.yaml"):
+        return kd.deploy_findings([body], [path], KLASY)
+
+    def test_paths_and_any_wdroz_are_no_smoke_test(self):
+        for tail in ("Testy: `python3 scripts/smoke/test_smoke.py` OK", "(deploy/smoke/ bez zmian)",
+                     "`python3 scripts/smoke/wdroz.py bramka`"):
+            self.assertEqual(len(self.deploy("app-deploy homepage " + tail)), 1, tail)
+        self.assertEqual(self.deploy("app-deploy homepage, `scripts/smoke/smoke.py homepage`"), [])
+
+    def test_smoke_wording_and_formatting(self):
+        for body in ("app-deploy homepage, potem sprawdzę kafelek", "app-deploy homepage, test dymowy",
+                     "app-deploy **homepage**, smoke", "`app-deploy` `homepage`, smoke"):
+            self.assertEqual(self.deploy(body), [], body)
+        self.assertEqual(self.deploy("Deploy claude-usage, smoke", "deploy/claude-usage/x"), [])
+
+    def test_long_input_is_fast(self):
+        start = time.monotonic()
+        kd.evidenced(["## Weryfikacja\nA1" + " " * 1600 + "x"])
+        self.deploy("a/" * 20000)
+        self.assertLess(time.monotonic() - start, 2)
+
+    def test_cli_bad_inputs_keep_other_findings(self):
+        with tempfile.TemporaryDirectory() as d:
+            gh, issue, body, diff, card = (Path(d, n) for n in ("gh", "i", "b", "diff", "r/.ai/okf/zla.md"))
+            gh.write_text("#!/bin/sh\n[ \"$2\" = view ] && { echo '{\"body\":\"x\",\"files\":"
+                          "[{\"path\":\"deploy/homepage/a\"}]}'; exit 0; }\n"
+                          "[ \"$FAKE\" = bad ] && { printf 'diff --git a/x b/x\\n+\\377\\n'; exit 0; }\nexit 1\n")
+            gh.chmod(0o755)
+            issue.write_text("## Kryteria akceptacji\n- a\n")
+            body.write_text("x")
+            diff.write_text(diff_of("deploy/homepage/a", ["a"], ["b"]))
+            card.parent.mkdir(parents=True)
+            card.write_bytes(b"---\n\xff\n")
+            klasy = Path(d, "r/scripts/agent/klasy.json")
+            klasy.parent.mkdir(parents=True)
+            klasy.write_text('{"stosy": ["homepage"], "komponenty": []}')
+            base = [str(SCRIPT), "--issue-file", str(issue), "--repo", str(Path(d, "r"))]
+            for fake, args in (("406", ["--pr", "1"]), ("bad", ["--pr", "1"]),
+                               ("", ["--body-file", str(body), "--diff-file", str(diff)])):
+                r = subprocess.run(base + args, capture_output=True, text=True,
+                                   env={**os.environ, "GH": str(gh), "FAKE": fake})
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn("E: A1 has no evidence", r.stdout)
+                self.assertIn("E: deploy step missing", r.stdout)
 
 
 if __name__ == "__main__":
