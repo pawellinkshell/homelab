@@ -68,8 +68,11 @@ KNOWN = (CRITERIA, QUESTIONS, EVIDENCE, DELTA, "poza zakresem", "zmiany", "otwar
 BULLET = re.compile(r"^( ?)(?:[*+-]|\d+[.)])\s+(.*)$")
 MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
 # HOM-749 A3: also `**A1 (note)**, SHA …` (PR #684): an optional note in brackets and a comma.
-EVID_LINE = re.compile(r"^\s*(?:[*+-]|\d+[.)])?\s*\**\s*(A\d+(?:\s*(?:,|i)\s*A\d+)*)(?:\s*\([^)]*\))?"
-                       r"(?:\s*\*+)?\s*[:.,)–—-]\s*(.*)$")
+# HOM-784: `**A1** (note), …` and brackets inside the note. Every `\s*` and `\*+` is followed by a
+# character it cannot match, so a long run of blanks or stars stays linear.
+NOTE = r"\((?:(?:[^()]|\([^()]*\))*\)|[^)]*\))"
+EVID_LINE = re.compile(r"^\s*(?:(?:[*+-]|\d+[.)])\s*)?(?:\*+\s*)?(A\d+(?:\s*(?:,|i)\s*A\d+)*)"
+                       r"(?:\s*\*+)?(?:\s*%s(?:\s*\*+)?)?\s*[:.,)–—-]\s*(.*)$" % NOTE)
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
 CODE = re.compile(r"`[^`\s][^`]*`")
 # HOM-682 test-first evidence: `test <name> czerwony @<sha1> → zielony @<sha2>`. After `@` an
