@@ -304,7 +304,7 @@ def name_pattern(cards):
 def named_in(text, cards):
     """(strong, weak): cards a delta line is about. A full path or `id:` always names; a bare id
     names in the head of the line (before the delta word) or joined to such a name („a i b”).
-    Weak: an id anywhere; none when the line is an entry of a card outside `cards`."""
+    Weak: an id anywhere."""
     masked = re.sub(r"\.ai/\S+?\.md", " ", text)
     word = ANY_OPEN.search(masked)
     head = masked[:word.start()] if word else masked if masked.endswith(":") else ""
@@ -324,9 +324,21 @@ def named_in(text, cards):
             if any(c in strong for c in group):
                 strong += [c for c in group if c in weak]
                 weak = [c for c in weak if c not in group]
-    if not strong and re.match(r"\.ai/\S+?\.md\s*[:,(—–-]", text):
-        weak = []
     return strong, weak
+
+
+# A line that opens an entry: a path, `id: Dodane…` or `id` as a heading (id checked by the caller).
+ENTRY_PATH = re.compile(r"\.ai/\S+?\.md\s*(?:$|[:,(—–-])")
+ENTRY_WORD = re.compile(r"(?:[\w.-]+/)*[\w-]+(?:\.md)?\s*:\s*%s" % (DELTA_OPEN % ANY_WORD), re.I)
+ENTRY_ID = re.compile(r"(?:(?:kart[ay]|w)\s+)?(?:[\w.-]+/)*([\w-]+)(?:\.md)?\s*(?:$|[:,(—–]|%s)"
+                      % (DELTA_OPEN % ANY_WORD), re.I)
+
+
+def other_entry(text, others):
+    """True when a line naming no changed card opens the entry of another card (`others`: ids)."""
+    m = ENTRY_ID.match(text)
+    return bool(ENTRY_PATH.match(text) or (m and m.group(1) in others)
+                or (ENTRY_WORD.match(text) and not re.match(ANY_WORD, text, re.I)))
 
 
 def own_parts(text, names):
@@ -355,10 +367,11 @@ def own_parts(text, names):
     return {c: " ".join(v) for c, v in out.items()}
 
 
-def delta_entries(delta, cards):
+def delta_entries(delta, cards, others=()):
     """{card: text of its delta lines} of the named cards: the lines naming it and the lines under them (nested
     bullets, „Dodane:” bullets of a group); a card nested under a bare „Dodane:” gets that word.
-    An id mentioned in the text of another card's entry does not name its card (HOM-784)."""
+    An id mentioned in the text of another card's entry (also of an unchanged card, ids in
+    `others`) does not name its card (HOM-784)."""
     out = {}
     cur, cur_ind, cur_bullet, cur_strong = [], 0, False, False
     word = None  # word = (indent, text) of a bare delta word above
@@ -376,7 +389,10 @@ def delta_entries(delta, cards):
         opens = re.match(ANY_WORD + r"\b", text, re.I)
         strong, weak = named_in(text, cards)
         under = cur and (ind > cur_ind or opens)
-        inside = cur_strong and cur and (ind > cur_ind or (m and opens and not cur_bullet)
+        if not strong and not (cur and ind > cur_ind) and other_entry(text, others):
+            cur, cur_ind, cur_bullet, cur_strong = [], ind, bool(m), True
+            continue
+        inside = cur_strong and (ind > cur_ind or (m and opens and not cur_bullet)
                                          or not (m or opens))
         names = strong or ([] if inside else weak)
         part = text
@@ -391,8 +407,8 @@ def delta_entries(delta, cards):
                 cur = cur + [c for c in names if c not in cur]
         elif names:
             cur, cur_ind, cur_bullet, cur_strong = names, ind, bool(m), bool(strong)
-        elif m:
-            cur = []
+        elif m and not inside:
+            cur, cur_strong = [], False
         else:  # a continuation line of the item above
             for c in cur:
                 out[c].append(part)
@@ -433,7 +449,8 @@ def delta_findings(texts, files, diff=None, card_texts=None):
         return ["E: card delta missing: PR changes %s but has no section „Delta karty” "
                 "(Dodane / Zmienione / Usunięte)" % ", ".join(cards)]
     out, named = [], []
-    entries = delta_entries(delta, cards)
+    others = {card_id(c) for c in card_texts or ()} - {card_id(c) for c in cards}
+    entries = delta_entries(delta, cards, others)
     low = delta.lower()
     if not any(w in low for w in DELTA_WORDS):
         out.append("E: card delta has none of „Dodane”, „Zmienione”, „Usunięte”")
@@ -458,6 +475,10 @@ def delta_findings(texts, files, diff=None, card_texts=None):
     return out
 
 
+# The end of a command argument: the rest of an `a|b` list, then a blank or closing punctuation.
+ARG_END = r"(?:\|[\w-]+)*(?=\s|$|;|[.,:)\]\"”'!?]+(?:\s|$))"
+
+
 def deploy_findings(texts, files, klasy):
     """HOM-749: the PR body names the deploy command of a changed [apps] stack / [deploy]
     component (klasy.json), with the exact name; `wdroz.py <name>` and `a|b` lists count, changed
@@ -480,8 +501,8 @@ def deploy_findings(texts, files, klasy):
         else:
             continue
         seen.add(name)
-        if not re.search(r"(?<![\w-])(?:(?i:%s)|wdroz\.py)\s+(?:[\w-]+\|)*%s(?![\w/-]|\.\w)"
-                         % (cmd, re.escape(name)), body):
+        if not re.search(r"(?<![\w-])(?:(?i:%s)|wdroz\.py)\s+(?:[\w-]+\|)*%s%s"
+                         % (cmd, re.escape(name), ARG_END), body):
             out.append("E: deploy command missing: PR changes %s %s but the body names no `%s %s`"
                        % (kind, name, cmd, name))
     return out

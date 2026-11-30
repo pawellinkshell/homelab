@@ -462,6 +462,11 @@ class DecidedRules(unittest.TestCase):
                      "- `orca`: Dodane: x\n- Dodane: fakt w pr-review\n", "- Dodane: orca woła pr-review\n"):
             self.assertEqual(kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known), [], text)
 
+    def test_nested_line_with_a_colon_stays_in_its_entry(self):
+        for line in ("Fakty: Dodane: x", "orca: Dodane: x"):
+            out = kd.delta_entries("- `pr-review`:\n  - %s\n" % line, [self.X], {"orca"})
+            self.assertIn("Dodane: x", out[self.X])
+
     def test_real_names_still_count(self):
         for text in ("- `pr-review` i `orca`: Dodane: x\n", "- Dodane: fakt w pr-review\n- Zmienione: opis w orca\n",
                      "- Zmienione: `.ai/okf/pr-review.md` i orca\n", "Dodane:\n- pr-review\n- orca\n",
