@@ -462,6 +462,31 @@ class DecidedRules(unittest.TestCase):
         self.assertEqual(self.deploy("`wdroz.py smoke`", "deploy/smoke/x"), 0)
         self.assertEqual(self.deploy("`wdroz.py` homepage-x", "deploy/smoke/x"), 1)
 
+    def test_code_span_closers_belong_to_the_argument(self):
+        # Review B of 94b7c52 B5: an unopened bracket or quote in a code span is part of the argument.
+        for body in ("`app-deploy homepage)`", "`app-deploy homepage'`", '`app-deploy homepage"`', "`'x' app-deploy homepage'`",
+                     "`app-deploy homepage)`.", "```\n(x)\napp-deploy homepage)\n```", "`(app-deploy homepage.)`",
+                     "`bash -c 'app-deploy homepage.'`", "`wdroz.py homepage)`"):
+            self.assertEqual(self.deploy(body), 1, body)
+        for body in ("`(app-deploy homepage)`", "`x $(app-deploy homepage)`", "`bash -c \"app-deploy homepage\"`",
+                     "`bash -c '(app-deploy homepage)'`", "`(x); (app-deploy homepage)`", "(app-deploy homepage)",
+                     "„app-deploy homepage”.", "'app-deploy homepage'", "```\necho don't\nbash -c 'app-deploy homepage'\n```"):
+            self.assertEqual(self.deploy(body), 0, body)
+
+    def test_wdroz_takes_exactly_one_argument(self):
+        # Review B of 94b7c52 B3: wdroz.py rejects a second argument.
+        for body in ("`wdroz.py homepage extra`", "wdroz.py homepage extra", "```\nwdroz.py homepage extra\n```",
+                     "`wdroz.py homepage --x`", "`wdroz.py homepage paperless`", "`wdroz.py homepage|paperless`",
+                     "`wdroz.py homepage > log extra`", "`wdroz.py homepage — x`", "`wdroz.py homepage 'x'`",
+                     "`wdroz.py`\nhomepage", "`wdroz.py homepage \\\n`"):
+            self.assertEqual(self.deploy(body), 1, body)
+        for body in ("`wdroz.py homepage` po scaleniu", "wdroz.py homepage", "wdroz.py homepage, smoke", "wdroz.py homepage.",
+                     "wdroz.py homepage; x", "`wdroz.py homepage && x`", "`wdroz.py homepage 2>&1 | tail -5`",
+                     "`wdroz.py homepage > log`", "`wdroz.py homepage # x`", "wdroz.py homepage → PASS", "wdroz.py homepage (PASS)",
+                     "```\nwdroz.py homepage\nx\n```", "`bash -c 'wdroz.py homepage'` x", "**wdroz.py homepage**",
+                     "- `python3 scripts/smoke/wdroz.py homepage`: PASS"):
+            self.assertEqual(self.deploy(body), 0, body)
+
     def test_only_tests_changed_need_no_deploy(self):
         self.assertEqual(self.deploy("x", "deploy/homepage/hoststats/test_a.py", "deploy/smoke/test_b.py"), 0)
         self.assertEqual(self.deploy("x", "deploy/homepage/test_a.py", "deploy/homepage/a.py"), 1)
