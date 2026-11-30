@@ -2,7 +2,11 @@
 """Owner/handoff session cost per request (HOM-347).
 Usage: python3 -I session-cost [ISO UTC lower bound, e.g. 2026-11-17T15:00 = 15:00 UTC; default last 7 days]"""
 import json, glob, os, sys, time, statistics as st, collections
-P ={'opus': (4, 20, 5, 8, .2), 'fable': (8, 40, 10, 16, .2), 'sonnet': (2, 10, 2.5, 4, .1), 'haiku': (1, 5, 1.25, 2, .05)}
+P ={'opus': (4, 20, 5, 8, .2), 'fable': (8, 40, 10, 16, .2), 'sonnet': (2, 10, 2.5, 4, .1), 'haiku-5-5': (.1, .5, .125, .2, .01),
+    'haiku': (1, 5, 1.25, 2, .05)}  # first match wins: 'haiku' is the older versions only
+# Prompt over LONG_PROMPT tokens: the whole request at P_LONG. Same prices as task-cost (test_price_tables_agree).
+LONG_PROMPT = 100_000
+P_LONG = {'haiku-5-5': (.5, 2.5, .625, 1, .05)}
 cut = time.time() - 7 * 86400
 since = sys.argv[1] if len(sys.argv) > 1 else time.strftime('%Y-%m-%dT%H:%M', time.gmtime(cut))
 res = collections.defaultdict(list)
@@ -47,11 +51,11 @@ for f in glob.glob(os.path.expanduser('~/.claude/projects/*/*.jsonl')):
             fam = next((x for x in P if x in mod), None)
             if not fam:
                 continue
-            p = P[fam]
+            ctx = u.get('input_tokens', 0) + u.get('cache_read_input_tokens', 0) + u.get('cache_creation_input_tokens', 0)
+            p = P_LONG.get(fam, P[fam]) if ctx > LONG_PROMPT else P[fam]
             cc = u.get('cache_creation') or {}
             w1 = cc.get('ephemeral_1h_input_tokens', 0); w5 = cc.get('ephemeral_5m_input_tokens', u.get('cache_creation_input_tokens', 0) - w1)
             cost = (u.get('input_tokens', 0) * p[0] + u.get('output_tokens', 0) * p[1] + w5 * p[2] + w1 * p[3] + u.get('cache_read_input_tokens', 0) * p[4]) / 1e6
-            ctx = u.get('input_tokens', 0) + u.get('cache_read_input_tokens', 0) + u.get('cache_creation_input_tokens', 0)
             calls.append((cost, u.get('output_tokens', 0), ctx))
     if calls and cls:
         res[cls].append((len(calls), sum(c[0] for c in calls), sum(c[1] for c in calls), [c[2] for c in calls], user_prompts))

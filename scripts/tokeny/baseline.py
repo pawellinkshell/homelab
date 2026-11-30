@@ -28,13 +28,17 @@ import re
 import sys
 
 # USD per million tokens: input, output, cache write 5 min, cache write 1 h, cache read
-# (same table as deploy/claude-usage/task-cost).
+# (same table as deploy/claude-usage/task-cost; its test_price_tables_agree compares them).
 PRICES = {
     "claude-opus-5-5": (4, 20, 5, 8, 0.2),
     "claude-fable-5-2": (8, 40, 10, 16, 0.2),
     "claude-sonnet-5-5": (2, 10, 2.5, 4, 0.1),
-    "claude-haiku-5-5": (1, 5, 1.25, 2, 0.05),
+    "claude-haiku-5-5": (0.1, 0.5, 0.125, 0.2, 0.01),
 }
+# Haiku 5.5: a request whose prompt (input, cache read and cache write) is over LONG_PROMPT
+# tokens pays PRICES_LONG for all its tokens, output too.
+LONG_PROMPT = 100_000
+PRICES_LONG = {"claude-haiku-5-5": (0.5, 2.5, 0.625, 1, 0.05)}
 FIELDS = ("source", "run_id", "workflow", "model", "models", "status", "end", "success",
           "started", "agent_steps", "steps_with_usage", "retries", "turns", "requests",
           "tool_calls", "input", "cache_read", "cache_write", "output", "thinking",
@@ -195,6 +199,9 @@ def usd(model, u):
     p = PRICES.get(model)
     if p is None:
         return 0.0
+    if sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens",
+                                        "cache_creation_input_tokens")) > LONG_PROMPT:
+        p = PRICES_LONG.get(model, p)
     cc = u.get("cache_creation") or {}
     w5, w1 = int(cc.get("ephemeral_5m_input_tokens") or 0), int(cc.get("ephemeral_1h_input_tokens") or 0)
     w1 += max(0, int(u.get("cache_creation_input_tokens") or 0) - w5 - w1)
