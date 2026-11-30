@@ -331,11 +331,14 @@ def named_in(text, cards, others=()):
     return strong, weak
 
 
+CARD_WORD = r"(?:kart[aęy]\s+(?:usługi\s+|serwisu\s+)?)?"
+
+
 def names_before_dash(text, cards):
     """The naming runs that open the line (after the delta word) or a `;` part of it and end with
     a spaced dash: „Zmienione: a i karta b — …; c — …”."""
     lead = LEAD_OPEN.match(text)
-    name = r"(?:kart[aęy]\s+(?:usługi\s+|serwisu\s+)?)?(?:%s)" % name_pattern(cards)
+    name = CARD_WORD + "(?:%s)" % name_pattern(cards)
     run = re.compile(r"(%s(?:%s%s)*)(?:\s*\([^)]*\))?\s+[—–-]\s" % (name, JOINER, name))
     starts = [lead.end() if lead else 0] + [m.end() for m in re.finditer(r";\s*", text)]
     return " ".join(m.group(1) for m in (run.match(text, at) for at in starts) if m)
@@ -347,7 +350,13 @@ ENTRY_WORD = re.compile(r"(?:[\w.-]+/)*[\w-]+(?:\.md)?\s*:\s*%s" % (DELTA_OPEN %
 
 def other_entry(text, cards, others):
     """True when a line naming no changed card (`cards`) names another one (`others`: paths)
-    before any id of a changed card: by path, or by an id in the head or before `:`."""
+    before any id of a changed card: by path, by an id in the head or before `:`, or by a naming
+    run that opens the line (after the delta word) and ends with a dash, comma, bracket or the line."""
+    lead = LEAD_OPEN.match(text)
+    name = CARD_WORD + "(?:%s)" % name_pattern([*cards, *others])
+    run = re.compile(r"(%s(?:%s%s)*)\s*(?:[,(\[—–]|-\s|$)" % (name, JOINER, name)).match(text, lead.end() if lead else 0)
+    if run:  # a run shared with a changed card names that one too
+        return not re.search(name_pattern(cards), run.group(1))
     own = re.search(name_pattern(cards), text)
     text = text[:own.start()] if own else text
     if re.search(r"\.ai/\S+?\.md", text) or (

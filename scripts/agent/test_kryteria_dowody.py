@@ -482,6 +482,7 @@ class DecidedRules(unittest.TestCase):
                      # PRs #657, #679, #697: several cards in one line.
                      "- Dodane: `orca` — x; `pr-review` — y\n", "- Dodane: `orca` — x; `cezar` i karta usługi `pr-review` — y\n",
                      "- Dodane: `cezar`, `pr-review`\n", "- Dodane: `cezar` i `pr-review` (x)\n",
+                     "- Dodane: `.ai/okf/cezar.md` i `pr-review` — x\n",
                      # PR #646: the path of another card after the names of the changed ones.
                      "- **Dodane:** karty `pr-review` i nowa; ich wpisy w `.ai/okf/cezar.md`\n"):
             self.assertEqual(kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known), [], text)
