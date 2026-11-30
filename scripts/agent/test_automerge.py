@@ -132,6 +132,16 @@ class UnitTest(unittest.TestCase):
                                  mod("deploy/pve-op/pve-op")])
         self.assertEqual(mixed, ["class C (owner only): deploy/pve-op/pve-op"])
 
+    def test_orca_engine_is_class_c(self):
+        # HOM-745: silnik.py sets the permission flags every agent in CT 104 starts with
+        p = "scripts/orca/silnik.py"
+        self.assertEqual(am.classify(p), "C")
+        self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
+        self.assertIn("/" + p + " @pawellinkshell", (REPO / ".github/CODEOWNERS").read_text().splitlines())
+        # the rest of the engine folder stays class A
+        for other in ("scripts/orca/test_silnik.py", "scripts/orca/rejestr.py", "scripts/orca/README.md"):
+            self.assertEqual(am.classify(other), "A", other)
+
     def test_no_class(self):
         # live with no rollback, or not on any list: the owner merges
         for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",
