@@ -78,6 +78,94 @@ class GlowaTest(unittest.TestCase):
             self.assertEqual(p.returncode, 2)
 
 
+class ZapisTest(unittest.TestCase):
+    """HOM-746 A3: the reviewer answers once; `zapis` makes orca-review.md from that answer."""
+    ANSWER = "PR: #5\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n| A1 | PASS | a:1 |\n\nVERDICT: pass"
+
+    def setUp(self):
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML missing")
+        sys.path.insert(0, HERE)
+        import silnik
+        self.wf = silnik.load_workflow(os.path.join(ROOT, ".ai/orca/workflows/pr-review.yaml"))
+        self.nodes = {n["id"]: n for n in self.wf["nodes"]}
+        self.next = lambda nid, port: silnik.next_node(self.wf, nid, port)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work, self.runfile = os.path.join(tmp.name, "w"), os.path.join(tmp.name, "run.json")
+        self.git("init", "-q", "-b", "main", self.work, cwd=tmp.name)
+        self.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q",
+                 "--allow-empty", "-m", "init")
+        self.head = self.git("rev-parse", "HEAD")
+        with open(os.path.join(HERE, "glowa-pr"), encoding="utf-8") as src, \
+                open(os.path.join(self.work, ".git", "glowa-pr"), "w", encoding="utf-8") as dst:
+            dst.write(src.read())
+        self.review = os.path.join(self.work, ".git", "orca-review.md")
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", *args], cwd=cwd or self.work, check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def node(self, nid, outputs=None):
+        if outputs is not None:
+            with open(self.runfile, "w", encoding="utf-8") as f:
+                json.dump({"task": "PR: #5\nHead: %s\n\nx" % self.head,
+                           "graphState": {"outputs": outputs}}, f)
+        return subprocess.run(["bash", "-c", self.nodes[nid]["command"]], cwd=self.work,
+                              env=dict(os.environ, ORCA_RUN_FILE=self.runfile, ORCA_BASE="main"),
+                              capture_output=True, text=True)
+
+    def test_graph_saves_the_answer_before_the_verdict(self):
+        for reviewer in ("review-opus", "review-sonnet"):
+            self.assertEqual(self.next(reviewer, "done"), "zapis")
+            self.assertEqual(self.next(reviewer, "failed"), "failed")
+        self.assertEqual(self.next("zapis", "pass"), "verdict")
+        self.assertEqual(self.next("zapis", "fail"), "failed")
+
+    def test_file_is_the_answer_and_the_verdict_reads_it(self):
+        for reviewer in ("review-opus", "review-sonnet"):
+            for verdict, rc in (("pass", 0), ("fail", 1)):
+                with self.subTest(reviewer + " " + verdict):
+                    answer = (self.ANSWER % self.head).replace("VERDICT: pass", "VERDICT: " + verdict)
+                    p = self.node("zapis", {reviewer: {"runner": "claude", "summary": answer},
+                                            "scope": {"output": "VERDICT: pass"}})
+                    self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                    with open(self.review, encoding="utf-8") as f:
+                        self.assertEqual(f.read(), answer + "\n")
+                    self.assertEqual(self.node("verdict").returncode, rc)
+
+    def test_stale_file_never_stands_in_for_a_missing_answer(self):
+        for outputs in ({}, {"review-opus": {"summary": ""}}, {"scope": {"output": "x"}}):
+            with self.subTest(outputs):
+                with open(self.review, "w", encoding="utf-8") as f:
+                    f.write(self.ANSWER % self.head)
+                self.assertEqual(self.node("zapis", outputs).returncode, 1)
+                self.assertFalse(os.path.exists(self.review))
+                self.assertEqual(self.node("verdict").returncode, 1)
+
+    def test_symlink_is_replaced_not_followed(self):
+        target = os.path.join(self.work, "target")
+        os.symlink(target, self.review)
+        self.assertEqual(self.node("zapis", {"review-opus": {"summary": "x"}}).returncode, 0)
+        self.assertFalse(os.path.exists(target))
+        self.assertFalse(os.path.islink(self.review))
+
+    def test_answer_for_another_head_fails(self):
+        self.node("zapis", {"review-opus": {"summary": self.ANSWER % SHA}})
+        self.assertEqual(self.node("verdict").returncode, 1)
+
+    def test_prompt_asks_for_the_matrix_once(self):
+        for path in ("pr-review.yaml", "pr-review-b.yaml"):
+            with open(os.path.join(ROOT, ".ai/orca/workflows", path), encoding="utf-8") as f:
+                text = " ".join(f.read().split())
+            with self.subTest(path):
+                for old in ("Then answer with the same content", "write the file below", "<<'EOF'"):
+                    self.assertNotIn(old, text)
+                self.assertIn("Do not write any file. Your final answer is the report", text)
+
+
 class EvalPrzebiegTest(unittest.TestCase):
     def test_convert_stream_json(self):
         with tempfile.TemporaryDirectory() as tmp:
