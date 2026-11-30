@@ -8,7 +8,7 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | `przebieg` | uruchamianie: `start`, `resume`, `decyzja`, `cancel`, `validate`, `sprzataj` |
 | `przebiegi` | rejestr przebiegów (zastępuje `cezar-api`): `runs`, `show`, `get`, `archive` |
 | `test_silnik.py` | testy silnika i walidacja każdego pliku z `.ai/orca/workflows/` |
-| `glowa-pr` | krok recenzji: pobiera i wybiera commit PR podany w nagłówku zadania (`Head:`), sprawdza, czy PR zmienia tylko `docs/`; `zapis` robi `orca-review.md` z odpowiedzi recenzenta |
+| `glowa-pr` | krok recenzji: pobiera i wybiera commit PR podany w nagłówku zadania (`Head:`), sprawdza, czy PR zmienia tylko `docs/` |
 | `eval-przebieg` | zamienia przebieg Orca na pliki, które czyta `.ai/cezar/eval/grade.py` (agent-eval) |
 | `test_pomocnicze.py` | testy `glowa-pr` i `eval-przebieg` |
 | `pr-opis` | krok `homelab-pr`: z danych agenta (`orca-pr.json`) otwiera albo poprawia PR przez `scripts/agent/pr-utworz` |
