@@ -143,6 +143,7 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 - zasady i ustawienia agenta: `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, Twoje decyzje i reguły `.ai/okf/decisions/**`, `.ai/okf/policies/**`,
 - CI: `.github/**`,
 - bramka scalania i recenzji: `scripts/agent/automerge`, `scripts/agent/test_automerge.py`, `scripts/agent/klasy.json`, `.ai/verifiability-matrix.json`, konfiguracja Renovate (co Renovate scala sam), `.gitmodules`,
+- uprawnienia agentów w CT 104: `scripts/orca/silnik.py`, bo ustala flagi, z którymi startuje każdy `claude -p` (pominięcie pytań o uprawnienia, izolacja recenzenta; [HOM-745](https://linear.app/pawel-linkshell-homelab/issue/HOM-745)). Reszta `scripts/orca/` zostaje w klasie A,
 - sprawdzenia: `scripts/checks/**` poza testami `test_*.py`,
 - dostęp agenta do hostów i aplikacji: `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/bramka/**`, `deploy/zapora-agentow/**`,
 - to, co `cezar-repo-sync` instaluje jako root prosto z `main`, bez potoku i wycofania: `deploy/cezar/**` (m.in. ustawienia zarządzane Claude Code), bramka Jev `scripts/jev/jev.py` i `gate.py`, `.ai/cezar/host-op/**` (`scripts/jev/triage.py` zostaje w B: działa w trybie cienia, niczego nie blokuje).

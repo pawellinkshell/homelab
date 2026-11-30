@@ -28,7 +28,8 @@ script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps
   - C (owner only, wins over the rest): files that set what the agent may do: CLAUDE.md,
     CLAUDE.local.md and .claude/** in any directory, .github/**, this script, its test and
     klasy.json, scripts/checks/** (not their tests), deploy/pve-op, claude-gate, claude-code,
-    bramka, zapora-agentow, .ai/cezar/host-op, owner decisions and policies, Renovate config.
+    bramka, zapora-agentow, .ai/cezar/host-op, scripts/orca/silnik.py (agent permission flags,
+    HOM-745), owner decisions and policies, Renovate config.
   - B (live, with a deploy pipeline, smoke and rollback, HOM-581/583): app stacks
     (pve-op [apps]: app-deploy/app-rollback) including compose files and Dockerfiles, host
     components (pve-op [deploy]: deploy/deploy-rollback), scripts/agent/**, scripts/jev/**,
