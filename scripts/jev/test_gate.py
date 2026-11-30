@@ -1041,6 +1041,8 @@ class CommentBody(unittest.TestCase):
                     'cd "$X" && gh pr comment 5 -b "$(cd /etc; echo "$(cat hostname)")"',
                     'gh pr comment 5 -b "$(cd /etc; cat <<EOF\n$(cat hostname)\nEOF\n)"',
                     'gh pr comment 5 -b "$(cd /etc; cat <<EOF\nx `cat hostname`\nEOF\n)"',
+                    # review 83157549: heredoc in a nested substitution with its own cd
+                    'gh pr comment 5 -b "$(echo "$(cd /etc; cat <<EOF\n$(cat hostname)\nEOF\n)")"',
                     'gh pr comment 5 -F note.md']:
             with self.subTest(cmd=cmd):
                 d, lay, why, _ = self.decide(cmd)
@@ -1070,6 +1072,7 @@ class CommentBody(unittest.TestCase):
                     'gh pr comment 5 -b "$(cat <<EOF\n$(cat kom.md)\nEOF\n)"',
                     'gh pr comment 5 -b "$(cd /tmp; cat <<EOF\n$(cat kom.md)\nEOF\n)"',
                     "gh pr comment 5 -b \"$(cd /tmp; cat <<'EOF'\n$(cat ../etc/hostname)\nEOF\n)\"",
+                    'gh pr comment 5 -b "$(cd /etc; echo "$(cd /tmp; cat <<EOF\n$(cat kom.md)\nEOF\n)")"',
                     # no comment is posted
                     'x="$(cat %s)"; echo "${#x}"' % self.KEY, 'echo "gh pr comment"; cat %s' % self.KEY]:
             with self.subTest(cmd=cmd):
