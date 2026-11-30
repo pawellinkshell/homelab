@@ -271,9 +271,45 @@ BARE_DIR_RE = re.compile(r"\.ai/cezar/eval/?(?=[\s'\";|&)]|$)")
 EXCLUDED_RE = re.compile(
     r"""--exclude(?:-dir)?=\S+|(?:-g|--glob)[=\s]+['"]?!\S+|['"]?:(?:!|\(exclude\))\S+"""
     r"""|(?:-not\s+|!\s+)-i?(?:path|name)\s+\S+|-i?path\s+\S+(?=\s+-prune)""")
-# HOM-770: `… | grep -v '^\.ai/cezar/eval/'` with no file operand drops the folder from a list.
-FILTERED_RE = re.compile(
-    r"""\|\s*grep\s+-[iEFPn]*v[iEFPn]*\s+(['"])\^?\\?\.ai/cezar/eval/?\1(?=[ \t]*(?:[|;&\n]|$))""")
+# HOM-770: `git ls-files … | grep -v '^\.ai/cezar/eval/'` drops the folder from a list of names.
+# An allow list: every stage is a text filter without a file operand, nothing is redirected, and
+# no substitution, grouping, loop or here-document can hand the list to a reader.
+FILTERED_RE = re.compile(r"""-[iEFPn]*v[iEFPn]* (['"])\^?\\?\.ai/cezar/eval/?\1""")
+TEXT_STAGE = re.compile(
+    r"""(?:grep(?: -[iEFPnvwxc]+)* (?:'[^']*'|"[^"]*"|[\w.^/-]+)|(?:head|tail)(?: -n?\d+| -n \d+)?"""
+    r"""|sort(?: -[unr]+)?|uniq(?: -c)?|wc(?: -l)?)""")
+HANDS_ON = {"for", "while", "until", "if", "do", "then", "else", "case", "select", "exec", "eval",
+            "coproc", "function", "alias", "trap", "{", "}", "!", "time"}
+
+
+def drop_filtered_lists(cmd):
+    """`cmd` without the pipelines that only filter the folder out of a list of names."""
+    if "`" in cmd or "$(" in cmd:
+        return cmd
+    lex = shlex.shlex(cmd, posix=False, punctuation_chars="();<>|&\n")
+    lex.whitespace, lex.commenters, lex.whitespace_split = " \t", "", True
+    try:
+        toks = list(lex)
+    except ValueError:
+        return cmd
+    if any(t in HANDS_ON or re.search(r"[()]|<<|[<>]\(", t) and t[0] not in "'\"" for t in toks):
+        return cmd
+    out, cur = [], []
+    for t in toks + ["\n"]:
+        if not re.fullmatch(r"[;\n]+|&&|\|\|", t):
+            cur.append(t)
+            continue
+        line = " ".join(cur)
+        stages = re.split(r" \| (?=(?:[^'\"]|'[^']*'|\"[^\"]*\")*$)", line)
+        listed = re.fullmatch(r"git ls-files(?: [\w./*'\"-]+)*", stages[0])
+        if not (listed and all(TEXT_STAGE.fullmatch(s) for s in stages[1:])
+                and any(s.startswith("grep ") and FILTERED_RE.fullmatch(s[5:]) for s in stages[1:])):
+            out.append(line)
+        out.append(t)
+        cur = []
+    return " ".join(out)
+
+
 LIST_ONLY = {"ls", "cd", "pushd", "popd", "tree", "find", "du", "stat", "test", "[", "realpath",
              "readlink", "dirname", "basename", "echo", "printf", "pwd", "true", "mkdir"}
 READS_IN_FIND = re.compile(r"\s-(?:exec|execdir|ok|okdir|fprint\w*|fls)\b")
@@ -298,15 +334,14 @@ def program(segment):
 def reads_eval_dir(cmd):
     """HOM-766: does this command line read files through the bare .ai/cezar/eval folder?
     A list-only program (ls, find without -exec, cd …) on it, a description, or an exclusion
-    (--exclude-dir=, -g '!…', ':!…', -path … -prune, a `| grep -v` filter) is no read.
+    (--exclude-dir=, -g '!…', ':!…', -path … -prune, `git ls-files | grep -v`) is no read.
     After `cd` into the folder a later command that names the key, the grader, history, `.`, `..` or a glob reads it."""
     text = EXCLUDED_RE.sub(" ", cmd)
     if not BARE_DIR_RE.search(text):
         return False
     if re.search(r"\bxargs\b", text):
         return True
-    if not re.search(r"\bwhile\b", text):
-        text = FILTERED_RE.sub(" ", text)
+    text = drop_filtered_lists(text)
     inside = False
     for seg in SEGMENT_RE.split(text):
         prog, args = program(seg)
