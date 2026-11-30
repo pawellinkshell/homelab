@@ -392,7 +392,8 @@ def eval_problem(number):
     w = ewaluacja_pr.stan(number, head, GH)
     if w.stan in (ewaluacja_pr.NIEPOTRZEBNA, ewaluacja_pr.PRZESZLA):
         return None
-    return "PR #%d: merge ask without a passed eval of head %s: %s" % (number, head[:7], w.opis)
+    where = " (the registry is readable in CT 103)" if w.stan == ewaluacja_pr.NIECZYTELNE else ""
+    return "PR #%d: merge ask without a passed eval of head %s: %s%s" % (number, head[:7], w.opis, where)
 
 
 def merge_ask_problems(body):
