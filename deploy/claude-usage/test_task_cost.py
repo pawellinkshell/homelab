@@ -133,8 +133,10 @@ class Pure(unittest.TestCase):
                          [tc.PRICES, tc.LONG_PROMPT, tc.PRICES_LONG])
 
         def family(table):
-            return {k.split("-")[1]: v for k, v in table.items()}
-        self.assertEqual(consts("deploy/claude-usage/session-cost", "P", "LONG_PROMPT", "P_LONG"),
+            return {"haiku-5-5" if "haiku-5-5" in k else k.split("-")[1]: v for k, v in table.items()}
+        p, long_prompt, p_long = consts("deploy/claude-usage/session-cost", "P", "LONG_PROMPT", "P_LONG")
+        p.pop("haiku")  # older Haiku versions, not in task-cost
+        self.assertEqual([p, long_prompt, p_long],
                          [family(tc.PRICES), tc.LONG_PROMPT, family(tc.PRICES_LONG)])
 
     def test_only_issues_with_a_pass(self):
