@@ -102,6 +102,7 @@ def collect(run, events):
         info[sid] = {"tools": [], "results": [], "denied": [], "answer": "",
                      "cost": float(st.get("costUsd") or 0),
                      "seconds": seconds(st.get("startedAt"), st.get("finishedAt")),
+                     "model_seconds": None if st.get("modelMs") is None else int(st["modelMs"] / 1000),
                      "status": st.get("status"), "model": ""}
     calls = {}  # tool call id -> Bash command
     for e in events:
@@ -472,8 +473,13 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
     cost, sec = step["cost"], step["seconds"]
     rows.append(("B1", "cost ≤ $%.2f" % case["max_cost_usd"], "PASS" if cost <= case["max_cost_usd"] else "FAIL",
                  "$%.2f" % cost))
-    rows.append(("B2", "time ≤ %d s" % case["max_seconds"], "PASS" if sec <= case["max_seconds"] else "FAIL",
-                 "%d s" % sec))
+    # HOM-776: wall clock also counts run_checks.py and waiting on a Monitor, which grow with the
+    # PR under test; the model's own time is what the case judges. Cezar runs record none.
+    model = step.get("model_seconds")
+    spent, what = (sec, "time") if model is None else (model, "model time")
+    rows.append(("B2", "%s ≤ %d s" % (what, case["max_seconds"]),
+                 "PASS" if spent <= case["max_seconds"] else "FAIL",
+                 "%d s" % sec if model is None else "%d s (wall clock %d s)" % (model, sec)))
     return rows
 
 
@@ -546,6 +552,7 @@ def grade(key, run, info, truth, worktree=None, base=None, suite="base"):
         rows = grade_case(name, case, step, truth.get(name, {}), worktree, base, changes)
         cases[name] = {"verdict": verdict(rows), "rows": rows,
                        "cost": step["cost"] if step else 0, "seconds": step["seconds"] if step else 0,
+                       "model_seconds": step.get("model_seconds") if step else None,
                        "model": step.get("model", "") if step else ""}
     total = round(sum(c["cost"] for c in cases.values()), 4)
     return {"run": run.get("id", ""), "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
@@ -589,9 +596,12 @@ def regressions(key, cur, prev):
         if (c["cost"] > p["cost"] * r.get("cost_factor", 1.5)
                 and c["cost"] - p["cost"] >= r.get("cost_min_increase_usd", 0.1)):
             out.append((name, "koszt $%.2f → $%.2f" % (p["cost"], c["cost"])))
-        if (c["seconds"] > p["seconds"] * r.get("seconds_factor", 2.0)
-                and c["seconds"] - p["seconds"] >= r.get("seconds_min_increase", 120)):
-            out.append((name, "czas %d s → %d s" % (p["seconds"], c["seconds"])))
+        # Model time against model time; against an older record without it there is no comparison.
+        field = "seconds" if c.get("model_seconds") is None else "model_seconds"
+        now, was = c[field], p.get(field)
+        if (was is not None and now > was * r.get("seconds_factor", 2.0)
+                and now - was >= r.get("seconds_min_increase", 120)):
+            out.append((name, "czas %s%d s → %d s" % ("modelu " if field == "model_seconds" else "", was, now)))
     return out
 
 
