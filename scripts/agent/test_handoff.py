@@ -519,7 +519,7 @@ class HandoffTest(unittest.TestCase):
 
     def test_on_demand_has_a_backstop(self):
         """HOM-774, HOM-783: --on-demand passes the daily limit of 10 and stops at 30."""
-        for n, code in ((29, 0), (30, 4)):
+        for n, code in ((29, 0), (30, 4), (31, 4)):
             with self.subTest(n=n):
                 (self.tmp / "log.jsonl").unlink(missing_ok=True)
                 self.started_today(n)
@@ -528,10 +528,13 @@ class HandoffTest(unittest.TestCase):
                 self.assertEqual(self.run_h("--check", HANDOFF_DAILY_LIMIT="10").returncode, 4)
 
     def test_on_demand_never_lowers_the_daily_limit(self):
-        """HOM-783 A1: handoff-par sets the daily limit 100; --on-demand must not cut it to 30."""
-        self.started_today(30)
-        r = self.run_h("--check", "--on-demand", HANDOFF_DAILY_LIMIT="100")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        """HOM-783 A1: handoff-par sets the daily limit 100; --on-demand stops there, not at 30."""
+        for n, code in ((30, 0), (99, 0), (100, 4), (101, 4)):
+            with self.subTest(n=n):
+                (self.tmp / "log.jsonl").unlink(missing_ok=True)
+                self.started_today(n)
+                r = self.run_h("--check", "--on-demand", HANDOFF_DAILY_LIMIT="100")
+                self.assertEqual(r.returncode, code, r.stderr)
 
     def test_on_demand_backstop_ignores_the_environment(self):
         """HOM-783 A2: the caller cannot raise the backstop with HANDOFF_ON_DEMAND_LIMIT."""
