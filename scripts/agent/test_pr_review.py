@@ -462,9 +462,11 @@ class PrReviewTest(unittest.TestCase):
                        "- `.ai/okf/cezar.md`: Zmienione: opis\n")
         pr["files"] += [{"path": "deploy/homepage/compose.yaml"}, {"path": ".ai/okf/cezar.md"}]
         (self.tmp / "pr.json").write_text(json.dumps(pr))
+        card = (PR_REVIEW.parents[2] / ".ai/okf/cezar.md").read_text().split("\n")
+        at = next(n for n, line in enumerate(card, 1) if line.startswith("domain:"))
         (self.tmp / "pr.diff").write_text(
             "diff --git a/.ai/okf/cezar.md b/.ai/okf/cezar.md\n--- a/.ai/okf/cezar.md\n+++ b/.ai/okf/cezar.md\n"
-            "@@ -1,3 +1,3 @@\n-domain: a\n+domain: b\n"
+            "@@ -%d,1 +%d,1 @@\n-%s\n+domain: b\n" % (at, at, card[at - 1]) +
             "diff --git a/scripts/agent/kryteria-dowody b/scripts/agent/kryteria-dowody\n"
             "--- a/scripts/agent/kryteria-dowody\n+++ b/scripts/agent/kryteria-dowody\n"
             "@@ -1,1 +1,2 @@\n+    ap.add_argument(\"--zzz-nowa\")\n")
