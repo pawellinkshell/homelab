@@ -100,6 +100,10 @@ def load_workflow(path):
 # writes files with a Bash heredoc); the comma list keeps the variadic flag off the next word.
 # The prompt reads the rules from `git show origin/main:CLAUDE.md`, the only trusted copy.
 ISOLATE_FLAGS = '--setting-sources "" --strict-mcp-config --tools Bash,Read,Grep,Glob '
+# HOM-750: an isolated Claude reviewer writes the 5-minute cache (1.25x input) instead of the
+# subscription default of 1 hour (2x): it is one short session whose requests follow each other
+# within seconds. The variable is read by Claude Code >= 2.1.242.
+ISOLATE_ENV = "CLAUDE_CODE_PROMPT_CACHE_TTL=5m "
 # HOM-728 (review 2226b67c B3): an isolated Codex reviewer reads no AGENTS.md of the head it
 # grades; managed /etc/codex policy (Jev hook, sandbox) still applies.
 CODEX_ISOLATE_FLAGS = "-c project_doc_max_bytes=0 "
@@ -462,9 +466,10 @@ class Engine:
                        shlex.quote(result_file), shlex.quote(prompt_file)))
         # stream-json keeps every tool call (agent-eval grades the trace); its last line is the
         # `result` event with the answer, cost and tokens.
-        return ("claude -p --model %s --output-format stream-json --verbose %s"
+        return ("%sclaude -p --model %s --output-format stream-json --verbose %s"
                 "--dangerously-skip-permissions < %s > %s"
-                % (shlex.quote(model), ISOLATE_FLAGS if node.get("isolate") else "",
+                % (ISOLATE_ENV if node.get("isolate") else "", shlex.quote(model),
+                   ISOLATE_FLAGS if node.get("isolate") else "",
                    shlex.quote(prompt_file), shlex.quote(result_file)))
 
     def do_agent(self, node):
