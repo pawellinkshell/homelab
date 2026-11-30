@@ -1036,6 +1036,11 @@ class CommentBody(unittest.TestCase):
                     "gh pr comment 5 -b \"$(cat <<'EOF'\nx\nEOF\ncat /etc/hostname)\"",
                     'gh pr comment 5 -b "$(cd /etc; echo "$(cat hostname)")"',
                     'gh pr comment 5 -b "$(cd /etc && read -r B < hostname; echo "$B")"',
+                    # review 50a5d862: cd in a substitution after an unresolvable cd, heredoc after cd
+                    'cd "$X" && gh pr comment 5 -b "$(cd /etc && cat hostname)"',
+                    'cd "$X" && gh pr comment 5 -b "$(cd /etc; echo "$(cat hostname)")"',
+                    'gh pr comment 5 -b "$(cd /etc; cat <<EOF\n$(cat hostname)\nEOF\n)"',
+                    'gh pr comment 5 -b "$(cd /etc; cat <<EOF\nx `cat hostname`\nEOF\n)"',
                     'gh pr comment 5 -F note.md']:
             with self.subTest(cmd=cmd):
                 d, lay, why, _ = self.decide(cmd)
@@ -1061,6 +1066,10 @@ class CommentBody(unittest.TestCase):
                     'gh pr comment 5 -b "$(cd "$X" && cat kom.md)"',
                     'gh pr comment 5 -b "$(cd notes; echo "$(cat ../kom.md)")"',
                     'gh pr comment 5 -b "$(while read -r l; do echo "$l"; done < /tmp/kom.md)"',
+                    'cd "$X" && gh pr comment 5 -b "$(cd notes && cat kom.md)"',
+                    'gh pr comment 5 -b "$(cat <<EOF\n$(cat kom.md)\nEOF\n)"',
+                    'gh pr comment 5 -b "$(cd /tmp; cat <<EOF\n$(cat kom.md)\nEOF\n)"',
+                    "gh pr comment 5 -b \"$(cd /tmp; cat <<'EOF'\n$(cat ../etc/hostname)\nEOF\n)\"",
                     # no comment is posted
                     'x="$(cat %s)"; echo "${#x}"' % self.KEY, 'echo "gh pr comment"; cat %s' % self.KEY]:
             with self.subTest(cmd=cmd):
