@@ -28,7 +28,7 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    so every PR meets it in pr-review.
 5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` where x
    is a stack (`stosy`) or a component (`komponenty`) of `scripts/agent/klasy.json` names
-   `app-deploy <x>`, `deploy <x>` or `wdroz.py <x>` in its body (exact name; a list `a|b` counts;
+   `app-deploy <x>` or `deploy <x>` in its body (exact name; a list `a|b` counts;
    changed `test_*.py` files alone need no command, HOM-784). The smoke test is the reviewer's call.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
    `exit N`/`sys.exit(N)`/`SystemExit(N)`/`die(N` (N ≥ 2; not in a
@@ -448,15 +448,16 @@ def delta_findings(texts, files, diff=None, card_texts=None):
 
 
 # The end of a command argument: the rest of an `a|b` list, then a blank or closing punctuation.
-ARG_END = r"(?:\|[\w-]+)*(?=\s|$|;|[.,:)\]\"”'!?]+(?:\s|$))"
-# A fenced block (an open fence runs to the end) or an inline code span.
-CODE_SPAN = re.compile(r"^[ \t>]*(?:(?:[*+-]|\d+[.)])[ \t]+)?(?:(`{3})[^`\n]*\n|(~{3})[^\n]*\n)(?P<block>.*?)"
-                       r"(?:^[ \t>]*(?:\1|\2)|\Z)|`(?P<inline>[^`\n]+)`", re.S | re.M)
+ARG_END = r"(?:\|[\w-]+)*(?=\s|$|;|\x02(?![\w-])|[.,:)\]\"”'!?]+(?:\s|$|\x02(?![\w-])))"
+# A fenced block (closed by the same character, at least as long; an open one runs to the end) or
+# an inline code span.
+CODE_SPAN = re.compile(r"^[ \t>]*(?:(?:[*+-]|\d+[.)])[ \t]+)?(?:(`{3,})(?!`)[^`\n]*\n|(~{3,})(?!~)[^\n]*\n)"
+                       r"(?P<block>.*?)(?:^[ \t>]*(?:\1`*|\2~*)[ \t]*\r?$|\Z)|`(?P<inline>[^`\n]+)`", re.S | re.M)
 
 
 def code_span(m):
     """The span with the characters that belong to an argument as NUL (no argument end): trailing
-    punctuation, asterisks, and a bracket or quote not opened on the same line."""
+    punctuation, asterisks, and a bracket or quote not opened on the same line. An inline span ends with \\x02 (no blank)."""
     lines = []
     for line in (m.group("inline") or m.group("block") or "").split("\n"):
         out, depth, quotes = "", 0, {"'": 0, '"': 0}
@@ -472,7 +473,8 @@ def code_span(m):
                 ch = "\0"
             out += ch
         lines.append(out)
-    return " " + "\n".join(lines) + " "
+    text = "\n".join(lines)
+    return text + "\x02" if m.group("inline") else "\n" + text + "\n"
 
 
 def deploy_findings(texts, files, klasy):
@@ -483,7 +485,7 @@ def deploy_findings(texts, files, klasy):
         return []
     # A closing backtick ends the command: `app-deploy a`/`app-deploy b` are two.
     body = CODE_SPAN.sub(code_span, "\n".join(texts))
-    body = body.replace("*", "").replace("`", " ")
+    body = body.replace("*", "").replace("`", "")
     out, seen = [], set()
     for f in files:
         f = f.strip()
@@ -498,7 +500,7 @@ def deploy_findings(texts, files, klasy):
         else:
             continue
         seen.add(name)
-        if not re.search(r"(?<![\w-])(?i:%s)\s+(?:[\w-]+\|)*%s%s" % (cmd, re.escape(name), ARG_END), body):
+        if not re.search(r"(?<![\w-])(?i:%s)\x02?\s+(?:[\w-]+\|)*%s%s" % (cmd, re.escape(name), ARG_END), body):
             out.append("E: deploy command missing: PR changes %s %s but the body names no `%s %s`"
                        % (kind, name, cmd, name))
     return out

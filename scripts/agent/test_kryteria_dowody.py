@@ -451,14 +451,14 @@ class DecidedRules(unittest.TestCase):
 
     def test_exact_stack_name(self):
         for body in ("`app-deploy Homepage`", "`app-deploy homepage/other`", "`app-deploy homepage.yaml`",
-                     "`app-deploy other/x|homepage`", "`wdroz.py Homepage`", "`wdroz.py homepage/x`", "`xwdroz.py homepage`",
+                     "`app-deploy other/x|homepage`", "`app-deploy Homepage`", "`app-deploy homepage/x`", "`xapp-deploy homepage`",
                      # Review B of 4b96a3f B3: the whole argument, not its start.
-                     "`wdroz.py homepage=other`", "`app-deploy homepage@x`", "`app-deploy homepage|=x`",
+                     "`app-deploy homepage=other`", "`app-deploy homepage@x`", "`app-deploy homepage|=x`",
                      "`app-deploy homepage:x`", "`app-deploy homepage,x`",
                      # Review B of 7c5c936 B3: a code span is literal.
-                     "`wdroz.py homepage.`", "`app-deploy homepage:`", "```\napp-deploy homepage,\n```",
+                     "`app-deploy homepage.`", "`app-deploy homepage:`", "```\napp-deploy homepage,\n```",
                      # Review B of a4caa24 B3: so is an asterisk there.
-                     "`wdroz.py homepage*`", "`wdroz.py homepage**`", "`wdroz.py *homepage`", "`app-deploy homepage”`"):
+                     "`app-deploy homepage*`", "`app-deploy homepage**`", "`app-deploy *homepage`", "`app-deploy homepage”`"):
             self.assertEqual(self.deploy(body), 1, body)
         for body in ("`app-deploy homepage`.", "`app-deploy homepage`/`app-deploy paperless`", "App-deploy homepage",
                      "(app-deploy homepage).", "`bash -c 'app-deploy homepage'`", "(`app-deploy homepage`).",
