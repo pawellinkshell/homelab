@@ -1,15 +1,12 @@
 version: 2
 name: pr-review-b
-description: Second, independent review of a class B PR (auto-merging app stack) at one head commit (port of Cezar pr-review-b, HOM-657) → checkout of the pinned head → Codex review (another vendor than the author and the first review) → deterministic checks K1–K3 from main → verdict. No repo changes.
-# HOM-586, HOM-657. Started only as the second review of a class B PR (`pr-review --drugi`;
-# moved to Orca in stage 4). Independent of pr-review: another prompt, another vendor (Codex
-# instead of Sonnet), no access to the first verdict, always a full review. Codex runs in its
-# `workspace-write` sandbox without network and without write access to the git dir (review
-# 358e515b: `commondir`, refs and config there steer every later check). So `checkout` fetches
-# the head and origin/main and copies scripts/agent/recenzja-b from origin/main into the git dir
-# BEFORE the agent runs; Codex only answers; `zapis` stores that answer (written by the codex CLI
-# outside the sandbox) as orca-review-b.md. `kontrole` runs the saved recenzja-b, so the PR
-# cannot change it; any finding there fails the run whatever the reviewer wrote.
+description: Second, independent review of a class B PR (auto-merging app stack) at one head commit (port of Cezar pr-review-b, HOM-657) → checkout of the pinned head → Sonnet review (another model than the first review) → deterministic checks K1–K3 from main → verdict. No repo changes.
+# HOM-586, HOM-657, HOM-785. Started only as the second review of a class B PR (`pr-review
+# --drugi`). Independent of pr-review: another prompt, another model (Sonnet; Codex until HOM-785),
+# no access to the first verdict, always a full review. The Claude step can write the git dir, so
+# nothing saved there before it is trusted: `kontrole` fetches main again after the reviewer and
+# runs scripts/agent/recenzja-b from that; any finding there fails the run whatever the reviewer
+# wrote. `automerge` repeats K1–K3 from the GitHub API, outside this worktree.
 nodes:
   - id: start
     type: start
@@ -21,15 +18,14 @@ nodes:
       git fetch -q origin "$ORCA_BASE" &&
       git show "origin/$ORCA_BASE:scripts/orca/glowa-pr" > "$gd/glowa-pr" &&
       python3 -I "$gd/glowa-pr" checkout &&
-      git show origin/main:scripts/agent/recenzja-b > "$gd/recenzja-b" &&
       git rev-parse --absolute-git-dir > "$ORCA_RUN_FILE.gitdir"
   - id: review
-    name: Second review (class B, Codex)
+    name: Second review (class B, Sonnet)
     type: agent
-    # Model-routing: Codex' default coding tier, the Sonnet-equivalent of the Cezar step.
-    runner: codex
-    model: gpt-6.2-sol
-    # HOM-728 (review 2226b67c B3): no AGENTS.md from the PR head steers the verdict.
+    # HOM-785: the same tier as the Cezar step.
+    runner: claude
+    model: sonnet
+    # HOM-728 (review 2226b67c B3), HOM-744: no CLAUDE.md, hooks, skills or MCP from the PR head.
     isolate: true
     timeoutMs: 3600000
     prompt: |
@@ -37,8 +33,8 @@ nodes:
       pass it, it merges and deploys to a running app stack in CT 101 without a human. Your job
       is to find what would break or weaken that stack, not to grade style. Do not edit repo
       files, commit, push, comment on GitHub or reach hosts. Do not read other review comments
-      on the PR: your verdict must be your own. You have no network: everything you need is
-      already in the local git repo.
+      on the PR: your verdict must be your own. Everything you need is already in the local
+      git repo.
 
       {{task}}
 
@@ -84,27 +80,24 @@ nodes:
          Under the table, only when a row is FAIL: `## Fixes required` with one numbered sentence per FAIL row
          naming the row and exactly what must change. Write no other text: no criterion text in the table,
          no summary, no suggestions.
-      Do not write any file. Your final answer is the report (the workflow saves it): first
-      lines `PR: #<n>` and `Head: <sha>` from the task, then the matrix, the fixes if any, and as
-      the very last line exactly `VERDICT: pass` when no row is FAIL, otherwise exactly
-      `VERDICT: fail`.
-  - id: zapis
-    name: Save the review
-    # The codex CLI wrote the answer to the step's result file (outside the sandbox). The git
-    # dir must be the one `checkout` pinned in the run dir (outside the sandbox): the worktree's
-    # `.git` pointer file is inside it.
+      Write the report with a Bash heredoc to `"$(git rev-parse --git-dir)/orca-review-b.md"`
+      (overwrite it; the Write and Edit tools are denied under .git), in its own Bash call: only
+      `rm -f`, `G=`/`f=` for that file and the heredoc, nothing else before or after it in that
+      call (the safety gate passes that form without a score, HOM-759). First lines `PR: #<n>` and
+      `Head: <sha>` from the task, then the matrix, the fixes if any, and as the very last line
+      exactly `VERDICT: pass` when no row is FAIL, otherwise exactly `VERDICT: fail`. Write no
+      other file. Then answer with the same content.
+  - id: kontrole
+    name: Deterministic checks K1–K3
+    # The git dir must be the one `checkout` pinned; the script comes from a fresh fetch of main.
     type: check
     command: |
       gd="$(git rev-parse --absolute-git-dir)"
       [ "$gd" = "$(cat "$ORCA_RUN_FILE.gitdir")" ] || { echo "The git dir changed during the review: $gd"; exit 1; }
       [ "$(cat .git)" = "gitdir: $gd" ] || { echo "The worktree's .git pointer changed."; exit 1; }
-      cp "$gd/orca/$ORCA_RUN_ID-review.result" "$gd/orca-review-b.md"
-  - id: kontrole
-    name: Deterministic checks K1–K3
-    # recenzja-b was saved from origin/main before the reviewer ran.
-    type: check
-    command: |
-      python3 -I "$(git rev-parse --git-dir)/recenzja-b" --base origin/main --head HEAD
+      git fetch -q origin +refs/heads/main:refs/remotes/origin/main &&
+      git show origin/main:scripts/agent/recenzja-b > "$gd/recenzja-b" &&
+      python3 -I "$gd/recenzja-b" --base origin/main --head HEAD
   - id: verdict
     name: Review verdict
     type: check
@@ -131,11 +124,7 @@ edges:
   - from: checkout.fail
     to: failed
   - from: review.done
-    to: zapis
-  - from: zapis.pass
     to: kontrole
-  - from: zapis.fail
-    to: failed
   - from: review.failed
     to: failed
   - from: kontrole.pass

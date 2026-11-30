@@ -578,7 +578,7 @@ def start(number, issue_file, owner_approved=False):
             "runner": "claude"}
     model = SECOND_MODEL if second else review_model(pr.get("files"))
     body["model"] = model  # HOM-178: always pinned; the run's model applies to steps without one
-    if SILNIK == "orca":  # HOM-659: the workflow picks its model itself (check `scope`, Codex for B)
+    if SILNIK == "orca":  # HOM-659: the workflow picks its model itself (check `scope`, Sonnet for B)
         try:
             run_id = rejestr.start(WORKFLOW, task=body["task"], pr=number, title=title)
         except rejestr.RejestrError as e:

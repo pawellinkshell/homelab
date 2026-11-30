@@ -2,7 +2,7 @@
 """glowa-pr: check out the PR head a review run is pinned to (HOM-657).
 
 A `check` step of the Orca workflows pr-review and pr-review-b runs this before the reviewer, so
-the checkout is deterministic and the reviewer (Codex has no network in its sandbox) starts on
+the checkout is deterministic and the reviewer (a Codex one has no network in its sandbox) starts on
 the right commit. The workflows run it from the base branch (`git show origin/$ORCA_BASE:...`),
 never the PR's copy. The PR number and head come from the run's task header (`$ORCA_RUN_FILE`):
 the lines before the first blank line, written by the review script, never the PR body.
@@ -71,7 +71,7 @@ def main(argv=None):
         print("glowa-pr: no `Head: <sha>` header line in the task")
         return 2
     if mode == "checkout":
-        # origin/main too: the reviewers read the rules from main (Codex has no network later).
+        # origin/main too: the reviewers read the rules from main (a Codex one has no network later).
         steps = [("fetch", "-q", "origin", head), ("fetch", "-q", "origin", base)]
         if base != "main":
             steps.append(("fetch", "-q", "origin", "main"))

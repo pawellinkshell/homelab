@@ -124,7 +124,7 @@ Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji. Tu stra�
 PR klasy B scala się i wdraża bez człowieka, więc jedna recenzja to za mało. `automerge` wymaga dla klasy B dwóch PASS na tym samym SHA:
 
 1. zwykłej recenzji `pr-review` (Opus, macierz kryteriów),
-2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Cezarze workflow `pr-review-b` (`.ai/cezar/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Sonnet), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `cezar-pr-review-b`, status commita „Cezar review B”, osobny limit 5 przebiegów.
+2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia workflow `pr-review-b` (w Orca `.ai/orca/workflows/pr-review-b.yaml`, w Cezarze `.ai/cezar/workflows/pr-review-b.yaml`; w obu Sonnet, w Orca od [HOM-785](https://linear.app/pawel-linkshell-homelab/issue/HOM-785), wcześniej Codex). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Sonnet), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `cezar-pr-review-b`, status commita „Cezar review B”, osobny limit 5 przebiegów.
 
 W drugiej recenzji są trzy kontrole deterministyczne bez modelu, skrypt `scripts/agent/recenzja-b`. Zasady bierze zawsze z bazy (`origin/main`), nigdy z PR, więc PR nie poluzuje reguł, które go oceniają:
 
