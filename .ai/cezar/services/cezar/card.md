@@ -5,7 +5,7 @@ service: cezar
 domain: agent-factory
 code_refs: [deploy/cezar/**, .ai/cezar/services/cezar/events.yaml, .ai/cezar/services/cezar/invariants.yaml, .ai/cezar/services/cezar/agent.yaml]
 docs: [deploy/cezar/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-11-28T01:16:18Z}
+generated: {by: claude-code/homelab, at: 2026-11-30T23:37:49Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `cezar` (Cezar task panel) (host agent card)
@@ -13,6 +13,7 @@ stale_after: "2027-02-22"
 Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
 
 ## Facts
+- CT limits on `pve` (owner sets them with `pct set`): 6144 MiB RAM, 2048 MiB swap, `cpuunits 50`.
 - Host stack: `deploy/cezar/manifest.json`, installed with `ssh pve-op deploy cezar` (class C files).
 - `cezar.service` (hosted mode, `CEZ_REMOTE=1`, effort medium) on 127.0.0.1:4321; Caddy `:80` with basic auth in front.
 - Timers: `cezar-repo-sync`, `cezar-npm-update`; pve-op can run them and restart `caddy.service`, `cezar.service`. `cezar-repo-sync` also installs the managed Codex policy in `/etc/codex/` (HOM-660) and, from `origin/main`, the Claude Code settings: base file with the Jev hooks and the shared `managed-settings.d/10-wspolne.json` from `deploy/claude-code` (HOM-718); `53cezar-gh` lets unattended-upgrades update `gh` from cli.github.com.
