@@ -431,92 +431,8 @@ class EvidenceLine(unittest.TestCase):
 
 
 class DecidedRules(unittest.TestCase):
-    # HOM-784 A2: decisions on points 3-5 and the owner's comment.
+    # HOM-784 A2: decisions on points 4-5 and the owner's comment.
     X, Y = ".ai/okf/pr-review.md", ".ai/okf/orca.md"
-
-    def named(self, text, cards=None):
-        out = kd.delta_findings(["## Delta karty\n" + text], cards or [self.X, self.Y])
-        return [c for c in (cards or [self.X, self.Y]) if not any(c in o for o in out)]
-
-    def test_mention_in_another_cards_entry_is_not_a_name(self):
-        for text in ("- `.ai/okf/orca.md`: Dodane: nowy krok przed pr-review\n",
-                     "- `orca`: Dodane: nowy krok przed pr-review\n",
-                     "- W `orca` Dodane: krok przed pr-review\n",
-                     "- `orca`:\n  - Dodane: krok przed pr-review\n",
-                     "`orca`:\n- Dodane: krok przed pr-review\n",
-                     "- `orca`: Dodane: długi opis\n  oraz krok pr-review\n",
-                     # Review B of 7c5c936 B5: a conjunction in the description.
-                     "- `orca`: Dodane: integracja orca i pr-review\n",
-                     "- `.ai/okf/orca.md`: Dodane: `.ai/okf/orca.md` i pr-review\n",
-                     # Review B of a4caa24 B5, the same form for a changed card.
-                     "- Zmienione: `orca` — integracja z pr-review\n",
-                     # Review B of daaaffe B5: `id:` in the description, also in a nested bullet.
-                     "- `orca`: Dodane: opis trybu pr-review: x\n", "- `orca`: Dodane: tryb orca i pr-review: x\n",
-                     "- `orca`:\n  - Dodane: opis trybu pr-review: x\n", "- `orca`: Dodane: x\n  - pr-review: y\n",
-                     "- `orca`:\n  - Dodane: pr-review — y\n"):
-            self.assertEqual(self.named(text), [self.Y], text)
-        # Review A of daaaffe C1: an entry header after a delta word, `;`, `.`, `,` or a joiner.
-        for text in ("- Dodane: `pr-review` — x; Zmienione: `orca` — y\n", "- Dodane: `orca` — x, `pr-review` — y\n",
-                     "- Dodane: `orca` — x. Zmienione: `pr-review` — y\n", "- Dodane: `orca` — x i `pr-review` — y\n",
-                     "- Dodane: `orca`: x; `pr-review`: y\n", "- Dodane: `orca`: x, `pr-review`: y\n"):
-            self.assertEqual(sorted(self.named(text)), sorted([self.X, self.Y]), text)
-
-    def test_each_header_of_a_line_has_its_own_part(self):
-        # HOM-784, review B of daaaffe B3: an empty part after a dash is empty.
-        for text in ("Zmienione: orca — opis; pr-review — brak", "Zmienione: orca — opis; Dodane: pr-review — brak",
-                     "Zmienione: `orca` — opis, karta `pr-review` – nic"):
-            out = kd.delta_entries("- " + text + "\n", [self.X, self.Y])
-            self.assertFalse(any(kd.filled(out[self.X], w) for w in kd.DELTA_WORDS), text)
-            self.assertTrue(kd.filled(out[self.Y], "zmienione"), text)
-        out = kd.delta_entries("- Dodane: `pr-review` — x; Zmienione: `orca` — y\n", [self.X, self.Y])
-        self.assertTrue(kd.filled(out[self.X], "dodane") and kd.filled(out[self.Y], "zmienione"))
-        self.assertFalse(kd.filled(out[self.X], "zmienione") or kd.filled(out[self.Y], "dodane"))
-        # The entry of a card outside this PR's changed files is another card's entry too.
-        self.assertEqual(self.named("- `.ai/okf/cezar.md`: Dodane: krok przed pr-review\n", [self.X]), [])
-
-    def test_entry_of_an_unchanged_card_is_not_a_name(self):
-        # HOM-784, review B of 4b96a3f B5: the other card may be named by its bare id.
-        known = {self.X: "", self.Y: "", ".ai/okf/cezar.md": ""}
-        for text in ("- `orca`: Dodane: nowy krok przed pr-review\n", "- `orca`:\n  - Dodane: krok przed pr-review\n",
-                     "`orca`:\n- Dodane: krok przed pr-review\n", "- karta `orca` Zmienione: krok przed pr-review\n",
-                     "- `.ai/okf/orca.md`:\n  - Dodane: krok przed pr-review\n",
-                     # Review A of 7c5c936 C1: joined names and a name after the delta word.
-                     "- `cezar` i `orca`: Dodane: krok przed pr-review\n",
-                     "- Zmienione: `.ai/okf/cezar.md`: krok przed pr-review\n",
-                     "- Zmienione: `.ai/okf/cezar.md` — krok przed pr-review\n",
-                     # Review B of a4caa24 B5: a dash after the name.
-                     "- Zmienione: orca — integracja z pr-review\n", "- Zmienione — `orca` - krok pr-review\n",
-                     "- Zmienione: karta `orca` (opis) — krok pr-review\n",
-                     "- Zmienione: `cezar` i `orca` – krok pr-review\n",
-                     # Review A of a4caa24 C1: dash, comma or bracket after the id.
-                     "- `cezar` — krok przed pr-review\n  - Dodane: nowy krok\n",
-                     "- Dodane: `cezar` — krok przed pr-review\n", "- Dodane: `cezar`, krok przed pr-review\n",
-                     "- Dodane: `cezar` (krok przed pr-review)\n", "- `cezar`, krok przed pr-review\n  - Dodane: x\n",
-                     "- Dodane: `cezar`\n  - krok przed pr-review\n"):
-            out = kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known)
-            self.assertEqual(out, ["E: card delta does not name the changed card " + self.X], text)
-        self.assertEqual(self.named("- `orca`: Dodane: krok przed pr-review\n", [self.X]), [])  # no card texts
-        for text in ("- `orca` i `pr-review`: Dodane: x\n", "- `orca`: Dodane: x\n- `pr-review`: Dodane: y\n",
-                     "- `orca`: Dodane: x\n- Dodane: fakt w pr-review\n", "- Dodane: orca woła pr-review\n",
-                     "`pr-review`:\n- Dodane: cezar: x\n", "- `pr-review`: Dodane: x z `.ai/okf/cezar.md`\n",
-                     # PRs #657, #679, #697: several cards in one line.
-                     "- Dodane: `orca` — x; `pr-review` — y\n", "- Dodane: `orca` — x; `cezar` i karta usługi `pr-review` — y\n",
-                     "- Dodane: `cezar`, `pr-review`\n", "- Dodane: `cezar` i `pr-review` (x)\n",
-                     "- Dodane: `.ai/okf/cezar.md` i `pr-review` — x\n",
-                     # PR #646: the path of another card after the names of the changed ones.
-                     "- **Dodane:** karty `pr-review` i nowa; ich wpisy w `.ai/okf/cezar.md`\n"):
-            self.assertEqual(kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known), [], text)
-
-    def test_nested_line_with_a_colon_stays_in_its_entry(self):
-        for line in ("Fakty: Dodane: x", "orca: Dodane: x"):
-            out = kd.delta_entries("- `pr-review`:\n  - %s\n" % line, [self.X], {"orca"})
-            self.assertIn("Dodane: x", out[self.X])
-
-    def test_real_names_still_count(self):
-        for text in ("- `pr-review` i `orca`: Dodane: x\n", "- Dodane: fakt w pr-review\n- Zmienione: opis w orca\n",
-                     "- Zmienione: `.ai/okf/pr-review.md` i orca\n", "Dodane:\n- pr-review\n- orca\n",
-                     "- `orca`: Dodane: x; `pr-review`: Dodane: y\n", "- Dodane: w kartach pr-review, orca\n"):
-            self.assertEqual(self.named(text), [self.X, self.Y], text)
 
     def deploy(self, body, *files):
         return len(kd.deploy_findings([body], files or ["deploy/homepage/a.yaml"], KLASY))
@@ -594,10 +510,8 @@ class IndependentCheck(unittest.TestCase):
             self.assertEqual(self.delta(text), [], text)
 
     def test_other_card_text_is_not_the_entry(self):
-        # HOM-784: a card only mentioned in another card's line is not named at all.
-        self.assertEqual(self.delta("- `.ai/okf/orca.md`: Dodane: nowy krok przed pr-review\n", self.X, self.Y),
-                         ["E: card delta does not name the changed card .ai/okf/pr-review.md"])
-        for text in ("`.ai/okf/pr-review.md`:\n`.ai/okf/orca.md`: Dodane: x\n",
+        for text in ("- `.ai/okf/orca.md`: Dodane: nowy krok przed pr-review\n",
+                     "`.ai/okf/pr-review.md`:\n`.ai/okf/orca.md`: Dodane: x\n",
                      "- `pr-review`:\n- `orca`: Dodane: x\n"):
             self.assertEqual(self.delta(text, self.X, self.Y),
                              ["E: card delta entry for .ai/okf/pr-review.md is empty "
@@ -609,7 +523,7 @@ class IndependentCheck(unittest.TestCase):
     def test_service_card_with_the_same_id(self):
         service, okf = ".ai/cezar/services/immich/card.md", ".ai/okf/immich.md"
         out = self.delta("- `.ai/cezar/services/immich/card.md`: Dodane: x\n", service, okf)
-        self.assertEqual(out, ["E: card delta does not name the changed card " + okf])
+        self.assertEqual([o.split(" for ")[1].split()[0] for o in out], [okf])
 
     def test_deleted_card_has_no_changed_keys(self):
         self.assertEqual(self.delta("- `pr-review`: Usunięte: cała karta\n", after=""), [])
