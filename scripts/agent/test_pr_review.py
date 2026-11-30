@@ -18,6 +18,11 @@ import os, sys
 d = os.environ["FAKE_DIR"]
 a = sys.argv[1:]
 if a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
+elif a[0] == "api" and "/commits/main" in " ".join(a): print("b" * 40)
+elif a[0] == "api" and "/compare/" in " ".join(a):
+    open(d + "/compare", "w").write(" ".join(a))
+    if not os.path.exists(d + "/pr.diff"): sys.exit(9)
+    print(open(d + "/pr.diff").read(), end="")
 elif a[:2] == ["pr", "comment"]:
     open(d + "/comment", "w").write(sys.stdin.read()); print("https://github.com/o/r/pull/87#issuecomment-1")
 elif a[0] == "api" and "issues/87/comments" in " ".join(a):
@@ -452,6 +457,76 @@ class PrReviewTest(unittest.TestCase):
         self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         self.assertNotIn("E:", header)
+
+    def test_evidence_rows_from_diff_and_klasy(self):
+        # HOM-749: pr-review passes the PR diff, klasy.json and the OKF cards to kryteria-dowody.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["body"] += ("\n\n## Weryfikacja\n\n* A1: `python3 t.py` OK\n\n## Delta karty\n"
+                       "- `.ai/okf/cezar.md`: Zmienione: opis\n")
+        pr["files"] += [{"path": "deploy/homepage/compose.yaml"}, {"path": ".ai/okf/cezar.md"}]
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        card = (PR_REVIEW.parents[2] / ".ai/okf/cezar.md").read_text().split("\n")
+        at = next(n for n, line in enumerate(card, 1) if line.startswith("domain:"))
+        (self.tmp / "pr.diff").write_text(
+            "diff --git a/.ai/okf/cezar.md b/.ai/okf/cezar.md\n--- a/.ai/okf/cezar.md\n+++ b/.ai/okf/cezar.md\n"
+            "@@ -%d,1 +%d,1 @@\n-%s\n+domain: b\n" % (at, at, card[at - 1]) +
+            "diff --git a/scripts/agent/kryteria-dowody b/scripts/agent/kryteria-dowody\n"
+            "--- a/scripts/agent/kryteria-dowody\n+++ b/scripts/agent/kryteria-dowody\n"
+            "@@ -1,1 +1,2 @@\n+    ap.add_argument(\"--zzz-nowa\")\n")
+        r = self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertEqual([l[:60] for l in header.splitlines()[3:]], [
+            "E: card delta for .ai/okf/cezar.md does not name the changed",
+            "E: deploy command missing: PR changes stack homepage but the",
+            "E: warning (not FAIL): flag --zzz-nowa of scripts/agent/kryt"], r.stderr)
+        # Review B round 5 B3: the diff is of the reviewed head, not of the PR number.
+        self.assertIn("/compare/%s...%s" % ("b" * 40, SHA), (self.tmp / "compare").read_text())
+
+    def test_evidence_rows_without_diff_skip_diff_checks(self):
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["body"] += "\n\n## Weryfikacja\n\n* A1: `python3 t.py` OK\n"
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        r = self.start()  # the fake gh has no pr.diff: exit 9
+        self.assertIn("no PR diff for E rows", r.stderr)
+        self.assertNotIn("E:", json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0])
+
+    def test_evidence_rows_kept_when_diff_times_out(self):
+        # Review B B3: a failing optional input (here the diff fetch hangs) keeps the other E rows.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        self.env["PR_REVIEW_DIFF_TIMEOUT"] = "0.5"
+        (self.tmp / "pr.diff").write_text("SLEEP")
+        gh = (self.tmp / "gh").read_text().replace(
+            '    open(d + "/compare", "w")', '    import time; time.sleep(5)\n    open(d + "/compare", "w")', 1)
+        (self.tmp / "gh").write_text(gh)
+        r = self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("E: A1 has no evidence", header, r.stderr)
+        self.assertIn("no PR diff for E rows", r.stderr)
+
+    def test_evidence_rows_kept_when_diff_timeout_is_malformed(self):
+        # Review B round 3 B3: a bad PR_REVIEW_DIFF_TIMEOUT skips only the diff input.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        self.env["PR_REVIEW_DIFF_TIMEOUT"] = "abc"
+        (self.tmp / "pr.diff").write_text("")
+        r = self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("E: A1 has no evidence", header, r.stderr)
+        self.assertIn("no PR diff for E rows", r.stderr)
+
+    def test_evidence_rows_kept_when_diff_is_not_utf8(self):
+        # Review B round 2 B3: a decoding error of the diff keeps the other E rows.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        (self.tmp / "pr.diff").write_bytes(b"diff --git a/x b/x\n+\xff\xfe\n")
+        gh = (self.tmp / "gh").read_text().replace(
+            'print(open(d + "/pr.diff").read(), end="")',
+            '__import__("sys").stdout.buffer.write(open(d + "/pr.diff", "rb").read())', 1)
+        (self.tmp / "gh").write_text(gh)
+        r = self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("E: A1 has no evidence", header, r.stderr)
+        self.assertIn("no PR diff for E rows", r.stderr)
 
     def test_evidence_script_missing_only_warns(self):
         self.env["PR_REVIEW_DOWODY"] = str(self.tmp / "nope")

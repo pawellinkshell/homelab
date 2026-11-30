@@ -82,6 +82,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -359,11 +360,61 @@ def evidence_rows(pr, issue_text):
         mod = {"__name__": "kryteria_dowody"}
         exec(compile(code, DOWODY_FILE, "exec"), mod)  # noqa: S102 - our own script from main
         files = [f.get("path", "") for f in pr.get("files") or []]
-        out = mod["findings"](issue_text, [pr.get("body") or ""], files)
+        extra = dowody_inputs(pr, mod, from_main=not src)
+        try:
+            out = mod["findings"](issue_text, [pr.get("body") or ""], files, **extra)
+        except Exception as e:  # noqa: BLE001 - review B B3: a bad diff/card input keeps the base rows
+            if not extra:
+                raise
+            print("pr-review: diff checks skipped for E rows: %s" % e, file=sys.stderr)
+            out = mod["findings"](issue_text, [pr.get("body") or ""], files)
     except Exception as e:  # noqa: BLE001 - review still runs; the reviewer grades A rows itself
         print("pr-review: no E rows: %s" % e, file=sys.stderr)
         return ""
     return "".join(" ".join(line.split()) + "\n" for line in out if line.startswith("E: "))
+
+
+def dowody_inputs(pr, mod, from_main):
+    """HOM-749: PR diff (GitHub compare by SHA) plus klasy.json and OKF cards for the diff checks of
+    kryteria-dowody; from origin/main (git archive) unless the script came from PR_REVIEW_DOWODY
+    (tests: this checkout). An older script without these parameters gets nothing; any part
+    that fails is skipped with a warning (its check does not run)."""
+    if "load_repo" not in mod:
+        return {}
+    out = {}
+    try:
+        timeout = float(os.environ.get("PR_REVIEW_DIFF_TIMEOUT", "60"))
+        # Review B B3: by SHA (main's tip, the reviewed head), never by PR number: a push in between
+        # must not put another revision's findings into this task.
+        api, got = [GH, "api"], []
+        for args in (["repos/{owner}/{repo}/commits/main", "--jq", ".sha"],
+                     ["-H", "Accept: application/vnd.github.diff", "repos/{owner}/{repo}/compare/%s...%s"]):
+            if got:
+                args[-1] %= (got[0].strip(), pr["headRefOid"])
+            r = subprocess.run(api + args, capture_output=True, text=True, timeout=timeout)
+            if r.returncode:
+                raise RuntimeError(r.stderr.strip()[:200])
+            if not got and not re.fullmatch(r"[0-9a-f]{40}", r.stdout.strip()):
+                raise RuntimeError("no commit of main")
+            got.append(r.stdout)
+        out["diff"] = got[1]
+    except Exception as e:  # noqa: BLE001 - review B B3 (also UnicodeDecodeError): other rows stay
+        print("pr-review: no PR diff for E rows: %s" % e, file=sys.stderr)
+    try:
+        if not from_main:
+            out["klasy"], out["cards"] = mod["load_repo"](ROOT)
+            return out
+        with tempfile.TemporaryDirectory() as d:
+            tar = os.path.join(d, "main.tar")
+            for cmd in (["git", "-C", ROOT, "archive", "-o", tar, "origin/main", "scripts/agent/klasy.json",
+                         ".ai/okf", ".ai/cezar/services"], ["tar", "-x", "-f", tar, "-C", d]):
+                a = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+                if a.returncode:
+                    raise RuntimeError(a.stderr.strip()[:200])
+            out["klasy"], out["cards"] = mod["load_repo"](d)
+    except Exception as e:  # noqa: BLE001 - review B B3: other rows stay
+        print("pr-review: no klasy/cards for E rows: %s" % e, file=sys.stderr)
+    return out
 
 
 def build_task(pr, issue_text, incremental="", header=""):
