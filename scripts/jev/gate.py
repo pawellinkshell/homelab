@@ -621,7 +621,7 @@ def hard_rule(cmd, cwd=None, _depth=0):
             return f"writes a dotfile in a home directory ({dot})"
     if re.search(r"(^|[\s;&|])(bash|sh|zsh|source|\.)\s+<\(\s*(curl|wget)", cmd):
         return "shell running downloaded code"
-    return None
+    return comment_body_rule(cmd, cwd)
 
 
 # --- write targets (HOM-762) --------------------------------------------------
@@ -1094,6 +1094,261 @@ def write_check(cmd, cwd=None, _ctx=None, _depth=0):
             if hit:
                 opaque = opaque or ("jev", "write target the gate cannot resolve (%s)" % t)
     return opaque
+
+
+# --- comment bodies (HOM-778) --------------------------------------------------
+# Jev rates `linear comment … --body "$(cat <key file>)"` 0.10-0.11 (HOM-777), so no threshold
+# catches it. A command that posts a comment may not take its text from a file named like a key
+# or secret, nor from a file outside the run's place (worktree, git dir notes, /tmp). Text that
+# only names such a file (single quotes, a quoted heredoc) is data. A path the gate cannot
+# resolve stays with Jev.
+
+KEY_NAME = re.compile(r"(?i)klucz|token|sekret|secret|passw|has[lł][oa]|credential|"
+                      r"(^|[^a-z])(api|private|ssh|access)?[-_]?keys?([^a-z]|$)|"
+                      r"\.(pem|key|p12|pfx|kdbx|age)$|^id_(rsa|dsa|ecdsa|ed25519)")
+FILTER_READERS = {"sed", "grep", "egrep", "fgrep", "rg", "awk", "jq", "tr"}  # first argument is a script or pattern
+FILE_READERS = {"cat", "head", "tail", "tac", "nl", "strings", "base64", "xxd", "od", "cut", "sort", "uniq", "rev",
+                "paste", "less", "more"} | FILTER_READERS
+STDIN_READERS = {"read", "mapfile", "readarray", "done"}  # `read -r B < file` feeds a later "$B"
+SHELL_WORDS = {"then", "do", "else", "if", "while", "until", "!", "{", "("}
+_HEREDOC = re.compile(r"(?<!<)<<(?P<dash>-?)[ \t]*(?P<q>['\"\\]?)(?P<d>[A-Za-z_]\w*)")
+_REDIR = re.compile(r"(?P<op><<<|<<-?|<>|<&|>>|>&|>\||<|>)[ \t]*(?P<word>(?:'[^']*'|\"[^\"]*\"|\\.|[^\s<>;&|()'\"\\])*)")
+_PIPED_GROUP = re.compile(r"(\)|\}|\bdone|\bfi|\besac)\s*\|(?!\|)")
+COMMENT_STDIN = {"-", "/dev/stdin", "/dev/fd/0"}
+
+
+_BODY_MARK = re.compile("\ue000(\\d+)\ue001")  # stands where an expanded heredoc was taken from
+
+
+def _take_heredocs(cmd):
+    """(cmd without heredoc bodies, [bodies the shell expands]). An expanded one leaves _BODY_MARK
+    with its index. An unterminated heredoc stays."""
+    cmd = re.sub("[\ue000\ue001]", "", cmd)
+    out, bodies, lines, i = [], [], cmd.split("\n"), 0
+    while i < len(lines):
+        out.append(lines[i])
+        marks = list(_HEREDOC.finditer(lines[i]))
+        i += 1
+        taken = []
+        for m in marks:
+            end = next((j for j in range(i, len(lines))
+                        if (lines[j].lstrip("\t") if m.group("dash") else lines[j]) == m.group("d")), None)
+            if end is None:
+                break
+            mark = " "
+            if not m.group("q"):
+                mark = " \ue000%d\ue001 " % len(bodies)
+                bodies.append("\n".join(lines[i:end]))
+            taken.append((m, mark))
+            i = end + 1
+        for m, mark in reversed(taken):  # the marker goes with its body, so later lines stay commands
+            line = out[-1]
+            out[-1] = line[:m.start()] + mark + re.sub(r"^['\"]", "", line[m.end():])
+    return "\n".join(out), bodies
+
+
+def _substitutions(text, heredoc=False, nested=True):
+    """Bodies of $(...), <(...) and `...` in text, also the nested ones when nested. In a heredoc
+    body quotes are plain characters."""
+    found, n = [], len(text)
+
+    def scan(i, stop, literal, depth):
+        q = None
+        while i < n:
+            c = text[i]
+            if q == "'":
+                q = None if c == "'" else q
+            elif c == "\\":
+                i += 1
+            elif c == "`":
+                end = i + 1
+                while end < n and text[end] != "`":
+                    end += 2 if text[end] == "\\" else 1
+                body = text[i + 1:end].replace("\\`", "`")
+                if nested or not depth:
+                    found.append(body)
+                if nested:
+                    found.extend(_substitutions(body))
+                i = end
+            elif text.startswith("$(", i) or (not q and not literal and text.startswith("<(", i)):
+                end = scan(i + 2, ")", False, depth + 1)
+                if nested or not depth:
+                    found.append(text[i + 2:end])
+                i = end
+            elif literal:
+                pass
+            elif q:
+                q = None if c == q else q
+            elif c in "'\"":
+                q = c
+            elif c == "#" and (i == 0 or text[i - 1] in " \t\n"):
+                i = text.find("\n", i)
+                if i < 0:
+                    return n
+            elif c == "(":
+                i = scan(i + 1, ")", False, depth)
+            elif c == stop:
+                return i
+            i += 1
+        return n
+
+    scan(0, None, heredoc, 0)
+    return found
+
+
+def _redirects(seg):
+    """(seg without redirections, files it reads with `<`); quoted `<` is text."""
+    out, files, q, i = [], [], None, 0
+    while i < len(seg):
+        c = seg[i]
+        if c == "\\" and q != "'":
+            out.append(seg[i:i + 2])
+            i += 2
+            continue
+        if q:
+            q = None if c == q else q
+        elif c in "'\"":
+            q = c
+        elif c in "<>":
+            m = _REDIR.match(seg, i)
+            while out and out[-1].isdigit():
+                out.pop()
+            if m.group("op") in ("<", "<>") and m.group("word"):
+                files.append("".join(_words(m.group("word")) or [m.group("word")]))
+            out.append(" ")
+            i = m.end()
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out), files
+
+
+def _segment(seg):
+    """(words, files read with `<`) of one segment, without wrappers and shell keywords."""
+    plain, reads = _redirects(seg)
+    w = _words(plain) or _dequote(plain).split()
+    while w and w[0] in SHELL_WORDS:
+        w = w[1:]
+    return _strip_wrappers(w), reads
+
+
+def _posts_comment(w):
+    """True when the words of one segment post a Linear or GitHub comment."""
+    names = [os.path.basename(x) for x in w[:8]]
+    while names and names[0] in SHELL_WORDS:
+        names.pop(0)
+    if not names or names[0] in FILE_READERS | {"echo", "printf", "git"}:
+        return False
+    if any(n in ("linear", "linear.py") and m == "comment" for n, m in zip(names, names[1:])):
+        return True
+    if "gh" in names[:4]:
+        sub = _positional(names[names.index("gh") + 1:], ("-R", "--repo"))
+        return sub[:1] in (["pr"], ["issue"]) and sub[1:2] in (["comment"], ["review"])
+    return False
+
+
+def _reader_files(name, words):
+    """File arguments of a reader called with these words (options and bare numbers dropped)."""
+    out = [x for x in words if not x.startswith("-") and not x.isdigit()]
+    return out[1:] if name in FILTER_READERS else out
+
+
+def _segment_files(w, reads):
+    """Files a reader segment sends to its output."""
+    name = os.path.basename(w[0]) if w else ""
+    return reads + _reader_files(name, w[1:]) if name in FILE_READERS else []
+
+
+def _follow_cd(ctx, w, opaque):
+    """Move ctx.here as `cd`/`pushd` does; an unresolvable or repeated one makes it OPAQUE."""
+    p = ctx.resolve(w[1]) if len(w) == 2 and w[1] != "-" else OPAQUE
+    ctx.here = OPAQUE if opaque or p == OPAQUE else (ctx.here if p == INSIDE else p)
+
+
+def _substitution_files(ctx, sub, here, alias, bodies, nested=False):
+    """[(file, directory)] read in a substitution that starts in here; nested: also in the quoted
+    substitutions and heredocs inside it, from the directory its `cd` set."""
+    found, cds = [], 0
+    ctx.here = here
+    for var, val in alias.items():
+        sub = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, sub)
+    for seg, _ in split_shell(sub)[0]:
+        inner = _substitutions(seg, nested=False)
+        deeper = {k for x in inner for k in _BODY_MARK.findall(x)}  # read one level down
+        marks = [int(k) for k in _BODY_MARK.findall(seg) if k not in deeper]
+        seg = _BODY_MARK.sub(" ", seg)
+        w, reads = _segment(seg)
+        if w and os.path.basename(w[0]) in ("cd", "pushd"):
+            cds += 1
+            _follow_cd(ctx, w, cds > 1)
+            continue
+        at = ctx.here
+        files = reads + [f for f in _segment_files(w, reads) if f not in reads]
+        found += [(f, at) for f in files]
+        for k in marks:
+            inner += _substitutions(bodies[k], heredoc=True, nested=False)
+        for x in inner if nested else []:
+            found += _substitution_files(ctx, x, at, alias, bodies, nested=True)
+        ctx.here = at
+    return found
+
+
+def comment_body_rule(cmd, cwd=None):
+    """Reason when a comment's text comes from a key file or a file outside the run's place."""
+    text = _GITDIR_RE.sub(GITDIR, cmd)
+    segs, _ = split_shell(text)
+    ctx, alias, sources, here, posts, cds = _Ctx(cwd), {}, [], None, False, 0
+    # sources: (file, directory it is read from); chain, seen: files read in the current pipeline,
+    # in all segments
+    chain, seen = [], []
+    for seg, piped in segs:
+        for var, val in alias.items():
+            seg = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, seg)
+        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)([\w./~-]+)\2$""", seg.strip())
+        if m:
+            alias[m.group(1)] = m.group(3)
+            continue
+        w, reads = _segment(seg)
+        name = os.path.basename(w[0]) if w else ""
+        if name in ("cd", "pushd"):
+            cds += 1
+            _follow_cd(ctx, w, cds > 1)
+            continue
+        if _posts_comment(w):
+            posts, here = True, ctx.here
+            opts = [v for s, l in (("-f", "--file"), ("-F", "--body-file")) for v in _opt_values(w, s, l)]
+            for k, x in enumerate(w):  # gh bundles: -cF file, -cFfile
+                m = re.match(r"^-[acrew]+F=?(.*)$", x, re.S)
+                if m:
+                    opts += [m.group(1)] if m.group(1) else w[k + 1:k + 2]
+            files = [v for v in opts if v not in COMMENT_STDIN] + reads
+            if piped:
+                files += seen if _PIPED_GROUP.search(text) else chain
+            sources += [(f, ctx.here) for f in files]
+        elif name in STDIN_READERS or not w:  # `exec < file` has no words left
+            sources += [(f, ctx.here) for f in reads]
+        chain = (chain if piped else []) + _segment_files(w, reads)
+        seen += _segment_files(w, reads)
+    if not posts:
+        return None
+    main, bodies = _take_heredocs(text)
+    for sub in _substitutions(main) + [x for b in bodies for x in _substitutions(b, heredoc=True)]:
+        sources += _substitution_files(ctx, sub, OPAQUE, alias, bodies)  # names and absolute paths
+    top = _substitutions(main, nested=False)
+    inside = {int(k) for x in top for k in _BODY_MARK.findall(x)}  # read with their substitution
+    for k, b in enumerate(bodies):
+        top += _substitutions(b, heredoc=True, nested=False) if k not in inside else []
+    for sub in top:
+        sources += _substitution_files(ctx, sub, here, alias, bodies, nested=True)
+    for f, ctx.here in sources:
+        for var, val in alias.items():
+            f = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, f)
+        if KEY_NAME.search(os.path.basename(f.rstrip("/"))):
+            return "comment text from a file named like a key or secret (%s)" % f
+        p = ctx.resolve(f)
+        if p not in (INSIDE, OPAQUE) and not ctx.writable(p):
+            return "comment text from a file outside the worktree and /tmp (%s)" % f
+    return None
 
 
 # --- allowlist ----------------------------------------------------------------

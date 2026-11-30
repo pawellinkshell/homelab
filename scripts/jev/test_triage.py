@@ -117,6 +117,14 @@ class Requests(unittest.TestCase):
 
 
 class Main(unittest.TestCase):
+    def setUp(self):
+        # An Orca or Cezar run (e.g. pr-review running these tests) exports its own run variables.
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        for var in ("ORCA_RUN_FILE", "ORCA_RUN_ID", "CEZ_RUN_ID"):
+            os.environ.pop(var, None)
+
     def run_main(self, env, decide=None, run=None):
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp, \
