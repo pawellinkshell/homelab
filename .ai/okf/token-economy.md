@@ -4,7 +4,7 @@ description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..
 domain: agent-factory
 code_refs: [.claude/settings.json, deploy/claude-code/managed-settings.d/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff]
 docs: [deploy/claude-code/README.md, docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-11-29T22:20:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-30T08:11:00Z}
 stale_after: "2027-02-11"
 ---
 # Models, effort, context and cache
@@ -31,7 +31,7 @@ Related: [limit-guard](limit-guard.md) (5-hour and weekly limit guards, cache gu
 ## Do
 - One unit per session; hand off when done or when context passes ~150k.
 - Record progress at each stage (`limit-guard.py progress …`); act on a limit-guard decision at once, after the current step.
-- Weekly forecast `over` (exit 9): checkpoint, park the next step in Linear, archive; `--urgent` only for a broken deploy, red `main` or a rollback; `--on-demand` when the owner asks for sessions anyway; it also passes the daily limit of 10, up to a backstop of 30 (`HANDOFF_ON_DEMAND_LIMIT`; exit 4, owner 2026-11-29, HOM-774).
+- Weekly forecast `over` (exit 9): checkpoint, park the next step in Linear, archive; `--urgent` only for a broken deploy, red `main` or a rollback; `--on-demand` when the owner asks for sessions anyway; it also passes the daily limit of 10, up to a fixed backstop of 30, never below the daily limit (exit 4, HOM-783; owner 2026-11-29, HOM-774).
 - Before a break longer than ~50 min, or when the 5-hour limit is near: checkpoint and hand off, or `/compact`. Resume a stale session only if its context is small.
 - Do not switch model mid-session (new cache). Pick it at start.
 - Trim output (`tail`, `head`, `rg -n`), read file ranges; search with ripgrep, not grep ([ripgrep decision](decisions/ripgrep.md)). Read OKF cards before docs.

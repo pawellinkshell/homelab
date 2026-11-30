@@ -54,7 +54,7 @@ Guards (exit codes):
     2  bad usage (empty or too short prompt, bad --issue)
     3  kill switch: ~/.config/homelab/handoff-disabled exists
     4  daily limit reached (HANDOFF_DAILY_LIMIT, default 10); --on-demand (the owner asked)
-       has a backstop instead (HANDOFF_ON_DEMAND_LIMIT, default 30; HOM-774), --urgent does not
+       stops at 30 or at the daily limit, the higher one (HOM-774, HOM-783), --urgent does not
     5  claude --bg failed
     6  busy: a session started by handoff is still working or blocked (HOM-143);
        one background session at a time, the caller itself does not count
@@ -94,8 +94,8 @@ KILL_SWITCH = Path(os.environ.get("HANDOFF_DISABLED_FILE",
 LOG = Path(os.environ.get("HANDOFF_LOG", HOME / ".local/state/claude-handoff/log.jsonl"))
 DAILY_LIMIT = int(os.environ.get("HANDOFF_DAILY_LIMIT", "10"))
 # Backstop for --on-demand (owner 2026-11-29, HOM-774): an agent can pass the flag itself, so a loop
-# still stops; the owner never reaches it in practice.
-ON_DEMAND_LIMIT = int(os.environ.get("HANDOFF_ON_DEMAND_LIMIT", "30"))
+# still stops; the owner never reaches it in practice. A constant, no variable of its own (HOM-783).
+ON_DEMAND_LIMIT = 30
 USAGE = Path(os.environ.get("HANDOFF_USAGE_FILE", "/var/lib/claude-usage/usage.json"))
 MAX_5H = int(os.environ.get("HANDOFF_MAX_5H", "85"))
 USAGE_MAX_AGE = 2 * 3600            # s; an older usage file is ignored
@@ -604,13 +604,13 @@ def log(entry):
 def guards(now, issue="", urgent=False, wk=(None, None), on_demand=False):
     """Return (exit_code, message); 0 means a handoff is allowed.
 
-    on_demand: the owner asked for the session: the backstop ON_DEMAND_LIMIT replaces the daily
-    limit (HOM-774).
+    on_demand: the owner asked for the session: the limit is the higher of the daily limit and the
+    backstop ON_DEMAND_LIMIT (HOM-774, HOM-783).
     """
     if KILL_SWITCH.exists():
         return 3, f"handoff disabled ({KILL_SWITCH} exists)"
     n = today_count(now)
-    limit = ON_DEMAND_LIMIT if on_demand else DAILY_LIMIT
+    limit = max(ON_DEMAND_LIMIT, DAILY_LIMIT) if on_demand else DAILY_LIMIT
     if n >= limit:
         return 4, f"{'on-demand backstop' if on_demand else 'daily limit'} reached ({n}/{limit})"
     live = agents() if started_ids() else []
@@ -728,8 +728,8 @@ def main(argv=None):
                          "deploy, red main, rollback; still runs on Sonnet")
     ap.add_argument("--on-demand", action="store_true",
                     help="start even when the weekly forecast is over 100%% because the owner "
-                         "asked for it (HOM-458), also past the daily limit up to HANDOFF_ON_DEMAND_LIMIT "
-                         "(default 30, HOM-774); keeps --model, "
+                         "asked for it (HOM-458), also past the daily limit, up to the higher of 30 and that limit "
+                         "(HOM-774, HOM-783); keeps --model, "
                          "logged as on-demand")
     ap.add_argument("--tree", nargs="?", const="", default=None, metavar="HOM-xx",
                     help="print the session chains from the log (optionally for one issue)")
