@@ -1008,6 +1008,18 @@ class ReportFormatTest(unittest.TestCase):
             with self.subTest(f):
                 self.assertIn("PASS or N/A: one `path:line` anchor, one test name or at most 4 words", text)
 
+    def test_unverifiable_criterion_fails_without_evidence(self):
+        """HOM-754: N/A is not the way out for a criterion the reviewer cannot check (PR #508, A2)."""
+        for f, text in self.prompts(self.FIRST + self.SECOND):
+            with self.subTest(f):
+                self.assertIn("that you cannot check locally is PASS only with evidence in the PR body", text)
+                self.assertIn("without it FAIL, never N/A", text)
+                self.assertIn("the repo could hold", text)
+                self.assertIn("can exist only after the merge", text)
+                self.assertIn("gives the reason and a check command or an issue HOM-xx", text)
+                self.assertNotIn("needs live run", text)
+                self.assertNotIn("only a live run proves is N/A", text)
+
     def test_prose_only_for_fail_rows(self):
         for f, text in self.prompts(self.FIRST + self.SECOND):
             with self.subTest(f):
