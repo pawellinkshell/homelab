@@ -215,17 +215,23 @@ class DeltaMatchesDiff(unittest.TestCase):
         self.assertEqual(out, ["E: card delta entry for .ai/okf/pr-review.md is empty "
                                "(Dodane / Zmienione / Usunięte with text)"])
 
+    def run_fm(self, delta, removed, added):
+        """Front-matter change of a card whose base is known."""
+        body = BODY_OK + "\n## Delta karty\n" + delta
+        base = "---\n" + "".join(x + "\n" for x in removed) + "---\n\n# X\n"
+        return kd.findings(ISSUE, [body], [self.CARD], diff=diff_of(self.CARD, removed, added, start=2),
+                           cards={self.CARD: base})
+
     def test_front_matter_key_not_in_zmienione(self):
-        diff = diff_of(self.CARD, ["code_refs: [a]", "generated: {at: 1}"], ["code_refs: [a, b]", "generated: {at: 2}"])
-        out = self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: nowy fakt o recenzji\n", diff)
+        change = ["code_refs: [a]", "generated: {at: 1}"], ["code_refs: [a, b]", "generated: {at: 2}"]
+        out = self.run_fm("- `.ai/okf/pr-review.md`: Zmienione: nowy fakt o recenzji\n", *change)
         self.assertEqual(out, ["E: card delta for .ai/okf/pr-review.md does not name the changed "
                                "front-matter key code_refs under „Zmienione”"])
-        self.assertEqual(self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: `code_refs` + skrypt b\n", diff), [])
+        self.assertEqual(self.run_fm("- `.ai/okf/pr-review.md`: Zmienione: `code_refs` + skrypt b\n", *change), [])
 
     def test_any_front_matter_key_counts(self):
         # Review B B5: a key outside the known list (e.g. governance) is a front-matter key too.
-        diff = diff_of(self.CARD, ["governance: a"], ["governance: b"])
-        out = self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: opis\n", diff)
+        out = self.run_fm("- `.ai/okf/pr-review.md`: Zmienione: opis\n", ["governance: a"], ["governance: b"])
         self.assertEqual(len(out), 1)
         self.assertIn("front-matter key governance", out[0])
 
@@ -249,13 +255,54 @@ class DeltaMatchesDiff(unittest.TestCase):
         diff = diff_of(self.CARD, ["- fakt"], ["- fakt 2"], start=10)
         self.assertEqual(self.run_base("- `.ai/okf/pr-review.md`: Zmienione: fakt 2\n", diff), [])
 
+    def test_body_line_like_a_key_is_not_front_matter(self):
+        # Review B round 3 B5: `status: new` in the Markdown body is no front-matter key.
+        delta = "- `.ai/okf/pr-review.md`: Zmienione: opis\n"
+        for removed, added, start in ((["- fakt"], ["status: new"], 10), ([], ["status: new"], 8),
+                                      ([], ["status: new"], 9)):
+            self.assertEqual(self.run_base(delta, diff_of(self.CARD, removed, added, start)), [])
+
+    def test_key_added_before_closing_line(self):
+        out = self.run_base("- `.ai/okf/pr-review.md`: Zmienione: opis\n",
+                            diff_of(self.CARD, [], ["owner: x"], start=7))
+        self.assertEqual(len(out), 1)
+        self.assertIn("front-matter key owner", out[0])
+
+    def test_moved_closing_line_uses_each_side(self):
+        # `note:` sits in the new front matter only because the closing line moved down.
+        out = self.run_base("- `.ai/okf/pr-review.md`: Zmienione: opis\n",
+                            diff_of(self.CARD, ["---"], ["note: y", "---"], start=7))
+        self.assertEqual(len(out), 1)
+        self.assertIn("front-matter key note", out[0])
+
+    def test_card_text_already_at_head(self):
+        # CLI run on the PR branch: --repo holds the card after the change.
+        body = BODY_OK + "\n## Delta karty\n- `.ai/okf/pr-review.md`: Zmienione: opis\n"
+        out = kd.findings(ISSUE, [body], [self.CARD], diff=diff_of(self.CARD, ["  - z"], ["  - b"], start=5),
+                          cards={self.CARD: self.BASE})
+        self.assertEqual(len(out), 1)
+        self.assertIn("front-matter key sources", out[0])
+
+    def test_new_card_has_no_changed_keys(self):
+        path = ".ai/okf/nowa.md"
+        diff = ("diff --git a/%s b/%s\nnew file mode 100644\n--- /dev/null\n+++ b/%s\n@@ -0,0 +1,4 @@\n"
+                "+---\n+title: N\n+---\n+- fakt\n" % (path, path, path))
+        body = BODY_OK + "\n## Delta karty\n- `%s`: Dodane: nowa karta\n" % path
+        self.assertEqual(kd.findings(ISSUE, [body], [path], diff=diff, cards={self.CARD: self.BASE}), [])
+
+    def test_card_text_that_does_not_match_the_diff_warns(self):
+        out = self.run_base("- `.ai/okf/pr-review.md`: Zmienione: opis\n",
+                            diff_of(self.CARD, ["inna: a"], ["inna: b"], start=2))
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith(kd.WARNING), out)
+
     def test_key_under_usuniete_is_not_under_zmienione(self):
         # Review B B5: only the „Zmienione” part of the entry names changed keys.
-        diff = diff_of(self.CARD, ["docs: [a]"], ["docs: [b]"])
-        out = self.run_delta("- `.ai/okf/pr-review.md`: Zmienione: opis. Usunięte: `docs` a\n", diff)
+        change = ["docs: [a]"], ["docs: [b]"]
+        out = self.run_fm("- `.ai/okf/pr-review.md`: Zmienione: opis. Usunięte: `docs` a\n", *change)
         self.assertEqual(len(out), 1)
         self.assertIn("front-matter key docs", out[0])
-        self.assertEqual(self.run_delta("- `.ai/okf/pr-review.md`: Usunięte: x. Zmienione: `docs` na b\n", diff), [])
+        self.assertEqual(self.run_fm("- `.ai/okf/pr-review.md`: Usunięte: x. Zmienione: `docs` na b\n", *change), [])
 
     def test_added_facts_need_dodane(self):
         diff = diff_of(self.CARD, [], ["- Nowy fakt (HOM-749)."], start=20)
@@ -301,6 +348,14 @@ class DeployStep(unittest.TestCase):
         self.assertEqual(len(self.check("\n`ssh pve-op deploy smoke`\n", ["deploy/smoke/x.sh"])), 1)
         self.assertEqual(self.check("\n`ssh pve-op deploy smoke`, potem `curl -sf http://x/`\n",
                                     ["deploy/smoke/x.sh"]), [])
+
+    def test_other_component_deploy_is_no_smoke_test(self):
+        # Review B round 3 B5: no deploy command of any stack/component is a smoke test.
+        files = ["deploy/homepage/compose.yaml"]
+        for cmd in ("ssh pve-op deploy smoke", "ssh pve-op app-deploy smoke", "python3 scripts/smoke/wdroz.py smoke"):
+            self.assertEqual(len(self.check("\n`ssh pve-op app-deploy homepage`, `%s`\n" % cmd, files)), 1, cmd)
+        self.assertEqual(self.check("\n`ssh pve-op app-deploy homepage`, `ssh pve-op deploy smoke`, "
+                                    "test dymny OK\n", files), [])
 
     def test_deploy_without_smoke(self):
         out = self.check("\n`ssh pve-op app-deploy paperless`\n", ["deploy/paperless/a.py"])

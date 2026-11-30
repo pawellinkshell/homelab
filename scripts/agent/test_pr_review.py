@@ -498,6 +498,16 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("E: A1 has no evidence", header, r.stderr)
         self.assertIn("no PR diff for E rows", r.stderr)
 
+    def test_evidence_rows_kept_when_diff_timeout_is_malformed(self):
+        # Review B round 3 B3: a bad PR_REVIEW_DIFF_TIMEOUT skips only the diff input.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        self.env["PR_REVIEW_DIFF_TIMEOUT"] = "abc"
+        (self.tmp / "pr.diff").write_text("")
+        r = self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("E: A1 has no evidence", header, r.stderr)
+        self.assertIn("no PR diff for E rows", r.stderr)
+
     def test_evidence_rows_kept_when_diff_is_not_utf8(self):
         # Review B round 2 B3: a decoding error of the diff keeps the other E rows.
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
