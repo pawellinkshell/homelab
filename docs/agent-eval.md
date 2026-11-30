@@ -130,7 +130,7 @@ Przebieg Orca dostaje w zadaniu linię `Head: <SHA>`. Krok `checkout` ([`scripts
 
 Na jeden SHA liczą się dwa pierwsze przebiegi z oceną albo w toku: po FAIL jest jedna powtórka, trzeci przebieg się nie liczy. Przebieg przerwany przed oceną nie zużywa próby. Nieczytelna macierz, rejestr albo porównanie z `main` oznacza odmowę.
 
-PR klasy C scala właściciel, więc `automerge` go nie scala w żadnym przypadku. Tam wymaga ewaluacji wiersz recenzji typu `model-prompt` (brak → FAIL).
+PR klasy C scala właściciel, więc `automerge` go nie scala w żadnym przypadku. Tam wymaga ewaluacji wiersz recenzji typu `model-prompt` (brak → FAIL). Wiersz stosuje tę samą regułę co `automerge`: FAIL przypadku, który pada też na `main`, nie daje FAIL recenzji, jeśli linia `Eval:` podaje ten przypadek i przebieg z `main`, w którym pada ([HOM-786](https://linear.app/pawel-linkshell-homelab/issue/HOM-786)).
 
 ### Wyjątek właściciela
 
