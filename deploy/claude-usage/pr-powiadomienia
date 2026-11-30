@@ -39,7 +39,8 @@
    Once per head SHA, at most REVIEWS_PER_RUN starts per run; exit 6 (the SHA already has a run,
    e.g. the session's own) and exit 5 (run limit) count as handled; a failed start is retried after
    REVIEW_RETRY_MIN; exit 11 (the pre-merge eval of the head was started or runs, HOM-788) is
-   asked again after EVAL_RETRY_MIN, at most EVAL_RETRIES times per SHA; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
+   asked again after EVAL_RETRY_MIN, at most EVAL_RETRIES times per SHA, also after a CI-triggered
+   start (`eval-asked-<n>`); such an end is kept in `eval_done`, not `done`; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
    stay with the session (a merge-only fix needs no new review).
    Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
    (przebieg <run>)” (a `--no-wait` start whose caller never ran `--result`) gets
@@ -411,6 +412,16 @@ def reviewed_prs(path=None):
     return out
 
 
+def eval_asked(n, sha):
+    """When po_ci got exit 11 for this head (it runs beside the timer, so not in its state), or None."""
+    try:
+        with open(os.path.join(STATE_DIR, "eval-asked-%d" % n), encoding="utf-8") as f:
+            head, ts = f.read().split()
+            return float(ts) if head == sha else None
+    except (OSError, ValueError):
+        return None
+
+
 def review_plan(state, open_prs, runs, reviewed, now):
     """[(pr, issue)] whose Cezar review this timer starts now (HOM-564, pure but for state).
 
@@ -429,7 +440,12 @@ def review_plan(state, open_prs, runs, reviewed, now):
         if rec.get("sha") != sha:
             rec.clear()
             rec.update(sha=sha, green=now)
-        if rec.get("done") or now - rec.get("green", now) < REVIEW_AFTER_MIN * 60:
+        asked = eval_asked(n, sha)
+        if asked and not rec.get("eval"):  # HOM-788: the CI-triggered start was the first attempt
+            rec.update(eval=1, eval_last=True, tried=asked)
+        if rec.get("done") or rec.get("eval_done"):
+            continue
+        if not rec.get("eval") and now - rec.get("green", now) < REVIEW_AFTER_MIN * 60:
             continue
         wait = EVAL_RETRY_MIN if rec.get("eval_last") else REVIEW_RETRY_MIN
         if rec.get("tried") and now - rec["tried"] < wait * 60:
@@ -509,7 +525,9 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None, deadline
             rec["eval_last"] = True
             if rec["eval"] > EVAL_RETRIES:
                 ok, why = True, "eval not finished, given up"
-        rec.update(tried=now, done=ok)
+        # a field of its own: a reverted timer (only `done`) takes the head up again
+        eval_end = ok and why.startswith("eval ")
+        rec.update(tried=now, done=ok and not eval_end, eval_done=eval_end)
         did[str(p["number"])] = why
         # HOM-728: a timed-out start used START_TIMEOUT too; the cap keeps the sweep within
         # REVIEWS_PER_RUN * START_TIMEOUT, inside the unit's TimeoutStartSec
@@ -686,9 +704,10 @@ def po_ci(target, sleep=time.sleep, clock=time.time, view=None, runs_of=None, re
     sha = pr.get("headRefOid") or ""
     entry = {"po_ci": pr.get("number"), "sha": sha[:7]}
     os.makedirs(STATE_DIR, exist_ok=True)
-    for old in os.listdir(STATE_DIR):  # locks of finished waits, older than a day
+    for old in os.listdir(STATE_DIR):  # locks and eval marks of finished waits, older than a day
         old = os.path.join(STATE_DIR, old)
-        if old.endswith(".lock") and "po-ci-" in old and time.time() - os.path.getmtime(old) > 86400:
+        mine = old.endswith(".lock") and "po-ci-" in old or "/eval-asked-" in old
+        if mine and time.time() - os.path.getmtime(old) > 86400:
             os.remove(old)
     lock = os.path.join(STATE_DIR, "po-ci-%s-%s.lock" % (pr.get("number"), sha[:12]))
     try:
@@ -708,6 +727,10 @@ def po_ci(target, sleep=time.sleep, clock=time.time, view=None, runs_of=None, re
                 except (OSError, subprocess.SubprocessError) as e:
                     ok, why = False, type(e).__name__
                 what = "review:" + why
+                if why == "eval":
+                    with open(os.path.join(STATE_DIR, "eval-asked-%d" % pr["number"]), "w",
+                              encoding="utf-8") as f:
+                        f.write("%s %f" % (sha, clock()))
                 break
             if what != "wait":
                 break

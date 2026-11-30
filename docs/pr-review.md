@@ -23,7 +23,7 @@ Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zo
 
    Podział na klasy: [niżej](#klasy-pr).
 
-**Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także szkic i PR z gałęzi `worktree-*`. Jeśli PR nie ma żadnego wyniku recenzji (`REVIEW_PASS`/`REVIEW_FAIL` w dzienniku zdarzeń) 20 minut po tym, jak CI na jego czubku zrobiło się zielone, timer `pr-powiadomienia` w CT 103 sam oznacza szkic jako gotowy, pobiera treść zadania z Lineara i uruchamia `pr-review`. Robi to raz na commit, najwyżej dwa PR-y na przebieg; nieudany start ponawia po 30 minutach. Gdy PR czeka na ewaluację (kod 11, [niżej](#ewaluacja-przed-recenzją-hom-788)), timer pyta co 10 minut, najwyżej 6 razy na commit. Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego, a także prośbę bez linku do PR i prośbę o PR bez wymaganej, zaliczonej ewaluacji głowicy).
+**Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także szkic i PR z gałęzi `worktree-*`. Jeśli PR nie ma żadnego wyniku recenzji (`REVIEW_PASS`/`REVIEW_FAIL` w dzienniku zdarzeń) 20 minut po tym, jak CI na jego czubku zrobiło się zielone, timer `pr-powiadomienia` w CT 103 sam oznacza szkic jako gotowy, pobiera treść zadania z Lineara i uruchamia `pr-review`. Robi to raz na commit, najwyżej dwa PR-y na przebieg; nieudany start ponawia po 30 minutach. Gdy PR czeka na ewaluację (kod 11, [niżej](#ewaluacja-przed-recenzją-hom-788)), timer pyta co 10 minut, najwyżej 6 razy na commit; liczy się też start zaraz po zielonym CI. Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego, a także prośbę bez linku do PR i prośbę o PR bez wymaganej, zaliczonej ewaluacji głowicy).
 
 Na laptopie właściciela (WSL) `pr-review` i `automerge` wykonują się w CT 103 i pokazują ten sam wynik ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757), [opis](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-code/README.md)).
 
@@ -57,7 +57,7 @@ PR ze ścieżkami typu `model-prompt` potrzebuje przed scaleniem zaliczonej ewal
 | brak | uruchamia ją (raz na commit) i kończy się kodem 11, bez recenzji |
 | trwa | kod 11, bez recenzji |
 | FAIL, głowica za `main` albo trzy przebiegi bez oceny | kod 8 z powodem, bez recenzji |
-| nieczytelna macierz, rejestr albo GitHub | kod 3, bez recenzji |
+| nieczytelna macierz, rejestr albo GitHub; głowica zmieniła się w trakcie sprawdzania | kod 3, bez recenzji |
 | zaliczona | recenzja startuje, w nagłówku zadania jest wiersz `M9` z id przebiegu |
 
 Po kodzie 11 uruchom to samo polecenie jeszcze raz, gdy ewaluacja się skończy; PR bez żadnej recenzji bierze wtedy timer. Po FAIL skrypt niczego nie powtarza: jedną powtórkę uruchamia agent (`rejestr.py start-eval`), a po niej sam wywołuje `pr-review`. Przypadek, który pada też na `main`, nie blokuje, chyba że PR ma plik klasy C albo spoza klas. Druga recenzja (`--drugi`) nie sprawdza ewaluacji, `--owner-approved` jej nie pomija. Reguły pochodzą z `automerge` z `main` (`scripts/agent/ewaluacja_pr.py`), więc PR ich nie osłabi.

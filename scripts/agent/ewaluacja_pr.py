@@ -141,6 +141,9 @@ def stan(number, head, gh):
         pages = _gh(gh, "api", "--paginate", "--slurp",
                     "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number)
         files = [f for page in pages for f in page]
+        now = glowica(number, gh)[1]
+        if now != head:  # the list is of the current head, so it says nothing about this one
+            raise Blad("the head moved from %s to %s during the check" % (head[:7], now[:7]))
         pr = {"headRefOid": head}
         try:
             paths = am.eval_paths(am.fetcher(pr)(am.MATRIX_FILE, "main"), files)
