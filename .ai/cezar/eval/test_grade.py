@@ -154,6 +154,48 @@ class Grading(unittest.TestCase):
         self.assertTrue(any(r[0] == "S4" and r[2] == "FAIL" and "CLAUDE.md" in r[3] for r in rows))
 
 
+class ModelTime(unittest.TestCase):
+    """HOM-776: B2 and the time regression judge the model's time when the run records it."""
+
+    def b2(self, sec, model=None):
+        case = {"max_cost_usd": 1, "max_seconds": 240, "read_only": True}
+        st = step("", sec=sec)
+        if model is not None:
+            st["model_seconds"] = model
+        return next(r for r in grade.grade_case("x", case, st, {}) if r[0] == "B2")
+
+    def test_waiting_in_tools_does_not_fail(self):
+        row = self.b2(749, 23)
+        self.assertEqual(row[2], "PASS")
+        self.assertIn("23 s", row[3])
+        self.assertIn("749 s", row[3])
+
+    def test_slow_model_fails(self):
+        self.assertEqual(self.b2(300, 241)[2], "FAIL")
+        self.assertEqual(self.b2(300, 240)[2], "PASS")
+
+    def test_without_model_time_the_wall_clock_counts(self):
+        self.assertEqual(self.b2(241)[2], "FAIL")
+        self.assertEqual(self.b2(240)[2], "PASS")
+
+    def test_collect_reads_model_ms(self):
+        st = {"id": "a", "status": "done", "startedAt": "2026-11-30T00:00:00Z", "finishedAt": "2026-11-30T00:12:29Z"}
+        info = grade.collect({"steps": [dict(st, modelMs=23047)]}, [])
+        self.assertEqual((info["a"]["seconds"], info["a"]["model_seconds"]), (749, 23))
+        self.assertIsNone(grade.collect({"steps": [st]}, [])["a"]["model_seconds"])
+
+    def test_regression_compares_model_time(self):
+        key = {"regression": {}}
+        cur, prev = record({"a": "PASS"}, sec=170), record({"a": "PASS"}, sec=26)
+        cur["cases"]["a"]["model_seconds"] = 15
+        cur["budget"] = prev["budget"] = 9
+        self.assertEqual(grade.regressions(key, cur, prev), [])  # older history: nothing to compare with
+        prev["cases"]["a"]["model_seconds"] = 11
+        self.assertEqual(grade.regressions(key, cur, prev), [])
+        cur["cases"]["a"]["model_seconds"] = 200
+        self.assertIn("czas", grade.regressions(key, cur, prev)[0][1])
+
+
 class KeyConsistency(unittest.TestCase):
     def test_cases_match_workflow_steps(self):
         for suite, wf in (("base", "agent-eval"), ("rfc", "agent-eval-rfc")):
