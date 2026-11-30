@@ -543,6 +543,7 @@ class IndependentCheck(unittest.TestCase):
                         ("- `pr-review` i `orca`: Dodane: x\n", 0),
                         ("- `.ai/okf/pr-review.md`, `.ai/okf/orca.md`: Dodane: x\n", 0),
                         ("- Dodane: `orca`: x; `pr-review`: y\n", 0),
+                        ("- Dodane: `okf/orca`: x; `okf/pr-review`: y\n", 0),
                         ("- Dodane: `orca`: x; `pr-review`:\n", 1)):
             self.assertEqual(len(self.delta(text, self.X, self.Y)), n, text)
 
@@ -559,6 +560,13 @@ class IndependentCheck(unittest.TestCase):
                      "`app-deploy homepage`, `app-deploy paperless`, potem smoke paperless, homepage",
                      "Po scaleniu: `app-deploy homepage` i sprawdzenie `/api`."):
             self.assertEqual(self.deploy(body), [], body)
+
+    def test_long_deploy_text_is_fast(self):
+        t = time.time()
+        for body in ("app-deploy homepage\n" * 3000, "app-deploy homepage " * 3000,
+                     "app-deploy homepage " + "smoke paperless " * 4000):
+            self.assertEqual(len(self.deploy(body)), 1)
+        self.assertLess(time.time() - t, 5)
 
     def test_long_input_is_fast(self):
         start = time.monotonic()

@@ -302,6 +302,35 @@ def named_in(text, cards):
     return strong or weak
 
 
+def own_parts(text, names):
+    """{card: its part of a line}: text after a card's name up to the next card's name; names
+    joined by `,`, `i`, `oraz`, `+`, `/` share one part. Text before the first name (a delta
+    word) opens every part. A name counts as a path or `id` followed by `:`/`,`/a joiner."""
+    joiner = r"\s*(?:,|\bi\b|\boraz\b|\+|/|&)\s*"
+    # Full paths first, then ids (longest first), an id with any `dir/` prefix.
+    ids = sorted((re.escape(card_id(c)) for c in names), key=len, reverse=True)
+    name = "|".join([re.escape(c) for c in names] + [r"(?<![\w./-])(?:[\w.-]+/)*%s(?![\w-])" % i for i in ids])
+    # A path, a name with `:`, or a run of names ending with `:` or a path.
+    group = re.compile(r"(?:%s)(?:%s(?:%s))*\s*:?" % (name, joiner, name))
+    spans = [m for m in group.finditer(text) if m.group().endswith(":") or ".md" in m.group()]
+    if not spans:
+        return {c: text for c in names}
+    out = {c: [] for c in names}
+    lead = text[:spans[0].start()]
+    lead = lead if WORD_ONLY.fullmatch(lead.strip()) else ""
+    for m, nxt in zip(spans, spans[1:] + [None]):
+        part = text[m.end():nxt.start() if nxt else len(text)]
+        here = m.group()
+        for c in names:
+            bare = re.sub(r"\.ai/\S+?\.md", " ", here)
+            if c in here or re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c)), bare):
+                out[c].append(lead + part)
+    if not any(out.values()):
+        return {c: text for c in names}
+    # A card named only inside another card's part keeps nothing of its own there.
+    return {c: " ".join(v) for c, v in out.items()}
+
+
 def delta_entries(delta, cards):
     """{card: text of its delta lines}: the lines naming it and the lines under them (nested
     bullets, „Dodane:” bullets of a group); a card nested under a bare „Dodane:” gets that word."""
@@ -322,10 +351,9 @@ def delta_entries(delta, cards):
         names = named_in(text, cards)
         under = cur and (ind > cur_ind or opens)
         part = text
+        parts = own_parts(text, names)
         for c in names:
-            part = re.sub(r"%s:?|(?<![\w-])%s\s*:" % (re.escape(c), re.escape(card_id(c))), " ", part)
-        for c in names:
-            out[c].append((word[1].rstrip(":") + ": " if word and not WORD_ONLY.fullmatch(text) else "") + part)
+            out[c].append((word[1].rstrip(":") + ": " if word and not WORD_ONLY.fullmatch(text) else "") + parts[c])
         if under:
             for c in cur:
                 if c not in names:
@@ -403,6 +431,40 @@ def delta_findings(texts, files, diff=None, card_texts=None):
 SMOKE = re.compile(r"smoke|dymn|dymow|\bcurl\b|sprawdzenie", re.I)  # „sprawdzenie: …” as in PR #798
 
 
+# Checks of the files, not of the running service.
+PRE_MERGE = re.compile(r"przed (?:scaleniem|merge)|składni|\blint|yamllint|run_checks", re.I)
+
+
+def smoke_after(body, cmd, name, known):
+    """Review B B3: a smoke test that goes with deploy command `cmd` (regex) of `name`: in the
+    command's clause, or after it on its line or the next lines up to a heading or an `A<n>:`
+    line. No deploy command, `deploy/smoke` path or test file is one (B5), nor a check before
+    the merge or a smoke test that names only other stacks."""
+    names = "|".join(map(re.escape, known))
+    blocks = [[]]
+    for line in body.splitlines():
+        if heading(line) is not None or EVID_LINE.match(line):
+            blocks.append([])
+        blocks[-1].append(line)
+    for block in blocks:
+        text = "\n".join(block)
+        m = re.search(cmd, text, re.I)  # the first command: later ones see only less of the block
+        if not m:
+            continue
+        start = max((x.end() for x in re.finditer(r";|\.\s|\n", text[:m.start()])), default=0)
+        text = re.sub(r"(?<![\w./-])[\w./-]*wdroz(?:\.py)?\s+\S+", " ", text[start:])
+        text = re.sub(r"(?<![\w./-])[\w./-]+",
+                      lambda t: " " if re.search(r"deploy/smoke|(?:^|/)test_", t.group()) else t.group(), text)
+        text = re.sub(r"(?<![\w-])(?:app-deploy|deploy)\s+(?:%s)(?![\w-])" % names, " ", text, flags=re.I)
+        for clause in re.split(r";|\.\s|\n", text):
+            for hit in () if PRE_MERGE.search(clause) else SMOKE.finditer(clause):
+                of = re.match(r"(?:\w*(?:\.py)?\s+)?((?:(?:%s)(?![\w-])[\s,|]*(?:i\s+)?)+)" % names,
+                              clause[hit.end():hit.end() + 300])
+                if not of or re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(name), of.group(1)):
+                    return True
+    return False
+
+
 def deploy_findings(texts, files, klasy):
     """HOM-749: a changed [apps] stack / [deploy] component (klasy.json) names its deploy
     command and a smoke test in the PR body."""
@@ -410,14 +472,6 @@ def deploy_findings(texts, files, klasy):
         return []
     body = re.sub(r"[`*]", "", "\n".join(texts))
     known = [*(klasy.get("stosy") or []), *(klasy.get("komponenty") or [])]
-    # Review B B5: no deploy command (of any stack or component) is a smoke test, nor is a
-    # path of the smoke component or a test file.
-    rest = re.sub(r"(?<![\w./-])[\w./-]*wdroz(?:\.py)?\s+\S+", " ", body)
-    rest = re.sub(r"(?<![\w./-])[\w./-]+",
-                  lambda m: " " if re.search(r"deploy/smoke|(?:^|/)test_", m.group()) else m.group(), rest)
-    if known:
-        rest = re.sub(r"(?<![\w-])(?:app-deploy|deploy)\s+(?:%s)(?![\w-])" % "|".join(map(re.escape, known)),
-                      " ", rest, flags=re.I)
     out, seen = [], set()
     for f in files:
         f = f.strip()
@@ -432,7 +486,7 @@ def deploy_findings(texts, files, klasy):
         else:
             continue
         seen.add(name)
-        if not (re.search(pat % re.escape(name), body, re.I) and SMOKE.search(rest)):
+        if not smoke_after(body, pat % re.escape(name), name, known):
             out.append("E: deploy step missing: PR changes %s %s but the body names no `%s %s` "
                        "with a smoke test" % (kind, name, cmd, name))
     return out
