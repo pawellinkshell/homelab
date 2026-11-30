@@ -1117,8 +1117,13 @@ _PIPED_GROUP = re.compile(r"(\)|\}|\bdone|\bfi|\besac)\s*\|(?!\|)")
 COMMENT_STDIN = {"-", "/dev/stdin", "/dev/fd/0"}
 
 
+_BODY_MARK = re.compile("\ue000(\\d+)\ue001")  # stands where an expanded heredoc was taken from
+
+
 def _take_heredocs(cmd):
-    """(cmd without heredoc bodies, [bodies the shell expands]). An unterminated heredoc stays."""
+    """(cmd without heredoc bodies, [bodies the shell expands]). An expanded one leaves _BODY_MARK
+    with its index. An unterminated heredoc stays."""
+    cmd = re.sub("[\ue000\ue001]", "", cmd)
     out, bodies, lines, i = [], [], cmd.split("\n"), 0
     while i < len(lines):
         out.append(lines[i])
@@ -1130,13 +1135,15 @@ def _take_heredocs(cmd):
                         if (lines[j].lstrip("\t") if m.group("dash") else lines[j]) == m.group("d")), None)
             if end is None:
                 break
+            mark = " "
             if not m.group("q"):
+                mark = " \ue000%d\ue001 " % len(bodies)
                 bodies.append("\n".join(lines[i:end]))
-            taken.append(m)
+            taken.append((m, mark))
             i = end + 1
-        for m in reversed(taken):  # the marker goes with its body, so later lines stay commands
+        for m, mark in reversed(taken):  # the marker goes with its body, so later lines stay commands
             line = out[-1]
-            out[-1] = line[:m.start()] + " " + re.sub(r"^['\"]", "", line[m.end():])
+            out[-1] = line[:m.start()] + mark + re.sub(r"^['\"]", "", line[m.end():])
     return "\n".join(out), bodies
 
 
@@ -1258,24 +1265,29 @@ def _follow_cd(ctx, w, opaque):
     ctx.here = OPAQUE if opaque or p == OPAQUE else (ctx.here if p == INSIDE else p)
 
 
-def _substitution_files(ctx, sub, here, alias, nested=False):
+def _substitution_files(ctx, sub, here, alias, bodies, nested=False):
     """[(file, directory)] read in a substitution that starts in here; nested: also in the quoted
-    substitutions inside it, from the directory its `cd` set."""
+    substitutions and heredocs inside it, from the directory its `cd` set."""
     found, cds = [], 0
     ctx.here = here
     for var, val in alias.items():
         sub = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, sub)
     for seg, _ in split_shell(sub)[0]:
+        marks = [int(k) for k in _BODY_MARK.findall(seg)]
+        seg = _BODY_MARK.sub(" ", seg)
         w, reads = _segment(seg)
         if w and os.path.basename(w[0]) in ("cd", "pushd"):
             cds += 1
-            _follow_cd(ctx, w, here == OPAQUE or cds > 1)
+            _follow_cd(ctx, w, cds > 1)
             continue
         at = ctx.here
         files = reads + [f for f in _segment_files(w, reads) if f not in reads]
         found += [(f, at) for f in files]
-        for inner in _substitutions(seg, nested=False) if nested else []:
-            found += _substitution_files(ctx, inner, at, alias, nested=True)
+        inner = _substitutions(seg, nested=False)
+        for k in marks:
+            inner += _substitutions(bodies[k], heredoc=True, nested=False)
+        for x in inner if nested else []:
+            found += _substitution_files(ctx, x, at, alias, bodies, nested=True)
         ctx.here = at
     return found
 
@@ -1320,10 +1332,13 @@ def comment_body_rule(cmd, cwd=None):
         return None
     main, bodies = _take_heredocs(text)
     for sub in _substitutions(main) + [x for b in bodies for x in _substitutions(b, heredoc=True)]:
-        sources += _substitution_files(ctx, sub, OPAQUE, alias)  # names and absolute paths
-    for sub in _substitutions(main, nested=False) + \
-            [x for b in bodies for x in _substitutions(b, heredoc=True, nested=False)]:
-        sources += _substitution_files(ctx, sub, here, alias, nested=True)
+        sources += _substitution_files(ctx, sub, OPAQUE, alias, bodies)  # names and absolute paths
+    top = _substitutions(main, nested=False)
+    inside = {int(k) for x in top for k in _BODY_MARK.findall(x)}  # read with their substitution
+    for k, b in enumerate(bodies):
+        top += _substitutions(b, heredoc=True, nested=False) if k not in inside else []
+    for sub in top:
+        sources += _substitution_files(ctx, sub, here, alias, bodies, nested=True)
     for f, ctx.here in sources:
         for var, val in alias.items():
             f = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, f)
