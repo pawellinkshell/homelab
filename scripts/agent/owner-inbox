@@ -35,7 +35,9 @@ Usage:
     owner-inbox ensure              start the inbox session when asks exist and none is alive
     owner-inbox start [--replace]   start the inbox session (--replace: called from the inbox
                                     session itself, which then stops itself)
-    owner-inbox check FILE|-        shape check of a draft comment before posting it
+    owner-inbox check FILE|-        shape check of a draft comment before posting it; a merge ask
+                                    also needs the PR URL and, for a model-prompt PR, a passed
+                                    eval of the open PR's head (HOM-788, ewaluacja_pr.py)
 
 State: ~/.local/state/owner-inbox/state.json (last sweep, renders, wake list).
 Exit codes: 0 ok, 1 lint found problems, 2 usage, 3 Linear API/network, 4 no Linear key,
@@ -54,10 +56,14 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ewaluacja_pr  # noqa: E402  HOM-788: the pre-merge eval of a model-prompt PR
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 HOME = Path.home()
 MAIN = Path(os.environ.get("OWNER_INBOX_MAIN", str(HOME / "homelab")))
+GH = os.environ.get("OWNER_INBOX_GH", str(HOME / ".local/bin/gh"))
 CLAUDE = os.environ.get("OWNER_INBOX_CLAUDE", str(HOME / ".local/bin/claude"))
 STATE = Path(os.environ.get("OWNER_INBOX_STATE", HOME / ".local/state/owner-inbox/state.json"))
 LABEL = "czeka-na-właściciela"
@@ -375,9 +381,36 @@ def cmd_lint(a):
     return 1 if bad else 0
 
 
+def eval_problem(number):
+    """Why PR `number` may not be asked to be merged (its eval), else None (HOM-788)."""
+    try:
+        state, head = ewaluacja_pr.glowica(number, GH)
+    except (ewaluacja_pr.Blad, KeyError, OSError) as e:
+        return "PR #%d: cannot check the eval: %s" % (number, e)
+    if state != "OPEN":
+        return None
+    w = ewaluacja_pr.stan(number, head, GH)
+    if w.stan in (ewaluacja_pr.NIEPOTRZEBNA, ewaluacja_pr.PRZESZLA):
+        return None
+    return "PR #%d: merge ask without a passed eval of head %s: %s" % (number, head[:7], w.opis)
+
+
+def merge_ask_problems(body):
+    """Network part of `check`: the eval of every PR the merge ask links to."""
+    parts = sections(body)
+    ask = "\n".join((parts.get("Co", ""), parts.get("Kroki", "")))
+    if not MERGE_ASK.search(ask):
+        return []
+    numbers = sorted({int(n) for n in re.findall(r"/pull/(\d+)", ask)})
+    if not numbers:
+        return ["merge ask without the PR URL (…/pull/N) in Co or Kroki: its eval cannot be checked"]
+    return [p for p in map(eval_problem, numbers) if p]
+
+
 def cmd_check(a):
     body = sys.stdin.read() if a.file == "-" else Path(a.file).read_text()
     errs = lint_body(body.strip())
+    errs += merge_ask_problems(body.strip())
     print("ok" if not errs else "\n".join(errs))
     return 1 if errs else 0
 

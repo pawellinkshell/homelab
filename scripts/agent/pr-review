@@ -70,11 +70,22 @@ Cezar: the reviewer runs the checks right after checkout and stops with the `S2 
 run counts as a round (the model ran), but the next incremental review skips it for the last run
 with a full matrix.
 
+HOM-788: a PR with matrix type `model-prompt` paths gets a review run only after a passed
+agent-eval-rfc of its head (the rules of automerge from origin/main, scripts/agent/ewaluacja_pr.py).
+No eval yet → this script starts it, once per head, and exits 11; running → 11 too: call again when
+it ended. FAIL, head behind main or 3 runs without a grade → 8; matrix or registry unreadable → 3.
+A FAIL is never retried here (one manual `rejestr.py start-eval`). Passed → header line
+`V: model-prompt | M9: pass run <id> head <sha> …`. Not for --drugi; --owner-approved does not skip
+it. PR_REVIEW_EWALUACJA=none skips it, =<dir> takes the rules from another tree (tests);
+PR_REVIEW_EVAL_LOCK = lock file.
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
 7 run interrupted by the usage limit (rerun `--result <run>` after Cezar resumes it),
-8 form findings (HOM-645): no run started, fix the PR body or commits first.
+8 form findings (HOM-645) or the eval refused (HOM-788, „ewaluacja:” in the message): no run
+started, fix the PR first,
+11 the pre-merge eval of the head was started or still runs (HOM-788): no review run yet.
 """
 import argparse
 import json
@@ -87,6 +98,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "orca"))
+import ewaluacja_pr  # noqa: E402  HOM-788: the pre-merge eval of a model-prompt PR
 import rejestr  # noqa: E402  HOM-659: Orca run registry and the shared Cezar SSE reader
 
 GH = os.environ.get("PR_REVIEW_GH", os.path.expanduser("~/.local/bin/gh"))
@@ -111,6 +123,7 @@ MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
 NOT_COUNTED = {"cancelled", "canceled"}  # stopped before review: no verdict, no full cost
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)  # HOM-153: Claude usage-limit error
 INTERRUPTED = 7
+EVAL_RUNS = 11  # HOM-788: the eval of the head is not finished
 NOT_DONE = 10  # HOM-758: `PR_REVIEW_IF_DONE=1 --result` of a run still going or waiting for its resume
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN",
                            os.path.join(os.path.dirname(os.path.realpath(__file__)), "zdarzenie"))
@@ -597,6 +610,28 @@ def form_check(number, issue_file):
               file=sys.stderr)
 
 
+def eval_row(number, head):
+    """HOM-788: the header row of a passed pre-merge eval, "" when the PR needs none. Anything
+    else ends this script before a paid review run."""
+    if os.environ.get("PR_REVIEW_EWALUACJA") == "none":
+        return ""
+    w = ewaluacja_pr.zapewnij(number, head, GH)
+    if w.stan == ewaluacja_pr.NIEPOTRZEBNA:
+        return ""
+    what = "PR #%d head %s ewaluacja: %s" % (number, head[:7], w.opis)
+    if w.stan == ewaluacja_pr.PRZESZLA:
+        if w.opis == "override":
+            return "V: model-prompt | M9: pass by the owner's override for head %s\n" % head
+        return "V: model-prompt | M9: pass run %s head %s (agent-eval-rfc, checked by pr-review%s)\n" % (
+            w.opis, head, "; fails on main too: " + ", ".join(w.na_main) if w.na_main else "")
+    if w.stan == ewaluacja_pr.TRWA:
+        die(EVAL_RUNS, what + ". No review run yet; run the same command again when it ended "
+                              "(HOM-788)")
+    if w.stan == ewaluacja_pr.ODMOWA:
+        die(8, what + ". No review run (HOM-788)")
+    die(3, what)
+
+
 def start(number, issue_file, owner_approved=False):
     pr = gh_json("pr", "view", str(number), "--json",
                  "number,title,body,headRefName,headRefOid,isDraft,state,files")
@@ -613,9 +648,10 @@ def start(number, issue_file, owner_approved=False):
     form_ok = WORKFLOW != SECOND_WORKFLOW and form_check(number, issue_file)
     runs = check_limits(number, pr["headRefOid"], owner_approved)
     second = WORKFLOW == SECOND_WORKFLOW
+    m9row = "" if second else eval_row(number, pr["headRefOid"])
     prev = None if second else last_full(runs)  # HOM-731: never a run stopped on S2
     header = incremental_header(prev) if prev else ""
-    vrows = "" if second else matrix_rows(pr.get("files"))
+    vrows = m9row + ("" if second else matrix_rows(pr.get("files")))
     krows = "" if second else decision_rows()  # HOM-681
     erows = "" if second else evidence_rows(pr, issue_text)
     erows += "F: pass\n" if form_ok else ""  # HOM-645: R8 takes the validator's result

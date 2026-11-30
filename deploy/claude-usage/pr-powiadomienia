@@ -38,7 +38,8 @@
    and a detached `pr-review --result <run>` waits, comments and writes the verdict to the ledger.
    Once per head SHA, at most REVIEWS_PER_RUN starts per run; exit 6 (the SHA already has a run,
    e.g. the session's own) and exit 5 (run limit) count as handled; a failed start is retried after
-   REVIEW_RETRY_MIN; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
+   REVIEW_RETRY_MIN; exit 11 (the pre-merge eval of the head was started or runs, HOM-788) is
+   asked again after EVAL_RETRY_MIN, at most EVAL_RETRIES times per SHA; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
    stay with the session (a merge-only fix needs no new review).
    Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
    (przebieg <run>)” (a `--no-wait` start whose caller never ran `--result`) gets
@@ -101,6 +102,8 @@ PO_CI_MAX_MIN = 45             # a push-triggered waiter gives up after this (HO
 PO_CI_POLL_S = 20              # s between CI looks of the waiter
 REVIEW_RUNNING_H = 3           # a review started here this recently counts as reviewed (no verdict yet)
 REVIEW_RETRY_MIN = 30          # a failed review start is retried after this
+EVAL_RETRY_MIN = 10            # HOM-788: pr-review exit 11 (the pre-merge eval runs)
+EVAL_RETRIES = 6               # retries per head
 REVIEWS_PER_RUN = 2            # review starts per timer run
 RUN_BUDGET_S = 1500            # one deadline for the timer run's starts and collects: 300 s of
                                # TimeoutStartSec=1800 stay for the state, ledger and notices (HOM-728)
@@ -428,7 +431,8 @@ def review_plan(state, open_prs, runs, reviewed, now):
             rec.update(sha=sha, green=now)
         if rec.get("done") or now - rec.get("green", now) < REVIEW_AFTER_MIN * 60:
             continue
-        if rec.get("tried") and now - rec["tried"] < REVIEW_RETRY_MIN * 60:
+        wait = EVAL_RETRY_MIN if rec.get("eval_last") else REVIEW_RETRY_MIN
+        if rec.get("tried") and now - rec["tried"] < wait * 60:
             continue
         m = HOM.search(p.get("title", "")) or HOM.search(p.get("body") or "")
         out.append((p, m and m.group(0)))
@@ -465,7 +469,10 @@ def start_review(p, issue):
     if r.returncode == 5:
         return True, "run limit"
     if r.returncode == 8:
-        return True, "form findings (HOM-645)"
+        return True, ("eval refused (HOM-788)" if "ewaluacja:" in (r.stderr or "")
+                      else "form findings (HOM-645)")
+    if r.returncode == 11:  # HOM-788: the eval runs; the review starts when it passed
+        return False, "eval"
     m = re.search(r"started run ([0-9a-f-]{8,})", r.stdout)
     if r.returncode or not m:
         return False, "pr-review exit %d" % r.returncode
@@ -496,6 +503,12 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None, deadline
             ok, why = start(p, issue)
         except (OSError, subprocess.SubprocessError) as e:
             ok, why = False, type(e).__name__
+        rec.pop("eval_last", None)
+        if why == "eval":  # HOM-788: ask again sooner, but not forever
+            rec["eval"] = rec.get("eval", 0) + 1
+            rec["eval_last"] = True
+            if rec["eval"] > EVAL_RETRIES:
+                ok, why = True, "eval not finished, given up"
         rec.update(tried=now, done=ok)
         did[str(p["number"])] = why
         # HOM-728: a timed-out start used START_TIMEOUT too; the cap keeps the sweep within
