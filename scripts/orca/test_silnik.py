@@ -820,6 +820,21 @@ class AgentOutputTest(Base):
         self.assertEqual(iso[iso.index("-c") + 1], "project_doc_max_bytes=0")
         self.assertEqual(iso[-3:], ["-", "<", "/p"])
 
+    def test_review_step_writes_5m_cache(self):
+        # HOM-750 A2: an isolated Claude reviewer asks for the 5-minute prompt cache; every other
+        # agent step keeps the default and its command stays as it was.
+        eng = silnik.Engine(graph([START], []), silnik.new_run(graph([START, OK], []), "wf", "t", "T"),
+                            orca=silnik.Orca(), repo_root=self.repo)
+        iso = shlex.split(eng.agent_command({"model": "opus", "isolate": True}, "/p", "/r"))
+        self.assertEqual(iso[:3], ["CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "claude", "-p"])
+        for node in ({"model": "opus"}, {"model": "opus", "isolate": False},
+                     {"runner": "codex", "model": "gpt-x"},
+                     {"runner": "codex", "model": "gpt-x", "isolate": True}):
+            with self.subTest(node=node):
+                command = eng.agent_command(node, "/p", "/r")
+                self.assertNotIn("CACHE_TTL", command)
+                self.assertIn(shlex.split(command)[0], ("claude", "codex"))
+
     def test_detach_passes_orca_environment(self):
         przebieg = load_cli("przebieg")
         eng = self.engine(GateTest.WF)
