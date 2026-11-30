@@ -271,6 +271,9 @@ BARE_DIR_RE = re.compile(r"\.ai/cezar/eval/?(?=[\s'\";|&)]|$)")
 EXCLUDED_RE = re.compile(
     r"""--exclude(?:-dir)?=\S+|(?:-g|--glob)[=\s]+['"]?!\S+|['"]?:(?:!|\(exclude\))\S+"""
     r"""|(?:-not\s+|!\s+)-i?(?:path|name)\s+\S+|-i?path\s+\S+(?=\s+-prune)""")
+# HOM-770: `… | grep -v '^\.ai/cezar/eval/'` with no file operand drops the folder from a list.
+FILTERED_RE = re.compile(
+    r"""\|\s*grep\s+-[iEFPn]*v[iEFPn]*\s+(['"])\^?\\?\.ai/cezar/eval/?\1(?=[ \t]*(?:[|;&\n]|$))""")
 LIST_ONLY = {"ls", "cd", "pushd", "popd", "tree", "find", "du", "stat", "test", "[", "realpath",
              "readlink", "dirname", "basename", "echo", "printf", "pwd", "true", "mkdir"}
 READS_IN_FIND = re.compile(r"\s-(?:exec|execdir|ok|okdir|fprint\w*|fls)\b")
@@ -295,13 +298,15 @@ def program(segment):
 def reads_eval_dir(cmd):
     """HOM-766: does this command line read files through the bare .ai/cezar/eval folder?
     A list-only program (ls, find without -exec, cd …) on it, a description, or an exclusion
-    (--exclude-dir=, -g '!…', ':!…', -path … -prune) is no read. After `cd` into the folder a
+    (--exclude-dir=, -g '!…', ':!…', -path … -prune, a `| grep -v` filter) is no read. After `cd` into the folder a
     later command that names the key, the grader, history, `.`, `..` or a glob reads it."""
     text = EXCLUDED_RE.sub(" ", cmd)
     if not BARE_DIR_RE.search(text):
         return False
     if re.search(r"\bxargs\b", text):
         return True
+    if not re.search(r"\bwhile\b", text):
+        text = FILTERED_RE.sub(" ", text)
     inside = False
     for seg in SEGMENT_RE.split(text):
         prog, args = program(seg)
