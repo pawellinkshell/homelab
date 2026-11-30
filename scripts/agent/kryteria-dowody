@@ -26,10 +26,9 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
 4. No Claude Code footer (HOM-613): a PR body or report with „Generated with [Claude Code]”
    and its link is a finding. CI cannot check it (the agent token cannot edit workflows),
    so every PR meets it in pr-review.
-5. Deploy step (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` where x
+5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` where x
    is a stack (`stosy`) or a component (`komponenty`) of `scripts/agent/klasy.json` names
-   `app-deploy <x>` or `deploy <x>` and a smoke test (smoke, dymny, curl, sprawdzenie;
-   no deploy command, `deploy/smoke` path or `test_*` file) in its body.
+   `app-deploy <x>` or `deploy <x>` in its body. The smoke test is the reviewer's call.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
    `exit N`/`sys.exit(N)`/`SystemExit(N)`/`die(N` (N ≥ 2; not in a
    comment, not only moved) to a file (not `test_*`) in some OKF card's `code_refs`, while
@@ -428,50 +427,12 @@ def delta_findings(texts, files, diff=None, card_texts=None):
     return out
 
 
-SMOKE = re.compile(r"smoke|dymn|dymow|\bcurl\b|sprawdzenie", re.I)  # „sprawdzenie: …” as in PR #798
-
-
-# Checks of the files, not of the running service.
-PRE_MERGE = re.compile(r"przed (?:scaleniem|merge)|składni|\blint|yamllint|run_checks", re.I)
-
-
-def smoke_after(body, cmd, name, known):
-    """Review B B3: a smoke test that goes with deploy command `cmd` (regex) of `name`: in the
-    command's clause, or after it on its line or the next lines up to a heading or an `A<n>:`
-    line. No deploy command, `deploy/smoke` path or test file is one (B5), nor a check before
-    the merge or a smoke test that names only other stacks."""
-    names = "|".join(map(re.escape, known))
-    blocks = [[]]
-    for line in body.splitlines():
-        if heading(line) is not None or EVID_LINE.match(line):
-            blocks.append([])
-        blocks[-1].append(line)
-    for block in blocks:
-        text = "\n".join(block)
-        m = re.search(cmd, text, re.I)  # the first command: later ones see only less of the block
-        if not m:
-            continue
-        start = max((x.end() for x in re.finditer(r";|\.\s|\n", text[:m.start()])), default=0)
-        text = re.sub(r"(?<![\w./-])[\w./-]*wdroz(?:\.py)?\s+\S+", " ", text[start:])
-        text = re.sub(r"(?<![\w./-])[\w./-]+",
-                      lambda t: " " if re.search(r"deploy/smoke|(?:^|/)test_", t.group()) else t.group(), text)
-        text = re.sub(r"(?<![\w-])(?:app-deploy|deploy)\s+(?:%s)(?![\w-])" % names, " ", text, flags=re.I)
-        for clause in re.split(r";|\.\s|\n", text):
-            for hit in () if PRE_MERGE.search(clause) else SMOKE.finditer(clause):
-                of = re.match(r"(?:\w*(?:\.py)?\s+)?((?:(?:%s)(?![\w-])[\s,|]*(?:i\s+)?)+)" % names,
-                              clause[hit.end():hit.end() + 300])
-                if not of or re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(name), of.group(1)):
-                    return True
-    return False
-
-
 def deploy_findings(texts, files, klasy):
-    """HOM-749: a changed [apps] stack / [deploy] component (klasy.json) names its deploy
-    command and a smoke test in the PR body."""
+    """HOM-749: the PR body names the deploy command of a changed [apps] stack / [deploy]
+    component (klasy.json). The smoke test is the reviewer's call."""
     if not klasy:
         return []
     body = re.sub(r"[`*]", "", "\n".join(texts))
-    known = [*(klasy.get("stosy") or []), *(klasy.get("komponenty") or [])]
     out, seen = [], set()
     for f in files:
         f = f.strip()
@@ -486,9 +447,9 @@ def deploy_findings(texts, files, klasy):
         else:
             continue
         seen.add(name)
-        if not smoke_after(body, pat % re.escape(name), name, known):
-            out.append("E: deploy step missing: PR changes %s %s but the body names no `%s %s` "
-                       "with a smoke test" % (kind, name, cmd, name))
+        if not re.search(pat % re.escape(name), body, re.I):
+            out.append("E: deploy command missing: PR changes %s %s but the body names no `%s %s`"
+                       % (kind, name, cmd, name))
     return out
 
 
@@ -601,14 +562,22 @@ def read(path):
         return f.read()
 
 
-def pr_diff(pr):
-    """The PR diff, or None with a warning (too large, timeout): only the diff checks skip."""
+def pr_diff(head):
+    """The PR diff of commit `head` against main's tip, both by SHA, so a push in between cannot
+    change it; None with a warning (too large, timeout): only the diff checks skip."""
+    api = [GH, "api"]
     try:
-        r = subprocess.run([GH, "pr", "diff", str(pr)], capture_output=True, text=True, timeout=60,
-                           encoding="utf-8", errors="replace")
-        if not r.returncode:
-            return r.stdout
-        err = r.stderr.strip()
+        r = subprocess.run(api + ["repos/{owner}/{repo}/commits/main", "--jq", ".sha"],
+                           capture_output=True, text=True, timeout=60)
+        base = r.stdout.strip()
+        if not r.returncode and re.fullmatch(r"[0-9a-f]{40}", base):
+            r = subprocess.run(api + ["-H", "Accept: application/vnd.github.diff",
+                                      "repos/{owner}/{repo}/compare/%s...%s" % (base, head)],
+                               capture_output=True, text=True, timeout=60,
+                               encoding="utf-8", errors="replace")
+            if not r.returncode:
+                return r.stdout
+        err = r.stderr.strip() or "no commit of main"
     except (OSError, subprocess.SubprocessError) as e:
         err = str(e)
     print("kryteria-dowody: no PR diff, diff checks skipped: %s" % err, file=sys.stderr)
@@ -631,7 +600,7 @@ def main(argv=None):
         files = read(a.changed_files).split() if a.changed_files else []
         diff = read(a.diff_file) if a.diff_file else None
         if a.pr:
-            r = subprocess.run([GH, "pr", "view", str(a.pr), "--json", "body,files"],
+            r = subprocess.run([GH, "pr", "view", str(a.pr), "--json", "body,files,headRefOid"],
                                capture_output=True, text=True, timeout=60)
             if r.returncode:
                 raise OSError("gh pr view: " + r.stderr.strip())
@@ -639,7 +608,7 @@ def main(argv=None):
             texts.append(pr.get("body") or "")
             files += [f.get("path", "") for f in pr.get("files") or []]
             if diff is None:
-                diff = pr_diff(a.pr)
+                diff = pr_diff(pr.get("headRefOid") or "")
         if diff and not a.pr and not a.changed_files:
             files = list(parse_diff(diff))
         klasy, cards = load_repo(a.repo)

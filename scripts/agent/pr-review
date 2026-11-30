@@ -375,7 +375,7 @@ def evidence_rows(pr, issue_text):
 
 
 def dowody_inputs(pr, mod, from_main):
-    """HOM-749: PR diff (gh pr diff) plus klasy.json and OKF cards for the diff checks of
+    """HOM-749: PR diff (GitHub compare by SHA) plus klasy.json and OKF cards for the diff checks of
     kryteria-dowody; from origin/main (git archive) unless the script came from PR_REVIEW_DOWODY
     (tests: this checkout). An older script without these parameters gets nothing; any part
     that fails is skipped with a warning (its check does not run)."""
@@ -384,11 +384,20 @@ def dowody_inputs(pr, mod, from_main):
     out = {}
     try:
         timeout = float(os.environ.get("PR_REVIEW_DIFF_TIMEOUT", "60"))
-        r = subprocess.run([GH, "pr", "diff", str(pr["number"])], capture_output=True, text=True,
-                           timeout=timeout)
-        if r.returncode:
-            raise RuntimeError(r.stderr.strip()[:200])
-        out["diff"] = r.stdout
+        # Review B B3: by SHA (main's tip, the reviewed head), never by PR number: a push in between
+        # must not put another revision's findings into this task.
+        api, got = [GH, "api"], []
+        for args in (["repos/{owner}/{repo}/commits/main", "--jq", ".sha"],
+                     ["-H", "Accept: application/vnd.github.diff", "repos/{owner}/{repo}/compare/%s...%s"]):
+            if got:
+                args[-1] %= (got[0].strip(), pr["headRefOid"])
+            r = subprocess.run(api + args, capture_output=True, text=True, timeout=timeout)
+            if r.returncode:
+                raise RuntimeError(r.stderr.strip()[:200])
+            if not got and not re.fullmatch(r"[0-9a-f]{40}", r.stdout.strip()):
+                raise RuntimeError("no commit of main")
+            got.append(r.stdout)
+        out["diff"] = got[1]
     except Exception as e:  # noqa: BLE001 - review B B3 (also UnicodeDecodeError): other rows stay
         print("pr-review: no PR diff for E rows: %s" % e, file=sys.stderr)
     try:

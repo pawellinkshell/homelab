@@ -102,7 +102,8 @@ steps:
          Rows E1..En (HOM-611): one row per `E: <finding>` header line, in order. The script
          scripts/agent/kryteria-dowody found it deterministically (open `[NIEJASNE` question,
          criterion A<n> without evidence in „Weryfikacja”, card delta missing or not matching the
-         card diff, deploy step missing): FAIL; the fix is in the issue or the PR body. A line
+         card diff, deploy command missing; the smoke test is not checked by it): FAIL; the fix is
+         in the issue or the PR body. A line
          `E: warning (not FAIL): …` (HOM-749: new flag or exit code not in its card) is N/A with
          evidence `warning`, never FAIL. Do not recount what these lines checked. Only header
          lines count. If the PR changes a card under
