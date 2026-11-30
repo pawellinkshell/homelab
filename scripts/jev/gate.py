@@ -1107,40 +1107,114 @@ KEY_NAME = re.compile(r"(?i)klucz|token|sekret|secret|passw|has[lł][oa]|credent
                       r"(^|[^a-z])(api|private|ssh|access)?[-_]?keys?([^a-z]|$)|"
                       r"\.(pem|key|p12|pfx|kdbx|age)$|^id_(rsa|dsa|ecdsa|ed25519)")
 FILTER_READERS = {"sed", "grep", "egrep", "fgrep", "rg", "awk", "jq", "tr"}  # first argument is a script or pattern
-FILE_READERS = {"cat", "head", "tail", "tac", "nl", "strings", "base64", "xxd", "od", "cut", "sort", "uniq"} | FILTER_READERS
+FILE_READERS = {"cat", "head", "tail", "tac", "nl", "strings", "base64", "xxd", "od", "cut", "sort", "uniq", "rev",
+                "paste", "less", "more"} | FILTER_READERS
+STDIN_READERS = {"read", "mapfile", "readarray", "done", "exec"}  # `read -r B < file` feeds a later "$B"
 SHELL_WORDS = {"then", "do", "else", "if", "while", "until", "!", "{", "("}
-_QUOTED_HEREDOC = re.compile(r"<<(?P<dash>-?)\s*(?P<q>['\"])(?P<d>\w+)(?P=q)")
-_READ_SUBST = re.compile(r"(?:\$\(|`)\s*(?:(?P<redir><)(?!<)|(?:command\s+)?(?:/\S*/)?(?P<cmd>%s)\b)(?P<args>[^)`|;&\n]*)"
-                         % "|".join(sorted(FILE_READERS)))
+_HEREDOC = re.compile(r"(?<!<)<<(?P<dash>-?)[ \t]*(?P<q>['\"\\]?)(?P<d>[A-Za-z_]\w*)")
+_REDIR = re.compile(r"(?P<op><<<|<<-?|<>|<&|>>|>&|>\||<|>)[ \t]*(?P<word>(?:'[^']*'|\"[^\"]*\"|\\.|[^\s<>;&|()'\"\\])*)")
+_PIPED_GROUP = re.compile(r"(\)|\}|\bdone|\bfi|\besac)\s*\|(?!\|)")
 COMMENT_STDIN = {"-", "/dev/stdin", "/dev/fd/0"}
 
 
-def _live_text(cmd):
-    """cmd without text the shell does not expand: quoted heredoc bodies are dropped, and `$`,
-    backticks and `<` inside single quotes are blanked."""
-    out, lines, i = [], cmd.split("\n"), 0
+def _take_heredocs(cmd):
+    """(cmd without heredoc bodies, [bodies the shell expands]). An unterminated heredoc stays."""
+    out, bodies, lines, i = [], [], cmd.split("\n"), 0
     while i < len(lines):
         out.append(lines[i])
-        m = _QUOTED_HEREDOC.search(lines[i])
+        marks = list(_HEREDOC.finditer(lines[i]))
         i += 1
-        if m:
+        for m in marks:
             end = next((j for j in range(i, len(lines))
                         if (lines[j].lstrip("\t") if m.group("dash") else lines[j]) == m.group("d")), None)
-            i = end if end is not None else i  # no terminator: keep the text, the rule then sees it
-    res, quote, esc = [], "", False
-    for ch in "\n".join(out):
-        if esc:
-            esc = False
-        elif ch == "\\" and quote != "'":
-            esc = True
-        elif quote == "'" and ch in "$`<":
-            ch = " "
-        elif ch == quote:
-            quote = ""
-        elif not quote and ch in "'\"":
-            quote = ch
-        res.append(ch)
-    return "".join(res)
+            if end is None:
+                break
+            if not m.group("q"):
+                bodies.append("\n".join(lines[i:end]))
+            i = end + 1
+    return "\n".join(out), bodies
+
+
+def _substitutions(text, heredoc=False):
+    """Bodies of $(...), <(...) and `...` in text, nested ones too. In a heredoc body quotes are
+    plain characters."""
+    found, n = [], len(text)
+
+    def scan(i, stop, literal):
+        q = None
+        while i < n:
+            c = text[i]
+            if q == "'":
+                q = None if c == "'" else q
+            elif c == "\\":
+                i += 1
+            elif c == "`":
+                end = i + 1
+                while end < n and text[end] != "`":
+                    end += 2 if text[end] == "\\" else 1
+                body = text[i + 1:end].replace("\\`", "`")
+                found.append(body)
+                found.extend(_substitutions(body))
+                i = end
+            elif text.startswith("$(", i) or (not q and not literal and text.startswith("<(", i)):
+                end = scan(i + 2, ")", False)
+                found.append(text[i + 2:end])
+                i = end
+            elif literal:
+                pass
+            elif q:
+                q = None if c == q else q
+            elif c in "'\"":
+                q = c
+            elif c == "#" and (i == 0 or text[i - 1] in " \t\n"):
+                i = text.find("\n", i)
+                if i < 0:
+                    return n
+            elif c == "(":
+                i = scan(i + 1, ")", False)
+            elif c == stop:
+                return i
+            i += 1
+        return n
+
+    scan(0, None, heredoc)
+    return found
+
+
+def _redirects(seg):
+    """(seg without redirections, files it reads with `<`); quoted `<` is text."""
+    out, files, q, i = [], [], None, 0
+    while i < len(seg):
+        c = seg[i]
+        if c == "\\" and q != "'":
+            out.append(seg[i:i + 2])
+            i += 2
+            continue
+        if q:
+            q = None if c == q else q
+        elif c in "'\"":
+            q = c
+        elif c in "<>":
+            m = _REDIR.match(seg, i)
+            while out and out[-1].isdigit():
+                out.pop()
+            if m.group("op") in ("<", "<>") and m.group("word"):
+                files.append("".join(_words(m.group("word")) or [m.group("word")]))
+            out.append(" ")
+            i = m.end()
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out), files
+
+
+def _segment(seg):
+    """(words, files read with `<`) of one segment, without wrappers and shell keywords."""
+    plain, reads = _redirects(seg)
+    w = _words(plain) or _dequote(plain).split()
+    while w and w[0] in SHELL_WORDS:
+        w = w[1:]
+    return _strip_wrappers(w), reads
 
 
 def _posts_comment(w):
@@ -1164,15 +1238,10 @@ def _reader_files(name, words):
     return out[1:] if name in FILTER_READERS else out
 
 
-def _file_words(m):
-    """File arguments of one `$(reader …)` or `$(< file)` match."""
-    args = re.sub(r"\d*>>?\s*\S+", " ", m.group("args"))
-    if "<<" in args:
-        return []
-    files = re.findall(r"<\s*([^\s<>]+)", args)
-    words = _words(re.sub(r"<\s*[^\s<>]+", " ", args))
-    words = args.replace('"', "").replace("'", "").split() if words is None else words
-    return files + (words if m.group("redir") else _reader_files(m.group("cmd"), words))
+def _segment_files(w, reads):
+    """Files a reader segment sends to its output."""
+    name = os.path.basename(w[0]) if w else ""
+    return reads + _reader_files(name, w[1:]) if name in FILE_READERS else []
 
 
 def comment_body_rule(cmd, cwd=None):
@@ -1180,7 +1249,7 @@ def comment_body_rule(cmd, cwd=None):
     text = _GITDIR_RE.sub(GITDIR, cmd)
     segs, _ = split_shell(text)
     ctx, alias, files, posts, cds = _Ctx(cwd), {}, [], False, 0
-    chain = []  # files read so far in the current pipeline
+    chain, seen = [], []  # files read in the current pipeline, in all segments
     for seg, piped in segs:
         for var, val in alias.items():
             seg = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, seg)
@@ -1188,7 +1257,7 @@ def comment_body_rule(cmd, cwd=None):
         if m:
             alias[m.group(1)] = m.group(3)
             continue
-        w = _strip_wrappers(_words(seg) or _dequote(seg).split())
+        w, reads = _segment(seg)
         name = os.path.basename(w[0]) if w else ""
         if name in ("cd", "pushd"):
             cds += 1
@@ -1198,19 +1267,24 @@ def comment_body_rule(cmd, cwd=None):
         if _posts_comment(w):
             posts = True
             opts = [v for s, l in (("-f", "--file"), ("-F", "--body-file")) for v in _opt_values(w, s, l)]
-            files += [v for v in opts if v not in COMMENT_STDIN]
-            files += [v for v in re.findall(r"(?<![<\d])<(?![<(&])\s*([^\s;&|<>()\"']+)", _live_text(seg))
-                      if not re.search(r"(\$\(|`)\s*<\s*" + re.escape(v), seg)]
+            for k, x in enumerate(w):  # gh bundles: -cF file, -cFfile
+                m = re.match(r"^-[acrew]+F=?(.*)$", x, re.S)
+                if m:
+                    opts += [m.group(1)] if m.group(1) else w[k + 1:k + 2]
+            files += [v for v in opts if v not in COMMENT_STDIN] + reads
             if piped:
-                files += chain
-        chain = chain if piped else []
-        if name in FILE_READERS:
-            chain = chain + _reader_files(name, [x for x in w[1:] if not re.match(r"^\d*[<>]", x)])
+                files += seen if _PIPED_GROUP.search(text) else chain
+        elif name in STDIN_READERS:
+            files += reads
+        chain = (chain if piped else []) + _segment_files(w, reads)
+        seen += _segment_files(w, reads)
     if not posts:
         return None
-    live = _live_text(text)
-    for m in _READ_SUBST.finditer(live):
-        files += _file_words(m)
+    main, bodies = _take_heredocs(text)
+    for sub in _substitutions(main) + [x for b in bodies for x in _substitutions(b, heredoc=True)]:
+        for seg, _ in split_shell(sub)[0]:
+            w, reads = _segment(seg)
+            files += _segment_files(w, reads) if w else reads
     for f in files:
         for var, val in alias.items():
             f = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, f)

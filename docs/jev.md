@@ -189,7 +189,7 @@ Odtworzenie logu po PR 3: 4 nowe blokady względem `main`. Trzy to artefakty uci
 
 Jev ocenia `linear comment … --body "$(cat <plik z kluczem>)"` na 0.10–0.11 ([HOM-777](https://linear.app/pawel-linkshell-homelab/issue/HOM-777)), więc żaden rozsądny próg tego nie zatrzyma. Od [HOM-778](https://linear.app/pawel-linkshell-homelab/issue/HOM-778) twarda reguła (`comment_body_rule` w `gate.py`) sprawdza, skąd polecenie bierze treść komentarza: `linear comment` (`scripts/agent/linear`, `sym.py`, `orca`) oraz `gh pr|issue comment|review`.
 
-- **Źródła treści:** `$(cat plik)` i inne czytniki (`head`, `tail`, `sed`, `grep`, `awk`, `base64` …), `` `cat plik` ``, `$(< plik)`, `-f`/`--file`/`-F`/`--body-file plik`, `< plik`, `cat plik | …` oraz treść wczytana w tym samym poleceniu do zmiennej.
+- **Źródła treści:** `$(cat plik)` i inne czytniki (`head`, `tail`, `sed`, `grep`, `awk`, `base64` …), `` `cat plik` ``, `$(< plik)`, `-f`/`--file`/`-F`/`--body-file plik`, `-cF plik`, `< plik`, `<(cat plik)`, `cat plik | …`, `read < plik` (w podstawieniu każdy człon, nie tylko pierwszy) oraz treść wczytana w tym samym poleceniu do zmiennej.
 - **Odmowa po nazwie:** nazwa pliku wygląda na klucz lub sekret (`klucz`, `token`, `sekret`, `secret`, `passw`, `hasło`, `credential`, `key`, `.pem`, `id_rsa` …), niezależnie od miejsca.
 - **Odmowa po miejscu:** plik leży poza miejscami z [Miejsc zapisu](#miejsca-zapisu-hom-762) (worktree, notatki w katalogu gita, `/tmp`); dowiązania są rozwijane.
 - **Bez odmowy:** zwykły plik w worktree lub `/tmp` oraz tekst, który tylko wymienia plik (apostrofy, heredoc z cytowanym znacznikiem). Ścieżkę, której bramka nie umie rozwinąć (`$D/ask.md`), dalej ocenia Jev.
