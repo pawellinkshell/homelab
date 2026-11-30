@@ -515,10 +515,13 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("E: A1 has no evidence", header, r.stderr)
         self.assertIn("no PR diff for E rows", r.stderr)
 
-    def test_evidence_rows_kept_when_diff_is_not_utf8(self):
-        # Review B round 2 B3: a decoding error of the diff keeps the other E rows.
+    def test_evidence_rows_from_a_diff_that_is_not_utf8(self):
+        # HOM-784: a byte outside UTF-8 is replaced (like the CLI); the diff checks still run.
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
-        (self.tmp / "pr.diff").write_bytes(b"diff --git a/x b/x\n+\xff\xfe\n")
+        (self.tmp / "pr.diff").write_bytes(
+            b"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+\xff\xfe\n"
+            b"diff --git a/scripts/agent/kryteria-dowody b/scripts/agent/kryteria-dowody\n"
+            b"@@ -1,1 +1,2 @@\n+    ap.add_argument(\"--zzz-nowa\")\n")
         gh = (self.tmp / "gh").read_text().replace(
             'print(open(d + "/pr.diff").read(), end="")',
             '__import__("sys").stdout.buffer.write(open(d + "/pr.diff", "rb").read())', 1)
@@ -526,7 +529,8 @@ class PrReviewTest(unittest.TestCase):
         r = self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         self.assertIn("E: A1 has no evidence", header, r.stderr)
-        self.assertIn("no PR diff for E rows", r.stderr)
+        self.assertIn("flag --zzz-nowa", header, r.stderr)
+        self.assertNotIn("no PR diff for E rows", r.stderr)
 
     def test_evidence_script_missing_only_warns(self):
         self.env["PR_REVIEW_DOWODY"] = str(self.tmp / "nope")

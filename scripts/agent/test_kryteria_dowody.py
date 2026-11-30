@@ -430,6 +430,66 @@ class EvidenceLine(unittest.TestCase):
             self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), set(), text)
 
 
+class DecidedRules(unittest.TestCase):
+    # HOM-784 A2: decisions on points 3-5 and the owner's comment.
+    X, Y = ".ai/okf/pr-review.md", ".ai/okf/orca.md"
+
+    def named(self, text, cards=None):
+        out = kd.delta_findings(["## Delta karty\n" + text], cards or [self.X, self.Y])
+        return [c for c in (cards or [self.X, self.Y]) if not any(c in o for o in out)]
+
+    def test_mention_in_another_cards_entry_is_not_a_name(self):
+        for text in ("- `.ai/okf/orca.md`: Dodane: nowy krok przed pr-review\n",
+                     "- `orca`: Dodane: nowy krok przed pr-review\n",
+                     "- W `orca` Dodane: krok przed pr-review\n",
+                     "- `orca`:\n  - Dodane: krok przed pr-review\n",
+                     "`orca`:\n- Dodane: krok przed pr-review\n",
+                     "- `orca`: Dodane: długi opis\n  oraz krok pr-review\n"):
+            self.assertEqual(self.named(text), [self.Y], text)
+        # The entry of a card outside this PR's changed files is another card's entry too.
+        self.assertEqual(self.named("- `.ai/okf/cezar.md`: Dodane: krok przed pr-review\n", [self.X]), [])
+
+    def test_real_names_still_count(self):
+        for text in ("- `pr-review` i `orca`: Dodane: x\n", "- Dodane: fakt w pr-review\n- Zmienione: opis w orca\n",
+                     "- Zmienione: `.ai/okf/pr-review.md` i orca\n", "Dodane:\n- pr-review\n- orca\n",
+                     "- `orca`: Dodane: x; `pr-review`: Dodane: y\n", "- Dodane: w kartach pr-review, orca\n"):
+            self.assertEqual(self.named(text), [self.X, self.Y], text)
+
+    def deploy(self, body, *files):
+        return len(kd.deploy_findings([body], files or ["deploy/homepage/a.yaml"], KLASY))
+
+    def test_exact_stack_name(self):
+        for body in ("`app-deploy Homepage`", "`app-deploy homepage/other`", "`app-deploy homepage.yaml`",
+                     "`app-deploy other/x|homepage`", "`wdroz.py Homepage`", "`wdroz.py homepage/x`", "`xwdroz.py homepage`"):
+            self.assertEqual(self.deploy(body), 1, body)
+        for body in ("`app-deploy homepage`.", "`app-deploy homepage`/`app-deploy paperless`", "App-deploy homepage"):
+            self.assertEqual(self.deploy(body), 0, body)
+
+    def test_list_of_stacks_and_wdroz_count(self):
+        both = ["deploy/homepage/a", "deploy/paperless/a"]
+        for body in ("`ssh pve-op app-deploy homepage|paperless`", "`app-deploy paperless|homepage`"):
+            self.assertEqual(self.deploy(body, *both), 0, body)
+        self.assertEqual(self.deploy("`python3 scripts/smoke/wdroz.py homepage`"), 0)
+        self.assertEqual(self.deploy("`wdroz.py smoke`", "deploy/smoke/x"), 0)
+        self.assertEqual(self.deploy("`wdroz.py` homepage-x", "deploy/smoke/x"), 1)
+
+    def test_only_tests_changed_need_no_deploy(self):
+        self.assertEqual(self.deploy("x", "deploy/homepage/hoststats/test_a.py", "deploy/smoke/test_b.py"), 0)
+        self.assertEqual(self.deploy("x", "deploy/homepage/test_a.py", "deploy/homepage/a.py"), 1)
+
+    CARD = "---\ntype: t\ndocs: [a]\n---\n# X\n"
+
+    def keys(self, delta, removed, added, start):
+        return kd.findings("", ["## Delta karty\n- `pr-review`: " + delta], [self.X], cards={self.X: self.CARD},
+                           diff=diff_of(self.X, removed, added, start))
+
+    def test_new_key_under_dodane(self):
+        self.assertEqual(self.keys("Dodane: `owner` x", [], ["owner: x"], 3), [])
+        self.assertEqual(self.keys("Zmienione: `owner` x", [], ["owner: x"], 3), [])
+        self.assertEqual(len(self.keys("Dodane: inne", [], ["owner: x"], 3)), 1)
+        self.assertEqual(len(self.keys("Dodane: `docs` b", ["docs: [a]"], ["docs: [b]"], 3)), 1)
+
+
 class IndependentCheck(unittest.TestCase):
     # HOM-749: findings of the independent check of 31e1ac3b, each reproduced first.
     X, Y = ".ai/okf/pr-review.md", ".ai/okf/orca.md"
@@ -459,8 +519,10 @@ class IndependentCheck(unittest.TestCase):
             self.assertEqual(self.delta(text), [], text)
 
     def test_other_card_text_is_not_the_entry(self):
-        for text in ("- `.ai/okf/orca.md`: Dodane: nowy krok przed pr-review\n",
-                     "`.ai/okf/pr-review.md`:\n`.ai/okf/orca.md`: Dodane: x\n",
+        # HOM-784: a card only mentioned in another card's line is not named at all.
+        self.assertEqual(self.delta("- `.ai/okf/orca.md`: Dodane: nowy krok przed pr-review\n", self.X, self.Y),
+                         ["E: card delta does not name the changed card .ai/okf/pr-review.md"])
+        for text in ("`.ai/okf/pr-review.md`:\n`.ai/okf/orca.md`: Dodane: x\n",
                      "- `pr-review`:\n- `orca`: Dodane: x\n"):
             self.assertEqual(self.delta(text, self.X, self.Y),
                              ["E: card delta entry for .ai/okf/pr-review.md is empty "
