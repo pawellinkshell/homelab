@@ -5,6 +5,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -79,7 +80,8 @@ class GlowaTest(unittest.TestCase):
 
 
 class ZapisTest(unittest.TestCase):
-    """HOM-746 A3: the reviewer answers once; `zapis` makes orca-review.md from that answer."""
+    """HOM-746 A3: the reviewer answers once; `verdict` makes orca-review.md from the whole answer
+    with glowa-pr taken from the base branch (review 887e9bd4: no node a resumed run could miss)."""
     ANSWER = "PR: #5\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n| A1 | PASS | a:1 |\n\nVERDICT: pass"
 
     def setUp(self):
@@ -95,66 +97,97 @@ class ZapisTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.work, self.runfile = os.path.join(tmp.name, "w"), os.path.join(tmp.name, "run.json")
+        self.result = os.path.join(tmp.name, "review.result")
         self.git("init", "-q", "-b", "main", self.work, cwd=tmp.name)
-        self.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q",
-                 "--allow-empty", "-m", "init")
+        os.makedirs(os.path.join(self.work, "scripts", "orca"))
+        shutil.copy(os.path.join(HERE, "glowa-pr"), os.path.join(self.work, "scripts", "orca"))
+        self.git("add", ".")
+        self.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "init")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.head = self.git("rev-parse", "HEAD")
-        with open(os.path.join(HERE, "glowa-pr"), encoding="utf-8") as src, \
-                open(os.path.join(self.work, ".git", "glowa-pr"), "w", encoding="utf-8") as dst:
-            dst.write(src.read())
+        # An older copy, as `checkout` left it before this version was deployed (review 887e9bd4 B1).
+        with open(os.path.join(self.work, ".git", "glowa-pr"), "w", encoding="utf-8") as f:
+            f.write("import sys; sys.exit(2)\n")
         self.review = os.path.join(self.work, ".git", "orca-review.md")
 
     def git(self, *args, cwd=None):
         return subprocess.run(["git", *args], cwd=cwd or self.work, check=True, capture_output=True,
                               text=True).stdout.strip()
 
-    def node(self, nid, outputs=None):
-        if outputs is not None:
-            with open(self.runfile, "w", encoding="utf-8") as f:
-                json.dump({"task": "PR: #5\nHead: %s\n\nx" % self.head,
-                           "graphState": {"outputs": outputs}}, f)
-        return subprocess.run(["bash", "-c", self.nodes[nid]["command"]], cwd=self.work,
+    def verdict(self, answer=None, reviewer="review-opus", events=None):
+        """Run the `verdict` node after a reviewer whose stream-json result ends with `answer`."""
+        if events is None:
+            events = [{"type": "system"}, {"type": "assistant", "message": {"content": []}}]
+            if answer is not None:
+                events.append({"type": "result", "result": answer})
+        with open(self.result, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(e) + "\n" for e in events))
+        with open(self.runfile, "w", encoding="utf-8") as f:
+            json.dump({"task": "PR: #5\nHead: %s\n\nx" % self.head, "graphState": {"outputs": {
+                "scope": {"output": "VERDICT: pass"},
+                reviewer: {"runner": "claude", "summary": (answer or "")[-20000:],
+                           "resultFile": self.result}}}}, f)
+        return subprocess.run(["bash", "-c", self.nodes["verdict"]["command"]], cwd=self.work,
                               env=dict(os.environ, ORCA_RUN_FILE=self.runfile, ORCA_BASE="main"),
                               capture_output=True, text=True)
 
-    def test_graph_saves_the_answer_before_the_verdict(self):
+    def test_graph_keeps_its_nodes(self):
+        self.assertNotIn("zapis", self.nodes)
         for reviewer in ("review-opus", "review-sonnet"):
-            self.assertEqual(self.next(reviewer, "done"), "zapis")
+            self.assertEqual(self.next(reviewer, "done"), "verdict")
             self.assertEqual(self.next(reviewer, "failed"), "failed")
-        self.assertEqual(self.next("zapis", "pass"), "verdict")
-        self.assertEqual(self.next("zapis", "fail"), "failed")
 
     def test_file_is_the_answer_and_the_verdict_reads_it(self):
         for reviewer in ("review-opus", "review-sonnet"):
             for verdict, rc in (("pass", 0), ("fail", 1)):
                 with self.subTest(reviewer + " " + verdict):
                     answer = (self.ANSWER % self.head).replace("VERDICT: pass", "VERDICT: " + verdict)
-                    p = self.node("zapis", {reviewer: {"runner": "claude", "summary": answer},
-                                            "scope": {"output": "VERDICT: pass"}})
-                    self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                    p = self.verdict(answer, reviewer)
+                    self.assertEqual(p.returncode, rc, p.stdout + p.stderr)
                     with open(self.review, encoding="utf-8") as f:
                         self.assertEqual(f.read(), answer + "\n")
-                    self.assertEqual(self.node("verdict").returncode, rc)
+
+    def test_long_answer_keeps_its_header(self):
+        # review 887e9bd4 B5: the run's summary keeps only the last 20000 characters.
+        answer = (self.ANSWER % self.head).replace("| a:1 |", "| %s |" % ("x" * 25000))
+        p = self.verdict(answer)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        with open(self.review, encoding="utf-8") as f:
+            self.assertEqual(f.read(), answer + "\n")
+
+    def test_last_result_event_wins(self):
+        good = self.ANSWER % self.head
+        p = self.verdict(events=[{"type": "result", "result": good.replace("pass", "fail")},
+                                 {"type": "result", "result": good}])
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
     def test_stale_file_never_stands_in_for_a_missing_answer(self):
-        for outputs in ({}, {"review-opus": {"summary": ""}}, {"scope": {"output": "x"}}):
-            with self.subTest(outputs):
+        for answer, reviewer in ((None, "review-opus"), ("", "review-opus"), ("x", "scope")):
+            with self.subTest((answer, reviewer)):
                 with open(self.review, "w", encoding="utf-8") as f:
                     f.write(self.ANSWER % self.head)
-                self.assertEqual(self.node("zapis", outputs).returncode, 1)
+                self.assertEqual(self.verdict(answer, reviewer).returncode, 1)
                 self.assertFalse(os.path.exists(self.review))
-                self.assertEqual(self.node("verdict").returncode, 1)
+
+    def test_stale_file_is_not_read_without_the_helper(self):
+        # The base branch has no glowa-pr: nothing is saved, so nothing may pass.
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        with open(self.review, "w", encoding="utf-8") as f:
+            f.write(self.ANSWER % self.head)
+        self.assertEqual(self.verdict(self.ANSWER % self.head).returncode, 1)
 
     def test_symlink_is_replaced_not_followed(self):
-        target = os.path.join(self.work, "target")
+        target = os.path.join(self.work, ".git", "target")
         os.symlink(target, self.review)
-        self.assertEqual(self.node("zapis", {"review-opus": {"summary": "x"}}).returncode, 0)
+        self.assertEqual(self.verdict(self.ANSWER % self.head).returncode, 0)
         self.assertFalse(os.path.exists(target))
         self.assertFalse(os.path.islink(self.review))
 
-    def test_answer_for_another_head_fails(self):
-        self.node("zapis", {"review-opus": {"summary": self.ANSWER % SHA}})
-        self.assertEqual(self.node("verdict").returncode, 1)
+    def test_answer_for_another_head_or_a_changed_tree_fails(self):
+        self.assertEqual(self.verdict(self.ANSWER % SHA).returncode, 1)
+        with open(os.path.join(self.work, "new"), "w") as f:
+            f.write("x")
+        self.assertEqual(self.verdict(self.ANSWER % self.head).returncode, 1)
 
     def test_prompt_asks_for_the_matrix_once(self):
         for path in ("pr-review.yaml", "pr-review-b.yaml"):
