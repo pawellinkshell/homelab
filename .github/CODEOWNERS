@@ -23,6 +23,7 @@ AGENTS.md @pawellinkshell
 /.ai/cezar/host-op/ @pawellinkshell
 /scripts/jev/jev.py @pawellinkshell
 /scripts/jev/gate.py @pawellinkshell
+/scripts/orca/silnik.py @pawellinkshell
 /.ai/verifiability-matrix.json @pawellinkshell
 /.ai/okf/decisions/ @pawellinkshell
 /.ai/okf/policies/ @pawellinkshell
