@@ -1109,7 +1109,7 @@ KEY_NAME = re.compile(r"(?i)klucz|token|sekret|secret|passw|has[lł][oa]|credent
 FILTER_READERS = {"sed", "grep", "egrep", "fgrep", "rg", "awk", "jq", "tr"}  # first argument is a script or pattern
 FILE_READERS = {"cat", "head", "tail", "tac", "nl", "strings", "base64", "xxd", "od", "cut", "sort", "uniq", "rev",
                 "paste", "less", "more"} | FILTER_READERS
-STDIN_READERS = {"read", "mapfile", "readarray", "done", "exec"}  # `read -r B < file` feeds a later "$B"
+STDIN_READERS = {"read", "mapfile", "readarray", "done"}  # `read -r B < file` feeds a later "$B"
 SHELL_WORDS = {"then", "do", "else", "if", "while", "until", "!", "{", "("}
 _HEREDOC = re.compile(r"(?<!<)<<(?P<dash>-?)[ \t]*(?P<q>['\"\\]?)(?P<d>[A-Za-z_]\w*)")
 _REDIR = re.compile(r"(?P<op><<<|<<-?|<>|<&|>>|>&|>\||<|>)[ \t]*(?P<word>(?:'[^']*'|\"[^\"]*\"|\\.|[^\s<>;&|()'\"\\])*)")
@@ -1124,6 +1124,7 @@ def _take_heredocs(cmd):
         out.append(lines[i])
         marks = list(_HEREDOC.finditer(lines[i]))
         i += 1
+        taken = []
         for m in marks:
             end = next((j for j in range(i, len(lines))
                         if (lines[j].lstrip("\t") if m.group("dash") else lines[j]) == m.group("d")), None)
@@ -1131,7 +1132,11 @@ def _take_heredocs(cmd):
                 break
             if not m.group("q"):
                 bodies.append("\n".join(lines[i:end]))
+            taken.append(m)
             i = end + 1
+        for m in reversed(taken):  # the marker goes with its body, so later lines stay commands
+            line = out[-1]
+            out[-1] = line[:m.start()] + " " + re.sub(r"^['\"]", "", line[m.end():])
     return "\n".join(out), bodies
 
 
@@ -1244,12 +1249,20 @@ def _segment_files(w, reads):
     return reads + _reader_files(name, w[1:]) if name in FILE_READERS else []
 
 
+def _follow_cd(ctx, w, opaque):
+    """Move ctx.here as `cd`/`pushd` does; an unresolvable or repeated one makes it OPAQUE."""
+    p = ctx.resolve(w[1]) if len(w) == 2 and w[1] != "-" else OPAQUE
+    ctx.here = OPAQUE if opaque or p == OPAQUE else (ctx.here if p == INSIDE else p)
+
+
 def comment_body_rule(cmd, cwd=None):
     """Reason when a comment's text comes from a key file or a file outside the run's place."""
     text = _GITDIR_RE.sub(GITDIR, cmd)
     segs, _ = split_shell(text)
-    ctx, alias, files, posts, cds = _Ctx(cwd), {}, [], False, 0
-    chain, seen = [], []  # files read in the current pipeline, in all segments
+    ctx, alias, sources, here, posts, cds = _Ctx(cwd), {}, [], None, False, 0
+    # sources: (file, directory it is read from); chain, seen: files read in the current pipeline,
+    # in all segments
+    chain, seen = [], []
     for seg, piped in segs:
         for var, val in alias.items():
             seg = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, seg)
@@ -1261,31 +1274,38 @@ def comment_body_rule(cmd, cwd=None):
         name = os.path.basename(w[0]) if w else ""
         if name in ("cd", "pushd"):
             cds += 1
-            p = ctx.resolve(w[1]) if len(w) == 2 and w[1] != "-" else OPAQUE
-            ctx.here = OPAQUE if cds > 1 or p == OPAQUE else (ctx.here if p == INSIDE else p)
+            _follow_cd(ctx, w, cds > 1)
             continue
         if _posts_comment(w):
-            posts = True
+            posts, here = True, ctx.here
             opts = [v for s, l in (("-f", "--file"), ("-F", "--body-file")) for v in _opt_values(w, s, l)]
             for k, x in enumerate(w):  # gh bundles: -cF file, -cFfile
                 m = re.match(r"^-[acrew]+F=?(.*)$", x, re.S)
                 if m:
                     opts += [m.group(1)] if m.group(1) else w[k + 1:k + 2]
-            files += [v for v in opts if v not in COMMENT_STDIN] + reads
+            files = [v for v in opts if v not in COMMENT_STDIN] + reads
             if piped:
                 files += seen if _PIPED_GROUP.search(text) else chain
-        elif name in STDIN_READERS:
-            files += reads
+            sources += [(f, ctx.here) for f in files]
+        elif name in STDIN_READERS or not w:  # `exec < file` has no words left
+            sources += [(f, ctx.here) for f in reads]
         chain = (chain if piped else []) + _segment_files(w, reads)
         seen += _segment_files(w, reads)
     if not posts:
         return None
     main, bodies = _take_heredocs(text)
     for sub in _substitutions(main) + [x for b in bodies for x in _substitutions(b, heredoc=True)]:
+        ctx.here, cds = here, 0
+        for var, val in alias.items():
+            sub = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, sub)
         for seg, _ in split_shell(sub)[0]:
             w, reads = _segment(seg)
-            files += _segment_files(w, reads) if w else reads
-    for f in files:
+            if w and os.path.basename(w[0]) in ("cd", "pushd"):
+                cds += 1
+                _follow_cd(ctx, w, cds > 1)
+            else:
+                sources += [(f, ctx.here) for f in (_segment_files(w, reads) if w else reads)]
+    for f, ctx.here in sources:
         for var, val in alias.items():
             f = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, f)
         if KEY_NAME.search(os.path.basename(f.rstrip("/"))):
