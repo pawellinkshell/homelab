@@ -75,6 +75,8 @@ Kolejne wersje: `ssh pve-op deploy claude-usage` (komponent w `deploy/pve-op/pol
 
 Ceny Opus, Fable i Sonnet zgadzają się z `costUsd` Cezara dla tych samych tokenów (test `test_prices_match_cezar_turns`). Wszystkie wiersze sprawdzone 30 listopada 2026 z [cennikiem Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) ([HOM-751](https://linear.app/pawel-linkshell-homelab/issue/HOM-751)). W Haiku do progu liczy się cały prompt żądania razem z cache, a po jego przekroczeniu wyższa stawka obejmuje wszystkie tokeny żądania, także wyjście. Kopie tabeli są w `scripts/tokeny/baseline.py` i `session-cost`; zgodność sprawdza test `test_price_tables_agree`. Subskrypcja pokrywa całe to zużycie. Realny wydatek to tylko dodatkowe kredyty (extra usage) z kafelka.
 
+**Wpływ na raporty ([HOM-751](https://linear.app/pawel-linkshell-homelab/issue/HOM-751)).** Do 30 listopada 2026 Haiku liczono po 1/5 USD, więc zawyżano jego koszt. Transkrypcje laptopa z 27–30 listopada (starszych tam nie ma): 43 żądania, w tym 2 powyżej progu, 1,25 USD po starych cenach i 0,23 USD po nowych (5,4 razy mniej). Raport CT 103 z 30 listopada (7 dni): Haiku w 4 zadaniach, razem 0,30 USD po starych cenach z 836,96 USD wszystkich zadań, czyli 0,04%, więc suma raportu prawie się nie zmienia. Nowej kwoty dla CT 103 nie da się policzyć z `tasks.json`, bo nie ma w nim podziału na żądania, od którego zależy próg.
+
 ## Nadzorca sesji w tle (HOM-341)
 
 `nadzorca` zastępuje stałą sesję `homelab-ea`. Timer `nadzorca.timer` co 20 min uruchamia `nadzorca tick` jako użytkownik `claude`:
