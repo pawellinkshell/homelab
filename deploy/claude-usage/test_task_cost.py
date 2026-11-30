@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for task-cost (HOM-175). Run: python3 deploy/claude-usage/test_task_cost.py"""
+import ast
 import datetime as dt
 import importlib.machinery
 import importlib.util
@@ -107,6 +108,36 @@ class Pure(unittest.TestCase):
             u = {"input_tokens": inp, "output_tokens": out, "cache_read_input_tokens": cr,
                  "cache_creation_input_tokens": cw}
             self.assertAlmostEqual(tc.line_usd(model, u), usd, places=6)
+
+    def test_haiku_price_depends_on_prompt_length(self):
+        # HOM-751: over 100,000 prompt tokens (cache included) the whole request pays 5x.
+        def u(prompt):
+            return {"input_tokens": 1000, "output_tokens": 1000, "cache_read_input_tokens": prompt - 3000,
+                    "cache_creation_input_tokens": 2000,
+                    "cache_creation": {"ephemeral_1h_input_tokens": 1000,
+                                       "ephemeral_5m_input_tokens": 1000}}
+        for prompt, price in ((50_000, (0.1, 0.5, 0.125, 0.2, 0.01)), (100_000, (0.1, 0.5, 0.125, 0.2, 0.01)),
+                              (100_001, (0.5, 2.5, 0.625, 1, 0.05))):
+            want = (1000 * sum(price[:4]) + (prompt - 3000) * price[4]) / 1e6
+            self.assertAlmostEqual(tc.line_usd("claude-haiku-5-5", u(prompt)), want, places=9, msg=prompt)
+
+    def test_price_tables_agree(self):
+        # HOM-751: baseline.py and session-cost hold copies of the table in task-cost.
+        def consts(path, *names):
+            with open(os.path.join(REPO_ROOT, path)) as f:
+                body = ast.parse(f.read()).body
+            got = {t.id: ast.literal_eval(n.value) for n in body if isinstance(n, ast.Assign)
+                   for t in n.targets if isinstance(t, ast.Name) and t.id in names}
+            return [got[n] for n in names]
+        self.assertEqual(consts("scripts/tokeny/baseline.py", "PRICES", "LONG_PROMPT", "PRICES_LONG"),
+                         [tc.PRICES, tc.LONG_PROMPT, tc.PRICES_LONG])
+
+        def family(table):
+            return {"haiku-5-5" if "haiku-5-5" in k else k.split("-")[1]: v for k, v in table.items()}
+        p, long_prompt, p_long = consts("deploy/claude-usage/session-cost", "P", "LONG_PROMPT", "P_LONG")
+        p.pop("haiku")  # older Haiku versions, not in task-cost
+        self.assertEqual([p, long_prompt, p_long],
+                         [family(tc.PRICES), tc.LONG_PROMPT, family(tc.PRICES_LONG)])
 
     def test_only_issues_with_a_pass(self):
         t = tc.tasks_of([pr(1, "HOM-1"), pr(2, "HOM-2", comments=(FAIL,)),
