@@ -477,7 +477,7 @@ class DecidedRules(unittest.TestCase):
         # Review B of 94b7c52 B3: wdroz.py rejects a second argument.
         for body in ("`wdroz.py homepage extra`", "wdroz.py homepage extra", "```\nwdroz.py homepage extra\n```",
                      "`wdroz.py homepage --x`", "`wdroz.py homepage paperless`", "`wdroz.py homepage|paperless`",
-                     "`wdroz.py homepage > log extra`", "`wdroz.py homepage — x`", "`wdroz.py homepage 'x'`",
+                     "`wdroz.py homepage > log extra`", "`wdroz.py homepage &>log extra`", "`wdroz.py homepage — x`", "`wdroz.py homepage 'x'`",
                      "`wdroz.py`\nhomepage", "`wdroz.py homepage \\\n`"):
             self.assertEqual(self.deploy(body), 1, body)
         for body in ("`wdroz.py homepage` po scaleniu", "wdroz.py homepage", "wdroz.py homepage, smoke", "wdroz.py homepage.",

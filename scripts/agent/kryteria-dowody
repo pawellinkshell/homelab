@@ -433,11 +433,38 @@ def delta_findings(texts, files, diff=None, card_texts=None):
     return out
 
 
-# The end of a command argument: the rest of an `a|b` list, then a blank or closing punctuation.
-ARG_END = r"(?:\|[\w-]+)*(?=\s|$|;|[.,:)\]\"”'!?]+(?:\s|$))"
+# The end of a command argument: a blank or closing punctuation; LIST_END also takes the rest of `a|b`.
+ARG_END = r"(?=\s|$|;|[.,:)\]\"”'!?]+(?:\s|$))"
+LIST_END = r"(?:\|[\w-]+)*" + ARG_END
 
 
-CODE_SPAN = re.compile(r"```.*?```|`[^`\n]+`", re.S)
+# The end of a `wdroz.py` call, which takes exactly one argument: redirections, then the end of
+# the line or code span, a shell separator or a dash, arrow or bracket of prose.
+CALL_END = r"(?=(?:[ \t]+[\d&]?>(?:&\d|[ \t]*[^\s|;&>]+))*[ \t]*(?:$|&(?!>)|[\n\x1f;|#—–→(]|[.,:)\]\"”'!?]+(?:\s|$)))"
+CODE_SPAN = re.compile(r"(`{3}).*?`{3}|`[^`\n]+`", re.S)
+
+
+def code_span(m):
+    """The span with the characters that belong to an argument as NUL (no argument end): trailing
+    punctuation, asterisks, dashes, and a bracket or quote not opened on the same line. Its end
+    is \\x1f, a blank for `\\s`."""
+    fence = m.group(1) or "`"
+    lines = []
+    for line in m.group()[len(fence):-len(fence)].split("\n"):
+        out, depth, quotes = "", 0, {"'": 0, '"': 0}
+        for i, ch in enumerate(line):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth, ch = (depth - 1, ch) if depth else (0, "\0")
+            elif ch in quotes:
+                quotes[ch] ^= 1
+                ch = "\0" if quotes[ch] else ch
+            elif ch in "*—–→" or ch in ".,:!?]”" and not re.match(r"\w", line[i + 1:]):
+                ch = "\0"
+            out += "\0" if ch == "(" else ch
+        lines.append(out)
+    return " " + "\n".join(lines) + "\x1f"
 
 
 def deploy_findings(texts, files, klasy):
@@ -446,9 +473,8 @@ def deploy_findings(texts, files, klasy):
     `test_*.py` files alone need none (HOM-784). The smoke test is the reviewer's call."""
     if not klasy:
         return []
-    # A closing backtick ends the command: `app-deploy a`/`app-deploy b` are two. Punctuation and
-    # asterisks inside a code span belong to the argument (NUL = no argument end).
-    body = CODE_SPAN.sub(lambda m: re.sub(r"[.,:!?\]”](?=\s|`|$)|\*", "\0", m.group()), "\n".join(texts))
+    # A closing backtick ends the command: `app-deploy a`/`app-deploy b` are two.
+    body = CODE_SPAN.sub(code_span, "\n".join(texts))
     body = body.replace("*", "").replace("`", " ")
     out, seen = [], set()
     for f in files:
@@ -464,8 +490,8 @@ def deploy_findings(texts, files, klasy):
         else:
             continue
         seen.add(name)
-        if not re.search(r"(?<![\w-])(?:(?i:%s)|wdroz\.py)\s+(?:[\w-]+\|)*%s%s"
-                         % (cmd, re.escape(name), ARG_END), body):
+        if not re.search(r"(?<![\w-])(?:(?i:%s)\s+(?:[\w-]+\|)*%s%s|wdroz\.py[ \t]+%s%s%s)"
+                         % (cmd, re.escape(name), LIST_END, re.escape(name), ARG_END, CALL_END), body, re.M):
             out.append("E: deploy command missing: PR changes %s %s but the body names no `%s %s`"
                        % (kind, name, cmd, name))
     return out
