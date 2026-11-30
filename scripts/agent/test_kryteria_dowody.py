@@ -467,7 +467,12 @@ class DecidedRules(unittest.TestCase):
                      # Review B of a4caa24 B5: a dash after the name.
                      "- Zmienione: orca — integracja z pr-review\n", "- Zmienione — `orca` - krok pr-review\n",
                      "- Zmienione: karta `orca` (opis) — krok pr-review\n",
-                     "- Zmienione: `cezar` i `orca` – krok pr-review\n"):
+                     "- Zmienione: `cezar` i `orca` – krok pr-review\n",
+                     # Review A of a4caa24 C1: dash, comma or bracket after the id.
+                     "- `cezar` — krok przed pr-review\n  - Dodane: nowy krok\n",
+                     "- Dodane: `cezar` — krok przed pr-review\n", "- Dodane: `cezar`, krok przed pr-review\n",
+                     "- Dodane: `cezar` (krok przed pr-review)\n", "- `cezar`, krok przed pr-review\n  - Dodane: x\n",
+                     "- Dodane: `cezar`\n  - krok przed pr-review\n"):
             out = kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known)
             self.assertEqual(out, ["E: card delta does not name the changed card " + self.X], text)
         self.assertEqual(self.named("- `orca`: Dodane: krok przed pr-review\n", [self.X]), [])  # no card texts
@@ -476,6 +481,7 @@ class DecidedRules(unittest.TestCase):
                      "`pr-review`:\n- Dodane: cezar: x\n", "- `pr-review`: Dodane: x z `.ai/okf/cezar.md`\n",
                      # PRs #657, #679, #697: several cards in one line.
                      "- Dodane: `orca` — x; `pr-review` — y\n", "- Dodane: `orca` — x; `cezar` i karta usługi `pr-review` — y\n",
+                     "- Dodane: `cezar`, `pr-review`\n", "- Dodane: `cezar` i `pr-review` (x)\n",
                      # PR #646: the path of another card after the names of the changed ones.
                      "- **Dodane:** karty `pr-review` i nowa; ich wpisy w `.ai/okf/cezar.md`\n"):
             self.assertEqual(kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known), [], text)
