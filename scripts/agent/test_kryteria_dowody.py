@@ -549,6 +549,8 @@ class DecidedRules(unittest.TestCase):
     def test_only_tests_changed_need_no_deploy(self):
         self.assertEqual(self.deploy("x", "deploy/homepage/hoststats/test_a.py", "deploy/smoke/test_b.py"), 0)
         self.assertEqual(self.deploy("x", "deploy/homepage/test_a.py", "deploy/homepage/a.py"), 1)
+        # Review B of 6e480aa B3: a runtime file called `test_*` is no test.
+        self.assertEqual(self.deploy("x", "deploy/homepage/test_config.yaml"), 1)
 
     CARD = "---\ntype: t\ndocs: [a]\n---\n# X\n"
 
