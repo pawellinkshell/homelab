@@ -302,17 +302,18 @@ def name_pattern(cards):
                     [r"(?<![\w./-])(?:[\w.-]+/)*%s(?![\w-])" % i for i in ids])
 
 
-def named_in(text, cards):
+def named_in(text, cards, others=()):
     """(strong, weak): cards a delta line is about. A full path or `id:` always names; a bare id
     names in the head of the line (before the delta word) or joined to such a name („a i b”).
-    Weak: an id anywhere."""
+    Weak: an id anywhere. `others`: paths of cards that may share a naming run."""
     masked = re.sub(r"\.ai/\S+?\.md", " ", text)
     word = ANY_OPEN.search(masked)
     head = masked[:word.start()] if word else masked if masked.endswith(":") else ""
     strong, weak = [], []
+    dash = names_before_dash(masked, [*cards, *others]) if cards else ""
     for c in cards:
         cid = r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c))
-        if c in text or re.search(cid, head) or re.search(cid + r"\s*:", masked) or masked == card_id(c):
+        if c in text or re.search(cid, head) or re.search(cid, dash) or re.search(cid + r"\s*:", masked) or masked == card_id(c):
             strong.append(c)
         elif re.search(cid, masked):
             weak.append(c)
@@ -328,6 +329,16 @@ def named_in(text, cards):
             strong += group
             weak = [c for c in weak if c not in group]
     return strong, weak
+
+
+def names_before_dash(text, cards):
+    """The naming runs that open the line (after the delta word) or a `;` part of it and end with
+    a spaced dash: „Zmienione: a i karta b — …; c — …”."""
+    lead = LEAD_OPEN.match(text)
+    name = r"(?:kart[aęy]\s+(?:usługi\s+|serwisu\s+)?)?(?:%s)" % name_pattern(cards)
+    run = re.compile(r"(%s(?:%s%s)*)(?:\s*\([^)]*\))?\s+[—–-]\s" % (name, JOINER, name))
+    starts = [lead.end() if lead else 0] + [m.end() for m in re.finditer(r";\s*", text)]
+    return " ".join(m.group(1) for m in (run.match(text, at) for at in starts) if m)
 
 
 # `id: Dodane…`: an entry of some card even when the card texts are not given.
@@ -391,7 +402,7 @@ def delta_entries(delta, cards, others=()):
         if WORD_ONLY.fullmatch(text):
             word = (ind if m else -1, text)  # a paragraph heads the bullets at its own indent
         opens = re.match(ANY_WORD + r"\b", text, re.I)
-        strong, weak = named_in(text, cards)
+        strong, weak = named_in(text, cards, others)
         under = cur and (ind > cur_ind or opens)
         nested = cur and (ind > cur_ind or (m and opens and not cur_bullet))
         if not strong and not nested and other_entry(text, cards, others):
@@ -494,9 +505,9 @@ def deploy_findings(texts, files, klasy):
     `test_*` files alone need none (HOM-784). The smoke test is the reviewer's call."""
     if not klasy:
         return []
-    # A closing backtick ends the command: `app-deploy a`/`app-deploy b` are two. Punctuation inside
-    # a code span belongs to the argument (NUL = no argument end).
-    body = CODE_SPAN.sub(lambda m: re.sub(r"[.,:!?\]](?=\s|`|$)", "\0", m.group()), "\n".join(texts))
+    # A closing backtick ends the command: `app-deploy a`/`app-deploy b` are two. Punctuation and
+    # asterisks inside a code span belong to the argument (NUL = no argument end).
+    body = CODE_SPAN.sub(lambda m: re.sub(r"[.,:!?\]”](?=\s|`|$)|\*", "\0", m.group()), "\n".join(texts))
     body = body.replace("*", "").replace("`", " ")
     out, seen = [], set()
     for f in files:
