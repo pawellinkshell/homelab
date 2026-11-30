@@ -449,8 +449,28 @@ class DecidedRules(unittest.TestCase):
                      "- `orca`: Dodane: integracja orca i pr-review\n",
                      "- `.ai/okf/orca.md`: Dodane: `.ai/okf/orca.md` i pr-review\n",
                      # Review B of a4caa24 B5, the same form for a changed card.
-                     "- Zmienione: `orca` — integracja z pr-review\n"):
+                     "- Zmienione: `orca` — integracja z pr-review\n",
+                     # Review B of daaaffe B5: `id:` in the description, also in a nested bullet.
+                     "- `orca`: Dodane: opis trybu pr-review: x\n", "- `orca`: Dodane: tryb orca i pr-review: x\n",
+                     "- `orca`:\n  - Dodane: opis trybu pr-review: x\n", "- `orca`: Dodane: x\n  - pr-review: y\n",
+                     "- `orca`:\n  - Dodane: pr-review — y\n"):
             self.assertEqual(self.named(text), [self.Y], text)
+        # Review A of daaaffe C1: an entry header after a delta word, `;`, `.`, `,` or a joiner.
+        for text in ("- Dodane: `pr-review` — x; Zmienione: `orca` — y\n", "- Dodane: `orca` — x, `pr-review` — y\n",
+                     "- Dodane: `orca` — x. Zmienione: `pr-review` — y\n", "- Dodane: `orca` — x i `pr-review` — y\n",
+                     "- Dodane: `orca`: x; `pr-review`: y\n", "- Dodane: `orca`: x, `pr-review`: y\n"):
+            self.assertEqual(sorted(self.named(text)), sorted([self.X, self.Y]), text)
+
+    def test_each_header_of_a_line_has_its_own_part(self):
+        # HOM-784, review B of daaaffe B3: an empty part after a dash is empty.
+        for text in ("Zmienione: orca — opis; pr-review — brak", "Zmienione: orca — opis; Dodane: pr-review — brak",
+                     "Zmienione: `orca` — opis, karta `pr-review` – nic"):
+            out = kd.delta_entries("- " + text + "\n", [self.X, self.Y])
+            self.assertFalse(any(kd.filled(out[self.X], w) for w in kd.DELTA_WORDS), text)
+            self.assertTrue(kd.filled(out[self.Y], "zmienione"), text)
+        out = kd.delta_entries("- Dodane: `pr-review` — x; Zmienione: `orca` — y\n", [self.X, self.Y])
+        self.assertTrue(kd.filled(out[self.X], "dodane") and kd.filled(out[self.Y], "zmienione"))
+        self.assertFalse(kd.filled(out[self.X], "zmienione") or kd.filled(out[self.Y], "dodane"))
         # The entry of a card outside this PR's changed files is another card's entry too.
         self.assertEqual(self.named("- `.ai/okf/cezar.md`: Dodane: krok przed pr-review\n", [self.X]), [])
 
