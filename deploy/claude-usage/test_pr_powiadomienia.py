@@ -603,6 +603,46 @@ class ReviewSweep(unittest.TestCase):
         pp.review_sweep(state, prs, self.GREEN, t + pp.REVIEW_RETRY_MIN * 60, reviewed=set(), start=start)
         self.assertEqual(len(calls), 3)
 
+    def test_eval_end_is_not_done_for_a_reverted_timer(self):
+        """HOM-788 (review cba0863d B4): a head left alone because of the eval has its own field;
+        a timer without the eval logic (it reads only `done`) reviews it again."""
+        for answer in ((False, "eval"), (True, "eval refused (HOM-788)")):
+            calls = []
+            start = lambda p, issue: calls.append(1) or answer
+            prs, state = [pr(42)], {}
+            pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
+            for i in range(12):
+                pp.review_sweep(state, prs, self.GREEN, self.LATER + i * 3600, reviewed=set(), start=start)
+            self.assertEqual(len(calls), 1 + (pp.EVAL_RETRIES if answer[1] == "eval" else 0))
+            self.assertFalse(state["review"]["42"].get("done"))
+
+    def test_eval_asked_by_po_ci_is_due_after_ten_minutes(self):
+        """HOM-788 (review cba0863d B5): exit 11 of the CI-triggered start counts as the first
+        attempt: next one 10 minutes later, six retries in all; another head ignores it."""
+        calls = []
+        start = lambda p, issue: calls.append(1) or (False, "eval")
+        old = pp.STATE_DIR
+        with tempfile.TemporaryDirectory() as d:
+            pp.STATE_DIR = d
+            try:
+                asked = pp.po_ci(43, clock=lambda: NOW, view=lambda: pr(43), runs_of=lambda s: self.GREEN,
+                                 reviewed=lambda: set(), start=lambda p, i: (False, "eval"))
+                self.assertEqual(asked["wynik"], "review:eval")
+                state, prs = {}, [pr(43)]
+                due = NOW + pp.EVAL_RETRY_MIN * 60
+                pp.review_sweep(state, prs, self.GREEN, due - 1, reviewed=set(), start=start)
+                self.assertEqual(len(calls), 0)
+                pp.review_sweep(state, prs, self.GREEN, due, reviewed=set(), start=start)
+                self.assertEqual(len(calls), 1)
+                for i in range(1, 12):
+                    pp.review_sweep(state, prs, self.GREEN, due + i * 600, reviewed=set(), start=start)
+                self.assertEqual(len(calls), pp.EVAL_RETRIES)
+                new, calls[:] = [pr(43, sha="n" * 40)], []
+                pp.review_sweep(state, new, [run("n" * 40, "success")], due + 9000, reviewed=set(), start=start)
+                self.assertEqual(calls, [])
+            finally:
+                pp.STATE_DIR = old
+
     def test_exit_8_of_the_eval_is_named(self):
         """HOM-788 A5: exit 8 tells form findings and a refused eval apart."""
         class R:

@@ -28,6 +28,7 @@ def out(name):
     if not os.path.exists(f): sys.exit(1)
     print(open(f).read(), end=""); sys.exit(0)
 if a[0] == "api" and "/files?" in j: out("files.json")
+if a[:2] == ["pr", "view"] and a[-1] == "state,headRefOid" and os.path.exists(d + "/moved"): out("moved")
 if a[0] == "api" and "/contents/.ai/verifiability-matrix.json" in j: out("matrix.json")
 if a[0] == "api" and "/contents/.ai/orca/workflows/agent-eval-rfc.yaml" in j: out("workflow.yaml")
 if a[0] == "api" and "/compare/main..." in j and ".behind_by" in j: out("behind")
@@ -159,6 +160,15 @@ class GateTest(unittest.TestCase):
     def test_a3_behind_main_exits_8(self):
         (self.tmp / "behind").write_text("2\n")
         self.assertIn("behind", self.review(8).stderr)
+        self.assertEqual(self.starts(), [])
+
+    def test_a3_head_moved_during_the_check_exits_3(self):
+        """The file list is of the current head: when that is not the checked one, the list (here
+        without prompts) says nothing about it (review cba0863d B3)."""
+        self.write("moved", {"state": "OPEN", "headRefOid": "b" * 40})
+        for files in ([{"filename": "docs/x.md"}], PROMPT):
+            self.write("files.json", [files])
+            self.assertIn("moved", self.review(3).stderr)
         self.assertEqual(self.starts(), [])
 
     def test_a3_unreadable_exits_3(self):
