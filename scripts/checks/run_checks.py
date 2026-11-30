@@ -23,7 +23,7 @@ name (hom-n) or the newest HOM-xx in base..HEAD commit messages. Not written in 
 (CI set), with --no-events, or without an issue; a ledger error only warns. HOM-396: data.sha
 and data.branch of HEAD (sha only for a clean tree) make a passing run a restart point.
 
-Usage: python3 scripts/checks/run_checks.py [--base main] [--require-changes] [--all] [--no-events]
+Usage: python3 scripts/checks/run_checks.py [--base main] [--require-changes] [--all] [--no-events] [--verbose]
 Run from the repo root. Exit code 0 = all selected checks passed.
 """
 import argparse
@@ -147,6 +147,16 @@ def default_base():
     return "origin/main" if r.returncode == 0 else "main"
 
 
+def shown(text, rc):
+    """Output lines of one check: all when it failed, else the last line and the warnings. A Claude
+    Code session saves long output to a file under ~/.claude that the gate then refuses to read,
+    so agents ran the checks again (HOM-779)."""
+    lines = [l for l in text.splitlines() if l.strip()]
+    if rc:
+        return text.splitlines()
+    return [l[:300] for l in lines if l.startswith(("WARN", "warning:"))][:10] + [l[:300] for l in lines[-1:]]
+
+
 def main():
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     ap.add_argument("--base", default=os.environ.get("CEZ_BASE") or default_base(),
@@ -155,6 +165,8 @@ def main():
                     help="fail when nothing changed vs base (agent workflows)")
     ap.add_argument("--all", action="store_true", help="run every check regardless of changes")
     ap.add_argument("--no-events", action="store_true", help="write nothing to the event ledger")
+    ap.add_argument("--verbose", action="store_true", default=bool(os.environ.get("CI")),
+                    help="print the full output of passing checks too (default: only in CI)")
     args = ap.parse_args()
 
     os.environ["CEZ_BASE"] = args.base  # check_okf.py and check_syntax.py diff against the same base
@@ -198,7 +210,13 @@ def main():
             continue
         name = os.path.basename(script)
         print(f"\n== {name} [{oid}] ({reason})", flush=True)
-        rc = subprocess.run([sys.executable, os.path.join(ROOT, script)]).returncode
+        cmd = [sys.executable, os.path.join(ROOT, script)]
+        if args.verbose:
+            rc = subprocess.run(cmd).returncode
+        else:
+            r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+            rc = r.returncode
+            print("\n".join(shown(r.stdout, rc)), flush=True)
         results.append((oid, kind, name, rc == 0, reason if rc == 0 else f"exit {rc}, see output above"))
 
     print("\nSummary:")
