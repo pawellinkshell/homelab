@@ -298,8 +298,8 @@ def program(segment):
 def reads_eval_dir(cmd):
     """HOM-766: does this command line read files through the bare .ai/cezar/eval folder?
     A list-only program (ls, find without -exec, cd …) on it, a description, or an exclusion
-    (--exclude-dir=, -g '!…', ':!…', -path … -prune, a `| grep -v` filter) is no read. After `cd` into the folder a
-    later command that names the key, the grader, history, `.`, `..` or a glob reads it."""
+    (--exclude-dir=, -g '!…', ':!…', -path … -prune, a `| grep -v` filter) is no read.
+    After `cd` into the folder a later command that names the key, the grader, history, `.`, `..` or a glob reads it."""
     text = EXCLUDED_RE.sub(" ", cmd)
     if not BARE_DIR_RE.search(text):
         return False
