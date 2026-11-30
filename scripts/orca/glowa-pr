@@ -9,7 +9,7 @@ the lines before the first blank line, written by the review script, never the P
 
     glowa-pr checkout     fetch origin <head> + origin/<base>, `git checkout --detach <head>`
     glowa-pr docs-only    exit 0 when every changed file is under docs/ (model Sonnet), else 1
-    glowa-pr zapis        write the reviewer's answer (from the run file) to <git dir>/orca-review.md
+    glowa-pr zapis        write the reviewer's answer (its result file) to <git dir>/orca-review.md
 
 Exit: 0 ok / docs-only, 1 not docs-only, checkout failed or no answer, 2 no valid header.
 """
@@ -56,10 +56,23 @@ def docs_only(paths):
 
 
 def answer(run):
-    """The reviewer's answer, from the one agent node that ran (HOM-746)."""
+    """The reviewer's whole answer: the last `result` event of the one agent node that ran
+    (HOM-746). The run file itself keeps only the answer's last 20000 characters."""
     outputs = (run.get("graphState") or {}).get("outputs") or {}
-    texts = [(outputs.get(n) or {}).get("summary") or "" for n in REVIEWERS]
-    return next((t for t in texts if t.strip()), "")
+    for path in [(outputs.get(n) or {}).get("resultFile") for n in REVIEWERS]:
+        if not path:
+            continue
+        text = ""
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(event, dict) and event.get("type") == "result":
+                    text = event.get("result")
+        return text if isinstance(text, str) and text.strip() else ""
+    return ""
 
 
 def save_review(run):
@@ -72,7 +85,11 @@ def save_review(run):
     path = os.path.join(gd, "orca-review.md")
     if os.path.lexists(path):
         os.remove(path)
-    text = answer(run)
+    try:
+        text = answer(run)
+    except (OSError, UnicodeDecodeError) as e:
+        print("glowa-pr: cannot read the answer (%s)" % e)
+        return 1
     if not text:
         print("glowa-pr: the reviewer gave no answer")
         return 1

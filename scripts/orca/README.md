@@ -23,7 +23,7 @@ Następca Cezara w fabryce agentów ([HOM-654](https://linear.app/pawel-linkshel
 | Workflow | Co robi | Modele |
 |---|---|---|
 | `homelab-pr` | zadanie HOM → zmiana → sprawdzenia → recenzja → bramka klasy C → PR → CI → raport do Lineara; każda pętla najwyżej 2 razy | Opus (zmiana, recenzja), Sonnet (tekst PR) |
-| `pr-review` | recenzja PR dla jednego commita; recenzent odpowiada raz, węzeł `zapis` robi z odpowiedzi `orca-review.md` z macierzą PASS/FAIL (HOM-746) | Sonnet (tylko `docs/`) albo Opus |
+| `pr-review` | recenzja PR dla jednego commita; recenzent odpowiada raz, krok `verdict` robi z odpowiedzi `orca-review.md` z macierzą PASS/FAIL (HOM-746) | Sonnet (tylko `docs/`) albo Opus |
 | `pr-review-b` | druga, niezależna recenzja PR klasy B i kontrole K1–K3 | Codex `gpt-6.2-sol` |
 | `pve-diagnoza` | odpowiedź o stanie Proxmoksa z `pve-diag` i jej sprawdzenie | Sonnet |
 | `host-op` | plan operacji root przez `pve-op`, recenzja planu, wykonanie, raport | Opus (plan, recenzja), Sonnet (raport) |

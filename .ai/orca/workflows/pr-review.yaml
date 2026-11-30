@@ -177,19 +177,17 @@ nodes:
     isolate: true
     timeoutMs: 3600000
     prompt: *review
-  - id: zapis
-    name: Save the review
-    # HOM-746: the matrix is written once, as the answer; the engine recorded it in the run file.
-    # Same source as `pr-review --result` (rejestr.last_marked), so file and comment agree.
-    type: check
-    command: |
-      python3 -I "$(git rev-parse --git-dir)/glowa-pr" zapis
   - id: verdict
     name: Review verdict
     # No fix loop: a fail ends the run as failed; the author fixes, pushes and starts a new review.
+    # HOM-746: the matrix is written once, as the answer; glowa-pr from the base branch (fresh, not
+    # the copy `checkout` left) makes the file from the reviewer's whole answer.
     type: check
     command: |
-      f="$(git rev-parse --git-dir)/orca-review.md"
+      gd="$(git rev-parse --git-dir)"
+      git show "origin/$ORCA_BASE:scripts/orca/glowa-pr" > "$gd/glowa-pr" &&
+        python3 -I "$gd/glowa-pr" zapis || { echo "The review was not saved."; exit 1; }
+      f="$gd/orca-review.md"
       [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
       cat "$f"
       [ -z "$(git status --porcelain)" ] || { echo "The reviewer changed repo files."; exit 1; }
@@ -219,16 +217,12 @@ edges:
   - from: scope.fail
     to: review-opus
   - from: review-opus.done
-    to: zapis
+    to: verdict
   - from: review-opus.failed
     to: failed
   - from: review-sonnet.done
-    to: zapis
-  - from: review-sonnet.failed
-    to: failed
-  - from: zapis.pass
     to: verdict
-  - from: zapis.fail
+  - from: review-sonnet.failed
     to: failed
   - from: verdict.pass
     to: ok
