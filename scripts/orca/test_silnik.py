@@ -132,10 +132,32 @@ class ValidateTest(Base):
             for n in silnik.load_workflow(path)["nodes"]:
                 if n["type"] == "agent" and n.get("isolate"):
                     isolated.add((os.path.basename(path), n["id"]))
-        # HOM-728: and the Codex reviewer of pr-review-b (review 2226b67c B3).
+        # HOM-728, HOM-785: and the reviewer of pr-review-b (review 2226b67c B3).
         self.assertEqual(isolated, {("pr-review.yaml", "review-opus"),
                                     ("pr-review.yaml", "review-sonnet"),
                                     ("pr-review-b.yaml", "review")})
+
+    def test_second_review_runs_on_sonnet(self):
+        # HOM-785 A1-A3: Claude Sonnet; the reviewer writes the file the verdict reads; K1-K3 come
+        # from a fresh fetch of main after the agent, never from a file the agent could replace.
+        wf = silnik.load_workflow(os.path.join(silnik.WORKFLOWS_DIR, "pr-review-b.yaml"))
+        nodes = {n["id"]: n for n in wf["nodes"]}
+        review = nodes["review"]
+        self.assertEqual((review["runner"], review["model"], review["isolate"]),
+                         ("claude", "sonnet", True))
+        prompt = " ".join(review["prompt"].split())
+        self.assertIn("orca-review-b.md", prompt)
+        self.assertIn("Then answer with the same content", prompt)
+        self.assertNotIn("Do not write any file", prompt)
+        self.assertIn("orca-review-b.md", nodes["verdict"]["command"])
+        self.assertNotIn("zapis", nodes)  # a Claude .result is a JSON stream, not the report
+        self.assertNotIn("recenzja-b", nodes["checkout"]["command"])
+        steps = [ln.strip() for ln in nodes["kontrole"]["command"].splitlines()]
+        fetch = [i for i, ln in enumerate(steps) if "git fetch" in ln][0]
+        show = [i for i, ln in enumerate(steps) if "git show origin/main:scripts/agent/recenzja-b" in ln][0]
+        self.assertLess(fetch, show)
+        edges = {(e["from"], e["to"]) for e in wf["edges"]}
+        self.assertIn(("review.done", "kontrole"), edges)
 
     def test_repo_workflows_validate(self):
         files = sorted(glob.glob(os.path.join(silnik.WORKFLOWS_DIR, "*.yaml")))
