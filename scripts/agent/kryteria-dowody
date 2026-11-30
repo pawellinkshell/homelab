@@ -286,6 +286,7 @@ def positioned_keys(hunks, text):
 DELTA_OPEN = r"\b%s\s*(?:\([^)]*\))?\s*[:—–-]"
 ANY_WORD = r"(?:%s)" % "|".join(DELTA_WORDS)
 ANY_OPEN = re.compile(DELTA_OPEN % ANY_WORD, re.I)
+LEAD_OPEN = re.compile(r"(?:%s)\s*" % (DELTA_OPEN % ANY_WORD), re.I)
 WORD_ONLY = re.compile(r"%s\s*(?:\([^)]*\))?\s*:?" % ANY_WORD, re.I)
 EMPTY_TEXT = (r"(?:brak|nic|n/d|nie dotyczy)(?:\s+(?:zmian|nowych|faktów))*\s*(?:[.;,)]|$|%s\b)" % ANY_WORD)
 
@@ -317,28 +318,31 @@ def named_in(text, cards):
             weak.append(c)
     if strong and weak:
         name = name_pattern(cards)
-        for m in re.finditer(r"(?:%s)(?:%s(?:%s))+" % (name, JOINER, name), text):
-            group = [c for c in cards if c in m.group() or
-                     re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c)),
-                               re.sub(r"\.ai/\S+?\.md", " ", m.group()))]
-            if any(c in strong for c in group):
-                strong += [c for c in group if c in weak]
-                weak = [c for c in weak if c not in group]
+        # The naming portion: right after the delta word that opens the line, or before a `:`.
+        lead = LEAD_OPEN.match(text)
+        for m in re.finditer(r"(?:%s)(?:%s(?:%s))+(\s*:)?" % (name, JOINER, name), text):
+            if not (m.group(1) or (lead and m.start() == lead.end())):
+                continue
+            bare = re.sub(r"\.ai/\S+?\.md", " ", m.group())
+            group = [c for c in weak if re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c)), bare)]
+            strong += group
+            weak = [c for c in weak if c not in group]
     return strong, weak
 
 
-# A line that opens an entry: a path, `id: Dodane…` or `id` as a heading (id checked by the caller).
-ENTRY_PATH = re.compile(r"\.ai/\S+?\.md\s*(?:$|[:,(—–-])")
+# `id: Dodane…`: an entry of some card even when the card texts are not given.
 ENTRY_WORD = re.compile(r"(?:[\w.-]+/)*[\w-]+(?:\.md)?\s*:\s*%s" % (DELTA_OPEN % ANY_WORD), re.I)
-ENTRY_ID = re.compile(r"(?:(?:kart[ay]|w)\s+)?(?:[\w.-]+/)*([\w-]+)(?:\.md)?\s*(?:$|[:,(—–]|%s)"
-                      % (DELTA_OPEN % ANY_WORD), re.I)
 
 
-def other_entry(text, others):
-    """True when a line naming no changed card opens the entry of another card (`others`: ids)."""
-    m = ENTRY_ID.match(text)
-    return bool(ENTRY_PATH.match(text) or (m and m.group(1) in others)
-                or (ENTRY_WORD.match(text) and not re.match(ANY_WORD, text, re.I)))
+def other_entry(text, cards, others):
+    """True when a line naming no changed card (`cards`) names another one (`others`: paths)
+    before any id of a changed card: by path, or by an id in the head or before `:`."""
+    own = re.search(name_pattern(cards), text)
+    text = text[:own.start()] if own else text
+    if re.search(r"\.ai/\S+?\.md", text) or (
+            ENTRY_WORD.match(text) and not re.match(ANY_WORD, text, re.I)):
+        return True
+    return bool(named_in(text, others)[0])
 
 
 def own_parts(text, names):
@@ -368,9 +372,9 @@ def own_parts(text, names):
 
 
 def delta_entries(delta, cards, others=()):
-    """{card: text of its delta lines} of the named cards: the lines naming it and the lines under them (nested
-    bullets, „Dodane:” bullets of a group); a card nested under a bare „Dodane:” gets that word.
-    An id mentioned in the text of another card's entry (also of an unchanged card, ids in
+    """{card: text of its delta lines} of the named cards: the lines naming it and the lines under them
+    (nested bullets, „Dodane:” bullets of a group); a card nested under a bare „Dodane:” gets that word.
+    An id mentioned in the text of another card's entry (also of an unchanged card, paths in
     `others`) does not name its card (HOM-784)."""
     out = {}
     cur, cur_ind, cur_bullet, cur_strong = [], 0, False, False
@@ -389,7 +393,8 @@ def delta_entries(delta, cards, others=()):
         opens = re.match(ANY_WORD + r"\b", text, re.I)
         strong, weak = named_in(text, cards)
         under = cur and (ind > cur_ind or opens)
-        if not strong and not (cur and ind > cur_ind) and other_entry(text, others):
+        nested = cur and (ind > cur_ind or (m and opens and not cur_bullet))
+        if not strong and not nested and other_entry(text, cards, others):
             cur, cur_ind, cur_bullet, cur_strong = [], ind, bool(m), True
             continue
         inside = cur_strong and (ind > cur_ind or (m and opens and not cur_bullet)
@@ -449,7 +454,8 @@ def delta_findings(texts, files, diff=None, card_texts=None):
         return ["E: card delta missing: PR changes %s but has no section „Delta karty” "
                 "(Dodane / Zmienione / Usunięte)" % ", ".join(cards)]
     out, named = [], []
-    others = {card_id(c) for c in card_texts or ()} - {card_id(c) for c in cards}
+    ids = {card_id(c) for c in cards}
+    others = [c for c in card_texts or () if card_id(c) not in ids]
     entries = delta_entries(delta, cards, others)
     low = delta.lower()
     if not any(w in low for w in DELTA_WORDS):
@@ -479,14 +485,19 @@ def delta_findings(texts, files, diff=None, card_texts=None):
 ARG_END = r"(?:\|[\w-]+)*(?=\s|$|;|[.,:)\]\"”'!?]+(?:\s|$))"
 
 
+CODE_SPAN = re.compile(r"```.*?```|`[^`\n]+`", re.S)
+
+
 def deploy_findings(texts, files, klasy):
     """HOM-749: the PR body names the deploy command of a changed [apps] stack / [deploy]
     component (klasy.json), with the exact name; `wdroz.py <name>` and `a|b` lists count, changed
     `test_*` files alone need none (HOM-784). The smoke test is the reviewer's call."""
     if not klasy:
         return []
-    # A closing backtick ends the command: `app-deploy a`/`app-deploy b` are two.
-    body = "\n".join(texts).replace("*", "").replace("`", " ")
+    # A closing backtick ends the command: `app-deploy a`/`app-deploy b` are two. Punctuation inside
+    # a code span belongs to the argument (NUL = no argument end).
+    body = CODE_SPAN.sub(lambda m: re.sub(r"[.,:!?\]](?=\s|`|$)", "\0", m.group()), "\n".join(texts))
+    body = body.replace("*", "").replace("`", " ")
     out, seen = [], set()
     for f in files:
         f = f.strip()

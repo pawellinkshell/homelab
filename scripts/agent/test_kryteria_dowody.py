@@ -467,7 +467,9 @@ class DecidedRules(unittest.TestCase):
         self.assertEqual(self.named("- `orca`: Dodane: krok przed pr-review\n", [self.X]), [])  # no card texts
         for text in ("- `orca` i `pr-review`: Dodane: x\n", "- `orca`: Dodane: x\n- `pr-review`: Dodane: y\n",
                      "- `orca`: Dodane: x\n- Dodane: fakt w pr-review\n", "- Dodane: orca woła pr-review\n",
-                     "`pr-review`:\n- Dodane: cezar: x\n", "- `pr-review`: Dodane: x z `.ai/okf/cezar.md`\n"):
+                     "`pr-review`:\n- Dodane: cezar: x\n", "- `pr-review`: Dodane: x z `.ai/okf/cezar.md`\n",
+                     # PR #646: the path of another card after the names of the changed ones.
+                     "- **Dodane:** karty `pr-review` i nowa; ich wpisy w `.ai/okf/cezar.md`\n"):
             self.assertEqual(kd.delta_findings(["## Delta karty\n" + text], [self.X], None, known), [], text)
 
     def test_nested_line_with_a_colon_stays_in_its_entry(self):
