@@ -110,6 +110,19 @@ class EvalPrzebiegTest(unittest.TestCase):
             self.assertEqual((call["tool"], call["input"]["command"]), ("Bash", "pve-diag backups"))
             result = next(e for e in events if e["type"] == "tool-result")
             self.assertEqual(result["result"], "ok 9")
+            self.assertIsNone(record["steps"][0]["modelMs"])  # no duration_api_ms in the file
+            self.assertIsNone(record["steps"][1]["modelMs"])  # no file
+
+    def test_model_time_is_the_last_result(self):
+        """HOM-781: `duration_api_ms` is cumulative over the turns of one `claude -p` session."""
+        with tempfile.TemporaryDirectory() as tmp:
+            res = os.path.join(tmp, "a.result")
+            with open(res, "w") as f:
+                for ms in (15236, 20967, 23047):
+                    f.write(json.dumps({"type": "result", "result": "x", "duration_api_ms": ms}) + "\n")
+            record, _ = evalp.convert({"id": "r", "steps": [
+                {"id": "a", "type": "agent", "status": "done", "outputs": {"resultFile": res}}]})
+            self.assertEqual(record["steps"][0]["modelMs"], 23047)
 
     def test_grade_reads_the_output(self):
         """The written files go through grade.py's own parsers (collect over parse_sse)."""

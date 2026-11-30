@@ -55,6 +55,20 @@ def events_of(step_id, raw):
     return out
 
 
+def model_ms(raw):
+    """Model time of one stream-json file (HOM-781): `duration_api_ms` of the last `result` event,
+    which is cumulative over the turns of the session. None when the file has none."""
+    ms = None
+    for line in raw.splitlines():
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(ev, dict) and ev.get("type") == "result" and ev.get("duration_api_ms") is not None:
+            ms = ev["duration_api_ms"]
+    return ms
+
+
 def convert(run):
     steps, events = [], []
     for st in run.get("steps") or []:
@@ -73,6 +87,7 @@ def convert(run):
                     raw = f.read()
             except OSError:
                 raw = ""
+        steps[-1]["modelMs"] = model_ms(raw)
         evs = events_of(st["id"], raw)
         if not any(e["type"] == "item.completed" for e in evs) and outs.get("summary"):
             evs.append({"type": "item.completed", "stepId": st["id"],
