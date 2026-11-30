@@ -1273,7 +1273,9 @@ def _substitution_files(ctx, sub, here, alias, bodies, nested=False):
     for var, val in alias.items():
         sub = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), lambda m: val, sub)
     for seg, _ in split_shell(sub)[0]:
-        marks = [int(k) for k in _BODY_MARK.findall(seg)]
+        inner = _substitutions(seg, nested=False)
+        deeper = {k for x in inner for k in _BODY_MARK.findall(x)}  # read one level down
+        marks = [int(k) for k in _BODY_MARK.findall(seg) if k not in deeper]
         seg = _BODY_MARK.sub(" ", seg)
         w, reads = _segment(seg)
         if w and os.path.basename(w[0]) in ("cd", "pushd"):
@@ -1283,7 +1285,6 @@ def _substitution_files(ctx, sub, here, alias, bodies, nested=False):
         at = ctx.here
         files = reads + [f for f in _segment_files(w, reads) if f not in reads]
         found += [(f, at) for f in files]
-        inner = _substitutions(seg, nested=False)
         for k in marks:
             inner += _substitutions(bodies[k], heredoc=True, nested=False)
         for x in inner if nested else []:
