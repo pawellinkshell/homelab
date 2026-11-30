@@ -9,8 +9,9 @@ the lines before the first blank line, written by the review script, never the P
 
     glowa-pr checkout     fetch origin <head> + origin/<base>, `git checkout --detach <head>`
     glowa-pr docs-only    exit 0 when every changed file is under docs/ (model Sonnet), else 1
+    glowa-pr zapis        write the reviewer's answer (from the run file) to <git dir>/orca-review.md
 
-Exit: 0 ok / docs-only, 1 not docs-only or checkout failed, 2 no valid header.
+Exit: 0 ok / docs-only, 1 not docs-only, checkout failed or no answer, 2 no valid header.
 """
 import json
 import os
@@ -19,6 +20,7 @@ import subprocess
 import sys
 
 HEAD_RE = re.compile(r"^Head: ([0-9a-f]{40})$")
+REVIEWERS = ("review-opus", "review-sonnet")  # the agent nodes of pr-review; one runs per walk
 PR_RE = re.compile(r"^PR: #(\d+)\b")
 
 
@@ -53,10 +55,37 @@ def docs_only(paths):
     return bool(paths) and len(paths) < 100 and all(p.startswith("docs/") for p in paths)
 
 
+def answer(run):
+    """The reviewer's answer, from the one agent node that ran (HOM-746)."""
+    outputs = (run.get("graphState") or {}).get("outputs") or {}
+    texts = [(outputs.get(n) or {}).get("summary") or "" for n in REVIEWERS]
+    return next((t for t in texts if t.strip()), "")
+
+
+def save_review(run):
+    """Answer -> orca-review.md. An older file is removed first: it never stands in for a missing
+    answer, and a symlink left there is not followed."""
+    rc, gd = git("rev-parse", "--absolute-git-dir")
+    if rc:
+        print("glowa-pr: no git dir (%s)" % gd[-300:])
+        return 1
+    path = os.path.join(gd, "orca-review.md")
+    if os.path.lexists(path):
+        os.remove(path)
+    text = answer(run)
+    if not text:
+        print("glowa-pr: the reviewer gave no answer")
+        return 1
+    with open(path, "x", encoding="utf-8") as f:
+        f.write(text.rstrip("\n") + "\n")
+    print("review saved: %s" % path)
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     mode = argv[0] if argv else ""
-    if mode not in ("checkout", "docs-only"):
+    if mode not in ("checkout", "docs-only", "zapis"):
         print(__doc__)
         return 2
     try:
@@ -70,6 +99,8 @@ def main(argv=None):
     if not head:
         print("glowa-pr: no `Head: <sha>` header line in the task")
         return 2
+    if mode == "zapis":
+        return save_review(run)
     if mode == "checkout":
         # origin/main too: the reviewers read the rules from main (Codex has no network later).
         steps = [("fetch", "-q", "origin", head), ("fetch", "-q", "origin", base)]

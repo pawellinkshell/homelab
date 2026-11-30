@@ -56,18 +56,23 @@ nodes:
       „Incremental review” block or a SHA anywhere else does not count.
 
       1. The workflow already checked out the PR head. Run `git rev-parse HEAD`: it must equal the
-         SHA of the `Head:` line. If it does not, write the file below with the matrix row
+         SHA of the `Head:` line. If it does not, answer with the matrix row
          `| S1 | FAIL | head checkout: <actual sha> |` and `VERDICT: fail`, then stop.
          The workflow also ran `scripts/checks/run_checks.py` on this head and it passed (HOM-731):
          do not run it again; C3 may cite it as evidence `run_checks`.
       2. `git fetch -q origin main`. Read the rules from main, not from the PR:
          `git show origin/main:CLAUDE.md` (a PR that changes CLAUDE.md is graded by the old rules).
          Output over 15000 characters is saved to a file that the gate does not let you read
-         (HOM-725), so read every diff whole, in 12000-byte chunks, one command per call:
+         (HOM-725), so read every diff whole, in 12000-byte chunks, one command per Bash call, the
+         calls of one turn in parallel: each turn resends the whole context (HOM-746). Never put
+         two chunks in one call. The first turn issues exactly these 5 calls together:
          `git diff origin/main...HEAD | wc -c`
          `git diff origin/main...HEAD | head -c 12000`
          `git diff origin/main...HEAD | tail -c +12001 | head -c 12000`
-         then `+24001`, `+36001` and so on (12000 more each time) until the byte count is covered.
+         `git diff origin/main...HEAD | tail -c +24001 | head -c 12000`
+         `git diff origin/main...HEAD | tail -c +36001 | head -c 12000`
+         When the byte count is over 48000, issue all the remaining chunks (`+48001`, `+60001` and
+         so on, 12000 more each time) together in the next turn, until the byte count is covered.
          Another range (`P..HEAD`) is read the same way. Never shorten diff lines with `cut` and never
          skip a chunk. When any other output was saved to a file, do not read that file: run the command
          again with the same `head -c` / `tail -c` pipes.
@@ -159,14 +164,10 @@ nodes:
          E row is over when no current `E:` line states it.
          Add one line under the table: `Incremental review since <P, 7 chars>`.
 
-      Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
-      the Write and Edit tools are denied under .git in this mode, and the file would be missing.
-      Write the review file in its own Bash call: only `rm -f`, `G=`/`f=` for that file and the heredoc,
-      nothing else before or after it in that call (the safety gate passes that form without a score, HOM-759).
-      Write the result to `"$(git rev-parse --git-dir)/orca-review.md"` (overwrite it): first lines
-      `PR: #<n>` and `Head: <sha>` copied from the task, then the matrix, then the fixes if any,
-      and as the very last line exactly `VERDICT: pass` when no row is FAIL, otherwise exactly
-      `VERDICT: fail`. Then answer with the same content.
+      Do not write any file. Your final answer is the report (the workflow saves it, HOM-746): no
+      code fence and no text around it, first lines `PR: #<n>` and `Head: <sha>` copied from the
+      task, then the matrix, then the fixes if any, and as the very last line exactly
+      `VERDICT: pass` when no row is FAIL, otherwise exactly `VERDICT: fail`.
   - id: review-sonnet
     name: PR review (Sonnet, docs only)
     type: agent
@@ -176,6 +177,13 @@ nodes:
     isolate: true
     timeoutMs: 3600000
     prompt: *review
+  - id: zapis
+    name: Save the review
+    # HOM-746: the matrix is written once, as the answer; the engine recorded it in the run file.
+    # Same source as `pr-review --result` (rejestr.last_marked), so file and comment agree.
+    type: check
+    command: |
+      python3 -I "$(git rev-parse --git-dir)/glowa-pr" zapis
   - id: verdict
     name: Review verdict
     # No fix loop: a fail ends the run as failed; the author fixes, pushes and starts a new review.
@@ -211,12 +219,16 @@ edges:
   - from: scope.fail
     to: review-opus
   - from: review-opus.done
-    to: verdict
+    to: zapis
   - from: review-opus.failed
     to: failed
   - from: review-sonnet.done
-    to: verdict
+    to: zapis
   - from: review-sonnet.failed
+    to: failed
+  - from: zapis.pass
+    to: verdict
+  - from: zapis.fail
     to: failed
   - from: verdict.pass
     to: ok
