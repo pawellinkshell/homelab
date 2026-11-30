@@ -827,7 +827,7 @@ class DecidedRules(unittest.TestCase):
     def test_tilde_fences_are_code(self):
         # Review B of 7917be3 B5.
         for body in ("~~~sh\napp-deploy homepage)\n~~~", "~~~\napp-deploy homepage.\n~~~", "  ~~~~\napp-deploy homepage*\n  ~~~~",
-                     "- ~~~\n  app-deploy homepage,\n  ~~~", "~~~\napp-deploy homepage.", "```sh\napp-deploy homepage."):
+                     "- ~~~\n  app-deploy homepage,\n  ~~~", "1. ~~~\n   app-deploy homepage,\n   ~~~", "~~~\napp-deploy homepage.", "```sh\napp-deploy homepage."):
             self.assertEqual(self.deploy(body), 1, body)
         for body in ("~~~sh\nssh pve-op app-deploy homepage\n~~~", "~~~\nx\n~~~\napp-deploy homepage.", "a ~~~ b\napp-deploy homepage.",
                      "```x```\napp-deploy homepage.", "```sh\r\napp-deploy homepage\r\n```\r\n"):

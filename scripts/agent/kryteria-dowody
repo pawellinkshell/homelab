@@ -69,11 +69,11 @@ KNOWN = (CRITERIA, QUESTIONS, EVIDENCE, DELTA, "poza zakresem", "zmiany", "otwar
 BULLET = re.compile(r"^( ?)(?:[*+-]|\d+[.)])\s+(.*)$")
 MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
 # HOM-749 A3: also `**A1 (note)**, SHA …` (PR #684): an optional note in brackets and a comma.
-# HOM-784: `**A1** (note), …` and brackets inside the note. Every `\s*` and `\*+` is followed by a
-# character it cannot match, so a long run of blanks or stars stays linear.
-NOTE = r"\((?:(?:[^()]|\([^()]*\))*\)|[^)]*\))"
-EVID_LINE = re.compile(r"^\s*(?:(?:[*+-]|\d+[.)])\s*)?(?:\*+\s*)?(A\d+(?:\s*(?:,|i)\s*A\d+)*)"
-                       r"(?:\s*\*+)?(?:\s*%s(?:\s*\*+)?)?\s*[:.,)–—-]\s*(.*)$" % NOTE)
+# HOM-784: `**A1** (note), …`; brackets inside the note are blanked first (flat_note). Every `\s*`
+# and `\*+` is followed by a character it cannot match, so a long run of blanks or stars stays linear.
+EVID_HEAD = r"^\s*(?:(?:[*+-]|\d+[.)])\s*)?(?:\*+\s*)?(A\d+(?:\s*(?:,|i)\s*A\d+)*)(?:\s*\*+)?"
+NOTE_OPEN = re.compile(EVID_HEAD + r"\s*\(")
+EVID_LINE = re.compile(EVID_HEAD + r"(?:\s*\([^)]*\)(?:\s*\*+)?\s*[:.,–—-]|\s*[:.,)–—-])\s*(.*)$")
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
 CODE = re.compile(r"`[^`\s][^`]*`")
 # HOM-682 test-first evidence: `test <name> czerwony @<sha1> → zielony @<sha2>`. After `@` an
@@ -135,12 +135,26 @@ def has_evidence(text):
     return bool(CODE.search(text) or SHA.search(text) or RED_GREEN.search(text) or NA.search(text))
 
 
+def flat_note(line):
+    """The line with the brackets inside the note after `A<n>` blanked, so the evidence starts
+    after the whole note; a note that never closes ends at its first `)`."""
+    m = NOTE_OPEN.match(line)
+    if not m:
+        return line
+    depth = 1
+    for i in range(m.end(), len(line)):
+        depth += {"(": 1, ")": -1}.get(line[i], 0)
+        if not depth:
+            return line[:m.end()] + re.sub(r"[()]", " ", line[m.end():i]) + line[i:]
+    return line
+
+
 def evidenced(texts):
     """Criterion numbers with an evidence line in some „Weryfikacja” section."""
     done = set()
     for text in texts:
         for line in sections(text, EVIDENCE):
-            m = EVID_LINE.match(line)
+            m = EVID_LINE.match(flat_note(line))
             if m and has_evidence(m.group(2)):
                 done.update(int(n) for n in re.findall(r"A(\d+)", m.group(1)))
     return done
@@ -433,24 +447,18 @@ def delta_findings(texts, files, diff=None, card_texts=None):
     return out
 
 
-# The end of a command argument: a blank or closing punctuation; LIST_END also takes the rest of `a|b`.
-ARG_END = r"(?=\s|$|;|[.,:)\]\"”'!?]+(?:\s|$))"
-LIST_END = r"(?:\|[\w-]+)*" + ARG_END
-
-
-# The end of a `wdroz.py` call, which takes exactly one argument: redirections, then the end of
-# the line or code span, a shell separator or a dash, arrow or bracket of prose.
-CALL_END = r"(?=(?:[ \t]+[\d&]?>(?:&\d|[ \t]*[^\s|;&>]+))*[ \t]*(?:$|&(?!>)|[\n\x1f;|#—–→(]|[.,:)\]\"”'!?]+(?:\s|$)))"
-CODE_SPAN = re.compile(r"(`{3}).*?`{3}|`[^`\n]+`", re.S)
+# The end of a command argument: the rest of an `a|b` list, then a blank or closing punctuation.
+ARG_END = r"(?:\|[\w-]+)*(?=\s|$|;|[.,:)\]\"”'!?]+(?:\s|$))"
+# A fenced block (an open fence runs to the end) or an inline code span.
+CODE_SPAN = re.compile(r"^[ \t>]*(?:(?:[*+-]|\d+[.)])[ \t]+)?(?:(`{3})[^`\n]*\n|(~{3})[^\n]*\n)(?P<block>.*?)"
+                       r"(?:^[ \t>]*(?:\1|\2)|\Z)|`(?P<inline>[^`\n]+)`", re.S | re.M)
 
 
 def code_span(m):
     """The span with the characters that belong to an argument as NUL (no argument end): trailing
-    punctuation, asterisks, dashes, and a bracket or quote not opened on the same line. Its end
-    is \\x1f, a blank for `\\s`."""
-    fence = m.group(1) or "`"
+    punctuation, asterisks, and a bracket or quote not opened on the same line."""
     lines = []
-    for line in m.group()[len(fence):-len(fence)].split("\n"):
+    for line in (m.group("inline") or m.group("block") or "").split("\n"):
         out, depth, quotes = "", 0, {"'": 0, '"': 0}
         for i, ch in enumerate(line):
             if ch == "(":
@@ -460,16 +468,16 @@ def code_span(m):
             elif ch in quotes:
                 quotes[ch] ^= 1
                 ch = "\0" if quotes[ch] else ch
-            elif ch in "*—–→" or ch in ".,:!?]”" and not re.match(r"\w", line[i + 1:]):
+            elif ch == "*" or ch in ".,:!?]”" and not re.match(r"\w", line[i + 1:i + 2]):
                 ch = "\0"
-            out += "\0" if ch == "(" else ch
+            out += ch
         lines.append(out)
-    return " " + "\n".join(lines) + "\x1f"
+    return " " + "\n".join(lines) + " "
 
 
 def deploy_findings(texts, files, klasy):
     """HOM-749: the PR body names the deploy command of a changed [apps] stack / [deploy]
-    component (klasy.json), with the exact name; `wdroz.py <name>` and `a|b` lists count, changed
+    component (klasy.json), with the exact name; `a|b` lists count, changed
     `test_*.py` files alone need none (HOM-784). The smoke test is the reviewer's call."""
     if not klasy:
         return []
@@ -490,8 +498,7 @@ def deploy_findings(texts, files, klasy):
         else:
             continue
         seen.add(name)
-        if not re.search(r"(?<![\w-])(?:(?i:%s)\s+(?:[\w-]+\|)*%s%s|wdroz\.py[ \t]+%s%s%s)"
-                         % (cmd, re.escape(name), LIST_END, re.escape(name), ARG_END, CALL_END), body, re.M):
+        if not re.search(r"(?<![\w-])(?i:%s)\s+(?:[\w-]+\|)*%s%s" % (cmd, re.escape(name), ARG_END), body):
             out.append("E: deploy command missing: PR changes %s %s but the body names no `%s %s`"
                        % (kind, name, cmd, name))
     return out
