@@ -106,6 +106,7 @@ class PrReviewTest(unittest.TestCase):
                     "PR_REVIEW_MATRIX": "none", "PR_REVIEW_DOWODY": "none",
                     "PR_REVIEW_DECYZJE": "none",
                     "PR_REVIEW_FORMA": "none",
+                    "PR_REVIEW_EWALUACJA": "none",  # HOM-788: test_ewaluacja_pr.py tests the gate
                     # HOM-728: Orca is the default; these tests pin Cezar, OrcaReviewTest Orca
                     "PR_REVIEW_SILNIK": "cezar",
                     # HOM-659: an empty Orca registry of the test, never the host's real one
