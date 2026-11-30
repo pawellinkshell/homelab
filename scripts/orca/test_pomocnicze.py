@@ -5,7 +5,6 @@ import importlib.machinery
 import importlib.util
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -80,8 +79,9 @@ class GlowaTest(unittest.TestCase):
 
 
 class ZapisTest(unittest.TestCase):
-    """HOM-746 A3: the reviewer answers once; `verdict` makes orca-review.md from the whole answer
-    with glowa-pr taken from the base branch (review 887e9bd4: no node a resumed run could miss)."""
+    """HOM-746 A3: the reviewer answers once; `verdict` makes orca-review.md from the whole answer,
+    with code of the workflow file itself: no node a resumed run could miss (review 887e9bd4) and
+    no helper from a base branch that may be older (review d167c948)."""
     ANSWER = "PR: #5\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n| A1 | PASS | a:1 |\n\nVERDICT: pass"
 
     def setUp(self):
@@ -99,15 +99,14 @@ class ZapisTest(unittest.TestCase):
         self.work, self.runfile = os.path.join(tmp.name, "w"), os.path.join(tmp.name, "run.json")
         self.result = os.path.join(tmp.name, "review.result")
         self.git("init", "-q", "-b", "main", self.work, cwd=tmp.name)
+        # The base branch has a glowa-pr without `zapis` (review d167c948 B5): nothing may need it.
         os.makedirs(os.path.join(self.work, "scripts", "orca"))
-        shutil.copy(os.path.join(HERE, "glowa-pr"), os.path.join(self.work, "scripts", "orca"))
+        with open(os.path.join(self.work, "scripts", "orca", "glowa-pr"), "w", encoding="utf-8") as f:
+            f.write("import sys; sys.exit(2)\n")
         self.git("add", ".")
         self.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "init")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.head = self.git("rev-parse", "HEAD")
-        # An older copy, as `checkout` left it before this version was deployed (review 887e9bd4 B1).
-        with open(os.path.join(self.work, ".git", "glowa-pr"), "w", encoding="utf-8") as f:
-            f.write("import sys; sys.exit(2)\n")
         self.review = os.path.join(self.work, ".git", "orca-review.md")
 
     def git(self, *args, cwd=None):
@@ -169,12 +168,12 @@ class ZapisTest(unittest.TestCase):
                 self.assertEqual(self.verdict(answer, reviewer).returncode, 1)
                 self.assertFalse(os.path.exists(self.review))
 
-    def test_stale_file_is_not_read_without_the_helper(self):
-        # The base branch has no glowa-pr: nothing is saved, so nothing may pass.
-        self.git("update-ref", "-d", "refs/remotes/origin/main")
+    def test_result_that_is_not_text_fails(self):
         with open(self.review, "w", encoding="utf-8") as f:
             f.write(self.ANSWER % self.head)
-        self.assertEqual(self.verdict(self.ANSWER % self.head).returncode, 1)
+        p = self.verdict(events=[{"type": "result", "result": ["not", "text"]}])
+        self.assertEqual(p.returncode, 1)
+        self.assertFalse(os.path.exists(self.review))
 
     def test_symlink_is_replaced_not_followed(self):
         target = os.path.join(self.work, ".git", "target")
