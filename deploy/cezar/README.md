@@ -37,7 +37,7 @@ Na `pve`:
 ```bash
 pct create 104 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst \
   --hostname cezar --unprivileged 1 --features nesting=1 \
-  --cores 4 --memory 8192 --swap 1024 --rootfs local-lvm:32 \
+  --cores 4 --memory 6144 --swap 2048 --cpuunits 50 --rootfs local-lvm:32 \
   --net0 name=eth0,bridge=vmbr0,gw=192.168.51.1,ip=192.168.51.16/24,type=veth \
   --nameserver "192.168.51.13 192.168.51.1" --searchdomain home --onboot 1 \
   --timezone Europe/Warsaw
@@ -313,7 +313,7 @@ Przebiegi Orca nie mają limitu Cezara `resources.memoryLimitMb` (1536 MiB, pauz
 - Wymagania: magistrala D-Bus użytkownika `dev` (pakiet `dbus-user-session`, gniazdo `/run/user/1000/bus`) i zmienne w środowisku procesu `orcad`. `orcad` startuje z `ssh` bez `.bashrc` i `.profile`, dlatego zmienne leżą w `/etc/environment` (czyta je PAM przy logowaniu SSH). Bez magistrali demon zapisuje w `~/.orca/logs/daemon.log` zdarzenie `terminal-scopes` z `off: no_user_manager` i terminale działają bez limitu (stan z 2026-11-26).
 - Zmiana wartości: wpis w `/etc/environment` (root, właściciel), potem restart `orcad` i demona Orca bez trwających przebiegów i ponowne połączenie Orca na laptopie.
 - Sprawdzenie, jako `dev`: `grep terminal- ~/.orca/logs/daemon.log | tail -2` (zakresy włączone, `MemoryMax=1610612736`), a dla terminala agenta `systemctl --user show <zakres> -p MemoryMax -p TasksMax`.
-- Cały CT 104 ma 3 GiB RAM, więc dwa kroki agentów naraz po 1,5 GiB to już górna granica; limit całego kontenera to [HOM-542](https://linear.app/pawel-linkshell-homelab/issue/HOM-542).
+- Cały CT 104 ma 6 GiB RAM i 2 GiB swap ([HOM-793](https://linear.app/pawel-linkshell-homelab/issue/HOM-793)): limit terminala liczy się dla każdego terminala osobno, więc w limicie kontenera muszą się zmieścić wszystkie naraz oraz Cezar, system i pliki w pamięci. Przy 3 GiB kontener się dławił.
 
 ## Dostęp do panelu
 

@@ -112,7 +112,7 @@ Razem ok. 18–21 USD. Przy limicie 10 USD zmieszczą się Haiku i najpewniej So
 - Bramka HOM-74 działa też dla osobnego użytkownika. Twarde reguły blokują każde `ssh`, a bez klucza Jev blokowane są też polecenia spoza listy dozwolonych. Takie odmowy trafiają do `env_gate_denies`; przed porównaniem wariantów trzeba sprawdzić, czy rozkładają się podobnie.
 - Wspólny `claudeMd` (`managed-settings.d/10-wspolne.json`) może dokładać do każdego przebiegu ten sam blok tekstu (nie sprawdzono). Nie zmienia to różnic między wariantami ani wyniku `count` (różnica względem pustego tekstu), ale podnosi wartości bezwzględne.
 
-**Do wyjaśnienia:** w pilocie CLI wyceniło Haiku 7–9 razy niżej niż cennik w `baseline.py`. To nie wpływa na ten benchmark (liczy `cost_usd` z CLI), ale może dotyczyć pomiaru [HOM-694](https://github.com/pawellinkshell/homelab/pull/726).
+**Wyjaśnione (30 listopada, [HOM-751](https://linear.app/pawel-linkshell-homelab/issue/HOM-751)):** cennik Haiku w `baseline.py` był zawyżony (1/5 zamiast 0,1/0,5 USD do 100 tys. tokenów promptu). W pilocie CLI wyceniło Haiku 7–9 razy niżej niż cennik w `baseline.py`. To nie wpływa na ten benchmark (liczy `cost_usd` z CLI), ale zawyżało Haiku w pomiarze [HOM-694](https://github.com/pawellinkshell/homelab/pull/726).
 
 ## Luki
 

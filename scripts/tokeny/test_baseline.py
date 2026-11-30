@@ -41,6 +41,13 @@ def stream(model="claude-opus-5-5", tools=2, cost=0.5, is_error=False, thinking=
 
 
 class Baseline(unittest.TestCase):
+    def test_usd_haiku_depends_on_prompt_length(self):
+        # HOM-751: cache counts toward the 100,000-token threshold.
+        u = {"input_tokens": 1, "cache_read_input_tokens": 99_999, "output_tokens": 1000}
+        self.assertAlmostEqual(b.usd("claude-haiku-5-5", u), (0.1 + 99_999 * 0.01 + 500) / 1e6, places=9)
+        u["input_tokens"] = 2
+        self.assertAlmostEqual(b.usd("claude-haiku-5-5", u), (1 + 99_999 * 0.05 + 2500) / 1e6, places=9)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.d = self.tmp.name
