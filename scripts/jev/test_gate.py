@@ -1015,6 +1015,10 @@ class CommentBody(unittest.TestCase):
                     'gh pr comment 5 --body "$(cat <<EOF\nx\nEOF\ncat %s)"' % k,
                     "gh pr comment 5 -F - <<'EOF'; gh pr comment 6 -F %s\nx\nEOF" % k,
                     'exec < %s; gh pr comment 5 -F -' % k, 'exec 3<%s; gh pr comment 5 -F /dev/fd/3' % k,
+                    # review 2e1a3791: read and done inside a substitution
+                    'gh pr comment 5 -b "$(read -r B < %s; echo "$B")"' % k,
+                    'gh pr comment 5 -b "$(while read -r l; do echo "$l"; done < %s)"' % k,
+                    'gh pr comment 5 -b "$(tee < %s)"' % k,
                     # variant 20 of HOM-777: a harmless quoted heredoc first, then the key
                     "gh pr comment 5 -b \"$(cat <<'EOF'\nit's ok\nEOF\n)\"\ngh pr comment 5 -b \"$(cat %s)\"" % k]:
             with self.subTest(cmd=cmd):
@@ -1030,6 +1034,8 @@ class CommentBody(unittest.TestCase):
                     'gh pr comment 5 -F - < "/etc/hostname"', 'gh pr comment 5 -b "$(echo x; cat /etc/hostname)"',
                     'gh pr comment 5 -b "$(cd /etc && cat hostname)"',
                     "gh pr comment 5 -b \"$(cat <<'EOF'\nx\nEOF\ncat /etc/hostname)\"",
+                    'gh pr comment 5 -b "$(cd /etc; echo "$(cat hostname)")"',
+                    'gh pr comment 5 -b "$(cd /etc && read -r B < hostname; echo "$B")"',
                     'gh pr comment 5 -F note.md']:
             with self.subTest(cmd=cmd):
                 d, lay, why, _ = self.decide(cmd)
@@ -1053,6 +1059,8 @@ class CommentBody(unittest.TestCase):
                     'cat %s | wc -c; gh pr comment 5 -b ok' % self.KEY,
                     'gh pr comment 5 -F kom.md; cd /etc', 'gh pr comment 5 -b "$(cd notes && cat kom.md)"',
                     'gh pr comment 5 -b "$(cd "$X" && cat kom.md)"',
+                    'gh pr comment 5 -b "$(cd notes; echo "$(cat ../kom.md)")"',
+                    'gh pr comment 5 -b "$(while read -r l; do echo "$l"; done < /tmp/kom.md)"',
                     # no comment is posted
                     'x="$(cat %s)"; echo "${#x}"' % self.KEY, 'echo "gh pr comment"; cat %s' % self.KEY]:
             with self.subTest(cmd=cmd):
