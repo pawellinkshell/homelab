@@ -416,6 +416,20 @@ class EvidenceA3(unittest.TestCase):
         self.assertEqual(kd.findings(ISSUE, [body]), [])
 
 
+class EvidenceLine(unittest.TestCase):
+    def test_evidence_line_is_fast_and_takes_notes(self):
+        # HOM-784 A1: leading blanks took cubic time; a note after the bold mark or with inner brackets is evidence.
+        for text in (" " * 1600 + "x", "**A1" + "*" * 4000 + "x", "A1 " + "(" * 4000, "A1 (" + "(a)" * 2000):
+            start = time.monotonic()
+            kd.evidenced(["## Weryfikacja\n" + text])
+            self.assertLess(time.monotonic() - start, 1, text[:8])
+        for text in ("**A1** (notatka), SHA 789c29f", "**A1 (f() ok)**, SHA 789c29f", "- **A1** (f() ok): `t.py`",
+                     "  * **A1 (a)**: `t.py`", "A1 (f( ok): `t.py`", "1. A1: `t.py`", "**A1:** `t.py`"):
+            self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), {1}, text)
+        for text in ("A1 789c29f", "**A1** (789c29f)", "xA1: `t.py`"):
+            self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), set(), text)
+
+
 class IndependentCheck(unittest.TestCase):
     # HOM-749: findings of the independent check of 31e1ac3b, each reproduced first.
     X, Y = ".ai/okf/pr-review.md", ".ai/okf/orca.md"
