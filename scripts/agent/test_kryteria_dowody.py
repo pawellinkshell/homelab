@@ -534,6 +534,32 @@ class IndependentCheck(unittest.TestCase):
             self.assertEqual(self.deploy(body), [], body)
         self.assertEqual(self.deploy("Deploy claude-usage, smoke", "deploy/claude-usage/x"), [])
 
+    def test_each_card_on_a_shared_line_has_its_own_entry(self):
+        # Review B round 4 B5: one card's „Dodane” is not another card's entry.
+        for text, n in (("- `orca`: Dodane: x; `pr-review`: Zmienione:\n", 1),
+                        ("- `orca`: Dodane: x; `.ai/okf/pr-review.md`:\n", 1),
+                        ("- `orca`: Zmienione: x; `pr-review`: Dodane: y\n", 1),
+                        ("- `orca`: Dodane: x; `pr-review`: Dodane: y\n", 0),
+                        ("- `pr-review` i `orca`: Dodane: x\n", 0),
+                        ("- `.ai/okf/pr-review.md`, `.ai/okf/orca.md`: Dodane: x\n", 0),
+                        ("- Dodane: `orca`: x; `pr-review`: y\n", 0),
+                        ("- Dodane: `orca`: x; `pr-review`:\n", 1)):
+            self.assertEqual(len(self.delta(text, self.X, self.Y)), n, text)
+
+    def test_smoke_test_is_tied_to_the_deploy(self):
+        # Review B round 4 B3: a check before the merge, or of another stack, is no smoke test.
+        for body in ("Sprawdzenie składni YAML OK. Po scaleniu `app-deploy homepage`.",
+                     "## Weryfikacja\n- A1: sprawdzenie `x` → OK\n\n## Uwagi\napp-deploy homepage",
+                     "Po scaleniu `app-deploy homepage`; sprawdzenie składni przed scaleniem OK",
+                     "- A1: `app-deploy homepage`\n- A2: smoke testy `x` OK",
+                     "`app-deploy homepage`, potem smoke paperless",
+                     "app-deploy homepage\n\n## Weryfikacja\nsmoke OK"):
+            self.assertEqual(len(self.deploy(body)), 1, body)
+        for body in ("Test dymny po `app-deploy homepage`", "1. `app-deploy homepage`\n2. smoke homepage",
+                     "`app-deploy homepage`, `app-deploy paperless`, potem smoke paperless, homepage",
+                     "Po scaleniu: `app-deploy homepage` i sprawdzenie `/api`."):
+            self.assertEqual(self.deploy(body), [], body)
+
     def test_long_input_is_fast(self):
         start = time.monotonic()
         kd.evidenced(["## Weryfikacja\nA1" + " " * 1600 + "x"])
