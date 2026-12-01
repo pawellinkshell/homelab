@@ -606,6 +606,22 @@ def jednostki(target, units):
     return [(f"{target} {u}", jednostka(target, u)) for u in units]
 
 
+def usluga_lokalna(unit, unit_dir="/etc/systemd/system"):
+    """HOM-811: a long-running unit of CT 103, the host smoke runs on, that the owner installs by
+    hand: no unit file (not installed yet, or another host) is SKIP; installed and not `active`
+    is a FAIL. Local `systemctl is-active`: no pve-op, no root."""
+    def check():
+        if not os.path.exists(os.path.join(unit_dir, unit)):
+            raise Skip(f"{unit} nie jest zainstalowana na tym hoście (instaluje właściciel w CT 103)")
+        r = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True,
+                           timeout=TIMEOUT)
+        state = r.stdout.strip()
+        if state != "active":
+            raise Fail(f"{unit}: {state or r.stderr.strip()[:150]}")
+        return state
+    return check
+
+
 # Targets of deploy/unattended-upgrades/manifest.json (CT 106 left out until it exists, HOM-560).
 UU_CTS = ["101", "102", "103", "104", "105", "107", "108", "109", "110"]
 
@@ -669,6 +685,7 @@ STACKS = {
                                         "kopia-poza-domem-narzedzia.timer"]),
     "claude-usage": jednostki("103", ["claude-usage-http.service", "task-cost.timer"]),
     "smoke": jednostki("103", ["homelab-renowacja.timer"]),
+    "merge-guard": [("103 merge-guard.service", usluga_lokalna("merge-guard.service"))],
     "lab": jednostki("107", ["caddy.service"]),
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
     "ct101-op": [("ct101-op", ct101_op)],

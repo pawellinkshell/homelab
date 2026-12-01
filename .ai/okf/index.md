@@ -12,6 +12,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 * [agent-workflow](agent-workflow.md) - any change: PR, CI, review loop (max 5 runs), merge, handoff; core path only
 * [pr-review](pr-review.md) - pr-review runs, limit, resume, PR labels, automerge classes A/B/C
+* [merge-guard](merge-guard.md) - new PR dispatcher in shadow mode: stage flow, four states, limit hold, merge-guard.service (HOM-811)
 * [handoff](handoff.md) - handoff flags and exit codes, preamble, issue state, bounded context, prompt body
 * [verifiability](verifiability.md) - verifiability matrix (checks per change type), affected-paths, executability matrix (macierz)
 * [event-ledger](event-ledger.md) - ledger `zdarzenie`: events, writers, readers, ids, restart point

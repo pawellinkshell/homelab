@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Tests of merge-guard's sources, shadow mode and unit file (HOM-811). No network, no gh.
+
+python3 scripts/agent/test_merge_guard_shadow.py
+"""
+import contextlib
+import datetime as dt
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from merge_guard import __main__ as cli  # noqa: E402
+from merge_guard import shadow, sources  # noqa: E402
+from merge_guard.model import Action, Decision, Stage, State  # noqa: E402
+
+HEAD, OLD = "a" * 40, "b" * 40
+UNIT = os.path.join(sources.ROOT, "deploy", "merge-guard", "merge-guard.service")
+
+
+def iso(epoch):
+    return dt.datetime.fromtimestamp(epoch, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def status(context, state, at=100, description=""):
+    return {"context": context, "state": state, "description": description, "created_at": iso(at)}
+
+
+def check(conclusion, state="completed", path=sources.CI_WORKFLOW):
+    return {"status": state, "conclusion": conclusion, "path": path, "updated_at": iso(100)}
+
+
+class FakeGh:
+    """The runner given to sources.GitHub: records every command line, answers from `data`."""
+
+    def __init__(self, data, broken=()):
+        self.data, self.broken, self.calls = data, broken, []
+
+    def __call__(self, argv, **kw):
+        self.calls.append(list(argv))
+        path = argv[5].split("repos/{owner}/{repo}/", 1)[1]
+        # the runs of a head differ only in the query: keep `?head_sha=`
+        path = path.split("&" if path.startswith("actions/runs?") else "?")[0]
+        if path in self.broken:
+            return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
+        out = "".join(json.dumps(row) + "\n" for row in self.data.get(path, []))
+        return subprocess.CompletedProcess(argv, 0, out, "")
+
+
+def github(prs, **per_pr):
+    """FakeGh data of PRs {number: (sha, file, check runs, statuses)}."""
+    data = {"pulls": [{"number": n, "sha": p[0], "draft": False, "user": "someone"}
+                      for n, p in prs.items()]}
+    for n, (sha, name, runs, statuses) in prs.items():
+        data["pulls/%d/files" % n] = [{"filename": name, "status": "modified"}]
+        data["actions/runs?head_sha=%s" % sha] = runs
+        data["commits/%s/statuses" % sha] = statuses
+    return data
+
+
+def tree(directory):
+    out = {}
+    for base, _, names in os.walk(directory):
+        for name in names:
+            path = os.path.join(base, name)
+            with open(path, "rb") as f:
+                out[os.path.relpath(path, directory)] = (os.path.getmtime(path), f.read())
+    return out
+
+
+class Sandbox(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        self.etap2 = os.path.join(self.dir, "etap2")
+        os.makedirs(self.etap2)
+        self.usage = os.path.join(self.dir, "usage.json")
+        self.log = os.path.join(self.dir, "state", "decisions.jsonl")
+        self.env = {"HOME": self.dir, "PATH": "", "MERGE_GUARD_GH": "/fake/gh",
+                    "MERGE_GUARD_LOG": self.log, "MERGE_GUARD_ETAP2_DIR": self.etap2,
+                    "MERGE_GUARD_USAGE": self.usage, "SHADOW_MODE": "1"}
+
+    def write(self, name, content):
+        path = os.path.join(self.dir, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(content if isinstance(content, str) else json.dumps(content))
+        return path
+
+    def lines(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log, encoding="utf-8") as f:
+            return [json.loads(line) for line in f]
+
+    def run_once(self, gh, env=None):
+        """`main --once` with every other way out of the process closed."""
+        def forbidden(*a, **kw):
+            raise AssertionError("an outside call: %r" % (a,))
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("subprocess.Popen", forbidden), mock.patch("os.system", forbidden), \
+                mock.patch("urllib.request.urlopen", forbidden), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["--once"], env=self.env if env is None else env, run=gh)
+        return code, out.getvalue() + err.getvalue()
+
+
+class ShadowWritesNothing(Sandbox):
+    """A6: reads only; the decision log is the one file written."""
+
+    PRS = {
+        1: (HEAD, "docs/a.md", [check("success")], []),
+        2: (OLD, "deploy/homepage/x.yaml", [check("failure")], []),
+        3: ("c" * 40, "CLAUDE.md", [check("success")],
+            [status("Cezar review", "success"), status("Cezar review B", "success")]),
+    }
+
+    def setup_prs(self):
+        self.write("etap2/%s.json" % ("c" * 40), {"sha": "c" * 40, "ok": True})
+        return FakeGh(github(self.PRS))
+
+    def assert_read_only(self, gh):
+        self.assertTrue(gh.calls)
+        for argv in gh.calls:
+            sources.check_read_only(argv)
+            self.assertEqual(argv[:5], ["/fake/gh", "api", "--method", "GET", "--paginate"])
+            self.assertFalse({"-X", "-f", "-F", "--field", "--raw-field", "--input"} & set(argv))
+
+    def test_a_tick_only_reads_and_appends_to_the_log(self):
+        gh = self.setup_prs()
+        before = tree(self.dir)
+        code, out = self.run_once(gh)
+        self.assertEqual(code, 0, out)
+        self.assert_read_only(gh)
+        after = tree(self.dir)
+        self.assertEqual(set(after) - set(before), {os.path.join("state", "decisions.jsonl")})
+        self.assertEqual({k: after[k] for k in before}, before)
+        got = {(r["pr"], r["stage"]): (r["action"], r["klasa"]) for r in self.lines()}
+        self.assertEqual(got[(1, "run_checks")], ("START", "A"))
+        self.assertEqual(got[(2, "ci")], ("RETURN_FOR_FIX", "B"))
+        # CLAUDE.md is a model-prompt path: after the reviewers comes the eval, not the merge
+        self.assertEqual(got[(3, "ewaluacja")], ("START", "C"))
+        self.assertEqual([r.get("note") for r in self.lines() if r["stage"] == "ewaluacja"],
+                         ["source not read in K0"])
+        self.assertIn("shadow PR #1", out)
+
+    def test_no_variable_means_shadow(self):
+        env = dict(self.env)
+        del env["SHADOW_MODE"]
+        gh = self.setup_prs()
+        self.assertEqual(self.run_once(gh, env)[0], 0)
+        self.assert_read_only(gh)
+        self.assertEqual({r["mode"] for r in self.lines()}, {"shadow"})
+
+    def test_only_an_explicit_zero_leaves_shadow(self):
+        for value in (None, "", "1", "true", "yes", "false", "off"):
+            env = {} if value is None else {"SHADOW_MODE": value}
+            self.assertTrue(shadow.shadow_mode(env), value)
+        self.assertFalse(shadow.shadow_mode({"SHADOW_MODE": "0"}))
+
+    def test_live_mode_is_refused_before_any_call(self):
+        gh = self.setup_prs()
+        code, out = self.run_once(gh, dict(self.env, SHADOW_MODE="0"))
+        self.assertEqual((code, gh.calls, self.lines()), (2, [], []))
+        self.assertIn("K0 has no write mode", out)
+        with self.assertRaises(NotImplementedError):
+            shadow.make_effector({"SHADOW_MODE": "0"}, self.log)
+
+    def test_every_write_command_is_refused(self):
+        good = ["gh", "api", "--method", "GET", "--paginate", "repos/{owner}/{repo}/pulls",
+                "--jq", "."]
+        self.assertEqual(sources.check_read_only(good), good)
+        path = "repos/{owner}/{repo}/issues/1/comments"
+        bad = [["gh", "pr", "merge", "1"], ["gh", "pr", "comment", "1", "-b", "x"],
+               ["gh", "api", "-X", "POST", path], ["gh", "api", path, "-f", "body=x"],
+               ["gh", "api", "--method", "POST", "--paginate", path, "--jq", "."],
+               ["gh", "api", "--method", "GET", "--paginate", "graphql", "--jq", "."],
+               ["gh", "api", "--method", "GET", "--paginate", "repos/{owner}/{repo}/../x", "--jq", "."],
+               good + ["-f", "a=b"], good[:6] + ["--input", "f"]]
+        for argv in bad:
+            with self.assertRaises(sources.ReadOnlyViolation, msg=argv):
+                sources.check_read_only(argv)
+
+    def test_a_broken_read_gives_no_decision_for_that_pr(self):
+        data = github(self.PRS)
+        gh = FakeGh(data, broken=("commits/%s/statuses" % HEAD,))
+        code, _ = self.run_once(gh)
+        self.assertEqual(code, 3)
+        mine = [r for r in self.lines() if r["pr"] == 1]
+        self.assertEqual([r["action"] for r in mine], ["NO_DECISION"])
+        self.assertIn(2, [r["pr"] for r in self.lines()])
+
+    def test_unreadable_pr_list(self):
+        code, _ = self.run_once(FakeGh({}, broken=("pulls",)))
+        self.assertEqual(code, 3)
+        self.assertEqual([(r["pr"], r["action"]) for r in self.lines()], [(None, "NO_DECISION")])
+
+    def test_renovate_and_draft_are_not_read_further(self):
+        gh = FakeGh({"pulls": [{"number": 4, "sha": HEAD, "draft": False, "user": "renovate[bot]"},
+                               {"number": 5, "sha": OLD, "draft": True, "user": "someone"}]})
+        self.assertEqual(self.run_once(gh)[0], 0)
+        self.assertEqual(len(gh.calls), 1)
+        self.assertEqual([r["action"] for r in self.lines()], ["SKIP", "SKIP"])
+
+    def test_bad_interval_and_no_gh(self):
+        gh = FakeGh({})
+        self.assertEqual(self.run_once(gh, dict(self.env, MERGE_GUARD_INTERVAL="5"))[0], 2)
+        env = dict(self.env)
+        del env["MERGE_GUARD_GH"]
+        self.assertEqual(self.run_once(gh, env)[0], 2)
+        self.assertEqual(gh.calls, [])
+
+
+class Log(Sandbox):
+    def decision(self, action=Action.START, stages=(Stage.CI, Stage.CHECKS), pr=1, sha=HEAD, **kw):
+        return Decision(pr, sha, action, stages, "why", "A", **kw)
+
+    def effector(self):
+        return shadow.ShadowEffector(self.log, out=lambda line: None, clock=lambda: 0)
+
+    def test_one_line_per_pr_sha_stage(self):
+        self.effector().tick([self.decision()])
+        self.assertEqual([(r["pr"], r["sha"], r["stage"], r["action"]) for r in self.lines()],
+                         [(1, HEAD, "ci", "START"), (1, HEAD, "run_checks", "START")])
+        self.assertEqual(self.lines()[0]["ts"], "1970-01-01T00:00:00Z")
+
+    def test_only_changes_are_logged(self):
+        e = self.effector()
+        self.assertEqual(e.tick([self.decision()]), 2)
+        self.assertEqual(e.tick([self.decision()]), 0)
+        self.assertEqual(e.tick([self.decision(sha=OLD)]), 2)
+        self.assertEqual(e.tick([], [(2, "x")]), 1)
+        self.assertEqual(e.tick([], [(2, "x")]), 0)
+
+    def test_one_line_per_limit_window(self):
+        e = self.effector()
+        held = [self.decision(Action.HOLD_LIMIT, (), pr=n, until=600.0) for n in (1, 2)]
+        for _ in range(3):
+            e.tick(held)
+        self.assertEqual([(r["action"], r["prs"]) for r in self.lines()], [("HOLD_LIMIT", [1, 2])])
+        self.assertEqual(e.tick([self.decision()]), 2)  # after the pause the PR shows again
+        e.tick([self.decision(Action.HOLD_LIMIT, (), until=9000.0)])
+        self.assertEqual([r["action"] for r in self.lines()].count("HOLD_LIMIT"), 2)
+
+    def test_limit_status_holds_a_full_run(self):
+        now = dt.datetime.now(dt.timezone.utc).timestamp()
+        gh = FakeGh(github({
+            1: (HEAD, "docs/a.md", [check("success")],
+                [status("Cezar review", "pending", now - 60, "Przerwane limitem; po resecie")]),
+            2: (OLD, "docs/b.md", [check("failure")], [])}))
+        self.assertEqual(self.run_once(gh)[0], 0)
+        self.assertEqual([(r["action"], r["prs"]) for r in self.lines()], [("HOLD_LIMIT", [1, 2])])
+
+
+class Mappings(Sandbox):
+    def states(self, results):
+        return [r.state for r in results]
+
+    def test_ci(self):
+        self.assertEqual(sources.ci_facts(HEAD, []), ([], False))
+        other = check("failure", path=".github/workflows/pr-etykiety.yml")
+        self.assertEqual(sources.ci_facts(HEAD, [other]), ([], False))
+        self.assertEqual(sources.ci_facts(HEAD, [check(None, "in_progress")]), ([], True))
+        for runs, state in (([check("success"), check("skipped"), check("neutral")], State.PASS),
+                            ([check("failure"), check(None, "queued")], State.FAIL),
+                            ([check("success"), check("failure")], State.FAIL),
+                            ([check("cancelled")], State.UNKNOWN),
+                            ([check("timed_out"), check("success")], State.UNKNOWN)):
+            results, running = sources.ci_facts(HEAD, runs)
+            self.assertEqual((self.states(results), running), ([state], False), runs)
+
+    def test_reviews(self):
+        results, running = sources.review_facts(HEAD, [
+            status("Cezar review", "success", 300), status("Cezar review", "pending", 200, "Recenzja trwa"),
+            status("Cezar review", "failure", 100, "FAIL (przebieg x)"),
+            status("Cezar review B", "pending", 100, "Recenzja trwa (przebieg y)"),
+            status("Sprawdzenia", "failure")])
+        self.assertEqual(self.states(results), [State.FAIL, State.PASS])
+        self.assertEqual(running, [Stage.REVIEW_CODEX])
+
+    def test_two_statuses_of_one_second_keep_githubs_order(self):
+        results, running = sources.review_facts(HEAD, [  # newest first, as GitHub lists them
+            status("Cezar review", "success", 100),
+            status("Cezar review", "pending", 100, "Recenzja trwa")])
+        self.assertEqual((self.states(results), running), ([State.PASS], []))
+
+    def test_review_status_kinds(self):
+        for state, text, want in (
+                ("failure", "FAIL etap 2: run_checks", []), ("failure", "FAIL S2 (przebieg x)", []),
+                ("error", "", [State.UNKNOWN]),
+                ("pending", "Przerwane limitem; Cezar wznowi przebieg x", [State.LIMIT])):
+            results, running = sources.review_facts(HEAD, [status("Cezar review B", state, 1, text)])
+            self.assertEqual((self.states(results), running), (want, []), text)
+
+    def test_history_counts_only_the_owners_failed_older_heads(self):
+        def comment(sha, verdict, who="OWNER", second=""):
+            return {"author_association": who, "updated_at": iso(5), "body":
+                    "<!-- orca-pr-review%s run=r1 sha=%s verdict=%s -->" % (second, sha, verdict)}
+        got = sources.history_facts(HEAD, [
+            comment(OLD, "fail"), comment("c" * 40, "fail", second="-b"), comment("d" * 40, "pass"),
+            comment("e" * 40, "fail", who="NONE"), comment(HEAD, "fail")])
+        self.assertEqual([(r.sha, r.stage) for r in got],
+                         [(OLD, Stage.REVIEW_CLAUDE), ("c" * 40, Stage.REVIEW_CODEX)])
+
+    def test_checks_from_stage_two(self):
+        def read(alive=lambda pid: False):
+            results, running = sources.checks_facts(self.etap2, HEAD, alive)
+            return self.states(results), running
+        self.assertEqual(read(), ([], False))
+        self.write("etap2/%s.err" % HEAD, "boom")
+        self.assertEqual(read(), ([State.UNKNOWN], False))
+        for body, state in (({"sha": HEAD, "ok": True}, State.PASS),
+                            ({"sha": HEAD, "ok": False, "run_checks": {"exit": 1}}, State.FAIL),
+                            ({"sha": HEAD, "ok": False, "run_checks": {"exit": "timeout"}}, State.UNKNOWN),
+                            ({"sha": OLD, "ok": True}, State.UNKNOWN),
+                            ({"sha": HEAD}, State.UNKNOWN), ("{broken", State.UNKNOWN)):
+            self.write("etap2/%s.json" % HEAD, body)
+            self.assertEqual(read(), ([state], False), body)
+        self.write("etap2/%s.lock" % HEAD, "123")
+        self.assertEqual(read(lambda pid: pid == 123), ([], True))
+
+    def usage_reading(self, data, age=0):
+        self.write("usage.json", data)
+        now = os.path.getmtime(self.usage) + age
+        source = sources.Source(None, self.etap2, self.usage)
+        return source.signal(now), now
+
+    def test_usage_signal(self):
+        signal, now = self.usage_reading({"limit_5h": "100% · odnowienie 23:59",
+                                          "limit_tydzien": "40% · odnowienie pt 14.11 06:59"})
+        self.assertTrue(signal.exhausted)
+        self.assertGreater(signal.reset_at, now - 60)
+        signal, _ = self.usage_reading({"limit_5h": "12% · odnowienie 23:59"})
+        self.assertEqual((signal.exhausted, signal.reset_at), (False, None))
+        self.assertIsNone(self.usage_reading({"limit_5h": "brak danych"})[0])
+        self.assertIsNone(self.usage_reading({"limit_5h": "100% · odnowienie 23:59"}, age=3600)[0])
+
+    def test_class_and_eval_by_the_repo_rules(self):
+        rules = sources.Rules()
+        for name, klasa, needs_eval in (
+                ("docs/a.md", "A", False), ("deploy/homepage/x.yaml", "B", False),
+                ("deploy/merge-guard/merge-guard.service", "C", False),
+                (".ai/orca/workflows/pr-review.yaml", "B", True), ("CLAUDE.md", "C", True)):
+            r = rules.intake(HEAD, [{"filename": name, "status": "modified"}], 1)
+            self.assertEqual((r.state, r.klasa, r.needs_eval), (State.PASS, klasa, needs_eval), name)
+
+    def test_classification_error_is_unknown(self):
+        self.assertEqual(sources.Rules().intake(HEAD, [], 1).state, State.UNKNOWN)
+        broken = sources.Rules(root=self.dir)
+        r = broken.intake(HEAD, [{"filename": "docs/a.md"}], 1)
+        self.assertEqual(r.state, State.UNKNOWN)
+
+
+class Unit(unittest.TestCase):
+    """A7: the unit starts the module in shadow mode."""
+
+    def test_unit_file(self):
+        with open(UNIT, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        for want in ("Environment=SHADOW_MODE=1", "ExecStart=/usr/bin/python3 -m merge_guard",
+                     "User=claude", "NoNewPrivileges=yes", "Restart=always",
+                     "RestartPreventExitStatus=2", "StateDirectory=merge-guard",
+                     "Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl"):
+            self.assertIn(want, lines)
+        self.assertEqual([x for x in lines if "SHADOW_MODE=0" in x and not x.startswith("#")], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

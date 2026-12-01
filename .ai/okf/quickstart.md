@@ -5,7 +5,7 @@ description: Task → card map; open this first, then read only the cards your t
 domain: cross-cutting
 code_refs: []
 docs: [CLAUDE.md, .ai/okf-format.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T15:05:44Z}
+generated: {by: claude-code/homelab, at: 2026-12-01T15:40:00Z}
 stale_after: "2027-02-18"
 ---
 # Quickstart: which card for which task
@@ -24,6 +24,7 @@ Every task: [agent-workflow](agent-workflow.md) (PR, CI, review loop, merge, han
 | Agent reads a service API or page | [agent-gate](../cezar/services/bramka/card.md), [agent-browser](agent-browser.md) |
 | Cezar workflow, pr-review run | [cezar](cezar.md), [cezar-workflows](cezar-workflows.md) |
 | Jev command gate, agent-eval | [jev-gate](jev-gate.md), [agent-eval](agent-eval.md) |
+| New PR dispatcher `merge-guard` (shadow mode) | [merge-guard](merge-guard.md) |
 | Owner ask, owner inbox, PR notices, PR timer, factory metrics, hygiene scan, failure triage | [owner-loop](owner-loop.md), [owner-inbox](owner-inbox.md), [pr-watch](pr-watch.md), [pr-timer](pr-timer.md), [factory-metrics](factory-metrics.md), [hygiene-review](hygiene-review.md), [triage](triage.md) |
 | See all cards as a graph, the „Wiedza” page | [wiedza](wiedza.md) |
 | Metrics, health checks, Gatus | [monitoring](monitoring.md) |

@@ -1,0 +1,274 @@
+"""Read-only facts about the open PRs (HOM-811, K0).
+
+GitHub is read with `gh api --method GET` only: `check_read_only` refuses any other command
+line before it runs. The rest are files: the stage-2 results of scripts/agent/etap2, the
+claude-usage reading and the class rules of this checkout (the service runs from origin/main).
+Nothing here starts a process other than that `gh`, and nothing here writes.
+
+Not read in K0 (the facts stay empty, the log marks it): the pre-merge eval and the deploy
+worker. Merged PRs are not listed, so the steps after the merge are not seen either.
+"""
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+
+from .model import Facts, Result, Stage, State, UsageSignal
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+MATRIX_FILE = ".ai/verifiability-matrix.json"
+CLASS_RULES = "scripts/agent/pr-etykiety"      # klasa(), as the PR label and etap2
+USAGE_PARSER = ".claude/hooks/limit-guard.py"  # parse_usage() of the usage.json lines
+RENOVATE = ("renovate[bot]", "app/renovate")
+UNWIRED = (Stage.EVAL, Stage.DEPLOY)
+USAGE_MAX_AGE = 15 * 60  # s; claude-usage writes every 5 min
+
+API_PATH = re.compile(r"repos/\{owner\}/\{repo\}/[A-Za-z0-9_./-]+(\?[A-Za-z0-9_=&.-]+)?")
+# The commit statuses of scripts/agent/pr-review.
+REVIEW_CONTEXTS = {"Cezar review": Stage.REVIEW_CLAUDE, "Cezar review B": Stage.REVIEW_CODEX}
+CHECKS_FAILURES = ("FAIL etap 2", "FAIL S2")  # a review status that reports red checks
+LIMIT_STATUS = "Przerwane limitem"
+MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review(-b)? run=\S+ sha=([0-9a-f]{40}) "
+                    r"verdict=(pass|fail) -->")
+# The CI workflow, read through the Actions API: the agent token cannot read check runs.
+CI_WORKFLOW = ".github/workflows/pr-checks.yml"
+CI_GREEN = ("success", "skipped", "neutral")
+
+
+class ReadError(Exception):
+    """A source could not be read: no decision for what depends on it."""
+
+
+class ReadOnlyViolation(Exception):
+    """A command that is not a plain GET."""
+
+
+def check_read_only(argv):
+    """The only command shape merge-guard may run in shadow mode."""
+    if not (len(argv) == 8 and argv[1:5] == ["api", "--method", "GET", "--paginate"]
+            and API_PATH.fullmatch(argv[5]) and ".." not in argv[5] and argv[6] == "--jq"):
+        raise ReadOnlyViolation(" ".join(argv))
+    return argv
+
+
+class GitHub:
+    def __init__(self, gh, run=subprocess.run, cwd=ROOT):
+        self.gh, self.run, self.cwd = gh, run, cwd
+
+    def get(self, path, jq=".[] | tojson"):
+        """The JSON objects of a GET endpoint of this repo, all pages."""
+        argv = check_read_only([self.gh, "api", "--method", "GET", "--paginate",
+                                "repos/{owner}/{repo}/" + path, "--jq", jq])
+        try:
+            r = self.run(argv, cwd=self.cwd, capture_output=True, text=True, encoding="utf-8",
+                         timeout=120)
+            if r.returncode:
+                raise ReadError("gh api %s: exit %d %s" % (path, r.returncode, r.stderr.strip()[-200:]))
+            return [json.loads(line) for line in r.stdout.split("\n") if line.strip()]
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            raise ReadError("gh api %s: %s" % (path, e))
+
+
+def _load(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def epoch(iso):
+    try:
+        return dt.datetime.fromisoformat((iso or "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+# ---------- pure mappings (tested) ----------
+
+def ci_facts(sha, workflow_runs):
+    """(results, running) of the CI stage from the workflow runs of a head. Fails closed: any
+    failed CI run of the SHA is a FAIL, also one that a later `edited` run did not repeat
+    (automerge judges step by step; merge-guard does not read the steps in K0)."""
+    runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
+    if not runs:
+        return [], False
+    done = [r for r in runs if r.get("status") == "completed"]
+    at = max([epoch(r.get("updated_at")) for r in done] or [0.0])
+    conclusions = [r.get("conclusion") for r in done]
+    if "failure" in conclusions:
+        state = State.FAIL
+    elif len(done) < len(runs):
+        return [], True
+    elif all(c in CI_GREEN for c in conclusions):
+        state = State.PASS
+    else:  # cancelled, timed_out, startup_failure, stale, action_required, new ones
+        state = State.UNKNOWN
+    return [Result(sha, Stage.CI, state, at, detail=",".join(sorted(set(map(str, conclusions)))))], False
+
+
+def review_facts(sha, statuses):
+    """(results, running stages) of both reviewers from the commit statuses of a head."""
+    results, running = [], []
+    for context, stage in REVIEW_CONTEXTS.items():
+        # GitHub lists the newest first: reversed, so two of the same second keep their order
+        mine = sorted((s for s in reversed(statuses) if s.get("context") == context),
+                      key=lambda s: epoch(s.get("created_at")))
+        for i, s in enumerate(mine):
+            state, text = s.get("state"), s.get("description") or ""
+            if state == "success":
+                got = State.PASS
+            elif state == "failure":
+                if text.startswith(CHECKS_FAILURES):
+                    continue  # the checks failed, not the review: that is run_checks
+                got = State.FAIL
+            elif state == "pending" and text.startswith(LIMIT_STATUS):
+                got = State.LIMIT
+            elif state == "pending":
+                if i == len(mine) - 1:
+                    running.append(stage)
+                continue
+            else:
+                got = State.UNKNOWN
+            results.append(Result(sha, stage, got, epoch(s.get("created_at")), detail=text))
+    return results, running
+
+
+def history_facts(head, comments):
+    """FAIL verdicts of older heads, from the review comments of the repo owner: they count
+    toward the burned fix rounds."""
+    out = []
+    for c in comments:
+        if c.get("author_association") != "OWNER":
+            continue
+        for second, sha, verdict in MARKER.findall(c.get("body") or ""):
+            if sha != head and verdict == "fail":
+                stage = Stage.REVIEW_CODEX if second else Stage.REVIEW_CLAUDE
+                out.append(Result(sha, stage, State.FAIL, epoch(c.get("updated_at"))))
+    return out
+
+
+def pid_alive(pid):
+    """/proc only: os.kill(pid, 0) is not a harmless probe on every system."""
+    return os.path.isdir("/proc/%d" % pid)
+
+
+def checks_facts(directory, sha, alive=pid_alive):
+    """(results, running) of run_checks from the saved stage-2 result of a head
+    (scripts/agent/etap2). Read only: this never computes it."""
+    base = os.path.join(directory, sha)
+    try:
+        with open(base + ".lock", encoding="utf-8") as f:
+            pid = int(f.read().strip())
+        if pid > 0 and alive(pid):
+            return [], True
+    except (OSError, ValueError):
+        pass
+    for path in (base + ".json", base + ".err"):
+        try:
+            at = os.path.getmtime(path)
+        except OSError:
+            continue
+        state, detail = State.UNKNOWN, "stage 2 worker error"
+        if path.endswith(".json"):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    res = json.load(f)
+                if res["sha"] != sha or not isinstance(res["ok"], bool):
+                    raise ValueError("not a result of this head")
+                if res["ok"]:
+                    state = State.PASS
+                elif (res.get("run_checks") or {}).get("exit") != "timeout":
+                    state = State.FAIL
+                detail = "; ".join(map(str, res.get("findings") or []))[:200]
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+                detail = "unreadable stage 2 result: %s" % e
+        return [Result(sha, Stage.CHECKS, state, at, detail=detail)], False
+    return [], False
+
+
+def usage_signal(path, now, parse):
+    """The claude-usage reading, or None when there is no fresh and usable one."""
+    try:
+        at = os.path.getmtime(path)
+        if now - at > USAGE_MAX_AGE:
+            return None
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        read = {k: parse(data.get(k, ""), at) for k in ("limit_5h", "limit_tydzien")}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    resets = [reset for pct, reset in filter(None, read.values()) if pct >= 100]
+    if resets:
+        return UsageSignal(True, at, max(resets))
+    # "free" needs the 5-hour reading itself
+    return UsageSignal(False, at) if read["limit_5h"] else None
+
+
+class Rules:
+    """Class and model-prompt paths, by the rules of this checkout."""
+
+    def __init__(self, root=ROOT):
+        self.root = root
+        self._mod = None
+
+    def intake(self, sha, files, now):
+        try:
+            if not files:
+                raise ValueError("no changed files listed")
+            if self._mod is None:
+                self._mod = _load("merge_guard_klasy", os.path.join(self.root, CLASS_RULES))
+            with open(os.path.join(self.root, MATRIX_FILE), encoding="utf-8") as f:
+                paths = self._mod.am.eval_paths(f.read(), files)
+            return Result(sha, Stage.INTAKE, State.PASS, now, klasa=self._mod.klasa(files),
+                          needs_eval=bool(paths))
+        except Exception as e:  # noqa: BLE001 - a classification error is `nieznane`
+            return Result(sha, Stage.INTAKE, State.UNKNOWN, now, detail=str(e)[:200])
+
+
+class Source:
+    """The facts of every open PR."""
+
+    def __init__(self, github, etap2_dir, usage_path, rules=None, parse_usage=None, alive=pid_alive):
+        self.github, self.etap2_dir, self.usage_path = github, etap2_dir, usage_path
+        self.rules = rules or Rules()
+        self.parse_usage, self.alive = parse_usage, alive
+
+    def open_prs(self):
+        return self.github.get("pulls?state=open&per_page=100",
+                               ".[] | {number, draft, sha: .head.sha, user: .user.login} | tojson")
+
+    def facts(self, pr, now):
+        number, sha = pr["number"], pr["sha"]
+        renovate, draft = pr.get("user") in RENOVATE, bool(pr.get("draft"))
+        if renovate or draft:  # skipped by the engine: no more reads
+            return Facts(number, sha, draft=draft, renovate=renovate)
+        files = self.github.get("pulls/%d/files?per_page=100" % number,
+                                ".[] | {filename, status, previous_filename} | tojson")
+        ci, ci_runs = ci_facts(sha, self.github.get(
+            "actions/runs?head_sha=%s&per_page=100" % sha,
+            ".workflow_runs[] | {status, conclusion, path, updated_at} | tojson"))
+        reviews, reviewing = review_facts(sha, self.github.get(
+            "commits/%s/statuses?per_page=100" % sha,
+            ".[] | {context, state, description, created_at} | tojson"))
+        history = history_facts(sha, self.github.get(
+            "issues/%d/comments?per_page=100" % number,
+            ".[] | {body, author_association, updated_at} | tojson"))
+        checks, checking = checks_facts(self.etap2_dir, sha, self.alive)
+        running = {(sha, s) for s in reviewing}
+        running |= {(sha, Stage.CI)} if ci_runs else set()
+        running |= {(sha, Stage.CHECKS)} if checking else set()
+        results = [self.rules.intake(sha, files, now)] + ci + checks + reviews + history
+        return Facts(number, sha, tuple(results), frozenset(running))
+
+    def signal(self, now):
+        try:
+            if self.parse_usage is None:
+                self.parse_usage = _load("merge_guard_limit",
+                                         os.path.join(ROOT, USAGE_PARSER)).parse_usage
+        except Exception:  # noqa: BLE001 - no signal: LIMIT results still hold the queue
+            return None
+        return usage_signal(self.usage_path, now, self.parse_usage)
