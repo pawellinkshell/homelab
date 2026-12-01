@@ -6,8 +6,14 @@ claude-usage reading and the class rules of this checkout (the service runs from
 Nothing here starts a process other than that `gh`, and nothing here writes. The claude-usage
 reading is read again on every call and never kept, so a new one (another account) counts at once.
 
-Not read yet (the facts stay empty, the log marks it): the pre-merge eval and the deploy
-worker. Merged PRs are not listed, so the steps after the merge are not seen either.
+The pre-merge eval (K4, HOM-821) is read through `eval_reader` (`_eval.stan`: scripts/agent/
+ewaluacja_pr.stan, which never starts a run; it reads GitHub with GETs, the Orca run registry and
+the rules of origin/main, for which it may `git fetch origin main` in this checkout) only for a head
+with model-prompt paths whose required reviews all passed: the eval comes after the reviews. The one
+read outside `check_read_only`. Without a reader (tests, a missing module) the eval stays unread.
+
+Not read yet (the facts stay empty, the log marks it): the deploy worker. Merged PRs are not
+listed, so the steps after the merge are not seen either.
 """
 import datetime as dt
 import importlib.machinery
@@ -17,7 +23,11 @@ import os
 import re
 import subprocess
 
-from .model import CLOSED, MERGED, OPEN, UNREAD, Dependency, Facts, Result, Stage, State, UsageSignal
+from dataclasses import replace
+
+from . import engine
+from .model import (CLOSED, MERGED, OPEN, UNREAD, Dependency, Facts, Result, Stage, State, Status,
+                    UsageSignal)
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -25,7 +35,7 @@ MATRIX_FILE = ".ai/verifiability-matrix.json"
 CLASS_RULES = "scripts/agent/pr-etykiety"      # klasa(), as the PR label and etap2
 USAGE_PARSER = ".claude/hooks/limit-guard.py"  # parse_usage() of the usage.json lines
 RENOVATE = ("renovate[bot]", "app/renovate")
-UNWIRED = (Stage.EVAL, Stage.DEPLOY)
+UNWIRED = (Stage.DEPLOY,)  # K4: the eval is read (with_eval)
 USAGE_MAX_AGE = 15 * 60  # s; claude-usage writes every 5 min
 
 API_PATH = re.compile(r"repos/\{owner\}/\{repo\}/[A-Za-z0-9_./-]+(\?[A-Za-z0-9_=&.-]+)?")
@@ -228,6 +238,48 @@ def checks_facts(directory, sha, alive=pid_alive):
     return [], False
 
 
+# ewaluacja_pr states → a fact: (state or None, running)
+EVAL_STATES = {"przeszla": (State.PASS, False), "niepotrzebna": (State.PASS, False),
+               "odmowa": (State.FAIL, False), "trwa": (None, True), "brak": (None, False),
+               "nieczytelne": (None, False)}
+
+
+def eval_fact(stan):
+    """(state or None, running) of an ewaluacja_pr state; anything unknown is no fact."""
+    return EVAL_STATES.get(stan, (None, False))
+
+
+def reviews_passed(facts):
+    """Every reviewer the class of the head needs (engine.reviews_of) passed."""
+    intake = engine.intake_of(facts)
+    return intake is not None and all(engine.stage_status(facts, s) == Status.PASSED
+                                      for s in engine.reviews_of(intake.klasa))
+
+
+def with_eval(facts, read, now, out=None):
+    """The facts plus the eval reading of the head (K4): only for model-prompt paths and only once
+    every required review passed (the eval never runs next to a review). `read(pr, sha)` gives
+    (ewaluacja_pr state, description). `brak`, `nieczytelne` or a failed read add nothing: the
+    engine starts the eval, or the executor's watchdog bounds the wait."""
+    intake = engine.intake_of(facts)
+    if read is None or intake is None or not intake.needs_eval or not reviews_passed(facts):
+        return facts
+    try:
+        stan, opis = read(facts.pr, facts.sha)
+    except Exception as e:  # noqa: BLE001 - no reading: no fact
+        if out:
+            out("merge-guard: eval of PR #%d not read: %s" % (facts.pr, str(e)[:200]))
+        return facts
+    state, busy = eval_fact(stan)
+    if busy:
+        return replace(facts, running=facts.running | {(facts.sha, Stage.EVAL)})
+    if state is None:
+        return facts
+    detail = ("ewaluacja %s: %s" % (stan, opis or ""))[:200]
+    return replace(facts, results=facts.results + (Result(facts.sha, Stage.EVAL, state, now,
+                                                          detail=detail),))
+
+
 def used_up(pct):
     """A limit window is exhausted when all of it is used: the one definition, for the usage.json
     reading and for the panel's live reading."""
@@ -276,10 +328,12 @@ class Rules:
 class Source:
     """The facts of every open PR."""
 
-    def __init__(self, github, etap2_dir, usage_path, rules=None, parse_usage=None, alive=pid_alive):
+    def __init__(self, github, etap2_dir, usage_path, rules=None, parse_usage=None, alive=pid_alive,
+                 eval_reader=None, out=print):
         self.github, self.etap2_dir, self.usage_path = github, etap2_dir, usage_path
         self.rules = rules or Rules()
         self.parse_usage, self.alive = parse_usage, alive
+        self.eval_reader, self.out = eval_reader, out  # K4: _eval.stan(gh) from __main__
 
     def open_prs(self):
         return self.github.get("pulls?state=open&per_page=100",
@@ -311,9 +365,10 @@ class Source:
         running |= {(sha, Stage.CI)} if ci_runs else set()
         running |= {(sha, Stage.CHECKS)} if checking else set()
         results = [self.rules.intake(sha, files, now)] + ci + checks + reviews + history
-        return Facts(number, sha, tuple(results), frozenset(running), labels=labels,
-                     depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
-                     checklist_body=checklist.get("body", ""))
+        facts = Facts(number, sha, tuple(results), frozenset(running), labels=labels,
+                      depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
+                      checklist_body=checklist.get("body", ""))
+        return with_eval(facts, self.eval_reader, now, self.out)
 
     def dependencies(self, number, body):
         """What every PR named by a `Depends-On:` line is. A dependency that cannot be read holds

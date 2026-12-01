@@ -182,8 +182,19 @@ def outcome(facts, decision, row):
 OWNER_ACTIONS = ("ESCALATE", "WAIT_OWNER", "ASK_OWNER_MERGE")
 FOOTER_SHADOW = ("<sub>Etap „Recenzja Codex” dotyczy tylko klasy B. Stary system (`pr-review`, "
                  "`automerge`) nadal decyduje o scaleniu.</sub>")
-FOOTER_LIVE = ("<sub>Tryb LIVE (K3): merge-guard sam uruchamia testy, recenzję Claude'a i ewaluację "
-               "tego PR-a. Klasa C: scala tylko właściciel, nigdy automerge.</sub>")
+FOOTER_LIVE = ("<sub>Tryb LIVE (K4): merge-guard sam uruchamia testy, recenzję Claude'a%s i "
+               "ewaluację tego PR-a (ewaluacja zawsze po recenzjach). %s</sub>")
+FOOTER_LIVE_MERGE = {
+    "C": "Klasa C: scala tylko właściciel, nigdy automerge.",
+    None: "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a scala dotychczasowy "
+          "`automerge` (merge-guard scala od kroku K5).",
+}
+
+
+def footer_live(klasa):
+    """The live footer of one class: who reviews and who merges."""
+    return FOOTER_LIVE % (", recenzję Codex" if klasa == "B" else "",
+                          FOOTER_LIVE_MERGE.get(klasa if klasa == "C" else None))
 
 
 def owner_line(row):
@@ -213,7 +224,7 @@ def checklist_body(row, plan, out):
         "**Check `merge-guard`:** %s" % out.title,
         "**Następna akcja:** %s" % _next(row)]
         + (["**Dla właściciela:** %s" % owner] if owner else [])
-        + ["", FOOTER_LIVE if live else FOOTER_SHADOW, ""])
+        + ["", footer_live(row.get("klasa")) if live else FOOTER_SHADOW, ""])
 
 
 # ---------- the reporter ----------

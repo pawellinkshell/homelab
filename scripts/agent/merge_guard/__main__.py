@@ -5,10 +5,11 @@
 Run from scripts/agent (or with it on PYTHONPATH). Each tick also rewrites state.json next to
 the log; the read-only panel (python3 -m merge_guard.web) shows both.
 
-Live classes (K3, HOM-819): MERGE_GUARD_LIVE_CLASSES (K3: only `C`), read on every tick from the
-environment file (MERGE_GUARD_UI_ENV_FILE, default /etc/default/merge-guard), else the process
-environment; SHADOW_MODE=all is the fuse (every class in shadow). A live PR is carried out by
-executor.py and always reported (check + checklist), also when MERGE_GUARD_GITHUB_REPORT is 0.
+Live classes (K3 HOM-819, K4 HOM-821): MERGE_GUARD_LIVE_CLASSES (any of A, B, C), read on every
+tick from the environment file (MERGE_GUARD_UI_ENV_FILE, default /etc/default/merge-guard), else the
+process environment; SHADOW_MODE=all is the fuse (every class in shadow). A live PR is carried out
+by executor.py and always reported (check + checklist), also when MERGE_GUARD_GITHUB_REPORT is 0.
+The pre-merge eval of a model-prompt head is read for every PR once its reviews passed (K4).
 
 Environment: SHADOW_MODE (unset or 1 = shadow outside the live classes, all = fuse, 0 = refused),
 MERGE_GUARD_LOG (default ~/.local/state/merge-guard/decisions.jsonl), MERGE_GUARD_INTERVAL (s,
@@ -32,6 +33,7 @@ import time
 from . import account, engine, executor as executor_mod, github_reporter, shadow, sources, tryb
 
 MIN_INTERVAL = 30
+REAL = object()  # main(eval_reader=REAL): the eval through ewaluacja_pr (tests pass their own or None)
 
 
 def is_live(facts, live):
@@ -70,7 +72,7 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
         for i, f in enumerate(facts):
             if is_live(f, live):
                 live_prs.add(f.pr)
-                facts[i] = executor.augment(f, bool(engine.intake_of(f).needs_eval))
+                facts[i] = executor.augment(f)
     signal = source.signal(now)
     decisions = engine.decide_queue(facts, now, signal)
     written = effector.tick(decisions, errors, live_prs)
@@ -114,7 +116,7 @@ def fingerprint(root=sources.ROOT):
     return tuple(sorted((p, os.path.getmtime(p)) for p in paths if os.path.exists(p)))
 
 
-def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep):
+def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=REAL):
     env = os.environ if env is None else env
     ap = argparse.ArgumentParser(prog="merge_guard", description=__doc__.splitlines()[0])
     ap.add_argument("--once", action="store_true", help="one tick, then exit")
@@ -134,11 +136,15 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep):
     if not gh:
         print("merge-guard: no gh (PATH or MERGE_GUARD_GH)", file=sys.stderr)
         return 2
+    if eval_reader is REAL:  # K4: ewaluacja_pr is imported on the first read
+        from . import _eval
+        eval_reader = _eval.stan(gh)
     source = sources.Source(
         sources.GitHub(gh, run=run),
         env.get("MERGE_GUARD_ETAP2_DIR") or env.get("ETAP2_DIR")
         or os.path.join(home, ".local/state/homelab/etap2"),
-        env.get("MERGE_GUARD_USAGE") or "/var/lib/claude-usage/usage.json")
+        env.get("MERGE_GUARD_USAGE") or "/var/lib/claude-usage/usage.json",
+        eval_reader=eval_reader)
     report_all = github_reporter.enabled(env)
     # built always: a live PR is reported also when the K2 report of every PR is off
     reporter = github_reporter.Reporter(
