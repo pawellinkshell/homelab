@@ -535,11 +535,8 @@ class InterleavingTest(unittest.TestCase):
             self.assertIsNone(et.read_result(SHA))
             self.assertEqual(self.private_files(), [])
 
-    def test_a_worker_killed_after_the_private_save_gives_an_error(self):
+    def test_a_worker_killed_before_publishing_leaves_no_verdict_for_anyone(self):
         def spawn(number, sha, przebieg=""):
-            et.write_result(result(przebieg=przebieg, run_checks={"ok": True, "tail": "private"}),
-                            przebieg + ".json")
-
             class Killed:
                 pid = 1
 
@@ -547,8 +544,8 @@ class InterleavingTest(unittest.TestCase):
                     return -9
             return Killed()
         et.spawn = spawn
-        got = self.call(True)
-        self.assertIn("exit -9", got)
+        self.assertTrue(self.call(True).startswith("no result:"))
+        self.assertIsNone(et.read_result(SHA))
         self.assertEqual(self.private_files(), [])
 
     def test_a_worker_killed_right_after_publishing_gives_everyone_the_same_verdict(self):
