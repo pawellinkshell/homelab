@@ -6,6 +6,8 @@ import importlib.util
 import io
 import json
 import os
+import signal
+import sys
 import tempfile
 import threading
 import time
@@ -25,6 +27,19 @@ def load():
 
 
 et = load()
+REAL_RUN_WORKER = getattr(et, "run_worker", None)
+# A worker process that saves a passing result in the private file of its run and is then killed.
+KILLED_WORKER = """
+import importlib.machinery, importlib.util, os, signal, sys
+loader = importlib.machinery.SourceFileLoader('e', sys.argv[1])
+e = importlib.util.module_from_spec(importlib.util.spec_from_loader('e', loader))
+loader.exec_module(e)
+e.DIR, sha, run = sys.argv[2:5]
+e.write_result({'sha': sha, 'przebieg': run, 'ok': True, 'findings': [],
+                'run_checks': {'ok': True, 'tail': 'killed'}}, run + '.json')
+assert os.path.exists(e.path_of(sha, run + '.json'))
+os.kill(os.getpid(), signal.SIGKILL)
+"""
 # Tests with a second thread need Linux files and flock: Windows refuses to remove a file another
 # thread reads. etap2 runs only in CT 103/104.
 THREADS = unittest.skipIf(et.fcntl is None, "needs Linux files and flock (run in CT 103/104)")
@@ -577,6 +592,22 @@ class InterleavingTest(unittest.TestCase):
         self.runs = [("first", self.nothing, self.nothing)]
         self.assertEqual(self.call(True), "first")
         self.assertEqual(et.read_result(SHA)["run_checks"]["tail"], "first")
+
+    @unittest.skipUnless(hasattr(signal, "SIGKILL"), "needs SIGKILL (run in CT 103/104)")
+    def test_a_worker_sigkilled_after_saving_its_private_file_publishes_nothing(self):
+        """Owner 2026-12-01: only the result of a worker that exited 0 is published."""
+        et.write_result(result(run_checks={"ok": False, "exit": 1, "failed": "Failed: old.py"}))
+        if REAL_RUN_WORKER:
+            et.run_worker = REAL_RUN_WORKER  # a real process; setUp stubs it otherwise
+
+        def command(number, sha, run):
+            return [sys.executable, "-c", KILLED_WORKER, str(HERE / "etap2"), et.DIR, sha, run]
+        self.runs = [("published by the worker", self.nothing, self.nothing)]
+        with mock.patch.object(et, "worker_command", command, create=True):
+            got = self.call(True)
+        self.assertIn("worker exit -9", got)
+        self.assertIsNone(et.read_result(SHA))
+        self.assertEqual(self.private_files(), [])
 
 
 if __name__ == "__main__":
