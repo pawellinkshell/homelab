@@ -1115,6 +1115,18 @@ class ChecksFirstTest(unittest.TestCase):
         self.assertIn("Previous-Run: %012x\nPrevious-Head: %s\n" % (0xabc001, OLD), task)
         self.assertIn("off by one", task)
 
+    def test_incremental_skips_an_unread_chunk_stop(self):
+        """HOM-746 (second review cc021f54): a review stopped on S3 or S1 is no base, on both engines."""
+        for row in ("S3 | FAIL | unread chunk +48001: cut", "S1 | FAIL | head checkout: x"):
+            stopped = ("PR: #87\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n| " + row +
+                       " |\n\nVERDICT: fail") % ("c" * 40)
+            with self.subTest(row):
+                self.orca([orca_run(1, OLD, summary=FAIL_OUT), orca_run(2, "c" * 40, summary=stopped)])
+                r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn("Previous-Run: %012x\nPrevious-Head: %s\n" % (0xabc001, OLD),
+                              self.started_task())
+
     def test_only_checks_stop_means_full_review(self):
         """A4: no earlier full matrix → a full review."""
         self.orca([orca_s2(1, "c" * 40)])

@@ -81,6 +81,9 @@ class ReviewDiffChunksTest(unittest.TestCase):
         for prompt in PROMPTS:
             with self.subTest(prompt):
                 text = " ".join((ROOT / prompt).read_text().split())
+                self.assertIn("The byte count is valid only when its call prints one number above 0 and "
+                              "no error; run it again once, and when it is still not valid, write that "
+                              "row with `no byte count`", text)
                 self.assertIn("A chunk past the byte count is empty, which is fine. When a chunk within "
                               "the count returns an error or was cut, run that one call again once; "
                               "when it still cannot be read, or not all of it, write the row `| S3 | FAIL | unread chunk +<N>: <reason> |`"
