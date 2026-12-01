@@ -1024,6 +1024,16 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertNotIn("needs live run", text)
                 self.assertNotIn("only a live run proves is N/A", text)
 
+    def test_second_review_evidence_rule_only_for_b5(self):
+        """HOM-754: B1-B4 graded from local files, startup left to the deploy smoke; B5 also FAILs a deferred deliverable."""
+        for f, text in self.prompts(self.SECOND):
+            with self.subTest(f):
+                self.assertIn("B1-B4: grade from the local files", text)
+                self.assertIn("never FAIL B1 only for missing startup evidence", text)
+                self.assertIn("B5: a criterion that you cannot check locally", text)
+                self.assertIn("moves it to another issue while still closing this one", text)
+                self.assertNotIn("A B row (B5: each criterion)", text)
+
     def test_prose_only_for_fail_rows(self):
         for f, text in self.prompts(self.FIRST + self.SECOND):
             with self.subTest(f):
