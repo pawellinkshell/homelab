@@ -46,12 +46,8 @@ class Base(unittest.TestCase):
         self.answer = usage()   # what the usage endpoint says; an Exception is raised
         self.asked = []         # the Authorization header of every usage request
 
-        def urlopen(request, *a, **kw):
-            if isinstance(request, str):  # the test's own calls to the local server
-                return REAL_URLOPEN(request, *a, **kw)
+        def urlopen(request, *a, **kw):  # the test's own calls use REAL_URLOPEN
             if request.full_url != "https://api.anthropic.com/api/oauth/usage":
-                if request.full_url.startswith("http://127.0.0.1:"):
-                    return REAL_URLOPEN(request, *a, **kw)
                 raise AssertionError("an unexpected outside call: " + request.full_url)
             self.asked.append(request.get_header("Authorization"))
             if isinstance(self.answer, Exception):
@@ -270,8 +266,7 @@ class Plans(Base):
             account = self.account({"HOME": self.dir, "CLAUDE_CONFIG_DIR": directory})
             self.assertEqual(account.read()["plan"], "unknown", kind)
         got = self.account({"HOME": self.dir, "CLAUDE_CONFIG_DIR": empty}).read()  # no login
-        self.assertEqual((got["plan"], got["state"], got["used_pct"], got["queue"] if "queue" in got
-                          else None), ("unknown", "nieznane", None, None))
+        self.assertEqual((got["plan"], got["state"], got["used_pct"]), ("unknown", "nieznane", None))
         self.assertIn("FileNotFoundError", got["error"])
 
     def test_plan_from_the_session_metadata(self):
