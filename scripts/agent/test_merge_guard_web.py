@@ -427,21 +427,36 @@ class Dispatcher(Base):
 
 
 class Start(unittest.TestCase):
+    def setUp(self):
+        """HOM-823: main() reads the environment file named by MERGE_GUARD_UI_ENV_FILE: always a
+        fixture of the test, never the host's /etc/default/merge-guard."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.env_file = os.path.join(tmp.name, "merge-guard")
+        with open(self.env_file, "w", encoding="utf-8") as f:
+            f.write("MERGE_GUARD_UI_PORT=8090\n")
+
+    def env(self, **kw):
+        return dict(kw, MERGE_GUARD_UI_ENV_FILE=self.env_file)
+
     def test_bad_settings_start_nothing(self):
-        for env in ({"MERGE_GUARD_UI_PORT": "x"}, {"MERGE_GUARD_UI_PORT": "70000"},
-                    {"MERGE_GUARD_UI_USAGE_TTL": "1"}):
+        for env in (self.env(MERGE_GUARD_UI_PORT="x"), self.env(MERGE_GUARD_UI_PORT="70000"),
+                    self.env(MERGE_GUARD_UI_USAGE_TTL="1")):
             with contextlib.redirect_stderr(io.StringIO()), \
                     mock.patch.object(web, "make_server", side_effect=AssertionError):
                 self.assertEqual(web.main([], env), 2, env)
 
     def test_default_address_and_port(self):
-        for env, want in (({}, ("0.0.0.0", 8090)), ({"MERGE_GUARD_UI_PORT": "9001"},
-                                                    ("0.0.0.0", 9001))):
+        for env, want in ((self.env(), ("0.0.0.0", 8090)),
+                          (self.env(MERGE_GUARD_UI_PORT="9001"), ("0.0.0.0", 9001))):
             with contextlib.redirect_stdout(io.StringIO()), \
                     mock.patch.object(web, "make_server") as make, \
                     mock.patch("threading.Thread"):
                 self.assertEqual(web.main([], env), 0)
             self.assertEqual(make.call_args[0][1:], want)
+            panel = make.call_args[0][0]
+            # the startup path uses the fixture for the account and the live classes
+            self.assertEqual((panel.env_file, panel.account.env_file), (self.env_file, self.env_file))
 
     def test_restart_after_a_code_change(self):
         server, states = mock.Mock(), iter(["old", OSError(), "new"])
