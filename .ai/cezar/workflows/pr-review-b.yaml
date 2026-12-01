@@ -53,10 +53,22 @@ steps:
          B2 data: nothing deletes, migrates or overwrites user data without a backup step
          B3 exposure: no new port, route, login bypass, wider permission or weaker check
          B4 rollback: reverting this commit and redeploying restores the old behaviour
-         B5 claims: each acceptance criterion the PR body says is done is visible in the diff
+         B5 claims: every acceptance criterion of the issue the PR closes, also one the body omits
+            or marks N/A, is visible in the diff or graded by the rule below (evidence, or its N/A cases)
          Result PASS, FAIL or N/A. Evidence cell, kept short (HOM-730):
-         PASS or N/A: one `path:line` anchor, one test name or at most 4 words (the N/A reason;
-         something only a live run proves is N/A).
+         PASS or N/A: one `path:line` anchor, one test name or at most 4 words (the N/A reason).
+         B1-B4: grade from the local files (config syntax, paths, ports, volumes, referenced names,
+         the revert); PASS when they hold. Startup itself shows only after the merge, in the
+         `app-deploy`/`deploy` smoke with its rollback: never FAIL B1 only for missing startup
+         evidence and never ask for an `A<n>` line for it; N/A when no stack or component changes.
+         B5: a criterion that you cannot check locally is PASS only with evidence in the PR body
+         (a line `A<n>: ...` in „Weryfikacja” in a form `kryteria-dowody` accepts: a command with its result, a commit SHA, or a test red at one SHA and green at another); without it
+         FAIL, never N/A (HOM-754). N/A only when the criterion does not concern the change, or its
+         effect can exist only after the merge (deploy, live run, owner step) and the body's line
+         `A<n>: N/A: ...` gives the reason and a check command or an issue HOM-xx for the result.
+         A deliverable that the repo could hold (code, document, list, config) and the diff lacks is
+         FAIL in B5, when the body says it is done and also when the body moves it to another issue
+         while still closing this one (`Closes`).
          FAIL: one sentence saying what is wrong, with a `path:line` anchor.
          Under the table, only when a row is FAIL: `## Fixes required` with one numbered sentence per FAIL row
          naming the row and exactly what must change. Write no other text: no criterion text in the table,
