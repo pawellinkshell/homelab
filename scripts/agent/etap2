@@ -23,19 +23,21 @@ The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Onl
 again from the PR body when the body changed since the result (`body_sha256`): fixing the body
 with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host): it
 lets a worker that already runs end, removes the saved result and `.err`, and starts its own run.
-When that run fails or is still going at the timeout there is no result (exit 2 or 4), never the
-old one.
+When that run publishes nothing (it fails before the publication, or is still going at the
+timeout) there is no result (exit 2 or 4), never the old one.
 
 Calls share `<sha>.json`; the rename that puts it in place is the one point of publication
 (HOM-814). Before it no reader has a verdict; from it on every reader (this script, pr-review,
 merge-guard) sees the same one, also when the worker dies right after. A run (`przebieg`) then
 saves a private copy `<sha>.<przebieg>.json`, so a later `--nowy` that removes the shared file
 cannot take the verdict from the call that started the run; that call takes the shared file while
-it names its run, else its copy, else nothing: never a verdict that was not published. Copies a
-killed or timed-out caller left behind go after an hour, at the start of any later call.
+it names its run, else its copy, else nothing: only a verdict its run published (the deploy plan
+may be re-read from the caller's newer PR body, unsaved when another run replaced the file).
+Copies a killed or timed-out caller left behind go after an hour, at the start of any later call.
 A call that joined another call's run reads the shared file. Every save, removal and worker start
 of a SHA happens under the lock `<sha>.guard`, and a re-read plan goes only into the result saved
-at that moment, so a caller holding an older copy cannot bring it back.
+at that moment, so a caller holding an older copy cannot bring it back. The empty `<sha>.guard`
+stays: removing a file another process has locked would break the lock.
 
 The work runs in a detached worker (`--licz`), so a caller killed by its timeout (the PR timer
 gives `pr-review` 420 s, `run_checks` can take longer) leaves it running; the next call waits for
