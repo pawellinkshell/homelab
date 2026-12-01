@@ -430,6 +430,7 @@ class InterleavingTest(unittest.TestCase):
 
             class Worker:
                 looks = 0
+                code = None  # the exit code of the worker once it ended
 
                 def poll(self):
                     self.looks += 1
@@ -439,10 +440,10 @@ class InterleavingTest(unittest.TestCase):
                     if self.looks == 2:
                         outcome.append(tail)
                         with mock.patch.dict(os.environ, {"ETAP2_PRZEBIEG": przebieg}):
-                            et.licz(number, sha)  # saves and removes the lock, as the real worker
+                            self.code = et.licz(number, sha)  # saves, removes the lock
                         running.discard(pid)
                         after()
-                    return 0
+                    return self.code
             Worker.pid = pid
             return Worker()
         et.spawn = spawn
@@ -497,6 +498,43 @@ class InterleavingTest(unittest.TestCase):
         shared = et.read_result(SHA)
         self.assertEqual((shared["run_checks"]["tail"], shared["body_sha256"]),
                          ("second", et.body_hash(PLAN)))
+
+    def private_files(self):
+        return [n for n in os.listdir(et.DIR) if n.endswith((".json", ".err")) and n.count(".") > 1]
+
+    def test_a_failed_shared_save_gives_the_caller_an_error_not_the_private_verdict(self):
+        """Review B round 3: the shared write fails after the private copy was saved."""
+        real = et.write_result
+        self.addCleanup(setattr, et, "write_result", real)
+
+        def write(res, ext="json"):
+            if ext == "json":
+                raise OSError(28, "No space left on device")
+            real(res, ext)
+        et.write_result = write
+        for nowy in (True, False):
+            self.runs = [("first", self.nothing, self.nothing)]
+            got = self.call(nowy)
+            self.assertTrue(got.startswith("no result:"), (nowy, got))
+            self.assertIn("No space left", got)
+            self.assertIsNone(et.read_result(SHA))
+            self.assertEqual(self.private_files(), [])
+
+    def test_a_worker_killed_after_the_private_save_gives_an_error(self):
+        def spawn(number, sha, przebieg=""):
+            et.write_result(result(przebieg=przebieg, run_checks={"ok": True, "tail": "private"}),
+                            przebieg + ".json")
+
+            class Killed:
+                pid = 1
+
+                def poll(self):
+                    return -9
+            return Killed()
+        et.spawn = spawn
+        got = self.call(True)
+        self.assertIn("exit -9", got)
+        self.assertEqual(self.private_files(), [])
 
 
 if __name__ == "__main__":
