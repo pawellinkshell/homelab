@@ -395,7 +395,7 @@ class RecomputeTest(unittest.TestCase):
         self.assertEqual(self.spawned, [])
 
     def test_a_call_removes_the_private_files_of_its_own_run_only(self):
-        other = run_name(222, "b")
+        other = run_name(os.getpid(), "b")  # its owner lives: no sweep may take it
         et.write_result(result(przebieg=other), other + ".json")
         self.slow_spawn(result())
         et.wynik(7, SHA, PLAN, STACK, nowy=True)
