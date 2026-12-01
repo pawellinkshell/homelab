@@ -21,14 +21,15 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    PR diff (HOM-749) the entry of the card (the line naming it and the lines under it) must
    also have text after a delta word (not „brak”, „nic” or a dash); a
    changed top-level front-matter key (any, except `generated`, `stale_after`, `verified`)
-   must be named in a „Zmienione:” part of it; more added than removed fact bullets need „Dodane: <text>”.
+   must be named in a „Zmienione:” part of it (a new key also in „Dodane:”); more added than removed fact bullets need „Dodane: <text>”.
    Whether the text matches the card diff stays the reviewer's call.
 4. No Claude Code footer (HOM-613): a PR body or report with „Generated with [Claude Code]”
    and its link is a finding. CI cannot check it (the agent token cannot edit workflows),
    so every PR meets it in pr-review.
 5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` where x
    is a stack (`stosy`) or a component (`komponenty`) of `scripts/agent/klasy.json` names
-   `app-deploy <x>` or `deploy <x>` in its body. The smoke test is the reviewer's call.
+   `app-deploy <x>` or `deploy <x>` in its body (changed `test_*.py` files alone need no
+   command, HOM-784). The smoke test is the reviewer's call.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
    `exit N`/`sys.exit(N)`/`SystemExit(N)`/`die(N` (N ≥ 2; not in a
    comment, not only moved) to a file (not `test_*`) in some OKF card's `code_refs`, while
@@ -68,8 +69,11 @@ KNOWN = (CRITERIA, QUESTIONS, EVIDENCE, DELTA, "poza zakresem", "zmiany", "otwar
 BULLET = re.compile(r"^( ?)(?:[*+-]|\d+[.)])\s+(.*)$")
 MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
 # HOM-749 A3: also `**A1 (note)**, SHA …` (PR #684): an optional note in brackets and a comma.
-EVID_LINE = re.compile(r"^\s*(?:[*+-]|\d+[.)])?\s*\**\s*(A\d+(?:\s*(?:,|i)\s*A\d+)*)(?:\s*\([^)]*\))?"
-                       r"(?:\s*\*+)?\s*[:.,)–—-]\s*(.*)$")
+# HOM-784: `**A1** (note), …`; brackets inside the note are blanked first (flat_note). Every `\s*`
+# and `\*+` is followed by a character it cannot match, so a long run of blanks or stars stays linear.
+EVID_HEAD = r"^\s*(?:(?:[*+-]|\d+[.)])\s*)?(?:\*+\s*)?(A\d+(?:\s*(?:,|i)\s*A\d+)*)(?:\s*\*+)?"
+NOTE_OPEN = re.compile(EVID_HEAD + r"\s*\(")
+EVID_LINE = re.compile(EVID_HEAD + r"(?:\s*\([^)]*\)(?:\s*\*+)?\s*[:.,–—-]|\s*[:.,)–—-])\s*(.*)$")
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
 CODE = re.compile(r"`[^`\s][^`]*`")
 # HOM-682 test-first evidence: `test <name> czerwony @<sha1> → zielony @<sha2>`. After `@` an
@@ -131,12 +135,26 @@ def has_evidence(text):
     return bool(CODE.search(text) or SHA.search(text) or RED_GREEN.search(text) or NA.search(text))
 
 
+def flat_note(line):
+    """The line with the brackets inside the note after `A<n>` blanked, so the evidence starts
+    after the whole note; a note that never closes ends at its first `)`."""
+    m = NOTE_OPEN.match(line)
+    if not m:
+        return line
+    depth = 1
+    for i in range(m.end(), len(line)):
+        depth += {"(": 1, ")": -1}.get(line[i], 0)
+        if not depth:
+            return line[:m.end()] + re.sub(r"[()]", " ", line[m.end():i]) + line[i:]
+    return line
+
+
 def evidenced(texts):
     """Criterion numbers with an evidence line in some „Weryfikacja” section."""
     done = set()
     for text in texts:
         for line in sections(text, EVIDENCE):
-            m = EVID_LINE.match(line)
+            m = EVID_LINE.match(flat_note(line))
             if m and has_evidence(m.group(2)):
                 done.update(int(n) for n in re.findall(r"A(\d+)", m.group(1)))
     return done
@@ -263,8 +281,8 @@ def locate(hunks, text):
 
 
 def positioned_keys(hunks, text):
-    """Top-level front-matter keys whose lines the hunks change, and the net count of
-    front-matter list items that look like fact lines; None when the lines cannot be located."""
+    """Top-level front-matter keys whose lines the hunks change, the net count of front-matter
+    list items that look like fact lines, and the keys only the new side has; None when the lines cannot be located."""
     marks = locate(hunks, text)
     if marks is None:
         return None
@@ -274,7 +292,8 @@ def positioned_keys(hunks, text):
             facts += 1 if sign == "+" else -1
         if k and k not in FM_IGNORED and k not in keys:
             keys.append(k)
-    return keys, facts
+    heads = {sign: {k for s, k, line in marks if s == sign and k and FM_KEY.match(line)} for sign in "+-"}
+    return keys, facts, heads["+"] - heads["-"]
 
 
 # A delta word that opens its text: „Dodane: …”, „Zmienione (front matter): …”, „Dodane — …”.
@@ -375,16 +394,17 @@ def filled(entry, word):
     return re.search(pat % (DELTA_OPEN % word, EMPTY_TEXT, ANY_WORD), entry, re.I)
 
 
-def card_diff_findings(entry, card, removed, added, keys=(), fm_facts=0):
+def card_diff_findings(entry, card, removed, added, keys=(), fm_facts=0, new_keys=()):
     """HOM-749: the delta entry (text) of one card against that card's diff lines."""
     if not any(filled(entry, w) for w in DELTA_WORDS):
         return ["E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)" % card]
     out = []
-    # Only the „Zmienione” parts: from each „Zmienione:” to the next delta word.
-    zm = " ".join(re.findall(r"%s(.*?)(?=%s|$)" % (DELTA_OPEN % "zmienione", DELTA_OPEN % ANY_WORD),
-                             entry, re.I | re.S))
-    for k in keys:
-        if not re.search(r"(?<![\w/-])%s(?![\w/-])" % k, zm):
+    def parts(word):  # from each „<word>:” to the next delta word
+        return " ".join(re.findall(r"%s(.*?)(?=%s|$)" % (DELTA_OPEN % word, DELTA_OPEN % ANY_WORD),
+                                   entry, re.I | re.S))
+    for k in keys:  # a new key may also stand under „Dodane” (HOM-784)
+        text = parts("zmienione") + (" " + parts("dodane") if k in new_keys else "")
+        if not re.search(r"(?<![\w/-])%s(?![\w/-])" % k, text):
             out.append("E: card delta for %s does not name the changed front-matter key %s "
                        "under „Zmienione”" % (card, shown(k)))
     gained = sum(1 for x in added if FACT.match(x)) - sum(1 for x in removed if FACT.match(x)) - fm_facts
@@ -416,20 +436,21 @@ def delta_findings(texts, files, diff=None, card_texts=None):
         for c in named:
             removed, added = parsed.get(c, ([], []))
             new, hunks = file_hunks(diff, c)
-            place = ([], 0)  # a new or deleted card has no changed keys; no card texts = skipped
+            place = ([], 0, ())  # a new or deleted card has no changed keys; no card texts = skipped
             if card_texts is not None and hunks and not new:
                 place = positioned_keys(hunks, card_texts.get(c))
                 if place is None:
                     out.append("%sfront matter of %s not checked (card text missing or does not match the diff)"
                                % (WARNING, c))
-                    place = ([], 0)
+                    place = ([], 0, ())
             out += card_diff_findings(entries[c], c, removed, added, *place)
     return out
 
 
 def deploy_findings(texts, files, klasy):
     """HOM-749: the PR body names the deploy command of a changed [apps] stack / [deploy]
-    component (klasy.json). The smoke test is the reviewer's call."""
+    component (klasy.json); changed `test_*.py` files alone need none (HOM-784). The smoke test
+    is the reviewer's call."""
     if not klasy:
         return []
     body = re.sub(r"[`*]", "", "\n".join(texts))
@@ -437,7 +458,7 @@ def deploy_findings(texts, files, klasy):
     for f in files:
         f = f.strip()
         m = re.match(r"deploy/([A-Za-z0-9_.-]+)/", f)
-        if not m or f.endswith(".md") or m.group(1) in seen:
+        if not m or f.endswith(".md") or re.match(r"test_.*\.py$", os.path.basename(f)) or m.group(1) in seen:
             continue
         name = m.group(1)
         if name in (klasy.get("stosy") or []):
