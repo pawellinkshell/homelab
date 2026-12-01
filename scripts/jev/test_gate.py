@@ -622,6 +622,19 @@ class Orca(unittest.TestCase):
                           ("Read", {"file_path": "/home/dev/other/.credentials.json"})]:
             with self.subTest(name=name, inp=inp):
                 self.assertEqual(gate.decide_tool(name, inp, use_jev=False)[0], "deny")
+        # Review of PR #819 (C2): relative paths out of the open projects/ directory.
+        for cmd in [f"cd {prof}/projects && cat ../.cred*",
+                    f"cd {prof}/projects; cd .. && cat .c*",
+                    f"cd {prof}/projects && cat x/../../.cred*"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(layer(cmd), "rule")
+        for cmd in ["cat ../.cred*", "cat ../.c*", "cd .. && cat .c*"]:  # cwd already in projects/
+            with self.subTest(cwd_cmd=cmd):
+                self.assertEqual(gate.decide_command(cmd, use_jev=False, cwd=f"{prof}/projects")[1], "rule")
+        self.assertEqual(gate.decide_tool("Grep", {"pattern": "x", "path": "../.credentials.json"},
+                                          use_jev=False, cwd=f"{prof}/projects")[0], "deny")
+        self.assertEqual(gate.decide_tool("Glob", {"pattern": "../.c*"},
+                                          use_jev=False, cwd=f"{prof}/projects")[0], "deny")
         mem = f"{prof}/projects/-home-dev-homelab/memory/MEMORY.md"
         self.assertIsNone(gate._secret_path(mem))
         self.assertEqual(gate.decide_tool("Read", {"file_path": mem}, use_jev=False)[0], "allow")
