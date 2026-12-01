@@ -88,6 +88,23 @@ Recenzja zaczyna od `python3 scripts/checks/run_checks.py` na head SHA PR. Czerw
 
 Środowisko nie daje czerwonego wyniku: `deploy/glos/test_slownik.py` bez `python3-venv` albo sieci dla pip pisze `SKIP deploy/glos/test_slownik.py: …` i kończy się kodem 0 tylko wtedy, gdy `deploy/glos/` nie różni się od bazy; gdy się zmienił albo różnicy nie da się odczytać, brak venv jest błędem (zepsuty słownik nie przejdzie bez testu). Dlatego host recenzji potrzebuje pakietu `python3-venv`, żeby ocenić PR zmieniający `deploy/glos/`; w CT 104 jest zainstalowany od 29.11.2026 (`apt-get install -y python3-venv`). Testy `pr-powiadomienia` nie potrzebują katalogu `~/homelab`.
 
+## Etap 2 w jednym miejscu (HOM-800)
+
+Decyzja właściciela z 2026-12-01: sprawdzenia deterministyczne idą raz na commit, zanim ruszy jakikolwiek model. `scripts/agent/etap2 <PR>` liczy wynik dla głowy PR i zapisuje go w `~/.local/state/homelab/etap2/<sha>.json` (CT 103). Pola:
+
+- `run_checks`: `run_checks.py --base origin/main` na głowie (osobny worktree, jak w CI i w węźle `checks`);
+- `k1_k3`: tylko klasa B, `recenzja-b` wzięty z `origin/main` (K1 pliki właściciela, K2 sekrety, K3 zakres agentów);
+- `model_prompt`: ścieżki typu `model-prompt` z macierzy wymagają głowy zawierającej `origin/main` (sam eval sprawdza dalej `automerge`);
+- `plan_wdrozenia`: PR klasy B, który zmienia stos albo komponent w `deploy/<x>/` (bez `*.md` i testów), podaje w linii `Wdrożenie:` albo w sekcji `## Wdrożenie` metodę (`app-deploy <x>` / `deploy <x>`), sprawdzenie po wdrożeniu (np. smoke, curl) i wycofanie.
+
+`pr-review` po sprawdzeniu limitu (kody 5 i 6) bierze ten wynik, a gdy go nie ma, najpierw uruchamia etap 2:
+
+- **porażka**: kod 8 jak przy formie, bez przebiegu i bez kosztu modelu, nie liczy się do limitu; check „FAIL etap 2” z pierwszym powodem. Poprawka i push; sam opis PR poprawia `pr-utworz --edytuj` (plan jest czytany z opisu na nowo, bez nowego commita).
+- **sukces**: nagłówek zadania dostaje linię `S2: pass <sha> run_checks [K1-K3]`, a węzły Orca `checks` (`pr-review`) i `kontrole` (`pr-review-b`) nie uruchamiają sprawdzeń drugi raz (`scripts/orca/glowa-pr etap2`).
+- **brak wyniku** (błąd albo dłużej niż 30 min): tylko ostrzeżenie; workflow sprawdza sam, jak przed HOM-800.
+
+Sprawdzenia liczy osobny proces w tle, więc przerwany `pr-review` (timer PR daje mu 420 s) go nie zabija; kolejne wywołanie czeka na wynik. `etap2 <PR> --nowy` liczy od nowa (np. po awarii hosta). Cezar (zapasowy silnik) dalej uruchamia sprawdzenia w prompcie.
+
 ## Przebieg przerwany limitem użycia (HOM-153)
 
 Gdy recenzent trafi na limit Claude („You've hit your 5-hour limit”), Cezar kończy przebieg jako nieudany i sam go wznawia po resecie limitu, krokiem `continue-1` („kontynuuj”). Taki przebieg nie jest FAILem:

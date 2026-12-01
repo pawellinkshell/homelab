@@ -77,6 +77,7 @@
     "scripts/finanse/kategorie.py": "tylko-ct103",
     "scripts/finanse/paragony.py": "tylko-ct103",
     "scripts/higiena/higiena": "tylko-ct103",
+    "scripts/higiena/po_scaleniu.py": "tylko-ct103",
     "scripts/immich/duplikaty.py": "tylko-ct103",
     "scripts/jev/gate.py": "lokalnie",
     "scripts/jev/jev.py": "biblioteka",
