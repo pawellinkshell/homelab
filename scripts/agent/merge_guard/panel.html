@@ -5,87 +5,194 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>merge-guard</title>
 <style>
-  :root { color-scheme: dark; --bg:#0f1216; --card:#171c22; --line:#2a313a; --text:#e6e9ed;
-    --dim:#8d97a3; --pass:#2ea043; --fail:#da3633; --unknown:#d29922; --limit:#a371f7;
-    --run:#388bfd; }
-  * { box-sizing: border-box; }
-  body { margin:0; padding:16px; background:var(--bg); color:var(--text);
-    font:14px/1.45 system-ui, "Segoe UI", sans-serif; }
-  main { max-width:1400px; margin:0 auto; display:grid; gap:14px; }
+  /* A signal-box panel: every PR is a track through the engine's steps, in their order.
+     Colour means a state and nothing else. */
+  :root {
+    color-scheme: dark;
+    --panel:#142421; --tile:#1b302c; --seam:#2c4640; --rail:#557069; --ink:#eaf2ee; --muted:#a3bab2;
+    --pass:#46d58a; --fail:#ff6257; --unknown:#ffb627; --limit:#bd9bff; --run:#f4f8f6;
+    --sign:Bahnschrift, "DIN Alternate", "Roboto Condensed", "Archivo Narrow", "Arial Narrow", sans-serif;
+    --text:system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; padding:20px 16px 40px; background:var(--panel); color:var(--ink);
+    font:14px/1.5 var(--text); font-variant-numeric:tabular-nums; }
+  main { max-width:1360px; margin:0 auto; display:grid; gap:20px; }
   main > * { min-width:0; }
-  h1 { font-size:18px; margin:0; }
-  h2 { font-size:15px; margin:0 0 10px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
-  .row { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; }
-  .dim { color:var(--dim); }
-  .mono { font-family:ui-monospace, Consolas, monospace; }
-  #mode { text-align:center; font-weight:700; letter-spacing:.08em; padding:9px; border-radius:10px;
-    border:1px solid var(--unknown); color:var(--unknown); background:#2b2410; }
-  #mode.live { border-color:var(--fail); color:#fff; background:var(--fail); }
-  #offline { display:none; border:1px solid var(--fail); color:#ffb4b0; border-radius:10px;
-    padding:9px 14px; }
-  .badge { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px;
-    font-weight:600; white-space:nowrap; border:1px solid var(--line); color:var(--dim); }
-  .badge.pass { background:var(--pass); border-color:var(--pass); color:#fff; }
-  .badge.fail { background:var(--fail); border-color:var(--fail); color:#fff; }
-  .badge.unknown { background:var(--unknown); border-color:var(--unknown); color:#111; }
-  .badge.limit { background:var(--limit); border-color:var(--limit); color:#111; }
-  .badge.run { background:var(--run); border-color:var(--run); color:#fff; }
-  .badge.plan { font-size:14px; padding:3px 12px; color:var(--text); border-color:var(--text); }
-  .meter { flex:1 1 220px; min-width:200px; }
-  .bar { height:8px; background:#0b0e11; border:1px solid var(--line); border-radius:99px;
+  h1, h2 { font-family:var(--sign); font-weight:600; margin:0; line-height:1.15; }
+  h1 { font-size:28px; }
+  h2 { font-size:20px; }
+  p { margin:0; }
+  a { color:var(--ink); text-underline-offset:3px; }
+  :focus-visible { outline:2px solid var(--run); outline-offset:2px; }
+  .muted { color:var(--muted); }
+  .line { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 16px; }
+  .line .end { margin-left:auto; }
+
+  #offline { border:2px solid var(--fail); border-radius:4px; padding:10px 14px; }
+
+  /* shadow: striped like a track taken out of service; live: a solid red plate */
+  .mode { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:10px 14px;
+    border-radius:4px; border:2px solid var(--unknown);
+    background:repeating-linear-gradient(135deg, #2f3320 0 12px, var(--tile) 12px 24px); }
+  .mode strong { font:600 20px/1 var(--sign); letter-spacing:.03em; padding:6px 10px;
+    border-radius:3px; background:var(--unknown); color:var(--panel); }
+  .mode.live { border-color:var(--fail); background:#5a1f1c; }
+  .mode.live strong { background:var(--fail); }
+
+  .account { display:grid; grid-template-columns:auto minmax(0,1fr) minmax(0,1fr); gap:16px 32px;
+    align-items:center; background:var(--tile); border-radius:4px; padding:18px 20px; }
+  .who { display:grid; gap:8px; justify-items:start; }
+  .plan { font:600 40px/1 var(--sign); border:3px solid var(--ink); border-radius:6px;
+    padding:6px 14px 4px; min-width:3.2em; text-align:center; }
+  .window { display:grid; gap:6px; }
+  .window b { font:600 32px/1 var(--sign); }
+  .meter { height:12px; background:var(--panel); border-radius:2px; position:relative;
     overflow:hidden; }
-  .bar i { display:block; height:100%; width:0; background:var(--run); }
-  .bar i.full { background:var(--limit); }
+  .meter i { position:absolute; inset:0 auto 0 0; width:0; background:var(--pass); }
+  .meter.full i { background:var(--limit); }
+  .meter::after { content:""; position:absolute; inset:0;
+    background:linear-gradient(90deg, transparent calc(100% - 2px), var(--tile) 0) 0 0 / 10% 100%; }
+  .countdown { font-family:var(--sign); font-size:17px; }
+  .queue { grid-column:1 / -1; border-top:1px solid var(--seam); padding-top:12px; }
+  .queue strong { font:600 17px var(--sign); margin-right:10px; }
+  .queue.held strong { color:var(--limit); }
+
+  .badge { display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
+    font:600 13px/1 var(--sign); padding:5px 8px 4px; border-radius:3px;
+    border:1px solid var(--rail); background:var(--panel); color:var(--muted); }
+  .badge .of { font-weight:400; opacity:.85; }
+  .badge.pass { background:var(--pass); border-color:var(--pass); color:#06231a; }
+  .badge.fail { background:var(--fail); border-color:var(--fail); color:#2b0604; }
+  .badge.unknown { background:var(--unknown); border-color:var(--unknown); color:#2a1c00; }
+  .badge.limit { background:var(--limit); border-color:var(--limit); color:#1d0f40; }
+  .badge.run { background:var(--run); border-color:var(--run); color:#142421;
+    animation:occupied 1.6s ease-in-out infinite; }
+  @keyframes occupied { 50% { box-shadow:0 0 0 4px rgba(244,248,246,.25); } }
+  @media (prefers-reduced-motion:reduce) { .badge.run { animation:none; } }
+
+  .board, .log { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
   .scroll { overflow-x:auto; }
-  table { width:100%; border-collapse:collapse; }
-  th, td { text-align:left; vertical-align:top; padding:6px 8px; border-bottom:1px solid var(--line); }
-  th { color:var(--dim); font-weight:600; font-size:12px; white-space:nowrap; }
-  td.title { min-width:220px; }
-  td.next { min-width:230px; }
-  a { color:#79b8ff; text-decoration:none; }
-  button { background:transparent; color:var(--dim); border:1px solid var(--line);
-    border-radius:99px; padding:3px 12px; font:inherit; cursor:pointer; }
-  button[aria-pressed="true"] { color:var(--text); border-color:var(--text); }
-  #log { list-style:none; margin:10px 0 0; padding:0; }
-  #log li { display:flex; flex-wrap:wrap; gap:4px 10px; padding:6px 0;
-    border-bottom:1px solid var(--line); }
-  #log .why { flex:1 1 260px; color:var(--dim); overflow-wrap:anywhere; }
+  table { width:100%; border-collapse:separate; border-spacing:0 6px; }
+  th { text-align:left; font:400 14px var(--sign); color:var(--muted); padding:0 12px;
+    white-space:nowrap; }
+  th.step { text-align:center; padding:0; }
+  td { background:var(--tile); padding:10px 12px; vertical-align:middle; }
+  td:first-child { border-radius:4px 0 0 4px; border-left:4px solid var(--seam); }
+  td:last-child { border-radius:0 4px 4px 0; }
+  tr.owner td:first-child { border-left-color:var(--unknown); }
+  tr.fix td:first-child { border-left-color:var(--fail); }
+  tr.held td:first-child { border-left-color:var(--limit); }
+  td.pr { min-width:240px; }
+  td.pr a { font:600 18px var(--sign); margin-right:8px; }
+  td.pr .title { overflow-wrap:anywhere; }
+  .meta { display:flex; flex-wrap:wrap; gap:4px 12px; color:var(--muted); font-size:13px; }
+  code { font-family:ui-monospace, "Cascadia Mono", Consolas, monospace; font-size:12px; }
+
+  /* the track: one rail for a single stage, a passing loop for two stages in parallel */
+  th.w1 { width:104px; } th.w2 { width:160px; }
+  td.step { padding:6px 0; }
+  .track { position:relative; height:68px; display:flex; flex-direction:column;
+    justify-content:center; --line:var(--rail); }
+  .track.done { --line:var(--pass); }
+  .track::before { content:""; position:absolute; left:0; right:0; top:33px; height:2px;
+    background:var(--line); }
+  .track.pair::before { left:10px; right:10px; top:16px; bottom:16px; height:auto;
+    background:none; border:2px solid var(--line); border-radius:8px; }
+  .track.pair::after { content:""; position:absolute; left:0; right:0; top:33px; height:2px;
+    background:linear-gradient(90deg, var(--line) 10px, transparent 10px calc(100% - 10px),
+      var(--line) 0); }
+  .track.skip::before { background:repeating-linear-gradient(90deg, var(--line) 0 6px,
+      transparent 6px 12px); }
+  .node { position:relative; z-index:1; display:flex; justify-content:center; align-items:center;
+    height:34px; }
+
+  td.rounds { white-space:nowrap; }
+  .pips { display:flex; gap:3px; margin-bottom:4px; }
+  .pips i { width:9px; height:14px; border-radius:2px; border:1px solid var(--rail); }
+  .pips i.spent { background:var(--fail); border-color:var(--fail); }
+  td.next { min-width:220px; max-width:340px; }
+  td.next strong { display:block; font:600 17px/1.25 var(--sign); }
+  .why { color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+  .empty { background:var(--tile); border-radius:4px; padding:18px 20px; color:var(--muted); }
+  details { color:var(--muted); }
+  summary { cursor:pointer; padding:4px 0; }
+  details ul { margin:6px 0 0; padding-left:18px; }
+
+  .filters { display:flex; flex-wrap:wrap; gap:4px; }
+  button { font:600 14px var(--sign); color:var(--ink); background:var(--tile); cursor:pointer;
+    border:1px solid var(--seam); border-radius:3px; padding:6px 12px 5px; }
+  button:hover { border-color:var(--rail); }
+  button[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:var(--panel); }
+  #log { list-style:none; margin:0; padding:0; background:var(--tile); border-radius:4px; }
+  #log li { display:grid; gap:4px 14px; align-items:baseline; padding:8px 14px;
+    grid-template-columns:8.5em 4.5em minmax(11em,15em) 6.5em minmax(0,1fr);
+    border-top:1px solid var(--seam); }
+  #log li:first-child { border-top:0; }
+  #log li.empty { display:block; }
+  #log .ref { font-family:var(--sign); font-size:15px; }
+
+  @media (max-width:1100px) {
+    .account { grid-template-columns:auto minmax(0,1fr); }
+    .account .window:last-of-type { grid-column:1 / -1; }
+    table, tbody { display:block; }
+    thead { display:none; }
+    tbody tr { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); margin-bottom:8px;
+      background:var(--tile); border-radius:4px; border-left:4px solid var(--seam); }
+    tbody tr.owner { border-left-color:var(--unknown); }
+    tbody tr.fix { border-left-color:var(--fail); }
+    tbody tr.held { border-left-color:var(--limit); }
+    tbody td, tbody td:first-child, tbody td:last-child { border:0; border-radius:0; max-width:none;
+      min-width:0; padding:6px 12px; background:none; }
+    td.pr, td.next { grid-column:1 / -1; }
+    tbody td.step { padding:6px 12px; }
+    td.step::before, td.rounds::before { content:attr(data-label); display:block;
+      color:var(--muted); font:13px var(--sign); }
+    .track { height:auto; align-items:flex-start; gap:4px; }
+    .track::before, .track::after { display:none; }
+    .node { height:auto; }
+  }
+  @media (max-width:640px) {
+    .account { grid-template-columns:minmax(0,1fr); }
+    .who { display:flex; align-items:center; gap:14px; }
+    #log li { grid-template-columns:auto auto minmax(0,1fr); }
+    #log .why { grid-column:1 / -1; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <div class="row"><h1>merge-guard</h1><span class="dim">panel tylko do odczytu</span>
-    <span class="dim" id="refreshed"></span></div>
-  <div id="mode">…</div>
-  <div id="offline" role="alert"></div>
+  <header class="line"><h1>merge-guard</h1><span class="muted">panel tylko do odczytu</span>
+    <span class="muted end" id="refreshed">ładuję…</span></header>
+  <div id="offline" role="alert" hidden></div>
+  <div class="mode" id="mode"><strong id="mode-code">…</strong><span id="mode-text"></span></div>
 
-  <section class="card" aria-label="Konto Claude">
-    <div class="row">
-      <span class="badge plan" id="plan">…</span>
-      <span class="badge" id="state">…</span>
-      <div class="meter"><div class="dim" id="label5h">5 h</div><div class="bar"><i id="bar5h"></i></div></div>
-      <div class="meter"><div class="dim" id="label7d">7 dni</div><div class="bar"><i id="bar7d"></i></div></div>
-      <span id="countdown" class="mono"></span>
-    </div>
-    <div class="row" style="margin-top:8px"><span id="queue"></span><span class="dim" id="account"></span></div>
+  <section class="account" aria-label="Konto Claude">
+    <div class="who"><span class="plan" id="plan">…</span><span id="state"></span></div>
+    <div class="window" id="window-5h"></div>
+    <div class="window" id="window-7d"></div>
+    <div class="queue" id="queue"></div>
   </section>
 
-  <section class="card">
-    <h2>Otwarte PR-y <span class="dim" id="snapshot"></span></h2>
-    <div class="scroll">
+  <section class="board" aria-labelledby="board-title">
+    <div class="line"><h2 id="board-title">Otwarte PR-y</h2><span id="summary"></span>
+      <span class="muted end" id="snapshot"></span></div>
+    <div class="scroll" id="table">
       <table>
-        <thead><tr><th>PR</th><th>Tytuł</th><th>SHA</th><th>Klasa</th><th>Wejście</th><th>CI</th>
-          <th>run_checks</th><th>Recenzenci</th><th>Ewaluacja</th><th>Rundy / powtórki</th>
-          <th>Następna akcja</th></tr></thead>
+        <thead><tr><th>PR</th><th class="step w1">Wejście</th>
+          <th class="step w2">CI i run_checks</th><th class="step w2">Recenzenci</th>
+          <th class="step w1">Ewaluacja</th><th>Rundy</th><th>Następny krok</th></tr></thead>
         <tbody id="prs"></tbody>
       </table>
     </div>
+    <p class="empty" id="no-prs" hidden></p>
+    <details id="skipped" hidden><summary></summary><ul></ul></details>
   </section>
 
-  <section class="card">
-    <div class="row"><h2 style="margin:0">Ostatnie decyzje</h2>
-      <div class="row" id="filters" style="gap:6px">
+  <section class="log" aria-labelledby="log-title">
+    <div class="line"><h2 id="log-title">Ostatnie decyzje</h2>
+      <div class="filters" id="filters" role="group" aria-label="Filtr po stanie">
         <button type="button" data-filter="" aria-pressed="true">Wszystkie</button>
         <button type="button" data-filter="FAIL" aria-pressed="false">FAIL</button>
         <button type="button" data-filter="nieznane" aria-pressed="false">nieznane</button>
@@ -102,131 +209,218 @@ const STATUS = {
   "PASS": ["PASS", "pass"], "FAIL": ["FAIL", "fail"], "LIMIT": ["LIMIT", "limit"],
   "OK": ["OK", "pass"], "w_toku": ["W TOKU", "run"], "nieznane": ["nieznane", "unknown"],
   "nieznane_1": ["nieznane", "unknown"], "nieznane_2": ["nieznane ×2", "unknown"],
-  "brak": ["brak", ""], "nie_dotyczy": ["—", ""]
+  "brak": ["czeka", ""], "nie_dotyczy": ["niepotrzebna", ""]
 };
-let data = null, filter = "", resetAt = null;
+// what the engine's action means for the reader, and how urgent its row is (lower: higher up)
+const ACTIONS = {
+  ESCALATE: ["Pytanie do właściciela", "owner", 0],
+  ASK_OWNER_MERGE: ["Scala właściciel", "owner", 0],
+  WAIT_OWNER: ["Czeka na właściciela", "owner", 0],
+  NO_DECISION: ["Brak decyzji: nie dało się odczytać", "owner", 1],
+  RETURN_FOR_FIX: ["Wraca do poprawki", "fix", 2],
+  WAIT_PUSH: ["Czeka na nowy commit", "fix", 2],
+  HOLD_LIMIT: ["Stoi na limicie", "held", 3],
+  RETRY: ["Jedna powtórka", "", 4], MERGE: ["Do scalenia", "", 4], DEPLOY: ["Do wdrożenia", "", 4],
+  START: ["Gotowy do startu", "", 5], WAIT: ["Etap w toku", "", 5],
+  DONE: ["Zakończony", "", 6], SKIP: ["Pomijany", "", 6]
+};
+const STEPS = [
+  ["Wejście", [["wejscie", ""]]],
+  ["CI i run_checks", [["ci", "CI"], ["run_checks", "run_checks"]]],
+  ["Recenzenci", [["recenzja_claude", "Claude"], ["recenzja_codex", "Codex"]]],
+  ["Ewaluacja", [["ewaluacja", ""]]]
+];
+let data = null, filter = "", skew = 0;
+const drawn = {};
 const $ = id => document.getElementById(id);
 
 // PR titles and reasons are untrusted text: only textContent, never parsed as markup.
-function el(tag, text, cls) {
+function el(tag, cls, ...children) {
   const node = document.createElement(tag);
-  if (text !== undefined && text !== null) node.textContent = String(text);
   if (cls) node.className = cls;
+  node.append(...children.filter(c => c !== null && c !== undefined && c !== "").map(
+    c => c instanceof Node ? c : String(c)));
   return node;
 }
-function badge(value, prefix) {
+function badge(value, of) {
   const known = STATUS[value] || [value || "?", ""];
-  return el("span", (prefix || "") + known[0], "badge " + known[1]);
+  return el("span", "badge " + known[1], of ? el("span", "of", of) : null, known[0]);
 }
-function cell(cls, ...children) {
-  const td = el("td", null, cls);
-  td.append(...children);
-  return td;
+const action = code => ACTIONS[code] || [String(code || "?"), "", 5];
+// the two reasons of a queue pause, in the owner's language; other reasons are the engine's facts
+const plain = reason => String(reason || "")
+  .replace("claude-usage: the limit is used up", "limit z claude-usage jest wyczerpany")
+  .replace(/PR #(\d+) (\S+) stopped on the usage limit/, "PR #$1, etap $2, stanął na limicie");
+// redraw a part only when its data changed: selection, focus and the pulse survive the polling
+function changed(part, value) {
+  const text = JSON.stringify(value);
+  if (drawn[part] === text) return false;
+  drawn[part] = text;
+  return true;
 }
 function when(iso) {
   const d = new Date(iso);
-  return isNaN(d) ? String(iso || "?") : d.toLocaleString("pl-PL");
+  if (isNaN(d)) return String(iso || "?");
+  const time = d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time
+    : d.toLocaleDateString("pl-PL", { day: "numeric", month: "2-digit" }) + " " + time;
+}
+function stamp(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? String(iso || "?") : d.toLocaleString("pl-PL",
+    { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 function duration(seconds) {
   const s = Math.max(0, Math.round(seconds));
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
   if (d) return d + " d " + h + " h";
   if (h) return h + " h " + m + " min";
-  return m + " min " + (s % 60) + " s";
+  return m ? m + " min " + (s % 60) + " s" : s + " s";
 }
 
 function account(c) {
+  if (!changed("account", [c.plan, c.state, c.windows, c.window, c.queue, c.config_dir, c.error])) return;
   $("plan").textContent = String(c.plan || "unknown").toUpperCase();
-  const state = badge(c.state);
-  state.id = "state";
-  $("state").replaceWith(state);
-  for (const [name, label] of [["5h", "5 h"], ["7d", "7 dni"]]) {
+  $("state").replaceChildren(badge(c.state));
+  for (const [name, label] of [["5h", "Okno 5 h"], ["7d", "Okno tygodniowe"]]) {
     const w = (c.windows || {})[name];
-    const bar = $("bar" + name);
-    bar.style.width = w ? Math.min(100, Math.max(0, w.used_pct)) + "%" : "0";
-    bar.className = w && c.state === "LIMIT" && c.window === name ? "full" : "";
-    $("label" + name).textContent = label + ": " + (w ? Math.round(w.used_pct) + "%" +
-      (w.resets_at ? " · odnowienie " + when(w.resets_at) : "") : "brak danych");
+    const meter = el("div", "meter" + (c.state === "LIMIT" && c.window === name ? " full" : ""),
+      el("i"));
+    meter.firstChild.style.width = w ? Math.min(100, Math.max(0, w.used_pct)) + "%" : "0";
+    meter.setAttribute("role", "meter");
+    meter.setAttribute("aria-label", label);
+    meter.setAttribute("aria-valuemin", "0");
+    meter.setAttribute("aria-valuemax", "100");
+    if (w) meter.setAttribute("aria-valuenow", String(Math.round(w.used_pct)));
+    const left = el("span", "countdown");
+    if (w && w.resets_at) left.dataset.reset = w.resets_at;
+    $("window-" + name).replaceChildren(
+      el("div", "line", el("span", "muted", label),
+        el("b", "end", w ? Math.round(w.used_pct) + "%" : "?")),
+      meter,
+      w ? left : el("span", "muted", "Brak odczytu"));
   }
-  resetAt = c.seconds_to_reset === null ? null : Date.now() + c.seconds_to_reset * 1000;
-  countdown();
   const q = c.queue || {};
-  $("queue").textContent = q.held === true
-    ? "Kolejka WSTRZYMANA do " + when(q.until) + " (" + q.reason + ")"
-    : q.held === false ? "Kolejka nie jest wstrzymana" : "Stan kolejki: nieznany";
-  $("account").textContent = (c.config_dir ? "CLAUDE_CONFIG_DIR: " + c.config_dir : "konto domyślne") +
-    (c.read_at ? " · odczyt limitu " + when(c.read_at) : "") + (c.error ? " · " + c.error : "");
+  const box = $("queue");
+  box.className = "queue" + (q.held === true ? " held" : "");
+  const head = q.held === true ? "Kolejka stoi do " + when(q.until)
+    : q.held === false ? "Kolejka jedzie" : "Nie wiadomo, czy kolejka stoi";
+  const who = c.config_dir ? "Konto z " + c.config_dir : "Konto domyślne";
+  const problem = c.error ? " Nie udało się odczytać limitu (" + c.error + ")." : "";
+  box.replaceChildren(el("strong", "", head),
+    el("span", "muted", (q.reason ? "Powód: " + plain(q.reason) + ". " : "") + who + "." + problem));
+  countdown();
 }
 function countdown() {
-  const c = data && data.claude;
-  $("countdown").textContent = resetAt === null ? ""
-    : "Reset okna " + (c && c.window === "7d" ? "tygodniowego" : "5 h") + " za " +
-      duration((resetAt - Date.now()) / 1000);
+  const now = Date.now() - skew;  // the server's clock, so a wrong local one does not matter
+  for (const node of document.querySelectorAll("[data-reset]")) {
+    const left = (new Date(node.dataset.reset) - now) / 1000;
+    node.textContent = (left > 0 ? "Reset za " + duration(left) : "Reset minął, czekam na odczyt") +
+      " (" + when(node.dataset.reset) + ")";
+  }
 }
 
-function prTable(d) {
+function track(statuses, parts, label) {
+  const values = parts.map(([key]) => statuses[key]);
+  const skip = values.every(v => v === "nie_dotyczy");
+  const done = values.every(v => v === "PASS");
+  const line = el("div", "track" + (parts.length > 1 ? " pair" : "") + (done ? " done" : "") +
+    (skip ? " skip" : ""), ...parts.map(([key, of]) => el("div", "node", badge(statuses[key], of))));
+  const td = el("td", "step", line);
+  td.dataset.label = label;
+  return td;
+}
+function prRow(p) {
+  const [phrase, kind] = action(p.action);
+  const link = el("a", "", "#" + p.pr);
+  if (Number.isInteger(p.pr)) { link.href = REPO + p.pr; link.rel = "noopener"; link.target = "_blank"; }
+  const pr = el("td", "pr", el("div", "", link, el("span", "title", p.title || "bez tytułu")),
+    el("div", "meta", el("span", "", "klasa " + (p.klasa || "?")),
+      p.sha ? el("code", "", p.sha.slice(0, 7)) : null));
+  const budget = Number.isInteger(p.max_rounds) ? p.max_rounds : 0;
+  const pips = el("div", "pips", ...Array.from({ length: Math.min(budget, 20) },
+    (_, i) => el("i", i < p.rounds ? "spent" : "")));
+  pips.setAttribute("aria-hidden", "true");
+  const retries = Object.entries(p.unknown || {}).map(([k, n]) => k + " ×" + n).join(", ");
+  const rounds = el("td", "rounds", budget ? pips : null,
+    el("div", "", p.rounds === null || p.rounds === undefined ? "?"
+      : p.rounds + (budget ? " z " + budget : "") + " rund"),
+    retries ? el("div", "why", "nieznane: " + retries) : null);
+  rounds.dataset.label = "Rundy";
+  const stages = (p.stages || []).join(", ");
+  const next = el("td", "next", el("strong", "", phrase),
+    el("div", "why", el("code", "", p.action), stages ? " " + stages : ""),
+    el("div", "why", plain(p.reason) + (p.until ? " (do " + when(p.until) + ")" : "")));
+  return el("tr", kind, pr, ...STEPS.map(([label, parts]) => track(p.statuses || {}, parts, label)),
+    rounds, next);
+}
+function board(d) {
   const s = d.snapshot || {};
-  $("snapshot").textContent = !s.available
-    ? "· brak migawki: czy merge-guard.service działa?"
-    : "· stan sprzed " + duration(s.age_s) + (s.stale ? " (NIEAKTUALNY: merge-guard nie odświeża)" : "");
-  const rows = (d.prs || []).map(p => {
-    const st = p.statuses || {};
-    const tr = el("tr");
-    const link = el("a", "#" + p.pr);
+  $("snapshot").textContent = !s.available ? "" : "Stan sprzed " + duration(s.age_s) +
+    (s.stale ? ". Nieaktualny: sprawdź merge-guard.service." : "");
+  if (!changed("board", [d.prs, s.available])) return;
+  const all = d.prs || [];
+  const skipped = all.filter(p => p.action === "SKIP");
+  const shown = all.filter(p => p.action !== "SKIP")
+    .sort((a, b) => action(a.action)[2] - action(b.action)[2] || b.pr - a.pr);
+  const owner = shown.filter(p => action(p.action)[1] === "owner").length;
+  const fix = shown.filter(p => action(p.action)[1] === "fix").length;
+  $("summary").textContent = !s.available ? "" : [shown.length + " w kolejce",
+    owner ? owner + " czeka na właściciela" : "", fix ? fix + " do poprawki" : ""]
+    .filter(Boolean).join(", ");
+  $("prs").replaceChildren(...shown.map(prRow));
+  $("table").hidden = !shown.length;
+  $("no-prs").hidden = shown.length > 0;
+  $("no-prs").textContent = !s.available
+    ? "Brak migawki. Uruchom merge-guard.service w CT 103, a tabela pojawi się po pierwszym przebiegu."
+    : "Żaden PR nie czeka w kolejce.";
+  const box = $("skipped");
+  box.hidden = !skipped.length;
+  box.querySelector("summary").textContent = "Pomijane (Renovate i szkice): " + skipped.length;
+  box.querySelector("ul").replaceChildren(...skipped.map(p => {
+    const link = el("a", "", "#" + p.pr);
     if (Number.isInteger(p.pr)) { link.href = REPO + p.pr; link.rel = "noopener"; link.target = "_blank"; }
-    const reviews = el("div", null, "row");
-    reviews.style.gap = "4px";
-    reviews.append(badge(st.recenzja_claude, "Claude: "), badge(st.recenzja_codex, "Codex: "));
-    const unknown = Object.entries(p.unknown || {}).map(([k, n]) => k + " ×" + n).join(", ");
-    const rounds = el("div", "rundy: " + (p.rounds === null ? "?" : p.rounds));
-    const next = [el("strong", p.action)];
-    if ((p.stages || []).length) next.push(el("span", " " + p.stages.join(", ")));
-    next.push(el("div", p.reason + (p.until ? " · do " + when(p.until) : ""), "dim"));
-    tr.append(cell("", link), cell("title", el("span", p.title || "—")),
-      cell("mono", el("span", p.sha ? p.sha.slice(0, 7) : "—")), cell("", el("span", p.klasa || "?")),
-      cell("", badge(st.wejscie)), cell("", badge(st.ci)), cell("", badge(st.run_checks)),
-      cell("", reviews), cell("", badge(st.ewaluacja)),
-      cell("", rounds, el("div", "nieznane: " + (unknown || "0"), "dim")),
-      cell("next", ...next));
-    return tr;
-  });
-  if (!rows.length) {
-    const td = el("td", s.available ? "Brak otwartych PR-ów" : "Brak danych", "dim");
-    td.colSpan = 11;
-    const tr = el("tr");
-    tr.append(td);
-    rows.push(tr);
-  }
-  $("prs").replaceChildren(...rows);
+    return el("li", "", link, " " + (p.title || "") + " (" + (p.reason || "") + ")");
+  }));
 }
 
 function decisions() {
   const all = (data && data.decisions) || [];
+  if (!changed("log", [all, filter])) return;
+  for (const b of $("filters").querySelectorAll("button")) {
+    const name = b.dataset.filter;
+    b.textContent = (name || "Wszystkie") + " " + all.filter(r => !name || r.state === name).length;
+    b.setAttribute("aria-pressed", String(name === filter));
+  }
   const rows = all.filter(r => !filter || r.state === filter).map(r => {
-    const li = el("li");
-    li.append(el("span", when(r.ts), "mono dim"));
-    li.append(el("span", r.pr ? "#" + r.pr : "kolejka"));
-    li.append(el("span", r.sha ? String(r.sha).slice(0, 7) : "", "mono"));
-    if (r.stage) li.append(el("span", r.stage));
-    li.append(el("strong", r.action));
-    if (r.state) li.append(badge(r.state));
-    const extra = (r.until ? " · do " + when(r.until) : "") +
-      (Array.isArray(r.prs) ? " · PR " + r.prs.join(", ") : "") + (r.note ? " · " + r.note : "");
-    li.append(el("span", (r.reason || "") + extra, "why"));
-    return li;
+    const extra = (r.until ? " do " + when(r.until) : "") +
+      (Array.isArray(r.prs) ? " (PR " + r.prs.join(", ") + ")" : "") +
+      (r.note ? " (" + r.note + ")" : "");
+    const what = el("span", "", el("span", "ref", action(r.action)[0]),
+      el("span", "why", " " + (r.stage || "")));
+    what.title = String(r.action);
+    return el("li", "", el("time", "muted", stamp(r.ts)),
+      el("span", "ref", r.pr ? "#" + r.pr : "kolejka"), what,
+      el("span", "", r.state ? badge(r.state) : null),
+      el("span", "why", plain(r.reason) + extra));
   });
-  if (!rows.length) rows.push(el("li", all.length ? "Brak wpisów dla tego filtra" : "Dziennik jest pusty", "dim"));
+  if (!rows.length) rows.push(el("li", "empty", all.length
+    ? "Żadna z ostatnich decyzji nie ma stanu " + filter + "."
+    : "Dziennik jest pusty. Pierwsza decyzja pojawi się po przebiegu merge-guard."));
   $("log").replaceChildren(...rows);
 }
 
 function render() {
+  skew = Date.now() - new Date(data.generated_at);
+  if (!Number.isFinite(skew)) skew = 0;
   const live = data.mode === "LIVE";
-  $("mode").textContent = live ? "LIVE · merge-guard wykonuje decyzje"
-    : "SHADOW_MODE · decyzje tylko w dzienniku, nic się nie zmienia";
-  $("mode").className = live ? "live" : "";
-  $("refreshed").textContent = "odświeżono " + when(data.generated_at);
+  $("mode").className = "mode" + (live ? " live" : "");
+  $("mode-code").textContent = live ? "LIVE" : "SHADOW_MODE";
+  $("mode-text").textContent = live ? "merge-guard wykonuje swoje decyzje."
+    : "merge-guard tylko zapisuje decyzje. Niczego nie scala ani nie zmienia.";
+  $("refreshed").textContent = "Odświeżono " + new Date(data.generated_at).toLocaleTimeString("pl-PL");
   account(data.claude);
-  prTable(data);
+  board(data);
   decisions();
 }
 
@@ -235,12 +429,12 @@ async function poll() {
     const answer = await fetch("/api/status", { cache: "no-store", signal: AbortSignal.timeout(30000) });
     if (!answer.ok) throw new Error("HTTP " + answer.status);
     data = await answer.json();
-    $("offline").style.display = "none";
+    $("offline").hidden = true;
     render();
   } catch (error) {
-    $("offline").textContent = "Brak połączenia z panelem (" + error.message +
-      "). Poniżej ostatnie pobrane dane.";
-    $("offline").style.display = "block";
+    $("offline").textContent = "Panel nie odpowiada (" + error.message +
+      "). Widzisz ostatnie pobrane dane. Sprawdź merge-guard-ui.service w CT 103.";
+    $("offline").hidden = false;
   } finally {
     setTimeout(poll, REFRESH_MS);  // after the answer: requests never pile up
   }
@@ -250,8 +444,6 @@ $("filters").addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button) return;
   filter = button.dataset.filter;
-  for (const b of $("filters").querySelectorAll("button"))
-    b.setAttribute("aria-pressed", String(b === button));
   decisions();
 });
 setInterval(countdown, 1000);

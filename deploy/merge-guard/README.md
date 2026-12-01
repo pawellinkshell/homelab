@@ -102,6 +102,12 @@ zużycie limitu i ścieżkę `CLAUDE_CONFIG_DIR`. Nie wystawiaj portu poza dom.
 | `GET /` | strona (ciemny motyw, bez zewnętrznych bibliotek), odświeża dane co 3 s |
 | `GET /api/status` | JSON: `claude` (plan, stan, zużycie, reset, kolejka), `prs`, `decisions` (50 ostatnich), `snapshot`, `mode` |
 
+Na stronie od góry: tryb, konto (plan, oba okna z odliczaniem do resetu, kolejka), otwarte PR-y
+i dziennik z filtrem po stanie. Każdy PR to tor przez etapy w kolejności silnika; etapy
+równoległe (`CI` i `run_checks`, oba recenzenci) to dwa tory obok siebie, a tor zielenieje tam,
+gdzie etap przeszedł. Na górze są PR-y czekające na właściciela, potem te do poprawki. PR-y
+Renovate i szkice są zwinięte pod tabelą. Strona działa też na telefonie.
+
 Skąd są dane:
 
 | Część | Źródło | Jak świeża |

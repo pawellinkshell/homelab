@@ -44,7 +44,8 @@ def pr_row(title, facts, decision):
     unknown = {s.value: engine.unknown_streak(facts, s) for s in SHOWN}
     return {"pr": decision.pr, "title": title, "sha": decision.sha, "klasa": decision.klasa,
             "statuses": statuses, "unknown": {k: n for k, n in unknown.items() if n},
-            "rounds": decision.rounds, "action": decision.action.value,
+            "rounds": decision.rounds, "max_rounds": engine.MAX_ROUNDS + facts.extra_rounds,
+            "action": decision.action.value,
             "stages": [s.value for s in decision.stages], "reason": decision.reason,
             "until": iso(decision.until) if decision.until else None}
 

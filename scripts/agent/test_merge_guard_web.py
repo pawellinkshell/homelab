@@ -359,7 +359,7 @@ class Dispatcher(Base):
         self.assertEqual(first["statuses"], {
             "wejscie": "PASS", "ci": "nieznane_1", "run_checks": "w_toku",
             "recenzja_claude": "brak", "recenzja_codex": "brak", "ewaluacja": "nie_dotyczy"})
-        self.assertEqual((first["unknown"], first["rounds"]), ({"ci": 1}, 0))
+        self.assertEqual((first["unknown"], first["rounds"], first["max_rounds"]), ({"ci": 1}, 0, 5))
         self.assertEqual((second["pr"], second["title"], second["action"]),
                          (8, "eight", "NO_DECISION"))
         self.assertEqual((data["snapshot"]["available"], data["snapshot"]["stale"]), (True, False))
