@@ -39,8 +39,9 @@
    Once per head SHA, at most REVIEWS_PER_RUN starts per run; exit 6 (the SHA already has a run,
    e.g. the session's own) and exit 5 (run limit) count as handled; a failed start is retried after
    REVIEW_RETRY_MIN; exit 11 (the pre-merge eval of the head was started or runs, HOM-788) is
-   asked again after EVAL_RETRY_MIN, at most EVAL_RETRIES times per SHA, also after a CI-triggered
-   start (`eval-asked-<n>`); such an end is kept in `eval_done`, not `done`; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
+   asked again after EVAL_RETRY_MIN, at most EVAL_RETRIES times per SHA, the CI-triggered
+   start included (both keep the attempts in `eval-asked-<n>` and start under `start-lock-<n>`);
+   such an end is kept in `eval_done`, not `done`; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
    stay with the session (a merge-only fix needs no new review).
    Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
    (przebieg <run>)” (a `--no-wait` start whose caller never ran `--result`) gets
@@ -62,7 +63,9 @@ State: ~/.local/state/pr-powiadomienia/stan.json, log: log.jsonl next to it (no 
 `pr-powiadomienia okf-merge %O %A %B` is the git merge driver for `.ai/okf/*.md` and service `card.md`:
     git config merge.okf.driver "/usr/local/bin/pr-powiadomienia okf-merge %O %A %B"
 """
+import contextlib
 import datetime as dt
+import fcntl
 import shutil
 import tempfile
 import importlib.machinery
@@ -413,13 +416,59 @@ def reviewed_prs(path=None):
 
 
 def eval_asked(n, sha):
-    """When po_ci got exit 11 for this head (it runs beside the timer, so not in its state), or None."""
+    """(attempts, time of the last one) since the first exit 11 of this head, or None (HOM-788).
+
+    One file for both starters: the sweep and po_ci run beside each other, and a killed timer run
+    does not save its state. Written under start_lock."""
     try:
         with open(os.path.join(STATE_DIR, "eval-asked-%d" % n), encoding="utf-8") as f:
-            head, ts = f.read().split()
-            return float(ts) if head == sha else None
+            head, count, ts = f.read().split()
+            return (int(count), float(ts)) if head == sha else None
     except (OSError, ValueError):
         return None
+
+
+def mark_eval(n, sha, count, ts):
+    path = os.path.join(STATE_DIR, "eval-asked-%d" % n)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write("%s %d %f" % (sha, count, ts))
+    os.replace(path + ".tmp", path)
+
+
+@contextlib.contextmanager
+def start_lock(n):
+    """True when no other process starts the review of this PR now (held during the start)."""
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(os.path.join(STATE_DIR, "start-lock-%d" % n), "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
+def sync_eval(rec, n):
+    """Take attempts of the other starter (or of a killed run) into rec; True when there were any."""
+    count, ts = eval_asked(n, rec["sha"]) or (0, 0)
+    if count <= rec.get("eval", 0):
+        return False
+    rec.update(eval=count, eval_last=True, tried=ts)
+    return True
+
+
+def forget_closed(open_prs):
+    """Remove eval marks and start locks of PRs no longer open (HOM-788); a fresh one may be of a
+    PR newer than the list."""
+    open_numbers = {p["number"] for p in open_prs}
+    try:
+        for name in os.listdir(STATE_DIR):
+            m = re.match(r"(?:eval-asked|start-lock)-(\d+)$", name)
+            path = os.path.join(STATE_DIR, name)
+            if m and int(m.group(1)) not in open_numbers and time.time() - os.path.getmtime(path) > 86400:
+                os.remove(path)
+    except OSError:
+        pass
 
 
 def review_plan(state, open_prs, runs, reviewed, now):
@@ -440,10 +489,8 @@ def review_plan(state, open_prs, runs, reviewed, now):
         if rec.get("sha") != sha:
             rec.clear()
             rec.update(sha=sha, green=now)
-        asked = eval_asked(n, sha)
-        if asked and not rec.get("eval"):  # HOM-788: the CI-triggered start was the first attempt
-            rec.update(eval=1, eval_last=True, tried=asked)
-        if rec.get("done") or rec.get("eval_done"):
+        sync_eval(rec, n)  # HOM-788: the CI-triggered start may have been the first attempt
+        if rec.get("done") or rec.get("eval_done") or rec.get("eval", 0) > EVAL_RETRIES:
             continue
         if not rec.get("eval") and now - rec.get("green", now) < REVIEW_AFTER_MIN * 60:
             continue
@@ -507,6 +554,7 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None, deadline
     tried (HOM-728). Returns {pr: what happened} for the log."""
     start = start or start_review
     did, started = {}, 0
+    forget_closed(open_prs)
     plan = review_plan(state, open_prs, runs, reviewed_prs() if reviewed is None else reviewed, now)
     for p, issue in plan:
         if started >= REVIEWS_PER_RUN:
@@ -514,23 +562,30 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None, deadline
         if deadline is not None and clock() + START_TIMEOUT > deadline:
             did[str(p["number"])] = "deadline"
             break
-        rec = state["review"][str(p["number"])]
-        try:
-            ok, why = start(p, issue)
-        except (OSError, subprocess.SubprocessError) as e:
-            ok, why = False, type(e).__name__
-        asked_eval = why == "eval"
-        rec.pop("eval_last", None)
-        if asked_eval:  # HOM-788: ask again sooner
-            rec["eval_last"] = True
-        if not ok and (asked_eval or rec.get("eval")):  # every attempt since the first exit 11 counts
-            rec["eval"] = rec.get("eval", 0) + 1
-            if rec["eval"] > EVAL_RETRIES:
-                ok, why = True, "eval not finished, given up" + ("" if asked_eval else " (%s)" % why)
+        n = p["number"]
+        rec = state["review"][str(n)]
+        with start_lock(n) as free:
+            if not free or sync_eval(rec, n):  # HOM-788: the CI-triggered start asks or just asked
+                did[str(n)] = "eval asked" if free else "start in progress"
+                continue
+            try:
+                ok, why = start(p, issue)
+            except (OSError, subprocess.SubprocessError) as e:
+                ok, why = False, type(e).__name__
+            asked_eval = why == "eval"
+            # the eval delay runs from the answer: a start may take minutes
+            tried = clock() if asked_eval else now
+            rec.pop("eval_last", None)
+            if asked_eval:  # HOM-788: ask again sooner
+                rec["eval_last"] = True
+            if not ok and (asked_eval or rec.get("eval")):  # every attempt since the first exit 11 counts
+                rec.update(eval=rec.get("eval", 0) + 1, tried=tried)
+                mark_eval(n, rec["sha"], rec["eval"], tried)
+                if rec["eval"] > EVAL_RETRIES:
+                    ok, why = True, "eval not finished, given up" + ("" if asked_eval else " (%s)" % why)
         # a field of its own: a reverted timer (only `done`) takes the head up again
         eval_end = ok and why.startswith("eval ")
-        # the eval delay runs from the answer: a start may take minutes
-        rec.update(tried=clock() if asked_eval else now, done=ok and not eval_end, eval_done=eval_end)
+        rec.update(tried=tried, done=ok and not eval_end, eval_done=eval_end)
         did[str(p["number"])] = why
         # HOM-728: a timed-out start used START_TIMEOUT too; the cap keeps the sweep within
         # REVIEWS_PER_RUN * START_TIMEOUT, inside the unit's TimeoutStartSec
@@ -708,10 +763,9 @@ def po_ci(target, sleep=time.sleep, clock=time.time, view=None, runs_of=None, re
     sha = pr.get("headRefOid") or ""
     entry = {"po_ci": pr.get("number"), "sha": sha[:7]}
     os.makedirs(STATE_DIR, exist_ok=True)
-    for old in os.listdir(STATE_DIR):  # locks and eval marks of finished waits, older than a day
+    for old in os.listdir(STATE_DIR):  # locks of finished waits, older than a day
         old = os.path.join(STATE_DIR, old)
-        mine = old.endswith(".lock") and "po-ci-" in old or "/eval-asked-" in old
-        if mine and time.time() - os.path.getmtime(old) > 86400:
+        if old.endswith(".lock") and "po-ci-" in old and time.time() - os.path.getmtime(old) > 86400:
             os.remove(old)
     lock = os.path.join(STATE_DIR, "po-ci-%s-%s.lock" % (pr.get("number"), sha[:12]))
     try:
@@ -726,15 +780,17 @@ def po_ci(target, sleep=time.sleep, clock=time.time, view=None, runs_of=None, re
             what = po_ci_decision(pr, sha, runs_of(sha), reviewed())
             if what == "review":
                 m = HOM.search(pr.get("title", "")) or HOM.search(pr.get("body") or "")
-                try:
-                    ok, why = start(pr, m and m.group(0))
-                except (OSError, subprocess.SubprocessError) as e:
-                    ok, why = False, type(e).__name__
-                what = "review:" + why
-                if why == "eval":
-                    with open(os.path.join(STATE_DIR, "eval-asked-%d" % pr["number"]), "w",
-                              encoding="utf-8") as f:
-                        f.write("%s %f" % (sha, clock()))
+                with start_lock(pr["number"]) as free:
+                    if not free or eval_asked(pr["number"], sha):  # HOM-788: the sweep has the retries
+                        what = "stop:eval asked" if free else "stop:start in progress"
+                        break
+                    try:
+                        ok, why = start(pr, m and m.group(0))
+                    except (OSError, subprocess.SubprocessError) as e:
+                        ok, why = False, type(e).__name__
+                    what = "review:" + why
+                    if why == "eval":
+                        mark_eval(pr["number"], sha, 1, clock())
                 break
             if what != "wait":
                 break

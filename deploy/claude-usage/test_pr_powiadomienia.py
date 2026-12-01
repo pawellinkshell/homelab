@@ -614,15 +614,15 @@ class ReviewSweep(unittest.TestCase):
     def test_eval_end_is_not_done_for_a_reverted_timer(self):
         """HOM-788 (review cba0863d B4): a head left alone because of the eval has its own field;
         a timer without the eval logic (it reads only `done`) reviews it again."""
-        for answer in ((False, "eval"), (True, "eval refused (HOM-788)")):
+        for n, answer in ((42, (False, "eval")), (54, (True, "eval refused (HOM-788)"))):
             calls = []
             start = lambda p, issue: calls.append(1) or answer
-            prs, state = [pr(42)], {}
+            prs, state = [pr(n)], {}
             self.sweep(state, prs, self.GREEN, NOW, start)
             for i in range(12):
                 self.sweep(state, prs, self.GREEN, self.LATER + i * 3600, start)
             self.assertEqual(len(calls), 1 + (pp.EVAL_RETRIES if answer[1] == "eval" else 0))
-            self.assertFalse(state["review"]["42"].get("done"))
+            self.assertFalse(state["review"][str(n)].get("done"))
 
     def test_eval_asked_by_po_ci_is_due_after_ten_minutes(self):
         """HOM-788 (review cba0863d B5): exit 11 of the CI-triggered start counts as the first
@@ -750,6 +750,8 @@ class ReviewSweep(unittest.TestCase):
         (a mark deleted by age would reset the cap)."""
         for n in (52, 53):
             self.po_ci(n, lambda p, i: (False, "eval"))
+        self.sweep({}, [], self.GREEN, NOW, None)  # fresh: maybe a PR newer than the list
+        self.assertIn("eval-asked-53", os.listdir(pp.STATE_DIR))
         old = time.time() - 3 * 86400
         for name in os.listdir(pp.STATE_DIR):
             os.utime(os.path.join(pp.STATE_DIR, name), (old, old))

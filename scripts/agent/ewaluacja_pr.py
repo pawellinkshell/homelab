@@ -69,7 +69,9 @@ def reguly(gh):
             mod = _load(src)
         else:
             with tempfile.TemporaryDirectory(prefix="ewaluacja-") as tmp:
-                _call(["git", "fetch", "-q", "origin", "main"], timeout=60)
+                got = _call(["git", "fetch", "-q", "origin", "main"], timeout=60)
+                if got.returncode:  # origin/main may be stale: old rules are no rules
+                    raise Blad("git fetch origin main: %s" % got.stderr.strip()[:200])
                 arch = subprocess.run(["git", "-C", ROOT, "archive", "origin/main", *DIRS],
                                       capture_output=True, timeout=60)
                 if arch.returncode:
