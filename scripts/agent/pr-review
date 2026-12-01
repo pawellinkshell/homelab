@@ -404,14 +404,16 @@ def dowody_inputs(pr, mod, from_main):
                      ["-H", "Accept: application/vnd.github.diff", "repos/{owner}/{repo}/compare/%s...%s"]):
             if got:
                 args[-1] %= (got[0].strip(), pr["headRefOid"])
-            r = subprocess.run(api + args, capture_output=True, text=True, timeout=timeout)
+            # HOM-784: a byte outside UTF-8 is replaced, like in the CLI, not a lost diff.
+            r = subprocess.run(api + args, capture_output=True, text=True, timeout=timeout,
+                               encoding="utf-8", errors="replace")
             if r.returncode:
                 raise RuntimeError(r.stderr.strip()[:200])
             if not got and not re.fullmatch(r"[0-9a-f]{40}", r.stdout.strip()):
                 raise RuntimeError("no commit of main")
             got.append(r.stdout)
         out["diff"] = got[1]
-    except Exception as e:  # noqa: BLE001 - review B B3 (also UnicodeDecodeError): other rows stay
+    except Exception as e:  # noqa: BLE001 - review B B3: other rows stay
         print("pr-review: no PR diff for E rows: %s" % e, file=sys.stderr)
     try:
         if not from_main:
