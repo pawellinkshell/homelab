@@ -34,6 +34,17 @@ class GlowaTest(unittest.TestCase):
         self.assertEqual(glowa.header("PR: #12\n\nHead: %s" % SHA), (12, None))
         self.assertEqual(glowa.header("PR: #12\nHead: %s; rm -rf /\n" % SHA[:40]), (12, None))
 
+    def test_etap2(self):
+        """HOM-800: only a header line `S2: pass <Head>` (with K1-K3 for mode k) skips the checks."""
+        h = "PR: #12\nHead: %s\nBase: main\n" % SHA
+        self.assertTrue(glowa.etap2(h + "S2: pass %s run_checks\n\nbody" % SHA, SHA, False))
+        self.assertFalse(glowa.etap2(h + "S2: pass %s run_checks\n\nbody" % SHA, SHA, True))
+        self.assertTrue(glowa.etap2(h + "S2: pass %s run_checks K1-K3\n" % SHA, SHA, True))
+        self.assertFalse(glowa.etap2(h + "S2: pass %s run_checks\n" % ("b" * 40), SHA, False))
+        self.assertFalse(glowa.etap2(h + "\nS2: pass %s run_checks\n" % SHA, SHA, False))  # body
+        self.assertFalse(glowa.etap2(h + "S2: fail %s run_checks\n" % SHA, SHA, False))
+        self.assertFalse(glowa.etap2(h, SHA, False))
+
     def test_docs_only(self):
         self.assertTrue(glowa.docs_only(["docs/a.md", "docs/b/c.md"]))
         self.assertFalse(glowa.docs_only(["docs/a.md", "scripts/x"]))

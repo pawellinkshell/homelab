@@ -70,11 +70,21 @@ Cezar: the reviewer runs the checks right after checkout and stops with the `S2 
 run counts as a round (the model ran), but the next incremental review skips it for the last run
 with a full matrix.
 
+HOM-800 (stage 2 in one place, owner 2026-12-01): after the run limit and before any run, the
+head's stage-2 result of scripts/agent/etap2 (run_checks, K1–K3 for class B, model-prompt head
+contains origin/main, deploy plan; one saved result per SHA, computed once) decides. Failed →
+exit 8 like form findings: no run, no model cost, not a round, commit status „FAIL etap 2”.
+Passed → header line `S2: pass <sha> run_checks [K1-K3]`, and the Orca nodes `checks` and
+`kontrole` skip their checks (scripts/orca/glowa-pr etap2). No result (worker error or still
+running after ETAP2_WAIT) only warns: the workflow runs its own checks, as before.
+PR_REVIEW_ETAP2=none skips it, PR_REVIEW_ETAP2=<file> loads another module (tests).
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
 7 run interrupted by the usage limit (rerun `--result <run>` after Cezar resumes it),
-8 form findings (HOM-645): no run started, fix the PR body or commits first.
+8 form findings (HOM-645) or a failed stage 2 (HOM-800): no run started, fix the PR body,
+  commits or checks first.
 """
 import argparse
 import json
@@ -599,6 +609,36 @@ def form_check(number, issue_file):
               file=sys.stderr)
 
 
+ETAP2_FILE = os.path.join(ROOT, "scripts", "agent", "etap2")
+
+
+def stage2(number, pr):
+    """HOM-800: the stage-2 result of the head (computed once per SHA by scripts/agent/etap2).
+    Failed → exit 8 before any run; passed → the header line; no result → "" with a warning."""
+    src = os.environ.get("PR_REVIEW_ETAP2")
+    if src == "none":
+        return ""
+    try:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("etap2_mod", src or ETAP2_FILE)
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("etap2_mod", loader))
+        loader.exec_module(mod)
+        res = mod.wynik(number, pr["headRefOid"], pr.get("body") or "", mod.pr_files(number))
+    except Exception as e:  # noqa: BLE001 - no stage 2: the workflow runs its own checks
+        print("pr-review: no stage 2 result (%s); the workflow runs its checks itself" % e,
+              file=sys.stderr)
+        return ""
+    if not res.get("ok"):
+        found = res.get("findings") or ["(no findings recorded)"]
+        set_status(pr["headRefOid"], "failure", "FAIL etap 2: %s" % found[0][:100])
+        sys.stderr.write("".join("  %s\n" % x for x in found))
+        die(8, "PR #%d head %s fails stage 2 (scripts/agent/etap2 %d); no review run, no model. "
+               "Fix and push (a body-only fix: pr-utworz --edytuj %d), then review again."
+            % (number, pr["headRefOid"][:7], number, number))
+    return mod.naglowek(res)
+
+
 def start(number, issue_file, owner_approved=False):
     pr = gh_json("pr", "view", str(number), "--json",
                  "number,title,body,headRefName,headRefOid,isDraft,state,files")
@@ -614,6 +654,7 @@ def start(number, issue_file, owner_approved=False):
     split_hint(number, pr.get("files"))
     form_ok = WORKFLOW != SECOND_WORKFLOW and form_check(number, issue_file)
     runs = check_limits(number, pr["headRefOid"], owner_approved)
+    s2 = stage2(number, pr)  # HOM-800: after exit 5/6, before any run
     second = WORKFLOW == SECOND_WORKFLOW
     prev = None if second else last_full(runs)  # HOM-731: never a run stopped on S2
     header = incremental_header(prev) if prev else ""
@@ -621,6 +662,7 @@ def start(number, issue_file, owner_approved=False):
     krows = "" if second else decision_rows()  # HOM-681
     erows = "" if second else evidence_rows(pr, issue_text)
     erows += "F: pass\n" if form_ok else ""  # HOM-645: R8 takes the validator's result
+    erows += s2  # HOM-800: `S2: pass <sha> ...`, the workflow skips its checks
     # No previous head SHA → no trusted header → full review; the block would only mislead.
     incremental = incremental_section(prev, pr["headRefOid"]) if header else ""
     if second:
