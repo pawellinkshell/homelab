@@ -21,7 +21,10 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
 
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
 again from the PR body when the body changed since the result (`body_sha256`): fixing the body
-with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host).
+with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host): it
+lets a worker that already runs end, removes the saved result and `.err`, and answers only with
+its own run. When that run fails or is still going at the timeout there is no result (exit 2 or
+4), never the old one (HOM-814).
 
 The work runs in a detached worker (`--licz`), so a caller killed by its timeout (the PR timer
 gives `pr-review` 420 s, `run_checks` can take longer) leaves it running; the next call waits for
@@ -323,15 +326,34 @@ class Brak(Exception):
         self.timeout = timeout
 
 
+def forget(sha):
+    """Remove the saved result and error of a head. Only a missing file is fine: a result that
+    cannot be removed must not be served as the new one."""
+    for ext in ("json", "err"):
+        try:
+            os.unlink(path_of(sha, ext))
+        except FileNotFoundError:
+            pass
+
+
 def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
     """The stage-2 result of PR `number` at head `sha`: reused when saved, else computed by a
-    detached worker this call waits for. The plan is re-read when the body changed. Raises Brak."""
+    detached worker this call waits for. The plan is re-read when the body changed. With `nowy`
+    the answer comes from a run started by this call, never from a saved result. Raises Brak."""
     if not SHA_RE.match(sha or ""):
         raise Brak("bad head SHA %r" % sha)
-    res = None if nowy else read_result(sha)
+    wait = WAIT if wait is None else wait
+    deadline = time.time() + wait
+    if nowy:  # HOM-814: the waiting loop below reads any saved file, so it has to go first
+        while worker_pid(sha):  # an older run: it ends first, or it would answer this call
+            if time.time() > deadline:
+                raise Brak("an older worker still runs after %d s (worker pid %s)"
+                           % (wait, worker_pid(sha)), True)
+            time.sleep(POLL)
+        forget(sha)
+    res = read_result(sha)
     if res is None:
         p = None if worker_pid(sha) else spawn(number, sha)
-        deadline = time.time() + (WAIT if wait is None else wait)
         while True:
             res = read_result(sha)
             if res is not None:
@@ -345,7 +367,7 @@ def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
                     raise Brak("worker ended without a result")
             if time.time() > deadline:
                 raise Brak("still running after %d s (worker pid %s)"
-                           % (WAIT if wait is None else wait, p.pid if p else worker_pid(sha)), True)
+                           % (wait, p.pid if p else worker_pid(sha)), True)
             time.sleep(POLL)
     if body is not None and files is not None and res.get("body_sha256") != body_hash(body):
         res["plan_wdrozenia"] = plan(body, files, res.get("klasa"))

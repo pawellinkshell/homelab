@@ -186,6 +186,58 @@ class RecomputeTest(unittest.TestCase):
         self.assertIn("PASS", out.getvalue())
         self.assertNotIn("test_old.py", out.getvalue())
 
+    def test_failed_recompute_gives_no_result_not_the_saved_one(self):
+        def spawn(number, sha):
+            Path(et.path_of(sha, "err")).write_text("2026-12-01 git fetch failed")
+
+            class Worker:
+                pid = 1
+
+                def poll(self):
+                    return 2
+            return Worker()
+        et.spawn = spawn
+        with self.assertRaises(et.Brak) as c:
+            et.wynik(7, SHA, PLAN, STACK, nowy=True)
+        self.assertIn("git fetch failed", str(c.exception))
+        self.assertIsNone(et.read_result(SHA))
+
+    def older_worker(self, looks):
+        """An earlier run that holds the lock for `looks` looks and then saves its result."""
+        left = [looks]
+        lock = Path(et.path_of(SHA, "lock"))
+        lock.write_text("4242")
+        self.addCleanup(setattr, et, "alive", et.alive)
+
+        def alive(pid):
+            left[0] -= 1
+            if left[0] > 0:
+                return True
+            et.write_result(result(run_checks={"ok": False, "exit": 1,
+                                               "failed": "Failed: test_older_run.py"}))
+            lock.unlink()
+            return False
+        et.alive = alive
+
+    def test_recompute_lets_an_older_worker_end_and_runs_its_own(self):
+        self.older_worker(looks=3)
+        self.slow_spawn(result())
+        res = et.wynik(7, SHA, PLAN, STACK, nowy=True)
+        self.assertEqual((res["ok"], self.spawned), (True, [(7, SHA)]), res["findings"])
+
+    def test_recompute_timeout_behind_an_older_worker_is_exit_4(self):
+        self.older_worker(looks=10**9)
+        self.slow_spawn(result())
+        with self.assertRaises(et.Brak) as c:
+            et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=0)
+        self.assertTrue(c.exception.timeout)
+        self.assertEqual(self.spawned, [])
+
+    def test_without_the_flag_the_saved_result_still_answers(self):
+        self.slow_spawn(result())
+        res = et.wynik(7, SHA, PLAN, STACK)
+        self.assertEqual((res["ok"], self.spawned), (False, []))
+
 
 if __name__ == "__main__":
     unittest.main()
