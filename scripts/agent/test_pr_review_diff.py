@@ -81,8 +81,9 @@ class ReviewDiffChunksTest(unittest.TestCase):
         for prompt in PROMPTS:
             with self.subTest(prompt):
                 text = " ".join((ROOT / prompt).read_text().split())
-                self.assertIn("run that one call again once; when it still cannot be read, or not "
-                              "all of it, write the row `| S3 | FAIL | unread chunk +<N>: <reason> |`"
+                self.assertIn("A chunk past the byte count is empty, which is fine. When a chunk within "
+                              "the count returns an error or was cut, run that one call again once; "
+                              "when it still cannot be read, or not all of it, write the row `| S3 | FAIL | unread chunk +<N>: <reason> |`"
                               " and `VERDICT: fail`, then stop", text)
 
     def test_gate_allows_the_chunks_without_jev(self):
