@@ -154,6 +154,17 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual([r["run"] for r in b["items"]], ["aaaaaaaa", "bbbbbbbb", "cccccccc"])
         self.assertEqual(b["items"][1]["status"], "failed")  # the import's status wins over FAIL
 
+    def test_orca_runs_count_like_cezar_runs(self):
+        """HOM-809: execution.orca_run.* end events join the budget."""
+        orca = ev("execution.orca_run.failed", 1, run="0123abcd", workflow="homelab-pr",
+                  status="failed", koszt_usd=0.9, krok="review", pr=300)
+        review = ev("execution.orca_run.finished", 1, run="4567cdef", workflow="pr-review",
+                    status="done", koszt_usd=0.2, pr=300)
+        review["issue"] = None
+        b = mz.budget([self.end(1, "aaaaaaaa", 0.5, pr=300), orca, review], "HOM-1")
+        self.assertEqual((b["runs"], b["usd"]), (3, 1.6))
+        self.assertEqual([r["run"] for r in b["items"]], ["aaaaaaaa", "0123abcd", "4567cdef"])
+
     def test_budget_at_the_limit_is_not_over(self):
         # WF-06 (HOM-532): equal to the limit stays inside; USD is Cezar's costUsd, runs and sessions are counts
         at = {"runs": mz.BUDGET_RUNS, "usd": mz.BUDGET_USD, "sessions": mz.BUDGET_SESSIONS}
@@ -164,7 +175,7 @@ class BudgetTest(unittest.TestCase):
     def test_owner_answer_starts_a_new_budget(self):
         evs = [self.end(1, f"r{n:07d}", 1.0) for n in range(9)]
         self.assertEqual(mz.over_budget(mz.budget(evs, "HOM-1")),
-                         ["9 przebiegów Cezara > 8", "9.00 USD Cezara > 5.00"])
+                         ["9 przebiegów > 8", "9.00 USD przebiegów > 5.00"])
         evs.append(ev(mz.ANSWERED, 1, how="label"))
         evs.append(self.end(1, "zzzzzzzz", 1.0))
         b = mz.budget(evs, "HOM-1")
@@ -180,7 +191,7 @@ class BudgetTest(unittest.TestCase):
                          ["13 sesji > 12"])
         self.assertNotIn("budget", rules(r["HOM-10"]))  # 5 reviews, 0 cost: under the limit
         logged = dict((i, d) for t, i, d in mz.changes(list(r.values()), []))
-        self.assertIn("budget: 9 przebiegów Cezara > 8", logged["HOM-5"]["key"]["reasons"])
+        self.assertIn("budget: 9 przebiegów > 8", logged["HOM-5"]["key"]["reasons"])
 
     def test_report_is_a_valid_owner_ask_with_diff(self):
         evs = [ev("REVIEW_FAIL", 1, pr=300, run="r1aaaaaa", sha="a" * 40, cost_usd=0.5),

@@ -295,6 +295,87 @@ class CezarRuns(unittest.TestCase):
                 zh.cmd_cezar(a, [])
 
 
+class OrcaRuns(unittest.TestCase):
+    """HOM-809: Orca runs from the run registry (scripts/orca/rejestr.py) into the ledger."""
+    RUN = {"id": "3f2a9c1be4d07a55", "workflow": "pr-review", "title": "pr-review: PR #812",
+           "task": "Review PR. HOM-180 rules", "issue": "HOM-809", "pr": 812, "status": "failed",
+           "createdAt": "2026-12-01T10:00:00Z", "finishedAt": "2026-12-01T10:12:30Z",
+           "costUsd": 0.81234, "error": "check failed",
+           "steps": [{"id": "checks", "type": "check", "status": "done", "outputs": {}},
+                     {"id": "review", "type": "agent", "status": "failed",
+                      "outputs": {"runner": "claude", "model": "opus", "summary": "x"}}]}
+
+    def test_failed_run(self):
+        evs = zh.orca_run_events(self.RUN, {})
+        self.assertEqual([e["type"] for e in evs], ["execution.orca_run.started",
+                                                    "execution.orca_pr.linked",
+                                                    "execution.orca_run.failed"])
+        self.assertTrue(all(e["issue"] == "HOM-809" for e in evs), "issue from the run record")
+        end = evs[-1]["data"]
+        self.assertEqual((end["run"], end["koszt_usd"], end["min"], end["krok"], end["pr"],
+                          end["powod"], end["model"], end["silnik"]),
+                         ("3f2a9c1b", 0.8123, 12.5, "review", 812, "check failed", "opus", "orca"))
+        self.assertEqual(evs[0]["data"]["id"], "orca:3f2a9c1be4d07a55:started")
+        self.assertEqual(len({e["data"]["id"] for e in evs}), 3)
+
+    def test_issue_from_title_when_record_has_none(self):
+        run = {**self.RUN, "issue": None, "title": "HOM-77: fix"}
+        self.assertEqual(zh.orca_run_events(run, {})[0]["issue"], "HOM-77")
+        run = {**self.RUN, "issue": None}
+        self.assertIsNone(zh.orca_run_events(run, {})[0]["issue"], "HOM-180 in the task is not it")
+
+    def test_running_then_end_and_cancel(self):
+        run = {**self.RUN, "status": "running", "finishedAt": None, "pr": None}
+        evs = zh.orca_run_events(run, {})
+        self.assertEqual([e["type"] for e in evs], ["execution.orca_run.started"])
+        for status, t in (("waiting", None), ("done", "finished"), ("cancelled", "cancelled")):
+            out = zh.orca_run_events({**run, "status": status, "finishedAt": "2026-12-01T10:05:00Z"}, {})
+            self.assertEqual(out[-1]["type"], "execution.orca_run." + t if t else
+                             "execution.orca_run.started")
+
+    def test_cmd_orca_idempotent_and_registry_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            zd.PATH = os.path.join(tmp, "z.jsonl")
+            zh.orca_registry_runs = lambda: [self.RUN, {"bad": 1}]
+            a = type("A", (), {"dry_run": False})()
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(zh.cmd_orca(a, []), 0)
+                self.assertEqual(zh.cmd_orca(a, zd.read()[0]), 0)
+            self.assertEqual(len(zd.read()[0]), 3)
+
+            def broken():
+                raise zh.rejestr.RejestrError("down")
+            zh.orca_registry_runs = broken
+            with self.assertRaises(zh.Fail):
+                zh.cmd_orca(a, [])
+
+    def test_cykl_runs_every_import_despite_one_failure(self):
+        calls = []
+
+        def ok(name):
+            return lambda a, ev: calls.append(name) or 0
+
+        def bad(a, ev):
+            calls.append("orca")
+            raise zh.Fail("registry down")
+        saved = (zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_cezar, zh.cmd_orca, zh.nights_to_judge)
+        try:
+            zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_cezar = ok("wdrozenia"), ok("kopie"), ok("cezar")
+            zh.cmd_orca, zh.nights_to_judge = bad, lambda now: []
+            with contextlib.redirect_stderr(io.StringIO()):
+                rc = zh.cmd_cykl(type("A", (), {"dry_run": True})(), [])
+        finally:
+            zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_cezar, zh.cmd_orca, zh.nights_to_judge = saved
+        self.assertEqual(rc, 3)
+        self.assertEqual(calls, ["wdrozenia", "kopie", "cezar", "orca"])
+
+    def test_event_types_described(self):
+        for t in ("execution.orca_run.started", "execution.orca_run.finished",
+                  "execution.orca_run.failed", "execution.orca_run.cancelled",
+                  "execution.orca_pr.linked"):
+            self.assertIn(t, zd.TYPES)
+
+
 class KopiaZdarzenie(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
