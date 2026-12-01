@@ -283,6 +283,39 @@ class GateTest(unittest.TestCase):
         self.assertEqual(w.stan, e.NIECZYTELNE)
         self.assertIn("fetch", w.opis)
 
+    def test_a6_unloadable_rules_leave_other_prs_alone(self):
+        """A6 (review 23164258 B1): a PR that is certainly without model-prompt paths needs no
+        rules; one that has them, or whose files cannot be read, stays unreadable."""
+        self.env["PR_REVIEW_EWALUACJA"] = str(self.tmp)
+        self.write("files.json", [[{"filename": "docs/x.md"}]])
+        self.review(0)
+        self.assertEqual(self.starts(), ["pr-review"])
+
+    def test_a6_unloadable_rules_and_unreadable_files(self):
+        self.env["PR_REVIEW_EWALUACJA"] = str(self.tmp)
+        (self.tmp / "files.json").unlink()
+        self.assertIn("no scripts/agent/automerge", self.review(3).stderr)
+        self.write("files.json", [[{"filename": "docs/x.md"}]])
+        (self.tmp / "matrix.json").write_text("{}")
+        self.review(3)
+        self.assertEqual(self.starts(), [])
+
+    def test_a6_head_moved_with_unloadable_rules(self):
+        self.env["PR_REVIEW_EWALUACJA"] = str(self.tmp)
+        self.write("files.json", [[{"filename": "docs/x.md"}]])
+        self.write("moved", {"state": "OPEN", "headRefOid": "b" * 40})
+        self.assertIn("moved", self.review(3).stderr)
+
+    def test_a5_expected_head(self):
+        """A5 (review 23164258 B5): the caller's SHA is the one that is asked about: another head
+        ends with exit 12 before any eval or review starts."""
+        self.env["PR_REVIEW_GLOWICA"] = "b" * 40
+        self.assertIn("head", self.review(12).stderr)
+        self.assertEqual(self.starts(), [])
+        self.env["PR_REVIEW_GLOWICA"] = SHA
+        self.review(11)
+        self.assertEqual(self.starts(), ["agent-eval-rfc"])
+
 
 if __name__ == "__main__":
     unittest.main()

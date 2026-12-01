@@ -156,6 +156,24 @@ class OwnerInboxTest(unittest.TestCase):
         p.write_text(other.replace("kliknij „Merge pull request”", "kliknij przełącznik"))
         self.assertEqual(self.run_cli("check", str(p)), (0, "ok\n"))  # not a merge ask: not asked
 
+    def test_check_refuses_merge_ask_naming_another_pr(self):
+        """A7 (review 23164258 B3): every PR the ask names needs its own URL."""
+        p = Path(self.tmp.name, "draft.md")
+        for name in ("scal PR #6", "scal PR-a #6", "scal PR 6", "scal #6", "scal PR nr 6",
+                     "scal pawellinkshell/homelab#6",
+                     "scal [PR #6](https://github.com/pawellinkshell/homelab/pull/5)",
+                     "scal PR #5 i #6", "scal PR #5 i 6", "scal PR #5, 6"):
+            with self.subTest(name):
+                p.write_text(GOOD.replace("scal PR #5", name))
+                rc, out = self.run_cli("check", str(p))
+                self.assertEqual(rc, 1)
+                self.assertIn("#6", out)
+        both = GOOD.replace("scal PR #5", "scal PR #5 i PR #6").replace(
+            "/pull/5 ", "/pull/5 i https://github.com/pawellinkshell/homelab/pull/6 ")
+        for text in (GOOD, both):
+            p.write_text(text)
+            self.assertEqual(self.run_cli("check", str(p))[0], 0)
+
     def test_eval_problem_states(self):
         """A7: only „not needed” and „passed” let the ask through; an open PR only."""
         m = load()

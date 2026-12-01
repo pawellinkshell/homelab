@@ -770,6 +770,36 @@ class ReviewSweep(unittest.TestCase):
         self.sweep(state, prs, self.GREEN, self.LATER, start)
         self.assertEqual(len(calls), pp.REVIEWS_PER_RUN)
 
+    def test_start_names_the_scheduled_head(self):
+        """HOM-788 A5 (review 23164258 B5): pr-review gets the scheduled SHA; another head (exit
+        12) is no attempt of the old one."""
+        class R:
+            def __init__(self, rc, out="issue text long enough for the check"):
+                self.returncode, self.stdout, self.stderr = rc, out, ""
+        seen, old = [], pp.subprocess.run
+
+        def fake(cmd, **kw):
+            if pp.LINEAR in cmd:
+                return R(0)
+            seen.append(kw["env"])
+            return R(12, "")
+        try:
+            pp.subprocess.run = fake
+            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (False, "head moved"))
+        finally:
+            pp.subprocess.run = old
+        self.assertEqual(seen[0]["PR_REVIEW_GLOWICA"], "h" * 40)
+        self.assertIn("PATH", seen[0])
+
+    def test_head_moved_is_no_eval_attempt(self):
+        answers = iter([(False, "eval"), (False, "head moved")])
+        prs, state, t = [pr(55)], {}, self.LATER
+        self.sweep(state, prs, self.GREEN, NOW, None)
+        self.sweep(state, prs, self.GREEN, t, lambda p, i: next(answers))
+        self.sweep(state, prs, self.GREEN, t + 600, lambda p, i: next(answers))
+        self.assertEqual(state["review"]["55"]["eval"], 1)
+        self.assertEqual(pp.eval_asked(55, "h" * 40)[0], 1)
+
     def test_exit_8_of_the_eval_is_named(self):
         """HOM-788 A5: exit 8 tells form findings and a refused eval apart."""
         class R:
