@@ -7,7 +7,7 @@ docs: [deploy/merge-guard/README.md]
 generated: {by: claude-code/homelab, at: 2026-12-01T18:41:12Z}
 stale_after: "2027-03-01"
 ---
-# merge-guard (HOM-811)
+# merge-guard (HOM-811, HOM-816)
 
 Related: [pr-review](pr-review.md) (the live system, unchanged and still deciding about PRs), [ai-capacity](ai-capacity.md).
 
