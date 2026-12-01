@@ -141,6 +141,80 @@ class LocalTest(Base):
         self.assertIn("VERDICT: pass", "".join(c.args[0] for c in out.write.call_args_list))
 
 
+LONG = "PR: #7\nHead: %s\n| R1 | PASS |\n" % ("a" * 40) + "| Bx | PASS | %s |\n" % ("y" * 60) * 400 \
+    + "VERDICT: pass\n"
+LONG_RUN = dict(RUN, steps=[{"id": "review-opus", "outputs": {
+    "runner": "claude", "summary": LONG.rstrip("\n")[-rejestr.OUTPUT_LIMIT:]}}])
+
+
+def keep(d, run_id, name, text):
+    kept = os.path.join(d, run_id + ".files")
+    os.makedirs(kept, exist_ok=True)
+    with open(os.path.join(kept, name), "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+class ReviewTextTest(Base):
+    """HOM-807: the full review report instead of the run record cut to 20000 characters."""
+
+    def test_limit_matches_engine(self):
+        with open(os.path.join(HERE, "silnik.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("OUTPUT_LIMIT = %d" % rejestr.OUTPUT_LIMIT, src)
+        for name in rejestr.REVIEW_FILES.values():
+            self.assertIn('"%s"' % name, src)
+
+    def test_a1_full_file_local(self):
+        self.assertGreater(len(LONG), rejestr.OUTPUT_LIMIT)
+        write(self.dir, LONG_RUN)
+        keep(self.dir, RUN["id"], "orca-review.md", LONG)
+        text = rejestr.review_text(LONG_RUN)
+        self.assertEqual(text, LONG)
+        self.assertTrue(text.startswith("PR: #7\nHead: "))
+        self.assertIn("| R1 | PASS |", text)
+
+    def test_a1_second_review_reads_its_own_file(self):
+        run_b = dict(LONG_RUN, workflow="pr-review-b")
+        write(self.dir, run_b)
+        keep(self.dir, RUN["id"], "orca-review.md", "PR: #7\nVERDICT: fail\n")
+        keep(self.dir, RUN["id"], "orca-review-b.md", LONG)
+        self.assertEqual(rejestr.review_text(run_b), LONG)
+
+    def test_a3_no_file_marks_cut_text(self):
+        write(self.dir, LONG_RUN)
+        text = rejestr.review_text(LONG_RUN)
+        self.assertTrue(text.startswith("> **Raport obcięty:**"))
+        self.assertIn("orca-review.md", text.split("\n")[0])
+        self.assertTrue(text.endswith(LONG_RUN["steps"][0]["outputs"]["summary"]))
+        self.assertEqual(text.rstrip().splitlines()[-1], "VERDICT: pass")   # verdict line stays last
+
+    def test_a3_short_text_without_file_is_unchanged(self):
+        write(self.dir, RUN)
+        self.assertEqual(rejestr.review_text(RUN), "PR: #7\nVERDICT: pass")
+
+    def test_a3_file_without_marker_or_link_is_not_used(self):
+        write(self.dir, LONG_RUN)
+        keep(self.dir, RUN["id"], "orca-review.md", "half a report")
+        self.assertTrue(rejestr.review_text(LONG_RUN).startswith("> **Raport obcięty:**"))
+        os.remove(os.path.join(self.dir, RUN["id"] + ".files", "orca-review.md"))
+        target = os.path.join(self.tmp.name, "elsewhere.md")
+        with open(target, "w") as f:
+            f.write(LONG)
+        os.symlink(target, os.path.join(self.dir, RUN["id"] + ".files", "orca-review.md"))
+        self.assertTrue(rejestr.review_text(LONG_RUN).startswith("> **Raport obcięty:**"))
+
+    def test_other_workflows_keep_last_marked(self):
+        run = dict(RUN, workflow="higiena")
+        write(self.dir, run)
+        keep(self.dir, RUN["id"], "orca-review.md", "PR: #1\nVERDICT: fail\n")
+        self.assertTrue(rejestr.review_text(run).endswith("VERDICT: pass"))
+
+    def test_review_file_refuses_other_names(self):
+        write(self.dir, RUN)
+        with self.assertRaises(rejestr.RejestrError):
+            rejestr.review_file(RUN["id"], "../abc123def456.json")
+
+
 class FakeServer(http.server.BaseHTTPRequestHandler):
     seen = []
     slow = None    # HOM-728: dict = a run this slow POST starts; {} = it starts none
@@ -162,6 +236,8 @@ class FakeServer(http.server.BaseHTTPRequestHandler):
             self._send(200, FakeServer.started + [RUN])
         elif self.path == "/orca/api/v1/runs/abc123def456":
             self._send(200, RUN)
+        elif self.path == "/orca/api/v1/runs/abc123def456/files/orca-review.md":
+            self._send(200, {"name": "orca-review.md", "text": LONG})
         else:
             self._send(404, {"error": "no run"})
 
@@ -251,6 +327,18 @@ class HttpTest(Base):
         for bad in ("d" * 7, None):
             with self.assertRaises(rejestr.RejestrError):
                 rejestr.start_eval(7, bad, src=self.src)
+
+    def test_a2_full_file_over_http(self):  # HOM-807: CT 103 reads the kept file over HTTP
+        self.assertEqual(rejestr.review_text(LONG_RUN, src=self.src), LONG)
+        self.assertIn(("GET", "/orca/api/v1/runs/abc123def456/files/orca-review.md",
+                       "Basic " + base64.b64encode(b"agent:pw").decode()), FakeServer.seen)
+
+    def test_a3_http_404_marks_cut_text(self):
+        run_b = dict(LONG_RUN, workflow="pr-review-b")   # the fake server has no orca-review-b.md
+        text = rejestr.review_text(run_b, src=self.src)
+        self.assertTrue(text.startswith("> **Raport obcięty:** pełnego pliku `orca-review-b.md`"))
+        self.assertIn("HTTP 404", text.split("\n")[0])
+        self.assertEqual(text.rstrip().splitlines()[-1], "VERDICT: pass")
 
     def test_unreachable(self):
         with self.assertRaises(rejestr.RejestrError):
