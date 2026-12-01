@@ -24,6 +24,9 @@ def load():
 
 
 et = load()
+# Tests with a second thread need Linux files and flock: Windows refuses to remove a file another
+# thread reads. etap2 runs only in CT 103/104.
+THREADS = unittest.skipIf(et.fcntl is None, "needs Linux files and flock (run in CT 103/104)")
 STACK = [{"filename": "deploy/homepage/compose.yaml", "status": "modified"}]
 PLAN = ("Closes HOM-1\n\n## Zmiany\n- x\n\nWdrożenie: `ssh pve-op app-deploy homepage`, potem smoke "
         "i curl 200; wycofanie: app-deploy wycofuje sam po czerwonym smoke\n")
@@ -293,9 +296,11 @@ class RecomputeTest(unittest.TestCase):
 
         def let_it_write():
             release.set()
-            other.join(0.5)  # it either ends now, or it waits for the running worker
+            if threading.current_thread() is not other:  # a slow one may start a run itself
+                other.join(0.5)  # it either ends now, or it waits for the running worker
         return let_it_write, other, answer
 
+    @THREADS
     def test_refresh_during_a_recompute_cannot_bring_back_the_saved_fail(self):
         """A1 (review B5): another caller's plan re-read must not answer the recompute."""
         let_it_write, other, answer = self.plan_refresher()
@@ -306,6 +311,7 @@ class RecomputeTest(unittest.TestCase):
         self.assertTrue(answer["res"]["run_checks"]["ok"], answer)
         self.assertTrue(et.read_result(SHA)["run_checks"]["ok"])
 
+    @THREADS
     def test_refresh_during_a_failed_recompute_leaves_no_result(self):
         """Review B3: a removed verdict is not saved again, also when the new run fails."""
         et.write_result(result())  # a saved PASS: pr-review would skip its checks on it
@@ -459,6 +465,7 @@ class InterleavingTest(unittest.TestCase):
         got["a"] = self.call(True)
         self.assertEqual(got, {"a": "first", "b": "second"})
 
+    @THREADS
     def test_recompute_started_while_another_runs_gives_each_its_own_result(self):
         got = {}
         other = threading.Thread(target=lambda: got.update(b=self.call(True)), daemon=True)
