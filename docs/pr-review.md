@@ -103,7 +103,14 @@ Decyzja właściciela z 2026-12-01: sprawdzenia deterministyczne idą raz na com
 - **sukces**: nagłówek zadania dostaje linię `S2: pass <sha> run_checks [K1-K3]`, a węzły Orca `checks` (`pr-review`) i `kontrole` (`pr-review-b`) nie uruchamiają sprawdzeń drugi raz (`scripts/orca/glowa-pr etap2`).
 - **brak wyniku** (błąd albo dłużej niż 30 min): tylko ostrzeżenie; workflow sprawdza sam, jak przed HOM-800.
 
-Sprawdzenia liczy osobny proces w tle, więc przerwany `pr-review` (timer PR daje mu 420 s) go nie zabija; kolejne wywołanie czeka na wynik. `etap2 <PR> --nowy` liczy od nowa (np. po awarii hosta): czeka, aż skończy się proces, który już liczy, usuwa zapisany wynik i odpowiada tylko własnym przebiegiem. Gdy ten przebieg niczego nie opublikuje (padnie wcześniej albo nie zdąży), wyniku nie ma (kod 2 albo 4); starego nie dostaniesz (HOM-814). Drugie wywołanie, które w tym czasie dopisuje plan wdrożenia z nowego opisu PR, nie przywróci usuniętego wyniku: dopisuje tylko do tego, który jest zapisany w danej chwili, a bez niego czeka na nowy. Jedyny moment publikacji to podmiana wspólnego pliku `<sha>.json`: od niej każdy czytający widzi ten sam werdykt, także gdy proces zaraz potem padnie; wcześniej nie ma go nikt. Potem przebieg zapisuje prywatną kopię `<sha>.<przebieg>.json`, więc późniejsze `--nowy` nie odbierze wyniku wywołaniu, które ten przebieg uruchomiło. Kopie porzucone przez przerwane wywołanie sprząta po godzinie dowolne następne wywołanie etapu 2. Cezar (zapasowy silnik) dalej uruchamia sprawdzenia w prompcie.
+Sprawdzenia liczą dwa procesy w tle: nadzorca i uruchomiony przez niego worker, więc przerwany `pr-review` (timer PR daje mu 420 s) ich nie zabija; kolejne wywołanie czeka na wynik. Kto co zapisuje (HOM-814):
+
+- **worker** pisze tylko prywatny plik swojego przebiegu `<sha>.<pid wywołującego>-<uuid>.json` (plik tymczasowy, `fsync`, podmiana), jako ostatnią czynność;
+- **nadzorca** publikuje ten wynik do wspólnego `<sha>.json` dopiero, gdy worker zakończył się kodem 0. Nieudany lub zabity worker albo nieudana publikacja nie publikują nic: prywatny plik znika, a powód trafia do `<sha>.err`;
+- **wywołanie, które uruchomiło przebieg**, odpowiada tylko opublikowanym wynikiem tego przebiegu: z `<sha>.json`, dopóki wskazuje ten przebieg, a gdy zastąpił go późniejszy, ze swojego prywatnego pliku po kodzie 0 nadzorcy; inaczej nie ma wyniku. Wywołanie, które dołączyło do cudzego przebiegu, czyta wspólny plik;
+- wywołanie usuwa tylko prywatne pliki swojego przebiegu. Pliki procesów, które już nie istnieją, sprząta następne wywołanie, gdy żaden przebieg dla tego SHA nie działa.
+
+`etap2 <PR> --nowy` liczy od nowa (np. po awarii hosta): czeka, aż skończy się przebieg, który już trwa, usuwa zapisany wynik i odpowiada tylko własnym przebiegiem. Gdy ten przebieg niczego nie opublikuje, wyniku nie ma (kod 2 albo 4); starego nie dostaniesz. Publikacja, usunięcie i start przebiegu idą pod blokadą `<sha>.guard`; plan wdrożenia z nowego opisu PR trafia tylko do wyniku opublikowanego w tej chwili. Cezar (zapasowy silnik) dalej uruchamia sprawdzenia w prompcie.
 
 ## Przebieg przerwany limitem użycia (HOM-153)
 
