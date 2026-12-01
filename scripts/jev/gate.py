@@ -132,11 +132,12 @@ def _dequote(s):
     return s.replace("'", "").replace('"', "").replace("\\", "")
 
 
-def _with_profile_cwd(text, cwd):
+def _with_profile_cwd(text, cwd, command=False):
     """HOM-798: a relative path read from inside an Orca Claude profile (cwd under claude-profiles)
-    is checked together with that cwd, so `..` out of the open projects/ directory is caught."""
+    is checked together with that cwd, so `..` out of the open projects/ directory is caught.
+    A Bash command always gets the cwd (`/usr/bin/cat ../.c*`); a tool path only when relative."""
     if isinstance(cwd, str) and "claude-profiles" in cwd and isinstance(text, str) and \
-            not text.startswith(("/", "~")):
+            (command or not text.startswith(("/", "~"))):
         return cwd + " " + text
     return text
 
@@ -546,7 +547,7 @@ def _git_config_write(w):
 def hard_rule(cmd, cwd=None, _depth=0):
     """Return a reason string when a hard rule blocks the command, else None. Scripts run by
     `sh -c` / `eval` are checked too (HOM-762), up to three levels deep."""
-    why = _secret_path(_with_profile_cwd(_mask_repo_claude(strip_data_heredocs(cmd), cwd), cwd))
+    why = _secret_path(_with_profile_cwd(_mask_repo_claude(strip_data_heredocs(cmd), cwd), cwd, command=True))
     if why:
         return f"touches {why}"
     segs, _ = split_shell(cmd)
