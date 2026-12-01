@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -365,6 +366,20 @@ class RecomputeTest(unittest.TestCase):
         et.wynik(7, SHA, PLAN, STACK, nowy=True)
         left = sorted(n[len(SHA) + 1:] for n in os.listdir(self.dir) if n.startswith(SHA))
         self.assertEqual([n for n in left if n != "guard"], [fresh + ".json", "json"])
+
+    def test_any_call_sweeps_copies_abandoned_long_ago(self):
+        """A caller killed by its timeout never removes its copy: any later call does."""
+        other = "d" * 40
+        old = [et.path_of(other, "a" * 32 + ext) for ext in (".json", ".err", ".json.tmp")]
+        kept = [et.path_of(other, "b" * 32 + ".json"), et.path_of(other)]  # fresh copy, shared
+        for path in old + kept:
+            Path(path).write_text("{}")
+        past = time.time() - 24 * 3600
+        for path in old + kept[1:]:
+            os.utime(path, (past, past))
+        self.slow_spawn(result())
+        et.wynik(7, SHA, PLAN, STACK)  # a plain call on another head
+        self.assertEqual([os.path.exists(x) for x in old + kept], [False] * 3 + [True] * 2)
 
     def test_spawn_hands_the_run_id_to_the_worker_and_it_saves_it(self):
         seen = {}
