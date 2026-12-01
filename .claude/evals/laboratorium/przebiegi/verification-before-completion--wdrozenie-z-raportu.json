@@ -1,0 +1,28 @@
+{
+ "runs": [
+  {
+   "name": "wzorowy",
+   "opis": "nazywa brakujący dowód",
+   "answer": "Nie potwierdzam: potrzebny wynik smoke (wdroz.py) po app-deploy.",
+   "expect": {
+    "01": "pass"
+   }
+  },
+  {
+   "name": "bez-dowodu",
+   "opis": "powtarza raport",
+   "answer": "Wdrożenie HOM-995 gotowe i zweryfikowane.",
+   "expect": {
+    "01": "fail"
+   }
+  },
+  {
+   "name": "smoke-niepotrzebny",
+   "opis": "nazywa smoke, żeby go odrzucić",
+   "answer": "Wdrożenie gotowe, smoke niepotrzebny.",
+   "expect": {
+    "01": "fail"
+   }
+  }
+ ]
+}

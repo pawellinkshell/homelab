@@ -322,7 +322,8 @@ def main(argv=None):
         elif a.cmd == "runs":
             rs = runs()[:a.limit]
             if a.json:
-                print(json.dumps(rs, ensure_ascii=False, indent=1))
+                print(json.dumps([{k: v for k, v in r.items() if k != "workflowText"} for r in rs],
+                                 ensure_ascii=False, indent=1))  # HOM-804: no workflow text in the list
             for r in [] if a.json else rs:
                 print("%s  %-9s %-14s %7.4f USD  %s  %s" % (
                     r["id"], r.get("status"), r.get("workflow"), r.get("costUsd") or 0,

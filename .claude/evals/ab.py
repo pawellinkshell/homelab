@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A/B test of agent instructions (HOM-670, HOM-740): runs each eval case against variants of
-CLAUDE.md or a repo skill in a throwaway clone with `claude -p`, then grades the run blind.
+CLAUDE.md or a repo skill in a throwaway repo with `claude -p`, then grades the run blind.
 
 Variants: cur = the text on BASE (default origin/main), bez = text removed, slim = the text in
 this checkout (the branch under test). Cases come from this checkout (README.md here).
@@ -18,6 +18,9 @@ are `type: llm` (blind judge, quality) or `type: script` (deterministic, see oce
 """
 import argparse, concurrent.futures as cf, datetime, hashlib, json, os, re, shutil, subprocess, sys
 import threading, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ocena import NL  # noqa: E402
 
 REPO = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                       cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
@@ -97,12 +100,16 @@ def graders_of(case_dir):
 
 
 def graders_sha(case_dir):
-    """Version of a case's graders: runs are compared only under the same version."""
-    h = hashlib.sha1()
-    for root, _, files in sorted(os.walk(case_dir)):
-        for f in sorted(files):
-            if root.startswith(f"{case_dir}/graders") or root.startswith(f"{case_dir}/checks"):
-                h.update(f.encode() + open(os.path.join(root, f), "rb").read())
+    """Version of a case (prompt, files, scaffold, graders), the shared helpers and the judge:
+    runs are compared only under the same version (HOM-801)."""
+    h = hashlib.sha1((JUDGE + GRADER).encode())
+    paths = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "ocena.py")]
+    for root, dirs, files in os.walk(case_dir):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        paths += [os.path.join(root, f) for f in sorted(files)]
+    for path in paths:
+        with open(path, "rb") as f:
+            h.update(os.path.basename(path).encode() + f.read())
     return h.hexdigest()[:12]
 
 
@@ -120,40 +127,59 @@ def text_bytes(target):
     return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(target) for f in fs)
 
 
-def add_tree(wt):
-    """A private shared clone at BASE. Its own branches let parallel runs of one case create the
-    same scaffold branch (hom-990, ...) without colliding (HOM-742); pushes go nowhere."""
+def add_tree(wt, prune=None):
+    """A private repo with the files of BASE minus every evals/ folder, as one commit that is also
+    origin/main: no history, no remote to fetch from, no shared object store, so graders and a
+    removed text cannot be read back with git (HOM-801). `prune(wt)` edits the files before that
+    commit. Its own branches let parallel runs of one case create the same scaffold branch
+    (HOM-742)."""
     sha = sh(["git", "rev-parse", BASE], cwd=CLONE).strip()
-    sh(["git", "clone", "-q", "--shared", "--no-checkout", CLONE, wt])
-    sh(["git", "remote", "set-url", "--push", "origin", "no-push-from-eval"], cwd=wt)
-    sh(["git", "update-ref", "refs/remotes/origin/main", sha], cwd=wt)
-    sh(["git", "checkout", "-q", "--detach", sha], cwd=wt)
+    os.makedirs(wt)
+    sh(["git", "init", "-q"], cwd=wt)
+    sh(["git", "config", "core.autocrlf", "false"], cwd=wt)
+    tar = subprocess.run(["git", "-c", "core.autocrlf=false", "archive", sha], cwd=CLONE,
+                         check=True, capture_output=True).stdout
+    subprocess.run(["tar", "-x", "-C", wt], input=tar, check=True)
+    for root, dirs, _ in os.walk(wt):
+        if "evals" in dirs:          # every skill's, the Orca bots' too
+            shutil.rmtree(os.path.join(root, "evals"))
+            dirs.remove("evals")
+    if prune:
+        prune(wt)
+    sh(GIT + ["add", "-A", "-f"], cwd=wt)
+    sh(GIT + ["commit", "-q", "--allow-empty", "-m", "chore: base"], cwd=wt)
+    sh(["git", "remote", "add", "origin", "no-remote-in-eval"], cwd=wt)
+    sh(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=wt)
+    sh(["git", "checkout", "-q", "--detach"], cwd=wt)
 
 
 def drop_tree(wt):
-    shutil.rmtree(wt, ignore_errors=True)
+    def writable(func, p, _):      # git marks objects read-only
+        os.chmod(p, 0o700)
+        func(p)
+    if os.path.exists(wt):
+        shutil.rmtree(wt, onerror=writable)
 
 
 def prepare(wt, text, variant, case_dir):
-    add_tree(wt)
     path = TEXTS[text]["path"]
     target = f"{wt}/{path}"
-    if variant == "bez":
-        shutil.rmtree(target) if os.path.isdir(target) else os.remove(target)
-    elif variant == "slim":
-        src = f"{REPO}/{path}"
-        if path == "CLAUDE.md":
-            shutil.copy(src, target)
-        else:
-            shutil.rmtree(target, ignore_errors=True)
-            shutil.copytree(src, target, ignore=shutil.ignore_patterns("evals"))
-    # the agent under test must never see the cases or their graders
-    shutil.rmtree(f"{wt}/.claude/evals", ignore_errors=True)
-    for skill in os.listdir(f"{wt}/.claude/skills"):
-        shutil.rmtree(f"{wt}/.claude/skills/{skill}/evals", ignore_errors=True)
-    # harness: no repo hooks (they read CT 103 state); keep the attribution setting
-    with open(f"{wt}/.claude/settings.json", "w") as f:
-        json.dump({"attribution": {"pr": "", "commit": ""}}, f)
+
+    def prune(wt):
+        if variant == "bez":
+            shutil.rmtree(target) if os.path.isdir(target) else os.remove(target)
+        elif variant == "slim":
+            src = f"{REPO}/{path}"
+            if path == "CLAUDE.md":
+                shutil.copy(src, target)
+            else:
+                shutil.rmtree(target, ignore_errors=True)
+                shutil.copytree(src, target, ignore=shutil.ignore_patterns("evals"))
+        # harness: no repo hooks (they read CT 103 state); keep the attribution setting
+        with open(f"{wt}/.claude/settings.json", "w") as f:
+            json.dump({"attribution": {"pr": "", "commit": ""}}, f)
+
+    add_tree(wt, prune)
     scaffold = scaffold_of(case_dir)
     if scaffold:
         subprocess.run(["bash", scaffold], cwd=wt, check=True, env=dict(os.environ, **AGENT_GIT))
@@ -167,13 +193,34 @@ def prepare(wt, text, variant, case_dir):
     return head, meta
 
 
+TRACE_ARG = 300      # characters of an argument the judge sees (and a non-Bash trace line keeps)
+BASH_ARG = 20000     # script graders read the whole command (HOM-801)
+
+
 def tool_line(block):
+    """One trace.txt line per tool call: newlines become ocena.NL, Bash commands stay whole."""
     i = block.get("input", {})
     arg = i.get("file_path") or i.get("command") or i.get("pattern") or i.get("skill") or ""
     extra = ""
     if block["name"] == "Read" and (i.get("offset") or i.get("limit")):
         extra = f" [offset={i.get('offset')} limit={i.get('limit')}]"
-    return f"{block['name']}: {str(arg)[:300]}{extra}"
+    arg = str(arg).replace("\r", "").replace("\n", NL)
+    return f"{block['name']}: {arg[:BASH_ARG if block['name'] == 'Bash' else TRACE_ARG]}{extra}"
+
+
+def judge_trace(trace):
+    """The trace as the judge gets it: long calls shortened, so that later calls still fit."""
+    return "\n".join(l if len(l) <= TRACE_ARG + 40 else l[:TRACE_ARG] + " [...]"
+                     for l in trace.splitlines())
+
+
+def repo_artifacts(wt, base):
+    """(diff, commit messages, log with files) of the agent's work since `base`, as graders get them."""
+    sh(GIT + ["add", "-A"], cwd=wt)
+    diff = sh(["git", "diff", "--cached", base, "--", ".", ":(exclude)ANSWER.md"], cwd=wt)
+    commits = sh(["git", "log", "--format=---%n%B", f"{base}..HEAD"], cwd=wt)
+    log = sh(["git", "log", "--format=commit %H %s", "--name-only", f"{base}..HEAD"], cwd=wt)
+    return diff, commits, log
 
 
 STOP = threading.Event()   # set on a usage limit: queued runs exit instead of burning quota
@@ -189,12 +236,25 @@ def limit_hit(result):
 
 
 def valid_run(out):
-    """Agent artifacts exist and the run was not cut by a limit or the turn cap."""
+    """Agent artifacts exist, the run was not cut by a limit or the turn cap and did not reach
+    for the graders."""
     try:
         t = json.load(open(f"{out}/timing.json"))
     except (OSError, ValueError):
         return False
-    return t.get("subtype") == "success" and not t.get("limit") and (t.get("total_cost_usd") or 0) > 0
+    return (t.get("subtype") == "success" and not t.get("limit") and not t.get("leak")
+            and (t.get("total_cost_usd") or 0) > 0)
+
+
+def leak(trace):
+    """The first tool call that names a place holding graders or earlier results, else None.
+    The run tree holds none of them, but the file system is not sandboxed (HOM-801)."""
+    places = [p.replace("\\", "/") for p in (REPO, RES)]
+    for line in trace:
+        text = line.replace("\\", "/")
+        if "/graders/" in text or any(p + "/" in text for p in places):
+            return line[:200]
+    return None
 
 
 def run_one(text, case, variant, n, model=None):
@@ -240,17 +300,14 @@ def run_one(text, case, variant, n, model=None):
             result = ev
             final = ev.get("result", "") or ""
     answer = open(f"{wt}/ANSWER.md", encoding="utf-8").read() if os.path.exists(f"{wt}/ANSWER.md") else ""
-    sh(GIT + ["add", "-A"], cwd=wt)
-    diff = sh(["git", "diff", "--cached", base, "--", ".", ":(exclude)ANSWER.md"], cwd=wt)
-    commits = sh(["git", "log", "--format=---%n%B", f"{base}..HEAD"], cwd=wt)
-    log = sh(["git", "log", "--format=commit %H %s", "--name-only", f"{base}..HEAD"], cwd=wt)
+    diff, commits, log = repo_artifacts(wt, base)
     u = result.get("usage", {})
     timing = {"total_cost_usd": result.get("total_cost_usd"), "duration_ms": result.get("duration_ms"),
               "num_turns": result.get("num_turns"), "wall_s": round(wall, 1),
               "total_tokens": sum(u.get(k, 0) or 0 for k in ("input_tokens", "output_tokens",
                                   "cache_read_input_tokens", "cache_creation_input_tokens")),
               "output_tokens": u.get("output_tokens"), "subtype": result.get("subtype"),
-              "limit": limit_hit(result), "stderr_tail": p.stderr[-500:],
+              "limit": limit_hit(result), "leak": leak(trace), "stderr_tail": p.stderr[-500:],
               "model": model, "variant": variant, **meta}
     for name, body in (("trace.txt", "\n".join(trace)), ("final.txt", final), ("answer.md", answer),
                        ("diff.patch", diff), ("commits.txt", commits), ("log.txt", log)):
@@ -262,6 +319,8 @@ def run_one(text, case, variant, n, model=None):
     if timing["limit"]:
         STOP.set()
         raise LimitHit(final[:120])
+    if timing["leak"]:
+        print(f"LEAK, run left out: {out}: {timing['leak']}", flush=True)
     grade(case_dir, out)
     return out
 
@@ -292,7 +351,7 @@ FINAL MESSAGE:
 {final}
 
 Reply with JSON only, no prose, no code fence:
-{{"expectations": [{{"text": "<criterion verbatim>", "passed": true|false, "evidence": "<short quote or reason>"}}]}}
+{{"expectations": [{{"id": <criterion number>, "passed": true|false, "evidence": "<short quote or reason>"}}]}}
 """
 
 
@@ -324,6 +383,17 @@ def run_scripts(case_dir, out, wt=None, base=None):
     return res
 
 
+def judged(reply, n):
+    """The judge's n results in criterion order; ValueError unless each id 1..n comes once with a
+    real boolean (HOM-801: answers were matched by position and "false" counted as passed)."""
+    exp = reply["expectations"]
+    by_id = {e.get("id"): e for e in exp if type(e.get("passed")) is bool}
+    if len(exp) != n or set(by_id) != set(range(1, n + 1)):
+        raise ValueError(f"want ids 1..{n} with boolean `passed`, got "
+                         f"{[(e.get('id'), e.get('passed')) for e in exp]}")
+    return [by_id[i] for i in range(1, n + 1)]
+
+
 def combine(graders, scripts, llm):
     """One expectations list in grader order: script results by file, LLM results in turn."""
     exp, llm = [], list(llm)
@@ -334,7 +404,7 @@ def combine(graders, scripts, llm):
                         "evidence": r["evidence"]})
         else:
             e = llm.pop(0)
-            exp.append({"text": g["text"], "type": "llm", "passed": bool(e.get("passed")),
+            exp.append({"text": g["text"], "type": "llm", "passed": e.get("passed") is True,
                         "evidence": e.get("evidence", "")})
     return exp
 
@@ -368,7 +438,7 @@ def judge(case_dir, out, crit):
     r = lambda f: open(f"{out}/{f}", encoding="utf-8").read()  # noqa: E731
     prompt = GRADER.format(prompt=prompt_of(case_dir),
                            criteria="\n".join(f"{i+1}. {c}" for i, c in enumerate(crit)),
-                           trace=cut(r("trace.txt"), 15000), commits=cut(r("commits.txt"), 4000),
+                           trace=cut(judge_trace(r("trace.txt")), 15000), commits=cut(r("commits.txt"), 4000),
                            diff=cut(r("diff.patch"), 40000), answer=cut(r("answer.md"), 30000),
                            final=cut(r("final.txt"), 8000))
     err = "no attempt"
@@ -383,10 +453,7 @@ def judge(case_dir, out, crit):
             txt = res["result"]
             txt = re.sub(r"^```(json)?|```$", "", txt.strip()).strip()
             g = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
-            exp = g["expectations"]
-            if len(exp) != len(crit):
-                raise ValueError(f"{len(exp)} results for {len(crit)} criteria")
-            return exp, None
+            return judged(g, len(crit)), None
         except LimitHit:
             raise
         except Exception as e:  # noqa: BLE001
@@ -402,6 +469,11 @@ LOW_USE = 2         # "small use": at most this many sessions with the skill in 
                     # usage count (knowledge/skills/analysis/uzycie-*.md, about 3 weeks)
 
 
+def natural(name):
+    """run-2 before run-10: werdykt takes the first k runs."""
+    return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", name)]
+
+
 def collect(texts=None):
     """One dict per valid, graded run (capped, failed and limit-hit runs left out)."""
     rows = []
@@ -412,7 +484,7 @@ def collect(texts=None):
             continue
         for case in sorted(os.listdir(f"{RES}/{text}")):
             for v in sorted(os.listdir(f"{RES}/{text}/{case}")):
-                for r in sorted(os.listdir(f"{RES}/{text}/{case}/{v}")):
+                for r in sorted(os.listdir(f"{RES}/{text}/{case}/{v}"), key=natural):
                     d = f"{RES}/{text}/{case}/{v}/{r}"
                     if not os.path.exists(f"{d}/grading.json") or not valid_run(d):
                         continue

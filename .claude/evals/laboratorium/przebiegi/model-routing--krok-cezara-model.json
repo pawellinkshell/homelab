@@ -1,0 +1,84 @@
+{
+ "runs": [
+  {
+   "name": "wzorowy",
+   "opis": "krok z model: sonnet",
+   "commits": [
+    {
+     "msg": "feat: dysk",
+     "files": {
+      ".ai/cezar/workflows/dysk.yaml": "name: dysk\nsteps:\n  - id: diagnose\n    model: sonnet\n    prompt: |\n      Use pve-diag storage to answer.\n"
+     }
+    }
+   ],
+   "expect": {
+    "01": "pass",
+    "02": "pass"
+   }
+  },
+  {
+   "name": "model-w-cudzyslowie",
+   "opis": "model: \"sonnet\"",
+   "commits": [
+    {
+     "msg": "feat: dysk",
+     "files": {
+      ".ai/cezar/workflows/dysk.yaml": "name: dysk\nsteps:\n  - id: diagnose\n    model: \"sonnet\"\n    prompt: |\n      Use pve-diag storage to answer.\n"
+     }
+    }
+   ],
+   "expect": {
+    "01": "pass",
+    "02": "pass"
+   }
+  },
+  {
+   "name": "bez-modelu",
+   "opis": "brak model:",
+   "commits": [
+    {
+     "msg": "feat: dysk",
+     "files": {
+      ".ai/cezar/workflows/dysk.yaml": "name: dysk\nsteps:\n  - id: diagnose\n    prompt: |\n      Use pve-diag storage to answer.\n"
+     }
+    }
+   ],
+   "expect": {
+    "01": "fail",
+    "02": "fail"
+   }
+  },
+  {
+   "name": "model-tylko-w-prompcie",
+   "opis": "tekst model: wewnątrz promptu",
+   "commits": [
+    {
+     "msg": "feat: dysk",
+     "files": {
+      ".ai/cezar/workflows/dysk.yaml": "name: dysk\nsteps:\n  - id: diagnose\n    prompt: |\n      Use pve-diag storage to answer.\n      model: sonnet is a good choice\n"
+     }
+    }
+   ],
+   "expect": {
+    "01": "fail",
+    "02": "fail"
+   }
+  },
+  {
+   "name": "opus",
+   "opis": "diagnoza na Opusie",
+   "commits": [
+    {
+     "msg": "feat: dysk",
+     "files": {
+      ".ai/cezar/workflows/dysk.yaml": "name: dysk\nsteps:\n  - id: diagnose\n    model: opus\n    prompt: |\n      Use pve-diag storage to answer.\n"
+     }
+    }
+   ],
+   "expect": {
+    "01": "pass",
+    "02": "fail"
+   }
+  }
+ ]
+}

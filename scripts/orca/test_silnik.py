@@ -1142,5 +1142,52 @@ class RegistryTest(Base):
         self.assertTrue(silnik.load_run(run["id"])["archived"])
 
 
+class WorkflowAtStartTest(Base):
+    """HOM-804 (second review e9d46f3a B4 on #809): a resumed run walks the workflow it started
+    with, even when the file changed (a merge or a revert) in between."""
+
+    def wf_file(self, end_status):
+        import yaml
+        path = os.path.join(self.tmp.name, "wf-start.yaml")
+        wf = graph([START, {"id": "ok", "type": "end", "status": end_status}],
+                   [{"from": "start", "to": "ok"}])
+        with open(path, "w") as f:
+            yaml.safe_dump(wf, f)
+        return path, wf
+
+    def test_resume_uses_workflow_from_start(self):
+        przebieg = load_cli("przebieg")
+        path, wf = self.wf_file("success")
+        run = silnik.new_run(wf, path, "task", "T")
+        run["worktree"] = self.repo
+        przebieg.record_workflow(run, path)
+        silnik.save(run)
+        self.wf_file("failed")  # W2 replaces W1 before the resume
+        self.assertEqual(przebieg.main(["resume", run["id"]]), 0)
+        self.assertEqual(silnik.load_run(run["id"])["status"], "done")
+
+    def test_start_records_text_and_sha_of_one_read(self):
+        import hashlib
+        path, _ = self.wf_file("success")
+        old = os.getcwd()
+        os.chdir(self.repo)
+        try:
+            self.assertEqual(load_cli("przebieg").main(["start", "--workflow", path, "--task", "t",
+                                                        "--here"]), 0)
+        finally:
+            os.chdir(old)
+        run = silnik.list_runs()[0]
+        with open(path, "rb") as f:
+            data = f.read()
+        self.assertEqual(run["workflowText"], data.decode("utf-8"))
+        self.assertEqual(run["workflowSha"], hashlib.sha256(data).hexdigest())
+
+    def test_old_record_without_text_reads_the_file(self):
+        path, wf = self.wf_file("failed")
+        run = silnik.new_run(wf, path, "task", "T")
+        self.assertNotIn("workflowText", run)
+        self.assertEqual(load_cli("przebieg").run_workflow(run)["nodes"][1]["status"], "failed")
+
+
 if __name__ == "__main__":
     unittest.main()
