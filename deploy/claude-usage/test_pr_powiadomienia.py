@@ -596,6 +596,28 @@ class ReviewSweep(unittest.TestCase):
         self.sweep(state, new, green, end + pp.REVIEW_AFTER_MIN * 60, start)
         self.assertEqual(calls[-1], "n" * 40)
 
+    def test_eval_cap_is_kept_per_head(self):
+        """Review c22ce3f9 B5: the attempts are kept per PR and SHA, so a head that comes back
+        after another one was asked about keeps its used-up budget."""
+        calls = []
+        start = lambda p, issue: calls.append(p["headRefOid"]) or (False, "eval")
+        a, b = [pr(41)], [pr(41, sha="n" * 40)]
+        green_b = [run("n" * 40, "success")]
+        state, t = {}, self.LATER
+        for i in range(12):
+            self.sweep(state, a, self.GREEN, t + i * pp.EVAL_RETRY_MIN * 60, start)
+        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
+        t += 12 * pp.EVAL_RETRY_MIN * 60
+        self.sweep(state, b, green_b, t, start)
+        self.sweep(state, b, green_b, t + pp.REVIEW_AFTER_MIN * 60, start)
+        self.assertEqual(calls[-1], "n" * 40)
+        used = len(calls)
+        t += pp.REVIEW_AFTER_MIN * 60
+        for i in range(1, 12):
+            self.sweep(state, a, self.GREEN, t + i * pp.EVAL_RETRY_MIN * 60, start)
+        self.assertEqual(len(calls), used)
+        self.assertEqual(pp.eval_asked(41, "n" * 40)[0], 1)
+
     def test_eval_then_another_error_waits_the_usual_time(self):
         """HOM-788 A5: an error after an eval answer goes back to REVIEW_RETRY_MIN."""
         answers = [(False, "eval"), (False, "pr-review exit 3"), (True, "started abcd1234")]

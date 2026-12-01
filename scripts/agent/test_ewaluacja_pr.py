@@ -276,7 +276,8 @@ class GateTest(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd, 128, "", "fatal: unable to access")
             return real(cmd, **kw)
         with mock.patch.dict(os.environ), mock.patch.object(e, "_call", call), \
-                mock.patch.object(e, "_gh", side_effect=e.Blad("no GitHub in this test")):
+                mock.patch.object(e, "_gh", side_effect=e.Blad("no GitHub in this test")), \
+                mock.patch.object(e, "_tarball", side_effect=e.Blad("no tarball in this test")):
             os.environ.pop("PR_REVIEW_EWALUACJA", None)
             with self.assertRaisesRegex(e.Blad, "fetch"):
                 e.reguly("gh")
@@ -284,13 +285,40 @@ class GateTest(unittest.TestCase):
         self.assertEqual(w.stan, e.NIECZYTELNE)
         self.assertIn("fetch", w.opis)
 
-    def test_a6_unloadable_rules_leave_other_prs_alone(self):
-        """A6 (review 23164258 B1): a PR that is certainly without model-prompt paths needs no
-        rules; one that has them, or whose files cannot be read, stays unreadable."""
+    def test_b3_failed_fetch_takes_the_rules_of_main_from_github(self):
+        """Review c22ce3f9 B3: without git the rules of main come from GitHub's tarball of main,
+        never from this checkout."""
+        have = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", "origin/main"],
+                              capture_output=True)
+        if have.returncode:
+            self.skipTest("no origin/main")
+        tgz = self.tmp / "main.tgz"
+        subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar.gz", "--prefix=o-r-1a2b/",
+                        "-o", str(tgz), "origin/main", *ewaluacja_pr.DIRS], check=True)
+        gh = self.tmp / "gh-tar"
+        gh.write_text("#!/bin/sh\n[ \"$1 $2\" = \"api repos/{owner}/{repo}/tarball/main\" ] || exit 1\n"
+                      "cat %s\n" % tgz)
+        gh.chmod(0o755)
+        e = ewaluacja_pr
+        real = e._call
+
+        def call(cmd, **kw):
+            if cmd[:2] == ["git", "fetch"]:
+                return subprocess.CompletedProcess(cmd, 128, "", "fatal: unable to access")
+            return real(cmd, **kw)
+        with mock.patch.dict(os.environ), mock.patch.object(e, "_call", call):
+            os.environ.pop("PR_REVIEW_EWALUACJA", None)
+            am = e.reguly(str(gh))
+        self.assertTrue(callable(am.eval_gate))
+        self.assertNotIn(str(ROOT), am.__file__)
+
+    def test_b3_unloadable_rules_refuse_every_pr(self):
+        """Review c22ce3f9 B3: only the rules of main may say a PR needs no eval; when they cannot
+        be loaded (git and GitHub both failed), every PR stops with exit 3."""
         self.env["PR_REVIEW_EWALUACJA"] = str(self.tmp)
         self.write("files.json", [[{"filename": "docs/x.md"}]])
-        self.review(0)
-        self.assertEqual(self.starts(), ["pr-review"])
+        self.review(3)
+        self.assertEqual(self.starts(), [])
 
     def test_a6_unloadable_rules_and_unreadable_files(self):
         self.env["PR_REVIEW_EWALUACJA"] = str(self.tmp)
@@ -305,7 +333,8 @@ class GateTest(unittest.TestCase):
         self.env["PR_REVIEW_EWALUACJA"] = str(self.tmp)
         self.write("files.json", [[{"filename": "docs/x.md"}]])
         self.write("moved", {"state": "OPEN", "headRefOid": "b" * 40})
-        self.assertIn("moved", self.review(3).stderr)
+        self.review(3)
+        self.assertEqual(self.starts(), [])
 
     def test_a5_expected_head(self):
         """A5 (review 23164258 B5): the caller's SHA is the one that is asked about: another head
