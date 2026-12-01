@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for scripts/agent/etap2: one stage-2 result per PR head SHA (HOM-800)."""
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import tempfile
@@ -140,6 +142,49 @@ class ReuseTest(unittest.TestCase):
     def test_bad_sha_refused(self):
         with self.assertRaises(et.Brak):
             et.wynik(7, "HEAD; rm -rf /")
+
+
+class RecomputeTest(unittest.TestCase):
+    """HOM-814: the recompute flag never answers with the result saved before the call."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        et.DIR = self.dir
+        et.POLL = 0
+        self.spawned = []
+        for name in ("spawn", "pr_view", "pr_files"):
+            self.addCleanup(setattr, et, name, getattr(et, name))
+        et.pr_view = lambda number: {"headRefOid": SHA, "body": PLAN, "state": "OPEN"}
+        et.pr_files = lambda number: STACK
+        et.write_result(result(run_checks={"ok": False, "exit": 1, "failed": "Failed: test_old.py"}))
+
+    def slow_spawn(self, res):
+        """A worker still running at the first looks: it saves its result only when it ends."""
+        def spawn(number, sha):
+            self.spawned.append((number, sha))
+
+            class Worker:
+                pid = 1
+                looks = 2
+
+                def poll(self):
+                    self.looks -= 1
+                    if self.looks > 0:
+                        return None
+                    et.write_result(res)
+                    return 0
+            return Worker()
+        et.spawn = spawn
+
+    def test_recompute_prints_the_new_result_not_the_saved_fail(self):
+        """A1: given a saved FAIL, a recompute waits for the new result and prints that one."""
+        self.slow_spawn(result())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = et.main(["7", "--nowy"])
+        self.assertEqual((code, self.spawned), (0, [(7, SHA)]), out.getvalue())
+        self.assertIn("PASS", out.getvalue())
+        self.assertNotIn("test_old.py", out.getvalue())
 
 
 if __name__ == "__main__":
