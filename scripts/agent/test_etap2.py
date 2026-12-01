@@ -356,11 +356,11 @@ class RecomputeTest(unittest.TestCase):
         self.assertEqual(et.wynik(7, SHA, PLAN, STACK, wait=10)["run_checks"]["tail"], "newer")
         self.assertEqual(self.spawned, [])
 
-    def test_private_files_go_with_their_reader_or_after_the_wait(self):
+    def test_private_files_go_with_their_reader_or_after_an_hour(self):
         old, fresh = "a" * 32, "b" * 32
         for run in (old, fresh):
             et.publish(result(przebieg=run))
-        past = os.path.getmtime(et.path_of(SHA)) - et.WAIT - 60
+        past = os.path.getmtime(et.path_of(SHA)) - et.ORPHAN_AGE - 60
         os.utime(et.path_of(SHA, old + ".json"), (past, past))
         self.slow_spawn(result())
         et.wynik(7, SHA, PLAN, STACK, nowy=True)

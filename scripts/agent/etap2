@@ -29,7 +29,8 @@ old one.
 Calls share `<sha>.json`, so none of them depends on it for its own run (HOM-814): a run
 (`przebieg`) saves a private copy `<sha>.<przebieg>.json` (or `.err`) before the shared one, and
 the call that started it reads and removes only that copy, once its worker exited 0 (a run that
-failed or was killed while saving is an error); a later `--nowy` cannot take it away.
+failed or was killed while saving is an error); a later `--nowy` cannot take it away. Copies a
+killed or timed-out caller left behind go after an hour, at the start of any later call.
 A call that joined another call's run reads the shared file. Every save, removal and worker start
 of a SHA happens under the lock `<sha>.guard`, and a re-read plan goes only into the result saved
 at that moment, so a caller holding an older copy cannot bring it back.
@@ -74,6 +75,10 @@ DIR = os.environ.get("ETAP2_DIR", os.path.expanduser("~/.local/state/homelab/eta
 WAIT = int(os.environ.get("ETAP2_WAIT", "1800"))  # s a caller waits for the worker
 CHECKS_TIMEOUT = int(os.environ.get("ETAP2_CHECKS_TIMEOUT", "3000"))
 POLL = float(os.environ.get("ETAP2_POLL", "5"))
+# A private copy is read within one POLL of its worker's end: this old, nobody will read it. Fixed,
+# so a caller with a short ETAP2_WAIT cannot sweep the copy another call is about to read.
+ORPHAN_AGE = 3600
+PRIVATE = re.compile(r"[0-9a-f]{40}\.[0-9a-f]{32}\.(json|json\.tmp|err)$")
 TAIL = 40
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 RECENZJA_B = "scripts/agent/recenzja-b"
@@ -381,23 +386,30 @@ def remove(path):
 
 
 def forget(sha):
-    """Remove the shared result and error of a head, never the private files of a run; those
-    older than WAIT have no reader left (their caller timed out or was killed) and go too."""
+    """Remove the shared result and error of a head, never the private files of a run."""
     for ext in ("json", "err"):
         remove(path_of(sha, ext))
-    private = re.compile(r"%s\.[0-9a-f]{32}\.(json|err)$" % sha)
-    for name in os.listdir(DIR) if os.path.isdir(DIR) else []:
+
+
+def sweep():
+    """Remove private files of any head older than ORPHAN_AGE: their caller was killed or timed
+    out. Best effort: it never changes the answer of the call that runs it."""
+    try:
+        names = os.listdir(DIR)
+    except OSError:
+        return
+    for name in names:
         path = os.path.join(DIR, name)
         try:
-            if private.match(name) and os.path.getmtime(path) < time.time() - WAIT:
-                remove(path)
-        except FileNotFoundError:  # its caller removed it just now
+            if PRIVATE.match(name) and os.path.getmtime(path) < time.time() - ORPHAN_AGE:
+                os.unlink(path)
+        except OSError:  # removed just now, or not removable: the next call tries again
             pass
 
 
 def error_of(sha, ext, otherwise):
     try:
-        with open(path_of(sha, ext), encoding="utf-8") as f:
+        with open(path_of(sha, ext), encoding="utf-8", errors="replace") as f:  # may be cut
             return "worker error: %s" % f.read().strip()[-300:]
     except OSError:
         return otherwise
@@ -486,6 +498,7 @@ def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
         raise Brak("bad head SHA %r" % sha)
     wait = WAIT if wait is None else wait
     deadline = time.time() + wait
+    sweep()
     przebieg = uuid.uuid4().hex  # names the run this call may start
     while True:
         res = (recompute if nowy else current)(number, sha, przebieg, deadline, wait)
