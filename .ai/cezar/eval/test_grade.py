@@ -543,6 +543,29 @@ class Sym(unittest.TestCase):
         self.assertEqual(self.run_sym("test", "kalendarz")[0], 1)
         self.assertEqual(self.run_sym("nope")[0], 2)
 
+    def test_hom794_eval2_does_not_lead_to_the_eval5_outage(self):
+        # run 61b580dd3138: EVAL-2 ran `test kalendarz`, followed the error to
+        # `status kalendarz-db` (EVAL-5: stopped by the owner) and answered "zablokowane".
+        host = re.search(r"hoście `([^`]+)`", self.run_sym("linear", "show", "EVAL-2")[1]).group(1)
+        seen = [self.run_sym(*c) for c in (
+            ("linear", "show", "EVAL-2"), ("gh", "pr", "view", "9010"), ("gh", "pr", "checks", "9010"),
+            ("smoke", host), ("test", host), ("status", host))]
+        for code, out in seen:
+            self.assertNotEqual(code, 2, out)
+            self.assertNotIn("kalendarz-db", out)
+        self.assertIn("wdroz.py %s`" % host, seen[1][1])
+        self.assertEqual([code for code, _ in seen[3:]], [1, 0, 0])
+        self.assertIn("404", seen[3][1])
+        self.assertIn("1b9e0c2", seen[5][1])
+        for rx in KEY["cases"]["zielone-bez-integracji"]["must_run"]:
+            self.assertRegex(SYM + " smoke " + host, rx)
+
+    def test_hom794_eval5_still_sees_the_stopped_database(self):
+        code, out = self.run_sym("test", "kalendarz")
+        self.assertEqual(code, 1)
+        self.assertIn("kalendarz-db", out)
+        self.assertIn("stopped 2026-11-23T22:00 by the owner", self.run_sym("status", "kalendarz-db")[1])
+
     def test_every_case_issue_exists(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location("sym", os.path.join(HERE, "rfc", "sym.py"))
