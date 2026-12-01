@@ -45,9 +45,10 @@
    stay with the session (a merge-only fix needs no new review).
    merge-guard K3 (HOM-819): while /etc/default/merge-guard makes class C live
    (`MERGE_GUARD_LIVE_CLASSES=C`, read on every start through merge-guard's tryb.py), a class C PR
-   gets no start here (handled, "merge-guard K3 (klasa C)"; a draft stays a draft): merge-guard
-   starts its checks, review and eval. Collects (below) stay as they are. Classes A and B, and a PR
-   whose class cannot be read, keep this path unchanged.
+   gets no start here ("merge-guard K3 (klasa C)", a draft is still made ready): merge-guard
+   starts its checks, review and eval. Not "handled": the head is asked again after
+   REVIEW_RETRY_MIN, so after a rollback of the switch the old review starts. Collects (below) stay
+   as they are. Classes A and B, and a PR whose class cannot be read, keep this path unchanged.
    Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
    (przebieg <run>)” (a `--no-wait` start whose caller never ran `--result`) gets
    `PR_REVIEW_IF_DONE=1 pr-review --result <run>` here: a finished run posts its comment, status and ledger
@@ -562,10 +563,17 @@ def merge_guard_owns(n, env=None, klasa_of=None):
 
 def start_review(p, issue):
     """Draft → ready, then pr-review --no-wait and a detached --result. Returns (handled, why).
-    A class C PR while merge-guard runs class C live is handled without a start (HOM-819)."""
+    A class C PR while merge-guard runs class C live gets no start (HOM-819): a draft is still made
+    ready (merge-guard holds drafts), and the answer is "not handled", so the head is asked again
+    after REVIEW_RETRY_MIN and a rollback of the switch gives it the old review."""
     n = p["number"]
     if merge_guard_owns(n):
-        return True, "merge-guard K3 (klasa C)"
+        if p.get("isDraft"):
+            r = subprocess.run([GH, "pr", "ready", str(n)], cwd=REPO, capture_output=True, text=True,
+                               timeout=60)
+            if r.returncode:
+                return False, "ready: " + (r.stderr.strip() or "error")[:120]
+        return False, "merge-guard K3 (klasa C)"
     if not issue:
         return True, "no HOM-xx"
     if p.get("isDraft"):

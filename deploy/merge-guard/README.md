@@ -144,7 +144,8 @@ Co robi `merge-guard` z PR-em klasy C (efektor `scripts/agent/merge_guard/execut
   odnowieniu limitu albo zmianie konta (`Pro` → `Max`) recenzja rusza w kolejnym przebiegu, bez
   restartu.
 * **Stary timer:** `pr-powiadomienia` czyta ten sam plik i dla PR-a klasy C nie startuje
-  recenzji (w logu `merge-guard K3 (klasa C)`; szkic zostaje szkicem). Klasy A i B bez zmian.
+  recenzji (w logu `merge-guard K3 (klasa C)`; szkic nadal oznacza jako gotowy). Pyta o ten PR
+  co 30 min, więc po wycofaniu przełącznika sam wraca do starej recenzji. Klasy A i B bez zmian.
   Sesja w CT 104, która sama wywoła `pr-review`, nie widzi przełącznika (plik jest tylko w CT 103);
   chroni ją jedynie kod 6 (głowa już zrecenzowana).
 * **Raport:** PR klasy C zawsze dostaje status `merge-guard` i komentarz-checklistę, także przy
@@ -154,6 +155,11 @@ Co robi `merge-guard` z PR-em klasy C (efektor `scripts/agent/merge_guard/execut
   `Klasa C: LIVE · Klasy A, B: SHADOW` (pola `classes`, `classes_text`).
 
 ### Włączenie na CT 103 (właściciel, po scaleniu)
+
+Kolejność: (1) agent po scaleniu wdraża timer PR-ów, `ssh pve-op deploy claude-usage` (bez tego
+stary timer nie zna przełącznika i dalej sam startuje recenzje klasy C); (2) właściciel
+instaluje jednostkę; (3) właściciel włącza przełącznik. Timer czyta `tryb.py` z
+`/home/claude/homelab`, czyli z klonu śledzącego `main`.
 
 Najpierw zainstaluj na nowo jednostkę: K3 dodaje `KillMode=process`, żeby restart usługi (po każdej
 zmianie kodu) nie zabijał uruchomionych w tle `etap2` i `pr-review --result`. Powłoka roota na `pve`:

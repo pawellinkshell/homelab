@@ -273,6 +273,8 @@ class ClassC(Sandbox):
         pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
         rows = self.tick(src)
         self.assertEqual(rows[1]["action"], "ASK_OWNER_MERGE")
+        facts = engine.decide(pr.facts(self.now), self.now)
+        self.assertEqual(gr.outcome(pr.facts(self.now), facts, rows[1]).conclusion, "action_required")
         self.assertEqual(self.statuses()[-1]["state"], "pending")   # action_required as a status
         self.assertIn("Czeka na właściciela", self.statuses()[-1]["description"])
         body = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
@@ -378,6 +380,20 @@ class ClassC(Sandbox):
         self.assertEqual(rows[9]["action"], "RETRY")
         self.assertEqual(sorted(rows[9]["stages"]), ["ci", "run_checks"])
         self.assertEqual(len(self.calls.spawns), 2)
+
+    def test_a4_watchdog_after_exit_6_with_an_older_limit(self):
+        """An old LIMIT on the head must not answer a start that got exit 6."""
+        pr = PR(19)
+        pr.add(Stage.CI, State.PASS, T0)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.add(Stage.REVIEW_CLAUDE, State.LIMIT, T0)
+        src = FakeSource([pr])
+        src.signal_value = UsageSignal(False, T0 + 1)
+        self.calls.review = (6, "", "already reviewed (run 93076e67)")
+        self.assertEqual(self.tick(src)[19]["action"], "START")
+        self.assertEqual(self.tick(src)[19]["action"], "WAIT")
+        rows = self.tick(src, advance=ex.WATCHDOG)
+        self.assertEqual(rows[19]["action"], "RETRY")
 
     def test_a5_return_for_fix_once_and_the_round_limit(self):
         pr = PR(10)
@@ -532,7 +548,7 @@ class OldTimerSkipsClassC(unittest.TestCase):
         self.write("\n")
         self.assertFalse(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "C"))
 
-    def test_start_review_is_handled_without_a_process(self):
+    def test_start_review_starts_nothing_for_class_c(self):
         self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
 
         def forbidden(*a, **kw):
@@ -540,8 +556,48 @@ class OldTimerSkipsClassC(unittest.TestCase):
         with mock.patch.object(self.pp, "pr_klasa", lambda n: "C"), \
                 mock.patch.object(self.pp.subprocess, "run", forbidden), \
                 mock.patch.object(self.pp.subprocess, "Popen", forbidden):
+            self.assertEqual(self.pp.start_review({"number": 1}, "HOM-1"),
+                             (False, "merge-guard K3 (klasa C)"))
+
+    def test_a_class_c_draft_is_still_made_ready(self):
+        """HOM-564: no draft waits; merge-guard holds drafts, so the timer readies it."""
+        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
+        calls = []
+
+        def run(argv, **kw):
+            calls.append(argv[1:])
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        with mock.patch.object(self.pp, "pr_klasa", lambda n: "C"), \
+                mock.patch.object(self.pp.subprocess, "run", run):
             self.assertEqual(self.pp.start_review({"number": 1, "isDraft": True}, "HOM-1"),
-                             (True, "merge-guard K3 (klasa C)"))
+                             (False, "merge-guard K3 (klasa C)"))
+        self.assertEqual(calls, [["pr", "ready", "1"]])
+
+    def test_a8_rollback_gives_the_waiting_head_the_old_review(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.pp.STATE_DIR = tmp.name
+        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
+        sha, now = "h" * 40, 1_800_000_000
+        prs = [{"number": 1, "title": "Zmiana (HOM-1)", "headRefOid": sha, "author": {"login": "x"},
+                "isDraft": False}]
+        runs = [{"headSha": sha, "status": "completed", "conclusion": "success",
+                 "createdAt": "2026-11-17T10:00:00Z"}]
+        state = {}
+        later = now + self.pp.REVIEW_AFTER_MIN * 60
+        self.pp.review_plan(state, prs, runs, set(), now)            # first green sight
+        with mock.patch.object(self.pp, "pr_klasa", lambda n: "C"):
+            did = self.pp.review_sweep(state, prs, runs, later, reviewed=set())
+        self.assertEqual(did, {"1": "merge-guard K3 (klasa C)"})
+        rec = state["review"]["1"]
+        self.assertFalse(rec["done"])
+        self.assertFalse(rec.get("eval"))
+        self.write("\n")                                              # rollback: no C
+        started = []
+        did = self.pp.review_sweep(state, prs, runs, later + self.pp.REVIEW_RETRY_MIN * 60 + 1,
+                                   reviewed=set(),
+                                   start=lambda p, i: started.append(p["number"]) or (True, "started x"))
+        self.assertEqual((started, did), ([1], {"1": "started x"}))
 
     def test_class_a_goes_the_old_way(self):
         self.write("MERGE_GUARD_LIVE_CLASSES=C\n")

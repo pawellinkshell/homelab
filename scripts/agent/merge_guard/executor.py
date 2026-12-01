@@ -203,11 +203,9 @@ class Executor:
                     or rec.get("outcome") not in ("started", "starting", "noop", "exists"):
                 continue
             stage = Stage(rec["stage"])
-            # a head that already had a run (exit 6) is answered by any result of it; a start
-            # or a retry only by a newer one
-            since = 0 if rec["outcome"] == "exists" else rec["ts"]
+            # only a newer fact answers a start (also exit 6: an older LIMIT must not silence it)
             if (facts.sha, stage) in running or any(
-                    r.sha == facts.sha and r.stage == stage and r.at >= since for r in results):
+                    r.sha == facts.sha and r.stage == stage and r.at >= rec["ts"] for r in results):
                 continue
             if now - rec["ts"] < WATCHDOG:
                 continue
