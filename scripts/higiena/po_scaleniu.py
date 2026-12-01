@@ -5,8 +5,8 @@ Finds three kinds of findings and reports each new one as one Linear issue:
   (a) bez-recenzji     a merged PR whose merged head SHA has no pr-review PASS: no
                        `cezar-pr-review`/`orca-pr-review` comment marker with verdict=pass for that
                        SHA from a trusted publisher (the repo owner, env AUDYT_RECENZENCI), and no
-                       passing `pr-review` run for that PR and SHA in the Orca registry
-                       (Renovate PRs are exempt: their procedure has no pr-review)
+                       passing `pr-review` run for that PR and SHA in the Orca registry, recorded
+                       at or before mergedAt (PRs by the Renovate App are exempt: no pr-review)
   (b) niewdrozony      a PR merged more than 24 h ago that still has the label `do-wdrożenia`
   (c) sprzeczna-etykieta  a `recenzja:pass|fail` label that disagrees with the latest review
                        verdict for the PR head (registry, else trusted marker; e.g. `recenzja:pass` after a later FAIL), or such a
@@ -48,6 +48,7 @@ KEY = "audyt-po-scaleniu"
 DO_WDROZENIA = "do-wdrożenia"
 REC_PASS, REC_FAIL = "recenzja:pass", "recenzja:fail"
 GRACE_H = 24
+RENOVATE_LOGINS = {"app/renovate", "renovate[bot]"}   # gh pr list shows the App as app/renovate
 # Findings about PRs merged before the audit started are backlog: counted in the weekly summary,
 # never one issue each (186 of them on 2026-12-01; Linear's issue limit).
 START = os.environ.get("AUDYT_OD", "2026-12-01T00:00:00Z")
@@ -132,10 +133,6 @@ def registry_verdicts(runs, number, sha):
     return [run_verdict(r) for r in sorted(mine, key=lambda r: r.get("createdAt") or "")]
 
 
-def registry_pass(runs, number, sha):
-    return "pass" in registry_verdicts(runs, number, sha)
-
-
 def latest_verdict(pr, sha, runs):
     """Newest verdict for the head: the registry when it has runs for it, else trusted markers."""
     seen = registry_verdicts(runs, pr["number"], sha) or verdicts(pr, sha)
@@ -143,8 +140,33 @@ def latest_verdict(pr, sha, runs):
 
 
 def renovate(pr):
-    login = ((pr.get("author") or {}).get("login") or "").lower()
-    return "renovate" in login or (pr.get("headRefName") or "").startswith("renovate/")
+    """Exempt only PRs authored by the Renovate GitHub App (a bot login no person can hold);
+    a person's PR on a `renovate/` branch is audited like any other."""
+    author = pr.get("author") or {}
+    return (author.get("login") or "").lower() in RENOVATE_LOGINS and author.get("is_bot") is not False
+
+
+def passed_before_merge(pr, sha, runs):
+    """A PASS for `sha` recorded at or before the merge: a trusted marker comment created by then
+    and never edited (an edit's time is unknown), or a registry pr-review run finished by then."""
+    merged = parse_ts(pr.get("mergedAt"))
+    if not merged:
+        return False
+    trusted = trusted_logins(pr)
+    for c in pr.get("comments") or []:
+        made = parse_ts(c.get("createdAt"))
+        if (((c.get("author") or {}).get("login") or "").lower() not in trusted
+                or c.get("includesCreatedEdit") or not made or made > merged):
+            continue
+        if any(same_sha(m.group(1), sha) and m.group(2).lower() == "pass"
+               for m in MARKER.finditer(c.get("body") or "")):
+            return True
+    for r in runs or []:
+        done = parse_ts(r.get("finishedAt") or r.get("updatedAt"))
+        if (r.get("workflow") == "pr-review" and task_ids(r.get("task")) == (sha, pr["number"])
+                and run_verdict(r) == "pass" and done and done <= merged):
+            return True
+    return False
 
 
 def labels_of(pr):
@@ -162,16 +184,16 @@ def finding(kind, pr, key_tail, detail):
 
 
 def find_unreviewed(merged, runs):
-    """(a) merged PRs without any PASS for the merged head SHA (comment marker or registry)."""
+    """(a) merged PRs without a PASS for the merged head SHA recorded by the merge time."""
     out = []
     for pr in merged:
         sha = pr.get("headRefOid") or ""
         if not pr.get("mergedAt") or renovate(pr) or not sha:
             continue
-        seen = verdicts(pr, sha)
-        if "pass" in seen or registry_pass(runs, pr["number"], sha):
+        if passed_before_merge(pr, sha, runs):
             continue
-        detail = ("scalony SHA %s nie ma PASS recenzji (werdykty dla tego SHA: %s)"
+        seen = registry_verdicts(runs, pr["number"], sha) or verdicts(pr, sha)
+        detail = ("scalony SHA %s nie ma PASS recenzji sprzed scalenia (werdykty dla tego SHA: %s)"
                   % (sha[:12], ", ".join(seen) if seen else "brak"))
         out.append(finding("bez-recenzji", pr, ":" + sha[:12], detail))
     return out

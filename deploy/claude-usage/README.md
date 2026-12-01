@@ -261,7 +261,7 @@ Codziennie po `higiena cykl` to samo zadanie `ct103-zadanie@higiena` (timer `ct1
 
 Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`) oraz rejestr Orki. Szuka trzech rzeczy:
 
-- scalony SHA bez PASS recenzji (liczą się tylko znaczniki od właściciela repo albo rejestr Orki),
+- scalony SHA bez PASS recenzji sprzed scalenia (liczą się tylko znaczniki od właściciela repo albo rejestr Orki; zwolnione są tylko PR-y aplikacji Renovate),
 - PR scalony ponad 24 h temu, który nadal ma etykietę `do-wdrożenia`,
 - etykieta `recenzja:*` sprzeczna z najnowszym werdyktem.
 

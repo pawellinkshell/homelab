@@ -34,7 +34,7 @@ def pr(number=900, head=SHA, merged="2026-12-08T10:00:00Z", labels=(), comments=
 
 
 def run(number, sha, passed=True, created="2026-12-08T09:00:00Z"):
-    return {"workflow": "pr-review", "status": "done", "createdAt": created,
+    return {"workflow": "pr-review", "status": "done", "createdAt": created, "finishedAt": created,
             "task": "PR: #%d\nHead: %s\n" % (number, sha),
             "graphState": {"taken": ["verdict.%s->end" % ("pass" if passed else "fail")]}}
 
@@ -59,10 +59,6 @@ class Unreviewed(unittest.TestCase):
         p = pr(comments=["<!-- orca-pr-review-b run=r sha=%s verdict=pass -->" % SHA[:12]])
         self.assertEqual(len(ps.find_unreviewed([p], [])), 1)
 
-    def test_renovate_is_exempt(self):
-        self.assertEqual(ps.find_unreviewed([pr(author="app/renovate")], []), [])
-        self.assertEqual(ps.find_unreviewed([pr(branch="renovate/immich")], []), [])
-
 
 class TrustedVerdicts(unittest.TestCase):
     """Review B B5: only the repo owner's markers count; the newest verdict is authoritative."""
@@ -84,6 +80,25 @@ class TrustedVerdicts(unittest.TestCase):
         f = ps.find_contradicting([p], runs)
         self.assertEqual(len(f), 1)
         self.assertIn("FAIL", f[0]["detail"])
+
+
+class PassBeforeMerge(unittest.TestCase):
+    """Second review B5 (9d147489): PASS must predate the merge; only the Renovate App is exempt."""
+
+    def test_pass_comment_after_merge_is_reported(self):
+        late = {"body": marker(SHA, "pass"), "author": {"login": "owner"}, "createdAt": "2026-12-08T11:00:00Z"}
+        self.assertEqual(len(ps.find_unreviewed([pr(comments=[late])], [])), 1)
+
+    def test_registry_pass_finished_after_merge_is_reported(self):
+        self.assertEqual(len(ps.find_unreviewed([pr()], [run(900, SHA, True, "2026-12-08T10:30:00Z")])), 1)
+
+    def test_person_on_renovate_branch_is_audited(self):
+        self.assertEqual(len(ps.find_unreviewed([pr(branch="renovate/x", author="mallory")], [])), 1)
+
+    def test_renovate_app_is_exempt(self):
+        p = pr(author="app/renovate", branch="renovate/x")
+        p["author"]["is_bot"] = True
+        self.assertEqual(ps.find_unreviewed([p], []), [])
 
 
 class Undeployed(unittest.TestCase):
