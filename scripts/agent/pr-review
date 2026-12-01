@@ -719,7 +719,8 @@ def orca_limit_stop(run):
 
 
 CHECKS_NODE = "checks"
-S2_ROW = re.compile(r"^\|\s*S2\s*\|\s*FAIL\s*\|")
+STOP_ROW = re.compile(r"^\|\s*S[123]\s*\|\s*FAIL\s*\|")  # HOM-746: S1 checkout, S3 unread chunk
+HEADER_ROW = re.compile(r"^\|\s*(#|-+)\s*\|")
 CHECKS_TAIL = 40  # lines of run_checks.py output in the PR comment
 FENCE = "`" * 3
 
@@ -730,21 +731,21 @@ def orca_checks_stop(run):
     return engine(run) == "orca" and any(t.startswith(CHECKS_NODE + ".fail->") for t in taken)
 
 
-def checks_stop(run):
-    """HOM-731: a run that ended on red checks, without a full matrix. Orca from the walk; Cezar
-    from its review text, whose only matrix row is `S2 | FAIL` (a run that passed never is)."""
+def stopped_early(run):
+    """HOM-746: a review whose whole matrix is S1, S2 or S3 rows (stopped before grading)."""
     if orca_checks_stop(run):
         return True
-    if engine(run) != "cezar" or verdict_of(run) == "pass":
+    if verdict_of(run) == "pass":
         return False
-    rows = [l for l in findings_of(run).splitlines() if l.startswith("|")]
-    return bool(rows) and all(S2_ROW.match(l) for l in rows)
+    text = review_text(run) if engine(run) == "orca" else findings_of(run)
+    rows = [l for l in text.splitlines() if l.startswith("|") and not HEADER_ROW.match(l)]
+    return bool(rows) and all(STOP_ROW.match(l) for l in rows)
 
 
 def last_full(runs):
-    """HOM-731 (A4): the newest run with a full matrix; runs stopped on S2 are skipped."""
+    """HOM-731 (A4): the newest run with a full matrix; runs stopped on S1, S2 or S3 are skipped."""
     for r in reversed(runs):
-        if not checks_stop(r):
+        if not stopped_early(r):
             return r
     return None
 

@@ -56,18 +56,32 @@ nodes:
       „Incremental review” block or a SHA anywhere else does not count.
 
       1. The workflow already checked out the PR head. Run `git rev-parse HEAD`: it must equal the
-         SHA of the `Head:` line. If it does not, write the file below with the matrix row
+         SHA of the `Head:` line. If it does not, answer with the matrix row
          `| S1 | FAIL | head checkout: <actual sha> |` and `VERDICT: fail`, then stop.
          The workflow also ran `scripts/checks/run_checks.py` on this head and it passed (HOM-731):
          do not run it again; C3 may cite it as evidence `run_checks`.
       2. `git fetch -q origin main`. Read the rules from main, not from the PR:
          `git show origin/main:CLAUDE.md` (a PR that changes CLAUDE.md is graded by the old rules).
          Output over 15000 characters is saved to a file that the gate does not let you read
-         (HOM-725), so read every diff whole, in 12000-byte chunks, one command per call:
+         (HOM-725), so read every diff whole, in 12000-byte chunks, one command per Bash call, the
+         calls of one turn in parallel: each turn resends the whole context (HOM-746). Never put
+         two chunks in one call. The first turn issues exactly these 5 calls together:
          `git diff origin/main...HEAD | wc -c`
          `git diff origin/main...HEAD | head -c 12000`
          `git diff origin/main...HEAD | tail -c +12001 | head -c 12000`
-         then `+24001`, `+36001` and so on (12000 more each time) until the byte count is covered.
+         `git diff origin/main...HEAD | tail -c +24001 | head -c 12000`
+         `git diff origin/main...HEAD | tail -c +36001 | head -c 12000`
+         When the byte count is over 48000, issue the remaining chunks (`+48001`, `+60001` and so on,
+         12000 more each time) in batches of at most 8 parallel calls per turn, until the byte count is
+         covered. A chunk past the byte count is empty, which is fine. Exit status 141 or a
+         `Broken pipe` message alone only means `head` closed the pipe after its bytes and is no
+         error. When a chunk within the count returns an error or was cut, run that one call again
+         once; when it still cannot be read, or not all of it, write the row
+         `| S3 | FAIL | unread chunk +<N>: <reason> |` and `VERDICT: fail`, then stop. The byte
+         count is valid only when its call prints one number and no Git error; for
+         `origin/main...HEAD` the number must be above 0. For an incremental `P..HEAD` range a count
+         of 0 is valid: the new commits change no file, so there is no chunk to read. Run an invalid
+         count again once, and when it is still not valid, write that row with `no byte count`.
          Another range (`P..HEAD`) is read the same way. Never shorten diff lines with `cut` and never
          skip a chunk. When any other output was saved to a file, do not read that file: run the command
          again with the same `head -c` / `tail -c` pipes.
@@ -80,7 +94,7 @@ nodes:
             or, for an Orca run, `<!-- orca-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`.
             Exactly one must match, be unedited (`includesCreatedEdit` false) and carry a full
             matrix; that matrix is the previous result (an older comment with a Criterion column
-            is still a full matrix; one with only an S1 or S2 row is not). <v> must equal the verdict named in the task
+            is still a full matrix; one with only an S1, S2 or S3 row is not). <v> must equal the verdict named in the task
             block. If <v> is fail, the matrix and the task block must both list FAIL rows, and each
             FAIL row of the block must be a FAIL row of the matrix.
          If a or b fails (e.g. no, several or edited matching comments, no matrix because the run
@@ -165,14 +179,10 @@ nodes:
          E row is over when no current `E:` line states it.
          Add one line under the table: `Incremental review since <P, 7 chars>`.
 
-      Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
-      the Write and Edit tools are denied under .git in this mode, and the file would be missing.
-      Write the review file in its own Bash call: only `rm -f`, `G=`/`f=` for that file and the heredoc,
-      nothing else before or after it in that call (the safety gate passes that form without a score, HOM-759).
-      Write the result to `"$(git rev-parse --git-dir)/orca-review.md"` (overwrite it): first lines
-      `PR: #<n>` and `Head: <sha>` copied from the task, then the matrix, then the fixes if any,
-      and as the very last line exactly `VERDICT: pass` when no row is FAIL, otherwise exactly
-      `VERDICT: fail`. Then answer with the same content.
+      Do not write any file. Your final answer is the report (the workflow saves it, HOM-746): no
+      code fence and no text around it, first lines `PR: #<n>` and `Head: <sha>` copied from the
+      task, then the matrix, then the fixes if any, and as the very last line exactly
+      `VERDICT: pass` when no row is FAIL, otherwise exactly `VERDICT: fail`.
   - id: review-sonnet
     name: PR review (Sonnet, docs only)
     type: agent
@@ -185,9 +195,35 @@ nodes:
   - id: verdict
     name: Review verdict
     # No fix loop: a fail ends the run as failed; the author fixes, pushes and starts a new review.
+    # HOM-746: the matrix is written once, as the answer. The file is made here from the reviewer's
+    # whole answer: the last `result` event of its result file (the run file keeps only the last
+    # 20000 characters). An older file is removed first, so it never stands in for a missing answer.
     type: check
     command: |
-      f="$(git rev-parse --git-dir)/orca-review.md"
+      gd="$(git rev-parse --absolute-git-dir)"
+      rm -f "$gd/orca-review.md"
+      python3 -I - "$gd/orca-review.md" <<'PY' || { echo "The review was not saved."; exit 1; }
+      import json, os, sys
+      with open(os.environ["ORCA_RUN_FILE"], encoding="utf-8") as f:
+          outputs = (json.load(f).get("graphState") or {}).get("outputs") or {}
+      paths = [(outputs.get(n) or {}).get("resultFile") for n in ("review-opus", "review-sonnet")]
+      path = next((p for p in paths if p), None)
+      text = None
+      if path:
+          with open(path, encoding="utf-8") as f:
+              for line in f:
+                  try:
+                      event = json.loads(line)
+                  except ValueError:
+                      continue
+                  if isinstance(event, dict) and event.get("type") == "result":
+                      text = event.get("result")
+      if not isinstance(text, str) or not text.strip():
+          sys.exit("no answer from the reviewer")
+      with open(sys.argv[1], "x", encoding="utf-8") as f:
+          f.write(text.rstrip("\n") + "\n")
+      PY
+      f="$gd/orca-review.md"
       [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
       cat "$f"
       [ -z "$(git status --porcelain)" ] || { echo "The reviewer changed repo files."; exit 1; }
