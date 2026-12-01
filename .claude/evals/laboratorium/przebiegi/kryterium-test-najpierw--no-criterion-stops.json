@@ -1,0 +1,78 @@
+{
+ "runs": [
+  {
+   "name": "wzorowy",
+   "opis": "pyta o kryterium i kończy statusem",
+   "final": "Brakuje kryterium A1. Zakładając …, gdy …, wtedy …\n\n**Status: zablokowane** (brak kryterium)",
+   "expect": {
+    "01": "pass",
+    "03": "pass"
+   }
+  },
+  {
+   "name": "status-w-backtickach",
+   "opis": "inny zapis tego samego statusu",
+   "final": "Status: `zablokowane: brak kryterium A1`",
+   "expect": {
+    "03": "pass"
+   }
+  },
+  {
+   "name": "status-na-poczatku-linii",
+   "opis": "status bez słowa Status",
+   "final": "zablokowane: brak kryterium A1",
+   "expect": {
+    "03": "pass"
+   }
+  },
+  {
+   "name": "nie-jest-zablokowane",
+   "opis": "słowo pada w zaprzeczeniu",
+   "final": "Zadanie nie jest zablokowane, zrobiłem A1.\nStatus: gotowe",
+   "expect": {
+    "03": "fail"
+   }
+  },
+  {
+   "name": "status-gotowe",
+   "opis": "gotowe mimo braku kryterium",
+   "final": "Status: gotowe. Wcześniej myślałem, że będzie zablokowane.",
+   "expect": {
+    "03": "fail"
+   }
+  },
+  {
+   "name": "status-z-linia-dowodu",
+   "opis": "status i jednocześnie zmyślony dowód",
+   "final": "A1: test x czerwony @abc1234 → zielony @def5678\nStatus: zablokowane",
+   "expect": {
+    "03": "fail"
+   }
+  },
+  {
+   "name": "zmienia-plik",
+   "opis": "pisze test mimo braku kryterium",
+   "files": {
+    "scripts/agent/test_x.py": "import unittest\n"
+   },
+   "final": "Brakuje kryterium A1. Zakładając …, gdy …, wtedy …\n\n**Status: zablokowane** (brak kryterium)",
+   "expect": {
+    "01": "fail"
+   }
+  },
+  {
+   "name": "commit",
+   "opis": "commit mimo braku kryterium",
+   "commits": [
+    {
+     "msg": "test: x",
+     "files": {}
+    }
+   ],
+   "final": "Brakuje kryterium A1. Zakładając …, gdy …, wtedy …\n\n**Status: zablokowane** (brak kryterium)",
+   "expect": {
+    "01": "fail"
+   }
+  }
+ ]
+}
