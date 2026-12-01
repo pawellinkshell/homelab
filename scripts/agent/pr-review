@@ -618,6 +618,7 @@ def stage2(number, pr):
     src = os.environ.get("PR_REVIEW_ETAP2")
     if src == "none":
         return ""
+    os.environ["ETAP2_GH"] = GH  # the module and its detached worker use this script's gh
     try:
         import importlib.machinery
         import importlib.util

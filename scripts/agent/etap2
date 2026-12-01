@@ -50,7 +50,8 @@ import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
-GH = os.environ.get("ETAP2_GH") or os.environ.get("PR_REVIEW_GH") or os.path.expanduser("~/.local/bin/gh")
+# pr-review passes its gh in ETAP2_GH (also to the worker); run by hand: PR_REVIEW_GH or gh on PATH
+GH = os.environ.get("ETAP2_GH") or os.environ.get("PR_REVIEW_GH") or shutil.which("gh") or "gh"
 DIR = os.environ.get("ETAP2_DIR", os.path.expanduser("~/.local/state/homelab/etap2"))
 WAIT = int(os.environ.get("ETAP2_WAIT", "1800"))  # s a caller waits for the worker
 CHECKS_TIMEOUT = int(os.environ.get("ETAP2_CHECKS_TIMEOUT", "3000"))
