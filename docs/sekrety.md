@@ -185,7 +185,8 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | GitHub — token odczytu CT 103 (HOM-588, do utworzenia) | CT 103 `~/.config/homelab/github-odczyt.env` (`GH_TOKEN`) | fine-grained PAT, tylko repo `homelab`, `Pull requests: Read`; `task-cost`, macierz (timer i tick nadzorcy) | Ty · nowy token w GitHubie, zapis w CT 103 przez `read -rs` (dostęp agenta, nie w `Agenci`) | tak (data wygaśnięcia) | `Token GitHub — odczyt CT 103` |
 | GitHub — token `automerge` CT 103 (HOM-588, do utworzenia) | CT 103 `~/.config/homelab/github-automerge.env` (`GH_TOKEN`) | fine-grained PAT, tylko repo `homelab`, Contents i Pull requests zapis; tylko `automerge` (`gh pr merge`) | Ty · nowy token w GitHubie, zapis w CT 103 przez `read -rs` (dostęp agenta, nie w `Agenci`) | tak (data wygaśnięcia) | `Token GitHub — automerge CT 103` |
 | GitHub — token Cezara | CT 104 `~dev/.config/gh/hosts.yml` (`dev`) | fine-grained PAT `ct104-cezar`, tylko repo `homelab`: Contents, Pull requests i Commit statuses (zapis; statusy od HOM-660 dla `pr-review` z CT 104), Actions i Metadata (odczyt), bez Workflows; odczytu „check runs” token fine-grained nie dostaje (GitHub zawsze zwraca 403), CI czyta się przez `gh run list` ([Lenovo PVE](lenovo-pve.md)) | Ty · nowy fine-grained PAT przed datą wygaśnięcia, `gh auth login` jako `dev` w CT 104 | tak (data wygaśnięcia) | `Token GitHub — Cezar CT 104` |
-| Subskrypcja Claude (sesje agentów) | CT 103 i CT 104 `~/.claude/.credentials.json` | logowanie Claude Code | Ty · `claude /login` | — | — |
+| Subskrypcja Claude (sesje agentów; od 1 grudnia 2026 r. konto Pro, [HOM-798](https://linear.app/pawel-linkshell-homelab/issue/HOM-798)) | CT 103 `~claude/.claude/.credentials.json`, CT 104 `~dev/.claude/.credentials.json` | logowanie Claude Code; bramka Jev blokuje agentom `.claude` i każdy `.credentials.json` | Ty · `claude auth login` na koncie Pro (powrót na Max: to samo polecenie, logowanie kontem Max); w terminalu Orca: `env -u CLAUDE_CONFIG_DIR -u ORCA_CLAUDE_INJECTED_CONFIG_DIR claude auth login` | — | — |
+| Profile kont Claude w Orca (HOM-798) | laptop (WSL), CT 103 i CT 104 `~/.orca/claude-profiles/<id>/home/.credentials.json` | logowanie konta zarządzanego w Orca (dziś Pro); `system` = konto z `~/.claude` (Max) | Ty · dodanie konta w Orca, wybór: `orca account select --agent claude --account <id>`; bramka Jev blokuje cały `~/.orca/claude-profiles` poza `<id>/home/projects/` (pamięć agenta) | — | — |
 | Logowanie Codex (kroki Codex w przebiegach Orca, [HOM-660](https://linear.app/pawel-linkshell-homelab/issue/HOM-660)) | CT 104 `~dev/.codex/auth.json` (`dev`) | konto ChatGPT właściciela: wywołania modelu Codex; bramka Jev blokuje agentom `~/.codex` | Ty · `codex login` jako `dev` w CT 104; odebranie: wylogowanie urządzenia w ustawieniach konta ChatGPT | — | — |
 | Token demona Orca (HOM-655) | CT 104 `~dev/.orca/daemon/daemon-v62.token` (`dev`) | dostęp do lokalnego gniazda demona terminali Orca (tylko w CT 104); bramka Jev blokuje `~/.orca/daemon` | Orca · tworzy go sam przy starcie demona | nie | — |
 | Klucz SSH Orca z laptopa (HOM-655) | laptop właściciela `~/.ssh/id_ed25519` (Host `ct104-orca` w `~/.ssh/config`); klucz publiczny w CT 104 `~dev/.ssh/authorized_keys` | logowanie jako `dev` do CT 104: serwer Orca i terminale agentów | Ty · nowy klucz na laptopie, zamiana klucza publicznego w CT 104 | nie | — |
@@ -200,6 +201,20 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Webhook HA kopii iPhone'a (HOM-120) | CT 201 `/etc/iphone-kopia/ha.webhook` | zapis czasu ostatniej kopii w HA, tylko z LAN | Ty · nowy losowy ciąg w automatyzacji HA i w pliku | nie | — |
 
 Wiersz dla każdego nowego sekretu dopisuje się w tym samym PR co zmianę, która go wprowadza.
+
+### Konto Claude: Pro i Max { #konto-claude }
+
+Od 1 grudnia 2026 r. cały Claude działa na drugim koncie właściciela w planie Pro ([HOM-798](https://linear.app/pawel-linkshell-homelab/issue/HOM-798)): laptop (WSL), sesje CT 103, Orca w CT 104 i usługi `claude -p` w CT 101. Konto Max 5x zostaje, żeby można było wrócić. Limity Pro są dużo niższe niż Max 5x, więc ich wyczerpanie zatrzymuje naraz sesje, recenzje PR i usługi CT 101; przy błędach limitu sprawdź najpierw konto Pro.
+
+| Gdzie | Konto Pro | Powrót na Max |
+|---|---|---|
+| Orca (laptop, CT 103, CT 104) | konto zarządzane w Orca, wybrane `orca account select --agent claude --account <id>` (numery różne na każdym hoście) | `orca account select --agent claude --account system` |
+| CT 103 `~claude/.claude`, CT 104 `~dev/.claude` | `claude auth login` kontem Pro | `claude auth login` kontem Max |
+| CT 101 (Paperless terminy, odsiew, `pytania`) | token Pro z `claude setup-token` w trzech plikach z tabeli wyżej; kopie tokenów Max obok, z końcówką `.max` | na pve jako root: `/root/claude-konto.sh max` (i `/root/claude-konto.sh pro` z powrotem) |
+
+Skrypt `/root/claude-konto.sh pro|max` na pve przełącza trzy pliki tokenów usług CT 101 między tokenem Pro a kopią `*.max`. Należy do właściciela, nie ma go w repo, agent go nie uruchamia.
+
+Łącznik Linear w claude.ai jest przypisany do konta: sesja na koncie Pro widzi Linear dopiero po podłączeniu łącznika na tym koncie.
 
 ## Co dalej
 
