@@ -23,6 +23,11 @@ def marker(sha, verdict, engine="orca", run_id="r1"):
     return "<!-- %s-pr-review run=%s sha=%s verdict=%s -->" % (engine, run_id, sha[:12], verdict)
 
 
+def event(etype, number, sha, run_id, ts="2026-12-08T09:30:00+01:00", workflow="pr-review"):
+    return json.dumps({"type": etype, "ts": ts, "source": "pr-review",
+                       "data": {"pr": number, "sha": sha, "run": run_id, "workflow": workflow}})
+
+
 def pr(number=900, head=SHA, merged="2026-12-08T10:00:00Z", labels=(), comments=(), author="pawel",
        branch="hom-1-x"):
     return {"number": number, "title": "t", "url": "https://github.com/owner/homelab/pull/%d" % number,
@@ -156,6 +161,32 @@ class EditedMarkers(unittest.TestCase):
         self.assertEqual(ps.find_contradicting([p], [run(900, SHA, True, "2026-12-08T09:00:00Z")]), [])
 
 
+class Ledger(unittest.TestCase):
+    """Second review B5 (bc803b26): A1 names the event ledger; Cezar-era verdicts live only there."""
+
+    def test_ledger_pass_before_merge_is_clean(self):
+        runs = ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "c1")])
+        self.assertEqual(ps.find_unreviewed([pr()], runs), [])
+
+    def test_second_review_event_does_not_count(self):
+        runs = ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "c1", workflow="pr-review-b")])
+        self.assertEqual(len(ps.find_unreviewed([pr()], runs)), 1)
+
+    def test_ledger_pass_after_merge_is_reported(self):
+        runs = ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "c1", ts="2026-12-08T12:30:00+01:00")])
+        self.assertEqual(len(ps.find_unreviewed([pr()], runs)), 1)
+
+    def test_ledger_fail_newer_than_registry_pass_by_real_time(self):
+        # 09:30+01:00 = 08:30Z, after the registry PASS at 08:00Z; strings alone would misorder
+        runs = [run(900, SHA, True, "2026-12-08T08:00:00Z", "r0")] + \
+            ps.ledger_runs([event("REVIEW_FAIL", 900, SHA, "c2")], {"r0"})
+        f = ps.find_contradicting([pr(labels=["recenzja:pass"])], runs)
+        self.assertEqual(len(f), 1)
+
+    def test_run_in_registry_is_not_doubled(self):
+        self.assertEqual(ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "r0")], {"r0"}), [])
+
+
 class Undeployed(unittest.TestCase):
     """A2: merged > 24 h ago and still `do-wdrożenia` is finding (b)."""
 
@@ -237,6 +268,13 @@ class Reporting(unittest.TestCase):
         self.assertEqual(creates[0][creates[0].index("--key") + 1], two[1]["key"])
         self.assertEqual(ps.load_state()["oczekujace"], {})
 
+    def test_pending_saved_before_first_linear_write(self):
+        def dies(*args, body):
+            raise KeyboardInterrupt
+        with mock.patch.object(ps, "linear", dies), self.assertRaises(KeyboardInterrupt):
+            ps.report(self.findings(), ps.load_state(), NOW, 10, False)
+        self.assertEqual(list(ps.load_state()["oczekujace"]), [self.findings()[0]["key"]])
+
     def test_weekly_summary_once_per_week(self):
         ps.report([], ps.load_state(), NOW, 10, False)
         ps.report([], ps.load_state(), NOW + dt.timedelta(days=1), 10, False)
@@ -277,8 +315,14 @@ class ReadOnly(unittest.TestCase):
         reg = mock.MagicMock()
         reg.runs.return_value = []
         reg.RejestrError = RuntimeError
-        with mock.patch.object(ps.subprocess, "run", fake_run), mock.patch.object(ps, "rejestr", reg):
-            self.assertEqual(ps.main(["skanuj"]), 0)
+        with tempfile.TemporaryDirectory() as d:
+            ledger = Path(d) / "zdarzenia.jsonl"
+            ledger.write_text(event("REVIEW_PASS", 900, SHA, "r9") + "\n")
+            before = (ledger.read_bytes(), ledger.stat().st_mtime_ns)
+            with mock.patch.object(ps.subprocess, "run", fake_run), \
+                    mock.patch.object(ps, "rejestr", reg), mock.patch.object(ps, "LEDGER", ledger):
+                self.assertEqual(ps.main(["skanuj"]), 0)
+            self.assertEqual((ledger.read_bytes(), ledger.stat().st_mtime_ns), before)
         self.assertTrue(seen)
         for cmd in seen:
             self.assertEqual(cmd[1:3], ["pr", "list"], cmd)
@@ -287,7 +331,8 @@ class ReadOnly(unittest.TestCase):
     def test_source_has_no_write_calls(self):
         src = (HERE / "po_scaleniu.py").read_text()
         for bad in ("rejestr.start", "rejestr.archive", "start_eval", '"-X"', "issues/%d/labels",
-                    '"edit"', '"merge"'):
+                    '"edit"', '"merge"', "zdarzenie dodaj", 'LEDGER.open("a', 'LEDGER.open("w',
+                    "LEDGER.write"):
             self.assertNotIn(bad, src)
 
 

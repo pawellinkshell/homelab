@@ -12,8 +12,8 @@ Finds three kinds of findings and reports each new one as one Linear issue:
                        verdict for the PR head (registry, else trusted marker; e.g. `recenzja:pass` after a later FAIL), or such a
                        label on a merged PR whose head has no review marker at all
 
-Reads only: GitHub (`gh pr list`, never a write call) and the Orca run registry
-(`rejestr.runs()`, never start/archive). Writes only to Linear (`linear create --key`, one issue
+Reads only: GitHub (`gh pr list`, never a write call), the Orca run registry
+(`rejestr.runs()`, never start/archive) and the factory event ledger (REVIEW_PASS/FAIL lines). Writes only to Linear (`linear create --key`, one issue
 per finding key, so a later run never duplicates it) and once per ISO week one summary comment
 (`linear comment --key`), plus its own state file. Fixing a finding is a separate task.
 
@@ -44,6 +44,9 @@ LINEAR = os.environ.get("AUDYT_LINEAR", str(ROOT / "scripts/agent/linear"))
 STATE = Path(os.environ.get("AUDYT_STAN", "~/.local/state/homelab/audyt-po-scaleniu.json")).expanduser()
 PROJECT = "Dark factory"   # P-HOM-16, as the hygiene review
 SUMMARY_ISSUE = os.environ.get("AUDYT_PODSUMOWANIE", "HOM-799")
+# factory event ledger in CT 103 (scripts/agent/zdarzenie), read only: REVIEW_PASS/REVIEW_FAIL
+LEDGER = Path(os.environ.get("AUDYT_ZDARZENIA") or os.environ.get("ZDARZENIA_PLIK")
+              or "~/.local/state/homelab/zdarzenia.jsonl").expanduser()
 KEY = "audyt-po-scaleniu"
 DO_WDROZENIA = "do-wdrożenia"
 REC_PASS, REC_FAIL = "recenzja:pass", "recenzja:fail"
@@ -94,19 +97,27 @@ def markers(pr, sha):
 def entries(pr, sha, runs):
     """Every review verdict for `sha` from both sources: [(time or None, verdict)]. Registry runs
     at `finishedAt` (when the verdict landed); trusted markers at the comment's createdAt, except an
-    Orca marker whose run is in the registry (counted there, with its real time) and an edited
+    marker whose run is in the registry or ledger (counted there, with its real time) and an edited
     comment, whose verdict time is unknown (`gh pr list` has no edit time; pr-review edits its
     marker in place on a later review of the same SHA, post_comment HOM-373): time None."""
     mine = [r for r in runs or [] if r.get("workflow") == "pr-review"
             and task_ids(r.get("task")) == (sha, pr["number"]) and run_verdict(r)]
     ids = {r.get("id") for r in mine}
-    out = [(r.get("finishedAt") or r.get("updatedAt") or r.get("createdAt") or "", run_verdict(r))
+    out = [(ts_key(r.get("finishedAt") or r.get("updatedAt") or r.get("createdAt")), run_verdict(r))
            for r in mine]
     for engine, run_id, verdict, c in markers(pr, sha):
-        if engine == "orca" and run_id in ids:
+        if run_id in ids:
             continue
-        out.append((None if c.get("includesCreatedEdit") else c.get("createdAt") or "", verdict))
+        out.append((None if c.get("includesCreatedEdit") else ts_key(c.get("createdAt")), verdict))
     return out
+
+
+def ts_key(s):
+    """Sortable UTC time; unparsable or missing = the epoch (oldest)."""
+    try:
+        return parse_ts(s) or EPOCH
+    except ValueError:
+        return EPOCH
 
 
 def timeline(pr, sha, runs):
@@ -191,6 +202,9 @@ def passed_before_merge(pr, sha, runs):
 
 def labels_of(pr):
     return {l.get("name") for l in pr.get("labels") or []}
+
+
+EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
 
 
 def parse_ts(s):
@@ -334,6 +348,43 @@ def registry_runs():
         return []
 
 
+def ledger_runs(lines, known_ids=()):
+    """First-review verdicts from the event ledger (REVIEW_PASS/REVIEW_FAIL with data pr + full
+    sha; `pr-review-b` excluded) as run-shaped records, so Cezar-era reviews recorded only there
+    count. A run id already in the registry is skipped (same run, one verdict)."""
+    out = []
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        d = e.get("data") if isinstance(e, dict) else None
+        if not isinstance(d, dict) or e.get("type") not in ("REVIEW_PASS", "REVIEW_FAIL"):
+            continue
+        sha, pr = str(d.get("sha") or ""), d.get("pr")
+        if d.get("workflow") not in (None, "pr-review") or not isinstance(pr, int) \
+                or not re.fullmatch(r"[0-9a-f]{40}", sha) or d.get("run") in known_ids:
+            continue
+        ok = e["type"] == "REVIEW_PASS"
+        out.append({"id": d.get("run"), "workflow": "pr-review", "status": "done" if ok else "failed",
+                    "task": "PR: #%d\nHead: %s\n" % (pr, sha), "finishedAt": e.get("ts"),
+                    "createdAt": e.get("ts"), "zrodlo": "dziennik",
+                    "graphState": {"taken": ["verdict.%s->end" % ("pass" if ok else "fail")]}})
+    return out
+
+
+def review_runs():
+    """Registry runs plus ledger verdicts not in the registry; an unreadable ledger only warns."""
+    runs = registry_runs()
+    try:
+        with LEDGER.open(encoding="utf-8") as fh:
+            extra = ledger_runs(fh, {r.get("id") for r in runs})
+    except OSError as e:
+        print("po_scaleniu: ledger unreadable (%s); registry and markers only" % e, file=sys.stderr)
+        extra = []
+    return runs + extra
+
+
 # ---------- writes: Linear and own state ----------
 
 def load_state():
@@ -369,6 +420,8 @@ def report(findings, st, now, max_new, proba):
         if not f["zalegle"] and f["key"] not in known:
             pending.setdefault(f["key"], f)
     new = [f for k, f in pending.items() if k not in known]
+    if new and not proba:
+        save_state(st)   # pending survives a run that stops before the end
     for f in new[:max_new]:
         title = "Audyt po scaleniu: %s (#%d)" % (KIND_TITLE[f["kind"]], f["pr"])
         if proba:
@@ -420,7 +473,7 @@ def main(argv=None):
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
         print("po_scaleniu: GitHub unreadable: %s" % e, file=sys.stderr)
         return 3
-    findings = all_findings(merged, labelled, open_prs, registry_runs(), now)
+    findings = all_findings(merged, labelled, open_prs, review_runs(), now)
     if a.cmd == "skanuj":
         if a.json:
             print(json.dumps(findings, ensure_ascii=False, indent=1))
