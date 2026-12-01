@@ -137,7 +137,7 @@ class Errors(unittest.TestCase):
         self.assertIn("HTTP 502", lines[0])
 
     def test_missing_or_broken_gh(self):
-        self.assertEqual(go([], FakeRepo(), env={"PATH": "", "HOME": os.devnull})[0], 2)
+        self.assertEqual(go([], FakeRepo(), env={"PATH": ""})[0], 2)
 
         def broken(argv, **kw):
             raise OSError("no such file")

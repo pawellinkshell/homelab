@@ -9,7 +9,7 @@ that writes to GitHub. Deleting a label takes it off every issue and PR and cann
 scripts/agent/pr-etykiety no longer sets the group, so a second run finds nothing. Linear labels
 (the group „Obszar”) are in use and are not touched.
 
-Env: MERGE_GUARD_GH (default ~/.local/bin/gh when it exists, else gh on PATH).
+Env: MERGE_GUARD_GH (default: gh on PATH).
 Exit codes: 0 done, 1 a label is still there after --apply, 2 bad usage or no gh, 3 the label list
 was not read.
 """
@@ -28,12 +28,6 @@ LABELS = "repos/{owner}/{repo}/labels"  # gh fills the repo in from the checkout
 
 class GhError(Exception):
     pass
-
-
-def find_gh(env):
-    own = os.path.join(env.get("HOME") or os.path.expanduser("~"), ".local", "bin", "gh")
-    return (env.get("MERGE_GUARD_GH") or (own if os.path.exists(own) else None)
-            or shutil.which("gh", path=env.get("PATH")))
 
 
 def call(gh, run, args):
@@ -80,7 +74,7 @@ def main(argv=None, env=None, run=subprocess.run, out=print):
         args = ap.parse_args(argv)
     except SystemExit as e:
         return e.code
-    gh = find_gh(env)
+    gh = env.get("MERGE_GUARD_GH") or shutil.which("gh", path=env.get("PATH"))
     if not gh:
         out("cleanup_labels: no gh (PATH or MERGE_GUARD_GH)")
         return 2

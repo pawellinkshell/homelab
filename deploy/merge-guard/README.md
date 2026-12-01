@@ -83,8 +83,8 @@ Powłoka roota na `pve`, po scaleniu:
 
 ```bash
 pct exec 103 -- su - claude -c 'git -C /home/claude/homelab/.claude/worktrees/main-ro fetch -q origin main && git -C /home/claude/homelab/.claude/worktrees/main-ro checkout -q --detach origin/main'
-pct exec 103 -- su - claude -c 'python3 /home/claude/homelab/.claude/worktrees/main-ro/scripts/agent/merge_guard/cleanup_labels.py --dry-run'
-pct exec 103 -- su - claude -c 'python3 /home/claude/homelab/.claude/worktrees/main-ro/scripts/agent/merge_guard/cleanup_labels.py --apply'
+pct exec 103 -- su - claude -c 'PATH="$HOME/.local/bin:$PATH" python3 /home/claude/homelab/.claude/worktrees/main-ro/scripts/agent/merge_guard/cleanup_labels.py --dry-run'
+pct exec 103 -- su - claude -c 'PATH="$HOME/.local/bin:$PATH" python3 /home/claude/homelab/.claude/worktrees/main-ro/scripts/agent/merge_guard/cleanup_labels.py --apply'
 ```
 
 Wynik `--apply` kończy się linią `found N, deleted N, already gone 0, failed 0, still there 0`
