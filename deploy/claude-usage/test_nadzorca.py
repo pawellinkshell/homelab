@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Tests for nadzorca (HOM-341). Run: python3 deploy/claude-usage/test_nadzorca.py"""
+import contextlib
 import datetime as dt
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 loader = importlib.machinery.SourceFileLoader("nadzorca", os.path.join(HERE, "nadzorca"))
@@ -695,6 +698,35 @@ class QuarantineTest(unittest.TestCase):
         a._macierz = mz
         self.assertIsNone(a.budget_ask("HOM-1", []))
         self.assertEqual(a.budget_ask("HOM-1", [{}]), "ask HOM-1 ['x']")
+
+
+class ParkRealLinearTest(unittest.TestCase):
+    """HOM-808: park() with the real scripts/agent/linear module, only gql stubbed."""
+
+    def test_park_writes_comment_and_label(self):
+        repo_linear = os.path.join(HERE, "..", "..", "scripts", "agent", "linear")
+        with mock.patch.object(nz, "LINEAR", repo_linear):
+            lin = nz.load_linear()
+        calls = []
+
+        def fake_gql(query, variables=None):
+            calls.append((query, variables))
+            if "commentCreate" in query:
+                return {"commentCreate": {"success": True, "comment": {"url": "u"}}}
+            return {"issueUpdate": {"success": True, "issue": {}}}
+
+        lin.gql = fake_gql
+        lin._issue_uuid = lambda i: "uuid-" + i
+        lin.label_id = lambda n: "lab-" + n
+        lin._line = lambda issue: "ok"
+        acts = nz.Actions(lin, runner=lambda cmd, **kw: (0, "", ""))
+        with contextlib.redirect_stdout(io.StringIO()):
+            note = acts.park("HOM-8", "**Dla właściciela**\nask")
+        self.assertEqual(note, "")
+        comment = [v for q, v in calls if "commentCreate" in q]
+        update = [v for q, v in calls if "issueUpdate" in q]
+        self.assertEqual(comment[0]["i"]["body"], "**Dla właściciela**\nask")
+        self.assertEqual(update[0]["i"]["addedLabelIds"], ["lab-" + nz.WAIT_LABEL])
 
 
 if __name__ == "__main__":
