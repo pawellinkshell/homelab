@@ -4,12 +4,12 @@ description: The path every change takes (issue → PR → CI → review → mer
 domain: agent-factory
 code_refs: [scripts/agent/linear, scripts/higiena/**, .github/workflows/**, scripts/checks/run_checks.py, scripts/checks/check_commits.py, scripts/checks/check_forma.py, scripts/checks/forma.json, scripts/checks/hooks/commit-msg, scripts/agent/pr-utworz, scripts/checks/check_okf.py, .gitattributes, scripts/agent/test_linear.py]
 docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-11-30T22:53:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-01T15:45:00Z}
 stale_after: "2027-02-11"
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
 
-Related: [pr-review](pr-review.md) (review runs, labels, automerge classes), [handoff](handoff.md) (next session), [verifiability](verifiability.md) (which checks, can the issue run), [event-ledger](event-ledger.md), [owner-loop](owner-loop.md) (nadzorca, owner answers; links to [owner-inbox](owner-inbox.md), [pr-watch](pr-watch.md), [pr-timer](pr-timer.md)), [agent-memory](agent-memory.md) (decisions, policies, okf), [cezar](cezar.md), [token-economy](token-economy.md) (model, session length, handoff cost).
+Related: [pr-review](pr-review.md) (review runs, labels, automerge classes), [handoff](handoff.md) (next session), [verifiability](verifiability.md) (which checks, can the issue run), [event-ledger](event-ledger.md), [owner-loop](owner-loop.md) (nadzorca, owner answers; links to [owner-inbox](owner-inbox.md), [pr-watch](pr-watch.md), [pr-timer](pr-timer.md)), [agent-memory](agent-memory.md) (decisions, policies, okf), [cezar](cezar.md), [token-economy](token-economy.md) (model, session length, handoff cost), [merge-guard](merge-guard.md) (new dispatcher, shadow mode only).
 
 ## Facts
 - Linear team HOM; every change has an issue with „Kryteria akceptacji”. PR description: Polish, `Closes HOM-xx`.

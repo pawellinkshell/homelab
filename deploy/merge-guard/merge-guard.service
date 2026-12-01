@@ -1,0 +1,33 @@
+[Unit]
+Description=merge-guard: dyspozytor recenzji PR w trybie cienia, tylko odczyt (HOM-811)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=claude
+Group=claude
+Environment=HOME=/home/claude
+Environment=PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=GH_NO_UPDATE_NOTIFIER=1
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# K0: tylko tryb cienia. Z wartością zero usługa kończy się kodem 2 i nie startuje ponownie.
+Environment=SHADOW_MODE=1
+Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl
+Environment=MERGE_GUARD_INTERVAL=300
+# Kod i reguły klas z worktree trzymanego na origin/main przez ct103-zadanie.
+Environment=PYTHONPATH=/home/claude/homelab/.claude/worktrees/main-ro/scripts/agent
+WorkingDirectory=/home/claude/homelab/.claude/worktrees/main-ro
+# /var/lib/merge-guard: jedyne miejsce, w którym usługa coś zapisuje.
+StateDirectory=merge-guard
+ExecStart=/usr/bin/python3 -m merge_guard
+# Proces kończy się sam po zmianie kodu albo reguł klas na dysku; systemd uruchamia go od nowa.
+Restart=always
+RestartSec=60
+RestartPreventExitStatus=2
+NoNewPrivileges=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
