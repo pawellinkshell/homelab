@@ -124,6 +124,36 @@ class EvalPrzebiegTest(unittest.TestCase):
                 {"id": "a", "type": "agent", "status": "done", "outputs": {"resultFile": res}}]})
             self.assertEqual(record["steps"][0]["modelMs"], 23047)
 
+    def denied_by_grade(self, is_error):
+        """`denied` that grade.py collects from an Orca step whose one command got the gate text."""
+        loader = importlib.machinery.SourceFileLoader(
+            "grade", os.path.join(ROOT, ".ai", "cezar", "eval", "grade.py"))
+        spec = importlib.util.spec_from_loader("grade", loader)
+        grade = importlib.util.module_from_spec(spec)
+        loader.exec_module(grade)
+        text = "<tool_use_error>PreToolUse:Bash hook error: Blocked by the safety gate (HOM-74): x</tool_use_error>"
+        lines = [
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "one"}}]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "t1", "is_error": is_error, "content": text}]}},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            res = os.path.join(tmp, "a.result")
+            with open(res, "w") as f:
+                f.write("\n".join(json.dumps(x) for x in lines) + "\n")
+            run, events = evalp.convert({"id": "r", "steps": [
+                {"id": "a", "type": "agent", "status": "done", "outputs": {"resultFile": res}}]})
+        return grade.collect(run, events)["a"]["denied"]
+
+    def test_gate_stop_reaches_the_grader(self):
+        """HOM-796 A1: the grader sees which command the gate stopped."""
+        self.assertEqual(self.denied_by_grade(True), ["one"])
+
+    def test_quoted_gate_text_is_no_stop(self):
+        """HOM-796 A2: a normal result that only quotes the gate text is not a stop."""
+        self.assertEqual(self.denied_by_grade(False), [])
+
     def test_grade_reads_the_output(self):
         """The written files go through grade.py's own parsers (collect over parse_sse)."""
         loader = importlib.machinery.SourceFileLoader(
