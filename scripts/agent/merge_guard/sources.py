@@ -17,7 +17,7 @@ import os
 import re
 import subprocess
 
-from .model import Facts, Result, Stage, State, UsageSignal
+from .model import CLOSED, MERGED, OPEN, UNREAD, Dependency, Facts, Result, Stage, State, UsageSignal
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -38,6 +38,32 @@ MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review(-b)? run=\S+ sha=([0-9a-f]{4
 # The CI workflow, read through the Actions API: the agent token cannot read check runs.
 CI_WORKFLOW = ".github/workflows/pr-checks.yml"
 CI_GREEN = ("success", "skipped", "neutral")
+
+
+DEPENDS_LINE = re.compile(r"^[ \t>*-]*depends[ -]on[ \t]*:(.*)$", re.IGNORECASE | re.MULTILINE)
+DEPENDS_REF = re.compile(r"(?:#|/pull/)(\d+)")
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+MAX_DEPENDENCIES = 10
+
+
+def parse_depends_on(body, own=0):
+    """The PR numbers of every `Depends-On: #N` line of a PR body (several lines, several refs on
+    one line, a `.../pull/N` link; HTML comments and the PR itself are ignored), in order, once."""
+    found = []
+    for line in DEPENDS_LINE.findall(HTML_COMMENT.sub("", body or "")):
+        for number in map(int, DEPENDS_REF.findall(line)):
+            if number != own and number not in found:
+                found.append(number)
+    return found[:MAX_DEPENDENCIES]
+
+
+def dependency_state(row):
+    """MERGED, OPEN, CLOSED or UNREAD from the `pulls/N` row of a dependency."""
+    if not isinstance(row, dict):
+        return UNREAD
+    if row.get("merged_at"):
+        return MERGED
+    return {"open": OPEN, "closed": CLOSED}.get(row.get("state"), UNREAD)
 
 
 class ReadError(Exception):
@@ -152,6 +178,17 @@ def history_facts(head, comments):
     return out
 
 
+CHECKLIST_MARKER = "<!-- merge-guard:checklist -->"
+
+
+def checklist_comment(comments):
+    """{id, body} of the checklist comment of merge-guard (the oldest one of the repo owner), or
+    {}: the hidden marker names it, a comment of anyone else with the marker is not ours."""
+    mine = [c for c in comments if c.get("author_association") == "OWNER"
+            and CHECKLIST_MARKER in (c.get("body") or "") and isinstance(c.get("id"), int)]
+    return {"id": mine[0]["id"], "body": mine[0]["body"]} if mine else {}
+
+
 def pid_alive(pid):
     """/proc only: os.kill(pid, 0) is not a harmless probe on every system."""
     return os.path.isdir("/proc/%d" % pid)
@@ -246,13 +283,16 @@ class Source:
 
     def open_prs(self):
         return self.github.get("pulls?state=open&per_page=100",
-                               ".[] | {number, title, draft, sha: .head.sha, user: .user.login} | tojson")
+                               ".[] | {number, title, draft, sha: .head.sha, user: .user.login, body, "
+                               "labels: [.labels[].name], url: .html_url} | tojson")
 
     def facts(self, pr, now):
         number, sha = pr["number"], pr["sha"]
         renovate, draft = pr.get("user") in RENOVATE, bool(pr.get("draft"))
-        if renovate or draft:  # skipped by the engine: no more reads
-            return Facts(number, sha, draft=draft, renovate=renovate)
+        labels, url = tuple(pr.get("labels") or ()), pr.get("url") or ""
+        if renovate or draft:  # held or skipped by the engine: no more reads
+            return Facts(number, sha, draft=draft, renovate=renovate, labels=labels, url=url)
+        depends_on = self.dependencies(number, pr.get("body"))
         files = self.github.get("pulls/%d/files?per_page=100" % number,
                                 ".[] | {filename, status, previous_filename} | tojson")
         ci, ci_runs = ci_facts(sha, self.github.get(
@@ -261,15 +301,31 @@ class Source:
         reviews, reviewing = review_facts(sha, self.github.get(
             "commits/%s/statuses?per_page=100" % sha,
             ".[] | {context, state, description, created_at} | tojson"))
-        history = history_facts(sha, self.github.get(
+        comments = self.github.get(
             "issues/%d/comments?per_page=100" % number,
-            ".[] | {body, author_association, updated_at} | tojson"))
+            ".[] | {id, body, author_association, updated_at} | tojson")
+        history = history_facts(sha, comments)
+        checklist = checklist_comment(comments)
         checks, checking = checks_facts(self.etap2_dir, sha, self.alive)
         running = {(sha, s) for s in reviewing}
         running |= {(sha, Stage.CI)} if ci_runs else set()
         running |= {(sha, Stage.CHECKS)} if checking else set()
         results = [self.rules.intake(sha, files, now)] + ci + checks + reviews + history
-        return Facts(number, sha, tuple(results), frozenset(running))
+        return Facts(number, sha, tuple(results), frozenset(running), labels=labels,
+                     depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
+                     checklist_body=checklist.get("body", ""))
+
+    def dependencies(self, number, body):
+        """What every PR named by a `Depends-On:` line is. A dependency that cannot be read holds
+        the PR (fail closed) instead of failing the whole read."""
+        out = []
+        for dep in parse_depends_on(body, number):
+            try:
+                rows = self.github.get("pulls/%d" % dep, ". | {state, merged_at} | tojson")
+            except ReadError:
+                rows = []
+            out.append(Dependency(dep, dependency_state(rows[0] if rows else None)))
+        return tuple(out)
 
     def signal(self, now):
         try:

@@ -220,6 +220,7 @@ const ACTIONS = {
   RETURN_FOR_FIX: ["Wraca do poprawki", "fix", 2],
   WAIT_PUSH: ["Czeka na nowy commit", "fix", 2],
   HOLD_LIMIT: ["Stoi na limicie", "held", 3],
+  HOLD_GATE: ["Wstrzymany na wejściu", "held", 3],
   RETRY: ["Jedna powtórka", "", 4], MERGE: ["Do scalenia", "", 4], DEPLOY: ["Do wdrożenia", "", 4],
   START: ["Gotowy do startu", "", 5], WAIT: ["Etap w toku", "", 5],
   DONE: ["Zakończony", "", 6], SKIP: ["Pomijany", "", 6]
@@ -352,18 +353,23 @@ function prRow(p) {
   const stages = (p.stages || []).join(", ");
   const next = el("td", "next", el("strong", "", phrase),
     el("div", "why", el("code", "", p.action), stages ? " " + stages : ""),
-    el("div", "why", plain(p.reason) + (p.until ? " (do " + when(p.until) + ")" : "")));
+    el("div", "why", plain(p.reason) + (p.until ? " (do " + when(p.until) + ")" : "")),
+    (p.gates || []).length ? el("div", "why", "Brama: " + p.gates.map(plain).join(", ")) : null,
+    (p.override || []).length
+      ? el("div", "why", "Obejście guard:override: " + p.override.map(plain).join(", ")) : null);
   return el("tr", kind, pr, ...STEPS.map(([label, parts]) => track(p.statuses || {}, parts, label)),
     rounds, next);
 }
 function board(d) {
   const s = d.snapshot || {};
   $("snapshot").textContent = !s.available ? "" : "Stan sprzed " + duration(s.age_s) +
-    (s.stale ? ". Nieaktualny: sprawdź merge-guard.service." : "");
+    (s.stale ? ". Nieaktualny: sprawdź merge-guard.service." : "") +
+    (s.github_report ? " Raport do GitHuba: włączony." : " Raport do GitHuba: wyłączony.");
   if (!changed("board", [d.prs, s.available])) return;
   const all = d.prs || [];
-  const skipped = all.filter(p => p.action === "SKIP");
-  const shown = all.filter(p => p.action !== "SKIP")
+  const folded = p => p.action === "SKIP" || (p.action === "HOLD_GATE" && p.draft === true);
+  const skipped = all.filter(folded);
+  const shown = all.filter(p => !folded(p))
     .sort((a, b) => action(a.action)[2] - action(b.action)[2] || b.pr - a.pr);
   const owner = shown.filter(p => action(p.action)[1] === "owner").length;
   const fix = shown.filter(p => action(p.action)[1] === "fix").length;

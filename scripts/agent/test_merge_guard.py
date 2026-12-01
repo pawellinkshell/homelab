@@ -10,8 +10,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from merge_guard import engine  # noqa: E402
-from merge_guard.model import (REVIEWS, Action, Facts, Result, Stage, State, Status,  # noqa: E402
-                               UsageSignal)
+from merge_guard.model import (OPEN, REVIEWS, Action, Dependency, Facts, Result, Stage,  # noqa: E402
+                               State, Status, UsageSignal)
 
 HEAD, OLD = "a" * 40, "b" * 40
 NOW = 1_000_000.0
@@ -125,8 +125,32 @@ class ClassPaths(unittest.TestCase):
 
     def test_skip_and_done(self):
         self.assertEqual(go(facts(renovate=True)).action, Action.SKIP)
-        self.assertEqual(go(facts(draft=True)).action, Action.SKIP)
+        d = go(facts(draft=True))  # K2: a draft is held on the entry, not skipped
+        self.assertEqual((d.action, d.stages, d.gates), (Action.HOLD_GATE, (I,), ("draft",)))
         self.assertEqual(go(facts(closed=True)).action, Action.DONE)
+
+
+class EntryGateCombinations(unittest.TestCase):
+    """HOM-818: every class, every step and every gate: a held PR starts nothing, a released one
+    goes on as before."""
+
+    GATES = (dict(draft=True), dict(labels=("wip",)), dict(labels=("hold",)),
+             dict(depends_on=(Dependency(9, OPEN),)))
+
+    def test_a_gate_holds_every_class_at_every_point(self):
+        points = ([], passed(*CHECKS), passed(*CHECKS, CLAUDE), passed(*CHECKS, CLAUDE, CODEX))
+        for klasa, earlier, gate in itertools.product("ABC", points, self.GATES):
+            d = go(facts(intake(klasa), *earlier, **gate))
+            self.assertEqual((d.action, d.stages), (Action.HOLD_GATE, (I,)), (klasa, gate))
+            self.assertFalse(d.keys, (klasa, gate))
+
+    def test_a_released_pr_goes_on_as_without_the_gate(self):
+        for klasa, gate in itertools.product("ABC", self.GATES[1:]):
+            f = dict(gate, labels=gate.get("labels", ()) + ("guard:override",))
+            plain = go(facts(intake(klasa), *passed(*CHECKS)))
+            released = go(facts(intake(klasa), *passed(*CHECKS), **f))
+            self.assertEqual((released.action, released.stages), (plain.action, plain.stages))
+            self.assertTrue(released.override)
 
 
 class Order(unittest.TestCase):

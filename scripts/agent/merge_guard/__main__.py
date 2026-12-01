@@ -8,7 +8,10 @@ the log; the read-only panel (python3 -m merge_guard.web) shows both.
 Environment: SHADOW_MODE (unset or anything but 0 = shadow; 0 = refused, there is no write mode),
 MERGE_GUARD_LOG (default ~/.local/state/merge-guard/decisions.jsonl), MERGE_GUARD_INTERVAL (s,
 default 300), MERGE_GUARD_GH (default: gh on PATH), MERGE_GUARD_ETAP2_DIR (else ETAP2_DIR, else
-~/.local/state/homelab/etap2), MERGE_GUARD_USAGE (default /var/lib/claude-usage/usage.json).
+~/.local/state/homelab/etap2), MERGE_GUARD_USAGE (default /var/lib/claude-usage/usage.json),
+MERGE_GUARD_GITHUB_REPORT (K2: 1 = write the check `merge-guard` and one checklist comment per PR to
+GitHub, default 0), MERGE_GUARD_CHECK_KIND (status = default, a commit status named merge-guard;
+checkrun or auto only for a GitHub App token).
 
 The loop ends (exit 0) when its code or class rules change on disk; systemd starts it again.
 Exit codes: 0 done, 2 bad usage, SHADOW_MODE=0 or no gh, 3 a read failed (--once only).
@@ -21,12 +24,12 @@ import subprocess
 import sys
 import time
 
-from . import engine, shadow, sources
+from . import account, engine, github_reporter, shadow, sources
 
 MIN_INTERVAL = 30
 
 
-def tick(source, effector, now, out=print, interval=None):
+def tick(source, effector, now, out=print, interval=None, reporter=None):
     """One pass over the open PRs; False when something could not be read."""
     try:
         prs = source.open_prs()
@@ -49,7 +52,11 @@ def tick(source, effector, now, out=print, interval=None):
     written = effector.tick(decisions, errors)
     titles = {pr.get("number"): pr.get("title") for pr in prs}
     rows = [shadow.pr_row(titles.get(f.pr), f, d) for f, d in zip(facts, decisions)]
-    effector.snapshot(rows + unread, engine.limit_hold(facts, signal, now), interval)
+    effector.snapshot(rows + unread, engine.limit_hold(facts, signal, now), interval,
+                      reporting=reporter is not None)
+    if reporter is not None:  # K2: the one external write, a failed one never stops the loop
+        sent = reporter.tick(list(zip(facts, decisions, rows)), [pr.get("number") for pr in prs])
+        out("merge-guard: report: %d GitHub writes" % sent)
     out("merge-guard: tick: %d open PRs, %d new log lines, %d not read"
         % (len(prs), written, len(errors)))
     return not errors
@@ -89,10 +96,18 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep):
         env.get("MERGE_GUARD_ETAP2_DIR") or env.get("ETAP2_DIR")
         or os.path.join(home, ".local/state/homelab/etap2"),
         env.get("MERGE_GUARD_USAGE") or "/var/lib/claude-usage/usage.json")
-    print("merge-guard: shadow mode, read only; log %s" % log, flush=True)
+    reporter = None
+    if github_reporter.enabled(env):
+        reporter = github_reporter.Reporter(
+            github_reporter.Writer(gh, run=run, cwd=sources.ROOT), github_reporter.report_path(log),
+            plan=lambda: account.active_plan(env, env.get("MERGE_GUARD_UI_ENV_FILE") or account.ENV_FILE),
+            kind=env.get("MERGE_GUARD_CHECK_KIND") or github_reporter.DEFAULT_KIND)
+    print("merge-guard: shadow mode; %s; log %s" % (
+        "reports the check and the checklist comment to GitHub" if reporter else "read only", log),
+        flush=True)
     loaded = fingerprint()
     while True:
-        ok = tick(source, effector, time.time(), interval=interval)
+        ok = tick(source, effector, time.time(), interval=interval, reporter=reporter)
         sys.stdout.flush()
         if args.once:
             return 0 if ok else 3

@@ -1,0 +1,504 @@
+#!/usr/bin/env python3
+"""Tests of merge-guard K2 (HOM-818): entry gates, the check `merge-guard`, the checklist comment.
+No network, no gh: the runner is a fake that records every command line.
+
+python3 scripts/agent/test_merge_guard_github.py
+"""
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from merge_guard import __main__ as cli  # noqa: E402
+from merge_guard import account, engine, github_reporter as gr, shadow, sources  # noqa: E402
+from merge_guard.model import (CLOSED, MERGED, OPEN, UNREAD, Action, Decision, Dependency,  # noqa: E402
+                               Facts, Result, Stage, State)
+from test_merge_guard_shadow import FakeGh, check, github  # noqa: E402
+
+HEAD, OLD = "a" * 40, "b" * 40
+NOW = 1_000_000.0
+I, CI, RC, CLAUDE = Stage.INTAKE, Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE
+
+
+def result(stage, state=State.PASS, sha=HEAD, **kw):
+    return Result(sha, stage, state, NOW - 100, **kw)
+
+
+def intake(klasa="A"):
+    return result(I, klasa=klasa, needs_eval=False)
+
+
+def facts(*results, **kw):
+    return Facts(kw.pop("pr", 1), HEAD, tuple(results), frozenset(), **kw)
+
+
+def go(f):
+    return engine.decide(f, NOW)
+
+
+def row_of(f, d, title="t"):
+    return shadow.pr_row(title, f, d)
+
+
+class EntryGates(unittest.TestCase):
+    """A1-A3: Draft, wip, hold, Depends-On, guard:override."""
+
+    def test_draft_wip_and_hold_hold_the_entry(self):
+        for kw, gate in ((dict(draft=True), "draft"), (dict(labels=("wip",)), "wip"),
+                         (dict(labels=("hold", "docs")), "hold")):
+            d = go(facts(intake(), **kw))
+            self.assertEqual((d.action, d.stages, d.gates), (Action.HOLD_GATE, (I,), (gate,)), kw)
+
+    def test_a_held_pr_starts_nothing(self):
+        passed = [intake(), result(CI), result(RC)]
+        self.assertEqual(go(facts(*passed, labels=("hold",))).action, Action.HOLD_GATE)
+        self.assertEqual(go(facts(*passed)).action, Action.START)
+
+    def test_depends_on_waits_for_every_unmerged_pr(self):
+        deps = (Dependency(7, MERGED), Dependency(9, OPEN), Dependency(8, CLOSED), Dependency(5, UNREAD))
+        d = go(facts(intake(), depends_on=deps))
+        self.assertEqual(d.gates, ("depends-on:#5", "depends-on:#8", "depends-on:#9"))
+        self.assertIn("czeka na scalenie #9", d.reason)
+        self.assertNotIn("#7", d.reason)
+
+    def test_merged_dependencies_do_not_hold(self):
+        d = go(facts(depends_on=(Dependency(7, MERGED),)))
+        self.assertEqual((d.action, d.gates), (Action.START, ()))
+
+    def test_override_lets_hold_labels_and_dependencies_through(self):
+        f = facts(labels=("wip", "hold", "guard:override"), depends_on=(Dependency(9, OPEN),))
+        d = go(f)
+        self.assertEqual((d.action, d.stages, d.gates), (Action.START, (I,), ()))
+        self.assertEqual(d.override, ("wip", "hold", "depends-on:#9"))
+
+    def test_override_never_lets_a_draft_through(self):
+        d = go(facts(draft=True, labels=("wip", "guard:override")))
+        self.assertEqual((d.action, d.gates, d.override), (Action.HOLD_GATE, ("draft",), ("wip",)))
+
+    def test_an_unused_override_label_leaves_no_trace(self):
+        self.assertEqual(go(facts(labels=("guard:override",))).override, ())
+
+    def test_override_does_not_touch_fail_or_the_round_limit(self):
+        failed = [intake(), result(CI, State.FAIL), result(RC)]
+        d = go(facts(*failed, labels=("hold", "guard:override")))
+        self.assertEqual((d.action, d.override), (Action.RETURN_FOR_FIX, ("hold",)))
+        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(5)]
+        d = go(facts(intake(), result(CI), result(RC), *spent, labels=("hold", "guard:override")))
+        self.assertTrue(d.exhausted)
+
+    def test_a_merged_pr_ignores_the_gates(self):
+        f = facts(intake(), labels=("hold",), merged=True, closed=True)
+        self.assertNotEqual(go(f).action, Action.HOLD_GATE)
+
+    def test_renovate_stays_skipped(self):
+        self.assertEqual(go(facts(renovate=True, labels=("hold",))).action, Action.SKIP)
+
+
+class Parsing(unittest.TestCase):
+    def test_depends_on_lines(self):
+        body = ("Opis\nDepends-On: #12\n- depends on: #13, #14 oraz https://github.com/o/r/pull/15\n"
+                "<!-- Depends-On: #99 -->\n> Depends-On: #12\nDepends-On: #3\nnie Depends-On #77\n")
+        self.assertEqual(sources.parse_depends_on(body, own=3), [12, 13, 14, 15])
+        self.assertEqual(sources.parse_depends_on(None), [])
+
+    def test_the_number_of_references_is_bounded(self):
+        body = "Depends-On: " + " ".join("#%d" % n for n in range(1, 40))
+        self.assertEqual(len(sources.parse_depends_on(body)), sources.MAX_DEPENDENCIES)
+
+    def test_dependency_state(self):
+        self.assertEqual(sources.dependency_state({"state": "closed", "merged_at": "2026-12-01"}), MERGED)
+        self.assertEqual(sources.dependency_state({"state": "closed", "merged_at": None}), CLOSED)
+        self.assertEqual(sources.dependency_state({"state": "open", "merged_at": None}), OPEN)
+        self.assertEqual(sources.dependency_state(None), UNREAD)
+
+    def test_checklist_comment_is_the_owners_oldest_with_the_marker(self):
+        marker = sources.CHECKLIST_MARKER
+        comments = [{"id": 5, "body": marker + " x", "author_association": "NONE"},
+                    {"id": 7, "body": marker + " a", "author_association": "OWNER"},
+                    {"id": 9, "body": marker + " b", "author_association": "OWNER"}]
+        self.assertEqual(sources.checklist_comment(comments), {"id": 7, "body": marker + " a"})
+        self.assertEqual(sources.checklist_comment(comments[:1]), {})
+
+
+class Reading(unittest.TestCase):
+    """The source reads labels, the body and the state of every dependency."""
+
+    def facts(self, pr, deps):
+        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data["pulls"][0].update(pr)
+        data.update(deps)
+        gh = FakeGh(data)
+        with tempfile.TemporaryDirectory() as tmp:
+            source = sources.Source(sources.GitHub("/fake/gh", run=gh), tmp, os.path.join(tmp, "u"))
+            return source.facts(source.open_prs()[0] | pr, NOW), gh
+
+    def test_labels_and_dependencies(self):
+        f, gh = self.facts({"labels": ["hold"], "body": "Depends-On: #8, #9"},
+                           {"pulls/8": [{"state": "closed", "merged_at": "2026-12-01T00:00:00Z"}],
+                            "pulls/9": [{"state": "open", "merged_at": None}]})
+        self.assertEqual(f.labels, ("hold",))
+        self.assertEqual(f.depends_on, (Dependency(8, MERGED), Dependency(9, OPEN)))
+        for argv in gh.calls:
+            sources.check_read_only(argv)
+
+    def test_an_unreadable_dependency_holds_instead_of_failing(self):
+        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data["pulls"][0]["body"] = "Depends-On: #8"
+        gh = FakeGh(data, broken=("pulls/8",))
+        with tempfile.TemporaryDirectory() as tmp:
+            source = sources.Source(sources.GitHub("/fake/gh", run=gh), tmp, os.path.join(tmp, "u"))
+            f = source.facts(source.open_prs()[0] | {"body": "Depends-On: #8"}, NOW)
+        self.assertEqual(f.depends_on, (Dependency(8, UNREAD),))
+        self.assertEqual(go(f).action, Action.HOLD_GATE)
+
+
+def decision(action, stages=(), **kw):
+    return Decision(1, HEAD, action, tuple(stages), "r", "A", **kw)
+
+
+class StateMapping(unittest.TestCase):
+    """A4: the states of the check."""
+
+    def conclusion(self, f, d):
+        o = gr.outcome(f, d, row_of(f, d))
+        return (o.status, o.conclusion)
+
+    def test_every_action(self):
+        f = facts(intake())
+        for action, stages, want in (
+                (Action.START, (CI,), ("in_progress", None)),
+                (Action.RETRY, (CI,), ("in_progress", None)),
+                (Action.WAIT, (CI,), ("in_progress", None)),
+                (Action.HOLD_LIMIT, (CLAUDE,), ("in_progress", None)),
+                (Action.HOLD_GATE, (I,), ("in_progress", None)),
+                (Action.RETURN_FOR_FIX, (CI,), ("completed", "failure")),
+                (Action.WAIT_PUSH, (CI,), ("completed", "failure")),
+                (Action.ESCALATE, (CI,), ("completed", "action_required")),
+                (Action.WAIT_OWNER, (CI,), ("completed", "action_required")),
+                (Action.ASK_OWNER_MERGE, (Stage.MERGE,), ("completed", "action_required")),
+                (Action.MERGE, (Stage.MERGE,), ("completed", "success")),
+                (Action.WAIT, (Stage.MERGE,), ("completed", "success")),
+                (Action.DEPLOY, (Stage.DEPLOY,), ("completed", "success"))):
+            self.assertEqual(self.conclusion(f, decision(action, stages)), want, action)
+
+    def test_an_owner_wait_is_never_neutral_or_success(self):
+        f = facts(intake("C"))
+        for action in (Action.ASK_OWNER_MERGE, Action.ESCALATE, Action.WAIT_OWNER):
+            self.assertEqual(self.conclusion(f, decision(action, (Stage.MERGE,)))[1], "action_required")
+
+    def test_used_up_rounds_are_a_failure_not_an_owner_ask(self):
+        f = facts(intake())
+        for action in (Action.ESCALATE, Action.WAIT_OWNER):
+            o = gr.outcome(f, decision(action, (CLAUDE,), exhausted=True), {"rounds": 5, "max_rounds": 5,
+                                                                          "action": action.value})
+            self.assertEqual((o.status, o.conclusion), ("completed", "failure"))
+            self.assertIn("5/5", o.title)
+
+    def test_renovate_is_not_applicable_and_passes(self):
+        f = facts(renovate=True)
+        self.assertEqual(self.conclusion(f, go(f)), ("completed", "success"))
+
+    def test_nothing_is_said_about_a_finished_pr(self):
+        f = facts(intake(), closed=True)
+        self.assertIsNone(gr.outcome(f, go(f), row_of(f, go(f))))
+
+    def test_all_gates_passed_reaches_success(self):
+        f = facts(intake(), result(CI), result(RC), result(CLAUDE))
+        d = go(f)
+        self.assertEqual((d.action, self.conclusion(f, d)), (Action.MERGE, ("completed", "success")))
+
+
+class Recorder:
+    """The runner of the reporter: records and answers every write."""
+
+    def __init__(self, fail=None):
+        self.calls, self.fail, self.next_id = [], fail or {}, 100
+
+    def __call__(self, argv, **kw):
+        method, path = argv[3], argv[4].replace("repos/{owner}/{repo}/", "")
+        body = json.loads(kw["input"])
+        self.calls.append((method, path, body))
+        for (m, p), (code, text) in self.fail.items():
+            if (m, path.startswith(p)) == (method, True):
+                return subprocess.CompletedProcess(argv, 1, "", "gh: %s (HTTP %d)" % (text, code))
+        self.next_id += 1
+        return subprocess.CompletedProcess(argv, 0, json.dumps(
+            {"id": self.next_id, "html_url": "https://x/%d" % self.next_id}) + "\n", "")
+
+    def kinds(self):
+        return [(m, p.split("/")[0]) for m, p, _ in self.calls]
+
+
+def item(f=None, **kw):
+    f = f or facts(intake(), result(CI), **kw)
+    d = go(f)
+    return f, d, row_of(f, d, "Tytuł")
+
+
+class Reporting(unittest.TestCase):
+    """A4-A6: the check and the one comment, written once per change."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = os.path.join(tmp.name, "report.json")
+        self.run, self.logged = Recorder(), []
+
+    def reporter(self, run=None, kind="checkrun", plan="Max"):
+        return gr.Reporter(gr.Writer("/fake/gh", run=run or self.run), self.path,
+                           plan=lambda: plan, kind=kind, out=self.logged.append)
+
+    def test_first_report_makes_one_check_and_one_comment(self):
+        r = self.reporter()
+        self.assertEqual(r.tick([item()], [1]), 2)
+        self.assertEqual(self.run.kinds(), [("POST", "check-runs"), ("POST", "issues")])
+        check_body = self.run.calls[0][2]
+        self.assertEqual((check_body["name"], check_body["head_sha"], check_body["status"]),
+                         ("merge-guard", HEAD, "in_progress"))
+        self.assertNotIn("conclusion", check_body)
+
+    def test_an_unchanged_state_makes_no_call_even_after_a_restart(self):
+        self.reporter().tick([item()], [1])
+        before = len(self.run.calls)
+        for _ in range(3):
+            self.assertEqual(self.reporter().tick([item()], [1]), 0)  # a new process each time
+        self.assertEqual(len(self.run.calls), before)
+
+    def test_a_changed_state_updates_the_same_check_and_comment(self):
+        r = self.reporter()
+        r.tick([item()], [1])
+        done = facts(intake(), result(CI), result(RC), result(CLAUDE))
+        self.assertEqual(r.tick([item(done)], [1]), 2)
+        self.assertEqual(self.run.kinds()[2:], [("PATCH", "check-runs"), ("PATCH", "issues")])
+        self.assertEqual(self.run.calls[2][1], "check-runs/101")
+        self.assertEqual(self.run.calls[2][2]["conclusion"], "success")
+        self.assertEqual(self.run.calls[3][1], "issues/comments/102")
+
+    def test_a_new_head_is_a_new_check_but_the_same_comment(self):
+        r = self.reporter()
+        r.tick([item()], [1])
+        new = Facts(1, OLD, (intake(), ), frozenset())
+        new = Facts(1, OLD, tuple(Result(OLD, x.stage, x.state, x.at, klasa=x.klasa,
+                                         needs_eval=x.needs_eval) for x in new.results), frozenset())
+        r.tick([item(new)], [1])
+        self.assertEqual(self.run.kinds()[2:], [("POST", "check-runs"), ("PATCH", "issues")])
+        self.assertEqual(self.run.calls[2][2]["head_sha"], OLD)
+
+    def test_exactly_one_comment_marker_and_content(self):
+        r = self.reporter()
+        f, d, row = item(labels=("hold", "guard:override"), depends_on=(Dependency(9, OPEN),))
+        r.tick([(f, d, row)], [1])
+        comments = [b["body"] for m, p, b in self.run.calls if p.startswith("issues/")]
+        self.assertEqual(len(comments), 1)
+        body = comments[0]
+        self.assertEqual(body.count(sources.CHECKLIST_MARKER), 1)
+        self.assertTrue(body.startswith(sources.CHECKLIST_MARKER))
+        for want in ("klasa **A**", "`aaaaaaa`", "rundy **0/5**", "konto Claude: **Max**",
+                     "Wejście", "CI", "run_checks", "Recenzja Claude", "Recenzja Codex",
+                     "Ewaluacja", "Następna akcja", "guard:override", "hold, depends-on:#9"):
+            self.assertIn(want, body)
+        self.assertIn("Recenzja Codex | — nie dotyczy", body)
+
+    def test_the_comment_found_on_github_is_patched_not_duplicated(self):
+        f, d, row = item()
+        f = Facts(**{**f.__dict__, "checklist_id": 55, "checklist_body": "old"})
+        self.reporter().tick([(f, d, row)], [1])
+        self.assertIn(("PATCH", "issues/comments/55"), [(m, p) for m, p, _ in self.run.calls])
+        self.assertNotIn(("POST", "issues/1/comments"), [(m, p) for m, p, _ in self.run.calls])
+
+    def test_an_equal_comment_on_github_is_not_written(self):
+        f, d, row = item()
+        body = gr.checklist_body(row, "Max", gr.outcome(f, d, row))
+        f = Facts(**{**f.__dict__, "checklist_id": 55, "checklist_body": body})
+        self.reporter().tick([(f, d, row)], [1])
+        self.assertNotIn("issues", [k for _, k in self.run.kinds()])
+
+    def test_a_deleted_comment_is_written_again_once(self):
+        run = Recorder(fail={("PATCH", "issues/comments/"): (404, "Not Found")})
+        r = self.reporter(run)
+        r.tick([item()], [1])
+        r.tick([item(labels=("wip",))], [1])
+        kinds = [(m, k) for m, k in run.kinds() if k == "issues"]
+        self.assertEqual(kinds, [("POST", "issues"), ("PATCH", "issues"), ("POST", "issues")])
+
+    def test_the_plan_is_part_of_the_comment(self):
+        self.reporter(plan="Pro").tick([item()], [1])
+        self.assertIn("konto Claude: **Pro**", self.run.calls[1][2]["body"])
+
+    def test_draft_and_renovate_get_a_check_but_no_comment(self):
+        for f in (facts(draft=True, pr=2), facts(renovate=True, pr=3)):
+            self.reporter().tick([item(f)], [2, 3])
+        self.assertEqual({k for _, k in self.run.kinds()}, {"check-runs"})
+
+    def test_token_without_check_runs_falls_back_to_a_commit_status(self):
+        run = Recorder(fail={("POST", "check-runs"): (403, "Resource not accessible by personal access token")})
+        r = self.reporter(run, kind="auto")
+        self.assertEqual(r.tick([item()], [1]), 2)
+        self.assertEqual(run.kinds(), [("POST", "check-runs"), ("POST", "statuses"),
+                                       ("POST", "issues")])
+        status = run.calls[1][2]
+        self.assertEqual((status["context"], status["state"]), ("merge-guard", "pending"))
+        run.calls.clear()
+        self.reporter(run, kind="auto").tick([item(labels=("wip",))], [1])  # no second try
+        self.assertNotIn(("POST", "check-runs"), run.kinds())
+
+    def test_commit_status_states(self):
+        run = Recorder(fail={("POST", "check-runs"): (403, "no")})
+        r = self.reporter(run, kind="status")
+        cases = (facts(intake(), result(CI), result(RC), result(CLAUDE)),     # success
+                 facts(intake(), result(CI, State.FAIL), result(RC)),         # failure
+                 facts(intake("C"), result(CI), result(RC), result(CLAUDE)))  # owner: pending
+        for n, f in enumerate(cases, 1):
+            f = Facts(**{**f.__dict__, "pr": n})
+            r.tick([item(f)], [1, 2, 3])
+        states = [b["state"] for m, p, b in run.calls if p.startswith("statuses/")]
+        self.assertEqual(states, ["success", "failure", "pending"])
+
+    def test_the_default_is_a_commit_status_and_never_tries_a_check_run(self):
+        self.assertEqual(gr.DEFAULT_KIND, "status")
+        run = Recorder()
+        r = gr.Reporter(gr.Writer("/fake/gh", run=run), self.path, plan=lambda: "Max", out=print)
+        self.assertEqual(r.tick([item()], [1]), 2)
+        self.assertEqual(run.kinds(), [("POST", "statuses"), ("POST", "issues")])
+        self.assertEqual(run.calls[0][1], "statuses/" + HEAD)
+        self.assertEqual((run.calls[0][2]["context"], run.calls[0][2]["state"]), ("merge-guard", "pending"))
+        run.calls.clear()
+        gr.Reporter(gr.Writer("/fake/gh", run=run), self.path, plan=lambda: "Max", out=print).tick([item()], [1])
+        self.assertEqual(run.calls, [])  # unchanged: no call after a restart
+
+    def test_a_forced_kind_does_not_fall_back(self):
+        run = Recorder(fail={("POST", "check-runs"): (403, "no")})
+        self.reporter(run, kind="checkrun").tick([item()], [1])
+        self.assertNotIn("statuses", [k for _, k in run.kinds()])
+
+    def test_a_failing_write_is_logged_retried_a_few_times_then_left_alone(self):
+        run = Recorder(fail={("POST", "issues"): (500, "boom")})
+        r = self.reporter(run)
+        for _ in range(6):
+            r.tick([item()], [1])
+        self.assertEqual(len([1 for m, k in run.kinds() if k == "issues"]), gr.MAX_FAILS)
+        self.assertTrue(self.logged)
+        r.tick([item(labels=("wip",))], [1])  # new content: tried again
+        self.assertEqual(len([1 for m, k in run.kinds() if k == "issues"]), gr.MAX_FAILS + 1)
+
+    def test_closed_prs_are_forgotten(self):
+        r = self.reporter()
+        r.tick([item()], [1])
+        r.tick([], [])
+        with open(self.path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["checks"], {})
+
+    def test_only_five_write_shapes_pass(self):
+        ok = ["/gh", "api", "--method", "POST", "repos/{owner}/{repo}/check-runs", "--input", "-",
+              "--jq", gr.JQ]
+        self.assertEqual(gr.check_write(ok), ok)
+        for method, path in (("PATCH", "check-runs/5"), ("POST", "statuses/" + HEAD),
+                             ("POST", "issues/3/comments"), ("PATCH", "issues/comments/9")):
+            gr.check_write(ok[:3] + [method, "repos/{owner}/{repo}/" + path] + ok[5:])
+        for method, path in (("DELETE", "check-runs/5"), ("PUT", "pulls/1/merge"), ("POST", "pulls/1/merge"),
+                             ("POST", "issues/1/labels"), ("PATCH", "issues/comments/x"),
+                             ("DELETE", "issues/comments/9"), ("POST", "check-runs/../x"),
+                             ("POST", "git/refs")):
+            with self.assertRaises(gr.WriteViolation, msg=(method, path)):
+                gr.check_write(ok[:3] + [method, "repos/{owner}/{repo}/" + path] + ok[5:])
+        with self.assertRaises(gr.WriteViolation):
+            gr.check_write(ok + ["--field", "x=1"])
+
+
+class Loop(unittest.TestCase):
+    """A6: no flag, no write; with the flag, a tick reports and the snapshot says so."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        self.log = os.path.join(self.dir, "state", "decisions.jsonl")
+        self.env = {"HOME": self.dir, "PATH": "", "MERGE_GUARD_GH": "/fake/gh",
+                    "MERGE_GUARD_LOG": self.log, "MERGE_GUARD_ETAP2_DIR": self.dir,
+                    "MERGE_GUARD_USAGE": os.path.join(self.dir, "usage.json"), "SHADOW_MODE": "1",
+                    "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "none.env")}
+
+    def once(self, extra=None, labels=("hold",), body=""):
+        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data["pulls"][0].update(labels=list(labels), body=body)
+        writes = Recorder()
+
+        def runner(argv, **kw):
+            return writes(argv, **kw) if "--input" in argv else FakeGh(data)(argv, **kw)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["--once"], env={**self.env, **(extra or {})}, run=runner)
+        return code, writes
+
+    def test_no_flag_no_write(self):
+        code, writes = self.once()
+        self.assertEqual((code, writes.calls), (0, []))
+        with open(os.path.join(self.dir, "state", "state.json"), encoding="utf-8") as f:
+            snap = json.load(f)
+        self.assertFalse(snap["github_report"])
+        self.assertEqual(snap["prs"][0]["gates"], ["hold"])
+
+    def test_only_one_enables_the_report(self):
+        for value in ("0", "", "true", "yes", "2"):
+            self.assertEqual(self.once({"MERGE_GUARD_GITHUB_REPORT": value})[1].calls, [], value)
+
+    def test_with_the_flag_a_tick_reports_once(self):
+        flag = {"MERGE_GUARD_GITHUB_REPORT": "1"}
+        code, writes = self.once(flag)
+        self.assertEqual(code, 0)
+        self.assertEqual(writes.kinds(), [("POST", "statuses"), ("POST", "issues")])
+        self.assertIn("Wstrzymany", writes.calls[0][2]["description"])
+        code, again = self.once(flag)  # the next tick of a new process: nothing changed
+        self.assertEqual(again.calls, [])
+
+    def test_the_override_is_in_the_decision_log_once(self):
+        self.once(labels=("hold", "guard:override"))
+        with open(self.log, encoding="utf-8") as f:
+            lines = [json.loads(x) for x in f]
+        marked = [x for x in lines if x.get("override") is True]
+        self.assertTrue(marked)
+        self.assertEqual(marked[0]["override_gates"], ["hold"])
+        self.assertIn("guard:override", marked[0]["override_reason"])
+        self.assertIn("ts", marked[0])
+
+
+class Account(unittest.TestCase):
+    def test_plan_of_the_default_and_the_named_account(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, ".claude"))
+            with open(os.path.join(tmp, ".claude", ".credentials.json"), "w") as f:
+                json.dump({"claudeAiOauth": {"subscriptionType": "max"}}, f)
+            self.assertEqual(account.active_plan({"HOME": tmp}, os.path.join(tmp, "none")), "Max")
+            other = os.path.join(tmp, "other")
+            os.makedirs(other)
+            with open(os.path.join(other, ".credentials.json"), "w") as f:
+                json.dump({"claudeAiOauth": {"subscriptionType": "pro"}}, f)
+            env_file = os.path.join(tmp, "env")
+            with open(env_file, "w") as f:
+                f.write("CLAUDE_CONFIG_DIR=%s\n" % other)
+            self.assertEqual(account.active_plan({"HOME": tmp}, env_file), "Pro")
+            self.assertEqual(account.active_plan({"HOME": os.path.join(tmp, "nobody")},
+                                                 os.path.join(tmp, "none")), "unknown")
+
+
+class Unit(unittest.TestCase):
+    def test_both_units_read_the_same_environment_file(self):
+        for name in ("merge-guard.service", "merge-guard-ui.service"):
+            with open(os.path.join(sources.ROOT, "deploy", "merge-guard", name), encoding="utf-8") as f:
+                self.assertIn("EnvironmentFile=-/etc/default/merge-guard", f.read().splitlines(), name)
+
+    def test_the_report_flag_is_not_switched_on_by_the_unit(self):
+        with open(os.path.join(sources.ROOT, "deploy", "merge-guard", "merge-guard.service"),
+                  encoding="utf-8") as f:
+            self.assertEqual([x for x in f.read().splitlines()
+                              if "GITHUB_REPORT" in x and not x.startswith("#")], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

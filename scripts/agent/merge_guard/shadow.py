@@ -50,7 +50,9 @@ def pr_row(title, facts, decision):
     return {"pr": decision.pr, "title": title, "sha": decision.sha, "klasa": decision.klasa,
             "statuses": statuses, "unknown": {k: n for k, n in unknown.items() if n},
             "rounds": decision.rounds, "max_rounds": engine.MAX_ROUNDS + facts.extra_rounds,
-            "action": decision.action.value,
+            "action": decision.action.value, "gates": list(decision.gates),
+            "override": list(decision.override), "draft": facts.draft, "url": facts.url,
+            "exhausted": decision.exhausted,
             "stages": [s.value for s in decision.stages], "reason": decision.reason,
             "until": iso(decision.until) if decision.until else None}
 
@@ -58,7 +60,7 @@ def pr_row(title, facts, decision):
 def unread_row(number, title, sha, message):
     """A PR that could not be read: no decision."""
     return {"pr": number, "title": title, "sha": sha, "klasa": None, "statuses": {},
-            "unknown": {}, "rounds": None, "action": "NO_DECISION", "stages": [],
+            "unknown": {}, "rounds": None, "action": "NO_DECISION", "stages": [], "gates": [], "override": [],
             "reason": message, "until": None}
 
 
@@ -90,7 +92,7 @@ class ShadowEffector:
         for d in decisions:
             if d.action == Action.HOLD_LIMIT:
                 continue
-            signature = (d.sha, d.action, d.stages, d.keys, d.burns_round)
+            signature = (d.sha, d.action, d.stages, d.keys, d.burns_round, d.gates, d.override)
             if self._last.get(d.pr) != signature:
                 self._last[d.pr] = signature
                 records += self._records(d)
@@ -103,9 +105,10 @@ class ShadowEffector:
             self._write(records)
         return len(records)
 
-    def snapshot(self, rows, hold=None, interval=None):
+    def snapshot(self, rows, hold=None, interval=None, reporting=False):
         """Replace the snapshot with the state of this tick; a reader never sees half a file."""
         data = {"ts": iso(self.clock()), "mode": "shadow", "interval": interval,
+                "github_report": bool(reporting),
                 "hold": {"until": iso(hold.until), "reason": hold.reason} if hold else None,
                 "prs": sorted(rows, key=lambda r: r["pr"])}
         path = snapshot_path(self.path)
@@ -122,6 +125,12 @@ class ShadowEffector:
                       "action": d.action.value, "klasa": d.klasa, "reason": d.reason,
                       "keys": list(d.keys), "burns_round": d.burns_round, "rounds": d.rounds,
                       "statuses": {s.value: status.value for s, status in d.statuses}}
+            if d.gates:
+                record["gates"] = list(d.gates)
+            if d.override:  # the audit trail of `guard:override` (K2): once per change
+                record.update(override=True, override_gates=list(d.override),
+                              override_reason="etykieta guard:override przepuściła: %s"
+                              % ", ".join(d.override))
             if stage in UNWIRED:
                 record["note"] = "source not read yet"
             out.append(record)
