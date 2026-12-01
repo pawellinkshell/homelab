@@ -1033,6 +1033,8 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertIn("B5: a criterion that you cannot check locally", text)
                 self.assertIn("moves it to another issue while still closing this one", text)
                 self.assertNotIn("A B row (B5: each criterion)", text)
+                self.assertIn("every acceptance criterion of the issue the PR closes, also one the body omits or marks N/A", text)
+                self.assertNotIn("each acceptance criterion the PR body says is done", text)
 
     def test_prose_only_for_fail_rows(self):
         for f, text in self.prompts(self.FIRST + self.SECOND):

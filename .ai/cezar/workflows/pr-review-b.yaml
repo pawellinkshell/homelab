@@ -53,7 +53,8 @@ steps:
          B2 data: nothing deletes, migrates or overwrites user data without a backup step
          B3 exposure: no new port, route, login bypass, wider permission or weaker check
          B4 rollback: reverting this commit and redeploying restores the old behaviour
-         B5 claims: each acceptance criterion the PR body says is done is visible in the diff
+         B5 claims: every acceptance criterion of the issue the PR closes, also one the body omits
+            or marks N/A, is visible in the diff or graded by the rule below (evidence, or its N/A cases)
          Result PASS, FAIL or N/A. Evidence cell, kept short (HOM-730):
          PASS or N/A: one `path:line` anchor, one test name or at most 4 words (the N/A reason).
          B1-B4: grade from the local files (config syntax, paths, ports, volumes, referenced names,
