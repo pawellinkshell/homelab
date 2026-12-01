@@ -441,7 +441,18 @@ class HostSwitchIsolated(unittest.TestCase):
     """HOM-823: neither the host file nor the environment turns class C live in these tests."""
 
     def test_environment_does_not_leak_in(self):
-        with unittest.mock.patch.dict(os.environ, {"MERGE_GUARD_LIVE_CLASSES": "C"}):
+        tryb = os.path.join(HERE, "..", "..", "scripts", "agent", "merge_guard", "tryb.py")
+        self.assertTrue(os.path.exists(tryb))
+        with tempfile.TemporaryDirectory() as d, \
+                unittest.mock.patch.object(pp, "MERGE_GUARD_TRYB", tryb), \
+                unittest.mock.patch.dict(os.environ, {"MERGE_GUARD_LIVE_CLASSES": "C"}):
+            live = os.path.join(d, "merge-guard")
+            with open(live, "w", encoding="utf-8") as f:
+                f.write("MERGE_GUARD_LIVE_CLASSES=C\n")
+            # the lookup itself works: a file with C makes class C merge-guard's ...
+            with unittest.mock.patch.object(pp, "MERGE_GUARD_ENV", live):
+                self.assertTrue(pp.merge_guard_owns(1, klasa_of=lambda n: "C"))
+            # ... and the suite's empty file keeps it off, whatever the environment says
             self.assertFalse(pp.merge_guard_owns(1, klasa_of=lambda n: "C"))
         self.assertNotEqual(pp.MERGE_GUARD_ENV, "/etc/default/merge-guard")
 
