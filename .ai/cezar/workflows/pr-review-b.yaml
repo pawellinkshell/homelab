@@ -39,12 +39,15 @@ steps:
          `git diff origin/main...HEAD | tail -c +36001 | head -c 12000`
          When the byte count is over 48000, issue the remaining chunks (`+48001`, `+60001` and so on,
          12000 more each time) in batches of at most 8 parallel calls per turn, until the byte count is
-         covered. A chunk past the byte count is empty, which is fine. When a chunk within the count
-         returns an error or was cut, run that one call again once; when it still cannot be read, or
-         not all of it, write the row
-         `| S3 | FAIL | unread chunk +<N>: <reason> |` and `VERDICT: fail`, then stop.
-         The byte count is valid only when its call prints one number above 0 and no error; run it
-         again once, and when it is still not valid, write that row with `no byte count`.
+         covered. A chunk past the byte count is empty, which is fine. Exit status 141 or a
+         `Broken pipe` message alone only means `head` closed the pipe after its bytes and is no
+         error. When a chunk within the count returns an error or was cut, run that one call again
+         once; when it still cannot be read, or not all of it, write the row
+         `| S3 | FAIL | unread chunk +<N>: <reason> |` and `VERDICT: fail`, then stop. The byte
+         count is valid only when its call prints one number and no Git error; for
+         `origin/main...HEAD` the number must be above 0. For an incremental `P..HEAD` range a count
+         of 0 is valid: the new commits change no file, so there is no chunk to read. Run an invalid
+         count again once, and when it is still not valid, write that row with `no byte count`.
          Another range (`P..HEAD`) is read the same way. Never shorten diff lines with `cut` and never
          skip a chunk. When any other output was saved to a file, do not read that file: run the command
          again with the same `head -c` / `tail -c` pipes.
