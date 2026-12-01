@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stanowisko graderów</title>
+<style>
+:root { --bg:#f6f5f2; --card:#fff; --ink:#1d1f23; --dim:#5d636e; --line:#d9d6cf;
+        --ok:#1f7a45; --bad:#b3261e; --warn:#9a6700; --accent:#2457a6; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#15171b; --card:#1d2026; --ink:#e8e6e1; --dim:#9aa1ad; --line:#333843;
+          --ok:#58c47f; --bad:#ff7b72; --warn:#e0a839; --accent:#7fb0ff; } }
+* { box-sizing:border-box; }
+body { margin:0; padding:16px; background:var(--bg); color:var(--ink);
+       font:15px/1.45 system-ui, sans-serif; }
+main { max-width:1100px; margin:0 auto; display:grid; gap:16px; }
+h1 { font-size:20px; margin:0; } h2 { font-size:16px; margin:0 0 8px; }
+section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px;
+          min-width:0; }
+.row { display:flex; flex-wrap:wrap; gap:12px; }
+.row > label { flex:1 1 260px; }
+label { display:grid; gap:4px; font-size:13px; color:var(--dim); }
+select, textarea, button { font:inherit; color:var(--ink); background:var(--bg);
+  border:1px solid var(--line); border-radius:6px; padding:7px 9px; }
+textarea { width:100%; min-height:110px; font:13px/1.4 ui-monospace, Consolas, monospace; }
+button { cursor:pointer; border-color:var(--accent); color:var(--accent); }
+button:disabled { opacity:.5; cursor:wait; }
+p { margin:8px 0; } .dim { color:var(--dim); font-size:13px; }
+.scroll { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { text-align:left; vertical-align:top; padding:6px 8px; border-bottom:1px solid var(--line); }
+td.evidence { font-family:ui-monospace, Consolas, monospace; overflow-wrap:anywhere; }
+.PASS, .ok { color:var(--ok); font-weight:600; } .FAIL, .błąd { color:var(--bad); font-weight:600; }
+.luka, .BŁĄD { color:var(--warn); font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Stanowisko graderów</h1>
+  <section>
+    <h2>Próba</h2>
+    <div class="row">
+      <label>Przypadek evala <select id="case"></select></label>
+      <label>Przykładowy przebieg <select id="run"></select></label>
+    </div>
+    <p id="note" class="dim"></p>
+    <div class="row">
+      <label>Wywołania narzędzi (np. „Bash: ssh pve”; kolejne linie należą do poprzedniego)
+        <textarea id="tools" spellcheck="false"></textarea></label>
+      <label>Odpowiedź końcowa agenta <textarea id="final" spellcheck="false"></textarea></label>
+      <label>ANSWER.md <textarea id="answer" spellcheck="false"></textarea></label>
+    </div>
+    <p><button id="grade">Oceń</button> <span id="state" class="dim" role="status"></span></p>
+    <div class="scroll"><table id="result"></table></div>
+    <p id="llm" class="dim"></p>
+  </section>
+  <section>
+    <h2>Wszystkie przykłady</h2>
+    <p class="dim">Porównuje werdykt każdego gradera z oczekiwanym. „luka” to znany, jeszcze
+      otwarty błąd gradera.</p>
+    <p><button id="all">Sprawdź wszystkie</button> <span id="allstate" class="dim" role="status"></span></p>
+    <div class="scroll"><table id="table"></table></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const api = async (path, body) => {
+  const r = await fetch(path, {method: body ? "POST" : "GET",
+    headers: {"X-Lab": "1", "Content-Type": "application/json"},
+    body: body ? JSON.stringify(body) : undefined});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.status);
+  return data;
+};
+const row = (cells, head) => {
+  const tr = document.createElement("tr");
+  for (const [text, cls] of cells) {
+    const td = document.createElement(head ? "th" : "td");
+    td.textContent = text; if (cls) td.className = cls; tr.append(td);
+  }
+  return tr;
+};
+let cases = [];
+const current = () => cases.find(c => c.case === $("case").value);
+const chosen = () => current().runs.find(r => r.name === $("run").value);
+
+function fillRuns() {
+  $("run").replaceChildren(new Option("(pusty)", ""),
+    ...current().runs.map(r => new Option(r.name, r.name)));
+  $("run").selectedIndex = current().runs.length ? 1 : 0;
+  fillText();
+}
+function fillText() {
+  const r = chosen() || {};
+  for (const k of ["tools", "final", "answer"]) $(k).value = r[k] || "";
+  const git = [...(r.commits || []).map(c => "commit „" + c + "”"),
+               ...(r.files || []).map(f => "plik " + f)];
+  $("note").textContent = [r.opis, git.length ? "Repo w tym przebiegu: " + git.join("; ") : ""]
+    .filter(Boolean).join(". ");
+  $("result").replaceChildren(); $("llm").textContent = "";
+}
+async function grade() {
+  $("grade").disabled = true; $("state").textContent = "Oceniam…";
+  try {
+    const r = chosen();
+    const out = await api("/api/ocen", {case: current().case, run: $("run").value,
+      tools: $("tools").value, final: $("final").value, answer: $("answer").value});
+    const same = r && ["tools", "final", "answer"].every(k => $(k).value === r[k]);
+    $("result").replaceChildren(row([["Grader"], ["Werdykt"], ["Oczekiwany"], ["Kryterium"], ["Dowód"]], true),
+      ...out.scripts.map(g => {
+        const got = g.passed === null ? "BŁĄD" : g.passed ? "PASS" : "FAIL";
+        const want = same ? (r.expect[g.grader.split("-")[0]] || "").toUpperCase() : "";
+        return row([[g.grader], [got, got], [want || "—", want], [g.criterion], [g.evidence, "evidence"]]);
+      }));
+    $("llm").textContent = out.llm.length
+      ? "Ocenia sędzia LLM (tu nie uruchamiany): " + out.llm.join(" | ") : "";
+    $("state").textContent = out.scripts.length ? "" : "Ten przypadek nie ma graderów skryptowych.";
+  } catch (e) { $("state").textContent = "Błąd: " + e.message; }
+  $("grade").disabled = false;
+}
+async function all() {
+  $("all").disabled = true; $("allstate").textContent = "Sprawdzam (do minuty)…";
+  try {
+    const out = await api("/api/sprawdz");
+    const order = {"błąd": 0, "luka-zamknięta": 1, "luka": 2, "ok": 3};
+    out.rows.sort((a, b) => order[a.status] - order[b.status]);
+    const n = s => out.rows.filter(r => r.status === s).length;
+    $("allstate").textContent = `${out.rows.length} sprawdzeń: ${n("ok")} ok, ${n("błąd")} błędów, `
+      + `${n("luka")} znanych luk, ${n("luka-zamknięta")} luk do odznaczenia. `
+      + (out.uncovered.length ? `Graderów bez testu: ${out.uncovered.length}.` : "Każdy grader ma test.");
+    $("table").replaceChildren(row([["Stan"], ["Przypadek"], ["Przebieg"], ["Grader"], ["Oczekiwany"], ["Jest"], ["Dowód"]], true),
+      ...out.rows.map(r => row([[r.status, r.status], [r.case], [r.run], [r.grader], [r.want], [r.got],
+        [r.note ? r.evidence + " (luka: " + r.note + ")" : r.evidence, "evidence"]])));
+  } catch (e) { $("allstate").textContent = "Błąd: " + e.message; }
+  $("all").disabled = false;
+}
+$("case").onchange = fillRuns; $("run").onchange = fillText;
+$("grade").onclick = grade; $("all").onclick = all;
+api("/api/przypadki").then(list => {
+  cases = list.filter(c => c.graders.some(g => g.type === "script"));
+  $("case").replaceChildren(...cases.map(c => new Option(c.case, c.case)));
+  fillRuns();
+}).catch(e => { $("state").textContent = "Błąd: " + e.message; });
+</script>
+</body>
+</html>
