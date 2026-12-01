@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""Tests for scripts/higiena/po_scaleniu.py (HOM-799): findings (a)-(c), idempotency, read-only."""
+import datetime as dt
+import importlib.util
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("po_scaleniu", HERE / "po_scaleniu.py")
+ps = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ps)
+
+NOW = dt.datetime(2026, 12, 10, 12, 0, tzinfo=dt.timezone.utc)
+SHA = "a" * 40
+OLD = "b" * 40
+
+
+def marker(sha, verdict, engine="orca", run_id="r1"):
+    return "<!-- %s-pr-review run=%s sha=%s verdict=%s -->" % (engine, run_id, sha[:12], verdict)
+
+
+def event(etype, number, sha, run_id, ts="2026-12-08T09:30:00+01:00", workflow="pr-review"):
+    return json.dumps({"type": etype, "ts": ts, "source": "pr-review",
+                       "data": {"pr": number, "sha": sha, "run": run_id, "workflow": workflow}})
+
+
+def pr(number=900, head=SHA, merged="2026-12-08T10:00:00Z", labels=(), comments=(), author="pawel",
+       branch="hom-1-x"):
+    return {"number": number, "title": "t", "url": "https://github.com/owner/homelab/pull/%d" % number,
+            "headRefOid": head, "mergedAt": merged, "headRefName": branch, "author": {"login": author},
+            "labels": [{"name": l} for l in labels],
+            "comments": [c if isinstance(c, dict) else
+                         {"body": c, "author": {"login": "owner"}, "createdAt": "2026-12-08T09:%02d:00Z" % i}
+                         for i, c in enumerate(comments)]}
+
+
+def run(number, sha, passed=True, created="2026-12-08T09:00:00Z", run_id=None):
+    return {"id": run_id or "run-" + created, "workflow": "pr-review", "status": "done",
+            "createdAt": created, "finishedAt": created,
+            "task": "PR: #%d\nHead: %s\n" % (number, sha),
+            "graphState": {"taken": ["verdict.%s->end" % ("pass" if passed else "fail")]}}
+
+
+class Unreviewed(unittest.TestCase):
+    """A1: a merged PR whose merged SHA has no PASS is finding (a)."""
+
+    def test_merged_sha_without_pass_is_reported(self):
+        p = pr(comments=[marker(OLD, "pass"), marker(SHA, "fail")])
+        f = ps.find_unreviewed([p], [])
+        self.assertEqual([x["kind"] for x in f], ["bez-recenzji"])
+        self.assertIn("fail", f[0]["detail"])
+
+    def test_pass_comment_for_merged_sha_is_clean(self):
+        self.assertEqual(ps.find_unreviewed([pr(comments=[marker(SHA, "fail"), marker(SHA, "pass", "cezar")])], []), [])
+
+    def test_pass_in_registry_is_clean(self):
+        self.assertEqual(ps.find_unreviewed([pr()], [run(900, SHA)]), [])
+        self.assertEqual(len(ps.find_unreviewed([pr()], [run(900, SHA, passed=False), run(901, SHA)])), 1)
+
+    def test_second_review_marker_does_not_count(self):
+        p = pr(comments=["<!-- orca-pr-review-b run=r sha=%s verdict=pass -->" % SHA[:12]])
+        self.assertEqual(len(ps.find_unreviewed([p], [])), 1)
+
+
+class TrustedVerdicts(unittest.TestCase):
+    """Review B B5: only the repo owner's markers count; the newest verdict is authoritative."""
+
+    def test_pass_marker_from_other_author_is_ignored(self):
+        fake = {"body": marker(SHA, "pass"), "author": {"login": "someone"}, "createdAt": "2026-12-08T09:30:00Z"}
+        f = ps.find_unreviewed([pr(comments=[fake])], [])
+        self.assertEqual([x["kind"] for x in f], ["bez-recenzji"])
+
+    def test_edited_marker_counts_as_newest(self):
+        edited = {"body": marker(SHA, "fail"), "author": {"login": "owner"},
+                  "createdAt": "2026-12-08T08:00:00Z", "includesCreatedEdit": True}
+        p = pr(labels=["recenzja:pass"], comments=[edited, marker(SHA, "pass", "cezar")])
+        self.assertEqual(len(ps.find_contradicting([p])), 1)
+
+    def test_registry_order_wins_over_comments(self):
+        # the PASS marker belongs to the older registry run r0, so it is not a newer verdict
+        late = {"body": marker(SHA, "pass", run_id="r0"), "author": {"login": "owner"},
+                "createdAt": "2026-12-08T09:30:00Z"}
+        p = pr(labels=["recenzja:pass"], comments=[late])
+        runs = [run(900, SHA, True, "2026-12-08T08:00:00Z", "r0"),
+                run(900, SHA, False, "2026-12-08T09:00:00Z", "r1")]
+        f = ps.find_contradicting([p], runs)
+        self.assertEqual(len(f), 1)
+        self.assertIn("FAIL", f[0]["detail"])
+
+    def test_newer_cezar_marker_beats_older_registry_run(self):
+        late = {"body": marker(SHA, "fail", "cezar", "c9"), "author": {"login": "owner"},
+                "createdAt": "2026-12-08T09:30:00Z"}
+        p = pr(labels=["recenzja:pass"], comments=[late])
+        f = ps.find_contradicting([p], [run(900, SHA, True, "2026-12-08T08:00:00Z", "r0")])
+        self.assertEqual(len(f), 1)
+        self.assertIn("FAIL", f[0]["detail"])
+
+
+class FailedRuns(unittest.TestCase):
+    """Second review B5 (b562e30a): a review FAIL ends the Orca run with status `failed`."""
+
+    def failed_run(self, created):
+        r = run(900, SHA, False, created)
+        r["status"] = "failed"
+        r["graphState"] = {"taken": ["checks.pass->review", "verdict.fail->failed"]}
+        return r
+
+    def test_newer_failed_run_flags_pass_label(self):
+        p = pr(labels=["recenzja:pass"])
+        runs = [run(900, SHA, True, "2026-12-08T08:00:00Z"), self.failed_run("2026-12-08T09:00:00Z")]
+        f = ps.find_contradicting([p], runs)
+        self.assertEqual(len(f), 1)
+        self.assertIn("FAIL", f[0]["detail"])
+
+    def test_failed_checks_run_is_no_verdict(self):
+        r = self.failed_run("2026-12-08T09:00:00Z")
+        r["graphState"] = {"taken": ["checks.fail->failed"]}
+        self.assertIsNone(ps.run_verdict(r))
+        self.assertEqual(ps.run_verdict(self.failed_run("2026-12-08T09:00:00Z")), "fail")
+
+
+class PassBeforeMerge(unittest.TestCase):
+    """Second review B5 (9d147489): PASS must predate the merge; only the Renovate App is exempt."""
+
+    def test_pass_comment_after_merge_is_reported(self):
+        late = {"body": marker(SHA, "pass"), "author": {"login": "owner"}, "createdAt": "2026-12-08T11:00:00Z"}
+        self.assertEqual(len(ps.find_unreviewed([pr(comments=[late])], [])), 1)
+
+    def test_registry_pass_finished_after_merge_is_reported(self):
+        self.assertEqual(len(ps.find_unreviewed([pr()], [run(900, SHA, True, "2026-12-08T10:30:00Z")])), 1)
+
+    def test_person_on_renovate_branch_is_audited(self):
+        self.assertEqual(len(ps.find_unreviewed([pr(branch="renovate/x", author="mallory")], [])), 1)
+
+    def test_renovate_app_is_exempt(self):
+        p = pr(author="app/renovate", branch="renovate/x")
+        p["author"]["is_bot"] = True
+        self.assertEqual(ps.find_unreviewed([p], []), [])
+
+
+class EditedMarkers(unittest.TestCase):
+    """Second review B5 (0a82c592): an edited marker has no known time, so it cannot mask a newer
+    timed verdict; the label must match every verdict that may be the newest."""
+
+    def test_edited_pass_does_not_mask_later_registry_fail(self):
+        edited = {"body": marker(SHA, "pass", "cezar", "c1"), "author": {"login": "owner"},
+                  "createdAt": "2026-12-08T07:00:00Z", "includesCreatedEdit": True}
+        p = pr(labels=["recenzja:pass"], comments=[edited])
+        f = ps.find_contradicting([p], [run(900, SHA, False, "2026-12-08T09:00:00Z", "r1")])
+        self.assertEqual(len(f), 1)
+        self.assertIn("FAIL", f[0]["detail"])
+
+    def test_unanimous_verdicts_are_clean(self):
+        edited = {"body": marker(SHA, "pass", "cezar", "c1"), "author": {"login": "owner"},
+                  "createdAt": "2026-12-08T07:00:00Z", "includesCreatedEdit": True}
+        p = pr(labels=["recenzja:pass"], comments=[edited])
+        self.assertEqual(ps.find_contradicting([p], [run(900, SHA, True, "2026-12-08T09:00:00Z")]), [])
+
+
+class Ledger(unittest.TestCase):
+    """Second review B5 (bc803b26): A1 names the event ledger; Cezar-era verdicts live only there."""
+
+    def test_ledger_pass_before_merge_is_clean(self):
+        runs = ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "c1")])
+        self.assertEqual(ps.find_unreviewed([pr()], runs), [])
+
+    def test_second_review_event_does_not_count(self):
+        runs = ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "c1", workflow="pr-review-b")])
+        self.assertEqual(len(ps.find_unreviewed([pr()], runs)), 1)
+
+    def test_ledger_pass_after_merge_is_reported(self):
+        runs = ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "c1", ts="2026-12-08T12:30:00+01:00")])
+        self.assertEqual(len(ps.find_unreviewed([pr()], runs)), 1)
+
+    def test_ledger_fail_newer_than_registry_pass_by_real_time(self):
+        # 09:30+01:00 = 08:30Z, after the registry PASS at 08:00Z; strings alone would misorder
+        runs = [run(900, SHA, True, "2026-12-08T08:00:00Z", "r0")] + \
+            ps.ledger_runs([event("REVIEW_FAIL", 900, SHA, "c2")], {"r0"})
+        f = ps.find_contradicting([pr(labels=["recenzja:pass"])], runs)
+        self.assertEqual(len(f), 1)
+
+    def test_run_in_registry_is_not_doubled(self):
+        self.assertEqual(ps.ledger_runs([event("REVIEW_PASS", 900, SHA, "r0")], {"r0"}), [])
+
+
+class Undeployed(unittest.TestCase):
+    """A2: merged > 24 h ago and still `do-wdrożenia` is finding (b)."""
+
+    def test_older_than_24h_is_reported(self):
+        f = ps.find_undeployed([pr(merged="2026-12-09T11:00:00Z", labels=["do-wdrożenia"])], NOW)
+        self.assertEqual([x["kind"] for x in f], ["niewdrozony"])
+
+    def test_within_24h_or_deployed_is_clean(self):
+        self.assertEqual(ps.find_undeployed([pr(merged="2026-12-09T13:00:00Z", labels=["do-wdrożenia"])], NOW), [])
+        self.assertEqual(ps.find_undeployed([pr(merged="2026-12-01T13:00:00Z", labels=["wdrożone"])], NOW), [])
+
+
+class Contradicting(unittest.TestCase):
+    """A3: a label that contradicts the latest verdict is finding (c)."""
+
+    def test_pass_label_after_later_fail(self):
+        p = pr(labels=["recenzja:pass"], comments=[marker(SHA, "pass"), marker(SHA, "fail")])
+        f = ps.find_contradicting([p])
+        self.assertEqual([x["kind"] for x in f], ["sprzeczna-etykieta"])
+        self.assertIn("FAIL", f[0]["detail"])
+
+    def test_matching_label_is_clean(self):
+        p = pr(labels=["recenzja:fail"], comments=[marker(SHA, "pass"), marker(SHA, "fail")])
+        self.assertEqual(ps.find_contradicting([p]), [])
+
+    def test_merged_label_without_review_of_head(self):
+        p = pr(labels=["recenzja:pass"], comments=[marker(OLD, "pass")])
+        self.assertEqual(len(ps.find_contradicting([p])), 1)
+
+    def test_open_pr_pushed_after_review_waits(self):
+        p = pr(merged=None, labels=["recenzja:pass"], comments=[marker(OLD, "pass")])
+        self.assertEqual(ps.find_contradicting([p]), [])
+
+
+class Reporting(unittest.TestCase):
+    """A4: one Linear issue per new finding, no duplicate on the next run, one weekly summary."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state = Path(self.tmp.name) / "stan.json"
+        self.calls = []
+
+        def fake_linear(*args, body):
+            self.calls.append(args)
+            return "HOM-%d" % (1000 + len(self.calls))
+        self.patches = [mock.patch.object(ps, "STATE", self.state),
+                        mock.patch.object(ps, "linear", fake_linear)]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def findings(self):
+        return ps.all_findings([pr(comments=[marker(SHA, "fail")])], [], [], [], NOW)
+
+    def test_one_issue_per_finding_and_no_duplicate(self):
+        f = self.findings()
+        self.assertEqual(ps.report(f, ps.load_state(), NOW, 10, False), 0)
+        creates = [c for c in self.calls if c[0] == "create"]
+        self.assertEqual(len(creates), 1)
+        self.assertIn("--key", creates[0])
+        self.assertEqual(creates[0][creates[0].index("--key") + 1], f[0]["key"])
+        self.calls.clear()
+        ps.report(self.findings(), ps.load_state(), NOW + dt.timedelta(days=1), 10, False)
+        self.assertEqual([c for c in self.calls if c[0] == "create"], [])
+
+    def test_capped_finding_waits_even_after_leaving_the_scan(self):
+        # second review B5 (0a82c592): a finding over the cap must not vanish with the scan window
+        two = ps.all_findings([pr(901, comments=[marker(SHA, "fail")]),
+                               pr(902, comments=[marker(SHA, "fail")])], [], [], [], NOW)
+        ps.report(two, ps.load_state(), NOW, 1, False)
+        self.calls.clear()
+        ps.report([], ps.load_state(), NOW + dt.timedelta(days=20), 1, False)
+        creates = [c for c in self.calls if c[0] == "create"]
+        self.assertEqual(len(creates), 1)
+        self.assertEqual(creates[0][creates[0].index("--key") + 1], two[1]["key"])
+        self.assertEqual(ps.load_state()["oczekujace"], {})
+
+    def test_pending_saved_before_first_linear_write(self):
+        def dies(*args, body):
+            raise KeyboardInterrupt
+        with mock.patch.object(ps, "linear", dies), self.assertRaises(KeyboardInterrupt):
+            ps.report(self.findings(), ps.load_state(), NOW, 10, False)
+        self.assertEqual(list(ps.load_state()["oczekujace"]), [self.findings()[0]["key"]])
+
+    def test_weekly_summary_once_per_week(self):
+        ps.report([], ps.load_state(), NOW, 10, False)
+        ps.report([], ps.load_state(), NOW + dt.timedelta(days=1), 10, False)
+        comments = [c for c in self.calls if c[0] == "comment"]
+        self.assertEqual(len(comments), 1)
+        self.assertIn("audyt-po-scaleniu:tydzien:2026-W50", comments[0])
+        ps.report([], ps.load_state(), NOW + dt.timedelta(days=7), 10, False)
+        self.assertEqual(len([c for c in self.calls if c[0] == "comment"]), 2)
+
+    def test_backlog_before_start_gets_no_issue(self):
+        f = ps.all_findings([pr(merged="2026-11-20T10:00:00Z")], [], [], [], NOW)
+        self.assertTrue(f[0]["zalegle"])
+        ps.report(f, ps.load_state(), NOW, 10, False)
+        self.assertEqual([c for c in self.calls if c[0] == "create"], [])
+        self.assertIn("#900", ps.summary_body("2026-W50", f, {}, {}))
+
+    def test_proba_writes_nothing(self):
+        ps.report(self.findings(), ps.load_state(), NOW, 10, True)
+        self.assertEqual(self.calls, [])
+        self.assertFalse(self.state.exists())
+
+
+class ReadOnly(unittest.TestCase):
+    """A5: nothing is written to GitHub or to the run registry."""
+
+    def test_gh_read_refuses_writes(self):
+        for args in (("pr", "edit", "1"), ("api", "-X", "POST", "x"), ("label", "create", "x"),
+                     ("pr", "merge", "1"), ("pr", "comment", "1")):
+            with self.assertRaises(ValueError):
+                ps.gh_read(*args)
+
+    def test_full_scan_uses_only_reads(self):
+        seen = []
+
+        def fake_run(cmd, **kw):
+            seen.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, json.dumps([pr()]), "")
+        reg = mock.MagicMock()
+        reg.runs.return_value = []
+        reg.RejestrError = RuntimeError
+        with tempfile.TemporaryDirectory() as d:
+            ledger = Path(d) / "zdarzenia.jsonl"
+            ledger.write_text(event("REVIEW_PASS", 900, SHA, "r9") + "\n")
+            before = (ledger.read_bytes(), ledger.stat().st_mtime_ns)
+            with mock.patch.object(ps.subprocess, "run", fake_run), \
+                    mock.patch.object(ps, "rejestr", reg), mock.patch.object(ps, "LEDGER", ledger):
+                self.assertEqual(ps.main(["skanuj"]), 0)
+            self.assertEqual((ledger.read_bytes(), ledger.stat().st_mtime_ns), before)
+        self.assertTrue(seen)
+        for cmd in seen:
+            self.assertEqual(cmd[1:3], ["pr", "list"], cmd)
+        self.assertEqual([c[0] for c in reg.method_calls], ["runs"])
+
+    def test_source_has_no_write_calls(self):
+        src = (HERE / "po_scaleniu.py").read_text()
+        for bad in ("rejestr.start", "rejestr.archive", "start_eval", '"-X"', "issues/%d/labels",
+                    '"edit"', '"merge"', "zdarzenie dodaj", 'LEDGER.open("a', 'LEDGER.open("w',
+                    "LEDGER.write"):
+            self.assertNotIn(bad, src)
+
+
+if __name__ == "__main__":
+    unittest.main()
