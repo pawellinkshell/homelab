@@ -4,7 +4,7 @@ description: Owner inbox: „Właściciel · do zrobienia” session, scripts/ag
 domain: agent-factory
 code_refs: [scripts/agent/owner-inbox, scripts/agent/test_owner_inbox.py, deploy/claude-usage/ct103-owner-inbox.timer]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-01T00:05:48Z}
+generated: {by: claude-code/homelab, at: 2026-12-01T00:16:27Z}
 stale_after: "2027-02-21"
 ---
 # Owner inbox

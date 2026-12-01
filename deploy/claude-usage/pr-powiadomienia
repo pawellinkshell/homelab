@@ -529,7 +529,8 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None, deadline
                 ok, why = True, "eval not finished, given up" + ("" if asked_eval else " (%s)" % why)
         # a field of its own: a reverted timer (only `done`) takes the head up again
         eval_end = ok and why.startswith("eval ")
-        rec.update(tried=now, done=ok and not eval_end, eval_done=eval_end)
+        # the eval delay runs from the answer: a start may take minutes
+        rec.update(tried=clock() if asked_eval else now, done=ok and not eval_end, eval_done=eval_end)
         did[str(p["number"])] = why
         # HOM-728: a timed-out start used START_TIMEOUT too; the cap keeps the sweep within
         # REVIEWS_PER_RUN * START_TIMEOUT, inside the unit's TimeoutStartSec
