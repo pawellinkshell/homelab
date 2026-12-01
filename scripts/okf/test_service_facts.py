@@ -122,8 +122,9 @@ class MiniYaml(unittest.TestCase):
         self.assertEqual(d, {"cmd": ["--a", "${X:-1}", "--b"], "next": [[1, 2], {"k": "v", "l": "w"}]})
 
     def test_a_plain_integer_key_is_an_int(self):  # HOM-816
-        d = miniyaml.loads('a:\n  0:\n    x\n  "1": y\n  v2: z\nb: {3: w}\nc:\n- 4: u\n')
-        self.assertEqual(d, {"a": {0: "x", "1": "y", "v2": "z"}, "b": {3: "w"}, "c": [{4: "u"}]})
+        d = miniyaml.loads('a:\n  0:\n    x\n  "1": one\n  v2: two\nb: {3: three}\nc:\n- 4: four\n')
+        self.assertEqual(d, {"a": {0: "x", "1": "one", "v2": "two"}, "b": {3: "three"},
+                             "c": [{4: "four"}]})
 
     def test_unsupported_raises(self):
         for text in ("a: !tag x\n", "a: *missing\n", "a: [1,\n", "a:\n  <<: plain\n"):
