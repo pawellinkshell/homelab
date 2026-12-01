@@ -520,9 +520,11 @@ class Actions:
             note = f"owner-inbox check: {cap(out or err, 200)}"
         if self.dry:
             return note
-        self.lin.cmd_comment(argparse.Namespace(id=issue, text=ask, file=None))
-        self.lin.cmd_update(argparse.Namespace(id=issue, title=None, file=None, state=None,
-                                               add_label=[WAIT_LABEL], remove_label=None, assignee=None))
+        # HOM-808: arguments come from linear's own parser, so a new option with a default
+        # (--raport, --key, --unlink, ...) never breaks this call.
+        p = self.lin.parser()
+        self.lin.cmd_comment(p.parse_args(["comment", issue, "--", ask]))
+        self.lin.cmd_update(p.parse_args(["update", issue, "--add-label", WAIT_LABEL]))
         return note
 
     def check(self):
