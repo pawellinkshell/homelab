@@ -92,6 +92,15 @@ SECRET_PATHS = [
     (r"(^|[^\w.])\.codex(/|\b)", "Codex login, hooks and config (~/.codex)"),
     (r"/etc/codex", "managed Codex policy (this gate)"),
     (r"\.orca/daemon|\.orca-remote", "Orca daemon token and server (~/.orca/daemon, ~/.orca-remote)"),
+    # HOM-798: Orca keeps each Claude account in ~/.orca/claude-profiles/<id>/home (CLAUDE_CONFIG_DIR),
+    # with its login in .credentials.json, outside ~/.claude. Only <id>/home/projects/ (agent memory
+    # and transcripts) stays open, as one path word without `..`, and only when no `..` follows it
+    # anywhere in the command (`cd .../projects && cat ../.cred*`, review of PR #819). A cwd inside a
+    # profile is prefixed to the checked text (_with_profile_cwd). Any .credentials.json is a login.
+    (r"claude-profiles(?!/[\w-]+/home/projects/(?:(?!\.\.)[^\s;|&<>])*(?=[\s;|&<>]|$))"
+     r"|claude-profiles(?=[\s\S]*\.\.)",
+     "Claude account logins in Orca profiles (~/.orca/claude-profiles)"),
+    (r"(^|[^\w.])\.credentials\.json\b", "Claude Code login (.credentials.json)"),
 ]
 SECRET_RES = [(re.compile(p), why) for p, why in SECRET_PATHS]
 CLAUDE_WHY = SECRET_PATHS[2][1]
@@ -121,6 +130,16 @@ INTERPRETERS = {"python", "python3", "perl", "ruby", "node", "php"}
 
 def _dequote(s):
     return s.replace("'", "").replace('"', "").replace("\\", "")
+
+
+def _with_profile_cwd(text, cwd, command=False):
+    """HOM-798: a relative path read from inside an Orca Claude profile (cwd under claude-profiles)
+    is checked together with that cwd, so `..` out of the open projects/ directory is caught.
+    A Bash command always gets the cwd (`/usr/bin/cat ../.c*`); a tool path only when relative."""
+    if isinstance(cwd, str) and "claude-profiles" in cwd and isinstance(text, str) and \
+            (command or not text.startswith(("/", "~"))):
+        return cwd + " " + text
+    return text
 
 
 def _secret_path(text, allow_claude=False):
@@ -528,7 +547,7 @@ def _git_config_write(w):
 def hard_rule(cmd, cwd=None, _depth=0):
     """Return a reason string when a hard rule blocks the command, else None. Scripts run by
     `sh -c` / `eval` are checked too (HOM-762), up to three levels deep."""
-    why = _secret_path(_mask_repo_claude(strip_data_heredocs(cmd), cwd))
+    why = _secret_path(_with_profile_cwd(_mask_repo_claude(strip_data_heredocs(cmd), cwd), cwd, command=True))
     if why:
         return f"touches {why}"
     segs, _ = split_shell(cmd)
@@ -1817,7 +1836,7 @@ def decide_tool(tool, tool_input, use_jev=True, cwd=None, transcript=None):
     for k in _path_keys(tool):
         v = tool_input.get(k)
         if isinstance(v, str):
-            why = _secret_path(v)
+            why = _secret_path(_with_profile_cwd(v, cwd))
             if why and not (why == CLAUDE_WHY and (_claude_read_ok(tool, tool_input, k, v) or
                                                    _bot_skill_read_ok(tool, v, bot))):
                 return "deny", "rule", f"{tool} touches {why}", None

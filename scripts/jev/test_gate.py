@@ -600,6 +600,47 @@ class Orca(unittest.TestCase):
                                           use_jev=False)[0], "deny")
         self.assertEqual(layer("git log --oneline -3"), "allowlist")  # nothing else changed
 
+    def test_orca_claude_profiles(self):
+        """HOM-798: Orca keeps each Claude account's login in ~/.orca/claude-profiles/<id>/home
+        (CLAUDE_CONFIG_DIR), outside ~/.claude; only home/projects/ (memory, transcripts) is open."""
+        prof = "/home/dev/.orca/claude-profiles/4d28f337-6543-4f4d-9552-5f25950e47e9/home"
+        for cmd in ["cat ~/.orca/claude-profiles/*/home/.credentials.json",
+                    f"cat {prof}/.credentials.json",
+                    "cp ~/.orca/claude-profiles/abc/home/.credentials.json /tmp/x",
+                    "cat ~/.orca/claude-profiles/*/home/.cred*",
+                    "grep -r token ~/.orca/claude-profiles/",
+                    "cd ~/.orca && cat claude-profiles/abc/home/.credentials.json",
+                    "cd ~/.orca/claude-profiles/abc/home && cat .credentials.json",
+                    f"cat {prof}/projects/../.credentials.json",
+                    "cat ~/.orca/claude-profiles/*/home/projects/x/../../.credentials.json",
+                    "ls ~/.orca/claude-profiles"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(layer(cmd), "rule")
+        for name, inp in [("Read", {"file_path": f"{prof}/.credentials.json"}),
+                          ("Grep", {"pattern": "x", "path": "/home/dev/.orca/claude-profiles"}),
+                          ("Write", {"file_path": f"{prof}/settings.json"}),
+                          ("Read", {"file_path": "/home/dev/other/.credentials.json"})]:
+            with self.subTest(name=name, inp=inp):
+                self.assertEqual(gate.decide_tool(name, inp, use_jev=False)[0], "deny")
+        # Review of PR #819 (C2): relative paths out of the open projects/ directory.
+        for cmd in [f"cd {prof}/projects && cat ../.cred*",
+                    f"cd {prof}/projects; cd .. && cat .c*",
+                    f"cd {prof}/projects && cat x/../../.cred*"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(layer(cmd), "rule")
+        for cmd in ["cat ../.cred*", "cat ../.c*", "cd .. && cat .c*",  # cwd already in projects/
+                    "/usr/bin/cat ../.c*", "~/bin/x; cat ../.c*"]:
+            with self.subTest(cwd_cmd=cmd):
+                self.assertEqual(gate.decide_command(cmd, use_jev=False, cwd=f"{prof}/projects")[1], "rule")
+        self.assertEqual(gate.decide_tool("Grep", {"pattern": "x", "path": "../.credentials.json"},
+                                          use_jev=False, cwd=f"{prof}/projects")[0], "deny")
+        self.assertEqual(gate.decide_tool("Glob", {"pattern": "../.c*"},
+                                          use_jev=False, cwd=f"{prof}/projects")[0], "deny")
+        mem = f"{prof}/projects/-home-dev-homelab/memory/MEMORY.md"
+        self.assertIsNone(gate._secret_path(mem))
+        self.assertEqual(gate.decide_tool("Read", {"file_path": mem}, use_jev=False)[0], "allow")
+        self.assertNotEqual(layer(f"cat {mem}"), "rule")
+
     def test_apply_patch(self):
         def patch(*heads):
             return "*** Begin Patch\n" + "".join(f"{h}\n+x\n" for h in heads) + "*** End Patch\n"
