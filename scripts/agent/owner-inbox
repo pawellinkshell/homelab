@@ -63,6 +63,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 HOME = Path.home()
 MAIN = Path(os.environ.get("OWNER_INBOX_MAIN", str(HOME / "homelab")))
+PR_REPO = "pawellinkshell/homelab"  # the only repo whose PRs `check` can judge
 GH = os.environ.get("OWNER_INBOX_GH", str(HOME / ".local/bin/gh"))
 CLAUDE = os.environ.get("OWNER_INBOX_CLAUDE", str(HOME / ".local/bin/claude"))
 STATE = Path(os.environ.get("OWNER_INBOX_STATE", HOME / ".local/state/owner-inbox/state.json"))
@@ -402,7 +403,12 @@ def merge_ask_problems(body):
     ask = "\n".join((parts.get("Co", ""), parts.get("Kroki", "")))
     if not MERGE_ASK.search(ask):
         return []
-    numbers = sorted({int(n) for n in re.findall(r"/pull/(\d+)", ask)})
+    links = re.findall(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)", ask)
+    foreign = sorted({f"{r}/pull/{n}" for r, n in links if r.lower() != PR_REPO})
+    if foreign or len(links) != len(re.findall(r"/pull/\d+", ask)):
+        return ["merge ask links to a PR outside %s (%s): its eval cannot be checked" % (
+            PR_REPO, ", ".join(foreign) or "unreadable link")]
+    numbers = sorted({int(n) for _, n in links})
     if not numbers:
         return ["merge ask without the PR URL (…/pull/N) in Co or Kroki: its eval cannot be checked"]
     return [p for p in map(eval_problem, numbers) if p]
