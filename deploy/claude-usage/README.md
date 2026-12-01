@@ -88,7 +88,7 @@ Ceny Opus, Fable i Sonnet zgadzają się z `costUsd` Cezara dla tych samych toke
 4. Sesja `stalled` (HOM-396): skrypt ją zatrzymuje i startuje czystą przez `handoff-par --od dobry` (od ostatniego dobrego stanu z dziennika zdarzeń; gdy go nie ma, zwykły handoff), bez modelu. Najwyżej 2 takie wznowienia jednego zadania na dobę; potem sesję ocenia model.
 5. Model tylko wtedy, gdy jest coś do rozstrzygnięcia: `asking-owner` bez prośby w Linearze, `uncertain`, kandydaci na wolne miejsce. Jedno krótkie `claude -p` bez narzędzi, ustawień i MCP: **Sonnet**, a **Opus** tylko wtedy, gdy trzeba ocenić końcówkę logu sesji `uncertain`. Model odpowiada JSON-em, a skrypt wykonuje: zatrzymuje sesje, dodaje prośbę i etykietę w Linearze, startuje zadania przez `handoff-par` (z tym samym stałym zakończeniem polecenia co dotąd). Kolejność startów ustala skrypt: miejsce w kolejce, potem priorytet z Lineara; kolejność modelu liczy się tylko przy remisie. Zadanie, którego ścieżki przecinają się z zadaniem uruchomionym w tym samym ticku, czeka na następny.
 6. Kod 7 z `handoff-par` (limit 5 h) → koniec startów w tym ticku. Kod 8 (zadanie ma żywą sesję) → zadanie pominięte.
-7. Kwarantanna ([HOM-392](https://linear.app/pawel-linkshell-homelab/issue/HOM-392)): zadanie, które macierz blokuje regułą `budget` (ponad 8 przebiegów Cezara, 5 USD kosztu Cezara albo 12 sesji od ostatniej odpowiedzi właściciela), a nie ma jeszcze etykiety `czeka-na-właściciela`, dostaje etykietę i komentarz „Dla właściciela” z raportem: ostatnie przebiegi, gdzie padały, diff ostatnich prób. W dzienniku zdarzeń `OWNER_ASKED` z `why: budget`. Usunięcie etykiety daje zadaniu nowy budżet. Szczegóły: `docs/agent-handoff.md`, „Budżet zadania”.
+7. Kwarantanna ([HOM-392](https://linear.app/pawel-linkshell-homelab/issue/HOM-392)): zadanie, które macierz blokuje regułą `budget` (ponad 8 przebiegów Cezara, 5 USD kosztu Cezara albo 12 sesji od ostatniej odpowiedzi właściciela), a nie ma jeszcze etykiety `czeka-na-właściciela`, dostaje etykietę i komentarz „Dla właściciela” z raportem: ostatnie przebiegi, gdzie padały, diff ostatnich prób. W dzienniku zdarzeń `OWNER_ASKED` z `why: budget`. Usunięcie etykiety daje zadaniu nowy budżet. Komentarz i etykietę nadzorca zapisuje przez `scripts/agent/linear`, a argumenty buduje parserem tego skryptu, więc nowa opcja `linear comment` albo `linear update` go nie psuje ([HOM-808](https://linear.app/pawel-linkshell-homelab/issue/HOM-808)). Szczegóły: `docs/agent-handoff.md`, „Budżet zadania”.
 
 ### Tempo: liczba sesji z zapasu okna limitu (HOM-383)
 
@@ -160,7 +160,7 @@ Uruchamia je też `scripts/checks/run_checks.py`, gdy zmienia się `deploy/claud
    - po 3 nieudanych próbach na tym samym PR (zielone CI zeruje licznik; albo gdy w tytule nie ma HOM-xx): etykieta `czeka-na-właściciela` i komentarz „Dla właściciela” w zadaniu, powiadomienie na telefon, bez kolejnych prób.
    W dzienniku zdarzeń (`zdarzenie lista`): `CI_FAILED` (raz na commit), `AUTOFIX_STARTED`, `AUTOFIX_GAVE_UP`.
    Scalenie PR z `Closes HOM-xx`, którego nie zapisał `automerge` (scalenie właściciela w GitHubie, HOM-494): `PR_MERGED` (pr, sha commita PR, kto scalił), raz na PR (klucz `pr`+`sha`), dla scaleń sprzed 10 min–6 h; `--proba` pokazuje je jako `ledger:<nr>`.
-4. **Recenzja na zdarzeniu zielonego CI (HOM-604).** Push do gałęzi PR (w sesji: `git push`, `gh pr create`, `gh pr ready`, wykrywa to hook `pr-watch.py`; tu: push samonaprawy) uruchamia w tle `pr-powiadomienia po-ci <PR|gałąź>`. Ono co 20 s sprawdza CI tego commita (najdłużej 45 min) i gdy jest zielone, a PR nie ma jeszcze żadnej recenzji, od razu startuje recenzję Cezara (`pr-review --no-wait` + `--result` w tle). Nowszy commit, czerwone CI albo istniejąca recenzja kończą czekanie; jeden oczekujący na PR i commit. Przegląd co 5 min (PR bez recenzji 20 min po zielonym CI, HOM-564) zostaje tylko jako zabezpieczenie.
+4. **Recenzja na zdarzeniu zielonego CI (HOM-604).** Push do gałęzi PR (w sesji: `git push`, `gh pr create`, `gh pr ready`, wykrywa to hook `pr-watch.py`; tu: push samonaprawy) uruchamia w tle `pr-powiadomienia po-ci <PR|gałąź>`. Ono co 20 s sprawdza CI tego commita (najdłużej 45 min) i gdy jest zielone, a PR nie ma jeszcze żadnej recenzji, od razu startuje recenzję Cezara (`pr-review --no-wait` + `--result` w tle). Nowszy commit, czerwone CI albo istniejąca recenzja kończą czekanie; jeden oczekujący na PR i commit. Przegląd co 5 min (PR bez recenzji 20 min po zielonym CI, HOM-564) zostaje tylko jako zabezpieczenie. PR czekający na ewaluację przed recenzją (kod 11, HOM-788) przegląd ponawia co 10 min, najwyżej 6 razy na commit; start po CI i przegląd mają wspólny licznik prób (`eval-asked-<n>`) i nie startują tego samego PR naraz (`start-lock-<n>`).
 5. **Powiadomienie na iPhone'a** przez webhook Home Assistanta: ✅ scalony PR (raz na PR, bez Renovate), 🛠️ PR naprawiony automatycznie, 🔧 konflikt z `main` (raz na stan `main`), 🛑 agent poddał się na czerwonym CI (raz na PR), 🟢 PR gotowy do scalenia (CI zielone, bez konfliktu, recenzja PASS tego commita w dzienniku zdarzeń od co najmniej 10 min, czyli automerge go nie wziął; raz na commit). Samo czerwone CI nie wysyła powiadomienia. Więcej niż 3 naraz idą jednym podsumowaniem. Nieudana wysyłka jest ponawiana przy następnym przebiegu.
 
 Adres webhooka: tylko w pliku `/home/claude/.config/homelab/ha-pr.webhook` (prawa `600`). Bez pliku powiadomienia czekają, a samonaprawa i sesje naprawy działają dalej. Treść żądania: JSON `{"title", "message", "url"}`; automatyzacja HA jak w raporcie poczty, z osobnym `webhook_id`.
@@ -254,3 +254,22 @@ scripts/agent/zdarzenie lista -n 50 | grep hygiene
 ```
 
 Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.
+
+## Audyt po scaleniu (HOM-799)
+
+Codziennie po `higiena cykl` to samo zadanie `ct103-zadanie@higiena` (timer `ct103-higiena`, 07:10) uruchamia `scripts/higiena/po_scaleniu.py cykl`. Audyt nie ma własnego timera, więc wycofanie zmiany niczego po sobie nie zostawia. Kod wyjścia zadania to gorszy z dwóch kroków.
+
+Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`), rejestr Orki oraz dziennik zdarzeń (`REVIEW_PASS`/`REVIEW_FAIL`). Szuka trzech rzeczy:
+
+- scalony SHA bez PASS recenzji sprzed scalenia (liczą się tylko znaczniki od właściciela repo, rejestr Orki i dziennik zdarzeń; zwolnione są tylko PR-y aplikacji Renovate),
+- PR scalony ponad 24 h temu, który nadal ma etykietę `do-wdrożenia`,
+- etykieta `recenzja:*` sprzeczna z najnowszym werdyktem.
+
+Każde nowe znalezisko daje jedno zadanie w Linearze (projekt „Dark factory”, klucz idempotencji). Raz w tygodniu na HOM-799 pojawia się komentarz-podsumowanie. PR-y scalone przed 2026-12-01 trafiają tylko na listę zaległości w podsumowaniu. Naprawa znaleziska to osobne zadanie.
+
+```bash
+python3 scripts/higiena/po_scaleniu.py skanuj          # znaleziska, nic nie zapisuje
+python3 scripts/higiena/po_scaleniu.py cykl --proba    # co by zapisał w Linearze
+```
+
+Stan: `~/.local/state/homelab/audyt-po-scaleniu.json` (znane klucze, tygodnie z podsumowaniem).

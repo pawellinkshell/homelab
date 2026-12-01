@@ -113,7 +113,7 @@ Reguły, które nie mogą oblewać przypadku z winy testu ([HOM-724](https://lin
 
 ### Bramka przed scaleniem
 
-Uruchomienie dla głowicy PR (w CT 103) i odczyt wyniku:
+Ewaluację uruchamia `pr-review` przed płatną recenzją ([HOM-788](https://linear.app/pawel-linkshell-homelab/issue/HOM-788), [stany i kody](pr-review.md#ewaluacja-przed-recenzją-hom-788)). Ręczne uruchomienie dla głowicy PR (w CT 103, np. jedyna powtórka po FAIL) i odczyt wyniku:
 
 ```bash
 python3 scripts/orca/rejestr.py start-eval --pr <N> --head <pełny SHA>
@@ -131,7 +131,7 @@ Przebieg Orca dostaje w zadaniu linię `Head: <SHA>`. Krok `checkout` ([`scripts
 
 Na jeden SHA liczą się dwa pierwsze przebiegi z oceną albo w toku: po FAIL jest jedna powtórka, trzeci przebieg się nie liczy. Przebieg przerwany przed oceną nie zużywa próby. Nieczytelna macierz, rejestr albo porównanie z `main` oznacza odmowę.
 
-PR klasy C scala właściciel, więc `automerge` go nie scala w żadnym przypadku. Tam wymaga ewaluacji wiersz recenzji typu `model-prompt` (brak → FAIL). W PR, którego każdy plik ma klasę A lub B w `scripts/agent/klasy.json`, wiersz stosuje tę samą regułę co `automerge`: FAIL przypadku, który pada też na `main`, nie daje FAIL recenzji, jeśli linia `Eval:` podaje ten przypadek i przebieg z `main`, w którym pada; `automerge` sprawdza to jeszcze raz przed scaleniem. PR z plikiem klasy C albo bez klasy (np. `.ai/cezar/eval/*`) nie ma wyjątku, każdy FAIL blokuje ([HOM-786](https://linear.app/pawel-linkshell-homelab/issue/HOM-786)).
+PR klasy C scala właściciel, więc `automerge` go nie scala w żadnym przypadku. Tam wymaga ewaluacji wiersz recenzji typu `model-prompt` (brak → FAIL). W PR, którego każdy plik ma klasę A lub B w `scripts/agent/klasy.json`, wiersz stosuje tę samą regułę co `automerge`: FAIL przypadku, który pada też na `main`, nie daje FAIL recenzji, jeśli linia `Eval:` podaje ten przypadek i przebieg z `main`, w którym pada; `automerge` sprawdza to jeszcze raz przed scaleniem. PR z plikiem klasy C albo bez klasy (np. `.ai/cezar/eval/*`) nie ma wyjątku, każdy FAIL blokuje ([HOM-786](https://linear.app/pawel-linkshell-homelab/issue/HOM-786)). Prośbę o scalenie takiego PR `scripts/agent/owner-inbox check` odrzuca, gdy ewaluacja głowicy nie jest zaliczona; sprawdzenie wymaga rejestru Orca, więc działa w CT 103.
 
 ### Wyjątek właściciela
 

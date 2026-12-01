@@ -25,7 +25,7 @@ Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zo
 
    Podział na klasy: [niżej](#klasy-pr).
 
-**Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także szkic i PR z gałęzi `worktree-*`. Jeśli PR nie ma żadnego wyniku recenzji (`REVIEW_PASS`/`REVIEW_FAIL` w dzienniku zdarzeń) 20 minut po tym, jak CI na jego czubku zrobiło się zielone, timer `pr-powiadomienia` w CT 103 sam oznacza szkic jako gotowy, pobiera treść zadania z Lineara i uruchamia `pr-review`. Robi to raz na commit, najwyżej dwa PR-y na przebieg; nieudany start ponawia po 30 minutach. Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego).
+**Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także szkic i PR z gałęzi `worktree-*`. Jeśli PR nie ma żadnego wyniku recenzji (`REVIEW_PASS`/`REVIEW_FAIL` w dzienniku zdarzeń) 20 minut po tym, jak CI na jego czubku zrobiło się zielone, timer `pr-powiadomienia` w CT 103 sam oznacza szkic jako gotowy, pobiera treść zadania z Lineara i uruchamia `pr-review`. Robi to raz na commit, najwyżej dwa PR-y na przebieg; nieudany start ponawia po 30 minutach. Gdy PR czeka na ewaluację (kod 11, [niżej](#ewaluacja-przed-recenzją-hom-788)), timer pyta co 10 minut, najwyżej 6 razy na commit (liczy się każda nieudana próba od pierwszego kodu 11, także start zaraz po zielonym CI). Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego, a także prośbę bez linku do PR tego repo i prośbę o PR bez wymaganej, zaliczonej ewaluacji głowicy).
 
 Na laptopie właściciela (WSL) `pr-review` i `automerge` wykonują się w CT 103 i pokazują ten sam wynik ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757), [opis](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-code/README.md)).
 
@@ -49,6 +49,21 @@ Decyzja właściciela z 25.11: reguły formy są sztywne i sprawdzane determinis
 - **Tworzenie PR**: `scripts/agent/pr-utworz` składa opis z szablonu, wylicza klasę, sprawdza całość i dopiero wtedy wywołuje `gh pr create` (albo `gh pr edit` z `--edytuj N`). Przy błędzie nic nie wysyła.
 - **Recenzja**: gdy forma się nie zgadza, `pr-review` kończy się kodem 8 bez przebiegu Cezara i bez kosztu. Gdy się zgadza, recenzent bierze wiersz R8 z wyniku walidatora.
 
+## Ewaluacja przed recenzją (HOM-788)
+
+PR ze ścieżkami typu `model-prompt` potrzebuje przed scaleniem zaliczonej ewaluacji `agent-eval-rfc` swojej głowicy ([opis](agent-eval.md#bramka-przed-scaleniem)). `pr-review` sprawdza ją przed płatnym przebiegiem:
+
+| Stan ewaluacji głowicy | Co robi `pr-review` |
+|---|---|
+| nie jest wymagana | recenzja jak dotąd |
+| brak | uruchamia ją (raz na commit) i kończy się kodem 11, bez recenzji |
+| trwa | kod 11, bez recenzji |
+| FAIL, głowica za `main` albo trzy przebiegi bez oceny | kod 8 z powodem, bez recenzji |
+| nieczytelna macierz, rejestr albo GitHub; reguł z `main` nie da się pobrać ani przez git, ani jako archiwum z GitHuba (dotyczy każdego PR); głowica zmieniła się w trakcie sprawdzania | kod 3, bez recenzji |
+| zaliczona | recenzja startuje, w nagłówku zadania jest wiersz `M9` z id przebiegu |
+
+Po kodzie 11 uruchom to samo polecenie jeszcze raz, gdy ewaluacja się skończy; PR bez żadnej recenzji bierze wtedy timer. Po FAIL skrypt niczego nie powtarza: jedną powtórkę uruchamia agent (`rejestr.py start-eval`), a po niej sam wywołuje `pr-review`. Przypadek, który pada też na `main`, nie blokuje, chyba że PR ma plik klasy C albo spoza klas. Druga recenzja (`--drugi`) nie sprawdza ewaluacji, `--owner-approved` jej nie pomija. Reguły pochodzą z `automerge` z `main` (`scripts/agent/ewaluacja_pr.py`), więc PR ich nie osłabi.
+
 ## Limit przebiegów i recenzja przyrostowa (HOM-180)
 
 `pr-review` sam pilnuje limitu, zanim uruchomi przebieg:
@@ -69,7 +84,7 @@ Recenzja zaczyna od `python3 scripts/checks/run_checks.py` na head SHA PR. Czerw
 
 - **Orca:** węzeł `checks` (między `checkout` a `scope`) uruchamia sprawdzenia przed jakimkolwiek modelem; czerwone kończą przebieg na `checks.fail`. `pr-review --result` sam wstawia komentarz z jednym wierszem `S2 | FAIL`, końcówką wyjścia (40 linii) i `VERDICT: fail`, ustawia check na „FAIL S2” i zapisuje `REVIEW_FAIL` (z `etap: S2`), więc timer PR nie uruchamia recenzji ponownie. Taki przebieg nic nie kosztuje i **nie liczy się do limitu 5** (ani w `pr-review`, ani w regule `retry-limit` macierzy, ani w `limit_recenzji` wyzwalacza Orca), ale jego commit jest już zrecenzowany (kod 6): najpierw poprawka i push.
 - **Cezar:** krok poleceń nie zna bezpiecznie head SHA, więc recenzent uruchamia sprawdzenia zaraz po checkoucie i przy czerwonym wyniku kończy na wierszu `S2 | FAIL`. Model już działał, więc taki przebieg liczy się do limitu.
-- **Tryb przyrostowy** bierze za punkt odniesienia ostatni przebieg z pełną macierzą; przebieg z samym wierszem `S2` (albo `S1`) pomija. Gdy innego nie ma, recenzja jest pełna.
+- **Tryb przyrostowy** bierze za punkt odniesienia ostatni przebieg z pełną macierzą; przebieg z samym wierszem `S2` (albo `S1`, albo `S3`: nieprzeczytany kawałek diffu) pomija. Gdy innego nie ma, recenzja jest pełna.
 
 Środowisko nie daje czerwonego wyniku: `deploy/glos/test_slownik.py` bez `python3-venv` albo sieci dla pip pisze `SKIP deploy/glos/test_slownik.py: …` i kończy się kodem 0 tylko wtedy, gdy `deploy/glos/` nie różni się od bazy; gdy się zmienił albo różnicy nie da się odczytać, brak venv jest błędem (zepsuty słownik nie przejdzie bez testu). Dlatego host recenzji potrzebuje pakietu `python3-venv`, żeby ocenić PR zmieniający `deploy/glos/`; w CT 104 jest zainstalowany od 29.11.2026 (`apt-get install -y python3-venv`). Testy `pr-powiadomienia` nie potrzebują katalogu `~/homelab`.
 
@@ -100,7 +115,7 @@ Gdy recenzent trafi na limit Claude („You've hit your 5-hour limit”), Cezar 
 
 Po wznowieniu agent uruchamia `scripts/agent/pr-review --result <przebieg>`. Krok `verdict` we wznowionym przebiegu się nie wykonuje, więc skrypt stosuje tę samą regułę do tekstu recenzji z ostatniego kroku: tekst musi zawierać `Head: <SHA>` tego commita, a ostatnia linia (bez znaczników `CEZ:`) to `VERDICT: pass`. Tak samo sprawdza to `automerge`.
 
-Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd API Cezara, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany, 7 przebieg przerwany limitem użycia (czekaj na wznowienie).
+Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd API Cezara, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany, 7 przebieg przerwany limitem użycia (czekaj na wznowienie), 8 błędy formy PR albo odmowa ewaluacji, 11 ewaluacja przed recenzją ruszyła albo trwa, 12 głowica PR jest inna niż w `PR_REVIEW_GLOWICA` (ustawia ją timer; nic nie startuje).
 
 ## Check „Cezar review” na PR (HOM-101)
 

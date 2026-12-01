@@ -107,6 +107,7 @@ class PrReviewTest(unittest.TestCase):
                     "PR_REVIEW_DECYZJE": "none",
                     "PR_REVIEW_FORMA": "none",
                     "PR_REVIEW_ETAP2": "none",  # HOM-800: stage 2 has its own tests below
+                    "PR_REVIEW_EWALUACJA": "none",  # HOM-788: test_ewaluacja_pr.py tests the gate
                     # HOM-728: Orca is the default; these tests pin Cezar, OrcaReviewTest Orca
                     "PR_REVIEW_SILNIK": "cezar",
                     # HOM-659: an empty Orca registry of the test, never the host's real one
@@ -1215,6 +1216,34 @@ class ChecksFirstTest(unittest.TestCase):
         task = self.started_task()
         self.assertIn("Previous-Run: %012x\nPrevious-Head: %s\n" % (0xabc001, OLD), task)
         self.assertIn("off by one", task)
+
+    def orca_stopped(self, row):
+        stopped = ("PR: #87\nHead: %s\n\n| # | Result | Evidence |\n|---|---|---|\n| " + row +
+                   " |\n\nVERDICT: fail") % ("c" * 40)
+        self.orca([orca_run(1, OLD, summary=FAIL_OUT), orca_run(2, "c" * 40, summary=stopped)])
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return self.started_task()
+
+    def test_incremental_skips_an_unread_chunk_stop(self):
+        """HOM-746 (second review cc021f54): a review stopped on S3 is no base."""
+        self.assertIn("Previous-Run: %012x\nPrevious-Head: %s\n" % (0xabc001, OLD),
+                      self.orca_stopped("S3 | FAIL | unread chunk +48001: cut"))
+
+    def test_incremental_skips_a_checkout_stop(self):
+        """HOM-746: nor is one stopped on S1."""
+        self.assertIn("Previous-Run: %012x\nPrevious-Head: %s\n" % (0xabc001, OLD),
+                      self.orca_stopped("S1 | FAIL | head checkout: x"))
+
+    def test_incremental_skips_a_cezar_unread_chunk_stop(self):
+        """HOM-746: the same on Cezar."""
+        s3 = prior(2, "c" * 40)
+        s3["graphState"]["outputs"]["verdict"]["output"] = (S2_TEXT % ("c" * 40)).replace("| S2 |", "| S3 |")
+        (self.tmp / "prior.json").write_text(json.dumps([prior(1, OLD), s3]))
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        self.assertIn("Previous-Run: old1-0000\nPrevious-Head: %s\n" % OLD, task)
 
     def test_only_checks_stop_means_full_review(self):
         """A4: no earlier full matrix → a full review."""

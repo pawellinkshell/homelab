@@ -435,6 +435,12 @@ class ReviewSweep(unittest.TestCase):
     GREEN = [run("h" * 40, "success")]
     LATER = NOW + pp.REVIEW_AFTER_MIN * 60
 
+    def setUp(self):
+        tmp, old = tempfile.TemporaryDirectory(), pp.STATE_DIR
+        self.addCleanup(setattr, pp, "STATE_DIR", old)
+        self.addCleanup(tmp.cleanup)
+        pp.STATE_DIR = tmp.name
+
     def plan(self, state, prs, reviewed=(), now=None):
         return [(p["number"], i) for p, i in
                 pp.review_plan(state, prs, self.GREEN, set(reviewed), now or self.LATER)]
@@ -564,6 +570,271 @@ class ReviewSweep(unittest.TestCase):
     def test_start_review_no_issue_is_handled(self):
         self.assertEqual(pp.start_review(pr(1), None), (True, "no HOM-xx"))
 
+    def sweep(self, state, prs, runs, now, start):
+        return pp.review_sweep(state, prs, runs, now, reviewed=set(), start=start, clock=lambda: now)
+
+    def test_eval_retried_after_ten_minutes_at_most_six_times(self):
+        """HOM-788 A5: exit 11 (eval not finished) is asked again after EVAL_RETRY_MIN, then the
+        head is left alone; a new head starts from zero."""
+        calls = []
+        start = lambda p, issue: calls.append(p["headRefOid"]) or (False, "eval")
+        prs, state = [pr(40)], {}
+        t = self.LATER
+        self.sweep(state, prs, self.GREEN, NOW, start)
+        self.sweep(state, prs, self.GREEN, t, start)
+        self.assertEqual(len(calls), 1)
+        self.sweep(state, prs, self.GREEN, t + pp.EVAL_RETRY_MIN * 60 - 1, start)
+        self.assertEqual(len(calls), 1)
+        for i in range(1, 12):
+            self.sweep(state, prs, self.GREEN, t + i * pp.EVAL_RETRY_MIN * 60, start)
+        self.assertEqual((pp.EVAL_RETRY_MIN, pp.EVAL_RETRIES), (10, 6))
+        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
+        new = [pr(40, sha="n" * 40)]
+        green = [run("n" * 40, "success")]
+        end = t + 12 * pp.EVAL_RETRY_MIN * 60
+        self.sweep(state, new, green, end, start)
+        self.sweep(state, new, green, end + pp.REVIEW_AFTER_MIN * 60, start)
+        self.assertEqual(calls[-1], "n" * 40)
+
+    def test_eval_cap_is_kept_per_head(self):
+        """Review c22ce3f9 B5: the attempts are kept per PR and SHA, so a head that comes back
+        after another one was asked about keeps its used-up budget."""
+        calls = []
+        start = lambda p, issue: calls.append(p["headRefOid"]) or (False, "eval")
+        a, b = [pr(41)], [pr(41, sha="n" * 40)]
+        green_b = [run("n" * 40, "success")]
+        state, t = {}, self.LATER
+        for i in range(12):
+            self.sweep(state, a, self.GREEN, t + i * pp.EVAL_RETRY_MIN * 60, start)
+        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
+        t += 12 * pp.EVAL_RETRY_MIN * 60
+        self.sweep(state, b, green_b, t, start)
+        self.sweep(state, b, green_b, t + pp.REVIEW_AFTER_MIN * 60, start)
+        self.assertEqual(calls[-1], "n" * 40)
+        used = len(calls)
+        t += pp.REVIEW_AFTER_MIN * 60
+        for i in range(1, 12):
+            self.sweep(state, a, self.GREEN, t + i * pp.EVAL_RETRY_MIN * 60, start)
+        self.assertEqual(len(calls), used)
+        self.assertEqual(pp.eval_asked(41, "n" * 40)[0], 1)
+
+    def test_eval_then_another_error_waits_the_usual_time(self):
+        """HOM-788 A5: an error after an eval answer goes back to REVIEW_RETRY_MIN."""
+        answers = [(False, "eval"), (False, "pr-review exit 3"), (True, "started abcd1234")]
+        calls = []
+        start = lambda p, issue: calls.append(1) or answers[len(calls) - 1]
+        prs, state, t = [pr(41)], {}, self.LATER
+        self.sweep(state, prs, self.GREEN, NOW, start)
+        self.sweep(state, prs, self.GREEN, t, start)
+        t += pp.EVAL_RETRY_MIN * 60
+        self.sweep(state, prs, self.GREEN, t, start)
+        self.sweep(state, prs, self.GREEN, t + pp.EVAL_RETRY_MIN * 60, start)
+        self.assertEqual(len(calls), 2)
+        self.sweep(state, prs, self.GREEN, t + pp.REVIEW_RETRY_MIN * 60, start)
+        self.assertEqual(len(calls), 3)
+
+    def test_eval_end_is_not_done_for_a_reverted_timer(self):
+        """HOM-788 (review cba0863d B4): a head left alone because of the eval has its own field;
+        a timer without the eval logic (it reads only `done`) reviews it again."""
+        for n, answer in ((42, (False, "eval")), (54, (True, "eval refused (HOM-788)"))):
+            calls = []
+            start = lambda p, issue: calls.append(1) or answer
+            prs, state = [pr(n)], {}
+            self.sweep(state, prs, self.GREEN, NOW, start)
+            for i in range(12):
+                self.sweep(state, prs, self.GREEN, self.LATER + i * 3600, start)
+            self.assertEqual(len(calls), 1 + (pp.EVAL_RETRIES if answer[1] == "eval" else 0))
+            self.assertFalse(state["review"][str(n)].get("done"))
+
+    def test_eval_asked_by_po_ci_is_due_after_ten_minutes(self):
+        """HOM-788 (review cba0863d B5): exit 11 of the CI-triggered start counts as the first
+        attempt: next one 10 minutes later, six retries in all; another head ignores it."""
+        calls = []
+        start = lambda p, issue: calls.append(1) or (False, "eval")
+        old = pp.STATE_DIR
+        with tempfile.TemporaryDirectory() as d:
+            pp.STATE_DIR = d
+            try:
+                asked = pp.po_ci(43, clock=lambda: NOW, view=lambda: pr(43), runs_of=lambda s: self.GREEN,
+                                 reviewed=lambda: set(), start=lambda p, i: (False, "eval"))
+                self.assertEqual(asked["wynik"], "review:eval")
+                state, prs = {}, [pr(43)]
+                due = NOW + pp.EVAL_RETRY_MIN * 60
+                self.sweep(state, prs, self.GREEN, due - 1, start)
+                self.assertEqual(len(calls), 0)
+                self.sweep(state, prs, self.GREEN, due, start)
+                self.assertEqual(len(calls), 1)
+                for i in range(1, 12):
+                    self.sweep(state, prs, self.GREEN, due + i * 600, start)
+                self.assertEqual(len(calls), pp.EVAL_RETRIES)
+                new, calls[:] = [pr(43, sha="n" * 40)], []
+                self.sweep(state, new, [run("n" * 40, "success")], due + 9000, start)
+                self.assertEqual(calls, [])
+            finally:
+                pp.STATE_DIR = old
+
+    def test_eval_retry_cap_counts_other_errors_too(self):
+        """HOM-788 A5 (review 297fca59 B5): after exit 11 every attempt counts toward the cap."""
+        calls = []
+        start = lambda p, issue: calls.append(1) or (False, "eval" if len(calls) % 2 else "pr-review exit 3")
+        prs, state = [pr(44)], {}
+        self.sweep(state, prs, self.GREEN, NOW, start)
+        for i in range(30):
+            self.sweep(state, prs, self.GREEN, self.LATER + i * 3600, start)
+        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
+        self.assertFalse(state["review"]["44"].get("done"))
+
+    def test_eval_retry_waits_from_the_answer(self):
+        """HOM-788 A5 (review b00e28ee B5): ten minutes from the exit 11, not from the sweep's start."""
+        calls, t = [], [self.LATER]
+
+        def start(p, issue):
+            calls.append(1)
+            t[0] += 400  # a slow answer
+            return False, "eval"
+        prs, state = [pr(45)], {}
+        go = lambda now: pp.review_sweep(state, prs, self.GREEN, now, reviewed=set(), start=start,
+                                         clock=lambda: t[0])
+        go(NOW)
+        go(self.LATER)
+        answered = t[0]
+        go(answered + pp.EVAL_RETRY_MIN * 60 - 1)
+        self.assertEqual(len(calls), 1)
+        t[0] = answered + pp.EVAL_RETRY_MIN * 60
+        go(t[0])
+        self.assertEqual(len(calls), 2)
+
+    def po_ci(self, n, start, sha="h" * 40, now=NOW):
+        return pp.po_ci(n, clock=lambda: now, view=lambda: pr(n, sha=sha),
+                        runs_of=lambda s: [run(s, "success")], reviewed=set, start=start)["wynik"]
+
+    def test_eval_asked_by_the_sweep_stops_the_ci_start(self):
+        """HOM-788 A5 (review 111d6e33 B5): after the sweep got exit 11 the CI-triggered start of
+        that head asks nothing: the sweep owns the delay and the cap. A new head is free."""
+        prs, state, calls = [pr(46)], {}, []
+        self.sweep(state, prs, self.GREEN, NOW, None)
+        self.sweep(state, prs, self.GREEN, self.LATER, lambda p, i: (False, "eval"))
+        start = lambda p, i: calls.append(1) or (False, "eval")
+        self.assertEqual(self.po_ci(46, start, now=self.LATER + 60), "stop:eval asked")
+        self.assertEqual(calls, [])
+        self.assertEqual(self.po_ci(46, start, sha="n" * 40), "review:eval")
+
+    def test_eval_start_in_progress_is_not_doubled(self):
+        """HOM-788 A5 (review 111d6e33 B5): sweep and CI-triggered start never ask at once; an
+        answer that came in between counts for the other side."""
+        prs, state, inner = [pr(47)], {}, []
+        self.sweep(state, prs, self.GREEN, NOW, None)
+
+        def slow(p, i):
+            inner.append(self.po_ci(47, lambda p, i: self.fail("doubled")))
+            return False, "eval"
+        self.sweep(state, prs, self.GREEN, self.LATER, slow)
+        self.assertEqual(inner, ["stop:start in progress"])
+
+        prs, state, did = [pr(48)], {}, []
+        self.sweep(state, prs, self.GREEN, NOW, None)
+
+        def slow_ci(p, i):
+            did.append(self.sweep(state, prs, self.GREEN, self.LATER, lambda p, i: self.fail("doubled")))
+            return False, "eval"
+        self.assertEqual(self.po_ci(48, slow_ci), "review:eval")
+        self.assertEqual(did, [{"48": "start in progress"}])
+
+        # the sweep planned its start before the CI-triggered one answered
+        prs, state, did = [pr(49)], {}, []
+        self.sweep(state, prs, self.GREEN, NOW, None)
+        plan = pp.review_plan
+
+        def late(*a):
+            out = plan(*a)
+            self.po_ci(49, lambda p, i: (False, "eval"))
+            return out
+        pp.review_plan = late
+        try:
+            did = self.sweep(state, prs, self.GREEN, self.LATER, lambda p, i: self.fail("doubled"))
+        finally:
+            pp.review_plan = plan
+        self.assertEqual(did, {"49": "eval asked"})
+
+    def test_eval_attempts_survive_a_killed_sweep(self):
+        """HOM-788 A5 (review 111d6e33 B5): the count is on disk after every answer, so a timer run
+        killed before it saved its state (or a lost state) does not start from zero."""
+        calls = []
+        start = lambda p, i: calls.append(1) or (False, "eval")
+        prs, saved, t = [pr(51)], {}, self.LATER
+        self.sweep(saved, prs, self.GREEN, NOW, start)
+        for i in range(12):
+            self.sweep(json.loads(json.dumps(saved)), prs, self.GREEN, t + i * 600, start)
+        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
+
+    def test_eval_mark_goes_with_the_closed_pr(self):
+        """HOM-788: marks and locks of PRs that are no longer open are removed, open ones stay
+        (a mark deleted by age would reset the cap)."""
+        for n in (52, 53):
+            self.po_ci(n, lambda p, i: (False, "eval"))
+        self.sweep({}, [], self.GREEN, NOW, None)  # fresh: maybe a PR newer than the list
+        self.assertIn("eval-asked-53", os.listdir(pp.STATE_DIR))
+        old = time.time() - 3 * 86400
+        for name in os.listdir(pp.STATE_DIR):
+            os.utime(os.path.join(pp.STATE_DIR, name), (old, old))
+        self.po_ci(52, lambda p, i: self.fail("asked again"))
+        self.sweep({}, [pr(52)], self.GREEN, NOW, None)
+        names = os.listdir(pp.STATE_DIR)
+        self.assertIn("eval-asked-52", names)
+        self.assertEqual([n for n in names if n.endswith("-53")], [])
+
+    def test_eval_start_uses_a_start_slot(self):
+        """HOM-788 (review 297fca59 B1): an exit 11 may have started an eval, so it takes a slot."""
+        calls = []
+        start = lambda p, issue: calls.append(p["number"]) or (False, "eval")
+        prs, state = [pr(n) for n in range(50, 55)], {}
+        self.sweep(state, prs, self.GREEN, NOW, start)
+        self.sweep(state, prs, self.GREEN, self.LATER, start)
+        self.assertEqual(len(calls), pp.REVIEWS_PER_RUN)
+
+    def test_start_names_the_scheduled_head(self):
+        """HOM-788 A5 (review 23164258 B5): pr-review gets the scheduled SHA; another head (exit
+        12) is no attempt of the old one."""
+        class R:
+            def __init__(self, rc, out="issue text long enough for the check"):
+                self.returncode, self.stdout, self.stderr = rc, out, ""
+        seen, old = [], pp.subprocess.run
+
+        def fake(cmd, **kw):
+            if pp.LINEAR in cmd:
+                return R(0)
+            seen.append(kw["env"])
+            return R(12, "")
+        try:
+            pp.subprocess.run = fake
+            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (False, "head moved"))
+        finally:
+            pp.subprocess.run = old
+        self.assertEqual(seen[0]["PR_REVIEW_GLOWICA"], "h" * 40)
+        self.assertIn("PATH", seen[0])
+
+    def test_head_moved_is_no_eval_attempt(self):
+        answers = iter([(False, "eval"), (False, "head moved")])
+        prs, state, t = [pr(55)], {}, self.LATER
+        self.sweep(state, prs, self.GREEN, NOW, None)
+        self.sweep(state, prs, self.GREEN, t, lambda p, i: next(answers))
+        self.sweep(state, prs, self.GREEN, t + 600, lambda p, i: next(answers))
+        self.assertEqual(state["review"]["55"]["eval"], 1)
+        self.assertEqual(pp.eval_asked(55, "h" * 40)[0], 1)
+
+    def test_exit_8_of_the_eval_is_named(self):
+        """HOM-788 A5: exit 8 tells form findings and a refused eval apart."""
+        class R:
+            def __init__(self, rc, out="issue text long enough for the check", err=""):
+                self.returncode, self.stdout, self.stderr = rc, out, err
+        old = pp.subprocess.run
+        try:
+            pp.subprocess.run = lambda cmd, **kw: R(0) if pp.LINEAR in cmd else R(
+                8, "", "pr-review: PR #1 ewaluacja: agent-eval-rfc FAIL")
+            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (True, "eval refused (HOM-788)"))
+        finally:
+            pp.subprocess.run = old
+
     def test_start_review_exit_codes(self):
         """Exit 5, 6 and 8 (HOM-645 form findings) are handled for the head; others retry."""
         class R:
@@ -572,7 +843,8 @@ class ReviewSweep(unittest.TestCase):
         old = pp.subprocess.run
         try:
             for rc, want in ((5, (True, "run limit")), (6, (True, "already reviewed")),
-                             (8, (True, "form findings (HOM-645)")), (3, (False, "pr-review exit 3"))):
+                             (8, (True, "form findings (HOM-645)")),
+                             (11, (False, "eval")), (3, (False, "pr-review exit 3"))):
                 calls = []
                 pp.subprocess.run = lambda cmd, **kw: calls.append(cmd) or (
                     R(0) if pp.LINEAR in cmd else R(rc, ""))

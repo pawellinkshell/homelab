@@ -17,7 +17,7 @@ GOOD = """**Dla właściciela**
 **Co:** scal PR #5. Recenzja Cezara PASS, CI zielone (commit abc1234).
 **Po co:** bez scalenia skrzynka nie działa.
 **Kroki:**
-1. Otwórz https://github.com/x/y/pull/5 i kliknij „Merge pull request”.
+1. Otwórz https://github.com/pawellinkshell/homelab/pull/5 i kliknij „Merge pull request”.
 **Jak sprawdzić:** PR ma status Merged.
 **Co agent zrobi potem:** sprawdzi sesję skrzynki."""
 
@@ -52,6 +52,8 @@ class OwnerInboxTest(unittest.TestCase):
             self.calls.append((q, v))
             return {"issues": {"nodes": self.issues}}
         self.m.linear.gql = gql
+        self.eval = {}  # HOM-788: PR number → problem; no network in tests
+        self.m.eval_problem = lambda n: self.eval.get(n)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -131,6 +133,61 @@ class OwnerInboxTest(unittest.TestCase):
         p = Path(self.tmp.name, "draft.md")
         p.write_text(GOOD)
         self.assertEqual(self.run_cli("check", str(p)), (0, "ok\n"))
+
+    def test_check_refuses_merge_ask_without_passed_eval(self):
+        """HOM-788 A7 (HOM-761 B2): the eval of the PR head is checked by the script."""
+        p = Path(self.tmp.name, "draft.md")
+        p.write_text(GOOD)
+        self.eval[5] = "PR #5: agent-eval-rfc still running"
+        rc, out = self.run_cli("check", str(p))
+        self.assertEqual(rc, 1)
+        self.assertIn("still running", out)
+        p.write_text(GOOD.replace("/pull/5 ", "/pulls "))          # nothing to check it against
+        rc, out = self.run_cli("check", str(p))
+        self.assertEqual(rc, 1)
+        self.assertIn("PR URL", out)
+        self.eval.clear()                                          # #5 of this repo is fine, but it is not that PR
+        p.write_text(GOOD.replace("pawellinkshell/homelab/pull/5", "someone/else/pull/5"))
+        rc, out = self.run_cli("check", str(p))
+        self.assertEqual(rc, 1)
+        self.assertIn("someone/else", out)
+        other = GOOD.replace("scal PR #5. Recenzja Cezara PASS, CI zielone (commit abc1234).",
+                             "włącz przełącznik.")
+        p.write_text(other.replace("kliknij „Merge pull request”", "kliknij przełącznik"))
+        self.assertEqual(self.run_cli("check", str(p)), (0, "ok\n"))  # not a merge ask: not asked
+
+    def test_check_refuses_merge_ask_naming_another_pr(self):
+        """A7 (review 23164258 B3): every PR the ask names needs its own URL."""
+        p = Path(self.tmp.name, "draft.md")
+        for name in ("scal PR #6", "scal PR-a #6", "scal PR 6", "scal #6", "scal PR nr 6",
+                     "scal pawellinkshell/homelab#6",
+                     "scal [PR #6](https://github.com/pawellinkshell/homelab/pull/5)",
+                     "scal PR #5 i #6", "scal PR #5 i 6", "scal PR #5, 6"):
+            with self.subTest(name):
+                p.write_text(GOOD.replace("scal PR #5", name))
+                rc, out = self.run_cli("check", str(p))
+                self.assertEqual(rc, 1)
+                self.assertIn("#6", out)
+        both = GOOD.replace("scal PR #5", "scal PR #5 i PR #6").replace(
+            "/pull/5 ", "/pull/5 i https://github.com/pawellinkshell/homelab/pull/6 ")
+        for text in (GOOD, both):
+            p.write_text(text)
+            self.assertEqual(self.run_cli("check", str(p))[0], 0)
+
+    def test_eval_problem_states(self):
+        """A7: only „not needed” and „passed” let the ask through; an open PR only."""
+        m = load()
+        e = m.ewaluacja_pr
+        for state, ok in ((e.NIEPOTRZEBNA, True), (e.PRZESZLA, True), (e.BRAK, False),
+                          (e.TRWA, False), (e.ODMOWA, False), (e.NIECZYTELNE, False)):
+            with self.subTest(state), mock.patch.object(e, "glowica", return_value=("OPEN", "a" * 40)), \
+                    mock.patch.object(e, "stan", return_value=e.Wynik(state, "why")):
+                self.assertEqual(m.eval_problem(5) is None, ok)
+        with mock.patch.object(e, "glowica", return_value=("MERGED", "a" * 40)), \
+                mock.patch.object(e, "stan", side_effect=AssertionError):
+            self.assertIsNone(m.eval_problem(5))
+        with mock.patch.object(e, "glowica", side_effect=e.Blad("gh down")):
+            self.assertIn("gh down", m.eval_problem(5))
 
     # --- sweep ---
     def test_sweep_new_changed_gone_without_repeats(self):
