@@ -145,7 +145,10 @@ def _split_key(s):
     m = re.match(r"^([^\s#][^:]*?):(?:\s+(.*)|$)", s)
     if not m:
         return None
-    return m.group(1).strip(), (m.group(2) or "").strip()
+    key = m.group(1).strip()
+    if _INT.match(key):  # a plain integer key is an int, as PyYAML reads it (Homepage `0:`)
+        key = int(key.replace("_", ""))
+    return key, (m.group(2) or "").strip()
 
 
 def loads(text):
