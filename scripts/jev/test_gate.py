@@ -628,7 +628,8 @@ class Orca(unittest.TestCase):
                     f"cd {prof}/projects && cat x/../../.cred*"]:
             with self.subTest(cmd=cmd):
                 self.assertEqual(layer(cmd), "rule")
-        for cmd in ["cat ../.cred*", "cat ../.c*", "cd .. && cat .c*"]:  # cwd already in projects/
+        for cmd in ["cat ../.cred*", "cat ../.c*", "cd .. && cat .c*",  # cwd already in projects/
+                    "/usr/bin/cat ../.c*", "~/bin/x; cat ../.c*"]:
             with self.subTest(cwd_cmd=cmd):
                 self.assertEqual(gate.decide_command(cmd, use_jev=False, cwd=f"{prof}/projects")[1], "rule")
         self.assertEqual(gate.decide_tool("Grep", {"pattern": "x", "path": "../.credentials.json"},
