@@ -1,0 +1,34 @@
+[Unit]
+Description=merge-guard: panel WWW tylko do odczytu, decyzje i limit konta Claude (HOM-813)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=claude
+Group=claude
+Environment=HOME=/home/claude
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl
+Environment=MERGE_GUARD_UI_PORT=8090
+# Opcjonalnie MERGE_GUARD_UI_PORT i CLAUDE_CONFIG_DIR; wartości z pliku wygrywają z powyższymi.
+# CLAUDE_CONFIG_DIR panel czyta z pliku przy każdym żądaniu (bez restartu), port tylko przy starcie.
+EnvironmentFile=-/etc/default/merge-guard
+# Kod z worktree trzymanego na origin/main przez ct103-zadanie.
+Environment=PYTHONPATH=/home/claude/homelab/.claude/worktrees/main-ro/scripts/agent
+WorkingDirectory=/home/claude/homelab/.claude/worktrees/main-ro
+ExecStart=/usr/bin/python3 -m merge_guard.web
+# Proces kończy się sam po zmianie kodu na dysku; systemd uruchamia go od nowa.
+Restart=always
+RestartSec=10
+RestartPreventExitStatus=2
+# Usługa niczego nie zapisuje: cały system plików i katalog domowy tylko do odczytu.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

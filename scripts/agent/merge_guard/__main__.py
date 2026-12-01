@@ -2,7 +2,8 @@
 
     python3 -m merge_guard              # loop, one tick per --interval (merge-guard.service)
     python3 -m merge_guard --once       # one tick
-Run from scripts/agent (or with it on PYTHONPATH).
+Run from scripts/agent (or with it on PYTHONPATH). Each tick also rewrites state.json next to
+the log; the read-only panel (python3 -m merge_guard.web) shows both.
 
 Environment: SHADOW_MODE (unset or anything but 0 = shadow; 0 = refused, K0 cannot write),
 MERGE_GUARD_LOG (default ~/.local/state/merge-guard/decisions.jsonl), MERGE_GUARD_INTERVAL (s,
@@ -25,7 +26,7 @@ from . import engine, shadow, sources
 MIN_INTERVAL = 30
 
 
-def tick(source, effector, now, out=print):
+def tick(source, effector, now, out=print, interval=None):
     """One pass over the open PRs; False when something could not be read."""
     try:
         prs = source.open_prs()
@@ -33,7 +34,7 @@ def tick(source, effector, now, out=print):
         effector.tick([], [(None, str(e)[:300])])
         out("merge-guard: PR list not read")
         return False
-    facts, errors = [], []
+    facts, errors, unread = [], [], []
     for pr in prs:
         try:
             facts.append(source.facts(pr, now))
@@ -41,8 +42,14 @@ def tick(source, effector, now, out=print):
             raise
         except Exception as e:  # noqa: BLE001 - no decision for this PR, the others go on
             errors.append((pr.get("number"), str(e)[:300]))
-    decisions = engine.decide_queue(facts, now, source.signal(now))
+            unread.append(shadow.unread_row(pr.get("number") or 0, pr.get("title"), pr.get("sha"),
+                                            str(e)[:300]))
+    signal = source.signal(now)
+    decisions = engine.decide_queue(facts, now, signal)
     written = effector.tick(decisions, errors)
+    titles = {pr.get("number"): pr.get("title") for pr in prs}
+    rows = [shadow.pr_row(titles.get(f.pr), f, d) for f, d in zip(facts, decisions)]
+    effector.snapshot(rows + unread, engine.limit_hold(facts, signal, now), interval)
     out("merge-guard: tick: %d open PRs, %d new log lines, %d not read"
         % (len(prs), written, len(errors)))
     return not errors
@@ -85,7 +92,7 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep):
     print("merge-guard: shadow mode, read only; log %s" % log, flush=True)
     loaded = fingerprint()
     while True:
-        ok = tick(source, effector, time.time())
+        ok = tick(source, effector, time.time(), interval=interval)
         sys.stdout.flush()
         if args.once:
             return 0 if ok else 3

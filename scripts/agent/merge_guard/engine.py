@@ -89,15 +89,20 @@ def stage_status(facts, stage):
         return Status.FAILED
     if last == State.LIMIT:
         return Status.LIMITED
+    return Status.UNKNOWN_ONCE if unknown_streak(facts, stage) == 1 else Status.UNKNOWN_AGAIN
+
+
+def unknown_streak(facts, stage):
+    """How many `nieznane` in a row the (head SHA, stage) ends with."""
     streak = 0
-    for r in reversed(history):
+    for r in reversed(_history(facts, facts.sha, stage)):
         state = _state(r)
         if state == State.LIMIT:  # neither a `nieznane` nor an answer: it keeps the streak
             continue
         if state != State.UNKNOWN:
             break
         streak += 1
-    return Status.UNKNOWN_ONCE if streak == 1 else Status.UNKNOWN_AGAIN
+    return streak
 
 
 def intake_of(facts):
@@ -270,4 +275,4 @@ def decide_queue(all_facts, now, signal=None):
 
 
 __all__ = ["MAX_ROUNDS", "LIMIT_WINDOW", "TRANSITIONS", "Result", "decide", "decide_queue",
-           "failed_shas", "limit_hold", "stage_status", "state_from_exit", "steps"]
+           "failed_shas", "limit_hold", "stage_status", "state_from_exit", "steps", "unknown_streak"]

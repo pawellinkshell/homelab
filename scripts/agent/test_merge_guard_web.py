@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""Tests of the read-only merge-guard panel (HOM-813). A local server, no network: the usage
+request of claude-usage is answered by a fake urlopen.
+
+python3 scripts/agent/test_merge_guard_web.py
+"""
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from merge_guard import __main__ as cli  # noqa: E402
+from merge_guard import shadow, sources, web  # noqa: E402
+from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # noqa: E402
+
+HEAD = "a" * 40
+TOKEN = "sk-ant-oat01-TEST-ONLY-not-a-real-token"
+NOW = 1_800_000_000.0
+SOON, LATER = "2027-01-15T09:00:00+00:00", "2027-01-20T09:00:00+00:00"
+UNIT = os.path.join(sources.ROOT, "deploy", "merge-guard", "merge-guard-ui.service")
+REAL_URLOPEN = urllib.request.urlopen
+
+
+def usage(five=12.0, week=40.0):
+    return {"five_hour": {"utilization": five, "resets_at": SOON},
+            "seven_day": {"utilization": week, "resets_at": LATER}}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        self.log = os.path.join(self.dir, "state", "decisions.jsonl")
+        self.env_file = os.path.join(self.dir, "merge-guard.env")
+        self.now = NOW
+        self.answer = usage()   # what the usage endpoint says; an Exception is raised
+        self.asked = []         # the Authorization header of every usage request
+
+        def urlopen(request, *a, **kw):
+            if isinstance(request, str):  # the test's own calls to the local server
+                return REAL_URLOPEN(request, *a, **kw)
+            if request.full_url != "https://api.anthropic.com/api/oauth/usage":
+                if request.full_url.startswith("http://127.0.0.1:"):
+                    return REAL_URLOPEN(request, *a, **kw)
+                raise AssertionError("an unexpected outside call: " + request.full_url)
+            self.asked.append(request.get_header("Authorization"))
+            if isinstance(self.answer, Exception):
+                raise self.answer
+            return io.BytesIO(json.dumps(self.answer).encode())
+
+        patch = mock.patch("urllib.request.urlopen", urlopen)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def write(self, name, content):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            if isinstance(content, bytes):
+                f.write(content)
+            else:
+                f.write((content if isinstance(content, str) else json.dumps(content)).encode())
+        return path
+
+    def login(self, directory, kind, token=TOKEN, **more):
+        """A Claude config directory logged in with a subscription of `kind` (None: not said)."""
+        oauth = {"accessToken": token, "refreshToken": token + "-refresh", **more}
+        if kind is not None:
+            oauth["subscriptionType"] = kind
+        self.write(os.path.join(directory, ".credentials.json"), {"claudeAiOauth": oauth})
+        return os.path.join(self.dir, directory)
+
+    def account(self, env=None, **kw):
+        env = {"HOME": self.dir} if env is None else env
+        return web.Account(env, env_file=self.env_file, clock=lambda: self.now, **kw)
+
+    def panel(self, account=None, env=None):
+        return web.Panel(self.log, account or self.account(), env or {}, clock=lambda: self.now)
+
+    def logged(self, *records):
+        self.write("state/decisions.jsonl", "".join(json.dumps(r) + "\n" for r in records))
+
+    def record(self, pr=1, stage="ci", action="WAIT", status="w_toku", ts="2027-01-15T08:00:00Z",
+               **more):
+        return {"ts": ts, "mode": "shadow", "pr": pr, "sha": HEAD, "stage": stage,
+                "action": action, "statuses": {stage: status}, **more}
+
+
+class Server(Base):
+    def setUp(self):
+        super().setUp()
+        self.config = self.login("config", "max")
+        self.write("merge-guard.env", "CLAUDE_CONFIG_DIR=%s\n" % self.config)
+        self.server = web.make_server(self.panel(), "127.0.0.1", 0)
+        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
+
+    def get(self, path, method="GET"):
+        quiet = contextlib.redirect_stderr(io.StringIO())
+        request = urllib.request.Request(self.url + path, method=method)
+        try:
+            with quiet, REAL_URLOPEN(request, timeout=10) as r:
+                return r.status, dict(r.headers), r.read()
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, dict(e.headers), e.read()
+
+    def status(self):
+        code, headers, body = self.get("/api/status")
+        self.assertEqual((code, headers["Content-Type"]), (200, "application/json"))
+        return json.loads(body)
+
+    def test_main_page(self):
+        code, headers, body = self.get("/")
+        self.assertEqual((code, headers["Content-Type"]), (200, "text/html; charset=utf-8"))
+        page = body.decode()
+        for want in ("/api/status", "const REFRESH_MS = 3000", "SHADOW_MODE", "LIVE",
+                     'data-filter="FAIL"', 'data-filter="nieznane"', 'data-filter="LIMIT"',
+                     "W TOKU", "run_checks", "Ewaluacja"):
+            self.assertIn(want, page)
+        # nothing from outside, and untrusted text never becomes markup
+        for banned in ("<script src", "<link", "@import", "innerHTML", "cdn."):
+            self.assertNotIn(banned, page)
+        self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
+
+    def test_status_before_the_dispatcher_wrote_anything(self):
+        data = self.status()
+        self.assertEqual((data["prs"], data["decisions"]), ([], []))
+        self.assertEqual(data["mode"], "SHADOW_MODE")
+        self.assertFalse(data["snapshot"]["available"])
+        claude = data["claude"]
+        self.assertEqual((claude["plan"], claude["state"], claude["used_pct"], claude["resets_at"]),
+                         ("Max", "OK", 12.0, SOON))
+        self.assertEqual(claude["seconds_to_reset"], int(sources.epoch(SOON) - NOW))
+        self.assertIs(claude["queue"]["held"], False)
+
+    def test_the_token_never_leaves(self):
+        for answer in (usage(), ValueError(TOKEN),
+                       urllib.error.HTTPError("u", 401, TOKEN, {}, None)):
+            self.answer = answer
+            self.now += 3600
+            code, _, body = self.get("/api/status")
+            self.assertEqual(code, 200)
+            self.assertNotIn(b"sk-ant", body)
+
+    def test_only_two_paths_and_only_reads(self):
+        for path in ("/x", "/panel.html", "/../web.py", "/api/status/..", "//etc/passwd"):
+            self.assertEqual(self.get(path)[0], 404, path)
+        for method in ("POST", "PUT", "DELETE", "PATCH"):
+            self.assertEqual(self.get("/api/status", method)[0], 501, method)
+        code, _, body = self.get("/", "HEAD")
+        self.assertEqual((code, body), (200, b""))
+
+    def test_a_panel_request_writes_and_starts_nothing(self):
+        self.logged(self.record())
+
+        def tree():
+            return {os.path.join(b, n): os.path.getmtime(os.path.join(b, n))
+                    for b, _, names in os.walk(self.dir) for n in names}
+
+        def forbidden(*a, **kw):
+            raise AssertionError("a started process: %r" % (a,))
+        before = tree()
+        with mock.patch("subprocess.Popen", forbidden), mock.patch("os.system", forbidden):
+            self.status()
+        self.assertEqual(tree(), before)
+
+    def test_broken_log_is_not_a_500(self):
+        good = json.dumps(self.record()).encode()
+        for content in (b"", b"\n\n", good[:25], b"\xff\xfe\x00broken\n",
+                        b'[1, 2]\n"text"\n{"no": "ts"}\n' + b"[" * 100000 + b"\n"):
+            self.write("state/decisions.jsonl", content)
+            self.assertEqual(self.status()["decisions"], [], content[:40])
+        self.write("state/decisions.jsonl", good + b"\n" + good[:40])  # a cut last line
+        self.assertEqual([r["pr"] for r in self.status()["decisions"]], [1])
+
+    def test_log_path_that_is_a_directory(self):
+        os.makedirs(self.log)
+        self.assertEqual(self.status()["decisions"], [])
+
+    def test_broken_snapshot_is_not_a_500(self):
+        for content in ("", "{cut", "[]", '{"prs": {}}', '{"ts": 5, "prs": []}',
+                        '{"ts": "2027-01-15T08:00:00Z", "prs": [1, "x"], "hold": "x", "interval": "x"}'):
+            self.write("state/state.json", content)
+            self.assertEqual(self.status()["prs"], [], content)
+
+
+class Decisions(Base):
+    def test_newest_fifty_with_their_time(self):
+        self.logged(*[self.record(pr=n) for n in range(1, 61)])
+        got = web.read_decisions(self.log)
+        self.assertEqual([r["pr"] for r in got], list(range(60, 10, -1)))
+        self.assertEqual(got[0]["ts"], "2027-01-15T08:00:00Z")
+
+    def test_only_a_bounded_tail_is_read(self):
+        self.logged(*[self.record(pr=n) for n in range(1, 31)])
+        size = len(json.dumps(self.record(pr=30)) + "\n")
+        self.assertEqual([r["pr"] for r in web.read_decisions(self.log, tail=3 * size)],
+                         [30, 29, 28])  # the tail starts exactly at a line
+        self.assertEqual([r["pr"] for r in web.read_decisions(self.log, tail=3 * size - 5)],
+                         [30, 29])      # and in the middle of one
+
+    def test_filter_states(self):
+        for record, want in (
+                (self.record(status="FAIL", action="RETURN_FOR_FIX"), "FAIL"),
+                (self.record(status="brak", action="ESCALATE", burns_round=True), "FAIL"),
+                (self.record(status="nieznane_1", action="RETRY"), "nieznane"),
+                (self.record(status="nieznane_2", action="ESCALATE"), "nieznane"),
+                ({"action": "NO_DECISION", "stage": None}, "nieznane"),
+                ({"action": "HOLD_LIMIT", "stage": None, "prs": [1]}, "LIMIT"),
+                (self.record(status="LIMIT", action="START"), "LIMIT"),
+                (self.record(status="brak", action="START"), None),
+                ({"action": "DONE", "stage": ["odd"], "statuses": "odd"}, None)):
+            self.assertEqual(web.record_state(record), want, record)
+
+
+class Plans(Base):
+    def test_pro_then_max_without_a_restart(self):
+        account = self.account()
+        self.login(".claude", "pro", token="token-of-pro")
+        first = self.read_default(account)
+        self.login(".claude", "max", token="token-of-max-longer", rateLimitTier="default_claude_max_5x")
+        self.answer = usage(five=77.0)
+        second = self.read_default(account)  # no time passed: the new login is asked at once
+        self.assertEqual((first["plan"], first["used_pct"]), ("Pro", 12.0))
+        self.assertEqual((second["plan"], second["used_pct"]), ("Max", 77.0))
+        self.assertEqual(self.asked, ["Bearer token-of-pro", "Bearer token-of-max-longer"])
+
+    def read_default(self, account):
+        """The default account: claude-usage's own login path, here inside the sandbox."""
+        with mock.patch.dict(os.environ,
+                             {"CU_CREDENTIALS": os.path.join(self.dir, ".claude/.credentials.json")}):
+            return account.read()
+
+    def test_switching_claude_config_dir_in_the_file(self):
+        pro = self.login("pro", "pro", token="token-of-pro")
+        top = self.login("max", "max", token="token-of-max")
+        self.write("merge-guard.env", "# account\nCLAUDE_CONFIG_DIR=%s\n" % pro)
+        account = self.account({"HOME": self.dir, "CLAUDE_CONFIG_DIR": pro})  # as systemd starts it
+        self.assertEqual(account.read()["plan"], "Pro")
+        self.write("merge-guard.env", 'CLAUDE_CONFIG_DIR="%s"\n' % top)
+        got = account.read()
+        self.assertEqual((got["plan"], got["config_dir"]), ("Max", top))
+        self.write("merge-guard.env", "MERGE_GUARD_UI_PORT=8090\n")  # removed: the default again
+        self.assertIsNone(account.config_dir())
+        self.assertEqual(self.asked, ["Bearer token-of-pro", "Bearer token-of-max"])
+
+    def test_claude_config_dir_of_the_process(self):
+        top = self.login("max", "max")
+        account = self.account({"HOME": self.dir, "CLAUDE_CONFIG_DIR": top})  # no file
+        self.assertEqual((account.read()["plan"], account.config_dir()), ("Max", top))
+
+    def test_unknown_plan(self):
+        empty = os.path.join(self.dir, "empty")
+        for kind in ("team", "enterprise", 7, ""):
+            directory = self.login("other-%s" % kind, kind)
+            account = self.account({"HOME": self.dir, "CLAUDE_CONFIG_DIR": directory})
+            self.assertEqual(account.read()["plan"], "unknown", kind)
+        got = self.account({"HOME": self.dir, "CLAUDE_CONFIG_DIR": empty}).read()  # no login
+        self.assertEqual((got["plan"], got["state"], got["used_pct"], got["queue"] if "queue" in got
+                          else None), ("unknown", "nieznane", None, None))
+        self.assertIn("FileNotFoundError", got["error"])
+
+    def test_plan_from_the_session_metadata(self):
+        directory = self.login("meta", None)
+        account = self.account({"HOME": self.dir, "CLAUDE_CONFIG_DIR": directory})
+        self.assertEqual(account.read()["plan"], "unknown")
+        for kind, plan in (("claude_pro", "Pro"), ("claude_max", "Max"), ("claude_team", "unknown")):
+            self.write("meta/.claude.json", {"oauthAccount": {"organizationType": kind}})
+            self.assertEqual(account.read()["plan"], plan, kind)
+
+
+class Limits(Base):
+    def setUp(self):
+        super().setUp()
+        self.config = self.login("config", "pro")
+        self.acc = self.account({"HOME": self.dir, "CLAUDE_CONFIG_DIR": self.config})
+
+    def test_used_up_five_hour_window(self):
+        self.answer = usage(five=100.0)
+        got = self.acc.read()
+        self.assertEqual((got["state"], got["window"], got["resets_at"]), ("LIMIT", "5h", SOON))
+        queue = web.queue_state(None, got, self.now)
+        self.assertEqual((queue["held"], queue["until"], queue["source"]), (True, SOON, "konto"))
+
+    def test_the_window_that_frees_last_counts(self):
+        self.answer = usage(five=100.0, week=101.0)
+        got = self.acc.read()
+        self.assertEqual((got["state"], got["window"], got["resets_at"]), ("LIMIT", "7d", LATER))
+
+    def test_no_threshold_below_the_full_window(self):
+        self.answer = usage(five=99.0, week=99.0)
+        self.assertEqual(self.acc.read()["state"], "OK")
+
+    def test_asked_again_only_after_the_ttl(self):
+        self.acc.read()
+        self.answer = usage(five=50.0)
+        self.now += web.USAGE_TTL - 1
+        self.assertEqual(self.acc.read()["used_pct"], 12.0)
+        self.now += 2
+        self.assertEqual(self.acc.read()["used_pct"], 50.0)
+        self.assertEqual(len(self.asked), 2)
+
+    def test_an_error_is_unknown_and_not_asked_in_a_loop(self):
+        self.answer = urllib.error.HTTPError("u", 429, "slow down", {}, None)
+        for _ in range(5):
+            got = self.acc.read()
+        self.assertEqual((got["state"], got["plan"], got["error"]),
+                         ("nieznane", "Pro", "usage endpoint: HTTP 429"))
+        self.assertEqual(len(self.asked), 1)
+        self.assertIsNone(web.queue_state(None, got, self.now)["held"])
+
+    def test_reshaped_answer(self):
+        for answer in ([], {"five_hour": None}, {"five_hour": {"utilization": "x"}}):
+            self.answer = answer
+            self.now += 3600
+            self.assertEqual(self.acc.read()["state"], "nieznane", answer)
+
+    def test_missing_claude_usage(self):
+        got = self.account(script=os.path.join(self.dir, "gone")).read()
+        self.assertEqual((got["state"], got["plan"]), ("nieznane", "unknown"))
+
+
+class Dispatcher(Base):
+    """state.json: what one tick of merge-guard writes is what the panel shows."""
+
+    def test_a_tick_gives_the_table(self):
+        def intake(needs_eval):
+            return Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B", needs_eval=needs_eval)
+
+        class Source:
+            def open_prs(self):
+                return [{"number": 7, "title": "<b>seven</b>", "sha": HEAD},
+                        {"number": 8, "title": "eight", "sha": HEAD}]
+
+            def facts(self, pr, now):
+                if pr["number"] == 8:
+                    raise sources.ReadError("HTTP 502")
+                return Facts(7, HEAD, (intake(False), Result(HEAD, Stage.CI, State.UNKNOWN, 2)),
+                             frozenset({(HEAD, Stage.CHECKS)}))
+
+            def signal(self, now):
+                return None
+
+        effector = shadow.make_effector({}, self.log, out=lambda line: None, clock=lambda: NOW)
+        cli.tick(Source(), effector, NOW, out=lambda line: None, interval=300)
+        data = self.panel().status()
+        first, second = data["prs"]
+        self.assertEqual((first["pr"], first["title"], first["klasa"], first["action"]),
+                         (7, "<b>seven</b>", "B", "RETRY"))
+        self.assertEqual(first["statuses"], {
+            "wejscie": "PASS", "ci": "nieznane_1", "run_checks": "w_toku",
+            "recenzja_claude": "brak", "recenzja_codex": "brak", "ewaluacja": "nie_dotyczy"})
+        self.assertEqual((first["unknown"], first["rounds"]), ({"ci": 1}, 0))
+        self.assertEqual((second["pr"], second["title"], second["action"]),
+                         (8, "eight", "NO_DECISION"))
+        self.assertEqual((data["snapshot"]["available"], data["snapshot"]["stale"]), (True, False))
+        self.assertEqual(data["decisions"][0]["ts"], shadow.iso(NOW))
+        self.now = NOW + 700
+        self.assertTrue(self.panel().status()["snapshot"]["stale"])
+
+    def test_a_status_change_reaches_the_snapshot_without_a_new_log_line(self):
+        decision = Decision(1, HEAD, Action.WAIT, (Stage.REVIEW_CODEX,), "why", "A")
+        effector = shadow.ShadowEffector(self.log, out=lambda line: None, clock=lambda: NOW)
+        for state in (State.UNKNOWN, State.PASS):
+            facts = Facts(1, HEAD, (Result(HEAD, Stage.CI, state, 1),))
+            effector.snapshot([shadow.pr_row("t", facts, decision)])
+        self.assertEqual(self.panel().status()["prs"][0]["statuses"]["ci"], "PASS")
+
+    def test_the_dispatchers_pause(self):
+        hold = {"until": shadow.iso(NOW + 600), "reason": "claude-usage: the limit is used up"}
+        account = {"state": "OK", "resets_at": None}
+        queue = web.queue_state(hold, account, NOW)
+        self.assertEqual((queue["held"], queue["source"]), (True, "merge-guard"))
+        self.assertIs(web.queue_state(hold, account, NOW + 601)["held"], False)
+
+    def test_banner_mode(self):
+        self.assertEqual(self.panel(env={"SHADOW_MODE": "0"}).status()["mode"], "LIVE")
+        self.assertEqual(self.panel().status()["mode"], "SHADOW_MODE")
+        self.logged(self.record())  # what the dispatcher did wins over this process's setting
+        self.assertEqual(self.panel(env={"SHADOW_MODE": "0"}).status()["mode"], "SHADOW_MODE")
+        self.logged(dict(self.record(), mode="live"))
+        self.assertEqual(self.panel().status()["mode"], "LIVE")
+
+
+class Start(unittest.TestCase):
+    def test_bad_settings_start_nothing(self):
+        for env in ({"MERGE_GUARD_UI_PORT": "x"}, {"MERGE_GUARD_UI_PORT": "70000"},
+                    {"MERGE_GUARD_UI_USAGE_TTL": "1"}):
+            with contextlib.redirect_stderr(io.StringIO()), \
+                    mock.patch.object(web, "make_server", side_effect=AssertionError):
+                self.assertEqual(web.main([], env), 2, env)
+
+    def test_default_address_and_port(self):
+        for env, want in (({}, ("0.0.0.0", 8090)), ({"MERGE_GUARD_UI_PORT": "9001"},
+                                                    ("0.0.0.0", 9001))):
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    mock.patch.object(web, "make_server") as make, \
+                    mock.patch("threading.Thread"):
+                self.assertEqual(web.main([], env), 0)
+            self.assertEqual(make.call_args[0][1:], want)
+
+    def test_restart_after_a_code_change(self):
+        server, states = mock.Mock(), iter(["old", OSError(), "new"])
+
+        def current():
+            value = next(states)
+            if isinstance(value, Exception):
+                raise value
+            return value
+        with contextlib.redirect_stdout(io.StringIO()):
+            web.watch(server, "old", sleep=lambda s: None, current=current)
+        server.shutdown.assert_called_once_with()
+
+    def test_module_path_from_the_repo_root(self):
+        r = subprocess.run([sys.executable, "-B", "-m", "scripts.agent.merge_guard.web", "--help"],
+                           cwd=sources.ROOT, capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(b"merge-guard panel", r.stderr)
+
+    def test_unit_file(self):
+        with open(UNIT, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        for want in ("ExecStart=/usr/bin/python3 -m merge_guard.web", "User=claude",
+                     "EnvironmentFile=-/etc/default/merge-guard", "Restart=always",
+                     "RestartPreventExitStatus=2", "NoNewPrivileges=yes", "ProtectSystem=strict",
+                     "ProtectHome=read-only",
+                     "Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl"):
+            self.assertIn(want, lines)
+        self.assertFalse([x for x in lines if x.startswith("StateDirectory")])
+
+
+if __name__ == "__main__":
+    unittest.main()

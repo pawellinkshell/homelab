@@ -1,15 +1,15 @@
 ---
 type: Workflow
-description: merge-guard, the new PR review dispatcher (K0 shadow mode only), its flow, states, limits and merge-guard.service.
+description: merge-guard, the new PR review dispatcher (K0 shadow mode only), its flow, states, limits, merge-guard.service and the read-only panel on CT 103 :8090.
 domain: agent-factory
-code_refs: [scripts/agent/merge_guard/**, scripts/agent/test_merge_guard.py, scripts/agent/test_merge_guard_shadow.py, deploy/merge-guard/**]
+code_refs: [scripts/agent/merge_guard/**, scripts/agent/test_merge_guard.py, scripts/agent/test_merge_guard_shadow.py, scripts/agent/test_merge_guard_web.py, deploy/merge-guard/**]
 docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-01T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-01T16:13:54Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard (HOM-811)
 
-Related: [pr-review](pr-review.md) (the live system, unchanged and still deciding about PRs).
+Related: [pr-review](pr-review.md) (the live system, unchanged and still deciding about PRs), [ai-capacity](ai-capacity.md).
 
 ## Facts
 - Step K0 only: shadow mode. It reads open PRs and logs decisions; no GitHub, Linear, agent or merge writes. Steps K1–K7 are not built.
@@ -26,11 +26,21 @@ Related: [pr-review](pr-review.md) (the live system, unchanged and still decidin
 - Run: `python3 -m merge_guard [--once] [--interval S]` with `scripts/agent` on `PYTHONPATH`. Env: `SHADOW_MODE` (only `0` leaves shadow, and K0 refuses it), `MERGE_GUARD_LOG`, `MERGE_GUARD_INTERVAL` (≥ 30, default 300), `MERGE_GUARD_GH`, `MERGE_GUARD_ETAP2_DIR`, `MERGE_GUARD_USAGE`.
 - Exit codes: 0 done (also: code or class rules changed, systemd restarts), 2 bad usage, `SHADOW_MODE=0` or no gh, 3 a read failed (`--once`).
 - Unit `deploy/merge-guard/merge-guard.service` (CT 103, user `claude`, code from `main-ro`, log `/var/lib/merge-guard/decisions.jsonl`); no manifest: the owner installs it (README).
-- Smoke: stack `merge-guard` in `scripts/smoke/smoke.py` (`usluga_lokalna`, local `systemctl is-active` in CT 103): no unit file = SKIP, installed and not active = FAIL.
+- Smoke: stack `merge-guard` in `scripts/smoke/smoke.py` (`usluga_lokalna`, local `systemctl is-active` in CT 103): no unit file = SKIP, installed and not active = FAIL. The panel unit has no smoke row.
+- Snapshot (HOM-813): every tick that read the PR list rewrites `state.json` next to the log (open PRs with title, class, stage statuses, `unknown` streaks, rounds, action, queue hold); a status change shows there even when no log line is due.
+
+## Panel (HOM-813)
+- `merge_guard/web.py` + `panel.html`, unit `merge-guard-ui.service` (CT 103, `http://192.168.51.15:8090`, no login, LAN only, owner installs; `ProtectSystem=strict`, no StateDirectory). Standard library only; also `python3 -m scripts.agent.merge_guard.web` from the repo root.
+- `GET /` polls `GET /api/status` every 3 s: `claude`, `prs`, `decisions` (newest 50 of the last 256 KiB; missing, empty or cut log = fewer lines, never 500), `snapshot` (stale after 2 intervals + 60 s), `mode` (`LIVE` only if the snapshot or log, else `SHADOW_MODE`, says so). Other paths 404, other methods 501.
+- Account: `CLAUDE_CONFIG_DIR` re-read per request from `/etc/default/merge-guard`, else the process env, else claude-usage's default. Plan `Pro`/`Max`/`unknown` from `claudeAiOauth.subscriptionType`, else `.claude.json` `oauthAccount.organizationType`.
+- Usage: `fetch_usage()` of `deploy/claude-usage/claude-usage` (module loaded, script not run), cached per login file (path, mtime, size) for `MERGE_GUARD_UI_USAGE_TTL` (60 s, min 10); errors are cached too and show as `nieznane`. `LIMIT` = a window fully used (`sources.used_up`); errors name only type or HTTP code, never file text.
+- The dispatcher still reads `usage.json` (default account): its hold can belong to another account than the panel shows.
+- Env: `MERGE_GUARD_UI_PORT` (8090), `MERGE_GUARD_UI_HOST`, `MERGE_GUARD_UI_ENV_FILE`; exit 2 on bad settings; exits 0 on a code change (systemd restarts).
 
 ## Do
-- Logs: `journalctl -u merge-guard.service`; tests: `python3 scripts/agent/test_merge_guard.py` and `…_shadow.py`.
+- Logs: `journalctl -u merge-guard.service` (panel: `-u merge-guard-ui.service`); tests: `python3 scripts/agent/test_merge_guard.py`, `…_shadow.py`, `…_web.py`.
 
 ## Don't
 - No write call in K0: every command passes `sources.check_read_only`.
+- The panel stays read-only: no GitHub or Linear call, no process, no file write; no token in any reply or log.
 - Don't change `pr-review`, `etap2` or `automerge` for merge-guard before the cutover.
