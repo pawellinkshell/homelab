@@ -89,6 +89,19 @@ Pull requests, Actions i Commit statuses (dzisiejszy token agenta je ma). Linia 
 `burns_round`, `rounds`, `statuses`. Pauza limitu to jedna linia `HOLD_LIMIT` z `until` i listą
 PR-ów. `NO_DECISION` oznacza, że czegoś nie dało się odczytać.
 
+## Test działania
+
+Wiersz `merge-guard` w `scripts/smoke/smoke.py` (kafelek „Testy działania”; na hoście po
+`ssh pve-op deploy smoke`) pyta w CT 103 `systemctl is-active merge-guard.service`:
+
+* ⏭️ dopóki w `/etc/systemd/system/` nie ma pliku jednostki (przed instalacją),
+* ✅ gdy usługa jest `active`,
+* ❌ gdy jest zainstalowana i nie działa. Dlatego wycofanie usuwa też plik jednostki.
+
+```bash
+pct exec 103 -- su - claude -c 'python3 -I /usr/local/lib/homelab-smoke/smoke.py merge-guard'
+```
+
 ## Wyłączenie i wycofanie
 
 ```bash

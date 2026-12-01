@@ -291,6 +291,37 @@ def policy():
         return tomllib.load(f)
 
 
+class LocalUnit(unittest.TestCase):
+    """HOM-811: the owner installs merge-guard.service by hand: no red row before that."""
+
+    def check(self, installed, out=""):
+        calls = []
+
+        def fake(args, **kw):
+            calls.append(args)
+            return mock.Mock(returncode=0 if out == "active" else 3, stdout=out, stderr="")
+        with tempfile.TemporaryDirectory() as d:
+            if installed:
+                open(os.path.join(d, "x.service"), "w").close()
+            stacks = {"x": [("u", smoke.usluga_lokalna("x.service", d))]}
+            with mock.patch.object(smoke.subprocess, "run", fake), \
+                    mock.patch.object(smoke, "config", return_value={}), \
+                    mock.patch.dict(smoke.STACKS, stacks):
+                return calls, smoke.run(["x"])[0]["result"]
+
+    def test_not_installed_is_skip_without_a_call(self):
+        self.assertEqual(self.check(False), ([], "SKIP"))
+
+    def test_installed_must_be_active(self):
+        calls, result = self.check(True, "active")
+        self.assertEqual((calls, result), ([["systemctl", "is-active", "x.service"]], "PASS"))
+        for state in ("inactive", "failed", "activating"):
+            self.assertEqual(self.check(True, state)[1], "FAIL", state)
+
+    def test_merge_guard_is_checked(self):
+        self.assertEqual([n for n, _ in smoke.STACKS["merge-guard"]], ["103 merge-guard.service"])
+
+
 class Coverage(unittest.TestCase):
     """HOM-583: every [apps] stack and [deploy] component has smoke checks, so a failed deploy
     has something to roll back on. A new stack or component without an entry in STACKS fails here."""
