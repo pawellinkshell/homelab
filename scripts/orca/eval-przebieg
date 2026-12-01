@@ -44,10 +44,12 @@ def events_of(step_id, raw):
                 if not isinstance(block, dict):
                     continue
                 if block.get("type") == "tool_use":
-                    out.append({"type": "tool-call", "stepId": step_id, "tool": block.get("name") or "",
-                                "input": block.get("input") or {}})
+                    out.append({"type": "tool-call", "stepId": step_id, "id": block.get("id"),
+                                "tool": block.get("name") or "", "input": block.get("input") or {}})
                 elif block.get("type") == "tool_result":
                     out.append({"type": "tool-result", "stepId": step_id,
+                                "toolCallId": block.get("tool_use_id"),
+                                "isError": bool(block.get("is_error")),  # HOM-796: gate stops
                                 "result": text_of(block.get("content"))})
         elif typ == "result":
             out.append({"type": "item.completed", "stepId": step_id,
