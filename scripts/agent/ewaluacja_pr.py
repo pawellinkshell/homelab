@@ -136,18 +136,40 @@ def _ocen(am, pr, files, runs):
     return Wynik(BRAK, why)
 
 
+def _sciezki(am, number, pr, gh):
+    """(changed files, model-prompt paths among them) by the matrix on main."""
+    pages = _gh(gh, "api", "--paginate", "--slurp",
+                "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number)
+    files = [f for page in pages for f in page]
+    try:
+        return files, am.eval_paths(am.fetcher(pr)(am.MATRIX_FILE, "main"), files)
+    except ValueError as e:
+        raise Blad("matrix on main: %s" % e)
+
+
+def _bez_promptow(number, pr, gh):
+    """True when the PR certainly has no model-prompt path, judged without the rules of main: the
+    matrix is the live one from GitHub, only the path matching is this checkout's (HOM-788 A6)."""
+    try:
+        am = _load(ROOT)
+        am.GH, am.call = gh, _call
+        return not _sciezki(am, number, pr, gh)[1]
+    except Exception:  # noqa: BLE001 - anything unclear: not certain
+        return False
+
+
 def stan(number, head, gh):
     """The state of the eval of `head` (Wynik). Never starts anything."""
+    pr = {"headRefOid": head}
     try:
-        am = reguly(gh)
-        pages = _gh(gh, "api", "--paginate", "--slurp",
-                    "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number)
-        files = [f for page in pages for f in page]
-        pr = {"headRefOid": head}
         try:
-            paths = am.eval_paths(am.fetcher(pr)(am.MATRIX_FILE, "main"), files)
-        except ValueError as e:
-            raise Blad("matrix on main: %s" % e)
+            am = reguly(gh)
+        except Blad:
+            if not _bez_promptow(number, pr, gh):
+                raise
+            files, paths = [], []
+        else:
+            files, paths = _sciezki(am, number, pr, gh)
         # the registry is read only for a PR that needs the eval
         w = _ocen(am, pr, files, _runs()) if paths else Wynik(NIEPOTRZEBNA)
         # last: the file list is of the current head, and nothing read above may outlive a push

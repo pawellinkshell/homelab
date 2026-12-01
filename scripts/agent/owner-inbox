@@ -76,6 +76,9 @@ ISSUE_RE = re.compile(r"^HOM-\d{1,5}$")
 SECTIONS = ("Co", "Po co", "Kroki", "Jak sprawdzić", "Co agent zrobi potem")
 DOCS_REF = re.compile(r"(?<![\w-])docs/|\b(?:patrz|zobacz|see)\s+(?:dokumentacj|docs)", re.I)
 # HOM-564: a merge ask comes only after a Cezar review PASS and green CI of the head, and says so.
+# „PR #5”, „#5”, „PR nr 5 i 6”: the PR numbers a merge ask names
+PR_NAMES = re.compile(r"(?:#|\bPR\w*(?:-\w+)?\s+(?:nr\s+)?)\d+(?:\s*(?:,|/|\bi\b|\boraz\b|\balbo\b|\blub\b)"
+                      r"\s*(?:PR\S*\s+)?#?\d+)*", re.I)
 MERGE_ASK = re.compile(r"\bscal\w*|merge pull request", re.I)
 REVIEW_PASS = re.compile(r"recenzj\w*[^\n]{0,60}\bPASS\b|VERDICT:\s*pass|recenzja:pass", re.I)
 CI_GREEN = re.compile(r"\bCI\b[^\n]{0,40}zielon|zielon\w*[^\n]{0,20}\bCI\b", re.I)
@@ -409,6 +412,11 @@ def merge_ask_problems(body):
         return ["merge ask links to a PR outside %s (%s): its eval cannot be checked" % (
             PR_REPO, ", ".join(foreign) or "unreadable link")]
     numbers = sorted({int(n) for _, n in links})
+    prose = re.sub(r"https?://[^\s)>\]]+", " ", ask)
+    named = {int(n) for group in PR_NAMES.findall(prose) for n in re.findall(r"\d+", group)}
+    if numbers and named - set(numbers):
+        return ["merge ask names %s without its PR URL (…/pull/N) in Co or Kroki: its eval cannot be checked"
+                % ", ".join("#%d" % n for n in sorted(named - set(numbers)))]
     if not numbers:
         return ["merge ask without the PR URL (…/pull/N) in Co or Kroki: its eval cannot be checked"]
     return [p for p in map(eval_problem, numbers) if p]

@@ -57,7 +57,7 @@ PR ze ścieżkami typu `model-prompt` potrzebuje przed scaleniem zaliczonej ewal
 | brak | uruchamia ją (raz na commit) i kończy się kodem 11, bez recenzji |
 | trwa | kod 11, bez recenzji |
 | FAIL, głowica za `main` albo trzy przebiegi bez oceny | kod 8 z powodem, bez recenzji |
-| nieczytelna macierz, rejestr albo GitHub; nieudane pobranie `main`; głowica zmieniła się w trakcie sprawdzania | kod 3, bez recenzji |
+| nieczytelna macierz, rejestr albo GitHub; nieudane pobranie `main` (nie dotyczy PR, który na pewno nie ma ścieżek `model-prompt`); głowica zmieniła się w trakcie sprawdzania | kod 3, bez recenzji |
 | zaliczona | recenzja startuje, w nagłówku zadania jest wiersz `M9` z id przebiegu |
 
 Po kodzie 11 uruchom to samo polecenie jeszcze raz, gdy ewaluacja się skończy; PR bez żadnej recenzji bierze wtedy timer. Po FAIL skrypt niczego nie powtarza: jedną powtórkę uruchamia agent (`rejestr.py start-eval`), a po niej sam wywołuje `pr-review`. Przypadek, który pada też na `main`, nie blokuje, chyba że PR ma plik klasy C albo spoza klas. Druga recenzja (`--drugi`) nie sprawdza ewaluacji, `--owner-approved` jej nie pomija. Reguły pochodzą z `automerge` z `main` (`scripts/agent/ewaluacja_pr.py`), więc PR ich nie osłabi.
@@ -96,7 +96,7 @@ Gdy recenzent trafi na limit Claude („You've hit your 5-hour limit”), Cezar 
 
 Po wznowieniu agent uruchamia `scripts/agent/pr-review --result <przebieg>`. Krok `verdict` we wznowionym przebiegu się nie wykonuje, więc skrypt stosuje tę samą regułę do tekstu recenzji z ostatniego kroku: tekst musi zawierać `Head: <SHA>` tego commita, a ostatnia linia (bez znaczników `CEZ:`) to `VERDICT: pass`. Tak samo sprawdza to `automerge`.
 
-Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd API Cezara, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany, 7 przebieg przerwany limitem użycia (czekaj na wznowienie), 8 błędy formy PR albo odmowa ewaluacji, 11 ewaluacja przed recenzją ruszyła albo trwa.
+Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd API Cezara, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany, 7 przebieg przerwany limitem użycia (czekaj na wznowienie), 8 błędy formy PR albo odmowa ewaluacji, 11 ewaluacja przed recenzją ruszyła albo trwa, 12 głowica PR jest inna niż w `PR_REVIEW_GLOWICA` (ustawia ją timer; nic nie startuje).
 
 ## Check „Cezar review” na PR (HOM-101)
 

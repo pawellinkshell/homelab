@@ -77,7 +77,7 @@ it ended. FAIL, head behind main or 3 runs without a grade → 8; matrix or regi
 A FAIL is never retried here (one manual `rejestr.py start-eval`). Passed → header line
 `V: model-prompt | M9: pass run <id> head <sha> …`. Not for --drugi; --owner-approved does not skip
 it. PR_REVIEW_EWALUACJA=none skips it, =<dir> takes the rules from another tree (tests);
-PR_REVIEW_EVAL_LOCK = lock file.
+PR_REVIEW_EVAL_LOCK = lock file. PR_REVIEW_GLOWICA=<sha> (PR timer): another head → exit 12, nothing starts.
 
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
@@ -124,6 +124,7 @@ NOT_COUNTED = {"cancelled", "canceled"}  # stopped before review: no verdict, no
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)  # HOM-153: Claude usage-limit error
 INTERRUPTED = 7
 EVAL_RUNS = 11  # HOM-788: the eval of the head is not finished
+HEAD_MOVED = 12  # HOM-788: PR_REVIEW_GLOWICA=<sha> and the head is another one
 NOT_DONE = 10  # HOM-758: `PR_REVIEW_IF_DONE=1 --result` of a run still going or waiting for its resume
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN",
                            os.path.join(os.path.dirname(os.path.realpath(__file__)), "zdarzenie"))
@@ -639,6 +640,10 @@ def start(number, issue_file, owner_approved=False):
                  "number,title,body,headRefName,headRefOid,isDraft,state,files")
     if pr["state"] != "OPEN":
         die(2, "PR #%d is %s" % (number, pr["state"]))
+    want = os.environ.get("PR_REVIEW_GLOWICA")  # HOM-788: the PR timer's scheduled SHA
+    if want and want != pr["headRefOid"]:
+        die(HEAD_MOVED, "PR #%d head is %s, not the expected %s" % (
+            number, pr["headRefOid"][:7], want[:7]))
     issue = re.search(r"\b(HOM-\d+)\b", pr["body"] or "")
     title = "PR #%d review (%s) %s" % (number, issue.group(1) if issue else "no HOM",
                                        pr["headRefOid"][:7])

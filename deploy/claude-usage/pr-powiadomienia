@@ -523,7 +523,9 @@ def start_review(p, issue):
         f.write(r.stdout)
     try:
         r = subprocess.run([sys.executable, PR_REVIEW, str(n), "--issue-file", issue_file, "--no-wait"],
-                           cwd=REPO, capture_output=True, text=True, timeout=START_TIMEOUT)
+                           cwd=REPO, capture_output=True, text=True, timeout=START_TIMEOUT,
+                           # HOM-788: only the scheduled head, never a newer one
+                           env=dict(os.environ, PR_REVIEW_GLOWICA=p.get("headRefOid") or ""))
     except subprocess.TimeoutExpired:  # retried for this PR; the other PRs still get their start
         return False, "pr-review timeout"
     if r.returncode == 6:  # HOM-728 B5: the run that reviewed the head, collected by collect_sweep
@@ -534,6 +536,8 @@ def start_review(p, issue):
     if r.returncode == 8:
         return True, ("eval refused (HOM-788)" if "ewaluacja:" in (r.stderr or "")
                       else "form findings (HOM-645)")
+    if r.returncode == 12:  # HOM-788: a push came in between; the new head gets its own turn
+        return False, "head moved"
     if r.returncode == 11:  # HOM-788: the eval runs; the review starts when it passed
         return False, "eval"
     m = re.search(r"started run ([0-9a-f-]{8,})", r.stdout)
@@ -578,7 +582,7 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None, deadline
             rec.pop("eval_last", None)
             if asked_eval:  # HOM-788: ask again sooner
                 rec["eval_last"] = True
-            if not ok and (asked_eval or rec.get("eval")):  # every attempt since the first exit 11 counts
+            if not ok and why != "head moved" and (asked_eval or rec.get("eval")):  # every attempt since the first exit 11 counts
                 rec.update(eval=rec.get("eval", 0) + 1, tried=tried)
                 mark_eval(n, rec["sha"], rec["eval"], tried)
                 if rec["eval"] > EVAL_RETRIES:

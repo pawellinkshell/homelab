@@ -275,7 +275,8 @@ class GateTest(unittest.TestCase):
             if cmd[:2] == ["git", "fetch"]:
                 return subprocess.CompletedProcess(cmd, 128, "", "fatal: unable to access")
             return real(cmd, **kw)
-        with mock.patch.dict(os.environ), mock.patch.object(e, "_call", call):
+        with mock.patch.dict(os.environ), mock.patch.object(e, "_call", call), \
+                mock.patch.object(e, "_gh", side_effect=e.Blad("no GitHub in this test")):
             os.environ.pop("PR_REVIEW_EWALUACJA", None)
             with self.assertRaisesRegex(e.Blad, "fetch"):
                 e.reguly("gh")
