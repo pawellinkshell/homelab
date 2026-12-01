@@ -630,7 +630,23 @@ class PrReviewRetry(unittest.TestCase):
         self.assertEqual(e.exception.code, 6)
 
     def test_the_switch_allows_that_head(self):
-        self.assertEqual(len(self.limits([{"id": "r1", "head": HEAD}], {"PR_REVIEW_PONOWKA": HEAD})), 1)
+        """One earlier run that ended without a verdict (engine error)."""
+        run = {"id": "r1", "head": HEAD, "status": "failed", "_silnik": "orca"}
+        self.assertEqual(len(self.limits([run], {"PR_REVIEW_PONOWKA": HEAD})), 1)
+
+    def test_the_switch_never_replaces_a_verdict(self):
+        """A FAIL (or PASS) of that head, a running run or a second run keep exit 6."""
+        env = {"PR_REVIEW_PONOWKA": HEAD}
+        fail = {"id": "r1", "head": HEAD, "status": "failed", "_silnik": "orca",
+                "graphState": {"taken": ["checkout.ok", "verdict.fail"]}}
+        done = {"id": "r1", "head": HEAD, "status": "done", "_silnik": "orca",
+                "steps": [{"id": "verdict", "status": "done"}]}
+        running = {"id": "r1", "head": HEAD, "status": "running", "_silnik": "orca"}
+        error = {"id": "r1", "head": HEAD, "status": "failed", "_silnik": "orca"}
+        for runs in ([fail], [done], [running], [error, dict(error, id="r2")]):
+            with self.assertRaises(SystemExit) as e:
+                self.limits(runs, env)
+            self.assertEqual(e.exception.code, 6, runs)
 
     def test_the_switch_never_passes_max_runs(self):
         runs = [{"id": "r%d" % i, "head": "%d" % i * 40} for i in range(4)] + [{"id": "r9", "head": HEAD}]
