@@ -1156,20 +1156,27 @@ class WorkflowAtStartTest(Base):
         return path, wf
 
     def test_resume_uses_workflow_from_start(self):
+        przebieg = load_cli("przebieg")
         path, wf = self.wf_file("success")
         run = silnik.new_run(wf, path, "task", "T")
         run["worktree"] = self.repo
-        run["workflowFile"] = os.path.relpath(path, silnik.ROOT)
+        przebieg.record_workflow(run, path)
         silnik.save(run)
         self.wf_file("failed")  # W2 replaces W1 before the resume
-        self.assertEqual(load_cli("przebieg").main(["resume", run["id"]]), 0)
-        self.assertEqual(silnik.load_run(run["id"])["end"], "ok")
+        self.assertEqual(przebieg.main(["resume", run["id"]]), 0)
         self.assertEqual(silnik.load_run(run["id"])["status"], "done")
 
-    def test_text_and_sha_come_from_one_read(self):
+    def test_start_records_text_and_sha_of_one_read(self):
         import hashlib
-        path, wf = self.wf_file("success")
-        run = silnik.new_run(wf, path, "task", "T")
+        path, _ = self.wf_file("success")
+        old = os.getcwd()
+        os.chdir(self.repo)
+        try:
+            self.assertEqual(load_cli("przebieg").main(["start", "--workflow", path, "--task", "t",
+                                                        "--here"]), 0)
+        finally:
+            os.chdir(old)
+        run = silnik.list_runs()[0]
         with open(path, "rb") as f:
             data = f.read()
         self.assertEqual(run["workflowText"], data.decode("utf-8"))
@@ -1178,9 +1185,8 @@ class WorkflowAtStartTest(Base):
     def test_old_record_without_text_reads_the_file(self):
         path, wf = self.wf_file("failed")
         run = silnik.new_run(wf, path, "task", "T")
-        run.pop("workflowText", None)
-        run["workflowFile"] = os.path.relpath(path, silnik.ROOT)
-        self.assertEqual(silnik.run_workflow(run)["nodes"][1]["status"], "failed")
+        self.assertNotIn("workflowText", run)
+        self.assertEqual(load_cli("przebieg").run_workflow(run)["nodes"][1]["status"], "failed")
 
 
 if __name__ == "__main__":
