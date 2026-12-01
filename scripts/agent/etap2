@@ -21,12 +21,30 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
 
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
 again from the PR body when the body changed since the result (`body_sha256`): fixing the body
-with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host).
+with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host): it
+lets a worker that already runs end, removes the saved result and `.err`, and starts its own run.
+When that run publishes nothing (it fails before the publication, or is still going at the
+timeout) there is no result (exit 2 or 4), never the old one.
 
-The work runs in a detached worker (`--licz`), so a caller killed by its timeout (the PR timer
-gives `pr-review` 420 s, `run_checks` can take longer) leaves it running; the next call waits for
-its result. A worker error writes `<sha>.err` and no result: the caller then has no stage 2 and
-the review runs its own checks, as before HOM-800.
+Who writes what (HOM-814, owner 2026-12-01). A run is two detached processes: a supervisor
+(`--licz`) and the worker it starts (`--oblicz`). A caller killed by its timeout (the PR timer
+gives `pr-review` 420 s, `run_checks` can take longer) leaves both running; the next call waits
+for the result.
+- The worker writes only the private file of its run, `<sha>.<caller pid>-<uuid>.json` (temporary
+  file, fsync, rename), as its last act.
+- The supervisor publishes that result to `<sha>.json` (the same way) only after the worker exited
+  0. A worker that failed or was killed, or a publication that failed, publishes nothing: the
+  private file goes and `<sha>.err` says why; the caller then has no stage 2 and the review runs
+  its own checks, as before HOM-800.
+- A call that started a run answers only with the published result of that run: `<sha>.json` while
+  it names the run, or, when a later run replaced or removed it, its private file once the
+  supervisor exited 0; else no result. A call that joined another run reads `<sha>.json`.
+- A call removes only the private files of its own run. Those whose owner (the pid in the name) no
+  longer exists go at the start of a later call, once no run of that SHA is alive.
+- Every publication, removal and start of a run happens under the lock `<sha>.guard`, and a
+  re-read deploy plan goes only into the result published at that moment, so a caller holding an
+  older copy cannot bring it back. The empty `<sha>.guard` stays: removing a file another process
+  has locked would break the lock.
 
 Usage:
     scripts/agent/etap2 <PR>            compute or reuse, print the result path and findings
@@ -36,6 +54,7 @@ Exit: 0 pass, 1 fail, 2 usage/GitHub/git error or no result, 4 timeout (worker s
 pr-review imports `wynik(number, sha, body, files)`.
 """
 import argparse
+import contextlib
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -47,6 +66,12 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
+
+try:
+    import fcntl
+except ImportError:  # Windows: only the unit tests run there, in one process
+    fcntl = None
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -56,6 +81,8 @@ DIR = os.environ.get("ETAP2_DIR", os.path.expanduser("~/.local/state/homelab/eta
 WAIT = int(os.environ.get("ETAP2_WAIT", "1800"))  # s a caller waits for the worker
 CHECKS_TIMEOUT = int(os.environ.get("ETAP2_CHECKS_TIMEOUT", "3000"))
 POLL = float(os.environ.get("ETAP2_POLL", "5"))
+# The private files of a run: <sha>.<pid of the calling process>-<uuid>.json|json.tmp|err
+PRIVATE = re.compile(r"([0-9a-f]{40})\.(\d+)-[0-9a-f]{32}\.(json|json\.tmp|err)$")
 TAIL = 40
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 RECENZJA_B = "scripts/agent/recenzja-b"
@@ -149,21 +176,50 @@ def path_of(sha, ext="json"):
     return os.path.join(DIR, "%s.%s" % (sha, ext))
 
 
-def read_result(sha):
+@contextlib.contextmanager
+def guard(sha):
+    """Short exclusive lock on the saved state of one head: saving a result, removing it and
+    starting a worker happen inside it, never the checks themselves (HOM-814). Not reentrant."""
+    os.makedirs(DIR, exist_ok=True)
+    with open(path_of(sha, "guard"), "a") as f:
+        if fcntl:
+            fcntl.flock(f, fcntl.LOCK_EX)  # released on close
+        yield
+
+
+def read_result(sha, ext="json"):
     try:
-        with open(path_of(sha), encoding="utf-8") as f:
+        with open(path_of(sha, ext), encoding="utf-8") as f:
             res = json.load(f)
         return res if res.get("sha") == sha else None
     except (OSError, ValueError):
         return None
 
 
-def write_result(res):
+def write_result(res, ext="json"):
+    """One result file: a temporary file, flush, fsync, then an atomic rename. With the default
+    `ext` this is the publication (supervisor, or a caller refreshing the plan); under guard."""
     os.makedirs(DIR, exist_ok=True)
-    tmp = path_of(res["sha"], "json.tmp")
+    tmp = path_of(res["sha"], ext + ".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path_of(res["sha"]))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path_of(res["sha"], ext))
+
+
+def publish_error(sha, przebieg, line):
+    """A failed run: why, for its caller (`<sha>.<przebieg>.err`) and for the others
+    (`<sha>.err`). Under guard."""
+    os.makedirs(DIR, exist_ok=True)
+    for ext in (przebieg + ".err", "err"):
+        with open(path_of(sha, ext), "w", encoding="utf-8") as f:
+            f.write(line)
+
+
+def run_id():
+    """Names one run; the pid of the calling process says who owns its private files."""
+    return "%d-%s" % (os.getpid(), uuid.uuid4().hex)
 
 
 def load(name, path):
@@ -253,35 +309,65 @@ def model_prompt(sha, files):
     return {"paths": paths, "zawiera_main": inside, "ok": inside}
 
 
+def oblicz(number, sha, przebieg):
+    """The worker: every field for one head SHA, saved as its last act in the private file of the
+    run, `<sha>.<przebieg>.json`. It writes nothing the readers of stage 2 look at; an error
+    raises."""
+    for args in (("fetch", "-q", "origin", "main"), ("fetch", "-q", "origin", sha)):
+        r = git(*args, timeout=180)
+        if r.returncode:
+            raise RuntimeError("git %s: %s" % (" ".join(args), r.stderr.strip()[-200:]))
+    pr = pr_view(number)
+    files = pr_files(number)
+    cls = klasa(files)
+    res = {"sha": sha, "pr": number, "klasa": cls, "przebieg": przebieg,
+           "main": git("rev-parse", "origin/main").stdout.strip(),
+           "czas": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "body_sha256": body_hash(pr.get("body")),
+           "run_checks": run_checks(sha), "k1_k3": k1_k3(sha, cls),
+           "model_prompt": model_prompt(sha, files),
+           "plan_wdrozenia": plan(pr.get("body"), files, cls)}
+    write_result(podsumuj(res), przebieg + ".json")
+
+
+def worker_command(number, sha, przebieg):
+    return [sys.executable, os.path.realpath(__file__), "--oblicz", str(number), sha, przebieg]
+
+
+def run_worker(number, sha, przebieg):
+    """(exit code, end of stderr) of the worker process; a signal gives a negative code."""
+    r = subprocess.run(worker_command(number, sha, przebieg), cwd=ROOT, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                       errors="replace")
+    return r.returncode, r.stderr.strip()[-300:]
+
+
 def licz(number, sha):
-    """The worker: every field for one head SHA; writes <sha>.json or <sha>.err."""
+    """The supervisor of one run: starts the worker, waits for it, and only when it exited 0
+    publishes what it saved. Any other end publishes nothing, removes the private result and
+    writes `.err`. Exit 0 = published."""
+    przebieg = os.environ.pop("ETAP2_PRZEBIEG", "") or run_id()
     try:
-        for args in (("fetch", "-q", "origin", "main"), ("fetch", "-q", "origin", sha)):
-            r = git(*args, timeout=180)
-            if r.returncode:
-                raise RuntimeError("git %s: %s" % (" ".join(args), r.stderr.strip()[-200:]))
-        pr = pr_view(number)
-        files = pr_files(number)
-        cls = klasa(files)
-        res = {"sha": sha, "pr": number, "klasa": cls,
-               "main": git("rev-parse", "origin/main").stdout.strip(),
-               "czas": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-               "body_sha256": body_hash(pr.get("body")),
-               "run_checks": run_checks(sha), "k1_k3": k1_k3(sha, cls),
-               "model_prompt": model_prompt(sha, files),
-               "plan_wdrozenia": plan(pr.get("body"), files, cls)}
-        write_result(podsumuj(res))
+        code, why = run_worker(number, sha, przebieg)
+        if code != 0:
+            raise RuntimeError("worker exit %s: %s" % (code, why))
+        res = read_result(sha, przebieg + ".json")
+        if res is None:
+            raise RuntimeError("worker saved no result")
+        with guard(sha):
+            write_result(res)  # the publication
         return 0
     except Exception as e:  # noqa: BLE001 - no result; the review runs its own checks
-        os.makedirs(DIR, exist_ok=True)
-        with open(path_of(sha, "err"), "w", encoding="utf-8") as f:
-            f.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), e))
+        with guard(sha):
+            for ext in ("json", "json.tmp"):
+                with contextlib.suppress(OSError):
+                    remove(path_of(sha, "%s.%s" % (przebieg, ext)))
+            publish_error(sha, przebieg,
+                          "%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), e))
         return 2
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(path_of(sha, "lock"))
-        except OSError:
-            pass
 
 
 def alive(pid):
@@ -292,7 +378,22 @@ def alive(pid):
         return False
 
 
+def gone(pid):
+    """True only when no process has this id (ProcessLookupError). Never probes outside POSIX:
+    there os.kill(pid, 0) is not a harmless question."""
+    if os.name != "posix":
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except (OSError, OverflowError):  # it exists (someone else's), or no pid at all
+        return False
+    return False
+
+
 def worker_pid(sha):
+    """The pid of the live run (its supervisor) of a head, else None."""
     try:
         with open(path_of(sha, "lock"), encoding="utf-8") as f:
             pid = int(f.read().strip() or 0)
@@ -301,7 +402,7 @@ def worker_pid(sha):
     return pid if pid and alive(pid) else None
 
 
-def spawn(number, sha):
+def spawn(number, sha, przebieg):
     os.makedirs(DIR, exist_ok=True)
     for ext in ("err",):
         try:
@@ -310,7 +411,8 @@ def spawn(number, sha):
             pass
     p = subprocess.Popen([sys.executable, os.path.realpath(__file__), "--licz", str(number), sha],
                          cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
+                         stderr=subprocess.DEVNULL, start_new_session=True,
+                         env=dict(os.environ, ETAP2_PRZEBIEG=przebieg))
     with open(path_of(sha, "lock"), "w", encoding="utf-8") as f:
         f.write(str(p.pid))
     return p
@@ -323,35 +425,155 @@ class Brak(Exception):
         self.timeout = timeout
 
 
+def remove(path):
+    """Only a missing file is fine: a result that cannot be removed must not be served again."""
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
+def forget(sha):
+    """Remove the shared result and error of a head, never the private files of a run."""
+    for ext in ("json", "err"):
+        remove(path_of(sha, ext))
+
+
+def sweep():
+    """Remove private files nobody will read: their owner process is gone and no run of that head
+    is alive (a supervisor reads its worker's file also when its caller died). Best effort: it
+    never changes the answer of the call that runs it."""
+    try:
+        names = os.listdir(DIR)
+    except OSError:
+        return
+    for name in names:
+        m = PRIVATE.match(name)
+        if not m or not gone(int(m.group(2))):
+            continue
+        try:
+            with guard(m.group(1)):
+                if not worker_pid(m.group(1)):
+                    os.unlink(os.path.join(DIR, name))
+        except OSError:  # removed just now, or not removable: a later call tries again
+            pass
+
+
+def error_of(sha, ext, otherwise):
+    try:
+        with open(path_of(sha, ext), encoding="utf-8", errors="replace") as f:  # may be cut
+            return "worker error: %s" % f.read().strip()[-300:]
+    except OSError:
+        return otherwise
+
+
+def await_result(sha, p, przebieg, deadline, wait):
+    """With `p`, the supervisor this call started: the published result of that run, from the
+    shared file while it names the run, else (a later run replaced or removed it) from the private
+    file once the supervisor exited 0. The private file of a run that was not published is never a
+    verdict. Without `p`: the shared result of another call's run."""
+    while True:
+        code = p.poll() if p else None  # before the read: an ended run has published by now
+        res = read_result(sha)
+        if res is not None and (not p or res.get("przebieg") == przebieg):
+            return res
+        if code is not None:
+            res = read_result(sha, przebieg + ".json") if code == 0 else None
+            if res is not None:
+                return res
+            raise Brak(error_of(sha, przebieg + ".err", "run exit %s without a result" % code))
+        if not p and not worker_pid(sha):
+            with guard(sha):  # published just now, or a recompute is handing over to its run
+                res = read_result(sha)
+                if res is not None:
+                    return res
+                if worker_pid(sha):
+                    continue
+            raise Brak(error_of(sha, "err", "worker ended without a result"))
+        if time.time() > deadline:
+            raise Brak("still running after %d s (worker pid %s)"
+                       % (wait, p.pid if p else worker_pid(sha)), True)
+        time.sleep(POLL)
+
+
+def follow(sha, p, przebieg, deadline, wait):
+    """await_result, then remove the private files of this call's own run, once nobody needs them:
+    the verdict is in hand or the supervisor ended. A run still going keeps them (its supervisor
+    has to read its worker's file); a sweep takes them when this process is gone."""
+    done = False
+    try:
+        res = await_result(sha, p, przebieg, deadline, wait)
+        done = True
+        return res
+    except Brak as e:
+        done = not e.timeout
+        raise
+    finally:
+        if p and done:
+            for ext in ("json", "json.tmp", "err"):
+                with contextlib.suppress(OSError):
+                    remove(path_of(sha, "%s.%s" % (przebieg, ext)))
+
+
+def current(number, sha, przebieg, deadline, wait):
+    """The saved result of a head, else the one of the running worker or of a new one."""
+    res = read_result(sha)
+    if res is not None:
+        return res
+    with guard(sha):
+        res = read_result(sha)
+        if res is not None:
+            return res
+        p = None if worker_pid(sha) else spawn(number, sha, przebieg)
+    return follow(sha, p, przebieg, deadline, wait)
+
+
+def recompute(number, sha, przebieg, deadline, wait):
+    """The result of a worker started here: an older worker ends first, then the saved result
+    goes and this run starts, both under the guard, so nobody starts one in between."""
+    while True:
+        with guard(sha):
+            if not worker_pid(sha):
+                forget(sha)
+                p = spawn(number, sha, przebieg)
+                break
+        if time.time() > deadline:
+            raise Brak("an older worker still runs after %d s (worker pid %s)"
+                       % (wait, worker_pid(sha)), True)
+        time.sleep(POLL)
+    return follow(sha, p, przebieg, deadline, wait)
+
+
+def with_plan(res, deploy_plan, body):
+    res["plan_wdrozenia"] = deploy_plan
+    res["body_sha256"] = body_hash(body)
+    return podsumuj(res)
+
+
 def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
     """The stage-2 result of PR `number` at head `sha`: reused when saved, else computed by a
-    detached worker this call waits for. The plan is re-read when the body changed. Raises Brak."""
+    detached worker this call waits for. The plan is re-read when the body changed. With `nowy`
+    the answer comes from a run started by this call, never from a saved result. Raises Brak."""
     if not SHA_RE.match(sha or ""):
         raise Brak("bad head SHA %r" % sha)
-    res = None if nowy else read_result(sha)
-    if res is None:
-        p = None if worker_pid(sha) else spawn(number, sha)
-        deadline = time.time() + (WAIT if wait is None else wait)
-        while True:
-            res = read_result(sha)
-            if res is not None:
-                break
-            done = p.poll() is not None if p else not worker_pid(sha)
-            if done and read_result(sha) is None:
-                try:
-                    with open(path_of(sha, "err"), encoding="utf-8") as f:
-                        raise Brak("worker error: %s" % f.read().strip()[-300:])
-                except OSError:
-                    raise Brak("worker ended without a result")
-            if time.time() > deadline:
-                raise Brak("still running after %d s (worker pid %s)"
-                           % (WAIT if wait is None else wait, p.pid if p else worker_pid(sha)), True)
-            time.sleep(POLL)
-    if body is not None and files is not None and res.get("body_sha256") != body_hash(body):
-        res["plan_wdrozenia"] = plan(body, files, res.get("klasa"))
-        res["body_sha256"] = body_hash(body)
-        write_result(podsumuj(res))
-    return res
+    wait = WAIT if wait is None else wait
+    deadline = time.time() + wait
+    sweep()
+    przebieg = run_id()  # names the run this call may start
+    while True:
+        res = (recompute if nowy else current)(number, sha, przebieg, deadline, wait)
+        if body is None or files is None or res.get("body_sha256") == body_hash(body):
+            return res
+        own = res.get("przebieg") == przebieg
+        deploy_plan = plan(body, files, res.get("klasa"))
+        with guard(sha):  # into the result saved now: a copy read earlier may have been removed
+            now = read_result(sha)
+            if now is not None and (not own or now.get("przebieg") == przebieg):
+                write_result(with_plan(now, deploy_plan, body))
+                return now
+        if own:  # another run replaced it meanwhile: this call keeps its own verdict, unsaved
+            return with_plan(res, deploy_plan, body)
+        # a saved result removed by a recompute meanwhile: go on with the current one
 
 
 def main(argv=None):
@@ -360,9 +582,17 @@ def main(argv=None):
     ap.add_argument("--nowy", action="store_true")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--licz", nargs=2, metavar=("PR", "SHA"), help=argparse.SUPPRESS)
+    ap.add_argument("--oblicz", nargs=3, metavar=("PR", "SHA", "RUN"), help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.licz:
         return licz(int(a.licz[0]), a.licz[1])
+    if a.oblicz:
+        try:
+            oblicz(int(a.oblicz[0]), a.oblicz[1], a.oblicz[2])
+        except Exception as e:  # noqa: BLE001 - the supervisor records it
+            print(e, file=sys.stderr)
+            return 2
+        return 0
     if not a.pr:
         ap.print_usage(sys.stderr)
         return 2
