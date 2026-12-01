@@ -60,8 +60,11 @@ nodes:
          `git diff origin/main...HEAD | tail -c +12001 | head -c 12000`
          `git diff origin/main...HEAD | tail -c +24001 | head -c 12000`
          `git diff origin/main...HEAD | tail -c +36001 | head -c 12000`
-         When the byte count is over 48000, issue all the remaining chunks (`+48001`, `+60001` and
-         so on, 12000 more each time) together in the next turn, until the byte count is covered.
+         When the byte count is over 48000, issue the remaining chunks (`+48001`, `+60001` and so on,
+         12000 more each time) in batches of at most 8 parallel calls per turn, until the byte count is
+         covered. When a chunk fails or comes back short, run that one call again once; when it still
+         cannot be read, or not all of it, write the row
+         `| S3 | FAIL | unread chunk +<N>: <reason> |` and `VERDICT: fail`, then stop.
          Another range (`P..HEAD`) is read the same way. Never shorten diff lines with `cut` and never
          skip a chunk. When any other output was saved to a file, do not read that file: run the command
          again with the same `head -c` / `tail -c` pipes.
