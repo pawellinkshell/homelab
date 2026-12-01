@@ -80,6 +80,7 @@ def cmd_start(a):
         raise silnik.WorkflowError("give --issue, --pr or --task")
     run = silnik.new_run(wf, path, task, title, issue=a.issue, pr=a.pr, base=a.base,
                          source=a.source)
+    wf = silnik.run_workflow(run)  # HOM-804: walk the text whose sha the run records
     orca = silnik.Orca()
     if a.here:
         run["worktree"] = os.getcwd()
@@ -130,7 +131,7 @@ def cmd_resume(a):
     if run["status"] in ("done", "failed", "cancelled"):
         print("run %s already %s" % (run["id"], run["status"]))
         return 0 if run["status"] == "done" else 1
-    wf = silnik.load_workflow(os.path.join(silnik.ROOT, run["workflowFile"]))
+    wf = silnik.run_workflow(run)  # HOM-804: the workflow the run started with
     # No write here: the engine re-reads the run, opens the Orca run and saves under its lock.
     return finish(silnik.Engine(wf, run, silnik.Orca()).walk())
 

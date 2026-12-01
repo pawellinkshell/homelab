@@ -32,6 +32,7 @@ Run record: `~/.local/state/homelab/orca-runs/<id>.json` (`ORCA_RUNS_DIR`, HOM-6
 field names Cezar's API used (`status`, `workflow`, `costUsd`, `tokensUsed`, `steps`,
 `graphState.taken`, `archived`), so consumers (pr-review, automerge, ledger, cost reports)
 change their source, not their parsing.
+It also keeps `workflowText`, the workflow a run started with, which `resume` walks (HOM-804).
 """
 import datetime
 import fnmatch
@@ -92,6 +93,18 @@ def load_workflow(path):
         wf = yaml.safe_load(f)
     validate(wf, path)
     return wf
+
+
+def run_workflow(run):
+    """HOM-804: the workflow a run started with (`workflowText`), so a merge or a revert of the
+    file between start and resume never changes the graph a run walks. A record without the
+    text (older runs) reads `workflowFile` as before."""
+    if run.get("workflowText"):
+        import yaml
+        wf = yaml.safe_load(run["workflowText"])
+        validate(wf, "%s (run %s)" % (run.get("workflowFile"), run.get("id")))
+        return wf
+    return load_workflow(os.path.join(ROOT, run["workflowFile"]))
 
 
 # HOM-744: a reviewer node (`isolate: true`) starts in a worktree already at the PR head, so
@@ -225,21 +238,18 @@ def list_runs():
     return out
 
 
-def file_sha(path):
-    """SHA-256 of the workflow file the run was started from (HOM-761: the eval merge gate
-    compares it with the file on main); None when it cannot be read."""
-    try:
-        with open(path, "rb") as f:
-            return hashlib.sha256(f.read()).hexdigest()
-    except OSError:
-        return None
-
 
 def new_run(wf, wf_path, task, title, issue=None, pr=None, base="main", source="manual"):
     run_id = uuid.uuid4().hex[:12]
+    try:  # HOM-804: text and sha from one read; resume walks this text (`run_workflow`)
+        with open(wf_path, "rb") as f:
+            data = f.read()
+    except OSError:
+        data = None
     return {
         "id": run_id, "workflow": wf["name"], "workflowFile": os.path.relpath(wf_path, ROOT),
-        "workflowSha": file_sha(wf_path),
+        "workflowSha": hashlib.sha256(data).hexdigest() if data is not None else None,
+        "workflowText": data.decode("utf-8") if data is not None else None,
         "title": title or (task.splitlines()[0][:80] if task else wf["name"]),
         "task": task, "issue": issue, "pr": pr, "base": base, "baseSha": None, "source": source,
         "status": "running", "createdAt": now(), "finishedAt": None,

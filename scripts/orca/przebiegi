@@ -28,7 +28,9 @@ def cmd_runs(a):
     runs = [r for r in silnik.list_runs() if not a.workflow or r["workflow"] == a.workflow]
     runs = runs[:a.limit]
     if a.json:
-        print(json.dumps(runs, ensure_ascii=False, indent=1))
+        # HOM-804: the list leaves out each run's workflow text (`przebiegi get` has it)
+        print(json.dumps([{k: v for k, v in r.items() if k != "workflowText"} for r in runs],
+                         ensure_ascii=False, indent=1))
         return 0
     for r in runs:
         print("%s  %-9s %-14s %7.4f USD  %s  %s%s" % (
