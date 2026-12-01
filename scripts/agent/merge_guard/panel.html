@@ -424,8 +424,10 @@ function render() {
   const live = data.mode === "LIVE";
   $("mode").className = "mode" + (live ? " live" : "");
   $("mode-code").textContent = live ? "LIVE" : "SHADOW_MODE";
-  $("mode-text").textContent = live ? "merge-guard wykonuje swoje decyzje."
-    : "merge-guard tylko zapisuje decyzje. Niczego nie scala ani nie zmienia.";
+  const perClass = data.classes_text ? data.classes_text + ". " : "";
+  $("mode-text").textContent = perClass + (live
+    ? "merge-guard wykonuje decyzje klas LIVE (klasa C: scala tylko właściciel); pozostałe tylko zapisuje."
+    : "merge-guard tylko zapisuje decyzje. Niczego nie scala ani nie zmienia.");
   $("refreshed").textContent = "Odświeżono " + new Date(data.generated_at).toLocaleTimeString("pl-PL");
   account(data.claude);
   board(data);

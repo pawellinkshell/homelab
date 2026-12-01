@@ -18,6 +18,9 @@ login, and at once after the login file changes (a switch or a new login).
 Environment: MERGE_GUARD_UI_PORT (8090), MERGE_GUARD_UI_HOST (0.0.0.0), MERGE_GUARD_UI_USAGE_TTL
 (s, 60, at least 10), MERGE_GUARD_UI_ENV_FILE (/etc/default/merge-guard), CLAUDE_CONFIG_DIR,
 MERGE_GUARD_LOG (as for merge_guard), SHADOW_MODE (the banner, only before the first log line).
+K3 (HOM-819): `classes` ({A, B, C: LIVE|SHADOW}) and `classes_text` come from MERGE_GUARD_LIVE_CLASSES
+of the environment file, read on every request (merge_guard.tryb); rows carry `mode` per PR and
+log lines of executed actions `executed`, `key`, `outcome`.
 The process ends (exit 0) when its code changes on disk; systemd starts it again.
 Exit codes: 0 done, 2 bad usage.
 """
@@ -32,7 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __main__ as dispatcher
 from . import account as account_files
-from . import shadow, sources
+from . import shadow, sources, tryb
 
 PAGE = os.path.join(sources.HERE, "panel.html")
 USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage")
@@ -46,7 +49,7 @@ WATCH = 60                       # s between looks for new code
 WINDOWS = (("5h", "five_hour"), ("7d", "seven_day"))
 RECORD_KEYS = ("ts", "mode", "pr", "sha", "stage", "action", "klasa", "reason", "rounds",
                "burns_round", "until", "prs", "statuses", "note", "override", "gates", "override_gates",
-               "override_reason")
+               "override_reason", "executed", "key", "outcome")
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
@@ -197,7 +200,7 @@ def read_snapshot(path, now):
     at = sources.epoch(data["ts"]) if data and isinstance(data.get("ts"), str) else 0.0
     if not isinstance(rows, list) or not at:
         return [], None, {"available": False, "updated_at": None, "age_s": None, "stale": True,
-                          "mode": None, "github_report": False}
+                          "mode": None, "github_report": False, "classes": None}
     interval = data.get("interval")
     if not isinstance(interval, int) or interval <= 0:
         interval = DEFAULT_INTERVAL
@@ -207,7 +210,8 @@ def read_snapshot(path, now):
             {"available": True, "updated_at": data["ts"], "age_s": age,
              # two ticks missed, a minute for a slow one
              "stale": age > 2 * interval + 60, "mode": data.get("mode"),
-             "github_report": data.get("github_report") is True})
+             "github_report": data.get("github_report") is True,
+             "classes": data.get("classes") if isinstance(data.get("classes"), dict) else None})
 
 
 def queue_state(hold, account, now):
@@ -226,9 +230,10 @@ def queue_state(hold, account, now):
 
 
 class Panel:
-    def __init__(self, log, account, env=None, clock=time.time):
+    def __init__(self, log, account, env=None, clock=time.time, env_file=None):
         self.log, self.account, self.clock = log, account, clock
         self.env = env if env is not None else {}
+        self.env_file = env_file or tryb.env_file_path(self.env)
 
     def status(self):
         now = self.clock()
@@ -239,8 +244,13 @@ class Panel:
         # what the dispatcher says it did; before its first line, the setting of this process
         seen = [m for m in (snapshot["mode"], decisions[0].get("mode") if decisions else None) if m]
         live = any(m != "shadow" for m in seen) if seen else not shadow.shadow_mode(self.env)
-        return {"generated_at": shadow.iso(now), "mode": "LIVE" if live else "SHADOW_MODE",
-                "claude": claude, "snapshot": snapshot, "prs": prs, "decisions": decisions}
+        # K3 (HOM-819): the live classes as the environment file says now (the dispatcher reads
+        # the same file on its next tick); the snapshot's `classes` say what its last tick did
+        classes, notes = tryb.live_classes(self.env, self.env_file)
+        return {"generated_at": shadow.iso(now), "mode": "LIVE" if live or classes else "SHADOW_MODE",
+                "classes": tryb.class_modes(classes), "classes_text": tryb.describe(classes),
+                "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
+                "decisions": decisions}
 
 
 # ---------- HTTP ----------
@@ -332,7 +342,7 @@ def main(argv=None, env=None):
         print("merge-guard-ui: %s; nothing started" % e, file=sys.stderr)
         return 2
     account = Account(env, env_file=env.get("MERGE_GUARD_UI_ENV_FILE") or ENV_FILE, ttl=ttl)
-    server = make_server(Panel(log, account, env), host, port)
+    server = make_server(Panel(log, account, env, env_file=account.env_file), host, port)
     print("merge-guard-ui: read only, http://%s:%d/ , log %s" % (host, port, log), flush=True)
     threading.Thread(target=watch, args=(server, code_state()), daemon=True).start()
     with server:
