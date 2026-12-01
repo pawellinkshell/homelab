@@ -1,11 +1,13 @@
-# merge-guard: nowy dyspozytor recenzji PR (tryb cienia)
+# merge-guard: nowy dyspozytor recenzji PR (tryb cienia, klasa C na żywo od K3)
 
 `merge-guard` czyta stan otwartych PR-ów, wylicza dla każdego jedną następną akcję i zapisuje ją
 w dzienniku oraz w migawce `state.json` obok niego. W trybie cienia **niczego nie zmienia** poza
 jednym wyjątkiem z kroku K2 (HOM-818, [raport w GitHubie](#raport-w-githubie-k2), domyślnie
 wyłączony): bez zmian w Linearze, bez uruchamiania agentów, bez ewaluacji, bez scalania i wdrożeń.
-Obecny `scripts/agent/pr-review` działa bez zmian i to on dalej decyduje o PR-ach. Zadania:
-HOM-811 (szkielet), HOM-816 (reguły K1), HOM-818 (bramy wejściowe i raport K2).
+Od kroku K3 (HOM-819) klasy wpisane w `MERGE_GUARD_LIVE_CLASSES` (dziś tylko `C`) prowadzi na
+żywo: [klasa C na żywo](#klasa-c-na-żywo-k3). Klasy A i B nadal obsługuje stary
+`scripts/agent/pr-review` (timer PR-ów, `automerge`). Zadania: HOM-811 (szkielet), HOM-816
+(reguły K1), HOM-818 (bramy wejściowe i raport K2), HOM-819 (klasa C na żywo, K3).
 
 Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostki:
 [`merge-guard.service`](merge-guard.service) i [`merge-guard-ui.service`](merge-guard-ui.service)
@@ -113,6 +115,94 @@ Nie dodawaj `merge-guard` do wymaganych checków `main`, dopóki:
 Dopiero wtedy: GitHub → Settings → Branches → reguła `main` → „Require status checks to pass” →
 dodaj `merge-guard`. Wycofanie: zdejmij go z listy.
 
+## Klasa C na żywo (K3)
+
+Przełącznik to jedna linia w `/etc/default/merge-guard` (CT 103): `MERGE_GUARD_LIVE_CLASSES=C`.
+Usługa czyta ten plik **w każdym przebiegu**, więc włączenie i wycofanie nie wymagają restartu
+ani zmiany kodu. Pusta wartość albo brak linii: wszystkie klasy w trybie cienia, jak przed K3.
+Klasy `A` i `B` wpisane na listę są pomijane (w K3 nie ma dla nich wykonawcy scalania ani
+wdrożenia), co widać w logu startowym. `SHADOW_MODE=all` w pliku działa jak bezpiecznik:
+wszystko w cieniu, cokolwiek mówi lista.
+
+Co robi `merge-guard` z PR-em klasy C (efektor `scripts/agent/merge_guard/executor.py`):
+
+| Krok silnika | Akcja na żywo |
+|---|---|
+| `run_checks` | `scripts/agent/etap2 <PR>` w tle (jeden wynik na SHA) |
+| `recenzja_claude` (po PASS `wejscie`, `ci`, `run_checks`) | `pr-review <PR> --no-wait` bez ewaluacji, potem `pr-review --result` w tle; Codex nie dotyczy |
+| `nieznane` | jedna powtórka na (PR, SHA); drugie `nieznane` = status `action_required` i wpis „Dla właściciela” w komentarzu-checkliście |
+| `FAIL` (`RETURN_FOR_FIX`) | status `failure` i checklista „do poprawki”; zużywa 1 z 5 rund; po 5 rundach pytanie do właściciela |
+| `ewaluacja` (tylko ścieżki `model-prompt`) | start dopiero po PASS recenzji Claude, nigdy obok niej |
+| scalenie | status `merge-guard` = `action_required` (dla commit status: `pending`) i „Dla właściciela: PR gotowy do scalenia”; **nigdy automerge** |
+
+* **Idempotencja:** każda akcja ma klucz `mg:<pr>:<sha>:…` zapisany w
+  `/var/lib/merge-guard/executor.json`, **zanim** ruszy proces. Kolejne przebiegi co 5 min ani
+  restart usługi nie uruchomią drugi raz tej samej recenzji ani nie oddadzą PR-a dwa razy.
+* **Strażnik:** uruchomiony etap, po którym przez 30 min nie ma śladu (ani „w toku”, ani wyniku),
+  dostaje `nieznane`: jedna powtórka, potem właściciel.
+* **Limit Claude:** pauza `HOLD_LIMIT` działa jak dotąd ([pauza LIMIT](#pauza-limit)). Po
+  odnowieniu limitu albo zmianie konta (`Pro` → `Max`) recenzja rusza w kolejnym przebiegu, bez
+  restartu.
+* **Stary timer:** `pr-powiadomienia` czyta ten sam plik i dla PR-a klasy C nie startuje
+  recenzji (w logu `merge-guard K3 (klasa C)`; szkic nadal oznacza jako gotowy). Pyta o ten PR
+  co 30 min, więc po wycofaniu przełącznika sam wraca do starej recenzji. Klasy A i B bez zmian.
+  Sesja w CT 104, która sama wywoła `pr-review`, nie widzi przełącznika (plik jest tylko w CT 103);
+  chroni ją jedynie kod 6 (głowa już zrecenzowana).
+* **Raport:** PR klasy C zawsze dostaje status `merge-guard` i komentarz-checklistę, także przy
+  `MERGE_GUARD_GITHUB_REPORT=0` (wtedy tylko PR-y klas na żywo).
+* **Dziennik i panel:** linie PR-ów na żywo mają `mode: live`, a każda wykonana akcja osobną linię
+  z `executed: true`, `key` i `outcome`. Panel i `/api/status` pokazują
+  `Klasa C: LIVE · Klasy A, B: SHADOW` (pola `classes`, `classes_text`).
+
+### Włączenie na CT 103 (właściciel, po scaleniu)
+
+Kolejność: (1) agent po scaleniu wdraża timer PR-ów, `ssh pve-op deploy claude-usage` (bez tego
+stary timer nie zna przełącznika i dalej sam startuje recenzje klasy C); (2) właściciel
+instaluje jednostkę; (3) właściciel włącza przełącznik. Timer czyta `tryb.py` z
+`/home/claude/homelab`, czyli z klonu śledzącego `main`.
+
+Najpierw zainstaluj na nowo jednostkę: K3 dodaje `KillMode=process`, żeby restart usługi (po każdej
+zmianie kodu) nie zabijał uruchomionych w tle `etap2` i `pr-review --result`. Powłoka roota na `pve`:
+
+```bash
+pct exec 103 -- su - claude -c 'git -C /home/claude/homelab/.claude/worktrees/main-ro fetch -q origin main && git -C /home/claude/homelab/.claude/worktrees/main-ro checkout -q --detach origin/main'
+pct exec 103 -- cat /home/claude/homelab/.claude/worktrees/main-ro/deploy/merge-guard/merge-guard.service
+pct exec 103 -- install -m 0644 -o root -g root /home/claude/homelab/.claude/worktrees/main-ro/deploy/merge-guard/merge-guard.service /etc/systemd/system/merge-guard.service
+pct exec 103 -- systemctl daemon-reload
+pct exec 103 -- systemctl restart merge-guard.service
+```
+
+Potem przełącznik (bez restartu; działa od następnego przebiegu):
+
+```bash
+pct exec 103 -- sh -c 'grep -q "^MERGE_GUARD_LIVE_CLASSES=" /etc/default/merge-guard 2>/dev/null && sed -i "s/^MERGE_GUARD_LIVE_CLASSES=.*/MERGE_GUARD_LIVE_CLASSES=C/" /etc/default/merge-guard || echo MERGE_GUARD_LIVE_CLASSES=C >> /etc/default/merge-guard'
+pct exec 103 -- cat /etc/default/merge-guard
+```
+
+Sprawdzenie (po najwyżej 5 min):
+
+```bash
+pct exec 103 -- journalctl -u merge-guard.service -n 30 --no-pager | grep -E "Klasa C: LIVE|live"
+curl -s http://192.168.51.15:8090/api/status | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["classes_text"])'
+pct exec 103 -- tail -n 20 /var/lib/merge-guard/decisions.jsonl
+```
+
+Oczekiwane: `Klasa C: LIVE · Klasy A, B: SHADOW`, a przy otwartym PR-ze klasy C linie
+`"mode": "live"` i `"executed": true`.
+
+### Wycofanie K3
+
+Usuń `C` z pliku (albo wpisz bezpiecznik `SHADOW_MODE=all`). Od następnego przebiegu wszystko jest
+w cieniu, a timer PR-ów znów sam startuje recenzje klasy C. Restart nie jest potrzebny.
+
+```bash
+pct exec 103 -- sed -i '/^MERGE_GUARD_LIVE_CLASSES=/d' /etc/default/merge-guard
+pct exec 103 -- cat /etc/default/merge-guard
+```
+
+Rozpoczęte recenzje kończą się same i trafiają do PR-a przez `pr-review --result` albo zbieranie
+w timerze PR-ów. Klucze w `executor.json` zostają; przy ponownym włączeniu nic się nie powtórzy.
+
 ## Pauza LIMIT
 
 * **Co stoi:** po wyczerpaniu limitu Claude nie startują i nie są powtarzane tylko
@@ -207,8 +297,11 @@ pct exec 103 -- journalctl -u merge-guard.service -f
 pct exec 103 -- tail -n 20 /var/lib/merge-guard/decisions.jsonl
 ```
 
-Poprawny start: linia `merge-guard: shadow mode; read only` (z raportem: `…; reports the check and the checklist comment to GitHub`), a po każdym przebiegu (co 5 min)
-`merge-guard: tick: N open PRs, …, 0 not read`. Token `gh` w CT 103 musi mieć odczyt
+Poprawny start: linia `merge-guard: reports only the PRs of live classes; log …` (z raportem:
+`merge-guard: reports the check and the checklist comment of every PR to GitHub; …`), potem
+`merge-guard: Klasy A, B, C: SHADOW` (albo `Klasa C: LIVE · Klasy A, B: SHADOW`; linia wraca przy
+każdej zmianie przełącznika), a po każdym przebiegu (co 5 min)
+`merge-guard: tick: N open PRs (M live), …, 0 not read`. Token `gh` w CT 103 musi mieć odczyt
 Pull requests, Actions i Commit statuses (dzisiejszy token agenta je ma). Linia dziennika JSONL to jedna decyzja dla
 (PR, SHA, etap): `ts`, `pr`, `sha`, `stage`, `action`, `klasa`, `reason`, `keys`,
 `burns_round`, `rounds`, `statuses`. Pauza limitu to jedna linia `HOLD_LIMIT` z `until`, powodem
@@ -344,4 +437,5 @@ python3 scripts/agent/test_merge_guard_shadow.py
 python3 scripts/agent/test_merge_guard_web.py
 python3 scripts/agent/test_merge_guard_cleanup.py
 python3 scripts/agent/test_merge_guard_github.py
+python3 scripts/agent/test_merge_guard_executor.py
 ```

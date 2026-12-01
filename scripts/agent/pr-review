@@ -88,6 +88,12 @@ A FAIL is never retried here (one manual `rejestr.py start-eval`). Passed → he
 it. PR_REVIEW_EWALUACJA=none skips it, =<dir> takes the rules from another tree (tests);
 PR_REVIEW_EVAL_LOCK = lock file. PR_REVIEW_GLOWICA=<sha> (PR timer): another head → exit 12, nothing starts.
 
+HOM-819 (merge-guard K3, class C live): PR_REVIEW_PONOWKA=<sha> lets one more run start on that
+exact head only when its one earlier run ended without a verdict (merge-guard's single retry after
+`nieznane`); a head with a PASS or FAIL, a running run or two runs keeps exit 6, and unlike
+--owner-approved it never passes MAX_RUNS. Unset, nothing changes. merge-guard also passes
+PR_REVIEW_EWALUACJA=none: its eval runs after the review.
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
@@ -515,6 +521,17 @@ def incremental_section(prev, head):
     return s
 
 
+def no_verdict(run):
+    """HOM-819: the run ended without reaching the verdict check (no pass, no fail): an engine or
+    infrastructure error. A running run or one with any verdict is not."""
+    if run.get("status") in ACTIVE:
+        return False
+    taken = (run.get("graphState") or {}).get("taken") or []
+    if any(str(t).startswith("verdict.") for t in taken):
+        return False
+    return steps_of(run).get("verdict", {}).get("status") != "done" and not resumed(run)
+
+
 def check_limits(number, head, owner_approved):
     """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past MAX_RUNS
     (exit 5) unless the owner approved it. Returns the earlier runs, oldest first."""
@@ -527,7 +544,14 @@ def check_limits(number, head, owner_approved):
                          "never resumed: ask the owner, then rerun with --owner-approved)"
             % (number, head[:7], same[-1]["id"][:8], last_step(same[-1]).get("error"),
                same[-1]["id"]))
-    if same and not owner_approved:
+    # HOM-819: merge-guard's one retry after `nieznane` on this exact head: only when the head has
+    # exactly one run, it ended and it never reached a verdict (a FAIL is never replaced);
+    # MAX_RUNS still holds
+    retry = (len(same) == 1 and os.environ.get("PR_REVIEW_PONOWKA") == head
+             and no_verdict(same[0]))
+    if retry:
+        print("pr-review: merge-guard retry of head %s (PR_REVIEW_PONOWKA)" % head[:7], file=sys.stderr)
+    if same and not owner_approved and not retry:
         die(6, "PR #%d head %s was already reviewed (run %s, %s). Push the fixes first; "
                "a FAIL is never replaced by re-running the same commit. Verdict of that run "
                "(also one started on the CI-green event, HOM-604): scripts/agent/pr-review --result %s"

@@ -84,7 +84,9 @@ class Sandbox(unittest.TestCase):
         self.log = os.path.join(self.dir, "state", "decisions.jsonl")
         self.env = {"HOME": self.dir, "PATH": "", "MERGE_GUARD_GH": "/fake/gh",
                     "MERGE_GUARD_LOG": self.log, "MERGE_GUARD_ETAP2_DIR": self.etap2,
-                    "MERGE_GUARD_USAGE": self.usage, "SHADOW_MODE": "1"}
+                    "MERGE_GUARD_USAGE": self.usage, "SHADOW_MODE": "1",
+                    # K3: never the host's /etc/default/merge-guard (CT 103 may run class C live)
+                    "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "no-env-file")}
 
     def write(self, name, content):
         path = os.path.join(self.dir, name)
@@ -168,7 +170,7 @@ class ShadowWritesNothing(Sandbox):
         gh = self.setup_prs()
         code, out = self.run_once(gh, dict(self.env, SHADOW_MODE="0"))
         self.assertEqual((code, gh.calls, self.lines()), (2, [], []))
-        self.assertIn("has no write mode yet", out)
+        self.assertIn("no mode makes every class live", out)  # K3: only MERGE_GUARD_LIVE_CLASSES
         with self.assertRaises(NotImplementedError):
             shadow.make_effector({"SHADOW_MODE": "0"}, self.log)
 

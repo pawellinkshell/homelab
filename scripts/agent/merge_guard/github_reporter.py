@@ -1,8 +1,9 @@
 """The only writes of merge-guard to GitHub (HOM-818, step K2).
 
 For every open PR head: one summary check `merge-guard` and one living checklist comment. Nothing
-else is written: no agent, review, merge or deploy starts from here. Off unless
-`MERGE_GUARD_GITHUB_REPORT=1`.
+else is written: no agent, review, merge or deploy starts from here (the executor starts them for
+the live classes, K3). Off unless `MERGE_GUARD_GITHUB_REPORT=1`; a PR of a live class is always
+reported (HOM-819): its `action_required` is how the owner learns that a class C PR is ready.
 
 - Check: by default (`MERGE_GUARD_CHECK_KIND=status`, owner decision HOM-818) a commit status with
   the context `merge-guard` on the PR head (`POST statuses/<sha>`); a required status in Branch
@@ -178,20 +179,41 @@ def outcome(facts, decision, row):
     return Outcome(status, conclusion, title[:250], "\n".join("- " + x for x in lines))
 
 
+OWNER_ACTIONS = ("ESCALATE", "WAIT_OWNER", "ASK_OWNER_MERGE")
+FOOTER_SHADOW = ("<sub>Etap „Recenzja Codex” dotyczy tylko klasy B. Stary system (`pr-review`, "
+                 "`automerge`) nadal decyduje o scaleniu.</sub>")
+FOOTER_LIVE = ("<sub>Tryb LIVE (K3): merge-guard sam uruchamia testy, recenzję Claude'a i ewaluację "
+               "tego PR-a. Klasa C: scala tylko właściciel, nigdy automerge.</sub>")
+
+
+def owner_line(row):
+    """What the owner is asked for, or None."""
+    action = row.get("action")
+    if action not in OWNER_ACTIONS:
+        return None
+    if row.get("exhausted"):
+        return "limit rund wyczerpany (%s): zdecyduj o dalszych rundach albo zamknij PR" % _rounds(row)
+    if "scalenie" in (row.get("stages") or []):
+        return "wszystkie bramy zaliczone: PR gotowy do scalenia przez właściciela"
+    return "eskalacja (%s): %s" % (", ".join(row.get("stages") or []) or "-", row.get("reason") or "")
+
+
 def checklist_body(row, plan, out):
     """The comment: the same text for the same facts, so an unchanged state is never written."""
     table = "\n".join("| %s | %s |" % kv for kv in stage_rows(row))
+    owner = owner_line(row)
+    live = row.get("mode") == "LIVE"
     return "\n".join([
         CHECKLIST_MARKER,
-        "**merge-guard** · klasa **%s** · `%s` · rundy **%s** · konto Claude: **%s**"
-        % (row.get("klasa") or "?", (row.get("sha") or "")[:7], _rounds(row), plan),
+        "**merge-guard** · klasa **%s** · `%s` · rundy **%s** · konto Claude: **%s** · tryb **%s**"
+        % (row.get("klasa") or "?", (row.get("sha") or "")[:7], _rounds(row), plan,
+           "LIVE" if live else "SHADOW"),
         "",
         "| Etap | Stan |", "|---|---|", table, "",
         "**Check `merge-guard`:** %s" % out.title,
-        "**Następna akcja:** %s" % _next(row),
-        "",
-        "<sub>Etap „Recenzja Codex” dotyczy tylko klasy B. Stary system (`pr-review`, `automerge`) "
-        "nadal decyduje o scaleniu.</sub>", ""])
+        "**Następna akcja:** %s" % _next(row)]
+        + (["**Dla właściciela:** %s" % owner] if owner else [])
+        + ["", FOOTER_LIVE if live else FOOTER_SHADOW, ""])
 
 
 # ---------- the reporter ----------

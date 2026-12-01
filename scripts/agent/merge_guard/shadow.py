@@ -1,4 +1,8 @@
-"""Shadow mode (HOM-811): decisions go to local files and nowhere else.
+"""The decision log and the snapshot (HOM-811; K3 HOM-819 adds the live classes).
+
+In shadow mode decisions go to local files and nowhere else. Since K3 a PR of a live class
+(`tryb.live_classes`) is carried out by executor.py; its log lines carry `mode: live`, and every
+action the executor ran gets one more line with `executed: true` and its idempotency `key`.
 
 merge-guard writes two files, both in the directory of the log:
 - the decision log (JSONL): a line appears when a decision changes, not on every tick; a limit
@@ -13,7 +17,7 @@ import json
 import os
 import time
 
-from . import engine
+from . import engine, tryb
 from .model import Action, Stage
 from .sources import UNWIRED
 
@@ -23,7 +27,8 @@ NOT_NEEDED = "nie_dotyczy"  # the eval without model-prompt paths, Codex outside
 
 
 def shadow_mode(env):
-    """Fails closed: only an explicit SHADOW_MODE=0 is not shadow."""
+    """Fails closed: only an explicit SHADOW_MODE=0 is not shadow (refused: there is no mode in
+    which every class is live). The live classes of K3 are tryb.live_classes."""
     return str(env.get("SHADOW_MODE", "1")).strip() != "0"
 
 
@@ -35,7 +40,7 @@ def snapshot_path(log):
     return os.path.join(os.path.dirname(log), SNAPSHOT)
 
 
-def pr_row(title, facts, decision):
+def pr_row(title, facts, decision, live=False):
     """One PR of the snapshot: every shown stage of the head and the next action."""
     intake = engine.intake_of(facts)
     skipped = set()
@@ -54,27 +59,30 @@ def pr_row(title, facts, decision):
             "override": list(decision.override), "draft": facts.draft, "url": facts.url,
             "exhausted": decision.exhausted,
             "stages": [s.value for s in decision.stages], "reason": decision.reason,
-            "until": iso(decision.until) if decision.until else None}
+            "until": iso(decision.until) if decision.until else None,
+            "mode": "LIVE" if live else "SHADOW"}
 
 
 def unread_row(number, title, sha, message):
     """A PR that could not be read: no decision."""
     return {"pr": number, "title": title, "sha": sha, "klasa": None, "statuses": {},
             "unknown": {}, "rounds": None, "action": "NO_DECISION", "stages": [], "gates": [], "override": [],
-            "reason": message, "until": None}
+            "reason": message, "until": None, "mode": "SHADOW"}
 
 
 class ShadowEffector:
-    """Where decisions go in shadow mode: it can only write the log and the snapshot."""
+    """The decision log and the snapshot; it writes nothing else (the executor does, K3)."""
 
     def __init__(self, path, out=print, clock=time.time):
         self.path, self.out, self.clock = path, out, clock
         self._last = {}    # PR (None: the PR list) -> signature of its last logged line(s)
         self._holds = {}   # (until, reason) of a pause -> the PRs already logged under it
 
-    def tick(self, decisions, errors=()):
+    def tick(self, decisions, errors=(), live_prs=()):
         """Log what changed since the last tick; returns the number of lines written.
-        `errors`: (PR number or None, message) for what could not be read."""
+        `errors`: (PR number or None, message) for what could not be read; `live_prs`: the PRs of
+        a live class (their lines say `mode: live`)."""
+        live_prs = set(live_prs)
         records = []
         held = [d for d in decisions if d.action == Action.HOLD_LIMIT]
         pauses = {}
@@ -92,10 +100,11 @@ class ShadowEffector:
         for d in decisions:
             if d.action == Action.HOLD_LIMIT:
                 continue
-            signature = (d.sha, d.action, d.stages, d.keys, d.burns_round, d.gates, d.override)
+            mode = "live" if d.pr in live_prs else "shadow"
+            signature = (d.sha, d.action, d.stages, d.keys, d.burns_round, d.gates, d.override, mode)
             if self._last.get(d.pr) != signature:
                 self._last[d.pr] = signature
-                records += self._records(d)
+                records += [dict(r, mode=mode) for r in self._records(d)]
         for pr, message in errors:
             if self._last.get(pr) != ("error", message):
                 self._last[pr] = ("error", message)
@@ -105,9 +114,18 @@ class ShadowEffector:
             self._write(records)
         return len(records)
 
-    def snapshot(self, rows, hold=None, interval=None, reporting=False):
+    def executed(self, records):
+        """One line per action the executor ran (`executed: true`, `key`, `outcome`)."""
+        if records:
+            self._write(records)
+        return len(records)
+
+    def snapshot(self, rows, hold=None, interval=None, reporting=False, live=frozenset(),
+                 notes=()):
         """Replace the snapshot with the state of this tick; a reader never sees half a file."""
-        data = {"ts": iso(self.clock()), "mode": "shadow", "interval": interval,
+        data = {"ts": iso(self.clock()), "mode": "live" if live else "shadow",
+                "classes": tryb.class_modes(live), "live_classes": sorted(live),
+                "classes_text": tryb.describe(live), "notes": list(notes), "interval": interval,
                 "github_report": bool(reporting),
                 "hold": {"until": iso(hold.until), "reason": hold.reason} if hold else None,
                 "prs": sorted(rows, key=lambda r: r["pr"])}
@@ -147,12 +165,14 @@ class ShadowEffector:
         with open(self.path, "a", encoding="utf-8") as f:
             f.write("".join(json.dumps({**stamp, **r}, ensure_ascii=False) + "\n" for r in records))
         for r in records:
-            self.out("shadow PR %s %s klasa %s %s: %s (%s)" % (
-                "-" if r["pr"] is None else "#%d" % r["pr"], (r["sha"] or "-")[:7],
-                r.get("klasa") or "-", r["stage"] or "-", r["action"], r["reason"]))
+            self.out("%s PR %s %s klasa %s %s: %s%s (%s)" % (
+                r.get("mode") or "shadow", "-" if r["pr"] is None else "#%d" % r["pr"],
+                (r["sha"] or "-")[:7], r.get("klasa") or "-", r["stage"] or "-", r["action"],
+                " executed %s" % r.get("outcome") if r.get("executed") else "", r["reason"]))
 
 
 def make_effector(env, path, **kw):
     if not shadow_mode(env):
-        raise NotImplementedError("SHADOW_MODE=0: merge-guard has no write mode yet (steps K2-K7)")
+        raise NotImplementedError("SHADOW_MODE=0: no mode makes every class live; K3 takes "
+                                  "MERGE_GUARD_LIVE_CLASSES=C")
     return ShadowEffector(path, **kw)
