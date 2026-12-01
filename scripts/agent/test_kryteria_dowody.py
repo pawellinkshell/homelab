@@ -416,6 +416,58 @@ class EvidenceA3(unittest.TestCase):
         self.assertEqual(kd.findings(ISSUE, [body]), [])
 
 
+class EvidenceLine(unittest.TestCase):
+    def test_evidence_line_is_fast_and_takes_notes(self):
+        # HOM-784 A1: leading blanks took cubic time; a note after the bold mark or with inner brackets is evidence.
+        for text in (" " * 1600 + "x", "**A1" + "*" * 4000 + "x", "A1 " + "(" * 4000, "A1 (" + "(a)" * 2000):
+            start = time.monotonic()
+            kd.evidenced(["## Weryfikacja\n" + text])
+            self.assertLess(time.monotonic() - start, 1, text[:8])
+        for text in ("**A1** (notatka), SHA 789c29f", "**A1 (f() ok)**, SHA 789c29f", "- **A1** (f() ok): `t.py`",
+                     "  * **A1 (a)**: `t.py`", "A1 (f( ok): `t.py`", "1. A1: `t.py`", "**A1:** `t.py`"):
+            self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), {1}, text)
+        for text in ("A1 789c29f", "**A1** (789c29f)", "xA1: `t.py`"):
+            self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), set(), text)
+
+    def test_evidence_follows_the_whole_note(self):
+        # Review B of 7917be3 B3: a SHA inside a nested note is no evidence.
+        for text in ("**A1** (outer(inner()) 789c29f)", "**A1 (outer(inner()) 789c29f)**", "A1 (outer(inner()) 789c29f)",
+                     "A1 (a(b(c(d))) 789c29f)", "A1 (((f()) 789c29f", "A1 ((a) - 789c29f)"):
+            self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), set(), text)
+        for text in ("**A1** (outer(inner(x))), SHA 789c29f", "A1 (a(b(c(d)))): `t.py`", "A1) `t.py`"):
+            self.assertEqual(kd.evidenced(["## Weryfikacja\n" + text]), {1}, text)
+        for text in ("A1 " + "(" * 20000 + ")" * 20000, "A1 (" + "(" * 20000, "A1 (a" + ")" * 20000):
+            start = time.monotonic()
+            kd.evidenced(["## Weryfikacja\n" + text])
+            self.assertLess(time.monotonic() - start, 1, text[:8])
+
+
+class DecidedRules(unittest.TestCase):
+    # HOM-784 A2: decisions on points 4-5 and the owner's comment.
+    X, Y = ".ai/okf/pr-review.md", ".ai/okf/orca.md"
+
+    def deploy(self, body, *files):
+        return len(kd.deploy_findings([body], files or ["deploy/homepage/a.yaml"], KLASY))
+
+    def test_only_tests_changed_need_no_deploy(self):
+        self.assertEqual(self.deploy("x", "deploy/homepage/hoststats/test_a.py", "deploy/smoke/test_b.py"), 0)
+        self.assertEqual(self.deploy("x", "deploy/homepage/test_a.py", "deploy/homepage/a.py"), 1)
+        # Review B of 6e480aa B3: a runtime file called `test_*` is no test.
+        self.assertEqual(self.deploy("x", "deploy/homepage/test_config.yaml"), 1)
+
+    CARD = "---\ntype: t\ndocs: [a]\n---\n# X\n"
+
+    def keys(self, delta, removed, added, start):
+        return kd.findings("", ["## Delta karty\n- `pr-review`: " + delta], [self.X], cards={self.X: self.CARD},
+                           diff=diff_of(self.X, removed, added, start))
+
+    def test_new_key_under_dodane(self):
+        self.assertEqual(self.keys("Dodane: `owner` x", [], ["owner: x"], 3), [])
+        self.assertEqual(self.keys("Zmienione: `owner` x", [], ["owner: x"], 3), [])
+        self.assertEqual(len(self.keys("Dodane: inne", [], ["owner: x"], 3)), 1)
+        self.assertEqual(len(self.keys("Dodane: `docs` b", ["docs: [a]"], ["docs: [b]"], 3)), 1)
+
+
 class IndependentCheck(unittest.TestCase):
     # HOM-749: findings of the independent check of 31e1ac3b, each reproduced first.
     X, Y = ".ai/okf/pr-review.md", ".ai/okf/orca.md"
