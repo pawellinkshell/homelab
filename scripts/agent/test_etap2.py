@@ -87,9 +87,9 @@ class ReuseTest(unittest.TestCase):
         def spawn(number, sha, przebieg=""):
             self.spawned.append((number, sha))
             if res:
-                et.write_result(res)
+                et.publish(dict(res, przebieg=przebieg))
             if err:
-                Path(et.path_of(sha, "err")).write_text(err)
+                et.publish_error(sha, przebieg, err)
 
             class P:
                 pid = 1
@@ -173,7 +173,7 @@ class RecomputeTest(unittest.TestCase):
                     self.looks -= 1
                     if self.looks > 0:
                         return None
-                    et.write_result(dict(res, przebieg=przebieg))
+                    et.publish(dict(res, przebieg=przebieg))
                     return 0
             return Worker()
         et.spawn = spawn
@@ -190,7 +190,7 @@ class RecomputeTest(unittest.TestCase):
 
     def test_failed_recompute_gives_no_result_not_the_saved_one(self):
         def spawn(number, sha, przebieg=""):
-            Path(et.path_of(sha, "err")).write_text("2026-12-01 git fetch failed")
+            et.publish_error(sha, przebieg, "2026-12-01 git fetch failed")
 
             class Worker:
                 pid = 1
@@ -258,9 +258,9 @@ class RecomputeTest(unittest.TestCase):
                     if self.looks < 3:
                         return None
                     if res:
-                        et.write_result(dict(res, przebieg=przebieg))
+                        et.publish(dict(res, przebieg=przebieg))
                     if err:
-                        Path(et.path_of(sha, "err")).write_text(err)
+                        et.publish_error(sha, przebieg, err)
                     os.unlink(et.path_of(sha, "lock"))
                     running.clear()
                     return 0
@@ -323,31 +323,42 @@ class RecomputeTest(unittest.TestCase):
         res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=10)
         self.assertTrue(res["ok"], res["findings"])
 
-    def test_a_caller_whose_result_was_removed_waits_for_the_newer_worker(self):
-        """Its own worker ended, a recompute already removed the result and started another."""
+    def test_a_caller_that_joined_a_run_follows_the_recompute_that_replaces_it(self):
+        """No own run: the shared result went and a newer worker runs → its result answers."""
         os.unlink(et.path_of(SHA))
         self.addCleanup(setattr, et, "alive", et.alive)
+        lock = Path(et.path_of(SHA, "lock"))
+        lock.write_text("4242")
         looks = [0]
 
-        def newer_alive(pid):
+        def newer(pid):
             looks[0] += 1
             if looks[0] < 3:
                 return True
             et.write_result(result(run_checks={"ok": True, "exit": 0, "tail": "newer"}))
-            os.unlink(et.path_of(SHA, "lock"))
+            lock.unlink()
             return False
 
-        def spawn(number, sha, przebieg=""):
-            class Mine:
-                pid = 1
-
-                def poll(self):
-                    et.alive = newer_alive
-                    Path(et.path_of(sha, "lock")).write_text("4243")
-                    return 0
-            return Mine()
-        et.spawn = spawn
+        def first(pid):  # the joined worker is gone, a recompute holds the lock now
+            et.alive = newer
+            lock.write_text("4243")
+            return False
+        looked = []
+        et.alive = lambda pid: True if not looked and not looked.append(1) else first(pid)
+        self.slow_spawn(result())
         self.assertEqual(et.wynik(7, SHA, PLAN, STACK, wait=10)["run_checks"]["tail"], "newer")
+        self.assertEqual(self.spawned, [])
+
+    def test_private_files_go_with_their_reader_or_after_the_wait(self):
+        old, fresh = "a" * 32, "b" * 32
+        for run in (old, fresh):
+            et.publish(result(przebieg=run))
+        past = os.path.getmtime(et.path_of(SHA)) - et.WAIT - 60
+        os.utime(et.path_of(SHA, old + ".json"), (past, past))
+        self.slow_spawn(result())
+        et.wynik(7, SHA, PLAN, STACK, nowy=True)
+        left = sorted(n[len(SHA) + 1:] for n in os.listdir(self.dir) if n.startswith(SHA))
+        self.assertEqual([n for n in left if n != "guard"], [fresh + ".json", "json"])
 
     def test_spawn_hands_the_run_id_to_the_worker_and_it_saves_it(self):
         seen = {}
@@ -369,6 +380,7 @@ class RecomputeTest(unittest.TestCase):
             self.assertEqual(et.licz(7, SHA), 0)
             self.assertNotIn("ETAP2_PRZEBIEG", os.environ)  # the checks do not inherit it
         self.assertEqual(et.read_result(SHA)["przebieg"], "abc")
+        self.assertEqual(et.read_result(SHA, "abc.json"), et.read_result(SHA))
 
     def test_without_the_flag_the_saved_result_still_answers(self):
         self.slow_spawn(result())

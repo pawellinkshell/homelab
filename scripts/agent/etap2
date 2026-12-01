@@ -22,11 +22,16 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
 again from the PR body when the body changed since the result (`body_sha256`): fixing the body
 with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host): it
-lets a worker that already runs end, removes the saved result and `.err`, and answers only with
-the result its own run saves (`przebieg` names the run). When that run fails or is still going at
-the timeout there is no result (exit 2 or 4), never the old one. Every save, removal and worker
-start of a SHA happens under the lock `<sha>.guard`, and a re-read plan goes only into the result
-saved at that moment, so a caller holding an older copy cannot bring it back (HOM-814).
+lets a worker that already runs end, removes the saved result and `.err`, and starts its own run.
+When that run fails or is still going at the timeout there is no result (exit 2 or 4), never the
+old one.
+
+Calls share `<sha>.json`, so none of them depends on it for its own run (HOM-814): a run
+(`przebieg`) saves a private copy `<sha>.<przebieg>.json` (or `.err`) before the shared one, and
+the call that started it reads and removes only that copy; a later `--nowy` cannot take it away.
+A call that joined another call's run reads the shared file. Every save, removal and worker start
+of a SHA happens under the lock `<sha>.guard`, and a re-read plan goes only into the result saved
+at that moment, so a caller holding an older copy cannot bring it back.
 
 The work runs in a detached worker (`--licz`), so a caller killed by its timeout (the PR timer
 gives `pr-review` 420 s, `run_checks` can take longer) leaves it running; the next call waits for
@@ -172,21 +177,37 @@ def guard(sha):
         yield
 
 
-def read_result(sha):
+def read_result(sha, ext="json"):
     try:
-        with open(path_of(sha), encoding="utf-8") as f:
+        with open(path_of(sha, ext), encoding="utf-8") as f:
             res = json.load(f)
         return res if res.get("sha") == sha else None
     except (OSError, ValueError):
         return None
 
 
-def write_result(res):
+def write_result(res, ext="json"):
     os.makedirs(DIR, exist_ok=True)
-    tmp = path_of(res["sha"], "json.tmp")
+    tmp = path_of(res["sha"], ext + ".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path_of(res["sha"]))
+    os.replace(tmp, path_of(res["sha"], ext))
+
+
+def publish(res):
+    """Save what a run computed: first the private copy `<sha>.<przebieg>.json`, which only the
+    call that started the run reads and removes, then the shared `<sha>.json`. Under guard."""
+    if res.get("przebieg"):
+        write_result(res, res["przebieg"] + ".json")
+    write_result(res)
+
+
+def publish_error(sha, przebieg, line):
+    """A failed run: `.err` in the same two places as publish. Under guard."""
+    os.makedirs(DIR, exist_ok=True)
+    for ext in ([przebieg + ".err"] if przebieg else []) + ["err"]:
+        with open(path_of(sha, ext), "w", encoding="utf-8") as f:
+            f.write(line)
 
 
 def load(name, path):
@@ -296,12 +317,12 @@ def licz(number, sha):
                "model_prompt": model_prompt(sha, files),
                "plan_wdrozenia": plan(pr.get("body"), files, cls)}
         with guard(sha):
-            write_result(podsumuj(res))
+            publish(podsumuj(res))
         return 0
     except Exception as e:  # noqa: BLE001 - no result; the review runs its own checks
-        os.makedirs(DIR, exist_ok=True)
-        with open(path_of(sha, "err"), "w", encoding="utf-8") as f:
-            f.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), e))
+        with guard(sha):
+            publish_error(sha, przebieg,
+                          "%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), e))
         return 2
     finally:
         try:
@@ -350,38 +371,46 @@ class Brak(Exception):
         self.timeout = timeout
 
 
+def remove(path):
+    """Only a missing file is fine: a result that cannot be removed must not be served again."""
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
 def forget(sha):
-    """Remove the saved result and error of a head. Only a missing file is fine: a result that
-    cannot be removed must not be served as the new one."""
+    """Remove the shared result and error of a head, never the private files of a run; those
+    older than WAIT have no reader left (their caller timed out or was killed) and go too."""
     for ext in ("json", "err"):
+        remove(path_of(sha, ext))
+    private = re.compile(r"%s\.[0-9a-f]{32}\.(json|err)$" % sha)
+    for name in os.listdir(DIR) if os.path.isdir(DIR) else []:
+        path = os.path.join(DIR, name)
         try:
-            os.unlink(path_of(sha, ext))
-        except FileNotFoundError:
+            if private.match(name) and os.path.getmtime(path) < time.time() - WAIT:
+                remove(path)
+        except FileNotFoundError:  # its caller removed it just now
             pass
 
 
-def saved(sha, przebieg=None):
-    """The saved result of a head; with `przebieg` only the one that run saved."""
-    res = read_result(sha)
-    return res if res is not None and przebieg in (None, res.get("przebieg")) else None
-
-
 def await_result(sha, p, przebieg, deadline, wait):
-    """Wait for the result of worker `p` (None: a worker another caller started). Raises Brak."""
+    """With `p`, the worker this call started: the result of that run, from its private files,
+    which no other call removes. Without `p`: the shared result of another call's worker."""
+    mine = przebieg + "." if p else ""
     while True:
-        res = saved(sha, przebieg)
+        res = read_result(sha, mine + "json")
         if res is not None:
             return res
         if p.poll() is not None if p else not worker_pid(sha):
             with guard(sha):  # saved just now, or a recompute is handing over to its worker
-                res = saved(sha, przebieg)
+                res = read_result(sha, mine + "json")
                 if res is not None:
                     return res
-                if przebieg is None and worker_pid(sha):  # any run answers: wait for it
-                    p = None
+                if not p and worker_pid(sha):
                     continue
             try:
-                with open(path_of(sha, "err"), encoding="utf-8") as f:
+                with open(path_of(sha, mine + "err"), encoding="utf-8") as f:
                     why = "worker error: %s" % f.read().strip()[-300:]
             except OSError:
                 why = "worker ended without a result"
@@ -392,7 +421,17 @@ def await_result(sha, p, przebieg, deadline, wait):
         time.sleep(POLL)
 
 
-def current(number, sha, deadline, wait):
+def follow(sha, p, przebieg, deadline, wait):
+    """await_result, then remove the private files of the run this call started."""
+    try:
+        return await_result(sha, p, przebieg, deadline, wait)
+    finally:
+        if p:
+            for ext in ("json", "err"):
+                remove(path_of(sha, "%s.%s" % (przebieg, ext)))
+
+
+def current(number, sha, przebieg, deadline, wait):
     """The saved result of a head, else the one of the running worker or of a new one."""
     res = read_result(sha)
     if res is not None:
@@ -401,8 +440,8 @@ def current(number, sha, deadline, wait):
         res = read_result(sha)
         if res is not None:
             return res
-        p = None if worker_pid(sha) else spawn(number, sha, uuid.uuid4().hex)
-    return await_result(sha, p, None, deadline, wait)
+        p = None if worker_pid(sha) else spawn(number, sha, przebieg)
+    return follow(sha, p, przebieg, deadline, wait)
 
 
 def recompute(number, sha, przebieg, deadline, wait):
@@ -418,7 +457,7 @@ def recompute(number, sha, przebieg, deadline, wait):
             raise Brak("an older worker still runs after %d s (worker pid %s)"
                        % (wait, worker_pid(sha)), True)
         time.sleep(POLL)
-    return await_result(sha, p, przebieg, deadline, wait)
+    return follow(sha, p, przebieg, deadline, wait)
 
 
 def with_plan(res, deploy_plan, body):
@@ -435,21 +474,21 @@ def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
         raise Brak("bad head SHA %r" % sha)
     wait = WAIT if wait is None else wait
     deadline = time.time() + wait
-    przebieg = uuid.uuid4().hex if nowy else None
+    przebieg = uuid.uuid4().hex  # names the run this call may start
     while True:
-        res = recompute(number, sha, przebieg, deadline, wait) if nowy \
-            else current(number, sha, deadline, wait)
+        res = (recompute if nowy else current)(number, sha, przebieg, deadline, wait)
         if body is None or files is None or res.get("body_sha256") == body_hash(body):
             return res
+        own = res.get("przebieg") == przebieg
         deploy_plan = plan(body, files, res.get("klasa"))
         with guard(sha):  # into the result saved now: a copy read earlier may have been removed
-            now = saved(sha, przebieg)
-            if now is not None:
+            now = read_result(sha)
+            if now is not None and (not own or now.get("przebieg") == przebieg):
                 write_result(with_plan(now, deploy_plan, body))
                 return now
-        if nowy:  # a later recompute removed it: this call keeps its own verdict, unsaved
+        if own:  # another run replaced it meanwhile: this call keeps its own verdict, unsaved
             return with_plan(res, deploy_plan, body)
-        # removed by a recompute meanwhile: go on with the current one
+        # a saved result removed by a recompute meanwhile: go on with the current one
 
 
 def main(argv=None):
