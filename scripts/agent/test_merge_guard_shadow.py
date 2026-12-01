@@ -206,7 +206,7 @@ class ShadowWritesNothing(Sandbox):
                                {"number": 5, "sha": OLD, "draft": True, "user": "someone"}]})
         self.assertEqual(self.run_once(gh)[0], 0)
         self.assertEqual(len(gh.calls), 1)
-        self.assertEqual([r["action"] for r in self.lines()], ["SKIP", "SKIP"])
+        self.assertEqual([r["action"] for r in self.lines()], ["SKIP", "HOLD_GATE"])
 
     def test_bad_interval_and_no_gh(self):
         gh = FakeGh({})
@@ -425,7 +425,8 @@ class Unit(unittest.TestCase):
         for want in ("Environment=SHADOW_MODE=1", "ExecStart=/usr/bin/python3 -m merge_guard",
                      "User=claude", "NoNewPrivileges=yes", "Restart=always",
                      "RestartPreventExitStatus=2", "StateDirectory=merge-guard",
-                     "Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl"):
+                     "Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl",
+                     "EnvironmentFile=-/etc/default/merge-guard"):
             self.assertIn(want, lines)
         self.assertEqual([x for x in lines if "SHADOW_MODE=0" in x and not x.startswith("#")], [])
 

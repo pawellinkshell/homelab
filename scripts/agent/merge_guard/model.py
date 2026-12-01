@@ -51,7 +51,8 @@ class Action(str, Enum):
     DEPLOY = "DEPLOY"                    # trigger homelab-renowacja (class B, after the merge)
     HOLD_LIMIT = "HOLD_LIMIT"            # the stages wait for a usage limit, nothing else to do
     DONE = "DONE"
-    SKIP = "SKIP"                        # not for merge-guard (Renovate, draft)
+    SKIP = "SKIP"                        # not for merge-guard (Renovate)
+    HOLD_GATE = "HOLD_GATE"              # an entry gate holds the PR on `wejscie` (K2)
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,16 @@ class Result:
     detail: str = ""
 
 
+MERGED, OPEN, CLOSED, UNREAD = "merged", "open", "closed", "unread"
+
+
+@dataclass(frozen=True)
+class Dependency:
+    """One `Depends-On: #N` of a PR body and what the PR it names is."""
+    pr: int
+    state: str = UNREAD                  # MERGED, OPEN, CLOSED (without a merge) or UNREAD
+
+
 @dataclass(frozen=True)
 class Facts:
     """Everything known about one PR. Only the facts of `sha` (the head) decide the stages;
@@ -80,6 +91,11 @@ class Facts:
     closed: bool = False
     draft: bool = False
     renovate: bool = False
+    labels: tuple = ()                   # label names of the PR (K2: wip, hold, guard:override)
+    depends_on: tuple = ()               # Dependency of every `Depends-On: #N` of the PR body
+    url: str = ""                        # html_url of the PR (details link of the check)
+    checklist_id: int = 0                # the existing merge-guard checklist comment, 0 = none
+    checklist_body: str = ""             # its body: an equal new body is not written again
     extra_rounds: int = 0                # rounds the owner allowed beyond the limit
 
 
@@ -111,3 +127,7 @@ class Decision:
     rounds: int = 0                      # fix rounds burned so far, this one included
     until: Optional[float] = None        # HOLD_LIMIT only
     statuses: tuple = ()                 # ((Stage, Status), ...) of the head
+    gates: tuple = ()                    # entry gates that hold the PR: "draft", "wip", "hold",
+                                         # "depends-on:#N"
+    override: tuple = ()                 # gates a `guard:override` label let through (audit trail)
+    exhausted: bool = False              # the fix rounds are used up (a failure, not an owner ask)

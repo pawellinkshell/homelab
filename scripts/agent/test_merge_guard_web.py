@@ -375,6 +375,25 @@ class Dispatcher(Base):
             effector.snapshot([shadow.pr_row("t", facts, decision)])
         self.assertEqual(self.panel().status()["prs"][0]["statuses"]["ci"], "PASS")
 
+    def test_the_entry_gates_reach_the_status_and_the_page(self):
+        """HOM-818: gates, the override and the report flag are in /api/status; the page shows them."""
+        facts = Facts(4, HEAD, (), labels=("hold", "guard:override"), draft=False)
+        held = Facts(5, HEAD, (), draft=True)
+        effector = shadow.ShadowEffector(self.log, out=lambda line: None, clock=lambda: NOW)
+        from merge_guard import engine
+        rows = [shadow.pr_row("t", f, engine.decide(f, NOW)) for f in (facts, held)]
+        effector.snapshot(rows, reporting=True)
+        data = self.panel().status()
+        by_pr = {r["pr"]: r for r in data["prs"]}
+        self.assertEqual((by_pr[4]["override"], by_pr[4]["gates"]), (["hold"], []))
+        self.assertEqual((by_pr[5]["action"], by_pr[5]["gates"], by_pr[5]["draft"]),
+                         ("HOLD_GATE", ["draft"], True))
+        self.assertTrue(data["snapshot"]["github_report"])
+        with open(web.PAGE, encoding="utf-8") as f:
+            page = f.read()
+        for want in ("HOLD_GATE", "Brama: ", "guard:override", "github_report"):
+            self.assertIn(want, page)
+
     def test_the_dispatchers_pause(self):
         hold = {"until": shadow.iso(NOW + 600), "reason": "claude-usage: the limit is used up"}
         account = {"state": "OK", "resets_at": None}

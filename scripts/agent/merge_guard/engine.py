@@ -14,7 +14,8 @@ Results are PASS, FAIL, `nieznane` or LIMIT (`state_from_exit` for a worker's ex
 A usage limit pauses only what spends it (HOM-816): the Claude subscription pauses the new attempts
 of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
 """
-from .model import (CLASSES, REVIEWS, Action, Decision, Facts, Hold, Result, Stage, State, Status)
+from .model import (CLASSES, MERGED, REVIEWS, Action, Decision, Facts, Hold, Result, Stage, State,
+                    Status)
 
 MAX_ROUNDS = 5                # owner 2026-11-13 (CLAUDE.md): after the fifth FAIL ask the owner
 LIMIT_WINDOW = 5 * 3600       # s: a limit with no known reset time ends at the latest after this
@@ -22,6 +23,10 @@ FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage r
 
 # The stages that spend the tokens of the active Claude subscription: they share one pause.
 CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
+
+# Entry gates (K2). Labels that hold a PR by hand, and the label that lets a hold through.
+HOLD_LABELS = ("wip", "hold")
+OVERRIDE_LABEL = "guard:override"
 
 EXIT_STATES = {0: State.PASS, 1: State.FAIL, 7: State.LIMIT}
 
@@ -149,6 +154,35 @@ def steps(facts):
     return out + [(Stage.MERGE,)]
 
 
+# ---------- entry gates (K2) ----------
+
+def entry_gates(facts):
+    """(gate, reason) of everything that holds the PR on `wejscie`, in a fixed order. A draft is
+    first: `guard:override` never lets it through (GitHub does not merge a draft either)."""
+    gates = []
+    if facts.draft:
+        gates.append(("draft", "szkic (Draft): oznacz jako gotowy do recenzji"))
+    for label in HOLD_LABELS:
+        if label in facts.labels:
+            gates.append((label, "etykieta `%s`: zdejmij ją, gdy PR jest gotowy" % label))
+    for dep in sorted(facts.depends_on, key=lambda d: d.pr):
+        if dep.state == MERGED:
+            continue
+        why = {"open": "czeka na scalenie #%d", "closed": "#%d zamknięty bez scalenia",
+               }.get(dep.state, "zależność #%d nieczytelna")
+        gates.append(("depends-on:#%d" % dep.pr, why % dep.pr))
+    return gates
+
+
+def gate_outcome(facts):
+    """(blocking gates, overridden gates). `guard:override` passes `wip`, `hold` and `Depends-On`
+    only, never a draft."""
+    gates = entry_gates(facts)
+    if OVERRIDE_LABEL in facts.labels:
+        return ([g for g in gates if g[0] == "draft"], [g for g in gates if g[0] != "draft"])
+    return gates, []
+
+
 # ---------- the decision ----------
 
 def _limits_in_a_row(history):
@@ -254,16 +288,20 @@ def _flow(facts, holds):
     rounds = len(failed_shas(facts))
     shown = tuple((s, stage_status(facts, s)) for step in steps(facts) for s in step)
 
+    blocking, passed = ([], []) if facts.merged else gate_outcome(facts)
+    override = tuple(g for g, _ in passed)
+
     def decision(action, stages=(), reason="", **kw):
         return Decision(facts.pr, facts.sha, action, tuple(stages), reason, klasa,
-                        rounds=rounds, statuses=shown, **kw)
+                        rounds=rounds, statuses=shown, override=override, **kw)
 
     if facts.renovate:
         return decision(Action.SKIP, reason="Renovate PR: renovate and homelab-renowacja handle it")
     if facts.closed and not facts.merged:
         return decision(Action.DONE, reason="closed without a merge")
-    if facts.draft and not facts.merged:
-        return decision(Action.SKIP, reason="draft")
+    if blocking:
+        return decision(Action.HOLD_GATE, (Stage.INTAKE,), "; ".join(r for _, r in blocking),
+                        gates=tuple(g for g, _ in blocking))
 
     for step in steps(facts):
         asked = [(stage,) + _ask(facts, stage) for stage in step]
@@ -309,7 +347,7 @@ def _exhausted(facts, decision, stages, budget, burns):
     key = "mg:%d:rounds:%d" % (facts.pr, budget)
     action = Action.WAIT_OWNER if key in facts.done else Action.ESCALATE
     return decision(action, stages, "%d fix rounds used up: no more without the owner" % budget,
-                    keys=(key,), burns_round=burns and action == Action.ESCALATE)
+                    keys=(key,), burns_round=burns and action == Action.ESCALATE, exhausted=True)
 
 
 def decide(facts: Facts, now: float, signal=None, holds=None) -> Decision:
@@ -328,5 +366,5 @@ def decide_queue(all_facts, now, signal=None):
 
 
 __all__ = ["MAX_ROUNDS", "LIMIT_WINDOW", "FREE_RESUMES", "CLAUDE_STAGES", "TRANSITIONS", "Result",
-           "decide", "decide_queue", "failed_shas", "limit_hold", "limit_holds", "reviews_of",
+           "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "reviews_of",
            "stage_status", "state_from_exit", "steps", "unknown_streak"]

@@ -31,12 +31,12 @@ import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __main__ as dispatcher
+from . import account as account_files
 from . import shadow, sources
 
 PAGE = os.path.join(sources.HERE, "panel.html")
 USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage")
-ENV_FILE = "/etc/default/merge-guard"
-CONFIG_KEY = "CLAUDE_CONFIG_DIR"
+ENV_FILE, CONFIG_KEY, PLANS = account_files.ENV_FILE, account_files.CONFIG_KEY, account_files.PLANS
 DEFAULT_PORT = 8090
 USAGE_TTL, MIN_USAGE_TTL = 60, 10
 DEFAULT_INTERVAL = 300           # s, of the dispatcher, for a snapshot that does not name it
@@ -44,40 +44,15 @@ DECISIONS = 50
 TAIL = 256 * 1024                # bytes of the log read per request: some hundreds of lines
 WATCH = 60                       # s between looks for new code
 WINDOWS = (("5h", "five_hour"), ("7d", "seven_day"))
-PLANS = {"pro": "Pro", "max": "Max"}
 RECORD_KEYS = ("ts", "mode", "pr", "sha", "stage", "action", "klasa", "reason", "rounds",
-               "burns_round", "until", "prs", "statuses", "note")
+               "burns_round", "until", "prs", "statuses", "note", "override", "gates", "override_gates",
+               "override_reason")
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
-def _json_file(path):
-    """The JSON object of a file, or None when there is no usable one."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError, RecursionError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def _section(data, key):
-    value = (data or {}).get(key)
-    return value if isinstance(value, dict) else {}
-
-
-def env_file_value(path, key):
-    """`key` of a systemd EnvironmentFile (KEY=VALUE lines), or None."""
-    found = None
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                name, sep, value = line.strip().partition("=")
-                if sep and name.strip() == key:
-                    found = value.strip().strip("\"'") or None
-    except OSError:
-        return None
-    return found
+_json_file, _section = account_files.json_file, account_files.section
+env_file_value = account_files.env_file_value
 
 
 # ---------- the active Claude account ----------
@@ -102,20 +77,7 @@ class Account:
         """A fresh copy of claude-usage: its CREDENTIALS is set per account."""
         return sources._load("merge_guard_claude_usage", self.script)
 
-    @staticmethod
-    def plan(credentials, state_file):
-        """Pro, Max or unknown: the subscription type of the login, else (a login file without
-        it) the organisation type in the session metadata (.claude.json). Only these two fields
-        leave this function."""
-        data = _json_file(credentials)
-        if data is None:
-            return "unknown"
-        kind = _section(data, "claudeAiOauth").get("subscriptionType")
-        if not kind:
-            kind = _section(_json_file(state_file), "oauthAccount").get("organizationType")
-            if isinstance(kind, str):
-                kind = kind[len("claude_"):] if kind.startswith("claude_") else kind
-        return PLANS.get(kind.lower(), "unknown") if isinstance(kind, str) else "unknown"
+    plan = staticmethod(account_files.plan_of)
 
     def _ask(self, module):
         """(windows, error) of one usage request. The error names a type or an HTTP code only:
@@ -235,7 +197,7 @@ def read_snapshot(path, now):
     at = sources.epoch(data["ts"]) if data and isinstance(data.get("ts"), str) else 0.0
     if not isinstance(rows, list) or not at:
         return [], None, {"available": False, "updated_at": None, "age_s": None, "stale": True,
-                          "mode": None}
+                          "mode": None, "github_report": False}
     interval = data.get("interval")
     if not isinstance(interval, int) or interval <= 0:
         interval = DEFAULT_INTERVAL
@@ -244,7 +206,8 @@ def read_snapshot(path, now):
     return ([r for r in rows if isinstance(r, dict)], hold if isinstance(hold, dict) else None,
             {"available": True, "updated_at": data["ts"], "age_s": age,
              # two ticks missed, a minute for a slow one
-             "stale": age > 2 * interval + 60, "mode": data.get("mode")})
+             "stale": age > 2 * interval + 60, "mode": data.get("mode"),
+             "github_report": data.get("github_report") is True})
 
 
 def queue_state(hold, account, now):

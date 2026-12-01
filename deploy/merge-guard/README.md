@@ -1,10 +1,11 @@
 # merge-guard: nowy dyspozytor recenzji PR (tryb cienia)
 
 `merge-guard` czyta stan otwartych PR-ów, wylicza dla każdego jedną następną akcję i zapisuje ją
-w dzienniku oraz w migawce `state.json` obok niego. W trybie cienia **niczego nie zmienia**: bez
-komentarzy i etykiet w GitHubie, bez zmian w Linearze, bez uruchamiania agentów, bez scalania.
+w dzienniku oraz w migawce `state.json` obok niego. W trybie cienia **niczego nie zmienia** poza
+jednym wyjątkiem z kroku K2 (HOM-818, [raport w GitHubie](#raport-w-githubie-k2), domyślnie
+wyłączony): bez zmian w Linearze, bez uruchamiania agentów, bez ewaluacji, bez scalania i wdrożeń.
 Obecny `scripts/agent/pr-review` działa bez zmian i to on dalej decyduje o PR-ach. Zadania:
-HOM-811 (szkielet), HOM-816 (reguły K1).
+HOM-811 (szkielet), HOM-816 (reguły K1), HOM-818 (bramy wejściowe i raport K2).
 
 Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostki:
 [`merge-guard.service`](merge-guard.service) i [`merge-guard-ui.service`](merge-guard-ui.service)
@@ -27,7 +28,26 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
 * Klasa A: `automerge`. Klasa B: `automerge`, potem wywołanie workera `homelab-renowacja`
   (wdrożenie, smoke, wycofanie). Klasa C: jedna prośba do właściciela o scalenie.
 * Nowy SHA: wyniki poprzedniego SHA przestają się liczyć. Licznik spalonych rund zostaje.
-* PR-y Renovate i szkice są pomijane.
+* PR-y Renovate są pomijane. Szkice i inne PR-y niegotowe wstrzymują [bramy wejściowe](#bramy-wejściowe-k2).
+
+## Bramy wejściowe (K2)
+
+Bramy wstrzymują PR na etapie `wejscie` (akcja `HOLD_GATE`): żaden dalszy etap nie rusza.
+
+| Brama | Kiedy wstrzymuje | Powód w dzienniku |
+|---|---|---|
+| szkic | PR jest w stanie Draft | `szkic (Draft)` |
+| `wip`, `hold` | PR ma etykietę `wip` albo `hold` | `etykieta hold: zdejmij ją…` |
+| `Depends-On` | w treści PR jest linia `Depends-On: #123` (kilka linii albo kilka numerów w jednej; link `…/pull/123` też działa), a któryś wskazany PR nie jest scalony | `czeka na scalenie #123` |
+
+Wskazany PR zamknięty bez scalenia albo nieczytelny też wstrzymuje (powód to mówi). Linie w
+komentarzach HTML (`<!-- … -->`) są ignorowane.
+
+**Obejście:** etykieta `guard:override` przepuszcza `wip`, `hold` i `Depends-On`. Nie przepuszcza
+szkicu, `FAIL`, limitu rund ani niczego, co wymaga właściciela. Ślad zostaje w
+`decisions.jsonl`: linia z `override: true`, `override_gates`, `override_reason` i `ts`, raz na
+zmianę. Etykieta bez czego obchodzić nie zostawia śladu. Stan bram widać w `/api/status`
+(`gates`, `override` w wierszu PR) i w panelu (kolumna „Następna akcja”; szkice są zwinięte).
 
 ## Cztery stany etapu
 
@@ -40,6 +60,58 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
 
 Nieudanego wdrożenia po scaleniu nie da się oddać do poprawki w tym samym PR, więc `FAIL` etapu
 `wdrozenie` od razu idzie do właściciela.
+
+## Raport w GitHubie (K2)
+
+Włączany jawnie przez `MERGE_GUARD_GITHUB_REPORT=1` (domyślnie `0`; tylko `1` włącza). Wtedy po
+każdym przebiegu `merge-guard` zapisuje w GitHubie dwie rzeczy i nic poza tym:
+
+* **Jeden check `merge-guard`** na (PR, SHA głowy): `in_progress` (testy, recenzje, pauza limitu
+  Claude, brama wejściowa), `success` (wszystkie wymagane bramy zaliczone: gotowy do scalenia),
+  `failure` (`FAIL` albo wyczerpane 5 rund), `action_required` (czeka właściciel: scalenie klasy C,
+  drugie `nieznane` z rzędu). PR Renovate dostaje `success` „nie dotyczy”.
+* **Jeden komentarz-checklista** na PR (ukryty znacznik `<!-- merge-guard:checklist -->`):
+  tabela etapów (Wejście, CI, run_checks, Recenzja Claude, Recenzja Codex albo „nie dotyczy”,
+  Ewaluacja), klasa, krótki SHA, rundy `X/5`, konto Claude (`Pro`/`Max`) i następna akcja. Jest
+  zmieniany (`PATCH`), nigdy dublowany. Szkice i PR-y Renovate dostają sam check.
+
+Idempotencja: `/var/lib/merge-guard/report.json` pamięta, co zapisano dla każdego PR (podpis
+treści, id checku i komentarza), więc przy niezmienionym stanie nie ma żadnego wywołania, także
+po restarcie. Nieudany zapis trafia do dziennika usługi i nie zatrzymuje decyzji; po trzech
+próbach z tą samą treścią cel czeka na zmianę treści.
+
+**Uwaga o tokenie.** Check-runy może tworzyć tylko GitHub App (token osobisty dostaje 403).
+Domyślne `MERGE_GUARD_CHECK_KIND=auto` próbuje check-runa i po pierwszej odmowie przechodzi na
+**status commita** o tej samej nazwie `merge-guard` (`pending` zamiast `action_required`, więc
+wymagany status nie przechodzi, gdy czeka właściciel). Wybór jest zapamiętany w `report.json`.
+Gdy właściciel doda GitHub App, ustaw `MERGE_GUARD_CHECK_KIND=checkrun` i usuń `report.json`.
+Wymagana nazwa w Branch Protection jest ta sama w obu wariantach.
+
+Włączenie (po instalacji usługi, powłoka roota na `pve`):
+
+```bash
+pct exec 103 -- sh -c "printf 'MERGE_GUARD_GITHUB_REPORT=1
+' >> /etc/default/merge-guard"
+pct exec 103 -- systemctl restart merge-guard.service
+pct exec 103 -- journalctl -u merge-guard.service -n 20 --no-pager
+```
+
+W logu: `merge-guard: report: N GitHub writes`. Wyłączenie: usuń linię z pliku i zrestartuj usługę.
+Token `gh` potrzebuje zapisu do Issues (komentarze) oraz do Commit statuses (albo Checks dla
+GitHub App).
+
+### Branch Protection: dopiero po uruchomieniu usługi
+
+Nie dodawaj `merge-guard` do wymaganych checków `main`, dopóki:
+
+1. `merge-guard.service` działa w CT 103 z `MERGE_GUARD_GITHUB_REPORT=1`,
+2. na kilku PR-ach check `merge-guard` pojawia się i przechodzi w `success` (inaczej wymagany
+   check, którego nikt nie publikuje, zablokuje każdy PR),
+3. wiadomo, że PR ze zmianą `model-prompt` stoi na `in_progress`, bo odczyt ewaluacji i wdrożenia
+   jeszcze nie jest podłączony, a stary system (`pr-review`, `automerge`) dalej decyduje o scaleniu.
+
+Dopiero wtedy: GitHub → Settings → Branches → reguła `main` → „Require status checks to pass” →
+dodaj `merge-guard`. Wycofanie: zdejmij go z listy.
 
 ## Pauza LIMIT
 
@@ -135,7 +207,7 @@ pct exec 103 -- journalctl -u merge-guard.service -f
 pct exec 103 -- tail -n 20 /var/lib/merge-guard/decisions.jsonl
 ```
 
-Poprawny start: linia `merge-guard: shadow mode, read only`, a po każdym przebiegu (co 5 min)
+Poprawny start: linia `merge-guard: shadow mode; read only` (z raportem: `…; reports the check and the checklist comment to GitHub`), a po każdym przebiegu (co 5 min)
 `merge-guard: tick: N open PRs, …, 0 not read`. Token `gh` w CT 103 musi mieć odczyt
 Pull requests, Actions i Commit statuses (dzisiejszy token agenta je ma). Linia dziennika JSONL to jedna decyzja dla
 (PR, SHA, etap): `ts`, `pr`, `sha`, `stage`, `action`, `klasa`, `reason`, `keys`,
@@ -189,7 +261,8 @@ CLAUDE_CONFIG_DIR=/home/claude/inny-katalog-konta
 MERGE_GUARD_UI_PORT=8090
 ```
 
-Dyspozytor wstrzymuje etapy Claude według `/var/lib/claude-usage/usage.json`, czyli konta
+Dyspozytor czyta ten sam plik (`EnvironmentFile=-/etc/default/merge-guard`), więc plan w komentarzu
+checklisty (`Pro`/`Max`) jest tym samym kontem co w panelu. Dyspozytor wstrzymuje etapy Claude według `/var/lib/claude-usage/usage.json`, czyli konta
 domyślnego. Gdy panel pokazuje inne konto, linia „Etapy Claude” może opisywać pauzę z konta
 domyślnego.
 
@@ -270,4 +343,5 @@ python3 scripts/agent/test_merge_guard.py
 python3 scripts/agent/test_merge_guard_shadow.py
 python3 scripts/agent/test_merge_guard_web.py
 python3 scripts/agent/test_merge_guard_cleanup.py
+python3 scripts/agent/test_merge_guard_github.py
 ```

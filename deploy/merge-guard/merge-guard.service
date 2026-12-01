@@ -16,6 +16,10 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=SHADOW_MODE=1
 Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl
 Environment=MERGE_GUARD_INTERVAL=300
+# K2: wspólny plik z panelem (konto Claude: CLAUDE_CONFIG_DIR). Włączenie raportów w GitHubie:
+# MERGE_GUARD_GITHUB_REPORT=1 (domyślnie wyłączone), MERGE_GUARD_CHECK_KIND=auto|checkrun|status.
+# Wartości z pliku wygrywają z Environment= powyżej, więc SHADOW_MODE=0 i tak kończy usługę kodem 2.
+EnvironmentFile=-/etc/default/merge-guard
 # Kod i reguły klas z worktree trzymanego na origin/main przez ct103-zadanie.
 Environment=PYTHONPATH=/home/claude/homelab/.claude/worktrees/main-ro/scripts/agent
 WorkingDirectory=/home/claude/homelab/.claude/worktrees/main-ro

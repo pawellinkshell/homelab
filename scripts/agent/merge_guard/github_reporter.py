@@ -1,0 +1,344 @@
+"""The only writes of merge-guard to GitHub (HOM-818, step K2).
+
+For every open PR head: one summary check `merge-guard` and one living checklist comment. Nothing
+else is written: no agent, review, merge or deploy starts from here. Off unless
+`MERGE_GUARD_GITHUB_REPORT=1`.
+
+- Check: a check run through `gh api` (`POST check-runs`, later `PATCH check-runs/<id>`). Only
+  GitHub Apps may write check runs; a personal access token gets 403/404. In the default mode
+  (`MERGE_GUARD_CHECK_KIND=auto`) the first such refusal switches to a commit status with the same
+  name `merge-guard` (stored in the report file, so it is not tried again every tick). `checkrun`
+  and `status` force one kind.
+- Comment: exactly one per PR, found by `<!-- merge-guard:checklist -->` (read by sources.py) or by
+  the id kept in the report file, changed with `PATCH`, never duplicated.
+- Idempotent: the last written signature per PR (SHA and content) lives in `report.json` next to
+  the decision log, so a restart repeats nothing. Nothing time-dependent is rendered, otherwise
+  every tick would differ. A target that failed three times with the same content is left alone
+  until the content changes.
+- A failed write is logged and never stops the decisions. Every command passes `check_write`.
+
+States of the check (PR head): `in_progress` (tests, reviews, hold by a gate or a Claude limit
+pause), `success` (every gate passed: ready to merge / handed to the deploy), `failure` (a FAIL or
+the fix rounds used up), `action_required` (the owner must act; a commit status shows it as
+`pending`, so a required check never passes on it). Renovate PRs get `success` "nie dotyczy", so a
+required check does not stop their automerge.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+
+from . import engine
+from .model import Action, Stage
+from .sources import CHECKLIST_MARKER
+
+NAME = "merge-guard"
+MAX_FAILS = 3
+REPO = "repos/{owner}/{repo}/"
+WRITE_PATHS = (
+    ("POST", re.compile(REPO + r"check-runs")),
+    ("PATCH", re.compile(REPO + r"check-runs/\d+")),
+    ("POST", re.compile(REPO + r"statuses/[0-9a-f]{40}")),
+    ("POST", re.compile(REPO + r"issues/\d+/comments")),
+    ("PATCH", re.compile(REPO + r"issues/comments/\d+")),
+)
+JQ = "{id: .id, html_url: .html_url} | tojson"
+GLYPH = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "w_toku": "⏳ w toku", "brak": "· jeszcze nie",
+         "nieznane_1": "⚠️ nieznane (1)", "nieznane_2": "⚠️ nieznane (2)", "LIMIT": "⏸ limit",
+         "nie_dotyczy": "— nie dotyczy"}
+STAGE_NAMES = (("wejscie", "Wejście"), ("ci", "CI"), ("run_checks", "run_checks"),
+               ("recenzja_claude", "Recenzja Claude"), ("recenzja_codex", "Recenzja Codex"),
+               ("ewaluacja", "Ewaluacja"))
+ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FOR_FIX": "do poprawki",
+             "WAIT_PUSH": "czeka na nowy commit", "ESCALATE": "pytanie do właściciela",
+             "ASK_OWNER_MERGE": "scalenie przez właściciela", "WAIT_OWNER": "czeka na właściciela",
+             "MERGE": "scalenie (automerge)", "DEPLOY": "wdrożenie", "HOLD_LIMIT": "pauza limitu",
+             "HOLD_GATE": "wstrzymany na wejściu", "DONE": "koniec", "SKIP": "pominięty",
+             "NO_DECISION": "brak decyzji"}
+STATUS_STATE = {"in_progress": "pending", "success": "success", "failure": "failure",
+                "action_required": "pending"}
+
+
+class WriteViolation(Exception):
+    """A command that is not one of the five writes of this module."""
+
+
+class WriteError(Exception):
+    def __init__(self, message, code=None):
+        super().__init__(message)
+        self.code = code
+
+
+def check_write(argv):
+    """The only command shapes the reporter may run: a JSON body from stdin to a fixed path."""
+    ok = (len(argv) == 9 and argv[1:3] == ["api", "--method"] and argv[5:] == ["--input", "-", "--jq", JQ]
+          and any(argv[3] == m and p.fullmatch(argv[4]) for m, p in WRITE_PATHS))
+    if not ok:
+        raise WriteViolation(" ".join(argv))
+    return argv
+
+
+class Writer:
+    def __init__(self, gh, run=subprocess.run, cwd=None):
+        self.gh, self.run, self.cwd = gh, run, cwd
+
+    def call(self, method, path, payload):
+        """The `{id, html_url}` of the answer."""
+        argv = check_write([self.gh, "api", "--method", method, REPO + path, "--input", "-",
+                            "--jq", JQ])
+        try:
+            r = self.run(argv, cwd=self.cwd, input=json.dumps(payload), capture_output=True,
+                         text=True, encoding="utf-8", timeout=120)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise WriteError("gh api %s %s: %s" % (method, path, e))
+        if r.returncode:
+            found = re.search(r"HTTP (\d{3})", r.stderr or "")
+            raise WriteError("gh api %s %s: exit %d %s" % (method, path, r.returncode,
+                             (r.stderr or "").strip()[-200:]), int(found.group(1)) if found else None)
+        try:
+            data = json.loads(r.stdout.strip().splitlines()[-1])
+            return data if isinstance(data, dict) else {}
+        except (ValueError, IndexError):
+            return {}
+
+
+# ---------- pure: what is said about a PR head ----------
+
+class Outcome:
+    def __init__(self, status, conclusion, title, summary):
+        self.status, self.conclusion, self.title, self.summary = status, conclusion, title, summary
+
+    def signature(self):
+        raw = json.dumps([self.status, self.conclusion, self.title, self.summary])
+        return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+
+
+def _rounds(row):
+    return "%s/%s" % (row.get("rounds") if row.get("rounds") is not None else 0,
+                      row.get("max_rounds") or engine.MAX_ROUNDS)
+
+
+def _next(row):
+    text = ACTION_PL.get(row["action"], row["action"])
+    if row.get("stages"):
+        text += " (%s)" % ", ".join(row["stages"])
+    if row.get("until"):
+        text += " do %s" % row["until"].replace("T", " ").replace("Z", " UTC")
+    return text
+
+
+def stage_rows(row):
+    """[(label, text)] of the shown stages. `wejscie` says what the entry gates did."""
+    statuses = row.get("statuses") or {}
+    out = []
+    for key, label in STAGE_NAMES:
+        text = GLYPH.get(statuses.get(key), "· jeszcze nie")
+        if key == "wejscie":
+            if row.get("gates"):
+                text = "⏸ wstrzymany: " + ", ".join(row["gates"])
+            elif row.get("override"):
+                text = "⚠️ obejście `guard:override`: " + ", ".join(row["override"])
+        out.append((label, text))
+    return out
+
+
+def outcome(facts, decision, row):
+    """The state of the check for a PR head, or None when nothing is to be said (merged, closed)."""
+    action = decision.action
+    if facts.renovate:
+        return Outcome("completed", "success", "nie dotyczy: PR Renovate",
+                       "PR Renovate jest poza merge-guard (scala go Renovate).")
+    if action == Action.DONE:
+        return None
+    reason = row.get("reason") or ""
+    if action == Action.HOLD_GATE:
+        status, conclusion, title = "in_progress", None, "Wstrzymany: " + reason
+    elif decision.exhausted:
+        status, conclusion = "completed", "failure"
+        title = "Limit rund wyczerpany (%s): decyzja właściciela" % _rounds(row)
+    elif action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
+        status, conclusion, title = "completed", "failure", "FAIL: PR wraca do poprawki"
+    elif action in (Action.ESCALATE, Action.WAIT_OWNER, Action.ASK_OWNER_MERGE):
+        status, conclusion = "completed", "action_required"
+        title = "Czeka na właściciela: " + ACTION_PL[action.value]
+    elif action in (Action.MERGE, Action.DEPLOY) or (
+            action == Action.WAIT and decision.stages == (Stage.MERGE,)):
+        status, conclusion, title = "completed", "success", "Wszystkie bramy zaliczone"
+    else:
+        status, conclusion, title = "in_progress", None, "W toku: " + _next(row)
+    lines = ["%s: %s" % kv for kv in stage_rows(row)]
+    lines += ["Klasa: %s, rundy: %s" % (row.get("klasa") or "?", _rounds(row)),
+              "Następna akcja: " + _next(row)]
+    if row.get("override"):
+        lines.append("Obejście `guard:override`: " + ", ".join(row["override"]))
+    return Outcome(status, conclusion, title[:250], "\n".join("- " + x for x in lines))
+
+
+def checklist_body(row, plan, out):
+    """The comment: the same text for the same facts, so an unchanged state is never written."""
+    table = "\n".join("| %s | %s |" % kv for kv in stage_rows(row))
+    return "\n".join([
+        CHECKLIST_MARKER,
+        "**merge-guard** · klasa **%s** · `%s` · rundy **%s** · konto Claude: **%s**"
+        % (row.get("klasa") or "?", (row.get("sha") or "")[:7], _rounds(row), plan),
+        "",
+        "| Etap | Stan |", "|---|---|", table, "",
+        "**Check `merge-guard`:** %s" % out.title,
+        "**Następna akcja:** %s" % _next(row),
+        "",
+        "<sub>Etap „Recenzja Codex” dotyczy tylko klasy B. Stary system (`pr-review`, `automerge`) "
+        "nadal decyduje o scaleniu.</sub>", ""])
+
+
+# ---------- the reporter ----------
+
+class Reporter:
+    """Writes the check and the comment of every PR head whose content changed."""
+
+    def __init__(self, writer, path, plan=lambda: "unknown", kind="auto", out=print):
+        self.writer, self.path, self.plan, self.kind, self.out = writer, path, plan, kind, out
+        self.state = self._load()
+
+    def _load(self):
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get("checks"), dict) \
+                    and isinstance(data.get("comments"), dict):
+                return data
+        except (OSError, ValueError):
+            pass
+        return {"kind": None, "checks": {}, "comments": {}}
+
+    def _save(self):
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        with open(self.path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(self.state, f, sort_keys=True)
+        os.replace(self.path + ".tmp", self.path)
+
+    def tick(self, items, open_prs=None):
+        """items: [(facts, decision, row)] of the PRs read. Returns the number of writes made."""
+        writes = 0
+        plan = None
+        for facts, decision, row in items:
+            out = outcome(facts, decision, row)
+            if out is None:
+                continue
+            try:
+                writes += self._check(facts, out)
+                if not (facts.renovate or facts.draft):
+                    plan = plan or self.plan()
+                    writes += self._comment(facts, checklist_body(row, plan, out))
+            except WriteViolation:
+                raise
+            except Exception as e:  # noqa: BLE001 - a failed report never stops the decisions
+                self.out("merge-guard: report PR #%d: %s" % (facts.pr, str(e)[:300]))
+        if open_prs is not None:  # forget what closed
+            keep = {str(n) for n in open_prs}
+            for part in ("checks", "comments"):
+                self.state[part] = {k: v for k, v in self.state[part].items() if k in keep}
+        self._save()
+        return writes
+
+    # -- the check
+    def _check(self, facts, out):
+        key, sig = str(facts.pr), out.signature()
+        mine = self.state["checks"].get(key) or {}
+        if mine.get("sha") != facts.sha:
+            mine = {}  # a new head is a new check
+        if mine.get("sig") == sig or (mine.get("fails", 0) >= MAX_FAILS and mine.get("fail_sig") == sig):
+            return 0
+        try:
+            made = self._write_check(facts, out, mine)
+        except WriteError as e:
+            fails = mine.get("fails", 0) + 1 if mine.get("fail_sig") == sig else 1
+            self.state["checks"][key] = {**mine, "sha": facts.sha, "fails": fails, "fail_sig": sig}
+            self._save()
+            self.out("merge-guard: check PR #%d: %s" % (facts.pr, str(e)[:300]))
+            return 0
+        self.state["checks"][key] = {"sha": facts.sha, "sig": sig, **made}
+        self._save()
+        return 1
+
+    def _write_check(self, facts, out, mine):
+        kind = self.kind if self.kind != "auto" else (self.state.get("kind") or "checkrun")
+        if kind == "checkrun":
+            try:
+                return self._check_run(facts, out, mine)
+            except WriteError as e:
+                if self.kind != "auto" or mine.get("id") or e.code not in (401, 403, 404):
+                    raise
+                self.out("merge-guard: no check runs for this token (HTTP %s): commit status "
+                         "`merge-guard` instead" % e.code)
+                self.state["kind"] = "status"
+        return self._commit_status(facts, out)
+
+    def _check_run(self, facts, out, mine):
+        body = {"status": out.status, "output": {"title": out.title, "summary": out.summary}}
+        if out.conclusion:
+            body["conclusion"] = out.conclusion
+        if facts.url:
+            body["details_url"] = facts.url
+        if mine.get("id") and mine.get("how") == "checkrun":
+            try:
+                self.writer.call("PATCH", "check-runs/%d" % mine["id"], body)
+                return {"id": mine["id"], "how": "checkrun"}
+            except WriteError as e:
+                if e.code not in (404, 422):
+                    raise
+        made = self.writer.call("POST", "check-runs", {"name": NAME, "head_sha": facts.sha, **body})
+        return {"id": made.get("id"), "how": "checkrun"}
+
+    def _commit_status(self, facts, out):
+        body = {"state": STATUS_STATE[out.status if out.status != "completed" else
+                                      out.conclusion], "context": NAME,
+                "description": out.title[:140]}
+        if facts.url:
+            body["target_url"] = facts.url
+        made = self.writer.call("POST", "statuses/%s" % facts.sha, body)
+        return {"id": made.get("id"), "how": "status"}
+
+    # -- the comment
+    def _comment(self, facts, body):
+        key = str(facts.pr)
+        mine = self.state["comments"].get(key) or {}
+        sig = hashlib.sha1(body.encode("utf-8")).hexdigest()
+        if mine.get("fails", 0) >= MAX_FAILS and mine.get("fail_sig") == sig:
+            return 0
+        cid = facts.checklist_id or mine.get("id")
+        if cid:
+            same = facts.checklist_body == body if facts.checklist_id else mine.get("sig") == sig
+            if same:
+                self.state["comments"][key] = {"id": cid, "sig": sig}
+                return 0
+        try:
+            made, how = None, "PATCH"
+            if cid:
+                try:
+                    made = self.writer.call("PATCH", "issues/comments/%d" % cid, {"body": body})
+                except WriteError as e:
+                    if e.code != 404:  # the comment is gone: write it again
+                        raise
+            if made is None:
+                how = "POST"
+                made = self.writer.call("POST", "issues/%d/comments" % facts.pr, {"body": body})
+        except WriteError as e:
+            fails = mine.get("fails", 0) + 1 if mine.get("fail_sig") == sig else 1
+            self.state["comments"][key] = {**mine, "fails": fails, "fail_sig": sig}
+            self._save()
+            self.out("merge-guard: comment PR #%d: %s" % (facts.pr, str(e)[:300]))
+            return 0
+        self.state["comments"][key] = {"id": made.get("id") or cid, "sig": sig}
+        self._save()
+        self.out("merge-guard: comment PR #%d: %s" % (facts.pr, how))
+        return 1
+
+
+def enabled(env):
+    """Only an explicit MERGE_GUARD_GITHUB_REPORT=1 turns the reports on."""
+    return str(env.get("MERGE_GUARD_GITHUB_REPORT", "0")).strip() == "1"
+
+
+def report_path(log):
+    return os.path.join(os.path.dirname(log), "report.json")
