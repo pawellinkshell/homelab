@@ -23,8 +23,10 @@ The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Onl
 again from the PR body when the body changed since the result (`body_sha256`): fixing the body
 with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host): it
 lets a worker that already runs end, removes the saved result and `.err`, and answers only with
-its own run. When that run fails or is still going at the timeout there is no result (exit 2 or
-4), never the old one (HOM-814).
+the result its own run saves (`przebieg` names the run). When that run fails or is still going at
+the timeout there is no result (exit 2 or 4), never the old one. Every save, removal and worker
+start of a SHA happens under the lock `<sha>.guard`, and a re-read plan goes only into the result
+saved at that moment, so a caller holding an older copy cannot bring it back (HOM-814).
 
 The work runs in a detached worker (`--licz`), so a caller killed by its timeout (the PR timer
 gives `pr-review` 420 s, `run_checks` can take longer) leaves it running; the next call waits for
@@ -39,6 +41,7 @@ Exit: 0 pass, 1 fail, 2 usage/GitHub/git error or no result, 4 timeout (worker s
 pr-review imports `wynik(number, sha, body, files)`.
 """
 import argparse
+import contextlib
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -50,6 +53,12 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
+
+try:
+    import fcntl
+except ImportError:  # Windows: only the unit tests run there, in one process
+    fcntl = None
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -150,6 +159,17 @@ def naglowek(res):
 
 def path_of(sha, ext="json"):
     return os.path.join(DIR, "%s.%s" % (sha, ext))
+
+
+@contextlib.contextmanager
+def guard(sha):
+    """Short exclusive lock on the saved state of one head: saving a result, removing it and
+    starting a worker happen inside it, never the checks themselves (HOM-814). Not reentrant."""
+    os.makedirs(DIR, exist_ok=True)
+    with open(path_of(sha, "guard"), "a") as f:
+        if fcntl:
+            fcntl.flock(f, fcntl.LOCK_EX)  # released on close
+        yield
 
 
 def read_result(sha):
@@ -257,7 +277,9 @@ def model_prompt(sha, files):
 
 
 def licz(number, sha):
-    """The worker: every field for one head SHA; writes <sha>.json or <sha>.err."""
+    """The worker: every field for one head SHA; writes <sha>.json or <sha>.err. The result
+    carries `przebieg`, the id its caller started it with."""
+    przebieg = os.environ.pop("ETAP2_PRZEBIEG", "")
     try:
         for args in (("fetch", "-q", "origin", "main"), ("fetch", "-q", "origin", sha)):
             r = git(*args, timeout=180)
@@ -266,14 +288,15 @@ def licz(number, sha):
         pr = pr_view(number)
         files = pr_files(number)
         cls = klasa(files)
-        res = {"sha": sha, "pr": number, "klasa": cls,
+        res = {"sha": sha, "pr": number, "klasa": cls, "przebieg": przebieg,
                "main": git("rev-parse", "origin/main").stdout.strip(),
                "czas": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                "body_sha256": body_hash(pr.get("body")),
                "run_checks": run_checks(sha), "k1_k3": k1_k3(sha, cls),
                "model_prompt": model_prompt(sha, files),
                "plan_wdrozenia": plan(pr.get("body"), files, cls)}
-        write_result(podsumuj(res))
+        with guard(sha):
+            write_result(podsumuj(res))
         return 0
     except Exception as e:  # noqa: BLE001 - no result; the review runs its own checks
         os.makedirs(DIR, exist_ok=True)
@@ -304,7 +327,7 @@ def worker_pid(sha):
     return pid if pid and alive(pid) else None
 
 
-def spawn(number, sha):
+def spawn(number, sha, przebieg):
     os.makedirs(DIR, exist_ok=True)
     for ext in ("err",):
         try:
@@ -313,7 +336,8 @@ def spawn(number, sha):
             pass
     p = subprocess.Popen([sys.executable, os.path.realpath(__file__), "--licz", str(number), sha],
                          cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
+                         stderr=subprocess.DEVNULL, start_new_session=True,
+                         env=dict(os.environ, ETAP2_PRZEBIEG=przebieg))
     with open(path_of(sha, "lock"), "w", encoding="utf-8") as f:
         f.write(str(p.pid))
     return p
@@ -336,6 +360,73 @@ def forget(sha):
             pass
 
 
+def saved(sha, przebieg=None):
+    """The saved result of a head; with `przebieg` only the one that run saved."""
+    res = read_result(sha)
+    return res if res is not None and przebieg in (None, res.get("przebieg")) else None
+
+
+def await_result(sha, p, przebieg, deadline, wait):
+    """Wait for the result of worker `p` (None: a worker another caller started). Raises Brak."""
+    while True:
+        res = saved(sha, przebieg)
+        if res is not None:
+            return res
+        if p.poll() is not None if p else not worker_pid(sha):
+            with guard(sha):  # saved just now, or a recompute is handing over to its worker
+                res = saved(sha, przebieg)
+                if res is not None:
+                    return res
+                if przebieg is None and worker_pid(sha):  # any run answers: wait for it
+                    p = None
+                    continue
+            try:
+                with open(path_of(sha, "err"), encoding="utf-8") as f:
+                    why = "worker error: %s" % f.read().strip()[-300:]
+            except OSError:
+                why = "worker ended without a result"
+            raise Brak(why)
+        if time.time() > deadline:
+            raise Brak("still running after %d s (worker pid %s)"
+                       % (wait, p.pid if p else worker_pid(sha)), True)
+        time.sleep(POLL)
+
+
+def current(number, sha, deadline, wait):
+    """The saved result of a head, else the one of the running worker or of a new one."""
+    res = read_result(sha)
+    if res is not None:
+        return res
+    with guard(sha):
+        res = read_result(sha)
+        if res is not None:
+            return res
+        p = None if worker_pid(sha) else spawn(number, sha, uuid.uuid4().hex)
+    return await_result(sha, p, None, deadline, wait)
+
+
+def recompute(number, sha, przebieg, deadline, wait):
+    """The result of a worker started here: an older worker ends first, then the saved result
+    goes and this run starts, both under the guard, so nobody starts one in between."""
+    while True:
+        with guard(sha):
+            if not worker_pid(sha):
+                forget(sha)
+                p = spawn(number, sha, przebieg)
+                break
+        if time.time() > deadline:
+            raise Brak("an older worker still runs after %d s (worker pid %s)"
+                       % (wait, worker_pid(sha)), True)
+        time.sleep(POLL)
+    return await_result(sha, p, przebieg, deadline, wait)
+
+
+def with_plan(res, deploy_plan, body):
+    res["plan_wdrozenia"] = deploy_plan
+    res["body_sha256"] = body_hash(body)
+    return podsumuj(res)
+
+
 def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
     """The stage-2 result of PR `number` at head `sha`: reused when saved, else computed by a
     detached worker this call waits for. The plan is re-read when the body changed. With `nowy`
@@ -344,36 +435,21 @@ def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
         raise Brak("bad head SHA %r" % sha)
     wait = WAIT if wait is None else wait
     deadline = time.time() + wait
-    if nowy:  # HOM-814: the waiting loop below reads any saved file, so it has to go first
-        while worker_pid(sha):  # an older run: it ends first, or it would answer this call
-            if time.time() > deadline:
-                raise Brak("an older worker still runs after %d s (worker pid %s)"
-                           % (wait, worker_pid(sha)), True)
-            time.sleep(POLL)
-        forget(sha)
-    res = read_result(sha)
-    if res is None:
-        p = None if worker_pid(sha) else spawn(number, sha)
-        while True:
-            res = read_result(sha)
-            if res is not None:
-                break
-            done = p.poll() is not None if p else not worker_pid(sha)
-            if done and read_result(sha) is None:
-                try:
-                    with open(path_of(sha, "err"), encoding="utf-8") as f:
-                        raise Brak("worker error: %s" % f.read().strip()[-300:])
-                except OSError:
-                    raise Brak("worker ended without a result")
-            if time.time() > deadline:
-                raise Brak("still running after %d s (worker pid %s)"
-                           % (wait, p.pid if p else worker_pid(sha)), True)
-            time.sleep(POLL)
-    if body is not None and files is not None and res.get("body_sha256") != body_hash(body):
-        res["plan_wdrozenia"] = plan(body, files, res.get("klasa"))
-        res["body_sha256"] = body_hash(body)
-        write_result(podsumuj(res))
-    return res
+    przebieg = uuid.uuid4().hex if nowy else None
+    while True:
+        res = recompute(number, sha, przebieg, deadline, wait) if nowy \
+            else current(number, sha, deadline, wait)
+        if body is None or files is None or res.get("body_sha256") == body_hash(body):
+            return res
+        deploy_plan = plan(body, files, res.get("klasa"))
+        with guard(sha):  # into the result saved now: a copy read earlier may have been removed
+            now = saved(sha, przebieg)
+            if now is not None:
+                write_result(with_plan(now, deploy_plan, body))
+                return now
+        if nowy:  # a later recompute removed it: this call keeps its own verdict, unsaved
+            return with_plan(res, deploy_plan, body)
+        # removed by a recompute meanwhile: go on with the current one
 
 
 def main(argv=None):

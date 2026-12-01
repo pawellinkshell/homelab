@@ -10,6 +10,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SHA = "c" * 40
@@ -83,7 +84,7 @@ class ReuseTest(unittest.TestCase):
         et.spawn = self.real_spawn
 
     def fake_spawn(self, res=None, err=None):
-        def spawn(number, sha):
+        def spawn(number, sha, przebieg=""):
             self.spawned.append((number, sha))
             if res:
                 et.write_result(res)
@@ -161,7 +162,7 @@ class RecomputeTest(unittest.TestCase):
 
     def slow_spawn(self, res):
         """A worker still running at the first looks: it saves its result only when it ends."""
-        def spawn(number, sha):
+        def spawn(number, sha, przebieg=""):
             self.spawned.append((number, sha))
 
             class Worker:
@@ -172,7 +173,7 @@ class RecomputeTest(unittest.TestCase):
                     self.looks -= 1
                     if self.looks > 0:
                         return None
-                    et.write_result(res)
+                    et.write_result(dict(res, przebieg=przebieg))
                     return 0
             return Worker()
         et.spawn = spawn
@@ -188,7 +189,7 @@ class RecomputeTest(unittest.TestCase):
         self.assertNotIn("test_old.py", out.getvalue())
 
     def test_failed_recompute_gives_no_result_not_the_saved_one(self):
-        def spawn(number, sha):
+        def spawn(number, sha, przebieg=""):
             Path(et.path_of(sha, "err")).write_text("2026-12-01 git fetch failed")
 
             class Worker:
@@ -315,6 +316,59 @@ class RecomputeTest(unittest.TestCase):
         other.join(10)
         self.assertIsNone(et.read_result(SHA))
         self.assertIn("brak", answer, "the second caller still got the removed verdict")
+
+    def test_recompute_answers_only_with_the_result_of_its_own_run(self):
+        other = result(run_checks={"ok": False, "exit": 1, "failed": "Failed: test_other.py"})
+        self.locked_worker(lambda: et.write_result(other), res=result())
+        res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=10)
+        self.assertTrue(res["ok"], res["findings"])
+
+    def test_a_caller_whose_result_was_removed_waits_for_the_newer_worker(self):
+        """Its own worker ended, a recompute already removed the result and started another."""
+        os.unlink(et.path_of(SHA))
+        self.addCleanup(setattr, et, "alive", et.alive)
+        looks = [0]
+
+        def newer_alive(pid):
+            looks[0] += 1
+            if looks[0] < 3:
+                return True
+            et.write_result(result(run_checks={"ok": True, "exit": 0, "tail": "newer"}))
+            os.unlink(et.path_of(SHA, "lock"))
+            return False
+
+        def spawn(number, sha, przebieg=""):
+            class Mine:
+                pid = 1
+
+                def poll(self):
+                    et.alive = newer_alive
+                    Path(et.path_of(sha, "lock")).write_text("4243")
+                    return 0
+            return Mine()
+        et.spawn = spawn
+        self.assertEqual(et.wynik(7, SHA, PLAN, STACK, wait=10)["run_checks"]["tail"], "newer")
+
+    def test_spawn_hands_the_run_id_to_the_worker_and_it_saves_it(self):
+        seen = {}
+
+        class Process:
+            pid = 4242
+
+        def popen(args, **kw):
+            seen.update(kw["env"])
+            return Process()
+        with mock.patch.object(et.subprocess, "Popen", popen):
+            et.spawn(7, SHA, "abc")
+        self.assertEqual(seen["ETAP2_PRZEBIEG"], "abc")
+        done = mock.Mock(returncode=0, stdout="main\n", stderr="")
+        fields = {"git": done, "klasa": "A", "run_checks": {"ok": True, "exit": 0},
+                  "k1_k3": {"wymagany": False, "ok": True}, "model_prompt": {"ok": True}}
+        with mock.patch.multiple(et, **{k: mock.Mock(return_value=v) for k, v in fields.items()}), \
+                mock.patch.dict(os.environ, {"ETAP2_PRZEBIEG": "abc"}):
+            self.assertEqual(et.licz(7, SHA), 0)
+            self.assertNotIn("ETAP2_PRZEBIEG", os.environ)  # the checks do not inherit it
+        self.assertEqual(et.read_result(SHA)["przebieg"], "abc")
 
     def test_without_the_flag_the_saved_result_still_answers(self):
         self.slow_spawn(result())
