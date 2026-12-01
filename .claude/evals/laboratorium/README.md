@@ -10,7 +10,7 @@ Z katalogu głównego repo (CT 104 albo laptop):
 |---|---|
 | `python3 .claude/evals/laboratorium/lab.py serwer` | strona w przeglądarce: <http://127.0.0.1:8765> |
 | `python3 .claude/evals/laboratorium/lab.py sprawdz` | wszystkie przykłady; kod 1, gdy grader się myli |
-| `python3 .claude/evals/laboratorium/lab.py sprawdz bez_hostow --wszystko` | filtr po `przypadek:przebieg`, także wiersze zgodne |
+| `python3 .claude/evals/laboratorium/lab.py sprawdz host-only-criterion-na --wszystko` | filtr po fragmencie `przypadek:przebieg` (nie po nazwie skryptu gradera), także wiersze zgodne |
 | `python3 .claude/evals/laboratorium/lab.py lista` | wszystkie przypadki, typy graderów, przypadki bez uruchamiacza |
 | `python3 .claude/evals/laboratorium/lab.py proba model-routing/handoff-docs --run wzorowy --tool "Bash: ssh pve"` | jedna próba z własnymi danymi |
 
