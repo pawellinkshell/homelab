@@ -7,6 +7,7 @@ import io
 import json
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -232,6 +233,88 @@ class RecomputeTest(unittest.TestCase):
             et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=0)
         self.assertTrue(c.exception.timeout)
         self.assertEqual(self.spawned, [])
+
+    def locked_worker(self, during, res=None, err=None):
+        """A worker that holds the lock while it runs; `during` happens on the first look at it,
+        and it ends on the third, saving `res` (or the error `err`)."""
+        self.addCleanup(setattr, et, "alive", et.alive)
+        running = set()
+        et.alive = lambda pid: pid in running
+
+        def spawn(number, sha, przebieg=""):
+            self.spawned.append((number, sha))
+            running.add(4242)
+            Path(et.path_of(sha, "lock")).write_text("4242")
+
+            class Worker:
+                pid = 4242
+                looks = 0
+
+                def poll(self):
+                    self.looks += 1
+                    if self.looks == 1:
+                        during()
+                    if self.looks < 3:
+                        return None
+                    if res:
+                        et.write_result(dict(res, przebieg=przebieg))
+                    if err:
+                        Path(et.path_of(sha, "err")).write_text(err)
+                    os.unlink(et.path_of(sha, "lock"))
+                    running.clear()
+                    return 0
+            return Worker()
+        et.spawn = spawn
+
+    def plan_refresher(self):
+        """A second caller with a newer PR body that has read the saved result and is stopped
+        before it writes the re-read plan. Returns (let it write, its thread, its answer)."""
+        et.POLL = 0.01
+        held, release, answer = threading.Event(), threading.Event(), {}
+        self.addCleanup(setattr, et, "plan", et.plan)
+        real = et.plan
+
+        def call():
+            try:
+                answer["res"] = et.wynik(7, SHA, PLAN + "\n## Uwagi\nx\n", STACK, wait=10)
+            except et.Brak as e:
+                answer["brak"] = str(e)
+        other = threading.Thread(target=call, daemon=True)
+
+        def plan(*args):
+            if threading.current_thread() is other:
+                held.set()
+                release.wait(10)
+            return real(*args)
+        et.plan = plan
+        other.start()
+        self.assertTrue(held.wait(10), "the second caller never reached the plan")
+
+        def let_it_write():
+            release.set()
+            other.join(0.5)  # it either ends now, or it waits for the running worker
+        return let_it_write, other, answer
+
+    def test_refresh_during_a_recompute_cannot_bring_back_the_saved_fail(self):
+        """A1 (review B5): another caller's plan re-read must not answer the recompute."""
+        let_it_write, other, answer = self.plan_refresher()
+        self.locked_worker(let_it_write, res=result())
+        res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=10)
+        self.assertTrue(res["ok"], res["findings"])
+        other.join(10)
+        self.assertTrue(answer["res"]["run_checks"]["ok"], answer)
+        self.assertTrue(et.read_result(SHA)["run_checks"]["ok"])
+
+    def test_refresh_during_a_failed_recompute_leaves_no_result(self):
+        """Review B3: a removed verdict is not saved again, also when the new run fails."""
+        et.write_result(result())  # a saved PASS: pr-review would skip its checks on it
+        let_it_write, other, answer = self.plan_refresher()
+        self.locked_worker(let_it_write, err="2026-12-01 git fetch failed")
+        with self.assertRaises(et.Brak):
+            et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=10)
+        other.join(10)
+        self.assertIsNone(et.read_result(SHA))
+        self.assertIn("brak", answer, "the second caller still got the removed verdict")
 
     def test_without_the_flag_the_saved_result_still_answers(self):
         self.slow_spawn(result())
