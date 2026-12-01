@@ -551,6 +551,36 @@ class InterleavingTest(unittest.TestCase):
         self.assertIn("exit -9", got)
         self.assertEqual(self.private_files(), [])
 
+    def test_a_worker_killed_right_after_publishing_gives_everyone_the_same_verdict(self):
+        """Review B round 4: pr-review and merge-guard read `<sha>.json`; the call that started
+        the run must not disagree with them."""
+        def spawn(number, sha, przebieg=""):
+            et.write_result(result(przebieg=przebieg, run_checks={"ok": True, "tail": "published"}))
+
+            class Killed:
+                pid = 1
+
+                def poll(self):
+                    return -9
+            return Killed()
+        et.spawn = spawn
+        got = self.call(True)
+        self.assertEqual((got, et.read_result(SHA)["run_checks"]["tail"]),
+                         ("published", "published"))
+
+    def test_a_failed_private_copy_does_not_undo_the_published_verdict(self):
+        real = et.write_result
+        self.addCleanup(setattr, et, "write_result", real)
+
+        def write(res, ext="json"):
+            if ext != "json":
+                raise OSError(28, "No space left on device")
+            real(res, ext)
+        et.write_result = write
+        self.runs = [("first", self.nothing, self.nothing)]
+        self.assertEqual(self.call(True), "first")
+        self.assertEqual(et.read_result(SHA)["run_checks"]["tail"], "first")
+
 
 if __name__ == "__main__":
     unittest.main()
