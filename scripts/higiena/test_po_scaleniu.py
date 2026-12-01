@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Tests for scripts/higiena/po_scaleniu.py (HOM-799): findings (a)-(c), idempotency, read-only."""
+import datetime as dt
+import importlib.util
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("po_scaleniu", HERE / "po_scaleniu.py")
+ps = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ps)
+
+NOW = dt.datetime(2026, 12, 10, 12, 0, tzinfo=dt.timezone.utc)
+SHA = "a" * 40
+OLD = "b" * 40
+
+
+def marker(sha, verdict, engine="orca"):
+    return "<!-- %s-pr-review run=r1 sha=%s verdict=%s -->" % (engine, sha[:12], verdict)
+
+
+def pr(number=900, head=SHA, merged="2026-12-08T10:00:00Z", labels=(), comments=(), author="pawel",
+       branch="hom-1-x"):
+    return {"number": number, "title": "t", "url": "u", "headRefOid": head, "mergedAt": merged,
+            "headRefName": branch, "author": {"login": author},
+            "labels": [{"name": l} for l in labels], "comments": [{"body": c} for c in comments]}
+
+
+def run(number, sha, passed=True):
+    return {"workflow": "pr-review", "status": "done", "task": "PR: #%d\nHead: %s\n" % (number, sha),
+            "graphState": {"taken": ["verdict.%s->end" % ("pass" if passed else "fail")]}}
+
+
+class Unreviewed(unittest.TestCase):
+    """A1: a merged PR whose merged SHA has no PASS is finding (a)."""
+
+    def test_merged_sha_without_pass_is_reported(self):
+        p = pr(comments=[marker(OLD, "pass"), marker(SHA, "fail")])
+        f = ps.find_unreviewed([p], [])
+        self.assertEqual([x["kind"] for x in f], ["bez-recenzji"])
+        self.assertIn("fail", f[0]["detail"])
+
+    def test_pass_comment_for_merged_sha_is_clean(self):
+        self.assertEqual(ps.find_unreviewed([pr(comments=[marker(SHA, "fail"), marker(SHA, "pass", "cezar")])], []), [])
+
+    def test_pass_in_registry_is_clean(self):
+        self.assertEqual(ps.find_unreviewed([pr()], [run(900, SHA)]), [])
+        self.assertEqual(len(ps.find_unreviewed([pr()], [run(900, SHA, passed=False), run(901, SHA)])), 1)
+
+    def test_second_review_marker_does_not_count(self):
+        p = pr(comments=["<!-- orca-pr-review-b run=r sha=%s verdict=pass -->" % SHA[:12]])
+        self.assertEqual(len(ps.find_unreviewed([p], [])), 1)
+
+    def test_renovate_is_exempt(self):
+        self.assertEqual(ps.find_unreviewed([pr(author="app/renovate")], []), [])
+        self.assertEqual(ps.find_unreviewed([pr(branch="renovate/immich")], []), [])
+
+
+class Undeployed(unittest.TestCase):
+    """A2: merged > 24 h ago and still `do-wdrożenia` is finding (b)."""
+
+    def test_older_than_24h_is_reported(self):
+        f = ps.find_undeployed([pr(merged="2026-12-09T11:00:00Z", labels=["do-wdrożenia"])], NOW)
+        self.assertEqual([x["kind"] for x in f], ["niewdrozony"])
+
+    def test_within_24h_or_deployed_is_clean(self):
+        self.assertEqual(ps.find_undeployed([pr(merged="2026-12-09T13:00:00Z", labels=["do-wdrożenia"])], NOW), [])
+        self.assertEqual(ps.find_undeployed([pr(merged="2026-12-01T13:00:00Z", labels=["wdrożone"])], NOW), [])
+
+
+class Contradicting(unittest.TestCase):
+    """A3: a label that contradicts the latest verdict is finding (c)."""
+
+    def test_pass_label_after_later_fail(self):
+        p = pr(labels=["recenzja:pass"], comments=[marker(SHA, "pass"), marker(SHA, "fail")])
+        f = ps.find_contradicting([p])
+        self.assertEqual([x["kind"] for x in f], ["sprzeczna-etykieta"])
+        self.assertIn("FAIL", f[0]["detail"])
+
+    def test_matching_label_is_clean(self):
+        p = pr(labels=["recenzja:fail"], comments=[marker(SHA, "pass"), marker(SHA, "fail")])
+        self.assertEqual(ps.find_contradicting([p]), [])
+
+    def test_merged_label_without_review_of_head(self):
+        p = pr(labels=["recenzja:pass"], comments=[marker(OLD, "pass")])
+        self.assertEqual(len(ps.find_contradicting([p])), 1)
+
+    def test_open_pr_pushed_after_review_waits(self):
+        p = pr(merged=None, labels=["recenzja:pass"], comments=[marker(OLD, "pass")])
+        self.assertEqual(ps.find_contradicting([p]), [])
+
+
+class Reporting(unittest.TestCase):
+    """A4: one Linear issue per new finding, no duplicate on the next run, one weekly summary."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state = Path(self.tmp.name) / "stan.json"
+        self.calls = []
+
+        def fake_linear(*args, body):
+            self.calls.append(args)
+            return "HOM-%d" % (1000 + len(self.calls))
+        self.patches = [mock.patch.object(ps, "STATE", self.state),
+                        mock.patch.object(ps, "linear", fake_linear)]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def findings(self):
+        return ps.all_findings([pr(comments=[marker(SHA, "fail")])], [], [], [], NOW)
+
+    def test_one_issue_per_finding_and_no_duplicate(self):
+        f = self.findings()
+        self.assertEqual(ps.report(f, ps.load_state(), NOW, 10, False), 0)
+        creates = [c for c in self.calls if c[0] == "create"]
+        self.assertEqual(len(creates), 1)
+        self.assertIn("--key", creates[0])
+        self.assertEqual(creates[0][creates[0].index("--key") + 1], f[0]["key"])
+        self.calls.clear()
+        ps.report(self.findings(), ps.load_state(), NOW + dt.timedelta(days=1), 10, False)
+        self.assertEqual([c for c in self.calls if c[0] == "create"], [])
+
+    def test_weekly_summary_once_per_week(self):
+        ps.report([], ps.load_state(), NOW, 10, False)
+        ps.report([], ps.load_state(), NOW + dt.timedelta(days=1), 10, False)
+        comments = [c for c in self.calls if c[0] == "comment"]
+        self.assertEqual(len(comments), 1)
+        self.assertIn("audyt-po-scaleniu:tydzien:2026-W50", comments[0])
+        ps.report([], ps.load_state(), NOW + dt.timedelta(days=7), 10, False)
+        self.assertEqual(len([c for c in self.calls if c[0] == "comment"]), 2)
+
+    def test_backlog_before_start_gets_no_issue(self):
+        f = ps.all_findings([pr(merged="2026-11-20T10:00:00Z")], [], [], [], NOW)
+        self.assertTrue(f[0]["zalegle"])
+        ps.report(f, ps.load_state(), NOW, 10, False)
+        self.assertEqual([c for c in self.calls if c[0] == "create"], [])
+        self.assertIn("#900", ps.summary_body("2026-W50", f, {}, {}))
+
+    def test_proba_writes_nothing(self):
+        ps.report(self.findings(), ps.load_state(), NOW, 10, True)
+        self.assertEqual(self.calls, [])
+        self.assertFalse(self.state.exists())
+
+
+class ReadOnly(unittest.TestCase):
+    """A5: nothing is written to GitHub or to the run registry."""
+
+    def test_gh_read_refuses_writes(self):
+        for args in (("pr", "edit", "1"), ("api", "-X", "POST", "x"), ("label", "create", "x"),
+                     ("pr", "merge", "1"), ("pr", "comment", "1")):
+            with self.assertRaises(ValueError):
+                ps.gh_read(*args)
+
+    def test_full_scan_uses_only_reads(self):
+        seen = []
+
+        def fake_run(cmd, **kw):
+            seen.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, json.dumps([pr()]), "")
+        reg = mock.MagicMock()
+        reg.runs.return_value = []
+        reg.RejestrError = RuntimeError
+        with mock.patch.object(ps.subprocess, "run", fake_run), mock.patch.object(ps, "rejestr", reg):
+            self.assertEqual(ps.main(["skanuj"]), 0)
+        self.assertTrue(seen)
+        for cmd in seen:
+            self.assertEqual(cmd[1:3], ["pr", "list"], cmd)
+        self.assertEqual([c[0] for c in reg.method_calls], ["runs"])
+
+    def test_source_has_no_write_calls(self):
+        src = (HERE / "po_scaleniu.py").read_text()
+        for bad in ("rejestr.start", "rejestr.archive", "start_eval", '"-X"', "issues/%d/labels",
+                    '"edit"', '"merge"'):
+            self.assertNotIn(bad, src)
+
+
+if __name__ == "__main__":
+    unittest.main()

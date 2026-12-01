@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""po_scaleniu: post-merge audit, detection only, no model (HOM-799, owner 2026-12-01).
+
+Finds three kinds of findings and reports each new one as one Linear issue:
+  (a) bez-recenzji     a merged PR whose merged head SHA has no pr-review PASS: no
+                       `cezar-pr-review`/`orca-pr-review` comment marker with verdict=pass for that
+                       SHA, and no passing `pr-review` run for that PR and SHA in the Orca registry
+                       (Renovate PRs are exempt: their procedure has no pr-review)
+  (b) niewdrozony      a PR merged more than 24 h ago that still has the label `do-wdrożenia`
+  (c) sprzeczna-etykieta  a `recenzja:pass|fail` label that disagrees with the latest review
+                       marker for the PR head (e.g. `recenzja:pass` after a later FAIL), or such a
+                       label on a merged PR whose head has no review marker at all
+
+Reads only: GitHub (`gh pr list`, never a write call) and the Orca run registry
+(`rejestr.runs()`, never start/archive). Writes only to Linear (`linear create --key`, one issue
+per finding key, so a later run never duplicates it) and once per ISO week one summary comment
+(`linear comment --key`), plus its own state file. Fixing a finding is a separate task.
+
+Usage:
+    scripts/higiena/po_scaleniu.py skanuj [--json]      # print findings, write nothing
+    scripts/higiena/po_scaleniu.py cykl [--proba]       # report new findings + weekly summary
+Options: --dni N (merged PRs of the last N days for (a)/(c), default 14), --max-nowych N
+(new issues per run, default 10; the rest waits for the next run).
+Exit codes: 0 done (findings or not), 1 a Linear write failed, 2 bad usage, 3 GitHub unreadable.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(ROOT / "scripts" / "orca"))
+import rejestr  # noqa: E402  read-only use: runs()
+
+GH = os.environ.get("AUDYT_GH") or os.environ.get("GH_BIN") or (
+    str(Path.home() / ".local/bin/gh") if (Path.home() / ".local/bin/gh").exists() else "gh")
+LINEAR = os.environ.get("AUDYT_LINEAR", str(ROOT / "scripts/agent/linear"))
+STATE = Path(os.environ.get("AUDYT_STAN", "~/.local/state/homelab/audyt-po-scaleniu.json")).expanduser()
+PROJECT = "Dark factory"   # P-HOM-16, as the hygiene review
+SUMMARY_ISSUE = os.environ.get("AUDYT_PODSUMOWANIE", "HOM-799")
+KEY = "audyt-po-scaleniu"
+DO_WDROZENIA = "do-wdrożenia"
+REC_PASS, REC_FAIL = "recenzja:pass", "recenzja:fail"
+GRACE_H = 24
+# Findings about PRs merged before the audit started are backlog: counted in the weekly summary,
+# never one issue each (186 of them on 2026-12-01; Linear's issue limit).
+START = os.environ.get("AUDYT_OD", "2026-12-01T00:00:00Z")
+# same marker as scripts/agent/pr-etykiety (HOM-659): Cezar and Orca, never the -b second review
+MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review run=\S+ sha=([0-9a-f]+) verdict=(\w+) -->")
+PR_FIELDS = "number,title,url,author,headRefName,headRefOid,mergedAt,labels,comments"
+KIND_TITLE = {
+    "bez-recenzji": "Scalenie bez PASS recenzji",
+    "niewdrozony": "Scalony PR nadal z etykietą do-wdrożenia",
+    "sprzeczna-etykieta": "Etykieta recenzji sprzeczna z werdyktem",
+}
+
+
+# ---------- pure functions (tested) ----------
+
+def same_sha(a, b):
+    return bool(a and b) and (a.startswith(b) or b.startswith(a))
+
+
+def verdicts(comments, sha):
+    """Review verdicts ('pass'/'fail') of the markers for `sha`, oldest first."""
+    out = []
+    for body in comments:
+        for m in MARKER.finditer(body or ""):
+            if same_sha(m.group(1), sha) and m.group(2).lower() in ("pass", "fail"):
+                out.append(m.group(2).lower())
+    return out
+
+
+def task_ids(task):
+    """(head SHA, PR number) from a review run's task text (as automerge.task_ids)."""
+    sha = re.search(r"^Head: ([0-9a-f]{40})$", task or "", re.M)
+    pr = re.search(r"^PR: #(\d+)$", task or "", re.M)
+    return (sha.group(1) if sha else None), (int(pr.group(1)) if pr else None)
+
+
+def run_passed(run):
+    """A finished pr-review run whose walk left `verdict` by `pass` (automerge.review_reasons)."""
+    if run.get("status") != "done":
+        return False
+    taken = (run.get("graphState") or {}).get("taken") or []
+    if taken:
+        return taken[-1].startswith("verdict.pass->")
+    steps = run.get("steps") or []
+    return any(s.get("id") == "verdict" and s.get("status") == "done"
+               for s in steps if isinstance(s, dict))
+
+
+def registry_pass(runs, number, sha):
+    return any(r.get("workflow") == "pr-review" and task_ids(r.get("task")) == (sha, number)
+               and run_passed(r) for r in runs or [])
+
+
+def renovate(pr):
+    login = ((pr.get("author") or {}).get("login") or "").lower()
+    return "renovate" in login or (pr.get("headRefName") or "").startswith("renovate/")
+
+
+def labels_of(pr):
+    return {l.get("name") for l in pr.get("labels") or []}
+
+
+def bodies(pr):
+    return [c.get("body", "") for c in pr.get("comments") or []]
+
+
+def parse_ts(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+
+
+def finding(kind, pr, key_tail, detail):
+    return {"kind": kind, "pr": pr["number"], "url": pr.get("url", ""), "title": pr.get("title", ""),
+            "key": "%s:%s:%d%s" % (KEY, kind, pr["number"], key_tail), "detail": detail,
+            "zalegle": bool(parse_ts(pr.get("mergedAt")) and parse_ts(pr["mergedAt"]) < parse_ts(START))}
+
+
+def find_unreviewed(merged, runs):
+    """(a) merged PRs without any PASS for the merged head SHA (comment marker or registry)."""
+    out = []
+    for pr in merged:
+        sha = pr.get("headRefOid") or ""
+        if not pr.get("mergedAt") or renovate(pr) or not sha:
+            continue
+        if "pass" in verdicts(bodies(pr), sha) or registry_pass(runs, pr["number"], sha):
+            continue
+        seen = verdicts(bodies(pr), sha)
+        detail = ("scalony SHA %s nie ma PASS recenzji (werdykty dla tego SHA: %s)"
+                  % (sha[:12], ", ".join(seen) if seen else "brak"))
+        out.append(finding("bez-recenzji", pr, ":" + sha[:12], detail))
+    return out
+
+
+def find_undeployed(labelled, now):
+    """(b) merged PRs still labelled do-wdrożenia more than 24 h after the merge."""
+    out = []
+    for pr in labelled:
+        merged = parse_ts(pr.get("mergedAt"))
+        if not merged or DO_WDROZENIA not in labels_of(pr):
+            continue
+        hours = (now - merged).total_seconds() / 3600
+        if hours > GRACE_H:
+            out.append(finding("niewdrozony", pr, "",
+                               "scalony %s (%d h temu), nadal `%s`"
+                               % (pr["mergedAt"], int(hours), DO_WDROZENIA)))
+    return out
+
+
+def find_contradicting(prs):
+    """(c) recenzja:* labels that disagree with the latest marker for the PR head."""
+    out = []
+    for pr in prs:
+        have = labels_of(pr) & {REC_PASS, REC_FAIL}
+        if not have:
+            continue
+        sha = pr.get("headRefOid") or ""
+        seen = verdicts(bodies(pr), sha)
+        latest = seen[-1] if seen else None
+        for label in sorted(have):
+            want = label.split(":", 1)[1]
+            if latest == want:
+                continue
+            if latest is None and not pr.get("mergedAt"):
+                continue   # open PR pushed after its review: pr-etykiety catches up at the next review
+            detail = ("etykieta `%s`, ostatni werdykt dla SHA %s: %s"
+                      % (label, sha[:12], latest.upper() if latest else "brak recenzji"))
+            out.append(finding("sprzeczna-etykieta", pr, ":%s:%s" % (sha[:12], want), detail))
+    return out
+
+
+def all_findings(merged, labelled, open_prs, runs, now):
+    out = find_unreviewed(merged, runs) + find_undeployed(labelled, now) \
+        + find_contradicting(merged + open_prs)
+    uniq = {}
+    for f in out:
+        uniq.setdefault(f["key"], f)
+    return list(uniq.values())
+
+
+def issue_body(f):
+    return ("Audyt po scaleniu (HOM-799) znalazł: **%s**.\n\n"
+            "- PR: #%d %s\n- %s\n- Rodzaj: (%s) `%s`\n\n"
+            "Audyt tylko wykrywa; naprawa (wdrożenie, recenzja, etykieta) to osobny krok."
+            % (KIND_TITLE[f["kind"]], f["pr"], f["url"], f["detail"],
+               {"bez-recenzji": "a", "niewdrozony": "b", "sprzeczna-etykieta": "c"}[f["kind"]],
+               f["kind"]))
+
+
+def week_of(now):
+    y, w, _ = now.isocalendar()
+    return "%d-W%02d" % (y, w)
+
+
+def summary_body(week, findings, created, known):
+    current = [f for f in findings if not f["zalegle"]]
+    backlog = [f for f in findings if f["zalegle"]]
+    counts = {k: sum(1 for f in current if f["kind"] == k) for k in KIND_TITLE}
+    lines = ["**Audyt po scaleniu — podsumowanie tygodnia %s** (HOM-799)" % week, "",
+             "Znaleziska od startu audytu (%s): %d (a: %d, b: %d, c: %d)."
+             % (START[:10], len(current), counts["bez-recenzji"], counts["niewdrozony"],
+                counts["sprzeczna-etykieta"]), ""]
+    for f in current:
+        ident = created.get(f["key"]) or known.get(f["key"], {}).get("issue") or "—"
+        lines.append("- %s #%d: %s (%s)" % (f["kind"], f["pr"], f["detail"], ident))
+    if not current:
+        lines.append("Brak nowych znalezisk.")
+    if backlog:
+        lines += ["", "Zaległe (PR-y scalone przed startem audytu, bez osobnych zadań): %d."
+                  % len(backlog)]
+        for kind in KIND_TITLE:
+            prs = sorted({f["pr"] for f in backlog if f["kind"] == kind}, reverse=True)
+            if prs:
+                lines.append("- %s (%d): %s" % (kind, len(prs), ", ".join("#%d" % n for n in prs)))
+    return "\n".join(lines) + "\n"
+
+
+# ---------- reads: GitHub and the registry ----------
+
+def gh_read(*args):
+    """Run a read-only gh command; refuses anything that is not `pr list`."""
+    if args[:2] != ("pr", "list"):
+        raise ValueError("po_scaleniu: only `gh pr list` is allowed, got %r" % (args[:2],))
+    r = subprocess.run([GH, *args], capture_output=True, text=True, timeout=180)
+    if r.returncode:
+        raise RuntimeError("gh %s: %s" % (" ".join(args[:3]), r.stderr.strip()[:300]))
+    return json.loads(r.stdout or "[]")
+
+
+def fetch(now, days):
+    since = (now - dt.timedelta(days=days)).strftime("%Y-%m-%d")
+    merged = gh_read("pr", "list", "--state", "merged", "--search", "merged:>=%s" % since,
+                     "--limit", "300", "--json", PR_FIELDS)
+    labelled = gh_read("pr", "list", "--state", "merged", "--label", DO_WDROZENIA,
+                       "--limit", "300", "--json", PR_FIELDS)
+    open_prs = gh_read("pr", "list", "--state", "open", "--limit", "100", "--json", PR_FIELDS)
+    return merged, labelled, open_prs
+
+
+def registry_runs():
+    try:
+        return rejestr.runs()
+    except (rejestr.RejestrError, OSError, ValueError) as e:
+        print("po_scaleniu: registry unreadable (%s); (a) uses comment markers only" % e,
+              file=sys.stderr)
+        return []
+
+
+# ---------- writes: Linear and own state ----------
+
+def load_state():
+    try:
+        return json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        return {"znane": {}, "tygodnie": []}
+
+
+def save_state(st):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1))
+    tmp.replace(STATE)
+
+
+def linear(*args, body):
+    r = subprocess.run([sys.executable, LINEAR, *args, "-f", "-"], input=body,
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise RuntimeError("linear %s: %s" % (args[0], r.stderr.strip()[:300]))
+    m = re.search(r"HOM-\d+", r.stdout)
+    return m.group(0) if m else ""
+
+
+def report(findings, st, now, max_new, proba):
+    """New findings → one Linear issue each (key = idempotency); weekly summary once per week."""
+    known, created, rc = st.setdefault("znane", {}), {}, 0
+    new = [f for f in findings if not f["zalegle"] and f["key"] not in known]
+    for f in new[:max_new]:
+        title = "Audyt po scaleniu: %s (#%d)" % (KIND_TITLE[f["kind"]], f["pr"])
+        if proba:
+            print("proba: utworzyłbym %s — %s" % (f["key"], title))
+            continue
+        try:
+            ident = linear("create", "--title", title, "--project", PROJECT, "--key", f["key"],
+                           body=issue_body(f))
+        except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+            print("po_scaleniu: %s" % e, file=sys.stderr)
+            rc = 1
+            continue
+        created[f["key"]] = ident
+        known[f["key"]] = {"issue": ident, "kind": f["kind"], "pr": f["pr"],
+                           "od": now.isoformat(timespec="seconds")}
+        print("nowe: %s %s" % (ident, f["key"]))
+    if len(new) > max_new:
+        print("po_scaleniu: %d more new findings wait for the next run" % (len(new) - max_new))
+    week = week_of(now)
+    if week not in st.setdefault("tygodnie", []):
+        body = summary_body(week, findings, created, known)
+        if proba:
+            print("proba: podsumowanie %s na %s\n%s" % (week, SUMMARY_ISSUE, body))
+        else:
+            try:
+                linear("comment", SUMMARY_ISSUE, "--key", "%s:tydzien:%s" % (KEY, week), body=body)
+                st["tygodnie"] = (st["tygodnie"] + [week])[-12:]
+                print("podsumowanie %s na %s" % (week, SUMMARY_ISSUE))
+            except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+                print("po_scaleniu: %s" % e, file=sys.stderr)
+                rc = 1
+    if not proba:
+        save_state(st)
+    return rc
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("cmd", choices=("skanuj", "cykl"))
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--proba", action="store_true", help="cykl: print what would be written")
+    ap.add_argument("--dni", type=int, default=14)
+    ap.add_argument("--max-nowych", type=int, default=10)
+    a = ap.parse_args(argv)
+    now = dt.datetime.now(dt.timezone.utc)
+    try:
+        merged, labelled, open_prs = fetch(now, a.dni)
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+        print("po_scaleniu: GitHub unreadable: %s" % e, file=sys.stderr)
+        return 3
+    findings = all_findings(merged, labelled, open_prs, registry_runs(), now)
+    if a.cmd == "skanuj":
+        if a.json:
+            print(json.dumps(findings, ensure_ascii=False, indent=1))
+        else:
+            for f in findings:
+                print("%s%s #%d %s" % ("zaległe " if f["zalegle"] else "", f["kind"], f["pr"],
+                                       f["detail"]))
+            print("znaleziska: %d (zaległe sprzed %s: %d)"
+                  % (len(findings), START[:10], sum(f["zalegle"] for f in findings)))
+        return 0
+    return report(findings, load_state(), now, a.max_nowych, a.proba)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

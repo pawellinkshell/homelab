@@ -7,7 +7,7 @@ set -u
 WT="${CT103_WORKTREE:-$HOME/homelab/.claude/worktrees/main-ro}"
 MAIN="$HOME/homelab"
 
-usage() { echo "usage: ct103-zadanie {node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|higiena|macierz-stan|metryki|langfuse|sprzatanie|lista}" >&2; exit 2; }
+usage() { echo "usage: ct103-zadanie {node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|higiena|macierz-stan|metryki|langfuse|sprzatanie|audyt-po-scaleniu|lista}" >&2; exit 2; }
 [ $# -eq 1 ] || usage
 
 # Bring the worktree to origin/main; one updater at a time. A failed update keeps the
@@ -24,7 +24,7 @@ odswiez() {
 
 case "$1" in
   lista) sed -n 's/^  \([a-z-]*\)) *cd .*/\1/p' "$0"; exit 0 ;;
-  node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|higiena|macierz-stan|metryki|langfuse|sprzatanie) ;;
+  node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|higiena|macierz-stan|metryki|langfuse|sprzatanie|audyt-po-scaleniu) ;;
   *) usage ;;
 esac
 mkdir -p "$HOME/.cache" "$HOME/.local/state/homelab"
@@ -40,6 +40,7 @@ case "$1" in
   owner-inbox)      cd "$WT" && exec scripts/agent/owner-inbox ensure ;;
   macierz-stan)     cd "$WT" && exec scripts/agent/macierz zapisz-stan ;;
   higiena)          cd "$WT" && exec scripts/higiena/higiena cykl ;;
+  audyt-po-scaleniu) cd "$WT" && exec python3 scripts/higiena/po_scaleniu.py cykl ;;
   metryki)          cd "$WT" && exec scripts/agent/zdarzenie metryki --tydzien --opublikuj ;;
   sprzatanie)       cd "$WT" && { scripts/agent/sprzataj zdalne --wykonaj; a=$?; scripts/agent/sprzataj wszystko --wykonaj; b=$?; exit $(( a > b ? a : b )); } ;;
   langfuse)         cd "$WT" && { scripts/agent/langfuse-import; a=$?; scripts/agent/langfuse-zrodla wszystko; b=$?; exit $(( a > b ? a : b )); } ;;
