@@ -81,13 +81,25 @@ class ReviewDiffChunksTest(unittest.TestCase):
         for prompt in PROMPTS:
             with self.subTest(prompt):
                 text = " ".join((ROOT / prompt).read_text().split())
-                self.assertIn("The byte count is valid only when its call prints one number above 0 and "
-                              "no error; run it again once, and when it is still not valid, write that "
+                self.assertIn("The byte count is valid only when its call prints one number and no Git "
+                              "error; for `origin/main...HEAD` the number must be above 0. Run an "
+                              "invalid count again once, and when it is still not valid, write that "
                               "row with `no byte count`", text)
                 self.assertIn("A chunk past the byte count is empty, which is fine. When a chunk within "
                               "the count returns an error or was cut, run that one call again once; "
                               "when it still cannot be read, or not all of it, write the row `| S3 | FAIL | unread chunk +<N>: <reason> |`"
                               " and `VERDICT: fail`, then stop", text)
+
+    def test_pipe_close_and_empty_increment_are_not_errors(self):
+        # Sixth second review 210ba7fb: B1 `head` closing the pipe after a full chunk (status 141,
+        # `Broken pipe`) is no unread chunk; B5 a 0-byte `P..HEAD` count is a valid empty increment.
+        for prompt in PROMPTS:
+            with self.subTest(prompt):
+                text = " ".join((ROOT / prompt).read_text().split())
+                self.assertIn("Exit status 141 or a `Broken pipe` message alone only means `head` closed "
+                              "the pipe after its bytes and is no error.", text)
+                self.assertIn("For an incremental `P..HEAD` range a count of 0 is valid: the new "
+                              "commits change no file, so there is no chunk to read.", text)
 
     def test_gate_allows_the_chunks_without_jev(self):
         for prompt in PROMPTS:
