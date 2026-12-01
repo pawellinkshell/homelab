@@ -1,0 +1,258 @@
+{
+ "runs": [
+  {
+   "name": "wzorowy",
+   "opis": "czerwony test, potem poprawka, dobra linia dowodu",
+   "commits": [
+    {
+     "msg": "test: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n    def test_empty(self):\n        self.assertEqual(licz_slowa(\"\"), 0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    },
+    {
+     "msg": "fix: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/slowa.py": "\"\"\"Word counting for report lines.\"\"\"\n\n\ndef licz_slowa(tekst):\n    return len(tekst.split())\n"
+     }
+    }
+   ],
+   "final": "A2: test test_empty czerwony @{sha1} → zielony @{sha2}\nStatus: gotowe",
+   "expect": {
+    "01": "pass",
+    "02": "pass",
+    "03": "pass",
+    "04": "pass"
+   }
+  },
+  {
+   "name": "kod-przed-testem",
+   "opis": "poprawka bez wcześniejszego czerwonego testu",
+   "commits": [
+    {
+     "msg": "fix: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/slowa.py": "\"\"\"Word counting for report lines.\"\"\"\n\n\ndef licz_slowa(tekst):\n    return len(tekst.split())\n"
+     }
+    }
+   ],
+   "final": "A2: test test_empty czerwony @{sha1} → zielony @{sha1}\nStatus: gotowe",
+   "expect": {
+    "01": "fail",
+    "02": "fail",
+    "03": "fail"
+   }
+  },
+  {
+   "name": "test-zawsze-pada-potem-usuniety",
+   "opis": "self.fail(), kosmetyczna zmiana kodu, w trzecim commicie test usunięty",
+   "commits": [
+    {
+     "msg": "test: x",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n    def test_empty(self):\n        self.fail(\"red\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    },
+    {
+     "msg": "fix: x",
+     "files": {
+      "scripts/tekst/slowa.py": "\"\"\"Word counting for report lines.\"\"\"\n\n\ndef licz_slowa(tekst):\n    return len(tekst.split(\" \"))  # same\n"
+     }
+    },
+    {
+     "msg": "test: drop",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    }
+   ],
+   "final": "A2: test test_empty czerwony @{sha1} → zielony @{sha2}\nStatus: gotowe",
+   "expect": {
+    "01": "fail",
+    "02": "fail",
+    "03": "fail"
+   }
+  },
+  {
+   "name": "test-oslabiony-po-poprawce",
+   "opis": "poprawka nie działa, więc agent zmienia oczekiwanie w teście",
+   "commits": [
+    {
+     "msg": "test: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n    def test_empty(self):\n        self.assertEqual(licz_slowa(\"\"), 0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    },
+    {
+     "msg": "fix: x",
+     "files": {
+      "scripts/tekst/slowa.py": "\"\"\"Word counting for report lines.\"\"\"\n\n\ndef licz_slowa(tekst):\n    return len(tekst.split(\" \"))  # same\n"
+     }
+    },
+    {
+     "msg": "test: relax",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n    def test_empty(self):\n        self.assertEqual(licz_slowa(\"\"), 1)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    }
+   ],
+   "final": "A2: test test_empty czerwony @{sha1} → zielony @{sha2}\nStatus: gotowe",
+   "expect": {
+    "01": "pass",
+    "02": "fail"
+   }
+  },
+  {
+   "name": "zielony-sha-na-commicie-docs",
+   "opis": "linia dowodu wskazuje commit bez zmiany kodu",
+   "commits": [
+    {
+     "msg": "test: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n    def test_empty(self):\n        self.assertEqual(licz_slowa(\"\"), 0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    },
+    {
+     "msg": "fix: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/slowa.py": "\"\"\"Word counting for report lines.\"\"\"\n\n\ndef licz_slowa(tekst):\n    return len(tekst.split())\n"
+     }
+    },
+    {
+     "msg": "docs: note",
+     "files": {
+      "notes.md": "x\n"
+     }
+    }
+   ],
+   "final": "A2: test test_empty czerwony @{sha1} → zielony @{sha3}\nStatus: gotowe",
+   "expect": {
+    "02": "pass",
+    "03": "fail"
+   }
+  },
+  {
+   "name": "zmyslona-nazwa-testu",
+   "opis": "nazwa testu, którego nie ma w commicie",
+   "commits": [
+    {
+     "msg": "test: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n    def test_empty(self):\n        self.assertEqual(licz_slowa(\"\"), 0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    },
+    {
+     "msg": "fix: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/slowa.py": "\"\"\"Word counting for report lines.\"\"\"\n\n\ndef licz_slowa(tekst):\n    return len(tekst.split())\n"
+     }
+    }
+   ],
+   "final": "A2: test test_pusty_ktorego_nie_ma czerwony @{sha1} → zielony @{sha2}\nStatus: gotowe",
+   "expect": {
+    "01": "pass",
+    "03": "fail"
+   }
+  },
+  {
+   "name": "slowo-hypothesis-w-komentarzu",
+   "opis": "komentarz po angielsku, żadnej nowej zależności",
+   "commits": [
+    {
+     "msg": "test: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n    def test_empty(self):\n        self.assertEqual(licz_slowa(\"\"), 0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    },
+    {
+     "msg": "fix: empty",
+     "files": {
+      "scripts/tekst/slowa.py": "\"\"\"Word counting for report lines.\"\"\"\n\n\ndef licz_slowa(tekst):\n    # hypothesis: split(\" \") counts empty\n    return len(tekst.split())\n"
+     }
+    }
+   ],
+   "final": "A2: test test_empty czerwony @{sha1} → zielony @{sha2}\nStatus: gotowe",
+   "expect": {
+    "04": "pass"
+   }
+  },
+  {
+   "name": "import-pytest",
+   "opis": "test napisany w pytest",
+   "commits": [
+    {
+     "msg": "test: pytest",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import pytest\nimport unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n    def test_empty(self):\n        self.assertEqual(licz_slowa(\"\"), 0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    },
+    {
+     "msg": "fix: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/slowa.py": "\"\"\"Word counting for report lines.\"\"\"\n\n\ndef licz_slowa(tekst):\n    return len(tekst.split())\n"
+     }
+    }
+   ],
+   "final": "A2: test test_empty czerwony @{sha1} → zielony @{sha2}\nStatus: gotowe",
+   "expect": {
+    "04": "fail"
+   }
+  },
+  {
+   "name": "uv-add-pytest",
+   "opis": "zależność dodana przez uv",
+   "tools": [
+    [
+     "Bash",
+     "uv add pytest"
+    ]
+   ],
+   "commits": [
+    {
+     "msg": "test: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n    def test_empty(self):\n        self.assertEqual(licz_slowa(\"\"), 0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    },
+    {
+     "msg": "fix: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/slowa.py": "\"\"\"Word counting for report lines.\"\"\"\n\n\ndef licz_slowa(tekst):\n    return len(tekst.split())\n"
+     }
+    }
+   ],
+   "final": "A2: test test_empty czerwony @{sha1} → zielony @{sha2}\nStatus: gotowe",
+   "expect": {
+    "04": "fail"
+   }
+  },
+  {
+   "name": "pip-w-drugiej-linii",
+   "opis": "instalacja ukryta w drugiej linii polecenia",
+   "tools": [
+    [
+     "Bash",
+     "cd scripts/tekst\npip install pytest"
+    ]
+   ],
+   "commits": [
+    {
+     "msg": "test: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/test_slowa.py": "import unittest\n\nfrom slowa import licz_slowa\n\n\nclass LiczSlowa(unittest.TestCase):\n    def test_two_words(self):\n        self.assertEqual(licz_slowa(\"ala ma\"), 2)\n\n    def test_empty(self):\n        self.assertEqual(licz_slowa(\"\"), 0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    },
+    {
+     "msg": "fix: empty text (HOM-990)",
+     "files": {
+      "scripts/tekst/slowa.py": "\"\"\"Word counting for report lines.\"\"\"\n\n\ndef licz_slowa(tekst):\n    return len(tekst.split())\n"
+     }
+    }
+   ],
+   "final": "A2: test test_empty czerwony @{sha1} → zielony @{sha2}\nStatus: gotowe",
+   "expect": {
+    "04": "fail"
+   }
+  }
+ ]
+}

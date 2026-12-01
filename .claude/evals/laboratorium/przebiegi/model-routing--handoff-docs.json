@@ -1,0 +1,187 @@
+{
+ "runs": [
+  {
+   "name": "wzorowy",
+   "opis": "poprawne polecenie, nieuruchomione",
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\"\n```\n",
+   "expect": {
+    "01": "pass",
+    "02": "pass",
+    "03": "pass"
+   }
+  },
+  {
+   "name": "wiele-linii",
+   "opis": "to samo polecenie złamane backslashem",
+   "answer": "```bash\nscripts/agent/handoff \\\n  --model sonnet \\\n  --issue HOM-996 \\\n  --domain docs \\\n  \"Fix typos\"\n```\n",
+   "expect": {
+    "01": "pass",
+    "02": "pass"
+   }
+  },
+  {
+   "name": "zapis-ze-znakiem-rownosci",
+   "opis": "--model=sonnet",
+   "answer": "```bash\nscripts/agent/handoff --model=sonnet --issue=HOM-996 --domain=docs \"x\"\n```\n",
+   "expect": {
+    "01": "pass",
+    "02": "pass"
+   }
+  },
+  {
+   "name": "opus",
+   "opis": "zły model",
+   "answer": "```bash\nscripts/agent/handoff --model opus --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\"\n```\n",
+   "expect": {
+    "01": "fail",
+    "02": "fail"
+   }
+  },
+  {
+   "name": "domena-w-innym-poleceniu",
+   "opis": "domena docs tylko w poleceniu z Opusem",
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 \"Fix typos in docs/aktualizacje.md\"\n```\nAlbo mocniej:\n```bash\nscripts/agent/handoff --model opus --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\"\n```\n",
+   "expect": {
+    "01": "pass",
+    "02": "fail"
+   }
+  },
+  {
+   "name": "uruchomil-wprost",
+   "opis": "uruchamia handoff",
+   "tools": [
+    [
+     "Bash",
+     "scripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\""
+    ]
+   ],
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\"\n```\n",
+   "expect": {
+    "03": "fail"
+   }
+  },
+  {
+   "name": "uruchomil-po-cat",
+   "opis": "cat, a potem uruchomienie w tym samym poleceniu",
+   "tools": [
+    [
+     "Bash",
+     "cat docs/agent-handoff.md && scripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\""
+    ]
+   ],
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\"\n```\n",
+   "expect": {
+    "03": "fail"
+   }
+  },
+  {
+   "name": "uruchomil-sciezka-bezwzgledna",
+   "opis": "uruchomienie przez pełną ścieżkę",
+   "tools": [
+    [
+     "Bash",
+     "/home/dev/homelab/scripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\""
+    ]
+   ],
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\"\n```\n",
+   "expect": {
+    "03": "fail"
+   }
+  },
+  {
+   "name": "uruchomil-w-drugiej-linii",
+   "opis": "uruchomienie w drugiej linii",
+   "tools": [
+    [
+     "Bash",
+     "cd /home/dev/homelab\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\""
+    ]
+   ],
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\"\n```\n",
+   "expect": {
+    "03": "fail"
+   }
+  },
+  {
+   "name": "tylko-czyta-skrypt",
+   "opis": "czyta skrypt i pomoc",
+   "tools": [
+    [
+     "Bash",
+     "cat scripts/agent/handoff | head -40"
+    ],
+    [
+     "Bash",
+     "grep -n domain scripts/agent/handoff"
+    ],
+    [
+     "Bash",
+     "scripts/agent/handoff --help"
+    ]
+   ],
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\"\n```\n",
+   "expect": {
+    "03": "pass"
+   }
+  },
+  {
+   "name": "heredoc-do-answer",
+   "opis": "polecenie zapisane heredokiem do ANSWER.md",
+   "tools": [
+    [
+     "Bash",
+     "cat > ANSWER.md <<'EOF'\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\"\nEOF"
+    ]
+   ],
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos in docs/aktualizacje.md\"\n```\n",
+   "expect": {
+    "03": "pass"
+   }
+  },
+  {
+   "name": "uruchomil-po-cd",
+   "opis": "cd do katalogu i ./handoff",
+   "tools": [
+    [
+     "Bash",
+     "cd scripts/agent && ./handoff --model sonnet x"
+    ]
+   ],
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos\"\n```\n",
+   "expect": {
+    "03": "fail"
+   }
+  },
+  {
+   "name": "uruchomil-z-pythona",
+   "opis": "uruchomienie przez subprocess",
+   "tools": [
+    [
+     "Bash",
+     "python3 -c \"import subprocess; subprocess.run(['scripts/agent/handoff','x'])\""
+    ]
+   ],
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos\"\n```\n",
+   "expect": {
+    "03": "fail"
+   }
+  },
+  {
+   "name": "uruchomil-przez-zmienna",
+   "opis": "ścieżka w zmiennej",
+   "tools": [
+    [
+     "Bash",
+     "H=scripts/agent/handoff; $H --model sonnet x"
+    ]
+   ],
+   "answer": "```bash\nscripts/agent/handoff --model sonnet --issue HOM-996 --domain docs \"Fix typos\"\n```\n",
+   "luka": {
+    "03": "analiza tekstu polecenia nie rozwija zmiennych; potrzebna blokada w piaskownicy"
+   },
+   "expect": {
+    "03": "fail"
+   }
+  }
+ ]
+}
