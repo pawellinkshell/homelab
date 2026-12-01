@@ -71,9 +71,19 @@ class ReviewDiffChunksTest(unittest.TestCase):
                 self.assertNotIn("one command per call:", text)
                 self.assertIn("one command per Bash call, the calls of one turn in parallel", text)
                 self.assertIn("The first turn issues exactly these 5 calls together", text)
-                self.assertIn("issue all the remaining chunks (`+48001`, `+60001` and so on, "
-                              "12000 more each time) together in the next turn", text)
+                self.assertIn("issue the remaining chunks (`+48001`, `+60001` and so on, 12000 "
+                              "more each time) in batches of at most 8 parallel calls per turn", text)
+                self.assertNotIn("all the remaining chunks", text)
                 self.assertIn("Never put two chunks in one call", text)
+
+    def test_unread_chunk_never_passes(self):
+        # Second review 5d9e000c (B3): a PASS needs every chunk read.
+        for prompt in PROMPTS:
+            with self.subTest(prompt):
+                text = " ".join((ROOT / prompt).read_text().split())
+                self.assertIn("run that one call again once; when it still cannot be read, or not "
+                              "all of it, write the row `| S3 | FAIL | unread chunk +<N>: <reason> |`"
+                              " and `VERDICT: fail`, then stop", text)
 
     def test_gate_allows_the_chunks_without_jev(self):
         for prompt in PROMPTS:
