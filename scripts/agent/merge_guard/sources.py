@@ -190,6 +190,12 @@ def checks_facts(directory, sha, alive=pid_alive):
     return [], False
 
 
+def used_up(pct):
+    """A limit window is exhausted when all of it is used: the one definition, for the usage.json
+    reading and for the panel's live reading."""
+    return pct >= 100
+
+
 def usage_signal(path, now, parse):
     """The claude-usage reading, or None when there is no fresh and usable one."""
     try:
@@ -201,7 +207,7 @@ def usage_signal(path, now, parse):
         read = {k: parse(data.get(k, ""), at) for k in ("limit_5h", "limit_tydzien")}
     except (OSError, ValueError, TypeError, AttributeError):
         return None
-    resets = [reset for pct, reset in filter(None, read.values()) if pct >= 100]
+    resets = [reset for pct, reset in filter(None, read.values()) if used_up(pct)]
     if resets:
         return UsageSignal(True, at, max(resets))
     # "free" needs the 5-hour reading itself
@@ -239,7 +245,7 @@ class Source:
 
     def open_prs(self):
         return self.github.get("pulls?state=open&per_page=100",
-                               ".[] | {number, draft, sha: .head.sha, user: .user.login} | tojson")
+                               ".[] | {number, title, draft, sha: .head.sha, user: .user.login} | tojson")
 
     def facts(self, pr, now):
         number, sha = pr["number"], pr["sha"]

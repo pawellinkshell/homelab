@@ -111,7 +111,7 @@ class Sandbox(unittest.TestCase):
 
 
 class ShadowWritesNothing(Sandbox):
-    """A6: reads only; the decision log is the one file written."""
+    """A6: reads only; the decision log and the panel's snapshot are the files written."""
 
     PRS = {
         1: (HEAD, "docs/a.md", [check("success")], []),
@@ -138,7 +138,8 @@ class ShadowWritesNothing(Sandbox):
         self.assertEqual(code, 0, out)
         self.assert_read_only(gh)
         after = tree(self.dir)
-        self.assertEqual(set(after) - set(before), {os.path.join("state", "decisions.jsonl")})
+        self.assertEqual(set(after) - set(before), {os.path.join("state", "decisions.jsonl"),
+                                                    os.path.join("state", "state.json")})
         self.assertEqual({k: after[k] for k in before}, before)
         got = {(r["pr"], r["stage"]): (r["action"], r["klasa"]) for r in self.lines()}
         self.assertEqual(got[(1, "run_checks")], ("START", "A"))

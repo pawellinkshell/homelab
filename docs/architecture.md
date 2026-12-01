@@ -38,7 +38,7 @@ Plan rozbudowy sieci (SFP+, multi-gig, szybki udział sieciowy) opisuje projekt 
 | VM 100 | Home Assistant | `192.168.51.11`; HTTP `:80` |
 | CT 101 | Docker, Immich, Vaultwarden, Homepage | `192.168.51.12`; Immich `:2283`; Power Tools `:8001`; Homepage `:3000` |
 | CT 102 | AdGuard Home | `192.168.51.13`; panel HTTP `:80` |
-| CT 103 | Agent Claude Code (Remote Control) | `192.168.51.15`; bez usług sieciowych |
+| CT 103 | Agent Claude Code (Remote Control) | `192.168.51.15`; w LAN tylko odczyt: pliki stanu `:8770`, panel `merge-guard` `:8090` |
 | CT 104 | Cezar + agenci CLI ([HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)) | `192.168.51.16`; panel `127.0.0.1:4321` |
 | Crucial X9 Pro | Dane Immicha | `/mnt/crucial/immich` · około 837 GiB w ostatnim pomiarze |
 

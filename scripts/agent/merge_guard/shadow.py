@@ -1,16 +1,25 @@
-"""Shadow mode (HOM-811, K0): decisions go to a JSONL log and nowhere else.
+"""Shadow mode (HOM-811, K0): decisions go to local files and nowhere else.
 
-The log is the only thing merge-guard writes. A line appears when a decision changes, not on
-every tick; a limit pause is one line per window for the whole queue. The memory of what was
-logged lives in the process, so a restart logs the current decisions once more.
+merge-guard writes two files, both in the directory of the log:
+- the decision log (JSONL): a line appears when a decision changes, not on every tick; a limit
+  pause is one line per window for the whole queue. The memory of what was logged lives in the
+  process, so a restart logs the current decisions once more;
+- the snapshot `state.json` (HOM-813): the table of the open PRs after the last tick, rewritten
+  as a whole, for the read-only panel (web.py). When the PR list cannot be read the previous
+  snapshot stays, and its age shows it.
 """
 import datetime as dt
 import json
 import os
 import time
 
-from .model import Action
+from . import engine
+from .model import Action, Stage
 from .sources import UNWIRED
+
+SNAPSHOT = "state.json"
+SHOWN = (Stage.INTAKE, Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX, Stage.EVAL)
+NOT_NEEDED = "nie_dotyczy"  # the eval of a PR without model-prompt paths
 
 
 def shadow_mode(env):
@@ -22,8 +31,34 @@ def iso(epoch):
     return dt.datetime.fromtimestamp(epoch, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def snapshot_path(log):
+    return os.path.join(os.path.dirname(log), SNAPSHOT)
+
+
+def pr_row(title, facts, decision):
+    """One PR of the snapshot: every shown stage of the head and the next action."""
+    intake = engine.intake_of(facts)
+    statuses = {s.value: engine.stage_status(facts, s).value for s in SHOWN}
+    if intake is not None and not intake.needs_eval:
+        statuses[Stage.EVAL.value] = NOT_NEEDED
+    unknown = {s.value: engine.unknown_streak(facts, s) for s in SHOWN}
+    return {"pr": decision.pr, "title": title, "sha": decision.sha, "klasa": decision.klasa,
+            "statuses": statuses, "unknown": {k: n for k, n in unknown.items() if n},
+            "rounds": decision.rounds, "max_rounds": engine.MAX_ROUNDS + facts.extra_rounds,
+            "action": decision.action.value,
+            "stages": [s.value for s in decision.stages], "reason": decision.reason,
+            "until": iso(decision.until) if decision.until else None}
+
+
+def unread_row(number, title, sha, message):
+    """A PR that could not be read: no decision."""
+    return {"pr": number, "title": title, "sha": sha, "klasa": None, "statuses": {},
+            "unknown": {}, "rounds": None, "action": "NO_DECISION", "stages": [],
+            "reason": message, "until": None}
+
+
 class ShadowEffector:
-    """Where decisions go in shadow mode: it can only append to the log."""
+    """Where decisions go in shadow mode: it can only write the log and the snapshot."""
 
     def __init__(self, path, out=print, clock=time.time):
         self.path, self.out, self.clock = path, out, clock
@@ -58,6 +93,17 @@ class ShadowEffector:
             self._write(records)
         return len(records)
 
+    def snapshot(self, rows, hold=None, interval=None):
+        """Replace the snapshot with the state of this tick; a reader never sees half a file."""
+        data = {"ts": iso(self.clock()), "mode": "shadow", "interval": interval,
+                "hold": {"until": iso(hold.until), "reason": hold.reason} if hold else None,
+                "prs": sorted(rows, key=lambda r: r["pr"])}
+        path = snapshot_path(self.path)
+        self._makedirs()
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(path + ".tmp", path)
+
     def _records(self, d):
         """One line per (PR, SHA, stage) of the decision."""
         out = []
@@ -71,11 +117,14 @@ class ShadowEffector:
             out.append(record)
         return out
 
-    def _write(self, records):
-        stamp = {"ts": iso(self.clock()), "mode": "shadow"}
+    def _makedirs(self):
         directory = os.path.dirname(self.path)
         if directory:
             os.makedirs(directory, exist_ok=True)
+
+    def _write(self, records):
+        stamp = {"ts": iso(self.clock()), "mode": "shadow"}
+        self._makedirs()
         with open(self.path, "a", encoding="utf-8") as f:
             f.write("".join(json.dumps({**stamp, **r}, ensure_ascii=False) + "\n" for r in records))
         for r in records:

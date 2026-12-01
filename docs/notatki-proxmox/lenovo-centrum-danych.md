@@ -16,7 +16,7 @@
 | Vaultwarden | CT 101 / Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) — tylko przez Tailscale |
 | Homepage | CT 109 | [http://192.168.51.26:3000](http://192.168.51.26:3000) |
 | AdGuard | CT 102 | [http://192.168.51.13](http://192.168.51.13) |
-| Agent Claude Code | CT 103 | `192.168.51.15` — bez panelu WWW |
+| Agent Claude Code | CT 103 | `192.168.51.15`; panel `merge-guard` (tylko odczyt) [http://192.168.51.15:8090](http://192.168.51.15:8090) |
 | Cezar (agenci) | CT 104 | `192.168.51.16` — panel tylko przez tunel SSH |
 | ASUS PVE | `pbs` | [https://192.168.51.14:8006](https://192.168.51.14:8006) |
 | PBS ASUS | usługa PBS | [https://192.168.51.14:8007](https://192.168.51.14:8007) |

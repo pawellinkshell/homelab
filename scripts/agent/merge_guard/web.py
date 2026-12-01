@@ -1,0 +1,384 @@
+"""merge-guard panel (HOM-813): a read-only web page with the decisions and the Claude limit.
+
+    python3 -m merge_guard.web          # with scripts/agent on PYTHONPATH (merge-guard-ui.service)
+
+GET /            the page (panel.html), which asks /api/status every few seconds
+GET /api/status  claude (the active account), prs (the dispatcher's snapshot), decisions (the log)
+
+Standard library only. It writes nothing, starts no process and never calls GitHub or Linear: the
+PR table and the decisions are the two files of merge_guard (state.json, decisions.jsonl). The one
+outside call is the usage request of deploy/claude-usage/claude-usage (api.anthropic.com), with the
+login of the active account. The token stays inside that function: no response or log carries it.
+
+Active account: CLAUDE_CONFIG_DIR, read again from the environment file on every request, else the
+process environment, else claude-usage's default (~/.claude). The plan is read from the login file
+on every request; the usage is asked at most once per MERGE_GUARD_UI_USAGE_TTL seconds for one
+login, and at once after the login file changes (a switch or a new login).
+
+Environment: MERGE_GUARD_UI_PORT (8090), MERGE_GUARD_UI_HOST (0.0.0.0), MERGE_GUARD_UI_USAGE_TTL
+(s, 60, at least 10), MERGE_GUARD_UI_ENV_FILE (/etc/default/merge-guard), CLAUDE_CONFIG_DIR,
+MERGE_GUARD_LOG (as for merge_guard), SHADOW_MODE (the banner, only before the first log line).
+The process ends (exit 0) when its code changes on disk; systemd starts it again.
+Exit codes: 0 done, 2 bad usage.
+"""
+import datetime as dt
+import json
+import os
+import sys
+import threading
+import time
+import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import __main__ as dispatcher
+from . import shadow, sources
+
+PAGE = os.path.join(sources.HERE, "panel.html")
+USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage")
+ENV_FILE = "/etc/default/merge-guard"
+CONFIG_KEY = "CLAUDE_CONFIG_DIR"
+DEFAULT_PORT = 8090
+USAGE_TTL, MIN_USAGE_TTL = 60, 10
+DEFAULT_INTERVAL = 300           # s, of the dispatcher, for a snapshot that does not name it
+DECISIONS = 50
+TAIL = 256 * 1024                # bytes of the log read per request: some hundreds of lines
+WATCH = 60                       # s between looks for new code
+WINDOWS = (("5h", "five_hour"), ("7d", "seven_day"))
+PLANS = {"pro": "Pro", "max": "Max"}
+RECORD_KEYS = ("ts", "mode", "pr", "sha", "stage", "action", "klasa", "reason", "rounds",
+               "burns_round", "until", "prs", "statuses", "note")
+CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+       "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+def _json_file(path):
+    """The JSON object of a file, or None when there is no usable one."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _section(data, key):
+    value = (data or {}).get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def env_file_value(path, key):
+    """`key` of a systemd EnvironmentFile (KEY=VALUE lines), or None."""
+    found = None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                name, sep, value = line.strip().partition("=")
+                if sep and name.strip() == key:
+                    found = value.strip().strip("\"'") or None
+    except OSError:
+        return None
+    return found
+
+
+# ---------- the active Claude account ----------
+
+class Account:
+    """The plan and the limit of the account Claude Code is logged in to right now."""
+
+    def __init__(self, env, script=USAGE_SCRIPT, env_file=ENV_FILE, ttl=USAGE_TTL,
+                 clock=time.time):
+        self.script, self.env_file, self.ttl, self.clock = script, env_file, ttl, clock
+        self.home = env.get("HOME") or os.path.expanduser("~")
+        # What systemd took from the file at the start must not outlive its removal from the file.
+        base = env.get(CONFIG_KEY) or None
+        self.base = None if base == env_file_value(env_file, CONFIG_KEY) else base
+        self._lock = threading.Lock()
+        self._cache = None  # (login signature, asked at, windows, error)
+
+    def config_dir(self):
+        return env_file_value(self.env_file, CONFIG_KEY) or self.base
+
+    def _module(self):
+        """A fresh copy of claude-usage: its CREDENTIALS is set per account."""
+        return sources._load("merge_guard_claude_usage", self.script)
+
+    @staticmethod
+    def plan(credentials, state_file):
+        """Pro, Max or unknown: the subscription type of the login, else (a login file without
+        it) the organisation type in the session metadata (.claude.json). Only these two fields
+        leave this function."""
+        data = _json_file(credentials)
+        if data is None:
+            return "unknown"
+        kind = _section(data, "claudeAiOauth").get("subscriptionType")
+        if not kind:
+            kind = _section(_json_file(state_file), "oauthAccount").get("organizationType")
+            if isinstance(kind, str):
+                kind = kind[len("claude_"):] if kind.startswith("claude_") else kind
+        return PLANS.get(kind.lower(), "unknown") if isinstance(kind, str) else "unknown"
+
+    def _ask(self, module):
+        """(windows, error) of one usage request. The error names a type or an HTTP code only:
+        an exception text could quote the login file."""
+        try:
+            usage = module.fetch_usage()
+        except urllib.error.HTTPError as e:
+            return {}, "usage endpoint: HTTP %d" % e.code
+        except Exception as e:  # noqa: BLE001 - network, missing login, not JSON
+            return {}, "usage endpoint: %s" % type(e).__name__
+        windows = {}
+        for name, key in WINDOWS:
+            window = _section(usage if isinstance(usage, dict) else None, key)
+            pct, reset = window.get("utilization"), window.get("resets_at")
+            if isinstance(pct, (int, float)) and not isinstance(pct, bool):
+                windows[name] = {"used_pct": pct,
+                                 "resets_at": reset if isinstance(reset, str) else None}
+        return windows, None if windows else "usage endpoint: no limit windows in the answer"
+
+    def _usage(self, module, now):
+        try:
+            st = os.stat(module.CREDENTIALS)
+            login = (module.CREDENTIALS, st.st_mtime_ns, st.st_size)
+        except OSError:
+            login = (module.CREDENTIALS, None, None)
+        with self._lock:  # one request at a time, whatever the number of open pages
+            cached = self._cache
+            if cached is None or cached[0] != login or not 0 <= now - cached[1] < self.ttl:
+                self._cache = cached = (login, now) + self._ask(module)
+        return cached[1:]
+
+    def read(self):
+        now = self.clock()
+        directory = self.config_dir()
+        out = {"plan": "unknown", "state": "nieznane", "used_pct": None, "window": None,
+               "resets_at": None, "seconds_to_reset": None, "windows": {}, "read_at": None,
+               "config_dir": directory, "error": None}
+        try:
+            module = self._module()
+            if directory:
+                module.CREDENTIALS = os.path.join(directory, ".credentials.json")
+                state_file = os.path.join(directory, ".claude.json")
+            else:
+                state_file = os.path.join(self.home, ".claude.json")
+            out["plan"] = self.plan(module.CREDENTIALS, state_file)
+            asked, windows, out["error"] = self._usage(module, now)
+        except Exception as e:  # noqa: BLE001 - claude-usage missing or changed
+            out["error"] = "claude-usage: %s" % type(e).__name__
+            return out
+        out["read_at"] = shadow.iso(asked)
+        out["windows"] = windows
+        full = [n for n, w in windows.items() if sources.used_up(w["used_pct"])]
+        if full:  # the window that frees the account last
+            name = max(full, key=lambda n: sources.epoch(windows[n]["resets_at"]))
+            out["state"] = "LIMIT"
+        elif "5h" in windows:  # "free" needs the 5-hour reading itself, as in the engine
+            name, out["state"] = "5h", "OK"
+        else:
+            return out
+        reset = windows[name]["resets_at"]
+        out.update(window=name, used_pct=windows[name]["used_pct"], resets_at=reset)
+        if reset and sources.epoch(reset):
+            out["seconds_to_reset"] = max(0, int(sources.epoch(reset) - now))
+        return out
+
+
+# ---------- the files of the dispatcher ----------
+
+def record_state(record):
+    """The state a log line is filtered by: FAIL, nieznane, LIMIT or None."""
+    action, stage = record.get("action"), record.get("stage")
+    statuses = record.get("statuses")
+    status = statuses.get(stage) if isinstance(statuses, dict) and isinstance(stage, str) else None
+    status = status if isinstance(status, str) else ""
+    if action == "HOLD_LIMIT" or status == "LIMIT":
+        return "LIMIT"
+    if status == "FAIL" or action == "RETURN_FOR_FIX" or record.get("burns_round") is True:
+        return "FAIL"
+    if status.startswith("nieznane") or action in ("NO_DECISION", "RETRY"):
+        return "nieznane"
+    return None
+
+
+def read_decisions(path, limit=DECISIONS, tail=TAIL):
+    """The newest log lines first. No file, an empty one and a cut line give fewer lines, never
+    an error."""
+    try:
+        with open(path, "rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            start = max(0, size - tail)
+            f.seek(max(0, start - 1))  # one byte early: is `start` the first byte of a line?
+            data = f.read()
+    except OSError:
+        return []
+    if start:
+        data = data.partition(b"\n")[2]
+    out = []
+    for line in reversed(data.split(b"\n")):
+        try:
+            record = json.loads(line.decode("utf-8", "replace"), parse_constant=lambda _: None)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(record, dict) or not isinstance(record.get("ts"), str):
+            continue
+        record = {k: record[k] for k in RECORD_KEYS if k in record}
+        record["state"] = record_state(record)
+        out.append(record)
+        if len(out) == limit:
+            break
+    return out
+
+
+def read_snapshot(path, now):
+    """(PR rows, hold, description) of state.json."""
+    data = _json_file(path)
+    rows = (data or {}).get("prs")
+    at = sources.epoch(data["ts"]) if data and isinstance(data.get("ts"), str) else 0.0
+    if not isinstance(rows, list) or not at:
+        return [], None, {"available": False, "updated_at": None, "age_s": None, "stale": True,
+                          "mode": None}
+    interval = data.get("interval")
+    if not isinstance(interval, int) or interval <= 0:
+        interval = DEFAULT_INTERVAL
+    age = max(0, int(now - at))
+    hold = data.get("hold")
+    return ([r for r in rows if isinstance(r, dict)], hold if isinstance(hold, dict) else None,
+            {"available": True, "updated_at": data["ts"], "age_s": age,
+             # two ticks missed, a minute for a slow one
+             "stale": age > 2 * interval + 60, "mode": data.get("mode")})
+
+
+def queue_state(hold, account, now):
+    """Is the queue held? The dispatcher's pause, else a used up limit of the active account.
+    `held` is None when neither is known to be free."""
+    until = (hold or {}).get("until")
+    if isinstance(until, str) and sources.epoch(until) > now:
+        return {"held": True, "until": until, "reason": str(hold.get("reason") or ""),
+                "source": "merge-guard"}
+    if account["state"] == "LIMIT":
+        return {"held": True, "until": account["resets_at"],
+                "reason": "limit aktywnego konta wyczerpany", "source": "konto"}
+    return {"held": False if account["state"] == "OK" else None, "until": None, "reason": None,
+            "source": None}
+
+
+class Panel:
+    def __init__(self, log, account, env=None, clock=time.time):
+        self.log, self.account, self.clock = log, account, clock
+        self.env = env if env is not None else {}
+
+    def status(self):
+        now = self.clock()
+        claude = self.account.read()
+        decisions = read_decisions(self.log)
+        prs, hold, snapshot = read_snapshot(shadow.snapshot_path(self.log), now)
+        claude["queue"] = queue_state(hold, claude, now)
+        # what the dispatcher says it did; before its first line, the setting of this process
+        seen = [m for m in (snapshot["mode"], decisions[0].get("mode") if decisions else None) if m]
+        live = any(m != "shadow" for m in seen) if seen else not shadow.shadow_mode(self.env)
+        return {"generated_at": shadow.iso(now), "mode": "LIVE" if live else "SHADOW_MODE",
+                "claude": claude, "snapshot": snapshot, "prs": prs, "decisions": decisions}
+
+
+# ---------- HTTP ----------
+
+class Handler(BaseHTTPRequestHandler):
+    """GET and HEAD of two paths. No file is ever served by name; other methods get 501."""
+    server_version, sys_version = "merge-guard-ui", ""
+    timeout = 30  # s: a silent client does not keep its thread
+
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        try:
+            if path == "/":
+                with open(PAGE, "rb") as f:
+                    self._send(200, "text/html; charset=utf-8", f.read())
+            elif path == "/api/status":
+                body = json.dumps(self.server.panel.status()).encode("ascii")
+                self._send(200, "application/json", body)
+            else:
+                self._send(404, "text/plain; charset=utf-8", b"not found\n")
+        except (BrokenPipeError, ConnectionError):
+            pass
+        except Exception as e:  # noqa: BLE001 - the type only: no file content in logs or replies
+            self.log_message("error on %s: %s", path, type(e).__name__)
+            self._send(500, "text/plain; charset=utf-8", b"internal error\n")
+
+    do_HEAD = do_GET
+
+    def _send(self, code, kind, body):
+        self.send_response(code)
+        for name, value in (("Content-Type", kind), ("Content-Length", str(len(body))),
+                            ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                            ("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", CSP)):
+            self.send_header(name, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def log_request(self, code="-", size="-"):
+        if not str(getattr(code, "value", code)).startswith("2"):  # a poll every 3 s: no line
+            super().log_request(code, size)
+
+
+def make_server(panel, host, port):
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.daemon_threads = True
+    server.panel = panel
+    return server
+
+
+def code_state():
+    return dispatcher.fingerprint() + ((PAGE, os.path.getmtime(PAGE) if os.path.exists(PAGE) else 0),)
+
+
+def watch(server, loaded, sleep=time.sleep, current=code_state):
+    """Stop the server once the code on disk differs from the loaded one."""
+    while True:
+        sleep(WATCH)
+        try:
+            changed = current() != loaded
+        except OSError:  # a file went away during a checkout: look again later
+            continue
+        if changed:
+            print("merge-guard-ui: code changed; restarting", flush=True)
+            server.shutdown()
+            return
+
+
+def _number(env, name, default, low, high):
+    value = int(env.get(name) or default)
+    if not low <= value <= high:
+        raise ValueError("%s is %d..%d" % (name, low, high))
+    return value
+
+
+def main(argv=None, env=None):
+    env = os.environ if env is None else env
+    argv = sys.argv[1:] if argv is None else argv
+    if argv:
+        print(__doc__, file=sys.stderr)
+        return 2
+    home = env.get("HOME") or os.path.expanduser("~")
+    log = env.get("MERGE_GUARD_LOG") or os.path.join(home, ".local/state/merge-guard/decisions.jsonl")
+    host = env.get("MERGE_GUARD_UI_HOST") or "0.0.0.0"
+    try:
+        port = _number(env, "MERGE_GUARD_UI_PORT", DEFAULT_PORT, 1, 65535)
+        ttl = _number(env, "MERGE_GUARD_UI_USAGE_TTL", USAGE_TTL, MIN_USAGE_TTL, 3600)
+    except ValueError as e:
+        print("merge-guard-ui: %s; nothing started" % e, file=sys.stderr)
+        return 2
+    account = Account(env, env_file=env.get("MERGE_GUARD_UI_ENV_FILE") or ENV_FILE, ttl=ttl)
+    server = make_server(Panel(log, account, env), host, port)
+    print("merge-guard-ui: read only, http://%s:%d/ , log %s" % (host, port, log), flush=True)
+    threading.Thread(target=watch, args=(server, code_state()), daemon=True).start()
+    with server:
+        server.serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(0)

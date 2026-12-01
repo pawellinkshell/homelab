@@ -1,12 +1,13 @@
 # merge-guard: nowy dyspozytor recenzji PR (K0, tryb cienia)
 
 `merge-guard` czyta stan otwartych PR-ów, wylicza dla każdego jedną następną akcję i zapisuje ją
-w dzienniku. W kroku K0 **niczego nie zmienia**: bez komentarzy i etykiet w GitHubie, bez zmian
+w dzienniku oraz w migawce `state.json` obok niego. W kroku K0 **niczego nie zmienia**: bez komentarzy i etykiet w GitHubie, bez zmian
 w Linearze, bez uruchamiania agentów, bez scalania. Obecny `scripts/agent/pr-review` działa bez
 zmian i to on dalej decyduje o PR-ach. Zadanie: HOM-811.
 
-Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostka:
-[`merge-guard.service`](merge-guard.service) (CT 103, użytkownik `claude`).
+Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostki:
+[`merge-guard.service`](merge-guard.service) i [`merge-guard-ui.service`](merge-guard-ui.service)
+(CT 103, użytkownik `claude`). Podgląd w przeglądarce: [panel WWW](#panel-www-hom-813).
 
 ## Przepływ
 
@@ -89,10 +90,95 @@ Pull requests, Actions i Commit statuses (dzisiejszy token agenta je ma). Linia 
 `burns_round`, `rounds`, `statuses`. Pauza limitu to jedna linia `HOLD_LIMIT` z `until` i listą
 PR-ów. `NO_DECISION` oznacza, że czegoś nie dało się odczytać.
 
+## Panel WWW (HOM-813)
+
+Adres w sieci domowej: [http://192.168.51.15:8090](http://192.168.51.15:8090) (CT 103). Panel jest
+**tylko do odczytu**: nie zapisuje plików, nie uruchamia procesów, nie woła GitHuba ani Lineara
+i nie scala. Nie ma logowania, więc każdy w sieci domowej widzi tytuły otwartych PR-ów, decyzje,
+zużycie limitu i ścieżkę `CLAUDE_CONFIG_DIR`. Nie wystawiaj portu poza dom.
+
+| Ścieżka | Co zwraca |
+|---|---|
+| `GET /` | strona (ciemny motyw, bez zewnętrznych bibliotek), odświeża dane co 3 s |
+| `GET /api/status` | JSON: `claude` (plan, stan, zużycie, reset, kolejka), `prs`, `decisions` (50 ostatnich), `snapshot`, `mode` |
+
+Na stronie od góry: tryb, konto (plan, oba okna z odliczaniem do resetu, kolejka), otwarte PR-y
+i dziennik z filtrem po stanie. Każdy PR to tor przez etapy w kolejności silnika; etapy
+równoległe (`CI` i `run_checks`, oba recenzenci) to dwa tory obok siebie, a tor zielenieje tam,
+gdzie etap przeszedł. Na górze są PR-y czekające na właściciela, potem te do poprawki. PR-y
+Renovate i szkice są zwinięte pod tabelą. Strona działa też na telefonie.
+
+Skąd są dane:
+
+| Część | Źródło | Jak świeża |
+|---|---|---|
+| Otwarte PR-y | `/var/lib/merge-guard/state.json`, migawka z ostatniego przebiegu `merge-guard` | co 5 min; po dwóch pominiętych przebiegach panel pisze „NIEAKTUALNY” |
+| Decyzje i baner trybu | `/var/lib/merge-guard/decisions.jsonl` | linia przy każdej zmianie decyzji |
+| Plan (`Pro`, `Max`, `unknown`) | `claudeAiOauth.subscriptionType` z pliku logowania, a gdy go tam brak: `oauthAccount.organizationType` z `.claude.json` | przy każdym żądaniu |
+| Zużycie i reset | funkcja `fetch_usage` z [`claude-usage`](../claude-usage/README.md) (`api.anthropic.com`) | najwyżej raz na 60 s dla jednego logowania; od razu po przelogowaniu albo zmianie konta |
+
+Odstęp 60 s chroni źródło limitów przed odpytywaniem co 3 s (zmiana: `MERGE_GUARD_UI_USAGE_TTL`,
+co najmniej 10 s). Panel nie odświeża tokenu: gdy token wygaśnie, stan to `nieznane`, aż Claude
+Code sam go odnowi. Token trafia tylko do `api.anthropic.com`; nie ma go w odpowiedziach ani logach.
+`LIMIT` oznacza w pełni zużyte okno (5 h albo tygodniowe).
+
+Gdy `merge-guard.service` nie działa, plan i limit nadal się pokazują, a tabela i dziennik są
+puste albo nieaktualne.
+
+### Które konto pokazuje panel
+
+Domyślnie to, na które jest zalogowany `~claude/.claude`. Inny katalog konta ustawisz w
+`/etc/default/merge-guard`; panel czyta ten plik przy każdym żądaniu, więc zmiana
+`CLAUDE_CONFIG_DIR` i przelogowanie nie wymagają restartu. Zmiana portu wymaga restartu.
+
+```
+CLAUDE_CONFIG_DIR=/home/claude/inny-katalog-konta
+MERGE_GUARD_UI_PORT=8090
+```
+
+Dyspozytor nadal wstrzymuje kolejkę według `/var/lib/claude-usage/usage.json`, czyli konta
+domyślnego. Gdy panel pokazuje inne konto, „Kolejka” może opisywać pauzę z konta domyślnego.
+
+### Włączenie panelu w CT 103 (po scaleniu, właściciel)
+
+Powłoka roota na `pve`. Najpierw odśwież kod i **przeczytaj** jednostkę:
+
+```bash
+pct exec 103 -- su - claude -c 'git -C /home/claude/homelab/.claude/worktrees/main-ro fetch -q origin main && git -C /home/claude/homelab/.claude/worktrees/main-ro checkout -q --detach origin/main'
+pct exec 103 -- cat /home/claude/homelab/.claude/worktrees/main-ro/deploy/merge-guard/merge-guard-ui.service
+```
+
+Instalacja i start (plik `/etc/default/merge-guard` jest opcjonalny):
+
+```bash
+pct exec 103 -- install -m 0644 -o root -g root /home/claude/homelab/.claude/worktrees/main-ro/deploy/merge-guard/merge-guard-ui.service /etc/systemd/system/merge-guard-ui.service
+pct exec 103 -- systemctl daemon-reload
+pct exec 103 -- systemctl enable --now merge-guard-ui.service
+```
+
+Tabela PR-ów wymaga działającego `merge-guard.service` (instalacja wyżej). Sprawdzenie:
+
+```bash
+pct exec 103 -- systemctl is-active merge-guard.service merge-guard-ui.service
+curl -s http://192.168.51.15:8090/api/status | head -c 600; echo
+```
+
+Logi: `pct exec 103 -- journalctl -u merge-guard-ui.service -n 50 --no-pager` (udane żądania
+nie są logowane). Wyłączenie:
+
+```bash
+pct exec 103 -- systemctl disable --now merge-guard-ui.service
+pct exec 103 -- rm /etc/systemd/system/merge-guard-ui.service
+pct exec 103 -- systemctl daemon-reload
+```
+
+Ręczne uruchomienie z katalogu repo: `python3 -m scripts.agent.merge_guard.web`.
+
 ## Test działania
 
-Wiersz `merge-guard` w `scripts/smoke/smoke.py` (kafelek „Testy działania”; na hoście po
-`ssh pve-op deploy smoke`) pyta w CT 103 `systemctl is-active merge-guard.service`:
+Stos `merge-guard` w `scripts/smoke/smoke.py` (kafelek „Testy działania”; na hoście po
+`ssh pve-op deploy smoke`) ma dwa wiersze: `merge-guard.service` i `merge-guard-ui.service`.
+Każdy pyta w CT 103 `systemctl is-active` o swoją jednostkę:
 
 * ⏭️ dopóki w `/etc/systemd/system/` nie ma pliku jednostki (przed instalacją),
 * ✅ gdy usługa jest `active`,
@@ -110,18 +196,23 @@ pct exec 103 -- rm /etc/systemd/system/merge-guard.service
 pct exec 103 -- systemctl daemon-reload
 ```
 
-Nic poza dziennikiem w `/var/lib/merge-guard/` nie zostaje; `pr-review` nie zależy od tej usługi.
+Panel ma osobne wyłączenie (sekcja wyżej).
+
+Nic poza dziennikiem i migawką w `/var/lib/merge-guard/` nie zostaje; `pr-review` nie zależy od tej
+usługi.
 
 ## Reguły nowej usługi
 
-* Kafelek Homepage: osobne zadanie HOM-812, przy włączaniu usługi (w K0 nie ma strony ani portu).
-* Kopia: dziennik leży na dysku CT 103, który obejmuje nocny `vzdump`.
+* Kafelek Homepage: „merge-guard” (strona Agenci, grupa „Claude Code”), czyta `/api/status`.
+  Do instalacji panelu pokazuje błąd połączenia.
+* Kopia: dziennik i migawka leżą na dysku CT 103, który obejmuje nocny `vzdump`; panel nie ma danych.
 * Aktualizacje: sam Python z systemu (`unattended-upgrades`), bez pakietów i obrazów. Kod
-  pochodzi z `main` (worktree `main-ro`), usługa restartuje się po jego zmianie.
+  pochodzi z `main` (worktree `main-ro`), obie usługi restartują się po jego zmianie.
 
 ## Testy
 
 ```bash
 python3 scripts/agent/test_merge_guard.py
 python3 scripts/agent/test_merge_guard_shadow.py
+python3 scripts/agent/test_merge_guard_web.py
 ```
