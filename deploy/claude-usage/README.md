@@ -199,7 +199,6 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
 | `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `scripts/higiena/higiena cykl` (HOM-405, opis niżej) |
 | `ct103-sprzatanie.timer` | codziennie 04:40 | `scripts/agent/sprzataj zdalne --wykonaj`, potem `sprzataj wszystko --wykonaj` (HOM-648, opis niżej) |
-| `ct103-audyt-po-scaleniu.timer` | codziennie 07:40 | `scripts/higiena/po_scaleniu.py cykl` (HOM-799): audyt po scaleniu bez modelu, tylko odczyt GitHuba i rejestru Orki; nowe znalezisko = jedno zadanie w Linearze (projekt Dark factory, klucz idempotencji), raz w tygodniu komentarz-podsumowanie na HOM-799; PR-y scalone przed 2026-12-01 tylko w podsumowaniu jako zaległe. Na sucho: `python3 scripts/higiena/po_scaleniu.py skanuj` |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
 
@@ -255,3 +254,22 @@ scripts/agent/zdarzenie lista -n 50 | grep hygiene
 ```
 
 Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.
+
+## Audyt po scaleniu (HOM-799)
+
+Codziennie po `higiena cykl` to samo zadanie `ct103-zadanie@higiena` (timer `ct103-higiena`, 07:10) uruchamia `scripts/higiena/po_scaleniu.py cykl`. Audyt nie ma własnego timera, więc wycofanie zmiany niczego po sobie nie zostawia. Kod wyjścia zadania to gorszy z dwóch kroków.
+
+Audyt działa bez modelu i tylko czyta GitHuba (`gh pr list`) oraz rejestr Orki. Szuka trzech rzeczy:
+
+- scalony SHA bez PASS recenzji (liczą się tylko znaczniki od właściciela repo albo rejestr Orki),
+- PR scalony ponad 24 h temu, który nadal ma etykietę `do-wdrożenia`,
+- etykieta `recenzja:*` sprzeczna z najnowszym werdyktem.
+
+Każde nowe znalezisko daje jedno zadanie w Linearze (projekt „Dark factory”, klucz idempotencji). Raz w tygodniu na HOM-799 pojawia się komentarz-podsumowanie. PR-y scalone przed 2026-12-01 trafiają tylko na listę zaległości w podsumowaniu. Naprawa znaleziska to osobne zadanie.
+
+```bash
+python3 scripts/higiena/po_scaleniu.py skanuj          # znaleziska, nic nie zapisuje
+python3 scripts/higiena/po_scaleniu.py cykl --proba    # co by zapisał w Linearze
+```
+
+Stan: `~/.local/state/homelab/audyt-po-scaleniu.json` (znane klucze, tygodnie z podsumowaniem).

@@ -8,7 +8,7 @@ Finds three kinds of findings and reports each new one as one Linear issue:
                        (Renovate PRs are exempt: their procedure has no pr-review)
   (b) niewdrozony      a PR merged more than 24 h ago that still has the label `do-wdrożenia`
   (c) sprzeczna-etykieta  a `recenzja:pass|fail` label that disagrees with the latest review
-                       marker for the PR head (e.g. `recenzja:pass` after a later FAIL), or such a
+                       verdict for the PR head (registry, else trusted marker; e.g. `recenzja:pass` after a later FAIL), or such a
                        label on a merged PR whose head has no review marker at all
 
 Reads only: GitHub (`gh pr list`, never a write call) and the Orca run registry
@@ -66,14 +66,30 @@ def same_sha(a, b):
     return bool(a and b) and (a.startswith(b) or b.startswith(a))
 
 
-def verdicts(comments, sha):
-    """Review verdicts ('pass'/'fail') of the markers for `sha`, oldest first."""
-    out = []
-    for body in comments:
-        for m in MARKER.finditer(body or ""):
+def trusted_logins(pr):
+    """Who may publish a review marker: env AUDYT_RECENZENCI (comma list), else the repo owner
+    from the PR URL (pr-review posts with the owner's agent token). Anyone else's marker is text."""
+    env = os.environ.get("AUDYT_RECENZENCI")
+    if env:
+        return {x.strip().lower() for x in env.split(",") if x.strip()}
+    m = re.search(r"github\.com/([^/]+)/", pr.get("url") or "")
+    return {m.group(1).lower()} if m else set()
+
+
+def verdicts(pr, sha):
+    """Review verdicts ('pass'/'fail') of trusted markers for `sha`, oldest first. Order: comment
+    createdAt, but an edited comment counts as newest: pr-review edits its marker comment in place
+    only when a later review of the same SHA changes the verdict (post_comment, HOM-373)."""
+    trusted = trusted_logins(pr)
+    found = []
+    for c in pr.get("comments") or []:
+        if ((c.get("author") or {}).get("login") or "").lower() not in trusted:
+            continue
+        for m in MARKER.finditer(c.get("body") or ""):
             if same_sha(m.group(1), sha) and m.group(2).lower() in ("pass", "fail"):
-                out.append(m.group(2).lower())
-    return out
+                found.append(((bool(c.get("includesCreatedEdit")), c.get("createdAt") or ""),
+                              m.group(2).lower()))
+    return [v for _, v in sorted(found, key=lambda x: x[0])]
 
 
 def task_ids(task):
@@ -95,9 +111,34 @@ def run_passed(run):
                for s in steps if isinstance(s, dict))
 
 
+def run_verdict(run):
+    """'pass'/'fail' of a finished pr-review run from its walk; None if unknown."""
+    if run.get("status") != "done":
+        return None
+    taken = (run.get("graphState") or {}).get("taken") or []
+    if taken:
+        last = taken[-1]
+        return "pass" if last.startswith("verdict.pass->") else \
+            "fail" if last.startswith("verdict.fail") else None
+    return "pass" if run_passed(run) else None
+
+
+def registry_verdicts(runs, number, sha):
+    """Verdicts of the registry's pr-review runs for this PR and SHA, oldest first (run createdAt,
+    the authoritative order, as automerge)."""
+    mine = [r for r in runs or [] if r.get("workflow") == "pr-review"
+            and task_ids(r.get("task")) == (sha, number) and run_verdict(r)]
+    return [run_verdict(r) for r in sorted(mine, key=lambda r: r.get("createdAt") or "")]
+
+
 def registry_pass(runs, number, sha):
-    return any(r.get("workflow") == "pr-review" and task_ids(r.get("task")) == (sha, number)
-               and run_passed(r) for r in runs or [])
+    return "pass" in registry_verdicts(runs, number, sha)
+
+
+def latest_verdict(pr, sha, runs):
+    """Newest verdict for the head: the registry when it has runs for it, else trusted markers."""
+    seen = registry_verdicts(runs, pr["number"], sha) or verdicts(pr, sha)
+    return seen[-1] if seen else None
 
 
 def renovate(pr):
@@ -107,10 +148,6 @@ def renovate(pr):
 
 def labels_of(pr):
     return {l.get("name") for l in pr.get("labels") or []}
-
-
-def bodies(pr):
-    return [c.get("body", "") for c in pr.get("comments") or []]
 
 
 def parse_ts(s):
@@ -130,9 +167,9 @@ def find_unreviewed(merged, runs):
         sha = pr.get("headRefOid") or ""
         if not pr.get("mergedAt") or renovate(pr) or not sha:
             continue
-        if "pass" in verdicts(bodies(pr), sha) or registry_pass(runs, pr["number"], sha):
+        seen = verdicts(pr, sha)
+        if "pass" in seen or registry_pass(runs, pr["number"], sha):
             continue
-        seen = verdicts(bodies(pr), sha)
         detail = ("scalony SHA %s nie ma PASS recenzji (werdykty dla tego SHA: %s)"
                   % (sha[:12], ", ".join(seen) if seen else "brak"))
         out.append(finding("bez-recenzji", pr, ":" + sha[:12], detail))
@@ -154,7 +191,7 @@ def find_undeployed(labelled, now):
     return out
 
 
-def find_contradicting(prs):
+def find_contradicting(prs, runs=()):
     """(c) recenzja:* labels that disagree with the latest marker for the PR head."""
     out = []
     for pr in prs:
@@ -162,8 +199,7 @@ def find_contradicting(prs):
         if not have:
             continue
         sha = pr.get("headRefOid") or ""
-        seen = verdicts(bodies(pr), sha)
-        latest = seen[-1] if seen else None
+        latest = latest_verdict(pr, sha, runs)
         for label in sorted(have):
             want = label.split(":", 1)[1]
             if latest == want:
@@ -178,7 +214,7 @@ def find_contradicting(prs):
 
 def all_findings(merged, labelled, open_prs, runs, now):
     out = find_unreviewed(merged, runs) + find_undeployed(labelled, now) \
-        + find_contradicting(merged + open_prs)
+        + find_contradicting(merged + open_prs, runs)
     uniq = {}
     for f in out:
         uniq.setdefault(f["key"], f)

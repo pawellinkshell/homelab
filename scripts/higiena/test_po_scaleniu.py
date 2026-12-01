@@ -25,13 +25,17 @@ def marker(sha, verdict, engine="orca"):
 
 def pr(number=900, head=SHA, merged="2026-12-08T10:00:00Z", labels=(), comments=(), author="pawel",
        branch="hom-1-x"):
-    return {"number": number, "title": "t", "url": "u", "headRefOid": head, "mergedAt": merged,
-            "headRefName": branch, "author": {"login": author},
-            "labels": [{"name": l} for l in labels], "comments": [{"body": c} for c in comments]}
+    return {"number": number, "title": "t", "url": "https://github.com/owner/homelab/pull/%d" % number,
+            "headRefOid": head, "mergedAt": merged, "headRefName": branch, "author": {"login": author},
+            "labels": [{"name": l} for l in labels],
+            "comments": [c if isinstance(c, dict) else
+                         {"body": c, "author": {"login": "owner"}, "createdAt": "2026-12-08T09:%02d:00Z" % i}
+                         for i, c in enumerate(comments)]}
 
 
-def run(number, sha, passed=True):
-    return {"workflow": "pr-review", "status": "done", "task": "PR: #%d\nHead: %s\n" % (number, sha),
+def run(number, sha, passed=True, created="2026-12-08T09:00:00Z"):
+    return {"workflow": "pr-review", "status": "done", "createdAt": created,
+            "task": "PR: #%d\nHead: %s\n" % (number, sha),
             "graphState": {"taken": ["verdict.%s->end" % ("pass" if passed else "fail")]}}
 
 
@@ -58,6 +62,28 @@ class Unreviewed(unittest.TestCase):
     def test_renovate_is_exempt(self):
         self.assertEqual(ps.find_unreviewed([pr(author="app/renovate")], []), [])
         self.assertEqual(ps.find_unreviewed([pr(branch="renovate/immich")], []), [])
+
+
+class TrustedVerdicts(unittest.TestCase):
+    """Review B B5: only the repo owner's markers count; the newest verdict is authoritative."""
+
+    def test_pass_marker_from_other_author_is_ignored(self):
+        fake = {"body": marker(SHA, "pass"), "author": {"login": "someone"}, "createdAt": "2026-12-08T09:30:00Z"}
+        f = ps.find_unreviewed([pr(comments=[fake])], [])
+        self.assertEqual([x["kind"] for x in f], ["bez-recenzji"])
+
+    def test_edited_marker_counts_as_newest(self):
+        edited = {"body": marker(SHA, "fail"), "author": {"login": "owner"},
+                  "createdAt": "2026-12-08T08:00:00Z", "includesCreatedEdit": True}
+        p = pr(labels=["recenzja:pass"], comments=[edited, marker(SHA, "pass", "cezar")])
+        self.assertEqual(len(ps.find_contradicting([p])), 1)
+
+    def test_registry_order_wins_over_comments(self):
+        p = pr(labels=["recenzja:pass"], comments=[marker(SHA, "pass")])
+        runs = [run(900, SHA, True, "2026-12-08T08:00:00Z"), run(900, SHA, False, "2026-12-08T09:00:00Z")]
+        f = ps.find_contradicting([p], runs)
+        self.assertEqual(len(f), 1)
+        self.assertIn("FAIL", f[0]["detail"])
 
 
 class Undeployed(unittest.TestCase):

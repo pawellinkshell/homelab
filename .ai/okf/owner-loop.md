@@ -4,12 +4,12 @@ description: What runs without a session around the owner: nadzorca pace brake a
 domain: agent-factory
 code_refs: [deploy/claude-usage/nadzorca]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-01T05:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T00:32:12Z}
 stale_after: "2027-02-21"
 ---
 # Owner loop: supervisor and owner answers
 
-Part of [agent-workflow](agent-workflow.md) (the path of every change). Owner ask shape: [owner-asks](policies/owner-asks.md). Narrower cards: [owner-inbox](owner-inbox.md) (the owner's to-do session), [pr-watch](pr-watch.md) (session hook), [pr-timer](pr-timer.md) (CT 103 PR timer: conflicts, red CI, review sweep, notices), [factory-metrics](factory-metrics.md) (weekly metrics), [hygiene-review](hygiene-review.md) (hygiene scan), [post-merge-audit](post-merge-audit.md) (daily post-merge audit, no model), [triage](triage.md) (failure triage).
+Part of [agent-workflow](agent-workflow.md) (the path of every change). Owner ask shape: [owner-asks](policies/owner-asks.md). Narrower cards: [owner-inbox](owner-inbox.md) (the owner's to-do session), [pr-watch](pr-watch.md) (session hook), [pr-timer](pr-timer.md) (CT 103 PR timer: conflicts, red CI, review sweep, notices), [factory-metrics](factory-metrics.md) (weekly metrics), [hygiene-review](hygiene-review.md) (hygiene scan), [triage](triage.md) (failure triage).
 
 ## Facts
 - Pace brake (HOM-544): the nadzorca tick passes CT 103 resources (`pojemnosc.zasoby()`) to `tempo()`; high PSI CPU/memory or low available memory lowers the slots (thresholds: card [ai-capacity](ai-capacity.md)), logged as `ai-capacity.pace.decided` with okno `zasoby`.

@@ -4375,11 +4375,6 @@
    "name": "Sprzątanie worktree i gałęzi po zakończonych zadaniach",
    "area": "sesje-agentow",
    "host": "CT 103"
-  },
-  "ct103-audyt-po-scaleniu.timer": {
-   "name": "Audyt po scaleniu (scalenia bez PASS, niewdrożone PR-y, etykiety)",
-   "area": "sesje-agentow",
-   "host": "CT 103"
   }
  },
  "timeline_extra": [
