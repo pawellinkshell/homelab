@@ -91,22 +91,37 @@ def markers(pr, sha):
     return out
 
 
-def timeline(pr, sha, runs):
-    """Every review verdict for `sha`, oldest first, from both sources. Registry runs at their
-    `finishedAt` (when the verdict landed). Markers at the comment's createdAt, except an Orca
-    marker whose run is in the registry (already counted there) and an edited comment, which
-    counts as newest: pr-review edits its marker in place only when a later review of the same
-    SHA changes the verdict (post_comment, HOM-373), and the edit time is not in `gh pr list`."""
+def entries(pr, sha, runs):
+    """Every review verdict for `sha` from both sources: [(time or None, verdict)]. Registry runs
+    at `finishedAt` (when the verdict landed); trusted markers at the comment's createdAt, except an
+    Orca marker whose run is in the registry (counted there, with its real time) and an edited
+    comment, whose verdict time is unknown (`gh pr list` has no edit time; pr-review edits its
+    marker in place on a later review of the same SHA, post_comment HOM-373): time None."""
     mine = [r for r in runs or [] if r.get("workflow") == "pr-review"
             and task_ids(r.get("task")) == (sha, pr["number"]) and run_verdict(r)]
     ids = {r.get("id") for r in mine}
-    found = [((0, r.get("finishedAt") or r.get("updatedAt") or r.get("createdAt") or ""),
-              run_verdict(r)) for r in mine]
+    out = [(r.get("finishedAt") or r.get("updatedAt") or r.get("createdAt") or "", run_verdict(r))
+           for r in mine]
     for engine, run_id, verdict, c in markers(pr, sha):
         if engine == "orca" and run_id in ids:
             continue
-        found.append(((1 if c.get("includesCreatedEdit") else 0, c.get("createdAt") or ""), verdict))
-    return [v for _, v in sorted(found, key=lambda x: x[0])]
+        out.append((None if c.get("includesCreatedEdit") else c.get("createdAt") or "", verdict))
+    return out
+
+
+def timeline(pr, sha, runs):
+    """Verdicts for `sha`, timed ones oldest first, then those of unknown time."""
+    found = entries(pr, sha, runs)
+    return [v for t, v in sorted((e for e in found if e[0] is not None), key=lambda e: e[0])] \
+        + [v for t, v in found if t is None]
+
+
+def newest_verdicts(pr, sha, runs):
+    """Verdicts that may be the newest: the last timed one and every one of unknown time. One
+    element = the newest verdict is known; several = ambiguous; empty = no review."""
+    found = entries(pr, sha, runs)
+    timed = sorted((e for e in found if e[0] is not None), key=lambda e: e[0])
+    return ({timed[-1][1]} if timed else set()) | {v for t, v in found if t is None}
 
 
 def verdicts(pr, sha):
@@ -147,12 +162,6 @@ def run_verdict(run):
     if status == "done" and not taken and run_passed(run):
         return "pass"
     return None
-
-
-def latest_verdict(pr, sha, runs):
-    """Newest verdict for the head over the registry and trusted markers together."""
-    seen = timeline(pr, sha, runs)
-    return seen[-1] if seen else None
 
 
 def renovate(pr):
@@ -233,15 +242,17 @@ def find_contradicting(prs, runs=()):
         if not have:
             continue
         sha = pr.get("headRefOid") or ""
-        latest = latest_verdict(pr, sha, runs)
+        newest = newest_verdicts(pr, sha, runs)
         for label in sorted(have):
             want = label.split(":", 1)[1]
-            if latest == want:
+            if newest == {want}:
                 continue
-            if latest is None and not pr.get("mergedAt"):
+            if not newest and not pr.get("mergedAt"):
                 continue   # open PR pushed after its review: pr-etykiety catches up at the next review
+            # several candidates (an edited marker of unknown time): reported, the owner checks
             detail = ("etykieta `%s`, ostatni werdykt dla SHA %s: %s"
-                      % (label, sha[:12], latest.upper() if latest else "brak recenzji"))
+                      % (label, sha[:12], " albo ".join(sorted(v.upper() for v in newest))
+                         if newest else "brak recenzji"))
             out.append(finding("sprzeczna-etykieta", pr, ":%s:%s" % (sha[:12], want), detail))
     return out
 
@@ -349,9 +360,15 @@ def linear(*args, body):
 
 
 def report(findings, st, now, max_new, proba):
-    """New findings → one Linear issue each (key = idempotency); weekly summary once per week."""
+    """New findings → one Linear issue each (key = idempotency); weekly summary once per week.
+    A new finding is saved as pending first and stays pending until its issue is created, so one
+    left over by the cap (or a failed create) is not lost when it drops out of the scan window."""
     known, created, rc = st.setdefault("znane", {}), {}, 0
-    new = [f for f in findings if not f["zalegle"] and f["key"] not in known]
+    pending = st.setdefault("oczekujace", {})
+    for f in findings:
+        if not f["zalegle"] and f["key"] not in known:
+            pending.setdefault(f["key"], f)
+    new = [f for k, f in pending.items() if k not in known]
     for f in new[:max_new]:
         title = "Audyt po scaleniu: %s (#%d)" % (KIND_TITLE[f["kind"]], f["pr"])
         if proba:
@@ -367,6 +384,7 @@ def report(findings, st, now, max_new, proba):
         created[f["key"]] = ident
         known[f["key"]] = {"issue": ident, "kind": f["kind"], "pr": f["pr"],
                            "od": now.isoformat(timespec="seconds")}
+        pending.pop(f["key"], None)
         print("nowe: %s %s" % (ident, f["key"]))
     if len(new) > max_new:
         print("po_scaleniu: %d more new findings wait for the next run" % (len(new) - max_new))

@@ -137,6 +137,25 @@ class PassBeforeMerge(unittest.TestCase):
         self.assertEqual(ps.find_unreviewed([p], []), [])
 
 
+class EditedMarkers(unittest.TestCase):
+    """Second review B5 (0a82c592): an edited marker has no known time, so it cannot mask a newer
+    timed verdict; the label must match every verdict that may be the newest."""
+
+    def test_edited_pass_does_not_mask_later_registry_fail(self):
+        edited = {"body": marker(SHA, "pass", "cezar", "c1"), "author": {"login": "owner"},
+                  "createdAt": "2026-12-08T07:00:00Z", "includesCreatedEdit": True}
+        p = pr(labels=["recenzja:pass"], comments=[edited])
+        f = ps.find_contradicting([p], [run(900, SHA, False, "2026-12-08T09:00:00Z", "r1")])
+        self.assertEqual(len(f), 1)
+        self.assertIn("FAIL", f[0]["detail"])
+
+    def test_unanimous_verdicts_are_clean(self):
+        edited = {"body": marker(SHA, "pass", "cezar", "c1"), "author": {"login": "owner"},
+                  "createdAt": "2026-12-08T07:00:00Z", "includesCreatedEdit": True}
+        p = pr(labels=["recenzja:pass"], comments=[edited])
+        self.assertEqual(ps.find_contradicting([p], [run(900, SHA, True, "2026-12-08T09:00:00Z")]), [])
+
+
 class Undeployed(unittest.TestCase):
     """A2: merged > 24 h ago and still `do-wdrożenia` is finding (b)."""
 
@@ -205,6 +224,18 @@ class Reporting(unittest.TestCase):
         self.calls.clear()
         ps.report(self.findings(), ps.load_state(), NOW + dt.timedelta(days=1), 10, False)
         self.assertEqual([c for c in self.calls if c[0] == "create"], [])
+
+    def test_capped_finding_waits_even_after_leaving_the_scan(self):
+        # second review B5 (0a82c592): a finding over the cap must not vanish with the scan window
+        two = ps.all_findings([pr(901, comments=[marker(SHA, "fail")]),
+                               pr(902, comments=[marker(SHA, "fail")])], [], [], [], NOW)
+        ps.report(two, ps.load_state(), NOW, 1, False)
+        self.calls.clear()
+        ps.report([], ps.load_state(), NOW + dt.timedelta(days=20), 1, False)
+        creates = [c for c in self.calls if c[0] == "create"]
+        self.assertEqual(len(creates), 1)
+        self.assertEqual(creates[0][creates[0].index("--key") + 1], two[1]["key"])
+        self.assertEqual(ps.load_state()["oczekujace"], {})
 
     def test_weekly_summary_once_per_week(self):
         ps.report([], ps.load_state(), NOW, 10, False)
