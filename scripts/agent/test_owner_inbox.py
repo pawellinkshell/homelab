@@ -17,7 +17,7 @@ GOOD = """**Dla właściciela**
 **Co:** scal PR #5. Recenzja Cezara PASS, CI zielone (commit abc1234).
 **Po co:** bez scalenia skrzynka nie działa.
 **Kroki:**
-1. Otwórz https://github.com/x/y/pull/5 i kliknij „Merge pull request”.
+1. Otwórz https://github.com/pawellinkshell/homelab/pull/5 i kliknij „Merge pull request”.
 **Jak sprawdzić:** PR ma status Merged.
 **Co agent zrobi potem:** sprawdzi sesję skrzynki."""
 
@@ -146,6 +146,11 @@ class OwnerInboxTest(unittest.TestCase):
         rc, out = self.run_cli("check", str(p))
         self.assertEqual(rc, 1)
         self.assertIn("PR URL", out)
+        self.eval.clear()                                          # #5 of this repo is fine, but it is not that PR
+        p.write_text(GOOD.replace("pawellinkshell/homelab/pull/5", "someone/else/pull/5"))
+        rc, out = self.run_cli("check", str(p))
+        self.assertEqual(rc, 1)
+        self.assertIn("someone/else", out)
         other = GOOD.replace("scal PR #5. Recenzja Cezara PASS, CI zielone (commit abc1234).",
                              "włącz przełącznik.")
         p.write_text(other.replace("kliknij „Merge pull request”", "kliknij przełącznik"))

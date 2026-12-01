@@ -643,6 +643,26 @@ class ReviewSweep(unittest.TestCase):
             finally:
                 pp.STATE_DIR = old
 
+    def test_eval_retry_cap_counts_other_errors_too(self):
+        """HOM-788 A5 (review 297fca59 B5): after exit 11 every attempt counts toward the cap."""
+        calls = []
+        start = lambda p, issue: calls.append(1) or (False, "eval" if len(calls) % 2 else "pr-review exit 3")
+        prs, state = [pr(44)], {}
+        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
+        for i in range(30):
+            pp.review_sweep(state, prs, self.GREEN, self.LATER + i * 3600, reviewed=set(), start=start)
+        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
+        self.assertFalse(state["review"]["44"].get("done"))
+
+    def test_eval_start_uses_a_start_slot(self):
+        """HOM-788 (review 297fca59 B1): an exit 11 may have started an eval, so it takes a slot."""
+        calls = []
+        start = lambda p, issue: calls.append(p["number"]) or (False, "eval")
+        prs, state = [pr(n) for n in range(50, 55)], {}
+        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
+        pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start)
+        self.assertEqual(len(calls), pp.REVIEWS_PER_RUN)
+
     def test_exit_8_of_the_eval_is_named(self):
         """HOM-788 A5: exit 8 tells form findings and a refused eval apart."""
         class R:
