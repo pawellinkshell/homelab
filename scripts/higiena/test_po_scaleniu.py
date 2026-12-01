@@ -19,8 +19,8 @@ SHA = "a" * 40
 OLD = "b" * 40
 
 
-def marker(sha, verdict, engine="orca"):
-    return "<!-- %s-pr-review run=r1 sha=%s verdict=%s -->" % (engine, sha[:12], verdict)
+def marker(sha, verdict, engine="orca", run_id="r1"):
+    return "<!-- %s-pr-review run=%s sha=%s verdict=%s -->" % (engine, run_id, sha[:12], verdict)
 
 
 def pr(number=900, head=SHA, merged="2026-12-08T10:00:00Z", labels=(), comments=(), author="pawel",
@@ -33,8 +33,9 @@ def pr(number=900, head=SHA, merged="2026-12-08T10:00:00Z", labels=(), comments=
                          for i, c in enumerate(comments)]}
 
 
-def run(number, sha, passed=True, created="2026-12-08T09:00:00Z"):
-    return {"workflow": "pr-review", "status": "done", "createdAt": created, "finishedAt": created,
+def run(number, sha, passed=True, created="2026-12-08T09:00:00Z", run_id=None):
+    return {"id": run_id or "run-" + created, "workflow": "pr-review", "status": "done",
+            "createdAt": created, "finishedAt": created,
             "task": "PR: #%d\nHead: %s\n" % (number, sha),
             "graphState": {"taken": ["verdict.%s->end" % ("pass" if passed else "fail")]}}
 
@@ -75,11 +76,46 @@ class TrustedVerdicts(unittest.TestCase):
         self.assertEqual(len(ps.find_contradicting([p])), 1)
 
     def test_registry_order_wins_over_comments(self):
-        p = pr(labels=["recenzja:pass"], comments=[marker(SHA, "pass")])
-        runs = [run(900, SHA, True, "2026-12-08T08:00:00Z"), run(900, SHA, False, "2026-12-08T09:00:00Z")]
+        # the PASS marker belongs to the older registry run r0, so it is not a newer verdict
+        late = {"body": marker(SHA, "pass", run_id="r0"), "author": {"login": "owner"},
+                "createdAt": "2026-12-08T09:30:00Z"}
+        p = pr(labels=["recenzja:pass"], comments=[late])
+        runs = [run(900, SHA, True, "2026-12-08T08:00:00Z", "r0"),
+                run(900, SHA, False, "2026-12-08T09:00:00Z", "r1")]
         f = ps.find_contradicting([p], runs)
         self.assertEqual(len(f), 1)
         self.assertIn("FAIL", f[0]["detail"])
+
+    def test_newer_cezar_marker_beats_older_registry_run(self):
+        late = {"body": marker(SHA, "fail", "cezar", "c9"), "author": {"login": "owner"},
+                "createdAt": "2026-12-08T09:30:00Z"}
+        p = pr(labels=["recenzja:pass"], comments=[late])
+        f = ps.find_contradicting([p], [run(900, SHA, True, "2026-12-08T08:00:00Z", "r0")])
+        self.assertEqual(len(f), 1)
+        self.assertIn("FAIL", f[0]["detail"])
+
+
+class FailedRuns(unittest.TestCase):
+    """Second review B5 (b562e30a): a review FAIL ends the Orca run with status `failed`."""
+
+    def failed_run(self, created):
+        r = run(900, SHA, False, created)
+        r["status"] = "failed"
+        r["graphState"] = {"taken": ["checks.pass->review", "verdict.fail->failed"]}
+        return r
+
+    def test_newer_failed_run_flags_pass_label(self):
+        p = pr(labels=["recenzja:pass"])
+        runs = [run(900, SHA, True, "2026-12-08T08:00:00Z"), self.failed_run("2026-12-08T09:00:00Z")]
+        f = ps.find_contradicting([p], runs)
+        self.assertEqual(len(f), 1)
+        self.assertIn("FAIL", f[0]["detail"])
+
+    def test_failed_checks_run_is_no_verdict(self):
+        r = self.failed_run("2026-12-08T09:00:00Z")
+        r["graphState"] = {"taken": ["checks.fail->failed"]}
+        self.assertIsNone(ps.run_verdict(r))
+        self.assertEqual(ps.run_verdict(self.failed_run("2026-12-08T09:00:00Z")), "fail")
 
 
 class PassBeforeMerge(unittest.TestCase):

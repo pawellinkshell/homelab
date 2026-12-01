@@ -53,7 +53,7 @@ RENOVATE_LOGINS = {"app/renovate", "renovate[bot]"}   # gh pr list shows the App
 # never one issue each (186 of them on 2026-12-01; Linear's issue limit).
 START = os.environ.get("AUDYT_OD", "2026-12-01T00:00:00Z")
 # same marker as scripts/agent/pr-etykiety (HOM-659): Cezar and Orca, never the -b second review
-MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review run=\S+ sha=([0-9a-f]+) verdict=(\w+) -->")
+MARKER = re.compile(r"<!-- (cezar|orca)-pr-review run=(\S+) sha=([0-9a-f]+) verdict=(\w+) -->")
 PR_FIELDS = "number,title,url,author,headRefName,headRefOid,mergedAt,labels,comments"
 KIND_TITLE = {
     "bez-recenzji": "Scalenie bez PASS recenzji",
@@ -78,20 +78,40 @@ def trusted_logins(pr):
     return {m.group(1).lower()} if m else set()
 
 
-def verdicts(pr, sha):
-    """Review verdicts ('pass'/'fail') of trusted markers for `sha`, oldest first. Order: comment
-    createdAt, but an edited comment counts as newest: pr-review edits its marker comment in place
-    only when a later review of the same SHA changes the verdict (post_comment, HOM-373)."""
+def markers(pr, sha):
+    """Trusted review markers for `sha`: [(engine, run id, verdict, comment)]."""
     trusted = trusted_logins(pr)
-    found = []
+    out = []
     for c in pr.get("comments") or []:
         if ((c.get("author") or {}).get("login") or "").lower() not in trusted:
             continue
         for m in MARKER.finditer(c.get("body") or ""):
-            if same_sha(m.group(1), sha) and m.group(2).lower() in ("pass", "fail"):
-                found.append(((bool(c.get("includesCreatedEdit")), c.get("createdAt") or ""),
-                              m.group(2).lower()))
+            if same_sha(m.group(3), sha) and m.group(4).lower() in ("pass", "fail"):
+                out.append((m.group(1), m.group(2), m.group(4).lower(), c))
+    return out
+
+
+def timeline(pr, sha, runs):
+    """Every review verdict for `sha`, oldest first, from both sources. Registry runs at their
+    `finishedAt` (when the verdict landed). Markers at the comment's createdAt, except an Orca
+    marker whose run is in the registry (already counted there) and an edited comment, which
+    counts as newest: pr-review edits its marker in place only when a later review of the same
+    SHA changes the verdict (post_comment, HOM-373), and the edit time is not in `gh pr list`."""
+    mine = [r for r in runs or [] if r.get("workflow") == "pr-review"
+            and task_ids(r.get("task")) == (sha, pr["number"]) and run_verdict(r)]
+    ids = {r.get("id") for r in mine}
+    found = [((0, r.get("finishedAt") or r.get("updatedAt") or r.get("createdAt") or ""),
+              run_verdict(r)) for r in mine]
+    for engine, run_id, verdict, c in markers(pr, sha):
+        if engine == "orca" and run_id in ids:
+            continue
+        found.append(((1 if c.get("includesCreatedEdit") else 0, c.get("createdAt") or ""), verdict))
     return [v for _, v in sorted(found, key=lambda x: x[0])]
+
+
+def verdicts(pr, sha):
+    """Verdicts of trusted markers for `sha` alone, oldest first (see timeline)."""
+    return timeline(pr, sha, [])
 
 
 def task_ids(task):
@@ -114,28 +134,24 @@ def run_passed(run):
 
 
 def run_verdict(run):
-    """'pass'/'fail' of a finished pr-review run from its walk; None if unknown."""
-    if run.get("status") != "done":
-        return None
+    """'pass'/'fail' of a finished pr-review run from its walk; None if unknown. A review FAIL
+    ends the run with status `failed` (walk `verdict.fail->failed`), a PASS with `done`; any other
+    end (e.g. `checks.fail`, still running) is no verdict."""
+    status = run.get("status")
     taken = (run.get("graphState") or {}).get("taken") or []
-    if taken:
-        last = taken[-1]
-        return "pass" if last.startswith("verdict.pass->") else \
-            "fail" if last.startswith("verdict.fail") else None
-    return "pass" if run_passed(run) else None
-
-
-def registry_verdicts(runs, number, sha):
-    """Verdicts of the registry's pr-review runs for this PR and SHA, oldest first (run createdAt,
-    the authoritative order, as automerge)."""
-    mine = [r for r in runs or [] if r.get("workflow") == "pr-review"
-            and task_ids(r.get("task")) == (sha, number) and run_verdict(r)]
-    return [run_verdict(r) for r in sorted(mine, key=lambda r: r.get("createdAt") or "")]
+    last = taken[-1] if taken else ""
+    if status == "done" and last.startswith("verdict.pass->"):
+        return "pass"
+    if status in ("done", "failed") and last.startswith("verdict.fail->"):
+        return "fail"
+    if status == "done" and not taken and run_passed(run):
+        return "pass"
+    return None
 
 
 def latest_verdict(pr, sha, runs):
-    """Newest verdict for the head: the registry when it has runs for it, else trusted markers."""
-    seen = registry_verdicts(runs, pr["number"], sha) or verdicts(pr, sha)
+    """Newest verdict for the head over the registry and trusted markers together."""
+    seen = timeline(pr, sha, runs)
     return seen[-1] if seen else None
 
 
@@ -152,14 +168,9 @@ def passed_before_merge(pr, sha, runs):
     merged = parse_ts(pr.get("mergedAt"))
     if not merged:
         return False
-    trusted = trusted_logins(pr)
-    for c in pr.get("comments") or []:
+    for _, _, verdict, c in markers(pr, sha):
         made = parse_ts(c.get("createdAt"))
-        if (((c.get("author") or {}).get("login") or "").lower() not in trusted
-                or c.get("includesCreatedEdit") or not made or made > merged):
-            continue
-        if any(same_sha(m.group(1), sha) and m.group(2).lower() == "pass"
-               for m in MARKER.finditer(c.get("body") or "")):
+        if verdict == "pass" and not c.get("includesCreatedEdit") and made and made <= merged:
             return True
     for r in runs or []:
         done = parse_ts(r.get("finishedAt") or r.get("updatedAt"))
@@ -192,7 +203,7 @@ def find_unreviewed(merged, runs):
             continue
         if passed_before_merge(pr, sha, runs):
             continue
-        seen = registry_verdicts(runs, pr["number"], sha) or verdicts(pr, sha)
+        seen = timeline(pr, sha, runs)
         detail = ("scalony SHA %s nie ma PASS recenzji sprzed scalenia (werdykty dla tego SHA: %s)"
                   % (sha[:12], ", ".join(seen) if seen else "brak"))
         out.append(finding("bez-recenzji", pr, ":" + sha[:12], detail))
@@ -215,7 +226,7 @@ def find_undeployed(labelled, now):
 
 
 def find_contradicting(prs, runs=()):
-    """(c) recenzja:* labels that disagree with the latest marker for the PR head."""
+    """(c) recenzja:* labels that disagree with the newest verdict for the PR head."""
     out = []
     for pr in prs:
         have = labels_of(pr) & {REC_PASS, REC_FAIL}
