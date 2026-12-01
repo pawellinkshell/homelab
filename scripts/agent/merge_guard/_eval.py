@@ -14,7 +14,8 @@ def _module():
 
 
 def _gh(gh):
-    return gh or os.path.expanduser("~/.local/bin/gh")
+    """The dispatcher's gh (MERGE_GUARD_GH or PATH); bare `gh` only as a last resort."""
+    return gh or "gh"
 
 
 def stan(gh):
