@@ -5,7 +5,7 @@ service: cezar
 domain: agent-factory
 code_refs: [deploy/cezar/**, .ai/cezar/services/cezar/events.yaml, .ai/cezar/services/cezar/invariants.yaml, .ai/cezar/services/cezar/agent.yaml]
 docs: [deploy/cezar/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-11-30T23:37:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-01T18:41:12Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `cezar` (Cezar task panel) (host agent card)
@@ -20,7 +20,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 - CT 103 reaches it with `cezar-api` (API-only login, HOM-69) and the Orca run registry at `/orca/api/v1` (`orca-rejestr.service`, 127.0.0.1:4322, same login).
 - pve-op `deploy cezar` enables and restarts `orca-rejestr.service` because the manifest installs its unit file; `status` of it is not in the pve-op policy, so check it with `curl -s 127.0.0.1:4322/api/v1/runs` in CT 104.
 - Workflow and process detail: cards [cezar](../../../okf/cezar.md), [cezar-workflows](../../../okf/cezar-workflows.md).
-- Linear (HOM-71): key `cezar-ct104` reads and writes (issues + comments, team Homelab only). Tracker automation „issue created + label `agent`” → `homelab-pr` is made by the owner in the cockpit (write grants only there); the run reports back to its issue (card cezar-workflows).
+- Linear (HOM-71): key `cezar-ct104` reads and writes (issues + comments, team Homelab only). Tracker automation „issue created + label `agent`” → `homelab-pr` is made by the owner in the cockpit (write grants only there); the run reports back to its issue (card cezar-workflows). Checked 2026-12-01 (HOM-816): Cezar's `GET /api/v1/automations` lists only `agent-eval`, so this automation does not exist now and the label starts nothing.
 
 ## Do
 1. After an owner merge of `deploy/cezar/**`: `ssh pve-op deploy-diff cezar`, `ssh pve-op deploy cezar`, then `ssh pve-op status 104 cezar.service`.

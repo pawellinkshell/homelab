@@ -1,11 +1,11 @@
-"""merge-guard (HOM-811, K0): decide the next step of every open PR and log it.
+"""merge-guard (HOM-811): decide the next step of every open PR and log it.
 
     python3 -m merge_guard              # loop, one tick per --interval (merge-guard.service)
     python3 -m merge_guard --once       # one tick
 Run from scripts/agent (or with it on PYTHONPATH). Each tick also rewrites state.json next to
 the log; the read-only panel (python3 -m merge_guard.web) shows both.
 
-Environment: SHADOW_MODE (unset or anything but 0 = shadow; 0 = refused, K0 cannot write),
+Environment: SHADOW_MODE (unset or anything but 0 = shadow; 0 = refused, there is no write mode),
 MERGE_GUARD_LOG (default ~/.local/state/merge-guard/decisions.jsonl), MERGE_GUARD_INTERVAL (s,
 default 300), MERGE_GUARD_GH (default: gh on PATH), MERGE_GUARD_ETAP2_DIR (else ETAP2_DIR, else
 ~/.local/state/homelab/etap2), MERGE_GUARD_USAGE (default /var/lib/claude-usage/usage.json).

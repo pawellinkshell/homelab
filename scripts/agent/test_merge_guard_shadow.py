@@ -17,7 +17,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from merge_guard import __main__ as cli  # noqa: E402
 from merge_guard import shadow, sources  # noqa: E402
-from merge_guard.model import Action, Decision, Stage, State  # noqa: E402
+from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # noqa: E402
 
 HEAD, OLD = "a" * 40, "b" * 40
 UNIT = os.path.join(sources.ROOT, "deploy", "merge-guard", "merge-guard.service")
@@ -147,7 +147,7 @@ class ShadowWritesNothing(Sandbox):
         # CLAUDE.md is a model-prompt path: after the reviewers comes the eval, not the merge
         self.assertEqual(got[(3, "ewaluacja")], ("START", "C"))
         self.assertEqual([r.get("note") for r in self.lines() if r["stage"] == "ewaluacja"],
-                         ["source not read in K0"])
+                         ["source not read yet"])
         self.assertIn("shadow PR #1", out)
 
     def test_no_variable_means_shadow(self):
@@ -168,7 +168,7 @@ class ShadowWritesNothing(Sandbox):
         gh = self.setup_prs()
         code, out = self.run_once(gh, dict(self.env, SHADOW_MODE="0"))
         self.assertEqual((code, gh.calls, self.lines()), (2, [], []))
-        self.assertIn("K0 has no write mode", out)
+        self.assertIn("has no write mode yet", out)
         with self.assertRaises(NotImplementedError):
             shadow.make_effector({"SHADOW_MODE": "0"}, self.log)
 
@@ -248,14 +248,73 @@ class Log(Sandbox):
         e.tick([self.decision(Action.HOLD_LIMIT, (), until=9000.0)])
         self.assertEqual([r["action"] for r in self.lines()].count("HOLD_LIMIT"), 2)
 
-    def test_limit_status_holds_a_full_run(self):
-        now = dt.datetime.now(dt.timezone.utc).timestamp()
-        gh = FakeGh(github({
+    def test_a_pr_joining_a_pause_is_logged(self):
+        e = self.effector()
+
+        def held(*prs):
+            return [self.decision(Action.HOLD_LIMIT, (), pr=n, until=600.0) for n in prs]
+
+        for prs in ((1,), (1, 2), (2,), (1, 2)):  # leaving and coming back is no news
+            e.tick(held(*prs))
+        e.tick([], [(None, "PR list not read")])   # nor is a tick that read nothing
+        e.tick(held(1, 2))
+        self.assertEqual([r["prs"] for r in self.lines() if r["action"] == "HOLD_LIMIT"],
+                         [[1], [1, 2]])
+
+    def test_two_pauses_are_two_lines(self):
+        self.effector().tick([
+            self.decision(Action.HOLD_LIMIT, (Stage.REVIEW_CLAUDE,), pr=1, until=600.0),
+            self.decision(Action.HOLD_LIMIT, (Stage.REVIEW_CODEX,), pr=2, until=900.0)])
+        self.assertEqual([r["prs"] for r in self.lines()], [[1], [2]])
+
+    def limited_queue(self, now):
+        """PR 1 stopped on the limit in the Claude review, PR 2 failed CI."""
+        self.write("etap2/%s.json" % HEAD, {"sha": HEAD, "ok": True})
+        return FakeGh(github({
             1: (HEAD, "docs/a.md", [check("success")],
                 [status("Cezar review", "pending", now - 60, "Przerwane limitem; po resecie")]),
             2: (OLD, "docs/b.md", [check("failure")], [])}))
-        self.assertEqual(self.run_once(gh)[0], 0)
-        self.assertEqual([(r["action"], r["prs"]) for r in self.lines()], [("HOLD_LIMIT", [1, 2])])
+
+    def test_limit_status_holds_only_the_claude_review(self):
+        now = dt.datetime.now(dt.timezone.utc).timestamp()
+        self.assertEqual(self.run_once(self.limited_queue(now))[0], 0)
+        got = [(r["pr"], r["stage"], r["action"], r.get("prs")) for r in self.lines()]
+        self.assertEqual(got, [(None, None, "HOLD_LIMIT", [1]),
+                               (2, "ci", "RETURN_FOR_FIX", None)])
+
+    def test_another_account_lifts_the_pause_without_a_restart(self):
+        """HOM-816 A2: one Source and one effector, usage.json rewritten between two ticks."""
+        now = dt.datetime.now(dt.timezone.utc).timestamp()
+        source = sources.Source(sources.GitHub("/fake/gh", run=self.limited_queue(now)),
+                                self.etap2, self.usage)
+        effector = shadow.ShadowEffector(self.log, out=lambda line: None)
+
+        def tick(pct):
+            self.write("usage.json", {"limit_5h": "%d%% · odnowienie 23:59" % pct,
+                                      "limit_tydzien": "%d%% · odnowienie pt 31.12 23:59" % pct})
+            cli.tick(source, effector, dt.datetime.now(dt.timezone.utc).timestamp(),
+                     out=lambda line: None)
+            with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
+                data = json.load(f)
+            first = data["prs"][0]
+            return first["action"], first["stages"], data["hold"] is not None
+
+        self.assertEqual(tick(100), ("HOLD_LIMIT", ["recenzja_claude"], True))   # Pro, used up
+        self.assertEqual(tick(7), ("START", ["recenzja_claude"], False))         # Max
+        self.assertEqual(tick(100), ("HOLD_LIMIT", ["recenzja_claude"], True))
+
+    def test_codex_is_not_needed_outside_class_b(self):
+        def row(klasa):
+            facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa=klasa,
+                                           needs_eval=False),
+                                    Result(HEAD, Stage.REVIEW_CODEX, State.UNKNOWN, 2)))
+            return shadow.pr_row("t", facts, self.decision())
+
+        for klasa, status_, unknown in (("A", "nie_dotyczy", {}), ("C", "nie_dotyczy", {}),
+                                        ("B", "nieznane_1", {"recenzja_codex": 1})):
+            got = row(klasa)
+            self.assertEqual((got["statuses"]["recenzja_codex"], got["unknown"]), (status_, unknown),
+                             klasa)
 
 
 class Mappings(Sandbox):

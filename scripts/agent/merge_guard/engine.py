@@ -6,15 +6,22 @@ running stage, a done key), and the next call reads them. No I/O, no clock, no e
 
 Flow (a step starts only when every stage of the step before it passed):
 
-    wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex] -> ewaluacja*
+    wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacja*
             -> scalenie -> wdrozenie**          * model-prompt paths only   ** class B only
 
 Results are PASS, FAIL, `nieznane` or LIMIT (`state_from_exit` for a worker's exit code).
+
+A usage limit pauses only what spends it (HOM-816): the Claude subscription pauses the new attempts
+of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
 """
 from .model import (CLASSES, REVIEWS, Action, Decision, Facts, Hold, Result, Stage, State, Status)
 
 MAX_ROUNDS = 5                # owner 2026-11-13 (CLAUDE.md): after the fifth FAIL ask the owner
 LIMIT_WINDOW = 5 * 3600       # s: a limit with no known reset time ends at the latest after this
+FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage reading ends at once
+
+# The stages that spend the tokens of the active Claude subscription: they share one pause.
+CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
 
 EXIT_STATES = {0: State.PASS, 1: State.FAIL, 7: State.LIMIT}
 
@@ -49,6 +56,7 @@ AFTER_DONE = {
 PRIORITY = (Action.RETURN_FOR_FIX, Action.WAIT_PUSH, Action.ESCALATE, Action.ASK_OWNER_MERGE,
             Action.RETRY, Action.MERGE, Action.DEPLOY, Action.START, Action.WAIT, Action.WAIT_OWNER)
 STARTS = (Action.START, Action.RETRY)
+ATTEMPTS = STARTS + (Action.MERGE, Action.DEPLOY)  # what the pause of a stage holds back
 
 
 def state_from_exit(code):
@@ -112,9 +120,19 @@ def intake_of(facts):
     return _history(facts, facts.sha, Stage.INTAKE)[-1]
 
 
+def reviews_of(klasa):
+    """The reviewers a PR needs: the second one (Codex) only for class B."""
+    return REVIEWS if klasa == "B" else (Stage.REVIEW_CLAUDE,)
+
+
 def failed_shas(facts):
-    """SHAs that burned a fix round: any FAIL before the merge, one round per SHA."""
-    return {r.sha for r in facts.results if r.state == State.FAIL and r.stage != Stage.DEPLOY}
+    """SHAs that burned a fix round: a FAIL before the merge of a stage this PR needs, one round
+    per SHA."""
+    intake = intake_of(facts)
+    ignored = {Stage.DEPLOY}
+    if intake is not None and Stage.REVIEW_CODEX not in reviews_of(intake.klasa):
+        ignored.add(Stage.REVIEW_CODEX)
+    return {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored}
 
 
 def steps(facts):
@@ -125,7 +143,7 @@ def steps(facts):
     deploy = [(Stage.DEPLOY,)] if intake.klasa == "B" else []
     if facts.merged:
         return [(Stage.INTAKE,)] + deploy
-    out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS), REVIEWS]
+    out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS), reviews_of(intake.klasa)]
     if intake.needs_eval:
         out.append((Stage.EVAL,))
     return out + [(Stage.MERGE,)]
@@ -133,43 +151,71 @@ def steps(facts):
 
 # ---------- the decision ----------
 
-def _limit_end(history, signal):
-    """When the pause for a (SHA, stage) whose latest result is LIMIT ends; None: it is over.
-    Without a reset time of its own: the signal's reset covers it; a newer "free" signal ends it,
-    but only for the first LIMIT in a row (a second one waits the whole window, so a wrong
-    signal cannot start the stage again and again)."""
+def _limits_in_a_row(history):
+    """How many LIMIT results the history of one (SHA, stage) ends with."""
+    count = 0
+    for r in reversed(history):
+        if r.state != State.LIMIT:
+            break
+        count += 1
+    return count
+
+
+def _limit_end(history, reading):
+    """When the pause for a (SHA, stage) whose latest result is LIMIT ends; None: it is over, or
+    the reading itself holds. `reading` is the current claude-usage reading (None: a stage that
+    does not spend Claude tokens, or no fresh reading); it goes before what the old result says:
+    - used up: limit_hold pauses on the reading, until the reading's own reset;
+    - free and taken after the result: over at once, whatever reset the result named (the owner may
+      have switched the account). Not past FREE_RESUMES LIMITs in a row: then the reading does not
+      describe what the stage runs on, and retries stay bounded.
+    Else: the result's reset time, or LIMIT_WINDOW."""
     last = history[-1]
+    if reading is not None:
+        if reading.exhausted:
+            return None
+        if reading.at > last.at and _limits_in_a_row(history) <= FREE_RESUMES:
+            return None
     if last.reset_at and last.reset_at > last.at:
         return last.reset_at
-    repeated = len(history) > 1 and history[-2].state == State.LIMIT
-    if signal is not None:
-        if signal.exhausted and signal.reset_at:
-            return None  # limit_hold already holds until the signal's reset
-        if not signal.exhausted and signal.at > last.at and not repeated:
-            return None
     return last.at + LIMIT_WINDOW
 
 
-def limit_hold(all_facts, signal, now):
-    """The pause of the whole queue, or None. Sources: the claude-usage signal and every stage
-    whose latest result is LIMIT."""
+def limit_hold(all_facts, signal, now, stages=CLAUDE_STAGES):
+    """The pause of `stages` across the queue, or None. Sources: every one of these stages whose
+    latest result is LIMIT and, for the Claude stages only, the claude-usage reading. Nothing is
+    remembered between calls."""
+    reading = signal if set(stages) <= set(CLAUDE_STAGES) else None
     untils = []
-    if signal is not None and signal.exhausted:
-        until = signal.reset_at or signal.at + LIMIT_WINDOW
+    if reading is not None and reading.exhausted:
+        until = reading.reset_at or reading.at + LIMIT_WINDOW
         if now < until:
             untils.append((until, "claude-usage: the limit is used up"))
     for facts in all_facts:
-        for sha, stage in {(r.sha, r.stage) for r in facts.results}:
+        for sha, stage in {(r.sha, r.stage) for r in facts.results if r.stage in stages}:
             history = _history(facts, sha, stage)
             if history[-1].state != State.LIMIT:
                 continue
-            until = _limit_end(history, signal)
+            until = _limit_end(history, reading)
             if until is not None and now < until:
                 untils.append((until, "PR #%d %s stopped on the usage limit" % (facts.pr, stage.value)))
     if not untils:
         return None
     until, reason = max(untils)
     return Hold(until, reason)
+
+
+def limit_holds(all_facts, signal, now):
+    """{stage: Hold} of the paused stages. The Claude stages share one pause; any other stage that
+    reported LIMIT itself (Codex has its own account) is paused alone."""
+    claude = limit_hold(all_facts, signal, now)
+    holds = {stage: claude for stage in CLAUDE_STAGES} if claude else {}
+    for stage in Stage:
+        if stage not in CLAUDE_STAGES:
+            hold = limit_hold(all_facts, signal, now, (stage,))
+            if hold:
+                holds[stage] = hold
+    return holds
 
 
 def _key(facts, stage, action):
@@ -201,8 +247,8 @@ def _ask(facts, stage):
     return (AFTER_DONE[action], key) if key in facts.done else (action, key)
 
 
-def _flow(facts):
-    """The decision without the limit pause."""
+def _flow(facts, holds):
+    """The decision; `holds` ({stage: Hold}) keeps back new attempts of the paused stages."""
     intake = intake_of(facts)
     klasa = intake.klasa if intake else None
     rounds = len(failed_shas(facts))
@@ -225,18 +271,28 @@ def _flow(facts):
         if not wanted:
             continue
         action = min(wanted, key=PRIORITY.index)
+        reviewing = step[0] in REVIEWS
+        if (reviewing or step == (Stage.EVAL,)) and action in STARTS:
+            spent = len(failed_shas(facts) - {facts.sha})
+            budget = MAX_ROUNDS + facts.extra_rounds
+            if spent >= budget:
+                return _exhausted(facts, decision, [s for s, a, _ in asked if a == action],
+                                  budget, False)
+            if reviewing and (facts.sha, Stage.EVAL) in facts.running:
+                return decision(Action.WAIT, (Stage.EVAL,),
+                                "the eval runs: reviews never run next to it")
+        # a paused stage makes no new attempt; the other stage of the step goes on
+        paused = [s for s, a, _ in asked if a in ATTEMPTS and s in holds]
+        if paused:
+            asked = [x for x in asked if x[0] not in paused]
+            wanted = [a for _, a, _ in asked if a is not None]
+            if not wanted:
+                hold = min((holds[s] for s in paused), key=lambda h: h.until)
+                return decision(Action.HOLD_LIMIT, paused, hold.reason, until=hold.until)
+            action = min(wanted, key=PRIORITY.index)
         stages = [s for s, a, _ in asked if a == action]
         keys = tuple(dict.fromkeys(k for _, a, k in asked if a == action and k))
         why = ", ".join("%s=%s" % (s.value, stage_status(facts, s).value) for s in step)
-        if step == REVIEWS or step == (Stage.EVAL,):
-            if action in STARTS:
-                spent = len(failed_shas(facts) - {facts.sha})
-                budget = MAX_ROUNDS + facts.extra_rounds
-                if spent >= budget:
-                    return _exhausted(facts, decision, stages, budget, False)
-                if step == REVIEWS and (facts.sha, Stage.EVAL) in facts.running:
-                    return decision(Action.WAIT, (Stage.EVAL,),
-                                    "the eval runs: reviews never run next to it")
         if action == Action.RETURN_FOR_FIX:
             budget = MAX_ROUNDS + facts.extra_rounds
             if rounds >= budget:
@@ -256,23 +312,21 @@ def _exhausted(facts, decision, stages, budget, burns):
                     keys=(key,), burns_round=burns and action == Action.ESCALATE)
 
 
-def decide(facts: Facts, now: float, signal=None, hold=None) -> Decision:
-    """The one next action for the head of a PR. `hold` is the pause of the whole queue
-    (decide_queue); without it the PR's own facts and `signal` are read."""
-    out = _flow(facts)
-    hold = hold or limit_hold([facts], signal, now)
-    if hold is None or out.action in (Action.DONE, Action.SKIP):
-        return out
-    return Decision(out.pr, out.sha, Action.HOLD_LIMIT, (), hold.reason, out.klasa,
-                    rounds=out.rounds, until=hold.until, statuses=out.statuses)
+def decide(facts: Facts, now: float, signal=None, holds=None) -> Decision:
+    """The one next action for the head of a PR. `holds` are the pauses of the whole queue
+    (decide_queue); without them the PR's own facts and `signal` are read."""
+    if holds is None:
+        holds = limit_holds([facts], signal, now)
+    return _flow(facts, holds)
 
 
 def decide_queue(all_facts, now, signal=None):
-    """One decision per PR; a limit seen anywhere holds all of them."""
+    """One decision per PR; a LIMIT seen on any PR pauses its stages on all of them."""
     all_facts = list(all_facts)
-    hold = limit_hold(all_facts, signal, now)
-    return [decide(f, now, signal, hold) for f in all_facts]
+    holds = limit_holds(all_facts, signal, now)
+    return [decide(f, now, signal, holds) for f in all_facts]
 
 
-__all__ = ["MAX_ROUNDS", "LIMIT_WINDOW", "TRANSITIONS", "Result", "decide", "decide_queue",
-           "failed_shas", "limit_hold", "stage_status", "state_from_exit", "steps", "unknown_streak"]
+__all__ = ["MAX_ROUNDS", "LIMIT_WINDOW", "FREE_RESUMES", "CLAUDE_STAGES", "TRANSITIONS", "Result",
+           "decide", "decide_queue", "failed_shas", "limit_hold", "limit_holds", "reviews_of",
+           "stage_status", "state_from_exit", "steps", "unknown_streak"]

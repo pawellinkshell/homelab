@@ -1,9 +1,10 @@
-# merge-guard: nowy dyspozytor recenzji PR (K0, tryb cienia)
+# merge-guard: nowy dyspozytor recenzji PR (tryb cienia)
 
 `merge-guard` czyta stan otwartych PR-ów, wylicza dla każdego jedną następną akcję i zapisuje ją
-w dzienniku oraz w migawce `state.json` obok niego. W kroku K0 **niczego nie zmienia**: bez komentarzy i etykiet w GitHubie, bez zmian
-w Linearze, bez uruchamiania agentów, bez scalania. Obecny `scripts/agent/pr-review` działa bez
-zmian i to on dalej decyduje o PR-ach. Zadanie: HOM-811.
+w dzienniku oraz w migawce `state.json` obok niego. W trybie cienia **niczego nie zmienia**: bez
+komentarzy i etykiet w GitHubie, bez zmian w Linearze, bez uruchamiania agentów, bez scalania.
+Obecny `scripts/agent/pr-review` działa bez zmian i to on dalej decyduje o PR-ach. Zadania:
+HOM-811 (szkielet), HOM-816 (reguły K1).
 
 Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostki:
 [`merge-guard.service`](merge-guard.service) i [`merge-guard-ui.service`](merge-guard-ui.service)
@@ -12,13 +13,17 @@ Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostki
 ## Przepływ
 
 ```
-wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex] -> ewaluacja* -> scalenie -> wdrozenie**
+wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacja* -> scalenie -> wdrozenie**
 ```
 
 \* tylko PR ze ścieżkami typu `model-prompt`; \*\* tylko klasa B.
 
 * Etapy w nawiasach idą równolegle. Następny krok rusza po PASS wszystkich etapów poprzedniego.
-* Recenzenci nie ruszają, gdy biegnie ewaluacja; ewaluacja rusza dopiero po PASS obu recenzji.
+* Recenzja Claude jest wymagana dla każdej klasy, recenzja Codexa **tylko dla klasy B**. W klasie
+  A i C etap `recenzja_codex` nie istnieje: nie rusza, jego wynik ani stary `FAIL` się nie liczą,
+  a panel pokazuje „niepotrzebna”.
+* Recenzenci nie ruszają, gdy biegnie ewaluacja; ewaluacja rusza dopiero po PASS wymaganych
+  recenzji.
 * Klasa A: `automerge`. Klasa B: `automerge`, potem wywołanie workera `homelab-renowacja`
   (wdrożenie, smoke, wycofanie). Klasa C: jedna prośba do właściciela o scalenie.
 * Nowy SHA: wyniki poprzedniego SHA przestają się liczyć. Licznik spalonych rund zostaje.
@@ -31,23 +36,70 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex] -> ewaluacja*
 | `PASS` | 0 | przechodzi dalej |
 | `FAIL` | 1 | pali jedną rundę, oddaje PR do poprawki (`RETURN_FOR_FIX`); piąta runda: pytanie do właściciela |
 | `nieznane` | inny kod, timeout | jedna powtórka (`RETRY`); drugie z rzędu: pytanie do właściciela (`ESCALATE`) |
-| `LIMIT` | 7 albo sygnał `claude-usage` | wstrzymuje całą kolejkę do resetu (`HOLD_LIMIT`), bez powtórek i bez Lineara |
+| `LIMIT` | 7 albo sygnał `claude-usage` | wstrzymuje tylko etapy, które ten limit zużywają ([pauza LIMIT](#pauza-limit)), bez spalania rund i bez Lineara |
 
 Nieudanego wdrożenia po scaleniu nie da się oddać do poprawki w tym samym PR, więc `FAIL` etapu
 `wdrozenie` od razu idzie do właściciela.
 
-## Czego K0 jeszcze nie widzi
+## Pauza LIMIT
 
-* **Druga recenzja:** `merge-guard` wymaga recenzji Claude i Codex dla każdej klasy, a obecny
-  system uruchamia drugą („Cezar review B”) tylko dla klasy B. W cieniu PR klasy A i C po PASS
-  Claude'a stoi więc na `START recenzja_codex`. To zgodne ze specyfikacją, nie błąd.
+* **Co stoi:** po wyczerpaniu limitu Claude nie startują i nie są powtarzane tylko
+  `recenzja_claude` i `ewaluacja`.
+* **Co idzie dalej:** `ci`, `run_checks`, `recenzja_codex`, `scalenie`, zlecenie wdrożenia klasy B
+  do `homelab-renowacja`, oddanie PR do poprawki i pytania do właściciela. W klasie B przy starcie
+  obu recenzji rusza sam Codex. `HOLD_LIMIT` pojawia się dopiero, gdy w kroku nie zostaje nic do
+  zrobienia.
+* **Kiedy się kończy:** przy każdym przebiegu usługa czyta odczyt `claude-usage` od nowa i niczego
+  nie zapamiętuje. Odczyt wyczerpany: pauza do jego resetu. Odczyt wolny i nowszy niż wynik
+  `LIMIT`: pauza znika od razu, także gdy stary wynik wskazywał późniejszy reset.
+* **Bezpiecznik:** gdy ten sam etap na tym samym SHA dostanie `LIMIT` trzeci raz z rzędu mimo
+  wolnego odczytu, czeka do resetu z wyniku, a bez niego 5 h. Odczyt nie opisuje wtedy tego, na
+  czym biegnie recenzja.
+* **Limit Codexa:** `LIMIT` etapu spoza Claude (np. status „Cezar review B”) wstrzymuje tylko ten
+  etap, we wszystkich PR-ach, do resetu albo 5 h. Odczyt `claude-usage` nic o nim nie mówi.
+
+### Zmiana konta Claude (np. `Pro` → `Max`)
+
+Restart nie jest potrzebny. Po przelogowaniu konta `claude` w CT 103 (`~claude/.claude`) kolejka
+rusza w pierwszym przebiegu po tym, jak `claude-usage` zapisze nowy odczyt: zapis co 5 min,
+przebieg co 5 min. Żeby nie czekać na zapis (powłoka roota na `pve`):
+
+```bash
+pct exec 103 -- systemctl start claude-usage.service
+```
+
+Usługa widzi tylko konto domyślne. Inne konto ustawione przez `CLAUDE_CONFIG_DIR` pokazuje
+[panel](#panel-www-hom-813), ale pauzy ono nie zmienia.
+
+## Sprzątanie etykiet obszar (raz)
+
+Etykiety `obszar:*` w GitHubie nic nie czytało, więc `pr-etykiety` od HOM-816 ich nie nadaje.
+Stare usuwa jeden raz właściciel skryptem
+[`cleanup_labels.py`](../../scripts/agent/merge_guard/cleanup_labels.py). Najpierw sama lista
+(`--dry-run`, domyślny), potem usunięcie. Usunięcie zdejmuje etykietę ze wszystkich PR-ów i nie da
+się go cofnąć. Etykiet grupy „Obszar” w Linearze skrypt nie dotyka.
+
+Powłoka roota na `pve`, po scaleniu:
+
+```bash
+pct exec 103 -- su - claude -c 'git -C /home/claude/homelab/.claude/worktrees/main-ro fetch -q origin main && git -C /home/claude/homelab/.claude/worktrees/main-ro checkout -q --detach origin/main'
+pct exec 103 -- su - claude -c 'python3 /home/claude/homelab/.claude/worktrees/main-ro/scripts/agent/merge_guard/cleanup_labels.py --dry-run'
+pct exec 103 -- su - claude -c 'python3 /home/claude/homelab/.claude/worktrees/main-ro/scripts/agent/merge_guard/cleanup_labels.py --apply'
+```
+
+Wynik `--apply` kończy się linią `found N, deleted N, already gone 0, failed 0, still there 0`
+i kodem 0. Kod 1: któraś etykieta została, 3: nie dało się odczytać listy. Gdy etykiety wrócą
+(sesja na starej gałęzi uruchomiła starą wersję `pr-etykiety`), uruchom `--apply` jeszcze raz.
+
+## Czego tryb cienia jeszcze nie widzi
+
 * **Ewaluacja i wdrożenie:** brak odczytu ich stanu. Linie dziennika mają dopisek
-  `source not read in K0`, a PR z ewaluacją będzie w cieniu stał na `START ewaluacja`.
+  `source not read yet`, a PR z ewaluacją będzie w cieniu stał na `START ewaluacja`.
 * **PR-y scalone:** lista obejmuje tylko otwarte, więc decyzji `DEPLOY` w cieniu nie ma
   (pokrywają je testy).
 * **Historia prób:** `CI` i `run_checks` dają jeden wynik na SHA, a `pr-review` nie ustawia
   statusu błędu dla recenzji, więc drugie `nieznane` z rzędu praktycznie nie pojawi się w cieniu
-  (pokrywają je testy). K1 potrzebuje własnego dziennika faktów.
+  (pokrywają je testy). Tryb z zapisem potrzebuje własnego dziennika faktów.
 * **Rundy:** z poprzednich SHA liczone są tylko `FAIL` recenzji (komentarze właściciela repo),
   nie `FAIL` z `CI` ani `run_checks`.
 * **CI:** każdy nieudany przebieg „Sprawdzeń PR” na SHA to `FAIL`, także gdy `automerge` uznałby
@@ -87,8 +139,9 @@ Poprawny start: linia `merge-guard: shadow mode, read only`, a po każdym przebi
 `merge-guard: tick: N open PRs, …, 0 not read`. Token `gh` w CT 103 musi mieć odczyt
 Pull requests, Actions i Commit statuses (dzisiejszy token agenta je ma). Linia dziennika JSONL to jedna decyzja dla
 (PR, SHA, etap): `ts`, `pr`, `sha`, `stage`, `action`, `klasa`, `reason`, `keys`,
-`burns_round`, `rounds`, `statuses`. Pauza limitu to jedna linia `HOLD_LIMIT` z `until` i listą
-PR-ów. `NO_DECISION` oznacza, że czegoś nie dało się odczytać.
+`burns_round`, `rounds`, `statuses`. Pauza limitu to jedna linia `HOLD_LIMIT` z `until`, powodem
+i listą wstrzymanych PR-ów; nowa linia pojawia się, gdy dochodzi kolejny PR. `NO_DECISION`
+oznacza, że czegoś nie dało się odczytać.
 
 ## Panel WWW (HOM-813)
 
@@ -100,9 +153,9 @@ zużycie limitu i ścieżkę `CLAUDE_CONFIG_DIR`. Nie wystawiaj portu poza dom.
 | Ścieżka | Co zwraca |
 |---|---|
 | `GET /` | strona (ciemny motyw, bez zewnętrznych bibliotek), odświeża dane co 3 s |
-| `GET /api/status` | JSON: `claude` (plan, stan, zużycie, reset, kolejka), `prs`, `decisions` (50 ostatnich), `snapshot`, `mode` |
+| `GET /api/status` | JSON: `claude` (plan, stan, zużycie, reset, `queue` = pauza etapów Claude), `prs`, `decisions` (50 ostatnich), `snapshot`, `mode` |
 
-Na stronie od góry: tryb, konto (plan, oba okna z odliczaniem do resetu, kolejka), otwarte PR-y
+Na stronie od góry: tryb, konto (plan, oba okna z odliczaniem do resetu, stan etapów Claude), otwarte PR-y
 i dziennik z filtrem po stanie. Każdy PR to tor przez etapy w kolejności silnika; etapy
 równoległe (`CI` i `run_checks`, oba recenzenci) to dwa tory obok siebie, a tor zielenieje tam,
 gdzie etap przeszedł. Na górze są PR-y czekające na właściciela, potem te do poprawki. PR-y
@@ -136,8 +189,9 @@ CLAUDE_CONFIG_DIR=/home/claude/inny-katalog-konta
 MERGE_GUARD_UI_PORT=8090
 ```
 
-Dyspozytor nadal wstrzymuje kolejkę według `/var/lib/claude-usage/usage.json`, czyli konta
-domyślnego. Gdy panel pokazuje inne konto, „Kolejka” może opisywać pauzę z konta domyślnego.
+Dyspozytor wstrzymuje etapy Claude według `/var/lib/claude-usage/usage.json`, czyli konta
+domyślnego. Gdy panel pokazuje inne konto, linia „Etapy Claude” może opisywać pauzę z konta
+domyślnego.
 
 ### Włączenie panelu w CT 103 (po scaleniu, właściciel)
 
@@ -215,4 +269,5 @@ usługi.
 python3 scripts/agent/test_merge_guard.py
 python3 scripts/agent/test_merge_guard_shadow.py
 python3 scripts/agent/test_merge_guard_web.py
+python3 scripts/agent/test_merge_guard_cleanup.py
 ```

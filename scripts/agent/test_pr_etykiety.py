@@ -48,49 +48,6 @@ class Klasa(unittest.TestCase):
         self.assertEqual(pe.klasa([]), "C")
 
 
-class Obszar(unittest.TestCase):
-    PATS = [("agent-workflow", "scripts/agent/**"), ("token-economy", "scripts/agent/handoff"),
-            ("media", "deploy/jellyfin/**"), ("homepage", "deploy/homepage/**"),
-            ("monitoring", "docs/monitoring.md")]
-
-    def test_most_specific_wins(self):
-        self.assertEqual(pe.area_of("scripts/agent/handoff", self.PATS), "token-economy")
-        self.assertEqual(pe.area_of("scripts/agent/automerge", self.PATS), "agent-workflow")
-
-    def test_globs_and_exact(self):
-        self.assertEqual(pe.area_of("deploy/jellyfin/a/b.yml", self.PATS), "media")
-        self.assertEqual(pe.area_of("docs/monitoring.md", self.PATS), "monitoring")
-        self.assertIsNone(pe.area_of("docs/other.md", self.PATS))
-
-    def test_card_files_and_okf_tooling(self):
-        self.assertEqual(pe.area_of(".ai/okf/media.md", []), "media")
-        self.assertEqual(pe.area_of(".ai/cezar/services/paperless/agent.yaml", []), "paperless")
-        for p in (".ai/okf/index.md", ".ai/okf/policies/x.md", "scripts/okf/claims.py",
-                  "scripts/checks/check_okf.py", ".ai/okf-format.md"):
-            self.assertEqual(pe.area_of(p, []), "okf", p)
-
-    def test_card_patterns_from_front_matter(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
-            (root / ".ai/okf").mkdir(parents=True)
-            (root / ".ai/cezar/services/svc").mkdir(parents=True)
-            (root / ".ai/okf/media.md").write_text(
-                "---\ntype: Module\ncode_refs: [deploy/jellyfin/**, 'deploy/beets/**']\n"
-                "docs: [deploy/jellyfin/README.md]\n---\n# Media\ncode_refs: [ignored/**]\n")
-            (root / ".ai/okf/old.md").write_text("---\nstatus: deprecated\ncode_refs: [x/**]\n---\n")
-            (root / ".ai/okf/quickstart.md").write_text("---\ndocs: [CLAUDE.md]\n---\n")
-            (root / ".ai/cezar/services/svc/card.md").write_text("---\ncode_refs: [deploy/svc/**]\n---\n")
-            pats = pe.card_patterns(root)
-        self.assertEqual(sorted(pats), sorted([
-            ("media", "deploy/jellyfin/**"), ("media", "deploy/beets/**"),
-            ("media", "deploy/jellyfin/README.md"), ("okf", "CLAUDE.md"), ("svc", "deploy/svc/**")]))
-
-    def test_real_cards_parse(self):
-        names = {n for n, _ in pe.card_patterns()}
-        self.assertIn("homepage", names)
-        self.assertNotIn("documents", names)  # deprecated card
-
-
 class RodzajRecenzja(unittest.TestCase):
     def test_rodzaj_priority(self):
         self.assertEqual(pe.rodzaj(["agent", "Improvement", "Bug"]), "bug")
@@ -110,13 +67,13 @@ class Plan(unittest.TestCase):
 
     def test_open_pr(self):
         want = pe.desired(self.pr(), [f("scripts/okf/claims.py")], [marker(SHA, "pass")],
-                          ["Feature", "czeka-na-właściciela"], [])
-        self.assertEqual(want, {"klasa": {"klasa:A"}, "obszar": {"obszar:okf"},
+                          ["Feature", "czeka-na-właściciela"])
+        self.assertEqual(want, {"klasa": {"klasa:A"},
                                 "recenzja": {"recenzja:pass"}, "rodzaj": {"rodzaj:feature"},
                                 "czeka": {"czeka-na-właściciela"}})
 
     def test_linear_unknown_leaves_groups(self):
-        want = pe.desired(self.pr(), [f("docs/x.md")], [], None, [])
+        want = pe.desired(self.pr(), [f("docs/x.md")], [], None)
         self.assertNotIn("rodzaj", want)
         self.assertNotIn("czeka", want)
         add, remove = pe.plan({"rodzaj:bug", "czeka-na-właściciela", "recenzja:pass", "renovate"}, want)
@@ -129,19 +86,19 @@ class Plan(unittest.TestCase):
             (root / "deploy/homepage").mkdir(parents=True)
             (root / "deploy/homepage/manifest.json").write_text("{}")
             files = [f("deploy/homepage/config/services.yaml")]
-            merged = pe.desired(self.pr("MERGED"), files, [], [], [], root=root)
+            merged = pe.desired(self.pr("MERGED"), files, [], [], root=root)
             self.assertEqual(merged["wdrozenie"], {"do-wdrożenia"})
-            done = pe.desired(self.pr("MERGED"), files, [], [], [], wdrozone=True, root=root)
+            done = pe.desired(self.pr("MERGED"), files, [], [], wdrozone=True, root=root)
             self.assertEqual(done["wdrozenie"], {"wdrożone"})
-            sticky = pe.desired(self.pr("MERGED", ["wdrożone"]), files, [], [], [], root=root)
+            sticky = pe.desired(self.pr("MERGED", ["wdrożone"]), files, [], [], root=root)
             self.assertEqual(sticky["wdrozenie"], {"wdrożone"})
-            rolled = pe.desired(self.pr("MERGED", ["wycofane", "do-wdrożenia"]), files, [], [], [], root=root)
+            rolled = pe.desired(self.pr("MERGED", ["wycofane", "do-wdrożenia"]), files, [], [], root=root)
             self.assertEqual(rolled["wdrozenie"], {"wycofane"})  # HOM-582: stays until redeployed
             self.assertEqual(pe.plan({"wycofane", "do-wdrożenia"}, {"wdrozenie": rolled["wdrozenie"]}), ([], ["do-wdrożenia"]))
-            again = pe.desired(self.pr("MERGED", ["wycofane"]), files, [], [], [], wdrozone=True, root=root)
+            again = pe.desired(self.pr("MERGED", ["wycofane"]), files, [], [], wdrozone=True, root=root)
             self.assertEqual(pe.plan({"wycofane"}, {"wdrozenie": again["wdrozenie"]}), (["wdrożone"], ["wycofane"]))
-            self.assertNotIn("wdrozenie", pe.desired(self.pr(), files, [], [], [], root=root))
-            self.assertNotIn("wdrozenie", pe.desired(self.pr("MERGED"), [f("docs/a.md")], [], [], [], root=root))
+            self.assertNotIn("wdrozenie", pe.desired(self.pr(), files, [], [], root=root))
+            self.assertNotIn("wdrozenie", pe.desired(self.pr("MERGED"), [f("docs/a.md")], [], [], root=root))
 
     def test_drift_marks_deployed(self):
         with tempfile.TemporaryDirectory() as d:
@@ -153,14 +110,20 @@ class Plan(unittest.TestCase):
             ok = {"components": [{"name": "homepage", "state": "ok"}, {"name": "wiedza", "state": "ok"}]}
             behind = {"components": [{"name": "homepage", "state": "ok"}, {"name": "wiedza", "state": "drift"}]}
             pr = self.pr("MERGED")
-            self.assertEqual(pe.desired(pr, files, [], [], [], root=root, drift=ok)["wdrozenie"], {"wdrożone"})
-            self.assertEqual(pe.desired(pr, files, [], [], [], root=root, drift=behind)["wdrozenie"], {"do-wdrożenia"})
+            self.assertEqual(pe.desired(pr, files, [], [], root=root, drift=ok)["wdrozenie"], {"wdrożone"})
+            self.assertEqual(pe.desired(pr, files, [], [], root=root, drift=behind)["wdrozenie"], {"do-wdrożenia"})
 
     def test_plan_swaps_within_group_only(self):
-        add, remove = pe.plan({"klasa:C", "obszar:media", "do-wdrożenia", "bug"},
-                              {"klasa": {"klasa:A"}, "obszar": {"obszar:okf"}, "wdrozenie": {"wdrożone"}})
-        self.assertEqual(add, ["klasa:A", "obszar:okf", "wdrożone"])
-        self.assertEqual(remove, ["do-wdrożenia", "klasa:C", "obszar:media"])
+        add, remove = pe.plan({"klasa:C", "rodzaj:bug", "do-wdrożenia", "bug"},
+                              {"klasa": {"klasa:A"}, "wdrozenie": {"wdrożone"}})
+        self.assertEqual(add, ["klasa:A", "wdrożone"])
+        self.assertEqual(remove, ["do-wdrożenia", "klasa:C"])
+
+    def test_the_dead_area_labels_are_neither_set_nor_touched(self):  # HOM-816
+        want = pe.desired(self.pr(), [f("scripts/okf/claims.py"), f("deploy/homepage/a.yaml")], [], [])
+        self.assertNotIn("obszar", want)
+        add, remove = pe.plan({"obszar:media"}, want)
+        self.assertFalse([x for x in add + remove if x.startswith("obszar:")])
 
 
 
