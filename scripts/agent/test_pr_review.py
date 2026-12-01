@@ -106,6 +106,7 @@ class PrReviewTest(unittest.TestCase):
                     "PR_REVIEW_MATRIX": "none", "PR_REVIEW_DOWODY": "none",
                     "PR_REVIEW_DECYZJE": "none",
                     "PR_REVIEW_FORMA": "none",
+                    "PR_REVIEW_ETAP2": "none",  # HOM-800: stage 2 has its own tests below
                     "PR_REVIEW_EWALUACJA": "none",  # HOM-788: test_ewaluacja_pr.py tests the gate
                     # HOM-728: Orca is the default; these tests pin Cezar, OrcaReviewTest Orca
                     "PR_REVIEW_SILNIK": "cezar",
@@ -1095,6 +1096,79 @@ def orca_s2(i, sha):
                       {"id": "checks", "status": "failed", "outputs": out}],
             "graphState": {"taken": ["start->checkout", "checkout.pass->checks", "checks.fail->failed"],
                            "outputs": {"checks": out}}}
+
+
+FAKE_ETAP2 = r"""
+import json, os
+d = os.environ["FAKE_DIR"]
+
+
+class Brak(Exception):
+    timeout = False
+
+
+def pr_files(number):
+    return []
+
+
+def wynik(number, sha, body=None, files=None, **kw):
+    open(d + "/etap2_calls", "a").write("%d %s\n" % (number, sha))
+    if os.path.exists(d + "/etap2_brak"):
+        raise Brak("worker error: git fetch failed")
+    return json.load(open(d + "/etap2.json"))
+
+
+def naglowek(res):
+    return "S2: pass %s run_checks\n" % res["sha"] if res.get("ok") else ""
+"""
+
+
+class Etap2Test(unittest.TestCase):
+    """HOM-800: pr-review reads the stage-2 result of the head before any model."""
+    setUp = PrReviewTest.setUp
+    run_pr = PrReviewTest.run_pr
+
+    def etap2(self, ok, findings=()):
+        stub = self.tmp / "etap2.py"
+        stub.write_text(FAKE_ETAP2)
+        self.env["PR_REVIEW_ETAP2"] = str(stub)
+        (self.tmp / "etap2.json").write_text(json.dumps(
+            {"sha": SHA, "pr": 87, "ok": ok, "findings": list(findings)}))
+        return self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+
+    def test_failed_stage2_starts_no_model(self):
+        """A3: Zakładając wynik etapu 2 z porażką, gdy pr-review startuje, wtedy model nie rusza."""
+        r = self.etap2(False, ["run_checks: Failed: test_x.py"])
+        self.assertEqual(r.returncode, 8, r.stdout + r.stderr)
+        self.assertIn("run_checks: Failed: test_x.py", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())  # no run, no model cost
+        self.assertIn("etap 2", (self.tmp / "statuses").read_text())
+        self.assertEqual(ledger(self.tmp / "zdarzenia.jsonl"), [])  # not a review round
+
+    def test_passed_stage2_goes_into_header(self):
+        """A2: Zakładając wynik etapu 2 dla SHA, gdy pr-review startuje na tym SHA, wtedy używa
+        wyniku: the header carries `S2: pass <sha>`, so the workflow skips its checks."""
+        r = self.etap2(True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.tmp / "etap2_calls").read_text(), "87 %s\n" % SHA)
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("\nS2: pass %s run_checks" % SHA, header)
+
+    def test_no_stage2_result_runs_review_as_before(self):
+        """A worker error is no PR failure: warn, review with the workflow's own checks."""
+        (self.tmp / "etap2_brak").write_text("")
+        r = self.etap2(True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("no stage 2", r.stderr)
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertNotIn("S2:", header)
+
+    def test_reviewed_head_never_runs_stage2(self):
+        """A head with a run already exits 6 before stage 2 (no checks for nothing)."""
+        (self.tmp / "prior.json").write_text(json.dumps([prior(1, SHA)]))
+        r = self.etap2(True)
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "etap2_calls").exists())
 
 
 class ChecksFirstTest(unittest.TestCase):

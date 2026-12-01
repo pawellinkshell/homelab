@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""etap2: one deterministic stage-2 result per PR head SHA, before any model runs (HOM-800).
+
+Owner decision 2026-12-01: the deterministic checks of a PR run once per head SHA and are saved,
+before any model. `scripts/agent/pr-review` reads this result instead of running the checks
+itself: a failed result stops the review with no run and no model cost (exit 8), a passed one goes
+into the task header as `S2: pass <sha> ...`, and the Orca nodes `checks` (pr-review) and
+`kontrole` (pr-review-b) skip their run (`scripts/orca/glowa-pr etap2`).
+
+Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/etap2):
+  run_checks     scripts/checks/run_checks.py --base origin/main --no-events on the head
+                 (a detached worktree at the SHA, as the Orca `checks` node and CI run it)
+  k1_k3          class B only: scripts/agent/recenzja-b taken from origin/main, git mode
+  model_prompt   PR paths of matrix type `model-prompt` (matrix of origin/main) need a head that
+                 contains origin/main (HOM-761); the eval run itself stays an automerge gate
+  plan_wdrozenia class B PR that changes a stack/component under deploy/<x>/ (not *.md, not
+                 test_*.py): the body's `Wdrożenie:` line or `## Wdrożenie` section names the
+                 method (`app-deploy <x>` / `deploy <x>`), the check after the deploy and the
+                 rollback
+  ok, findings   pass = every field passes; one finding line per failure
+
+The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
+again from the PR body when the body changed since the result (`body_sha256`): fixing the body
+with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host).
+
+The work runs in a detached worker (`--licz`), so a caller killed by its timeout (the PR timer
+gives `pr-review` 420 s, `run_checks` can take longer) leaves it running; the next call waits for
+its result. A worker error writes `<sha>.err` and no result: the caller then has no stage 2 and
+the review runs its own checks, as before HOM-800.
+
+Usage:
+    scripts/agent/etap2 <PR>            compute or reuse, print the result path and findings
+    scripts/agent/etap2 <PR> --nowy     recompute even when a result exists
+    scripts/agent/etap2 <PR> --json     print the result JSON
+Exit: 0 pass, 1 fail, 2 usage/GitHub/git error or no result, 4 timeout (worker still running).
+pr-review imports `wynik(number, sha, body, files)`.
+"""
+import argparse
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+# pr-review passes its gh in ETAP2_GH (also to the worker); run by hand: PR_REVIEW_GH or gh on PATH
+GH = os.environ.get("ETAP2_GH") or os.environ.get("PR_REVIEW_GH") or shutil.which("gh") or "gh"
+DIR = os.environ.get("ETAP2_DIR", os.path.expanduser("~/.local/state/homelab/etap2"))
+WAIT = int(os.environ.get("ETAP2_WAIT", "1800"))  # s a caller waits for the worker
+CHECKS_TIMEOUT = int(os.environ.get("ETAP2_CHECKS_TIMEOUT", "3000"))
+POLL = float(os.environ.get("ETAP2_POLL", "5"))
+TAIL = 40
+MATRIX_FILE = ".ai/verifiability-matrix.json"
+RECENZJA_B = "scripts/agent/recenzja-b"
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+METODA = r"(?<![\w-])(?:app-deploy|deploy)\s+%s(?![\w-])"
+SPRAWDZENIE = re.compile(r"smoke|curl|sprawdz|weryfik|health|status|test działania", re.I)
+WYCOFANIE = re.compile(r"wycof|rollback|revert|cofnię|cofnąć|poprzedni", re.I)
+
+
+# ---------- pure functions (tested) ----------
+
+def body_hash(body):
+    return hashlib.sha256((body or "").encode("utf-8")).hexdigest()
+
+
+def plan_text(body):
+    """`Wdrożenie:` lines plus the `## Wdrożenie` section of a PR body."""
+    out, inside = [], False
+    for line in (body or "").splitlines():
+        s = line.strip()
+        if s.startswith("#"):
+            inside = re.match(r"^#+\s*Wdrożenie\b", s) is not None
+            continue
+        if inside or s.startswith("Wdrożenie:"):
+            out.append(s)
+    return "\n".join(out)
+
+
+def deploy_targets(files):
+    """deploy/<x> names of changed stack/component files that need a deploy (not *.md or tests)."""
+    out = []
+    for f in files:
+        for p in (f.get("filename"), f.get("previous_filename")):
+            m = re.match(r"deploy/([A-Za-z0-9_.-]+)/", p or "")
+            name = (p or "").rsplit("/", 1)[-1]
+            if m and not name.endswith(".md") and not re.match(r"test_.*\.py$", name):
+                out.append(m.group(1))
+    return sorted(set(out))
+
+
+def plan(body, files, klasa):
+    """A1 deploy plan of a class B PR that changes deploy/<x>/: method, check, rollback."""
+    targets = deploy_targets(files) if klasa == "B" else []
+    if not targets:
+        return {"wymagany": False, "ok": True, "cele": [], "braki": []}
+    text = plan_text(body)
+    braki = []
+    for t in targets:
+        if not re.search(METODA % re.escape(t), text):
+            braki.append("metoda: `app-deploy %s` albo `deploy %s`" % (t, t))
+    if not SPRAWDZENIE.search(text):
+        braki.append("sprawdzenie po wdrożeniu (smoke, curl, status …)")
+    if not WYCOFANIE.search(text):
+        braki.append("wycofanie (jak cofnąć)")
+    return {"wymagany": True, "ok": not braki, "cele": targets, "braki": braki}
+
+
+def podsumuj(res):
+    """Fill `ok` and `findings` from the fields."""
+    f = []
+    rc = res.get("run_checks") or {}
+    if not rc.get("ok"):
+        f.append("run_checks: %s" % (rc.get("failed") or "exit %s" % rc.get("exit")))
+    k = res.get("k1_k3") or {}
+    if k.get("wymagany") and not k.get("ok"):
+        f += ["K1–K3: %s" % x for x in (k.get("findings") or ["exit %s" % k.get("exit")])]
+    mp = res.get("model_prompt") or {}
+    if not mp.get("ok", True):
+        f.append("model-prompt: głowa nie zawiera origin/main (%s)" % ", ".join(mp.get("paths", [])[:3]))
+    p = res.get("plan_wdrozenia") or {}
+    if not p.get("ok", True):
+        f.append("plan wdrożenia: brak %s" % "; ".join(p.get("braki", [])))
+    res["findings"] = f
+    res["ok"] = not f
+    return res
+
+
+def naglowek(res):
+    """The task header line for pr-review (HOM-800), only for a passed result."""
+    if not res or not res.get("ok"):
+        return ""
+    parts = ["S2: pass", res["sha"], "run_checks"]
+    if (res.get("k1_k3") or {}).get("wymagany"):
+        parts.append("K1-K3")
+    return " ".join(parts) + "\n"
+
+
+# ---------- I/O ----------
+
+def path_of(sha, ext="json"):
+    return os.path.join(DIR, "%s.%s" % (sha, ext))
+
+
+def read_result(sha):
+    try:
+        with open(path_of(sha), encoding="utf-8") as f:
+            res = json.load(f)
+        return res if res.get("sha") == sha else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_result(res):
+    os.makedirs(DIR, exist_ok=True)
+    tmp = path_of(res["sha"], "json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(res, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path_of(res["sha"]))
+
+
+def load(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    spec = importlib.util.spec_from_loader(name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def git(*args, cwd=ROOT, timeout=300):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout)
+
+
+def pr_files(number):
+    r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files" % number,
+                        "--jq", ".[] | {filename, status, previous_filename} | tojson"],
+                       cwd=ROOT, capture_output=True, text=True, timeout=120)
+    if r.returncode:
+        raise RuntimeError("gh pulls/%d/files: %s" % (number, r.stderr.strip()[-200:]))
+    return [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
+
+
+def pr_view(number):
+    r = subprocess.run([GH, "pr", "view", str(number), "--json", "headRefOid,body,state"],
+                       cwd=ROOT, capture_output=True, text=True, timeout=120)
+    if r.returncode:
+        raise RuntimeError("gh pr view %d: %s" % (number, r.stderr.strip()[-200:]))
+    return json.loads(r.stdout)
+
+
+def klasa(files):
+    """A/B/C as the PR label (scripts/agent/pr-etykiety, rules of scripts/agent/klasy.json)."""
+    return load("pr_etykiety_etap2", os.path.join(HERE, "pr-etykiety")).klasa(files)
+
+
+def run_checks(sha):
+    wt = tempfile.mkdtemp(prefix="etap2-")
+    try:
+        r = git("worktree", "add", "-q", "--detach", wt, sha, timeout=120)
+        if r.returncode:
+            raise RuntimeError("git worktree add %s: %s" % (sha[:7], r.stderr.strip()[-200:]))
+        try:
+            p = subprocess.run([sys.executable, "-u", "scripts/checks/run_checks.py", "--base",
+                                "origin/main", "--no-events"], cwd=wt, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, timeout=CHECKS_TIMEOUT)
+            out, rc = p.stdout, p.returncode
+        except subprocess.TimeoutExpired as e:
+            out, rc = (e.stdout or b"").decode("utf-8", "replace") if isinstance(e.stdout, bytes) \
+                else (e.stdout or ""), "timeout"
+    finally:
+        git("worktree", "remove", "--force", wt, timeout=120)
+        shutil.rmtree(wt, ignore_errors=True)
+    lines = out.rstrip().splitlines()
+    failed = [l for l in lines if l.startswith("Failed: ")] or [l for l in lines if l.startswith("FAIL")]
+    return {"ok": rc == 0, "exit": rc, "failed": failed[-1][:200] if failed else None,
+            "tail": "\n".join(lines[-TAIL:])}
+
+
+def k1_k3(sha, cls):
+    if cls != "B":
+        return {"wymagany": False, "ok": True}
+    src = git("show", "origin/main:%s" % RECENZJA_B)
+    if src.returncode:
+        raise RuntimeError("origin/main has no %s" % RECENZJA_B)
+    with tempfile.TemporaryDirectory(prefix="etap2-k-") as tmp:
+        script = os.path.join(tmp, "recenzja-b")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(src.stdout)
+        r = subprocess.run([sys.executable, "-I", script, "--base", "origin/main", "--head", sha],
+                           cwd=ROOT, capture_output=True, text=True, timeout=300)
+    if r.returncode == 2:
+        raise RuntimeError("recenzja-b: %s" % r.stderr.strip()[-200:])
+    found = [l for l in r.stdout.splitlines() if re.match(r"K\d ", l)]
+    return {"wymagany": True, "ok": r.returncode == 0, "exit": r.returncode, "findings": found}
+
+
+def model_prompt(sha, files):
+    m = git("show", "origin/main:%s" % MATRIX_FILE)
+    if m.returncode:
+        raise RuntimeError("origin/main has no %s" % MATRIX_FILE)
+    am = load("automerge_etap2", os.path.join(HERE, "automerge"))
+    paths = am.eval_paths(m.stdout, files)
+    if not paths:
+        return {"paths": [], "zawiera_main": None, "ok": True}
+    inside = git("merge-base", "--is-ancestor", "origin/main", sha).returncode == 0
+    return {"paths": paths, "zawiera_main": inside, "ok": inside}
+
+
+def licz(number, sha):
+    """The worker: every field for one head SHA; writes <sha>.json or <sha>.err."""
+    try:
+        for args in (("fetch", "-q", "origin", "main"), ("fetch", "-q", "origin", sha)):
+            r = git(*args, timeout=180)
+            if r.returncode:
+                raise RuntimeError("git %s: %s" % (" ".join(args), r.stderr.strip()[-200:]))
+        pr = pr_view(number)
+        files = pr_files(number)
+        cls = klasa(files)
+        res = {"sha": sha, "pr": number, "klasa": cls,
+               "main": git("rev-parse", "origin/main").stdout.strip(),
+               "czas": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+               "body_sha256": body_hash(pr.get("body")),
+               "run_checks": run_checks(sha), "k1_k3": k1_k3(sha, cls),
+               "model_prompt": model_prompt(sha, files),
+               "plan_wdrozenia": plan(pr.get("body"), files, cls)}
+        write_result(podsumuj(res))
+        return 0
+    except Exception as e:  # noqa: BLE001 - no result; the review runs its own checks
+        os.makedirs(DIR, exist_ok=True)
+        with open(path_of(sha, "err"), "w", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), e))
+        return 2
+    finally:
+        try:
+            os.unlink(path_of(sha, "lock"))
+        except OSError:
+            pass
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def worker_pid(sha):
+    try:
+        with open(path_of(sha, "lock"), encoding="utf-8") as f:
+            pid = int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return None
+    return pid if pid and alive(pid) else None
+
+
+def spawn(number, sha):
+    os.makedirs(DIR, exist_ok=True)
+    for ext in ("err",):
+        try:
+            os.unlink(path_of(sha, ext))
+        except OSError:
+            pass
+    p = subprocess.Popen([sys.executable, os.path.realpath(__file__), "--licz", str(number), sha],
+                         cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    with open(path_of(sha, "lock"), "w", encoding="utf-8") as f:
+        f.write(str(p.pid))
+    return p
+
+
+class Brak(Exception):
+    """No stage-2 result: worker error (`.err`) or timeout (the worker still runs)."""
+    def __init__(self, msg, timeout=False):
+        super().__init__(msg)
+        self.timeout = timeout
+
+
+def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
+    """The stage-2 result of PR `number` at head `sha`: reused when saved, else computed by a
+    detached worker this call waits for. The plan is re-read when the body changed. Raises Brak."""
+    if not SHA_RE.match(sha or ""):
+        raise Brak("bad head SHA %r" % sha)
+    res = None if nowy else read_result(sha)
+    if res is None:
+        p = None if worker_pid(sha) else spawn(number, sha)
+        deadline = time.time() + (WAIT if wait is None else wait)
+        while True:
+            res = read_result(sha)
+            if res is not None:
+                break
+            done = p.poll() is not None if p else not worker_pid(sha)
+            if done and read_result(sha) is None:
+                try:
+                    with open(path_of(sha, "err"), encoding="utf-8") as f:
+                        raise Brak("worker error: %s" % f.read().strip()[-300:])
+                except OSError:
+                    raise Brak("worker ended without a result")
+            if time.time() > deadline:
+                raise Brak("still running after %d s (worker pid %s)"
+                           % (WAIT if wait is None else wait, p.pid if p else worker_pid(sha)), True)
+            time.sleep(POLL)
+    if body is not None and files is not None and res.get("body_sha256") != body_hash(body):
+        res["plan_wdrozenia"] = plan(body, files, res.get("klasa"))
+        res["body_sha256"] = body_hash(body)
+        write_result(podsumuj(res))
+    return res
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("pr", nargs="?", type=int)
+    ap.add_argument("--nowy", action="store_true")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--licz", nargs=2, metavar=("PR", "SHA"), help=argparse.SUPPRESS)
+    a = ap.parse_args(argv)
+    if a.licz:
+        return licz(int(a.licz[0]), a.licz[1])
+    if not a.pr:
+        ap.print_usage(sys.stderr)
+        return 2
+    try:
+        pr = pr_view(a.pr)
+        res = wynik(a.pr, pr["headRefOid"], pr.get("body"), pr_files(a.pr), nowy=a.nowy)
+    except Brak as e:
+        print("etap2: PR #%d: %s" % (a.pr, e), file=sys.stderr)
+        return 4 if e.timeout else 2
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+        print("etap2: %s" % e, file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(res, ensure_ascii=False, indent=1))
+    else:
+        print("etap2: PR #%d %s klasa %s: %s (%s)" % (a.pr, res["sha"][:7], res.get("klasa"),
+                                                     "PASS" if res["ok"] else "FAIL", path_of(res["sha"])))
+        for x in res["findings"]:
+            print("  " + x)
+    return 0 if res["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -10,6 +10,8 @@ description: Review of an open GitHub PR at one head commit (port of Cezar pr-re
 # HOM-731: `checks` runs scripts/checks/run_checks.py on the pinned head before any model; red
 # ends the run on `checks.fail` without a model call. scripts/agent/pr-review --result posts the
 # `S2 | FAIL` comment for such a run itself, and it does not count toward the 5-run limit.
+# HOM-800: when the header has `S2: pass <Head> run_checks` (the saved stage-2 result of this head,
+# scripts/agent/etap2, written by pr-review), `checks` does not run run_checks.py again.
 # Judge a run by `status` and its walk ending `verdict.pass->ok`, never by a step being done.
 nodes:
   - id: start
@@ -26,6 +28,7 @@ nodes:
     name: Checks (run_checks.py, S2)
     type: check
     command: |
+      python3 -I "$(git rev-parse --git-dir)/glowa-pr" etap2 ||
       python3 -u scripts/checks/run_checks.py --base "origin/$ORCA_BASE" --no-events 2>&1
   - id: scope
     name: Docs-only PR?

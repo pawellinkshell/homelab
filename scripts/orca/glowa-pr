@@ -9,8 +9,12 @@ the lines before the first blank line, written by the review script, never the P
 
     glowa-pr checkout     fetch origin <head> + origin/<base>, `git checkout --detach <head>`
     glowa-pr docs-only    exit 0 when every changed file is under docs/ (model Sonnet), else 1
+    glowa-pr etap2 [k]    exit 0 when the header has `S2: pass <Head> run_checks` (mode k: with
+                          `K1-K3`): scripts/agent/etap2 already ran these checks on this head and
+                          they passed (HOM-800), so the node skips them; else 1 (run them)
 
-Exit: 0 ok / docs-only, 1 not docs-only or checkout failed, 2 no valid header.
+Exit: 0 ok / docs-only / stage 2 passed, 1 not docs-only, checkout failed or no stage 2,
+2 no valid header.
 """
 import json
 import os
@@ -37,6 +41,19 @@ def header(task):
     return pr, head
 
 
+def etap2(task, head, need_k):
+    """HOM-800: a header line (before the first blank line) `S2: pass <head> run_checks [K1-K3]`
+    written by scripts/agent/pr-review from the saved stage-2 result of this head."""
+    for line in (task or "").splitlines():
+        if not line.strip():
+            break
+        parts = line.split()
+        if parts[:2] == ["S2:", "pass"] and len(parts) >= 4 and parts[2] == head \
+                and "run_checks" in parts[3:] and (not need_k or "K1-K3" in parts[3:]):
+            return True
+    return False
+
+
 def git(*args):
     r = subprocess.run(["git", *args], capture_output=True, text=True)
     return r.returncode, (r.stdout + r.stderr).strip()
@@ -56,7 +73,7 @@ def docs_only(paths):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     mode = argv[0] if argv else ""
-    if mode not in ("checkout", "docs-only"):
+    if mode not in ("checkout", "docs-only", "etap2"):
         print(__doc__)
         return 2
     try:
@@ -70,6 +87,14 @@ def main(argv=None):
     if not head:
         print("glowa-pr: no `Head: <sha>` header line in the task")
         return 2
+    if mode == "etap2":
+        need_k = argv[1:2] == ["k"]
+        if etap2(run.get("task"), head, need_k):
+            print("stage 2 passed for %s (scripts/agent/etap2, HOM-800): %s not run again"
+                  % (head[:7], "K1–K3" if need_k else "run_checks.py"))
+            return 0
+        print("no stage-2 pass for %s in the header: running the checks" % head[:7])
+        return 1
     if mode == "checkout":
         # origin/main too: the reviewers read the rules from main (Codex has no network later).
         steps = [("fetch", "-q", "origin", head), ("fetch", "-q", "origin", base)]
