@@ -11,12 +11,19 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 loader = importlib.machinery.SourceFileLoader("pr_pow", os.path.join(HERE, "pr-powiadomienia"))
 spec = importlib.util.spec_from_loader("pr_pow", loader)
 pp = importlib.util.module_from_spec(spec)
 loader.exec_module(pp)
+# HOM-823: never the host's /etc/default/merge-guard (CT 103 may run class C live) nor a
+# MERGE_GUARD_LIVE_CLASSES of the environment (merge-guard.service passes it to etap2): an existing
+# empty file wins over the environment, so every test sees class C in shadow mode
+_MG_DIR = tempfile.TemporaryDirectory()
+pp.MERGE_GUARD_ENV = os.path.join(_MG_DIR.name, "merge-guard")
+open(pp.MERGE_GUARD_ENV, "w").close()
 
 NOW = 1_800_000_000
 MAIN = "m" * 40
@@ -428,6 +435,15 @@ class OkfMerge(unittest.TestCase):
             self.assertIn(GEN % "2026-11-17", text)
             self.assertIn("line 18 pr", text)
             self.assertIn("line 2 main", text)
+
+
+class HostSwitchIsolated(unittest.TestCase):
+    """HOM-823: neither the host file nor the environment turns class C live in these tests."""
+
+    def test_environment_does_not_leak_in(self):
+        with unittest.mock.patch.dict(os.environ, {"MERGE_GUARD_LIVE_CLASSES": "C"}):
+            self.assertFalse(pp.merge_guard_owns(1, klasa_of=lambda n: "C"))
+        self.assertNotEqual(pp.MERGE_GUARD_ENV, "/etc/default/merge-guard")
 
 
 class ReviewSweep(unittest.TestCase):

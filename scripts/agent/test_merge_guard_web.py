@@ -19,7 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from merge_guard import __main__ as cli  # noqa: E402
-from merge_guard import shadow, sources, web  # noqa: E402
+from merge_guard import shadow, sources, tryb, web  # noqa: E402
 from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # noqa: E402
 
 HEAD = "a" * 40
@@ -42,6 +42,15 @@ class Base(unittest.TestCase):
         self.dir = tmp.name
         self.log = os.path.join(self.dir, "state", "decisions.jsonl")
         self.env_file = os.path.join(self.dir, "merge-guard.env")
+        # HOM-823: the host's default environment file says class C is live (as in CT 103 after
+        # K3); no test may read it, so every panel gets the test's own file
+        self.host_file = os.path.join(self.dir, "host-merge-guard")
+        with open(self.host_file, "w", encoding="utf-8") as f:
+            f.write("MERGE_GUARD_LIVE_CLASSES=C\n")
+        for module in (tryb, web):
+            patcher = mock.patch.object(module, "ENV_FILE", self.host_file)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.now = NOW
         self.answer = usage()   # what the usage endpoint says; an Exception is raised
         self.asked = []         # the Authorization header of every usage request
@@ -81,7 +90,14 @@ class Base(unittest.TestCase):
         return web.Account(env, env_file=self.env_file, clock=lambda: self.now, **kw)
 
     def panel(self, account=None, env=None):
-        return web.Panel(self.log, account or self.account(), env or {}, clock=lambda: self.now)
+        return web.Panel(self.log, account or self.account(), env or {}, clock=lambda: self.now,
+                         env_file=self.env_file)
+
+    def test_the_host_environment_file_never_leaks_in(self):
+        """HOM-823: CT 103 with MERGE_GUARD_LIVE_CLASSES=C made this suite fail in etap2."""
+        self.assertEqual(self.panel().status()["mode"], "SHADOW_MODE")
+        leaky = web.Panel(self.log, self.account(), {}, clock=lambda: self.now)
+        self.assertEqual(leaky.status()["mode"], "LIVE")  # what reading the host file would give
 
     def logged(self, *records):
         self.write("state/decisions.jsonl", "".join(json.dumps(r) + "\n" for r in records))
