@@ -92,6 +92,12 @@ SECRET_PATHS = [
     (r"(^|[^\w.])\.codex(/|\b)", "Codex login, hooks and config (~/.codex)"),
     (r"/etc/codex", "managed Codex policy (this gate)"),
     (r"\.orca/daemon|\.orca-remote", "Orca daemon token and server (~/.orca/daemon, ~/.orca-remote)"),
+    # HOM-798: Orca keeps each Claude account in ~/.orca/claude-profiles/<id>/home (CLAUDE_CONFIG_DIR),
+    # with its login in .credentials.json, outside ~/.claude. Only <id>/home/projects/ (agent memory
+    # and transcripts) stays open, as one path word without `..`. Any .credentials.json is a login.
+    (r"claude-profiles(?!/[\w-]+/home/projects/(?:(?!\.\.)[^\s;|&<>])*(?=[\s;|&<>]|$))",
+     "Claude account logins in Orca profiles (~/.orca/claude-profiles)"),
+    (r"(^|[^\w.])\.credentials\.json\b", "Claude Code login (.credentials.json)"),
 ]
 SECRET_RES = [(re.compile(p), why) for p, why in SECRET_PATHS]
 CLAUDE_WHY = SECRET_PATHS[2][1]
