@@ -266,6 +266,23 @@ class GateTest(unittest.TestCase):
         self.assertTrue(callable(am.eval_gate))
         self.assertNotIn(str(ROOT), am.__file__)
 
+    def test_a3_failed_fetch_is_unreadable(self):
+        """Review 111d6e33 B3: without a fresh origin/main the rules may be stale: not readable."""
+        e = ewaluacja_pr
+        real = e._call
+
+        def call(cmd, **kw):
+            if cmd[:2] == ["git", "fetch"]:
+                return subprocess.CompletedProcess(cmd, 128, "", "fatal: unable to access")
+            return real(cmd, **kw)
+        with mock.patch.dict(os.environ), mock.patch.object(e, "_call", call):
+            os.environ.pop("PR_REVIEW_EWALUACJA", None)
+            with self.assertRaisesRegex(e.Blad, "fetch"):
+                e.reguly("gh")
+            w = e.stan(87, SHA, "gh")
+        self.assertEqual(w.stan, e.NIECZYTELNE)
+        self.assertIn("fetch", w.opis)
+
 
 if __name__ == "__main__":
     unittest.main()

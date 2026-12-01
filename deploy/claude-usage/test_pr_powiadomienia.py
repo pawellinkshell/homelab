@@ -435,6 +435,12 @@ class ReviewSweep(unittest.TestCase):
     GREEN = [run("h" * 40, "success")]
     LATER = NOW + pp.REVIEW_AFTER_MIN * 60
 
+    def setUp(self):
+        tmp, old = tempfile.TemporaryDirectory(), pp.STATE_DIR
+        self.addCleanup(setattr, pp, "STATE_DIR", old)
+        self.addCleanup(tmp.cleanup)
+        pp.STATE_DIR = tmp.name
+
     def plan(self, state, prs, reviewed=(), now=None):
         return [(p["number"], i) for p, i in
                 pp.review_plan(state, prs, self.GREEN, set(reviewed), now or self.LATER)]
@@ -675,6 +681,83 @@ class ReviewSweep(unittest.TestCase):
         t[0] = answered + pp.EVAL_RETRY_MIN * 60
         go(t[0])
         self.assertEqual(len(calls), 2)
+
+    def po_ci(self, n, start, sha="h" * 40, now=NOW):
+        return pp.po_ci(n, clock=lambda: now, view=lambda: pr(n, sha=sha),
+                        runs_of=lambda s: [run(s, "success")], reviewed=set, start=start)["wynik"]
+
+    def test_eval_asked_by_the_sweep_stops_the_ci_start(self):
+        """HOM-788 A5 (review 111d6e33 B5): after the sweep got exit 11 the CI-triggered start of
+        that head asks nothing: the sweep owns the delay and the cap. A new head is free."""
+        prs, state, calls = [pr(46)], {}, []
+        self.sweep(state, prs, self.GREEN, NOW, None)
+        self.sweep(state, prs, self.GREEN, self.LATER, lambda p, i: (False, "eval"))
+        start = lambda p, i: calls.append(1) or (False, "eval")
+        self.assertEqual(self.po_ci(46, start, now=self.LATER + 60), "stop:eval asked")
+        self.assertEqual(calls, [])
+        self.assertEqual(self.po_ci(46, start, sha="n" * 40), "review:eval")
+
+    def test_eval_start_in_progress_is_not_doubled(self):
+        """HOM-788 A5 (review 111d6e33 B5): sweep and CI-triggered start never ask at once; an
+        answer that came in between counts for the other side."""
+        prs, state, inner = [pr(47)], {}, []
+        self.sweep(state, prs, self.GREEN, NOW, None)
+
+        def slow(p, i):
+            inner.append(self.po_ci(47, lambda p, i: self.fail("doubled")))
+            return False, "eval"
+        self.sweep(state, prs, self.GREEN, self.LATER, slow)
+        self.assertEqual(inner, ["stop:start in progress"])
+
+        prs, state, did = [pr(48)], {}, []
+        self.sweep(state, prs, self.GREEN, NOW, None)
+
+        def slow_ci(p, i):
+            did.append(self.sweep(state, prs, self.GREEN, self.LATER, lambda p, i: self.fail("doubled")))
+            return False, "eval"
+        self.assertEqual(self.po_ci(48, slow_ci), "review:eval")
+        self.assertEqual(did, [{"48": "start in progress"}])
+
+        # the sweep planned its start before the CI-triggered one answered
+        prs, state, did = [pr(49)], {}, []
+        self.sweep(state, prs, self.GREEN, NOW, None)
+        plan = pp.review_plan
+
+        def late(*a):
+            out = plan(*a)
+            self.po_ci(49, lambda p, i: (False, "eval"))
+            return out
+        pp.review_plan = late
+        try:
+            did = self.sweep(state, prs, self.GREEN, self.LATER, lambda p, i: self.fail("doubled"))
+        finally:
+            pp.review_plan = plan
+        self.assertEqual(did, {"49": "eval asked"})
+
+    def test_eval_attempts_survive_a_killed_sweep(self):
+        """HOM-788 A5 (review 111d6e33 B5): the count is on disk after every answer, so a timer run
+        killed before it saved its state (or a lost state) does not start from zero."""
+        calls = []
+        start = lambda p, i: calls.append(1) or (False, "eval")
+        prs, saved, t = [pr(51)], {}, self.LATER
+        self.sweep(saved, prs, self.GREEN, NOW, start)
+        for i in range(12):
+            self.sweep(json.loads(json.dumps(saved)), prs, self.GREEN, t + i * 600, start)
+        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
+
+    def test_eval_mark_goes_with_the_closed_pr(self):
+        """HOM-788: marks and locks of PRs that are no longer open are removed, open ones stay
+        (a mark deleted by age would reset the cap)."""
+        for n in (52, 53):
+            self.po_ci(n, lambda p, i: (False, "eval"))
+        old = time.time() - 3 * 86400
+        for name in os.listdir(pp.STATE_DIR):
+            os.utime(os.path.join(pp.STATE_DIR, name), (old, old))
+        self.po_ci(52, lambda p, i: self.fail("asked again"))
+        self.sweep({}, [pr(52)], self.GREEN, NOW, None)
+        names = os.listdir(pp.STATE_DIR)
+        self.assertIn("eval-asked-52", names)
+        self.assertEqual([n for n in names if n.endswith("-53")], [])
 
     def test_eval_start_uses_a_start_slot(self):
         """HOM-788 (review 297fca59 B1): an exit 11 may have started an eval, so it takes a slot."""
