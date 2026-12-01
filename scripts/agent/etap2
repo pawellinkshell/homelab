@@ -28,7 +28,8 @@ old one.
 
 Calls share `<sha>.json`, so none of them depends on it for its own run (HOM-814): a run
 (`przebieg`) saves a private copy `<sha>.<przebieg>.json` (or `.err`) before the shared one, and
-the call that started it reads and removes only that copy; a later `--nowy` cannot take it away.
+the call that started it reads and removes only that copy, once its worker exited 0 (a run that
+failed or was killed while saving is an error); a later `--nowy` cannot take it away.
 A call that joined another call's run reads the shared file. Every save, removal and worker start
 of a SHA happens under the lock `<sha>.guard`, and a re-read plan goes only into the result saved
 at that moment, so a caller holding an older copy cannot bring it back.
@@ -394,27 +395,38 @@ def forget(sha):
             pass
 
 
+def error_of(sha, ext, otherwise):
+    try:
+        with open(path_of(sha, ext), encoding="utf-8") as f:
+            return "worker error: %s" % f.read().strip()[-300:]
+    except OSError:
+        return otherwise
+
+
 def await_result(sha, p, przebieg, deadline, wait):
     """With `p`, the worker this call started: the result of that run, from its private files,
-    which no other call removes. Without `p`: the shared result of another call's worker."""
-    mine = przebieg + "." if p else ""
+    which no other call removes, and only once the worker exited 0, so a run that failed or was
+    killed while saving gives an error, never its verdict. Without `p`: the shared result of
+    another call's worker."""
     while True:
-        res = read_result(sha, mine + "json")
-        if res is not None:
-            return res
-        if p.poll() is not None if p else not worker_pid(sha):
-            with guard(sha):  # saved just now, or a recompute is handing over to its worker
-                res = read_result(sha, mine + "json")
-                if res is not None:
-                    return res
-                if not p and worker_pid(sha):
-                    continue
-            try:
-                with open(path_of(sha, mine + "err"), encoding="utf-8") as f:
-                    why = "worker error: %s" % f.read().strip()[-300:]
-            except OSError:
-                why = "worker ended without a result"
-            raise Brak(why)
+        code = p.poll() if p else None
+        if code is not None:
+            res = read_result(sha, przebieg + ".json") if code == 0 else None
+            if res is not None:
+                return res
+            raise Brak(error_of(sha, przebieg + ".err", "worker exit %s without a result" % code))
+        if not p:
+            res = read_result(sha)
+            if res is not None:
+                return res
+            if not worker_pid(sha):
+                with guard(sha):  # saved just now, or a recompute is handing over to its worker
+                    res = read_result(sha)
+                    if res is not None:
+                        return res
+                    if worker_pid(sha):
+                        continue
+                raise Brak(error_of(sha, "err", "worker ended without a result"))
         if time.time() > deadline:
             raise Brak("still running after %d s (worker pid %s)"
                        % (wait, p.pid if p else worker_pid(sha)), True)
