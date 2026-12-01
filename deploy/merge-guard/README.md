@@ -66,7 +66,7 @@ Nieudanego wdrożenia po scaleniu nie da się oddać do poprawki w tym samym PR,
 Włączany jawnie przez `MERGE_GUARD_GITHUB_REPORT=1` (domyślnie `0`; tylko `1` włącza). Wtedy po
 każdym przebiegu `merge-guard` zapisuje w GitHubie dwie rzeczy i nic poza tym:
 
-* **Jeden check `merge-guard`** na (PR, SHA głowy): `in_progress` (testy, recenzje, pauza limitu
+* **Jeden status `merge-guard`** (check) na (PR, SHA głowy): `in_progress` (testy, recenzje, pauza limitu
   Claude, brama wejściowa), `success` (wszystkie wymagane bramy zaliczone: gotowy do scalenia),
   `failure` (`FAIL` albo wyczerpane 5 rund), `action_required` (czeka właściciel: scalenie klasy C,
   drugie `nieznane` z rzędu). PR Renovate dostaje `success` „nie dotyczy”.
@@ -80,12 +80,13 @@ treści, id checku i komentarza), więc przy niezmienionym stanie nie ma żadneg
 po restarcie. Nieudany zapis trafia do dziennika usługi i nie zatrzymuje decyzji; po trzech
 próbach z tą samą treścią cel czeka na zmianę treści.
 
-**Uwaga o tokenie.** Check-runy może tworzyć tylko GitHub App (token osobisty dostaje 403).
-Domyślne `MERGE_GUARD_CHECK_KIND=auto` próbuje check-runa i po pierwszej odmowie przechodzi na
-**status commita** o tej samej nazwie `merge-guard` (`pending` zamiast `action_required`, więc
-wymagany status nie przechodzi, gdy czeka właściciel). Wybór jest zapamiętany w `report.json`.
-Gdy właściciel doda GitHub App, ustaw `MERGE_GUARD_CHECK_KIND=checkrun` i usuń `report.json`.
-Wymagana nazwa w Branch Protection jest ta sama w obu wariantach.
+**Decyzja właściciela (HOM-818): commit status, bez GitHub App.** Domyślne
+`MERGE_GUARD_CHECK_KIND=status` zapisuje status commita o kontekście `merge-guard`. W Branch
+Protection wymagany status blokuje scalenie tak samo jak check-run, a nie potrzeba kluczy
+prywatnych ani rotacji tokenów. Status `pending` odpowiada `in_progress` i `action_required`
+(czeka właściciel), więc wymagany status nie przechodzi, dopóki PR nie dostanie `success`.
+Wartości `checkrun` i `auto` (check-run, a po odmowie status) są tylko na wypadek tokena GitHub
+App; token osobisty nie utworzy check-runa.
 
 Włączenie (po instalacji usługi, powłoka roota na `pve`):
 
@@ -97,8 +98,7 @@ pct exec 103 -- journalctl -u merge-guard.service -n 20 --no-pager
 ```
 
 W logu: `merge-guard: report: N GitHub writes`. Wyłączenie: usuń linię z pliku i zrestartuj usługę.
-Token `gh` potrzebuje zapisu do Issues (komentarze) oraz do Commit statuses (albo Checks dla
-GitHub App).
+Token `gh` potrzebuje zapisu do Issues (komentarze) oraz do Commit statuses.
 
 ### Branch Protection: dopiero po uruchomieniu usługi
 

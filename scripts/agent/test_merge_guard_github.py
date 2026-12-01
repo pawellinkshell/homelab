@@ -249,7 +249,7 @@ class Reporting(unittest.TestCase):
         self.path = os.path.join(tmp.name, "report.json")
         self.run, self.logged = Recorder(), []
 
-    def reporter(self, run=None, kind="auto", plan="Max"):
+    def reporter(self, run=None, kind="checkrun", plan="Max"):
         return gr.Reporter(gr.Writer("/fake/gh", run=run or self.run), self.path,
                            plan=lambda: plan, kind=kind, out=self.logged.append)
 
@@ -337,19 +337,19 @@ class Reporting(unittest.TestCase):
 
     def test_token_without_check_runs_falls_back_to_a_commit_status(self):
         run = Recorder(fail={("POST", "check-runs"): (403, "Resource not accessible by personal access token")})
-        r = self.reporter(run)
+        r = self.reporter(run, kind="auto")
         self.assertEqual(r.tick([item()], [1]), 2)
         self.assertEqual(run.kinds(), [("POST", "check-runs"), ("POST", "statuses"),
                                        ("POST", "issues")])
         status = run.calls[1][2]
         self.assertEqual((status["context"], status["state"]), ("merge-guard", "pending"))
         run.calls.clear()
-        self.reporter(run).tick([item(labels=("wip",))], [1])  # a restart does not try check runs again
+        self.reporter(run, kind="auto").tick([item(labels=("wip",))], [1])  # no second try
         self.assertNotIn(("POST", "check-runs"), run.kinds())
 
     def test_commit_status_states(self):
         run = Recorder(fail={("POST", "check-runs"): (403, "no")})
-        r = self.reporter(run)
+        r = self.reporter(run, kind="status")
         cases = (facts(intake(), result(CI), result(RC), result(CLAUDE)),     # success
                  facts(intake(), result(CI, State.FAIL), result(RC)),         # failure
                  facts(intake("C"), result(CI), result(RC), result(CLAUDE)))  # owner: pending
@@ -358,6 +358,18 @@ class Reporting(unittest.TestCase):
             r.tick([item(f)], [1, 2, 3])
         states = [b["state"] for m, p, b in run.calls if p.startswith("statuses/")]
         self.assertEqual(states, ["success", "failure", "pending"])
+
+    def test_the_default_is_a_commit_status_and_never_tries_a_check_run(self):
+        self.assertEqual(gr.DEFAULT_KIND, "status")
+        run = Recorder()
+        r = gr.Reporter(gr.Writer("/fake/gh", run=run), self.path, plan=lambda: "Max", out=print)
+        self.assertEqual(r.tick([item()], [1]), 2)
+        self.assertEqual(run.kinds(), [("POST", "statuses"), ("POST", "issues")])
+        self.assertEqual(run.calls[0][1], "statuses/" + HEAD)
+        self.assertEqual((run.calls[0][2]["context"], run.calls[0][2]["state"]), ("merge-guard", "pending"))
+        run.calls.clear()
+        gr.Reporter(gr.Writer("/fake/gh", run=run), self.path, plan=lambda: "Max", out=print).tick([item()], [1])
+        self.assertEqual(run.calls, [])  # unchanged: no call after a restart
 
     def test_a_forced_kind_does_not_fall_back(self):
         run = Recorder(fail={("POST", "check-runs"): (403, "no")})
@@ -440,8 +452,8 @@ class Loop(unittest.TestCase):
         flag = {"MERGE_GUARD_GITHUB_REPORT": "1"}
         code, writes = self.once(flag)
         self.assertEqual(code, 0)
-        self.assertEqual(writes.kinds(), [("POST", "check-runs"), ("POST", "issues")])
-        self.assertIn("Wstrzymany", writes.calls[0][2]["output"]["title"])
+        self.assertEqual(writes.kinds(), [("POST", "statuses"), ("POST", "issues")])
+        self.assertIn("Wstrzymany", writes.calls[0][2]["description"])
         code, again = self.once(flag)  # the next tick of a new process: nothing changed
         self.assertEqual(again.calls, [])
 

@@ -10,7 +10,8 @@ MERGE_GUARD_LOG (default ~/.local/state/merge-guard/decisions.jsonl), MERGE_GUAR
 default 300), MERGE_GUARD_GH (default: gh on PATH), MERGE_GUARD_ETAP2_DIR (else ETAP2_DIR, else
 ~/.local/state/homelab/etap2), MERGE_GUARD_USAGE (default /var/lib/claude-usage/usage.json),
 MERGE_GUARD_GITHUB_REPORT (K2: 1 = write the check `merge-guard` and one checklist comment per PR to
-GitHub, default 0), MERGE_GUARD_CHECK_KIND (auto, checkrun or status).
+GitHub, default 0), MERGE_GUARD_CHECK_KIND (status = default, a commit status named merge-guard;
+checkrun or auto only for a GitHub App token).
 
 The loop ends (exit 0) when its code or class rules change on disk; systemd starts it again.
 Exit codes: 0 done, 2 bad usage, SHADOW_MODE=0 or no gh, 3 a read failed (--once only).
@@ -100,7 +101,7 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep):
         reporter = github_reporter.Reporter(
             github_reporter.Writer(gh, run=run, cwd=sources.ROOT), github_reporter.report_path(log),
             plan=lambda: account.active_plan(env, env.get("MERGE_GUARD_UI_ENV_FILE") or account.ENV_FILE),
-            kind=env.get("MERGE_GUARD_CHECK_KIND") or "auto")
+            kind=env.get("MERGE_GUARD_CHECK_KIND") or github_reporter.DEFAULT_KIND)
     print("merge-guard: shadow mode; %s; log %s" % (
         "reports the check and the checklist comment to GitHub" if reporter else "read only", log),
         flush=True)

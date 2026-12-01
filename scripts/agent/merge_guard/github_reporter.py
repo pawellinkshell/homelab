@@ -4,11 +4,12 @@ For every open PR head: one summary check `merge-guard` and one living checklist
 else is written: no agent, review, merge or deploy starts from here. Off unless
 `MERGE_GUARD_GITHUB_REPORT=1`.
 
-- Check: a check run through `gh api` (`POST check-runs`, later `PATCH check-runs/<id>`). Only
-  GitHub Apps may write check runs; a personal access token gets 403/404. In the default mode
-  (`MERGE_GUARD_CHECK_KIND=auto`) the first such refusal switches to a commit status with the same
-  name `merge-guard` (stored in the report file, so it is not tried again every tick). `checkrun`
-  and `status` force one kind.
+- Check: by default (`MERGE_GUARD_CHECK_KIND=status`, owner decision HOM-818) a commit status with
+  the context `merge-guard` on the PR head (`POST statuses/<sha>`); a required status in Branch
+  Protection blocks the merge like a check run does, and it needs no GitHub App. `checkrun` writes
+  a check run (`POST check-runs`, `PATCH check-runs/<id>`) and `auto` tries it first and falls back
+  to the status on a refusal; both need a GitHub App token: a personal access token cannot write
+  check runs.
 - Comment: exactly one per PR, found by `<!-- merge-guard:checklist -->` (read by sources.py) or by
   the id kept in the report file, changed with `PATCH`, never duplicated.
 - Idempotent: the last written signature per PR (SHA and content) lives in `report.json` next to
@@ -17,7 +18,8 @@ else is written: no agent, review, merge or deploy starts from here. Off unless
   until the content changes.
 - A failed write is logged and never stops the decisions. Every command passes `check_write`.
 
-States of the check (PR head): `in_progress` (tests, reviews, hold by a gate or a Claude limit
+States of the check (PR head; a status shows `pending` for `in_progress` and `action_required`):
+`in_progress` (tests, reviews, hold by a gate or a Claude limit
 pause), `success` (every gate passed: ready to merge / handed to the deploy), `failure` (a FAIL or
 the fix rounds used up), `action_required` (the owner must act; a commit status shows it as
 `pending`, so a required check never passes on it). Renovate PRs get `success` "nie dotyczy", so a
@@ -34,6 +36,7 @@ from .model import Action, Stage
 from .sources import CHECKLIST_MARKER
 
 NAME = "merge-guard"
+DEFAULT_KIND = "status"  # owner decision (HOM-818): no GitHub App; a required status works the same
 MAX_FAILS = 3
 REPO = "repos/{owner}/{repo}/"
 WRITE_PATHS = (
@@ -196,7 +199,7 @@ def checklist_body(row, plan, out):
 class Reporter:
     """Writes the check and the comment of every PR head whose content changed."""
 
-    def __init__(self, writer, path, plan=lambda: "unknown", kind="auto", out=print):
+    def __init__(self, writer, path, plan=lambda: "unknown", kind=DEFAULT_KIND, out=print):
         self.writer, self.path, self.plan, self.kind, self.out = writer, path, plan, kind, out
         self.state = self._load()
 
