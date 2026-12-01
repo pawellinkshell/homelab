@@ -71,12 +71,21 @@ def reguly(gh):
             with tempfile.TemporaryDirectory(prefix="ewaluacja-") as tmp:
                 got = _call(["git", "fetch", "-q", "origin", "main"], timeout=60)
                 if got.returncode:  # origin/main may be stale: old rules are no rules
-                    raise Blad("git fetch origin main: %s" % got.stderr.strip()[:200])
-                arch = subprocess.run(["git", "-C", ROOT, "archive", "origin/main", *DIRS],
-                                      capture_output=True, timeout=60)
-                if arch.returncode:
-                    raise Blad("git archive origin/main failed")
-                subprocess.run(["tar", "-x", "-C", tmp], input=arch.stdout, check=True, timeout=60)
+                    why = "git fetch origin main: %s" % got.stderr.strip()[:200]
+                    try:  # review c22ce3f9 B3: main from GitHub, never this checkout's rules
+                        tgz = _tarball(gh)
+                    except Blad as e:
+                        raise Blad("%s; %s" % (why, e))
+                    subprocess.run(["tar", "-xz", "-C", tmp, "--strip-components=1", "--wildcards",
+                                    *("*/%s/*" % d for d in DIRS)],
+                                   input=tgz, check=True, timeout=60)
+                else:
+                    arch = subprocess.run(["git", "-C", ROOT, "archive", "origin/main", *DIRS],
+                                          capture_output=True, timeout=60)
+                    if arch.returncode:
+                        raise Blad("git archive origin/main failed")
+                    subprocess.run(["tar", "-x", "-C", tmp], input=arch.stdout, check=True,
+                                   timeout=60)
                 mod = _load(tmp)
     except Blad:
         raise
@@ -84,6 +93,18 @@ def reguly(gh):
         raise Blad("cannot load automerge of origin/main: %s" % e)
     mod.GH, mod.call = gh, _call
     return mod
+
+
+def _tarball(gh):
+    """main of this repo as GitHub's tar.gz (one top folder), for when `git fetch` fails."""
+    try:
+        r = subprocess.run([gh, "api", "repos/{owner}/{repo}/tarball/main"], capture_output=True,
+                           cwd=ROOT, timeout=120)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise Blad("GitHub tarball of main: %s" % e)
+    if r.returncode or not r.stdout:
+        raise Blad("GitHub tarball of main: %s" % r.stderr.decode(errors="replace").strip()[:200])
+    return r.stdout
 
 
 def _gh(gh, *args):
@@ -147,29 +168,12 @@ def _sciezki(am, number, pr, gh):
         raise Blad("matrix on main: %s" % e)
 
 
-def _bez_promptow(number, pr, gh):
-    """True when the PR certainly has no model-prompt path, judged without the rules of main: the
-    matrix is the live one from GitHub, only the path matching is this checkout's (HOM-788 A6)."""
-    try:
-        am = _load(ROOT)
-        am.GH, am.call = gh, _call
-        return not _sciezki(am, number, pr, gh)[1]
-    except Exception:  # noqa: BLE001 - anything unclear: not certain
-        return False
-
-
 def stan(number, head, gh):
     """The state of the eval of `head` (Wynik). Never starts anything."""
     pr = {"headRefOid": head}
     try:
-        try:
-            am = reguly(gh)
-        except Blad:
-            if not _bez_promptow(number, pr, gh):
-                raise
-            files, paths = [], []
-        else:
-            files, paths = _sciezki(am, number, pr, gh)
+        am = reguly(gh)  # review c22ce3f9 B3: only main's rules may say no eval is needed
+        files, paths = _sciezki(am, number, pr, gh)
         # the registry is read only for a PR that needs the eval
         w = _ocen(am, pr, files, _runs()) if paths else Wynik(NIEPOTRZEBNA)
         # last: the file list is of the current head, and nothing read above may outlive a push

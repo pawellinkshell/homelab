@@ -59,7 +59,7 @@ PR ze ścieżkami typu `model-prompt` potrzebuje przed scaleniem zaliczonej ewal
 | brak | uruchamia ją (raz na commit) i kończy się kodem 11, bez recenzji |
 | trwa | kod 11, bez recenzji |
 | FAIL, głowica za `main` albo trzy przebiegi bez oceny | kod 8 z powodem, bez recenzji |
-| nieczytelna macierz, rejestr albo GitHub; nieudane pobranie `main` (nie dotyczy PR, który na pewno nie ma ścieżek `model-prompt`); głowica zmieniła się w trakcie sprawdzania | kod 3, bez recenzji |
+| nieczytelna macierz, rejestr albo GitHub; reguł z `main` nie da się pobrać ani przez git, ani jako archiwum z GitHuba (dotyczy każdego PR); głowica zmieniła się w trakcie sprawdzania | kod 3, bez recenzji |
 | zaliczona | recenzja startuje, w nagłówku zadania jest wiersz `M9` z id przebiegu |
 
 Po kodzie 11 uruchom to samo polecenie jeszcze raz, gdy ewaluacja się skończy; PR bez żadnej recenzji bierze wtedy timer. Po FAIL skrypt niczego nie powtarza: jedną powtórkę uruchamia agent (`rejestr.py start-eval`), a po niej sam wywołuje `pr-review`. Przypadek, który pada też na `main`, nie blokuje, chyba że PR ma plik klasy C albo spoza klas. Druga recenzja (`--drugi`) nie sprawdza ewaluacji, `--owner-approved` jej nie pomija. Reguły pochodzą z `automerge` z `main` (`scripts/agent/ewaluacja_pr.py`), więc PR ich nie osłabi.
