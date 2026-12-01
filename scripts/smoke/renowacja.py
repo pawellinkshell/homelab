@@ -109,7 +109,7 @@ LINEAR_API = "https://api.linear.app/graphql"
 LINEAR_TOKEN = os.path.expanduser(os.environ.get("LINEAR_TOKEN_FILE",
                                                  "~/.config/homelab/linear-token"))
 LINEAR_LABELS = ["czeka-na-właściciela", "Bug", "Obszar/lenovo-pve"]
-AGENT_LABELS = ["Bug", "agent", "Obszar/lenovo-pve"]
+AGENT_LABELS = ["Bug", "Obszar/lenovo-pve"]
 MAX_TRIES = 6
 ROLLED = "→ wycofuję"                    # wdroz.py started app-rollback or deploy-rollback
 ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deploy-, HOM-582): the

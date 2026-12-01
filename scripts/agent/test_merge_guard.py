@@ -20,6 +20,9 @@ CLAUDE, CODEX, EVAL, MERGE, DEPLOY = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX, S
                                       Stage.MERGE, Stage.DEPLOY)
 CHECKS = (CI, RC)
 PRE_MERGE = (CI, RC, CLAUDE, CODEX, EVAL)
+ONE = (CLAUDE,)  # the reviewers of class A and C
+FREE = UsageSignal(False, NOW)
+USED_UP = UsageSignal(True, NOW, NOW + 600)
 
 
 def result(stage, state=State.PASS, sha=HEAD, at=NOW - 100, **kw):
@@ -66,18 +69,21 @@ def drive(klasa, needs_eval=False, limit=20):
 class ClassPaths(unittest.TestCase):
     """A1: where each class ends."""
 
-    COMMON = [(Action.START, (I,)), (Action.START, CHECKS), (Action.START, REVIEWS)]
+    COMMON = [(Action.START, (I,)), (Action.START, CHECKS)]
 
     def test_class_a_merges_and_is_done(self):
-        self.assertEqual(drive("A"), self.COMMON + [(Action.MERGE, (MERGE,)), (Action.DONE, ())])
+        self.assertEqual(drive("A"), self.COMMON + [
+            (Action.START, ONE), (Action.MERGE, (MERGE,)), (Action.DONE, ())])
 
     def test_class_b_merges_then_triggers_the_deploy_worker(self):
         self.assertEqual(drive("B"), self.COMMON + [
-            (Action.MERGE, (MERGE,)), (Action.DEPLOY, (DEPLOY,)), (Action.DONE, ())])
+            (Action.START, REVIEWS), (Action.MERGE, (MERGE,)), (Action.DEPLOY, (DEPLOY,)),
+            (Action.DONE, ())])
 
     def test_class_c_asks_the_owner_once_and_never_merges_or_deploys(self):
         self.assertEqual(drive("C"), self.COMMON + [
-            (Action.ASK_OWNER_MERGE, (MERGE,)), (Action.WAIT_OWNER, (MERGE,)), (Action.DONE, ())])
+            (Action.START, ONE), (Action.ASK_OWNER_MERGE, (MERGE,)),
+            (Action.WAIT_OWNER, (MERGE,)), (Action.DONE, ())])
 
     def test_class_c_ignores_a_merge_result(self):
         for state in State:
@@ -124,7 +130,7 @@ class ClassPaths(unittest.TestCase):
 
 
 class Order(unittest.TestCase):
-    """A2: CI and run_checks in parallel, then both reviewers, then the eval."""
+    """A2: CI and run_checks in parallel, then the reviewers of the class, then the eval."""
 
     def test_parallel_start_after_intake(self):
         d = go(facts(intake()))
@@ -146,11 +152,11 @@ class Order(unittest.TestCase):
             self.assertEqual((d.action, d.stages), (Action.WAIT, (running,)))
 
     def test_reviewers_start_together_after_both_checks(self):
-        d = go(facts(intake(), *passed(*CHECKS)))
+        d = go(facts(intake("B"), *passed(*CHECKS)))
         self.assertEqual((d.action, d.stages), (Action.START, REVIEWS))
 
     def test_eval_only_after_both_reviewers(self):
-        base = [intake(needs_eval=True)] + passed(*CHECKS, CLAUDE)
+        base = [intake("B", needs_eval=True)] + passed(*CHECKS, CLAUDE)
         d = go(facts(*base))
         self.assertEqual((d.action, d.stages), (Action.START, (CODEX,)))
         d = go(facts(*base, running=(CODEX,)))
@@ -177,6 +183,38 @@ class Order(unittest.TestCase):
         self.assertEqual(again.action, Action.WAIT)
 
 
+class CodexOnlyForClassB(unittest.TestCase):
+    """HOM-816 A3: the second review is needed for class B and for nothing else."""
+
+    def test_reviewers_by_class(self):
+        self.assertEqual([engine.reviews_of(k) for k in "ABC"], [ONE, REVIEWS, ONE])
+
+    def test_a_and_c_go_on_after_the_claude_pass(self):
+        for klasa, action in (("A", Action.MERGE), ("C", Action.ASK_OWNER_MERGE)):
+            d = go(facts(intake(klasa), *passed(*CHECKS, CLAUDE)))
+            self.assertEqual((d.action, d.stages), (action, (MERGE,)), klasa)
+            self.assertNotIn(CODEX, [s for s, _ in d.statuses], klasa)
+            d = go(facts(intake(klasa, True), *passed(*CHECKS, CLAUDE)))
+            self.assertEqual((d.action, d.stages), (Action.START, (EVAL,)), klasa)
+
+    def test_b_still_waits_for_codex(self):
+        d = go(facts(intake("B"), *passed(*CHECKS, CLAUDE)))
+        self.assertEqual((d.action, d.stages), (Action.START, (CODEX,)))
+
+    def test_codex_facts_of_a_and_c_change_nothing(self):
+        for klasa in "AC":
+            plain = go(facts(intake(klasa), *passed(*CHECKS, CLAUDE)))
+            for state in State:
+                for kw in (dict(), dict(running=(CODEX,))):
+                    d = go(facts(intake(klasa), *passed(*CHECKS, CLAUDE), result(CODEX, state), **kw))
+                    self.assertEqual((d.action, d.stages, d.rounds, d.burns_round),
+                                     (plain.action, plain.stages, 0, False), (klasa, state, kw))
+
+    def test_codex_fail_of_an_older_head_counts_only_for_b(self):
+        old = result(CODEX, State.FAIL, sha=OLD)
+        self.assertEqual([go(facts(old, intake(k))).rounds for k in "ABC"], [0, 1, 0])
+
+
 def build(status, stage):
     """(results, running) that give `stage` the status."""
     old = dict(at=NOW - 90_000, reset_at=NOW - 80_000)
@@ -193,12 +231,16 @@ def build(status, stage):
 
 
 class EveryCombination(unittest.TestCase):
-    """All statuses of all pre-merge stages, all classes: the order rules always hold."""
+    """All statuses of all pre-merge stages, all classes, with and without a used up Claude limit:
+    the order rules always hold, and the limit changes nothing but the Claude stages."""
 
     def test_invariants(self):
         starts = (Action.START, Action.RETRY)
+        claude_stages = set(engine.CLAUDE_STAGES)
+        without_codex = {}  # class A and C: the codex status must not matter
         count = 0
         for klasa in "ABC":
+            needed = engine.reviews_of(klasa)
             for combo in itertools.product(Status, repeat=len(PRE_MERGE)):
                 got = dict(zip(PRE_MERGE, combo))
                 results, running = [intake(klasa, True)], []
@@ -206,25 +248,48 @@ class EveryCombination(unittest.TestCase):
                     more, run = build(status, stage)
                     results += more
                     running += run
-                d = go(facts(*results, running=running))
+                f = facts(*results, running=running)
+                d, held = go(f), go(f, USED_UP)
                 count += 1
                 checks_ok = got[CI] == got[RC] == Status.PASSED
-                reviews_ok = got[CLAUDE] == got[CODEX] == Status.PASSED
-                why = "%s %s -> %s %s" % (klasa, [c.value for c in combo], d.action, d.stages)
-                if d.action in starts and set(d.stages) & set(REVIEWS):
-                    self.assertTrue(checks_ok and got[EVAL] != Status.RUNNING, why)
-                    self.assertLessEqual(set(d.stages), set(REVIEWS), why)
-                if d.action in starts and EVAL in d.stages:
-                    self.assertTrue(checks_ok and reviews_ok, why)
-                    self.assertEqual(d.stages, (EVAL,), why)
-                if d.action in (Action.MERGE, Action.ASK_OWNER_MERGE):
-                    self.assertTrue(checks_ok and reviews_ok and got[EVAL] == Status.PASSED, why)
-                    self.assertEqual(d.action == Action.MERGE, klasa != "C", why)
-                self.assertNotIn(d.action, (Action.DEPLOY, Action.DONE, Action.HOLD_LIMIT), why)
-                self.assertEqual(d.burns_round, d.action == Action.RETURN_FOR_FIX, why)
-                if d.action == Action.RETRY:
-                    self.assertTrue(all(got[s] == Status.UNKNOWN_ONCE for s in d.stages), why)
+                reviews_ok = all(got[s] == Status.PASSED for s in needed)
+                why = "%s %s -> %s %s / held %s %s" % (
+                    klasa, [c.value for c in combo], d.action, d.stages, held.action, held.stages)
+                for x in (d, held):
+                    if x.action in starts and set(x.stages) & set(REVIEWS):
+                        self.assertTrue(checks_ok and got[EVAL] != Status.RUNNING, why)
+                        self.assertLessEqual(set(x.stages), set(needed), why)
+                    if x.action in starts and EVAL in x.stages:
+                        self.assertTrue(checks_ok and reviews_ok, why)
+                        self.assertEqual(x.stages, (EVAL,), why)
+                    if x.action in (Action.MERGE, Action.ASK_OWNER_MERGE):
+                        self.assertTrue(checks_ok and reviews_ok and got[EVAL] == Status.PASSED, why)
+                        self.assertEqual(x.action == Action.MERGE, klasa != "C", why)
+                    if klasa != "B":
+                        self.assertNotIn(CODEX, x.stages, why)
+                    self.assertNotIn(x.action, (Action.DEPLOY, Action.DONE), why)
+                    self.assertEqual(x.burns_round, x.action == Action.RETURN_FOR_FIX, why)
+                    if x.action == Action.RETRY:
+                        self.assertTrue(all(got[s] == Status.UNKNOWN_ONCE for s in x.stages), why)
+                self.assertNotEqual(d.action, Action.HOLD_LIMIT, why)
+                # the limit
+                if d.action in starts and set(d.stages) & claude_stages:
+                    self.assertIn(held.action, (*starts, Action.WAIT, Action.HOLD_LIMIT), why)
+                    if held.action in starts:
+                        self.assertFalse(set(held.stages) & claude_stages, why)
+                    if held.action == Action.HOLD_LIMIT:
+                        self.assertLessEqual(set(held.stages), claude_stages, why)
+                        self.assertEqual((held.keys, held.until), ((), NOW + 600), why)
+                    self.assertFalse([k for k in held.keys
+                                      for s in claude_stages if ":%s:" % s.value in k], why)
+                else:
+                    self.assertEqual(held, d, why)
+                if klasa != "B":
+                    key = (klasa,) + tuple(v for s, v in got.items() if s != CODEX)
+                    seen = [(x.action, x.stages, x.keys, x.rounds) for x in (d, held)]
+                    self.assertEqual(without_codex.setdefault(key, seen), seen, why)
         self.assertEqual(count, 3 * len(Status) ** len(PRE_MERGE))
+        self.assertEqual(len(without_codex), 2 * len(Status) ** (len(PRE_MERGE) - 1))
 
     def test_build_gives_the_status(self):
         for status in Status:
@@ -272,7 +337,7 @@ class FailAndUnknown(unittest.TestCase):
         before = {CI: [], RC: [], CLAUDE: list(CHECKS), CODEX: list(CHECKS),
                   EVAL: [*CHECKS, *REVIEWS], MERGE: [*CHECKS, *REVIEWS, EVAL]}
         for stage, earlier in before.items():
-            d = go(facts(intake(needs_eval=True), *passed(*earlier), result(stage, State.FAIL)))
+            d = go(facts(intake("B", needs_eval=True), *passed(*earlier), result(stage, State.FAIL)))
             self.assertEqual((d.action, d.burns_round, d.rounds),
                              (Action.RETURN_FOR_FIX, True, 1), stage)
 
@@ -298,7 +363,7 @@ class FailAndUnknown(unittest.TestCase):
         self.assertEqual((d.action, d.rounds, d.burns_round), (Action.ESCALATE, 5, True))
 
     def test_no_sixth_review_without_the_owner(self):
-        f = facts(*self.failed_before(5), intake(), *passed(*CHECKS))
+        f = facts(*self.failed_before(5), intake("B"), *passed(*CHECKS))
         d = go(f)
         self.assertEqual((d.action, d.stages), (Action.ESCALATE, REVIEWS))
         again = go(Facts(1, HEAD, f.results, done=frozenset(d.keys)))
@@ -355,50 +420,112 @@ class FailAndUnknown(unittest.TestCase):
 
 
 class Limit(unittest.TestCase):
-    """A5: LIMIT holds the whole queue until the reset; no retry, no escalation."""
+    """HOM-816 A1, A2: a usage limit pauses what spends it, and only as long as it is real."""
 
-    def limited(self, reset_at=NOW + 600, at=NOW - 60, pr=1):
-        return facts(intake(), *passed(*CHECKS, CODEX),
-                     result(CLAUDE, State.LIMIT, at=at, reset_at=reset_at), pr=pr)
+    def limited(self, reset_at=NOW + 600, at=NOW - 60, pr=1, stage=CLAUDE, klasa="B"):
+        other = CODEX if stage == CLAUDE else CLAUDE
+        return facts(intake(klasa), *passed(*CHECKS, other),
+                     result(stage, State.LIMIT, at=at, reset_at=reset_at), pr=pr)
 
-    def test_holds_every_pr_for_three_ticks(self):
-        queue = [self.limited(), facts(pr=2), facts(intake(), result(CI, State.FAIL), pr=3),
-                 facts(intake(), result(RC, State.UNKNOWN), pr=4)]
+    def at_review(self, klasa="A", pr=1, **kw):
+        return facts(intake(klasa, **kw), *passed(*CHECKS), pr=pr)
+
+    def queue(self):
+        return [self.limited(),
+                facts(pr=2),
+                facts(intake(), result(CI, State.FAIL), pr=3),
+                facts(intake(), result(RC, State.UNKNOWN), pr=4),
+                facts(intake(), pr=5),
+                self.at_review("B", pr=6),
+                facts(intake("A"), *passed(*CHECKS, CLAUDE), pr=7),
+                facts(intake("B"), pr=8, merged=True, closed=True),
+                facts(intake("C"), *passed(*CHECKS, CLAUDE), pr=9),
+                self.at_review("A", pr=10),
+                facts(intake("A", True), *passed(*CHECKS, CLAUDE), pr=11)]
+
+    def test_only_the_claude_stages_wait(self):
         for tick in range(3):
-            decisions = engine.decide_queue(queue, NOW + tick * 100)
-            self.assertEqual([d.action for d in decisions], [Action.HOLD_LIMIT] * 4)
-            self.assertEqual({d.until for d in decisions}, {NOW + 600})
-            self.assertFalse(any(d.burns_round or d.keys or d.stages for d in decisions))
+            got = {d.pr: (d.action, d.stages) for d in engine.decide_queue(self.queue(),
+                                                                           NOW + tick * 100)}
+            self.assertEqual(got, {
+                1: (Action.HOLD_LIMIT, (CLAUDE,)),
+                2: (Action.START, (I,)),
+                3: (Action.RETURN_FOR_FIX, (CI,)),
+                4: (Action.RETRY, (RC,)),
+                5: (Action.START, CHECKS),
+                6: (Action.START, (CODEX,)),
+                7: (Action.MERGE, (MERGE,)),
+                8: (Action.DEPLOY, (DEPLOY,)),
+                9: (Action.ASK_OWNER_MERGE, (MERGE,)),
+                10: (Action.HOLD_LIMIT, (CLAUDE,)),
+                11: (Action.HOLD_LIMIT, (EVAL,))}, tick)
+
+    def test_a_hold_has_no_key_and_burns_nothing(self):
+        for d in engine.decide_queue(self.queue(), NOW):
+            if d.action == Action.HOLD_LIMIT:
+                self.assertEqual((d.keys, d.burns_round, d.until), ((), False, NOW + 600), d)
+
+    def test_codex_gets_only_its_own_key(self):
+        d = go(self.at_review("B"), USED_UP)
+        self.assertEqual((d.action, d.stages, len(d.keys)), (Action.START, (CODEX,), 1))
+        self.assertIn(":recenzja_codex:", d.keys[0])
+        again = go(Facts(1, HEAD, self.at_review("B").results, done=frozenset(d.keys)), USED_UP)
+        self.assertEqual((again.action, again.stages), (Action.WAIT, (CODEX,)))
+
+    def test_a_retry_of_claude_waits_too(self):
+        f = facts(intake("B"), *passed(*CHECKS, CODEX), result(CLAUDE, State.UNKNOWN))
+        self.assertEqual((go(f).action, go(f, USED_UP).action), (Action.RETRY, Action.HOLD_LIMIT))
+
+    def test_what_spends_no_tokens_is_not_held(self):
+        two = facts(intake(), *passed(*CHECKS), result(CLAUDE, State.UNKNOWN, at=1),
+                    result(CLAUDE, State.UNKNOWN, at=2))
+        self.assertEqual(go(two, USED_UP).action, Action.ESCALATE)
+        failed = facts(intake(), *passed(*CHECKS), result(CLAUDE, State.FAIL))
+        self.assertEqual(go(failed, USED_UP).action, Action.RETURN_FOR_FIX)
+        running = facts(intake(), *passed(*CHECKS), running=(CLAUDE,))
+        self.assertEqual(go(running, USED_UP).action, Action.WAIT)
+        spent = [result(CLAUDE, State.FAIL, sha=("%x" % (i + 1)) * 40, at=i) for i in range(5)]
+        d = go(facts(*spent, intake(), *passed(*CHECKS)), USED_UP)
+        self.assertEqual(d.action, Action.ESCALATE)  # the used up rounds go to the owner anyway
+
+    def test_signal_alone_holds_until_its_reset(self):
+        d = go(self.at_review(), USED_UP)
+        self.assertEqual((d.action, d.until), (Action.HOLD_LIMIT, NOW + 600))
+        self.assertEqual(go(self.at_review(), USED_UP, NOW + 601).action, Action.START)
+
+    def test_a_new_reading_lifts_the_signals_pause_at_once(self):
+        week = UsageSignal(True, NOW, NOW + 5 * 86400)
+        self.assertEqual(go(self.at_review(), week).action, Action.HOLD_LIMIT)
+        self.assertEqual(go(self.at_review(), UsageSignal(False, NOW + 1), NOW + 1).action,
+                         Action.START)
 
     def test_after_the_reset_the_stage_starts_again(self):
         d = go(self.limited(), now=NOW + 601)
         self.assertEqual((d.action, d.stages, d.burns_round), (Action.START, (CLAUDE,), False))
 
     def test_resume_has_a_new_key(self):
-        first = go(facts(intake(), *passed(*CHECKS, CODEX)))
+        first = go(facts(intake("B"), *passed(*CHECKS, CODEX)))
         later = self.limited()
         d = go(Facts(1, HEAD, later.results, done=frozenset(first.keys)), now=NOW + 601)
         self.assertEqual(d.action, Action.START)
 
     def test_limit_is_not_unknown(self):
-        f = facts(intake(), *passed(*CHECKS, CODEX),
+        f = facts(intake(), *passed(*CHECKS),
                   result(CLAUDE, State.UNKNOWN, at=1),
                   result(CLAUDE, State.LIMIT, at=2, reset_at=3))
         self.assertEqual(go(f).action, Action.START)
         f = facts(*f.results, result(CLAUDE, State.UNKNOWN, at=4))
         self.assertEqual(go(f).action, Action.ESCALATE)  # LIMIT does not reset the streak
 
-    def test_signal_alone_holds_the_queue(self):
-        signal = UsageSignal(True, NOW, NOW + 900)
-        d = go(facts(intake()), signal)
-        self.assertEqual((d.action, d.until), (Action.HOLD_LIMIT, NOW + 900))
-        self.assertEqual(go(facts(intake()), signal, NOW + 901).action, Action.START)
+    def test_a_newer_free_reading_beats_the_results_reset_time(self):
+        far = self.limited(reset_at=NOW + 5 * 86400)  # the old account's weekly reset
+        self.assertEqual(go(far).action, Action.HOLD_LIMIT)
+        self.assertEqual(go(far, FREE).action, Action.START)
 
-    def test_unknown_reset_ends_with_a_newer_free_signal(self):
-        f = self.limited(reset_at=None)
-        self.assertEqual(go(f).action, Action.HOLD_LIMIT)
-        self.assertEqual(go(f, UsageSignal(False, NOW - 120)).action, Action.HOLD_LIMIT)
-        self.assertEqual(go(f, UsageSignal(False, NOW)).action, Action.START)
+    def test_an_older_free_reading_does_not(self):
+        for reset_at in (NOW + 600, None):
+            d = go(self.limited(reset_at=reset_at), UsageSignal(False, NOW - 120))
+            self.assertEqual(d.action, Action.HOLD_LIMIT, reset_at)
 
     def test_unknown_reset_ends_after_the_window_at_the_latest(self):
         f = self.limited(reset_at=None)
@@ -406,14 +533,61 @@ class Limit(unittest.TestCase):
         self.assertEqual(go(f, now=end - 1).action, Action.HOLD_LIMIT)
         self.assertEqual(go(f, now=end + 1).action, Action.START)
 
-    def test_unknown_reset_follows_the_signals_reset(self):
-        d = go(self.limited(reset_at=None), UsageSignal(True, NOW, NOW + 300))
+    def test_a_used_up_reading_gives_the_reset(self):
+        d = go(self.limited(reset_at=NOW + 5 * 86400), UsageSignal(True, NOW, NOW + 300))
         self.assertEqual(d.until, NOW + 300)
 
-    def test_second_limit_in_a_row_ignores_a_free_signal(self):
-        f = facts(intake(), *passed(*CHECKS, CODEX), result(CLAUDE, State.LIMIT, at=NOW - 900),
-                  result(CLAUDE, State.LIMIT, at=NOW - 60))
-        self.assertEqual(go(f, UsageSignal(False, NOW)).action, Action.HOLD_LIMIT)
+    def in_a_row(self, count):
+        return facts(intake(), *passed(*CHECKS),
+                     *[result(CLAUDE, State.LIMIT, at=NOW - 100 * (count - i)) for i in range(count)])
+
+    def test_free_readings_resume_a_bounded_number_of_times(self):
+        for count in range(1, engine.FREE_RESUMES + 1):
+            self.assertEqual(go(self.in_a_row(count), FREE).action, Action.START, count)
+        more = self.in_a_row(engine.FREE_RESUMES + 1)
+        self.assertEqual(go(more, FREE).action, Action.HOLD_LIMIT)
+        end = NOW - 100 + engine.LIMIT_WINDOW
+        self.assertEqual(go(more, UsageSignal(False, end), end + 1).action, Action.START)
+
+    def test_another_result_breaks_the_limit_row(self):
+        f = self.in_a_row(engine.FREE_RESUMES)
+        f = facts(*f.results, result(CLAUDE, State.UNKNOWN, at=NOW - 50),
+                  result(CLAUDE, State.LIMIT, at=NOW - 10))
+        self.assertEqual(go(f, FREE).action, Action.START)
+
+    def test_a_codex_limit_pauses_only_codex_across_the_queue(self):
+        queue = [self.limited(stage=CODEX), self.at_review("B", pr=2), self.at_review("A", pr=3),
+                 facts(intake("B"), *passed(*CHECKS, *REVIEWS), pr=4)]
+        got = [(d.action, d.stages) for d in engine.decide_queue(queue, NOW)]
+        self.assertEqual(got, [(Action.HOLD_LIMIT, (CODEX,)), (Action.START, (CLAUDE,)),
+                               (Action.START, (CLAUDE,)), (Action.MERGE, (MERGE,))])
+
+    def test_claude_usage_says_nothing_about_codex(self):
+        f = self.limited(stage=CODEX)
+        self.assertEqual(go(f, FREE).action, Action.HOLD_LIMIT)  # a free Claude reading
+        self.assertEqual(go(f, now=NOW + 601).stages, (CODEX,))
+        both = self.at_review("B")
+        self.assertEqual(go(both, USED_UP).stages, (CODEX,))     # a used up one
+
+    def test_both_reviewers_paused(self):
+        f = facts(intake("B"), *passed(*CHECKS),
+                  result(CODEX, State.LIMIT, at=NOW - 60, reset_at=NOW + 100))
+        d = go(f, USED_UP)
+        self.assertEqual((d.action, d.stages, d.until), (Action.HOLD_LIMIT, REVIEWS, NOW + 100))
+
+    def test_a_stage_that_reports_limit_waits_alone(self):
+        for stage in (CI, RC, MERGE, DEPLOY):
+            earlier = {CI: [], RC: [], MERGE: [*CHECKS, CLAUDE, CODEX], DEPLOY: []}[stage]
+            f = facts(intake("B"), *passed(*earlier),
+                      result(stage, State.LIMIT, at=NOW - 60, reset_at=NOW + 600),
+                      merged=stage == DEPLOY, closed=stage == DEPLOY)
+            d = go(f, FREE)
+            if stage in CHECKS:
+                self.assertEqual((d.action, d.stages),
+                                 (Action.START, tuple(s for s in CHECKS if s != stage)), stage)
+            else:
+                self.assertEqual((d.action, d.stages), (Action.HOLD_LIMIT, (stage,)), stage)
+            self.assertEqual(engine.limit_hold([f], None, NOW), None, stage)
 
     def test_done_and_skip_stay(self):
         decisions = engine.decide_queue([self.limited(), facts(pr=2, renovate=True),

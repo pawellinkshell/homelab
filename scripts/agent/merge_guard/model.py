@@ -9,7 +9,7 @@ class State(str, Enum):
     PASS = "PASS"        # the stage passed for this SHA
     FAIL = "FAIL"        # a real error or a rejected review: burns one fix round
     UNKNOWN = "nieznane"  # technical error, timeout, unreadable log: one retry, then the owner
-    LIMIT = "LIMIT"      # the shared Claude Pro limit is used up: hold the queue
+    LIMIT = "LIMIT"      # a usage limit is used up: pause the stages that spend it
 
 
 class Stage(str, Enum):
@@ -23,7 +23,7 @@ class Stage(str, Enum):
     DEPLOY = "wdrozenie"  # worker homelab-renowacja: deploy, smoke, rollback (class B)
 
 
-REVIEWS = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)
+REVIEWS = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)  # the second one: class B only
 CLASSES = ("A", "B", "C")
 
 
@@ -49,7 +49,7 @@ class Action(str, Enum):
     WAIT_OWNER = "WAIT_OWNER"            # asked: wait for the owner
     MERGE = "MERGE"                      # automerge (class A and B)
     DEPLOY = "DEPLOY"                    # trigger homelab-renowacja (class B, after the merge)
-    HOLD_LIMIT = "HOLD_LIMIT"            # the whole queue waits for the limit reset
+    HOLD_LIMIT = "HOLD_LIMIT"            # the stages wait for a usage limit, nothing else to do
     DONE = "DONE"
     SKIP = "SKIP"                        # not for merge-guard (Renovate, draft)
 

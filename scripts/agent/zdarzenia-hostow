@@ -19,7 +19,7 @@ can run any number of times.
 Invariant „każda noc ma komplet kroków” (zdarzenie.NIGHT_STEPS), judged on events only: a
 missing step = INVARIANT_VIOLATED rule `noc-kompletna`, a step with an error = rule
 `noc-bez-bledow` (data: noc, detail), each once per night. Then one Linear agent issue (labels
-Bug, agent, Obszar/backup); while it is open, later nights are added to it as comments.
+Bug, Obszar/backup); while it is open, later nights are added to it as comments.
 Nights before the first backup event in the ledger are not judged (recording not started).
 
     zdarzenia-hostow wdrozenia [--dry-run]     # import pve-op deploys
@@ -61,7 +61,7 @@ ROLLBACK_OPS = ("app-rollback", "deploy-rollback")
 CHECK_AT = dt.time(7, 30)  # after vzdump-check 06:00 and the offsite start 05:00
 STAN = Path(os.environ.get("ZDARZENIA_HOSTOW_STAN",
                            os.path.expanduser("~/.local/state/homelab/zdarzenia-hostow.json")))
-LABELS = ["Bug", "agent", "Obszar/backup"]
+LABELS = ["Bug", "Obszar/backup"]
 STAMP_RE = re.compile(r"/(\d{8}-\d{6})-[0-9a-f]{7}$")
 
 

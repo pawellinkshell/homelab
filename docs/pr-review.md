@@ -211,7 +211,6 @@ Każdy PR ma etykiety, żeby w GitHubie było widać kolejkę właściciela, sta
 | Grupa | Etykiety | Skąd |
 |---|---|---|
 | Klasa | `klasa:A`, `klasa:B`, `klasa:C` | pliki PR i reguły `automerge`; `klasa:C` = scala właściciel |
-| Obszar | `obszar:<karta>` | karta OKF, której `code_refs` albo `docs` obejmują plik |
 | Rodzaj | `rodzaj:feature`, `rodzaj:bug`, `rodzaj:improvement`, `rodzaj:docs` | etykiety zgłoszenia w Linear |
 | Stan | `recenzja:pass`, `recenzja:fail` | komentarz Cezara dla bieżącego commita; przy następnym uruchomieniu skryptu po nowym pushu bez recenzji etykieta znika |
 | Stan | `czeka-na-właściciela` | etykieta zgłoszenia w Linear |
@@ -221,8 +220,9 @@ Gotowe filtry:
 
 - kolejka do scalenia przez właściciela: [`is:open label:klasa:C label:recenzja:pass`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Aopen+label%3Aklasa%3AC+label%3Arecenzja%3Apass),
 - scalone, a niewdrożone: [`is:merged label:do-wdrożenia`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Amerged+label%3Ado-wdro%C5%BCenia),
-- utknęły na recenzji: [`is:open label:recenzja:fail`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Aopen+label%3Arecenzja%3Afail),
-- jeden temat: np. [`label:obszar:okf`](https://github.com/pawellinkshell/homelab/pulls?q=label%3Aobszar%3Aokf).
+- utknęły na recenzji: [`is:open label:recenzja:fail`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Aopen+label%3Arecenzja%3Afail).
+
+Etykiet `obszar:*` skrypt nie nadaje od HOM-816 (nic ich nie czytało). Stare etykiety usuwa raz właściciel: `scripts/agent/merge_guard/cleanup_labels.py` ([instrukcja](https://github.com/pawellinkshell/homelab/blob/main/deploy/merge-guard/README.md)). Grupa „Obszar” w Linearze to co innego i zostaje.
 
 ## Wyłącznik i log (CT 103, konto `claude`)
 

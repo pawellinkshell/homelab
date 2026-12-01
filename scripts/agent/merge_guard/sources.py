@@ -1,11 +1,12 @@
-"""Read-only facts about the open PRs (HOM-811, K0).
+"""Read-only facts about the open PRs (HOM-811).
 
 GitHub is read with `gh api --method GET` only: `check_read_only` refuses any other command
 line before it runs. The rest are files: the stage-2 results of scripts/agent/etap2, the
 claude-usage reading and the class rules of this checkout (the service runs from origin/main).
-Nothing here starts a process other than that `gh`, and nothing here writes.
+Nothing here starts a process other than that `gh`, and nothing here writes. The claude-usage
+reading is read again on every call and never kept, so a new one (another account) counts at once.
 
-Not read in K0 (the facts stay empty, the log marks it): the pre-merge eval and the deploy
+Not read yet (the facts stay empty, the log marks it): the pre-merge eval and the deploy
 worker. Merged PRs are not listed, so the steps after the merge are not seen either.
 """
 import datetime as dt
@@ -92,7 +93,7 @@ def epoch(iso):
 def ci_facts(sha, workflow_runs):
     """(results, running) of the CI stage from the workflow runs of a head. Fails closed: any
     failed CI run of the SHA is a FAIL, also one that a later `edited` run did not repeat
-    (automerge judges step by step; merge-guard does not read the steps in K0)."""
+    (automerge judges step by step; merge-guard does not read the steps yet)."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False

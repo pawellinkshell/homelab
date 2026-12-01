@@ -295,7 +295,7 @@ Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/a
 - **Nocna kopia:** na `pve` mały skrypt `kopia-zdarzenie` (z `deploy/nightly-backup`) dopisuje krok do `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: wybudzenie ASUS-a, vzdump, kopia do PBS, sprawdzenie (`vzdump-check` o 06:00), kopia poza domem (start). Zbieracz czyta plik przez `ssh docker` i dopisuje `BACKUP_STEP_STARTED`, `BACKUP_STEP_DONE`, `BACKUP_STEP_FAILED`.
 - **Przebiegi Cezara** ([HOM-389](https://linear.app/pawel-linkshell-homelab/issue/HOM-389)): `cezar-api GET /runs` (CT 104, konto `claude-ct103`). Każdy przebieg daje `execution.cezar_run.started`, po zakończeniu `execution.cezar_run.finished`, `.failed` albo `.cancelled` (koszt, czas w minutach, krok, który padł), a każdy PR powiązany z przebiegiem `execution.cezar_pr.linked`. Zadanie HOM bierzemy tylko z tytułu przebiegu; przebiegi `pr-review` mają w tytule numer PR, więc zadania nie mają. Decyzja: odpytywanie zamiast webhooków Cezara (`CEZ_WEBHOOKS` zostaje wyłączone). Nie trzeba zmieniać `cezar.service` ani otwierać odbiornika w CT 103, a lista przebiegów daje też start i PR, których webhooki nie wysyłają. Opóźnienie do 15 minut nie przeszkadza.
 
-Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy przebieg ocenia wczorajszą noc, a po 07:30 także dzisiejszą (przerwa w działaniu CT 103 nie gubi nocy): brak kroku to `INVARIANT_VIOLATED` z regułą `noc-kompletna`, krok z błędem to `noc-bez-bledow`, każda raz na noc. Wtedy powstaje zadanie dla agentów (etykiety Bug, agent, Obszar/backup); dopóki jest otwarte, kolejne złe noce trafiają do niego jako komentarze. Noce sprzed pierwszego zdarzenia kopii nie są oceniane.
+Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy przebieg ocenia wczorajszą noc, a po 07:30 także dzisiejszą (przerwa w działaniu CT 103 nie gubi nocy): brak kroku to `INVARIANT_VIOLATED` z regułą `noc-kompletna`, krok z błędem to `noc-bez-bledow`, każda raz na noc. Wtedy powstaje zadanie dla agentów (etykiety Bug, Obszar/backup); dopóki jest otwarte, kolejne złe noce trafiają do niego jako komentarze. Noce sprzed pierwszego zdarzenia kopii nie są oceniane.
 
 ```bash
 ~/homelab/scripts/agent/zdarzenie historia poczta       # historia wdrożeń stosu (wersje, SHA, wyniki)
@@ -334,7 +334,7 @@ Agent korzysta z Linear przez konektor claude.ai. Przy awarii po stronie Anthrop
 | Zadanie | `scripts/agent/linear get HOM-174` |
 | Lista | `scripts/agent/linear list --state started --label czeka-na-właściciela --updated=-P1D` |
 | Komentarze / nowy komentarz | `scripts/agent/linear comments HOM-174`, `scripts/agent/linear comment HOM-174 -f plik.md` |
-| Nowe zadanie | `scripts/agent/linear create --title "…" -f opis.md --label agent --label Feature --project Autonomiczny --state "In Progress" --assignee me` |
+| Nowe zadanie | `scripts/agent/linear create --title "…" -f opis.md --label Feature --project Autonomiczny --state "In Progress" --assignee me` |
 | Status, etykiety | `scripts/agent/linear update HOM-174 --state Done --remove-label czeka-na-właściciela` |
 | Cokolwiek innego | `scripts/agent/linear gql '{ viewer { name } }'` |
 

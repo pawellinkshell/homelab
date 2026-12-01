@@ -248,8 +248,9 @@ def read_snapshot(path, now):
 
 
 def queue_state(hold, account, now):
-    """Is the queue held? The dispatcher's pause, else a used up limit of the active account.
-    `held` is None when neither is known to be free."""
+    """Are the Claude stages held? The dispatcher's pause, else a used up limit of the active
+    account. Every other stage goes on either way. `held` is None when neither is known to be
+    free."""
     until = (hold or {}).get("until")
     if isinstance(until, str) and sources.epoch(until) > now:
         return {"held": True, "until": until, "reason": str(hold.get("reason") or ""),

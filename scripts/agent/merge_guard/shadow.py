@@ -1,9 +1,9 @@
-"""Shadow mode (HOM-811, K0): decisions go to local files and nowhere else.
+"""Shadow mode (HOM-811): decisions go to local files and nowhere else.
 
 merge-guard writes two files, both in the directory of the log:
 - the decision log (JSONL): a line appears when a decision changes, not on every tick; a limit
-  pause is one line per window for the whole queue. The memory of what was logged lives in the
-  process, so a restart logs the current decisions once more;
+  pause is one line per window and reason, written again when another PR joins it. The memory of
+  what was logged lives in the process, so a restart logs the current decisions once more;
 - the snapshot `state.json` (HOM-813): the table of the open PRs after the last tick, rewritten
   as a whole, for the read-only panel (web.py). When the PR list cannot be read the previous
   snapshot stays, and its age shows it.
@@ -19,7 +19,7 @@ from .sources import UNWIRED
 
 SNAPSHOT = "state.json"
 SHOWN = (Stage.INTAKE, Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX, Stage.EVAL)
-NOT_NEEDED = "nie_dotyczy"  # the eval of a PR without model-prompt paths
+NOT_NEEDED = "nie_dotyczy"  # the eval without model-prompt paths, Codex outside class B
 
 
 def shadow_mode(env):
@@ -38,10 +38,15 @@ def snapshot_path(log):
 def pr_row(title, facts, decision):
     """One PR of the snapshot: every shown stage of the head and the next action."""
     intake = engine.intake_of(facts)
-    statuses = {s.value: engine.stage_status(facts, s).value for s in SHOWN}
-    if intake is not None and not intake.needs_eval:
-        statuses[Stage.EVAL.value] = NOT_NEEDED
-    unknown = {s.value: engine.unknown_streak(facts, s) for s in SHOWN}
+    skipped = set()
+    if intake is not None:
+        if not intake.needs_eval:
+            skipped.add(Stage.EVAL)
+        if Stage.REVIEW_CODEX not in engine.reviews_of(intake.klasa):
+            skipped.add(Stage.REVIEW_CODEX)
+    statuses = {s.value: NOT_NEEDED if s in skipped else engine.stage_status(facts, s).value
+                for s in SHOWN}
+    unknown = {s.value: engine.unknown_streak(facts, s) for s in SHOWN if s not in skipped}
     return {"pr": decision.pr, "title": title, "sha": decision.sha, "klasa": decision.klasa,
             "statuses": statuses, "unknown": {k: n for k, n in unknown.items() if n},
             "rounds": decision.rounds, "max_rounds": engine.MAX_ROUNDS + facts.extra_rounds,
@@ -63,18 +68,23 @@ class ShadowEffector:
     def __init__(self, path, out=print, clock=time.time):
         self.path, self.out, self.clock = path, out, clock
         self._last = {}    # PR (None: the PR list) -> signature of its last logged line(s)
-        self._hold = None  # `until` of the last logged pause
+        self._holds = {}   # (until, reason) of a pause -> the PRs already logged under it
 
     def tick(self, decisions, errors=()):
         """Log what changed since the last tick; returns the number of lines written.
         `errors`: (PR number or None, message) for what could not be read."""
         records = []
         held = [d for d in decisions if d.action == Action.HOLD_LIMIT]
-        if held and held[0].until != self._hold:
-            self._hold = held[0].until
-            records.append({"pr": None, "sha": None, "stage": None, "action": held[0].action.value,
-                            "until": iso(held[0].until), "reason": held[0].reason,
-                            "prs": sorted(d.pr for d in held)})
+        pauses = {}
+        for d in held:
+            pauses.setdefault((d.until, d.reason), []).append(d.pr)
+        for pause, prs in pauses.items():
+            if not set(prs) <= self._holds.get(pause, set()):
+                records.append({"pr": None, "sha": None, "stage": None,
+                                "action": Action.HOLD_LIMIT.value, "until": iso(pause[0]),
+                                "reason": pause[1], "prs": sorted(prs)})
+        if decisions:  # a tick that read nothing says nothing about the pauses
+            self._holds = {p: self._holds.get(p, set()) | set(prs) for p, prs in pauses.items()}
         for d in held:
             self._last.pop(d.pr, None)  # log the PR again after the pause
         for d in decisions:
@@ -113,7 +123,7 @@ class ShadowEffector:
                       "keys": list(d.keys), "burns_round": d.burns_round, "rounds": d.rounds,
                       "statuses": {s.value: status.value for s, status in d.statuses}}
             if stage in UNWIRED:
-                record["note"] = "source not read in K0"
+                record["note"] = "source not read yet"
             out.append(record)
         return out
 
@@ -135,5 +145,5 @@ class ShadowEffector:
 
 def make_effector(env, path, **kw):
     if not shadow_mode(env):
-        raise NotImplementedError("SHADOW_MODE=0: K0 has no write mode (steps K1-K7)")
+        raise NotImplementedError("SHADOW_MODE=0: merge-guard has no write mode yet (steps K2-K7)")
     return ShadowEffector(path, **kw)

@@ -13,7 +13,7 @@ The key is never printed.
 
 Usage:
     scripts/agent/linear get HOM-174 [--json]
-    scripts/agent/linear list [--state started|Todo|...] [--label agent] [--project Autonomiczny]
+    scripts/agent/linear list [--state started|Todo|...] [--label Bug] [--project Autonomiczny]
                               [--updated=-P1D] [--limit 50]
     scripts/agent/linear comments HOM-174
     scripts/agent/linear comment HOM-174 "text"         # or -f FILE, or "-" for stdin
