@@ -4,7 +4,8 @@
 Finds three kinds of findings and reports each new one as one Linear issue:
   (a) bez-recenzji     a merged PR whose merged head SHA has no pr-review PASS: no
                        `cezar-pr-review`/`orca-pr-review` comment marker with verdict=pass for that
-                       SHA, and no passing `pr-review` run for that PR and SHA in the Orca registry
+                       SHA from a trusted publisher (the repo owner, env AUDYT_RECENZENCI), and no
+                       passing `pr-review` run for that PR and SHA in the Orca registry
                        (Renovate PRs are exempt: their procedure has no pr-review)
   (b) niewdrozony      a PR merged more than 24 h ago that still has the label `do-wdrożenia`
   (c) sprzeczna-etykieta  a `recenzja:pass|fail` label that disagrees with the latest review
