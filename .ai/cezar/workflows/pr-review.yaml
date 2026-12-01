@@ -123,7 +123,7 @@ steps:
          PASS or N/A: one `path:line` anchor, one test name or at most 4 words (the N/A reason).
          No quotes and no explanation.
          An A row that you cannot check locally is PASS only with evidence in the PR body (a line
-         `A<n>: ...` or `E: ...` in „Weryfikacja” with a command and its result); without it FAIL,
+         `A<n>: ...` in „Weryfikacja” with a command and its result, the form `kryteria-dowody` checks); without it FAIL,
          never N/A (HOM-754). N/A only when the criterion does not concern the change, or its effect
          can exist only after the merge (deploy, live run, owner step) and the body's line
          `A<n>: N/A: ...` gives the reason and a check command or an issue HOM-xx for the result.

@@ -1022,6 +1022,8 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertIn("can exist only after the merge", text)
                 self.assertIn("gives the reason and a check command or an issue HOM-xx", text)
                 self.assertNotIn("needs live run", text)
+                self.assertIn("with a command and its result, the form `kryteria-dowody` checks", text)
+                self.assertNotIn("or `E: ...` in „Weryfikacja”", text)
                 self.assertNotIn("only a live run proves is N/A", text)
 
     def test_second_review_evidence_rule_only_for_b5(self):

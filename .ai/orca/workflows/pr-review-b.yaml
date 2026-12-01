@@ -85,7 +85,7 @@ nodes:
          `app-deploy`/`deploy` smoke with its rollback: never FAIL B1 only for missing startup
          evidence and never ask for an `A<n>` line for it; N/A when no stack or component changes.
          B5: a criterion that you cannot check locally is PASS only with evidence in the PR body
-         (a line `A<n>: ...` or `E: ...` in „Weryfikacja” with a command and its result); without it
+         (a line `A<n>: ...` in „Weryfikacja” with a command and its result, the form `kryteria-dowody` checks); without it
          FAIL, never N/A (HOM-754). N/A only when the criterion does not concern the change, or its
          effect can exist only after the merge (deploy, live run, owner step) and the body's line
          `A<n>: N/A: ...` gives the reason and a check command or an issue HOM-xx for the result.
