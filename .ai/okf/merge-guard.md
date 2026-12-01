@@ -4,7 +4,7 @@ description: merge-guard, the new PR review dispatcher (K0 shadow mode only), it
 domain: agent-factory
 code_refs: [scripts/agent/merge_guard/**, scripts/agent/test_merge_guard.py, scripts/agent/test_merge_guard_shadow.py, scripts/agent/test_merge_guard_web.py, deploy/merge-guard/**]
 docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-01T16:28:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-01T17:07:22Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard (HOM-811)
@@ -26,7 +26,7 @@ Related: [pr-review](pr-review.md) (the live system, unchanged and still decidin
 - Run: `python3 -m merge_guard [--once] [--interval S]` with `scripts/agent` on `PYTHONPATH`. Env: `SHADOW_MODE` (only `0` leaves shadow, and K0 refuses it), `MERGE_GUARD_LOG`, `MERGE_GUARD_INTERVAL` (≥ 30, default 300), `MERGE_GUARD_GH`, `MERGE_GUARD_ETAP2_DIR`, `MERGE_GUARD_USAGE`.
 - Exit codes: 0 done (also: code or class rules changed, systemd restarts), 2 bad usage, `SHADOW_MODE=0` or no gh, 3 a read failed (`--once`).
 - Unit `deploy/merge-guard/merge-guard.service` (CT 103, user `claude`, code from `main-ro`, log `/var/lib/merge-guard/decisions.jsonl`); no manifest: the owner installs it (README).
-- Smoke: stack `merge-guard` in `scripts/smoke/smoke.py` (`usluga_lokalna`, local `systemctl is-active` in CT 103): no unit file = SKIP, installed and not active = FAIL. The panel unit has no smoke row.
+- Smoke: stack `merge-guard` in `scripts/smoke/smoke.py` (`usluga_lokalna`, local `systemctl is-active` in CT 103) has one row per unit, `merge-guard.service` and `merge-guard-ui.service` (HOM-813): no unit file = SKIP, installed and not active = FAIL. After the merge: `ssh pve-op deploy smoke`.
 - Snapshot (HOM-813): every tick that read the PR list rewrites `state.json` next to the log (open PRs with title, class, stage statuses, `unknown` streaks, rounds and their budget `max_rounds`, action, queue hold); a status change shows there even when no log line is due.
 
 ## Panel (HOM-813)

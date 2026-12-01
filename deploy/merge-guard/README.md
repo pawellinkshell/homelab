@@ -176,8 +176,9 @@ Ręczne uruchomienie z katalogu repo: `python3 -m scripts.agent.merge_guard.web`
 
 ## Test działania
 
-Wiersz `merge-guard` w `scripts/smoke/smoke.py` (kafelek „Testy działania”; na hoście po
-`ssh pve-op deploy smoke`) pyta w CT 103 `systemctl is-active merge-guard.service`:
+Stos `merge-guard` w `scripts/smoke/smoke.py` (kafelek „Testy działania”; na hoście po
+`ssh pve-op deploy smoke`) ma dwa wiersze: `merge-guard.service` i `merge-guard-ui.service`.
+Każdy pyta w CT 103 `systemctl is-active` o swoją jednostkę:
 
 * ⏭️ dopóki w `/etc/systemd/system/` nie ma pliku jednostki (przed instalacją),
 * ✅ gdy usługa jest `active`,
@@ -194,6 +195,8 @@ pct exec 103 -- systemctl disable --now merge-guard.service
 pct exec 103 -- rm /etc/systemd/system/merge-guard.service
 pct exec 103 -- systemctl daemon-reload
 ```
+
+Panel ma osobne wyłączenie (sekcja wyżej).
 
 Nic poza dziennikiem i migawką w `/var/lib/merge-guard/` nie zostaje; `pr-review` nie zależy od tej
 usługi.
