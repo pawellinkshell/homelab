@@ -488,4 +488,11 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "agent"))
+    try:
+        import zdalnie
+    except ModuleNotFoundError:
+        pass  # installed copy without scripts/agent
+    else:
+        zdalnie.tylko_ct103("po_scaleniu")  # HOM-810: its state lives in CT 103
     sys.exit(main())
