@@ -101,14 +101,21 @@ class Sandbox(unittest.TestCase):
             return [json.loads(line) for line in f]
 
     def run_once(self, gh, env=None):
-        """`main --once` with every other way out of the process closed."""
+        """`main --once` with every other way out of the process closed. The eval reading (K4,
+        ewaluacja_pr in production) is a recorder that answers `brak`."""
         def forbidden(*a, **kw):
             raise AssertionError("an outside call: %r" % (a,))
+        self.eval_reads = []
+
+        def read_eval(pr, sha):
+            self.eval_reads.append((pr, sha))
+            return "brak", "no agent-eval-rfc result"
         out, err = io.StringIO(), io.StringIO()
         with mock.patch("subprocess.Popen", forbidden), mock.patch("os.system", forbidden), \
                 mock.patch("urllib.request.urlopen", forbidden), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(["--once"], env=self.env if env is None else env, run=gh)
+            code = cli.main(["--once"], env=self.env if env is None else env, run=gh,
+                            eval_reader=read_eval)
         return code, out.getvalue() + err.getvalue()
 
 
@@ -148,8 +155,9 @@ class ShadowWritesNothing(Sandbox):
         self.assertEqual(got[(2, "ci")], ("RETURN_FOR_FIX", "B"))
         # CLAUDE.md is a model-prompt path: after the reviewers comes the eval, not the merge
         self.assertEqual(got[(3, "ewaluacja")], ("START", "C"))
-        self.assertEqual([r.get("note") for r in self.lines() if r["stage"] == "ewaluacja"],
-                         ["source not read yet"])
+        # K4 (HOM-821): the eval is read (only for that head, after its review passed), no note
+        self.assertEqual([pr for pr, _ in self.eval_reads], [3])
+        self.assertEqual([r.get("note") for r in self.lines() if r["stage"] == "ewaluacja"], [None])
         self.assertIn("shadow PR #1", out)
 
     def test_no_variable_means_shadow(self):

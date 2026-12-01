@@ -1,23 +1,24 @@
-"""Which merge classes merge-guard runs live (HOM-819, step K3). Standard library only.
+"""Which merge classes merge-guard runs live (HOM-819 K3, HOM-821 K4). Standard library only.
 
 No relative imports: deploy/claude-usage/pr-powiadomienia loads this file by path, so the old PR
 timer and merge-guard read the same switch the same way.
 
-- `MERGE_GUARD_LIVE_CLASSES` (comma list, e.g. `C`): the classes merge-guard carries out itself.
-  Empty or unset: every class in shadow mode, as before K3. Only the classes in `ALLOWED` count
-  (K3: `C`; A and B have no merge or deploy executor yet), others are ignored and named in `notes`.
+- `MERGE_GUARD_LIVE_CLASSES` (comma list, e.g. `A,B,C`): the classes merge-guard carries out itself
+  (checks, reviews, eval; K4 does not merge: A and B are merged by automerge after merge-guard's
+  `success`, C by the owner). Empty or unset: every class in shadow mode, as before K3. Only the
+  classes in `ALLOWED` count, anything else is ignored and named in `notes`.
 - `SHADOW_MODE=all` is the fuse: every class in shadow mode, whatever the list says. `SHADOW_MODE=0`
   stays refused by the dispatcher (there is no "everything live").
 - Read again on every call. The environment file wins over the process environment as a whole:
-  once the file exists, a key missing from it is empty, so removing `C` from the file ends the live
-  mode at the next tick without a restart (the process still holds the value it started with).
+  once the file exists, a key missing from it is empty, so removing a class from the file ends the live
+  mode of that class at the next tick without a restart (the process still holds the value it started with).
 """
 ENV_FILE = "/etc/default/merge-guard"
 LIVE_KEY = "MERGE_GUARD_LIVE_CLASSES"
 SHADOW_KEY = "SHADOW_MODE"
 FUSE = "all"
 CLASSES = ("A", "B", "C")
-ALLOWED = ("C",)
+ALLOWED = CLASSES  # K4 (HOM-821): every class may be live
 
 
 def read_env_file(path):
@@ -55,9 +56,6 @@ def live_classes(env, path=ENV_FILE):
     for klasa in wanted:
         if klasa in ALLOWED:
             live.add(klasa)
-        elif klasa in CLASSES:
-            notes.append("klasa %s: w K3 nie ma wykonawcy (tylko %s), zostaje w cieniu"
-                         % (klasa, ", ".join(ALLOWED)))
         else:
             notes.append("nieznana klasa %r pominięta" % klasa[:10])
     return frozenset(live), notes

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Tests of merge-guard K3 (HOM-819): live classes, the executor of class C, the old PR timer's
-skip of class C and pr-review's one retry switch. No network, no gh, no process.
+"""Tests of merge-guard K3 (HOM-819) and K4 (HOM-821): live classes, the executor (class C, and
+from K4 classes A and B with the Codex review and the eval after the reviews), the old PR timer's
+skip of live classes and pr-review's switches. No network, no gh, no process.
 
 python3 scripts/agent/test_merge_guard_executor.py
 """
@@ -25,6 +26,7 @@ HEAD = "a" * 40
 T0 = 1_800_000_000.0
 RUN = "abcdef12-3456-7890-abcd-ef1234567890"
 LIVE_C = frozenset({"C"})
+LIVE_ALL = frozenset({"A", "B", "C"})
 
 
 def load_file(name, path):
@@ -52,15 +54,18 @@ class PR:
 
 
 class FakeSource:
+    """The facts of the PRs; the eval reading goes through the real sources.with_eval (K4)."""
+
     def __init__(self, prs):
         self.prs, self.signal_value = {p.number: p for p in prs}, None
+        self.eval_reader = None
 
     def open_prs(self):
         return [{"number": n, "title": "Zmiana (HOM-%d)" % n, "sha": p.sha, "body": "Closes HOM-%d" % n}
                 for n, p in self.prs.items()]
 
     def facts(self, pr, now):
-        return self.prs[pr["number"]].facts(now)
+        return sources.with_eval(self.prs[pr["number"]].facts(now), self.eval_reader, now)
 
     def signal(self, now):
         return self.signal_value
@@ -71,21 +76,27 @@ class Calls:
 
     def __init__(self):
         self.runs, self.spawns, self.review = [], [], (0, "started run %s for PR" % RUN, "")
+        self.review_b = None  # the answer of a `--drugi` start, else `review`
 
     def run(self, argv, **kw):
         ex.check_exec(argv)
         self.runs.append((list(argv), kw.get("env") or {}))
         if argv[1] == ex.LINEAR:
             return subprocess.CompletedProcess(argv, 0, "HOM-1 Tytuł\n\nKryteria akceptacji: A1 ...", "")
-        code, out, err = self.review
+        code, out, err = self.review_b if (ex.SECOND in argv and self.review_b) else self.review
         return subprocess.CompletedProcess(argv, code, out, err)
 
     def spawn(self, argv, log, env=None):
         ex.check_exec(argv)
         self.spawns.append(list(argv))
 
-    def reviews(self):
-        return [(a, e) for a, e in self.runs if a[1] == ex.PR_REVIEW]
+    def reviews(self, second=None):
+        """pr-review starts; second=True only `--drugi` (Codex), False only the Claude review."""
+        return [(a, e) for a, e in self.runs if a[1] == ex.PR_REVIEW
+                and (second is None or (ex.SECOND in a) == second)]
+
+    def linear(self):
+        return [a for a, _ in self.runs if a[1] == ex.LINEAR]
 
 
 class FakeWriter:
@@ -114,8 +125,8 @@ class Sandbox(unittest.TestCase):
         """A new process: new objects, the same files."""
         self.effector = shadow.ShadowEffector(self.log, out=self.out.append, clock=lambda: self.now)
         self.executor = ex.Executor(ex.state_path(self.log), run=self.calls.run, spawn=self.calls.spawn,
-                                    eval_state=self.eval_state, eval_start=self.eval_start,
-                                    clock=lambda: self.now, out=self.out.append)
+                                    eval_start=self.eval_start, clock=lambda: self.now,
+                                    out=self.out.append)
         self.reporter = gr.Reporter(self.writer, gr.report_path(self.log), plan=lambda: "Max",
                                     out=self.out.append)
 
@@ -129,6 +140,7 @@ class Sandbox(unittest.TestCase):
         return "trwa", "started run 1234"
 
     def tick(self, source, live=LIVE_C, report_all=False, advance=300):
+        source.eval_reader = self.eval_state
         self.now += advance
         ok = cli.tick(source, self.effector, self.now, out=self.out.append, interval=300,
                       reporter=self.reporter, executor=self.executor, live=live,
@@ -171,11 +183,22 @@ class LiveClasses(unittest.TestCase):
         self.write('MERGE_GUARD_LIVE_CLASSES="C"\n')
         self.assertEqual(tryb.live_classes({}, self.file)[0], LIVE_C)
 
-    def test_a_and_b_are_not_live_in_k3(self):
+    def test_k4_a1_every_class_may_be_live(self):
         self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C,X\n")
         live, notes = tryb.live_classes({}, self.file)
-        self.assertEqual(live, LIVE_C)
-        self.assertEqual(len(notes), 3)
+        self.assertEqual(live, LIVE_ALL)
+        self.assertEqual(notes, ["nieznana klasa 'X' pominięta"])
+        self.write("MERGE_GUARD_LIVE_CLASSES=a; b\n")
+        self.assertEqual(tryb.live_classes({}, self.file)[0], frozenset({"A", "B"}))
+
+    def test_k4_a1_removing_a_class_and_the_fuse_without_a_restart(self):
+        env = {"MERGE_GUARD_LIVE_CLASSES": "A,B,C"}  # what the process started with
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
+        self.assertEqual(tryb.live_classes(env, self.file)[0], LIVE_ALL)
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,C\n")
+        self.assertEqual(tryb.live_classes(env, self.file)[0], frozenset({"A", "C"}))
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nSHADOW_MODE=all\n")
+        self.assertEqual(tryb.live_classes(env, self.file)[0], frozenset())
 
     def test_the_fuse(self):
         self.write("MERGE_GUARD_LIVE_CLASSES=C\nSHADOW_MODE=all\n")
@@ -197,6 +220,8 @@ class LiveClasses(unittest.TestCase):
     def test_describe(self):
         self.assertEqual(tryb.describe(LIVE_C), "Klasa C: LIVE · Klasy A, B: SHADOW")
         self.assertEqual(tryb.describe(frozenset()), "Klasy A, B, C: SHADOW")
+        self.assertEqual(tryb.describe(LIVE_ALL), "Klasy A, B, C: LIVE")
+        self.assertEqual(tryb.describe(frozenset({"A", "B"})), "Klasy A, B: LIVE · Klasa C: SHADOW")
         self.assertEqual(tryb.class_modes(LIVE_C), {"A": "SHADOW", "B": "SHADOW", "C": "LIVE"})
 
     def test_shadow_mode_zero_still_refused(self):
@@ -219,6 +244,7 @@ class Mappings(unittest.TestCase):
         self.assertEqual(ex.review_outcome(0, "no id")[:2], ("result", State.UNKNOWN))
 
     def test_eval_states(self):
+        self.assertIs(ex.eval_fact, sources.eval_fact)
         self.assertEqual(ex.eval_fact("przeszla"), (State.PASS, False))
         self.assertEqual(ex.eval_fact("niepotrzebna"), (State.PASS, False))
         self.assertEqual(ex.eval_fact("odmowa"), (State.FAIL, False))
@@ -230,10 +256,14 @@ class Mappings(unittest.TestCase):
         py = sys.executable
         for ok in ([py, ex.ETAP2, "12"], [py, ex.LINEAR, "get", "HOM-1"],
                    [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--no-wait"],
+                   [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--no-wait", "--drugi"],
                    [py, ex.PR_REVIEW, "--result", RUN]):
             self.assertEqual(ex.check_exec(ok), ok)
         for bad in ([py, ex.PR_REVIEW, "12", "--issue-file", "/f"],          # waits: never
                     [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--owner-approved"],
+                    [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--drugi"],       # waits
+                    [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--no-wait", "--owner-approved"],
+                    [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--no-wait", "--drugi", "x"],
                     [py, os.path.join(ex.AGENT, "automerge"), "12"],
                     ["/bin/sh", ex.ETAP2, "12"], [py, ex.ETAP2, "12; rm"],
                     [py, ex.PR_REVIEW, "--result", "x; rm -rf"], [py, ex.LINEAR, "set", "HOM-1"]):
@@ -496,6 +526,245 @@ class ClassC(Sandbox):
         self.assertNotIn("issues/18/comments", paths)
 
 
+# ---------- K4 (HOM-821): classes A and B live ----------
+
+class ClassesAB(Sandbox):
+    def ready(self, number, klasa, needs_eval=False):
+        pr = PR(number, klasa, needs_eval)
+        pr.add(Stage.CI, State.PASS, T0)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        return pr
+
+    def keys(self):
+        with open(ex.state_path(self.log), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_a6_class_a_full_cycle_ends_in_success_for_automerge(self):
+        pr = PR(20, "A")
+        src = FakeSource([pr])
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual((rows[20]["action"], rows[20]["mode"]), ("START", "LIVE"))
+        self.assertEqual(self.calls.spawns, [[sys.executable, ex.ETAP2, "20"]])
+        pr.add(Stage.CI, State.PASS, self.now)
+        pr.add(Stage.CHECKS, State.PASS, self.now)
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual((rows[20]["action"], rows[20]["stages"]), ("START", ["recenzja_claude"]))
+        self.assertEqual((len(self.calls.reviews(False)), self.calls.reviews(True)), (1, []))
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual(rows[20]["action"], "MERGE")
+        self.assertEqual(self.statuses()[-1]["state"], "success")
+        body = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
+        self.assertIn("scala dotychczasowy `automerge`", body)
+        self.restart()
+        for _ in range(2):
+            rows = self.tick(src, LIVE_ALL)
+            self.assertEqual((rows[20]["action"], rows[20]["stages"]), ("WAIT", ["scalenie"]))
+        self.assertEqual(self.statuses()[-1]["state"], "success")
+        merges = [x for x in self.executed() if x["action"] == "MERGE"]
+        self.assertEqual([(x["outcome"], x["key"]) for x in merges],
+                         [("automerge", "mg:20:%s:scalenie:merge:0" % HEAD)])
+        # merge-guard never starts automerge (K5): only linear, pr-review and etap2
+        self.assertEqual({a[1] for a, _ in self.calls.runs}, {ex.LINEAR, ex.PR_REVIEW})
+        self.assertEqual({a[1] for a in self.calls.spawns}, {ex.ETAP2, ex.PR_REVIEW})
+
+    def test_a3_class_b_starts_both_reviewers_in_one_tick(self):
+        pr = self.ready(21, "B")
+        src = FakeSource([pr])
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual((rows[21]["action"], sorted(rows[21]["stages"])),
+                         ("START", ["recenzja_claude", "recenzja_codex"]))
+        (claude, env_a), = self.calls.reviews(False)
+        (codex, env_b), = self.calls.reviews(True)
+        self.assertEqual(codex[2:], claude[2:] + [ex.SECOND])
+        self.assertEqual((env_a["PR_REVIEW_GLOWICA"], env_b["PR_REVIEW_GLOWICA"]), (HEAD, HEAD))
+        self.assertEqual(len(self.calls.linear()), 1)           # one issue file for both
+        self.assertEqual(self.calls.spawns.count([sys.executable, ex.PR_REVIEW, "--result", RUN]), 2)
+        for key, rec in self.keys()["keys"].items():
+            self.assertEqual(key.split(":")[3], rec["stage"], key)
+        pr.running |= {Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX}
+        self.assertEqual(self.tick(src, LIVE_ALL)[21]["action"], "WAIT")
+        pr.running.clear()
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
+        self.assertEqual(self.tick(src, LIVE_ALL)[21]["action"], "WAIT")   # Codex still due
+        pr.add(Stage.REVIEW_CODEX, State.PASS, self.now)
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual(rows[21]["action"], "MERGE")
+        self.assertEqual(self.statuses()[-1]["state"], "success")
+        body = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
+        self.assertIn("recenzję Codex", body)
+        self.assertEqual(len(self.calls.reviews()), 2)
+
+    def test_a3_codex_starts_while_claude_is_paused_by_the_limit(self):
+        pr = self.ready(22, "B")
+        src = FakeSource([pr])
+        src.signal_value = UsageSignal(True, self.now + 300, reset_at=self.now + 3 * 3600)
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual((rows[22]["action"], rows[22]["stages"]), ("START", ["recenzja_codex"]))
+        self.assertEqual((len(self.calls.reviews(True)), self.calls.reviews(False)), (1, []))
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual(self.calls.reviews(False), [])
+        pr.add(Stage.REVIEW_CODEX, State.PASS, self.now)
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual((rows[22]["action"], rows[22]["stages"]), ("HOLD_LIMIT", ["recenzja_claude"]))
+        src.signal_value = UsageSignal(False, self.now + 300)       # the limit is over
+        self.assertEqual(self.tick(src, LIVE_ALL)[22]["stages"], ["recenzja_claude"])
+        self.assertEqual(len(self.calls.reviews(False)), 1)
+
+    def test_a3_a_codex_limit_pauses_only_codex(self):
+        pr = self.ready(23, "B")
+        src = FakeSource([pr])
+        self.calls.review_b = (7, "", "Codex usage limit")
+        self.tick(src, LIVE_ALL)
+        stored = [(r["stage"], r["state"]) for r in self.keys()["results"]]
+        self.assertEqual(stored, [("recenzja_codex", "LIMIT")])
+        self.assertEqual(len(self.calls.reviews(False)), 1)          # Claude started anyway
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual((rows[23]["action"], rows[23]["stages"]), ("HOLD_LIMIT", ["recenzja_codex"]))
+        self.assertEqual(len(self.calls.reviews(True)), 1)
+
+    def test_a4_one_reviewer_fail_returns_the_pr_at_once(self):
+        pr = self.ready(24, "B")
+        pr.running.add(Stage.REVIEW_CLAUDE)
+        pr.add(Stage.REVIEW_CODEX, State.FAIL, self.now)
+        rows = self.tick(FakeSource([pr]), LIVE_ALL)
+        self.assertEqual((rows[24]["action"], rows[24]["rounds"]), ("RETURN_FOR_FIX", 1))
+        self.assertEqual(self.statuses()[-1]["state"], "failure")
+        self.assertEqual(self.calls.reviews(), [])
+        self.assertEqual([x["key"] for x in self.executed()], ["mg:24:%s:return" % HEAD])
+        pr2 = self.ready(27, "A")
+        pr2.add(Stage.REVIEW_CLAUDE, State.FAIL, self.now)
+        self.assertEqual(self.tick(FakeSource([pr2]), LIVE_ALL)[27]["action"], "RETURN_FOR_FIX")
+
+    def test_a5_eval_starts_only_after_both_class_b_reviews_passed(self):
+        pr = self.ready(25, "B", needs_eval=True)
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, T0)
+        pr.running.add(Stage.REVIEW_CODEX)
+        src = FakeSource([pr])
+        self.assertEqual(self.tick(src, LIVE_ALL)[25]["action"], "WAIT")
+        self.assertEqual((self.evals["reads"], self.evals["started"]), (0, 0))
+        pr.running.clear()
+        pr.add(Stage.REVIEW_CODEX, State.PASS, self.now)
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual((rows[25]["action"], rows[25]["stages"]), ("START", ["ewaluacja"]))
+        self.assertEqual(self.evals["started"], 1)
+        self.assertEqual(self.tick(src, LIVE_ALL)[25]["action"], "WAIT")   # trwa = running
+        self.evals["state"] = "przeszla"
+        self.assertEqual(self.tick(src, LIVE_ALL)[25]["action"], "MERGE")
+        self.assertEqual(self.evals["started"], 1)
+
+    def test_a5_eval_waits_for_the_claude_pause(self):
+        pr = self.ready(28, "A", needs_eval=True)
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, T0)
+        src = FakeSource([pr])
+        src.signal_value = UsageSignal(True, self.now + 300, reset_at=self.now + 3 * 3600)
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual((rows[28]["action"], rows[28]["stages"]), ("HOLD_LIMIT", ["ewaluacja"]))
+        self.assertEqual(self.evals["started"], 0)
+
+    def test_a3_codex_watchdog_retry_then_the_owner(self):
+        pr = self.ready(26, "B")
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, T0)
+        src = FakeSource([pr])
+        step = iter(range(1, 10 ** 6))
+        # a clock that moves within a tick, as time.time() does: the stored `nieznane` of the
+        # watchdog is older than the RETRY key written right after it
+        self.executor.clock = lambda: self.now + next(step) * 1e-3
+        self.assertEqual(self.tick(src, LIVE_ALL)[26]["stages"], ["recenzja_codex"])
+        self.assertEqual(self.tick(src, LIVE_ALL)[26]["action"], "WAIT")
+        rows = self.tick(src, LIVE_ALL, advance=ex.WATCHDOG)
+        self.assertEqual((rows[26]["action"], rows[26]["stages"]), ("RETRY", ["recenzja_codex"]))
+        argv, env = self.calls.reviews(True)[-1]
+        self.assertEqual(env["PR_REVIEW_PONOWKA"], HEAD)
+        rows = self.tick(src, LIVE_ALL, advance=ex.WATCHDOG)
+        self.assertEqual(rows[26]["action"], "ESCALATE")
+        body = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
+        self.assertIn("eskalacja (recenzja_codex)", body)
+        self.assertEqual(len(self.calls.reviews(True)), 2)
+        self.assertEqual(self.calls.reviews(False), [])
+
+    def test_class_c_never_gets_a_merge_in_k4(self):
+        pr = self.ready(29, "C")
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, T0)
+        self.assertEqual(self.tick(FakeSource([pr]), LIVE_ALL)[29]["action"], "ASK_OWNER_MERGE")
+        refused = self.executor.execute(pr.facts(self.now), engine.Decision(
+            29, HEAD, Action.MERGE, (Stage.MERGE,), klasa="C", keys=("mg:29:x:scalenie:merge:0",)))
+        self.assertEqual([r["outcome"] for r in refused], ["refused"])
+
+
+class EvalReading(unittest.TestCase):
+    """sources.with_eval (K4 A5): the eval is read after every required review, never before."""
+
+    def facts(self, klasa, needs_eval, *passed, running=()):
+        intake = Result(HEAD, Stage.INTAKE, State.PASS, T0, klasa=klasa, needs_eval=needs_eval)
+        return Facts(1, HEAD, tuple([intake] + [Result(HEAD, s, State.PASS, T0) for s in passed]),
+                     frozenset((HEAD, s) for s in running))
+
+    def read(self, answer):
+        calls = []
+
+        def reader(pr, sha):
+            calls.append((pr, sha))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer, "opis"
+        return reader, calls
+
+    def test_not_read_before_the_reviews_or_without_model_prompt_paths(self):
+        reader, calls = self.read("przeszla")
+        for f in (self.facts("A", False, Stage.REVIEW_CLAUDE),
+                  self.facts("A", True), self.facts("A", True, running=(Stage.REVIEW_CLAUDE,)),
+                  self.facts("B", True, Stage.REVIEW_CLAUDE),
+                  self.facts("B", True, Stage.REVIEW_CLAUDE, running=(Stage.REVIEW_CODEX,))):
+            self.assertIs(sources.with_eval(f, reader, T0), f)
+        self.assertEqual(calls, [])
+        f = self.facts("A", True, Stage.REVIEW_CLAUDE)
+        self.assertIs(sources.with_eval(f, None, T0), f)
+
+    def test_states_become_facts(self):
+        f = self.facts("B", True, Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)
+        for stan, status in (("przeszla", "PASS"), ("niepotrzebna", "PASS"), ("odmowa", "FAIL"),
+                             ("trwa", "w_toku"), ("brak", "brak"), ("nieczytelne", "brak")):
+            got = sources.with_eval(f, self.read(stan)[0], T0 + 5)
+            self.assertEqual(engine.stage_status(got, Stage.EVAL).value, status, stan)
+
+    def test_a_failed_read_adds_nothing(self):
+        out = []
+        f = self.facts("C", True, Stage.REVIEW_CLAUDE)
+        self.assertIs(sources.with_eval(f, self.read(OSError("gh down"))[0], T0, out.append), f)
+        self.assertIn("not read", out[0])
+
+    def test_the_eval_is_no_longer_unwired(self):
+        self.assertNotIn(Stage.EVAL, sources.UNWIRED)
+
+
+class PrReviewM9(unittest.TestCase):
+    """pr-review's M9 line for a review merge-guard starts before its eval stage (K4)."""
+
+    ROWS = "V: model-prompt | M9: the evaluation of the head commit passed ...\nV: script | R1\n"
+
+    def setUp(self):
+        self.pr = load_file("pr_review_k4", os.path.join(HERE, "pr-review"))
+
+    def m9(self, rows, **env):
+        with mock.patch.dict(os.environ, env, clear=False):
+            for k in ("MERGE_GUARD_EXECUTOR", "PR_REVIEW_EWALUACJA"):
+                if k not in env:
+                    os.environ.pop(k, None)
+            return self.pr.m9_deferred(rows, HEAD)
+
+    def test_only_for_the_executor_without_its_eval(self):
+        line = self.m9(self.ROWS, MERGE_GUARD_EXECUTOR="1", PR_REVIEW_EWALUACJA="none")
+        self.assertTrue(line.startswith("V: model-prompt | M9: N/A"), line)
+        self.assertIn(HEAD, line)
+        self.assertTrue(line.endswith("\n"))
+        self.assertEqual(self.m9(self.ROWS, PR_REVIEW_EWALUACJA="none"), "")
+        self.assertEqual(self.m9(self.ROWS, MERGE_GUARD_EXECUTOR="1"), "")
+        self.assertEqual(self.m9("V: script | R1\n", MERGE_GUARD_EXECUTOR="1",
+                                 PR_REVIEW_EWALUACJA="none"), "")
+
+
 class PanelClasses(unittest.TestCase):
     def test_api_status_names_the_classes(self):
         from merge_guard import web
@@ -512,8 +781,20 @@ class PanelClasses(unittest.TestCase):
             self.assertEqual(status["classes_text"], "Klasa C: LIVE · Klasy A, B: SHADOW")
             self.assertEqual(status["mode"], "LIVE")
             with open(env_file, "w", encoding="utf-8") as f:
+                f.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
+            status = panel.status()   # K4 A2: the next request shows the file as it is now
+            self.assertEqual(status["classes"], {"A": "LIVE", "B": "LIVE", "C": "LIVE"})
+            self.assertEqual(status["classes_text"], "Klasy A, B, C: LIVE")
+            self.assertEqual(status["classes_notes"], [])
+            with open(env_file, "w", encoding="utf-8") as f:
                 f.write("\n")
             self.assertEqual(panel.status()["mode"], "SHADOW_MODE")
+
+    def test_panel_page_names_no_fixed_class_split(self):
+        with open(os.path.join(sources.HERE, "panel.html"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertNotIn("Klasa C: LIVE", page)
+        self.assertIn("data.classes_text", page)
 
 
 # ---------- the old path ----------
@@ -533,6 +814,46 @@ class OldTimerSkipsClassC(unittest.TestCase):
     def write(self, text):
         with open(self.file, "w", encoding="utf-8") as f:
             f.write(text)
+
+    def test_k4_a7_owns_every_live_class_and_nothing_else(self):
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
+        for klasa in "ABC":
+            self.assertEqual(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: klasa), klasa)
+        self.write("MERGE_GUARD_LIVE_CLASSES=A\n")
+        self.assertEqual(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "A"), "A")
+        self.assertFalse(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "B"))
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nSHADOW_MODE=all\n")
+        self.assertFalse(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "A"))
+
+    def test_k4_a7_live_a_and_b_start_nothing_and_come_back_after_a_rollback(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.pp.STATE_DIR = tmp.name
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
+        sha, now = "h" * 40, 1_800_000_000
+        prs = [{"number": n, "title": "Zmiana (HOM-%d)" % n, "headRefOid": sha,
+                "author": {"login": "x"}, "isDraft": False} for n in (1, 2)]
+        runs = [{"headSha": sha, "status": "completed", "conclusion": "success",
+                 "createdAt": "2026-11-17T10:00:00Z"}]
+        state, klasy = {}, {1: "A", 2: "B"}
+        later = now + self.pp.REVIEW_AFTER_MIN * 60
+        self.pp.review_plan(state, prs, runs, set(), now)
+
+        def forbidden(*a, **kw):
+            raise AssertionError("a process: %r" % (a,))
+        with mock.patch.object(self.pp, "pr_klasa", klasy.get), \
+                mock.patch.object(self.pp.subprocess, "run", forbidden), \
+                mock.patch.object(self.pp.subprocess, "Popen", forbidden):
+            did = self.pp.review_sweep(state, prs, runs, later, reviewed=set())
+        self.assertEqual(did, {"1": "merge-guard (klasa A)", "2": "merge-guard (klasa B)"})
+        self.assertFalse(state["review"]["1"]["done"] or state["review"]["2"]["done"])
+        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")                   # A and B leave the switch
+        started = []
+        with mock.patch.object(self.pp, "pr_klasa", klasy.get):
+            did = self.pp.review_sweep(
+                state, prs, runs, later + self.pp.REVIEW_RETRY_MIN * 60 + 1, reviewed=set(),
+                start=lambda p, i: started.append(p["number"]) or (True, "started x"))
+        self.assertEqual(sorted(started), [1, 2])
 
     def test_owns_only_class_c_while_live(self):
         self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
@@ -557,7 +878,7 @@ class OldTimerSkipsClassC(unittest.TestCase):
                 mock.patch.object(self.pp.subprocess, "run", forbidden), \
                 mock.patch.object(self.pp.subprocess, "Popen", forbidden):
             self.assertEqual(self.pp.start_review({"number": 1}, "HOM-1"),
-                             (False, "merge-guard K3 (klasa C)"))
+                             (False, "merge-guard (klasa C)"))
 
     def test_a_class_c_draft_is_still_made_ready(self):
         """HOM-564: no draft waits; merge-guard holds drafts, so the timer readies it."""
@@ -570,7 +891,7 @@ class OldTimerSkipsClassC(unittest.TestCase):
         with mock.patch.object(self.pp, "pr_klasa", lambda n: "C"), \
                 mock.patch.object(self.pp.subprocess, "run", run):
             self.assertEqual(self.pp.start_review({"number": 1, "isDraft": True}, "HOM-1"),
-                             (False, "merge-guard K3 (klasa C)"))
+                             (False, "merge-guard (klasa C)"))
         self.assertEqual(calls, [["pr", "ready", "1"]])
 
     def test_a8_rollback_gives_the_waiting_head_the_old_review(self):
@@ -588,7 +909,7 @@ class OldTimerSkipsClassC(unittest.TestCase):
         self.pp.review_plan(state, prs, runs, set(), now)            # first green sight
         with mock.patch.object(self.pp, "pr_klasa", lambda n: "C"):
             did = self.pp.review_sweep(state, prs, runs, later, reviewed=set())
-        self.assertEqual(did, {"1": "merge-guard K3 (klasa C)"})
+        self.assertEqual(did, {"1": "merge-guard (klasa C)"})
         rec = state["review"]["1"]
         self.assertFalse(rec["done"])
         self.assertFalse(rec.get("eval"))
