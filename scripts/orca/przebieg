@@ -16,6 +16,7 @@ the PR; with --task as well, that text is the task and --issue/--pr only tag the
 Exit: 0 run done, 1 run failed, 2 bad usage or invalid workflow, 3 run left waiting (detached).
 """
 import argparse
+import hashlib
 import json
 import os
 import shlex
@@ -26,6 +27,27 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import silnik  # noqa: E402
 
 DETACH_ENV = ("ORCA_BIN", "ORCA_ENVIRONMENT", "ORCA_ENGINE_NO_LINEAR", "ORCA_RUNS_DIR")
+
+
+def record_workflow(run, path):
+    """HOM-804: keep the workflow text in the run record, read once with its sha (which the eval
+    merge gate compares, HOM-761), so `resume` walks the graph the run started with even after
+    a merge or a revert of the file."""
+    with open(path, "rb") as f:
+        data = f.read()
+    run["workflowSha"] = hashlib.sha256(data).hexdigest()
+    run["workflowText"] = data.decode("utf-8")
+
+
+def run_workflow(run):
+    """The workflow a run started with; a record without `workflowText` (older runs) reads
+    `workflowFile` as before."""
+    if run.get("workflowText"):
+        import yaml
+        wf = yaml.safe_load(run["workflowText"])
+        silnik.validate(wf, "%s (run %s)" % (run.get("workflowFile"), run.get("id")))
+        return wf
+    return silnik.load_workflow(os.path.join(silnik.ROOT, run["workflowFile"]))
 
 
 def workflow_path(name):
@@ -80,7 +102,8 @@ def cmd_start(a):
         raise silnik.WorkflowError("give --issue, --pr or --task")
     run = silnik.new_run(wf, path, task, title, issue=a.issue, pr=a.pr, base=a.base,
                          source=a.source)
-    wf = silnik.run_workflow(run)  # HOM-804: walk the text whose sha the run records
+    record_workflow(run, path)
+    wf = run_workflow(run)  # walk the text whose sha the run records
     orca = silnik.Orca()
     if a.here:
         run["worktree"] = os.getcwd()
@@ -131,7 +154,7 @@ def cmd_resume(a):
     if run["status"] in ("done", "failed", "cancelled"):
         print("run %s already %s" % (run["id"], run["status"]))
         return 0 if run["status"] == "done" else 1
-    wf = silnik.run_workflow(run)  # HOM-804: the workflow the run started with
+    wf = run_workflow(run)  # HOM-804: the workflow the run started with
     # No write here: the engine re-reads the run, opens the Orca run and saves under its lock.
     return finish(silnik.Engine(wf, run, silnik.Orca()).walk())
 
