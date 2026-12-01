@@ -43,6 +43,11 @@
    start included (both keep the attempts in `eval-asked-<n>`, one line per head, and start under `start-lock-<n>`);
    such an end is kept in `eval_done`, not `done`; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
    stay with the session (a merge-only fix needs no new review).
+   merge-guard K3 (HOM-819): while /etc/default/merge-guard makes class C live
+   (`MERGE_GUARD_LIVE_CLASSES=C`, read on every start through merge-guard's tryb.py), a class C PR
+   gets no start here (handled, "merge-guard K3 (klasa C)"; a draft stays a draft): merge-guard
+   starts its checks, review and eval. Collects (below) stay as they are. Classes A and B, and a PR
+   whose class cannot be read, keep this path unchanged.
    Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
    (przebieg <run>)” (a `--no-wait` start whose caller never ran `--result`) gets
    `PR_REVIEW_IF_DONE=1 pr-review --result <run>` here: a finished run posts its comment, status and ledger
@@ -128,6 +133,9 @@ ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zd
 LEDGER = os.environ.get("ZDARZENIA_PLIK", os.path.join(HOME, ".local/state/homelab/zdarzenia.jsonl"))
 PR_REVIEW = os.environ.get("PR_POW_PR_REVIEW", os.path.join(REPO, "scripts/agent/pr-review"))
 HOM = re.compile(r"HOM-\d+")
+# HOM-819: merge-guard's switch of the live classes (class C live → no review start here)
+MERGE_GUARD_TRYB = os.path.join(REPO, "scripts/agent/merge_guard/tryb.py")
+MERGE_GUARD_ENV = os.environ.get("PR_POW_MERGE_GUARD_ENV", "/etc/default/merge-guard")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
@@ -518,9 +526,46 @@ def review_plan(state, open_prs, runs, reviewed, now):
     return out
 
 
+def _load_file(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def pr_klasa(n):
+    """The merge class of PR n by the rules of this checkout (pr-etykiety klasa(), as merge-guard)."""
+    r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % n,
+                        "--jq", ".[] | {filename, status, previous_filename} | tojson"],
+                       cwd=REPO, capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise RuntimeError("gh: " + r.stderr.strip()[:200])
+    files = [json.loads(line) for line in r.stdout.splitlines() if line.strip()]
+    if not files:
+        raise RuntimeError("no files listed")
+    return _load_file("pr_etykiety_klasy", os.path.join(REPO, "scripts/agent/pr-etykiety")).klasa(files)
+
+
+def merge_guard_owns(n, env=None, klasa_of=None):
+    """HOM-819 (merge-guard K3): True when merge-guard runs class C live (MERGE_GUARD_LIVE_CLASSES
+    in /etc/default/merge-guard, read now by merge-guard's own tryb.py) and PR n is class C. Then
+    this timer starts no review of it: merge-guard does. Anything unclear → False, the old path."""
+    try:
+        tryb = _load_file("merge_guard_tryb", MERGE_GUARD_TRYB)
+        live, _ = tryb.live_classes(os.environ if env is None else env, MERGE_GUARD_ENV)
+        if "C" not in live:
+            return False
+        return (klasa_of or pr_klasa)(n) == "C"
+    except Exception:  # noqa: BLE001 - A and B (and an unreadable class) keep the old behaviour
+        return False
+
+
 def start_review(p, issue):
-    """Draft → ready, then pr-review --no-wait and a detached --result. Returns (handled, why)."""
+    """Draft → ready, then pr-review --no-wait and a detached --result. Returns (handled, why).
+    A class C PR while merge-guard runs class C live is handled without a start (HOM-819)."""
     n = p["number"]
+    if merge_guard_owns(n):
+        return True, "merge-guard K3 (klasa C)"
     if not issue:
         return True, "no HOM-xx"
     if p.get("isDraft"):

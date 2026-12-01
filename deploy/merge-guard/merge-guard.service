@@ -1,5 +1,5 @@
 [Unit]
-Description=merge-guard: dyspozytor recenzji PR w trybie cienia, tylko odczyt (HOM-811)
+Description=merge-guard: dyspozytor recenzji PR (cień; klasy z MERGE_GUARD_LIVE_CLASSES na żywo, HOM-811/HOM-819)
 After=network-online.target
 Wants=network-online.target
 
@@ -12,23 +12,29 @@ Environment=PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=GH_NO_UPDATE_NOTIFIER=1
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
-# K0: tylko tryb cienia. Z wartością zero usługa kończy się kodem 2 i nie startuje ponownie.
+# SHADOW_MODE=1: cień dla klas spoza MERGE_GUARD_LIVE_CLASSES; SHADOW_MODE=all: bezpiecznik, wszystko
+# w cieniu; SHADOW_MODE=0: usługa kończy się kodem 2 i nie startuje ponownie.
 Environment=SHADOW_MODE=1
 Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl
 Environment=MERGE_GUARD_INTERVAL=300
 # K2: wspólny plik z panelem (konto Claude: CLAUDE_CONFIG_DIR). Włączenie raportów w GitHubie:
 # MERGE_GUARD_GITHUB_REPORT=1 (domyślnie wyłączone), MERGE_GUARD_CHECK_KIND=auto|checkrun|status.
+# K3 (HOM-819): MERGE_GUARD_LIVE_CLASSES=C włącza klasę C na żywo; usługa czyta to z pliku w każdym
+# przebiegu, więc włączenie i wycofanie nie wymagają restartu.
 # Wartości z pliku wygrywają z Environment= powyżej, więc SHADOW_MODE=0 i tak kończy usługę kodem 2.
 EnvironmentFile=-/etc/default/merge-guard
 # Kod i reguły klas z worktree trzymanego na origin/main przez ct103-zadanie.
 Environment=PYTHONPATH=/home/claude/homelab/.claude/worktrees/main-ro/scripts/agent
 WorkingDirectory=/home/claude/homelab/.claude/worktrees/main-ro
-# /var/lib/merge-guard: jedyne miejsce, w którym usługa coś zapisuje.
+# /var/lib/merge-guard: dziennik, migawka, report.json i executor.json (klucze efektora K3).
 StateDirectory=merge-guard
 ExecStart=/usr/bin/python3 -m merge_guard
 # Proces kończy się sam po zmianie kodu albo reguł klas na dysku; systemd uruchamia go od nowa.
 Restart=always
 RestartSec=60
+# K3: restart (po każdej zmianie kodu) nie zabija odłączonych procesów efektora (etap2,
+# pr-review --result); kończy się tylko sam dyspozytor.
+KillMode=process
 RestartPreventExitStatus=2
 NoNewPrivileges=yes
 ProtectSystem=full
