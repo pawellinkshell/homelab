@@ -376,5 +376,109 @@ class RecomputeTest(unittest.TestCase):
         self.assertEqual((res["ok"], self.spawned), (False, []))
 
 
+class InterleavingTest(unittest.TestCase):
+    """Review B of #829: whatever another call does with the shared result, a call that started a
+    run gets the result of that run. The spawned workers run the real worker body, checks stubbed."""
+
+    def setUp(self):
+        et.DIR = tempfile.mkdtemp()
+        et.POLL = 0.01
+        for name in ("spawn", "alive"):
+            self.addCleanup(setattr, et, name, getattr(et, name))
+        running = set()
+        et.alive = lambda pid: pid in running
+        self.runs = []  # per spawn: (tail of a passing run, None = it fails; before, after)
+        outcome = []
+
+        def run_checks(sha):
+            if outcome[-1] is None:
+                raise RuntimeError("git worktree add failed")
+            return {"ok": True, "exit": 0, "tail": outcome[-1]}
+        stubs = {"git": mock.Mock(return_value=mock.Mock(returncode=0, stdout="main\n", stderr="")),
+                 "pr_view": mock.Mock(return_value={"headRefOid": SHA, "body": PLAN}),
+                 "pr_files": mock.Mock(return_value=STACK), "run_checks": run_checks,
+                 "klasa": mock.Mock(return_value="B"),
+                 "k1_k3": mock.Mock(return_value={"wymagany": False, "ok": True}),
+                 "model_prompt": mock.Mock(return_value={"ok": True})}
+        patch = mock.patch.multiple(et, **stubs)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+        def spawn(number, sha, przebieg=""):
+            tail, before, after = self.runs.pop(0)
+            pid = 5000 + len(self.runs)
+            running.add(pid)
+            Path(et.path_of(sha, "lock")).write_text(str(pid))
+
+            class Worker:
+                looks = 0
+
+                def poll(self):
+                    self.looks += 1
+                    if self.looks == 1:
+                        before()
+                        return None
+                    if self.looks == 2:
+                        outcome.append(tail)
+                        with mock.patch.dict(os.environ, {"ETAP2_PRZEBIEG": przebieg}):
+                            et.licz(number, sha)  # saves and removes the lock, as the real worker
+                        running.discard(pid)
+                        after()
+                    return 0
+            Worker.pid = pid
+            return Worker()
+        et.spawn = spawn
+
+    def call(self, nowy, body=PLAN):
+        """The tail of the result a call gets, or why it got none."""
+        try:
+            return et.wynik(7, SHA, body, STACK, nowy=nowy, wait=10)["run_checks"]["tail"]
+        except et.Brak as e:
+            return "no result: %s" % e
+
+    def nothing(self):
+        pass
+
+    def test_a_later_recompute_does_not_take_the_result_of_an_earlier_one(self):
+        """B5: the first worker ended, a second recompute ran before the first caller looked."""
+        got = {}
+        self.runs = [("first", self.nothing, lambda: got.update(b=self.call(True))),
+                     ("second", self.nothing, self.nothing)]
+        got["a"] = self.call(True)
+        self.assertEqual(got, {"a": "first", "b": "second"})
+
+    def test_recompute_started_while_another_runs_gives_each_its_own_result(self):
+        got = {}
+        other = threading.Thread(target=lambda: got.update(b=self.call(True)), daemon=True)
+
+        def second_comes():
+            other.start()
+            other.join(0.3)
+            got["second waits"] = len(self.runs) == 1
+        self.runs = [("first", second_comes, lambda: other.join(10)),
+                     ("second", self.nothing, self.nothing)]
+        got["a"] = self.call(True)
+        self.assertEqual(got, {"second waits": True, "a": "first", "b": "second"})
+
+    def test_a_failed_recompute_does_not_take_the_result_of_a_plain_run(self):
+        got = {}
+        self.runs = [("first", self.nothing, lambda: got.update(b=self.call(True))),
+                     (None, self.nothing, self.nothing)]
+        got["a"] = self.call(False)
+        self.assertEqual(got["a"], "first")
+        self.assertIn("git worktree add failed", got["b"])
+        self.assertIsNone(et.read_result(SHA))  # the failed recompute leaves no shared result
+
+    def test_a_newer_body_goes_into_the_own_result_only_not_into_another_runs(self):
+        got = {}
+        self.runs = [("first", self.nothing, lambda: got.update(b=self.call(True))),
+                     ("second", self.nothing, self.nothing)]
+        got["a"] = self.call(False, PLAN + "\n## Uwagi\nx\n")
+        self.assertEqual(got, {"a": "first", "b": "second"})
+        shared = et.read_result(SHA)
+        self.assertEqual((shared["run_checks"]["tail"], shared["body_sha256"]),
+                         ("second", et.body_hash(PLAN)))
+
+
 if __name__ == "__main__":
     unittest.main()
