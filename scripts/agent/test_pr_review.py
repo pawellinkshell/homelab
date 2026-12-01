@@ -1022,7 +1022,8 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertIn("can exist only after the merge", text)
                 self.assertIn("gives the reason and a check command or an issue HOM-xx", text)
                 self.assertNotIn("needs live run", text)
-                self.assertIn("with a command and its result, the form `kryteria-dowody` checks", text)
+                self.assertIn("in a form `kryteria-dowody` accepts: a command with its result, a commit SHA, "
+                              "or a test red at one SHA and green at another", text)
                 self.assertNotIn("or `E: ...` in „Weryfikacja”", text)
                 self.assertNotIn("only a live run proves is N/A", text)
 
