@@ -7,11 +7,13 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+import ewaluacja_pr  # noqa: E402
 import test_automerge as ta  # noqa: E402  the registry run fixture of the merge gate (HOM-761)
 import test_pr_review as base  # noqa: E402
 
@@ -170,6 +172,23 @@ class GateTest(unittest.TestCase):
             self.write("files.json", [files])
             self.assertIn("moved", self.review(3).stderr)
         self.assertEqual(self.starts(), [])
+
+    def test_a3_head_moved_while_the_eval_is_read(self):
+        """A push after the file list was read, before the answer (review b00e28ee B3)."""
+        e = ewaluacja_pr
+        for state in (e.PRZESZLA, e.BRAK):
+            head = ["a" * 40]
+
+            def ocen(*_):
+                head[0] = "b" * 40
+                return e.Wynik(state, "x")
+            with mock.patch.object(e, "reguly"), mock.patch.object(e, "_gh", return_value=[PROMPT]), \
+                    mock.patch.object(e, "_runs", return_value=[]), \
+                    mock.patch.object(e, "_ocen", side_effect=ocen), \
+                    mock.patch.object(e, "glowica", side_effect=lambda *a: ("OPEN", head[0])):
+                w = e.stan(87, "a" * 40, "gh")
+            self.assertEqual(w.stan, e.NIECZYTELNE)
+            self.assertIn("moved", w.opis)
 
     def test_a3_unreadable_exits_3(self):
         for name, text in (("matrix.json", "{}"), ("files.json", None), ("behind", "x"),
