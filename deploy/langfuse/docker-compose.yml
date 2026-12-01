@@ -45,7 +45,7 @@ services:
     security_opt: [no-new-privileges:true]
 
   langfuse-web:
-    image: langfuse/langfuse:4.84.0@sha256:98dda704ccb87c5704a29eeac4a9de313fcfe9f3d1f01e1df9b8adba31f92d3b
+    image: langfuse/langfuse:4.91.0@sha256:89e3523e9b361b7136cbbfbcaa4b55e07c36c8dfafedb6b573a79d6dcb9f8700
     container_name: langfuse-web
     restart: unless-stopped
     mem_limit: 1g  # HOM-519: przy 768m sterta Node kończyła się już przy starcie (pętla restartów)
