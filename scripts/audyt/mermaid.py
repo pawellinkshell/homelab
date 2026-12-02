@@ -29,7 +29,7 @@ PIN = Path(__file__).resolve().parent / "mermaid.json"
 LIB = ROOT / "deploy/homepage/audyt/lib"
 REGISTRY = "https://registry.npmjs.org/mermaid/"
 JS, LICENSE = "package/dist/mermaid.min.js", "package/LICENSE"
-MAX_PART = 900_000  # bytes per part file, below pve-op MAX_BLOB (1 MiB) with room to spare
+MAX_PART = 1_000_000  # bytes per part file, below pve-op MAX_BLOB (1 MiB = 1_048_576) with room to spare; 900_000 needed 8 parts for 12.4.1 and the homepage manifest is capped at 40 files (HOM-822)
 PUSH = "window.__mermaidCzesci.push("
 PART_RE = re.compile(r"^mermaid-(\d+)\.js$")
 
