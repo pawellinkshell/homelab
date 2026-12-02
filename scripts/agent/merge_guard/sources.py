@@ -126,10 +126,13 @@ def epoch(iso):
 
 # ---------- pure mappings (tested) ----------
 
-def ci_facts(sha, workflow_runs):
-    """(results, running) of the CI stage from the workflow runs of a head. Fails closed: any
-    failed CI run of the SHA is a FAIL, also one that a later `edited` run did not repeat
-    (automerge judges step by step; merge-guard does not read the steps yet)."""
+def ci_facts(sha, workflow_runs, steps=None, judge=None):
+    """(results, running) of the CI stage from the workflow runs of a head. Fails closed: a failed
+    CI run of the SHA is a FAIL, unless (HOM-829) every run finished, there are several, and the
+    step-by-step judgement of automerge (`judge` = automerge.ci_reasons: each step is judged by the
+    newest run in which it ran; an `edited` run that skipped the code steps never hides a red code
+    step) finds nothing red. `steps(run_id)` reads the jobs of one run; without it, without run
+    ids or when a read fails, the FAIL stands."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
@@ -137,7 +140,12 @@ def ci_facts(sha, workflow_runs):
     at = max([epoch(r.get("updated_at")) for r in done] or [0.0])
     conclusions = [r.get("conclusion") for r in done]
     if "failure" in conclusions:
-        state = State.FAIL
+        judged = None
+        if steps is not None and judge is not None and len(done) == len(runs) > 1:
+            judged = stepwise(sha, done, steps, judge)
+        state, detail = judged or (State.FAIL, None)
+        if detail is not None:
+            return [Result(sha, Stage.CI, state, at, detail=detail)], False
     elif len(done) < len(runs):
         return [], True
     elif all(c in CI_GREEN for c in conclusions):
@@ -145,6 +153,24 @@ def ci_facts(sha, workflow_runs):
     else:  # cancelled, timed_out, startup_failure, stale, action_required, new ones
         state = State.UNKNOWN
     return [Result(sha, Stage.CI, state, at, detail=",".join(sorted(set(map(str, conclusions)))))], False
+
+
+def stepwise(sha, done, steps, judge):
+    """(State, detail) of finished runs judged step by step (HOM-829), None when it cannot say."""
+    try:
+        runs = []
+        for r in done:
+            if not r.get("id"):
+                return None
+            runs.append({"headSha": sha, "name": r.get("path"), "status": "completed",
+                         "conclusion": r.get("conclusion"), "databaseId": int(r["id"]),
+                         "jobs": steps(int(r["id"]))})
+        reasons = judge(runs, sha)
+    except Exception:  # noqa: BLE001 - unread jobs or rules: the FAIL stands (fail closed)
+        return None
+    if reasons:
+        return State.FAIL, "; ".join(map(str, reasons))[:200]
+    return State.PASS, "krok po kroku: nowszy przebieg poprawił czerwone kroki"
 
 
 def review_facts(sha, statuses):
@@ -311,12 +337,24 @@ class Rules:
         self.root = root
         self._mod = None
 
+    def module(self):
+        """pr-etykiety of this checkout (klasa(); `.am` is automerge)."""
+        if self._mod is None:
+            self._mod = _load("merge_guard_klasy", os.path.join(self.root, CLASS_RULES))
+        return self._mod
+
+    def ci_judge(self):
+        """automerge.ci_reasons (HOM-829), None when the rules cannot be loaded."""
+        try:
+            return self.module().am.ci_reasons
+        except Exception:  # noqa: BLE001 - no judge: a failed run stays a FAIL
+            return None
+
     def intake(self, sha, files, now):
         try:
             if not files:
                 raise ValueError("no changed files listed")
-            if self._mod is None:
-                self._mod = _load("merge_guard_klasy", os.path.join(self.root, CLASS_RULES))
+            self.module()
             with open(os.path.join(self.root, MATRIX_FILE), encoding="utf-8") as f:
                 paths = self._mod.am.eval_paths(f.read(), files)
             return Result(sha, Stage.INTAKE, State.PASS, now, klasa=self._mod.klasa(files),
@@ -351,7 +389,8 @@ class Source:
                                 ".[] | {filename, status, previous_filename} | tojson")
         ci, ci_runs = ci_facts(sha, self.github.get(
             "actions/runs?head_sha=%s&per_page=100" % sha,
-            ".workflow_runs[] | {status, conclusion, path, updated_at} | tojson"))
+            ".workflow_runs[] | {id, status, conclusion, path, updated_at} | tojson"),
+            steps=self.run_steps, judge=self.rules.ci_judge())
         reviews, reviewing = review_facts(sha, self.github.get(
             "commits/%s/statuses?per_page=100" % sha,
             ".[] | {context, state, description, created_at} | tojson"))
@@ -369,6 +408,11 @@ class Source:
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
                       checklist_body=checklist.get("body", ""))
         return with_eval(facts, self.eval_reader, now, self.out)
+
+    def run_steps(self, run_id):
+        """The jobs of one workflow run with their steps (GET), for ci_facts (HOM-829)."""
+        return self.github.get("actions/runs/%d/jobs?per_page=100" % run_id,
+                               ".jobs[] | {name, steps: [.steps[]? | {name, conclusion}]} | tojson")
 
     def dependencies(self, number, body):
         """What every PR named by a `Depends-On:` line is. A dependency that cannot be read holds

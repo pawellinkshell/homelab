@@ -16,7 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from merge_guard import __main__ as cli  # noqa: E402
-from merge_guard import shadow, sources  # noqa: E402
+from merge_guard import engine, shadow, sources  # noqa: E402
 from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # noqa: E402
 
 HEAD, OLD = "a" * 40, "b" * 40
@@ -424,6 +424,93 @@ class Mappings(Sandbox):
         broken = sources.Rules(root=self.dir)
         r = broken.intake(HEAD, [{"filename": "docs/a.md"}], 1)
         self.assertEqual(r.state, State.UNKNOWN)
+
+
+def run(run_id, conclusion, at=100):
+    """A finished CI run of the head with its id (HOM-829)."""
+    return {"id": run_id, "status": "completed", "conclusion": conclusion,
+            "path": sources.CI_WORKFLOW, "updated_at": iso(at)}
+
+
+def job(**steps):
+    """The jobs of one run: one job `checks` with steps {name: conclusion}."""
+    return [{"name": "checks", "steps": [{"name": n.replace("_", " "), "conclusion": c}
+                                         for n, c in steps.items()]}]
+
+
+class CiStepByStep(Sandbox):
+    """HOM-829: a newer green run of the same SHA supersedes a red one, step by step, like automerge."""
+
+    def judge(self):
+        judge = sources.Rules().ci_judge()
+        self.assertIsNotNone(judge)
+        return judge
+
+    def facts(self, runs, jobs):
+        def steps(run_id):
+            if run_id not in jobs:
+                raise sources.ReadError("HTTP 502")
+            return jobs[run_id]
+        return sources.ci_facts(HEAD, runs, steps=steps, judge=self.judge())
+
+    def state(self, runs, jobs):
+        results, running = self.facts(runs, jobs)
+        self.assertFalse(running)
+        return results[0].state, results[0].detail
+
+    def test_a1_newer_green_run_supersedes_a_red_form_step(self):
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        jobs = {1: job(Forma_PR="failure", Testy="success"), 2: job(Forma_PR="success", Testy="success")}
+        state, detail = self.state(runs, jobs)
+        self.assertEqual(state, State.PASS)
+        self.assertIn("krok po kroku", detail)
+
+    def test_a2_an_edited_run_never_hides_a_red_code_step(self):
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        jobs = {1: job(Forma_PR="success", Testy="failure"), 2: job(Forma_PR="success", Testy="skipped")}
+        state, detail = self.state(runs, jobs)
+        self.assertEqual(state, State.FAIL)
+        self.assertIn("Testy", detail)
+
+    def test_fails_closed(self):
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        green = {1: job(Forma_PR="failure"), 2: job(Forma_PR="success")}
+        self.assertEqual(self.state(runs, {2: green[2]})[0], State.FAIL)       # jobs not read
+        no_ids = [dict(r, id=None) for r in runs]
+        self.assertEqual(self.state(no_ids, green)[0], State.FAIL)            # no run ids
+        self.assertEqual(self.state(runs[:1], green)[0], State.FAIL)          # one run only
+        results, _ = sources.ci_facts(HEAD, runs)                              # no reader: as before
+        self.assertEqual(results[0].state, State.FAIL)
+        results, running = self.facts(runs + [dict(run(3, None), status="in_progress")], green)
+        self.assertEqual((results[0].state, running), (State.FAIL, False))   # one still runs
+        self.assertEqual(self.state([run(1, "failure", 100), run(2, "failure", 200)],
+                                    {1: job(Forma_PR="failure"), 2: job(Forma_PR="failure")})[0],
+                         State.FAIL)
+
+    def test_the_source_reads_the_jobs_with_gets_only(self):
+        data = github({7: (HEAD, "docs/a.md", [run(11, "failure", 100), run(12, "success", 200)], [])})
+        data["actions/runs/11/jobs"] = job(Forma_PR="failure", Testy="success")
+        data["actions/runs/12/jobs"] = job(Forma_PR="success", Testy="success")
+        gh = FakeGh(data)
+        source = sources.Source(sources.GitHub("/fake/gh", run=gh), self.etap2, self.usage)
+        facts = source.facts({"number": 7, "sha": HEAD, "user": "someone"}, 1000)
+        [ci] = [r for r in facts.results if r.stage == Stage.CI]
+        self.assertEqual(ci.state, State.PASS)
+        for argv in gh.calls:
+            sources.check_read_only(argv)
+        self.assertIn("actions/runs/12/jobs?per_page=100", " ".join(map(str, sum(gh.calls, []))))
+
+    def test_a3_a_superseded_red_run_burns_no_round(self):
+        intake = Result(HEAD, Stage.INTAKE, State.PASS, 10, klasa="A", needs_eval=False)
+        returned = frozenset({"mg:7:%s:return" % HEAD})
+        red = Facts(7, HEAD, (intake, Result(HEAD, Stage.CI, State.FAIL, 20)), done=returned)
+        self.assertEqual(engine.decide(red, 30).action, Action.WAIT_PUSH)
+        self.assertEqual(engine.decide(red, 30).rounds, 1)
+        runs = [run(1, "failure", 20), run(2, "success", 40)]
+        ci, _ = self.facts(runs, {1: job(Forma_PR="failure"), 2: job(Forma_PR="success")})
+        green = Facts(7, HEAD, (intake,) + tuple(ci), done=returned)
+        d = engine.decide(green, 50)
+        self.assertEqual((d.action, d.stages, d.rounds), (Action.START, (Stage.CHECKS,), 0))
 
 
 class Unit(unittest.TestCase):
