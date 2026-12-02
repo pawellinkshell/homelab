@@ -19,7 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from merge_guard import __main__ as cli  # noqa: E402
-from merge_guard import shadow, sources, web  # noqa: E402
+from merge_guard import shadow, sources, tryb, web  # noqa: E402
 from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # noqa: E402
 
 HEAD = "a" * 40
@@ -42,6 +42,15 @@ class Base(unittest.TestCase):
         self.dir = tmp.name
         self.log = os.path.join(self.dir, "state", "decisions.jsonl")
         self.env_file = os.path.join(self.dir, "merge-guard.env")
+        # HOM-823: the host's default environment file says class C is live (as in CT 103 after
+        # K3); no test may read it, so every panel gets the test's own file
+        self.host_file = os.path.join(self.dir, "host-merge-guard")
+        with open(self.host_file, "w", encoding="utf-8") as f:
+            f.write("MERGE_GUARD_LIVE_CLASSES=C\n")
+        for module in (tryb, web):
+            patcher = mock.patch.object(module, "ENV_FILE", self.host_file)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.now = NOW
         self.answer = usage()   # what the usage endpoint says; an Exception is raised
         self.asked = []         # the Authorization header of every usage request
@@ -81,7 +90,14 @@ class Base(unittest.TestCase):
         return web.Account(env, env_file=self.env_file, clock=lambda: self.now, **kw)
 
     def panel(self, account=None, env=None):
-        return web.Panel(self.log, account or self.account(), env or {}, clock=lambda: self.now)
+        return web.Panel(self.log, account or self.account(), env or {}, clock=lambda: self.now,
+                         env_file=self.env_file)
+
+    def test_the_host_environment_file_never_leaks_in(self):
+        """HOM-823: CT 103 with MERGE_GUARD_LIVE_CLASSES=C made this suite fail in etap2."""
+        self.assertEqual(self.panel().status()["mode"], "SHADOW_MODE")
+        leaky = web.Panel(self.log, self.account(), {}, clock=lambda: self.now)
+        self.assertEqual(leaky.status()["mode"], "LIVE")  # what reading the host file would give
 
     def logged(self, *records):
         self.write("state/decisions.jsonl", "".join(json.dumps(r) + "\n" for r in records))
@@ -411,21 +427,36 @@ class Dispatcher(Base):
 
 
 class Start(unittest.TestCase):
+    def setUp(self):
+        """HOM-823: main() reads the environment file named by MERGE_GUARD_UI_ENV_FILE: always a
+        fixture of the test, never the host's /etc/default/merge-guard."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.env_file = os.path.join(tmp.name, "merge-guard")
+        with open(self.env_file, "w", encoding="utf-8") as f:
+            f.write("MERGE_GUARD_UI_PORT=8090\n")
+
+    def env(self, **kw):
+        return dict(kw, MERGE_GUARD_UI_ENV_FILE=self.env_file)
+
     def test_bad_settings_start_nothing(self):
-        for env in ({"MERGE_GUARD_UI_PORT": "x"}, {"MERGE_GUARD_UI_PORT": "70000"},
-                    {"MERGE_GUARD_UI_USAGE_TTL": "1"}):
+        for env in (self.env(MERGE_GUARD_UI_PORT="x"), self.env(MERGE_GUARD_UI_PORT="70000"),
+                    self.env(MERGE_GUARD_UI_USAGE_TTL="1")):
             with contextlib.redirect_stderr(io.StringIO()), \
                     mock.patch.object(web, "make_server", side_effect=AssertionError):
                 self.assertEqual(web.main([], env), 2, env)
 
     def test_default_address_and_port(self):
-        for env, want in (({}, ("0.0.0.0", 8090)), ({"MERGE_GUARD_UI_PORT": "9001"},
-                                                    ("0.0.0.0", 9001))):
+        for env, want in ((self.env(), ("0.0.0.0", 8090)),
+                          (self.env(MERGE_GUARD_UI_PORT="9001"), ("0.0.0.0", 9001))):
             with contextlib.redirect_stdout(io.StringIO()), \
                     mock.patch.object(web, "make_server") as make, \
                     mock.patch("threading.Thread"):
                 self.assertEqual(web.main([], env), 0)
             self.assertEqual(make.call_args[0][1:], want)
+            panel = make.call_args[0][0]
+            # the startup path uses the fixture for the account and the live classes
+            self.assertEqual((panel.env_file, panel.account.env_file), (self.env_file, self.env_file))
 
     def test_restart_after_a_code_change(self):
         server, states = mock.Mock(), iter(["old", OSError(), "new"])

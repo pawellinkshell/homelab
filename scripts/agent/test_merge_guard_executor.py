@@ -810,6 +810,12 @@ class OldTimerSkipsClassC(unittest.TestCase):
         self.file = os.path.join(tmp.name, "merge-guard")
         self.pp.MERGE_GUARD_ENV = self.file
         self.pp.MERGE_GUARD_TRYB = os.path.join(sources.HERE, "tryb.py")
+        # HOM-823: start_review reads the process env (the fuse): none of the host's leaks in
+        patcher = mock.patch.dict(os.environ)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for key in ("SHADOW_MODE", "MERGE_GUARD_LIVE_CLASSES"):
+            os.environ.pop(key, None)
 
     def write(self, text):
         with open(self.file, "w", encoding="utf-8") as f:
