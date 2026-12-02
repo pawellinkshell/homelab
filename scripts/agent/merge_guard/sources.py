@@ -155,6 +155,27 @@ def ci_facts(sha, workflow_runs, steps=None, judge=None):
     return [Result(sha, Stage.CI, state, at, detail=",".join(sorted(set(map(str, conclusions)))))], False
 
 
+def complete_jobs(jobs, conclusion):
+    """The job list of one run is usable for the step-by-step judgement: not empty, every job has
+    a non-empty list of named steps, and a failed run shows at least one red step (else its failure
+    lies outside the steps and only the run's own conclusion can tell). Anything else: the FAIL
+    stands (HOM-829, second review B3)."""
+    if not isinstance(jobs, list) or not jobs:
+        return False
+    for job in jobs:
+        rows = job.get("steps") if isinstance(job, dict) else None
+        if not isinstance(rows, list) or not rows:
+            return False
+        if any(not isinstance(x, dict) or not x.get("name") for x in rows):
+            return False
+    if conclusion == "failure":
+        red = [x for job in jobs for x in job["steps"]
+               if x.get("conclusion") not in CI_GREEN + (None, "skipped")]
+        if not red:
+            return False
+    return True
+
+
 def stepwise(sha, done, steps, judge):
     """(State, detail) of finished runs judged step by step (HOM-829), None when it cannot say."""
     try:
@@ -162,9 +183,12 @@ def stepwise(sha, done, steps, judge):
         for r in done:
             if not r.get("id"):
                 return None
+            jobs = steps(int(r["id"]))
+            if not complete_jobs(jobs, r.get("conclusion")):
+                return None
             runs.append({"headSha": sha, "name": r.get("path"), "status": "completed",
                          "conclusion": r.get("conclusion"), "databaseId": int(r["id"]),
-                         "jobs": steps(int(r["id"]))})
+                         "jobs": jobs})
         reasons = judge(runs, sha)
     except Exception:  # noqa: BLE001 - unread jobs or rules: the FAIL stands (fail closed)
         return None

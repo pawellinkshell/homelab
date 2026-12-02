@@ -472,6 +472,19 @@ class CiStepByStep(Sandbox):
         self.assertEqual(state, State.FAIL)
         self.assertIn("Testy", detail)
 
+    def test_a2_incomplete_jobs_of_the_red_run_keep_the_fail(self):
+        """Second review B3/B5: a green `edited` run never turns CI green when the older failed
+        run's jobs are empty, lack steps, are malformed or show no red step."""
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        edited = job(Forma_PR="success", Testy="skipped")
+        for broken in ([], [{"name": "checks"}], [{"name": "checks", "steps": []}],
+                       [{"name": "checks", "steps": [{"conclusion": "failure"}]}],
+                       ["checks"], job(Forma_PR="success", Testy="success"),
+                       job(Forma_PR="success", Testy="skipped")):
+            self.assertEqual(self.state(runs, {1: broken, 2: edited})[0], State.FAIL, broken)
+        # the green run's own jobs incomplete: FAIL too
+        self.assertEqual(self.state(runs, {1: job(Forma_PR="failure"), 2: []})[0], State.FAIL)
+
     def test_fails_closed(self):
         runs = [run(1, "failure", 100), run(2, "success", 200)]
         green = {1: job(Forma_PR="failure"), 2: job(Forma_PR="success")}
