@@ -432,6 +432,47 @@ class Mappings(Sandbox):
         [r] = sources.ci_facts(HEAD, runs, steps=lambda i, n: jobs[i], now=5000.0, **MINE)[0]
         self.assertEqual((r.state, r.at), (State.FAIL, 5000.0))
 
+    def test_hom833_a2_inconsistent_job_answers_never_clear_an_escalation(self):
+        """Review B 23f55919 (B3, B5): later answers that omit the red step and its green repeat
+        are never read: each (run, attempt) is read once per CI read, so `superseded`, the checkout
+        proof and the real merge gate judge the same answers."""
+        runs = [run(11, "failure", 100), run(13, "success", 200)]
+        first = {11: job(Testy="failure"), 13: job(Testy="success")}
+        later = {11: job(Inne="success"), 13: job(Inne="success")}   # the red step gone
+        calls = []
+
+        def flaky(i, n):
+            calls.append((i, n))
+            return (first if calls.count((i, n)) == 1 else later)[i]
+        judge = sources.Rules(sources.ROOT).ci_judge()
+        self.assertIsNotNone(judge)
+        [r] = sources.ci_facts(HEAD, runs, steps=flaky, now=5000.0, pr=7, branch="hom-7-x",
+                               judge=judge)[0]
+        self.assertEqual(sorted(set(calls)), sorted(calls))           # every attempt read once
+        self.assertEqual((r.state, r.at), (State.PASS, 5000.0))       # judged on the first answers
+        # the newest run did not repeat the red step in its one answer: FAIL, never a fresh PASS
+        first[13] = job(Inne="success")
+        calls.clear()
+        [r] = sources.ci_facts(HEAD, runs, steps=flaky, now=5000.0, pr=7, branch="hom-7-x",
+                               judge=judge)[0]
+        self.assertEqual(r.state, State.FAIL)
+
+    def test_hom833_read_once_keeps_one_answer_and_one_error(self):
+        calls = []
+
+        def steps(i, n):
+            calls.append(i)
+            if i == 2:
+                raise sources.ReadError("HTTP 502")
+            return [len(calls)]
+        once = sources.read_once(steps)
+        self.assertEqual((once(1, 1), once(1, 1)), ([1], [1]))
+        for _ in range(2):
+            with self.assertRaises(sources.ReadError):
+                once(2, 1)
+        self.assertEqual(calls, [1, 2])
+        self.assertIsNone(sources.read_once(None))
+
     def test_hom833_a3_the_source_dates_only_ci_by_the_read(self):
         """A3: Source.facts gives a proven CI PASS the read time; reviews keep their own times."""
         data = github({7: (HEAD, "docs/a.md", [run(11, "success")],

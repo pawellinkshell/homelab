@@ -146,7 +146,10 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
     would never escalate (review B 038f4c48). A PASS of all-green runs gets the read time only
     when they prove the full CI of this PR (`full_green`: the PR's own full green run, first
     attempt, and automerge's gate agrees), so an `edited` run alone, another PR's run or a re-run
-    never clears an escalation (reviews B b55cf27b, 094aa729). Without `now`, every result has the run's time."""
+    never clears an escalation (reviews B b55cf27b, 094aa729). Without `now`, every result has the run's time.
+    Every (run, attempt) is read at most once per call (`read_once`): `superseded`, the checkout
+    proof and the merge gate judge the same answer (review B 23f55919)."""
+    steps = read_once(steps)
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
@@ -177,6 +180,28 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
         state = State.UNKNOWN
     return [Result(sha, Stage.CI, state, dated(state),
                    detail=",".join(sorted(set(map(str, conclusions)))))], False
+
+
+def read_once(steps):
+    """HOM-833 (review B 23f55919): `steps` that reads each (run id, attempt) at most once and
+    returns that same answer (or raises the same error) to every later caller of this CI read, so
+    two GitHub answers can never be mixed into one verdict or proof. None stays None."""
+    if steps is None:
+        return None
+    seen = {}
+
+    def once(run_id, attempt):
+        key = (run_id, attempt)
+        if key not in seen:
+            try:
+                seen[key] = (True, steps(run_id, attempt))
+            except Exception as e:  # noqa: BLE001 - kept and raised again: the same answer
+                seen[key] = (False, e)
+        ok, value = seen[key]
+        if not ok:
+            raise value
+        return value
+    return once
 
 
 def checkout_ran(rows):
