@@ -186,46 +186,46 @@ def checkout_ran(rows):
     return bool(checkout) and all(c == "success" for c in checkout)
 
 
-def own_full_run(r, steps, pr, branch):
-    """HOM-833: True when finished run `r` is a full green run of this PR, by the conditions
-    `superseded` puts on its newest run: conclusion `success`, first attempt (a re-run attempt
-    reuses the event, so an older PR body), it belongs to this PR alone (`pull_requests` is exactly
-    [`pr`], `head_branch` is the PR's branch: a run of another PR on the same SHA checks other
-    metadata, review B 094aa729) and its checkout step ran with `success` (an `edited` run
-    alone proves nothing, review B b55cf27b). An unreadable attempt: False."""
-    if r.get("conclusion") != "success" or not r.get("id") or _attempt(r) != 1:
+def own_full_run(r, jobs, pr, branch):
+    """HOM-833: True when finished run `r`, with `jobs` = the one answer read for its latest
+    attempt, is a full green run of this PR, by the conditions `superseded` puts on its newest
+    run: conclusion `success`, first attempt (a re-run attempt reuses the event, so an older PR
+    body), it belongs to this PR alone (`pull_requests` is exactly [`pr`], `head_branch` is the
+    PR's branch: a run of another PR on the same SHA checks other metadata, review B 094aa729)
+    and its checkout step ran with `success` (an `edited` run alone proves nothing, review B
+    b55cf27b)."""
+    if r.get("conclusion") != "success" or _attempt(r) != 1:
         return False
     if r.get("pull_requests") != [pr] or r.get("head_branch") != branch:
         return False
-    try:
-        return checkout_ran(step_rows(steps(int(r["id"]), 1)))
-    except Exception:  # noqa: BLE001 - a failed read proves nothing
-        return False
+    return checkout_ran(step_rows(jobs))
 
 
 def full_green(done, steps, pr=None, branch=None, judge=None, sha=None):
-    """HOM-833: True when the all-green runs of the head prove the full CI of this PR: one of them
-    is `own_full_run`, and the merge gate (`judge` = automerge.ci_reasons, on the latest attempt
-    of every finished run, as `superseded` asks it) finds nothing, so merge-guard is never looser
-    than automerge. Every finished run needs valid, non-empty step data (the gate judges a run
-    without jobs as a whole). No reader, PR, branch or judge, a run without id or attempt, empty
-    or invalid steps, a failed read or any reason: False (fail closed: the result keeps the run's time). Cost: one GET of the jobs per
-    finished run of the head per tick, only for an all-green head with `now`."""
+    """HOM-833: True when the all-green runs of the head prove the full CI of this PR. The jobs of
+    every finished run's latest attempt are read once, and that same answer feeds both checks
+    (review B 9ad21c49: two reads could disagree): every run has valid, non-empty step data (the
+    gate judges a run without jobs as a whole), one run is `own_full_run`, and the merge gate
+    (`judge` = automerge.ci_reasons, as `superseded` asks it) finds nothing, so merge-guard is
+    never looser than automerge. No reader, PR, branch or judge, a run without id or attempt,
+    empty or invalid steps, a failed read or any reason: False (fail closed: the result keeps the
+    run's time). Cost: one GET of the jobs per finished run of the head per tick, only for an
+    all-green head with `now`."""
     if steps is None or judge is None or not branch or not isinstance(pr, int) or isinstance(pr, bool):
         return False
-    if not any(own_full_run(r, steps, pr, branch) for r in done):
-        return False
     try:
-        gate = []
+        read = []
         for r in done:
             if not r.get("id") or _attempt(r) is None:
                 return False
             jobs = steps(int(r["id"]), _attempt(r))
             if not step_rows(jobs):  # review B 4ca63bd7: no or empty step data proves nothing
                 return False
-            gate.append(_gate_run(sha, r, jobs))
-        return not judge(gate, sha)
-    except Exception:  # noqa: BLE001 - the merge gate cannot say: no proof
+            read.append((r, jobs))
+        if not any(own_full_run(r, jobs, pr, branch) for r, jobs in read):
+            return False
+        return not judge([_gate_run(sha, r, jobs) for r, jobs in read], sha)
+    except Exception:  # noqa: BLE001 - a failed read or gate: no proof
         return False
 
 

@@ -393,6 +393,24 @@ class Mappings(Sandbox):
             [r] = sources.ci_facts(HEAD, [run(11, "success"), run(12, "success", 150)],
                                    steps=lambda i, n: jobs[i], now=5000.0, **MINE)[0]
             self.assertEqual((r.state, r.at), (State.PASS, 150.0), other)
+        # review B 9ad21c49: the jobs of each run are read once; a second, different answer (no
+        # checkout, a red step) cannot pair with the first one's checkout for the gate
+        answers = {11: [job(Testy="success"), job(checkout=None, Testy="failure")]}
+        calls = []
+
+        def once(i, n):
+            calls.append(i)
+            return answers[i][min(len(calls) - 1, 1)]
+        seen = []
+
+        def gate(runs, sha):
+            seen.extend(runs)
+            return []
+        [r] = sources.ci_facts(HEAD, [run(11, "success")], steps=once, now=5000.0,
+                               **dict(MINE, judge=gate))[0]
+        self.assertEqual(calls, [11])                        # one read per run
+        self.assertEqual([g["jobs"] for g in seen], [answers[11][0]])  # the same answer judged
+        self.assertEqual((r.state, r.at), (State.PASS, 5000.0))
         # one full green run among the listed ones is enough
         jobs = {11: job(checkout="skipped", Opis_PR="success"), 12: job(Testy="success")}
         [r] = sources.ci_facts(HEAD, [run(11, "success", 150), run(12, "success")],
