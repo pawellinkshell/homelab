@@ -235,6 +235,8 @@ class Executor:
         results, and a `nieznane` for a started stage that left no trace within WATCHDOG. The eval
         reading comes with the facts (sources.with_eval)."""
         now = self.clock()
+        # HOM-833: the CI read of now (merge-guard never starts CI; its `ci` key is a noop)
+        ci_read = {r.state for r in facts.results if r.sha == facts.sha and r.stage == Stage.CI}
         results = list(facts.results) + list(self.stored(facts.pr))
         running = set(facts.running)
         changed = False
@@ -243,6 +245,12 @@ class Executor:
                     or rec.get("outcome") not in ("started", "starting", "noop", "exists"):
                 continue
             stage = Stage(rec["stage"])
+            # HOM-833: `ci` is GitHub's. A read PASS or FAIL answers its key whatever the run's
+            # time (a run the search listed late), and no listed run (a runs-search gap, GitHub
+            # outage 2 Dec 2026) is no trace of a failure: only a listed `nieznane` run (cancelled,
+            # timed out) lets the watchdog take the head to the owner.
+            if stage == Stage.CI and State.UNKNOWN not in ci_read:
+                continue
             # only a newer fact answers a start (also exit 6: an older LIMIT must not silence it)
             if (facts.sha, stage) in running or any(
                     r.sha == facts.sha and r.stage == stage and r.at >= rec["ts"] for r in results):
