@@ -485,6 +485,99 @@ class CiStepByStep(Sandbox):
         # the green run's own jobs incomplete: FAIL too
         self.assertEqual(self.state(runs, {1: job(Forma_PR="failure"), 2: []})[0], State.FAIL)
 
+    FORM = "Forma PR i commitów (check_forma, HOM-645)"
+
+    def edited_flow(self):
+        """The real `edited` workflow: a full run red on the form step, then an `edited` run that
+        checks only the description (`Opis PR`) and skips the form and code steps."""
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        full = [{"name": "checks", "steps": [{"name": self.FORM, "conclusion": "failure"},
+                                             {"name": "Testy", "conclusion": "success"}]}]
+        edited = [{"name": "checks", "steps": [{"name": self.FORM, "conclusion": "skipped"},
+                                               {"name": "Opis PR", "conclusion": "success"},
+                                               {"name": "Testy", "conclusion": "skipped"}]}]
+        return runs, {1: full, 2: edited}
+
+    def rejudged(self, runs, jobs, rejudge):
+        results, running = sources.ci_facts(HEAD, runs, steps=lambda i: jobs[i],
+                                            judge=self.judge(), rejudge=rejudge)
+        self.assertFalse(running)
+        return results[0].state
+
+    def test_b5_edited_run_and_the_form_judged_on_the_pr_now(self):
+        runs, jobs = self.edited_flow()
+        asked = []
+        self.assertEqual(self.rejudged(runs, jobs, lambda step: asked.append(step) or True), State.PASS)
+        self.assertEqual(asked, [self.FORM])
+        self.assertEqual(self.rejudged(runs, jobs, lambda step: False), State.FAIL)
+        self.assertEqual(self.rejudged(runs, jobs, None), State.FAIL)
+
+        def broken(step):
+            raise RuntimeError("gh: HTTP 502")
+        self.assertEqual(self.rejudged(runs, jobs, broken), State.FAIL)
+        # a red code step is never rejudged: the PR text cannot clear it
+        jobs[1][0]["steps"][1]["conclusion"] = "failure"
+        self.assertEqual(self.rejudged(runs, jobs, lambda step: True), State.FAIL)
+
+    def test_b5_a3_edited_flow_burns_no_round(self):
+        runs, jobs = self.edited_flow()
+        intake = Result(HEAD, Stage.INTAKE, State.PASS, 10, klasa="C", needs_eval=False)
+        returned = frozenset({"mg:7:%s:return" % HEAD})
+        ci, _ = sources.ci_facts(HEAD, runs, steps=lambda i: jobs[i], judge=self.judge(),
+                                 rejudge=lambda step: True)
+        d = engine.decide(Facts(7, HEAD, (intake,) + tuple(ci), done=returned), 300)
+        self.assertEqual((d.action, d.stages, d.rounds), (Action.START, (Stage.CHECKS,), 0))
+
+    def test_b3_a_step_without_a_conclusion_keeps_the_fail(self):
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        for bad in (None, "", 3):
+            jobs = {1: [{"name": "checks", "steps": [{"name": "Testy", "conclusion": "failure"}]}],
+                    2: [{"name": "checks", "steps": [{"name": "Testy", "conclusion": "success"},
+                                                     {"name": "Lint", "conclusion": bad}]}]}
+            self.assertEqual(self.state(runs, jobs)[0], State.FAIL, bad)
+
+    def form_source(self, commits):
+        data = {"pulls/7/commits": commits}
+        source = sources.Source(sources.GitHub("/fake/gh", run=FakeGh(data)), self.etap2, self.usage)
+        return source
+
+    def test_b5_form_now_uses_check_formas_functions_on_the_pr(self):
+        commits = [{"sha": "c" * 40, "message": "fix(x): y (HOM-1)\n\nbody", "date": "2026-12-02T10:00:00Z",
+                    "parents": 1},
+                   {"sha": "d" * 40, "message": "Merge origin/main", "date": "", "parents": 2}]
+        source = self.form_source(commits)
+        seen = {}
+
+        class Forma:
+            findings = []
+
+            def rules(self):
+                return {"r": 1}
+
+            def pr_findings(self, title, body, files, issue, r):
+                seen.update(title=title, body=body, files=files, issue=issue)
+                return list(self.findings)
+
+            def commits_findings(self, commits, r):
+                seen["commits"] = commits
+                return []
+        forma = Forma()
+        source.rules._forma = forma
+        pr = {"number": 7, "title": "T (HOM-1)", "body": "Closes HOM-1"}
+        files = [{"filename": "docs/a.md", "status": "modified", "previous_filename": None}]
+        self.assertTrue(source.form_now(pr, files)("Forma PR i commitów"))
+        self.assertEqual((seen["title"], seen["body"], seen["issue"]), ("T (HOM-1)", "Closes HOM-1", None))
+        self.assertEqual(seen["files"], [{"filename": "docs/a.md", "status": "modified"}])
+        self.assertEqual(seen["commits"], [("c" * 40, "fix(x): y (HOM-1)", "body", "2026-12-02T10:00:00Z")])
+        forma.findings = ["E: PR body says `Klasa: B`, the changed files are class C"]
+        self.assertFalse(source.form_now(pr, files)("Forma PR i commitów"))
+        # the real check_forma of this checkout: a body without `Closes HOM-xx` is not fixed
+        real = self.form_source(commits[:1])
+        self.assertFalse(real.form_now({"number": 7, "title": "T", "body": "nic"}, files)("x"))
+        broken = sources.Source(sources.GitHub("/fake/gh", run=FakeGh({}, broken=("pulls/7/commits",))),
+                                self.etap2, self.usage)
+        self.assertFalse(broken.form_now(pr, files)("x"))
+
     def test_fails_closed(self):
         runs = [run(1, "failure", 100), run(2, "success", 200)]
         green = {1: job(Forma_PR="failure"), 2: job(Forma_PR="success")}

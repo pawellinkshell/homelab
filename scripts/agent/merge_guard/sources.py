@@ -33,6 +33,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 CLASS_RULES = "scripts/agent/pr-etykiety"      # klasa(), as the PR label and etap2
+FORM_RULES = "scripts/checks/check_forma.py"   # pr_findings/commits_findings, as CI (HOM-829)
 USAGE_PARSER = ".claude/hooks/limit-guard.py"  # parse_usage() of the usage.json lines
 RENOVATE = ("renovate[bot]", "app/renovate")
 UNWIRED = (Stage.DEPLOY,)  # K4: the eval is read (with_eval)
@@ -126,13 +127,15 @@ def epoch(iso):
 
 # ---------- pure mappings (tested) ----------
 
-def ci_facts(sha, workflow_runs, steps=None, judge=None):
+def ci_facts(sha, workflow_runs, steps=None, judge=None, rejudge=None):
     """(results, running) of the CI stage from the workflow runs of a head. Fails closed: a failed
     CI run of the SHA is a FAIL, unless (HOM-829) every run finished, there are several, and the
     step-by-step judgement of automerge (`judge` = automerge.ci_reasons: each step is judged by the
     newest run in which it ran; an `edited` run that skipped the code steps never hides a red code
     step) finds nothing red. `steps(run_id)` reads the jobs of one run; without it, without run
-    ids or when a read fails, the FAIL stands."""
+    ids or when a read fails, the FAIL stands. `rejudge(step)` (Source.form_now) judges a red
+    description step (`Forma PR i commitów`) that a newer `edited` run skipped on the PR as it is
+    now, as automerge's forma_now does; without it that step stays red."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
@@ -142,7 +145,7 @@ def ci_facts(sha, workflow_runs, steps=None, judge=None):
     if "failure" in conclusions:
         judged = None
         if steps is not None and judge is not None and len(done) == len(runs) > 1:
-            judged = stepwise(sha, done, steps, judge)
+            judged = stepwise(sha, done, steps, judge, rejudge)
         state, detail = judged or (State.FAIL, None)
         if detail is not None:
             return [Result(sha, Stage.CI, state, at, detail=detail)], False
@@ -157,16 +160,17 @@ def ci_facts(sha, workflow_runs, steps=None, judge=None):
 
 def complete_jobs(jobs, conclusion):
     """The job list of one run is usable for the step-by-step judgement: not empty, every job has
-    a non-empty list of named steps, and a failed run shows at least one red step (else its failure
-    lies outside the steps and only the run's own conclusion can tell). Anything else: the FAIL
-    stands (HOM-829, second review B3)."""
+    a non-empty list of named steps, each with a conclusion, and a failed run shows at least one
+    red step (else its failure lies outside the steps and only the run's own conclusion can tell).
+    Anything else: the FAIL stands (HOM-829, second review B3)."""
     if not isinstance(jobs, list) or not jobs:
         return False
     for job in jobs:
         rows = job.get("steps") if isinstance(job, dict) else None
         if not isinstance(rows, list) or not rows:
             return False
-        if any(not isinstance(x, dict) or not x.get("name") for x in rows):
+        if any(not isinstance(x, dict) or not x.get("name")
+               or not isinstance(x.get("conclusion"), str) or not x["conclusion"] for x in rows):
             return False
     if conclusion == "failure":
         red = [x for job in jobs for x in job["steps"]
@@ -176,7 +180,7 @@ def complete_jobs(jobs, conclusion):
     return True
 
 
-def stepwise(sha, done, steps, judge):
+def stepwise(sha, done, steps, judge, rejudge=None):
     """(State, detail) of finished runs judged step by step (HOM-829), None when it cannot say."""
     try:
         runs = []
@@ -189,7 +193,7 @@ def stepwise(sha, done, steps, judge):
             runs.append({"headSha": sha, "name": r.get("path"), "status": "completed",
                          "conclusion": r.get("conclusion"), "databaseId": int(r["id"]),
                          "jobs": jobs})
-        reasons = judge(runs, sha)
+        reasons = judge(runs, sha, rejudge)
     except Exception:  # noqa: BLE001 - unread jobs or rules: the FAIL stands (fail closed)
         return None
     if reasons:
@@ -367,6 +371,12 @@ class Rules:
             self._mod = _load("merge_guard_klasy", os.path.join(self.root, CLASS_RULES))
         return self._mod
 
+    def forma(self):
+        """check_forma of this checkout, loaded once (its pure functions only, no process)."""
+        if getattr(self, "_forma", None) is None:
+            self._forma = _load("merge_guard_forma", os.path.join(self.root, FORM_RULES))
+        return self._forma
+
     def ci_judge(self):
         """automerge.ci_reasons (HOM-829), None when the rules cannot be loaded."""
         try:
@@ -414,7 +424,7 @@ class Source:
         ci, ci_runs = ci_facts(sha, self.github.get(
             "actions/runs?head_sha=%s&per_page=100" % sha,
             ".workflow_runs[] | {id, status, conclusion, path, updated_at} | tojson"),
-            steps=self.run_steps, judge=self.rules.ci_judge())
+            steps=self.run_steps, judge=self.rules.ci_judge(), rejudge=self.form_now(pr, files))
         reviews, reviewing = review_facts(sha, self.github.get(
             "commits/%s/statuses?per_page=100" % sha,
             ".[] | {context, state, description, created_at} | tojson"))
@@ -432,6 +442,37 @@ class Source:
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
                       checklist_body=checklist.get("body", ""))
         return with_eval(facts, self.eval_reader, now, self.out)
+
+    def form_now(self, pr, files):
+        """rejudge for ci_reasons (HOM-829): the form step judged on the PR as it is now, with
+        check_forma's own functions in this process: title and body of the PR list, its files and
+        its commits (GET pulls/<n>/commits, merge commits skipped, as in CI). True only when there
+        is no finding; any error is False (the red step stays). Read at most once per call."""
+        memo = {}
+
+        def judge(step):
+            if "ok" not in memo:
+                try:
+                    cf = self.rules.forma()
+                    commits = []
+                    for c in self.github.get(
+                            "pulls/%d/commits?per_page=100" % pr["number"],
+                            ".[] | {sha, message: .commit.message, date: .commit.author.date, "
+                            "parents: (.parents | length)} | tojson"):
+                        if (c.get("parents") or 0) >= 2:
+                            continue
+                        lines = (c.get("message") or "").split("\n")
+                        commits.append((c.get("sha") or "", lines[0].strip(),
+                                        "\n".join(lines[1:]).strip("\n"), c.get("date") or ""))
+                    rules = cf.rules()
+                    found = cf.pr_findings(pr.get("title") or "", pr.get("body") or "",
+                                           [{k: v for k, v in f.items() if v is not None}
+                                            for f in files], None, rules)
+                    memo["ok"] = not (found or cf.commits_findings(commits, rules))
+                except Exception:  # noqa: BLE001 - unread or unloadable: the red step stays
+                    memo["ok"] = False
+            return memo["ok"]
+        return judge
 
     def run_steps(self, run_id):
         """The jobs of one workflow run with their steps (GET), for ci_facts (HOM-829)."""
