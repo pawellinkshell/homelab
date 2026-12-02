@@ -662,6 +662,25 @@ class CiStepByStep(Sandbox):
                                                   (1, 2): self.real(self.REAL_RED),
                                                   2: self.real(self.REAL_GREEN)}))
 
+    def test_r3_b5_first_attempts_are_ordered_by_creation(self):
+        """#839 round 3 B5: an older red `edited` run (first attempt) that started in the same second
+        as the newer full green run, or later (it was queued): the id decides, so PASS and the round
+        comes back. Only a re-run attempt of an older run is checked by its start."""
+        edited_red = [(n, "failure" if n.startswith("Opis PR") else c) for n, c in self.edited()]
+        jobs = {1: self.real(edited_red), 2: self.real(self.REAL_GREEN)}
+        for older_start in (150, 160, 400):            # equal start, later start
+            runs = [run(1, "failure", 450, started=older_start), run(2, "success", 300, started=160)]
+            self.assertEqual(self.state(runs, jobs), State.PASS, older_start)
+            self.round_restored(self.gated(runs, jobs))
+        # the same older run re-run (attempt 2) in the same second or later: FAIL
+        for older_start in (160, 400):
+            runs = [run(1, "failure", 450, attempt=2, started=older_start),
+                    run(2, "success", 300, started=160)]
+            self.assertEqual(self.state(runs, {(1, 1): jobs[1], (1, 2): jobs[1], 2: jobs[2]}),
+                             State.FAIL, older_start)
+        runs = [run(1, "failure", 450, attempt=2, started=150), run(2, "success", 300, started=160)]
+        self.assertEqual(self.state(runs, {(1, 1): jobs[1], (1, 2): jobs[1], 2: jobs[2]}), State.PASS)
+
     def test_every_pass_needs_automerge_too(self):
         """merge-guard is never looser than the merge gate: its own rule and automerge.ci_reasons
         must both pass; a judge that refuses, raises or is missing keeps the FAIL."""

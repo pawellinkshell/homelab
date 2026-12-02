@@ -204,11 +204,12 @@ def superseded(done, steps, pr, branch=None, judge=None, sha=None):
     - every run belongs to this PR alone: `pull_requests` is exactly [`pr`] and `head_branch` is
       the PR's head branch; a run of another PR on the same SHA never clears this one (#839 round
       2 B3);
-    - the newest run is the one with the highest id, in its first attempt (a re-run attempt reuses
-      the event of its creation, so an older PR body), and it started after every attempt of every
-      older run (`run_started_at` is the start of a run's latest attempt). Older runs may have
-      later attempts; each attempt is read on its own (`attempts/<n>/jobs`, #839 round 2 B5).
-      Completion order does not matter (an older `edited` run may end after a newer full run);
+    - the newest run is the one with the highest id (creation order), in its first attempt (a
+      re-run attempt reuses the event of its creation, so an older PR body). An older run in its
+      first attempt is older by its id alone, whatever second it started or ended in (queued runs
+      start late; #839 round 3 B5). An older run re-run in a later attempt must have started that
+      attempt strictly before the newest run (`run_started_at` is the start of a run's latest
+      attempt); each of its attempts is read on its own (`attempts/<n>/jobs`, #839 round 2 B5);
     - the newest run ended `success`, its steps are all known and it is a full run: its checkout
       step (CHECKOUT_STEP, which pr-checks.yml skips only on `edited`) ran with `success`, else
       FAIL. An `edited` run never supersedes anything (#838 round 5);
@@ -233,7 +234,7 @@ def superseded(done, steps, pr, branch=None, judge=None, sha=None):
     if newest.get("conclusion") != "success" or _attempt(newest) != 1:
         return None
     started = epoch(newest.get("run_started_at"))
-    if any(epoch(r.get("run_started_at")) >= started for r in ordered[:-1]):
+    if any(_attempt(r) > 1 and epoch(r.get("run_started_at")) >= started for r in ordered[:-1]):
         return None
     try:
         latest = step_rows(steps(int(newest["id"]), 1))
