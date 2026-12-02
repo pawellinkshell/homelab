@@ -48,6 +48,10 @@ MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review(-b)? run=\S+ sha=([0-9a-f]{4
 # The CI workflow, read through the Actions API: the agent token cannot read check runs.
 CI_WORKFLOW = ".github/workflows/pr-checks.yml"
 CI_GREEN = ("success", "skipped", "neutral")
+UNFINISHED = "cancelled"  # a step that did not finish: no result (HOM-829)
+# The checkout step of pr-checks.yml: skipped only on `edited` (`github.event.action != 'edited'`),
+# so a run that ran it with `success` is a full run (HOM-829; a test checks the workflow file).
+CHECKOUT_STEP = "Pobierz repozytorium"
 
 
 DEPENDS_LINE = re.compile(r"^[ \t>*-]*depends[ -]on[ \t]*:(.*)$", re.IGNORECASE | re.MULTILINE)
@@ -126,10 +130,13 @@ def epoch(iso):
 
 # ---------- pure mappings (tested) ----------
 
-def ci_facts(sha, workflow_runs):
-    """(results, running) of the CI stage from the workflow runs of a head. Fails closed: any
-    failed CI run of the SHA is a FAIL, also one that a later `edited` run did not repeat
-    (automerge judges step by step; merge-guard does not read the steps yet)."""
+def ci_facts(sha, workflow_runs, steps=None):
+    """(results, running) of the CI stage from the workflow runs of a head. Fails closed: a failed
+    CI run of the SHA is a FAIL, unless (HOM-829) every run finished and the newest one (by run id)
+    is green and ran again, with `success`, every step that ran in an older run (`superseded`).
+    `steps(run_id)` reads the jobs of one run (GET); without it, without run ids, or when a read
+    fails or its data is incomplete, the FAIL stands. A newer run that skipped a step an older run
+    ran (the `edited` run of pr-checks.yml checks only the PR description) never clears anything."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
@@ -137,6 +144,11 @@ def ci_facts(sha, workflow_runs):
     at = max([epoch(r.get("updated_at")) for r in done] or [0.0])
     conclusions = [r.get("conclusion") for r in done]
     if "failure" in conclusions:
+        judged = None
+        if steps is not None and len(done) == len(runs) > 1:
+            judged = superseded(done, steps)
+        if judged is not None:
+            return [Result(sha, Stage.CI, judged[0], at, detail=judged[1])], False
         state = State.FAIL
     elif len(done) < len(runs):
         return [], True
@@ -145,6 +157,77 @@ def ci_facts(sha, workflow_runs):
     else:  # cancelled, timed_out, startup_failure, stale, action_required, new ones
         state = State.UNKNOWN
     return [Result(sha, Stage.CI, state, at, detail=",".join(sorted(set(map(str, conclusions)))))], False
+
+
+def step_rows(jobs):
+    """{(job, step): conclusion} of a job list, or None when it is not a list of jobs with named
+    steps that each carry a conclusion."""
+    if not isinstance(jobs, list):
+        return None
+    out = {}
+    for job in jobs:
+        rows = job.get("steps") if isinstance(job, dict) else None
+        if not isinstance(job, dict) or not job.get("name") or not isinstance(rows, list):
+            return None
+        for x in rows:
+            if not isinstance(x, dict) or not x.get("name") \
+                    or not isinstance(x.get("conclusion"), str) or not x["conclusion"]:
+                return None
+            out[(job["name"], x["name"])] = x["conclusion"]
+    return out
+
+
+def superseded(done, steps):
+    """(State, detail) when the newest finished run (by id) repeated everything the older runs of
+    the head ran, else None (the FAIL stands). HOM-829, narrowed after the second review:
+    - the newest run (highest id; a re-run attempt that makes an older id newer in time keeps the
+      FAIL) ended `success` and its steps are all known;
+    - the newest run is a full run: its checkout step (CHECKOUT_STEP, which pr-checks.yml skips
+      only on `edited`) ran with `success`, else FAIL. An `edited` run never supersedes anything,
+      however many runs before it were cancelled or edited (second review round 5);
+    - every older failed run shows at least one red step (a failure outside the steps stays);
+    - a step `cancelled` or `skipped` in an older run did not run: no result (a run stopped by
+      concurrency, or an `edited` run, adds nothing); every other step of an older run ran;
+    - every step that ran in an older run, green or red, ran again in the newest run with
+      `success`, else FAIL. So the newest run is a full rerun: an `edited` run (pr-checks.yml
+      skips every step after the PR description on `edited`) never clears anything, also no
+      description-reading step that turned stale when the PR body changed (that case: HOM-830)."""
+    if any(not r.get("id") for r in done):
+        return None
+    ordered = sorted(done, key=lambda r: int(r["id"]))
+    newest = ordered[-1]
+    if newest.get("conclusion") != "success":
+        return None
+    if any(epoch(r.get("updated_at")) > epoch(newest.get("updated_at")) for r in ordered[:-1]):
+        return None
+    try:
+        latest = step_rows(steps(int(newest["id"])))
+        if not latest:
+            return None
+        checkout = [c for (_, step), c in latest.items() if step == CHECKOUT_STEP]
+        if not checkout or any(c != "success" for c in checkout):
+            return State.FAIL, ("najnowszy przebieg nie jest pełny: krok „%s” się nie wykonał "
+                                "(przebieg `edited` albo przerwany)" % CHECKOUT_STEP)
+        ran, red = set(), set()
+        for r in ordered[:-1]:
+            rows = step_rows(steps(int(r["id"])))
+            if rows is None:
+                return None
+            bad = {k for k, c in rows.items() if c not in CI_GREEN + (UNFINISHED,)}
+            if r.get("conclusion") == "failure" and not bad:
+                return None
+            red |= bad
+            ran |= {k for k, c in rows.items() if c not in ("skipped", UNFINISHED)}
+    except Exception:  # noqa: BLE001 - unread jobs: the FAIL stands (fail closed)
+        return None
+    if not red:
+        return None
+    missing = sorted(k for k in ran if latest.get(k) != "success")
+    if missing:
+        return State.FAIL, ("nowszy przebieg nie powtórzył na zielono: "
+                            + ", ".join(step for _, step in missing))[:200]
+    return State.PASS, "nowszy przebieg powtórzył wszystko, także czerwone kroki: " + ", ".join(
+        sorted(step for _, step in red))[:150]
 
 
 def review_facts(sha, statuses):
@@ -311,12 +394,17 @@ class Rules:
         self.root = root
         self._mod = None
 
+    def module(self):
+        """pr-etykiety of this checkout (klasa(); `.am` is automerge)."""
+        if self._mod is None:
+            self._mod = _load("merge_guard_klasy", os.path.join(self.root, CLASS_RULES))
+        return self._mod
+
     def intake(self, sha, files, now):
         try:
             if not files:
                 raise ValueError("no changed files listed")
-            if self._mod is None:
-                self._mod = _load("merge_guard_klasy", os.path.join(self.root, CLASS_RULES))
+            self.module()
             with open(os.path.join(self.root, MATRIX_FILE), encoding="utf-8") as f:
                 paths = self._mod.am.eval_paths(f.read(), files)
             return Result(sha, Stage.INTAKE, State.PASS, now, klasa=self._mod.klasa(files),
@@ -351,7 +439,8 @@ class Source:
                                 ".[] | {filename, status, previous_filename} | tojson")
         ci, ci_runs = ci_facts(sha, self.github.get(
             "actions/runs?head_sha=%s&per_page=100" % sha,
-            ".workflow_runs[] | {status, conclusion, path, updated_at} | tojson"))
+            ".workflow_runs[] | {id, status, conclusion, path, updated_at} | tojson"),
+            steps=self.run_steps)
         reviews, reviewing = review_facts(sha, self.github.get(
             "commits/%s/statuses?per_page=100" % sha,
             ".[] | {context, state, description, created_at} | tojson"))
@@ -369,6 +458,11 @@ class Source:
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
                       checklist_body=checklist.get("body", ""))
         return with_eval(facts, self.eval_reader, now, self.out)
+
+    def run_steps(self, run_id):
+        """The jobs of one workflow run with their steps (GET), for ci_facts (HOM-829)."""
+        return self.github.get("actions/runs/%d/jobs?per_page=100" % run_id,
+                               ".jobs[] | {name, steps: [.steps[]? | {name, conclusion}]} | tojson")
 
     def dependencies(self, number, body):
         """What every PR named by a `Depends-On:` line is. A dependency that cannot be read holds
