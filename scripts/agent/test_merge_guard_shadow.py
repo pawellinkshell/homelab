@@ -528,6 +528,22 @@ class CiStepByStep(Sandbox):
         d = engine.decide(Facts(7, HEAD, (intake,) + tuple(ci), done=returned), 300)
         self.assertEqual((d.action, d.stages, d.rounds), (Action.START, (Stage.CHECKS,), 0))
 
+    def test_b3_a_run_that_ended_otherwise_supersedes_nothing(self):
+        """Second review round 3: a full run that timed out (or was cancelled, ...) before the code
+        steps, then a green `edited` run: the old red result stands, never PASS."""
+        runs, jobs = self.edited_flow()
+        stopped = [{"name": "checks", "steps": [{"name": self.FORM, "conclusion": "success"},
+                                                {"name": "Testy", "conclusion": "cancelled"}]}]
+        for how in ("timed_out", "cancelled", "startup_failure", "action_required", "stale"):
+            three = [runs[0], run(3, how, 150), runs[1]]
+            state = self.rejudged(three, {**jobs, 3: stopped}, lambda step: True)
+            self.assertEqual(state, State.FAIL, how)
+        # the same with steps skipped instead of cancelled
+        skipped = [{"name": "checks", "steps": [{"name": self.FORM, "conclusion": "success"},
+                                                {"name": "Testy", "conclusion": "skipped"}]}]
+        three = [runs[0], run(3, "timed_out", 150), runs[1]]
+        self.assertEqual(self.rejudged(three, {**jobs, 3: skipped}, lambda step: True), State.FAIL)
+
     def test_b3_a_step_without_a_conclusion_keeps_the_fail(self):
         runs = [run(1, "failure", 100), run(2, "success", 200)]
         for bad in (None, "", 3):
@@ -577,6 +593,32 @@ class CiStepByStep(Sandbox):
         broken = sources.Source(sources.GitHub("/fake/gh", run=FakeGh({}, broken=("pulls/7/commits",))),
                                 self.etap2, self.usage)
         self.assertFalse(broken.form_now(pr, files)("x"))
+
+    # The steps of the real CI runs of PR #836 at 5567a98 (job 'Sprawdzenia PR'): a red form step (the body
+    # said `Klasa: B`), then the green full run after the PR was reopened (runs 46801418630 and
+    # 46802652590, read with GET actions/runs/<id>/jobs on 2026-12-02).
+    REAL_RED = [('Set up job', 'success'), ('Opis PR (Closes HOM-xx, bez WIP)', 'success'), ('Pobierz repozytorium', 'success'), ('Zmienione pliki', 'success'), ('Zainstaluj gitleaks (z weryfikacją sumy kontrolnej)', 'success'), ('Skan sekretów (gitleaks) w commitach PR', 'success'), ('Forma PR i commitów (check_forma, HOM-645)', 'failure'), ('Mapa adresów IP (192.168.51.x)', 'success'), ('Skonfiguruj Python (venv)', 'success'), ('Konfiguracja Homepage (YAML i zmienne HOMEPAGE_VAR_*)', 'success'), ('Konfiguracja Homepage (docker compose config)', 'success'), ('Dokumentacja (mkdocs build --strict)', 'skipped'), ('Post Pobierz repozytorium', 'success'), ('Complete job', 'success')]
+    REAL_GREEN = [('Set up job', 'success'), ('Opis PR (Closes HOM-xx, bez WIP)', 'success'), ('Pobierz repozytorium', 'success'), ('Zmienione pliki', 'success'), ('Zainstaluj gitleaks (z weryfikacją sumy kontrolnej)', 'success'), ('Skan sekretów (gitleaks) w commitach PR', 'success'), ('Forma PR i commitów (check_forma, HOM-645)', 'success'), ('Mapa adresów IP (192.168.51.x)', 'success'), ('Skonfiguruj Python (venv)', 'success'), ('Konfiguracja Homepage (YAML i zmienne HOMEPAGE_VAR_*)', 'success'), ('Konfiguracja Homepage (docker compose config)', 'success'), ('Dokumentacja (mkdocs build --strict)', 'skipped'), ('Post Pobierz repozytorium', 'success'), ('Complete job', 'success')]
+    REAL_EDITED_RUNS = ("Set up job", "Opis PR (Closes HOM-xx, bez WIP)", "Complete job")
+
+    def real_jobs(self, steps):
+        return [{"name": 'Sprawdzenia PR', "steps": [{"name": n, "conclusion": c} for n, c in steps]}]
+
+    def test_replay_of_the_836_incident(self):
+        runs = [run(46801418630, "failure", 100), run(46802652590, "success", 200)]
+        jobs = {46801418630: self.real_jobs(self.REAL_RED), 46802652590: self.real_jobs(self.REAL_GREEN)}
+        self.assertEqual(self.rejudged(runs, jobs, None), State.PASS)   # full green run: no rejudge
+        # the same red run followed by an `edited` run (pr-checks.yml skips checkout and every step
+        # after it on `edited`): only the form step is judged again on the PR now
+        edited = [(n, c if n in self.REAL_EDITED_RUNS else "skipped") for n, c in self.REAL_GREEN]
+        jobs[46802652590] = self.real_jobs(edited)
+        self.assertEqual(self.rejudged(runs, jobs, lambda step: True), State.PASS)
+        self.assertEqual(self.rejudged(runs, jobs, lambda step: False), State.FAIL)
+        self.assertEqual(self.rejudged(runs, jobs, None), State.FAIL)
+        # a red code step of the full run (gitleaks) is never cleared by an `edited` run
+        code_red = [(n, "failure" if n.startswith("Skan sekret") else c) for n, c in self.REAL_RED]
+        jobs[46801418630] = self.real_jobs(code_red)
+        self.assertEqual(self.rejudged(runs, jobs, lambda step: True), State.FAIL)
 
     def test_fails_closed(self):
         runs = [run(1, "failure", 100), run(2, "success", 200)]

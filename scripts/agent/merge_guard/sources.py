@@ -182,6 +182,11 @@ def complete_jobs(jobs, conclusion):
 
 def stepwise(sha, done, steps, judge, rejudge=None):
     """(State, detail) of finished runs judged step by step (HOM-829), None when it cannot say."""
+    # a run that ended any other way (timed_out, cancelled, startup_failure, action_required, ...)
+    # may have stopped before the code steps: its result is not known, so nothing is superseded
+    # (second review round 3, B3)
+    if any(r.get("conclusion") not in CI_GREEN + ("failure",) for r in done):
+        return None
     try:
         runs = []
         for r in done:
