@@ -386,11 +386,33 @@ class Mappings(Sandbox):
                            ([run(11, "success", attempt=2)], MINE)):
             [r] = sources.ci_facts(HEAD, runs, steps=full, now=5000.0, **mine)[0]
             self.assertEqual((r.state, r.at), (State.PASS, 100.0), (runs, mine))
+        # review B 4ca63bd7: every finished run needs valid, non-empty steps; one full green run and
+        # an empty (or invalid) jobs list of the other one prove nothing
+        for other in ([], [{"name": "checks", "steps": []}], None, [{"name": "checks"}]):
+            jobs = {11: job(Testy="success"), 12: other}
+            [r] = sources.ci_facts(HEAD, [run(11, "success"), run(12, "success", 150)],
+                                   steps=lambda i, n: jobs[i], now=5000.0, **MINE)[0]
+            self.assertEqual((r.state, r.at), (State.PASS, 150.0), other)
         # one full green run among the listed ones is enough
         jobs = {11: job(checkout="skipped", Opis_PR="success"), 12: job(Testy="success")}
         [r] = sources.ci_facts(HEAD, [run(11, "success", 150), run(12, "success")],
                                steps=lambda i, n: jobs[i], now=5000.0, **MINE)[0]
         self.assertEqual((r.state, r.at), (State.PASS, 5000.0))
+
+    def test_hom833_a_superseded_pass_needs_the_same_proof(self):
+        """HOM-833: a red run superseded by a newer full green run (HOM-829) gets the read time only
+        with the full_green proof: an older green run answering an empty jobs list keeps the run
+        time; with step data for every run it is a fact of the read. FAIL keeps the read time."""
+        runs = [run(11, "failure", 100), run(12, "success", 120), run(13, "success", 200)]
+        red, full = job(Testy="failure"), job(Testy="success")
+        for older_green, at in (([], 200.0), (full, 5000.0)):
+            jobs = {11: red, 12: older_green, 13: full}
+            [r] = sources.ci_facts(HEAD, runs, steps=lambda i, n: jobs[i], now=5000.0, **MINE)[0]
+            self.assertEqual((r.state, r.at), (State.PASS, at), older_green)
+        # a newest run that did not repeat the red step: FAIL, dated by the read
+        jobs = {11: red, 12: full, 13: job(Inne="success")}
+        [r] = sources.ci_facts(HEAD, runs, steps=lambda i, n: jobs[i], now=5000.0, **MINE)[0]
+        self.assertEqual((r.state, r.at), (State.FAIL, 5000.0))
 
     def test_hom833_a3_the_source_dates_only_ci_by_the_read(self):
         """A3: Source.facts gives a proven CI PASS the read time; reviews keep their own times."""

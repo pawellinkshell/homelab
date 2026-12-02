@@ -161,7 +161,10 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
         if steps is not None and len(done) == len(runs) > 1:
             judged = superseded(done, steps, pr, branch, judge, sha)
         if judged is not None:
-            return [Result(sha, Stage.CI, judged[0], dated(judged[0]), detail=judged[1])], False
+            # HOM-833: a superseded PASS outranks stored `nieznane` only with the same proof
+            proven = judged[0] != State.PASS or (
+                now is not None and full_green(done, steps, pr, branch, judge, sha))
+            return [Result(sha, Stage.CI, judged[0], dated(judged[0], proven), detail=judged[1])], False
         state = State.FAIL
     elif len(done) < len(runs):
         return [], True
@@ -204,8 +207,9 @@ def full_green(done, steps, pr=None, branch=None, judge=None, sha=None):
     """HOM-833: True when the all-green runs of the head prove the full CI of this PR: one of them
     is `own_full_run`, and the merge gate (`judge` = automerge.ci_reasons, on the latest attempt
     of every finished run, as `superseded` asks it) finds nothing, so merge-guard is never looser
-    than automerge. No reader, PR, branch or judge, a run without id or attempt, a failed read or
-    any reason: False (fail closed: the result keeps the run's time). Cost: one GET of the jobs per
+    than automerge. Every finished run needs valid, non-empty step data (the gate judges a run
+    without jobs as a whole). No reader, PR, branch or judge, a run without id or attempt, empty
+    or invalid steps, a failed read or any reason: False (fail closed: the result keeps the run's time). Cost: one GET of the jobs per
     finished run of the head per tick, only for an all-green head with `now`."""
     if steps is None or judge is None or not branch or not isinstance(pr, int) or isinstance(pr, bool):
         return False
@@ -216,7 +220,10 @@ def full_green(done, steps, pr=None, branch=None, judge=None, sha=None):
         for r in done:
             if not r.get("id") or _attempt(r) is None:
                 return False
-            gate.append(_gate_run(sha, r, steps(int(r["id"]), _attempt(r))))
+            jobs = steps(int(r["id"]), _attempt(r))
+            if not step_rows(jobs):  # review B 4ca63bd7: no or empty step data proves nothing
+                return False
+            gate.append(_gate_run(sha, r, jobs))
         return not judge(gate, sha)
     except Exception:  # noqa: BLE001 - the merge gate cannot say: no proof
         return False
