@@ -467,6 +467,18 @@ class ClassC(Sandbox):
         self.assertEqual(rows[34]["statuses"]["ci"], "FAIL")
         self.assertEqual(rows[34]["action"], "RETURN_FOR_FIX")
 
+    def test_hom833_an_unchanged_cancelled_run_still_escalates(self):
+        """Review B 038f4c48 B1: a cancelled run reads `nieznane` on every tick; it keeps the run's
+        time, so it never answers the RETRY and the watchdog takes the head to the owner."""
+        pr = CiPR(36)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.runs = [finished_run("cancelled", T0 - 60)]
+        src = FakeSource([pr])
+        rows = self.tick(src)
+        self.assertEqual((rows[36]["action"], rows[36]["stages"]), ("RETRY", ["ci"]))
+        rows = self.tick(src, advance=ex.WATCHDOG)
+        self.assertEqual((rows[36]["action"], rows[36]["stages"]), ("ESCALATE", ["ci"]))
+
     def test_hom833_a1_a_late_listed_run_never_wakes_the_watchdog(self):
         """A run listed only after the START key of `ci`, finished before it, answers that start:
         30 min later no `nieznane` is stored and the head stays on its review."""

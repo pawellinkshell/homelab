@@ -139,22 +139,26 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
     agree with every PASS, so merge-guard is never looser than automerge. Without them, without
     run ids, or when a read fails or its data is incomplete, the FAIL stands. A newer run that skipped a step an older run
     ran (the `edited` run of pr-checks.yml checks only the PR description) never clears anything.
-    `now` (HOM-833): the time of this read. CI is read again on every tick, so the result is a fact
-    of now, never older than a `nieznane` stored while the runs search listed nothing (GitHub
-    outage, 2 Dec 2026), nor than the START key the watchdog checks; without it, the run's
-    updated_at."""
+    `now` (HOM-833): the time of this read. CI is read again on every tick, so a PASS or FAIL is a
+    fact of now, never older than a `nieznane` stored while the runs search listed nothing (GitHub
+    outage, 2 Dec 2026), nor than the START key the watchdog checks. A `nieznane` (cancelled run)
+    keeps the run's updated_at: a fresh time on every poll would answer the RETRY and the head
+    would never escalate (review B 038f4c48). Without `now`, every result has the run's time."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
     done = [r for r in runs if r.get("status") == "completed"]
-    at = max([epoch(r.get("updated_at")) for r in done] + ([now] if now is not None else []) or [0.0])
+    at = max([epoch(r.get("updated_at")) for r in done] or [0.0])
+
+    def dated(state):  # HOM-833: only a decided state is a fact of this read
+        return max(at, now) if now is not None and state in (State.PASS, State.FAIL) else at
     conclusions = [r.get("conclusion") for r in done]
     if "failure" in conclusions:
         judged = None
         if steps is not None and len(done) == len(runs) > 1:
             judged = superseded(done, steps, pr, branch, judge, sha)
         if judged is not None:
-            return [Result(sha, Stage.CI, judged[0], at, detail=judged[1])], False
+            return [Result(sha, Stage.CI, judged[0], dated(judged[0]), detail=judged[1])], False
         state = State.FAIL
     elif len(done) < len(runs):
         return [], True
@@ -162,7 +166,8 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
         state = State.PASS
     else:  # cancelled, timed_out, startup_failure, stale, action_required, new ones
         state = State.UNKNOWN
-    return [Result(sha, Stage.CI, state, at, detail=",".join(sorted(set(map(str, conclusions)))))], False
+    return [Result(sha, Stage.CI, state, dated(state),
+                   detail=",".join(sorted(set(map(str, conclusions)))))], False
 
 
 def step_rows(jobs):

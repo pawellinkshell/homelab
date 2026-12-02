@@ -352,6 +352,9 @@ class Mappings(Sandbox):
             [r] = sources.ci_facts(HEAD, runs, now=5000.0)[0]
             self.assertEqual((r.state, r.at), (state, 5000.0))
         self.assertEqual(sources.ci_facts(HEAD, [check(None, "in_progress")], now=5000.0), ([], True))
+        # review B 038f4c48 B1: an unknown (cancelled) run keeps the run's time
+        [r] = sources.ci_facts(HEAD, [check("cancelled")], now=5000.0)[0]
+        self.assertEqual((r.state, r.at), (State.UNKNOWN, 100.0))
 
     def test_hom833_a3_the_source_dates_only_ci_by_the_read(self):
         """A3: Source.facts gives CI the read time; reviews keep their own times."""
