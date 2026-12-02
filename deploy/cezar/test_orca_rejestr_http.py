@@ -99,6 +99,23 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/v1/runs/..%2f..")[0], 400)
         self.assertEqual(self.call("GET", "/api/v1/other")[0], 404)
 
+    def test_review_file(self):  # HOM-807: the full review report for pr-review in CT 103
+        kept = os.path.join(srv.RUNS, "aaaaaaaaaaaa.files")
+        os.makedirs(kept)
+        text = "PR: #7\nHead: %s\n" % ("a" * 40) + "| x |\n" * 5000 + "VERDICT: pass\n"
+        with open(os.path.join(kept, "orca-review.md"), "w") as f:
+            f.write(text)
+        with open(os.path.join(kept, "inny.md"), "w") as f:
+            f.write("x")
+        os.symlink("/etc/hostname", os.path.join(kept, "orca-review-b.md"))
+        code, data = self.call("GET", "/api/v1/runs/aaaaaa/files/orca-review.md")   # prefix
+        self.assertEqual((code, data), (200, {"name": "orca-review.md", "text": text}))
+        self.assertEqual(self.call("GET", "/api/v1/runs/aaaaaaaaaaaa/files/orca-review-b.md")[0], 404)
+        self.assertEqual(self.call("GET", "/api/v1/runs/aaaaaaaaaaaa/files/inny.md")[0], 404)
+        self.assertEqual(self.call("GET", "/api/v1/runs/aaaaaaaaaaaa/files/..%2f..%2fx.json")[0], 404)
+        self.assertEqual(self.call("GET", "/api/v1/runs/bbbbbbbbbbbb/files/orca-review.md")[0], 404)
+        self.assertEqual(self.call("GET", "/api/v1/runs/ffffffffffff/files/orca-review.md")[0], 404)
+
     def test_start_fast_forwards_and_runs_engine(self):
         code, data = self.call("POST", "/api/v1/runs", {"workflow": "pr-review", "task": "PR: #7\n", "pr": 7})
         self.assertEqual((code, data), (201, {"id": "0123456789ab"}))

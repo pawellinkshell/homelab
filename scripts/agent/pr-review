@@ -892,10 +892,11 @@ def checks_text(run, sha, number):
 
 
 def review_text(run):
-    """Last agent message that carries a verdict: Orca from the run's agent steps, Cezar from
-    the run's SSE event history."""
+    """Last agent message that carries a verdict: Orca from the review file the engine kept
+    (full report, HOM-807; else the run's agent steps, marked when cut), Cezar from the run's
+    SSE event history."""
     if engine(run) == "orca":
-        return rejestr.last_marked(run, "VERDICT:", "(no review text in the run)")
+        return rejestr.review_text(run, "VERDICT:", "(no review text in the run)")
     raw = cezar("GET", "/runs/%s/events" % run["id"], allow_timeout=True)
     return rejestr.cezar_last_marked(raw, "VERDICT:", "(no review text in the run events)")
 

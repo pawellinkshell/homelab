@@ -914,6 +914,35 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("Recenzja Orca: FAIL", (self.tmp / "comment").read_text())
 
+    def long_review(self, keep_file):
+        """HOM-807: a FAIL review longer than the engine's 20000-character summary limit."""
+        rows = "".join("| B%d | x | PASS | f:%d |\n" % (i, i) for i in range(1, 900))
+        full = "PR: #87\nHead: %s\n%s| C1 | x | FAIL | off by one f:1 |\nVERDICT: fail\n" % (SHA, rows)
+        self.assertGreater(len(full), 20000)
+        run = orca_run(1, SHA, summary=full.rstrip("\n")[-20000:])
+        self.orca([run])
+        if keep_file:
+            kept = self.tmp / "orca-runs" / (run["id"] + ".files")
+            kept.mkdir()
+            (kept / "orca-review.md").write_text(full)
+        r = self.run_pr("--result", run["id"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        return full, (self.tmp / "comment").read_text()
+
+    def test_long_review_comment_has_whole_report(self):
+        """HOM-807 A1: the comment carries the header and every matrix row of orca-review.md."""
+        full, comment = self.long_review(keep_file=True)
+        self.assertIn(full.rstrip("\n"), comment)
+        self.assertIn("PR: #87\nHead: %s\n| B1 | x | PASS | f:1 |" % SHA, comment)
+        self.assertNotIn("Raport obcięty", comment)
+
+    def test_long_review_without_file_says_cut(self):
+        """HOM-807 A3: no kept file: the record's text, with a note that it is cut."""
+        full, comment = self.long_review(keep_file=False)
+        self.assertIn("Raport obcięty", comment)
+        self.assertIn(full.rstrip("\n")[-20000:], comment)
+        self.assertNotIn("Head: %s\n| B1 |" % SHA, comment)
+
     def test_orca_usage_limit_result_is_interrupted(self):
         self.orca([orca_run(1, SHA, summary="You've hit your 5-hour limit", limit=True)])
         r = self.run_pr("--result", "%012x" % 0xabc001)
