@@ -1,13 +1,16 @@
-# merge-guard: nowy dyspozytor recenzji PR (tryb cienia, klasa C na żywo od K3)
+# merge-guard: nowy dyspozytor recenzji PR (tryb cienia, klasy na żywo od K3/K4)
 
 `merge-guard` czyta stan otwartych PR-ów, wylicza dla każdego jedną następną akcję i zapisuje ją
 w dzienniku oraz w migawce `state.json` obok niego. W trybie cienia **niczego nie zmienia** poza
 jednym wyjątkiem z kroku K2 (HOM-818, [raport w GitHubie](#raport-w-githubie-k2), domyślnie
 wyłączony): bez zmian w Linearze, bez uruchamiania agentów, bez ewaluacji, bez scalania i wdrożeń.
-Od kroku K3 (HOM-819) klasy wpisane w `MERGE_GUARD_LIVE_CLASSES` (dziś tylko `C`) prowadzi na
-żywo: [klasa C na żywo](#klasa-c-na-żywo-k3). Klasy A i B nadal obsługuje stary
-`scripts/agent/pr-review` (timer PR-ów, `automerge`). Zadania: HOM-811 (szkielet), HOM-816
-(reguły K1), HOM-818 (bramy wejściowe i raport K2), HOM-819 (klasa C na żywo, K3).
+Od kroku K3 (HOM-819) klasy wpisane w `MERGE_GUARD_LIVE_CLASSES` prowadzi na żywo:
+[klasa C na żywo](#klasa-c-na-żywo-k3), od K4 (HOM-821) także A i B:
+[klasy A i B na żywo](#klasy-a-i-b-na-żywo-k4). Klasy spoza listy nadal obsługuje stary
+`scripts/agent/pr-review` (timer PR-ów). Scala dotychczasowy `automerge` (A, B) albo
+właściciel (C); od K5 (HOM-824) przy `MERGE_GUARD_AUTOMERGE=1` klasy A i B scala sam `merge-guard`:
+[scalenie i wdrożenie (K5)](#scalenie-i-wdrożenie-k5). Zadania: HOM-811 (szkielet), HOM-816 (reguły K1), HOM-818 (bramy wejściowe i
+raport K2), HOM-819 (klasa C na żywo, K3), HOM-821 (klasy A i B na żywo, K4).
 
 Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostki:
 [`merge-guard.service`](merge-guard.service) i [`merge-guard-ui.service`](merge-guard-ui.service)
@@ -120,8 +123,8 @@ dodaj `merge-guard`. Wycofanie: zdejmij go z listy.
 Przełącznik to jedna linia w `/etc/default/merge-guard` (CT 103): `MERGE_GUARD_LIVE_CLASSES=C`.
 Usługa czyta ten plik **w każdym przebiegu**, więc włączenie i wycofanie nie wymagają restartu
 ani zmiany kodu. Pusta wartość albo brak linii: wszystkie klasy w trybie cienia, jak przed K3.
-Klasy `A` i `B` wpisane na listę są pomijane (w K3 nie ma dla nich wykonawcy scalania ani
-wdrożenia), co widać w logu startowym. `SHADOW_MODE=all` w pliku działa jak bezpiecznik:
+Od K4 lista przyjmuje też `A` i `B` ([klasy A i B na żywo](#klasy-a-i-b-na-żywo-k4)); nieznane
+wartości są pomijane, co widać w logu startowym. `SHADOW_MODE=all` w pliku działa jak bezpiecznik:
 wszystko w cieniu, cokolwiek mówi lista.
 
 Co robi `merge-guard` z PR-em klasy C (efektor `scripts/agent/merge_guard/executor.py`):
@@ -144,8 +147,8 @@ Co robi `merge-guard` z PR-em klasy C (efektor `scripts/agent/merge_guard/execut
   odnowieniu limitu albo zmianie konta (`Pro` → `Max`) recenzja rusza w kolejnym przebiegu, bez
   restartu.
 * **Stary timer:** `pr-powiadomienia` czyta ten sam plik i dla PR-a klasy C nie startuje
-  recenzji (w logu `merge-guard K3 (klasa C)`; szkic nadal oznacza jako gotowy). Pyta o ten PR
-  co 30 min, więc po wycofaniu przełącznika sam wraca do starej recenzji. Klasy A i B bez zmian.
+  recenzji (w logu `merge-guard (klasa C)`; szkic nadal oznacza jako gotowy). Pyta o ten PR
+  co 30 min, więc po wycofaniu przełącznika sam wraca do starej recenzji. Klasy spoza listy bez zmian.
   Sesja w CT 104, która sama wywoła `pr-review`, nie widzi przełącznika (plik jest tylko w CT 103);
   chroni ją jedynie kod 6 (głowa już zrecenzowana).
 * **Raport:** PR klasy C zawsze dostaje status `merge-guard` i komentarz-checklistę, także przy
@@ -203,6 +206,160 @@ pct exec 103 -- cat /etc/default/merge-guard
 Rozpoczęte recenzje kończą się same i trafiają do PR-a przez `pr-review --result` albo zbieranie
 w timerze PR-ów. Klucze w `executor.json` zostają; przy ponownym włączeniu nic się nie powtórzy.
 
+## Klasy A i B na żywo (K4)
+
+Od kroku K4 (HOM-821) przełącznik przyjmuje wszystkie klasy: docelowo
+`MERGE_GUARD_LIVE_CLASSES=A,B,C`. Można je włączać pojedynczo (np. najpierw `A,C`, potem `A,B,C`);
+każda klasa spoza listy zostaje w cieniu i obsługuje ją stary system. Plik czytany jest w każdym
+przebiegu, bezpiecznik `SHADOW_MODE=all` działa jak w K3.
+
+Co robi `merge-guard` z PR-em klasy A albo B na żywo:
+
+| Krok silnika | Akcja na żywo |
+|---|---|
+| `run_checks` | `scripts/agent/etap2 <PR>` w tle, jak w K3 |
+| `recenzja_claude` | `pr-review <PR> --no-wait` bez ewaluacji, potem `pr-review --result` w tle |
+| `recenzja_codex` (tylko klasa B) | w tym samym przebiegu co recenzja Claude: `pr-review <PR> --no-wait --drugi` (Orca `pr-review-b`, Codex), potem `pr-review --result` w tle |
+| `FAIL` któregokolwiek recenzenta | od razu `RETURN_FOR_FIX` (status `failure`), bez czekania na drugiego recenzenta |
+| `nieznane` | jedna powtórka (`PR_REVIEW_PONOWKA`), drugie `nieznane` albo 5 rund: „Dla właściciela” |
+| `ewaluacja` (tylko ścieżki `model-prompt`) | dopiero po PASS **wszystkich** wymaganych recenzji, nigdy obok nich |
+| scalenie | bez K5: status `merge-guard` = `success`, scala dotychczasowy `automerge` (sesja); w logu jedna linia `MERGE` z `outcome: automerge`. Z K5: [scala merge-guard](#scalenie-i-wdrożenie-k5) |
+
+* **Limit Claude:** pauza dotyczy tylko `recenzja_claude` i `ewaluacja`. Recenzja Codexa ma
+  własne konto: przy pauzie Claude rusza normalnie, a jej własny `LIMIT` wstrzymuje tylko ją.
+* **Klucze:** `mg:<pr>:<sha>:recenzja_codex:start:0` i `…:retry:1` w
+  `/var/lib/merge-guard/executor.json`, jak dla recenzji Claude; strażnik 30 min działa tak samo.
+* **Wiersz M9 recenzji:** dla PR-a ze ścieżkami `model-prompt` recenzja startowana przez efektor
+  dostaje w nagłówku `V: model-prompt | M9: N/A …` (ewaluacja jest następnym etapem
+  merge-guard), więc recenzent nie daje FAIL za brak ewaluacji. Scalenie i tak czeka na jej PASS.
+* **Ewaluacja w trybie cienia:** `merge-guard` czyta stan ewaluacji (przez
+  `scripts/agent/ewaluacja_pr.py`, bez startu) każdego PR-a ze ścieżkami `model-prompt` po PASS
+  recenzji, więc taki PR nie wisi już na `in_progress`.
+* **Klasa C** bez zmian: `action_required` i „Dla właściciela: PR gotowy do scalenia”, nigdy
+  automerge.
+* **Stary timer:** `pr-powiadomienia` nie startuje recenzji ani ewaluacji PR-a żadnej klasy z
+  listy (w logu `merge-guard (klasa A)` itd.). Po usunięciu klasy z pliku wraca do niej w ciągu
+  30 min. Timer nie wywołuje `automerge` (robią to sesje), więc tu nic się nie zmienia do K5.
+
+### Włączenie K4 na CT 103 (właściciel, po scaleniu)
+
+Kolejność: (1) agent wdraża timer PR-ów, `ssh pve-op deploy claude-usage` (bez tego stary timer
+dalej startuje recenzje klas A i B obok merge-guard); (2) właściciel przesuwa `main-ro` na
+`origin/main`: `merge-guard` i panel same się restartują po zmianie plików. K4 nie zmienia
+jednostki, ale restart nie może zabić uruchomionych w tle recenzji: jednostka musi mieć
+`KillMode=process` z K3. Jeśli pierwsza komenda nie wypisze `KillMode=process`, najpierw zrób
+instalację jednostki z [włączenia K3](#włączenie-na-ct-103-właściciel-po-scaleniu); (3) obie kopie
+przełącznika (timer czyta `/home/claude/homelab`, merge-guard `main-ro`) muszą znać K4, czyli
+dwa razy `ALLOWED = CLASSES`; dopiero wtedy (4) właściciel ustawia przełącznik. Powłoka roota na `pve`:
+
+```bash
+pct exec 103 -- systemctl show merge-guard.service -p KillMode
+pct exec 103 -- su - claude -c 'git -C /home/claude/homelab/.claude/worktrees/main-ro fetch -q origin main && git -C /home/claude/homelab/.claude/worktrees/main-ro checkout -q --detach origin/main'
+pct exec 103 -- journalctl -u merge-guard.service -n 5 --no-pager
+pct exec 103 -- grep -H "^ALLOWED" /home/claude/homelab/scripts/agent/merge_guard/tryb.py /home/claude/homelab/.claude/worktrees/main-ro/scripts/agent/merge_guard/tryb.py
+pct exec 103 -- sh -c 'grep -q "^MERGE_GUARD_LIVE_CLASSES=" /etc/default/merge-guard 2>/dev/null && sed -i "s/^MERGE_GUARD_LIVE_CLASSES=.*/MERGE_GUARD_LIVE_CLASSES=A,B,C/" /etc/default/merge-guard || echo MERGE_GUARD_LIVE_CLASSES=A,B,C >> /etc/default/merge-guard'
+pct exec 103 -- cat /etc/default/merge-guard
+```
+
+Sprawdzenie (po najwyżej 5 min):
+
+```bash
+pct exec 103 -- journalctl -u merge-guard.service -n 30 --no-pager | grep -E "Klasy A, B, C: LIVE|live"
+curl -s http://192.168.51.15:8090/api/status | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["classes_text"])'
+pct exec 103 -- tail -n 20 /var/lib/merge-guard/decisions.jsonl
+```
+
+Oczekiwane: `Klasy A, B, C: LIVE`; przy otwartym PR-ze klasy B dwie linie startu
+(`recenzja_claude`, `recenzja_codex`) z `"executed": true`.
+
+### Wycofanie K4
+
+Wróć do samej klasy C (stan K3) albo do pełnego cienia. Bez restartu, od następnego przebiegu;
+timer PR-ów znów sam startuje recenzje klas spoza listy.
+
+```bash
+pct exec 103 -- sed -i "s/^MERGE_GUARD_LIVE_CLASSES=.*/MERGE_GUARD_LIVE_CLASSES=C/" /etc/default/merge-guard
+pct exec 103 -- cat /etc/default/merge-guard
+```
+
+Całkowite wyłączenie: `SHADOW_MODE=all` w tym pliku albo usunięcie linii jak w
+[wycofaniu K3](#wycofanie-k3). Rozpoczęte recenzje kończą się same (`pr-review --result` albo
+zbieranie w timerze PR-ów); klucze w `executor.json` zostają.
+
+## Scalenie i wdrożenie (K5)
+
+Krok K5 (HOM-824) ma **osobny przełącznik** `MERGE_GUARD_AUTOMERGE` w `/etc/default/merge-guard`
+(domyślnie wyłączony, włącza tylko `1`, czytany w każdym przebiegu, bez restartu). Działa tylko dla
+klas A i B, które są też w `MERGE_GUARD_LIVE_CLASSES`. Wyłączenie K5 nie cofa K4, a bezpiecznik
+`SHADOW_MODE=all` wyłącza oba.
+
+| Klasa | Z `MERGE_GUARD_AUTOMERGE=1` |
+|---|---|
+| A | po komplecie zielonych bram status `success`, w następnym przebiegu `scripts/agent/automerge <PR>` (te same bramy, squash przypięty do SHA), wpis w checkliście |
+| B | jak A, potem wdrożenie: robi je `homelab-renowacja` (`wdroz.py`, smoke, przy ❌ od razu `app-rollback`/`deploy-rollback` i zadanie „Dla właściciela” w Linearze); merge-guard zapisuje wynik w dzienniku i w checkliście |
+| C | nigdy automatycznie: `action_required` i „Dla właściciela”, jak w K3 |
+| Renovate | bez zmian (`success` „nie dotyczy”, scala Renovate) |
+
+* **Kolejność:** najpierw status `success`, scalenie dopiero w następnym przebiegu (do 5 min).
+  Klucz `mg:<pr>:<sha>:automerge` trafia do `/var/lib/merge-guard/executor.json` przed
+  wywołaniem `automerge`. Scalenie liczy się dopiero, gdy GitHub pokazuje PR jako scalony.
+* **Nieudane scalenie** (konflikt z `main`, gałąź za `main`, wyłącznik `automerge-disabled`,
+  chwilowy błąd API, przekroczony czas) to `nieznane`, nigdy `FAIL`: runda recenzji się nie pali.
+  Jedna powtórka w następnym przebiegu, potem „Dla właściciela” z powodem. Nowy commit na
+  gałęzi (np. scalenie `main` przez timer PR-ów) zaczyna bramy od nowa.
+* **Wdrożenie klasy B:** merge-guard nie uruchamia drugiego wdrożenia ani drugiego wycofania.
+  `homelab-renowacja` (co 30 min, :20/:50, poza oknem backupu 01:30–05:00) wdraża każde
+  scalenie. merge-guard czyta jego komentarze pod PR-em i zapisuje klucze
+  `mg:<pr>:<merge_sha>:deploy`, `…:smoke` (PASS, FAIL, `niewdrozone`, `reczne`, `nieznane`) i po
+  porażce `…:rollback` (`ok`, `failed`, `brak`). Brak wyniku po 8 h to `nieznane`. Zmiana bez
+  katalogu wdrożenia (np. tylko `scripts/agent/`) dostaje „nie dotyczy”.
+* **Limit Claude** nie wstrzymuje scalenia ani śledzenia wdrożenia (pauza dotyczy tylko
+  `recenzja_claude` i `ewaluacja`).
+* **Stary system:** `automerge` uruchomiony przez sesję w CT 103 odmawia PR-ów klas, które scala
+  merge-guard (kod 4); `pr-powiadomienia` nie wysyła dla nich powiadomienia „PR gotowy”. W CT 104
+  pliku `/etc/default/merge-guard` nie ma, dlatego checklista PR-a, który scala merge-guard, ma
+  ukrytą linię `<!-- merge-guard:k5 -->`; `automerge` na każdym hoście odmawia, gdy ją widzi.
+  Linia znika w następnym przebiegu po wyłączeniu K5. Gdy usługa stoi, linia zostaje: scala
+  właściciel albo po wyłączeniu K5 i jednym przebiegu usługi sesja.
+* **Panel:** `/api/status` ma `automerge` (`on`, `classes`) i `deploys` (ostatnie scalenia
+  merge-guard ze stanem wdrożenia); strona pokazuje sekcję „Scalenia i wdrożenia (K5)”.
+
+### Włączenie K5 na CT 103 (po scaleniu tego PR-a)
+
+Kolejność: (1) agent wdraża timer PR-ów, `ssh pve-op deploy claude-usage` (bez tego stary timer
+wysyła „PR gotowy” dla PR-ów, które scala merge-guard); (2) właściciel przesuwa `main-ro` na
+`origin/main` (merge-guard i panel same się restartują po zmianie kodu); (3) właściciel ustawia
+przełącznik. Powłoka roota na `pve`:
+
+```bash
+pct exec 103 -- su - claude -c 'git -C /home/claude/homelab/.claude/worktrees/main-ro fetch -q origin main && git -C /home/claude/homelab/.claude/worktrees/main-ro checkout -q --detach origin/main'
+pct exec 103 -- grep -c MERGE_GUARD_AUTOMERGE /home/claude/homelab/scripts/agent/merge_guard/tryb.py /home/claude/homelab/.claude/worktrees/main-ro/scripts/agent/merge_guard/tryb.py
+pct exec 103 -- sh -c 'grep -q "^MERGE_GUARD_AUTOMERGE=" /etc/default/merge-guard && sed -i "s/^MERGE_GUARD_AUTOMERGE=.*/MERGE_GUARD_AUTOMERGE=1/" /etc/default/merge-guard || echo MERGE_GUARD_AUTOMERGE=1 >> /etc/default/merge-guard'
+pct exec 103 -- cat /etc/default/merge-guard
+```
+
+Sprawdzenie (po najwyżej 5 min): w logu linia `automerge K5: A, B`, w panelu
+„MERGE_GUARD_AUTOMERGE=1”:
+
+```bash
+pct exec 103 -- journalctl -u merge-guard.service -n 30 --no-pager | grep "automerge K5"
+curl -s http://192.168.51.15:8090/api/status | python3 -c 'import json,sys; print(json.load(sys.stdin)["automerge"])'
+pct exec 103 -- sh -c 'grep "\"executed\": true" /var/lib/merge-guard/decisions.jsonl | grep -E "AUTOMERGE|DEPLOY|SMOKE|ROLLBACK" | tail -n 5'
+```
+
+### Natychmiastowe wycofanie K5
+
+Ustaw `MERGE_GUARD_AUTOMERGE=0` (albo usuń linię). Następny przebieg (do 5 min) już nic nie
+scala, a `automerge` sesji i powiadomienia timera wracają od razu. K4 zostaje. Otwarte wpisy
+wdrożeń są dalej czytane i opisywane w checkliście (to tylko odczyt).
+
+```bash
+pct exec 103 -- sed -i "s/^MERGE_GUARD_AUTOMERGE=.*/MERGE_GUARD_AUTOMERGE=0/" /etc/default/merge-guard
+pct exec 103 -- grep MERGE_GUARD_AUTOMERGE /etc/default/merge-guard
+```
+
+Pełny bezpiecznik (wszystko w cieniu): `SHADOW_MODE=all` w tym samym pliku.
+
 ## Pauza LIMIT
 
 * **Co stoi:** po wyczerpaniu limitu Claude nie startują i nie są powtarzane tylko
@@ -255,8 +412,8 @@ i kodem 0. Kod 1: któraś etykieta została, 3: nie dało się odczytać listy.
 
 ## Czego tryb cienia jeszcze nie widzi
 
-* **Ewaluacja i wdrożenie:** brak odczytu ich stanu. Linie dziennika mają dopisek
-  `source not read yet`, a PR z ewaluacją będzie w cieniu stał na `START ewaluacja`.
+* **Wdrożenie:** brak odczytu jego stanu; linie dziennika mają dopisek `source not read yet`.
+  Ewaluację czyta od K4 (HOM-821) po PASS wymaganych recenzji, także w cieniu.
 * **PR-y scalone:** lista obejmuje tylko otwarte, więc decyzji `DEPLOY` w cieniu nie ma
   (pokrywają je testy).
 * **Historia prób:** `CI` i `run_checks` dają jeden wynik na SHA, a `pr-review` nie ustawia

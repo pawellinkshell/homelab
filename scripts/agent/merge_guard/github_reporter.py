@@ -37,6 +37,9 @@ from .model import Action, Stage
 from .sources import CHECKLIST_MARKER
 
 NAME = "merge-guard"
+# K5 (HOM-824): in the checklist of a head merge-guard merges itself. scripts/agent/automerge reads it
+# on any host (CT 104 has no /etc/default/merge-guard) and steps back; gone once the switch is off.
+K5_MARKER = "<!-- merge-guard:k5 -->"
 DEFAULT_KIND = "status"  # owner decision (HOM-818): no GitHub App; a required status works the same
 MAX_FAILS = 3
 REPO = "repos/{owner}/{repo}/"
@@ -167,7 +170,8 @@ def outcome(facts, decision, row):
         status, conclusion = "completed", "action_required"
         title = "Czeka na właściciela: " + ACTION_PL[action.value]
     elif action in (Action.MERGE, Action.DEPLOY) or (
-            action == Action.WAIT and decision.stages == (Stage.MERGE,)):
+            action in (Action.WAIT, Action.RETRY) and decision.stages == (Stage.MERGE,)):
+        # K5: a merge retry keeps `success` (the gates passed; the merge call failed, HOM-824)
         status, conclusion, title = "completed", "success", "Wszystkie bramy zaliczone"
     else:
         status, conclusion, title = "in_progress", None, "W toku: " + _next(row)
@@ -182,8 +186,25 @@ def outcome(facts, decision, row):
 OWNER_ACTIONS = ("ESCALATE", "WAIT_OWNER", "ASK_OWNER_MERGE")
 FOOTER_SHADOW = ("<sub>Etap „Recenzja Codex” dotyczy tylko klasy B. Stary system (`pr-review`, "
                  "`automerge`) nadal decyduje o scaleniu.</sub>")
-FOOTER_LIVE = ("<sub>Tryb LIVE (K3): merge-guard sam uruchamia testy, recenzję Claude'a i ewaluację "
-               "tego PR-a. Klasa C: scala tylko właściciel, nigdy automerge.</sub>")
+FOOTER_LIVE = ("<sub>Tryb LIVE (K4): merge-guard sam uruchamia testy, recenzję Claude'a%s i "
+               "ewaluację tego PR-a (ewaluacja zawsze po recenzjach). %s</sub>")
+FOOTER_LIVE_MERGE = {
+    "C": "Klasa C: scala tylko właściciel, nigdy automerge.",
+    None: "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a scala dotychczasowy "
+          "`automerge` (merge-guard scala od kroku K5).",
+    "K5": "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a w następnym cyklu "
+          "merge-guard sam scala PR przez `automerge` (K5)%s.",
+}
+
+
+def footer_live(klasa, k5=False):
+    """The live footer of one class: who reviews and who merges (K5: merge-guard, HOM-824)."""
+    if k5 and klasa in ("A", "B"):
+        merge = FOOTER_LIVE_MERGE["K5"] % (
+            "; wdrożenie, smoke i rollback wykonuje `homelab-renowacja`" if klasa == "B" else "")
+    else:
+        merge = FOOTER_LIVE_MERGE.get(klasa if klasa == "C" else None)
+    return FOOTER_LIVE % (", recenzję Codex" if klasa == "B" else "", merge)
 
 
 def owner_line(row):
@@ -203,8 +224,8 @@ def checklist_body(row, plan, out):
     table = "\n".join("| %s | %s |" % kv for kv in stage_rows(row))
     owner = owner_line(row)
     live = row.get("mode") == "LIVE"
-    return "\n".join([
-        CHECKLIST_MARKER,
+    return "\n".join(
+        [CHECKLIST_MARKER] + ([K5_MARKER] if live and row.get("k5") else []) + [
         "**merge-guard** · klasa **%s** · `%s` · rundy **%s** · konto Claude: **%s** · tryb **%s**"
         % (row.get("klasa") or "?", (row.get("sha") or "")[:7], _rounds(row), plan,
            "LIVE" if live else "SHADOW"),
@@ -213,7 +234,7 @@ def checklist_body(row, plan, out):
         "**Check `merge-guard`:** %s" % out.title,
         "**Następna akcja:** %s" % _next(row)]
         + (["**Dla właściciela:** %s" % owner] if owner else [])
-        + ["", FOOTER_LIVE if live else FOOTER_SHADOW, ""])
+        + ["", footer_live(row.get("klasa"), row.get("k5")) if live else FOOTER_SHADOW, ""])
 
 
 # ---------- the reporter ----------
@@ -323,6 +344,24 @@ class Reporter:
             body["target_url"] = facts.url
         made = self.writer.call("POST", "statuses/%s" % facts.sha, body)
         return {"id": made.get("id"), "how": "status"}
+
+    # -- K5: the checklist of a merged PR (the executor's deploy follow-up, HOM-824)
+    def comment_id(self, pr):
+        """The id of the PR's checklist comment this reporter wrote, 0 when none."""
+        return int((self.state["comments"].get(str(pr)) or {}).get("id") or 0)
+
+    def note(self, pr, comment_id, body):
+        """Write `body` into the checklist comment (PATCH; POST when it is gone or unknown).
+        Returns the comment id. Raises WriteError."""
+        if comment_id:
+            try:
+                self.writer.call("PATCH", "issues/comments/%d" % comment_id, {"body": body})
+                return comment_id
+            except WriteError as e:
+                if e.code != 404:
+                    raise
+        made = self.writer.call("POST", "issues/%d/comments" % pr, {"body": body})
+        return int(made.get("id") or 0)
 
     # -- the comment
     def _comment(self, facts, body):

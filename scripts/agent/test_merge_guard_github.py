@@ -433,7 +433,8 @@ class Loop(unittest.TestCase):
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = cli.main(["--once"], env={**self.env, **(extra or {})}, run=runner)
+            code = cli.main(["--once"], env={**self.env, **(extra or {})}, run=runner,
+                            eval_reader=None)
         return code, writes
 
     def test_no_flag_no_write(self):

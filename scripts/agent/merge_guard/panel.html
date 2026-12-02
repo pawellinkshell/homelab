@@ -190,6 +190,12 @@
     <details id="skipped" hidden><summary></summary><ul></ul></details>
   </section>
 
+  <section class="log" aria-labelledby="deploys-title">
+    <div class="line"><h2 id="deploys-title">Scalenia i wdrożenia (K5)</h2>
+      <span class="muted end" id="automerge"></span></div>
+    <ul id="deploys"></ul>
+  </section>
+
   <section class="log" aria-labelledby="log-title">
     <div class="line"><h2 id="log-title">Ostatnie decyzje</h2>
       <div class="filters" id="filters" role="group" aria-label="Filtr po stanie">
@@ -418,6 +424,22 @@ function decisions() {
   $("log").replaceChildren(...rows);
 }
 
+function deploys() {
+  const am = data.automerge || {};
+  const list = data.deploys || [];
+  if (!changed("deploys", [am, list])) return;
+  $("automerge").textContent = am.on
+    ? "MERGE_GUARD_AUTOMERGE=1: merge-guard scala klasy " + ((am.classes || []).join(", ") || "(żadnej klasy LIVE A/B)")
+    : "MERGE_GUARD_AUTOMERGE=0: scala dotychczasowy automerge";
+  const rows = list.map(d => el("li", "",
+    el("span", "ref", "#" + d.pr),
+    el("span", "", "klasa " + (d.klasa || "?") + " · " + String(d.merge_sha || "").slice(0, 7)),
+    el("span", "", d.status_text || d.status || ""),
+    el("span", "why", plain(d.detail || ""))));
+  if (!rows.length) rows.push(el("li", "empty", "Jeszcze nic nie scalono przez merge-guard."));
+  $("deploys").replaceChildren(...rows);
+}
+
 function render() {
   skew = Date.now() - new Date(data.generated_at);
   if (!Number.isFinite(skew)) skew = 0;
@@ -426,11 +448,14 @@ function render() {
   $("mode-code").textContent = live ? "LIVE" : "SHADOW_MODE";
   const perClass = data.classes_text ? data.classes_text + ". " : "";
   $("mode-text").textContent = perClass + (live
-    ? "merge-guard wykonuje decyzje klas LIVE (klasa C: scala tylko właściciel); pozostałe tylko zapisuje."
+    ? ((data.automerge || {}).on
+      ? "merge-guard wykonuje decyzje klas LIVE i sam scala klasy A i B (K5); klasę C scala właściciel. Klasy SHADOW tylko zapisuje."
+      : "merge-guard wykonuje decyzje klas LIVE (testy, recenzje, ewaluacja); scala dotychczasowy automerge (A, B) albo właściciel (C). Klasy SHADOW tylko zapisuje.")
     : "merge-guard tylko zapisuje decyzje. Niczego nie scala ani nie zmienia.");
   $("refreshed").textContent = "Odświeżono " + new Date(data.generated_at).toLocaleTimeString("pl-PL");
   account(data.claude);
   board(data);
+  deploys();
   decisions();
 }
 

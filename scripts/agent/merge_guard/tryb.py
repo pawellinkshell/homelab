@@ -1,23 +1,31 @@
-"""Which merge classes merge-guard runs live (HOM-819, step K3). Standard library only.
+"""Which merge classes merge-guard runs live (HOM-819 K3, HOM-821 K4) and merges (HOM-824 K5).
+Standard library only.
 
 No relative imports: deploy/claude-usage/pr-powiadomienia loads this file by path, so the old PR
 timer and merge-guard read the same switch the same way.
 
-- `MERGE_GUARD_LIVE_CLASSES` (comma list, e.g. `C`): the classes merge-guard carries out itself.
-  Empty or unset: every class in shadow mode, as before K3. Only the classes in `ALLOWED` count
-  (K3: `C`; A and B have no merge or deploy executor yet), others are ignored and named in `notes`.
+- `MERGE_GUARD_LIVE_CLASSES` (comma list, e.g. `A,B,C`): the classes merge-guard carries out itself
+  (checks, reviews, eval; K4 does not merge: A and B are merged by automerge after merge-guard's
+  `success`, C by the owner). Empty or unset: every class in shadow mode, as before K3. Only the
+  classes in `ALLOWED` count, anything else is ignored and named in `notes`.
+- `MERGE_GUARD_AUTOMERGE=1` (K5, HOM-824; default 0): merge-guard merges the live classes A and B
+  itself (through scripts/agent/automerge) and follows the class B deploy of homelab-renowacja.
+  Its own switch: turning it off gives the merge back to automerge (sessions) and keeps K4.
+  Class C is never merged here, whatever the switch says (`owns_merge`).
 - `SHADOW_MODE=all` is the fuse: every class in shadow mode, whatever the list says. `SHADOW_MODE=0`
   stays refused by the dispatcher (there is no "everything live").
 - Read again on every call. The environment file wins over the process environment as a whole:
-  once the file exists, a key missing from it is empty, so removing `C` from the file ends the live
-  mode at the next tick without a restart (the process still holds the value it started with).
+  once the file exists, a key missing from it is empty, so removing a class from the file ends the live
+  mode of that class at the next tick without a restart (the process still holds the value it started with).
 """
 ENV_FILE = "/etc/default/merge-guard"
 LIVE_KEY = "MERGE_GUARD_LIVE_CLASSES"
 SHADOW_KEY = "SHADOW_MODE"
+AUTOMERGE_KEY = "MERGE_GUARD_AUTOMERGE"  # K5 (HOM-824)
+MERGING = ("A", "B")                     # the classes K5 may merge; never C
 FUSE = "all"
 CLASSES = ("A", "B", "C")
-ALLOWED = ("C",)
+ALLOWED = CLASSES  # K4 (HOM-821): every class may be live
 
 
 def read_env_file(path):
@@ -38,10 +46,11 @@ def read_env_file(path):
 
 
 def settings(env, path=ENV_FILE):
-    """{LIVE_KEY, SHADOW_KEY} as merge-guard sees them now: the file if it exists, else `env`."""
+    """{LIVE_KEY, SHADOW_KEY, AUTOMERGE_KEY} as merge-guard sees them now: the file if it exists,
+    else `env`."""
     data = read_env_file(path) if path else None
     source = data if data is not None else env
-    return {key: str(source.get(key) or "").strip() for key in (LIVE_KEY, SHADOW_KEY)}
+    return {key: str(source.get(key) or "").strip() for key in (LIVE_KEY, SHADOW_KEY, AUTOMERGE_KEY)}
 
 
 def live_classes(env, path=ENV_FILE):
@@ -55,12 +64,30 @@ def live_classes(env, path=ENV_FILE):
     for klasa in wanted:
         if klasa in ALLOWED:
             live.add(klasa)
-        elif klasa in CLASSES:
-            notes.append("klasa %s: w K3 nie ma wykonawcy (tylko %s), zostaje w cieniu"
-                         % (klasa, ", ".join(ALLOWED)))
         else:
             notes.append("nieznana klasa %r pominięta" % klasa[:10])
     return frozenset(live), notes
+
+
+def automerge_on(env, path=ENV_FILE):
+    """K5: only an explicit MERGE_GUARD_AUTOMERGE=1 (file first, as the live list) and no fuse."""
+    found = settings(env, path)
+    if FUSE in (found[SHADOW_KEY].lower(), str(env.get(SHADOW_KEY) or "").strip().lower()):
+        return False
+    return found[AUTOMERGE_KEY] == "1"
+
+
+def merging_classes(env, path=ENV_FILE):
+    """K5: the classes merge-guard merges now: live, A or B, and the switch on. Fails closed."""
+    if not automerge_on(env, path):
+        return frozenset()
+    live, _ = live_classes(env, path)
+    return frozenset(k for k in live if k in MERGING)
+
+
+def owns_merge(klasa, env, path=ENV_FILE):
+    """True when merge-guard merges a PR of `klasa` now (automerge and the PR timer then step back)."""
+    return klasa in merging_classes(env, path)
 
 
 def class_modes(live):
@@ -84,5 +111,6 @@ def env_file_path(env):
     return env.get("MERGE_GUARD_UI_ENV_FILE") or ENV_FILE
 
 
-__all__ = ["ENV_FILE", "LIVE_KEY", "SHADOW_KEY", "FUSE", "ALLOWED", "live_classes", "class_modes",
-           "describe", "settings", "env_file_path"]
+__all__ = ["ENV_FILE", "LIVE_KEY", "SHADOW_KEY", "AUTOMERGE_KEY", "FUSE", "ALLOWED", "MERGING",
+           "live_classes", "class_modes", "describe", "settings", "env_file_path", "automerge_on",
+           "merging_classes", "owns_merge"]

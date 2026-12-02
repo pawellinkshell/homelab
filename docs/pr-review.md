@@ -202,6 +202,8 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 
 Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-head-commit`). Gdy ktoś wypchnie coś po sprawdzeniu, GitHub odrzuci merge.
 
+Od kroku K5 `merge-guard` ([HOM-824](https://linear.app/pawel-linkshell-homelab/issue/HOM-824)): gdy w `/etc/default/merge-guard` (CT 103) jest `MERGE_GUARD_AUTOMERGE=1`, a klasa A albo B jest w `MERGE_GUARD_LIVE_CLASSES`, takie PR-y scala sam `merge-guard` (przez ten sam `automerge`), a wdrożenie klasy B śledzi po przebiegu `homelab-renowacja`. `automerge` wywołany przez sesję odmawia wtedy tych klas (kod 4, powód w wyjściu), `--check` działa dalej. Opis i wycofanie: [README merge-guard](https://github.com/pawellinkshell/homelab/blob/main/deploy/merge-guard/README.md).
+
 Repo jest prywatne, a GitHub Free nie ma dla niego ochrony gałęzi. Strażnikiem jest więc skrypt i zasada w `CLAUDE.md`, nie GitHub.
 
 ## Etykiety PR (HOM-462)
