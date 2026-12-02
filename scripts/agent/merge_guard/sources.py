@@ -48,7 +48,7 @@ MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review(-b)? run=\S+ sha=([0-9a-f]{4
 # The CI workflow, read through the Actions API: the agent token cannot read check runs.
 CI_WORKFLOW = ".github/workflows/pr-checks.yml"
 CI_GREEN = ("success", "skipped", "neutral")
-UNFINISHED = "cancelled"  # a step that did not finish: no result (HOM-829)
+UNFINISHED = "cancelled"  # a step stopped before its end: not red, but it must be repeated (HOM-829)
 # The checkout step of pr-checks.yml: skipped only on `edited` (`github.event.action != 'edited'`),
 # so a run that ran it with `success` is a full run (HOM-829; a test checks the workflow file).
 CHECKOUT_STEP = "Pobierz repozytorium"
@@ -161,7 +161,9 @@ def ci_facts(sha, workflow_runs, steps=None):
 
 def step_rows(jobs):
     """{(job, step): conclusion} of a job list, or None when it is not a list of jobs with named
-    steps that each carry a conclusion."""
+    steps that each carry a conclusion. A step `cancelled` that never started (no `started_at`: the
+    run stopped before it) did not run, so it reads as `skipped`; one cancelled after it started
+    stays `cancelled` (#839 round 1 B3)."""
     if not isinstance(jobs, list):
         return None
     out = {}
@@ -173,21 +175,28 @@ def step_rows(jobs):
             if not isinstance(x, dict) or not x.get("name") \
                     or not isinstance(x.get("conclusion"), str) or not x["conclusion"]:
                 return None
-            out[(job["name"], x["name"])] = x["conclusion"]
+            conclusion = x["conclusion"]
+            if conclusion == UNFINISHED and not x.get("started_at"):
+                conclusion = "skipped"
+            out[(job["name"], x["name"])] = conclusion
     return out
 
 
 def superseded(done, steps):
     """(State, detail) when the newest finished run (by id) repeated everything the older runs of
     the head ran, else None (the FAIL stands). HOM-829, narrowed after the second review:
-    - the newest run (highest id; a re-run attempt that makes an older id newer in time keeps the
-      FAIL) ended `success` and its steps are all known;
+    - runs are ordered by id, i.e. by creation, whatever order they finished in (an older `edited`
+      run may end after a newer full run: separate concurrency groups); a re-run attempt
+      (`run_attempt` > 1, or unknown) breaks that order, so it keeps the FAIL;
+    - the newest run ended `success` and its steps are all known;
     - the newest run is a full run: its checkout step (CHECKOUT_STEP, which pr-checks.yml skips
       only on `edited`) ran with `success`, else FAIL. An `edited` run never supersedes anything,
       however many runs before it were cancelled or edited (second review round 5);
     - every older failed run shows at least one red step (a failure outside the steps stays);
-    - a step `cancelled` or `skipped` in an older run did not run: no result (a run stopped by
-      concurrency, or an `edited` run, adds nothing); every other step of an older run ran;
+    - a step `skipped` in an older run, or `cancelled` before it started, did not run (an `edited`
+      run adds nothing past the PR description); every other step of an older run ran, also one
+      `cancelled` after it started: it is not red, but its check did not end, so the newest run
+      must repeat it like the rest;
     - every step that ran in an older run, green or red, ran again in the newest run with
       `success`, else FAIL. So the newest run is a full rerun: an `edited` run (pr-checks.yml
       skips every step after the PR description on `edited`) never clears anything, also no
@@ -198,7 +207,8 @@ def superseded(done, steps):
     newest = ordered[-1]
     if newest.get("conclusion") != "success":
         return None
-    if any(epoch(r.get("updated_at")) > epoch(newest.get("updated_at")) for r in ordered[:-1]):
+    if any(not str(r.get("run_attempt") or "").isdigit() or int(r["run_attempt"]) != 1
+           for r in done):
         return None
     try:
         latest = step_rows(steps(int(newest["id"])))
@@ -217,7 +227,7 @@ def superseded(done, steps):
             if r.get("conclusion") == "failure" and not bad:
                 return None
             red |= bad
-            ran |= {k for k, c in rows.items() if c not in ("skipped", UNFINISHED)}
+            ran |= {k for k, c in rows.items() if c != "skipped"}
     except Exception:  # noqa: BLE001 - unread jobs: the FAIL stands (fail closed)
         return None
     if not red:
@@ -439,7 +449,7 @@ class Source:
                                 ".[] | {filename, status, previous_filename} | tojson")
         ci, ci_runs = ci_facts(sha, self.github.get(
             "actions/runs?head_sha=%s&per_page=100" % sha,
-            ".workflow_runs[] | {id, status, conclusion, path, updated_at} | tojson"),
+            ".workflow_runs[] | {id, run_attempt, status, conclusion, path, updated_at} | tojson"),
             steps=self.run_steps)
         reviews, reviewing = review_facts(sha, self.github.get(
             "commits/%s/statuses?per_page=100" % sha,
@@ -462,7 +472,8 @@ class Source:
     def run_steps(self, run_id):
         """The jobs of one workflow run with their steps (GET), for ci_facts (HOM-829)."""
         return self.github.get("actions/runs/%d/jobs?per_page=100" % run_id,
-                               ".jobs[] | {name, steps: [.steps[]? | {name, conclusion}]} | tojson")
+                               ".jobs[] | {name, steps: [.steps[]? | {name, conclusion, started_at}]}"
+                               " | tojson")
 
     def dependencies(self, number, body):
         """What every PR named by a `Depends-On:` line is. A dependency that cannot be read holds

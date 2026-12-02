@@ -426,9 +426,9 @@ class Mappings(Sandbox):
         self.assertEqual(r.state, State.UNKNOWN)
 
 
-def run(run_id, conclusion, at=100):
-    """A finished CI run of the head with its id (HOM-829)."""
-    return {"id": run_id, "status": "completed", "conclusion": conclusion,
+def run(run_id, conclusion, at=100, attempt=1):
+    """A finished CI run of the head with its id and attempt (HOM-829)."""
+    return {"id": run_id, "run_attempt": attempt, "status": "completed", "conclusion": conclusion,
             "path": sources.CI_WORKFLOW, "updated_at": iso(at)}
 
 
@@ -453,7 +453,14 @@ class CiStepByStep(Sandbox):
     EDITED_RUNS = ("Set up job", "Opis PR (Closes HOM-xx, bez WIP)", "Complete job")
 
     def real(self, steps):
-        return [{"name": 'Sprawdzenia PR', "steps": [{"name": n, "conclusion": c} for n, c in steps]}]
+        """Steps (name, conclusion); `cancelled!` = cancelled after it started (has `started_at`),
+        plain `cancelled` = never started, as the jobs API shows a stopped run."""
+        def row(n, c):
+            if c == "cancelled!":
+                return {"name": n, "conclusion": "cancelled", "started_at": "2026-12-02T10:00:00Z"}
+            return {"name": n, "conclusion": c, "started_at": None if c in ("skipped", "cancelled")
+                    else "2026-12-02T10:00:00Z"}
+        return [{"name": 'Sprawdzenia PR', "steps": [row(n, c) for n, c in steps]}]
 
     def edited(self):
         return [(n, c if n in self.EDITED_RUNS else "skipped") for n, c in self.REAL_GREEN]
@@ -541,11 +548,46 @@ class CiStepByStep(Sandbox):
         jobs[2] = self.real(self.REAL_GREEN)               # a full rerun: PASS
         self.assertEqual(self.state(runs, jobs), State.PASS)
 
-    def test_a_re_run_attempt_newer_in_time_keeps_the_fail(self):
-        """A re-run attempt keeps its run id: an older id finished later than the newest id."""
+    def test_a_re_run_attempt_keeps_the_fail(self):
+        """A re-run attempt keeps its run id, so the id no longer says which run is the newest:
+        any run with `run_attempt` other than 1 (or none) keeps the FAIL."""
         jobs = {1: self.real(self.REAL_RED), 2: self.real(self.REAL_GREEN)}
-        self.assertEqual(self.state([run(1, "failure", 300), run(2, "success", 200)], jobs), State.FAIL)
+        for attempt in (2, 3, None, "x", 0):
+            for which in (0, 1):
+                runs = [run(1, "failure", 100), run(2, "success", 200)]
+                runs[which]["run_attempt"] = attempt
+                self.assertEqual(self.state(runs, jobs), State.FAIL, (attempt, which))
         self.assertEqual(self.state([run(1, "failure", 100), run(2, "success", 200)], jobs), State.PASS)
+
+    def test_b5_an_older_run_finishing_later_does_not_block(self):
+        """#839 round 1 B5: an older `edited` run (red form step) ends after the newer full green
+        run (separate concurrency groups): the order is by creation (id), so PASS and no round."""
+        edited_red = [(n, "failure" if n.startswith("Forma PR") else c) for n, c in self.REAL_RED]
+        jobs = {1: self.real(edited_red), 2: self.real(self.REAL_GREEN)}
+        self.assertEqual(self.state([run(1, "failure", 300), run(2, "success", 200)], jobs), State.PASS)
+        jobs = {1: self.real(self.REAL_RED), 2: self.real(self.edited())}
+        self.assertEqual(self.state([run(1, "failure", 300), run(2, "success", 200)], jobs), State.FAIL)
+
+    def test_b3_a_cancelled_step_must_be_repeated(self):
+        """#839 round 1 B3: a step cancelled after it started is not green: the newest run must
+        repeat it with `success` like every other step that ran (automerge does not accept it)."""
+        docs = "Dokumentacja (mkdocs build --strict)"
+        older = [(n, "cancelled!" if n == docs else c) for n, c in self.REAL_RED]
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        jobs = {1: self.real(older), 2: self.real(self.REAL_GREEN)}       # docs skipped in the rerun
+        state, detail = self.ci(runs, jobs)
+        self.assertEqual(state, State.FAIL)
+        self.assertIn("Dokumentacja", detail)
+        jobs[2] = self.real([(n, "success" if n == docs else c) for n, c in self.REAL_GREEN])
+        self.assertEqual(self.state(runs, jobs), State.PASS)
+        # cancelled before it started: it did not run, the rerun may skip it
+        jobs = {1: self.real([(n, "cancelled" if n == docs else c) for n, c in self.REAL_RED]),
+                2: self.real(self.REAL_GREEN)}
+        self.assertEqual(self.state(runs, jobs), State.PASS)
+        rows = sources.step_rows([{"name": "j", "steps": [
+            {"name": "a", "conclusion": "cancelled", "started_at": None},
+            {"name": "b", "conclusion": "cancelled", "started_at": "2026-12-02T10:00:00Z"}]}])
+        self.assertEqual(rows, {("j", "a"): "skipped", ("j", "b"): "cancelled"})
 
     def test_the_newest_run_must_be_green_and_known(self):
         jobs = {1: job(Forma_PR="failure"), 2: job(Forma_PR="success")}
@@ -643,8 +685,10 @@ class CiStepByStep(Sandbox):
         full_red_extra = self.REAL_RED + [("Testy jednostkowe", "failure")]
         edited_green = self.edited()
         edited_red = mark(self.edited(), "Opis PR", "failure")
-        after_checkout = {n for n, _ in self.REAL_GREEN[3:-1]}
-        stopped = [(n, "cancelled" if n in after_checkout else c) for n, c in self.REAL_GREEN]
+        after_checkout = [n for n, _ in self.REAL_GREEN[3:-1]]
+        # timed out while the first step after checkout ran: that one started, the rest never did
+        stopped = [(n, ("cancelled!" if n == after_checkout[0] else "cancelled")
+                    if n in after_checkout else c) for n, c in self.REAL_GREEN]
         never_started = []
         F, P = State.FAIL, State.PASS
         cases = [  # (name, [(conclusion, steps or None = jobs unreadable)], expected)
@@ -666,9 +710,14 @@ class CiStepByStep(Sandbox):
             ("r1: red run jobs unreadable", [("failure", None), ("success", full_green)], F),
             ("newest run red", [("failure", full_red_form), ("failure", full_red_form)], F),
             ("newest run cancelled", [("failure", full_red_form), ("cancelled", stopped)], F),
+            ("#839 B3: started cancelled step not repeated", [("failure", mark(full_red_form, "Dokumentacja", "cancelled!")), ("success", full_green)], F),
+            ("#839 B5: older edited finishes after the full rerun", [("failure", mark(edited_green, "Opis PR", "failure")), ("success", full_green)], P),
+            ("re-run attempt", [("failure", full_red_form), ("success", full_green)], "attempt"),
         ]
         for name, seq, want in cases:
             runs = [run(i + 1, how, 100 + 10 * i) for i, (how, _) in enumerate(seq)]
+            if want == "attempt":   # the full rerun is a second attempt of its run: FAIL
+                runs[-1]["run_attempt"], want = 2, F
             jobs = {i + 1: self.real(steps) if steps else steps
                     for i, (_, steps) in enumerate(seq) if steps is not None}
             jobs = {k: (v if v is not None else []) for k, v in jobs.items()}
