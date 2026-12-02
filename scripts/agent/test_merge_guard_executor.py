@@ -5,6 +5,7 @@ skip of live classes and pr-review's switches. No network, no gh, no process.
 
 python3 scripts/agent/test_merge_guard_executor.py
 """
+import datetime as dt
 import importlib.machinery
 import importlib.util
 import io
@@ -51,6 +52,26 @@ class PR:
                         needs_eval=self.needs_eval)
         return Facts(self.number, self.sha, tuple([intake] + self.results),
                      frozenset((self.sha, s) for s in self.running), url="https://x/pull/%d" % self.number)
+
+
+class CiPR(PR):
+    """HOM-833: a PR whose CI stage is read the way Source.facts reads it (sources.ci_facts over
+    the workflow runs the search returns now, with the read time), not a fixed Result."""
+
+    def __init__(self, number, **kw):
+        super().__init__(number, **kw)
+        self.runs = []  # what `actions/runs?head_sha=` lists now (empty: the search lost the head)
+
+    def facts(self, now):
+        f = super().facts(now)
+        ci, ci_running = sources.ci_facts(self.sha, self.runs, now=now)
+        return Facts(f.pr, f.sha, f.results + tuple(ci),
+                     f.running | ({(self.sha, Stage.CI)} if ci_running else frozenset()), url=f.url)
+
+
+def finished_run(conclusion, at):
+    return {"id": 7, "status": "completed", "conclusion": conclusion, "path": sources.CI_WORKFLOW,
+            "updated_at": dt.datetime.fromtimestamp(at, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 class FakeSource:
@@ -412,6 +433,53 @@ class ClassC(Sandbox):
         self.assertEqual(rows[9]["action"], "RETRY")
         self.assertEqual(sorted(rows[9]["stages"]), ["ci", "run_checks"])
         self.assertEqual(len(self.calls.spawns), 2)
+
+    def lost_ci_escalated(self, n):
+        """HOM-833 (PR #840, 2 Dec 2026): CI finished at T0 + 60, but the runs search returned
+        nothing for an hour; two `nieznane` of `ci` (the watchdog's, newer than the run) took the
+        head to the owner."""
+        pr = CiPR(n)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.add(Stage.CI, State.UNKNOWN, T0 + ex.WATCHDOG)
+        pr.add(Stage.CI, State.UNKNOWN, T0 + 2 * ex.WATCHDOG)
+        src = FakeSource([pr])
+        self.now = T0 + 2 * ex.WATCHDOG
+        rows = self.tick(src)
+        self.assertEqual((rows[n]["action"], rows[n]["stages"]), ("ESCALATE", ["ci"]))
+        self.assertEqual(self.tick(src)[n]["action"], "WAIT_OWNER")
+        return pr, src
+
+    def test_hom833_a1_green_ci_read_after_the_gap_ends_the_escalation(self):
+        """A1: the run is listed again with its old updated_at; the read of now is the newest fact,
+        so `ci` is PASS and the Claude review starts, without a new commit."""
+        pr, src = self.lost_ci_escalated(33)
+        pr.runs = [finished_run("success", T0 + 60)]
+        rows = self.tick(src)
+        self.assertEqual(rows[33]["statuses"]["ci"], "PASS")
+        self.assertEqual((rows[33]["action"], rows[33]["stages"]), ("START", ["recenzja_claude"]))
+        self.assertEqual(len(self.calls.reviews()), 1)
+
+    def test_hom833_a2_red_ci_read_after_the_gap_is_a_fail(self):
+        """A2: the same gap with a red run: FAIL, the PR goes back for a fix (fail closed)."""
+        pr, src = self.lost_ci_escalated(34)
+        pr.runs = [finished_run("failure", T0 + 60)]
+        rows = self.tick(src)
+        self.assertEqual(rows[34]["statuses"]["ci"], "FAIL")
+        self.assertEqual(rows[34]["action"], "RETURN_FOR_FIX")
+
+    def test_hom833_a1_a_late_listed_run_never_wakes_the_watchdog(self):
+        """A run listed only after the START key of `ci`, finished before it, answers that start:
+        30 min later no `nieznane` is stored and the head stays on its review."""
+        pr = CiPR(35)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        src = FakeSource([pr])
+        self.tick(src)                                    # START ci, runs not listed yet
+        pr.runs = [finished_run("success", T0)]           # finished before the key
+        self.assertEqual(self.tick(src)[35]["stages"], ["recenzja_claude"])
+        rows = self.tick(src, advance=ex.WATCHDOG)
+        self.assertEqual(rows[35]["statuses"]["ci"], "PASS")
+        self.assertNotIn("watchdog", [k.get("outcome") for k in self.executor.state["keys"].values()
+                                      if k.get("stage") == "ci"])
 
     def test_a4_watchdog_after_exit_6_with_an_older_limit(self):
         """An old LIMIT on the head must not answer a start that got exit 6."""

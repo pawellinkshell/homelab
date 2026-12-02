@@ -130,7 +130,7 @@ def epoch(iso):
 
 # ---------- pure mappings (tested) ----------
 
-def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None):
+def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, now=None):
     """(results, running) of the CI stage from the workflow runs of a head. Fails closed: a failed
     CI run of the SHA is a FAIL, unless (HOM-829) every run finished and the newest one (by run id)
     is green and ran again, with `success`, every step that ran in an older run (`superseded`).
