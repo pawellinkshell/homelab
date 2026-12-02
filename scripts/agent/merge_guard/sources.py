@@ -138,12 +138,16 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
     the PR whose facts these are and its head branch; `judge` is automerge.ci_reasons, which must
     agree with every PASS, so merge-guard is never looser than automerge. Without them, without
     run ids, or when a read fails or its data is incomplete, the FAIL stands. A newer run that skipped a step an older run
-    ran (the `edited` run of pr-checks.yml checks only the PR description) never clears anything."""
+    ran (the `edited` run of pr-checks.yml checks only the PR description) never clears anything.
+    `now` (HOM-833): the time of this read. CI is read again on every tick, so the result is a fact
+    of now, never older than a `nieznane` stored while the runs search listed nothing (GitHub
+    outage, 2 Dec 2026), nor than the START key the watchdog checks; without it, the run's
+    updated_at."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
     done = [r for r in runs if r.get("status") == "completed"]
-    at = max([epoch(r.get("updated_at")) for r in done] or [0.0])
+    at = max([epoch(r.get("updated_at")) for r in done] + ([now] if now is not None else []) or [0.0])
     conclusions = [r.get("conclusion") for r in done]
     if "failure" in conclusions:
         judged = None
@@ -498,7 +502,8 @@ class Source:
             "actions/runs?head_sha=%s&per_page=100" % sha,
             ".workflow_runs[] | {id, run_attempt, run_started_at, head_branch, status, conclusion, "
             "path, updated_at, pull_requests: [.pull_requests[]?.number]} | tojson"),
-            steps=self.run_steps, pr=number, branch=pr.get("branch"), judge=self.rules.ci_judge())
+            steps=self.run_steps, pr=number, branch=pr.get("branch"), judge=self.rules.ci_judge(),
+            now=now)
         reviews, reviewing = review_facts(sha, self.github.get(
             "commits/%s/statuses?per_page=100" % sha,
             ".[] | {context, state, description, created_at} | tojson"))

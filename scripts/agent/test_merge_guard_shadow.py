@@ -344,6 +344,24 @@ class Mappings(Sandbox):
             results, running = sources.ci_facts(HEAD, runs)
             self.assertEqual((self.states(results), running), ([state], False), runs)
 
+    def test_hom833_ci_is_a_fact_of_the_read(self):
+        """HOM-833: with the read time the CI result is never older than the read; without it the
+        run's updated_at stays (pure callers, HOM-829 tests)."""
+        for runs, state in (([check("success")], State.PASS), ([check("failure")], State.FAIL)):
+            self.assertEqual([r.at for r in sources.ci_facts(HEAD, runs)[0]], [100.0])
+            [r] = sources.ci_facts(HEAD, runs, now=5000.0)[0]
+            self.assertEqual((r.state, r.at), (state, 5000.0))
+        self.assertEqual(sources.ci_facts(HEAD, [check(None, "in_progress")], now=5000.0), ([], True))
+
+    def test_hom833_a3_the_source_dates_only_ci_by_the_read(self):
+        """A3: Source.facts gives CI the read time; reviews keep their own times."""
+        data = github({7: (HEAD, "docs/a.md", [check("success")],
+                           [status("Cezar review", "success", 300, "PASS (przebieg 12345678)")])})
+        source = sources.Source(sources.GitHub("/fake/gh", run=FakeGh(data)), self.etap2, self.usage)
+        facts = source.facts({"number": 7, "sha": HEAD, "branch": "hom-7-x", "user": "someone"}, 9000)
+        at = {r.stage: r.at for r in facts.results if r.stage in (Stage.CI, Stage.REVIEW_CLAUDE)}
+        self.assertEqual(at, {Stage.CI: 9000.0, Stage.REVIEW_CLAUDE: 300.0})
+
     def test_reviews(self):
         results, running = sources.review_facts(HEAD, [
             status("Cezar review", "success", 300), status("Cezar review", "pending", 200, "Recenzja trwa"),
