@@ -305,9 +305,10 @@ class ClassC(Sandbox):
         rows = self.tick(src)
         self.assertEqual(rows[1]["action"], "ASK_OWNER_MERGE")
         facts = engine.decide(pr.facts(self.now), self.now)
-        self.assertEqual(gr.outcome(pr.facts(self.now), facts, rows[1]).conclusion, "action_required")
-        self.assertEqual(self.statuses()[-1]["state"], "pending")   # action_required as a status
-        self.assertIn("Czeka na właściciela", self.statuses()[-1]["description"])
+        # K6 (HOM-832): every gate passed: `success`, so the owner merges with the normal button
+        self.assertEqual(gr.outcome(pr.facts(self.now), facts, rows[1]).conclusion, "success")
+        self.assertEqual(self.statuses()[-1]["state"], "success")
+        self.assertIn("czeka na scalenie przez właściciela", self.statuses()[-1]["description"])
         body = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
         self.assertIn("Dla właściciela:** wszystkie bramy zaliczone", body)
         self.assertIn("tryb **LIVE**", body)

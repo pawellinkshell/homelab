@@ -73,8 +73,9 @@ każdym przebiegu `merge-guard` zapisuje w GitHubie dwie rzeczy i nic poza tym:
 
 * **Jeden status `merge-guard`** (check) na (PR, SHA głowy): `in_progress` (testy, recenzje, pauza limitu
   Claude, brama wejściowa), `success` (wszystkie wymagane bramy zaliczone: gotowy do scalenia),
-  `failure` (`FAIL` albo wyczerpane 5 rund), `action_required` (czeka właściciel: scalenie klasy C,
-  drugie `nieznane` z rzędu). PR Renovate dostaje `success` „nie dotyczy”.
+  `failure` (`FAIL` albo wyczerpane 5 rund), `action_required` (czeka decyzja właściciela: eskalacja,
+  drugie `nieznane` z rzędu). PR klasy C po zaliczeniu wszystkich bram dostaje `success` „czeka na
+  scalenie przez właściciela” (K6, HOM-832). PR Renovate dostaje `success` „nie dotyczy”.
 * **Jeden komentarz-checklista** na PR (ukryty znacznik `<!-- merge-guard:checklist -->`):
   tabela etapów (Wejście, CI, run_checks, Recenzja Claude, Recenzja Codex albo „nie dotyczy”,
   Ewaluacja), klasa, krótki SHA, rundy `X/5`, konto Claude (`Pro`/`Max`) i następna akcja. Jest
@@ -89,7 +90,7 @@ próbach z tą samą treścią cel czeka na zmianę treści.
 `MERGE_GUARD_CHECK_KIND=status` zapisuje status commita o kontekście `merge-guard`. W Branch
 Protection wymagany status blokuje scalenie tak samo jak check-run, a nie potrzeba kluczy
 prywatnych ani rotacji tokenów. Status `pending` odpowiada `in_progress` i `action_required`
-(czeka właściciel), więc wymagany status nie przechodzi, dopóki PR nie dostanie `success`.
+(eskalacja), więc wymagany status nie przechodzi, dopóki PR nie dostanie `success`.
 Wartości `checkrun` i `auto` (check-run, a po odmowie status) są tylko na wypadek tokena GitHub
 App; token osobisty nie utworzy check-runa.
 
@@ -105,18 +106,93 @@ pct exec 103 -- journalctl -u merge-guard.service -n 20 --no-pager
 W logu: `merge-guard: report: N GitHub writes`. Wyłączenie: usuń linię z pliku i zrestartuj usługę.
 Token `gh` potrzebuje zapisu do Issues (komentarze) oraz do Commit statuses.
 
-### Branch Protection: dopiero po uruchomieniu usługi
+### Przełączenie K6: wymagany check `merge-guard` na `main` (HOM-832)
 
-Nie dodawaj `merge-guard` do wymaganych checków `main`, dopóki:
+Od K6 status `merge-guard` jest gotowy do roli jedynego wymaganego checku `main`:
 
-1. `merge-guard.service` działa w CT 103 z `MERGE_GUARD_GITHUB_REPORT=1`,
-2. na kilku PR-ach check `merge-guard` pojawia się i przechodzi w `success` (inaczej wymagany
-   check, którego nikt nie publikuje, zablokuje każdy PR),
-3. wiadomo, że PR ze zmianą `model-prompt` stoi na `in_progress`, bo odczyt ewaluacji i wdrożenia
-   jeszcze nie jest podłączony, a stary system (`pr-review`, `automerge`) dalej decyduje o scaleniu.
+| Klasa | `success`, gdy | Kto scala |
+|---|---|---|
+| A | CI, run_checks, recenzja Claude (+ ewaluacja przy `model-prompt`) | merge-guard (K5) |
+| B | jak A + recenzja Codex | merge-guard (K5), wdrożenie `homelab-renowacja` |
+| C | jak A | właściciel, zwykły przycisk *Squash and merge* (bez obejścia admina) |
+| Renovate | zawsze („nie dotyczy”), gdy choć jedna klasa jest na żywo | Renovate |
 
-Dopiero wtedy: GitHub → Settings → Branches → reguła `main` → „Require status checks to pass” →
-dodaj `merge-guard`. Wycofanie: zdejmij go z listy.
+Eskalacja (drugie `nieznane`, nieudane scalenie A/B) daje `pending`, a `FAIL` i wyczerpane rundy
+dają `failure`. Wymagany check wtedy nie przechodzi.
+
+**Wygaszenie starego startu recenzji.** Linia `MERGE_GUARD_K6=1` w `/etc/default/merge-guard`
+działa tylko wtedy, gdy `MERGE_GUARD_LIVE_CLASSES=A,B,C` i nie ma bezpiecznika. Timer
+`pr-powiadomienia` nie uruchamia wtedy żadnego `pr-review` (ani w przeglądzie, ani po CI), tylko
+zdejmuje szkic (`gh pr ready`). Zbieranie wyników, pętla czerwonego CI, samonaprawa konfliktów i
+powiadomienia działają dalej. Pliki `pr-review` i `automerge` zostają do K7.
+
+**Warunek wstępny (decyzja właściciela):** repo jest prywatne na planie GitHub Free, a ten plan
+nie ma ochrony gałęzi dla repo prywatnych. API odpowiada 403 „Upgrade to GitHub Pro”. Potrzebny
+jest GitHub Pro albo publiczne repo. Decyzja `merge-settings` („no branch protection”) wymaga wtedy
+zmiany przez właściciela.
+
+Kolejność (powłoka roota na `pve`, chyba że napisano inaczej):
+
+1. `ssh pve-op deploy claude-usage` (agent, z CT 104): timer z K6. Potem `main-ro` na
+   `origin/main` (merge-guard restartuje się sam).
+2. Przełącznik:
+
+   ```bash
+   pct exec 103 -- sh -c 'grep -q "^MERGE_GUARD_K6=" /etc/default/merge-guard && sed -i "s/^MERGE_GUARD_K6=.*/MERGE_GUARD_K6=1/" /etc/default/merge-guard || echo MERGE_GUARD_K6=1 >> /etc/default/merge-guard'
+   pct exec 103 -- grep -E "^(MERGE_GUARD_LIVE_CLASSES|MERGE_GUARD_AUTOMERGE|MERGE_GUARD_K6|SHADOW_MODE)=" /etc/default/merge-guard
+   ```
+
+   Oczekiwane: `MERGE_GUARD_LIVE_CLASSES=A,B,C`, `MERGE_GUARD_AUTOMERGE=1`, `MERGE_GUARD_K6=1`,
+   bez `SHADOW_MODE=all`.
+3. Po jednym przebiegu (≤ 5 min) każdy otwarty PR ma status `merge-guard`. Przy włączonym
+   przełączniku w `log.jsonl` timera widać `"merge-guard K6"`.
+4. Ochrona gałęzi. Uruchamia ją właściciel własnym, zalogowanym `gh` z prawem administratora
+   repo (np. `gh auth login` w przeglądarce na swoim komputerze), a nie z powłoki `pve`. Token
+   agenta i token laptopa nie mają *Administration: write*. Plik z treścią:
+
+   ```bash
+   cat > ochrona-main.json <<'EOF'
+   {"required_status_checks": {"strict": false, "checks": [{"context": "merge-guard", "app_id": -1}]},
+    "enforce_admins": true, "required_pull_request_reviews": null, "restrictions": null}
+   EOF
+   gh api --method PUT repos/pawellinkshell/homelab/branches/main/protection --input ochrona-main.json
+   ```
+
+   `app_id: -1` przyjmuje status z dowolnego źródła. Status `merge-guard` pisze token osobisty, a
+   nie GitHub App, więc to jest właściwy wybór.
+
+   **`enforce_admins` to decyzja właściciela.** Token agenta to token osobisty na koncie
+   właściciela, który jest administratorem repo.
+   * `true` (zalecane): check wiąże wszystkich, także `automerge` i sesje agentów. PR klasy C po
+     `success` scala się zwykłym przyciskiem, bez obejścia. Awaryjnie zostaje `DELETE` (niżej).
+     Nic w repo nie pushuje prosto na `main`.
+   * `false`: administrator, czyli także scalenie przez API tokenem agenta, przechodzi mimo
+     braku `success`. Wtedy check wiąże w praktyce tylko Renovate.
+
+   To samo w przeglądarce: https://github.com/pawellinkshell/homelab/settings/branches → *Add
+   classic branch protection rule* → *Branch name pattern* `main` → zaznacz *Require status checks
+   to pass before merging*, wpisz `merge-guard` w polu wyszukiwania checków; *Require branches to
+   be up to date* odznaczone (`automerge` sam odrzuca gałąź za `main`); *Do not allow bypassing
+   the above settings* zaznaczone (= `enforce_admins: true`) → *Create*.
+
+Sprawdzenie (token właściciela):
+
+```bash
+gh api repos/pawellinkshell/homelab/branches/main/protection --jq '[.required_status_checks.checks[].context, .enforce_admins.enabled]'
+```
+
+Oczekiwane: `["merge-guard",true]`.
+
+**Wycofanie** (natychmiast, bez wdrożenia; `main` nie miał wcześniej ochrony):
+
+```bash
+gh api --method DELETE repos/pawellinkshell/homelab/branches/main/protection
+pct exec 103 -- sed -i "s/^MERGE_GUARD_K6=.*/MERGE_GUARD_K6=0/" /etc/default/merge-guard
+```
+
+Od następnego przebiegu timera (≤ 5 min) stary start recenzji wraca. Nie włączaj wymaganego
+checku, gdy któraś klasa jest w cieniu albo `merge-guard.service` stoi: PR bez statusu nie da się
+scalić.
 
 ## Klasa C na żywo (K3)
 
@@ -136,7 +212,7 @@ Co robi `merge-guard` z PR-em klasy C (efektor `scripts/agent/merge_guard/execut
 | `nieznane` | jedna powtórka na (PR, SHA); drugie `nieznane` = status `action_required` i wpis „Dla właściciela” w komentarzu-checkliście |
 | `FAIL` (`RETURN_FOR_FIX`) | status `failure` i checklista „do poprawki”; zużywa 1 z 5 rund; po 5 rundach pytanie do właściciela |
 | `ewaluacja` (tylko ścieżki `model-prompt`) | start dopiero po PASS recenzji Claude, nigdy obok niej |
-| scalenie | status `merge-guard` = `action_required` (dla commit status: `pending`) i „Dla właściciela: PR gotowy do scalenia”; **nigdy automerge** |
+| scalenie | status `merge-guard` = `success` „czeka na scalenie przez właściciela” (od K6, HOM-832; wcześniej `action_required`) i „Dla właściciela: PR gotowy do scalenia”; scala właściciel zwykłym przyciskiem, **nigdy automerge** |
 
 * **Idempotencja:** każda akcja ma klucz `mg:<pr>:<sha>:…` zapisany w
   `/var/lib/merge-guard/executor.json`, **zanim** ruszy proces. Kolejne przebiegi co 5 min ani

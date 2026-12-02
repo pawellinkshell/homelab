@@ -460,6 +460,91 @@ class HostSwitchIsolated(unittest.TestCase):
         self.assertNotEqual(pp.MERGE_GUARD_ENV, "/etc/default/merge-guard")
 
 
+class MergeGuardK6(unittest.TestCase):
+    """HOM-832 (merge-guard K6) A4: MERGE_GUARD_K6=1 with A, B and C live retires every pr-review
+    start of this timer; a draft is still made ready; 0, a missing line, a class in shadow or the
+    fuse give the old start back. Only the test's own switch file, never the host's (A5)."""
+    TRYB = os.path.join(HERE, "..", "..", "scripts", "agent", "merge_guard", "tryb.py")
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = os.path.join(tmp.name, "merge-guard")
+        for name, value in (("MERGE_GUARD_ENV", self.file), ("MERGE_GUARD_TRYB", self.TRYB),
+                            ("STATE_DIR", os.path.join(tmp.name, "state"))):
+            p = unittest.mock.patch.object(pp, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def switch(self, text):
+        with open(self.file, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def start(self, p):
+        """start_review with a recorded subprocess.run: (answer, commands)."""
+        class R:
+            returncode, stdout, stderr = 0, "issue text long enough for the check", ""
+        calls = []
+        with unittest.mock.patch.object(pp.subprocess, "run",
+                                        lambda cmd, **kw: calls.append(cmd) or R()), \
+                unittest.mock.patch.object(pp.subprocess, "Popen",
+                                           lambda cmd, **kw: calls.append(cmd)):
+            return pp.start_review(p, "HOM-1"), calls
+
+    def test_on_no_review_start_and_no_class_read(self):
+        self.switch("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=1\n")
+        self.assertTrue(pp.merge_guard_k6(env={}))
+        answer, calls = self.start(pr(1))
+        self.assertEqual(answer, (False, "merge-guard K6"))
+        self.assertEqual(calls, [])  # no gh api files, no linear, no pr-review
+
+    def test_on_a_draft_is_still_made_ready(self):
+        self.switch("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=1\n")
+        answer, calls = self.start(pr(1, draft=True))
+        self.assertEqual(answer, (False, "merge-guard K6"))
+        self.assertEqual([c[1:3] for c in calls], [["pr", "ready"]])
+        self.assertFalse(any(pp.PR_REVIEW in c for c in calls))
+
+    def test_off_in_every_unclear_case(self):
+        for text in ("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=0\n",
+                     "MERGE_GUARD_LIVE_CLASSES=A,B,C\n",
+                     "MERGE_GUARD_LIVE_CLASSES=A,C\nMERGE_GUARD_K6=1\n",
+                     "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=true\n",
+                     "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=1\nSHADOW_MODE=all\n"):
+            self.switch(text)
+            self.assertFalse(pp.merge_guard_k6(env={}), text)
+        self.switch("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=1\n")
+        self.assertFalse(pp.merge_guard_k6(env={"SHADOW_MODE": "all"}))  # the fuse of the env
+        with unittest.mock.patch.object(pp, "MERGE_GUARD_TRYB", self.TRYB + ".missing"):
+            self.assertFalse(pp.merge_guard_k6(env={}))
+
+    def test_off_gives_the_old_start_back(self):
+        self.switch("MERGE_GUARD_K6=0\n")
+        answer, calls = self.start(pr(1))
+        self.assertTrue(any(pp.PR_REVIEW in c for c in calls), calls)
+
+    def test_the_host_file_is_never_read(self):
+        self.assertNotEqual(pp.MERGE_GUARD_ENV, "/etc/default/merge-guard")
+        with unittest.mock.patch.object(pp, "MERGE_GUARD_ENV", _MG_DIR.name + "/merge-guard"):
+            self.assertFalse(pp.merge_guard_k6(env={"MERGE_GUARD_K6": "1",
+                                                     "MERGE_GUARD_LIVE_CLASSES": "A,B,C"}))
+
+    def test_the_sweep_asks_the_head_again_after_the_retry_time(self):
+        """Not handled: a rollback of the switch reaches heads asked while K6 was on."""
+        self.switch("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=1\n")
+        green = [run("h" * 40, "success")]
+        state, seen = {}, []
+        start = lambda p, issue: seen.append(p["number"]) or pp.start_review(p, issue)
+        later = NOW + pp.REVIEW_AFTER_MIN * 60
+        with unittest.mock.patch.object(pp.subprocess, "run", lambda *a, **k: self.fail(a)):
+            did = pp.review_sweep(state, [pr(7)], green, NOW, reviewed=set(), start=start,
+                                  clock=lambda: NOW)
+            did = pp.review_sweep(state, [pr(7)], green, later, reviewed=set(), start=start,
+                                  clock=lambda: later)
+        self.assertEqual(did, {"7": "merge-guard K6"})
+        self.assertFalse(state["review"]["7"]["done"])
+
+
 class ReviewSweep(unittest.TestCase):
     """HOM-564: every PR gets a Cezar review, drafts and worktree-* branches too (PR #602)."""
     GREEN = [run("h" * 40, "success")]

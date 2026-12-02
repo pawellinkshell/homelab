@@ -316,7 +316,8 @@ class K5(base.Sandbox):
             rows = self.tick(src, merging=frozenset({"A", "B", "C"}))
         self.assertEqual(self.calls.merges, [])
         self.assertIn(rows[38]["action"], ("ASK_OWNER_MERGE", "WAIT_OWNER"))
-        self.assertEqual(self.statuses()[-1]["state"], "pending")  # action_required
+        # K6 (HOM-832): `success` for the owner's merge button; still never merged here
+        self.assertEqual(self.statuses()[-1]["state"], "success")
         self.assertEqual(tryb.MERGING, ("A", "B"))
 
     # ---------- A5: the Claude limit ----------

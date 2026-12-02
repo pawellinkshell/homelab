@@ -180,16 +180,58 @@ class StateMapping(unittest.TestCase):
                 (Action.WAIT_PUSH, (CI,), ("completed", "failure")),
                 (Action.ESCALATE, (CI,), ("completed", "action_required")),
                 (Action.WAIT_OWNER, (CI,), ("completed", "action_required")),
-                (Action.ASK_OWNER_MERGE, (Stage.MERGE,), ("completed", "action_required")),
+                (Action.ASK_OWNER_MERGE, (Stage.MERGE,), ("completed", "action_required")),  # A
+                (Action.WAIT_OWNER, (Stage.MERGE,), ("completed", "action_required")),
                 (Action.MERGE, (Stage.MERGE,), ("completed", "success")),
                 (Action.WAIT, (Stage.MERGE,), ("completed", "success")),
                 (Action.DEPLOY, (Stage.DEPLOY,), ("completed", "success"))):
             self.assertEqual(self.conclusion(f, decision(action, stages)), want, action)
 
     def test_an_owner_wait_is_never_neutral_or_success(self):
-        f = facts(intake("C"))
-        for action in (Action.ASK_OWNER_MERGE, Action.ESCALATE, Action.WAIT_OWNER):
-            self.assertEqual(self.conclusion(f, decision(action, (Stage.MERGE,)))[1], "action_required")
+        """Escalations stay `action_required` (a status shows `pending`), for class C too; class A/B
+        never gets the K6 owner-merge `success` (K5's second failed merge escalates on `scalenie`)."""
+        c, a = facts(intake("C")), facts(intake("A"))
+        for f, action, stages in ((c, Action.ESCALATE, (CI,)), (c, Action.WAIT_OWNER, (CLAUDE,)),
+                                  (c, Action.ESCALATE, (Stage.MERGE,)),
+                                  (a, Action.ESCALATE, (Stage.MERGE,)),
+                                  (a, Action.WAIT_OWNER, (Stage.MERGE,)),
+                                  (a, Action.ASK_OWNER_MERGE, (Stage.MERGE,))):
+            self.assertEqual(self.conclusion(f, decision(action, stages))[1], "action_required",
+                             (f.results[0].klasa, action, stages))
+
+    def test_class_c_after_every_gate_is_success_for_the_owner(self):
+        """K6 (HOM-832) A1: CI, run_checks and the Claude review passed (+ eval for model-prompt):
+        `success` waiting for the owner's merge, the checklist still asks the owner, never MERGE."""
+        for needs_eval in (False, True):
+            passed = [result(I, klasa="C", needs_eval=needs_eval), result(CI), result(RC),
+                      result(CLAUDE)] + ([result(Stage.EVAL)] if needs_eval else [])
+            f = facts(*passed)
+            d = go(f)
+            self.assertEqual((d.action, d.stages), (Action.ASK_OWNER_MERGE, (Stage.MERGE,)))
+            waiting = engine.decide(facts(*passed, done=frozenset(d.keys)), NOW)
+            self.assertEqual(waiting.action, Action.WAIT_OWNER)
+            for dd, ff in ((d, f), (waiting, facts(*passed, done=frozenset(d.keys)))):
+                row = row_of(ff, dd)
+                o = gr.outcome(ff, dd, row)
+                self.assertEqual((o.status, o.conclusion), ("completed", "success"), dd.action)
+                self.assertIn("czeka na scalenie przez właściciela", o.title)
+                gr_status = gr.STATUS_STATE[o.conclusion]
+                self.assertEqual(gr_status, "success")
+                body = gr.checklist_body(row, "Max", o)
+                self.assertIn("**Dla właściciela:** wszystkie bramy zaliczone", body)
+                self.assertNotIn(gr.K5_MARKER, body)
+
+    def test_class_c_still_fails_and_escalates(self):
+        """K6 A2: a FAIL of class C is `failure`; used-up rounds stay `failure`."""
+        f = facts(intake("C"), result(CI, State.FAIL))
+        self.assertEqual(self.conclusion(f, go(f)), ("completed", "failure"))
+        o = gr.outcome(f, decision(Action.WAIT_OWNER, (Stage.MERGE,), exhausted=True),
+                       {"rounds": 5, "max_rounds": 5, "action": "WAIT_OWNER"})
+        self.assertEqual((o.status, o.conclusion), ("completed", "failure"))
+
+    def test_class_c_before_the_last_gate_is_in_progress(self):
+        f = facts(intake("C"), result(CI), result(RC))
+        self.assertEqual(self.conclusion(f, go(f)), ("in_progress", None))
 
     def test_used_up_rounds_are_a_failure_not_an_owner_ask(self):
         f = facts(intake())
@@ -352,12 +394,17 @@ class Reporting(unittest.TestCase):
         r = self.reporter(run, kind="status")
         cases = (facts(intake(), result(CI), result(RC), result(CLAUDE)),     # success
                  facts(intake(), result(CI, State.FAIL), result(RC)),         # failure
-                 facts(intake("C"), result(CI), result(RC), result(CLAUDE)))  # owner: pending
+                 # K6 (HOM-832): class C after every gate is `success`, the owner merges
+                 facts(intake("C"), result(CI), result(RC), result(CLAUDE)),
+                 # an escalation (unknown twice) stays `pending`: a required check never passes
+                 facts(intake("C"), result(CI), result(RC), Result(HEAD, CLAUDE, State.UNKNOWN, 1),
+                       Result(HEAD, CLAUDE, State.UNKNOWN, 2)))
+        self.assertEqual(go(cases[3]).action, Action.ESCALATE)  # not a RETRY (also pending)
         for n, f in enumerate(cases, 1):
             f = Facts(**{**f.__dict__, "pr": n})
-            r.tick([item(f)], [1, 2, 3])
+            r.tick([item(f)], [1, 2, 3, 4])
         states = [b["state"] for m, p, b in run.calls if p.startswith("statuses/")]
-        self.assertEqual(states, ["success", "failure", "pending"])
+        self.assertEqual(states, ["success", "failure", "success", "pending"])
 
     def test_the_default_is_a_commit_status_and_never_tries_a_check_run(self):
         self.assertEqual(gr.DEFAULT_KIND, "status")
@@ -457,6 +504,33 @@ class Loop(unittest.TestCase):
         self.assertIn("Wstrzymany", writes.calls[0][2]["description"])
         code, again = self.once(flag)  # the next tick of a new process: nothing changed
         self.assertEqual(again.calls, [])
+
+    def renovate_once(self, live):
+        """One tick of a Renovate PR with the report flag off; `live` goes into the test's own env file."""
+        with open(self.env["MERGE_GUARD_UI_ENV_FILE"], "w", encoding="utf-8") as f:
+            f.write("MERGE_GUARD_LIVE_CLASSES=%s\n" % live)
+        data = {"pulls": [{"number": 4, "sha": HEAD, "draft": False, "user": "renovate[bot]"}]}
+        writes = Recorder()
+
+        def runner(argv, **kw):
+            return writes(argv, **kw) if "--input" in argv else FakeGh(data)(argv, **kw)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = cli.main(["--once"], env=self.env, run=runner, eval_reader=None)
+        return code, writes
+
+    def test_renovate_gets_success_while_a_class_is_live(self):
+        """K6 (HOM-832) A3: a required `merge-guard` never blocks Renovate: `success` „nie dotyczy”
+        with MERGE_GUARD_GITHUB_REPORT=0 too, as soon as a class is live; a check only, no comment."""
+        code, writes = self.renovate_once("A,B,C")
+        self.assertEqual(code, 0)
+        self.assertEqual(writes.kinds(), [("POST", "statuses")])
+        body = writes.calls[0][2]
+        self.assertEqual((body["state"], body["context"]), ("success", "merge-guard"))
+        self.assertIn("nie dotyczy", body["description"])
+
+    def test_renovate_is_not_reported_with_everything_in_shadow(self):
+        self.assertEqual(self.renovate_once("")[1].calls, [])
 
     def test_the_override_is_in_the_decision_log_once(self):
         self.once(labels=("hold", "guard:override"))
