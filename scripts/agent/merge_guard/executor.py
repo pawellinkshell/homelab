@@ -20,9 +20,22 @@ What it does per action of `engine.decide` (one action per PR head and tick):
 - START/RETRY `ci`: nothing to start (CI runs on push); the key only turns it into a wait.
 - RETURN_FOR_FIX, ESCALATE, ASK_OWNER_MERGE: the key; the reporter (github_reporter) writes the
   `merge-guard` status (`failure` or `action_required`) and the checklist comment.
-- MERGE (A and B, every gate passed): not run (K5). The key is marked once (`automerge`), so the
-  decision turns into WAIT on `scalenie`, the reporter writes `success` and the existing automerge
-  merges. DEPLOY: never. Class C is merged by the owner (ASK_OWNER_MERGE), never here.
+- MERGE (A and B, every gate passed): the key is marked once (`automerge`), so the decision turns
+  into WAIT on `scalenie` and the reporter writes `success`. Without K5 the existing automerge
+  (sessions) merges. DEPLOY: never. Class C is merged by the owner (ASK_OWNER_MERGE), never here.
+- K5 (HOM-824, `MERGE_GUARD_AUTOMERGE=1`, `merging` = the live classes A/B): on the next WAIT on
+  `scalenie` (so `success` is reported before the merge) the executor runs `scripts/agent/automerge
+  <PR>` with `MERGE_GUARD_EXECUTOR=1` (the same gates, the squash pinned to the head SHA) under the
+  key `mg:<pr>:<sha>:automerge`, written before the start. The merge counts only when `pulls/<n>`
+  says `merged`. Anything else (refused, a conflict, the branch behind main, the kill switch, an API
+  error, a timeout) is a stored `nieznane` of `scalenie`: never a FAIL, so no fix round burns; the
+  engine's one RETRY runs it again (`...:automerge:retry`), the second one asks the owner. A key
+  left `starting` by a crash is settled by reading the PR (`follow`), never by a blind retry.
+- After the merge (`follow`, every tick, also with no live class and during a Claude pause): one
+  entry per merged PR in `wdrozenia` (wdrozenie.py). Class B hands the deploy to homelab-renowacja
+  (`mg:<pr>:<merge_sha>:deploy`), reads its result comments and records `...:smoke` and, after a
+  smoke FAIL, `...:rollback` (renowacja rolls back at once and opens the owner's issue). The
+  checklist comment of the PR gets the result.
 
 Every exit code becomes a fact, so no stage waits forever: a started stage (`started`), a stored
 result (PASS, FAIL, `nieznane`, LIMIT) or no key at all (the head moved). A started stage with no
@@ -41,7 +54,7 @@ import sys
 import time
 from dataclasses import replace
 
-from . import sources
+from . import sources, wdrozenie
 from .model import Action, Result, Stage, State
 from .sources import ROOT
 
@@ -52,6 +65,9 @@ LINEAR_TIMEOUT = 60
 AGENT = os.path.join(ROOT, "scripts", "agent")
 PR_REVIEW = os.path.join(AGENT, "pr-review")
 ETAP2 = os.path.join(AGENT, "etap2")
+AUTOMERGE = os.path.join(AGENT, "automerge")
+RENOWACJA = os.path.join(ROOT, "scripts", "smoke", "renowacja.py")
+MERGE_TIMEOUT = 900         # s for one automerge call (gh reads, check_forma, the merge)
 LINEAR = os.path.join(AGENT, "linear")
 HOM = re.compile(r"\bHOM-\d+\b")
 STARTED_RUN = re.compile(r"started run ([0-9a-f][0-9a-f-]{7,})")
@@ -60,6 +76,7 @@ STARTS = (Action.START, Action.RETRY)
 REPORTED = (Action.RETURN_FOR_FIX, Action.ESCALATE, Action.ASK_OWNER_MERGE)
 REVIEW_STAGES = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)
 SECOND = "--drugi"  # pr-review's second review of a class B PR (Codex, HOM-586)
+MERGE_ACTION = "AUTOMERGE"  # K5: the action of a merge key in executor.json
 
 
 class ExecViolation(Exception):
@@ -76,10 +93,29 @@ def check_exec(argv):
             and rest[1] == "--issue-file" and rest[3] == "--no-wait"
             and rest[4:] in ([], [SECOND]))
         or (script == PR_REVIEW and len(rest) == 2 and rest[0] == "--result"
-            and RUN_ID.fullmatch(rest[1])))
+            and RUN_ID.fullmatch(rest[1]))
+        or (script == AUTOMERGE and len(rest) == 1 and rest[0].isdigit()))
     if not ok:
         raise ExecViolation(" ".join(map(str, argv)))
     return argv
+
+
+def merge_detail(code, stdout="", stderr=""):
+    """Why an automerge call did not merge (Polish, for the checklist and the log)."""
+    text = ((stdout or "") + "\n" + (stderr or "")).strip()
+    lines = [x.strip(" -") for x in text.splitlines() if x.strip()]
+    tail = "; ".join(lines[-3:])[:240]
+    if code is None:
+        return "automerge: przekroczony czas %d s" % MERGE_TIMEOUT
+    if code == 3:
+        return "automerge wyłączony (wyłącznik automerge-disabled): " + tail
+    if code == 4 and "origin/main" in text:
+        return "gałąź za main: zaktualizuj gałąź (nowy head przejdzie bramy od nowa): " + tail
+    if code == 4:
+        return "automerge odmówił: " + tail
+    if code == 5:
+        return "scalenie nie powiodło się (konflikt z main albo nowy commit): " + tail
+    return "automerge kod %s: %s" % (code, tail)
 
 
 def review_outcome(code, stdout="", stderr=""):
@@ -127,10 +163,14 @@ class Executor:
     """Carries out the decisions of live PRs; keeps keys and its own results in one file."""
 
     def __init__(self, path, gh=None, run=_run, spawn=_spawn, eval_start=None,
-                 clock=time.time, out=print):
+                 clock=time.time, out=print, github=None, notes=None, renowacja=None):
         self.path, self.gh, self.run, self.spawn = path, gh, run, spawn
         self.eval_start = eval_start
         self.clock, self.out = clock, out
+        # K5: GitHub GETs (sources.GitHub), the reporter (checklist comment) and renowacja's dirs
+        self.github = github if github is not None else (sources.GitHub(gh) if gh else None)
+        self.notes, self._renowacja = notes, renowacja
+        self.merging = frozenset()  # set per tick: the classes merge-guard merges (tryb, K5)
         self.state = self._load()
 
     # ---------- state ----------
@@ -140,10 +180,12 @@ class Executor:
                 data = json.load(f)
             if isinstance(data, dict) and isinstance(data.get("keys"), dict) \
                     and isinstance(data.get("results"), list):
+                if not isinstance(data.get("wdrozenia"), dict):
+                    data["wdrozenia"] = {}
                 return data
         except (OSError, ValueError):
             pass
-        return {"keys": {}, "results": []}
+        return {"keys": {}, "results": [], "wdrozenia": {}}
 
     def _save(self):
         directory = os.path.dirname(self.path) or "."
@@ -178,9 +220,12 @@ class Executor:
                                       "reset_at": reset_at, "detail": detail[:300]})
 
     def forget(self, open_prs):
-        """Drop keys and results of PRs that are no longer open."""
+        """Drop keys and results of PRs that are no longer open. A merge key left `starting` stays
+        until `follow` settled it (K5); the deploy entries have their own lifetime."""
         keep = set(open_prs)
-        self.state["keys"] = {k: v for k, v in self.state["keys"].items() if v.get("pr") in keep}
+        self.state["keys"] = {k: v for k, v in self.state["keys"].items()
+                              if v.get("pr") in keep or (v.get("action") == MERGE_ACTION
+                                                         and v.get("outcome") == "starting")}
         self.state["results"] = [r for r in self.state["results"] if r.get("pr") in keep]
         self._save()
 
@@ -218,6 +263,9 @@ class Executor:
     def execute(self, facts, decision, meta=None):
         """Carry out the decision of one live PR head. Returns the log records of what ran."""
         action = decision.action
+        if decision.klasa in self.merging and decision.stages == (Stage.MERGE,) \
+                and action in (Action.WAIT, Action.RETRY):
+            return self._merge(facts, decision)
         if action in (Action.MERGE, Action.DEPLOY):
             return self._hand_over(facts, decision)
         if action not in STARTS + REPORTED:
@@ -246,12 +294,208 @@ class Executor:
         if key is None or key in self.state["keys"]:
             return []
         if decision.action == Action.MERGE and decision.klasa in ("A", "B"):
-            outcome, detail = "automerge", ("K4: every gate passed, status success; the existing "
-                                            "automerge merges (merge-guard merges from K5)")
+            outcome, detail = "automerge", (
+                "K5: every gate passed, status success; merge-guard merges on the next tick"
+                if decision.klasa in self.merging else
+                "K4: every gate passed, status success; the existing automerge merges")
         else:
             outcome, detail = "refused", "K4 never merges class C or deploys"
         self._mark(key, facts, stage, decision.action, outcome, detail)
         return [self._record(decision, key, stage, outcome, detail)]
+
+    # ---------- K5: the merge ----------
+    def _handed_over(self, facts):
+        """The K4/K5 MERGE key of this head is marked: `success` was reported before."""
+        return any(r.get("pr") == facts.pr and r.get("sha") == facts.sha
+                   and r.get("stage") == Stage.MERGE.value and r.get("outcome") == "automerge"
+                   for r in self.state["keys"].values())
+
+    def _merge(self, facts, decision):
+        """One automerge call per head (and the one RETRY). Returns the log records."""
+        if decision.action == Action.RETRY:
+            retry = decision.keys[0] if decision.keys else None
+            if retry is None or retry in self.state["keys"]:
+                return []
+            self._mark(retry, facts, Stage.MERGE, Action.RETRY, "retry", "automerge once more")
+            key = "mg:%d:%s:automerge:retry" % (facts.pr, facts.sha)
+        else:
+            key = "mg:%d:%s:automerge" % (facts.pr, facts.sha)
+            if not self._handed_over(facts):
+                return []
+        if key in self.state["keys"]:
+            return []
+        # at most once: the key is on disk before automerge starts (WF-07)
+        self.state["keys"][key] = {"pr": facts.pr, "sha": facts.sha, "stage": Stage.MERGE.value,
+                                   "action": MERGE_ACTION, "klasa": decision.klasa,
+                                   "comment_id": facts.checklist_id or self._comment_id(facts.pr),
+                                   "ts": self.clock(), "outcome": "starting", "detail": ""}
+        self._save()
+        env = {"MERGE_GUARD_EXECUTOR": "1",
+               "AUTOMERGE_LOG": os.path.join(self._logdir(), "automerge.jsonl")}
+        if self.gh:
+            env["AUTOMERGE_GH"] = self.gh
+        try:
+            r = self.run([sys.executable, AUTOMERGE, str(facts.pr)], timeout=MERGE_TIMEOUT,
+                         env=dict(os.environ, **env))
+            code, stdout, stderr = r.returncode, r.stdout, r.stderr
+        except subprocess.TimeoutExpired:
+            code, stdout, stderr = None, "", ""
+        except OSError as e:
+            code, stdout, stderr = -1, "", str(e)
+        return self._settle(key, code, merge_detail(code, stdout, stderr))
+
+    def _settle(self, key, code, detail):
+        """The merge counts only when GitHub says so; else a stored `nieznane` of `scalenie`."""
+        rec = self.state["keys"][key]
+        try:
+            row = self._pull(rec["pr"])
+        except sources.ReadError as e:
+            row, detail = None, "%s; PR nieczytelny: %s" % (detail, str(e)[:120])
+        if row is None and code == 0:  # merged by its own word, unread: settle on the next tick
+            rec.update(outcome="starting", detail="merged? the PR could not be read")
+            self._save()
+            return []
+        if row and row.get("merged"):
+            rec.update(outcome="merged", detail="merge %s" % (row.get("merge_commit_sha") or "")[:12])
+            records = [self._merge_record(rec, key, "merged", rec["detail"])]
+            records += self._open_deploy(rec, row)
+        else:
+            rec.update(outcome="nieudane", detail=detail[:300])
+            self._store(rec["pr"], rec["sha"], Stage.MERGE, State.UNKNOWN, detail)
+            records = [self._merge_record(rec, key, "nieudane", detail)]
+        self._save()
+        return records
+
+    def _merge_record(self, rec, key, outcome, detail):
+        return {"pr": rec["pr"], "sha": rec["sha"], "stage": Stage.MERGE.value,
+                "action": MERGE_ACTION, "klasa": rec.get("klasa"), "executed": True, "key": key,
+                "outcome": outcome, "reason": (detail or "")[:300], "mode": "live"}
+
+    def _pull(self, number):
+        """{merged, merge_commit_sha, merged_at} of a PR (GET), None when not read."""
+        if self.github is None:
+            raise sources.ReadError("no GitHub reader")
+        rows = self.github.get("pulls/%d" % number,
+                               ". | {merged, merge_commit_sha, merged_at} | tojson")
+        return rows[0] if rows else None
+
+    def _comment_id(self, pr):
+        try:
+            return int(self.notes.comment_id(pr) or 0) if self.notes is not None else 0
+        except Exception:  # noqa: BLE001 - no id: the note is written as a new comment
+            return 0
+
+    def renowacja_dirs(self):
+        if self._renowacja is None:
+            self._renowacja = wdrozenie.known_dirs(sources._load("merge_guard_renowacja", RENOWACJA))
+        return self._renowacja
+
+    def _dirs(self, entry):
+        """The dirs renowacja deploys for this merged PR, or None (read again next tick)."""
+        try:
+            files = self.github.get("pulls/%d/files?per_page=100" % entry["pr"],
+                                    ".[] | {filename} | tojson")
+            return wdrozenie.deploy_dirs(files, self.renowacja_dirs())
+        except Exception as e:  # noqa: BLE001 - unread files or rules: try again next tick
+            self.out("merge-guard: deploy dirs PR #%d: %s" % (entry["pr"], str(e)[:200]))
+            return None
+
+    # ---------- K5: after the merge ----------
+    def _open_deploy(self, rec, row):
+        merge_sha = row.get("merge_commit_sha") or ""
+        entry = wdrozenie.new_entry(rec["pr"], rec.get("klasa"), rec["sha"], merge_sha,
+                                    sources.epoch(row.get("merged_at")) or self.clock(),
+                                    None if rec.get("klasa") == "B" else [],
+                                    rec.get("comment_id") or 0)
+        if entry["klasa"] == "B":
+            entry["dirs"] = self._dirs(entry)
+            if entry["dirs"] == []:
+                entry.update(status=wdrozenie.NOT_NEEDED, closed=True)
+        self.state["wdrozenia"][str(rec["pr"])] = entry
+        return [self._deploy_mark(entry)] if entry["dirs"] is not None else []
+
+    def _deploy_mark(self, entry):
+        """The `deploy` key: handed to homelab-renowacja, or nothing to deploy."""
+        key = wdrozenie.key(entry, "deploy")
+        if entry["dirs"]:
+            outcome = "renowacja"
+            detail = "homelab-renowacja wdraża: %s (smoke, rollback przy ❌)" % ", ".join(entry["dirs"])
+        else:
+            outcome = wdrozenie.NOT_NEEDED
+            detail = ("klasa A: nic do wdrożenia" if entry["klasa"] != "B" else
+                      "klasa B bez katalogu wdrożenia: skrypty i workflowy działają z main")
+        entry["keys"][key] = {"ts": self.clock(), "outcome": outcome}
+        return self._deploy_record(entry, key, "DEPLOY", outcome, detail)
+
+    def _deploy_record(self, entry, key, action, outcome, detail):
+        return {"pr": entry["pr"], "sha": entry["merge_sha"], "stage": Stage.DEPLOY.value,
+                "action": action, "klasa": entry["klasa"], "executed": True, "key": key,
+                "outcome": outcome, "reason": (detail or "")[:300], "mode": "live",
+                "head": entry["sha"]}
+
+    def follow(self, now=None):
+        """Every tick, whatever the switches and the Claude limit: settle merge keys a crash left
+        `starting`, read renowacja's results of the open deploys, update the checklist. Returns
+        the log records."""
+        now = self.clock() if now is None else now
+        records = []
+        if not self.state["wdrozenia"] and not any(
+                r.get("action") == MERGE_ACTION and r.get("outcome") == "starting"
+                for r in self.state["keys"].values()):
+            return records  # nothing merged by merge-guard: no file write (shadow writes nothing)
+        for key, rec in list(self.state["keys"].items()):
+            if rec.get("action") == MERGE_ACTION and rec.get("outcome") == "starting":
+                try:
+                    records += self._settle(key, 0, "automerge przerwany (restart)")
+                except Exception as e:  # noqa: BLE001 - settled on a later tick
+                    self.out("merge-guard: merge key %s: %s" % (key, str(e)[:200]))
+        for entry in list(self.state["wdrozenia"].values()):
+            try:
+                records += self._follow_one(entry, now)
+            except Exception as e:  # noqa: BLE001 - one PR's failure never stops the others
+                self.out("merge-guard: deploy PR #%d: %s" % (entry.get("pr", 0), str(e)[:200]))
+        self.state["wdrozenia"] = wdrozenie.prune(self.state["wdrozenia"])
+        self._save()
+        return records
+
+    def _follow_one(self, entry, now):
+        records = []
+        if not entry["closed"] and entry["dirs"] is None:
+            entry["dirs"] = self._dirs(entry)
+            if entry["dirs"] is None:
+                return []
+            if entry["dirs"] == []:
+                entry.update(status=wdrozenie.NOT_NEEDED, closed=True)
+            records.append(self._deploy_mark(entry))
+        if not entry["closed"]:
+            comments = [dict(c, at=sources.epoch(c.get("created_at"))) for c in self.github.get(
+                "issues/%d/comments?per_page=100" % entry["pr"],
+                ".[] | {id, body, author_association, created_at} | tojson")
+                if c.get("author_association") == "OWNER"]
+            for step, outcome, detail in wdrozenie.observe(entry, comments, now,
+                                                           entry["merged_at"] - 60):
+                key = wdrozenie.key(entry, step)
+                if key in entry["keys"]:
+                    continue
+                entry["keys"][key] = {"ts": now, "outcome": outcome}
+                records.append(self._deploy_record(entry, key, step.upper(), outcome, detail))
+        self._note(entry)
+        return records
+
+    def _note(self, entry):
+        """The checklist comment of the merged PR, written when its text changed."""
+        if self.notes is None or entry.get("note_fails", 0) >= wdrozenie.MAX_NOTE_FAILS:
+            return
+        body = wdrozenie.note_body(entry)
+        sig = wdrozenie.signature(body)
+        if entry.get("note_sig") == sig:
+            return
+        try:
+            entry["comment_id"] = self.notes.note(entry["pr"], entry.get("comment_id") or 0, body)
+            entry.update(note_sig=sig, note_fails=0)
+        except Exception as e:  # noqa: BLE001 - logged; tried again while the text differs
+            entry["note_fails"] = entry.get("note_fails", 0) + 1
+            self.out("merge-guard: checklist after the merge PR #%d: %s" % (entry["pr"], str(e)[:200]))
 
     def _mark(self, key, facts, stage, action, outcome, detail):
         self.state["keys"][key] = {"pr": facts.pr, "sha": facts.sha,
@@ -353,5 +597,16 @@ def state_path(log):
     return os.path.join(os.path.dirname(log), STATE_FILE)
 
 
-__all__ = ["Executor", "ExecViolation", "check_exec", "review_outcome", "eval_fact", "state_path",
-           "WATCHDOG", "STATE_FILE"]
+def read_deploys(log):
+    """The deploy entries of executor.json next to `log`, newest first; [] when unreadable (panel)."""
+    try:
+        with open(state_path(log), encoding="utf-8") as f:
+            data = json.load(f).get("wdrozenia") or {}
+        return sorted((e for e in data.values() if isinstance(e, dict)),
+                      key=lambda e: e.get("merged_at") or 0, reverse=True)
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+__all__ = ["Executor", "ExecViolation", "check_exec", "review_outcome", "merge_detail", "eval_fact",
+           "state_path", "read_deploys", "WATCHDOG", "STATE_FILE", "AUTOMERGE"]

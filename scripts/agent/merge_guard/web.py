@@ -21,6 +21,9 @@ MERGE_GUARD_LOG (as for merge_guard), SHADOW_MODE (the banner, only before the f
 K3 (HOM-819): `classes` ({A, B, C: LIVE|SHADOW}) and `classes_text` come from MERGE_GUARD_LIVE_CLASSES
 of the environment file, read on every request (merge_guard.tryb); rows carry `mode` per PR and
 log lines of executed actions `executed`, `key`, `outcome`.
+K5 (HOM-824): `automerge` ({on, classes}: MERGE_GUARD_AUTOMERGE of the environment file, read on
+every request) and `deploys` (the newest merges of merge-guard with the class B deploy, smoke and
+rollback that homelab-renowacja reported; read from executor.json next to the log).
 The process ends (exit 0) when its code changes on disk; systemd starts it again.
 Exit codes: 0 done, 2 bad usage.
 """
@@ -35,7 +38,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __main__ as dispatcher
 from . import account as account_files
-from . import shadow, sources, tryb
+from . import executor as executor_mod
+from . import shadow, sources, tryb, wdrozenie
 
 PAGE = os.path.join(sources.HERE, "panel.html")
 USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage")
@@ -49,7 +53,8 @@ WATCH = 60                       # s between looks for new code
 WINDOWS = (("5h", "five_hour"), ("7d", "seven_day"))
 RECORD_KEYS = ("ts", "mode", "pr", "sha", "stage", "action", "klasa", "reason", "rounds",
                "burns_round", "until", "prs", "statuses", "note", "override", "gates", "override_gates",
-               "override_reason", "executed", "key", "outcome")
+               "override_reason", "executed", "key", "outcome", "head")
+DEPLOYS = 10
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
@@ -250,7 +255,26 @@ class Panel:
         return {"generated_at": shadow.iso(now), "mode": "LIVE" if live or classes else "SHADOW_MODE",
                 "classes": tryb.class_modes(classes), "classes_text": tryb.describe(classes),
                 "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
-                "decisions": decisions}
+                "decisions": decisions,
+                "automerge": {"on": tryb.automerge_on(self.env, self.env_file),
+                              "classes": sorted(tryb.merging_classes(self.env, self.env_file))},
+                "deploys": deploy_rows(executor_mod.read_deploys(self.log))}
+
+
+def deploy_rows(entries, limit=DEPLOYS):
+    """The newest merges of merge-guard for the panel: no comment ids, only what the page shows."""
+    out = []
+    for e in entries[:limit]:
+        status = e.get("status") or ""
+        rb = wdrozenie.rollback_of(e) if isinstance(e.get("results"), dict) else None
+        detail = ", ".join("%s: %s" % (d, wdrozenie.dir_text((e.get("results") or {}).get(d)))
+                           for d in e.get("dirs") or ())
+        out.append({"pr": e.get("pr"), "klasa": e.get("klasa"), "sha": e.get("sha"),
+                    "merge_sha": e.get("merge_sha"), "merged_at": e.get("merged_at"),
+                    "status": status, "status_text": wdrozenie.STATUS_PL.get(status, status),
+                    "rollback": rb, "dirs": e.get("dirs"), "closed": bool(e.get("closed")),
+                    "keys": sorted((e.get("keys") or {}).keys()), "detail": detail})
+    return out
 
 
 # ---------- HTTP ----------

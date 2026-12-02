@@ -7,8 +7,9 @@ wyłączony): bez zmian w Linearze, bez uruchamiania agentów, bez ewaluacji, be
 Od kroku K3 (HOM-819) klasy wpisane w `MERGE_GUARD_LIVE_CLASSES` prowadzi na żywo:
 [klasa C na żywo](#klasa-c-na-żywo-k3), od K4 (HOM-821) także A i B:
 [klasy A i B na żywo](#klasy-a-i-b-na-żywo-k4). Klasy spoza listy nadal obsługuje stary
-`scripts/agent/pr-review` (timer PR-ów); scala zawsze dotychczasowy `automerge` (A, B) albo
-właściciel (C). Zadania: HOM-811 (szkielet), HOM-816 (reguły K1), HOM-818 (bramy wejściowe i
+`scripts/agent/pr-review` (timer PR-ów). Scala dotychczasowy `automerge` (A, B) albo
+właściciel (C); od K5 (HOM-824) przy `MERGE_GUARD_AUTOMERGE=1` klasy A i B scala sam `merge-guard`:
+[scalenie i wdrożenie (K5)](#scalenie-i-wdrożenie-k5). Zadania: HOM-811 (szkielet), HOM-816 (reguły K1), HOM-818 (bramy wejściowe i
 raport K2), HOM-819 (klasa C na żywo, K3), HOM-821 (klasy A i B na żywo, K4).
 
 Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostki:
@@ -222,7 +223,7 @@ Co robi `merge-guard` z PR-em klasy A albo B na żywo:
 | `FAIL` któregokolwiek recenzenta | od razu `RETURN_FOR_FIX` (status `failure`), bez czekania na drugiego recenzenta |
 | `nieznane` | jedna powtórka (`PR_REVIEW_PONOWKA`), drugie `nieznane` albo 5 rund: „Dla właściciela” |
 | `ewaluacja` (tylko ścieżki `model-prompt`) | dopiero po PASS **wszystkich** wymaganych recenzji, nigdy obok nich |
-| scalenie | **merge-guard nie scala (to K5)**: status `merge-guard` = `success`, scala dotychczasowy `automerge` (sesja); w logu jedna linia `MERGE` z `outcome: automerge` |
+| scalenie | bez K5: status `merge-guard` = `success`, scala dotychczasowy `automerge` (sesja); w logu jedna linia `MERGE` z `outcome: automerge`. Z K5: [scala merge-guard](#scalenie-i-wdrożenie-k5) |
 
 * **Limit Claude:** pauza dotyczy tylko `recenzja_claude` i `ewaluacja`. Recenzja Codexa ma
   własne konto: przy pauzie Claude rusza normalnie, a jej własny `LIMIT` wstrzymuje tylko ją.
@@ -284,6 +285,78 @@ pct exec 103 -- cat /etc/default/merge-guard
 Całkowite wyłączenie: `SHADOW_MODE=all` w tym pliku albo usunięcie linii jak w
 [wycofaniu K3](#wycofanie-k3). Rozpoczęte recenzje kończą się same (`pr-review --result` albo
 zbieranie w timerze PR-ów); klucze w `executor.json` zostają.
+
+## Scalenie i wdrożenie (K5)
+
+Krok K5 (HOM-824) ma **osobny przełącznik** `MERGE_GUARD_AUTOMERGE` w `/etc/default/merge-guard`
+(domyślnie wyłączony, włącza tylko `1`, czytany w każdym przebiegu, bez restartu). Działa tylko dla
+klas A i B, które są też w `MERGE_GUARD_LIVE_CLASSES`. Wyłączenie K5 nie cofa K4, a bezpiecznik
+`SHADOW_MODE=all` wyłącza oba.
+
+| Klasa | Z `MERGE_GUARD_AUTOMERGE=1` |
+|---|---|
+| A | po komplecie zielonych bram status `success`, w następnym przebiegu `scripts/agent/automerge <PR>` (te same bramy, squash przypięty do SHA), wpis w checkliście |
+| B | jak A, potem wdrożenie: robi je `homelab-renowacja` (`wdroz.py`, smoke, przy ❌ od razu `app-rollback`/`deploy-rollback` i zadanie „Dla właściciela” w Linearze); merge-guard zapisuje wynik w dzienniku i w checkliście |
+| C | nigdy automatycznie: `action_required` i „Dla właściciela”, jak w K3 |
+| Renovate | bez zmian (`success` „nie dotyczy”, scala Renovate) |
+
+* **Kolejność:** najpierw status `success`, scalenie dopiero w następnym przebiegu (do 5 min).
+  Klucz `mg:<pr>:<sha>:automerge` trafia do `/var/lib/merge-guard/executor.json` przed
+  wywołaniem `automerge`. Scalenie liczy się dopiero, gdy GitHub pokazuje PR jako scalony.
+* **Nieudane scalenie** (konflikt z `main`, gałąź za `main`, wyłącznik `automerge-disabled`,
+  chwilowy błąd API, przekroczony czas) to `nieznane`, nigdy `FAIL`: runda recenzji się nie pali.
+  Jedna powtórka w następnym przebiegu, potem „Dla właściciela” z powodem. Nowy commit na
+  gałęzi (np. scalenie `main` przez timer PR-ów) zaczyna bramy od nowa.
+* **Wdrożenie klasy B:** merge-guard nie uruchamia drugiego wdrożenia ani drugiego wycofania.
+  `homelab-renowacja` (co 30 min, :20/:50, poza oknem backupu 01:30–05:00) wdraża każde
+  scalenie. merge-guard czyta jego komentarze pod PR-em i zapisuje klucze
+  `mg:<pr>:<merge_sha>:deploy`, `…:smoke` (PASS, FAIL, `niewdrozone`, `reczne`, `nieznane`) i po
+  porażce `…:rollback` (`ok`, `failed`, `brak`). Brak wyniku po 8 h to `nieznane`. Zmiana bez
+  katalogu wdrożenia (np. tylko `scripts/agent/`) dostaje „nie dotyczy”.
+* **Limit Claude** nie wstrzymuje scalenia ani śledzenia wdrożenia (pauza dotyczy tylko
+  `recenzja_claude` i `ewaluacja`).
+* **Stary system:** `automerge` uruchomiony przez sesję w CT 103 odmawia PR-ów klas, które scala
+  merge-guard (kod 4); `pr-powiadomienia` nie wysyła dla nich powiadomienia „PR gotowy”. W CT 104
+  pliku `/etc/default/merge-guard` nie ma, więc sesje tam nie scalają same klas A i B, gdy K5 jest
+  włączone (podwójne wywołanie tylko kończy drugie scalenie błędem: SHA jest przypięte).
+* **Panel:** `/api/status` ma `automerge` (`on`, `classes`) i `deploys` (ostatnie scalenia
+  merge-guard ze stanem wdrożenia); strona pokazuje sekcję „Scalenia i wdrożenia (K5)”.
+
+### Włączenie K5 na CT 103 (po scaleniu tego PR-a)
+
+Kolejność: (1) agent wdraża timer PR-ów, `ssh pve-op deploy claude-usage` (bez tego stary timer
+wysyła „PR gotowy” dla PR-ów, które scala merge-guard); (2) właściciel przesuwa `main-ro` na
+`origin/main` (merge-guard i panel same się restartują po zmianie kodu); (3) właściciel ustawia
+przełącznik. Powłoka roota na `pve`:
+
+```bash
+pct exec 103 -- su - claude -c 'git -C /home/claude/homelab/.claude/worktrees/main-ro fetch -q origin main && git -C /home/claude/homelab/.claude/worktrees/main-ro checkout -q --detach origin/main'
+pct exec 103 -- grep -c MERGE_GUARD_AUTOMERGE /home/claude/homelab/scripts/agent/merge_guard/tryb.py /home/claude/homelab/.claude/worktrees/main-ro/scripts/agent/merge_guard/tryb.py
+pct exec 103 -- sh -c 'grep -q "^MERGE_GUARD_AUTOMERGE=" /etc/default/merge-guard && sed -i "s/^MERGE_GUARD_AUTOMERGE=.*/MERGE_GUARD_AUTOMERGE=1/" /etc/default/merge-guard || echo MERGE_GUARD_AUTOMERGE=1 >> /etc/default/merge-guard'
+pct exec 103 -- cat /etc/default/merge-guard
+```
+
+Sprawdzenie (po najwyżej 5 min): w logu linia `automerge K5: A, B`, w panelu
+„MERGE_GUARD_AUTOMERGE=1”:
+
+```bash
+pct exec 103 -- journalctl -u merge-guard.service -n 30 --no-pager | grep "automerge K5"
+curl -s http://192.168.51.15:8090/api/status | python3 -c 'import json,sys; print(json.load(sys.stdin)["automerge"])'
+pct exec 103 -- sh -c 'grep "\"executed\": true" /var/lib/merge-guard/decisions.jsonl | grep -E "AUTOMERGE|DEPLOY|SMOKE|ROLLBACK" | tail -n 5'
+```
+
+### Natychmiastowe wycofanie K5
+
+Ustaw `MERGE_GUARD_AUTOMERGE=0` (albo usuń linię). Następny przebieg (do 5 min) już nic nie
+scala, a `automerge` sesji i powiadomienia timera wracają od razu. K4 zostaje. Otwarte wpisy
+wdrożeń są dalej czytane i opisywane w checkliście (to tylko odczyt).
+
+```bash
+pct exec 103 -- sed -i "s/^MERGE_GUARD_AUTOMERGE=.*/MERGE_GUARD_AUTOMERGE=0/" /etc/default/merge-guard
+pct exec 103 -- grep MERGE_GUARD_AUTOMERGE /etc/default/merge-guard
+```
+
+Pełny bezpiecznik (wszystko w cieniu): `SHADOW_MODE=all` w tym samym pliku.
 
 ## Pauza LIMIT
 

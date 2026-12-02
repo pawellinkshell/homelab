@@ -167,7 +167,8 @@ def outcome(facts, decision, row):
         status, conclusion = "completed", "action_required"
         title = "Czeka na właściciela: " + ACTION_PL[action.value]
     elif action in (Action.MERGE, Action.DEPLOY) or (
-            action == Action.WAIT and decision.stages == (Stage.MERGE,)):
+            action in (Action.WAIT, Action.RETRY) and decision.stages == (Stage.MERGE,)):
+        # K5: a merge retry keeps `success` (the gates passed; the merge call failed, HOM-824)
         status, conclusion, title = "completed", "success", "Wszystkie bramy zaliczone"
     else:
         status, conclusion, title = "in_progress", None, "W toku: " + _next(row)
@@ -188,13 +189,19 @@ FOOTER_LIVE_MERGE = {
     "C": "Klasa C: scala tylko właściciel, nigdy automerge.",
     None: "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a scala dotychczasowy "
           "`automerge` (merge-guard scala od kroku K5).",
+    "K5": "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a w następnym cyklu "
+          "merge-guard sam scala PR przez `automerge` (K5)%s.",
 }
 
 
-def footer_live(klasa):
-    """The live footer of one class: who reviews and who merges."""
-    return FOOTER_LIVE % (", recenzję Codex" if klasa == "B" else "",
-                          FOOTER_LIVE_MERGE.get(klasa if klasa == "C" else None))
+def footer_live(klasa, k5=False):
+    """The live footer of one class: who reviews and who merges (K5: merge-guard, HOM-824)."""
+    if k5 and klasa in ("A", "B"):
+        merge = FOOTER_LIVE_MERGE["K5"] % (
+            "; wdrożenie, smoke i rollback wykonuje `homelab-renowacja`" if klasa == "B" else "")
+    else:
+        merge = FOOTER_LIVE_MERGE.get(klasa if klasa == "C" else None)
+    return FOOTER_LIVE % (", recenzję Codex" if klasa == "B" else "", merge)
 
 
 def owner_line(row):
@@ -224,7 +231,7 @@ def checklist_body(row, plan, out):
         "**Check `merge-guard`:** %s" % out.title,
         "**Następna akcja:** %s" % _next(row)]
         + (["**Dla właściciela:** %s" % owner] if owner else [])
-        + ["", footer_live(row.get("klasa")) if live else FOOTER_SHADOW, ""])
+        + ["", footer_live(row.get("klasa"), row.get("k5")) if live else FOOTER_SHADOW, ""])
 
 
 # ---------- the reporter ----------
@@ -334,6 +341,24 @@ class Reporter:
             body["target_url"] = facts.url
         made = self.writer.call("POST", "statuses/%s" % facts.sha, body)
         return {"id": made.get("id"), "how": "status"}
+
+    # -- K5: the checklist of a merged PR (the executor's deploy follow-up, HOM-824)
+    def comment_id(self, pr):
+        """The id of the PR's checklist comment this reporter wrote, 0 when none."""
+        return int((self.state["comments"].get(str(pr)) or {}).get("id") or 0)
+
+    def note(self, pr, comment_id, body):
+        """Write `body` into the checklist comment (PATCH; POST when it is gone or unknown).
+        Returns the comment id. Raises WriteError."""
+        if comment_id:
+            try:
+                self.writer.call("PATCH", "issues/comments/%d" % comment_id, {"body": body})
+                return comment_id
+            except WriteError as e:
+                if e.code != 404:
+                    raise
+        made = self.writer.call("POST", "issues/%d/comments" % pr, {"body": body})
+        return int(made.get("id") or 0)
 
     # -- the comment
     def _comment(self, facts, body):

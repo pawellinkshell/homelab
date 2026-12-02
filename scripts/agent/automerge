@@ -23,6 +23,13 @@ Every condition must hold, otherwise the script refuses and prints each reason:
 The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
 push after the check makes GitHub reject it.
 
+merge-guard K5 (HOM-824): while /etc/default/merge-guard (`MERGE_GUARD_UI_ENV_FILE` in tests) has
+`MERGE_GUARD_AUTOMERGE=1` and the PR's class A or B in `MERGE_GUARD_LIVE_CLASSES` (no fuse
+`SHADOW_MODE=all`), merge-guard merges that class itself: a call without `MERGE_GUARD_EXECUTOR=1`
+(a session) refuses with exit 4 after the checks, so nothing merges twice; `--check` still works.
+merge-guard's own call sets `MERGE_GUARD_EXECUTOR=1` and merges as before. Any unreadable switch
+keeps the old behaviour (merge-guard's tryb.py, read now).
+
 CLASSES BY RISK (HOM-584): the data is scripts/agent/klasy.json, the one source for this
 script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps them equal).
   - C (owner only, wins over the rest): files that set what the agent may do: CLAUDE.md,
@@ -86,6 +93,7 @@ EVAL_TRIES = 2  # one retry per head
 EVAL_LINE = re.compile(r"^EVAL-RESULT: (\{.*\})$", re.M)
 OVERRIDE_FILE = os.environ.get("AUTOMERGE_EVAL_OVERRIDE", "/etc/homelab/eval-override")
 
+MERGE_GUARD_TRYB = Path(__file__).resolve().parent / "merge_guard" / "tryb.py"  # HOM-824
 KLASY_FILE = Path(__file__).resolve().parent / "klasy.json"
 KLASY = json.loads(KLASY_FILE.read_text())
 APP_STACKS = tuple(KLASY["stosy"])
@@ -551,6 +559,23 @@ def eval_gate(pr, files, runs, fetch):
     return eval_reasons(runs, sha, hashlib.sha256(workflow.encode("utf-8")).hexdigest())
 
 
+def merge_guard_merges(cls, env=None):
+    """HOM-824 (merge-guard K5): True when merge-guard merges class `cls` now and this call is not
+    merge-guard's own (MERGE_GUARD_EXECUTOR=1). Anything unreadable: False, the old behaviour."""
+    env = os.environ if env is None else env
+    if env.get("MERGE_GUARD_EXECUTOR") == "1":
+        return False
+    try:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("merge_guard_tryb", str(MERGE_GUARD_TRYB))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("merge_guard_tryb", loader))
+        loader.exec_module(mod)
+        return bool(mod.owns_merge(cls, env, mod.env_file_path(env)))
+    except Exception:  # noqa: BLE001 - an unreadable switch keeps automerge as it was
+        return False
+
+
 def call(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
@@ -702,6 +727,12 @@ def main():
         print("automerge: PR #%d at %s is class %s and ready (review %s)" % (a.pr, sha[:7], cls, run_id[:8]))
         log({**entry, "result": "check-ok"})
         return
+    if merge_guard_merges(cls):  # HOM-824: merge-guard K5 merges this class, never twice
+        print("automerge: refused PR #%d at %s: merge-guard merges class %s itself "
+              "(MERGE_GUARD_AUTOMERGE=1, K5); it is ready, merge-guard merges it on its next tick"
+              % (a.pr, sha[:7], cls))
+        log({**entry, "result": "merge-guard"})
+        sys.exit(4)
     r = call([GH, "pr", "merge", str(a.pr), "--squash", "--match-head-commit", sha])
     if r.returncode:
         print("automerge: gh pr merge failed: %s" % r.stderr.strip(), file=sys.stderr)

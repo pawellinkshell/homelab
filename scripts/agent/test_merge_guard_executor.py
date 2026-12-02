@@ -257,14 +257,15 @@ class Mappings(unittest.TestCase):
         for ok in ([py, ex.ETAP2, "12"], [py, ex.LINEAR, "get", "HOM-1"],
                    [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--no-wait"],
                    [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--no-wait", "--drugi"],
-                   [py, ex.PR_REVIEW, "--result", RUN]):
+                   [py, ex.PR_REVIEW, "--result", RUN],
+                   [py, ex.AUTOMERGE, "12"]):  # K5 (HOM-824): automerge of one PR
             self.assertEqual(ex.check_exec(ok), ok)
         for bad in ([py, ex.PR_REVIEW, "12", "--issue-file", "/f"],          # waits: never
                     [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--owner-approved"],
                     [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--drugi"],       # waits
                     [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--no-wait", "--owner-approved"],
                     [py, ex.PR_REVIEW, "12", "--issue-file", "/f", "--no-wait", "--drugi", "x"],
-                    [py, os.path.join(ex.AGENT, "automerge"), "12"],
+                    [py, ex.AUTOMERGE, "12", "--check"], [py, ex.AUTOMERGE, "12; rm"],
                     ["/bin/sh", ex.ETAP2, "12"], [py, ex.ETAP2, "12; rm"],
                     [py, ex.PR_REVIEW, "--result", "x; rm -rf"], [py, ex.LINEAR, "set", "HOM-1"]):
             with self.assertRaises(ex.ExecViolation):
