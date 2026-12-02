@@ -345,21 +345,42 @@ class Mappings(Sandbox):
             self.assertEqual((self.states(results), running), ([state], False), runs)
 
     def test_hom833_ci_is_a_fact_of_the_read(self):
-        """HOM-833: with the read time the CI result is never older than the read; without it the
-        run's updated_at stays (pure callers, HOM-829 tests)."""
-        for runs, state in (([check("success")], State.PASS), ([check("failure")], State.FAIL)):
-            self.assertEqual([r.at for r in sources.ci_facts(HEAD, runs)[0]], [100.0])
-            [r] = sources.ci_facts(HEAD, runs, now=5000.0)[0]
+        """HOM-833: a FAIL, and a PASS proven by a full green run, get the read time; without `now`
+        the run's updated_at stays (pure callers, HOM-829 tests)."""
+        full = lambda run_id, attempt: job(Testy="success")          # noqa: E731
+        for runs, state in (([run(11, "success")], State.PASS), ([run(11, "failure")], State.FAIL)):
+            self.assertEqual([r.at for r in sources.ci_facts(HEAD, runs, steps=full)[0]], [100.0])
+            [r] = sources.ci_facts(HEAD, runs, steps=full, now=5000.0)[0]
             self.assertEqual((r.state, r.at), (state, 5000.0))
         self.assertEqual(sources.ci_facts(HEAD, [check(None, "in_progress")], now=5000.0), ([], True))
         # review B 038f4c48 B1: an unknown (cancelled) run keeps the run's time
-        [r] = sources.ci_facts(HEAD, [check("cancelled")], now=5000.0)[0]
+        [r] = sources.ci_facts(HEAD, [run(11, "cancelled")], steps=full, now=5000.0)[0]
         self.assertEqual((r.state, r.at), (State.UNKNOWN, 100.0))
 
+    def test_hom833_a_pass_without_a_full_run_keeps_the_run_time(self):
+        """Review B b55cf27b B3: a green PASS gets the read time only with a full green run: an
+        `edited` run alone (checkout skipped), no step reader, no run id or a failed read keep
+        the run's time, so such a read never clears an escalation."""
+        def broken(run_id, attempt):
+            raise sources.ReadError("HTTP 502")
+        for runs, steps in (([run(11, "success")], lambda i, n: job(checkout="skipped", Opis_PR="success")),
+                            ([run(11, "success")], lambda i, n: job(checkout=None, Testy="success")),
+                            ([run(11, "success")], None),
+                            ([check("success")], lambda i, n: job(Testy="success")),
+                            ([run(11, "success")], broken)):
+            [r] = sources.ci_facts(HEAD, runs, steps=steps, now=5000.0)[0]
+            self.assertEqual((r.state, r.at), (State.PASS, 100.0), steps)
+        # one full green run among the listed ones is enough
+        jobs = {11: job(checkout="skipped", Opis_PR="success"), 12: job(Testy="success")}
+        [r] = sources.ci_facts(HEAD, [run(11, "success", 150), run(12, "success")],
+                               steps=lambda i, n: jobs[i], now=5000.0)[0]
+        self.assertEqual((r.state, r.at), (State.PASS, 5000.0))
+
     def test_hom833_a3_the_source_dates_only_ci_by_the_read(self):
-        """A3: Source.facts gives CI the read time; reviews keep their own times."""
-        data = github({7: (HEAD, "docs/a.md", [check("success")],
+        """A3: Source.facts gives a proven CI PASS the read time; reviews keep their own times."""
+        data = github({7: (HEAD, "docs/a.md", [run(11, "success")],
                            [status("Cezar review", "success", 300, "PASS (przebieg 12345678)")])})
+        data["actions/runs/11/attempts/1/jobs"] = job(Testy="success")
         source = sources.Source(sources.GitHub("/fake/gh", run=FakeGh(data)), self.etap2, self.usage)
         facts = source.facts({"number": 7, "sha": HEAD, "branch": "hom-7-x", "user": "someone"}, 9000)
         at = {r.stage: r.at for r in facts.results if r.stage in (Stage.CI, Stage.REVIEW_CLAUDE)}

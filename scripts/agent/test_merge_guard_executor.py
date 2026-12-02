@@ -61,16 +61,22 @@ class CiPR(PR):
     def __init__(self, number, **kw):
         super().__init__(number, **kw)
         self.runs = []  # what `actions/runs?head_sha=` lists now (empty: the search lost the head)
+        self.checkout = "success"  # the checkout step of run 7 (`skipped` = an `edited` run)
+
+    def steps(self, run_id, attempt):
+        return [{"name": "checks", "steps": [{"name": sources.CHECKOUT_STEP, "conclusion": self.checkout},
+                                             {"name": "Testy", "conclusion": "success"}]}]
 
     def facts(self, now):
         f = super().facts(now)
-        ci, ci_running = sources.ci_facts(self.sha, self.runs, now=now)
+        ci, ci_running = sources.ci_facts(self.sha, self.runs, steps=self.steps, now=now)
         return Facts(f.pr, f.sha, f.results + tuple(ci),
                      f.running | ({(self.sha, Stage.CI)} if ci_running else frozenset()), url=f.url)
 
 
 def finished_run(conclusion, at):
-    return {"id": 7, "status": "completed", "conclusion": conclusion, "path": sources.CI_WORKFLOW,
+    return {"id": 7, "run_attempt": 1, "status": "completed", "conclusion": conclusion,
+            "path": sources.CI_WORKFLOW,
             "updated_at": dt.datetime.fromtimestamp(at, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
@@ -466,6 +472,17 @@ class ClassC(Sandbox):
         rows = self.tick(src)
         self.assertEqual(rows[34]["statuses"]["ci"], "FAIL")
         self.assertEqual(rows[34]["action"], "RETURN_FOR_FIX")
+
+    def test_hom833_an_edited_run_alone_never_ends_the_escalation(self):
+        """Review B b55cf27b B3: the search lists only a green `edited` run (checkout skipped, the
+        full run missing): no proof that the full CI passed, so the escalation stays."""
+        pr, src = self.lost_ci_escalated(37)
+        pr.runs = [finished_run("success", T0 + 60)]
+        pr.checkout = "skipped"
+        rows = self.tick(src)
+        self.assertEqual(rows[37]["statuses"]["ci"], "nieznane_2")
+        self.assertEqual(rows[37]["action"], "WAIT_OWNER")
+        self.assertEqual(self.calls.reviews(), [])
 
     def test_hom833_an_unchanged_cancelled_run_still_escalates(self):
         """Review B 038f4c48 B1: a cancelled run reads `nieznane` on every tick; it keeps the run's

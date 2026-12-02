@@ -143,15 +143,18 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
     fact of now, never older than a `nieznane` stored while the runs search listed nothing (GitHub
     outage, 2 Dec 2026), nor than the START key the watchdog checks. A `nieznane` (cancelled run)
     keeps the run's updated_at: a fresh time on every poll would answer the RETRY and the head
-    would never escalate (review B 038f4c48). Without `now`, every result has the run's time."""
+    would never escalate (review B 038f4c48). A PASS of all-green runs gets the read time only
+    when one of them is a full green run (`full_green`: its checkout step ran with `success`), so
+    an `edited` run alone, the full run missing from the search, never clears an escalation
+    (review B b55cf27b). Without `now`, every result has the run's time."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
     done = [r for r in runs if r.get("status") == "completed"]
     at = max([epoch(r.get("updated_at")) for r in done] or [0.0])
 
-    def dated(state):  # HOM-833: only a decided state is a fact of this read
-        return max(at, now) if now is not None and state in (State.PASS, State.FAIL) else at
+    def dated(state, proven=True):  # HOM-833: only a decided, proven state is a fact of this read
+        return max(at, now) if now is not None and state in (State.PASS, State.FAIL) and proven else at
     conclusions = [r.get("conclusion") for r in done]
     if "failure" in conclusions:
         judged = None
@@ -164,10 +167,33 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
         return [], True
     elif all(c in CI_GREEN for c in conclusions):
         state = State.PASS
+        if now is not None:
+            return [Result(sha, Stage.CI, state, dated(state, full_green(done, steps)),
+                           detail=",".join(sorted(set(map(str, conclusions)))))], False
     else:  # cancelled, timed_out, startup_failure, stale, action_required, new ones
         state = State.UNKNOWN
     return [Result(sha, Stage.CI, state, dated(state),
                    detail=",".join(sorted(set(map(str, conclusions)))))], False
+
+
+def full_green(done, steps):
+    """HOM-833 (review B b55cf27b): True when a finished run of the head is a full green run: its
+    conclusion is `success` and in its latest attempt the checkout step (CHECKOUT_STEP, skipped
+    only by the `edited` run of pr-checks.yml) ran with `success`. No reader, no run id, an
+    unreadable attempt or incomplete steps: False (fail closed: the result keeps the run's time)."""
+    if steps is None:
+        return False
+    for r in done:
+        if r.get("conclusion") != "success" or not r.get("id") or _attempt(r) is None:
+            continue
+        try:
+            rows = step_rows(steps(int(r["id"]), _attempt(r)))
+        except Exception:  # noqa: BLE001 - a failed read proves nothing
+            continue
+        checkout = [c for (_, step), c in (rows or {}).items() if step == CHECKOUT_STEP]
+        if checkout and all(c == "success" for c in checkout):
+            return True
+    return False
 
 
 def step_rows(jobs):
