@@ -130,10 +130,10 @@ def epoch(iso):
 def ci_facts(sha, workflow_runs, steps=None):
     """(results, running) of the CI stage from the workflow runs of a head. Fails closed: a failed
     CI run of the SHA is a FAIL, unless (HOM-829) every run finished and the newest one (by run id)
-    is green and ran again, with `success`, every step that was red in an older run (`superseded`).
+    is green and ran again, with `success`, every step that ran in an older run (`superseded`).
     `steps(run_id)` reads the jobs of one run (GET); without it, without run ids, or when a read
-    fails or its data is incomplete, the FAIL stands. A newer run that skipped an older red step
-    (the `edited` run of pr-checks.yml checks only the PR description) never clears it."""
+    fails or its data is incomplete, the FAIL stands. A newer run that skipped a step an older run
+    ran (the `edited` run of pr-checks.yml checks only the PR description) never clears anything."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
@@ -175,30 +175,31 @@ def step_rows(jobs):
 
 
 def superseded(done, steps):
-    """(State, detail) when the newest finished run (by id) can judge the red steps of the older
-    ones, else None (the FAIL stands). HOM-829, narrowed after the second review:
-    - the newest run ended `success` and its steps are all known;
+    """(State, detail) when the newest finished run (by id) repeated everything the older runs of
+    the head ran, else None (the FAIL stands). HOM-829, narrowed after the second review:
+    - the newest run (highest id; a re-run attempt that makes an older id newer in time keeps the
+      FAIL) ended `success` and its steps are all known;
     - every older failed run shows at least one red step (a failure outside the steps stays);
-    - an older run that ended otherwise (cancelled, timed_out, ...) counts with the steps it ran;
-      one with no step at all (cancelled before it started) ran nothing and adds nothing;
-    - a step `cancelled` did not finish: it is no result, neither red nor green (its run was
-      stopped, e.g. an `edited` run cancelled by concurrency); every other non-green step is red;
-    - every red step of an older run ran again in the newest run with `success`, else FAIL.
-    The older green steps stay valid: the SHA, so the code, is the same."""
+    - a step `cancelled` or `skipped` in an older run did not run: no result (a run stopped by
+      concurrency, or an `edited` run, adds nothing); every other step of an older run ran;
+    - every step that ran in an older run, green or red, ran again in the newest run with
+      `success`, else FAIL. So the newest run is a full rerun: an `edited` run (pr-checks.yml
+      skips every step after the PR description on `edited`) never clears anything, also no
+      description-reading step that turned stale when the PR body changed (that case: HOM-830)."""
     if any(not r.get("id") for r in done):
         return None
     ordered = sorted(done, key=lambda r: int(r["id"]))
     newest = ordered[-1]
     if newest.get("conclusion") != "success":
         return None
+    if any(epoch(r.get("updated_at")) > epoch(newest.get("updated_at")) for r in ordered[:-1]):
+        return None
     try:
         latest = step_rows(steps(int(newest["id"])))
         if not latest:
             return None
-        red = set()
+        ran, red = set(), set()
         for r in ordered[:-1]:
-            if r.get("conclusion") in CI_GREEN:
-                continue
             rows = step_rows(steps(int(r["id"])))
             if rows is None:
                 return None
@@ -206,15 +207,16 @@ def superseded(done, steps):
             if r.get("conclusion") == "failure" and not bad:
                 return None
             red |= bad
+            ran |= {k for k, c in rows.items() if c not in ("skipped", UNFINISHED)}
     except Exception:  # noqa: BLE001 - unread jobs: the FAIL stands (fail closed)
         return None
     if not red:
         return None
-    missing = sorted(k for k in red if latest.get(k) != "success")
+    missing = sorted(k for k in ran if latest.get(k) != "success")
     if missing:
         return State.FAIL, ("nowszy przebieg nie powtórzył na zielono: "
                             + ", ".join(step for _, step in missing))[:200]
-    return State.PASS, "nowszy przebieg powtórzył na zielono czerwone kroki: " + ", ".join(
+    return State.PASS, "nowszy przebieg powtórzył wszystko, także czerwone kroki: " + ", ".join(
         sorted(step for _, step in red))[:150]
 
 

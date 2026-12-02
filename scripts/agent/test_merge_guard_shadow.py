@@ -518,9 +518,32 @@ class CiStepByStep(Sandbox):
                               for n, c in self.REAL_GREEN])
         jobs = {1: self.real(self.REAL_RED), 2: red_scan, 3: self.real(partial)}
         self.assertEqual(self.state(runs, jobs), State.FAIL)
-        # its cancelled steps are no result: the older green run's evidence of the same SHA stands
+        # the newest run must repeat every step an older run ran: one it skipped keeps the FAIL,
+        # also when the stopped run's own steps are only cancelled ...
         jobs[2] = stopped
+        self.assertEqual(self.state(runs, jobs), State.FAIL)
+        # ... and a full green rerun clears it (cancelled steps are no result)
+        jobs[3] = self.real(self.REAL_GREEN)
         self.assertEqual(self.state(runs, jobs), State.PASS)
+
+    def test_a_stale_description_step_is_never_reused(self):
+        """Advisor review: an older full run red only on `Opis PR` (its form step green against the
+        old body), then an `edited` run with `Opis PR` green: the form step never ran against the new
+        body, so FAIL (the edited case is HOM-830)."""
+        opis_red = [(n, "failure" if n.startswith("Opis PR") else c) for n, c in self.REAL_GREEN]
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        jobs = {1: self.real(opis_red), 2: self.real(self.edited())}
+        state, detail = self.ci(runs, jobs)
+        self.assertEqual(state, State.FAIL)
+        self.assertIn("Forma PR i commitów", detail)
+        jobs[2] = self.real(self.REAL_GREEN)               # a full rerun: PASS
+        self.assertEqual(self.state(runs, jobs), State.PASS)
+
+    def test_a_re_run_attempt_newer_in_time_keeps_the_fail(self):
+        """A re-run attempt keeps its run id: an older id finished later than the newest id."""
+        jobs = {1: self.real(self.REAL_RED), 2: self.real(self.REAL_GREEN)}
+        self.assertEqual(self.state([run(1, "failure", 300), run(2, "success", 200)], jobs), State.FAIL)
+        self.assertEqual(self.state([run(1, "failure", 100), run(2, "success", 200)], jobs), State.PASS)
 
     def test_the_newest_run_must_be_green_and_known(self):
         jobs = {1: job(Forma_PR="failure"), 2: job(Forma_PR="success")}
