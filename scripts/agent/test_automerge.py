@@ -42,6 +42,9 @@ elif a[0] == "api" and "/contents/" in a[-1]:
                           for n in sorted(os.listdir(f))]))
     else: sys.stdout.write(open(f).read())
 elif a[0] == "api" and "/compare/" in a[1]: print(open(d + "/behind").read())
+elif a[0] == "api" and "/comments" in a[-1]:
+    f = d + "/comments.json"
+    print(open(f).read() if os.path.exists(f) else "[]")
 elif a[0] == "api": print(open(d + "/files.json").read())
 elif a[:2] == ["run", "list"]: print(open(d + "/ci.json").read())
 elif a[:2] == ["run", "view"]:
@@ -521,7 +524,11 @@ class EndToEndTest(unittest.TestCase):
             p = self.tmp / name
             p.write_text(src)
             p.chmod(0o755)
-        self.env = {**os.environ, "FAKE_DIR": str(self.tmp),
+        # HOM-824: no switch of the host (/etc/default/merge-guard, MERGE_GUARD_* of the process)
+        base_env = {k: v for k, v in os.environ.items()
+                    if not k.startswith("MERGE_GUARD_") and k != "SHADOW_MODE"}
+        self.env = {**base_env, "FAKE_DIR": str(self.tmp),
+                    "MERGE_GUARD_UI_ENV_FILE": str(self.tmp / "merge-guard"),
                     "AUTOMERGE_GH": str(self.tmp / "gh"),
                     "AUTOMERGE_CEZAR": str(self.tmp / "cezar-api"),
                     "AUTOMERGE_DISABLED_FILE": str(self.tmp / "disabled"),
@@ -584,6 +591,37 @@ class EndToEndTest(unittest.TestCase):
         r = self.run_am(ZDARZENIA_PLIK="/proc/nope/z.jsonl")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("automerge: ledger PR_MERGED", r.stderr)
+
+    def test_merge_guard_k5_merges_the_class_itself(self):  # HOM-824
+        (self.tmp / "merge-guard").write_text("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("merge-guard merges class A itself", r.stdout)
+        self.assertFalse((self.tmp / "merged").exists())
+        self.assertEqual(self.log()[-1]["result"], "merge-guard")
+        self.assertEqual(self.run_am("--check").returncode, 0)  # the check still answers
+        r = self.run_am(MERGE_GUARD_EXECUTOR="1")  # merge-guard's own call merges
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.tmp / "merged").exists())
+
+    def test_merge_guard_k5_marker_on_a_host_without_the_switch(self):  # HOM-824 (CT 104)
+        mark = {"body": "<!-- merge-guard:checklist -->\n<!-- merge-guard:k5 -->\nx",
+                "author_association": "OWNER"}
+        self.fixture(comments=[dict(mark, author_association="NONE")])
+        self.assertEqual(self.run_am().returncode, 0)  # not the owner's comment: ignored
+        (self.tmp / "merged").unlink()
+        self.fixture(comments=[mark])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("merge-guard merges class A itself", r.stdout)
+        self.assertFalse((self.tmp / "merged").exists())
+        self.assertEqual(self.run_am(MERGE_GUARD_EXECUTOR="1").returncode, 0)
+
+    def test_merge_guard_switch_off_keeps_automerge(self):  # HOM-824
+        (self.tmp / "merge-guard").write_text("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=0\n")
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.tmp / "merged").exists())
 
     def test_check_does_not_merge(self):
         r = self.run_am("--check")

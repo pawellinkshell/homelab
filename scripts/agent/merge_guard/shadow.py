@@ -121,12 +121,14 @@ class ShadowEffector:
         return len(records)
 
     def snapshot(self, rows, hold=None, interval=None, reporting=False, live=frozenset(),
-                 notes=()):
+                 notes=(), merging=frozenset()):
         """Replace the snapshot with the state of this tick; a reader never sees half a file."""
         data = {"ts": iso(self.clock()), "mode": "live" if live else "shadow",
                 "classes": tryb.class_modes(live), "live_classes": sorted(live),
                 "classes_text": tryb.describe(live), "notes": list(notes), "interval": interval,
                 "github_report": bool(reporting),
+                # K5 (HOM-824): the classes merge-guard merges itself (MERGE_GUARD_AUTOMERGE=1)
+                "automerge": bool(merging), "merging": sorted(merging),
                 "hold": {"until": iso(hold.until), "reason": hold.reason} if hold else None,
                 "prs": sorted(rows, key=lambda r: r["pr"])}
         path = snapshot_path(self.path)

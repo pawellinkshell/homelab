@@ -1,0 +1,599 @@
+#!/usr/bin/env python3
+"""Tests of merge-guard K5 (HOM-824): merge-guard merges classes A and B itself
+(MERGE_GUARD_AUTOMERGE=1) and follows the class B deploy of homelab-renowacja (deploy, smoke,
+rollback). The old automerge and the PR timer step back for those classes.
+
+No network, no gh, no process; every switch comes from a temporary env file and an explicit env,
+never from /etc/default/merge-guard or the process environment (HOM-823).
+
+python3 scripts/agent/test_merge_guard_automerge.py
+"""
+import contextlib
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+import test_merge_guard_executor as base  # noqa: E402
+from merge_guard import executor as ex, github_reporter as gr, shadow, sources, tryb, wdrozenie  # noqa: E402
+from merge_guard import web  # noqa: E402
+from merge_guard.model import Stage, State, UsageSignal  # noqa: E402
+
+HEAD = base.HEAD
+MERGE_SHA = "m" * 40
+LIVE_ALL = base.LIVE_ALL
+AB = frozenset({"A", "B"})
+ISSUE_URL = "https://linear.app/x/issue/HOM-900/wdrozenie-homepage"
+
+
+def load_file(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+RENOWACJA = load_file("renowacja_k5_test", os.path.join(sources.ROOT, "scripts", "smoke", "renowacja.py"))
+
+
+def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None, tries=0):
+    """The PR comments renowacja's own one_pass writes for one stack (its code, stubbed I/O)."""
+    said = []
+    m = RENOWACJA
+    state = {"ostatni": "o" * 40, "czeka": {stack: {"prs": [pr], "commits": [MERGE_SHA],
+                                                   "files": ["deploy/%s/x" % stack], "inne": True,
+                                                   "proby": tries}},
+             "wstrzymane": {stack: held} if held else {}}
+    patches = {
+        "load": lambda: state, "save": lambda s: None, "jev_pass": lambda s, d: None,
+        "new_commits": lambda last: ([], "h" * 40), "collect": lambda c, p: p,
+        "linear_open": lambda ident: True, "wdroz": lambda s: (rc, out),
+        "fail_report": lambda s, e, o, h, d: ("HOM-900", ISSUE_URL, None),
+        "linear_issue": lambda *a, **k: ("HOM-901", ISSUE_URL),
+        "comment": lambda n, body, dry: said.append(body),
+        "set_label": lambda *a: None, "drift_states": lambda: {stack: drift},
+        "clock": lambda: dt.datetime(2026, 12, 2, 12, 0),
+        "skip_reason": (lambda s, e: manual) if manual else m.skip_reason,
+    }
+    with mock.patch.multiple(m, **patches), contextlib.redirect_stdout(io.StringIO()),             contextlib.redirect_stderr(io.StringIO()):
+        m.one_pass(dt.datetime(2026, 12, 2, 12, 0))
+    return said
+
+
+class FakeGitHub:
+    """GET answers of the executor's reads (pulls/N, pulls/N/files, issues/N/comments)."""
+
+    def __init__(self, clock):
+        self.pulls, self.files, self.comments, self.reads = {}, {}, {}, []
+        self.fail, self.clock = False, clock
+
+    def get(self, path, jq=".[] | tojson"):
+        self.reads.append(path)
+        if self.fail:
+            raise sources.ReadError("gh api %s: HTTP 502" % path)
+        n = int(path.split("/")[1].split("?")[0])
+        if path.startswith("pulls/%d/files" % n):
+            return [{"filename": f} for f in self.files.get(n, [])]
+        if path.startswith("pulls/"):
+            return [self.pulls.get(n, {"merged": False, "merge_commit_sha": None, "merged_at": None})]
+        if path.startswith("issues/"):
+            return list(self.comments.get(n, []))
+        raise AssertionError(path)
+
+    def merge(self, n):
+        self.pulls[n] = {"merged": True, "merge_commit_sha": MERGE_SHA,
+                         "merged_at": shadow.iso(self.clock())}
+
+    def say(self, n, bodies, ago=0):
+        at = shadow.iso(self.clock() - ago)
+        rows = self.comments.setdefault(n, [])
+        for body in bodies:
+            rows.append({"id": 100 + len(rows), "body": body, "author_association": "OWNER",
+                         "created_at": at})
+
+
+class Calls(base.Calls):
+    """base.Calls plus automerge: answers with `merge_rc`, merges in the fake GitHub on 0."""
+
+    def __init__(self, github, state_file):
+        super().__init__()
+        self.github, self.state_file, self.merge_rc, self.merges = github, state_file, [0], []
+
+    def run(self, argv, **kw):
+        if argv[1] == ex.AUTOMERGE:
+            ex.check_exec(argv)
+            with open(self.state_file, encoding="utf-8") as f:  # the key is on disk first
+                keys = json.load(f)["keys"]
+            self.merges.append((list(argv), kw.get("env") or {}, keys))
+            rc = self.merge_rc.pop(0) if len(self.merge_rc) > 1 else self.merge_rc[0]
+            if rc == 0:
+                self.github.merge(int(argv[2]))
+                return subprocess.CompletedProcess(argv, 0, "automerge: merged", "")
+            err = {5: "automerge: gh pr merge failed: Pull Request is not mergeable",
+                   3: "automerge: disabled"}.get(rc, "")
+            out = ("automerge: refused PR\n  - head a does not contain origin/main (1 commit(s) "
+                   "behind)" if rc == 4 else "")
+            return subprocess.CompletedProcess(argv, rc, out, err)
+        return super().run(argv, **kw)
+
+
+class K5(base.Sandbox):
+    def setUp(self):
+        self.github = FakeGitHub(lambda: self.now)
+        super().setUp()
+
+    def restart(self):
+        self.effector = shadow.ShadowEffector(self.log, out=self.out.append, clock=lambda: self.now)
+        self.reporter = gr.Reporter(self.writer, gr.report_path(self.log), plan=lambda: "Max",
+                                    out=self.out.append)
+        if not isinstance(self.calls, Calls):
+            self.calls = Calls(self.github, ex.state_path(self.log))
+        self.executor = ex.Executor(ex.state_path(self.log), run=self.calls.run,
+                                    spawn=self.calls.spawn, eval_start=self.eval_start,
+                                    clock=lambda: self.now, out=self.out.append,
+                                    github=self.github, notes=self.reporter,
+                                    renowacja={"homepage", "smoke", "claude-usage", "immich"})
+
+    def tick(self, source, live=LIVE_ALL, merging=AB, advance=300):
+        source.eval_reader = self.eval_state
+        self.now += advance
+        ok = base.cli.tick(source, self.effector, self.now, out=self.out.append, interval=300,
+                           reporter=self.reporter, executor=self.executor, live=live,
+                           report_all=False, merging=merging)
+        self.assertTrue(ok)
+        with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
+            return {r["pr"]: r for r in json.load(f)["prs"]}
+
+    def ready(self, number, klasa):
+        pr = base.PR(number, klasa)
+        pr.add(Stage.CI, State.PASS, base.T0)
+        pr.add(Stage.CHECKS, State.PASS, base.T0)
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, base.T0)
+        if klasa == "B":
+            pr.add(Stage.REVIEW_CODEX, State.PASS, base.T0)
+        return pr
+
+    def merged_out(self, src, number):
+        """GitHub lists only open PRs: a merged one leaves the source."""
+        src.prs.pop(number, None)
+
+    def done(self, action=None):
+        return [x for x in self.executed() if action is None or x["action"] == action]
+
+    def notes(self, pr):
+        return [p["body"] for m, path, p in self.writer.calls
+                if path in ("issues/%d/comments" % pr,) or path.startswith("issues/comments/")]
+
+    def to_merge(self, number, klasa, merging=AB):
+        """Tick 1: MERGE (success reported, nothing merged); tick 2: automerge runs."""
+        pr = self.ready(number, klasa)
+        src = base.FakeSource([pr])
+        self.github.files[number] = (["deploy/homepage/config/services.yaml", "docs/a.md"]
+                                     if klasa == "B" else ["docs/a.md"])
+        rows = self.tick(src, merging=merging)
+        self.assertEqual(rows[number]["action"], "MERGE")
+        self.assertEqual(self.statuses()[-1]["state"], "success")
+        self.assertEqual(self.calls.merges, [])  # success first, the merge on the next tick
+        self.tick(src, merging=merging)
+        return pr, src
+
+    # ---------- A1: class A ----------
+    def test_a8_the_checklist_carries_the_k5_marker_only_while_k5_merges(self):
+        pr = self.ready(29, "A")
+        src = base.FakeSource([pr])
+        self.github.files[29] = ["docs/a.md"]
+        self.calls.merge_rc = [5]
+        self.tick(src)
+        self.assertIn(gr.K5_MARKER, self.notes(29)[-1])
+        self.tick(src, merging=frozenset())  # the switch goes off: the marker leaves
+        self.assertNotIn(gr.K5_MARKER, self.notes(29)[-1])
+        c = base.PR(28, "C")
+        self.tick(base.FakeSource([c]), merging=frozenset({"A", "B", "C"}))
+        self.assertNotIn(gr.K5_MARKER, self.notes(28)[-1])
+
+    def test_a1_class_a_success_first_then_one_automerge(self):
+        pr, src = self.to_merge(30, "A")
+        [(argv, env, keys)] = self.calls.merges
+        self.assertEqual(argv, [sys.executable, ex.AUTOMERGE, "30"])
+        self.assertEqual(env["MERGE_GUARD_EXECUTOR"], "1")
+        key = "mg:30:%s:automerge" % HEAD
+        self.assertEqual(keys[key]["outcome"], "starting")  # written before automerge ran
+        merged = self.done("AUTOMERGE")
+        self.assertEqual([(x["key"], x["outcome"]) for x in merged], [(key, "merged")])
+        [deploy] = self.done("DEPLOY")
+        self.assertEqual((deploy["key"], deploy["outcome"]), ("mg:30:%s:deploy" % MERGE_SHA,
+                                                              "nie_dotyczy"))
+        self.merged_out(src, 30)
+        for _ in range(3):
+            self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+        note = self.notes(30)[-1]
+        self.assertIn("<!-- merge-guard:checklist -->", note)
+        self.assertNotIn(gr.K5_MARKER, note)  # merged: nothing left for automerge to step back from
+        self.assertIn("scalony przez merge-guard", note)
+        self.assertNotIn("Dla właściciela", note)
+
+    def test_a1_switch_off_is_k4(self):
+        pr = self.ready(31, "A")
+        src = base.FakeSource([pr])
+        for _ in range(3):
+            rows = self.tick(src, merging=frozenset())
+        self.assertEqual(self.calls.merges, [])
+        bodies = [b for b in self.notes(31)]
+        self.assertTrue(bodies and all(gr.K5_MARKER not in b for b in bodies))
+        self.assertEqual((rows[31]["action"], rows[31]["stages"]), ("WAIT", ["scalenie"]))
+        # the switch turned on later: the head handed over in K4 is merged by K5
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+
+    # ---------- A2/A3: class B ----------
+    def test_a2_class_b_deploy_and_smoke_pass(self):
+        pr, src = self.to_merge(32, "B")
+        [deploy] = self.done("DEPLOY")
+        self.assertEqual((deploy["key"], deploy["outcome"]), ("mg:32:%s:deploy" % MERGE_SHA,
+                                                              "renowacja"))
+        self.assertIn("homepage", deploy["reason"])
+        self.merged_out(src, 32)
+        self.tick(src)
+        self.assertEqual(self.done("SMOKE"), [])  # renowacja has not run yet
+        self.assertIn("czeka na przebieg renowacji", self.notes(32)[-1])
+        self.github.say(32, renowacja_comments(32, "homepage", 0, "ok"))
+        self.tick(src)
+        [smoke] = self.done("SMOKE")
+        self.assertEqual((smoke["key"], smoke["outcome"]), ("mg:32:%s:smoke" % MERGE_SHA, "PASS"))
+        self.assertEqual(self.done("ROLLBACK"), [])
+        self.assertIn("wdrożone, smoke bez ❌", self.notes(32)[-1])
+        self.tick(src)
+        self.assertEqual(len(self.done("SMOKE")), 1)
+
+    def test_a3_class_b_smoke_fail_rollback_and_owner(self):
+        pr, src = self.to_merge(33, "B")
+        self.merged_out(src, 33)
+        out = "smoke ❌ homepage\n→ wycofuję: ssh pve-op app-rollback homepage\nok"
+        self.github.say(33, renowacja_comments(33, "homepage", 1, out))
+        self.tick(src)
+        [smoke] = self.done("SMOKE")
+        [rollback] = self.done("ROLLBACK")
+        self.assertEqual(smoke["outcome"], "FAIL")
+        self.assertEqual((rollback["key"], rollback["outcome"]),
+                         ("mg:33:%s:rollback" % MERGE_SHA, "ok"))
+        self.assertIn(ISSUE_URL, rollback["reason"])
+        note = self.notes(33)[-1]
+        self.assertIn("**Dla właściciela:**", note)
+        self.assertIn("wycofany automatycznie", note)
+        self.assertIn(ISSUE_URL, note)
+        # merge-guard never runs a rollback itself: only automerge ran
+        self.assertEqual({a[1] for a, _ in self.calls.runs}, set())
+        self.assertEqual(len(self.calls.merges), 1)
+
+    def test_a3_failed_rollback_is_named(self):
+        pr, src = self.to_merge(34, "B")
+        self.merged_out(src, 34)
+        out = "smoke ❌\n→ wycofuję\napp-rollback nie zadziałał: rollback nie zadziałał"
+        self.github.say(34, renowacja_comments(34, "homepage", 1, out))
+        self.tick(src)
+        self.assertEqual(self.done("ROLLBACK")[0]["outcome"], "failed")
+        self.assertIn("wycofanie się nie udało", self.notes(34)[-1])
+
+    def test_a2_comments_before_the_merge_do_not_count(self):
+        pr, src = self.to_merge(35, "B")
+        self.merged_out(src, 35)
+        self.github.say(35, renowacja_comments(35, "homepage", 0, "ok"), ago=86400)
+        self.tick(src)
+        self.assertEqual(self.done("SMOKE"), [])
+
+    def test_a2_no_result_after_the_timeout_asks_the_owner(self):
+        pr, src = self.to_merge(36, "B")
+        self.merged_out(src, 36)
+        self.tick(src, advance=wdrozenie.TIMEOUT + 3600)
+        [smoke] = self.done("SMOKE")
+        self.assertEqual(smoke["outcome"], "nieznane")
+        self.assertIn("Dla właściciela", self.notes(36)[-1])
+
+    def test_a2_class_b_without_a_deploy_dir(self):
+        pr = self.ready(37, "B")
+        src = base.FakeSource([pr])
+        self.github.files[37] = ["scripts/agent/handoff"]
+        self.tick(src)
+        self.tick(src)
+        [deploy] = self.done("DEPLOY")
+        self.assertEqual(deploy["outcome"], "nie_dotyczy")
+
+    # ---------- A4: class C ----------
+    def test_a4_class_c_never_merged(self):
+        pr = self.ready(38, "C")
+        src = base.FakeSource([pr])
+        for _ in range(3):
+            rows = self.tick(src, merging=frozenset({"A", "B", "C"}))
+        self.assertEqual(self.calls.merges, [])
+        self.assertIn(rows[38]["action"], ("ASK_OWNER_MERGE", "WAIT_OWNER"))
+        self.assertEqual(self.statuses()[-1]["state"], "pending")  # action_required
+        self.assertEqual(tryb.MERGING, ("A", "B"))
+
+    # ---------- A5: the Claude limit ----------
+    def test_a5_claude_pause_holds_no_merge_and_no_deploy(self):
+        other = base.PR(40, "A")  # a PR waiting for its review: the Claude pause shows
+        other.add(Stage.CI, State.PASS, base.T0)
+        other.add(Stage.CHECKS, State.PASS, base.T0)
+        pr = self.ready(39, "B")
+        src = base.FakeSource([pr, other])
+        src.signal_value = UsageSignal(True, self.now + 300, reset_at=self.now + 10 * 3600)
+        self.github.files[39] = ["deploy/homepage/x"]
+        rows = self.tick(src)
+        self.assertEqual(rows[40]["action"], "HOLD_LIMIT")
+        self.assertEqual(rows[39]["action"], "MERGE")
+        src.signal_value = UsageSignal(True, self.now + 300, reset_at=self.now + 10 * 3600)
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+        self.merged_out(src, 39)
+        self.github.say(39, renowacja_comments(39, "homepage", 0, "ok"))
+        src.signal_value = UsageSignal(True, self.now + 300, reset_at=self.now + 10 * 3600)
+        self.tick(src)
+        self.assertEqual(self.done("SMOKE")[0]["outcome"], "PASS")
+
+    # ---------- A6: restart ----------
+    def test_a6_restart_repeats_nothing(self):
+        pr, src = self.to_merge(41, "B")
+        self.merged_out(src, 41)
+        self.restart()
+        self.tick(src)
+        self.github.say(41, renowacja_comments(41, "homepage", 0, "ok"))
+        self.tick(src)
+        self.restart()
+        for _ in range(2):
+            self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+        self.assertEqual([len(self.done(a)) for a in ("AUTOMERGE", "DEPLOY", "SMOKE")], [1, 1, 1])
+
+    def test_a6_a_crash_mid_merge_is_settled_by_reading_the_pr(self):
+        pr = self.ready(42, "A")
+        src = base.FakeSource([pr])
+        self.github.files[42] = ["docs/a.md"]
+        self.tick(src)
+        key = "mg:42:%s:automerge" % HEAD
+        real = self.executor._settle
+
+        def crash(*a, **k):  # the process dies after automerge merged
+            raise KeyboardInterrupt
+        self.executor._settle = crash
+        with self.assertRaises(KeyboardInterrupt):
+            self.tick(src)
+        self.executor._settle = real
+        self.merged_out(src, 42)
+        self.restart()
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+        self.assertEqual([(x["key"], x["outcome"]) for x in self.done("AUTOMERGE")],
+                         [(key, "merged")])
+
+    # ---------- A7: a failed merge ----------
+    def test_a7_failed_merge_burns_no_round_one_retry_then_owner(self):
+        self.calls.merge_rc = [5, 5]
+        pr, src = self.to_merge(43, "A")
+        [first] = self.done("AUTOMERGE")
+        self.assertEqual(first["outcome"], "nieudane")
+        self.assertIn("konflikt", first["reason"])
+        rows = self.tick(src)  # the one retry, status still success
+        self.assertEqual(len(self.calls.merges), 2)
+        self.assertEqual(self.calls.merges[1][2]["mg:43:%s:automerge:retry" % HEAD]["outcome"],
+                         "starting")
+        self.assertEqual(rows[43]["rounds"], 0)
+        self.assertNotIn("failure", [s["state"] for s in self.statuses()])
+        rows = self.tick(src)
+        self.assertIn(rows[43]["action"], ("ESCALATE", "WAIT_OWNER"))
+        self.assertEqual(rows[43]["rounds"], 0)
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 2)
+
+    def test_a7_behind_main_and_kill_switch_are_nieznane(self):
+        self.assertIn("gałąź za main", ex.merge_detail(4, "head x does not contain origin/main"))
+        self.assertIn("wyłącznik", ex.merge_detail(3, "", "automerge: disabled"))
+        self.assertIn("przekroczony czas", ex.merge_detail(None))
+        self.calls.merge_rc = [4, 0]
+        pr, src = self.to_merge(44, "A")
+        self.assertEqual(self.done("AUTOMERGE")[0]["outcome"], "nieudane")
+        self.tick(src)
+        self.assertEqual([x["outcome"] for x in self.done("AUTOMERGE")], ["nieudane", "merged"])
+
+    def test_a7_unread_pr_after_merge_waits_for_a_read(self):
+        pr = self.ready(45, "A")
+        src = base.FakeSource([pr])
+        self.github.files[45] = ["docs/a.md"]
+        self.tick(src)
+        real = self.github.get
+
+        def flaky(path, jq=".[] | tojson"):
+            if path == "pulls/45":
+                raise sources.ReadError("HTTP 502")
+            return real(path, jq)
+        self.github.get = flaky
+        self.tick(src)
+        self.assertEqual(self.done("AUTOMERGE"), [])
+        self.github.get = real
+        self.merged_out(src, 45)
+        self.tick(src)
+        self.assertEqual([x["outcome"] for x in self.done("AUTOMERGE")], ["merged"])
+        self.assertEqual(len(self.calls.merges), 1)
+
+    # ---------- A9: log and panel ----------
+    def test_a9_log_snapshot_and_panel(self):
+        pr, src = self.to_merge(46, "B")
+        self.merged_out(src, 46)
+        self.github.say(46, renowacja_comments(46, "homepage", 0, "ok"))
+        self.tick(src)
+        for x in self.done():
+            self.assertTrue(x["executed"] and x["key"].startswith("mg:46:"))
+        with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
+            snap = json.load(f)
+        self.assertEqual((snap["automerge"], snap["merging"]), (True, ["A", "B"]))
+        env_file = os.path.join(self.dir, "merge-guard")
+        with open(env_file, "w", encoding="utf-8") as f:
+            f.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+
+        class Account:
+            def read(self):
+                return {"state": "OK", "plan": "Max"}
+        status = web.Panel(self.log, Account(), env={}, clock=lambda: self.now,
+                           env_file=env_file).status()
+        self.assertEqual(status["automerge"], {"on": True, "classes": ["A", "B"]})
+        [d] = status["deploys"]
+        self.assertEqual((d["pr"], d["status"], d["merge_sha"]), (46, "PASS", MERGE_SHA))
+        self.assertNotIn("comment_id", d)
+        with open(env_file, "w", encoding="utf-8") as f:
+            f.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
+        status = web.Panel(self.log, Account(), env={}, env_file=env_file).status()
+        self.assertEqual(status["automerge"], {"on": False, "classes": []})
+        with open(web.PAGE, encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn('id="deploys"', page)
+        self.assertIn("MERGE_GUARD_AUTOMERGE", page)
+
+
+class Switch(unittest.TestCase):
+    """MERGE_GUARD_AUTOMERGE: its own switch, read anew, the file wins, the fuse, never C."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = os.path.join(tmp.name, "merge-guard")
+
+    def write(self, text):
+        with open(self.file, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_default_off_and_only_1_turns_it_on(self):
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
+        self.assertFalse(tryb.automerge_on({}, self.file))
+        for value in ("0", "yes", "true", ""):
+            self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=%s\n" % value)
+            self.assertEqual(tryb.merging_classes({}, self.file), frozenset(), value)
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.assertEqual(tryb.merging_classes({}, self.file), AB)
+        self.assertFalse(tryb.owns_merge("C", {}, self.file))
+
+    def test_only_live_classes_and_off_without_a_restart(self):
+        env = {"MERGE_GUARD_AUTOMERGE": "1", "MERGE_GUARD_LIVE_CLASSES": "A,B,C"}
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.assertEqual(tryb.merging_classes(env, self.file), frozenset({"A"}))
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")  # the line removed: off, K4 stays
+        self.assertEqual(tryb.merging_classes(env, self.file), frozenset())
+        self.assertEqual(tryb.live_classes(env, self.file)[0], LIVE_ALL)
+
+    def test_the_fuse(self):
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B\nMERGE_GUARD_AUTOMERGE=1\nSHADOW_MODE=all\n")
+        self.assertEqual(tryb.merging_classes({}, self.file), frozenset())
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.assertEqual(tryb.merging_classes({"SHADOW_MODE": "all"}, self.file), frozenset())
+
+    def test_no_file_reads_the_given_env_only(self):
+        none = self.file + ".none"
+        self.assertEqual(tryb.merging_classes({}, none), frozenset())
+        self.assertEqual(tryb.merging_classes(
+            {"MERGE_GUARD_AUTOMERGE": "1", "MERGE_GUARD_LIVE_CLASSES": "B"}, none), frozenset({"B"}))
+
+
+class Parsing(unittest.TestCase):
+    """The comments of renowacja's own code (one_pass with stubbed I/O) as merge-guard reads them."""
+
+    def check(self, said, dir_, **want):
+        found = [wdrozenie.verdict(b) for b in said]
+        found = [f for f in found if f]
+        self.assertEqual(len(found), 1, said)
+        self.assertEqual(found[0][0], dir_)
+        for k, v in want.items():
+            self.assertEqual(found[0][1][k], v, (k, said))
+
+    def test_every_renowacja_result(self):
+        self.check(renowacja_comments(1, "homepage", 0, "ok"), "homepage", deploy="ok",
+                   smoke="PASS", drift=True)
+        self.check(renowacja_comments(1, "homepage", 0, "ok", drift="dryf"), "homepage",
+                   deploy="ok", smoke="PASS", drift=False)
+        self.check(renowacja_comments(1, "homepage", 1, "→ wycofuję"), "homepage", smoke="FAIL",
+                   rollback="ok", issue=ISSUE_URL)
+        self.check(renowacja_comments(1, "homepage", 1, "→ wycofuję\nrollback nie zadziałał"),
+                   "homepage", smoke="FAIL", rollback="failed")
+        self.check(renowacja_comments(1, "homepage", 1, "smoke ❌"), "homepage", smoke="FAIL",
+                   rollback="brak")
+        self.check(renowacja_comments(1, "homepage", 3, "busy", tries=RENOWACJA.MAX_TRIES - 1),
+                   "homepage", deploy="fail", smoke=None)
+        self.check(renowacja_comments(1, "homepage", 0, held="HOM-7"), "homepage", deploy="held")
+        self.check(renowacja_comments(1, "homepage", 0, manual="stos ręczny"), "homepage",
+                   deploy="manual")
+
+    def test_other_comments_are_not_results(self):
+        for body in ("", "LGTM", "<!-- merge-guard:checklist -->\n**merge-guard**",
+                     "✅ `inny`: `homepage` wdrożony"):
+            self.assertIsNone(wdrozenie.verdict(body), body)
+
+    def test_dirs_come_from_renowacja_sets(self):
+        known = wdrozenie.known_dirs(RENOWACJA)
+        self.assertIn("homepage", known)
+        self.assertIn("claude-usage", known)
+        self.assertIn("immich", known)  # RECZNE: renowacja comments „wdrożenie ręczne”
+        files = [{"filename": f} for f in ("deploy/homepage/a", "deploy/vaultwarden/x",
+                                           "deploy/README.md", "scripts/agent/x")]
+        self.assertEqual(wdrozenie.deploy_dirs(files, known), ["homepage"])
+
+
+class OldPathsStepBack(unittest.TestCase):
+    """A8: the old automerge and the PR timer step back only while K5 merges the class."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = os.path.join(tmp.name, "merge-guard")
+        self.am = load_file("automerge_k5", os.path.join(HERE, "automerge"))
+        self.pp = load_file("pr_pow_k5", os.path.join(sources.ROOT, "deploy", "claude-usage",
+                                                      "pr-powiadomienia"))
+        self.pp.MERGE_GUARD_ENV = self.file
+        self.pp.MERGE_GUARD_TRYB = os.path.join(sources.HERE, "tryb.py")
+
+    def write(self, text):
+        with open(self.file, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_automerge_steps_back_for_merge_guard_classes(self):
+        env = {"MERGE_GUARD_UI_ENV_FILE": self.file}
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.assertTrue(self.am.merge_guard_merges("A", env))
+        self.assertTrue(self.am.merge_guard_merges("B", env))
+        self.assertFalse(self.am.merge_guard_merges("C", env))
+        self.assertFalse(self.am.merge_guard_merges("A", dict(env, MERGE_GUARD_EXECUTOR="1")))
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=0\n")
+        self.assertFalse(self.am.merge_guard_merges("A", env))
+        self.write("MERGE_GUARD_LIVE_CLASSES=B\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.assertFalse(self.am.merge_guard_merges("A", env))
+        self.assertFalse(self.am.merge_guard_merges("A", {"MERGE_GUARD_UI_ENV_FILE": self.file + "x"}))
+
+    def test_timer_sends_no_ready_notice_for_merge_guard_classes(self):
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        for klasa, want in (("A", True), ("B", True), ("C", False)):
+            self.assertEqual(self.pp.merge_guard_merges(1, env={}, klasa_of=lambda n: klasa), want)
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
+        self.assertFalse(self.pp.merge_guard_merges(1, env={}, klasa_of=lambda n: "A"))
+
+        def broken(n):
+            raise RuntimeError("gh: HTTP 502")
+        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.assertFalse(self.pp.merge_guard_merges(1, env={}, klasa_of=broken))
+
+    def test_check_exec_allows_only_automerge_of_one_pr(self):
+        ex.check_exec([sys.executable, ex.AUTOMERGE, "12"])
+        for bad in ([sys.executable, ex.AUTOMERGE, "12", "--check"],
+                    [sys.executable, ex.AUTOMERGE, "x"],
+                    [sys.executable, os.path.join(HERE, "automerge2"), "12"]):
+            with self.assertRaises(ex.ExecViolation):
+                ex.check_exec(bad)
+
+
+if __name__ == "__main__":
+    unittest.main()

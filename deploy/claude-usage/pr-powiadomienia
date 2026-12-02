@@ -48,8 +48,10 @@
    the PR gets no start here ("merge-guard (klasa X)", a draft is still made ready): merge-guard
    starts its checks, reviews (Codex too for class B) and eval. Not "handled": the head is asked
    again after REVIEW_RETRY_MIN, so after a class leaves the switch the old review starts. Collects
-   (below) stay as they are. The merge stays with automerge (sessions) for A and B until K5. A
-   class outside the switch, and a PR whose class cannot be read, keep this path unchanged.
+   (below) stay as they are. The timer never merges: automerge (sessions) merges A and B, and
+   since K5 (HOM-824, MERGE_GUARD_AUTOMERGE=1) merge-guard merges the live classes A and B itself;
+   then no „PR gotowy” notice goes out for them (merge_guard_merges). A class outside the switch,
+   and a PR whose class cannot be read, keep this path unchanged.
    Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
    (przebieg <run>)” (a `--no-wait` start whose caller never ran `--result`) gets
    `PR_REVIEW_IF_DONE=1 pr-review --result <run>` here: a finished run posts its comment, status and ledger
@@ -560,6 +562,21 @@ def merge_guard_owns(n, env=None, klasa_of=None):
             return False
         klasa = (klasa_of or pr_klasa)(n)
         return klasa if klasa in live else False
+    except Exception:  # noqa: BLE001 - an unreadable class keeps the old behaviour
+        return False
+
+
+def merge_guard_merges(n, env=None, klasa_of=None):
+    """HOM-824 (merge-guard K5): True when merge-guard merges PR n itself now (MERGE_GUARD_AUTOMERGE=1
+    and its class A or B live, read now through tryb.py). Then the „PR gotowy” notice is not sent:
+    merge-guard merges it within a tick. Anything unclear → False, the notice as before."""
+    try:
+        tryb = _load_file("merge_guard_tryb", MERGE_GUARD_TRYB)
+        env = os.environ if env is None else env
+        merging = tryb.merging_classes(env, MERGE_GUARD_ENV)
+        if not merging:
+            return False
+        return (klasa_of or pr_klasa)(n) in merging
     except Exception:  # noqa: BLE001 - an unreadable class keeps the old behaviour
         return False
 
@@ -1273,6 +1290,8 @@ def main(argv):
         state["merged"] = sorted(p["number"] for p in merged)
     items = pending(state, merged, open_prs, runs, main_sha, watch_state, heartbeats, now, fixed,
                     review_passes())
+    # HOM-824: merge-guard K5 merges these itself; a „gotowy” notice would only be noise
+    items = [i for i in items if i["kind"] != "gotowy" or not merge_guard_merges(i["pr"])]
     if proba:
         for i in items:
             print("%s | %s | %s" % (i["key"], i["title"], i["message"].replace("\n", " / ")))
