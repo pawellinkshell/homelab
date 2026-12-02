@@ -144,9 +144,9 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
     outage, 2 Dec 2026), nor than the START key the watchdog checks. A `nieznane` (cancelled run)
     keeps the run's updated_at: a fresh time on every poll would answer the RETRY and the head
     would never escalate (review B 038f4c48). A PASS of all-green runs gets the read time only
-    when one of them is a full green run (`full_green`: its checkout step ran with `success`), so
-    an `edited` run alone, the full run missing from the search, never clears an escalation
-    (review B b55cf27b). Without `now`, every result has the run's time."""
+    when they prove the full CI of this PR (`full_green`: the PR's own full green run, first
+    attempt, and automerge's gate agrees), so an `edited` run alone, another PR's run or a re-run
+    never clears an escalation (reviews B b55cf27b, 094aa729). Without `now`, every result has the run's time."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
         return [], False
@@ -168,7 +168,7 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
     elif all(c in CI_GREEN for c in conclusions):
         state = State.PASS
         if now is not None:
-            return [Result(sha, Stage.CI, state, dated(state, full_green(done, steps)),
+            return [Result(sha, Stage.CI, state, dated(state, full_green(done, steps, pr, branch, judge, sha)),
                            detail=",".join(sorted(set(map(str, conclusions)))))], False
     else:  # cancelled, timed_out, startup_failure, stale, action_required, new ones
         state = State.UNKNOWN
@@ -176,24 +176,50 @@ def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None, n
                    detail=",".join(sorted(set(map(str, conclusions)))))], False
 
 
-def full_green(done, steps):
-    """HOM-833 (review B b55cf27b): True when a finished run of the head is a full green run: its
-    conclusion is `success` and in its latest attempt the checkout step (CHECKOUT_STEP, skipped
-    only by the `edited` run of pr-checks.yml) ran with `success`. No reader, no run id, an
-    unreadable attempt or incomplete steps: False (fail closed: the result keeps the run's time)."""
-    if steps is None:
+def checkout_ran(rows):
+    """The checkout step (CHECKOUT_STEP, skipped only by the `edited` run of pr-checks.yml) ran with
+    `success` in these step rows: a full run (HOM-829 `superseded`, HOM-833 `full_green`)."""
+    checkout = [c for (_, step), c in (rows or {}).items() if step == CHECKOUT_STEP]
+    return bool(checkout) and all(c == "success" for c in checkout)
+
+
+def own_full_run(r, steps, pr, branch):
+    """HOM-833: True when finished run `r` is a full green run of this PR, by the conditions
+    `superseded` puts on its newest run: conclusion `success`, first attempt (a re-run attempt
+    reuses the event, so an older PR body), it belongs to this PR alone (`pull_requests` is exactly
+    [`pr`], `head_branch` is the PR's branch: a run of another PR on the same SHA checks other
+    metadata, review B 094aa729) and its checkout step ran with `success` (an `edited` run
+    alone proves nothing, review B b55cf27b). An unreadable attempt: False."""
+    if r.get("conclusion") != "success" or not r.get("id") or _attempt(r) != 1:
         return False
-    for r in done:
-        if r.get("conclusion") != "success" or not r.get("id") or _attempt(r) is None:
-            continue
-        try:
-            rows = step_rows(steps(int(r["id"]), _attempt(r)))
-        except Exception:  # noqa: BLE001 - a failed read proves nothing
-            continue
-        checkout = [c for (_, step), c in (rows or {}).items() if step == CHECKOUT_STEP]
-        if checkout and all(c == "success" for c in checkout):
-            return True
-    return False
+    if r.get("pull_requests") != [pr] or r.get("head_branch") != branch:
+        return False
+    try:
+        return checkout_ran(step_rows(steps(int(r["id"]), 1)))
+    except Exception:  # noqa: BLE001 - a failed read proves nothing
+        return False
+
+
+def full_green(done, steps, pr=None, branch=None, judge=None, sha=None):
+    """HOM-833: True when the all-green runs of the head prove the full CI of this PR: one of them
+    is `own_full_run`, and the merge gate (`judge` = automerge.ci_reasons, on the latest attempt
+    of every finished run, as `superseded` asks it) finds nothing, so merge-guard is never looser
+    than automerge. No reader, PR, branch or judge, a run without id or attempt, a failed read or
+    any reason: False (fail closed: the result keeps the run's time). Cost: one GET of the jobs per
+    finished run of the head per tick, only for an all-green head with `now`."""
+    if steps is None or judge is None or not branch or not isinstance(pr, int) or isinstance(pr, bool):
+        return False
+    if not any(own_full_run(r, steps, pr, branch) for r in done):
+        return False
+    try:
+        gate = []
+        for r in done:
+            if not r.get("id") or _attempt(r) is None:
+                return False
+            gate.append(_gate_run(sha, r, steps(int(r["id"]), _attempt(r))))
+        return not judge(gate, sha)
+    except Exception:  # noqa: BLE001 - the merge gate cannot say: no proof
+        return False
 
 
 def step_rows(jobs):
@@ -275,8 +301,7 @@ def superseded(done, steps, pr, branch=None, judge=None, sha=None):
         latest = step_rows(steps(int(newest["id"]), 1))
         if not latest:
             return None
-        checkout = [c for (_, step), c in latest.items() if step == CHECKOUT_STEP]
-        if not checkout or any(c != "success" for c in checkout):
+        if not checkout_ran(latest):
             return State.FAIL, ("najnowszy przebieg nie jest pełny: krok „%s” się nie wykonał "
                                 "(przebieg `edited` albo przerwany)" % CHECKOUT_STEP)
         ran, red, gate = set(), set(), []

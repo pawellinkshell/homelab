@@ -349,12 +349,13 @@ class Mappings(Sandbox):
         the run's updated_at stays (pure callers, HOM-829 tests)."""
         full = lambda run_id, attempt: job(Testy="success")          # noqa: E731
         for runs, state in (([run(11, "success")], State.PASS), ([run(11, "failure")], State.FAIL)):
-            self.assertEqual([r.at for r in sources.ci_facts(HEAD, runs, steps=full)[0]], [100.0])
-            [r] = sources.ci_facts(HEAD, runs, steps=full, now=5000.0)[0]
+            self.assertEqual([r.at for r in sources.ci_facts(HEAD, runs, steps=full, **MINE)[0]],
+                             [100.0])
+            [r] = sources.ci_facts(HEAD, runs, steps=full, now=5000.0, **MINE)[0]
             self.assertEqual((r.state, r.at), (state, 5000.0))
         self.assertEqual(sources.ci_facts(HEAD, [check(None, "in_progress")], now=5000.0), ([], True))
         # review B 038f4c48 B1: an unknown (cancelled) run keeps the run's time
-        [r] = sources.ci_facts(HEAD, [run(11, "cancelled")], steps=full, now=5000.0)[0]
+        [r] = sources.ci_facts(HEAD, [run(11, "cancelled")], steps=full, now=5000.0, **MINE)[0]
         self.assertEqual((r.state, r.at), (State.UNKNOWN, 100.0))
 
     def test_hom833_a_pass_without_a_full_run_keeps_the_run_time(self):
@@ -368,12 +369,27 @@ class Mappings(Sandbox):
                             ([run(11, "success")], None),
                             ([check("success")], lambda i, n: job(Testy="success")),
                             ([run(11, "success")], broken)):
-            [r] = sources.ci_facts(HEAD, runs, steps=steps, now=5000.0)[0]
+            [r] = sources.ci_facts(HEAD, runs, steps=steps, now=5000.0, **MINE)[0]
             self.assertEqual((r.state, r.at), (State.PASS, 100.0), steps)
+        # review B 094aa729: the full run must be this PR's own (same SHA, another PR or branch)
+        full = lambda i, n: job(Testy="success")                     # noqa: E731
+        for runs, mine in (([run(11, "success", pr=8)], MINE),
+                           ([run(11, "success", branch="hom-8-y")], MINE),
+                           ([dict(run(11, "success"), pull_requests=[7, 8])], MINE),
+                           ([run(11, "success")], {}),
+                           ([run(11, "success")], dict(pr=7)),
+                           ([run(11, "success")], dict(MINE, judge=None)),
+                           # the merge gate refuses or cannot answer (HOM-829: never looser)
+                           ([run(11, "success")], dict(MINE, judge=lambda runs, sha: ["CI: krok"])),
+                           ([run(11, "success")], dict(MINE, judge=lambda runs, sha: 1 / 0)),
+                           # a re-run attempt reuses the old event (older PR body)
+                           ([run(11, "success", attempt=2)], MINE)):
+            [r] = sources.ci_facts(HEAD, runs, steps=full, now=5000.0, **mine)[0]
+            self.assertEqual((r.state, r.at), (State.PASS, 100.0), (runs, mine))
         # one full green run among the listed ones is enough
         jobs = {11: job(checkout="skipped", Opis_PR="success"), 12: job(Testy="success")}
         [r] = sources.ci_facts(HEAD, [run(11, "success", 150), run(12, "success")],
-                               steps=lambda i, n: jobs[i], now=5000.0)[0]
+                               steps=lambda i, n: jobs[i], now=5000.0, **MINE)[0]
         self.assertEqual((r.state, r.at), (State.PASS, 5000.0))
 
     def test_hom833_a3_the_source_dates_only_ci_by_the_read(self):
@@ -466,6 +482,10 @@ class Mappings(Sandbox):
         broken = sources.Rules(root=self.dir)
         r = broken.intake(HEAD, [{"filename": "docs/a.md"}], 1)
         self.assertEqual(r.state, State.UNKNOWN)
+
+
+# HOM-833: the PR and branch of `run()`'s default runs and a merge gate that finds nothing
+MINE = dict(pr=7, branch="hom-7-x", judge=lambda runs, sha: [])
 
 
 def run(run_id, conclusion, at=100, attempt=1, started=None, pr=7, branch="hom-7-x"):

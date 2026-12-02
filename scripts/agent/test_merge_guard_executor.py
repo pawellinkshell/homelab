@@ -69,14 +69,17 @@ class CiPR(PR):
 
     def facts(self, now):
         f = super().facts(now)
-        ci, ci_running = sources.ci_facts(self.sha, self.runs, steps=self.steps, now=now)
+        ci, ci_running = sources.ci_facts(self.sha, self.runs, steps=self.steps, pr=self.number,
+                                          branch="hom-%d" % self.number,
+                                          judge=lambda runs, sha: [], now=now)
         return Facts(f.pr, f.sha, f.results + tuple(ci),
                      f.running | ({(self.sha, Stage.CI)} if ci_running else frozenset()), url=f.url)
 
 
-def finished_run(conclusion, at):
+def finished_run(conclusion, at, pr):
+    """Run 7 of PR `pr` on its branch hom-<pr> (HOM-833: the proof must be the PR's own run)."""
     return {"id": 7, "run_attempt": 1, "status": "completed", "conclusion": conclusion,
-            "path": sources.CI_WORKFLOW,
+            "path": sources.CI_WORKFLOW, "pull_requests": [pr], "head_branch": "hom-%s" % pr,
             "updated_at": dt.datetime.fromtimestamp(at, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
@@ -459,7 +462,7 @@ class ClassC(Sandbox):
         """A1: the run is listed again with its old updated_at; the read of now is the newest fact,
         so `ci` is PASS and the Claude review starts, without a new commit."""
         pr, src = self.lost_ci_escalated(33)
-        pr.runs = [finished_run("success", T0 + 60)]
+        pr.runs = [finished_run("success", T0 + 60, pr=33)]
         rows = self.tick(src)
         self.assertEqual(rows[33]["statuses"]["ci"], "PASS")
         self.assertEqual((rows[33]["action"], rows[33]["stages"]), ("START", ["recenzja_claude"]))
@@ -468,7 +471,7 @@ class ClassC(Sandbox):
     def test_hom833_a2_red_ci_read_after_the_gap_is_a_fail(self):
         """A2: the same gap with a red run: FAIL, the PR goes back for a fix (fail closed)."""
         pr, src = self.lost_ci_escalated(34)
-        pr.runs = [finished_run("failure", T0 + 60)]
+        pr.runs = [finished_run("failure", T0 + 60, pr=34)]
         rows = self.tick(src)
         self.assertEqual(rows[34]["statuses"]["ci"], "FAIL")
         self.assertEqual(rows[34]["action"], "RETURN_FOR_FIX")
@@ -477,11 +480,21 @@ class ClassC(Sandbox):
         """Review B b55cf27b B3: the search lists only a green `edited` run (checkout skipped, the
         full run missing): no proof that the full CI passed, so the escalation stays."""
         pr, src = self.lost_ci_escalated(37)
-        pr.runs = [finished_run("success", T0 + 60)]
+        pr.runs = [finished_run("success", T0 + 60, pr=37)]
         pr.checkout = "skipped"
         rows = self.tick(src)
         self.assertEqual(rows[37]["statuses"]["ci"], "nieznane_2")
         self.assertEqual(rows[37]["action"], "WAIT_OWNER")
+        self.assertEqual(self.calls.reviews(), [])
+
+    def test_hom833_another_prs_run_never_ends_the_escalation(self):
+        """Review B 094aa729 B3: a full green run of another PR on the same SHA checked other PR
+        metadata; it proves nothing for this PR, so the escalation stays."""
+        pr, src = self.lost_ci_escalated(38)
+        pr.runs = [finished_run("success", T0 + 60, pr=99)]
+        rows = self.tick(src)
+        self.assertEqual(rows[38]["statuses"]["ci"], "nieznane_2")
+        self.assertEqual(rows[38]["action"], "WAIT_OWNER")
         self.assertEqual(self.calls.reviews(), [])
 
     def test_hom833_an_unchanged_cancelled_run_still_escalates(self):
@@ -489,7 +502,7 @@ class ClassC(Sandbox):
         time, so it never answers the RETRY and the watchdog takes the head to the owner."""
         pr = CiPR(36)
         pr.add(Stage.CHECKS, State.PASS, T0)
-        pr.runs = [finished_run("cancelled", T0 - 60)]
+        pr.runs = [finished_run("cancelled", T0 - 60, pr=36)]
         src = FakeSource([pr])
         rows = self.tick(src)
         self.assertEqual((rows[36]["action"], rows[36]["stages"]), ("RETRY", ["ci"]))
@@ -503,7 +516,7 @@ class ClassC(Sandbox):
         pr.add(Stage.CHECKS, State.PASS, T0)
         src = FakeSource([pr])
         self.tick(src)                                    # START ci, runs not listed yet
-        pr.runs = [finished_run("success", T0)]           # finished before the key
+        pr.runs = [finished_run("success", T0, pr=35)]           # finished before the key
         self.assertEqual(self.tick(src)[35]["stages"], ["recenzja_claude"])
         rows = self.tick(src, advance=ex.WATCHDOG)
         self.assertEqual(rows[35]["statuses"]["ci"], "PASS")
