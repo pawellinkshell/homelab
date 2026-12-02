@@ -28,7 +28,11 @@ merge-guard K5 (HOM-824): while /etc/default/merge-guard (`MERGE_GUARD_UI_ENV_FI
 `SHADOW_MODE=all`), merge-guard merges that class itself: a call without `MERGE_GUARD_EXECUTOR=1`
 (a session) refuses with exit 4 after the checks, so nothing merges twice; `--check` still works.
 merge-guard's own call sets `MERGE_GUARD_EXECUTOR=1` and merges as before. Any unreadable switch
-keeps the old behaviour (merge-guard's tryb.py, read now).
+keeps the old behaviour (merge-guard's tryb.py, read now). The switch file exists only in CT 103, so
+on any other host (CT 104 sessions) the PR itself says it: merge-guard's checklist comment of a head
+it merges carries `<!-- merge-guard:k5 -->` (author OWNER); while it is there the same refusal
+holds. merge-guard removes it on its next tick after the switch goes off; a comment that cannot be
+read keeps the old behaviour.
 
 CLASSES BY RISK (HOM-584): the data is scripts/agent/klasy.json, the one source for this
 script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps them equal).
@@ -576,6 +580,24 @@ def merge_guard_merges(cls, env=None):
         return False
 
 
+K5_MARKER = "<!-- merge-guard:k5 -->"  # merge_guard/github_reporter.py K5_MARKER
+
+
+def merge_guard_marked(number, env=None):
+    """HOM-824: merge-guard's checklist of this PR says K5 merges it (any host). Not for merge-guard's
+    own call (MERGE_GUARD_EXECUTOR=1); unreadable comments: False, the old behaviour."""
+    env = os.environ if env is None else env
+    if env.get("MERGE_GUARD_EXECUTOR") == "1":
+        return False
+    r = call([GH, "api", "repos/{owner}/{repo}/issues/%d/comments?per_page=100" % number])
+    try:
+        rows = json.loads(r.stdout) if not r.returncode else []
+    except ValueError:
+        return False
+    return any(isinstance(c, dict) and c.get("author_association") == "OWNER"
+               and K5_MARKER in (c.get("body") or "") for c in rows if isinstance(rows, list))
+
+
 def call(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
@@ -727,7 +749,7 @@ def main():
         print("automerge: PR #%d at %s is class %s and ready (review %s)" % (a.pr, sha[:7], cls, run_id[:8]))
         log({**entry, "result": "check-ok"})
         return
-    if merge_guard_merges(cls):  # HOM-824: merge-guard K5 merges this class, never twice
+    if merge_guard_merges(cls) or merge_guard_marked(a.pr):  # HOM-824: K5 merges it, never twice
         print("automerge: refused PR #%d at %s: merge-guard merges class %s itself "
               "(MERGE_GUARD_AUTOMERGE=1, K5); it is ready, merge-guard merges it on its next tick"
               % (a.pr, sha[:7], cls))

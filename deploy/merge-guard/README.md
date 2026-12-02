@@ -317,8 +317,10 @@ klas A i B, które są też w `MERGE_GUARD_LIVE_CLASSES`. Wyłączenie K5 nie co
   `recenzja_claude` i `ewaluacja`).
 * **Stary system:** `automerge` uruchomiony przez sesję w CT 103 odmawia PR-ów klas, które scala
   merge-guard (kod 4); `pr-powiadomienia` nie wysyła dla nich powiadomienia „PR gotowy”. W CT 104
-  pliku `/etc/default/merge-guard` nie ma, więc sesje tam nie scalają same klas A i B, gdy K5 jest
-  włączone (podwójne wywołanie tylko kończy drugie scalenie błędem: SHA jest przypięte).
+  pliku `/etc/default/merge-guard` nie ma, dlatego checklista PR-a, który scala merge-guard, ma
+  ukrytą linię `<!-- merge-guard:k5 -->`; `automerge` na każdym hoście odmawia, gdy ją widzi.
+  Linia znika w następnym przebiegu po wyłączeniu K5. Gdy usługa stoi, linia zostaje: scala
+  właściciel albo po wyłączeniu K5 i jednym przebiegu usługi sesja.
 * **Panel:** `/api/status` ma `automerge` (`on`, `classes`) i `deploys` (ostatnie scalenia
   merge-guard ze stanem wdrożenia); strona pokazuje sekcję „Scalenia i wdrożenia (K5)”.
 

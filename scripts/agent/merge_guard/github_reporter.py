@@ -37,6 +37,9 @@ from .model import Action, Stage
 from .sources import CHECKLIST_MARKER
 
 NAME = "merge-guard"
+# K5 (HOM-824): in the checklist of a head merge-guard merges itself. scripts/agent/automerge reads it
+# on any host (CT 104 has no /etc/default/merge-guard) and steps back; gone once the switch is off.
+K5_MARKER = "<!-- merge-guard:k5 -->"
 DEFAULT_KIND = "status"  # owner decision (HOM-818): no GitHub App; a required status works the same
 MAX_FAILS = 3
 REPO = "repos/{owner}/{repo}/"
@@ -221,8 +224,8 @@ def checklist_body(row, plan, out):
     table = "\n".join("| %s | %s |" % kv for kv in stage_rows(row))
     owner = owner_line(row)
     live = row.get("mode") == "LIVE"
-    return "\n".join([
-        CHECKLIST_MARKER,
+    return "\n".join(
+        [CHECKLIST_MARKER] + ([K5_MARKER] if live and row.get("k5") else []) + [
         "**merge-guard** · klasa **%s** · `%s` · rundy **%s** · konto Claude: **%s** · tryb **%s**"
         % (row.get("klasa") or "?", (row.get("sha") or "")[:7], _rounds(row), plan,
            "LIVE" if live else "SHADOW"),

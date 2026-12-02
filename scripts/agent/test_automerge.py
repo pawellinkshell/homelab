@@ -42,6 +42,9 @@ elif a[0] == "api" and "/contents/" in a[-1]:
                           for n in sorted(os.listdir(f))]))
     else: sys.stdout.write(open(f).read())
 elif a[0] == "api" and "/compare/" in a[1]: print(open(d + "/behind").read())
+elif a[0] == "api" and "/comments" in a[-1]:
+    f = d + "/comments.json"
+    print(open(f).read() if os.path.exists(f) else "[]")
 elif a[0] == "api": print(open(d + "/files.json").read())
 elif a[:2] == ["run", "list"]: print(open(d + "/ci.json").read())
 elif a[:2] == ["run", "view"]:
@@ -600,6 +603,19 @@ class EndToEndTest(unittest.TestCase):
         r = self.run_am(MERGE_GUARD_EXECUTOR="1")  # merge-guard's own call merges
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((self.tmp / "merged").exists())
+
+    def test_merge_guard_k5_marker_on_a_host_without_the_switch(self):  # HOM-824 (CT 104)
+        mark = {"body": "<!-- merge-guard:checklist -->\n<!-- merge-guard:k5 -->\nx",
+                "author_association": "OWNER"}
+        self.fixture(comments=[dict(mark, author_association="NONE")])
+        self.assertEqual(self.run_am().returncode, 0)  # not the owner's comment: ignored
+        (self.tmp / "merged").unlink()
+        self.fixture(comments=[mark])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("merge-guard merges class A itself", r.stdout)
+        self.assertFalse((self.tmp / "merged").exists())
+        self.assertEqual(self.run_am(MERGE_GUARD_EXECUTOR="1").returncode, 0)
 
     def test_merge_guard_switch_off_keeps_automerge(self):  # HOM-824
         (self.tmp / "merge-guard").write_text("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=0\n")

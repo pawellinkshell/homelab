@@ -4,7 +4,7 @@ description: merge-guard K5 - the MERGE_GUARD_AUTOMERGE switch, merge-guard merg
 domain: agent-factory
 code_refs: [scripts/agent/merge_guard/wdrozenie.py, scripts/agent/merge_guard/executor.py, scripts/agent/merge_guard/tryb.py, scripts/agent/test_merge_guard_automerge.py, scripts/agent/automerge, deploy/claude-usage/pr-powiadomienia]
 docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-02T00:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-02T01:20:00Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard K5: merge and deploy of classes A and B (HOM-824)
@@ -21,7 +21,7 @@ Part of [merge-guard](merge-guard.md); live classes and keys: [merge-guard-k3](m
 - `follow` (every tick, before the PR list, also with no live class, `MERGE_GUARD_AUTOMERGE=0` or a Claude pause) reads OWNER comments of the merged PR newer than the merge −60 s and parses renowacja's first line `<emoji> `renowacja`: `<dir>` …` (`wdrozenie.verdict`): `wdrożony` (✅ or ⚠️ drift) PASS, `po wdrożeniu nie przeszedł` FAIL + rollback `ok` (`, wycofany`), `failed` (`wycofanie się nie udało`) or `brak`, `niewdrożony` / `wstrzymany` not deployed, `bez automatycznego wdrożenia` manual; `Zadanie: <url>` = renowacja's issue. Every dir answered, or 8 h (`TIMEOUT`) → `mg:<pr>:<merge_sha>:smoke` (PASS, FAIL, `niewdrozone`, `reczne`, `nieznane`) and after a FAIL `…:rollback` (ok, failed, brak). No new Linear issue: the checklist links renowacja's.
 - Checklist after the merge: the PR's `<!-- merge-guard:checklist -->` comment (id taken at merge time from the facts or `report.json`) is rewritten by `Reporter.note` (PATCH, POST if gone) when its text changes: merge SHA, deploy per dir, smoke, rollback, „Dla właściciela” on anything but PASS; 3 failed writes of one text stop it.
 - Log: `executed: true` lines with action `AUTOMERGE` (`merged`/`nieudane`), `DEPLOY`, `SMOKE`, `ROLLBACK`, each with its key; deploy lines carry `sha` = merge SHA and `head`. Snapshot: `automerge`, `merging`; rows `k5`. Panel `/api/status`: `automerge` {on, classes} (env file per request) and `deploys` (newest 10 from `executor.json`, no comment ids); page section „Scalenia i wdrożenia (K5)”.
-- Old paths: `automerge` without `MERGE_GUARD_EXECUTOR=1` refuses (exit 4, log `merge-guard`) a class merge-guard merges, after its checks; `--check` answers. `pr-powiadomienia` (never merges) drops the „PR gotowy” notice for those PRs. Any unreadable switch or class keeps the old behaviour.
+- Old paths: `automerge` without `MERGE_GUARD_EXECUTOR=1` refuses (exit 4, log `merge-guard`) a class merge-guard merges, after its checks; `--check` answers. On any host: the switch file (CT 103) or, where it is missing (CT 104), the hidden `<!-- merge-guard:k5 -->` line (`github_reporter.K5_MARKER`) of an OWNER checklist comment, written only while K5 merges that live A/B head and dropped on the next tick after the switch goes off. `pr-powiadomienia` (never merges) drops the „PR gotowy” notice for those PRs. Any unreadable switch or class keeps the old behaviour.
 
 ## Do
 - Turn on: `ssh pve-op deploy claude-usage` (timer), `main-ro` to origin/main, then `MERGE_GUARD_AUTOMERGE=1` in `/etc/default/merge-guard` (README „Włączenie K5”). Off at once: set it to `0` or delete the line; the next tick (≤ 5 min) merges nothing, open deploy entries are still followed.
@@ -29,4 +29,4 @@ Part of [merge-guard](merge-guard.md); live classes and keys: [merge-guard-k3](m
 
 ## Don't
 - Don't run a deploy, smoke or rollback from merge-guard; don't merge class C; don't change `renowacja.py` comment wording without `test_merge_guard_automerge.py` (it feeds renowacja's real output to the parser).
-- CT 104 has no `/etc/default/merge-guard`: an `automerge` run there does not see K5. Sessions don't merge A/B themselves while K5 is on; a double call only fails the second merge (pinned SHA).
+- Don't remove the K5 marker by hand to let a session merge: turn `MERGE_GUARD_AUTOMERGE` off instead (a stopped merge-guard leaves the marker: the owner merges, or the switch goes off and the service runs a tick).

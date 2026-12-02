@@ -187,6 +187,19 @@ class K5(base.Sandbox):
         return pr, src
 
     # ---------- A1: class A ----------
+    def test_a8_the_checklist_carries_the_k5_marker_only_while_k5_merges(self):
+        pr = self.ready(29, "A")
+        src = base.FakeSource([pr])
+        self.github.files[29] = ["docs/a.md"]
+        self.calls.merge_rc = [5]
+        self.tick(src)
+        self.assertIn(gr.K5_MARKER, self.notes(29)[-1])
+        self.tick(src, merging=frozenset())  # the switch goes off: the marker leaves
+        self.assertNotIn(gr.K5_MARKER, self.notes(29)[-1])
+        c = base.PR(28, "C")
+        self.tick(base.FakeSource([c]), merging=frozenset({"A", "B", "C"}))
+        self.assertNotIn(gr.K5_MARKER, self.notes(28)[-1])
+
     def test_a1_class_a_success_first_then_one_automerge(self):
         pr, src = self.to_merge(30, "A")
         [(argv, env, keys)] = self.calls.merges
@@ -205,6 +218,7 @@ class K5(base.Sandbox):
         self.assertEqual(len(self.calls.merges), 1)
         note = self.notes(30)[-1]
         self.assertIn("<!-- merge-guard:checklist -->", note)
+        self.assertNotIn(gr.K5_MARKER, note)  # merged: nothing left for automerge to step back from
         self.assertIn("scalony przez merge-guard", note)
         self.assertNotIn("Dla właściciela", note)
 
@@ -214,6 +228,8 @@ class K5(base.Sandbox):
         for _ in range(3):
             rows = self.tick(src, merging=frozenset())
         self.assertEqual(self.calls.merges, [])
+        bodies = [b for b in self.notes(31)]
+        self.assertTrue(bodies and all(gr.K5_MARKER not in b for b in bodies))
         self.assertEqual((rows[31]["action"], rows[31]["stages"]), ("WAIT", ["scalenie"]))
         # the switch turned on later: the head handed over in K4 is merged by K5
         self.tick(src)
