@@ -130,12 +130,14 @@ def epoch(iso):
 
 # ---------- pure mappings (tested) ----------
 
-def ci_facts(sha, workflow_runs, steps=None):
+def ci_facts(sha, workflow_runs, steps=None, pr=None, branch=None, judge=None):
     """(results, running) of the CI stage from the workflow runs of a head. Fails closed: a failed
     CI run of the SHA is a FAIL, unless (HOM-829) every run finished and the newest one (by run id)
     is green and ran again, with `success`, every step that ran in an older run (`superseded`).
-    `steps(run_id)` reads the jobs of one run (GET); without it, without run ids, or when a read
-    fails or its data is incomplete, the FAIL stands. A newer run that skipped a step an older run
+    `steps(run_id, attempt)` reads the jobs of one attempt of a run (GET); `pr` and `branch` are
+    the PR whose facts these are and its head branch; `judge` is automerge.ci_reasons, which must
+    agree with every PASS, so merge-guard is never looser than automerge. Without them, without
+    run ids, or when a read fails or its data is incomplete, the FAIL stands. A newer run that skipped a step an older run
     ran (the `edited` run of pr-checks.yml checks only the PR description) never clears anything."""
     runs = [r for r in workflow_runs if str(r.get("path")).startswith(CI_WORKFLOW)]
     if not runs:
@@ -146,7 +148,7 @@ def ci_facts(sha, workflow_runs, steps=None):
     if "failure" in conclusions:
         judged = None
         if steps is not None and len(done) == len(runs) > 1:
-            judged = superseded(done, steps)
+            judged = superseded(done, steps, pr, branch, judge, sha)
         if judged is not None:
             return [Result(sha, Stage.CI, judged[0], at, detail=judged[1])], False
         state = State.FAIL
@@ -178,61 +180,96 @@ def step_rows(jobs):
             conclusion = x["conclusion"]
             if conclusion == UNFINISHED and not x.get("started_at"):
                 conclusion = "skipped"
-            out[(job["name"], x["name"])] = conclusion
+            key = (job["name"], x["name"])
+            if key in out:  # two jobs or steps of one name: one could hide the other (fail closed)
+                return None
+            out[key] = conclusion
     return out
 
 
-def superseded(done, steps):
-    """(State, detail) when the newest finished run (by id) repeated everything the older runs of
-    the head ran, else None (the FAIL stands). HOM-829, narrowed after the second review:
-    - runs are ordered by id, i.e. by creation, whatever order they finished in (an older `edited`
-      run may end after a newer full run: separate concurrency groups); a re-run attempt
-      (`run_attempt` > 1, or unknown) breaks that order, so it keeps the FAIL;
-    - the newest run ended `success` and its steps are all known;
-    - the newest run is a full run: its checkout step (CHECKOUT_STEP, which pr-checks.yml skips
-      only on `edited`) ran with `success`, else FAIL. An `edited` run never supersedes anything,
-      however many runs before it were cancelled or edited (second review round 5);
-    - every older failed run shows at least one red step (a failure outside the steps stays);
-    - a step `skipped` in an older run, or `cancelled` before it started, did not run (an `edited`
-      run adds nothing past the PR description); every other step of an older run ran, also one
-      `cancelled` after it started: it is not red, but its check did not end, so the newest run
-      must repeat it like the rest;
+def _gate_run(sha, r, jobs):
+    """One run as automerge.ci_reasons reads it (`gh run list` + `gh run view --json jobs`)."""
+    return {"headSha": sha, "name": CI_WORKFLOW, "status": "completed",
+            "conclusion": r.get("conclusion"), "databaseId": int(r["id"]), "jobs": jobs}
+
+
+def _attempt(r):
+    a = r.get("run_attempt")
+    return a if isinstance(a, int) and not isinstance(a, bool) and a >= 1 else None
+
+
+def superseded(done, steps, pr, branch=None, judge=None, sha=None):
+    """(State, detail) when the newest finished run repeated everything the older runs of the head
+    ran, else None (the FAIL stands). HOM-829, after the second review of #838 and #839:
+    - every run belongs to this PR alone: `pull_requests` is exactly [`pr`] and `head_branch` is
+      the PR's head branch; a run of another PR on the same SHA never clears this one (#839 round
+      2 B3);
+    - the newest run is the one with the highest id, in its first attempt (a re-run attempt reuses
+      the event of its creation, so an older PR body), and it started after every attempt of every
+      older run (`run_started_at` is the start of a run's latest attempt). Older runs may have
+      later attempts; each attempt is read on its own (`attempts/<n>/jobs`, #839 round 2 B5).
+      Completion order does not matter (an older `edited` run may end after a newer full run);
+    - the newest run ended `success`, its steps are all known and it is a full run: its checkout
+      step (CHECKOUT_STEP, which pr-checks.yml skips only on `edited`) ran with `success`, else
+      FAIL. An `edited` run never supersedes anything (#838 round 5);
+    - every older failed run shows at least one red step in its latest attempt;
+    - a step `skipped`, or `cancelled` before it started, did not run; every other step of every
+      attempt of an older run ran, also one cancelled after it started (#839 round 1 B3);
     - every step that ran in an older run, green or red, ran again in the newest run with
-      `success`, else FAIL. So the newest run is a full rerun: an `edited` run (pr-checks.yml
-      skips every step after the PR description on `edited`) never clears anything, also no
-      description-reading step that turned stale when the PR body changed (that case: HOM-830)."""
-    if any(not r.get("id") for r in done):
+      `success`, else FAIL; two jobs or steps of one name keep the FAIL. So only a full rerun
+      clears a red step, never an `edited` run, also no description-reading step that turned
+      stale when the PR body changed (that case: HOM-830);
+    - a PASS stands only when `judge` (automerge.ci_reasons, loaded from the checkout, on the jobs
+      of each run's latest attempt) finds nothing either: merge-guard is never looser than the
+      merge gate. A gap both share is out of scope here (no change to automerge)."""
+    if not isinstance(pr, int) or not branch or judge is None or any(not r.get("id") for r in done):
+        return None
+    if any(r.get("pull_requests") != [pr] or r.get("head_branch") != branch for r in done):
+        return None
+    if any(_attempt(r) is None or not epoch(r.get("run_started_at")) for r in done):
         return None
     ordered = sorted(done, key=lambda r: int(r["id"]))
     newest = ordered[-1]
-    if newest.get("conclusion") != "success":
+    if newest.get("conclusion") != "success" or _attempt(newest) != 1:
         return None
-    if any(not str(r.get("run_attempt") or "").isdigit() or int(r["run_attempt"]) != 1
-           for r in done):
+    started = epoch(newest.get("run_started_at"))
+    if any(epoch(r.get("run_started_at")) >= started for r in ordered[:-1]):
         return None
     try:
-        latest = step_rows(steps(int(newest["id"])))
+        latest = step_rows(steps(int(newest["id"]), 1))
         if not latest:
             return None
         checkout = [c for (_, step), c in latest.items() if step == CHECKOUT_STEP]
         if not checkout or any(c != "success" for c in checkout):
             return State.FAIL, ("najnowszy przebieg nie jest pełny: krok „%s” się nie wykonał "
                                 "(przebieg `edited` albo przerwany)" % CHECKOUT_STEP)
-        ran, red = set(), set()
+        ran, red, gate = set(), set(), []
         for r in ordered[:-1]:
-            rows = step_rows(steps(int(r["id"])))
-            if rows is None:
-                return None
-            bad = {k for k, c in rows.items() if c not in CI_GREEN + (UNFINISHED,)}
-            if r.get("conclusion") == "failure" and not bad:
-                return None
-            red |= bad
-            ran |= {k for k, c in rows.items() if c != "skipped"}
+            for n in range(1, _attempt(r) + 1):
+                jobs = steps(int(r["id"]), n)
+                rows = step_rows(jobs)
+                if rows is None:
+                    return None
+                if n == _attempt(r):
+                    gate.append(_gate_run(sha, r, jobs))
+                bad = {k for k, c in rows.items() if c not in CI_GREEN + (UNFINISHED,)}
+                if n == _attempt(r) and r.get("conclusion") == "failure" and not bad:
+                    return None
+                red |= bad
+                ran |= {k for k, c in rows.items() if c != "skipped"}
+        newest_jobs = steps(int(newest["id"]), 1)
     except Exception:  # noqa: BLE001 - unread jobs: the FAIL stands (fail closed)
         return None
     if not red:
         return None
     missing = sorted(k for k in ran if latest.get(k) != "success")
+    if not missing:
+        try:
+            reasons = judge(gate + [_gate_run(sha, newest, newest_jobs)], sha)
+        except Exception:  # noqa: BLE001 - the merge gate cannot say: FAIL
+            reasons = ["automerge.ci_reasons nie odpowiedział"]
+        if reasons:
+            return State.FAIL, ("automerge też odmawia: " + "; ".join(map(str, reasons)))[:200]
     if missing:
         return State.FAIL, ("nowszy przebieg nie powtórzył na zielono: "
                             + ", ".join(step for _, step in missing))[:200]
@@ -410,6 +447,14 @@ class Rules:
             self._mod = _load("merge_guard_klasy", os.path.join(self.root, CLASS_RULES))
         return self._mod
 
+    def ci_judge(self):
+        """automerge.ci_reasons of this checkout (HOM-829), None when it cannot be loaded (then a
+        red CI run is never superseded). automerge and pr-etykiety are in the restart fingerprint."""
+        try:
+            return self.module().am.ci_reasons
+        except Exception:  # noqa: BLE001 - no gate: FAIL stands
+            return None
+
     def intake(self, sha, files, now):
         try:
             if not files:
@@ -435,7 +480,8 @@ class Source:
 
     def open_prs(self):
         return self.github.get("pulls?state=open&per_page=100",
-                               ".[] | {number, title, draft, sha: .head.sha, user: .user.login, body, "
+                               ".[] | {number, title, draft, sha: .head.sha, branch: .head.ref, "
+                               "user: .user.login, body, "
                                "labels: [.labels[].name], url: .html_url} | tojson")
 
     def facts(self, pr, now):
@@ -449,8 +495,9 @@ class Source:
                                 ".[] | {filename, status, previous_filename} | tojson")
         ci, ci_runs = ci_facts(sha, self.github.get(
             "actions/runs?head_sha=%s&per_page=100" % sha,
-            ".workflow_runs[] | {id, run_attempt, status, conclusion, path, updated_at} | tojson"),
-            steps=self.run_steps)
+            ".workflow_runs[] | {id, run_attempt, run_started_at, head_branch, status, conclusion, "
+            "path, updated_at, pull_requests: [.pull_requests[]?.number]} | tojson"),
+            steps=self.run_steps, pr=number, branch=pr.get("branch"), judge=self.rules.ci_judge())
         reviews, reviewing = review_facts(sha, self.github.get(
             "commits/%s/statuses?per_page=100" % sha,
             ".[] | {context, state, description, created_at} | tojson"))
@@ -469,9 +516,10 @@ class Source:
                       checklist_body=checklist.get("body", ""))
         return with_eval(facts, self.eval_reader, now, self.out)
 
-    def run_steps(self, run_id):
-        """The jobs of one workflow run with their steps (GET), for ci_facts (HOM-829)."""
-        return self.github.get("actions/runs/%d/jobs?per_page=100" % run_id,
+    def run_steps(self, run_id, attempt):
+        """The jobs of one attempt of a workflow run with their steps (GET), for ci_facts
+        (HOM-829)."""
+        return self.github.get("actions/runs/%d/attempts/%d/jobs?per_page=100" % (run_id, attempt),
                                ".jobs[] | {name, steps: [.steps[]? | {name, conclusion, started_at}]}"
                                " | tojson")
 

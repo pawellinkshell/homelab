@@ -426,10 +426,13 @@ class Mappings(Sandbox):
         self.assertEqual(r.state, State.UNKNOWN)
 
 
-def run(run_id, conclusion, at=100, attempt=1):
-    """A finished CI run of the head with its id and attempt (HOM-829)."""
+def run(run_id, conclusion, at=100, attempt=1, started=None, pr=7, branch="hom-7-x"):
+    """A finished CI run of PR `pr` on the head: id, attempt, start of its latest attempt
+    (`started`, default `at`) and end (`at`) (HOM-829)."""
     return {"id": run_id, "run_attempt": attempt, "status": "completed", "conclusion": conclusion,
-            "path": sources.CI_WORKFLOW, "updated_at": iso(at)}
+            "path": sources.CI_WORKFLOW, "updated_at": iso(at),
+            "run_started_at": iso(at if started is None else started), "pull_requests": [pr],
+            "head_branch": branch}
 
 
 def job(checkout="success", **steps):
@@ -449,6 +452,23 @@ class CiStepByStep(Sandbox):
     # 46802652590, read with GET actions/runs/<id>/jobs on 2026-12-02).
     REAL_RED = [('Set up job', 'success'), ('Opis PR (Closes HOM-xx, bez WIP)', 'success'), ('Pobierz repozytorium', 'success'), ('Zmienione pliki', 'success'), ('Zainstaluj gitleaks (z weryfikacją sumy kontrolnej)', 'success'), ('Skan sekretów (gitleaks) w commitach PR', 'success'), ('Forma PR i commitów (check_forma, HOM-645)', 'failure'), ('Mapa adresów IP (192.168.51.x)', 'success'), ('Skonfiguruj Python (venv)', 'success'), ('Konfiguracja Homepage (YAML i zmienne HOMEPAGE_VAR_*)', 'success'), ('Konfiguracja Homepage (docker compose config)', 'success'), ('Dokumentacja (mkdocs build --strict)', 'skipped'), ('Post Pobierz repozytorium', 'success'), ('Complete job', 'success')]
     REAL_GREEN = [('Set up job', 'success'), ('Opis PR (Closes HOM-xx, bez WIP)', 'success'), ('Pobierz repozytorium', 'success'), ('Zmienione pliki', 'success'), ('Zainstaluj gitleaks (z weryfikacją sumy kontrolnej)', 'success'), ('Skan sekretów (gitleaks) w commitach PR', 'success'), ('Forma PR i commitów (check_forma, HOM-645)', 'success'), ('Mapa adresów IP (192.168.51.x)', 'success'), ('Skonfiguruj Python (venv)', 'success'), ('Konfiguracja Homepage (YAML i zmienne HOMEPAGE_VAR_*)', 'success'), ('Konfiguracja Homepage (docker compose config)', 'success'), ('Dokumentacja (mkdocs build --strict)', 'skipped'), ('Post Pobierz repozytorium', 'success'), ('Complete job', 'success')]
+    # The real shape of a pr-checks run cancelled while it ran (46665255704, read on 2026-12-02):
+    # the step that ran is `cancelled` (with started_at), every later step is `skipped`, never
+    # `cancelled`.
+    REAL_CANCELLED_AT = "Skonfiguruj Python (venv)"
+
+    def stopped_at(self, step):
+        rows, seen = [], False
+        for n, c in self.REAL_GREEN:
+            if n == step:
+                rows.append((n, "cancelled!"))
+                seen = True
+            elif seen and n not in ("Post Pobierz repozytorium", "Complete job"):
+                rows.append((n, "skipped"))
+            else:
+                rows.append((n, c))
+        return rows
+
     # pr-checks.yml on `edited`: checkout and every step after it are skipped
     EDITED_RUNS = ("Set up job", "Opis PR (Closes HOM-xx, bez WIP)", "Complete job")
 
@@ -465,17 +485,20 @@ class CiStepByStep(Sandbox):
     def edited(self):
         return [(n, c if n in self.EDITED_RUNS else "skipped") for n, c in self.REAL_GREEN]
 
-    def ci(self, runs, jobs):
-        def steps(run_id):
-            if run_id not in jobs:
-                raise sources.ReadError("HTTP 502")
-            return jobs[run_id]
-        results, running = sources.ci_facts(HEAD, runs, steps=steps)
+    def ci(self, runs, jobs, pr=7):
+        """jobs: {run id: jobs of every attempt} or {(run id, attempt): jobs of that attempt}."""
+        def steps(run_id, attempt):
+            for key in ((run_id, attempt), run_id):
+                if key in jobs:
+                    return jobs[key]
+            raise sources.ReadError("HTTP 502")
+        results, running = sources.ci_facts(HEAD, runs, steps=steps, pr=pr, branch="hom-7-x",
+                                            judge=sources.Rules().ci_judge())
         self.assertFalse(running)
         return results[0].state, results[0].detail
 
-    def state(self, runs, jobs):
-        return self.ci(runs, jobs)[0]
+    def state(self, runs, jobs, pr=7):
+        return self.ci(runs, jobs, pr)[0]
 
     def test_a1_replay_of_the_836_incident(self):
         runs = [run(46801418630, "failure", 100), run(46802652590, "success", 200)]
@@ -505,7 +528,9 @@ class CiStepByStep(Sandbox):
         """Second review round 4: red full run, an `edited` run cancelled by concurrency (with its
         steps, or before it started), then a green full run: PASS."""
         green = self.real(self.REAL_GREEN)
-        for cancelled in (self.real([(n, "cancelled" if c == "skipped" else c) for n, c in self.edited()]),
+        # the real shape: the running step (`Opis PR`) cancelled, every later step skipped
+        for cancelled in (self.real([(n, "cancelled!" if n.startswith("Opis PR") else c)
+                                     for n, c in self.edited()]),
                           [], [{"name": 'Sprawdzenia PR', "steps": []}]):
             runs = [run(1, "failure", 100), run(2, "cancelled", 150), run(3, "success", 200)]
             jobs = {1: self.real(self.REAL_RED), 2: cancelled, 3: green}
@@ -548,25 +573,130 @@ class CiStepByStep(Sandbox):
         jobs[2] = self.real(self.REAL_GREEN)               # a full rerun: PASS
         self.assertEqual(self.state(runs, jobs), State.PASS)
 
-    def test_a_re_run_attempt_keeps_the_fail(self):
-        """A re-run attempt keeps its run id, so the id no longer says which run is the newest:
-        any run with `run_attempt` other than 1 (or none) keeps the FAIL."""
+    def test_the_newest_run_must_be_a_first_attempt_started_last(self):
+        """A re-run attempt reuses the event of its creation (an older PR body): the newest run must
+        be in its first attempt and must have started after every attempt of the older runs."""
         jobs = {1: self.real(self.REAL_RED), 2: self.real(self.REAL_GREEN)}
-        for attempt in (2, 3, None, "x", 0):
-            for which in (0, 1):
-                runs = [run(1, "failure", 100), run(2, "success", 200)]
-                runs[which]["run_attempt"] = attempt
-                self.assertEqual(self.state(runs, jobs), State.FAIL, (attempt, which))
+        for attempt in (2, 3, None, "x", 0, True):
+            runs = [run(1, "failure", 100), run(2, "success", 200)]
+            runs[1]["run_attempt"] = attempt
+            self.assertEqual(self.state(runs, jobs), State.FAIL, attempt)
+        for attempt in (None, "x", 0):
+            runs = [run(1, "failure", 100), run(2, "success", 200)]
+            runs[0]["run_attempt"] = attempt
+            self.assertEqual(self.state(runs, jobs), State.FAIL, attempt)
+        # an older run re-run after the newest one started: its attempt is newer, FAIL
+        late = [run(1, "failure", 300, attempt=2, started=250), run(2, "success", 200)]
+        self.assertEqual(self.state(late, {(1, 1): jobs[1], (1, 2): jobs[1], 2: jobs[2]}), State.FAIL)
+        # no or unreadable start time: FAIL
+        for bad in (None, "", "x"):
+            runs = [run(1, "failure", 100), run(2, "success", 200)]
+            runs[0]["run_started_at"] = bad
+            self.assertEqual(self.state(runs, jobs), State.FAIL, bad)
+        self.assertEqual(self.state([run(1, "failure", 100), run(2, "success", 200)], jobs), State.PASS)
+
+    def test_r2_b5_older_attempts_are_read_one_by_one(self):
+        """#839 round 2 B5: an older run in attempt 2 (form red in both attempts), then a full green
+        run started later: PASS, and every attempt's steps count (a step red only in attempt 1)."""
+        runs = [run(1, "failure", 150, attempt=2, started=120), run(2, "success", 200)]
+        jobs = {(1, 1): self.real(self.REAL_RED), (1, 2): self.real(self.REAL_RED),
+                2: self.real(self.REAL_GREEN)}
+        self.assertEqual(self.state(runs, jobs), State.PASS)
+        # attempt 1 ran a step the full rerun skipped: it must be repeated, FAIL
+        extra = self.REAL_RED + [("Testy jednostkowe", "failure")]
+        jobs[(1, 1)] = self.real(extra)
+        self.assertEqual(self.state(runs, jobs), State.FAIL)
+        # an attempt that cannot be read: FAIL
+        del jobs[(1, 1)]
+        jobs[(1, 2)] = self.real(self.REAL_RED)
+        self.assertEqual(self.state(runs, {(1, 2): jobs[(1, 2)], 2: jobs[2]}), State.FAIL)
+
+    def test_r2_b3_a_run_of_another_pr_never_clears_this_one(self):
+        """#839 round 2 B3: another PR on the same SHA: its green run must not clear this PR."""
+        jobs = {1: self.real(self.REAL_RED), 2: self.real(self.REAL_GREEN)}
+        self.assertEqual(self.state([run(1, "failure", 100), run(2, "success", 200, pr=8)], jobs), State.FAIL)
+        self.assertEqual(self.state([run(1, "failure", 100), run(2, "success", 200)], jobs, pr=8), State.FAIL)
+        for bad in ([], None, [8], [7, 8], [8, 7], 7):
+            runs = [run(1, "failure", 100), run(2, "success", 200)]
+            runs[1]["pull_requests"] = bad
+            self.assertEqual(self.state(runs, jobs), State.FAIL, bad)
+        for branch in ("other", None, ""):
+            runs = [run(1, "failure", 100), run(2, "success", 200, branch=branch)]
+            self.assertEqual(self.state(runs, jobs), State.FAIL, branch)
         self.assertEqual(self.state([run(1, "failure", 100), run(2, "success", 200)], jobs), State.PASS)
 
     def test_b5_an_older_run_finishing_later_does_not_block(self):
         """#839 round 1 B5: an older `edited` run (red form step) ends after the newer full green
-        run (separate concurrency groups): the order is by creation (id), so PASS and no round."""
+        run (separate concurrency groups): order is by start, not by end, so PASS."""
         edited_red = [(n, "failure" if n.startswith("Forma PR") else c) for n, c in self.REAL_RED]
-        jobs = {1: self.real(edited_red), 2: self.real(self.REAL_GREEN)}
-        self.assertEqual(self.state([run(1, "failure", 300), run(2, "success", 200)], jobs), State.PASS)
-        jobs = {1: self.real(self.REAL_RED), 2: self.real(self.edited())}
-        self.assertEqual(self.state([run(1, "failure", 300), run(2, "success", 200)], jobs), State.FAIL)
+        runs = [run(1, "failure", 300, started=100), run(2, "success", 200, started=150)]
+        self.assertEqual(self.state(runs, {1: self.real(edited_red), 2: self.real(self.REAL_GREEN)}),
+                         State.PASS)
+        self.assertEqual(self.state(runs, {1: self.real(self.REAL_RED), 2: self.real(self.edited())}),
+                         State.FAIL)
+
+    def round_restored(self, ci):
+        """The CI result fed to the engine of a PR that was returned for that red run: no round
+        is burned and the next step runs (A3)."""
+        intake = Result(HEAD, Stage.INTAKE, State.PASS, 10, klasa="B", needs_eval=False)
+        returned = frozenset({"mg:7:%s:return" % HEAD})
+        d = engine.decide(Facts(7, HEAD, (intake,) + tuple(ci), done=returned), 500)
+        self.assertEqual((d.action, d.stages, d.rounds), (Action.START, (Stage.CHECKS,), 0))
+
+    def gated(self, runs, jobs):
+        def steps(run_id, attempt):
+            for key in ((run_id, attempt), run_id):
+                if key in jobs:
+                    return jobs[key]
+            raise sources.ReadError("HTTP 502")
+        return sources.ci_facts(HEAD, runs, steps=steps, pr=7, branch="hom-7-x",
+                                judge=sources.Rules().ci_judge())[0]
+
+    def test_rounds_are_restored_after_b5_cases(self):
+        """#839 r1 B5 and r2 B5 asked for it: the PASS of both cases gives the round back."""
+        edited_red = [(n, "failure" if n.startswith("Forma PR") else c) for n, c in self.REAL_RED]
+        late_end = [run(1, "failure", 300, started=100), run(2, "success", 200, started=150)]
+        self.round_restored(self.gated(late_end, {1: self.real(edited_red), 2: self.real(self.REAL_GREEN)}))
+        attempts = [run(1, "failure", 150, attempt=2, started=120), run(2, "success", 200)]
+        self.round_restored(self.gated(attempts, {(1, 1): self.real(self.REAL_RED),
+                                                  (1, 2): self.real(self.REAL_RED),
+                                                  2: self.real(self.REAL_GREEN)}))
+
+    def test_every_pass_needs_automerge_too(self):
+        """merge-guard is never looser than the merge gate: its own rule and automerge.ci_reasons
+        must both pass; a judge that refuses, raises or is missing keeps the FAIL."""
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        jobs = {1: self.real(self.REAL_RED), 2: self.real(self.REAL_GREEN)}
+
+        def steps(i, n):
+            return jobs[i]
+        for judge in (lambda runs, sha: ["CI x: step y is failure"], None,
+                      lambda runs, sha: 1 / 0):
+            results, _ = sources.ci_facts(HEAD, runs, steps=steps, pr=7, branch="hom-7-x", judge=judge)
+            self.assertEqual(results[0].state, State.FAIL)
+        seen = []
+        results, _ = sources.ci_facts(HEAD, runs, steps=steps, pr=7, branch="hom-7-x",
+                                      judge=lambda r, sha: seen.append((r, sha)) or [])
+        self.assertEqual(results[0].state, State.PASS)
+        [(gate_runs, sha)] = seen
+        self.assertEqual((sha, [r["databaseId"] for r in gate_runs]), (HEAD, [1, 2]))
+        self.assertEqual(gate_runs[0]["jobs"], jobs[1])          # the raw jobs, latest attempt
+
+    def test_replay_of_a_real_cancelled_run(self):
+        """The real shape of a cancelled run (46665255704) between a red and a green full run."""
+        stopped = self.real(self.stopped_at(self.REAL_CANCELLED_AT))
+        runs = [run(1, "failure", 100), run(2, "cancelled", 150), run(3, "success", 200)]
+        self.assertEqual(self.state(runs, {1: self.real(self.REAL_RED), 2: stopped,
+                                           3: self.real(self.REAL_GREEN)}), State.PASS)
+        self.assertEqual(self.state(runs, {1: self.real(self.REAL_RED), 2: stopped,
+                                           3: self.real(self.edited())}), State.FAIL)
+
+    def test_two_steps_or_jobs_of_one_name_keep_the_fail(self):
+        doubled = self.real(self.REAL_GREEN + [("Forma PR i commitów (check_forma, HOM-645)", "failure")])
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        self.assertEqual(self.state(runs, {1: self.real(self.REAL_RED), 2: doubled}), State.FAIL)
+        two_jobs = self.real(self.REAL_GREEN) + self.real(self.REAL_GREEN)
+        self.assertEqual(self.state(runs, {1: self.real(self.REAL_RED), 2: two_jobs}), State.FAIL)
 
     def test_b3_a_cancelled_step_must_be_repeated(self):
         """#839 round 1 B3: a step cancelled after it started is not green: the newest run must
@@ -580,10 +710,14 @@ class CiStepByStep(Sandbox):
         self.assertIn("Dokumentacja", detail)
         jobs[2] = self.real([(n, "success" if n == docs else c) for n, c in self.REAL_GREEN])
         self.assertEqual(self.state(runs, jobs), State.PASS)
-        # cancelled before it started: it did not run, the rerun may skip it
+        # cancelled without started_at (never seen in real runs: GitHub marks unstarted steps
+        # `skipped`): merge-guard alone would let the rerun skip it, automerge.ci_reasons refuses,
+        # and every PASS needs both, so FAIL
         jobs = {1: self.real([(n, "cancelled" if n == docs else c) for n, c in self.REAL_RED]),
                 2: self.real(self.REAL_GREEN)}
-        self.assertEqual(self.state(runs, jobs), State.PASS)
+        state, detail = self.ci(runs, jobs)
+        self.assertEqual(state, State.FAIL)
+        self.assertIn("automerge też odmawia", detail)
         rows = sources.step_rows([{"name": "j", "steps": [
             {"name": "a", "conclusion": "cancelled", "started_at": None},
             {"name": "b", "conclusion": "cancelled", "started_at": "2026-12-02T10:00:00Z"}]}])
@@ -615,23 +749,25 @@ class CiStepByStep(Sandbox):
         self.assertEqual(self.state(runs[:1], jobs), State.FAIL)                         # one run
         results, _ = sources.ci_facts(HEAD, runs)                                         # no reader
         self.assertEqual(results[0].state, State.FAIL)
+        results, _ = sources.ci_facts(HEAD, runs, steps=lambda i, n: jobs[i])             # no PR
+        self.assertEqual(results[0].state, State.FAIL)
         results, running = sources.ci_facts(HEAD, runs + [dict(run(3, None), status="in_progress")],
-                                            steps=lambda i: jobs[i])
+                                            steps=lambda i, n: jobs[i], pr=7)
         self.assertEqual((results[0].state, running), (State.FAIL, False))   # one still runs
 
     def test_the_source_reads_the_jobs_with_gets_only(self):
         data = github({7: (HEAD, "docs/a.md", [run(11, "failure", 100), run(12, "success", 200)], [])})
-        data["actions/runs/11/jobs"] = job(Forma_PR="failure", Testy="success")
-        data["actions/runs/12/jobs"] = job(Forma_PR="success", Testy="success")
+        data["actions/runs/11/attempts/1/jobs"] = job(Forma_PR="failure", Testy="success")
+        data["actions/runs/12/attempts/1/jobs"] = job(Forma_PR="success", Testy="success")
         gh = FakeGh(data)
         source = sources.Source(sources.GitHub("/fake/gh", run=gh), self.etap2, self.usage)
-        facts = source.facts({"number": 7, "sha": HEAD, "user": "someone"}, 1000)
+        facts = source.facts({"number": 7, "sha": HEAD, "branch": "hom-7-x", "user": "someone"}, 1000)
         [ci] = [r for r in facts.results if r.stage == Stage.CI]
         self.assertEqual(ci.state, State.PASS)
         for argv in gh.calls:
             sources.check_read_only(argv)
         paths = " ".join(a[5] for a in gh.calls)
-        self.assertIn("actions/runs/12/jobs?per_page=100", paths)
+        self.assertIn("actions/runs/12/attempts/1/jobs?per_page=100", paths)
         self.assertNotIn("/commits?", paths)   # nothing but CI is read for this
 
     def test_r5_an_edited_run_never_supersedes_without_a_full_run(self):
@@ -687,8 +823,7 @@ class CiStepByStep(Sandbox):
         edited_red = mark(self.edited(), "Opis PR", "failure")
         after_checkout = [n for n, _ in self.REAL_GREEN[3:-1]]
         # timed out while the first step after checkout ran: that one started, the rest never did
-        stopped = [(n, ("cancelled!" if n == after_checkout[0] else "cancelled")
-                    if n in after_checkout else c) for n, c in self.REAL_GREEN]
+        stopped = self.stopped_at(self.REAL_CANCELLED_AT)   # the real shape (46665255704)
         never_started = []
         F, P = State.FAIL, State.PASS
         cases = [  # (name, [(conclusion, steps or None = jobs unreadable)], expected)
@@ -712,12 +847,15 @@ class CiStepByStep(Sandbox):
             ("newest run cancelled", [("failure", full_red_form), ("cancelled", stopped)], F),
             ("#839 B3: started cancelled step not repeated", [("failure", mark(full_red_form, "Dokumentacja", "cancelled!")), ("success", full_green)], F),
             ("#839 B5: older edited finishes after the full rerun", [("failure", mark(edited_green, "Opis PR", "failure")), ("success", full_green)], P),
-            ("re-run attempt", [("failure", full_red_form), ("success", full_green)], "attempt"),
+            ("newest is a re-run attempt", [("failure", full_red_form), ("success", full_green)], "attempt"),
+            ("#839 r2 B3: green run of another PR", [("failure", full_red_form), ("success", full_green)], "other-pr"),
         ]
         for name, seq, want in cases:
             runs = [run(i + 1, how, 100 + 10 * i) for i, (how, _) in enumerate(seq)]
             if want == "attempt":   # the full rerun is a second attempt of its run: FAIL
                 runs[-1]["run_attempt"], want = 2, F
+            if want == "other-pr":  # the full rerun belongs to another PR on the same SHA: FAIL
+                runs[-1]["pull_requests"], want = [8], F
             jobs = {i + 1: self.real(steps) if steps else steps
                     for i, (_, steps) in enumerate(seq) if steps is not None}
             jobs = {k: (v if v is not None else []) for k, v in jobs.items()}
@@ -732,8 +870,9 @@ class CiStepByStep(Sandbox):
         self.assertEqual((engine.decide(red, 30).action, engine.decide(red, 30).rounds),
                          (Action.WAIT_PUSH, 1))
         runs = [run(46801418630, "failure", 20), run(46802652590, "success", 40)]
-        ci, _ = sources.ci_facts(HEAD, runs, steps={46801418630: self.real(self.REAL_RED),
-                                                    46802652590: self.real(self.REAL_GREEN)}.get)
+        real = {46801418630: self.real(self.REAL_RED), 46802652590: self.real(self.REAL_GREEN)}
+        ci, _ = sources.ci_facts(HEAD, runs, steps=lambda i, n: real[i], pr=7, branch="hom-7-x",
+                                 judge=sources.Rules().ci_judge())
         d = engine.decide(Facts(7, HEAD, (intake,) + tuple(ci), done=returned), 50)
         self.assertEqual((d.action, d.stages, d.rounds), (Action.START, (Stage.CHECKS,), 0))
 
