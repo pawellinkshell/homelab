@@ -15,6 +15,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [merge-guard](merge-guard.md) - PR dispatcher: shadow mode, K2 gates and report, stage flow, four states, limit hold, panel, merge-guard.service (HOM-811)
 * [merge-guard-k3](merge-guard-k3.md) - merge-guard K3/K4: classes A, B, C live, MERGE_GUARD_LIVE_CLASSES switch, executor, Codex review, eval after reviews, idempotency keys, rollback (HOM-819, HOM-821)
 * [merge-guard-k5](merge-guard-k5.md) - merge-guard K5: MERGE_GUARD_AUTOMERGE, merge of A/B, class B deploy via renowacja (deploy, smoke, rollback keys) (HOM-824)
+* [merge-guard-k6](merge-guard-k6.md) - merge-guard K6: required check `merge-guard` on main (class C and Renovate `success`), MERGE_GUARD_K6 retires the PR timer's review starts, Branch Protection cutover and rollback (HOM-832)
 * [handoff](handoff.md) - handoff flags and exit codes, preamble, issue state, bounded context, prompt body
 * [verifiability](verifiability.md) - verifiability matrix (checks per change type), affected-paths, executability matrix (macierz)
 * [event-ledger](event-ledger.md) - ledger `zdarzenie`: events, writers, readers, ids, restart point

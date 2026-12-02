@@ -8,7 +8,8 @@ the log; the read-only panel (python3 -m merge_guard.web) shows both.
 Live classes (K3 HOM-819, K4 HOM-821): MERGE_GUARD_LIVE_CLASSES (any of A, B, C), read on every
 tick from the environment file (MERGE_GUARD_UI_ENV_FILE, default /etc/default/merge-guard), else the
 process environment; SHADOW_MODE=all is the fuse (every class in shadow). A live PR is carried out
-by executor.py and always reported (check + checklist), also when MERGE_GUARD_GITHUB_REPORT is 0.
+by executor.py and always reported (check + checklist), also when MERGE_GUARD_GITHUB_REPORT is 0;
+so is the `success` check of a Renovate PR while any class is live (K6, HOM-832).
 The pre-merge eval of a model-prompt head is read for every PR once its reviews passed (K4).
 K5 (HOM-824): MERGE_GUARD_AUTOMERGE=1 in the same file makes merge-guard merge the live classes A
 and B itself (scripts/agent/automerge) and follow the class B deploy of homelab-renowacja; 0 or
@@ -107,8 +108,11 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
     effector.snapshot(rows + unread, engine.limit_hold(facts, signal, now), interval,
                       reporting=reporter is not None and (report_all or bool(live)),
                       live=live, notes=notes, merging=merging)
-    if reporter is not None and (report_all or live_prs):  # K2: a failed write never stops the loop
-        items = [x for x in zip(facts, decisions, rows) if report_all or x[0].pr in live_prs]
+    # K6 (HOM-832): while any class is live, Renovate PRs get their `success` too, so a required
+    # `merge-guard` check never blocks them (they are never live themselves)
+    shown = live_prs | ({f.pr for f in facts if f.renovate} if live else set())
+    if reporter is not None and (report_all or shown):  # K2: a failed write never stops the loop
+        items = [x for x in zip(facts, decisions, rows) if report_all or x[0].pr in shown]
         sent = reporter.tick(items, [pr.get("number") for pr in prs])
         out("merge-guard: report: %d GitHub writes" % sent)
     out("merge-guard: tick: %d open PRs (%d live), %d new log lines, %d actions, %d not read"

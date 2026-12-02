@@ -12,6 +12,10 @@ timer and merge-guard read the same switch the same way.
   itself (through scripts/agent/automerge) and follows the class B deploy of homelab-renowacja.
   Its own switch: turning it off gives the merge back to automerge (sessions) and keeps K4.
   Class C is never merged here, whatever the switch says (`owns_merge`).
+- `MERGE_GUARD_K6=1` (K6, HOM-832; default 0): the old review path steps back for good: the PR
+  timer (deploy/claude-usage/pr-powiadomienia) starts no `pr-review` (a draft is still made ready).
+  It holds only while A, B and C are all live and there is no fuse; 0, a missing line or a class
+  leaving the live list gives the old starts back at the next timer run.
 - `SHADOW_MODE=all` is the fuse: every class in shadow mode, whatever the list says. `SHADOW_MODE=0`
   stays refused by the dispatcher (there is no "everything live").
 - Read again on every call. The environment file wins over the process environment as a whole:
@@ -22,6 +26,7 @@ ENV_FILE = "/etc/default/merge-guard"
 LIVE_KEY = "MERGE_GUARD_LIVE_CLASSES"
 SHADOW_KEY = "SHADOW_MODE"
 AUTOMERGE_KEY = "MERGE_GUARD_AUTOMERGE"  # K5 (HOM-824)
+K6_KEY = "MERGE_GUARD_K6"                # K6 (HOM-832)
 MERGING = ("A", "B")                     # the classes K5 may merge; never C
 FUSE = "all"
 CLASSES = ("A", "B", "C")
@@ -46,11 +51,12 @@ def read_env_file(path):
 
 
 def settings(env, path=ENV_FILE):
-    """{LIVE_KEY, SHADOW_KEY, AUTOMERGE_KEY} as merge-guard sees them now: the file if it exists,
-    else `env`."""
+    """{LIVE_KEY, SHADOW_KEY, AUTOMERGE_KEY, K6_KEY} as merge-guard sees them now: the file if it
+    exists, else `env`."""
     data = read_env_file(path) if path else None
     source = data if data is not None else env
-    return {key: str(source.get(key) or "").strip() for key in (LIVE_KEY, SHADOW_KEY, AUTOMERGE_KEY)}
+    keys = (LIVE_KEY, SHADOW_KEY, AUTOMERGE_KEY, K6_KEY)
+    return {key: str(source.get(key) or "").strip() for key in keys}
 
 
 def live_classes(env, path=ENV_FILE):
@@ -75,6 +81,16 @@ def automerge_on(env, path=ENV_FILE):
     if FUSE in (found[SHADOW_KEY].lower(), str(env.get(SHADOW_KEY) or "").strip().lower()):
         return False
     return found[AUTOMERGE_KEY] == "1"
+
+
+def k6_on(env, path=ENV_FILE):
+    """K6: only an explicit MERGE_GUARD_K6=1 (file first, as the live list) and no fuse. The old
+    review starts step back only while merge-guard runs every class live: anything less (a class in
+    shadow, the fuse, an unreadable file) keeps them, so no PR is left without a review."""
+    found = settings(env, path)
+    if FUSE in (found[SHADOW_KEY].lower(), str(env.get(SHADOW_KEY) or "").strip().lower()):
+        return False
+    return found[K6_KEY] == "1" and live_classes(env, path)[0] == frozenset(CLASSES)
 
 
 def merging_classes(env, path=ENV_FILE):
@@ -113,4 +129,4 @@ def env_file_path(env):
 
 __all__ = ["ENV_FILE", "LIVE_KEY", "SHADOW_KEY", "AUTOMERGE_KEY", "FUSE", "ALLOWED", "MERGING",
            "live_classes", "class_modes", "describe", "settings", "env_file_path", "automerge_on",
-           "merging_classes", "owns_merge"]
+           "merging_classes", "owns_merge", "K6_KEY", "k6_on"]

@@ -52,6 +52,10 @@
    since K5 (HOM-824, MERGE_GUARD_AUTOMERGE=1) merge-guard merges the live classes A and B itself;
    then no „PR gotowy” notice goes out for them (merge_guard_merges). A class outside the switch,
    and a PR whose class cannot be read, keep this path unchanged.
+   merge-guard K6 (HOM-832): with MERGE_GUARD_K6=1 in the same file while A, B and C are all live
+   (tryb.k6_on), this timer starts no `pr-review` at all (sweep and po-ci alike, no class read):
+   only a draft is made ready, log "merge-guard K6". Not "handled" either, so 0 or a missing line
+   gives the old start back after REVIEW_RETRY_MIN. The code stays until K7.
    Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
    (przebieg <run>)” (a `--no-wait` start whose caller never ran `--result`) gets
    `PR_REVIEW_IF_DONE=1 pr-review --result <run>` here: a finished run posts its comment, status and ledger
@@ -581,20 +585,31 @@ def merge_guard_merges(n, env=None, klasa_of=None):
         return False
 
 
+def merge_guard_k6(env=None):
+    """HOM-832 (merge-guard K6): True while MERGE_GUARD_K6=1 retires the old review starts (read now
+    through merge-guard's tryb.py; every class live, no fuse). Anything unclear → False, the old path."""
+    try:
+        tryb = _load_file("merge_guard_tryb", MERGE_GUARD_TRYB)
+        return bool(tryb.k6_on(os.environ if env is None else env, MERGE_GUARD_ENV))
+    except Exception:  # noqa: BLE001 - an unreadable switch keeps the old behaviour
+        return False
+
+
 def start_review(p, issue):
     """Draft → ready, then pr-review --no-wait and a detached --result. Returns (handled, why).
-    A PR of a class merge-guard runs live gets no start (HOM-819, HOM-821): a draft is still made
-    ready (merge-guard holds drafts), and the answer is "not handled", so the head is asked again
-    after REVIEW_RETRY_MIN and a rollback of the switch gives it the old review."""
+    A PR of a class merge-guard runs live gets no start (HOM-819, HOM-821), and with K6 (HOM-832) no
+    PR does: a draft is still made ready (merge-guard holds drafts), and the answer is "not handled",
+    so the head is asked again after REVIEW_RETRY_MIN and a rollback of the switch gives it the old
+    review."""
     n = p["number"]
-    owned = merge_guard_owns(n)
+    owned = "K6" if merge_guard_k6() else merge_guard_owns(n)
     if owned:
         if p.get("isDraft"):
             r = subprocess.run([GH, "pr", "ready", str(n)], cwd=REPO, capture_output=True, text=True,
                                timeout=60)
             if r.returncode:
                 return False, "ready: " + (r.stderr.strip() or "error")[:120]
-        return False, "merge-guard (klasa %s)" % owned
+        return False, "merge-guard K6" if owned == "K6" else "merge-guard (klasa %s)" % owned
     if not issue:
         return True, "no HOM-xx"
     if p.get("isDraft"):

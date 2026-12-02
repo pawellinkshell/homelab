@@ -3,7 +3,9 @@
 For every open PR head: one summary check `merge-guard` and one living checklist comment. Nothing
 else is written: no agent, review, merge or deploy starts from here (the executor starts them for
 the live classes, K3). Off unless `MERGE_GUARD_GITHUB_REPORT=1`; a PR of a live class is always
-reported (HOM-819): its `action_required` is how the owner learns that a class C PR is ready.
+reported (HOM-819); a class C PR that passed every gate gets `success` (K6, HOM-832) and the
+checklist line „Dla właściciela”: that line is how the owner learns it is ready. Renovate PRs are
+reported whenever a class is live (K6), so a required check never blocks them.
 
 - Check: by default (`MERGE_GUARD_CHECK_KIND=status`, owner decision HOM-818) a commit status with
   the context `merge-guard` on the PR head (`POST statuses/<sha>`); a required status in Branch
@@ -21,10 +23,10 @@ reported (HOM-819): its `action_required` is how the owner learns that a class C
 
 States of the check (PR head; a status shows `pending` for `in_progress` and `action_required`):
 `in_progress` (tests, reviews, hold by a gate or a Claude limit
-pause), `success` (every gate passed: ready to merge / handed to the deploy), `failure` (a FAIL or
-the fix rounds used up), `action_required` (the owner must act; a commit status shows it as
-`pending`, so a required check never passes on it). Renovate PRs get `success` "nie dotyczy", so a
-required check does not stop their automerge.
+pause), `success` (every gate passed: ready to merge / handed to the deploy; for class C ready for
+the owner's merge, K6), `failure` (a FAIL or the fix rounds used up), `action_required` (the owner
+must decide: an escalation; a commit status shows it as `pending`, so a required check never passes
+on it). Renovate PRs get `success` "nie dotyczy", so a required check does not stop their automerge.
 """
 import hashlib
 import json
@@ -150,6 +152,18 @@ def stage_rows(row):
     return out
 
 
+OWNER_MERGE_TITLE = "Wszystkie bramy zaliczone: czeka na scalenie przez właściciela"
+
+
+def owner_merge(facts, decision):
+    """K6 (HOM-832): a class C head that passed every gate and waits only for the owner's merge.
+    Only the merge step's own ask: an escalation or used-up rounds (also on `scalenie`) are not it."""
+    intake = engine.intake_of(facts)
+    return (intake is not None and intake.klasa == "C" and not decision.exhausted
+            and decision.stages == (Stage.MERGE,)
+            and decision.action in (Action.ASK_OWNER_MERGE, Action.WAIT_OWNER))
+
+
 def outcome(facts, decision, row):
     """The state of the check for a PR head, or None when nothing is to be said (merged, closed)."""
     action = decision.action
@@ -166,6 +180,10 @@ def outcome(facts, decision, row):
         title = "Limit rund wyczerpany (%s): decyzja właściciela" % _rounds(row)
     elif action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
         status, conclusion, title = "completed", "failure", "FAIL: PR wraca do poprawki"
+    elif owner_merge(facts, decision):
+        # K6 (HOM-832): every gate passed; `success` lets the owner merge with the normal button
+        # once `merge-guard` is a required check. merge-guard still never merges class C.
+        status, conclusion, title = "completed", "success", OWNER_MERGE_TITLE
     elif action in (Action.ESCALATE, Action.WAIT_OWNER, Action.ASK_OWNER_MERGE):
         status, conclusion = "completed", "action_required"
         title = "Czeka na właściciela: " + ACTION_PL[action.value]
@@ -189,7 +207,8 @@ FOOTER_SHADOW = ("<sub>Etap „Recenzja Codex” dotyczy tylko klasy B. Stary sy
 FOOTER_LIVE = ("<sub>Tryb LIVE (K4): merge-guard sam uruchamia testy, recenzję Claude'a%s i "
                "ewaluację tego PR-a (ewaluacja zawsze po recenzjach). %s</sub>")
 FOOTER_LIVE_MERGE = {
-    "C": "Klasa C: scala tylko właściciel, nigdy automerge.",
+    "C": "Klasa C: scala tylko właściciel, nigdy automerge; po zaliczeniu wszystkich bram check "
+         "`merge-guard` ma stan `success` (K6), więc wystarczy zwykły przycisk scalenia.",
     None: "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a scala dotychczasowy "
           "`automerge` (merge-guard scala od kroku K5).",
     "K5": "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a w następnym cyklu "
