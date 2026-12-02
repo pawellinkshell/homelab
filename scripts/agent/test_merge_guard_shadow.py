@@ -439,201 +439,118 @@ def job(**steps):
 
 
 class CiStepByStep(Sandbox):
-    """HOM-829: a newer green run of the same SHA supersedes a red one, step by step, like automerge."""
-
-    def judge(self):
-        judge = sources.Rules().ci_judge()
-        self.assertIsNotNone(judge)
-        return judge
-
-    def facts(self, runs, jobs):
-        def steps(run_id):
-            if run_id not in jobs:
-                raise sources.ReadError("HTTP 502")
-            return jobs[run_id]
-        return sources.ci_facts(HEAD, runs, steps=steps, judge=self.judge())
-
-    def state(self, runs, jobs):
-        results, running = self.facts(runs, jobs)
-        self.assertFalse(running)
-        return results[0].state, results[0].detail
-
-    def test_a1_newer_green_run_supersedes_a_red_form_step(self):
-        runs = [run(1, "failure", 100), run(2, "success", 200)]
-        jobs = {1: job(Forma_PR="failure", Testy="success"), 2: job(Forma_PR="success", Testy="success")}
-        state, detail = self.state(runs, jobs)
-        self.assertEqual(state, State.PASS)
-        self.assertIn("krok po kroku", detail)
-
-    def test_a2_an_edited_run_never_hides_a_red_code_step(self):
-        runs = [run(1, "failure", 100), run(2, "success", 200)]
-        jobs = {1: job(Forma_PR="success", Testy="failure"), 2: job(Forma_PR="success", Testy="skipped")}
-        state, detail = self.state(runs, jobs)
-        self.assertEqual(state, State.FAIL)
-        self.assertIn("Testy", detail)
-
-    def test_a2_incomplete_jobs_of_the_red_run_keep_the_fail(self):
-        """Second review B3/B5: a green `edited` run never turns CI green when the older failed
-        run's jobs are empty, lack steps, are malformed or show no red step."""
-        runs = [run(1, "failure", 100), run(2, "success", 200)]
-        edited = job(Forma_PR="success", Testy="skipped")
-        for broken in ([], [{"name": "checks"}], [{"name": "checks", "steps": []}],
-                       [{"name": "checks", "steps": [{"conclusion": "failure"}]}],
-                       ["checks"], job(Forma_PR="success", Testy="success"),
-                       job(Forma_PR="success", Testy="skipped")):
-            self.assertEqual(self.state(runs, {1: broken, 2: edited})[0], State.FAIL, broken)
-        # the green run's own jobs incomplete: FAIL too
-        self.assertEqual(self.state(runs, {1: job(Forma_PR="failure"), 2: []})[0], State.FAIL)
-
-    FORM = "Forma PR i commitów (check_forma, HOM-645)"
-
-    def edited_flow(self):
-        """The real `edited` workflow: a full run red on the form step, then an `edited` run that
-        checks only the description (`Opis PR`) and skips the form and code steps."""
-        runs = [run(1, "failure", 100), run(2, "success", 200)]
-        full = [{"name": "checks", "steps": [{"name": self.FORM, "conclusion": "failure"},
-                                             {"name": "Testy", "conclusion": "success"}]}]
-        edited = [{"name": "checks", "steps": [{"name": self.FORM, "conclusion": "skipped"},
-                                               {"name": "Opis PR", "conclusion": "success"},
-                                               {"name": "Testy", "conclusion": "skipped"}]}]
-        return runs, {1: full, 2: edited}
-
-    def rejudged(self, runs, jobs, rejudge):
-        results, running = sources.ci_facts(HEAD, runs, steps=lambda i: jobs[i],
-                                            judge=self.judge(), rejudge=rejudge)
-        self.assertFalse(running)
-        return results[0].state
-
-    def test_b5_edited_run_and_the_form_judged_on_the_pr_now(self):
-        runs, jobs = self.edited_flow()
-        asked = []
-        self.assertEqual(self.rejudged(runs, jobs, lambda step: asked.append(step) or True), State.PASS)
-        self.assertEqual(asked, [self.FORM])
-        self.assertEqual(self.rejudged(runs, jobs, lambda step: False), State.FAIL)
-        self.assertEqual(self.rejudged(runs, jobs, None), State.FAIL)
-
-        def broken(step):
-            raise RuntimeError("gh: HTTP 502")
-        self.assertEqual(self.rejudged(runs, jobs, broken), State.FAIL)
-        # a red code step is never rejudged: the PR text cannot clear it
-        jobs[1][0]["steps"][1]["conclusion"] = "failure"
-        self.assertEqual(self.rejudged(runs, jobs, lambda step: True), State.FAIL)
-
-    def test_b5_a3_edited_flow_burns_no_round(self):
-        runs, jobs = self.edited_flow()
-        intake = Result(HEAD, Stage.INTAKE, State.PASS, 10, klasa="C", needs_eval=False)
-        returned = frozenset({"mg:7:%s:return" % HEAD})
-        ci, _ = sources.ci_facts(HEAD, runs, steps=lambda i: jobs[i], judge=self.judge(),
-                                 rejudge=lambda step: True)
-        d = engine.decide(Facts(7, HEAD, (intake,) + tuple(ci), done=returned), 300)
-        self.assertEqual((d.action, d.stages, d.rounds), (Action.START, (Stage.CHECKS,), 0))
-
-    def test_b3_a_run_that_ended_otherwise_supersedes_nothing(self):
-        """Second review round 3: a full run that timed out (or was cancelled, ...) before the code
-        steps, then a green `edited` run: the old red result stands, never PASS."""
-        runs, jobs = self.edited_flow()
-        stopped = [{"name": "checks", "steps": [{"name": self.FORM, "conclusion": "success"},
-                                                {"name": "Testy", "conclusion": "cancelled"}]}]
-        for how in ("timed_out", "cancelled", "startup_failure", "action_required", "stale"):
-            three = [runs[0], run(3, how, 150), runs[1]]
-            state = self.rejudged(three, {**jobs, 3: stopped}, lambda step: True)
-            self.assertEqual(state, State.FAIL, how)
-        # the same with steps skipped instead of cancelled
-        skipped = [{"name": "checks", "steps": [{"name": self.FORM, "conclusion": "success"},
-                                                {"name": "Testy", "conclusion": "skipped"}]}]
-        three = [runs[0], run(3, "timed_out", 150), runs[1]]
-        self.assertEqual(self.rejudged(three, {**jobs, 3: skipped}, lambda step: True), State.FAIL)
-
-    def test_b3_a_step_without_a_conclusion_keeps_the_fail(self):
-        runs = [run(1, "failure", 100), run(2, "success", 200)]
-        for bad in (None, "", 3):
-            jobs = {1: [{"name": "checks", "steps": [{"name": "Testy", "conclusion": "failure"}]}],
-                    2: [{"name": "checks", "steps": [{"name": "Testy", "conclusion": "success"},
-                                                     {"name": "Lint", "conclusion": bad}]}]}
-            self.assertEqual(self.state(runs, jobs)[0], State.FAIL, bad)
-
-    def form_source(self, commits):
-        data = {"pulls/7/commits": commits}
-        source = sources.Source(sources.GitHub("/fake/gh", run=FakeGh(data)), self.etap2, self.usage)
-        return source
-
-    def test_b5_form_now_uses_check_formas_functions_on_the_pr(self):
-        commits = [{"sha": "c" * 40, "message": "fix(x): y (HOM-1)\n\nbody", "date": "2026-12-02T10:00:00Z",
-                    "parents": 1},
-                   {"sha": "d" * 40, "message": "Merge origin/main", "date": "", "parents": 2}]
-        source = self.form_source(commits)
-        seen = {}
-
-        class Forma:
-            findings = []
-
-            def rules(self):
-                return {"r": 1}
-
-            def pr_findings(self, title, body, files, issue, r):
-                seen.update(title=title, body=body, files=files, issue=issue)
-                return list(self.findings)
-
-            def commits_findings(self, commits, r):
-                seen["commits"] = commits
-                return []
-        forma = Forma()
-        source.rules._forma = forma
-        pr = {"number": 7, "title": "T (HOM-1)", "body": "Closes HOM-1"}
-        files = [{"filename": "docs/a.md", "status": "modified", "previous_filename": None}]
-        self.assertTrue(source.form_now(pr, files)("Forma PR i commitów"))
-        self.assertEqual((seen["title"], seen["body"], seen["issue"]), ("T (HOM-1)", "Closes HOM-1", None))
-        self.assertEqual(seen["files"], [{"filename": "docs/a.md", "status": "modified"}])
-        self.assertEqual(seen["commits"], [("c" * 40, "fix(x): y (HOM-1)", "body", "2026-12-02T10:00:00Z")])
-        forma.findings = ["E: PR body says `Klasa: B`, the changed files are class C"]
-        self.assertFalse(source.form_now(pr, files)("Forma PR i commitów"))
-        # the real check_forma of this checkout: a body without `Closes HOM-xx` is not fixed
-        real = self.form_source(commits[:1])
-        self.assertFalse(real.form_now({"number": 7, "title": "T", "body": "nic"}, files)("x"))
-        broken = sources.Source(sources.GitHub("/fake/gh", run=FakeGh({}, broken=("pulls/7/commits",))),
-                                self.etap2, self.usage)
-        self.assertFalse(broken.form_now(pr, files)("x"))
+    """HOM-829: the newest run of a head supersedes the red steps of older runs when it ran each of
+    them again with `success`; anything it cannot tell keeps the FAIL."""
 
     # The steps of the real CI runs of PR #836 at 5567a98 (job 'Sprawdzenia PR'): a red form step (the body
     # said `Klasa: B`), then the green full run after the PR was reopened (runs 46801418630 and
     # 46802652590, read with GET actions/runs/<id>/jobs on 2026-12-02).
     REAL_RED = [('Set up job', 'success'), ('Opis PR (Closes HOM-xx, bez WIP)', 'success'), ('Pobierz repozytorium', 'success'), ('Zmienione pliki', 'success'), ('Zainstaluj gitleaks (z weryfikacją sumy kontrolnej)', 'success'), ('Skan sekretów (gitleaks) w commitach PR', 'success'), ('Forma PR i commitów (check_forma, HOM-645)', 'failure'), ('Mapa adresów IP (192.168.51.x)', 'success'), ('Skonfiguruj Python (venv)', 'success'), ('Konfiguracja Homepage (YAML i zmienne HOMEPAGE_VAR_*)', 'success'), ('Konfiguracja Homepage (docker compose config)', 'success'), ('Dokumentacja (mkdocs build --strict)', 'skipped'), ('Post Pobierz repozytorium', 'success'), ('Complete job', 'success')]
     REAL_GREEN = [('Set up job', 'success'), ('Opis PR (Closes HOM-xx, bez WIP)', 'success'), ('Pobierz repozytorium', 'success'), ('Zmienione pliki', 'success'), ('Zainstaluj gitleaks (z weryfikacją sumy kontrolnej)', 'success'), ('Skan sekretów (gitleaks) w commitach PR', 'success'), ('Forma PR i commitów (check_forma, HOM-645)', 'success'), ('Mapa adresów IP (192.168.51.x)', 'success'), ('Skonfiguruj Python (venv)', 'success'), ('Konfiguracja Homepage (YAML i zmienne HOMEPAGE_VAR_*)', 'success'), ('Konfiguracja Homepage (docker compose config)', 'success'), ('Dokumentacja (mkdocs build --strict)', 'skipped'), ('Post Pobierz repozytorium', 'success'), ('Complete job', 'success')]
-    REAL_EDITED_RUNS = ("Set up job", "Opis PR (Closes HOM-xx, bez WIP)", "Complete job")
+    # pr-checks.yml on `edited`: checkout and every step after it are skipped
+    EDITED_RUNS = ("Set up job", "Opis PR (Closes HOM-xx, bez WIP)", "Complete job")
 
-    def real_jobs(self, steps):
+    def real(self, steps):
         return [{"name": 'Sprawdzenia PR', "steps": [{"name": n, "conclusion": c} for n, c in steps]}]
 
-    def test_replay_of_the_836_incident(self):
+    def edited(self):
+        return [(n, c if n in self.EDITED_RUNS else "skipped") for n, c in self.REAL_GREEN]
+
+    def ci(self, runs, jobs):
+        def steps(run_id):
+            if run_id not in jobs:
+                raise sources.ReadError("HTTP 502")
+            return jobs[run_id]
+        results, running = sources.ci_facts(HEAD, runs, steps=steps)
+        self.assertFalse(running)
+        return results[0].state, results[0].detail
+
+    def state(self, runs, jobs):
+        return self.ci(runs, jobs)[0]
+
+    def test_a1_replay_of_the_836_incident(self):
         runs = [run(46801418630, "failure", 100), run(46802652590, "success", 200)]
-        jobs = {46801418630: self.real_jobs(self.REAL_RED), 46802652590: self.real_jobs(self.REAL_GREEN)}
-        self.assertEqual(self.rejudged(runs, jobs, None), State.PASS)   # full green run: no rejudge
-        # the same red run followed by an `edited` run (pr-checks.yml skips checkout and every step
-        # after it on `edited`): only the form step is judged again on the PR now
-        edited = [(n, c if n in self.REAL_EDITED_RUNS else "skipped") for n, c in self.REAL_GREEN]
-        jobs[46802652590] = self.real_jobs(edited)
-        self.assertEqual(self.rejudged(runs, jobs, lambda step: True), State.PASS)
-        self.assertEqual(self.rejudged(runs, jobs, lambda step: False), State.FAIL)
-        self.assertEqual(self.rejudged(runs, jobs, None), State.FAIL)
-        # a red code step of the full run (gitleaks) is never cleared by an `edited` run
+        jobs = {46801418630: self.real(self.REAL_RED), 46802652590: self.real(self.REAL_GREEN)}
+        state, detail = self.ci(runs, jobs)
+        self.assertEqual(state, State.PASS)
+        self.assertIn("Forma PR i commitów", detail)
+
+    def test_a1_newer_full_run_supersedes_a_red_step(self):
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        jobs = {1: job(Forma_PR="failure", Testy="success"), 2: job(Forma_PR="success", Testy="success")}
+        self.assertEqual(self.state(runs, jobs), State.PASS)
+        # the run order comes from the run ids, not from the list order
+        self.assertEqual(self.state(runs[::-1], jobs), State.PASS)
+
+    def test_a2_an_edited_run_never_clears_a_red_step(self):
+        runs = [run(46801418630, "failure", 100), run(46802652590, "success", 200)]
+        jobs = {46801418630: self.real(self.REAL_RED), 46802652590: self.real(self.edited())}
+        state, detail = self.ci(runs, jobs)
+        self.assertEqual(state, State.FAIL)
+        self.assertIn("Forma PR i commitów", detail)
         code_red = [(n, "failure" if n.startswith("Skan sekret") else c) for n, c in self.REAL_RED]
-        jobs[46801418630] = self.real_jobs(code_red)
-        self.assertEqual(self.rejudged(runs, jobs, lambda step: True), State.FAIL)
+        jobs[46801418630] = self.real(code_red)
+        self.assertEqual(self.state(runs, jobs), State.FAIL)
+
+    def test_b5_a_cancelled_edited_run_between_does_not_block(self):
+        """Second review round 4: red full run, an `edited` run cancelled by concurrency (with its
+        steps, or before it started), then a green full run: PASS."""
+        green = self.real(self.REAL_GREEN)
+        for cancelled in (self.real([(n, "cancelled" if c == "skipped" else c) for n, c in self.edited()]),
+                          [], [{"name": 'Sprawdzenia PR', "steps": []}]):
+            runs = [run(1, "failure", 100), run(2, "cancelled", 150), run(3, "success", 200)]
+            jobs = {1: self.real(self.REAL_RED), 2: cancelled, 3: green}
+            self.assertEqual(self.state(runs, jobs), State.PASS, cancelled)
+
+    def test_b3_a_run_that_stopped_counts_with_the_steps_it_ran(self):
+        """Round 3: a full run that timed out before the code steps, then a green `edited` run:
+        never PASS (the edited run is the newest and repeats nothing)."""
+        stopped = self.real([(n, "cancelled" if n.startswith("Skan sekret") else c)
+                             for n, c in self.REAL_GREEN])
+        for how in ("timed_out", "cancelled", "startup_failure", "action_required", "stale"):
+            runs = [run(1, "failure", 100), run(2, how, 150), run(3, "success", 200)]
+            jobs = {1: self.real(self.REAL_RED), 2: stopped, 3: self.real(self.edited())}
+            self.assertEqual(self.state(runs, jobs), State.FAIL, how)
+        # a red step of a stopped run must be repeated green by the newest run too
+        runs = [run(1, "failure", 100), run(2, "timed_out", 150), run(3, "success", 200)]
+        partial = [(n, "skipped" if n.startswith("Skan sekret") else c) for n, c in self.REAL_GREEN]
+        red_scan = self.real([(n, "failure" if n.startswith("Skan sekret") else c)
+                              for n, c in self.REAL_GREEN])
+        jobs = {1: self.real(self.REAL_RED), 2: red_scan, 3: self.real(partial)}
+        self.assertEqual(self.state(runs, jobs), State.FAIL)
+        # its cancelled steps are no result: the older green run's evidence of the same SHA stands
+        jobs[2] = stopped
+        self.assertEqual(self.state(runs, jobs), State.PASS)
+
+    def test_the_newest_run_must_be_green_and_known(self):
+        jobs = {1: job(Forma_PR="failure"), 2: job(Forma_PR="success")}
+        for how in ("failure", "cancelled", "timed_out", "skipped", "neutral"):
+            self.assertEqual(self.state([run(1, "failure", 100), run(2, how, 200)], jobs), State.FAIL, how)
+        for broken in ([], [{"name": "checks"}], [{"name": "checks", "steps": [{"name": "x"}]}],
+                       [{"name": "checks", "steps": [{"conclusion": "success"}]}],
+                       [{"steps": [{"name": "x", "conclusion": "success"}]}], ["checks"],
+                       [{"name": "checks", "steps": [{"name": "Forma PR", "conclusion": None}]}]):
+            self.assertEqual(self.state([run(1, "failure", 100), run(2, "success", 200)],
+                                        {1: jobs[1], 2: broken}), State.FAIL, broken)
+
+    def test_older_red_data_must_be_known(self):
+        runs = [run(1, "failure", 100), run(2, "success", 200)]
+        green = job(Forma_PR="success", Testy="success")
+        for broken in ([], job(Forma_PR="success", Testy="success"), job(Testy="skipped"),
+                       [{"name": "checks", "steps": [{"name": "Testy", "conclusion": ""}]}], "x"):
+            self.assertEqual(self.state(runs, {1: broken, 2: green}), State.FAIL, broken)
+        self.assertEqual(self.state(runs, {2: green}), State.FAIL)               # jobs not read
 
     def test_fails_closed(self):
         runs = [run(1, "failure", 100), run(2, "success", 200)]
-        green = {1: job(Forma_PR="failure"), 2: job(Forma_PR="success")}
-        self.assertEqual(self.state(runs, {2: green[2]})[0], State.FAIL)       # jobs not read
-        no_ids = [dict(r, id=None) for r in runs]
-        self.assertEqual(self.state(no_ids, green)[0], State.FAIL)            # no run ids
-        self.assertEqual(self.state(runs[:1], green)[0], State.FAIL)          # one run only
-        results, _ = sources.ci_facts(HEAD, runs)                              # no reader: as before
+        jobs = {1: job(Forma_PR="failure"), 2: job(Forma_PR="success")}
+        self.assertEqual(self.state([dict(r, id=None) for r in runs], jobs), State.FAIL)  # no ids
+        self.assertEqual(self.state(runs[:1], jobs), State.FAIL)                         # one run
+        results, _ = sources.ci_facts(HEAD, runs)                                         # no reader
         self.assertEqual(results[0].state, State.FAIL)
-        results, running = self.facts(runs + [dict(run(3, None), status="in_progress")], green)
+        results, running = sources.ci_facts(HEAD, runs + [dict(run(3, None), status="in_progress")],
+                                            steps=lambda i: jobs[i])
         self.assertEqual((results[0].state, running), (State.FAIL, False))   # one still runs
-        self.assertEqual(self.state([run(1, "failure", 100), run(2, "failure", 200)],
-                                    {1: job(Forma_PR="failure"), 2: job(Forma_PR="failure")})[0],
-                         State.FAIL)
 
     def test_the_source_reads_the_jobs_with_gets_only(self):
         data = github({7: (HEAD, "docs/a.md", [run(11, "failure", 100), run(12, "success", 200)], [])})
@@ -646,18 +563,20 @@ class CiStepByStep(Sandbox):
         self.assertEqual(ci.state, State.PASS)
         for argv in gh.calls:
             sources.check_read_only(argv)
-        self.assertIn("actions/runs/12/jobs?per_page=100", " ".join(map(str, sum(gh.calls, []))))
+        paths = " ".join(a[5] for a in gh.calls)
+        self.assertIn("actions/runs/12/jobs?per_page=100", paths)
+        self.assertNotIn("/commits?", paths)   # nothing but CI is read for this
 
     def test_a3_a_superseded_red_run_burns_no_round(self):
-        intake = Result(HEAD, Stage.INTAKE, State.PASS, 10, klasa="A", needs_eval=False)
+        intake = Result(HEAD, Stage.INTAKE, State.PASS, 10, klasa="C", needs_eval=False)
         returned = frozenset({"mg:7:%s:return" % HEAD})
         red = Facts(7, HEAD, (intake, Result(HEAD, Stage.CI, State.FAIL, 20)), done=returned)
-        self.assertEqual(engine.decide(red, 30).action, Action.WAIT_PUSH)
-        self.assertEqual(engine.decide(red, 30).rounds, 1)
-        runs = [run(1, "failure", 20), run(2, "success", 40)]
-        ci, _ = self.facts(runs, {1: job(Forma_PR="failure"), 2: job(Forma_PR="success")})
-        green = Facts(7, HEAD, (intake,) + tuple(ci), done=returned)
-        d = engine.decide(green, 50)
+        self.assertEqual((engine.decide(red, 30).action, engine.decide(red, 30).rounds),
+                         (Action.WAIT_PUSH, 1))
+        runs = [run(46801418630, "failure", 20), run(46802652590, "success", 40)]
+        ci, _ = sources.ci_facts(HEAD, runs, steps={46801418630: self.real(self.REAL_RED),
+                                                    46802652590: self.real(self.REAL_GREEN)}.get)
+        d = engine.decide(Facts(7, HEAD, (intake,) + tuple(ci), done=returned), 50)
         self.assertEqual((d.action, d.stages, d.rounds), (Action.START, (Stage.CHECKS,), 0))
 
 
