@@ -399,6 +399,7 @@ class Reporting(unittest.TestCase):
                  # an escalation (unknown twice) stays `pending`: a required check never passes
                  facts(intake("C"), result(CI), result(RC), Result(HEAD, CLAUDE, State.UNKNOWN, 1),
                        Result(HEAD, CLAUDE, State.UNKNOWN, 2)))
+        self.assertEqual(go(cases[3]).action, Action.ESCALATE)  # not a RETRY (also pending)
         for n, f in enumerate(cases, 1):
             f = Facts(**{**f.__dict__, "pr": n})
             r.tick([item(f)], [1, 2, 3, 4])

@@ -146,30 +146,42 @@ Kolejność (powłoka roota na `pve`, chyba że napisano inaczej):
    bez `SHADOW_MODE=all`.
 3. Po jednym przebiegu (≤ 5 min) każdy otwarty PR ma status `merge-guard`. Przy włączonym
    przełączniku w `log.jsonl` timera widać `"merge-guard K6"`.
-4. Ochrona gałęzi, tokenem właściciela z uprawnieniem *Administration: write* (token agenta i
-   token laptopa go nie mają). Plik z treścią:
+4. Ochrona gałęzi. Uruchamia ją właściciel własnym, zalogowanym `gh` z prawem administratora
+   repo (np. `gh auth login` w przeglądarce na swoim komputerze), a nie z powłoki `pve`. Token
+   agenta i token laptopa nie mają *Administration: write*. Plik z treścią:
 
    ```bash
-   cat > /tmp/ochrona-main.json <<'EOF'
-   {"required_status_checks": {"strict": false, "checks": [{"context": "merge-guard"}]},
-    "enforce_admins": false, "required_pull_request_reviews": null, "restrictions": null}
+   cat > ochrona-main.json <<'EOF'
+   {"required_status_checks": {"strict": false, "checks": [{"context": "merge-guard", "app_id": -1}]},
+    "enforce_admins": true, "required_pull_request_reviews": null, "restrictions": null}
    EOF
-   gh api --method PUT repos/pawellinkshell/homelab/branches/main/protection --input /tmp/ochrona-main.json
+   gh api --method PUT repos/pawellinkshell/homelab/branches/main/protection --input ochrona-main.json
    ```
+
+   `app_id: -1` przyjmuje status z dowolnego źródła. Status `merge-guard` pisze token osobisty, a
+   nie GitHub App, więc to jest właściwy wybór.
+
+   **`enforce_admins` to decyzja właściciela.** Token agenta to token osobisty na koncie
+   właściciela, który jest administratorem repo.
+   * `true` (zalecane): check wiąże wszystkich, także `automerge` i sesje agentów. PR klasy C po
+     `success` scala się zwykłym przyciskiem, bez obejścia. Awaryjnie zostaje `DELETE` (niżej).
+     Nic w repo nie pushuje prosto na `main`.
+   * `false`: administrator, czyli także scalenie przez API tokenem agenta, przechodzi mimo
+     braku `success`. Wtedy check wiąże w praktyce tylko Renovate.
 
    To samo w przeglądarce: https://github.com/pawellinkshell/homelab/settings/branches → *Add
    classic branch protection rule* → *Branch name pattern* `main` → zaznacz *Require status checks
    to pass before merging*, wpisz `merge-guard` w polu wyszukiwania checków; *Require branches to
-   be up to date* odznaczone (`automerge` sam odrzuca gałąź za `main`); *Do not allow bypassing*
-   odznaczone → *Create*.
+   be up to date* odznaczone (`automerge` sam odrzuca gałąź za `main`); *Do not allow bypassing
+   the above settings* zaznaczone (= `enforce_admins: true`) → *Create*.
 
 Sprawdzenie (token właściciela):
 
 ```bash
-gh api repos/pawellinkshell/homelab/branches/main/protection/required_status_checks --jq '.checks'
+gh api repos/pawellinkshell/homelab/branches/main/protection --jq '[.required_status_checks.checks[].context, .enforce_admins.enabled]'
 ```
 
-Oczekiwane: `[{"app_id":null,"context":"merge-guard"}]` (albo z `app_id` statusów).
+Oczekiwane: `["merge-guard",true]`.
 
 **Wycofanie** (natychmiast, bez wdrożenia; `main` nie miał wcześniej ochrony):
 
