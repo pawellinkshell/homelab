@@ -664,7 +664,11 @@ class Executor:
         return "result", detail
 
     def _api_resumed(self, facts, stage, outcome, detail):
-        """After API errors of this (PR, head, stage): the counter is cleared and the log says so."""
+        """After API errors of this (PR, head, stage), once the stage really started (`started`,
+        or `exists`: the head has its run): the counter is cleared and the log says so. Any other
+        end (a timeout, a stored `nieznane`) keeps the counter and says nothing (review B 8886ea1b)."""
+        if outcome not in ("started", "exists"):
+            return detail
         old = self.state.setdefault("api", {}).pop(self._api_key(facts, stage), None)
         if not old:
             return detail

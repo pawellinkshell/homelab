@@ -548,6 +548,23 @@ class ClassC(Sandbox):
         self.assertEqual((what, run_id), ("started", RUN))
         self.assertEqual(ex.review_outcome(2, "", self.API_502)[0], "api")
 
+    def test_hom846_resumption_is_logged_only_when_the_review_started(self):
+        """Review B 8886ea1b B5: an API error, then a start that timed out (a stored `nieznane`):
+        no „wznowione”, the API count stays; the start that works says „wznowione po 1”."""
+        pr, src = self.reviewable(40)
+        self.calls.review = (2, "", self.API_502)
+        self.tick(src)
+        self.calls.review = (4, "", "pr-review: run x still running after 600s")
+        self.tick(src)
+        self.assertFalse([x for x in self.executed() if "wznowione" in x.get("reason", "")])
+        self.assertEqual(self.executor.state["api"]["40:%s:recenzja_claude" % HEAD]["n"], 1)
+        self.calls.review = (0, "started run %s for PR #40" % RUN, "")
+        self.tick(src)  # RETRY of the timed-out start
+        [resumed] = [x for x in self.executed() if "wznowione" in x.get("reason", "")]
+        self.assertEqual(resumed["outcome"], "started")
+        self.assertIn("wznowione po 1 błędach API GitHuba", resumed["reason"])
+        self.assertNotIn("40:%s:recenzja_claude" % HEAD, self.executor.state["api"])
+
     def test_hom846_api_errors_are_bounded(self):
         """A3: GitHub failing for MAX_API_RETRIES ticks in a row ends as a `nieznane` (the normal
         path to the owner), so a lasting failure never hides."""
