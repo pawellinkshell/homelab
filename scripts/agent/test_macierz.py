@@ -491,6 +491,43 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
 
 
+FROZEN = os.path.join(HERE, "dane-testowe", "macierz-replay")
+
+
+def _load_macierz(name):
+    ld = importlib.machinery.SourceFileLoader(name, SCRIPT)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, ld))
+    ld.exec_module(mod)
+    return mod
+
+
+def _epochs(res):
+    """Replay result with od/do as epoch: iso() writes local time, the golden file was written in
+    another time zone than the test may run in."""
+    return dict(res, roznice=[dict(d, od=mz.epoch(d["od"]), do=mz.epoch(d["do"])) for d in res["roznice"]])
+
+
+class FrozenReplayTest(unittest.TestCase):
+    """HOM-863: replay of a small made-up ledger and issue history (dane-testowe/macierz-replay).
+    oczekiwane.json was written by the macierz of origin/main 4abad15, before the faster replay;
+    the current code must give the same result, without and with a base version (REVIEW_LIMIT 4)."""
+
+    def test_same_result_as_the_old_algorithm(self):
+        with open(os.path.join(FROZEN, "zdarzenia.jsonl"), encoding="utf-8") as f:
+            events = [json.loads(line) for line in f if line.strip()]
+        history = mz.read_history(os.path.join(FROZEN, "historia.jsonl"))
+        with open(os.path.join(FROZEN, "oczekiwane.json"), encoding="utf-8") as f:
+            want = json.load(f)
+        base = _load_macierz("macierz_bazowa_hom863")
+        base.REVIEW_LIMIT = 4
+        since, until = mz.epoch("2026-11-10T06:00:00+01:00"), mz.epoch("2026-11-10T12:00:00+01:00")
+        got = {"bez_bazowej": mz.replay(copy.deepcopy(events), history, mz, None, since, until),
+               "z_bazowa": mz.replay(copy.deepcopy(events), history, mz, base, since, until)}
+        for k in ("bez_bazowej", "z_bazowa"):
+            self.assertEqual(_epochs(got[k]), _epochs(want[k]), k)
+        self.assertEqual({d["rodzaj"] for d in want["z_bazowa"]["roznice"]}, {"start", "decyzja", "wersje"})
+
+
 class GatherTest(unittest.TestCase):
     def test_linear_issues_blocked_by_from_inverse_blocks(self):
         page = {"issues": {"nodes": [{
