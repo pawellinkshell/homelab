@@ -53,6 +53,7 @@ ENV_FILE, CONFIG_KEY, PLANS = account_files.ENV_FILE, account_files.CONFIG_KEY, 
 DEFAULT_PORT = 8090
 USAGE_TTL, MIN_USAGE_TTL = 60, 10
 DEFAULT_INTERVAL = 300           # s, of the dispatcher, for a snapshot that does not name it
+MAX_INTERVAL = 86400             # s: a longer interval in a snapshot is not believed
 DECISIONS = 50
 TIMELINE = 30                    # executed actions shown, apart from the decisions
 LATE = 60                        # s after the expected tick before the countdown says overdue
@@ -217,7 +218,7 @@ def read_snapshot(path, now):
                           "mode": None, "github_report": False, "classes": None,
                           "interval": None, "interval_assumed": True}
     interval = data.get("interval")
-    assumed = isinstance(interval, bool) or not isinstance(interval, int) or interval <= 0
+    assumed = isinstance(interval, bool) or not isinstance(interval, int)         or not 0 < interval <= MAX_INTERVAL
     if assumed:
         interval = DEFAULT_INTERVAL
     age = max(0, int(now - at))
@@ -250,6 +251,14 @@ def _iso(epoch):
         return None
 
 
+def _epoch(value):
+    """sources.epoch of a string, 0.0 for anything else or a time the platform cannot hold."""
+    try:
+        return sources.epoch(value) if isinstance(value, str) else 0.0
+    except (OverflowError, OSError):
+        return 0.0
+
+
 def _int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -258,7 +267,7 @@ def next_tick(snapshot, now):
     """When the dispatcher's next tick is due: the snapshot is written at the end of a tick and
     the loop sleeps one interval after it. `overdue`: a minute past that and no new snapshot (the
     service stands, a tick runs long, or the PR list was not read)."""
-    at = sources.epoch(snapshot["updated_at"]) if snapshot["available"] else 0.0
+    at = _epoch(snapshot["updated_at"]) if snapshot["available"] else 0.0
     if not at:
         return {"available": False, "at": None, "interval": None, "assumed": False,
                 "overdue": False}
@@ -290,7 +299,13 @@ def read_reports(log):
     """PR number -> head SHA whose `merge-guard` status the reporter wrote last (report.json next
     to the log: `sig` kept, no failed write pending). After a MERGE decision that status is
     `success`, so it tells the panel that the merge of that head may go ahead. {} when unreadable."""
-    checks = (_json_file(github_reporter.report_path(log)) or {}).get("checks")
+    path, snap = github_reporter.report_path(log), shadow.snapshot_path(log)
+    try:  # the reporter runs after the snapshot of a tick: an older file is the previous tick's
+        if os.stat(path).st_mtime < os.stat(snap).st_mtime:
+            return {}
+    except OSError:
+        return {}
+    checks = (_json_file(path) or {}).get("checks")
     out = {}
     for pr, c in checks.items() if isinstance(checks, dict) else ():
         if isinstance(c, dict) and isinstance(c.get("sha"), str) and c.get("sig") \
@@ -303,12 +318,17 @@ def _text(value):
     return value if isinstance(value, str) else ""
 
 
-def upcoming(rows, keys, tick, results=None, reports=None):
-    """What the next ticks do for every live PR, soonest first. `tick` is next_tick()."""
+def upcoming(rows, keys, tick, results=None, reports=None, live=None, merging=None):
+    """What the next ticks do for every live PR, soonest first. `tick` is next_tick(). `live` and
+    `merging`: the live classes and the K5 classes the environment file names now (the next tick
+    reads it anew); None = as the snapshot says."""
     results, reports = results or {}, reports or {}
+    if live is not None or merging is not None:
+        rows = [dict(r, k5=r.get("k5") is True and (merging is None or r.get("klasa") in merging))
+                for r in rows if live is None or r.get("klasa") in live]
     if not tick["available"]:
         return []
-    due, interval = sources.epoch(tick["at"]), tick["interval"]
+    due, interval = _epoch(tick["at"]), tick["interval"]
     out = [item for item in (_upcoming(r, keys, due, interval, results, reports) for r in rows) if item]
     return sorted(out, key=lambda i: (i["at"] is None, i["at"] or "", i["pr"]))
 
@@ -328,7 +348,7 @@ def _upcoming(row, keys, due, interval, results, reports):
 
     def item(kind, text, at=None, **more):
         return {"pr": pr, "sha": sha[:7], "klasa": klasa if isinstance(klasa, str) else None,
-                "kind": kind, "text": text, "stages": stages,
+                "kind": kind, "text": text, "stages": more.pop("stages", stages),
                 "at": _iso(at) if at else None, "until": None, "since": None, **more}
 
     merging = stages == ["scalenie"]
@@ -359,6 +379,12 @@ def _upcoming(row, keys, due, interval, results, reports):
     if merging and klasa == "C" and action in ("ASK_OWNER_MERGE", "WAIT_OWNER"):
         return item("wlasciciel_scala", "Czeka na scalenie przez właściciela (klasa C)")
     if action in ("START", "RETRY"):
+        if len(row_keys) == len(stages):  # one key per stage: a released key starts again alone
+            waiting = [s for s, k in zip(stages, row_keys) if k not in keys]
+            if waiting and len(waiting) < len(stages):
+                return item("ponowienie" if action == "RETRY" else "start", "%s: %s" % (
+                    "Ponowienie" if action == "RETRY" else "Start",
+                    ", ".join(STAGE_PL.get(s, s) for s in waiting)), due, stages=waiting)
         ran = [keys[k] for k in row_keys if k in keys]
         done = [r for r in ran if r["outcome"] not in RUNNING]
         if done:  # a stored result (a failed launch too): the next tick decides on it
@@ -380,7 +406,7 @@ def _upcoming(row, keys, due, interval, results, reports):
     if action in ("RETURN_FOR_FIX", "WAIT_PUSH"):
         return item("poprawka", "Zwrócony do poprawki: czeka na nowy commit")
     if action == "HOLD_LIMIT":
-        until = sources.epoch(row["until"]) if isinstance(row.get("until"), str) else 0.0
+        until = _epoch(row.get("until"))
         at = None
         if until:  # the first tick at or after the end of the pause; a free reading ends it sooner
             at = due + max(0, math.ceil((until - due) / interval)) * interval
@@ -430,14 +456,15 @@ class Panel:
         # K3 (HOM-819): the live classes as the environment file says now (the dispatcher reads
         # the same file on its next tick); the snapshot's `classes` say what its last tick did
         classes, notes = tryb.live_classes(self.env, self.env_file)
+        merging = tryb.merging_classes(self.env, self.env_file)
         return {"generated_at": shadow.iso(now), "mode": "LIVE" if live or classes else "SHADOW_MODE",
                 "classes": tryb.class_modes(classes), "classes_text": tryb.describe(classes),
                 "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
                 "decisions": decisions, "next_tick": tick,
-                "upcoming": upcoming(prs, keys, tick, results, reports),
+                "upcoming": upcoming(prs, keys, tick, results, reports, set(classes), set(merging)),
                 "timeline": [r for r in records if r.get("executed") is True][:TIMELINE],
                 "automerge": {"on": tryb.automerge_on(self.env, self.env_file),
-                              "classes": sorted(tryb.merging_classes(self.env, self.env_file))},
+                              "classes": sorted(merging)},
                 "deploys": deploy_rows(executor_mod.read_deploys(self.log))}
 
 

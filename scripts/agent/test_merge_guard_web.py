@@ -440,6 +440,10 @@ class Upcoming(Base):
         # live and K5 on, as in CT 103
         self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
 
+    def test_the_host_environment_file_never_leaks_in(self):
+        os.remove(self.env_file)  # Base's check needs no switch file of the test either
+        super().test_the_host_environment_file_never_leaks_in()
+
     def facts(self, pr=7, klasa="A", done=(), reviewed=True, **more):
         results = [Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa=klasa, needs_eval=False),
                    Result(HEAD, Stage.CI, State.PASS, 2), Result(HEAD, Stage.CHECKS, State.PASS, 2)]
@@ -548,9 +552,11 @@ class Upcoming(Base):
             {"pr": 6, "mode": "LIVE", "action": "HOLD_LIMIT", "until": "9999-12-31T23:59:59Z"}]})
         self.assertEqual(self.panel().status()["next_tick"]["available"], False)
         self.write("state/state.json", {"ts": shadow.iso(self.TS), "interval": 10 ** 12, "prs": []})
-        self.assertEqual(self.panel().status()["next_tick"]["available"], False)
+        nxt = self.panel().status()["next_tick"]  # not believed: the default interval
+        self.assertEqual((nxt["available"], nxt["interval"], nxt["assumed"]),
+                         (True, web.DEFAULT_INTERVAL, True))
         self.write("state/state.json", {"ts": shadow.iso(self.TS), "interval": 300, "prs": [
-            {"pr": 6, "mode": "LIVE", "action": "HOLD_LIMIT", "until": "9999-12-31T23:59:59Z"}]})
+            {"pr": 6, "klasa": "A", "mode": "LIVE", "action": "HOLD_LIMIT", "until": "9999-12-31T23:59:59Z"}]})
         (item,) = self.upcoming(6)
         self.assertEqual((item["kind"], item["at"]), ("pauza", None))
 
