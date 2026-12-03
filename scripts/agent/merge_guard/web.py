@@ -474,6 +474,10 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, inte
                     end = max([end] + claude_until)
                 if end:
                     ends.append(end)
+        held = max(claude_until) if claude_until else 0.0
+        if stage in CLAUDE_STAGES and ask in ("START", "RETRY") and held > due:
+            ask = "LIMIT"  # the queue-wide Claude pause holds a new attempt (engine.ATTEMPTS)
+            ends.append(held)
         asks[stage] = ask
     wanted = [a for a in asks.values() if a]
     if "?" in wanted:  # a result the panel cannot read: say so, the next tick decides
