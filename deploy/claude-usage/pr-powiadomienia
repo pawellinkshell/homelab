@@ -44,6 +44,7 @@
      at most COLLECTS_PER_RUN per run, an error retried after RETRY_MIN.
    - `pr-powiadomienia po-ci …` exits 0 at once and does nothing (HOM-856): the push-triggered
      CI waiter is gone; it stays callable for old copies of the pr-watch hook in other clones.
+     Each run (not --proba) removes the waiter's leftover `po-ci-*.lock` and `po-ci.log`.
    The „PR gotowy” notice (2.) is not sent for a PR merge-guard merges itself (class A or B and no
    fuse `SHADOW_MODE=all`, read through merge-guard's `tryb.owns_merge`).
    A notification counts as sent only after the webhook answered; failures are retried on the
@@ -837,6 +838,25 @@ def send(url, payload, post=None):
     return None
 
 
+def drop_po_ci_leftovers(state_dir):
+    """HOM-856: remove the files of the retired po-ci waiter (`po-ci-*.lock`, `po-ci.log`).
+
+    The waiter itself removed its day-old locks; nothing else does now. Returns the names removed."""
+    gone = []
+    try:
+        names = os.listdir(state_dir)
+    except OSError:
+        return gone
+    for name in sorted(names):
+        if name == "po-ci.log" or (name.startswith("po-ci-") and name.endswith(".lock")):
+            try:
+                os.remove(os.path.join(state_dir, name))
+                gone.append(name)
+            except OSError:
+                pass
+    return gone
+
+
 def main(argv):
     if argv[1:2] == ["okf-merge"] and len(argv) == 5:
         return okf_merge(*argv[2:5])
@@ -853,6 +873,9 @@ def main(argv):
         heartbeats = pw.read_json(os.path.join(pw.STATE_DIR, "heartbeats.json"), {})
     except Exception as e:  # noqa: BLE001 — notifications still work without the hook
         entry["scan_error"] = type(e).__name__
+    gone = [] if proba else drop_po_ci_leftovers(STATE_DIR)
+    if gone:
+        entry["po_ci_removed"] = len(gone)
     state_path = os.path.join(STATE_DIR, "stan.json")
     state = read_json(state_path, {})
     try:

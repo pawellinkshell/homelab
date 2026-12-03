@@ -676,6 +676,16 @@ class PoCiNoOp(unittest.TestCase):
         for name in ("po_ci", "po_ci_decision", "spawn_po_ci", "PO_CI_MAX_MIN"):
             self.assertFalse(hasattr(pp, name), name)
 
+    def test_timer_run_drops_waiter_leftovers(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("po-ci-5-abc.lock", "po-ci-7-def.lock", "po-ci.log", "stan.json", "collect-x.log",
+                         "po-ci-notes.txt"):
+                open(os.path.join(d, name), "w").close()
+            self.assertEqual(pp.drop_po_ci_leftovers(d), ["po-ci-5-abc.lock", "po-ci-7-def.lock", "po-ci.log"])
+            self.assertEqual(sorted(os.listdir(d)), ["collect-x.log", "po-ci-notes.txt", "stan.json"])
+            self.assertEqual(pp.drop_po_ci_leftovers(d), [])
+        self.assertEqual(pp.drop_po_ci_leftovers(os.path.join(d, "missing")), [])
+
     def test_process_exits_fast(self):
         with tempfile.TemporaryDirectory() as home:
             env = dict(os.environ, HOME=home, PATH="/nonexistent")
