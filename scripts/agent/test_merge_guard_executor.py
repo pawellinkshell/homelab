@@ -704,8 +704,8 @@ class ClassC(Sandbox):
         self.assertEqual(self.tick(src)[10]["action"], "WAIT_PUSH")
         returns = [x for x in self.executed() if x["action"] == "RETURN_FOR_FIX"]
         self.assertEqual([x["key"] for x in returns], ["mg:10:%s:return" % HEAD])
-        # four older heads failed too: the fifth round asks the owner
-        for i in range(4):
+        # HOM-860 D3: one older head failed too: the second round asks the owner (pending)
+        for i in range(engine.MAX_ROUNDS - 1):
             pr.results.append(Result("%d" % i * 40, Stage.REVIEW_CLAUDE, State.FAIL, T0))
         pr.sha = "f" * 40
         pr.results = [Result(r.sha, r.stage, r.state, r.at) for r in pr.results]
@@ -715,7 +715,7 @@ class ClassC(Sandbox):
         self.assertEqual(rows[10]["action"], "ESCALATE")
         self.assertTrue(rows[10]["exhausted"])
         self.assertEqual(self.calls.reviews(), [])
-        self.assertEqual(self.statuses("f" * 40)[-1]["state"], "failure")
+        self.assertEqual(self.statuses("f" * 40)[-1]["state"], "pending")
 
     def test_a6_limit_pause_and_resume_after_an_account_switch(self):
         pr = PR(11)

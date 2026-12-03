@@ -380,14 +380,19 @@ class FailAndUnknown(unittest.TestCase):
     def failed_before(self, n):
         return [result(CLAUDE, State.FAIL, sha=("%x" % (i + 1)) * 40, at=i) for i in range(n)]
 
-    def test_fourth_fail_returns_fifth_asks_the_owner(self):
-        d = go(facts(*self.failed_before(3), intake(), result(CI, State.FAIL)))
-        self.assertEqual((d.action, d.rounds), (Action.RETURN_FOR_FIX, 4))
-        d = go(facts(*self.failed_before(4), intake(), result(CI, State.FAIL)))
-        self.assertEqual((d.action, d.rounds, d.burns_round), (Action.ESCALATE, 5, True))
+    def test_two_rounds_d3(self):
+        """HOM-860 A2 (D3): the owner's limit is 2 fix rounds, no longer 5."""
+        self.assertEqual(engine.MAX_ROUNDS, 2)
 
-    def test_no_sixth_review_without_the_owner(self):
-        f = facts(*self.failed_before(5), intake("B"), *passed(*CHECKS))
+    def test_first_fail_returns_second_asks_the_owner(self):
+        d = go(facts(intake(), result(CI, State.FAIL)))
+        self.assertEqual((d.action, d.rounds), (Action.RETURN_FOR_FIX, 1))
+        d = go(facts(*self.failed_before(1), intake(), result(CI, State.FAIL)))
+        self.assertEqual((d.action, d.rounds, d.burns_round, d.exhausted),
+                         (Action.ESCALATE, 2, True, True))
+
+    def test_no_third_review_without_the_owner(self):
+        f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
         d = go(f)
         self.assertEqual((d.action, d.stages), (Action.ESCALATE, REVIEWS))
         again = go(Facts(1, HEAD, f.results, done=frozenset(d.keys)))

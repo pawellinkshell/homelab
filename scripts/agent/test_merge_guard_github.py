@@ -146,6 +146,14 @@ class Reading(unittest.TestCase):
         for argv in gh.calls:
             sources.check_read_only(argv)
 
+    def test_extra_rounds_come_from_the_owner_label(self):
+        """HOM-860 A3: `guard:rundy+N` gives N more fix rounds; other labels give none."""
+        f, _ = self.facts({"labels": ["docs", "guard:rundy+2", "guard:rundy+1"]}, {})
+        self.assertEqual(f.extra_rounds, 2)
+        for labels, n in ((["guard:rundy+0"], 0), (["guard:rundy+x"], 0), (["guard:rundy+10"], 0),
+                          (["guard:override"], 0), ([], 0), (["guard:rundy+9"], 9)):
+            self.assertEqual(sources.extra_rounds(labels), n, labels)
+
     def test_an_unreadable_dependency_holds_instead_of_failing(self):
         data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
         data["pulls"][0]["body"] = "Depends-On: #8"
@@ -222,24 +230,40 @@ class StateMapping(unittest.TestCase):
                 self.assertNotIn(gr.K5_MARKER, body)
 
     def test_class_c_still_fails_and_escalates(self):
-        """K6 A2: a FAIL of class C is `failure`; used-up rounds stay `failure`."""
+        """K6 A2: a FAIL of class C is `failure`; used-up rounds ask the owner (HOM-860 D3)."""
         f = facts(intake("C"), result(CI, State.FAIL))
         self.assertEqual(self.conclusion(f, go(f)), ("completed", "failure"))
         o = gr.outcome(f, decision(Action.WAIT_OWNER, (Stage.MERGE,), exhausted=True),
-                       {"rounds": 5, "max_rounds": 5, "action": "WAIT_OWNER"})
-        self.assertEqual((o.status, o.conclusion), ("completed", "failure"))
+                       {"rounds": 2, "max_rounds": 2, "action": "WAIT_OWNER"})
+        self.assertEqual((o.status, o.conclusion), ("completed", "action_required"))
+        self.assertNotIn("czeka na scalenie", o.title)
 
     def test_class_c_before_the_last_gate_is_in_progress(self):
         f = facts(intake("C"), result(CI), result(RC))
         self.assertEqual(self.conclusion(f, go(f)), ("in_progress", None))
 
-    def test_used_up_rounds_are_a_failure_not_an_owner_ask(self):
+    def test_used_up_rounds_are_an_owner_ask_not_a_failure(self):
+        """HOM-860 A2 (D3): used-up rounds are `pending` with an owner ask, never `failure`."""
         f = facts(intake())
         for action in (Action.ESCALATE, Action.WAIT_OWNER):
-            o = gr.outcome(f, decision(action, (CLAUDE,), exhausted=True), {"rounds": 5, "max_rounds": 5,
-                                                                          "action": action.value})
-            self.assertEqual((o.status, o.conclusion), ("completed", "failure"))
-            self.assertIn("5/5", o.title)
+            row = {"rounds": 2, "max_rounds": 2, "action": action.value, "exhausted": True,
+                   "stages": ["recenzja_claude"]}
+            o = gr.outcome(f, decision(action, (CLAUDE,), exhausted=True), row)
+            self.assertEqual((o.status, o.conclusion), ("completed", "action_required"))
+            self.assertEqual(gr.STATUS_STATE[o.conclusion], "pending")
+            self.assertIn("2/2", o.title)
+            self.assertIn("guard:rundy+1", gr.owner_line(row))
+
+    def test_both_ways_to_used_up_rounds_report_pending(self):
+        """HOM-860 A2: the second FAIL (at RETURN_FOR_FIX) and a new head after the budget is spent
+        (at START) both report `pending`."""
+        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
+        at_fix = facts(intake(), result(CI, State.FAIL), *spent[:engine.MAX_ROUNDS - 1])
+        at_start = facts(intake(), result(CI), result(RC), *spent)
+        for f in (at_fix, at_start):
+            d = go(f)
+            self.assertTrue(d.exhausted, d)
+            self.assertEqual(gr.STATUS_STATE[self.conclusion(f, d)[1]], "pending", d)
 
     def test_renovate_is_not_applicable_and_passes(self):
         f = facts(renovate=True)
