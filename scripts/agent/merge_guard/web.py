@@ -392,26 +392,7 @@ def _upcoming(row, keys, due, interval, results, reports):
     if merging and klasa == "C" and action in ("ASK_OWNER_MERGE", "WAIT_OWNER"):
         return item("wlasciciel_scala", "Czeka na scalenie przez właściciela (klasa C)")
     if action in ("START", "RETRY"):
-        if len(row_keys) == len(stages):  # one key per stage: a released key starts again alone
-            waiting = [s for s, k in zip(stages, row_keys) if k not in keys]
-            if waiting and len(waiting) < len(stages):
-                return item("ponowienie" if action == "RETRY" else "start", "%s: %s" % (
-                    "Ponowienie" if action == "RETRY" else "Start",
-                    ", ".join(STAGE_PL.get(s, s) for s in waiting)), due, stages=waiting)
-        ran = [keys[k] for k in row_keys if k in keys]
-        done = [r for r in ran if r["outcome"] not in RUNNING]
-        if done:  # a stored result (a failed launch too): the next tick decides on it
-            states = sorted({results.get((pr, sha, s)) or "?" for s in stages} - {"?"}) or ["?"]
-            return item("wynik", "Wynik zapisany (%s: %s); następny przebieg zdecyduje" % (
-                named, ", ".join(states)), due)
-        if row_keys and len(ran) == len(row_keys):
-            times = [r["ts"] for r in ran if isinstance(r["ts"], (int, float))
-                     and not isinstance(r["ts"], bool)]
-            return item("w_toku", "Uruchomiono: %s; czeka na wynik" % named,
-                        since=_iso(min(times)) if times else None)
-        if action == "RETRY":
-            return item("ponowienie", "Ponowienie: %s" % named, due)
-        return item("start", "Start: %s" % named, due)
+        return _step(item, action, stages, row_keys, keys, results, row, pr, sha, due)
     if action == "WAIT":
         return item("w_toku", "Czeka na wynik: %s" % named)
     if action in ("ESCALATE", "WAIT_OWNER"):
@@ -430,6 +411,54 @@ def _upcoming(row, keys, due, interval, results, reports):
     if action == "HOLD_GATE":
         return item("brama", "Wstrzymany na wejściu" + (": " + reason if reason else ""))
     return None
+
+
+# The engine's answer per stage once tick N left a trace (engine.TRANSITIONS, PRIORITY): a step
+# takes the first of these that any of its stages asks for.
+STEP_PRIORITY = ("RETURN_FOR_FIX", "ESCALATE", "RETRY", "START", "LIMIT", "WAIT")
+STEP_TEXT = {"RETURN_FOR_FIX": ("poprawka", "FAIL: merge-guard zwróci PR do poprawki (%s)"),
+             "ESCALATE": ("eskalacja", "Drugie nieznane: merge-guard zapyta właściciela (%s)"),
+             "RETRY": ("ponowienie", "Ponowienie: %s"),
+             "START": ("start", "Start: %s"),
+             "LIMIT": ("pauza", "LIMIT: %s rusza po końcu pauzy")}
+
+
+def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due):
+    """START/RETRY of a step that tick N carried out: what the next tick asks of each stage, from
+    its key (running, a stored result, or missing = released) and the stored result's state."""
+    if len(row_keys) != len(stages) or not stages:
+        named = ", ".join(STAGE_PL.get(x, x) for x in stages) or "etap"
+        kind = "ponowienie" if action == "RETRY" else "start"
+        return item(kind, "%s: %s" % ("Ponowienie" if action == "RETRY" else "Start", named), due)
+    unknown = row.get("unknown") if isinstance(row.get("unknown"), dict) else {}
+    asks, since = {}, []
+    for stage, key in zip(stages, row_keys):
+        rec = keys.get(key)
+        if rec is None:  # released (`api_transient`) or never marked: the row's action again
+            ask = action
+        elif rec["outcome"] in RUNNING:
+            ask = "WAIT"
+            if isinstance(rec["ts"], (int, float)) and not isinstance(rec["ts"], bool):
+                since.append(rec["ts"])
+        else:  # a result is stored: the engine's transition of its state
+            state = results.get((pr, sha, stage))
+            before = unknown.get(stage) if _int(unknown.get(stage)) else 0
+            ask = {"PASS": None, "FAIL": "RETURN_FOR_FIX", "LIMIT": "LIMIT",
+                   "nieznane": "ESCALATE" if before >= 1 else "RETRY"}.get(state, "?")
+        asks[stage] = ask
+    wanted = [a for a in asks.values() if a]
+    if "?" in wanted:  # a result the panel cannot read: say so, the next tick decides
+        return item("wynik", "Wynik zapisany; następny przebieg zdecyduje", due)
+    if not wanted:  # every stage passed: the next step starts
+        return item("wynik", "Etap zaliczony; następny przebieg idzie dalej", due)
+    best = min(wanted, key=STEP_PRIORITY.index)
+    chosen = [x for x in stages if asks[x] == best]
+    named = ", ".join(STAGE_PL.get(x, x) for x in chosen)
+    if best == "WAIT":
+        return item("w_toku", "Uruchomiono: %s; czeka na wynik" % named, stages=chosen,
+                    since=_iso(min(since)) if since else None)
+    kind, text = STEP_TEXT[best]
+    return item(kind, text % named, None if best == "LIMIT" else due, stages=chosen)
 
 
 def queue_state(hold, account, now):

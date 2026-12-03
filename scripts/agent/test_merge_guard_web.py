@@ -670,7 +670,7 @@ class Upcoming(Base):
 
     def test_a2_a_failed_launch_is_a_result_not_a_running_stage(self):
         """Review B f90d011c (B5): a start key with outcome `result` (the launch failed, a stored
-        `nieznane`) is no running stage: the next tick decides on that result."""
+        `nieznane`) is no running stage: the next tick retries it (engine: first `nieznane`)."""
         (start,) = self.tick(self.facts(reviewed=False))
         for outcome in ("result", "watchdog"):
             self.write("state/executor.json", {
@@ -678,8 +678,12 @@ class Upcoming(Base):
                 "results": [{"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "state": "nieznane",
                              "at": self.TS}]})
             (item,) = self.upcoming()
-            self.assertEqual((item["kind"], item["at"]), ("wynik", shadow.iso(self.TS + 300)))
-            self.assertIn("nieznane", item["text"])
+            self.assertEqual((item["kind"], item["at"], item["stages"]),
+                             ("ponowienie", shadow.iso(self.TS + 300), ["recenzja_claude"]))
+        self.write("state/executor.json", {  # a state the panel cannot read: no guess
+            "keys": {start.keys[0]: {"pr": 7, "sha": HEAD, "outcome": "result", "ts": self.TS}},
+            "results": []})
+        self.assertEqual(self.upcoming()[0]["kind"], "wynik")
         for outcome in ("started", "starting", "exists", "noop"):
             self.keys({start.keys[0]: (7, outcome)})
             self.assertEqual(self.upcoming()[0]["kind"], "w_toku")
