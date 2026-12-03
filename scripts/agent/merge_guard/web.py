@@ -320,7 +320,7 @@ def _upcoming(row, keys, due, interval, results):
         if action == "RETRY":
             return item("ponowienie", "merge-guard ponowi scalenie", due)
         return item("scalenie", "merge-guard scali PR (automerge, K5)", due)
-    if merging and action in ("ASK_OWNER_MERGE", "WAIT_OWNER"):
+    if merging and klasa == "C" and action in ("ASK_OWNER_MERGE", "WAIT_OWNER"):
         return item("wlasciciel_scala", "Czeka na scalenie przez właściciela (klasa C)")
     if action in ("START", "RETRY"):
         ran = [keys[k] for k in row_keys if k in keys]
@@ -348,7 +348,7 @@ def _upcoming(row, keys, due, interval, results):
         at = None
         if until:  # the first tick at or after the end of the pause; a free reading ends it sooner
             at = due + max(0, math.ceil((until - due) / interval)) * interval
-        return item("pauza", "Pauza limitu Claude: %s rusza najpóźniej w tym przebiegu" % named,
+        return item("pauza", "Pauza limitu: %s rusza najpóźniej w tym przebiegu" % named,
                     at, until=shadow.iso(until) if until else None)
     if action == "HOLD_GATE":
         return item("brama", "Wstrzymany na wejściu" + (": " + reason if reason else ""))
