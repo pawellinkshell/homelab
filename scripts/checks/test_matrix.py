@@ -236,6 +236,9 @@ class TestSelection(unittest.TestCase):
         self.assertEqual([t["id"] for t in matrix.types_for(m, ["a/x"])], ["t"])
         m["types"][0]["paths"] = ["z/*"]
         self.assertEqual(matrix.types_for(m, ["a/b/k/x"]), [])
+        bad = {"oracles": {}, "types": [{"id": "t", "paths": ["a/*"], "exclude_keep": ["a/b/*"],
+                                         "static": {"none": "x"}, "behavioral": {"none": "x"}, "cross": []}]}
+        self.assertIn("type t: exclude_keep without exclude", matrix.validate(bad))
 
     def test_workflow_type_rows(self):  # HOM-535: process changes get the WF review rows
         for path in (".ai/cezar/workflows/homelab-pr.yaml", "scripts/agent/automerge",

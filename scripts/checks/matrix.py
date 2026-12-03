@@ -68,6 +68,8 @@ def validate(m):
                 elif oracles[oid]["kind"] != kind:
                     errs.append("type %s: oracle %s is %s, listed as %s" % (
                         tid, oid, oracles[oid]["kind"], kind))
+        if t.get("exclude_keep") and not t.get("exclude"):
+            errs.append("type %s: exclude_keep without exclude" % tid)
         if t.get("all") not in (None, True, "static"):
             errs.append("type %s: all must be true or \"static\"" % tid)
         if not isinstance(t.get("review", []), list):
@@ -81,10 +83,13 @@ def _match(path, globs):
 
 def types_for(m, changed, removed=()):
     """Types whose paths match a changed file (or `removed: true` when a file was removed),
-    in matrix order."""
+    in matrix order. `exclude` drops a path from the type; `exclude_keep` keeps it anyway
+    (HOM-869: class C policies inside an excluded knowledge root)."""
     out = []
     for t in m["types"]:
-        hit = any(_match(p, t.get("paths")) and not _match(p, t.get("exclude")) for p in changed)
+        hit = any(_match(p, t.get("paths")) and (not _match(p, t.get("exclude"))
+                                                  or _match(p, t.get("exclude_keep")))
+                  for p in changed)
         if hit or (t.get("removed") and removed):
             out.append(t)
     return out
