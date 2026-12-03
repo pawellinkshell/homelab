@@ -664,6 +664,13 @@ class Upcoming(Base):
                          ("pauza", shadow.iso(self.TS + 1200), shadow.iso(self.TS + 1000)))
         item = stored("LIMIT")  # no reset time: 5 h after the result
         self.assertEqual(item["until"], shadow.iso(self.TS + 5 * 3600))
+        item = stored("LIMIT", reset_at=self.TS - 500)  # a reset before the result: 5 h too
+        self.assertEqual(item["until"], shadow.iso(self.TS + 5 * 3600))
+        # the Claude pause is one for the whole queue: a later end of the snapshot's hold wins
+        data["hold"] = {"until": shadow.iso(self.TS + 2000), "reason": "PR #9 stopped"}
+        item = stored("LIMIT", reset_at=self.TS + 1000)
+        self.assertEqual((item["at"], item["until"]),
+                         (shadow.iso(self.TS + 2100), shadow.iso(self.TS + 2000)))
 
     def test_a2_a_released_start_names_only_its_stage(self):
         b = self.facts(klasa="B", reviewed=False)
