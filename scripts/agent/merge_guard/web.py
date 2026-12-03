@@ -24,22 +24,30 @@ log lines of executed actions `executed`, `key`, `outcome`.
 K5 (HOM-824): `automerge` ({on, classes}: MERGE_GUARD_AUTOMERGE of the environment file, read on
 every request) and `deploys` (the newest merges of merge-guard with the class B deploy, smoke and
 rollback that homelab-renowacja reported; read from executor.json next to the log).
+HOM-852: `next_tick` (the snapshot's time + interval, `overdue` once a minute late), `upcoming` (what
+the next ticks do per live PR, from the snapshot rows and the keys of executor.json: a snapshot row
+says what the last tick did, a key says the action already ran) and `timeline` (the newest
+`executed: true` log lines, apart from the decisions).
 The process ends (exit 0) when its code changes on disk; systemd starts it again.
 Exit codes: 0 done, 2 bad usage.
 """
 import datetime as dt
+import itertools
 import json
+import math
 import os
 import sys
 import threading
 import time
 import urllib.error
+from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __main__ as dispatcher
 from . import account as account_files
 from . import executor as executor_mod
-from . import shadow, sources, tryb, wdrozenie
+from . import engine, github_reporter, shadow, sources, tryb, wdrozenie
+from .model import Action, Facts, Stage
 
 PAGE = os.path.join(sources.HERE, "panel.html")
 USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage")
@@ -47,7 +55,10 @@ ENV_FILE, CONFIG_KEY, PLANS = account_files.ENV_FILE, account_files.CONFIG_KEY, 
 DEFAULT_PORT = 8090
 USAGE_TTL, MIN_USAGE_TTL = 60, 10
 DEFAULT_INTERVAL = 300           # s, of the dispatcher, for a snapshot that does not name it
+MAX_INTERVAL = 86400             # s: a longer interval in a snapshot is not believed
 DECISIONS = 50
+TIMELINE = 30                    # executed actions shown, apart from the decisions
+LATE = 60                        # s after the expected tick before the countdown says overdue
 TAIL = 256 * 1024                # bytes of the log read per request: some hundreds of lines
 WATCH = 60                       # s between looks for new code
 WINDOWS = (("5h", "five_hour"), ("7d", "seven_day"))
@@ -172,6 +183,11 @@ def record_state(record):
 def read_decisions(path, limit=DECISIONS, tail=TAIL):
     """The newest log lines first. No file, an empty one and a cut line give fewer lines, never
     an error."""
+    return list(itertools.islice(log_records(path, tail), limit))
+
+
+def log_records(path, tail=TAIL):
+    """Every usable line of the last `tail` bytes of the log, newest first."""
     try:
         with open(path, "rb") as f:
             size = f.seek(0, os.SEEK_END)
@@ -182,7 +198,6 @@ def read_decisions(path, limit=DECISIONS, tail=TAIL):
         return []
     if start:
         data = data.partition(b"\n")[2]
-    out = []
     for line in reversed(data.split(b"\n")):
         try:
             record = json.loads(line.decode("utf-8", "replace"), parse_constant=lambda _: None)
@@ -192,10 +207,7 @@ def read_decisions(path, limit=DECISIONS, tail=TAIL):
             continue
         record = {k: record[k] for k in RECORD_KEYS if k in record}
         record["state"] = record_state(record)
-        out.append(record)
-        if len(out) == limit:
-            break
-    return out
+        yield record
 
 
 def read_snapshot(path, now):
@@ -205,9 +217,11 @@ def read_snapshot(path, now):
     at = sources.epoch(data["ts"]) if data and isinstance(data.get("ts"), str) else 0.0
     if not isinstance(rows, list) or not at:
         return [], None, {"available": False, "updated_at": None, "age_s": None, "stale": True,
-                          "mode": None, "github_report": False, "classes": None}
+                          "mode": None, "github_report": False, "classes": None,
+                          "interval": None, "interval_assumed": True}
     interval = data.get("interval")
-    if not isinstance(interval, int) or interval <= 0:
+    assumed = isinstance(interval, bool) or not isinstance(interval, int)         or not 0 < interval <= MAX_INTERVAL
+    if assumed:
         interval = DEFAULT_INTERVAL
     age = max(0, int(now - at))
     hold = data.get("hold")
@@ -216,7 +230,273 @@ def read_snapshot(path, now):
              # two ticks missed, a minute for a slow one
              "stale": age > 2 * interval + 60, "mode": data.get("mode"),
              "github_report": data.get("github_report") is True,
-             "classes": data.get("classes") if isinstance(data.get("classes"), dict) else None})
+             "classes": data.get("classes") if isinstance(data.get("classes"), dict) else None,
+             "interval": interval, "interval_assumed": assumed})
+
+
+# ---------- what comes next (HOM-852) ----------
+
+STAGE_PL = {"wejscie": "wejście", "ci": "CI", "run_checks": "run_checks",
+            "recenzja_claude": "recenzja Claude", "recenzja_codex": "recenzja Codex",
+            "ewaluacja": "ewaluacja", "scalenie": "scalenie", "wdrozenie": "wdrożenie"}
+KEY_FIELDS = ("pr", "sha", "stage", "action", "outcome", "ts")
+# outcomes of a start key while its stage still runs (executor.augment); `result` and `watchdog`
+# mean a result is stored (a failed launch is a `nieznane`) and the next tick decides on it
+RUNNING = ("started", "starting", "exists", "noop")
+
+
+def _iso(epoch):
+    """shadow.iso, or None for a time no date can hold (a year-9999 file, a huge interval)."""
+    try:
+        return shadow.iso(epoch)
+    except (OverflowError, ValueError, OSError):
+        return None
+
+
+def _epoch(value):
+    """sources.epoch of a string, 0.0 for anything else or a time the platform cannot hold."""
+    try:
+        return sources.epoch(value) if isinstance(value, str) else 0.0
+    except (OverflowError, OSError):
+        return 0.0
+
+
+def _finite(value):
+    """A finite int or float of a JSON file, else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        return float(value) if math.isfinite(value) else None
+    except OverflowError:
+        return None
+
+
+def _int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def next_tick(snapshot, now):
+    """When the dispatcher's next tick is due: the snapshot is written at the end of a tick and
+    the loop sleeps one interval after it. `overdue`: a minute past that and no new snapshot (the
+    service stands, a tick runs long, or the PR list was not read)."""
+    at = _epoch(snapshot["updated_at"]) if snapshot["available"] else 0.0
+    if not at:
+        return {"available": False, "at": None, "interval": None, "assumed": False,
+                "overdue": False}
+    due = at + snapshot["interval"]
+    if _iso(due) is None:
+        return {"available": False, "at": None, "interval": None, "assumed": False,
+                "overdue": False}
+    return {"available": True, "at": _iso(due), "interval": snapshot["interval"],
+            "assumed": snapshot["interval_assumed"], "overdue": now > due + LATE}
+
+
+def read_executor(log):
+    """(keys, results) of executor.json next to the log, both empty when unreadable. keys: which
+    actions already ran (only the fields the panel needs); results: (pr, sha, stage) -> the state
+    of the newest stored result."""
+    data = _json_file(executor_mod.state_path(log)) or {}
+    keys, stored = data.get("keys"), data.get("results")
+    keys = {k: {f: v.get(f) for f in KEY_FIELDS} for k, v in keys.items()
+            if isinstance(k, str) and isinstance(v, dict)} if isinstance(keys, dict) else {}
+    results = {}
+    for r in stored if isinstance(stored, list) else ():
+        if isinstance(r, dict) and _int(r.get("pr")) and all(
+                isinstance(r.get(f), str) for f in ("sha", "stage", "state")):
+            results[(r["pr"], r["sha"], r["stage"])] = (
+                r["state"], _finite(r.get("reset_at")), _finite(r.get("at")))  # newest last
+    return keys, results
+
+
+def read_reports(log):
+    """PR number -> (head SHA, signature) of the `merge-guard` status the reporter wrote last for
+    that PR (report.json next to the log; a failed write pending = nothing). {} when unreadable."""
+    checks = (_json_file(github_reporter.report_path(log)) or {}).get("checks")
+    out = {}
+    for pr, c in checks.items() if isinstance(checks, dict) else ():
+        if isinstance(c, dict) and isinstance(c.get("sha"), str) and isinstance(c.get("sig"), str)                 and not c.get("fail_sig"):
+            out[pr] = (c["sha"], c["sig"])
+    return out
+
+
+def success_written(row, reports):
+    """True when report.json holds, for this head, the very `success` the reporter makes of this
+    snapshot row (github_reporter.outcome of a MERGE or a merge WAIT/RETRY depends on the row
+    only). A status of an older tick, of another head or of other content is no confirmation."""
+    pr, sha = row.get("pr"), row.get("sha")
+    written = reports.get(str(pr))
+    if not written or written[0] != sha:
+        return False
+    try:
+        decision = SimpleNamespace(action=Action(row["action"]), exhausted=row.get("exhausted") is True,
+                                   stages=tuple(Stage(x) for x in row.get("stages") or ()))
+        out = github_reporter.outcome(Facts(pr, sha), decision, row)
+    except Exception:  # noqa: BLE001 - a row the reporter cannot render confirms nothing
+        return False
+    return out is not None and out.conclusion == "success" and out.signature() == written[1]
+
+
+def _text(value):
+    return value if isinstance(value, str) else ""
+
+
+def upcoming(rows, keys, tick, results=None, reports=None, live=None, merging=None,
+             claude_until=()):
+    """What the next ticks do for every live PR, soonest first. `tick` is next_tick(). `live` and
+    `merging`: the live classes and the K5 classes the environment file names now (the next tick
+    reads it anew); None = as the snapshot says."""
+    results, reports = results or {}, reports or {}
+    claude_until = [t for t in claude_until if t]  # ends of the queue-wide Claude pause
+    if live is not None or merging is not None:
+        def klasa(r):
+            return r.get("klasa") if isinstance(r.get("klasa"), str) else None
+        rows = [dict(r, k5=klasa(r) in merging if merging is not None else r.get("k5") is True)
+                for r in rows if live is None or klasa(r) in live]
+    if not tick["available"]:
+        return []
+    due, interval = _epoch(tick["at"]), tick["interval"]
+    out = [item for item in (_upcoming(r, keys, due, interval, results, reports, claude_until) for r in rows) if item]
+    return sorted(out, key=lambda i: (i["at"] is None, i["at"] or "", i["pr"]))
+
+
+def _upcoming(row, keys, due, interval, results, reports, claude_until):
+    """The rule of one snapshot row (see the module doc). None: nothing to announce."""
+    pr = row.get("pr")
+    if row.get("mode") != "LIVE" or isinstance(pr, bool) or not isinstance(pr, int):
+        return None  # a shadow row: merge-guard runs nothing for it
+    sha, action, klasa = _text(row.get("sha")), _text(row.get("action")), row.get("klasa")
+    stages = [s for s in row.get("stages") or () if isinstance(s, str)] \
+        if isinstance(row.get("stages"), list) else []
+    row_keys = [k for k in row.get("keys") or () if isinstance(k, str)] \
+        if isinstance(row.get("keys"), list) else []
+    named = ", ".join(STAGE_PL.get(s, s) for s in stages) or "etap"
+    reason = _text(row.get("reason"))
+
+    def item(kind, text, at=None, **more):
+        return {"pr": pr, "sha": sha[:7], "klasa": klasa if isinstance(klasa, str) else None,
+                "kind": kind, "text": text, "stages": more.pop("stages", stages),
+                "at": _iso(at) if at else None, "until": None, "since": None, **more}
+
+    merging = stages == ["scalenie"]
+    if merging and action in ("MERGE", "WAIT", "RETRY"):
+        if row.get("k5") is not True:
+            return item("automerge", "Scala dotychczasowy automerge (K5 wyłączone)")
+        # K5: tick N marks the MERGE key (`automerge`) and writes `success`; tick N+1 merges.
+        # Announced only when both are on disk for this head.
+        handed = bool(row_keys) and all((keys.get(k) or {}).get("outcome") == "automerge"
+                                        for k in row_keys) and success_written(row, reports)
+        waiting = item("scalenie_czeka", "Bramki przeszły; merge-guard scali po zapisaniu "
+                       "zgody i statusu success dla tej głowy (jeszcze niepotwierdzone)")
+        if action == "MERGE":
+            return item("scalenie", "merge-guard scali PR (automerge, K5)", due) if handed \
+                else waiting
+        retry = keys.get("mg:%d:%s:automerge:retry" % (pr, sha))
+        outcome = (retry or keys.get("mg:%d:%s:automerge" % (pr, sha)) or {}).get("outcome")
+        if outcome == "merged":
+            return None  # done: the timeline shows it
+        if outcome == "starting":
+            return item("sprawdzenie", "merge-guard sprawdzi, czy PR jest scalony", due)
+        if outcome == "nieudane":
+            return (item("eskalacja", "Scalenie nie wyszło drugi raz: pytanie do właściciela", due)
+                    if retry else item("ponowienie", "Scalenie nie wyszło: merge-guard ponowi je raz", due))
+        if action == "RETRY":
+            return item("ponowienie", "merge-guard ponowi scalenie", due)
+        return item("scalenie", "merge-guard scali PR (automerge, K5)", due) if handed else waiting
+    if merging and klasa == "C" and action in ("ASK_OWNER_MERGE", "WAIT_OWNER"):
+        return item("wlasciciel_scala", "Czeka na scalenie przez właściciela (klasa C)")
+    if action in ("START", "RETRY"):
+        return _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, interval,
+                     claude_until)
+    if action == "WAIT":
+        return item("w_toku", "Czeka na wynik: %s" % named)
+    if action in ("ESCALATE", "WAIT_OWNER"):
+        return item("eskalacja", "Pytanie do właściciela" + (": " + reason if reason else ""))
+    if action in ("RETURN_FOR_FIX", "WAIT_PUSH"):
+        return item("poprawka", "Zwrócony do poprawki: czeka na nowy commit")
+    if action == "HOLD_LIMIT":
+        until = _epoch(row.get("until"))
+        at = None
+        if until:  # the first tick at or after the end of the pause; a free reading ends it sooner
+            at = due + max(0, math.ceil((until - due) / interval)) * interval
+        if at is not None and _iso(at) is None:
+            at = None  # past any date: no time to show
+        return item("pauza", "Pauza limitu: %s rusza najpóźniej w tym przebiegu" % named,
+                    at, until=_iso(until) if until else None)
+    if action == "HOLD_GATE":
+        return item("brama", "Wstrzymany na wejściu" + (": " + reason if reason else ""))
+    return None
+
+
+# The engine's answer per stage once tick N left a trace (engine.TRANSITIONS, PRIORITY): a step
+# takes the first of these that any of its stages asks for.
+# A LIMIT is dropped before the priority (engine._flow `paused`): it only shows when nothing
+# else of the step asks for anything.
+CLAUDE_STAGES = tuple(x.value for x in engine.CLAUDE_STAGES)
+STEP_PRIORITY = ("RETURN_FOR_FIX", "ESCALATE", "RETRY", "START", "WAIT", "LIMIT")
+STEP_TEXT = {"RETURN_FOR_FIX": ("poprawka", "FAIL: merge-guard zwróci PR do poprawki (%s)"),
+             "ESCALATE": ("eskalacja", "merge-guard zapyta właściciela (%s)"),
+             "RETRY": ("ponowienie", "Ponowienie: %s"),
+             "START": ("start", "Start: %s"),
+             "LIMIT": ("pauza", "LIMIT: %s rusza najpóźniej w tym przebiegu")}
+
+
+def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, interval,
+          claude_until):
+    """START/RETRY of a step that tick N carried out: what the next tick asks of each stage, from
+    its key (running, a stored result, or missing = released) and the stored result's state."""
+    if len(row_keys) != len(stages) or not stages:
+        named = ", ".join(STAGE_PL.get(x, x) for x in stages) or "etap"
+        kind = "ponowienie" if action == "RETRY" else "start"
+        return item(kind, "%s: %s" % ("Ponowienie" if action == "RETRY" else "Start", named), due)
+    unknown = row.get("unknown") if isinstance(row.get("unknown"), dict) else {}
+    rounds, budget = row.get("rounds"), row.get("max_rounds")
+    # this head's FAIL is one more burned round (the row counted the rounds before it)
+    last_round = _int(rounds) and _int(budget) and rounds + 1 >= budget
+    asks, since, ends = {}, [], []
+    for stage, key in zip(stages, row_keys):
+        rec = keys.get(key)
+        if rec is None:  # released (`api_transient`) or never marked: the row's action again
+            ask = action
+        elif rec["outcome"] in RUNNING:
+            ask = "WAIT"
+            if isinstance(rec["ts"], (int, float)) and not isinstance(rec["ts"], bool):
+                since.append(rec["ts"])
+        else:  # a result is stored: the engine's transition of its state
+            state, reset_at, at = results.get((pr, sha, stage)) or (None, None, None)
+            before = unknown.get(stage) if _int(unknown.get(stage)) else 0
+            ask = {"PASS": None, "FAIL": "ESCALATE" if last_round else "RETURN_FOR_FIX",
+                   "LIMIT": "LIMIT",
+                   "nieznane": "ESCALATE" if before >= 1 else "RETRY"}.get(state, "?")
+            if state == "LIMIT":  # engine._limit_end: a later reset time, else 5 h after it
+                end = reset_at if reset_at and at and reset_at > at else (
+                    at + engine.LIMIT_WINDOW if at else None)
+                if end and stage in CLAUDE_STAGES:  # one pause for the whole queue
+                    end = max([end] + claude_until)
+                if end:
+                    ends.append(end)
+        held = max(claude_until) if claude_until else 0.0
+        if stage in CLAUDE_STAGES and ask in ("START", "RETRY") and held > due:
+            ask = "LIMIT"  # the queue-wide Claude pause holds a new attempt (engine.ATTEMPTS)
+            ends.append(held)
+        asks[stage] = ask
+    wanted = [a for a in asks.values() if a]
+    if "?" in wanted:  # a result the panel cannot read: say so, the next tick decides
+        return item("wynik", "Wynik zapisany; następny przebieg zdecyduje", due)
+    if not wanted:  # every stage passed: the next step starts
+        return item("wynik", "Etap zaliczony; następny przebieg idzie dalej", due)
+    best = min(wanted, key=STEP_PRIORITY.index)
+    chosen = [x for x in stages if asks[x] == best]
+    named = ", ".join(STAGE_PL.get(x, x) for x in chosen)
+    if best == "WAIT":
+        return item("w_toku", "Uruchomiono: %s; czeka na wynik" % named, stages=chosen,
+                    since=_iso(min(since)) if since else None)
+    kind, text = STEP_TEXT[best]
+    if best == "LIMIT":
+        until = max(ends) if len(ends) == len(chosen) else None
+        at = due + max(0, math.ceil((until - due) / interval)) * interval if until else None
+        return item(kind, text % named, at, stages=chosen,
+                    until=_iso(until) if until else None)
+    return item(kind, text % named, due, stages=chosen)
 
 
 def queue_state(hold, account, now):
@@ -243,8 +523,12 @@ class Panel:
     def status(self):
         now = self.clock()
         claude = self.account.read()
-        decisions = read_decisions(self.log)
+        records = list(log_records(self.log))
+        decisions = records[:DECISIONS]
         prs, hold, snapshot = read_snapshot(shadow.snapshot_path(self.log), now)
+        tick = next_tick(snapshot, now)
+        keys, results = read_executor(self.log)
+        reports = read_reports(self.log)
         claude["queue"] = queue_state(hold, claude, now)
         # what the dispatcher says it did; before its first line, the setting of this process
         seen = [m for m in (snapshot["mode"], decisions[0].get("mode") if decisions else None) if m]
@@ -252,12 +536,17 @@ class Panel:
         # K3 (HOM-819): the live classes as the environment file says now (the dispatcher reads
         # the same file on its next tick); the snapshot's `classes` say what its last tick did
         classes, notes = tryb.live_classes(self.env, self.env_file)
+        merging = tryb.merging_classes(self.env, self.env_file)
         return {"generated_at": shadow.iso(now), "mode": "LIVE" if live or classes else "SHADOW_MODE",
                 "classes": tryb.class_modes(classes), "classes_text": tryb.describe(classes),
                 "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
-                "decisions": decisions,
+                "decisions": decisions, "next_tick": tick,
+                "upcoming": upcoming(prs, keys, tick, results, reports, set(classes), set(merging), (
+                    _epoch((hold or {}).get("until")),
+                    _epoch(claude["resets_at"]) if claude["state"] == "LIMIT" else 0.0)),
+                "timeline": [r for r in records if r.get("executed") is True][:TIMELINE],
                 "automerge": {"on": tryb.automerge_on(self.env, self.env_file),
-                              "classes": sorted(tryb.merging_classes(self.env, self.env_file))},
+                              "classes": sorted(merging)},
                 "deploys": deploy_rows(executor_mod.read_deploys(self.log))}
 
 

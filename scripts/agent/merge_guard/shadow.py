@@ -59,6 +59,8 @@ def pr_row(title, facts, decision, live=False):
             "override": list(decision.override), "draft": facts.draft, "url": facts.url,
             "exhausted": decision.exhausted,
             "stages": [s.value for s in decision.stages], "reason": decision.reason,
+            # HOM-852: the panel tells a started action from one still to come by these keys
+            "keys": list(decision.keys),
             "until": iso(decision.until) if decision.until else None,
             "mode": "LIVE" if live else "SHADOW"}
 
@@ -66,7 +68,8 @@ def pr_row(title, facts, decision, live=False):
 def unread_row(number, title, sha, message):
     """A PR that could not be read: no decision."""
     return {"pr": number, "title": title, "sha": sha, "klasa": None, "statuses": {},
-            "unknown": {}, "rounds": None, "action": "NO_DECISION", "stages": [], "gates": [], "override": [],
+            "unknown": {}, "rounds": None, "action": "NO_DECISION", "stages": [], "keys": [],
+            "gates": [], "override": [],
             "reason": message, "until": None, "mode": "SHADOW"}
 
 
