@@ -434,6 +434,12 @@ class Upcoming(Base):
 
     TS = NOW - 100  # the last tick ended 100 s ago
 
+    def setUp(self):
+        super().setUp()
+        # the switches the next tick reads (the test's own file, never the host's): all classes
+        # live and K5 on, as in CT 103
+        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+
     def facts(self, pr=7, klasa="A", done=(), reviewed=True, **more):
         results = [Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa=klasa, needs_eval=False),
                    Result(HEAD, Stage.CI, State.PASS, 2), Result(HEAD, Stage.CHECKS, State.PASS, 2)]
@@ -547,6 +553,44 @@ class Upcoming(Base):
             {"pr": 6, "mode": "LIVE", "action": "HOLD_LIMIT", "until": "9999-12-31T23:59:59Z"}]})
         (item,) = self.upcoming(6)
         self.assertEqual((item["kind"], item["at"]), ("pauza", None))
+
+    def test_a2_a_report_older_than_the_snapshot_confirms_nothing(self):
+        """Inside a tick the snapshot comes before the reporter: a report.json older than
+        state.json still holds the previous tick's status of the head."""
+        (merge,) = self.tick(self.facts())
+        self.handed_over(merge)
+        snap = os.path.join(self.dir, "state", "state.json")
+        report = os.path.join(self.dir, "state", "report.json")
+        os.utime(report, (NOW - 50, NOW - 50))
+        os.utime(snap, (NOW - 10, NOW - 10))
+        self.assertEqual(self.upcoming()[0]["kind"], "scalenie_czeka")
+        os.utime(report, (NOW - 5, NOW - 5))
+        self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
+
+    def test_a2_switches_of_now_win_over_the_snapshot(self):
+        """K5 or the live class switched off in the environment file since the last tick: the
+        next tick reads the file anew, so nothing of it is announced."""
+        (merge,) = self.tick(self.facts())
+        self.handed_over(merge)
+        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
+        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=0\n")
+        self.assertEqual(self.upcoming()[0]["kind"], "automerge")
+        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=C\n")
+        self.assertEqual(self.upcoming(), [])
+
+    def test_a2_a_released_start_names_only_its_stage(self):
+        b = self.facts(klasa="B", reviewed=False)
+        (start,) = self.tick(b)
+        self.assertEqual(start.stages, (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX))
+        self.keys({start.keys[0]: (7, "started")})  # Codex's key was released (api_transient)
+        (item,) = self.upcoming()
+        self.assertEqual((item["kind"], item["stages"]), ("start", ["recenzja_codex"]))
+
+    def test_a4_a_huge_interval_is_not_a_500(self):
+        self.write("state/state.json", {"ts": shadow.iso(self.TS), "interval": 10 ** 400, "prs": []})
+        nxt = self.panel().status()["next_tick"]
+        self.assertEqual((nxt["interval"], nxt["assumed"]), (web.DEFAULT_INTERVAL, True))
 
     def test_a2_a_failed_merge_is_retried_next_tick(self):
         (merge,) = self.tick(self.facts())
