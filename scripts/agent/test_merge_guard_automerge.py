@@ -445,7 +445,8 @@ class K5(base.Sandbox):
             self.tick_reading(src)
         self.assertEqual([r.state for r in self.executor.stored(50)], [State.UNKNOWN])
         api = [x for x in self.done("AUTOMERGE") if x["pr"] == 50 and x["outcome"] == "api_transient"]
-        self.assertGreaterEqual(len(api), ex.MAX_API_RETRIES)
+        # one record per failed automerge call (follow's releases are `api_released`)
+        self.assertEqual(len(api), len(self.calls.merges))
         self.assertIn("PR nieczytelny", api[0]["reason"])
         # review B 89da5245: the RETRY merge that works logs every API error before it
         self.calls.merge_rc = [0]
@@ -459,6 +460,27 @@ class K5(base.Sandbox):
         self.assertEqual([r.state for r in self.executor.stored(50)], [State.UNKNOWN])
         self.assertEqual(len([x for x in self.done("AUTOMERGE") if "wznowione" in x["reason"]]), 1)
         self.assertNotIn("50:%s:scalenie" % HEAD, self.executor.state["api"])
+
+    def test_hom846_merged_although_automerge_failed_counts_it(self):
+        """Review B 74947bfb: the first automerge call got a 502, yet GitHub shows the PR merged:
+        one `merged` record that names the error, no counter left, no second read of the PR."""
+        err = (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")
+        real = self.calls.run
+
+        def run(argv, **kw):
+            answer = real(argv, **kw)
+            if argv[1] == ex.AUTOMERGE:
+                self.github.merge(int(argv[2]))  # the merge went through on GitHub's side
+            return answer
+        self.calls.merge_rc = [err]
+        self.calls.run = run
+        self.executor.run = run
+        pr, src = self.to_merge(52, "A")
+        [merged] = [x for x in self.done("AUTOMERGE") if x["pr"] == 52]
+        self.assertEqual(merged["outcome"], "merged")
+        self.assertIn("wznowione po 1 błędach API GitHuba", merged["reason"])
+        self.assertNotIn("52:%s:scalenie" % HEAD, self.executor.state["api"])
+        self.assertEqual(self.github.reads.count("pulls/52"), 1)
 
     def test_hom846_recovery_after_unread_api_errors_is_logged(self):
         """A4: two API errors with an unread PR, then a merge: the merge record says so."""

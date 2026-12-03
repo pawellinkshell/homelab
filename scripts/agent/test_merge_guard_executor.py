@@ -601,6 +601,19 @@ class ClassC(Sandbox):
         self.assertIn("wznowione po %d błędach API GitHuba" % failures, resumed[0]["reason"])
         self.assertNotIn(key, self.executor.state["api"])
 
+    def test_hom846_a_start_despite_an_api_error_counts_it(self):
+        """Review B 74947bfb: one API error, then a start whose gh call failed but printed its
+        run: both errors are in the one recovery note."""
+        pr, src = self.reviewable(37)
+        self.calls.review = (2, "", self.API_502)
+        self.tick(src)
+        self.calls.review = (2, "started run %s for PR #37" % RUN, self.API_502)
+        self.tick(src)
+        [resumed] = [x for x in self.executed() if "wznowione" in x.get("reason", "")]
+        self.assertEqual(resumed["outcome"], "started")
+        self.assertIn("wznowione po 2 błędach API GitHuba", resumed["reason"])
+        self.assertNotIn("37:%s:recenzja_claude" % HEAD, self.executor.state["api"])
+
     def test_hom846_api_errors_are_bounded(self):
         """A3: GitHub failing for MAX_API_RETRIES ticks in a row ends as a `nieznane` (the normal
         path to the owner), so a lasting failure never hides."""

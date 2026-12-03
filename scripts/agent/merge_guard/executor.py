@@ -402,9 +402,10 @@ class Executor:
             row = self._pull(rec["pr"])
         except sources.ReadError:
             row = None
-        if row and row.get("merged"):
-            return self._settle(key, 0, "merged")
         detail = "błąd API GitHuba: %s" % text
+        if row and row.get("merged"):  # counted too (review B 74947bfb), settled on this answer
+            self._api_count(facts, Stage.MERGE, detail)
+            return self._settle(key, 0, "merged", row=row)
         if row is None:
             n, over = self._api_count(facts, Stage.MERGE, detail)
             if over:  # the count stays (a new budget): a later merge still logs it
@@ -433,13 +434,15 @@ class Executor:
                       if k.startswith(prefix) and v.get("outcome") == "retry"]:
                 del self.state["keys"][k]
 
-    def _settle(self, key, code, detail):
-        """The merge counts only when GitHub says so; else a stored `nieznane` of `scalenie`."""
+    def _settle(self, key, code, detail, row=None):
+        """The merge counts only when GitHub says so; else a stored `nieznane` of `scalenie`.
+        `row`: an answer of GitHub just read (HOM-846), not read again."""
         rec = self.state["keys"][key]
-        try:
-            row = self._pull(rec["pr"])
-        except sources.ReadError as e:
-            row, detail = None, "%s; PR nieczytelny: %s" % (detail, str(e)[:120])
+        if row is None:
+            try:
+                row = self._pull(rec["pr"])
+            except sources.ReadError as e:
+                row, detail = None, "%s; PR nieczytelny: %s" % (detail, str(e)[:120])
         if row is None and code == 0:  # merged by its own word, unread: settle on the next tick
             rec.update(outcome="starting", detail="merged? the PR could not be read")
             self._save()
@@ -448,7 +451,7 @@ class Executor:
             rec.pop("api", None)
             self._release_merge(key)
             self._save()
-            return [self._merge_record(rec, key, "api_transient",
+            return [self._merge_record(rec, key, "api_released",
                                        "PR odczytany po błędzie API GitHuba: nie scalony, ponowienie")]
         if row and row.get("merged"):
             rec.update(outcome="merged", detail="merge %s" % (row.get("merge_commit_sha") or "")[:12])
@@ -714,6 +717,8 @@ class Executor:
         except subprocess.TimeoutExpired:
             code, stdout, stderr = None, "", "timeout after %d s" % START_TIMEOUT
         what, state, run_id, detail = review_outcome(code, stdout, stderr)
+        if what == "started" and github_api_transient(code, stderr):  # counted (review B 74947bfb)
+            self._api_count(facts, stage, detail)
         if what == "started":
             self.spawn([sys.executable, PR_REVIEW, "--result", run_id],
                        os.path.join(self._logdir(), "review%s-%d.log" % (
