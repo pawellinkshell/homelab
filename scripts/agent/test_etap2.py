@@ -9,6 +9,7 @@ import os
 import signal
 import subprocess
 import sys
+import shutil
 import tempfile
 import threading
 import time
@@ -121,6 +122,22 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(et.naglowek(bad), "")
         self.assertEqual(bad["findings"][:2], ["run_checks: Failed: test_x.py", "K1–K3: K2 token in a"])
         self.assertIn("nie zawiera origin/main", bad["findings"][2])
+
+
+class WorktreePlace(unittest.TestCase):
+    """HOM-851: the run_checks worktree is never under /tmp (CI checks out outside it too)."""
+
+    def test_the_worktree_lives_under_the_home(self):
+        self.assertFalse(os.path.realpath(et.WT_DIR).startswith(("/tmp/", "/var/tmp/")), et.WT_DIR)
+        base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, base, True)
+        old = et.WT_DIR
+        self.addCleanup(setattr, et, "WT_DIR", old)
+        et.WT_DIR = os.path.join(base, "wt-place")
+        d = et.worktree_dir()
+        self.assertEqual(os.path.dirname(d), et.WT_DIR)
+        self.assertTrue(os.path.basename(d).startswith("etap2-"))
+        self.assertEqual(os.listdir(d), [])
 
 
 class ReuseTest(unittest.TestCase):
