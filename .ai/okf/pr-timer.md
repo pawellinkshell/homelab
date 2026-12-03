@@ -4,7 +4,7 @@ description: PR timer pr-powiadomienia in CT 103: conflict auto-merge, iPhone no
 domain: agent-factory
 code_refs: [deploy/claude-usage/pr-powiadomienia, deploy/claude-usage/pr-powiadomienia.timer, deploy/claude-usage/pr-powiadomienia.service, deploy/claude-usage/test_pr_powiadomienia.py]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-03T21:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-03T22:17:00Z}
 stale_after: "2027-02-21"
 ---
 # PR timer (pr-powiadomienia)
@@ -13,12 +13,12 @@ Part of [owner-loop](owner-loop.md) (what runs around the owner without a sessio
 
 ## Facts
 - `deploy/claude-usage/pr-powiadomienia`, `pr-powiadomienia.timer` every 5 min in CT 103 (HOM-351), no session needed. State/log `~/.local/state/pr-powiadomienia/` (`stan.json`, `log.jsonl`); `--proba` = dry run (`cifix:`, `ready:`, `collect:`, `ledger:` lines).
-- Conflicts: a CONFLICTING non-Renovate PR without a live heartbeat gets one plain `git merge origin/main` per main SHA in a temp worktree with the `okf` merge driver (newer `generated:` wins), `run_checks.py`, plain push, then `spawn_po_ci`; on failure the in-process pr-watch `scan` hands it off (handoff-par when present).
+- Conflicts: a CONFLICTING non-Renovate PR without a live heartbeat gets one plain `git merge origin/main` per main SHA in a temp worktree with the `okf` merge driver (newer `generated:` wins), `run_checks.py`, plain push; on failure the in-process pr-watch `scan` hands it off (handoff-par when present).
 - iPhone notices (HA webhook, `~/.config/homelab/ha-pr.webhook`): merged (once per PR, Renovate skipped), auto-fixed, conflict (once per main SHA), red CI given up (once per PR), green PR ready (MERGEABLE, CI green, REVIEW_PASS of the head ≥ 10 min old, once per SHA). The ready notice is dropped when `merge_guard_merges(n)`: merge-guard's `scripts/agent/merge_guard/tryb.py` loaded by path, only `owns_merge(klasa, env, MERGE_GUARD_ENV)` called (`PR_POW_MERGE_GUARD_ENV`, default `/etc/default/merge-guard`; class from `pr-etykiety klasa()`); true for A/B unless the fuse `SHADOW_MODE=all`; any error → notice kept.
 - Red CI loop (HOM-397): non-draft non-Renovate red head → `CI_FAILED` once per SHA; live heartbeat → pr-watch note with trimmed `--log-failed` (`ci-notes.json`); else `handoff --model sonnet --domain ci`, max 1 per run (`AUTOFIX_STARTED`; refusal retried after 15 min, same red head after 3 h = failed attempt); after 3 attempts or no HOM-xx → `AUTOFIX_GAVE_UP`, label `czeka-na-właściciela` + „Dla właściciela” comment (`linear comment --key autofix:<pr>:<sha>`).
 - No review starts (K7, HOM-855): the old sweep, eval retries and K3–K6 switches are gone; `test_pr_powiadomienia.NoReviewStarts` checks the only `pr-review` call is the collect. Old `stan.json` keys `review`, `exit6` are dropped on the first run.
 - Draft → ready: an open non-Renovate draft whose head CI is green for `DRAFT_AFTER_MIN` (20) gets `gh pr ready` once per head SHA (`stan.json` `ready`), failure retried after `RETRY_MIN` (30). merge-guard only holds drafts at its entry gate.
-- `po-ci <pr|branch>` (HOM-604; started detached by the class C hook `.claude/hooks/pr-watch.py` after `git push`/`gh pr create`/`gh pr ready`, and by the auto-fix push): polls the head's CI every 20 s up to 45 min; green draft → `gh pr ready` at once; non-draft, newer head, red, Renovate, timeout → stop; one waiter per PR+SHA (`po-ci-<n>-<sha>.lock`, removed after a day); log `po_ci`, `wynik`.
+- `po-ci …` is a no-op, exit 0 (HOM-856): kept only for old pr-watch hook copies in other clones; nothing spawns it, a green draft waits for the draft sweep above.
 - Collect (HOM-758, merge-guard executor's safety net): an open non-Renovate PR whose „Cezar review”/„Cezar review B” status is still pending „Recenzja trwa (przebieg <run8>)” gets `PR_REVIEW_IF_DONE=1 pr-review --result <run8>` (log `collect-<run8>.log`); running or limit-stopped → exit 10, asked next run; once per run (`stan.json` `collect`, 7 days), skipped when the ledger has the run or `ps` shows a collector; max 4 per run, error retried after 30 min, run deadline `RUN_BUDGET_S` 1500 s (HOM-728).
 - Owner merges (HOM-494): a merged PR with `Closes HOM-xx` and no `PR_MERGED` for pr+head SHA, merged 10 min–6 h ago → `PR_MERGED` (source `pr-powiadomienia`).
 - OKF merge driver: `git config merge.okf.driver "/usr/local/bin/pr-powiadomienia okf-merge %O %A %B"`.
