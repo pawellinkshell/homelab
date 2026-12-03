@@ -546,6 +546,18 @@ class Upcoming(Base):
             self.keys({start.keys[0]: (7, outcome)})
             self.assertEqual(self.upcoming()[0]["kind"], "w_toku")
 
+    def test_a2_a_class_b_merge_escalation_is_not_an_owner_merge(self):
+        """Two failed merges of a class B head ask the owner: an escalation, not class C's merge."""
+        twice = self.facts(klasa="B")
+        twice = Facts(7, HEAD, twice.results + (Result(HEAD, Stage.MERGE, State.UNKNOWN, 5),
+                                                Result(HEAD, Stage.MERGE, State.UNKNOWN, 6)))
+        (escalate,) = self.tick(twice)
+        self.assertEqual((escalate.action, escalate.stages), (Action.ESCALATE, (Stage.MERGE,)))
+        self.assertEqual(self.upcoming()[0]["kind"], "eskalacja")
+        (wait,) = self.tick(Facts(7, HEAD, twice.results, done=frozenset(escalate.keys)))
+        self.assertEqual(wait.action, Action.WAIT_OWNER)
+        self.assertEqual(self.upcoming()[0]["kind"], "eskalacja")
+
     def test_a2_retry_and_escalation(self):
         unknown = self.facts(reviewed=False)
         once = Facts(7, HEAD, unknown.results + (Result(HEAD, Stage.REVIEW_CLAUDE, State.UNKNOWN, 3),))
