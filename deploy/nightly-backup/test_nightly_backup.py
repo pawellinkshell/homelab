@@ -6,6 +6,16 @@ import sys
 import subprocess
 import time
 import unittest
+import atexit
+import shutil
+import tempfile
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -108,7 +118,7 @@ class VaultwardenCopy(unittest.TestCase):
                  old=("db_20261101_010000.sqlite3", "db_20261102_010000.sqlite3")):
         import sqlite3
         import tempfile
-        tmp = tempfile.mkdtemp()
+        tmp = _mkdtemp()
         data = os.path.join(tmp, "vw-data")
         os.makedirs(os.path.join(data, "kopie"))
         for n in old:
@@ -174,7 +184,7 @@ class Dumps(unittest.TestCase):
         import sqlite3
         import tempfile
         self.zb = load_dumps()
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = _mkdtemp()
         self.ctroot = os.path.join(self.tmp, "ct")
         self.zb.DEST = os.path.join(self.tmp, "crucial", "zrzuty")
         self.zb.STATE = os.path.join(self.tmp, "crucial", "zrzuty-stan", "stan.json")
@@ -336,7 +346,7 @@ class Wiring(unittest.TestCase):
                    health_files=(), nas_files=None, nas_mounted=True):
         """Run immich-pbs-backup with a fake proxmox-backup-client; return (rc, calls, out)."""
         import tempfile
-        tmp = tempfile.mkdtemp()
+        tmp = _mkdtemp()
         crucial = os.path.join(tmp, "crucial")
         os.makedirs(os.path.join(crucial, "immich", "library"))
         for rel in media_files:
@@ -735,7 +745,7 @@ class Offsite(unittest.TestCase):
 
     def setUp(self):
         import tempfile
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = _mkdtemp()
         self.k = load_offsite()
         k, t = self.k, self.tmp
         k.CONF_DIR = os.path.join(t, "etc")

@@ -9,6 +9,16 @@ import io
 import json
 import os
 import unittest
+import atexit
+import shutil
+import tempfile
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.join(HERE, "fixtures")
@@ -168,7 +178,7 @@ class Cycle(unittest.TestCase):
 
     def setUp(self):
         import tempfile
-        self.dir = tempfile.mkdtemp()
+        self.dir = _mkdtemp()
         self.stan = os.path.join(self.dir, "triage.json")
         with open(self.stan, "w") as f:
             json.dump({"run": "abcdef123456", "slot": "2026-11-27 07:15"}, f)
