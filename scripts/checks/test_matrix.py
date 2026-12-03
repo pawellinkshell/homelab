@@ -8,15 +8,6 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-import atexit
-import shutil
-
-
-def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
-    d = tempfile.mkdtemp()
-    atexit.register(shutil.rmtree, d, True)
-    return d
-
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -106,7 +97,7 @@ class TestSelection(unittest.TestCase):
         self.assertNotIn("macierz-replay", oracles(["scripts/agent/handoff"]))
 
     def test_replay_check_skips_without_ledger(self):
-        env = {**os.environ, "ZDARZENIA_PLIK": os.path.join(_mkdtemp(), "none.jsonl")}
+        env = {**os.environ, "ZDARZENIA_PLIK": os.path.join(tempfile.mkdtemp(), "none.jsonl")}
         r = subprocess.run([sys.executable, os.path.join(HERE, "check_macierz_replay.py")],
                            capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
