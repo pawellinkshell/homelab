@@ -280,6 +280,8 @@ class Executor:
             if rec.get("pr") != facts.pr or rec.get("sha") != facts.sha \
                     or rec.get("outcome") not in ("started", "starting", "noop", "exists"):
                 continue
+            if rec.get("api"):  # HOM-846 (review B 95fa12ca): a merge waiting for a PR read after
+                continue        # an API error belongs to `follow`, never to the watchdog
             stage = Stage(rec["stage"])
             # HOM-833: `ci` is GitHub's. A read PASS or FAIL answers its key whatever the run's
             # time (a run the search listed late), and no listed run (a runs-search gap, GitHub

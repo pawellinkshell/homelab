@@ -461,6 +461,24 @@ class K5(base.Sandbox):
         self.assertEqual(len([x for x in self.done("AUTOMERGE") if "wznowione" in x["reason"]]), 1)
         self.assertNotIn("50:%s:scalenie" % HEAD, self.executor.state["api"])
 
+    def test_hom846_a_merge_waiting_for_a_pr_read_outlives_the_watchdog(self):
+        """Review B 95fa12ca: one API error of automerge, then the PR stays unread longer than the
+        watchdog: no `nieznane`, `follow` keeps the key; once the PR reads unmerged it is released
+        and the merge runs again."""
+        err = (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")
+        self.unread_after_each_merge([err, 0])
+        pr, src = self.to_merge(53, "A")                    # API error, PR unread
+        key = "mg:53:%s:automerge" % HEAD
+        self.assertTrue(self.executor.state["keys"][key].get("api"))
+        self.tick(src, advance=ex.WATCHDOG + 60)            # still unread, past the watchdog
+        self.assertEqual(self.executor.stored(53), ())
+        self.assertEqual(self.executor.state["keys"][key]["outcome"], "starting")
+        self.tick_reading(src)                              # reads unmerged: released, merged again
+        self.tick_reading(src)                              # the merge confirmed by a PR read
+        merged = [x for x in self.done("AUTOMERGE") if x["pr"] == 53 and x["outcome"] == "merged"]
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(self.executor.stored(53), ())
+
     def test_hom846_merged_although_automerge_failed_counts_it(self):
         """Review B 74947bfb: the first automerge call got a 502, yet GitHub shows the PR merged:
         one `merged` record that names the error, no counter left, no second read of the PR."""
