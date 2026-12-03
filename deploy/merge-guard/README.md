@@ -80,9 +80,15 @@ Szkic z zielonym CI zdejmuje timer `pr-powiadomienia` (`gh pr ready`). **Obejśc
 `guard:override` przepuszcza `wip`, `hold` i `Depends-On`, nigdy szkicu, `FAIL`, limitu rund ani
 decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
 
-**Dodatkowe rundy (HOM-865):** etykieta `guard:rundy+N` (N od 1 do 9, liczy się największa) daje
-PR-owi N rund ponad limit 2. Zakłada ją tylko właściciel: agenci jej nie ustawiają (token agenta
-działa w GitHubie jako właściciel, więc to zasada, nie blokada GitHuba).
+**Dodatkowe rundy (HOM-865):** tylko plik właściciela `/etc/homelab/merge-guard-rundy` w CT 103.
+Jedna linia `<PR> <N> HOM-xx [powód]` daje PR-owi N rund ponad limit 2 (N od 1 do 9, liczy się
+największa linia PR-a). Plik musi należeć do roota i nikt inny nie może go zapisywać, inaczej
+merge-guard go pomija; agent nie może więc sam dodać sobie rund. Etykieta w GitHubie nie wystarcza,
+bo token agenta działa tam jako właściciel. Z powłoki Proxmoksa:
+
+```bash
+pct exec 103 -- sh -c 'mkdir -p /etc/homelab && echo "854 1 HOM-865 jeszcze jedna runda" >> /etc/homelab/merge-guard-rundy && chmod 644 /etc/homelab/merge-guard-rundy'
+```
 
 ## Cztery stany etapu
 
@@ -101,7 +107,7 @@ działa w GitHubie jako właściciel, więc to zasada, nie blokada GitHuba).
   `pending` (testy, recenzje, brama, pauza, czeka decyzja właściciela), `success` (wszystkie bramy
   klasy zaliczone), `failure` (`FAIL`, PR wraca do poprawki). Eskalacja i wyczerpane rundy
   („Limit rund wyczerpany (2/2): czeka na decyzję właściciela”) zostają `pending`, więc wymagany
-  check nie przechodzi, a właściciel decyduje etykietą `guard:rundy+N` albo zamyka PR.
+  check nie przechodzi, a właściciel dopisuje linię do pliku rund albo zamyka PR.
 * **Komentarz-checklista** (`<!-- merge-guard:checklist -->`): tabela etapów, klasa, SHA, rundy
   `X/2`, konto Claude, następna akcja, po scaleniu wdrożenie i smoke. Zmieniany (`PATCH`), nigdy
   dublowany. Szkice i Renovate dostają sam status.

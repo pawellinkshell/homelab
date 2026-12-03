@@ -22,7 +22,7 @@ merge-guard work took 2–3 days per change: the Codex second review found a new
 ## Decision
 - D1: `macierz-replay` is advisory and runs nightly, outside the blocking path (HOM-859, HOM-863).
 - D2: in class B only Claude blocks. The Codex second review (`recenzja_codex`, `pr-review-b`) is advisory: its FAIL blocks only in round 1 and only with a concrete test or repro; other findings stay in its PR comment. The deterministic checks K1–K3 (`recenzja-b`) still block. `automerge` needs only K1–K3 of the second review (HOM-866).
-- D3: merge-guard allows 2 fix rounds (`MAX_ROUNDS`), then the `merge-guard` status stays `pending` with an owner ask, never `failure` (HOM-865). The owner adds rounds with the label `guard:rundy+N`. The agent token acts as the owner on GitHub, so this label is owner-only by rule: agents never set it.
+- D3: merge-guard allows 2 fix rounds (`MAX_ROUNDS`), then the `merge-guard` status stays `pending` with an owner ask, never `failure` (HOM-865). The owner adds rounds only in the root-owned file `/etc/homelab/merge-guard-rundy` in CT 103 (line `<PR> <N> HOM-xx`), never with a GitHub label: the agent token acts as the owner on GitHub, so a label cannot tell them apart.
 - D4: merge-guard moves `main-ro` right after a merge, not up to 5 min later by the `ct103-zadanie` timer (HOM-861).
 - D5: a docs-only PR (`automerge.docs_only`: class A paths under `docs/`, OKF cards `.ai/okf/**/*.md`, `*.md` outside `.ai/`) needs no model review; deterministic checks still apply (HOM-866).
 
