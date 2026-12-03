@@ -4,7 +4,7 @@ description: merge-guard K6 - the `merge-guard` status as the required check of 
 domain: agent-factory
 code_refs: [scripts/agent/merge_guard/github_reporter.py, scripts/agent/merge_guard/__main__.py, scripts/agent/merge_guard/tryb.py, scripts/agent/test_merge_guard_github.py, deploy/claude-usage/pr-powiadomienia, deploy/claude-usage/test_pr_powiadomienia.py]
 docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-02T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-03T10:00:00Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard K6: required check on main, old review starts retired (HOM-832)
@@ -21,7 +21,7 @@ Part of [merge-guard](merge-guard.md); live classes: [merge-guard-k3](merge-guar
 
 ## Cutover (owner)
 - Prerequisite: Branch Protection on a private repo needs GitHub Pro (Team) or a public repo; on Free the API answers 403 „Upgrade to GitHub Pro” (decision card `merge-settings` says no branch protection: owner changes it). The agent PAT cannot read protection (403).
-- Order: `ssh pve-op deploy claude-usage`; `main-ro` to origin/main; `/etc/default/merge-guard` has `MERGE_GUARD_LIVE_CLASSES=A,B,C`, `MERGE_GUARD_AUTOMERGE=1`, then `MERGE_GUARD_K6=1`; after one tick every open PR head has a `merge-guard` status; then the protection (README „Przełączenie K6”): `PUT repos/{owner}/{repo}/branches/main/protection` with `required_status_checks {strict: false, checks: [{context: merge-guard, app_id: -1}]}` (-1 = any source: the status comes from a PAT, not an App), `enforce_admins: true` recommended (owner's decision: the agent PAT acts as the admin owner, so `false` lets automerge and sessions bypass the check), `required_pull_request_reviews: null`, `restrictions: null`. `strict: false`: automerge refuses a branch behind main itself. Nothing pushes to main directly. The owner runs it with their own admin `gh`.
+- Order: `ssh pve-op deploy claude-usage`; `main-ro` to origin/main; `/etc/default/merge-guard` has `MERGE_GUARD_LIVE_CLASSES=A,B,C`, `MERGE_GUARD_AUTOMERGE=1`, then `MERGE_GUARD_K6=1`; after one tick every open PR head has a `merge-guard` status; then the protection (README „Przełączenie K6”): `PUT repos/{owner}/{repo}/branches/main/protection` with `required_status_checks {strict: false, checks: [{context: merge-guard, app_id: -1}]}` (-1 = any source: the status comes from a PAT, not an App), `enforce_admins: true` recommended (owner's decision: the agent PAT acts as the admin owner, so `false` lets automerge and sessions bypass the check), `required_pull_request_reviews: null`, `restrictions: null`. `strict: false`: a stricter rule would make every open PR merge main after each merge; automerge refuses a branch behind main only when the PR needs the pre-merge eval (`eval_gate`), and merge-guard reviews each new head. Nothing pushes to main directly. The owner runs it with their own admin `gh`.
 - Rollback: `DELETE repos/{owner}/{repo}/branches/main/protection` (main had none before) and `MERGE_GUARD_K6=0`; both act at once (next timer run ≤ 5 min).
 
 ## Do

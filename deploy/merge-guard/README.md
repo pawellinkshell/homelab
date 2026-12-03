@@ -172,7 +172,9 @@ Kolejność (powłoka roota na `pve`, chyba że napisano inaczej):
    To samo w przeglądarce: https://github.com/pawellinkshell/homelab/settings/branches → *Add
    classic branch protection rule* → *Branch name pattern* `main` → zaznacz *Require status checks
    to pass before merging*, wpisz `merge-guard` w polu wyszukiwania checków; *Require branches to
-   be up to date* odznaczone (`automerge` sam odrzuca gałąź za `main`); *Do not allow bypassing
+   be up to date* odznaczone (inaczej każdy otwarty PR musiałby scalać `main` po każdym scaleniu;
+   `automerge` odrzuca gałąź za `main` tylko przy wymaganej ewaluacji, a merge-guard recenzuje
+   każdą nową głowę); *Do not allow bypassing
    the above settings* zaznaczone (= `enforce_admins: true`) → *Create*.
 
 Sprawdzenie (token właściciela):

@@ -3891,7 +3891,7 @@
   {
    "name": "CI (GitHub Actions)",
    "source": ".github/workflows/pr-checks.yml",
-   "desc": "Jeden runner w CT 105. Brak branch protection (GitHub Free): CI nie blokuje scalenia w GitHubie, blokuje je dopiero automerge, który wymaga zielonych runów."
+   "desc": "Jeden runner w CT 105. CI nie jest wymaganym checkiem; od 3 grudnia 2026 `main` wymaga statusu merge-guard (bez obejścia), który daje success dopiero po zielonym CI, a automerge dodatkowo sprawdza zielone runy."
   },
   {
    "name": "pr-review i limit 5",
@@ -4005,8 +4005,8 @@
    "source": "obszar: cykl-zmian"
   },
   {
-   "name": "CI nie blokuje",
-   "desc": "Brak branch protection (GitHub Free); CODEOWNERS dokumentuje klasę C, nie wymusza.",
+   "name": "CI pośrednio blokuje",
+   "desc": "Ochrona `main` (od 3 grudnia 2026) wymaga statusu merge-guard, także od administratorów; CODEOWNERS nadal tylko dokumentuje klasę C, nie wymusza przeglądu.",
    "source": "obszar: cykl-zmian"
   },
   {
@@ -4035,8 +4035,8 @@
    "source": "obszar: sesje-agentow"
   },
   {
-   "name": "CI nie blokuje merge",
-   "desc": "Brak branch protection; automerge sam wymaga zielonych runów dla head SHA.",
+   "name": "CI blokuje merge przez merge-guard",
+   "desc": "Ochrona `main` wymaga statusu merge-guard, który przechodzi dopiero po zielonym CI; automerge sam też wymaga zielonych runów dla head SHA.",
    "source": "obszar: ci"
   },
   {
