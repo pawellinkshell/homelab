@@ -478,6 +478,26 @@ class Reporting(unittest.TestCase):
             r.tick([item()], [1])                              # back to state 1
             self.assertEqual(len([1 for m, k in run.kinds() if k == target]), before + 1, kind)
 
+    def test_an_old_state_file_with_a_failed_write_is_not_trusted(self):
+        """Review B 7659bc29: report.json of the previous version kept the `success` signature next
+        to a failed write; loaded now, the state is written again."""
+        for kind, target in (("status", "statuses"), ("checkrun", "check-runs")):
+            if os.path.exists(self.path):
+                os.remove(self.path)
+            run = Recorder()
+            r = self.reporter(run, kind=kind)
+            r.tick([item()], [1])                              # state 1 written (sig kept)
+            with open(self.path, encoding="utf-8") as f:
+                data = json.load(f)
+            rec = data["checks"]["1"]                          # as the previous version left it
+            rec.update(fails=3, fail_sig="x" * 40)
+            with open(self.path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            run2 = Recorder()
+            r2 = self.reporter(run2, kind=kind)                # the new version starts
+            r2.tick([item()], [1])
+            self.assertEqual([k for m, k in run2.kinds() if k == target], [target], kind)
+
     def test_a_new_content_is_tried_at_once_after_failures(self):
         run = Recorder(fail={("POST", "issues"): (500, "boom")})
         r = self.reporter(run)

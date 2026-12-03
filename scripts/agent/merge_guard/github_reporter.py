@@ -305,6 +305,13 @@ class Reporter:
                 data = json.load(f)
             if isinstance(data, dict) and isinstance(data.get("checks"), dict) \
                     and isinstance(data.get("comments"), dict):
+                # HOM-846 (review B 7659bc29): a record with a failed write kept its written
+                # signature before this version; that write may have reached GitHub, so the
+                # signature is not trusted and the state is written again
+                for part in ("checks", "comments"):
+                    for rec in data[part].values():
+                        if isinstance(rec, dict) and rec.get("fails"):
+                            rec.pop("sig", None)
                 return data
         except (OSError, ValueError):
             pass
