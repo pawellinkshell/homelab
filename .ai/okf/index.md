@@ -23,7 +23,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [owner-loop](owner-loop.md) - nadzorca pace brake and owner answers; hub for the owner-side cards below
 * [owner-inbox](owner-inbox.md) - owner to-do session „Właściciel · do zrobienia”, owner-inbox commands, ct103-owner-inbox timer
 * [pr-watch](pr-watch.md) - session hook: heartbeat, merge/conflict/red-CI notes, handoff of abandoned conflicting PRs
-* [pr-timer](pr-timer.md) - pr-powiadomienia: conflict auto-merge, iPhone notices, red CI loop, review on CI-green, review sweep, owner merges
+* [pr-timer](pr-timer.md) - pr-powiadomienia: conflict auto-merge, iPhone notices, red CI loop, draft → ready, collect of review verdicts, owner merges (starts no review)
 * [factory-metrics](factory-metrics.md) - weekly factory metrics (zdarzenie metryki), P-HOM-16 status update
 * [hygiene-review](hygiene-review.md) - periodic hygiene scan (higiena: daily timer, due after 7 days or 10 merged PRs), one Linear issue from confirmed candidates
 * [triage](triage.md) - failure triage (twice daily once its timer lands, HOM-690): digest of Gatus/PVE/Orca/CI signals, ranked root causes with evidence, Linear per Obszar after the owner's gate
