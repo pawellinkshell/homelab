@@ -509,6 +509,98 @@ class ClassC(Sandbox):
         self.assertEqual((rows[39]["action"], rows[39]["stages"]), ("RETRY", ["run_checks"]))
         self.assertIn("watchdog", self.outcomes("run_checks"))
 
+    # ---------- HOM-846: a transient GitHub API error is not a `nieznane` ----------
+    API_502 = "pr-review: gh pr view 41 --json state,headRefOid: HTTP 502: Bad Gateway (https://api.github.com/graphql)"
+
+    def reviewable(self, n):
+        pr = PR(n)
+        pr.add(Stage.CI, State.PASS, T0)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        return pr, FakeSource([pr])
+
+    def test_hom846_api_error_of_a_review_start_releases_the_key_and_retries(self):
+        """A2: pr-review died on a gh call (HTTP 502): no `nieznane`, the key is released, the
+        next tick starts the review again; when GitHub answers, it starts and the log says so."""
+        pr, src = self.reviewable(41)
+        self.calls.review = (2, "", self.API_502)
+        for _ in range(2):
+            rows = self.tick(src)
+            self.assertEqual((rows[41]["action"], rows[41]["stages"]), ("START", ["recenzja_claude"]))
+            self.assertEqual(rows[41]["statuses"]["recenzja_claude"], "brak")
+        api = [x for x in self.executed() if x["outcome"] == "api_transient"]
+        self.assertEqual(len(api), 2)
+        self.assertIn("HTTP 502", api[0]["reason"])
+        self.assertNotIn(api[0]["key"], self.executor.state["keys"])      # released
+        self.assertEqual(self.executor.stored(41), ())                     # no `nieznane`
+        self.calls.review = (0, "started run %s for PR #41" % RUN, "")
+        rows = self.tick(src)
+        started = [x for x in self.executed() if x["outcome"] == "started"]
+        self.assertEqual(len(started), 1)
+        self.assertIn("wznowione po 2 błędach API GitHuba", started[0]["reason"])
+        self.assertEqual(rows[41]["rounds"], 0)
+        self.assertEqual(len(self.calls.reviews()), 3)
+        self.assertNotIn("41:", " ".join(self.executor.state.get("api", {})))  # counter cleared
+
+    def test_hom846_a_printed_run_is_started_even_with_an_api_error(self):
+        """A run id on stdout means the run exists: started (its result is collected), never
+        released, whatever stderr says."""
+        what, state, run_id, _ = ex.review_outcome(2, "started run %s for PR #1" % RUN, self.API_502)
+        self.assertEqual((what, run_id), ("started", RUN))
+        self.assertEqual(ex.review_outcome(2, "", self.API_502)[0], "api")
+
+    def test_hom846_api_errors_are_bounded(self):
+        """A3: GitHub failing for MAX_API_RETRIES ticks in a row ends as a `nieznane` (the normal
+        path to the owner), so a lasting failure never hides."""
+        pr, src = self.reviewable(42)
+        self.calls.review = (2, "", self.API_502)
+        for _ in range(ex.MAX_API_RETRIES):
+            self.tick(src)
+        self.assertEqual(self.executor.stored(42), ())
+        self.tick(src)
+        self.assertEqual([r.state for r in self.executor.stored(42)], [State.UNKNOWN])
+        self.assertIn("API GitHuba", self.executor.stored(42)[0].detail)
+        rows = self.tick(src)  # the snapshot of the next tick shows it: one retry, then the owner
+        self.assertEqual(rows[42]["statuses"]["recenzja_claude"], "nieznane_1")
+        self.assertEqual(rows[42]["action"], "RETRY")
+
+    def test_hom846_process_failures_stay_unknown(self):
+        """A3: a closed PR, a permanent gh answer (404), the Cezar API (not GitHub), a timeout:
+        still a stored `nieznane` at once."""
+        for n, answer in ((43, (2, "", "pr-review: PR #43 is CLOSED")),
+                          (44, (2, "", "pr-review: gh pr view 44: HTTP 404: Not Found")),
+                          (45, (3, "", "pr-review: cezar-api GET /runs: HTTP 502 Bad Gateway")),
+                          (46, (4, "", "pr-review: run x still running after 600s"))):
+            pr, src = self.reviewable(n)
+            self.calls.review = answer
+            self.tick(src)
+            self.assertEqual([r.state for r in self.executor.stored(n)], [State.UNKNOWN], answer)
+
+    def test_hom846_the_classifier(self):
+        t = ex.github_api_transient
+        for code, err in ((2, "pr-review: gh pr view 1: HTTP 502: Bad Gateway"),
+                          (2, "pr-review: gh api x: HTTP 503"),
+                          (2, "pr-review: gh pr view 1: API rate limit exceeded for user"),
+                          (2, "pr-review: gh api x: HTTP 429: secondary rate limit"),
+                          (2, "pr-review: gh pr view 1: Post \"https://api.github.com/graphql\": dial tcp: i/o timeout"),
+                          (2, "pr-review: gh pr view 1: error connecting to api.github.com"),
+                          (2, "automerge: gh pr view 1: HTTP 504: Gateway Timeout"),
+                          (2, "pr-review: gh pr view 1: gh: API rate limit exceeded for user ID 1. (HTTP 403)"),
+                          (2, "pr-review: gh api x: You have exceeded a secondary rate limit. (HTTP 403)"),
+                          (2, "pr-review: gh pr view 1: context deadline exceeded (Client.Timeout exceeded while awaiting headers)"),
+                          (2, 'pr-review: gh pr view 1: Post "https://api.github.com/graphql": EOF'),
+                          (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")):
+            self.assertTrue(t(code, err), (code, err))
+        for code, err in ((2, "pr-review: PR #1 is CLOSED"),
+                          (2, "pr-review: gh pr view 1: HTTP 404: Not Found"),
+                          (2, "pr-review: gh api x: HTTP 422: Unprocessable"),
+                          (2, "pr-review: gh api x: HTTP 403: Resource not accessible by personal access token"),
+                          (3, "pr-review: cezar-api GET /runs: HTTP 502"),
+                          (5, "automerge: gh pr merge failed: Pull Request is not mergeable"),
+                          (4, "automerge: refused PR #1"),
+                          (1, "pr-review: gh pr view 1: HTTP 502"),
+                          (None, "timeout"), (0, "")):
+            self.assertFalse(t(code, err), (code, err))
+
     def test_a4_watchdog_after_exit_6_with_an_older_limit(self):
         """An old LIMIT on the head must not answer a start that got exit 6."""
         pr = PR(19)

@@ -77,6 +77,20 @@ REPORTED = (Action.RETURN_FOR_FIX, Action.ESCALATE, Action.ASK_OWNER_MERGE)
 REVIEW_STAGES = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)
 SECOND = "--drugi"  # pr-review's second review of a class B PR (Codex, HOM-586)
 MERGE_ACTION = "AUTOMERGE"  # K5: the action of a merge key in executor.json
+# HOM-846: a gh call of pr-review (`die(2, "gh …")`) or automerge (`automerge: gh …`, exit 2; `gh pr
+# merge failed`, exit 5) that failed for a passing reason of GitHub's API: 5xx, 429/rate limit, a
+# network error or timeout. Never a 4xx answer, a closed PR, the Cezar API or a process failure.
+GH_CALL = re.compile(r"(?:pr-review|automerge): gh |automerge: gh pr merge failed:")
+API_TRANSIENT = re.compile(
+    r"HTTP 5\d\d|HTTP 429|Bad Gateway|Service Unavailable|Gateway Time-?out|"
+    r"i/o timeout|timed out|deadline exceeded|Client\.Timeout|connection (?:reset|refused)|"
+    r"error connecting to|could not resolve|no such host|network is unreachable|TLS handshake|"
+    r"unexpected EOF|\": EOF\b", re.I)
+# gh reports the primary and the secondary rate limit as HTTP 403: passing, whatever the 4xx code
+RATE_LIMIT = re.compile(r"rate limit", re.I)
+API_EXITS = {2, 5}
+API_PERMANENT = re.compile(r"HTTP 4(?!29)\d\d")
+MAX_API_RETRIES = 12        # ticks (about 1 h): then the normal `nieznane` path, a failure never hides
 
 
 class ExecViolation(Exception):
@@ -118,11 +132,29 @@ def merge_detail(code, stdout="", stderr=""):
     return "automerge kod %s: %s" % (code, tail)
 
 
+def github_api_transient(code, stderr=""):
+    """HOM-846: True when a pr-review or automerge call failed on a passing GitHub API error, so
+    the process did not do its work and the same action may simply run again next tick."""
+    text = stderr or ""
+    if code not in API_EXITS or not GH_CALL.search(text):
+        return False
+    if RATE_LIMIT.search(text):
+        return True
+    return bool(API_TRANSIENT.search(text)) and not API_PERMANENT.search(text)
+
+
 def review_outcome(code, stdout="", stderr=""):
     """(what, Result state or None, run id or None, detail) of a `pr-review --no-wait` start.
     what: `started`, `exists` (the head has a run: its status tells), `moved` (no key: next tick),
     or `result` (a stored result)."""
     text = (stderr or "").strip()[-200:]
+    # HOM-846: not started, no fact, the key is released. pr-review dies on a gh call only before
+    # it creates the run (after it only `set_status`, which warns); a printed run id still wins.
+    if github_api_transient(code, stderr):
+        m = STARTED_RUN.search(stdout or "")
+        if m:
+            return "started", None, m.group(1), "przebieg %s (mimo błędu API GitHuba)" % m.group(1)[:8]
+        return "api", None, None, "błąd API GitHuba: %s" % text
     if code == 0:
         m = STARTED_RUN.search(stdout or "")
         if m:
@@ -182,10 +214,12 @@ class Executor:
                     and isinstance(data.get("results"), list):
                 if not isinstance(data.get("wdrozenia"), dict):
                     data["wdrozenia"] = {}
+                if not isinstance(data.get("api"), dict):
+                    data["api"] = {}
                 return data
         except (OSError, ValueError):
             pass
-        return {"keys": {}, "results": [], "wdrozenia": {}}
+        return {"keys": {}, "results": [], "wdrozenia": {}, "api": {}}
 
     def _save(self):
         directory = os.path.dirname(self.path) or "."
@@ -227,6 +261,8 @@ class Executor:
                               if v.get("pr") in keep or (v.get("action") == MERGE_ACTION
                                                          and v.get("outcome") == "starting")}
         self.state["results"] = [r for r in self.state["results"] if r.get("pr") in keep]
+        self.state["api"] = {k: v for k, v in self.state.get("api", {}).items()
+                             if int(k.split(":")[0]) in keep}
         self._save()
 
     # ---------- facts ----------
@@ -350,7 +386,43 @@ class Executor:
             code, stdout, stderr = None, "", ""
         except OSError as e:
             code, stdout, stderr = -1, "", str(e)
+        if github_api_transient(code, stderr):  # HOM-846
+            return self._merge_api(facts, decision, key, (stderr or "").strip()[-200:])
         return self._settle(key, code, merge_detail(code, stdout, stderr))
+
+    def _merge_api(self, facts, decision, key, text):
+        """automerge failed on a passing GitHub API error. Merged after all: settled as usual. Not
+        merged: the keys are released (and RETRY's), nothing stored, the merge runs next tick. PR
+        unread: the key stays `starting` with `api`, and `follow` releases it once it reads the PR."""
+        rec = self.state["keys"][key]
+        try:
+            row = self._pull(rec["pr"])
+        except sources.ReadError:
+            row = None
+        if row and row.get("merged"):
+            return self._settle(key, 0, "merged")
+        detail = "błąd API GitHuba: %s" % text
+        if row is None:
+            rec.update(outcome="starting", api=True, detail="unread after an API error: " + text)
+            self._save()
+            return [self._merge_record(rec, key, "api_transient", detail)]
+        outcome, detail = self._api_error(facts, Stage.MERGE, detail)
+        if outcome == "result":  # too many: the normal `nieznane` of `scalenie`
+            rec.update(outcome="nieudane", detail=detail[:300])
+            self._save()
+            return [self._merge_record(rec, key, "nieudane", detail)]
+        self._release_merge(key, decision)
+        self._save()
+        return [self._merge_record(rec, key, "api_transient", detail)]
+
+    def _release_merge(self, key, decision=None):
+        """HOM-846: drop a merge key that did not merge (and the RETRY key that led to it)."""
+        self.state["keys"].pop(key, None)
+        if key.endswith(":automerge:retry"):
+            prefix = key[:-len("automerge:retry")]
+            for k in [k for k, v in self.state["keys"].items()
+                      if k.startswith(prefix) and v.get("outcome") == "retry"]:
+                del self.state["keys"][k]
 
     def _settle(self, key, code, detail):
         """The merge counts only when GitHub says so; else a stored `nieznane` of `scalenie`."""
@@ -363,8 +435,18 @@ class Executor:
             rec.update(outcome="starting", detail="merged? the PR could not be read")
             self._save()
             return []
+        if rec.get("api") and row is not None and not row.get("merged"):  # HOM-846: not merged
+            rec.pop("api", None)
+            self._release_merge(key)
+            self._save()
+            return [self._merge_record(rec, key, "api_transient",
+                                       "PR odczytany po błędzie API GitHuba: nie scalony, ponowienie")]
         if row and row.get("merged"):
             rec.update(outcome="merged", detail="merge %s" % (row.get("merge_commit_sha") or "")[:12])
+            old = self.state.setdefault("api", {}).pop(
+                "%d:%s:%s" % (rec["pr"], rec["sha"], Stage.MERGE.value), None)
+            if old:
+                rec["detail"] += "; wznowione po %d błędach API GitHuba" % old.get("n", 0)
             records = [self._merge_record(rec, key, "merged", rec["detail"])]
             records += self._open_deploy(rec, row)
         else:
@@ -535,12 +617,43 @@ class Executor:
         except Exception as e:  # noqa: BLE001 - a failed start is a `nieznane`, never a crash
             outcome, detail = "result", "start failed: %s" % str(e)[:200]
             self._store(facts.pr, facts.sha, stage, State.UNKNOWN, detail)
-        if outcome == "moved":
+        if outcome == "api":
+            outcome, detail = self._api_error(facts, stage, detail)
+        else:
+            detail = self._api_resumed(facts, stage, outcome, detail)
+        if outcome in ("moved", "api_transient"):  # nothing started: the key is released
             del self.state["keys"][key]
         else:
             self.state["keys"][key].update(outcome=outcome, detail=detail[:300])
         self._save()
         return self._record(decision, key, stage, outcome, detail)
+
+    # ---------- HOM-846: a transient GitHub API error ----------
+    @staticmethod
+    def _api_key(facts, stage):
+        return "%d:%s:%s" % (facts.pr, facts.sha, stage.value if stage else "-")
+
+    def _api_error(self, facts, stage, detail):
+        """Count the error of (PR, head, stage). Up to MAX_API_RETRIES: `api_transient` (nothing
+        stored, the key is released, the same action runs next tick); then a stored `nieznane`."""
+        api = self.state.setdefault("api", {})
+        key = self._api_key(facts, stage)
+        n = int((api.get(key) or {}).get("n", 0)) + 1
+        api[key] = {"n": n, "ts": self.clock(), "detail": detail[:200]}
+        if n <= MAX_API_RETRIES:
+            return "api_transient", "%s (próba %d z %d, ponowienie w następnym cyklu)" % (
+                detail, n, MAX_API_RETRIES)
+        del api[key]
+        detail = "API GitHuba niedostępne przez %d cykli: %s" % (n, detail)
+        self._store(facts.pr, facts.sha, stage, State.UNKNOWN, detail)
+        return "result", detail
+
+    def _api_resumed(self, facts, stage, outcome, detail):
+        """After API errors of this (PR, head, stage): the counter is cleared and the log says so."""
+        old = self.state.setdefault("api", {}).pop(self._api_key(facts, stage), None)
+        if not old:
+            return detail
+        return "%s; wznowione po %d błędach API GitHuba" % (detail, old.get("n", 0))
 
     def _start_checks(self, facts):
         self.spawn([sys.executable, ETAP2, str(facts.pr)],
@@ -585,7 +698,7 @@ class Executor:
                            "-b" if stage == Stage.REVIEW_CODEX else "", facts.pr)))
         elif what == "result":
             self._store(facts.pr, facts.sha, stage, state, detail)
-        return what, detail
+        return what, detail  # `api` (HOM-846): _start releases the key, nothing is stored
 
     def _start_eval(self, facts):
         if self.eval_start is None:

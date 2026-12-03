@@ -17,8 +17,10 @@ reported whenever a class is live (K6), so a required check never blocks them.
   the id kept in the report file, changed with `PATCH`, never duplicated.
 - Idempotent: the last written signature per PR (SHA and content) lives in `report.json` next to
   the decision log, so a restart repeats nothing. Nothing time-dependent is rendered, otherwise
-  every tick would differ. A target that failed three times with the same content is left alone
-  until the content changes.
+  every tick would differ. A target whose write fails is tried again on every tick MAX_FAILS
+  times, then with a growing gap (BACKOFF_BASE doubled, at most BACKOFF_MAX) and never given up
+  (HOM-846): a required `merge-guard` check must not stay on an old state after a long GitHub
+  outage. New content is tried at once.
 - A failed write is logged and never stops the decisions. Every command passes `check_write`.
 
 States of the check (PR head; a status shows `pending` for `in_progress` and `action_required`):
@@ -33,6 +35,7 @@ import json
 import os
 import re
 import subprocess
+import time
 
 from . import engine
 from .model import Action, Stage
@@ -43,7 +46,9 @@ NAME = "merge-guard"
 # on any host (CT 104 has no /etc/default/merge-guard) and steps back; gone once the switch is off.
 K5_MARKER = "<!-- merge-guard:k5 -->"
 DEFAULT_KIND = "status"  # owner decision (HOM-818): no GitHub App; a required status works the same
-MAX_FAILS = 3
+MAX_FAILS = 3           # failed writes of one content tried on every tick, then the backoff
+BACKOFF_BASE = 600      # s: the first gap after MAX_FAILS failures, doubled per failure (HOM-846)
+BACKOFF_MAX = 1800      # s: the longest gap; the write is never given up
 REPO = "repos/{owner}/{repo}/"
 WRITE_PATHS = (
     ("POST", re.compile(REPO + r"check-runs")),
@@ -261,9 +266,35 @@ def checklist_body(row, plan, out):
 class Reporter:
     """Writes the check and the comment of every PR head whose content changed."""
 
-    def __init__(self, writer, path, plan=lambda: "unknown", kind=DEFAULT_KIND, out=print):
+    def __init__(self, writer, path, plan=lambda: "unknown", kind=DEFAULT_KIND, out=print,
+                 clock=time.time):
         self.writer, self.path, self.plan, self.kind, self.out = writer, path, plan, kind, out
+        self.clock = clock
         self.state = self._load()
+
+    # -- HOM-846: failed writes are retried with a backoff, never given up
+    def _waiting(self, mine, sig):
+        """True while a failed write of this content waits for its next try."""
+        return (mine.get("fail_sig") == sig and mine.get("fails", 0) >= MAX_FAILS
+                and self.clock() < mine.get("next_try", 0))
+
+    def _failed(self, mine, sig, what, pr, error):
+        """The state after one more failed write of `sig`, logged with the next try."""
+        fails = mine.get("fails", 0) + 1 if mine.get("fail_sig") == sig else 1
+        out = {**mine, "fails": fails, "fail_sig": sig}
+        if fails >= MAX_FAILS:
+            gap = min(BACKOFF_BASE * 2 ** (fails - MAX_FAILS), BACKOFF_MAX)
+            out["next_try"] = self.clock() + gap
+            self.out("merge-guard: %s PR #%d: %s; błąd %d z rzędu, ponowię za %d min"
+                     % (what, pr, str(error)[:300], fails, gap // 60))
+        else:
+            self.out("merge-guard: %s PR #%d: %s" % (what, pr, str(error)[:300]))
+        return out
+
+    def _written(self, mine, sig, what, pr):
+        if mine.get("fail_sig") == sig and mine.get("fails"):
+            self.out("merge-guard: %s PR #%d zapisany po %d nieudanych próbach (API GitHuba wróciło)"
+                     % (what, pr, mine["fails"]))
 
     def _load(self):
         try:
@@ -312,16 +343,16 @@ class Reporter:
         mine = self.state["checks"].get(key) or {}
         if mine.get("sha") != facts.sha:
             mine = {}  # a new head is a new check
-        if mine.get("sig") == sig or (mine.get("fails", 0) >= MAX_FAILS and mine.get("fail_sig") == sig):
+        if mine.get("sig") == sig or self._waiting(mine, sig):
             return 0
         try:
             made = self._write_check(facts, out, mine)
         except WriteError as e:
-            fails = mine.get("fails", 0) + 1 if mine.get("fail_sig") == sig else 1
-            self.state["checks"][key] = {**mine, "sha": facts.sha, "fails": fails, "fail_sig": sig}
+            self.state["checks"][key] = {**self._failed(mine, sig, "check", facts.pr, e),
+                                         "sha": facts.sha}
             self._save()
-            self.out("merge-guard: check PR #%d: %s" % (facts.pr, str(e)[:300]))
             return 0
+        self._written(mine, sig, "check", facts.pr)
         self.state["checks"][key] = {"sha": facts.sha, "sig": sig, **made}
         self._save()
         return 1
@@ -387,7 +418,7 @@ class Reporter:
         key = str(facts.pr)
         mine = self.state["comments"].get(key) or {}
         sig = hashlib.sha1(body.encode("utf-8")).hexdigest()
-        if mine.get("fails", 0) >= MAX_FAILS and mine.get("fail_sig") == sig:
+        if self._waiting(mine, sig):
             return 0
         cid = facts.checklist_id or mine.get("id")
         if cid:
@@ -407,11 +438,10 @@ class Reporter:
                 how = "POST"
                 made = self.writer.call("POST", "issues/%d/comments" % facts.pr, {"body": body})
         except WriteError as e:
-            fails = mine.get("fails", 0) + 1 if mine.get("fail_sig") == sig else 1
-            self.state["comments"][key] = {**mine, "fails": fails, "fail_sig": sig}
+            self.state["comments"][key] = self._failed(mine, sig, "comment", facts.pr, e)
             self._save()
-            self.out("merge-guard: comment PR #%d: %s" % (facts.pr, str(e)[:300]))
             return 0
+        self._written(mine, sig, "comment", facts.pr)
         self.state["comments"][key] = {"id": made.get("id") or cid, "sig": sig}
         self._save()
         self.out("merge-guard: comment PR #%d: %s" % (facts.pr, how))

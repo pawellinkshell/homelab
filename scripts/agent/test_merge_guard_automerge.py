@@ -115,6 +115,8 @@ class Calls(base.Calls):
                 keys = json.load(f)["keys"]
             self.merges.append((list(argv), kw.get("env") or {}, keys))
             rc = self.merge_rc.pop(0) if len(self.merge_rc) > 1 else self.merge_rc[0]
+            if isinstance(rc, tuple):  # HOM-846: (exit code, stderr) of a failed call
+                return subprocess.CompletedProcess(argv, rc[0], "", rc[1])
             if rc == 0:
                 self.github.merge(int(argv[2]))
                 return subprocess.CompletedProcess(argv, 0, "automerge: merged", "")
@@ -394,6 +396,34 @@ class K5(base.Sandbox):
         self.assertEqual(rows[43]["rounds"], 0)
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 2)
+
+    # ---------- HOM-846: a transient GitHub API error of the merge ----------
+    def test_hom846_api_error_of_automerge_retries_without_a_nieznane(self):
+        """A2: automerge could not read the PR (HTTP 503) or `gh pr merge` got a 502 and the PR
+        is not merged: no `nieznane`, the key is released and the next tick merges."""
+        for n, err, rc in ((47, "automerge: gh pr view 47 --json: HTTP 503: Service Unavailable", 2),
+                           (48, "automerge: gh pr merge failed: HTTP 502: Bad Gateway", 5)):
+            self.calls.merge_rc = [(rc, err), 0]
+            self.calls.merges.clear()
+            pr, src = self.to_merge(n, "A")
+            [first] = [x for x in self.done("AUTOMERGE") if x["pr"] == n]
+            self.assertEqual(first["outcome"], "api_transient", err)
+            self.assertEqual(self.executor.stored(n), ())
+            self.assertNotIn("mg:%d:%s:automerge" % (n, HEAD), self.executor.state["keys"])
+            self.tick(src)
+            self.assertEqual(len(self.calls.merges), 2)
+            merged = [x for x in self.done("AUTOMERGE") if x["pr"] == n and x["outcome"] == "merged"]
+            self.assertEqual(len(merged), 1)
+            self.assertNotIn("failure", [s["state"] for s in self.statuses()])
+
+    def test_hom846_a_real_merge_failure_still_escalates(self):
+        """A3: a conflict (exit 5 without an API error) stays `nieznane`, retry, then the owner."""
+        self.calls.merge_rc = [5, 5]
+        pr, src = self.to_merge(49, "A")
+        self.assertEqual(self.done("AUTOMERGE")[0]["outcome"], "nieudane")
+        self.tick(src)
+        rows = self.tick(src)
+        self.assertIn(rows[49]["action"], ("ESCALATE", "WAIT_OWNER"))
 
     def test_a7_behind_main_and_kill_switch_are_nieznane(self):
         self.assertIn("gałąź za main", ex.merge_detail(4, "head x does not contain origin/main"))
