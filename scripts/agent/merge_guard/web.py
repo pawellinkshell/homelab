@@ -45,7 +45,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import __main__ as dispatcher
 from . import account as account_files
 from . import executor as executor_mod
-from . import shadow, sources, tryb, wdrozenie
+from . import github_reporter, shadow, sources, tryb, wdrozenie
 
 PAGE = os.path.join(sources.HERE, "panel.html")
 USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage")
@@ -242,6 +242,18 @@ KEY_FIELDS = ("pr", "sha", "stage", "action", "outcome", "ts")
 RUNNING = ("started", "starting", "exists", "noop")
 
 
+def _iso(epoch):
+    """shadow.iso, or None for a time no date can hold (a year-9999 file, a huge interval)."""
+    try:
+        return shadow.iso(epoch)
+    except (OverflowError, ValueError, OSError):
+        return None
+
+
+def _int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def next_tick(snapshot, now):
     """When the dispatcher's next tick is due: the snapshot is written at the end of a tick and
     the loop sleeps one interval after it. `overdue`: a minute past that and no new snapshot (the
@@ -251,7 +263,10 @@ def next_tick(snapshot, now):
         return {"available": False, "at": None, "interval": None, "assumed": False,
                 "overdue": False}
     due = at + snapshot["interval"]
-    return {"available": True, "at": shadow.iso(due), "interval": snapshot["interval"],
+    if _iso(due) is None:
+        return {"available": False, "at": None, "interval": None, "assumed": False,
+                "overdue": False}
+    return {"available": True, "at": _iso(due), "interval": snapshot["interval"],
             "assumed": snapshot["interval_assumed"], "overdue": now > due + LATE}
 
 
@@ -265,26 +280,40 @@ def read_executor(log):
             if isinstance(k, str) and isinstance(v, dict)} if isinstance(keys, dict) else {}
     results = {}
     for r in stored if isinstance(stored, list) else ():
-        if isinstance(r, dict) and isinstance(r.get("state"), str):
-            results[(r.get("pr"), r.get("sha"), r.get("stage"))] = r["state"]  # newest last
+        if isinstance(r, dict) and _int(r.get("pr")) and all(
+                isinstance(r.get(f), str) for f in ("sha", "stage", "state")):
+            results[(r["pr"], r["sha"], r["stage"])] = r["state"]  # newest last
     return keys, results
+
+
+def read_reports(log):
+    """PR number -> head SHA whose `merge-guard` status the reporter wrote last (report.json next
+    to the log: `sig` kept, no failed write pending). After a MERGE decision that status is
+    `success`, so it tells the panel that the merge of that head may go ahead. {} when unreadable."""
+    checks = (_json_file(github_reporter.report_path(log)) or {}).get("checks")
+    out = {}
+    for pr, c in checks.items() if isinstance(checks, dict) else ():
+        if isinstance(c, dict) and isinstance(c.get("sha"), str) and c.get("sig") \
+                and not c.get("fail_sig"):
+            out[pr] = c["sha"]
+    return out
 
 
 def _text(value):
     return value if isinstance(value, str) else ""
 
 
-def upcoming(rows, keys, tick, results=None):
+def upcoming(rows, keys, tick, results=None, reports=None):
     """What the next ticks do for every live PR, soonest first. `tick` is next_tick()."""
-    results = results or {}
+    results, reports = results or {}, reports or {}
     if not tick["available"]:
         return []
     due, interval = sources.epoch(tick["at"]), tick["interval"]
-    out = [item for item in (_upcoming(r, keys, due, interval, results) for r in rows) if item]
+    out = [item for item in (_upcoming(r, keys, due, interval, results, reports) for r in rows) if item]
     return sorted(out, key=lambda i: (i["at"] is None, i["at"] or "", i["pr"]))
 
 
-def _upcoming(row, keys, due, interval, results):
+def _upcoming(row, keys, due, interval, results, reports):
     """The rule of one snapshot row (see the module doc). None: nothing to announce."""
     pr = row.get("pr")
     if row.get("mode") != "LIVE" or isinstance(pr, bool) or not isinstance(pr, int):
@@ -300,14 +329,21 @@ def _upcoming(row, keys, due, interval, results):
     def item(kind, text, at=None, **more):
         return {"pr": pr, "sha": sha[:7], "klasa": klasa if isinstance(klasa, str) else None,
                 "kind": kind, "text": text, "stages": stages,
-                "at": shadow.iso(at) if at else None, "until": None, "since": None, **more}
+                "at": _iso(at) if at else None, "until": None, "since": None, **more}
 
     merging = stages == ["scalenie"]
     if merging and action in ("MERGE", "WAIT", "RETRY"):
         if row.get("k5") is not True:
             return item("automerge", "Scala dotychczasowy automerge (K5 wyłączone)")
+        # K5: tick N marks the MERGE key (`automerge`) and writes `success`; tick N+1 merges.
+        # Announced only when both are on disk for this head.
+        handed = bool(row_keys) and all((keys.get(k) or {}).get("outcome") == "automerge"
+                                        for k in row_keys) and reports.get(str(pr)) == sha
+        waiting = item("scalenie_czeka", "Bramki przeszły; merge-guard scali po zapisaniu "
+                       "zgody i statusu success dla tej głowy (jeszcze niepotwierdzone)")
         if action == "MERGE":
-            return item("scalenie", "merge-guard scali PR (automerge, K5)", due)
+            return item("scalenie", "merge-guard scali PR (automerge, K5)", due) if handed \
+                else waiting
         retry = keys.get("mg:%d:%s:automerge:retry" % (pr, sha))
         outcome = (retry or keys.get("mg:%d:%s:automerge" % (pr, sha)) or {}).get("outcome")
         if outcome == "merged":
@@ -319,7 +355,7 @@ def _upcoming(row, keys, due, interval, results):
                     if retry else item("ponowienie", "Scalenie nie wyszło: merge-guard ponowi je raz", due))
         if action == "RETRY":
             return item("ponowienie", "merge-guard ponowi scalenie", due)
-        return item("scalenie", "merge-guard scali PR (automerge, K5)", due)
+        return item("scalenie", "merge-guard scali PR (automerge, K5)", due) if handed else waiting
     if merging and klasa == "C" and action in ("ASK_OWNER_MERGE", "WAIT_OWNER"):
         return item("wlasciciel_scala", "Czeka na scalenie przez właściciela (klasa C)")
     if action in ("START", "RETRY"):
@@ -333,7 +369,7 @@ def _upcoming(row, keys, due, interval, results):
             times = [r["ts"] for r in ran if isinstance(r["ts"], (int, float))
                      and not isinstance(r["ts"], bool)]
             return item("w_toku", "Uruchomiono: %s; czeka na wynik" % named,
-                        since=shadow.iso(min(times)) if times else None)
+                        since=_iso(min(times)) if times else None)
         if action == "RETRY":
             return item("ponowienie", "Ponowienie: %s" % named, due)
         return item("start", "Start: %s" % named, due)
@@ -348,8 +384,10 @@ def _upcoming(row, keys, due, interval, results):
         at = None
         if until:  # the first tick at or after the end of the pause; a free reading ends it sooner
             at = due + max(0, math.ceil((until - due) / interval)) * interval
+        if at is not None and _iso(at) is None:
+            at = None  # past any date: no time to show
         return item("pauza", "Pauza limitu: %s rusza najpóźniej w tym przebiegu" % named,
-                    at, until=shadow.iso(until) if until else None)
+                    at, until=_iso(until) if until else None)
     if action == "HOLD_GATE":
         return item("brama", "Wstrzymany na wejściu" + (": " + reason if reason else ""))
     return None
@@ -384,6 +422,7 @@ class Panel:
         prs, hold, snapshot = read_snapshot(shadow.snapshot_path(self.log), now)
         tick = next_tick(snapshot, now)
         keys, results = read_executor(self.log)
+        reports = read_reports(self.log)
         claude["queue"] = queue_state(hold, claude, now)
         # what the dispatcher says it did; before its first line, the setting of this process
         seen = [m for m in (snapshot["mode"], decisions[0].get("mode") if decisions else None) if m]
@@ -395,7 +434,7 @@ class Panel:
                 "classes": tryb.class_modes(classes), "classes_text": tryb.describe(classes),
                 "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
                 "decisions": decisions, "next_tick": tick,
-                "upcoming": upcoming(prs, keys, tick, results),
+                "upcoming": upcoming(prs, keys, tick, results, reports),
                 "timeline": [r for r in records if r.get("executed") is True][:TIMELINE],
                 "automerge": {"on": tryb.automerge_on(self.env, self.env_file),
                               "classes": sorted(tryb.merging_classes(self.env, self.env_file))},
