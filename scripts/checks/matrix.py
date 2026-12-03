@@ -17,7 +17,9 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MATRIX = os.path.join(ROOT, ".ai", "verifiability-matrix.json")
 KINDS = ("static", "behavioral", "cross")
-STAGES = ("checks", "ci", "review", "deploy")
+# advisory (HOM-859): information for the review, run by hand or by a timer, never by run_checks.py
+STAGES = ("checks", "advisory", "ci", "review", "deploy")
+RUN_STAGES = ("checks", "advisory")  # stages whose oracles name the scripts they run
 
 
 def load(path=MATRIX, text=None):
@@ -37,9 +39,9 @@ def validate(m):
             errs.append("oracle %s: kind must be one of %s" % (oid, ", ".join(KINDS)))
         if o.get("stage") not in STAGES:
             errs.append("oracle %s: stage must be one of %s" % (oid, ", ".join(STAGES)))
-        if o.get("stage") == "checks" and not o.get("builtin"):
+        if o.get("stage") in RUN_STAGES and not o.get("builtin"):
             if not o.get("run"):
-                errs.append("oracle %s: stage checks needs run globs" % oid)
+                errs.append("oracle %s: stage %s needs run globs" % (oid, o["stage"]))
             elif not resolve(o):
                 errs.append("oracle %s: run globs match no file: %s" % (oid, o["run"]))
     seen = set()
