@@ -146,13 +146,27 @@ class Reading(unittest.TestCase):
         for argv in gh.calls:
             sources.check_read_only(argv)
 
-    def test_extra_rounds_come_from_the_owner_label(self):
-        """HOM-860 A3: `guard:rundy+N` gives N more fix rounds; other labels give none."""
-        f, _ = self.facts({"labels": ["docs", "guard:rundy+2", "guard:rundy+1"]}, {})
-        self.assertEqual(f.extra_rounds, 2)
-        for labels, n in ((["guard:rundy+0"], 0), (["guard:rundy+x"], 0), (["guard:rundy+10"], 0),
-                          (["guard:override"], 0), ([], 0), (["guard:rundy+9"], 9)):
-            self.assertEqual(sources.extra_rounds(labels), n, labels)
+    def test_extra_rounds_come_only_from_the_owners_file(self):
+        """HOM-865 A3: a line `<PR> <N> HOM-xx` of the owner's file (root-owned, written by nobody
+        else) gives N more fix rounds; a label never does, an agent cannot write the file."""
+        me = os.getuid() if hasattr(os, "getuid") else 0
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "rundy")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("# komentarz\n1 2 HOM-865 jeszcze dwie\n1 1 HOM-865\n7 9 HOM-1 inny PR\n"
+                        "1 5\n1 x HOM-1\n1 10 HOM-1\n")
+            os.chmod(path, 0o644)
+            self.assertEqual(sources.extra_rounds(path, 1, owner=me), 2)
+            self.assertEqual(sources.extra_rounds(path, 7, owner=me), 9)
+            self.assertEqual(sources.extra_rounds(path, 3, owner=me), 0)
+            self.assertEqual(sources.extra_rounds(path, 1, owner=me + 1), 0)  # not the owner's
+            if os.name == "posix":
+                os.chmod(path, 0o666)
+                self.assertEqual(sources.extra_rounds(path, 1, owner=me), 0)  # others may write
+            self.assertEqual(sources.extra_rounds(os.path.join(tmp, "nope"), 1, owner=me), 0)
+            self.assertEqual(sources.extra_rounds(None, 1), 0)
+        f, _ = self.facts({"labels": ["guard:rundy+2", "guard:override"]}, {})
+        self.assertEqual(f.extra_rounds, 0)  # no file given: never the host's
 
     def test_an_unreadable_dependency_holds_instead_of_failing(self):
         data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
@@ -252,7 +266,7 @@ class StateMapping(unittest.TestCase):
             self.assertEqual((o.status, o.conclusion), ("completed", "action_required"))
             self.assertEqual(gr.STATUS_STATE[o.conclusion], "pending")
             self.assertIn("2/2", o.title)
-            self.assertIn("guard:rundy+1", gr.owner_line(row))
+            self.assertIn("/etc/homelab/merge-guard-rundy", gr.owner_line(row))
 
     def test_both_ways_to_used_up_rounds_report_pending(self):
         """HOM-860 A2: the second FAIL (at RETURN_FOR_FIX) and a new head after the budget is spent

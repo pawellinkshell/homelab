@@ -391,6 +391,16 @@ class FailAndUnknown(unittest.TestCase):
         self.assertEqual((d.action, d.rounds, d.burns_round, d.exhausted),
                          (Action.ESCALATE, 2, True, True))
 
+    def test_a_returned_head_burns_a_round_whatever_failed(self):
+        """HOM-865 (review B5 of #854): an older head that merge-guard returned for a fix counts,
+        also when only its CI failed (no review marker of that head exists)."""
+        old = "1" * 40
+        f = facts(intake("B"), *passed(*CHECKS), result(CLAUDE, State.FAIL, sha="2" * 40),
+                  done=frozenset(("mg:1:%s:return" % old, "mg:2:%s:return" % ("3" * 40))))
+        self.assertEqual(engine.failed_shas(f), {old, "2" * 40})
+        d = go(f)
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+
     def test_no_third_review_without_the_owner(self):
         f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
         d = go(f)
