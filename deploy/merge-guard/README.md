@@ -553,10 +553,10 @@ zużycie limitu i ścieżkę `CLAUDE_CONFIG_DIR`. Nie wystawiaj portu poza dom.
 | Ścieżka | Co zwraca |
 |---|---|
 | `GET /` | strona (ciemny motyw, bez zewnętrznych bibliotek), odświeża dane co 3 s |
-| `GET /api/status` | JSON: `claude` (plan, stan, zużycie, reset, `queue` = pauza etapów Claude), `prs`, `decisions` (50 ostatnich), `snapshot`, `mode` |
+| `GET /api/status` | JSON: `claude` (plan, stan, zużycie, reset, `queue` = pauza etapów Claude), `prs`, `decisions` (50 ostatnich), `snapshot`, `mode`, `next_tick`, `upcoming`, `timeline` (HOM-852) |
 
-Na stronie od góry: tryb, konto (plan, oba okna z odliczaniem do resetu, stan etapów Claude), otwarte PR-y
-i dziennik z filtrem po stanie. Każdy PR to tor przez etapy w kolejności silnika; etapy
+Na stronie od góry: tryb, konto (plan, oba okna z odliczaniem do resetu, stan etapów Claude),
+najbliższe akcje, otwarte PR-y, scalenia i wdrożenia, oś zdarzeń i dziennik z filtrem po stanie. Każdy PR to tor przez etapy w kolejności silnika; etapy
 równoległe (`CI` i `run_checks`, oba recenzenci) to dwa tory obok siebie, a tor zielenieje tam,
 gdzie etap przeszedł. Na górze są PR-y czekające na właściciela, potem te do poprawki. PR-y
 Renovate i szkice są zwinięte pod tabelą. Strona działa też na telefonie.
@@ -574,6 +574,34 @@ Odstęp 60 s chroni źródło limitów przed odpytywaniem co 3 s (zmiana: `MERGE
 co najmniej 10 s). Panel nie odświeża tokenu: gdy token wygaśnie, stan to `nieznane`, aż Claude
 Code sam go odnowi. Token trafia tylko do `api.anthropic.com`; nie ma go w odpowiedziach ani logach.
 `LIMIT` oznacza w pełni zużyte okno (5 h albo tygodniowe).
+
+### Najbliższe akcje i oś zdarzeń (HOM-852)
+
+Licznik pokazuje, za ile merge-guard zrobi następny przebieg: czas zapisu migawki plus odstęp
+(`MERGE_GUARD_INTERVAL`, zwykle 5 min). Minutę po tym czasie bez nowej migawki licznik robi się
+czerwony („Przebieg spóźniony”): usługa stoi, przebieg trwa długo albo lista PR-ów się nie
+odczytała. Wtedy zapowiedzi mogą być nieaktualne.
+
+Lista „Najbliższe akcje” ma jeden wpis na PR klasy LIVE (PR-y w trybie cienia nic tu nie mają):
+numer, krótki SHA, klasa, co się stanie i kiedy. Wiersz migawki mówi, co merge-guard zrobił w
+ostatnim przebiegu, a klucze w `/var/lib/merge-guard/executor.json` mówią, co już się wykonało.
+
+| Wpis | Kiedy |
+|---|---|
+| Scalenie (K5) | klasa A/B, `success` wysłany, K5 włączone: merge-guard scala w następnym przebiegu |
+| Sprawdzenie scalenia | `automerge` wystartował, merge-guard odczyta PR w następnym przebiegu |
+| Ponowienie | scalenie albo etap dał `nieznane`: jedno ponowienie w następnym przebiegu |
+| Stary automerge | K5 wyłączone: scala dotychczasowy `automerge`, bez terminu |
+| Scala właściciel | klasa C po wszystkich bramkach, bez terminu |
+| Start etapu / W toku | etap (`run_checks`, recenzje, ewaluacja) ruszy w następnym przebiegu albo już ruszył i czeka na wynik |
+| Do właściciela | eskalacja: drugi `nieznane` albo wyczerpane rundy |
+| Poprawka | PR wrócił do poprawki, czeka na nowy commit |
+| Pauza limitu | etapy Claude czekają; czas to najpóźniej pierwszy przebieg po resecie limitu |
+| Brama | wstrzymany na wejściu (`wip`, `hold`, `Depends-On`) |
+
+Po scaleniu wpis znika, a „Oś zdarzeń” pokazuje `Scalenie merged`. Oś to 30 ostatnich akcji
+wykonanych przez merge-guard (`executed: true` w dzienniku: starty, scalenia, wdrożenia, smoke,
+wycofania, `api_transient`), niezależnie od 50 ostatnich decyzji.
 
 Gdy `merge-guard.service` nie działa, plan i limit nadal się pokazują, a tabela i dziennik są
 puste albo nieaktualne.

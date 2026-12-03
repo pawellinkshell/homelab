@@ -125,13 +125,36 @@
     border:1px solid var(--seam); border-radius:3px; padding:6px 12px 5px; }
   button:hover { border-color:var(--rail); }
   button[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:var(--panel); }
-  #log { list-style:none; margin:0; padding:0; background:var(--tile); border-radius:4px; }
-  #log li { display:grid; gap:4px 14px; align-items:baseline; padding:8px 14px;
+  .feed { list-style:none; margin:0; padding:0; background:var(--tile); border-radius:4px; }
+  .feed li { display:grid; gap:4px 14px; align-items:baseline; padding:8px 14px;
     grid-template-columns:8.5em 4.5em minmax(11em,15em) 6.5em minmax(0,1fr);
     border-top:1px solid var(--seam); }
-  #log li:first-child { border-top:0; }
-  #log li.empty { display:block; }
-  #log .ref { font-family:var(--sign); font-size:15px; }
+  .feed li:first-child { border-top:0; }
+  .feed li.empty { display:block; }
+  .feed .ref { font-family:var(--sign); font-size:15px; }
+
+  /* HOM-852: the next tick is a departure clock; the upcoming actions leave on it */
+  .tick { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 24px; align-items:center;
+    background:var(--tile); border-radius:4px; padding:14px 20px; border-left:4px solid var(--rail); }
+  .tick.late { border-left-color:var(--fail); }
+  .tick .clock { font:600 40px/1 var(--sign); min-width:4.2ch; }
+  .tick.late .clock { color:var(--fail); }
+  .tick .meter i { background:var(--ink); transition:width 1s linear; }
+  .tick.late .meter i { background:var(--fail); }
+  @media (prefers-reduced-motion:reduce) { .tick .meter i { transition:none; } }
+  #upcoming { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+  #upcoming li { display:grid; gap:4px 16px; align-items:center; background:var(--tile);
+    border-radius:4px; padding:10px 14px; border-left:4px solid var(--seam);
+    grid-template-columns:7.5em 9em 11em minmax(0,1fr); }
+  #upcoming li.empty { display:block; color:var(--muted); }
+  #upcoming li.next { border-left-color:var(--ink); }
+  #upcoming li.owner { border-left-color:var(--unknown); }
+  #upcoming li.fix { border-left-color:var(--fail); }
+  #upcoming li.held { border-left-color:var(--limit); }
+  #upcoming .at b { display:block; font:600 22px/1.1 var(--sign); }
+  #upcoming .at span { color:var(--muted); font-size:13px; }
+  #upcoming .ref a { font:600 18px var(--sign); margin-right:8px; }
+  .unsure { color:var(--unknown); }
 
   @media (max-width:1100px) {
     .account { grid-template-columns:auto minmax(0,1fr); }
@@ -152,12 +175,15 @@
     .track { height:auto; align-items:flex-start; gap:4px; }
     .track::before, .track::after { display:none; }
     .node { height:auto; }
+    #upcoming li { grid-template-columns:7.5em minmax(0,1fr); }
+    #upcoming .at { grid-row:span 3; align-self:start; }
   }
   @media (max-width:640px) {
     .account { grid-template-columns:minmax(0,1fr); }
     .who { display:flex; align-items:center; gap:14px; }
-    #log li { grid-template-columns:auto auto minmax(0,1fr); }
-    #log .why { grid-column:1 / -1; }
+    .feed li { grid-template-columns:auto auto minmax(0,1fr); }
+    .feed .why { grid-column:1 / -1; }
+    .tick { grid-template-columns:minmax(0,1fr); }
   }
 </style>
 </head>
@@ -173,6 +199,19 @@
     <div class="window" id="window-5h"></div>
     <div class="window" id="window-7d"></div>
     <div class="queue" id="queue"></div>
+  </section>
+
+  <section class="log" aria-labelledby="next-title">
+    <div class="line"><h2 id="next-title">Najbliższe akcje</h2>
+      <span class="muted end" id="next-note"></span></div>
+    <div class="tick" id="tick" aria-live="off">
+      <span class="clock" id="clock">…</span>
+      <div class="window"><div class="line"><span id="tick-head">Następny przebieg merge-guard</span>
+        <span class="muted end" id="tick-at"></span></div>
+        <div class="meter" id="tick-meter" role="progressbar" aria-label="Czas do następnego przebiegu"
+          aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+    </div>
+    <ul id="upcoming"></ul>
   </section>
 
   <section class="board" aria-labelledby="board-title">
@@ -196,6 +235,12 @@
     <ul id="deploys"></ul>
   </section>
 
+  <section class="log" aria-labelledby="timeline-title">
+    <div class="line"><h2 id="timeline-title">Oś zdarzeń</h2>
+      <span class="muted end">akcje wykonane przez merge-guard, najnowsze na górze</span></div>
+    <ul class="feed" id="timeline"></ul>
+  </section>
+
   <section class="log" aria-labelledby="log-title">
     <div class="line"><h2 id="log-title">Ostatnie decyzje</h2>
       <div class="filters" id="filters" role="group" aria-label="Filtr po stanie">
@@ -204,7 +249,7 @@
         <button type="button" data-filter="nieznane" aria-pressed="false">nieznane</button>
         <button type="button" data-filter="LIMIT" aria-pressed="false">LIMIT</button>
       </div></div>
-    <ul id="log"></ul>
+    <ul class="feed" id="log"></ul>
   </section>
 </main>
 <script>
@@ -237,6 +282,29 @@ const STEPS = [
   ["Recenzenci", [["recenzja_claude", "Claude"], ["recenzja_codex", "Codex"]]],
   ["Ewaluacja", [["ewaluacja", ""]]]
 ];
+// HOM-852: one upcoming action per live PR (web.py `upcoming`); [label, badge colour]
+const KINDS = {
+  scalenie: ["Scalenie", "pass"], sprawdzenie: ["Sprawdzenie scalenia", "run"],
+  ponowienie: ["Ponowienie", "unknown"], automerge: ["Stary automerge", ""],
+  wlasciciel_scala: ["Scala właściciel", "unknown"], start: ["Start etapu", ""],
+  w_toku: ["W toku", "run"], eskalacja: ["Do właściciela", "unknown"], poprawka: ["Poprawka", "fail"],
+  pauza: ["Pauza limitu", "limit"], brama: ["Brama", ""]
+};
+// executed actions: what a log line's action and outcome mean on the timeline
+const DONE_ACTIONS = {
+  AUTOMERGE: "Scalenie", DEPLOY: "Wdrożenie", SMOKE: "Smoke", ROLLBACK: "Wycofanie",
+  START: "Start", RETRY: "Ponowienie", MERGE: "Zgoda na scalenie", RETURN_FOR_FIX: "Zwrot do poprawki",
+  ESCALATE: "Pytanie do właściciela", ASK_OWNER_MERGE: "Prośba o scalenie"
+};
+const LATE_S = 60;  // web.LATE
+function outcomeClass(o) {
+  const v = String(o || "");
+  if (/^(merged|PASS|ok|started|automerge|renowacja|reported|api_released)$/.test(v)) return "pass";
+  if (/^(nieudane|FAIL|failed|refused)$/.test(v)) return "fail";
+  if (v === "LIMIT") return "limit";
+  if (/^(api_transient|watchdog|nieznane|starting|result|retry)$/.test(v)) return "unknown";
+  return "";
+}
 let data = null, filter = "", skew = 0;
 const drawn = {};
 const $ = id => document.getElementById(id);
@@ -249,8 +317,8 @@ function el(tag, cls, ...children) {
     c => c instanceof Node ? c : String(c)));
   return node;
 }
-function badge(value, of) {
-  const known = STATUS[value] || [value || "?", ""];
+function badge(value, of, text, colour) {
+  const known = text !== undefined ? [text, colour || ""] : STATUS[value] || [value || "?", ""];
   return el("span", "badge " + known[1], of ? el("span", "of", of) : null, known[0]);
 }
 const action = code => ACTIONS[code] || [String(code || "?"), "", 5];
@@ -282,7 +350,7 @@ function duration(seconds) {
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
   if (d) return d + " d " + h + " h";
   if (h) return h + " h " + m + " min";
-  return m ? m + " min " + (s % 60) + " s" : s + " s";
+  return m ? m + " min" + (s % 60 ? " " + s % 60 + " s" : "") : s + " s";
 }
 
 function account(c) {
@@ -322,11 +390,83 @@ function account(c) {
 }
 function countdown() {
   const now = Date.now() - skew;  // the server's clock, so a wrong local one does not matter
+  clock(now);
   for (const node of document.querySelectorAll("[data-reset]")) {
     const left = (new Date(node.dataset.reset) - now) / 1000;
     node.textContent = (left > 0 ? "Reset za " + duration(left) : "Reset minął, czekam na odczyt") +
       " (" + when(node.dataset.reset) + ")";
   }
+}
+
+// the next tick: counted down every second on the server's clock, drawn only when it changed
+function clock(now) {
+  const t = (data && data.next_tick) || {};
+  const box = $("tick");
+  if (!t.available) {
+    box.className = "tick late";
+    $("clock").textContent = "–";
+    $("tick-head").textContent = "Następny przebieg nieznany: brak migawki merge-guard";
+    $("tick-at").textContent = "";
+    $("tick-meter").firstChild.style.width = "0";
+    return;
+  }
+  const left = (new Date(t.at) - now) / 1000;
+  const late = t.overdue || left < -LATE_S;
+  box.className = "tick" + (late ? " late" : "");
+  const s = Math.max(0, Math.round(left));
+  $("clock").textContent = left > 0 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
+    : late ? "+" + duration(-left) : "teraz";
+  $("tick-head").textContent = left > 0 ? "Następny przebieg merge-guard"
+    : late ? "Przebieg spóźniony: usługa stoi, przebieg trwa długo albo lista PR-ów nie została odczytana"
+      : "Przebieg trwa, migawka pojawi się po nim";
+  $("tick-at").textContent = "o " + when(t.at) + ", co " + duration(t.interval) +
+    (t.assumed ? " (przyjęte, migawka nie podaje)" : "");
+  const done = Math.min(100, Math.max(0, 100 * (1 - left / t.interval)));
+  $("tick-meter").firstChild.style.width = done + "%";
+  $("tick-meter").setAttribute("aria-valuenow", String(Math.round(done)));
+}
+function upcomingList() {
+  const t = data.next_tick || {};
+  const list = data.upcoming || [];
+  if (!changed("upcoming", [list, t.at, t.overdue, t.available])) return;
+  $("next-note").textContent = t.overdue
+    ? "Zapowiedzi mogą być nieaktualne: merge-guard nie zapisał nowej migawki." : "";
+  $("next-note").className = "end " + (t.overdue ? "unsure" : "muted");
+  const rows = list.map(u => {
+    const [label, colour] = KINDS[u.kind] || [u.kind, ""];
+    const next = u.at && u.at === t.at;
+    const at = u.at ? el("span", "at", el("b", "", when(u.at)),
+      el("span", "", next ? "następny przebieg" : u.kind === "pauza" ? "najpóźniej" : "przebieg"))
+      : el("span", "at", el("b", "", u.since ? when(u.since) : "–"),
+        el("span", "", u.since ? "uruchomiono" : "bez terminu"));
+    const link = el("a", "", "#" + u.pr);
+    if (Number.isInteger(u.pr)) { link.href = REPO + u.pr; link.rel = "noopener"; link.target = "_blank"; }
+    const edge = { wlasciciel_scala: "owner", eskalacja: "owner", poprawka: "fix", pauza: "held" };
+    return el("li", next ? "next" : edge[u.kind] || "", at,
+      el("span", "ref", link, el("code", "", u.sha || "")),
+      el("span", "", badge(null, null, label, colour), " ", el("span", "muted", "klasa " + (u.klasa || "?"))),
+      el("span", "what", plain(u.text) + (u.until ? " (pauza do " + when(u.until) + ")" : "")));
+  });
+  if (!rows.length) rows.push(el("li", "empty", !t.available
+    ? "Brak migawki: zapowiedzi pojawią się po pierwszym przebiegu merge-guard."
+    : "Żaden PR klasy LIVE nie czeka na akcję merge-guard."));
+  $("upcoming").replaceChildren(...rows);
+}
+function timeline() {
+  const list = data.timeline || [];
+  if (!changed("timeline", list)) return;
+  const rows = list.map(r => {
+    const what = el("span", "", el("span", "ref", DONE_ACTIONS[r.action] || action(r.action)[0]),
+      el("span", "why", " " + (r.stage || "")));
+    what.title = String(r.action);
+    return el("li", "", el("time", "muted", stamp(r.ts)),
+      el("span", "ref", r.pr ? "#" + r.pr : "kolejka"), what,
+      el("span", "", r.outcome ? badge(null, null, String(r.outcome), outcomeClass(r.outcome)) : null),
+      el("span", "why", (r.sha ? String(r.sha).slice(0, 7) + " " : "") + plain(r.reason)));
+  });
+  if (!rows.length) rows.push(el("li", "empty",
+    "merge-guard jeszcze niczego nie wykonał w ostatniej części dziennika."));
+  $("timeline").replaceChildren(...rows);
 }
 
 function track(statuses, parts, label) {
@@ -454,8 +594,11 @@ function render() {
     : "merge-guard tylko zapisuje decyzje. Niczego nie scala ani nie zmienia.");
   $("refreshed").textContent = "Odświeżono " + new Date(data.generated_at).toLocaleTimeString("pl-PL");
   account(data.claude);
+  upcomingList();
+  clock(Date.now() - skew);
   board(data);
   deploys();
+  timeline();
   decisions();
 }
 

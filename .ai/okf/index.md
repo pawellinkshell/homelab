@@ -12,7 +12,8 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 * [agent-workflow](agent-workflow.md) - any change: PR, CI, review loop (max 5 runs), merge, handoff; core path only
 * [pr-review](pr-review.md) - pr-review runs, limit, resume, PR labels, automerge classes A/B/C
-* [merge-guard](merge-guard.md) - PR dispatcher: shadow mode, K2 gates and report, stage flow, four states, limit hold, panel, merge-guard.service (HOM-811)
+* [merge-guard](merge-guard.md) - PR dispatcher: shadow mode, K2 gates and report, stage flow, four states, limit hold, merge-guard.service (HOM-811)
+* [merge-guard-panel](merge-guard-panel.md) - merge-guard read-only panel (CT 103 :8090): /api/status, Claude account and limit, countdown to the next tick, upcoming actions, timeline of executed actions (HOM-813, HOM-852)
 * [merge-guard-k3](merge-guard-k3.md) - merge-guard K3/K4: classes A, B, C live, MERGE_GUARD_LIVE_CLASSES switch, executor, Codex review, eval after reviews, idempotency keys, rollback (HOM-819, HOM-821)
 * [merge-guard-k5](merge-guard-k5.md) - merge-guard K5: MERGE_GUARD_AUTOMERGE, merge of A/B, class B deploy via renowacja (deploy, smoke, rollback keys) (HOM-824)
 * [merge-guard-k6](merge-guard-k6.md) - merge-guard K6: required check `merge-guard` on main (class C and Renovate `success`), MERGE_GUARD_K6 retires the PR timer's review starts, Branch Protection cutover and rollback (HOM-832)
