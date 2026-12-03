@@ -66,6 +66,8 @@ def validate(m):
                 elif oracles[oid]["kind"] != kind:
                     errs.append("type %s: oracle %s is %s, listed as %s" % (
                         tid, oid, oracles[oid]["kind"], kind))
+        if t.get("all") not in (None, True, "static"):
+            errs.append("type %s: all must be true or \"static\"" % tid)
         if not isinstance(t.get("review", []), list):
             errs.append("type %s: review must be a list of rows" % tid)
     return errs
@@ -99,9 +101,10 @@ def resolve(oracle):
 
 def oracles_for(m, types, stage=None):
     """[(oracle id, oracle, [type ids])] for the given types, in the matrix's oracle order.
-    A type with `all: true` pulls in every oracle of stage `checks`."""
+    A type with `all: true` pulls in every oracle of stage `checks`, `all: "static"` every static
+    one of stage `checks` (HOM-858: a check or matrix change no longer runs every module's tests)."""
     want = {}
-    every = any(t.get("all") for t in types)
+    every = {t["id"]: (KINDS if t["all"] is True else (t["all"],)) for t in types if t.get("all")}
     for t in types:
         for kind in KINDS:
             v = t.get(kind)
@@ -109,8 +112,10 @@ def oracles_for(m, types, stage=None):
                 want.setdefault(oid, []).append(t["id"])
     out = []
     for oid, o in m["oracles"].items():
-        if every and o.get("stage") == "checks":
-            want.setdefault(oid, [t["id"] for t in types if t.get("all")])
+        if o.get("stage") == "checks":  # deploy-docs is a static builtin: all: "static" keeps it
+            by = [tid for tid, kinds in every.items() if o.get("kind") in kinds]
+            if by:
+                want.setdefault(oid, by)
         if oid in want and (stage is None or o.get("stage") == stage):
             out.append((oid, o, want[oid]))
     return out

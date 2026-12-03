@@ -1,5 +1,5 @@
 {
-  "_doc": "Verifiability Matrix (HOM-394). Change type -> oracles that must pass before the factory goes on; the agent never grades its own work. Read by scripts/checks/run_checks.py (stage checks: static + behavioral run locally/CI), scripts/agent/pr-review (review rows -> V rows, read from origin/main) and documented in OKF card agent-workflow. A path can match several types; the union of their oracles runs. paths: fnmatch globs on repo paths ('*' crosses '/'); exclude: globs taken out of paths; removed: true matches when a file was deleted or renamed; all: true runs every oracle of stage checks. Each type needs >= 1 static and >= 1 behavioral oracle, or {\"none\": reason} (test_matrix.py enforces). Oracle kinds: static (syntax, schema, lint), behavioral (tests, smoke, a run), cross (review by another agent). Stages: checks (run_checks.py), ci (GitHub CI pr-checks.yml), review (pr-review), deploy (after merge).",
+  "_doc": "Verifiability Matrix (HOM-394). Change type -> oracles that must pass before the factory goes on; the agent never grades its own work. Read by scripts/checks/run_checks.py (stage checks: static + behavioral run locally/CI), scripts/agent/pr-review (review rows -> V rows, read from origin/main) and documented in OKF card agent-workflow. A path can match several types; the union of their oracles runs. paths: fnmatch globs on repo paths ('*' crosses '/'); exclude: globs taken out of paths; removed: true matches when a file was deleted or renamed; all: true runs every oracle of stage checks, all: \"static\" every static oracle of stage checks (HOM-858). Each type needs >= 1 static and >= 1 behavioral oracle, or {\"none\": reason} (test_matrix.py enforces). Oracle kinds: static (syntax, schema, lint), behavioral (tests, smoke, a run), cross (review by another agent). Stages: checks (run_checks.py), ci (GitHub CI pr-checks.yml), review (pr-review), deploy (after merge).",
   "version": 1,
   "oracles": {
     "ip-map": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_ip_map.py"], "what": "every 192.168.51.x in the repo is in the address map"},
@@ -24,6 +24,9 @@
     "hoststats-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/homepage/hoststats/test_*.py"], "what": "Homepage hoststats"},
     "raport-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/raport/test_*.py"], "what": "report checker (status list from Clean Agent M6, HOM-533/HOM-550)"},
     "agent-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/agent/test_*.py"], "what": "agent scripts (handoff, pr-review, automerge, zdarzenie, ...)"},
+    "merge-guard-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/agent/test_merge_guard*.py", "scripts/agent/test_automerge.py", "scripts/agent/test_pr_review.py"], "what": "merge-guard package and its readers: automerge loads tryb.py, test_pr_review parses executor.py (HOM-858)"},
+    "macierz-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/agent/test_macierz.py", "scripts/agent/test_pojemnosc.py", "scripts/agent/test_handoff.py", "scripts/agent/test_handoff_par.py", "scripts/agent/test_zdarzenie.py"], "what": "macierz and pojemnosc and the scripts that call them: handoff, handoff-par, zdarzenie (HOM-858)"},
+    "linear-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/agent/test_linear.py"], "what": "linear CLI, incl. `linear comment --raport` which loads scripts/raport (HOM-858)"},
     "macierz-replay": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/check_macierz_replay.py"], "what": "executability matrix replay (HOM-384): the new macierz decides the last 14 days of ledger and issue state history; differences against what happened and the base version are printed, a crash fails; skipped without the ledger (CI, CT 104)"},
     "homepage-scripts-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/homepage/test_*.py"], "what": "Homepage screenshot scripts"},
     "host-op-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/host-op/test_hostop.py"], "what": "Cezar host-op checker"},
@@ -105,7 +108,7 @@
       "id": "checks",
       "name": "repo checks (scripts/checks, this matrix)",
       "paths": ["scripts/checks/*", ".ai/verifiability-matrix.json"],
-      "all": true,
+      "all": "static",
       "static": ["syntax"],
       "behavioral": ["check-tests"],
       "cross": ["pr-review"],
@@ -116,7 +119,7 @@
       "name": "report checker (scripts/raport, HOM-550)",
       "paths": ["scripts/raport/*"],
       "static": ["syntax"],
-      "behavioral": ["raport-tests", "agent-tests"],
+      "behavioral": ["raport-tests", "linear-tests"],
       "cross": ["pr-review"],
       "review": ["The status list is still read from rule M6 of the clean-agent policy, not copied into the script"]
     },
@@ -124,19 +127,29 @@
       "id": "agent-script",
       "name": "agent script (scripts/agent)",
       "paths": ["scripts/agent/*"],
+      "exclude": ["scripts/agent/merge_guard/*", "scripts/agent/test_merge_guard*.py", "scripts/agent/macierz", "scripts/agent/pojemnosc", "scripts/agent/test_macierz.py", "scripts/agent/test_pojemnosc.py"],
       "static": ["syntax"],
       "behavioral": ["agent-tests"],
       "cross": ["pr-review"],
       "review": ["New exit codes, ledger events and flags are in the agent-workflow card; a ledger or notification failure never changes the script's result"]
     },
     {
+      "id": "merge-guard",
+      "name": "merge-guard package (scripts/agent/merge_guard, HOM-858)",
+      "paths": ["scripts/agent/merge_guard/*", "scripts/agent/test_merge_guard*.py"],
+      "static": ["syntax"],
+      "behavioral": ["merge-guard-tests"],
+      "cross": ["pr-review"],
+      "review": ["New exit codes, ledger events and flags are in the agent-workflow card; a ledger or notification failure never changes the script's result"]
+    },
+    {
       "id": "macierz",
       "name": "executability matrix (scripts/agent/macierz, HOM-382)",
-      "paths": ["scripts/agent/macierz", "scripts/agent/pojemnosc"],
+      "paths": ["scripts/agent/macierz", "scripts/agent/pojemnosc", "scripts/agent/test_macierz.py", "scripts/agent/test_pojemnosc.py"],
       "static": ["syntax"],
-      "behavioral": ["agent-tests", "macierz-replay"],
+      "behavioral": ["macierz-tests", "macierz-replay"],
       "cross": ["pr-review"],
-      "review": ["The PR description quotes the macierz-replay summary from CT 103 and explains every `start`, `decyzja` and `wersje` difference as intended"]
+      "review": ["New exit codes, ledger events and flags are in the agent-workflow card; a ledger or notification failure never changes the script's result", "The PR description quotes the macierz-replay summary from CT 103 and explains every `start`, `decyzja` and `wersje` difference as intended"]
     },
     {
       "id": "script",
@@ -168,7 +181,7 @@
     {"id": "poczta", "name": "mail stack", "paths": ["deploy/poczta/*", "scripts/jev/jev.py", "deploy/homepage/hoststats/hoststats.py"], "static": ["syntax"], "behavioral": ["poczta-tests"], "cross": ["pr-review"], "review": []},
     {"id": "firefly", "name": "Firefly stack", "paths": ["deploy/firefly/*"], "static": ["syntax"], "behavioral": ["firefly-tests"], "cross": ["pr-review"], "review": []},
     {"id": "paperless", "name": "Paperless stack", "paths": ["deploy/paperless/*"], "static": ["syntax"], "behavioral": ["paperless-tests"], "cross": ["pr-review"], "review": []},
-    {"id": "claude-usage", "name": "claude-usage (CT 103)", "paths": ["deploy/claude-usage/*"], "static": ["syntax"], "behavioral": ["claude-usage-tests"], "cross": ["pr-review"], "review": []},
+    {"id": "claude-usage", "name": "claude-usage (CT 103)", "paths": ["deploy/claude-usage/*", "scripts/agent/merge_guard/tryb.py"], "static": ["syntax"], "behavioral": ["claude-usage-tests"], "cross": ["pr-review"], "review": []},
     {"id": "pytania", "name": "pytania stack", "paths": ["deploy/pytania/*"], "static": ["syntax"], "behavioral": ["pytania-tests"], "cross": ["pr-review"], "review": []},
     {"id": "glos", "name": "voice stack", "paths": ["deploy/glos/*"], "static": ["syntax"], "behavioral": ["glos-tests"], "cross": ["pr-review"], "review": []},
     {"id": "metryki", "name": "metrics stack", "paths": ["deploy/metryki/*"], "static": ["syntax"], "behavioral": ["metryki-tests"], "cross": ["pr-review"], "review": []},

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the Verifiability Matrix (HOM-394): .ai/verifiability-matrix.json, matrix.py,
 check_syntax.py and the oracle selection and ledger events of run_checks.py."""
+import glob
 import json
 import os
 import subprocess
@@ -103,10 +104,76 @@ class TestSelection(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("SKIP no ledger", r.stdout)
 
-    def test_checks_change_runs_everything(self):
-        every = {o for o, d in M["oracles"].items() if d["stage"] == "checks"}
-        self.assertEqual(oracles(["scripts/checks/check_links.py"]), every)
-        self.assertEqual(oracles([".ai/verifiability-matrix.json"]), every)
+    def test_checks_change_runs_every_static_oracle(self):
+        """HOM-858 A1: a check or matrix change runs every static oracle and the check tests,
+        not every module's tests and not the 10-minute macierz-replay."""
+        static = {o for o, d in M["oracles"].items() if d["stage"] == "checks" and d["kind"] == "static"}
+        for path in ("scripts/checks/check_links.py", ".ai/verifiability-matrix.json"):
+            with self.subTest(path):
+                got = oracles([path])
+                self.assertTrue(static <= got, static - got)
+                self.assertIn("check-tests", got)
+                for heavy in ("agent-tests", "macierz-replay", "smoke-tests", "jev-tests"):
+                    self.assertNotIn(heavy, got)
+
+    def test_all_values(self):
+        bad = {"oracles": {}, "types": [{"id": "a", "paths": ["*"], "all": "yes", "static": {"none": "x"},
+                                         "behavioral": {"none": "x"}, "cross": ["p"]}]}
+        self.assertIn("all must be true", "\n".join(matrix.validate(bad)))
+        self.assertEqual([t.get("all") for t in M["types"] if t.get("all")], ["static"])
+
+    def test_merge_guard_change_runs_its_tests_only(self):
+        """HOM-858 A2: merge_guard/** runs merge-guard-tests, not all 39 agent test files."""
+        for path in ("scripts/agent/merge_guard/engine.py", "scripts/agent/test_merge_guard_web.py"):
+            with self.subTest(path):
+                got = oracles([path])
+                self.assertIn("merge-guard-tests", got)
+                self.assertNotIn("agent-tests", got)
+        got = scripts(["scripts/agent/merge_guard/executor.py"])
+        for want in ("test_merge_guard.py", "test_merge_guard_executor.py", "test_automerge.py",
+                     "test_pr_review.py"):
+            self.assertIn("scripts/agent/" + want, got)
+        self.assertNotIn("scripts/agent/test_handoff.py", got)
+
+    def test_tryb_runs_the_timer_tests(self):
+        """HOM-858 A2: pr-powiadomienia (deploy/claude-usage) loads merge_guard/tryb.py."""
+        got = oracles(["scripts/agent/merge_guard/tryb.py"])
+        self.assertTrue({"merge-guard-tests", "claude-usage-tests"} <= got)
+        self.assertNotIn("deploy-docs", got)
+
+    def test_macierz_change_runs_its_tests_only(self):
+        """HOM-858 A3."""
+        for path in ("scripts/agent/macierz", "scripts/agent/pojemnosc", "scripts/agent/test_macierz.py"):
+            with self.subTest(path):
+                got = oracles([path])
+                self.assertIn("macierz-tests", got)
+                self.assertNotIn("agent-tests", got)
+        got = scripts(["scripts/agent/macierz"])
+        for want in ("test_macierz.py", "test_pojemnosc.py", "test_handoff.py", "test_handoff_par.py"):
+            self.assertIn("scripts/agent/" + want, got)
+
+    def test_hub_scripts_run_every_agent_test(self):
+        """HOM-858 A4: scripts used by many others keep the full suite."""
+        for path in ("scripts/agent/handoff", "scripts/agent/zdarzenie", "scripts/agent/linear",
+                     "scripts/agent/klasy.json", "scripts/agent/etap2", "scripts/agent/test_handoff.py"):
+            with self.subTest(path):
+                self.assertIn("agent-tests", oracles([path]))
+
+    def test_raport_runs_linear_tests(self):
+        got = oracles(["scripts/raport/raport.py"])
+        self.assertTrue({"raport-tests", "linear-tests"} <= got)
+        self.assertNotIn("agent-tests", got)
+
+    def test_every_agent_test_reachable(self):
+        """HOM-858: each scripts/agent/test_*.py runs for a change of itself, and --all runs all."""
+        tests = sorted(os.path.relpath(p, matrix.ROOT).replace(os.sep, "/")
+                       for p in glob.glob(os.path.join(matrix.ROOT, "scripts", "agent", "test_*.py")))
+        self.assertGreater(len(tests), 30)
+        every = {s.replace(os.sep, "/") for _, s, _ in run_checks.select([], set(), True, M) if s}
+        for t in tests:
+            with self.subTest(t):
+                self.assertIn(t, {s.replace(os.sep, "/") for s in scripts([t])})
+                self.assertIn(t, every)
 
     def test_all_flag(self):
         got = {s for _, s, _ in run_checks.select([], set(), True, M) if s}

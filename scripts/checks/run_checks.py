@@ -7,8 +7,9 @@ Changed files = diff of the merge base with --base, plus uncommitted and untrack
 Which checks run comes from `.ai/verifiability-matrix.json` (scripts/checks/matrix.py), not from
 this file: every change type whose paths match a changed file (or `removed: true` when a file was
 deleted or renamed) adds its static and behavioral oracles of stage `checks`; the union runs in
-the matrix's oracle order. A type with `all: true` (scripts/checks/**, the matrix itself) runs
-every oracle. Oracles of stage `ci` (mkdocs build), `review` (pr-review) and `deploy`
+the matrix's oracle order. Type `checks` (scripts/checks/**, the matrix itself) has `all: "static"`:
+every static oracle plus the check tests, not every module's tests (HOM-858); --all runs every
+oracle. Oracles of stage `ci` (mkdocs build), `review` (pr-review) and `deploy`
 (wdroz.py smoke, Cezar load) are listed, not run here.
 
 Fixed rules outside the matrix:
