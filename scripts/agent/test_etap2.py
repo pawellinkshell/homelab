@@ -16,6 +16,15 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = Path(__file__).resolve().parent
 SHA = "c" * 40
@@ -133,7 +142,7 @@ class WorktreePlace(unittest.TestCase):
 
 class ReuseTest(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp()
+        self.dir = _mkdtemp()
         et.DIR = self.dir
         et.POLL = 0
         self.spawned = []
@@ -209,7 +218,7 @@ class RecomputeTest(unittest.TestCase):
     """HOM-814: the recompute flag never answers with the result saved before the call."""
 
     def setUp(self):
-        self.dir = tempfile.mkdtemp()
+        self.dir = _mkdtemp()
         et.DIR = self.dir
         et.POLL = 0
         self.spawned = []
@@ -508,7 +517,7 @@ class InterleavingTest(unittest.TestCase):
     run gets the result of that run. The spawned workers run the real worker body, checks stubbed."""
 
     def setUp(self):
-        et.DIR = tempfile.mkdtemp()
+        et.DIR = _mkdtemp()
         et.POLL = 0.01
         for name in ("spawn", "alive"):
             self.addCleanup(setattr, et, name, getattr(et, name))

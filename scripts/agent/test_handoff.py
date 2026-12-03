@@ -6,6 +6,15 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HANDOFF = Path(__file__).resolve().with_name("handoff")
 
@@ -48,7 +57,7 @@ def ledger(path):
 
 class HandoffTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(_mkdtemp())
         fake = self.tmp / "claude"
         fake.write_text(FAKE_CLAUDE)
         fake.chmod(0o755)

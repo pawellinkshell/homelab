@@ -8,6 +8,15 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 SCRIPT = Path(__file__).with_name("linear")
 
@@ -287,7 +296,7 @@ class LinearTest(unittest.TestCase):
 
     def test_missing_key_file_exit_4(self):
         m = load()
-        m.TOKEN_FILE = os.path.join(tempfile.mkdtemp(), "none")
+        m.TOKEN_FILE = os.path.join(_mkdtemp(), "none")
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = m.main(["get", "HOM-1"])
@@ -295,7 +304,7 @@ class LinearTest(unittest.TestCase):
         self.assertIn("no key file", err.getvalue())
 
     def test_token_never_printed(self):
-        d = tempfile.mkdtemp()
+        d = _mkdtemp()
         tok = os.path.join(d, "t")
         Path(tok).write_text("lin_api_SECRET123\n")
         m = load()

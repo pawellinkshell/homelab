@@ -104,9 +104,11 @@ read_units = [
     "cezar-repo-sync.timer",
     "cezar-npm-update.service",
     "cezar-npm-update.timer",
+    "homelab-tmp-clean.service",
+    "homelab-tmp-clean.timer",
     "unattended-upgrades.service",
 ]
-run_units = ["cezar-repo-sync.service", "cezar-npm-update.service"]
+run_units = ["cezar-repo-sync.service", "cezar-npm-update.service", "homelab-tmp-clean.service"]
 restart_units = ["caddy.service", "cezar.service"]
 apt_upgrade = true
 snapshot = true

@@ -7,6 +7,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = Path(__file__).resolve().parent
 HOSTOP = HERE / "hostop.py"
@@ -87,7 +96,7 @@ class ValidateTest(unittest.TestCase):
 
 class CliTest(unittest.TestCase):
     def setUp(self):
-        self.d = Path(tempfile.mkdtemp())
+        self.d = Path(_mkdtemp())
         ssh = self.d / "fake-ssh"
         ssh.write_text(FAKE_SSH)
         ssh.chmod(0o755)

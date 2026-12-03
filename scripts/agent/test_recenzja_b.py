@@ -6,6 +6,15 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -115,7 +124,7 @@ class GitModeTest(unittest.TestCase):
         p.write_text(text)
 
     def setUp(self):
-        self.d = Path(tempfile.mkdtemp())
+        self.d = Path(_mkdtemp())
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "user.name", "t")

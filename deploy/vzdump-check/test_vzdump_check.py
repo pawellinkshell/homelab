@@ -5,6 +5,16 @@ import importlib.util
 import os
 import time
 import unittest
+import atexit
+import shutil
+import tempfile
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 os.environ["TZ"] = "Europe/Warsaw"
 time.tzset()
@@ -150,7 +160,7 @@ class Dumps(unittest.TestCase):
     def check(self, state):
         import json
         import tempfile
-        p = os.path.join(tempfile.mkdtemp(), "stan.json")
+        p = os.path.join(_mkdtemp(), "stan.json")
         if state is not None:
             with open(p, "w") as f:
                 json.dump(state, f)
@@ -190,7 +200,7 @@ class Offsite(unittest.TestCase):
     def check(self, state):
         import json
         import tempfile
-        p = os.path.join(tempfile.mkdtemp(), "poza-domem.json")
+        p = os.path.join(_mkdtemp(), "poza-domem.json")
         if state is not None:
             with open(p, "w") as f:
                 json.dump(state, f)
