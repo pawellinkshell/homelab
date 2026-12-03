@@ -426,6 +426,166 @@ class Dispatcher(Base):
         self.assertEqual(self.panel().status()["mode"], "LIVE")
 
 
+class Upcoming(Base):
+    """HOM-852: the countdown to the next tick, the upcoming actions and the timeline.
+
+    A snapshot row says what merge-guard did in its last tick (decide, execute, snapshot); what
+    comes next is read from that row and the keys of executor.json."""
+
+    TS = NOW - 100  # the last tick ended 100 s ago
+
+    def facts(self, pr=7, klasa="A", done=(), reviewed=True, **more):
+        results = [Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa=klasa, needs_eval=False),
+                   Result(HEAD, Stage.CI, State.PASS, 2), Result(HEAD, Stage.CHECKS, State.PASS, 2)]
+        if reviewed:
+            results.append(Result(HEAD, Stage.REVIEW_CLAUDE, State.PASS, 3))
+            if klasa == "B":
+                results.append(Result(HEAD, Stage.REVIEW_CODEX, State.PASS, 3))
+        return Facts(pr, HEAD, tuple(results), done=frozenset(done), **more)
+
+    def tick(self, *facts, live=True, k5=True, interval=300, signal=None):
+        """The snapshot one tick writes for these facts, decided by the real engine."""
+        from merge_guard import engine
+        decisions = engine.decide_queue(list(facts), self.TS, signal)
+        rows = []
+        for f, d in zip(facts, decisions):
+            row = shadow.pr_row("t", f, d, live)
+            row["k5"] = live and k5 and row["klasa"] in ("A", "B")
+            rows.append(row)
+        effector = shadow.ShadowEffector(self.log, out=lambda line: None, clock=lambda: self.TS)
+        effector.snapshot(rows, engine.limit_hold(list(facts), signal, self.TS), interval,
+                          live=frozenset({"A", "B", "C"}) if live else frozenset())
+        return decisions
+
+    def keys(self, keys):
+        """executor.json with these keys: key -> (pr, outcome)."""
+        self.write("state/executor.json", {"keys": {
+            k: {"pr": pr, "sha": HEAD, "outcome": outcome, "ts": self.TS}
+            for k, (pr, outcome) in keys.items()}, "results": []})
+
+    def upcoming(self, pr=7):
+        return [u for u in self.panel().status()["upcoming"] if u["pr"] == pr]
+
+    def test_a1_countdown_to_the_next_tick_and_overdue(self):
+        self.tick(self.facts())
+        nxt = self.panel().status()["next_tick"]
+        self.assertEqual((nxt["available"], nxt["at"], nxt["interval"], nxt["assumed"],
+                          nxt["overdue"]), (True, shadow.iso(self.TS + 300), 300, False, False))
+        self.now = self.TS + 300 + 61  # the tick is late: the service stands or the list failed
+        self.assertTrue(self.panel().status()["next_tick"]["overdue"])
+
+    def test_a1_no_or_partial_snapshot(self):
+        self.assertEqual(self.panel().status()["next_tick"]["available"], False)
+        self.write("state/state.json", {"ts": shadow.iso(self.TS), "prs": [], "interval": "x"})
+        nxt = self.panel().status()["next_tick"]
+        self.assertEqual((nxt["at"], nxt["interval"], nxt["assumed"]),
+                         (shadow.iso(self.TS + web.DEFAULT_INTERVAL), web.DEFAULT_INTERVAL, True))
+
+    def test_a2_a3_k5_merge_from_candidate_to_the_timeline(self):
+        # tick N: every gate passed, MERGE marks its key, the reporter writes success
+        (merge,) = self.tick(self.facts())
+        self.assertEqual(merge.action, Action.MERGE)
+        (item,) = self.upcoming()
+        self.assertEqual((item["kind"], item["sha"], item["klasa"], item["at"]),
+                         ("scalenie", HEAD[:7], "A", shadow.iso(self.TS + 300)))
+        self.assertIn("merge-guard", item["text"])
+        # tick N+1: WAIT on scalenie, the executor runs automerge and the PR is merged
+        (wait,) = self.tick(self.facts(done=merge.keys))
+        self.assertEqual((wait.action, wait.stages), (Action.WAIT, (Stage.MERGE,)))
+        self.keys({"mg:7:%s:automerge" % HEAD: (7, "starting")})
+        self.assertEqual(self.upcoming()[0]["kind"], "sprawdzenie")
+        self.keys({"mg:7:%s:automerge" % HEAD: (7, "merged")})
+        self.logged(self.record(pr=7, stage="scalenie", action="AUTOMERGE", status="PASS",
+                                executed=True, key="mg:7:%s:automerge" % HEAD, outcome="merged",
+                                ts=shadow.iso(self.TS + 10)))
+        data = self.panel().status()
+        self.assertEqual([u for u in data["upcoming"] if u["pr"] == 7], [])
+        self.assertEqual((data["timeline"][0]["action"], data["timeline"][0]["outcome"],
+                          data["timeline"][0]["pr"]), ("AUTOMERGE", "merged", 7))
+
+    def test_a2_a_failed_merge_is_retried_next_tick(self):
+        (merge,) = self.tick(self.facts())
+        self.tick(self.facts(done=merge.keys))
+        self.keys({"mg:7:%s:automerge" % HEAD: (7, "nieudane")})
+        (item,) = self.upcoming()
+        self.assertEqual((item["kind"], item["at"]), ("ponowienie", shadow.iso(self.TS + 300)))
+
+    def test_a2_without_k5_and_class_c(self):
+        self.tick(self.facts(), k5=False)
+        (item,) = self.upcoming()
+        self.assertEqual((item["kind"], item["at"]), ("automerge", None))
+        (ask,) = self.tick(self.facts(klasa="C"))
+        self.assertEqual(ask.action, Action.ASK_OWNER_MERGE)
+        (item,) = self.upcoming()
+        self.assertEqual((item["kind"], item["klasa"], item["at"]), ("wlasciciel_scala", "C", None))
+
+    def test_a2_a_started_stage_waits_for_its_result(self):
+        (start,) = self.tick(self.facts(reviewed=False))
+        self.assertEqual((start.action, start.stages), (Action.START, (Stage.REVIEW_CLAUDE,)))
+        (item,) = self.upcoming()  # its key is not in executor.json: it starts next tick
+        self.assertEqual((item["kind"], item["at"], item["stages"]),
+                         ("start", shadow.iso(self.TS + 300), ["recenzja_claude"]))
+        self.keys({start.keys[0]: (7, "started")})
+        (item,) = self.upcoming()
+        self.assertEqual((item["kind"], item["at"], item["since"]),
+                         ("w_toku", None, shadow.iso(self.TS)))
+
+    def test_a2_retry_and_escalation(self):
+        unknown = self.facts(reviewed=False)
+        once = Facts(7, HEAD, unknown.results + (Result(HEAD, Stage.REVIEW_CLAUDE, State.UNKNOWN, 3),))
+        (retry,) = self.tick(once)
+        self.assertEqual(retry.action, Action.RETRY)
+        self.assertEqual(self.upcoming()[0]["kind"], "ponowienie")
+        twice = Facts(7, HEAD, once.results + (Result(HEAD, Stage.REVIEW_CLAUDE, State.UNKNOWN, 4),))
+        (escalate,) = self.tick(twice)
+        self.assertEqual(escalate.action, Action.ESCALATE)
+        (item,) = self.upcoming()
+        self.assertEqual((item["kind"], item["at"]), ("eskalacja", None))
+
+    def test_a2_claude_pause_ends_at_the_first_tick_after_it(self):
+        from merge_guard.model import UsageSignal
+        signal = UsageSignal(True, self.TS, reset_at=self.TS + 1000)
+        (hold,) = self.tick(self.facts(reviewed=False), signal=signal)
+        self.assertEqual(hold.action, Action.HOLD_LIMIT)
+        (item,) = self.upcoming()
+        # ticks at TS+300, +600, +900, +1200: the first one after the reset
+        self.assertEqual((item["kind"], item["at"], item["until"]),
+                         ("pauza", shadow.iso(self.TS + 1200), shadow.iso(self.TS + 1000)))
+
+    def test_a2_shadow_rows_announce_nothing(self):
+        self.tick(self.facts(), live=False)
+        self.assertEqual(self.upcoming(), [])
+
+    def test_a3_the_timeline_is_not_crowded_out_by_decisions(self):
+        executed = self.record(pr=3, stage="scalenie", action="AUTOMERGE", executed=True,
+                               outcome="api_transient", key="mg:3:%s:automerge" % HEAD)
+        self.logged(executed, *[self.record(pr=9, ts="2027-01-15T09:%02d:00Z" % i)
+                                for i in range(60)])
+        data = self.panel().status()
+        self.assertNotIn("api_transient", [d.get("outcome") for d in data["decisions"]])
+        self.assertEqual([(t["pr"], t["outcome"]) for t in data["timeline"]], [(3, "api_transient")])
+
+    def test_a4_broken_executor_state_and_rows_are_not_a_500(self):
+        self.tick(self.facts())
+        for broken in (b"{", b"[]", json.dumps({"keys": [1]}).encode(),
+                       json.dumps({"keys": {"k": "x", "j": {"pr": "7"}}}).encode()):
+            self.write("state/executor.json", broken)
+            self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
+        self.write("state/state.json", {"ts": shadow.iso(self.TS), "interval": 300,
+                                        "prs": [{"pr": 5}, {"action": "MERGE", "mode": "LIVE"},
+                                                {"pr": 6, "mode": "LIVE", "action": "HOLD_LIMIT",
+                                                 "until": "soon", "sha": 4, "stages": "x"}]})
+        data = self.panel().status()
+        self.assertIsInstance(data["upcoming"], list)
+
+    def test_a5_the_page_shows_the_new_parts(self):
+        with open(web.PAGE, encoding="utf-8") as f:
+            page = f.read()
+        for want in ("Najbliższe akcje", "Oś zdarzeń", "next_tick", "upcoming", "timeline",
+                     "Następny przebieg", "spóźniony"):
+            self.assertTrue(want in page, want)
+
+
 class Start(unittest.TestCase):
     def setUp(self):
         """HOM-823: main() reads the environment file named by MERGE_GUARD_UI_ENV_FILE: always a
