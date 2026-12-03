@@ -353,8 +353,11 @@ def _flow(facts, holds):
 def _exhausted(facts, decision, stages, budget, burns):
     key = "mg:%d:rounds:%d" % (facts.pr, budget)
     action = Action.WAIT_OWNER if key in facts.done else Action.ESCALATE
+    # HOM-865: a FAIL of the head that used up the budget is not returned, so its return key is
+    # written with the escalation: a later head still counts it (failed_shas)
+    keys = (key, _key(facts, None, Action.RETURN_FOR_FIX)) if burns else (key,)
     return decision(action, stages, "%d fix rounds used up: no more without the owner" % budget,
-                    keys=(key,), burns_round=burns and action == Action.ESCALATE, exhausted=True)
+                    keys=keys, burns_round=burns and action == Action.ESCALATE, exhausted=True)
 
 
 def decide(facts: Facts, now: float, signal=None, holds=None) -> Decision:

@@ -320,14 +320,18 @@ class Executor:
         records, ctx = [], dict(meta or {})
         keys = list(decision.keys) or [None]
         stages = list(decision.stages) or [None]
-        for i, stage in enumerate(stages):
-            key = keys[i] if i < len(keys) else keys[-1]
-            if key is None or key in self.state["keys"]:
-                continue
-            if action in REPORTED:
+        if action in REPORTED:  # every key (HOM-865: used-up rounds carry the head's return key)
+            for i, key in enumerate(keys):
+                stage = stages[min(i, len(stages) - 1)]
+                if key is None or key in self.state["keys"]:
+                    continue
                 self._mark(key, facts, stage, action, "reported",
                            "the reporter writes the merge-guard status and the checklist")
                 records.append(self._record(decision, key, stage, "reported", ""))
+            return [r for r in records if r]
+        for i, stage in enumerate(stages):
+            key = keys[i] if i < len(keys) else keys[-1]
+            if key is None or key in self.state["keys"]:
                 continue
             records.append(self._start(facts, decision, key, stage, ctx))
         return [r for r in records if r]

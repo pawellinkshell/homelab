@@ -716,6 +716,23 @@ class ClassC(Sandbox):
         self.assertTrue(rows[10]["exhausted"])
         self.assertEqual(self.calls.reviews(), [])
         self.assertEqual(self.statuses("f" * 40)[-1]["state"], "pending")
+        # HOM-865: the escalation of a head that burned the last round also writes its return key
+        escalated = [x["key"] for x in self.executed() if x["action"] == "ESCALATE"]
+        self.assertEqual(escalated, ["mg:10:rounds:%d" % engine.MAX_ROUNDS])
+
+    def test_the_last_round_fail_marks_its_return_key(self):
+        """HOM-865: a FAIL that uses up the rounds escalates; both its keys are marked, so a later
+        head still counts this head as a burned round."""
+        pr = PR(12)
+        pr.results.append(Result("0" * 40, Stage.REVIEW_CLAUDE, State.FAIL, T0))
+        pr.add(Stage.CI, State.PASS, T0)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.add(Stage.REVIEW_CLAUDE, State.FAIL, T0)
+        rows = self.tick(FakeSource([pr]))
+        self.assertEqual((rows[12]["action"], rows[12]["exhausted"]), ("ESCALATE", True))
+        keys = sorted(x["key"] for x in self.executed() if x["action"] == "ESCALATE")
+        self.assertEqual(keys, sorted(["mg:12:rounds:%d" % engine.MAX_ROUNDS,
+                                       "mg:12:%s:return" % HEAD]))
 
     def test_a6_limit_pause_and_resume_after_an_account_switch(self):
         pr = PR(11)
