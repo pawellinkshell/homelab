@@ -1511,6 +1511,23 @@ class NewOpsMain(MainBase):
         self.assertFalse(os.path.exists(po.SUMMARY_FILE))  # nor shown on the tile
         self.assertEqual({e["decision"] for e in self.log()}, {"checked"})
 
+    def test_can_i_merge_guard_logs_are_lane_0(self):
+        """HOM-857 A1/A2: CT 103 merge-guard, its panel and the PR timer are read-only."""
+        units = ("merge-guard.service", "merge-guard-ui.service", "pr-powiadomienia.service")
+        for unit in units:
+            for op in ("logs", "status"):
+                with self.subTest(op=op, unit=unit):
+                    rc, out, _ = self.main("can-i", op, "103", unit)
+                    self.assertEqual(rc, 0, out)
+                    self.assertIn("lane 0", out)
+            for op in ("restart", "run-unit"):
+                with self.subTest(op=op, unit=unit):
+                    self.assertNotEqual(self.main("can-i", op, "103", unit)[0], 0)
+        t103 = POL["targets"]["103"]
+        for unit in units:
+            self.assertNotIn(unit, t103.get("run_units", []) + t103.get("restart_units", []))
+        self.assertEqual(self.calls, [])
+
     def test_can_i_refuses_like_the_real_call(self):
         rc, out, _ = self.main("can-i", "apt-upgrade", "101")
         self.assertEqual(rc, 3)
