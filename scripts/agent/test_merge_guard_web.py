@@ -601,6 +601,32 @@ class Upcoming(Base):
         self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=B,C\n")
         self.assertEqual(self.upcoming(), [])
 
+    def test_a2_a_parallel_step_follows_the_engines_priority(self):
+        """Review B df0ff5a1 (B5): Claude's launch stored a result while Codex's key was released;
+        the next tick takes the engine's priority over both stages (FAIL > second `nieznane` >
+        first `nieznane` > a start), so the forecast does too."""
+        (start,) = self.tick(self.facts(klasa="B", reviewed=False))
+        claude, codex = start.keys
+
+        def stored(state, unknown_before=0):
+            if unknown_before:  # the snapshot row already counted earlier `nieznane`
+                data = json.load(open(os.path.join(self.dir, "state", "state.json")))
+                data["prs"][0]["unknown"] = {"recenzja_claude": unknown_before}
+                self.write("state/state.json", data)
+            self.write("state/executor.json", {
+                "keys": {claude: {"pr": 7, "sha": HEAD, "stage": "recenzja_claude",
+                                  "outcome": "result", "ts": self.TS}},
+                "results": [{"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "state": state,
+                             "at": self.TS}]})
+            (item,) = self.upcoming()
+            return item["kind"], item["stages"], item["at"]
+
+        due = shadow.iso(self.TS + 300)
+        self.assertEqual(stored("nieznane"), ("ponowienie", ["recenzja_claude"], due))
+        self.assertEqual(stored("FAIL"), ("poprawka", ["recenzja_claude"], due))
+        self.assertEqual(stored("PASS"), ("start", ["recenzja_codex"], due))
+        self.assertEqual(stored("nieznane", unknown_before=1), ("eskalacja", ["recenzja_claude"], due))
+
     def test_a2_a_released_start_names_only_its_stage(self):
         b = self.facts(klasa="B", reviewed=False)
         (start,) = self.tick(b)
