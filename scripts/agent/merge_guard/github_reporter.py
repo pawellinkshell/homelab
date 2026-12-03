@@ -279,9 +279,12 @@ class Reporter:
                 and self.clock() < mine.get("next_try", 0))
 
     def _failed(self, mine, sig, what, pr, error):
-        """The state after one more failed write of `sig`, logged with the next try."""
+        """The state after one more failed write of `sig`, logged with the next try. The written
+        signature is dropped: a failed write may still have reached GitHub (a 502 after the
+        change), so the next content is written whatever was written before (review B b7f4080b)."""
         fails = mine.get("fails", 0) + 1 if mine.get("fail_sig") == sig else 1
-        out = {**mine, "fails": fails, "fail_sig": sig}
+        out = {k: v for k, v in mine.items() if k != "sig"}
+        out.update(fails=fails, fail_sig=sig)
         if fails >= MAX_FAILS:
             gap = min(BACKOFF_BASE * 2 ** (fails - MAX_FAILS), BACKOFF_MAX)
             out["next_try"] = self.clock() + gap

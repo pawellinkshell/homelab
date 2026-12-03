@@ -460,6 +460,24 @@ class Reporting(unittest.TestCase):
             self.assertEqual(len(run.calls), n, kind)
             self.logged.clear()
 
+    def test_an_ambiguous_failed_write_never_hides_the_old_state(self):
+        """Review B b7f4080b: `success` written; a `pending` state fails three times with 502 (GitHub
+        may have applied it); back to the first state: it is written again, not taken as written."""
+        for kind, target in (("status", "statuses"), ("checkrun", "check-runs")):
+            if os.path.exists(self.path):
+                os.remove(self.path)
+            run = Recorder()
+            r = self.reporter(run, kind=kind)
+            r.tick([item()], [1])                              # state 1 written
+            run.fail[("POST", target)] = (502, "Bad Gateway")
+            run.fail[("PATCH", target)] = (502, "Bad Gateway")
+            for _ in range(3):
+                r.tick([item(labels=("wip",))], [1])            # state 2 fails (maybe applied)
+            run.fail.clear()
+            before = len([1 for m, k in run.kinds() if k == target])
+            r.tick([item()], [1])                              # back to state 1
+            self.assertEqual(len([1 for m, k in run.kinds() if k == target]), before + 1, kind)
+
     def test_a_new_content_is_tried_at_once_after_failures(self):
         run = Recorder(fail={("POST", "issues"): (500, "boom")})
         r = self.reporter(run)
