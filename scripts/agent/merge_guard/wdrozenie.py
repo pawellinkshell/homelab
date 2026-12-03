@@ -188,12 +188,12 @@ def note_body(entry):
     owner = owner_text(entry)
     return "\n".join(
         [CHECKLIST_MARKER,
-         "**merge-guard** · klasa **%s** · head `%s` · scalony `%s` · tryb **LIVE (K5)**"
+         "**merge-guard** · klasa **%s** · head `%s` · scalony `%s` · tryb **LIVE**"
          % (entry["klasa"], entry["sha"][:7], entry["merge_sha"][:7]), "",
          "| Etap | Stan |", "|---|---|"]
         + ["| %s | %s |" % r for r in rows] + [""]
         + (["**Dla właściciela:** %s" % owner] if owner else [])
-        + ["", "<sub>K5: merge-guard scala klasy A i B (`MERGE_GUARD_AUTOMERGE=1`); wdrożenie "
+        + ["", "<sub>merge-guard scala klasy A i B; wdrożenie "
            "klasy B, smoke i rollback wykonuje `homelab-renowacja`, merge-guard zapisuje ich "
            "wynik.</sub>", ""])
 

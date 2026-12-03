@@ -1,7 +1,7 @@
-"""The executor of merge-guard (HOM-819 K3, HOM-821 K4): carries out the decisions of the live classes.
+"""The executor of merge-guard (HOM-819, HOM-821, HOM-824): carries out the decisions of live PRs.
 
-Only PRs whose class is live (`tryb.live_classes`, K4: any of A, B, C) get here; every other PR stays
-in shadow mode and the old system (`pr-review`, `etap2` through the PR timer) handles it.
+Every class is live (`tryb.live_classes`); under the fuse SHADOW_MODE=all nothing gets here and the
+sessions run `pr-review` and `automerge` themselves (the PR timer no longer starts reviews, K7).
 
 What it does per action of `engine.decide` (one action per PR head and tick):
 - START/RETRY `run_checks`: `scripts/agent/etap2 <PR>` detached (one result per SHA, read back by
@@ -10,7 +10,8 @@ What it does per action of `engine.decide` (one action per PR head and tick):
   `PR_REVIEW_GLOWICA=<sha>` (another head: nothing starts) and `PR_REVIEW_EWALUACJA=none` (the eval
   comes after the review here, never before or next to it); a RETRY adds `PR_REVIEW_PONOWKA=<sha>`,
   the one extra run of that head (pr-review's run limit still applies). Then a detached
-  `pr-review --result <run>` posts the verdict; the PR timer's collect sweep is the safety net.
+  `pr-review --result <run>` posts the verdict; the PR timer's collect sweep is the safety net
+  (it collects a run whose status still says „Recenzja trwa”).
 - START/RETRY `recenzja_codex` (class B only, K4): the same with `--drugi` (Orca workflow
   pr-review-b, Codex; its own runs, status „Cezar review B” and run limit). Not a Claude stage:
   a Claude pause does not hold it, a Codex LIMIT pauses only it. Both reviewers of a class B head
@@ -21,9 +22,9 @@ What it does per action of `engine.decide` (one action per PR head and tick):
 - RETURN_FOR_FIX, ESCALATE, ASK_OWNER_MERGE: the key; the reporter (github_reporter) writes the
   `merge-guard` status (`failure` or `action_required`) and the checklist comment.
 - MERGE (A and B, every gate passed): the key is marked once (`automerge`), so the decision turns
-  into WAIT on `scalenie` and the reporter writes `success`. Without K5 the existing automerge
-  (sessions) merges. DEPLOY: never. Class C is merged by the owner (ASK_OWNER_MERGE), never here.
-- K5 (HOM-824, `MERGE_GUARD_AUTOMERGE=1`, `merging` = the live classes A/B): on the next WAIT on
+  into WAIT on `scalenie` and the reporter writes `success`. DEPLOY: never. Class C is merged by
+  the owner (ASK_OWNER_MERGE), never here.
+- The merge (HOM-824, `merging` = the live classes A/B, none under the fuse): on the next WAIT on
   `scalenie` (so `success` is reported before the merge) the executor runs `scripts/agent/automerge
   <PR>` with `MERGE_GUARD_EXECUTOR=1` (the same gates, the squash pinned to the head SHA) under the
   key `mg:<pr>:<sha>:automerge`, written before the start. The merge counts only when `pulls/<n>`

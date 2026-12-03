@@ -5,7 +5,7 @@ description: The repo squash-merges only and deletes head branches; branches sta
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-03T09:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-03T21:30:00Z}
 sources:
   - {id: HOM-28, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-28"}
   - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pr-review.md"}
@@ -29,5 +29,5 @@ The merge gate is now the `merge-guard` status plus `automerge`'s own checks: me
 ## Consequences
 - After a dependency PR merges, merge `origin/main` into the waiting branch; do not stack.
 - CI is still the agent's duty ([pr-loop](../policies/pr-loop.md)).
-- A head without a `merge-guard` status cannot merge: merge-guard must run every class live and report (card [merge-guard-k6](../merge-guard-k6.md)). Rollback: delete the rule in the repo's branch settings and set `MERGE_GUARD_K6=0`.
+- A head without a `merge-guard` status cannot merge: merge-guard must run every class live and report (card [merge-guard](../merge-guard.md)). Rollback: delete the rule in the repo's branch settings; `SHADOW_MODE=all` in `/etc/default/merge-guard` stops merge-guard (K7, HOM-855).
 - `.github/CODEOWNERS` still only documents class C: code owner review is not required by the rule.

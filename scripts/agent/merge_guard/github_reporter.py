@@ -2,10 +2,10 @@
 
 For every open PR head: one summary check `merge-guard` and one living checklist comment. Nothing
 else is written: no agent, review, merge or deploy starts from here (the executor starts them for
-the live classes, K3). Off unless `MERGE_GUARD_GITHUB_REPORT=1`; a PR of a live class is always
-reported (HOM-819); a class C PR that passed every gate gets `success` (K6, HOM-832) and the
-checklist line „Dla właściciela”: that line is how the owner learns it is ready. Renovate PRs are
-reported whenever a class is live (K6), so a required check never blocks them.
+the live classes). Every open PR is reported, always (K7, HOM-855: no switch; also under the fuse
+SHADOW_MODE=all, then with shadow decisions); a class C PR that passed every gate gets `success`
+(HOM-832) and the checklist line „Dla właściciela”: that line is how the owner learns it is ready.
+Renovate PRs get `success` „nie dotyczy”, so the required check on `main` never blocks them.
 
 - Check: by default (`MERGE_GUARD_CHECK_KIND=status`, owner decision HOM-818) a commit status with
   the context `merge-guard` on the PR head (`POST statuses/<sha>`); a required status in Branch
@@ -26,7 +26,7 @@ reported whenever a class is live (K6), so a required check never blocks them.
 States of the check (PR head; a status shows `pending` for `in_progress` and `action_required`):
 `in_progress` (tests, reviews, hold by a gate or a Claude limit
 pause), `success` (every gate passed: ready to merge / handed to the deploy; for class C ready for
-the owner's merge, K6), `failure` (a FAIL or the fix rounds used up), `action_required` (the owner
+the owner's merge), `failure` (a FAIL or the fix rounds used up), `action_required` (the owner
 must decide: an escalation; a commit status shows it as `pending`, so a required check never passes
 on it). Renovate PRs get `success` "nie dotyczy", so a required check does not stop their automerge.
 """
@@ -42,8 +42,8 @@ from .model import Action, Stage
 from .sources import CHECKLIST_MARKER
 
 NAME = "merge-guard"
-# K5 (HOM-824): in the checklist of a head merge-guard merges itself. scripts/agent/automerge reads it
-# on any host (CT 104 has no /etc/default/merge-guard) and steps back; gone once the switch is off.
+# HOM-824: in the checklist of a head merge-guard merges itself. scripts/agent/automerge reads it
+# on any host (CT 104 has no /etc/default/merge-guard) and steps back; gone under the fuse.
 K5_MARKER = "<!-- merge-guard:k5 -->"
 DEFAULT_KIND = "status"  # owner decision (HOM-818): no GitHub App; a required status works the same
 MAX_FAILS = 3           # failed writes of one content tried on every tick, then the backoff
@@ -207,22 +207,21 @@ def outcome(facts, decision, row):
 
 
 OWNER_ACTIONS = ("ESCALATE", "WAIT_OWNER", "ASK_OWNER_MERGE")
-FOOTER_SHADOW = ("<sub>Etap „Recenzja Codex” dotyczy tylko klasy B. Stary system (`pr-review`, "
-                 "`automerge`) nadal decyduje o scaleniu.</sub>")
-FOOTER_LIVE = ("<sub>Tryb LIVE (K4): merge-guard sam uruchamia testy, recenzję Claude'a%s i "
+FOOTER_SHADOW = ("<sub>Bezpiecznik `SHADOW_MODE=all`: merge-guard niczego nie uruchamia ani nie "
+                 "scala; recenzję (`pr-review`) i scalenie (`automerge`) prowadzą sesje.</sub>")
+FOOTER_LIVE = ("<sub>merge-guard sam uruchamia testy, recenzję Claude'a%s i "
                "ewaluację tego PR-a (ewaluacja zawsze po recenzjach). %s</sub>")
 FOOTER_LIVE_MERGE = {
     "C": "Klasa C: scala tylko właściciel, nigdy automerge; po zaliczeniu wszystkich bram check "
-         "`merge-guard` ma stan `success` (K6), więc wystarczy zwykły przycisk scalenia.",
-    None: "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a scala dotychczasowy "
-          "`automerge` (merge-guard scala od kroku K5).",
+         "`merge-guard` ma stan `success`, więc wystarczy zwykły przycisk scalenia.",
+    None: "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`; scala `automerge`.",
     "K5": "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a w następnym cyklu "
-          "merge-guard sam scala PR przez `automerge` (K5)%s.",
+          "merge-guard sam scala PR przez `automerge`%s.",
 }
 
 
 def footer_live(klasa, k5=False):
-    """The live footer of one class: who reviews and who merges (K5: merge-guard, HOM-824)."""
+    """The live footer of one class: who reviews and who merges (A/B: merge-guard, HOM-824)."""
     if k5 and klasa in ("A", "B"):
         merge = FOOTER_LIVE_MERGE["K5"] % (
             "; wdrożenie, smoke i rollback wykonuje `homelab-renowacja`" if klasa == "B" else "")
@@ -456,11 +455,6 @@ class Reporter:
         self._save()
         self.out("merge-guard: comment PR #%d: %s" % (facts.pr, how))
         return 1
-
-
-def enabled(env):
-    """Only an explicit MERGE_GUARD_GITHUB_REPORT=1 turns the reports on."""
-    return str(env.get("MERGE_GUARD_GITHUB_REPORT", "0")).strip() == "1"
 
 
 def report_path(log):

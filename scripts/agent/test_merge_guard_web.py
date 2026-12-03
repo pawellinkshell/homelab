@@ -42,11 +42,11 @@ class Base(unittest.TestCase):
         self.dir = tmp.name
         self.log = os.path.join(self.dir, "state", "decisions.jsonl")
         self.env_file = os.path.join(self.dir, "merge-guard.env")
-        # HOM-823: the host's default environment file says class C is live (as in CT 103 after
-        # K3); no test may read it, so every panel gets the test's own file
+        # HOM-823: the host's default environment file holds the fuse; no test may read it, so
+        # every panel gets the test's own file
         self.host_file = os.path.join(self.dir, "host-merge-guard")
         with open(self.host_file, "w", encoding="utf-8") as f:
-            f.write("MERGE_GUARD_LIVE_CLASSES=C\n")
+            f.write("SHADOW_MODE=all\n")
         for module in (tryb, web):
             patcher = mock.patch.object(module, "ENV_FILE", self.host_file)
             patcher.start()
@@ -94,10 +94,10 @@ class Base(unittest.TestCase):
                          env_file=self.env_file)
 
     def test_the_host_environment_file_never_leaks_in(self):
-        """HOM-823: CT 103 with MERGE_GUARD_LIVE_CLASSES=C made this suite fail in etap2."""
-        self.assertEqual(self.panel().status()["mode"], "SHADOW_MODE")
+        """HOM-823: a switch in CT 103's file made this suite fail in etap2."""
+        self.assertEqual(self.panel().status()["mode"], "ACTIVE")
         leaky = web.Panel(self.log, self.account(), {}, clock=lambda: self.now)
-        self.assertEqual(leaky.status()["mode"], "LIVE")  # what reading the host file would give
+        self.assertEqual(leaky.status()["mode"], "SHADOW_MODE=all")  # reading the host file
 
     def logged(self, *records):
         self.write("state/decisions.jsonl", "".join(json.dumps(r) + "\n" for r in records))
@@ -151,7 +151,7 @@ class Server(Base):
     def test_status_before_the_dispatcher_wrote_anything(self):
         data = self.status()
         self.assertEqual((data["prs"], data["decisions"]), ([], []))
-        self.assertEqual(data["mode"], "SHADOW_MODE")
+        self.assertEqual((data["mode"], data["fuse"]), ("ACTIVE", False))
         self.assertFalse(data["snapshot"]["available"])
         claude = data["claude"]
         self.assertEqual((claude["plan"], claude["state"], claude["used_pct"], claude["resets_at"]),
@@ -392,7 +392,7 @@ class Dispatcher(Base):
         self.assertEqual(self.panel().status()["prs"][0]["statuses"]["ci"], "PASS")
 
     def test_the_entry_gates_reach_the_status_and_the_page(self):
-        """HOM-818: gates, the override and the report flag are in /api/status; the page shows them."""
+        """HOM-818: gates and the override are in /api/status; the page shows them."""
         facts = Facts(4, HEAD, (), labels=("hold", "guard:override"), draft=False)
         held = Facts(5, HEAD, (), draft=True)
         effector = shadow.ShadowEffector(self.log, out=lambda line: None, clock=lambda: NOW)
@@ -404,10 +404,10 @@ class Dispatcher(Base):
         self.assertEqual((by_pr[4]["override"], by_pr[4]["gates"]), (["hold"], []))
         self.assertEqual((by_pr[5]["action"], by_pr[5]["gates"], by_pr[5]["draft"]),
                          ("HOLD_GATE", ["draft"], True))
-        self.assertTrue(data["snapshot"]["github_report"])
+        self.assertNotIn("github_report", data["snapshot"])
         with open(web.PAGE, encoding="utf-8") as f:
             page = f.read()
-        for want in ("HOLD_GATE", "Brama: ", "guard:override", "github_report"):
+        for want in ("HOLD_GATE", "Brama: ", "guard:override"):
             self.assertIn(want, page)
 
     def test_the_dispatchers_pause(self):
@@ -417,13 +417,25 @@ class Dispatcher(Base):
         self.assertEqual((queue["held"], queue["source"]), (True, "merge-guard"))
         self.assertIs(web.queue_state(hold, account, NOW + 601)["held"], False)
 
-    def test_banner_mode(self):
-        self.assertEqual(self.panel(env={"SHADOW_MODE": "0"}).status()["mode"], "LIVE")
-        self.assertEqual(self.panel().status()["mode"], "SHADOW_MODE")
-        self.logged(self.record())  # what the dispatcher did wins over this process's setting
-        self.assertEqual(self.panel(env={"SHADOW_MODE": "0"}).status()["mode"], "SHADOW_MODE")
-        self.logged(dict(self.record(), mode="live"))
-        self.assertEqual(self.panel().status()["mode"], "LIVE")
+    def test_k7_a5_banner_mode_is_active_or_the_fuse(self):
+        self.assertEqual(self.panel().status()["mode"], "ACTIVE")
+        self.logged(self.record())  # an old shadow line in the log changes nothing
+        self.assertEqual(self.panel().status()["mode"], "ACTIVE")
+        self.assertEqual(self.panel(env={"SHADOW_MODE": "all"}).status()["mode"], "SHADOW_MODE=all")
+        self.write("merge-guard.env", "SHADOW_MODE=all\n")
+        status = self.panel().status()
+        self.assertEqual((status["mode"], status["fuse"], status["merging"]),
+                         ("SHADOW_MODE=all", True, []))
+
+    def test_k7_a5_an_old_snapshot_still_renders(self):
+        """state.json written before K7 (github_report, classes_text) until the first tick."""
+        self.write("state/state.json", {"ts": shadow.iso(NOW - 60), "mode": "live", "interval": 300,
+                                        "github_report": True, "classes_text": "Klasy A, B, C: LIVE",
+                                        "classes": {"A": "LIVE", "B": "LIVE", "C": "LIVE"},
+                                        "automerge": True, "merging": ["A", "B"], "prs": []})
+        data = self.panel().status()
+        self.assertTrue(data["snapshot"]["available"])
+        self.assertEqual(data["mode"], "ACTIVE")
 
 
 class Upcoming(Base):
@@ -436,9 +448,8 @@ class Upcoming(Base):
 
     def setUp(self):
         super().setUp()
-        # the switches the next tick reads (the test's own file, never the host's): all classes
-        # live and K5 on, as in CT 103
-        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        # the file the next tick reads (the test's own, never the host's): no fuse, as in CT 103
+        self.write("merge-guard.env", "")
 
     def test_the_host_environment_file_never_leaks_in(self):
         os.remove(self.env_file)  # Base's check needs no switch file of the test either
@@ -583,23 +594,18 @@ class Upcoming(Base):
         self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
 
     def test_a2_switches_of_now_win_over_the_snapshot(self):
-        """K5 or the live class switched off in the environment file since the last tick: the
-        next tick reads the file anew, so nothing of it is announced."""
+        """The fuse set in the environment file since the last tick: the next tick reads the
+        file anew, so nothing of it is announced; lifted again, the merge is."""
         (merge,) = self.tick(self.facts())
         self.handed_over(merge)
-        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
         self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
-        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=0\n")
-        self.assertEqual(self.upcoming()[0]["kind"], "automerge")
-        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=C\n")
+        self.write("merge-guard.env", "SHADOW_MODE=all\n")
         self.assertEqual(self.upcoming(), [])
-        # K5 turned on after a K4 hand-over: the next tick merges, whatever the snapshot's k5
+        # a row of a tick that did not merge: the next tick merges, whatever the snapshot's k5
         (merge,) = self.tick(self.facts(), k5=False)
         self.handed_over(merge)
-        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.write("merge-guard.env", "")
         self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
-        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=B,C\n")
-        self.assertEqual(self.upcoming(), [])
 
     def test_a2_a_parallel_step_follows_the_engines_priority(self):
         """Review B df0ff5a1 (B5): Claude's launch stored a result while Codex's key was released;
@@ -713,11 +719,7 @@ class Upcoming(Base):
         (item,) = self.upcoming()
         self.assertEqual((item["kind"], item["at"]), ("ponowienie", shadow.iso(self.TS + 300)))
 
-    def test_a2_without_k5_and_class_c(self):
-        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\n")  # K5 off for the next tick
-        self.tick(self.facts(), k5=False)
-        (item,) = self.upcoming()
-        self.assertEqual((item["kind"], item["at"]), ("automerge", None))
+    def test_a2_class_c_waits_for_the_owner(self):
         (ask,) = self.tick(self.facts(klasa="C"))
         self.assertEqual(ask.action, Action.ASK_OWNER_MERGE)
         (item,) = self.upcoming()

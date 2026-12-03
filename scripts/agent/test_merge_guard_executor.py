@@ -162,12 +162,11 @@ class Sandbox(unittest.TestCase):
         self.evals["state"] = "trwa"
         return "trwa", "started run 1234"
 
-    def tick(self, source, live=LIVE_C, report_all=False, advance=300):
+    def tick(self, source, live=LIVE_C, advance=300):
         source.eval_reader = self.eval_state
         self.now += advance
         ok = cli.tick(source, self.effector, self.now, out=self.out.append, interval=300,
-                      reporter=self.reporter, executor=self.executor, live=live,
-                      report_all=report_all)
+                      reporter=self.reporter, executor=self.executor, live=live)
         self.assertTrue(ok)
         with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
             return {r["pr"]: r for r in json.load(f)["prs"]}
@@ -186,6 +185,8 @@ class Sandbox(unittest.TestCase):
 # ---------- the switch ----------
 
 class LiveClasses(unittest.TestCase):
+    """K7 (HOM-855): every class live by default; the one switch is the fuse SHADOW_MODE=all."""
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -195,50 +196,59 @@ class LiveClasses(unittest.TestCase):
         with open(self.file, "w", encoding="utf-8") as f:
             f.write(text)
 
-    def test_empty_or_missing_is_shadow(self):
-        self.assertEqual(tryb.live_classes({}, self.file)[0], frozenset())
-        self.write("CLAUDE_CONFIG_DIR=/x\n")
-        self.assertEqual(tryb.live_classes({}, self.file)[0], frozenset())
+    def test_a2_target_mode_by_default(self):
+        for text in (None, "", "CLAUDE_CONFIG_DIR=/x\n", "SHADOW_MODE=1\n"):
+            if text is not None:
+                self.write(text)
+            self.assertEqual(tryb.live_classes({}, self.file), (LIVE_ALL, []), text)
+            self.assertEqual(tryb.merging_classes({}, self.file), frozenset({"A", "B"}), text)
+            self.assertEqual(tryb.mode({}, self.file), "ACTIVE", text)
+            self.assertFalse(tryb.fuse_on({}, self.file), text)
 
-    def test_c_from_the_file(self):
-        self.write("# K3\nMERGE_GUARD_LIVE_CLASSES=c\n")
-        self.assertEqual(tryb.live_classes({}, self.file)[0], LIVE_C)
-        self.write('MERGE_GUARD_LIVE_CLASSES="C"\n')
-        self.assertEqual(tryb.live_classes({}, self.file)[0], LIVE_C)
+    def test_a1_old_stage_lines_are_ignored(self):
+        self.write("MERGE_GUARD_LIVE_CLASSES=C\nMERGE_GUARD_AUTOMERGE=0\nMERGE_GUARD_K6=0\n"
+                   "MERGE_GUARD_GITHUB_REPORT=0\n")
+        self.assertEqual(tryb.live_classes({}, self.file)[0], LIVE_ALL)
+        self.assertEqual(tryb.merging_classes({}, self.file), frozenset({"A", "B"}))
+        for gone in ("automerge_on", "k6_on", "settings", "LIVE_KEY", "AUTOMERGE_KEY", "K6_KEY"):
+            self.assertFalse(hasattr(tryb, gone), gone)
 
-    def test_k4_a1_every_class_may_be_live(self):
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C,X\n")
+    def test_a2_the_fuse_from_the_file_without_a_restart(self):
+        self.write("SHADOW_MODE=all\n")
         live, notes = tryb.live_classes({}, self.file)
-        self.assertEqual(live, LIVE_ALL)
-        self.assertEqual(notes, ["nieznana klasa 'X' pominięta"])
-        self.write("MERGE_GUARD_LIVE_CLASSES=a; b\n")
-        self.assertEqual(tryb.live_classes({}, self.file)[0], frozenset({"A", "B"}))
+        self.assertEqual(live, frozenset())
+        self.assertIn("SHADOW_MODE=all", notes[0])
+        self.assertEqual(tryb.merging_classes({}, self.file), frozenset())
+        self.assertEqual(tryb.mode({}, self.file), "SHADOW_MODE=all")
+        self.write('SHADOW_MODE="ALL"\n')
+        self.assertTrue(tryb.fuse_on({}, self.file))
+        self.write("SHADOW_MODE=1\n")  # the line changed: target mode at the next read
+        self.assertEqual(tryb.live_classes({}, self.file)[0], LIVE_ALL)
 
-    def test_k4_a1_removing_a_class_and_the_fuse_without_a_restart(self):
-        env = {"MERGE_GUARD_LIVE_CLASSES": "A,B,C"}  # what the process started with
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
-        self.assertEqual(tryb.live_classes(env, self.file)[0], LIVE_ALL)
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,C\n")
-        self.assertEqual(tryb.live_classes(env, self.file)[0], frozenset({"A", "C"}))
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nSHADOW_MODE=all\n")
-        self.assertEqual(tryb.live_classes(env, self.file)[0], frozenset())
+    def test_a2_the_fuse_from_the_process_environment(self):
+        self.write("SHADOW_MODE=1\n")  # the file never lifts a fuse of the process
+        self.assertTrue(tryb.fuse_on({"SHADOW_MODE": "all"}, self.file))
+        self.assertTrue(tryb.fuse_on({"SHADOW_MODE": "all"}, self.file + ".none"))
+        self.assertFalse(tryb.fuse_on({"SHADOW_MODE": "1"}, self.file + ".none"))
 
-    def test_the_fuse(self):
-        self.write("MERGE_GUARD_LIVE_CLASSES=C\nSHADOW_MODE=all\n")
-        self.assertEqual(tryb.live_classes({}, self.file)[0], frozenset())
-        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
-        self.assertEqual(tryb.live_classes({"SHADOW_MODE": "all"}, self.file)[0], frozenset())
-        self.assertEqual(tryb.live_classes({"SHADOW_MODE": "1"}, self.file)[0], LIVE_C)
+    def test_a2_owns_merge_only_on_the_dispatcher_host(self):
+        """automerge steps back only where the env file exists (CT 103); elsewhere the K5 marker."""
+        self.assertFalse(tryb.owns_merge("A", {}, self.file))  # no file: CT 104
+        self.write("")
+        self.assertTrue(tryb.owns_merge("A", {}, self.file))
+        self.assertTrue(tryb.owns_merge("B", {}, self.file))
+        self.assertFalse(tryb.owns_merge("C", {}, self.file))
+        self.write("SHADOW_MODE=all\n")
+        self.assertFalse(tryb.owns_merge("A", {}, self.file))
+        self.assertFalse(tryb.owns_merge("A", {}, None))
 
-    def test_a8_removing_c_from_the_file_wins_over_the_process_env(self):
-        """The process started with C (EnvironmentFile); the file no longer has it: shadow."""
-        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
-        env = {"MERGE_GUARD_LIVE_CLASSES": "C"}
-        self.assertEqual(tryb.live_classes(env, self.file)[0], LIVE_C)
-        self.write("CLAUDE_CONFIG_DIR=/x\n")
-        self.assertEqual(tryb.live_classes(env, self.file)[0], frozenset())
-        # no file at all: the process environment
-        self.assertEqual(tryb.live_classes(env, self.file + ".none")[0], LIVE_C)
+    def test_a3_the_file_path_is_required(self):
+        """HOM-823: no function falls back to the host's /etc/default/merge-guard."""
+        for name in ("fuse_on", "live_classes", "merging_classes", "mode"):
+            with self.assertRaises(TypeError, msg=name):
+                getattr(tryb, name)({})
+        with self.assertRaises(TypeError):
+            tryb.owns_merge("A", {})
 
     def test_describe(self):
         self.assertEqual(tryb.describe(LIVE_C), "Klasa C: LIVE · Klasy A, B: SHADOW")
@@ -344,22 +354,23 @@ class ClassC(Sandbox):
             self.assertEqual(x["mode"], "live")
         self.assertEqual(len(self.calls.reviews()), 1)
 
-    def test_a2_classes_a_and_b_get_no_write(self):
-        prs = [PR(2, "A"), PR(3, "B")]
+    def test_k7_a2_the_fuse_starts_nothing_and_still_reports(self):
+        """SHADOW_MODE=all: no live class, nothing runs, every PR still gets its status."""
+        prs = [PR(2, "A"), PR(3, "B"), PR(4)]
         src = FakeSource(prs)
         for _ in range(3):
-            rows = self.tick(src)
-        self.assertEqual([rows[2]["action"], rows[3]["action"]], ["START", "START"])
-        self.assertEqual((rows[2]["mode"], rows[3]["mode"]), ("SHADOW", "SHADOW"))
-        self.assertEqual((self.calls.runs, self.calls.spawns, self.writer.calls), ([], [], []))
+            rows = self.tick(src, live=frozenset())
+        self.assertEqual([rows[n]["action"] for n in (2, 3, 4)], ["START"] * 3)
+        self.assertEqual({rows[n]["mode"] for n in (2, 3, 4)}, {"SHADOW"})
+        self.assertEqual((self.calls.runs, self.calls.spawns), ([], []))
         self.assertEqual(self.executed(), [])
         self.assertTrue(all(x.get("mode") == "shadow" for x in self.lines()))
-
-    def test_a2_class_c_without_the_switch_is_shadow(self):
-        src = FakeSource([PR(4)])
-        rows = self.tick(src, live=frozenset())
-        self.assertEqual(rows[4]["mode"], "SHADOW")
-        self.assertEqual((self.calls.runs, self.calls.spawns, self.writer.calls), ([], [], []))
+        self.assertEqual({path for _, path, _ in self.writer.calls if path.startswith("issues/")},
+                         {"issues/2/comments", "issues/3/comments", "issues/4/comments"})
+        self.assertTrue(self.statuses())
+        body = [p["body"] for m, path, p in self.writer.calls if path == "issues/4/comments"][0]
+        self.assertIn("SHADOW_MODE=all", body)
+        self.assertNotIn("merge-guard:k5", body)
 
     def test_a3_ticks_and_a_restart_repeat_nothing(self):
         pr = PR(5)
@@ -774,12 +785,13 @@ class ClassC(Sandbox):
         self.assertEqual((etap2["executed"], etap2["outcome"]), (True, "started"))
         self.assertEqual(etap2["key"], "mg:15:%s:run_checks:start:0" % HEAD)
 
-    def test_report_all_off_reports_only_live_prs(self):
+    def test_k7_a2_every_pr_is_reported(self):
+        """No report switch any more: every open PR gets its checklist, live or not."""
         src = FakeSource([PR(17), PR(18, "B")])
         self.tick(src)
         paths = {path for _, path, _ in self.writer.calls}
         self.assertIn("issues/17/comments", paths)
-        self.assertNotIn("issues/18/comments", paths)
+        self.assertIn("issues/18/comments", paths)
 
 
 # ---------- K4 (HOM-821): classes A and B live ----------
@@ -811,7 +823,7 @@ class ClassesAB(Sandbox):
         self.assertEqual(rows[20]["action"], "MERGE")
         self.assertEqual(self.statuses()[-1]["state"], "success")
         body = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
-        self.assertIn("scala dotychczasowy `automerge`", body)
+        self.assertIn("scala `automerge`", body)
         self.restart()
         for _ in range(2):
             rows = self.tick(src, LIVE_ALL)
@@ -1022,170 +1034,38 @@ class PrReviewM9(unittest.TestCase):
 
 
 class PanelClasses(unittest.TestCase):
-    def test_api_status_names_the_classes(self):
+    def test_k7_a5_api_status_says_active_or_the_fuse(self):
         from merge_guard import web
         with tempfile.TemporaryDirectory() as d:
             env_file = os.path.join(d, "merge-guard")
             with open(env_file, "w", encoding="utf-8") as f:
-                f.write("MERGE_GUARD_LIVE_CLASSES=C\n")
+                f.write("MERGE_GUARD_LIVE_CLASSES=C\n")  # a leftover line changes nothing
             account = mock.Mock()
             account.read.return_value = {"state": "OK", "resets_at": None}
             panel = web.Panel(os.path.join(d, "decisions.jsonl"), account, {}, clock=lambda: T0,
                               env_file=env_file)
             status = panel.status()
-            self.assertEqual(status["classes"], {"A": "SHADOW", "B": "SHADOW", "C": "LIVE"})
-            self.assertEqual(status["classes_text"], "Klasa C: LIVE · Klasy A, B: SHADOW")
-            self.assertEqual(status["mode"], "LIVE")
-            with open(env_file, "w", encoding="utf-8") as f:
-                f.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
-            status = panel.status()   # K4 A2: the next request shows the file as it is now
             self.assertEqual(status["classes"], {"A": "LIVE", "B": "LIVE", "C": "LIVE"})
-            self.assertEqual(status["classes_text"], "Klasy A, B, C: LIVE")
+            self.assertEqual((status["mode"], status["fuse"], status["merging"]),
+                             ("ACTIVE", False, ["A", "B"]))
             self.assertEqual(status["classes_notes"], [])
+            for gone in ("automerge", "classes_text"):
+                self.assertNotIn(gone, status)
             with open(env_file, "w", encoding="utf-8") as f:
-                f.write("\n")
-            self.assertEqual(panel.status()["mode"], "SHADOW_MODE")
+                f.write("SHADOW_MODE=all\n")
+            status = panel.status()   # the next request shows the file as it is now
+            self.assertEqual((status["mode"], status["fuse"], status["merging"]),
+                             ("SHADOW_MODE=all", True, []))
+            self.assertEqual(status["classes"], {"A": "SHADOW", "B": "SHADOW", "C": "SHADOW"})
 
-    def test_panel_page_names_no_fixed_class_split(self):
+    def test_panel_page_shows_active_or_the_fuse(self):
         with open(os.path.join(sources.HERE, "panel.html"), encoding="utf-8") as f:
             page = f.read()
         self.assertNotIn("Klasa C: LIVE", page)
-        self.assertIn("data.classes_text", page)
-
-
-# ---------- the old path ----------
-
-class OldTimerSkipsClassC(unittest.TestCase):
-    """A7: pr-powiadomienia starts no review of a class C PR while C is live."""
-
-    def setUp(self):
-        self.pp = load_file("pr_pow_k3", os.path.join(sources.ROOT, "deploy", "claude-usage",
-                                                      "pr-powiadomienia"))
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.file = os.path.join(tmp.name, "merge-guard")
-        self.pp.MERGE_GUARD_ENV = self.file
-        self.pp.MERGE_GUARD_TRYB = os.path.join(sources.HERE, "tryb.py")
-        # HOM-823: start_review reads the process env (the fuse): none of the host's leaks in
-        patcher = mock.patch.dict(os.environ)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        for key in ("SHADOW_MODE", "MERGE_GUARD_LIVE_CLASSES"):
-            os.environ.pop(key, None)
-
-    def write(self, text):
-        with open(self.file, "w", encoding="utf-8") as f:
-            f.write(text)
-
-    def test_k4_a7_owns_every_live_class_and_nothing_else(self):
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
-        for klasa in "ABC":
-            self.assertEqual(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: klasa), klasa)
-        self.write("MERGE_GUARD_LIVE_CLASSES=A\n")
-        self.assertEqual(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "A"), "A")
-        self.assertFalse(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "B"))
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nSHADOW_MODE=all\n")
-        self.assertFalse(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "A"))
-
-    def test_k4_a7_live_a_and_b_start_nothing_and_come_back_after_a_rollback(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.pp.STATE_DIR = tmp.name
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
-        sha, now = "h" * 40, 1_800_000_000
-        prs = [{"number": n, "title": "Zmiana (HOM-%d)" % n, "headRefOid": sha,
-                "author": {"login": "x"}, "isDraft": False} for n in (1, 2)]
-        runs = [{"headSha": sha, "status": "completed", "conclusion": "success",
-                 "createdAt": "2026-11-17T10:00:00Z"}]
-        state, klasy = {}, {1: "A", 2: "B"}
-        later = now + self.pp.REVIEW_AFTER_MIN * 60
-        self.pp.review_plan(state, prs, runs, set(), now)
-
-        def forbidden(*a, **kw):
-            raise AssertionError("a process: %r" % (a,))
-        with mock.patch.object(self.pp, "pr_klasa", klasy.get), \
-                mock.patch.object(self.pp.subprocess, "run", forbidden), \
-                mock.patch.object(self.pp.subprocess, "Popen", forbidden):
-            did = self.pp.review_sweep(state, prs, runs, later, reviewed=set())
-        self.assertEqual(did, {"1": "merge-guard (klasa A)", "2": "merge-guard (klasa B)"})
-        self.assertFalse(state["review"]["1"]["done"] or state["review"]["2"]["done"])
-        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")                   # A and B leave the switch
-        started = []
-        with mock.patch.object(self.pp, "pr_klasa", klasy.get):
-            did = self.pp.review_sweep(
-                state, prs, runs, later + self.pp.REVIEW_RETRY_MIN * 60 + 1, reviewed=set(),
-                start=lambda p, i: started.append(p["number"]) or (True, "started x"))
-        self.assertEqual(sorted(started), [1, 2])
-
-    def test_owns_only_class_c_while_live(self):
-        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
-        self.assertTrue(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "C"))
-        self.assertFalse(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "A"))
-        self.assertFalse(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "B"))
-
-        def broken(n):
-            raise RuntimeError("gh: HTTP 502")
-        self.assertFalse(self.pp.merge_guard_owns(1, env={}, klasa_of=broken))
-        self.write("MERGE_GUARD_LIVE_CLASSES=C\nSHADOW_MODE=all\n")
-        self.assertFalse(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "C"))
-        self.write("\n")
-        self.assertFalse(self.pp.merge_guard_owns(1, env={}, klasa_of=lambda n: "C"))
-
-    def test_start_review_starts_nothing_for_class_c(self):
-        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
-
-        def forbidden(*a, **kw):
-            raise AssertionError("a process: %r" % (a,))
-        with mock.patch.object(self.pp, "pr_klasa", lambda n: "C"), \
-                mock.patch.object(self.pp.subprocess, "run", forbidden), \
-                mock.patch.object(self.pp.subprocess, "Popen", forbidden):
-            self.assertEqual(self.pp.start_review({"number": 1}, "HOM-1"),
-                             (False, "merge-guard (klasa C)"))
-
-    def test_a_class_c_draft_is_still_made_ready(self):
-        """HOM-564: no draft waits; merge-guard holds drafts, so the timer readies it."""
-        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
-        calls = []
-
-        def run(argv, **kw):
-            calls.append(argv[1:])
-            return subprocess.CompletedProcess(argv, 0, "", "")
-        with mock.patch.object(self.pp, "pr_klasa", lambda n: "C"), \
-                mock.patch.object(self.pp.subprocess, "run", run):
-            self.assertEqual(self.pp.start_review({"number": 1, "isDraft": True}, "HOM-1"),
-                             (False, "merge-guard (klasa C)"))
-        self.assertEqual(calls, [["pr", "ready", "1"]])
-
-    def test_a8_rollback_gives_the_waiting_head_the_old_review(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.pp.STATE_DIR = tmp.name
-        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
-        sha, now = "h" * 40, 1_800_000_000
-        prs = [{"number": 1, "title": "Zmiana (HOM-1)", "headRefOid": sha, "author": {"login": "x"},
-                "isDraft": False}]
-        runs = [{"headSha": sha, "status": "completed", "conclusion": "success",
-                 "createdAt": "2026-11-17T10:00:00Z"}]
-        state = {}
-        later = now + self.pp.REVIEW_AFTER_MIN * 60
-        self.pp.review_plan(state, prs, runs, set(), now)            # first green sight
-        with mock.patch.object(self.pp, "pr_klasa", lambda n: "C"):
-            did = self.pp.review_sweep(state, prs, runs, later, reviewed=set())
-        self.assertEqual(did, {"1": "merge-guard (klasa C)"})
-        rec = state["review"]["1"]
-        self.assertFalse(rec["done"])
-        self.assertFalse(rec.get("eval"))
-        self.write("\n")                                              # rollback: no C
-        started = []
-        did = self.pp.review_sweep(state, prs, runs, later + self.pp.REVIEW_RETRY_MIN * 60 + 1,
-                                   reviewed=set(),
-                                   start=lambda p, i: started.append(p["number"]) or (True, "started x"))
-        self.assertEqual((started, did), ([1], {"1": "started x"}))
-
-    def test_class_a_goes_the_old_way(self):
-        self.write("MERGE_GUARD_LIVE_CLASSES=C\n")
-        with mock.patch.object(self.pp, "pr_klasa", lambda n: "A"):
-            self.assertEqual(self.pp.start_review({"number": 1}, None), (True, "no HOM-xx"))
+        for want in ('"ACTIVE"', '"SHADOW_MODE=all"', "data.merging"):
+            self.assertIn(want, page)
+        for gone in ("MERGE_GUARD_AUTOMERGE", "github_report", "classes_text", "(K5)"):
+            self.assertNotIn(gone, page)
 
 
 class PrReviewRetry(unittest.TestCase):

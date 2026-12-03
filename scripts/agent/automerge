@@ -23,16 +23,15 @@ Every condition must hold, otherwise the script refuses and prints each reason:
 The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
 push after the check makes GitHub reject it.
 
-merge-guard K5 (HOM-824): while /etc/default/merge-guard (`MERGE_GUARD_UI_ENV_FILE` in tests) has
-`MERGE_GUARD_AUTOMERGE=1` and the PR's class A or B in `MERGE_GUARD_LIVE_CLASSES` (no fuse
-`SHADOW_MODE=all`), merge-guard merges that class itself: a call without `MERGE_GUARD_EXECUTOR=1`
-(a session) refuses with exit 4 after the checks, so nothing merges twice; `--check` still works.
-merge-guard's own call sets `MERGE_GUARD_EXECUTOR=1` and merges as before. Any unreadable switch
-keeps the old behaviour (merge-guard's tryb.py, read now). The switch file exists only in CT 103, so
-on any other host (CT 104 sessions) the PR itself says it: merge-guard's checklist comment of a head
-it merges carries `<!-- merge-guard:k5 -->` (author OWNER); while it is there the same refusal
-holds. merge-guard removes it on its next tick after the switch goes off; a comment that cannot be
-read keeps the old behaviour.
+merge-guard (HOM-824; the default since K7, HOM-855): merge-guard merges classes A and B itself.
+Where /etc/default/merge-guard exists (CT 103; `MERGE_GUARD_UI_ENV_FILE` in tests) and holds no
+fuse `SHADOW_MODE=all`, a call without `MERGE_GUARD_EXECUTOR=1` (a session) refuses a class A or B
+PR with exit 4 after the checks, so nothing merges twice; `--check` still works. merge-guard's own
+call sets `MERGE_GUARD_EXECUTOR=1` and merges as before. Any unreadable switch keeps automerge
+merging (merge-guard's tryb.py, read now). On any other host (CT 104 sessions) the PR itself says
+it: merge-guard's checklist comment of a head it merges carries `<!-- merge-guard:k5 -->` (author
+OWNER); while it is there the same refusal holds. merge-guard removes it on its next tick under the
+fuse; a comment that cannot be read keeps automerge merging.
 
 CLASSES BY RISK (HOM-584): the data is scripts/agent/klasy.json, the one source for this
 script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps them equal).
@@ -751,7 +750,7 @@ def main():
         return
     if merge_guard_merges(cls) or merge_guard_marked(a.pr):  # HOM-824: K5 merges it, never twice
         print("automerge: refused PR #%d at %s: merge-guard merges class %s itself "
-              "(MERGE_GUARD_AUTOMERGE=1, K5); it is ready, merge-guard merges it on its next tick"
+              "(HOM-824); it is ready, merge-guard merges it on its next tick"
               % (a.pr, sha[:7], cls))
         log({**entry, "result": "merge-guard"})
         sys.exit(4)

@@ -16,7 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from merge_guard import __main__ as cli  # noqa: E402
-from merge_guard import engine, shadow, sources  # noqa: E402
+from merge_guard import engine, github_reporter, shadow, sources  # noqa: E402
 from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # noqa: E402
 
 HEAD, OLD = "a" * 40, "b" * 40
@@ -84,8 +84,9 @@ class Sandbox(unittest.TestCase):
         self.log = os.path.join(self.dir, "state", "decisions.jsonl")
         self.env = {"HOME": self.dir, "PATH": "", "MERGE_GUARD_GH": "/fake/gh",
                     "MERGE_GUARD_LOG": self.log, "MERGE_GUARD_ETAP2_DIR": self.etap2,
-                    "MERGE_GUARD_USAGE": self.usage, "SHADOW_MODE": "1",
-                    # K3: never the host's /etc/default/merge-guard (CT 103 may run class C live)
+                    "MERGE_GUARD_USAGE": self.usage, "SHADOW_MODE": "all",
+                    # never the host's /etc/default/merge-guard (HOM-823); the fuse comes from the
+                    # process environment here: nothing is executed, only read and reported
                     "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "no-env-file")}
 
     def write(self, name, content):
@@ -133,9 +134,19 @@ class ShadowWritesNothing(Sandbox):
         self.write("etap2/%s.json" % ("c" * 40), {"sha": "c" * 40, "ok": True})
         return FakeGh(github(self.PRS))
 
+    def reads(self, gh):
+        """The GET calls; the rest are the reporter's own writes (status, checklist comment)."""
+        out = []
+        for argv in gh.calls:
+            if argv[2:4] == ["--method", "GET"]:
+                out.append(argv)
+            else:  # K7: reported also under the fuse; only the reporter's allowed writes
+                github_reporter.check_write(argv)
+        return out
+
     def assert_read_only(self, gh):
         self.assertTrue(gh.calls)
-        for argv in gh.calls:
+        for argv in self.reads(gh):
             sources.check_read_only(argv)
             self.assertEqual(argv[:5], ["/fake/gh", "api", "--method", "GET", "--paginate"])
             self.assertFalse({"-X", "-f", "-F", "--field", "--raw-field", "--input"} & set(argv))
@@ -148,7 +159,8 @@ class ShadowWritesNothing(Sandbox):
         self.assert_read_only(gh)
         after = tree(self.dir)
         self.assertEqual(set(after) - set(before), {os.path.join("state", "decisions.jsonl"),
-                                                    os.path.join("state", "state.json")})
+                                                    os.path.join("state", "state.json"),
+                                                    os.path.join("state", "report.json")})
         self.assertEqual({k: after[k] for k in before}, before)
         got = {(r["pr"], r["stage"]): (r["action"], r["klasa"]) for r in self.lines()}
         self.assertEqual(got[(1, "run_checks")], ("START", "A"))
@@ -160,13 +172,14 @@ class ShadowWritesNothing(Sandbox):
         self.assertEqual([r.get("note") for r in self.lines() if r["stage"] == "ewaluacja"], [None])
         self.assertIn("shadow PR #1", out)
 
-    def test_no_variable_means_shadow(self):
+    def test_k7_no_variable_means_the_target_mode(self):
         env = dict(self.env)
         del env["SHADOW_MODE"]
         gh = self.setup_prs()
-        self.assertEqual(self.run_once(gh, env)[0], 0)
-        self.assert_read_only(gh)
-        self.assertEqual({r["mode"] for r in self.lines()}, {"shadow"})
+        code, out = self.run_once(gh, env)
+        self.assertEqual(code, 0, out)
+        self.assertIn("ACTIVE", out)
+        self.assertEqual({r["mode"] for r in self.lines() if r.get("pr")}, {"live"})
 
     def test_only_an_explicit_zero_leaves_shadow(self):
         for value in (None, "", "1", "true", "yes", "false", "off"):
@@ -178,7 +191,7 @@ class ShadowWritesNothing(Sandbox):
         gh = self.setup_prs()
         code, out = self.run_once(gh, dict(self.env, SHADOW_MODE="0"))
         self.assertEqual((code, gh.calls, self.lines()), (2, [], []))
-        self.assertIn("no mode makes every class live", out)  # K3: only MERGE_GUARD_LIVE_CLASSES
+        self.assertIn("SHADOW_MODE=0 is refused", out)
         with self.assertRaises(NotImplementedError):
             shadow.make_effector({"SHADOW_MODE": "0"}, self.log)
 
@@ -215,7 +228,7 @@ class ShadowWritesNothing(Sandbox):
         gh = FakeGh({"pulls": [{"number": 4, "sha": HEAD, "draft": False, "user": "renovate[bot]"},
                                {"number": 5, "sha": OLD, "draft": True, "user": "someone"}]})
         self.assertEqual(self.run_once(gh)[0], 0)
-        self.assertEqual(len(gh.calls), 1)
+        self.assertEqual(len(self.reads(gh)), 1)
         self.assertEqual([r["action"] for r in self.lines()], ["SKIP", "HOLD_GATE"])
 
     def test_bad_interval_and_no_gh(self):

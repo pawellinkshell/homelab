@@ -25,7 +25,7 @@ Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zo
 
    Podział na klasy: [niżej](#klasy-pr).
 
-**Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także szkic i PR z gałęzi `worktree-*`. Jeśli PR nie ma żadnego wyniku recenzji (`REVIEW_PASS`/`REVIEW_FAIL` w dzienniku zdarzeń) 20 minut po tym, jak CI na jego czubku zrobiło się zielone, timer `pr-powiadomienia` w CT 103 sam oznacza szkic jako gotowy, pobiera treść zadania z Lineara i uruchamia `pr-review`. Robi to raz na commit, najwyżej dwa PR-y na przebieg; nieudany start ponawia po 30 minutach. Gdy PR czeka na ewaluację (kod 11, [niżej](#ewaluacja-przed-recenzją-hom-788)), timer pyta co 10 minut, najwyżej 6 razy na commit (liczy się każda nieudana próba od pierwszego kodu 11, także start zaraz po zielonym CI). Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego, a także prośbę bez linku do PR tego repo i prośbę o PR bez wymaganej, zaliczonej ewaluacji głowicy).
+**Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także PR z gałęzi `worktree-*`. Recenzje (i ewaluację, scalenie klas A i B oraz wdrożenie klasy B) uruchamia `merge-guard` w CT 103, gdy CI i etap 2 commita przeszły. Timer `pr-powiadomienia` od K7 ([HOM-855](https://linear.app/pawel-linkshell-homelab/issue/HOM-855)) nie uruchamia żadnej recenzji: szkic z zielonym CI oznacza jako gotowy (`merge-guard` zatrzymuje szkice) i zbiera wynik przebiegu, którego proces `pr-review --result` zginął. Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego, a także prośbę bez linku do PR tego repo i prośbę o PR bez wymaganej, zaliczonej ewaluacji głowicy).
 
 Na laptopie właściciela (WSL) `pr-review` i `automerge` wykonują się w CT 103 i pokazują ten sam wynik ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757), [opis](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-code/README.md)).
 
@@ -62,7 +62,7 @@ PR ze ścieżkami typu `model-prompt` potrzebuje przed scaleniem zaliczonej ewal
 | nieczytelna macierz, rejestr albo GitHub; reguł z `main` nie da się pobrać ani przez git, ani jako archiwum z GitHuba (dotyczy każdego PR); głowica zmieniła się w trakcie sprawdzania | kod 3, bez recenzji |
 | zaliczona | recenzja startuje, w nagłówku zadania jest wiersz `M9` z id przebiegu |
 
-Po kodzie 11 uruchom to samo polecenie jeszcze raz, gdy ewaluacja się skończy; PR bez żadnej recenzji bierze wtedy timer. Po FAIL skrypt niczego nie powtarza: jedną powtórkę uruchamia agent (`rejestr.py start-eval`), a po niej sam wywołuje `pr-review`. Przypadek, który pada też na `main`, nie blokuje, chyba że PR ma plik klasy C albo spoza klas. Druga recenzja (`--drugi`) nie sprawdza ewaluacji, `--owner-approved` jej nie pomija. Reguły pochodzą z `automerge` z `main` (`scripts/agent/ewaluacja_pr.py`), więc PR ich nie osłabi.
+Po kodzie 11 uruchom to samo polecenie jeszcze raz, gdy ewaluacja się skończy; PR bez żadnej recenzji bierze wtedy `merge-guard`. Po FAIL skrypt niczego nie powtarza: jedną powtórkę uruchamia agent (`rejestr.py start-eval`), a po niej sam wywołuje `pr-review`. Przypadek, który pada też na `main`, nie blokuje, chyba że PR ma plik klasy C albo spoza klas. Druga recenzja (`--drugi`) nie sprawdza ewaluacji, `--owner-approved` jej nie pomija. Reguły pochodzą z `automerge` z `main` (`scripts/agent/ewaluacja_pr.py`), więc PR ich nie osłabi.
 
 ## Limit przebiegów i recenzja przyrostowa (HOM-180)
 
@@ -103,7 +103,7 @@ Decyzja właściciela z 2026-12-01: sprawdzenia deterministyczne idą raz na com
 - **sukces**: nagłówek zadania dostaje linię `S2: pass <sha> run_checks [K1-K3]`, a węzły Orca `checks` (`pr-review`) i `kontrole` (`pr-review-b`) nie uruchamiają sprawdzeń drugi raz (`scripts/orca/glowa-pr etap2`).
 - **brak wyniku** (błąd albo dłużej niż 30 min): tylko ostrzeżenie; workflow sprawdza sam, jak przed HOM-800.
 
-Sprawdzenia liczą dwa procesy w tle: nadzorca i uruchomiony przez niego worker, więc przerwany `pr-review` (timer PR daje mu 420 s) ich nie zabija; kolejne wywołanie czeka na wynik. Kto co zapisuje (HOM-814):
+Sprawdzenia liczą dwa procesy w tle: nadzorca i uruchomiony przez niego worker, więc przerwany `pr-review` (efektor `merge-guard` daje mu 420 s) ich nie zabija; kolejne wywołanie czeka na wynik. Kto co zapisuje (HOM-814):
 
 - **worker** pisze tylko prywatny plik swojego przebiegu `<sha>.<pid wywołującego>-<uuid>.json` (plik tymczasowy, `fsync`, podmiana), jako ostatnią czynność;
 - **nadzorca** publikuje ten wynik do wspólnego `<sha>.json` dopiero, gdy worker zakończył się kodem 0. Nieudany lub zabity worker albo nieudana publikacja nie publikują nic: prywatny plik znika, a powód trafia do `<sha>.err`;
@@ -202,7 +202,7 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 
 Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-head-commit`). Gdy ktoś wypchnie coś po sprawdzeniu, GitHub odrzuci merge.
 
-Od kroku K5 `merge-guard` ([HOM-824](https://linear.app/pawel-linkshell-homelab/issue/HOM-824)): gdy w `/etc/default/merge-guard` (CT 103) jest `MERGE_GUARD_AUTOMERGE=1`, a klasa A albo B jest w `MERGE_GUARD_LIVE_CLASSES`, takie PR-y scala sam `merge-guard` (przez ten sam `automerge`), a wdrożenie klasy B śledzi po przebiegu `homelab-renowacja`. `automerge` wywołany przez sesję odmawia wtedy tych klas (kod 4, powód w wyjściu), `--check` działa dalej. Opis i wycofanie: [README merge-guard](https://github.com/pawellinkshell/homelab/blob/main/deploy/merge-guard/README.md).
+PR-y klas A i B scala sam `merge-guard` ([HOM-824](https://linear.app/pawel-linkshell-homelab/issue/HOM-824), od K7 bez przełącznika: [HOM-855](https://linear.app/pawel-linkshell-homelab/issue/HOM-855)) przez ten sam `automerge`, a wdrożenie klasy B śledzi po przebiegu `homelab-renowacja`. `automerge` wywołany przez sesję odmawia tych klas (kod 4, powód w wyjściu), `--check` działa dalej. Wyjątek: bezpiecznik `SHADOW_MODE=all` w `/etc/default/merge-guard` (CT 103) oddaje scalanie A i B sesjom. Opis i wycofanie: [README merge-guard](https://github.com/pawellinkshell/homelab/blob/main/deploy/merge-guard/README.md).
 
 Od 3 grudnia 2026 (K6, [HOM-832](https://linear.app/pawel-linkshell-homelab/issue/HOM-832)) repo jest publiczne, a `main` ma ochronę gałęzi: wymagany status `merge-guard`, bez obejścia, także dla administratorów. Scalenie bez `success` od merge-guard odrzuca więc sam GitHub; `automerge` i zasady w `CLAUDE.md` sprawdzają dalej swoje warunki.
 

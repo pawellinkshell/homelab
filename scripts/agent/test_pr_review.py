@@ -961,12 +961,13 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertIn("state=pending", (self.tmp / "statuses").read_text())
 
     def start_line_pattern(self):
-        """The regex pr-powiadomienia uses on pr-review's output (review 7a631153, B1)."""
-        src = (PR_REVIEW.parents[2] / "deploy" / "claude-usage" / "pr-powiadomienia").read_text(encoding="utf-8")
+        """The regex merge-guard's executor uses on pr-review's output (review 7a631153, B1; K7
+        HOM-855: the PR timer no longer starts reviews)."""
+        src = (PR_REVIEW.parent / "merge_guard" / "executor.py").read_text(encoding="utf-8")
         import re
-        return re.search(r're\.search\(r"(started run [^"]+)", r\.stdout\)', src).group(1)
+        return re.search(r'STARTED_RUN = re\.compile\(r"(started run [^"]+)"\)', src).group(1)
 
-    def test_start_line_parsed_by_pr_powiadomienia_both_engines(self):
+    def test_start_line_parsed_by_merge_guard_both_engines(self):
         import re
         pattern = self.start_line_pattern()
         r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")

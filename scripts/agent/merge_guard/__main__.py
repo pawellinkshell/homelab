@@ -5,22 +5,19 @@
 Run from scripts/agent (or with it on PYTHONPATH). Each tick also rewrites state.json next to
 the log; the read-only panel (python3 -m merge_guard.web) shows both.
 
-Live classes (K3 HOM-819, K4 HOM-821): MERGE_GUARD_LIVE_CLASSES (any of A, B, C), read on every
-tick from the environment file (MERGE_GUARD_UI_ENV_FILE, default /etc/default/merge-guard), else the
-process environment; SHADOW_MODE=all is the fuse (every class in shadow). A live PR is carried out
-by executor.py and always reported (check + checklist), also when MERGE_GUARD_GITHUB_REPORT is 0;
-so is the `success` check of a Renovate PR while any class is live (K6, HOM-832).
-The pre-merge eval of a model-prompt head is read for every PR once its reviews passed (K4).
-K5 (HOM-824): MERGE_GUARD_AUTOMERGE=1 in the same file makes merge-guard merge the live classes A
-and B itself (scripts/agent/automerge) and follow the class B deploy of homelab-renowacja; 0 or
-missing gives the merge back to automerge (sessions). Class C is never merged here.
+Target mode (HOM-855, K7): classes A, B and C are live, every open PR gets the `merge-guard`
+status and one checklist comment, merge-guard merges A and B itself (scripts/agent/automerge) and
+follows the class B deploy of homelab-renowacja; class C is merged by the owner. The only switch is
+the fuse SHADOW_MODE=all, read on every tick from the environment file (MERGE_GUARD_UI_ENV_FILE,
+default /etc/default/merge-guard) or the process environment: every class in shadow, nothing
+executed or merged, the status and the checklist still reported. The pre-merge eval of a
+model-prompt head is read for every PR once its reviews passed.
 
-Environment: SHADOW_MODE (unset or 1 = shadow outside the live classes, all = fuse, 0 = refused),
+Environment: SHADOW_MODE (unset or 1 = target mode, all = fuse, 0 = refused),
 MERGE_GUARD_LOG (default ~/.local/state/merge-guard/decisions.jsonl), MERGE_GUARD_INTERVAL (s,
 default 300), MERGE_GUARD_GH (default: gh on PATH), MERGE_GUARD_ETAP2_DIR (else ETAP2_DIR, else
 ~/.local/state/homelab/etap2), MERGE_GUARD_USAGE (default /var/lib/claude-usage/usage.json),
-MERGE_GUARD_GITHUB_REPORT (K2: 1 = write the check `merge-guard` and one checklist comment per PR to
-GitHub, default 0), MERGE_GUARD_CHECK_KIND (status = default, a commit status named merge-guard;
+MERGE_GUARD_CHECK_KIND (status = default, a commit status named merge-guard;
 checkrun or auto only for a GitHub App token).
 
 The loop ends (exit 0) when its code or class rules change on disk; systemd starts it again.
@@ -47,17 +44,17 @@ def is_live(facts, live):
 
 
 def tick(source, effector, now, out=print, interval=None, reporter=None, executor=None,
-         live=frozenset(), notes=(), report_all=True, merging=frozenset()):
+         live=frozenset(), notes=(), merging=frozenset()):
     """One pass over the open PRs; False when something could not be read.
-    `live`: the live classes of this tick (K3); their PRs go to `executor` and to `reporter`
-    (report_all=False: only those). `merging` (K5, HOM-824): the live classes A/B merge-guard
-    merges itself; the deploy follow-up of merged PRs runs on every tick whatever the switches."""
+    `live`: the live classes of this tick (all, or none under the fuse); their PRs go to
+    `executor`. Every PR goes to `reporter`. `merging`: the live classes A/B merge-guard merges
+    itself; the deploy follow-up of merged PRs runs on every tick, also under the fuse."""
     if executor is None:
         live = merging = frozenset()
     else:
         merging = frozenset(merging) & live & {"A", "B"}
         executor.merging = merging
-        try:  # K5: merged PRs are not listed; never stopped by the Claude limit or the switch
+        try:  # merged PRs are not listed; never stopped by the Claude limit or the fuse
             effector.executed(executor.follow(now))
         except executor_mod.ExecViolation:
             raise
@@ -80,7 +77,7 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
             unread.append(shadow.unread_row(pr.get("number") or 0, pr.get("title"), pr.get("sha"),
                                             str(e)[:300]))
     live_prs = set()
-    if live:  # K3: the executor's keys and results join the facts of a live PR
+    if live:  # the executor's keys and results join the facts of a live PR
         if not errors:
             executor.forget([pr.get("number") for pr in prs])
         for i, f in enumerate(facts):
@@ -106,14 +103,10 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
     for row in rows:
         row["k5"] = row["mode"] == "LIVE" and row.get("klasa") in merging
     effector.snapshot(rows + unread, engine.limit_hold(facts, signal, now), interval,
-                      reporting=reporter is not None and (report_all or bool(live)),
-                      live=live, notes=notes, merging=merging)
-    # K6 (HOM-832): while any class is live, Renovate PRs get their `success` too, so a required
-    # `merge-guard` check never blocks them (they are never live themselves)
-    shown = live_prs | ({f.pr for f in facts if f.renovate} if live else set())
-    if reporter is not None and (report_all or shown):  # K2: a failed write never stops the loop
-        items = [x for x in zip(facts, decisions, rows) if report_all or x[0].pr in shown]
-        sent = reporter.tick(items, [pr.get("number") for pr in prs])
+                      reporting=reporter is not None, live=live, notes=notes, merging=merging)
+    # every PR, Renovate too (`success` „nie dotyczy”): `main` requires the `merge-guard` status
+    if reporter is not None:  # a failed write never stops the loop
+        sent = reporter.tick(list(zip(facts, decisions, rows)), [pr.get("number") for pr in prs])
         out("merge-guard: report: %d GitHub writes" % sent)
     out("merge-guard: tick: %d open PRs (%d live), %d new log lines, %d actions, %d not read"
         % (len(prs), len(live_prs), written, len(done), len(errors)))
@@ -121,7 +114,7 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
 
 
 def live_of(env, env_file):
-    """The live classes of this tick (tryb), read again every time: no restart to switch."""
+    """The live classes of this tick (tryb: all, or none under the fuse), read again every time."""
     live, notes = tryb.live_classes(env, env_file)
     return live, tuple(notes)
 
@@ -164,8 +157,6 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=
         or os.path.join(home, ".local/state/homelab/etap2"),
         env.get("MERGE_GUARD_USAGE") or "/var/lib/claude-usage/usage.json",
         eval_reader=eval_reader)
-    report_all = github_reporter.enabled(env)
-    # built always: a live PR is reported also when the K2 report of every PR is off
     reporter = github_reporter.Reporter(
         github_reporter.Writer(gh, run=run, cwd=sources.ROOT), github_reporter.report_path(log),
         plan=lambda: account.active_plan(env, tryb.env_file_path(env)),
@@ -173,21 +164,20 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=
     executor = executor_mod.Executor(executor_mod.state_path(log), gh=gh,
                                      github=sources.GitHub(gh, run=run), notes=reporter)
     env_file = tryb.env_file_path(env)
-    print("merge-guard: %s; log %s" % (
-        "reports the check and the checklist comment of every PR to GitHub" if report_all
-        else "reports only the PRs of live classes", log), flush=True)
+    print("merge-guard: reports the check and the checklist comment of every PR; log %s" % log,
+          flush=True)
     loaded, shown = fingerprint(), None
     while True:
         live, notes = live_of(env, env_file)
-        merging = tryb.merging_classes(env, env_file)  # K5, read on every tick
+        merging = tryb.merging_classes(env, env_file)  # read on every tick
         if (live, notes, merging) != shown:
             shown = (live, notes, merging)
-            print("merge-guard: %s; automerge K5: %s%s" % (
-                tryb.describe(live), ", ".join(sorted(merging & live)) or "wyłączony",
-                "".join("; " + n for n in notes)), flush=True)
+            print("merge-guard: %s; %s; scala: %s%s" % (
+                tryb.mode(env, env_file), tryb.describe(live),
+                ", ".join(sorted(merging & live)) or "nic", "".join("; " + n for n in notes)),
+                flush=True)
         ok = tick(source, effector, time.time(), interval=interval, reporter=reporter,
-                  executor=executor, live=live, notes=notes, report_all=report_all,
-                  merging=merging)
+                  executor=executor, live=live, notes=notes, merging=merging)
         sys.stdout.flush()
         if args.once:
             return 0 if ok else 3
