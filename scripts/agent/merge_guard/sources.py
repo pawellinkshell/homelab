@@ -58,6 +58,16 @@ DEPENDS_LINE = re.compile(r"^[ \t>*-]*depends[ -]on[ \t]*:(.*)$", re.IGNORECASE 
 DEPENDS_REF = re.compile(r"(?:#|/pull/)(\d+)")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 MAX_DEPENDENCIES = 10
+# HOM-860 A3: the owner's label for N more fix rounds past engine.MAX_ROUNDS (N = 1..9; the largest
+# one counts). The agent token acts as the owner on GitHub, so it is owner-only by rule, not by
+# GitHub: agents never set it (decision card pr-pipeline-rework).
+EXTRA_ROUNDS = re.compile(r"guard:rundy\+([1-9])")
+
+
+def extra_rounds(labels):
+    """The fix rounds the owner added with `guard:rundy+N` labels, 0 without one."""
+    found = [int(m.group(1)) for m in map(EXTRA_ROUNDS.fullmatch, labels or ()) if m]
+    return max(found, default=0)
 
 
 def parse_depends_on(body, own=0):
@@ -514,7 +524,7 @@ class Source:
         results = [self.rules.intake(sha, files, now)] + ci + checks + reviews + history
         facts = Facts(number, sha, tuple(results), frozenset(running), labels=labels,
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
-                      checklist_body=checklist.get("body", ""))
+                      checklist_body=checklist.get("body", ""), extra_rounds=extra_rounds(labels))
         return with_eval(facts, self.eval_reader, now, self.out)
 
     def run_steps(self, run_id, attempt):

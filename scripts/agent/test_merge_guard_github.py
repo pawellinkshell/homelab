@@ -365,7 +365,7 @@ class Reporting(unittest.TestCase):
         body = comments[0]
         self.assertEqual(body.count(sources.CHECKLIST_MARKER), 1)
         self.assertTrue(body.startswith(sources.CHECKLIST_MARKER))
-        for want in ("klasa **A**", "`aaaaaaa`", "rundy **0/5**", "konto Claude: **Max**",
+        for want in ("klasa **A**", "`aaaaaaa`", "rundy **0/2**", "konto Claude: **Max**",
                      "Wejście", "CI", "run_checks", "Recenzja Claude", "Recenzja Codex",
                      "Ewaluacja", "Następna akcja", "guard:override", "hold, depends-on:#9"):
             self.assertIn(want, body)

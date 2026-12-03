@@ -17,7 +17,7 @@ of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
 from .model import (CLASSES, MERGED, REVIEWS, Action, Decision, Facts, Hold, Result, Stage, State,
                     Status)
 
-MAX_ROUNDS = 5                # owner 2026-11-13 (CLAUDE.md): after the fifth FAIL ask the owner
+MAX_ROUNDS = 2                # owner D3 2026-12-03 (HOM-854/HOM-860): after the 2nd FAIL ask the owner
 LIMIT_WINDOW = 5 * 3600       # s: a limit with no known reset time ends at the latest after this
 FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage reading ends at once
 

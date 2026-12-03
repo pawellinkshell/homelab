@@ -26,9 +26,9 @@ Renovate PRs get `success` „nie dotyczy”, so the required check on `main` ne
 States of the check (PR head; a status shows `pending` for `in_progress` and `action_required`):
 `in_progress` (tests, reviews, hold by a gate or a Claude limit
 pause), `success` (every gate passed: ready to merge / handed to the deploy; for class C ready for
-the owner's merge), `failure` (a FAIL or the fix rounds used up), `action_required` (the owner
-must decide: an escalation; a commit status shows it as `pending`, so a required check never passes
-on it). Renovate PRs get `success` "nie dotyczy", so a required check does not stop their automerge.
+the owner's merge), `failure` (a FAIL that goes back for a fix), `action_required` (the owner
+must decide: an escalation or the fix rounds used up, HOM-860 D3; a commit status shows it as
+`pending`, so a required check never passes on it). Renovate PRs get `success` "nie dotyczy", so a required check does not stop their automerge.
 """
 import hashlib
 import json
@@ -181,8 +181,9 @@ def outcome(facts, decision, row):
     if action == Action.HOLD_GATE:
         status, conclusion, title = "in_progress", None, "Wstrzymany: " + reason
     elif decision.exhausted:
-        status, conclusion = "completed", "failure"
-        title = "Limit rund wyczerpany (%s): decyzja właściciela" % _rounds(row)
+        # HOM-860 D3: an owner ask, not a failure (a status shows it as `pending`)
+        status, conclusion = "completed", "action_required"
+        title = "Limit rund wyczerpany (%s): czeka na decyzję właściciela" % _rounds(row)
     elif action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
         status, conclusion, title = "completed", "failure", "FAIL: PR wraca do poprawki"
     elif owner_merge(facts, decision):
@@ -236,7 +237,8 @@ def owner_line(row):
     if action not in OWNER_ACTIONS:
         return None
     if row.get("exhausted"):
-        return "limit rund wyczerpany (%s): zdecyduj o dalszych rundach albo zamknij PR" % _rounds(row)
+        return ("limit rund wyczerpany (%s): dodaj etykietę `guard:rundy+1` (jedna runda więcej, "
+                "`+2` dwie) albo zamknij PR" % _rounds(row))
     if "scalenie" in (row.get("stages") or []):
         return "wszystkie bramy zaliczone: PR gotowy do scalenia przez właściciela"
     return "eskalacja (%s): %s" % (", ".join(row.get("stages") or []) or "-", row.get("reason") or "")
