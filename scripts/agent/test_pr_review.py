@@ -9,6 +9,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 PR_REVIEW = Path(__file__).resolve().with_name("pr-review")
 SHA = "a" * 40
@@ -87,7 +96,7 @@ def ledger(path):
 
 class PrReviewTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(_mkdtemp())
         for name, src in (("gh", FAKE_GH), ("cezar-api", FAKE_CEZAR)):
             p = self.tmp / name
             p.write_text(src)

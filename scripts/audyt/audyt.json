@@ -4296,6 +4296,11 @@
    "area": "cezar",
    "host": "CT 104"
   },
+  "homelab-tmp-clean.timer": {
+   "name": "CT 104: sprzątanie /tmp",
+   "area": "cezar",
+   "host": "CT 104"
+  },
   "cezar-npm-update.timer": {
    "name": "Cezar: aktualizacja npm",
    "area": "aktualizacje",

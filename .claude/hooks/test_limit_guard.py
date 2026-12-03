@@ -9,6 +9,15 @@ import tempfile
 import time
 import unittest
 from datetime import datetime, timezone
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(HERE, "limit-guard.py")
@@ -184,7 +193,7 @@ class WeekForecastTest(unittest.TestCase):
 
 class HookTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = _mkdtemp()
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("CEZ_")}
         self.env.update(HOME=self.tmp, LIMIT_GUARD_USAGE=os.path.join(self.tmp, "usage.json"),
                         HANDOFF_LOG=os.path.join(self.tmp, "handoff.jsonl"),

@@ -571,10 +571,11 @@ def ct101_op():
     return "zamknięta lista odpowiada"
 
 
-def jednostka(target, unit):
+def jednostka(target, unit, oneshot=False):
     """HOM-583: a host component's unit through `ssh pve-op status` (lane 0, read; the unit must be
-    in the target's read_units in deploy/pve-op/policy.toml). Timers and long-running services
-    only: `Active: active` passes, anything else (failed, inactive) is a FAIL. In the nightly backup
+    in the target's read_units in deploy/pve-op/policy.toml). Timers and long-running services:
+    `Active: active` passes, anything else (failed, inactive) is a FAIL. `oneshot` (HOM-848): a
+    oneshot service between its runs is `inactive`, so only `failed` is a FAIL. In the nightly backup
     window pve-op refuses all operations, so the check is SKIP there and does not call it."""
     def check():
         if in_backup_window():
@@ -588,7 +589,7 @@ def jednostka(target, unit):
         if not line:
             raise Fail(f"pve-op status {target} {unit} (kod {rc}): {out[:150]}")
         state = line.split()[1] if len(line.split()) > 1 else ""
-        if state != "active":
+        if state != "active" and not (oneshot and state in ("inactive", "activating")):
             raise Fail(f"{target} {unit}: {line[:150]}")
         return " ".join(line.split()[1:3])
     return check
@@ -677,7 +678,10 @@ STACKS = {
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
     "update-report": jednostki("pve", ["update-report.timer"]),
     "glances": jednostki("pve", ["glances-api@192.168.51.10.service"]),
-    "cezar": jednostki("104", ["cezar.service", "cezar-repo-sync.timer", "cezar-npm-update.timer"])
+    "cezar": jednostki("104", ["cezar.service", "cezar-repo-sync.timer", "cezar-npm-update.timer",
+                               "homelab-tmp-clean.timer"])
+    # HOM-848: the hourly /tmp cleanup of CT 104 fails when the inodes stay above its limit
+    + [("104 homelab-tmp-clean.service", jednostka("104", "homelab-tmp-clean.service", oneshot=True))]
              + [("rejestr Orca", rejestr_orca)],  # HOM-659: orca-rejestr.service through Caddy
     "unattended-upgrades": [c for ct in UU_CTS for c in jednostki(ct, ["unattended-upgrades.service"])],
     "vzdump-check": jednostki("pve", ["vzdump-check.timer"]),

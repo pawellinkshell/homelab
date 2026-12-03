@@ -6,6 +6,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 D = os.path.dirname(os.path.abspath(__file__))
 GUARD = os.path.join(D, "claude-ps-guard.py")
@@ -61,7 +70,7 @@ class GuardTest(unittest.TestCase):
 
 class PathTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = _mkdtemp()
         os.makedirs(os.path.join(self.tmp, ".local/bin"))
         self.envf = os.path.join(self.tmp, "env")
         self.env = {"HOME": self.tmp, "PATH": "/nonexistent", "CLAUDE_ENV_FILE": self.envf}

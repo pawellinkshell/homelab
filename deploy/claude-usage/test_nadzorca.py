@@ -10,6 +10,15 @@ import os
 import tempfile
 import unittest
 from unittest import mock
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 loader = importlib.machinery.SourceFileLoader("nadzorca", os.path.join(HERE, "nadzorca"))
@@ -17,7 +26,7 @@ spec = importlib.util.spec_from_loader("nadzorca", loader)
 nz = importlib.util.module_from_spec(spec)
 loader.exec_module(nz)
 # HOM-379: ledger events of every test go to a temp file, through this checkout's script
-LEDGER_DIR = tempfile.mkdtemp()
+LEDGER_DIR = _mkdtemp()
 os.environ["ZDARZENIA_PLIK"] = os.path.join(LEDGER_DIR, "zdarzenia.jsonl")
 nz.ZDARZENIE = os.path.join(HERE, "..", "..", "scripts", "agent", "zdarzenie")
 
@@ -146,7 +155,7 @@ class Model:
 
 
 def state():
-    d = tempfile.mkdtemp()
+    d = _mkdtemp()
     return nz.State(os.path.join(d, "state.json"))
 
 

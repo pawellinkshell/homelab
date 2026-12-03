@@ -1,0 +1,10 @@
+[Unit]
+Description=Co godzinę — sprzątanie /tmp w CT 104 (HOM-848)
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -11,6 +11,15 @@ import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "macierz")
@@ -304,7 +313,7 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual([i for _, i, _ in mz.changes(rs, logged + [ev("RUN_STARTED", 4)])], ["HOM-4"])
 
     def test_cli_inputs_json_and_log(self):
-        d = tempfile.mkdtemp()
+        d = _mkdtemp()
         inp = os.path.join(d, "in.json")
         with open(inp, "w") as f:
             json.dump(BASE, f)
@@ -350,7 +359,7 @@ T0 = "2026-11-20T10:00:00+01:00"
 
 class HistoryTest(unittest.TestCase):
     def test_snapshot_written_only_when_changed(self):
-        d = tempfile.mkdtemp()
+        d = _mkdtemp()
         h = os.path.join(d, "h.jsonl")
         inp = copy.deepcopy(BASE)
         inp["prs"][0]["body"] = "Long text\nCloses HOM-5\nmore"
@@ -369,7 +378,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(mz.read_history(os.path.join(d, "none.jsonl")), [])
 
     def test_last_line_long_file(self):
-        d = tempfile.mkdtemp()
+        d = _mkdtemp()
         h = os.path.join(d, "h")
         with open(h, "w") as f:
             f.write("x" * 200000 + "\n" + "y" * 70000 + "\n")
@@ -452,7 +461,7 @@ class ReplayTest(unittest.TestCase):
         self.assertIn("capacity", d["nowa"])
 
     def test_cli_replay(self):
-        d = tempfile.mkdtemp()
+        d = _mkdtemp()
         led, hist = os.path.join(d, "z.jsonl"), os.path.join(d, "h.jsonl")
         with open(led, "w") as f:
             for e in [run(1, T0, "s1"), run(2, T0, "s2")]:

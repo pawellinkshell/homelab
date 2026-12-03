@@ -1,0 +1,11 @@
+[Unit]
+Description=Sprzątanie starych katalogów tymczasowych w /tmp CT 104 i kontrola i-węzłów (HOM-848)
+
+[Service]
+Type=oneshot
+User=dev
+Group=dev
+ExecStart=/usr/local/sbin/homelab-tmp-clean
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/tmp

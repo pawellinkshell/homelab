@@ -8,6 +8,15 @@ import sys
 import tempfile
 import time
 import unittest
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pr-watch.py")
 spec = importlib.util.spec_from_file_location("pr_watch", HOOK)
@@ -101,7 +110,7 @@ class OrphanTest(unittest.TestCase):
 
 class ProcessTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = _mkdtemp()
         self.dir = os.path.join(self.tmp, "watch")
         self.origin = os.path.join(self.tmp, "origin.git")
         self.repo = os.path.join(self.tmp, "repo")

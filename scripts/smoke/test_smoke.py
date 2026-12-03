@@ -370,6 +370,17 @@ class Coverage(unittest.TestCase):
                 self.assertEqual(op, "status")
                 self.assertIn(unit, p["targets"][target].get("read_units", []), f"{name}: {target} {unit}")
 
+    def test_a_oneshot_unit_passes_between_its_runs_but_not_when_failed(self):
+        """HOM-848: homelab-tmp-clean.service is a oneshot: `inactive` passes, `failed` is a FAIL;
+        the long-running cezar.service still needs `active`."""
+        _, res = self.run_checks("cezar", "   Active: inactive (dead) since x", rc=3)
+        by = {r["check"]: r["result"] for r in res}
+        self.assertEqual(by["104 homelab-tmp-clean.service"], "PASS")
+        self.assertEqual(by["104 cezar.service"], "FAIL")
+        _, res = self.run_checks("cezar", "   Active: failed (Result: exit-code)", rc=3)
+        by = {r["check"]: r["result"] for r in res}
+        self.assertEqual(by["104 homelab-tmp-clean.service"], "FAIL")
+
     def test_unit_state(self):
         _, res = self.run_checks("lab", "   Active: active (running) since x")
         self.assertEqual(res[0]["result"], "PASS")

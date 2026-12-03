@@ -10,6 +10,15 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -504,7 +513,7 @@ class EvalGateTest(unittest.TestCase):
                 am.eval_paths(broken, [mod("CLAUDE.md")])
 
     def test_owner_override_names_the_sha(self):
-        f = Path(tempfile.mkdtemp()) / "eval-override"
+        f = Path(_mkdtemp()) / "eval-override"
         f.write_text("%s HOM-1 flaky case\n%s HOM-2\n" % (SHA, OLD))
         f.chmod(0o644)
         me = os.getuid()
@@ -519,7 +528,7 @@ class EvalGateTest(unittest.TestCase):
 
 class EndToEndTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(_mkdtemp())
         for name, src in (("gh", FAKE_GH), ("cezar-api", FAKE_CEZAR)):
             p = self.tmp / name
             p.write_text(src)
