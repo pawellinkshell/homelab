@@ -78,6 +78,10 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 # pr-review passes its gh in ETAP2_GH (also to the worker); run by hand: PR_REVIEW_GH or gh on PATH
 GH = os.environ.get("ETAP2_GH") or os.environ.get("PR_REVIEW_GH") or shutil.which("gh") or "gh"
 DIR = os.environ.get("ETAP2_DIR", os.path.expanduser("~/.local/state/homelab/etap2"))
+# HOM-851: the detached worktree of run_checks lives under the home, as a CI checkout does: tests
+# assume the repo is not under /tmp (the Jev gate treats /tmp as a scratch place, test_gate.py
+# CommentBody), and the /tmp tmpfs of CT 104 has few inodes
+WT_DIR = os.environ.get("ETAP2_WT_DIR", os.path.expanduser("~/.cache/homelab/etap2-wt"))
 WAIT = int(os.environ.get("ETAP2_WAIT", "1800"))  # s a caller waits for the worker
 CHECKS_TIMEOUT = int(os.environ.get("ETAP2_CHECKS_TIMEOUT", "3000"))
 POLL = float(os.environ.get("ETAP2_POLL", "5"))
@@ -256,8 +260,14 @@ def klasa(files):
     return load("pr_etykiety_etap2", os.path.join(HERE, "pr-etykiety")).klasa(files)
 
 
+def worktree_dir():
+    """A new empty dir for the detached worktree, under WT_DIR (never /tmp, HOM-851)."""
+    os.makedirs(WT_DIR, exist_ok=True)
+    return tempfile.mkdtemp(prefix="etap2-", dir=WT_DIR)
+
+
 def run_checks(sha):
-    wt = tempfile.mkdtemp(prefix="etap2-")
+    wt = worktree_dir()
     try:
         r = git("worktree", "add", "-q", "--detach", wt, sha, timeout=120)
         if r.returncode:
