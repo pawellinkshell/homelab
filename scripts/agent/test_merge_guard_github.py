@@ -291,9 +291,10 @@ class Reporting(unittest.TestCase):
         self.path = os.path.join(tmp.name, "report.json")
         self.run, self.logged = Recorder(), []
 
-    def reporter(self, run=None, kind="checkrun", plan="Max"):
+    def reporter(self, run=None, kind="checkrun", plan="Max", clock=None):
         return gr.Reporter(gr.Writer("/fake/gh", run=run or self.run), self.path,
-                           plan=lambda: plan, kind=kind, out=self.logged.append)
+                           plan=lambda: plan, kind=kind, out=self.logged.append,
+                           **({"clock": clock} if clock else {}))
 
     def test_first_report_makes_one_check_and_one_comment(self):
         r = self.reporter()
@@ -423,15 +424,88 @@ class Reporting(unittest.TestCase):
         self.reporter(run, kind="checkrun").tick([item()], [1])
         self.assertNotIn("statuses", [k for _, k in run.kinds()])
 
-    def test_a_failing_write_is_logged_retried_a_few_times_then_left_alone(self):
+    def test_a_failing_write_backs_off_and_is_written_when_github_answers(self):
+        """HOM-846 A1: a write failing again and again is tried every tick MAX_FAILS times, then
+        with a growing gap (up to BACKOFF_MAX); never given up, so the required check cannot stay
+        on an old state; once GitHub answers, the same content is written."""
+        for kind, target in (("checkrun", "issues"), ("status", "statuses")):
+            if os.path.exists(self.path):  # each kind from a clean report file
+                os.remove(self.path)
+            run = Recorder(fail={("POST", target): (502, "Bad Gateway")})
+            now = [1000.0]
+            r = self.reporter(run, kind=kind, clock=lambda: now[0])
+            tries = []
+            for _ in range(40):  # 40 ticks of 5 min
+                before = len([1 for m, k in run.kinds() if k == target])
+                r.tick([item()], [1])
+                tries.append(len([1 for m, k in run.kinds() if k == target]) - before)
+                now[0] += 300
+            first = tries[:gr.MAX_FAILS]
+            self.assertEqual(first, [1] * gr.MAX_FAILS, kind)
+            later = [i for i, t in enumerate(tries) if t and i >= gr.MAX_FAILS]
+            gaps = [b - a for a, b in zip([gr.MAX_FAILS - 1] + later, later)]
+            self.assertTrue(gaps and all(g >= 2 for g in gaps[:1]), (kind, tries))
+            self.assertLessEqual(max(gaps), gr.BACKOFF_MAX // 300, (kind, tries))
+            self.assertTrue(any("ponowię" in x for x in self.logged))
+            run.fail.clear()  # GitHub answers again
+            for _ in range(gr.BACKOFF_MAX // 300 + 1):
+                r.tick([item()], [1])
+                now[0] += 300
+            ok = [1 for m, p, b in run.calls if p.split("/")[0] == target]
+            self.assertGreater(len(ok), sum(tries), kind)
+            self.assertTrue(any("zapisany po" in x for x in self.logged), kind)
+            # written: an unchanged state writes nothing more
+            n = len(run.calls)
+            r.tick([item()], [1])
+            self.assertEqual(len(run.calls), n, kind)
+            self.logged.clear()
+
+    def test_an_ambiguous_failed_write_never_hides_the_old_state(self):
+        """Review B b7f4080b: `success` written; a `pending` state fails three times with 502 (GitHub
+        may have applied it); back to the first state: it is written again, not taken as written."""
+        for kind, target in (("status", "statuses"), ("checkrun", "check-runs")):
+            if os.path.exists(self.path):
+                os.remove(self.path)
+            run = Recorder()
+            r = self.reporter(run, kind=kind)
+            r.tick([item()], [1])                              # state 1 written
+            run.fail[("POST", target)] = (502, "Bad Gateway")
+            run.fail[("PATCH", target)] = (502, "Bad Gateway")
+            for _ in range(3):
+                r.tick([item(labels=("wip",))], [1])            # state 2 fails (maybe applied)
+            run.fail.clear()
+            before = len([1 for m, k in run.kinds() if k == target])
+            r.tick([item()], [1])                              # back to state 1
+            self.assertEqual(len([1 for m, k in run.kinds() if k == target]), before + 1, kind)
+
+    def test_an_old_state_file_with_a_failed_write_is_not_trusted(self):
+        """Review B 7659bc29: report.json of the previous version kept the `success` signature next
+        to a failed write; loaded now, the state is written again."""
+        for kind, target in (("status", "statuses"), ("checkrun", "check-runs")):
+            if os.path.exists(self.path):
+                os.remove(self.path)
+            run = Recorder()
+            r = self.reporter(run, kind=kind)
+            r.tick([item()], [1])                              # state 1 written (sig kept)
+            with open(self.path, encoding="utf-8") as f:
+                data = json.load(f)
+            rec = data["checks"]["1"]                          # as the previous version left it
+            rec.update(fails=3, fail_sig="x" * 40)
+            with open(self.path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            run2 = Recorder()
+            r2 = self.reporter(run2, kind=kind)                # the new version starts
+            r2.tick([item()], [1])
+            self.assertEqual([k for m, k in run2.kinds() if k == target], [target], kind)
+
+    def test_a_new_content_is_tried_at_once_after_failures(self):
         run = Recorder(fail={("POST", "issues"): (500, "boom")})
         r = self.reporter(run)
         for _ in range(6):
             r.tick([item()], [1])
-        self.assertEqual(len([1 for m, k in run.kinds() if k == "issues"]), gr.MAX_FAILS)
-        self.assertTrue(self.logged)
-        r.tick([item(labels=("wip",))], [1])  # new content: tried again
-        self.assertEqual(len([1 for m, k in run.kinds() if k == "issues"]), gr.MAX_FAILS + 1)
+        n = len([1 for m, k in run.kinds() if k == "issues"])
+        r.tick([item(labels=("wip",))], [1])  # new content: tried at once
+        self.assertEqual(len([1 for m, k in run.kinds() if k == "issues"]), n + 1)
 
     def test_closed_prs_are_forgotten(self):
         r = self.reporter()

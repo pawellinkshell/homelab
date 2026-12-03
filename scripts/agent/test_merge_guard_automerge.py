@@ -115,6 +115,8 @@ class Calls(base.Calls):
                 keys = json.load(f)["keys"]
             self.merges.append((list(argv), kw.get("env") or {}, keys))
             rc = self.merge_rc.pop(0) if len(self.merge_rc) > 1 else self.merge_rc[0]
+            if isinstance(rc, tuple):  # HOM-846: (exit code, stderr) of a failed call
+                return subprocess.CompletedProcess(argv, rc[0], "", rc[1])
             if rc == 0:
                 self.github.merge(int(argv[2]))
                 return subprocess.CompletedProcess(argv, 0, "automerge: merged", "")
@@ -394,6 +396,130 @@ class K5(base.Sandbox):
         self.assertEqual(rows[43]["rounds"], 0)
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 2)
+
+    # ---------- HOM-846: a transient GitHub API error of the merge ----------
+    def test_hom846_api_error_of_automerge_retries_without_a_nieznane(self):
+        """A2: automerge could not read the PR (HTTP 503) or `gh pr merge` got a 502 and the PR
+        is not merged: no `nieznane`, the key is released and the next tick merges."""
+        for n, err, rc in ((47, "automerge: gh pr view 47 --json: HTTP 503: Service Unavailable", 2),
+                           (48, "automerge: gh pr merge failed: HTTP 502: Bad Gateway", 5)):
+            self.calls.merge_rc = [(rc, err), 0]
+            self.calls.merges.clear()
+            pr, src = self.to_merge(n, "A")
+            [first] = [x for x in self.done("AUTOMERGE") if x["pr"] == n]
+            self.assertEqual(first["outcome"], "api_transient", err)
+            self.assertEqual(self.executor.stored(n), ())
+            self.assertNotIn("mg:%d:%s:automerge" % (n, HEAD), self.executor.state["keys"])
+            self.tick(src)
+            self.assertEqual(len(self.calls.merges), 2)
+            merged = [x for x in self.done("AUTOMERGE") if x["pr"] == n and x["outcome"] == "merged"]
+            self.assertEqual(len(merged), 1)
+            self.assertNotIn("failure", [s["state"] for s in self.statuses()])
+
+    def unread_after_each_merge(self, rc_list):
+        """automerge answers from rc_list; right after each call the PR cannot be read (the read
+        of the same outage), and on the next tick GitHub reads again."""
+        self.calls.merge_rc = rc_list
+        real = self.calls.run
+
+        def run(argv, **kw):
+            answer = real(argv, **kw)
+            if argv[1] == ex.AUTOMERGE:
+                self.github.fail = True
+            return answer
+        self.calls.run = run
+        self.executor.run = run
+
+    def tick_reading(self, src):
+        self.github.fail = False
+        return self.tick(src)
+
+    def test_hom846_unread_pr_after_an_api_error_counts_each_time(self):
+        """Review B 3c82ce8e B5: an API error of automerge followed by an unread PR counts too, so
+        the ceiling holds: after MAX_API_RETRIES the merge key is settled the usual way, a stored
+        `nieznane` of `scalenie` (one retry, then the owner)."""
+        err = (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")
+        self.unread_after_each_merge([err] * 40)
+        pr, src = self.to_merge(50, "A")
+        for _ in range(ex.MAX_API_RETRIES + 2):
+            self.tick_reading(src)
+        self.assertEqual([r.state for r in self.executor.stored(50)], [State.UNKNOWN])
+        api = [x for x in self.done("AUTOMERGE") if x["pr"] == 50 and x["outcome"] == "api_transient"]
+        # one record per failed automerge call (follow's releases are `api_released`)
+        self.assertEqual(len(api), len(self.calls.merges))
+        self.assertIn("PR nieczytelny", api[0]["reason"])
+        # review B 89da5245: the RETRY merge that works logs every API error before it
+        self.calls.merge_rc = [0]
+        for _ in range(3):
+            self.tick_reading(src)
+        [merged] = [x for x in self.done("AUTOMERGE") if x["pr"] == 50 and x["outcome"] == "merged"]
+        # the rule over the whole merge sequence: each failed automerge call counted once, one
+        # stored `nieznane` for the used-up budget, one recovery note with the total, no counter
+        failed = len(self.calls.merges) - 1
+        self.assertIn("wznowione po %d błędach API GitHuba" % failed, merged["reason"])
+        self.assertEqual([r.state for r in self.executor.stored(50)], [State.UNKNOWN])
+        self.assertEqual(len([x for x in self.done("AUTOMERGE") if "wznowione" in x["reason"]]), 1)
+        self.assertNotIn("50:%s:scalenie" % HEAD, self.executor.state["api"])
+
+    def test_hom846_a_merge_waiting_for_a_pr_read_outlives_the_watchdog(self):
+        """Review B 95fa12ca: one API error of automerge, then the PR stays unread longer than the
+        watchdog: no `nieznane`, `follow` keeps the key; once the PR reads unmerged it is released
+        and the merge runs again."""
+        err = (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")
+        self.unread_after_each_merge([err, 0])
+        pr, src = self.to_merge(53, "A")                    # API error, PR unread
+        key = "mg:53:%s:automerge" % HEAD
+        self.assertTrue(self.executor.state["keys"][key].get("api"))
+        self.tick(src, advance=ex.WATCHDOG + 60)            # still unread, past the watchdog
+        self.assertEqual(self.executor.stored(53), ())
+        self.assertEqual(self.executor.state["keys"][key]["outcome"], "starting")
+        self.tick_reading(src)                              # reads unmerged: released, merged again
+        self.tick_reading(src)                              # the merge confirmed by a PR read
+        merged = [x for x in self.done("AUTOMERGE") if x["pr"] == 53 and x["outcome"] == "merged"]
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(self.executor.stored(53), ())
+
+    def test_hom846_merged_although_automerge_failed_counts_it(self):
+        """Review B 74947bfb: the first automerge call got a 502, yet GitHub shows the PR merged:
+        one `merged` record that names the error, no counter left, no second read of the PR."""
+        err = (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")
+        real = self.calls.run
+
+        def run(argv, **kw):
+            answer = real(argv, **kw)
+            if argv[1] == ex.AUTOMERGE:
+                self.github.merge(int(argv[2]))  # the merge went through on GitHub's side
+            return answer
+        self.calls.merge_rc = [err]
+        self.calls.run = run
+        self.executor.run = run
+        pr, src = self.to_merge(52, "A")
+        [merged] = [x for x in self.done("AUTOMERGE") if x["pr"] == 52]
+        self.assertEqual(merged["outcome"], "merged")
+        self.assertIn("wznowione po 1 błędach API GitHuba", merged["reason"])
+        self.assertNotIn("52:%s:scalenie" % HEAD, self.executor.state["api"])
+        self.assertEqual(self.github.reads.count("pulls/52"), 1)
+
+    def test_hom846_recovery_after_unread_api_errors_is_logged(self):
+        """A4: two API errors with an unread PR, then a merge: the merge record says so."""
+        err = (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")
+        self.unread_after_each_merge([err, err, 0])
+        pr, src = self.to_merge(51, "A")
+        for _ in range(4):
+            self.tick_reading(src)
+        merged = [x for x in self.done("AUTOMERGE") if x["pr"] == 51 and x["outcome"] == "merged"]
+        self.assertEqual(len(merged), 1)
+        self.assertIn("wznowione po 2 błędach API GitHuba", merged[0]["reason"])
+        self.assertEqual(self.executor.stored(51), ())
+
+    def test_hom846_a_real_merge_failure_still_escalates(self):
+        """A3: a conflict (exit 5 without an API error) stays `nieznane`, retry, then the owner."""
+        self.calls.merge_rc = [5, 5]
+        pr, src = self.to_merge(49, "A")
+        self.assertEqual(self.done("AUTOMERGE")[0]["outcome"], "nieudane")
+        self.tick(src)
+        rows = self.tick(src)
+        self.assertIn(rows[49]["action"], ("ESCALATE", "WAIT_OWNER"))
 
     def test_a7_behind_main_and_kill_switch_are_nieznane(self):
         self.assertIn("gałąź za main", ex.merge_detail(4, "head x does not contain origin/main"))
