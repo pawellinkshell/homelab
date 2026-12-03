@@ -672,6 +672,27 @@ class Upcoming(Base):
         self.assertEqual((item["at"], item["until"]),
                          (shadow.iso(self.TS + 2100), shadow.iso(self.TS + 2000)))
 
+    def test_a2_the_queue_wide_claude_pause_holds_a_pending_claude_attempt(self):
+        """Review B c16b55a6 (B5): a Claude start or retry still to come waits for the queue-wide
+        Claude pause; the other stage of the step goes on (engine: paused stages are dropped)."""
+        (start,) = self.tick(self.facts(klasa="B", reviewed=False))
+        data = json.load(open(os.path.join(self.dir, "state", "state.json")))
+        data["hold"] = {"until": shadow.iso(self.TS + 1000), "reason": "claude-usage"}
+        self.write("state/state.json", data)
+        self.write("state/executor.json", {"keys": {}, "results": []})  # both keys released
+        (item,) = self.upcoming()
+        self.assertEqual((item["kind"], item["stages"], item["at"]),
+                         ("start", ["recenzja_codex"], shadow.iso(self.TS + 300)))
+        claude, codex = start.keys
+        self.write("state/executor.json", {"keys": {codex: {
+            "pr": 7, "sha": HEAD, "stage": "recenzja_codex", "outcome": "result", "ts": self.TS}},
+            "results": [{"pr": 7, "sha": HEAD, "stage": "recenzja_codex", "state": "PASS",
+                         "at": self.TS}]})
+        (item,) = self.upcoming()  # only Claude is left: it pauses until the hold ends
+        self.assertEqual((item["kind"], item["stages"], item["at"], item["until"]),
+                         ("pauza", ["recenzja_claude"], shadow.iso(self.TS + 1200),
+                          shadow.iso(self.TS + 1000)))
+
     def test_a2_a_released_start_names_only_its_stage(self):
         b = self.facts(klasa="B", reviewed=False)
         (start,) = self.tick(b)
