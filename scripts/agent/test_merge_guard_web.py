@@ -485,6 +485,7 @@ class Upcoming(Base):
         # tick N: every gate passed, MERGE marks its key, the reporter writes success
         (merge,) = self.tick(self.facts())
         self.assertEqual(merge.action, Action.MERGE)
+        self.handed_over(merge)
         (item,) = self.upcoming()
         self.assertEqual((item["kind"], item["sha"], item["klasa"], item["at"]),
                          ("scalenie", HEAD[:7], "A", shadow.iso(self.TS + 300)))
@@ -502,6 +503,50 @@ class Upcoming(Base):
         self.assertEqual([u for u in data["upcoming"] if u["pr"] == 7], [])
         self.assertEqual((data["timeline"][0]["action"], data["timeline"][0]["outcome"],
                           data["timeline"][0]["pr"]), ("AUTOMERGE", "merged", 7))
+
+    def handed_over(self, merge, report=None):
+        """What tick N leaves behind a MERGE: its key (outcome `automerge`) and the status write
+        of this head in report.json (`report`: the entry, None = written)."""
+        self.write("state/executor.json", {"keys": {merge.keys[0]: {
+            "pr": 7, "sha": HEAD, "stage": "scalenie", "outcome": "automerge", "ts": self.TS}},
+            "results": []})
+        entry = {"sha": HEAD, "sig": "s", "how": "status"} if report is None else report
+        self.write("state/report.json", {"checks": {"7": entry}, "comments": {}} if entry else {})
+
+    def test_a2_a_k5_merge_waits_for_its_confirmed_success(self):
+        """Review B 556933aa (B5): a K5 merge is announced for the next tick only when tick N
+        handed the head over (key `automerge`) and report.json holds a written status of that
+        head; else the merge waits, with no time."""
+        (merge,) = self.tick(self.facts())
+        for report in ({}, {"sha": "b" * 40, "sig": "s"}, {"sha": HEAD, "fails": 1, "fail_sig": "s"}):
+            self.handed_over(merge, report)
+            (item,) = self.upcoming()
+            self.assertEqual((item["kind"], item["at"]), ("scalenie_czeka", None), report)
+        self.write("state/executor.json", {"keys": {}, "results": []})  # not handed over
+        self.write("state/report.json", {"checks": {"7": {"sha": HEAD, "sig": "s"}}})
+        self.assertEqual(self.upcoming()[0]["kind"], "scalenie_czeka")
+        self.handed_over(merge)
+        self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
+
+    def test_a4_malformed_results_and_far_dates_are_not_a_500(self):
+        """Review B 556933aa: unhashable result ids, a year-9999 snapshot or pause end."""
+        (start,) = self.tick(self.facts(reviewed=False))
+        self.write("state/executor.json", {
+            "keys": {start.keys[0]: {"pr": 7, "sha": HEAD, "outcome": "result", "ts": self.TS}},
+            "results": [{"pr": [7], "sha": {"a": 1}, "stage": ["x"], "state": "nieznane"},
+                        {"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "state": "FAIL"}]})
+        self.assertIn("FAIL", self.upcoming()[0]["text"])
+        self.write("state/report.json", {"checks": {"7": [1]}})
+        self.panel().status()
+        self.write("state/state.json", {"ts": "9999-12-31T23:59:00Z", "interval": 300, "prs": [
+            {"pr": 6, "mode": "LIVE", "action": "HOLD_LIMIT", "until": "9999-12-31T23:59:59Z"}]})
+        self.assertEqual(self.panel().status()["next_tick"]["available"], False)
+        self.write("state/state.json", {"ts": shadow.iso(self.TS), "interval": 10 ** 12, "prs": []})
+        self.assertEqual(self.panel().status()["next_tick"]["available"], False)
+        self.write("state/state.json", {"ts": shadow.iso(self.TS), "interval": 300, "prs": [
+            {"pr": 6, "mode": "LIVE", "action": "HOLD_LIMIT", "until": "9999-12-31T23:59:59Z"}]})
+        (item,) = self.upcoming(6)
+        self.assertEqual((item["kind"], item["at"]), ("pauza", None))
 
     def test_a2_a_failed_merge_is_retried_next_tick(self):
         (merge,) = self.tick(self.facts())
@@ -598,7 +643,7 @@ class Upcoming(Base):
         for broken in (b"{", b"[]", json.dumps({"keys": [1]}).encode(),
                        json.dumps({"keys": {"k": "x", "j": {"pr": "7"}}}).encode()):
             self.write("state/executor.json", broken)
-            self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
+            self.assertEqual(self.upcoming()[0]["kind"], "scalenie_czeka")
         self.write("state/state.json", {"ts": shadow.iso(self.TS), "interval": 300,
                                         "prs": [{"pr": 5}, {"action": "MERGE", "mode": "LIVE"},
                                                 {"pr": 6, "mode": "LIVE", "action": "HOLD_LIMIT",
