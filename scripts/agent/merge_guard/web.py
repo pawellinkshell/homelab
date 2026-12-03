@@ -46,7 +46,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import __main__ as dispatcher
 from . import account as account_files
 from . import executor as executor_mod
-from . import github_reporter, shadow, sources, tryb, wdrozenie
+from . import engine, github_reporter, shadow, sources, tryb, wdrozenie
 from .model import Action, Facts, Stage
 
 PAGE = os.path.join(sources.HERE, "panel.html")
@@ -261,6 +261,16 @@ def _epoch(value):
         return 0.0
 
 
+def _finite(value):
+    """A finite int or float of a JSON file, else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        return float(value) if math.isfinite(value) else None
+    except OverflowError:
+        return None
+
+
 def _int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -293,7 +303,8 @@ def read_executor(log):
     for r in stored if isinstance(stored, list) else ():
         if isinstance(r, dict) and _int(r.get("pr")) and all(
                 isinstance(r.get(f), str) for f in ("sha", "stage", "state")):
-            results[(r["pr"], r["sha"], r["stage"])] = r["state"]  # newest last
+            results[(r["pr"], r["sha"], r["stage"])] = (
+                r["state"], _finite(r.get("reset_at")), _finite(r.get("at")))  # newest last
     return keys, results
 
 
@@ -392,7 +403,7 @@ def _upcoming(row, keys, due, interval, results, reports):
     if merging and klasa == "C" and action in ("ASK_OWNER_MERGE", "WAIT_OWNER"):
         return item("wlasciciel_scala", "Czeka na scalenie przez właściciela (klasa C)")
     if action in ("START", "RETRY"):
-        return _step(item, action, stages, row_keys, keys, results, row, pr, sha, due)
+        return _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, interval)
     if action == "WAIT":
         return item("w_toku", "Czeka na wynik: %s" % named)
     if action in ("ESCALATE", "WAIT_OWNER"):
@@ -415,15 +426,17 @@ def _upcoming(row, keys, due, interval, results, reports):
 
 # The engine's answer per stage once tick N left a trace (engine.TRANSITIONS, PRIORITY): a step
 # takes the first of these that any of its stages asks for.
-STEP_PRIORITY = ("RETURN_FOR_FIX", "ESCALATE", "RETRY", "START", "LIMIT", "WAIT")
+# A LIMIT is dropped before the priority (engine._flow `paused`): it only shows when nothing
+# else of the step asks for anything.
+STEP_PRIORITY = ("RETURN_FOR_FIX", "ESCALATE", "RETRY", "START", "WAIT", "LIMIT")
 STEP_TEXT = {"RETURN_FOR_FIX": ("poprawka", "FAIL: merge-guard zwróci PR do poprawki (%s)"),
-             "ESCALATE": ("eskalacja", "Drugie nieznane: merge-guard zapyta właściciela (%s)"),
+             "ESCALATE": ("eskalacja", "merge-guard zapyta właściciela (%s)"),
              "RETRY": ("ponowienie", "Ponowienie: %s"),
              "START": ("start", "Start: %s"),
-             "LIMIT": ("pauza", "LIMIT: %s rusza po końcu pauzy")}
+             "LIMIT": ("pauza", "LIMIT: %s rusza najpóźniej w tym przebiegu")}
 
 
-def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due):
+def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, interval):
     """START/RETRY of a step that tick N carried out: what the next tick asks of each stage, from
     its key (running, a stored result, or missing = released) and the stored result's state."""
     if len(row_keys) != len(stages) or not stages:
@@ -431,7 +444,10 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due):
         kind = "ponowienie" if action == "RETRY" else "start"
         return item(kind, "%s: %s" % ("Ponowienie" if action == "RETRY" else "Start", named), due)
     unknown = row.get("unknown") if isinstance(row.get("unknown"), dict) else {}
-    asks, since = {}, []
+    rounds, budget = row.get("rounds"), row.get("max_rounds")
+    # this head's FAIL is one more burned round (the row counted the rounds before it)
+    last_round = _int(rounds) and _int(budget) and rounds + 1 >= budget
+    asks, since, ends = {}, [], []
     for stage, key in zip(stages, row_keys):
         rec = keys.get(key)
         if rec is None:  # released (`api_transient`) or never marked: the row's action again
@@ -441,10 +457,15 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due):
             if isinstance(rec["ts"], (int, float)) and not isinstance(rec["ts"], bool):
                 since.append(rec["ts"])
         else:  # a result is stored: the engine's transition of its state
-            state = results.get((pr, sha, stage))
+            state, reset_at, at = results.get((pr, sha, stage)) or (None, None, None)
             before = unknown.get(stage) if _int(unknown.get(stage)) else 0
-            ask = {"PASS": None, "FAIL": "RETURN_FOR_FIX", "LIMIT": "LIMIT",
+            ask = {"PASS": None, "FAIL": "ESCALATE" if last_round else "RETURN_FOR_FIX",
+                   "LIMIT": "LIMIT",
                    "nieznane": "ESCALATE" if before >= 1 else "RETRY"}.get(state, "?")
+            if state == "LIMIT":  # engine._limit_end: the reset time, else 5 h after the result
+                end = reset_at or (at + engine.LIMIT_WINDOW if at else None)
+                if end:
+                    ends.append(end)
         asks[stage] = ask
     wanted = [a for a in asks.values() if a]
     if "?" in wanted:  # a result the panel cannot read: say so, the next tick decides
@@ -458,7 +479,12 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due):
         return item("w_toku", "Uruchomiono: %s; czeka na wynik" % named, stages=chosen,
                     since=_iso(min(since)) if since else None)
     kind, text = STEP_TEXT[best]
-    return item(kind, text % named, None if best == "LIMIT" else due, stages=chosen)
+    if best == "LIMIT":
+        until = max(ends) if len(ends) == len(chosen) else None
+        at = due + max(0, math.ceil((until - due) / interval)) * interval if until else None
+        return item(kind, text % named, at, stages=chosen,
+                    until=_iso(until) if until else None)
+    return item(kind, text % named, due, stages=chosen)
 
 
 def queue_state(hold, account, now):
