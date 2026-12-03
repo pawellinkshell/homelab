@@ -8,15 +8,6 @@ import tempfile
 import time
 import unittest
 from datetime import datetime, timezone
-import atexit
-import shutil
-
-
-def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
-    d = tempfile.mkdtemp()
-    atexit.register(shutil.rmtree, d, True)
-    return d
-
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache-guard.py")
 
@@ -30,7 +21,7 @@ def entry(minutes_ago, ctx, sidechain=False):
 
 class CacheGuardTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = _mkdtemp()
+        self.tmp = tempfile.mkdtemp()
         self.transcript = os.path.join(self.tmp, "t.jsonl")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("CEZ_")}
         self.env["HOME"] = self.tmp
