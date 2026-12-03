@@ -9,8 +9,9 @@ this file: every change type whose paths match a changed file (or `removed: true
 deleted or renamed) adds its static and behavioral oracles of stage `checks`; the union runs in
 the matrix's oracle order. Type `checks` (scripts/checks/**, the matrix itself) has `all: "static"`:
 every static oracle plus the check tests, not every module's tests (HOM-858); --all runs every
-oracle. Oracles of stage `ci` (mkdocs build), `review` (pr-review) and `deploy`
-(wdroz.py smoke, Cezar load) are listed, not run here.
+oracle of stage `checks`. Oracles of stage `advisory` (macierz-replay, HOM-859: information for
+the review, run by hand in CT 103), `ci` (mkdocs build), `review` (pr-review) and `deploy`
+(wdroz.py smoke, Cezar load) are listed, not run here, not even with --all.
 
 Fixed rules outside the matrix:
 - no changes at all -> error with --require-changes (the task was not done), else nothing to check,
