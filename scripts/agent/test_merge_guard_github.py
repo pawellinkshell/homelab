@@ -149,7 +149,9 @@ class Reading(unittest.TestCase):
     def test_extra_rounds_come_only_from_the_owners_file(self):
         """HOM-865 A3: a line `<PR> <N> HOM-xx` of the owner's file (root-owned, written by nobody
         else) gives N more fix rounds; a label never does, an agent cannot write the file."""
-        me = os.getuid() if hasattr(os, "getuid") else 0
+        if os.name != "posix":
+            self.skipTest("file owner and mode checks need POSIX (CT 103/104)")
+        me = os.getuid()
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "rundy")
             with open(path, "w", encoding="utf-8") as f:
@@ -160,9 +162,8 @@ class Reading(unittest.TestCase):
             self.assertEqual(sources.extra_rounds(path, 7, owner=me), 9)
             self.assertEqual(sources.extra_rounds(path, 3, owner=me), 0)
             self.assertEqual(sources.extra_rounds(path, 1, owner=me + 1), 0)  # not the owner's
-            if os.name == "posix":
-                os.chmod(path, 0o666)
-                self.assertEqual(sources.extra_rounds(path, 1, owner=me), 0)  # others may write
+            os.chmod(path, 0o666)
+            self.assertEqual(sources.extra_rounds(path, 1, owner=me), 0)  # others may write
             self.assertEqual(sources.extra_rounds(os.path.join(tmp, "nope"), 1, owner=me), 0)
             self.assertEqual(sources.extra_rounds(None, 1), 0)
         f, _ = self.facts({"labels": ["guard:rundy+2", "guard:override"]}, {})
@@ -581,7 +582,8 @@ class Loop(unittest.TestCase):
                     "MERGE_GUARD_LOG": self.log, "MERGE_GUARD_ETAP2_DIR": self.dir,
                     "MERGE_GUARD_USAGE": os.path.join(self.dir, "usage.json"),
                     # the fuse: the decisions are reported, nothing is executed (no process)
-                    "SHADOW_MODE": "all", "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "none.env")}
+                    "SHADOW_MODE": "all", "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "none.env"),
+                    "MERGE_GUARD_ROUNDS_FILE": os.path.join(self.dir, "no-rounds")}
 
     def once(self, extra=None, labels=("hold",), body=""):
         data = github({1: (HEAD, "docs/a.md", [check("success")], [])})

@@ -156,7 +156,8 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=
         env.get("MERGE_GUARD_ETAP2_DIR") or env.get("ETAP2_DIR")
         or os.path.join(home, ".local/state/homelab/etap2"),
         env.get("MERGE_GUARD_USAGE") or "/var/lib/claude-usage/usage.json",
-        eval_reader=eval_reader)
+        eval_reader=eval_reader,
+        rounds_file=env.get("MERGE_GUARD_ROUNDS_FILE") or sources.ROUNDS_FILE)  # HOM-865
     reporter = github_reporter.Reporter(
         github_reporter.Writer(gh, run=run, cwd=sources.ROOT), github_reporter.report_path(log),
         plan=lambda: account.active_plan(env, tryb.env_file_path(env)),

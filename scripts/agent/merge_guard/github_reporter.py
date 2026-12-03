@@ -237,8 +237,9 @@ def owner_line(row):
     if action not in OWNER_ACTIONS:
         return None
     if row.get("exhausted"):
-        return ("limit rund wyczerpany (%s): dodaj etykietę `guard:rundy+1` (jedna runda więcej, "
-                "`+2` dwie) albo zamknij PR" % _rounds(row))
+        return ("limit rund wyczerpany (%s): dopisz w CT 103 do `/etc/homelab/merge-guard-rundy` "
+                "linię `%s 1 HOM-xx` (jedna runda więcej) albo zamknij PR"
+                % (_rounds(row), row.get("pr") or "<PR>"))
     if "scalenie" in (row.get("stages") or []):
         return "wszystkie bramy zaliczone: PR gotowy do scalenia przez właściciela"
     return "eskalacja (%s): %s" % (", ".join(row.get("stages") or []) or "-", row.get("reason") or "")

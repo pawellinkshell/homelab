@@ -87,7 +87,8 @@ class Sandbox(unittest.TestCase):
                     "MERGE_GUARD_USAGE": self.usage, "SHADOW_MODE": "all",
                     # never the host's /etc/default/merge-guard (HOM-823); the fuse comes from the
                     # process environment here: nothing is executed, only read and reported
-                    "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "no-env-file")}
+                    "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "no-env-file"),
+                    "MERGE_GUARD_ROUNDS_FILE": os.path.join(self.dir, "no-rounds")}
 
     def write(self, name, content):
         path = os.path.join(self.dir, name)

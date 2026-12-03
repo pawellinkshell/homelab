@@ -137,7 +137,14 @@ def failed_shas(facts):
     ignored = {Stage.DEPLOY}
     if intake is not None and Stage.REVIEW_CODEX not in reviews_of(intake.klasa):
         ignored.add(Stage.REVIEW_CODEX)
-    return {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored}
+    burned = {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored}
+    # HOM-865: an older head merge-guard returned for a fix, whatever failed (also only CI, which
+    # leaves no review marker behind). The head itself counts by its results only: a red CI run a
+    # newer full run superseded gives its round back (HOM-829).
+    prefix = "mg:%d:" % facts.pr
+    returned = {k[len(prefix):-len(":return")] for k in facts.done
+                if k.startswith(prefix) and k.endswith(":return")}
+    return burned | (returned - {facts.sha})
 
 
 def steps(facts):

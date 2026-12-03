@@ -346,8 +346,8 @@ class NewSha(unittest.TestCase):
 
     def test_old_keys_do_not_block_the_new_head(self):
         old = go(facts(intake(sha=OLD), result(CI, State.FAIL, sha=OLD), sha=OLD))
-        new = go(facts(intake(), result(CI, State.FAIL), done=frozenset(old.keys)))
-        self.assertEqual(new.action, Action.RETURN_FOR_FIX)
+        new = go(facts(intake(), result(CI, State.FAIL), done=frozenset(old.keys), extra_rounds=1))
+        self.assertEqual((new.action, new.rounds), (Action.RETURN_FOR_FIX, 2))
 
     def test_burned_rounds_survive_the_new_sha(self):
         d = go(facts(result(CLAUDE, State.FAIL, sha=OLD), intake()))
