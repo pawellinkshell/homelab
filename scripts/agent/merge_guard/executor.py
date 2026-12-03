@@ -391,9 +391,12 @@ class Executor:
         return self._settle(key, code, merge_detail(code, stdout, stderr))
 
     def _merge_api(self, facts, decision, key, text):
-        """automerge failed on a passing GitHub API error. Merged after all: settled as usual. Not
+        """automerge failed on a passing GitHub API error. Merged after all: settled as usual.
+        Otherwise the failure is counted once (review B 3c82ce8e), whether the PR reads or not. Not
         merged: the keys are released (and RETRY's), nothing stored, the merge runs next tick. PR
-        unread: the key stays `starting` with `api`, and `follow` releases it once it reads the PR."""
+        unread: the key stays `starting` with `api` and `follow` releases it once it reads the PR;
+        over MAX_API_RETRIES it stays `starting` without `api`, so `follow` settles it the usual
+        way (merged, or a stored `nieznane` of `scalenie`)."""
         rec = self.state["keys"][key]
         try:
             row = self._pull(rec["pr"])
@@ -403,9 +406,16 @@ class Executor:
             return self._settle(key, 0, "merged")
         detail = "błąd API GitHuba: %s" % text
         if row is None:
-            rec.update(outcome="starting", api=True, detail="unread after an API error: " + text)
+            n, over = self._api_count(facts, Stage.MERGE, detail)
+            if over:
+                self.state["api"].pop(self._api_key(facts, Stage.MERGE), None)
+                rec.pop("api", None)
+                rec.update(outcome="starting", detail="unread after %d API errors: %s" % (n, text))
+            else:
+                rec.update(outcome="starting", api=True, detail="unread after an API error: " + text)
             self._save()
-            return [self._merge_record(rec, key, "api_transient", detail)]
+            return [self._merge_record(rec, key, "api_transient", "%s (próba %d z %d, PR nieczytelny)"
+                                       % (detail, n, MAX_API_RETRIES))]
         outcome, detail = self._api_error(facts, Stage.MERGE, detail)
         if outcome == "result":  # too many: the normal `nieznane` of `scalenie`
             rec.update(outcome="nieudane", detail=detail[:300])
@@ -633,17 +643,22 @@ class Executor:
     def _api_key(facts, stage):
         return "%d:%s:%s" % (facts.pr, facts.sha, stage.value if stage else "-")
 
-    def _api_error(self, facts, stage, detail):
-        """Count the error of (PR, head, stage). Up to MAX_API_RETRIES: `api_transient` (nothing
-        stored, the key is released, the same action runs next tick); then a stored `nieznane`."""
+    def _api_count(self, facts, stage, detail):
+        """One more passing API error of (PR, head, stage): (count, over MAX_API_RETRIES)."""
         api = self.state.setdefault("api", {})
         key = self._api_key(facts, stage)
         n = int((api.get(key) or {}).get("n", 0)) + 1
         api[key] = {"n": n, "ts": self.clock(), "detail": detail[:200]}
-        if n <= MAX_API_RETRIES:
+        return n, n > MAX_API_RETRIES
+
+    def _api_error(self, facts, stage, detail):
+        """Count the error of (PR, head, stage). Up to MAX_API_RETRIES: `api_transient` (nothing
+        stored, the key is released, the same action runs next tick); then a stored `nieznane`."""
+        n, over = self._api_count(facts, stage, detail)
+        if not over:
             return "api_transient", "%s (próba %d z %d, ponowienie w następnym cyklu)" % (
                 detail, n, MAX_API_RETRIES)
-        del api[key]
+        self.state["api"].pop(self._api_key(facts, stage), None)
         detail = "API GitHuba niedostępne przez %d cykli: %s" % (n, detail)
         self._store(facts.pr, facts.sha, stage, State.UNKNOWN, detail)
         return "result", detail

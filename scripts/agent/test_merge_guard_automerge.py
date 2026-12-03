@@ -416,6 +416,50 @@ class K5(base.Sandbox):
             self.assertEqual(len(merged), 1)
             self.assertNotIn("failure", [s["state"] for s in self.statuses()])
 
+    def unread_after_each_merge(self, rc_list):
+        """automerge answers from rc_list; right after each call the PR cannot be read (the read
+        of the same outage), and on the next tick GitHub reads again."""
+        self.calls.merge_rc = rc_list
+        real = self.calls.run
+
+        def run(argv, **kw):
+            answer = real(argv, **kw)
+            if argv[1] == ex.AUTOMERGE:
+                self.github.fail = True
+            return answer
+        self.calls.run = run
+        self.executor.run = run
+
+    def tick_reading(self, src):
+        self.github.fail = False
+        return self.tick(src)
+
+    def test_hom846_unread_pr_after_an_api_error_counts_each_time(self):
+        """Review B 3c82ce8e B5: an API error of automerge followed by an unread PR counts too, so
+        the ceiling holds: after MAX_API_RETRIES the merge key is settled the usual way, a stored
+        `nieznane` of `scalenie` (one retry, then the owner)."""
+        err = (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")
+        self.unread_after_each_merge([err] * 40)
+        pr, src = self.to_merge(50, "A")
+        for _ in range(ex.MAX_API_RETRIES + 2):
+            self.tick_reading(src)
+        self.assertEqual([r.state for r in self.executor.stored(50)], [State.UNKNOWN])
+        api = [x for x in self.done("AUTOMERGE") if x["pr"] == 50 and x["outcome"] == "api_transient"]
+        self.assertGreaterEqual(len(api), ex.MAX_API_RETRIES)
+        self.assertIn("PR nieczytelny", api[0]["reason"])
+
+    def test_hom846_recovery_after_unread_api_errors_is_logged(self):
+        """A4: two API errors with an unread PR, then a merge: the merge record says so."""
+        err = (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")
+        self.unread_after_each_merge([err, err, 0])
+        pr, src = self.to_merge(51, "A")
+        for _ in range(4):
+            self.tick_reading(src)
+        merged = [x for x in self.done("AUTOMERGE") if x["pr"] == 51 and x["outcome"] == "merged"]
+        self.assertEqual(len(merged), 1)
+        self.assertIn("wznowione po 2 błędach API GitHuba", merged[0]["reason"])
+        self.assertEqual(self.executor.stored(51), ())
+
     def test_hom846_a_real_merge_failure_still_escalates(self):
         """A3: a conflict (exit 5 without an API error) stays `nieznane`, retry, then the owner."""
         self.calls.merge_rc = [5, 5]
