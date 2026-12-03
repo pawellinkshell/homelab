@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Replay of the executability matrix on the last 14 days of history (HOM-384).
 
-Oracle `macierz-replay` of the Verifiability Matrix: runs when scripts/agent/macierz (or its
-pojemnosc) changes. Runs `macierz replay --od <14 days ago> --bazowa <merge base with CEZ_BASE>`
+Oracle `macierz-replay` of the Verifiability Matrix, stage `advisory` (HOM-859): a change to
+scripts/agent/macierz (or its pojemnosc) lists it, but run_checks.py never runs it (about 10 min in
+CT 103). Run it by hand in CT 103 for the PR description, until the nightly replay (HOM-863). Runs `macierz replay --od <14 days ago> --bazowa <merge base with CEZ_BASE>`
 and prints the differences: the decisions of the new version against what happened (session
 starts, logged TASK_READY/TASK_BLOCKED) and against the base version. Differences are
 information for the PR review (explain them in the PR description), not a failure.
