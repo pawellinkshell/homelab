@@ -269,6 +269,17 @@ class StateMapping(unittest.TestCase):
             self.assertIn("2/2", o.title)
             self.assertIn("/etc/homelab/merge-guard-rundy", gr.owner_line(row))
 
+    def test_the_owner_line_names_the_cumulative_grant(self):
+        """HOM-865 (review B5 of b836e05): the reader takes the largest grant, so the ask names one
+        more than the grant in use, and none once 9 are in use."""
+        row = {"pr": 7, "rounds": 3, "max_rounds": engine.MAX_ROUNDS + 1, "action": "WAIT_OWNER",
+               "exhausted": True}
+        self.assertIn("`7 2 HOM-xx`", gr.owner_line(row))
+        self.assertIn("`7 1 HOM-xx`", gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS)))
+        full = gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS + 9))
+        self.assertNotIn("merge-guard-rundy", full)
+        self.assertIn("zamknij PR", full)
+
     def test_both_ways_to_used_up_rounds_report_pending(self):
         """HOM-860 A2: the second FAIL (at RETURN_FOR_FIX) and a new head after the budget is spent
         (at START) both report `pending`."""

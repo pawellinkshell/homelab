@@ -401,6 +401,18 @@ class FailAndUnknown(unittest.TestCase):
         d = go(f)
         self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
 
+    def test_the_head_that_used_up_the_rounds_counts_on_the_next_head(self):
+        """HOM-865 (review B3 of b836e05): the FAIL that used up the budget escalates instead of
+        returning, so its return key is written too; a new head after it stays with the owner."""
+        old = "1" * 40
+        last = go(facts(intake(sha=old), result(CI, State.FAIL, sha=old), sha=old,
+                        done=frozenset({"mg:1:%s:return" % ("2" * 40)})))
+        self.assertEqual((last.action, last.exhausted), (Action.ESCALATE, True))
+        self.assertIn("mg:1:%s:return" % old, last.keys)
+        new = go(facts(intake(), result(CI), result(RC),
+                       done=frozenset({"mg:1:%s:return" % ("2" * 40)}) | frozenset(last.keys)))
+        self.assertTrue(new.exhausted, new)
+
     def test_no_third_review_without_the_owner(self):
         f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
         d = go(f)
