@@ -5,6 +5,7 @@ skip of live classes and pr-review's switches. No network, no gh, no process.
 
 python3 scripts/agent/test_merge_guard_executor.py
 """
+import datetime as dt
 import importlib.machinery
 import importlib.util
 import io
@@ -51,6 +52,28 @@ class PR:
                         needs_eval=self.needs_eval)
         return Facts(self.number, self.sha, tuple([intake] + self.results),
                      frozenset((self.sha, s) for s in self.running), url="https://x/pull/%d" % self.number)
+
+
+class CiPR(PR):
+    """HOM-833: a PR whose CI stage is read the way Source.facts reads it: sources.ci_facts over
+    the workflow runs the runs search lists now (empty: the search lost the head)."""
+
+    def __init__(self, number, **kw):
+        super().__init__(number, **kw)
+        self.runs = []
+
+    def facts(self, now):
+        f = super().facts(now)
+        ci, ci_running = sources.ci_facts(self.sha, self.runs)
+        return Facts(f.pr, f.sha, f.results + tuple(ci),
+                     f.running | ({(self.sha, Stage.CI)} if ci_running else frozenset()), url=f.url)
+
+
+def finished_run(conclusion, at):
+    """A finished pr-checks.yml run of the head, ended at `at` (its updated_at)."""
+    return {"id": 7, "run_attempt": 1, "status": "completed", "conclusion": conclusion,
+            "path": sources.CI_WORKFLOW,
+            "updated_at": dt.datetime.fromtimestamp(at, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 class FakeSource:
@@ -410,8 +433,81 @@ class ClassC(Sandbox):
         self.assertEqual(self.tick(src)[9]["action"], "WAIT")
         rows = self.tick(src, advance=ex.WATCHDOG)
         self.assertEqual(rows[9]["action"], "RETRY")
-        self.assertEqual(sorted(rows[9]["stages"]), ["ci", "run_checks"])
+        # HOM-833: no CI run listed is no trace of a failure (a runs-search gap): `ci` waits
+        self.assertEqual(sorted(rows[9]["stages"]), ["run_checks"])
+        self.assertEqual(rows[9]["statuses"]["ci"], "brak")
         self.assertEqual(len(self.calls.spawns), 2)
+
+    # ---------- HOM-833: the runs search lost the head (GitHub outage, 2 Dec 2026, PR #840) ----------
+    def search_gap(self, n, ticks=3):
+        """CI finished green at T0 + 60, but the runs search lists nothing for ticks x WATCHDOG."""
+        pr = CiPR(n)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        src = FakeSource([pr])
+        rows = self.tick(src)
+        self.assertEqual((rows[n]["action"], rows[n]["stages"]), ("START", ["ci"]))
+        for _ in range(ticks):
+            rows = self.tick(src, advance=ex.WATCHDOG)
+            self.assertNotIn(rows[n]["action"], ("ESCALATE", "WAIT_OWNER"))  # A1: no owner ask
+        self.assertNotIn("watchdog", self.outcomes("ci"))
+        return pr, src
+
+    def outcomes(self, stage):
+        return [k.get("outcome") for k in self.executor.state["keys"].values() if k.get("stage") == stage]
+
+    def test_hom833_a1_a_late_green_run_after_a_search_gap_starts_the_review(self):
+        """A1: after a runs-search gap a green run listed late, with its old updated_at, gives `ci`
+        PASS and the Claude review starts, without a new commit."""
+        pr, src = self.search_gap(33)
+        pr.runs = [finished_run("success", T0 + 60)]
+        rows = self.tick(src)
+        self.assertEqual(rows[33]["statuses"]["ci"], "PASS")
+        self.assertEqual((rows[33]["action"], rows[33]["stages"]), ("START", ["recenzja_claude"]))
+        self.assertEqual(len(self.calls.reviews()), 1)
+
+    def test_hom833_a2_a_late_red_run_after_a_search_gap_is_a_fail(self):
+        """A2: the same gap with a red run: FAIL, the PR goes back for a fix."""
+        pr, src = self.search_gap(34)
+        pr.runs = [finished_run("failure", T0 + 60)]
+        rows = self.tick(src)
+        self.assertEqual(rows[34]["statuses"]["ci"], "FAIL")
+        self.assertEqual(rows[34]["action"], "RETURN_FOR_FIX")
+
+    def test_hom833_a2b_an_unchanged_cancelled_run_still_escalates(self):
+        """A2b: a listed cancelled run reads `nieznane`: RETRY, and the watchdog still takes the head
+        to the owner (merge-guard cannot rerun CI)."""
+        pr = CiPR(36)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.runs = [finished_run("cancelled", T0 - 60)]
+        src = FakeSource([pr])
+        rows = self.tick(src)
+        self.assertEqual((rows[36]["action"], rows[36]["stages"]), ("RETRY", ["ci"]))
+        rows = self.tick(src, advance=ex.WATCHDOG)
+        self.assertEqual((rows[36]["action"], rows[36]["stages"]), ("ESCALATE", ["ci"]))
+
+    def test_hom833_a_late_listed_run_never_wakes_the_watchdog(self):
+        """A run listed only after the START key of `ci`, finished before it, answers that start:
+        30 min later no `nieznane` is stored and the head stays on its review."""
+        pr = CiPR(35)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        src = FakeSource([pr])
+        self.tick(src)                                    # START ci, runs not listed yet
+        pr.runs = [finished_run("success", T0)]           # finished before the key
+        self.assertEqual(self.tick(src)[35]["stages"], ["recenzja_claude"])
+        rows = self.tick(src, advance=ex.WATCHDOG)
+        self.assertEqual(rows[35]["statuses"]["ci"], "PASS")
+        self.assertNotIn("watchdog", self.outcomes("ci"))
+
+    def test_hom833_other_stages_keep_the_watchdog(self):
+        """A3: a silent start of a stage merge-guard runs itself (run_checks) still ends in the
+        watchdog's `nieznane`."""
+        pr = CiPR(39)
+        pr.runs = [finished_run("success", T0 - 60)]
+        src = FakeSource([pr])
+        self.tick(src)
+        rows = self.tick(src, advance=ex.WATCHDOG)
+        self.assertEqual((rows[39]["action"], rows[39]["stages"]), ("RETRY", ["run_checks"]))
+        self.assertIn("watchdog", self.outcomes("run_checks"))
 
     def test_a4_watchdog_after_exit_6_with_an_older_limit(self):
         """An old LIMIT on the head must not answer a start that got exit 6."""
