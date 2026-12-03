@@ -447,6 +447,18 @@ class K5(base.Sandbox):
         api = [x for x in self.done("AUTOMERGE") if x["pr"] == 50 and x["outcome"] == "api_transient"]
         self.assertGreaterEqual(len(api), ex.MAX_API_RETRIES)
         self.assertIn("PR nieczytelny", api[0]["reason"])
+        # review B 89da5245: the RETRY merge that works logs every API error before it
+        self.calls.merge_rc = [0]
+        for _ in range(3):
+            self.tick_reading(src)
+        [merged] = [x for x in self.done("AUTOMERGE") if x["pr"] == 50 and x["outcome"] == "merged"]
+        # the rule over the whole merge sequence: each failed automerge call counted once, one
+        # stored `nieznane` for the used-up budget, one recovery note with the total, no counter
+        failed = len(self.calls.merges) - 1
+        self.assertIn("wznowione po %d błędach API GitHuba" % failed, merged["reason"])
+        self.assertEqual([r.state for r in self.executor.stored(50)], [State.UNKNOWN])
+        self.assertEqual(len([x for x in self.done("AUTOMERGE") if "wznowione" in x["reason"]]), 1)
+        self.assertNotIn("50:%s:scalenie" % HEAD, self.executor.state["api"])
 
     def test_hom846_recovery_after_unread_api_errors_is_logged(self):
         """A4: two API errors with an unread PR, then a merge: the merge record says so."""

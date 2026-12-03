@@ -407,8 +407,7 @@ class Executor:
         detail = "błąd API GitHuba: %s" % text
         if row is None:
             n, over = self._api_count(facts, Stage.MERGE, detail)
-            if over:
-                self.state["api"].pop(self._api_key(facts, Stage.MERGE), None)
+            if over:  # the count stays (a new budget): a later merge still logs it
                 rec.pop("api", None)
                 rec.update(outcome="starting", detail="unread after %d API errors: %s" % (n, text))
             else:
@@ -644,12 +643,17 @@ class Executor:
         return "%d:%s:%s" % (facts.pr, facts.sha, stage.value if stage else "-")
 
     def _api_count(self, facts, stage, detail):
-        """One more passing API error of (PR, head, stage): (count, over MAX_API_RETRIES)."""
+        """One more passing API error of (PR, head, stage): (count, over MAX_API_RETRIES). Over
+        the limit a new budget starts (`base`) but the count is kept, so the action that works
+        after the `nieznane` still logs all the errors (review B 89da5245)."""
         api = self.state.setdefault("api", {})
         key = self._api_key(facts, stage)
-        n = int((api.get(key) or {}).get("n", 0)) + 1
-        api[key] = {"n": n, "ts": self.clock(), "detail": detail[:200]}
-        return n, n > MAX_API_RETRIES
+        old = api.get(key) or {}
+        n, base = int(old.get("n", 0)) + 1, int(old.get("base", 0))
+        over = n - base > MAX_API_RETRIES
+        api[key] = {"n": n, "base": n if over else base, "ts": self.clock(),
+                    "detail": detail[:200]}
+        return n, over
 
     def _api_error(self, facts, stage, detail):
         """Count the error of (PR, head, stage). Up to MAX_API_RETRIES: `api_transient` (nothing
@@ -658,8 +662,7 @@ class Executor:
         if not over:
             return "api_transient", "%s (próba %d z %d, ponowienie w następnym cyklu)" % (
                 detail, n, MAX_API_RETRIES)
-        self.state["api"].pop(self._api_key(facts, stage), None)
-        detail = "API GitHuba niedostępne przez %d cykli: %s" % (n, detail)
+        detail = "API GitHuba niedostępne przez %d cykli: %s" % (MAX_API_RETRIES + 1, detail)
         self._store(facts.pr, facts.sha, stage, State.UNKNOWN, detail)
         return "result", detail
 

@@ -565,6 +565,42 @@ class ClassC(Sandbox):
         self.assertIn("wznowione po 1 błędach API GitHuba", resumed["reason"])
         self.assertNotIn("40:%s:recenzja_claude" % HEAD, self.executor.state["api"])
 
+    def test_hom846_recovery_right_after_the_limit_is_logged(self):
+        """Review B 89da5245 B5: GitHub answers on the first RETRY after the limit turned the
+        errors into a `nieznane`: the start logs all the API errors before it."""
+        pr, src = self.reviewable(39)
+        self.calls.review = (2, "", self.API_502)
+        for _ in range(ex.MAX_API_RETRIES + 1):
+            self.tick(src)
+        self.assertEqual([r.state for r in self.executor.stored(39)], [State.UNKNOWN])
+        self.calls.review = (0, "started run %s for PR #39" % RUN, "")
+        rows = self.tick(src)
+        self.assertEqual(rows[39]["action"], "RETRY")
+        [resumed] = [x for x in self.executed() if "wznowione" in x.get("reason", "")]
+        self.assertIn("wznowione po %d błędach API GitHuba" % (ex.MAX_API_RETRIES + 1),
+                      resumed["reason"])
+
+    def test_hom846_the_count_rule_over_a_whole_review_sequence(self):
+        """The rule: every API error counted once; the count goes only on a confirmed start;
+        recovery logged once with the total. API errors up to the limit (one `nieznane`), two more
+        on the RETRY, then the start."""
+        pr, src = self.reviewable(38)
+        key = "38:%s:recenzja_claude" % HEAD
+        self.calls.review = (2, "", self.API_502)
+        failures = ex.MAX_API_RETRIES + 1 + 2
+        for _ in range(failures):
+            self.tick(src)
+        self.assertEqual(self.executor.state["api"][key]["n"], failures)
+        self.calls.review = (0, "started run %s for PR #38" % RUN, "")
+        self.tick(src)
+        api = [x for x in self.executed() if x["pr"] == 38 and x["outcome"] == "api_transient"]
+        self.assertEqual(len(api), failures - 1)   # the 13th error is the stored `nieznane`
+        self.assertEqual([r.state for r in self.executor.stored(38)], [State.UNKNOWN])
+        resumed = [x for x in self.executed() if "wznowione" in x.get("reason", "")]
+        self.assertEqual(len(resumed), 1)
+        self.assertIn("wznowione po %d błędach API GitHuba" % failures, resumed[0]["reason"])
+        self.assertNotIn(key, self.executor.state["api"])
+
     def test_hom846_api_errors_are_bounded(self):
         """A3: GitHub failing for MAX_API_RETRIES ticks in a row ends as a `nieznane` (the normal
         path to the owner), so a lasting failure never hides."""
