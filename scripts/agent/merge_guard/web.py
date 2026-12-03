@@ -237,6 +237,9 @@ STAGE_PL = {"wejscie": "wejście", "ci": "CI", "run_checks": "run_checks",
             "recenzja_claude": "recenzja Claude", "recenzja_codex": "recenzja Codex",
             "ewaluacja": "ewaluacja", "scalenie": "scalenie", "wdrozenie": "wdrożenie"}
 KEY_FIELDS = ("pr", "sha", "stage", "action", "outcome", "ts")
+# outcomes of a start key while its stage still runs (executor.augment); `result` and `watchdog`
+# mean a result is stored (a failed launch is a `nieznane`) and the next tick decides on it
+RUNNING = ("started", "starting", "exists", "noop")
 
 
 def next_tick(snapshot, now):
@@ -252,30 +255,36 @@ def next_tick(snapshot, now):
             "assumed": snapshot["interval_assumed"], "overdue": now > due + LATE}
 
 
-def read_keys(log):
-    """The idempotency keys of executor.json next to the log ({} when unreadable): which actions
-    already ran. Only the fields the panel needs."""
-    keys = (_json_file(executor_mod.state_path(log)) or {}).get("keys")
-    if not isinstance(keys, dict):
-        return {}
-    return {k: {f: v.get(f) for f in KEY_FIELDS} for k, v in keys.items()
-            if isinstance(k, str) and isinstance(v, dict)}
+def read_executor(log):
+    """(keys, results) of executor.json next to the log, both empty when unreadable. keys: which
+    actions already ran (only the fields the panel needs); results: (pr, sha, stage) -> the state
+    of the newest stored result."""
+    data = _json_file(executor_mod.state_path(log)) or {}
+    keys, stored = data.get("keys"), data.get("results")
+    keys = {k: {f: v.get(f) for f in KEY_FIELDS} for k, v in keys.items()
+            if isinstance(k, str) and isinstance(v, dict)} if isinstance(keys, dict) else {}
+    results = {}
+    for r in stored if isinstance(stored, list) else ():
+        if isinstance(r, dict) and isinstance(r.get("state"), str):
+            results[(r.get("pr"), r.get("sha"), r.get("stage"))] = r["state"]  # newest last
+    return keys, results
 
 
 def _text(value):
     return value if isinstance(value, str) else ""
 
 
-def upcoming(rows, keys, tick):
+def upcoming(rows, keys, tick, results=None):
     """What the next ticks do for every live PR, soonest first. `tick` is next_tick()."""
+    results = results or {}
     if not tick["available"]:
         return []
     due, interval = sources.epoch(tick["at"]), tick["interval"]
-    out = [item for item in (_upcoming(r, keys, due, interval) for r in rows) if item]
+    out = [item for item in (_upcoming(r, keys, due, interval, results) for r in rows) if item]
     return sorted(out, key=lambda i: (i["at"] is None, i["at"] or "", i["pr"]))
 
 
-def _upcoming(row, keys, due, interval):
+def _upcoming(row, keys, due, interval, results):
     """The rule of one snapshot row (see the module doc). None: nothing to announce."""
     pr = row.get("pr")
     if row.get("mode") != "LIVE" or isinstance(pr, bool) or not isinstance(pr, int):
@@ -315,6 +324,11 @@ def _upcoming(row, keys, due, interval):
         return item("wlasciciel_scala", "Czeka na scalenie przez właściciela (klasa C)")
     if action in ("START", "RETRY"):
         ran = [keys[k] for k in row_keys if k in keys]
+        done = [r for r in ran if r["outcome"] not in RUNNING]
+        if done:  # a stored result (a failed launch too): the next tick decides on it
+            states = sorted({results.get((pr, sha, s)) or "?" for s in stages} - {"?"}) or ["?"]
+            return item("wynik", "Wynik zapisany (%s: %s); następny przebieg zdecyduje" % (
+                named, ", ".join(states)), due)
         if row_keys and len(ran) == len(row_keys):
             times = [r["ts"] for r in ran if isinstance(r["ts"], (int, float))
                      and not isinstance(r["ts"], bool)]
@@ -369,6 +383,7 @@ class Panel:
         decisions = records[:DECISIONS]
         prs, hold, snapshot = read_snapshot(shadow.snapshot_path(self.log), now)
         tick = next_tick(snapshot, now)
+        keys, results = read_executor(self.log)
         claude["queue"] = queue_state(hold, claude, now)
         # what the dispatcher says it did; before its first line, the setting of this process
         seen = [m for m in (snapshot["mode"], decisions[0].get("mode") if decisions else None) if m]
@@ -380,7 +395,7 @@ class Panel:
                 "classes": tryb.class_modes(classes), "classes_text": tryb.describe(classes),
                 "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
                 "decisions": decisions, "next_tick": tick,
-                "upcoming": upcoming(prs, read_keys(self.log), tick),
+                "upcoming": upcoming(prs, keys, tick, results),
                 "timeline": [r for r in records if r.get("executed") is True][:TIMELINE],
                 "automerge": {"on": tryb.automerge_on(self.env, self.env_file),
                               "classes": sorted(tryb.merging_classes(self.env, self.env_file))},
