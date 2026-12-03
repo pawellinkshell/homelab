@@ -532,7 +532,7 @@ class Reporting(unittest.TestCase):
 
 
 class Loop(unittest.TestCase):
-    """A6: no flag, no write; with the flag, a tick reports and the snapshot says so."""
+    """K7 (HOM-855): no report flag any more: every tick reports, also under the fuse."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -541,8 +541,9 @@ class Loop(unittest.TestCase):
         self.log = os.path.join(self.dir, "state", "decisions.jsonl")
         self.env = {"HOME": self.dir, "PATH": "", "MERGE_GUARD_GH": "/fake/gh",
                     "MERGE_GUARD_LOG": self.log, "MERGE_GUARD_ETAP2_DIR": self.dir,
-                    "MERGE_GUARD_USAGE": os.path.join(self.dir, "usage.json"), "SHADOW_MODE": "1",
-                    "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "none.env")}
+                    "MERGE_GUARD_USAGE": os.path.join(self.dir, "usage.json"),
+                    # the fuse: the decisions are reported, nothing is executed (no process)
+                    "SHADOW_MODE": "all", "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "none.env")}
 
     def once(self, extra=None, labels=("hold",), body=""):
         data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
@@ -558,31 +559,29 @@ class Loop(unittest.TestCase):
                             eval_reader=None)
         return code, writes
 
-    def test_no_flag_no_write(self):
+    def test_k7_a2_a_tick_reports_once_without_a_flag(self):
         code, writes = self.once()
-        self.assertEqual((code, writes.calls), (0, []))
-        with open(os.path.join(self.dir, "state", "state.json"), encoding="utf-8") as f:
-            snap = json.load(f)
-        self.assertFalse(snap["github_report"])
-        self.assertEqual(snap["prs"][0]["gates"], ["hold"])
-
-    def test_only_one_enables_the_report(self):
-        for value in ("0", "", "true", "yes", "2"):
-            self.assertEqual(self.once({"MERGE_GUARD_GITHUB_REPORT": value})[1].calls, [], value)
-
-    def test_with_the_flag_a_tick_reports_once(self):
-        flag = {"MERGE_GUARD_GITHUB_REPORT": "1"}
-        code, writes = self.once(flag)
         self.assertEqual(code, 0)
         self.assertEqual(writes.kinds(), [("POST", "statuses"), ("POST", "issues")])
         self.assertIn("Wstrzymany", writes.calls[0][2]["description"])
-        code, again = self.once(flag)  # the next tick of a new process: nothing changed
+        with open(os.path.join(self.dir, "state", "state.json"), encoding="utf-8") as f:
+            snap = json.load(f)
+        self.assertTrue(snap["reporting"])
+        self.assertNotIn("github_report", snap)
+        self.assertEqual(snap["prs"][0]["gates"], ["hold"])
+        code, again = self.once()  # the next tick of a new process: nothing changed
         self.assertEqual(again.calls, [])
 
-    def renovate_once(self, live):
-        """One tick of a Renovate PR with the report flag off; `live` goes into the test's own env file."""
+    def test_k7_a1_the_old_report_flag_changes_nothing(self):
+        for value in ("0", "1"):
+            self.assertEqual(self.once({"MERGE_GUARD_GITHUB_REPORT": value})[1].kinds()[:1],
+                             [("POST", "statuses")], value)
+            os.remove(os.path.join(self.dir, "state", "report.json"))
+
+    def renovate_once(self, text):
+        """One tick of a Renovate PR; `text` goes into the test's own env file."""
         with open(self.env["MERGE_GUARD_UI_ENV_FILE"], "w", encoding="utf-8") as f:
-            f.write("MERGE_GUARD_LIVE_CLASSES=%s\n" % live)
+            f.write(text)
         data = {"pulls": [{"number": 4, "sha": HEAD, "draft": False, "user": "renovate[bot]"}]}
         writes = Recorder()
 
@@ -593,18 +592,20 @@ class Loop(unittest.TestCase):
             code = cli.main(["--once"], env=self.env, run=runner, eval_reader=None)
         return code, writes
 
-    def test_renovate_gets_success_while_a_class_is_live(self):
-        """K6 (HOM-832) A3: a required `merge-guard` never blocks Renovate: `success` „nie dotyczy”
-        with MERGE_GUARD_GITHUB_REPORT=0 too, as soon as a class is live; a check only, no comment."""
-        code, writes = self.renovate_once("A,B,C")
-        self.assertEqual(code, 0)
-        self.assertEqual(writes.kinds(), [("POST", "statuses")])
-        body = writes.calls[0][2]
-        self.assertEqual((body["state"], body["context"]), ("success", "merge-guard"))
-        self.assertIn("nie dotyczy", body["description"])
-
-    def test_renovate_is_not_reported_with_everything_in_shadow(self):
-        self.assertEqual(self.renovate_once("")[1].calls, [])
+    def test_renovate_gets_success_also_under_the_fuse(self):
+        """HOM-832 A3: a required `merge-guard` never blocks Renovate: `success` „nie dotyczy”,
+        a check only, no comment; the fuse SHADOW_MODE=all changes nothing about it."""
+        for text in ("", "SHADOW_MODE=all\n"):
+            env = dict(self.env)
+            env.pop("SHADOW_MODE", None)
+            self.env = env
+            code, writes = self.renovate_once(text)
+            self.assertEqual(code, 0)
+            self.assertEqual(writes.kinds(), [("POST", "statuses")], text)
+            body = writes.calls[0][2]
+            self.assertEqual((body["state"], body["context"]), ("success", "merge-guard"))
+            self.assertIn("nie dotyczy", body["description"])
+            os.remove(os.path.join(self.dir, "state", "report.json"))
 
     def test_the_override_is_in_the_decision_log_once(self):
         self.once(labels=("hold", "guard:override"))

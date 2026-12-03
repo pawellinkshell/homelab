@@ -1,5 +1,5 @@
 [Unit]
-Description=merge-guard: dyspozytor recenzji PR (cień; klasy z MERGE_GUARD_LIVE_CLASSES na żywo, HOM-811/HOM-819)
+Description=merge-guard: dyspozytor PR-ów (klasy A, B, C, scalenie A i B; HOM-811, HOM-855)
 After=network-online.target
 Wants=network-online.target
 
@@ -12,15 +12,13 @@ Environment=PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=GH_NO_UPDATE_NOTIFIER=1
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
-# SHADOW_MODE=1: cień dla klas spoza MERGE_GUARD_LIVE_CLASSES; SHADOW_MODE=all: bezpiecznik, wszystko
-# w cieniu; SHADOW_MODE=0: usługa kończy się kodem 2 i nie startuje ponownie.
+# SHADOW_MODE=1: tryb normalny (wszystkie klasy, scalenie A i B); SHADOW_MODE=all: bezpiecznik,
+# wszystko w cieniu; SHADOW_MODE=0: usługa kończy się kodem 2 i nie startuje ponownie.
 Environment=SHADOW_MODE=1
 Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl
 Environment=MERGE_GUARD_INTERVAL=300
-# K2: wspólny plik z panelem (konto Claude: CLAUDE_CONFIG_DIR). Włączenie raportów w GitHubie:
-# MERGE_GUARD_GITHUB_REPORT=1 (domyślnie wyłączone), MERGE_GUARD_CHECK_KIND=auto|checkrun|status.
-# K3 (HOM-819): MERGE_GUARD_LIVE_CLASSES=C włącza klasę C na żywo; usługa czyta to z pliku w każdym
-# przebiegu, więc włączenie i wycofanie nie wymagają restartu.
+# Wspólny plik z panelem (konto Claude: CLAUDE_CONFIG_DIR; MERGE_GUARD_CHECK_KIND=status|checkrun|auto).
+# Bezpiecznik SHADOW_MODE=all usługa czyta z pliku w każdym przebiegu, bez restartu.
 # Wartości z pliku wygrywają z Environment= powyżej, więc SHADOW_MODE=0 i tak kończy usługę kodem 2.
 EnvironmentFile=-/etc/default/merge-guard
 # Kod i reguły klas z worktree trzymanego na origin/main przez ct103-zadanie.

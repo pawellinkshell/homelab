@@ -762,7 +762,7 @@ def start(number, issue_file, owner_approved=False):
     else:
         run_id = json.loads(cezar("POST", "/runs", body))["id"]
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run_id[:8])
-    # `started run <id>` is a contract: deploy/claude-usage/pr-powiadomienia parses it.
+    # `started run <id>` is a contract: merge-guard's executor (STARTED_RUN) parses it.
     print("started run %s for PR #%d at %s (engine %s, model %s, run %d of %d%s)"
           % (run_id, number, pr["headRefOid"][:7], SILNIK, model, len(runs) + 1, MAX_RUNS,
              ", incremental" if header else ""))

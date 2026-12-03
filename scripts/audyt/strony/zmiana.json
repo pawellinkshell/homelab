@@ -101,12 +101,13 @@
    ]
   },
   "review": {
-   "nazwa": "Przegląd pr-review",
+   "nazwa": "Recenzje (merge-guard)",
    "kto": "auto",
-   "co": "Po zielonym CI Cezar ocenia head SHA i zostawia jeden komentarz na PR: PASS albo FAIL z listą poprawek. Najwyżej 5 przebiegów na PR; po piątym FAIL decydujesz Ty.",
+   "co": "Po zielonym CI i etapie 2 merge-guard zleca recenzję head SHA (klasa B: także Codex). Wynik trafia do statusu merge-guard i checklisty na PR. Najwyżej 5 rund poprawek; potem decydujesz Ty.",
    "jak": [
-    "scripts/agent/pr-review <PR> --issue-file f",
-    "Cezar w CT 104, workflow homelab-pr"
+    "scripts/agent/merge_guard (CT 103, co 5 min)",
+    "scripts/agent/pr-review <PR> --no-wait",
+    "Orca w CT 104, workflow pr-review / pr-review-b"
    ],
    "zdarzenia": [
     "REVIEW_PASS",
@@ -121,10 +122,10 @@
   "scalenie": {
    "nazwa": "Scalenie",
    "kto": "auto",
-   "co": "automerge scala squash przypięty do SHA, gdy CI jest zielone i przegląd dał PASS. Klasa A (dokumentacja, skrypty, karty) i B (stosy aplikacji bez compose) przechodzą same; klasa C czeka na Ciebie.",
+   "co": "Po statusie success merge-guard scala klasy A i B (automerge, squash przypięty do SHA), a wdrożenie klasy B robi homelab-renowacja. Klasa C czeka na Ciebie: zwykły przycisk po success.",
    "jak": [
-    "scripts/agent/automerge <PR>",
-    "klasy: .github/CODEOWNERS"
+    "scripts/agent/merge_guard → scripts/agent/automerge <PR>",
+    "klasy: scripts/agent/klasy.json"
    ],
    "zdarzenia": [
     "PR_MERGED",
@@ -302,7 +303,7 @@
    "uwagi": {
     "scalenie": {
      "kto": "manual",
-     "tekst": "Klasa C: automerge odmawia (MERGE_REFUSED), scalasz Ty. Scalenie i tak trafia do dziennika jako PR_MERGED."
+     "tekst": "Klasa C: merge-guard daje success i „Dla właściciela”, scalasz Ty. Scalenie i tak trafia do dziennika jako PR_MERGED."
     },
     "macierz": {
      "tekst": "Dopóki etykieta czeka-na-właściciela wisi na zadaniu, macierz zwraca blocked i nie startuje kolejnej sesji."

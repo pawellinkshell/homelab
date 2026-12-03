@@ -1,8 +1,9 @@
-"""The decision log and the snapshot (HOM-811; K3 HOM-819 adds the live classes).
+"""The decision log and the snapshot (HOM-811).
 
-In shadow mode decisions go to local files and nowhere else. Since K3 a PR of a live class
-(`tryb.live_classes`) is carried out by executor.py; its log lines carry `mode: live`, and every
-action the executor ran gets one more line with `executed: true` and its idempotency `key`.
+A PR of a live class (`tryb.live_classes`: every class, none under the fuse SHADOW_MODE=all) is
+carried out by executor.py; its log lines carry `mode: live`, and every action the executor ran
+gets one more line with `executed: true` and its idempotency `key`. Under the fuse the decisions
+go to local files (and to the reporter) and nowhere else.
 
 merge-guard writes two files, both in the directory of the log:
 - the decision log (JSONL): a line appears when a decision changes, not on every tick; a limit
@@ -27,8 +28,8 @@ NOT_NEEDED = "nie_dotyczy"  # the eval without model-prompt paths, Codex outside
 
 
 def shadow_mode(env):
-    """Fails closed: only an explicit SHADOW_MODE=0 is not shadow (refused: there is no mode in
-    which every class is live). The live classes of K3 are tryb.live_classes."""
+    """SHADOW_MODE=0 is refused (a leftover of the first steps: it never meant a mode); unset, 1
+    and the fuse `all` start the dispatcher. The fuse itself is read per tick by tryb."""
     return str(env.get("SHADOW_MODE", "1")).strip() != "0"
 
 
@@ -129,8 +130,7 @@ class ShadowEffector:
         data = {"ts": iso(self.clock()), "mode": "live" if live else "shadow",
                 "classes": tryb.class_modes(live), "live_classes": sorted(live),
                 "classes_text": tryb.describe(live), "notes": list(notes), "interval": interval,
-                "github_report": bool(reporting),
-                # K5 (HOM-824): the classes merge-guard merges itself (MERGE_GUARD_AUTOMERGE=1)
+                "reporting": bool(reporting),
                 "automerge": bool(merging), "merging": sorted(merging),
                 "hold": {"until": iso(hold.until), "reason": hold.reason} if hold else None,
                 "prs": sorted(rows, key=lambda r: r["pr"])}
@@ -178,6 +178,6 @@ class ShadowEffector:
 
 def make_effector(env, path, **kw):
     if not shadow_mode(env):
-        raise NotImplementedError("SHADOW_MODE=0: no mode makes every class live; K3 takes "
-                                  "MERGE_GUARD_LIVE_CLASSES=C")
+        raise NotImplementedError("SHADOW_MODE=0 is refused: unset or 1 is the target mode, "
+                                  "all is the fuse")
     return ShadowEffector(path, **kw)

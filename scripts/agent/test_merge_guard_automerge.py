@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Tests of merge-guard K5 (HOM-824): merge-guard merges classes A and B itself
-(MERGE_GUARD_AUTOMERGE=1) and follows the class B deploy of homelab-renowacja (deploy, smoke,
-rollback). The old automerge and the PR timer step back for those classes.
+"""Tests of the merge by merge-guard (HOM-824, default since K7 HOM-855): merge-guard merges
+classes A and B itself and follows the class B deploy of homelab-renowacja (deploy, smoke,
+rollback). Session automerge and the PR timer's „gotowy” notice step back for those classes,
+except under the fuse SHADOW_MODE=all.
 
 No network, no gh, no process; every switch comes from a temporary env file and an explicit env,
 never from /etc/default/merge-guard or the process environment (HOM-823).
@@ -150,7 +151,7 @@ class K5(base.Sandbox):
         self.now += advance
         ok = base.cli.tick(source, self.effector, self.now, out=self.out.append, interval=300,
                            reporter=self.reporter, executor=self.executor, live=live,
-                           report_all=False, merging=merging)
+                           merging=merging)
         self.assertTrue(ok)
         with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
             return {r["pr"]: r for r in json.load(f)["prs"]}
@@ -564,29 +565,30 @@ class K5(base.Sandbox):
         self.assertEqual((snap["automerge"], snap["merging"]), (True, ["A", "B"]))
         env_file = os.path.join(self.dir, "merge-guard")
         with open(env_file, "w", encoding="utf-8") as f:
-            f.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+            f.write("")
 
         class Account:
             def read(self):
                 return {"state": "OK", "plan": "Max"}
         status = web.Panel(self.log, Account(), env={}, clock=lambda: self.now,
                            env_file=env_file).status()
-        self.assertEqual(status["automerge"], {"on": True, "classes": ["A", "B"]})
+        self.assertEqual((status["mode"], status["merging"]), ("ACTIVE", ["A", "B"]))
         [d] = status["deploys"]
         self.assertEqual((d["pr"], d["status"], d["merge_sha"]), (46, "PASS", MERGE_SHA))
         self.assertNotIn("comment_id", d)
         with open(env_file, "w", encoding="utf-8") as f:
-            f.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
+            f.write("SHADOW_MODE=all\n")
         status = web.Panel(self.log, Account(), env={}, env_file=env_file).status()
-        self.assertEqual(status["automerge"], {"on": False, "classes": []})
+        self.assertEqual((status["mode"], status["merging"]), ("SHADOW_MODE=all", []))
+        self.assertEqual([d["pr"] for d in status["deploys"]], [46])  # the history stays
         with open(web.PAGE, encoding="utf-8") as f:
             page = f.read()
         self.assertIn('id="deploys"', page)
-        self.assertIn("MERGE_GUARD_AUTOMERGE", page)
+        self.assertIn("data.merging", page)
 
 
 class Switch(unittest.TestCase):
-    """MERGE_GUARD_AUTOMERGE: its own switch, read anew, the file wins, the fuse, never C."""
+    """K7: merge-guard merges A and B by default; only the fuse stops it, never C."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -597,35 +599,18 @@ class Switch(unittest.TestCase):
         with open(self.file, "w", encoding="utf-8") as f:
             f.write(text)
 
-    def test_default_off_and_only_1_turns_it_on(self):
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
-        self.assertFalse(tryb.automerge_on({}, self.file))
-        for value in ("0", "yes", "true", ""):
-            self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=%s\n" % value)
-            self.assertEqual(tryb.merging_classes({}, self.file), frozenset(), value)
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
-        self.assertEqual(tryb.merging_classes({}, self.file), AB)
-        self.assertFalse(tryb.owns_merge("C", {}, self.file))
+    def test_on_by_default_never_c(self):
+        for text in ("", "MERGE_GUARD_AUTOMERGE=0\n", "SHADOW_MODE=1\n"):
+            self.write(text)
+            self.assertEqual(tryb.merging_classes({}, self.file), AB, text)
+            self.assertFalse(tryb.owns_merge("C", {}, self.file), text)
 
-    def test_only_live_classes_and_off_without_a_restart(self):
-        env = {"MERGE_GUARD_AUTOMERGE": "1", "MERGE_GUARD_LIVE_CLASSES": "A,B,C"}
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,C\nMERGE_GUARD_AUTOMERGE=1\n")
-        self.assertEqual(tryb.merging_classes(env, self.file), frozenset({"A"}))
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")  # the line removed: off, K4 stays
-        self.assertEqual(tryb.merging_classes(env, self.file), frozenset())
-        self.assertEqual(tryb.live_classes(env, self.file)[0], LIVE_ALL)
-
-    def test_the_fuse(self):
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B\nMERGE_GUARD_AUTOMERGE=1\nSHADOW_MODE=all\n")
+    def test_the_fuse_without_a_restart(self):
+        self.write("SHADOW_MODE=all\n")
         self.assertEqual(tryb.merging_classes({}, self.file), frozenset())
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.write("")
         self.assertEqual(tryb.merging_classes({"SHADOW_MODE": "all"}, self.file), frozenset())
-
-    def test_no_file_reads_the_given_env_only(self):
-        none = self.file + ".none"
-        self.assertEqual(tryb.merging_classes({}, none), frozenset())
-        self.assertEqual(tryb.merging_classes(
-            {"MERGE_GUARD_AUTOMERGE": "1", "MERGE_GUARD_LIVE_CLASSES": "B"}, none), frozenset({"B"}))
+        self.assertEqual(tryb.merging_classes({}, self.file), AB)
 
 
 class Parsing(unittest.TestCase):
@@ -672,7 +657,7 @@ class Parsing(unittest.TestCase):
 
 
 class OldPathsStepBack(unittest.TestCase):
-    """A8: the old automerge and the PR timer step back only while K5 merges the class."""
+    """A8: session automerge and the PR timer step back while merge-guard merges the class."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -690,27 +675,26 @@ class OldPathsStepBack(unittest.TestCase):
 
     def test_automerge_steps_back_for_merge_guard_classes(self):
         env = {"MERGE_GUARD_UI_ENV_FILE": self.file}
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.write("")
         self.assertTrue(self.am.merge_guard_merges("A", env))
         self.assertTrue(self.am.merge_guard_merges("B", env))
         self.assertFalse(self.am.merge_guard_merges("C", env))
         self.assertFalse(self.am.merge_guard_merges("A", dict(env, MERGE_GUARD_EXECUTOR="1")))
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=0\n")
+        self.write("SHADOW_MODE=all\n")  # the fuse: sessions merge A and B again
         self.assertFalse(self.am.merge_guard_merges("A", env))
-        self.write("MERGE_GUARD_LIVE_CLASSES=B\nMERGE_GUARD_AUTOMERGE=1\n")
-        self.assertFalse(self.am.merge_guard_merges("A", env))
+        # no env file (CT 104): the K5 marker of the checklist decides, not this switch
         self.assertFalse(self.am.merge_guard_merges("A", {"MERGE_GUARD_UI_ENV_FILE": self.file + "x"}))
 
     def test_timer_sends_no_ready_notice_for_merge_guard_classes(self):
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.write("")
         for klasa, want in (("A", True), ("B", True), ("C", False)):
             self.assertEqual(self.pp.merge_guard_merges(1, env={}, klasa_of=lambda n: klasa), want)
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\n")
+        self.write("SHADOW_MODE=all\n")
         self.assertFalse(self.pp.merge_guard_merges(1, env={}, klasa_of=lambda n: "A"))
 
         def broken(n):
             raise RuntimeError("gh: HTTP 502")
-        self.write("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.write("")
         self.assertFalse(self.pp.merge_guard_merges(1, env={}, klasa_of=broken))
 
     def test_check_exec_allows_only_automerge_of_one_pr(self):

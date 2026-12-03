@@ -17,13 +17,13 @@ login, and at once after the login file changes (a switch or a new login).
 
 Environment: MERGE_GUARD_UI_PORT (8090), MERGE_GUARD_UI_HOST (0.0.0.0), MERGE_GUARD_UI_USAGE_TTL
 (s, 60, at least 10), MERGE_GUARD_UI_ENV_FILE (/etc/default/merge-guard), CLAUDE_CONFIG_DIR,
-MERGE_GUARD_LOG (as for merge_guard), SHADOW_MODE (the banner, only before the first log line).
-K3 (HOM-819): `classes` ({A, B, C: LIVE|SHADOW}) and `classes_text` come from MERGE_GUARD_LIVE_CLASSES
-of the environment file, read on every request (merge_guard.tryb); rows carry `mode` per PR and
-log lines of executed actions `executed`, `key`, `outcome`.
-K5 (HOM-824): `automerge` ({on, classes}: MERGE_GUARD_AUTOMERGE of the environment file, read on
-every request) and `deploys` (the newest merges of merge-guard with the class B deploy, smoke and
-rollback that homelab-renowacja reported; read from executor.json next to the log).
+MERGE_GUARD_LOG (as for merge_guard), SHADOW_MODE (the fuse, also read from the environment file).
+K7 (HOM-855): `mode` is `ACTIVE` or `SHADOW_MODE=all` (the fuse, merge_guard.tryb, read on every
+request from the environment file), `fuse` the same as a bool, `classes` ({A, B, C: LIVE|SHADOW})
+and `merging` (the classes merge-guard merges: A and B, none under the fuse). Rows carry `mode` per
+PR and log lines of executed actions `executed`, `key`, `outcome`. `deploys`: the newest merges of
+merge-guard with the class B deploy, smoke and rollback that homelab-renowacja reported (read from
+executor.json next to the log).
 HOM-852: `next_tick` (the snapshot's time + interval, `overdue` once a minute late), `upcoming` (what
 the next ticks do per live PR, from the snapshot rows and the keys of executor.json: a snapshot row
 says what the last tick did, a key says the action already ran) and `timeline` (the newest
@@ -217,7 +217,7 @@ def read_snapshot(path, now):
     at = sources.epoch(data["ts"]) if data and isinstance(data.get("ts"), str) else 0.0
     if not isinstance(rows, list) or not at:
         return [], None, {"available": False, "updated_at": None, "age_s": None, "stale": True,
-                          "mode": None, "github_report": False, "classes": None,
+                          "mode": None, "classes": None,
                           "interval": None, "interval_assumed": True}
     interval = data.get("interval")
     assumed = isinstance(interval, bool) or not isinstance(interval, int)         or not 0 < interval <= MAX_INTERVAL
@@ -229,7 +229,6 @@ def read_snapshot(path, now):
             {"available": True, "updated_at": data["ts"], "age_s": age,
              # two ticks missed, a minute for a slow one
              "stale": age > 2 * interval + 60, "mode": data.get("mode"),
-             "github_report": data.get("github_report") is True,
              "classes": data.get("classes") if isinstance(data.get("classes"), dict) else None,
              "interval": interval, "interval_assumed": assumed})
 
@@ -380,15 +379,15 @@ def _upcoming(row, keys, due, interval, results, reports, claude_until):
     merging = stages == ["scalenie"]
     if merging and action in ("MERGE", "WAIT", "RETRY"):
         if row.get("k5") is not True:
-            return item("automerge", "Scala dotychczasowy automerge (K5 wyłączone)")
-        # K5: tick N marks the MERGE key (`automerge`) and writes `success`; tick N+1 merges.
+            return item("automerge", "Scala automerge sesji (bezpiecznik SHADOW_MODE=all)")
+        # tick N marks the MERGE key (`automerge`) and writes `success`; tick N+1 merges.
         # Announced only when both are on disk for this head.
         handed = bool(row_keys) and all((keys.get(k) or {}).get("outcome") == "automerge"
                                         for k in row_keys) and success_written(row, reports)
         waiting = item("scalenie_czeka", "Bramki przeszły; merge-guard scali po zapisaniu "
                        "zgody i statusu success dla tej głowy (jeszcze niepotwierdzone)")
         if action == "MERGE":
-            return item("scalenie", "merge-guard scali PR (automerge, K5)", due) if handed \
+            return item("scalenie", "merge-guard scali PR (automerge)", due) if handed \
                 else waiting
         retry = keys.get("mg:%d:%s:automerge:retry" % (pr, sha))
         outcome = (retry or keys.get("mg:%d:%s:automerge" % (pr, sha)) or {}).get("outcome")
@@ -401,7 +400,7 @@ def _upcoming(row, keys, due, interval, results, reports, claude_until):
                     if retry else item("ponowienie", "Scalenie nie wyszło: merge-guard ponowi je raz", due))
         if action == "RETRY":
             return item("ponowienie", "merge-guard ponowi scalenie", due)
-        return item("scalenie", "merge-guard scali PR (automerge, K5)", due) if handed else waiting
+        return item("scalenie", "merge-guard scali PR (automerge)", due) if handed else waiting
     if merging and klasa == "C" and action in ("ASK_OWNER_MERGE", "WAIT_OWNER"):
         return item("wlasciciel_scala", "Czeka na scalenie przez właściciela (klasa C)")
     if action in ("START", "RETRY"):
@@ -530,23 +529,19 @@ class Panel:
         keys, results = read_executor(self.log)
         reports = read_reports(self.log)
         claude["queue"] = queue_state(hold, claude, now)
-        # what the dispatcher says it did; before its first line, the setting of this process
-        seen = [m for m in (snapshot["mode"], decisions[0].get("mode") if decisions else None) if m]
-        live = any(m != "shadow" for m in seen) if seen else not shadow.shadow_mode(self.env)
-        # K3 (HOM-819): the live classes as the environment file says now (the dispatcher reads
-        # the same file on its next tick); the snapshot's `classes` say what its last tick did
+        # the fuse as the environment file says now (the dispatcher reads the same file on its
+        # next tick); the snapshot's `mode` and `classes` say what its last tick did
         classes, notes = tryb.live_classes(self.env, self.env_file)
         merging = tryb.merging_classes(self.env, self.env_file)
-        return {"generated_at": shadow.iso(now), "mode": "LIVE" if live or classes else "SHADOW_MODE",
-                "classes": tryb.class_modes(classes), "classes_text": tryb.describe(classes),
+        return {"generated_at": shadow.iso(now), "mode": tryb.mode(self.env, self.env_file),
+                "fuse": tryb.fuse_on(self.env, self.env_file), "classes": tryb.class_modes(classes),
+                "merging": sorted(merging),
                 "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
                 "decisions": decisions, "next_tick": tick,
                 "upcoming": upcoming(prs, keys, tick, results, reports, set(classes), set(merging), (
                     _epoch((hold or {}).get("until")),
                     _epoch(claude["resets_at"]) if claude["state"] == "LIMIT" else 0.0)),
                 "timeline": [r for r in records if r.get("executed") is True][:TIMELINE],
-                "automerge": {"on": tryb.automerge_on(self.env, self.env_file),
-                              "classes": sorted(merging)},
                 "deploys": deploy_rows(executor_mod.read_deploys(self.log))}
 
 

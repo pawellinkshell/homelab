@@ -18,9 +18,7 @@ loader = importlib.machinery.SourceFileLoader("pr_pow", os.path.join(HERE, "pr-p
 spec = importlib.util.spec_from_loader("pr_pow", loader)
 pp = importlib.util.module_from_spec(spec)
 loader.exec_module(pp)
-# HOM-823: never the host's /etc/default/merge-guard (CT 103 may run class C live) nor a
-# MERGE_GUARD_LIVE_CLASSES of the environment (merge-guard.service passes it to etap2): an existing
-# empty file wins over the environment, so every test sees class C in shadow mode
+# HOM-823: never the host's /etc/default/merge-guard; every test gets its own empty file
 _MG_DIR = tempfile.TemporaryDirectory()
 pp.MERGE_GUARD_ENV = os.path.join(_MG_DIR.name, "merge-guard")
 open(pp.MERGE_GUARD_ENV, "w").close()
@@ -437,569 +435,139 @@ class OkfMerge(unittest.TestCase):
             self.assertIn("line 2 main", text)
 
 
+TRYB = os.path.join(HERE, "..", "..", "scripts", "agent", "merge_guard", "tryb.py")
+
+
 class HostSwitchIsolated(unittest.TestCase):
-    """HOM-823: neither the host file nor the environment turns class C live in these tests."""
-
-    def test_environment_does_not_leak_in(self):
-        tryb = os.path.join(HERE, "..", "..", "scripts", "agent", "merge_guard", "tryb.py")
-        self.assertTrue(os.path.exists(tryb))
-        # a controlled environment: C asked for, no inherited SHADOW_MODE fuse of the host
-        env = {"MERGE_GUARD_LIVE_CLASSES": "C"}
-        with tempfile.TemporaryDirectory() as d, \
-                unittest.mock.patch.object(pp, "MERGE_GUARD_TRYB", tryb):
-            live = os.path.join(d, "merge-guard")
-            with open(live, "w", encoding="utf-8") as f:
-                f.write("MERGE_GUARD_LIVE_CLASSES=C\n")
-            # the lookup itself works: a file with C makes class C merge-guard's ...
-            with unittest.mock.patch.object(pp, "MERGE_GUARD_ENV", live):
-                self.assertTrue(pp.merge_guard_owns(1, env=env, klasa_of=lambda n: "C"))
-            # ... and the suite's empty file keeps it off, whatever the environment says
-            self.assertFalse(pp.merge_guard_owns(1, env=env, klasa_of=lambda n: "C"))
-            with unittest.mock.patch.dict(os.environ, env):  # the default: the process env
-                self.assertFalse(pp.merge_guard_owns(1, klasa_of=lambda n: "C"))
-        self.assertNotEqual(pp.MERGE_GUARD_ENV, "/etc/default/merge-guard")
-
-
-class MergeGuardK6(unittest.TestCase):
-    """HOM-832 (merge-guard K6) A4: MERGE_GUARD_K6=1 with A, B and C live retires every pr-review
-    start of this timer; a draft is still made ready; 0, a missing line, a class in shadow or the
-    fuse give the old start back. Only the test's own switch file, never the host's (A5)."""
-    TRYB = os.path.join(HERE, "..", "..", "scripts", "agent", "merge_guard", "tryb.py")
+    """HOM-823, K7 (HOM-855): the „PR gotowy” filter asks merge-guard's tryb.owns_merge with an
+    explicit file, never the host's /etc/default/merge-guard."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.file = os.path.join(tmp.name, "merge-guard")
-        for name, value in (("MERGE_GUARD_ENV", self.file), ("MERGE_GUARD_TRYB", self.TRYB),
-                            ("STATE_DIR", os.path.join(tmp.name, "state"))):
-            p = unittest.mock.patch.object(pp, name, value)
-            p.start()
-            self.addCleanup(p.stop)
+        self.dir = tmp.name
 
-    def switch(self, text):
-        with open(self.file, "w", encoding="utf-8") as f:
+    def merges(self, text, klasa, env=None):
+        path = os.path.join(self.dir, "merge-guard")
+        with open(path, "w", encoding="utf-8") as f:
             f.write(text)
+        with unittest.mock.patch.object(pp, "MERGE_GUARD_TRYB", TRYB):
+            return pp.merge_guard_merges(1, env=env or {}, klasa_of=lambda n: klasa, path=path)
 
-    def start(self, p):
-        """start_review with a recorded subprocess.run: (answer, commands)."""
-        class R:
-            returncode, stdout, stderr = 0, "issue text long enough for the check", ""
-        calls = []
-        with unittest.mock.patch.object(pp.subprocess, "run",
-                                        lambda cmd, **kw: calls.append(cmd) or R()), \
-                unittest.mock.patch.object(pp.subprocess, "Popen",
-                                           lambda cmd, **kw: calls.append(cmd)):
-            return pp.start_review(p, "HOM-1"), calls
-
-    def test_on_no_review_start_and_no_class_read(self):
-        self.switch("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=1\n")
-        self.assertTrue(pp.merge_guard_k6(env={}))
-        answer, calls = self.start(pr(1))
-        self.assertEqual(answer, (False, "merge-guard K6"))
-        self.assertEqual(calls, [])  # no gh api files, no linear, no pr-review
-
-    def test_on_a_draft_is_still_made_ready(self):
-        self.switch("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=1\n")
-        answer, calls = self.start(pr(1, draft=True))
-        self.assertEqual(answer, (False, "merge-guard K6"))
-        self.assertEqual([c[1:3] for c in calls], [["pr", "ready"]])
-        self.assertFalse(any(pp.PR_REVIEW in c for c in calls))
-
-    def test_off_in_every_unclear_case(self):
-        for text in ("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=0\n",
-                     "MERGE_GUARD_LIVE_CLASSES=A,B,C\n",
-                     "MERGE_GUARD_LIVE_CLASSES=A,C\nMERGE_GUARD_K6=1\n",
-                     "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=true\n",
-                     "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=1\nSHADOW_MODE=all\n"):
-            self.switch(text)
-            self.assertFalse(pp.merge_guard_k6(env={}), text)
-        self.switch("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=1\n")
-        self.assertFalse(pp.merge_guard_k6(env={"SHADOW_MODE": "all"}))  # the fuse of the env
-        with unittest.mock.patch.object(pp, "MERGE_GUARD_TRYB", self.TRYB + ".missing"):
-            self.assertFalse(pp.merge_guard_k6(env={}))
-
-    def test_off_gives_the_old_start_back(self):
-        self.switch("MERGE_GUARD_K6=0\n")
-        answer, calls = self.start(pr(1))
-        self.assertTrue(any(pp.PR_REVIEW in c for c in calls), calls)
-
-    def test_the_host_file_is_never_read(self):
+    def test_the_suite_never_points_at_the_host_file(self):
+        self.assertTrue(os.path.exists(TRYB))
         self.assertNotEqual(pp.MERGE_GUARD_ENV, "/etc/default/merge-guard")
-        with unittest.mock.patch.object(pp, "MERGE_GUARD_ENV", _MG_DIR.name + "/merge-guard"):
-            self.assertFalse(pp.merge_guard_k6(env={"MERGE_GUARD_K6": "1",
-                                                     "MERGE_GUARD_LIVE_CLASSES": "A,B,C"}))
+        self.assertTrue(pp.MERGE_GUARD_ENV.startswith(_MG_DIR.name))
 
-    def test_the_sweep_asks_the_head_again_after_the_retry_time(self):
-        """Not handled: a rollback of the switch reaches heads asked while K6 was on."""
-        self.switch("MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_K6=1\n")
-        green = [run("h" * 40, "success")]
-        state, seen = {}, []
-        start = lambda p, issue: seen.append(p["number"]) or pp.start_review(p, issue)
-        later = NOW + pp.REVIEW_AFTER_MIN * 60
-        with unittest.mock.patch.object(pp.subprocess, "run", lambda *a, **k: self.fail(a)):
-            did = pp.review_sweep(state, [pr(7)], green, NOW, reviewed=set(), start=start,
-                                  clock=lambda: NOW)
-            did = pp.review_sweep(state, [pr(7)], green, later, reviewed=set(), start=start,
-                                  clock=lambda: later)
-        self.assertEqual(did, {"7": "merge-guard K6"})
-        self.assertFalse(state["review"]["7"]["done"])
-
-
-class ReviewSweep(unittest.TestCase):
-    """HOM-564: every PR gets a Cezar review, drafts and worktree-* branches too (PR #602)."""
-    GREEN = [run("h" * 40, "success")]
-    LATER = NOW + pp.REVIEW_AFTER_MIN * 60
-
-    def setUp(self):
-        tmp, old = tempfile.TemporaryDirectory(), pp.STATE_DIR
-        self.addCleanup(setattr, pp, "STATE_DIR", old)
-        self.addCleanup(tmp.cleanup)
-        pp.STATE_DIR = tmp.name
-
-    def plan(self, state, prs, reviewed=(), now=None):
-        return [(p["number"], i) for p, i in
-                pp.review_plan(state, prs, self.GREEN, set(reviewed), now or self.LATER)]
-
-    def test_draft_worktree_branch_reviewed_after_grace(self):
-        prs, state = [pr(602, draft=True, branch="worktree-hom-562")], {}
-        self.assertEqual(self.plan(state, prs, now=NOW), [])          # first sight: grace starts
-        self.assertEqual(self.plan(state, prs), [(602, "HOM-602")])
-
-    def test_skips_reviewed_red_renovate(self):
-        state = {}
-        prs = [pr(1), pr(2, who=BOT), pr(3, sha="r" * 40)]
-        self.plan(state, prs, reviewed={1}, now=NOW)
-        self.assertEqual(self.plan(state, prs, reviewed={1}), [])
-
-    def test_issue_from_body_or_none(self):
-        p = pr(5)
-        p["title"], p["body"] = "Bez numeru", "Closes HOM-77"
-        q = pr(6)
-        q["title"] = "Bez numeru"
-        state = {}
-        self.plan(state, [p, q], now=NOW)
-        self.assertEqual(self.plan(state, [p, q]), [(5, "HOM-77"), (6, None)])
-
-    def test_sweep_marks_once_and_retries_failures(self):
-        calls = []
-
-        def start(p, issue):
-            calls.append((p["number"], bool(p.get("isDraft"))))
-            return (p["number"] != 8), ("started abcd1234" if p["number"] != 8 else "pr-review exit 3")
-        prs, state = [pr(7, draft=True, branch="worktree-hom-7"), pr(8)], {}
-        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
-        did = pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start)
-        self.assertEqual(did, {"7": "started abcd1234", "8": "pr-review exit 3"})
-        self.assertEqual(calls, [(7, True), (8, False)])
-        pp.review_sweep(state, prs, self.GREEN, self.LATER + 60, reviewed=set(), start=start)
-        self.assertEqual(len(calls), 2)                               # 7 done, 8 waits for retry
-        later = self.LATER + pp.REVIEW_RETRY_MIN * 60
-        pp.review_sweep(state, prs, self.GREEN, later, reviewed=set(), start=start)
-        self.assertEqual(calls[-1], (8, False))
-
-    def test_sweep_counts_timed_out_starts(self):
-        """HOM-728 (review abf05ec2 B1): a start that timed out used START_TIMEOUT of the run, so
-        it counts toward REVIEWS_PER_RUN; the sweep stays inside the unit's TimeoutStartSec."""
-        calls = []
-
-        def start(p, issue):
-            calls.append(p["number"])
-            if p["number"] == 11:
-                raise subprocess.TimeoutExpired("pr-review", pp.START_TIMEOUT)
-            return False, "pr-review timeout"
-        prs, state = [pr(n) for n in (10, 11, 12, 13)], {}
-        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
-        did = pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start)
-        self.assertEqual(len(calls), pp.REVIEWS_PER_RUN, did)
-
-    def test_sweep_stops_at_the_run_deadline(self):
-        """HOM-728 round 8 B1: one deadline for the timer run; a start that may not end before it
-        is not tried (slow failures included), so the state is still written."""
-        calls = []
-
-        def start(p, issue):
-            calls.append(p["number"])
-            return False, "pr-review exit 3"
-        prs, state = [pr(n) for n in (20, 21, 22)], {}
-        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
-        deadline = 1000 + pp.START_TIMEOUT + 10
-        clock = iter([1000, 1000 + pp.START_TIMEOUT - 5, 1000 + 2 * pp.START_TIMEOUT]).__next__
-        did = pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start,
-                              deadline=deadline, clock=clock)
-        self.assertEqual(calls, [20])
-        self.assertEqual(did, {"20": "pr-review exit 3", "21": "deadline"})
-
-    def test_collect_stops_at_the_run_deadline(self):
-        calls = []
-        stuck = [(1, "h" * 40, "Cezar review", "aaaaaaaa"), (2, "h" * 40, "Cezar review", "bbbbbbbb")]
-        clock = iter([0, pp.COLLECT_TIMEOUT]).__next__
-        did = pp.collect_sweep({}, stuck, NOW, collected=set(), alive=(set(), set()),
-                               collect=lambda r: calls.append(r) or "pass",
-                               deadline=pp.COLLECT_TIMEOUT + 10, clock=clock)
-        self.assertEqual(calls, ["aaaaaaaa"])
-        self.assertEqual(did, {"aaaaaaaa": "pass", "bbbbbbbb": "deadline"})
-
-    def test_exit_6_names_the_run(self):
-        """HOM-728 round 8 B5: exit 6 names the run that reviewed the head."""
-        class R:
-            def __init__(self, rc, out="issue text long enough for the check", err=""):
-                self.returncode, self.stdout, self.stderr = rc, out, err
-        err = ("pr-review: PR #1 head hhhhhhh was already reviewed (run 93076e67b52d, running). "
-               "Push the fixes first")
-        old = pp.subprocess.run
-        try:
-            pp.subprocess.run = lambda cmd, **kw: R(0) if pp.LINEAR in cmd else R(6, "", err)
-            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (True, "already reviewed 93076e67"))
-        finally:
-            pp.subprocess.run = old
-
-    def test_exit_6_run_is_queued_for_collect(self):
-        """B5: the run of an exit 6 is collected even without a pending status on the head; a new
-        head or a closed PR drops it."""
-        start = lambda p, issue: (True, "already reviewed 93076e67")
-        prs, state = [pr(30)], {}
-        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
-        pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start)
-        self.assertEqual(pp.queued_reviews(state, prs), [(30, "h" * 40, "exit 6", "93076e67")])
-        stuck = [(30, "h" * 40, "Cezar review", "93076e67")]
-        self.assertEqual(len(pp.collect_targets(stuck, pp.queued_reviews(state, prs))), 1)
-        self.assertEqual(pp.queued_reviews(state, [pr(30, sha="n" * 40)]), [])
-        self.assertEqual(pp.queued_reviews(state, []), [])
-
-    def test_new_head_resets_and_closed_pr_forgotten(self):
-        state = {"review": {"9": {"sha": "old", "green": 0, "done": True}, "99": {"sha": "x"}}}
-        self.plan(state, [pr(9)], now=NOW)
-        self.assertEqual(state["review"], {"9": {"sha": "h" * 40, "green": NOW}})
-
-    def test_ledger_reviewed_prs(self):
-        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
-            for t, d in (("REVIEW_FAIL", {"pr": 3}), ("REVIEW_PASS", {"pr": "4"}),
-                         ("CI_FAILED", {"pr": 5}), ("REVIEW_PASS", {})):
-                f.write(json.dumps({"type": t, "data": d}) + "\n")
-            f.write("broken\n")
-        try:
-            self.assertEqual(pp.reviewed_prs(f.name), {3, 4})
-        finally:
-            os.remove(f.name)
-
-    def test_start_review_no_issue_is_handled(self):
-        self.assertEqual(pp.start_review(pr(1), None), (True, "no HOM-xx"))
-
-    def sweep(self, state, prs, runs, now, start):
-        return pp.review_sweep(state, prs, runs, now, reviewed=set(), start=start, clock=lambda: now)
-
-    def test_eval_retried_after_ten_minutes_at_most_six_times(self):
-        """HOM-788 A5: exit 11 (eval not finished) is asked again after EVAL_RETRY_MIN, then the
-        head is left alone; a new head starts from zero."""
-        calls = []
-        start = lambda p, issue: calls.append(p["headRefOid"]) or (False, "eval")
-        prs, state = [pr(40)], {}
-        t = self.LATER
-        self.sweep(state, prs, self.GREEN, NOW, start)
-        self.sweep(state, prs, self.GREEN, t, start)
-        self.assertEqual(len(calls), 1)
-        self.sweep(state, prs, self.GREEN, t + pp.EVAL_RETRY_MIN * 60 - 1, start)
-        self.assertEqual(len(calls), 1)
-        for i in range(1, 12):
-            self.sweep(state, prs, self.GREEN, t + i * pp.EVAL_RETRY_MIN * 60, start)
-        self.assertEqual((pp.EVAL_RETRY_MIN, pp.EVAL_RETRIES), (10, 6))
-        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
-        new = [pr(40, sha="n" * 40)]
-        green = [run("n" * 40, "success")]
-        end = t + 12 * pp.EVAL_RETRY_MIN * 60
-        self.sweep(state, new, green, end, start)
-        self.sweep(state, new, green, end + pp.REVIEW_AFTER_MIN * 60, start)
-        self.assertEqual(calls[-1], "n" * 40)
-
-    def test_eval_cap_is_kept_per_head(self):
-        """Review c22ce3f9 B5: the attempts are kept per PR and SHA, so a head that comes back
-        after another one was asked about keeps its used-up budget."""
-        calls = []
-        start = lambda p, issue: calls.append(p["headRefOid"]) or (False, "eval")
-        a, b = [pr(41)], [pr(41, sha="n" * 40)]
-        green_b = [run("n" * 40, "success")]
-        state, t = {}, self.LATER
-        for i in range(12):
-            self.sweep(state, a, self.GREEN, t + i * pp.EVAL_RETRY_MIN * 60, start)
-        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
-        t += 12 * pp.EVAL_RETRY_MIN * 60
-        self.sweep(state, b, green_b, t, start)
-        self.sweep(state, b, green_b, t + pp.REVIEW_AFTER_MIN * 60, start)
-        self.assertEqual(calls[-1], "n" * 40)
-        used = len(calls)
-        t += pp.REVIEW_AFTER_MIN * 60
-        for i in range(1, 12):
-            self.sweep(state, a, self.GREEN, t + i * pp.EVAL_RETRY_MIN * 60, start)
-        self.assertEqual(len(calls), used)
-        self.assertEqual(pp.eval_asked(41, "n" * 40)[0], 1)
-
-    def test_eval_then_another_error_waits_the_usual_time(self):
-        """HOM-788 A5: an error after an eval answer goes back to REVIEW_RETRY_MIN."""
-        answers = [(False, "eval"), (False, "pr-review exit 3"), (True, "started abcd1234")]
-        calls = []
-        start = lambda p, issue: calls.append(1) or answers[len(calls) - 1]
-        prs, state, t = [pr(41)], {}, self.LATER
-        self.sweep(state, prs, self.GREEN, NOW, start)
-        self.sweep(state, prs, self.GREEN, t, start)
-        t += pp.EVAL_RETRY_MIN * 60
-        self.sweep(state, prs, self.GREEN, t, start)
-        self.sweep(state, prs, self.GREEN, t + pp.EVAL_RETRY_MIN * 60, start)
-        self.assertEqual(len(calls), 2)
-        self.sweep(state, prs, self.GREEN, t + pp.REVIEW_RETRY_MIN * 60, start)
-        self.assertEqual(len(calls), 3)
-
-    def test_eval_end_is_not_done_for_a_reverted_timer(self):
-        """HOM-788 (review cba0863d B4): a head left alone because of the eval has its own field;
-        a timer without the eval logic (it reads only `done`) reviews it again."""
-        for n, answer in ((42, (False, "eval")), (54, (True, "eval refused (HOM-788)"))):
-            calls = []
-            start = lambda p, issue: calls.append(1) or answer
-            prs, state = [pr(n)], {}
-            self.sweep(state, prs, self.GREEN, NOW, start)
-            for i in range(12):
-                self.sweep(state, prs, self.GREEN, self.LATER + i * 3600, start)
-            self.assertEqual(len(calls), 1 + (pp.EVAL_RETRIES if answer[1] == "eval" else 0))
-            self.assertFalse(state["review"][str(n)].get("done"))
-
-    def test_eval_asked_by_po_ci_is_due_after_ten_minutes(self):
-        """HOM-788 (review cba0863d B5): exit 11 of the CI-triggered start counts as the first
-        attempt: next one 10 minutes later, six retries in all; another head ignores it."""
-        calls = []
-        start = lambda p, issue: calls.append(1) or (False, "eval")
-        old = pp.STATE_DIR
-        with tempfile.TemporaryDirectory() as d:
-            pp.STATE_DIR = d
-            try:
-                asked = pp.po_ci(43, clock=lambda: NOW, view=lambda: pr(43), runs_of=lambda s: self.GREEN,
-                                 reviewed=lambda: set(), start=lambda p, i: (False, "eval"))
-                self.assertEqual(asked["wynik"], "review:eval")
-                state, prs = {}, [pr(43)]
-                due = NOW + pp.EVAL_RETRY_MIN * 60
-                self.sweep(state, prs, self.GREEN, due - 1, start)
-                self.assertEqual(len(calls), 0)
-                self.sweep(state, prs, self.GREEN, due, start)
-                self.assertEqual(len(calls), 1)
-                for i in range(1, 12):
-                    self.sweep(state, prs, self.GREEN, due + i * 600, start)
-                self.assertEqual(len(calls), pp.EVAL_RETRIES)
-                new, calls[:] = [pr(43, sha="n" * 40)], []
-                self.sweep(state, new, [run("n" * 40, "success")], due + 9000, start)
-                self.assertEqual(calls, [])
-            finally:
-                pp.STATE_DIR = old
-
-    def test_eval_retry_cap_counts_other_errors_too(self):
-        """HOM-788 A5 (review 297fca59 B5): after exit 11 every attempt counts toward the cap."""
-        calls = []
-        start = lambda p, issue: calls.append(1) or (False, "eval" if len(calls) % 2 else "pr-review exit 3")
-        prs, state = [pr(44)], {}
-        self.sweep(state, prs, self.GREEN, NOW, start)
-        for i in range(30):
-            self.sweep(state, prs, self.GREEN, self.LATER + i * 3600, start)
-        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
-        self.assertFalse(state["review"]["44"].get("done"))
-
-    def test_eval_retry_waits_from_the_answer(self):
-        """HOM-788 A5 (review b00e28ee B5): ten minutes from the exit 11, not from the sweep's start."""
-        calls, t = [], [self.LATER]
-
-        def start(p, issue):
-            calls.append(1)
-            t[0] += 400  # a slow answer
-            return False, "eval"
-        prs, state = [pr(45)], {}
-        go = lambda now: pp.review_sweep(state, prs, self.GREEN, now, reviewed=set(), start=start,
-                                         clock=lambda: t[0])
-        go(NOW)
-        go(self.LATER)
-        answered = t[0]
-        go(answered + pp.EVAL_RETRY_MIN * 60 - 1)
-        self.assertEqual(len(calls), 1)
-        t[0] = answered + pp.EVAL_RETRY_MIN * 60
-        go(t[0])
-        self.assertEqual(len(calls), 2)
-
-    def po_ci(self, n, start, sha="h" * 40, now=NOW):
-        return pp.po_ci(n, clock=lambda: now, view=lambda: pr(n, sha=sha),
-                        runs_of=lambda s: [run(s, "success")], reviewed=set, start=start)["wynik"]
-
-    def test_eval_asked_by_the_sweep_stops_the_ci_start(self):
-        """HOM-788 A5 (review 111d6e33 B5): after the sweep got exit 11 the CI-triggered start of
-        that head asks nothing: the sweep owns the delay and the cap. A new head is free."""
-        prs, state, calls = [pr(46)], {}, []
-        self.sweep(state, prs, self.GREEN, NOW, None)
-        self.sweep(state, prs, self.GREEN, self.LATER, lambda p, i: (False, "eval"))
-        start = lambda p, i: calls.append(1) or (False, "eval")
-        self.assertEqual(self.po_ci(46, start, now=self.LATER + 60), "stop:eval asked")
-        self.assertEqual(calls, [])
-        self.assertEqual(self.po_ci(46, start, sha="n" * 40), "review:eval")
-
-    def test_eval_start_in_progress_is_not_doubled(self):
-        """HOM-788 A5 (review 111d6e33 B5): sweep and CI-triggered start never ask at once; an
-        answer that came in between counts for the other side."""
-        prs, state, inner = [pr(47)], {}, []
-        self.sweep(state, prs, self.GREEN, NOW, None)
-
-        def slow(p, i):
-            inner.append(self.po_ci(47, lambda p, i: self.fail("doubled")))
-            return False, "eval"
-        self.sweep(state, prs, self.GREEN, self.LATER, slow)
-        self.assertEqual(inner, ["stop:start in progress"])
-
-        prs, state, did = [pr(48)], {}, []
-        self.sweep(state, prs, self.GREEN, NOW, None)
-
-        def slow_ci(p, i):
-            did.append(self.sweep(state, prs, self.GREEN, self.LATER, lambda p, i: self.fail("doubled")))
-            return False, "eval"
-        self.assertEqual(self.po_ci(48, slow_ci), "review:eval")
-        self.assertEqual(did, [{"48": "start in progress"}])
-
-        # the sweep planned its start before the CI-triggered one answered
-        prs, state, did = [pr(49)], {}, []
-        self.sweep(state, prs, self.GREEN, NOW, None)
-        plan = pp.review_plan
-
-        def late(*a):
-            out = plan(*a)
-            self.po_ci(49, lambda p, i: (False, "eval"))
-            return out
-        pp.review_plan = late
-        try:
-            did = self.sweep(state, prs, self.GREEN, self.LATER, lambda p, i: self.fail("doubled"))
-        finally:
-            pp.review_plan = plan
-        self.assertEqual(did, {"49": "eval asked"})
-
-    def test_eval_attempts_survive_a_killed_sweep(self):
-        """HOM-788 A5 (review 111d6e33 B5): the count is on disk after every answer, so a timer run
-        killed before it saved its state (or a lost state) does not start from zero."""
-        calls = []
-        start = lambda p, i: calls.append(1) or (False, "eval")
-        prs, saved, t = [pr(51)], {}, self.LATER
-        self.sweep(saved, prs, self.GREEN, NOW, start)
-        for i in range(12):
-            self.sweep(json.loads(json.dumps(saved)), prs, self.GREEN, t + i * 600, start)
-        self.assertEqual(len(calls), 1 + pp.EVAL_RETRIES)
-
-    def test_eval_mark_goes_with_the_closed_pr(self):
-        """HOM-788: marks and locks of PRs that are no longer open are removed, open ones stay
-        (a mark deleted by age would reset the cap)."""
-        for n in (52, 53):
-            self.po_ci(n, lambda p, i: (False, "eval"))
-        self.sweep({}, [], self.GREEN, NOW, None)  # fresh: maybe a PR newer than the list
-        self.assertIn("eval-asked-53", os.listdir(pp.STATE_DIR))
-        old = time.time() - 3 * 86400
-        for name in os.listdir(pp.STATE_DIR):
-            os.utime(os.path.join(pp.STATE_DIR, name), (old, old))
-        self.po_ci(52, lambda p, i: self.fail("asked again"))
-        self.sweep({}, [pr(52)], self.GREEN, NOW, None)
-        names = os.listdir(pp.STATE_DIR)
-        self.assertIn("eval-asked-52", names)
-        self.assertEqual([n for n in names if n.endswith("-53")], [])
-
-    def test_eval_start_uses_a_start_slot(self):
-        """HOM-788 (review 297fca59 B1): an exit 11 may have started an eval, so it takes a slot."""
-        calls = []
-        start = lambda p, issue: calls.append(p["number"]) or (False, "eval")
-        prs, state = [pr(n) for n in range(50, 55)], {}
-        self.sweep(state, prs, self.GREEN, NOW, start)
-        self.sweep(state, prs, self.GREEN, self.LATER, start)
-        self.assertEqual(len(calls), pp.REVIEWS_PER_RUN)
-
-    def test_start_names_the_scheduled_head(self):
-        """HOM-788 A5 (review 23164258 B5): pr-review gets the scheduled SHA; another head (exit
-        12) is no attempt of the old one."""
-        class R:
-            def __init__(self, rc, out="issue text long enough for the check"):
-                self.returncode, self.stdout, self.stderr = rc, out, ""
-        seen, old = [], pp.subprocess.run
-
-        def fake(cmd, **kw):
-            if pp.LINEAR in cmd:
-                return R(0)
-            seen.append(kw["env"])
-            return R(12, "")
-        try:
-            pp.subprocess.run = fake
-            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (False, "head moved"))
-        finally:
-            pp.subprocess.run = old
-        self.assertEqual(seen[0]["PR_REVIEW_GLOWICA"], "h" * 40)
-        self.assertIn("PATH", seen[0])
-
-    def test_head_moved_is_no_eval_attempt(self):
-        answers = iter([(False, "eval"), (False, "head moved")])
-        prs, state, t = [pr(55)], {}, self.LATER
-        self.sweep(state, prs, self.GREEN, NOW, None)
-        self.sweep(state, prs, self.GREEN, t, lambda p, i: next(answers))
-        self.sweep(state, prs, self.GREEN, t + 600, lambda p, i: next(answers))
-        self.assertEqual(state["review"]["55"]["eval"], 1)
-        self.assertEqual(pp.eval_asked(55, "h" * 40)[0], 1)
-
-    def test_exit_8_of_the_eval_is_named(self):
-        """HOM-788 A5: exit 8 tells form findings and a refused eval apart."""
-        class R:
-            def __init__(self, rc, out="issue text long enough for the check", err=""):
-                self.returncode, self.stdout, self.stderr = rc, out, err
-        old = pp.subprocess.run
-        try:
-            pp.subprocess.run = lambda cmd, **kw: R(0) if pp.LINEAR in cmd else R(
-                8, "", "pr-review: PR #1 ewaluacja: agent-eval-rfc FAIL")
-            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (True, "eval refused (HOM-788)"))
-        finally:
-            pp.subprocess.run = old
-
-    def test_start_review_exit_codes(self):
-        """Exit 5, 6 and 8 (HOM-645 form findings) are handled for the head; others retry."""
-        class R:
-            def __init__(self, rc, out="issue text long enough for the check"):
-                self.returncode, self.stdout, self.stderr = rc, out, ""
-        old = pp.subprocess.run
-        try:
-            for rc, want in ((5, (True, "run limit")), (6, (True, "already reviewed")),
-                             (8, (True, "form findings (HOM-645)")),
-                             (11, (False, "eval")), (3, (False, "pr-review exit 3"))):
-                calls = []
-                pp.subprocess.run = lambda cmd, **kw: calls.append(cmd) or (
-                    R(0) if pp.LINEAR in cmd else R(rc, ""))
-                self.assertEqual(pp.start_review(pr(1), "HOM-1"), want, rc)
-        finally:
-            pp.subprocess.run = old
-
-
-class StartTimeout(unittest.TestCase):
-    """HOM-728 (review ab97957a B1): an Orca start may wait for the registry (rejestr TIMEOUT)
-    and then recover the run (RECOVER_S); the timer must not kill pr-review before that, and a
-    start that still times out is a retry for this PR, not an error for the whole sweep."""
-
-    def test_start_timeout_covers_orca_start_recovery(self):
-        sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts", "orca"))
-        try:
-            import rejestr
-        finally:
-            sys.path.pop(0)
-        # Cezar GET /runs, Orca GET /runs, POST /runs, recovery, plus gh and margin
-        self.assertGreaterEqual(pp.START_TIMEOUT, 3 * rejestr.TIMEOUT + rejestr.RECOVER_S + 60)
-        self.assertLess(pp.START_TIMEOUT * pp.REVIEWS_PER_RUN, 1800)  # TimeoutStartSec
-
-    def test_start_timeout_is_a_retry(self):
-        class R:
-            returncode, stdout, stderr = 0, "issue text long enough for the check", ""
+    def test_the_path_given_is_the_one_read(self):
         seen = []
 
-        def run(cmd, **kw):
-            if pp.LINEAR in cmd:
-                return R()
-            seen.append(kw.get("timeout"))
-            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
-        old = pp.subprocess.run
-        try:
-            pp.subprocess.run = run
-            self.assertEqual(pp.start_review(pr(1), "HOM-1"), (False, "pr-review timeout"))
-        finally:
-            pp.subprocess.run = old
-        self.assertEqual(seen, [pp.START_TIMEOUT])
+        class Tryb:
+            @staticmethod
+            def owns_merge(klasa, env, path):
+                seen.append((klasa, path))
+                return klasa in ("A", "B")
+
+        with unittest.mock.patch.object(pp, "_load_file", lambda name, path: Tryb):
+            self.assertTrue(pp.merge_guard_merges(1, env={}, klasa_of=lambda n: "B", path="/x/mg"))
+            self.assertFalse(pp.merge_guard_merges(1, env={}, klasa_of=lambda n: "C", path="/x/mg"))
+            self.assertTrue(pp.merge_guard_merges(1, env={}, klasa_of=lambda n: "A"))
+        self.assertEqual(seen, [("B", "/x/mg"), ("C", "/x/mg"), ("A", pp.MERGE_GUARD_ENV)])
+
+    def test_unclear_keeps_the_notice(self):
+        def broken(n):
+            raise RuntimeError("gh down")
+        with unittest.mock.patch.object(pp, "MERGE_GUARD_TRYB", TRYB):
+            self.assertFalse(pp.merge_guard_merges(1, env={}, klasa_of=broken))
+        with unittest.mock.patch.object(pp, "MERGE_GUARD_TRYB", os.path.join(self.dir, "none.py")):
+            self.assertFalse(pp.merge_guard_merges(1, env={}, klasa_of=lambda n: "A"))
+
+    def test_fuse_gives_the_notice_back(self):
+        # real tryb.py: whatever its version, the fuse means merge-guard merges nothing
+        self.assertFalse(self.merges("SHADOW_MODE=all\n", "A"))
+        self.assertFalse(self.merges("SHADOW_MODE=all\n", "B"))
+        self.assertFalse(self.merges("", "C"))
+
+
+class NoReviewStarts(unittest.TestCase):
+    """K7 (HOM-855) A4: merge-guard starts every review; this timer never runs `pr-review` but to
+    collect a finished run (`--result`)."""
+
+    def test_no_review_start_in_the_source(self):
+        with open(os.path.join(HERE, "pr-powiadomienia"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotIn("--drugi", text)  # (--no-wait/--issue-file stay: live_collectors reads ps)
+        for gone in ("start_review", "review_sweep", "review_plan", "merge_guard_k6", "merge_guard_owns"):
+            self.assertFalse(hasattr(pp, gone), gone)
+        # the only pr-review call left is the collect of a finished run
+        self.assertEqual(text.count("PR_REVIEW, "), 1)
+        self.assertIn('[sys.executable, PR_REVIEW, "--result", run8]', text)
+
+    def test_ready_sweep_never_calls_pr_review(self):
+        calls = []
+
+        def fake_run(args, **kw):
+            calls.append(list(args))
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        prs = [pr(5, draft=True), pr(6)]
+        green = [run("h" * 40, "success")]
+        with unittest.mock.patch.object(pp.subprocess, "run", fake_run), \
+                unittest.mock.patch.object(pp.subprocess, "Popen", side_effect=AssertionError("Popen")):
+            state = {}
+            pp.ready_sweep(state, prs, green, NOW)
+            pp.ready_sweep(state, prs, green, NOW + pp.DRAFT_AFTER_MIN * 60)
+        self.assertEqual(calls, [[pp.GH, "pr", "ready", "5"]])
+        self.assertFalse(any(pp.PR_REVIEW in c for c in calls))
+
+
+class DraftReady(unittest.TestCase):
+    """HOM-564, K7: a draft with green CI for DRAFT_AFTER_MIN is made ready, once per head SHA."""
+    GREEN = [run("h" * 40, "success")]
+    LATER = NOW + pp.DRAFT_AFTER_MIN * 60
+
+    def sweep(self, state, prs, now, answers=None, runs=None):
+        done = []
+
+        def ready(p):
+            done.append(p["number"])
+            return (answers or {}).get(p["number"], (True, "ready"))
+        did = pp.ready_sweep(state, prs, runs or self.GREEN, now, ready=ready)
+        return done, did
+
+    def test_grace_then_once_per_sha(self):
+        state, prs = {}, [pr(5, draft=True)]
+        self.assertEqual(self.sweep(state, prs, NOW)[0], [])          # first seen green
+        self.assertEqual(self.sweep(state, prs, self.LATER - 1)[0], [])
+        done, did = self.sweep(state, prs, self.LATER)
+        self.assertEqual((done, did), ([5], {"5": "ready"}))
+        self.assertEqual(self.sweep(state, prs, self.LATER + 3600)[0], [])  # same SHA: once
+        new = [pr(5, sha="n" * 40, draft=True)]
+        green_new = [run("n" * 40, "success")]
+        t = self.LATER + 3600
+        self.assertEqual(self.sweep(state, new, t, runs=green_new)[0], [])
+        self.assertEqual(self.sweep(state, new, t + pp.DRAFT_AFTER_MIN * 60, runs=green_new)[0], [5])
+
+    def test_failure_retried_after_retry_min(self):
+        state, prs = {}, [pr(5, draft=True)]
+        self.sweep(state, prs, NOW)
+        bad = {5: (False, "ready: boom")}
+        self.assertEqual(self.sweep(state, prs, self.LATER, bad)[1], {"5": "ready: boom"})
+        self.assertEqual(self.sweep(state, prs, self.LATER + 60, bad)[0], [])
+        self.assertEqual(self.sweep(state, prs, self.LATER + pp.RETRY_MIN * 60)[0], [5])
+
+    def test_skips_non_draft_renovate_red_and_forgets_closed(self):
+        state = {"ready": {"99": {"sha": "x", "done": True}}}
+        prs = [pr(5), pr(6, who=BOT, draft=True), pr(7, sha="r" * 40, draft=True)]
+        runs = self.GREEN + [run("r" * 40, "failure")]
+        self.sweep(state, prs, NOW, runs=runs)
+        self.assertEqual(self.sweep(state, prs, self.LATER, runs=runs)[0], [])
+        self.assertEqual(state["ready"], {})
+
+    def test_proba_plan_changes_nothing(self):
+        state = {}
+        pp.ready_plan(json.loads(json.dumps(state)), [pr(5, draft=True)], self.GREEN, NOW)
+        self.assertEqual(state, {})
 
 
 class CollectStuck(unittest.TestCase):
@@ -1085,29 +653,31 @@ class CollectStuck(unittest.TestCase):
         self.assertEqual(len(calls), pp.COLLECTS_PER_RUN)
         pp.collect_sweep(state, stuck[:1], NOW + 60, collected=set(), alive=(set(), set()), collect=collect)
         self.assertEqual(len(calls), pp.COLLECTS_PER_RUN)            # error waits for the retry
-        pp.collect_sweep(state, stuck[:1], NOW + pp.REVIEW_RETRY_MIN * 60, collected=set(),
+        pp.collect_sweep(state, stuck[:1], NOW + pp.RETRY_MIN * 60, collected=set(),
                          alive=(set(), set()), collect=collect)
         self.assertEqual(len(calls), pp.COLLECTS_PER_RUN + 1)
 
 
 class PoCi(unittest.TestCase):
-    """HOM-604: a push starts a waiter that reviews on the CI-green event."""
+    """HOM-604, K7: a push starts a waiter that makes a draft ready on the CI-green event."""
     S = "h" * 40
 
     def test_decision(self):
         d = pp.po_ci_decision
-        self.assertEqual(d(pr(5), self.S, [], set()), "wait")
-        self.assertEqual(d(pr(5), self.S, [run(self.S, "", status="in_progress")], set()), "wait")
-        self.assertEqual(d(pr(5), self.S, [run(self.S, "success")], set()), "review")
-        self.assertEqual(d(pr(5), self.S, [run(self.S, "failure")], set()), "stop:red")
-        self.assertEqual(d(pr(5), self.S, [run(self.S, "success")], {5}), "stop:reviewed")
-        self.assertEqual(d(pr(5, sha="n" * 40), self.S, [], set()), "stop:newer head")
-        self.assertEqual(d(pr(5, who=BOT), self.S, [], set()), "stop:renovate")
-        self.assertEqual(d(dict(pr(5), state="MERGED"), self.S, [], set()), "stop:not open")
+        draft = pr(5, draft=True)
+        self.assertEqual(d(draft, self.S, []), "wait")
+        self.assertEqual(d(draft, self.S, [run(self.S, "", status="in_progress")]), "wait")
+        self.assertEqual(d(draft, self.S, [run(self.S, "success")]), "ready")
+        self.assertEqual(d(draft, self.S, [run(self.S, "failure")]), "stop:red")
+        self.assertEqual(d(pr(5), self.S, [run(self.S, "success")]), "stop:not draft")
+        self.assertEqual(d(pr(5, sha="n" * 40, draft=True), self.S, []), "stop:newer head")
+        self.assertEqual(d(pr(5, who=BOT, draft=True), self.S, []), "stop:renovate")
+        self.assertEqual(d(dict(draft, state="MERGED"), self.S, []), "stop:not open")
 
     def go(self, views, runs, clock=None):
-        views, started, slept = list(views), [], []
+        views, readied, slept = list(views), [], []
         t = [NOW]
+
         def tick(s):
             slept.append(s)
             t[0] += s
@@ -1118,44 +688,35 @@ class PoCi(unittest.TestCase):
                 out = pp.po_ci(5, sleep=tick, clock=clock or (lambda: t[0]),
                                view=lambda: views.pop(0) if len(views) > 1 else views[0],
                                runs_of=lambda sha: runs.pop(0) if len(runs) > 1 else runs[0],
-                               reviewed=lambda: set(),
-                               start=lambda p, i: (started.append((p["number"], i)) or (True, "started ab")))
-                again = pp.po_ci(5, sleep=tick, clock=lambda: t[0], view=lambda: pr(5),
-                                 runs_of=lambda sha: [], reviewed=set, start=None)
+                               ready=lambda p: (readied.append(p["number"]) or (True, "ready")))
+                again = pp.po_ci(5, sleep=tick, clock=lambda: t[0], view=lambda: pr(5, draft=True),
+                                 runs_of=lambda sha: [], ready=None)
             finally:
                 pp.STATE_DIR = old
-        return out, again, started, slept
+        return out, again, readied, slept
 
-    def test_waits_then_reviews_at_once_on_green(self):
-        out, again, started, slept = self.go([pr(5)], [[], [run(self.S, "", status="in_progress")],
-                                                       [run(self.S, "success")]])
-        self.assertEqual(out["wynik"], "review:started ab")
-        self.assertEqual(started, [(5, "HOM-5")])
-        self.assertEqual(len(slept), 2)  # reviewed on the first green look, no 20 min grace
+    def test_waits_then_readies_at_once_on_green(self):
+        out, again, readied, slept = self.go(
+            [pr(5, draft=True)], [[], [run(self.S, "", status="in_progress")], [run(self.S, "success")]])
+        self.assertEqual(out["wynik"], "ready:ready")
+        self.assertEqual(readied, [5])
+        self.assertEqual(len(slept), 2)  # on the first green look, no grace
         self.assertEqual(again["wynik"], "stop:already waiting")  # one waiter per PR+SHA
 
-    def test_newer_push_ends_the_wait(self):
-        out, _, started, _ = self.go([pr(5), pr(5, sha="n" * 40)], [[]])
-        self.assertEqual(out["wynik"], "stop:newer head")
-        self.assertEqual(started, [])
+    def test_red_or_newer_push_ends_the_wait(self):
+        out, _, readied, _ = self.go([pr(5, draft=True)], [[run(self.S, "failure")]])
+        self.assertEqual((out["wynik"], readied), ("stop:red", []))
+        out, _, readied, _ = self.go([pr(5, draft=True), pr(5, sha="n" * 40, draft=True)], [[]])
+        self.assertEqual((out["wynik"], readied), ("stop:newer head", []))
+
+    def test_non_draft_stops_at_once(self):
+        out, _, readied, slept = self.go([pr(5)], [[]])
+        self.assertEqual((out["wynik"], readied, slept), ("stop:not draft", [], []))
 
     def test_timeout(self):
-        out, _, started, slept = self.go([pr(5)], [[]])
+        out, _, readied, slept = self.go([pr(5, draft=True)], [[]])
         self.assertEqual(out["wynik"], "stop:timeout")
         self.assertEqual(sum(slept), pp.PO_CI_MAX_MIN * 60)
-
-
-class RunningReview(unittest.TestCase):
-    def test_started_review_counts_for_newer_heads(self):
-        with tempfile.TemporaryDirectory() as d:
-            old = pp.STATE_DIR
-            pp.STATE_DIR = d
-            try:
-                open(os.path.join(d, "review-started-7"), "w").close()
-                self.assertEqual(pp.running_reviews(), {7})
-                self.assertEqual(pp.running_reviews(time.time() + pp.REVIEW_RUNNING_H * 3600 + 1), set())
-            finally:
-                pp.STATE_DIR = old
 
 
 if __name__ == "__main__":

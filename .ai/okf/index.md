@@ -12,10 +12,9 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 * [agent-workflow](agent-workflow.md) - any change: PR, CI, review loop (max 5 runs), merge, handoff; core path only
 * [pr-review](pr-review.md) - pr-review runs, limit, resume, PR labels, automerge classes A/B/C
-* [merge-guard](merge-guard.md) - PR dispatcher: shadow mode, K2 gates and report, stage flow, four states, limit hold, panel, merge-guard.service (HOM-811)
-* [merge-guard-k3](merge-guard-k3.md) - merge-guard K3/K4: classes A, B, C live, MERGE_GUARD_LIVE_CLASSES switch, executor, Codex review, eval after reviews, idempotency keys, rollback (HOM-819, HOM-821)
-* [merge-guard-k5](merge-guard-k5.md) - merge-guard K5: MERGE_GUARD_AUTOMERGE, merge of A/B, class B deploy via renowacja (deploy, smoke, rollback keys) (HOM-824)
-* [merge-guard-k6](merge-guard-k6.md) - merge-guard K6: required check `merge-guard` on main (class C and Renovate `success`), MERGE_GUARD_K6 retires the PR timer's review starts, Branch Protection cutover and rollback (HOM-832)
+* [merge-guard](merge-guard.md) - PR dispatcher (target after K7): classes A, B, C live, the one switch SHADOW_MODE=all, gates, stage flow, four states, limit pause, required `merge-guard` status and checklist, merge-guard.service (HOM-811, HOM-855)
+* [merge-guard-executor](merge-guard-executor.md) - merge-guard executor: etap2/review/eval starts, exit codes, executor.json keys, watchdog, API errors, automerge of A/B, class B deploy via renowacja, session automerge stepping back
+* [merge-guard-panel](merge-guard-panel.md) - merge-guard panel :8090: /api/status (mode ACTIVE or SHADOW_MODE=all, queue, upcoming, merges and deploys), account and usage
 * [handoff](handoff.md) - handoff flags and exit codes, preamble, issue state, bounded context, prompt body
 * [verifiability](verifiability.md) - verifiability matrix (checks per change type), affected-paths, executability matrix (macierz)
 * [event-ledger](event-ledger.md) - ledger `zdarzenie`: events, writers, readers, ids, restart point
@@ -24,7 +23,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [owner-loop](owner-loop.md) - nadzorca pace brake and owner answers; hub for the owner-side cards below
 * [owner-inbox](owner-inbox.md) - owner to-do session „Właściciel · do zrobienia”, owner-inbox commands, ct103-owner-inbox timer
 * [pr-watch](pr-watch.md) - session hook: heartbeat, merge/conflict/red-CI notes, handoff of abandoned conflicting PRs
-* [pr-timer](pr-timer.md) - pr-powiadomienia: conflict auto-merge, iPhone notices, red CI loop, review on CI-green, review sweep, owner merges
+* [pr-timer](pr-timer.md) - pr-powiadomienia: conflict auto-merge, iPhone notices, red CI loop, draft → ready, collect of review verdicts, owner merges (starts no review)
 * [factory-metrics](factory-metrics.md) - weekly factory metrics (zdarzenie metryki), P-HOM-16 status update
 * [hygiene-review](hygiene-review.md) - periodic hygiene scan (higiena: daily timer, due after 7 days or 10 merged PRs), one Linear issue from confirmed candidates
 * [triage](triage.md) - failure triage (twice daily once its timer lands, HOM-690): digest of Gatus/PVE/Orca/CI signals, ranked root causes with evidence, Linear per Obszar after the owner's gate

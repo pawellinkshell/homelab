@@ -230,7 +230,7 @@
   </section>
 
   <section class="log" aria-labelledby="deploys-title">
-    <div class="line"><h2 id="deploys-title">Scalenia i wdrożenia (K5)</h2>
+    <div class="line"><h2 id="deploys-title">Scalenia i wdrożenia</h2>
       <span class="muted end" id="automerge"></span></div>
     <ul id="deploys"></ul>
   </section>
@@ -285,7 +285,7 @@ const STEPS = [
 // HOM-852: one upcoming action per live PR (web.py `upcoming`); [label, badge colour]
 const KINDS = {
   scalenie: ["Scalenie", "pass"], scalenie_czeka: ["Czeka na zgodę", ""], sprawdzenie: ["Sprawdzenie scalenia", "run"],
-  ponowienie: ["Ponowienie", "unknown"], automerge: ["Stary automerge", ""],
+  ponowienie: ["Ponowienie", "unknown"], automerge: ["Automerge sesji", ""],
   wlasciciel_scala: ["Scala właściciel", "unknown"], start: ["Start etapu", ""],
   w_toku: ["W toku", "run"], wynik: ["Wynik zapisany", "unknown"], eskalacja: ["Do właściciela", "unknown"], poprawka: ["Poprawka", "fail"],
   pauza: ["Pauza limitu", "limit"], brama: ["Brama", ""]
@@ -509,8 +509,7 @@ function prRow(p) {
 function board(d) {
   const s = d.snapshot || {};
   $("snapshot").textContent = !s.available ? "" : "Stan sprzed " + duration(s.age_s) +
-    (s.stale ? ". Nieaktualny: sprawdź merge-guard.service." : "") +
-    (s.github_report ? " Raport do GitHuba: włączony." : " Raport do GitHuba: wyłączony.");
+    (s.stale ? ". Nieaktualny: sprawdź merge-guard.service." : "");
   if (!changed("board", [d.prs, s.available])) return;
   const all = d.prs || [];
   const folded = p => p.action === "SKIP" || (p.action === "HOLD_GATE" && p.draft === true);
@@ -565,12 +564,12 @@ function decisions() {
 }
 
 function deploys() {
-  const am = data.automerge || {};
+  const merging = data.merging || [];
   const list = data.deploys || [];
-  if (!changed("deploys", [am, list])) return;
-  $("automerge").textContent = am.on
-    ? "MERGE_GUARD_AUTOMERGE=1: merge-guard scala klasy " + ((am.classes || []).join(", ") || "(żadnej klasy LIVE A/B)")
-    : "MERGE_GUARD_AUTOMERGE=0: scala dotychczasowy automerge";
+  if (!changed("deploys", [merging, list])) return;
+  $("automerge").textContent = merging.length
+    ? "merge-guard scala klasy " + merging.join(", ")
+    : "merge-guard nic nie scala (bezpiecznik); A i B scala automerge sesji";
   const rows = list.map(d => el("li", "",
     el("span", "ref", "#" + d.pr),
     el("span", "", "klasa " + (d.klasa || "?") + " · " + String(d.merge_sha || "").slice(0, 7)),
@@ -583,15 +582,13 @@ function deploys() {
 function render() {
   skew = Date.now() - new Date(data.generated_at);
   if (!Number.isFinite(skew)) skew = 0;
-  const live = data.mode === "LIVE";
+  // K7 (HOM-855): ACTIVE or the fuse SHADOW_MODE=all; an old server said LIVE / SHADOW_MODE
+  const live = data.mode === "ACTIVE" || data.mode === "LIVE";
   $("mode").className = "mode" + (live ? " live" : "");
-  $("mode-code").textContent = live ? "LIVE" : "SHADOW_MODE";
-  const perClass = data.classes_text ? data.classes_text + ". " : "";
-  $("mode-text").textContent = perClass + (live
-    ? ((data.automerge || {}).on
-      ? "merge-guard wykonuje decyzje klas LIVE i sam scala klasy A i B (K5); klasę C scala właściciel. Klasy SHADOW tylko zapisuje."
-      : "merge-guard wykonuje decyzje klas LIVE (testy, recenzje, ewaluacja); scala dotychczasowy automerge (A, B) albo właściciel (C). Klasy SHADOW tylko zapisuje.")
-    : "merge-guard tylko zapisuje decyzje. Niczego nie scala ani nie zmienia.");
+  $("mode-code").textContent = live ? "ACTIVE" : "SHADOW_MODE=all";
+  $("mode-text").textContent = live
+    ? "merge-guard prowadzi klasy A, B i C (testy, recenzje, ewaluacja), sam scala klasy A i B i zleca wdrożenie klasy B; klasę C scala właściciel."
+    : "Bezpiecznik: merge-guard tylko zapisuje decyzje i raportuje status. Niczego nie uruchamia ani nie scala; A i B scala automerge sesji.";
   $("refreshed").textContent = "Odświeżono " + new Date(data.generated_at).toLocaleTimeString("pl-PL");
   account(data.claude);
   upcomingList();
