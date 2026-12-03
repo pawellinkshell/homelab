@@ -573,7 +573,7 @@ class EndToEndTest(unittest.TestCase):
                          "body": "Poprawka opisu.\n\nCloses HOM-86",
                          "headRefName": "pawellinkshell/hom-86-x", "headRefOid": SHA,
                          "baseRefOid": BASE},
-                     files=[[{"filename": "docs/jev.md", "status": "modified"}]],
+                     files=[[{"filename": "scripts/jev.py", "status": "modified"}]],  # HOM-866: reviewed
                      ci=[{"name": "PR checks", "headSha": SHA, "status": "completed",
                           "conclusion": "success", "databaseId": 1}],
                      cezar=[review_run()])
@@ -785,7 +785,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
 
     def test_missing_review_refused(self):
-        self.fixture(cezar=[], files=[[mod("scripts/x.py")]])
+        self.fixture(cezar=[])
         r = self.run_am()
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("no pr-review run", r.stdout)
