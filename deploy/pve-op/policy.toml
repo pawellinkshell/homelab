@@ -90,7 +90,9 @@ kind = "ct"          # claude (the agent itself); claude-rc is never restarted (
 read_units = ["claude-rc.service", "unattended-upgrades.service", "claude-usage.service",
               "claude-usage-http.service", "homelab-smoke.service", "homelab-renowacja.service",
               "homelab-renowacja.timer", "task-cost.service",
-              "task-cost.timer"]
+              "task-cost.timer",
+              # HOM-857: read only (status, logs); never in run/restart lists
+              "merge-guard.service", "merge-guard-ui.service", "pr-powiadomienia.service"]
 apt_upgrade = true
 snapshot = true
 
