@@ -80,12 +80,16 @@ Szkic z zielonym CI zdejmuje timer `pr-powiadomienia` (`gh pr ready`). **Obejśc
 `guard:override` przepuszcza `wip`, `hold` i `Depends-On`, nigdy szkicu, `FAIL`, limitu rund ani
 decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
 
+**Dodatkowe rundy (HOM-865):** etykieta `guard:rundy+N` (N od 1 do 9, liczy się największa) daje
+PR-owi N rund ponad limit 2. Zakłada ją tylko właściciel: agenci jej nie ustawiają (token agenta
+działa w GitHubie jako właściciel, więc to zasada, nie blokada GitHuba).
+
 ## Cztery stany etapu
 
 | Stan | Kod wyjścia | Co robi merge-guard |
 |---|---|---|
 | `PASS` | 0 | przechodzi dalej |
-| `FAIL` | 1 | pali jedną rundę, oddaje PR do poprawki (`RETURN_FOR_FIX`); piąta runda: pytanie do właściciela |
+| `FAIL` | 1 | pali jedną rundę, oddaje PR do poprawki (`RETURN_FOR_FIX`); druga runda: pytanie do właściciela (decyzja D3, HOM-854) |
 | `nieznane` | inny kod, timeout | jedna powtórka (`RETRY`); drugie z rzędu: pytanie do właściciela (`ESCALATE`) |
 | `LIMIT` | 7 albo sygnał `claude-usage` | wstrzymuje tylko etapy, które ten limit zużywają ([pauza LIMIT](#pauza-limit)) |
 
@@ -95,10 +99,11 @@ decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
 
 * **Status `merge-guard`** (commit status na SHA głowy, decyzja HOM-818: bez GitHub App):
   `pending` (testy, recenzje, brama, pauza, czeka decyzja właściciela), `success` (wszystkie bramy
-  klasy zaliczone), `failure` (`FAIL` albo 5 rund). Eskalacja zostaje `pending`, więc wymagany
-  check nie przechodzi.
+  klasy zaliczone), `failure` (`FAIL`, PR wraca do poprawki). Eskalacja i wyczerpane rundy
+  („Limit rund wyczerpany (2/2): czeka na decyzję właściciela”) zostają `pending`, więc wymagany
+  check nie przechodzi, a właściciel decyduje etykietą `guard:rundy+N` albo zamyka PR.
 * **Komentarz-checklista** (`<!-- merge-guard:checklist -->`): tabela etapów, klasa, SHA, rundy
-  `X/5`, konto Claude, następna akcja, po scaleniu wdrożenie i smoke. Zmieniany (`PATCH`), nigdy
+  `X/2`, konto Claude, następna akcja, po scaleniu wdrożenie i smoke. Zmieniany (`PATCH`), nigdy
   dublowany. Szkice i Renovate dostają sam status.
 * **Idempotencja:** `/var/lib/merge-guard/report.json` pamięta podpis treści, więc przy
   niezmienionym stanie nie ma zapisu. Nieudany zapis jest ponawiany (3 razy co przebieg, potem z

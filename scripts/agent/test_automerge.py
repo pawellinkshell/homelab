@@ -531,7 +531,7 @@ class DocsOnlyTest(unittest.TestCase):
 
     def test_docs_only_paths(self):
         for names in (["docs/a.md"], ["docs/img/x.png", "docs/b.md"], [".ai/okf/merge-guard.md"],
-                      ["README.md", "deploy/homepage/README.md", "scripts/agent/x.md"],
+                      ["README.md", "scripts/x.md", "x/README.md"],
                       [".ai/okf/index.md", "docs/c.md"]):
             self.assertTrue(am.docs_only([mod(n) for n in names]), names)
 
@@ -540,7 +540,7 @@ class DocsOnlyTest(unittest.TestCase):
                       [".ai/okf/decisions/x.md"], [".ai/okf/policies/x.md"],
                       [".ai/cezar/services/paperless/card.md"], [".ai/index.md"],
                       [".ai/orca/workflows/x.md"], ["deploy/vaultwarden/README.md"],
-                      ["docs/a.md", "scripts/x.py"], ["mkdocs.yml"], []):
+                      ["docs/a.md", "scripts/x.py"], ["mkdocs.yml"], ["deploy/homepage/README.md"], []):
             self.assertFalse(am.docs_only([mod(n) for n in names]), names)
 
     def test_a_rename_counts_its_source(self):
