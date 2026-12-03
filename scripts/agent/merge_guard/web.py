@@ -40,12 +40,14 @@ import sys
 import threading
 import time
 import urllib.error
+from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __main__ as dispatcher
 from . import account as account_files
 from . import executor as executor_mod
 from . import github_reporter, shadow, sources, tryb, wdrozenie
+from .model import Action, Facts, Stage
 
 PAGE = os.path.join(sources.HERE, "panel.html")
 USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage")
@@ -296,22 +298,31 @@ def read_executor(log):
 
 
 def read_reports(log):
-    """PR number -> head SHA whose `merge-guard` status the reporter wrote last (report.json next
-    to the log: `sig` kept, no failed write pending). After a MERGE decision that status is
-    `success`, so it tells the panel that the merge of that head may go ahead. {} when unreadable."""
-    path, snap = github_reporter.report_path(log), shadow.snapshot_path(log)
-    try:  # the reporter runs after the snapshot of a tick: an older file is the previous tick's
-        if os.stat(path).st_mtime < os.stat(snap).st_mtime:
-            return {}
-    except OSError:
-        return {}
-    checks = (_json_file(path) or {}).get("checks")
+    """PR number -> (head SHA, signature) of the `merge-guard` status the reporter wrote last for
+    that PR (report.json next to the log; a failed write pending = nothing). {} when unreadable."""
+    checks = (_json_file(github_reporter.report_path(log)) or {}).get("checks")
     out = {}
     for pr, c in checks.items() if isinstance(checks, dict) else ():
-        if isinstance(c, dict) and isinstance(c.get("sha"), str) and c.get("sig") \
-                and not c.get("fail_sig"):
-            out[pr] = c["sha"]
+        if isinstance(c, dict) and isinstance(c.get("sha"), str) and isinstance(c.get("sig"), str)                 and not c.get("fail_sig"):
+            out[pr] = (c["sha"], c["sig"])
     return out
+
+
+def success_written(row, reports):
+    """True when report.json holds, for this head, the very `success` the reporter makes of this
+    snapshot row (github_reporter.outcome of a MERGE or a merge WAIT/RETRY depends on the row
+    only). A status of an older tick, of another head or of other content is no confirmation."""
+    pr, sha = row.get("pr"), row.get("sha")
+    written = reports.get(str(pr))
+    if not written or written[0] != sha:
+        return False
+    try:
+        decision = SimpleNamespace(action=Action(row["action"]), exhausted=row.get("exhausted") is True,
+                                   stages=tuple(Stage(x) for x in row.get("stages") or ()))
+        out = github_reporter.outcome(Facts(pr, sha), decision, row)
+    except Exception:  # noqa: BLE001 - a row the reporter cannot render confirms nothing
+        return False
+    return out is not None and out.conclusion == "success" and out.signature() == written[1]
 
 
 def _text(value):
@@ -324,8 +335,10 @@ def upcoming(rows, keys, tick, results=None, reports=None, live=None, merging=No
     reads it anew); None = as the snapshot says."""
     results, reports = results or {}, reports or {}
     if live is not None or merging is not None:
-        rows = [dict(r, k5=r.get("k5") is True and (merging is None or r.get("klasa") in merging))
-                for r in rows if live is None or r.get("klasa") in live]
+        def klasa(r):
+            return r.get("klasa") if isinstance(r.get("klasa"), str) else None
+        rows = [dict(r, k5=klasa(r) in merging if merging is not None else r.get("k5") is True)
+                for r in rows if live is None or klasa(r) in live]
     if not tick["available"]:
         return []
     due, interval = _epoch(tick["at"]), tick["interval"]
@@ -358,7 +371,7 @@ def _upcoming(row, keys, due, interval, results, reports):
         # K5: tick N marks the MERGE key (`automerge`) and writes `success`; tick N+1 merges.
         # Announced only when both are on disk for this head.
         handed = bool(row_keys) and all((keys.get(k) or {}).get("outcome") == "automerge"
-                                        for k in row_keys) and reports.get(str(pr)) == sha
+                                        for k in row_keys) and success_written(row, reports)
         waiting = item("scalenie_czeka", "Bramki przeszły; merge-guard scali po zapisaniu "
                        "zgody i statusu success dla tej głowy (jeszcze niepotwierdzone)")
         if action == "MERGE":

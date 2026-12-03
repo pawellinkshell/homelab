@@ -19,7 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from merge_guard import __main__ as cli  # noqa: E402
-from merge_guard import shadow, sources, tryb, web  # noqa: E402
+from merge_guard import github_reporter, shadow, sources, tryb, web  # noqa: E402
 from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # noqa: E402
 
 HEAD = "a" * 40
@@ -462,6 +462,7 @@ class Upcoming(Base):
             row = shadow.pr_row("t", f, d, live)
             row["k5"] = live and k5 and row["klasa"] in ("A", "B")
             rows.append(row)
+        self.items = list(zip(facts, decisions, rows))  # what the reporter gets in that tick
         effector = shadow.ShadowEffector(self.log, out=lambda line: None, clock=lambda: self.TS)
         effector.snapshot(rows, engine.limit_hold(list(facts), signal, self.TS), interval,
                           live=frozenset({"A", "B", "C"}) if live else frozenset())
@@ -514,13 +515,18 @@ class Upcoming(Base):
         self.assertEqual((data["timeline"][0]["action"], data["timeline"][0]["outcome"],
                           data["timeline"][0]["pr"]), ("AUTOMERGE", "merged", 7))
 
+    def written(self):
+        """The report.json entry the real reporter leaves after writing the last tick's status."""
+        return {"sha": HEAD, "sig": github_reporter.outcome(*self.items[0]).signature(),
+                "how": "status"}
+
     def handed_over(self, merge, report=None):
         """What tick N leaves behind a MERGE: its key (outcome `automerge`) and the status write
-        of this head in report.json (`report`: the entry, None = written)."""
+        of this head in report.json (`report`: the entry, None = the reporter's real write)."""
         self.write("state/executor.json", {"keys": {merge.keys[0]: {
             "pr": 7, "sha": HEAD, "stage": "scalenie", "outcome": "automerge", "ts": self.TS}},
             "results": []})
-        entry = {"sha": HEAD, "sig": "s", "how": "status"} if report is None else report
+        entry = self.written() if report is None else report
         self.write("state/report.json", {"checks": {"7": entry}, "comments": {}} if entry else {})
 
     def test_a2_a_k5_merge_waits_for_its_confirmed_success(self):
@@ -533,7 +539,7 @@ class Upcoming(Base):
             (item,) = self.upcoming()
             self.assertEqual((item["kind"], item["at"]), ("scalenie_czeka", None), report)
         self.write("state/executor.json", {"keys": {}, "results": []})  # not handed over
-        self.write("state/report.json", {"checks": {"7": {"sha": HEAD, "sig": "s"}}})
+        self.write("state/report.json", {"checks": {"7": self.written()}})
         self.assertEqual(self.upcoming()[0]["kind"], "scalenie_czeka")
         self.handed_over(merge)
         self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
@@ -546,7 +552,11 @@ class Upcoming(Base):
             "results": [{"pr": [7], "sha": {"a": 1}, "stage": ["x"], "state": "nieznane"},
                         {"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "state": "FAIL"}]})
         self.assertIn("FAIL", self.upcoming()[0]["text"])
-        self.write("state/report.json", {"checks": {"7": [1]}})
+        self.write("state/report.json", {"checks": {"7": [1], "8": {"sha": HEAD, "sig": 5}}})
+        self.panel().status()
+        self.write("state/state.json", {"ts": shadow.iso(self.TS), "interval": 300, "prs": [
+            {"pr": 1, "mode": "LIVE", "klasa": []}, {"pr": 2, "mode": "LIVE", "klasa": "A",
+                                                     "action": "MERGE", "stages": ["x"], "keys": 3}]})
         self.panel().status()
         self.write("state/state.json", {"ts": "9999-12-31T23:59:00Z", "interval": 300, "prs": [
             {"pr": 6, "mode": "LIVE", "action": "HOLD_LIMIT", "until": "9999-12-31T23:59:59Z"}]})
@@ -560,17 +570,16 @@ class Upcoming(Base):
         (item,) = self.upcoming(6)
         self.assertEqual((item["kind"], item["at"]), ("pauza", None))
 
-    def test_a2_a_report_older_than_the_snapshot_confirms_nothing(self):
-        """Inside a tick the snapshot comes before the reporter: a report.json older than
-        state.json still holds the previous tick's status of the head."""
+    def test_a2_the_previous_ticks_status_of_the_head_confirms_nothing(self):
+        """Review B (second pass): inside a tick the snapshot comes before the reporter, so
+        report.json may still hold the previous tick's `in_progress` of the same head; only the
+        `success` the reporter makes of this very row confirms the handover."""
+        self.tick(self.facts(reviewed=False))  # tick N-1: the review runs, status in_progress
+        previous = self.written()
         (merge,) = self.tick(self.facts())
-        self.handed_over(merge)
-        snap = os.path.join(self.dir, "state", "state.json")
-        report = os.path.join(self.dir, "state", "report.json")
-        os.utime(report, (NOW - 50, NOW - 50))
-        os.utime(snap, (NOW - 10, NOW - 10))
+        self.handed_over(merge, previous)
         self.assertEqual(self.upcoming()[0]["kind"], "scalenie_czeka")
-        os.utime(report, (NOW - 5, NOW - 5))
+        self.handed_over(merge)
         self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
 
     def test_a2_switches_of_now_win_over_the_snapshot(self):
@@ -583,6 +592,13 @@ class Upcoming(Base):
         self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=0\n")
         self.assertEqual(self.upcoming()[0]["kind"], "automerge")
         self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=C\n")
+        self.assertEqual(self.upcoming(), [])
+        # K5 turned on after a K4 hand-over: the next tick merges, whatever the snapshot's k5
+        (merge,) = self.tick(self.facts(), k5=False)
+        self.handed_over(merge)
+        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\nMERGE_GUARD_AUTOMERGE=1\n")
+        self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
+        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=B,C\n")
         self.assertEqual(self.upcoming(), [])
 
     def test_a2_a_released_start_names_only_its_stage(self):
@@ -606,6 +622,7 @@ class Upcoming(Base):
         self.assertEqual((item["kind"], item["at"]), ("ponowienie", shadow.iso(self.TS + 300)))
 
     def test_a2_without_k5_and_class_c(self):
+        self.write("merge-guard.env", "MERGE_GUARD_LIVE_CLASSES=A,B,C\n")  # K5 off for the next tick
         self.tick(self.facts(), k5=False)
         (item,) = self.upcoming()
         self.assertEqual((item["kind"], item["at"]), ("automerge", None))
