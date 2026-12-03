@@ -340,11 +340,13 @@ def _text(value):
     return value if isinstance(value, str) else ""
 
 
-def upcoming(rows, keys, tick, results=None, reports=None, live=None, merging=None):
+def upcoming(rows, keys, tick, results=None, reports=None, live=None, merging=None,
+             claude_until=()):
     """What the next ticks do for every live PR, soonest first. `tick` is next_tick(). `live` and
     `merging`: the live classes and the K5 classes the environment file names now (the next tick
     reads it anew); None = as the snapshot says."""
     results, reports = results or {}, reports or {}
+    claude_until = [t for t in claude_until if t]  # ends of the queue-wide Claude pause
     if live is not None or merging is not None:
         def klasa(r):
             return r.get("klasa") if isinstance(r.get("klasa"), str) else None
@@ -353,11 +355,11 @@ def upcoming(rows, keys, tick, results=None, reports=None, live=None, merging=No
     if not tick["available"]:
         return []
     due, interval = _epoch(tick["at"]), tick["interval"]
-    out = [item for item in (_upcoming(r, keys, due, interval, results, reports) for r in rows) if item]
+    out = [item for item in (_upcoming(r, keys, due, interval, results, reports, claude_until) for r in rows) if item]
     return sorted(out, key=lambda i: (i["at"] is None, i["at"] or "", i["pr"]))
 
 
-def _upcoming(row, keys, due, interval, results, reports):
+def _upcoming(row, keys, due, interval, results, reports, claude_until):
     """The rule of one snapshot row (see the module doc). None: nothing to announce."""
     pr = row.get("pr")
     if row.get("mode") != "LIVE" or isinstance(pr, bool) or not isinstance(pr, int):
@@ -403,7 +405,8 @@ def _upcoming(row, keys, due, interval, results, reports):
     if merging and klasa == "C" and action in ("ASK_OWNER_MERGE", "WAIT_OWNER"):
         return item("wlasciciel_scala", "Czeka na scalenie przez właściciela (klasa C)")
     if action in ("START", "RETRY"):
-        return _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, interval)
+        return _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, interval,
+                     claude_until)
     if action == "WAIT":
         return item("w_toku", "Czeka na wynik: %s" % named)
     if action in ("ESCALATE", "WAIT_OWNER"):
@@ -428,6 +431,7 @@ def _upcoming(row, keys, due, interval, results, reports):
 # takes the first of these that any of its stages asks for.
 # A LIMIT is dropped before the priority (engine._flow `paused`): it only shows when nothing
 # else of the step asks for anything.
+CLAUDE_STAGES = tuple(x.value for x in engine.CLAUDE_STAGES)
 STEP_PRIORITY = ("RETURN_FOR_FIX", "ESCALATE", "RETRY", "START", "WAIT", "LIMIT")
 STEP_TEXT = {"RETURN_FOR_FIX": ("poprawka", "FAIL: merge-guard zwróci PR do poprawki (%s)"),
              "ESCALATE": ("eskalacja", "merge-guard zapyta właściciela (%s)"),
@@ -436,7 +440,8 @@ STEP_TEXT = {"RETURN_FOR_FIX": ("poprawka", "FAIL: merge-guard zwróci PR do pop
              "LIMIT": ("pauza", "LIMIT: %s rusza najpóźniej w tym przebiegu")}
 
 
-def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, interval):
+def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, interval,
+          claude_until):
     """START/RETRY of a step that tick N carried out: what the next tick asks of each stage, from
     its key (running, a stored result, or missing = released) and the stored result's state."""
     if len(row_keys) != len(stages) or not stages:
@@ -462,8 +467,11 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, inte
             ask = {"PASS": None, "FAIL": "ESCALATE" if last_round else "RETURN_FOR_FIX",
                    "LIMIT": "LIMIT",
                    "nieznane": "ESCALATE" if before >= 1 else "RETRY"}.get(state, "?")
-            if state == "LIMIT":  # engine._limit_end: the reset time, else 5 h after the result
-                end = reset_at or (at + engine.LIMIT_WINDOW if at else None)
+            if state == "LIMIT":  # engine._limit_end: a later reset time, else 5 h after it
+                end = reset_at if reset_at and at and reset_at > at else (
+                    at + engine.LIMIT_WINDOW if at else None)
+                if end and stage in CLAUDE_STAGES:  # one pause for the whole queue
+                    end = max([end] + claude_until)
                 if end:
                     ends.append(end)
         asks[stage] = ask
@@ -529,7 +537,9 @@ class Panel:
                 "classes": tryb.class_modes(classes), "classes_text": tryb.describe(classes),
                 "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
                 "decisions": decisions, "next_tick": tick,
-                "upcoming": upcoming(prs, keys, tick, results, reports, set(classes), set(merging)),
+                "upcoming": upcoming(prs, keys, tick, results, reports, set(classes), set(merging), (
+                    _epoch((hold or {}).get("until")),
+                    _epoch(claude["resets_at"]) if claude["state"] == "LIMIT" else 0.0)),
                 "timeline": [r for r in records if r.get("executed") is True][:TIMELINE],
                 "automerge": {"on": tryb.automerge_on(self.env, self.env_file),
                               "classes": sorted(merging)},
