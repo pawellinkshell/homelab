@@ -627,6 +627,44 @@ class Upcoming(Base):
         self.assertEqual(stored("PASS"), ("start", ["recenzja_codex"], due))
         self.assertEqual(stored("nieznane", unknown_before=1), ("eskalacja", ["recenzja_claude"], due))
 
+    def test_a2_a_fail_on_the_last_round_and_a_limit_follow_the_engine(self):
+        """Review (pre-round 5): a FAIL that uses up the rounds escalates (engine._exhausted); a
+        LIMIT is dropped before the priority (the running Codex review is the WAIT), and alone it
+        pauses until its reset (else 5 h after the result), the first tick after it at the latest."""
+        (start,) = self.tick(self.facts(klasa="B", reviewed=False))
+        claude, codex = start.keys
+        data = json.load(open(os.path.join(self.dir, "state", "state.json")))
+
+        def stored(state, rounds=0, codex_running=False, reset_at=None):
+            data["prs"][0]["rounds"] = rounds
+            self.write("state/state.json", data)
+            keys = {claude: {"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "outcome": "result",
+                             "ts": self.TS}}
+            if codex_running:
+                keys[codex] = {"pr": 7, "sha": HEAD, "stage": "recenzja_codex",
+                               "outcome": "started", "ts": self.TS}
+            else:  # Codex passed already
+                keys[codex] = {"pr": 7, "sha": HEAD, "stage": "recenzja_codex",
+                               "outcome": "result", "ts": self.TS}
+            self.write("state/executor.json", {"keys": keys, "results": [
+                {"pr": 7, "sha": HEAD, "stage": "recenzja_codex", "state": "PASS", "at": self.TS},
+                {"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "state": state, "at": self.TS,
+                 "reset_at": reset_at}] if not codex_running else [
+                {"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "state": state, "at": self.TS,
+                 "reset_at": reset_at}]})
+            (item,) = self.upcoming()
+            return item
+
+        self.assertEqual(stored("FAIL", rounds=3)["kind"], "poprawka")
+        self.assertEqual(stored("FAIL", rounds=4)["kind"], "eskalacja")  # 5/5 after this FAIL
+        item = stored("LIMIT", codex_running=True)
+        self.assertEqual((item["kind"], item["stages"]), ("w_toku", ["recenzja_codex"]))
+        item = stored("LIMIT", reset_at=self.TS + 1000)
+        self.assertEqual((item["kind"], item["at"], item["until"]),
+                         ("pauza", shadow.iso(self.TS + 1200), shadow.iso(self.TS + 1000)))
+        item = stored("LIMIT")  # no reset time: 5 h after the result
+        self.assertEqual(item["until"], shadow.iso(self.TS + 5 * 3600))
+
     def test_a2_a_released_start_names_only_its_stage(self):
         b = self.facts(klasa="B", reviewed=False)
         (start,) = self.tick(b)
