@@ -124,6 +124,74 @@ class RulesTest(unittest.TestCase):
         self.assertIn("nie zawiera origin/main", bad["findings"][2])
 
 
+RUN_CHECKS_OUT = """Changed files vs origin/main (3):
+  scripts/agent/merge_guard/web.py
+  .ai/okf/merge-guard-panel.md
+  old.txt (removed)
+
+Change types (Verifiability Matrix): any, merge-guard, okf-card
+  later (review): pr-review - a review of the head
+  later (ci): pr-checks - GitHub Actions
+
+== check_okf.py [okf] (types: any, okf-card) [cache]
+OK okf
+== test_merge_guard_web.py [merge-guard-tests] (types: merge-guard)
+Ran 73 tests
+
+Summary:
+  PASS  static     okf: check_okf.py: types: any, okf-card
+  FAIL  behavioral merge-guard-tests: test_merge_guard_web.py: exit 1, see output above
+  PASS  static     deploy-docs: deploy/ needs docs: docs updated
+Failed: test_merge_guard_web.py
+"""
+
+
+class SitoTest(unittest.TestCase):
+    """HOM-894: the sieve of run_checks (files, matrix types, chosen and later checks) is kept."""
+
+    def test_a1_the_sieve_of_a_full_output(self):
+        s = et.sito(RUN_CHECKS_OUT.splitlines())
+        self.assertEqual(s["pliki"], ["scripts/agent/merge_guard/web.py",
+                                      ".ai/okf/merge-guard-panel.md", "old.txt"])
+        self.assertEqual((s["plikow"], s["usuniete"]), (3, ["old.txt"]))
+        self.assertEqual(s["typy"], ["any", "merge-guard", "okf-card"])
+        self.assertEqual(s["pozniej"], [{"etap": "review", "id": "pr-review"},
+                                        {"etap": "ci", "id": "pr-checks"}])
+        self.assertEqual(s["wybrane"][0], {"ok": True, "rodzaj": "static", "id": "okf",
+                                           "nazwa": "check_okf.py",
+                                           "powod": "types: any, okf-card", "cache": True})
+        self.assertEqual(s["wybrane"][1], {"ok": False, "rodzaj": "behavioral",
+                                           "id": "merge-guard-tests",
+                                           "nazwa": "test_merge_guard_web.py",
+                                           "powod": "exit 1, see output above", "cache": False})
+        self.assertEqual(s["wybrane"][2]["nazwa"], "deploy/ needs docs")
+
+    def test_a1_at_most_100_files_with_the_full_count(self):
+        out = ["Changed files vs origin/main (250):"] + ["  f%d.py" % i for i in range(250)]
+        s = et.sito(out)
+        self.assertEqual((len(s["pliki"]), s["plikow"]), (et.SITO_PLIKI, 250))
+
+    def test_a2_an_output_without_the_lines_gives_empty_lists(self):
+        for out in ([], ["run_checks: stopped by signal 15; still running: x"], ["garbage", "  "],
+                    ["Summary:", "  PASS  odd"]):
+            s = et.sito(out)
+            self.assertEqual((s["pliki"], s["typy"], s["wybrane"], s["pozniej"], s["plikow"]),
+                             ([], [], [], [], 0), out)
+
+    def test_a1_a3_run_checks_keeps_the_sieve_and_its_end(self):
+        def fake_group(argv, cwd, timeout):
+            return RUN_CHECKS_OUT, 1
+        with mock.patch.object(et, "git", return_value=subprocess.CompletedProcess([], 0, "", "")), \
+                mock.patch.object(et, "run_group", fake_group), \
+                mock.patch.object(et, "worktree_dir", return_value=_mkdtemp()), \
+                mock.patch.object(et.time, "time", return_value=1_800_000_000):
+            got = et.run_checks(SHA)
+        self.assertEqual(got["koniec"], "2027-01-15T08:00:00Z")
+        self.assertEqual(got["sito"]["typy"], ["any", "merge-guard", "okf-card"])
+        self.assertFalse(got["ok"])
+        self.assertEqual(got["failed"], "Failed: test_merge_guard_web.py")
+
+
 class WorktreePlace(unittest.TestCase):
     """HOM-851: the run_checks worktree is never under /tmp (CI checks out outside it too)."""
 
