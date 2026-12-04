@@ -307,10 +307,11 @@ def run_checks(sha):
             raise RuntimeError("git worktree add %s: %s" % (sha[:7], r.stderr.strip()[-200:]))
         out, rc = run_group([sys.executable, "-u", "scripts/checks/run_checks.py", "--base",
                              "origin/main", "--no-events"], wt, CHECKS_TIMEOUT)
+        # HOM-896: the end of run_checks, not of the worktree cleanup below
+        koniec = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time()))
     finally:
         git("worktree", "remove", "--force", wt, timeout=120)
         shutil.rmtree(wt, ignore_errors=True)
-    koniec = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time()))
     lines = out.rstrip().splitlines()
     failed = [l for l in lines if l.startswith("Failed: ")] or [l for l in lines if l.startswith("FAIL")]
     return {"ok": rc == 0, "exit": rc, "failed": failed[-1][:200] if failed else None,
@@ -326,18 +327,25 @@ def sito(lines):
     """HOM-894: what run_checks chose for this head, read from its own output: the changed files
     (at most SITO_PLIKI, `plikow` = all), the Verifiability Matrix types, every chosen check with
     its result and reason, and the checks of later stages. Lines it does not know are skipped, so
-    a cut or odd output gives shorter lists, never an error. Names only, never the checks' output."""
+    a cut or odd output gives shorter lists, never an error. Names only, never the checks' output.
+    HOM-896: a check may print the same headers; files and types come only from their first
+    block (printed before any check), the chosen checks only from the last `Summary:` (printed
+    after all of them)."""
     s = {"pliki": [], "plikow": 0, "usuniete": [], "typy": [], "wybrane": [], "pozniej": []}
-    cached, section = set(), None
+    cached, section, seen = set(), None, set()
     for line in lines:
         if line.startswith("Changed files vs "):
-            section = "pliki"
+            section = None if "pliki" in seen else "pliki"
+            seen.add("pliki")
             continue
         if line.startswith("Change types (Verifiability Matrix): "):
-            s["typy"] = [t for t in line.split(": ", 1)[1].split(", ") if t][:SITO_PLIKI]
-            section = "typy"
+            if "typy" not in seen:
+                s["typy"] = [t for t in line.split(": ", 1)[1].split(", ") if t][:SITO_PLIKI]
+            section = None if "typy" in seen else "typy"
+            seen.add("typy")
             continue
         if line == "Summary:":
+            s["wybrane"] = []
             section = "summary"
             continue
         if not line.startswith("  "):
