@@ -150,7 +150,10 @@ def failed_shas(facts):
     ignored = {Stage.DEPLOY}
     if intake is not None and Stage.REVIEW_CODEX not in reviews_of(intake.klasa):
         ignored.add(Stage.REVIEW_CODEX)
-    burned = {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored}
+    # HOM-882: a review the head does not need (documentation only) burns no round of the head
+    unneeded = set(REVIEWS) - set(review_step(intake)) if intake is not None else set()
+    burned = {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored
+              and not (r.sha == facts.sha and r.stage in unneeded)}
     # HOM-865: an older head merge-guard returned for a fix, whatever failed (also only CI, which
     # leaves no review marker behind). The head itself counts by its results only: a red CI run a
     # newer full run superseded gives its round back (HOM-829). `:burned` is the key the escalation
