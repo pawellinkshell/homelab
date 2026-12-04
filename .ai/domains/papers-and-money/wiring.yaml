@@ -1,12 +1,13 @@
-# Wiring of domain papers-and-money (HOM-867 T4.1, T4.2a, D3): which module produces and consumes
-# which event. Modules name only events (their agent/events.yaml); producer and consumers
-# live here. check_okf.py accepts in `producer`/`consumers` only child modules of this domain
-# (today: spliit, firefly). A side that is still a Cezar service folder (paperless, poczta,
-# homepage) is named under `producer_service`/`consumer_services` until its module exists
-# (T4.3); then the name moves to `producer`/`consumers`. A system outside the homelab (a bank)
-# is named under `producer_external`.
-# Copied from .ai/cezar/services/firefly/events.yaml and .ai/cezar/domains/papers-and-money.yaml,
-# which stay until T7.
+# Wiring of domain papers-and-money (HOM-867 T4.1, T4.2a, T4.3a, D3): which module produces and
+# consumes which event. Modules name only events (their agent/events.yaml); producer and
+# consumers live here. check_okf.py accepts in `producer`/`consumers` only child modules of this
+# domain (today: spliit, firefly, paperless). A side that is still a Cezar service folder
+# (poczta, homepage, nightly-backup) is named under `producer_service`/`consumer_services` until
+# its module exists; then the name moves to `producer`/`consumers`. A source outside the homelab
+# (a bank, the owner scanning or uploading) is named under `producer_external`. `cycles` names
+# the dependency cycles between modules of this domain that are still to resolve.
+# Copied from .ai/cezar/services/{firefly,paperless}/events.yaml and
+# .ai/cezar/domains/papers-and-money.yaml, which stay until T7.
 domain: papers-and-money
 events:
   - name: finance.expense.shared
@@ -29,7 +30,8 @@ events:
     context: finance
     carrier: file /opt/firefly/stan/dokumenty.json (mounted read-only into Paperless terminy and poczta odsiew), transaction external_url, Paperless field Firefly + tag firefly
     producer: firefly
-    consumer_services: [paperless, poczta]
+    consumers: [paperless]
+    consumer_services: [poczta]
   - name: bank.transactions.provided
     context: finance
     carrier: Enable Banking API through the Firefly Data Importer (last 7 days, pending skipped)
@@ -43,8 +45,38 @@ events:
   - name: paperless.receipt.read
     context: documents
     carrier: file /opt/paperless/stan/paragony/kolejka.json (read-only mount in Firefly dokumenty), paragony.sqlite + zdjecia/ (read-only mount in Firefly paragony)
-    producer_service: paperless
+    producer: paperless
     consumers: [firefly]
+  - name: paperless.document.consumed
+    context: documents
+    carrier: Paperless API (new document id); no push today, the terminy sidecar inside the module polls it
+    producer: paperless
+  - name: paperless.deadline.updated
+    context: documents
+    carrier: file /opt/paperless/stan/terminy.json (terminy), read-only mounts in metryki (copied by metryki-stan to CT 109, hoststats /api/terminy for the Homepage tile and /api/terminy/ha for Home Assistant) and in poczta odsiew (/terminy-stan, daily phone report)
+    producer: paperless
+    consumer_services: [homepage, poczta]
+  - name: paperless.export.done
+    context: documents
+    carrier: folder /mnt/crucial/dokumenty/eksport; the nightly backup itself runs document_exporter in webserver, then copies /mnt/crucial/dokumenty to PBS host/documents-auto
+    producer: paperless
+    consumer_services: [nightly-backup]
+  - name: mail.attachment.saved
+    context: mail
+    carrier: folder /mnt/crucial/dokumenty/consume/poczta/{paragon,rachunki,zalaczniki} (poczta odsiew mount /dokumenty; Paperless tags poczta + subfolder)
+    producer_service: poczta
+    consumers: [paperless]
+  - name: scan.uploaded
+    context: documents
+    carrier: folder /mnt/crucial/dokumenty/consume (also through konwerter from do-konwersji), web upload, iPhone scan
+    producer_external: owner
+    consumers: [paperless]
+cycles:
+  - name: documents-finance
+    events: [paperless.receipt.read, finance.transaction.matched]
+    modules: [paperless, firefly]
+    how: paperless emits receipts and reads the match state back (terminy mounts /opt/firefly/stan read-only and writes the empty field Firefly + tag firefly itself); firefly reads the receipt queue and writes the field Firefly + tag firefly through the Paperless API (account dopasowanie). Both sides write only empty values.
+    status: to resolve, a partnership with a dependency cycle (.ai/cezar/domains/papers-and-money.yaml relations, finance <-> documents)
 invariants:
   - id: partner-share-in-spliit
     aggregate: Transakcja

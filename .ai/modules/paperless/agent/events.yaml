@@ -1,0 +1,22 @@
+# Events of module paperless (HOM-867 T4.3a). Names only (Invariant 1, D3): who sends or reads
+# each event is in the parent domain's wiring.yaml (.ai/domains/papers-and-money/wiring.yaml).
+# Copied from .ai/cezar/services/paperless/events.yaml (stays until T7) without the other side.
+# Carriers checked against deploy/paperless/docker-compose.yml and the compose files that mount
+# /opt/paperless/stan or /mnt/crucial/dokumenty/consume.
+service: paperless
+emits:
+  - name: paperless.document.consumed
+    carrier: Paperless API (new document id); no push today, terminy polls
+  - name: paperless.deadline.updated
+    carrier: file /opt/paperless/stan/terminy.json (terminy, custom fields Termin/Akcja/Kwota/Załatwione)
+  - name: paperless.receipt.read
+    carrier: file /opt/paperless/stan/paragony/kolejka.json, paragony.sqlite + zdjecia/ in /opt/paperless/stan/paragony (terminy receipt step)
+  - name: paperless.export.done
+    carrier: folder /mnt/crucial/dokumenty/eksport (document_exporter in webserver, started by the nightly backup before the copy)
+consumes:
+  - name: mail.attachment.saved
+    carrier: folder /mnt/crucial/dokumenty/consume/poczta/{paragon,rachunki,zalaczniki} (tags poczta + subfolder)
+  - name: scan.uploaded
+    carrier: folder /mnt/crucial/dokumenty/consume (also through konwerter from do-konwersji), web upload, iPhone scan
+  - name: finance.transaction.matched
+    carrier: file /opt/firefly/stan/dokumenty.json (ro mount /firefly-stan in terminy); field Firefly + tag firefly written through the Paperless API by account dopasowanie
