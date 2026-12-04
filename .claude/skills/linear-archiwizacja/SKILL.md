@@ -15,15 +15,16 @@ Open, Canceled or other issues are never archived or deleted here. If asked to, 
 
 ## Where to run
 
-The command needs the Linear key file `~/.config/homelab/linear-token` of the host.
+The command needs the Linear key file `~/.config/homelab/linear-token` of the host, and a checkout that follows `origin/main`. CT 103's `~/homelab` can lag behind `main`, so don't use it.
 
 | You are on | Command |
 |---|---|
-| CT 103 or CT 104 (own key `claude-ct104`) | `cd ~/homelab && scripts/agent/linear archiwizuj-zakonczone` |
-| the owner's laptop | `ssh ct103-orca 'cd ~/homelab && scripts/agent/linear archiwizuj-zakonczone'` |
+| CT 103 | `cd ~/homelab/.claude/worktrees/main-ro && scripts/agent/linear archiwizuj-zakonczone` |
+| CT 104 (own key `claude-ct104`) | `cd ~/orca/homelab && scripts/agent/linear archiwizuj-zakonczone` |
+| the owner's laptop | `ssh ct103-orca 'cd ~/homelab/.claude/worktrees/main-ro && scripts/agent/linear archiwizuj-zakonczone'` |
 | a host without a key (exit 4) | none: ask the owner |
 
-„invalid choice: 'archiwizuj-zakonczone'” means that checkout is older than the command: don't move a shared checkout yourself; in CT 103 run it from `~/homelab/.claude/worktrees/main-ro`, which follows `main`, elsewhere from a clean checkout of `origin/main`.
+If that checkout does not know the command (`scripts/agent/linear --help` does not list `archiwizuj-zakonczone`, or „invalid choice”), say so with its commit and stop. Don't move a shared checkout yourself and don't rebuild the command with `linear gql`.
 
 Exit 4 means this host has no key. Don't copy a key from another host, look for one elsewhere or ask for it in chat; give the owner the command to run, or the host where it works. A gate that refuses the command is an answer too: report it, don't rephrase the command.
 
