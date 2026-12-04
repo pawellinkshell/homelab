@@ -5,10 +5,11 @@ service: pve
 domain: platform
 code_refs: [.ai/cezar/services/pve/events.yaml, .ai/cezar/services/pve/invariants.yaml, .ai/cezar/services/pve/agent.yaml]
 docs: [docs/lenovo-pve.md, docs/pve-op.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T15:35:27Z}
 stale_after: "2027-02-22"
 ---
 # Lenovo `pve` (Proxmox VE host) (host agent card)
+Infra node card (tier 0): [infra/nodes/lenovo](../../../infra/nodes/lenovo/card.md).
 
 Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
 

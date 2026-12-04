@@ -4,10 +4,11 @@ description: Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB
 domain: data-continuity
 code_refs: [deploy/nas/**]
 docs: [deploy/nas/README.md, docs/szybki-dysk-sieciowy.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-11-21T13:40:04Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T15:35:27Z}
 stale_after: "2027-02-13"
 ---
 # NAS: CT 106 Samba on /mnt/szybki
+Infra node card (tier 0): [infra/nodes/nas](../infra/nodes/nas/card.md).
 
 ## Facts
 - Decision (owner 2026-11-15, HOM-281): own HDD 2.5" 750 GB 7200 rpm instead of buying the SSD from HOM-15 (variant B later). HDD ~100–130 MB/s = a 1 GbE client.
