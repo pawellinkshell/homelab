@@ -1,0 +1,23 @@
+# Invariants of module homeassistant (HOM-867 T6.1, HOM-952), kinds as in Service folders
+# (.ai/okf-format.md). No docker-compose.yml (HA config lives in VM 100), so no rule is
+# machine-checked; `documented` names what enforces each rule today. Based on
+# .ai/cezar/services/homeassistant/invariants.yaml, with the gate facts taken from
+# scripts/agent/ha-admin and docs/bramka-podgladu.md (the gate write port holds the HA admin token).
+service: homeassistant
+invariants: []
+documented:
+  - id: no-live-device-tests
+    rule: Agents never toggle real devices or relays to test without the owner's warning; the never-toggle relays (Roomba, shoe dryer, vacuum, T2 dual relay) are never switched.
+    enforced_by: owner decisions HOM-477 and 2026-11-24 (.ai/okf/smart-home-lights.md); ha-admin allows light.turn_on/off only on light entities
+  - id: writes-through-gate
+    rule: Agents change HA only through the ha-admin allow-list; the HA admin token stays in CT 108 and is never read, printed or stored by a session.
+    enforced_by: gate container ha-admin (docs/bramka-podgladu.md „Zmiany w Home Assistant”); every call logged in /var/log/bramka/ha-admin.log
+  - id: aqara-stays-on-m3
+    rule: Aqara devices are never re-paired off the M3 and a device an Aqara scene drives is never automated in HA.
+    enforced_by: owner decision HOM-11 (.ai/okf/smart-home.md Don't)
+  - id: assist-exposure-narrow
+    rule: Hue scenes, raw relays, the Tuya socket copies and the fridge, Lenovo and ASUS plugs stay hidden from Assist.
+    enforced_by: owner decision HOM-503 (.ai/okf/smart-home-lights.md Don't)
+  - id: pairing-secrets-out
+    rule: Matter pairing codes, Thread datasets and the HomeKit setup code are never written to the repo, Linear or a PR.
+    enforced_by: .ai/okf/smart-home-matter.md

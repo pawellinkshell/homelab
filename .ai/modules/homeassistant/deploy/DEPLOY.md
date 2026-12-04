@@ -1,0 +1,11 @@
+# Deploy of module `homeassistant`
+
+Deploy knowledge for Home Assistant in VM 100. There is no stack and no `manifest.json`: HA config lives in the VM and HA updates itself. This file only routes. Card: [homeassistant](@/card.md); host: [VM 100](okf:infra/compute/homeassistant).
+
+- Agent changes reach HA live through the gate: `scripts/agent/ha-admin <command>` posts one allowed WebSocket command to `http://192.168.51.25:8206/ha` (CT 103 only); nothing to deploy, the change is in HA at once and in the gate log. [`scripts/agent/ha-admin:1-34`; `docs/bramka-podgladu.md` „Zmiany w Home Assistant”]
+- Repo automations: edit or add `deploy/bramka/automatyki/<nazwa>.json`; a new file also needs an entry in `deploy/bramka/manifest.json`. Both are class C (owner merges); then `ssh pve-op deploy bramka` copies them to CT 108, and `scripts/agent/ha-admin automatyka <nazwa>` saves the automation into HA (same title keeps its id; a renamed one gets a second `homelab_<nazwa>`, the old one is removed by hand). [`docs/bramka-podgladu.md:88`]
+- Areas and dashboard: `python3 scripts/smart-home/dom.py plan`, then `obszary --zapisz` and `panel --zapisz` in CT 103 (writes through `ha-admin`; `panel --zapisz` overwrites manual dashboard edits). [`scripts/smart-home/dom.py:1-22`]
+- Owner-only, in the VM: `configuration.yaml` blocks (HomeKit Bridge „HA Aqara”, REST sensors for `/api/terminy/ha`, the Gatus webhook), `/config/custom_sentences/pl/`, integrations and pairing, HACS. Park such a step as a „Dla właściciela” ask with the exact text. [`.ai/okf/smart-home-matter.md`; `.ai/okf/smart-home-voice.md`]
+- Updates: HA OS and Core through HA's own updater (manual, with a Homepage notice; HA backs itself up first); before a host change a `qm snapshot` (agents: `ssh pve-op snapshot 100 <name>`). [`docs/aktualizacje.md`; compute card]
+- Rollback: an automation = restore the previous JSON and save it again; areas, names and exposure = `ha-admin` with the old value (read it first with `obszary`, `encje`, `udostepnione`); anything larger = restore the VM from vzdump.
+- Check after a change: `python3 scripts/smoke/smoke.py homeassistant`; Gatus „Home Assistant”; a read through `ha-admin stany` of the entities you changed. [`deploy/smoke/smoke.py:657`; `deploy/homepage/gatus/config.yaml:237-239`]
