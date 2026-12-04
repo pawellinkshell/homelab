@@ -493,6 +493,12 @@ class FailAndUnknown(unittest.TestCase):
         back = go(facts(intake(), result(CI, State.FAIL), done=frozenset(granted.keys)))
         self.assertEqual((back.action, back.burns_round), (Action.WAIT_PUSH, False))
 
+    def test_a_reopened_head_with_a_burned_key_is_not_returned_again(self):
+        """HOM-865 (review B5 of 63076d3): a closed PR keeps its return as `:burned`; reopened on
+        the same failing head, that counts as the completed return (WAIT_PUSH), not a new one."""
+        d = go(facts(intake(), result(CI, State.FAIL), done=frozenset({"mg:1:%s:burned" % HEAD})))
+        self.assertEqual((d.action, d.burns_round), (Action.WAIT_PUSH, False))
+
     def test_a_merged_pr_deploys_whatever_the_rounds(self):
         """HOM-865: the round guard never holds the deploy of a merged class B PR."""
         d = go(facts(intake("B"), *self.failed_before(engine.MAX_ROUNDS), merged=True, closed=True))

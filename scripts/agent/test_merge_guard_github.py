@@ -446,6 +446,24 @@ class Reporting(unittest.TestCase):
             if os.path.exists(self.path):
                 os.remove(self.path)
 
+    def test_a_renovate_pr_on_a_shared_head_never_writes_success_over_an_ask(self):
+        """HOM-865 (review B3 of 63076d3): Renovate too gets the shared head's blocking outcome."""
+        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
+        held = item(facts(intake(), result(CI), result(RC), result(CLAUDE), *spent, pr=2))
+        reno = item(facts(renovate=True, pr=3))
+        for items in ([reno, held], [held, reno]):
+            run = Recorder()
+            self.reporter(run=run, kind="status").tick(items, [2, 3])
+            states = [b["state"] for m, p, b in run.calls if p.startswith("statuses/")]
+            self.assertTrue(states)
+            self.assertNotIn("success", states)
+            if os.path.exists(self.path):
+                os.remove(self.path)
+        alone = Recorder()
+        self.reporter(run=alone, kind="status").tick([reno], [3])
+        self.assertEqual([b["state"] for m, p, b in alone.calls if p.startswith("statuses/")],
+                         ["success"])
+
     def test_an_unchanged_state_makes_no_call_even_after_a_restart(self):
         self.reporter().tick([item()], [1])
         before = len(self.run.calls)
