@@ -5,7 +5,7 @@ service: docker
 domain: platform
 code_refs: [deploy/ct101-op/**, .ai/cezar/services/docker/events.yaml, .ai/cezar/services/docker/invariants.yaml, .ai/cezar/services/docker/agent.yaml]
 docs: [docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 101 `docker` (app host) (host agent card)

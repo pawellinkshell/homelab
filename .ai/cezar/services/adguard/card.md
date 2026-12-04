@@ -5,7 +5,7 @@ service: adguard
 domain: platform
 code_refs: [.ai/cezar/services/adguard/events.yaml, .ai/cezar/services/adguard/invariants.yaml, .ai/cezar/services/adguard/agent.yaml]
 docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 102 `adguard` (DNS) (host agent card)

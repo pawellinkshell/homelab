@@ -5,7 +5,7 @@ service: nas
 domain: data-continuity
 code_refs: [deploy/nas/**, .ai/cezar/services/nas/events.yaml, .ai/cezar/services/nas/invariants.yaml, .ai/cezar/services/nas/agent.yaml]
 docs: [deploy/nas/README.md, docs/szybki-dysk-sieciowy.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 106 `nas` (Samba network disk) (host agent card)

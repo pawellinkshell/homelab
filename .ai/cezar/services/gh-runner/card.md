@@ -5,7 +5,7 @@ service: gh-runner
 domain: agent-factory
 code_refs: [deploy/gh-runner/**, .ai/cezar/services/gh-runner/events.yaml, .ai/cezar/services/gh-runner/invariants.yaml, .ai/cezar/services/gh-runner/agent.yaml]
 docs: [deploy/gh-runner/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 105 `gh-runner` (GitHub Actions runner) (host agent card)

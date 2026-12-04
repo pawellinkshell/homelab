@@ -5,7 +5,7 @@ service: claude-code
 domain: agent-factory
 code_refs: [deploy/claude-code/**, .ai/cezar/services/claude-code/events.yaml, .ai/cezar/services/claude-code/invariants.yaml, .ai/cezar/services/claude-code/agent.yaml]
 docs: [deploy/claude-code/README.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-11-29T14:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 103 `claude` (agent host) (host agent card)
