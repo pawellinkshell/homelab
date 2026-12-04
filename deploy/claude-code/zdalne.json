@@ -56,6 +56,7 @@
     "scripts/agent/handoff-par": "tylko-ct103",
     "scripts/agent/kryteria-dowody": "lokalnie",
     "scripts/agent/langfuse-import": "tylko-ct103",
+    "scripts/agent/langfuse-laptop": "lokalnie",
     "scripts/agent/langfuse-zrodla": "tylko-ct103",
     "scripts/agent/linear": "lokalnie",
     "scripts/agent/macierz": "lokalnie",
