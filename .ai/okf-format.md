@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3), the Cezar service folders and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-04T18:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T23:24:00Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -119,7 +119,7 @@ Module file roles (`.ai/modules/<m>/`):
 | `agent/invariants.yaml` | hand | checkable rules, kinds as in Service folders |
 | `skills/<s>/SKILL.md` | hand | a procedure loaded by path; NOT a Claude Code skill (never in `.claude/skills/`) |
 | `deploy/DEPLOY.md` | hand | deploy knowledge; the code stays in `deploy/<x>/` until T8 |
-| `module.yaml` | hand, optional | own metadata that `deploy/<x>/manifest.json` does not carry |
+| `module.yaml` | hand, optional | own metadata that `deploy/<x>/manifest.json` does not carry (format: [module.yaml](#moduleyaml-runner-contract-t5)) |
 
 No `SOUL.md` (D7: that is the Orca chat bot persona). Never name a file `AGENTS.md` or `CLAUDE.md` inside these roots (class C patterns).
 
@@ -127,6 +127,53 @@ No `SOUL.md` (D7: that is the Orca chat bot persona). Never name a file `AGENTS.
 - **Id `okf:<root>/<path>`:** names a card across roots. `<root>` is `infra`, `platform`, `domains` or `modules`; it resolves to whichever of `.ai/<root>/<path>.md` and `.ai/<root>/<path>/card.md` exists; neither or both existing is an error. Example: `okf:infra/nodes/pve` → `.ai/infra/nodes/pve.md` or `.ai/infra/nodes/pve/card.md`. Only tier 0 has a root card: a bare `okf:infra` / `okf:platform` is `.ai/infra/card.md` / `.ai/platform/card.md` (id `infra`, `platform`); a `card.md` directly in `.ai/domains/` or `.ai/modules/` is an error (HOM-904).
 - **Invariant 1: a module names events, not modules.** A module never names another module (tier 0 cards such as its compute card are fine); module-to-module relations go only through events (`<context>.<noun>.<past verb>`), and `consumers:` and `producer:` live only in the parent domain's `wiring.yaml` (D3), never in a module.
 - **Compute card contract** (`.ai/infra/compute/<id>/card.md`, for T1c): frontmatter `type: lxc | vm` (a local extension of the `type` list above, only for compute cards), `vmid` (Proxmox VMID), `node` (`okf:infra/nodes/<n>`), `ip` (from `docs/service-addresses.md`). The host of a module = field `ct` of `deploy/<x>/manifest.json` → `.ai/infra/compute/<ct>`. The control plane on the hypervisors themselves (`compute/pve-control`, HOM-902) has `type: host` and no `vmid`: it is no guest, so no manifest points at it.
+
+### module.yaml: runner contract (T5)
+
+Specification (HOM-1015, T5 of HOM-867). No `module.yaml`, generator or reader exists yet; until a runner's T5 PR merges, that runner keeps its own lists. Line numbers below show where each value lived at commit `e5e0d93`.
+
+**Owner.** `module.yaml` sits next to the card of a module (`.ai/modules/<m>/`) or of a platform service (`.ai/platform/services/<s>/`). Its stack `<x>` is the one folder `deploy/<x>/` in the card's `code_refs`, and `<x>/manifest.json` must exist. An owner without a `deploy/<x>/**` ref may carry only `smoke` (stack = folder name of the owner). An owner with several deploy folders (`updates`) or a folder without a manifest (`vaultwarden`) gets no `module.yaml`.
+
+**Only what nothing else holds.** Never repeat `ct` or `targets` and file lists (`manifest.json`), the host address (compute card of `ct`), container names, ports published and bind mounts (compose; a check names the one port it probes), or tile names and links (`deploy/homepage/config/services.yaml`). `LXC_TILES` (`deploy/homepage/hoststats/hoststats.py:78`) is per CT, not per stack, and is not part of this file. Data only: no commands or code. `custom` and `before` name a function or step that the runner defines. Never name another module (Invariant 1). An unknown key or value is an error.
+
+| Key | Meaning | Source today |
+|---|---|---|
+| `smoke.checks[]` | `name` (report label) and `kind`: `gate` (`path` under the gate's `/zdrowie/`, optional `body`, `status`), `http` (`port`, `path` on the stack's CT, optional `body`, `status`), `containers`, `wyoming` (`port`, `want`), `units` (`unit`, optional `oneshot`; host = the manifest's single target), `custom` (`fn`) | `STACKS`, `scripts/smoke/smoke.py:647`; helpers `:481`, `:519`, `:555`, `:591`, `:623` |
+| `smoke.known` | known objects a `custom` check searches for (never secrets) | `scripts/smoke/smoke.json:1`, read by `known()`, `scripts/smoke/smoke.py:122` |
+| `smoke.e2e` | `port` (gate), `expect` (regex in the page snapshot), optional `name` (page label when it is not the stack: `panel` for `homepage`), or `none: <reason>`. A page of an owner with a stack also runs after its deploy; without a stack only on the timer | `STRONY`, `STOSY`, `BEZ_E2E`, `scripts/smoke/e2e.py:50`, `:353`, `:361` |
+| `deploy.mode` | `auto` (renowacja deploys Renovate and other merges), `after-owner-merge` (the owner merges Renovate PRs, then deployed like the rest), `manual` with `why`; required for a stack or component of `deploy/pve-op/policy.toml`, forbidden otherwise | `AUTO`, `SCALENIA`, `KOMPONENTY`, `RECZNE`, `scripts/smoke/renowacja.py:72`, `:75`, `:78`, `:84` |
+| `backup.pbs[]` | `folder` (below `/mnt/crucial`), `id` (PBS backup id), `archive`, `keep`: `long` or `media` (numbers stay in the runner), `order`, optional `required: true` (missing or empty folder is an error and a failed copy stops the run; without it an empty folder is skipped and a failure only sets the exit code), optional `before` (named step) | `deploy/nightly-backup/immich-pbs-backup:25`, `:33`, `:38`, `:56` (paperless, with the export at `:61`), `:86`, `:108` |
+| `backup.offsite[]` | `folder`, optional `optional: true` (sent only when not empty), `exclude` (folders below it) | `SOURCES`, `OPTIONAL_SOURCES`, `EXCLUDES`, `deploy/nightly-backup/kopia-poza-domem:55`, `:57`, `:58` |
+| `backup.dump` | `kind: postgres` (`db` = database and user in compose service `db`, optional `files` {`service`, `path`} tarred with it), `order` | `STACKS`, `deploy/nightly-backup/zrzuty-baz:43` |
+| `hoststats.name` | display name in the update rows | `STACK_NAMES`, `deploy/homepage/hoststats/dziedziny/aktualizacje.py:319` |
+| `hoststats.update_tile` | `true`: the stack has its own `/api/updates/<x>` tile over all its compose containers; optional `pinned` {compose service: reason shown} | `CONTAINER_TILES`, `PINNED_BY`, `aktualizacje.py:35`, `:64` (`CONTAINER_TILES_109`, `:41`, follows from `ct`) |
+| `hoststats.dump_name` | short name of the stack's dump on the dumps tile; required with `backup.dump` | `DUMPS_NAMES`, `deploy/homepage/hoststats/dziedziny/kopie.py:27` |
+
+Full example, `.ai/modules/paperless/module.yaml`:
+
+```yaml
+smoke:
+  checks:
+    - {name: API, kind: custom, fn: paperless_api}
+    - {name: wyszukiwanie, kind: custom, fn: paperless_search}
+    - {name: MCP, kind: http, port: 8130, path: /health, body: '"ok"'}
+    - {name: MCP bez tokenu, kind: http, port: 8130, path: /mcp, status: 401}
+  known: {query: umowa}
+  e2e: {port: 8202, expect: Paperless}
+deploy: {mode: auto}
+backup:
+  pbs:
+    - {folder: dokumenty, id: documents-auto, archive: documents.pxar, keep: long, order: 20, before: paperless-export}
+  offsite:
+    - {folder: dokumenty}
+hoststats: {name: Paperless-ngx}
+```
+
+**How runners read it.** No runner reads `.ai/` at run time (the nightly backup runs on `pve`, `hoststats` in a container, smoke from `/usr/local/lib/homelab-smoke`). `module.yaml` is the source; a generator in `scripts/okf/` writes a data file under the runner's `deploy/` folder, installed by that runner's manifest or kept inside an installed file (the Homepage manifest is at the `pve-op` limit of 40 files, `MAX_FILES`, `deploy/pve-op/pve-op:194`). The generated file is committed in the same PR, so a change that reaches a live runner has that runner's merge class and deploy path. `scripts/okf/service_facts.py` (run on every change) fails, never only warns, when a `module.yaml` or a generated file changed and they differ. The generator rejects `..`, absolute folders and characters unsafe in a shell, an `id` or `folder` declared twice among the `pbs` or among the `offsite` entries, and a `custom` or `before` name the runner does not define. A runner whose data file is missing or unreadable fails; it never runs with fewer entries.
+
+**One place per entry.** A runner switches in one PR (D9, no mixed mode): from then on every entry of an owner that can carry `module.yaml` comes from it, and the same key written by hand in the runner fails a test. Entries without such an owner stay in the runner: stacks and hosts with no module or platform-service card (`adguard`, `bramka`, `langfuse`, …), `updates`, `vaultwarden`, and copies no single owner writes (`/mnt/crucial/media`, used by several modules; `/mnt/crucial/zrzuty`; `/mnt/szybki`). Their `order` shares the number line of `backup.pbs`.
+
+**No `module.yaml`.** The owner adds nothing to any runner, and that is no error by itself: a module without `module.yaml` and without code in `deploy/` is invisible to the runners (no generated entry, no warning), as is an archived folder without a manifest (`ha-asus-ladowanie`). A stack or component of `policy.toml` whose owner can carry `module.yaml` is the exception: once the smoke runner has switched, the generator fails without its `smoke` and `deploy`. A module without deploy code that has checks today (`homeassistant`) needs a `module.yaml` with `smoke` only before the smoke runner switches.
 
 ## Checks
 
