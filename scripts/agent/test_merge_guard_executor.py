@@ -356,7 +356,7 @@ class ClassC(Sandbox):
 
     def test_k7_a2_the_fuse_starts_nothing_and_still_reports(self):
         """SHADOW_MODE=all: no live class, nothing runs, every PR still gets its status."""
-        prs = [PR(2, "A"), PR(3, "B"), PR(4)]
+        prs = [PR(2, "A"), PR(3, "B", sha="3" * 40), PR(4, sha="4" * 40)]  # own heads (HOM-865)
         src = FakeSource(prs)
         for _ in range(3):
             rows = self.tick(src, live=frozenset())
@@ -704,8 +704,8 @@ class ClassC(Sandbox):
         self.assertEqual(self.tick(src)[10]["action"], "WAIT_PUSH")
         returns = [x for x in self.executed() if x["action"] == "RETURN_FOR_FIX"]
         self.assertEqual([x["key"] for x in returns], ["mg:10:%s:return" % HEAD])
-        # four older heads failed too: the fifth round asks the owner
-        for i in range(4):
+        # HOM-860 D3: one older head failed too: the second round asks the owner (pending)
+        for i in range(engine.MAX_ROUNDS - 1):
             pr.results.append(Result("%d" % i * 40, Stage.REVIEW_CLAUDE, State.FAIL, T0))
         pr.sha = "f" * 40
         pr.results = [Result(r.sha, r.stage, r.state, r.at) for r in pr.results]
@@ -715,7 +715,85 @@ class ClassC(Sandbox):
         self.assertEqual(rows[10]["action"], "ESCALATE")
         self.assertTrue(rows[10]["exhausted"])
         self.assertEqual(self.calls.reviews(), [])
-        self.assertEqual(self.statuses("f" * 40)[-1]["state"], "failure")
+        self.assertEqual(self.statuses("f" * 40)[-1]["state"], "pending")
+        # HOM-865: the escalation of a head that burned the last round also writes its return key
+        escalated = [x["key"] for x in self.executed() if x["action"] == "ESCALATE"]
+        self.assertEqual(escalated, ["mg:10:rounds:%d" % engine.MAX_ROUNDS])
+
+    def test_rounds_spent_while_live_count_under_the_fuse(self):
+        """HOM-865 (review B5 of 6d42cec): the round keys of the executor (return, burned, owner
+        ask) join the facts also when the PR is not live, so an exhausted PR stays exhausted."""
+        pr = PR(13)
+        pr.add(Stage.CI, State.PASS, T0)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, T0)
+        for i in range(engine.MAX_ROUNDS):
+            self.executor.state["keys"]["mg:13:%s:return" % (str(i) * 40)] = {
+                "pr": 13, "sha": str(i) * 40, "stage": "ci", "action": "RETURN_FOR_FIX",
+                "ts": T0, "outcome": "reported", "detail": ""}
+        self.executor.state["keys"]["mg:13:%s:ci:start:0" % ("9" * 40)] = {
+            "pr": 13, "sha": "9" * 40, "stage": "ci", "action": "START", "ts": T0,
+            "outcome": "noop", "detail": ""}
+        rows = self.tick(FakeSource([pr]), live=frozenset())
+        self.assertEqual((rows[13]["mode"], rows[13]["exhausted"]), ("SHADOW", True))
+        self.assertLessEqual(frozenset("mg:13:%s:return" % (str(i) * 40)
+                                       for i in range(engine.MAX_ROUNDS)),
+                             self.executor.round_keys(13))
+        self.assertNotIn("mg:13:%s:ci:start:0" % ("9" * 40), self.executor.round_keys(13))
+
+    def test_a_round_spent_under_the_fuse_is_recorded(self):
+        """HOM-865 (review B5 of 2fc8b3b): under the fuse a CI-only FAIL that uses up the budget
+        records its round keys (no process, no GitHub write besides the reporter's); a fully
+        passing replacement head stays an owner ask."""
+        pr = PR(14)
+        self.executor.state["keys"]["mg:14:%s:return" % ("1" * 40)] = {
+            "pr": 14, "sha": "1" * 40, "stage": "ci", "action": "RETURN_FOR_FIX", "ts": T0,
+            "outcome": "reported", "detail": ""}
+        pr.add(Stage.CI, State.FAIL, T0)
+        rows = self.tick(FakeSource([pr]), live=frozenset())
+        self.assertEqual((rows[14]["mode"], rows[14]["exhausted"]), ("SHADOW", True))
+        self.assertIn("mg:14:%s:burned" % HEAD, self.executor.round_keys(14))
+        self.assertEqual(self.calls.spawns, [])
+        pr.sha = "f" * 40
+        pr.results = []
+        for stage in (Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE):
+            pr.add(stage, State.PASS, T0)
+        rows = self.tick(FakeSource([pr]), live=frozenset())
+        self.assertTrue(rows[14]["exhausted"])
+        self.assertEqual(self.statuses("f" * 40)[-1]["state"], "pending")
+
+    def test_round_keys_outlive_a_closed_pr_and_never_mimic_a_return(self):
+        """HOM-865 (review B4/B5 of 4b6f5e0): `forget` keeps the round keys of a closed PR, so a
+        reopened PR keeps its spent rounds; under the fuse a return is recorded as `:burned`, never
+        as the return key a reverted engine would read as done."""
+        keys = self.executor.state["keys"]
+        for key in ("mg:15:%s:return" % ("1" * 40), "mg:15:%s:burned" % ("2" * 40),
+                    "mg:15:rounds:2", "mg:15:%s:ci:start:0" % ("3" * 40)):
+            keys[key] = {"pr": 15, "sha": "x", "stage": "ci", "action": "START", "ts": T0,
+                         "outcome": "noop", "detail": ""}
+        self.executor.forget([])
+        # review B4 of bf93d1c: a closed PR keeps its rounds only under keys an old engine ignores
+        self.assertEqual(self.executor.round_keys(15), frozenset(
+            {"mg:15:%s:burned" % ("1" * 40), "mg:15:%s:burned" % ("2" * 40), "mg:15:rounds:2"}))
+        self.assertNotIn("mg:15:%s:ci:start:0" % ("3" * 40), self.executor.state["keys"])
+        pr = PR(16)
+        pr.add(Stage.CI, State.FAIL, T0)
+        self.tick(FakeSource([pr]), live=frozenset())
+        self.assertEqual(self.executor.round_keys(16), frozenset({"mg:16:%s:burned" % HEAD}))
+
+    def test_the_last_round_fail_marks_its_return_key(self):
+        """HOM-865: a FAIL that uses up the rounds escalates; both its keys are marked, so a later
+        head still counts this head as a burned round."""
+        pr = PR(12)
+        pr.results.append(Result("0" * 40, Stage.REVIEW_CLAUDE, State.FAIL, T0))
+        pr.add(Stage.CI, State.PASS, T0)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.add(Stage.REVIEW_CLAUDE, State.FAIL, T0)
+        rows = self.tick(FakeSource([pr]))
+        self.assertEqual((rows[12]["action"], rows[12]["exhausted"]), ("ESCALATE", True))
+        keys = sorted(x["key"] for x in self.executed() if x["action"] == "ESCALATE")
+        self.assertEqual(keys, sorted(["mg:12:rounds:%d" % engine.MAX_ROUNDS,
+                                       "mg:12:%s:burned" % HEAD]))
 
     def test_a6_limit_pause_and_resume_after_an_account_switch(self):
         pr = PR(11)
@@ -773,7 +851,7 @@ class ClassC(Sandbox):
         self.assertEqual(self.tick(FakeSource([pr]))[14]["action"], "RETURN_FOR_FIX")
 
     def test_log_and_snapshot_name_the_modes(self):
-        src = FakeSource([PR(15), PR(16, "A")])
+        src = FakeSource([PR(15), PR(16, "A", sha="6" * 40)])  # own heads (HOM-865)
         self.tick(src)
         with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
             snap = json.load(f)

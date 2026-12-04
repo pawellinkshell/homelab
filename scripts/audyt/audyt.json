@@ -4367,6 +4367,11 @@
    "area": "sesje-agentow",
    "host": "CT 103"
   },
+  "ct103-macierz-replay.timer": {
+   "name": "Nocna powtórka macierzy z 14 dni (kafelek)",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
   "ct103-higiena.timer": {
    "name": "Higiena repo (przegląd co tydzień)",
    "area": "sesje-agentow",

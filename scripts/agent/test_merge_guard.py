@@ -346,8 +346,8 @@ class NewSha(unittest.TestCase):
 
     def test_old_keys_do_not_block_the_new_head(self):
         old = go(facts(intake(sha=OLD), result(CI, State.FAIL, sha=OLD), sha=OLD))
-        new = go(facts(intake(), result(CI, State.FAIL), done=frozenset(old.keys)))
-        self.assertEqual(new.action, Action.RETURN_FOR_FIX)
+        new = go(facts(intake(), result(CI, State.FAIL), done=frozenset(old.keys), extra_rounds=1))
+        self.assertEqual((new.action, new.rounds), (Action.RETURN_FOR_FIX, 2))
 
     def test_burned_rounds_survive_the_new_sha(self):
         d = go(facts(result(CLAUDE, State.FAIL, sha=OLD), intake()))
@@ -380,14 +380,132 @@ class FailAndUnknown(unittest.TestCase):
     def failed_before(self, n):
         return [result(CLAUDE, State.FAIL, sha=("%x" % (i + 1)) * 40, at=i) for i in range(n)]
 
-    def test_fourth_fail_returns_fifth_asks_the_owner(self):
-        d = go(facts(*self.failed_before(3), intake(), result(CI, State.FAIL)))
-        self.assertEqual((d.action, d.rounds), (Action.RETURN_FOR_FIX, 4))
-        d = go(facts(*self.failed_before(4), intake(), result(CI, State.FAIL)))
-        self.assertEqual((d.action, d.rounds, d.burns_round), (Action.ESCALATE, 5, True))
+    def test_two_rounds_d3(self):
+        """HOM-860 A2 (D3): the owner's limit is 2 fix rounds, no longer 5."""
+        self.assertEqual(engine.MAX_ROUNDS, 2)
 
-    def test_no_sixth_review_without_the_owner(self):
-        f = facts(*self.failed_before(5), intake("B"), *passed(*CHECKS))
+    def test_first_fail_returns_second_asks_the_owner(self):
+        d = go(facts(intake(), result(CI, State.FAIL)))
+        self.assertEqual((d.action, d.rounds), (Action.RETURN_FOR_FIX, 1))
+        d = go(facts(*self.failed_before(1), intake(), result(CI, State.FAIL)))
+        self.assertEqual((d.action, d.rounds, d.burns_round, d.exhausted),
+                         (Action.ESCALATE, 2, True, True))
+
+    def test_a_returned_head_burns_a_round_whatever_failed(self):
+        """HOM-865 (review B5 of #854): an older head that merge-guard returned for a fix counts,
+        also when only its CI failed (no review marker of that head exists)."""
+        old = "1" * 40
+        f = facts(intake("B"), *passed(*CHECKS), result(CLAUDE, State.FAIL, sha="2" * 40),
+                  done=frozenset(("mg:1:%s:return" % old, "mg:2:%s:return" % ("3" * 40))))
+        self.assertEqual(engine.failed_shas(f), {old, "2" * 40})
+        d = go(f)
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+
+    def test_the_head_that_used_up_the_rounds_counts_on_the_next_head(self):
+        """HOM-865 (review B3 of b836e05): the FAIL that used up the budget escalates instead of
+        returning, so its return key is written too; a new head after it stays with the owner."""
+        old = "1" * 40
+        last = go(facts(intake(sha=old), result(CI, State.FAIL, sha=old), sha=old,
+                        done=frozenset({"mg:1:%s:return" % ("2" * 40)})))
+        self.assertEqual((last.action, last.exhausted), (Action.ESCALATE, True))
+        self.assertIn("mg:1:%s:burned" % old, last.keys)
+        new = go(facts(intake(), result(CI), result(RC),
+                       done=frozenset({"mg:1:%s:return" % ("2" * 40)}) | frozenset(last.keys)))
+        self.assertTrue(new.exhausted, new)
+
+    def test_the_exhausted_head_stays_with_the_owner_on_the_next_tick(self):
+        """HOM-865 (review B5 of c9c5c3a): after the escalation its keys are done; the same failing
+        head must stay an owner ask (WAIT_OWNER, exhausted), never turn into WAIT_PUSH."""
+        before = frozenset({"mg:1:%s:return" % ("2" * 40)})
+        f = facts(intake(), result(CI, State.FAIL), done=before)
+        first = go(f)
+        self.assertEqual((first.action, first.exhausted), (Action.ESCALATE, True))
+        second = go(facts(intake(), result(CI, State.FAIL), done=before | frozenset(first.keys)))
+        self.assertEqual((second.action, second.exhausted), (Action.WAIT_OWNER, True))
+        normal = go(facts(intake(), result(CI, State.FAIL),
+                          done=frozenset({"mg:1:%s:return" % HEAD})))
+        self.assertEqual((normal.action, normal.exhausted), (Action.WAIT_PUSH, False))
+
+    def test_a_missing_return_key_is_written_although_the_owner_was_asked(self):
+        """HOM-865 (review B5 of bb96e83): the owner ask of this budget is recorded, but the head
+        that failed has no return key yet: escalate again so the executor writes it."""
+        asked = "mg:1:rounds:%d" % engine.MAX_ROUNDS
+        older = "mg:1:%s:return" % ("2" * 40)
+        d = go(facts(intake(), result(CI, State.FAIL), done=frozenset({asked, older})))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+        self.assertIn("mg:1:%s:burned" % HEAD, d.keys)
+        again = go(facts(intake(), result(CI, State.FAIL),
+                         done=frozenset({asked, older}) | frozenset(d.keys)))
+        self.assertEqual(again.action, Action.WAIT_OWNER)
+
+    def test_a_new_head_failing_past_the_budget_keeps_its_return_key(self):
+        """HOM-865 (review B5 of bb96e83, the reachable case): the budget is spent and its owner
+        ask recorded; a new head's CI fails: escalate with its return key, then wait for the
+        owner; the head after it counts it."""
+        asked = "mg:1:rounds:%d" % engine.MAX_ROUNDS
+        spent = self.failed_before(engine.MAX_ROUNDS)
+        d = go(facts(*spent, intake(), result(CI, State.FAIL), done=frozenset({asked})))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+        self.assertIn("mg:1:%s:burned" % HEAD, d.keys)
+        done = frozenset({asked}) | frozenset(d.keys)
+        again = go(facts(*spent, intake(), result(CI, State.FAIL), done=done))
+        self.assertEqual((again.action, again.exhausted), (Action.WAIT_OWNER, True))
+        later = facts(*spent, intake(sha="9" * 40), sha="9" * 40, done=done, extra_rounds=1)
+        self.assertIn(HEAD, engine.failed_shas(later))
+        self.assertTrue(go(later).exhausted)  # 3 burned, budget 3
+
+    def test_an_escalation_never_writes_a_return_key(self):
+        """HOM-865 (review B4 of ae6c8bf): the escalation keeps the head's round under its own key
+        (`burned`), never the RETURN_FOR_FIX key, so a reverted engine still returns that head."""
+        spent = self.failed_before(engine.MAX_ROUNDS - 1)
+        d = go(facts(*spent, intake(), result(CI, State.FAIL)))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+        self.assertFalse([k for k in d.keys if k.endswith(":return")], d.keys)
+        later = facts(intake(sha="9" * 40), sha="9" * 40, done=frozenset(d.keys))
+        self.assertIn(HEAD, engine.failed_shas(later))
+
+    def test_a_return_under_a_grant_uses_its_own_key(self):
+        """HOM-865 (review B4 of 863f1ef): past MAX_ROUNDS (an owner grant) a return is kept under
+        `:return-extra`, which a reverted engine (old limit, no grants) does not read as done, so it
+        still escalates that head; the new engine counts it like a return."""
+        spent = self.failed_before(engine.MAX_ROUNDS)
+        d = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4))
+        self.assertEqual((d.action, d.keys), (Action.RETURN_FOR_FIX, ("mg:1:%s:return-extra" % HEAD,)))
+        again = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4,
+                         done=frozenset(d.keys)))
+        self.assertEqual(again.action, Action.WAIT_PUSH)
+        later = facts(intake(sha="9" * 40), sha="9" * 40, done=frozenset(d.keys))
+        self.assertIn(HEAD, engine.failed_shas(later))
+        first = go(facts(intake(), result(CI, State.FAIL)))
+        self.assertEqual(first.keys, ("mg:1:%s:return" % HEAD,))  # within the limit: as before
+
+    def test_a_returned_head_is_returned_once_whichever_key(self):
+        """HOM-865: the return key of a head depends on the rounds; when an older FAIL lands after
+        the return (or a grant changes), the head is not returned again under the other key."""
+        spent = self.failed_before(engine.MAX_ROUNDS)
+        within = go(facts(intake(), result(CI, State.FAIL)))
+        self.assertEqual(within.keys, ("mg:1:%s:return" % HEAD,))
+        later = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4,
+                         done=frozenset(within.keys)))
+        self.assertEqual((later.action, later.burns_round), (Action.WAIT_PUSH, False))
+        granted = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4))
+        self.assertEqual(granted.keys, ("mg:1:%s:return-extra" % HEAD,))
+        back = go(facts(intake(), result(CI, State.FAIL), done=frozenset(granted.keys)))
+        self.assertEqual((back.action, back.burns_round), (Action.WAIT_PUSH, False))
+
+    def test_a_reopened_head_with_a_burned_key_is_not_returned_again(self):
+        """HOM-865 (review B5 of 63076d3): a closed PR keeps its return as `:burned`; reopened on
+        the same failing head, that counts as the completed return (WAIT_PUSH), not a new one."""
+        d = go(facts(intake(), result(CI, State.FAIL), done=frozenset({"mg:1:%s:burned" % HEAD})))
+        self.assertEqual((d.action, d.burns_round), (Action.WAIT_PUSH, False))
+
+    def test_a_merged_pr_deploys_whatever_the_rounds(self):
+        """HOM-865: the round guard never holds the deploy of a merged class B PR."""
+        d = go(facts(intake("B"), *self.failed_before(engine.MAX_ROUNDS), merged=True, closed=True))
+        self.assertEqual((d.action, d.stages, d.exhausted), (Action.DEPLOY, (Stage.DEPLOY,), False))
+
+    def test_no_third_review_without_the_owner(self):
+        f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
         d = go(f)
         self.assertEqual((d.action, d.stages), (Action.ESCALATE, REVIEWS))
         again = go(Facts(1, HEAD, f.results, done=frozenset(d.keys)))

@@ -328,39 +328,42 @@ class ProcessTest(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
 
-class PoCiTest(unittest.TestCase):
-    """HOM-604: a push on a PR branch starts the CI-green review waiter."""
-    def started(self, cmd, branch="hom-1", tool="Bash", exists=True):
-        calls = []
-        old_popen, old_exists = pw.subprocess.Popen, pw.os.path.exists
-        pw.subprocess.Popen = lambda args, **kw: calls.append(args)
-        pw.os.path.exists = lambda p: exists if p == pw.PR_POW else old_exists(p)
-        try:
-            pw.maybe_start_po_ci({"tool_name": tool, "tool_input": {"command": cmd}}, branch)
-        finally:
-            pw.subprocess.Popen, pw.os.path.exists = old_popen, old_exists
-        return [a[-1] for a in calls]
+class NoPoCiTest(unittest.TestCase):
+    """HOM-856 A1: a push, `gh pr create`/`ready` or pr-utworz starts no pr-powiadomienia process."""
+    CMDS = ("git push -u origin hom-1", "gh pr create --title x", "gh pr ready 5",
+            "scripts/agent/pr-utworz --issue HOM-1 --tytul x", "git push origin HEAD:refs/heads/hom-9")
 
-    def test_push_create_ready(self):
-        self.assertEqual(self.started("git push -u origin hom-1"), ["hom-1"])
-        self.assertEqual(self.started("gh pr create --title x"), ["hom-1"])
-        self.assertEqual(self.started("gh pr ready 5"), ["hom-1"])
-        self.assertEqual(self.started("cd ../wt && git push -u origin hom-604-x", branch="main"),
-                         ["hom-604-x"])
-        self.assertEqual(self.started("git push origin HEAD:refs/heads/hom-9", branch=None), ["hom-9"])
+    def test_push_starts_no_pr_powiadomienia(self):
+        self.assertFalse(hasattr(pw, "maybe_start_po_ci"))
+        started, real = [], subprocess.Popen
 
-    def test_pr_utworz(self):
-        """HOM-645: pr-utworz (also --edytuj, a body edit) starts the waiter; --dry-run does not."""
-        self.assertEqual(self.started("scripts/agent/pr-utworz --issue HOM-1 --tytul x"), ["hom-1"])
-        self.assertEqual(self.started("scripts/agent/pr-utworz --edytuj 5 --issue HOM-1"), ["hom-1"])
-        self.assertEqual(self.started("scripts/agent/pr-utworz --dry-run --issue HOM-1"), [])
-
-    def test_not_started(self):
-        self.assertEqual(self.started("git status"), [])
-        self.assertEqual(self.started("git push", branch="main"), [])
-        self.assertEqual(self.started("git push origin main", branch="hom-1"), [])
-        self.assertEqual(self.started("git push", tool="Edit"), [])
-        self.assertEqual(self.started("git push", exists=False), [])
+        def spy(args, *a, **kw):
+            started.append(list(args) if isinstance(args, (list, tuple)) else [args])
+            return real(args, *a, **kw)
+        with tempfile.TemporaryDirectory() as d:
+            repo = os.path.join(d, "repo")
+            git("init", "-q", "-b", "main", repo, cwd=d)
+            git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "a", cwd=repo)
+            git("checkout", "-q", "-b", "hom-1", cwd=repo)
+            old = pw.STATE_DIR, pw.STATE, pw.CI_NOTES, os.environ.get("PR_WATCH_NO_SCAN")
+            pw.STATE_DIR, pw.STATE, pw.CI_NOTES = d, os.path.join(d, "s.json"), os.path.join(d, "c.json")
+            os.environ["PR_WATCH_NO_SCAN"] = "1"
+            subprocess.Popen = spy
+            try:
+                for cmd in self.CMDS:
+                    pw.hook({"session_id": "s1", "cwd": repo, "tool_name": "Bash",
+                             "hook_event_name": "PostToolUse", "tool_input": {"command": cmd}}, time.time())
+                hb = pw.read_json(os.path.join(d, "heartbeats.json"), {})
+            finally:
+                subprocess.Popen = real
+                pw.STATE_DIR, pw.STATE, pw.CI_NOTES = old[:3]
+                if old[3] is None:
+                    os.environ.pop("PR_WATCH_NO_SCAN", None)
+                else:
+                    os.environ["PR_WATCH_NO_SCAN"] = old[3]
+        self.assertIn("hom-1", hb)  # the hook ran past the branch gate
+        self.assertEqual([a for a in started if any("pr-powiadomienia" in str(x) or x == "po-ci" for x in a)], [])
+        self.assertTrue(all(os.path.basename(str(a[0])).startswith("git") for a in started), started)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 """Tests for the Verifiability Matrix (HOM-394): .ai/verifiability-matrix.json, matrix.py,
 check_syntax.py and the oracle selection and ledger events of run_checks.py."""
 import glob
+import io
 import json
 import os
 import subprocess
@@ -92,10 +93,41 @@ class TestSelection(unittest.TestCase):
         self.assertIn("poczta-tests", oracles(["scripts/jev/jev.py"]))
         self.assertIn("poczta-tests", oracles(["deploy/homepage/hoststats/hoststats.py"]))
 
-    def test_macierz_change_runs_replay(self):  # HOM-384
-        self.assertIn("macierz-replay", oracles(["scripts/agent/macierz"]))
-        self.assertIn("macierz-replay", oracles(["scripts/agent/pojemnosc"]))
-        self.assertNotIn("macierz-replay", oracles(["scripts/agent/handoff"]))
+    def test_macierz_change_lists_replay_as_advisory(self):  # HOM-384, HOM-859 A1
+        """macierz-replay is advisory: the macierz type still names it, run_checks never runs it."""
+        self.assertEqual(M["oracles"]["macierz-replay"]["stage"], "advisory")
+        for path in ("scripts/agent/macierz", "scripts/agent/pojemnosc"):
+            with self.subTest(path):
+                self.assertNotIn("macierz-replay", oracles([path]))
+                listed = {oid for oid, _, _ in matrix.oracles_for(M, matrix.types_for(M, [path]))}
+                self.assertIn("macierz-replay", listed)
+        self.assertNotIn("macierz-replay",
+                         {oid for oid, _, _ in matrix.oracles_for(M, matrix.types_for(M, ["scripts/agent/handoff"]))})
+        every = {oid for oid, _, _ in run_checks.select([], set(), run_all=True, m=M)}
+        self.assertNotIn("macierz-replay", every)  # --all runs every stage-checks oracle only
+
+    def test_run_checks_prints_replay_as_later(self):
+        """HOM-859 A1: run_checks.py names the advisory oracle as a later stage and does not run it."""
+        with mock.patch.object(run_checks, "changed_files",
+                               return_value=(["scripts/agent/macierz"], set())), \
+                mock.patch.object(run_checks, "select", return_value=[]), \
+                mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", "--no-cache", "--base", "HEAD"]), \
+                mock.patch.dict(os.environ, {"CEZ_BASE": "HEAD"}), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = run_checks.main()
+        self.assertEqual(rc, 0)
+        self.assertIn("later (advisory): macierz-replay", out.getvalue())
+
+    def test_validate_advisory_stage(self):
+        """HOM-859 A2: advisory is a valid stage and its run globs must match a file."""
+        good = {"oracles": {"r": {"kind": "behavioral", "stage": "advisory",
+                                  "run": ["scripts/checks/check_macierz_replay.py"]}}, "types": []}
+        self.assertEqual(matrix.validate(good), [])
+        bad = {"oracles": {"r": {"kind": "behavioral", "stage": "advisory", "run": ["nope/*.py"]},
+                           "e": {"kind": "behavioral", "stage": "advisory"}}, "types": []}
+        errs = "\n".join(matrix.validate(bad))
+        self.assertIn("oracle r: run globs match no file", errs)
+        self.assertIn("oracle e: stage advisory needs run globs", errs)
 
     def test_replay_check_skips_without_ledger(self):
         env = {**os.environ, "ZDARZENIA_PLIK": os.path.join(tempfile.mkdtemp(), "none.jsonl")}
@@ -266,16 +298,19 @@ class TestShown(unittest.TestCase):
         self.assertEqual(run_checks.shown(self.TEXT, 1), ["start", "WARN a", "noise", "", "OK all"])
 
     def captured(self, argv, env):
-        """True when main() captures the output of the check it runs."""
-        done = subprocess.CompletedProcess([], 0, "OK\n")
+        """True when main() prints only the short form of a passing check's output. HOM-862: the
+        output is always captured (scripts run in a pool), --verbose and CI print all of it."""
+        done = subprocess.CompletedProcess([], 0, "start\nnoise\nOK\n")
         with mock.patch.dict(os.environ, env), \
-             mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", *argv]), \
+             mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", "--no-cache", *argv]), \
              mock.patch.object(run_checks, "changed_files", return_value=(["README.md"], set())), \
              mock.patch.object(run_checks, "select", return_value=[("links", "scripts/checks/x.py", "t")]), \
-             mock.patch.object(run_checks.subprocess, "run", return_value=done) as run, \
-             mock.patch("builtins.print"):
+             mock.patch.object(run_checks.subprocess, "run", return_value=done), \
+             mock.patch("builtins.print") as out:
             self.assertEqual(run_checks.main(), 0)
-        return "stdout" in run.call_args.kwargs
+        text = "\n".join(str(a) for c in out.call_args_list for a in c.args)
+        self.assertIn("OK", text)
+        return "start" not in text
 
     def test_ci_and_verbose_print_everything(self):
         self.assertTrue(self.captured([], {"CI": ""}))
