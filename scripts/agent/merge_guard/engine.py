@@ -321,7 +321,9 @@ def _flow(facts, holds):
         # HOM-865: the merge step too, whatever it asks (MERGE, a WAIT or RETRY of the merge, the
         # owner's merge of class C): reviews can pass on a head without merge-guard starting them
         # (a session, or an older head's FAIL that arrived while they ran)
-        if step == (Stage.MERGE,) and spent >= budget:
+        # review B5 of bb96e83: every step after intake, so a new head past the budget shows the
+        # owner ask at once (also while its CI runs) and no CI-only FAIL of it is left unkept
+        if step != (Stage.INTAKE,) and spent >= budget:
             return _exhausted(facts, decision, step, budget, False)
         if (reviewing or step == (Stage.EVAL,)) and action in STARTS:
             if spent >= budget:

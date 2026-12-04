@@ -298,9 +298,7 @@ class StateMapping(unittest.TestCase):
             if extra:  # the owner's grant: the flow goes on, no owner ask for the rounds
                 self.assertFalse(d.exhausted, case)
                 continue
-            if d.action == Action.HOLD_GATE or o.conclusion is None:
-                self.assertNotEqual(d.action, Action.MERGE, case)
-                continue
+            # review B5 of bb96e83: also while CI and the checks of the new head still run
             self.assertTrue(d.exhausted, case)
             self.assertEqual(o.conclusion, "action_required", case)
 
