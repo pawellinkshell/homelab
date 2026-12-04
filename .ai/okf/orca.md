@@ -4,10 +4,12 @@ description: Orca workflow engine for the agent factory - graph files, run regis
 domain: agent-factory
 code_refs: [scripts/orca/**, .ai/orca/workflows/**, .ai/orca/automatyzacje.yaml, scripts/triaz/**, .ai/orca/boty/**]
 docs: [https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-01T22:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
 stale_after: "2027-02-24"
 ---
 # Orca: workflow engine (migration from Cezar, HOM-654)
+
+Engine part card (platform tier, HOM-942): [platform/engine/orca](../platform/engine/orca/card.md).
 
 Related: [cezar](cezar.md) and [cezar-workflows](cezar-workflows.md) (still live until HOM-662), [agent-workflow](agent-workflow.md), [jev-gate](jev-gate.md) (command gate of every agent step in CT 104).
 
