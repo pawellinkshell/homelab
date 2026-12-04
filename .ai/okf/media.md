@@ -4,10 +4,11 @@ description: Media stack in CT 101 on `/mnt/crucial/media`.
 domain: personal-data
 code_refs: [deploy/jellyfin/**, deploy/navidrome/**, deploy/beets/**, deploy/filebrowser/**, deploy/wymiana/**, deploy/ezviz-proxy/**]
 docs: [deploy/jellyfin/README.md, deploy/navidrome/README.md, deploy/beets/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:50:00Z}
 stale_after: "2027-02-11"
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)
+Domain (tier 1, HOM-867): [personal-data](okf:domains/personal-data).
 
 ## Facts
 - Memory limits (HOM-358, table + incident in `docs/monitoring.md` „Pamięć CT 101”): Jellyfin 1280m (peak 0.3 GB, QSV transcoding); essentia 3g.
