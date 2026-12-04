@@ -232,6 +232,12 @@ run_checks: stopped by signal 15; still running: test_slow.py
                        .splitlines())
         self.assertEqual(len(full["wybrane"]), 3)
 
+    def test_a1_an_indented_non_row_after_the_summary_gives_no_chosen_checks(self):
+        # HOM-899 A1 (review B5 on #880): only Summary rows and the footer may follow the
+        # block; any other indented line means it is not run_checks' own Summary:.
+        out = RUN_CHECKS_OUT.replace("Failed:", "  unrelated indented output\nFailed:")
+        self.assertEqual(et.sito(out.splitlines())["wybrane"], [])
+
     def test_a2_the_end_is_taken_before_the_worktree_cleanup(self):
         # HOM-896 A2: `koniec` is the end of run_checks, not of the worktree removal.
         clock = [1_800_000_000]
