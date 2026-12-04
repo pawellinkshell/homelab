@@ -293,8 +293,8 @@ def _ask(facts, stage):
     if action == Action.WAIT:
         return action, None
     key = _key(facts, stage, action)
-    if action == Action.RETURN_FOR_FIX:  # HOM-865: either return key of the head counts as done,
-        for suffix in (":return", GRANTED_RETURN):  # so a change of the rounds never returns twice
+    if action == Action.RETURN_FOR_FIX:  # HOM-865: any round key of the head counts as done: a
+        for suffix in ROUND_SUFFIXES:  # change of the rounds, or a reopen (`:burned`), never returns twice
             done = "mg:%d:%s%s" % (facts.pr, facts.sha, suffix)
             if done in facts.done:
                 return AFTER_DONE[action], done

@@ -344,7 +344,7 @@ class Reporter:
         # head all get its most blocking outcome, so one never writes `success` over another's ask
         blocking = {}
         for (f, _, _), o in zip(items, outs):
-            if o is not None and not f.renovate:
+            if o is not None:  # Renovate too (review B3 of 63076d3)
                 if BLOCKING.index(o.conclusion) < BLOCKING.index(
                         blocking.get(f.sha, o).conclusion):
                     blocking[f.sha] = o
@@ -353,7 +353,7 @@ class Reporter:
             if out is None:
                 continue
             try:
-                shown = out if facts.renovate else blocking[facts.sha]
+                shown = blocking[facts.sha]
                 writes += self._check(facts, shown)
                 if not (facts.renovate or facts.draft):
                     plan = plan or self.plan()
