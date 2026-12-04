@@ -16,7 +16,8 @@ Renovate PRs get `success` „nie dotyczy”, so the required check on `main` ne
 - Comment: exactly one per PR, found by `<!-- merge-guard:checklist -->` (read by sources.py) or by
   the id kept in the report file, changed with `PATCH`, never duplicated.
 - Idempotent: the last written signature per PR (SHA and content) lives in `report.json` next to
-  the decision log, so a restart repeats nothing. Nothing time-dependent is rendered, otherwise
+  the decision log, so a restart repeats nothing; `by_sha` keeps the state last written per SHA by
+  any PR, and a PR writes again when another PR changed that state (HOM-865). Nothing time-dependent is rendered, otherwise
   every tick would differ. A target whose write fails is tried again on every tick MAX_FAILS
   times, then with a growing gap (BACKOFF_BASE doubled, at most BACKOFF_MAX) and never given up
   (HOM-846): a required `merge-guard` check must not stay on an old state after a long GitHub
@@ -72,6 +73,11 @@ ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FO
              "NO_DECISION": "brak decyzji"}
 STATUS_STATE = {"in_progress": "pending", "success": "success", "failure": "failure",
                 "action_required": "pending"}
+
+
+def sha_state(out):
+    """The state a commit status shows for an outcome: pending, success or failure (HOM-865)."""
+    return STATUS_STATE[out.conclusion or out.status]
 
 
 class WriteViolation(Exception):
@@ -310,7 +316,7 @@ class Reporter:
                      % (what, pr, mine["fails"]))
 
     def _by_sha(self):
-        """SHA -> signature of the last `merge-guard` status written on it by any PR (HOM-865)."""
+        """SHA -> state of the last `merge-guard` status written on it by any PR (HOM-865)."""
         if not isinstance(self.state.get("by_sha"), dict):
             self.state["by_sha"] = {}
         return self.state["by_sha"]
@@ -372,9 +378,11 @@ class Reporter:
         if mine.get("sha") != facts.sha:
             mine = {}  # a new head is a new check
         # HOM-865 (review B3/B5 of 6fcc94e): the status belongs to the SHA; another PR on it may
-        # have written another status since, then this PR's own signature does not skip the write
+        # have written another state (pending/success/failure) since, then this PR's own signature
+        # does not skip the write. The state, not the text: two held PRs never rewrite each other.
+        state = sha_state(out)
         on_sha = self._by_sha().get(facts.sha)
-        if (mine.get("sig") == sig and on_sha in (None, sig)) or self._waiting(mine, sig):
+        if (mine.get("sig") == sig and on_sha in (None, state)) or self._waiting(mine, sig):
             return 0
         try:
             made = self._write_check(facts, out, mine)
@@ -385,7 +393,7 @@ class Reporter:
             return 0
         self._written(mine, sig, "check", facts.pr)
         self.state["checks"][key] = {"sha": facts.sha, "sig": sig, **made}
-        self._by_sha()[facts.sha] = sig
+        self._by_sha()[facts.sha] = state
         self._save()
         return 1
 
