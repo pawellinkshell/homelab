@@ -1,6 +1,6 @@
 # Wiring of domain personal-data (HOM-867 T6.0, D3): which side produces and consumes which
-# event. Same layout as .ai/domains/papers-and-money/wiring.yaml. Module immich exists (T6.2,
-# `producer`); the other sides are still Cezar service folders (`producer_service`/
+# event. Same layout as .ai/domains/papers-and-money/wiring.yaml. Modules immich (T6.2,
+# `producer`) and immich-power-tools (T6.5, `consumers`) exist; the other sides are still Cezar service folders (`producer_service`/
 # `consumer_services`); a name moves to `producer`/`consumers` when its module card exists (T6.x). A side outside the
 # homelab (the owner, a vendor) is `producer_external`/`consumer_external`. `flow_candidates`
 # lists flows that cross into another domain: candidates for platform/flows/ (T7), recorded
@@ -27,8 +27,9 @@ events:
   - name: media.photo.uploaded
     context: media
     status: proposed
-    carrier: none we read; uploads land in the Immich DB and /mnt/crucial/immich/library
+    carrier: the Immich DB and /mnt/crucial/immich/library; read by Power Tools with the owner's browser session over the Docker network immich_default (settings from /opt/immich/.env)
     producer: immich
+    consumers: [immich-power-tools]
     consumer_external: [owner]
   - name: media.duplicates.measured
     context: media
@@ -83,6 +84,10 @@ invariants:
     aggregate: Zdjęcie
     rule: Agents only measure Immich duplicates; the owner resolves them.
     enforced_by: .ai/modules/immich/agent/invariants.yaml (duplicates-owner-only)
+  - id: power-tools-on-immich-network
+    aggregate: Zdjęcie
+    rule: Power Tools reaches Immich only over the Docker network immich_default with the settings of /opt/immich/.env; renaming the Immich compose project breaks it.
+    enforced_by: deploy/immich-power-tools/docker-compose.yml (networks immich external, env_file); docs/lenovo-pve.md CT 101
   - id: music-never-deleted
     aggregate: Utwór
     rule: beets never deletes a music file; duplicates and archives move to muzyka-odlozone.
