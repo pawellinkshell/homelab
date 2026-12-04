@@ -5,7 +5,7 @@ service: krytyczne
 domain: platform
 code_refs: [deploy/krytyczne/**, .ai/cezar/services/krytyczne/events.yaml, .ai/cezar/services/krytyczne/invariants.yaml, .ai/cezar/services/krytyczne/agent.yaml]
 docs: [deploy/krytyczne/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T17:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
 stale_after: "2027-02-18"
 ---
 # CT 109 krytyczne (service card)

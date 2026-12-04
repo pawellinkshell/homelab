@@ -5,7 +5,7 @@ service: cezar
 domain: agent-factory
 code_refs: [deploy/cezar/**, .ai/cezar/services/cezar/events.yaml, .ai/cezar/services/cezar/invariants.yaml, .ai/cezar/services/cezar/agent.yaml]
 docs: [deploy/cezar/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T17:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `cezar` (Cezar task panel) (host agent card)

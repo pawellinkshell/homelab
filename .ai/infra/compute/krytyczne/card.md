@@ -7,7 +7,7 @@ description: Compute unit CT 109 `krytyczne` on node lenovo (192.168.51.26) - Do
 domain: platform
 code_refs: [deploy/krytyczne/utworz-ct.sh, deploy/krytyczne/53krytyczne-docker]
 docs: [deploy/krytyczne/README.md, docs/service-addresses.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T17:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `krytyczne`: CT 109

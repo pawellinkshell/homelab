@@ -4,7 +4,7 @@ description: Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 1
 domain: agent-factory
 code_refs: [deploy/langfuse/**, scripts/agent/langfuse-import, scripts/agent/test_langfuse_import.py, scripts/agent/langfuse-zrodla, scripts/agent/test_langfuse_zrodla.py, deploy/claude-usage/ct103-langfuse.timer, deploy/claude-usage/ct103-zadanie]
 docs: [docs/langfuse.md, deploy/langfuse/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T17:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
 stale_after: "2027-02-21"
 ---
 # Langfuse: LLM agent traces

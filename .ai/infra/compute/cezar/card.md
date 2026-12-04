@@ -7,7 +7,7 @@ description: Compute unit CT 104 `cezar` on node lenovo (192.168.51.16) - contai
 domain: agent-factory
 code_refs: [deploy/cezar/README.md, deploy/zapora-agentow/104.fw]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, deploy/zapora-agentow/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T17:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `cezar`: CT 104

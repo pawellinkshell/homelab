@@ -7,7 +7,7 @@ description: Compute unit CT 108 `bramka` on node lenovo (192.168.51.25) - seale
 domain: platform
 code_refs: [deploy/bramka/utworz-ct.sh, deploy/bramka/53bramka-docker]
 docs: [docs/bramka-podgladu.md, docs/lenovo-pve.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T17:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `bramka`: CT 108
