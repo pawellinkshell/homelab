@@ -1,9 +1,9 @@
 # Invariants of module firefly (HOM-867 T4.2a), kinds as in Service folders (.ai/okf-format.md).
 # Checked rules copied from .ai/cezar/services/firefly/invariants.yaml (which service_facts.py
-# still checks against deploy/firefly/docker-compose.yml; this file is not read yet, a later
-# tooling task switches the reader). Process rules of the ledger alone (bank dedup, NBP rate)
-# moved here from .ai/cezar/domains/papers-and-money.yaml as documented rules; the rule that
-# spans modules (partner share) is in the domain wiring.yaml.
+# still checks against deploy/firefly/docker-compose.yml; it does not check this file).
+# scripts/agent/kontekst puts the rules of this file into the prompt (HOM-928). Process rules of
+# the ledger alone (bank dedup, NBP rate) moved here from .ai/cezar/domains/papers-and-money.yaml
+# as documented rules; the rule that spans modules (partner share) is in the domain wiring.yaml.
 service: firefly
 invariants:
   - id: own-containers-read-only

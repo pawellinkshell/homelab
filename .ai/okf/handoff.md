@@ -4,7 +4,7 @@ description: Starting the next session: handoff flags and exit codes, preamble, 
 domain: agent-factory
 code_refs: [scripts/agent/handoff, scripts/agent/kontekst, .ai/cezar/obszary.yaml, scripts/agent/test_handoff.py, scripts/agent/test_kontekst.py, scripts/agent/zdalnie.py]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:25:00Z}
 stale_after: "2027-02-21"
 ---
 # Handoff: the next session
@@ -21,3 +21,4 @@ Part of [agent-workflow](agent-workflow.md) (the path of every change). Cost and
 - Handoff prompt body (parent writes, English): one unit per session (say what goes to #n+1); point to Linear instead of copying; list allowed comments on other issues; say up front if the PR is class C and split off what is not; take design decisions or give the default; only feasible mechanisms (SendMessage, push, Monitor work inside a session only, never from a script or timer); Linear links yes, `docs/` refs to the owner no; name follow-ups out of scope.
 - Bounded Context (`.ai/cezar/obszary.yaml`, read by `scripts/agent/kontekst`): label `Obszar/<x>` → service or host folder; host labels `lenovo-pve` → `pve`, `asus-pbs` → `pbs`, `sieć` → `router` (HOM-516).
 - Module agents (HOM-928): `kontekst` lists agents from both roots and reads `.ai/modules/<m>/agent/agent.yaml` (+ `agent/invariants.yaml`) before `.ai/cezar/services/<m>/` (module wins, rule in `.ai/okf-format.md`); a module without an `obszary.yaml` entry (spliit) is picked by path or name.
+- Domain context (HOM-948): the agents of a domain are the `services` of `.ai/cezar/domains/<d>.yaml` plus the modules whose agent.yaml says `domain: <d>` (`domain_services`); the block lists the module root where one exists and the task may use their `mcp:` servers. No `obszary.yaml` label maps to `papers-and-money`, so no task gets that domain block yet.

@@ -1,9 +1,11 @@
 # Agent contract of module homeassistant (HOM-867 T6.1, HOM-952, D7). Copied from
-# .ai/cezar/services/homeassistant/agent.yaml (stays until a later tooling task switches
-# scripts/agent/kontekst and the hooks to module folders) and tidied: context points at the module
-# and domain files and the smart-home cards; tools name the write gate ha-admin (:8206), since the
-# read port 8204 is on hold (docs/bramka-podgladu.md). Write paths name this folder, the docs and
-# smart-home cards; deploy/bramka/automatyki/** is class C (owner merges), so it is not listed.
+# .ai/cezar/services/homeassistant/agent.yaml and tidied: context points at the module and domain
+# files and the smart-home cards; tools name the write gate ha-admin (:8206), since the read port
+# 8204 is on hold (docs/bramka-podgladu.md). Write paths name this folder, the docs and smart-home
+# cards; deploy/bramka/automatyki/** is class C (owner merges), so it is not listed.
+# scripts/agent/kontekst and the hooks macierz-akcji and straznik-odczytu read this file; it wins
+# over the old one (HOM-928), which stays until T7 (scripts/agent/recenzja-b still reads its
+# write_paths).
 service: homeassistant
 kind: host
 domain: home
