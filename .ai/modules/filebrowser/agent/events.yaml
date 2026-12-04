@@ -1,0 +1,14 @@
+# Events of module filebrowser (HOM-867 T6.14). Names only (Invariant 1, D3): who is on the other
+# side of each event is in the parent domain's wiring.yaml (.ai/domains/personal-data/wiring.yaml).
+# Copied from .ai/cezar/services/filebrowser/events.yaml (stays until T7) without the other side.
+# The deploy after a merge (integration.pr.merged) is a flow candidate in the domain wiring, not
+# listed here.
+service: filebrowser
+emits:
+  - name: media.film.uploaded
+    carrier: file in /mnt/crucial/media/filmy (source media)
+  - name: media.track.uploaded
+    carrier: file in /mnt/crucial/media/muzyka-do-importu (source media)
+  - name: scan.uploaded
+    carrier: file in /mnt/crucial/dokumenty/consume (source do-importu) or do-konwersji (converted first)
+consumes: []

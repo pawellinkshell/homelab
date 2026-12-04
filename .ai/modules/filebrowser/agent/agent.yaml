@@ -1,0 +1,31 @@
+# Agent contract of module filebrowser (HOM-867 T6.14, HOM-1004, D7). Copied from
+# .ai/cezar/services/filebrowser/agent.yaml (stays until T7) and tidied: context points at the
+# module and domain files. This file wins over the old one (HOM-928). Class B stack (pve-op
+# [apps], scripts/agent/klasy.json `stosy`); module cards are class A.
+service: filebrowser
+kind: service
+domain: personal-data
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/modules/filebrowser/card.md
+  - .ai/modules/filebrowser/generated.md
+  - .ai/modules/filebrowser/deploy/DEPLOY.md
+  - .ai/domains/personal-data/card.md
+  - .ai/domains/personal-data/wiring.yaml
+  - .ai/okf/media.md      # shared media facts; its code_refs cover deploy/filebrowser
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read:
+    - smoke             # python3 scripts/smoke/smoke.py filebrowser
+    - logs              # ssh docker 'docker logs --tail 50 filebrowser' (from CT 103)
+  host:
+    - ssh pve-op app-diff filebrowser
+    - ssh pve-op app-deploy filebrowser   # or scripts/smoke/wdroz.py filebrowser
+write_paths: [deploy/filebrowser/**, .ai/okf/media.md, .ai/modules/filebrowser/**]
+never:
+  - mount more than the media and document folders
+  - drop the password login (fallback when Pocket ID is down)
+  - read or print .env or admin-password
+  - open, move or delete the owner's uploaded files
