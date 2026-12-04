@@ -338,7 +338,9 @@ def _flow(facts, holds):
         stages = [s for s, a, _ in asked if a == action]
         keys = tuple(dict.fromkeys(k for _, a, k in asked if a == action and k))
         why = ", ".join("%s=%s" % (s.value, stage_status(facts, s).value) for s in step)
-        if action == Action.RETURN_FOR_FIX:
+        # WAIT_PUSH too: once escalated, the head's return key is done (HOM-865), and the same
+        # failing head must stay an owner ask on the next tick
+        if action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
             budget = MAX_ROUNDS + facts.extra_rounds
             if rounds >= budget:
                 return _exhausted(facts, decision, stages, budget, True)
