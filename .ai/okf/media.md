@@ -4,7 +4,7 @@ description: Media stack in CT 101 on `/mnt/crucial/media`.
 domain: personal-data
 code_refs: [deploy/jellyfin/**, deploy/navidrome/**, deploy/beets/**, deploy/filebrowser/**, deploy/wymiana/**, deploy/ezviz-proxy/**]
 docs: [deploy/jellyfin/README.md, deploy/navidrome/README.md, deploy/beets/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T21:45:00Z}
 stale_after: "2027-02-11"
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)
@@ -38,6 +38,7 @@ Domain (tier 1, HOM-867): [personal-data](okf:domains/personal-data).
 - Service folders (HOM-385): [jellyfin](../cezar/services/jellyfin/card.md), [navidrome](../cezar/services/navidrome/card.md), [beets](../cezar/services/beets/card.md), [filebrowser](../cezar/services/filebrowser/card.md), [wymiana](../cezar/services/wymiana/card.md) (Funnel file exchange, HOM-257) and [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) (doorbell, domain home); per-service facts, rules and events live there, shared media facts stay here.
 - Moved (HOM-867 T6.9): Jellyfin's contract, events, agent and deploy are in module [jellyfin](okf:modules/jellyfin).
 - Moved (HOM-867 T6.11): Navidrome's contract, events, agent and deploy are in module [navidrome](okf:modules/navidrome).
+- Moved (HOM-867 T6.12): beets' contract, events, agent and deploy are in module [beets](okf:modules/beets).
 
 ## Check
 - `docker logs --tail 50 beets`; `docker exec beets beet stats`.

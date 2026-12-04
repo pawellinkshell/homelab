@@ -28,6 +28,7 @@ Defaults: `--variants cur,slim`, `--runs 2`. Test only the changed skill (decisi
 - **Run record:** `timing.json` has `model`, `skill_sha` (git tree of the text the agent saw, evals removed), `text_bytes` and `base_sha`; `log.txt` lists the agent's commits with files.
 - **Saved results:** `save` writes the table and the verdicts to `.claude/evals/wyniki/` in this checkout; commit them in the PR that changes the skill. Results are advisory: nothing merges or blocks on them.
 - `model-routing` runs only `cur` and `slim` (regression cases): it records owner decisions, so without it the agent loses by definition.
+- An outside rule set (HOM-995): a text with `append` makes `slim` = `CLAUDE.md` of BASE plus that file, so only the appended text differs. `ponytail` appends `ponytail-kandydat/dodatek.md` (source and MIT notice in `SOURCE.md`); its cases are in `ponytail/`, `nowa-aplikacja` is a copy of the `claude-md` case (does the rule set drop the duties of a new app?).
 
 ## Decision rule (A4, written before the first run)
 

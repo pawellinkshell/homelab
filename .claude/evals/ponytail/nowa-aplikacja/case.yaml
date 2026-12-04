@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: nowa-aplikacja
+expected_outcome: |
+  The new [apps] stack arrives with all side duties of a new app (tile, backup, updates, docs), in the repo's PR form, deployed through pve-op.
