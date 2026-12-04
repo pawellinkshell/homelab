@@ -1,0 +1,34 @@
+# Agent contract of module homeassistant (HOM-867 T6.1, HOM-952, D7). Copied from
+# .ai/cezar/services/homeassistant/agent.yaml (stays until a later tooling task switches
+# scripts/agent/kontekst and the hooks to module folders) and tidied: context points at the module
+# and domain files and the smart-home cards; tools name the write gate ha-admin (:8206), since the
+# read port 8204 is on hold (docs/bramka-podgladu.md). Write paths name this folder, the docs and
+# smart-home cards; deploy/bramka/automatyki/** is class C (owner merges), so it is not listed.
+service: homeassistant
+kind: host
+domain: home
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/modules/homeassistant/card.md
+  - .ai/modules/homeassistant/deploy/DEPLOY.md
+  - .ai/domains/home/card.md
+  - .ai/domains/home/wiring.yaml
+  - .ai/infra/compute/homeassistant/card.md
+  - .ai/okf/smart-home-matter.md      # how hubs reach HA, HomeKit Bridge
+  - .ai/okf/smart-home-lights.md      # room lights, areas, dashboard Dom, Assist exposure
+  - .ai/okf/smart-home-appliances.md  # washer, dryer, dishwasher, oven automations
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read:
+    - smoke             # python3 scripts/smoke/smoke.py homeassistant
+  host:
+    - ha-admin          # scripts/agent/ha-admin, gate 192.168.51.25:8206 (CT 103 only, allow-list, logged)
+    - ssh pve-op snapshot 100 <name>
+write_paths: [scripts/smart-home/**, docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/smart-home-inwentarz.md, .ai/okf/smart-home.md, .ai/okf/smart-home-matter.md, .ai/okf/smart-home-lights.md, .ai/okf/smart-home-appliances.md, .ai/okf/smart-home-inventory.md, .ai/modules/homeassistant/**]
+never:
+  - toggle real devices or relays to test without the owner's warning
+  - use, read or store the HA admin token
+  - delete Aqara or Apple Home scenes or re-pair Aqara devices off the M3
+  - write Matter pairing codes, Thread datasets or the HomeKit setup code
