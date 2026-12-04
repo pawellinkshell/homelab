@@ -1,0 +1,27 @@
+# Events of module poczta (HOM-867 T6.3a). Names only (Invariant 1, D3): who sends or reads
+# each event outside this module is in the parent domain's wiring.yaml
+# (.ai/domains/papers-and-money/wiring.yaml). Copied from .ai/cezar/services/poczta/events.yaml
+# (stays until T7) without the other side. Readers inside this module (odsiew and dovecot read
+# the Maildir, webmail reads the report) are not wiring; they are named in the carrier.
+# Carriers checked against deploy/poczta/docker-compose.yml. `status: proposed` = no code writes
+# a carrier yet.
+service: poczta
+emits:
+  - name: mail.message.fetched
+    carrier: Maildir /mnt/crucial/poczta/<account>/ (poczta runs mbsync every 300 s, read-only channels); read inside the module by odsiew and dovecot (ro mounts)
+  - name: mail.message.labelled
+    carrier: table maile (column etykieta) in /opt/poczta/stan/odsiew.db, report stan/raport/pelny.json (ro mount /raport in webmail, plugin raport_poczty)
+  - name: mail.attachment.saved
+    carrier: folder /mnt/crucial/dokumenty/consume/poczta/{paragon,rachunki,zalaczniki} (odsiew rw mount /dokumenty; .part, then rename)
+  - name: mail.document.queued
+    carrier: file /opt/poczta/stan/dokumenty/dokumenty.json (file, source, date, amount, kind, due; no mail text)
+  - name: mail.report.sent
+    carrier: Home Assistant webhook from sekrety/odsiew/ha.webhook (daily after ODSIEW_RAPORT_GODZINA; weekly summary on ODSIEW_PROBKA_DZIEN)
+  - name: mail.deal.spotted
+    status: proposed
+    carrier: none of its own; today only label okazja inside mail.message.labelled
+consumes:
+  - name: paperless.deadline.updated
+    carrier: file /opt/paperless/stan/terminy.json (ro mount /terminy-stan in odsiew, daily report)
+  - name: finance.transaction.matched
+    carrier: file /opt/firefly/stan/dokumenty.json (ro mount /finanse-stan in odsiew, report footer and full page)
