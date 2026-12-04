@@ -427,42 +427,26 @@ class Reporting(unittest.TestCase):
                          ("merge-guard", HEAD, "in_progress"))
         self.assertNotIn("conclusion", check_body)
 
-    def test_prs_sharing_a_head_get_the_blocking_status(self):
-        """HOM-865 (review B3 of bf93d1c): a commit status belongs to the SHA, not the PR. Two open
-        PRs on one head: when one waits for the owner (rounds used up), the other never writes
-        `success` over it, in either order."""
-        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
+    def test_prs_sharing_a_head_are_held_at_the_entry(self):
+        """HOM-865 (review B3/B5 of bf93d1c, 63076d3, 419a88a): a commit status belongs to the SHA,
+        so every open PR whose head another open PR shares (Renovate, a draft, a PR not read this
+        tick too) is held at the entry: `pending`, no merge, no automerge; `guard:override` does
+        not pass it. Alone again, the PR goes on as before."""
         ready = [result(CI), result(RC), result(CLAUDE)]
-        for order in (0, 1):
+        for f in (facts(intake(), *ready, pr=1, shared_with=(2,)),
+                  facts(intake(), *ready, pr=1, shared_with=(2,), labels=("guard:override",)),
+                  facts(renovate=True, pr=3, shared_with=(1,)),
+                  facts(draft=True, pr=4, shared_with=(1,))):
+            d = go(f)
+            self.assertEqual((d.action, d.gates[-1:]), (Action.HOLD_GATE, ("wspolny-commit",)), f)
             run = Recorder()
-            r = self.reporter(run=run, kind="status")
-            free = item(facts(intake(), *ready, pr=1))
-            held = item(facts(intake(), *ready, *spent, pr=2))
-            self.assertEqual((free[1].action, held[1].exhausted), (Action.MERGE, True))
-            r.tick([free, held] if order == 0 else [held, free], [1, 2])
-            states = [b["state"] for m, p, b in run.calls if p.startswith("statuses/")]
-            self.assertTrue(states, order)
-            self.assertNotIn("success", states, order)
+            self.reporter(run=run, kind="status").tick([(f, d, row_of(f, d))], [f.pr])
+            self.assertEqual([b["state"] for m, p, b in run.calls if p.startswith("statuses/")],
+                             ["pending"], f)
             if os.path.exists(self.path):
                 os.remove(self.path)
-
-    def test_a_renovate_pr_on_a_shared_head_never_writes_success_over_an_ask(self):
-        """HOM-865 (review B3 of 63076d3): Renovate too gets the shared head's blocking outcome."""
-        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
-        held = item(facts(intake(), result(CI), result(RC), result(CLAUDE), *spent, pr=2))
-        reno = item(facts(renovate=True, pr=3))
-        for items in ([reno, held], [held, reno]):
-            run = Recorder()
-            self.reporter(run=run, kind="status").tick(items, [2, 3])
-            states = [b["state"] for m, p, b in run.calls if p.startswith("statuses/")]
-            self.assertTrue(states)
-            self.assertNotIn("success", states)
-            if os.path.exists(self.path):
-                os.remove(self.path)
-        alone = Recorder()
-        self.reporter(run=alone, kind="status").tick([reno], [3])
-        self.assertEqual([b["state"] for m, p, b in alone.calls if p.startswith("statuses/")],
-                         ["success"])
+        self.assertEqual(go(facts(intake(), *ready, pr=1)).action, Action.MERGE)
+        self.assertEqual(go(facts(renovate=True, pr=3)).action, Action.SKIP)
 
     def test_an_unchanged_state_makes_no_call_even_after_a_restart(self):
         self.reporter().tick([item()], [1])
@@ -736,6 +720,28 @@ class Loop(unittest.TestCase):
             self.assertEqual(self.once({"MERGE_GUARD_GITHUB_REPORT": value})[1].kinds()[:1],
                              [("POST", "statuses")], value)
             os.remove(os.path.join(self.dir, "state", "report.json"))
+
+    def test_a_head_shared_with_an_unread_or_renovate_pr_is_held(self):
+        """HOM-865 (review B5 of 419a88a): the sharing comes from the PR list, so a PR whose own
+        reads fail this tick still holds the others on its head; Renovate is held too."""
+        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data["pulls"].append({"number": 9, "sha": HEAD, "draft": False, "user": "x",
+                              "labels": [], "body": "", "title": "t"})
+        data["pulls"].append({"number": 4, "sha": HEAD, "draft": False, "user": "renovate[bot]"})
+        writes = Recorder()
+
+        def runner(argv, **kw):
+            return writes(argv, **kw) if "--input" in argv else FakeGh(
+                data, broken=("pulls/9/files",))(argv, **kw)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.main(["--once"], rounds_file=os.path.join(self.dir, "no-rounds"), env=self.env,
+                     run=runner, eval_reader=None)
+        states = [b["state"] for m, p, b in writes.calls if p.startswith("statuses/")]
+        self.assertEqual(states, ["pending", "pending"])  # PR 1 and Renovate 4; 9 is unread
+        with open(os.path.join(self.dir, "state", "state.json"), encoding="utf-8") as f:
+            rows = {r["pr"]: r for r in json.load(f)["prs"]}
+        self.assertEqual(rows[1]["gates"], ["wspolny-commit"])
 
     def renovate_once(self, text):
         """One tick of a Renovate PR; `text` goes into the test's own env file."""
