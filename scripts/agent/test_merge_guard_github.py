@@ -665,8 +665,7 @@ class Loop(unittest.TestCase):
                     "MERGE_GUARD_LOG": self.log, "MERGE_GUARD_ETAP2_DIR": self.dir,
                     "MERGE_GUARD_USAGE": os.path.join(self.dir, "usage.json"),
                     # the fuse: the decisions are reported, nothing is executed (no process)
-                    "SHADOW_MODE": "all", "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "none.env"),
-                    "MERGE_GUARD_ROUNDS_FILE": os.path.join(self.dir, "no-rounds")}
+                    "SHADOW_MODE": "all", "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "none.env")}
 
     def once(self, extra=None, labels=("hold",), body=""):
         data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
@@ -678,7 +677,7 @@ class Loop(unittest.TestCase):
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = cli.main(["--once"], env={**self.env, **(extra or {})}, run=runner,
+            code = cli.main(["--once"], rounds_file=os.path.join(self.dir, "no-rounds"), env={**self.env, **(extra or {})}, run=runner,
                             eval_reader=None)
         return code, writes
 
@@ -712,7 +711,7 @@ class Loop(unittest.TestCase):
             return writes(argv, **kw) if "--input" in argv else FakeGh(data)(argv, **kw)
 
         with contextlib.redirect_stdout(io.StringIO()):
-            code = cli.main(["--once"], env=self.env, run=runner, eval_reader=None)
+            code = cli.main(["--once"], rounds_file=os.path.join(self.dir, "no-rounds"), env=self.env, run=runner, eval_reader=None)
         return code, writes
 
     def test_renovate_gets_success_also_under_the_fuse(self):

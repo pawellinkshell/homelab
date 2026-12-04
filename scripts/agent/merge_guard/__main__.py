@@ -138,7 +138,8 @@ def fingerprint(root=sources.ROOT):
     return tuple(sorted((p, os.path.getmtime(p)) for p in paths if os.path.exists(p)))
 
 
-def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=REAL):
+def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=REAL,
+         rounds_file=sources.ROUNDS_FILE):
     env = os.environ if env is None else env
     ap = argparse.ArgumentParser(prog="merge_guard", description=__doc__.splitlines()[0])
     ap.add_argument("--once", action="store_true", help="one tick, then exit")
@@ -167,7 +168,7 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=
         or os.path.join(home, ".local/state/homelab/etap2"),
         env.get("MERGE_GUARD_USAGE") or "/var/lib/claude-usage/usage.json",
         eval_reader=eval_reader,
-        rounds_file=env.get("MERGE_GUARD_ROUNDS_FILE") or sources.ROUNDS_FILE)  # HOM-865
+        rounds_file=rounds_file)  # HOM-865: the fixed path; only tests pass another
     reporter = github_reporter.Reporter(
         github_reporter.Writer(gh, run=run, cwd=sources.ROOT), github_reporter.report_path(log),
         plan=lambda: account.active_plan(env, tryb.env_file_path(env)),

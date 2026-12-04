@@ -96,7 +96,7 @@ MAX_API_RETRIES = 12        # ticks (about 1 h): then the normal `nieznane` path
 
 def is_round_key(key):
     """HOM-865: a key that counts fix rounds: a return, a burned head, the owner ask of a budget."""
-    return key.endswith((":return", engine.BURNED)) or ":rounds:" in key
+    return key.endswith(engine.ROUND_SUFFIXES) or ":rounds:" in key
 
 
 class ExecViolation(Exception):
@@ -258,8 +258,8 @@ class Executor:
         stage = decision.stages[0] if decision.stages else None
         records = []
         for key in decision.keys:
-            if key and key.endswith(":return"):
-                key = key[:-len(":return")] + engine.BURNED
+            if key and key.endswith((":return", engine.GRANTED_RETURN)):
+                key = key.rsplit(":", 1)[0] + engine.BURNED
             if key and is_round_key(key) and key not in self.state["keys"]:
                 self._mark(key, facts, stage, decision.action, "shadow",
                            "fuse: the round is recorded, nothing runs")

@@ -87,8 +87,7 @@ class Sandbox(unittest.TestCase):
                     "MERGE_GUARD_USAGE": self.usage, "SHADOW_MODE": "all",
                     # never the host's /etc/default/merge-guard (HOM-823); the fuse comes from the
                     # process environment here: nothing is executed, only read and reported
-                    "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "no-env-file"),
-                    "MERGE_GUARD_ROUNDS_FILE": os.path.join(self.dir, "no-rounds")}
+                    "MERGE_GUARD_UI_ENV_FILE": os.path.join(self.dir, "no-env-file")}
 
     def write(self, name, content):
         path = os.path.join(self.dir, name)
@@ -116,7 +115,7 @@ class Sandbox(unittest.TestCase):
         with mock.patch("subprocess.Popen", forbidden), mock.patch("os.system", forbidden), \
                 mock.patch("urllib.request.urlopen", forbidden), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(["--once"], env=self.env if env is None else env, run=gh,
+            code = cli.main(["--once"], rounds_file=os.path.join(self.dir, "no-rounds"), env=self.env if env is None else env, run=gh,
                             eval_reader=read_eval)
         return code, out.getvalue() + err.getvalue()
 

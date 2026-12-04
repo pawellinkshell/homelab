@@ -20,6 +20,8 @@ from .model import (CLASSES, MERGED, REVIEWS, Action, Decision, Facts, Hold, Res
 MAX_ROUNDS = 2                # owner D3 2026-12-03 (HOM-854/HOM-860): after the 2nd FAIL ask the owner
 LIMIT_WINDOW = 5 * 3600       # s: a limit with no known reset time ends at the latest after this
 BURNED = ":burned"          # HOM-865: the round key of an escalated failing head (failed_shas)
+GRANTED_RETURN = ":return-extra"  # HOM-865: a return past MAX_ROUNDS, under an owner grant
+ROUND_SUFFIXES = (":return", GRANTED_RETURN, BURNED)  # the keys that burned a round of a head
 FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage reading ends at once
 
 # The stages that spend the tokens of the active Claude subscription: they share one pause.
@@ -143,10 +145,10 @@ def failed_shas(facts):
     # leaves no review marker behind). The head itself counts by its results only: a red CI run a
     # newer full run superseded gives its round back (HOM-829). `:burned` is the key the escalation
     # of a failing head writes instead of the return key (review B4 of ae6c8bf: a reverted engine
-    # must still return that head).
+    # must still return that head); `:return-extra` the return under an owner grant.
     prefix = "mg:%d:" % facts.pr
     returned = {k[len(prefix):].rsplit(":", 1)[0] for k in facts.done
-                if k.startswith(prefix) and k.endswith((":return", BURNED))}
+                if k.startswith(prefix) and k.endswith(ROUND_SUFFIXES)}
     return burned | (returned - {facts.sha})
 
 
@@ -265,7 +267,10 @@ def limit_holds(all_facts, signal, now):
 def _key(facts, stage, action):
     """The idempotency key of a one-time action; START and RETRY count the attempts."""
     if action == Action.RETURN_FOR_FIX:  # one return per SHA, whatever stage failed
-        return "mg:%d:%s:return" % (facts.pr, facts.sha)
+        # past MAX_ROUNDS (an owner grant) its own key: a reverted engine, which knows no grants,
+        # does not read it as done and escalates that head (review B4 of 863f1ef)
+        granted = len(failed_shas(facts)) > MAX_ROUNDS
+        return "mg:%d:%s%s" % (facts.pr, facts.sha, GRANTED_RETURN if granted else ":return")
     key = "mg:%d:%s:%s:%s" % (facts.pr, facts.sha, stage.value, action.value.lower())
     if action in (Action.START, Action.RETRY, Action.MERGE, Action.DEPLOY):
         key += ":%d" % len(_history(facts, facts.sha, stage))

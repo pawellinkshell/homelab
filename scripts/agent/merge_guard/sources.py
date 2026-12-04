@@ -21,6 +21,7 @@ import importlib.util
 import json
 import os
 import re
+import stat
 import subprocess
 
 from dataclasses import replace
@@ -71,9 +72,11 @@ def extra_rounds(path, pr, owner=0):
     if not path:
         return 0
     try:
-        with open(path, encoding="utf-8") as f:
+        # never blocks (a FIFO at the path): opened without waiting, read only as a regular file
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+        with open(fd, encoding="utf-8") as f:
             st = os.fstat(f.fileno())
-            if st.st_uid != owner or st.st_mode & 0o022:
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != owner or st.st_mode & 0o022:
                 return 0
             found = [int(m.group(2)) for m in map(ROUNDS_LINE.fullmatch, (x.strip() for x in f))
                      if m and int(m.group(1)) == pr]
