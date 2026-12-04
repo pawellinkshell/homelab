@@ -29,10 +29,11 @@ Usage:
      update --unlink HOM-x removes every relation to that issue) --link URL or URL|title (repeatable))
     scripts/agent/linear comments HOM-174 [--last N]
     scripts/agent/linear label-create NAME [--parent GROUP] [--color #rrggbb]
-    scripts/agent/linear archiwizuj-zakonczone [--apply]
+    scripts/agent/linear archiwizuj-zakonczone [--apply] [--min-wiek-h 24]
                                 # archive Done issues without the label czeka-na-właściciela, open
                                 # children or a newer "Dla właściciela" comment; dry run
-                                # without --apply (HOM-984)
+                                # without --apply; completed less than --min-wiek-h hours ago
+                                # stays, a session may still owe its final report (HOM-984)
     scripts/agent/linear gql 'query { viewer { name } }' [--vars JSON]
 
 --state takes a state name (Todo, In Progress, Done, ...) or, in `list`, a state type
@@ -44,6 +45,7 @@ Exit codes: 0 ok, 2 bad usage or unknown name, 3 API or network error, 4 no key 
 6 --raport report rejected.
 """
 import argparse
+import datetime
 import json
 import os
 import re
@@ -491,7 +493,11 @@ def _done_issues():
         after = page["pageInfo"]["endCursor"]
 
 
-def _keep_reasons(issue):
+def _now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _keep_reasons(issue, min_age_h):
     """Why a Done issue stays; empty = nothing is expected from the owner, archive it.
     A list that was not read to the end keeps the issue."""
     reasons = []
@@ -509,6 +515,11 @@ def _keep_reasons(issue):
         reasons.append("children not fully read")
     if comments["pageInfo"]["hasNextPage"]:
         reasons.append("comments not fully read")
+    # Linear takes no comment on an archived issue; an unknown age keeps it too
+    done = issue["completedAt"]
+    if not done or (_now() - datetime.datetime.fromisoformat(done.replace("Z", "+00:00"))
+                    < datetime.timedelta(hours=min_age_h)):
+        reasons.append(f"karencja (completed < {min_age_h} h ago)")
     return reasons
 
 
@@ -539,9 +550,11 @@ def cmd_archive_done(a):
     """Counts and the kept issues with their reasons; --apply archives the rest, else nothing
     is written. Done issues that still carry the owner label are listed apart: the owner has to
     see them."""
+    if a.min_wiek_h < 0:
+        raise Fail(2, "--min-wiek-h: 0 or more")
     archive, labelled, other = [], [], []
     for issue in _done_issues():
-        reasons = _keep_reasons(issue)
+        reasons = _keep_reasons(issue, a.min_wiek_h)
         if not reasons:
             archive.append(issue)
         elif reasons[0] == f"label {_OWNER_LABEL}":
@@ -636,6 +649,7 @@ def parser():
 
     s = sub.add_parser("archiwizuj-zakonczone", help="archive Done issues that expect nothing from the owner")
     s.add_argument("--apply", action="store_true", help="archive; without it only the report")
+    s.add_argument("--min-wiek-h", type=int, default=24, help="keep issues completed less than N hours ago")
     s.set_defaults(fn=cmd_archive_done)
 
     s = sub.add_parser("gql")
