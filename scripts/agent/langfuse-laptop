@@ -25,7 +25,7 @@ from pathlib import Path
 
 HOME = Path.home()
 REPO = "https://github.com/pawellinkshell/homelab.git"
-DIR = Path(os.environ.get("LANGFUSE_LAPTOP_DIR", HOME / ".local/share/homelab/langfuse-ro"))
+DIR = HOME / ".local/share/homelab/langfuse-ro"   # fixed: installer and schedule use the same checkout
 STATE_DIR = HOME / ".local/state/homelab"
 LOG = STATE_DIR / "langfuse-laptop.log"
 LOG_MAX = 1 << 20
@@ -72,7 +72,10 @@ def uruchom(source):
         # main dropped this script (a revert): this tick still runs from memory, so it takes
         # its own schedule down instead of leaving a task that calls a missing file
         rc = usun(source)
-        log(f"{stamp} langfuse-laptop gone from main, schedule removed (rc={rc})")
+        if rc:
+            log(f"{stamp} langfuse-laptop gone from main, schedule removal failed (rc={rc})")
+            return rc
+        log(f"{stamp} langfuse-laptop gone from main, schedule removed")
         return 0
     if not (DIR / "scripts/agent/langfuse-import").exists():
         log(f"{stamp} no {DIR}, nothing to run")
