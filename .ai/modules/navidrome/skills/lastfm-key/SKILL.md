@@ -1,0 +1,22 @@
+---
+name: lastfm-key
+description: Sets or replaces the Last.fm API key and shared secret of Navidrome in /opt/navidrome/.env; run when Navidrome says the Last.fm API key is not configured, scrobbling cannot be enabled, artist biographies are missing, or the key must be rotated.
+---
+
+# Procedure: Last.fm key
+
+Unit of work: `ND_LASTFM_APIKEY` and `ND_LASTFM_SECRET` in `/opt/navidrome/.env`. Module card: [card.md](@/card.md); secrets: [standard](okf:platform/standards/secrets).
+
+## When
+- „Klucz-API Last.fm jest nieskonfigurowany”, or a new key (vault entry `Token Last.fm — Navidrome`). [`deploy/navidrome/README.md`; `docs/sekrety.md`]
+
+## Steps
+1. Owner steps (an account and secrets): park them as a „Dla właściciela” ask. API account: https://www.last.fm/api/account/create. [README „Last.fm (HOM-119)”]
+2. Owner, on `pve` as root: `pct enter 101`, then
+   `cd /opt/navidrome && touch .env && read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && sed -i '/^ND_LASTFM_/d' .env && printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> .env && unset K S && chmod 600 .env && chown claude:claude .env`
+   Only the two Last.fm lines are replaced; `TS_AUTHKEY` stays. [README; `deploy/navidrome/.env.example`]
+3. In CT 101: `cd /opt/navidrome && docker compose up -d navidrome` (CLAUDE.md „Host access”). [README]
+4. Owner: in Navidrome user menu → Personalizacja → „Scrobbluj do Last.fm”, then „Yes, allow access” on Last.fm. [README]
+
+## Check
+- The Last.fm switch in Navidrome can be enabled; `python3 scripts/smoke/smoke.py navidrome`.
