@@ -107,6 +107,7 @@ API_RETRY_WINDOW = 3600
 # HOM-861 (owner D4): after its own merge merge-guard fast-forwards the worktree it runs from
 MAIN_RO = os.path.join(".claude", "worktrees", "main-ro")
 GIT_TIMEOUT = 60
+ADVANCE_TRIES = 10          # ticks: a pending main-ro move (busy lock, git error) is tried again
 GIT_STEPS = (["fetch", "-q", "origin", "main"], ["merge-base", "--is-ancestor", "HEAD", "origin/main"],
              ["checkout", "-q", "--detach", "origin/main"])
 
@@ -283,6 +284,7 @@ class Executor:
                  clock=time.time, out=print, github=None, notes=None, renowacja=None, advance=None):
         self.path, self.gh, self.run, self.spawn = path, gh, run, spawn
         self.advance = advance  # HOM-861: called after each merge (main-ro fast-forward), or None
+        self._advance_left = 0  # HOM-861: ticks left to retry a pending main-ro move
         self.eval_start = eval_start
         self.clock, self.out = clock, out
         # K5: GitHub GETs (sources.GitHub), the reporter (checklist comment) and renowacja's dirs
@@ -595,16 +597,23 @@ class Executor:
         self._save()
         return records
 
-    def _advance(self):
-        """HOM-861 (D4): main-ro to origin/main after a merge; a failure never stops the tick."""
+    def _advance(self, retry=False):
+        """HOM-861 (D4): main-ro to origin/main after a merge; a failure never stops the tick.
+        A busy lock (the timer may have fetched before the merge) or a failed git step leaves the
+        move pending: `follow` tries again on each of the next ADVANCE_TRIES ticks (review B
+        0b2b9d8f), until `moved` or `not_ff`."""
         if self.advance is None:
             return
+        self._advance_left = self._advance_left - 1 if retry else ADVANCE_TRIES
         try:
-            self.advance()
+            got = self.advance()
         except ExecViolation:
             raise
         except Exception as e:  # noqa: BLE001 - the timer moves main-ro anyway
             self.out("merge-guard: main-ro: %s" % str(e)[:200])
+            got = "failed"
+        if got in ("moved", "not_ff") or self._advance_left <= 0:
+            self._advance_left = 0
 
     def merge_now(self, facts, decision):
         """HOM-861 A2: the merge in the tick of the MERGE decision, called by the tick once the
@@ -687,6 +696,8 @@ class Executor:
         `starting`, read renowacja's results of the open deploys, update the checklist. Returns
         the log records."""
         now = self.clock() if now is None else now
+        if self._advance_left > 0:  # HOM-861: a main-ro move left pending by a busy lock
+            self._advance(retry=True)
         records = []
         if not self.state["wdrozenia"] and not any(
                 r.get("action") == MERGE_ACTION and r.get("outcome") == "starting"

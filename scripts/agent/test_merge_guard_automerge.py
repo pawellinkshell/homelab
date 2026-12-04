@@ -942,6 +942,54 @@ class MainRoAfterMerge(K5Harness):
         self.assertEqual(self.git, ["advance"])
 
 
+class MainRoPending(K5Harness):
+    """Review B 0b2b9d8f: a busy lock (the timer may have fetched before the merge) leaves the move
+    pending; the next ticks try again until it moved, at most ADVANCE_TRIES."""
+
+    def restart(self):
+        super().restart()
+        self.answers = getattr(self, "answers", None) or []
+        self.asked = getattr(self, "asked", None) or []
+
+        def advance():
+            got = self.answers.pop(0) if self.answers else "moved"
+            self.asked.append(got)
+            return got
+        self.executor.advance = advance
+
+    def merge(self, number):
+        pr = self.ready(number, "A")
+        src = base.FakeSource([pr])
+        self.github.files[number] = ["docs/a.md"]
+        self.tick(src)
+        self.merged_out(src, number)
+        return src
+
+    def test_hom861_busy_lock_is_tried_again_next_tick(self):
+        self.answers = ["busy"]
+        src = self.merge(73)
+        self.assertEqual(self.asked, ["busy"])
+        self.tick(src, advance=60)
+        self.assertEqual(self.asked, ["busy", "moved"])
+        for _ in range(3):
+            self.tick(src, advance=60)
+        self.assertEqual(self.asked, ["busy", "moved"])  # moved: nothing pending
+
+    def test_hom861_pending_move_is_bounded(self):
+        self.answers = ["failed"] * 50
+        src = self.merge(74)
+        for _ in range(ex.ADVANCE_TRIES + 5):
+            self.tick(src, advance=60)
+        self.assertEqual(len(self.asked), 1 + ex.ADVANCE_TRIES)
+
+    def test_hom861_not_ff_is_not_tried_again(self):
+        self.answers = ["not_ff"]
+        src = self.merge(75)
+        for _ in range(3):
+            self.tick(src, advance=60)
+        self.assertEqual(self.asked, ["not_ff"])
+
+
 class ApiWindow(base.Sandbox):
     """HOM-861: with a 60 s tick the passing API errors still have about an hour, not 12 ticks."""
 
