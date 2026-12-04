@@ -21,7 +21,8 @@ Errors:
   module (okf:modules/<B>, .ai/modules/<B>/, .ai/cezar/services/<B>/, a relative link there), a
   module agent/events.yaml with consumers/producer, a module card without parent, a parent
   without .ai/domains/<d>/card.md, a domain card without .ai/cezar/domains/<d>.yaml, a domain
-  wiring.yaml naming a module that is not its child,
+  wiring.yaml naming a module that is not its child; root cards .ai/{infra,platform}/card.md (id
+  infra, platform; HOM-904), a card.md directly in .ai/domains/ or .ai/modules/,
 - the bundle root .ai/index.md without okf_version "0.3", an index.md below it with
   frontmatter, a log.md with frontmatter or a date heading other than YYYY-MM-DD,
 - a card missing from index.md, or an index link to a missing card,
@@ -165,12 +166,14 @@ def card_file(cid):
 
 def tier_id(cid):
     """True for a card of a modular monolith root (id <root>/<path>, as in okf:<root>/<path>)."""
-    return cid.split("/", 1)[0] in ref_mod.ROOTS and "/" in cid
+    return cid in ref_mod.TIER0 or (cid.split("/", 1)[0] in ref_mod.ROOTS and "/" in cid)
 
 
 def card_id(path):
     """Card id of a repo path, or None when the path is not a card."""
     parts = path.split("/")
+    if len(parts) == 3 and parts[0] == BUNDLE and parts[1] in ref_mod.TIER0 and parts[2] == "card.md":
+        return parts[1]  # root card .ai/infra/card.md, .ai/platform/card.md (HOM-904)
     if (len(parts) >= 4 and parts[0] == BUNDLE and parts[1] in ref_mod.ROOTS and parts[-1] == "card.md"
             and (parts[1] in ("infra", "platform") or len(parts) == 4)):
         return "/".join(parts[1:-1])  # infra/**, platform/**, domains/<d>, modules/<m> (HOM-871)
@@ -215,7 +218,9 @@ def load_cards(root=ROOT):
             cards[SERVICE_PREFIX + s] = _read_card(path)
     for rel in tier_files(root):
         cid = card_id(rel)
-        if cid:
+        if cid in cards:  # .ai/okf/infra.md vs .ai/infra/card.md (HOM-904)
+            cards[cid] = (None, 0, f"card id {cid} is also {CARDS_DIR}/{cid}.md: rename one of them")
+        elif cid:
             cards[cid] = _read_card(os.path.join(root, rel))
     return cards
 
@@ -626,6 +631,10 @@ def validate_tiers(root=ROOT):
     keeps its .ai/cezar/domains/<d>.yaml until T7."""
     errors, parents = [], {}
     domains = {p.split("/")[2] for p in tier_files(root, "domains") if card_id(p)}
+    for t in ("domains", "modules"):  # only tier 0 has a root card (HOM-904)
+        if os.path.isfile(os.path.join(root, BUNDLE, t, "card.md")):
+            errors.append(f"{BUNDLE}/{t}/card.md: only tier 0 (infra, platform) has a root card; "
+                          f"use {BUNDLE}/{t}/<name>/card.md")
     for p in tier_files(root):
         cid = card_id(p)
         if not cid:

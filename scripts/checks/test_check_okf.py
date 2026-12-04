@@ -579,6 +579,37 @@ class Tiers(ServiceFolders):
         self.assertEqual(len(errs), 1, errs)
         self.assertIn("module c", errs[0])
 
+    def test_root_cards_of_tier_0(self):
+        # HOM-904 A1: .ai/infra/card.md and .ai/platform/card.md are cards infra and platform
+        root = self.make(self.files(**{".ai/infra/card.md": CARD, ".ai/platform/card.md": CARD}))
+        self.assertEqual((c.card_id(".ai/infra/card.md"), c.card_id(".ai/platform/card.md")), ("infra", "platform"))
+        self.assertEqual(c.card_file("infra"), ".ai/infra/card.md")
+        cs = c.load_cards(root)
+        self.assertIn("infra", cs)
+        self.assertIn("platform", cs)
+        self.assertEqual(c.validate(cs, [], ["deploy/foo/a.py", "docs/foo.md"], root), [])
+        self.assertEqual(c.validate_tiers(root), [])
+        # an .ai/okf card with the same id is an error, not a silent overwrite
+        root = self.make(self.files(**{".ai/infra/card.md": CARD, ".ai/okf/infra.md": CARD}))
+        self.assertIn("infra", c.load_cards(root)["infra"][2])
+
+    def test_bare_okf_root_id_links_root_card(self):
+        # HOM-904 A2: okf:infra and okf:platform resolve to the root cards
+        body = MODULE + "[i](okf:infra) [p](okf:platform)\n"
+        root = self.make(self.files(**{".ai/infra/card.md": CARD, ".ai/platform/card.md": CARD,
+                                       ".ai/modules/a/card.md": body}))
+        self.assertEqual(c.validate_bundle([], root), [".ai/index.md (bundle root) is missing"])
+        inbound = c.inbound_links(c.load_cards(root), root)
+        self.assertEqual((inbound["infra"], inbound["platform"]), ({"modules/a"}, {"modules/a"}))
+
+    def test_root_card_only_in_tier_0(self):
+        # HOM-904 A3: card.md directly in .ai/domains/ or .ai/modules/ is an error
+        root = self.make(self.files(**{".ai/domains/card.md": CARD, ".ai/modules/card.md": CARD}))
+        errs = c.validate_tiers(root)
+        self.assertEqual(len(errs), 2, errs)
+        self.assertTrue(any(e.startswith(".ai/domains/card.md:") for e in errs), errs)
+        self.assertTrue(any(e.startswith(".ai/modules/card.md:") for e in errs), errs)
+
     def test_drift_expands_anchor(self):
         # handover from HOM-892: an @/ code_ref matches the changed file
         card = MODULE.replace("code_refs: [deploy/foo/**, docs/foo.md]", 'code_refs: ["@/agent/**"]')
