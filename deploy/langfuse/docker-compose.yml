@@ -29,7 +29,7 @@ x-langfuse-env: &langfuse-env
 
 services:
   langfuse-worker:
-    image: langfuse/langfuse-worker:4.84.0@sha256:34c122feaa110afc8b1174d8c9933ec707d670b67e0e58334aaff43d5ce012f6
+    image: langfuse/langfuse-worker:4.91.0@sha256:3927458cda8f27d4271510cc33c911b59c93a78774203902df79d6492d483ab3
     container_name: langfuse-worker
     restart: unless-stopped
     mem_limit: 768m
@@ -45,7 +45,7 @@ services:
     security_opt: [no-new-privileges:true]
 
   langfuse-web:
-    image: langfuse/langfuse:4.84.0@sha256:98dda704ccb87c5704a29eeac4a9de313fcfe9f3d1f01e1df9b8adba31f92d3b
+    image: langfuse/langfuse:4.91.0@sha256:89e3523e9b361b7136cbbfbcaa4b55e07c36c8dfafedb6b573a79d6dcb9f8700
     container_name: langfuse-web
     restart: unless-stopped
     mem_limit: 1g  # HOM-519: przy 768m sterta Node kończyła się już przy starcie (pętla restartów)
@@ -59,7 +59,7 @@ services:
     security_opt: [no-new-privileges:true]
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.3.70.5@sha256:f467bd4517a270c55c616ae9ad95eb53dd8f363ec9e0134b7cef0057a4243dae
+    image: clickhouse/clickhouse-server:26.11.7.10@sha256:307d2af270723594bc712088f1dc752c57701966d3d161e3ef64816db9b7ea3e
     container_name: langfuse-clickhouse
     restart: unless-stopped
     user: "101:101"
@@ -79,7 +79,7 @@ services:
       start_period: 5s
 
   minio:
-    image: cgr.dev/chainguard/minio:latest@sha256:bd92a45b821c0d85772c607ed7b49693efe78b3ffffae301b5d1b0981660de22
+    image: cgr.dev/chainguard/minio:latest@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
     container_name: langfuse-minio
     restart: unless-stopped
     mem_limit: 256m

@@ -1,0 +1,32 @@
+#!/bin/sh
+# HOM-848: /tmp in CT 104 is a tmpfs with a fixed number of inodes. Tests (and tools) that left
+# their temp dirs behind filled all of them on 2026-12-03, and every later test failed with
+# "No space left on device" although the space was mostly free.
+#
+# Every run (homelab-tmp-clean.timer, hourly, as the user `dev`):
+#  - removes the user's temp dirs older than a day: Python `tempfile` (tmpXXXXXXXX) and
+#    `mktemp -d` (tmp.XXXXXXXXXX), directly in /tmp only;
+#  - then checks the inode use of /tmp: above HOMELAB_TMP_LIMIT percent (80) it exits 1, so the
+#    unit fails and smoke reports it (stack `cezar`).
+# HOMELAB_TMP_ROOT (default /tmp) and HOMELAB_TMP_AGE_MIN (1440) exist for the tests.
+set -u
+ROOT=${HOMELAB_TMP_ROOT:-/tmp}
+AGE=${HOMELAB_TMP_AGE_MIN:-1440}
+LIMIT=${HOMELAB_TMP_LIMIT:-80}
+
+removed=$(find "$ROOT" -mindepth 1 -maxdepth 1 -type d -user "$(id -un)" -mmin "+$AGE" \
+    -regextype posix-extended \
+    \( -regex "$ROOT/tmp[A-Za-z0-9_]{8}" -o -regex "$ROOT/tmp\.[A-Za-z0-9]{10}" \) \
+    -print -exec rm -rf {} + | wc -l)
+
+used=$(df --output=ipcent "$ROOT" | tail -n 1 | tr -dc '0-9')
+echo "homelab-tmp-clean: removed $removed temp dir(s) older than $AGE min; inodes of $ROOT: ${used:-?}%"
+if [ -z "$used" ]; then
+    echo "homelab-tmp-clean: inode use of $ROOT not read" >&2
+    exit 1
+fi
+if [ "$used" -gt "$LIMIT" ]; then
+    echo "homelab-tmp-clean: inodes of $ROOT at ${used}% (limit ${LIMIT}%): something else fills it" >&2
+    exit 1
+fi
+exit 0

@@ -37,7 +37,7 @@ Linear (`scripts/agent/linear` gql), `gh pr list --json files`, `sesje-stan --js
     macierz --log                           # ledger TASK_READY / TASK_BLOCKED for changed rows
     macierz --budzet [HOM-x ...]            # runs, cost and sessions per issue (HOM-392)
     macierz zapisz-stan                     # append the gathered issue state to the history
-    macierz replay --od DATA [--do DATA] [--wersja FILE] [--bazowa REF] [--json]
+    macierz replay --od DATA [--do DATA] [--wersja FILE] [--bazowa REF] [--json] [--zapisz [FILE]]
 
 Replay (HOM-384), offline: no Linear, gh, model or host. Inputs are the ledger and the
 history of issue state (MACIERZ_HISTORIA, default ~/.local/state/homelab/macierz-stan.jsonl;
@@ -59,6 +59,12 @@ The new version (this file, or --wersja FILE) decides, and the replay lists the 
 Equal differences are listed once (first, last, n). Exit 0 also with differences
 (they are information for the PR review); 2 bad usage, 3 the history, ledger or REF could not be read.
 
+--zapisz [FILE] (HOM-873) also writes a short summary JSON for the Homepage tile (default
+MACIERZ_PODSUMOWANIE, /var/lib/claude-usage/macierz-replay.json; numeric `ts` for the /wiek/
+probe, the rest as text): range, version, starts and decisions that agree, differences (count and
+first issues), points without issue state, run time. Written atomically; a failed write = exit 3.
+The nightly timer ct103-zadanie@macierz-replay runs 14 days with it from origin/main.
+
 --log writes an event only when the row differs from the issue's last ledger event (a
 TASK_READY/TASK_BLOCKED with the same key), and never for `running` rows. The capacity rule is left out of
 that key: the window event already records it, and one exhausted window must not write a
@@ -69,6 +75,7 @@ import argparse
 import bisect
 import datetime as dt
 import fnmatch
+import functools
 import json
 import os
 import re
@@ -91,6 +98,7 @@ POJEMNOSC = os.environ.get("MACIERZ_POJEMNOSC", str(HERE / "pojemnosc"))
 GH = os.environ.get("MACIERZ_GH") or shutil.which("gh") or os.path.expanduser("~/.local/bin/gh")
 HISTORIA = os.environ.get("MACIERZ_HISTORIA",
                           os.path.expanduser("~/.local/state/homelab/macierz-stan.jsonl"))
+PODSUMOWANIE = os.environ.get("MACIERZ_PODSUMOWANIE", "/var/lib/claude-usage/macierz-replay.json")
 SESJA_H = 4                          # h a ledger-only session counts as live (no SESSION_STOPPED)
 POINT_TYPES = ("RUN_STARTED", "TASK_READY", "TASK_BLOCKED")
 WAIT_LABEL = "czeka-na-właściciela"
@@ -147,8 +155,10 @@ def _base(p):
     return re.split(r"[*?\[]", p, maxsplit=1)[0]
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def overlap(a, b):
-    """True when two repo paths/dirs/globs can name a common file (over-approximates)."""
+    """True when two repo paths/dirs/globs can name a common file (over-approximates).
+    Cached (HOM-863): replay asks the same pairs at every point."""
     a = a if _wild(a) else a.rstrip("/")
     b = b if _wild(b) else b.rstrip("/")
     wa, wb = _wild(a), _wild(b)
@@ -165,7 +175,13 @@ def overlap(a, b):
 
 def collisions(paths_a, paths_b):
     """Sorted pairs (a, b) that overlap."""
-    return sorted((x, y) for x in set(paths_a) for y in set(paths_b) if overlap(x, y))
+    return list(_collisions(frozenset(paths_a), frozenset(paths_b)))
+
+
+@functools.lru_cache(maxsize=1 << 14)
+def _collisions(a, b):
+    """collisions() of two path sets, cached (HOM-863): replay asks the same sets at every point."""
+    return tuple(sorted((x, y) for x in a for y in b if overlap(x, y)))
 
 
 # ---------- the decision (pure) ----------
@@ -200,6 +216,36 @@ def project(events, issue):
         elif e.get("type") == "PR_MERGED":
             p["merged"] = True
     return prs
+
+
+def index(events):
+    """One pass over the ledger for evaluate() (HOM-863): ({issue: [(n, event)]},
+    {str(pr): [(n, event)]} of the events without an issue that name a PR), n = ledger position."""
+    by_issue, by_pr = {}, {}
+    for n, e in enumerate(events):
+        i = e.get("issue")
+        if isinstance(i, str):
+            by_issue.setdefault(i, []).append((n, e))
+        elif i is None:
+            d = e.get("data")                # any JSON: budget() reads it only on its PRs' events
+            pr = d.get("pr") if isinstance(d, dict) else None
+            if pr is not None:
+                by_pr.setdefault(str(pr), []).append((n, e))
+    return by_issue, by_pr
+
+
+def own_events(idx, issue, prs=False):
+    """The events of one issue in ledger order; with prs also the issue-less events of its PRs.
+    project() and budget() on this slice equal them on the whole ledger: both skip the rest."""
+    by_issue, by_pr = idx
+    own = by_issue.get(issue, [])
+    if prs:
+        nums = {str((e.get("data") or {}).get("pr")) for _, e in own
+                if (e.get("data") or {}).get("pr") is not None}
+        extra = [x for p in nums for x in by_pr.get(p, ())]
+        if extra:
+            own = sorted(own + extra, key=lambda x: x[0])
+    return [e for _, e in own]
 
 
 def budget(events, issue):
@@ -348,6 +394,8 @@ def evaluate(inputs):
     issues = sorted(inputs.get("issues", []), key=lambda i: num(i["issue"]))
     prs = sorted(inputs.get("prs", []), key=lambda p: int(p["number"]))
     events = inputs.get("events", [])
+    idx = index(events)
+    owners = [(pr, pr_issues(pr)) for pr in prs]
     paths = {k: sorted(set(v)) for k, v in (inputs.get("paths") or {}).items()}
     live = live_sessions(inputs.get("sessions", []))
     poj = pojemnosc()
@@ -363,13 +411,13 @@ def evaluate(inputs):
         for dep in sorted(i.get("blocked_by") or [], key=lambda d: num(d["issue"])):
             if dep.get("state_type") in DONE_STATES:
                 continue
-            if any(p["merged"] for p in project(events, dep["issue"]).values()):
+            if any(p["merged"] for p in project(own_events(idx, dep["issue"]), dep["issue"]).values()):
                 continue
             why("blocked-by", f'{dep["issue"]} ({dep.get("state") or dep.get("state_type") or "?"})')
-        for pr, p in sorted(project(events, iid).items(), key=lambda kv: int(kv[0])):
+        for pr, p in sorted(project(own_events(idx, iid), iid).items(), key=lambda kv: int(kv[0])):
             if not p["merged"] and p["reviews"] >= REVIEW_LIMIT:
                 why("retry-limit", f'PR #{pr}: {p["reviews"]}/{REVIEW_LIMIT} recenzji')
-        for detail in over_budget(budget(events, iid)):
+        for detail in over_budget(budget(own_events(idx, iid, prs=True), iid)):
             why("budget", detail)
         if iid in live:
             why("running", "żywa sesja " + ", ".join(live[iid]))
@@ -379,12 +427,12 @@ def evaluate(inputs):
         own = paths.get(iid, [])
         if not own:
             notes.append("no-paths")
-        for pr in prs:
-            if iid in pr_issues(pr):
+        for pr, its in owners:
+            if iid in its:
                 continue
             hit = collisions(own, pr.get("files") or [])
             if hit:
-                who = ",".join(sorted(pr_issues(pr), key=num)) or "?"
+                who = ",".join(sorted(its, key=num)) or "?"
                 why("collision-pr", f'PR #{pr["number"]} ({who}): {hit[0][1]}')
         for other in sorted(live, key=num):
             if other == iid:
@@ -658,10 +706,11 @@ def inputs_at(t, timed, snap, issues=(), drop="", hours=SESJA_H):
     history line at or before t, or None; issues: rows that must exist (empty row when the
     history lacks them); drop: a session id that ends at t (the parent of a handoff).
     Returns (inputs, issues without state)."""
-    before = [(et, e) for et, e in timed if et < t]
+    first = lambda x: x[0]  # noqa: E731
+    before = timed[:bisect.bisect_left(timed, t, key=first)]   # HOM-863: sorted, so a slice
     since = snap["_t"] if snap else float("-inf")
     sessions = [dict(s) for s in (snap or {}).get("sessions") or []]
-    for s in ledger_sessions([(et, e) for et, e in before if et >= since], t, hours):
+    for s in ledger_sessions(before[bisect.bisect_left(before, since, key=first):], t, hours):
         if not any(_sid_match(str(x.get("id") or ""), s["id"]) for x in sessions):
             sessions.append(s)
     sessions = [s for s in sessions if not _sid_match(str(s.get("id") or ""), drop)]
@@ -739,7 +788,11 @@ def replay(events, history, new, base=None, since=float("-inf"), until=float("in
                 diff("decyzja", issue, t, key_text(then), key_text(now_k))
         if base:
             out["wersje_punkty"] += 1
-            brows = {r["issue"]: r for r in base.evaluate(json.loads(json.dumps(inp)))["rows"]}
+            # a copy of everything but the ledger events: evaluate() mutates no input (tested),
+            # and copying every event before t at every point was most of the --bazowa time
+            binp = dict(json.loads(json.dumps({k: v for k, v in inp.items() if k != "events"})),
+                        events=inp["events"])
+            brows = {r["issue"]: r for r in base.evaluate(binp)["rows"]}
             for iid in sorted(set(rows) | set(brows), key=num):
                 bk = _key(base, brows[iid]) if iid in brows else {"status": "brak wiersza"}
                 nk = _key(new, rows[iid]) if iid in rows else {"status": "brak wiersza"}
@@ -790,6 +843,36 @@ def fmt_replay(res, od, do, ref):
     return "\n".join(lines)
 
 
+def podsumowanie(res, od, do, czas_s, wersja, now):
+    """Pure: the replay result → the tile summary (HOM-873)."""
+    issues = list(dict.fromkeys(d["issue"] for d in res["roznice"]))
+    n = len(res["roznice"])
+    more = f" i {len(issues) - 3} więcej" if len(issues) > 3 else ""
+    day = lambda t: dt.datetime.fromtimestamp(t).astimezone().strftime("%Y-%m-%d")  # noqa: E731
+    return {"ts": int(now),
+            "aktualizacja": dt.datetime.fromtimestamp(now).astimezone().strftime("%d.%m %H:%M"),
+            "zakres": f"{day(od)} .. {day(do)}", "wersja": wersja,
+            "starty": f'{res["starty_zgodne"]} z {res["starty"]} zgodne',
+            "decyzje": f'{res["decyzje_zgodne"]} z {res["decyzje"]} zgodne',
+            "roznice": f'{n}: {", ".join(issues[:3])}{more}' if n else "brak",
+            "punkty": res["punkty"], "bez_stanu": res["bez_stanu"],
+            "czas": f"{czas_s:.1f} s".replace(".", ",")}
+
+
+def _write_atomic(path, text):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def _wersja():
+    r = subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"],
+                       capture_output=True, text=True, timeout=30)
+    return r.stdout.strip() if r.returncode == 0 else "?"
+
+
 def cmd_replay(argv):
     p = argparse.ArgumentParser(prog="macierz replay",
                                 description="replay matrix decisions on the ledger history (HOM-384)")
@@ -801,8 +884,11 @@ def cmd_replay(argv):
     p.add_argument("--historia", help=f"issue state history (default {HISTORIA})")
     p.add_argument("--sesja-h", type=float, default=SESJA_H, help="h a ledger-only session is live")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--zapisz", nargs="?", const=PODSUMOWANIE, metavar="FILE",
+                   help=f"also write the tile summary JSON (default {PODSUMOWANIE})")
     a = p.parse_args(argv)
     until = a.do if a.do is not None else time.time()
+    start = time.monotonic()
     try:
         events, _ = load("zdarzenie_mod", ZDARZENIE).read(a.zdarzenia)
         history = read_history(a.historia)
@@ -822,6 +908,13 @@ def cmd_replay(argv):
         print(json.dumps(res, ensure_ascii=False, indent=1))
     else:
         print(fmt_replay(res, iso(a.od), iso(until), a.bazowa))
+    if a.zapisz:
+        try:
+            s = podsumowanie(res, a.od, until, time.monotonic() - start, _wersja(), time.time())
+            _write_atomic(a.zapisz, json.dumps(s, ensure_ascii=False))
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"macierz replay: --zapisz {a.zapisz}: {e}", file=sys.stderr)
+            return 3
     return 0
 
 

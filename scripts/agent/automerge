@@ -5,7 +5,8 @@ Every condition must hold, otherwise the script refuses and prints each reason:
   - kill switch ~/.config/homelab/automerge-disabled does not exist
   - PR is open, not a draft, its body has `Closes HOM-xx`
   - GitHub Actions runs for the head SHA exist and all finished green
-  - a `pr-review` run for this PR and this head SHA finished (`status` done) and its
+  - unless the PR is docs-only (`docs_only`, owner D5, HOM-866), a `pr-review` run for this PR
+    and this head SHA finished (`status` done) and its
     walk (`graphState.taken`) ended through the verdict check's `pass` port, never just a
     step marked `done` (HOM-398); with no walk, the verdict step passed (checked in the
     run records, not in PR comments). Runs come from the Cezar API and the Orca run registry
@@ -13,7 +14,9 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     unreadable source only warns while the other answers. For a run
     Cezar resumed after a usage-limit stop, the last `continue-N` step's review text
     passes the same check (head SHA named, last line `VERDICT: pass`; HOM-153)
-  - every changed file is class A or class B (below) and no class B refusal hits
+  - every changed file is class A or class B (below) and no class B refusal hits; a class B PR
+    also passes the deterministic checks K1–K3 of recenzja-b; the model verdict of the second
+    review (`pr-review-b`) is advisory here (owner D2, HOM-866: merge-guard decides)
   - HOM-761: when a changed file matches matrix type `model-prompt` (matrix of origin/main), the
     head contains origin/main and the Orca registry has an `agent-eval-rfc` run of this head,
     started from main's workflow, whose `grade` step reports no FAIL case. Only the first two
@@ -22,6 +25,16 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     (docs/agent-eval.md). Anything unreadable refuses
 The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
 push after the check makes GitHub reject it.
+
+merge-guard (HOM-824; the default since K7, HOM-855): merge-guard merges classes A and B itself.
+Where /etc/default/merge-guard exists (CT 103; `MERGE_GUARD_UI_ENV_FILE` in tests) and holds no
+fuse `SHADOW_MODE=all`, a call without `MERGE_GUARD_EXECUTOR=1` (a session) refuses a class A or B
+PR with exit 4 after the checks, so nothing merges twice; `--check` still works. merge-guard's own
+call sets `MERGE_GUARD_EXECUTOR=1` and merges as before. Any unreadable switch keeps automerge
+merging (merge-guard's tryb.py, read now). On any other host (CT 104 sessions) the PR itself says
+it: merge-guard's checklist comment of a head it merges carries `<!-- merge-guard:k5 -->` (author
+OWNER); while it is there the same refusal holds. merge-guard removes it on its next tick under the
+fuse; a comment that cannot be read keeps automerge merging.
 
 CLASSES BY RISK (HOM-584): the data is scripts/agent/klasy.json, the one source for this
 script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps them equal).
@@ -86,6 +99,7 @@ EVAL_TRIES = 2  # one retry per head
 EVAL_LINE = re.compile(r"^EVAL-RESULT: (\{.*\})$", re.M)
 OVERRIDE_FILE = os.environ.get("AUTOMERGE_EVAL_OVERRIDE", "/etc/homelab/eval-override")
 
+MERGE_GUARD_TRYB = Path(__file__).resolve().parent / "merge_guard" / "tryb.py"  # HOM-824
 KLASY_FILE = Path(__file__).resolve().parent / "klasy.json"
 KLASY = json.loads(KLASY_FILE.read_text())
 APP_STACKS = tuple(KLASY["stosy"])
@@ -158,6 +172,27 @@ def is_env_file(path):
 def runtime_file(path):
     """Class B files the owner merges anyway: Tailscale Serve/Funnel config of a stack."""
     return classify(path) == "B" and "ts-config" in path.split("/")
+
+
+def _docs_path(path):
+    """HOM-866 (owner D5): a path of a docs-only PR: class A and under docs/, an OKF card
+    (.ai/okf/**/*.md) or a Markdown file outside .ai/ (README.md files and the like). CLAUDE.md,
+    AGENTS.md, .claude/**, decision and policy cards are class C, so never here."""
+    if classify(path) != "A":
+        return False
+    if path.startswith("docs/"):
+        return True
+    if path.startswith(".ai/"):
+        return path.startswith(".ai/okf/") and path.endswith(".md")
+    return path.endswith(".md")
+
+
+def docs_only(files):
+    """HOM-866 (owner D5): every changed path (and rename source) is documentation, so the PR needs
+    no model review; the deterministic checks (CI, forma, class) still apply. None of these paths
+    is of matrix type model-prompt. merge-guard reads the same function (pr-etykiety `.am`)."""
+    names = [n for f in files for n in (f["filename"], f.get("previous_filename")) if n]
+    return bool(names) and all(_docs_path(n) for n in names)
 
 
 def pr_class(files):
@@ -391,13 +426,13 @@ def base_agents(pr):
 
 
 def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text):
-    """HOM-586: a class B PR also needs the second, independent review: a passed
-    `pr-review-b` run for this head and no finding of the deterministic checks K1–K3, run
-    here again on the base rules (CODEOWNERS, check_secrets, agent write_paths)."""
-    out, run_id = review_reasons(runs, number, sha, text_of, workflow=SECOND_WORKFLOW)
-    if out:
-        out = [out[0] + " (second review: scripts/agent/pr-review %d --issue-file F --drugi)"
-               % number]
+    """HOM-586: a class B PR also needs no finding of the deterministic checks K1–K3 of the second
+    review, run here again on the base rules (CODEOWNERS, check_secrets, agent write_paths).
+    HOM-866 (owner D2): the model verdict of the second review (`pr-review-b`) is advisory here;
+    merge-guard decides when its FAIL blocks (round 1 with a test or a repro). The run id of the
+    newest `pr-review-b` run of the head is still logged."""
+    out = []
+    run_id = review_reasons(runs, number, sha, text_of, workflow=SECOND_WORKFLOW)[1]
     if agents is None:
         out.append("cannot list .ai/cezar/services at the base for the write_paths check")
         return out, run_id
@@ -551,6 +586,41 @@ def eval_gate(pr, files, runs, fetch):
     return eval_reasons(runs, sha, hashlib.sha256(workflow.encode("utf-8")).hexdigest())
 
 
+def merge_guard_merges(cls, env=None):
+    """HOM-824 (merge-guard K5): True when merge-guard merges class `cls` now and this call is not
+    merge-guard's own (MERGE_GUARD_EXECUTOR=1). Anything unreadable: False, the old behaviour."""
+    env = os.environ if env is None else env
+    if env.get("MERGE_GUARD_EXECUTOR") == "1":
+        return False
+    try:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("merge_guard_tryb", str(MERGE_GUARD_TRYB))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("merge_guard_tryb", loader))
+        loader.exec_module(mod)
+        return bool(mod.owns_merge(cls, env, mod.env_file_path(env)))
+    except Exception:  # noqa: BLE001 - an unreadable switch keeps automerge as it was
+        return False
+
+
+K5_MARKER = "<!-- merge-guard:k5 -->"  # merge_guard/github_reporter.py K5_MARKER
+
+
+def merge_guard_marked(number, env=None):
+    """HOM-824: merge-guard's checklist of this PR says K5 merges it (any host). Not for merge-guard's
+    own call (MERGE_GUARD_EXECUTOR=1); unreadable comments: False, the old behaviour."""
+    env = os.environ if env is None else env
+    if env.get("MERGE_GUARD_EXECUTOR") == "1":
+        return False
+    r = call([GH, "api", "repos/{owner}/{repo}/issues/%d/comments?per_page=100" % number])
+    try:
+        rows = json.loads(r.stdout) if not r.returncode else []
+    except ValueError:
+        return False
+    return any(isinstance(c, dict) and c.get("author_association") == "OWNER"
+               and K5_MARKER in (c.get("body") or "") for c in rows if isinstance(rows, list))
+
+
 def call(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
@@ -675,7 +745,10 @@ def main():
         sys.exit(2)
 
     sha = pr["headRefOid"]
-    rev, run_id = review_reasons(cezar_runs, a.pr, sha)
+    if docs_only(files):  # HOM-866 (owner D5): documentation needs no model review
+        rev, run_id = [], "docs-only"
+    else:
+        rev, run_id = review_reasons(cezar_runs, a.pr, sha)
     fetch = fetcher(pr)
     reasons = pr_reasons(pr) + ci_reasons(ci, sha, forma_now(a.pr)) + rev + file_reasons(files)
     entry.update(sha=sha, review_run=run_id, files=[f["filename"] for f in files])
@@ -699,9 +772,15 @@ def main():
     cls = pr_class(files)
     entry["class"] = cls
     if a.check:
-        print("automerge: PR #%d at %s is class %s and ready (review %s)" % (a.pr, sha[:7], cls, run_id[:8]))
+        print("automerge: PR #%d at %s is class %s and ready (review %s)" % (a.pr, sha[:7], cls, run_id if run_id == "docs-only" else run_id[:8]))
         log({**entry, "result": "check-ok"})
         return
+    if merge_guard_merges(cls) or merge_guard_marked(a.pr):  # HOM-824: K5 merges it, never twice
+        print("automerge: refused PR #%d at %s: merge-guard merges class %s itself "
+              "(HOM-824); it is ready, merge-guard merges it on its next tick"
+              % (a.pr, sha[:7], cls))
+        log({**entry, "result": "merge-guard"})
+        sys.exit(4)
     r = call([GH, "pr", "merge", str(a.pr), "--squash", "--match-head-commit", sha])
     if r.returncode:
         print("automerge: gh pr merge failed: %s" % r.stderr.strip(), file=sys.stderr)
@@ -709,7 +788,7 @@ def main():
         sys.exit(5)
     issue = re.search(r"\bCloses (HOM-\d+)\b", pr["body"]).group(1)
     print("automerge: merged class %s PR #%d at %s (review %s). Now comment on %s in Linear."
-          % (cls, a.pr, sha[:7], run_id[:8], issue))
+          % (cls, a.pr, sha[:7], run_id if run_id == "docs-only" else run_id[:8], issue))
     if cls == "B":
         print("automerge: class B: " + deploy_hint(files))
     log({**entry, "result": "merged", "issue": issue})

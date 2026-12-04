@@ -1,0 +1,32 @@
+---
+type: lxc
+vmid: 103
+node: okf:infra/nodes/lenovo
+ip: 192.168.51.15
+description: Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - container of the resident Claude Code agent and its timers.
+domain: agent-factory
+code_refs: [deploy/claude-code/README.md]
+docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/aktualizacje.md, docs/architecture.md, deploy/claude-code/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+stale_after: "2027-03-04"
+---
+# Compute `claude`: CT 103
+
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Sessions, timers and settings are in the host agent folder [claude-code](../../../cezar/services/claude-code/card.md); this card holds only the container. `deploy/claude-code/**` is class C (owner merges): this card only points at it. Sources in brackets.
+
+## Facts
+- LXC 103 `claude` on `pve`: Debian 13, unprivileged, `nesting=1`, `onboot=1`; 4 cores, 8 GB RAM, 2 GB swap, 16 GB on `local-lvm` (state 2026-11-24, HOM-544). [`docs/lenovo-pve.md` „Agent Claude Code (CT 103)”]
+- Address `192.168.51.15/24` static in PVE, gateway `.1`, router reservation for MAC `BC:24:11:57:72:A8` (`claude.home`); DNS `.13` in PVE with `options single-request-reopen`. [`docs/lenovo-pve.md`; `docs/service-addresses.md` „Mapa adresów”]
+- Inbound in the LAN, read only: state files `:8770` and the merge-guard panel `:8090`. [`docs/architecture.md` „Usługi na Lenovo”]
+- Agent user `claude` without sudo; permission rules in root-owned `/etc/claude-code/managed-settings.json`. Keys to other guests and hosts accept logins only from `192.168.51.15`. [`docs/lenovo-pve.md` CT 103 tables]
+- Load: `zasoby.json` every 5 min (load, PSI, swap) feeds a dashboard tile, a Gatus alert and the cap on parallel agent sessions. [`docs/lenovo-pve.md` „Zużycie Claude”]
+- Updates: unattended-upgrades security; before a host change a `pct snapshot`, kept 7 days. Backup: CT disk in nightly vzdump (`all=1`). [`docs/aktualizacje.md`; `docs/lenovo-pve.md` „Kopie zapasowe”]
+
+## Do
+1. Resource changes: owner with `pct set` over lane 3, with a plan in Linear.
+
+## Don't
+- Never widen a key's `from=` beyond `192.168.51.15`.
+
+## Check
+- `ssh pve-op diag 103 config`; the „CT 103 — obciążenie” tile.

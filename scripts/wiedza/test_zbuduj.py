@@ -133,6 +133,35 @@ class Data(unittest.TestCase):
         self.assertEqual(page.count("</script>"), 2)
 
 
+class TierCards(unittest.TestCase):
+    """HOM-901: cards of the modular monolith roots (.ai/infra/...) and okf: links."""
+
+    def setUp(self):
+        self.repo = Repo()
+        r = self.repo
+        os.makedirs(os.path.join(r.root, ".ai/infra/nodes/n"))
+        r.write(".ai/okf/a.md", card("platform", "# A\n[n](../infra/nodes/n/card.md)\n"))
+        os.makedirs(os.path.join(r.root, ".ai/infra/nodes/m"))
+        r.write(".ai/infra/nodes/n/card.md", card("platform", "# N\n[m](okf:infra/nodes/m) [a](../../../okf/a.md)\n"))
+        r.write(".ai/infra/nodes/m/card.md", card("platform", "# M\n[n](../n/card.md)\n"))
+        self.data = zbuduj.build_data(r.root, NOW)
+        self.cards = {k["id"]: k for k in self.data["karty"]}
+
+    def tearDown(self):
+        self.repo.tmp.cleanup()
+
+    def test_tier_cards_are_nodes(self):
+        self.assertIn("infra/nodes/n", self.cards)
+        self.assertEqual(self.cards["infra/nodes/n"]["plik"], ".ai/infra/nodes/n/card.md")
+
+    def test_tier_links_are_edges(self):
+        e = {(x["z"], x["do"]) for x in self.data["krawedzie"] if x["rodzaj"] == "link"}
+        self.assertIn(("infra/nodes/n", "infra/nodes/m"), e)  # okf: id
+        self.assertIn(("infra/nodes/n", "a"), e)
+        self.assertIn(("a", "infra/nodes/n"), e)
+        self.assertIn(("infra/nodes/m", "infra/nodes/n"), e)
+
+
 class RealRepo(unittest.TestCase):
     def test_repo_builds(self):
         data = zbuduj.build_data(zbuduj.okf.ROOT, NOW)

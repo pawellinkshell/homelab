@@ -1,0 +1,33 @@
+---
+type: Policy
+description: Platform standard for host access - three lanes (pve-op, claude-gate toggle, owner approval), their limits and what never to work around.
+domain: platform
+code_refs: [docs/pve-op.md, docs/claude-gate.md]
+docs: [docs/pve-op.md, docs/claude-gate.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
+stale_after: "2027-03-04"
+---
+# Standard: host access
+
+Platform standard (tier 0, [platform](../../card.md)). The op list, callers, vault hard rules and the `host-op` journal stay in card [host-access](../../../okf/host-access.md); this card holds the rules. Sources in brackets.
+
+## Facts
+- Three lanes: 1 `ssh pve-op <op>` (closed op list, no toggle); 2 `ssh pve|asus <command>` (claude-gate on the host judges: hard rules → read list → Jev; owner's Homepage toggle must be on); 3 `ssh pve-ask|asus-ask <command>` (owner approves the click; toggle must be on). Lanes 2 and 3 use separate SSH keys with a forced `claude-gate-check`, so a lane is chosen only by key. [`docs/claude-gate.md` „Trzy pasy”]
+- pve-op layers: argument charset, no shell, allow list `/etc/pve-op/policy.toml`, a deny list in code (backup window 01:55–04:47 no op at all; night-only changes on app, critical and DNS guests; protected services never restarted; no `destroy`/`rollback`/`stop`/`set`), daily change limit 100, one changing op at a time (lock waited up to 90 s). [`docs/pve-op.md` „Warstwy ochrony”; card host-access]
+- `ssh pve-op help` lists ops; `can-i <op> <args>` dry-checks; `drift` compares every component and stack with `origin/main` in one read. [card host-access]
+- `deploy <component>` and `app-deploy <stack>` install from `origin/main` per `deploy/<x>/manifest.json`; the agent runs `scripts/smoke/wdroz.py <x>` (deploy + smoke + rollback on failure). [card host-access]
+- Lane 2 in `shadow` mode (`/etc/claude-gate/lane2-mode`) runs nothing: use lane 3. Read list = plainest form only; any other form goes to Jev plus a snapshot. [card host-access]
+- Lane 3's click comes only from the managed `ask` rule, so managed settings disable bypass mode; `scp`, `rsync`, ssh options and IP forms always ask. [card host-access; `docs/claude-gate.md` „Trzy pasy”]
+- After an owner merge touching `deploy/pve-op/**`: `ssh pve-op self-update-diff`, then `self-update`. `deploy/claude-gate/**` is installed by the owner only. [card host-access]
+
+## Do
+- Prefer pve-op; else lane 2; lane 3 when lane 2 is in shadow or stopped the command. Add `# HOM-xx`; one combined call: state before, change, verify. [card host-access; `CLAUDE.md` „Host access”]
+- Use the vault only via `scripts/sejf/sejf-dostep` and `scripts/agent/sekret` (standard [secrets](../secrets/card.md)). [card host-access]
+
+## Don't
+- Never rephrase a command lane 2 stopped. [`CLAUDE.md` „Host access”]
+- No workarounds when access is off: no `docker run -v /:/host`, no `curl -k`; never copy files another way when the pve-op limit is used up (wait for midnight). [card host-access]
+- Never touch the router, Tailscale admin or root-owned managed settings: owner only. [card host-access]
+
+## Check
+- `ssh pve-op status <target>`, `ssh pve-op logs <unit>`. [card host-access]

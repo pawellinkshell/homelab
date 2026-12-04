@@ -4,10 +4,13 @@ description: What is backed up, when, and how to verify the night.
 domain: data-continuity
 code_refs: [deploy/nightly-backup/**, deploy/vzdump-check/**, deploy/iphone-kopia/**, deploy/nas/**]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-11-27T04:15:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:50:00Z}
 stale_after: "2027-02-11"
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
+Domain (tier 1, HOM-867): [data-continuity](okf:domains/data-continuity).
+Platform standard (tier 0): [platform/standards/backup](../platform/standards/backup/card.md).
+Platform service (tier 0): [platform/services/vzdump-check](../platform/services/vzdump-check/card.md).
 
 Service folder (events, rules, agent profile): [nightly-backup](../cezar/services/nightly-backup/card.md).
 

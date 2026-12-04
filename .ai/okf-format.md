@@ -1,7 +1,7 @@
 ---
 type: Guide
-description: Format of the homelab OKF knowledge cards (OKF v0.3) and of the Cezar service folders.
-generated: {by: claude-code/homelab, at: 2026-11-23T15:05:44Z}
+description: Format of the homelab OKF knowledge cards (OKF v0.3), the Cezar service folders and the local modular-monolith extensions.
+generated: {by: claude-code/homelab, at: 2026-12-04T13:31:17Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -93,9 +93,46 @@ The YAML files use the subset `scripts/okf/miniyaml.py` reads (anchors, aliases 
 
 `.ai/okf/decisions/<x>.md` (`type: Decision`, card id `decisions/<x>`) records an owner decision; `.ai/okf/policies/<x>.md` (`type: Policy`, id `policies/<x>`) a durable agent rule from owner feedback. Required keys: `type` (must match the folder), `description`, `generated`, `sources` (list of `{id, resource}`; resource = HOM issue URL, a repo file as its GitHub URL, or a bundle path like `/okf-format.md`). Optional `title`, `domain`, `status`, `governance: constraint`. Body: Decision = Context/Decision/Consequences; Policy = Rules/Why/Check. Each folder has an `index.md` (no frontmatter) listing its cards; `.ai/okf/index.md` links both. Both folders are class C: a session proposes a new or changed card in a PR (distill-session), never writes it directly; local Claude memory keeps only current task state. `okf search --for-path <file> .ai` (okf-agent-memory) returns Module, Decision and Policy cards that govern a file.
 
+## Local extensions (modular monolith)
+
+Epic HOM-867 (HOM-870). These are local extensions of OKF v0.3, not part of the spec; an OKF tool that does not know them still reads every card. `@/` and `okf:` are resolved by `scripts/okf/refs.py` in `check_okf.py` and `check_links.py` (HOM-892); the tier scan and Invariant 1 are checked since T1b (HOM-871), compute facts in `generated.md` since T1c. The roots sit under `.ai/` (KROOT = `.ai`) next to `.ai/okf/` and `.ai/cezar/`, which stay until their content moves (copy + pointer card, see Moved cards).
+
+Tiers (a lower tier never depends on a higher one):
+
+| Tier | Directories | Holds |
+|---|---|---|
+| 0 | `.ai/infra/`, `.ai/platform/` | hosts and network (`infra/nodes/<n>`, `infra/compute/<id>`); shared platform services, engine, policies, decisions |
+| 1 | `.ai/domains/<d>/` | one domain: glossary, contexts, `wiring.yaml` (which module produces and consumes which event) |
+| 2 | `.ai/modules/<m>/` | one module (an app or service) |
+
+Module file roles (`.ai/modules/<m>/`):
+
+| File | Written by | Role |
+|---|---|---|
+| `card.md` | hand | OKF card (format above, at most 60 lines): contract and routing; `code_refs: [deploy/<x>/**]` points at the code (no second `manifest.json`) |
+| `generated.md` | generator only | computed facts; never edit by hand |
+| `agent/AGENT.md` | hand | the module agent's instructions |
+| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract meant for `scripts/agent/kontekst` and the hooks (today they read `.ai/cezar/services/<s>/agent.yaml`) |
+| `agent/events.yaml` | hand | events the module emits and consumes: `events.yaml` of Service folders without `consumers`/`producer` (Invariant 1) |
+| `agent/invariants.yaml` | hand | checkable rules, kinds as in Service folders |
+| `skills/<s>/SKILL.md` | hand | a procedure loaded by path; NOT a Claude Code skill (never in `.claude/skills/`) |
+| `deploy/DEPLOY.md` | hand | deploy knowledge; the code stays in `deploy/<x>/` until T8 |
+| `module.yaml` | hand, optional | own metadata that `deploy/<x>/manifest.json` does not carry |
+
+No `SOUL.md` (D7: that is the Orca chat bot persona). Never name a file `AGENTS.md` or `CLAUDE.md` inside these roots (class C patterns).
+
+- **Anchor `@/`:** a path starting with `@/` resolves from the nearest ancestor directory of the file that contains a `card.md` (the module, domain or infra unit root); `@/agent/agent.yaml` in `.ai/modules/m/skills/s/SKILL.md` is `.ai/modules/m/agent/agent.yaml`. No such ancestor: the path is an error.
+- **Id `okf:<root>/<path>`:** names a card across roots. `<root>` is `infra`, `platform`, `domains` or `modules`; it resolves to whichever of `.ai/<root>/<path>.md` and `.ai/<root>/<path>/card.md` exists; neither or both existing is an error. Example: `okf:infra/nodes/pve` → `.ai/infra/nodes/pve.md` or `.ai/infra/nodes/pve/card.md`. Only tier 0 has a root card: a bare `okf:infra` / `okf:platform` is `.ai/infra/card.md` / `.ai/platform/card.md` (id `infra`, `platform`); a `card.md` directly in `.ai/domains/` or `.ai/modules/` is an error (HOM-904).
+- **Invariant 1: a module names events, not modules.** A module never names another module (tier 0 cards such as its compute card are fine); module-to-module relations go only through events (`<context>.<noun>.<past verb>`), and `consumers:` and `producer:` live only in the parent domain's `wiring.yaml` (D3), never in a module.
+- **Compute card contract** (`.ai/infra/compute/<id>/card.md`, for T1c): frontmatter `type: lxc | vm` (a local extension of the `type` list above, only for compute cards), `vmid` (Proxmox VMID), `node` (`okf:infra/nodes/<n>`), `ip` (from `docs/service-addresses.md`). The host of a module = field `ct` of `deploy/<x>/manifest.json` → `.ai/infra/compute/<ct>`. The control plane on the hypervisors themselves (`compute/pve-control`, HOM-902) has `type: host` and no `vmid`: it is no guest, so no manifest points at it.
+
 ## Checks
 
 `scripts/checks/check_okf.py` (run by `run_checks.py`) fails on: missing frontmatter keys above, the v0.2 keys `updated` and `moved_to`, a v0.2 `sources[].resource` path (from the repo root or outside `.ai/`), a `generated`/`verified` event without an actor and a UTC instant, a `status` outside the list, a `superseded_by` or relative `.md` body link that resolves to no file, `.ai/index.md` without `okf_version: "0.3"`, a sub-`index.md` or `log.md` with frontmatter, a card over 60 lines, a card missing from `index.md`, a `code_refs` entry that matches no file, a changed file whose card did not change (no `OKF-unchanged`), a card past `stale_after` that the change touches, a card without a known `domain` or listed outside its domain's index section, a claim footnote without its `sources` entry or the reverse, a claim resource that is no line range in this repo, a claim not `ok` (changed, moved, missing) when the change touches its card or its evidence file. It warns on a claim not `ok` that the change does not touch (always for `PR_AUTHOR=renovate[bot]`), when `stale_after` is within 14 days, or past on an untouched card, and on an orphan card (no link from another card; indexes, `cross-cutting` cards and deprecated cards do not count) and prints the advisory `okf validate .ai --scorecard` summary when `~/.local/bin/okf` exists (`OKF_SCORECARD=0` turns it off). The OK line ends with trust tiers (like knowledge-compiler `vault-lint`): verified (a `verified` event at or after `generated.at`), unverified, deprecated. Memory cards fail on a type that does not match the folder, missing `sources`, a non-URL resource that is not a tracked file, or a card missing from the folder index. For service folders it also fails on a missing one of the five files, a YAML file that does not parse or lacks `service: <folder>`, and a card `domain` without `.ai/cezar/domains/<domain>.yaml` listing the service.
+
+Local extensions (HOM-892): `check_okf.py` also reads every `.md` under `.ai/infra`, `.ai/platform`, `.ai/domains` and `.ai/modules` for the bundle and body-link rules, and fails on an `@/` or `okf:` body link, `superseded_by`, `code_refs` or `docs` entry that does not resolve (no `card.md` ancestor, no card or two, no file); `check_links.py` fails on such links in any Markdown file.
+
+Tiers (HOM-871): `check_okf.py` loads `.ai/infra/**/card.md`, `.ai/platform/**/card.md`, `.ai/domains/<d>/card.md` and `.ai/modules/<m>/card.md` as cards (id `<root>/<path>` as in `okf:`; same frontmatter, 60-line, `code_refs` and drift rules, `@/` expanded; no `.ai/okf/index.md` entry and no `domain` key). It fails when a file under `.ai/modules/<A>/` names another module (`okf:modules/<B>`, `.ai/modules/<B>/`, `.ai/cezar/services/<B>/` or a relative link there; one error per file and module), on `consumers`/`producer` keys in a module's `agent/events.yaml`, on a module card without `parent: <d>` (plain domain name) or a `parent` without `.ai/domains/<d>/card.md`, on a domain card without `.ai/cezar/domains/<d>.yaml` (until T7), and on a `wiring.yaml` naming a module whose `parent` is another domain. Empty roots pass.
 
 `scripts/okf/service_facts.py` (run by `run_checks.py` on every change) fails when `generated.md` differs from what `deploy/` gives (fix: `python3 scripts/okf/service_facts.py --write <service>`) and the change (diff against `CEZ_BASE` or `main`) touches its inputs (`deploy/<service>/`, Homepage `services.yaml`, `deploy/nightly-backup/`, `scripts/okf/`, the service folder); otherwise, and always for `PR_AUTHOR=renovate[bot]`, it only warns. A broken `invariants.yaml` rule always fails.
 

@@ -824,6 +824,42 @@
               label: Kliknięcia „zezwól”
             - field: aktualizacja
               label: Stan z
+    - merge-guard:
+        icon: mdi-source-merge
+        href: http://192.168.51.15:8090
+        description: Decyzje o PR-ach (tryb cienia) i limit aktywnego konta Claude · panel tylko do odczytu w CT 103 (HOM-813)
+        proxmoxNode: pve
+        proxmoxVMID: 103
+        proxmoxType: lxc
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8090/api/status
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: mode
+              label: Tryb
+            - field:
+                claude: plan
+              label: Plan
+            - field:
+                claude: state
+              label: Limit
+            - field:
+                claude: used_pct
+              label: Zużycie okna
+              format: percent
+            - field:
+                decisions:
+                  0:
+                    action
+              label: Ostatnia decyzja
+            - field:
+                decisions:
+                  0:
+                    ts
+              label: Kiedy
+              format: relativeDate
     - CT 103 — obciążenie:
         icon: mdi-speedometer
         href: http://192.168.51.26:8170
@@ -848,6 +884,30 @@
               label: Szczyt 24 h
             - field: hamulec
               label: Hamulec sesji
+            - field: aktualizacja
+              label: Stan z
+    - Powtórka macierzy:
+        icon: mdi-history
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md#harmonogramy-ct-103-hom-418
+        description: Decyzje macierzy wykonalności z 14 dni powtórzone wersją z main · CT 103 co noc 05:05 (HOM-873)
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8770/macierz-replay.json
+          refreshInterval: 600000
+          display: list
+          mappings:
+            - field: starty
+              label: Starty sesji
+            - field: decyzje
+              label: Decyzje
+            - field: roznice
+              label: Różnice
+            - field: bez_stanu
+              label: Punkty bez stanu
+            - field: czas
+              label: Czas powtórki
+            - field: wersja
+              label: Wersja
             - field: aktualizacja
               label: Stan z
 

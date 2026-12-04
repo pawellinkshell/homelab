@@ -5,10 +5,11 @@ service: pbs
 domain: data-continuity
 code_refs: [.ai/cezar/services/pbs/events.yaml, .ai/cezar/services/pbs/invariants.yaml, .ai/cezar/services/pbs/agent.yaml]
 docs: [docs/asus-pve-pbs.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T15:35:27Z}
 stale_after: "2027-02-22"
 ---
 # ASUS `pbs` (Proxmox VE + Proxmox Backup Server) (host agent card)
+Infra node card (tier 0): [infra/nodes/asus](../../../infra/nodes/asus/card.md).
 
 Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
 

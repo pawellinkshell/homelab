@@ -1,0 +1,89 @@
+# Wiring of domain personal-data (HOM-867 T6.0, D3): which side produces and consumes which
+# event. Same layout as .ai/domains/papers-and-money/wiring.yaml. Module immich exists (T6.2,
+# `producer`); the other sides are still Cezar service folders (`producer_service`/
+# `consumer_services`); a name moves to `producer`/`consumers` when its module card exists (T6.x). A side outside the
+# homelab (the owner, a vendor) is `producer_external`/`consumer_external`. `flow_candidates`
+# lists flows that cross into another domain: candidates for platform/flows/ (T7), recorded
+# here and not wired. Copied from .ai/cezar/services/{immich,jellyfin,navidrome,beets,zdrowie,
+# filebrowser}/events.yaml, .ai/cezar/domains/personal-data.yaml and docs/event-storming.md,
+# which stay until T7.
+domain: personal-data
+events:
+  - name: media.film.uploaded
+    context: media
+    carrier: file in /mnt/crucial/media/filmy (FileBrowser upload), picked up by the Jellyfin library scan
+    producer_service: filebrowser
+    consumer_services: [jellyfin]
+  - name: media.track.uploaded
+    context: media
+    carrier: folder /mnt/crucial/media/muzyka-do-importu/{albumy,single} (FileBrowser upload), checked every hour by beets inbox-loop.sh
+    producer_service: filebrowser
+    consumer_services: [beets]
+  - name: media.track.imported
+    context: media
+    carrier: file moved from muzyka-do-importu/ into /mnt/crucial/media/muzyka, line in /opt/beets/config/import.log; Navidrome watch + hourly scan
+    producer_service: beets
+    consumer_services: [navidrome]
+  - name: media.photo.uploaded
+    context: media
+    status: proposed
+    carrier: none we read; uploads land in the Immich DB and /mnt/crucial/immich/library
+    producer: immich
+    consumer_external: [owner]
+  - name: media.duplicates.measured
+    context: media
+    carrier: report of scripts/immich/duplikaty.py (stdout or --json file), numbers copied into docs/immich-duplikaty.md
+    producer: immich
+    consumer_external: [owner]
+  - name: health.export.uploaded
+    context: health
+    carrier: folder /mnt/crucial/zdrowie/do-importu/<zrodlo>/ (files at least 10 min old)
+    producer_external: owner
+    consumer_services: [zdrowie]
+  - name: health.measurements.fetched
+    context: health
+    carrier: file /mnt/crucial/zdrowie/stan/stan.json (times, errors, file counts; no values) after the 06:30 run
+    producer_service: zdrowie
+    consumer_services: [homepage]
+  - name: scan.uploaded
+    context: media
+    carrier: file in /mnt/crucial/dokumenty/consume (source do-importu) or do-konwersji (converted first)
+    producer_service: filebrowser
+    # consumer: paperless in domain papers-and-money, see flow_candidates
+policies:
+  - name: music-inbox-to-library
+    when: media.track.uploaded
+    then: media.track.imported
+    how: beets inbox-loop.sh checks the inbox every hour, tags and moves the files into the library; Navidrome sees them on its scan
+    source: .ai/cezar/services/{beets,navidrome}/events.yaml
+flow_candidates:
+  - name: scan.uploaded
+    from: personal-data (filebrowser)
+    to: papers-and-money (paperless)
+    carrier: file in /mnt/crucial/dokumenty/consume (source do-importu) or do-konwersji (converted first); .ai/domains/papers-and-money/wiring.yaml names the producer as producer_external owner (open, HOM-947)
+  - name: data copied by the nightly backup
+    from: personal-data (immich library, zdrowie raw archive, media)
+    to: data-continuity
+    carrier: pxar copies to PBS host/immich-library-auto, host/zdrowie-auto, host/media-library-auto (.ai/okf/backup.md)
+    relation: conformist (.ai/cezar/domains/personal-data.yaml downstream)
+  - name: integration.pr.merged
+    from: agent-factory
+    to: personal-data (every stack)
+    carrier: origin/main; app-deploy of the stack
+invariants:
+  - id: health-archive-append-only
+    aggregate: Surowy pomiar
+    rule: The raw health archive is append only; charts are rebuilt from it.
+    enforced_by: .ai/cezar/services/zdrowie/invariants.yaml (archive-append-only, charts-rebuildable)
+  - id: no-vendor-sync
+    aggregate: Surowy pomiar
+    rule: No data is sent from one vendor app to another.
+    enforced_by: .ai/cezar/services/zdrowie/invariants.yaml (no-vendor-sync)
+  - id: duplicates-owner-only
+    aggregate: Zdjęcie
+    rule: Agents only measure Immich duplicates; the owner resolves them.
+    enforced_by: .ai/modules/immich/agent/invariants.yaml (duplicates-owner-only)
+  - id: music-never-deleted
+    aggregate: Utwór
+    rule: beets never deletes a music file; duplicates and archives move to muzyka-odlozone.
+    enforced_by: .ai/cezar/services/beets/invariants.yaml (nothing-deleted)

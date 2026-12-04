@@ -1,6 +1,6 @@
 # Recenzja PR przez Cezara i auto-merge
 
-Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zostaje jako powrót ([niżej](#silnik-recenzji-hom-728)). PR klasy A (nic na żywo) i klasy B (na żywo z potokiem, smoke i wycofaniem) agent merguje sam, gdy CI i recenzja przejdą; klasa B potrzebuje dwóch niezależnych recenzji. Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
+Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zostaje jako powrót ([niżej](#silnik-recenzji-hom-728)). PR klasy A (nic na żywo) i klasy B (na żywo z potokiem, smoke i wycofaniem) agent merguje sam, gdy CI i recenzja przejdą; klasa B dostaje dwie niezależne recenzje, ale scalenie blokuje tylko pierwsza i kontrole K1–K3 drugiej (decyzja D2). PR tylko z dokumentacją nie potrzebuje recenzji modelu (decyzja D5, [niżej](#warunki-mergeu)). Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
 
 ## Przepływ
 
@@ -13,19 +13,19 @@ Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zo
    - wiersze K (HOM-681): karty decyzji z `.ai/okf/decisions/` na `main` (bez `index.md`, kart wycofanych i zastąpionych); recenzent ocenia osobno tylko decyzje, których dotyczy diff, a resztę zbiera w jednym wierszu `K0` z wynikiem `N/A`,
    - wiersze C: poprawność kodu, bezpieczeństwo, testy.
 
-   Komentarz to tabela `# | Result | Evidence` ([HOM-730](https://linear.app/pawel-linkshell-homelab/issue/HOM-730)), bez tekstu kryteriów. W wierszu PASS i N/A dowód to jedna kotwica `plik:linia`, nazwa testu albo najwyżej 4 słowa. W wierszu FAIL jedno zdanie, a pod tabelą sekcja „Fixes required” z jednym zdaniem na taki wiersz. Innego tekstu nie ma. Druga recenzja ma ten sam format.
+   Komentarz to tabela `# | Result | Evidence` ([HOM-730](https://linear.app/pawel-linkshell-homelab/issue/HOM-730)), bez tekstu kryteriów. W wierszu PASS i N/A dowód to jedna kotwica `plik:linia`, nazwa testu albo najwyżej 4 słowa. W wierszu FAIL jedno zdanie, a pod tabelą sekcja „Fixes required” z jednym zdaniem na taki wiersz. Innego tekstu nie ma, poza liniami `REPRO:` drugiej recenzji (niżej). Druga recenzja ma ten sam format.
 
    Kryterium, którego recenzent nie może sprawdzić lokalnie ([HOM-754](https://linear.app/pawel-linkshell-homelab/issue/HOM-754)), dostaje PASS tylko z dowodem w opisie PR (linia `A<n>: …` w „Weryfikacja” w formie, którą przyjmuje `kryteria-dowody`: polecenie z wynikiem, SHA commita albo test czerwony → zielony), a bez dowodu FAIL. N/A zostaje dla kryterium, które nie dotyczy zmiany, i dla skutku możliwego dopiero po scaleniu, gdy linia `A<n>: N/A: …` podaje powód oraz polecenie sprawdzające albo zadanie HOM-xx. Brak czegoś, co mogło powstać w repo (kod, dokument, lista, konfiguracja), to FAIL, także gdy opis przenosi to do innego zadania, a nadal zamyka bieżące. W drugiej recenzji ta reguła dotyczy tylko B5, który ocenia każde kryterium zamykanego zadania, także pominięte w opisie albo oznaczone N/A; B1–B4 recenzent ocenia z plików w repo, a samo uruchomienie stosu sprawdza po scaleniu smoke `app-deploy`/`deploy` z wycofaniem, więc brak dowodu startu nie jest FAIL.
 4. Krok `verdict` (polecenie, nie agent) sprawdza, że recenzja dotyczy tego samego commita, że recenzent nic nie zmienił i że ostatnia linia to `VERDICT: pass`.
 5. `pr-review` wkleja wynik jako komentarz do PR. Agent wpisuje go też do zadania w Linearze.
-6. FAIL: agent poprawia, wypycha i uruchamia recenzję od nowa. Najwyżej 5 rund, potem pyta Ciebie.
+6. FAIL: agent poprawia i wypycha, a `merge-guard` uruchamia recenzję od nowa. Po 2 rundach `merge-guard` pyta Ciebie (decyzja D3); samo narzędzie `pr-review` ma limit 5 przebiegów.
 7. PASS: agent uruchamia [`scripts/agent/automerge`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/automerge).
    - Klasa A albo B: skrypt merguje (squash) i agent pisze komentarz w Linearze. Po klasie B agent wdraża stos albo komponent i sprawdza wynik.
    - Klasa C, plik spoza klas albo odmowa klasy B: skrypt odmawia i podaje powód. Agent zgłasza Ci PR gotowy do merge'u.
 
    Podział na klasy: [niżej](#klasy-pr).
 
-**Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także szkic i PR z gałęzi `worktree-*`. Jeśli PR nie ma żadnego wyniku recenzji (`REVIEW_PASS`/`REVIEW_FAIL` w dzienniku zdarzeń) 20 minut po tym, jak CI na jego czubku zrobiło się zielone, timer `pr-powiadomienia` w CT 103 sam oznacza szkic jako gotowy, pobiera treść zadania z Lineara i uruchamia `pr-review`. Robi to raz na commit, najwyżej dwa PR-y na przebieg; nieudany start ponawia po 30 minutach. Gdy PR czeka na ewaluację (kod 11, [niżej](#ewaluacja-przed-recenzją-hom-788)), timer pyta co 10 minut, najwyżej 6 razy na commit (liczy się każda nieudana próba od pierwszego kodu 11, także start zaraz po zielonym CI). Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego, a także prośbę bez linku do PR tego repo i prośbę o PR bez wymaganej, zaliczonej ewaluacji głowicy).
+**Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także PR z gałęzi `worktree-*`. Recenzje (i ewaluację, scalenie klas A i B oraz wdrożenie klasy B) uruchamia `merge-guard` w CT 103, gdy CI i etap 2 commita przeszły. Timer `pr-powiadomienia` od K7 ([HOM-855](https://linear.app/pawel-linkshell-homelab/issue/HOM-855)) nie uruchamia żadnej recenzji: szkic z zielonym CI oznacza jako gotowy (`merge-guard` zatrzymuje szkice) i zbiera wynik przebiegu, którego proces `pr-review --result` zginął. Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego, a także prośbę bez linku do PR tego repo i prośbę o PR bez wymaganej, zaliczonej ewaluacji głowicy).
 
 Na laptopie właściciela (WSL) `pr-review` i `automerge` wykonują się w CT 103 i pokazują ten sam wynik ([HOM-757](https://linear.app/pawel-linkshell-homelab/issue/HOM-757), [opis](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-code/README.md)).
 
@@ -62,7 +62,7 @@ PR ze ścieżkami typu `model-prompt` potrzebuje przed scaleniem zaliczonej ewal
 | nieczytelna macierz, rejestr albo GitHub; reguł z `main` nie da się pobrać ani przez git, ani jako archiwum z GitHuba (dotyczy każdego PR); głowica zmieniła się w trakcie sprawdzania | kod 3, bez recenzji |
 | zaliczona | recenzja startuje, w nagłówku zadania jest wiersz `M9` z id przebiegu |
 
-Po kodzie 11 uruchom to samo polecenie jeszcze raz, gdy ewaluacja się skończy; PR bez żadnej recenzji bierze wtedy timer. Po FAIL skrypt niczego nie powtarza: jedną powtórkę uruchamia agent (`rejestr.py start-eval`), a po niej sam wywołuje `pr-review`. Przypadek, który pada też na `main`, nie blokuje, chyba że PR ma plik klasy C albo spoza klas. Druga recenzja (`--drugi`) nie sprawdza ewaluacji, `--owner-approved` jej nie pomija. Reguły pochodzą z `automerge` z `main` (`scripts/agent/ewaluacja_pr.py`), więc PR ich nie osłabi.
+Po kodzie 11 uruchom to samo polecenie jeszcze raz, gdy ewaluacja się skończy; PR bez żadnej recenzji bierze wtedy `merge-guard`. Po FAIL skrypt niczego nie powtarza: jedną powtórkę uruchamia agent (`rejestr.py start-eval`), a po niej sam wywołuje `pr-review`. Przypadek, który pada też na `main`, nie blokuje, chyba że PR ma plik klasy C albo spoza klas. Druga recenzja (`--drugi`) nie sprawdza ewaluacji, `--owner-approved` jej nie pomija. Reguły pochodzą z `automerge` z `main` (`scripts/agent/ewaluacja_pr.py`), więc PR ich nie osłabi.
 
 ## Limit przebiegów i recenzja przyrostowa (HOM-180)
 
@@ -103,7 +103,14 @@ Decyzja właściciela z 2026-12-01: sprawdzenia deterministyczne idą raz na com
 - **sukces**: nagłówek zadania dostaje linię `S2: pass <sha> run_checks [K1-K3]`, a węzły Orca `checks` (`pr-review`) i `kontrole` (`pr-review-b`) nie uruchamiają sprawdzeń drugi raz (`scripts/orca/glowa-pr etap2`).
 - **brak wyniku** (błąd albo dłużej niż 30 min): tylko ostrzeżenie; workflow sprawdza sam, jak przed HOM-800.
 
-Sprawdzenia liczy osobny proces w tle, więc przerwany `pr-review` (timer PR daje mu 420 s) go nie zabija; kolejne wywołanie czeka na wynik. `etap2 <PR> --nowy` liczy od nowa (np. po awarii hosta). Cezar (zapasowy silnik) dalej uruchamia sprawdzenia w prompcie.
+Sprawdzenia liczą dwa procesy w tle: nadzorca i uruchomiony przez niego worker, więc przerwany `pr-review` (efektor `merge-guard` daje mu 420 s) ich nie zabija; kolejne wywołanie czeka na wynik. Kto co zapisuje (HOM-814):
+
+- **worker** pisze tylko prywatny plik swojego przebiegu `<sha>.<pid wywołującego>-<uuid>.json` (plik tymczasowy, `fsync`, podmiana), jako ostatnią czynność;
+- **nadzorca** publikuje ten wynik do wspólnego `<sha>.json` dopiero, gdy worker zakończył się kodem 0. Nieudany lub zabity worker albo nieudana publikacja nie publikują nic: prywatny plik znika, a powód trafia do `<sha>.err`;
+- **wywołanie, które uruchomiło przebieg**, odpowiada tylko opublikowanym wynikiem tego przebiegu: z `<sha>.json`, dopóki wskazuje ten przebieg, a gdy zastąpił go późniejszy, ze swojego prywatnego pliku po kodzie 0 nadzorcy; inaczej nie ma wyniku. Wywołanie, które dołączyło do cudzego przebiegu, czyta wspólny plik;
+- wywołanie usuwa tylko prywatne pliki swojego przebiegu. Pliki procesów, które już nie istnieją, sprząta następne wywołanie, gdy żaden przebieg dla tego SHA nie działa.
+
+`etap2 <PR> --nowy` liczy od nowa (np. po awarii hosta): czeka, aż skończy się przebieg, który już trwa, usuwa zapisany wynik i odpowiada tylko własnym przebiegiem. Gdy ten przebieg niczego nie opublikuje, wyniku nie ma (kod 2 albo 4); starego nie dostaniesz. Publikacja, usunięcie i start przebiegu idą pod blokadą `<sha>.guard`; plan wdrożenia z nowego opisu PR trafia tylko do wyniku opublikowanego w tej chwili. Cezar (zapasowy silnik) dalej uruchamia sprawdzenia w prompcie.
 
 ## Przebieg przerwany limitem użycia (HOM-153)
 
@@ -155,10 +162,12 @@ Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji. Tu stra�
 
 #### Druga recenzja klasy B (HOM-586)
 
-PR klasy B scala się i wdraża bez człowieka, więc jedna recenzja to za mało. `automerge` wymaga dla klasy B dwóch PASS na tym samym SHA:
+PR klasy B scala się i wdraża bez człowieka, więc dostaje dwie recenzje tego samego SHA. Od decyzji D2 ([HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866)) `automerge` wymaga PASS tylko pierwszej, a z drugiej tylko kontroli K1–K3; kiedy FAIL drugiej recenzji blokuje, decyduje `merge-guard` ([HOM-883](https://linear.app/pawel-linkshell-homelab/issue/HOM-883): tylko w pierwszej rundzie i tylko z linią `REPRO:` w komentarzu recenzji, poza blokiem kodu; inny FAIL jest doradczy i nie pali rundy, a od drugiej rundy druga recenzja już nie startuje):
 
 1. zwykłej recenzji `pr-review` (Opus, macierz kryteriów),
 2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Cezarze workflow `pr-review-b` (`.ai/cezar/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Sonnet), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `cezar-pr-review-b`, status commita „Cezar review B”, osobny limit 5 przebiegów.
+
+Linię `REPRO:` pisze sam recenzent drugiej recenzji ([HOM-884](https://linear.app/pawel-linkshell-homelab/issue/HOM-884)): pod „Fixes required” `REPRO: <wiersz> <polecenie albo test>`, tylko dla wiersza FAIL, który sprawdził, uruchamiając to polecenie albo test na głowie PR-a i widząc błąd. Polecenie to istniejący test albo kontrola z repo, albo narzędzie samego stosu (np. `docker compose config`), nigdy własny skrypt powtarzający to, co recenzent przeczytał. Linia zaczyna się od samego `REPRO:` (bez numeru, punktora ani odwrotnego apostrofu) i nie stoi w bloku kodu.
 
 W drugiej recenzji są trzy kontrole deterministyczne bez modelu, skrypt `scripts/agent/recenzja-b`. Zasady bierze zawsze z bazy (`origin/main`), nigdy z PR, więc PR nie poluzuje reguł, które go oceniają:
 
@@ -191,11 +200,15 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 - GitHub Actions dla head SHA jest zielony: każdy krok ocenia najnowszy przebieg, w którym ten krok się wykonał ([HOM-236](https://linear.app/pawel-linkshell-homelab/issue/HOM-236)). Nowszy zielony przebieg zastępuje więc starszy czerwony, np. po poprawie opisu PR. Przebieg po edycji opisu sprawdza tylko opis, więc nie zakryje czerwonego kroku kodu z wcześniejszego pełnego przebiegu. Każdy niezakończony przebieg tego SHA wstrzymuje merge,
 - najnowszy przebieg Cezara `pr-review` dla tego PR i tego samego SHA skończył się (`status` `done`), a jego ścieżka w grafie (`graphState.taken`) kończy się wyjściem `pass` kroku `verdict`; sam stan kroku „done” nie wystarcza, bo w grafie krok `if` jest „done” na obu wyjściach (HOM-398). Przebieg bez ścieżki ocenia się po stanie kroku `verdict` (sprawdzane w API Cezara, nie w komentarzach PR); dla przebiegu wznowionego po limicie ta sama reguła na tekście ostatniego kroku ([wyżej](#przebieg-przerwany-limitem-użycia-hom-153)),
 - każdy plik jest klasy A albo B i nie trafia żadna odmowa klasy B,
-- dla klasy B: najnowszy przebieg `pr-review-b` dla tego SHA przeszedł (ta sama reguła co wyżej) i kontrole K1–K3 nic nie znalazły ([druga recenzja](#druga-recenzja-klasy-b-hom-586)).
+- dla klasy B: kontrole K1–K3 drugiej recenzji nic nie znalazły ([druga recenzja](#druga-recenzja-klasy-b-hom-586)); jej werdykt modelu nie jest wymagany (decyzja D2).
+
+Wyjątek (decyzja D5, [HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866)): PR tylko z dokumentacją (`automerge.docs_only`: każdy plik, także źródło przeniesienia, jest klasy A i leży w `docs/`, jest kartą `.ai/okf/**/*.md` albo plikiem `*.md` poza `.ai/`, bez ścieżek `model-prompt`) nie potrzebuje przebiegu `pr-review`; w dzienniku `review_run: docs-only`. CI, forma i klasy obowiązują dalej.
 
 Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-head-commit`). Gdy ktoś wypchnie coś po sprawdzeniu, GitHub odrzuci merge.
 
-Repo jest prywatne, a GitHub Free nie ma dla niego ochrony gałęzi. Strażnikiem jest więc skrypt i zasada w `CLAUDE.md`, nie GitHub.
+PR-y klas A i B scala sam `merge-guard` ([HOM-824](https://linear.app/pawel-linkshell-homelab/issue/HOM-824), od K7 bez przełącznika: [HOM-855](https://linear.app/pawel-linkshell-homelab/issue/HOM-855)) przez ten sam `automerge`, a wdrożenie klasy B śledzi po przebiegu `homelab-renowacja`. `automerge` wywołany przez sesję odmawia tych klas (kod 4, powód w wyjściu), `--check` działa dalej. Wyjątek: bezpiecznik `SHADOW_MODE=all` w `/etc/default/merge-guard` (CT 103) oddaje scalanie A i B sesjom. Opis i wycofanie: [README merge-guard](https://github.com/pawellinkshell/homelab/blob/main/deploy/merge-guard/README.md).
+
+Od 3 grudnia 2026 (K6, [HOM-832](https://linear.app/pawel-linkshell-homelab/issue/HOM-832)) repo jest publiczne, a `main` ma ochronę gałęzi: wymagany status `merge-guard`, bez obejścia, także dla administratorów. Scalenie bez `success` od merge-guard odrzuca więc sam GitHub; `automerge` i zasady w `CLAUDE.md` sprawdzają dalej swoje warunki.
 
 ## Etykiety PR (HOM-462)
 
@@ -204,7 +217,6 @@ Każdy PR ma etykiety, żeby w GitHubie było widać kolejkę właściciela, sta
 | Grupa | Etykiety | Skąd |
 |---|---|---|
 | Klasa | `klasa:A`, `klasa:B`, `klasa:C` | pliki PR i reguły `automerge`; `klasa:C` = scala właściciel |
-| Obszar | `obszar:<karta>` | karta OKF, której `code_refs` albo `docs` obejmują plik |
 | Rodzaj | `rodzaj:feature`, `rodzaj:bug`, `rodzaj:improvement`, `rodzaj:docs` | etykiety zgłoszenia w Linear |
 | Stan | `recenzja:pass`, `recenzja:fail` | komentarz Cezara dla bieżącego commita; przy następnym uruchomieniu skryptu po nowym pushu bez recenzji etykieta znika |
 | Stan | `czeka-na-właściciela` | etykieta zgłoszenia w Linear |
@@ -214,8 +226,9 @@ Gotowe filtry:
 
 - kolejka do scalenia przez właściciela: [`is:open label:klasa:C label:recenzja:pass`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Aopen+label%3Aklasa%3AC+label%3Arecenzja%3Apass),
 - scalone, a niewdrożone: [`is:merged label:do-wdrożenia`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Amerged+label%3Ado-wdro%C5%BCenia),
-- utknęły na recenzji: [`is:open label:recenzja:fail`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Aopen+label%3Arecenzja%3Afail),
-- jeden temat: np. [`label:obszar:okf`](https://github.com/pawellinkshell/homelab/pulls?q=label%3Aobszar%3Aokf).
+- utknęły na recenzji: [`is:open label:recenzja:fail`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Aopen+label%3Arecenzja%3Afail).
+
+Etykiet `obszar:*` skrypt nie nadaje od HOM-816 (nic ich nie czytało). Stare etykiety usuwa raz właściciel: `scripts/agent/merge_guard/cleanup_labels.py` ([instrukcja](https://github.com/pawellinkshell/homelab/blob/main/deploy/merge-guard/README.md)). Grupa „Obszar” w Linearze to co innego i zostaje.
 
 ## Wyłącznik i log (CT 103, konto `claude`)
 
@@ -248,7 +261,7 @@ Dla każdego typu zmiany z góry wiadomo, czym się go sprawdza. Agent nie oceni
 - **Typy zmian:** m.in. każda zmiana, dokumentacja, usunięty plik, karta OKF, sprawdzenia repo, skrypt agenta, inny skrypt, stos aplikacji (`deploy/`), workflow Cezara, klasa C, plus typy dla folderów z własnymi testami (Paperless, poczta, Jev, pve-op, hooki…). Typ rozpoznaje się po ścieżkach zmienionych plików; jeden plik może pasować do kilku typów.
 - **Trzy rodzaje wyroczni:** statyczna (składnia, schemat, lint: `check_syntax.py`, `check_okf.py`, `check_links.py`, `check_manifests.py`…), behawioralna (testy, smoke po wdrożeniu `wdroz.py`, build `mkdocs` w CI, załadowanie workflow w Cezarze) i krzyżowa (recenzja `pr-review`). Każdy typ ma co najmniej jedną statyczną i jedną behawioralną albo jawne „brak” z powodem; pilnuje tego `scripts/checks/test_matrix.py`.
 - **Linki i kotwice (`check_links.py`, HOM-753):** link względny musi wskazywać istniejący plik, a `#kotwica` istnieć w pliku docelowym. W `docs/` kotwice liczone są jak w MkDocs (polskie litery zostają, jawne `{ #id }`, powtórzone nagłówki `_1`, `_2`), w pozostałych plikach jak na GitHubie (powtórzone `-1`, `-2`, bez `{ #id }`). Linków do GitHuba i zewnętrznych skrypt nie sprawdza. Po zmianie nagłówka popraw linki, które wypisze.
-- **`run_checks.py`** wybiera sprawdzenia z macierzy (nie z kodu) i uruchamia wyrocznie etapu `checks`; wyrocznie późniejszych etapów (CI, recenzja, wdrożenie) tylko wypisuje. Zmiana w `scripts/checks/` albo w samej macierzy uruchamia wszystko.
+- **`run_checks.py`** wybiera sprawdzenia z macierzy (nie z kodu) i uruchamia wyrocznie etapu `checks`; wyrocznie etapu doradczego `advisory` i późniejszych etapów (CI, recenzja, wdrożenie) tylko wypisuje, także z `--all`. Etap `advisory` ma powtórka macierzy wykonalności (`macierz-replay`, HOM-859): trwa około 10 min w CT 103, więc nie blokuje PR-a. Jej podsumowanie do opisu PR-a daje ręczne uruchomienie w CT 103: `python3 scripts/checks/check_macierz_replay.py`. Zmiana w `scripts/checks/` albo w samej macierzy uruchamia wszystkie wyrocznie statyczne i testy sprawdzeń (HOM-858).
 - **`pr-review`** czyta macierz z `main` (PR nie osłabi własnych wyroczni) i dopisuje wiersze recenzji typów zmienionych plików do nagłówka zadania jako `V: <typ> | <wiersz>`; recenzent ocenia je jako wiersze V1..Vn.
 - **Dziennik zdarzeń:** `run_checks.py` zapisuje wynik każdej wyroczni jako `CHECK_PASSED`/`CHECK_FAILED` z jej nazwą (`scripts/agent/zdarzenie stan HOM-xx` pokazuje „oracles: N pass, M fail”). Numer zadania bierze z nazwy gałęzi albo z opisów commitów; w CI GitHub i z `--no-events` nic nie zapisuje.
 - Podgląd dla dowolnych ścieżek: `python3 scripts/checks/matrix.py <ścieżka>…` (typy, wyrocznie, wiersze V), poprawność pliku: `python3 scripts/checks/matrix.py --validate`.

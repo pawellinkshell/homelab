@@ -4,7 +4,7 @@ description: Paperless sidecar `terminy`: deadline rules, Claude, OCR, receipt a
 domain: documents
 code_refs: [deploy/paperless/terminy/**, deploy/paperless/docker-compose.yml]
 docs: [docs/dokumenty.md, deploy/paperless/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T08:24:54Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:30:42Z}
 stale_after: "2027-02-21"
 sources:
   - {id: c-ocr-ai, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/docker-compose.yml#L172", x-homelab-sha: "b60eb09e9788"}
@@ -13,6 +13,8 @@ sources:
 # Paperless: sidecar terminy and its steps
 
 Split out of the service card [paperless](../cezar/services/paperless/card.md) (HOM-517, byte budget). Stack, deploy, accounts and backup stay there.
+The Paperless stack is now module [paperless](okf:modules/paperless) (contract, events, agent, deploy; HOM-939); this card keeps the `terminy` detail facts.
+Procedures (module paperless): [deadline-rules](../modules/paperless/skills/deadline-rules/SKILL.md), [claude-step](../modules/paperless/skills/claude-step/SKILL.md), [ocr-ai-enable](../modules/paperless/skills/ocr-ai-enable/SKILL.md), [receipt-reread](../modules/paperless/skills/receipt-reread/SKILL.md), [match-link-setup](../modules/paperless/skills/match-link-setup/SKILL.md).
 
 ## Facts
 - Deadlines (HOM-163): container `terminy` (`terminy/terminy.py`, account `terminy`, token `sekrety/terminy/token`) fills custom fields Termin/Akcja/Kwota/Załatwione by static rules, never overwrites a set field; state `stan/terminy.json` → hoststats tile, HA, daily phone report. `WERSJA_REGUL` bump = re-read documents without Termin.

@@ -1,0 +1,51 @@
+---
+type: Module
+description: Module homeassistant - Home Assistant OS in VM 100 (hub integrations, room lights, dashboard Dom, appliance automations, Assist), context automation of home.
+parent: home
+code_refs: [scripts/smart-home/**, deploy/bramka/automatyki/**]
+docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/bramka-podgladu.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T19:40:00Z}
+stale_after: "2027-03-04"
+---
+# Module: homeassistant
+
+Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Automatyka”): Home Assistant, the hubs behind it and our room lights, dashboard and automations. Host: VM 100 ([compute](okf:infra/compute/homeassistant)). Agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+
+No `generated.md`: `scripts/okf/service_facts.py` computes facts only for a module whose `code_refs` hold `deploy/<x>/**`, and there is no `deploy/homeassistant/` (HA config lives in the VM). Runtime (VMID, node, IP, backup, updates): the [compute card](okf:infra/compute/homeassistant).
+
+## Facts
+- HA OS in VM 100 `192.168.51.11`, HTTP on 80 (8123 closed), `ha.home`; tailnet `https://ha.tail5ef6d5.ts.net`; version 2026.11.0 on 2026-11-14. [`deploy/homepage/config/services.yaml` tile „Home Assistant”; `deploy/homepage/gatus/config.yaml:237-239`; `.ai/okf/smart-home.md`]
+- Integrations: Hue (local), Matter multi-admin (Aqara M3 and IKEA DIRIGERA, HA fabric `523FC0F81E11FC07`), Tuya (cloud, SmartGateway devices), Samsung washer/dryer (HACS LocalThings, local), Electrolux dishwasher/oven (HACS Electrolux Status, cloud), Thread, SmartThings, EZVIZ doorbell via go2rtc. Detail: [smart-home-matter](../../okf/smart-home-matter.md). [`.ai/okf/smart-home.md` „Path per system”]
+- Split: in-system scenes stay in the vendor hub (~300 Aqara scenes on the M3); HA owns cross-system automations, notifications and the dashboard; one automation owner per device. [`.ai/okf/smart-home.md`]
+- Room lights: one gate-built template light `light.swiatlo_<room>` per area (Aqara relays power the Hue bulbs), plus „Barwa <room>” sensors and „Światło adaptacyjne <room>” switches; Assist sees only the room lights. Detail: [smart-home-lights](../../okf/smart-home-lights.md). [`.ai/okf/smart-home-lights.md`]
+- Areas and dashboard „Dom” (`dashboard-dom`): built by `scripts/smart-home/dom.py` from the HA registry and the Aqara rooms of the newest inventory export; `panel --zapisz` overwrites manual edits. [`scripts/smart-home/dom.py:1-22`]
+- Repo-held automations: `deploy/bramka/automatyki/{pranie,suszenie,zmywanie,piekarnik,sciemniacze}.json`, saved into HA by `scripts/agent/ha-admin automatyka <nazwa>`; same title keeps the HA id, else `homelab_<nazwa>`. Other HA config (`configuration.yaml`: HomeKit Bridge, REST sensors, Gatus webhook; custom sentences) lives only in the VM and is changed by the owner. [`docs/bramka-podgladu.md:88`; `.ai/okf/smart-home.md`]
+- Agent access: writes only through the gate `ha-admin` (`http://192.168.51.25:8206/ha`, CT 103 only), which holds the HA admin token and allows a fixed list (aliases, areas, names, Assist exposure, registry and state reads, `light.turn_on/off`, room-light helpers, dashboard, repo automations); every call is logged in CT 108 `/var/log/bramka/ha-admin.log`. The read port 8204 is on hold (`503`, HOM-247). [`scripts/agent/ha-admin:1-35`; `docs/bramka-podgladu.md:14-15,89`]
+- Device inventory: `scripts/smart-home/inwentarz.py` (`smart-home-inwentarz`) exports every hub and cloud to CT 103 `~/smart-home-inwentarz/` (never the repo or Linear); secrets in `~/.config/homelab/smart-home`. Detail: [smart-home-inventory](../../okf/smart-home-inventory.md). [`scripts/smart-home/inwentarz.py:1-35`]
+- Events: consumes `automation.doorbell.streamed` (Generic camera), `monitoring.summary.published` (REST sensors) and `monitoring.probe.failed` (Gatus webhook); emits none with a carrier. Carriers: [events.yaml](@/agent/events.yaml); the other side: the domain `wiring.yaml`.
+- Backup: whole VM in nightly vzdump; no separate HA backup (restore = restore the VM). Updates: HA OS and Core through HA's own updater, manual (HA backs itself up first). Standards: [backup](okf:platform/standards/backup), [secrets](okf:platform/standards/secrets). [`.ai/okf/smart-home.md`; compute card]
+- Monitoring: Gatus „Home Assistant” (`http://192.168.51.11`, group „Lenovo · VM 100 Home Assistant”); smoke `homeassistant` (gate health route). [`deploy/homepage/gatus/config.yaml:237-239`; `deploy/smoke/smoke.py:657`]
+
+## Procedures
+Loaded by path, one unit of work each (not Claude Code skills):
+- `scripts/smart-home/dom.py`: `plan`/`obszary` [room-areas](@/skills/room-areas/SKILL.md), `panel` [dashboard-dom](@/skills/dashboard-dom/SKILL.md); `inwentarz.py` + `requirements.txt` (venv): [device-inventory](@/skills/device-inventory/SKILL.md), also the mDNS discovery of [smart-home-inventory](../../okf/smart-home-inventory.md).
+- [smart-home-lights](../../okf/smart-home-lights.md): [room-light](@/skills/room-light/SKILL.md), [assist-exposure](@/skills/assist-exposure/SKILL.md); [smart-home-appliances](../../okf/smart-home-appliances.md): [appliance-automation](@/skills/appliance-automation/SKILL.md); [smart-home-matter](../../okf/smart-home-matter.md): [homekit-bridge](@/skills/homekit-bridge/SKILL.md).
+- No procedure, on purpose: [smart-home](../../okf/smart-home.md) (overview: its facts are in this card); [smart-home-voice](../../okf/smart-home-voice.md) and [smart-home-questions](../../okf/smart-home-questions.md) (stacks of context `voice`, their own modules later, T6.x); `test_dom.py`, `test_inwentarz.py` (checks, not work).
+
+## Glossary
+- HA: Home Assistant. Assist: HA's voice pipeline. pokój: an HA area; lights are „Światło <pokój>”.
+- przekaźnik: an Aqara relay that powers Hue bulbs; never "decoupled", off when the light is off.
+- panel Dom: dashboard `dashboard-dom` built by `dom.py`.
+
+## Do
+- Change HA through `ha-admin` or a repo automation file; anything else (`configuration.yaml`, custom sentences, integrations) is an owner step with exact text.
+- A new automation file under `deploy/bramka/automatyki/` is a class C PR (owner merges), then `ssh pve-op deploy bramka`; see [DEPLOY.md](@/deploy/DEPLOY.md).
+
+## Don't
+- Never toggle real devices or relays to test without the owner's warning (owner 2026-11-24, HOM-477); never toggle the relays the lights card lists as never-toggle.
+- Never re-pair Aqara devices off the M3 or automate in HA a device an Aqara scene already drives (HOM-11).
+- Never re-expose Hue scenes, the hidden sockets or the fridge/Lenovo/ASUS plugs to Assist (HOM-503).
+- Never write Matter pairing codes, Thread datasets or the HomeKit setup code anywhere; never read or store the HA admin token.
+
+## Check
+- `python3 scripts/smoke/smoke.py homeassistant`; `scripts/agent/ha-admin stany --domena light`; tests `scripts/smart-home/test_dom.py`, `scripts/smart-home/test_inwentarz.py`.

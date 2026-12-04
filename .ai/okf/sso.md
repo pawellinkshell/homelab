@@ -5,10 +5,11 @@ description: One login for LAN services - Pocket ID passkeys (OIDC) and oauth2-p
 domain: foundations
 code_refs: [deploy/pocket-id/**, deploy/filebrowser/docker-compose.yml]
 docs: [deploy/pocket-id/README.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T04:53:49Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
 stale_after: "2027-02-18"
 ---
 # SSO: Pocket ID and forward auth
+Platform standard (tier 0): [platform/standards/sso](../platform/standards/sso/card.md).
 
 ## Facts
 - Pocket ID (HOM-231): stack `pocket-id` in CT 109 `krytyczne` `/opt/pocket-id` (moved from CT 101, HOM-370), only at `https://lab.home:1411` (passkey RP ID is `lab.home`, no port; IP or `http://` cannot use passkeys). LAN port `192.168.51.26:1411` is for Caddy and `/healthz` only. Owner account `pawel`; Wiktoria's account exists, onboarding waits on her (HOM-408).

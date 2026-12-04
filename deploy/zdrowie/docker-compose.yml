@@ -8,7 +8,7 @@ name: zdrowie
 services:
   influxdb:
     # InfluxDB stays on 1.x: garmin-grafana and the charts use InfluxQL on the 1.x API; 2.x needs a migration (Renovate: allowedVersions <2).
-    image: influxdb:1.13.2@sha256:ffa96366d916545608b8ae8dcc09d1efb5d792e4139096dfdcb1daf8789b211a
+    image: influxdb:1.13.2@sha256:1af977b298d63558897aeab3533e4f4e4d31dc9755da0b9b625fb3a4e56da332
     # Image default is uid 1500; ./influxdb belongs to the app account (1000) like other data dirs.
     user: "1000:1000"
     environment:
@@ -32,7 +32,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:13.3.1@sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
     depends_on: [influxdb]
     user: "1000:1000"
     security_opt:
@@ -113,7 +113,7 @@ services:
     # Only `latest` has garminconnect with Garmin's post-July-2026 login fix (the last tagged
     # release v0.5.0 cannot log in). Pinned by digest; Renovate proposes digest updates.
     # Replace with a version tag once upstream tags a release with the fix.
-    image: thisisarpanghosh/garmin-fetch-data:latest@sha256:b8259df2e0b82fc2a95cf5e927dfb05848f48f2d2cdddc550b89f0c9dee5f2fa
+    image: thisisarpanghosh/garmin-fetch-data:latest@sha256:991b3ad33574c182d27a74f7cd0e90d7e2c9c2127ead4ecba449b778058b7ad3
     depends_on: [influxdb]
     user: "1000:1000"
     security_opt:

@@ -31,30 +31,22 @@
    - after AUTOFIX_MAX attempts on the PR (a green head resets the count; or no HOM-xx in the title): AUTOFIX_GAVE_UP, label
      `czeka-na-właściciela` + a „Dla właściciela” comment on the issue, a phone notice; no more
      tries on that PR.
-4. Review for every PR (HOM-564): an open non-Renovate PR, draft or not, any branch name
-   (`worktree-*` too), whose head CI has been green for REVIEW_AFTER_MIN and which has no
-   REVIEW_PASS/FAIL of any head in the event ledger gets the Cezar review from this timer: a draft
-   is marked ready first (`gh pr ready`), then `pr-review <n> --issue-file <Linear text> --no-wait`,
-   and a detached `pr-review --result <run>` waits, comments and writes the verdict to the ledger.
-   Once per head SHA, at most REVIEWS_PER_RUN starts per run; exit 6 (the SHA already has a run,
-   e.g. the session's own) and exit 5 (run limit) count as handled; a failed start is retried after
-   REVIEW_RETRY_MIN; exit 11 (the pre-merge eval of the head was started or runs, HOM-788) is
-   asked again after EVAL_RETRY_MIN, at most EVAL_RETRIES times per SHA, the CI-triggered
-   start included (both keep the attempts in `eval-asked-<n>`, one line per head, and start under `start-lock-<n>`);
-   such an end is kept in `eval_done`, not `done`; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
-   stay with the session (a merge-only fix needs no new review).
-   Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
-   (przebieg <run>)” (a `--no-wait` start whose caller never ran `--result`) gets
-   `PR_REVIEW_IF_DONE=1 pr-review --result <run>` here: a finished run posts its comment, status and ledger
-   event; a running or limit-stopped run is left alone (exit 10) and asked again next run. Once
-   per run; skipped when the ledger has the run or a live pr-review process will collect it;
-   at most COLLECTS_PER_RUN per run, an error retried after REVIEW_RETRY_MIN.
-   Event first (HOM-604): this sweep is only the safety net. A push to a PR branch (session hook
-   after `git push` / `gh pr create` / `gh pr ready`, or this timer's own auto-fix push) starts
-   `pr-powiadomienia po-ci <pr|branch>` detached: it waits for the CI of that head SHA and, the
-   moment it is green on a PR with no review yet, starts the same review (no REVIEW_AFTER_MIN).
-   A newer head, red CI, a reviewed PR or PO_CI_MAX_MIN without a result end the wait; one waiter
-   per PR+SHA (lock file). The sweep then finds the run and gets exit 6 (handled).
+4. Drafts and uncollected review verdicts. merge-guard (scripts/agent/merge_guard, CT 103) starts
+   every review, eval, merge and deploy; this timer starts none (merge-guard K7, HOM-855).
+   - Draft → ready: an open non-Renovate draft whose head CI has been green for DRAFT_AFTER_MIN
+     gets `gh pr ready` once per head SHA (merge-guard holds a draft at its entry gate and never
+     marks it ready); a failure is retried after RETRY_MIN.
+   - Collect (HOM-758): a head whose „Cezar review”/„Cezar review B” status still says „Recenzja trwa
+     (przebieg <run>)” (merge-guard's detached `pr-review --result` died) gets
+     `PR_REVIEW_IF_DONE=1 pr-review --result <run>` here: a finished run posts its comment, status and
+     ledger event; a running or limit-stopped run is left alone (exit 10) and asked again next run.
+     Once per run; skipped when the ledger has the run or a live pr-review process will collect it;
+     at most COLLECTS_PER_RUN per run, an error retried after RETRY_MIN.
+   - `pr-powiadomienia po-ci …` exits 0 at once and does nothing (HOM-856): the push-triggered
+     CI waiter is gone; it stays callable for old copies of the pr-watch hook in other clones.
+     Each run (not --proba) removes the waiter's leftover `po-ci-*.lock` and `po-ci.log`.
+   The „PR gotowy” notice (2.) is not sent for a PR merge-guard merges itself (class A or B and no
+   fuse `SHADOW_MODE=all`, read through merge-guard's `tryb.owns_merge`).
    A notification counts as sent only after the webhook answered; failures are retried on the
    next run. More than MAX_SINGLE pending notifications go out as one summary.
 
@@ -63,9 +55,7 @@ State: ~/.local/state/pr-powiadomienia/stan.json, log: log.jsonl next to it (no 
 `pr-powiadomienia okf-merge %O %A %B` is the git merge driver for `.ai/okf/*.md` and service `card.md`:
     git config merge.okf.driver "/usr/local/bin/pr-powiadomienia okf-merge %O %A %B"
 """
-import contextlib
 import datetime as dt
-import fcntl
 import shutil
 import tempfile
 import importlib.machinery
@@ -101,18 +91,10 @@ CIFIX_STALE_H = 3              # a fix session that left the same red head this 
 READY_AFTER_MIN = 10           # a REVIEW_PASS this old on an open PR: automerge did not take it
 MERGE_GRACE_MIN = 10           # a merge younger than this may still get automerge's PR_MERGED (HOM-494)
 MERGE_MAX_AGE_H = 6            # older merges are not recorded (first run, long outage): ts would lie
-REVIEW_AFTER_MIN = 20          # safety net only: green head, PR never reviewed, this long → start (HOM-564)
-PO_CI_MAX_MIN = 45             # a push-triggered waiter gives up after this (HOM-604)
-PO_CI_POLL_S = 20              # s between CI looks of the waiter
-REVIEW_RUNNING_H = 3           # a review started here this recently counts as reviewed (no verdict yet)
-REVIEW_RETRY_MIN = 30          # a failed review start is retried after this
-EVAL_RETRY_MIN = 10            # HOM-788: pr-review exit 11 (the pre-merge eval runs)
-EVAL_RETRIES = 6               # retries per head
-REVIEWS_PER_RUN = 2            # review starts per timer run
-RUN_BUDGET_S = 1500            # one deadline for the timer run's starts and collects: 300 s of
+DRAFT_AFTER_MIN = 20           # a draft whose head CI is green this long is made ready (HOM-564)
+RETRY_MIN = 30                 # a failed `gh pr ready` or collect is retried after this
+RUN_BUDGET_S = 1500            # one deadline for the timer run's collects: 300 s of
                                # TimeoutStartSec=1800 stay for the state, ledger and notices (HOM-728)
-START_TIMEOUT = 420            # s for `pr-review --no-wait`: an Orca start may wait 30 s and recover
-                               # the run for 120 s more (rejestr TIMEOUT, RECOVER_S; HOM-728)
 COLLECTS_PER_RUN = 4           # collects of finished, uncollected reviews per timer run (HOM-758)
 COLLECT_TIMEOUT = 600          # s for one `PR_REVIEW_IF_DONE=1 pr-review --result`
 COLLECT_KEEP_D = 7             # collected run ids remembered this long
@@ -128,6 +110,9 @@ ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zd
 LEDGER = os.environ.get("ZDARZENIA_PLIK", os.path.join(HOME, ".local/state/homelab/zdarzenia.jsonl"))
 PR_REVIEW = os.environ.get("PR_POW_PR_REVIEW", os.path.join(REPO, "scripts/agent/pr-review"))
 HOM = re.compile(r"HOM-\d+")
+# merge-guard's mode (tryb.owns_merge: the classes it merges itself; no „PR gotowy” notice for them)
+MERGE_GUARD_TRYB = os.path.join(REPO, "scripts/agent/merge_guard/tryb.py")
+MERGE_GUARD_ENV = os.environ.get("PR_POW_MERGE_GUARD_ENV", "/etc/default/merge-guard")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
@@ -398,241 +383,86 @@ def review_passes(path=None):
     return out
 
 
-def reviewed_prs(path=None):
-    """PR numbers with any REVIEW_PASS or REVIEW_FAIL in the event ledger (HOM-564)."""
-    out = set()
-    try:
-        with open(path or LEDGER, encoding="utf-8") as f:
-            for line in f:
-                try:
-                    e = json.loads(line)
-                    if e.get("type") in ("REVIEW_PASS", "REVIEW_FAIL"):
-                        out.add(int((e.get("data") or {})["pr"]))
-                except (ValueError, KeyError, TypeError, AttributeError):
-                    continue
-    except OSError:
-        pass
-    return out
-
-
-def _eval_marks(n):
-    """{head: (attempts, time of the last one)} of PR n; one line per head."""
-    marks = {}
-    try:
-        with open(os.path.join(STATE_DIR, "eval-asked-%d" % n), encoding="utf-8") as f:
-            for line in f:
-                try:
-                    head, count, ts = line.split()
-                    marks[head] = (int(count), float(ts))
-                except ValueError:
-                    continue
-    except OSError:
-        pass
-    return marks
-
-
-def eval_asked(n, sha):
-    """(attempts, time of the last one) since the first exit 11 of this head, or None (HOM-788).
-
-    One file for both starters: the sweep and po_ci run beside each other, and a killed timer run
-    does not save its state. Written under start_lock. Every head of the PR keeps its own line
-    until the PR is closed, so a head that comes back keeps its used-up budget (review c22ce3f9 B5)."""
-    return _eval_marks(n).get(sha)
-
-
-def mark_eval(n, sha, count, ts):
-    marks = _eval_marks(n)
-    marks[sha] = (count, ts)
-    path = os.path.join(STATE_DIR, "eval-asked-%d" % n)
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
-        f.write("".join("%s %d %f\n" % (h, c, t) for h, (c, t) in marks.items()))
-    os.replace(path + ".tmp", path)
-
-
-@contextlib.contextmanager
-def start_lock(n):
-    """True when no other process starts the review of this PR now (held during the start)."""
-    os.makedirs(STATE_DIR, exist_ok=True)
-    with open(os.path.join(STATE_DIR, "start-lock-%d" % n), "w") as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            yield False
-            return
-        yield True
-
-
-def sync_eval(rec, n):
-    """Take attempts of the other starter (or of a killed run) into rec; True when there were any."""
-    count, ts = eval_asked(n, rec["sha"]) or (0, 0)
-    if count <= rec.get("eval", 0):
-        return False
-    rec.update(eval=count, eval_last=True, tried=ts)
-    return True
-
-
-def forget_closed(open_prs):
-    """Remove eval marks and start locks of PRs no longer open (HOM-788); a fresh one may be of a
-    PR newer than the list."""
-    open_numbers = {p["number"] for p in open_prs}
-    try:
-        for name in os.listdir(STATE_DIR):
-            m = re.match(r"(?:eval-asked|start-lock)-(\d+)$", name)
-            path = os.path.join(STATE_DIR, name)
-            if m and int(m.group(1)) not in open_numbers and time.time() - os.path.getmtime(path) > 86400:
-                os.remove(path)
-    except OSError:
-        pass
-
-
-def review_plan(state, open_prs, runs, reviewed, now):
-    """[(pr, issue)] whose Cezar review this timer starts now (HOM-564, pure but for state).
-
-    Draft state and branch name never matter. state["review"][pr] keeps the head SHA, when it was
-    first seen green and unreviewed, the last start attempt and whether it was handled. issue is
-    None when neither title nor body names a HOM-xx."""
-    rev = state.setdefault("review", {})
+def ready_plan(state, open_prs, runs, now):
+    """[pr] drafts to mark ready now (pure but for state): open non-Renovate drafts whose head CI has
+    been green for DRAFT_AFTER_MIN; once per head SHA, a failure retried after RETRY_MIN.
+    state["ready"][pr] keeps the head SHA, when it was first seen green, the last try and the result."""
+    rec_all = state.setdefault("ready", {})
     out = []
     for p in sorted(open_prs, key=lambda p: p["number"]):
         n, sha = p["number"], p.get("headRefOid") or ""
-        if not sha or author(p) in SKIP_AUTHORS or n in reviewed:
+        if not sha or not p.get("isDraft") or author(p) in SKIP_AUTHORS:
             continue
         if ci_state(runs, sha) != "green":
             continue
-        rec = rev.setdefault(str(n), {})
+        rec = rec_all.setdefault(str(n), {})
         if rec.get("sha") != sha:
             rec.clear()
             rec.update(sha=sha, green=now)
-        sync_eval(rec, n)  # HOM-788: the CI-triggered start may have been the first attempt
-        if rec.get("done") or rec.get("eval_done") or rec.get("eval", 0) > EVAL_RETRIES:
+        if rec.get("done") or now - rec.get("green", now) < DRAFT_AFTER_MIN * 60:
             continue
-        if not rec.get("eval") and now - rec.get("green", now) < REVIEW_AFTER_MIN * 60:
+        if rec.get("tried") and now - rec["tried"] < RETRY_MIN * 60:
             continue
-        wait = EVAL_RETRY_MIN if rec.get("eval_last") else REVIEW_RETRY_MIN
-        if rec.get("tried") and now - rec["tried"] < wait * 60:
-            continue
-        m = HOM.search(p.get("title", "")) or HOM.search(p.get("body") or "")
-        out.append((p, m and m.group(0)))
+        out.append(p)
     open_numbers = {str(p["number"]) for p in open_prs}
-    state["review"] = {k: v for k, v in rev.items() if k in open_numbers}
+    state["ready"] = {k: v for k, v in rec_all.items() if k in open_numbers}
     return out
 
 
-def start_review(p, issue):
-    """Draft → ready, then pr-review --no-wait and a detached --result. Returns (handled, why)."""
-    n = p["number"]
-    if not issue:
-        return True, "no HOM-xx"
-    if p.get("isDraft"):
-        r = subprocess.run([GH, "pr", "ready", str(n)], cwd=REPO, capture_output=True, text=True,
-                           timeout=60)
-        if r.returncode:
-            return False, "ready: " + (r.stderr.strip() or "error")[:120]
-    r = subprocess.run([LINEAR, "get", issue], cwd=REPO, capture_output=True, text=True, timeout=60)
-    if r.returncode or len(r.stdout.strip()) < 20:
-        return False, "linear get failed"
-    os.makedirs(STATE_DIR, exist_ok=True)
-    issue_file = os.path.join(STATE_DIR, "issue-%s.md" % issue)
-    with open(issue_file, "w", encoding="utf-8") as f:
-        f.write(r.stdout)
+def _load_file(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def pr_klasa(n):
+    """The merge class of PR n by the rules of this checkout (pr-etykiety klasa(), as merge-guard)."""
+    r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % n,
+                        "--jq", ".[] | {filename, status, previous_filename} | tojson"],
+                       cwd=REPO, capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise RuntimeError("gh: " + r.stderr.strip()[:200])
+    files = [json.loads(line) for line in r.stdout.splitlines() if line.strip()]
+    if not files:
+        raise RuntimeError("no files listed")
+    return _load_file("pr_etykiety_klasy", os.path.join(REPO, "scripts/agent/pr-etykiety")).klasa(files)
+
+
+def merge_guard_merges(n, env=None, klasa_of=None, path=None):
+    """True when merge-guard merges PR n itself now: `tryb.owns_merge(klasa, env, path)` of merge-guard's
+    own tryb.py (class A or B, no fuse `SHADOW_MODE=all` in /etc/default/merge-guard). Then the
+    „PR gotowy” notice is not sent: merge-guard merges it within a tick. Only owns_merge is called,
+    which every tryb.py version has. Anything unclear → False, the notice as before."""
     try:
-        r = subprocess.run([sys.executable, PR_REVIEW, str(n), "--issue-file", issue_file, "--no-wait"],
-                           cwd=REPO, capture_output=True, text=True, timeout=START_TIMEOUT,
-                           # HOM-788: only the scheduled head, never a newer one
-                           env=dict(os.environ, PR_REVIEW_GLOWICA=p.get("headRefOid") or ""))
-    except subprocess.TimeoutExpired:  # retried for this PR; the other PRs still get their start
-        return False, "pr-review timeout"
-    if r.returncode == 6:  # HOM-728 B5: the run that reviewed the head, collected by collect_sweep
-        m = re.search(r"already reviewed \(run ([0-9a-f]{8})", r.stderr or "")
-        return True, "already reviewed" + (" " + m.group(1) if m else "")
-    if r.returncode == 5:
-        return True, "run limit"
-    if r.returncode == 8:
-        return True, ("eval refused (HOM-788)" if "ewaluacja:" in (r.stderr or "")
-                      else "form findings (HOM-645)")
-    if r.returncode == 12:  # HOM-788: a push came in between; the new head gets its own turn
-        return False, "head moved"
-    if r.returncode == 11:  # HOM-788: the eval runs; the review starts when it passed
-        return False, "eval"
-    m = re.search(r"started run ([0-9a-f-]{8,})", r.stdout)
-    if r.returncode or not m:
-        return False, "pr-review exit %d" % r.returncode
-    with open(os.path.join(STATE_DIR, "review-started-%d" % n), "w", encoding="utf-8") as f:
-        f.write(m.group(1))  # HOM-604: a running review blocks waiters for newer heads
-    with open(os.path.join(STATE_DIR, "review-%d.log" % n), "a", encoding="utf-8") as out:
-        subprocess.Popen([sys.executable, PR_REVIEW, "--result", m.group(1)], cwd=REPO,
-                         stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                         start_new_session=True)
-    return True, "started " + m.group(1)[:8]
+        tryb = _load_file("merge_guard_tryb", MERGE_GUARD_TRYB)
+        klasa = (klasa_of or pr_klasa)(n)
+        return bool(tryb.owns_merge(klasa, os.environ if env is None else env, path or MERGE_GUARD_ENV))
+    except Exception:  # noqa: BLE001 - an unreadable mode or class keeps the notice
+        return False
 
 
-def review_sweep(state, open_prs, runs, now, reviewed=None, start=None, deadline=None,
-                 clock=time.time):
-    """Start the missing reviews (HOM-564). A start that could outlive the run's deadline is not
-    tried (HOM-728). Returns {pr: what happened} for the log."""
-    start = start or start_review
-    did, started = {}, 0
-    forget_closed(open_prs)
-    plan = review_plan(state, open_prs, runs, reviewed_prs() if reviewed is None else reviewed, now)
-    for p, issue in plan:
-        if started >= REVIEWS_PER_RUN:
-            break
-        if deadline is not None and clock() + START_TIMEOUT > deadline:
-            did[str(p["number"])] = "deadline"
-            break
-        n = p["number"]
-        rec = state["review"][str(n)]
-        with start_lock(n) as free:
-            if not free or sync_eval(rec, n):  # HOM-788: the CI-triggered start asks or just asked
-                did[str(n)] = "eval asked" if free else "start in progress"
-                continue
-            try:
-                ok, why = start(p, issue)
-            except (OSError, subprocess.SubprocessError) as e:
-                ok, why = False, type(e).__name__
-            asked_eval = why == "eval"
-            # the eval delay runs from the answer: a start may take minutes
-            tried = clock() if asked_eval else now
-            rec.pop("eval_last", None)
-            if asked_eval:  # HOM-788: ask again sooner
-                rec["eval_last"] = True
-            if not ok and why != "head moved" and (asked_eval or rec.get("eval")):  # every attempt since the first exit 11 counts
-                rec.update(eval=rec.get("eval", 0) + 1, tried=tried)
-                mark_eval(n, rec["sha"], rec["eval"], tried)
-                if rec["eval"] > EVAL_RETRIES:
-                    ok, why = True, "eval not finished, given up" + ("" if asked_eval else " (%s)" % why)
-        # a field of its own: a reverted timer (only `done`) takes the head up again
-        eval_end = ok and why.startswith("eval ")
-        rec.update(tried=tried, done=ok and not eval_end, eval_done=eval_end)
+def mark_ready(p):
+    """`gh pr ready <n>`: (ok, why)."""
+    r = subprocess.run([GH, "pr", "ready", str(p["number"])], cwd=REPO, capture_output=True, text=True,
+                       timeout=60)
+    if r.returncode:
+        return False, "ready: " + (r.stderr.strip() or "error")[:120]
+    return True, "ready"
+
+
+def ready_sweep(state, open_prs, runs, now, ready=None):
+    """Make the due drafts ready (ready_plan). Returns {pr: what happened} for the log."""
+    ready = ready or mark_ready
+    did = {}
+    for p in ready_plan(state, open_prs, runs, now):
+        try:
+            ok, why = ready(p)
+        except (OSError, subprocess.SubprocessError) as e:
+            ok, why = False, type(e).__name__
+        state["ready"][str(p["number"])].update(tried=now, done=ok)
         did[str(p["number"])] = why
-        # HOM-728: a timed-out start used START_TIMEOUT too; the cap keeps the sweep within
-        # REVIEWS_PER_RUN * START_TIMEOUT, inside the unit's TimeoutStartSec
-        # HOM-788: an exit 11 may have started the (slow) eval, so it takes a slot too
-        started += asked_eval or why.startswith("started") or why in ("pr-review timeout", "TimeoutExpired")
-        m = re.match(r"already reviewed ([0-9a-f]{8})$", why)
-        if m:  # HOM-728 B5: no pending status may name this run; collect_sweep asks for it
-            state.setdefault("exit6", {})[m.group(1)] = {"pr": p["number"], "sha": p.get("headRefOid"),
-                                                         "ts": now}
     return did
-
-
-def queued_reviews(state, open_prs):
-    """[(pr, sha, 'exit 6', run8)] runs named by an exit 6 of the PR's current head (HOM-728 B5);
-    entries of a new head or a closed PR are dropped."""
-    heads = {p["number"]: p.get("headRefOid") for p in open_prs}
-    q = {k: v for k, v in state.get("exit6", {}).items() if heads.get(v.get("pr")) == v.get("sha")}
-    state["exit6"] = q
-    return [(v["pr"], v["sha"], "exit 6", k) for k, v in sorted(q.items())]
-
-
-def collect_targets(stuck, queued):
-    """Pending-status runs, then exit 6 runs, each run once."""
-    seen, out = set(), []
-    for t in list(stuck) + list(queued):
-        if t[3] not in seen:
-            seen.add(t[3])
-            out.append(t)
-    return out
 
 
 # --- collect of finished reviews nobody collected (HOM-758) ---
@@ -703,7 +533,7 @@ def collect_result(run8):
 def collect_sweep(state, stuck, now, collected=None, alive=None, collect=None, deadline=None,
                   clock=time.time):
     """Collect the verdict of each finished review run left pending (HOM-758). Once per run; a
-    running run is asked again next time, an error after REVIEW_RETRY_MIN. Returns {run8: why}."""
+    running run is asked again next time, an error after RETRY_MIN. Returns {run8: why}."""
     collect = collect or collect_result
     collected = collected_runs() if collected is None else collected
     if alive is None:
@@ -715,7 +545,7 @@ def collect_sweep(state, stuck, now, collected=None, alive=None, collect=None, d
         if len(did) >= COLLECTS_PER_RUN:
             break
         r = rec.get(run8) or {}
-        if r.get("done") or (r.get("tried") and now - r["tried"] < REVIEW_RETRY_MIN * 60):
+        if r.get("done") or (r.get("tried") and now - r["tried"] < RETRY_MIN * 60):
             continue
         if any(c.startswith(run8) for c in collected) or run8 in alive[0] or n in alive[1]:
             continue
@@ -734,106 +564,6 @@ def collect_sweep(state, stuck, now, collected=None, alive=None, collect=None, d
                          **({"tried": now} if why.startswith("error") else {})}
     state["collect"] = {k: v for k, v in rec.items() if now - v.get("ts", now) < COLLECT_KEEP_D * 86400}
     return did
-
-
-# --- review on the CI-green event (HOM-604) ---
-
-def running_reviews(now=None):
-    """PR numbers whose review this script started < REVIEW_RUNNING_H ago (verdict may be pending)."""
-    now, out = now or time.time(), set()
-    try:
-        for name in os.listdir(STATE_DIR):
-            if name.startswith("review-started-"):
-                path = os.path.join(STATE_DIR, name)
-                if now - os.path.getmtime(path) < REVIEW_RUNNING_H * 3600:
-                    out.add(int(name.rsplit("-", 1)[1]))
-    except (OSError, ValueError):
-        pass
-    return out
-
-
-def po_ci_decision(pr, sha, runs, reviewed):
-    """What a push-triggered waiter does now: 'review', 'wait' or 'stop:<why>' (pure)."""
-    if pr.get("state") not in (None, "OPEN"):
-        return "stop:not open"
-    if author(pr) in SKIP_AUTHORS:
-        return "stop:renovate"
-    if pr.get("headRefOid") != sha:
-        return "stop:newer head"
-    if pr["number"] in reviewed:
-        return "stop:reviewed"
-    st = ci_state(runs, sha)
-    if st is None:
-        return "wait"
-    return "stop:red" if st == "red" else "review"
-
-
-def po_ci(target, sleep=time.sleep, clock=time.time, view=None, runs_of=None, reviewed=None,
-          start=None):
-    """Wait for the CI of the PR's current head and start its review when green (HOM-604)."""
-    view = view or (lambda: gh_json(["pr", "view", str(target), "--json",
-                                     "number,state,headRefOid,headRefName,author,title,body,isDraft"]))
-    runs_of = runs_of or (lambda sha: gh_json(["run", "list", "--commit", sha, "--limit", "20", "--json",
-                                               "headSha,status,conclusion,createdAt,databaseId"]))
-    reviewed = reviewed or (lambda: reviewed_prs() | running_reviews())
-    start = start or start_review
-    pr = view()
-    sha = pr.get("headRefOid") or ""
-    entry = {"po_ci": pr.get("number"), "sha": sha[:7]}
-    os.makedirs(STATE_DIR, exist_ok=True)
-    for old in os.listdir(STATE_DIR):  # locks of finished waits, older than a day
-        old = os.path.join(STATE_DIR, old)
-        if old.endswith(".lock") and "po-ci-" in old and time.time() - os.path.getmtime(old) > 86400:
-            os.remove(old)
-    lock = os.path.join(STATE_DIR, "po-ci-%s-%s.lock" % (pr.get("number"), sha[:12]))
-    try:
-        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-    except FileExistsError:
-        entry["wynik"] = "stop:already waiting"
-        log(entry)
-        return entry
-    try:
-        deadline = clock() + PO_CI_MAX_MIN * 60
-        while True:
-            what = po_ci_decision(pr, sha, runs_of(sha), reviewed())
-            if what == "review":
-                m = HOM.search(pr.get("title", "")) or HOM.search(pr.get("body") or "")
-                with start_lock(pr["number"]) as free:
-                    if not free or eval_asked(pr["number"], sha):  # HOM-788: the sweep has the retries
-                        what = "stop:eval asked" if free else "stop:start in progress"
-                        break
-                    try:
-                        ok, why = start(pr, m and m.group(0))
-                    except (OSError, subprocess.SubprocessError) as e:
-                        ok, why = False, type(e).__name__
-                    what = "review:" + why
-                    if why == "eval":
-                        mark_eval(pr["number"], sha, 1, clock())
-                break
-            if what != "wait":
-                break
-            if clock() >= deadline:
-                what = "stop:timeout"
-                break
-            sleep(PO_CI_POLL_S)
-            pr = view()
-    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
-        what = "stop:" + type(e).__name__
-    entry["wynik"] = what
-    log(entry)
-    return entry
-
-
-def spawn_po_ci(target):
-    """Start `pr-powiadomienia po-ci <target>` detached (HOM-604). Never raises."""
-    try:
-        os.makedirs(STATE_DIR, exist_ok=True)
-        with open(os.path.join(STATE_DIR, "po-ci.log"), "a", encoding="utf-8") as out:
-            subprocess.Popen([sys.executable, os.path.abspath(__file__), "po-ci", str(target)],
-                             cwd=REPO, stdout=out, stderr=subprocess.STDOUT,
-                             stdin=subprocess.DEVNULL, start_new_session=True)
-    except OSError:
-        pass
 
 
 def ledger_merges(path=None):
@@ -972,7 +702,6 @@ def autofix(pr, main):
             return False, "checks"
         if git(["push", "-q", "origin", "HEAD:refs/heads/" + branch], cwd=wt).returncode:
             return False, "push"
-        spawn_po_ci(pr["number"])  # HOM-604: the new head gets its review on green CI
         return True, "ok"
     except (OSError, subprocess.TimeoutExpired) as e:
         return False, type(e).__name__
@@ -1109,11 +838,29 @@ def send(url, payload, post=None):
     return None
 
 
+def drop_po_ci_leftovers(state_dir):
+    """HOM-856: remove the files of the retired po-ci waiter (`po-ci-*.lock`, `po-ci.log`).
+
+    The waiter itself removed its day-old locks; nothing else does now. Returns the names removed."""
+    gone = []
+    try:
+        names = os.listdir(state_dir)
+    except OSError:
+        return gone
+    for name in sorted(names):
+        if name == "po-ci.log" or (name.startswith("po-ci-") and name.endswith(".lock")):
+            try:
+                os.remove(os.path.join(state_dir, name))
+                gone.append(name)
+            except OSError:
+                pass
+    return gone
+
+
 def main(argv):
     if argv[1:2] == ["okf-merge"] and len(argv) == 5:
         return okf_merge(*argv[2:5])
-    if argv[1:2] == ["po-ci"] and len(argv) == 3:
-        po_ci(argv[2])
+    if argv[1:2] == ["po-ci"]:  # HOM-856: no-op for old pr-watch hook copies
         return 0
     proba = "--proba" in argv
     now = time.time()
@@ -1126,6 +873,9 @@ def main(argv):
         heartbeats = pw.read_json(os.path.join(pw.STATE_DIR, "heartbeats.json"), {})
     except Exception as e:  # noqa: BLE001 — notifications still work without the hook
         entry["scan_error"] = type(e).__name__
+    gone = [] if proba else drop_po_ci_leftovers(STATE_DIR)
+    if gone:
+        entry["po_ci_removed"] = len(gone)
     state_path = os.path.join(STATE_DIR, "stan.json")
     state = read_json(state_path, {})
     try:
@@ -1170,9 +920,8 @@ def main(argv):
     if proba:
         for p, action in ci_plan(state, open_prs, runs, heartbeats, now):
             print("cifix:%d | %s" % (p["number"], action))
-        for p, issue in review_plan(json.loads(json.dumps(state)), open_prs, runs, reviewed_prs(), now):
-            print("review:%d | %s%s" % (p["number"], issue or "no HOM-xx",
-                                        " (draft → ready)" if p.get("isDraft") else ""))
+        for p in ready_plan(json.loads(json.dumps(state)), open_prs, runs, now):
+            print("ready:%d | draft → ready" % p["number"])
         try:
             for n, _sha, context, run8 in stuck_reviews(open_prs, head_statuses):
                 print("collect:%d | %s %s" % (n, context, run8))
@@ -1187,16 +936,17 @@ def main(argv):
             cifix = {"error": type(e).__name__}
         if cifix:
             entry["cifix"] = cifix
+        for old in ("review", "exit6"):  # K7 (HOM-855): state of the retired review starts
+            state.pop(old, None)
         try:
-            review = review_sweep(state, open_prs, runs, now, deadline=now + RUN_BUDGET_S)
-        except Exception as e:  # noqa: BLE001 — notifications go on without the review sweep
-            review = {"error": type(e).__name__}
-        if review:
-            entry["review"] = review
+            ready = ready_sweep(state, open_prs, runs, now)
+        except Exception as e:  # noqa: BLE001 — notifications go on without the draft sweep
+            ready = {"error": type(e).__name__}
+        if ready:
+            entry["ready"] = ready
         try:  # HOM-758: verdicts of --no-wait runs nobody collected
-            targets = collect_targets(stuck_reviews(open_prs, head_statuses),
-                                      queued_reviews(state, open_prs))
-            collect = collect_sweep(state, targets, now, deadline=now + RUN_BUDGET_S)
+            collect = collect_sweep(state, stuck_reviews(open_prs, head_statuses), now,
+                                    deadline=now + RUN_BUDGET_S)
         except Exception as e:  # noqa: BLE001 — notifications go on without the collect
             collect = {"error": type(e).__name__}
         if collect:
@@ -1216,6 +966,8 @@ def main(argv):
         state["merged"] = sorted(p["number"] for p in merged)
     items = pending(state, merged, open_prs, runs, main_sha, watch_state, heartbeats, now, fixed,
                     review_passes())
+    # merge-guard merges these itself (class A or B); a „gotowy” notice would only be noise
+    items = [i for i in items if i["kind"] != "gotowy" or not merge_guard_merges(i["pr"])]
     if proba:
         for i in items:
             print("%s | %s | %s" % (i["key"], i["title"], i["message"].replace("\n", " / ")))
@@ -1236,7 +988,7 @@ def main(argv):
     write_json(state_path, record(state, done, open_numbers))
     entry.update(main=(main_sha or "")[:7], pending=[i["key"] for i in items],
                  sent=[i["key"] for i in done])
-    if items or any(entry.get(k) for k in ("scan_error", "autofix", "cifix", "review", "collect", "ledger")):
+    if items or any(entry.get(k) for k in ("scan_error", "autofix", "cifix", "ready", "collect", "ledger")):
         log(entry)
     return 0
 

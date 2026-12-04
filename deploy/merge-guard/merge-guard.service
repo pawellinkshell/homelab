@@ -1,0 +1,42 @@
+[Unit]
+Description=merge-guard: dyspozytor PR-ów (klasy A, B, C, scalenie A i B; HOM-811, HOM-855)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=claude
+Group=claude
+Environment=HOME=/home/claude
+Environment=PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=GH_NO_UPDATE_NOTIFIER=1
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# SHADOW_MODE=1: tryb normalny (wszystkie klasy, scalenie A i B); SHADOW_MODE=all: bezpiecznik,
+# wszystko w cieniu; SHADOW_MODE=0: usługa kończy się kodem 2 i nie startuje ponownie.
+Environment=SHADOW_MODE=1
+Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl
+# Przebieg co 60 s (HOM-861, HOM-885): ok. 13 odczytów API GitHuba na przebieg przy 3 PR-ach.
+Environment=MERGE_GUARD_INTERVAL=60
+# Wspólny plik z panelem (konto Claude: CLAUDE_CONFIG_DIR; MERGE_GUARD_CHECK_KIND=status|checkrun|auto).
+# Bezpiecznik SHADOW_MODE=all usługa czyta z pliku w każdym przebiegu, bez restartu.
+# Wartości z pliku wygrywają z Environment= powyżej, więc SHADOW_MODE=0 i tak kończy usługę kodem 2.
+EnvironmentFile=-/etc/default/merge-guard
+# Kod i reguły klas z worktree trzymanego na origin/main przez ct103-zadanie.
+Environment=PYTHONPATH=/home/claude/homelab/.claude/worktrees/main-ro/scripts/agent
+WorkingDirectory=/home/claude/homelab/.claude/worktrees/main-ro
+# /var/lib/merge-guard: dziennik, migawka, report.json i executor.json (klucze efektora K3).
+StateDirectory=merge-guard
+ExecStart=/usr/bin/python3 -m merge_guard
+# Proces kończy się sam po zmianie kodu albo reguł klas na dysku; systemd uruchamia go od nowa.
+Restart=always
+RestartSec=60
+# K3: restart (po każdej zmianie kodu) nie zabija odłączonych procesów efektora (etap2,
+# pr-review --result); kończy się tylko sam dyspozytor.
+KillMode=process
+RestartPreventExitStatus=2
+NoNewPrivileges=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

@@ -88,6 +88,15 @@ A FAIL is never retried here (one manual `rejestr.py start-eval`). Passed → he
 it. PR_REVIEW_EWALUACJA=none skips it, =<dir> takes the rules from another tree (tests);
 PR_REVIEW_EVAL_LOCK = lock file. PR_REVIEW_GLOWICA=<sha> (PR timer): another head → exit 12, nothing starts.
 
+HOM-819 (merge-guard K3, class C live): PR_REVIEW_PONOWKA=<sha> lets one more run start on that
+exact head only when its one earlier run ended without a verdict (merge-guard's single retry after
+`nieznane`); a head with a PASS or FAIL, a running run or two runs keeps exit 6, and unlike
+--owner-approved it never passes MAX_RUNS. Unset, nothing changes. merge-guard also passes
+PR_REVIEW_EWALUACJA=none: its eval runs after the review. HOM-821 (K4): with both that and
+MERGE_GUARD_EXECUTOR=1 (only merge-guard's executor sets it), a PR with `model-prompt` V rows gets
+one more header line `V: model-prompt | M9: N/A …`: the eval is merge-guard's next stage, so the
+reviewer grades M9 N/A instead of FAIL for the missing eval; the merge still needs its PASS.
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
@@ -515,6 +524,17 @@ def incremental_section(prev, head):
     return s
 
 
+def no_verdict(run):
+    """HOM-819: the run ended without reaching the verdict check (no pass, no fail): an engine or
+    infrastructure error. A running run or one with any verdict is not."""
+    if run.get("status") in ACTIVE:
+        return False
+    taken = (run.get("graphState") or {}).get("taken") or []
+    if any(str(t).startswith("verdict.") for t in taken):
+        return False
+    return steps_of(run).get("verdict", {}).get("status") != "done" and not resumed(run)
+
+
 def check_limits(number, head, owner_approved):
     """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past MAX_RUNS
     (exit 5) unless the owner approved it. Returns the earlier runs, oldest first."""
@@ -527,7 +547,14 @@ def check_limits(number, head, owner_approved):
                          "never resumed: ask the owner, then rerun with --owner-approved)"
             % (number, head[:7], same[-1]["id"][:8], last_step(same[-1]).get("error"),
                same[-1]["id"]))
-    if same and not owner_approved:
+    # HOM-819: merge-guard's one retry after `nieznane` on this exact head: only when the head has
+    # exactly one run, it ended and it never reached a verdict (a FAIL is never replaced);
+    # MAX_RUNS still holds
+    retry = (len(same) == 1 and os.environ.get("PR_REVIEW_PONOWKA") == head
+             and no_verdict(same[0]))
+    if retry:
+        print("pr-review: merge-guard retry of head %s (PR_REVIEW_PONOWKA)" % head[:7], file=sys.stderr)
+    if same and not owner_approved and not retry:
         die(6, "PR #%d head %s was already reviewed (run %s, %s). Push the fixes first; "
                "a FAIL is never replaced by re-running the same commit. Verdict of that run "
                "(also one started on the CI-green event, HOM-604): scripts/agent/pr-review --result %s"
@@ -653,6 +680,17 @@ def stage2(number, pr):
     return mod.naglowek(res)
 
 
+def m9_deferred(vrows, head):
+    """HOM-821: the M9 line of a review merge-guard starts before its eval stage, "" otherwise."""
+    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or os.environ.get("PR_REVIEW_EWALUACJA") != "none":
+        return ""
+    if not any(line.startswith("V: model-prompt |") for line in vrows.splitlines()):
+        return ""
+    return ("V: model-prompt | M9: N/A at review time: merge-guard runs agent-eval-rfc for head %s "
+            "after this review passes (its stage `ewaluacja`) and the merge waits for that PASS; "
+            "grade M9 N/A, not FAIL, for the missing eval\n" % head)
+
+
 def eval_row(number, head):
     """HOM-788: the header row of a passed pre-merge eval, "" when the PR needs none. Anything
     else ends this script before a paid review run."""
@@ -699,7 +737,8 @@ def start(number, issue_file, owner_approved=False):
     m9row = "" if second else eval_row(number, pr["headRefOid"])
     prev = None if second else last_full(runs)  # HOM-731: never a run stopped on S2
     header = incremental_header(prev) if prev else ""
-    vrows = m9row + ("" if second else matrix_rows(pr.get("files")))
+    mrows = "" if second else matrix_rows(pr.get("files"))
+    vrows = m9row + m9_deferred(mrows, pr["headRefOid"]) + mrows
     krows = "" if second else decision_rows()  # HOM-681
     erows = "" if second else evidence_rows(pr, issue_text)
     erows += "F: pass\n" if form_ok else ""  # HOM-645: R8 takes the validator's result
@@ -723,7 +762,7 @@ def start(number, issue_file, owner_approved=False):
     else:
         run_id = json.loads(cezar("POST", "/runs", body))["id"]
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run_id[:8])
-    # `started run <id>` is a contract: deploy/claude-usage/pr-powiadomienia parses it.
+    # `started run <id>` is a contract: merge-guard's executor (STARTED_RUN) parses it.
     print("started run %s for PR #%d at %s (engine %s, model %s, run %d of %d%s)"
           % (run_id, number, pr["headRefOid"][:7], SILNIK, model, len(runs) + 1, MAX_RUNS,
              ", incremental" if header else ""))
@@ -853,10 +892,11 @@ def checks_text(run, sha, number):
 
 
 def review_text(run):
-    """Last agent message that carries a verdict: Orca from the run's agent steps, Cezar from
-    the run's SSE event history."""
+    """Last agent message that carries a verdict: Orca from the review file the engine kept
+    (full report, HOM-807; else the run's agent steps, marked when cut), Cezar from the run's
+    SSE event history."""
     if engine(run) == "orca":
-        return rejestr.last_marked(run, "VERDICT:", "(no review text in the run)")
+        return rejestr.review_text(run, "VERDICT:", "(no review text in the run)")
     raw = cezar("GET", "/runs/%s/events" % run["id"], allow_timeout=True)
     return rejestr.cezar_last_marked(raw, "VERDICT:", "(no review text in the run events)")
 

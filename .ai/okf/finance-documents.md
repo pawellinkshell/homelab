@@ -4,12 +4,13 @@ description: dokumenty container: linking mail documents, attachments and receip
 domain: papers-and-money
 code_refs: [deploy/firefly/dokumenty.py, deploy/firefly/test_dokumenty.py, deploy/firefly/nakladka/**, docs/finanse-dokumenty.md]
 docs: [docs/finanse-dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T00:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:07:40Z}
 stale_after: "2027-02-23"
 ---
 # Finance: document matching (dokumenty, nakladka)
 
 Part of [finance](finance.md) (stack, tokens, deploy, Don't rules).
+Procedures (module firefly): [documents-manual-list](../modules/firefly/skills/documents-manual-list/SKILL.md).
 
 ## Facts
 - Mail documents (HOM-171): container `dokumenty` (`dokumenty.py`, every 30 min) reads odsiew's queue `/opt/poczta/stan/dokumenty/dokumenty.json` (ro), finds the Paperless doc by `original_filename__iexact` (account `dopasowanie`, view + change for the HOM-225 backlink, token `/opt/firefly/sekrety/paperless-dopasowanie`), and PUTs `external_url` = Paperless link on the single matching withdrawal (Firefly PAT `/opt/firefly/sekrety/dokumenty-dopasowanie`). Only empty `external_url`, never splits, one doc per transaction, `apply_rules`/`fire_webhooks` false. Rules: Bolt/Uber same amount −2..+5 days; Enea bill amount + name up to due+10 days; Enea settlement → first „Opłata za prąd” prepayment after mail. Enea bill instalment with no transfer of its amount (HOM-217) → last free „Opłata za prąd” prepayment 0–31 days before the due date, not before mail−2. HOM-216: Przelewy24/Tpay/Curve as receipts; Ikano kind `rata` (amount + „ikano”, −40..0 days: the statement follows the payment); ZEC bill → standing order titled with the customer number (`klucz` from the mail, digits only, else source name), prepayment up to 10 days before the mail (`przed_mailem`). `inny_ok` sources: candidate already linked → status `inny-dokument` (same purchase has another document); Curve `brak_ok`: no transaction → `bez-transakcji` (card not in Firefly); neither is on the manual list. Rest → manual list (`dokumenty.py raport`), state `/opt/firefly/stan/dokumenty.json` incl. `do_decyzji` (list with links, read ro by odsiew for the mail report). Rule change → bump `RULES_VERSION` (waiting entries rechecked once). Dry run with fresh state: `-e DOKUMENTY_STAN=/tmp/brak … proba`. Measured 11-13: 88/31 before HOM-217, 100/19 after; HOM-216 sources: 300 linked, 19 manual (Curve 181/272, P24 59/71, Tpay 22/25, ZEC 23/23, Ikano 15/15).

@@ -10,6 +10,15 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -42,6 +51,9 @@ elif a[0] == "api" and "/contents/" in a[-1]:
                           for n in sorted(os.listdir(f))]))
     else: sys.stdout.write(open(f).read())
 elif a[0] == "api" and "/compare/" in a[1]: print(open(d + "/behind").read())
+elif a[0] == "api" and "/comments" in a[-1]:
+    f = d + "/comments.json"
+    print(open(f).read() if os.path.exists(f) else "[]")
 elif a[0] == "api": print(open(d + "/files.json").read())
 elif a[:2] == ["run", "list"]: print(open(d + "/ci.json").read())
 elif a[:2] == ["run", "view"]:
@@ -141,6 +153,22 @@ class UnitTest(unittest.TestCase):
         # the rest of the engine folder stays class A
         for other in ("scripts/orca/test_silnik.py", "scripts/orca/rejestr.py", "scripts/orca/README.md"):
             self.assertEqual(am.classify(other), "A", other)
+
+    def test_knowledge_roots_are_class_a(self):
+        # HOM-869 (epic HOM-867): the four knowledge roots are cards, nothing live
+        for p in (".ai/modules/firefly/card.md", ".ai/infra/compute/103.md", ".ai/platform/engine/card.md",
+                  ".ai/domains/papers-and-money/card.md", ".ai/modules/x/deploy/DEPLOY.md",
+                  ".ai/modules/x/agent/agent.yaml", ".ai/platform/policies.md"):
+            self.assertEqual(am.classify(p), "A", p)
+            self.assertEqual(am.file_reasons([mod(p)]), [], p)
+        # policies and decisions stay with the owner; agent rule files stay C anywhere
+        for p in (".ai/platform/policies/clean-agent.md", ".ai/platform/decisions/x.md",
+                  ".ai/platform/policies/sub/x.md", ".ai/modules/x/CLAUDE.md", ".ai/domains/d/AGENTS.md"):
+            self.assertEqual(am.classify(p), "C", p)
+            self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
+        owners = (REPO / ".github/CODEOWNERS").read_text().splitlines()
+        for p in ("/.ai/platform/policies/", "/.ai/platform/decisions/"):
+            self.assertIn(p + " @pawellinkshell", owners)
 
     def test_no_class(self):
         # live with no rollback, or not on any list: the owner merges
@@ -501,7 +529,7 @@ class EvalGateTest(unittest.TestCase):
                 am.eval_paths(broken, [mod("CLAUDE.md")])
 
     def test_owner_override_names_the_sha(self):
-        f = Path(tempfile.mkdtemp()) / "eval-override"
+        f = Path(_mkdtemp()) / "eval-override"
         f.write_text("%s HOM-1 flaky case\n%s HOM-2\n" % (SHA, OLD))
         f.chmod(0o644)
         me = os.getuid()
@@ -514,14 +542,40 @@ class EvalGateTest(unittest.TestCase):
         self.assertIsNone(am.override_for(SHA, f.with_name("missing"), owner=me))
 
 
+class DocsOnlyTest(unittest.TestCase):
+    """HOM-866 A1/A2 (owner D5): a docs-only PR needs no model review."""
+
+    def test_docs_only_paths(self):
+        for names in (["docs/a.md"], ["docs/img/x.png", "docs/b.md"], [".ai/okf/merge-guard.md"],
+                      ["README.md", "scripts/x.md", "x/README.md"],
+                      [".ai/okf/index.md", "docs/c.md"]):
+            self.assertTrue(am.docs_only([mod(n) for n in names]), names)
+
+    def test_anything_else_is_reviewed(self):
+        for names in (["CLAUDE.md"], ["AGENTS.md"], [".claude/skills/x/SKILL.md"],
+                      [".ai/okf/decisions/x.md"], [".ai/okf/policies/x.md"],
+                      [".ai/cezar/services/paperless/card.md"], [".ai/index.md"],
+                      [".ai/orca/workflows/x.md"], ["deploy/vaultwarden/README.md"],
+                      ["docs/a.md", "scripts/x.py"], ["mkdocs.yml"], ["deploy/homepage/README.md"], []):
+            self.assertFalse(am.docs_only([mod(n) for n in names]), names)
+
+    def test_a_rename_counts_its_source(self):
+        self.assertFalse(am.docs_only([mod("docs/a.md", "renamed", previous_filename="scripts/a.py")]))
+        self.assertTrue(am.docs_only([mod("docs/a.md", "renamed", previous_filename="docs/b.md")]))
+
+
 class EndToEndTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(_mkdtemp())
         for name, src in (("gh", FAKE_GH), ("cezar-api", FAKE_CEZAR)):
             p = self.tmp / name
             p.write_text(src)
             p.chmod(0o755)
-        self.env = {**os.environ, "FAKE_DIR": str(self.tmp),
+        # HOM-824: no switch of the host (/etc/default/merge-guard, MERGE_GUARD_* of the process)
+        base_env = {k: v for k, v in os.environ.items()
+                    if not k.startswith("MERGE_GUARD_") and k != "SHADOW_MODE"}
+        self.env = {**base_env, "FAKE_DIR": str(self.tmp),
+                    "MERGE_GUARD_UI_ENV_FILE": str(self.tmp / "merge-guard"),
                     "AUTOMERGE_GH": str(self.tmp / "gh"),
                     "AUTOMERGE_CEZAR": str(self.tmp / "cezar-api"),
                     "AUTOMERGE_DISABLED_FILE": str(self.tmp / "disabled"),
@@ -535,7 +589,7 @@ class EndToEndTest(unittest.TestCase):
                          "body": "Poprawka opisu.\n\nCloses HOM-86",
                          "headRefName": "pawellinkshell/hom-86-x", "headRefOid": SHA,
                          "baseRefOid": BASE},
-                     files=[[{"filename": "docs/jev.md", "status": "modified"}]],
+                     files=[[{"filename": "scripts/jev.py", "status": "modified"}]],  # HOM-866: reviewed
                      ci=[{"name": "PR checks", "headSha": SHA, "status": "completed",
                           "conclusion": "success", "databaseId": 1}],
                      cezar=[review_run()])
@@ -585,6 +639,37 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("automerge: ledger PR_MERGED", r.stderr)
 
+    def test_merge_guard_k5_merges_the_class_itself(self):  # HOM-824
+        (self.tmp / "merge-guard").write_text("")  # K7: the target mode, no switch needed
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("merge-guard merges class A itself", r.stdout)
+        self.assertFalse((self.tmp / "merged").exists())
+        self.assertEqual(self.log()[-1]["result"], "merge-guard")
+        self.assertEqual(self.run_am("--check").returncode, 0)  # the check still answers
+        r = self.run_am(MERGE_GUARD_EXECUTOR="1")  # merge-guard's own call merges
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.tmp / "merged").exists())
+
+    def test_merge_guard_k5_marker_on_a_host_without_the_switch(self):  # HOM-824 (CT 104)
+        mark = {"body": "<!-- merge-guard:checklist -->\n<!-- merge-guard:k5 -->\nx",
+                "author_association": "OWNER"}
+        self.fixture(comments=[dict(mark, author_association="NONE")])
+        self.assertEqual(self.run_am().returncode, 0)  # not the owner's comment: ignored
+        (self.tmp / "merged").unlink()
+        self.fixture(comments=[mark])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("merge-guard merges class A itself", r.stdout)
+        self.assertFalse((self.tmp / "merged").exists())
+        self.assertEqual(self.run_am(MERGE_GUARD_EXECUTOR="1").returncode, 0)
+
+    def test_merge_guard_fuse_gives_the_merge_back(self):  # HOM-824, K7 HOM-855
+        (self.tmp / "merge-guard").write_text("SHADOW_MODE=all\n")
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.tmp / "merged").exists())
+
     def test_check_does_not_merge(self):
         r = self.run_am("--check")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -632,23 +717,19 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(self.log()[-1]["result"], "merged")
         self.assertEqual(self.log()[-1]["class"], "B")
 
-    def test_class_b_needs_second_review(self):
-        """HOM-586: one PASS is not enough for class B."""
-        self.class_b("title: Homelab\n")
-        self.fixture(cezar=[review_run()])
-        r = self.run_am()
-        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("no pr-review-b run (Cezar or Orca) for PR #87", r.stdout)
-        self.assertIn("--drugi", r.stdout)
-        self.assertFalse((self.tmp / "merged").exists())
-
-    def test_class_b_second_review_failed(self):
-        self.class_b("title: Homelab\n")
-        self.fixture(cezar=[review_run(), review_run(workflow="pr-review-b", rid="r2",
-                                                     status="failed", verdict="failed")])
-        r = self.run_am()
-        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("Cezar pr-review-b r2000000 did not pass", r.stdout)
+    def test_class_b_second_review_is_advisory(self):
+        """HOM-866 A3 (owner D2): no pr-review-b run, or a failed one, does not refuse; merge-guard
+        decides when a second-review FAIL blocks. The first review still must pass."""
+        for cezar in ([review_run()],
+                      [review_run(), review_run(workflow="pr-review-b", rid="r2",
+                                                status="failed", verdict="failed")]):
+            self.class_b("title: Homelab\n")
+            self.fixture(cezar=cezar)
+            r = self.run_am("--check")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertNotIn("pr-review-b", r.stdout)
+        self.fixture(cezar=[review_run(workflow="pr-review-b", rid="r2")])
+        self.assertEqual(self.run_am("--check").returncode, 4)
 
     def test_class_b_secret_in_added_line(self):
         self.class_b("title: Homelab\n", patch="@@ -0,0 +1 @@\n+token: ghp_" + "A1b2" * 10 + "\n")
@@ -721,7 +802,16 @@ class EndToEndTest(unittest.TestCase):
 
     def test_missing_review_refused(self):
         self.fixture(cezar=[])
-        self.assertEqual(self.run_am().returncode, 4)
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("no pr-review run", r.stdout)
+
+    def test_docs_only_merges_without_a_review(self):  # HOM-866 A1 (owner D5)
+        self.fixture(cezar=[], files=[[mod("docs/jev.md"), mod(".ai/okf/pr-review.md")]])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.tmp / "merged").exists())
+        self.assertEqual(self.log()[-1]["review_run"], "docs-only")
 
     def eval_pr(self, behind="0"):
         """A class B PR that changes an Orca workflow, with both reviews passed."""

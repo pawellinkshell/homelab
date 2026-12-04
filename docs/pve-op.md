@@ -96,7 +96,7 @@ ssh pve-op deploy cezar        # instalacja, daemon-reload, restart usług z man
 
 | Komponent | Cel | Usługi |
 |---|---|---|
-| `cezar` | CT 104 | restart `cezar` (tylko bez aktywnego przebiegu) i `caddy` przy zmianie ich plików; timery `cezar-npm-update`, `cezar-repo-sync` |
+| `cezar` | CT 104 | restart `cezar` (tylko bez aktywnego przebiegu) i `caddy` przy zmianie ich plików; timery `cezar-npm-update`, `cezar-repo-sync`, `homelab-tmp-clean` (HOM-848) |
 | `update-report` | `pve` | timer `update-report` |
 | `glances` | `pve` | restart `glances-api@192.168.51.10` |
 | `straznik-lacza` | `pve` | timer `straznik-lacza` (co minutę, [HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)) |

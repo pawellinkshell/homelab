@@ -9,6 +9,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 PR_REVIEW = Path(__file__).resolve().with_name("pr-review")
 SHA = "a" * 40
@@ -87,7 +96,7 @@ def ledger(path):
 
 class PrReviewTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(_mkdtemp())
         for name, src in (("gh", FAKE_GH), ("cezar-api", FAKE_CEZAR)):
             p = self.tmp / name
             p.write_text(src)
@@ -914,6 +923,35 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("Recenzja Orca: FAIL", (self.tmp / "comment").read_text())
 
+    def long_review(self, keep_file):
+        """HOM-807: a FAIL review longer than the engine's 20000-character summary limit."""
+        rows = "".join("| B%d | x | PASS | f:%d |\n" % (i, i) for i in range(1, 900))
+        full = "PR: #87\nHead: %s\n%s| C1 | x | FAIL | off by one f:1 |\nVERDICT: fail\n" % (SHA, rows)
+        self.assertGreater(len(full), 20000)
+        run = orca_run(1, SHA, summary=full.rstrip("\n")[-20000:])
+        self.orca([run])
+        if keep_file:
+            kept = self.tmp / "orca-runs" / (run["id"] + ".files")
+            kept.mkdir()
+            (kept / "orca-review.md").write_text(full)
+        r = self.run_pr("--result", run["id"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        return full, (self.tmp / "comment").read_text()
+
+    def test_long_review_comment_has_whole_report(self):
+        """HOM-807 A1: the comment carries the header and every matrix row of orca-review.md."""
+        full, comment = self.long_review(keep_file=True)
+        self.assertIn(full.rstrip("\n"), comment)
+        self.assertIn("PR: #87\nHead: %s\n| B1 | x | PASS | f:1 |" % SHA, comment)
+        self.assertNotIn("Raport obcięty", comment)
+
+    def test_long_review_without_file_says_cut(self):
+        """HOM-807 A3: no kept file: the record's text, with a note that it is cut."""
+        full, comment = self.long_review(keep_file=False)
+        self.assertIn("Raport obcięty", comment)
+        self.assertIn(full.rstrip("\n")[-20000:], comment)
+        self.assertNotIn("Head: %s\n| B1 |" % SHA, comment)
+
     def test_orca_usage_limit_result_is_interrupted(self):
         self.orca([orca_run(1, SHA, summary="You've hit your 5-hour limit", limit=True)])
         r = self.run_pr("--result", "%012x" % 0xabc001)
@@ -923,12 +961,13 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertIn("state=pending", (self.tmp / "statuses").read_text())
 
     def start_line_pattern(self):
-        """The regex pr-powiadomienia uses on pr-review's output (review 7a631153, B1)."""
-        src = (PR_REVIEW.parents[2] / "deploy" / "claude-usage" / "pr-powiadomienia").read_text(encoding="utf-8")
+        """The regex merge-guard's executor uses on pr-review's output (review 7a631153, B1; K7
+        HOM-855: the PR timer no longer starts reviews)."""
+        src = (PR_REVIEW.parent / "merge_guard" / "executor.py").read_text(encoding="utf-8")
         import re
-        return re.search(r're\.search\(r"(started run [^"]+)", r\.stdout\)', src).group(1)
+        return re.search(r'STARTED_RUN = re\.compile\(r"(started run [^"]+)"\)', src).group(1)
 
-    def test_start_line_parsed_by_pr_powiadomienia_both_engines(self):
+    def test_start_line_parsed_by_merge_guard_both_engines(self):
         import re
         pattern = self.start_line_pattern()
         r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
@@ -1049,6 +1088,35 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertIn("Write no other text", text)
                 self.assertNotIn('"Notes"', text)
                 self.assertNotIn("fixes and notes", text)
+
+    def test_second_review_repro_marker(self):
+        """HOM-884 A1 (owner D2): only the second review writes a `REPRO:` line, for a FAIL row
+        proved by a run at the head; the prompt's example line reaches merge-guard as a blocker."""
+        sys.path.insert(0, str(PR_REVIEW.parent))
+        from merge_guard import sources
+        sha = "a" * 40
+        for f, text in self.prompts(self.SECOND):
+            with self.subTest(f):
+                self.assertIn("one line `REPRO: <#> <the command or test you ran>`", text)
+                self.assertIn("by running a command or test at the head and seeing it fail", text)
+                self.assertIn("never for S1 or S3", text)
+                self.assertIn("never a script or assert you wrote to restate what you read", text)
+                self.assertIn("starts with the bare word `REPRO:`", text)
+                self.assertIn("never inside a ``` code block", text)
+                raw = (self.ROOT / f).read_text(encoding="utf-8")
+                example = [l.strip() for l in raw.splitlines() if l.strip().startswith("REPRO: ")]
+                self.assertEqual(len(example), 1, example)
+                report = ("PR: #1\nHead: %s\n\n| B1 | FAIL | x |\n\n## Fixes required\n1. B1: fix.\n%s\n"
+                          "VERDICT: fail" % (sha, example[0]))
+                body = report + "\n\n<!-- orca-pr-review-b run=r1 sha=%s verdict=fail -->" % sha
+                self.assertEqual(sources.repro_shas([{"author_association": "OWNER", "body": body}]),
+                                 frozenset({sha}))
+                fenced = body.replace(example[0], "```\n%s\n```" % example[0])
+                self.assertEqual(sources.repro_shas([{"author_association": "OWNER", "body": fenced}]),
+                                 frozenset())
+        for f, text in self.prompts(self.FIRST):
+            with self.subTest(f):
+                self.assertNotIn("REPRO:", text)
 
     def test_old_long_matrix_still_counts_as_previous_result(self):
         for f, text in self.prompts(self.FIRST):

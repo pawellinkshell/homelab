@@ -51,9 +51,9 @@
  "areas": [
   {
    "id": "cykl-zmian",
-   "name": "Cykl zmian: Linear → PR → CI → review → merge",
+   "name": "Cykl zmian: Linear → PR → CI → merge-guard → merge",
    "card": ".ai/okf/agent-workflow.md",
-   "summary": "Każda zmiana ma zadanie HOM w Linear, PR z Closes HOM-xx, CI na runnerze CT 105, jedno pr-review w Cezarze i automerge tylko dla klas A/B. Klasa C i reszta idą do właściciela.",
+   "summary": "Każda zmiana ma zadanie HOM w Linear i PR z Closes HOM-xx. CI biegnie na runnerze CT 105, a dyspozytor merge-guard w CT 103 prowadzi każdy PR: etap 2, recenzje, ewaluację, scalenie klas A i B i śledzenie wdrożenia klasy B. `main` wymaga statusu merge-guard; klasę C scala właściciel.",
    "workflows": [
     {
      "id": "pr-do-merge",
@@ -61,7 +61,7 @@
      "trigger": "manual",
      "schedule": "na zadanie (handoff/nadzorca)",
      "host": "CT 103",
-     "source": "CLAUDE.md, scripts/agent/linear, automerge, pr-review, .ai/cezar/workflows/pr-review.yaml",
+     "source": "CLAUDE.md, scripts/agent/merge_guard, scripts/agent/automerge, scripts/agent/pr-review",
      "steps": [
       {
        "name": "Zadanie w Linear (scripts/agent/linear), worktree, limit-guard progress",
@@ -76,27 +76,32 @@
       {
        "name": "CI Sprawdzenia PR (self-hosted CT 105)",
        "kind": "auto",
-       "when": "przy PR; informuje, nie blokuje merge"
+       "when": "przy PR; zielone CI to brama merge-guard"
       },
       {
-       "name": "pr-review w Cezarze (Opus), max 5 przebiegów na PR",
+       "name": "merge-guard: etap 2, recenzja Claude (+ Codex dla B), ewaluacja",
        "kind": "auto",
-       "when": "po zielonym CI; exit 5 = limit, 6 = ten sam SHA, 7 = limit użycia"
+       "when": "co przebieg (5 min); maks. 5 rund poprawek na PR"
       },
       {
-       "name": "automerge klasa A/B (squash przypięty do SHA)",
+       "name": "Status merge-guard i checklista na PR",
        "kind": "auto",
-       "when": "PASS + CI zielone + wszystkie pliki klasy A/B; inaczej odmowa"
+       "when": "każdy otwarty PR; wymagany check `main`"
       },
       {
-       "name": "app-deploy stosu po merge klasy B",
-       "kind": "hybrid",
-       "when": "ssh pve-op app-deploy STOS; agent uruchamia i weryfikuje"
+       "name": "Scalenie klas A/B przez merge-guard (automerge, squash przypięty do SHA)",
+       "kind": "auto",
+       "when": "po statusie success, w następnym przebiegu"
       },
       {
-       "name": "Merge klasy C / poza klasami, piąty FAIL, deploy roota",
+       "name": "Wdrożenie klasy B: homelab-renowacja (smoke, wycofanie), merge-guard śledzi wynik",
+       "kind": "auto",
+       "when": "po scaleniu, :20/:50"
+      },
+      {
+       "name": "Merge klasy C / poza klasami, piąta runda, eskalacja",
        "kind": "manual",
-       "when": "właściciel; agent daje etykietę czeka-na-właściciela + Dla właściciela"
+       "when": "właściciel; checklista „Dla właściciela” i etykieta czeka-na-właściciela"
       }
      ]
     },
@@ -121,7 +126,12 @@
       {
        "name": "Powiadomienie iPhone przez webhook HA",
        "kind": "auto",
-       "when": "merged, auto-fix, konflikt, gotowy zielony PR"
+       "when": "merged, auto-fix, konflikt, gotowy zielony PR klasy C"
+      },
+      {
+       "name": "Szkic z zielonym CI → gotowy (gh pr ready); zbieranie wyników recenzji",
+       "kind": "auto",
+       "when": "recenzji nie startuje: robi to merge-guard"
       }
      ]
     }
@@ -3158,20 +3168,6 @@
  "mismatches": [
   {
    "kind": "other",
-   "desc": "CODEOWNERS: GitHub Free nie wymusza; klasa C opiera się tylko na scripts/agent/automerge (ręczny merge przez gh jest możliwy).",
-   "severity": "med",
-   "area": "cykl-zmian",
-   "id": "R01"
-  },
-  {
-   "kind": "manual-to-automate",
-   "desc": "Klasa B: app-deploy po merge robi agent ręcznie, brak automatycznego deployu po automerge.",
-   "severity": "low",
-   "area": "cykl-zmian",
-   "id": "R02"
-  },
-  {
-   "kind": "other",
    "desc": "Pełna lista kontroli w pr-checks.yml nie zweryfikowana (czytano tylko początek); lista w kroku run_checks z karty.",
    "severity": "low",
    "area": "ci",
@@ -3613,14 +3609,14 @@
   {
    "name": "Przegląd pr-review",
    "kind": "auto",
-   "short": "Cezar, maks. 5 przebiegów na PR",
+   "short": "merge-guard zleca, maks. 5 rund na PR",
    "source": ".ai/cezar/workflows/pr-review.yaml, docs/pr-review.md",
-   "desc": "Po zielonym CI agent zleca przegląd w Cezarze (CT 104). Werdykt PASS/FAIL dla konkretnego SHA. Po piątym FAIL otwarte uwagi idą do Linear i decyduje właściciel.",
+   "desc": "Po zielonym CI i etapie 2 merge-guard zleca recenzję Claude (dla klasy B także Codex). Werdykt PASS/FAIL dla konkretnego SHA. Po piątej rundzie decyduje właściciel.",
    "points": [
     {
      "name": "pr-review dla head SHA",
      "kind": "auto",
-     "when": "po zielonym CI, każdy PR agenta (także klasa C)"
+     "when": "po zielonym CI i etapie 2, każdy PR (także klasa C); startuje merge-guard"
     },
     {
      "name": "Poprawki i kolejny przebieg",
@@ -3641,14 +3637,14 @@
   {
    "name": "Scalenie",
    "kind": "hybrid",
-   "short": "automerge dla klas A/B, właściciel dla C",
-   "source": "scripts/agent/automerge, .github/CODEOWNERS",
-   "desc": "automerge scala squash przypięty do SHA, gdy CI zielone i pr-review PASS. Klasa A: docs, skrypty, karty. Klasa B: stosy aplikacji (bez plików compose, Dockerfile, .env, ts-config). Klasa C i pliki poza klasami: tylko właściciel.",
+   "short": "merge-guard scala A/B, właściciel C",
+   "source": "scripts/agent/merge_guard, scripts/agent/automerge, scripts/agent/klasy.json",
+   "desc": "Po statusie success merge-guard woła automerge (squash przypięty do SHA). Klasa A: docs, skrypty, karty. Klasa B: stosy i komponenty z wdrożeniem przez homelab-renowacja. Klasa C i pliki poza klasami: tylko właściciel, zwykłym przyciskiem po success.",
    "points": [
     {
-     "name": "Klasa A/B: agent scala sam",
+     "name": "Klasa A/B: merge-guard scala sam",
      "kind": "auto",
-     "when": "CI zielone + PASS dla SHA + brak odmowy klasy B"
+     "when": "status success; następny przebieg"
     },
     {
      "name": "Klasa C lub compose: prośba „Dla właściciela”",
@@ -3864,12 +3860,12 @@
     [
      "A",
      "docs/**, README.md, mkdocs.yml, karty OKF i karty usług Cezara, scripts/** poza klasą C",
-     "agent (automerge)"
+     "merge-guard (automerge)"
     ],
     [
      "B",
      "deploy/<stos>/** dla stosów aplikacji (APP_STACKS) bez compose, Dockerfile, .env, ts-config i usuwania plików",
-     "agent (automerge), potem app-deploy"
+     "merge-guard (automerge), wdrożenie homelab-renowacja"
     ],
     [
      "C",
@@ -3886,17 +3882,17 @@
   {
    "name": "Warunki automerge",
    "source": "scripts/agent/automerge",
-   "desc": "PR otwarty, nie Draft, z Closes HOM-xx, bez etykiety automerge-disabled; wszystkie runy Actions dla head SHA zielone; Cezar pr-review PASS dla tego samego SHA; każdy plik w klasie A lub B. Scalenie squash z --match-head-commit."
+   "desc": "Wołany przez merge-guard (MERGE_GUARD_EXECUTOR=1) po statusie success: PR otwarty, nie Draft, z Closes HOM-xx, bez etykiety automerge-disabled; zielone CI i PASS recenzji dla head SHA; każdy plik w klasie A lub B. Squash z --match-head-commit. Sesja dostaje odmowę (kod 4), chyba że działa bezpiecznik SHADOW_MODE=all."
   },
   {
    "name": "CI (GitHub Actions)",
    "source": ".github/workflows/pr-checks.yml",
-   "desc": "Jeden runner w CT 105. Brak branch protection (GitHub Free): CI nie blokuje scalenia w GitHubie, blokuje je dopiero automerge, który wymaga zielonych runów."
+   "desc": "Jeden runner w CT 105. CI nie jest wymaganym checkiem; od 3 grudnia 2026 `main` wymaga statusu merge-guard (bez obejścia), który daje success dopiero po zielonym CI, a automerge dodatkowo sprawdza zielone runy."
   },
   {
    "name": "pr-review i limit 5",
    "source": ".ai/cezar/workflows/pr-review.yaml, docs/pr-review.md",
-   "desc": "Każdy PR agenta po zielonym CI. Maks. 5 przebiegów na PR; nigdy ten sam SHA; FAIL zastępuje tylko nowy kod. Po piątym FAIL uwagi do Linear i decyzja właściciela."
+   "desc": "Recenzję startuje merge-guard po zielonym CI i etapie 2. Maks. 5 rund poprawek na PR; nigdy ten sam SHA; FAIL zastępuje tylko nowy kod. Po piątej rundzie decyduje właściciel."
   },
   {
    "name": "pve-op: pasy 0, 1, 2",
@@ -3965,12 +3961,12 @@
    "desc": "Jeden komentarz w Linear: „Dla właściciela”, Co, Po co, Kroki (pełne polecenia, sekrety przez read -rs), Jak sprawdzić, Co agent zrobi potem. Etykieta czeka-na-właściciela; agent nie czeka, bierze następne zadanie."
   },
   {
-   "name": "Klasa A (automerge)",
+   "name": "Klasa A (scala merge-guard)",
    "desc": "docs/**, mkdocs.yml, README.md, .ai/okf/*.md, .ai/cezar/services/*/card.md i generated.md, scripts/** poza klasą C. Usunięcia tylko w docs/.",
    "source": "obszar: cykl-zmian"
   },
   {
-   "name": "Klasa B (automerge)",
+   "name": "Klasa B (scala merge-guard)",
    "desc": "deploy/STOS/** dla APP_STACKS CT 101 (beets, ezviz-proxy, filebrowser, firefly, glos, homepage, immich, immich-power-tools, jellyfin, metryki, navidrome, paperless, poczta, pocket-id, pytania, tailnet, wud-krytyczne, wymiana); bez compose, Dockerfile, *.env.example, .env, ts-config/ i usunięć. vaultwarden poza listą.",
    "source": "obszar: cykl-zmian"
   },
@@ -3991,7 +3987,7 @@
   },
   {
    "name": "Warunki automerge",
-   "desc": "brak automerge-disabled; PR otwarty, nie draft, Closes HOM-xx; CI zielone dla head SHA; pr-review PASS dla tego SHA w API Cezara.",
+   "desc": "merge-guard: status success (CI, etap 2, recenzje, ewaluacja), potem automerge: brak automerge-disabled; PR otwarty, nie draft, Closes HOM-xx; CI zielone i PASS dla head SHA.",
    "source": "obszar: cykl-zmian"
   },
   {
@@ -4005,8 +4001,8 @@
    "source": "obszar: cykl-zmian"
   },
   {
-   "name": "CI nie blokuje",
-   "desc": "Brak branch protection (GitHub Free); CODEOWNERS dokumentuje klasę C, nie wymusza.",
+   "name": "CI pośrednio blokuje",
+   "desc": "Ochrona `main` (od 3 grudnia 2026) wymaga statusu merge-guard, także od administratorów; CODEOWNERS nadal tylko dokumentuje klasę C, nie wymusza przeglądu.",
    "source": "obszar: cykl-zmian"
   },
   {
@@ -4035,8 +4031,8 @@
    "source": "obszar: sesje-agentow"
   },
   {
-   "name": "CI nie blokuje merge",
-   "desc": "Brak branch protection; automerge sam wymaga zielonych runów dla head SHA.",
+   "name": "CI blokuje merge przez merge-guard",
+   "desc": "Ochrona `main` wymaga statusu merge-guard, który przechodzi dopiero po zielonym CI; automerge sam też wymaga zielonych runów dla head SHA.",
    "source": "obszar: ci"
   },
   {
@@ -4296,6 +4292,11 @@
    "area": "cezar",
    "host": "CT 104"
   },
+  "homelab-tmp-clean.timer": {
+   "name": "CT 104: sprzątanie /tmp",
+   "area": "cezar",
+   "host": "CT 104"
+  },
   "cezar-npm-update.timer": {
    "name": "Cezar: aktualizacja npm",
    "area": "aktualizacje",
@@ -4363,6 +4364,11 @@
   },
   "ct103-macierz-stan.timer": {
    "name": "Historia stanu zadań (replay macierzy)",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
+  "ct103-macierz-replay.timer": {
+   "name": "Nocna powtórka macierzy z 14 dni (kafelek)",
    "area": "sesje-agentow",
    "host": "CT 103"
   },

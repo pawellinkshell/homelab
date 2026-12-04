@@ -16,8 +16,12 @@ A run is the JSON the engine writes (field names of Cezar's /api/v1/runs: `statu
 `costUsd`, `tokensUsed`, `steps`, `graphState.taken`, `archived`, plus `issue`, `pr`, `end`).
 The agent's text of a run = the `summary` of its agent steps (Cezar: `item.completed` messages);
 `last_marked` picks the last one that carries a marker such as `VERDICT:` or `HYGIENE:`.
+The engine keeps only the last OUTPUT_LIMIT characters of an answer; `review_text` (HOM-807) reads
+the full review report of pr-review / pr-review-b from the files the engine keeps in `<id>.files/`
+(local: the directory, http: GET /runs/<id>/files/<name>).
 
-CLI (for shells and checks): rejestr runs [--json] | get ID | tekst ID --znacznik M | zrodlo
+CLI (for shells and checks): rejestr runs [--json] | get ID | tekst ID --znacznik M | recenzja ID
+  | zrodlo
   | start-eval --pr N --head SHA
 """
 import base64
@@ -39,6 +43,9 @@ START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena", "linear-triaz", "agent
 FINISHED = ("done", "failed", "cancelled")
 RUN_ID = re.compile(r"^[0-9a-f]{6,32}$")
 TIMEOUT = 30
+OUTPUT_LIMIT = 20000   # silnik.OUTPUT_LIMIT: the run file keeps the last 20000 chars of an answer
+# HOM-807: the review file each review workflow saves (silnik.REVIEW_FILES, kept in <id>.files/)
+REVIEW_FILES = {"pr-review": "orca-review.md", "pr-review-b": "orca-review-b.md"}
 # HOM-728 (review 2226b67c B1): how long start() looks for a run whose POST answer timed out.
 RECOVER_S = 120
 
@@ -201,6 +208,56 @@ def last_marked(r, marker, default=""):
     return hits[-1] if hits else default
 
 
+def review_file(run_id, name, src=None):
+    """HOM-807: the text of a review file the engine kept for a run (`<id>.files/<name>`).
+    RejestrError when it is not there or cannot be read."""
+    if name not in REVIEW_FILES.values():
+        raise RejestrError("not a review file: %r" % name)
+    src = src or zrodlo()
+    if src[0] == "http":
+        if not RUN_ID.match(run_id or ""):
+            raise RejestrError("bad run id %r" % run_id)
+        data = _http(src, "GET", "/runs/%s/files/%s" % (run_id, name))
+        if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+            raise RejestrError("orca-rejestr GET files/%s: no text" % name)
+        return data["text"]
+    rid = os.path.basename(_local_path(src[1], run_id))[:-len(".json")]
+    path = os.path.join(src[1], rid + ".files", name)
+    if os.path.islink(path) or not os.path.isfile(path):
+        raise RejestrError("run %s has no %s" % (rid, name))
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError as e:
+        raise RejestrError("%s: %s" % (name, e))
+
+
+TRUNCATED = ("> **Raport obcięty:** pełnego pliku `%s` nie da się odczytać z rejestru przebiegów "
+             "(%s). Poniżej ostatnie %d znaków odpowiedzi recenzenta z rekordu przebiegu, "
+             "bez początku raportu.\n\n")
+
+
+def review_text(r, marker="VERDICT:", default="", src=None):
+    """HOM-807: the full review report of a pr-review / pr-review-b run: its saved review file
+    when it can be read and carries `marker`; else the run record's text (`last_marked`), and
+    when that one was cut to OUTPUT_LIMIT, a note in front saying so (the verdict line stays
+    last). Other workflows: `last_marked`."""
+    text = last_marked(r, marker, default)
+    name = REVIEW_FILES.get(r.get("workflow"))
+    if not name:
+        return text
+    try:
+        full = review_file(r.get("id") or "", name, src)
+        if marker in full:
+            return full
+        why = "plik nie zawiera `%s`" % marker.strip()
+    except RejestrError as e:
+        why = str(e)[:200]
+    if len(text) >= OUTPUT_LIMIT:
+        return TRUNCATED % (name, why, OUTPUT_LIMIT) + text
+    return text
+
+
 def start(workflow, task=None, pr=None, issue=None, title=None, src=None):
     """Start a run detached and return its id. Only START_WORKFLOWS (the server allows no more)."""
     if workflow not in START_WORKFLOWS:
@@ -310,6 +367,7 @@ def main(argv=None):
     s = sub.add_parser("tekst")
     s.add_argument("id")
     s.add_argument("--znacznik", default="")
+    sub.add_parser("recenzja", help="full review report of a pr-review run (HOM-807)").add_argument("id")
     sub.add_parser("zrodlo")
     s = sub.add_parser("start-eval", help="agent-eval-rfc for a PR head (merge gate, HOM-761)")
     s.add_argument("--pr", type=int, required=True)
@@ -332,6 +390,8 @@ def main(argv=None):
             print(start_eval(a.pr, a.head))
         elif a.cmd == "get":
             print(json.dumps(run(a.id), ensure_ascii=False, indent=1))
+        elif a.cmd == "recenzja":
+            print(review_text(run(a.id)))
         else:
             print(last_marked(run(a.id), a.znacznik))
     except RejestrError as e:

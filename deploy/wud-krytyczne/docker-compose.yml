@@ -4,7 +4,7 @@
 # i dokłada wiersze do kafelka „Aplikacje”.
 services:
   wud-krytyczne:
-    image: getwud/wud:9.8.0@sha256:5a45a94c2c3e9c26e052c62bbc5bef9f945e3f7826dc446b5c71586a1238ed40
+    image: getwud/wud:9.10.1@sha256:423d51dc9d6c6ee063bcf19756e5d7b844cfd8ba7e3ac276092a0fac23ff0252
     container_name: wud-krytyczne
     restart: unless-stopped
     mem_limit: 192m

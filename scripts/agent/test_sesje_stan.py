@@ -12,6 +12,15 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 SCRIPT = Path(__file__).with_name("sesje-stan")
 
@@ -82,7 +91,7 @@ class Rules(unittest.TestCase):
 
 class Listing(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(_mkdtemp())
         self.jobs = self.tmp / "jobs"
         self.now = time.time()
         live = [{"id": "aaaa1111", "kind": "background", "name": "HOM-1 · impl · #1", "state": "working"},
@@ -152,7 +161,7 @@ class Listing(unittest.TestCase):
 
 class Eval(unittest.TestCase):
     def test_eval_on_small_set(self):
-        tmp = Path(tempfile.mkdtemp())
+        tmp = Path(_mkdtemp())
         jobs = tmp / "jobs"
         (jobs / "e1").mkdir(parents=True)
         (jobs / "e1" / "state.json").write_text(json.dumps({"state": "stopped"}))
@@ -173,7 +182,7 @@ class Eval(unittest.TestCase):
 
 class Ticks(unittest.TestCase):
     def test_tick_stats(self):
-        tmp = Path(tempfile.mkdtemp())
+        tmp = Path(_mkdtemp())
         tr = tmp / "ea.jsonl"
         usage = {"input_tokens": 10, "cache_read_input_tokens": 1000, "output_tokens": 5}
 

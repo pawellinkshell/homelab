@@ -1,12 +1,30 @@
 #!/usr/bin/env python3
 """Tests for scripts/agent/etap2: one stage-2 result per PR head SHA (HOM-800)."""
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
+import signal
+import subprocess
+import sys
+import shutil
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = Path(__file__).resolve().parent
 SHA = "c" * 40
@@ -20,9 +38,47 @@ def load():
 
 
 et = load()
+REAL_RUN_WORKER = et.run_worker
+ENV = threading.Lock()
+
+
+def in_process(number, sha, przebieg):
+    """et.run_worker without a process: the real worker body, its error as the exit code."""
+    try:
+        et.oblicz(number, sha, przebieg)
+    except Exception as e:  # noqa: BLE001
+        return 2, str(e)
+    return 0, ""
+
+# A worker process that saves a passing result in the private file of its run and is then killed.
+KILLED_WORKER = """
+import importlib.machinery, importlib.util, os, signal, sys
+loader = importlib.machinery.SourceFileLoader('e', sys.argv[1])
+e = importlib.util.module_from_spec(importlib.util.spec_from_loader('e', loader))
+loader.exec_module(e)
+e.DIR, sha, run = sys.argv[2:5]
+e.write_result({'sha': sha, 'przebieg': run, 'ok': True, 'findings': [],
+                'run_checks': {'ok': True, 'tail': 'killed'}}, run + '.json')
+assert os.path.exists(e.path_of(sha, run + '.json'))
+os.kill(os.getpid(), signal.SIGKILL)
+"""
+# Tests with a second thread need Linux files and flock: Windows refuses to remove a file another
+# thread reads. etap2 runs only in CT 103/104.
+THREADS = unittest.skipIf(et.fcntl is None, "needs Linux files and flock (run in CT 103/104)")
 STACK = [{"filename": "deploy/homepage/compose.yaml", "status": "modified"}]
 PLAN = ("Closes HOM-1\n\n## Zmiany\n- x\n\nWdrożenie: `ssh pve-op app-deploy homepage`, potem smoke "
         "i curl 200; wycofanie: app-deploy wycofuje sam po czerwonym smoke\n")
+
+
+def published(res, przebieg):
+    """What a successful run leaves: the worker's private file, then the publication."""
+    res = dict(res, przebieg=przebieg)
+    et.write_result(res, przebieg + ".json")
+    et.write_result(res)
+
+
+def run_name(pid, letter):
+    return "%d-%s" % (pid, letter * 32)
 
 
 def result(**kw):
@@ -68,9 +124,159 @@ class RulesTest(unittest.TestCase):
         self.assertIn("nie zawiera origin/main", bad["findings"][2])
 
 
+RUN_CHECKS_OUT = """Changed files vs origin/main (3):
+  scripts/agent/merge_guard/web.py
+  .ai/okf/merge-guard-panel.md
+  old.txt (removed)
+
+Change types (Verifiability Matrix): any, merge-guard, okf-card
+  later (review): pr-review - a review of the head
+  later (ci): pr-checks - GitHub Actions
+
+== check_okf.py [okf] (types: any, okf-card) [cache]
+OK okf
+== test_merge_guard_web.py [merge-guard-tests] (types: merge-guard)
+Ran 73 tests
+
+Summary:
+  PASS  static     okf: check_okf.py: types: any, okf-card
+  FAIL  behavioral merge-guard-tests: test_merge_guard_web.py: exit 1, see output above
+  PASS  static     deploy-docs: deploy/ needs docs: docs updated
+Failed: test_merge_guard_web.py
+"""
+
+
+class SitoTest(unittest.TestCase):
+    """HOM-894: the sieve of run_checks (files, matrix types, chosen and later checks) is kept."""
+
+    def test_a1_the_sieve_of_a_full_output(self):
+        s = et.sito(RUN_CHECKS_OUT.splitlines())
+        self.assertEqual(s["pliki"], ["scripts/agent/merge_guard/web.py",
+                                      ".ai/okf/merge-guard-panel.md", "old.txt"])
+        self.assertEqual((s["plikow"], s["usuniete"]), (3, ["old.txt"]))
+        self.assertEqual(s["typy"], ["any", "merge-guard", "okf-card"])
+        self.assertEqual(s["pozniej"], [{"etap": "review", "id": "pr-review"},
+                                        {"etap": "ci", "id": "pr-checks"}])
+        self.assertEqual(s["wybrane"][0], {"ok": True, "rodzaj": "static", "id": "okf",
+                                           "nazwa": "check_okf.py",
+                                           "powod": "types: any, okf-card", "cache": True})
+        self.assertEqual(s["wybrane"][1], {"ok": False, "rodzaj": "behavioral",
+                                           "id": "merge-guard-tests",
+                                           "nazwa": "test_merge_guard_web.py",
+                                           "powod": "exit 1, see output above", "cache": False})
+        self.assertEqual(s["wybrane"][2]["nazwa"], "deploy/ needs docs")
+
+    def test_a1_at_most_100_files_with_the_full_count(self):
+        out = ["Changed files vs origin/main (250):"] + ["  f%d.py" % i for i in range(250)]
+        s = et.sito(out)
+        self.assertEqual((len(s["pliki"]), s["plikow"]), (et.SITO_PLIKI, 250))
+
+    def test_a2_an_output_without_the_lines_gives_empty_lists(self):
+        for out in ([], ["run_checks: stopped by signal 15; still running: x"], ["garbage", "  "],
+                    ["Summary:", "  PASS  odd"]):
+            s = et.sito(out)
+            self.assertEqual((s["pliki"], s["typy"], s["wybrane"], s["pozniej"], s["plikow"]),
+                             ([], [], [], [], 0), out)
+
+    def test_a1_a3_run_checks_keeps_the_sieve_and_its_end(self):
+        def fake_group(argv, cwd, timeout):
+            return RUN_CHECKS_OUT, 1
+        with mock.patch.object(et, "git", return_value=subprocess.CompletedProcess([], 0, "", "")), \
+                mock.patch.object(et, "run_group", fake_group), \
+                mock.patch.object(et, "worktree_dir", return_value=_mkdtemp()), \
+                mock.patch.object(et.time, "time", return_value=1_800_000_000):
+            got = et.run_checks(SHA)
+        self.assertEqual(got["koniec"], "2027-01-15T08:00:00Z")
+        self.assertEqual(got["sito"]["typy"], ["any", "merge-guard", "okf-card"])
+        self.assertFalse(got["ok"])
+        self.assertEqual(got["failed"], "Failed: test_merge_guard_web.py")
+
+    def test_a1_only_the_last_summary_and_the_first_files_and_types(self):
+        # HOM-896 A1: a check that prints its own Summary:, file and type blocks does not
+        # change the sieve; run_checks.py prints its Summary: last.
+        noisy = """== test_x.py [x-tests] (types: any)
+Changed files vs origin/main (1):
+  fake/from/check.py
+Change types (Verifiability Matrix): fake-type
+  later (fake): fake-oracle - from the check
+Summary:
+  PASS  static     fake: fake.py: from the check output
+  FAIL  behavioral fake2: fake2.py: also from the check
+"""
+        out = RUN_CHECKS_OUT.replace("== check_okf.py", noisy + "== check_okf.py")
+        s = et.sito(out.splitlines())
+        self.assertEqual(s["pliki"], ["scripts/agent/merge_guard/web.py",
+                                      ".ai/okf/merge-guard-panel.md", "old.txt"])
+        self.assertEqual(s["plikow"], 3)
+        self.assertEqual(s["typy"], ["any", "merge-guard", "okf-card"])
+        self.assertEqual(s["pozniej"], [{"etap": "review", "id": "pr-review"},
+                                        {"etap": "ci", "id": "pr-checks"}])
+        self.assertEqual([w["id"] for w in s["wybrane"]],
+                         ["okf", "merge-guard-tests", "deploy-docs"])
+
+    def test_a1_a_check_summary_before_a_timeout_gives_no_chosen_checks(self):
+        # HOM-896 A1 (review B5 on #876): run_checks stopped by SIGTERM never prints its own
+        # Summary:, so a summary block from a check's output must not become `wybrane`.
+        out = RUN_CHECKS_OUT.split("\nSummary:")[0] + """
+== test_x.py [x-tests] (types: any)
+Summary:
+  PASS  static     fake: fake.py: from the check output
+Failed: fake.py
+
+run_checks: stopped by signal 15; still running: test_slow.py
+"""
+        s = et.sito(out.splitlines())
+        self.assertEqual(s["wybrane"], [])
+        self.assertEqual(s["typy"], ["any", "merge-guard", "okf-card"])
+        full = et.sito(RUN_CHECKS_OUT.replace("Failed:", "All selected checks passed.\nFailed:")
+                       .splitlines())
+        self.assertEqual(len(full["wybrane"]), 3)
+
+    def test_a1_an_indented_non_row_after_the_summary_gives_no_chosen_checks(self):
+        # HOM-899 A1 (review B5 on #880): only Summary rows and the footer may follow the
+        # block; any other indented line means it is not run_checks' own Summary:.
+        out = RUN_CHECKS_OUT.replace("Failed:", "  unrelated indented output\nFailed:")
+        self.assertEqual(et.sito(out.splitlines())["wybrane"], [])
+
+    def test_a2_the_end_is_taken_before_the_worktree_cleanup(self):
+        # HOM-896 A2: `koniec` is the end of run_checks, not of the worktree removal.
+        clock = [1_800_000_000]
+
+        def fake_git(*args, **kw):
+            if args[:2] == ("worktree", "remove"):
+                clock[0] += 600  # a slow cleanup
+            return subprocess.CompletedProcess([], 0, "", "")
+
+        def fake_group(argv, cwd, timeout):
+            clock[0] += 60
+            return RUN_CHECKS_OUT, 1
+        with mock.patch.object(et, "git", fake_git), \
+                mock.patch.object(et, "run_group", fake_group), \
+                mock.patch.object(et, "worktree_dir", return_value=_mkdtemp()), \
+                mock.patch.object(et.time, "time", lambda: clock[0]):
+            got = et.run_checks(SHA)
+        self.assertEqual(got["koniec"], "2027-01-15T08:01:00Z")
+
+
+class WorktreePlace(unittest.TestCase):
+    """HOM-851: the run_checks worktree is never under /tmp (CI checks out outside it too)."""
+
+    def test_the_worktree_lives_under_the_home(self):
+        self.assertFalse(os.path.realpath(et.WT_DIR).startswith(("/tmp/", "/var/tmp/")), et.WT_DIR)
+        base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, base, True)
+        old = et.WT_DIR
+        self.addCleanup(setattr, et, "WT_DIR", old)
+        et.WT_DIR = os.path.join(base, "wt-place")
+        d = et.worktree_dir()
+        self.assertEqual(os.path.dirname(d), et.WT_DIR)
+        self.assertTrue(os.path.basename(d).startswith("etap2-"))
+        self.assertEqual(os.listdir(d), [])
+
+
 class ReuseTest(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp()
+        self.dir = _mkdtemp()
         et.DIR = self.dir
         et.POLL = 0
         self.spawned = []
@@ -80,12 +286,12 @@ class ReuseTest(unittest.TestCase):
         et.spawn = self.real_spawn
 
     def fake_spawn(self, res=None, err=None):
-        def spawn(number, sha):
+        def spawn(number, sha, przebieg=""):
             self.spawned.append((number, sha))
             if res:
-                et.write_result(res)
+                published(res, przebieg)
             if err:
-                Path(et.path_of(sha, "err")).write_text(err)
+                et.publish_error(sha, przebieg, err)
 
             class P:
                 pid = 1
@@ -140,6 +346,630 @@ class ReuseTest(unittest.TestCase):
     def test_bad_sha_refused(self):
         with self.assertRaises(et.Brak):
             et.wynik(7, "HEAD; rm -rf /")
+
+
+class RecomputeTest(unittest.TestCase):
+    """HOM-814: the recompute flag never answers with the result saved before the call."""
+
+    def setUp(self):
+        self.dir = _mkdtemp()
+        et.DIR = self.dir
+        et.POLL = 0
+        self.spawned = []
+        for name in ("spawn", "pr_view", "pr_files"):
+            self.addCleanup(setattr, et, name, getattr(et, name))
+        et.pr_view = lambda number: {"headRefOid": SHA, "body": PLAN, "state": "OPEN"}
+        et.pr_files = lambda number: STACK
+        et.write_result(result(run_checks={"ok": False, "exit": 1, "failed": "Failed: test_old.py"}))
+
+    def slow_spawn(self, res):
+        """A worker still running at the first looks: it saves its result only when it ends."""
+        def spawn(number, sha, przebieg=""):
+            self.spawned.append((number, sha))
+
+            class Worker:
+                pid = 1
+                looks = 2
+
+                def poll(self):
+                    self.looks -= 1
+                    if self.looks > 0:
+                        return None
+                    published(res, przebieg)
+                    return 0
+            return Worker()
+        et.spawn = spawn
+
+    def test_recompute_prints_the_new_result_not_the_saved_fail(self):
+        """A1: given a saved FAIL, a recompute waits for the new result and prints that one."""
+        self.slow_spawn(result())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = et.main(["7", "--nowy"])
+        self.assertEqual((code, self.spawned), (0, [(7, SHA)]), out.getvalue())
+        self.assertIn("PASS", out.getvalue())
+        self.assertNotIn("test_old.py", out.getvalue())
+
+    def test_failed_recompute_gives_no_result_not_the_saved_one(self):
+        def spawn(number, sha, przebieg=""):
+            et.publish_error(sha, przebieg, "2026-12-01 git fetch failed")
+
+            class Worker:
+                pid = 1
+
+                def poll(self):
+                    return 2
+            return Worker()
+        et.spawn = spawn
+        with self.assertRaises(et.Brak) as c:
+            et.wynik(7, SHA, PLAN, STACK, nowy=True)
+        self.assertIn("git fetch failed", str(c.exception))
+        self.assertIsNone(et.read_result(SHA))
+
+    def older_worker(self, looks):
+        """An earlier run that holds the lock for `looks` looks and then saves its result."""
+        left = [looks]
+        lock = Path(et.path_of(SHA, "lock"))
+        lock.write_text("4242")
+        self.addCleanup(setattr, et, "alive", et.alive)
+
+        def alive(pid):
+            left[0] -= 1
+            if left[0] > 0:
+                return True
+            et.write_result(result(run_checks={"ok": False, "exit": 1,
+                                               "failed": "Failed: test_older_run.py"}))
+            lock.unlink()
+            return False
+        et.alive = alive
+
+    def test_recompute_lets_an_older_worker_end_and_runs_its_own(self):
+        self.older_worker(looks=3)
+        self.slow_spawn(result())
+        res = et.wynik(7, SHA, PLAN, STACK, nowy=True)
+        self.assertEqual((res["ok"], self.spawned), (True, [(7, SHA)]), res["findings"])
+
+    def test_recompute_timeout_behind_an_older_worker_is_exit_4(self):
+        self.older_worker(looks=10**9)
+        self.slow_spawn(result())
+        with self.assertRaises(et.Brak) as c:
+            et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=0)
+        self.assertTrue(c.exception.timeout)
+        self.assertEqual(self.spawned, [])
+
+    def locked_worker(self, during, res=None, err=None):
+        """A worker that holds the lock while it runs; `during` happens on the first look at it,
+        and it ends on the third, saving `res` (or the error `err`)."""
+        self.addCleanup(setattr, et, "alive", et.alive)
+        running = set()
+        et.alive = lambda pid: pid in running
+
+        def spawn(number, sha, przebieg=""):
+            self.spawned.append((number, sha))
+            running.add(4242)
+            Path(et.path_of(sha, "lock")).write_text("4242")
+
+            class Worker:
+                pid = 4242
+                looks = 0
+
+                def poll(self):
+                    self.looks += 1
+                    if self.looks == 1:
+                        during()
+                    if self.looks < 3:
+                        return None
+                    if res:
+                        published(res, przebieg)
+                    if err:
+                        et.publish_error(sha, przebieg, err)
+                    os.unlink(et.path_of(sha, "lock"))
+                    running.clear()
+                    return 0
+            return Worker()
+        et.spawn = spawn
+
+    def plan_refresher(self):
+        """A second caller with a newer PR body that has read the saved result and is stopped
+        before it writes the re-read plan. Returns (let it write, its thread, its answer)."""
+        et.POLL = 0.01
+        held, release, answer = threading.Event(), threading.Event(), {}
+        self.addCleanup(setattr, et, "plan", et.plan)
+        real = et.plan
+
+        def call():
+            try:
+                answer["res"] = et.wynik(7, SHA, PLAN + "\n## Uwagi\nx\n", STACK, wait=10)
+            except et.Brak as e:
+                answer["brak"] = str(e)
+        other = threading.Thread(target=call, daemon=True)
+
+        def plan(*args):
+            if threading.current_thread() is other:
+                held.set()
+                release.wait(10)
+            return real(*args)
+        et.plan = plan
+        other.start()
+        self.assertTrue(held.wait(10), "the second caller never reached the plan")
+
+        def let_it_write():
+            release.set()
+            if threading.current_thread() is not other:  # a slow one may start a run itself
+                other.join(0.5)  # it either ends now, or it waits for the running worker
+        return let_it_write, other, answer
+
+    @THREADS
+    def test_refresh_during_a_recompute_cannot_bring_back_the_saved_fail(self):
+        """A1 (review B5): another caller's plan re-read must not answer the recompute."""
+        let_it_write, other, answer = self.plan_refresher()
+        self.locked_worker(let_it_write, res=result())
+        res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=10)
+        self.assertTrue(res["ok"], res["findings"])
+        other.join(10)
+        self.assertTrue(answer["res"]["run_checks"]["ok"], answer)
+        self.assertTrue(et.read_result(SHA)["run_checks"]["ok"])
+
+    @THREADS
+    def test_refresh_during_a_failed_recompute_leaves_no_result(self):
+        """Review B3: a removed verdict is not saved again, also when the new run fails."""
+        et.write_result(result())  # a saved PASS: pr-review would skip its checks on it
+        let_it_write, other, answer = self.plan_refresher()
+        self.locked_worker(let_it_write, err="2026-12-01 git fetch failed")
+        with self.assertRaises(et.Brak):
+            et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=10)
+        other.join(10)
+        self.assertIsNone(et.read_result(SHA))
+        self.assertIn("brak", answer, "the second caller still got the removed verdict")
+
+    def test_recompute_answers_only_with_the_result_of_its_own_run(self):
+        other = result(run_checks={"ok": False, "exit": 1, "failed": "Failed: test_other.py"})
+        self.locked_worker(lambda: et.write_result(other), res=result())
+        res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=10)
+        self.assertTrue(res["ok"], res["findings"])
+
+    def test_a_caller_that_joined_a_run_follows_the_recompute_that_replaces_it(self):
+        """No own run: the shared result went and a newer worker runs → its result answers."""
+        os.unlink(et.path_of(SHA))
+        self.addCleanup(setattr, et, "alive", et.alive)
+        lock = Path(et.path_of(SHA, "lock"))
+        lock.write_text("4242")
+        looks = [0]
+
+        def newer(pid):
+            looks[0] += 1
+            if looks[0] < 3:
+                return True
+            et.write_result(result(run_checks={"ok": True, "exit": 0, "tail": "newer"}))
+            lock.unlink()
+            return False
+
+        def first(pid):  # the joined worker is gone, a recompute holds the lock now
+            et.alive = newer
+            lock.write_text("4243")
+            return False
+        looked = []
+        et.alive = lambda pid: True if not looked and not looked.append(1) else first(pid)
+        self.slow_spawn(result())
+        self.assertEqual(et.wynik(7, SHA, PLAN, STACK, wait=10)["run_checks"]["tail"], "newer")
+        self.assertEqual(self.spawned, [])
+
+    def test_a_call_removes_the_private_files_of_its_own_run_only(self):
+        other = run_name(os.getpid(), "b")  # its owner lives: no sweep may take it
+        et.write_result(result(przebieg=other), other + ".json")
+        self.slow_spawn(result())
+        et.wynik(7, SHA, PLAN, STACK, nowy=True)
+        left = sorted(n[len(SHA) + 1:] for n in os.listdir(self.dir) if n.startswith(SHA))
+        self.assertEqual([n for n in left if n != "guard"], [other + ".json", "json"])
+
+    def test_a_call_that_timed_out_leaves_the_file_its_supervisor_still_needs(self):
+        def spawn(number, sha, przebieg=""):
+            et.write_result(result(przebieg=przebieg), przebieg + ".json")  # worker done
+
+            class Running:
+                pid = 1
+
+                def poll(self):
+                    return None
+            self.run = przebieg
+            return Running()
+        et.spawn = spawn
+        with self.assertRaises(et.Brak) as c:
+            et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=0)
+        self.assertTrue(c.exception.timeout)
+        self.assertTrue(os.path.exists(et.path_of(SHA, self.run + ".json")))
+
+    def test_sweep_removes_only_files_of_dead_owners_without_a_live_run(self):
+        """Owner 2026-12-01: only files of processes that no longer exist."""
+        other, busy = "d" * 40, "e" * 40
+        for name in ("gone", "alive"):
+            self.addCleanup(setattr, et, name, getattr(et, name))
+        et.gone = lambda pid: pid == 111
+        et.alive = lambda pid: pid == 4242
+        dead = [et.path_of(other, run_name(111, "a") + x) for x in (".json", ".err", ".json.tmp")]
+        kept = [et.path_of(other, run_name(222, "b") + ".json"),  # its owner lives
+                et.path_of(busy, run_name(111, "c") + ".json"),   # a run of that head is alive
+                et.path_of(other)]                                # shared
+        for path in dead + kept:
+            Path(path).write_text("{}")
+        Path(et.path_of(busy, "lock")).write_text("4242")
+        past = time.time() - 24 * 3600
+        for path in dead + kept:
+            os.utime(path, (past, past))  # age alone removes nothing
+        et.wynik(7, SHA, PLAN, STACK)
+        self.assertEqual([os.path.exists(x) for x in dead + kept], [False] * 3 + [True] * 3)
+
+    @unittest.skipUnless(os.name == "posix", "needs POSIX process ids (run in CT 103/104)")
+    def test_gone_means_no_such_process(self):
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        child.wait()
+        self.assertEqual((et.gone(os.getpid()), et.gone(1), et.gone(child.pid)),
+                         (False, False, True))
+
+    def test_spawn_hands_the_run_id_to_the_worker_and_it_saves_it(self):
+        seen = {}
+
+        class Process:
+            pid = 4242
+
+        def popen(args, **kw):
+            seen.update(kw["env"])
+            return Process()
+        with mock.patch.object(et.subprocess, "Popen", popen):
+            et.spawn(7, SHA, "abc")
+        self.assertEqual(seen["ETAP2_PRZEBIEG"], "abc")
+        done = mock.Mock(returncode=0, stdout="main\n", stderr="")
+        fields = {"git": done, "klasa": "A", "run_checks": {"ok": True, "exit": 0},
+                  "k1_k3": {"wymagany": False, "ok": True}, "model_prompt": {"ok": True}}
+        stubs = {k: mock.Mock(return_value=v) for k, v in fields.items()}
+        with mock.patch.multiple(et, run_worker=in_process, **stubs), \
+                mock.patch.dict(os.environ, {"ETAP2_PRZEBIEG": "abc"}):
+            self.assertEqual(et.licz(7, SHA), 0)  # no caller waits: the supervisor publishes
+            self.assertNotIn("ETAP2_PRZEBIEG", os.environ)  # the checks do not inherit it
+        self.assertEqual(et.read_result(SHA)["przebieg"], "abc")
+        self.assertEqual(et.read_result(SHA, "abc.json"), et.read_result(SHA))
+
+    def test_the_worker_writes_only_its_private_file(self):
+        os.unlink(et.path_of(SHA))
+        done = mock.Mock(returncode=0, stdout="main\n", stderr="")
+        fields = {"git": done, "klasa": "A", "run_checks": {"ok": True, "exit": 0},
+                  "k1_k3": {"wymagany": False, "ok": True}, "model_prompt": {"ok": True}}
+        with mock.patch.multiple(et, **{k: mock.Mock(return_value=v) for k, v in fields.items()}):
+            self.assertEqual(et.main(["--oblicz", "7", SHA, "abc"]), 0)
+        self.assertEqual(os.listdir(self.dir), [SHA + ".abc.json"])
+        command = et.worker_command(7, SHA, "abc")
+        self.assertEqual(command[-4:], ["--oblicz", "7", SHA, "abc"])
+
+    def test_without_the_flag_the_saved_result_still_answers(self):
+        self.slow_spawn(result())
+        res = et.wynik(7, SHA, PLAN, STACK)
+        self.assertEqual((res["ok"], self.spawned), (False, []))
+
+
+class InterleavingTest(unittest.TestCase):
+    """Review B of #829: whatever another call does with the shared result, a call that started a
+    run gets the result of that run. The spawned workers run the real worker body, checks stubbed."""
+
+    def setUp(self):
+        et.DIR = _mkdtemp()
+        et.POLL = 0.01
+        for name in ("spawn", "alive"):
+            self.addCleanup(setattr, et, name, getattr(et, name))
+        running = set()
+        et.alive = lambda pid: pid in running
+        self.runs = []  # per spawn: (tail of a passing run, None = it fails; before, after)
+        outcome = []
+
+        def run_checks(sha):
+            if outcome[-1] is None:
+                raise RuntimeError("git worktree add failed")
+            return {"ok": True, "exit": 0, "tail": outcome[-1]}
+        stubs = {"git": mock.Mock(return_value=mock.Mock(returncode=0, stdout="main\n", stderr="")),
+                 "pr_view": mock.Mock(return_value={"headRefOid": SHA, "body": PLAN}),
+                 "pr_files": mock.Mock(return_value=STACK), "run_checks": run_checks,
+                 "klasa": mock.Mock(return_value="B"),
+                 "k1_k3": mock.Mock(return_value={"wymagany": False, "ok": True}),
+                 "model_prompt": mock.Mock(return_value={"ok": True}),
+                 "run_worker": in_process}
+        patch = mock.patch.multiple(et, **stubs)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+        def spawn(number, sha, przebieg=""):
+            tail, before, after = self.runs.pop(0)
+            pid = 5000 + len(self.runs)
+            running.add(pid)
+            Path(et.path_of(sha, "lock")).write_text(str(pid))
+
+            class Worker:
+                looks = 0
+                code = None  # the exit code of the worker once it ended
+
+                def poll(self):
+                    self.looks += 1
+                    if self.looks == 1:
+                        before()
+                        return None
+                    if self.looks == 2:
+                        with ENV:  # one supervisor at a time reads the run id from here
+                            outcome.append(tail)
+                            with mock.patch.dict(os.environ, {"ETAP2_PRZEBIEG": przebieg}):
+                                self.code = et.licz(number, sha)  # publishes, removes the lock
+                        running.discard(pid)
+                        after()
+                    return self.code
+            Worker.pid = pid
+            return Worker()
+        et.spawn = spawn
+
+    def call(self, nowy, body=PLAN):
+        """The tail of the result a call gets, or why it got none."""
+        try:
+            return et.wynik(7, SHA, body, STACK, nowy=nowy, wait=10)["run_checks"]["tail"]
+        except et.Brak as e:
+            return "no result: %s" % e
+
+    def nothing(self):
+        pass
+
+    def test_a_later_recompute_does_not_take_the_result_of_an_earlier_one(self):
+        """B5: the first worker ended, a second recompute ran before the first caller looked."""
+        got = {}
+        self.runs = [("first", self.nothing, lambda: got.update(b=self.call(True))),
+                     ("second", self.nothing, self.nothing)]
+        got["a"] = self.call(True)
+        self.assertEqual(got, {"a": "first", "b": "second"})
+
+    @THREADS
+    def test_recompute_started_while_another_runs_gives_each_its_own_result(self):
+        got = {}
+        other = threading.Thread(target=lambda: got.update(b=self.call(True)), daemon=True)
+
+        def second_comes():
+            other.start()
+            other.join(0.3)
+            got["second waits"] = len(self.runs) == 1
+        self.runs = [("first", second_comes, lambda: other.join(10)),
+                     ("second", self.nothing, self.nothing)]
+        got["a"] = self.call(True)
+        self.assertEqual(got, {"second waits": True, "a": "first", "b": "second"})
+
+    def test_a_failed_recompute_does_not_take_the_result_of_a_plain_run(self):
+        got = {}
+        self.runs = [("first", self.nothing, lambda: got.update(b=self.call(True))),
+                     (None, self.nothing, self.nothing)]
+        got["a"] = self.call(False)
+        self.assertEqual(got["a"], "first")
+        self.assertIn("git worktree add failed", got["b"])
+        self.assertIsNone(et.read_result(SHA))  # the failed recompute leaves no shared result
+
+    def test_a_newer_body_goes_into_the_own_result_only_not_into_another_runs(self):
+        got = {}
+        self.runs = [("first", self.nothing, lambda: got.update(b=self.call(True))),
+                     ("second", self.nothing, self.nothing)]
+        got["a"] = self.call(False, PLAN + "\n## Uwagi\nx\n")
+        self.assertEqual(got, {"a": "first", "b": "second"})
+        shared = et.read_result(SHA)
+        self.assertEqual((shared["run_checks"]["tail"], shared["body_sha256"]),
+                         ("second", et.body_hash(PLAN)))
+
+    def private_files(self):
+        return [n for n in os.listdir(et.DIR) if et.PRIVATE.match(n) or n.count(".") > 1
+                and n.endswith((".json", ".err", ".tmp"))]
+
+    def test_a_failed_shared_save_gives_the_caller_an_error_not_the_private_verdict(self):
+        """Review B round 3: the shared write fails after the private copy was saved."""
+        real = et.write_result
+        self.addCleanup(setattr, et, "write_result", real)
+
+        def write(res, ext="json"):
+            if ext == "json":
+                raise OSError(28, "No space left on device")
+            real(res, ext)
+        et.write_result = write
+        for nowy in (True, False):
+            self.runs = [("first", self.nothing, self.nothing)]
+            got = self.call(nowy)
+            self.assertTrue(got.startswith("no result:"), (nowy, got))
+            self.assertIn("No space left", got)
+            self.assertIsNone(et.read_result(SHA))
+            self.assertEqual(self.private_files(), [])
+
+    def test_a_worker_killed_before_publishing_leaves_no_verdict_for_anyone(self):
+        def spawn(number, sha, przebieg=""):
+            class Killed:
+                pid = 1
+
+                def poll(self):
+                    return -9
+            return Killed()
+        et.spawn = spawn
+        self.assertTrue(self.call(True).startswith("no result:"))
+        self.assertIsNone(et.read_result(SHA))
+        self.assertEqual(self.private_files(), [])
+
+    def test_a_worker_killed_right_after_publishing_gives_everyone_the_same_verdict(self):
+        """Review B round 4: pr-review and merge-guard read `<sha>.json`; the call that started
+        the run must not disagree with them."""
+        def spawn(number, sha, przebieg=""):
+            et.write_result(result(przebieg=przebieg, run_checks={"ok": True, "tail": "published"}))
+
+            class Killed:
+                pid = 1
+
+                def poll(self):
+                    return -9
+            return Killed()
+        et.spawn = spawn
+        got = self.call(True)
+        self.assertEqual((got, et.read_result(SHA)["run_checks"]["tail"]),
+                         ("published", "published"))
+
+    def test_a_worker_that_cannot_save_its_private_file_publishes_nothing(self):
+        real = et.write_result
+        self.addCleanup(setattr, et, "write_result", real)
+
+        def write(res, ext="json"):
+            if ext != "json":
+                raise OSError(28, "No space left on device")
+            real(res, ext)
+        et.write_result = write
+        self.runs = [("first", self.nothing, self.nothing)]
+        self.assertIn("No space left", self.call(True))
+        self.assertIsNone(et.read_result(SHA))
+        self.assertEqual(self.private_files(), [])
+
+    def test_a_failed_publication_gives_the_recompute_an_error_not_a_pass(self):
+        """Owner 2026-12-01: the worker exited 0, the publication raised."""
+        et.write_result(result(run_checks={"ok": False, "exit": 1, "failed": "Failed: old.py"}))
+        real = et.write_result
+        self.addCleanup(setattr, et, "write_result", real)
+
+        def write(res, ext="json"):
+            if ext == "json":
+                raise PermissionError(13, "Permission denied")
+            real(res, ext)
+        et.write_result = write
+        self.runs = [("first", self.nothing, self.nothing)]
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = et.main(["7", "--nowy"])
+        self.assertEqual((code, out.getvalue()), (2, ""), err.getvalue())
+        self.assertIn("Permission denied", err.getvalue())
+        self.assertIsNone(et.read_result(SHA))
+        self.assertEqual(self.private_files(), [])
+
+    @THREADS
+    def test_two_parallel_recomputes_each_get_their_own_result(self):
+        """B5, owner 2026-12-01: both end well and neither removes the other's files."""
+        removed, got = [], {}
+        real = et.remove
+        self.addCleanup(setattr, et, "remove", real)
+
+        def remove(path):
+            removed.append((threading.current_thread().name, os.path.basename(path)))
+            real(path)
+        et.remove = remove
+        self.runs = [("one", self.nothing, self.nothing), ("two", self.nothing, self.nothing)]
+        together = threading.Barrier(2)
+
+        def call(name):
+            together.wait(10)
+            try:
+                res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=20)
+                got[name] = (res["run_checks"]["tail"], res["przebieg"])
+            except et.Brak as e:
+                got[name] = (str(e), "")
+        threads = [threading.Thread(target=call, args=(n,), name=n, daemon=True) for n in "AB"]
+        for x in threads:
+            x.start()
+        for x in threads:
+            x.join(30)
+        self.assertEqual(sorted(tail for tail, _ in got.values()), ["one", "two"], got)
+        owner = {run: name for name, (_, run) in got.items()}
+        private = [(who, n.split(".")[1]) for who, n in removed if et.PRIVATE.match(n)]
+        self.assertTrue(private)
+        self.assertEqual([x for x in private if owner[x[1]] != x[0]], [])
+        self.assertEqual(self.private_files(), [])
+
+    @unittest.skipUnless(hasattr(signal, "SIGKILL"), "needs SIGKILL (run in CT 103/104)")
+    def test_a_worker_sigkilled_after_saving_its_private_file_publishes_nothing(self):
+        """Owner 2026-12-01: only the result of a worker that exited 0 is published."""
+        et.write_result(result(run_checks={"ok": False, "exit": 1, "failed": "Failed: old.py"}))
+        et.run_worker = REAL_RUN_WORKER  # a real process; setUp stubs it otherwise
+
+        def command(number, sha, run):
+            return [sys.executable, "-c", KILLED_WORKER, str(HERE / "etap2"), et.DIR, sha, run]
+        self.runs = [("published by the worker", self.nothing, self.nothing)]
+        with mock.patch.object(et, "worker_command", command):
+            got = self.call(True)
+        self.assertIn("worker exit -9", got)
+        self.assertIsNone(et.read_result(SHA))
+        self.assertEqual(self.private_files(), [])
+
+
+@unittest.skipUnless(os.path.isdir("/proc"), "needs /proc (Linux)")
+class StopGroupTest(unittest.TestCase):
+    """HOM-887 A2: past the limit, etap2 sends SIGTERM to run_checks (it names what still runs and
+    kills it), then SIGKILL to the whole process group; no oracle script is left."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+
+    def write(self, name, body):
+        path = os.path.join(self.d, name)
+        Path(path).write_text(body)
+        return path
+
+    def wait_pid(self, path):
+        end = time.time() + 10
+        while time.time() < end:
+            if os.path.exists(path) and Path(path).read_text().strip():
+                return int(Path(path).read_text())
+            time.sleep(0.05)
+        self.fail("no pid in %s" % path)
+
+    def gone(self, pid):
+        end = time.time() + 5
+        while time.time() < end:
+            try:
+                if Path("/proc/%d/stat" % pid).read_text().split(")")[-1].split()[0] == "Z":
+                    return True
+            except OSError:
+                return True
+            time.sleep(0.05)
+        return False
+
+    def sleeper(self, name="sleepy.py", ignore_term=False):
+        pidfile = os.path.join(self.d, name + ".pid")
+        lines = ["import os, signal, time"]
+        if ignore_term:
+            lines.append("signal.signal(signal.SIGTERM, signal.SIG_IGN)")
+        lines += ["open(%r, 'w').write(str(os.getpid()))" % pidfile, "time.sleep(60)", ""]
+        return self.write(name, "\n".join(lines)), pidfile
+
+    def run_group(self, argv, timeout, grace):
+        got = {}
+        t = threading.Thread(target=lambda: got.update(r=et.run_group(argv, self.d, timeout,
+                                                                      grace=grace)))
+        t.start()
+        return t, got
+
+    def test_run_checks_names_the_hung_check_and_nothing_is_left(self):
+        path, pidfile = self.sleeper()
+        harness = self.write("harness.py", "\n".join([
+            "import concurrent.futures, sys",
+            "sys.path.insert(0, %r)" % str(HERE.parent / "checks"),
+            "import run_checks",
+            "run_checks.install_stop()",
+            "with concurrent.futures.ThreadPoolExecutor(2) as pool:",
+            "    pool.submit(run_checks.run_script, %r, None).result()" % path, ""]))
+        t, got = self.run_group([sys.executable, "-u", harness], 1.5, 5)
+        child = self.wait_pid(pidfile)
+        t.join(20)
+        out, rc = got["r"]
+        self.assertEqual(rc, "timeout")
+        self.assertIn("still running: sleepy.py", out)
+        self.assertTrue(self.gone(child), "an oracle script outlived the timeout")
+
+    def test_a_check_that_ignores_sigterm_gets_sigkill(self):
+        path, pidfile = self.sleeper("stubborn.py", ignore_term=True)
+        parent = self.write("parent.py", "\n".join([
+            "import subprocess, sys, time",
+            "subprocess.Popen([sys.executable, %r])" % path,
+            "print('started', flush=True)", "time.sleep(60)", ""]))
+        t, got = self.run_group([sys.executable, "-u", parent], 1.5, 0.5)
+        child = self.wait_pid(pidfile)
+        t.join(20)
+        out, rc = got["r"]
+        self.assertEqual(rc, "timeout")
+        self.assertIn("started", out)
+        self.assertTrue(self.gone(child), "a check ignoring SIGTERM outlived the timeout")
+
+    def test_a_normal_end_is_unchanged(self):
+        ok = self.write("ok.py", "print('fine')\n")
+        self.assertEqual(et.run_group([sys.executable, ok], self.d, 10), ("fine\n", 0))
 
 
 if __name__ == "__main__":

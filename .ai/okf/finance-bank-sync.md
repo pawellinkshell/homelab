@@ -4,12 +4,13 @@ description: bank-sync extras after each pull: balance check, consents and histo
 domain: papers-and-money
 code_refs: [deploy/firefly/eb_sync.py, deploy/firefly/test_eb_sync.py]
 docs: [docs/finanse.md, deploy/firefly/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T09:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:07:40Z}
 stale_after: "2027-02-23"
 ---
 # Finance: bank-sync balances, consents, own transfers
 
 Part of [finance](finance.md) (stack, tokens, deploy, Don't rules).
+Procedures (module firefly): [bank-consent](../modules/firefly/skills/bank-consent/SKILL.md), [bank-balance-mismatch](../modules/firefly/skills/bank-balance-mismatch/SKILL.md).
 
 ## Facts
 - Balance check (HOM-605): last step of a run, only banks downloaded OK now: `check_balances` compares Firefly `current_balance` (today) with EB `GET /accounts/{uid}/balances` (JWT RS256 signed in pure Python from `/run/secrets/eb-private.pem`, mode 440 group 33, + `ENABLE_BANKING_APP_ID`); equal to any reported type within 0.005 = OK, else difference Firefly − preferred booked type; credit cards (Firefly `ccAsset`): banks book the debt positive and `*AV` = limit − debt, so only booked types, either sign matches, difference vs −|debt|; several uids on one account summed. State `salda` {bank: zgodne/rozne/pominiete or blad} or `salda.blad` (setup error); tile row „Saldo”, mismatch = ⚠️ + „Do zrobienia” row. CLI `--salda [bank]` (print only). Every consent outcome is logged („zgoda <bank>: …”).

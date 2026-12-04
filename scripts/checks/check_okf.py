@@ -14,6 +14,15 @@ Errors:
 - a status outside draft/stable/deprecated, a deprecated card without a
   superseded_by that resolves to a file, superseded_by without status deprecated,
 - a relative .md link in a card body that resolves to no file,
+- an @/ or okf: link, superseded_by, code_refs or docs entry that does not resolve
+  (scripts/okf/refs.py, HOM-892); the bundle includes .ai/{infra,platform,domains,modules},
+- tiers (HOM-871): cards .ai/{infra,platform}/**/card.md, .ai/{domains,modules}/<x>/card.md (id
+  <root>/<path>, no okf index entry, no `domain`); a file under .ai/modules/<A>/ naming another
+  module (okf:modules/<B>, .ai/modules/<B>/, .ai/cezar/services/<B>/, a relative link there), a
+  module agent/events.yaml with consumers/producer, a module card without parent, a parent
+  without .ai/domains/<d>/card.md, a domain card without .ai/cezar/domains/<d>.yaml, a domain
+  wiring.yaml naming a module that is not its child; root cards .ai/{infra,platform}/card.md (id
+  infra, platform; HOM-904), a card.md directly in .ai/domains/ or .ai/modules/,
 - the bundle root .ai/index.md without okf_version "0.3", an index.md below it with
   frontmatter, a log.md with frontmatter or a date heading other than YYYY-MM-DD,
 - a card missing from index.md, or an index link to a missing card,
@@ -56,6 +65,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(ROOT, "scripts", "okf"))
 import miniyaml  # noqa: E402
 import claims as claims_mod  # noqa: E402
+import refs as ref_mod  # noqa: E402
 
 CARDS_DIR = ".ai/okf"
 SERVICES_DIR = ".ai/cezar/services"
@@ -91,6 +101,10 @@ WAIVER = re.compile(r"^OKF-unchanged:\s*(.+)$", re.M)
 # Agent memory (HOM-452): owner decisions and durable agent rules, one sub-bundle each.
 MEMORY_DIRS = {"decisions": "Decision", "policies": "Policy"}
 MEMORY_REQUIRED = ("type", "description", "generated", "sources")
+# Modular monolith tiers (HOM-867, T1b HOM-871): a module names events, not modules (Invariant 1).
+NAMES_MODULE = re.compile(r"okf:modules/([A-Za-z0-9_-]+)|\.ai/modules/([A-Za-z0-9_-]+)/"
+                          r"|\.ai/cezar/services/([A-Za-z0-9_-]+)/")
+WIRING_KEYS = ("consumers", "producer")
 
 
 def memory_dir(cid):
@@ -145,14 +159,26 @@ def card_file(cid):
     """Repo path of a card id: <id> in .ai/okf, services/<s> in the service folders."""
     if cid.startswith(SERVICE_PREFIX):
         return f"{SERVICES_DIR}/{cid[len(SERVICE_PREFIX):]}/card.md"
+    if tier_id(cid):
+        return f"{BUNDLE}/{cid}/card.md"
     return f"{CARDS_DIR}/{cid}.md"
+
+
+def tier_id(cid):
+    """True for a card of a modular monolith root (id <root>/<path>, as in okf:<root>/<path>)."""
+    return cid in ref_mod.TIER0 or (cid.split("/", 1)[0] in ref_mod.ROOTS and "/" in cid)
 
 
 def card_id(path):
     """Card id of a repo path, or None when the path is not a card."""
+    parts = path.split("/")
+    if len(parts) == 3 and parts[0] == BUNDLE and parts[1] in ref_mod.TIER0 and parts[2] == "card.md":
+        return parts[1]  # root card .ai/infra/card.md, .ai/platform/card.md (HOM-904)
+    if (len(parts) >= 4 and parts[0] == BUNDLE and parts[1] in ref_mod.ROOTS and parts[-1] == "card.md"
+            and (parts[1] in ("infra", "platform") or len(parts) == 4)):
+        return "/".join(parts[1:-1])  # infra/**, platform/**, domains/<d>, modules/<m> (HOM-871)
     if path.startswith(CARDS_DIR + "/") and path.endswith(".md") and path.count("/") == 2:
         return path[len(CARDS_DIR) + 1:-3]
-    parts = path.split("/")
     if (path.startswith(CARDS_DIR + "/") and path.endswith(".md") and len(parts) == 4
             and parts[2] in MEMORY_DIRS and parts[3] not in RESERVED):
         return f"{parts[2]}/{parts[3][:-3]}"
@@ -190,7 +216,24 @@ def load_cards(root=ROOT):
         path = os.path.join(root, card_file(SERVICE_PREFIX + s))
         if os.path.exists(path):
             cards[SERVICE_PREFIX + s] = _read_card(path)
+    for rel in tier_files(root):
+        cid = card_id(rel)
+        if cid in cards:  # .ai/okf/infra.md vs .ai/infra/card.md (HOM-904)
+            cards[cid] = (None, 0, f"card id {cid} is also {CARDS_DIR}/{cid}.md: rename one of them")
+        elif cid:
+            cards[cid] = _read_card(os.path.join(root, rel))
     return cards
+
+
+def tier_files(root=ROOT, top=None):
+    """Repo paths of every file under .ai/<root> (all four roots, or only `top`), sorted."""
+    out = []
+    for t in [top] if top else ref_mod.ROOTS:
+        for d, dirs, names in os.walk(os.path.join(root, BUNDLE, t)):
+            dirs.sort()
+            rel = os.path.relpath(d, root).replace(os.sep, "/")
+            out += [f"{rel}/{n}" for n in sorted(names)]
+    return out
 
 
 def index_links(root=ROOT):
@@ -277,6 +320,16 @@ def exists(path, tracked, root=ROOT):
     return path in tracked or os.path.exists(os.path.join(root, path))
 
 
+def ref_error(where, field, target, tracked, root=ROOT, label=None):
+    """Error for an @/ or okf: target (HOM-892, scripts/okf/refs.py) that does not resolve to a file."""
+    path, err = ref_mod.resolve_ref(where, target, root)
+    if err:
+        return f"{label or where}: {field} {err}"
+    if not exists(path, tracked, root):
+        return f"{label or where}: {field} resolves to no file: {target} -> {path}"
+    return None
+
+
 def check_actor(where, field, value, errors):
     if not isinstance(value, str) or not ACTOR.match(value):
         errors.append(f"{where}: {field} must be an actor <producer>/<version> or "
@@ -324,7 +377,7 @@ def validate(cards, links, tracked, root=ROOT):
             errors.append(f"{where}: status must be one of {', '.join(STATUSES)}: {status}")
         if n > MAX_LINES:
             errors.append(f"{where}: {n} lines, limit {MAX_LINES}: split the card")
-        if cid not in links:
+        if cid not in links and not tier_id(cid):  # tier cards: generated index in T7
             mem = memory_dir(cid)
             errors.append(f"{where}: not listed in {CARDS_DIR}/{mem + '/' if mem else ''}index.md")
         sup = fm.get("superseded_by")
@@ -335,7 +388,10 @@ def validate(cards, links, tracked, root=ROOT):
             missing = [k for k in DEPRECATED_REQUIRED if not fm.get(k)]
             if missing:
                 errors.append(f"{where}: missing frontmatter keys: {', '.join(missing)}")
-            if sup and not exists(resolve(where, str(sup)), tracked, root):
+            if sup and ref_mod.is_ref(str(sup)):
+                err = ref_error(where, "superseded_by", str(sup), tracked, root)
+                errors += [err] if err else []
+            elif sup and not exists(resolve(where, str(sup)), tracked, root):
                 errors.append(f"{where}: superseded_by resolves to no file: {sup} -> {resolve(where, str(sup))}")
             continue
         mem = memory_dir(cid)
@@ -357,8 +413,17 @@ def validate(cards, links, tracked, root=ROOT):
             errors.append(f"{where}: code_refs must be a list")
             refs = []
         for ref in refs:
-            if not any(matches(p, ref) for p in tracked):
+            pattern = ref
+            if ref_mod.is_ref(str(ref)):
+                pattern, err = ref_mod.resolve_ref(where, str(ref), root)
+                if err:
+                    errors.append(f"{where}: code_refs {err}")
+                    continue
+            if not any(matches(p, pattern) for p in tracked):
                 errors.append(f"{where}: code_refs entry matches no tracked file: {ref}")
+        for doc in fm.get("docs") if isinstance(fm.get("docs"), list) else []:
+            err = ref_error(where, "docs", str(doc), tracked, root) if ref_mod.is_ref(str(doc)) else None
+            errors += [err] if err else []
     for link in links:
         if link not in cards:
             errors.append(f"{CARDS_DIR}/index.md: link to missing card {card_file(link)}")
@@ -418,6 +483,10 @@ def body_links(where, text, tracked, root=ROOT):
         if in_code:
             continue
         for target in LINK.findall(re.sub(r"`[^`]*`", "", line)):
+            if ref_mod.is_ref(target):
+                err = ref_error(where, "link", target, tracked, root, f"{where}:{i}")
+                errors += [err] if err else []
+                continue
             if SCHEME.match(target) or target.startswith("#"):
                 continue
             path = resolve(where, target)
@@ -444,6 +513,7 @@ def validate_bundle(tracked, root=ROOT):
             files += [f"{CARDS_DIR}/{sub}/{n}" for n in sorted(os.listdir(sd)) if n.endswith(".md")]
     files += [card_file(SERVICE_PREFIX + s) for s in service_names(root)]
     files += [f"{BUNDLE}/index.md"]
+    files += [p for p in tier_files(root) if p.endswith(".md")]  # modular monolith roots (HOM-867, HOM-892)
     for path in files:
         full = os.path.join(root, path)
         if not os.path.exists(full):
@@ -502,7 +572,7 @@ def validate_domains(cards, root=ROOT):
     sections = domain_sections(root)
     placed = index_sections(root)
     for cid, (fm, _, err) in cards.items():
-        if err or fm is None:
+        if err or fm is None or tier_id(cid):  # tier cards: parent rules in validate_tiers
             continue
         where, dom = card_file(cid), fm.get("domain")
         if not dom:
@@ -518,6 +588,97 @@ def validate_domains(cards, root=ROOT):
     return errors
 
 
+def _pairs(data):
+    """Every (key, value) of a parsed YAML tree, at any depth."""
+    if isinstance(data, dict):
+        for k, v in data.items():
+            yield k, v
+            yield from _pairs(v)
+    elif isinstance(data, list):
+        for x in data:
+            yield from _pairs(x)
+
+
+def _named_modules(path, text):
+    """{module: how it is named} for okf:modules/<m>, .ai/modules/<m>/, .ai/cezar/services/<m>/
+    in the text, and relative links that resolve below one of those folders."""
+    named = {}
+    for m in NAMES_MODULE.finditer(text):
+        named.setdefault(next(g for g in m.groups() if g), m.group(0))
+    for target in LINK.findall(text):
+        if ref_mod.is_ref(target) or SCHEME.match(target) or target.startswith("#"):
+            continue
+        q = resolve(path, target).split("/")
+        if len(q) > 3 and q[:2] == [BUNDLE, "modules"]:
+            named.setdefault(q[2], target)
+        elif len(q) > 4 and q[:3] == [BUNDLE, "cezar", "services"]:
+            named.setdefault(q[3], target)
+    return named
+
+
+def _load_yaml(root, path, errors):
+    try:
+        return miniyaml.load(os.path.join(root, path))
+    except ValueError as e:
+        errors.append(f"{path}: does not parse: {e}")
+        return None
+
+
+def validate_tiers(root=ROOT):
+    """Tier rules of the modular monolith (HOM-867 T1b, HOM-871; .ai/okf-format.md „Local
+    extensions”): a module names events, not modules (Invariant 1); consumers/producer only in
+    the parent domain's wiring.yaml (D3); parent names an existing domain card; a domain card
+    keeps its .ai/cezar/domains/<d>.yaml until T7."""
+    errors, parents = [], {}
+    domains = {p.split("/")[2] for p in tier_files(root, "domains") if card_id(p)}
+    for t in ("domains", "modules"):  # only tier 0 has a root card (HOM-904)
+        if os.path.isfile(os.path.join(root, BUNDLE, t, "card.md")):
+            errors.append(f"{BUNDLE}/{t}/card.md: only tier 0 (infra, platform) has a root card; "
+                          f"use {BUNDLE}/{t}/<name>/card.md")
+    for p in tier_files(root):
+        cid = card_id(p)
+        if not cid:
+            continue
+        fm = _read_card(os.path.join(root, p))[0] or {}
+        head, name, parent = cid.split("/")[0], cid.split("/")[-1], fm.get("parent")
+        if head == "modules":
+            parents[name] = parent
+            if not parent:
+                errors.append(f"{p}: frontmatter needs 'parent: <domain>' ({BUNDLE}/domains/<domain>/card.md)")
+        if parent and str(parent) not in domains:
+            errors.append(f"{p}: parent {parent} has no card {BUNDLE}/domains/{parent}/card.md")
+        if head == "domains" and not os.path.exists(os.path.join(root, DOMAINS_DIR, name + ".yaml")):
+            errors.append(f"{p}: domain {name} needs {DOMAINS_DIR}/{name}.yaml until T7 (HOM-867)")
+    for p in tier_files(root, "modules"):
+        parts = p.split("/")
+        if len(parts) < 4:
+            continue
+        try:
+            with open(os.path.join(root, p), encoding="utf-8") as f:
+                text = f.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for other, how in sorted(_named_modules(p, text).items()):
+            if other != parts[2]:
+                errors.append(f"{p}: module {parts[2]} names module {other} ({how}); "
+                              "a module names events, not modules (Invariant 1, HOM-867)")
+        if parts[3:] == ["agent", "events.yaml"]:
+            keys = sorted({k for k, _ in _pairs(_load_yaml(root, p, errors)) if k in WIRING_KEYS})
+            if keys:
+                errors.append(f"{p}: {', '.join(keys)} belong in the parent domain's wiring.yaml, "
+                              "not in a module (D3, Invariant 1)")
+    for d in sorted(domains):
+        p = f"{BUNDLE}/domains/{d}/wiring.yaml"
+        if not os.path.exists(os.path.join(root, p)):
+            continue
+        for k, v in _pairs(_load_yaml(root, p, errors)):
+            for m in (v if isinstance(v, list) else [v]) if k in WIRING_KEYS else []:
+                if parents.get(str(m)) != d:
+                    errors.append(f"{p}: {k} names module {m}, which is not a child module of domain {d} "
+                                  f"(no {BUNDLE}/modules/{m}/card.md with parent: {d})")
+    return errors
+
+
 def inbound_links(cards, root=ROOT):
     """{card id: set of card ids linking to it}, from card bodies only; indexes and
     cross-cutting entry points (quickstart) do not count."""
@@ -529,9 +690,13 @@ def inbound_links(cards, root=ROOT):
         with open(os.path.join(root, where), encoding="utf-8") as f:
             _, body, _ = split_frontmatter(f.read())
         for target in LINK.findall(re.sub(r"`[^`]*`", "", body)):
-            if SCHEME.match(target) or target.startswith("#"):
+            if ref_mod.is_ref(target):
+                path = ref_mod.resolve_ref(where, target, root)[0]
+                other = card_id(path) if path else None
+            elif SCHEME.match(target) or target.startswith("#"):
                 continue
-            other = card_id(resolve(where, target))
+            else:
+                other = card_id(resolve(where, target))
             if other in inbound and other != cid:
                 inbound[other].add(cid)
     return inbound
@@ -567,20 +732,26 @@ def trust_tiers(cards):
     return counts
 
 
-def owners(path, cards):
+def code_patterns(cid, fm, root=ROOT):
+    """A card's code_refs as repo path patterns; @/ and okf: entries resolved (HOM-871)."""
+    refs = fm.get("code_refs") if fm and isinstance(fm.get("code_refs"), list) else []
+    return [ref_mod.resolve_ref(card_file(cid), str(r), root)[0] if ref_mod.is_ref(str(r)) else r
+            for r in refs]
+
+
+def owners(path, cards, root=ROOT):
     return [cid for cid, (fm, _, _) in cards.items()
-            if fm and isinstance(fm.get("code_refs"), list)
-            and any(matches(path, r) for r in fm["code_refs"])]
+            if any(p and matches(path, p) for p in code_patterns(cid, fm, root))]
 
 
-def drift(changed, cards, waived):
+def drift(changed, cards, waived, root=ROOT):
     """Errors for changed files whose card did not change. Returns (errors, touched card ids)."""
     errors, touched = [], set()
     changed_cards = {card_id(p) for p in changed} & set(cards)
     touched |= changed_cards
     stale = {}
     for path in changed:
-        for cid in owners(path, cards):
+        for cid in owners(path, cards, root):
             touched.add(cid)
             if cid in changed_cards or cid in waived or "all" in waived:
                 continue
@@ -717,7 +888,7 @@ def main():
     cards = load_cards()
     tracked = git("ls-files").splitlines()
     errors = (validate(cards, index_links(), tracked) + validate_bundle(tracked) + validate_services()
-              + validate_domains(cards))
+              + validate_domains(cards) + validate_tiers())
     changed, waived = changed_since(args.base)
     changed = pr_changed(changed)
     mb = merge_base(args.base)

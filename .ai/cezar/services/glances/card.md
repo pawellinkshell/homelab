@@ -5,10 +5,11 @@ service: glances
 domain: platform
 code_refs: [deploy/glances/**, .ai/cezar/services/glances/events.yaml, .ai/cezar/services/glances/invariants.yaml, .ai/cezar/services/glances/agent.yaml]
 docs: [deploy/glances/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
 stale_after: "2027-02-18"
 ---
 # Glances (service card)
+Platform service (tier 0): [platform/services/glances](../../../platform/services/glances/card.md).
 
 Host stack (no containers). Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `events.yaml` lists only technical feeds, and `agent.yaml` is a maintenance profile, not a domain agent. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 

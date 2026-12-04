@@ -291,6 +291,51 @@ def policy():
         return tomllib.load(f)
 
 
+class LocalUnit(unittest.TestCase):
+    """HOM-811: the owner installs merge-guard.service by hand: no red row before that."""
+
+    def check(self, installed, out=""):
+        calls = []
+
+        def fake(args, **kw):
+            calls.append(args)
+            return mock.Mock(returncode=0 if out == "active" else 3, stdout=out, stderr="")
+        with tempfile.TemporaryDirectory() as d:
+            if installed:
+                open(os.path.join(d, "x.service"), "w").close()
+            stacks = {"x": [("u", smoke.usluga_lokalna("x.service", d))]}
+            with mock.patch.object(smoke.subprocess, "run", fake), \
+                    mock.patch.object(smoke, "config", return_value={}), \
+                    mock.patch.dict(smoke.STACKS, stacks):
+                return calls, smoke.run(["x"])[0]["result"]
+
+    def test_not_installed_is_skip_without_a_call(self):
+        self.assertEqual(self.check(False), ([], "SKIP"))
+
+    def test_installed_must_be_active(self):
+        calls, result = self.check(True, "active")
+        self.assertEqual((calls, result), ([["systemctl", "is-active", "x.service"]], "PASS"))
+        for state in ("inactive", "failed", "activating"):
+            self.assertEqual(self.check(True, state)[1], "FAIL", state)
+
+    def test_merge_guard_is_checked(self):
+        self.assertEqual([n for n, _ in smoke.STACKS["merge-guard"]],
+                         ["103 merge-guard.service", "103 merge-guard-ui.service"])
+
+    def test_each_merge_guard_row_asks_for_its_own_unit(self):
+        """HOM-813: the panel has its own row, so a stopped panel is red on its own."""
+        calls = []
+
+        def fake(args, **kw):
+            calls.append(args[-1])
+            return mock.Mock(returncode=0, stdout="active", stderr="")
+        with mock.patch.object(smoke.os.path, "exists", return_value=True), \
+                mock.patch.object(smoke.subprocess, "run", fake):
+            for _, check in smoke.STACKS["merge-guard"]:
+                check()
+        self.assertEqual(calls, ["merge-guard.service", "merge-guard-ui.service"])
+
+
 class Coverage(unittest.TestCase):
     """HOM-583: every [apps] stack and [deploy] component has smoke checks, so a failed deploy
     has something to roll back on. A new stack or component without an entry in STACKS fails here."""
@@ -324,6 +369,17 @@ class Coverage(unittest.TestCase):
                 op, target, unit = args[2].split()
                 self.assertEqual(op, "status")
                 self.assertIn(unit, p["targets"][target].get("read_units", []), f"{name}: {target} {unit}")
+
+    def test_a_oneshot_unit_passes_between_its_runs_but_not_when_failed(self):
+        """HOM-848: homelab-tmp-clean.service is a oneshot: `inactive` passes, `failed` is a FAIL;
+        the long-running cezar.service still needs `active`."""
+        _, res = self.run_checks("cezar", "   Active: inactive (dead) since x", rc=3)
+        by = {r["check"]: r["result"] for r in res}
+        self.assertEqual(by["104 homelab-tmp-clean.service"], "PASS")
+        self.assertEqual(by["104 cezar.service"], "FAIL")
+        _, res = self.run_checks("cezar", "   Active: failed (Result: exit-code)", rc=3)
+        by = {r["check"]: r["result"] for r in res}
+        self.assertEqual(by["104 homelab-tmp-clean.service"], "FAIL")
 
     def test_unit_state(self):
         _, res = self.run_checks("lab", "   Active: active (running) since x")

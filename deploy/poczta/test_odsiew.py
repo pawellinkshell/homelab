@@ -14,6 +14,15 @@ import time
 import unittest
 import urllib.error
 from unittest import mock
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = time.mktime((2026, 11, 11, 12, 0, 0, 0, 0, -1))
@@ -1989,7 +1998,7 @@ class ReportPlugin(unittest.TestCase):
             return f.read()
 
     def test_mailbox_prefixes_match_dovecot(self):
-        o = load(tempfile.mkdtemp())
+        o = load(_mkdtemp())
         conf = self.czytaj("dovecot.conf")
         pary = dict((m[1], m[0]) for m in re.findall(r"prefix = (\w+)/\n.*?mail_path = /poczta/(\w+)\n",
                                                        conf, re.S))
@@ -1999,7 +2008,7 @@ class ReportPlugin(unittest.TestCase):
     def test_plugin_reads_only_keys_odsiew_writes(self):
         php = self.czytaj("roundcube-plugin", "raport_poczty", "raport_poczty.php")
         uzyte = set(re.findall(r"\$(?:d|s|p|o|u|cel)\['(\w+)'\]", php))
-        tmp = tempfile.mkdtemp()
+        tmp = _mkdtemp()
         o = load(tmp)
         db = o.baza()
         r = {"klucz": "wp/1", "konto": "wp", "folder": "INBOX", "ts": NOW, "msgid": "<a@b>",

@@ -6,6 +6,15 @@ import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 PATH = str(Path(__file__).resolve().with_name("handoff-cost"))
 _loader = SourceFileLoader("handoff_cost", PATH)
@@ -27,7 +36,7 @@ def call(sid, n, ts, out_tokens, model=OPUS):
 
 class HandoffCostTest(unittest.TestCase):
     def setUp(self):
-        self.dir = Path(tempfile.mkdtemp())
+        self.dir = Path(_mkdtemp())
         lines = [user("a", "Session HOM-9 · research · #1: research work on HOM-9 ...\n\n"
                       "Issue state, collected by handoff at ...")]
         lines += [call("a", i, f"2026-11-18T10:{i:02d}:00Z", 1000) for i in range(12)]

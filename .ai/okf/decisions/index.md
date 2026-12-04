@@ -9,11 +9,12 @@ Owner decisions (`type: Decision`, HOM-452): context, decision, consequences; `s
 * [agent-per-responsibility](agent-per-responsibility.md) - Every service, host and gate gets its own narrow agent with its own memory; a domain only groups agents.
 * [agent-per-domain](agent-per-domain.md) - Deprecated: superseded by agent-per-responsibility.
 * [no-github-pages](no-github-pages.md) - The MkDocs site is not published on GitHub Pages; doc links point to GitHub.
-* [merge-settings](merge-settings.md) - The repo squash-merges only and deletes head branches; branches start from fresh main; no branch protection.
+* [merge-settings](merge-settings.md) - The repo squash-merges only and deletes head branches; branches start from fresh main; main is protected and requires the merge-guard status, admins included.
 * [claims-with-evidence](claims-with-evidence.md) - Changing facts (versions, flags, schedules, ports, lists) in cards get a claim with a hashed line range, about 5 per card.
 * [lan-scope](lan-scope.md) - Devices on the LAN that are not part of the homelab are not asked about or documented.
 * [ai-subscription-only](ai-subscription-only.md) - AI work runs on the Claude subscription (claude -p); no pay-as-you-go keys, except Jev on OpenRouter.
 * [review-limit](review-limit.md) - pr-review runs at most 5 times per PR; after the fifth FAIL the owner decides.
+* [pr-pipeline-rework](pr-pipeline-rework.md) - Matrix replay advisory and nightly, Codex review advisory, 2 fix rounds then an owner ask, main-ro moved at once after a merge, docs-only PRs without a model review.
 * [language-split](language-split.md) - Owner-facing text is Polish; agent-facing text (prompts, cards, memory, commits) is English.
 * [model-routing](model-routing.md) - Use the cheapest model that keeps quality per task kind; Opus for code, host ops and class C reviews.
 * [card-classes](card-classes.md) - Agents merge OKF cards and service card.md/generated.md themselves; decisions/ and policies/ stay with the owner.

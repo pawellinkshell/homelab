@@ -1,0 +1,119 @@
+# Wiring of domain papers-and-money (HOM-867 T4.1, T4.2a, T4.3a, T6.3a, D3): which module
+# produces and consumes which event. Modules name only events (their agent/events.yaml); producer
+# and consumers live here. check_okf.py accepts in `producer`/`consumers` only child modules of
+# this domain (today: spliit, firefly, paperless, poczta). A side that is still a Cezar service
+# folder (homepage, nightly-backup, homeassistant) is named under `producer_service`/
+# `consumer_services` until its module exists in this domain; then the name moves to
+# `producer`/`consumers`. A source outside the homelab (a bank, the owner scanning or uploading)
+# is named under `producer_external`. Readers inside the producing module (poczta odsiew,
+# dovecot, webmail) are not wiring; the module's events.yaml names them in the carrier.
+# `cycles` names the dependency cycles between modules of this domain that are still to resolve.
+# Copied from .ai/cezar/services/{firefly,paperless,poczta}/events.yaml and
+# .ai/cezar/domains/papers-and-money.yaml, which stay until T7.
+domain: papers-and-money
+events:
+  - name: finance.expense.shared
+    context: finance
+    carrier: Spliit tRPC groups.expenses.create/update (POST, JSON) + receipt photo file /opt/spliit/paragony/<random>.jpg, sent by the receipts page paragony („Do Spliit”); sent rows in /opt/firefly/stan/paragony/podzial.sqlite table wyslane
+    producer: firefly
+    consumers: [spliit]
+  - name: finance.settlement.computed
+    context: finance
+    carrier: Spliit tRPC groups.balances.list, read every 300 s by paragony (CLI grupy) into /opt/firefly/stan/paragony/spliit.json, mirrored by metryki-stan to the Homepage tile „Rozliczenia (Spliit)”
+    producer: spliit
+    consumers: [firefly]
+    consumer_services: [homepage]
+  - name: finance.transactions.imported
+    context: finance
+    carrier: file /opt/firefly/stan/eb-sync.json (bank-sync after the daily 05:30 pull, mounted read-only into metryki for the Homepage tiles) + new transactions in the Firefly API
+    producer: firefly
+    consumer_services: [homepage]
+  - name: finance.transaction.matched
+    context: finance
+    carrier: file /opt/firefly/stan/dokumenty.json (mounted read-only into Paperless terminy and poczta odsiew), transaction external_url, Paperless field Firefly + tag firefly
+    producer: firefly
+    consumers: [paperless, poczta]
+  - name: bank.transactions.provided
+    context: finance
+    carrier: Enable Banking API through the Firefly Data Importer (last 7 days, pending skipped)
+    producer_external: bank
+    consumers: [firefly]
+  - name: mail.document.queued
+    context: mail
+    carrier: file /opt/poczta/stan/dokumenty/dokumenty.json (odsiew; read-only mount /kolejka in Firefly dokumenty)
+    producer: poczta
+    consumers: [firefly]
+  - name: paperless.receipt.read
+    context: documents
+    carrier: file /opt/paperless/stan/paragony/kolejka.json (read-only mount in Firefly dokumenty), paragony.sqlite + zdjecia/ (read-only mount in Firefly paragony)
+    producer: paperless
+    consumers: [firefly]
+  - name: paperless.document.consumed
+    context: documents
+    carrier: Paperless API (new document id); no push today, the terminy sidecar inside the module polls it
+    producer: paperless
+  - name: paperless.deadline.updated
+    context: documents
+    carrier: file /opt/paperless/stan/terminy.json (terminy), read-only mounts in metryki (copied by metryki-stan to CT 109, hoststats /api/terminy for the Homepage tile and /api/terminy/ha for Home Assistant) and in poczta odsiew (/terminy-stan, daily phone report)
+    producer: paperless
+    consumers: [poczta]
+    consumer_services: [homepage]
+  - name: paperless.export.done
+    context: documents
+    carrier: folder /mnt/crucial/dokumenty/eksport; the nightly backup itself runs document_exporter in webserver, then copies /mnt/crucial/dokumenty to PBS host/documents-auto
+    producer: paperless
+    consumer_services: [nightly-backup]
+  - name: mail.attachment.saved
+    context: mail
+    carrier: folder /mnt/crucial/dokumenty/consume/poczta/{paragon,rachunki,zalaczniki} (poczta odsiew rw mount /dokumenty, .part then rename; Paperless tags poczta + subfolder)
+    producer: poczta
+    consumers: [paperless]
+  - name: mail.message.fetched
+    context: mail
+    carrier: Maildir /mnt/crucial/poczta/<account>/ (mbsync every 300 s, read-only channels), copied nightly to PBS host/mail-auto and by the offsite copy
+    producer: poczta
+    consumer_services: [nightly-backup]
+  - name: mail.message.labelled
+    context: mail
+    carrier: table maile (column etykieta) in /opt/poczta/stan/odsiew.db, report stan/raport/pelny.json; read only inside the module (webmail plugin raport_poczty)
+    producer: poczta
+  - name: mail.report.sent
+    context: mail
+    carrier: Home Assistant webhook (odsiew, daily after ODSIEW_RAPORT_GODZINA; weekly summary on ODSIEW_PROBKA_DZIEN), a push to the owner's phone
+    producer: poczta
+    consumer_services: [homeassistant]
+  - name: mail.deal.spotted
+    context: mail
+    status: proposed
+    carrier: none of its own; today only label okazja inside mail.message.labelled
+    producer: poczta
+  - name: scan.uploaded
+    context: documents
+    carrier: folder /mnt/crucial/dokumenty/consume (also through konwerter from do-konwersji), web upload, iPhone scan
+    producer_external: owner
+    consumers: [paperless]
+cycles:
+  - name: documents-finance
+    events: [paperless.receipt.read, finance.transaction.matched]
+    modules: [paperless, firefly]
+    how: paperless emits receipts and reads the match state back (terminy mounts /opt/firefly/stan read-only and writes the empty field Firefly + tag firefly itself); firefly reads the receipt queue and writes the field Firefly + tag firefly through the Paperless API (account dopasowanie). Both sides write only empty values.
+    status: to resolve, a partnership with a dependency cycle (.ai/cezar/domains/papers-and-money.yaml relations, finance <-> documents)
+  - name: mail-finance
+    events: [mail.document.queued, finance.transaction.matched]
+    modules: [poczta, firefly]
+    how: poczta queues mail documents for matching; firefly writes the match state, which poczta odsiew reads back read-only only to count and list waiting documents in its report. poczta never changes the ledger.
+    status: to resolve, a read-only report loop (poczta mounts /opt/firefly/stan ro)
+  - name: mail-documents
+    events: [mail.attachment.saved, paperless.deadline.updated]
+    modules: [poczta, paperless]
+    how: poczta saves mail PDFs into consume/poczta; paperless writes the deadline state, which poczta odsiew reads back read-only only for the deadline section of its daily report. poczta never changes the archive.
+    status: to resolve, a read-only report loop (poczta mounts /opt/paperless/stan ro)
+invariants:
+  - id: partner-share-in-spliit
+    aggregate: Transakcja
+    rule: The partner's share is computed by the settlement module (spliit), never stored as a fixed share in the ledger (firefly).
+    enforced_by: owner decision (.ai/okf/finance.md, .ai/okf/finance-receipts.md); not checked in code
+  - id: spliit-group-id-secret
+    aggregate: Transakcja
+    rule: A Spliit group id is a bearer secret; it lives only in /opt/firefly/sekrety/spliit, never in the repo, Linear or a PR, nor in the tile state file.
+    enforced_by: .ai/okf/finance.md Don't; paragony writes names and grosze only to spliit.json

@@ -4,10 +4,11 @@ description: Smart home hubs on the LAN, how each reaches Home Assistant, and th
 domain: home
 code_refs: [docs/smart-home-plan.md]
 docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/smart-home-inwentarz.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T04:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:40:00Z}
 stale_after: "2027-02-22"
 ---
 # Smart home (hubs → Home Assistant)
+Domain (tier 1, HOM-867): [home](okf:domains/home). Home Assistant itself is module [homeassistant](okf:modules/homeassistant) (contract, events, agent, deploy, procedures; HOM-949); this card and the narrow ones keep the detail facts.
 
 Service folder (events, rules, agent profile): [glos](../cezar/services/glos/card.md).
 

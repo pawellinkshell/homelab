@@ -1,0 +1,24 @@
+---
+name: bank-consent
+description: Saves a new bank or a renewed Enable Banking consent after the owner's import in the Data Importer, and clears the statement copies that import brings; run when a bank tile shows a consent to renew, a new bank was linked, or a consent did not save itself.
+---
+
+# Procedure: new bank or renewed consent
+
+Unit of work: the consent part of `bank-sync` (`deploy/firefly/eb_sync.py` `adopt_new`, `drop_copies`, `adopt`). Module card: [card.md](@/card.md); host and access: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/firefly`.
+
+## When
+- The Homepage tile „Enable Banking — panel” shows ⚠️ (14 days before `zgoda_do`) or ❌ (consent expired); a consent lasts 89 days. [`docs/finanse.md` „Gdzie widać stan”]
+- The owner linked a new bank, or the morning run after a renewal did not log „zgoda <bank>: …” as saved. [`deploy/firefly/README.md` „Dzienne pobieranie z banków”]
+
+## Steps
+1. Owner step (park it as a „Dla właściciela” ask in Linear): over Tailscale open `https://finanse.tail5ef6d5.ts.net:8443`, choose Enable Banking and the bank, give consent, map the bank accounts to Firefly accounts, finish the import. The bank redirects to the HTTPS callback, so this works only over the tailnet. [`docs/finanse.md` „Odnowienie zgody albo nowy bank (Ty)”]
+2. Preview what the next run will save: `docker compose exec bank-sync python /app/eb_sync.py --zgody --proba`. An importer job whose sessions are in no bank file is saved; one that maps an account of an existing bank file is a renewal (keeps `od`, name, currency; `zgoda_do` = job day + 89); a job spanning two banks saves nothing. [`eb_sync.py` docstring; [finance-bank-sync](../../../../okf/finance-bank-sync.md)]
+3. Let the 05:30 run save it, or run `--zgody` now. Only if the automatic save does not fit, save by hand: `docker compose exec bank-sync python /app/eb_sync.py --adopt <bank> "<name in the importer>" <first day> [currency]`. Set `currency` only for a one-account bank that may return a foreign currency (PayPal). [`deploy/firefly/README.md`]
+4. The manual import reaches 90 days back, so payments before `od` arrive again beside the statement history. List the copies: `--duplikaty --proba`; take a `pg_dump` of the Firefly database, then `--duplikaty` deletes them. „NIEPEWNE” lines in the log stay unchanged; the owner decides. [`deploy/firefly/README.md`]
+5. A new bank key gets a Homepage logo only through the `LOGO` dict in hoststats; without it the tile shows a generic bank icon (owner-facing change in another stack, its own PR). [`docs/finanse.md` „Gdzie widać stan”]
+
+## Check
+- `docker compose logs bank-sync` shows „zgoda <bank>: …”; `stan/eb-sync.json` key `zgody` lists the bank as „nowy” or „odnowiony”; the tile shows the new consent date after the run.
+- Exit code 3 with „inny bieg eb_sync trwa” = another run holds `stan/eb-sync.lock`; wait and run again. [README; HOM-549]
+- Never print or copy the bank files in `importer/eb/base/` (sessions, account map) or `eb-private.pem`.

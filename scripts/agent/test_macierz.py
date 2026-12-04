@@ -11,6 +11,15 @@ import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "macierz")
@@ -315,7 +324,7 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual([i for _, i, _ in mz.changes(rs, logged + [ev("RUN_STARTED", 4)])], ["HOM-4"])
 
     def test_cli_inputs_json_and_log(self):
-        d = tempfile.mkdtemp()
+        d = _mkdtemp()
         inp = os.path.join(d, "in.json")
         with open(inp, "w") as f:
             json.dump(BASE, f)
@@ -361,7 +370,7 @@ T0 = "2026-11-20T10:00:00+01:00"
 
 class HistoryTest(unittest.TestCase):
     def test_snapshot_written_only_when_changed(self):
-        d = tempfile.mkdtemp()
+        d = _mkdtemp()
         h = os.path.join(d, "h.jsonl")
         inp = copy.deepcopy(BASE)
         inp["prs"][0]["body"] = "Long text\nCloses HOM-5\nmore"
@@ -380,7 +389,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(mz.read_history(os.path.join(d, "none.jsonl")), [])
 
     def test_last_line_long_file(self):
-        d = tempfile.mkdtemp()
+        d = _mkdtemp()
         h = os.path.join(d, "h")
         with open(h, "w") as f:
             f.write("x" * 200000 + "\n" + "y" * 70000 + "\n")
@@ -463,7 +472,7 @@ class ReplayTest(unittest.TestCase):
         self.assertIn("capacity", d["nowa"])
 
     def test_cli_replay(self):
-        d = tempfile.mkdtemp()
+        d = _mkdtemp()
         led, hist = os.path.join(d, "z.jsonl"), os.path.join(d, "h.jsonl")
         with open(led, "w") as f:
             for e in [run(1, T0, "s1"), run(2, T0, "s2")]:
@@ -491,6 +500,100 @@ class ReplayTest(unittest.TestCase):
         r = subprocess.run([sys.executable, SCRIPT, "replay", "--od", "wczoraj"], capture_output=True,
                            text=True, env=env)
         self.assertEqual(r.returncode, 2)
+
+
+class SummaryTest(unittest.TestCase):
+    """HOM-873: the nightly replay writes a short summary for the Homepage tile."""
+
+    RES = {"punkty": 830, "historia": 600, "bez_stanu": 4, "starty": 14, "starty_zgodne": 12,
+           "decyzje": 816, "decyzje_zgodne": 800, "wersje_punkty": 0,
+           "roznice": [{"rodzaj": "start", "issue": "HOM-9"}, {"rodzaj": "decyzja", "issue": "HOM-12"},
+                       {"rodzaj": "start", "issue": "HOM-9"}, {"rodzaj": "decyzja", "issue": "HOM-30"},
+                       {"rodzaj": "decyzja", "issue": "HOM-31"}]}
+
+    def test_summary_fields(self):
+        od, do = mz.epoch("2026-11-20"), mz.epoch("2026-12-04T05:05:00+01:00")
+        s = mz.podsumowanie(self.RES, od, do, 6.42, "c268bb8", do + 7)
+        self.assertEqual(s["ts"], int(do + 7))
+        self.assertEqual(s["starty"], "12 z 14 zgodne")
+        self.assertEqual(s["decyzje"], "800 z 816 zgodne")
+        self.assertEqual(s["roznice"], "5: HOM-9, HOM-12, HOM-30 i 1 więcej")
+        self.assertEqual((s["punkty"], s["bez_stanu"], s["wersja"], s["czas"]), (830, 4, "c268bb8", "6,4 s"))
+        self.assertTrue(s["zakres"].startswith("2026-11-20 .. 2026-12-0"), s["zakres"])
+        json.dumps(s)                                               # plain JSON for customapi
+        none = mz.podsumowanie(dict(self.RES, roznice=[]), od, do, 0.04, "x", do)
+        self.assertEqual((none["roznice"], none["czas"]), ("brak", "0,0 s"))
+
+    def test_cli_writes_summary_and_fails_on_write_error(self):
+        d = _mkdtemp()
+        led, hist, out = (os.path.join(d, n) for n in ("z.jsonl", "h.jsonl", "p.json"))
+        with open(led, "w") as f:
+            f.write(json.dumps(run(1, T0, "s1")) + "\n")
+        env = {**os.environ, "ZDARZENIA_PLIK": led, "MACIERZ_HISTORIA": hist}
+        cmd = [sys.executable, SCRIPT, "replay", "--od", "2026-11-19", "--do", "2026-11-21", "--zapisz"]
+        r = subprocess.run(cmd + [out], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("starty: 1", r.stdout)                         # the text report still prints
+        with open(out, encoding="utf-8") as f:
+            s = json.load(f)
+        self.assertEqual(s["starty"], "1 z 1 zgodne")
+        self.assertFalse(os.path.exists(out + ".tmp"))
+        env_d = dict(env, MACIERZ_PODSUMOWANIE=os.path.join(d, "dom.json"))
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env_d)  # default path from env
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(d, "dom.json")))
+        r = subprocess.run(cmd + [os.path.join(led, "p.json")], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 3)                            # parent is a file: write fails
+        self.assertIn("zapisz", r.stderr)
+
+
+FROZEN = os.path.join(HERE, "dane-testowe", "macierz-replay")
+
+
+def _load_macierz(name):
+    ld = importlib.machinery.SourceFileLoader(name, SCRIPT)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, ld))
+    ld.exec_module(mod)
+    return mod
+
+
+def _epochs(res):
+    """Replay result with od/do as epoch: iso() writes local time, the golden file was written in
+    another time zone than the test may run in."""
+    return dict(res, roznice=[dict(d, od=mz.epoch(d["od"]), do=mz.epoch(d["do"])) for d in res["roznice"]])
+
+
+class FrozenReplayTest(unittest.TestCase):
+    """HOM-863: replay of a small made-up ledger and issue history (dane-testowe/macierz-replay).
+    oczekiwane.json was written by the macierz of origin/main 4abad15, before the faster replay;
+    the current code must give the same result, without and with a base version (REVIEW_LIMIT 4)."""
+
+    def test_same_result_as_the_old_algorithm(self):
+        with open(os.path.join(FROZEN, "zdarzenia.jsonl"), encoding="utf-8") as f:
+            events = [json.loads(line) for line in f if line.strip()]
+        history = mz.read_history(os.path.join(FROZEN, "historia.jsonl"))
+        with open(os.path.join(FROZEN, "oczekiwane.json"), encoding="utf-8") as f:
+            want = json.load(f)
+        base = _load_macierz("macierz_bazowa_hom863")
+        base.REVIEW_LIMIT = 4
+        since, until = mz.epoch("2026-11-10T06:00:00+01:00"), mz.epoch("2026-11-10T12:00:00+01:00")
+        got = {"bez_bazowej": mz.replay(copy.deepcopy(events), history, mz, None, since, until),
+               "z_bazowa": mz.replay(copy.deepcopy(events), history, mz, base, since, until)}
+        for k in ("bez_bazowej", "z_bazowa"):
+            self.assertEqual(_epochs(got[k]), _epochs(want[k]), k)
+        self.assertEqual({d["rodzaj"] for d in want["z_bazowa"]["roznice"]}, {"start", "decyzja", "wersje"})
+
+
+class IndexTest(unittest.TestCase):
+    def test_issueless_event_with_odd_data_is_ignored(self):
+        """HOM-863 review: the ledger reader accepts any `data`; an unrelated issue-less event with
+        data that is not an object must not break evaluate(), as it did not before the index."""
+        inp = copy.deepcopy(BASE)
+        want = mz.evaluate(inp)["rows"]
+        for odd in ("x", ["a"], 7):
+            inp["events"] = BASE["events"] + [{"v": 1, "ts": "2026-11-19T20:00:00+01:00", "type": "DEPLOYED",
+                                               "issue": None, "session": None, "source": "t", "data": odd}]
+            self.assertEqual(mz.evaluate(inp)["rows"], want, odd)
 
 
 class GatherTest(unittest.TestCase):

@@ -124,7 +124,7 @@ def report(old, state_path, dry, issue_fn=None, open_fn=None):
         print(f"[zadanie] Rozjazd wdrożeń: {names}\n{desc}")
         return None
     ident, url = issue_fn(f"Rozjazd wdrożeń z main: {names}", desc,
-                          labels=["Bug", "agent", "Obszar/lenovo-pve"])
+                          labels=["Bug", "Obszar/lenovo-pve"])
     write_json(state_path, {"zadanie": ident, "url": url,
                             "czas": dt.datetime.now().strftime("%Y-%m-%d %H:%M")})
     return ident

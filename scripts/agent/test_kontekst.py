@@ -8,6 +8,15 @@ import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 PATH = Path(__file__).resolve().with_name("kontekst")
 
@@ -133,7 +142,7 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("--- .ai/cezar/domains/home.yaml ---", b)
 
     def test_deny_mcp(self):
-        home = Path(tempfile.mkdtemp())
+        home = Path(_mkdtemp())
         (home / ".claude.json").write_text(json.dumps({
             "mcpServers": {"przegladarka": {}, "github": {}},
             "projects": {"/x": {"mcpServers": {"paperless": {}}}}}))
@@ -145,7 +154,7 @@ class KontekstTest(unittest.TestCase):
         self.assertNotIn("mcp__okf", K.deny_mcp(K.targets(["firefly"]), home))
 
     def test_cezar_step_writes_file_and_never_fails(self):
-        d = Path(tempfile.mkdtemp())
+        d = Path(_mkdtemp())
         subprocess.run(["git", "init", "-q", str(d)], check=True)
         cwd = os.getcwd()
         old = K.LINEAR
@@ -165,7 +174,7 @@ class KontekstTest(unittest.TestCase):
             K.LINEAR = old
 
     def test_orca_step_reads_run_file(self):  # HOM-657
-        d = Path(tempfile.mkdtemp())
+        d = Path(_mkdtemp())
         subprocess.run(["git", "init", "-q", str(d)], check=True)
         run = d / "run.json"
         run.write_text(json.dumps({"id": "r1", "task": "HOM-1: zmiana\n\nObszar: paperless\n"}))

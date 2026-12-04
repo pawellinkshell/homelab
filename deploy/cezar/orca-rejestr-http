@@ -12,6 +12,8 @@ login in front and strips `/orca`, so `http://cezar.home/orca/api/v1/runs` lands
                                   only START_WORKFLOWS; fast-forwards $ORCA_REPO to origin/main,
                                   then `scripts/orca/przebieg start --detach` there
   POST /api/v1/runs/<id>/archive  mark a finished run archived → the run
+  GET  /api/v1/runs/<id>/files/<name>  a review file the engine kept in `<id>.files/` (HOM-807):
+                                  only REVIEW_FILES → {"name", "text"}; 404 when it is not there
 
 Registry: $ORCA_RUNS_DIR, default ~/.local/state/homelab/orca-runs (same as the engine).
 Installed root-owned by deploy/cezar/manifest.json; runs as dev (orca-rejestr.service).
@@ -32,6 +34,10 @@ FINISHED = ("done", "failed", "cancelled")
 RUN_ID = re.compile(r"[0-9a-f]{6,32}")
 ISSUE = re.compile(r"HOM-\d{1,6}")
 MAX_BODY = 256 * 1024
+# HOM-807: the full review reports the engine copies to `<id>.files/` (silnik.REVIEW_FILES);
+# the run file keeps only the last 20000 characters of an answer.
+REVIEW_FILES = ("orca-review.md", "orca-review-b.md")
+MAX_FILE = 2 * 1024 * 1024
 START_LOCK = threading.Lock()   # one fast-forward and start at a time
 
 
@@ -115,6 +121,21 @@ def start(body):
     return m.group(1)
 
 
+def review_file(run_id, name):
+    """HOM-807: the text of one kept review file of a run. Only the names in REVIEW_FILES, only
+    a regular file (never a link), at most MAX_FILE bytes."""
+    if name not in REVIEW_FILES:
+        raise Problem(404, "no such file")
+    run = os.path.basename(run_path(run_id))[:-len(".json")]
+    path = os.path.join(RUNS, run + ".files", name)
+    if os.path.islink(path) or not os.path.isfile(path):
+        raise Problem(404, "run %s has no %s" % (run, name))
+    if os.path.getsize(path) > MAX_FILE:
+        raise Problem(413, "%s is larger than %d bytes" % (name, MAX_FILE))
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return {"name": name, "text": f.read()}
+
+
 def archive(run_id):
     path = run_path(run_id)
     r = read_run(path)
@@ -158,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not r:
                     raise Problem(503, "run cannot be read now, retry")
                 return self.reply(200, r)
+            if method == "GET" and len(parts) == 3 and parts[1] == "files":
+                return self.reply(200, review_file(parts[0], parts[2]))
             if method == "POST" and not parts:
                 return self.reply(201, {"id": start(self.body())})
             if method == "POST" and len(parts) == 2 and parts[1] == "archive":

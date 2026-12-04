@@ -5,7 +5,7 @@ service: paperless
 domain: documents
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T08:24:54Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:10:37Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
@@ -14,6 +14,7 @@ sources:
 # Paperless-ngx (service card)
 
 Generated facts (containers, images, ports, mounts, env names, tiles, backup): `generated.md` next to this file. Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+Moved: module [paperless](okf:modules/paperless) (HOM-867 T4.3a) now holds the contract, events, agent and deploy; this folder stays until T7.
 
 ## Facts
 - CT 101 `/opt/paperless`; LAN :8000, Tailscale sidecar `docs`, HTTPS `https://lab.home:8000` via CT 107 (card [lab](../lab/card.md); `lab.home` is in `PAPERLESS_ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`; `192.168.51.25` = agent gate in CT 108, which passes the agent's Host on, HOM-312). OCR `pol+eng`.

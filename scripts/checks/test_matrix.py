@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests for the Verifiability Matrix (HOM-394): .ai/verifiability-matrix.json, matrix.py,
 check_syntax.py and the oracle selection and ledger events of run_checks.py."""
+import glob
+import io
 import json
 import os
 import subprocess
@@ -91,10 +93,41 @@ class TestSelection(unittest.TestCase):
         self.assertIn("poczta-tests", oracles(["scripts/jev/jev.py"]))
         self.assertIn("poczta-tests", oracles(["deploy/homepage/hoststats/hoststats.py"]))
 
-    def test_macierz_change_runs_replay(self):  # HOM-384
-        self.assertIn("macierz-replay", oracles(["scripts/agent/macierz"]))
-        self.assertIn("macierz-replay", oracles(["scripts/agent/pojemnosc"]))
-        self.assertNotIn("macierz-replay", oracles(["scripts/agent/handoff"]))
+    def test_macierz_change_lists_replay_as_advisory(self):  # HOM-384, HOM-859 A1
+        """macierz-replay is advisory: the macierz type still names it, run_checks never runs it."""
+        self.assertEqual(M["oracles"]["macierz-replay"]["stage"], "advisory")
+        for path in ("scripts/agent/macierz", "scripts/agent/pojemnosc"):
+            with self.subTest(path):
+                self.assertNotIn("macierz-replay", oracles([path]))
+                listed = {oid for oid, _, _ in matrix.oracles_for(M, matrix.types_for(M, [path]))}
+                self.assertIn("macierz-replay", listed)
+        self.assertNotIn("macierz-replay",
+                         {oid for oid, _, _ in matrix.oracles_for(M, matrix.types_for(M, ["scripts/agent/handoff"]))})
+        every = {oid for oid, _, _ in run_checks.select([], set(), run_all=True, m=M)}
+        self.assertNotIn("macierz-replay", every)  # --all runs every stage-checks oracle only
+
+    def test_run_checks_prints_replay_as_later(self):
+        """HOM-859 A1: run_checks.py names the advisory oracle as a later stage and does not run it."""
+        with mock.patch.object(run_checks, "changed_files",
+                               return_value=(["scripts/agent/macierz"], set())), \
+                mock.patch.object(run_checks, "select", return_value=[]), \
+                mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", "--no-cache", "--base", "HEAD"]), \
+                mock.patch.dict(os.environ, {"CEZ_BASE": "HEAD"}), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = run_checks.main()
+        self.assertEqual(rc, 0)
+        self.assertIn("later (advisory): macierz-replay", out.getvalue())
+
+    def test_validate_advisory_stage(self):
+        """HOM-859 A2: advisory is a valid stage and its run globs must match a file."""
+        good = {"oracles": {"r": {"kind": "behavioral", "stage": "advisory",
+                                  "run": ["scripts/checks/check_macierz_replay.py"]}}, "types": []}
+        self.assertEqual(matrix.validate(good), [])
+        bad = {"oracles": {"r": {"kind": "behavioral", "stage": "advisory", "run": ["nope/*.py"]},
+                           "e": {"kind": "behavioral", "stage": "advisory"}}, "types": []}
+        errs = "\n".join(matrix.validate(bad))
+        self.assertIn("oracle r: run globs match no file", errs)
+        self.assertIn("oracle e: stage advisory needs run globs", errs)
 
     def test_replay_check_skips_without_ledger(self):
         env = {**os.environ, "ZDARZENIA_PLIK": os.path.join(tempfile.mkdtemp(), "none.jsonl")}
@@ -103,10 +136,76 @@ class TestSelection(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("SKIP no ledger", r.stdout)
 
-    def test_checks_change_runs_everything(self):
-        every = {o for o, d in M["oracles"].items() if d["stage"] == "checks"}
-        self.assertEqual(oracles(["scripts/checks/check_links.py"]), every)
-        self.assertEqual(oracles([".ai/verifiability-matrix.json"]), every)
+    def test_checks_change_runs_every_static_oracle(self):
+        """HOM-858 A1: a check or matrix change runs every static oracle and the check tests,
+        not every module's tests and not the 10-minute macierz-replay."""
+        static = {o for o, d in M["oracles"].items() if d["stage"] == "checks" and d["kind"] == "static"}
+        for path in ("scripts/checks/check_links.py", ".ai/verifiability-matrix.json"):
+            with self.subTest(path):
+                got = oracles([path])
+                self.assertTrue(static <= got, static - got)
+                self.assertIn("check-tests", got)
+                for heavy in ("agent-tests", "macierz-replay", "smoke-tests", "jev-tests"):
+                    self.assertNotIn(heavy, got)
+
+    def test_all_values(self):
+        bad = {"oracles": {}, "types": [{"id": "a", "paths": ["*"], "all": "yes", "static": {"none": "x"},
+                                         "behavioral": {"none": "x"}, "cross": ["p"]}]}
+        self.assertIn("all must be true", "\n".join(matrix.validate(bad)))
+        self.assertEqual([t.get("all") for t in M["types"] if t.get("all")], ["static"])
+
+    def test_merge_guard_change_runs_its_tests_only(self):
+        """HOM-858 A2: merge_guard/** runs merge-guard-tests, not all 39 agent test files."""
+        for path in ("scripts/agent/merge_guard/engine.py", "scripts/agent/test_merge_guard_web.py"):
+            with self.subTest(path):
+                got = oracles([path])
+                self.assertIn("merge-guard-tests", got)
+                self.assertNotIn("agent-tests", got)
+        got = scripts(["scripts/agent/merge_guard/executor.py"])
+        for want in ("test_merge_guard.py", "test_merge_guard_executor.py", "test_automerge.py",
+                     "test_pr_review.py"):
+            self.assertIn("scripts/agent/" + want, got)
+        self.assertNotIn("scripts/agent/test_handoff.py", got)
+
+    def test_tryb_runs_the_timer_tests(self):
+        """HOM-858 A2: pr-powiadomienia (deploy/claude-usage) loads merge_guard/tryb.py."""
+        got = oracles(["scripts/agent/merge_guard/tryb.py"])
+        self.assertTrue({"merge-guard-tests", "claude-usage-tests"} <= got)
+        self.assertNotIn("deploy-docs", got)
+
+    def test_macierz_change_runs_its_tests_only(self):
+        """HOM-858 A3."""
+        for path in ("scripts/agent/macierz", "scripts/agent/pojemnosc", "scripts/agent/test_macierz.py"):
+            with self.subTest(path):
+                got = oracles([path])
+                self.assertIn("macierz-tests", got)
+                self.assertNotIn("agent-tests", got)
+        got = scripts(["scripts/agent/macierz"])
+        for want in ("test_macierz.py", "test_pojemnosc.py", "test_handoff.py", "test_handoff_par.py"):
+            self.assertIn("scripts/agent/" + want, got)
+
+    def test_hub_scripts_run_every_agent_test(self):
+        """HOM-858 A4: scripts used by many others keep the full suite."""
+        for path in ("scripts/agent/handoff", "scripts/agent/zdarzenie", "scripts/agent/linear",
+                     "scripts/agent/klasy.json", "scripts/agent/etap2", "scripts/agent/test_handoff.py"):
+            with self.subTest(path):
+                self.assertIn("agent-tests", oracles([path]))
+
+    def test_raport_runs_linear_tests(self):
+        got = oracles(["scripts/raport/raport.py"])
+        self.assertTrue({"raport-tests", "linear-tests"} <= got)
+        self.assertNotIn("agent-tests", got)
+
+    def test_every_agent_test_reachable(self):
+        """HOM-858: each scripts/agent/test_*.py runs for a change of itself, and --all runs all."""
+        tests = sorted(os.path.relpath(p, matrix.ROOT).replace(os.sep, "/")
+                       for p in glob.glob(os.path.join(matrix.ROOT, "scripts", "agent", "test_*.py")))
+        self.assertGreater(len(tests), 30)
+        every = {s.replace(os.sep, "/") for _, s, _ in run_checks.select([], set(), True, M) if s}
+        for t in tests:
+            with self.subTest(t):
+                self.assertIn(t, {s.replace(os.sep, "/") for s in scripts([t])})
+                self.assertIn(t, every)
 
     def test_all_flag(self):
         got = {s for _, s, _ in run_checks.select([], set(), True, M) if s}
@@ -118,6 +217,28 @@ class TestSelection(unittest.TestCase):
         self.assertIn("okf-card", ids)
         self.assertNotIn("class-c", ids)
         self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [".ai/cezar/workflows/x.yaml"])])
+
+    def test_knowledge_roots_are_okf_cards(self):  # HOM-869: .ai/infra|platform|domains|modules
+        for p in (".ai/modules/firefly/card.md", ".ai/infra/compute/103.md",
+                  ".ai/platform/engine/card.md", ".ai/domains/papers-and-money/card.md"):
+            with self.subTest(p):
+                ids = [t["id"] for t in matrix.types_for(M, [p])]
+                self.assertIn("okf-card", ids)
+                self.assertNotIn("class-c", ids)
+        for p in (".ai/platform/policies/x.md", ".ai/platform/decisions/x.md"):
+            with self.subTest(p):
+                self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [p])])
+
+    def test_exclude_keep(self):  # HOM-869: exclude_keep wins over exclude, paths still needed
+        m = {"types": [{"id": "t", "paths": ["a/*"], "exclude": ["a/b/*"], "exclude_keep": ["a/b/k/*"]}]}
+        self.assertEqual([t["id"] for t in matrix.types_for(m, ["a/b/k/x"])], ["t"])
+        self.assertEqual(matrix.types_for(m, ["a/b/x"]), [])
+        self.assertEqual([t["id"] for t in matrix.types_for(m, ["a/x"])], ["t"])
+        m["types"][0]["paths"] = ["z/*"]
+        self.assertEqual(matrix.types_for(m, ["a/b/k/x"]), [])
+        bad = {"oracles": {}, "types": [{"id": "t", "paths": ["a/*"], "exclude_keep": ["a/b/*"],
+                                         "static": {"none": "x"}, "behavioral": {"none": "x"}, "cross": []}]}
+        self.assertIn("type t: exclude_keep without exclude", matrix.validate(bad))
 
     def test_workflow_type_rows(self):  # HOM-535: process changes get the WF review rows
         for path in (".ai/cezar/workflows/homelab-pr.yaml", "scripts/agent/automerge",
@@ -199,16 +320,19 @@ class TestShown(unittest.TestCase):
         self.assertEqual(run_checks.shown(self.TEXT, 1), ["start", "WARN a", "noise", "", "OK all"])
 
     def captured(self, argv, env):
-        """True when main() captures the output of the check it runs."""
-        done = subprocess.CompletedProcess([], 0, "OK\n")
+        """True when main() prints only the short form of a passing check's output. HOM-862: the
+        output is always captured (scripts run in a pool), --verbose and CI print all of it."""
+        done = (0, "start\nnoise\nOK\n", False)  # HOM-887: run_script keeps a Popen, mock it whole
         with mock.patch.dict(os.environ, env), \
-             mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", *argv]), \
+             mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", "--no-cache", *argv]), \
              mock.patch.object(run_checks, "changed_files", return_value=(["README.md"], set())), \
              mock.patch.object(run_checks, "select", return_value=[("links", "scripts/checks/x.py", "t")]), \
-             mock.patch.object(run_checks.subprocess, "run", return_value=done) as run, \
-             mock.patch("builtins.print"):
+             mock.patch.object(run_checks, "run_script", return_value=done), \
+             mock.patch("builtins.print") as out:
             self.assertEqual(run_checks.main(), 0)
-        return "stdout" in run.call_args.kwargs
+        text = "\n".join(str(a) for c in out.call_args_list for a in c.args)
+        self.assertIn("OK", text)
+        return "start" not in text
 
     def test_ci_and_verbose_print_everything(self):
         self.assertTrue(self.captured([], {"CI": ""}))

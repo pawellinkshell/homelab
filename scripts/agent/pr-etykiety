@@ -6,9 +6,6 @@ as it is):
   klasa:A|B|C           merge class from classify() in scripts/agent/automerge; klasa:C means
                         the owner merges (class C files, files in no class, stack Tailscale config,
                         removals outside docs/)
-  obszar:<card>         OKF card (.ai/okf/*.md or .ai/cezar/services/*/card.md) whose code_refs
-                        or docs cover a changed file, the most specific pattern wins; OKF tooling
-                        and the card files themselves map to their card (tooling: obszar:okf)
   rodzaj:feature|bug|improvement|docs   from the labels of the `Closes HOM-xx` issue in Linear
   czeka-na-właściciela  the Linear issue has that label
   recenzja:pass|fail    the Cezar pr-review comment marker for the current head SHA; a push
@@ -26,7 +23,6 @@ Usage:
 Exit codes: 0 done, 1 a PR failed (others still processed), 2 bad usage.
 """
 import argparse
-import fnmatch
 import importlib.machinery
 import importlib.util
 import json
@@ -51,7 +47,7 @@ _loader.exec_module(am)
 CZEKA = "czeka-na-właściciela"
 DO_WDROZENIA, WDROZONE = "do-wdrożenia", "wdrożone"
 WYCOFANE = "wycofane"  # HOM-582: renowacja rolled the merge back after smoke ❌
-PREFIXES = {"klasa": "klasa:", "obszar": "obszar:", "rodzaj": "rodzaj:", "recenzja": "recenzja:"}
+PREFIXES = {"klasa": "klasa:", "rodzaj": "rodzaj:", "recenzja": "recenzja:"}
 COLORS = {"klasa:A": "0e8a16", "klasa:B": "fbca04", "klasa:C": "d93f0b",
           "recenzja:pass": "0e8a16", "recenzja:fail": "b60205",
           CZEKA: "d876e3", DO_WDROZENIA: "f9d0c4", WDROZONE: "5319e7",
@@ -71,56 +67,9 @@ RODZAJ = [("Bug", "bug"), ("Feature", "feature"), ("Improvement", "improvement")
           ("dokumentacja", "docs")]
 # HOM-659: reviews run on Cezar or Orca; both markers count (not the -b second review).
 MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review run=\S+ sha=([0-9a-f]+) verdict=(\w+) -->")
-OKF_TOOLING = re.compile(r"scripts/okf/.*|scripts/checks/(test_)?check_okf\.py|\.ai/okf-format\.md"
-                         r"|\.ai/okf/(index|quickstart)\.md|\.ai/okf/(decisions|policies)/.*")
-ALIAS = {"index": "okf", "quickstart": "okf"}  # the bundle entry cards
-LIST = re.compile(r"^(code_refs|docs):\s*\[(.*)\]\s*$", re.M)
 
 
 # ---------- pure functions (tested) ----------
-
-def card_patterns(root=REPO):
-    """[(card name, pattern)] from the front matter of the OKF and service cards."""
-    out = []
-    files = [(p.stem, p) for p in sorted((root / ".ai/okf").glob("*.md"))]
-    files += [(p.parent.name, p) for p in sorted((root / ".ai/cezar/services").glob("*/card.md"))]
-    for name, path in files:
-        name = ALIAS.get(name, name)
-        text = path.read_text(encoding="utf-8")
-        head = text.split("\n---", 2)[0] if text.startswith("---") else ""
-        if re.search(r"^status:\s*deprecated", head, re.M):
-            continue
-        for m in LIST.finditer(head):
-            for pat in m.group(2).split(","):
-                pat = pat.strip().strip("'\"")
-                if pat:
-                    out.append((name, pat))
-    return out
-
-
-def _literal(pat):
-    return len(re.split(r"[*?\[]", pat, maxsplit=1)[0])
-
-
-def area_of(path, patterns):
-    """Card for one path: the card file itself, OKF tooling, or the most specific pattern."""
-    m = re.fullmatch(r"\.ai/okf/([^/]+)\.md", path)
-    if m and m.group(1) not in ("index", "quickstart"):
-        return m.group(1)
-    m = re.fullmatch(r"\.ai/cezar/services/([^/]+)/[^/]+", path)
-    if m:
-        return m.group(1)
-    if OKF_TOOLING.fullmatch(path):
-        return "okf"
-    best, score = None, -1
-    for name, pat in patterns:
-        exact = pat == path
-        if exact or fnmatch.fnmatchcase(path, pat) or (pat.endswith("/**") and path.startswith(pat[:-2])):
-            s = 10_000 if exact else _literal(pat)
-            if s > score:
-                best, score = name, s
-    return best
-
 
 def klasa(files):
     """'A', 'B' or 'C' (owner merges) from GitHub PR file entries."""
@@ -175,11 +124,9 @@ def deployed(dirs, drift):
     return all(state.get(d) == "ok" for d in dirs)
 
 
-def desired(pr, files, comments, issue_labels, patterns, wdrozone=False, root=REPO, drift=None):
+def desired(pr, files, comments, issue_labels, wdrozone=False, root=REPO, drift=None):
     """{group: set(labels)} for the groups that could be computed. issue_labels None = unknown."""
     out = {"klasa": {"klasa:" + klasa(files)}}
-    areas = {a for a in (area_of(f["filename"], patterns) for f in files) if a}
-    out["obszar"] = {"obszar:" + a for a in areas}
     v = recenzja(comments, pr["headRefOid"])
     out["recenzja"] = {"recenzja:" + v} if v else set()
     if issue_labels is not None:
@@ -253,19 +200,18 @@ def ensure_labels(names, existing):
     for n in names:
         if n in existing:
             continue
-        color = COLORS.get(n) or ("1d76db" if n.startswith("obszar:") else "c5def5")
-        desc = DESCRIPTIONS.get(n) or ("Karta OKF %s" % n[7:] if n.startswith("obszar:") else
-                                       "Rodzaj zgłoszenia w Linear")
+        color = COLORS.get(n) or "c5def5"
+        desc = DESCRIPTIONS.get(n) or "Rodzaj zgłoszenia w Linear"
         gh("label", "create", n, "--color", color, "--description", desc, "--force")
         existing.add(n)
 
 
-def run_one(number, args, patterns, existing):
+def run_one(number, args, existing):
     pr = json.loads(gh("pr", "view", str(number), "--json", "number,state,headRefOid,body,labels"))
     files = gh_pages("repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number)
     comments = [c.get("body", "") for c in gh_pages("repos/{owner}/{repo}/issues/%d/comments?per_page=100" % number)]
     labels = None if args.bez_linear else issue_labels(pr.get("body"))
-    want = desired(pr, files, comments, labels, patterns, args.wdrozone, drift=args.drift_data)
+    want = desired(pr, files, comments, labels, args.wdrozone, drift=args.drift_data)
     current = {l["name"] for l in pr["labels"]}
     add, remove = plan(current, want)
     line = " ".join(["#%d" % number] + ["+" + a for a in add] + ["-" + r for r in remove]) \
@@ -302,14 +248,13 @@ def main(argv=None):
             args.drift_data = json.loads(text)
         except (OSError, ValueError, subprocess.SubprocessError) as e:
             print("pr-etykiety: drift unreadable (%s); wdrożenie from labels only" % e, file=sys.stderr)
-    patterns = card_patterns()
     existing = set()
     if not args.dry_run:
         existing = {l["name"] for l in json.loads(gh("label", "list", "--limit", "500", "--json", "name"))}
     rc = 0
     for n in args.pr:
         try:
-            run_one(n, args, patterns, existing)
+            run_one(n, args, existing)
         except (RuntimeError, ValueError, subprocess.SubprocessError) as e:
             print("pr-etykiety: #%d: %s" % (n, e), file=sys.stderr)
             rc = 1

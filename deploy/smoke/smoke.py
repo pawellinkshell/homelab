@@ -571,10 +571,11 @@ def ct101_op():
     return "zamknięta lista odpowiada"
 
 
-def jednostka(target, unit):
+def jednostka(target, unit, oneshot=False):
     """HOM-583: a host component's unit through `ssh pve-op status` (lane 0, read; the unit must be
-    in the target's read_units in deploy/pve-op/policy.toml). Timers and long-running services
-    only: `Active: active` passes, anything else (failed, inactive) is a FAIL. In the nightly backup
+    in the target's read_units in deploy/pve-op/policy.toml). Timers and long-running services:
+    `Active: active` passes, anything else (failed, inactive) is a FAIL. `oneshot` (HOM-848): a
+    oneshot service between its runs is `inactive`, so only `failed` is a FAIL. In the nightly backup
     window pve-op refuses all operations, so the check is SKIP there and does not call it."""
     def check():
         if in_backup_window():
@@ -588,7 +589,7 @@ def jednostka(target, unit):
         if not line:
             raise Fail(f"pve-op status {target} {unit} (kod {rc}): {out[:150]}")
         state = line.split()[1] if len(line.split()) > 1 else ""
-        if state != "active":
+        if state != "active" and not (oneshot and state in ("inactive", "activating")):
             raise Fail(f"{target} {unit}: {line[:150]}")
         return " ".join(line.split()[1:3])
     return check
@@ -604,6 +605,22 @@ def in_backup_window(now=None):
 
 def jednostki(target, units):
     return [(f"{target} {u}", jednostka(target, u)) for u in units]
+
+
+def usluga_lokalna(unit, unit_dir="/etc/systemd/system"):
+    """HOM-811: a long-running unit of CT 103, the host smoke runs on, that the owner installs by
+    hand: no unit file (not installed yet, or another host) is SKIP; installed and not `active`
+    is a FAIL. Local `systemctl is-active`: no pve-op, no root."""
+    def check():
+        if not os.path.exists(os.path.join(unit_dir, unit)):
+            raise Skip(f"{unit} nie jest zainstalowana na tym hoście (instaluje właściciel w CT 103)")
+        r = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True,
+                           timeout=TIMEOUT)
+        state = r.stdout.strip()
+        if state != "active":
+            raise Fail(f"{unit}: {state or r.stderr.strip()[:150]}")
+        return state
+    return check
 
 
 # Targets of deploy/unattended-upgrades/manifest.json (CT 106 left out until it exists, HOM-560).
@@ -661,7 +678,10 @@ STACKS = {
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
     "update-report": jednostki("pve", ["update-report.timer"]),
     "glances": jednostki("pve", ["glances-api@192.168.51.10.service"]),
-    "cezar": jednostki("104", ["cezar.service", "cezar-repo-sync.timer", "cezar-npm-update.timer"])
+    "cezar": jednostki("104", ["cezar.service", "cezar-repo-sync.timer", "cezar-npm-update.timer",
+                               "homelab-tmp-clean.timer"])
+    # HOM-848: the hourly /tmp cleanup of CT 104 fails when the inodes stay above its limit
+    + [("104 homelab-tmp-clean.service", jednostka("104", "homelab-tmp-clean.service", oneshot=True))]
              + [("rejestr Orca", rejestr_orca)],  # HOM-659: orca-rejestr.service through Caddy
     "unattended-upgrades": [c for ct in UU_CTS for c in jednostki(ct, ["unattended-upgrades.service"])],
     "vzdump-check": jednostki("pve", ["vzdump-check.timer"]),
@@ -669,6 +689,8 @@ STACKS = {
                                         "kopia-poza-domem-narzedzia.timer"]),
     "claude-usage": jednostki("103", ["claude-usage-http.service", "task-cost.timer"]),
     "smoke": jednostki("103", ["homelab-renowacja.timer"]),
+    "merge-guard": [("103 merge-guard.service", usluga_lokalna("merge-guard.service")),
+                    ("103 merge-guard-ui.service", usluga_lokalna("merge-guard-ui.service"))],
     "lab": jednostki("107", ["caddy.service"]),
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
     "ct101-op": [("ct101-op", ct101_op)],

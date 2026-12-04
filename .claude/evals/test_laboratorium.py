@@ -9,6 +9,15 @@ import tempfile
 import threading
 import unittest
 from unittest import mock
+import atexit
+import shutil
+
+
+def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -75,7 +84,7 @@ class Isolation(unittest.TestCase):
     CASE = "kryterium-test-najpierw/no-criterion-stops"
 
     def test_the_run_tree_cannot_give_the_graders_back(self):
-        tmp = tempfile.mkdtemp()
+        tmp = _mkdtemp()
         self.addCleanup(lab._remove_tree, tmp)
         wt = os.path.join(tmp, "wt")
         with mock.patch.object(ab, "BASE", "HEAD"):

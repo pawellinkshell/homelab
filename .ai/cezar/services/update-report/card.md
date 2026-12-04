@@ -5,10 +5,11 @@ service: update-report
 domain: platform
 code_refs: [deploy/update-report/**, .ai/cezar/services/update-report/events.yaml, .ai/cezar/services/update-report/invariants.yaml, .ai/cezar/services/update-report/agent.yaml]
 docs: [deploy/update-report/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:00:00Z}
 stale_after: "2027-02-18"
 ---
 # update-report (service card)
+Platform service (tier 0): [platform/services/updates](../../../platform/services/updates/card.md).
 
 Context „Aktualizacje” (`updates`) of domain platform. Shared update facts stay in card [updates](../../../okf/updates.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 

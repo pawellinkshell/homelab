@@ -711,6 +711,16 @@
      "pve-op deploy claude-usage",
      "✅"
     ],
+    "Claude Code / merge-guard": [
+     "merge-guard-ui (CT 103)",
+     "CT 103 claude",
+     "8090",
+     "widżet customapi /api/status",
+     "serwer: Homepage (stan); link: przeglądarka → panel :8090",
+     "— (tylko odczyt, tylko LAN)",
+     "właściciel instaluje jednostkę",
+     "✅"
+    ],
     "Claude Code / CT 103 — obciążenie": [
      "claude-usage (pojemnosc zasoby)",
      "CT 103 claude",
@@ -719,6 +729,16 @@
      "serwer: Homepage",
      "—",
      "pve-op deploy claude-usage",
+     "✅"
+    ],
+    "Claude Code / Powtórka macierzy": [
+     "claude-usage (macierz replay, timer ct103-macierz-replay)",
+     "CT 103 claude",
+     "8770",
+     "widżet customapi /macierz-replay.json",
+     "serwer: Homepage",
+     "—",
+     "właściciel instaluje jednostkę (pve-op deploy claude-usage)",
      "✅"
     ],
     "Dostęp do hostów / Czynności agentów": [

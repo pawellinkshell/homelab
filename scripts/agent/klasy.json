@@ -13,7 +13,8 @@
     "reguly: for every other path, the first match decides: A (nothing live), B (live, with a deploy",
     "pipeline, smoke and rollback, HOM-581/583), null (the owner: live with no rollback, or new).",
     "stosy and komponenty: deploy/<name>/ is class B; stosy = pve-op [apps], komponenty = pve-op [deploy]",
-    "minus the C ones (tests compare both lists with deploy/pve-op/policy.toml)."
+    "minus the C ones (tests compare both lists with deploy/pve-op/policy.toml).",
+    "Knowledge roots .ai/infra|platform|domains|modules are A (cards only); their policies/ and decisions/ are C (HOM-869)."
   ],
   "wlasciciel": "@pawellinkshell",
   "C": [
@@ -40,6 +41,8 @@
     "/.ai/verifiability-matrix.json",
     "/.ai/okf/decisions/",
     "/.ai/okf/policies/",
+    "/.ai/platform/decisions/",
+    "/.ai/platform/policies/",
     "/renovate.json",
     "/renovate.json5",
     "/.renovaterc",
@@ -57,6 +60,10 @@
     ["A", "/.ai/index.md"],
     ["A", "/.ai/cezar/services/*/*"],
     ["A", "/.ai/cezar/domains/*.yaml"],
+    ["A", "/.ai/infra/"],
+    ["A", "/.ai/platform/"],
+    ["A", "/.ai/domains/"],
+    ["A", "/.ai/modules/"],
     ["B", "/.ai/cezar/workflows/"],
     ["B", "/.ai/orca/workflows/"],
     ["B", "/.ai/orca/automatyzacje.yaml"],

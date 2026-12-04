@@ -5,10 +5,12 @@ service: homeassistant
 domain: home
 code_refs: [.ai/cezar/services/homeassistant/events.yaml, .ai/cezar/services/homeassistant/invariants.yaml, .ai/cezar/services/homeassistant/agent.yaml]
 docs: [docs/smart-home-plan.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:10:00Z}
 stale_after: "2027-02-22"
 ---
 # VM 100 `homeassistant` (Home Assistant OS) (host agent card)
+Infra compute card (tier 0): [infra/compute/homeassistant](../../../infra/compute/homeassistant/card.md).
+Moved: module [homeassistant](okf:modules/homeassistant) (HOM-867 T6.1) now holds the contract, events, agent and deploy; this folder stays until T7.
 
 Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
 

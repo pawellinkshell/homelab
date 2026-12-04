@@ -17,7 +17,9 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MATRIX = os.path.join(ROOT, ".ai", "verifiability-matrix.json")
 KINDS = ("static", "behavioral", "cross")
-STAGES = ("checks", "ci", "review", "deploy")
+# advisory (HOM-859): information for the review, run by hand or by a timer, never by run_checks.py
+STAGES = ("checks", "advisory", "ci", "review", "deploy")
+RUN_STAGES = ("checks", "advisory")  # stages whose oracles name the scripts they run
 
 
 def load(path=MATRIX, text=None):
@@ -37,9 +39,9 @@ def validate(m):
             errs.append("oracle %s: kind must be one of %s" % (oid, ", ".join(KINDS)))
         if o.get("stage") not in STAGES:
             errs.append("oracle %s: stage must be one of %s" % (oid, ", ".join(STAGES)))
-        if o.get("stage") == "checks" and not o.get("builtin"):
+        if o.get("stage") in RUN_STAGES and not o.get("builtin"):
             if not o.get("run"):
-                errs.append("oracle %s: stage checks needs run globs" % oid)
+                errs.append("oracle %s: stage %s needs run globs" % (oid, o["stage"]))
             elif not resolve(o):
                 errs.append("oracle %s: run globs match no file: %s" % (oid, o["run"]))
     seen = set()
@@ -66,6 +68,10 @@ def validate(m):
                 elif oracles[oid]["kind"] != kind:
                     errs.append("type %s: oracle %s is %s, listed as %s" % (
                         tid, oid, oracles[oid]["kind"], kind))
+        if t.get("exclude_keep") and not t.get("exclude"):
+            errs.append("type %s: exclude_keep without exclude" % tid)
+        if t.get("all") not in (None, True, "static"):
+            errs.append("type %s: all must be true or \"static\"" % tid)
         if not isinstance(t.get("review", []), list):
             errs.append("type %s: review must be a list of rows" % tid)
     return errs
@@ -77,10 +83,13 @@ def _match(path, globs):
 
 def types_for(m, changed, removed=()):
     """Types whose paths match a changed file (or `removed: true` when a file was removed),
-    in matrix order."""
+    in matrix order. `exclude` drops a path from the type; `exclude_keep` keeps it anyway
+    (HOM-869: class C policies inside an excluded knowledge root)."""
     out = []
     for t in m["types"]:
-        hit = any(_match(p, t.get("paths")) and not _match(p, t.get("exclude")) for p in changed)
+        hit = any(_match(p, t.get("paths")) and (not _match(p, t.get("exclude"))
+                                                  or _match(p, t.get("exclude_keep")))
+                  for p in changed)
         if hit or (t.get("removed") and removed):
             out.append(t)
     return out
@@ -99,9 +108,10 @@ def resolve(oracle):
 
 def oracles_for(m, types, stage=None):
     """[(oracle id, oracle, [type ids])] for the given types, in the matrix's oracle order.
-    A type with `all: true` pulls in every oracle of stage `checks`."""
+    A type with `all: true` pulls in every oracle of stage `checks`, `all: "static"` every static
+    one of stage `checks` (HOM-858: a check or matrix change no longer runs every module's tests)."""
     want = {}
-    every = any(t.get("all") for t in types)
+    every = {t["id"]: (KINDS if t["all"] is True else (t["all"],)) for t in types if t.get("all")}
     for t in types:
         for kind in KINDS:
             v = t.get(kind)
@@ -109,8 +119,10 @@ def oracles_for(m, types, stage=None):
                 want.setdefault(oid, []).append(t["id"])
     out = []
     for oid, o in m["oracles"].items():
-        if every and o.get("stage") == "checks":
-            want.setdefault(oid, [t["id"] for t in types if t.get("all")])
+        if o.get("stage") == "checks":  # deploy-docs is a static builtin: all: "static" keeps it
+            by = [tid for tid, kinds in every.items() if o.get("kind") in kinds]
+            if by:
+                want.setdefault(oid, by)
         if oid in want and (stage is None or o.get("stage") == stage):
             out.append((oid, o, want[oid]))
     return out
