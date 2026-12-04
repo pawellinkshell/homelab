@@ -14,6 +14,10 @@ Active account: CLAUDE_CONFIG_DIR, read again from the environment file on every
 process environment, else claude-usage's default (~/.claude). The plan is read from the login file
 on every request; the usage is asked at most once per MERGE_GUARD_UI_USAGE_TTL seconds for one
 login, and at once after the login file changes (a switch or a new login).
+HOM-890: a failed ask keeps the last good reading for up to 15 min (`stale`, `read_at`, `error`);
+after a 429 the next ask waits Retry-After, else twice the last gap (TTL..15 min). With no good
+reading of the default account, the claude-usage timer's usage.json (MERGE_GUARD_USAGE, at most
+15 min old) is shown instead (`source`: endpoint | usage.json).
 
 Environment: MERGE_GUARD_UI_PORT (8090), MERGE_GUARD_UI_HOST (0.0.0.0), MERGE_GUARD_UI_USAGE_TTL
 (s, 60, at least 10), MERGE_GUARD_UI_ENV_FILE (/etc/default/merge-guard), CLAUDE_CONFIG_DIR,
@@ -32,6 +36,7 @@ The process ends (exit 0) when its code changes on disk; systemd starts it again
 Exit codes: 0 done, 2 bad usage.
 """
 import datetime as dt
+import email.utils
 import itertools
 import json
 import math
@@ -54,6 +59,8 @@ USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usag
 ENV_FILE, CONFIG_KEY, PLANS = account_files.ENV_FILE, account_files.CONFIG_KEY, account_files.PLANS
 DEFAULT_PORT = 8090
 USAGE_TTL, MIN_USAGE_TTL = 60, 10
+MAX_WAIT = 15 * 60               # s, the longest gap between usage asks after a 429 (HOM-890)
+USAGE_FILE = "/var/lib/claude-usage/usage.json"  # the claude-usage timer's reading (MERGE_GUARD_USAGE)
 DEFAULT_INTERVAL = 300           # s, of the dispatcher, for a snapshot that does not name it
 MAX_INTERVAL = 86400             # s: a longer interval in a snapshot is not believed
 DECISIONS = 50
@@ -76,18 +83,41 @@ env_file_value = account_files.env_file_value
 
 # ---------- the active Claude account ----------
 
+def retry_after(headers, now):
+    """Seconds of a Retry-After header (a number or an HTTP date), None when absent or unreadable."""
+    try:
+        value = (headers.get("Retry-After") or "").strip() if headers is not None else ""
+    except Exception:  # noqa: BLE001 - odd header object
+        return None
+    if not value:
+        return None
+    if value.isdigit():
+        return int(value)
+    try:
+        return max(0, int(email.utils.parsedate_to_datetime(value).timestamp() - now))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 class Account:
     """The plan and the limit of the account Claude Code is logged in to right now."""
 
     def __init__(self, env, script=USAGE_SCRIPT, env_file=ENV_FILE, ttl=USAGE_TTL,
-                 clock=time.time):
+                 clock=time.time, usage_file=None):
         self.script, self.env_file, self.ttl, self.clock = script, env_file, ttl, clock
+        self.usage_file = usage_file
         self.home = env.get("HOME") or os.path.expanduser("~")
         # What systemd took from the file at the start must not outlive its removal from the file.
         base = env.get(CONFIG_KEY) or None
         self.base = None if base == env_file_value(env_file, CONFIG_KEY) else base
         self._lock = threading.Lock()
-        self._cache = None  # (login signature, asked at, windows, error)
+        # HOM-890: the last good reading survives a failed ask; the next ask waits
+        self._login = None   # the login signature the three below belong to
+        self._good = None    # (asked at, windows) of the last answer with limit windows
+        self._next = 0.0     # no ask before this time
+        self._wait = ttl     # s, the gap after the last ask (doubles after a 429)
+        self._error = None   # the error of the last ask, None after a good one
+        self._parser = None  # parse_usage() of limit-guard, for usage.json
 
     def config_dir(self):
         return env_file_value(self.env_file, CONFIG_KEY) or self.base
@@ -98,15 +128,17 @@ class Account:
 
     plan = staticmethod(account_files.plan_of)
 
-    def _ask(self, module):
-        """(windows, error) of one usage request. The error names a type or an HTTP code only:
-        an exception text could quote the login file."""
+    def _ask(self, module, now):
+        """(windows, error, wait) of one usage request; `wait` is the endpoint's Retry-After in
+        s (None: not said, or no 429). The error names a type or an HTTP code only: an exception
+        text could quote the login file."""
         try:
             usage = module.fetch_usage()
         except urllib.error.HTTPError as e:
-            return {}, "usage endpoint: HTTP %d" % e.code
+            wait = retry_after(e.headers, now) if e.code == 429 else None
+            return {}, "usage endpoint: HTTP %d" % e.code, wait
         except Exception as e:  # noqa: BLE001 - network, missing login, not JSON
-            return {}, "usage endpoint: %s" % type(e).__name__
+            return {}, "usage endpoint: %s" % type(e).__name__, None
         windows = {}
         for name, key in WINDOWS:
             window = _section(usage if isinstance(usage, dict) else None, key)
@@ -114,37 +146,85 @@ class Account:
             if isinstance(pct, (int, float)) and not isinstance(pct, bool):
                 windows[name] = {"used_pct": pct,
                                  "resets_at": reset if isinstance(reset, str) else None}
-        return windows, None if windows else "usage endpoint: no limit windows in the answer"
+        return windows, None if windows else "usage endpoint: no limit windows in the answer", None
 
     def _usage(self, module, now):
+        """(read at, windows, error, stale) for this login. A failed ask keeps the last good
+        reading for USAGE_MAX_AGE (stale); after a 429 the next ask waits Retry-After, else twice
+        the last gap, from the TTL up to MAX_WAIT (HOM-890)."""
         try:
             st = os.stat(module.CREDENTIALS)
             login = (module.CREDENTIALS, st.st_mtime_ns, st.st_size)
         except OSError:
             login = (module.CREDENTIALS, None, None)
         with self._lock:  # one request at a time, whatever the number of open pages
-            cached = self._cache
-            if cached is None or cached[0] != login or not 0 <= now - cached[1] < self.ttl:
-                self._cache = cached = (login, now) + self._ask(module)
-        return cached[1:]
+            if login != self._login:  # another account or a new login: nothing of the old one
+                self._login, self._good, self._next = login, None, 0.0
+                self._wait, self._error = self.ttl, None
+            if not self._next - self._wait <= now < self._next:  # also a clock set back
+                windows, self._error, wait = self._ask(module, now)
+                if windows:
+                    self._good, self._wait = (now, windows), self.ttl
+                elif self._error and self._error.endswith("HTTP 429"):
+                    self._wait = wait if wait is not None else 2 * self._wait
+                    self._wait = min(MAX_WAIT, max(self.ttl, self._wait))
+                else:
+                    self._wait = self.ttl
+                self._next = now + self._wait
+            good, error = self._good, self._error
+        if good and 0 <= now - good[0] <= sources.USAGE_MAX_AGE:
+            return good[0], good[1], error, error is not None
+        return None, {}, error, False
+
+    def _timer_reading(self, now):
+        """(read at, windows) of the claude-usage timer's usage.json when it is fresh, else None.
+        The timer reads the default account only: the caller checks that it is the active one."""
+        path = self.usage_file or USAGE_FILE
+        try:
+            at = os.path.getmtime(path)
+            if not 0 <= now - at <= sources.USAGE_MAX_AGE:
+                return None
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            if self._parser is None:
+                self._parser = sources._load(
+                    "merge_guard_ui_limit", os.path.join(sources.ROOT, sources.USAGE_PARSER)
+                ).parse_usage
+            windows = {}
+            for name, key in (("5h", "limit_5h"), ("7d", "limit_tydzien")):
+                read = self._parser(data.get(key, ""), at)
+                if read:
+                    windows[name] = {"used_pct": read[0], "resets_at": shadow.iso(read[1])}
+        except Exception:  # noqa: BLE001 - no file, not JSON, parser missing: no reading
+            return None
+        return (at, windows) if windows else None
 
     def read(self):
         now = self.clock()
         directory = self.config_dir()
         out = {"plan": "unknown", "state": "nieznane", "used_pct": None, "window": None,
                "resets_at": None, "seconds_to_reset": None, "windows": {}, "read_at": None,
-               "config_dir": directory, "error": None}
+               "config_dir": directory, "error": None, "stale": False, "source": None}
         try:
             module = self._module()
+            timer_login = os.path.realpath(module.CREDENTIALS)  # the account claude-usage reads
             if directory:
                 module.CREDENTIALS = os.path.join(directory, ".credentials.json")
                 state_file = os.path.join(directory, ".claude.json")
             else:
                 state_file = os.path.join(self.home, ".claude.json")
             out["plan"] = self.plan(module.CREDENTIALS, state_file)
-            asked, windows, out["error"] = self._usage(module, now)
+            asked, windows, out["error"], out["stale"] = self._usage(module, now)
         except Exception as e:  # noqa: BLE001 - claude-usage missing or changed
             out["error"] = "claude-usage: %s" % type(e).__name__
+            return out
+        if windows:
+            out["source"] = "endpoint"
+        elif os.path.realpath(module.CREDENTIALS) == timer_login:
+            reading = self._timer_reading(now)
+            if reading:
+                (asked, windows), out["source"], out["stale"] = reading, "usage.json", True
+        if not windows:
             return out
         out["read_at"] = shadow.iso(asked)
         out["windows"] = windows
@@ -644,7 +724,8 @@ def main(argv=None, env=None):
     except ValueError as e:
         print("merge-guard-ui: %s; nothing started" % e, file=sys.stderr)
         return 2
-    account = Account(env, env_file=env.get("MERGE_GUARD_UI_ENV_FILE") or ENV_FILE, ttl=ttl)
+    account = Account(env, env_file=env.get("MERGE_GUARD_UI_ENV_FILE") or ENV_FILE, ttl=ttl,
+                      usage_file=env.get("MERGE_GUARD_USAGE") or None)
     server = make_server(Panel(log, account, env, env_file=account.env_file), host, port)
     print("merge-guard-ui: read only, http://%s:%d/ , log %s" % (host, port, log), flush=True)
     threading.Thread(target=watch, args=(server, code_state()), daemon=True).start()

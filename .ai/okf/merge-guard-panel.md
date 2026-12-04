@@ -4,10 +4,10 @@ description: merge-guard read-only panel on CT 103 :8090 (merge-guard-ui.service
 domain: agent-factory
 code_refs: [scripts/agent/merge_guard/web.py, scripts/agent/merge_guard/panel.html, scripts/agent/test_merge_guard_web.py, deploy/merge-guard/merge-guard-ui.service]
 docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
 stale_after: "2027-03-01"
 ---
-# merge-guard panel (HOM-813, HOM-852, HOM-855, HOM-888)
+# merge-guard panel (HOM-813, HOM-852, HOM-855, HOM-888, HOM-890)
 
 Part of [merge-guard](merge-guard.md); keys and deploys it shows: [merge-guard-executor](merge-guard-executor.md); usage source: [ai-capacity](ai-capacity.md).
 
@@ -20,7 +20,7 @@ Part of [merge-guard](merge-guard.md); keys and deploys it shows: [merge-guard-e
 - Page: mode banner (`ACTIVE` / `SHADOW_MODE=all`), account, „Najbliższe akcje” with the countdown above the PR table, one track per PR (parallel stages side by side, lit where passed; owner rows first, then fixes; Renovate and drafts collapsed), „Scalenia i wdrożenia”, „Oś zdarzeń” above „Ostatnie decyzje”. System fonts; redraws only changed parts; stacks under 1100 px.
 - Stage labels: `panel.html` `STATUS` names every engine `Status` value and `nie_dotyczy` (test `PanelLabels`); `doradczo` (an advisory Codex FAIL, HOM-883) shows „FAIL doradczo” and lights the step like PASS.
 - Account: `CLAUDE_CONFIG_DIR` re-read per request from the env file, else the process env, else claude-usage's default. Plan `Pro`/`Max`/`unknown` from `claudeAiOauth.subscriptionType`, else `.claude.json` `oauthAccount.organizationType`.
-- Usage: `fetch_usage()` of `deploy/claude-usage/claude-usage` (module loaded, script not run), cached per login file (path, mtime, size) for `MERGE_GUARD_UI_USAGE_TTL` (60 s, min 10); errors cached too and shown as `nieznane`; `LIMIT` = a window fully used. The dispatcher pauses on `usage.json` of the default account only.
+- Usage: `fetch_usage()` of `deploy/claude-usage/claude-usage` (module loaded, script not run), asked at most once per `MERGE_GUARD_UI_USAGE_TTL` (60 s, min 10) per login file (path, mtime, size; a new login drops everything of the old one). HOM-890: a failed ask keeps the last good reading up to 15 min (`sources.USAGE_MAX_AGE`) with `stale: true`, its `read_at` and the ask's `error`; after a 429 the next ask waits `Retry-After` (seconds or HTTP date), else twice the last gap, clamped to TTL..15 min (`MAX_WAIT`); other errors wait the TTL. With no good reading, and only when the active login is claude-usage's default (the one account the timer reads), the timer's `usage.json` (`MERGE_GUARD_USAGE`, default `/var/lib/claude-usage/usage.json`, at most 15 min old, `parse_usage` of `limit-guard.py`) is shown with `source: "usage.json"`; else `source: "endpoint"` or None and `nieznane`. The page keeps the meters and says „Pokazuję odczyt sprzed N min”. `LIMIT` = a window fully used. The dispatcher pauses on `usage.json` of the default account only.
 
 ## Do
 - Check: `curl -s http://192.168.51.15:8090/api/status | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["mode"], d["merging"])'`; logs `journalctl -u merge-guard-ui.service`; tests `python3 scripts/agent/test_merge_guard_web.py`.
