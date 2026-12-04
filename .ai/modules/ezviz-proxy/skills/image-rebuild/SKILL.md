@@ -12,7 +12,7 @@ Unit of work: `deploy/ezviz-proxy/{Dockerfile,entrypoint.sh,requirements.txt}`, 
 - renowacja skipped the auto deploy with „zmienione pliki poza docker-compose.yml … obraz budowany lokalnie”. [`deploy/smoke/renowacja.py:645-649`]
 
 ## Steps
-1. Renovate PRs with image files stay with the owner (not automerged); Python stays on 3.13.x. [`docs/aktualizacje.md:130`; `renovate.json:155-159`]
+1. Renovate PRs with image files stay with the owner (not automerged); Python stays on 3.13.x. [`docs/aktualizacje.md:130`; `renovate.json:154-158`]
 2. Outside the backup window 01:55–05:00, copy the changed files from `main` to `/opt/ezviz-proxy/` (owner-enabled `pve` lane: `pct push 101 …`), keeping a `.bak-pr<pr>` copy of each. [`docs/aktualizacje.md:165-171`]
 3. In CT 101: `cd /opt/ezviz-proxy && docker compose build --pull && docker compose up -d`. [README „Kopia i aktualizacje”; `requirements.txt:1`]
 4. Run `ssh pve-op app-deploy ezviz-proxy` too when the same merge touched compose or `go2rtc.yaml`.

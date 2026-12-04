@@ -29,4 +29,4 @@ never:
   - publish the stream without a password
   - publish a port of the proxy itself
   - change the doorbell settings in the EZVIZ app
-  - read or print .env or data/ezviz_token.json
+  - print values from .env or data/ezviz_token.json (logs, Linear, PR)

@@ -23,7 +23,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Autom
 - Events: emits `automation.doorbell.streamed`; consumes `integration.pr.merged`. Carriers: [events.yaml](@/agent/events.yaml); other sides: the domain `wiring.yaml`.
 - Backup: `/opt/ezviz-proxy` (config, `.env`, token) on the CT 101 disk, nightly vzdump `all=1`; the image rebuilds from the repo. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”]
 - Monitoring: Gatus „Wizjer EZVIZ” (`http://192.168.51.12:1984/`, page only, every 2 min); smoke `ezviz-proxy` checks container state only, the stream is checked in HA. [`deploy/homepage/gatus/config.yaml:152-156`; `deploy/smoke/smoke.py:669-670`]
-- Updates: Renovate group „Proxy wizjera EZVIZ” (all of `deploy/ezviz-proxy/**`; Python 3.13.x only); a compose-only go2rtc patch/minor/digest PR is automerged (Saturday, release ≥ 3 days) and deployed by renowacja (`AUTO`); a PR that also touches the image files gets no auto deploy; WUD skips the local image (`wud.watch=false`). [`renovate.json:51-77,137-141,155-159`; `deploy/smoke/renowacja.py:72,645-649`]
+- Updates: Renovate group „Proxy wizjera EZVIZ” (all of `deploy/ezviz-proxy/**`; Python 3.13.x only); a compose-only go2rtc patch/minor/digest PR is automerged (Saturday, release ≥ 3 days) and deployed by renowacja (`AUTO`); a PR that also touches the image files gets no auto deploy; WUD skips the local image (`wud.watch=false`). [`renovate.json:51-77,137-141,154-158`; `deploy/smoke/renowacja.py:72,645-649`]
 
 ## Glossary
 - VTM: EZVIZ cloud streaming protocol; the doorbell's only video path.
@@ -37,7 +37,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Autom
 ## Don't
 - Never publish the stream without a password, nor a port of the proxy itself.
 - Never change the doorbell settings in the EZVIZ app; never add a thumbnail or preload that wakes the doorbell.
-- Never read or print `.env` or `data/ezviz_token.json`.
+- Never print values from `.env` or `data/ezviz_token.json` (logs, Linear, PR).
 
 ## Check
 - `python3 scripts/smoke/smoke.py ezviz-proxy`; `ssh docker 'cd /opt/ezviz-proxy && docker compose ps'`; the camera view in HA (owner).
