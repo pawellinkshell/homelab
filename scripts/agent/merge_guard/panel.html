@@ -288,7 +288,7 @@
       <div class="scroll"><table>
         <thead><tr><th>PR</th><th>Scalono</th><th class="num">Całość</th><th class="num">Wejście</th>
           <th class="num">CI</th><th class="num">run_checks</th><th class="num">Claude</th>
-          <th class="num">Codex</th><th class="num">Ewaluacja</th></tr></thead>
+          <th class="num">Codex</th><th class="num">Ewaluacja</th><th class="num">Scalenie</th></tr></thead>
         <tbody id="history-rows"></tbody></table></div></details>
   </section>
 
@@ -668,6 +668,11 @@ const STAGE2_TEXT = {
   brak: "etap 2 jeszcze nie ruszył dla tej głowy", trwa: "etap 2 trwa",
   blad: "etap 2 skończył się błędem (bez szczegółów na panelu)"
 };
+// a running stage 2 says since when (the lock's time, `od`)
+function stage2Text(s2) {
+  return s2.stan === "trwa" && s2.od ? "etap 2 trwa od " + when(s2.od) + " (" +
+    duration((Date.now() - skew - new Date(s2.od)) / 1000) + ")" : STAGE2_TEXT[s2.stan] || "";
+}
 function view() {
   const m = /^#pr=([0-9]{1,6})$/.exec(location.hash);
   return m ? { kind: "pr", pr: Number(m[1]) } : location.hash === "#macierz" ? { kind: "macierz" } : null;
@@ -678,7 +683,7 @@ function stageDetail(e, v) {
   if (e.etap === "wejscie") return "klasa " + (v.klasa || "?") + ", bramy wejścia";
   if (e.etap === "ci") return "GitHub Actions";
   if (e.etap === "run_checks") {
-    if (s2.stan !== "wynik") return STAGE2_TEXT[s2.stan] || "";
+    if (s2.stan !== "wynik") return stage2Text(s2);
     const sito = s2.sito;
     const parts = [sito ? sito.wybrane.length + " kontroli wybranych" : "brak sita",
       s2.k1_k3 && s2.k1_k3.wymagany ? "K1–K3 " + (s2.k1_k3.ok ? "OK" : "FAIL") : "",
@@ -695,7 +700,7 @@ function stageDetail(e, v) {
 function sieveView(v) {
   const s2 = v.etap2 || {};
   const box = $("pr-sieve");
-  if (s2.stan !== "wynik") return box.replaceChildren(el("p", "muted", STAGE2_TEXT[s2.stan] || ""));
+  if (s2.stan !== "wynik") return box.replaceChildren(el("p", "muted", stage2Text(s2)));
   const sito = s2.sito;
   const facts = el("p", "muted", "Etap 2 " + (s2.ok ? "PASS" : "FAIL") +
     (s2.czas ? ", start " + stamp(s2.czas) : "") + (s2.koniec ? ", run_checks do " + stamp(s2.koniec) : "") +
@@ -718,7 +723,7 @@ function sieveView(v) {
         el("th", "", "Wyrocznia"), el("th", "", "Powód"), el("th", "", ""))),
       el("tbody", "", ...rows))),
     el("p", "muted", [
-      k && k.wymagany ? "K1–K3: " + (k.ok ? "OK" : "FAIL " + k.findings.join("; ")) : "K1–K3: niepotrzebne",
+      k && k.wymagany ? "K1–K3: " + (k.ok ? "OK" : "FAIL (szczegóły w PR-ze)") : "K1–K3: niepotrzebne",
       "ścieżki modelu: " + (mp.length ? mp.join(", ") : "brak"),
       "plan wdrożenia: " + (!plan || !plan.wymagany ? "niepotrzebny" : plan.ok ? "OK" : "braki: " + plan.braki.join("; "))
     ].join(" · ")),
@@ -772,7 +777,7 @@ function matrixView(m) {
 function historyRows() {
   const list = data.historia || [];
   if (!changed("historia", list)) return;
-  const stages = ["wejscie", "ci", "run_checks", "recenzja_claude", "recenzja_codex", "ewaluacja"];
+  const stages = ["wejscie", "ci", "run_checks", "recenzja_claude", "recenzja_codex", "ewaluacja", "scalenie"];
   $("history-rows").replaceChildren(...list.map(h => el("tr", "", cell("#" + h.pr + " · " + (h.klasa || "?")),
     cell(h.merged_at ? when(h.merged_at) : "–"),
     ...(h.w_dzienniku ? [el("td", "num", "≈ " + ago(h.calosc_s)),

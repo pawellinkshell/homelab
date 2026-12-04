@@ -680,8 +680,8 @@ def read_stage2(directory, sha, alive):
             "exit": code if _int(code) else _s(code, 20), "failed": _s(rc.get("failed")),
             "czas": _s(res.get("czas"), 40), "koniec": _s(rc.get("koniec"), 40),
             "zapis": _iso(at), "sito": sieve(rc.get("sito")),
-            "k1_k3": {"wymagany": _bool(k.get("wymagany")), "ok": _bool(k.get("ok")),
-                      "findings": _strs(k.get("findings"))} if k else None,
+            # no K1-K3 findings: script output on a panel without login (review B 3c0f63bf)
+            "k1_k3": {"wymagany": _bool(k.get("wymagany")), "ok": _bool(k.get("ok"))} if k else None,
             "model_prompt": {"paths": _strs(mp.get("paths"), 20)} if mp else None,
             "plan_wdrozenia": {"wymagany": _bool(plan.get("wymagany")), "ok": _bool(plan.get("ok")),
                                "braki": _strs(plan.get("braki"))} if plan else None}, at
@@ -799,6 +799,10 @@ def history(entries, records, limit=DEPLOYS):
                 start = _first(head, stage, ("w_toku",))
                 end = _first(head, stage, ENDED, start) if start else None
                 item["etapy"][stage] = int(round(end - start)) if end else None
+            # the merge: from the first MERGE decision of the head (gates passed) to the merge
+            asked = next((_epoch(r.get("ts")) for r in head if r.get("action") == "MERGE"), 0.0)
+            item["etapy"]["scalenie"] = int(round(merged - asked)) \
+                if merged and asked and merged >= asked else None
         out.append(item)
     return out
 
