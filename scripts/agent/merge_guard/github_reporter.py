@@ -72,6 +72,8 @@ ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FO
              "NO_DECISION": "brak decyzji"}
 STATUS_STATE = {"in_progress": "pending", "success": "success", "failure": "failure",
                 "action_required": "pending"}
+# Conclusions, most blocking first (None = still running): the one of a SHA that open PRs share.
+BLOCKING = ("action_required", "failure", None, "success")
 
 
 class WriteViolation(Exception):
@@ -337,15 +339,25 @@ class Reporter:
         """items: [(facts, decision, row)] of the PRs read. Returns the number of writes made."""
         writes = 0
         plan = None
-        for facts, decision, row in items:
-            out = outcome(facts, decision, row)
+        outs = [outcome(f, d, r) for f, d, r in items]
+        # HOM-865 (review B3 of bf93d1c): a commit status belongs to the SHA; open PRs sharing a
+        # head all get its most blocking outcome, so one never writes `success` over another's ask
+        blocking = {}
+        for (f, _, _), o in zip(items, outs):
+            if o is not None and not f.renovate:
+                if BLOCKING.index(o.conclusion) < BLOCKING.index(
+                        blocking.get(f.sha, o).conclusion):
+                    blocking[f.sha] = o
+                blocking.setdefault(f.sha, o)
+        for (facts, decision, row), out in zip(items, outs):
             if out is None:
                 continue
             try:
-                writes += self._check(facts, out)
+                shown = out if facts.renovate else blocking[facts.sha]
+                writes += self._check(facts, shown)
                 if not (facts.renovate or facts.draft):
                     plan = plan or self.plan()
-                    writes += self._comment(facts, checklist_body(row, plan, out))
+                    writes += self._comment(facts, checklist_body(row, plan, shown))
             except WriteViolation:
                 raise
             except Exception as e:  # noqa: BLE001 - a failed report never stops the decisions

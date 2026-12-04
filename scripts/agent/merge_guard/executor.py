@@ -287,10 +287,18 @@ class Executor:
         """Drop keys and results of PRs that are no longer open. A merge key left `starting` stays
         until `follow` settled it (K5); the deploy entries have their own lifetime."""
         keep = set(open_prs)
-        self.state["keys"] = {k: v for k, v in self.state["keys"].items()
-                              if v.get("pr") in keep or (v.get("action") == MERGE_ACTION
-                                                         and v.get("outcome") == "starting")
-                              or is_round_key(k)}  # HOM-865: a reopened PR keeps its rounds
+        kept = {}
+        for k, v in self.state["keys"].items():
+            if v.get("pr") in keep or (v.get("action") == MERGE_ACTION
+                                       and v.get("outcome") == "starting"):
+                kept[k] = v
+            elif is_round_key(k):
+                # HOM-865: a reopened PR keeps its rounds, but a return of a closed PR is kept as
+                # `:burned`, which a reverted engine ignores (review B4 of bf93d1c)
+                if k.endswith((":return", engine.GRANTED_RETURN)):
+                    k = k.rsplit(":", 1)[0] + engine.BURNED
+                kept.setdefault(k, v)
+        self.state["keys"] = kept
         self.state["results"] = [r for r in self.state["results"] if r.get("pr") in keep]
         self.state["api"] = {k: v for k, v in self.state.get("api", {}).items()
                              if int(k.split(":")[0]) in keep}
