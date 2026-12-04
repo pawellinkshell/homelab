@@ -357,7 +357,8 @@ function duration(seconds) {
 }
 
 function account(c) {
-  if (!changed("account", [c.plan, c.state, c.windows, c.window, c.queue, c.config_dir, c.error])) return;
+  if (!changed("account", [c.plan, c.state, c.windows, c.window, c.queue, c.config_dir, c.error, c.read_at, c.stale,
+      c.source])) return;
   $("plan").textContent = String(c.plan || "unknown").toUpperCase();
   $("state").replaceChildren(badge(c.state));
   for (const [name, label] of [["5h", "Okno 5 h"], ["7d", "Okno tygodniowe"]]) {
@@ -386,9 +387,15 @@ function account(c) {
   const rest = q.held === true ? "Recenzja Claude i ewaluacja czekają, reszta kolejki idzie dalej. " : "";
   const who = c.config_dir ? "Konto z " + c.config_dir : "Konto domyślne";
   const problem = c.error ? " Nie udało się odczytać limitu (" + c.error + ")." : "";
+  // HOM-890: a kept reading says how old it is and where it comes from; the age ticks in countdown()
+  const age = el("span", "muted");
+  if (c.stale && c.read_at) {
+    age.dataset.readAt = c.read_at;
+    age.dataset.source = c.source === "usage.json" ? " z pliku timera claude-usage" : "";
+  }
   box.replaceChildren(el("strong", "", head),
     el("span", "muted", rest + (q.reason ? "Powód: " + plain(q.reason) + ". " : "") + who + "." +
-      problem));
+      problem), age);
   countdown();
 }
 function countdown() {
@@ -398,6 +405,10 @@ function countdown() {
     const left = (new Date(node.dataset.reset) - now) / 1000;
     node.textContent = (left > 0 ? "Reset za " + duration(left) : "Reset minął, czekam na odczyt") +
       " (" + when(node.dataset.reset) + ")";
+  }
+  for (const node of document.querySelectorAll("[data-read-at]")) {
+    const ago = Math.max(0, (now - new Date(node.dataset.readAt)) / 1000);
+    node.textContent = " Pokazuję odczyt sprzed " + duration(Math.round(ago)) + node.dataset.source + ".";
   }
 }
 
