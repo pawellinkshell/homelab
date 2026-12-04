@@ -1,0 +1,33 @@
+# Agent contract of module paperless (HOM-867 T4.3a, D7). Copied from
+# .ai/cezar/services/paperless/agent.yaml (stays until a later tooling task switches
+# scripts/agent/kontekst and the hooks to module folders) and tidied: domain is the parent
+# papers-and-money (documents is its context), context points at the module and domain files,
+# write paths name this folder and the terminy detail card. Class B stack (pve-op [apps],
+# scripts/agent/klasy.json `stosy`); module cards are class A.
+service: paperless
+kind: service
+domain: papers-and-money
+model: sonnet          # pinned (skill model-routing); opus for design work
+effort: medium
+context:
+  - .ai/modules/paperless/card.md
+  - .ai/modules/paperless/generated.md
+  - .ai/modules/paperless/deploy/DEPLOY.md
+  - .ai/domains/papers-and-money/card.md
+  - .ai/domains/papers-and-money/wiring.yaml
+  - .ai/okf/paperless-terminy.md   # only for deploy/paperless/terminy/** or the consume/poczta flow
+workflows: [homelab-pr, pr-review]
+mcp: [paperless]       # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read:
+    - paperless-mcp     # http://192.168.51.12:8130/mcp, client token ct103/ct104, read tools only
+    - bramka            # agent gate 192.168.51.25:8202 (Paperless API, read only)
+    - smoke             # python3 scripts/smoke/smoke.py paperless
+  host:
+    - ssh pve-op        # app-diff paperless, app-deploy paperless, logs
+write_paths: [deploy/paperless/**, docs/dokumenty.md, .ai/okf/paperless-terminy.md, .ai/modules/paperless/**]
+never:
+  - send document text to Jev or any non-Claude model
+  - add write tools to MCP or change/add/delete perms to the mcp account
+  - read or print .env, sekrety/ or the PDF password list
+  - let the Claude step overwrite a value set by the owner or the rules

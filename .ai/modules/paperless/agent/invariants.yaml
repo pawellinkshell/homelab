@@ -1,0 +1,56 @@
+# Invariants of module paperless (HOM-867 T4.3a), kinds as in Service folders (.ai/okf-format.md).
+# Checked rules copied from .ai/cezar/services/paperless/invariants.yaml (which service_facts.py
+# still checks against deploy/paperless/docker-compose.yml; this file is not read yet, a later
+# tooling task switches the reader). The document rules of .ai/cezar/domains/papers-and-money.yaml
+# (import-through-shrink, paperless-mcp-read-only) are the checked rules pre-consume-shrink and
+# mcp-read-only below; the rules of the Claude step are documented rules.
+service: paperless
+invariants:
+  - id: mcp-read-only
+    why: The MCP server is read only by owner decision (HOM-165); write tools need a new decision.
+    check:
+      kind: env_items_exclude
+      container: mcp
+      name: PAPERLESS_MCP_TOOLS_ALLOW
+      pattern: "^(create|update|delete|add|remove|set|bulk|upload|merge|split|rotate|edit)_"
+  - id: barcode-dpi
+    why: A 300 dpi barcode pass of a 72 dpi iPhone scan froze CT 101 (HOM-358).
+    check:
+      kind: env_equals
+      container: webserver
+      name: PAPERLESS_CONSUMER_BARCODE_DPI
+      value: "150"
+  - id: pre-consume-shrink
+    why: Every import path goes through the shrink script (HOM-361).
+    check:
+      kind: env_equals
+      container: webserver
+      name: PAPERLESS_PRE_CONSUME_SCRIPT
+      value: /usr/src/paperless/scripts/zmniejsz.py
+  - id: memory-limits
+    why: Heavy containers have a memory limit, so one document cannot freeze CT 101 (HOM-358).
+    check:
+      kind: key_set
+      containers: [webserver, terminy, gotenberg, tika]
+      key: mem_limit
+  - id: lan-only-ports
+    why: Ports bind to the CT 101 address only (address map, docs/service-addresses.md).
+    check:
+      kind: ports_bound_to
+      ip: 192.168.51.12
+  - id: claude-daily-limit
+    why: Claude calls share the owner's subscription with the agents (HOM-215).
+    check:
+      kind: key_set
+      containers: [terminy]
+      key: environment.TERMINY_CLAUDE_LIMIT
+documented:
+  - id: claude-fills-only-empty
+    rule: The Claude step fills only empty values (custom field, correspondent, type, a title equal to the file name) adds only existing tags, creates only a missing correspondent; it never overwrites the owner or the rules.
+    enforced_by: deploy/paperless/terminy/uzupelnij.py (tests deploy/paperless/terminy/test_uzupelnij.py)
+  - id: originals-untouched
+    rule: Stored originals are never changed on disk; scans are shrunk only at import, fail-open.
+    enforced_by: deploy/paperless/pre-consume/zmniejsz.py (PAPERLESS_PRE_CONSUME_SCRIPT)
+  - id: postgres-major-by-hand
+    rule: A Postgres major version changes only by hand (dump and restore), never by an image update.
+    enforced_by: deploy/paperless/README.md „Kopia i aktualizacje”; Renovate marks majors for approval
