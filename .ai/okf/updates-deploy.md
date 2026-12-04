@@ -9,7 +9,7 @@ stale_after: "2027-02-11"
 sources:
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L72", x-homelab-sha: "5f6aab2715c0"}
   - {id: c-apps, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/pve-op/policy.toml#L31-L33", x-homelab-sha: "0949f7802690"}
-  - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/klasy.json#L79-L81", x-homelab-sha: "a4fb4c00b4ea"}
+  - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/klasy.json#L80-L82", x-homelab-sha: "a4fb4c00b4ea"}
 ---
 # Deploying image updates: wdroz.py, renowacja, Jev
 
