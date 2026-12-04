@@ -355,7 +355,7 @@ class Dispatcher(Base):
         class Source:
             def open_prs(self):
                 return [{"number": 7, "title": "<b>seven</b>", "sha": HEAD},
-                        {"number": 8, "title": "eight", "sha": HEAD}]
+                        {"number": 8, "title": "eight", "sha": "8" * 40}]  # own head (HOM-865)
 
             def facts(self, pr, now):
                 if pr["number"] == 8:

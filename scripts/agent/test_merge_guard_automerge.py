@@ -342,7 +342,7 @@ class K5(base.Sandbox):
 
     # ---------- A5: the Claude limit ----------
     def test_a5_claude_pause_holds_no_merge_and_no_deploy(self):
-        other = base.PR(40, "A")  # a PR waiting for its review: the Claude pause shows
+        other = base.PR(40, "A", sha="4" * 40)  # waits for its review: the Claude pause shows
         other.add(Stage.CI, State.PASS, base.T0)
         other.add(Stage.CHECKS, State.PASS, base.T0)
         pr = self.ready(39, "B")

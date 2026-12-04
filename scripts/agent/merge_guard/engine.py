@@ -30,6 +30,7 @@ CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
 # Entry gates (K2). Labels that hold a PR by hand, and the label that lets a hold through.
 HOLD_LABELS = ("wip", "hold")
 OVERRIDE_LABEL = "guard:override"
+SHARED_GATE = "wspolny-commit"  # HOM-865: another open PR has the same head SHA
 
 EXIT_STATES = {0: State.PASS, 1: State.FAIL, 7: State.LIMIT}
 
@@ -315,6 +316,12 @@ def _flow(facts, holds):
         return Decision(facts.pr, facts.sha, action, tuple(stages), reason, klasa,
                         rounds=rounds, statuses=shown, override=override, **kw)
 
+    if facts.shared_with and not facts.merged and not (facts.closed and not facts.merged):
+        # HOM-865: a commit status belongs to the SHA: while another open PR has the same head,
+        # none of them is merged or reported ready (Renovate, a draft, `guard:override` too)
+        return decision(Action.HOLD_GATE, (Stage.INTAKE,),
+                        "wspólny commit z %s: status należy do commita, zamknij jeden z PR-ów"
+                        % ", ".join("#%d" % n for n in facts.shared_with), gates=(SHARED_GATE,))
     if facts.renovate:
         return decision(Action.SKIP, reason="Renovate PR: renovate and homelab-renowacja handle it")
     if facts.closed and not facts.merged:

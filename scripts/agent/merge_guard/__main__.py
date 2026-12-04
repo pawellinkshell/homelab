@@ -77,6 +77,13 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
             errors.append((pr.get("number"), str(e)[:300]))
             unread.append(shadow.unread_row(pr.get("number") or 0, pr.get("title"), pr.get("sha"),
                                             str(e)[:300]))
+    # HOM-865: the PRs of the list (also those not read this tick) that share a head SHA
+    heads = {}
+    for pr in prs:
+        if pr.get("sha"):
+            heads.setdefault(pr["sha"], []).append(pr.get("number"))
+    facts = [replace(f, shared_with=tuple(n for n in heads.get(f.sha, ()) if n != f.pr))
+             for f in facts]
     live_prs = set()
     if live:  # the executor's keys and results join the facts of a live PR
         if not errors:

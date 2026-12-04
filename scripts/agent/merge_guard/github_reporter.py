@@ -72,8 +72,6 @@ ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FO
              "NO_DECISION": "brak decyzji"}
 STATUS_STATE = {"in_progress": "pending", "success": "success", "failure": "failure",
                 "action_required": "pending"}
-# Conclusions, most blocking first (None = still running): the one of a SHA that open PRs share.
-BLOCKING = ("action_required", "failure", None, "success")
 
 
 class WriteViolation(Exception):
@@ -174,7 +172,7 @@ def owner_merge(facts, decision):
 def outcome(facts, decision, row):
     """The state of the check for a PR head, or None when nothing is to be said (merged, closed)."""
     action = decision.action
-    if facts.renovate:
+    if facts.renovate and not facts.shared_with:  # HOM-865: a shared head is held, Renovate too
         return Outcome("completed", "success", "nie dotyczy: PR Renovate",
                        "PR Renovate jest poza merge-guard (scala go Renovate).")
     if action == Action.DONE:
@@ -339,25 +337,15 @@ class Reporter:
         """items: [(facts, decision, row)] of the PRs read. Returns the number of writes made."""
         writes = 0
         plan = None
-        outs = [outcome(f, d, r) for f, d, r in items]
-        # HOM-865 (review B3 of bf93d1c): a commit status belongs to the SHA; open PRs sharing a
-        # head all get its most blocking outcome, so one never writes `success` over another's ask
-        blocking = {}
-        for (f, _, _), o in zip(items, outs):
-            if o is not None:  # Renovate too (review B3 of 63076d3)
-                if BLOCKING.index(o.conclusion) < BLOCKING.index(
-                        blocking.get(f.sha, o).conclusion):
-                    blocking[f.sha] = o
-                blocking.setdefault(f.sha, o)
-        for (facts, decision, row), out in zip(items, outs):
+        for facts, decision, row in items:
+            out = outcome(facts, decision, row)
             if out is None:
                 continue
             try:
-                shown = blocking[facts.sha]
-                writes += self._check(facts, shown)
+                writes += self._check(facts, out)
                 if not (facts.renovate or facts.draft):
                     plan = plan or self.plan()
-                    writes += self._comment(facts, checklist_body(row, plan, shown))
+                    writes += self._comment(facts, checklist_body(row, plan, out))
             except WriteViolation:
                 raise
             except Exception as e:  # noqa: BLE001 - a failed report never stops the decisions

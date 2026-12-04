@@ -356,7 +356,7 @@ class ClassC(Sandbox):
 
     def test_k7_a2_the_fuse_starts_nothing_and_still_reports(self):
         """SHADOW_MODE=all: no live class, nothing runs, every PR still gets its status."""
-        prs = [PR(2, "A"), PR(3, "B"), PR(4)]
+        prs = [PR(2, "A"), PR(3, "B", sha="3" * 40), PR(4, sha="4" * 40)]  # own heads (HOM-865)
         src = FakeSource(prs)
         for _ in range(3):
             rows = self.tick(src, live=frozenset())
@@ -851,7 +851,7 @@ class ClassC(Sandbox):
         self.assertEqual(self.tick(FakeSource([pr]))[14]["action"], "RETURN_FOR_FIX")
 
     def test_log_and_snapshot_name_the_modes(self):
-        src = FakeSource([PR(15), PR(16, "A")])
+        src = FakeSource([PR(15), PR(16, "A", sha="6" * 40)])  # own heads (HOM-865)
         self.tick(src)
         with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
             snap = json.load(f)
