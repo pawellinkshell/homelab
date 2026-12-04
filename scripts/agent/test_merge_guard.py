@@ -479,6 +479,20 @@ class FailAndUnknown(unittest.TestCase):
         first = go(facts(intake(), result(CI, State.FAIL)))
         self.assertEqual(first.keys, ("mg:1:%s:return" % HEAD,))  # within the limit: as before
 
+    def test_a_returned_head_is_returned_once_whichever_key(self):
+        """HOM-865: the return key of a head depends on the rounds; when an older FAIL lands after
+        the return (or a grant changes), the head is not returned again under the other key."""
+        spent = self.failed_before(engine.MAX_ROUNDS)
+        within = go(facts(intake(), result(CI, State.FAIL)))
+        self.assertEqual(within.keys, ("mg:1:%s:return" % HEAD,))
+        later = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4,
+                         done=frozenset(within.keys)))
+        self.assertEqual((later.action, later.keys), (Action.WAIT_PUSH, ()))
+        granted = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4))
+        self.assertEqual(granted.keys, ("mg:1:%s:return-extra" % HEAD,))
+        back = go(facts(intake(), result(CI, State.FAIL), done=frozenset(granted.keys)))
+        self.assertEqual((back.action, back.keys), (Action.WAIT_PUSH, ()))
+
     def test_a_merged_pr_deploys_whatever_the_rounds(self):
         """HOM-865: the round guard never holds the deploy of a merged class B PR."""
         d = go(facts(intake("B"), *self.failed_before(engine.MAX_ROUNDS), merged=True, closed=True))
