@@ -144,6 +144,10 @@ class ServiceMap(Base):
         paths, _ = self.run_("Moduł `spliit`: nowy krok")
         self.assertIn("module:spliit", paths[".ai/modules/spliit/card.md"]["source"])
         self.assertIn("module:spliit", paths["deploy/spliit/**"]["source"])
+        (self.repo / ".claude/hooks").mkdir(parents=True)
+        (self.repo / ".claude/hooks/x.py").write_text("", encoding="utf-8")
+        paths, _ = self.run_("Popraw .claude/hooks/x.py.")  # a leading dot stays, a trailing one goes
+        self.assertEqual(paths[".claude/hooks/x.py"]["class"], "C")
         paths, _ = self.run_("Popraw docs/rozliczenia.md")  # the card covers a named path
         self.assertEqual(paths[".ai/modules/spliit/card.md"]["source"], ["okf:docs/rozliczenia.md"])
 
