@@ -317,9 +317,13 @@ def _flow(facts, holds):
             continue
         action = min(wanted, key=PRIORITY.index)
         reviewing = step[0] in REVIEWS
+        spent, budget = _budget(facts)
+        # HOM-865: the merge step too, whatever it asks (MERGE, a WAIT or RETRY of the merge, the
+        # owner's merge of class C): reviews can pass on a head without merge-guard starting them
+        # (a session, or an older head's FAIL that arrived while they ran)
+        if step == (Stage.MERGE,) and spent >= budget:
+            return _exhausted(facts, decision, step, budget, False)
         if (reviewing or step == (Stage.EVAL,)) and action in STARTS:
-            spent = len(failed_shas(facts) - {facts.sha})
-            budget = MAX_ROUNDS + facts.extra_rounds
             if spent >= budget:
                 return _exhausted(facts, decision, [s for s, a, _ in asked if a == action],
                                   budget, False)
@@ -341,8 +345,7 @@ def _flow(facts, holds):
         # WAIT_PUSH too: once escalated, the head's return key is done (HOM-865), and the same
         # failing head must stay an owner ask on the next tick
         if action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
-            budget = MAX_ROUNDS + facts.extra_rounds
-            if rounds >= budget:
+            if rounds >= budget:  # the head's own FAIL counts here
                 return _exhausted(facts, decision, stages, budget, True)
         return decision(action, stages, why, keys=keys,
                         burns_round=action == Action.RETURN_FOR_FIX)
@@ -350,6 +353,13 @@ def _flow(facts, holds):
     if facts.merged:
         return decision(Action.DONE, reason="merged" + (" and deployed" if klasa == "B" else ""))
     raise AssertionError("an open PR always ends on the merge step")
+
+
+def _budget(facts):
+    """(rounds burned by older heads, the fix-round budget). The one source of every round guard
+    (HOM-865): before a review or eval start, on the merge step, and with the head's own FAIL
+    (`failed_shas` with the head) at a return."""
+    return len(failed_shas(facts) - {facts.sha}), MAX_ROUNDS + facts.extra_rounds
 
 
 def _exhausted(facts, decision, stages, budget, burns):

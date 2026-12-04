@@ -225,6 +225,23 @@ class K5(base.Sandbox):
         self.assertIn("scalony przez merge-guard", note)
         self.assertNotIn("Dla właściciela", note)
 
+    def test_hom865_an_older_fail_after_merge_is_marked_stops_automerge(self):
+        """HOM-865 (review B5 of 21f1e54): MERGE decided and its key marked, then older heads' FAILs
+        spend the budget before the merge tick: no automerge call, the status goes `pending`."""
+        pr = self.ready(36, "A")
+        src = base.FakeSource([pr])
+        self.github.files[36] = ["docs/a.md"]
+        rows = self.tick(src)
+        self.assertEqual(rows[36]["action"], "MERGE")
+        for i in range(base.engine.MAX_ROUNDS):
+            pr.results.append(base.Result(chr(98 + i) * 40, Stage.REVIEW_CLAUDE, State.FAIL,
+                                          base.T0))
+        for _ in range(2):
+            rows = self.tick(src)
+            self.assertEqual((rows[36]["stages"], rows[36]["exhausted"]), (["scalenie"], True))
+        self.assertEqual(self.calls.merges, [])
+        self.assertEqual(self.statuses()[-1]["state"], "pending")
+
     def test_a1_switch_off_is_k4(self):
         pr = self.ready(31, "A")
         src = base.FakeSource([pr])
