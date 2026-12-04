@@ -60,7 +60,7 @@ flow_candidates:
   - name: scan.uploaded
     from: personal-data (filebrowser)
     to: papers-and-money (paperless)
-    carrier: file in /mnt/crucial/dokumenty/consume (source do-importu) or do-konwersji (converted first); .ai/domains/papers-and-money/wiring.yaml names the producer as producer_external owner (open: HOM-947)
+    carrier: file in /mnt/crucial/dokumenty/consume (source do-importu) or do-konwersji (converted first); .ai/domains/papers-and-money/wiring.yaml names the producer as producer_external owner (open, HOM-947)
   - name: data copied by the nightly backup
     from: personal-data (immich library, zdrowie raw archive, media)
     to: data-continuity
