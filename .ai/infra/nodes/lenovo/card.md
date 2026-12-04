@@ -9,7 +9,7 @@ stale_after: "2027-03-04"
 ---
 # Node `lenovo`: Proxmox VE host `pve`
 
-Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` comes with T2b). Host agent folder: [pve](../../../cezar/services/pve/card.md). Deploy of host components: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` comes with T2b, HOM-902, after HOM-904). Host agent folder: [pve](../../../cezar/services/pve/card.md). Deploy of host components: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Lenovo ThinkPad L480, Intel i7-8550U, 32 GB RAM, internal SSD 512 GB; runs Proxmox VE as node `pve`. [`docs/lenovo-pve.md` „Sprzęt i sieć”]

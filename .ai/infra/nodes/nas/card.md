@@ -9,7 +9,7 @@ stale_after: "2027-03-04"
 ---
 # Node `nas`: network disk (HDD + CT 106 Samba)
 
-Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` comes with T2b). Full disk rules and procedures: card [nas](../../../okf/nas.md); host agent folder [nas](../../../cezar/services/nas/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` comes with T2b, HOM-902, after HOM-904). Full disk rules and procedures: card [nas](../../../okf/nas.md); host agent folder [nas](../../../cezar/services/nas/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Disk: owner's 2.5" HDD 750 GB 7200 rpm (owner decision instead of buying an SSD), ext4 label `szybki`, mounted on `pve` at `/mnt/szybki` from fstab by UUID with `nofail`. [`deploy/nas/README.md`; `docs/lenovo-pve.md` „Dysk sieciowy (CT 106)”]

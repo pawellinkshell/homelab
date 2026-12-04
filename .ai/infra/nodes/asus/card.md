@@ -9,7 +9,7 @@ stale_after: "2027-03-04"
 ---
 # Node `asus`: Proxmox VE `pbs` + Proxmox Backup Server
 
-Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` comes with T2b). Host agent folder: [pbs](../../../cezar/services/pbs/card.md). No deploy pipeline: pve-op has no ASUS target. Sources in brackets.
+Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` comes with T2b, HOM-902, after HOM-904). Host agent folder: [pbs](../../../cezar/services/pbs/card.md). No deploy pipeline: pve-op has no ASUS target. Sources in brackets.
 
 ## Facts
 - ASUS N550JK (2014), Intel i7-4700HQ, 16 GB RAM, system SSD Plextor 256 GB with Proxmox VE and PBS; node name `pbs`. PBS is a package on the host, not a guest. [`docs/asus-pve-pbs.md` header, „Sprzęt i wersje”]
