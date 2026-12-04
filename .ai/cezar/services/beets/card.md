@@ -5,10 +5,12 @@ service: beets
 domain: personal-data
 code_refs: [deploy/beets/**, .ai/cezar/services/beets/events.yaml, .ai/cezar/services/beets/invariants.yaml, .ai/cezar/services/beets/agent.yaml]
 docs: [deploy/beets/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T04:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T21:45:00Z}
 stale_after: "2027-02-18"
 ---
 # beets (service card)
+
+Moved: module [beets](okf:modules/beets) (HOM-867 T6.12) now holds the contract, events, agent and deploy; this folder stays until T7.
 
 Context „Media” (`media`) of domain personal-data. Shared media facts (memory, uploads, Spotify, beets pipeline) stay in card [media](../../../okf/media.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 

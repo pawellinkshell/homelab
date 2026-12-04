@@ -1,6 +1,6 @@
 # Wiring of domain personal-data (HOM-867 T6.0, D3): which side produces and consumes which
 # event. Same layout as .ai/domains/papers-and-money/wiring.yaml. Modules immich (T6.2,
-# `producer`), immich-power-tools (T6.5, `consumers`) jellyfin (T6.9, `consumers`) and navidrome (T6.11, `consumers`) exist; the other sides are still Cezar service folders (`producer_service`/
+# `producer`), immich-power-tools (T6.5, `consumers`), jellyfin (T6.9, `consumers`), navidrome (T6.11, `consumers`) and beets (T6.12, `producer`, `consumers`) exist; the other sides are still Cezar service folders (`producer_service`/
 # `consumer_services`); a name moves to `producer`/`consumers` when its module card exists (T6.x). A side outside the
 # homelab (the owner, a vendor) is `producer_external`/`consumer_external`. `flow_candidates`
 # lists flows that cross into another domain: candidates for platform/flows/ (T7), recorded
@@ -18,11 +18,11 @@ events:
     context: media
     carrier: folder /mnt/crucial/media/muzyka-do-importu/{albumy,single} (FileBrowser upload), checked every hour by beets inbox-loop.sh
     producer_service: filebrowser
-    consumer_services: [beets]
+    consumers: [beets]
   - name: media.track.imported
     context: media
     carrier: file moved from muzyka-do-importu/ into /mnt/crucial/media/muzyka, line in /opt/beets/config/import.log; Navidrome watch + hourly scan
-    producer_service: beets
+    producer: beets
     consumers: [navidrome]
   - name: media.photo.uploaded
     context: media
@@ -91,4 +91,4 @@ invariants:
   - id: music-never-deleted
     aggregate: Utwór
     rule: beets never deletes a music file; duplicates and archives move to muzyka-odlozone.
-    enforced_by: .ai/cezar/services/beets/invariants.yaml (nothing-deleted)
+    enforced_by: .ai/modules/beets/agent/invariants.yaml (nothing-deleted)
