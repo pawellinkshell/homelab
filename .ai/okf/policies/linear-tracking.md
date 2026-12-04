@@ -5,11 +5,12 @@ description: Every task, including follow-ups, is a HOM issue with project, labe
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
 sources:
   - {id: CLAUDE.md, resource: "https://github.com/pawellinkshell/homelab/blob/main/CLAUDE.md"}
 ---
 # Policy: Everything is tracked in Linear
+Copy that applies (HOM-1014): [platform/policies/linear-tracking](../../platform/policies/linear-tracking.md); a rule change goes there and the same PR mirrors it here.
 
 ## Rules
 - Create (or find) the issue before work: project, `Obszar` label, type label (Feature/Improvement/Bug, Pomysł for ideas), status.

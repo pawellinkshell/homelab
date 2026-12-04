@@ -5,13 +5,14 @@ description: Process designer - P2 gates outside the prompt, typed gate input, a
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-24T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
 sources:
   - {id: HOM-528, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-528"}
   - {id: HOM-534, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-534"}
   - {id: clean-ai-workflow, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/clean-ai-workflow.md"}
 ---
 # Policy: Clean AI Workflow rules for processes and their runs
+Copy that applies (HOM-1014): [platform/policies/clean-workflow](../../platform/policies/clean-workflow.md); a rule change goes there and the same PR mirrors it here.
 
 Standard WF-01..WF-10, risk levels P0/P1/P2 and the homelab mechanism map: `docs/clean-ai-workflow.md`. Agent-level rules (mandate, data vs instructions, secrets, evidence, report, status list) live in [clean-agent](clean-agent.md) and are not repeated here. Principle: deterministic commitments, free method.
 
