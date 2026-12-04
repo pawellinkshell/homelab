@@ -9,6 +9,7 @@ generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 105 `gh-runner` (GitHub Actions runner) (host agent card)
+Infra compute card (tier 0): [infra/compute/gh-runner](../../../infra/compute/gh-runner/card.md).
 
 Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
 

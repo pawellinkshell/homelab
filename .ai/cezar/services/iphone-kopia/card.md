@@ -9,6 +9,7 @@ generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 201 `iphone-kopia` (iPhone backup on ASUS) (host agent card)
+Infra compute card (tier 0): [infra/compute/iphone-kopia](../../../infra/compute/iphone-kopia/card.md).
 
 Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
 

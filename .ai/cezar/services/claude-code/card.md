@@ -9,6 +9,7 @@ generated: {by: claude-code/homelab, at: 2026-11-29T14:45:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 103 `claude` (agent host) (host agent card)
+Infra compute card (tier 0): [infra/compute/claude](../../../infra/compute/claude/card.md).
 
 Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
 
