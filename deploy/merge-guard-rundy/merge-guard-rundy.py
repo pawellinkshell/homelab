@@ -1,32 +1,38 @@
 #!/usr/bin/env python3
-"""merge-guard-rundy (HOM-1011): the owner adds fix rounds of a PR from the merge-guard panel.
+"""merge-guard-rundy (HOM-1011): the owner adds fix rounds of a PR, from a page of this service.
 
     merge-guard-rundy.py              # the server (merge-guard-rundy.service, root, CT 103)
     merge-guard-rundy.py --nowy-sekret [--nadpisz]   # the owner, once: TOTP secret + otpauth URI
 
-POST /dodaj  JSON {"pr": 123, "n": 3, "hom": "HOM-45", "kod": "123456"} -> appends one line
-             `<pr> <n> HOM-xx panel <UTC>` to the rounds file merge-guard reads
-             (scripts/agent/merge_guard/sources.extra_rounds: the largest n of a PR counts).
-GET  /zdrowie  200 "ok"
+GET  /?pr=N&od=K&hom=HOM-xx  the form (plain HTML, no script): PR, the grant in the rounds file, a
+             choice of the new grant, HOM-xx, the TOTP code. `od` and `hom` only preselect; the
+             merge-guard panel links here for a PR with used-up rounds.
+POST /dodaj  form fields pr, n, hom, kod -> appends one line `<pr> <n> HOM-xx panel <UTC>` to the
+             rounds file merge-guard reads (scripts/agent/merge_guard/sources.extra_rounds: the
+             largest n of a PR counts) and shows the line written.
+GET  /zdrowie  200 {"ok": true}
 
-Why a separate root service (HOM-865 A3): the rounds file belongs to root, so an agent cannot grant
-itself rounds. The panel and every agent run as `claude` on a LAN without logins, so a request
-proves nothing by itself. Only a TOTP code from the owner's phone does: its secret is a root-only
-file (0600) that no agent can read. One effect only (policy clean-workflow): append one line.
+Why a separate root service with its own page (HOM-865 A3): the rounds file belongs to root, so an
+agent cannot grant itself rounds. The panel and every agent run as `claude` on a LAN without
+logins, so a request proves nothing by itself. Only a TOTP code from the owner's phone does: its
+secret is a root-only file (0600) that no agent can read. The code is typed only into this page,
+served from root-owned files: a page that `claude` serves (the panel) could send the code into
+another request. One effect only (policy clean-workflow): append one line.
 
 Rules: a code of the current 30 s step or one step either side, never a step used before (replay);
-5 bad codes in 15 min close the door for 15 min (whoever sent them); n must be 1..9 and above the
-grant in the file; the rounds file must stay a regular root file not writable by group or others,
-else nothing is written. Standard library only; installed from origin/main by `zainstaluj`, never
-run from a working tree that `claude` can change.
+5 bad codes in 15 min close the door for 15 min (whoever sent them: an agent can keep the owner
+out, the shell path stays); n must be 1..9 and above the grant in the file; the rounds file must
+stay a regular root file not writable by group or others, else nothing is written. A request has
+10 s. Standard library only; installed from origin/main by `zainstaluj`, never run from a working
+tree that `claude` can change.
 
 Environment: MERGE_GUARD_RUNDY_PORT (8091), MERGE_GUARD_RUNDY_HOST (0.0.0.0),
-MERGE_GUARD_RUNDY_ORIGIN (http://192.168.51.15:8090, the panel, for CORS),
 MERGE_GUARD_RUNDY_FILE, MERGE_GUARD_RUNDY_SECRET, MERGE_GUARD_RUNDY_STATE (paths below).
 """
 import base64
 import hashlib
 import hmac
+import html
 import json
 import os
 import re
@@ -35,18 +41,19 @@ import stat
 import struct
 import sys
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROUNDS_FILE = "/etc/homelab/merge-guard-rundy"
 SECRET_FILE = "/etc/homelab/merge-guard-rundy.totp"
 STATE_FILE = "/var/lib/merge-guard-rundy/stan.json"
-ORIGIN = "http://192.168.51.15:8090"
 STEP = 30                     # RFC 6238 defaults: 30 s, 6 digits, HMAC-SHA1
 DIGITS = 6
 DRIFT = 1                     # steps accepted either side of now
 MAX_BAD = 5                   # bad codes ...
 BAD_WINDOW = 15 * 60          # ... within this window close the door ...
 LOCKOUT = 15 * 60             # ... for this long
+BASE_ROUNDS = 2               # engine.MAX_ROUNDS, only to show the limit (a test compares)
 MAX_N = 9                     # the reader skips a longer number; past 9 only closing is left
 MAX_BODY = 1024
 OWNER = 0                     # uid of the rounds and secret files (tests patch it)
@@ -54,6 +61,11 @@ OWNER = 0                     # uid of the rounds and secret files (tests patch 
 ROUNDS_LINE = re.compile(r"(\d{1,9})\s+([1-9])\s+HOM-\d+(?:\s.*)?")
 HOM_RE = re.compile(r"HOM-[1-9]\d{0,5}")
 CODE_RE = re.compile(r"\d{6}")
+NUMBER_RE = re.compile(r"[1-9]\d{0,5}")
+TIMEOUT = 10                  # s per request: a slow client must not block the one thread
+# the page is the service's own: no script, posts only to itself, never inside another page
+CSP = ("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; "
+       "frame-ancestors 'none'")
 
 
 class Refused(Exception):
@@ -155,23 +167,33 @@ def save_state(path, state):
 
 # --- the one action -------------------------------------------------------------------------
 
-def parse_request(body):
+def form_fields(body):
+    """The four fields of a form body, each exactly once, else Refused."""
     try:
-        data = json.loads(body)
-    except ValueError:
-        raise Refused(400, "zapytanie nie jest JSON-em")
-    if not isinstance(data, dict):
-        raise Refused(400, "zapytanie nie jest obiektem")
-    pr, n, hom, code = data.get("pr"), data.get("n"), data.get("hom"), data.get("kod")
-    if not isinstance(pr, int) or isinstance(pr, bool) or not 1 <= pr <= 999999:
+        data = urllib.parse.parse_qs(body.decode("ascii"), keep_blank_values=True,
+                                     max_num_fields=8)
+    except (UnicodeDecodeError, ValueError):
+        raise Refused(400, "zapytanie nie jest formularzem")
+    fields = {}
+    for name in ("pr", "n", "hom", "kod"):
+        values = data.get(name) or []
+        if len(values) != 1:
+            raise Refused(400, "brak pola %s albo podane kilka razy" % name)
+        fields[name] = values[0].strip()
+    return fields
+
+
+def parse_request(body):
+    f = form_fields(body)
+    if not NUMBER_RE.fullmatch(f["pr"]):
         raise Refused(400, "zły numer PR-a")
-    if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MAX_N:
-        raise Refused(400, "liczba rund poza 1..%d" % MAX_N)
-    if not isinstance(hom, str) or not HOM_RE.fullmatch(hom):
+    if not re.fullmatch(r"[1-9]", f["n"]) or int(f["n"]) > MAX_N:
+        raise Refused(400, "przydział poza 1..%d" % MAX_N)
+    if not HOM_RE.fullmatch(f["hom"]):
         raise Refused(400, "zły numer zadania (HOM-xx)")
-    if not isinstance(code, str) or not CODE_RE.fullmatch(code):
+    if not CODE_RE.fullmatch(f["kod"]):
         raise Refused(400, "kod TOTP to 6 cyfr")
-    return pr, n, hom, code
+    return int(f["pr"]), int(f["n"]), f["hom"], f["kod"]
 
 
 def grant(body, now, rounds_file=ROUNDS_FILE, secret_file=SECRET_FILE, state_file=STATE_FILE):
@@ -202,43 +224,95 @@ def grant(body, now, rounds_file=ROUNDS_FILE, secret_file=SECRET_FILE, state_fil
 
 # --- HTTP -----------------------------------------------------------------------------------
 
+STYLE = ("body{font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:24px auto;padding:0 16px;"
+         "color:#1d1d1b;background:#f6f4ef}h1{font-size:22px}label{display:block;margin:12px 0 4px}"
+         "input,select,button{font:inherit;padding:6px 8px}button{margin-top:16px}"
+         ".bad{color:#a8321c}.ok{color:#2f6b2f}code{background:#e9e5dc;padding:1px 4px}"
+         "@media (prefers-color-scheme:dark){body{color:#ece9e2;background:#1d1d1b}"
+         "code{background:#33322e}}")
+
+
+def page(title, *parts):
+    return ("<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+            "<title>%s</title><style>%s</style></head><body><h1>%s</h1>%s</body></html>"
+            % (html.escape(title), STYLE, html.escape(title), "".join(parts))).encode("utf-8")
+
+
+def form_page(query, rounds_file):
+    """The form for `?pr=N&od=K&hom=HOM-xx`; every value is checked and escaped."""
+    q = urllib.parse.parse_qs(query, max_num_fields=8)
+    one = lambda name: (q.get(name) or [""])[0].strip()  # noqa: E731
+    pr = int(one("pr")) if NUMBER_RE.fullmatch(one("pr")) else None
+    od = int(one("od")) if re.fullmatch(r"[1-9]", one("od")) else 1
+    hom = one("hom") if HOM_RE.fullmatch(one("hom")) else ""
+    parts = ["<p>Rundy poprawek ponad limit %d. Kod wpisuj tylko na tej stronie, gdy pasek adresu "
+             "pokazuje port <code>:8091</code>.</p>" % BASE_ROUNDS]
+    current = 0
+    if pr is not None:
+        try:
+            current = current_grant(read_root_file(rounds_file), pr)
+        except Refused as e:
+            parts.append('<p class="bad">%s</p>' % html.escape(e.text))
+        parts.append("<p>PR <strong>#%d</strong>: obecny przydział %d (limit %d).</p>"
+                     % (pr, current, BASE_ROUNDS + current))
+    first = max(current + 1, od)
+    if first > MAX_N:
+        parts.append('<p class="bad">Przydział doszedł do %d: zostaje zamknięcie PR-a.</p>' % MAX_N)
+        return page("Dodaj rundy", *parts)
+    options = "".join('<option value="%d">+%d (przydział %d, limit %d)</option>'
+                      % (g, g - current, g, BASE_ROUNDS + g) for g in range(first, MAX_N + 1))
+    pr_field = ('<input type="hidden" name="pr" value="%d">' % pr if pr is not None else
+                '<label for="pr">Numer PR-a</label><input id="pr" name="pr" required '
+                'inputmode="numeric" pattern="[1-9][0-9]{0,5}">')
+    parts.append('<form method="post" action="/dodaj">%s'
+                 '<label for="n">Ile rund dodać</label><select id="n" name="n">%s</select>'
+                 '<label for="hom">Zadanie</label><input id="hom" name="hom" required size="10" '
+                 'pattern="HOM-[1-9][0-9]{0,5}" placeholder="HOM-xx" value="%s">'
+                 '<label for="kod">Kod TOTP</label><input id="kod" name="kod" required size="7" '
+                 'maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code">'
+                 '<br><button type="submit">Dodaj rundy</button></form>'
+                 % (pr_field, options, html.escape(hom)))
+    return page("Dodaj rundy", *parts)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "merge-guard-rundy"
     sys_version = ""
+    timeout = TIMEOUT
 
-    def _reply(self, code, data):
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+    def _send(self, code, kind, body):
         self.send_response(code)
-        for name, value in (("Content-Type", "application/json; charset=utf-8"),
-                            ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
-                            ("X-Content-Type-Options", "nosniff"),
-                            ("Access-Control-Allow-Origin", self.server.origin),
-                            ("Access-Control-Allow-Methods", "POST"),
-                            ("Access-Control-Allow-Headers", "Content-Type"), ("Vary", "Origin")):
+        for name, value in (("Content-Type", kind), ("Content-Length", str(len(body))),
+                            ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                            ("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", CSP)):
             self.send_header(name, value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def do_OPTIONS(self):
-        self._reply(204 if self.path == "/dodaj" else 404, {})
+    def _html(self, code, body):
+        self._send(code, "text/html; charset=utf-8", body)
 
     def do_GET(self):
-        if self.path == "/zdrowie":
-            self._reply(200, {"ok": True})
+        path, _, query = self.path.partition("?")
+        if path == "/zdrowie":
+            self._send(200, "application/json", b'{"ok": true}')
+        elif path == "/":
+            self._html(200, form_page(query, self.server.rounds_file))
         else:
-            self._reply(404, {"ok": False, "blad": "nie ma takiej ścieżki"})
+            self._html(404, page("Nie ma takiej strony"))
 
     def do_POST(self):
         if self.path != "/dodaj":
-            self._reply(404, {"ok": False, "blad": "nie ma takiej ścieżki"})
+            self._html(404, page("Nie ma takiej strony"))
             return
         try:
             length = int(self.headers.get("Content-Length") or "0")
         except ValueError:
             length = -1
         if not 0 < length <= MAX_BODY:
-            self._reply(413, {"ok": False, "blad": "zapytanie za duże albo puste"})
+            self._html(413, page("Odmowa", '<p class="bad">Zapytanie za duże albo puste.</p>'))
             return
         body = self.rfile.read(length)
         try:
@@ -246,21 +320,27 @@ class Handler(BaseHTTPRequestHandler):
                           self.server.state_file)
         except Refused as e:
             self.log_message("odmowa %d: %s", e.code, e.text)
-            self._reply(e.code, {"ok": False, "blad": e.text})
+            self._html(e.code, page("Odmowa", '<p class="bad">%s.</p><p><a href="/">Wróć</a></p>'
+                                    % html.escape(e.text)))
             return
         except Exception as e:  # noqa: BLE001 - the type only, never a secret or file text
             self.log_message("błąd: %s", type(e).__name__)
-            self._reply(500, {"ok": False, "blad": "błąd usługi"})
+            self._html(500, page("Błąd usługi", "<p>Szczegóły w dzienniku usługi.</p>"))
             return
         self.log_message("dopisano: %s", reply["linia"])
-        self._reply(200, reply)
+        self._html(200, page("Dodano rundy",
+                             '<p class="ok">PR #%d: przydział %d (był %d), limit %d.</p>'
+                             % (reply["pr"], reply["przydzial"], reply["poprzedni"],
+                                BASE_ROUNDS + reply["przydzial"]),
+                             "<p>Dopisana linia: <code>%s</code></p>" % html.escape(reply["linia"]),
+                             "<p>merge-guard podejmie PR w następnym przebiegu (do minuty).</p>"))
 
 
-def make_server(host, port, origin=ORIGIN, rounds_file=ROUNDS_FILE, secret_file=SECRET_FILE,
+def make_server(host, port, rounds_file=ROUNDS_FILE, secret_file=SECRET_FILE,
                 state_file=STATE_FILE):
-    # one request at a time (no threads): the state file and the rounds file need no lock
+    # one request at a time (no threads, TIMEOUT each): the state and rounds files need no lock
     server = HTTPServer((host, port), Handler)
-    server.origin, server.rounds_file = origin, rounds_file
+    server.rounds_file = rounds_file
     server.secret_file, server.state_file = secret_file, state_file
     return server
 
@@ -296,7 +376,6 @@ def main(argv=None, env=None):
         print("merge-guard-rundy: zły MERGE_GUARD_RUNDY_PORT", file=sys.stderr)
         return 2
     server = make_server(env.get("MERGE_GUARD_RUNDY_HOST", "0.0.0.0"), port,
-                         env.get("MERGE_GUARD_RUNDY_ORIGIN", ORIGIN),
                          env.get("MERGE_GUARD_RUNDY_FILE", ROUNDS_FILE), secret_file,
                          env.get("MERGE_GUARD_RUNDY_STATE", STATE_FILE))
     print("merge-guard-rundy: port %d" % port, flush=True)

@@ -1331,12 +1331,15 @@ class ViewsServer(Server):
                      "brak sita", "historia", "trwa od"):
             self.assertIn(want, page)
 
-    def test_hom1011_page_posts_rounds_only_to_the_rounds_service(self):
+    def test_hom1011_page_only_links_to_the_rounds_service(self):
         status, headers, body = self.get("/")
         page = body.decode()
-        for want in ("Dodaj rundy", "Kod TOTP", "dodaj_rundy", '"/dodaj"', "one-time-code"):
+        for want in ("Dodaj rundy", "dodaj_rundy", "/?pr=", "o.port"):
             self.assertIn(want, page)
-        self.assertIn("connect-src 'self' http://*:8091;", headers["Content-Security-Policy"])
+        # the TOTP code is never typed into this page (an agent can change it): no field, no POST
+        for never in ("one-time-code", "/dodaj", "method: \"POST\""):
+            self.assertNotIn(never, page)
+        self.assertIn("connect-src 'self';", headers["Content-Security-Policy"])
         self.assertIn("form-action 'none'", headers["Content-Security-Policy"])
         # the panel itself still serves no write: a POST is 501
         self.assertEqual(self.get("/dodaj", "POST")[0], 501)

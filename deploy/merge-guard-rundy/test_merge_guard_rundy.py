@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,7 +19,7 @@ mgr = importlib.util.module_from_spec(spec)
 loader.exec_module(mgr)
 
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts", "agent"))
-from merge_guard import sources  # noqa: E402  the reader of the rounds file
+from merge_guard import engine, sources  # noqa: E402  the reader of the rounds file
 
 SECRET = "JBSWY3DPEHPK3PXP"  # base32 of b"Hello!\xde\xad\xbe\xef"
 KEY = mgr.decode_secret(SECRET)
@@ -30,7 +31,7 @@ def code(now=NOW, shift=0):
 
 
 def body(pr=901, n=1, hom="HOM-1011", kod=None):
-    return json.dumps({"pr": pr, "n": n, "hom": hom, "kod": kod or code()}).encode()
+    return urllib.parse.urlencode({"pr": pr, "n": n, "hom": hom, "kod": kod or code()}).encode()
 
 
 class Totp(unittest.TestCase):
@@ -100,8 +101,9 @@ class Grant(unittest.TestCase):
         self.refused(body(n=1), 409)
 
     def test_a3_bad_fields(self):
-        for data in (body(n=10), body(n=0), body(n=True), body(pr=0), body(pr="901"),
-                     body(hom="HOM-x"), body(hom="hom-5"), body(kod="12345"), b"[]", b"nie json"):
+        for data in (body(n=10), body(n=0), body(n="1.0"), body(pr=0), body(pr="9x"),
+                     body(pr="1234567"), body(hom="HOM-x"), body(hom="hom-5"), body(kod="12345"),
+                     b"pr=901&n=2&hom=HOM-1&kod=1&kod=2", b"pr=901&n=2", b"\xff", b"[]"):
             self.refused(data, 400)
 
     def test_a3_rounds_file_writable_by_others(self):
@@ -140,15 +142,15 @@ class Http(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         d = self.dir.name
         self.rounds = os.path.join(d, "rundy")
-        open(self.rounds, "w").close()
+        with open(self.rounds, "w") as f:
+            f.write("901 2 HOM-865\n")
         os.chmod(self.rounds, 0o644)
         secret = os.path.join(d, "totp")
         with open(secret, "w") as f:
             f.write(SECRET)
         os.chmod(secret, 0o600)
         self.old_owner, mgr.OWNER = mgr.OWNER, os.getuid()
-        self.server = mgr.make_server("127.0.0.1", 0, "http://panel:8090", self.rounds, secret,
-                                      os.path.join(d, "stan.json"))
+        self.server = mgr.make_server("127.0.0.1", 0, self.rounds, secret, os.path.join(d, "stan.json"))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
 
@@ -159,30 +161,66 @@ class Http(unittest.TestCase):
         self.dir.cleanup()
 
     def call(self, path, data=None, method=None):
-        req = urllib.request.Request(self.url + path, data=data, method=method,
-                                     headers={"Content-Type": "text/plain"})
+        req = urllib.request.Request(self.url + path, data=data, method=method)
         try:
             with urllib.request.urlopen(req, timeout=5) as r:
-                return r.status, r.headers, json.loads(r.read() or b"{}")
+                return r.status, r.headers, r.read().decode()
         except urllib.error.HTTPError as e:
-            return e.code, e.headers, json.loads(e.read() or b"{}")
+            return e.code, e.headers, e.read().decode()
 
-    def test_good_request_and_cors(self):
+    def test_form_page_shows_the_grant_and_escapes(self):
+        status, headers, text = self.call("/?pr=901&od=4&hom=HOM-77")
+        self.assertEqual(status, 200)
+        self.assertIn("obecny przydział 2 (limit 4)", text)
+        self.assertIn('<option value="4">+2 (przydział 4, limit 6)</option>', text)
+        self.assertNotIn('<option value="3">', text)  # od preselects the smallest useful grant
+        self.assertIn('value="HOM-77"', text)
+        self.assertNotIn("<script", text)
+        csp = headers["Content-Security-Policy"]
+        for want in ("default-src 'none'", "form-action 'self'", "frame-ancestors 'none'"):
+            self.assertIn(want, csp)
+        self.assertNotIn("Access-Control-Allow-Origin", headers)
+        # bad query values are dropped, never echoed
+        text = self.call("/?pr=%3Cb%3E&hom=%22%3E%3Cscript%3E")[2]
+        self.assertNotIn("<script>", text)
+        self.assertNotIn("<b>", text)
+        self.assertIn('name="pr" required', text)
+
+    def test_form_page_at_nine_offers_only_closing(self):
+        with open(self.rounds, "a") as f:
+            f.write("901 9 HOM-1\n")
+        text = self.call("/?pr=901")[2]
+        self.assertIn("zamknięcie PR-a", text)
+        self.assertNotIn("<form", text)
+
+    def test_good_request_shows_the_line(self):
         import time as t
-        now = t.time()
-        status, headers, data = self.call("/dodaj", body(n=2, kod=code(now)))
-        self.assertEqual(status, 200, data)
-        self.assertEqual(headers["Access-Control-Allow-Origin"], "http://panel:8090")
+        status, _, text = self.call("/dodaj", body(n=3, kod=code(t.time())))
+        self.assertEqual(status, 200, text)
+        self.assertIn("przydział 3 (był 2), limit 5", text)
         with open(self.rounds) as f:
-            self.assertRegex(f.read(), r"^901 2 HOM-1011 panel ")
+            self.assertRegex(f.read().splitlines()[-1], r"^901 3 HOM-1011 panel ")
 
-    def test_bad_code_403_and_paths(self):
-        status, _, data = self.call("/dodaj", body(kod="abcdef"))
-        self.assertEqual((status, data["ok"]), (400, False))
+    def test_refusals_and_paths(self):
+        status, _, text = self.call("/dodaj", body(kod="abcdef"))
+        self.assertEqual(status, 400)
+        self.assertIn("kod TOTP to 6 cyfr", text)
         self.assertEqual(self.call("/zdrowie")[0], 200)
-        self.assertEqual(self.call("/inne", b"{}")[0], 404)
+        self.assertEqual(self.call("/inne")[0], 404)
+        self.assertEqual(self.call("/inne", b"x=1")[0], 404)
         self.assertEqual(self.call("/dodaj", b"x" * (mgr.MAX_BODY + 1))[0], 413)
-        self.assertEqual(self.call("/dodaj", method="OPTIONS")[0], 204)
+
+    def test_a_slow_client_does_not_block(self):
+        import socket
+        self.assertEqual(mgr.Handler.timeout, mgr.TIMEOUT)
+        old, mgr.Handler.timeout = mgr.Handler.timeout, 1
+        try:
+            slow = socket.create_connection(self.server.server_address)
+            slow.sendall(b"POST /dodaj HTTP/1.1\r\nHost: x\r\nContent-Length: 500\r\n\r\n")
+            self.assertEqual(self.call("/zdrowie")[0], 200)  # served after the slow one times out
+            slow.close()
+        finally:
+            mgr.Handler.timeout = old
 
 
 class Setup(unittest.TestCase):
@@ -197,8 +235,9 @@ class Setup(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 mgr.new_secret(path)
 
-    def test_reader_regex_is_the_same(self):
+    def test_reader_regex_and_base_are_the_same(self):
         self.assertEqual(mgr.ROUNDS_LINE.pattern, sources.ROUNDS_LINE.pattern)
+        self.assertEqual(mgr.BASE_ROUNDS, engine.MAX_ROUNDS)
 
 
 if __name__ == "__main__":

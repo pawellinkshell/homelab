@@ -10,7 +10,6 @@ User=root
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=MERGE_GUARD_RUNDY_PORT=8091
-Environment=MERGE_GUARD_RUNDY_ORIGIN=http://192.168.51.15:8090
 # Kod tylko z kopii roota zainstalowanej z origin/main (zainstaluj), nigdy z worktree użytkownika claude.
 ExecStart=/usr/bin/python3 -I /usr/local/lib/merge-guard-rundy/merge-guard-rundy.py
 Restart=on-failure

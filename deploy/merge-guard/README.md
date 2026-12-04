@@ -99,9 +99,10 @@ największa linia PR-a). Plik musi należeć do roota i nikt inny nie może go z
 merge-guard go pomija; agent nie może więc sam dodać sobie rund. Etykieta w GitHubie nie wystarcza,
 bo token agenta działa tam jako właściciel.
 
-Najprościej z panelu (HOM-1011): w przebiegu PR-a (`#pr=N`) z wyczerpanym limitem jest formularz
-„Dodaj rundy”. Wybierasz liczbę rund, wpisujesz kod TOTP z telefonu, a usługa roota
-[`merge-guard-rundy`](../merge-guard-rundy/README.md) dopisuje linię. Ręcznie, z powłoki Proxmoksa:
+Najprościej z panelu (HOM-1011): w przebiegu PR-a (`#pr=N`) z wyczerpanym limitem jest link
+„Dodaj rundy →” do strony usługi roota [`merge-guard-rundy`](../merge-guard-rundy/README.md)
+(port 8091). Tam wybierasz liczbę rund i wpisujesz kod TOTP z telefonu, a usługa dopisuje linię.
+Ręcznie, z powłoki Proxmoksa:
 
 ```bash
 pct exec 103 -- sh -c 'mkdir -p /etc/homelab && echo "854 1 HOM-865 jeszcze jedna runda" >> /etc/homelab/merge-guard-rundy && chmod 644 /etc/homelab/merge-guard-rundy'
@@ -269,9 +270,9 @@ poprawki), scalenia i wdrożenia, oś zdarzeń i dziennik decyzji. PR-y Renovate
 | Scalenia i wdrożenia | `executor.json` | co przebieg |
 | Plan i zużycie Claude | plik logowania konta i `fetch_usage` z [`claude-usage`](../claude-usage/README.md) | najwyżej raz na 60 s (`MERGE_GUARD_UI_USAGE_TTL`) |
 
-Jedyny formularz, „Dodaj rundy” (HOM-1011), panel tylko wyświetla. Przeglądarka wysyła go prosto do
-usługi roota [`merge-guard-rundy`](../merge-guard-rundy/README.md) na porcie 8091, która sprawdza
-kod TOTP. Sam panel dalej niczego nie zapisuje (`POST` na :8090 zwraca 501).
+Przy PR-ze z wyczerpanym limitem rund panel pokazuje tylko link „Dodaj rundy →” (HOM-1011) do
+strony usługi roota [`merge-guard-rundy`](../merge-guard-rundy/README.md) na porcie 8091. Kod TOTP
+wpisujesz tam, nigdy w panelu. Sam panel dalej niczego nie zapisuje (`POST` na :8090 zwraca 501).
 
 Panel pokazuje konto `~claude/.claude` albo `CLAUDE_CONFIG_DIR` z `/etc/default/merge-guard`.
 Dyspozytor wstrzymuje etapy Claude według konta domyślnego. Logi panelu:

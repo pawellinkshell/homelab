@@ -87,9 +87,9 @@ NUMBER_RE = re.compile(r"[0-9]{1,6}")
 REVIEW_RUN = re.compile(r"przebieg ([0-9a-f]{8})")  # executor.review_outcome's detail
 HEAD_LOG = 50                    # log lines of one head in the PR view
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-       "connect-src 'self' http://*:8091; base-uri 'none'; form-action 'none'; "
-       "frame-ancestors 'none'")  # HOM-1011: :8091 = merge-guard-rundy, the page's one POST
-RUNDY_PORT = 8091                # HOM-1011: deploy/merge-guard-rundy (root, TOTP), never this process
+       "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+# HOM-1011: deploy/merge-guard-rundy (root, its own TOTP page); the panel only links to it
+RUNDY_PORT = 8091
 HOM_RE = re.compile(r"HOM-[1-9][0-9]{0,5}")
 
 
@@ -704,7 +704,9 @@ def rounds_offer(row):
     """HOM-1011: what the page's „Dodaj rundy” form offers for a row with used-up rounds, else None:
     `od` = the smallest useful grant (github_reporter.needed_grant), `do` = 9, `bazowe` = the
     engine's rounds, `hom` = the first HOM-xx of the title (the owner can change it), `port` of
-    merge-guard-rundy. The page posts there itself: this process writes nothing."""
+    merge-guard-rundy. The page only links to that service's own form: the TOTP code is never typed
+    into this page, which `claude` serves (an agent could change it), and this process writes
+    nothing."""
     if row.get("exhausted") is not True or row.get("action") not in ("ESCALATE", "WAIT_OWNER"):
         return None
     hom = HOM_RE.search(row.get("title") or "") if isinstance(row.get("title"), str) else None

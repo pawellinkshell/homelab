@@ -2,8 +2,10 @@
 
 Gdy PR wyczerpie rundy poprawek, merge-guard czeka na właściciela. Dotąd trzeba było wejść do
 CT 103 z Proxmoxa i dopisać linię `<PR> <N> HOM-xx` do `/etc/homelab/merge-guard-rundy`. Teraz
-robi to przycisk „Dodaj rundy” w [panelu merge-guard](../merge-guard/README.md#panel-www), w widoku
-przebiegu PR-a (`#pr=N`). Wybierasz, ile rund dodać, i wpisujesz kod z aplikacji TOTP.
+w [panelu merge-guard](../merge-guard/README.md#panel-www), w przebiegu PR-a (`#pr=N`), jest link
+„Dodaj rundy →”. Otwiera stronę tej usługi
+([http://192.168.51.15:8091](http://192.168.51.15:8091)): wybierasz, ile rund dodać, wpisujesz kod
+z aplikacji TOTP i widzisz dopisaną linię.
 
 ## Dlaczego osobna usługa i kod TOTP
 
@@ -14,10 +16,17 @@ niczego nie dowodzi. Dowodzi tylko kod z Twojego telefonu. Sekret TOTP leży w
 
 * `merge-guard-rundy.service` (root, port **8091**) ma jedno działanie: dopisuje jedną linię
   `<PR> <N> HOM-xx panel <czas UTC>` do pliku rund. merge-guard bierze największe `N` danego PR-a.
-* Panel niczego nie zapisuje: przeglądarka wysyła formularz prosto do usługi na :8091.
+* Kod wpisujesz tylko na stronie usługi (port **8091**), nigdy w panelu. Panel serwuje użytkownik
+  `claude`, więc agent mógłby zmienić jego stronę tak, żeby Twój kod poszedł na inny PR. Stronę
+  :8091 serwuje root z plików, których agent nie zmieni. Sprawdź pasek adresu przed wpisaniem kodu.
+  Zostaje jedno ryzyko: fałszywa strona na innym porcie albo na :8091, gdy usługa nie działa.
+* Strona usługi nie ma skryptów, wysyła formularz tylko do siebie i nie da się jej osadzić w innej
+  stronie (CSP `form-action 'self'`, `frame-ancestors 'none'`).
 * Usługa odrzuca: zły kod, kod już użyty (każdy 30-sekundowy krok tylko raz), `N` nie większe od
   obecnego przydziału, `N` > 9, zły numer PR-a albo zadania. Po 5 złych kodach w 15 min odrzuca
-  wszystko przez 15 min (także Twoje kody: wtedy odczekaj).
+  wszystko przez 15 min, także Twoje kody. Agent może więc celowo zablokować przycisk. To
+  świadomie przyjęte ryzyko: wtedy zostaje ręczny wpis z Proxmoxa.
+* Jedno żądanie naraz, najwyżej 10 s: wolny klient nie zablokuje usługi.
 * Usługa działa jako root bez żadnych uprawnień ponad właściciela plików (`CapabilityBoundingSet=`),
   a zapisać może tylko plik rund i swój stan w `/var/lib/merge-guard-rundy/`.
 * Kod usługi root pobiera z `origin/main` na GitHubie (HTTPS), nigdy z kopii repo użytkownika
