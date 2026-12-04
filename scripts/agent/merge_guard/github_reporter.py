@@ -278,10 +278,10 @@ def owner_line(row, conflicted=False):
     return "eskalacja (%s): %s" % (", ".join(row.get("stages") or []) or "-", row.get("reason") or "")
 
 
-def checklist_body(row, plan, out):
+def checklist_body(row, plan, out, conflicted=False):
     """The comment: the same text for the same facts, so an unchanged state is never written."""
     table = "\n".join("| %s | %s |" % kv for kv in stage_rows(row))
-    owner = owner_line(row)
+    owner = owner_line(row, conflicted)
     live = row.get("mode") == "LIVE"
     return "\n".join(
         [CHECKLIST_MARKER] + ([K5_MARKER] if merges_itself(row) else []) + [
