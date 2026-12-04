@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Claude usage summary for the Homepage tile AI -> Claude: limity (HOM-94). Runs in CT 103.
 
-Writes one flat JSON (strings only, for Homepage customapi) with:
+Writes one flat JSON (strings for Homepage customapi, plus the number `ts`) with:
   - 5-hour and weekly limit (% used, reset time) and extra usage credits, from the same
     endpoint `/usage` in Claude Code uses, with the login token of the `claude` account;
   - tokens today / last 7 days of Claude Code sessions in CT 103 (local transcripts);
@@ -17,6 +17,12 @@ The token is read from ~/.claude/.credentials.json and only sent to api.anthropi
 never printed, logged or written. The script never refreshes the token (that would rotate it
 under Claude Code); an expired token just gives "brak danych" until Claude Code refreshes it.
 The endpoint is not a documented API: any change in it also gives "brak danych".
+
+HOM-1000: this timer is the one reader of the endpoint for its account (the merge-guard panel takes
+this file). `ts` (epoch s, the only number) is the time of the ask the limit lines come from: a
+failed ask keeps the last good lines up to KEEP_S (15 min) with their `ts`, else "brak danych" with
+the old `ts` (0 = no reading known). Readers take the reading time from `ts`, not the mtime, and
+the Gatus probe /wiek/usage.json alarms on its age.
 """
 import datetime as dt
 import fnmatch
@@ -46,6 +52,8 @@ OUT = os.environ.get("CU_OUT", "/var/lib/claude-usage/usage.json")
 MANAGED = os.environ.get("CU_MANAGED", "/etc/claude-code/managed-settings.json")
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 NO_DATA = "brak danych"
+LIMIT_KEYS = ("limit_5h", "limit_tydzien", "kredyty")
+KEEP_S = 15 * 60  # a failed ask keeps the last good reading this long (merge-guard's USAGE_MAX_AGE)
 DAYS = ["pon", "wt", "śr", "czw", "pt", "sob", "nie"]
 
 
@@ -285,8 +293,21 @@ def service_usage(now, lines):
     return day, wk
 
 
+def previous_reading(path=None):
+    """(ts, the limit lines) of the last written usage.json; (0, {}) when it has no reading."""
+    try:
+        with open(path or OUT, encoding="utf-8") as f:
+            data = json.load(f)
+        ts = data["ts"]
+        if isinstance(ts, bool) or not isinstance(ts, (int, float)) or ts <= 0:
+            return 0, {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0, {}
+    return int(ts), {k: data[k] for k in LIMIT_KEYS if isinstance(data.get(k), str)}
+
+
 def summary(now):
-    out = dict.fromkeys(("limit_5h", "limit_tydzien", "kredyty"), NO_DATA)
+    out = dict.fromkeys(LIMIT_KEYS, NO_DATA)
     u = None
     try:
         u = fetch_usage()
@@ -303,6 +324,12 @@ def summary(now):
                 out[key] = make()
             except Exception as e:  # noqa: BLE001 - shape change in this field
                 print("usage %s: %s" % (key, type(e).__name__), file=sys.stderr)
+    if out["limit_5h"] != NO_DATA:
+        out["ts"] = int(now.timestamp())
+    else:  # HOM-1000: keep the last good reading for KEEP_S, always with its own time
+        out["ts"], kept = previous_reading()
+        if kept and 0 <= now.timestamp() - out["ts"] <= KEEP_S:
+            out.update(kept)
     try:
         d, w = session_tokens(now)
         out["tokeny_ct103"] = "dziś %s · 7 dni %s" % (tokens(d), tokens(w))

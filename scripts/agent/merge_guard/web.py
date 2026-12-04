@@ -17,9 +17,10 @@ process environment, else claude-usage's default (~/.claude). The plan is read f
 on every request; the usage is asked at most once per MERGE_GUARD_UI_USAGE_TTL seconds for one
 login, and at once after the login file changes (a switch or a new login).
 HOM-890: a failed ask keeps the last good reading for up to 15 min (`stale`, `read_at`, `error`);
-after a 429 the next ask waits Retry-After, else twice the last gap (TTL..15 min). With no good
-reading of the default account, the claude-usage timer's usage.json (MERGE_GUARD_USAGE, at most
-15 min old) is shown instead (`source`: endpoint | usage.json).
+after a 429 the next ask waits Retry-After (above 0), else twice the last gap (TTL..15 min).
+HOM-1000: the default account (the one the claude-usage timer reads) is never asked here: its
+reading is the timer's usage.json (MERGE_GUARD_USAGE, at most 15 min old by its `ts`, stale past
+6 min); only another CLAUDE_CONFIG_DIR is asked (`source`: endpoint | usage.json).
 
 Environment: MERGE_GUARD_UI_PORT (8090), MERGE_GUARD_UI_HOST (0.0.0.0), MERGE_GUARD_UI_USAGE_TTL
 (s, 60, at least 10), MERGE_GUARD_UI_ENV_FILE (/etc/default/merge-guard), CLAUDE_CONFIG_DIR,
@@ -65,6 +66,7 @@ DEFAULT_PORT = 8090
 USAGE_TTL, MIN_USAGE_TTL = 60, 10
 MAX_WAIT = 15 * 60               # s, the longest gap between usage asks after a 429 (HOM-890)
 USAGE_FILE = "/var/lib/claude-usage/usage.json"  # the claude-usage timer's reading (MERGE_GUARD_USAGE)
+TIMER_FRESH = 6 * 60             # s: an older timer reading is shown as stale (the timer runs every 5 min)
 DEFAULT_INTERVAL = 300           # s, of the dispatcher, for a snapshot that does not name it
 MAX_INTERVAL = 86400             # s: a longer interval in a snapshot is not believed
 DECISIONS = 50
@@ -97,7 +99,8 @@ env_file_value = account_files.env_file_value
 # ---------- the active Claude account ----------
 
 def retry_after(headers, now):
-    """Seconds of a Retry-After header (a number or an HTTP date), None when absent or unreadable."""
+    """Seconds of a Retry-After header (a number or an HTTP date), None when absent, unreadable or
+    not above 0 (HOM-1000: the usage endpoint answers its 429 with `Retry-After: 0`)."""
     try:
         value = (headers.get("Retry-After") or "").strip() if headers is not None else ""
     except Exception:  # noqa: BLE001 - odd header object
@@ -105,9 +108,9 @@ def retry_after(headers, now):
     if not value:
         return None
     if value.isdigit():
-        return int(value)
+        return int(value) or None
     try:
-        return max(0, int(email.utils.parsedate_to_datetime(value).timestamp() - now))
+        return max(0, int(email.utils.parsedate_to_datetime(value).timestamp() - now)) or None
     except (TypeError, ValueError, OverflowError):
         return None
 
@@ -194,11 +197,12 @@ class Account:
         The timer reads the default account only: the caller checks that it is the active one."""
         path = self.usage_file or USAGE_FILE
         try:
-            at = os.path.getmtime(path)
+            with open(path, encoding="utf-8") as f:
+                at = os.fstat(f.fileno()).st_mtime
+                data = json.load(f)
+            at = sources.usage_read_at(data, at)  # HOM-1000: the reading's own time
             if not 0 <= now - at <= sources.USAGE_MAX_AGE:
                 return None
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
             if self._parser is None:
                 self._parser = sources._load(
                     "merge_guard_ui_limit", os.path.join(sources.ROOT, sources.USAGE_PARSER)
@@ -227,16 +231,20 @@ class Account:
             else:
                 state_file = os.path.join(self.home, ".claude.json")
             out["plan"] = self.plan(module.CREDENTIALS, state_file)
-            asked, windows, out["error"], out["stale"] = self._usage(module, now)
+            if os.path.realpath(module.CREDENTIALS) == timer_login:
+                # HOM-1000: one reading per account. The timer asks for its account; a second
+                # asker here every 60 s made the timer's ask get 429 (2026-12-01..04)
+                asked, windows = self._timer_reading(now) or (None, {})
+                if windows:
+                    out["source"], out["stale"] = "usage.json", now - asked > TIMER_FRESH
+                else:
+                    out["error"] = "usage.json: no fresh limit reading"
+            else:
+                asked, windows, out["error"], out["stale"] = self._usage(module, now)
+                out["source"] = "endpoint" if windows else None
         except Exception as e:  # noqa: BLE001 - claude-usage missing or changed
             out["error"] = "claude-usage: %s" % type(e).__name__
             return out
-        if windows:
-            out["source"] = "endpoint"
-        elif os.path.realpath(module.CREDENTIALS) == timer_login:
-            reading = self._timer_reading(now)
-            if reading:
-                (asked, windows), out["source"], out["stale"] = reading, "usage.json", True
         if not windows:
             return out
         out["read_at"] = shadow.iso(asked)
