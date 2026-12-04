@@ -1,0 +1,42 @@
+---
+type: Module
+description: Module wymiana - second FileBrowser Quantum in CT 101 for file exchange with friends, context media of personal-data; configured as the public instance behind Tailscale Funnel, sees only its own folder, files cleaned after 30 days, deployed automatically except data/config.yaml.
+parent: personal-data
+code_refs: [deploy/wymiana/**]
+docs: [deploy/wymiana/README.md, docs/udostepnianie-plikow.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T22:35:00Z}
+stale_after: "2027-03-04"
+---
+# Module: wymiana
+
+Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): exchange of files with friends through a browser link. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [exchange-apply-config](@/skills/exchange-apply-config/SKILL.md), [exchange-node-login](@/skills/exchange-node-login/SKILL.md). Sources in brackets.
+
+## Facts
+- Stack `wymiana` in `/opt/wymiana`, three containers: `filebrowser` (`gtstef/filebrowser` on a `X.Y.Z-stable` tag, 256m), `sprzatanie` (`alpine`, no network, 64m) and the sidecar `tailscale` (node `wymiana`, userspace, 128m); images pinned by digest. `filebrowser` and `sprzatanie` run as `1000:1000` with `cap_drop: ALL` and `no-new-privileges`. [`deploy/wymiana/docker-compose.yml`]
+- Public exposure: `ts-config/serve.json` serves `:443` to `filebrowser:80` with `AllowFunnel` on, and share links use `https://wymiana.tail5ef6d5.ts.net`; Funnel also needs the owner's tailnet policy for this node. Owner consent 2026-11-14 covers this instance only. Whether the node is logged in right now is not a repo fact. [`deploy/wymiana/ts-config/serve.json`; `deploy/wymiana/data/config.yaml` `externalUrl`; compose comments; README]
+- Inside CT 101 the app listens on `127.0.0.1:8140` for tests; no LAN port. [compose `ports`]
+- Sees only `/mnt/crucial/wymiana` (`/srv`, source `wymiana`), besides its own `./data` and cache `/mnt/crucial/cache/wymiana`. [compose `volumes`; config `server.sources`]
+- Login: password only (min 16, no signup, passkey off), session 4 h. [`deploy/wymiana/data/config.yaml` `auth`]
+- Sharing is the owner's action in the UI: a link with expiry and password, optionally a download limit or „allow create” so a friend can upload; the password goes by another channel. [README „Jak wysłać plik znajomemu”]
+- `sprzatanie` once a day deletes files with `ctime` older than 30 days, then empty folders unchanged that long. [compose `command`]
+- Secrets, names only: `/opt/wymiana/.env` (`TS_AUTHKEY`, used only while the node is logged out) and `/opt/wymiana/admin-password` (vault entry `Wymiana plików — admin`). Standard: [secrets](okf:platform/standards/secrets). [compose; `.env.example`; `docs/sekrety.md`]
+- Data: `/opt/wymiana/data` (`config.yaml` from the repo, `database.sqlite`) and `/opt/wymiana/ts-state` (node identity). [compose; README „Kopia i aktualizacje”]
+- Backup: `/opt/wymiana` in vzdump of CT 101; `/mnt/crucial/wymiana` and the cache have no nightly copy, on purpose for the temporary exchange files. Standard: [backup](okf:platform/standards/backup). [[generated.md](@/generated.md); README „Kopia i aktualizacje”; `.ai/okf/backup.md`]
+- Monitoring: Homepage tile „Wymiana plików (FileBrowser)” in group „Pliki”, its status from the metrics exporter for `filebrowser` and `tailscale`; smoke `wymiana` checks container state only, and there is no browser test. [`deploy/homepage/config/services.yaml`; `deploy/smoke/smoke.py`; `deploy/smoke/e2e.py` `BEZ_E2E`]
+- Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. [`renovate.json`; `deploy/smoke/renowacja.py` `AUTO`; `docs/aktualizacje.md`]
+
+## Glossary
+- Funnel: the Tailscale feature that publishes a tailnet HTTPS name to the internet.
+- Share: a FileBrowser link to one file or folder.
+
+## Do
+- Change the stack in `deploy/wymiana/`, then follow [DEPLOY.md](@/deploy/DEPLOY.md).
+
+## Don't
+- Never mount anything but the exchange folder, the app data and its cache; never turn on sign-up.
+- Never publish a LAN port (invariant `no-lan-port`).
+- Never change what Funnel exposes (`ts-config/serve.json`) without an owner-merged PR.
+
+## Check
+- `python3 scripts/smoke/smoke.py wymiana` (containers).
+- From outside the tailnet: `curl -s -o /dev/null -w '%{http_code}' https://wymiana.tail5ef6d5.ts.net/health` gives `200`. [README „Tailscale i Funnel”]

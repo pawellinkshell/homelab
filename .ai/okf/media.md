@@ -4,7 +4,7 @@ description: Media stack in CT 101 on `/mnt/crucial/media`.
 domain: personal-data
 code_refs: [deploy/jellyfin/**, deploy/navidrome/**, deploy/beets/**, deploy/filebrowser/**, deploy/wymiana/**, deploy/ezviz-proxy/**]
 docs: [deploy/jellyfin/README.md, deploy/navidrome/README.md, deploy/beets/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:20:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T22:35:00Z}
 stale_after: "2027-02-11"
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)
@@ -40,6 +40,7 @@ Domain (tier 1, HOM-867): [personal-data](okf:domains/personal-data).
 - Moved (HOM-867 T6.11): Navidrome's contract, events, agent and deploy are in module [navidrome](okf:modules/navidrome).
 - Moved (HOM-867 T6.12): beets' contract, events, agent and deploy are in module [beets](okf:modules/beets).
 - Moved (HOM-867 T6.14): FileBrowser's contract, events, agent and deploy are in module [filebrowser](okf:modules/filebrowser).
+- Moved (HOM-867 T6.15): the file exchange's contract, events, agent and deploy are in module [wymiana](okf:modules/wymiana).
 
 ## Check
 - `docker logs --tail 50 beets`; `docker exec beets beet stats`.
