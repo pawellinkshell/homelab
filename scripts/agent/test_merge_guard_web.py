@@ -56,6 +56,15 @@ class Base(unittest.TestCase):
         patcher = mock.patch.object(web, "USAGE_FILE", self.usage_file)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # HOM-891: the stage-2 results, the matrix and the nightly replay of CT 103 never leak in
+        self.etap2_dir = os.path.join(self.dir, "etap2")
+        self.matrix_file = os.path.join(self.dir, "matrix.json")
+        self.replay_file = os.path.join(self.dir, "claude-usage", "macierz-replay.json")
+        for name, value in (("ETAP2_DIR", self.etap2_dir), ("MATRIX", self.matrix_file),
+                            ("MACIERZ_PODSUMOWANIE", self.replay_file)):
+            patcher = mock.patch.object(web, name, value, create=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.now = NOW
         self.answer = usage()   # what the usage endpoint says; an Exception is raised
         self.asked = []         # the Authorization header of every usage request
@@ -173,7 +182,7 @@ class Server(Base):
             self.assertEqual(code, 200)
             self.assertNotIn(b"sk-ant", body)
 
-    def test_only_two_paths_and_only_reads(self):
+    def test_only_known_paths_and_only_reads(self):
         for path in ("/x", "/panel.html", "/../web.py", "/api/status/..", "//etc/passwd"):
             self.assertEqual(self.get(path)[0], 404, path)
         for method in ("POST", "PUT", "DELETE", "PATCH"):
@@ -956,6 +965,344 @@ class Upcoming(Base):
             self.assertTrue(want in page, want)
 
 
+OTHER = "b" * 40
+MATRIX = {"oracles": {"st": {"kind": "static", "stage": "checks"},
+                      "be": {"kind": "behavioral", "stage": "checks"},
+                      "gh": {"kind": "behavioral", "stage": "ci"},
+                      "ad": {"kind": "behavioral", "stage": "advisory"}},
+          "types": [{"id": "any", "name": "every change", "static": ["st"],
+                     "behavioral": {"none": "repo-wide"}, "review": ["r1"]},
+                    {"id": "merge-guard", "name": "merge-guard", "static": ["st"],
+                     "behavioral": ["be", "gh", "ad"], "review": ["r1", "r2"]},
+                    {"id": "docs", "name": "documentation", "static": [], "behavioral": ["be"]}]}
+SITO = {"pliki": ["scripts/agent/merge_guard/web.py", "x.md"], "plikow": 2, "usuniete": ["x.md"],
+        "typy": ["any", "merge-guard"],
+        "wybrane": [{"ok": True, "rodzaj": "static", "id": "st", "nazwa": "okf", "powod": "typ any",
+                     "cache": True, "inne": "drop me"}],
+        "pozniej": [{"etap": "ci", "id": "gh"}], "nieznane_pole": "drop me"}
+
+
+class Views(Base):
+    """HOM-891: the per-PR view (`/api/pr?n=`), its stage times, the sieve and the matrix view.
+    Every source is a file merge-guard or etap2 already writes; no GitHub, model or usage call."""
+
+    TS = NOW - 100
+
+    def setUp(self):
+        super().setUp()
+        self.write("merge-guard.env", "")  # no fuse, as in CT 103
+
+    def test_the_host_environment_file_never_leaks_in(self):
+        os.remove(self.env_file)
+        super().test_the_host_environment_file_never_leaks_in()
+
+    def row(self, pr=7, sha=HEAD, action="WAIT", stages=("recenzja_claude",), keys=(), **statuses):
+        base = {"wejscie": "PASS", "ci": "PASS", "run_checks": "PASS", "recenzja_claude": "w_toku",
+                "recenzja_codex": "nie_dotyczy", "ewaluacja": "nie_dotyczy"}
+        return {"pr": pr, "title": "t%d" % pr, "sha": sha, "klasa": "B", "statuses": {**base, **statuses},
+                "unknown": {}, "rounds": 0, "max_rounds": 2, "action": action, "gates": [],
+                "override": [], "draft": False, "exhausted": False, "stages": list(stages),
+                "reason": "r", "keys": list(keys), "until": None, "mode": "LIVE"}
+
+    def snapshot(self, *rows):
+        self.write("state/state.json", {"ts": shadow.iso(self.TS), "interval": 300, "prs": list(rows)})
+
+    def executor(self, keys=None, results=(), wdrozenia=None):
+        self.write("state/executor.json", {"keys": keys or {}, "results": list(results),
+                                           "wdrozenia": wdrozenia or {}})
+
+    def key(self, stage, ts, outcome="started", detail="", action="start", pr=7, sha=HEAD):
+        return {"mg:%d:%s:%s:%s" % (pr, sha, stage, action): {
+            "pr": pr, "sha": sha, "stage": stage, "action": action.upper(), "ts": ts,
+            "outcome": outcome, "detail": detail}}
+
+    def etap2(self, sha, result=None, ext="json", at=None):
+        path = self.write("etap2/%s.%s" % (sha, ext), result if result is not None else "")
+        if at:
+            os.utime(path, (at, at))
+        return path
+
+    def view(self, pr=7, **kw):
+        return self.panel(**kw).pr(pr)
+
+    def panel(self, account=None, env=None, alive=lambda pid: False):
+        return web.Panel(self.log, account or self.account(), env or {}, clock=lambda: self.now,
+                         env_file=self.env_file, alive=alive)
+
+    # ---------- A2: the eval ----------
+    def test_a2_eval_state_with_the_run_id_only(self):
+        for status, want in (("brak", "brak"), ("PASS", "przeszla"), ("FAIL", "odmowa"),
+                             ("za_main", "za_main"), ("nie_dotyczy", "nie_dotyczy"),
+                             ("nieznane_1", "nieznane"), ("LIMIT", "LIMIT")):
+            self.snapshot(self.row(ewaluacja=status))
+            self.assertEqual(self.view()["ewaluacja"]["stan"], want, status)
+        self.snapshot(self.row(ewaluacja="w_toku"))
+        self.executor(self.key("ewaluacja", self.TS, detail="ewaluacja: started run 0123abcd4567 "
+                               + TOKEN))
+        view = self.view()
+        self.assertEqual(view["ewaluacja"], {"stan": "trwa", "przebieg": "0123abcd4567"})
+        self.assertNotIn("sk-ant", json.dumps(view))
+
+    def test_unknown_pr_and_no_snapshot(self):
+        self.assertIsNone(self.view())
+        self.snapshot(self.row(pr=8))
+        self.assertIsNone(self.view(7))
+        self.assertEqual(self.view(8)["pr"], 8)
+
+    # ---------- A3, A7: stage 2 and its sieve ----------
+    def result(self, sito=SITO, **more):
+        return {"sha": HEAD, "pr": 7, "klasa": "B", "czas": "2027-01-15T08:00:00Z", "ok": True,
+                "findings": ["x"], "przebieg": "123-abc", "main": OTHER,
+                "run_checks": {"ok": True, "exit": 0, "failed": None, "koniec": "2027-01-15T08:01:08Z",
+                               "tail": "SECRET-TAIL " + TOKEN, **({"sito": sito} if sito else {})},
+                "k1_k3": {"wymagany": True, "ok": True, "exit": 0, "findings": []},
+                "model_prompt": {"paths": ["CLAUDE.md"], "zawiera_main": True, "ok": True},
+                "plan_wdrozenia": {"wymagany": False, "ok": True, "cele": [], "braki": []}, **more}
+
+    def test_a3_a7_stage2_result_with_the_sieve(self):
+        self.snapshot(self.row())
+        self.etap2(HEAD, self.result(), at=self.TS - 50)
+        view = self.view()
+        e = view["etap2"]
+        self.assertEqual((e["stan"], e["ok"], e["exit"], e["czas"], e["koniec"]),
+                         ("wynik", True, 0, "2027-01-15T08:00:00Z", "2027-01-15T08:01:08Z"))
+        self.assertEqual(e["k1_k3"], {"wymagany": True, "ok": True, "findings": []})
+        self.assertEqual(e["model_prompt"], {"paths": ["CLAUDE.md"]})
+        self.assertEqual(e["sito"]["typy"], ["any", "merge-guard"])
+        self.assertEqual(e["sito"]["wybrane"], [{"ok": True, "rodzaj": "static", "id": "st",
+                                                 "nazwa": "okf", "powod": "typ any", "cache": True}])
+        self.assertEqual(e["sito"]["pozniej"], [{"etap": "ci", "id": "gh"}])
+        self.assertEqual((e["sito"]["plikow"], e["sito"]["usuniete"]), (2, ["x.md"]))
+        self.assertNotIn("nieznane_pole", e["sito"])
+        text = json.dumps(view)
+        for banned in ("SECRET-TAIL", "sk-ant", "tail", "123-abc"):
+            self.assertNotIn(banned, text)
+
+    def test_a7_capped_lists(self):
+        sito = dict(SITO, pliki=["f%d" % i for i in range(500)], plikow=500,
+                    typy=["t" * 500] * 300)
+        self.snapshot(self.row())
+        self.etap2(HEAD, self.result(sito=sito, plan_wdrozenia={
+            "wymagany": True, "ok": False, "braki": ["b" * 900] * 50}))
+        e = self.view()["etap2"]
+        self.assertEqual((len(e["sito"]["pliki"]), e["sito"]["plikow"]), (100, 500))
+        self.assertLessEqual(len(e["sito"]["typy"]), 100)
+        self.assertLessEqual(max(len(t) for t in e["sito"]["typy"]), 120)
+        self.assertLessEqual(len(e["plan_wdrozenia"]["braki"]), 10)
+        self.assertLessEqual(max(len(b) for b in e["plan_wdrozenia"]["braki"]), 200)
+
+    def test_a7_a_result_before_hom894_has_no_sieve(self):
+        self.snapshot(self.row())
+        self.etap2(HEAD, self.result(sito=None))
+        e = self.view()["etap2"]
+        self.assertEqual((e["stan"], e["sito"], e["koniec"]), ("wynik", None, "2027-01-15T08:01:08Z"))
+        old = self.result(sito=None)
+        del old["run_checks"]["koniec"]
+        self.etap2(HEAD, old)
+        self.assertIsNone(self.view()["etap2"]["koniec"])
+        with open(web.PAGE, encoding="utf-8") as f:
+            self.assertIn("brak sita", f.read())
+
+    def test_a3_running_failed_missing_and_broken(self):
+        self.snapshot(self.row())
+        self.assertEqual(self.view()["etap2"]["stan"], "brak")
+        self.etap2(HEAD, "4242", ext="lock", at=self.TS - 30)
+        self.assertEqual(self.view(alive=lambda pid: pid == 4242)["etap2"],
+                         {"stan": "trwa", "od": shadow.iso(self.TS - 30)})
+        self.assertEqual(self.view()["etap2"]["stan"], "brak")  # a dead pid: not running
+        self.etap2(HEAD, TOKEN, ext="err")
+        view = self.view()
+        self.assertEqual(view["etap2"]["stan"], "blad")
+        self.assertNotIn("sk-ant", json.dumps(view))
+        for broken in ("{", "[]", json.dumps(dict(self.result(), sha=OTHER)),
+                       json.dumps(dict(self.result(), run_checks="x", k1_k3=[1]))):
+            self.etap2(HEAD, broken)
+            self.assertIn(self.view()["etap2"]["stan"], ("blad", "wynik"), broken[:30])
+
+    def test_a3_a_row_with_a_bad_sha_reads_no_file(self):
+        self.snapshot(dict(self.row(), sha="../../" + HEAD))
+        self.write("x/../../%s.json" % HEAD, self.result())
+        self.assertEqual(self.view()["etap2"]["stan"], "brak")
+
+    # ---------- A4: the times of the current head ----------
+    def test_a4_stage_times_of_the_current_head(self):
+        self.snapshot(self.row(recenzja_codex="FAIL"))
+        keys = {**self.key("run_checks", self.TS - 400),
+                **self.key("recenzja_claude", self.TS - 200, detail="przebieg 3f2a9c1d"),
+                **self.key("recenzja_codex", self.TS - 200, outcome="result")}
+        self.executor(keys, [{"pr": 7, "sha": HEAD, "stage": "recenzja_codex", "state": "FAIL",
+                              "at": self.TS - 80, "detail": TOKEN}])
+        self.etap2(HEAD, self.result(), at=self.TS - 300)
+        self.logged(self.record(pr=7, stage="ci", status="w_toku", ts=shadow.iso(self.TS - 900)),
+                    self.record(pr=7, stage="ci", status="PASS", ts=shadow.iso(self.TS - 600)))
+        view = self.view()
+        times = {e["etap"]: e for e in view["etapy"]}
+        self.assertEqual([e["etap"] for e in view["etapy"]],
+                         ["wejscie", "ci", "run_checks", "recenzja_claude", "recenzja_codex",
+                          "ewaluacja", "scalenie"])
+        rc = times["run_checks"]
+        self.assertEqual((rc["start"], rc["koniec"], rc["trwa_s"], rc["przyblizony"]),
+                         (shadow.iso(self.TS - 400), shadow.iso(self.TS - 300), 100, False))
+        claude = times["recenzja_claude"]
+        self.assertEqual((claude["koniec"], claude["trwa_s"], claude["w_toku"], claude["przebieg"]),
+                         (None, 300, True, "3f2a9c1d"))
+        codex = times["recenzja_codex"]
+        self.assertEqual((codex["status"], codex["trwa_s"], codex["przyblizony"]), ("FAIL", 120, False))
+        ci = times["ci"]  # no key: both ends from the log, approximate
+        self.assertEqual((ci["start"], ci["trwa_s"], ci["przyblizony"]),
+                         (shadow.iso(self.TS - 900), 300, True))
+        ev = times["ewaluacja"]
+        self.assertEqual((ev["status"], ev["start"], ev["trwa_s"]), ("nie_dotyczy", None, None))
+        self.assertNotIn("sk-ant", json.dumps(view))
+
+    def test_a4_the_log_of_this_head_only(self):
+        self.snapshot(self.row())
+        self.logged(self.record(pr=7, ts="2027-01-15T08:00:00Z"),
+                    dict(self.record(pr=7, ts="2027-01-15T08:01:00Z"), sha=OTHER),
+                    self.record(pr=8, ts="2027-01-15T08:02:00Z"),
+                    self.record(pr=7, stage="run_checks", ts="2027-01-15T08:03:00Z"))
+        self.assertEqual([r["ts"] for r in self.view()["log"]],
+                         ["2027-01-15T08:03:00Z", "2027-01-15T08:00:00Z"])
+
+    def test_a4_merged_prs_history_from_the_log(self):
+        self.snapshot()
+        self.executor(wdrozenia={
+            "7": {"pr": 7, "sha": HEAD, "klasa": "B", "merged_at": self.TS, "status": "wdrozone"},
+            "8": {"pr": 8, "sha": OTHER, "klasa": "A", "merged_at": self.TS - 10, "status": "brak"}})
+        self.logged(self.record(pr=7, stage="ci", status="w_toku", ts=shadow.iso(self.TS - 1000)),
+                    self.record(pr=7, stage="ci", status="PASS", ts=shadow.iso(self.TS - 700)),
+                    self.record(pr=7, stage="run_checks", status="w_toku", ts=shadow.iso(self.TS - 700)),
+                    self.record(pr=7, stage="run_checks", status="PASS", ts=shadow.iso(self.TS - 400)))
+        history = {h["pr"]: h for h in self.panel().status()["historia"]}
+        seven = history[7]
+        self.assertEqual((seven["w_dzienniku"], seven["calosc_s"], seven["przyblizony"]),
+                         (True, 1000, True))
+        self.assertEqual((seven["etapy"]["ci"], seven["etapy"]["run_checks"]), (300, 300))
+        self.assertIsNone(seven["etapy"]["recenzja_claude"])
+        eight = history[8]  # older than the log tail: said so, never zeros
+        self.assertEqual((eight["w_dzienniku"], eight["calosc_s"], eight["etapy"]), (False, None, None))
+
+    # ---------- the first line: what now, does the owner act ----------
+    def test_the_owner_line(self):
+        self.snapshot(self.row(action="ESCALATE", stages=("recenzja_claude",)))
+        view = self.view()
+        self.assertEqual((view["teraz"]["kind"], view["wlasciciel"]), ("eskalacja", True))
+        self.snapshot(self.row())
+        view = self.view()
+        self.assertEqual((view["teraz"]["kind"], view["wlasciciel"]), ("w_toku", False))
+
+    def test_a5_views_ask_no_usage_and_start_nothing(self):
+        self.snapshot(self.row())
+        self.etap2(HEAD, self.result())
+        self.write("matrix.json", MATRIX)
+
+        def forbidden(*a, **kw):
+            raise AssertionError("a started process: %r" % (a,))
+        panel = self.panel()
+        with mock.patch("subprocess.Popen", forbidden):
+            for _ in range(3):
+                panel.pr(7)
+                panel.macierz()
+        self.assertEqual(self.asked, [])
+
+    # ---------- owed from v1: SYNC and the retry text ----------
+    def test_sync_is_announced(self):
+        self.snapshot(self.row(action="SYNC", stages=("run_checks",)))
+        self.executor()
+        (item,) = [u for u in self.panel().status()["upcoming"] if u["pr"] == 7]
+        self.assertEqual((item["kind"], item["at"]), ("sync", shadow.iso(self.TS + 300)))
+        sync = "mg:7:%s%s" % (HEAD, engine.SYNC)
+        self.executor({sync: {"pr": 7, "sha": HEAD, "outcome": "synced", "ts": self.TS}})
+        (item,) = [u for u in self.panel().status()["upcoming"] if u["pr"] == 7]
+        self.assertEqual((item["kind"], item["at"]), ("sync", None))
+        self.executor({sync: {"pr": 7, "sha": HEAD, "outcome": "failed", "ts": self.TS},
+                       sync + engine.SYNC_FAILED: {"pr": 7, "sha": HEAD, "outcome": "failed",
+                                                   "ts": self.TS}})
+        (item,) = [u for u in self.panel().status()["upcoming"] if u["pr"] == 7]
+        self.assertEqual(item["kind"], "eskalacja")
+
+    def test_retry_budget_for_the_page(self):
+        self.assertEqual(self.panel().status()["retries"], engine.MAX_UNKNOWN_RETRIES)
+        with open(web.PAGE, encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("ponowienie ", page)
+        self.assertNotIn('"nieznane: "', page)
+
+    # ---------- A8: the matrix view ----------
+    def test_a8_types_with_the_open_prs_that_hit_them(self):
+        self.write("matrix.json", MATRIX)
+        self.snapshot(self.row(pr=7), self.row(pr=8, sha=OTHER), self.row(pr=9, sha="c" * 40))
+        self.etap2(HEAD, self.result())
+        self.etap2(OTHER, dict(self.result(sito=None), sha=OTHER))
+        m = self.panel().macierz()
+        types = {t["id"]: t for t in m["typy"]}
+        self.assertEqual([t["id"] for t in m["typy"]], ["any", "merge-guard", "docs"])
+        self.assertEqual(types["merge-guard"]["wyrocznie"], {"checks": 2, "ci": 1, "advisory": 1})
+        self.assertEqual(types["any"]["wyrocznie"], {"checks": 1})
+        self.assertEqual((types["merge-guard"]["recenzja"], types["merge-guard"]["prs"]), (2, [7]))
+        self.assertEqual((types["any"]["prs"], types["docs"]["prs"]), ([7], []))
+        self.assertEqual(m["bez_sita"], [8, 9])
+
+    def test_a8_nightly_replay_summary(self):
+        self.assertIsNone(self.panel().macierz()["powtorka"])
+        self.write("claude-usage/macierz-replay.json", {
+            "ts": 1800000000, "aktualizacja": "04.12 05:05", "zakres": "a .. b", "wersja": "x" * 900,
+            "starty": "3 z 3 zgodne", "decyzje": "5 z 6 zgodne", "roznice": "1: HOM-1",
+            "punkty": 40, "bez_stanu": 2, "czas": "6,1 s", "sekret": TOKEN})
+        r = self.panel().macierz()["powtorka"]
+        self.assertEqual((r["starty"], r["punkty"], r["bez_stanu"], r["roznice"]),
+                         ("3 z 3 zgodne", 40, 2, "1: HOM-1"))
+        self.assertNotIn("sekret", r)
+        self.assertLessEqual(len(r["wersja"]), 200)
+
+    def test_a8_broken_files_are_not_a_500(self):
+        for matrix in ("{", "[]", {"types": "x"}, {"types": [1, {"id": 5}], "oracles": []}):
+            self.write("matrix.json", matrix)
+            self.write("claude-usage/macierz-replay.json", "[1]")
+            m = self.panel().macierz()
+            self.assertEqual((m["typy"], m["powtorka"]), ([], None))
+
+
+class ViewsServer(Server):
+    """HOM-891: the two new GET paths, their bad requests, and that they write nothing."""
+
+    def test_new_paths_and_bad_numbers(self):
+        for path in ("/api/pr?n=x", "/api/pr?n=", "/api/pr", "/api/pr?n=1&n=2", "/api/pr?n=1234567",
+                     "/api/pr?n=-1", "/api/pr?n=%2e%2e"):
+            self.assertEqual(self.get(path)[0], 400, path)
+        self.assertEqual(self.get("/api/pr?n=5")[0], 404)
+        for path in ("/api/pr/", "/api/pr/..", "/api/macierz/x"):
+            self.assertEqual(self.get(path)[0], 404, path)
+        for method in ("POST", "PUT", "DELETE"):
+            self.assertEqual(self.get("/api/pr?n=5", method)[0], 501, method)
+        code, headers, body = self.get("/api/macierz")
+        self.assertEqual((code, headers["Content-Type"]), (200, "application/json"))
+        self.assertIn("typy", json.loads(body))
+
+    def test_views_write_and_start_nothing(self):
+        self.write("state/state.json", {"ts": shadow.iso(NOW), "interval": 300, "prs": [
+            {"pr": 7, "sha": HEAD, "mode": "LIVE", "action": "WAIT", "statuses": {}}]})
+        self.write("etap2/%s.json" % HEAD, {"sha": HEAD, "ok": True})
+
+        def tree():
+            return {os.path.join(b, n): os.path.getmtime(os.path.join(b, n))
+                    for b, _, names in os.walk(self.dir) for n in names}
+
+        def forbidden(*a, **kw):
+            raise AssertionError("a started process: %r" % (a,))
+        before = tree()
+        with mock.patch("subprocess.Popen", forbidden), mock.patch("os.system", forbidden):
+            self.assertEqual(self.get("/api/pr?n=7")[0], 200)
+            self.assertEqual(self.get("/api/macierz")[0], 200)
+        self.assertEqual(tree(), before)
+
+    def test_page_has_the_views(self):
+        page = self.get("/")[2].decode()
+        for want in ("#pr=", "/api/pr?n=", "/api/macierz", "Przebieg PR-a", "Sito", "Macierz",
+                     "brak sita", "historia"):
+            self.assertIn(want, page)
+
+
 class Start(unittest.TestCase):
     def setUp(self):
         """HOM-823: main() reads the environment file named by MERGE_GUARD_UI_ENV_FILE: always a
@@ -987,6 +1334,20 @@ class Start(unittest.TestCase):
             panel = make.call_args[0][0]
             # the startup path uses the fixture for the account and the live classes
             self.assertEqual((panel.env_file, panel.account.env_file), (self.env_file, self.env_file))
+
+    def test_stage2_and_replay_paths_as_the_dispatcher(self):
+        """HOM-891: the panel reads the etap2 dir the dispatcher reads (same env file, same HOME)."""
+        for env, want in ((self.env(HOME="/h"), "/h/.local/state/homelab/etap2"),
+                          (self.env(HOME="/h", ETAP2_DIR="/e"), "/e"),
+                          (self.env(HOME="/h", ETAP2_DIR="/e", MERGE_GUARD_ETAP2_DIR="/m"), "/m")):
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    mock.patch.object(web, "make_server") as make, mock.patch("threading.Thread"):
+                self.assertEqual(web.main([], env), 0)
+            self.assertEqual(os.path.normpath(make.call_args[0][0].etap2_dir), os.path.normpath(want))
+        with contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(web, "make_server") as make, mock.patch("threading.Thread"):
+            web.main([], self.env(HOME="/h", MACIERZ_PODSUMOWANIE="/r.json"))
+        self.assertEqual(make.call_args[0][0].replay, "/r.json")
 
     def test_restart_after_a_code_change(self):
         server, states = mock.Mock(), iter(["old", OSError(), "new"])
