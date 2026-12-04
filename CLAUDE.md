@@ -64,6 +64,7 @@ Card `token-economy`, details `docs/agent-handoff.md`.
 - ASUS (`192.168.51.14`) runs only ~01:55–04:47 for the nightly backup; silence outside that window is normal.
 - Nightly `vzdump` has `all=1`; `/mnt/crucial` bind-mount data is copied by a separate script.
 - No GitHub Pages: doc links point to GitHub. Devices in the DHCP pool are not documented.
+- Ponytail's closing lines (skipped, risks) never go after a fixed format: `VERDICT:` and other marker lines stay last, JSON and commit messages get none (HOM-997).
 
 ## Ponytail
 
