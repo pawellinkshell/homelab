@@ -4,7 +4,7 @@ description: Module paperless - document archive (Paperless-ngx with OCR, import
 parent: papers-and-money
 code_refs: [deploy/paperless/**]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:10:37Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:30:42Z}
 stale_after: "2027-03-04"
 ---
 # Module: paperless
@@ -26,8 +26,12 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Monitoring: Gatus „Paperless-ngx” (`:8000`) and „Paperless dla Claude (MCP)” (`:8130/health`); smoke `paperless` (API, wyszukiwanie, MCP, MCP bez tokenu); Homepage tiles in [generated.md](@/generated.md). [`deploy/homepage/gatus/config.yaml`; `deploy/smoke/smoke.py:641-643`]
 - Updates: Renovate + WUD (also the `terminy` Dockerfile base and Claude Code); renowacja deploys the stack (`AUTO`); Postgres majors only by hand. [compose labels; `renovate.json`; `deploy/smoke/renowacja.py:72`]
 
-## Planned procedures (separate task, not written yet)
-- `skills/` for: deadline rules, ASN labels, the pre-consume shrink.
+## Procedures
+Loaded by path, one unit of work each (not Claude Code skills):
+- `asn/`: [asn-labels](@/skills/asn-labels/SKILL.md); `konwerter/`: [converter-errors](@/skills/converter-errors/SKILL.md); `pdf-haslo`: [pdf-password](@/skills/pdf-password/SKILL.md); `pre-consume/`: [scan-shrink](@/skills/scan-shrink/SKILL.md).
+- `schemat.py`: [document-schema](@/skills/document-schema/SKILL.md); `konto-podgladu.py`: [service-account](@/skills/service-account/SKILL.md); `dopasowanie-schemat.py`: [match-link-setup](@/skills/match-link-setup/SKILL.md).
+- `terminy/`: rules `terminy.py` + `terminy-schemat.py` [deadline-rules](@/skills/deadline-rules/SKILL.md); `uzupelnij.py` [claude-step](@/skills/claude-step/SKILL.md); `ocr_ai.py` [ocr-ai-enable](@/skills/ocr-ai-enable/SKILL.md); `paragony_krok.py` [receipt-reread](@/skills/receipt-reread/SKILL.md).
+- No procedure, on purpose: `terminy/daty.py` (runs by itself every pass, never touches a date not equal to the import day; test `test_daty.py`); `terminy/claude_koszty.py`, `terminy/paragon_odczyt.py` (libraries of the steps above); `terminy/Dockerfile`, `ts-config/**`, `docker-compose.yml`, `manifest.json` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `test_*.py` (checks, not work).
 
 ## Glossary
 - consume: import folder (subfolder name = tag). ASN: archive serial number from an `ASN00042` sticker. skrzynka: inbox tag.
