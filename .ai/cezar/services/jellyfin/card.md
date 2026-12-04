@@ -5,13 +5,15 @@ service: jellyfin
 domain: personal-data
 code_refs: [deploy/jellyfin/**, .ai/cezar/services/jellyfin/events.yaml, .ai/cezar/services/jellyfin/invariants.yaml, .ai/cezar/services/jellyfin/agent.yaml]
 docs: [deploy/jellyfin/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:15:00Z}
 stale_after: "2027-02-18"
 sources:
   - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/jellyfin/docker-compose.yml#L23", x-homelab-sha: "706f1971fbc9"}
   - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/jellyfin/docker-compose.yml#L29", x-homelab-sha: "ba36c37fc9fb"}
 ---
 # Jellyfin (service card)
+
+Moved: module [jellyfin](okf:modules/jellyfin) (HOM-867 T6.9) now holds the contract, events, agent and deploy; this folder stays until T7.
 
 Context „Media” (`media`) of domain personal-data. Shared media facts (memory, uploads, Spotify, beets pipeline) stay in card [media](../../../okf/media.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 

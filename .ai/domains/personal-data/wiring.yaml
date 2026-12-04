@@ -13,7 +13,7 @@ events:
     context: media
     carrier: file in /mnt/crucial/media/filmy (FileBrowser upload), picked up by the Jellyfin library scan
     producer_service: filebrowser
-    consumer_services: [jellyfin]
+    consumers: [jellyfin]
   - name: media.track.uploaded
     context: media
     carrier: folder /mnt/crucial/media/muzyka-do-importu/{albumy,single} (FileBrowser upload), checked every hour by beets inbox-loop.sh
