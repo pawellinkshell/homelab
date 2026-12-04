@@ -518,6 +518,11 @@ class Reporting(unittest.TestCase):
             self.assertIn(want, body)
         self.assertIn("Recenzja Codex | — nie dotyczy", body)
 
+    def test_an_advisory_codex_fail_is_named(self):
+        # HOM-883 (owner D2): the checklist tells an advisory FAIL from a blocking one
+        self.assertIn("doradczo", gr.GLYPH["doradczo"])
+        self.assertNotIn("❌", gr.GLYPH["doradczo"])
+
     def test_the_comment_found_on_github_is_patched_not_duplicated(self):
         f, d, row = item()
         f = Facts(**{**f.__dict__, "checklist_id": 55, "checklist_body": "old"})
