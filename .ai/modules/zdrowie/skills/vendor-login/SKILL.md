@@ -1,6 +1,6 @@
 ---
 name: vendor-login
-description: Gets a health source logged in again (Withings consent, Garmin tokens, My TANITA login, Tailscale key) as an owner step; run when the state or the Homepage tile shows "czeka na konfiguracje" or an authorisation error, or after rebuilding the stack without its secret folders.
+description: Gets a health source logged in again (Withings consent, Garmin tokens, My TANITA login, Tailscale key) as an owner step; run when the state or the Homepage tile shows „czeka na konfigurację” or an authorisation error, or after rebuilding the stack without its secret folders.
 ---
 
 # Procedure: vendor login

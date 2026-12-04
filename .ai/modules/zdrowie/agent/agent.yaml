@@ -22,7 +22,7 @@ tools:
     - stan              # ssh docker 'cd /opt/zdrowie && docker compose run --rm zbieracz stan'
   host:
     - ssh pve-op app-diff zdrowie
-    - ssh pve-op app-deploy zdrowie   # or scripts/smoke/wdroz.py zdrowie
+    - ssh pve-op app-deploy zdrowie   # wdroz.py can roll back during a link outage (DEPLOY.md)
 write_paths: [deploy/zdrowie/**, docs/zdrowie.md, .ai/modules/zdrowie/**]
 never:
   - write health values to Linear, the repo, logs or the state file

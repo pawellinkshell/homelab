@@ -21,7 +21,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `hea
 - Secrets, names only: `/opt/zdrowie/.env`, `/opt/zdrowie/sekrety/` (Withings app and refresh token, Garmin tokens), `/opt/zdrowie/garminconnect-tokens`, `/opt/zdrowie/tanita-konfig/scaleconnect.yaml`. The Withings app is the stack's own (scope `user.metrics`): the refresh token rotates on use, so it is not shared. Standard: [secrets](okf:platform/standards/secrets). [`docs/sekrety.md`; `docs/zdrowie.md`]
 - Backup: `surowe/` to PBS `host/zdrowie-auto` (daily 14, weekly 8, monthly 12) and to the offsite restic when not empty; `/opt/zdrowie` in vzdump of CT 101; `stan/` and `do-importu/` have no nightly copy. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup`; `deploy/nightly-backup/kopia-poza-domem`; [generated.md](@/generated.md)]
 - Monitoring: smoke `zdrowie` checks the containers only; the browser test opens Grafana through the gate. [`deploy/smoke/smoke.py`; `deploy/smoke/e2e.py`]
-- Updates: manual. Renovate opens PRs, the owner merges, the agent deploys; renowacja leaves the stack alone (`RECZNE`). WUD skips the local `zbieracz` image. [`deploy/smoke/renowacja.py`; `docs/zdrowie.md`; compose `labels`]
+- Updates: manual. Renovate opens PRs, the owner merges, the agent deploys; renowacja leaves the stack alone (`RECZNE`). WUD skips the local `zbieracz` image. [`renovate.json` `packageRules`; `deploy/smoke/renowacja.py`; `docs/zdrowie.md`; compose `labels`]
 
 ## Glossary
 - surowe: the append-only raw archive, one file per source and day.
