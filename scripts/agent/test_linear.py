@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for scripts/agent/linear with a fake Linear API, no network (HOM-210)."""
 import contextlib
+import datetime
 import importlib.machinery
 import importlib.util
 import io
@@ -318,9 +319,13 @@ ASK = "**Dla właściciela**\n\n**Co:** kliknij"
 OWNER_LABEL = "czeka-na-właściciela"
 
 
-def done_issue(n, labels=(), children=(), comments=(), more_comments=False, more_children=False):
+NOW = datetime.datetime(2026, 12, 4, 12, 0, tzinfo=datetime.timezone.utc)
+
+
+def done_issue(n, labels=(), children=(), comments=(), more_comments=False, more_children=False,
+               completed="2026-12-01T10:00:00.000Z"):
     return {"id": f"uuid-{n}", "identifier": f"HOM-{n}", "title": f"title {n}",
-            "completedAt": "2026-12-01T10:00:00.000Z",
+            "completedAt": completed,
             "labels": {"nodes": [{"name": x} for x in labels]},
             "children": {"pageInfo": {"hasNextPage": more_children},
                          "nodes": [{"identifier": i, "state": {"type": t}} for i, t in children]},
@@ -369,6 +374,7 @@ class ArchiveDoneTest(unittest.TestCase):
             raise AssertionError("unexpected query: " + query[:80])
 
         self.m._post = fake_post
+        self.m._now = lambda: NOW
 
     def run_cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -424,6 +430,22 @@ class ArchiveDoneTest(unittest.TestCase):
         self.assertIn("archived 1 of 3", out)
         self.assertIn("HOM-4", err)
         self.assertIn("network error", err)
+
+    def test_archive_done_keeps_issues_completed_less_than_the_grace_period_ago(self):
+        # HOM-984 A5: a session may still owe the issue its final report
+        page = (None, [done_issue(10, completed="2026-12-04T11:00:00.000Z"),  # 1 h ago
+                       done_issue(11, completed="2026-12-03T12:00:00.000Z"),  # exactly 24 h ago
+                       done_issue(12, completed=None)])
+        with mock.patch.dict(DONE_PAGES, {None: page}):
+            code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.archived, ["uuid-11"])
+            self.assertIn("KEEP HOM-10: karencja (completed < 24 h ago) — title 10", out)
+            self.assertIn("KEEP HOM-12: karencja (completed < 24 h ago) — title 12", out)
+            self.archived.clear()
+            self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--apply", "--min-wiek-h", "1")[0], 0)
+            self.assertEqual(self.archived, ["uuid-10", "uuid-11"])
+            self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--min-wiek-h", "-1")[0], 2)
 
     def test_archive_done_without_key_file_exits_4(self):
         # HOM-984 A3
