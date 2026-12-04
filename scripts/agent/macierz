@@ -37,7 +37,7 @@ Linear (`scripts/agent/linear` gql), `gh pr list --json files`, `sesje-stan --js
     macierz --log                           # ledger TASK_READY / TASK_BLOCKED for changed rows
     macierz --budzet [HOM-x ...]            # runs, cost and sessions per issue (HOM-392)
     macierz zapisz-stan                     # append the gathered issue state to the history
-    macierz replay --od DATA [--do DATA] [--wersja FILE] [--bazowa REF] [--json]
+    macierz replay --od DATA [--do DATA] [--wersja FILE] [--bazowa REF] [--json] [--zapisz [FILE]]
 
 Replay (HOM-384), offline: no Linear, gh, model or host. Inputs are the ledger and the
 history of issue state (MACIERZ_HISTORIA, default ~/.local/state/homelab/macierz-stan.jsonl;
@@ -58,6 +58,12 @@ The new version (this file, or --wersja FILE) decides, and the replay lists the 
 
 Equal differences are listed once (first, last, n). Exit 0 also with differences
 (they are information for the PR review); 2 bad usage, 3 the history, ledger or REF could not be read.
+
+--zapisz [FILE] (HOM-873) also writes a short summary JSON for the Homepage tile (default
+MACIERZ_PODSUMOWANIE, /var/lib/claude-usage/macierz-replay.json; numeric `ts` for the /wiek/
+probe, the rest as text): range, version, starts and decisions that agree, differences (count and
+first issues), points without issue state, run time. Written atomically; a failed write = exit 3.
+The nightly timer ct103-zadanie@macierz-replay runs 14 days with it from origin/main.
 
 --log writes an event only when the row differs from the issue's last ledger event (a
 TASK_READY/TASK_BLOCKED with the same key), and never for `running` rows. The capacity rule is left out of
@@ -92,6 +98,7 @@ POJEMNOSC = os.environ.get("MACIERZ_POJEMNOSC", str(HERE / "pojemnosc"))
 GH = os.environ.get("MACIERZ_GH") or shutil.which("gh") or os.path.expanduser("~/.local/bin/gh")
 HISTORIA = os.environ.get("MACIERZ_HISTORIA",
                           os.path.expanduser("~/.local/state/homelab/macierz-stan.jsonl"))
+PODSUMOWANIE = os.environ.get("MACIERZ_PODSUMOWANIE", "/var/lib/claude-usage/macierz-replay.json")
 SESJA_H = 4                          # h a ledger-only session counts as live (no SESSION_STOPPED)
 POINT_TYPES = ("RUN_STARTED", "TASK_READY", "TASK_BLOCKED")
 WAIT_LABEL = "czeka-na-właściciela"
@@ -834,6 +841,36 @@ def fmt_replay(res, od, do, ref):
     return "\n".join(lines)
 
 
+def podsumowanie(res, od, do, czas_s, wersja, now):
+    """Pure: the replay result → the tile summary (HOM-873)."""
+    issues = list(dict.fromkeys(d["issue"] for d in res["roznice"]))
+    n = len(res["roznice"])
+    more = f" i {len(issues) - 3} więcej" if len(issues) > 3 else ""
+    day = lambda t: dt.datetime.fromtimestamp(t).astimezone().strftime("%Y-%m-%d")  # noqa: E731
+    return {"ts": int(now),
+            "aktualizacja": dt.datetime.fromtimestamp(now).astimezone().strftime("%d.%m %H:%M"),
+            "zakres": f"{day(od)} .. {day(do)}", "wersja": wersja,
+            "starty": f'{res["starty_zgodne"]} z {res["starty"]} zgodne',
+            "decyzje": f'{res["decyzje_zgodne"]} z {res["decyzje"]} zgodne',
+            "roznice": f'{n}: {", ".join(issues[:3])}{more}' if n else "brak",
+            "punkty": res["punkty"], "bez_stanu": res["bez_stanu"],
+            "czas": f"{czas_s:.1f} s".replace(".", ",")}
+
+
+def _write_atomic(path, text):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def _wersja():
+    r = subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"],
+                       capture_output=True, text=True, timeout=30)
+    return r.stdout.strip() if r.returncode == 0 else "?"
+
+
 def cmd_replay(argv):
     p = argparse.ArgumentParser(prog="macierz replay",
                                 description="replay matrix decisions on the ledger history (HOM-384)")
@@ -845,8 +882,11 @@ def cmd_replay(argv):
     p.add_argument("--historia", help=f"issue state history (default {HISTORIA})")
     p.add_argument("--sesja-h", type=float, default=SESJA_H, help="h a ledger-only session is live")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--zapisz", nargs="?", const=PODSUMOWANIE, metavar="FILE",
+                   help=f"also write the tile summary JSON (default {PODSUMOWANIE})")
     a = p.parse_args(argv)
     until = a.do if a.do is not None else time.time()
+    start = time.monotonic()
     try:
         events, _ = load("zdarzenie_mod", ZDARZENIE).read(a.zdarzenia)
         history = read_history(a.historia)
@@ -866,6 +906,13 @@ def cmd_replay(argv):
         print(json.dumps(res, ensure_ascii=False, indent=1))
     else:
         print(fmt_replay(res, iso(a.od), iso(until), a.bazowa))
+    if a.zapisz:
+        try:
+            s = podsumowanie(res, a.od, until, time.monotonic() - start, _wersja(), time.time())
+            _write_atomic(a.zapisz, json.dumps(s, ensure_ascii=False))
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"macierz replay: --zapisz {a.zapisz}: {e}", file=sys.stderr)
+            return 3
     return 0
 
 

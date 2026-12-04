@@ -1,0 +1,10 @@
+[Unit]
+Description=Nocna powtorka macierzy z 14 dni, podsumowanie dla kafelka (HOM-873)
+
+[Timer]
+OnCalendar=*-*-* 05:05
+Persistent=false
+Unit=ct103-zadanie@macierz-replay.service
+
+[Install]
+WantedBy=timers.target
