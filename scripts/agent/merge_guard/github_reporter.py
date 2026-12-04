@@ -233,6 +233,11 @@ FOOTER_LIVE = ("<sub>merge-guard sam uruchamia testy, recenzję Claude'a%s i "
 FOOTER_MERGE_OWNER = ("Klasa C: scala tylko właściciel, nigdy automerge; po zaliczeniu wszystkich "
                       "bram check `merge-guard` ma stan `success`, więc wystarczy zwykły przycisk "
                       "scalenia.")
+# HOM-895: the conflicted head's check is never `success` (a status `pending`, a check run
+# `action_required`) and GitHub blocks the merge button
+FOOTER_MERGE_OWNER_CONFLICT = ("Klasa C: scala tylko właściciel, nigdy automerge; przy konflikcie "
+                               "z `main` check `merge-guard` nie ma stanu `success`, a przycisk "
+                               "scalenia jest zablokowany do nowego commita.")
 FOOTER_MERGE_GUARD = ("Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a w "
                       "następnym cyklu merge-guard sam scala PR przez `automerge`%s.")
 
@@ -242,14 +247,15 @@ def merges_itself(row):
     return row.get("mode") == "LIVE" and row.get("klasa") in tryb.MERGING
 
 
-def footer_live(klasa):
+def footer_live(klasa, conflicted=False):
     """The live footer of one class: who reviews and who merges (A/B: merge-guard, HOM-824;
-    C: the owner)."""
+    C: the owner). `conflicted` (HOM-895, only ever true for class C via `conflict()`): no
+    `success` and no merge-button promise."""
     if klasa in tryb.MERGING:
         merge = FOOTER_MERGE_GUARD % (
             "; wdrożenie, smoke i rollback wykonuje `homelab-renowacja`" if klasa == "B" else "")
     else:
-        merge = FOOTER_MERGE_OWNER
+        merge = FOOTER_MERGE_OWNER_CONFLICT if conflicted else FOOTER_MERGE_OWNER
     return FOOTER_LIVE % (", recenzję Codex" if klasa == "B" else "", merge)
 
 
@@ -293,7 +299,7 @@ def checklist_body(row, plan, out, conflicted=False):
         "**Check `merge-guard`:** %s" % out.title,
         "**Następna akcja:** %s" % _next(row)]
         + (["**Dla właściciela:** %s" % owner] if owner else [])
-        + ["", footer_live(row.get("klasa")) if live else FOOTER_SHADOW, ""])
+        + ["", footer_live(row.get("klasa"), conflicted) if live else FOOTER_SHADOW, ""])
 
 
 # ---------- the reporter ----------
