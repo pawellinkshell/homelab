@@ -736,9 +736,10 @@ class ClassC(Sandbox):
             "outcome": "noop", "detail": ""}
         rows = self.tick(FakeSource([pr]), live=frozenset())
         self.assertEqual((rows[13]["mode"], rows[13]["exhausted"]), ("SHADOW", True))
-        self.assertEqual(self.executor.round_keys(13),
-                         frozenset("mg:13:%s:return" % (str(i) * 40)
-                                   for i in range(engine.MAX_ROUNDS)))
+        self.assertLessEqual(frozenset("mg:13:%s:return" % (str(i) * 40)
+                                       for i in range(engine.MAX_ROUNDS)),
+                             self.executor.round_keys(13))
+        self.assertNotIn("mg:13:%s:ci:start:0" % ("9" * 40), self.executor.round_keys(13))
 
     def test_a_round_spent_under_the_fuse_is_recorded(self):
         """HOM-865 (review B5 of 2fc8b3b): under the fuse a CI-only FAIL that uses up the budget

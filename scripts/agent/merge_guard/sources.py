@@ -77,7 +77,7 @@ def extra_rounds(path, pr, owner=0):
                 return 0
             found = [int(m.group(2)) for m in map(ROUNDS_LINE.fullmatch, (x.strip() for x in f))
                      if m and int(m.group(1)) == pr]
-    except (OSError, UnicodeError):
+    except Exception:  # noqa: BLE001 - any unreadable or odd file: no grant (fail closed, HOM-865)
         return 0
     return max(found, default=0)
 

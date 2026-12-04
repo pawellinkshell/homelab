@@ -94,6 +94,11 @@ API_PERMANENT = re.compile(r"HTTP 4(?!29)\d\d")
 MAX_API_RETRIES = 12        # ticks (about 1 h): then the normal `nieznane` path, a failure never hides
 
 
+def is_round_key(key):
+    """HOM-865: a key that counts fix rounds: a return, a burned head, the owner ask of a budget."""
+    return key.endswith((":return", engine.BURNED)) or ":rounds:" in key
+
+
 class ExecViolation(Exception):
     """A command line that is not one of the executor's."""
 
@@ -240,8 +245,22 @@ class Executor:
     def round_keys(self, pr):
         """HOM-865: the keys that count fix rounds (return, burned, the owner ask of a budget). They
         join the facts of a PR also when it is not live (fuse), so spent rounds keep counting."""
-        return frozenset(k for k in self.done(pr)
-                         if k.endswith((":return", engine.BURNED)) or ":rounds:" in k)
+        return frozenset(k for k in self.done(pr) if is_round_key(k))
+
+    def record_rounds(self, facts, decision):
+        """HOM-865: for a PR that is not live (the fuse) only the round keys of a RETURN_FOR_FIX or
+        an ESCALATE are written to this file: no process starts and nothing is written to GitHub
+        (the reporter writes the status as always), so a round spent under the fuse still counts."""
+        if decision.action not in (Action.RETURN_FOR_FIX, Action.ESCALATE):
+            return []
+        stage = decision.stages[0] if decision.stages else None
+        records = []
+        for key in decision.keys:
+            if key and is_round_key(key) and key not in self.state["keys"]:
+                self._mark(key, facts, stage, decision.action, "shadow",
+                           "fuse: the round is recorded, nothing runs")
+                records.append(self._record(decision, key, stage, "shadow", ""))
+        return records
 
     def stored(self, pr):
         out = []

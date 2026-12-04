@@ -102,6 +102,11 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
                 raise
             except Exception as e:  # noqa: BLE001 - one PR's failure never stops the others
                 out("merge-guard: executor PR #%d: %s" % (f.pr, str(e)[:300]))
+        elif executor is not None:  # HOM-865: under the fuse only the spent round is recorded
+            try:
+                executor.record_rounds(f, d)  # the decision itself is in the log already
+            except Exception as e:  # noqa: BLE001 - never stops the decisions
+                out("merge-guard: rounds PR #%d: %s" % (f.pr, str(e)[:300]))
     written += effector.executed(done)
     titles = {pr.get("number"): pr.get("title") for pr in prs}
     rows = [shadow.pr_row(titles.get(f.pr), f, d, f.pr in live_prs) for f, d in zip(facts, decisions)]
