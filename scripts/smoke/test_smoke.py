@@ -334,7 +334,8 @@ class LocalUnit(unittest.TestCase):
                 mock.patch.object(smoke.subprocess, "run", fake):
             for _, check in smoke.STACKS["merge-guard"]:
                 check()
-        self.assertEqual(calls, ["merge-guard.service", "merge-guard-ui.service"])
+        self.assertEqual(calls, ["merge-guard.service", "merge-guard-ui.service",
+                                 "merge-guard-rundy.service"])
 
 
 class Coverage(unittest.TestCase):
