@@ -1055,7 +1055,7 @@ class Views(Base):
                 "findings": ["x"], "przebieg": "123-abc", "main": OTHER,
                 "run_checks": {"ok": True, "exit": 0, "failed": None, "koniec": "2027-01-15T08:01:08Z",
                                "tail": "SECRET-TAIL " + TOKEN, **({"sito": sito} if sito else {})},
-                "k1_k3": {"wymagany": True, "ok": True, "exit": 0, "findings": []},
+                "k1_k3": {"wymagany": True, "ok": True, "exit": 0, "findings": ["K1 " + TOKEN]},
                 "model_prompt": {"paths": ["CLAUDE.md"], "zawiera_main": True, "ok": True},
                 "plan_wdrozenia": {"wymagany": False, "ok": True, "cele": [], "braki": []}, **more}
 
@@ -1066,7 +1066,8 @@ class Views(Base):
         e = view["etap2"]
         self.assertEqual((e["stan"], e["ok"], e["exit"], e["czas"], e["koniec"]),
                          ("wynik", True, 0, "2027-01-15T08:00:00Z", "2027-01-15T08:01:08Z"))
-        self.assertEqual(e["k1_k3"], {"wymagany": True, "ok": True, "findings": []})
+        # review B 3c0f63bf (B3): K1-K3 findings are script output: only whether it passed
+        self.assertEqual(e["k1_k3"], {"wymagany": True, "ok": True})
         self.assertEqual(e["model_prompt"], {"paths": ["CLAUDE.md"]})
         self.assertEqual(e["sito"]["typy"], ["any", "merge-guard"])
         self.assertEqual(e["sito"]["wybrane"], [{"ok": True, "rodzaj": "static", "id": "st",
@@ -1172,13 +1173,17 @@ class Views(Base):
         self.logged(self.record(pr=7, stage="ci", status="w_toku", ts=shadow.iso(self.TS - 1000)),
                     self.record(pr=7, stage="ci", status="PASS", ts=shadow.iso(self.TS - 700)),
                     self.record(pr=7, stage="run_checks", status="w_toku", ts=shadow.iso(self.TS - 700)),
-                    self.record(pr=7, stage="run_checks", status="PASS", ts=shadow.iso(self.TS - 400)))
+                    self.record(pr=7, stage="run_checks", status="PASS", ts=shadow.iso(self.TS - 400)),
+                    self.record(pr=7, stage="scalenie", action="MERGE", status="brak",
+                                ts=shadow.iso(self.TS - 120)))
         history = {h["pr"]: h for h in self.panel().status()["historia"]}
         seven = history[7]
         self.assertEqual((seven["w_dzienniku"], seven["calosc_s"], seven["przyblizony"]),
                          (True, 1000, True))
         self.assertEqual((seven["etapy"]["ci"], seven["etapy"]["run_checks"]), (300, 300))
         self.assertIsNone(seven["etapy"]["recenzja_claude"])
+        # review B 3c0f63bf (B5): the merge too, from the first MERGE line of the head to the merge
+        self.assertEqual(seven["etapy"]["scalenie"], 120)
         eight = history[8]  # older than the log tail: said so, never zeros
         self.assertEqual((eight["w_dzienniku"], eight["calosc_s"], eight["etapy"]), (False, None, None))
 
@@ -1299,7 +1304,7 @@ class ViewsServer(Server):
     def test_page_has_the_views(self):
         page = self.get("/")[2].decode()
         for want in ("#pr=", "/api/pr?n=", "/api/macierz", "Przebieg PR-a", "Sito", "Macierz",
-                     "brak sita", "historia"):
+                     "brak sita", "historia", "trwa od"):
             self.assertIn(want, page)
 
 
