@@ -4,7 +4,7 @@ description: Domain card of data-continuity (Ciągłość danych) - context back
 domain: data-continuity
 code_refs: []
 docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:41:29Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Domain: data-continuity
@@ -20,7 +20,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
   - Hosts: [ASUS and PBS](okf:infra/nodes/asus) (datastore, WoL, power strip, nightly window), [network disk node](okf:infra/nodes/nas) and its [CT 106](okf:infra/compute/nas), the iPhone backup [CT 201](okf:infra/compute/iphone-kopia).
   - Standard and check: [backup standard](okf:platform/standards/backup) (what vzdump covers, own jobs, offsite, restore tests), [vzdump-check](okf:platform/services/vzdump-check) (the verdict at 06:00).
   - Operations: [backup](../../okf/backup.md) (timeline, pxar jobs, dumps, offsite, step events), [nas](../../okf/nas.md).
-- Modules (tier 2): none yet. Planned from the domain's `services:` list: `nightly-backup`, `pbs`, `nas`, `iphone-kopia` (T6.x). Until then the knowledge sits in the Cezar service folders `.ai/cezar/services/<service>/` and the cards above.
+- Modules (tier 2): [iphone-kopia](okf:modules/iphone-kopia) (T6.6, the nightly iPhone backup in CT 201). `pbs` and `nas` are tier 0 hosts and the vzdump night is a platform service, so the rest stays in the cards above and the Cezar service folders `.ai/cezar/services/<service>/` until T7. [HOM-964]
 
 ## Glossary
 - noc: one nightly backup run, about 01:55-04:47, while ASUS is awake.

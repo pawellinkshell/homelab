@@ -1,0 +1,19 @@
+# Invariants of module iphone-kopia (HOM-867 T6.6), kinds as in Service folders (.ai/okf-format.md).
+# Copied from .ai/cezar/services/iphone-kopia/invariants.yaml (stays until T7) and extended with
+# rules the scripts enforce. No docker-compose.yml, so nothing is machine-checked here;
+# `documented` names what enforces each rule today.
+service: iphone-kopia
+invariants: []
+documented:
+  - id: encrypted-only
+    rule: Backups are always encrypted; with encryption off the attempt stops without a backup.
+    enforced_by: deploy/iphone-kopia/ct/iphone-kopia (exit 4, IsEncrypted check); test_iphone_kopia.py test_unencrypted_refused
+  - id: night-window-only
+    rule: A backup starts only from the 02:05 timer, with no new attempt after 04:15; a daytime ASUS start never backs up.
+    enforced_by: deploy/iphone-kopia/asus/iphone-kopia-noc.timer (Persistent=false); asus/iphone-kopia-noc DEADLINE
+  - id: poweroff-waits-bounded
+    rule: The ASUS power-off waits for a running iPhone backup at most 90 minutes, then powers off.
+    enforced_by: deploy/iphone-kopia/asus/asus-poweroff-po-iphone (WAIT_S 5400); test_wait_mode_gives_up_after_limit
+  - id: pairing-owner-only
+    rule: Only the owner pairs or unpairs the phone; the pairing record stays on WD12.
+    enforced_by: deploy/iphone-kopia/ct/iphone-kopia-paruj needs a cable and the phone's trust prompt; agent.yaml never

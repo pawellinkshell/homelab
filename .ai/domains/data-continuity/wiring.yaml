@@ -1,7 +1,8 @@
 # Wiring of domain data-continuity (HOM-867 T6.0, D3): which side produces and consumes which
-# event. Same layout as .ai/domains/papers-and-money/wiring.yaml. The domain has no module yet,
-# so every side is still a Cezar service folder (`producer_service`/`consumer_services`); a name
-# moves to `producer`/`consumers` when its module card exists (T6.x). `consumer_services` may
+# event. Same layout as .ai/domains/papers-and-money/wiring.yaml. Child modules (`producer`/
+# `consumers`): iphone-kopia (T6.6, HOM-964). Every other side is still a Cezar service folder
+# (`producer_service`/`consumer_services`); a name moves to `producer`/`consumers` when its module
+# card exists (T6.x). `consumer_services` may
 # also name a platform service (homepage, vzdump-check) or the agent ledger (agent-ledger).
 # `flow_candidates` lists flows that cross into another domain: candidates for platform/flows/
 # (T7), recorded here and not wired. Copied from .ai/cezar/services/{nightly-backup,pbs}/
@@ -49,6 +50,16 @@ events:
     carrier: ledger event backup.restore.tested (scripts/agent/zdarzenie, one per guest), written by hand after a restore test (HOM-18 procedure, docs/asus-pve-pbs.md)
     producer_external: owner
     consumer_services: [agent-ledger]
+  - name: backup.iphone.done
+    context: backup
+    carrier: /srv/iphone/stan.json in CT 201 (wynik ok, ostatnia_udana) and a POST to the HA webhook in /etc/iphone-kopia/ha.webhook (deploy/iphone-kopia/ct/iphone-kopia)
+    producer: iphone-kopia
+    # consumer: domain home (Home Assistant), see flow_candidates
+  - name: backup.iphone.stored
+    context: backup
+    carrier: PBS snapshot of group host/iphone-auto on datastore wd12, prune 7/4/6 (deploy/iphone-kopia/asus/iphone-kopia-noc)
+    producer: iphone-kopia
+    consumer_services: [homepage]
 policies:
   - name: night-of-backup
     when: wake-pbs-for-backup.timer (01:55)
@@ -60,6 +71,16 @@ policies:
     then: backup.night.checked (proposed); today only INVARIANT_VIOLATED and one Linear issue on a bad night
     how: CT 103 scripts/agent/zdarzenia-hostow judges yesterday and, after 07:30, today against zdarzenie.NIGHT_STEPS
     source: .ai/cezar/domains/data-continuity.yaml pivotal_events; .ai/okf/event-hosts.md
+  - name: iphone-night
+    when: iphone-kopia-noc.timer on the ASUS (02:05, Persistent=false)
+    then: backup.iphone.done, backup.iphone.stored
+    how: attempts in CT 201 every 20 min until 04:15 (phone absent = retry, encryption off or two errors = stop), pxar copy to PBS host/iphone-auto after a success, security updates in the CT always
+    source: deploy/iphone-kopia/asus/iphone-kopia-noc; docs/event-storming.md:36 „Kopia iPhone'a zrobiona”
+  - name: asus-poweroff-waits-for-iphone
+    when: Lenovo's power-off key reaches the ASUS (nightly-backup pbs-poweroff or pve-op asus-poweroff)
+    then: ASUS powered off (invariant asus-always-off)
+    how: forced command asus-poweroff-po-iphone waits for an active iphone-kopia-noc.service at most 90 min, else powers off at once; the owner swaps command= in /root/.ssh/authorized_keys after install
+    source: deploy/iphone-kopia/asus/asus-poweroff-po-iphone; deploy/iphone-kopia/README.md „Wyłączanie ASUS-a”
 flow_candidates:
   - name: paperless.export.done
     from: papers-and-money (paperless)
@@ -79,6 +100,10 @@ flow_candidates:
     to: agent-factory
     carrier: INVARIANT_VIOLATED noc-kompletna / noc-bez-bledow in the ledger (zdarzenia-hostow), Linear bug
     relation: .ai/cezar/domains/data-continuity.yaml downstream
+  - name: backup.iphone.done
+    from: data-continuity (iphone-kopia)
+    to: home (homeassistant)
+    carrier: POST to the HA webhook sets input_datetime.iphone_kopia_ostatnia; HA notifies the phone at 09:00 after 3 days without a backup (deploy/iphone-kopia/ha/iphone-kopia.yaml)
 invariants:
   - id: noc-kompletna
     aggregate: Noc kopii
