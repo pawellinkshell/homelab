@@ -179,7 +179,7 @@ class K5Harness(base.Sandbox):
                 if path in ("issues/%d/comments" % pr,) or path.startswith("issues/comments/")]
 
     def to_merge(self, number, klasa, merging=AB):
-        """Tick 1: MERGE (success reported, nothing merged); tick 2: automerge runs."""
+        """One tick (HOM-861): MERGE, `success` reported, then automerge runs in the same tick."""
         pr = self.ready(number, klasa)
         src = base.FakeSource([pr])
         self.github.files[number] = (["deploy/homepage/config/services.yaml", "docs/a.md"]
@@ -187,8 +187,7 @@ class K5Harness(base.Sandbox):
         rows = self.tick(src, merging=merging)
         self.assertEqual(rows[number]["action"], "MERGE")
         self.assertEqual(self.statuses()[-1]["state"], "success")
-        self.assertEqual(self.calls.merges, [])  # success first, the merge on the next tick
-        self.tick(src, merging=merging)
+        self.assertEqual(len(self.calls.merges), 1)  # success first, the merge in the same tick
         return pr, src
 
 
@@ -231,7 +230,10 @@ class K5(K5Harness):
 
     def test_hom865_an_older_fail_after_merge_is_marked_stops_automerge(self):
         """HOM-865 (review B5 of 21f1e54): MERGE decided and its key marked, then older heads' FAILs
-        spend the budget before the merge tick: no automerge call, the status goes `pending`."""
+        spend the budget before the merge tick: no automerge call, the status goes `pending`.
+        HOM-861: the `success` write fails, so the merge waits for the next tick."""
+        self.writer = FailingStatusWriter(fail=1)
+        self.restart()
         pr = self.ready(36, "A")
         src = base.FakeSource([pr])
         self.github.files[36] = ["docs/a.md"]
@@ -383,8 +385,7 @@ class K5(K5Harness):
         pr = self.ready(42, "A")
         src = base.FakeSource([pr])
         self.github.files[42] = ["docs/a.md"]
-        self.tick(src)
-        key = "mg:42:%s:automerge" % HEAD
+        key = "mg:42:%s:automerge" % HEAD  # HOM-861: the merge runs in the first tick
         real = self.executor._settle
 
         def crash(*a, **k):  # the process dies after automerge merged
@@ -557,8 +558,7 @@ class K5(K5Harness):
         pr = self.ready(45, "A")
         src = base.FakeSource([pr])
         self.github.files[45] = ["docs/a.md"]
-        self.tick(src)
-        real = self.github.get
+        real = self.github.get  # HOM-861: the merge runs in the first tick
 
         def flaky(path, jq=".[] | tojson"):
             if path == "pulls/45":

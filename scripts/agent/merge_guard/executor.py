@@ -24,14 +24,17 @@ What it does per action of `engine.decide` (one action per PR head and tick):
 - MERGE (A and B, every gate passed): the key is marked once (`automerge`), so the decision turns
   into WAIT on `scalenie` and the reporter writes `success`. DEPLOY: never. Class C is merged by
   the owner (ASK_OWNER_MERGE), never here.
-- The merge (HOM-824, `merging` = the live classes A/B, none under the fuse): on the next WAIT on
-  `scalenie` (so `success` is reported before the merge) the executor runs `scripts/agent/automerge
-  <PR>` with `MERGE_GUARD_EXECUTOR=1` (the same gates, the squash pinned to the head SHA) under the
+- The merge (HOM-824, `merging` = the live classes A/B, none under the fuse): in the same tick once
+  the reporter wrote `success` on the head (HOM-861, `merge_now`), else on the next WAIT on
+  `scalenie` (so `success` is always reported before the merge), the executor runs
+  `scripts/agent/automerge <PR>` with `MERGE_GUARD_EXECUTOR=1` (the same gates, the squash pinned to the head SHA) under the
   key `mg:<pr>:<sha>:automerge`, written before the start. The merge counts only when `pulls/<n>`
   says `merged`. Anything else (refused, a conflict, the branch behind main, the kill switch, an API
   error, a timeout) is a stored `nieznane` of `scalenie`: never a FAIL, so no fix round burns; the
   engine's one RETRY runs it again (`...:automerge:retry`), the second one asks the owner. A key
   left `starting` by a crash is settled by reading the PR (`follow`), never by a blind retry.
+  After a merge (owner D4, HOM-861) `advance` fast-forwards the worktree main-ro to origin/main
+  under the lock of ct103-zadanie (`advance_checkout`); only when merge-guard runs from main-ro.
 - After the merge (`follow`, every tick, also with no live class and during a Claude pause): one
   entry per merged PR in `wdrozenia` (wdrozenie.py). Class B hands the deploy to homelab-renowacja
   (`mg:<pr>:<merge_sha>:deploy`), reads its result comments and records `...:smoke` and, after a
@@ -47,6 +50,7 @@ decision log, /var/lib/merge-guard) before its process starts, so neither the ne
 restart starts it again. The service unit has KillMode=process: a restart leaves the detached
 workers running.
 """
+import contextlib
 import json
 import os
 import re
@@ -91,7 +95,20 @@ API_TRANSIENT = re.compile(
 RATE_LIMIT = re.compile(r"rate limit", re.I)
 API_EXITS = {2, 5}
 API_PERMANENT = re.compile(r"HTTP 4(?!29)\d\d")
-MAX_API_RETRIES = 12        # ticks (about 1 h): then the normal `nieznane` path, a failure never hides
+# HOM-861: the merge right after the `merge-guard` status was written (the same tick): GitHub may
+# not see that required status yet. Passing too; a status that never shows ends after the window.
+STATUS_LAG = re.compile(r"automerge: gh pr merge failed:.*[Rr]equired status check.*"
+                        r"(?:is expected|is in progress|pending)")
+# a passing API error is retried until both: more than MAX_API_RETRIES errors and API_RETRY_WINDOW
+# seconds since the first of them (HOM-861: about 1 h whatever the tick, 60 s or 300 s); then the
+# normal `nieznane` path, a failure never hides
+MAX_API_RETRIES = 12
+API_RETRY_WINDOW = 3600
+# HOM-861 (owner D4): after its own merge merge-guard fast-forwards the worktree it runs from
+MAIN_RO = os.path.join(".claude", "worktrees", "main-ro")
+GIT_TIMEOUT = 60
+GIT_STEPS = (["fetch", "-q", "origin", "main"], ["merge-base", "--is-ancestor", "HEAD", "origin/main"],
+             ["checkout", "-q", "--detach", "origin/main"])
 
 
 def is_round_key(key):
@@ -103,8 +120,21 @@ class ExecViolation(Exception):
     """A command line that is not one of the executor's."""
 
 
+def main_ro(root):
+    """`root` when it is the worktree main-ro (CT 103), else None: a test or dev checkout never
+    moves (HOM-861)."""
+    real = os.path.realpath(root)
+    return root if real.endswith(os.sep + MAIN_RO) or real.endswith("/" + MAIN_RO.replace(os.sep, "/")) \
+        else None
+
+
 def check_exec(argv):
     """The only processes the executor may start."""
+    if argv and argv[0] == "git":  # HOM-861: the three steps of the main-ro fast-forward
+        if not (len(argv) >= 4 and argv[1] == "-C" and main_ro(argv[2])
+                and list(argv[3:]) in [list(s) for s in GIT_STEPS]):
+            raise ExecViolation(" ".join(map(str, argv)))
+        return argv
     py, script, rest = (argv[0], argv[1], list(argv[2:])) if len(argv) >= 2 else (None, None, [])
     ok = py == sys.executable and (
         (script == LINEAR and len(rest) == 2 and rest[0] == "get" and HOM.fullmatch(rest[1]))
@@ -118,6 +148,55 @@ def check_exec(argv):
     if not ok:
         raise ExecViolation(" ".join(map(str, argv)))
     return argv
+
+
+@contextlib.contextmanager
+def flock_nb(path):
+    """flock(2) on `path` without waiting: yields True when held. The same lock as `flock -w 120 9`
+    in ct103-zadanie (a POSIX record lock would not exclude it). Never waits: the timer holds it
+    up to 120 s, and a busy lock only means the timer moves main-ro itself."""
+    import fcntl  # Linux only; imported here so the tests run on any host
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o644)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        yield True
+    finally:
+        os.close(fd)  # closing the descriptor releases the lock
+
+
+def advance_checkout(root, lock_path, run=None, out=print, lock=flock_nb):
+    """HOM-861 (owner D4): fast-forward the worktree main-ro to origin/main, like ct103-zadanie but
+    only forward. Returns `moved`, `not_ff` (HEAD is not an ancestor: left alone), `busy` (the lock
+    is held: the timer does it) or `failed` (a git step failed: the checkout as it was)."""
+    run = run or _run
+    try:
+        with lock(lock_path) as held:
+            if not held:
+                out("merge-guard: main-ro: lock busy, left to the ct103-zadanie timer")
+                return "busy"
+            for step in GIT_STEPS:
+                argv = check_exec(["git", "-C", root] + list(step))
+                try:
+                    r = run(argv, timeout=GIT_TIMEOUT)  # _run captures the output
+                    code, err = r.returncode, (r.stderr or "").strip()[-200:]
+                except (OSError, subprocess.SubprocessError) as e:
+                    code, err = -1, str(e)[:200]
+                if step[0] == "merge-base" and code == 1:
+                    out("merge-guard: main-ro: HEAD is not an ancestor of origin/main, left alone")
+                    return "not_ff"
+                if code:
+                    out("merge-guard: main-ro: git %s failed (%s): %s" % (step[0], code, err))
+                    return "failed"
+    except OSError as e:
+        out("merge-guard: main-ro: lock %s: %s" % (lock_path, e))
+        return "failed"
+    out("merge-guard: main-ro moved to origin/main after a merge")
+    return "moved"
 
 
 def merge_detail(code, stdout="", stderr=""):
@@ -144,7 +223,7 @@ def github_api_transient(code, stderr=""):
     text = stderr or ""
     if code not in API_EXITS or not GH_CALL.search(text):
         return False
-    if RATE_LIMIT.search(text):
+    if RATE_LIMIT.search(text) or STATUS_LAG.search(text):
         return True
     return bool(API_TRANSIENT.search(text)) and not API_PERMANENT.search(text)
 
@@ -201,8 +280,9 @@ class Executor:
     """Carries out the decisions of live PRs; keeps keys and its own results in one file."""
 
     def __init__(self, path, gh=None, run=_run, spawn=_spawn, eval_start=None,
-                 clock=time.time, out=print, github=None, notes=None, renowacja=None):
+                 clock=time.time, out=print, github=None, notes=None, renowacja=None, advance=None):
         self.path, self.gh, self.run, self.spawn = path, gh, run, spawn
+        self.advance = advance  # HOM-861: called after each merge (main-ro fast-forward), or None
         self.eval_start = eval_start
         self.clock, self.out = clock, out
         # K5: GitHub GETs (sources.GitHub), the reporter (checklist comment) and renowacja's dirs
@@ -440,7 +520,7 @@ class Executor:
         Otherwise the failure is counted once (review B 3c82ce8e), whether the PR reads or not. Not
         merged: the keys are released (and RETRY's), nothing stored, the merge runs next tick. PR
         unread: the key stays `starting` with `api` and `follow` releases it once it reads the PR;
-        over MAX_API_RETRIES it stays `starting` without `api`, so `follow` settles it the usual
+        over the limit it stays `starting` without `api`, so `follow` settles it the usual
         way (merged, or a stored `nieznane` of `scalenie`)."""
         rec = self.state["keys"][key]
         try:
@@ -459,8 +539,8 @@ class Executor:
             else:
                 rec.update(outcome="starting", api=True, detail="unread after an API error: " + text)
             self._save()
-            return [self._merge_record(rec, key, "api_transient", "%s (próba %d z %d, PR nieczytelny)"
-                                       % (detail, n, MAX_API_RETRIES))]
+            return [self._merge_record(rec, key, "api_transient", "%s (próba %d, PR nieczytelny)"
+                                       % (detail, n))]
         outcome, detail = self._api_error(facts, Stage.MERGE, detail)
         if outcome == "result":  # too many: the normal `nieznane` of `scalenie`
             rec.update(outcome="nieudane", detail=detail[:300])
@@ -506,12 +586,34 @@ class Executor:
                 rec["detail"] += "; wznowione po %d błędach API GitHuba" % old.get("n", 0)
             records = [self._merge_record(rec, key, "merged", rec["detail"])]
             records += self._open_deploy(rec, row)
+            self._save()  # the merge is on disk before main-ro moves (a restart may follow)
+            self._advance()
         else:
             rec.update(outcome="nieudane", detail=detail[:300])
             self._store(rec["pr"], rec["sha"], Stage.MERGE, State.UNKNOWN, detail)
             records = [self._merge_record(rec, key, "nieudane", detail)]
         self._save()
         return records
+
+    def _advance(self):
+        """HOM-861 (D4): main-ro to origin/main after a merge; a failure never stops the tick."""
+        if self.advance is None:
+            return
+        try:
+            self.advance()
+        except ExecViolation:
+            raise
+        except Exception as e:  # noqa: BLE001 - the timer moves main-ro anyway
+            self.out("merge-guard: main-ro: %s" % str(e)[:200])
+
+    def merge_now(self, facts, decision):
+        """HOM-861 A2: the merge in the tick of the MERGE decision, called by the tick once the
+        reporter wrote `success` on the head. Only a head handed over this tick or before (the key
+        `automerge` of `scalenie`); the same once-only key as the next tick's merge."""
+        if decision.action != Action.MERGE or decision.klasa not in self.merging \
+                or decision.stages != (Stage.MERGE,):
+            return []
+        return self._merge(facts, decision)
 
     def _merge_record(self, rec, key, outcome, detail):
         return {"pr": rec["pr"], "sha": rec["sha"], "stage": Stage.MERGE.value,
@@ -691,26 +793,30 @@ class Executor:
         return "%d:%s:%s" % (facts.pr, facts.sha, stage.value if stage else "-")
 
     def _api_count(self, facts, stage, detail):
-        """One more passing API error of (PR, head, stage): (count, over MAX_API_RETRIES). Over
+        """One more passing API error of (PR, head, stage): (count, over the limit). Over
         the limit a new budget starts (`base`) but the count is kept, so the action that works
         after the `nieznane` still logs all the errors (review B 89da5245)."""
         api = self.state.setdefault("api", {})
         key = self._api_key(facts, stage)
         old = api.get(key) or {}
+        now = self.clock()
         n, base = int(old.get("n", 0)) + 1, int(old.get("base", 0))
-        over = n - base > MAX_API_RETRIES
-        api[key] = {"n": n, "base": n if over else base, "ts": self.clock(),
+        since = old.get("since", old.get("ts", now)) if old else now
+        # HOM-861: both the count and the time, so a 60 s tick still gives GitHub about an hour
+        over = n - base > MAX_API_RETRIES and now - since >= API_RETRY_WINDOW
+        api[key] = {"n": n, "base": n if over else base, "ts": now, "since": now if over else since,
                     "detail": detail[:200]}
         return n, over
 
     def _api_error(self, facts, stage, detail):
-        """Count the error of (PR, head, stage). Up to MAX_API_RETRIES: `api_transient` (nothing
+        """Count the error of (PR, head, stage). Within the limit (MAX_API_RETRIES and API_RETRY_WINDOW): `api_transient` (nothing
         stored, the key is released, the same action runs next tick); then a stored `nieznane`."""
         n, over = self._api_count(facts, stage, detail)
         if not over:
-            return "api_transient", "%s (próba %d z %d, ponowienie w następnym cyklu)" % (
-                detail, n, MAX_API_RETRIES)
-        detail = "API GitHuba niedostępne przez %d cykli: %s" % (MAX_API_RETRIES + 1, detail)
+            return "api_transient", "%s (próba %d, ponowienie w następnym cyklu)" % (
+                detail, n)
+        detail = "API GitHuba niedostępne (%d prób przez co najmniej %d min): %s" % (
+            n, API_RETRY_WINDOW // 60, detail)
         self._store(facts.pr, facts.sha, stage, State.UNKNOWN, detail)
         return "result", detail
 

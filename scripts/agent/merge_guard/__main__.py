@@ -15,8 +15,8 @@ model-prompt head is read for every PR once its reviews passed.
 
 Environment: SHADOW_MODE (unset or 1 = target mode, all = fuse, 0 = refused),
 MERGE_GUARD_LOG (default ~/.local/state/merge-guard/decisions.jsonl), MERGE_GUARD_INTERVAL (s,
-default 300), MERGE_GUARD_GH (default: gh on PATH), MERGE_GUARD_ETAP2_DIR (else ETAP2_DIR, else
-~/.local/state/homelab/etap2), MERGE_GUARD_USAGE (default /var/lib/claude-usage/usage.json),
+default 60, HOM-861), MERGE_GUARD_GH (default: gh on PATH), MERGE_GUARD_ETAP2_DIR (else
+ETAP2_DIR, else ~/.local/state/homelab/etap2), MERGE_GUARD_USAGE (default /var/lib/claude-usage/usage.json),
 MERGE_GUARD_CHECK_KIND (status = default, a commit status named merge-guard;
 checkrun or auto only for a GitHub App token).
 
@@ -35,6 +35,7 @@ from dataclasses import replace
 from . import account, engine, executor as executor_mod, github_reporter, shadow, sources, tryb
 
 MIN_INTERVAL = 30
+DEFAULT_INTERVAL = 60  # s (HOM-861); the unit sets MERGE_GUARD_INTERVAL too
 REAL = object()  # main(eval_reader=REAL): the eval through ewaluacja_pr (tests pass their own or None)
 
 
@@ -125,9 +126,30 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
     if reporter is not None:  # a failed write never stops the loop
         sent = reporter.tick(list(zip(facts, decisions, rows)), [pr.get("number") for pr in prs])
         out("merge-guard: report: %d GitHub writes" % sent)
+        merged = merge_now(facts, decisions, live_prs, merging, reporter, executor, out)
+        written += effector.executed(merged)
+        done += merged
     out("merge-guard: tick: %d open PRs (%d live), %d new log lines, %d actions, %d not read"
         % (len(prs), len(live_prs), written, len(done), len(errors)))
     return not errors
+
+
+def merge_now(facts, decisions, live_prs, merging, reporter, executor, out=print):
+    """HOM-861 A2: a MERGE of a class merge-guard merges runs in its own tick, right after the
+    reporter wrote `success` on the head (the K5 order kept: the status first). A status that was
+    not written leaves the merge to the next tick (WAIT on `scalenie`), as before."""
+    done = []
+    for f, d in zip(facts, decisions):
+        if f.pr not in live_prs or d.action != engine.Action.MERGE or d.klasa not in merging \
+                or not reporter.success_written(f.pr, f.sha):
+            continue
+        try:
+            done += executor.merge_now(f, d)
+        except executor_mod.ExecViolation:
+            raise
+        except Exception as e:  # noqa: BLE001 - one PR's failure never stops the others
+            out("merge-guard: merge PR #%d: %s" % (f.pr, str(e)[:300]))
+    return done
 
 
 def live_of(env, env_file):
@@ -156,7 +178,7 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=
     log = env.get("MERGE_GUARD_LOG") or os.path.join(home, ".local/state/merge-guard/decisions.jsonl")
     try:
         effector = shadow.make_effector(env, log)
-        interval = int(args.interval or env.get("MERGE_GUARD_INTERVAL") or 300)
+        interval = int(args.interval or env.get("MERGE_GUARD_INTERVAL") or DEFAULT_INTERVAL)
         if interval < MIN_INTERVAL:
             raise ValueError("the interval is at least %d s" % MIN_INTERVAL)
     except (NotImplementedError, ValueError) as e:
@@ -180,8 +202,11 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=
         github_reporter.Writer(gh, run=run, cwd=sources.ROOT), github_reporter.report_path(log),
         plan=lambda: account.active_plan(env, tryb.env_file_path(env)),
         kind=env.get("MERGE_GUARD_CHECK_KIND") or github_reporter.DEFAULT_KIND)
-    executor = executor_mod.Executor(executor_mod.state_path(log), gh=gh,
-                                     github=sources.GitHub(gh, run=run), notes=reporter)
+    checkout = executor_mod.main_ro(sources.ROOT)  # HOM-861 (D4): None outside CT 103's main-ro
+    lock = os.path.join(home, ".cache", "ct103-zadanie.lock")  # the lock of ct103-zadanie
+    executor = executor_mod.Executor(
+        executor_mod.state_path(log), gh=gh, github=sources.GitHub(gh, run=run), notes=reporter,
+        advance=(lambda: executor_mod.advance_checkout(checkout, lock)) if checkout else None)
     env_file = tryb.env_file_path(env)
     print("merge-guard: reports the check and the checklist comment of every PR; log %s" % log,
           flush=True)
