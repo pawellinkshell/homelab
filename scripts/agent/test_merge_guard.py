@@ -426,6 +426,23 @@ class FailAndUnknown(unittest.TestCase):
                           done=frozenset({"mg:1:%s:return" % HEAD})))
         self.assertEqual((normal.action, normal.exhausted), (Action.WAIT_PUSH, False))
 
+    def test_a_missing_return_key_is_written_although_the_owner_was_asked(self):
+        """HOM-865 (review B5 of bb96e83): the owner ask of this budget is recorded, but the head
+        that failed has no return key yet: escalate again so the executor writes it."""
+        asked = "mg:1:rounds:%d" % engine.MAX_ROUNDS
+        older = "mg:1:%s:return" % ("2" * 40)
+        d = go(facts(intake(), result(CI, State.FAIL), done=frozenset({asked, older})))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+        self.assertIn("mg:1:%s:return" % HEAD, d.keys)
+        again = go(facts(intake(), result(CI, State.FAIL),
+                         done=frozenset({asked, older}) | frozenset(d.keys)))
+        self.assertEqual(again.action, Action.WAIT_OWNER)
+
+    def test_a_merged_pr_deploys_whatever_the_rounds(self):
+        """HOM-865: the round guard never holds the deploy of a merged class B PR."""
+        d = go(facts(intake("B"), *self.failed_before(engine.MAX_ROUNDS), merged=True, closed=True))
+        self.assertEqual((d.action, d.stages, d.exhausted), (Action.DEPLOY, (Stage.DEPLOY,), False))
+
     def test_no_third_review_without_the_owner(self):
         f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
         d = go(f)

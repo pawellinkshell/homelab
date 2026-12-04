@@ -323,7 +323,7 @@ def _flow(facts, holds):
         # (a session, or an older head's FAIL that arrived while they ran)
         # review B5 of bb96e83: every step after intake, so a new head past the budget shows the
         # owner ask at once (also while its CI runs) and no CI-only FAIL of it is left unkept
-        if step != (Stage.INTAKE,) and spent >= budget:
+        if not facts.merged and step != (Stage.INTAKE,) and spent >= budget:  # a merge deploys
             return _exhausted(facts, decision, step, budget, False)
         if (reviewing or step == (Stage.EVAL,)) and action in STARTS:
             if spent >= budget:
@@ -359,17 +359,19 @@ def _flow(facts, holds):
 
 def _budget(facts):
     """(rounds burned by older heads, the fix-round budget). The one source of every round guard
-    (HOM-865): before a review or eval start, on the merge step, and with the head's own FAIL
-    (`failed_shas` with the head) at a return."""
+    (HOM-865): on every step after intake, and with the head's own FAIL (`failed_shas` with the
+    head) at a return."""
     return len(failed_shas(facts) - {facts.sha}), MAX_ROUNDS + facts.extra_rounds
 
 
 def _exhausted(facts, decision, stages, budget, burns):
     key = "mg:%d:rounds:%d" % (facts.pr, budget)
-    action = Action.WAIT_OWNER if key in facts.done else Action.ESCALATE
     # HOM-865: a FAIL of the head that used up the budget is not returned, so its return key is
-    # written with the escalation: a later head still counts it (failed_shas)
+    # written with the escalation: a later head still counts it (failed_shas). Escalated again
+    # while that key is missing, also when the owner ask of this budget is already recorded
+    # (review B5 of bb96e83); the executor marks only the keys not done yet.
     keys = (key, _key(facts, None, Action.RETURN_FOR_FIX)) if burns else (key,)
+    action = Action.WAIT_OWNER if all(k in facts.done for k in keys) else Action.ESCALATE
     return decision(action, stages, "%d fix rounds used up: no more without the owner" % budget,
                     keys=keys, burns_round=burns and action == Action.ESCALATE, exhausted=True)
 
