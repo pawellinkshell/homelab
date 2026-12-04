@@ -150,7 +150,8 @@ def explicit(text, files):
     dirs = {f.rsplit("/", 1)[0] for f in files if "/" in f}
     found = {}
     for tok in PATH_RE.findall(text):
-        tok = tok.strip(".,;:)(").removeprefix("./")
+        # HOM-928: strip only trailing punctuation; a leading dot belongs to .ai/, .claude/, .github/
+        tok = tok.rstrip(".,;:)(").removeprefix("./")
         if not tok or ".." in tok.split("/") or tok.startswith("/"):
             continue
         if matches(tok, files):
