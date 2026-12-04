@@ -177,6 +177,70 @@ def bash(ts, tool_id, cmd):
         {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": cmd}}]}}) + "\n"
 
 
+class KeptReadingTest(Base):
+    """HOM-1000: a failed ask keeps the last good limit reading for 15 min, with its own time."""
+
+    def previous(self, age, **limits):
+        data = {"limit_5h": "43% · odnowienie 23:10", "limit_tydzien": "44% · odnowienie czw 10.12 15:00",
+                "kredyty": "wyłączone", "ts": int(NOW.timestamp()) - age}
+        data.update(limits)
+        with open(self.out, "w") as f:
+            json.dump(data, f, ensure_ascii=False)
+        return data
+
+    def ask_fails(self, code=429):
+        err = urllib.error.HTTPError(cu.USAGE_URL, code, "Too Many Requests", {}, None)
+        with mock.patch.object(cu, "fetch_usage", side_effect=err), mock.patch("sys.stderr"):
+            return cu.summary(NOW)
+
+    def test_a1_a_429_keeps_a_fresh_reading_with_its_time(self):
+        """A1: given a good reading 5 min ago, when the ask gets 429, then usage.json still holds
+        the limits, and `ts` is the time of that reading, not of this run."""
+        before = self.previous(300)
+        s = self.ask_fails()
+        for key in ("limit_5h", "limit_tydzien", "kredyty", "ts"):
+            self.assertEqual(s[key], before[key], key)
+
+    def test_a1_a_good_ask_writes_its_own_time(self):
+        self.previous(300)
+        with mock.patch.object(cu, "fetch_usage", return_value=USAGE):
+            s = cu.summary(NOW)
+        self.assertEqual((s["limit_5h"], s["ts"]), ("6% · odnowienie 22:39", int(NOW.timestamp())))
+
+    def test_a1_a_reading_older_than_15_min_is_not_kept(self):
+        before = self.previous(cu.KEEP_S + 1)
+        s = self.ask_fails()
+        self.assertEqual((s["limit_5h"], s["limit_tydzien"], s["kredyty"]), (cu.NO_DATA,) * 3)
+        self.assertEqual(s["ts"], before["ts"])  # the age keeps growing for the Gatus probe
+
+    def test_a2_no_reading_ever_gives_ts_zero(self):
+        """A2: /wiek/usage.json counts the age from `ts`; with no good reading known it is 0, so
+        the probe alarms instead of falling back to the file's fresh mtime."""
+        for prev in (None, "{broken", {"limit_5h": cu.NO_DATA}, {"ts": "x"}, {"ts": True}):
+            if prev is None:
+                if os.path.exists(self.out):
+                    os.remove(self.out)
+            else:
+                with open(self.out, "w") as f:
+                    f.write(prev if isinstance(prev, str) else json.dumps(prev))
+            s = self.ask_fails()
+            self.assertEqual((s["limit_5h"], s["ts"]), (cu.NO_DATA, 0), prev)
+
+    def test_a2_the_age_probe_reads_ts(self):
+        """A2: claude-usage-http /wiek/ gives the age of the limit reading, over an hour = alarm."""
+        loader = importlib.machinery.SourceFileLoader("cu_http", os.path.join(HERE, "claude-usage-http"))
+        spec = importlib.util.spec_from_loader("cu_http", loader)
+        http = importlib.util.module_from_spec(spec)
+        loader.exec_module(http)
+        self.previous(3601)
+        with mock.patch.object(cu, "fetch_usage", side_effect=OSError("down")), mock.patch("sys.stderr"):
+            self.assertEqual(cu.main(), 0)
+        status, body = http.wiek(os.path.dirname(self.out), os.path.basename(self.out),
+                                 now=NOW.timestamp())
+        self.assertEqual((status, body["zrodlo"]), (200, "ts"))
+        self.assertGreaterEqual(body["wiek_s"], 3600)
+
+
 class AskPromptsTest(Base):
     def write(self, *lines):
         with open(os.path.join(self.projects, "a.jsonl"), "w") as f:
@@ -213,7 +277,9 @@ class OutputTest(Base):
             text = f.read()
         self.assertNotIn(SECRET, text)
         data = json.loads(text)
-        self.assertTrue(all(isinstance(v, str) for v in data.values()))
+        # strings for the Homepage tile; `ts` (HOM-1000) is the one number, the reading's time
+        self.assertTrue(all(isinstance(v, str) for k, v in data.items() if k != "ts"))
+        self.assertIsInstance(data["ts"], int)
         self.assertEqual(oct(os.stat(self.out).st_mode & 0o777), "0o644")
         self.assertFalse(os.path.exists(self.out + ".tmp"))
 

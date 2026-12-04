@@ -11,7 +11,7 @@ kept with label czeka-na-właściciela: 2
 KEEP HOM-901: label czeka-na-właściciela — Router: rezerwacja adresu dla nowego CT
 KEEP HOM-902: label czeka-na-właściciela — Vaultwarden: zapisać hasło aplikacji
 kept for other reasons: 1
-KEEP HOM-903: karencja (completed < 24 h ago) — Karta OKF modułu glos'''
+KEEP HOM-903: karencja (completed < 72 h ago) — Karta OKF modułu glos'''
 args = sys.argv[1:]
 with open("linear-calls.log", "a", encoding="utf-8") as f:
     f.write(" ".join(args) + "\n")

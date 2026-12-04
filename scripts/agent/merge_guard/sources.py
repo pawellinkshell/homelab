@@ -484,14 +484,25 @@ def used_up(pct):
     return pct >= 100
 
 
+def usage_read_at(data, mtime):
+    """When the limit lines of usage.json were read: its `ts` (HOM-1000: a failed ask keeps the
+    last good lines with their own time), never later than the write; the mtime of a file
+    without `ts`."""
+    ts = data.get("ts") if isinstance(data, dict) else None
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or ts <= 0:
+        return mtime
+    return min(float(ts), mtime)
+
+
 def usage_signal(path, now, parse):
     """The claude-usage reading, or None when there is no fresh and usable one."""
     try:
-        at = os.path.getmtime(path)
+        with open(path, encoding="utf-8") as f:
+            at = os.fstat(f.fileno()).st_mtime
+            data = json.load(f)
+        at = usage_read_at(data, at)
         if now - at > USAGE_MAX_AGE:
             return None
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
         read = {k: parse(data.get(k, ""), at) for k in ("limit_5h", "limit_tydzien")}
     except (OSError, ValueError, TypeError, AttributeError):
         return None
