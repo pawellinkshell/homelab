@@ -231,6 +231,23 @@ class Orca(unittest.TestCase):
             self.assertEqual(json.loads(st.read_text())["orca"]["sent"], {ORCA["id"]: ORCA["finishedAt"]})
 
 
+class OrcaLookup(unittest.TestCase):
+    def test_run_waiting_for_pr_lookup_is_not_marked_sent(self):
+        """review B5 (round 3): a failed PR lookup leaves the run unsent, so a later tick tags it."""
+        untagged = dict(ORCA, id="aaaaaaaaaaaa", title="PR #5 review", pr=5)
+        with tempfile.TemporaryDirectory() as d:
+            st = Path(d) / "st.json"
+            key = Path(d) / "k"
+            key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"orca": key}), \
+                    unittest.mock.patch.object(lz, "orca_runs", return_value=[ORCA, untagged]), \
+                    unittest.mock.patch.object(lz, "pr_issues", side_effect=lambda prs, known: known), \
+                    unittest.mock.patch.object(lz.li, "send", return_value=0):
+                self.assertEqual(lz.main(["orca", "--dni", "100000"]), 0)
+            sent = json.loads(st.read_text())["orca"]["sent"]
+        self.assertEqual(sent, {ORCA["id"]: ORCA["finishedAt"]})   # ORCA has HOM-928 in its title
+
+
 class OpMode(unittest.TestCase):
     """HOM-625: LANGFUSE_SSH_HOST=docker-op reads each cost log with `czytaj <path>`; empty = skipped."""
 

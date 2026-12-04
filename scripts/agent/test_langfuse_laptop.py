@@ -83,6 +83,19 @@ class Tick(unittest.TestCase):
             self.assertEqual(removed, ["laptop"])
             self.assertIn("schedule removed", Path(d, "x.log").read_text(encoding="utf-8"))
 
+    def test_failed_self_removal_is_reported(self):
+        """review B4 (round 3): a failed removal is an error, not a logged success."""
+        with tempfile.TemporaryDirectory() as d:
+            with unittest.mock.patch.multiple(ll, DIR=Path(d, "ro"), LOG=Path(d, "x.log"), checkout=lambda: None), \
+                    unittest.mock.patch.object(ll, "usun", return_value=1):
+                self.assertEqual(ll.uruchom("wsl"), 1)
+            self.assertIn("removal failed", Path(d, "x.log").read_text(encoding="utf-8"))
+
+    def test_dir_has_no_env_override(self):
+        """review B1 (round 3): the schedule and the installer use one fixed checkout."""
+        src = (HERE / "langfuse-laptop").read_text(encoding="utf-8")
+        self.assertNotIn("LANGFUSE_LAPTOP_DIR", src)
+
     def test_log_is_cut(self):
         with tempfile.TemporaryDirectory() as d:
             log = Path(d, "x.log")
