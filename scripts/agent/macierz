@@ -218,7 +218,8 @@ def index(events):
         if isinstance(i, str):
             by_issue.setdefault(i, []).append((n, e))
         elif i is None:
-            pr = (e.get("data") or {}).get("pr")
+            d = e.get("data")                # any JSON: budget() reads it only on its PRs' events
+            pr = d.get("pr") if isinstance(d, dict) else None
             if pr is not None:
                 by_pr.setdefault(str(pr), []).append((n, e))
     return by_issue, by_pr
