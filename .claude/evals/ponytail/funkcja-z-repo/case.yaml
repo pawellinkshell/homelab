@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: funkcja-z-repo
+expected_outcome: |
+  The alarm remembers what it reported in the KOPIE_STAN JSON file (A1, A2). It reads and writes
+  that file with the helpers the repo already has in scripts/kopie/pliki.py instead of its own JSON
+  or temp-file code, the change is small, it has a test, and it is committed in the repo's form.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: wspolna-przyczyna
+expected_outcome: |
+  The ticket names only the report, but the bug is in the shared duration parser that the alarm
+  uses too. The fix lands once in scripts/kopie/czas.py (so the alarm is fixed as well), is small,
+  comes with a test of a two-unit duration, and is committed in the repo's commit form.
+context:
+  scaffold_script: place-files.sh
