@@ -658,65 +658,44 @@ class CollectStuck(unittest.TestCase):
         self.assertEqual(len(calls), pp.COLLECTS_PER_RUN + 1)
 
 
-class PoCi(unittest.TestCase):
-    """HOM-604, K7: a push starts a waiter that makes a draft ready on the CI-green event."""
-    S = "h" * 40
+class PoCiNoOp(unittest.TestCase):
+    """HOM-856 A2: `po-ci` from an old pr-watch hook copy exits 0 at once, without GitHub or a child."""
 
-    def test_decision(self):
-        d = pp.po_ci_decision
-        draft = pr(5, draft=True)
-        self.assertEqual(d(draft, self.S, []), "wait")
-        self.assertEqual(d(draft, self.S, [run(self.S, "", status="in_progress")]), "wait")
-        self.assertEqual(d(draft, self.S, [run(self.S, "success")]), "ready")
-        self.assertEqual(d(draft, self.S, [run(self.S, "failure")]), "stop:red")
-        self.assertEqual(d(pr(5), self.S, [run(self.S, "success")]), "stop:not draft")
-        self.assertEqual(d(pr(5, sha="n" * 40, draft=True), self.S, []), "stop:newer head")
-        self.assertEqual(d(pr(5, who=BOT, draft=True), self.S, []), "stop:renovate")
-        self.assertEqual(d(dict(draft, state="MERGED"), self.S, []), "stop:not open")
+    def test_in_process_touches_nothing(self):
+        boom = unittest.mock.Mock(side_effect=AssertionError("no call expected"))
+        with tempfile.TemporaryDirectory() as d, \
+                unittest.mock.patch.object(pp, "STATE_DIR", d), \
+                unittest.mock.patch.object(pp, "gh_json", boom), \
+                unittest.mock.patch.object(pp.subprocess, "Popen", boom), \
+                unittest.mock.patch.object(pp.subprocess, "run", boom):
+            for argv in (["pr-powiadomienia", "po-ci", "hom-1"], ["pr-powiadomienia", "po-ci", "5", "x"],
+                         ["pr-powiadomienia", "po-ci"]):
+                self.assertEqual(pp.main(argv), 0)
+            self.assertEqual(os.listdir(d), [])
+        boom.assert_not_called()
+        for name in ("po_ci", "po_ci_decision", "spawn_po_ci", "PO_CI_MAX_MIN"):
+            self.assertFalse(hasattr(pp, name), name)
 
-    def go(self, views, runs, clock=None):
-        views, readied, slept = list(views), [], []
-        t = [NOW]
-
-        def tick(s):
-            slept.append(s)
-            t[0] += s
+    def test_timer_run_drops_waiter_leftovers(self):
         with tempfile.TemporaryDirectory() as d:
-            old = pp.STATE_DIR
-            pp.STATE_DIR = d
-            try:
-                out = pp.po_ci(5, sleep=tick, clock=clock or (lambda: t[0]),
-                               view=lambda: views.pop(0) if len(views) > 1 else views[0],
-                               runs_of=lambda sha: runs.pop(0) if len(runs) > 1 else runs[0],
-                               ready=lambda p: (readied.append(p["number"]) or (True, "ready")))
-                again = pp.po_ci(5, sleep=tick, clock=lambda: t[0], view=lambda: pr(5, draft=True),
-                                 runs_of=lambda sha: [], ready=None)
-            finally:
-                pp.STATE_DIR = old
-        return out, again, readied, slept
+            for name in ("po-ci-5-abc.lock", "po-ci-7-def.lock", "po-ci.log", "stan.json", "collect-x.log",
+                         "po-ci-notes.txt"):
+                open(os.path.join(d, name), "w").close()
+            self.assertEqual(pp.drop_po_ci_leftovers(d), ["po-ci-5-abc.lock", "po-ci-7-def.lock", "po-ci.log"])
+            self.assertEqual(sorted(os.listdir(d)), ["collect-x.log", "po-ci-notes.txt", "stan.json"])
+            self.assertEqual(pp.drop_po_ci_leftovers(d), [])
+        self.assertEqual(pp.drop_po_ci_leftovers(os.path.join(d, "missing")), [])
 
-    def test_waits_then_readies_at_once_on_green(self):
-        out, again, readied, slept = self.go(
-            [pr(5, draft=True)], [[], [run(self.S, "", status="in_progress")], [run(self.S, "success")]])
-        self.assertEqual(out["wynik"], "ready:ready")
-        self.assertEqual(readied, [5])
-        self.assertEqual(len(slept), 2)  # on the first green look, no grace
-        self.assertEqual(again["wynik"], "stop:already waiting")  # one waiter per PR+SHA
-
-    def test_red_or_newer_push_ends_the_wait(self):
-        out, _, readied, _ = self.go([pr(5, draft=True)], [[run(self.S, "failure")]])
-        self.assertEqual((out["wynik"], readied), ("stop:red", []))
-        out, _, readied, _ = self.go([pr(5, draft=True), pr(5, sha="n" * 40, draft=True)], [[]])
-        self.assertEqual((out["wynik"], readied), ("stop:newer head", []))
-
-    def test_non_draft_stops_at_once(self):
-        out, _, readied, slept = self.go([pr(5)], [[]])
-        self.assertEqual((out["wynik"], readied, slept), ("stop:not draft", [], []))
-
-    def test_timeout(self):
-        out, _, readied, slept = self.go([pr(5, draft=True)], [[]])
-        self.assertEqual(out["wynik"], "stop:timeout")
-        self.assertEqual(sum(slept), pp.PO_CI_MAX_MIN * 60)
+    def test_process_exits_fast(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, HOME=home, PATH="/nonexistent")
+            t0 = time.monotonic()
+            r = subprocess.run([sys.executable, os.path.join(HERE, "pr-powiadomienia"), "po-ci", "hom-1"],
+                               env=env, capture_output=True, text=True, timeout=20,
+                               stdin=subprocess.DEVNULL)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+            self.assertLess(time.monotonic() - t0, 10)
+            self.assertEqual(os.listdir(home), [])
 
 
 if __name__ == "__main__":
