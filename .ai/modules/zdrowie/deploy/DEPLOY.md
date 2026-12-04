@@ -1,0 +1,15 @@
+# Deploy of module `zdrowie`
+
+Deploy knowledge for the health data stack. Code stays in `deploy/zdrowie/` until T8 (HOM-867, D1); this file only routes. Card: [zdrowie](@/card.md); host: [CT 101](okf:infra/compute/docker).
+
+- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`). Preview `ssh pve-op app-diff zdrowie`; install with smoke and rollback: `python3 scripts/smoke/wdroz.py zdrowie`. [`deploy/zdrowie/manifest.json`; `deploy/pve-op/policy.toml`; `.ai/okf/updates-deploy.md`]
+- What a changed file does: `Dockerfile`, `Dockerfile.dockerignore`, `requirements.txt` and `zbieracz/*.py` rebuild the `zbieracz` image; Grafana provisioning files restart `grafana`; `ts-config/serve.json` restarts `tailscale`; `docker-compose.yml` recreates what it changes. [`deploy/zdrowie/manifest.json`]
+- A `deploy/zdrowie/` change is class B (stack in `scripts/agent/klasy.json` `stosy`): merge, then deploy and verify. [`scripts/agent/klasy.json`]
+- Not automatic: renowacja leaves the stack alone (`RECZNE`: `garmin-fetch-data` restarts in a loop on every link failure and the stack has only a container check, so a good version would be rolled back). The agent deploys after the owner's merge of a Renovate PR. [`deploy/smoke/renowacja.py` `RECZNE`; `docs/zdrowie.md`]
+- Not in the manifest, never touched by a deploy: `.env`, `sekrety/`, `garminconnect-tokens/`, `tanita-konfig/`, `tanita/`, `influxdb/`, `grafana-dane/`, `ts-state/`. [`deploy/zdrowie/manifest.json` `description`]
+- Version limits (Renovate): InfluxDB below 2 (the charts and `garmin-fetch-data` use the 1.x API; a move needs a data migration), Python of the `zbieracz` image only 3.13.x; base image and `requirements.txt` come in one group. [`renovate.json`]
+- First install on a fresh CT: manual steps in README „Wdrożenie (agent)” (directories, owners, `.env`, upstream Garmin dashboards fetched from a pinned commit, not kept in the repo). Take the file list from the manifest, which is the complete one. Owner logins: [vendor-login](@/skills/vendor-login/SKILL.md). [`deploy/zdrowie/README.md`; `deploy/zdrowie/manifest.json`]
+- Timing: `app-deploy` of one stack is allowed in CT 101 by day; never in the backup window 01:55–05:00. [`.ai/infra/compute/docker/card.md`; `docs/aktualizacje.md`]
+- Check after deploy: `python3 scripts/smoke/smoke.py zdrowie` (containers only), `curl -s http://192.168.51.12:8150/api/health`, and after a collector change `docker compose run --rm zbieracz stan` in `/opt/zdrowie` (no new error). [`deploy/smoke/smoke.py`; `docs/zdrowie.md`; `deploy/zdrowie/README.md` „Polecenia”]
+- Restart loop (HOM-480): when its Garmin login fails (no DNS or internet) `garmin-fetch-data` exits and Docker restarts it; on `pve` this shows as repeated veth messages on the stack's network. It heals when the network returns. [`.ai/cezar/services/zdrowie/card.md`; `deploy/smoke/renowacja.py`]
+- Tests before a merge: `python3 deploy/zdrowie/zbieracz/test_zbieracz.py` (no network, synthetic data). [`deploy/zdrowie/README.md`]

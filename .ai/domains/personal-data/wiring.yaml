@@ -1,6 +1,6 @@
 # Wiring of domain personal-data (HOM-867 T6.0, D3): which side produces and consumes which
 # event. Same layout as .ai/domains/papers-and-money/wiring.yaml. Modules immich (T6.2,
-# `producer`), immich-power-tools (T6.5, `consumers`), jellyfin (T6.9, `consumers`), navidrome (T6.11, `consumers`) and beets (T6.12, `producer`, `consumers`) exist; the other sides are still Cezar service folders (`producer_service`/
+# `producer`), immich-power-tools (T6.5, `consumers`), jellyfin (T6.9, `consumers`), navidrome (T6.11, `consumers`), beets (T6.12, `producer`, `consumers`) and zdrowie (T6.13, `producer`, `consumers`) exist; the other sides are still Cezar service folders (`producer_service`/
 # `consumer_services`); a name moves to `producer`/`consumers` when its module card exists (T6.x). A side outside the
 # homelab (the owner, a vendor) is `producer_external`/`consumer_external`. `flow_candidates`
 # lists flows that cross into another domain: candidates for platform/flows/ (T7), recorded
@@ -40,11 +40,11 @@ events:
     context: health
     carrier: folder /mnt/crucial/zdrowie/do-importu/<zrodlo>/ (files at least 10 min old)
     producer_external: owner
-    consumer_services: [zdrowie]
+    consumers: [zdrowie]
   - name: health.measurements.fetched
     context: health
     carrier: file /mnt/crucial/zdrowie/stan/stan.json (times, errors, file counts; no values) after the 06:30 run
-    producer_service: zdrowie
+    producer: zdrowie
     consumer_services: [homepage]
   - name: scan.uploaded
     context: media
@@ -75,11 +75,11 @@ invariants:
   - id: health-archive-append-only
     aggregate: Surowy pomiar
     rule: The raw health archive is append only; charts are rebuilt from it.
-    enforced_by: .ai/cezar/services/zdrowie/invariants.yaml (archive-append-only, charts-rebuildable)
+    enforced_by: .ai/modules/zdrowie/agent/invariants.yaml (archive-append-only, charts-rebuildable)
   - id: no-vendor-sync
     aggregate: Surowy pomiar
     rule: No data is sent from one vendor app to another.
-    enforced_by: .ai/cezar/services/zdrowie/invariants.yaml (no-vendor-sync)
+    enforced_by: .ai/modules/zdrowie/agent/invariants.yaml (no-vendor-sync)
   - id: duplicates-owner-only
     aggregate: Zdjęcie
     rule: Agents only measure Immich duplicates; the owner resolves them.

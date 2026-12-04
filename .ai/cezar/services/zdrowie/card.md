@@ -5,10 +5,12 @@ service: zdrowie
 domain: personal-data
 code_refs: [deploy/zdrowie/**, docs/zdrowie.md, .ai/cezar/services/zdrowie/events.yaml, .ai/cezar/services/zdrowie/invariants.yaml, .ai/cezar/services/zdrowie/agent.yaml]
 docs: [docs/zdrowie.md, deploy/zdrowie/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Zdrowie (service card)
+
+Moved: module [zdrowie](okf:modules/zdrowie) (HOM-867 T6.13) now holds the contract, events, agent and deploy; this folder stays until T7.
 
 Context „Zdrowie” (`health`) of domain personal-data. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Moved from `.ai/okf/zdrowie.md` (HOM-385).
 
