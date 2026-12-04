@@ -6,7 +6,7 @@ name: Etykiety PR
 on:
   pull_request:
     branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, closed]
+    types: [opened, edited, reopened, synchronize, ready_for_review, closed]
   workflow_dispatch:
     inputs:
       pr:
@@ -37,3 +37,9 @@ jobs:
           PR_ETYKIETY_GH: gh
           PR: ${{ github.event.pull_request.number || inputs.pr }}
         run: python3 scripts/agent/pr-etykiety $PR --bez-linear
+      - name: Twierdzenia o CI w opisie (SHA głowy)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.action != 'closed' }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/checks/check_pr_ci_claim.py
