@@ -1,0 +1,19 @@
+# Invariants of module immich (HOM-867 T6.2), kinds as in Service folders (.ai/okf-format.md).
+# Copied from .ai/cezar/services/immich/invariants.yaml (stays until T7). No machine-checked rule:
+# the port is published on all addresses (0.0.0.0:2283), so ports_bound_to would be false.
+# service_facts.py checks only the service folder file; a later tooling task switches the reader.
+service: immich
+invariants: []
+documented:
+  - id: duplicates-owner-only
+    rule: Agents only measure duplicates; the owner resolves them.
+    enforced_by: read-only API key ~/.config/homelab/immich-duplikaty (HOM-9) and the read-only gate (192.168.51.25:8201)
+  - id: library-backed-up
+    rule: The library /mnt/crucial/immich is copied to PBS host/immich-library-auto every night.
+    enforced_by: deploy/nightly-backup/immich-pbs-backup
+  - id: dump-before-upgrade
+    rule: A new Immich version is deployed only after a pg_dumpall of the database; Immich is not in renowacja AUTO.
+    enforced_by: deploy/smoke/renowacja.py RECZNE; docs/aktualizacje.md „Procedura wdrożenia (agent)”
+  - id: oidc-no-auto-register
+    rule: OIDC „Auto register” stays off, so an email mismatch fails instead of creating an empty account.
+    enforced_by: Immich admin settings (database); deploy/immich/README.md

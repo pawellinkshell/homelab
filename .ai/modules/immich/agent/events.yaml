@@ -1,0 +1,12 @@
+# Events of module immich (HOM-867 T6.2). Names only (Invariant 1, D3): who reads each event is
+# in the parent domain's wiring.yaml (.ai/domains/personal-data/wiring.yaml). Copied from
+# .ai/cezar/services/immich/events.yaml (stays until T7) without the other side. The deploy
+# after a merge (integration.pr.merged) is a flow candidate in the domain wiring, not listed here.
+service: immich
+emits:
+  - name: media.photo.uploaded
+    status: proposed
+    carrier: none we read; uploads land in the Immich DB and /mnt/crucial/immich/library
+  - name: media.duplicates.measured
+    carrier: report of scripts/immich/duplikaty.py (stdout or --json file), numbers copied into docs/immich-duplikaty.md
+consumes: []
