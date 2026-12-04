@@ -647,6 +647,28 @@ class Upcoming(Base):
         self.assertEqual(stored("PASS"), ("start", ["recenzja_codex"], due))
         self.assertEqual(stored("nieznane", unknown_before=1), ("eskalacja", ["recenzja_claude"], due))
 
+    def test_hom888_a3_the_panel_reads_the_engines_retry_rule(self):
+        """HOM-888 A3: the panel's forecast after a `nieznane` (a stage and the merge) comes from
+        `engine.after_unknown`, not from a copy: a changed rule changes the forecast too."""
+        (start,) = self.tick(self.facts(reviewed=False))
+        (claude,) = start.keys
+        self.write("state/executor.json", {
+            "keys": {claude: {"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "outcome": "result",
+                              "ts": self.TS}},
+            "results": [{"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "state": "nieznane",
+                         "at": self.TS}]})
+        self.assertEqual(self.upcoming()[0]["kind"], "ponowienie")
+        with mock.patch.object(engine, "after_unknown", lambda streak: Action.ESCALATE):
+            self.assertEqual(self.upcoming()[0]["kind"], "eskalacja")
+        (merge,) = self.tick(self.facts())
+        self.handed_over(merge)
+        self.write("state/executor.json", {"keys": {
+            "mg:7:%s:automerge" % HEAD: {"pr": 7, "sha": HEAD, "stage": "scalenie",
+                                         "outcome": "nieudane", "ts": self.TS}}})
+        self.assertEqual(self.upcoming()[0]["kind"], "ponowienie")
+        with mock.patch.object(engine, "after_unknown", lambda streak: Action.ESCALATE):
+            self.assertEqual(self.upcoming()[0]["kind"], "eskalacja")
+
     def test_a2_a_fail_on_the_last_round_and_a_limit_follow_the_engine(self):
         """Review (pre-round limit): a FAIL that uses up the rounds escalates (engine._exhausted); a
         LIMIT is dropped before the priority (the running Codex review is the WAIT), and alone it

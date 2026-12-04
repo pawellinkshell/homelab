@@ -27,7 +27,8 @@ sys.path.insert(0, HERE)
 import test_merge_guard_executor as base  # noqa: E402
 from merge_guard import executor as ex, github_reporter as gr, shadow, sources, tryb, wdrozenie  # noqa: E402
 from merge_guard import web  # noqa: E402
-from merge_guard.model import Stage, State, UsageSignal  # noqa: E402
+from merge_guard import engine  # noqa: E402
+from merge_guard.model import Action, Stage, State, UsageSignal  # noqa: E402
 
 HEAD = base.HEAD
 MERGE_SHA = "m" * 40
@@ -1004,6 +1005,71 @@ class ApiWindow(base.Sandbox):
         self.assertEqual(self.executor.stored(80), ())  # 17 min: still passing
         self.tick(src, advance=ex.API_RETRY_WINDOW)
         self.assertEqual([r.state for r in self.executor.stored(80)], [State.UNKNOWN])
+
+
+class OneRetryRule(K5Harness):
+    """HOM-888 A3: every source of `nieznane` takes the same rule, `engine.after_unknown`: one
+    automatic retry per (head, stage), then the owner. A passing GitHub API error is no `nieznane`
+    within one window per (PR, head, stage); the window is not renewed after the first one."""
+    API = "pr-review: gh pr view %d --json state,headRefOid: HTTP 502: Bad Gateway"
+
+    def reviewable(self, n, klasa="C"):
+        pr = base.PR(n, klasa)
+        pr.add(Stage.CI, State.PASS, base.T0)
+        pr.add(Stage.CHECKS, State.PASS, base.T0)
+        return pr, base.FakeSource([pr])
+
+    def first_unknown(self, source):
+        """Drive one source until its first stored `nieznane`: (PR number, source, stage, the
+        advance of the ticks after it, the rows of the tick that stored it)."""
+        self.calls.review = (0, "started run %s for PR" % base.RUN, "")
+        if source == "exit":  # pr-review start: an exit code that is no fact
+            pr, src = self.reviewable(61)
+            self.calls.review = (3, "", "Orca: registry down")
+            return 61, src, "recenzja_claude", 60, self.tick(src)
+        if source == "watchdog":  # started, then silent
+            pr, src = self.reviewable(62)
+            self.tick(src)
+            return 62, src, "recenzja_claude", ex.WATCHDOG, self.tick(src, advance=ex.WATCHDOG)
+        if source == "merge":  # automerge refused (a conflict)
+            self.calls.merge_rc = [5]
+            pr, src = self.to_merge(63, "A")
+            return 63, src, "scalenie", 60, self.tick(src, advance=0)
+        if source == "api":  # GitHub failing for the whole window
+            pr, src = self.reviewable(64)
+            self.calls.review = (2, "", self.API % 64)
+            for _ in range(ex.MAX_API_RETRIES):
+                self.tick(src, advance=60)
+            return 64, src, "recenzja_claude", 60, self.tick(src, advance=ex.API_RETRY_WINDOW)
+        raise AssertionError(source)
+
+    def test_every_source_retries_once_then_asks_the_owner(self):
+        self.assertEqual((engine.after_unknown(1), engine.after_unknown(2), engine.after_unknown(3)),
+                         (Action.RETRY, Action.ESCALATE, Action.ESCALATE))
+        for source in ("exit", "watchdog", "merge", "api"):
+            with self.subTest(source=source):
+                n, src, stage, advance, rows = self.first_unknown(source)
+                actions = [rows[n]["action"]]
+                for _ in range(4):
+                    rows = self.tick(src, advance=advance)
+                    actions.append(rows[n]["action"])
+                    if rows[n]["action"] == "ESCALATE":
+                        break
+                self.assertEqual(actions.count("RETRY"), 1, actions)
+                self.assertEqual(actions[-1], "ESCALATE", actions)
+                self.assertEqual(rows[n]["stages"], [stage])
+                self.assertEqual(rows[n]["rounds"], 0)
+                self.assertEqual([r.state for r in self.executor.stored(n) if r.stage.value == stage],
+                                 [State.UNKNOWN, State.UNKNOWN])
+
+    def test_the_api_window_is_not_renewed_after_its_nieznane(self):
+        """main 2350483 reset the budget (`base`) after the first `nieznane`, so the RETRY got a
+        second hour of passing errors; now the next API error is the second `nieznane`."""
+        n, src, _, _, _ = self.first_unknown("api")
+        self.assertEqual([r.state for r in self.executor.stored(n)], [State.UNKNOWN])
+        self.tick(src, advance=60)  # RETRY: the review start fails on the API again
+        self.assertEqual([r.state for r in self.executor.stored(n)], [State.UNKNOWN, State.UNKNOWN])
+        self.assertEqual(self.tick(src, advance=60)[n]["action"], "ESCALATE")
 
 
 class ReadsPerTick(unittest.TestCase):
