@@ -4,10 +4,11 @@ description: Pick a free address and keep DNS working.
 domain: foundations
 code_refs: [docs/service-addresses.md, deploy/straznik-lacza/**]
 docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-01T16:14:32Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T15:35:27Z}
 stale_after: "2027-02-11"
 ---
 # Network and IP addresses: 192.168.51.0/24
+Infra node card (tier 0): [infra/nodes/network](../infra/nodes/network/card.md).
 
 ## Facts
 - `.1` router ASUS RT-AX89X (gateway, DHCP, fallback DNS); `.2`–`.9` never used; `.16`–`.99` free pool for new servers; `.100`–`.254` DHCP pool; `.255` broadcast (WoL).
