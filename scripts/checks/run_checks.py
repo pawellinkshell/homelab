@@ -317,7 +317,6 @@ def main():
     ap.add_argument("--no-cache", action="store_true", help="neither read nor store cached results")
     args = ap.parse_args()
     jobs = max(1, args.jobs or default_jobs())
-    install_stop()
 
     os.environ["CEZ_BASE"] = args.base  # check_okf.py and check_syntax.py diff against the same base
     changed, removed = changed_files(args.base)
@@ -391,4 +390,5 @@ def main():
 
 
 if __name__ == "__main__":
+    install_stop()  # only as a script: an importer keeps its own SIGTERM handling
     sys.exit(main())
