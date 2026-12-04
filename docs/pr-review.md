@@ -1,6 +1,6 @@
 # Recenzja PR przez Cezara i auto-merge
 
-Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zostaje jako powrót ([niżej](#silnik-recenzji-hom-728)). PR klasy A (nic na żywo) i klasy B (na żywo z potokiem, smoke i wycofaniem) agent merguje sam, gdy CI i recenzja przejdą; klasa B potrzebuje dwóch niezależnych recenzji. Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
+Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zostaje jako powrót ([niżej](#silnik-recenzji-hom-728)). PR klasy A (nic na żywo) i klasy B (na żywo z potokiem, smoke i wycofaniem) agent merguje sam, gdy CI i recenzja przejdą; klasa B dostaje dwie niezależne recenzje, ale scalenie blokuje tylko pierwsza i kontrole K1–K3 drugiej (decyzja D2). PR tylko z dokumentacją nie potrzebuje recenzji modelu (decyzja D5, [niżej](#warunki-mergeu)). Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
 
 ## Przepływ
 
@@ -18,7 +18,7 @@ Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zo
    Kryterium, którego recenzent nie może sprawdzić lokalnie ([HOM-754](https://linear.app/pawel-linkshell-homelab/issue/HOM-754)), dostaje PASS tylko z dowodem w opisie PR (linia `A<n>: …` w „Weryfikacja” w formie, którą przyjmuje `kryteria-dowody`: polecenie z wynikiem, SHA commita albo test czerwony → zielony), a bez dowodu FAIL. N/A zostaje dla kryterium, które nie dotyczy zmiany, i dla skutku możliwego dopiero po scaleniu, gdy linia `A<n>: N/A: …` podaje powód oraz polecenie sprawdzające albo zadanie HOM-xx. Brak czegoś, co mogło powstać w repo (kod, dokument, lista, konfiguracja), to FAIL, także gdy opis przenosi to do innego zadania, a nadal zamyka bieżące. W drugiej recenzji ta reguła dotyczy tylko B5, który ocenia każde kryterium zamykanego zadania, także pominięte w opisie albo oznaczone N/A; B1–B4 recenzent ocenia z plików w repo, a samo uruchomienie stosu sprawdza po scaleniu smoke `app-deploy`/`deploy` z wycofaniem, więc brak dowodu startu nie jest FAIL.
 4. Krok `verdict` (polecenie, nie agent) sprawdza, że recenzja dotyczy tego samego commita, że recenzent nic nie zmienił i że ostatnia linia to `VERDICT: pass`.
 5. `pr-review` wkleja wynik jako komentarz do PR. Agent wpisuje go też do zadania w Linearze.
-6. FAIL: agent poprawia, wypycha i uruchamia recenzję od nowa. Najwyżej 5 rund, potem pyta Ciebie.
+6. FAIL: agent poprawia i wypycha, a `merge-guard` uruchamia recenzję od nowa. Po 2 rundach `merge-guard` pyta Ciebie (decyzja D3); samo narzędzie `pr-review` ma limit 5 przebiegów.
 7. PASS: agent uruchamia [`scripts/agent/automerge`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/automerge).
    - Klasa A albo B: skrypt merguje (squash) i agent pisze komentarz w Linearze. Po klasie B agent wdraża stos albo komponent i sprawdza wynik.
    - Klasa C, plik spoza klas albo odmowa klasy B: skrypt odmawia i podaje powód. Agent zgłasza Ci PR gotowy do merge'u.
@@ -162,7 +162,7 @@ Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji. Tu stra�
 
 #### Druga recenzja klasy B (HOM-586)
 
-PR klasy B scala się i wdraża bez człowieka, więc jedna recenzja to za mało. `automerge` wymaga dla klasy B dwóch PASS na tym samym SHA:
+PR klasy B scala się i wdraża bez człowieka, więc dostaje dwie recenzje tego samego SHA. Od decyzji D2 ([HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866)) `automerge` wymaga PASS tylko pierwszej, a z drugiej tylko kontroli K1–K3; kiedy FAIL drugiej recenzji blokuje, decyduje `merge-guard`:
 
 1. zwykłej recenzji `pr-review` (Opus, macierz kryteriów),
 2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Cezarze workflow `pr-review-b` (`.ai/cezar/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Sonnet), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `cezar-pr-review-b`, status commita „Cezar review B”, osobny limit 5 przebiegów.
@@ -198,7 +198,9 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 - GitHub Actions dla head SHA jest zielony: każdy krok ocenia najnowszy przebieg, w którym ten krok się wykonał ([HOM-236](https://linear.app/pawel-linkshell-homelab/issue/HOM-236)). Nowszy zielony przebieg zastępuje więc starszy czerwony, np. po poprawie opisu PR. Przebieg po edycji opisu sprawdza tylko opis, więc nie zakryje czerwonego kroku kodu z wcześniejszego pełnego przebiegu. Każdy niezakończony przebieg tego SHA wstrzymuje merge,
 - najnowszy przebieg Cezara `pr-review` dla tego PR i tego samego SHA skończył się (`status` `done`), a jego ścieżka w grafie (`graphState.taken`) kończy się wyjściem `pass` kroku `verdict`; sam stan kroku „done” nie wystarcza, bo w grafie krok `if` jest „done” na obu wyjściach (HOM-398). Przebieg bez ścieżki ocenia się po stanie kroku `verdict` (sprawdzane w API Cezara, nie w komentarzach PR); dla przebiegu wznowionego po limicie ta sama reguła na tekście ostatniego kroku ([wyżej](#przebieg-przerwany-limitem-użycia-hom-153)),
 - każdy plik jest klasy A albo B i nie trafia żadna odmowa klasy B,
-- dla klasy B: najnowszy przebieg `pr-review-b` dla tego SHA przeszedł (ta sama reguła co wyżej) i kontrole K1–K3 nic nie znalazły ([druga recenzja](#druga-recenzja-klasy-b-hom-586)).
+- dla klasy B: kontrole K1–K3 drugiej recenzji nic nie znalazły ([druga recenzja](#druga-recenzja-klasy-b-hom-586)); jej werdykt modelu nie jest wymagany (decyzja D2).
+
+Wyjątek (decyzja D5, [HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866)): PR tylko z dokumentacją (`automerge.docs_only`: każdy plik, także źródło przeniesienia, jest klasy A i leży w `docs/`, jest kartą `.ai/okf/**/*.md` albo plikiem `*.md` poza `.ai/`, bez ścieżek `model-prompt`) nie potrzebuje przebiegu `pr-review`; w dzienniku `review_run: docs-only`. CI, forma i klasy obowiązują dalej.
 
 Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-head-commit`). Gdy ktoś wypchnie coś po sprawdzeniu, GitHub odrzuci merge.
 

@@ -75,17 +75,28 @@ Bramy wstrzymują PR na etapie `wejscie` (akcja `HOLD_GATE`): żaden dalszy etap
 | szkic | PR jest w stanie Draft | `szkic (Draft)` |
 | `wip`, `hold` | PR ma etykietę `wip` albo `hold` | `etykieta hold: zdejmij ją…` |
 | `Depends-On` | w treści PR jest `Depends-On: #123` (kilka linii, kilka numerów, link `…/pull/123`), a wskazany PR nie jest scalony | `czeka na scalenie #123` |
+| `wspolny-commit` | inny otwarty PR ma tę samą głowę (SHA); status `merge-guard` należy do commita, więc żaden z nich nie jest scalany ani zgłaszany jako gotowy (HOM-865) | `wspólny commit z #123: status należy do commita, zamknij jeden z PR-ów` |
 
 Szkic z zielonym CI zdejmuje timer `pr-powiadomienia` (`gh pr ready`). **Obejście:** etykieta
-`guard:override` przepuszcza `wip`, `hold` i `Depends-On`, nigdy szkicu, `FAIL`, limitu rund ani
-decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
+`guard:override` przepuszcza `wip`, `hold` i `Depends-On`, nigdy szkicu, `wspolny-commit`, `FAIL`,
+limitu rund ani decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
+
+**Dodatkowe rundy (HOM-865):** tylko plik właściciela `/etc/homelab/merge-guard-rundy` w CT 103.
+Jedna linia `<PR> <N> HOM-xx [powód]` daje PR-owi N rund ponad limit 2 (N od 1 do 9, liczy się
+największa linia PR-a). Plik musi należeć do roota i nikt inny nie może go zapisywać, inaczej
+merge-guard go pomija; agent nie może więc sam dodać sobie rund. Etykieta w GitHubie nie wystarcza,
+bo token agenta działa tam jako właściciel. Z powłoki Proxmoksa:
+
+```bash
+pct exec 103 -- sh -c 'mkdir -p /etc/homelab && echo "854 1 HOM-865 jeszcze jedna runda" >> /etc/homelab/merge-guard-rundy && chmod 644 /etc/homelab/merge-guard-rundy'
+```
 
 ## Cztery stany etapu
 
 | Stan | Kod wyjścia | Co robi merge-guard |
 |---|---|---|
 | `PASS` | 0 | przechodzi dalej |
-| `FAIL` | 1 | pali jedną rundę, oddaje PR do poprawki (`RETURN_FOR_FIX`); piąta runda: pytanie do właściciela |
+| `FAIL` | 1 | pali jedną rundę, oddaje PR do poprawki (`RETURN_FOR_FIX`); druga runda: pytanie do właściciela (decyzja D3, HOM-854) |
 | `nieznane` | inny kod, timeout | jedna powtórka (`RETRY`); drugie z rzędu: pytanie do właściciela (`ESCALATE`) |
 | `LIMIT` | 7 albo sygnał `claude-usage` | wstrzymuje tylko etapy, które ten limit zużywają ([pauza LIMIT](#pauza-limit)) |
 
@@ -95,10 +106,11 @@ decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
 
 * **Status `merge-guard`** (commit status na SHA głowy, decyzja HOM-818: bez GitHub App):
   `pending` (testy, recenzje, brama, pauza, czeka decyzja właściciela), `success` (wszystkie bramy
-  klasy zaliczone), `failure` (`FAIL` albo 5 rund). Eskalacja zostaje `pending`, więc wymagany
-  check nie przechodzi.
+  klasy zaliczone), `failure` (`FAIL`, PR wraca do poprawki). Eskalacja i wyczerpane rundy
+  („Limit rund wyczerpany (2/2): czeka na decyzję właściciela”) zostają `pending`, więc wymagany
+  check nie przechodzi, a właściciel dopisuje linię do pliku rund albo zamyka PR.
 * **Komentarz-checklista** (`<!-- merge-guard:checklist -->`): tabela etapów, klasa, SHA, rundy
-  `X/5`, konto Claude, następna akcja, po scaleniu wdrożenie i smoke. Zmieniany (`PATCH`), nigdy
+  `X/2`, konto Claude, następna akcja, po scaleniu wdrożenie i smoke. Zmieniany (`PATCH`), nigdy
   dublowany. Szkice i Renovate dostają sam status.
 * **Idempotencja:** `/var/lib/merge-guard/report.json` pamięta podpis treści, więc przy
   niezmienionym stanie nie ma zapisu. Nieudany zapis jest ponawiany (3 razy co przebieg, potem z
