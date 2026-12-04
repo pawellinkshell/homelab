@@ -435,6 +435,14 @@ class Reporter:
         made = self.writer.call("POST", "statuses/%s" % facts.sha, body)
         return {"id": made.get("id"), "how": "status"}
 
+    def success_written(self, pr, sha):
+        """HOM-861 A2: this reporter's `merge-guard` status of the head is `success` on GitHub: its
+        last write worked (a failed or waiting write drops `sig`) and no other PR on the SHA wrote
+        another state since. Only then may the merge run in the same tick."""
+        mine = self.state["checks"].get(str(pr)) or {}
+        return (mine.get("sha") == sha and bool(mine.get("sig")) and not mine.get("fails")
+                and self._by_sha().get(sha) == "success")
+
     # -- K5: the checklist of a merged PR (the executor's deploy follow-up, HOM-824)
     def comment_id(self, pr):
         """The id of the PR's checklist comment this reporter wrote, 0 when none."""
