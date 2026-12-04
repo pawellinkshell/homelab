@@ -1,9 +1,10 @@
 # Invariants of module paperless (HOM-867 T4.3a), kinds as in Service folders (.ai/okf-format.md).
 # Checked rules copied from .ai/cezar/services/paperless/invariants.yaml (which service_facts.py
-# still checks against deploy/paperless/docker-compose.yml; this file is not read yet, a later
-# tooling task switches the reader). The document rules of .ai/cezar/domains/papers-and-money.yaml
-# (import-through-shrink, paperless-mcp-read-only) are the checked rules pre-consume-shrink and
-# mcp-read-only below; the rules of the Claude step are documented rules.
+# still checks against deploy/paperless/docker-compose.yml; it does not check this file).
+# scripts/agent/kontekst puts the rules of this file into the prompt (HOM-928). The document rules
+# of .ai/cezar/domains/papers-and-money.yaml (import-through-shrink, paperless-mcp-read-only) are
+# the checked rules pre-consume-shrink and mcp-read-only below; the rules of the Claude step are
+# documented rules.
 service: paperless
 invariants:
   - id: mcp-read-only

@@ -13,6 +13,7 @@ obszary:
   pve-op: {service: pve-op}
   backup: {service: nightly-backup}
   smart-home: {domain: home}
+  papers-and-money: {domain: papers-and-money}
   lenovo-pve: {service: pve}
   asus-pbs: {service: pbs}
   sieć: {service: router}
