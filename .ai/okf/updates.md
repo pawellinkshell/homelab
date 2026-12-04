@@ -4,7 +4,7 @@ description: Who updates what, and the safe deploy path.
 domain: platform
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T04:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:00:00Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
@@ -13,6 +13,7 @@ sources:
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L72", x-homelab-sha: "5f6aab2715c0"}
 ---
 # Updates: every layer updated automatically or reported
+Platform service (tier 0): [platform/services/updates](../platform/services/updates/card.md).
 
 Related: [updates-deploy](updates-deploy.md) (wdroz.py, renowacja, Jev, deploy step), [updates-checks](updates-checks.md) (smoke, E2E, image cleanup, drift), [updates-tools](updates-tools.md) (restic/rclone, Node tools, CT 201, Mermaid, pip).
 

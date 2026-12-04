@@ -5,10 +5,11 @@ service: unattended-upgrades
 domain: platform
 code_refs: [deploy/unattended-upgrades/**, .ai/cezar/services/unattended-upgrades/events.yaml, .ai/cezar/services/unattended-upgrades/invariants.yaml, .ai/cezar/services/unattended-upgrades/agent.yaml]
 docs: [deploy/unattended-upgrades/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T10:49:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:00:00Z}
 stale_after: "2027-02-18"
 ---
 # unattended-upgrades (service card)
+Platform service (tier 0): [platform/services/updates](../../../platform/services/updates/card.md).
 
 Context „Aktualizacje” (`updates`) of domain platform. Shared update facts stay in card [updates](../../../okf/updates.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
