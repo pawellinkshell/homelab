@@ -18,7 +18,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 - LXC 107 `lab` on `pve`: Debian 13 (template `debian-13-standard_13.6-1`), unprivileged, `onboot=1`, 1 core, 512 MiB RAM + 256 MiB swap, rootfs 4 GB on `local-lvm`; no nesting (no Docker). [`deploy/lab/utworz-ct.sh` `pct create`]
 - Address `192.168.51.24`, MAC `BC:24:11:6C:07:24` (fixed so the reservation can exist first), router name `lab` (`lab.home`, reservation set). [`docs/service-addresses.md` „Mapa adresów”; `deploy/lab/utworz-ct.sh`]
 - Created by `deploy/lab/utworz-ct.sh` (owner, lane 3 via `git archive … | ssh pve-ask`); rerunnable, the CA survives a rerun. [`deploy/lab/README.md`]
-- Backup: whole CT in nightly vzdump (`all=1`); the owner keeps a copy of the CA root key in Vaultwarden. Updates: unattended-upgrades security + `53lab-caddy` (`dl.cloudsmith.io`). [`deploy/lab/README.md`]
+- Backup: whole CT in nightly vzdump (`all=1`); the owner keeps a copy of the CA root key in the owner's password vault. Updates: unattended-upgrades security + `53lab-caddy` (`dl.cloudsmith.io`). [`deploy/lab/README.md`]
 
 ## Do
 1. Container changes: owner over lane 3; config changes go through the service folder's deploy (`ssh pve-op deploy lab`).
