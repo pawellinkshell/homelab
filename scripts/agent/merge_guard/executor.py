@@ -250,12 +250,16 @@ class Executor:
     def record_rounds(self, facts, decision):
         """HOM-865: for a PR that is not live (the fuse) only the round keys of a RETURN_FOR_FIX or
         an ESCALATE are written to this file: no process starts and nothing is written to GitHub
-        (the reporter writes the status as always), so a round spent under the fuse still counts."""
+        (the reporter writes the status as always), so a round spent under the fuse still counts.
+        A return is recorded as `:burned`, never as the return key: nothing was returned, and a
+        reverted engine would read that key as done (review B4 of 4b6f5e0)."""
         if decision.action not in (Action.RETURN_FOR_FIX, Action.ESCALATE):
             return []
         stage = decision.stages[0] if decision.stages else None
         records = []
         for key in decision.keys:
+            if key and key.endswith(":return"):
+                key = key[:-len(":return")] + engine.BURNED
             if key and is_round_key(key) and key not in self.state["keys"]:
                 self._mark(key, facts, stage, decision.action, "shadow",
                            "fuse: the round is recorded, nothing runs")
@@ -285,7 +289,8 @@ class Executor:
         keep = set(open_prs)
         self.state["keys"] = {k: v for k, v in self.state["keys"].items()
                               if v.get("pr") in keep or (v.get("action") == MERGE_ACTION
-                                                         and v.get("outcome") == "starting")}
+                                                         and v.get("outcome") == "starting")
+                              or is_round_key(k)}  # HOM-865: a reopened PR keeps its rounds
         self.state["results"] = [r for r in self.state["results"] if r.get("pr") in keep]
         self.state["api"] = {k: v for k, v in self.state.get("api", {}).items()
                              if int(k.split(":")[0]) in keep}

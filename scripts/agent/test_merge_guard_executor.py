@@ -774,7 +774,7 @@ class ClassC(Sandbox):
         self.executor.forget([])
         self.assertEqual(self.executor.round_keys(15), frozenset(
             {"mg:15:%s:return" % ("1" * 40), "mg:15:%s:burned" % ("2" * 40), "mg:15:rounds:2"}))
-        self.assertNotIn("mg:15:%s:ci:start:0" % ("3" * 40), keys)
+        self.assertNotIn("mg:15:%s:ci:start:0" % ("3" * 40), self.executor.state["keys"])
         pr = PR(16)
         pr.add(Stage.CI, State.FAIL, T0)
         self.tick(FakeSource([pr]), live=frozenset())
