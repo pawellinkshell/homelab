@@ -463,6 +463,39 @@ class Coverage(unittest.TestCase):
         self.assertEqual(res[0]["result"], "SKIP")
 
 
+class HaAdminGate(unittest.TestCase):
+    """HOM-663: a gate refusal is 403 or 400 with the gate mark (`bad value` is 400, HOM-651)."""
+
+    def answer(self, status, mark=True):
+        body = smoke.BRAMKA_MARK + b": x" if mark else b'{"error": "x"}'
+        return mock.patch.object(smoke, "ha_admin", return_value=(status, {}, body))
+
+    def test_gate_refusal_as_400_or_403_passes_forbidden_check(self):
+        # A1
+        for status in (400, 403):
+            with self.answer(status):
+                self.assertIn("poza listy", smoke.ha_admin_zakazane())
+        for status, mark in ((400, False), (200, False), (502, True)):
+            with self.answer(status, mark), self.assertRaises(smoke.Fail):
+                smoke.ha_admin_zakazane()
+
+    def test_allowed_light_data_fails_only_on_gate_refusal(self):
+        # A2
+        check = dict(smoke.STACKS["bramka"])["ha-admin dozwolone"]
+        for status, mark in ((200, False), (422, False), (502, True)):
+            with self.answer(status, mark) as sent:
+                check()
+            cmd = sent.call_args.args[0]
+            self.assertEqual((cmd["domain"], cmd["service"], cmd["service_data"]),
+                             ("light", "turn_on", {"brightness_pct": 50}))
+            self.assertEqual(cmd["target"], {"entity_id": ["light.zz_bramka"]})
+        for status in (400, 403):
+            with self.answer(status), self.assertRaises(smoke.Fail):
+                check()
+        with self.answer(503), self.assertRaises(smoke.Skip):
+            check()
+
+
 class PocztaImap(unittest.TestCase):
     def run_imap(self, rc, out):
         r = mock.Mock(returncode=rc, stdout=out, stderr="err")
