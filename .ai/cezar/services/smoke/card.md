@@ -5,10 +5,11 @@ service: smoke
 domain: platform
 code_refs: [deploy/smoke/**, scripts/smoke/**, .ai/cezar/services/smoke/events.yaml, .ai/cezar/services/smoke/invariants.yaml, .ai/cezar/services/smoke/agent.yaml]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-03T16:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
 stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)
+Platform service (tier 0): [platform/services/smoke](../../../platform/services/smoke/card.md).
 
 Context „Wdrożenia” (`deployments`) of domain platform. Renowacja and Jev scoring stay in card [updates-deploy](../../../okf/updates-deploy.md); smoke, cleanup and drift timers and the known-object list in [updates-checks](../../../okf/updates-checks.md). Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
