@@ -18,7 +18,7 @@ Shared platform service (tier 0, [platform](../../card.md)): the vault named by 
 - One user (the owner), `SIGNUPS_ALLOWED=false`; master-password login is owner-only. [`deploy/vaultwarden/docker-compose.yml`; agent folder vaultwarden]
 - Agent access: the sidecar publishes `127.0.0.1:8222` inside CT 109 only; agents reach it through an SSH tunnel (CT 103 via `ssh krytyczne`, CT 104 via a key limited to `permitopen="127.0.0.1:8222"`). [`deploy/vaultwarden/docker-compose.yml`; `deploy/vaultwarden/tunel-ct104`; `docs/sejf-agenci.md`]
 - Health probe: the sidecar joins the external Docker network `sejf-zdrowie` (alias `sejf`, created by stack `homepage`), so Gatus and the tile probe `http://sejf/alive` without a LAN port. [`deploy/vaultwarden/docker-compose.yml`; `deploy/homepage/docker-compose.yml`]
-- Data `vw-data/` (SQLite, attachments, `rsa_key.pem`) is root-owned on the CT 109 disk, so in the nightly vzdump; plus a nightly checked DB copy and an offsite copy, card [backup](../../standards/backup/card.md). [`deploy/nightly-backup/vaultwarden-db-backup`; agent folder vaultwarden]
+- Data `vw-data/` (SQLite, attachments, `rsa_key.pem`) is root-owned on the CT 109 disk, so in the nightly vzdump; plus a nightly checked DB copy (vzdump hook, keep 7) that `zrzuty-baz` takes offsite, card [backup](../../../okf/backup.md). [`deploy/nightly-backup/vaultwarden-db-backup`; agent folder vaultwarden; card backup]
 
 ## Do
 - Change of the stack: only as described in [DEPLOY.md](deploy/DEPLOY.md). Restore or emergency: `docs/sejf-awaryjnie.md` (owner-facing).
@@ -29,4 +29,4 @@ Shared platform service (tier 0, [platform](../../card.md)): the vault named by 
 - Never restart the stack in 01:55–05:00. [agent folder vaultwarden]
 
 ## Check
-- `ssh krytyczne 'docker ps --filter name=vaultwarden --format "{{.Names}} {{.Status}}"'` → running; Homepage tile `/alive` green.
+- `ssh krytyczne 'docker ps --filter name=vaultwarden --format "{{.Names}} {{.Status}}"'` → healthy; Homepage tile (probe `http://sejf/alive`) green.

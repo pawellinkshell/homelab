@@ -16,7 +16,7 @@ Shared platform service (tier 0, [platform](../../card.md)) behind the [sso](../
 - People reach it only at `https://lab.home:1411` through Caddy (passkey RP ID `lab.home`); the LAN port is for Caddy and `/healthz`. [`deploy/pocket-id/README.md` table; card sso]
 - Passkeys only, no passwords; apps join through OIDC or forward auth (Caddy snippet `import sso <groups>` asks oauth2-proxy). [`deploy/pocket-id/README.md`; standard sso]
 - oauth2-proxy keeps no state: session = encrypted cookie `_lab_sso` for `lab.home`, valid on every port; `/ping` = `OK` feeds Gatus, the tile and smoke `/zdrowie/sso`. [`deploy/pocket-id/README.md` „Jedno logowanie”; agent folder pocket-id]
-- Containers run as uid 1000 with `cap_drop: ALL` and `no-new-privileges`; images pinned by digest. [`deploy/pocket-id/README.md` table]
+- `pocket-id` runs as `1000:1000`, `oauth2-proxy` as `65532:65532` with a read-only root filesystem; both with `cap_drop: ALL` and `no-new-privileges`; images pinned by digest. [`deploy/pocket-id/docker-compose.yml`]
 - Secrets: `.env` (600) holds `POCKET_ID_ENCRYPTION_KEY` and `SSO_*`; `data/` (SQLite, uploads) is useless without that key; both are outside the manifest and in the CT 109 nightly vzdump together. [`deploy/pocket-id/manifest.json` description; `deploy/pocket-id/README.md` table]
 - Recovery without any passkey: a one-time login link from the container CLI, valid 1 hour; there are no printable recovery codes. [`deploy/pocket-id/README.md` „Nowe urządzenie, zgubione urządzenie, odzyskanie”]
 - Failure of either container: every app behind `import sso` stops opening (502 or a login loop). [`deploy/pocket-id/README.md` „Awaria Pocket ID albo oauth2-proxy”]
