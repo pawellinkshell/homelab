@@ -1,0 +1,32 @@
+# Agent contract of module ezviz-proxy (HOM-867 T6.7, HOM-973, D7). Copied from
+# .ai/cezar/services/ezviz-proxy/agent.yaml (stays until a later tooling task switches
+# scripts/agent/kontekst and the hooks to module folders) and tidied: context points at the module
+# and domain files. Class B stack (pve-op [apps], scripts/agent/klasy.json `stosy`); module cards
+# are class A.
+service: ezviz-proxy
+kind: service
+domain: home
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/modules/ezviz-proxy/card.md
+  - .ai/modules/ezviz-proxy/generated.md
+  - .ai/modules/ezviz-proxy/deploy/DEPLOY.md
+  - .ai/domains/home/card.md
+  - .ai/domains/home/wiring.yaml
+  - .ai/okf/smart-home.md
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read:
+    - smoke             # python3 scripts/smoke/smoke.py ezviz-proxy (container state only)
+    - containers        # ssh docker 'cd /opt/ezviz-proxy && docker compose ps'
+  host:
+    - ssh pve-op app-diff ezviz-proxy
+    - ssh pve-op app-deploy ezviz-proxy   # or scripts/smoke/wdroz.py ezviz-proxy
+write_paths: [deploy/ezviz-proxy/**, .ai/modules/ezviz-proxy/**]
+never:
+  - publish the stream without a password
+  - publish a port of the proxy itself
+  - change the doorbell settings in the EZVIZ app
+  - read or print .env or data/ezviz_token.json
