@@ -38,6 +38,9 @@ Python version and the environment variables oracles read (KEY_ENV). Only with a
 (untracked files feed oracles but not the tree hash), never in CI, never with --no-cache; a FAIL
 is never stored. Entries older than CACHE_DAYS are removed.
 
+Stop (HOM-887): on SIGTERM (etap2's limit) it prints `run_checks: stopped by signal 15; still
+running: <scripts>`, kills those scripts and exits 124.
+
 Usage: python3 scripts/checks/run_checks.py [--base main] [--require-changes] [--all] [--no-events]
        [--verbose] [--jobs N] [--no-cache]
 Run from the repo root. Exit code 0 = all selected checks passed.
@@ -50,12 +53,17 @@ import importlib.util
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 CHECKS_DIR = os.path.dirname(os.path.abspath(__file__))
+RUNNING = {}  # HOM-887: script -> Popen of the oracle scripts running now
+RUNNING_LOCK = threading.Lock()
+STOP_EXIT = 124  # HOM-887: stopped by SIGTERM
 sys.path.insert(0, CHECKS_DIR)
 import matrix  # noqa: E402
 
@@ -261,11 +269,37 @@ def run_script(script, key):
         out = cache_get(key)
         if out is not None:
             return 0, out, True
-    r = subprocess.run([sys.executable, os.path.join(ROOT, script)], stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, text=True, errors="replace")
-    if key and r.returncode == 0:
-        cache_put(key, r.stdout)
-    return r.returncode, r.stdout, False
+    p = subprocess.Popen([sys.executable, os.path.join(ROOT, script)], stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors="replace")
+    with RUNNING_LOCK:
+        RUNNING[script] = p
+    try:
+        out, _ = p.communicate()
+    finally:
+        with RUNNING_LOCK:
+            RUNNING.pop(script, None)
+    if key and p.returncode == 0:
+        cache_put(key, out)
+    return p.returncode, out, False
+
+
+def _stop(signum, frame):
+    """HOM-887: a SIGTERM (etap2's limit) names the scripts still running, the only trace of a hung
+    check (headers print when a script ends), kills them and ends at once."""
+    with RUNNING_LOCK:
+        left = dict(RUNNING)
+    print("\nrun_checks: stopped by signal %d; still running: %s"
+          % (signum, ", ".join(sorted(os.path.basename(s) for s in left)) or "none"), flush=True)
+    for p in left.values():
+        try:
+            p.kill()
+        except OSError:
+            pass
+    os._exit(STOP_EXIT)
+
+
+def install_stop():
+    signal.signal(signal.SIGTERM, _stop)
 
 
 def main():
@@ -356,4 +390,5 @@ def main():
 
 
 if __name__ == "__main__":
+    install_stop()  # only as a script: an importer keeps its own SIGTERM handling
     sys.exit(main())
