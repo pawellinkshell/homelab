@@ -1,0 +1,35 @@
+---
+type: Policy
+description: Platform standard for verifiability - every change type has its oracles in the verifiability matrix, checks run from the matrix, and agents act only inside their bounded context.
+domain: agent-factory
+code_refs: [.ai/verifiability-matrix.json]
+docs: [docs/agent-handoff.md, docs/clean-ai-workflow.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T16:40:00Z}
+stale_after: "2027-03-04"
+---
+# Standard: verifiability
+
+Platform standard (tier 0, [platform](../../card.md)). Oracle lists, test groups, replay and cache detail stay in card [verifiability](../../../okf/verifiability.md); this card holds the rules. Sources in brackets.
+
+## Facts
+- `.ai/verifiability-matrix.json` (class C) maps change types (path globs, `exclude`, `exclude_keep`, `removed`, `all`) to oracles: static, behavioral (stage `checks`, `advisory`, `ci` or `deploy`) and cross (`pr-review`), plus review rows. [card verifiability]
+- Every type has at least one static and one behavioral oracle, or `{"none": reason}`; `matrix.py --validate` and `test_matrix.py` enforce it. [card verifiability]
+- `run_checks.py` runs the union of stage-`checks` oracles of the matched types; `advisory` oracles are listed, never run (not even with `--all`). [card verifiability]
+- `pr-review` adds the matched types' rows as `V:` lines and deterministic `E:` rows (criteria without evidence, open questions, card delta). [card verifiability]
+- Type `model-prompt` (CLAUDE.md, `.claude/settings.json`, hooks, model-routing skill and decision, clean-agent policy, workflows, eval cases) needs a passed `agent-eval-rfc` for the head SHA before merge. [card verifiability]
+- Type `workflow` (process paths: workflows, `automerge`, `pr-review`, `handoff`, the matrix) carries review rows for gates, proof, at most one effect and bounded retries ([clean-workflow](../../../okf/policies/clean-workflow.md)). [card verifiability; `CLAUDE.md` „Clean Agent and Clean AI Workflow”]
+- Knowledge roots `.ai/{infra,platform,domains,modules}/*` are type `okf-card`; `.ai/platform/policies/*` and `.ai/platform/decisions/*` stay class C via `exclude_keep`. [card verifiability]
+- Before a run: `scripts/agent/affected-paths` lists the paths an issue will touch and their merge class; `scripts/agent/macierz` rates each open issue `blocked`, `running`, `queue` or `ready`. Both are model-free. [card verifiability; `docs/agent-handoff.md` „Ścieżki zadania przed startem”, „Macierz wykonywalności”]
+- Action matrix: hook `.claude/hooks/macierz-akcji.py` denies a role session's edit outside its bounded context, dependency changes and `gh pr create` before a passed check; the read guard warns on reads outside it. [card verifiability; `docs/agent-handoff.md` „Macierz akcji”]
+
+## Do
+- New check script = add an oracle and a type in the matrix; never a rule in `run_checks.py`. [card verifiability]
+- Preview the types of a path: `python3 scripts/checks/matrix.py <path>…`. [card verifiability]
+- Before a PR: `python3 scripts/checks/run_checks.py` (`--all` for every check). [`CLAUDE.md` „Changes to the repo”]
+
+## Don't
+- Never edit the matrix or class lists outside an owner-merged PR (class C). [`CLAUDE.md` „Changes to the repo”]
+- Never rerun checks just to read a long log: a passing check prints only warnings and its last line, `--verbose` prints all. [card verifiability]
+
+## Check
+- `python3 scripts/checks/matrix.py --validate`. [card verifiability]
