@@ -170,6 +170,34 @@ class Reading(unittest.TestCase):
         f, _ = self.facts({"labels": ["guard:rundy+2", "guard:override"]}, {})
         self.assertEqual(f.extra_rounds, 0)  # no file given: never the host's
 
+    def test_the_rounds_file_is_read_only_as_a_regular_file(self):
+        """HOM-865 (review B1 of 863f1ef): a FIFO (or any non-regular file) at the path gives no
+        grant and never blocks the tick."""
+        if os.name != "posix":
+            self.skipTest("FIFOs need POSIX (CT 103/104)")
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            fifo = os.path.join(tmp, "rundy")
+            os.mkfifo(fifo, 0o644)
+            got = []
+            t = threading.Thread(target=lambda: got.append(
+                sources.extra_rounds(fifo, 1, owner=os.getuid())), daemon=True)
+            t.start()
+            t.join(5)
+            self.assertFalse(t.is_alive(), "reading a FIFO blocked")
+            self.assertEqual(got, [0])
+            self.assertEqual(sources.extra_rounds(tmp, 1, owner=os.getuid()), 0)  # a directory
+
+    def test_production_reads_grants_only_from_the_fixed_path(self):
+        """HOM-865 (review B5 of 863f1ef): no environment variable moves the rounds file; only a
+        caller of main() (tests) passes another path."""
+        import inspect
+        self.assertEqual(inspect.signature(cli.main).parameters["rounds_file"].default,
+                         sources.ROUNDS_FILE)
+        self.assertEqual(sources.ROUNDS_FILE, "/etc/homelab/merge-guard-rundy")
+        with open(cli.__file__, encoding="utf-8") as f:
+            self.assertNotIn("MERGE_GUARD_ROUNDS_FILE", f.read())
+
     def test_an_unreadable_dependency_holds_instead_of_failing(self):
         data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
         data["pulls"][0]["body"] = "Depends-On: #8"

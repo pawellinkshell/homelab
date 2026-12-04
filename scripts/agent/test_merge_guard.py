@@ -464,6 +464,21 @@ class FailAndUnknown(unittest.TestCase):
         later = facts(intake(sha="9" * 40), sha="9" * 40, done=frozenset(d.keys))
         self.assertIn(HEAD, engine.failed_shas(later))
 
+    def test_a_return_under_a_grant_uses_its_own_key(self):
+        """HOM-865 (review B4 of 863f1ef): past MAX_ROUNDS (an owner grant) a return is kept under
+        `:return-extra`, which a reverted engine (old limit, no grants) does not read as done, so it
+        still escalates that head; the new engine counts it like a return."""
+        spent = self.failed_before(engine.MAX_ROUNDS)
+        d = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4))
+        self.assertEqual((d.action, d.keys), (Action.RETURN_FOR_FIX, ("mg:1:%s:return-extra" % HEAD,)))
+        again = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4,
+                         done=frozenset(d.keys)))
+        self.assertEqual(again.action, Action.WAIT_PUSH)
+        later = facts(intake(sha="9" * 40), sha="9" * 40, done=frozenset(d.keys))
+        self.assertIn(HEAD, engine.failed_shas(later))
+        first = go(facts(intake(), result(CI, State.FAIL)))
+        self.assertEqual(first.keys, ("mg:1:%s:return" % HEAD,))  # within the limit: as before
+
     def test_a_merged_pr_deploys_whatever_the_rounds(self):
         """HOM-865: the round guard never holds the deploy of a merged class B PR."""
         d = go(facts(intake("B"), *self.failed_before(engine.MAX_ROUNDS), merged=True, closed=True))
