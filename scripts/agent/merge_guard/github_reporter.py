@@ -165,6 +165,10 @@ def stage_rows(row):
 
 
 OWNER_MERGE_TITLE = "Wszystkie bramy zaliczone: czeka na scalenie przez właściciela"
+# HOM-893: GitHub blocks the merge button of a head in conflict with main; never `success` then
+CONFLICT_TITLE = "Konflikt z `main`: przycisk scalenia zablokowany, potrzebny nowy commit"
+CONFLICT_LINE = ("konflikt z `main` (GitHub: `mergeable` false): rozwiąż go nowym commitem, "
+                 "merge-guard sprawdzi nowy commit od początku")
 
 
 def owner_merge(facts, decision):
@@ -174,6 +178,11 @@ def owner_merge(facts, decision):
     return (intake is not None and intake.klasa == "C" and not decision.exhausted
             and decision.stages == (Stage.MERGE,)
             and decision.action in (Action.ASK_OWNER_MERGE, Action.WAIT_OWNER))
+
+
+def conflict(facts, decision):
+    """HOM-893: the class C owner merge of a head GitHub reports in conflict with main."""
+    return facts.conflict and owner_merge(facts, decision)
 
 
 def outcome(facts, decision, row):
@@ -193,6 +202,8 @@ def outcome(facts, decision, row):
         title = "Limit rund wyczerpany (%s): czeka na decyzję właściciela" % _rounds(row)
     elif action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
         status, conclusion, title = "completed", "failure", "FAIL: PR wraca do poprawki"
+    elif conflict(facts, decision):
+        status, conclusion, title = "completed", "action_required", CONFLICT_TITLE
     elif owner_merge(facts, decision):
         # K6 (HOM-832): every gate passed; `success` lets the owner merge with the normal button
         # once `merge-guard` is a required check. merge-guard still never merges class C.
@@ -242,11 +253,14 @@ def footer_live(klasa):
     return FOOTER_LIVE % (", recenzję Codex" if klasa == "B" else "", merge)
 
 
-def owner_line(row):
-    """What the owner is asked for, or None."""
+def owner_line(row, conflicted=False):
+    """What the owner is asked for, or None. `conflicted`: the head conflicts with main (HOM-893,
+    `conflict()`), so the merge step is not „gotowy do scalenia”."""
     action = row.get("action")
     if action not in OWNER_ACTIONS:
         return None
+    if conflicted:
+        return CONFLICT_LINE
     if row.get("exhausted"):
         # the reader takes the largest grant of a PR; the smallest grant that lets one more round
         # through: above the grant in use, and a budget above every round burned so far (review
@@ -264,10 +278,10 @@ def owner_line(row):
     return "eskalacja (%s): %s" % (", ".join(row.get("stages") or []) or "-", row.get("reason") or "")
 
 
-def checklist_body(row, plan, out):
+def checklist_body(row, plan, out, conflicted=False):
     """The comment: the same text for the same facts, so an unchanged state is never written."""
     table = "\n".join("| %s | %s |" % kv for kv in stage_rows(row))
-    owner = owner_line(row)
+    owner = owner_line(row, conflicted)
     live = row.get("mode") == "LIVE"
     return "\n".join(
         [CHECKLIST_MARKER] + ([K5_MARKER] if merges_itself(row) else []) + [
@@ -362,7 +376,8 @@ class Reporter:
                 writes += self._check(facts, out)
                 if not (facts.renovate or facts.draft):
                     plan = plan or self.plan()
-                    writes += self._comment(facts, checklist_body(row, plan, out))
+                    writes += self._comment(facts, checklist_body(
+                        row, plan, out, conflict(facts, decision)))
             except WriteViolation:
                 raise
             except Exception as e:  # noqa: BLE001 - a failed report never stops the decisions

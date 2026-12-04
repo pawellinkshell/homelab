@@ -902,6 +902,83 @@ class SameTextAfterSlimming(unittest.TestCase):
             self.assertEqual(gr.K5_MARKER in body, marked, (klasa, live))
 
 
+class ConflictWithMain(unittest.TestCase):
+    """HOM-893: PR #859 (class C) at d733a8f had `mergeable` false (`DIRTY`) on GitHub while the
+    status said `success` and the checklist „gotowy do scalenia”. The conflict came on the same
+    head after main moved; a new head without the conflict goes back to the owner's merge."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+
+    def read(self, name, pull, broken=()):
+        data = github({1: (HEAD, name, [check("success")], [])})
+        if pull is not None:
+            data["pulls/1"] = [pull]
+        gh = FakeGh(data, broken=broken)
+        source = sources.Source(sources.GitHub("/fake/gh", run=gh), self.tmp,
+                                os.path.join(self.tmp, "u"))
+        return source.facts(source.open_prs()[0], NOW), gh
+
+    def test_the_source_reads_mergeable_of_a_class_c_head(self):
+        """REST `pulls/N`: only `mergeable` false or `mergeable_state` dirty is a conflict; null
+        (GitHub still computing), true, `blocked` (the required check pending), a failed read and
+        a missing row are not (fail-open: today's behaviour)."""
+        for pull, want in (({"mergeable": False, "mergeable_state": "dirty"}, True),
+                           ({"mergeable": None, "mergeable_state": "dirty"}, True),
+                           ({"mergeable": None, "mergeable_state": "unknown"}, False),
+                           ({"mergeable": True, "mergeable_state": "blocked"}, False),
+                           ({"mergeable": True, "mergeable_state": "clean"}, False),
+                           (None, False)):
+            f, gh = self.read("CLAUDE.md", pull)
+            self.assertEqual(f.results[0].klasa, "C")
+            self.assertEqual(f.conflict, want, pull)
+            for argv in gh.calls:
+                sources.check_read_only(argv)
+        f, _ = self.read("CLAUDE.md", {"mergeable": False}, broken=("pulls/1",))
+        self.assertFalse(f.conflict)
+
+    def test_class_a_reads_no_mergeable(self):
+        f, gh = self.read("docs/a.md", {"mergeable": False, "mergeable_state": "dirty"})
+        self.assertFalse(f.conflict)
+        self.assertNotIn("pulls/1", [a[5].split("repos/{owner}/{repo}/", 1)[1].split("?")[0]
+                                     for a in gh.calls])
+
+    def test_conflict_on_the_same_head_is_pending_and_a_new_head_waits_for_the_owner(self):
+        """A1: same head, the next tick sees the conflict: `pending`, the checklist names the
+        conflict, never „gotowy do scalenia”. A2: a new head without it: `success` again."""
+        new = "c" * 40
+
+        def ready(sha, conflict):
+            f = Facts(1, sha, (result(I, klasa="C", needs_eval=False, sha=sha), result(CI, sha=sha),
+                               result(RC, sha=sha), result(CLAUDE, sha=sha)), frozenset(),
+                      conflict=conflict)
+            d = go(f)
+            self.assertEqual(d.action, Action.ASK_OWNER_MERGE)
+            return f, d, row_of(f, d)
+
+        run = Recorder()
+        r = gr.Reporter(gr.Writer("/fake/gh", run=run), os.path.join(self.tmp, "report.json"),
+                        plan=lambda: "Max", kind="status", out=lambda *_: None)
+        r.tick([ready(HEAD, False)], [1])
+        r.tick([ready(HEAD, True)], [1])
+        r.tick([ready(new, False)], [1])
+        statuses = [(p, b["state"]) for m, p, b in run.calls if p.startswith("statuses/")]
+        self.assertEqual(statuses, [("statuses/" + HEAD, "success"), ("statuses/" + HEAD, "pending"),
+                                    ("statuses/" + new, "success")])
+        bodies = [b["body"] for m, p, b in run.calls if p.startswith("issues")]
+        self.assertEqual(len(bodies), 3)
+        self.assertIn("konflikt z `main`", bodies[1])
+        self.assertIn("Konflikt z `main`", [b["description"] for m, p, b in run.calls
+                                            if p.startswith("statuses/")][1])
+        self.assertNotIn("gotowy do scalenia", bodies[1])
+        self.assertNotIn(gr.OWNER_MERGE_TITLE, bodies[1])
+        for body in (bodies[0], bodies[2]):
+            self.assertIn("gotowy do scalenia", body)
+            self.assertIn(gr.OWNER_MERGE_TITLE, body)
+
+
 class Unit(unittest.TestCase):
     def test_both_units_read_the_same_environment_file(self):
         for name in ("merge-guard.service", "merge-guard-ui.service"):
