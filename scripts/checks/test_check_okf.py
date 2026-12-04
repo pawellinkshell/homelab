@@ -305,6 +305,40 @@ class Bundle(ServiceFolders):
         self.assertEqual(len(errs), 1, errs)
         self.assertIn("y.md -> .ai/okf/y.md", errs[0])
 
+    def test_anchor_without_card_ancestor_fails(self):
+        # HOM-892 A2: validate_bundle reads the new roots; @/ needs an ancestor with card.md
+        f = self.files()
+        f[".ai/modules/m/notes.md"] = "See [d](@/deploy/DEPLOY.md).\n"
+        errs = c.validate_bundle([], self.make(f))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn(".ai/modules/m/notes.md:1:", errs[0])
+        f[".ai/modules/m/card.md"] = CARD
+        f[".ai/modules/m/deploy/DEPLOY.md"] = "# Deploy\n"
+        self.assertEqual(c.validate_bundle([], self.make(f)), [])
+
+    def test_okf_id_link(self):
+        # HOM-892 A3: okf:platform/secrets fails without the card, passes with it
+        f = self.files()
+        f[".ai/okf/x.md"] = CARD + "See [s](okf:platform/secrets).\n"
+        errs = c.validate_bundle([], self.make(f))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("okf:platform/secrets", errs[0])
+        f[".ai/platform/secrets.md"] = "# Secrets\n"
+        self.assertEqual(c.validate_bundle([], self.make(f)), [])
+
+    def test_refs_in_frontmatter(self):
+        # HOM-892: code_refs, docs and superseded_by may use @/ and okf:
+        base = ".ai/cezar/services/foo/"
+        root = self.make({base + "card.md": CARD, base + "deploy/DEPLOY.md": "x\n", ".ai/platform/secrets.md": "x\n"})
+        tracked = [base + "deploy/DEPLOY.md"]
+        card = CARD.replace("code_refs: [deploy/foo/**, docs/foo.md]", "code_refs: [\"@/deploy/**\"]")
+        card = card.replace("docs: [docs/foo.md]", "docs: [\"okf:platform/secrets\", \"@/deploy/DEPLOY.md\"]")
+        self.assertEqual(c.validate(cards(card, "services/foo"), ["services/foo"], tracked, root), [])
+        bad = card.replace("okf:platform/secrets", "okf:platform/nope").replace("@/deploy/**", "@/nope/**")
+        errs = c.validate(cards(bad, "services/foo"), ["services/foo"], tracked, root)
+        self.assertTrue(any("okf:platform/nope" in e for e in errs), errs)
+        self.assertTrue(any("@/nope/**" in e for e in errs), errs)
+
 
 DECISION = """---
 type: Decision

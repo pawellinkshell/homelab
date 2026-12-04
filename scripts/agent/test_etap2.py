@@ -214,6 +214,30 @@ Summary:
         self.assertEqual([w["id"] for w in s["wybrane"]],
                          ["okf", "merge-guard-tests", "deploy-docs"])
 
+    def test_a1_a_check_summary_before_a_timeout_gives_no_chosen_checks(self):
+        # HOM-896 A1 (review B5 on #876): run_checks stopped by SIGTERM never prints its own
+        # Summary:, so a summary block from a check's output must not become `wybrane`.
+        out = RUN_CHECKS_OUT.split("\nSummary:")[0] + """
+== test_x.py [x-tests] (types: any)
+Summary:
+  PASS  static     fake: fake.py: from the check output
+Failed: fake.py
+
+run_checks: stopped by signal 15; still running: test_slow.py
+"""
+        s = et.sito(out.splitlines())
+        self.assertEqual(s["wybrane"], [])
+        self.assertEqual(s["typy"], ["any", "merge-guard", "okf-card"])
+        full = et.sito(RUN_CHECKS_OUT.replace("Failed:", "All selected checks passed.\nFailed:")
+                       .splitlines())
+        self.assertEqual(len(full["wybrane"]), 3)
+
+    def test_a1_an_indented_non_row_after_the_summary_gives_no_chosen_checks(self):
+        # HOM-899 A1 (review B5 on #880): only Summary rows and the footer may follow the
+        # block; any other indented line means it is not run_checks' own Summary:.
+        out = RUN_CHECKS_OUT.replace("Failed:", "  unrelated indented output\nFailed:")
+        self.assertEqual(et.sito(out.splitlines())["wybrane"], [])
+
     def test_a2_the_end_is_taken_before_the_worktree_cleanup(self):
         # HOM-896 A2: `koniec` is the end of run_checks, not of the worktree removal.
         clock = [1_800_000_000]

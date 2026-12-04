@@ -330,10 +330,19 @@ def sito(lines):
     a cut or odd output gives shorter lists, never an error. Names only, never the checks' output.
     HOM-896: a check may print the same headers; files and types come only from their first
     block (printed before any check), the chosen checks only from the last `Summary:` (printed
-    after all of them)."""
+    after all of them), and only when that block ends the output: after its rows only blank lines,
+    `Failed: …` or `All selected checks passed.` may follow. A run stopped by SIGTERM prints its
+    stop line after any check output, so a check's own Summary: never counts."""
     s = {"pliki": [], "plikow": 0, "usuniete": [], "typy": [], "wybrane": [], "pozniej": []}
     cached, section, seen = set(), None, set()
     for line in lines:
+        if section in ("summary", "koniec"):
+            if line == "" or line.startswith("Failed: ") or line == "All selected checks passed.":
+                section = "koniec"
+                continue
+            if not (section == "summary" and SUMMARY_LINE.match(line)):
+                s["wybrane"] = []  # more output after this block: not run_checks' own Summary:
+                section = None
         if line.startswith("Changed files vs "):
             section = None if "pliki" in seen else "pliki"
             seen.add("pliki")

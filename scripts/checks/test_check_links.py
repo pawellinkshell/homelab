@@ -99,5 +99,24 @@ class TestAnchors(AnchorCase):
         self.assertEqual(self.links("README.md", "deploy/x/run.sh#L1"), [])
 
 
+class TestRefs(AnchorCase):
+    """HOM-892: the anchor @/ and the id okf:<root>/<path> (spec .ai/okf-format.md)."""
+
+    def test_anchor(self):
+        # HOM-892 A1, A2: from the nearest ancestor with card.md; none is an error
+        self.write(".ai/modules/m/card.md", "# M\n")
+        self.write(".ai/modules/m/deploy/DEPLOY.md", "## Krok\n")
+        self.assertEqual(self.links(".ai/modules/m/skills/s/SKILL.md", "@/deploy/DEPLOY.md#krok",
+                                    "@/deploy/DEPLOY.md#brak", "@/nope.md"),
+                         ["@/deploy/DEPLOY.md#brak", "@/nope.md"])
+        self.assertEqual(self.links(".ai/x.md", "@/deploy/DEPLOY.md"), ["@/deploy/DEPLOY.md"])
+
+    def test_okf_id(self):
+        # HOM-892 A3
+        self.assertEqual(self.links("README.md", "okf:platform/secrets"), ["okf:platform/secrets"])
+        self.write(".ai/platform/secrets/card.md", "# S\n")
+        self.assertEqual(self.links("README.md", "okf:platform/secrets"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
