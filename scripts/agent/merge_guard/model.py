@@ -22,7 +22,7 @@ class Stage(str, Enum):
     REVIEW_CODEX = "recenzja_codex"
     EVAL = "ewaluacja"
     MERGE = "scalenie"    # automerge: only the merge on GitHub
-    DEPLOY = "wdrozenie"  # worker homelab-renowacja: deploy, smoke, rollback (class B)
+    DEPLOY = "wdrozenie"  # the follow-up of homelab-renowacja after the merge (class B, executor)
 
 
 REVIEWS = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)  # the second one: class B only
@@ -52,7 +52,7 @@ class Action(str, Enum):
     ASK_OWNER_MERGE = "ASK_OWNER_MERGE"  # class C: the owner merges, ask once
     WAIT_OWNER = "WAIT_OWNER"            # asked: wait for the owner
     MERGE = "MERGE"                      # automerge (class A and B)
-    DEPLOY = "DEPLOY"                    # trigger homelab-renowacja (class B, after the merge)
+    DEPLOY = "DEPLOY"                    # log records of the deploy follow-up (executor, wdrozenie.py)
     HOLD_LIMIT = "HOLD_LIMIT"            # the stages wait for a usage limit, nothing else to do
     DONE = "DONE"
     SKIP = "SKIP"                        # not for merge-guard (Renovate)
@@ -93,7 +93,6 @@ class Facts:
     results: tuple = ()                  # Result, any SHA
     running: frozenset = frozenset()     # {(sha, Stage)}
     done: frozenset = frozenset()        # idempotency keys of actions already carried out
-    merged: bool = False
     closed: bool = False
     draft: bool = False
     renovate: bool = False

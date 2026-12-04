@@ -478,15 +478,11 @@ class Upcoming(Base):
                 results.append(Result(HEAD, Stage.REVIEW_CODEX, State.PASS, 3))
         return Facts(pr, HEAD, tuple(results), done=frozenset(done), **more)
 
-    def tick(self, *facts, live=True, k5=True, interval=300, signal=None):
+    def tick(self, *facts, live=True, interval=300, signal=None):
         """The snapshot one tick writes for these facts, decided by the real engine."""
         from merge_guard import engine
         decisions = engine.decide_queue(list(facts), self.TS, signal)
-        rows = []
-        for f, d in zip(facts, decisions):
-            row = shadow.pr_row("t", f, d, live)
-            row["k5"] = live and k5 and row["klasa"] in ("A", "B")
-            rows.append(row)
+        rows = [shadow.pr_row("t", f, d, live) for f, d in zip(facts, decisions)]
         self.items = list(zip(facts, decisions, rows))  # what the reporter gets in that tick
         effector = shadow.ShadowEffector(self.log, out=lambda line: None, clock=lambda: self.TS)
         effector.snapshot(rows, engine.limit_hold(list(facts), signal, self.TS), interval,
@@ -615,10 +611,7 @@ class Upcoming(Base):
         self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
         self.write("merge-guard.env", "SHADOW_MODE=all\n")
         self.assertEqual(self.upcoming(), [])
-        # a row of a tick that did not merge: the next tick merges, whatever the snapshot's k5
-        (merge,) = self.tick(self.facts(), k5=False)
-        self.handed_over(merge)
-        self.write("merge-guard.env", "")
+        self.write("merge-guard.env", "")  # lifted: the merge is announced again
         self.assertEqual(self.upcoming()[0]["kind"], "scalenie")
 
     def test_a2_a_parallel_step_follows_the_engines_priority(self):
@@ -646,6 +639,28 @@ class Upcoming(Base):
         self.assertEqual(stored("FAIL"), ("poprawka", ["recenzja_claude"], due))
         self.assertEqual(stored("PASS"), ("start", ["recenzja_codex"], due))
         self.assertEqual(stored("nieznane", unknown_before=1), ("eskalacja", ["recenzja_claude"], due))
+
+    def test_hom888_a3_the_panel_reads_the_engines_retry_rule(self):
+        """HOM-888 A3: the panel's forecast after a `nieznane` (a stage and the merge) comes from
+        `engine.after_unknown`, not from a copy: a changed rule changes the forecast too."""
+        (start,) = self.tick(self.facts(reviewed=False))
+        (claude,) = start.keys
+        self.write("state/executor.json", {
+            "keys": {claude: {"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "outcome": "result",
+                              "ts": self.TS}},
+            "results": [{"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "state": "nieznane",
+                         "at": self.TS}]})
+        self.assertEqual(self.upcoming()[0]["kind"], "ponowienie")
+        with mock.patch.object(engine, "after_unknown", lambda streak: Action.ESCALATE):
+            self.assertEqual(self.upcoming()[0]["kind"], "eskalacja")
+        (merge,) = self.tick(self.facts())
+        self.tick(self.facts(done=merge.keys))  # WAIT on `scalenie`: the merge was called
+        self.write("state/executor.json", {"keys": {
+            "mg:7:%s:automerge" % HEAD: {"pr": 7, "sha": HEAD, "stage": "scalenie",
+                                         "outcome": "nieudane", "ts": self.TS}}})
+        self.assertEqual(self.upcoming()[0]["kind"], "ponowienie")
+        with mock.patch.object(engine, "after_unknown", lambda streak: Action.ESCALATE):
+            self.assertEqual(self.upcoming()[0]["kind"], "eskalacja")
 
     def test_a2_a_fail_on_the_last_round_and_a_limit_follow_the_engine(self):
         """Review (pre-round limit): a FAIL that uses up the rounds escalates (engine._exhausted); a

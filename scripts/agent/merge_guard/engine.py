@@ -7,12 +7,19 @@ running stage, a done key), and the next call reads them. No I/O, no clock, no e
 Flow (a step starts only when every stage of the step before it passed):
 
     wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacja*
-            -> scalenie -> wdrozenie**          * model-prompt paths only   ** class B only
+            -> scalenie                         * model-prompt paths only   ** class B only
+
+Only open PRs are decided. The class B deploy after the merge is the executor's follow-up
+(`executor.follow`, wdrozenie.py), not a stage of this table (HOM-888).
 
 Results are PASS, FAIL, `nieznane` or LIMIT (`state_from_exit` for a worker's exit code), and
 `za_main` (HOM-864): stage 2 or the eval refused a model-prompt head only because it lacks
 origin/main. That burns no round: SYNC updates the branch once (GitHub update-branch); a failed
 or unanswered update asks the owner.
+
+One retry rule (HOM-888): every `nieznane` of a (head, stage), whatever produced it (an exit code,
+the watchdog, a failed merge, GitHub's API failing past its window), gets one automatic RETRY, then
+the owner (`after_unknown`). The executor and the panel read this rule, never a copy of it.
 
 A usage limit pauses only what spends it (HOM-816): the Claude subscription pauses the new attempts
 of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
@@ -29,6 +36,7 @@ FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage r
 SYNC = ":sync"                # HOM-864: the one update-branch of a head behind origin/main
 SYNC_FAILED = ":failed"       # HOM-864: the executor's mark of a failed or unanswered update
 MAX_SYNCS = 2                 # HOM-864 (WF-08): updates per PR; then main moves too fast: the owner
+MAX_UNKNOWN_RETRIES = 1       # HOM-888: automatic retries of a `nieznane` per (head, stage)
 
 # The stages that spend the tokens of the active Claude subscription: they share one pause.
 CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
@@ -55,16 +63,12 @@ TRANSITIONS = {
 # Stage-specific forms of a table action.
 OVERRIDES = {
     (Stage.MERGE, Action.START): Action.MERGE,
-    (Stage.DEPLOY, Action.START): Action.DEPLOY,
-    # a merged PR cannot go back for a fix: the worker rolled back, the owner is asked
-    (Stage.DEPLOY, Action.RETURN_FOR_FIX): Action.ESCALATE,
 }
 # The form of a one-time action whose idempotency key is already in Facts.done.
 AFTER_DONE = {
     Action.START: Action.WAIT,
     Action.RETRY: Action.WAIT,
     Action.MERGE: Action.WAIT,
-    Action.DEPLOY: Action.WAIT,
     Action.RETURN_FOR_FIX: Action.WAIT_PUSH,
     Action.ESCALATE: Action.WAIT_OWNER,
     Action.ASK_OWNER_MERGE: Action.WAIT_OWNER,
@@ -72,15 +76,21 @@ AFTER_DONE = {
 }
 # Two stages in one step: the first action in this list that any of them asks for wins.
 PRIORITY = (Action.RETURN_FOR_FIX, Action.WAIT_PUSH, Action.ESCALATE, Action.ASK_OWNER_MERGE,
-            Action.SYNC, Action.RETRY, Action.MERGE, Action.DEPLOY, Action.START, Action.WAIT, Action.WAIT_OWNER)
+            Action.SYNC, Action.RETRY, Action.MERGE, Action.START, Action.WAIT, Action.WAIT_OWNER)
 STARTS = (Action.START, Action.RETRY)
-ATTEMPTS = STARTS + (Action.MERGE, Action.DEPLOY)  # what the pause of a stage holds back
+ATTEMPTS = STARTS + (Action.MERGE,)  # what the pause of a stage holds back
 
 
 def state_from_exit(code):
     """A stage worker's exit code as a result: 0 PASS, 1 FAIL, 7 LIMIT (usage limit, as in
     pr-review); anything else, a timeout (None) or a signal is `nieznane`."""
     return EXIT_STATES.get(code, State.UNKNOWN)
+
+
+def after_unknown(streak):
+    """HOM-888: the one retry rule. The action after `streak` `nieznane` in a row of one (head,
+    stage): RETRY up to MAX_UNKNOWN_RETRIES times, then ESCALATE (the owner)."""
+    return Action.RETRY if streak <= MAX_UNKNOWN_RETRIES else Action.ESCALATE
 
 
 # ---------- reading the facts ----------
@@ -119,7 +129,8 @@ def stage_status(facts, stage):
         return Status.LIMITED
     if last == State.BEHIND:
         return Status.BEHIND
-    return Status.UNKNOWN_ONCE if unknown_streak(facts, stage) == 1 else Status.UNKNOWN_AGAIN
+    return (Status.UNKNOWN_ONCE if after_unknown(unknown_streak(facts, stage)) == Action.RETRY
+            else Status.UNKNOWN_AGAIN)
 
 
 def unknown_streak(facts, stage):
@@ -191,7 +202,7 @@ def failed_shas(facts):
 
 def _burned(facts, codex):
     intake = intake_of(facts)
-    ignored = {Stage.DEPLOY}
+    ignored = set()  # HOM-888: no `wdrozenie` result reaches the facts (no engine stage)
     if intake is not None and Stage.REVIEW_CODEX not in reviews_of(intake.klasa):
         ignored.add(Stage.REVIEW_CODEX)
     # HOM-882: a review the head does not need (documentation only) burns no round of the head
@@ -215,9 +226,6 @@ def steps(facts):
     intake = intake_of(facts)
     if intake is None:
         return [(Stage.INTAKE,)]
-    deploy = [(Stage.DEPLOY,)] if intake.klasa == "B" else []
-    if facts.merged:
-        return [(Stage.INTAKE,)] + deploy
     out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS)]
     if review_step(intake, facts):
         out.append(review_step(intake, facts))
@@ -332,7 +340,7 @@ def _key(facts, stage, action):
         granted = len(failed_shas(facts)) > MAX_ROUNDS
         return "mg:%d:%s%s" % (facts.pr, facts.sha, GRANTED_RETURN if granted else ":return")
     key = "mg:%d:%s:%s:%s" % (facts.pr, facts.sha, stage.value, action.value.lower())
-    if action in (Action.START, Action.RETRY, Action.MERGE, Action.DEPLOY):
+    if action in (Action.START, Action.RETRY, Action.MERGE):
         key += ":%d" % len(_history(facts, facts.sha, stage))
     return key
 
@@ -382,14 +390,14 @@ def _flow(facts, holds):
     rounds = len(failed_shas(facts))
     shown = tuple((s, stage_status(facts, s)) for step in steps(facts) for s in step)
 
-    blocking, passed = ([], []) if facts.merged else gate_outcome(facts)
+    blocking, passed = gate_outcome(facts)
     override = tuple(g for g, _ in passed)
 
     def decision(action, stages=(), reason="", **kw):
         return Decision(facts.pr, facts.sha, action, tuple(stages), reason, klasa,
                         rounds=rounds, statuses=shown, override=override, **kw)
 
-    if facts.shared_with and not facts.merged and not (facts.closed and not facts.merged):
+    if facts.shared_with and not facts.closed:
         # HOM-865: a commit status belongs to the SHA: while another open PR has the same head,
         # none of them is merged or reported ready (Renovate, a draft, `guard:override` too)
         return decision(Action.HOLD_GATE, (Stage.INTAKE,),
@@ -397,7 +405,7 @@ def _flow(facts, holds):
                         % ", ".join("#%d" % n for n in facts.shared_with), gates=(SHARED_GATE,))
     if facts.renovate:
         return decision(Action.SKIP, reason="Renovate PR: renovate and homelab-renowacja handle it")
-    if facts.closed and not facts.merged:
+    if facts.closed:
         return decision(Action.DONE, reason="closed without a merge")
     if blocking:
         return decision(Action.HOLD_GATE, (Stage.INTAKE,), "; ".join(r for _, r in blocking),
@@ -416,7 +424,7 @@ def _flow(facts, holds):
         # (a session, or an older head's FAIL that arrived while they ran)
         # review B5 of bb96e83: every step after intake, so a new head past the budget shows the
         # owner ask at once (also while its CI runs) and no CI-only FAIL of it is left unkept
-        if not facts.merged and step != (Stage.INTAKE,) and spent >= budget:  # a merge deploys
+        if step != (Stage.INTAKE,) and spent >= budget:
             # a FAIL of this head (e.g. CI) still keeps its return key for later heads
             return _exhausted(facts, decision, step, budget, facts.sha in failed_shas(facts))
         if (reviewing or step == (Stage.EVAL,)) and action in STARTS:
@@ -454,8 +462,6 @@ def _flow(facts, holds):
         return decision(action, stages, why, keys=keys,
                         burns_round=action == Action.RETURN_FOR_FIX)
 
-    if facts.merged:
-        return decision(Action.DONE, reason="merged" + (" and deployed" if klasa == "B" else ""))
     raise AssertionError("an open PR always ends on the merge step")
 
 
@@ -495,5 +501,5 @@ def decide_queue(all_facts, now, signal=None):
 
 
 __all__ = ["MAX_ROUNDS", "LIMIT_WINDOW", "FREE_RESUMES", "CLAUDE_STAGES", "TRANSITIONS", "Result",
-           "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "review_step", "reviews_of", "codex_blocks",
+           "after_unknown", "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "review_step", "reviews_of", "codex_blocks",
            "stage_status", "state_from_exit", "steps", "unknown_streak"]

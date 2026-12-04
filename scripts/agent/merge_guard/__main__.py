@@ -46,16 +46,14 @@ def is_live(facts, live):
 
 
 def tick(source, effector, now, out=print, interval=None, reporter=None, executor=None,
-         live=frozenset(), notes=(), merging=frozenset()):
+         live=frozenset(), notes=()):
     """One pass over the open PRs; False when something could not be read.
     `live`: the live classes of this tick (all, or none under the fuse); their PRs go to
-    `executor`. Every PR goes to `reporter`. `merging`: the live classes A/B merge-guard merges
-    itself; the deploy follow-up of merged PRs runs on every tick, also under the fuse."""
+    `executor`, which merges the live A/B ones itself (tryb.MERGING). Every PR goes to
+    `reporter`. The deploy follow-up of merged PRs runs on every tick, also under the fuse."""
     if executor is None:
-        live = merging = frozenset()
+        live = frozenset()
     else:
-        merging = frozenset(merging) & live & {"A", "B"}
-        executor.merging = merging
         try:  # merged PRs are not listed; never stopped by the Claude limit or the fuse
             effector.executed(executor.follow(now))
         except executor_mod.ExecViolation:
@@ -118,15 +116,13 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
     written += effector.executed(done)
     titles = {pr.get("number"): pr.get("title") for pr in prs}
     rows = [shadow.pr_row(titles.get(f.pr), f, d, f.pr in live_prs) for f, d in zip(facts, decisions)]
-    for row in rows:
-        row["k5"] = row["mode"] == "LIVE" and row.get("klasa") in merging
     effector.snapshot(rows + unread, engine.limit_hold(facts, signal, now), interval,
-                      reporting=reporter is not None, live=live, notes=notes, merging=merging)
+                      reporting=reporter is not None, live=live, notes=notes)
     # every PR, Renovate too (`success` „nie dotyczy”): `main` requires the `merge-guard` status
     if reporter is not None:  # a failed write never stops the loop
         sent = reporter.tick(list(zip(facts, decisions, rows)), [pr.get("number") for pr in prs])
         out("merge-guard: report: %d GitHub writes" % sent)
-        merged = merge_now(facts, decisions, live_prs, merging, reporter, executor, out)
+        merged = merge_now(facts, decisions, live_prs, reporter, executor, out)
         written += effector.executed(merged)
         done += merged
     out("merge-guard: tick: %d open PRs (%d live), %d new log lines, %d actions, %d not read"
@@ -134,13 +130,13 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
     return not errors
 
 
-def merge_now(facts, decisions, live_prs, merging, reporter, executor, out=print):
+def merge_now(facts, decisions, live_prs, reporter, executor, out=print):
     """HOM-861 A2: a MERGE of a class merge-guard merges runs in its own tick, right after the
     reporter wrote `success` on the head (the K5 order kept: the status first). A status that was
     not written leaves the merge to the next tick (WAIT on `scalenie`), as before."""
     done = []
     for f, d in zip(facts, decisions):
-        if f.pr not in live_prs or d.action != engine.Action.MERGE or d.klasa not in merging \
+        if f.pr not in live_prs or d.action != engine.Action.MERGE or d.klasa not in tryb.MERGING \
                 or not reporter.success_written(f.pr, f.sha):
             continue
         try:
@@ -153,9 +149,15 @@ def merge_now(facts, decisions, live_prs, merging, reporter, executor, out=print
 
 
 def live_of(env, env_file):
-    """The live classes of this tick (tryb: all, or none under the fuse), read again every time."""
+    """The live classes of this tick (tryb: all, or none under the fuse), read again every time.
+    The one read of the fuse per tick (HOM-888): the mode and the merging classes follow from it."""
     live, notes = tryb.live_classes(env, env_file)
     return live, tuple(notes)
+
+
+def merging_of(live):
+    """The classes merge-guard merges this tick: A and B while live, none under the fuse."""
+    return frozenset(tryb.MERGING) if live else frozenset()
 
 
 def fingerprint(root=sources.ROOT):
@@ -188,7 +190,7 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=
     if not gh:
         print("merge-guard: no gh (PATH or MERGE_GUARD_GH)", file=sys.stderr)
         return 2
-    if eval_reader is REAL:  # K4: ewaluacja_pr is imported on the first read
+    if eval_reader is REAL:  # ewaluacja_pr is imported on the first read
         from . import _eval
         eval_reader = _eval.stan(gh)
     source = sources.Source(
@@ -212,16 +214,15 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=
           flush=True)
     loaded, shown = fingerprint(), None
     while True:
-        live, notes = live_of(env, env_file)
-        merging = tryb.merging_classes(env, env_file)  # read on every tick
-        if (live, notes, merging) != shown:
-            shown = (live, notes, merging)
+        live, notes = live_of(env, env_file)  # the one read of the fuse this tick
+        if (live, notes) != shown:
+            shown = (live, notes)
             print("merge-guard: %s; %s; scala: %s%s" % (
-                tryb.mode(env, env_file), tryb.describe(live),
-                ", ".join(sorted(merging & live)) or "nic", "".join("; " + n for n in notes)),
+                tryb.ACTIVE if live else tryb.SHADOW, tryb.describe(live),
+                ", ".join(sorted(merging_of(live))) or "nic", "".join("; " + n for n in notes)),
                 flush=True)
         ok = tick(source, effector, time.time(), interval=interval, reporter=reporter,
-                  executor=executor, live=live, notes=notes, merging=merging)
+                  executor=executor, live=live, notes=notes)
         sys.stdout.flush()
         if args.once:
             return 0 if ok else 3

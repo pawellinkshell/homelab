@@ -27,7 +27,8 @@ sys.path.insert(0, HERE)
 import test_merge_guard_executor as base  # noqa: E402
 from merge_guard import executor as ex, github_reporter as gr, shadow, sources, tryb, wdrozenie  # noqa: E402
 from merge_guard import web  # noqa: E402
-from merge_guard.model import Stage, State, UsageSignal  # noqa: E402
+from merge_guard import engine  # noqa: E402
+from merge_guard.model import Action, Stage, State, UsageSignal  # noqa: E402
 
 HEAD = base.HEAD
 MERGE_SHA = "m" * 40
@@ -148,12 +149,11 @@ class K5Harness(base.Sandbox):
                                     github=self.github, notes=self.reporter,
                                     renowacja={"homepage", "smoke", "claude-usage", "immich"})
 
-    def tick(self, source, live=LIVE_ALL, merging=AB, advance=300):
+    def tick(self, source, live=LIVE_ALL, advance=300):
         source.eval_reader = self.eval_state
         self.now += advance
         ok = base.cli.tick(source, self.effector, self.now, out=self.out.append, interval=300,
-                           reporter=self.reporter, executor=self.executor, live=live,
-                           merging=merging)
+                           reporter=self.reporter, executor=self.executor, live=live)
         self.assertTrue(ok)
         with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
             return {r["pr"]: r for r in json.load(f)["prs"]}
@@ -178,13 +178,13 @@ class K5Harness(base.Sandbox):
         return [p["body"] for m, path, p in self.writer.calls
                 if path in ("issues/%d/comments" % pr,) or path.startswith("issues/comments/")]
 
-    def to_merge(self, number, klasa, merging=AB):
+    def to_merge(self, number, klasa):
         """One tick (HOM-861): MERGE, `success` reported, then automerge runs in the same tick."""
         pr = self.ready(number, klasa)
         src = base.FakeSource([pr])
         self.github.files[number] = (["deploy/homepage/config/services.yaml", "docs/a.md"]
                                      if klasa == "B" else ["docs/a.md"])
-        rows = self.tick(src, merging=merging)
+        rows = self.tick(src)
         self.assertEqual(rows[number]["action"], "MERGE")
         self.assertEqual(self.statuses()[-1]["state"], "success")
         self.assertEqual(len(self.calls.merges), 1)  # success first, the merge in the same tick
@@ -193,17 +193,17 @@ class K5Harness(base.Sandbox):
 
 class K5(K5Harness):
     # ---------- A1: class A ----------
-    def test_a8_the_checklist_carries_the_k5_marker_only_while_k5_merges(self):
+    def test_a8_the_checklist_carries_the_k5_marker_only_while_merge_guard_merges(self):
         pr = self.ready(29, "A")
         src = base.FakeSource([pr])
         self.github.files[29] = ["docs/a.md"]
         self.calls.merge_rc = [5]
         self.tick(src)
         self.assertIn(gr.K5_MARKER, self.notes(29)[-1])
-        self.tick(src, merging=frozenset())  # the switch goes off: the marker leaves
+        self.tick(src, live=frozenset())  # the fuse: the marker leaves
         self.assertNotIn(gr.K5_MARKER, self.notes(29)[-1])
         c = base.PR(28, "C")
-        self.tick(base.FakeSource([c]), merging=frozenset({"A", "B", "C"}))
+        self.tick(base.FakeSource([c]))  # class C is live but never merged here
         self.assertNotIn(gr.K5_MARKER, self.notes(28)[-1])
 
     def test_a1_class_a_success_first_then_one_automerge(self):
@@ -248,17 +248,20 @@ class K5(K5Harness):
         self.assertEqual(self.calls.merges, [])
         self.assertEqual(self.statuses()[-1]["state"], "pending")
 
-    def test_a1_switch_off_is_k4(self):
+    def test_a1_no_merge_under_the_fuse(self):
+        """HOM-888: the K4 middle state (live, not merging) is gone; the fuse is the one way to
+        stop the merge, and lifting it merges in the next tick."""
         pr = self.ready(31, "A")
         src = base.FakeSource([pr])
+        self.github.files[31] = ["docs/a.md"]
         for _ in range(3):
-            rows = self.tick(src, merging=frozenset())
+            rows = self.tick(src, live=frozenset())
         self.assertEqual(self.calls.merges, [])
         bodies = [b for b in self.notes(31)]
         self.assertTrue(bodies and all(gr.K5_MARKER not in b for b in bodies))
-        self.assertEqual((rows[31]["action"], rows[31]["stages"]), ("WAIT", ["scalenie"]))
-        # the switch turned on later: the head handed over in K4 is merged by K5
-        self.tick(src)
+        self.assertEqual((rows[31]["action"], rows[31]["mode"]), ("MERGE", "SHADOW"))
+        self.assertNotIn("mg:31:", " ".join(self.executor.state["keys"]))
+        self.tick(src)  # the fuse lifted
         self.assertEqual(len(self.calls.merges), 1)
 
     # ---------- A2/A3: class B ----------
@@ -339,7 +342,7 @@ class K5(K5Harness):
         pr = self.ready(38, "C")
         src = base.FakeSource([pr])
         for _ in range(3):
-            rows = self.tick(src, merging=frozenset({"A", "B", "C"}))
+            rows = self.tick(src)
         self.assertEqual(self.calls.merges, [])
         self.assertIn(rows[38]["action"], ("ASK_OWNER_MERGE", "WAIT_OWNER"))
         # K6 (HOM-832): `success` for the owner's merge button; still never merged here
@@ -462,17 +465,18 @@ class K5(K5Harness):
         the ceiling holds: after MAX_API_RETRIES the merge key is settled the usual way, a stored
         `nieznane` of `scalenie` (one retry, then the owner)."""
         err = (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")
-        self.unread_after_each_merge([err] * 40)
+        # HOM-888: errors for exactly the window (one per tick); the RETRY after its `nieznane`
+        # merges (a further API error would be the second `nieznane`, the window is not renewed)
+        self.unread_after_each_merge([err] * (ex.MAX_API_RETRIES + 1) + [0])
         pr, src = self.to_merge(50, "A")
         for _ in range(ex.MAX_API_RETRIES + 2):
             self.tick_reading(src)
         self.assertEqual([r.state for r in self.executor.stored(50)], [State.UNKNOWN])
         api = [x for x in self.done("AUTOMERGE") if x["pr"] == 50 and x["outcome"] == "api_transient"]
         # one record per failed automerge call (follow's releases are `api_released`)
-        self.assertEqual(len(api), len(self.calls.merges))
+        self.assertEqual(len(api), ex.MAX_API_RETRIES + 1)
         self.assertIn("PR nieczytelny", api[0]["reason"])
         # review B 89da5245: the RETRY merge that works logs every API error before it
-        self.calls.merge_rc = [0]
         for _ in range(3):
             self.tick_reading(src)
         [merged] = [x for x in self.done("AUTOMERGE") if x["pr"] == 50 and x["outcome"] == "merged"]
@@ -583,7 +587,9 @@ class K5(K5Harness):
             self.assertTrue(x["executed"] and x["key"].startswith("mg:46:"))
         with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
             snap = json.load(f)
-        self.assertEqual((snap["automerge"], snap["merging"]), (True, ["A", "B"]))
+        self.assertEqual(snap["merging"], ["A", "B"])
+        for gone in ("automerge", "live_classes", "classes_text"):  # HOM-888: nothing read them
+            self.assertNotIn(gone, snap)
         env_file = os.path.join(self.dir, "merge-guard")
         with open(env_file, "w", encoding="utf-8") as f:
             f.write("")
@@ -791,14 +797,14 @@ class SameTick(K5Harness):
         self.assertEqual(len(self.calls.merges), 1)
         self.assertEqual(self.statuses()[-1]["state"], "success")
 
-    def test_hom861_a2_no_same_tick_merge_without_merging_classes(self):
+    def test_hom861_a2_no_same_tick_merge_under_the_fuse_or_of_class_c(self):
         pr = self.ready(63, "A")
         src = base.FakeSource([pr])
         self.github.files[63] = ["docs/a.md"]
-        self.tick(src, merging=frozenset())
+        self.tick(src, live=frozenset())
         self.assertEqual(self.calls.merges, [])
         c = base.PR(64, "C")
-        self.tick(base.FakeSource([c]), merging=frozenset({"A", "B", "C"}))
+        self.tick(base.FakeSource([c]))
         self.assertEqual(self.calls.merges, [])
 
     def test_hom861_a2_status_lag_of_the_merge_is_passing(self):
@@ -1004,6 +1010,96 @@ class ApiWindow(base.Sandbox):
         self.assertEqual(self.executor.stored(80), ())  # 17 min: still passing
         self.tick(src, advance=ex.API_RETRY_WINDOW)
         self.assertEqual([r.state for r in self.executor.stored(80)], [State.UNKNOWN])
+
+
+class OneRetryRule(K5Harness):
+    """HOM-888 A3: every source of `nieznane` takes the same rule, `engine.after_unknown`: one
+    automatic retry per (head, stage), then the owner. A passing GitHub API error is no `nieznane`
+    within one window per (PR, head, stage); the window is not renewed after the first one."""
+    API = "pr-review: gh pr view %d --json state,headRefOid: HTTP 502: Bad Gateway"
+
+    def reviewable(self, n, klasa="C"):
+        pr = base.PR(n, klasa)
+        pr.add(Stage.CI, State.PASS, base.T0)
+        pr.add(Stage.CHECKS, State.PASS, base.T0)
+        return pr, base.FakeSource([pr])
+
+    def first_unknown(self, source):
+        """Drive one source until its first stored `nieznane`: (PR number, source, stage, the
+        advance of the ticks after it, the rows of the tick that stored it)."""
+        self.calls.review = (0, "started run %s for PR" % base.RUN, "")
+        if source == "exit":  # pr-review start: an exit code that is no fact
+            pr, src = self.reviewable(61)
+            self.calls.review = (3, "", "Orca: registry down")
+            return 61, src, "recenzja_claude", 60, self.tick(src)
+        if source == "watchdog":  # started, then silent
+            pr, src = self.reviewable(62)
+            step = iter(range(1, 10 ** 6))  # a clock that moves within a tick, as time.time()
+            self.executor.clock = lambda: self.now + next(step) * 1e-3
+            self.tick(src)
+            return 62, src, "recenzja_claude", ex.WATCHDOG, self.tick(src, advance=ex.WATCHDOG)
+        if source == "merge":  # automerge refused (a conflict)
+            self.calls.merge_rc = [5]
+            pr, src = self.to_merge(63, "A")
+            with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:  # that tick's rows
+                return 63, src, "scalenie", 60, {r["pr"]: r for r in json.load(f)["prs"]}
+        if source == "api":  # GitHub failing for the whole window
+            pr, src = self.reviewable(64)
+            self.calls.review = (2, "", self.API % 64)
+            for _ in range(ex.MAX_API_RETRIES):
+                self.tick(src, advance=60)
+            return 64, src, "recenzja_claude", 60, self.tick(src, advance=ex.API_RETRY_WINDOW)
+        raise AssertionError(source)
+
+    FORECAST = {"ponowienie": "RETRY", "eskalacja": "ESCALATE"}
+
+    def forecast(self, n):
+        """The panel's next action for PR n, from this sandbox's files (no fuse)."""
+        env_file = os.path.join(self.dir, "merge-guard")
+        with open(env_file, "w", encoding="utf-8") as f:
+            f.write("")
+
+        class Account:
+            def read(self):
+                return {"state": "OK", "plan": "Max"}
+        status = web.Panel(self.log, Account(), env={}, clock=lambda: self.now,
+                           env_file=env_file).status()
+        kinds = [u["kind"] for u in status["upcoming"] if u["pr"] == n]
+        return kinds[0] if kinds else None
+
+    def test_every_source_retries_once_then_asks_the_owner(self):
+        self.assertEqual((engine.after_unknown(1), engine.after_unknown(2), engine.after_unknown(3)),
+                         (Action.RETRY, Action.ESCALATE, Action.ESCALATE))
+        for source in ("exit", "watchdog", "merge", "api"):
+            with self.subTest(source=source):
+                n, src, stage, advance, rows = self.first_unknown(source)
+                actions, said = [rows[n]["action"]], []
+                for _ in range(4):
+                    kind = self.forecast(n)  # what the panel says the next tick does
+                    rows = self.tick(src, advance=advance)
+                    actions.append(rows[n]["action"])
+                    if kind in self.FORECAST:
+                        said.append(kind)
+                        self.assertEqual(rows[n]["action"], self.FORECAST[kind], (source, kind))
+                    if rows[n]["action"] == "ESCALATE":
+                        break
+                if source != "watchdog":  # the watchdog's answer is not forecast (no stored result)
+                    self.assertEqual(said, ["ponowienie", "eskalacja"], source)
+                self.assertEqual(actions.count("RETRY"), 1, actions)
+                self.assertEqual(actions[-1], "ESCALATE", actions)
+                self.assertEqual(rows[n]["stages"], [stage])
+                self.assertEqual(rows[n]["rounds"], 0)
+                self.assertEqual([r.state for r in self.executor.stored(n) if r.stage.value == stage],
+                                 [State.UNKNOWN, State.UNKNOWN])
+
+    def test_the_api_window_is_not_renewed_after_its_nieznane(self):
+        """main 2350483 reset the budget (`base`) after the first `nieznane`, so the RETRY got a
+        second hour of passing errors; now the next API error is the second `nieznane`."""
+        n, src, _, _, _ = self.first_unknown("api")
+        self.assertEqual([r.state for r in self.executor.stored(n)], [State.UNKNOWN])
+        self.tick(src, advance=60)  # RETRY: the review start fails on the API again
+        self.assertEqual([r.state for r in self.executor.stored(n)], [State.UNKNOWN, State.UNKNOWN])
+        self.assertEqual(self.tick(src, advance=60)[n]["action"], "ESCALATE")
 
 
 class ReadsPerTick(unittest.TestCase):

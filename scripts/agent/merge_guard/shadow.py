@@ -20,7 +20,6 @@ import time
 
 from . import engine, tryb
 from .model import Action, Stage
-from .sources import UNWIRED
 
 SNAPSHOT = "state.json"
 SHOWN = (Stage.INTAKE, Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX, Stage.EVAL)
@@ -125,13 +124,13 @@ class ShadowEffector:
         return len(records)
 
     def snapshot(self, rows, hold=None, interval=None, reporting=False, live=frozenset(),
-                 notes=(), merging=frozenset()):
-        """Replace the snapshot with the state of this tick; a reader never sees half a file."""
+                 notes=()):
+        """Replace the snapshot with the state of this tick; a reader never sees half a file.
+        `merging`: the classes merge-guard merges (A and B while live, none under the fuse)."""
         data = {"ts": iso(self.clock()), "mode": "live" if live else "shadow",
-                "classes": tryb.class_modes(live), "live_classes": sorted(live),
-                "classes_text": tryb.describe(live), "notes": list(notes), "interval": interval,
+                "classes": tryb.class_modes(live), "notes": list(notes), "interval": interval,
                 "reporting": bool(reporting),
-                "automerge": bool(merging), "merging": sorted(merging),
+                "merging": sorted(tryb.MERGING) if live else [],
                 "hold": {"until": iso(hold.until), "reason": hold.reason} if hold else None,
                 "prs": sorted(rows, key=lambda r: r["pr"])}
         path = snapshot_path(self.path)
@@ -154,8 +153,6 @@ class ShadowEffector:
                 record.update(override=True, override_gates=list(d.override),
                               override_reason="etykieta guard:override przepuściła: %s"
                               % ", ".join(d.override))
-            if stage in UNWIRED:
-                record["note"] = "source not read yet"
             out.append(record)
         return out
 
