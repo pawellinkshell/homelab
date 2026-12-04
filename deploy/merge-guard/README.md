@@ -1,6 +1,6 @@
 # merge-guard: dyspozytor PR-ów (klasy A, B, C, scalenie A i B, wymagany check na `main`)
 
-`merge-guard` w CT 103 co przebieg (domyślnie 5 min) czyta otwarte PR-y, wylicza dla każdego
+`merge-guard` w CT 103 co przebieg (60 s, HOM-861) czyta otwarte PR-y, wylicza dla każdego
 jedną następną akcję, wykonuje ją i zapisuje w dzienniku oraz w migawce `state.json`. Prowadzi
 wszystkie klasy PR-ów (A, B, C): testy etapu 2, recenzje, ewaluację, scalenie klas A i B i
 śledzenie wdrożenia klasy B. Na każdym otwartym PR-ze zapisuje status `merge-guard` (wymagany
@@ -56,7 +56,7 @@ Co robi efektor (`executor.py`) na każdym etapie:
 | `recenzja_claude` | `pr-review <PR> --no-wait` bez ewaluacji, potem `pr-review --result` w tle |
 | `recenzja_codex` (klasa B) | w tym samym przebiegu: `pr-review <PR> --no-wait --drugi` (Orca `pr-review-b`), potem `--result` |
 | `ewaluacja` | `ewaluacja_pr.zapewnij`; stan czytany w każdym przebiegu |
-| `scalenie` A/B | najpierw status `success`, w następnym przebiegu `scripts/agent/automerge <PR>` z `MERGE_GUARD_EXECUTOR=1` (te same bramy, squash przypięty do SHA) |
+| `scalenie` A/B | najpierw status `success`, zaraz po jego zapisie, w tym samym przebiegu, `scripts/agent/automerge <PR>` z `MERGE_GUARD_EXECUTOR=1` (te same bramy, squash przypięty do SHA); gdy zapis statusu się nie uda, w następnym przebiegu |
 | `scalenie` C | status `success` „czeka na scalenie przez właściciela” i w checkliście „Dla właściciela”; nigdy automerge |
 
 * **Idempotencja:** każda akcja ma klucz `mg:<pr>:<sha>:…` zapisany w
@@ -67,7 +67,9 @@ Co robi efektor (`executor.py`) na każdym etapie:
   właściciel.
 * **Nieudane scalenie** (konflikt, gałąź za `main`, wyłącznik `automerge-disabled`, przekroczony
   czas) to `nieznane`, nigdy `FAIL`: runda się nie pali. Jedna powtórka, potem „Dla właściciela”.
-  Chwilowy błąd API GitHuba niczego nie zapisuje; scalenie rusza w następnym przebiegu.
+  Chwilowy błąd API GitHuba (także status `merge-guard` jeszcze niewidoczny przy scaleniu) niczego
+  nie zapisuje; scalenie rusza w następnym przebiegu. Takie błędy merge-guard ponawia przez około
+  godzinę, potem `nieznane`.
 * **Wdrożenie klasy B:** `homelab-renowacja` (co 30 min, :20/:50) wdraża każde scalenie, robi smoke
   i przy ❌ od razu wycofuje oraz zakłada zadanie „Dla właściciela”. merge-guard czyta jego
   komentarze pod PR-em i zapisuje klucze `…:deploy`, `…:smoke`, `…:rollback` w `executor.json`
@@ -140,7 +142,7 @@ pct exec 103 -- sh -c 'mkdir -p /etc/homelab && echo "854 1 HOM-865 jeszcze jedn
   niż wynik `LIMIT` kończy pauzę od razu. Trzeci `LIMIT` z rzędu mimo wolnego odczytu czeka do
   resetu z wyniku albo 5 h.
 * `LIMIT` Codexa (status „Cezar review B”) wstrzymuje tylko `recenzja_codex`.
-* Zmiana konta Claude (`Pro` → `Max`) nie wymaga restartu. Żeby nie czekać 5 min na nowy odczyt:
+* Zmiana konta Claude (`Pro` → `Max`) nie wymaga restartu. Żeby nie czekać na nowy odczyt:
   `pct exec 103 -- systemctl start claude-usage.service`.
 
 ## Konfiguracja `/etc/default/merge-guard`
@@ -158,13 +160,13 @@ po nim host dyspozytora. Docelowa treść:
 ```
 
 Inne zmienne środowiska (w jednostce, rzadko zmieniane): `MERGE_GUARD_INTERVAL` (s, co najmniej
-30, domyślnie 300), `MERGE_GUARD_CHECK_KIND` (`status` domyślnie; `checkrun`/`auto` tylko dla tokena
+30; jednostka i kod: 60), `MERGE_GUARD_CHECK_KIND` (`status` domyślnie; `checkrun`/`auto` tylko dla tokena
 GitHub App), `MERGE_GUARD_LOG`, `MERGE_GUARD_GH`, `MERGE_GUARD_ETAP2_DIR`, `MERGE_GUARD_USAGE`.
 
 ## Bezpiecznik `SHADOW_MODE=all`
 
 Linia `SHADOW_MODE=all` w pliku (albo w środowisku procesu) działa od następnego przebiegu
-(najwyżej 5 min), bez restartu:
+(najwyżej minuta), bez restartu:
 
 * wszystkie klasy w trybie cienia: merge-guard tylko liczy decyzje, niczego nie uruchamia i nic
   nie scala;
@@ -194,8 +196,10 @@ https://github.com/pawellinkshell/homelab/settings/branches.
 
 Usługi uruchamiają kod z worktree `main-ro` (`/home/claude/homelab/.claude/worktrees/main-ro`) i
 same się restartują, gdy zmieni się ich kod albo reguły klas. `main-ro` przestawia na
-`origin/main` każdy timer `ct103-zadanie` (najczęstszy, `ct103-pojemnosc`, co 5 min), więc nowy kod
-dociera sam w ciągu kilku minut po scaleniu. Natychmiast (powłoka roota na `pve`):
+`origin/main` każdy timer `ct103-zadanie` (najczęstszy, `ct103-pojemnosc`, co 5 min). Po każdym
+własnym scaleniu merge-guard przestawia `main-ro` sam, od razu i tylko przez fast-forward (blokada
+`~/.cache/ct103-zadanie.lock`, ta sama co timer; HOM-861). Nowy kod PR-a klasy A albo B działa więc
+po najbliższym przebiegu i restarcie (około 2 min). PR scalony przez właściciela czeka na timer. Natychmiast (powłoka roota na `pve`):
 
 ```bash
 pct exec 103 -- su - claude -c 'git -C /home/claude/homelab/.claude/worktrees/main-ro fetch -q origin main && git -C /home/claude/homelab/.claude/worktrees/main-ro checkout -q --detach origin/main'
@@ -210,6 +214,7 @@ pct exec 103 -- cat /home/claude/homelab/.claude/worktrees/main-ro/deploy/merge-
 pct exec 103 -- install -m 0644 -o root -g root /home/claude/homelab/.claude/worktrees/main-ro/deploy/merge-guard/merge-guard.service /etc/systemd/system/merge-guard.service
 pct exec 103 -- systemctl daemon-reload
 pct exec 103 -- systemctl enable --now merge-guard.service
+pct exec 103 -- systemctl restart merge-guard.service
 ```
 
 Panel tak samo, z plikiem `merge-guard-ui.service`.
@@ -286,7 +291,8 @@ pct exec 103 -- systemctl daemon-reload
 ```
 
 Wycofanie zmiany kodu: revert na `main` (PR). Ręczne cofnięcie `main-ro` na poprzedni commit
-trzyma tylko do następnego uruchomienia timera `ct103-zadanie` (do 5 min).
+trzyma tylko do następnego uruchomienia timera `ct103-zadanie` (do 5 min) albo do następnego
+scalenia przez merge-guard.
 
 ## Sprzątanie etykiet obszar (raz, właściciel)
 

@@ -16,7 +16,8 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 # wszystko w cieniu; SHADOW_MODE=0: usługa kończy się kodem 2 i nie startuje ponownie.
 Environment=SHADOW_MODE=1
 Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl
-Environment=MERGE_GUARD_INTERVAL=300
+# Przebieg co 60 s (HOM-861, HOM-885): ok. 13 odczytów API GitHuba na przebieg przy 3 PR-ach.
+Environment=MERGE_GUARD_INTERVAL=60
 # Wspólny plik z panelem (konto Claude: CLAUDE_CONFIG_DIR; MERGE_GUARD_CHECK_KIND=status|checkrun|auto).
 # Bezpiecznik SHADOW_MODE=all usługa czyta z pliku w każdym przebiegu, bez restartu.
 # Wartości z pliku wygrywają z Environment= powyżej, więc SHADOW_MODE=0 i tak kończy usługę kodem 2.
