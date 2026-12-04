@@ -166,7 +166,7 @@ class KontekstTest(unittest.TestCase):
 
     def test_domain_block(self):
         b = K.build(K.targets(["smart-home"]))
-        self.assertIn("Domain `home`: service folders .ai/cezar/services/glos/", b)
+        self.assertIn("Domain `home`: service folders .ai/modules/glos/", b)  # HOM-948: module root
         self.assertIn(".ai/okf/smart-home.md", b)
         self.assertIn("--- .ai/cezar/domains/home.yaml ---", b)
 
