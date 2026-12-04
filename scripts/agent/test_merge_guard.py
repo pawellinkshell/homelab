@@ -550,6 +550,27 @@ class BehindMain(unittest.TestCase):
         self.assertEqual(engine.failed_shas(facts(result(EVAL, State.BEHIND), sha=new,
                                                   done=before | {self.SYNC_KEY})), {OLD})
 
+    def test_syncs_per_pr_are_bounded(self):
+        """WF-08: main moving faster than the PR's cycle stops after MAX_SYNCS, without a round."""
+        self.assertEqual(engine.MAX_SYNCS, 2)
+        older = frozenset({"mg:1:%s:sync" % OLD, "mg:1:%s:sync" % ("d" * 40)})
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=older))
+        self.assertEqual((d.action, d.keys, d.burns_round, d.exhausted, d.rounds),
+                         (Action.ESCALATE, (self.SYNC_KEY + ":escalate",), False, False, 0))
+        self.assertIn("po 2 aktualizacjach", d.reason)
+        one = go(self.all_passed(result(EVAL, State.BEHIND), done=older - {"mg:1:%s:sync" % OLD}))
+        self.assertEqual(one.action, Action.SYNC)
+        # another PR's syncs do not count
+        other = frozenset(k.replace("mg:1:", "mg:2:") for k in older)
+        self.assertEqual(go(self.all_passed(result(EVAL, State.BEHIND), done=other)).action,
+                         Action.SYNC)
+
+    def test_a_refused_merge_then_behind_main_syncs(self):
+        """Path (c): automerge refused the head (main moved during the merge) = a `nieznane` of
+        `scalenie`; the eval read on the next tick says `za_main`: SYNC, not RETRY or ESCALATE."""
+        d = go(self.all_passed(result(EVAL, State.BEHIND), result(MERGE, State.UNKNOWN)))
+        self.assertEqual((d.action, d.stages, d.burns_round), (Action.SYNC, (EVAL,), False))
+
     def test_the_rounds_guard_goes_first(self):
         done = frozenset({"mg:1:%s:return" % OLD, "mg:1:%s:return" % ("d" * 40)})
         d = go(self.all_passed(result(EVAL, State.BEHIND), done=done))

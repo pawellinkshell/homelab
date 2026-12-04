@@ -28,6 +28,7 @@ ROUND_SUFFIXES = (":return", GRANTED_RETURN, BURNED)  # the keys that burned a r
 FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage reading ends at once
 SYNC = ":sync"                # HOM-864: the one update-branch of a head behind origin/main
 SYNC_FAILED = ":failed"       # HOM-864: the executor's mark of a failed or unanswered update
+MAX_SYNCS = 2                 # HOM-864 (WF-08): updates per PR; then main moves too fast: the owner
 
 # The stages that spend the tokens of the active Claude subscription: they share one pause.
 CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
@@ -353,9 +354,9 @@ def _ask(facts, stage):
         return action, None
     if action == Action.SYNC:  # HOM-864: one update per head, whichever stage read it
         key = "mg:%d:%s%s" % (facts.pr, facts.sha, SYNC)
-        if key not in facts.done:
+        if key not in facts.done and _syncs(facts) < MAX_SYNCS:
             return action, key
-        if key + SYNC_FAILED not in facts.done:
+        if key in facts.done and key + SYNC_FAILED not in facts.done:
             return Action.WAIT, None
         ask = key + ":escalate"  # never a round key (ROUND_SUFFIXES)
         return (Action.WAIT_OWNER if ask in facts.done else Action.ESCALATE), ask
@@ -366,6 +367,12 @@ def _ask(facts, stage):
             if done in facts.done:
                 return AFTER_DONE[action], done
     return (AFTER_DONE[action], key) if key in facts.done else (action, key)
+
+
+def _syncs(facts):
+    """HOM-864: the update-branch calls of this PR (any head)."""
+    prefix = "mg:%d:" % facts.pr
+    return sum(1 for k in facts.done if k.startswith(prefix) and k.endswith(SYNC))
 
 
 def _flow(facts, holds):
@@ -434,7 +441,11 @@ def _flow(facts, holds):
         if action in (Action.ESCALATE, Action.WAIT_OWNER) and any(
                 stage_status(facts, s) == Status.BEHIND for s in stages):
             why = ("gałąź jest w tyle za main, a jej aktualizacja (update-branch) nie dała nowej "
-                   "głowy: kliknij „Update branch” w PR-ze albo wypchnij nową głowę")
+                   "głowy: kliknij „Update branch” w PR-ze albo wypchnij nową głowę"
+                   if "mg:%d:%s%s" % (facts.pr, facts.sha, SYNC) in facts.done else
+                   "gałąź znów w tyle za main po %d aktualizacjach (update-branch): main rusza się "
+                   "szybciej niż obieg PR-a, zdecyduj o scaleniu albo kliknij „Update branch”"
+                   % MAX_SYNCS)
         # WAIT_PUSH too: once escalated, the head's return key is done (HOM-865), and the same
         # failing head must stay an owner ask on the next tick
         if action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
