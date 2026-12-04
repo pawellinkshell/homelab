@@ -7,6 +7,7 @@ import io
 import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 import atexit
 import shutil
@@ -311,6 +312,111 @@ class LinearTest(unittest.TestCase):
         m.TOKEN_FILE = tok
         self.assertEqual(m._token(), "lin_api_SECRET123")
         self.assertNotIn("SECRET", SCRIPT.read_text())
+
+
+ASK = "**Dla właściciela**\n\n**Co:** kliknij"
+OWNER_LABEL = "czeka-na-właściciela"
+
+
+def done_issue(n, labels=(), children=(), comments=(), more_comments=False, more_children=False):
+    return {"id": f"uuid-{n}", "identifier": f"HOM-{n}", "title": f"title {n}",
+            "completedAt": "2026-12-01T10:00:00.000Z",
+            "labels": {"nodes": [{"name": x} for x in labels]},
+            "children": {"pageInfo": {"hasNextPage": more_children},
+                         "nodes": [{"identifier": i, "state": {"type": t}} for i, t in children]},
+            "comments": {"pageInfo": {"hasNextPage": more_comments},
+                         "nodes": [{"body": b, "createdAt": at} for b, at in comments]}}
+
+
+# two pages of Done issues; HOM-1, HOM-4 and HOM-6 meet every rule
+DONE_PAGES = {
+    None: ("page-2", [
+        done_issue(1),
+        done_issue(2, labels=["Bug", OWNER_LABEL]),
+        done_issue(3, children=[("HOM-30", "completed"), ("HOM-31", "started")]),
+        done_issue(4, children=[("HOM-40", "completed"), ("HOM-41", "canceled")]),
+    ]),
+    "page-2": (None, [
+        done_issue(5, comments=[(ASK, "2026-12-02T08:00:00.000Z")]),
+        done_issue(6, comments=[(ASK, "2026-11-30T08:00:00.000Z"), ("merged", "2026-12-02T08:00:00.000Z")]),
+        done_issue(7, more_comments=True),
+        done_issue(8, more_children=True),
+    ]),
+}
+
+
+class ArchiveDoneTest(unittest.TestCase):
+    """HOM-984: archive Done issues that expect nothing from the owner."""
+
+    def setUp(self):
+        self.m = load()
+        self.calls = []
+        self.archived = []
+        self.archive_result = {}  # uuid -> False (success: false) or an exception to raise
+
+        def fake_post(query, variables):
+            self.calls.append((query, variables))
+            if "issueArchive" in query:
+                result = self.archive_result.get(variables["id"], True)
+                if isinstance(result, Exception):
+                    raise result
+                self.archived.append(variables["id"])
+                return {"data": {"issueArchive": {"success": result}}}
+            if "issues(" in query:
+                cursor, nodes = DONE_PAGES[variables["after"]]
+                return {"data": {"issues": {"nodes": nodes, "pageInfo": {
+                    "hasNextPage": cursor is not None, "endCursor": cursor}}}}
+            raise AssertionError("unexpected query: " + query[:80])
+
+        self.m._post = fake_post
+
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = self.m.main(list(argv))
+            except SystemExit as e:  # argparse: unknown subcommand or flag
+                code = e.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_archive_done_dry_run_lists_kept_issues_and_changes_nothing(self):
+        # HOM-984 A1
+        code, out, err = self.run_cli("archiwizuj-zakonczone")
+        self.assertEqual(code, 0, err)
+        self.assertIn("done issues: 8; to archive: 3; keep: 5", out)
+        self.assertIn("kept with label czeka-na-właściciela: 1\nKEEP HOM-2: label czeka-na-właściciela — title 2\n", out)
+        self.assertIn("kept for other reasons: 4\n", out)
+        self.assertIn("KEEP HOM-3: open children HOM-31 — title 3", out)
+        self.assertIn("KEEP HOM-5: owner ask after completion — title 5", out)
+        self.assertIn("KEEP HOM-7: comments not fully read — title 7", out)
+        self.assertIn("KEEP HOM-8: children not fully read — title 8", out)
+        self.assertIn("dry run, nothing changed; to archive: HOM-1, HOM-4, HOM-6", out)
+        self.assertFalse([q for q, _ in self.calls if "mutation" in q])
+        query, variables = self.calls[0]
+        self.assertIn('state: {type: {eq: "completed"}}', query)
+        self.assertEqual(variables["team"], "HOM")
+        self.assertEqual([v["after"] for _, v in self.calls], [None, "page-2"])
+
+    def test_archive_done_without_key_file_exits_4(self):
+        # HOM-984 A3
+        for argv in (["archiwizuj-zakonczone"], ["archiwizuj-zakonczone", "--apply"]):
+            self.m = load()
+            self.m.TOKEN_FILE = os.path.join(_mkdtemp(), "none")
+            code, _, err = self.run_cli(*argv)
+            self.assertEqual(code, 4, err)
+            self.assertIn("no key file", err)
+
+    def test_archive_done_never_prints_the_key(self):
+        # HOM-984 A3
+        tok = os.path.join(_mkdtemp(), "t")
+        Path(tok).write_text("lin_api_SECRET123\n")
+        self.m = load()
+        self.m.TOKEN_FILE = tok
+        down = self.m.urllib.error.URLError("down")
+        with mock.patch.object(self.m.urllib.request, "urlopen", side_effect=down):
+            code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 3, err)
+        self.assertNotIn("SECRET", out + err)
 
 
 if __name__ == "__main__":
