@@ -4,7 +4,7 @@ description: Domain card of data-continuity (Ciągłość danych) - context back
 domain: data-continuity
 code_refs: []
 docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:25:00Z}
 stale_after: "2027-03-04"
 ---
 # Domain: data-continuity
