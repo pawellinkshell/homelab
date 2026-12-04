@@ -7,6 +7,7 @@ scripts/checks/check_links.py.
   included) that contains a `card.md`; no such ancestor is an error.
 - `okf:<root>/<path>` (root infra, platform, domains or modules) resolves to whichever of
   `.ai/<root>/<path>.md` and `.ai/<root>/<path>/card.md` exists; neither or both is an error.
+  A bare `okf:infra` or `okf:platform` is the root card `.ai/<root>/card.md` (HOM-904).
 
 Every function takes repo-relative posix paths and returns (path, None) or (None, error).
 """
@@ -15,6 +16,7 @@ import posixpath
 
 KROOT = ".ai"
 ROOTS = ("infra", "platform", "domains", "modules")
+TIER0 = ("infra", "platform")  # only these roots have a root card .ai/<root>/card.md (HOM-904)
 ANCHOR = "@/"
 OKF = "okf:"
 
@@ -44,6 +46,9 @@ def resolve_anchor(md_path, ref, root="."):
 def resolve_okf_id(ref, root="."):
     body = ref.split("#", 1)[0][len(OKF):]
     head, _, rest = body.partition("/")
+    if body in TIER0:  # okf:infra, okf:platform: the root card (HOM-904)
+        path = f"{KROOT}/{body}/card.md"
+        return (path, None) if _isfile(root, path) else (None, f"{ref} resolves to no card ({path})")
     parts = rest.split("/")
     if head not in ROOTS or not rest or any(p in ("", ".", "..") for p in parts):
         return None, f"{ref}: an okf id is okf:<{'|'.join(ROOTS)}>/<path>"
