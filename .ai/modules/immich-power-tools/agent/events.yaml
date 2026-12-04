@@ -8,4 +8,4 @@ emits: []
 consumes:
   - name: media.photo.uploaded
     status: proposed
-    carrier: the Immich library and database, read with the owner's browser session over the Docker network immich_default (settings from /opt/immich/.env)
+    carrier: the Immich DB and /mnt/crucial/immich/library; read by Power Tools with the owner's browser session over the Docker network immich_default (settings from /opt/immich/.env)

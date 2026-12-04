@@ -10,4 +10,4 @@ documented:
     enforced_by: its proxy answers 500 without a browser session; the agent gate exposes only the start page (192.168.51.25:8217, GET/HEAD)
   - id: no-library-changes-by-agents
     rule: Agents never change the Immich library through Power Tools.
-    enforced_by: agent.yaml never list; no credential for it on agent hosts
+    enforced_by: agent.yaml never list; the agent gate exposes only the start page (192.168.51.25:8217, GET/HEAD)

@@ -27,9 +27,9 @@ events:
   - name: media.photo.uploaded
     context: media
     status: proposed
-    carrier: none we read; uploads land in the Immich DB and /mnt/crucial/immich/library
+    carrier: the Immich DB and /mnt/crucial/immich/library; read by Power Tools with the owner's browser session over the Docker network immich_default (settings from /opt/immich/.env)
     producer: immich
-    consumers: [immich-power-tools]   # reads the library with the owner's browser session (network immich_default, /opt/immich/.env)
+    consumers: [immich-power-tools]
     consumer_external: [owner]
   - name: media.duplicates.measured
     context: media
