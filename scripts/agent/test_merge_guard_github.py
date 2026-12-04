@@ -157,7 +157,7 @@ class Reading(unittest.TestCase):
             path = os.path.join(tmp, "rundy")
             with open(path, "w", encoding="utf-8") as f:
                 f.write("# komentarz\n1 2 HOM-865 jeszcze dwie\n1 1 HOM-865\n7 9 HOM-1 inny PR\n"
-                        "1 5\n1 x HOM-1\n1 10 HOM-1\n")
+                        "1 5\n1 x HOM-1\n1 10 HOM-1\n" + "9" * 5000 + " 3 HOM-1\n")
             os.chmod(path, 0o644)
             self.assertEqual(sources.extra_rounds(path, 1, owner=me), 2)
             self.assertEqual(sources.extra_rounds(path, 7, owner=me), 9)

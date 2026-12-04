@@ -720,6 +720,26 @@ class ClassC(Sandbox):
         escalated = [x["key"] for x in self.executed() if x["action"] == "ESCALATE"]
         self.assertEqual(escalated, ["mg:10:rounds:%d" % engine.MAX_ROUNDS])
 
+    def test_rounds_spent_while_live_count_under_the_fuse(self):
+        """HOM-865 (review B5 of 6d42cec): the round keys of the executor (return, burned, owner
+        ask) join the facts also when the PR is not live, so an exhausted PR stays exhausted."""
+        pr = PR(13)
+        pr.add(Stage.CI, State.PASS, T0)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, T0)
+        for i in range(engine.MAX_ROUNDS):
+            self.executor.state["keys"]["mg:13:%s:return" % (str(i) * 40)] = {
+                "pr": 13, "sha": str(i) * 40, "stage": "ci", "action": "RETURN_FOR_FIX",
+                "ts": T0, "outcome": "reported", "detail": ""}
+        self.executor.state["keys"]["mg:13:%s:ci:start:0" % ("9" * 40)] = {
+            "pr": 13, "sha": "9" * 40, "stage": "ci", "action": "START", "ts": T0,
+            "outcome": "noop", "detail": ""}
+        rows = self.tick(FakeSource([pr]), live=frozenset())
+        self.assertEqual((rows[13]["mode"], rows[13]["exhausted"]), ("SHADOW", True))
+        self.assertEqual(self.executor.round_keys(13),
+                         frozenset("mg:13:%s:return" % (str(i) * 40)
+                                   for i in range(engine.MAX_ROUNDS)))
+
     def test_the_last_round_fail_marks_its_return_key(self):
         """HOM-865: a FAIL that uses up the rounds escalates; both its keys are marked, so a later
         head still counts this head as a burned round."""
