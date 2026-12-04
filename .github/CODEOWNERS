@@ -20,6 +20,7 @@ AGENTS.md @pawellinkshell
 /deploy/cezar/ @pawellinkshell
 /deploy/bramka/ @pawellinkshell
 /deploy/zapora-agentow/ @pawellinkshell
+/deploy/merge-guard-rundy/ @pawellinkshell
 /.ai/cezar/host-op/ @pawellinkshell
 /scripts/jev/jev.py @pawellinkshell
 /scripts/jev/gate.py @pawellinkshell

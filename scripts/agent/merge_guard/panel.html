@@ -168,6 +168,12 @@
   .view td:first-child, .view td:last-child { border-left:0; border-radius:0; }
   .now { font:600 18px/1.3 var(--sign); }
   .num { text-align:right; white-space:nowrap; }
+  /* HOM-1011: „Dodaj rundy”, posted by the page to merge-guard-rundy (:8091), never to this panel */
+  .rundy { display:grid; gap:8px; border-top:1px solid var(--seam); padding-top:10px; }
+  .rundy-row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:end; }
+  .rundy label { display:grid; gap:2px; font-size:13px; color:var(--muted); }
+  .rundy input, .rundy select { font:15px var(--sign); color:var(--ink); background:var(--panel);
+    border:1px solid var(--seam); border-radius:3px; padding:5px 8px; }
   .close { margin-left:auto; }
   .chips { display:flex; flex-wrap:wrap; gap:4px; }
   .chips code { background:var(--panel); border-radius:3px; padding:2px 6px; }
@@ -257,6 +263,7 @@
     <div class="line"><h2 id="pr-title">Przebieg PR-a</h2><span id="pr-meta" class="muted"></span>
       <a class="close" href="#">Zamknij</a></div>
     <p class="now" id="pr-now"></p>
+    <form class="rundy" id="pr-rundy" hidden></form>
     <div class="scroll"><table>
       <thead><tr><th>Etap</th><th>Stan</th><th>Start</th><th class="num">Trwa</th>
         <th>Co sprawdza / szczegół</th></tr></thead>
@@ -733,7 +740,65 @@ function sieveView(v) {
       el("ul", "", ...sito.pliki.map(f => el("li", "", el("code", "", f),
         sito.usuniete.includes(f) ? " (usunięty)" : "")))));
 }
+// HOM-1011: the owner adds fix rounds with a TOTP code; the page posts straight to merge-guard-rundy
+// (root, :8091), which checks the code and appends the line. The panel itself writes nothing.
+const roundsNote = {};
+function roundsForm(v) {
+  const o = v.dodaj_rundy || null;
+  if (!changed("pr-rundy", [v.pr, v.sha, v.rounds, v.max_rounds, o])) return;
+  const f = $("pr-rundy");
+  f.hidden = !o;
+  f.onsubmit = e => e.preventDefault();
+  if (!o) { f.replaceChildren(); return; }
+  if (o.od > o.do) {
+    f.replaceChildren(el("p", "muted", "Limit rund wyczerpany, a przydział doszedł do 9: zostaje zamknięcie PR-a."));
+    return;
+  }
+  const sel = el("select", "");
+  for (let g = o.od; g <= o.do; g++) {
+    const opt = el("option", "", (g - o.od + 1) + " (limit " + (o.bazowe + g) + ")");
+    opt.value = String(g);
+    sel.append(opt);
+  }
+  const hom = el("input", "");
+  Object.assign(hom, { value: o.hom || "", required: true, size: 10, placeholder: "HOM-xx",
+    pattern: "HOM-[1-9][0-9]{0,5}" });
+  const kod = el("input", "");
+  Object.assign(kod, { required: true, size: 7, maxLength: 6, pattern: "[0-9]{6}",
+    inputMode: "numeric", autocomplete: "one-time-code", placeholder: "000000" });
+  const btn = el("button", "", "Dodaj rundy");
+  btn.type = "submit";
+  const out = el("p", "muted", roundsNote[v.pr] || "");
+  f.replaceChildren(el("h3", "", "Dodaj rundy"),
+    el("p", "muted", "Limit rund wyczerpany (" + (v.rounds ?? "?") + "/" + (v.max_rounds ?? "?") +
+      "). Wybierz, ile rund dodać, i wpisz kod z aplikacji TOTP. merge-guard zobaczy nowy limit w następnym przebiegu."),
+    el("div", "rundy-row", el("label", "", "Ile rund", sel), el("label", "", "Zadanie", hom),
+      el("label", "", "Kod TOTP", kod), btn), out);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    btn.disabled = true;
+    out.textContent = "Wysyłam…";
+    let note;
+    try {
+      // text/plain: a simple request, no preflight; the service answers with CORS for this panel
+      const answer = await fetch(location.protocol + "//" + location.hostname + ":" + o.port + "/dodaj", {
+        method: "POST", cache: "no-store", headers: { "Content-Type": "text/plain" },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ pr: v.pr, n: Number(sel.value), hom: hom.value.trim(), kod: kod.value.trim() }) });
+      const d = await answer.json().catch(() => ({}));
+      note = answer.ok ? "Dodano: przydział " + d.przydzial + ", limit " + (o.bazowe + d.przydzial) +
+        ". merge-guard podejmie PR w następnym przebiegu."
+        : "Odmowa: " + (d.blad || "HTTP " + answer.status) + ".";
+    } catch (err) {
+      note = "Usługa merge-guard-rundy nie odpowiada (port " + o.port + ").";
+    }
+    kod.value = "";
+    btn.disabled = false;
+    out.textContent = roundsNote[v.pr] = note;
+  };
+}
 function prView(v) {
+  roundsForm(v);
   if (!changed("pr-view", v)) return;
   const owner = v.wlasciciel === true;
   $("pr-view").className = "view" + (owner ? " owner" : "");
@@ -745,7 +810,7 @@ function prView(v) {
     (v.max_rounds ?? "?") + " · ", gh);
   const t = v.teraz;
   $("pr-now").textContent = "Teraz: " + (t ? plain(t.text) + (t.at ? " (" + when(t.at) + ")" : "")
-    : action(v.action)[0]) + ". Od Ciebie: " + (owner ? "decyzja (pytanie w Linear albo scalenie klasy C)." : "nic.");
+    : action(v.action)[0]) + ". Od Ciebie: " + (v.dodaj_rundy ? "dodaj rundy niżej albo zamknij PR." : owner ? "decyzja (pytanie w Linear albo scalenie klasy C)." : "nic.");
   $("pr-stages").replaceChildren(...(v.etapy || []).map(e => el("tr", "",
     cell(e.nazwa), cell(e.status ? badge(e.status) : "–"),
     cell(e.start ? (e.przyblizony ? "≈ " : "") + when(e.start) : "–"),
@@ -797,7 +862,8 @@ async function refreshView(force) {
   try {
     const answer = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30000) });
     if (v.kind === "pr" && answer.status === 404) {
-      delete drawn["pr-view"];
+      delete drawn["pr-view"]; delete drawn["pr-rundy"];
+      $("pr-rundy").hidden = true;
       $("pr-title").textContent = "Przebieg PR-a #" + v.pr;
       $("pr-now").textContent = "Tego PR-a nie ma w migawce merge-guard (zamknięty albo jeszcze nieodczytany).";
       for (const id of ["pr-meta", "pr-stages", "pr-sieve", "pr-log"]) $(id).replaceChildren();
