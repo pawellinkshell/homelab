@@ -277,7 +277,9 @@ class OutputTest(Base):
             text = f.read()
         self.assertNotIn(SECRET, text)
         data = json.loads(text)
-        self.assertTrue(all(isinstance(v, str) for v in data.values()))
+        # strings for the Homepage tile; `ts` (HOM-1000) is the one number, the reading's time
+        self.assertTrue(all(isinstance(v, str) for k, v in data.items() if k != "ts"))
+        self.assertIsInstance(data["ts"], int)
         self.assertEqual(oct(os.stat(self.out).st_mode & 0o777), "0o644")
         self.assertFalse(os.path.exists(self.out + ".tmp"))
 

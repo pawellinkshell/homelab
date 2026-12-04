@@ -269,12 +269,13 @@ class Decisions(Base):
 
 class Plans(Base):
     def test_pro_then_max_without_a_restart(self):
-        account = self.account()
-        self.login(".claude", "pro", token="token-of-pro")
-        first = self.read_default(account)
-        self.login(".claude", "max", token="token-of-max-longer", rateLimitTier="default_claude_max_5x")
+        # an account apart from the timer's (HOM-1000: the timer's own is read from usage.json)
+        directory = self.login("cfg", "pro", token="token-of-pro")
+        account = self.account({"HOME": self.dir, "CLAUDE_CONFIG_DIR": directory})
+        first = account.read()
+        self.login("cfg", "max", token="token-of-max-longer", rateLimitTier="default_claude_max_5x")
         self.answer = usage(five=77.0)
-        second = self.read_default(account)  # no time passed: the new login is asked at once
+        second = account.read()  # no time passed: the new login is asked at once
         self.assertEqual((first["plan"], first["used_pct"]), ("Pro", 12.0))
         self.assertEqual((second["plan"], second["used_pct"]), ("Max", 77.0))
         self.assertEqual(self.asked, ["Bearer token-of-pro", "Bearer token-of-max-longer"])
@@ -437,17 +438,17 @@ class Limits(Base):
         return self.account({"HOME": self.dir})
 
     def test_hom890_a3_no_good_reading_takes_a_fresh_usage_json(self):
+        # HOM-1000: the default account is never asked; usage.json is its one reading
         acc = self.default_account()
-        self.usage_json()
-        self.answer = urllib.error.HTTPError("u", 429, "slow down", {}, None)
+        self.usage_json(age=sources.USAGE_MAX_AGE - 1)
         with mock.patch.dict(os.environ,
                              {"CU_CREDENTIALS": os.path.join(self.dir, ".claude/.credentials.json")}):
             got = acc.read()
         self.assertEqual((got["state"], got["used_pct"], got["source"], got["stale"]),
                          ("OK", 31, "usage.json", True))
         self.assertEqual(got["windows"]["7d"]["used_pct"], 44)
-        self.assertEqual(got["read_at"], shadow.iso(self.now - 60))
-        self.assertEqual(got["error"], "usage endpoint: HTTP 429")
+        self.assertEqual(got["read_at"], shadow.iso(self.now - sources.USAGE_MAX_AGE + 1))
+        self.assertEqual((got["error"], self.asked), (None, []))
 
     def test_hom890_a3_an_old_usage_json_or_another_account_is_not_used(self):
         self.usage_json(age=sources.USAGE_MAX_AGE + 1)
