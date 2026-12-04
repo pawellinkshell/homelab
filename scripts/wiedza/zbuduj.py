@@ -40,6 +40,10 @@ ITALIC = re.compile(r"(?<![\w*])\*([^*\s][^*]*)\*(?![\w*])")
 
 def link_target(where, target, card_ids):
     """(href, card id or None) for a link written in the card file `where`."""
+    if target.startswith(okf.ref_mod.OKF):  # okf:<root>/<path> names a tier card by its id (HOM-903)
+        cid = target[len(okf.ref_mod.OKF):].split("#", 1)[0]
+        if cid in card_ids:
+            return "#karta=" + cid, cid
     if okf.SCHEME.match(target):
         return target, None
     path, _, frag = target.partition("#")
@@ -168,7 +172,7 @@ def _list(lines, i, out, where, card_ids):
 # --- Cards → data ----------------------------------------------------------------------
 
 def card_path(cid):
-    if cid.startswith(okf.SERVICE_PREFIX):
+    if cid.startswith(okf.SERVICE_PREFIX) or okf.tier_id(cid):  # tier cards: .ai/<root>/.../card.md (HOM-903)
         return okf.card_file(cid)
     return f"{okf.CARDS_DIR}/{cid}.md"
 
