@@ -134,6 +134,15 @@ def reviews_of(klasa):
     return REVIEWS if klasa == "B" else (Stage.REVIEW_CLAUDE,)
 
 
+def review_step(intake):
+    """The reviewers the head of this intake needs: none for a class A head of documentation only
+    (owner D5, HOM-882: `automerge.docs_only`, the same rule the merge applies), else
+    reviews_of(klasa). Only an intake that said True skips them (None, an unknown rule: reviewed)."""
+    if intake.klasa == "A" and intake.docs_only is True:
+        return ()
+    return reviews_of(intake.klasa)
+
+
 def failed_shas(facts):
     """SHAs that burned a fix round: a FAIL before the merge of a stage this PR needs, one round
     per SHA."""
@@ -161,7 +170,9 @@ def steps(facts):
     deploy = [(Stage.DEPLOY,)] if intake.klasa == "B" else []
     if facts.merged:
         return [(Stage.INTAKE,)] + deploy
-    out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS), reviews_of(intake.klasa)]
+    out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS)]
+    if review_step(intake):
+        out.append(review_step(intake))
     if intake.needs_eval:
         out.append((Stage.EVAL,))
     return out + [(Stage.MERGE,)]
@@ -414,5 +425,5 @@ def decide_queue(all_facts, now, signal=None):
 
 
 __all__ = ["MAX_ROUNDS", "LIMIT_WINDOW", "FREE_RESUMES", "CLAUDE_STAGES", "TRANSITIONS", "Result",
-           "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "reviews_of",
+           "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "review_step", "reviews_of",
            "stage_status", "state_from_exit", "steps", "unknown_streak"]

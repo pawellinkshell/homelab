@@ -65,6 +65,7 @@ class Result:
     reset_at: Optional[float] = None     # LIMIT only: when the limit resets, if known
     klasa: Optional[str] = None          # INTAKE only: A, B or C
     needs_eval: Optional[bool] = None    # INTAKE only: the PR changes model-prompt paths
+    docs_only: Optional[bool] = None     # INTAKE only: automerge.docs_only, no model review (D5)
     detail: str = ""
 
 
