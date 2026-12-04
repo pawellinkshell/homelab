@@ -1,0 +1,32 @@
+---
+type: lxc
+vmid: 109
+node: okf:infra/nodes/lenovo
+ip: 192.168.51.26
+description: Compute unit CT 109 `krytyczne` on node lenovo (192.168.51.26) - Docker host that must survive a CT 101 failure.
+domain: platform
+code_refs: [deploy/krytyczne/utworz-ct.sh, deploy/krytyczne/53krytyczne-docker]
+docs: [deploy/krytyczne/README.md, docs/service-addresses.md, docs/lenovo-pve.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T17:00:00Z}
+stale_after: "2027-03-04"
+---
+# Compute `krytyczne`: CT 109
+
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Which stacks run here is not listed on this card: a stack names its host with `"ct": "109"` in its `deploy/<x>/manifest.json`, and `service_facts.py` writes the Runtime section of its `generated.md` from this card. Host agent folder: [krytyczne](../../../cezar/services/krytyczne/card.md). Sources in brackets.
+
+## Facts
+- LXC 109 `krytyczne` on `pve`: Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1`, 2 cores, 2048 MiB RAM + 512 MiB swap, rootfs 16 GB on `local-lvm`. [`deploy/krytyczne/utworz-ct.sh` `pct create`]
+- Address `192.168.51.26`, MAC `BC:24:11:6C:09:26`, router reservation `krytyczne` (`krytyczne.home`, 2026-11-18). [`docs/service-addresses.md` „Mapa adresów”]
+- Role: services that must keep working when CT 101 fails, kept apart from the shared Docker CT. [`docs/lenovo-pve.md` „Maszyny i aplikacje”]
+- Docker Engine from docker.com, container logs 10 MB × 3, `live-restore`; agent account `claude` (group `docker`) only from `192.168.51.15` (`ssh krytyczne` in CT 103). [`deploy/krytyczne/README.md`]
+- Created once by `deploy/krytyczne/utworz-ct.sh` (owner, lane 3); its `ct/setup.sh` is reused by CT 110. [`deploy/krytyczne/README.md`]
+- Backup: whole CT in nightly vzdump (`all=1`). Updates: unattended-upgrades security + Docker origin (`53krytyczne-docker`). [`deploy/krytyczne/README.md`]
+
+## Do
+1. A new stack here: manifest `"ct": "109"`, `ssh pve-op mkdir-app 109 <stack>`, `mem_limit` on every container (2 GiB in total).
+
+## Don't
+- Never rerun `utworz-ct.sh` on the existing CT; never move data-heavy CT 101 stacks here.
+
+## Check
+- `ssh pve-op status 109`.

@@ -5,12 +5,13 @@ service: bramka
 domain: platform
 code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py, scripts/agent/ha-admin, .ai/cezar/services/bramka/events.yaml, .ai/cezar/services/bramka/invariants.yaml, .ai/cezar/services/bramka/agent.yaml]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-11-26T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T17:00:00Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-ops, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/bramka/ha_admin.py#L256-L298", x-homelab-sha: "14a12005c2a9"}
 ---
 # Agent gate (bramka podglądu)
+Infra compute card (tier 0): [infra/compute/bramka](../../../infra/compute/bramka/card.md).
 
 Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
