@@ -75,10 +75,11 @@ Bramy wstrzymują PR na etapie `wejscie` (akcja `HOLD_GATE`): żaden dalszy etap
 | szkic | PR jest w stanie Draft | `szkic (Draft)` |
 | `wip`, `hold` | PR ma etykietę `wip` albo `hold` | `etykieta hold: zdejmij ją…` |
 | `Depends-On` | w treści PR jest `Depends-On: #123` (kilka linii, kilka numerów, link `…/pull/123`), a wskazany PR nie jest scalony | `czeka na scalenie #123` |
+| `wspolny-commit` | inny otwarty PR ma tę samą głowę (SHA); status `merge-guard` należy do commita, więc żaden z nich nie jest scalany ani zgłaszany jako gotowy (HOM-865) | `wspólny commit z #123: status należy do commita, zamknij jeden z PR-ów` |
 
 Szkic z zielonym CI zdejmuje timer `pr-powiadomienia` (`gh pr ready`). **Obejście:** etykieta
-`guard:override` przepuszcza `wip`, `hold` i `Depends-On`, nigdy szkicu, `FAIL`, limitu rund ani
-decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
+`guard:override` przepuszcza `wip`, `hold` i `Depends-On`, nigdy szkicu, `wspolny-commit`, `FAIL`,
+limitu rund ani decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
 
 **Dodatkowe rundy (HOM-865):** tylko plik właściciela `/etc/homelab/merge-guard-rundy` w CT 103.
 Jedna linia `<PR> <N> HOM-xx [powód]` daje PR-owi N rund ponad limit 2 (N od 1 do 9, liczy się

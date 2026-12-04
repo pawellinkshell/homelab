@@ -5,7 +5,7 @@ description: Matrix replay advisory and nightly, Codex review advisory, 2 fix ro
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-04T01:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T10:00:00Z}
 sources:
   - {id: HOM-854, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-854"}
   - {id: HOM-860, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-860"}
@@ -22,7 +22,7 @@ merge-guard work took 2–3 days per change: the Codex second review found a new
 ## Decision
 - D1: `macierz-replay` is advisory and runs nightly, outside the blocking path (HOM-859, HOM-863).
 - D2: in class B only Claude blocks. The Codex second review (`recenzja_codex`, `pr-review-b`) is advisory: its FAIL blocks only in round 1 and only with a concrete test or repro; other findings stay in its PR comment. The deterministic checks K1–K3 (`recenzja-b`) still block. `automerge` needs only K1–K3 of the second review (HOM-866).
-- D3: merge-guard allows 2 fix rounds (`MAX_ROUNDS`), then the `merge-guard` status stays `pending` with an owner ask, never `failure` (HOM-865). The owner adds rounds only in the root-owned file `/etc/homelab/merge-guard-rundy` in CT 103 (line `<PR> <N> HOM-xx`), never with a GitHub label: the agent token acts as the owner on GitHub, so a label cannot tell them apart.
+- D3: merge-guard allows 2 fix rounds (`MAX_ROUNDS`), then the `merge-guard` status stays `pending` with an owner ask, never `failure` (HOM-865). The owner adds rounds only in the root-owned file `/etc/homelab/merge-guard-rundy` in CT 103 (fixed path, no environment variable; line `<PR> <N> HOM-xx`, N 1–9 = all extra rounds of the PR, the largest line counts), never with a GitHub label: the agent token acts as the owner on GitHub, so a label cannot tell them apart.
 - D4: merge-guard moves `main-ro` right after a merge, not up to 5 min later by the `ct103-zadanie` timer (HOM-861).
 - D5: a docs-only PR (`automerge.docs_only`: class A paths under `docs/`, OKF cards `.ai/okf/**/*.md`, `*.md` outside `.ai/`) needs no model review; deterministic checks still apply (HOM-866).
 
