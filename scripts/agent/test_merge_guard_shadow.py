@@ -346,6 +346,15 @@ class Log(Sandbox):
             self.assertEqual((got["statuses"]["recenzja_codex"], got["unknown"]), (status_, unknown),
                              klasa)
 
+    def test_no_review_is_needed_for_documentation_only(self):
+        # HOM-882 (owner D5): the panel and the checklist show both reviews as not needed
+        facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="A",
+                                       needs_eval=False, docs_only=True),))
+        got = shadow.pr_row("t", facts, self.decision())["statuses"]
+        self.assertEqual((got["recenzja_claude"], got["recenzja_codex"]),
+                         ("nie_dotyczy", "nie_dotyczy"))
+        self.assertTrue(sources.reviews_passed(facts))
+
 
 class Mappings(Sandbox):
     def states(self, results):
@@ -438,6 +447,27 @@ class Mappings(Sandbox):
                 (".ai/orca/workflows/pr-review.yaml", "B", True), ("CLAUDE.md", "C", True)):
             r = rules.intake(HEAD, [{"filename": name, "status": "modified"}], 1)
             self.assertEqual((r.state, r.klasa, r.needs_eval), (State.PASS, klasa, needs_eval), name)
+
+    def test_docs_only_by_the_automerge_rule(self):
+        # HOM-882 A3: the same automerge.docs_only as the merge; anything else is reviewed
+        rules = sources.Rules()
+        for files, docs_only in (([{"filename": "docs/a.md", "status": "modified"}], True),
+                                 ([{"filename": ".ai/okf/x.md", "status": "added"}], True),
+                                 ([{"filename": "docs/a.md"}, {"filename": "scripts/x.py"}], False),
+                                 ([{"filename": "CLAUDE.md"}], False)):
+            r = rules.intake(HEAD, files, 1)
+            self.assertEqual((r.state, r.docs_only), (State.PASS, docs_only), files)
+
+    def test_a_broken_docs_only_rule_means_a_review(self):
+        rules = sources.Rules()
+        rules.module()
+
+        def boom(files):
+            raise ValueError("x")
+
+        with mock.patch.object(rules.module().am, "docs_only", boom, create=True):
+            r = rules.intake(HEAD, [{"filename": "docs/a.md"}], 1)
+        self.assertEqual((r.state, r.klasa, r.docs_only), (State.PASS, "A", False))
 
     def test_classification_error_is_unknown(self):
         self.assertEqual(sources.Rules().intake(HEAD, [], 1).state, State.UNKNOWN)
