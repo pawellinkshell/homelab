@@ -5,7 +5,7 @@ service: iphone-kopia
 domain: data-continuity
 code_refs: [deploy/iphone-kopia/**, .ai/cezar/services/iphone-kopia/events.yaml, .ai/cezar/services/iphone-kopia/invariants.yaml, .ai/cezar/services/iphone-kopia/agent.yaml]
 docs: [deploy/iphone-kopia/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:25:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 201 `iphone-kopia` (iPhone backup on ASUS) (host agent card)
