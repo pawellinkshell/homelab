@@ -287,15 +287,17 @@ class StateMapping(unittest.TestCase):
         passed without merge-guard starting them (a session, a race with an older FAIL)."""
         codex = Stage.REVIEW_CODEX
         spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
-        for klasa, head, extra, merge_key in itertools.product(
-                "ABC", ((), (CI, RC), (CI, RC, CLAUDE), (CI, RC, CLAUDE, codex)), (0, 1), (False, True)):
+        for klasa, head, red, extra, merge_key in itertools.product(
+                "ABC", ((), (CI, RC), (CI, RC, CLAUDE), (CI, RC, CLAUDE, codex)), (False, True),
+                (0, 1), (False, True)):
             done = frozenset({"mg:1:%s:scalenie:merge:0" % HEAD}) if merge_key else frozenset()
-            f = facts(intake(klasa), *[result(s) for s in head], *spent, extra_rounds=extra,
-                      done=done)
+            fail = [result(CI, State.FAIL)] if red and not head else []  # a red CI of the head
+            f = facts(intake(klasa), *[result(s) for s in head], *fail, *spent,
+                      extra_rounds=extra, done=done)
             d = go(f)
             o = gr.outcome(f, d, row_of(f, d))
-            case = (klasa, head, extra, merge_key, d.action)
-            if extra:  # the owner's grant: the flow goes on, no owner ask for the rounds
+            case = (klasa, head, bool(fail), extra, merge_key, d.action)
+            if extra and not fail:  # the owner's grant: the flow goes on, no owner ask
                 self.assertFalse(d.exhausted, case)
                 continue
             # review B5 of bb96e83: also while CI and the checks of the new head still run

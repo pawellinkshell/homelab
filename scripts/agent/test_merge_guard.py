@@ -438,6 +438,22 @@ class FailAndUnknown(unittest.TestCase):
                          done=frozenset({asked, older}) | frozenset(d.keys)))
         self.assertEqual(again.action, Action.WAIT_OWNER)
 
+    def test_a_new_head_failing_past_the_budget_keeps_its_return_key(self):
+        """HOM-865 (review B5 of bb96e83, the reachable case): the budget is spent and its owner
+        ask recorded; a new head's CI fails: escalate with its return key, then wait for the
+        owner; the head after it counts it."""
+        asked = "mg:1:rounds:%d" % engine.MAX_ROUNDS
+        spent = self.failed_before(engine.MAX_ROUNDS)
+        d = go(facts(*spent, intake(), result(CI, State.FAIL), done=frozenset({asked})))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+        self.assertIn("mg:1:%s:return" % HEAD, d.keys)
+        done = frozenset({asked}) | frozenset(d.keys)
+        again = go(facts(*spent, intake(), result(CI, State.FAIL), done=done))
+        self.assertEqual((again.action, again.exhausted), (Action.WAIT_OWNER, True))
+        later = facts(*spent, intake(sha="9" * 40), sha="9" * 40, done=done, extra_rounds=1)
+        self.assertIn(HEAD, engine.failed_shas(later))
+        self.assertTrue(go(later).exhausted)  # 3 burned, budget 3
+
     def test_a_merged_pr_deploys_whatever_the_rounds(self):
         """HOM-865: the round guard never holds the deploy of a merged class B PR."""
         d = go(facts(intake("B"), *self.failed_before(engine.MAX_ROUNDS), merged=True, closed=True))

@@ -324,7 +324,8 @@ def _flow(facts, holds):
         # review B5 of bb96e83: every step after intake, so a new head past the budget shows the
         # owner ask at once (also while its CI runs) and no CI-only FAIL of it is left unkept
         if not facts.merged and step != (Stage.INTAKE,) and spent >= budget:  # a merge deploys
-            return _exhausted(facts, decision, step, budget, False)
+            # a FAIL of this head (e.g. CI) still keeps its return key for later heads
+            return _exhausted(facts, decision, step, budget, facts.sha in failed_shas(facts))
         if (reviewing or step == (Stage.EVAL,)) and action in STARTS:
             if spent >= budget:
                 return _exhausted(facts, decision, [s for s, a, _ in asked if a == action],
