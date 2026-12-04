@@ -1,6 +1,6 @@
 # Wiring of domain personal-data (HOM-867 T6.0, D3): which side produces and consumes which
 # event. Same layout as .ai/domains/papers-and-money/wiring.yaml. Modules immich (T6.2,
-# `producer`), immich-power-tools (T6.5, `consumers`), jellyfin (T6.9, `consumers`), navidrome (T6.11, `consumers`), beets (T6.12, `producer`, `consumers`) and zdrowie (T6.13, `producer`, `consumers`) exist; the other sides are still Cezar service folders (`producer_service`/
+# `producer`), immich-power-tools (T6.5, `consumers`), jellyfin (T6.9, `consumers`), navidrome (T6.11, `consumers`), beets (T6.12, `producer`, `consumers`), zdrowie (T6.13, `producer`, `consumers`) and filebrowser (T6.14, `producer`) exist; the other sides are still Cezar service folders (`producer_service`/
 # `consumer_services`); a name moves to `producer`/`consumers` when its module card exists (T6.x). A side outside the
 # homelab (the owner, a vendor) is `producer_external`/`consumer_external`. `flow_candidates`
 # lists flows that cross into another domain: candidates for platform/flows/ (T7), recorded
@@ -12,12 +12,12 @@ events:
   - name: media.film.uploaded
     context: media
     carrier: file in /mnt/crucial/media/filmy (FileBrowser upload), picked up by the Jellyfin library scan
-    producer_service: filebrowser
+    producer: filebrowser
     consumers: [jellyfin]
   - name: media.track.uploaded
     context: media
     carrier: folder /mnt/crucial/media/muzyka-do-importu/{albumy,single} (FileBrowser upload), checked every hour by beets inbox-loop.sh
-    producer_service: filebrowser
+    producer: filebrowser
     consumers: [beets]
   - name: media.track.imported
     context: media
@@ -49,7 +49,7 @@ events:
   - name: scan.uploaded
     context: media
     carrier: file in /mnt/crucial/dokumenty/consume (source do-importu) or do-konwersji (converted first)
-    producer_service: filebrowser
+    producer: filebrowser
     # consumer: paperless in domain papers-and-money, see flow_candidates
 policies:
   - name: music-inbox-to-library

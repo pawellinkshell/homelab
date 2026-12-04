@@ -1,0 +1,18 @@
+# Invariants of module filebrowser (HOM-867 T6.14), kinds as in Service folders (.ai/okf-format.md).
+# Copied from .ai/cezar/services/filebrowser/invariants.yaml (stays until T7) and extended with
+# the rules of its agent contract. Not machine-checked from here yet: service_facts.py checks only
+# the service folder file; a later tooling task switches the reader.
+service: filebrowser
+invariants:
+  - id: lan-only-on-ct101
+    why: FileBrowser is published only on the CT 101 address; HTTPS and off-home access go through proxies to that address.
+    check:
+      kind: ports_bound_to
+      ip: 192.168.51.12
+documented:
+  - id: password-fallback
+    rule: Password login stays enabled next to OIDC; the local admin account is the way in when Pocket ID is down.
+    enforced_by: deploy/filebrowser/data/config.yaml (auth.methods.password.enabled)
+  - id: narrow-mounts
+    rule: Of the shared data only the media folder and the three document folders are mounted; besides them only its own data, CA file and cache.
+    enforced_by: deploy/filebrowser/docker-compose.yml (volumes)

@@ -5,19 +5,21 @@ service: filebrowser
 domain: personal-data
 code_refs: [deploy/filebrowser/**, .ai/cezar/services/filebrowser/events.yaml, .ai/cezar/services/filebrowser/invariants.yaml, .ai/cezar/services/filebrowser/agent.yaml]
 docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T22:20:00Z}
 stale_after: "2027-02-18"
 sources:
-  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/filebrowser/docker-compose.yml#L7", x-homelab-sha: "68392054c65a"}
+  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/filebrowser/docker-compose.yml#L7", x-homelab-sha: "8654d109a857"}
   - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/filebrowser/docker-compose.yml#L19", x-homelab-sha: "33436c4ca97e"}
 ---
 # FileBrowser Quantum (service card)
+
+Moved: module [filebrowser](okf:modules/filebrowser) (HOM-867 T6.14) now holds the contract, events, agent and deploy; this folder stays until T7.
 
 Context „Media” (`media`) of domain personal-data. Shared media facts (memory, uploads, Spotify, beets pipeline) stay in card [media](../../../okf/media.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
 - CT 101 `/opt/filebrowser`, `http://192.168.51.12:8090`[^c-port] (LAN address only, invariant `lan-only-on-ct101`; no Tailscale node); HTTPS through `https://lab.home:8090`.
-- Image pin `gtstef/filebrowser:2.0.2-stable`[^c-image].
+- Image pin `gtstef/filebrowser:2.1.0-stable`[^c-image].
 - Mounts: `/mnt/crucial/media` (`/srv`), `dokumenty/consume` (`/do-importu`), `dokumenty/do-konwersji`, `dokumenty/do-druku`; cache `/mnt/crucial/cache/filebrowser` (no backup).
 - It is the upload door for three events: `media.film.uploaded` ([jellyfin](../jellyfin/card.md)), `media.track.uploaded` ([beets](../beets/card.md)) and `scan.uploaded` ([paperless](../paperless/card.md)).
 - OIDC (HOM-231): Pocket ID login only via `https://lab.home:8090`; client in `/opt/filebrowser/.env`, CA via `SSL_CERT_DIR`; password `admin` stays as fallback; group `filebrowser_admin` = admin.
