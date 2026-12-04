@@ -14,6 +14,8 @@ Errors:
 - a status outside draft/stable/deprecated, a deprecated card without a
   superseded_by that resolves to a file, superseded_by without status deprecated,
 - a relative .md link in a card body that resolves to no file,
+- an @/ or okf: link, superseded_by, code_refs or docs entry that does not resolve
+  (scripts/okf/refs.py, HOM-892); the bundle includes .ai/{infra,platform,domains,modules},
 - the bundle root .ai/index.md without okf_version "0.3", an index.md below it with
   frontmatter, a log.md with frontmatter or a date heading other than YYYY-MM-DD,
 - a card missing from index.md, or an index link to a missing card,
@@ -56,6 +58,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(ROOT, "scripts", "okf"))
 import miniyaml  # noqa: E402
 import claims as claims_mod  # noqa: E402
+import refs as ref_mod  # noqa: E402
 
 CARDS_DIR = ".ai/okf"
 SERVICES_DIR = ".ai/cezar/services"
@@ -277,6 +280,16 @@ def exists(path, tracked, root=ROOT):
     return path in tracked or os.path.exists(os.path.join(root, path))
 
 
+def ref_error(where, field, target, tracked, root=ROOT, label=None):
+    """Error for an @/ or okf: target (HOM-892, scripts/okf/refs.py) that does not resolve to a file."""
+    path, err = ref_mod.resolve_ref(where, target, root)
+    if err:
+        return f"{label or where}: {field} {err}"
+    if not exists(path, tracked, root):
+        return f"{label or where}: {field} resolves to no file: {target} -> {path}"
+    return None
+
+
 def check_actor(where, field, value, errors):
     if not isinstance(value, str) or not ACTOR.match(value):
         errors.append(f"{where}: {field} must be an actor <producer>/<version> or "
@@ -335,7 +348,10 @@ def validate(cards, links, tracked, root=ROOT):
             missing = [k for k in DEPRECATED_REQUIRED if not fm.get(k)]
             if missing:
                 errors.append(f"{where}: missing frontmatter keys: {', '.join(missing)}")
-            if sup and not exists(resolve(where, str(sup)), tracked, root):
+            if sup and ref_mod.is_ref(str(sup)):
+                err = ref_error(where, "superseded_by", str(sup), tracked, root)
+                errors += [err] if err else []
+            elif sup and not exists(resolve(where, str(sup)), tracked, root):
                 errors.append(f"{where}: superseded_by resolves to no file: {sup} -> {resolve(where, str(sup))}")
             continue
         mem = memory_dir(cid)
@@ -357,8 +373,17 @@ def validate(cards, links, tracked, root=ROOT):
             errors.append(f"{where}: code_refs must be a list")
             refs = []
         for ref in refs:
-            if not any(matches(p, ref) for p in tracked):
+            pattern = ref
+            if ref_mod.is_ref(str(ref)):
+                pattern, err = ref_mod.resolve_ref(where, str(ref), root)
+                if err:
+                    errors.append(f"{where}: code_refs {err}")
+                    continue
+            if not any(matches(p, pattern) for p in tracked):
                 errors.append(f"{where}: code_refs entry matches no tracked file: {ref}")
+        for doc in fm.get("docs") if isinstance(fm.get("docs"), list) else []:
+            err = ref_error(where, "docs", str(doc), tracked, root) if ref_mod.is_ref(str(doc)) else None
+            errors += [err] if err else []
     for link in links:
         if link not in cards:
             errors.append(f"{CARDS_DIR}/index.md: link to missing card {card_file(link)}")
@@ -418,6 +443,10 @@ def body_links(where, text, tracked, root=ROOT):
         if in_code:
             continue
         for target in LINK.findall(re.sub(r"`[^`]*`", "", line)):
+            if ref_mod.is_ref(target):
+                err = ref_error(where, "link", target, tracked, root, f"{where}:{i}")
+                errors += [err] if err else []
+                continue
             if SCHEME.match(target) or target.startswith("#"):
                 continue
             path = resolve(where, target)
@@ -444,6 +473,11 @@ def validate_bundle(tracked, root=ROOT):
             files += [f"{CARDS_DIR}/{sub}/{n}" for n in sorted(os.listdir(sd)) if n.endswith(".md")]
     files += [card_file(SERVICE_PREFIX + s) for s in service_names(root)]
     files += [f"{BUNDLE}/index.md"]
+    for top in ref_mod.ROOTS:  # modular monolith roots (HOM-867, HOM-892)
+        for d, dirs, names in os.walk(os.path.join(root, BUNDLE, top)):
+            dirs.sort()
+            rel = os.path.relpath(d, root).replace(os.sep, "/")
+            files += [f"{rel}/{n}" for n in sorted(names) if n.endswith(".md")]
     for path in files:
         full = os.path.join(root, path)
         if not os.path.exists(full):
