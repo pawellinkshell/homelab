@@ -1,0 +1,22 @@
+# Invariants of module navidrome (HOM-867 T6.11), kinds as in Service folders (.ai/okf-format.md).
+# Copied from .ai/cezar/services/navidrome/invariants.yaml (stays until T7). Not machine-checked
+# from here yet: service_facts.py checks only the service folder file; a later tooling task
+# switches the reader.
+service: navidrome
+invariants:
+  - id: lan-only-on-ct101
+    why: Navidrome is published only on the CT 101 address; off home through its Tailscale sidecar.
+    check:
+      kind: ports_bound_to
+      ip: 192.168.51.12
+  - id: hourly-scan
+    why: The music import moves files into muzyka/ about every hour; Navidrome must rescan to see them.
+    check:
+      kind: env_equals
+      container: navidrome
+      name: ND_SCANSCHEDULE
+      value: 1h
+documented:
+  - id: music-read-only
+    rule: The music library /mnt/crucial/media/muzyka is mounted read-only.
+    enforced_by: deploy/navidrome/docker-compose.yml (volume with :ro)
