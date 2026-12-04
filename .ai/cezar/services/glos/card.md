@@ -5,12 +5,14 @@ service: glos
 domain: home
 code_refs: [.ai/cezar/services/glos/events.yaml, .ai/cezar/services/glos/invariants.yaml, .ai/cezar/services/glos/agent.yaml]
 docs: [docs/asystent-glosowy.md, deploy/glos/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:21:03Z}
 stale_after: "2027-02-18"
 ---
 # Głos (service card)
 
 Context „Asystent głosowy” (`voice`) of domain home. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+
+Moved: module [glos](okf:modules/glos) (HOM-867 T6.4) now holds the contract, events, agent, deploy and procedures; this folder stays until T7.
 
 ## Facts
 - Stack facts (Piper, Speech-to-Phrase, dictionary `slownik/pl.yaml`, generated sentence files, HA side) live in card [smart-home-voice](../../../okf/smart-home-voice.md); this card does not copy them.
