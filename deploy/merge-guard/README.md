@@ -26,6 +26,10 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
 * Etapy w nawiasach idą równolegle. Następny krok rusza po PASS wszystkich etapów poprzedniego.
 * Recenzja Claude jest wymagana dla każdej klasy, recenzja Codexa **tylko dla klasy B**. W klasie
   A i C etap `recenzja_codex` nie istnieje, a panel pokazuje „niepotrzebna”.
+* PR klasy A tylko z dokumentacją (`automerge.docs_only`: `docs/`, karty `.ai/okf/**/*.md`, `*.md`
+  poza `.ai/`) nie ma kroku recenzji: po CI i `run_checks` idzie prosto do scalenia, a panel i
+  checklista pokazują obie recenzje jako „nie dotyczy” (decyzja D5, HOM-882). Gdy reguły nie da się
+  odczytać, PR jest recenzowany.
 * Ewaluacja rusza dopiero po PASS wymaganych recenzji, nigdy obok nich.
 * Nowy SHA: wyniki poprzedniego SHA przestają się liczyć. Licznik spalonych rund zostaje.
 * PR-y Renovate są pomijane (status `success` „nie dotyczy”, scala Renovate). Szkice i PR-y
@@ -33,7 +37,7 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
 
 | Klasa | Status `success`, gdy | Kto scala | Po scaleniu |
 |---|---|---|---|
-| A | CI, run_checks, recenzja Claude (+ ewaluacja przy `model-prompt`) | merge-guard (`automerge`) | nic |
+| A | CI, run_checks, recenzja Claude (+ ewaluacja przy `model-prompt`; bez recenzji, gdy PR to sama dokumentacja) | merge-guard (`automerge`) | nic |
 | B | jak A + recenzja Codex | merge-guard (`automerge`) | wdrożenie, smoke i wycofanie robi `homelab-renowacja`; merge-guard je śledzi |
 | C | jak A | właściciel, zwykły przycisk *Squash and merge* | — |
 | Renovate | zawsze („nie dotyczy”) | Renovate | renowacja |

@@ -239,6 +239,53 @@ class CodexOnlyForClassB(unittest.TestCase):
         self.assertEqual([go(facts(old, intake(k))).rounds for k in "ABC"], [0, 1, 0])
 
 
+class DocsOnly(unittest.TestCase):
+    """HOM-882 (owner D5): a class A head of documentation only gets no model review."""
+
+    def test_docs_only_goes_from_the_checks_to_the_merge(self):
+        d = go(facts(result(I, klasa="A", needs_eval=False, docs_only=True), *passed(*CHECKS)))
+        self.assertEqual((d.action, d.stages), (Action.MERGE, (MERGE,)))
+        self.assertNotIn(CLAUDE, [s for s, _ in d.statuses])
+        self.assertEqual(engine.review_step(result(I, klasa="A", needs_eval=False,
+                                                   docs_only=True)), ())
+
+    def test_any_other_head_is_reviewed(self):
+        for docs_only in (False, None):  # None: an intake that could not tell (fail closed)
+            d = go(facts(result(I, klasa="A", needs_eval=False, docs_only=docs_only),
+                         *passed(*CHECKS)))
+            self.assertEqual((d.action, d.stages), (Action.START, ONE), docs_only)
+
+    def test_a_review_it_did_not_need_burns_no_round(self):
+        # a FAIL of a review the docs-only head never needed (started by hand) is no round of it;
+        # an older head's review FAIL still is
+        docs = result(I, klasa="A", needs_eval=False, docs_only=True)
+        d = go(facts(docs, *passed(*CHECKS), result(CLAUDE, State.FAIL)))
+        self.assertEqual((d.action, d.rounds, d.burns_round), (Action.MERGE, 0, False))
+        d = go(facts(docs, *passed(*CHECKS), result(CLAUDE, State.FAIL, sha=OLD)))
+        self.assertEqual((d.action, d.rounds), (Action.MERGE, 1))
+
+    def test_never_outside_class_a(self):
+        for klasa, reviewers in (("B", REVIEWS), ("C", ONE)):
+            d = go(facts(result(I, klasa=klasa, needs_eval=False, docs_only=True), *passed(*CHECKS)))
+            self.assertEqual((d.action, d.stages), (Action.START, reviewers), klasa)
+
+    def test_the_path_end_to_end(self):
+        seen, results, done, merged = [], [], set(), False
+        head = result(I, klasa="A", needs_eval=False, docs_only=True)
+        for step in range(10):
+            d = go(Facts(1, HEAD, tuple(results), frozenset(), frozenset(done), merged=merged,
+                         closed=merged))
+            seen.append(d.action)
+            done.update(d.keys)
+            if d.action == Action.DONE:
+                break
+            if d.action == Action.START:
+                results += [head if s == I else result(s, at=NOW - 50 + step) for s in d.stages]
+            elif d.action == Action.MERGE:
+                merged = True
+        self.assertEqual(seen, [Action.START, Action.START, Action.MERGE, Action.DONE])
+
+
 def build(status, stage):
     """(results, running) that give `stage` the status."""
     old = dict(at=NOW - 90_000, reset_at=NOW - 80_000)

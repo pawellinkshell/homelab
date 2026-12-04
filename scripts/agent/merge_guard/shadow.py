@@ -48,8 +48,8 @@ def pr_row(title, facts, decision, live=False):
     if intake is not None:
         if not intake.needs_eval:
             skipped.add(Stage.EVAL)
-        if Stage.REVIEW_CODEX not in engine.reviews_of(intake.klasa):
-            skipped.add(Stage.REVIEW_CODEX)
+        needed = engine.review_step(intake)  # HOM-882: none for documentation only
+        skipped.update(s for s in (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX) if s not in needed)
     statuses = {s.value: NOT_NEEDED if s in skipped else engine.stage_status(facts, s).value
                 for s in SHOWN}
     unknown = {s.value: engine.unknown_streak(facts, s) for s in SHOWN if s not in skipped}

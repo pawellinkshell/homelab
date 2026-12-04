@@ -414,7 +414,7 @@ def reviews_passed(facts):
     """Every reviewer the class of the head needs (engine.reviews_of) passed."""
     intake = engine.intake_of(facts)
     return intake is not None and all(engine.stage_status(facts, s) == Status.PASSED
-                                      for s in engine.reviews_of(intake.klasa))
+                                      for s in engine.review_step(intake))
 
 
 def with_eval(facts, read, now, out=None):
@@ -486,6 +486,14 @@ class Rules:
         except Exception:  # noqa: BLE001 - no gate: FAIL stands
             return None
 
+    def docs_only(self, files):
+        """automerge.docs_only of this checkout (HOM-882, owner D5); False when it is missing or
+        fails, so the head is reviewed (fail closed)."""
+        try:
+            return self._mod.am.docs_only(files) is True
+        except Exception:  # noqa: BLE001 - no rule: a review
+            return False
+
     def intake(self, sha, files, now):
         try:
             if not files:
@@ -494,7 +502,7 @@ class Rules:
             with open(os.path.join(self.root, MATRIX_FILE), encoding="utf-8") as f:
                 paths = self._mod.am.eval_paths(f.read(), files)
             return Result(sha, Stage.INTAKE, State.PASS, now, klasa=self._mod.klasa(files),
-                          needs_eval=bool(paths))
+                          needs_eval=bool(paths), docs_only=self.docs_only(files))
         except Exception as e:  # noqa: BLE001 - a classification error is `nieznane`
             return Result(sha, Stage.INTAKE, State.UNKNOWN, now, detail=str(e)[:200])
 
