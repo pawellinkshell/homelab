@@ -88,3 +88,7 @@ module_producers:
     producer: pytania
   - event: voice.question.answered
     producer: pytania
+  # T6.10 (HOM-990): supersedes `producer_service: ha-asus-ladowanie` above; the module consumes
+  # no event, so there is no consumer entry. The event stays `proposed` (package not installed).
+  - event: automation.charger.switched
+    producer: ha-asus-ladowanie

@@ -5,10 +5,12 @@ service: ha-asus-ladowanie
 domain: home
 code_refs: [deploy/ha-asus-ladowanie/**, .ai/cezar/services/ha-asus-ladowanie/events.yaml, .ai/cezar/services/ha-asus-ladowanie/invariants.yaml, .ai/cezar/services/ha-asus-ladowanie/agent.yaml]
 docs: [docs/asus-ladowanie-gniazdko.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:30:38Z}
 stale_after: "2027-02-18"
 ---
 # ASUS charging (service card)
+
+Moved: module [ha-asus-ladowanie](okf:modules/ha-asus-ladowanie) (HOM-867 T6.10) now holds the contract, events, agent and deploy knowledge; this folder stays until T7.
 
 Context „Automatyka” (`automation`) of domain home (HOM-20). Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. HA-side facts stay in card [smart-home](../../../okf/smart-home.md).
 
