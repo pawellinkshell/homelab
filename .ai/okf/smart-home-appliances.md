@@ -4,12 +4,13 @@ description: Samsung washer/dryer, Electrolux dishwasher and oven in HA: entitie
 domain: home
 code_refs: [docs/smart-home-plan.md]
 docs: [docs/smart-home-plan.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T04:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:40:00Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: appliances (AGD)
 
 Part of [smart-home](smart-home.md) (hubs, HA, automation split).
+Procedures (module homeassistant): [appliance-automation](../modules/homeassistant/skills/appliance-automation/SKILL.md).
 
 ## Facts
 - Samsung washer/dryer (HOM-264, 2026-11-16): LocalThings 0.39.0, model `DA_WM_TP2_20_COMMON` both; entities `sensor.hall_samsung_washer_da_wm_tp2_20_common_*` (44) and `sensor.samsung_dryer_da_wm_tp2_20_common_*` (28), Polish slugs (`postep` = job state idle/wash/rinse/spin/finish/drying…, `stan_urzadzenia` = idle/active/pause). Automations „Pranie skończone” / „Suszenie skończone” (UI, YAML in `docs/smart-home-plan.md`) notify `notify.mobile_app_iphonejan`; triggers postep→finish, stan_urzadzenia active→idle 1 min, dryer also `bez_zagniecen_aktywne` on; 30 min dedup via `this.attributes.last_triggered`. Remote Control must be on at the appliance (off after power loss); never remove them from SmartThings (they drop Wi-Fi).
