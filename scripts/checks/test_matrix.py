@@ -300,14 +300,12 @@ class TestShown(unittest.TestCase):
     def captured(self, argv, env):
         """True when main() prints only the short form of a passing check's output. HOM-862: the
         output is always captured (scripts run in a pool), --verbose and CI print all of it."""
-        done = mock.Mock(returncode=0)  # HOM-887: run_script keeps the Popen of a running script
-        done.communicate.return_value = ("start\nnoise\nOK\n", None)
+        done = (0, "start\nnoise\nOK\n", False)  # HOM-887: run_script keeps a Popen, mock it whole
         with mock.patch.dict(os.environ, env), \
              mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", "--no-cache", *argv]), \
              mock.patch.object(run_checks, "changed_files", return_value=(["README.md"], set())), \
              mock.patch.object(run_checks, "select", return_value=[("links", "scripts/checks/x.py", "t")]), \
-             mock.patch.object(run_checks.subprocess, "Popen", return_value=done), \
-             mock.patch.object(run_checks, "install_stop"), \
+             mock.patch.object(run_checks, "run_script", return_value=done), \
              mock.patch("builtins.print") as out:
             self.assertEqual(run_checks.main(), 0)
         text = "\n".join(str(a) for c in out.call_args_list for a in c.args)
