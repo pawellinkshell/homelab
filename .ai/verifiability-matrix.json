@@ -224,7 +224,7 @@
     {
       "id": "model-prompt",
       "name": "model or prompt of unattended runs (Clean Agent M9, HOM-527)",
-      "paths": [".ai/cezar/workflows/*", ".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", "CLAUDE.md", ".claude/settings.json", ".claude/hooks/*", ".ai/okf/policies/clean-agent.md", ".ai/cezar/eval/*"],
+      "paths": [".ai/cezar/workflows/*", ".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", ".ai/platform/decisions/model-routing.md", "CLAUDE.md", ".claude/settings.json", ".claude/hooks/*", ".ai/okf/policies/clean-agent.md", ".ai/platform/policies/clean-agent.md", ".ai/cezar/eval/*"],
       "static": ["syntax"],
       "behavioral": ["agent-eval-run"],
       "cross": ["pr-review"],
