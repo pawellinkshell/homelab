@@ -1,0 +1,29 @@
+# Agent contract of module iphone-kopia (HOM-867 T6.6, D7). Copied from
+# .ai/cezar/services/iphone-kopia/agent.yaml (stays until T7); not read yet: scripts/agent/kontekst
+# and the hooks still read the service folder until a later tooling task switches them.
+# deploy/iphone-kopia/ is neither a pve-op stack nor a component (scripts/agent/klasy.json), so
+# its code goes to the owner; README.md files and module cards are class A.
+service: iphone-kopia
+kind: host
+domain: data-continuity
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/modules/iphone-kopia/card.md
+  - .ai/modules/iphone-kopia/generated.md
+  - .ai/modules/iphone-kopia/deploy/DEPLOY.md
+  - .ai/domains/data-continuity/card.md
+  - .ai/domains/data-continuity/wiring.yaml
+  - .ai/okf/backup.md
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read:
+    - bramka           # HA helper of the last backup
+  host:
+    - ssh asus-ask <command>  # lane 3, inside the night window
+write_paths: [deploy/iphone-kopia/**, .ai/modules/iphone-kopia/**]
+never:
+  - read or copy backup contents
+  - handle the backup encryption password
+  - pair or unpair the phone
