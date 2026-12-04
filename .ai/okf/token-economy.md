@@ -4,10 +4,11 @@ description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..
 domain: agent-factory
 code_refs: [.claude/settings.json, deploy/claude-code/managed-settings.d/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff]
 docs: [deploy/claude-code/README.md, docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-11-30T22:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T16:40:00Z}
 stale_after: "2027-02-11"
 ---
 # Models, effort, context and cache
+Platform standards (tier 0): [platform/standards/token-economy](../platform/standards/token-economy/card.md), [platform/standards/model-routing](../platform/standards/model-routing/card.md).
 
 Related: [limit-guard](limit-guard.md) (5-hour and weekly limit guards, cache guard, progress file), [ai-capacity](ai-capacity.md) (nadzorca, pace, budget, parallel sessions, resource brake), [task-cost](task-cost.md) (cost per task, where to measure), [agent-hooks](agent-hooks.md) (session hooks, plugins, OKF MCP).
 

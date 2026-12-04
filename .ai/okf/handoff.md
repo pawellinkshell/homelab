@@ -4,10 +4,11 @@ description: Starting the next session: handoff flags and exit codes, preamble, 
 domain: agent-factory
 code_refs: [scripts/agent/handoff, scripts/agent/kontekst, .ai/cezar/obszary.yaml, scripts/agent/test_handoff.py, scripts/agent/test_kontekst.py, scripts/agent/zdalnie.py]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-11-30T08:11:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T16:40:00Z}
 stale_after: "2027-02-21"
 ---
 # Handoff: the next session
+Platform standard (tier 0): [platform/standards/handoff](../platform/standards/handoff/card.md).
 
 Part of [agent-workflow](agent-workflow.md) (the path of every change). Cost and limits: [token-economy](token-economy.md).
 

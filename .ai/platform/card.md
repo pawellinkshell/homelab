@@ -3,8 +3,8 @@ type: Guide
 description: Root card of the platform tier - cross-cutting software standards every module and agent follows, and where each one lives.
 domain: platform
 code_refs: []
-docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
+docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T16:40:00Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
@@ -18,7 +18,11 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
   - [sso](standards/sso/card.md): one passkey identity provider, forward auth, access by group, local emergency account.
   - [backup](standards/backup/card.md): nightly vzdump, own jobs for data outside it, offsite copy, restore tests.
   - [host-access](standards/host-access/card.md): three lanes, pve-op first, no workarounds.
-- Planned in the same epic (HOM-867), not written yet: standards `verifiability`, `token-economy`, `model-routing`, `handoff` (HOM-905); shared platform services in `services/`; the agent engine in `engine/`; owner policies and decisions moved from `.ai/okf/policies/` and `.ai/okf/decisions/` (class C, T3b).
+  - [verifiability](standards/verifiability/card.md): oracles per change type in the matrix, bounded context.
+  - [token-economy](standards/token-economy/card.md): short sessions, effort medium, cache-aware breaks.
+  - [model-routing](standards/model-routing/card.md): cheapest model that keeps quality, always pinned.
+  - [handoff](standards/handoff/card.md): checkpoint, fresh session, short English prompt.
+- Planned in the same epic (HOM-867), not written yet: shared platform services in `services/`; the agent engine in `engine/`; owner policies and decisions moved from `.ai/okf/policies/` and `.ai/okf/decisions/` (class C, T3b).
 - Until they move, binding agent rules stay in `.ai/okf/policies/` (e.g. [clean-agent](../okf/policies/clean-agent.md)) and owner decisions in `.ai/okf/decisions/`.
 
 ## Do
