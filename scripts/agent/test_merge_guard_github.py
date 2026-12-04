@@ -448,6 +448,21 @@ class Reporting(unittest.TestCase):
         self.assertEqual(go(facts(intake(), *ready, pr=1)).action, Action.MERGE)
         self.assertEqual(go(facts(renovate=True, pr=3)).action, Action.SKIP)
 
+    def test_a_status_another_pr_wrote_on_the_sha_is_written_again(self):
+        """HOM-865 (review B3/B5 of 6fcc94e): the status belongs to the SHA; when another PR wrote
+        a different status on it since, a PR's own cached signature does not skip its write."""
+        ready = [result(CI), result(RC), result(CLAUDE)]
+        held = facts(intake(), *ready, pr=1, shared_with=(2,))
+        free = facts(intake(), *ready, pr=2)
+        r = self.reporter(kind="status")
+        r.tick([(held, go(held), row_of(held, go(held)))], [1, 2])
+        r.tick([(free, go(free), row_of(free, go(free)))], [1, 2])  # 1 unread, 2 alone: success
+        r.tick([(held, go(held), row_of(held, go(held)))], [1, 2])
+        states = [b["state"] for m, p, b in self.run.calls if p.startswith("statuses/")]
+        self.assertEqual(states, ["pending", "success", "pending"])
+        r.tick([(held, go(held), row_of(held, go(held)))], [1, 2])
+        self.assertEqual(len([1 for m, p, b in self.run.calls if p.startswith("statuses/")]), 3)
+
     def test_an_unchanged_state_makes_no_call_even_after_a_restart(self):
         self.reporter().tick([item()], [1])
         before = len(self.run.calls)
