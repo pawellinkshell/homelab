@@ -83,6 +83,32 @@ class KontekstTest(unittest.TestCase):
         self.assertEqual(K.task_text({"title": "T", "description": None}), "T\n")
         self.assertIn("paths or names in the task → service `paperless`", K.build(K.targets([], "deploy/paperless/a")))
 
+    def test_module_agent_without_old_folder(self):  # HOM-928 A1, live data: spliit is a module only
+        self.assertFalse((K.REPO / ".ai/cezar/services/spliit").exists())
+        self.assertTrue((K.REPO / ".ai/modules/spliit/agent/agent.yaml").is_file())
+        self.assertIn("spliit", K.agent_names())
+        self.assertEqual(K.targets([], "Spliit: rozliczenie z partnerem"), [("paths", "service", "spliit")])
+        # module wins: firefly's old folder listed deploy/spliit/**, its module file does not
+        self.assertEqual(K.path_agents("fix deploy/spliit/nginx.conf"), ["spliit"])
+        b = K.build(K.targets([], "fix deploy/spliit/nginx.conf"))
+        self.assertIn("--- .ai/modules/spliit/card.md ---", b)
+        self.assertIn("--- .ai/domains/papers-and-money/wiring.yaml ---", b)
+        self.assertIn("- Write only: deploy/spliit/**, .ai/modules/spliit/**.", b)
+        self.assertIn("Service `spliit` (domain `papers-and-money`).", b)
+
+    def test_module_wins_over_old_folder(self):  # HOM-928 A2: one source, the module file
+        for m in ("firefly", "paperless"):
+            self.assertTrue((K.REPO / f".ai/cezar/services/{m}/agent.yaml").is_file(), m)
+            self.assertEqual(K.agent_file(m), f".ai/modules/{m}/agent/agent.yaml")
+            self.assertIn(f".ai/modules/{m}/**", K.agent(m)["write_paths"])
+        self.assertEqual(K.agent_file("poczta"), ".ai/cezar/services/poczta/agent.yaml")
+        self.assertIsNone(K.agent_file("nie-ma-takiego"))
+        self.assertEqual(K.agent_names().count("paperless"), 1)
+        b = K.build(K.targets(["paperless"]))
+        self.assertIn("--- .ai/modules/paperless/card.md ---", b)
+        self.assertNotIn("--- .ai/cezar/services/paperless/card.md ---", b)
+        self.assertIn("  - barcode-dpi: ", b)  # invariants from the module folder
+
     def test_covers(self):
         self.assertTrue(K._covers("deploy/x/**", "deploy/x"))
         self.assertTrue(K._covers("deploy/x/**", "deploy/x/a/b.py"))
