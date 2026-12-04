@@ -35,6 +35,16 @@ events:
     carrier: "none: the package is not installed; it would be the HA state of switch.asus_zasilacz"
     producer_service: ha-asus-ladowanie
     consumer_external: [owner]
+  - name: voice.dictionary.extended
+    context: voice
+    carrier: weekly HOM issue + PR `Closes HOM-n` with slownik/pl.yaml and generated files (deploy/glos/przejecia.py --cron, CT 103 Monday 06:40)
+    producer_service: glos
+    # consumer: domain agent-factory, see flow_candidates
+  - name: voice.question.answered
+    context: voice
+    carrier: line in /opt/pytania/stan/claude-koszty.jsonl (time, model, tokens, cost), summed by claude-usage in CT 103
+    producer_service: pytania
+    # consumer: domain agent-factory, see flow_candidates
 policies:
   - name: voice-takeover-to-dictionary
     when: voice.takeover.recorded

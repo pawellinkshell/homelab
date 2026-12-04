@@ -40,6 +40,16 @@ events:
     carrier: folder /mnt/crucial/zdrowie/do-importu/<zrodlo>/ (files at least 10 min old)
     producer_external: owner
     consumer_services: [zdrowie]
+  - name: health.measurements.fetched
+    context: health
+    carrier: file /mnt/crucial/zdrowie/stan/stan.json (times, errors, file counts; no values) after the 06:30 run
+    producer_service: zdrowie
+    consumer_services: [homepage]
+  - name: scan.uploaded
+    context: media
+    carrier: file in /mnt/crucial/dokumenty/consume (source do-importu) or do-konwersji (converted first)
+    producer_service: filebrowser
+    # consumer: paperless in domain papers-and-money, see flow_candidates
 policies:
   - name: music-inbox-to-library
     when: media.track.uploaded
@@ -50,11 +60,7 @@ flow_candidates:
   - name: scan.uploaded
     from: personal-data (filebrowser)
     to: papers-and-money (paperless)
-    carrier: file in /mnt/crucial/dokumenty/consume (source do-importu) or do-konwersji (converted first); also named in .ai/domains/papers-and-money/wiring.yaml as producer_external owner
-  - name: health.measurements.fetched
-    from: personal-data (zdrowie)
-    to: observation (homepage)
-    carrier: file /mnt/crucial/zdrowie/stan/stan.json (times, errors, file counts; no values) after the 06:30 run
+    carrier: file in /mnt/crucial/dokumenty/consume (source do-importu) or do-konwersji (converted first); .ai/domains/papers-and-money/wiring.yaml names the producer as producer_external owner (open: HOM-947)
   - name: data copied by the nightly backup
     from: personal-data (immich library, zdrowie raw archive, media)
     to: data-continuity

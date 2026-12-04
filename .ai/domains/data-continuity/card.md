@@ -13,7 +13,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 
 ## Facts
 - Context: `backup` (Kopie zapasowe): vzdump, the pxar jobs, nightly-backup, offsite and zdarzenia-hostow; aggregate Noc kopii. [`.ai/cezar/domains/data-continuity.yaml` `contexts`]
-- Flow „Noc kopii”: wake ASUS → PBS answers → vzdump `all=1` (vault copy and database dumps at its start) → pxar copies after `job-end` → offsite copy → ASUS always powered off at the end → the 06:00 check → night checked or incomplete. [`docs/event-storming.md` „Poziom procesów” 2; [wiring.yaml](wiring.yaml)]
+- Flow „Noc kopii”: wake ASUS → PBS answers → vzdump `all=1` (vault copy and database dumps at its start) → pxar copies after `job-end` → offsite copy → ASUS always powered off at the end → the morning check → night checked or incomplete. [`docs/event-storming.md` „Poziom procesów” 2; [wiring.yaml](wiring.yaml)]
 - Pivotal event: `backup.night.checked`, still proposed: no positive verdict is written; a bad night writes INVARIANT_VIOLATED `noc-kompletna` / `noc-bez-bledow`. Events with a carrier today: `backup.step.started`, `backup.step.finished`, `backup.step.failed`, `backup.dumps.written`, `backup.offsite.sent`, `backup.restore.tested`. [`.ai/cezar/domains/data-continuity.yaml`; `.ai/cezar/services/nightly-backup/events.yaml`]
 - Upstream: every context with data (conformist; Paperless publishes an export). Downstream: the agent factory (a Linear bug on a bad night). [`.ai/cezar/domains/data-continuity.yaml`]
 - Where the detail lives (not repeated here):
@@ -27,7 +27,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 - krok: one step of the night (wake, dumps, vzdump, pxar, offsite, shutdown); started, done or failed.
 - noc sprawdzona: the night has every step done without error (invariants noc-kompletna, noc-bez-bledow).
 - retencja: kept copies, 14 daily / 8 weekly / 12 monthly.
-- odtworzenie: a restore test of one guest from PBS (HOM-18); the domain file says „not yet an event”, but since HOM-479 it is written by hand as `backup.restore.tested` (`.ai/cezar/services/nightly-backup/events.yaml`).
+- odtworzenie: a restore test of one guest from PBS (HOM-18); the domain file says „not yet an event”, while `.ai/cezar/services/nightly-backup/events.yaml` has `backup.restore.tested` (HOM-479); open as HOM-945.
 - Source: `.ai/cezar/domains/data-continuity.yaml` `glossary`.
 
 ## Do
