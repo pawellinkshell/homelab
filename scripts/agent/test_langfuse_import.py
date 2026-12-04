@@ -176,10 +176,14 @@ class TestSource(unittest.TestCase):
     def test_source_from_env(self):
         self.assertEqual(li.source_of({}), "ct103")
         self.assertEqual(li.source_of({"LANGFUSE_ZRODLO": "wsl"}), "wsl")
-        with self.assertRaises(SystemExit):
-            li.source_of({"LANGFUSE_ZRODLO": "../x"})
+        self.assertEqual(li.source_of({"LANGFUSE_ZRODLO": "laptop"}), "laptop")
+        for bad in ("../x", "ct104", "cezar"):        # only the listed machines lift the guard
+            with self.assertRaises(SystemExit):
+                li.source_of({"LANGFUSE_ZRODLO": bad})
         self.assertEqual(li.keys_path("wsl", {}).name, "langfuse-wsl")
         self.assertEqual(li.keys_path("ct103", {"LANGFUSE_KEYS": "/k"}), Path("/k"))
+        # review B5: a named machine always reads its own key, never the override
+        self.assertEqual(li.keys_path("wsl", {"LANGFUSE_KEYS": "/k"}).name, "langfuse-wsl")
 
     def test_guard_only_for_ct103(self):
         self.assertTrue(li.needs_ct103("ct103"))

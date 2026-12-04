@@ -32,8 +32,11 @@ class Install(unittest.TestCase):
             co.assert_not_called()
 
     def test_systemd_units(self):
-        u = ll.systemd_units("wsl")
-        self.assertIn("uruchom wsl", u["homelab-langfuse.service"])
+        with unittest.mock.patch.object(ll, "DIR", Path("/home/a b/ro")):
+            u = ll.systemd_units("wsl")
+        # review B1: the path is one quoted ExecStart argument, spaces included
+        self.assertIn('ExecStart=/usr/bin/python3 "/home/a b/ro/scripts/agent/langfuse-laptop" uruchom wsl',
+                      u["homelab-langfuse.service"])
         self.assertIn("OnUnitActiveSec=10min", u["homelab-langfuse.timer"])
         self.assertIn("Persistent=true", u["homelab-langfuse.timer"])
 

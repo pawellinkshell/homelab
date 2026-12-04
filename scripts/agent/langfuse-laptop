@@ -10,6 +10,8 @@ Debian into Langfuse, with the same importer as CT 103 (`langfuse-import`, LANGF
                                           logs), then langfuse-import from DIR; output appended
                                           to the log (cut to its last 512 KiB at 1 MiB).
   langfuse-laptop usun {laptop|wsl}       remove the schedule (DIR, key and state stay).
+                                          Rollback: run `usun` on each machine BEFORE reverting
+                                          this script, else the task keeps calling a missing file.
 
 DIR: ~/.local/share/homelab/langfuse-ro (public repo, https clone, branch main).
 Key: ~/.config/homelab/langfuse-<name> (LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=), made by the owner.
@@ -97,7 +99,7 @@ Description=Claude Code sessions of WSL into Langfuse (HOM-976)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 {DIR}/scripts/agent/langfuse-laptop uruchom {source}
+ExecStart=/usr/bin/python3 "{(DIR / 'scripts/agent/langfuse-laptop').as_posix()}" uruchom {source}
 Nice=10
 """
     timer = """[Unit]
