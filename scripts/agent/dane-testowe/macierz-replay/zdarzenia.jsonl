@@ -1,0 +1,58 @@
+{"v": 1, "ts": "2026-11-10T05:00:00+01:00", "type": "RUN_STARTED", "issue": "HOM-4", "session": "s4-0", "source": "fixture", "data": {"name": "HOM-4 · impl · #0"}}
+{"v": 1, "ts": "2026-11-10T06:00:00+01:00", "type": "ai-capacity.window.opened", "issue": null, "session": null, "source": "fixture", "data": {"okno": "5h", "pct": 10}}
+{"v": 1, "ts": "2026-11-10T06:10:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-00", "source": "fixture", "data": {"name": "HOM-3 · impl · #0", "parent": null}}
+{"v": 1, "ts": "2026-11-10T06:13:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-01", "source": "fixture", "data": {"name": "HOM-3 · impl · #1", "parent": "s3-00"}}
+{"v": 1, "ts": "2026-11-10T06:16:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-02", "source": "fixture", "data": {"name": "HOM-3 · impl · #2", "parent": "s3-01"}}
+{"v": 1, "ts": "2026-11-10T06:19:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-03", "source": "fixture", "data": {"name": "HOM-3 · impl · #3", "parent": "s3-02"}}
+{"v": 1, "ts": "2026-11-10T06:22:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-04", "source": "fixture", "data": {"name": "HOM-3 · impl · #4", "parent": "s3-03"}}
+{"v": 1, "ts": "2026-11-10T06:25:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-05", "source": "fixture", "data": {"name": "HOM-3 · impl · #5", "parent": "s3-04"}}
+{"v": 1, "ts": "2026-11-10T06:28:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-06", "source": "fixture", "data": {"name": "HOM-3 · impl · #6", "parent": "s3-05"}}
+{"v": 1, "ts": "2026-11-10T06:31:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-07", "source": "fixture", "data": {"name": "HOM-3 · impl · #7", "parent": "s3-06"}}
+{"v": 1, "ts": "2026-11-10T06:34:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-08", "source": "fixture", "data": {"name": "HOM-3 · impl · #8", "parent": "s3-07"}}
+{"v": 1, "ts": "2026-11-10T06:37:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-09", "source": "fixture", "data": {"name": "HOM-3 · impl · #9", "parent": "s3-08"}}
+{"v": 1, "ts": "2026-11-10T06:40:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-10", "source": "fixture", "data": {"name": "HOM-3 · impl · #10", "parent": "s3-09"}}
+{"v": 1, "ts": "2026-11-10T06:43:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-11", "source": "fixture", "data": {"name": "HOM-3 · impl · #11", "parent": "s3-10"}}
+{"v": 1, "ts": "2026-11-10T06:46:00+01:00", "type": "RUN_STARTED", "issue": "HOM-3", "session": "s3-12", "source": "fixture", "data": {"name": "HOM-3 · impl · #12", "parent": "s3-11"}}
+{"v": 1, "ts": "2026-11-10T07:00:00+01:00", "type": "ai-capacity.window.exhausted", "issue": null, "session": null, "source": "fixture", "data": {"okno": "5h", "pct": 100, "reset": "2026-11-10T09:30:00+01:00"}}
+{"v": 1, "ts": "2026-11-10T07:05:00+01:00", "type": "execution.cezar_pr.linked", "issue": "HOM-2", "session": null, "source": "fixture", "data": {"pr": 11}}
+{"v": 1, "ts": "2026-11-10T07:10:00+01:00", "type": "REVIEW_FAIL", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"pr": 10, "run": "r1aaaaaa", "sha": "0000000"}}
+{"v": 1, "ts": "2026-11-10T07:15:00+01:00", "type": "execution.cezar_run.finished", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "b0bbbbbbbb", "workflow": "pr-review", "status": "done", "koszt_usd": 0.4}}
+{"v": 1, "ts": "2026-11-10T07:18:00+01:00", "type": "execution.cezar_run.finished", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "b1bbbbbbbb", "workflow": "pr-review", "status": "done", "koszt_usd": 0.5}}
+{"v": 1, "ts": "2026-11-10T07:20:00+01:00", "type": "REVIEW_FAIL", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"pr": 10, "run": "r1aaaaaa", "sha": "0000001"}}
+{"v": 1, "ts": "2026-11-10T07:21:00+01:00", "type": "execution.cezar_run.finished", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "b2bbbbbbbb", "workflow": "pr-review", "status": "done", "koszt_usd": 0.6000000000000001}}
+{"v": 1, "ts": "2026-11-10T07:24:00+01:00", "type": "execution.cezar_run.finished", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "b3bbbbbbbb", "workflow": "pr-review", "status": "done", "koszt_usd": 0.7}}
+{"v": 1, "ts": "2026-11-10T07:27:00+01:00", "type": "execution.cezar_run.finished", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "b4bbbbbbbb", "workflow": "pr-review", "status": "done", "koszt_usd": 0.8}}
+{"v": 1, "ts": "2026-11-10T07:30:00+01:00", "type": "REVIEW_FAIL", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"pr": 10, "run": "r2aaaaaa", "sha": "0000002"}}
+{"v": 1, "ts": "2026-11-10T07:30:00+01:00", "type": "execution.cezar_run.finished", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "b5bbbbbbbb", "workflow": "pr-review", "status": "done", "koszt_usd": 0.9}}
+{"v": 1, "ts": "2026-11-10T07:33:00+01:00", "type": "execution.cezar_run.finished", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "b6bbbbbbbb", "workflow": "pr-review", "status": "done", "koszt_usd": 1.0}}
+{"v": 1, "ts": "2026-11-10T07:36:00+01:00", "type": "execution.cezar_run.finished", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "b7bbbbbbbb", "workflow": "pr-review", "status": "done", "koszt_usd": 1.1}}
+{"v": 1, "ts": "2026-11-10T07:39:00+01:00", "type": "execution.cezar_run.finished", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "b8bbbbbbbb", "workflow": "pr-review", "status": "done", "koszt_usd": 1.2000000000000002}}
+{"v": 1, "ts": "2026-11-10T07:40:00+01:00", "type": "REVIEW_FAIL", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"pr": 10, "run": "r3aaaaaa", "sha": "0000003", "etap": "S2"}}
+{"v": 1, "ts": "2026-11-10T07:45:00+01:00", "type": "execution.cezar_run.failed", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "b8bbbbbbFULL", "koszt_usd": 1.5, "workflow": "pr-review", "status": "failed", "krok": "review"}}
+{"v": 1, "ts": "2026-11-10T07:50:00+01:00", "type": "REVIEW_FAIL", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"pr": 10, "run": "r4aaaaaa", "sha": "0000004"}}
+{"v": 1, "ts": "2026-11-10T07:50:00+01:00", "type": "REVIEW_PASS", "issue": null, "session": null, "source": "fixture", "data": {"pr": 12, "run": "zzzzzzzz"}}
+{"v": 1, "ts": "2026-11-10T08:00:00+01:00", "type": "REVIEW_FAIL", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"pr": 10, "run": "r5aaaaaa", "sha": "0000005"}}
+{"v": 1, "ts": "2026-11-10T08:05:00+01:00", "type": "CHECK_PASSED", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"oracle": "syntax"}}
+{"v": 1, "ts": "2026-11-10T08:10:00+01:00", "type": "TASK_BLOCKED", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"key": {"status": "blocked", "reasons": ["retry-limit: PR #10: 4/5 recenzji"]}}}
+{"v": 1, "ts": "2026-11-10T08:20:00+01:00", "type": "TASK_BLOCKED", "issue": "HOM-2", "session": null, "source": "fixture", "data": {"key": {"status": "blocked", "reasons": ["owner-wait: etykieta czeka-na-właściciela"]}}}
+{"v": 1, "ts": "2026-11-10T08:30:00+01:00", "type": "SESSION_STOPPED", "issue": "HOM-3", "session": "s3-12", "source": "fixture", "data": {}}
+{"v": 1, "ts": "2026-11-10T08:40:00+01:00", "type": "TASK_BLOCKED", "issue": "HOM-3", "session": null, "source": "fixture", "data": {"key": {"status": "blocked", "reasons": ["budget: 13 sesji > 12"]}}}
+{"v": 1, "ts": "2026-11-10T08:45:00+01:00", "type": "RUN_STARTED", "issue": "HOM-4", "session": "s4-a", "source": "fixture", "data": {"name": "HOM-4 · impl · #1"}}
+{"v": 1, "ts": "2026-11-10T09:00:00+01:00", "type": "factory.owner_ask.answered", "issue": "HOM-2", "session": null, "source": "fixture", "data": {}}
+{"v": 1, "ts": "2026-11-10T09:05:00+01:00", "type": "execution.cezar_run.finished", "issue": null, "session": null, "source": "fixture", "data": {"pr": 11, "run": "c0cccccc", "koszt_usd": 0.2}}
+{"v": 1, "ts": "2026-11-10T09:10:00+01:00", "type": "TASK_READY", "issue": "HOM-4", "session": null, "source": "fixture", "data": {"key": {"status": "ready", "reasons": []}}}
+{"v": 1, "ts": "2026-11-10T09:15:00+01:00", "type": "RUN_STARTED", "issue": "HOM-6", "session": "s6-a", "source": "fixture", "data": {"name": "HOM-6 · impl · #1"}}
+{"v": 1, "ts": "2026-11-10T09:20:00+01:00", "type": "RUN_STARTED", "issue": "HOM-8", "session": "s8-a", "source": "fixture", "data": {"name": "HOM-8 · docs · #1"}}
+{"v": 1, "ts": "2026-11-10T09:25:00+01:00", "type": "RUN_STARTED", "issue": "HOM-7", "session": "s7-a", "source": "fixture", "data": {"name": "HOM-7 · impl · #1"}}
+{"v": 1, "ts": "2026-11-10T09:35:00+01:00", "type": "TASK_BLOCKED", "issue": "HOM-5", "session": null, "source": "fixture", "data": {"key": {"status": "queue", "reasons": ["collision-session: sesja HOM-7: docs/a.md"]}}}
+{"v": 1, "ts": "2026-11-10T09:40:00+01:00", "type": "ai-capacity.window.renewed", "issue": null, "session": null, "source": "fixture", "data": {"okno": "5h", "pct": 0}}
+{"v": 1, "ts": "2026-11-10T09:50:00+01:00", "type": "TASK_READY", "issue": "HOM-2", "session": null, "source": "fixture", "data": {"key": {"status": "ready", "reasons": []}}}
+{"v": 1, "ts": "2026-11-10T10:10:00+01:00", "type": "REVIEW_FAIL", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"pr": 10, "run": "r6aaaaaa", "sha": "0000006"}}
+{"v": 1, "ts": "2026-11-10T10:20:00+01:00", "type": "TASK_BLOCKED", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"key": {"status": "blocked", "reasons": ["retry-limit: PR #10: 5/5 recenzji"]}}}
+{"v": 1, "ts": "2026-11-10T10:30:00+01:00", "type": "PR_MERGED", "issue": "HOM-1", "session": null, "source": "fixture", "data": {"pr": 10}}
+{"v": 1, "ts": "2026-11-10T10:40:00+01:00", "type": "RUN_STARTED", "issue": "HOM-6", "session": "s6-b", "source": "fixture", "data": {"name": "HOM-6 · impl · #2", "parent": "s6-a-long-uuid"}}
+{"v": 1, "ts": "2026-11-10T10:45:00+01:00", "type": "TASK_READY", "issue": "HOM-6", "session": null, "source": "fixture", "data": {"key": {"status": "ready", "reasons": []}}}
+{"v": 1, "ts": "2026-11-10T11:00:00+01:00", "type": "SESSION_STOPPED", "issue": "HOM-7", "session": "s7-a", "source": "fixture", "data": {}}
+{"v": 1, "ts": "2026-11-10T11:10:00+01:00", "type": "TASK_READY", "issue": "HOM-5", "session": null, "source": "fixture", "data": {"key": {"status": "ready", "reasons": []}}}
+{"v": 1, "ts": "2026-11-10T11:20:00+01:00", "type": "RUN_STARTED", "issue": "HOM-5", "session": "s5-a", "source": "fixture", "data": {"name": "HOM-5 · impl · #1"}}
+{"v": 1, "ts": "2026-11-10T12:30:00+01:00", "type": "RUN_STARTED", "issue": "HOM-4", "session": "s4-z", "source": "fixture", "data": {"name": "HOM-4 · impl · #9"}}
