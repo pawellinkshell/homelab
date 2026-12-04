@@ -4,7 +4,7 @@ description: Module homeassistant - Home Assistant OS in VM 100 (hub integration
 parent: home
 code_refs: [scripts/smart-home/**, deploy/bramka/automatyki/**]
 docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:10:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:40:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: homeassistant
@@ -25,6 +25,12 @@ No `generated.md`: `scripts/okf/service_facts.py` computes facts only for a modu
 - Events: consumes `automation.doorbell.streamed` (Generic camera), `monitoring.summary.published` (REST sensors) and `monitoring.probe.failed` (Gatus webhook); emits none with a carrier. Carriers: [events.yaml](@/agent/events.yaml); the other side: the domain `wiring.yaml`.
 - Backup: whole VM in nightly vzdump; no separate HA backup (restore = restore the VM). Updates: HA OS and Core through HA's own updater, manual (HA backs itself up first). Standards: [backup](okf:platform/standards/backup), [secrets](okf:platform/standards/secrets). [`.ai/okf/smart-home.md`; compute card]
 - Monitoring: Gatus „Home Assistant” (`http://192.168.51.11`, group „Lenovo · VM 100 Home Assistant”); smoke `homeassistant` (gate health route). [`deploy/homepage/gatus/config.yaml:237-239`; `deploy/smoke/smoke.py:657`]
+
+## Procedures
+Loaded by path, one unit of work each (not Claude Code skills):
+- `scripts/smart-home/dom.py`: `plan`/`obszary` [room-areas](@/skills/room-areas/SKILL.md), `panel` [dashboard-dom](@/skills/dashboard-dom/SKILL.md); `inwentarz.py` + `requirements.txt` (venv): [device-inventory](@/skills/device-inventory/SKILL.md), also the mDNS discovery of [smart-home-inventory](../../okf/smart-home-inventory.md).
+- [smart-home-lights](../../okf/smart-home-lights.md): [room-light](@/skills/room-light/SKILL.md), [assist-exposure](@/skills/assist-exposure/SKILL.md); [smart-home-appliances](../../okf/smart-home-appliances.md): [appliance-automation](@/skills/appliance-automation/SKILL.md); [smart-home-matter](../../okf/smart-home-matter.md): [homekit-bridge](@/skills/homekit-bridge/SKILL.md).
+- No procedure, on purpose: [smart-home](../../okf/smart-home.md) (overview: its facts are in this card); [smart-home-voice](../../okf/smart-home-voice.md) and [smart-home-questions](../../okf/smart-home-questions.md) (stacks of context `voice`, their own modules later, T6.x); `test_dom.py`, `test_inwentarz.py` (checks, not work).
 
 ## Glossary
 - HA: Home Assistant. Assist: HA's voice pipeline. pokój: an HA area; lights are „Światło <pokój>”.

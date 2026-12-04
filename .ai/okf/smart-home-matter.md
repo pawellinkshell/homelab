@@ -4,12 +4,13 @@ description: Matter fabrics, Thread/Zigbee radio plan, and how Aqara, DIRIGERA a
 domain: home
 code_refs: [docs/aqara-home-assistant.md]
 docs: [docs/aqara-home-assistant.md, docs/smart-home-plan.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T01:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:40:00Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: Matter, radio, Aqara/DIRIGERA/Tuya paths
 
 Part of [smart-home](smart-home.md) (hubs, HA, automation split).
+Procedures (module homeassistant): [homekit-bridge](../modules/homeassistant/skills/homekit-bridge/SKILL.md).
 
 ## Facts
 - Matter fabrics (resolved 2026-11-15 from vendor apps and iOS): A = Apple Home, the only external controller before the pilot (Hue, DIRIGERA via Matter; M3 via HomeKit); B = iOS system fabric made when pairing Matter accessories; C = vendor apps (Aqara Home for M3, Smart Life for SmartGateway); D = Aqara Home (M3 controls its 3 Thread devices). Aqara "connected ecosystems" = 0 before the pilot (1 after; HA is a fifth fabric E, `523FC0F81E11FC07`); Alexa, Google, SmartThings are not connected. Three Thread networks: MyHome1622209271 (DIRIGERA + HomePod), AqaraHome-7d25 (M3), TMSthread_9c6f (SmartGateway); four Zigbee networks. Radio plan (HOM-266, final 2026-11-19): Wi-Fi `pajaczek` 2.4 GHz stays on ch 6/20 MHz (since 2026-11-17, HOM-334), which blocks 802.15.4 ch 16–19 only; never move it back to ch 1 (would block 11–14: SmartGateway Zigbee and Aqara Thread). Zigbee: Aqara 15, SmartGateway 11 (the planned 11 → 20 was cancelled: 20 overlaps neighbours on Wi-Fi 7–9), Hue 25, DIRIGERA unknown (not shown, not changeable); Aqara Thread stays on ch 11 (no in-app change, support change risks re-pairing P2/lock); never merge M3 or SmartGateway into the Apple Thread net (M3 only takes credentials at setup; re-adding the hub breaks scenes); HA preferred Thread net = MyHome1622209271 (set by the owner 2026-11-19, 2 border routers); new Thread devices via Apple Home or HA. Never write Matter pairing codes or Thread datasets to docs.
