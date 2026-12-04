@@ -1,0 +1,28 @@
+# Agent contract of module spliit (HOM-867 T4.1, D7). Same shape as the Cezar service folder
+# agent.yaml; not read yet: scripts/agent/kontekst and the hooks still read
+# .ai/cezar/services/<s>/agent.yaml until a later tooling task switches them. Class B stack
+# (pve-op [apps], scripts/agent/klasy.json `stosy`); module cards are class A.
+service: spliit
+kind: service
+domain: papers-and-money
+model: sonnet          # pinned (skill model-routing); opus for design work
+effort: medium
+context:
+  - .ai/modules/spliit/card.md
+  - .ai/modules/spliit/generated.md
+  - .ai/modules/spliit/deploy/DEPLOY.md
+  - .ai/domains/papers-and-money/card.md
+  - .ai/domains/papers-and-money/wiring.yaml
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read:
+    - smoke             # python3 scripts/smoke/smoke.py spliit
+  host:
+    - ssh pve-op        # app-diff spliit, app-deploy spliit (or scripts/smoke/wdroz.py spliit)
+write_paths: [deploy/spliit/**, .ai/modules/spliit/**]
+never:
+  - write a Spliit group id, amounts or expense items into the repo, Linear or a PR
+  - store a fixed partner share outside Spliit
+  - publish a port other than nakladka's, enable Funnel or add S3 upload
+  - read or print .env

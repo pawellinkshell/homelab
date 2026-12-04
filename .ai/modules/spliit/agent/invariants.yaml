@@ -1,0 +1,31 @@
+# Invariants of module spliit (HOM-867 T4.1), kinds as in Service folders (.ai/okf-format.md).
+# All read deploy/spliit/docker-compose.yml. Not machine-checked yet: service_facts.py checks
+# only .ai/cezar/services/<s>/invariants.yaml; a later tooling task switches the reader.
+# The cross-module rule (partner share computed only by Spliit) is in the domain wiring.yaml.
+service: spliit
+invariants:
+  - id: lan-only-on-ct101
+    why: Only nakladka publishes a port, on the CT 101 address (8120); the app and the database stay internal.
+    check:
+      kind: ports_bound_to
+      ip: 192.168.51.12
+  - id: default-currency-pln
+    why: Groups default to PLN; receipts in another currency arrive converted to PLN.
+    check:
+      kind: env_equals
+      container: app
+      name: DEFAULT_CURRENCY_CODE
+      value: PLN
+  - id: no-new-privileges
+    why: The app and the overlay run with no-new-privileges.
+    check:
+      kind: key_set
+      containers: [app, nakladka]
+      key: security_opt
+documented:
+  - id: no-funnel
+    rule: The tailnet node rozliczenia is tailnet only (Serve, never Funnel) and shared only with the partner.
+    enforced_by: deploy/spliit/ts-config/serve.json (no AllowFunnel); owner controls Share in the Tailscale admin
+  - id: no-s3-upload
+    rule: No photo upload from the expense form; S3_* are placeholders and nakladka answers /api/s3-upload with 403.
+    enforced_by: deploy/spliit/nakladka/nginx.conf

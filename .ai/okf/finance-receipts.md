@@ -4,12 +4,13 @@ description: Spliit stack, receipts page paragony (split, Do Spliit, month view,
 domain: papers-and-money
 code_refs: [deploy/firefly/paragony.py, deploy/firefly/paragony.js, deploy/firefly/test_paragony.py, deploy/spliit/**]
 docs: [deploy/spliit/README.md, docs/finanse.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T17:35:48Z}
 stale_after: "2027-02-23"
 ---
 # Finance: Spliit and the receipts page (paragony)
 
 Part of [finance](finance.md) (stack, tokens, deploy, Don't rules).
+The Spliit stack has its own module card [spliit](okf:modules/spliit) (events `finance.expense.shared`, `finance.settlement.computed`; HOM-867); this card keeps the receipts page side.
 
 ## Facts
 - Currency at gates (WF-06, HOM-532): `dokumenty.py` compares a document amount only with a transaction amount in the document's currency (`tx_amounts`: account currency or `foreign_amount`); queue entries (odsiew, scans) are PLN only; document currency = Paperless „Kwota” prefix, else currencies named in the text, none = PLN. „Do Spliit” sends a foreign receipt to a PLN group converted (owner decision 11-24, HOM-532): PLN = the linked Firefly card payment (single PLN split, not tagged `kurs-szacowany`, foreign amount matching; without foreign fields only within ±10% of the NBP estimate, `GRANICA_NBP`, else logged once per process), else NBP mid rate of the receipt day; Spliit gets `originalAmount`/`originalCurrency`/`conversionRate`; `wyslane.kurs_zrodlo` = `nbp` is re-sent once by the background loop (`korekty_walut`) when the payment appears; polled up to receipt date + 45 days inclusive (`KOREKTA_DNI`), then `nbp-final` (no longer polled). A non-PLN group with another currency, or no NBP rate, is refused. Review table: `docs/clean-ai-workflow.md` „Progi i jednostki”.
