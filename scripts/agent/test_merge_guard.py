@@ -255,6 +255,15 @@ class DocsOnly(unittest.TestCase):
                          *passed(*CHECKS)))
             self.assertEqual((d.action, d.stages), (Action.START, ONE), docs_only)
 
+    def test_a_review_it_did_not_need_burns_no_round(self):
+        # a FAIL of a review the docs-only head never needed (started by hand) is no round of it;
+        # an older head's review FAIL still is
+        docs = result(I, klasa="A", needs_eval=False, docs_only=True)
+        d = go(facts(docs, *passed(*CHECKS), result(CLAUDE, State.FAIL)))
+        self.assertEqual((d.action, d.rounds, d.burns_round), (Action.MERGE, 0, False))
+        d = go(facts(docs, *passed(*CHECKS), result(CLAUDE, State.FAIL, sha=OLD)))
+        self.assertEqual((d.action, d.rounds), (Action.MERGE, 1))
+
     def test_never_outside_class_a(self):
         for klasa, reviewers in (("B", REVIEWS), ("C", ONE)):
             d = go(facts(result(I, klasa=klasa, needs_eval=False, docs_only=True), *passed(*CHECKS)))
