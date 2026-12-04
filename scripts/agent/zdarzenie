@@ -123,6 +123,14 @@ TYPES = {
     "execution.cezar_run.failed": (None, "a Cezar run ended failed (data: run, workflow, krok, koszt_usd)"),
     "execution.cezar_run.cancelled": (None, "a Cezar run was cancelled (data: run, workflow)"),
     "execution.cezar_pr.linked": (None, "a Cezar run is tied to a PR (data: run, workflow, pr, skad)"),
+    # HOM-809: Orca runs (successor of Cezar), imported by zdarzenia-hostow from the run registry
+    # (scripts/orca/rejestr.py). issue = the run's `issue`, else HOM-xx from its title; data as
+    # the Cezar events plus silnik=orca; powod = the run's `error`.
+    "execution.orca_run.started": (None, "an Orca run started (data: run, workflow, model)"),
+    "execution.orca_run.finished": (None, "an Orca run ended done (data: run, workflow, koszt_usd, min)"),
+    "execution.orca_run.failed": (None, "an Orca run ended failed (data: run, workflow, krok, koszt_usd, powod)"),
+    "execution.orca_run.cancelled": (None, "an Orca run was cancelled (data: run, workflow)"),
+    "execution.orca_pr.linked": (None, "an Orca run is tied to a PR (data: run, workflow, pr)"),
     "PR_MERGED": ("merged", "the PR was merged"),
     "DEPLOYED": ("deployed", "the change was deployed"),
     "SESSION_STOPPED": (None, "a background session was stopped"),

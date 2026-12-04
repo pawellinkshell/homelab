@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""zdarzenia-hostow: deploys, the nightly backup chain and Cezar runs into the event ledger (HOM-386).
+"""zdarzenia-hostow: deploys, the nightly backup chain and Cezar/Orca runs into the event ledger (HOM-386).
 
-Three sources, all read-only and already allowed to the agent (no new host access):
+Four sources, all read-only and already allowed to the agent (no new host access):
   - `ssh pve-op recent 999`: pve-op's own log (JSON lines, not counted, not logged itself).
     Executed deploy / app-deploy / app-rollback / deploy-rollback (HOM-581) / self-update entries become DEPLOY_STARTED +
     DEPLOYED | DEPLOY_FAILED (+ ROLLED_BACK when pve-op restored the previous files) or
@@ -13,6 +13,9 @@ Three sources, all read-only and already allowed to the agent (no new host acces
     .finished | .failed | .cancelled at the end, and execution.cezar_pr.linked once per PR tied to
     the run. Polling instead of Cezar webhooks (CEZ_WEBHOOKS stays off): no host change, no
     receiver to open, and the run list also gives the start and the PR, which webhooks lack.
+  - the Orca run registry (HOM-809, `scripts/orca/rejestr.py`: local dir in CT 104, orca-rejestr
+    over http elsewhere) → execution.orca_run.started | .finished | .failed | .cancelled and
+    execution.orca_pr.linked, the same data as the Cezar events plus silnik=orca.
 Every imported event carries data.id; an id already in the ledger is skipped, so the import
 can run any number of times.
 
@@ -25,6 +28,7 @@ Nights before the first backup event in the ledger are not judged (recording not
     zdarzenia-hostow wdrozenia [--dry-run]     # import pve-op deploys
     zdarzenia-hostow kopie [--dry-run]         # import backup steps
     zdarzenia-hostow cezar [--dry-run]         # import Cezar runs (HOM-389)
+    zdarzenia-hostow orca [--dry-run]          # import Orca runs (HOM-809)
     zdarzenia-hostow noc [YYYY-MM-DD] [--dry-run]   # judge a night (default: today)
     zdarzenia-hostow cykl                      # all imports, yesterday's night, after 07:30 today's
     # schedule: timer ct103-zdarzenia-hostow, every 15 min (deploy/claude-usage, HOM-418)
@@ -334,6 +338,66 @@ def run_events(run, cfg=None):
     return out
 
 
+# --- Orca runs (HOM-809) -------------------------------------------------------------------
+ORCA_END = {"done": "execution.orca_run.finished", "failed": "execution.orca_run.failed",
+            "cancelled": "execution.orca_run.cancelled"}
+_rejestr_loader = importlib.machinery.SourceFileLoader("rejestr", str(REPO / "scripts/orca/rejestr.py"))
+rejestr = importlib.util.module_from_spec(importlib.util.spec_from_loader("rejestr", _rejestr_loader))
+_rejestr_loader.exec_module(rejestr)
+
+
+def orca_registry_runs():
+    """Every run of the Orca registry (local dir in CT 104, orca-rejestr over http elsewhere)."""
+    return rejestr.runs()
+
+
+def orca_run_events(run, cfg=None):
+    """One Orca run record (scripts/orca/silnik.py) → ledger events, like run_events for Cezar.
+    Start = createdAt, one PR (`pr`), model = the first agent step's; ids `orca:<id>:...`."""
+    rid = run["id"]
+    issue = run.get("issue") if ISSUE_RE.fullmatch(run.get("issue") or "") else run_issue(run)
+    konto, profil, split = run_identity(run, tozsamosci() if cfg is None else cfg)
+    steps = [s for s in run.get("steps") or [] if isinstance(s, dict)]
+    model = next(((s.get("outputs") or {}).get("model") for s in steps
+                  if (s.get("outputs") or {}).get("model")), None)
+    base = {"run": rid[:8], "workflow": run.get("workflow"), "model": model, "silnik": "orca",
+            "konto": konto, "profil": profil, "tokeny_rozdzielone": split}
+
+    def ev(t, ts, suffix, **extra):
+        data = {k: v for k, v in {**base, **extra}.items() if v is not None}
+        data["id"] = "orca:%s:%s" % (rid, suffix)
+        return zd.make(t, issue=issue, source=SOURCE, ts=local_ts(ts), data=data)
+
+    start = run.get("createdAt")
+    out = [ev("execution.orca_run.started", start, "started")] if start else []
+    pr = run.get("pr")
+    if isinstance(pr, int) and not isinstance(pr, bool):
+        out.append(ev("execution.orca_pr.linked", start or run.get("finishedAt"), "pr:%d" % pr, pr=pr))
+    t = ORCA_END.get(run.get("status"))
+    end = run.get("finishedAt")
+    if t and end:
+        cost = run.get("costUsd")
+        failed = [s.get("id") for s in steps if s.get("status") == "failed"]
+        out.append(ev(t, end, "end:" + end, status=run.get("status"), powod=run.get("error"),
+                      koszt_usd=round(cost, 4) if isinstance(cost, (int, float)) else None,
+                      min=minutes(start, end), pr=pr if isinstance(pr, int) else None,
+                      krok=failed[0] if failed else None))
+    return out
+
+
+def cmd_orca(a, events):
+    try:
+        runs = orca_registry_runs()
+    except (rejestr.RejestrError, OSError, ValueError) as e:
+        raise Fail("orca-rejestr: %s" % e)
+    runs = sorted((r for r in runs if isinstance(r, dict) and r.get("id")),
+                  key=lambda r: r.get("createdAt") or "")
+    cfg = tozsamosci()
+    new = [e for r in runs for e in orca_run_events(r, cfg)]
+    print("orca: %d nowych zdarzeń" % importuj(new, events, a.dry_run))
+    return 0
+
+
 def cmd_cezar(a, events):
     runs = sorted(cezar_runs(), key=lambda r: r.get("createdAt") or "")
     cfg = tozsamosci()
@@ -433,7 +497,7 @@ def cmd_noc(a, events):
 
 def cmd_cykl(a, events):
     rc = 0
-    for fn in (cmd_wdrozenia, cmd_kopie, cmd_cezar):
+    for fn in (cmd_wdrozenia, cmd_kopie, cmd_cezar, cmd_orca):
         try:
             fn(a, events)
         except Fail as e:
@@ -467,7 +531,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, fn in (("wdrozenia", cmd_wdrozenia), ("kopie", cmd_kopie), ("cezar", cmd_cezar),
-                     ("cykl", cmd_cykl)):
+                     ("orca", cmd_orca), ("cykl", cmd_cykl)):
         p = sub.add_parser(name)
         p.add_argument("--dry-run", action="store_true")
         p.set_defaults(fn=fn)

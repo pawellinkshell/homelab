@@ -5,10 +5,12 @@ service: immich-power-tools
 domain: personal-data
 code_refs: [deploy/immich-power-tools/**, .ai/cezar/services/immich-power-tools/events.yaml, .ai/cezar/services/immich-power-tools/invariants.yaml, .ai/cezar/services/immich-power-tools/agent.yaml]
 docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:45:00Z}
 stale_after: "2027-02-18"
 ---
 # Immich Power Tools (service card)
+
+Moved: module [immich-power-tools](okf:modules/immich-power-tools) (HOM-867 T6.5) now holds the contract, events, agent and deploy; this folder stays until T7.
 
 Context „Media” (`media`) of domain personal-data, a helper of [immich](../immich/card.md). Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
