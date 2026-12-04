@@ -463,6 +463,19 @@ class Reporting(unittest.TestCase):
         r.tick([(held, go(held), row_of(held, go(held)))], [1, 2])
         self.assertEqual(len([1 for m, p, b in self.run.calls if p.startswith("statuses/")]), 3)
 
+    def test_two_held_prs_on_one_sha_write_no_loop(self):
+        """HOM-865: two PRs held on one SHA have different descriptions but the same state; ticks
+        with both write each once, never again while nothing changes."""
+        ready = [result(CI), result(RC), result(CLAUDE)]
+        one = facts(intake(), *ready, pr=1, shared_with=(3,))
+        reno = facts(renovate=True, pr=3, shared_with=(1,))
+        items = [(f, go(f), row_of(f, go(f))) for f in (one, reno)]
+        r = self.reporter(kind="status")
+        for _ in range(3):
+            r.tick(items, [1, 3])
+        self.assertEqual([b["state"] for m, p, b in self.run.calls if p.startswith("statuses/")],
+                         ["pending", "pending"])
+
     def test_an_unchanged_state_makes_no_call_even_after_a_restart(self):
         self.reporter().tick([item()], [1])
         before = len(self.run.calls)
