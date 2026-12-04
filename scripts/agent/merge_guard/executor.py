@@ -12,7 +12,7 @@ What it does per action of `engine.decide` (one action per PR head and tick):
   the one extra run of that head (pr-review's run limit still applies). Then a detached
   `pr-review --result <run>` posts the verdict; the PR timer's collect sweep is the safety net
   (it collects a run whose status still says „Recenzja trwa”).
-- START/RETRY `recenzja_codex` (class B only, K4): the same with `--drugi` (Orca workflow
+- START/RETRY `recenzja_codex` (class B only): the same with `--drugi` (Orca workflow
   pr-review-b, Codex; its own runs, status „Cezar review B” and run limit). Not a Claude stage:
   a Claude pause does not hold it, a Codex LIMIT pauses only it. Both reviewers of a class B head
   start in one tick; the first FAIL of either returns the PR at once (engine).
@@ -22,16 +22,20 @@ What it does per action of `engine.decide` (one action per PR head and tick):
 - RETURN_FOR_FIX, ESCALATE, ASK_OWNER_MERGE: the key; the reporter (github_reporter) writes the
   `merge-guard` status (`failure` or `action_required`) and the checklist comment.
 - MERGE (A and B, every gate passed): the key is marked once (`automerge`), so the decision turns
-  into WAIT on `scalenie` and the reporter writes `success`. DEPLOY: never. Class C is merged by
-  the owner (ASK_OWNER_MERGE), never here.
-- The merge (HOM-824, `merging` = the live classes A/B, none under the fuse): on the next WAIT on
-  `scalenie` (so `success` is reported before the merge) the executor runs `scripts/agent/automerge
-  <PR>` with `MERGE_GUARD_EXECUTOR=1` (the same gates, the squash pinned to the head SHA) under the
+  into WAIT on `scalenie` and the reporter writes `success`. Class C is merged by the owner
+  (ASK_OWNER_MERGE), never here: only `tryb.MERGING` (A, B) reaches the merge.
+- The merge (HOM-824; a live PR only, so never under the fuse): in the same tick once
+  the reporter wrote `success` on the head (HOM-861, `merge_now`), else on the next WAIT on
+  `scalenie` (so `success` is always reported before the merge), the executor runs
+  `scripts/agent/automerge <PR>` with `MERGE_GUARD_EXECUTOR=1` (the same gates, the squash pinned to the head SHA) under the
   key `mg:<pr>:<sha>:automerge`, written before the start. The merge counts only when `pulls/<n>`
   says `merged`. Anything else (refused, a conflict, the branch behind main, the kill switch, an API
   error, a timeout) is a stored `nieznane` of `scalenie`: never a FAIL, so no fix round burns; the
-  engine's one RETRY runs it again (`...:automerge:retry`), the second one asks the owner. A key
+  engine's one retry rule (`engine.after_unknown`) runs it once more (`...:automerge:retry`), then
+  asks the owner. A key
   left `starting` by a crash is settled by reading the PR (`follow`), never by a blind retry.
+  After a merge (owner D4, HOM-861) `advance` fast-forwards the worktree main-ro to origin/main
+  under the lock of ct103-zadanie (`advance_checkout`); only when merge-guard runs from main-ro.
 - After the merge (`follow`, every tick, also with no live class and during a Claude pause): one
   entry per merged PR in `wdrozenia` (wdrozenie.py). Class B hands the deploy to homelab-renowacja
   (`mg:<pr>:<merge_sha>:deploy`), reads its result comments and records `...:smoke` and, after a
@@ -41,12 +45,15 @@ What it does per action of `engine.decide` (one action per PR head and tick):
 Every exit code becomes a fact, so no stage waits forever: a started stage (`started`), a stored
 result (PASS, FAIL, `nieznane`, LIMIT) or no key at all (the head moved). A started stage with no
 trace after WATCHDOG seconds gets a stored `nieznane`, which the engine retries once, then escalates.
+A passing GitHub API error is no `nieznane` within one window per (PR, head, stage)
+(MAX_API_RETRIES errors and API_RETRY_WINDOW seconds); past it every such error is one (HOM-888).
 
 Idempotent: the key `mg:<pr>:<sha>:...` of an action is written to `executor.json` (next to the
 decision log, /var/lib/merge-guard) before its process starts, so neither the next tick nor a
 restart starts it again. The service unit has KillMode=process: a restart leaves the detached
 workers running.
 """
+import contextlib
 import json
 import os
 import re
@@ -55,7 +62,7 @@ import sys
 import time
 from dataclasses import replace
 
-from . import sources, wdrozenie
+from . import engine, sources, tryb, wdrozenie
 from .model import Action, Result, Stage, State
 from .sources import ROOT
 
@@ -77,7 +84,7 @@ STARTS = (Action.START, Action.RETRY)
 REPORTED = (Action.RETURN_FOR_FIX, Action.ESCALATE, Action.ASK_OWNER_MERGE)
 REVIEW_STAGES = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)
 SECOND = "--drugi"  # pr-review's second review of a class B PR (Codex, HOM-586)
-MERGE_ACTION = "AUTOMERGE"  # K5: the action of a merge key in executor.json
+MERGE_ACTION = "AUTOMERGE"  # the action of a merge key in executor.json
 # HOM-846: a gh call of pr-review (`die(2, "gh …")`) or automerge (`automerge: gh …`, exit 2; `gh pr
 # merge failed`, exit 5) that failed for a passing reason of GitHub's API: 5xx, 429/rate limit, a
 # network error or timeout. Never a 4xx answer, a closed PR, the Cezar API or a process failure.
@@ -91,15 +98,62 @@ API_TRANSIENT = re.compile(
 RATE_LIMIT = re.compile(r"rate limit", re.I)
 API_EXITS = {2, 5}
 API_PERMANENT = re.compile(r"HTTP 4(?!29)\d\d")
-MAX_API_RETRIES = 12        # ticks (about 1 h): then the normal `nieznane` path, a failure never hides
+# HOM-861: the merge right after the `merge-guard` status was written (the same tick): GitHub may
+# not see that required status yet. Passing too; a status that never shows ends after the window.
+STATUS_LAG = re.compile(r"automerge: gh pr merge failed:.*[Rr]equired status check.*"
+                        r"(?:is expected|is in progress|pending)")
+# a passing API error is retried until both: more than MAX_API_RETRIES errors and API_RETRY_WINDOW
+# seconds since the first of them (HOM-861: about 1 h whatever the tick, 60 s or 300 s); then the
+# normal `nieznane` path, a failure never hides. One window per (PR, head, stage), never renewed
+# (HOM-888): after it every API error is a `nieznane` of the one retry rule.
+MAX_API_RETRIES = 12
+API_RETRY_WINDOW = 3600
+# HOM-861 (owner D4): after its own merge merge-guard fast-forwards the worktree it runs from
+MAIN_RO = os.path.join(".claude", "worktrees", "main-ro")
+GIT_TIMEOUT = 60
+ADVANCE_TRIES = 10          # ticks: a pending main-ro move (busy lock, git error) is tried again
+SYNC_TIMEOUT = 60           # s for the one update-branch call (HOM-864)
+SYNC_PATH = re.compile(r"repos/\{owner\}/\{repo\}/pulls/\d+/update-branch")
+SYNC_PIN = re.compile(r"expected_head_sha=[0-9a-f]{40}")
+GIT_STEPS = (["fetch", "-q", "origin", "main"], ["merge-base", "--is-ancestor", "HEAD", "origin/main"],
+             ["checkout", "-q", "--detach", "origin/main"])
+
+
+def is_round_key(key):
+    """HOM-865: a key that counts fix rounds: a return, a burned head, the owner ask of a budget."""
+    return key.endswith(engine.ROUND_SUFFIXES) or ":rounds:" in key
 
 
 class ExecViolation(Exception):
     """A command line that is not one of the executor's."""
 
 
+def main_ro(root):
+    """`root` when it is the worktree main-ro (CT 103), else None: a test or dev checkout never
+    moves (HOM-861)."""
+    real = os.path.realpath(root)
+    return root if real.endswith(os.sep + MAIN_RO) or real.endswith("/" + MAIN_RO.replace(os.sep, "/")) \
+        else None
+
+
+def sync_argv(gh, pr, sha):
+    """HOM-864: GitHub's update-branch of a PR head behind origin/main, pinned to that head."""
+    return [gh, "api", "--method", "PUT", "repos/{owner}/{repo}/pulls/%d/update-branch" % pr,
+            "-f", "expected_head_sha=%s" % sha]
+
+
 def check_exec(argv):
     """The only processes the executor may start."""
+    if argv and os.path.basename(str(argv[0])) == "gh":  # HOM-864: update-branch, nothing else
+        if not (len(argv) == 7 and list(argv[1:4]) == ["api", "--method", "PUT"]
+                and SYNC_PATH.fullmatch(argv[4]) and argv[5] == "-f" and SYNC_PIN.fullmatch(argv[6])):
+            raise ExecViolation(" ".join(map(str, argv)))
+        return argv
+    if argv and argv[0] == "git":  # HOM-861: the three steps of the main-ro fast-forward
+        if not (len(argv) >= 4 and argv[1] == "-C" and main_ro(argv[2])
+                and list(argv[3:]) in [list(s) for s in GIT_STEPS]):
+            raise ExecViolation(" ".join(map(str, argv)))
+        return argv
     py, script, rest = (argv[0], argv[1], list(argv[2:])) if len(argv) >= 2 else (None, None, [])
     ok = py == sys.executable and (
         (script == LINEAR and len(rest) == 2 and rest[0] == "get" and HOM.fullmatch(rest[1]))
@@ -113,6 +167,55 @@ def check_exec(argv):
     if not ok:
         raise ExecViolation(" ".join(map(str, argv)))
     return argv
+
+
+@contextlib.contextmanager
+def flock_nb(path):
+    """flock(2) on `path` without waiting: yields True when held. The same lock as `flock -w 120 9`
+    in ct103-zadanie (a POSIX record lock would not exclude it). Never waits: the timer holds it
+    up to 120 s, and a busy lock only means the timer moves main-ro itself."""
+    import fcntl  # Linux only; imported here so the tests run on any host
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o644)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        yield True
+    finally:
+        os.close(fd)  # closing the descriptor releases the lock
+
+
+def advance_checkout(root, lock_path, run=None, out=print, lock=flock_nb):
+    """HOM-861 (owner D4): fast-forward the worktree main-ro to origin/main, like ct103-zadanie but
+    only forward. Returns `moved`, `not_ff` (HEAD is not an ancestor: left alone), `busy` (the lock
+    is held: the timer does it) or `failed` (a git step failed: the checkout as it was)."""
+    run = run or _run
+    try:
+        with lock(lock_path) as held:
+            if not held:
+                out("merge-guard: main-ro: lock busy, left to the ct103-zadanie timer")
+                return "busy"
+            for step in GIT_STEPS:
+                argv = check_exec(["git", "-C", root] + list(step))
+                try:
+                    r = run(argv, timeout=GIT_TIMEOUT)  # _run captures the output
+                    code, err = r.returncode, (r.stderr or "").strip()[-200:]
+                except (OSError, subprocess.SubprocessError) as e:
+                    code, err = -1, str(e)[:200]
+                if step[0] == "merge-base" and code == 1:
+                    out("merge-guard: main-ro: HEAD is not an ancestor of origin/main, left alone")
+                    return "not_ff"
+                if code:
+                    out("merge-guard: main-ro: git %s failed (%s): %s" % (step[0], code, err))
+                    return "failed"
+    except OSError as e:
+        out("merge-guard: main-ro: lock %s: %s" % (lock_path, e))
+        return "failed"
+    out("merge-guard: main-ro moved to origin/main after a merge")
+    return "moved"
 
 
 def merge_detail(code, stdout="", stderr=""):
@@ -139,7 +242,7 @@ def github_api_transient(code, stderr=""):
     text = stderr or ""
     if code not in API_EXITS or not GH_CALL.search(text):
         return False
-    if RATE_LIMIT.search(text):
+    if RATE_LIMIT.search(text) or STATUS_LAG.search(text):
         return True
     return bool(API_TRANSIENT.search(text)) and not API_PERMANENT.search(text)
 
@@ -196,14 +299,15 @@ class Executor:
     """Carries out the decisions of live PRs; keeps keys and its own results in one file."""
 
     def __init__(self, path, gh=None, run=_run, spawn=_spawn, eval_start=None,
-                 clock=time.time, out=print, github=None, notes=None, renowacja=None):
+                 clock=time.time, out=print, github=None, notes=None, renowacja=None, advance=None):
         self.path, self.gh, self.run, self.spawn = path, gh, run, spawn
+        self.advance = advance  # HOM-861: called after each merge (main-ro fast-forward), or None
+        self._advance_left = 0  # HOM-861: ticks left to retry a pending main-ro move
         self.eval_start = eval_start
         self.clock, self.out = clock, out
-        # K5: GitHub GETs (sources.GitHub), the reporter (checklist comment) and renowacja's dirs
+        # GitHub GETs (sources.GitHub), the reporter (checklist comment) and renowacja's dirs
         self.github = github if github is not None else (sources.GitHub(gh) if gh else None)
         self.notes, self._renowacja = notes, renowacja
-        self.merging = frozenset()  # set per tick: the classes merge-guard merges (tryb, K5)
         self.state = self._load()
 
     # ---------- state ----------
@@ -237,6 +341,30 @@ class Executor:
     def done(self, pr):
         return frozenset(k for k, v in self.state["keys"].items() if v.get("pr") == pr)
 
+    def round_keys(self, pr):
+        """HOM-865: the keys that count fix rounds (return, burned, the owner ask of a budget). They
+        join the facts of a PR also when it is not live (fuse), so spent rounds keep counting."""
+        return frozenset(k for k in self.done(pr) if is_round_key(k))
+
+    def record_rounds(self, facts, decision):
+        """HOM-865: for a PR that is not live (the fuse) only the round keys of a RETURN_FOR_FIX or
+        an ESCALATE are written to this file: no process starts and nothing is written to GitHub
+        (the reporter writes the status as always), so a round spent under the fuse still counts.
+        A return is recorded as `:burned`, never as the return key: nothing was returned, and a
+        reverted engine would read that key as done (review B4 of 4b6f5e0)."""
+        if decision.action not in (Action.RETURN_FOR_FIX, Action.ESCALATE):
+            return []
+        stage = decision.stages[0] if decision.stages else None
+        records = []
+        for key in decision.keys:
+            if key and key.endswith((":return", engine.GRANTED_RETURN)):
+                key = key.rsplit(":", 1)[0] + engine.BURNED
+            if key and is_round_key(key) and key not in self.state["keys"]:
+                self._mark(key, facts, stage, decision.action, "shadow",
+                           "fuse: the round is recorded, nothing runs")
+                records.append(self._record(decision, key, stage, "shadow", ""))
+        return records
+
     def stored(self, pr):
         out = []
         for r in self.state["results"]:
@@ -258,9 +386,18 @@ class Executor:
         """Drop keys and results of PRs that are no longer open. A merge key left `starting` stays
         until `follow` settled it (K5); the deploy entries have their own lifetime."""
         keep = set(open_prs)
-        self.state["keys"] = {k: v for k, v in self.state["keys"].items()
-                              if v.get("pr") in keep or (v.get("action") == MERGE_ACTION
-                                                         and v.get("outcome") == "starting")}
+        kept = {}
+        for k, v in self.state["keys"].items():
+            if v.get("pr") in keep or (v.get("action") == MERGE_ACTION
+                                       and v.get("outcome") == "starting"):
+                kept[k] = v
+            elif is_round_key(k):
+                # HOM-865: a reopened PR keeps its rounds, but a return of a closed PR is kept as
+                # `:burned`, which a reverted engine ignores (review B4 of bf93d1c)
+                if k.endswith((":return", engine.GRANTED_RETURN)):
+                    k = k.rsplit(":", 1)[0] + engine.BURNED
+                kept.setdefault(k, v)
+        self.state["keys"] = kept
         self.state["results"] = [r for r in self.state["results"] if r.get("pr") in keep]
         self.state["api"] = {k: v for k, v in self.state.get("api", {}).items()
                              if int(k.split(":")[0]) in keep}
@@ -301,6 +438,7 @@ class Executor:
                         "no trace of the started stage after %d min" % (WATCHDOG // 60))
             results.append(self.stored(facts.pr)[-1])
             changed = True
+        changed |= self._sync_watchdog(facts, now)
         if changed:
             self._save()
         return replace(facts, results=tuple(results), running=frozenset(running),
@@ -310,49 +448,88 @@ class Executor:
     def execute(self, facts, decision, meta=None):
         """Carry out the decision of one live PR head. Returns the log records of what ran."""
         action = decision.action
-        if decision.klasa in self.merging and decision.stages == (Stage.MERGE,) \
+        if decision.klasa in tryb.MERGING and decision.stages == (Stage.MERGE,) \
                 and action in (Action.WAIT, Action.RETRY):
             return self._merge(facts, decision)
-        if action in (Action.MERGE, Action.DEPLOY):
+        if action == Action.MERGE:
             return self._hand_over(facts, decision)
+        if action == Action.SYNC:
+            return self._sync(facts, decision)
         if action not in STARTS + REPORTED:
             return []
         records, ctx = [], dict(meta or {})
         keys = list(decision.keys) or [None]
         stages = list(decision.stages) or [None]
-        for i, stage in enumerate(stages):
-            key = keys[i] if i < len(keys) else keys[-1]
-            if key is None or key in self.state["keys"]:
-                continue
-            if action in REPORTED:
+        if action in REPORTED:  # every key (HOM-865: used-up rounds carry the head's return key)
+            for i, key in enumerate(keys):
+                stage = stages[min(i, len(stages) - 1)]
+                if key is None or key in self.state["keys"]:
+                    continue
                 self._mark(key, facts, stage, action, "reported",
                            "the reporter writes the merge-guard status and the checklist")
                 records.append(self._record(decision, key, stage, "reported", ""))
+            return [r for r in records if r]
+        for i, stage in enumerate(stages):
+            key = keys[i] if i < len(keys) else keys[-1]
+            if key is None or key in self.state["keys"]:
                 continue
             records.append(self._start(facts, decision, key, stage, ctx))
         return [r for r in records if r]
 
     def _hand_over(self, facts, decision):
-        """MERGE of a class A or B head (K4): merge-guard does not merge (K5). The key is marked
-        once, so the next decision is WAIT on `scalenie` (status `success`) and the log says it
-        once; the existing automerge merges. DEPLOY and anything of class C: refused, once."""
+        """MERGE of a class A or B head: the key is marked once (outcome `automerge`), so the next
+        decision is WAIT on `scalenie` and the reporter writes `success`; `merge_now` (this tick,
+        once `success` is written) or the next WAIT merges. Class C never gets here (the engine
+        asks the owner); a MERGE of it would mark nothing."""
         stage = decision.stages[0] if decision.stages else None
         key = decision.keys[0] if decision.keys else None
-        if key is None or key in self.state["keys"]:
+        if key is None or key in self.state["keys"] or decision.klasa not in tryb.MERGING:
             return []
-        if decision.action == Action.MERGE and decision.klasa in ("A", "B"):
-            outcome, detail = "automerge", (
-                "K5: every gate passed, status success; merge-guard merges on the next tick"
-                if decision.klasa in self.merging else
-                "K4: every gate passed, status success; the existing automerge merges")
-        else:
-            outcome, detail = "refused", "K4 never merges class C or deploys"
+        outcome, detail = "automerge", "every gate passed, status success; merge-guard merges"
         self._mark(key, facts, stage, decision.action, outcome, detail)
         return [self._record(decision, key, stage, outcome, detail)]
 
-    # ---------- K5: the merge ----------
+    # ---------- HOM-864: a head behind origin/main ----------
+    def _sync(self, facts, decision):
+        """One update-branch per head (the key is on disk before the call, WF-07). A failure is
+        marked `<key>:failed`, so the engine asks the owner; no round burns either way."""
+        key = decision.keys[0] if decision.keys else None
+        if key is None or key in self.state["keys"]:
+            return []
+        stage = decision.stages[0] if decision.stages else None
+        self._mark(key, facts, stage, Action.SYNC, "starting", "")
+        try:
+            r = self.run(sync_argv(self.gh or "gh", facts.pr, facts.sha), timeout=SYNC_TIMEOUT)
+            code, why = r.returncode, (r.stderr or r.stdout or "").strip()
+        except ExecViolation:
+            raise
+        except Exception as e:  # noqa: BLE001 - an unknown effect: the owner looks, no blind retry
+            code, why = None, str(e)
+        if code == 0:
+            outcome, detail = "synced", "update-branch: origin/main merged, the new head comes"
+        else:
+            outcome, detail = "failed", "update-branch failed: %s" % why[-200:]
+            self._mark(key + engine.SYNC_FAILED, facts, stage, Action.SYNC, "failed", detail)
+        self.state["keys"][key].update(outcome=outcome, detail=detail)
+        self._save()
+        return [self._record(decision, key, stage, outcome, detail)]
+
+    def _sync_watchdog(self, facts, now):
+        """A sync of this head with no new head after WATCHDOG (also one left `starting` by a
+        crash) is marked failed: the owner is asked instead of waiting forever."""
+        key = "mg:%d:%s%s" % (facts.pr, facts.sha, engine.SYNC)
+        rec = self.state["keys"].get(key)
+        if rec is None or key + engine.SYNC_FAILED in self.state["keys"]                 or rec.get("outcome") not in ("synced", "starting") or now - rec["ts"] < WATCHDOG:
+            return False
+        self.state["keys"][key + engine.SYNC_FAILED] = {
+            "pr": facts.pr, "sha": facts.sha, "stage": rec.get("stage"),
+            "action": Action.SYNC.value, "ts": now, "outcome": "failed",
+            "detail": "no new head %d min after update-branch" % (WATCHDOG // 60)}
+        return True
+
+    # ---------- the merge ----------
     def _handed_over(self, facts):
-        """The K4/K5 MERGE key of this head is marked: `success` was reported before."""
+        """The MERGE key of this head is marked: `success` was reported before."""
         return any(r.get("pr") == facts.pr and r.get("sha") == facts.sha
                    and r.get("stage") == Stage.MERGE.value and r.get("outcome") == "automerge"
                    for r in self.state["keys"].values())
@@ -398,7 +575,7 @@ class Executor:
         Otherwise the failure is counted once (review B 3c82ce8e), whether the PR reads or not. Not
         merged: the keys are released (and RETRY's), nothing stored, the merge runs next tick. PR
         unread: the key stays `starting` with `api` and `follow` releases it once it reads the PR;
-        over MAX_API_RETRIES it stays `starting` without `api`, so `follow` settles it the usual
+        over the limit it stays `starting` without `api`, so `follow` settles it the usual
         way (merged, or a stored `nieznane` of `scalenie`)."""
         rec = self.state["keys"][key]
         try:
@@ -411,14 +588,14 @@ class Executor:
             return self._settle(key, 0, "merged", row=row)
         if row is None:
             n, over = self._api_count(facts, Stage.MERGE, detail)
-            if over:  # the count stays (a new budget): a later merge still logs it
+            if over:  # the count stays: a later merge still logs it
                 rec.pop("api", None)
                 rec.update(outcome="starting", detail="unread after %d API errors: %s" % (n, text))
             else:
                 rec.update(outcome="starting", api=True, detail="unread after an API error: " + text)
             self._save()
-            return [self._merge_record(rec, key, "api_transient", "%s (próba %d z %d, PR nieczytelny)"
-                                       % (detail, n, MAX_API_RETRIES))]
+            return [self._merge_record(rec, key, "api_transient", "%s (próba %d, PR nieczytelny)"
+                                       % (detail, n))]
         outcome, detail = self._api_error(facts, Stage.MERGE, detail)
         if outcome == "result":  # too many: the normal `nieznane` of `scalenie`
             rec.update(outcome="nieudane", detail=detail[:300])
@@ -464,12 +641,42 @@ class Executor:
                 rec["detail"] += "; wznowione po %d błędach API GitHuba" % old.get("n", 0)
             records = [self._merge_record(rec, key, "merged", rec["detail"])]
             records += self._open_deploy(rec, row)
+            self._save()  # the merge is on disk before main-ro moves (a restart may follow)
+            self._advance()
         else:
             rec.update(outcome="nieudane", detail=detail[:300])
             self._store(rec["pr"], rec["sha"], Stage.MERGE, State.UNKNOWN, detail)
             records = [self._merge_record(rec, key, "nieudane", detail)]
         self._save()
         return records
+
+    def _advance(self, retry=False):
+        """HOM-861 (D4): main-ro to origin/main after a merge; a failure never stops the tick.
+        A busy lock (the timer may have fetched before the merge) or a failed git step leaves the
+        move pending: `follow` tries again on each of the next ADVANCE_TRIES ticks (review B
+        0b2b9d8f), until `moved` or `not_ff`. The count lives in memory only: after a restart the
+        ct103-zadanie timer moves main-ro."""
+        if self.advance is None:
+            return
+        self._advance_left = self._advance_left - 1 if retry else ADVANCE_TRIES
+        try:
+            got = self.advance()
+        except ExecViolation:
+            raise
+        except Exception as e:  # noqa: BLE001 - the timer moves main-ro anyway
+            self.out("merge-guard: main-ro: %s" % str(e)[:200])
+            got = "failed"
+        if got in ("moved", "not_ff") or self._advance_left <= 0:
+            self._advance_left = 0
+
+    def merge_now(self, facts, decision):
+        """HOM-861 A2: the merge in the tick of the MERGE decision, called by the tick once the
+        reporter wrote `success` on the head. Only a head handed over this tick or before (the key
+        `automerge` of `scalenie`); the same once-only key as the next tick's merge."""
+        if decision.action != Action.MERGE or decision.klasa not in tryb.MERGING \
+                or decision.stages != (Stage.MERGE,):
+            return []
+        return self._merge(facts, decision)
 
     def _merge_record(self, rec, key, outcome, detail):
         return {"pr": rec["pr"], "sha": rec["sha"], "stage": Stage.MERGE.value,
@@ -505,7 +712,7 @@ class Executor:
             self.out("merge-guard: deploy dirs PR #%d: %s" % (entry["pr"], str(e)[:200]))
             return None
 
-    # ---------- K5: after the merge ----------
+    # ---------- after the merge ----------
     def _open_deploy(self, rec, row):
         merge_sha = row.get("merge_commit_sha") or ""
         entry = wdrozenie.new_entry(rec["pr"], rec.get("klasa"), rec["sha"], merge_sha,
@@ -543,6 +750,8 @@ class Executor:
         `starting`, read renowacja's results of the open deploys, update the checklist. Returns
         the log records."""
         now = self.clock() if now is None else now
+        if self._advance_left > 0:  # HOM-861: a main-ro move left pending by a busy lock
+            self._advance(retry=True)
         records = []
         if not self.state["wdrozenia"] and not any(
                 r.get("action") == MERGE_ACTION and r.get("outcome") == "starting"
@@ -649,26 +858,31 @@ class Executor:
         return "%d:%s:%s" % (facts.pr, facts.sha, stage.value if stage else "-")
 
     def _api_count(self, facts, stage, detail):
-        """One more passing API error of (PR, head, stage): (count, over MAX_API_RETRIES). Over
-        the limit a new budget starts (`base`) but the count is kept, so the action that works
-        after the `nieznane` still logs all the errors (review B 89da5245)."""
+        """One more passing API error of (PR, head, stage): (count, past the window). One window
+        per (PR, head, stage), never renewed (HOM-888): past it every error is over, so the engine's
+        one retry rule takes it (a RETRY, then the owner). The count is kept until a real start, so
+        the action that works after the `nieznane` still logs all the errors (review B 89da5245).
+        A `base` left by older code is ignored."""
         api = self.state.setdefault("api", {})
         key = self._api_key(facts, stage)
         old = api.get(key) or {}
-        n, base = int(old.get("n", 0)) + 1, int(old.get("base", 0))
-        over = n - base > MAX_API_RETRIES
-        api[key] = {"n": n, "base": n if over else base, "ts": self.clock(),
-                    "detail": detail[:200]}
+        now = self.clock()
+        n = int(old.get("n", 0)) + 1
+        since = old.get("since", old.get("ts", now)) if old else now
+        # HOM-861: both the count and the time, so a 60 s tick still gives GitHub about an hour
+        over = n > MAX_API_RETRIES and now - since >= API_RETRY_WINDOW
+        api[key] = {"n": n, "ts": now, "since": since, "detail": detail[:200]}
         return n, over
 
     def _api_error(self, facts, stage, detail):
-        """Count the error of (PR, head, stage). Up to MAX_API_RETRIES: `api_transient` (nothing
+        """Count the error of (PR, head, stage). Within the limit (MAX_API_RETRIES and API_RETRY_WINDOW): `api_transient` (nothing
         stored, the key is released, the same action runs next tick); then a stored `nieznane`."""
         n, over = self._api_count(facts, stage, detail)
         if not over:
-            return "api_transient", "%s (próba %d z %d, ponowienie w następnym cyklu)" % (
-                detail, n, MAX_API_RETRIES)
-        detail = "API GitHuba niedostępne przez %d cykli: %s" % (MAX_API_RETRIES + 1, detail)
+            return "api_transient", "%s (próba %d, ponowienie w następnym cyklu)" % (
+                detail, n)
+        detail = "API GitHuba niedostępne (%d prób przez co najmniej %d min): %s" % (
+            n, API_RETRY_WINDOW // 60, detail)
         self._store(facts.pr, facts.sha, stage, State.UNKNOWN, detail)
         return "result", detail
 
@@ -735,7 +949,7 @@ class Executor:
             from . import _eval  # the import of ewaluacja_pr only where an eval starts
             self.eval_start = _eval.zapewnij(self.gh)
         stan, opis = self.eval_start(facts.pr, facts.sha)
-        state, busy = eval_fact(stan)
+        state, busy = eval_fact(stan, opis)
         if busy:
             return "started", "ewaluacja: %s" % opis
         if state is None:
@@ -759,5 +973,5 @@ def read_deploys(log):
         return []
 
 
-__all__ = ["Executor", "ExecViolation", "check_exec", "review_outcome", "merge_detail", "eval_fact",
+__all__ = ["Executor", "ExecViolation", "check_exec", "sync_argv", "review_outcome", "merge_detail", "eval_fact",
            "state_path", "read_deploys", "WATCHDOG", "STATE_FILE", "AUTOMERGE"]

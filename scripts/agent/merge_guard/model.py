@@ -5,11 +5,13 @@ from typing import Optional
 
 
 class State(str, Enum):
-    """The four results of a stage. "Not started" and "running" are not results."""
+    """The results of a stage (the four states, plus `za_main` of HOM-864). "Not started" and
+    "running" are not results."""
     PASS = "PASS"        # the stage passed for this SHA
     FAIL = "FAIL"        # a real error or a rejected review: burns one fix round
     UNKNOWN = "nieznane"  # technical error, timeout, unreadable log: one retry, then the owner
     LIMIT = "LIMIT"      # a usage limit is used up: pause the stages that spend it
+    BEHIND = "za_main"   # HOM-864: only the head's lack of origin/main failed (model-prompt): no round
 
 
 class Stage(str, Enum):
@@ -20,7 +22,7 @@ class Stage(str, Enum):
     REVIEW_CODEX = "recenzja_codex"
     EVAL = "ewaluacja"
     MERGE = "scalenie"    # automerge: only the merge on GitHub
-    DEPLOY = "wdrozenie"  # worker homelab-renowacja: deploy, smoke, rollback (class B)
+    DEPLOY = "wdrozenie"  # the follow-up of homelab-renowacja after the merge (class B, executor)
 
 
 REVIEWS = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)  # the second one: class B only
@@ -33,9 +35,11 @@ class Status(str, Enum):
     RUNNING = "w_toku"
     PASSED = "PASS"
     FAILED = "FAIL"
+    ADVISORY = "doradczo"  # HOM-883 (owner D2): a Codex FAIL that does not block (no repro, round 2+)
     UNKNOWN_ONCE = "nieznane_1"
     UNKNOWN_AGAIN = "nieznane_2"
     LIMITED = "LIMIT"
+    BEHIND = "za_main"  # HOM-864: stage 2 or the eval refused only because main moved on
 
 
 class Action(str, Enum):
@@ -48,11 +52,12 @@ class Action(str, Enum):
     ASK_OWNER_MERGE = "ASK_OWNER_MERGE"  # class C: the owner merges, ask once
     WAIT_OWNER = "WAIT_OWNER"            # asked: wait for the owner
     MERGE = "MERGE"                      # automerge (class A and B)
-    DEPLOY = "DEPLOY"                    # trigger homelab-renowacja (class B, after the merge)
+    DEPLOY = "DEPLOY"                    # log records of the deploy follow-up (executor, wdrozenie.py)
     HOLD_LIMIT = "HOLD_LIMIT"            # the stages wait for a usage limit, nothing else to do
     DONE = "DONE"
     SKIP = "SKIP"                        # not for merge-guard (Renovate)
     HOLD_GATE = "HOLD_GATE"              # an entry gate holds the PR on `wejscie` (K2)
+    SYNC = "SYNC"                        # HOM-864: merge origin/main into the branch, once per head
 
 
 @dataclass(frozen=True)
@@ -65,6 +70,7 @@ class Result:
     reset_at: Optional[float] = None     # LIMIT only: when the limit resets, if known
     klasa: Optional[str] = None          # INTAKE only: A, B or C
     needs_eval: Optional[bool] = None    # INTAKE only: the PR changes model-prompt paths
+    docs_only: Optional[bool] = None     # INTAKE only: automerge.docs_only, no model review (D5)
     detail: str = ""
 
 
@@ -87,7 +93,6 @@ class Facts:
     results: tuple = ()                  # Result, any SHA
     running: frozenset = frozenset()     # {(sha, Stage)}
     done: frozenset = frozenset()        # idempotency keys of actions already carried out
-    merged: bool = False
     closed: bool = False
     draft: bool = False
     renovate: bool = False
@@ -97,6 +102,8 @@ class Facts:
     checklist_id: int = 0                # the existing merge-guard checklist comment, 0 = none
     checklist_body: str = ""             # its body: an equal new body is not written again
     extra_rounds: int = 0                # rounds the owner allowed beyond the limit
+    shared_with: tuple = ()              # other open PRs with the same head SHA (HOM-865)
+    repro_shas: frozenset = frozenset()  # heads whose second-review FAIL has a `REPRO:` line (HOM-883)
 
 
 @dataclass(frozen=True)

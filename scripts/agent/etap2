@@ -62,6 +62,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -84,6 +85,7 @@ DIR = os.environ.get("ETAP2_DIR", os.path.expanduser("~/.local/state/homelab/eta
 WT_DIR = os.environ.get("ETAP2_WT_DIR", os.path.expanduser("~/.cache/homelab/etap2-wt"))
 WAIT = int(os.environ.get("ETAP2_WAIT", "1800"))  # s a caller waits for the worker
 CHECKS_TIMEOUT = int(os.environ.get("ETAP2_CHECKS_TIMEOUT", "3000"))
+STOP_GRACE = 10  # s between SIGTERM to run_checks and SIGKILL to its group (HOM-887)
 POLL = float(os.environ.get("ETAP2_POLL", "5"))
 # The private files of a run: <sha>.<pid of the calling process>-<uuid>.json|json.tmp|err
 PRIVATE = re.compile(r"([0-9a-f]{40})\.(\d+)-[0-9a-f]{32}\.(json|json\.tmp|err)$")
@@ -266,20 +268,44 @@ def worktree_dir():
     return tempfile.mkdtemp(prefix="etap2-", dir=WT_DIR)
 
 
+def _kill_group(pid, sig):
+    try:
+        os.killpg(pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def run_group(argv, cwd, timeout, grace=STOP_GRACE):
+    """(output, exit code or "timeout") of a command in its own process group (HOM-887). Past
+    `timeout` it gets SIGTERM (run_checks then names the checks still running and kills them),
+    and after `grace` the whole group gets SIGKILL: no oracle script outlives the stage."""
+    p = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, errors="replace", start_new_session=True)
+    try:
+        out, _ = p.communicate(timeout=timeout)
+        return out, p.returncode
+    except subprocess.TimeoutExpired:
+        try:
+            p.send_signal(signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            out, _ = p.communicate(timeout=grace)
+        except subprocess.TimeoutExpired:
+            _kill_group(p.pid, signal.SIGKILL)
+            out, _ = p.communicate()
+        _kill_group(p.pid, signal.SIGKILL)  # what the group left behind after run_checks ended
+        return out, "timeout"
+
+
 def run_checks(sha):
     wt = worktree_dir()
     try:
         r = git("worktree", "add", "-q", "--detach", wt, sha, timeout=120)
         if r.returncode:
             raise RuntimeError("git worktree add %s: %s" % (sha[:7], r.stderr.strip()[-200:]))
-        try:
-            p = subprocess.run([sys.executable, "-u", "scripts/checks/run_checks.py", "--base",
-                                "origin/main", "--no-events"], cwd=wt, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, text=True, timeout=CHECKS_TIMEOUT)
-            out, rc = p.stdout, p.returncode
-        except subprocess.TimeoutExpired as e:
-            out, rc = (e.stdout or b"").decode("utf-8", "replace") if isinstance(e.stdout, bytes) \
-                else (e.stdout or ""), "timeout"
+        out, rc = run_group([sys.executable, "-u", "scripts/checks/run_checks.py", "--base",
+                             "origin/main", "--no-events"], wt, CHECKS_TIMEOUT)
     finally:
         git("worktree", "remove", "--force", wt, timeout=120)
         shutil.rmtree(wt, ignore_errors=True)

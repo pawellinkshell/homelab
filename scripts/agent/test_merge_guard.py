@@ -20,6 +20,7 @@ CLAUDE, CODEX, EVAL, MERGE, DEPLOY = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX, S
                                       Stage.MERGE, Stage.DEPLOY)
 CHECKS = (CI, RC)
 PRE_MERGE = (CI, RC, CLAUDE, CODEX, EVAL)
+BEHIND_STAGES = (RC, EVAL)  # HOM-864: the stages that can read a head behind origin/main
 ONE = (CLAUDE,)  # the reviewers of class A and C
 FREE = UsageSignal(False, NOW)
 USED_UP = UsageSignal(True, NOW, NOW + 600)
@@ -46,23 +47,19 @@ def go(f, signal=None, now=NOW):
 
 
 def drive(klasa, needs_eval=False, limit=20):
-    """A fake executor: carries out each decision with a PASS; the owner merges class C.
-    Returns [(action, stages)]."""
-    results, done, merged, seen = [], set(), False, []
+    """A fake executor: carries out each decision with a PASS, up to the merge (A/B) or the
+    owner's merge (C): a merged PR leaves the open list (HOM-888: no engine stage after it, the
+    class B deploy is the executor's follow-up). Returns [(action, stages)]."""
+    results, done, seen = [], set(), []
     for step in range(limit):
-        d = go(Facts(1, HEAD, tuple(results), frozenset(), frozenset(done), merged=merged,
-                     closed=merged))
+        d = go(Facts(1, HEAD, tuple(results), frozenset(), frozenset(done)))
         seen.append((d.action, d.stages))
         done.update(d.keys)
-        if d.action == Action.DONE:
+        if d.action in (Action.MERGE, Action.WAIT_OWNER):
             return seen
-        if d.action in (Action.START, Action.RETRY, Action.DEPLOY):
+        if d.action in (Action.START, Action.RETRY):
             results += [intake(klasa, needs_eval) if s == I else result(s, at=NOW - 50 + step)
                         for s in d.stages]
-        elif d.action == Action.MERGE:
-            merged = True
-        elif d.action == Action.WAIT_OWNER:
-            merged = True  # the owner clicked merge
     raise AssertionError("no end: %s" % seen)
 
 
@@ -71,19 +68,16 @@ class ClassPaths(unittest.TestCase):
 
     COMMON = [(Action.START, (I,)), (Action.START, CHECKS)]
 
-    def test_class_a_merges_and_is_done(self):
-        self.assertEqual(drive("A"), self.COMMON + [
-            (Action.START, ONE), (Action.MERGE, (MERGE,)), (Action.DONE, ())])
+    def test_class_a_merges(self):
+        self.assertEqual(drive("A"), self.COMMON + [(Action.START, ONE), (Action.MERGE, (MERGE,))])
 
-    def test_class_b_merges_then_triggers_the_deploy_worker(self):
+    def test_class_b_merges_after_both_reviews(self):
         self.assertEqual(drive("B"), self.COMMON + [
-            (Action.START, REVIEWS), (Action.MERGE, (MERGE,)), (Action.DEPLOY, (DEPLOY,)),
-            (Action.DONE, ())])
+            (Action.START, REVIEWS), (Action.MERGE, (MERGE,))])
 
-    def test_class_c_asks_the_owner_once_and_never_merges_or_deploys(self):
+    def test_class_c_asks_the_owner_once_and_never_merges(self):
         self.assertEqual(drive("C"), self.COMMON + [
-            (Action.START, ONE), (Action.ASK_OWNER_MERGE, (MERGE,)),
-            (Action.WAIT_OWNER, (MERGE,)), (Action.DONE, ())])
+            (Action.START, ONE), (Action.ASK_OWNER_MERGE, (MERGE,)), (Action.WAIT_OWNER, (MERGE,))])
 
     def test_class_c_ignores_a_merge_result(self):
         for state in State:
@@ -101,22 +95,14 @@ class ClassPaths(unittest.TestCase):
         again = go(Facts(1, HEAD, base.results, done=frozenset(first.keys)))
         self.assertEqual((first.action, again.action), (Action.MERGE, Action.WAIT))
 
-    def test_deploy_triggered_once(self):
-        base = dict(merged=True, closed=True)
-        first = go(facts(intake("B"), **base))
-        again = go(facts(intake("B"), done=frozenset(first.keys), **base))
-        self.assertEqual((first.action, again.action), (Action.DEPLOY, Action.WAIT))
-
-    def test_failed_deploy_goes_to_the_owner_not_back_to_the_pr(self):
-        f = facts(intake("B"), result(DEPLOY, State.FAIL), merged=True, closed=True)
-        d = go(f)
-        self.assertEqual((d.action, d.burns_round, d.rounds), (Action.ESCALATE, False, 0))
-        again = go(Facts(1, HEAD, f.results, done=frozenset(d.keys), merged=True, closed=True))
-        self.assertEqual(again.action, Action.WAIT_OWNER)
-
-    def test_unknown_deploy_is_retried_once(self):
-        f = facts(intake("B"), result(DEPLOY, State.UNKNOWN), merged=True, closed=True)
-        self.assertEqual(go(f).action, Action.RETRY)
+    def test_the_engine_has_no_deploy_stage(self):
+        """HOM-888: the class B deploy is the executor's follow-up (wdrozenie.py) after a merge,
+        and a merged PR is not listed, so no decision ever names `wdrozenie` or DEPLOY."""
+        self.assertNotIn("merged", Facts.__dataclass_fields__)
+        for klasa in ("A", "B", "C"):
+            for step in engine.steps(facts(intake(klasa), *passed(*CHECKS, *REVIEWS))):
+                self.assertNotIn(DEPLOY, step, klasa)
+        self.assertNotIn(Action.DEPLOY, engine.PRIORITY + tuple(engine.AFTER_DONE))
 
     def test_intake_without_a_class_is_unknown(self):
         for bad in (result(I), result(I, klasa="D", needs_eval=False), result(I, klasa="A")):
@@ -234,9 +220,131 @@ class CodexOnlyForClassB(unittest.TestCase):
                     self.assertEqual((d.action, d.stages, d.rounds, d.burns_round),
                                      (plain.action, plain.stages, 0, False), (klasa, state, kw))
 
-    def test_codex_fail_of_an_older_head_counts_only_for_b(self):
+    def test_codex_fail_of_an_older_head_counts_only_by_its_return(self):
+        # HOM-883 A5 (owner D2): an older head's second-review FAIL burned a round only when
+        # merge-guard returned that head; the review comment alone (history) burns nothing
         old = result(CODEX, State.FAIL, sha=OLD)
-        self.assertEqual([go(facts(old, intake(k))).rounds for k in "ABC"], [0, 1, 0])
+        for repro in (frozenset(), frozenset({OLD})):
+            self.assertEqual([go(facts(old, intake(k), repro_shas=repro)).rounds for k in "ABC"],
+                             [0, 0, 0], repro)
+        returned = frozenset({"mg:1:%s:return" % OLD})
+        self.assertEqual([go(facts(old, intake(k), done=returned)).rounds for k in "ABC"],
+                         [1, 1, 1])
+
+
+class CodexAdvisory(unittest.TestCase):
+    """HOM-883 (owner D2): in class B only Claude blocks; a Codex FAIL blocks only in round 1 and
+    only when its review comment carries a `REPRO:` line (`Facts.repro_shas`)."""
+
+    RETURNED = frozenset({"mg:1:%s:return" % OLD})  # an older head burned a round
+
+    def head(self, *more, **kw):
+        return facts(intake("B"), *passed(*CHECKS, CLAUDE), result(CODEX, State.FAIL), *more, **kw)
+
+    def test_round_one_with_a_repro_returns_the_pr(self):
+        d = go(self.head(repro_shas=frozenset({HEAD})))
+        self.assertEqual((d.action, d.stages, d.rounds, d.burns_round),
+                         (Action.RETURN_FOR_FIX, (CODEX,), 1, True))
+        self.assertEqual(engine.stage_status(self.head(repro_shas=frozenset({HEAD})), CODEX),
+                         Status.FAILED)
+
+    def test_without_a_repro_the_fail_is_advisory(self):
+        for repro in (frozenset(), frozenset({OLD})):  # none, or one of another head
+            f = self.head(repro_shas=repro)
+            d = go(f)
+            self.assertEqual((d.action, d.stages, d.rounds, d.burns_round),
+                             (Action.MERGE, (MERGE,), 0, False), repro)
+            self.assertEqual(engine.stage_status(f, CODEX), Status.ADVISORY)
+            self.assertEqual(engine.failed_shas(f), set())
+
+    def test_a_returned_head_stays_returned(self):
+        # what decided the return can change later (an older head's FAIL read late, the REPRO
+        # comment edited or out of the page): the returned head never turns mergeable unpushed
+        first = go(self.head(repro_shas=frozenset({HEAD})))
+        self.assertEqual(first.action, Action.RETURN_FOR_FIX)
+        done = frozenset(first.keys)
+        for change in (dict(repro_shas=frozenset()),
+                       dict(repro_shas=frozenset({HEAD}), extra=(result(CLAUDE, State.FAIL, sha=OLD),))):
+            extra = change.pop("extra", ())
+            f = self.head(*extra, done=done, **change)
+            d = go(f)
+            self.assertEqual(engine.stage_status(f, CODEX), Status.FAILED, change)
+            self.assertIn(d.action, (Action.WAIT_PUSH, Action.ESCALATE, Action.WAIT_OWNER), change)
+            self.assertNotIn(d.action, (Action.MERGE,), change)
+
+    def test_after_round_one_even_a_repro_is_advisory(self):
+        f = self.head(repro_shas=frozenset({HEAD}), done=self.RETURNED)
+        d = go(f)
+        self.assertEqual((d.action, d.rounds, d.burns_round), (Action.MERGE, 1, False))
+        self.assertEqual(engine.stage_status(f, CODEX), Status.ADVISORY)
+
+    def test_from_round_two_only_claude_reviews(self):
+        for burned in (dict(done=self.RETURNED), dict()):
+            older = () if burned else (result(CLAUDE, State.FAIL, sha=OLD),)
+            d = go(facts(intake("B"), *passed(*CHECKS), *older, **burned))
+            self.assertEqual((d.action, d.stages), (Action.START, ONE), burned)
+            d = go(facts(intake("B"), *passed(*CHECKS, CLAUDE), *older, **burned))
+            self.assertEqual((d.action, d.stages), (Action.MERGE, (MERGE,)), burned)
+        d = go(facts(intake("B"), *passed(*CHECKS)))  # round 1: both
+        self.assertEqual((d.action, d.stages), (Action.START, REVIEWS))
+
+    def test_k1_k3_of_stage_two_still_block(self):
+        f = facts(intake("B"), result(CI), result(RC, State.FAIL, detail="K1–K3: K1 x"))
+        d = go(f)
+        self.assertEqual((d.action, d.stages, d.burns_round), (Action.RETURN_FOR_FIX, (RC,), True))
+
+    def test_claude_still_blocks(self):
+        d = go(facts(intake("B"), *passed(*CHECKS, CODEX), result(CLAUDE, State.FAIL)))
+        self.assertEqual((d.action, d.stages, d.rounds), (Action.RETURN_FOR_FIX, (CLAUDE,), 1))
+
+    def test_the_eval_starts_after_an_advisory_fail(self):
+        f = facts(intake("B", True), *passed(*CHECKS, CLAUDE), result(CODEX, State.FAIL))
+        d = go(f)
+        self.assertEqual((d.action, d.stages), (Action.START, (EVAL,)))
+
+
+class DocsOnly(unittest.TestCase):
+    """HOM-882 (owner D5): a class A head of documentation only gets no model review."""
+
+    def test_docs_only_goes_from_the_checks_to_the_merge(self):
+        d = go(facts(result(I, klasa="A", needs_eval=False, docs_only=True), *passed(*CHECKS)))
+        self.assertEqual((d.action, d.stages), (Action.MERGE, (MERGE,)))
+        self.assertNotIn(CLAUDE, [s for s, _ in d.statuses])
+        self.assertEqual(engine.review_step(result(I, klasa="A", needs_eval=False,
+                                                   docs_only=True)), ())
+
+    def test_any_other_head_is_reviewed(self):
+        for docs_only in (False, None):  # None: an intake that could not tell (fail closed)
+            d = go(facts(result(I, klasa="A", needs_eval=False, docs_only=docs_only),
+                         *passed(*CHECKS)))
+            self.assertEqual((d.action, d.stages), (Action.START, ONE), docs_only)
+
+    def test_a_review_it_did_not_need_burns_no_round(self):
+        # a FAIL of a review the docs-only head never needed (started by hand) is no round of it;
+        # an older head's review FAIL still is
+        docs = result(I, klasa="A", needs_eval=False, docs_only=True)
+        d = go(facts(docs, *passed(*CHECKS), result(CLAUDE, State.FAIL)))
+        self.assertEqual((d.action, d.rounds, d.burns_round), (Action.MERGE, 0, False))
+        d = go(facts(docs, *passed(*CHECKS), result(CLAUDE, State.FAIL, sha=OLD)))
+        self.assertEqual((d.action, d.rounds), (Action.MERGE, 1))
+
+    def test_never_outside_class_a(self):
+        for klasa, reviewers in (("B", REVIEWS), ("C", ONE)):
+            d = go(facts(result(I, klasa=klasa, needs_eval=False, docs_only=True), *passed(*CHECKS)))
+            self.assertEqual((d.action, d.stages), (Action.START, reviewers), klasa)
+
+    def test_the_path_end_to_end(self):
+        seen, results, done = [], [], set()
+        head = result(I, klasa="A", needs_eval=False, docs_only=True)
+        for step in range(10):
+            d = go(Facts(1, HEAD, tuple(results), frozenset(), frozenset(done)))
+            seen.append(d.action)
+            done.update(d.keys)
+            if d.action == Action.MERGE:
+                break
+            if d.action == Action.START:
+                results += [head if s == I else result(s, at=NOW - 50 + step) for s in d.stages]
+        self.assertEqual(seen, [Action.START, Action.START, Action.MERGE])
 
 
 def build(status, stage):
@@ -247,10 +355,12 @@ def build(status, stage):
         Status.RUNNING: ([], [stage]),
         Status.PASSED: ([result(stage)], []),
         Status.FAILED: ([result(stage, State.FAIL)], []),
+        Status.ADVISORY: ([result(stage, State.FAIL)], []),  # Codex without a repro (HOM-883)
         Status.UNKNOWN_ONCE: ([result(stage, State.UNKNOWN)], []),
         Status.UNKNOWN_AGAIN: ([result(stage, State.UNKNOWN, at=NOW - 200),
                                 result(stage, State.UNKNOWN)], []),
         Status.LIMITED: ([result(stage, State.LIMIT, **old)], []),
+        Status.BEHIND: ([result(stage, State.BEHIND)], []),  # HOM-864: stage 2 or the eval
     }[status]
 
 
@@ -267,16 +377,22 @@ class EveryCombination(unittest.TestCase):
             needed = engine.reviews_of(klasa)
             for combo in itertools.product(Status, repeat=len(PRE_MERGE)):
                 got = dict(zip(PRE_MERGE, combo))
+                if any(v == Status.ADVISORY for s, v in got.items() if s != CODEX):
+                    continue  # HOM-883: only the second review can be advisory
+                if any(v == Status.BEHIND for s, v in got.items() if s not in BEHIND_STAGES):
+                    continue  # HOM-864: only stage 2 and the eval read `za_main`
                 results, running = [intake(klasa, True)], []
                 for stage, status in got.items():
                     more, run = build(status, stage)
                     results += more
                     running += run
-                f = facts(*results, running=running)
+                # a Codex FAIL blocks (FAILED) only with a repro of the head in round 1
+                repro = frozenset({HEAD}) if got[CODEX] == Status.FAILED else frozenset()
+                f = facts(*results, running=running, repro_shas=repro)
                 d, held = go(f), go(f, USED_UP)
                 count += 1
                 checks_ok = got[CI] == got[RC] == Status.PASSED
-                reviews_ok = all(got[s] == Status.PASSED for s in needed)
+                reviews_ok = all(got[s] in (Status.PASSED, Status.ADVISORY) for s in needed)
                 why = "%s %s -> %s %s / held %s %s" % (
                     klasa, [c.value for c in combo], d.action, d.stages, held.action, held.stages)
                 for x in (d, held):
@@ -293,6 +409,9 @@ class EveryCombination(unittest.TestCase):
                         self.assertNotIn(CODEX, x.stages, why)
                     self.assertNotIn(x.action, (Action.DEPLOY, Action.DONE), why)
                     self.assertEqual(x.burns_round, x.action == Action.RETURN_FOR_FIX, why)
+                    if x.action == Action.SYNC:  # HOM-864: only a head behind main is updated
+                        self.assertTrue(all(got[s] == Status.BEHIND for s in x.stages), why)
+                        self.assertEqual(x.keys, ("mg:1:%s:sync" % HEAD,), why)
                     if x.action == Action.RETRY:
                         self.assertTrue(all(got[s] == Status.UNKNOWN_ONCE for s in x.stages), why)
                 self.assertNotEqual(d.action, Action.HOLD_LIMIT, why)
@@ -312,13 +431,21 @@ class EveryCombination(unittest.TestCase):
                     key = (klasa,) + tuple(v for s, v in got.items() if s != CODEX)
                     seen = [(x.action, x.stages, x.keys, x.rounds) for x in (d, held)]
                     self.assertEqual(without_codex.setdefault(key, seen), seen, why)
-        self.assertEqual(count, 3 * len(Status) ** len(PRE_MERGE))
-        self.assertEqual(len(without_codex), 2 * len(Status) ** (len(PRE_MERGE) - 1))
+        # ADVISORY: Codex only; BEHIND: stage 2 and the eval only
+        base = len(Status) - 2
+        per_stage = {s: base + (s == CODEX) + (s in BEHIND_STAGES) for s in PRE_MERGE}
+        others = 1
+        for s in PRE_MERGE:
+            others *= per_stage[s] if s != CODEX else 1
+        self.assertEqual(count, 3 * per_stage[CODEX] * others)
+        self.assertEqual(len(without_codex), 2 * others)
 
     def test_build_gives_the_status(self):
         for status in Status:
-            results, running = build(status, CI)
-            self.assertEqual(engine.stage_status(facts(*results, running=running), CI), status)
+            stage = {Status.ADVISORY: CODEX, Status.BEHIND: EVAL}.get(status, CI)
+            results, running = build(status, stage)
+            f = facts(intake("B"), *results, running=running)
+            self.assertEqual(engine.stage_status(f, stage), status)
 
     def test_table_covers_every_status(self):
         self.assertEqual(set(engine.TRANSITIONS), set(Status))
@@ -346,12 +473,90 @@ class NewSha(unittest.TestCase):
 
     def test_old_keys_do_not_block_the_new_head(self):
         old = go(facts(intake(sha=OLD), result(CI, State.FAIL, sha=OLD), sha=OLD))
-        new = go(facts(intake(), result(CI, State.FAIL), done=frozenset(old.keys)))
-        self.assertEqual(new.action, Action.RETURN_FOR_FIX)
+        new = go(facts(intake(), result(CI, State.FAIL), done=frozenset(old.keys), extra_rounds=1))
+        self.assertEqual((new.action, new.rounds), (Action.RETURN_FOR_FIX, 2))
 
     def test_burned_rounds_survive_the_new_sha(self):
         d = go(facts(result(CLAUDE, State.FAIL, sha=OLD), intake()))
         self.assertEqual((d.action, d.rounds), (Action.START, 1))
+
+
+class BehindMain(unittest.TestCase):
+    """HOM-864 A6: a model-prompt head that fails only because it lacks origin/main (another PR
+    merged first) burns no round: merge-guard updates the branch once (SYNC), a failed update goes
+    to the owner, still without a round."""
+
+    SYNC_KEY = "mg:1:%s:sync" % HEAD
+
+    def all_passed(self, *more, **kw):
+        return facts(intake("B", needs_eval=True), *passed(*CHECKS, *REVIEWS), *more, **kw)
+
+    def test_eval_behind_main_syncs_without_a_round(self):
+        d = go(self.all_passed(result(EVAL, State.BEHIND)))
+        self.assertEqual((d.action, d.stages, d.keys, d.burns_round, d.rounds, d.exhausted),
+                         (Action.SYNC, (EVAL,), (self.SYNC_KEY,), False, 0, False))
+        self.assertEqual(engine.stage_status(self.all_passed(result(EVAL, State.BEHIND)), EVAL),
+                         Status.BEHIND)
+
+    def test_stage2_behind_main_syncs_and_a_real_fail_still_returns(self):
+        d = go(facts(intake("B", needs_eval=True), result(CI), result(RC, State.BEHIND)))
+        self.assertEqual((d.action, d.stages, d.keys, d.burns_round),
+                         (Action.SYNC, (RC,), (self.SYNC_KEY,), False))
+        d = go(facts(intake("B", needs_eval=True), result(CI, State.FAIL), result(RC, State.BEHIND)))
+        self.assertEqual((d.action, d.burns_round), (Action.RETURN_FOR_FIX, True))
+
+    def test_once_per_head_then_wait_for_the_new_head(self):
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=frozenset({self.SYNC_KEY})))
+        self.assertEqual((d.action, d.burns_round), (Action.WAIT, False))
+
+    def test_a_failed_update_asks_the_owner_without_a_round(self):
+        done = frozenset({self.SYNC_KEY, self.SYNC_KEY + engine.SYNC_FAILED})
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=done))
+        self.assertEqual((d.action, d.burns_round, d.exhausted, d.rounds),
+                         (Action.ESCALATE, False, False, 0))
+        self.assertFalse([k for k in d.keys if k.endswith(engine.ROUND_SUFFIXES)], d.keys)
+        later = go(self.all_passed(result(EVAL, State.BEHIND), done=done | frozenset(d.keys)))
+        self.assertEqual(later.action, Action.WAIT_OWNER)
+
+    def test_the_863_race_keeps_the_round_budget(self):
+        """#863: one round burned earlier, the head passed every gate, then main moved. Before
+        HOM-864 the eval read `odmowa` = FAIL and used up the 2nd round (ESCALATE)."""
+        before = frozenset({"mg:1:%s:return" % OLD})
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=before))
+        self.assertEqual((d.action, d.rounds, d.exhausted), (Action.SYNC, 1, False))
+        # the merged head (the update) starts over with the same rounds
+        new = "c" * 40
+        n = go(facts(*[result(s, State.BEHIND, sha=HEAD) for s in (EVAL,)], intake("B", True, new),
+                     sha=new, done=before | {self.SYNC_KEY}))
+        self.assertEqual((n.action, n.rounds), (Action.START, 1))
+        self.assertEqual(engine.failed_shas(facts(result(EVAL, State.BEHIND), sha=new,
+                                                  done=before | {self.SYNC_KEY})), {OLD})
+
+    def test_syncs_per_pr_are_bounded(self):
+        """WF-08: main moving faster than the PR's cycle stops after MAX_SYNCS, without a round."""
+        self.assertEqual(engine.MAX_SYNCS, 2)
+        older = frozenset({"mg:1:%s:sync" % OLD, "mg:1:%s:sync" % ("d" * 40)})
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=older))
+        self.assertEqual((d.action, d.keys, d.burns_round, d.exhausted, d.rounds),
+                         (Action.ESCALATE, (self.SYNC_KEY + ":escalate",), False, False, 0))
+        self.assertIn("po 2 aktualizacjach", d.reason)
+        one = go(self.all_passed(result(EVAL, State.BEHIND), done=older - {"mg:1:%s:sync" % OLD}))
+        self.assertEqual(one.action, Action.SYNC)
+        # another PR's syncs do not count
+        other = frozenset(k.replace("mg:1:", "mg:2:") for k in older)
+        self.assertEqual(go(self.all_passed(result(EVAL, State.BEHIND), done=other)).action,
+                         Action.SYNC)
+
+    def test_a_refused_merge_then_behind_main_syncs(self):
+        """Path (c): automerge refused the head (main moved during the merge) = a `nieznane` of
+        `scalenie`; the eval read on the next tick says `za_main`: SYNC, not RETRY or ESCALATE."""
+        d = go(self.all_passed(result(EVAL, State.BEHIND), result(MERGE, State.UNKNOWN)))
+        self.assertEqual((d.action, d.stages, d.burns_round), (Action.SYNC, (EVAL,), False))
+
+    def test_the_rounds_guard_goes_first(self):
+        done = frozenset({"mg:1:%s:return" % OLD, "mg:1:%s:return" % ("d" * 40)})
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=done))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
 
 
 class FailAndUnknown(unittest.TestCase):
@@ -361,7 +566,8 @@ class FailAndUnknown(unittest.TestCase):
         before = {CI: [], RC: [], CLAUDE: list(CHECKS), CODEX: list(CHECKS),
                   EVAL: [*CHECKS, *REVIEWS], MERGE: [*CHECKS, *REVIEWS, EVAL]}
         for stage, earlier in before.items():
-            d = go(facts(intake("B", needs_eval=True), *passed(*earlier), result(stage, State.FAIL)))
+            d = go(facts(intake("B", needs_eval=True), *passed(*earlier), result(stage, State.FAIL),
+                         repro_shas=frozenset({HEAD})))  # a Codex FAIL blocks with a repro only
             self.assertEqual((d.action, d.burns_round, d.rounds),
                              (Action.RETURN_FOR_FIX, True, 1), stage)
 
@@ -380,20 +586,133 @@ class FailAndUnknown(unittest.TestCase):
     def failed_before(self, n):
         return [result(CLAUDE, State.FAIL, sha=("%x" % (i + 1)) * 40, at=i) for i in range(n)]
 
-    def test_fourth_fail_returns_fifth_asks_the_owner(self):
-        d = go(facts(*self.failed_before(3), intake(), result(CI, State.FAIL)))
-        self.assertEqual((d.action, d.rounds), (Action.RETURN_FOR_FIX, 4))
-        d = go(facts(*self.failed_before(4), intake(), result(CI, State.FAIL)))
-        self.assertEqual((d.action, d.rounds, d.burns_round), (Action.ESCALATE, 5, True))
+    def test_two_rounds_d3(self):
+        """HOM-860 A2 (D3): the owner's limit is 2 fix rounds, no longer 5."""
+        self.assertEqual(engine.MAX_ROUNDS, 2)
 
-    def test_no_sixth_review_without_the_owner(self):
-        f = facts(*self.failed_before(5), intake("B"), *passed(*CHECKS))
+    def test_first_fail_returns_second_asks_the_owner(self):
+        d = go(facts(intake(), result(CI, State.FAIL)))
+        self.assertEqual((d.action, d.rounds), (Action.RETURN_FOR_FIX, 1))
+        d = go(facts(*self.failed_before(1), intake(), result(CI, State.FAIL)))
+        self.assertEqual((d.action, d.rounds, d.burns_round, d.exhausted),
+                         (Action.ESCALATE, 2, True, True))
+
+    def test_a_returned_head_burns_a_round_whatever_failed(self):
+        """HOM-865 (review B5 of #854): an older head that merge-guard returned for a fix counts,
+        also when only its CI failed (no review marker of that head exists)."""
+        old = "1" * 40
+        f = facts(intake("B"), *passed(*CHECKS), result(CLAUDE, State.FAIL, sha="2" * 40),
+                  done=frozenset(("mg:1:%s:return" % old, "mg:2:%s:return" % ("3" * 40))))
+        self.assertEqual(engine.failed_shas(f), {old, "2" * 40})
         d = go(f)
-        self.assertEqual((d.action, d.stages), (Action.ESCALATE, REVIEWS))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+
+    def test_the_head_that_used_up_the_rounds_counts_on_the_next_head(self):
+        """HOM-865 (review B3 of b836e05): the FAIL that used up the budget escalates instead of
+        returning, so its return key is written too; a new head after it stays with the owner."""
+        old = "1" * 40
+        last = go(facts(intake(sha=old), result(CI, State.FAIL, sha=old), sha=old,
+                        done=frozenset({"mg:1:%s:return" % ("2" * 40)})))
+        self.assertEqual((last.action, last.exhausted), (Action.ESCALATE, True))
+        self.assertIn("mg:1:%s:burned" % old, last.keys)
+        new = go(facts(intake(), result(CI), result(RC),
+                       done=frozenset({"mg:1:%s:return" % ("2" * 40)}) | frozenset(last.keys)))
+        self.assertTrue(new.exhausted, new)
+
+    def test_the_exhausted_head_stays_with_the_owner_on_the_next_tick(self):
+        """HOM-865 (review B5 of c9c5c3a): after the escalation its keys are done; the same failing
+        head must stay an owner ask (WAIT_OWNER, exhausted), never turn into WAIT_PUSH."""
+        before = frozenset({"mg:1:%s:return" % ("2" * 40)})
+        f = facts(intake(), result(CI, State.FAIL), done=before)
+        first = go(f)
+        self.assertEqual((first.action, first.exhausted), (Action.ESCALATE, True))
+        second = go(facts(intake(), result(CI, State.FAIL), done=before | frozenset(first.keys)))
+        self.assertEqual((second.action, second.exhausted), (Action.WAIT_OWNER, True))
+        normal = go(facts(intake(), result(CI, State.FAIL),
+                          done=frozenset({"mg:1:%s:return" % HEAD})))
+        self.assertEqual((normal.action, normal.exhausted), (Action.WAIT_PUSH, False))
+
+    def test_a_missing_return_key_is_written_although_the_owner_was_asked(self):
+        """HOM-865 (review B5 of bb96e83): the owner ask of this budget is recorded, but the head
+        that failed has no return key yet: escalate again so the executor writes it."""
+        asked = "mg:1:rounds:%d" % engine.MAX_ROUNDS
+        older = "mg:1:%s:return" % ("2" * 40)
+        d = go(facts(intake(), result(CI, State.FAIL), done=frozenset({asked, older})))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+        self.assertIn("mg:1:%s:burned" % HEAD, d.keys)
+        again = go(facts(intake(), result(CI, State.FAIL),
+                         done=frozenset({asked, older}) | frozenset(d.keys)))
+        self.assertEqual(again.action, Action.WAIT_OWNER)
+
+    def test_a_new_head_failing_past_the_budget_keeps_its_return_key(self):
+        """HOM-865 (review B5 of bb96e83, the reachable case): the budget is spent and its owner
+        ask recorded; a new head's CI fails: escalate with its return key, then wait for the
+        owner; the head after it counts it."""
+        asked = "mg:1:rounds:%d" % engine.MAX_ROUNDS
+        spent = self.failed_before(engine.MAX_ROUNDS)
+        d = go(facts(*spent, intake(), result(CI, State.FAIL), done=frozenset({asked})))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+        self.assertIn("mg:1:%s:burned" % HEAD, d.keys)
+        done = frozenset({asked}) | frozenset(d.keys)
+        again = go(facts(*spent, intake(), result(CI, State.FAIL), done=done))
+        self.assertEqual((again.action, again.exhausted), (Action.WAIT_OWNER, True))
+        later = facts(*spent, intake(sha="9" * 40), sha="9" * 40, done=done, extra_rounds=1)
+        self.assertIn(HEAD, engine.failed_shas(later))
+        self.assertTrue(go(later).exhausted)  # 3 burned, budget 3
+
+    def test_an_escalation_never_writes_a_return_key(self):
+        """HOM-865 (review B4 of ae6c8bf): the escalation keeps the head's round under its own key
+        (`burned`), never the RETURN_FOR_FIX key, so a reverted engine still returns that head."""
+        spent = self.failed_before(engine.MAX_ROUNDS - 1)
+        d = go(facts(*spent, intake(), result(CI, State.FAIL)))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+        self.assertFalse([k for k in d.keys if k.endswith(":return")], d.keys)
+        later = facts(intake(sha="9" * 40), sha="9" * 40, done=frozenset(d.keys))
+        self.assertIn(HEAD, engine.failed_shas(later))
+
+    def test_a_return_under_a_grant_uses_its_own_key(self):
+        """HOM-865 (review B4 of 863f1ef): past MAX_ROUNDS (an owner grant) a return is kept under
+        `:return-extra`, which a reverted engine (old limit, no grants) does not read as done, so it
+        still escalates that head; the new engine counts it like a return."""
+        spent = self.failed_before(engine.MAX_ROUNDS)
+        d = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4))
+        self.assertEqual((d.action, d.keys), (Action.RETURN_FOR_FIX, ("mg:1:%s:return-extra" % HEAD,)))
+        again = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4,
+                         done=frozenset(d.keys)))
+        self.assertEqual(again.action, Action.WAIT_PUSH)
+        later = facts(intake(sha="9" * 40), sha="9" * 40, done=frozenset(d.keys))
+        self.assertIn(HEAD, engine.failed_shas(later))
+        first = go(facts(intake(), result(CI, State.FAIL)))
+        self.assertEqual(first.keys, ("mg:1:%s:return" % HEAD,))  # within the limit: as before
+
+    def test_a_returned_head_is_returned_once_whichever_key(self):
+        """HOM-865: the return key of a head depends on the rounds; when an older FAIL lands after
+        the return (or a grant changes), the head is not returned again under the other key."""
+        spent = self.failed_before(engine.MAX_ROUNDS)
+        within = go(facts(intake(), result(CI, State.FAIL)))
+        self.assertEqual(within.keys, ("mg:1:%s:return" % HEAD,))
+        later = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4,
+                         done=frozenset(within.keys)))
+        self.assertEqual((later.action, later.burns_round), (Action.WAIT_PUSH, False))
+        granted = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4))
+        self.assertEqual(granted.keys, ("mg:1:%s:return-extra" % HEAD,))
+        back = go(facts(intake(), result(CI, State.FAIL), done=frozenset(granted.keys)))
+        self.assertEqual((back.action, back.burns_round), (Action.WAIT_PUSH, False))
+
+    def test_a_reopened_head_with_a_burned_key_is_not_returned_again(self):
+        """HOM-865 (review B5 of 63076d3): a closed PR keeps its return as `:burned`; reopened on
+        the same failing head, that counts as the completed return (WAIT_PUSH), not a new one."""
+        d = go(facts(intake(), result(CI, State.FAIL), done=frozenset({"mg:1:%s:burned" % HEAD})))
+        self.assertEqual((d.action, d.burns_round), (Action.WAIT_PUSH, False))
+
+    def test_no_third_review_without_the_owner(self):
+        f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
+        d = go(f)
+        self.assertEqual((d.action, d.stages), (Action.ESCALATE, ONE))  # HOM-883: round 3, Claude only
         again = go(Facts(1, HEAD, f.results, done=frozenset(d.keys)))
         self.assertEqual(again.action, Action.WAIT_OWNER)
         allowed = go(Facts(1, HEAD, f.results, done=frozenset(d.keys), extra_rounds=1))
-        self.assertEqual((allowed.action, allowed.stages), (Action.START, REVIEWS))
+        self.assertEqual((allowed.action, allowed.stages), (Action.START, ONE))
 
     def test_first_unknown_is_retried_and_burns_nothing(self):
         for stage in (CI, RC):
@@ -440,7 +759,8 @@ class FailAndUnknown(unittest.TestCase):
                          [State.PASS, State.FAIL, State.LIMIT])
         for code in (None, 2, 3, 4, 5, 6, 8, 10, 11, 12, 69, 75, 124, 137, -9):
             self.assertEqual(engine.state_from_exit(code), State.UNKNOWN, code)
-        self.assertEqual([s.value for s in State], ["PASS", "FAIL", "nieznane", "LIMIT"])
+        # HOM-864: `za_main` comes only from the readers of stage 2 and the eval, never an exit
+        self.assertEqual([s.value for s in State], ["PASS", "FAIL", "nieznane", "LIMIT", "za_main"])
 
 
 class Limit(unittest.TestCase):
@@ -462,7 +782,7 @@ class Limit(unittest.TestCase):
                 facts(intake(), pr=5),
                 self.at_review("B", pr=6),
                 facts(intake("A"), *passed(*CHECKS, CLAUDE), pr=7),
-                facts(intake("B"), pr=8, merged=True, closed=True),
+                facts(intake("B"), pr=8, closed=True),
                 facts(intake("C"), *passed(*CHECKS, CLAUDE), pr=9),
                 self.at_review("A", pr=10),
                 facts(intake("A", True), *passed(*CHECKS, CLAUDE), pr=11)]
@@ -479,7 +799,7 @@ class Limit(unittest.TestCase):
                 5: (Action.START, CHECKS),
                 6: (Action.START, (CODEX,)),
                 7: (Action.MERGE, (MERGE,)),
-                8: (Action.DEPLOY, (DEPLOY,)),
+                8: (Action.DONE, ()),
                 9: (Action.ASK_OWNER_MERGE, (MERGE,)),
                 10: (Action.HOLD_LIMIT, (CLAUDE,)),
                 11: (Action.HOLD_LIMIT, (EVAL,))}, tick)
@@ -600,11 +920,10 @@ class Limit(unittest.TestCase):
         self.assertEqual((d.action, d.stages, d.until), (Action.HOLD_LIMIT, REVIEWS, NOW + 100))
 
     def test_a_stage_that_reports_limit_waits_alone(self):
-        for stage in (CI, RC, MERGE, DEPLOY):
-            earlier = {CI: [], RC: [], MERGE: [*CHECKS, CLAUDE, CODEX], DEPLOY: []}[stage]
+        for stage in (CI, RC, MERGE):
+            earlier = {CI: [], RC: [], MERGE: [*CHECKS, CLAUDE, CODEX]}[stage]
             f = facts(intake("B"), *passed(*earlier),
-                      result(stage, State.LIMIT, at=NOW - 60, reset_at=NOW + 600),
-                      merged=stage == DEPLOY, closed=stage == DEPLOY)
+                      result(stage, State.LIMIT, at=NOW - 60, reset_at=NOW + 600))
             d = go(f, FREE)
             if stage in CHECKS:
                 self.assertEqual((d.action, d.stages),

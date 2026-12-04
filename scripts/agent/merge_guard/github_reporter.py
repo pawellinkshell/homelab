@@ -16,7 +16,8 @@ Renovate PRs get `success` „nie dotyczy”, so the required check on `main` ne
 - Comment: exactly one per PR, found by `<!-- merge-guard:checklist -->` (read by sources.py) or by
   the id kept in the report file, changed with `PATCH`, never duplicated.
 - Idempotent: the last written signature per PR (SHA and content) lives in `report.json` next to
-  the decision log, so a restart repeats nothing. Nothing time-dependent is rendered, otherwise
+  the decision log, so a restart repeats nothing; `by_sha` keeps the state last written per SHA by
+  any PR, and a PR writes again when another PR changed that state (HOM-865). Nothing time-dependent is rendered, otherwise
   every tick would differ. A target whose write fails is tried again on every tick MAX_FAILS
   times, then with a growing gap (BACKOFF_BASE doubled, at most BACKOFF_MAX) and never given up
   (HOM-846): a required `merge-guard` check must not stay on an old state after a long GitHub
@@ -26,9 +27,9 @@ Renovate PRs get `success` „nie dotyczy”, so the required check on `main` ne
 States of the check (PR head; a status shows `pending` for `in_progress` and `action_required`):
 `in_progress` (tests, reviews, hold by a gate or a Claude limit
 pause), `success` (every gate passed: ready to merge / handed to the deploy; for class C ready for
-the owner's merge), `failure` (a FAIL or the fix rounds used up), `action_required` (the owner
-must decide: an escalation; a commit status shows it as `pending`, so a required check never passes
-on it). Renovate PRs get `success` "nie dotyczy", so a required check does not stop their automerge.
+the owner's merge), `failure` (a FAIL that goes back for a fix), `action_required` (the owner
+must decide: an escalation or the fix rounds used up, HOM-860 D3; a commit status shows it as
+`pending`, so a required check never passes on it). Renovate PRs get `success` "nie dotyczy", so a required check does not stop their automerge.
 """
 import hashlib
 import json
@@ -37,7 +38,7 @@ import re
 import subprocess
 import time
 
-from . import engine
+from . import engine, tryb
 from .model import Action, Stage
 from .sources import CHECKLIST_MARKER
 
@@ -60,7 +61,8 @@ WRITE_PATHS = (
 JQ = "{id: .id, html_url: .html_url} | tojson"
 GLYPH = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "w_toku": "⏳ w toku", "brak": "· jeszcze nie",
          "nieznane_1": "⚠️ nieznane (1)", "nieznane_2": "⚠️ nieznane (2)", "LIMIT": "⏸ limit",
-         "nie_dotyczy": "— nie dotyczy"}
+         "nie_dotyczy": "— nie dotyczy", "doradczo": "💬 FAIL doradczo (nie blokuje)",
+         "za_main": "↻ w tyle za main (bez rundy)"}
 STAGE_NAMES = (("wejscie", "Wejście"), ("ci", "CI"), ("run_checks", "run_checks"),
                ("recenzja_claude", "Recenzja Claude"), ("recenzja_codex", "Recenzja Codex"),
                ("ewaluacja", "Ewaluacja"))
@@ -69,9 +71,14 @@ ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FO
              "ASK_OWNER_MERGE": "scalenie przez właściciela", "WAIT_OWNER": "czeka na właściciela",
              "MERGE": "scalenie (automerge)", "DEPLOY": "wdrożenie", "HOLD_LIMIT": "pauza limitu",
              "HOLD_GATE": "wstrzymany na wejściu", "DONE": "koniec", "SKIP": "pominięty",
-             "NO_DECISION": "brak decyzji"}
+             "SYNC": "aktualizacja gałęzi z main", "NO_DECISION": "brak decyzji"}
 STATUS_STATE = {"in_progress": "pending", "success": "success", "failure": "failure",
                 "action_required": "pending"}
+
+
+def sha_state(out):
+    """The state a commit status shows for an outcome: pending, success or failure (HOM-865)."""
+    return STATUS_STATE[out.conclusion or out.status]
 
 
 class WriteViolation(Exception):
@@ -172,7 +179,7 @@ def owner_merge(facts, decision):
 def outcome(facts, decision, row):
     """The state of the check for a PR head, or None when nothing is to be said (merged, closed)."""
     action = decision.action
-    if facts.renovate:
+    if facts.renovate and not facts.shared_with:  # HOM-865: a shared head is held, Renovate too
         return Outcome("completed", "success", "nie dotyczy: PR Renovate",
                        "PR Renovate jest poza merge-guard (scala go Renovate).")
     if action == Action.DONE:
@@ -181,8 +188,9 @@ def outcome(facts, decision, row):
     if action == Action.HOLD_GATE:
         status, conclusion, title = "in_progress", None, "Wstrzymany: " + reason
     elif decision.exhausted:
-        status, conclusion = "completed", "failure"
-        title = "Limit rund wyczerpany (%s): decyzja właściciela" % _rounds(row)
+        # HOM-860 D3: an owner ask, not a failure (a status shows it as `pending`)
+        status, conclusion = "completed", "action_required"
+        title = "Limit rund wyczerpany (%s): czeka na decyzję właściciela" % _rounds(row)
     elif action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
         status, conclusion, title = "completed", "failure", "FAIL: PR wraca do poprawki"
     elif owner_merge(facts, decision):
@@ -211,22 +219,26 @@ FOOTER_SHADOW = ("<sub>Bezpiecznik `SHADOW_MODE=all`: merge-guard niczego nie ur
                  "scala; recenzję (`pr-review`) i scalenie (`automerge`) prowadzą sesje.</sub>")
 FOOTER_LIVE = ("<sub>merge-guard sam uruchamia testy, recenzję Claude'a%s i "
                "ewaluację tego PR-a (ewaluacja zawsze po recenzjach). %s</sub>")
-FOOTER_LIVE_MERGE = {
-    "C": "Klasa C: scala tylko właściciel, nigdy automerge; po zaliczeniu wszystkich bram check "
-         "`merge-guard` ma stan `success`, więc wystarczy zwykły przycisk scalenia.",
-    None: "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`; scala `automerge`.",
-    "K5": "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a w następnym cyklu "
-          "merge-guard sam scala PR przez `automerge`%s.",
-}
+FOOTER_MERGE_OWNER = ("Klasa C: scala tylko właściciel, nigdy automerge; po zaliczeniu wszystkich "
+                      "bram check `merge-guard` ma stan `success`, więc wystarczy zwykły przycisk "
+                      "scalenia.")
+FOOTER_MERGE_GUARD = ("Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a w "
+                      "następnym cyklu merge-guard sam scala PR przez `automerge`%s.")
 
 
-def footer_live(klasa, k5=False):
-    """The live footer of one class: who reviews and who merges (A/B: merge-guard, HOM-824)."""
-    if k5 and klasa in ("A", "B"):
-        merge = FOOTER_LIVE_MERGE["K5"] % (
+def merges_itself(row):
+    """A live row of a class merge-guard merges (A, B): its checklist carries K5_MARKER."""
+    return row.get("mode") == "LIVE" and row.get("klasa") in tryb.MERGING
+
+
+def footer_live(klasa):
+    """The live footer of one class: who reviews and who merges (A/B: merge-guard, HOM-824;
+    C: the owner)."""
+    if klasa in tryb.MERGING:
+        merge = FOOTER_MERGE_GUARD % (
             "; wdrożenie, smoke i rollback wykonuje `homelab-renowacja`" if klasa == "B" else "")
     else:
-        merge = FOOTER_LIVE_MERGE.get(klasa if klasa == "C" else None)
+        merge = FOOTER_MERGE_OWNER
     return FOOTER_LIVE % (", recenzję Codex" if klasa == "B" else "", merge)
 
 
@@ -236,7 +248,17 @@ def owner_line(row):
     if action not in OWNER_ACTIONS:
         return None
     if row.get("exhausted"):
-        return "limit rund wyczerpany (%s): zdecyduj o dalszych rundach albo zamknij PR" % _rounds(row)
+        # the reader takes the largest grant of a PR; the smallest grant that lets one more round
+        # through: above the grant in use, and a budget above every round burned so far (review
+        # B5 of ae6c8bf); past 9 only closing is left
+        granted = max(0, (row.get("max_rounds") or engine.MAX_ROUNDS) - engine.MAX_ROUNDS)
+        rounds = row.get("rounds") if isinstance(row.get("rounds"), int) else 0
+        needed = max(granted + 1, rounds - engine.MAX_ROUNDS + 1)
+        if needed > 9:
+            return "limit rund wyczerpany (%s), ponad 9 dodatkowych: zamknij PR" % _rounds(row)
+        return ("limit rund wyczerpany (%s): dopisz w CT 103 do `/etc/homelab/merge-guard-rundy` "
+                "linię `%s %d HOM-xx` (jedna runda więcej) albo zamknij PR"
+                % (_rounds(row), row.get("pr") or "<PR>", needed))
     if "scalenie" in (row.get("stages") or []):
         return "wszystkie bramy zaliczone: PR gotowy do scalenia przez właściciela"
     return "eskalacja (%s): %s" % (", ".join(row.get("stages") or []) or "-", row.get("reason") or "")
@@ -248,7 +270,7 @@ def checklist_body(row, plan, out):
     owner = owner_line(row)
     live = row.get("mode") == "LIVE"
     return "\n".join(
-        [CHECKLIST_MARKER] + ([K5_MARKER] if live and row.get("k5") else []) + [
+        [CHECKLIST_MARKER] + ([K5_MARKER] if merges_itself(row) else []) + [
         "**merge-guard** · klasa **%s** · `%s` · rundy **%s** · konto Claude: **%s** · tryb **%s**"
         % (row.get("klasa") or "?", (row.get("sha") or "")[:7], _rounds(row), plan,
            "LIVE" if live else "SHADOW"),
@@ -257,7 +279,7 @@ def checklist_body(row, plan, out):
         "**Check `merge-guard`:** %s" % out.title,
         "**Następna akcja:** %s" % _next(row)]
         + (["**Dla właściciela:** %s" % owner] if owner else [])
-        + ["", footer_live(row.get("klasa"), row.get("k5")) if live else FOOTER_SHADOW, ""])
+        + ["", footer_live(row.get("klasa")) if live else FOOTER_SHADOW, ""])
 
 
 # ---------- the reporter ----------
@@ -297,6 +319,12 @@ class Reporter:
         if mine.get("fail_sig") == sig and mine.get("fails"):
             self.out("merge-guard: %s PR #%d zapisany po %d nieudanych próbach (API GitHuba wróciło)"
                      % (what, pr, mine["fails"]))
+
+    def _by_sha(self):
+        """SHA -> state of the last `merge-guard` status written on it by any PR (HOM-865)."""
+        if not isinstance(self.state.get("by_sha"), dict):
+            self.state["by_sha"] = {}
+        return self.state["by_sha"]
 
     def _load(self):
         try:
@@ -343,6 +371,8 @@ class Reporter:
             keep = {str(n) for n in open_prs}
             for part in ("checks", "comments"):
                 self.state[part] = {k: v for k, v in self.state[part].items() if k in keep}
+            shas = {c.get("sha") for c in self.state["checks"].values() if isinstance(c, dict)}
+            self.state["by_sha"] = {k: v for k, v in self._by_sha().items() if k in shas}
         self._save()
         return writes
 
@@ -352,7 +382,12 @@ class Reporter:
         mine = self.state["checks"].get(key) or {}
         if mine.get("sha") != facts.sha:
             mine = {}  # a new head is a new check
-        if mine.get("sig") == sig or self._waiting(mine, sig):
+        # HOM-865 (review B3/B5 of 6fcc94e): the status belongs to the SHA; another PR on it may
+        # have written another state (pending/success/failure) since, then this PR's own signature
+        # does not skip the write. The state, not the text: two held PRs never rewrite each other.
+        state = sha_state(out)
+        on_sha = self._by_sha().get(facts.sha)
+        if (mine.get("sig") == sig and on_sha in (None, state)) or self._waiting(mine, sig):
             return 0
         try:
             made = self._write_check(facts, out, mine)
@@ -363,6 +398,7 @@ class Reporter:
             return 0
         self._written(mine, sig, "check", facts.pr)
         self.state["checks"][key] = {"sha": facts.sha, "sig": sig, **made}
+        self._by_sha()[facts.sha] = state
         self._save()
         return 1
 
@@ -403,6 +439,14 @@ class Reporter:
             body["target_url"] = facts.url
         made = self.writer.call("POST", "statuses/%s" % facts.sha, body)
         return {"id": made.get("id"), "how": "status"}
+
+    def success_written(self, pr, sha):
+        """HOM-861 A2: this reporter's `merge-guard` status of the head is `success` on GitHub: its
+        last write worked (a failed or waiting write drops `sig`) and no other PR on the SHA wrote
+        another state since. Only then may the merge run in the same tick."""
+        mine = self.state["checks"].get(str(pr)) or {}
+        return (mine.get("sha") == sha and bool(mine.get("sig")) and not mine.get("fails")
+                and self._by_sha().get(sha) == "success")
 
     # -- K5: the checklist of a merged PR (the executor's deploy follow-up, HOM-824)
     def comment_id(self, pr):

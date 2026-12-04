@@ -43,6 +43,7 @@ class PR:
     def __init__(self, number, klasa="C", needs_eval=False, sha=HEAD):
         self.number, self.klasa, self.needs_eval, self.sha = number, klasa, needs_eval, sha
         self.results, self.running = [], set()
+        self.repro = frozenset()  # HOM-883: heads whose Codex FAIL has a REPRO: line
 
     def add(self, stage, state, at, reset_at=None):
         self.results.append(Result(self.sha, stage, state, at, reset_at=reset_at))
@@ -51,7 +52,8 @@ class PR:
         intake = Result(self.sha, Stage.INTAKE, State.PASS, now, klasa=self.klasa,
                         needs_eval=self.needs_eval)
         return Facts(self.number, self.sha, tuple([intake] + self.results),
-                     frozenset((self.sha, s) for s in self.running), url="https://x/pull/%d" % self.number)
+                     frozenset((self.sha, s) for s in self.running), url="https://x/pull/%d" % self.number,
+                     repro_shas=self.repro)
 
 
 class CiPR(PR):
@@ -356,7 +358,7 @@ class ClassC(Sandbox):
 
     def test_k7_a2_the_fuse_starts_nothing_and_still_reports(self):
         """SHADOW_MODE=all: no live class, nothing runs, every PR still gets its status."""
-        prs = [PR(2, "A"), PR(3, "B"), PR(4)]
+        prs = [PR(2, "A"), PR(3, "B", sha="3" * 40), PR(4, sha="4" * 40)]  # own heads (HOM-865)
         src = FakeSource(prs)
         for _ in range(3):
             rows = self.tick(src, live=frozenset())
@@ -593,17 +595,17 @@ class ClassC(Sandbox):
 
     def test_hom846_the_count_rule_over_a_whole_review_sequence(self):
         """The rule: every API error counted once; the count goes only on a confirmed start;
-        recovery logged once with the total. API errors up to the limit (one `nieznane`), two more
-        on the RETRY, then the start."""
+        recovery logged once with the total. API errors up to the limit (one `nieznane`), then
+        the RETRY starts (HOM-888: one more API error would be the second `nieznane`)."""
         pr, src = self.reviewable(38)
         key = "38:%s:recenzja_claude" % HEAD
         self.calls.review = (2, "", self.API_502)
-        failures = ex.MAX_API_RETRIES + 1 + 2
+        failures = ex.MAX_API_RETRIES + 1
         for _ in range(failures):
             self.tick(src)
         self.assertEqual(self.executor.state["api"][key]["n"], failures)
         self.calls.review = (0, "started run %s for PR #38" % RUN, "")
-        self.tick(src)
+        self.assertEqual(self.tick(src)[38]["action"], "RETRY")
         api = [x for x in self.executed() if x["pr"] == 38 and x["outcome"] == "api_transient"]
         self.assertEqual(len(api), failures - 1)   # the 13th error is the stored `nieznane`
         self.assertEqual([r.state for r in self.executor.stored(38)], [State.UNKNOWN])
@@ -704,8 +706,8 @@ class ClassC(Sandbox):
         self.assertEqual(self.tick(src)[10]["action"], "WAIT_PUSH")
         returns = [x for x in self.executed() if x["action"] == "RETURN_FOR_FIX"]
         self.assertEqual([x["key"] for x in returns], ["mg:10:%s:return" % HEAD])
-        # four older heads failed too: the fifth round asks the owner
-        for i in range(4):
+        # HOM-860 D3: one older head failed too: the second round asks the owner (pending)
+        for i in range(engine.MAX_ROUNDS - 1):
             pr.results.append(Result("%d" % i * 40, Stage.REVIEW_CLAUDE, State.FAIL, T0))
         pr.sha = "f" * 40
         pr.results = [Result(r.sha, r.stage, r.state, r.at) for r in pr.results]
@@ -715,7 +717,85 @@ class ClassC(Sandbox):
         self.assertEqual(rows[10]["action"], "ESCALATE")
         self.assertTrue(rows[10]["exhausted"])
         self.assertEqual(self.calls.reviews(), [])
-        self.assertEqual(self.statuses("f" * 40)[-1]["state"], "failure")
+        self.assertEqual(self.statuses("f" * 40)[-1]["state"], "pending")
+        # HOM-865: the escalation of a head that burned the last round also writes its return key
+        escalated = [x["key"] for x in self.executed() if x["action"] == "ESCALATE"]
+        self.assertEqual(escalated, ["mg:10:rounds:%d" % engine.MAX_ROUNDS])
+
+    def test_rounds_spent_while_live_count_under_the_fuse(self):
+        """HOM-865 (review B5 of 6d42cec): the round keys of the executor (return, burned, owner
+        ask) join the facts also when the PR is not live, so an exhausted PR stays exhausted."""
+        pr = PR(13)
+        pr.add(Stage.CI, State.PASS, T0)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, T0)
+        for i in range(engine.MAX_ROUNDS):
+            self.executor.state["keys"]["mg:13:%s:return" % (str(i) * 40)] = {
+                "pr": 13, "sha": str(i) * 40, "stage": "ci", "action": "RETURN_FOR_FIX",
+                "ts": T0, "outcome": "reported", "detail": ""}
+        self.executor.state["keys"]["mg:13:%s:ci:start:0" % ("9" * 40)] = {
+            "pr": 13, "sha": "9" * 40, "stage": "ci", "action": "START", "ts": T0,
+            "outcome": "noop", "detail": ""}
+        rows = self.tick(FakeSource([pr]), live=frozenset())
+        self.assertEqual((rows[13]["mode"], rows[13]["exhausted"]), ("SHADOW", True))
+        self.assertLessEqual(frozenset("mg:13:%s:return" % (str(i) * 40)
+                                       for i in range(engine.MAX_ROUNDS)),
+                             self.executor.round_keys(13))
+        self.assertNotIn("mg:13:%s:ci:start:0" % ("9" * 40), self.executor.round_keys(13))
+
+    def test_a_round_spent_under_the_fuse_is_recorded(self):
+        """HOM-865 (review B5 of 2fc8b3b): under the fuse a CI-only FAIL that uses up the budget
+        records its round keys (no process, no GitHub write besides the reporter's); a fully
+        passing replacement head stays an owner ask."""
+        pr = PR(14)
+        self.executor.state["keys"]["mg:14:%s:return" % ("1" * 40)] = {
+            "pr": 14, "sha": "1" * 40, "stage": "ci", "action": "RETURN_FOR_FIX", "ts": T0,
+            "outcome": "reported", "detail": ""}
+        pr.add(Stage.CI, State.FAIL, T0)
+        rows = self.tick(FakeSource([pr]), live=frozenset())
+        self.assertEqual((rows[14]["mode"], rows[14]["exhausted"]), ("SHADOW", True))
+        self.assertIn("mg:14:%s:burned" % HEAD, self.executor.round_keys(14))
+        self.assertEqual(self.calls.spawns, [])
+        pr.sha = "f" * 40
+        pr.results = []
+        for stage in (Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE):
+            pr.add(stage, State.PASS, T0)
+        rows = self.tick(FakeSource([pr]), live=frozenset())
+        self.assertTrue(rows[14]["exhausted"])
+        self.assertEqual(self.statuses("f" * 40)[-1]["state"], "pending")
+
+    def test_round_keys_outlive_a_closed_pr_and_never_mimic_a_return(self):
+        """HOM-865 (review B4/B5 of 4b6f5e0): `forget` keeps the round keys of a closed PR, so a
+        reopened PR keeps its spent rounds; under the fuse a return is recorded as `:burned`, never
+        as the return key a reverted engine would read as done."""
+        keys = self.executor.state["keys"]
+        for key in ("mg:15:%s:return" % ("1" * 40), "mg:15:%s:burned" % ("2" * 40),
+                    "mg:15:rounds:2", "mg:15:%s:ci:start:0" % ("3" * 40)):
+            keys[key] = {"pr": 15, "sha": "x", "stage": "ci", "action": "START", "ts": T0,
+                         "outcome": "noop", "detail": ""}
+        self.executor.forget([])
+        # review B4 of bf93d1c: a closed PR keeps its rounds only under keys an old engine ignores
+        self.assertEqual(self.executor.round_keys(15), frozenset(
+            {"mg:15:%s:burned" % ("1" * 40), "mg:15:%s:burned" % ("2" * 40), "mg:15:rounds:2"}))
+        self.assertNotIn("mg:15:%s:ci:start:0" % ("3" * 40), self.executor.state["keys"])
+        pr = PR(16)
+        pr.add(Stage.CI, State.FAIL, T0)
+        self.tick(FakeSource([pr]), live=frozenset())
+        self.assertEqual(self.executor.round_keys(16), frozenset({"mg:16:%s:burned" % HEAD}))
+
+    def test_the_last_round_fail_marks_its_return_key(self):
+        """HOM-865: a FAIL that uses up the rounds escalates; both its keys are marked, so a later
+        head still counts this head as a burned round."""
+        pr = PR(12)
+        pr.results.append(Result("0" * 40, Stage.REVIEW_CLAUDE, State.FAIL, T0))
+        pr.add(Stage.CI, State.PASS, T0)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        pr.add(Stage.REVIEW_CLAUDE, State.FAIL, T0)
+        rows = self.tick(FakeSource([pr]))
+        self.assertEqual((rows[12]["action"], rows[12]["exhausted"]), ("ESCALATE", True))
+        keys = sorted(x["key"] for x in self.executed() if x["action"] == "ESCALATE")
+        self.assertEqual(keys, sorted(["mg:12:rounds:%d" % engine.MAX_ROUNDS,
+                                       "mg:12:%s:burned" % HEAD]))
 
     def test_a6_limit_pause_and_resume_after_an_account_switch(self):
         pr = PR(11)
@@ -773,12 +853,12 @@ class ClassC(Sandbox):
         self.assertEqual(self.tick(FakeSource([pr]))[14]["action"], "RETURN_FOR_FIX")
 
     def test_log_and_snapshot_name_the_modes(self):
-        src = FakeSource([PR(15), PR(16, "A")])
+        src = FakeSource([PR(15), PR(16, "A", sha="6" * 40)])  # own heads (HOM-865)
         self.tick(src)
         with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
             snap = json.load(f)
         self.assertEqual(snap["classes"], {"A": "SHADOW", "B": "SHADOW", "C": "LIVE"})
-        self.assertEqual(snap["live_classes"], ["C"])
+        self.assertNotIn("live_classes", snap)  # HOM-888: nothing read it
         modes = {x["pr"]: x["mode"] for x in self.lines() if not x.get("executed")}
         self.assertEqual(modes, {15: "live", 16: "shadow"})
         etap2, = [x for x in self.executed() if x["stage"] == "run_checks"]
@@ -823,18 +903,12 @@ class ClassesAB(Sandbox):
         self.assertEqual(rows[20]["action"], "MERGE")
         self.assertEqual(self.statuses()[-1]["state"], "success")
         body = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
-        self.assertIn("scala `automerge`", body)
-        self.restart()
-        for _ in range(2):
-            rows = self.tick(src, LIVE_ALL)
-            self.assertEqual((rows[20]["action"], rows[20]["stages"]), ("WAIT", ["scalenie"]))
-        self.assertEqual(self.statuses()[-1]["state"], "success")
+        self.assertIn("merge-guard sam scala PR przez `automerge`", body)
+        self.assertIn(gr.K5_MARKER, body)
         merges = [x for x in self.executed() if x["action"] == "MERGE"]
         self.assertEqual([(x["outcome"], x["key"]) for x in merges],
                          [("automerge", "mg:20:%s:scalenie:merge:0" % HEAD)])
-        # merge-guard never starts automerge (K5): only linear, pr-review and etap2
-        self.assertEqual({a[1] for a, _ in self.calls.runs}, {ex.LINEAR, ex.PR_REVIEW})
-        self.assertEqual({a[1] for a in self.calls.spawns}, {ex.ETAP2, ex.PR_REVIEW})
+        # the merge itself (automerge, same tick): test_merge_guard_automerge.py
 
     def test_a3_class_b_starts_both_reviewers_in_one_tick(self):
         pr = self.ready(21, "B")
@@ -896,6 +970,7 @@ class ClassesAB(Sandbox):
         pr = self.ready(24, "B")
         pr.running.add(Stage.REVIEW_CLAUDE)
         pr.add(Stage.REVIEW_CODEX, State.FAIL, self.now)
+        pr.repro = frozenset({HEAD})  # HOM-883: a round-one Codex FAIL with a repro blocks
         rows = self.tick(FakeSource([pr]), LIVE_ALL)
         self.assertEqual((rows[24]["action"], rows[24]["rounds"]), ("RETURN_FOR_FIX", 1))
         self.assertEqual(self.statuses()[-1]["state"], "failure")
@@ -952,13 +1027,23 @@ class ClassesAB(Sandbox):
         self.assertEqual(len(self.calls.reviews(True)), 2)
         self.assertEqual(self.calls.reviews(False), [])
 
-    def test_class_c_never_gets_a_merge_in_k4(self):
+    def test_class_c_never_gets_a_merge(self):
+        """The engine asks the owner; a MERGE of class C (none is decided) would mark nothing and
+        start nothing, and neither would its WAIT or RETRY on `scalenie` (HOM-888: tryb.MERGING)."""
         pr = self.ready(29, "C")
         pr.add(Stage.REVIEW_CLAUDE, State.PASS, T0)
         self.assertEqual(self.tick(FakeSource([pr]), LIVE_ALL)[29]["action"], "ASK_OWNER_MERGE")
-        refused = self.executor.execute(pr.facts(self.now), engine.Decision(
-            29, HEAD, Action.MERGE, (Stage.MERGE,), klasa="C", keys=("mg:29:x:scalenie:merge:0",)))
-        self.assertEqual([r["outcome"] for r in refused], ["refused"])
+        merge = engine.Decision(29, HEAD, Action.MERGE, (Stage.MERGE,), klasa="C",
+                                keys=("mg:29:x:scalenie:merge:0",))
+        self.assertEqual(self.executor.execute(pr.facts(self.now), merge), [])
+        self.assertNotIn("mg:29:x:scalenie:merge:0", self.executor.state["keys"])
+        for action in (Action.MERGE, Action.WAIT, Action.RETRY):
+            decision = engine.Decision(29, HEAD, action, (Stage.MERGE,), klasa="C",
+                                       keys=("mg:29:x:scalenie:%s:1" % action.value.lower(),))
+            self.executor.execute(pr.facts(self.now), decision)
+            self.assertEqual(self.executor.merge_now(pr.facts(self.now), decision), [], action)
+        self.assertEqual([a for a, _ in self.calls.runs if a[1] == ex.AUTOMERGE], [])
+        self.assertNotIn("automerge", {k.get("outcome") for k in self.executor.state["keys"].values()})
 
 
 class EvalReading(unittest.TestCase):
@@ -1003,8 +1088,115 @@ class EvalReading(unittest.TestCase):
         self.assertIs(sources.with_eval(f, self.read(OSError("gh down"))[0], T0, out.append), f)
         self.assertIn("not read", out[0])
 
-    def test_the_eval_is_no_longer_unwired(self):
-        self.assertNotIn(Stage.EVAL, sources.UNWIRED)
+
+class BehindMainSync(unittest.TestCase):
+    """HOM-864 A6: a head behind origin/main is read as `za_main` (never FAIL), and SYNC updates
+    the branch once on GitHub; a failed or unanswered update becomes the owner's, without a round."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.now, self.runs, self.answer = T0, [], (0, "{}", "")
+        self.executor = ex.Executor(ex.state_path(os.path.join(tmp.name, "decisions.jsonl")),
+                                    gh="/usr/bin/gh", run=self.gh_run, clock=lambda: self.now,
+                                    out=lambda *_: None)
+
+    def gh_run(self, argv, **kw):
+        ex.check_exec(argv)
+        self.runs.append(list(argv))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return subprocess.CompletedProcess(argv, *self.answer)
+
+    def facts(self, sha=HEAD, done=frozenset()):
+        intake = Result(sha, Stage.INTAKE, State.PASS, T0, klasa="B", needs_eval=True)
+        passed = [Result(sha, s, State.PASS, T0) for s in
+                  (Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)]
+        return Facts(5, sha, tuple([intake] + passed + [Result(sha, Stage.EVAL, State.BEHIND, T0)]),
+                     done=done)
+
+    def tick(self, facts):
+        f = self.executor.augment(facts)
+        d = engine.decide(f, self.now)
+        return d, self.executor.execute(f, d)
+
+    def behind_text(self):
+        """automerge's own refusal text (class C, never copied here: read it from the script)."""
+        am = load_file("automerge_hom864", ex.AUTOMERGE)
+        am.eval_paths = lambda matrix, files: [".claude/hooks/x.py"]
+        am.override_for = lambda sha: None
+        am.call = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "3\n", "")
+        reasons, _ = am.eval_gate({"headRefOid": HEAD}, [], [], lambda path, ref: "")
+        return "; ".join(reasons)
+
+    def test_the_eval_refusal_for_a_head_behind_main_is_not_a_fail(self):
+        text = self.behind_text()
+        self.assertIn("does not contain origin/main", text)
+        self.assertEqual(sources.eval_fact("odmowa", text), (State.BEHIND, False))
+        self.assertEqual(sources.eval_fact("odmowa", "agent-eval-rfc failed: M3"), (State.FAIL, False))
+        self.assertEqual(sources.eval_fact("odmowa"), (State.FAIL, False))
+        self.assertEqual(sources.eval_fact("przeszla", text), (State.PASS, False))
+
+    def test_stage2_text_is_etap2s_own(self):
+        etap2 = load_file("etap2_hom864", os.path.join(HERE, "etap2"))
+        res = etap2.podsumuj({"run_checks": {"ok": True}, "model_prompt": {
+            "paths": [".claude/hooks/x.py"], "zawiera_main": False, "ok": False}})
+        self.assertTrue(sources.behind_only(res), res)
+        res = etap2.podsumuj({"run_checks": {"ok": False, "exit": 1}, "model_prompt": {
+            "paths": [".claude/hooks/x.py"], "zawiera_main": False, "ok": False}})
+        self.assertFalse(sources.behind_only(res), res)
+
+    def test_sync_updates_the_branch_once_with_the_head_pinned(self):
+        d, records = self.tick(self.facts())
+        self.assertEqual((d.action, d.burns_round), (Action.SYNC, False))
+        self.assertEqual(self.runs, [["/usr/bin/gh", "api", "--method", "PUT",
+                                      "repos/{owner}/{repo}/pulls/5/update-branch",
+                                      "-f", "expected_head_sha=" + HEAD]])
+        self.assertEqual([r["outcome"] for r in records], ["synced"])
+        d, records = self.tick(self.facts())
+        self.assertEqual((d.action, records, len(self.runs)), (Action.WAIT, [], 1))
+        self.assertFalse([k for k in self.executor.state["keys"] if ex.is_round_key(k)])
+
+    def test_a_failed_update_goes_to_the_owner_without_a_round(self):
+        self.answer = (1, "", "gh: Merge conflict (HTTP 422)")
+        d, records = self.tick(self.facts())
+        self.assertEqual([r["outcome"] for r in records], ["failed"])
+        d, records = self.tick(self.facts())
+        self.assertEqual((d.action, d.exhausted, d.burns_round), (Action.ESCALATE, False, False))
+        self.assertEqual(len(self.runs), 1)
+        d, _ = self.tick(self.facts())
+        self.assertEqual(d.action, Action.WAIT_OWNER)
+        self.assertFalse([k for k in self.executor.state["keys"] if ex.is_round_key(k)])
+
+    def test_no_new_head_after_the_watchdog_goes_to_the_owner(self):
+        self.tick(self.facts())
+        self.now += ex.WATCHDOG - 1
+        self.assertEqual(self.tick(self.facts())[0].action, Action.WAIT)
+        self.now += 2
+        self.assertEqual(self.tick(self.facts())[0].action, Action.ESCALATE)
+        self.assertEqual(len(self.runs), 1)
+
+    def test_a_crash_between_the_intent_and_the_call_is_bounded_too(self):
+        self.answer = RuntimeError("killed")
+        d, records = self.tick(self.facts())
+        self.assertEqual([r["outcome"] for r in records], ["failed"])
+        self.assertEqual(self.tick(self.facts())[0].action, Action.ESCALATE)
+
+    def test_only_this_update_branch_call_is_allowed(self):
+        ok = ["/usr/bin/gh", "api", "--method", "PUT", "repos/{owner}/{repo}/pulls/5/update-branch",
+              "-f", "expected_head_sha=" + HEAD]
+        self.assertEqual(ex.check_exec(ok), ok)
+        for bad in (ok[:3] + ["POST"] + ok[4:], ok[:4] + ["repos/{owner}/{repo}/pulls/5/merge"] + ok[5:],
+                    ok[:6] + ["expected_head_sha=abc"], ok + ["-f", "x=y"],
+                    ["/usr/bin/curl"] + ok[1:]):
+            with self.assertRaises(ex.ExecViolation, msg=bad):
+                ex.check_exec(bad)
+
+    def test_a_behind_eval_start_is_stored_as_za_main(self):
+        self.executor.eval_start = lambda pr, sha: ("odmowa", self.behind_text())
+        f = Facts(5, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, T0, klasa="A", needs_eval=True),))
+        self.assertEqual(self.executor._start_eval(f)[0], "result")
+        self.assertEqual([r.state for r in self.executor.stored(5)], [State.BEHIND])
 
 
 class PrReviewM9(unittest.TestCase):

@@ -731,6 +731,16 @@
      "pve-op deploy claude-usage",
      "✅"
     ],
+    "Claude Code / Powtórka macierzy": [
+     "claude-usage (macierz replay, timer ct103-macierz-replay)",
+     "CT 103 claude",
+     "8770",
+     "widżet customapi /macierz-replay.json",
+     "serwer: Homepage",
+     "—",
+     "właściciel instaluje jednostkę (pve-op deploy claude-usage)",
+     "✅"
+    ],
     "Dostęp do hostów / Czynności agentów": [
      "homepage (hoststats)",
      "CT 109 krytyczne",

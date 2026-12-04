@@ -542,6 +542,28 @@ class EvalGateTest(unittest.TestCase):
         self.assertIsNone(am.override_for(SHA, f.with_name("missing"), owner=me))
 
 
+class DocsOnlyTest(unittest.TestCase):
+    """HOM-866 A1/A2 (owner D5): a docs-only PR needs no model review."""
+
+    def test_docs_only_paths(self):
+        for names in (["docs/a.md"], ["docs/img/x.png", "docs/b.md"], [".ai/okf/merge-guard.md"],
+                      ["README.md", "scripts/x.md", "x/README.md"],
+                      [".ai/okf/index.md", "docs/c.md"]):
+            self.assertTrue(am.docs_only([mod(n) for n in names]), names)
+
+    def test_anything_else_is_reviewed(self):
+        for names in (["CLAUDE.md"], ["AGENTS.md"], [".claude/skills/x/SKILL.md"],
+                      [".ai/okf/decisions/x.md"], [".ai/okf/policies/x.md"],
+                      [".ai/cezar/services/paperless/card.md"], [".ai/index.md"],
+                      [".ai/orca/workflows/x.md"], ["deploy/vaultwarden/README.md"],
+                      ["docs/a.md", "scripts/x.py"], ["mkdocs.yml"], ["deploy/homepage/README.md"], []):
+            self.assertFalse(am.docs_only([mod(n) for n in names]), names)
+
+    def test_a_rename_counts_its_source(self):
+        self.assertFalse(am.docs_only([mod("docs/a.md", "renamed", previous_filename="scripts/a.py")]))
+        self.assertTrue(am.docs_only([mod("docs/a.md", "renamed", previous_filename="docs/b.md")]))
+
+
 class EndToEndTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(_mkdtemp())
@@ -567,7 +589,7 @@ class EndToEndTest(unittest.TestCase):
                          "body": "Poprawka opisu.\n\nCloses HOM-86",
                          "headRefName": "pawellinkshell/hom-86-x", "headRefOid": SHA,
                          "baseRefOid": BASE},
-                     files=[[{"filename": "docs/jev.md", "status": "modified"}]],
+                     files=[[{"filename": "scripts/jev.py", "status": "modified"}]],  # HOM-866: reviewed
                      ci=[{"name": "PR checks", "headSha": SHA, "status": "completed",
                           "conclusion": "success", "databaseId": 1}],
                      cezar=[review_run()])
@@ -695,23 +717,19 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(self.log()[-1]["result"], "merged")
         self.assertEqual(self.log()[-1]["class"], "B")
 
-    def test_class_b_needs_second_review(self):
-        """HOM-586: one PASS is not enough for class B."""
-        self.class_b("title: Homelab\n")
-        self.fixture(cezar=[review_run()])
-        r = self.run_am()
-        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("no pr-review-b run (Cezar or Orca) for PR #87", r.stdout)
-        self.assertIn("--drugi", r.stdout)
-        self.assertFalse((self.tmp / "merged").exists())
-
-    def test_class_b_second_review_failed(self):
-        self.class_b("title: Homelab\n")
-        self.fixture(cezar=[review_run(), review_run(workflow="pr-review-b", rid="r2",
-                                                     status="failed", verdict="failed")])
-        r = self.run_am()
-        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("Cezar pr-review-b r2000000 did not pass", r.stdout)
+    def test_class_b_second_review_is_advisory(self):
+        """HOM-866 A3 (owner D2): no pr-review-b run, or a failed one, does not refuse; merge-guard
+        decides when a second-review FAIL blocks. The first review still must pass."""
+        for cezar in ([review_run()],
+                      [review_run(), review_run(workflow="pr-review-b", rid="r2",
+                                                status="failed", verdict="failed")]):
+            self.class_b("title: Homelab\n")
+            self.fixture(cezar=cezar)
+            r = self.run_am("--check")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertNotIn("pr-review-b", r.stdout)
+        self.fixture(cezar=[review_run(workflow="pr-review-b", rid="r2")])
+        self.assertEqual(self.run_am("--check").returncode, 4)
 
     def test_class_b_secret_in_added_line(self):
         self.class_b("title: Homelab\n", patch="@@ -0,0 +1 @@\n+token: ghp_" + "A1b2" * 10 + "\n")
@@ -784,7 +802,16 @@ class EndToEndTest(unittest.TestCase):
 
     def test_missing_review_refused(self):
         self.fixture(cezar=[])
-        self.assertEqual(self.run_am().returncode, 4)
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("no pr-review run", r.stdout)
+
+    def test_docs_only_merges_without_a_review(self):  # HOM-866 A1 (owner D5)
+        self.fixture(cezar=[], files=[[mod("docs/jev.md"), mod(".ai/okf/pr-review.md")]])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.tmp / "merged").exists())
+        self.assertEqual(self.log()[-1]["review_run"], "docs-only")
 
     def eval_pr(self, behind="0"):
         """A class B PR that changes an Orca workflow, with both reviews passed."""

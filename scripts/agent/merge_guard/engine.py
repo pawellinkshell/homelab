@@ -7,9 +7,19 @@ running stage, a done key), and the next call reads them. No I/O, no clock, no e
 Flow (a step starts only when every stage of the step before it passed):
 
     wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacja*
-            -> scalenie -> wdrozenie**          * model-prompt paths only   ** class B only
+            -> scalenie                         * model-prompt paths only   ** class B only
 
-Results are PASS, FAIL, `nieznane` or LIMIT (`state_from_exit` for a worker's exit code).
+Only open PRs are decided. The class B deploy after the merge is the executor's follow-up
+(`executor.follow`, wdrozenie.py), not a stage of this table (HOM-888).
+
+Results are PASS, FAIL, `nieznane` or LIMIT (`state_from_exit` for a worker's exit code), and
+`za_main` (HOM-864): stage 2 or the eval refused a model-prompt head only because it lacks
+origin/main. That burns no round: SYNC updates the branch once (GitHub update-branch); a failed
+or unanswered update asks the owner.
+
+One retry rule (HOM-888): every `nieznane` of a (head, stage), whatever produced it (an exit code,
+the watchdog, a failed merge, GitHub's API failing past its window), gets one automatic RETRY, then
+the owner (`after_unknown`). The executor and the panel read this rule, never a copy of it.
 
 A usage limit pauses only what spends it (HOM-816): the Claude subscription pauses the new attempts
 of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
@@ -17,9 +27,16 @@ of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
 from .model import (CLASSES, MERGED, REVIEWS, Action, Decision, Facts, Hold, Result, Stage, State,
                     Status)
 
-MAX_ROUNDS = 5                # owner 2026-11-13 (CLAUDE.md): after the fifth FAIL ask the owner
+MAX_ROUNDS = 2                # owner D3 2026-12-03 (HOM-854/HOM-860): after the 2nd FAIL ask the owner
 LIMIT_WINDOW = 5 * 3600       # s: a limit with no known reset time ends at the latest after this
+BURNED = ":burned"          # HOM-865: the round key of an escalated failing head (failed_shas)
+GRANTED_RETURN = ":return-extra"  # HOM-865: a return past MAX_ROUNDS, under an owner grant
+ROUND_SUFFIXES = (":return", GRANTED_RETURN, BURNED)  # the keys that burned a round of a head
 FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage reading ends at once
+SYNC = ":sync"                # HOM-864: the one update-branch of a head behind origin/main
+SYNC_FAILED = ":failed"       # HOM-864: the executor's mark of a failed or unanswered update
+MAX_SYNCS = 2                 # HOM-864 (WF-08): updates per PR; then main moves too fast: the owner
+MAX_UNKNOWN_RETRIES = 1       # HOM-888: automatic retries of a `nieznane` per (head, stage)
 
 # The stages that spend the tokens of the active Claude subscription: they share one pause.
 CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
@@ -27,6 +44,7 @@ CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
 # Entry gates (K2). Labels that hold a PR by hand, and the label that lets a hold through.
 HOLD_LABELS = ("wip", "hold")
 OVERRIDE_LABEL = "guard:override"
+SHARED_GATE = "wspolny-commit"  # HOM-865: another open PR has the same head SHA
 
 EXIT_STATES = {0: State.PASS, 1: State.FAIL, 7: State.LIMIT}
 
@@ -36,38 +54,43 @@ TRANSITIONS = {
     Status.RUNNING: Action.WAIT,
     Status.PASSED: None,
     Status.FAILED: Action.RETURN_FOR_FIX,
+    Status.ADVISORY: None,  # HOM-883: an advisory Codex FAIL is a done review
     Status.UNKNOWN_ONCE: Action.RETRY,
     Status.UNKNOWN_AGAIN: Action.ESCALATE,
     Status.LIMITED: Action.START,  # only reached when the hold is over: resume, not a retry
+    Status.BEHIND: Action.SYNC,  # HOM-864: never a FAIL, no round
 }
 # Stage-specific forms of a table action.
 OVERRIDES = {
     (Stage.MERGE, Action.START): Action.MERGE,
-    (Stage.DEPLOY, Action.START): Action.DEPLOY,
-    # a merged PR cannot go back for a fix: the worker rolled back, the owner is asked
-    (Stage.DEPLOY, Action.RETURN_FOR_FIX): Action.ESCALATE,
 }
 # The form of a one-time action whose idempotency key is already in Facts.done.
 AFTER_DONE = {
     Action.START: Action.WAIT,
     Action.RETRY: Action.WAIT,
     Action.MERGE: Action.WAIT,
-    Action.DEPLOY: Action.WAIT,
     Action.RETURN_FOR_FIX: Action.WAIT_PUSH,
     Action.ESCALATE: Action.WAIT_OWNER,
     Action.ASK_OWNER_MERGE: Action.WAIT_OWNER,
+    Action.SYNC: Action.WAIT,  # the new head is on its way
 }
 # Two stages in one step: the first action in this list that any of them asks for wins.
 PRIORITY = (Action.RETURN_FOR_FIX, Action.WAIT_PUSH, Action.ESCALATE, Action.ASK_OWNER_MERGE,
-            Action.RETRY, Action.MERGE, Action.DEPLOY, Action.START, Action.WAIT, Action.WAIT_OWNER)
+            Action.SYNC, Action.RETRY, Action.MERGE, Action.START, Action.WAIT, Action.WAIT_OWNER)
 STARTS = (Action.START, Action.RETRY)
-ATTEMPTS = STARTS + (Action.MERGE, Action.DEPLOY)  # what the pause of a stage holds back
+ATTEMPTS = STARTS + (Action.MERGE,)  # what the pause of a stage holds back
 
 
 def state_from_exit(code):
     """A stage worker's exit code as a result: 0 PASS, 1 FAIL, 7 LIMIT (usage limit, as in
     pr-review); anything else, a timeout (None) or a signal is `nieznane`."""
     return EXIT_STATES.get(code, State.UNKNOWN)
+
+
+def after_unknown(streak):
+    """HOM-888: the one retry rule. The action after `streak` `nieznane` in a row of one (head,
+    stage): RETRY up to MAX_UNKNOWN_RETRIES times, then ESCALATE (the owner)."""
+    return Action.RETRY if streak <= MAX_UNKNOWN_RETRIES else Action.ESCALATE
 
 
 # ---------- reading the facts ----------
@@ -99,10 +122,15 @@ def stage_status(facts, stage):
     if last == State.PASS:
         return Status.PASSED
     if last == State.FAIL:
+        if stage == Stage.REVIEW_CODEX and not codex_blocks(facts):
+            return Status.ADVISORY
         return Status.FAILED
     if last == State.LIMIT:
         return Status.LIMITED
-    return Status.UNKNOWN_ONCE if unknown_streak(facts, stage) == 1 else Status.UNKNOWN_AGAIN
+    if last == State.BEHIND:
+        return Status.BEHIND
+    return (Status.UNKNOWN_ONCE if after_unknown(unknown_streak(facts, stage)) == Action.RETRY
+            else Status.UNKNOWN_AGAIN)
 
 
 def unknown_streak(facts, stage):
@@ -130,14 +158,67 @@ def reviews_of(klasa):
     return REVIEWS if klasa == "B" else (Stage.REVIEW_CLAUDE,)
 
 
+def review_step(intake, facts=None):
+    """The reviewers the head of this intake needs: none for a class A head of documentation only
+    (owner D5, HOM-882: `automerge.docs_only`, the same rule the merge applies), else
+    reviews_of(klasa). Only an intake that said True skips them (None, an unknown rule: reviewed).
+    Owner D2 (HOM-883): from round 2 (an older head burned a round) class B gets Claude only."""
+    if intake.klasa == "A" and intake.docs_only is True:
+        return ()
+    if facts is not None and intake.klasa == "B" and _rounds_before(facts) and not (
+            _held(facts) and _history(facts, facts.sha, Stage.REVIEW_CODEX)):
+        return (Stage.REVIEW_CLAUDE,)  # a held head keeps a Codex result it was returned with
+    return reviews_of(intake.klasa)
+
+
+def _rounds_before(facts):
+    """The rounds older heads burned, without any Codex result (HOM-883): a blocking Codex FAIL of
+    an older head was returned, so its return key counts it."""
+    return _burned(facts, codex=False) - {facts.sha}
+
+
+def codex_blocks(facts):
+    """HOM-883 (owner D2): a Codex FAIL of the head blocks only in round 1 (no older head burned a
+    round) and only when its review comment carries a `REPRO:` line (Facts.repro_shas); every
+    other Codex FAIL is advisory: its findings stay in the review comment. A head that already has
+    a round key (returned, escalated) keeps it blocking: what decided that can change later (an
+    older head's FAIL read late, the comment edited), and only a new head moves the PR on."""
+    return _held(facts) or (facts.sha in facts.repro_shas and not _rounds_before(facts))
+
+
+def _held(facts):
+    """The head already has a round key (returned or escalated): its stages stay as they were
+    (HOM-883), so a later change of the round or of the comment does not release it unpushed."""
+    head = "mg:%d:%s" % (facts.pr, facts.sha)
+    return any(head + suffix in facts.done for suffix in ROUND_SUFFIXES)
+
+
 def failed_shas(facts):
     """SHAs that burned a fix round: a FAIL before the merge of a stage this PR needs, one round
-    per SHA."""
+    per SHA. A Codex FAIL counts only on the head and only when it blocks (HOM-883); an older
+    head's counts through its return key."""
+    return _burned(facts, codex=codex_blocks(facts))
+
+
+def _burned(facts, codex):
     intake = intake_of(facts)
-    ignored = {Stage.DEPLOY}
+    ignored = set()  # HOM-888: no `wdrozenie` result reaches the facts (no engine stage)
     if intake is not None and Stage.REVIEW_CODEX not in reviews_of(intake.klasa):
         ignored.add(Stage.REVIEW_CODEX)
-    return {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored}
+    # HOM-882: a review the head does not need (documentation only) burns no round of the head
+    unneeded = set(REVIEWS) - set(review_step(intake)) if intake is not None else set()
+    burned = {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored
+              and not (r.sha == facts.sha and r.stage in unneeded)
+              and (r.stage != Stage.REVIEW_CODEX or (codex and r.sha == facts.sha))}
+    # HOM-865: an older head merge-guard returned for a fix, whatever failed (also only CI, which
+    # leaves no review marker behind). The head itself counts by its results only: a red CI run a
+    # newer full run superseded gives its round back (HOM-829). `:burned` is the key the escalation
+    # of a failing head writes instead of the return key (review B4 of ae6c8bf: a reverted engine
+    # must still return that head); `:return-extra` the return under an owner grant.
+    prefix = "mg:%d:" % facts.pr
+    returned = {k[len(prefix):].rsplit(":", 1)[0] for k in facts.done
+                if k.startswith(prefix) and k.endswith(ROUND_SUFFIXES)}
+    return burned | (returned - {facts.sha})
 
 
 def steps(facts):
@@ -145,10 +226,9 @@ def steps(facts):
     intake = intake_of(facts)
     if intake is None:
         return [(Stage.INTAKE,)]
-    deploy = [(Stage.DEPLOY,)] if intake.klasa == "B" else []
-    if facts.merged:
-        return [(Stage.INTAKE,)] + deploy
-    out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS), reviews_of(intake.klasa)]
+    out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS)]
+    if review_step(intake, facts):
+        out.append(review_step(intake, facts))
     if intake.needs_eval:
         out.append((Stage.EVAL,))
     return out + [(Stage.MERGE,)]
@@ -255,9 +335,12 @@ def limit_holds(all_facts, signal, now):
 def _key(facts, stage, action):
     """The idempotency key of a one-time action; START and RETRY count the attempts."""
     if action == Action.RETURN_FOR_FIX:  # one return per SHA, whatever stage failed
-        return "mg:%d:%s:return" % (facts.pr, facts.sha)
+        # past MAX_ROUNDS (an owner grant) its own key: a reverted engine, which knows no grants,
+        # does not read it as done and escalates that head (review B4 of 863f1ef)
+        granted = len(failed_shas(facts)) > MAX_ROUNDS
+        return "mg:%d:%s%s" % (facts.pr, facts.sha, GRANTED_RETURN if granted else ":return")
     key = "mg:%d:%s:%s:%s" % (facts.pr, facts.sha, stage.value, action.value.lower())
-    if action in (Action.START, Action.RETRY, Action.MERGE, Action.DEPLOY):
+    if action in (Action.START, Action.RETRY, Action.MERGE):
         key += ":%d" % len(_history(facts, facts.sha, stage))
     return key
 
@@ -277,8 +360,27 @@ def _ask(facts, stage):
     action = OVERRIDES.get((stage, action), action)
     if action == Action.WAIT:
         return action, None
+    if action == Action.SYNC:  # HOM-864: one update per head, whichever stage read it
+        key = "mg:%d:%s%s" % (facts.pr, facts.sha, SYNC)
+        if key not in facts.done and _syncs(facts) < MAX_SYNCS:
+            return action, key
+        if key in facts.done and key + SYNC_FAILED not in facts.done:
+            return Action.WAIT, None
+        ask = key + ":escalate"  # never a round key (ROUND_SUFFIXES)
+        return (Action.WAIT_OWNER if ask in facts.done else Action.ESCALATE), ask
     key = _key(facts, stage, action)
+    if action == Action.RETURN_FOR_FIX:  # HOM-865: any round key of the head counts as done: a
+        for suffix in ROUND_SUFFIXES:  # change of the rounds, or a reopen (`:burned`), never returns twice
+            done = "mg:%d:%s%s" % (facts.pr, facts.sha, suffix)
+            if done in facts.done:
+                return AFTER_DONE[action], done
     return (AFTER_DONE[action], key) if key in facts.done else (action, key)
+
+
+def _syncs(facts):
+    """HOM-864: the update-branch calls of this PR (any head)."""
+    prefix = "mg:%d:" % facts.pr
+    return sum(1 for k in facts.done if k.startswith(prefix) and k.endswith(SYNC))
 
 
 def _flow(facts, holds):
@@ -288,16 +390,22 @@ def _flow(facts, holds):
     rounds = len(failed_shas(facts))
     shown = tuple((s, stage_status(facts, s)) for step in steps(facts) for s in step)
 
-    blocking, passed = ([], []) if facts.merged else gate_outcome(facts)
+    blocking, passed = gate_outcome(facts)
     override = tuple(g for g, _ in passed)
 
     def decision(action, stages=(), reason="", **kw):
         return Decision(facts.pr, facts.sha, action, tuple(stages), reason, klasa,
                         rounds=rounds, statuses=shown, override=override, **kw)
 
+    if facts.shared_with and not facts.closed:
+        # HOM-865: a commit status belongs to the SHA: while another open PR has the same head,
+        # none of them is merged or reported ready (Renovate, a draft, `guard:override` too)
+        return decision(Action.HOLD_GATE, (Stage.INTAKE,),
+                        "wspólny commit z %s: status należy do commita, zamknij jeden z PR-ów"
+                        % ", ".join("#%d" % n for n in facts.shared_with), gates=(SHARED_GATE,))
     if facts.renovate:
         return decision(Action.SKIP, reason="Renovate PR: renovate and homelab-renowacja handle it")
-    if facts.closed and not facts.merged:
+    if facts.closed:
         return decision(Action.DONE, reason="closed without a merge")
     if blocking:
         return decision(Action.HOLD_GATE, (Stage.INTAKE,), "; ".join(r for _, r in blocking),
@@ -310,9 +418,16 @@ def _flow(facts, holds):
             continue
         action = min(wanted, key=PRIORITY.index)
         reviewing = step[0] in REVIEWS
+        spent, budget = _budget(facts)
+        # HOM-865: the merge step too, whatever it asks (MERGE, a WAIT or RETRY of the merge, the
+        # owner's merge of class C): reviews can pass on a head without merge-guard starting them
+        # (a session, or an older head's FAIL that arrived while they ran)
+        # review B5 of bb96e83: every step after intake, so a new head past the budget shows the
+        # owner ask at once (also while its CI runs) and no CI-only FAIL of it is left unkept
+        if step != (Stage.INTAKE,) and spent >= budget:
+            # a FAIL of this head (e.g. CI) still keeps its return key for later heads
+            return _exhausted(facts, decision, step, budget, facts.sha in failed_shas(facts))
         if (reviewing or step == (Stage.EVAL,)) and action in STARTS:
-            spent = len(failed_shas(facts) - {facts.sha})
-            budget = MAX_ROUNDS + facts.extra_rounds
             if spent >= budget:
                 return _exhausted(facts, decision, [s for s, a, _ in asked if a == action],
                                   budget, False)
@@ -331,23 +446,43 @@ def _flow(facts, holds):
         stages = [s for s, a, _ in asked if a == action]
         keys = tuple(dict.fromkeys(k for _, a, k in asked if a == action and k))
         why = ", ".join("%s=%s" % (s.value, stage_status(facts, s).value) for s in step)
-        if action == Action.RETURN_FOR_FIX:
-            budget = MAX_ROUNDS + facts.extra_rounds
-            if rounds >= budget:
+        if action in (Action.ESCALATE, Action.WAIT_OWNER) and any(
+                stage_status(facts, s) == Status.BEHIND for s in stages):
+            why = ("gałąź jest w tyle za main, a jej aktualizacja (update-branch) nie dała nowej "
+                   "głowy: kliknij „Update branch” w PR-ze albo wypchnij nową głowę"
+                   if "mg:%d:%s%s" % (facts.pr, facts.sha, SYNC) in facts.done else
+                   "gałąź znów w tyle za main po %d aktualizacjach (update-branch): main rusza się "
+                   "szybciej niż obieg PR-a, zdecyduj o scaleniu albo kliknij „Update branch”"
+                   % MAX_SYNCS)
+        # WAIT_PUSH too: once escalated, the head's return key is done (HOM-865), and the same
+        # failing head must stay an owner ask on the next tick
+        if action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
+            if rounds >= budget:  # the head's own FAIL counts here
                 return _exhausted(facts, decision, stages, budget, True)
         return decision(action, stages, why, keys=keys,
                         burns_round=action == Action.RETURN_FOR_FIX)
 
-    if facts.merged:
-        return decision(Action.DONE, reason="merged" + (" and deployed" if klasa == "B" else ""))
     raise AssertionError("an open PR always ends on the merge step")
+
+
+def _budget(facts):
+    """(rounds burned by older heads, the fix-round budget). The one source of every round guard
+    (HOM-865): on every step after intake, and with the head's own FAIL (`failed_shas` with the
+    head) at a return."""
+    return len(failed_shas(facts) - {facts.sha}), MAX_ROUNDS + facts.extra_rounds
 
 
 def _exhausted(facts, decision, stages, budget, burns):
     key = "mg:%d:rounds:%d" % (facts.pr, budget)
-    action = Action.WAIT_OWNER if key in facts.done else Action.ESCALATE
+    # HOM-865: a FAIL of the head that used up the budget is not returned, so its `burned` key is
+    # written with the escalation: a later head still counts it (failed_shas), and a reverted
+    # engine, which knows only return keys, still returns the head. Escalated again while that key
+    # is missing, also when the owner ask of this budget is already recorded
+    # (review B5 of bb96e83); the executor marks only the keys not done yet.
+    keys = (key, "mg:%d:%s%s" % (facts.pr, facts.sha, BURNED)) if burns else (key,)
+    action = Action.WAIT_OWNER if all(k in facts.done for k in keys) else Action.ESCALATE
     return decision(action, stages, "%d fix rounds used up: no more without the owner" % budget,
-                    keys=(key,), burns_round=burns and action == Action.ESCALATE, exhausted=True)
+                    keys=keys, burns_round=burns and action == Action.ESCALATE, exhausted=True)
 
 
 def decide(facts: Facts, now: float, signal=None, holds=None) -> Decision:
@@ -366,5 +501,5 @@ def decide_queue(all_facts, now, signal=None):
 
 
 __all__ = ["MAX_ROUNDS", "LIMIT_WINDOW", "FREE_RESUMES", "CLAUDE_STAGES", "TRANSITIONS", "Result",
-           "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "reviews_of",
+           "after_unknown", "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "review_step", "reviews_of", "codex_blocks",
            "stage_status", "state_from_exit", "steps", "unknown_streak"]

@@ -21,6 +21,7 @@ import importlib.util
 import json
 import os
 import re
+import stat
 import subprocess
 
 from dataclasses import replace
@@ -35,7 +36,6 @@ MATRIX_FILE = ".ai/verifiability-matrix.json"
 CLASS_RULES = "scripts/agent/pr-etykiety"      # klasa(), as the PR label and etap2
 USAGE_PARSER = ".claude/hooks/limit-guard.py"  # parse_usage() of the usage.json lines
 RENOVATE = ("renovate[bot]", "app/renovate")
-UNWIRED = (Stage.DEPLOY,)  # K4: the eval is read (with_eval)
 USAGE_MAX_AGE = 15 * 60  # s; claude-usage writes every 5 min
 
 API_PATH = re.compile(r"repos/\{owner\}/\{repo\}/[A-Za-z0-9_./-]+(\?[A-Za-z0-9_=&.-]+)?")
@@ -58,6 +58,35 @@ DEPENDS_LINE = re.compile(r"^[ \t>*-]*depends[ -]on[ \t]*:(.*)$", re.IGNORECASE 
 DEPENDS_REF = re.compile(r"(?:#|/pull/)(\d+)")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 MAX_DEPENDENCIES = 10
+# HOM-865 A3: extra fix rounds past engine.MAX_ROUNDS come only from the owner's file in CT 103: one
+# line `<PR> <N> HOM-xx [reason]` (N 1..9, the largest line of a PR counts). The file must belong to
+# root and be writable by nobody else, so an agent cannot grant itself rounds; a GitHub label could
+# not tell the owner from the agent token, which acts as the owner (review B of #854).
+ROUNDS_FILE = "/etc/homelab/merge-guard-rundy"
+ROUNDS_LINE = re.compile(r"(\d{1,9})\s+([1-9])\s+HOM-\d+(?:\s.*)?")  # a longer number: skipped
+
+
+def extra_rounds(path, pr, owner=0):
+    """The fix rounds the owner added for PR `pr` in the rounds file, 0 without a usable line."""
+    if not path:
+        return 0
+    try:
+        # never blocks (a FIFO at the path): opened without waiting, read only as a regular file
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            f = open(fd, encoding="utf-8")
+        except Exception:
+            os.close(fd)
+            raise
+        with f:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != owner or st.st_mode & 0o022:
+                return 0
+            found = [int(m.group(2)) for m in map(ROUNDS_LINE.fullmatch, (x.strip() for x in f))
+                     if m and int(m.group(1)) == pr]
+    except Exception:  # noqa: BLE001 - any unreadable or odd file: no grant (fail closed, HOM-865)
+        return 0
+    return max(found, default=0)
 
 
 def parse_depends_on(body, own=0):
@@ -319,6 +348,24 @@ def history_facts(head, comments):
     return out
 
 
+FENCE = re.compile(r"^[ \t]*```.*?^[ \t]*```", re.DOTALL | re.MULTILINE)
+REPRO_LINE = re.compile(r"^[ \t]*REPRO:[ \t]*\S", re.MULTILINE)
+
+
+def repro_shas(comments):
+    """HOM-883 (owner D2): the heads whose second review (`-b` marker) failed with a `REPRO:` line
+    (a test or a reproduction, B3) outside a code block, in a comment of the repo owner. Only such
+    a FAIL of round 1 blocks; a missing or unreadable comment reads as advisory."""
+    out = set()
+    for c in comments:
+        body = c.get("body") or ""
+        if c.get("author_association") != "OWNER" or not REPRO_LINE.search(FENCE.sub("", body)):
+            continue
+        out.update(sha for second, sha, verdict in MARKER.findall(body)
+                   if second and verdict == "fail")
+    return frozenset(out)
+
+
 CHECKLIST_MARKER = "<!-- merge-guard:checklist -->"
 
 
@@ -360,6 +407,8 @@ def checks_facts(directory, sha, alive=pid_alive):
                     raise ValueError("not a result of this head")
                 if res["ok"]:
                     state = State.PASS
+                elif behind_only(res):  # HOM-864: main moved on, nothing of the head failed
+                    state = State.BEHIND
                 elif (res.get("run_checks") or {}).get("exit") != "timeout":
                     state = State.FAIL
                 detail = "; ".join(map(str, res.get("findings") or []))[:200]
@@ -375,16 +424,34 @@ EVAL_STATES = {"przeszla": (State.PASS, False), "niepotrzebna": (State.PASS, Fal
                "nieczytelne": (None, False)}
 
 
-def eval_fact(stan):
-    """(state or None, running) of an ewaluacja_pr state; anything unknown is no fact."""
+# automerge.eval_gate's refusal of a model-prompt head that lacks origin/main (HOM-864; the test
+# reads the real text from automerge): the only reason of that refusal
+EVAL_BEHIND = re.compile(r"head [0-9a-f]{7,40} does not contain origin/main \(\d+ commit\(s\) behind\)"
+                         r"[^;]*$")
+STAGE2_BEHIND = "model-prompt: "  # etap2.podsumuj's finding for the same case
+
+
+def behind_only(res):
+    """HOM-864: a stage 2 result whose one finding is the model-prompt head without origin/main."""
+    found = res.get("findings") or []
+    return (len(found) == 1 and str(found[0]).startswith(STAGE2_BEHIND)
+            and (res.get("model_prompt") or {}).get("zawiera_main") is False)
+
+
+def eval_fact(stan, opis=""):
+    """(state or None, running) of an ewaluacja_pr state; anything unknown is no fact. A refusal
+    only for a head behind origin/main is `za_main`, never a FAIL (HOM-864)."""
+    if stan == "odmowa" and EVAL_BEHIND.match(opis or ""):
+        return State.BEHIND, False
     return EVAL_STATES.get(stan, (None, False))
 
 
 def reviews_passed(facts):
     """Every reviewer the class of the head needs (engine.reviews_of) passed."""
     intake = engine.intake_of(facts)
-    return intake is not None and all(engine.stage_status(facts, s) == Status.PASSED
-                                      for s in engine.reviews_of(intake.klasa))
+    done = (Status.PASSED, Status.ADVISORY)  # HOM-883: an advisory Codex FAIL is a done review
+    return intake is not None and all(engine.stage_status(facts, s) in done
+                                      for s in engine.review_step(intake, facts))
 
 
 def with_eval(facts, read, now, out=None):
@@ -401,7 +468,7 @@ def with_eval(facts, read, now, out=None):
         if out:
             out("merge-guard: eval of PR #%d not read: %s" % (facts.pr, str(e)[:200]))
         return facts
-    state, busy = eval_fact(stan)
+    state, busy = eval_fact(stan, opis)
     if busy:
         return replace(facts, running=facts.running | {(facts.sha, Stage.EVAL)})
     if state is None:
@@ -456,6 +523,14 @@ class Rules:
         except Exception:  # noqa: BLE001 - no gate: FAIL stands
             return None
 
+    def docs_only(self, files):
+        """automerge.docs_only of this checkout (HOM-882, owner D5); False when it is missing or
+        fails, so the head is reviewed (fail closed)."""
+        try:
+            return self._mod.am.docs_only(files) is True
+        except Exception:  # noqa: BLE001 - no rule: a review
+            return False
+
     def intake(self, sha, files, now):
         try:
             if not files:
@@ -464,7 +539,7 @@ class Rules:
             with open(os.path.join(self.root, MATRIX_FILE), encoding="utf-8") as f:
                 paths = self._mod.am.eval_paths(f.read(), files)
             return Result(sha, Stage.INTAKE, State.PASS, now, klasa=self._mod.klasa(files),
-                          needs_eval=bool(paths))
+                          needs_eval=bool(paths), docs_only=self.docs_only(files))
         except Exception as e:  # noqa: BLE001 - a classification error is `nieznane`
             return Result(sha, Stage.INTAKE, State.UNKNOWN, now, detail=str(e)[:200])
 
@@ -473,11 +548,12 @@ class Source:
     """The facts of every open PR."""
 
     def __init__(self, github, etap2_dir, usage_path, rules=None, parse_usage=None, alive=pid_alive,
-                 eval_reader=None, out=print):
+                 eval_reader=None, out=print, rounds_file=None):
         self.github, self.etap2_dir, self.usage_path = github, etap2_dir, usage_path
         self.rules = rules or Rules()
         self.parse_usage, self.alive = parse_usage, alive
         self.eval_reader, self.out = eval_reader, out  # K4: _eval.stan(gh) from __main__
+        self.rounds_file = rounds_file  # HOM-865: None (tests) reads no file
 
     def open_prs(self):
         return self.github.get("pulls?state=open&per_page=100",
@@ -514,7 +590,9 @@ class Source:
         results = [self.rules.intake(sha, files, now)] + ci + checks + reviews + history
         facts = Facts(number, sha, tuple(results), frozenset(running), labels=labels,
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
-                      checklist_body=checklist.get("body", ""))
+                      checklist_body=checklist.get("body", ""),
+                      extra_rounds=extra_rounds(self.rounds_file, number),
+                      repro_shas=repro_shas(comments))
         return with_eval(facts, self.eval_reader, now, self.out)
 
     def run_steps(self, run_id, attempt):

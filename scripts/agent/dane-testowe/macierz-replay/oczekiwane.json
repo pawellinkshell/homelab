@@ -1,0 +1,224 @@
+{
+ "bez_bazowej": {
+  "bez_stanu": 8,
+  "decyzje": 9,
+  "decyzje_zgodne": 4,
+  "historia": 3,
+  "punkty": 28,
+  "roznice": [
+   {
+    "bylo": "blocked — retry-limit: PR #10: 4/5 recenzji",
+    "do": "2026-11-10T08:10:00+01:00",
+    "issue": "HOM-1",
+    "n": 1,
+    "nowa": "ready",
+    "od": "2026-11-10T08:10:00+01:00",
+    "rodzaj": "decyzja"
+   },
+   {
+    "bylo": "blocked — owner-wait: etykieta czeka-na-właściciela",
+    "do": "2026-11-10T08:20:00+01:00",
+    "issue": "HOM-2",
+    "n": 1,
+    "nowa": "blocked — owner-wait: etykieta czeka-na-właściciela; budget: 9 przebiegów Cezara > 8; budget: 7.50 USD Cezara > 5.00",
+    "od": "2026-11-10T08:20:00+01:00",
+    "rodzaj": "decyzja"
+   },
+   {
+    "bylo": "start sesji",
+    "do": "2026-11-10T08:45:00+01:00",
+    "issue": "HOM-4",
+    "n": 1,
+    "nowa": "blocked — capacity: limit 5 h wyczerpany, odnowienie 2026-11-10T09:30:00+01:00; collision-pr: PR #11 (HOM-2): deploy/app/compose.yaml; collision-pr: PR #13 (HOM-5): deploy/app/x.env",
+    "od": "2026-11-10T08:45:00+01:00",
+    "rodzaj": "start"
+   },
+   {
+    "bylo": "ready",
+    "do": "2026-11-10T09:10:00+01:00",
+    "issue": "HOM-4",
+    "n": 1,
+    "nowa": "queue — collision-pr: PR #13 (HOM-5): deploy/app/x.env",
+    "od": "2026-11-10T09:10:00+01:00",
+    "rodzaj": "decyzja"
+   },
+   {
+    "bylo": "start sesji",
+    "do": "2026-11-10T09:15:00+01:00",
+    "issue": "HOM-6",
+    "n": 1,
+    "nowa": "blocked — blocked-by: HOM-1 (In Progress); capacity: limit 5 h wyczerpany, odnowienie 2026-11-10T09:30:00+01:00",
+    "od": "2026-11-10T09:15:00+01:00",
+    "rodzaj": "start"
+   },
+   {
+    "bylo": "start sesji",
+    "do": "2026-11-10T09:20:00+01:00",
+    "issue": "HOM-8",
+    "n": 1,
+    "nowa": "blocked — capacity: limit 5 h wyczerpany, odnowienie 2026-11-10T09:30:00+01:00",
+    "od": "2026-11-10T09:20:00+01:00",
+    "rodzaj": "start"
+   },
+   {
+    "bylo": "start sesji",
+    "do": "2026-11-10T09:25:00+01:00",
+    "issue": "HOM-7",
+    "n": 1,
+    "nowa": "blocked — capacity: limit 5 h wyczerpany, odnowienie 2026-11-10T09:30:00+01:00; collision-session: sesja HOM-6: docs/b.md",
+    "od": "2026-11-10T09:25:00+01:00",
+    "rodzaj": "start"
+   },
+   {
+    "bylo": "queue — collision-session: sesja HOM-7: docs/a.md",
+    "do": "2026-11-10T09:35:00+01:00",
+    "issue": "HOM-5",
+    "n": 1,
+    "nowa": "queue — collision-session: sesja HOM-7: docs/",
+    "od": "2026-11-10T09:35:00+01:00",
+    "rodzaj": "decyzja"
+   },
+   {
+    "bylo": "start sesji",
+    "do": "2026-11-10T10:40:00+01:00",
+    "issue": "HOM-6",
+    "n": 1,
+    "nowa": "queue — collision-session: sesja HOM-7: docs/",
+    "od": "2026-11-10T10:40:00+01:00",
+    "rodzaj": "start"
+   },
+   {
+    "bylo": "ready",
+    "do": "2026-11-10T10:45:00+01:00",
+    "issue": "HOM-6",
+    "n": 1,
+    "nowa": "queue — running: żywa sesja s6-b; collision-session: sesja HOM-7: docs/",
+    "od": "2026-11-10T10:45:00+01:00",
+    "rodzaj": "decyzja"
+   }
+  ],
+  "starty": 19,
+  "starty_zgodne": 14,
+  "wersje_punkty": 0
+ },
+ "z_bazowa": {
+  "bez_stanu": 8,
+  "decyzje": 9,
+  "decyzje_zgodne": 4,
+  "historia": 3,
+  "punkty": 31,
+  "roznice": [
+   {
+    "bylo": "blocked — retry-limit: PR #10: 4/5 recenzji",
+    "do": "2026-11-10T08:10:00+01:00",
+    "issue": "HOM-1",
+    "n": 1,
+    "nowa": "ready",
+    "od": "2026-11-10T08:10:00+01:00",
+    "rodzaj": "decyzja"
+   },
+   {
+    "bylo": "blocked — retry-limit: PR #10: 4/4 recenzji",
+    "do": "2026-11-10T09:50:00+01:00",
+    "issue": "HOM-1",
+    "n": 11,
+    "nowa": "ready",
+    "od": "2026-11-10T08:10:00+01:00",
+    "rodzaj": "wersje"
+   },
+   {
+    "bylo": "blocked — owner-wait: etykieta czeka-na-właściciela",
+    "do": "2026-11-10T08:20:00+01:00",
+    "issue": "HOM-2",
+    "n": 1,
+    "nowa": "blocked — owner-wait: etykieta czeka-na-właściciela; budget: 9 przebiegów Cezara > 8; budget: 7.50 USD Cezara > 5.00",
+    "od": "2026-11-10T08:20:00+01:00",
+    "rodzaj": "decyzja"
+   },
+   {
+    "bylo": "start sesji",
+    "do": "2026-11-10T08:45:00+01:00",
+    "issue": "HOM-4",
+    "n": 1,
+    "nowa": "blocked — capacity: limit 5 h wyczerpany, odnowienie 2026-11-10T09:30:00+01:00; collision-pr: PR #11 (HOM-2): deploy/app/compose.yaml; collision-pr: PR #13 (HOM-5): deploy/app/x.env",
+    "od": "2026-11-10T08:45:00+01:00",
+    "rodzaj": "start"
+   },
+   {
+    "bylo": "ready",
+    "do": "2026-11-10T09:10:00+01:00",
+    "issue": "HOM-4",
+    "n": 1,
+    "nowa": "queue — collision-pr: PR #13 (HOM-5): deploy/app/x.env",
+    "od": "2026-11-10T09:10:00+01:00",
+    "rodzaj": "decyzja"
+   },
+   {
+    "bylo": "start sesji",
+    "do": "2026-11-10T09:15:00+01:00",
+    "issue": "HOM-6",
+    "n": 1,
+    "nowa": "blocked — blocked-by: HOM-1 (In Progress); capacity: limit 5 h wyczerpany, odnowienie 2026-11-10T09:30:00+01:00",
+    "od": "2026-11-10T09:15:00+01:00",
+    "rodzaj": "start"
+   },
+   {
+    "bylo": "start sesji",
+    "do": "2026-11-10T09:20:00+01:00",
+    "issue": "HOM-8",
+    "n": 1,
+    "nowa": "blocked — capacity: limit 5 h wyczerpany, odnowienie 2026-11-10T09:30:00+01:00",
+    "od": "2026-11-10T09:20:00+01:00",
+    "rodzaj": "start"
+   },
+   {
+    "bylo": "start sesji",
+    "do": "2026-11-10T09:25:00+01:00",
+    "issue": "HOM-7",
+    "n": 1,
+    "nowa": "blocked — capacity: limit 5 h wyczerpany, odnowienie 2026-11-10T09:30:00+01:00; collision-session: sesja HOM-6: docs/b.md",
+    "od": "2026-11-10T09:25:00+01:00",
+    "rodzaj": "start"
+   },
+   {
+    "bylo": "queue — collision-session: sesja HOM-7: docs/a.md",
+    "do": "2026-11-10T09:35:00+01:00",
+    "issue": "HOM-5",
+    "n": 1,
+    "nowa": "queue — collision-session: sesja HOM-7: docs/",
+    "od": "2026-11-10T09:35:00+01:00",
+    "rodzaj": "decyzja"
+   },
+   {
+    "bylo": "blocked — retry-limit: PR #10: 5/4 recenzji",
+    "do": "2026-11-10T10:20:00+01:00",
+    "issue": "HOM-1",
+    "n": 1,
+    "nowa": "blocked — retry-limit: PR #10: 5/5 recenzji",
+    "od": "2026-11-10T10:20:00+01:00",
+    "rodzaj": "wersje"
+   },
+   {
+    "bylo": "start sesji",
+    "do": "2026-11-10T10:40:00+01:00",
+    "issue": "HOM-6",
+    "n": 1,
+    "nowa": "queue — collision-session: sesja HOM-7: docs/",
+    "od": "2026-11-10T10:40:00+01:00",
+    "rodzaj": "start"
+   },
+   {
+    "bylo": "ready",
+    "do": "2026-11-10T10:45:00+01:00",
+    "issue": "HOM-6",
+    "n": 1,
+    "nowa": "queue — running: żywa sesja s6-b; collision-session: sesja HOM-7: docs/",
+    "od": "2026-11-10T10:45:00+01:00",
+    "rodzaj": "decyzja"
+   }
+  ],
+  "starty": 19,
+  "starty_zgodne": 14,
+  "wersje_punkty": 31
+ }
+}

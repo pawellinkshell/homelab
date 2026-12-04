@@ -111,7 +111,7 @@ class TestSelection(unittest.TestCase):
         with mock.patch.object(run_checks, "changed_files",
                                return_value=(["scripts/agent/macierz"], set())), \
                 mock.patch.object(run_checks, "select", return_value=[]), \
-                mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", "--base", "HEAD"]), \
+                mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", "--no-cache", "--base", "HEAD"]), \
                 mock.patch.dict(os.environ, {"CEZ_BASE": "HEAD"}), \
                 mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             rc = run_checks.main()
@@ -320,16 +320,19 @@ class TestShown(unittest.TestCase):
         self.assertEqual(run_checks.shown(self.TEXT, 1), ["start", "WARN a", "noise", "", "OK all"])
 
     def captured(self, argv, env):
-        """True when main() captures the output of the check it runs."""
-        done = subprocess.CompletedProcess([], 0, "OK\n")
+        """True when main() prints only the short form of a passing check's output. HOM-862: the
+        output is always captured (scripts run in a pool), --verbose and CI print all of it."""
+        done = (0, "start\nnoise\nOK\n", False)  # HOM-887: run_script keeps a Popen, mock it whole
         with mock.patch.dict(os.environ, env), \
-             mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", *argv]), \
+             mock.patch.object(sys, "argv", ["run_checks.py", "--no-events", "--no-cache", *argv]), \
              mock.patch.object(run_checks, "changed_files", return_value=(["README.md"], set())), \
              mock.patch.object(run_checks, "select", return_value=[("links", "scripts/checks/x.py", "t")]), \
-             mock.patch.object(run_checks.subprocess, "run", return_value=done) as run, \
-             mock.patch("builtins.print"):
+             mock.patch.object(run_checks, "run_script", return_value=done), \
+             mock.patch("builtins.print") as out:
             self.assertEqual(run_checks.main(), 0)
-        return "stdout" in run.call_args.kwargs
+        text = "\n".join(str(a) for c in out.call_args_list for a in c.args)
+        self.assertIn("OK", text)
+        return "start" not in text
 
     def test_ci_and_verbose_print_everything(self):
         self.assertTrue(self.captured([], {"CI": ""}))

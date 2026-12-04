@@ -20,6 +20,8 @@ from merge_guard import engine, github_reporter, shadow, sources  # noqa: E402
 from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # noqa: E402
 
 HEAD, OLD = "a" * 40, "b" * 40
+# etap2.podsumuj's text for a model-prompt head without origin/main (HOM-864)
+BEHIND_FINDING = "model-prompt: głowa nie zawiera origin/main (.claude/hooks/x.py)"
 UNIT = os.path.join(sources.ROOT, "deploy", "merge-guard", "merge-guard.service")
 
 
@@ -115,7 +117,7 @@ class Sandbox(unittest.TestCase):
         with mock.patch("subprocess.Popen", forbidden), mock.patch("os.system", forbidden), \
                 mock.patch("urllib.request.urlopen", forbidden), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(["--once"], env=self.env if env is None else env, run=gh,
+            code = cli.main(["--once"], rounds_file=os.path.join(self.dir, "no-rounds"), env=self.env if env is None else env, run=gh,
                             eval_reader=read_eval)
         return code, out.getvalue() + err.getvalue()
 
@@ -124,7 +126,7 @@ class ShadowWritesNothing(Sandbox):
     """A6: reads only; the decision log and the panel's snapshot are the files written."""
 
     PRS = {
-        1: (HEAD, "docs/a.md", [check("success")], []),
+        1: (HEAD, "scripts/a.py", [check("success")], []),
         2: (OLD, "deploy/homepage/x.yaml", [check("failure")], []),
         3: ("c" * 40, "CLAUDE.md", [check("success")],
             [status("Cezar review", "success"), status("Cezar review B", "success")]),
@@ -158,9 +160,16 @@ class ShadowWritesNothing(Sandbox):
         self.assertEqual(code, 0, out)
         self.assert_read_only(gh)
         after = tree(self.dir)
+        # HOM-865: PR #2 spends a round (RETURN_FOR_FIX): the fuse records only its round key in
+        # executor.json; nothing runs and nothing else is written
         self.assertEqual(set(after) - set(before), {os.path.join("state", "decisions.jsonl"),
                                                     os.path.join("state", "state.json"),
-                                                    os.path.join("state", "report.json")})
+                                                    os.path.join("state", "report.json"),
+                                                    os.path.join("state", "executor.json")})
+        with open(os.path.join(self.dir, "state", "executor.json"), encoding="utf-8") as f:
+            keys = json.load(f)["keys"]
+        self.assertEqual({(k, v["outcome"]) for k, v in keys.items()},
+                         {("mg:2:%s:burned" % OLD, "shadow")})
         self.assertEqual({k: after[k] for k in before}, before)
         got = {(r["pr"], r["stage"]): (r["action"], r["klasa"]) for r in self.lines()}
         self.assertEqual(got[(1, "run_checks")], ("START", "A"))
@@ -294,7 +303,7 @@ class Log(Sandbox):
         """PR 1 stopped on the limit in the Claude review, PR 2 failed CI."""
         self.write("etap2/%s.json" % HEAD, {"sha": HEAD, "ok": True})
         return FakeGh(github({
-            1: (HEAD, "docs/a.md", [check("success")],
+            1: (HEAD, "scripts/a.py", [check("success")],
                 [status("Cezar review", "pending", now - 60, "Przerwane limitem; po resecie")]),
             2: (OLD, "docs/b.md", [check("failure")], [])}))
 
@@ -338,6 +347,25 @@ class Log(Sandbox):
             got = row(klasa)
             self.assertEqual((got["statuses"]["recenzja_codex"], got["unknown"]), (status_, unknown),
                              klasa)
+
+    def test_codex_advisory_and_not_needed_from_round_two(self):
+        # HOM-883: an advisory FAIL shows as such; from round 2 class B has no Codex review
+        base = (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B", needs_eval=False),
+                Result(HEAD, Stage.REVIEW_CODEX, State.FAIL, 2))
+        row = shadow.pr_row("t", Facts(1, HEAD, base), self.decision())
+        self.assertEqual(row["statuses"]["recenzja_codex"], "doradczo")
+        later = Facts(1, HEAD, base, done=frozenset({"mg:1:%s:return" % OLD}))
+        row = shadow.pr_row("t", later, self.decision())
+        self.assertEqual(row["statuses"]["recenzja_codex"], "nie_dotyczy")
+
+    def test_no_review_is_needed_for_documentation_only(self):
+        # HOM-882 (owner D5): the panel and the checklist show both reviews as not needed
+        facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="A",
+                                       needs_eval=False, docs_only=True),))
+        got = shadow.pr_row("t", facts, self.decision())["statuses"]
+        self.assertEqual((got["recenzja_claude"], got["recenzja_codex"]),
+                         ("nie_dotyczy", "nie_dotyczy"))
+        self.assertTrue(sources.reviews_passed(facts))
 
 
 class Mappings(Sandbox):
@@ -390,6 +418,32 @@ class Mappings(Sandbox):
         self.assertEqual([(r.sha, r.stage) for r in got],
                          [(OLD, Stage.REVIEW_CLAUDE), ("c" * 40, Stage.REVIEW_CODEX)])
 
+    def test_repro_only_from_the_owners_failed_second_review(self):
+        """HOM-883 A1: a `REPRO:` line outside a code block of the owner's `-b` FAIL comment."""
+        def comment(sha, text, verdict="fail", who="OWNER", second="-b"):
+            return {"author_association": who, "updated_at": iso(5), "body":
+                    "**Druga recenzja**\n\n%s\n\n<!-- orca-pr-review%s run=r1 sha=%s verdict=%s -->"
+                    % (text, second, sha, verdict)}
+        repro = "| B1 | FAIL | x |\n\n## Fixes required\n1. B1: fix.\nREPRO: B1 python3 t.py\n\nVERDICT: fail"
+        fenced = "| S2 | FAIL | x |\n\n```text\nREPRO: B1 python3 t.py\n```\n\nVERDICT: fail"
+        shas = ["%x" % i * 40 for i in range(1, 8)]
+        got = sources.repro_shas([
+            comment(shas[0], repro), comment(shas[1], fenced), comment(shas[2], repro, who="NONE"),
+            comment(shas[3], repro, second=""), comment(shas[4], repro, verdict="pass"),
+            comment(shas[5], "| B1 | FAIL | REPRO: inline |\n\nVERDICT: fail"),
+            comment(shas[6], "  REPRO:   \n\nVERDICT: fail"), {"body": None}])
+        self.assertEqual(got, frozenset({shas[0]}))
+
+    def test_an_advisory_codex_fail_counts_as_reviewed(self):
+        """HOM-883 A5: the eval start and the panel read an advisory FAIL as a done review."""
+        facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B",
+                                       needs_eval=True),
+                                Result(HEAD, Stage.REVIEW_CLAUDE, State.PASS, 2),
+                                Result(HEAD, Stage.REVIEW_CODEX, State.FAIL, 3)))
+        self.assertTrue(sources.reviews_passed(facts))
+        blocking = Facts(1, HEAD, facts.results, repro_shas=frozenset({HEAD}))
+        self.assertFalse(sources.reviews_passed(blocking))
+
     def test_checks_from_stage_two(self):
         def read(alive=lambda pid: False):
             results, running = sources.checks_facts(self.etap2, HEAD, alive)
@@ -400,6 +454,13 @@ class Mappings(Sandbox):
         for body, state in (({"sha": HEAD, "ok": True}, State.PASS),
                             ({"sha": HEAD, "ok": False, "run_checks": {"exit": 1}}, State.FAIL),
                             ({"sha": HEAD, "ok": False, "run_checks": {"exit": "timeout"}}, State.UNKNOWN),
+                            # HOM-864 A6: only the model-prompt head lacking origin/main failed
+                            ({"sha": HEAD, "ok": False, "findings": [BEHIND_FINDING],
+                              "run_checks": {"ok": True}, "model_prompt": {"zawiera_main": False}},
+                             State.BEHIND),
+                            ({"sha": HEAD, "ok": False, "findings": [BEHIND_FINDING, "run_checks: x"],
+                              "run_checks": {"ok": False, "exit": 1},
+                              "model_prompt": {"zawiera_main": False}}, State.FAIL),
                             ({"sha": OLD, "ok": True}, State.UNKNOWN),
                             ({"sha": HEAD}, State.UNKNOWN), ("{broken", State.UNKNOWN)):
             self.write("etap2/%s.json" % HEAD, body)
@@ -431,6 +492,27 @@ class Mappings(Sandbox):
                 (".ai/orca/workflows/pr-review.yaml", "B", True), ("CLAUDE.md", "C", True)):
             r = rules.intake(HEAD, [{"filename": name, "status": "modified"}], 1)
             self.assertEqual((r.state, r.klasa, r.needs_eval), (State.PASS, klasa, needs_eval), name)
+
+    def test_docs_only_by_the_automerge_rule(self):
+        # HOM-882 A3: the same automerge.docs_only as the merge; anything else is reviewed
+        rules = sources.Rules()
+        for files, docs_only in (([{"filename": "docs/a.md", "status": "modified"}], True),
+                                 ([{"filename": ".ai/okf/x.md", "status": "added"}], True),
+                                 ([{"filename": "docs/a.md"}, {"filename": "scripts/x.py"}], False),
+                                 ([{"filename": "CLAUDE.md"}], False)):
+            r = rules.intake(HEAD, files, 1)
+            self.assertEqual((r.state, r.docs_only), (State.PASS, docs_only), files)
+
+    def test_a_broken_docs_only_rule_means_a_review(self):
+        rules = sources.Rules()
+        rules.module()
+
+        def boom(files):
+            raise ValueError("x")
+
+        with mock.patch.object(rules.module().am, "docs_only", boom, create=True):
+            r = rules.intake(HEAD, [{"filename": "docs/a.md"}], 1)
+        self.assertEqual((r.state, r.klasa, r.docs_only), (State.PASS, "A", False))
 
     def test_classification_error_is_unknown(self):
         self.assertEqual(sources.Rules().intake(HEAD, [], 1).state, State.UNKNOWN)

@@ -1,6 +1,6 @@
 # merge-guard: dyspozytor PR-ów (klasy A, B, C, scalenie A i B, wymagany check na `main`)
 
-`merge-guard` w CT 103 co przebieg (domyślnie 5 min) czyta otwarte PR-y, wylicza dla każdego
+`merge-guard` w CT 103 co przebieg (60 s, HOM-861) czyta otwarte PR-y, wylicza dla każdego
 jedną następną akcję, wykonuje ją i zapisuje w dzienniku oraz w migawce `state.json`. Prowadzi
 wszystkie klasy PR-ów (A, B, C): testy etapu 2, recenzje, ewaluację, scalenie klas A i B i
 śledzenie wdrożenia klasy B. Na każdym otwartym PR-ze zapisuje status `merge-guard` (wymagany
@@ -24,8 +24,18 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
 \* tylko PR ze ścieżkami typu `model-prompt`; \*\* tylko klasa B.
 
 * Etapy w nawiasach idą równolegle. Następny krok rusza po PASS wszystkich etapów poprzedniego.
+* Recenzja Codexa w klasie B jest doradcza (decyzja D2, HOM-883): jej FAIL blokuje tylko w
+  pierwszej rundzie i tylko, gdy komentarz recenzji ma linię `REPRO:` (test albo odtworzenie,
+  poza blokiem kodu). Każdy inny FAIL Codexa nie pali rundy i nie oddaje PR-a, a checklista
+  pokazuje „💬 FAIL doradczo”; uwagi zostają w komentarzu recenzji. Do scalenia HOM-884 recenzent
+  B nie pisze `REPRO:`, więc FAIL Codexa nie blokuje nigdy. Od drugiej rundy klasa B dostaje już
+  tylko recenzję Claude. Kontrole K1–K3 blokują dalej w `run_checks` (etap 2) i w `automerge`.
 * Recenzja Claude jest wymagana dla każdej klasy, recenzja Codexa **tylko dla klasy B**. W klasie
   A i C etap `recenzja_codex` nie istnieje, a panel pokazuje „niepotrzebna”.
+* PR klasy A tylko z dokumentacją (`automerge.docs_only`: `docs/`, karty `.ai/okf/**/*.md`, `*.md`
+  poza `.ai/`) nie ma kroku recenzji: po CI i `run_checks` idzie prosto do scalenia, a panel i
+  checklista pokazują obie recenzje jako „nie dotyczy” (decyzja D5, HOM-882). Gdy reguły nie da się
+  odczytać, PR jest recenzowany.
 * Ewaluacja rusza dopiero po PASS wymaganych recenzji, nigdy obok nich.
 * Nowy SHA: wyniki poprzedniego SHA przestają się liczyć. Licznik spalonych rund zostaje.
 * PR-y Renovate są pomijane (status `success` „nie dotyczy”, scala Renovate). Szkice i PR-y
@@ -33,8 +43,8 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
 
 | Klasa | Status `success`, gdy | Kto scala | Po scaleniu |
 |---|---|---|---|
-| A | CI, run_checks, recenzja Claude (+ ewaluacja przy `model-prompt`) | merge-guard (`automerge`) | nic |
-| B | jak A + recenzja Codex | merge-guard (`automerge`) | wdrożenie, smoke i wycofanie robi `homelab-renowacja`; merge-guard je śledzi |
+| A | CI, run_checks, recenzja Claude (+ ewaluacja przy `model-prompt`; bez recenzji, gdy PR to sama dokumentacja) | merge-guard (`automerge`) | nic |
+| B | jak A + recenzja Codex w rundzie 1 (jej FAIL blokuje tylko z `REPRO:`) | merge-guard (`automerge`) | wdrożenie, smoke i wycofanie robi `homelab-renowacja`; merge-guard je śledzi |
 | C | jak A | właściciel, zwykły przycisk *Squash and merge* | — |
 | Renovate | zawsze („nie dotyczy”) | Renovate | renowacja |
 
@@ -46,7 +56,7 @@ Co robi efektor (`executor.py`) na każdym etapie:
 | `recenzja_claude` | `pr-review <PR> --no-wait` bez ewaluacji, potem `pr-review --result` w tle |
 | `recenzja_codex` (klasa B) | w tym samym przebiegu: `pr-review <PR> --no-wait --drugi` (Orca `pr-review-b`), potem `--result` |
 | `ewaluacja` | `ewaluacja_pr.zapewnij`; stan czytany w każdym przebiegu |
-| `scalenie` A/B | najpierw status `success`, w następnym przebiegu `scripts/agent/automerge <PR>` z `MERGE_GUARD_EXECUTOR=1` (te same bramy, squash przypięty do SHA) |
+| `scalenie` A/B | najpierw status `success`, zaraz po jego zapisie, w tym samym przebiegu, `scripts/agent/automerge <PR>` z `MERGE_GUARD_EXECUTOR=1` (te same bramy, squash przypięty do SHA); gdy zapis statusu się nie uda, w następnym przebiegu |
 | `scalenie` C | status `success` „czeka na scalenie przez właściciela” i w checkliście „Dla właściciela”; nigdy automerge |
 
 * **Idempotencja:** każda akcja ma klucz `mg:<pr>:<sha>:…` zapisany w
@@ -57,7 +67,9 @@ Co robi efektor (`executor.py`) na każdym etapie:
   właściciel.
 * **Nieudane scalenie** (konflikt, gałąź za `main`, wyłącznik `automerge-disabled`, przekroczony
   czas) to `nieznane`, nigdy `FAIL`: runda się nie pali. Jedna powtórka, potem „Dla właściciela”.
-  Chwilowy błąd API GitHuba niczego nie zapisuje; scalenie rusza w następnym przebiegu.
+  Chwilowy błąd API GitHuba (także status `merge-guard` jeszcze niewidoczny przy scaleniu) niczego
+  nie zapisuje; scalenie rusza w następnym przebiegu. Takie błędy merge-guard ponawia przez około
+  godzinę, potem `nieznane`.
 * **Wdrożenie klasy B:** `homelab-renowacja` (co 30 min, :20/:50) wdraża każde scalenie, robi smoke
   i przy ❌ od razu wycofuje oraz zakłada zadanie „Dla właściciela”. merge-guard czyta jego
   komentarze pod PR-em i zapisuje klucze `…:deploy`, `…:smoke`, `…:rollback` w `executor.json`
@@ -75,17 +87,28 @@ Bramy wstrzymują PR na etapie `wejscie` (akcja `HOLD_GATE`): żaden dalszy etap
 | szkic | PR jest w stanie Draft | `szkic (Draft)` |
 | `wip`, `hold` | PR ma etykietę `wip` albo `hold` | `etykieta hold: zdejmij ją…` |
 | `Depends-On` | w treści PR jest `Depends-On: #123` (kilka linii, kilka numerów, link `…/pull/123`), a wskazany PR nie jest scalony | `czeka na scalenie #123` |
+| `wspolny-commit` | inny otwarty PR ma tę samą głowę (SHA); status `merge-guard` należy do commita, więc żaden z nich nie jest scalany ani zgłaszany jako gotowy (HOM-865) | `wspólny commit z #123: status należy do commita, zamknij jeden z PR-ów` |
 
 Szkic z zielonym CI zdejmuje timer `pr-powiadomienia` (`gh pr ready`). **Obejście:** etykieta
-`guard:override` przepuszcza `wip`, `hold` i `Depends-On`, nigdy szkicu, `FAIL`, limitu rund ani
-decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
+`guard:override` przepuszcza `wip`, `hold` i `Depends-On`, nigdy szkicu, `wspolny-commit`, `FAIL`,
+limitu rund ani decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
+
+**Dodatkowe rundy (HOM-865):** tylko plik właściciela `/etc/homelab/merge-guard-rundy` w CT 103.
+Jedna linia `<PR> <N> HOM-xx [powód]` daje PR-owi N rund ponad limit 2 (N od 1 do 9, liczy się
+największa linia PR-a). Plik musi należeć do roota i nikt inny nie może go zapisywać, inaczej
+merge-guard go pomija; agent nie może więc sam dodać sobie rund. Etykieta w GitHubie nie wystarcza,
+bo token agenta działa tam jako właściciel. Z powłoki Proxmoksa:
+
+```bash
+pct exec 103 -- sh -c 'mkdir -p /etc/homelab && echo "854 1 HOM-865 jeszcze jedna runda" >> /etc/homelab/merge-guard-rundy && chmod 644 /etc/homelab/merge-guard-rundy'
+```
 
 ## Cztery stany etapu
 
 | Stan | Kod wyjścia | Co robi merge-guard |
 |---|---|---|
 | `PASS` | 0 | przechodzi dalej |
-| `FAIL` | 1 | pali jedną rundę, oddaje PR do poprawki (`RETURN_FOR_FIX`); piąta runda: pytanie do właściciela |
+| `FAIL` | 1 | pali jedną rundę, oddaje PR do poprawki (`RETURN_FOR_FIX`); druga runda: pytanie do właściciela (decyzja D3, HOM-854) |
 | `nieznane` | inny kod, timeout | jedna powtórka (`RETRY`); drugie z rzędu: pytanie do właściciela (`ESCALATE`) |
 | `LIMIT` | 7 albo sygnał `claude-usage` | wstrzymuje tylko etapy, które ten limit zużywają ([pauza LIMIT](#pauza-limit)) |
 
@@ -95,10 +118,11 @@ decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
 
 * **Status `merge-guard`** (commit status na SHA głowy, decyzja HOM-818: bez GitHub App):
   `pending` (testy, recenzje, brama, pauza, czeka decyzja właściciela), `success` (wszystkie bramy
-  klasy zaliczone), `failure` (`FAIL` albo 5 rund). Eskalacja zostaje `pending`, więc wymagany
-  check nie przechodzi.
+  klasy zaliczone), `failure` (`FAIL`, PR wraca do poprawki). Eskalacja i wyczerpane rundy
+  („Limit rund wyczerpany (2/2): czeka na decyzję właściciela”) zostają `pending`, więc wymagany
+  check nie przechodzi, a właściciel dopisuje linię do pliku rund albo zamyka PR.
 * **Komentarz-checklista** (`<!-- merge-guard:checklist -->`): tabela etapów, klasa, SHA, rundy
-  `X/5`, konto Claude, następna akcja, po scaleniu wdrożenie i smoke. Zmieniany (`PATCH`), nigdy
+  `X/2`, konto Claude, następna akcja, po scaleniu wdrożenie i smoke. Zmieniany (`PATCH`), nigdy
   dublowany. Szkice i Renovate dostają sam status.
 * **Idempotencja:** `/var/lib/merge-guard/report.json` pamięta podpis treści, więc przy
   niezmienionym stanie nie ma zapisu. Nieudany zapis jest ponawiany (3 razy co przebieg, potem z
@@ -118,7 +142,7 @@ decyzji właściciela. Ślad: linia z `override: true` w `decisions.jsonl`.
   niż wynik `LIMIT` kończy pauzę od razu. Trzeci `LIMIT` z rzędu mimo wolnego odczytu czeka do
   resetu z wyniku albo 5 h.
 * `LIMIT` Codexa (status „Cezar review B”) wstrzymuje tylko `recenzja_codex`.
-* Zmiana konta Claude (`Pro` → `Max`) nie wymaga restartu. Żeby nie czekać 5 min na nowy odczyt:
+* Zmiana konta Claude (`Pro` → `Max`) nie wymaga restartu. Żeby nie czekać na nowy odczyt:
   `pct exec 103 -- systemctl start claude-usage.service`.
 
 ## Konfiguracja `/etc/default/merge-guard`
@@ -136,13 +160,13 @@ po nim host dyspozytora. Docelowa treść:
 ```
 
 Inne zmienne środowiska (w jednostce, rzadko zmieniane): `MERGE_GUARD_INTERVAL` (s, co najmniej
-30, domyślnie 300), `MERGE_GUARD_CHECK_KIND` (`status` domyślnie; `checkrun`/`auto` tylko dla tokena
+30; jednostka i kod: 60), `MERGE_GUARD_CHECK_KIND` (`status` domyślnie; `checkrun`/`auto` tylko dla tokena
 GitHub App), `MERGE_GUARD_LOG`, `MERGE_GUARD_GH`, `MERGE_GUARD_ETAP2_DIR`, `MERGE_GUARD_USAGE`.
 
 ## Bezpiecznik `SHADOW_MODE=all`
 
 Linia `SHADOW_MODE=all` w pliku (albo w środowisku procesu) działa od następnego przebiegu
-(najwyżej 5 min), bez restartu:
+(najwyżej minuta), bez restartu:
 
 * wszystkie klasy w trybie cienia: merge-guard tylko liczy decyzje, niczego nie uruchamia i nic
   nie scala;
@@ -172,8 +196,10 @@ https://github.com/pawellinkshell/homelab/settings/branches.
 
 Usługi uruchamiają kod z worktree `main-ro` (`/home/claude/homelab/.claude/worktrees/main-ro`) i
 same się restartują, gdy zmieni się ich kod albo reguły klas. `main-ro` przestawia na
-`origin/main` każdy timer `ct103-zadanie` (najczęstszy, `ct103-pojemnosc`, co 5 min), więc nowy kod
-dociera sam w ciągu kilku minut po scaleniu. Natychmiast (powłoka roota na `pve`):
+`origin/main` każdy timer `ct103-zadanie` (najczęstszy, `ct103-pojemnosc`, co 5 min). Po każdym
+własnym scaleniu merge-guard przestawia `main-ro` sam, od razu i tylko przez fast-forward (blokada
+`~/.cache/ct103-zadanie.lock`, ta sama co timer; HOM-861). Nowy kod PR-a klasy A albo B działa więc
+po najbliższym przebiegu i restarcie (około 2 min). PR scalony przez właściciela czeka na timer. Natychmiast (powłoka roota na `pve`):
 
 ```bash
 pct exec 103 -- su - claude -c 'git -C /home/claude/homelab/.claude/worktrees/main-ro fetch -q origin main && git -C /home/claude/homelab/.claude/worktrees/main-ro checkout -q --detach origin/main'
@@ -188,6 +214,7 @@ pct exec 103 -- cat /home/claude/homelab/.claude/worktrees/main-ro/deploy/merge-
 pct exec 103 -- install -m 0644 -o root -g root /home/claude/homelab/.claude/worktrees/main-ro/deploy/merge-guard/merge-guard.service /etc/systemd/system/merge-guard.service
 pct exec 103 -- systemctl daemon-reload
 pct exec 103 -- systemctl enable --now merge-guard.service
+pct exec 103 -- systemctl restart merge-guard.service
 ```
 
 Panel tak samo, z plikiem `merge-guard-ui.service`.
@@ -264,7 +291,8 @@ pct exec 103 -- systemctl daemon-reload
 ```
 
 Wycofanie zmiany kodu: revert na `main` (PR). Ręczne cofnięcie `main-ro` na poprzedni commit
-trzyma tylko do następnego uruchomienia timera `ct103-zadanie` (do 5 min).
+trzyma tylko do następnego uruchomienia timera `ct103-zadanie` (do 5 min) albo do następnego
+scalenia przez merge-guard.
 
 ## Sprzątanie etykiet obszar (raz, właściciel)
 
