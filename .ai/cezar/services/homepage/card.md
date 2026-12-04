@@ -5,10 +5,11 @@ service: homepage
 domain: platform
 code_refs: [deploy/homepage/**, scripts/homepage/**, scripts/audyt/**, .claude/skills/frontend-design/**, .ai/cezar/services/homepage/events.yaml, .ai/cezar/services/homepage/invariants.yaml, .ai/cezar/services/homepage/agent.yaml]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Homepage: dashboard in CT 109
+Platform service (tier 0): [platform/services/homepage](../../../platform/services/homepage/card.md).
 
 Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `events.yaml` lists only technical feeds, and `agent.yaml` is a maintenance profile, not a domain agent. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
@@ -18,7 +19,7 @@ Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `ev
 - Beszel agent for CT 109 (HOM-562): `beszel-agent` + `beszel-proxy` in this stack, no LAN port; the hub reaches `beszel-agent:45876` over the Docker network; `KEY=` in `/opt/homepage/beszel-agent.env` (outside the repo). The key file must exist before deploy: without `KEY` the agent crash-loops and the deploy fails.
 - Gatus (HOM-608): groups = host · guest (CT/VM) by probe address; ASUS PVE/PBS are pushed by hoststats only when awake or in the backup window (token `GATUS_ASUS_TOKEN` in `.env`); HOM-609 adds CT 105 (ICMP), CT 106 (SMB), CT 110 and pushed CT 201 (ICMP from hoststats); gatus and hoststats have `sysctls net.ipv4.ping_group_range: "1000 1000"` for unprivileged ping; HOM-547: „CT 103 pomiar” = age of `zasoby.json`; details card homepage-monitoring.
 - Narrower cards, read only the one the task touches: [homepage-hoststats](../../../okf/homepage-hoststats.md) (hoststats tiles and API (`/api/*`)), [homepage-monitoring](../../../okf/homepage-monitoring.md) (charts, Beszel, Gatus and probes), [homepage-layout](../../../okf/homepage-layout.md) (pages, mobile bar, addresses, panel Dom, audit pages and look).
-- One full tile per host and app: updates and history are rows. `check_homepage.py` fails on a repeated tile name. Tile descriptions: no shell commands, no addresses. Secrets: `{{HOMEPAGE_VAR_*}}` in config; values only in `/opt/homepage/.env` (600); every new variable goes with an empty value into `.env.example`. Own read-only credentials: `homepage@pve!homepage` (PVEAuditor, both PVE), `homepage@pbs!homepage` (Audit), Glances user `glances`.
+- One full tile per host and app: updates and history are rows. `check_homepage.py` fails on a repeated tile name. Tile descriptions: no shell commands, no addresses. Secrets: `{{HOMEPAGE_VAR_*}}` in config; values only in `/opt/homepage/.env` (600); every new variable goes with an empty value into `.env.example`.
 - Look changes (HOM-239, HOM-238): before changing the look (`custom.css`, `custom.js`, `layout`, tile text): use skill `frontend-design`, but the panel is a daily tool used mostly on iPhone: legibility, density and one consistent system over novelty; only CSS/JS on top of Homepage, no fork. Screenshots: `python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-xx` (all pages, 1440 + 390 px; `--panel dom` = family panel, HOM-245); look at them yourself, then link the Linear comment in the PR. Never commit screenshots (balances, document names). Preview runs in CT 109 (`ssh krytyczne`, throwaway containers with `--memory`, config/.env/hoststats data from live /opt/homepage there, published on 192.168.51.26:39000+); Gotenberg stays in CT 101 and reaches it over LAN (HOM-369). Needs the HOM-367 cutover. Preview: toggles and menu badges fail there (CORS `:3000` only), expected.
 
 ## Do

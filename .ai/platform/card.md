@@ -4,7 +4,7 @@ description: Root card of the platform tier - cross-cutting software standards e
 domain: platform
 code_refs: []
 docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
@@ -31,7 +31,11 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
   - [metryki](services/metryki/card.md): CT 101 container metrics, state files for tiles, image-version watcher.
   - [vzdump-check](services/vzdump-check/card.md): read-only verdict on the nightly backup.
   - [glances](services/glances/card.md): host sensors API for Homepage.
-- Planned in the same epic (HOM-867), not written yet: the remaining operational services in `services/` (updates, wiedza, homepage; HOM-930); the agent engine in `engine/`; owner policies and decisions moved from `.ai/okf/policies/` and `.ai/okf/decisions/` (class C, T3b).
+- Operations and views now:
+  - [updates](services/updates/card.md): security-only container upgrades, host update report, image watcher of CT 109.
+  - [wiedza](services/wiedza/card.md): the page that shows every knowledge card.
+  - [homepage](services/homepage/card.md): the start panel that renders tiles, its API and probes.
+- Planned in the same epic (HOM-867), not written yet: the agent engine in `engine/`; owner policies and decisions moved from `.ai/okf/policies/` and `.ai/okf/decisions/` (class C, T3b).
 - Until they move, binding agent rules stay in `.ai/okf/policies/` (e.g. [clean-agent](../okf/policies/clean-agent.md)) and owner decisions in `.ai/okf/decisions/`.
 
 ## Do

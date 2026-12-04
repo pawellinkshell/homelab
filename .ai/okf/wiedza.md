@@ -4,10 +4,11 @@ description: The „Wiedza” page — every OKF card as a graph and a reader (d
 domain: agent-factory
 code_refs: [scripts/wiedza/**, deploy/wiedza/**, deploy/claude-usage/wiedza-budowa*]
 docs: [deploy/wiedza/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:10:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:00:00Z}
 stale_after: "2027-02-18"
 ---
 # Wiedza: OKF card viewer (HOM-453)
+Platform service (tier 0): [platform/services/wiedza](../platform/services/wiedza/card.md).
 
 ## Facts
 - Generator `scripts/wiedza/zbuduj.py` (standard library only) + template `szablon.html`: one self-contained `index.html` (data JSON and JS inline, no CDN, own SVG force layout) and `zdrowie` (`ok <sha7> <time> karty=N`). Card loading, domain sections, trust tiers, link resolution and `stale_after` come from `scripts/checks/check_okf.py` (+ `scripts/okf/miniyaml.py`); a new card rule there shows up here without changes.
