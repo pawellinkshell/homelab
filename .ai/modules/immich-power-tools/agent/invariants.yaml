@@ -1,0 +1,13 @@
+# Invariants of module immich-power-tools (HOM-867 T6.5), kinds as in Service folders
+# (.ai/okf-format.md). The service folder file has none. No machine-checked rule: the port is
+# published on all addresses (8001:3000), so ports_bound_to would be false. service_facts.py
+# checks only the service folder file; a later tooling task switches the reader.
+service: immich-power-tools
+invariants: []
+documented:
+  - id: no-agent-api
+    rule: Agents never use Power Tools as an API; it acts only with the owner's own Immich browser session.
+    enforced_by: its proxy answers 500 without a browser session; the agent gate exposes only the start page (192.168.51.25:8217, GET/HEAD)
+  - id: no-library-changes-by-agents
+    rule: Agents never change the Immich library through Power Tools.
+    enforced_by: agent.yaml never list; no credential for it on agent hosts
