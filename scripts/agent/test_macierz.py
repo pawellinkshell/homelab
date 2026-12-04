@@ -528,6 +528,18 @@ class FrozenReplayTest(unittest.TestCase):
         self.assertEqual({d["rodzaj"] for d in want["z_bazowa"]["roznice"]}, {"start", "decyzja", "wersje"})
 
 
+class IndexTest(unittest.TestCase):
+    def test_issueless_event_with_odd_data_is_ignored(self):
+        """HOM-863 review: the ledger reader accepts any `data`; an unrelated issue-less event with
+        data that is not an object must not break evaluate(), as it did not before the index."""
+        inp = copy.deepcopy(BASE)
+        want = mz.evaluate(inp)["rows"]
+        for odd in ("x", ["a"], 7):
+            inp["events"] = BASE["events"] + [{"v": 1, "ts": "2026-11-19T20:00:00+01:00", "type": "DEPLOYED",
+                                               "issue": None, "session": None, "source": "t", "data": odd}]
+            self.assertEqual(mz.evaluate(inp)["rows"], want, odd)
+
+
 class GatherTest(unittest.TestCase):
     def test_linear_issues_blocked_by_from_inverse_blocks(self):
         page = {"issues": {"nodes": [{
