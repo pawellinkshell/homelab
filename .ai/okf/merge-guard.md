@@ -4,7 +4,7 @@ description: merge-guard, the PR dispatcher in CT 103 (target architecture after
 domain: agent-factory
 code_refs: [scripts/agent/merge_guard/**, scripts/agent/test_merge_guard.py, scripts/agent/test_merge_guard_shadow.py, scripts/agent/test_merge_guard_cleanup.py, scripts/agent/test_merge_guard_github.py, deploy/merge-guard/**]
 docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T11:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T13:00:00Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard (HOM-811 … HOM-860)
@@ -25,8 +25,8 @@ Related: [merge-guard-executor](merge-guard-executor.md) (actions, keys, merge, 
 - Report idempotency: `report.json` next to the log keeps content signature per head and the comment id; nothing time-dependent is rendered; a failed write is retried `MAX_FAILS` (3) ticks, then backoff from `BACKOFF_BASE` 10 min doubled to `BACKOFF_MAX` 30 min, never given up (HOM-846). Allowed writes: `check_write` (POST statuses/<sha>, check-runs for the App kinds, POST issues/N/comments, PATCH issues/comments/id).
 - `main` protection (classic rule, owner, 2026-12-03): required status `merge-guard`, any source, `strict: false`, no admin bypass. Check without admin: `gh api repos/{owner}/{repo}/branches/main --jq '.protection.required_status_checks'`.
 - Snapshot: every tick that read the PR list rewrites `state.json` next to the log (rows with class, stage statuses, `unknown` streaks, rounds/`max_rounds`, action, `keys`, `mode` per row; top level `mode` live/shadow, `classes`, `merging`, `reporting`, `hold`).
-- Run: `python3 -m merge_guard [--once] [--interval S]` with `scripts/agent` on `PYTHONPATH`. Env: `SHADOW_MODE`, `MERGE_GUARD_CHECK_KIND`, `MERGE_GUARD_UI_ENV_FILE` (env file path, tests), `MERGE_GUARD_LOG`, `MERGE_GUARD_INTERVAL` (≥ 30, default 300), `MERGE_GUARD_GH`, `MERGE_GUARD_ETAP2_DIR`, `MERGE_GUARD_USAGE`. Exit: 0 done (also on a code or class-rule change: systemd restarts), 2 bad usage, `SHADOW_MODE=0` or no gh, 3 a read failed (`--once`).
-- Unit `deploy/merge-guard/merge-guard.service` (CT 103, user `claude`, `KillMode=process`, `StateDirectory=merge-guard`, `EnvironmentFile=-/etc/default/merge-guard`); no manifest, the owner installs unit changes. Code from worktree `main-ro`, which every `ct103-zadanie` timer moves to origin/main (`ct103-pojemnosc` every 5 min); the service restarts itself on a code change.
+- Run: `python3 -m merge_guard [--once] [--interval S]` with `scripts/agent` on `PYTHONPATH`. Env: `SHADOW_MODE`, `MERGE_GUARD_CHECK_KIND`, `MERGE_GUARD_UI_ENV_FILE` (env file path, tests), `MERGE_GUARD_LOG`, `MERGE_GUARD_INTERVAL` (≥ 30, default 60, HOM-861; the unit's own line wins), `MERGE_GUARD_GH`, `MERGE_GUARD_ETAP2_DIR`, `MERGE_GUARD_USAGE`. Exit: 0 done (also on a code or class-rule change: systemd restarts), 2 bad usage, `SHADOW_MODE=0` or no gh, 3 a read failed (`--once`).
+- Unit `deploy/merge-guard/merge-guard.service` (CT 103, user `claude`, `KillMode=process`, `StateDirectory=merge-guard`, `EnvironmentFile=-/etc/default/merge-guard`); no manifest, the owner installs unit changes. Code from worktree `main-ro`, which every `ct103-zadanie` timer moves to origin/main (`ct103-pojemnosc` every 5 min) and merge-guard fast-forwards itself right after each of its own merges (HOM-861, owner D4; executor card); the service restarts itself on a code change (after the next sleep). A class C PR the owner merges still waits for the timer.
 - Smoke: stack `merge-guard` in `scripts/smoke/smoke.py` (`usluga_lokalna`): `merge-guard.service`, `merge-guard-ui.service`; no unit file = SKIP, installed and not active = FAIL.
 - Label cleanup (HOM-816, one-time, owner): `merge_guard/cleanup_labels.py [--dry-run | --apply]` deletes GitHub labels `obszar:*`; exit 0 done, 1 a label left, 2 usage/no gh, 3 list not read; nothing imports it (test).
 
@@ -35,6 +35,6 @@ Related: [merge-guard-executor](merge-guard-executor.md) (actions, keys, merge, 
 - Tests: `python3 scripts/agent/test_merge_guard.py`, `…_shadow.py`, `…_github.py`, `…_cleanup.py` (and the executor/panel cards' tests).
 
 ## Don't
-- Reads pass `sources.check_read_only`, GitHub writes `github_reporter.check_write`, processes `executor.check_exec`; no other write call (besides the owner-run `cleanup_labels.py`).
+- Reads pass `sources.check_read_only`, GitHub writes `github_reporter.check_write`, processes `executor.check_exec` (incl. the three git steps of the main-ro fast-forward); no other write call (besides the owner-run `cleanup_labels.py`).
 - Don't add stage flags again: the fuse is the one switch. Don't let a test read the host's `/etc/default/merge-guard` (pass a temp path).
 - Don't stop the service or report `neutral` while `main` requires `merge-guard`: unreported heads never merge (rollback = the owner deletes the rule).
