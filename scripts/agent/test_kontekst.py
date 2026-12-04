@@ -101,7 +101,9 @@ class KontekstTest(unittest.TestCase):
             self.assertTrue((K.REPO / f".ai/cezar/services/{m}/agent.yaml").is_file(), m)
             self.assertEqual(K.agent_file(m), f".ai/modules/{m}/agent/agent.yaml")
             self.assertIn(f".ai/modules/{m}/**", K.agent(m)["write_paths"])
-        self.assertEqual(K.agent_file("poczta"), ".ai/cezar/services/poczta/agent.yaml")
+        # an agent without a module (picked live: T6 keeps adding modules) reads its old folder
+        old = next(n for n in K.agent_names() if not (K.REPO / f".ai/modules/{n}/agent/agent.yaml").is_file())
+        self.assertEqual(K.agent_file(old), f".ai/cezar/services/{old}/agent.yaml")
         self.assertIsNone(K.agent_file("nie-ma-takiego"))
         self.assertEqual(K.agent_names().count("paperless"), 1)
         b = K.build(K.targets(["paperless"]))
