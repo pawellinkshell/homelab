@@ -1,0 +1,38 @@
+# Invariants of module firefly (HOM-867 T4.2a), kinds as in Service folders (.ai/okf-format.md).
+# Checked rules copied from .ai/cezar/services/firefly/invariants.yaml (which service_facts.py
+# still checks against deploy/firefly/docker-compose.yml; this file is not read yet, a later
+# tooling task switches the reader). Process rules of the ledger alone (bank dedup, NBP rate)
+# moved here from .ai/cezar/domains/papers-and-money.yaml as documented rules; the rule that
+# spans modules (partner share) is in the domain wiring.yaml.
+service: firefly
+invariants:
+  - id: own-containers-read-only
+    why: Our glue containers (bank pull, matching, receipts, cron) write only their state mounts.
+    check:
+      kind: key_set
+      containers: [bank-sync, dokumenty, paragony, cron]
+      key: read_only
+  - id: lan-only-on-ct101
+    why: Only nakladka is published, on the CT 101 address; the importer never gets a LAN port.
+    check:
+      kind: ports_bound_to
+      ip: 192.168.51.12
+  - id: glue-no-new-privileges
+    why: Our glue containers and the overlay run with no-new-privileges.
+    check:
+      kind: key_set
+      containers: [bank-sync, dokumenty, paragony, cron, nakladka]
+      key: security_opt
+documented:
+  - id: bank-dedup
+    rule: Imported transactions are deduplicated by bank id; pending ones are skipped.
+    enforced_by: deploy/firefly/eb_sync.py (DAYS_BACK re-download, duplicates skipped by bank id) and the Data Importer
+  - id: foreign-currency-rate
+    rule: A foreign-currency transaction uses the NBP mid rate and gets tag kurs-szacowany.
+    enforced_by: deploy/firefly/eb_sync.py
+  - id: dokumenty-writes-only-empty-fields
+    rule: dokumenty writes only an empty external_url and tag paperless in Firefly, only an empty field Firefly and tag firefly in Paperless; never amounts, categories or descriptions.
+    enforced_by: deploy/firefly/dokumenty.py (tests deploy/firefly/test_dokumenty.py)
+  - id: importer-tailnet-only
+    rule: The Data Importer has no login of its own, so it is reachable only through the tailnet (:8443), never on the LAN.
+    enforced_by: deploy/firefly/docker-compose.yml (no ports on importer), deploy/firefly/ts-config/serve.json

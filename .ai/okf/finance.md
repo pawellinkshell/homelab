@@ -4,7 +4,7 @@ description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
 code_refs: [deploy/firefly/.env.example, deploy/firefly/README.md, deploy/firefly/cron.py, deploy/firefly/test_cron.py, deploy/firefly/docker-compose.yml, deploy/firefly/manifest.json, deploy/firefly/ts-config/**, scripts/finanse/**, docs/finanse.md]
 docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, deploy/firefly/README.md, deploy/spliit/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T17:35:48Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T17:53:13Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit
@@ -12,6 +12,7 @@ stale_after: "2027-02-11"
 Service folder (events, rules, agent profile): [firefly](../cezar/services/firefly/card.md).
 Narrower cards (HOM-569): [finance-bank-sync](finance-bank-sync.md) (balances, consents, own transfers, run lock), [finance-loans](finance-loans.md) (kredyty), [finance-documents](finance-documents.md) (dokumenty matching, nakladka), [finance-receipts](finance-receipts.md) (Spliit, paragony, currency at gates).
 Spliit itself (stack, access, events, deploy) is module [spliit](okf:modules/spliit) in domain [papers-and-money](okf:domains/papers-and-money) (HOM-867); this card keeps the Firefly side.
+The Firefly stack is module [firefly](okf:modules/firefly) (contract, events, agent, deploy; HOM-933); this card and the `finance-*` cards keep the detail facts.
 
 ## Facts
 - Firefly III in CT 101 `/opt/firefly`: LAN :8100, Tailscale `finanse` (:443 Firefly, :8443 Data Importer; importer has no LAN port). Containers: app, importer, db (Postgres 18), cron (`deploy/firefly/cron.py` calls the Firefly cron endpoint once a day at 03:00 local time, HOM-124), bank-sync, dokumenty, nakladka, tailscale. LAN :8100 and Tailscale :443 go through `nakladka` (nginx → app:8080). Currency PLN.

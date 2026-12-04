@@ -4,7 +4,7 @@ description: Domain card of papers-and-money (Papiery i pieniądze) - contexts m
 domain: papers-and-money
 code_refs: []
 docs: [docs/event-storming.md, docs/finanse.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T17:35:48Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T17:53:13Z}
 stale_after: "2027-03-04"
 ---
 # Domain: papers-and-money
@@ -18,7 +18,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
   - `finance` (Finanse domowe): the household ledger fed by banks and the split of shared costs with the partner; aggregate Transakcja.
 - Flow between contexts: mail hands documents over through consume folders; documents feed finance with a receipt queue and a document list; finance and documents still depend on each other (a dependency cycle to resolve). [same file, `relations`]
 - Pivotal events: `paperless.document.consumed`, `finance.transactions.imported`. Upstream: the bank and the mailboxes (both behind anti-corruption layers); downstream: data continuity (backups) and observation (read models). [same file]
-- Modules (tier 2) now: [spliit](okf:modules/spliit) - shared-cost settlement with the partner (context `finance`). The other services of the domain still live as Cezar service folders until their module tasks (T4.2, T4.3).
+- Modules (tier 2) now: [spliit](okf:modules/spliit) - shared-cost settlement with the partner (context `finance`); [firefly](okf:modules/firefly) - the household ledger and its glue (bank pull, document matching, receipts page; context `finance`). The other services of the domain still live as Cezar service folders until their module task (T4.3).
 - Process rules that span modules live in [wiring.yaml](wiring.yaml) `invariants`, e.g. the partner's share is computed only by the settlement module, never by the ledger. [same file, `invariants`]
 
 ## Glossary
