@@ -158,7 +158,12 @@ def _rounds_before(facts):
 def codex_blocks(facts):
     """HOM-883 (owner D2): a Codex FAIL of the head blocks only in round 1 (no older head burned a
     round) and only when its review comment carries a `REPRO:` line (Facts.repro_shas); every
-    other Codex FAIL is advisory: its findings stay in the review comment."""
+    other Codex FAIL is advisory: its findings stay in the review comment. A head that already has
+    a round key (returned, escalated) keeps it blocking: what decided that can change later (an
+    older head's FAIL read late, the comment edited), and only a new head moves the PR on."""
+    head = "mg:%d:%s" % (facts.pr, facts.sha)
+    if any(head + suffix in facts.done for suffix in ROUND_SUFFIXES):
+        return True
     return facts.sha in facts.repro_shas and not _rounds_before(facts)
 
 
