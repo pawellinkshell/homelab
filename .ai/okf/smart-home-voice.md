@@ -4,12 +4,12 @@ description: Voice assistant stack glos (Piper, Speech-to-Phrase), the Polish se
 domain: home
 code_refs: [deploy/glos/docker-compose.yml, deploy/glos/slownik/pl.yaml, deploy/glos/generuj.py, deploy/glos/test_slownik.py, deploy/glos/zdania/pl/homelab.yaml, deploy/glos/ha-zdania/pl/homelab.yaml]
 docs: [docs/asystent-glosowy.md, deploy/glos/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-28T22:33:28Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:40:00Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: voice assistant (glos)
 
-Part of [smart-home](smart-home.md) (hubs, HA, automation split). Free questions and takeovers: [smart-home-questions](smart-home-questions.md). Service folder: [glos](../cezar/services/glos/card.md).
+Part of [smart-home](smart-home.md) (hubs, HA, automation split). Home Assistant (Assist pipeline, areas and aliases) is module [homeassistant](okf:modules/homeassistant); this stack keeps its own card until its module exists (T6.x). Free questions and takeovers: [smart-home-questions](smart-home-questions.md). Service folder: [glos](../cezar/services/glos/card.md).
 
 ## Facts
 - Voice assistant (HOM-259, owner 2026-11-15: variant A, no Voice PE, iPhone HA app as mic, HomePod mini "Kitchen" as AirPlay speaker via the Apple TV integration): stack `glos` in CT 101 `/opt/glos`, Wyoming Piper `:10200` (Polish voices gosia, darkman, mc_speech, bass, mls_6892) and Speech-to-Phrase `:10300` pinned to 1.4.x (newer lines lack Polish; model `pl_PL-coqui`, Coqui STT, not Kaldi). Built-in Polish templates are tiny, so `deploy/glos/zdania/pl/homelab.yaml` adds sentences copied from home-assistant/intents `tests/pl` (validate with hassil before a PR). HA matches area names literally: areas need locative aliases ("salonie"). s2p needs an admin HA token (`homeassistant/expose_entity/list` is admin-only) in `/opt/glos/.env`, vault item `Home Assistant — speech-to-phrase`. HA's own agent lacks „zgaś/zapal” (HOM-371): `deploy/glos/ha-zdania/pl/homelab.yaml` (HassTurnOff/On, domain light; no-room variant needs satellite area, else custom intent `HomelabPytajOPokoj` + `intent_script` asking for the room) is copied by the owner to `/config/custom_sentences/pl/` in VM 100 (agents cannot write HA files; gate has no `conversation/process`). Claude for free questions: HOM-315 (new secret; s2p cannot transcribe free speech).

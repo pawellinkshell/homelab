@@ -4,12 +4,13 @@ description: Smart home device inventory (smart-home-inwentarz), Aqara API limit
 domain: home
 code_refs: [scripts/smart-home/inwentarz.py]
 docs: [docs/smart-home-inwentarz.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T01:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:40:00Z}
 stale_after: "2027-02-22"
 ---
 # Smart home: inventory and LAN discovery
 
 Part of [smart-home](smart-home.md) (hubs, HA, automation split).
+Procedures (module homeassistant): [device-inventory](../modules/homeassistant/skills/device-inventory/SKILL.md) (export, report, venv, mDNS discovery).
 
 ## Facts
 - Inventory 2026-11-14 (`smart-home-inwentarz`, HOM-267; exports and report only in CT 103 `~/smart-home-inwentarz/`, never in the repo or Linear): ~155 physical devices. Hue 32 (24 offline), DIRIGERA 23, Aqara 118 = 92 own + 26 Hue copies via a dead Matter link, Tuya 53 = 11 + 42 orphan Aqara sub-devices, LG 1, Electrolux 2. Count Aqara only from the Aqara cloud. Findings: HOM-267 comment. DIRIGERA export counts VALLHORN twice (motion + light sensor, one serial): 23 entries = hub + 21 devices. HA vs inventory (HOM-483, 2026-11-25): IKEA and Tuya match; table in `docs/smart-home-plan.md` „Porównanie HA z inwentarzem”.

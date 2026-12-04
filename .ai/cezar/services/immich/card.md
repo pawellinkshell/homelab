@@ -5,7 +5,7 @@ service: immich
 domain: personal-data
 code_refs: [scripts/immich/**, deploy/immich/**, .ai/cezar/services/immich/events.yaml, .ai/cezar/services/immich/invariants.yaml, .ai/cezar/services/immich/agent.yaml]
 docs: [docs/immich-duplikaty.md, deploy/immich/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:30:00Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-server, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L16", x-homelab-sha: "f22c0c554e7d"}
@@ -15,6 +15,8 @@ sources:
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L72", x-homelab-sha: "5f6aab2715c0"}
 ---
 # Immich (service card)
+
+Moved: module [immich](okf:modules/immich) (HOM-867 T6.2) now holds the contract, events, agent, deploy and procedures; this folder stays until T7.
 
 Context „Media” (`media`) of domain personal-data. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Moved from `.ai/okf/immich.md` (HOM-385).
 
