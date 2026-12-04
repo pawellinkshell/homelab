@@ -6,7 +6,9 @@ computed from deploy/<service>/ (docker-compose.yml, manifest.json, .env.example
 without docker-compose.yml lists its manifest files and timers instead, HOM-440),
 the Homepage tiles (deploy/homepage/config/services.yaml) and the nightly backup
 scripts (deploy/nightly-backup/). Names only: .env.example values are never read
-into the output.
+into the output. A module card .ai/modules/<m>/card.md whose code_refs hold deploy/<service>/**
+gets the same facts in .ai/modules/<m>/generated.md, and a manifest `ct` with a compute card
+.ai/infra/compute/<id>/card.md of that vmid adds a Runtime section (HOM-872).
 
   python3 scripts/okf/service_facts.py            check: generated.md equals the output and the
                                                   invariants.yaml rules hold (exit 1 otherwise)
@@ -28,6 +30,11 @@ import miniyaml  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SERVICES_DIR = ".ai/cezar/services"
+# HOM-872 (epic HOM-867): module cards whose code_refs hold deploy/<s>/** get generated.md too,
+# and the host from manifest `ct` is described by the compute card with that vmid.
+MODULES_DIR = ".ai/modules"
+COMPUTE_DIR = ".ai/infra/compute"
+DEPLOY_REF = re.compile(r"^deploy/([^/*]+)/\*\*$")
 HOMEPAGE_SERVICES = "deploy/homepage/config/services.yaml"
 BACKUP_DIR = "deploy/nightly-backup"
 # OKF v0.3 frontmatter: generated.md is a concept of the .ai/ bundle (HOM-450). generated.at is
@@ -62,7 +69,48 @@ def image_ref(image):
 def inputs_of(service):
     """Repo path prefixes generated.md of a service is computed from."""
     return (f"deploy/{service}/", HOMEPAGE_SERVICES, BACKUP_DIR + "/", "scripts/okf/",
-            f"{SERVICES_DIR}/{service}/")
+            f"{SERVICES_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
+
+
+def frontmatter(root, rel):
+    """Frontmatter of a card as a dict ({} when missing or unreadable: check_okf.py reports that)."""
+    m = re.match(r"^---\n(.*?)\n---\n", (read(root, rel) or "").replace("\r\n", "\n"), re.S)
+    try:
+        data = miniyaml.loads(m.group(1)) if m else None
+    except Exception:  # noqa: BLE001 - a broken card is check_okf's finding, not ours
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def subdirs(root, rel):
+    d = os.path.join(root, rel)
+    return sorted(n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n))) if os.path.isdir(d) else []
+
+
+def runtime(manifest, root=ROOT):
+    """Runtime section from the compute card whose vmid is the manifest `ct`; [] when none (HOM-872)."""
+    ct = str(manifest.get("ct") or "")
+    for cid in subdirs(root, COMPUTE_DIR) if ct else []:
+        rel = f"{COMPUTE_DIR}/{cid}/card.md"
+        card = frontmatter(root, rel)
+        if str(card.get("vmid", "")) == ct:
+            kind = {"lxc": "LXC", "vm": "VM"}.get(str(card.get("type")), str(card.get("type")))
+            node = str(card.get("node") or "?").replace("okf:infra/nodes/", "")
+            return ["", "## Runtime", "",
+                    f"- {kind} {ct}, node `{node}`, IP `{card.get('ip') or '?'}` (compute card `{rel}`)"]
+    return []
+
+
+def module_targets(root=ROOT):
+    """{module: service} for module cards whose code_refs hold deploy/<service>/** (first one wins)."""
+    out = {}
+    for m in subdirs(root, MODULES_DIR):
+        refs = frontmatter(root, f"{MODULES_DIR}/{m}/card.md").get("code_refs") or []
+        hits = [DEPLOY_REF.match(str(r)) for r in (refs if isinstance(refs, list) else [refs])]
+        hits = [h.group(1) for h in hits if h]
+        if hits:
+            out[m] = hits[0]
+    return out
 
 
 def changed_since(base, root=ROOT):
@@ -212,6 +260,7 @@ def generate_host(service, root=ROOT):
             timers.append(f"- `{unit}`: " + (", ".join(f"`{w}`" for w in when) or "no OnCalendar"))
     out += timers or ["- none"]
     out += ["", "## Backup", "", f"- Host files: the source is `{deploy}/` in git (the host's own backup: see the card)"]
+    out += runtime(manifest, root)
     return "\n".join(out) + "\n"
 
 
@@ -318,6 +367,7 @@ def generate(service, root=ROOT):
     uncovered = sorted(c for c in crucial if not any(covers(f, c) for f in copied))
     if uncovered:
         out.append("- No nightly copy found for: " + ", ".join(f"`/mnt/crucial/{c}`" for c in uncovered))
+    out += runtime(manifest, root)
     return "\n".join(out) + "\n"
 
 
@@ -373,8 +423,15 @@ def check_invariants(service, root=ROOT):
 
 
 def service_folders(root=ROOT):
-    d = os.path.join(root, SERVICES_DIR)
-    return sorted(n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n))) if os.path.isdir(d) else []
+    return subdirs(root, SERVICES_DIR)
+
+
+def targets(names, root=ROOT):
+    """(generated.md path, service, is a service folder) for the service folders and module cards;
+    a name selects a service folder, a module, or every module of that service."""
+    out = [(f"{SERVICES_DIR}/{s}/generated.md", s, True) for s in service_folders(root)]
+    out += [(f"{MODULES_DIR}/{m}/generated.md", s, False) for m, s in module_targets(root).items()]
+    return [t for t in out if not names or t[1] in names or t[0].split("/")[-2] in names]
 
 
 def facts(text):
@@ -399,35 +456,36 @@ def stamp(want, have, now=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--write", action="store_true", help="regenerate instead of checking")
-    ap.add_argument("services", nargs="*", help="service folders (default: all)")
+    ap.add_argument("services", nargs="*", help="service folders, modules or services of modules (default: all)")
     args = ap.parse_args(argv)
-    names = args.services or service_folders(ROOT)
+    todo = targets(args.services, ROOT)
+    unknown = sorted(set(args.services) - {n for rel, s, _ in todo for n in (s, rel.split("/")[-2])})
     # Drift fails only a change that touches the inputs (HOM-380 review): a Renovate PR or a
     # PR elsewhere must not fail on a file it never touched; it gets a warning instead.
     changed = None if args.write else changed_since(os.environ.get("CEZ_BASE") or "main", ROOT)
     renovate = os.environ.get("PR_AUTHOR") == "renovate[bot]"
-    errors, warnings = [], []
-    for s in names:
-        path = os.path.join(ROOT, SERVICES_DIR, s, "generated.md")
+    errors, warnings = [f"no service folder or module {n}" for n in unknown], []
+    for rel, s, is_service in todo:
         want = generate(s, ROOT)
-        have = read(ROOT, f"{SERVICES_DIR}/{s}/generated.md")
+        have = read(ROOT, rel)
         if args.write:
-            with open(path, "w", encoding="utf-8") as f:
+            with open(os.path.join(ROOT, rel), "w", encoding="utf-8") as f:
                 f.write(stamp(want, have))
-            print(f"wrote {SERVICES_DIR}/{s}/generated.md")
+            print(f"wrote {rel}")
             continue
         if facts(have) != want or not generated_at(have):
-            msg = (f"{SERVICES_DIR}/{s}/generated.md differs from deploy/{s}/ "
+            msg = (f"{rel} differs from deploy/{s}/ "
                    f"(run: python3 scripts/okf/service_facts.py --write {s})")
             touched = changed is None or any(p.startswith(inputs_of(s)) for p in changed)
             (warnings if renovate or not touched else errors).append(msg)
-        errors += check_invariants(s, ROOT)
+        if is_service:
+            errors += check_invariants(s, ROOT)
     for w in warnings:
         print("WARN " + w)
     for e in errors:
         print("FAIL " + e)
     if not args.write and not errors:
-        print(f"OK   generated.md matches deploy/ and invariants hold for {len(names)} service folder(s)")
+        print(f"OK   generated.md matches deploy/ and invariants hold for {len(todo)} folder(s)")
     return 1 if errors else 0
 
 
