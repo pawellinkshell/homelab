@@ -29,6 +29,11 @@ Usage:
      update --unlink HOM-x removes every relation to that issue) --link URL or URL|title (repeatable))
     scripts/agent/linear comments HOM-174 [--last N]
     scripts/agent/linear label-create NAME [--parent GROUP] [--color #rrggbb]
+    scripts/agent/linear archiwizuj-zakonczone [--apply] [--min-wiek-h 24]
+                                # archive Done issues without the label czeka-na-właściciela, open
+                                # children or a newer "Dla właściciela" comment; dry run
+                                # without --apply; completed less than --min-wiek-h hours ago
+                                # stays, a session may still owe its final report (HOM-984)
     scripts/agent/linear gql 'query { viewer { name } }' [--vars JSON]
 
 --state takes a state name (Todo, In Progress, Done, ...) or, in `list`, a state type
@@ -40,6 +45,7 @@ Exit codes: 0 ok, 2 bad usage or unknown name, 3 API or network error, 4 no key 
 6 --raport report rejected.
 """
 import argparse
+import datetime
 import json
 import os
 import re
@@ -458,6 +464,114 @@ def cmd_update(a):
     print(_line(gql(q, {"id": a.id, "i": inp})["issueUpdate"]["issue"]))
 
 
+# ---------- archive-done (HOM-984, owner rules 2026-12-04) ----------
+
+_OWNER_LABEL = "czeka-na-właściciela"
+_OWNER_ASK = "Dla właściciela"
+
+# archived issues are not returned, so a rerun only sees what is left
+_DONE_Q = """query($team: String!, $after: String) {
+  issues(first: 100, after: $after, filter: {team: {key: {eq: $team}}, state: {type: {eq: "completed"}}}) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id identifier title completedAt
+      labels { nodes { name } }
+      children { pageInfo { hasNextPage } nodes { identifier state { type } } }
+      comments(first: 100) { pageInfo { hasNextPage } nodes { body createdAt } }
+    }
+  }
+}"""
+
+
+def _done_issues():
+    after = None
+    while True:
+        page = gql(_DONE_Q, {"team": TEAM, "after": after})["issues"]
+        yield from page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return
+        after = page["pageInfo"]["endCursor"]
+
+
+def _now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _keep_reasons(issue, min_age_h):
+    """Why a Done issue stays; empty = nothing is expected from the owner, archive it.
+    A list that was not read to the end keeps the issue."""
+    reasons = []
+    if any(lb["name"] == _OWNER_LABEL for lb in issue["labels"]["nodes"]):
+        reasons.append(f"label {_OWNER_LABEL}")
+    children, comments = issue["children"], issue["comments"]
+    still_open = [c["identifier"] for c in children["nodes"]
+                  if c["state"]["type"] not in ("completed", "canceled")]
+    if still_open:
+        reasons.append("open children " + ",".join(still_open))
+    if any(_OWNER_ASK in c["body"] and c["createdAt"] > (issue["completedAt"] or "")
+           for c in comments["nodes"]):
+        reasons.append("owner ask after completion")
+    if children["pageInfo"]["hasNextPage"]:
+        reasons.append("children not fully read")
+    if comments["pageInfo"]["hasNextPage"]:
+        reasons.append("comments not fully read")
+    # Linear takes no comment on an archived issue; an unknown age keeps it too
+    done = issue["completedAt"]
+    if not done or (_now() - datetime.datetime.fromisoformat(done.replace("Z", "+00:00"))
+                    < datetime.timedelta(hours=min_age_h)):
+        reasons.append(f"karencja (completed < {min_age_h} h ago)")
+    return reasons
+
+
+def _archive(issues):
+    """issueArchive (reversible in Linear) one by one. A refusal goes on; an API error stops,
+    its result is unknown. The count is printed either way; a rerun takes only what is left."""
+    done, refused, error = 0, [], None
+    for issue in issues:
+        try:
+            res = gql("mutation($id: String!) { issueArchive(id: $id) { success } }", {"id": issue["id"]})
+        except Fail as e:
+            error = Fail(e.code, f'{issue["identifier"]}: {e}; result unknown, stopped; rerun')
+            break
+        if res["issueArchive"]["success"]:
+            done += 1
+        else:
+            refused.append(issue["identifier"])
+    print(f"archived {done} of {len(issues)}")
+    if refused:
+        print("linear: Linear refused to archive " + ", ".join(refused), file=sys.stderr)
+    if error:
+        raise error
+    if refused:
+        raise Fail(3, f"{len(refused)} not archived")
+
+
+def cmd_archive_done(a):
+    """Counts and the kept issues with their reasons; --apply archives the rest, else nothing
+    is written. Done issues that still carry the owner label are listed apart: the owner has to
+    see them."""
+    if a.min_wiek_h < 0:
+        raise Fail(2, "--min-wiek-h: 0 or more")
+    archive, labelled, other = [], [], []
+    for issue in _done_issues():
+        reasons = _keep_reasons(issue, a.min_wiek_h)
+        if not reasons:
+            archive.append(issue)
+        elif reasons[0] == f"label {_OWNER_LABEL}":
+            labelled.append((issue, reasons))
+        else:
+            other.append((issue, reasons))
+    kept = len(labelled) + len(other)
+    print(f"done issues: {len(archive) + kept}; to archive: {len(archive)}; keep: {kept}")
+    for head, group in ((f"kept with label {_OWNER_LABEL}", labelled), ("kept for other reasons", other)):
+        print(f"{head}: {len(group)}")
+        for issue, reasons in group:
+            print(f'KEEP {issue["identifier"]}: {"; ".join(reasons)} — {issue["title"][:70]}')
+    if a.apply:
+        return _archive(archive)
+    print("dry run, nothing changed; to archive: " + (", ".join(i["identifier"] for i in archive) or "-"))
+
+
 def cmd_gql(a):
     variables = json.loads(a.vars) if a.vars else None
     print(json.dumps(gql(a.query, variables), ensure_ascii=False, indent=1))
@@ -532,6 +646,11 @@ def parser():
     s.add_argument("--parent", help="label group name")
     s.add_argument("--color")
     s.set_defaults(fn=cmd_label_create)
+
+    s = sub.add_parser("archiwizuj-zakonczone", help="archive Done issues that expect nothing from the owner")
+    s.add_argument("--apply", action="store_true", help="archive; without it only the report")
+    s.add_argument("--min-wiek-h", type=int, default=24, help="keep issues completed less than N hours ago")
+    s.set_defaults(fn=cmd_archive_done)
 
     s = sub.add_parser("gql")
     s.add_argument("query")
