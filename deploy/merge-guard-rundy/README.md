@@ -27,7 +27,8 @@ niczego nie dowodzi. Dowodzi tylko kod z Twojego telefonu. Sekret TOTP leży w
   obecnego przydziału, `N` > 9, zły numer PR-a albo zadania. Po 5 złych kodach w 15 min odrzuca
   wszystko przez 15 min, także Twoje kody. Agent może więc celowo zablokować przycisk. To
   świadomie przyjęte ryzyko: wtedy zostaje ręczny wpis z Proxmoxa.
-* Jedno żądanie naraz, najwyżej 10 s: wolny klient nie zablokuje usługi.
+* Jedno żądanie naraz. Połączenie trwa najwyżej 15 s, potem usługa je zamyka, więc wolny klient
+  (także taki, który wysyła po bajcie) zajmie ją najwyżej na tyle.
 * Usługa działa jako root bez żadnych uprawnień ponad właściciela plików (`CapabilityBoundingSet=`),
   a zapisać może tylko plik rund i swój stan w `/var/lib/merge-guard-rundy/`.
 * Kod usługi root pobiera z `origin/main` na GitHubie (HTTPS), nigdy z kopii repo użytkownika

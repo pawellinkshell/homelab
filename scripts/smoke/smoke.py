@@ -708,7 +708,9 @@ STACKS = {
     "claude-usage": jednostki("103", ["claude-usage-http.service", "task-cost.timer"]),
     "smoke": jednostki("103", ["homelab-renowacja.timer"]),
     "merge-guard": [("103 merge-guard.service", usluga_lokalna("merge-guard.service")),
-                    ("103 merge-guard-ui.service", usluga_lokalna("merge-guard-ui.service"))],
+                    ("103 merge-guard-ui.service", usluga_lokalna("merge-guard-ui.service")),
+                    # HOM-1011: the owner's add-rounds service (root, :8091)
+                    ("103 merge-guard-rundy.service", usluga_lokalna("merge-guard-rundy.service"))],
     "lab": jednostki("107", ["caddy.service"]),
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
     "ct101-op": [("ct101-op", ct101_op)],

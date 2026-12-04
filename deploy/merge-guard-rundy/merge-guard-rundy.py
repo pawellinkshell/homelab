@@ -37,9 +37,11 @@ import json
 import os
 import re
 import secrets
+import socket
 import stat
 import struct
 import sys
+import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -62,7 +64,8 @@ ROUNDS_LINE = re.compile(r"(\d{1,9})\s+([1-9])\s+HOM-\d+(?:\s.*)?")
 HOM_RE = re.compile(r"HOM-[1-9]\d{0,5}")
 CODE_RE = re.compile(r"\d{6}")
 NUMBER_RE = re.compile(r"[1-9]\d{0,5}")
-TIMEOUT = 10                  # s per request: a slow client must not block the one thread
+TIMEOUT = 10                  # s per socket read, and ...
+DEADLINE = 15                 # ... s per connection in all: then the socket is shut (C2 of review)
 # the page is the service's own: no script, posts only to itself, never inside another page
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; "
        "frame-ancestors 'none'")
@@ -385,6 +388,27 @@ class Handler(BaseHTTPRequestHandler):
     sys_version = ""
     timeout = TIMEOUT
 
+    def setup(self):
+        # a client that trickles a byte now and then never trips the per-read TIMEOUT: a timer
+        # shuts the socket DEADLINE s after the connection opened, so the one thread gets free
+        super().setup()
+        self._deadline = threading.Timer(DEADLINE, self._cut)
+        self._deadline.daemon = True
+        self._deadline.start()
+
+    def _cut(self):
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def finish(self):
+        self._deadline.cancel()
+        try:
+            super().finish()
+        except OSError:  # the socket was shut by the deadline
+            pass
+
     def _send(self, code, kind, body):
         self.send_response(code)
         for name, value in (("Content-Type", kind), ("Content-Length", str(len(body))),
@@ -446,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(host, port, rounds_file=ROUNDS_FILE, secret_file=SECRET_FILE,
                 state_file=STATE_FILE):
-    # one request at a time (no threads, TIMEOUT each): the state and rounds files need no lock
+    # one request at a time (no threads, DEADLINE each): the state and rounds files need no lock
     server = HTTPServer((host, port), Handler)
     server.rounds_file = rounds_file
     server.secret_file, server.state_file = secret_file, state_file

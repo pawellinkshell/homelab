@@ -242,6 +242,36 @@ class Http(unittest.TestCase):
         finally:
             mgr.Handler.timeout = old
 
+    def test_a_trickling_client_is_cut_at_the_deadline(self):
+        """C2 of review 936bb384: a byte every 0.3 s never trips the per-read timeout; the
+        connection deadline frees the one thread anyway."""
+        import socket
+        import time as t
+        old = mgr.DEADLINE
+        mgr.DEADLINE = 1
+        stop = threading.Event()
+
+        def trickle():
+            s = socket.create_connection(self.server.server_address)
+            s.sendall(b"POST /dodaj HTTP/1.1\r\nHost: x\r\nContent-Length: 500\r\n\r\n")
+            try:
+                while not stop.is_set():
+                    s.sendall(b"a")
+                    t.sleep(0.3)
+            except OSError:
+                pass
+            finally:
+                s.close()
+        try:
+            threading.Thread(target=trickle, daemon=True).start()
+            t.sleep(0.2)
+            started = t.monotonic()
+            self.assertEqual(self.call("/zdrowie")[0], 200)
+            self.assertLess(t.monotonic() - started, 4)
+        finally:
+            stop.set()
+            mgr.DEADLINE = old
+
 
 class Setup(unittest.TestCase):
     def test_new_secret_0600_and_no_overwrite(self):
