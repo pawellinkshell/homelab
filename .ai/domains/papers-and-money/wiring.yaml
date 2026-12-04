@@ -1,9 +1,10 @@
-# Wiring of domain papers-and-money (HOM-867 T4.1, D3): which module produces and consumes
+# Wiring of domain papers-and-money (HOM-867 T4.1, T4.2a, D3): which module produces and consumes
 # which event. Modules name only events (their agent/events.yaml); producer and consumers
 # live here. check_okf.py accepts in `producer`/`consumers` only child modules of this domain
-# (today: spliit). A side that is still a Cezar service folder (firefly, paperless, poczta,
+# (today: spliit, firefly). A side that is still a Cezar service folder (paperless, poczta,
 # homepage) is named under `producer_service`/`consumer_services` until its module exists
-# (T4.2, T4.3); then the name moves to `producer`/`consumers`.
+# (T4.3); then the name moves to `producer`/`consumers`. A system outside the homelab (a bank)
+# is named under `producer_external`.
 # Copied from .ai/cezar/services/firefly/events.yaml and .ai/cezar/domains/papers-and-money.yaml,
 # which stay until T7.
 domain: papers-and-money
@@ -11,13 +12,39 @@ events:
   - name: finance.expense.shared
     context: finance
     carrier: Spliit tRPC groups.expenses.create/update (POST, JSON) + receipt photo file /opt/spliit/paragony/<random>.jpg, sent by the receipts page paragony („Do Spliit”); sent rows in /opt/firefly/stan/paragony/podzial.sqlite table wyslane
-    producer_service: firefly
+    producer: firefly
     consumers: [spliit]
   - name: finance.settlement.computed
     context: finance
     carrier: Spliit tRPC groups.balances.list, read every 300 s by paragony (CLI grupy) into /opt/firefly/stan/paragony/spliit.json, mirrored by metryki-stan to the Homepage tile „Rozliczenia (Spliit)”
     producer: spliit
-    consumer_services: [firefly, homepage]
+    consumers: [firefly]
+    consumer_services: [homepage]
+  - name: finance.transactions.imported
+    context: finance
+    carrier: file /opt/firefly/stan/eb-sync.json (bank-sync after the daily 05:30 pull, mounted read-only into metryki for the Homepage tiles) + new transactions in the Firefly API
+    producer: firefly
+    consumer_services: [homepage]
+  - name: finance.transaction.matched
+    context: finance
+    carrier: file /opt/firefly/stan/dokumenty.json (mounted read-only into Paperless terminy and poczta odsiew), transaction external_url, Paperless field Firefly + tag firefly
+    producer: firefly
+    consumer_services: [paperless, poczta]
+  - name: bank.transactions.provided
+    context: finance
+    carrier: Enable Banking API through the Firefly Data Importer (last 7 days, pending skipped)
+    producer_external: bank
+    consumers: [firefly]
+  - name: mail.document.queued
+    context: mail
+    carrier: file /opt/poczta/stan/dokumenty/dokumenty.json (read-only mount /kolejka in Firefly dokumenty)
+    producer_service: poczta
+    consumers: [firefly]
+  - name: paperless.receipt.read
+    context: documents
+    carrier: file /opt/paperless/stan/paragony/kolejka.json (read-only mount in Firefly dokumenty), paragony.sqlite + zdjecia/ (read-only mount in Firefly paragony)
+    producer_service: paperless
+    consumers: [firefly]
 invariants:
   - id: partner-share-in-spliit
     aggregate: Transakcja

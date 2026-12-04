@@ -1,0 +1,21 @@
+# Events of module firefly (HOM-867 T4.2a). Names only (Invariant 1, D3): who sends or reads
+# each event is in the parent domain's wiring.yaml (.ai/domains/papers-and-money/wiring.yaml).
+# Copied from .ai/cezar/services/firefly/events.yaml (stays until T7) without the other side.
+# Names <context>.<noun>.<past verb>; carriers checked against deploy/firefly/docker-compose.yml.
+service: firefly
+emits:
+  - name: finance.transactions.imported
+    carrier: file /opt/firefly/stan/eb-sync.json (bank-sync after the daily 05:30 pull) + new transactions in the Firefly API
+  - name: finance.transaction.matched
+    carrier: file /opt/firefly/stan/dokumenty.json, transaction external_url, Paperless field Firefly + tag firefly (dokumenty, every 30 min)
+  - name: finance.expense.shared
+    carrier: Spliit tRPC groups.expenses.create/update + photo file in /opt/spliit/paragony/ + table wyslane in /opt/firefly/stan/paragony/podzial.sqlite (paragony, „Do Spliit”)
+consumes:
+  - name: bank.transactions.provided
+    carrier: Enable Banking API through the Firefly Data Importer (last 7 days, pending skipped)
+  - name: mail.document.queued
+    carrier: file /opt/poczta/stan/dokumenty/dokumenty.json (ro mount /kolejka in dokumenty)
+  - name: paperless.receipt.read
+    carrier: file /opt/paperless/stan/paragony/kolejka.json (ro mount /kolejka-paragony in dokumenty), paragony.sqlite + zdjecia/ (ro mount /paragony-baza in paragony)
+  - name: finance.settlement.computed
+    carrier: Spliit tRPC groups.balances.list, read every 300 s by paragony (CLI grupy) into /opt/firefly/stan/paragony/spliit.json

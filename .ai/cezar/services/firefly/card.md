@@ -5,12 +5,13 @@ service: firefly
 domain: papers-and-money
 code_refs: [.ai/cezar/services/firefly/events.yaml, .ai/cezar/services/firefly/invariants.yaml, .ai/cezar/services/firefly/agent.yaml]
 docs: [docs/finanse.md, deploy/firefly/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T17:53:13Z}
 stale_after: "2027-02-18"
 ---
 # Firefly III (service card)
 
 Context „Finanse domowe” (`finance`) of domain papers-and-money. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+Moved: module [firefly](okf:modules/firefly) (HOM-867 T4.2a) now holds the contract, events, agent and deploy; this folder stays until T7.
 
 ## Facts
 - Stack facts (bank-sync, dokumenty, paragony, nakladka, Spliit) live in card [finance](../../../okf/finance.md); this card does not copy them. Narrower parts (HOM-569): [finance-bank-sync](../../../okf/finance-bank-sync.md), [finance-loans](../../../okf/finance-loans.md), [finance-documents](../../../okf/finance-documents.md), [finance-receipts](../../../okf/finance-receipts.md).
