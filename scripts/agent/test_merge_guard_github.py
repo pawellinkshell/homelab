@@ -978,6 +978,31 @@ class ConflictWithMain(unittest.TestCase):
             self.assertIn("gotowy do scalenia", body)
             self.assertIn(gr.OWNER_MERGE_TITLE, body)
 
+    def test_the_live_checklist_of_a_conflict_promises_no_success_or_merge_button(self):
+        """HOM-895 A1, A3: the whole LIVE checklist of a class C head in conflict (review B5 of
+        #873): neither the check line nor the footer says `success` or that the plain merge
+        button is enough; without the conflict the same head keeps today's footer (A2)."""
+        f = Facts(1, HEAD, (result(I, klasa="C", needs_eval=False), result(CI), result(RC),
+                            result(CLAUDE)), frozenset(), conflict=True)
+        d = go(f)
+        self.assertEqual(d.action, Action.ASK_OWNER_MERGE)
+        row = shadow.pr_row("t", f, d, live=True)
+        out = gr.outcome(f, d, row)
+        body = gr.checklist_body(row, "Max", out, gr.conflict(f, d))
+        self.assertIn("tryb **LIVE**", body)
+        self.assertIn(gr.CONFLICT_TITLE, body)
+        self.assertIn(gr.CONFLICT_LINE, body)
+        self.assertNotIn("ma stan `success`", body)
+        self.assertNotIn("wystarczy zwykły przycisk", body)
+        self.assertIn("nie ma stanu `success`", body)
+        self.assertNotIn(gr.FOOTER_MERGE_OWNER, body)
+        self.assertIn("Klasa C: scala tylko właściciel", body)
+        clean = Facts(1, HEAD, f.results, frozenset())
+        d = go(clean)
+        row = shadow.pr_row("t", clean, d, live=True)
+        body = gr.checklist_body(row, "Max", gr.outcome(clean, d, row), gr.conflict(clean, d))
+        self.assertIn(gr.FOOTER_MERGE_OWNER, body)
+
 
 class Unit(unittest.TestCase):
     def test_both_units_read_the_same_environment_file(self):
