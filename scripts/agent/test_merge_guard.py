@@ -234,9 +234,87 @@ class CodexOnlyForClassB(unittest.TestCase):
                     self.assertEqual((d.action, d.stages, d.rounds, d.burns_round),
                                      (plain.action, plain.stages, 0, False), (klasa, state, kw))
 
-    def test_codex_fail_of_an_older_head_counts_only_for_b(self):
+    def test_codex_fail_of_an_older_head_counts_only_by_its_return(self):
+        # HOM-883 A5 (owner D2): an older head's second-review FAIL burned a round only when
+        # merge-guard returned that head; the review comment alone (history) burns nothing
         old = result(CODEX, State.FAIL, sha=OLD)
-        self.assertEqual([go(facts(old, intake(k))).rounds for k in "ABC"], [0, 1, 0])
+        for repro in (frozenset(), frozenset({OLD})):
+            self.assertEqual([go(facts(old, intake(k), repro_shas=repro)).rounds for k in "ABC"],
+                             [0, 0, 0], repro)
+        returned = frozenset({"mg:1:%s:return" % OLD})
+        self.assertEqual([go(facts(old, intake(k), done=returned)).rounds for k in "ABC"],
+                         [1, 1, 1])
+
+
+class CodexAdvisory(unittest.TestCase):
+    """HOM-883 (owner D2): in class B only Claude blocks; a Codex FAIL blocks only in round 1 and
+    only when its review comment carries a `REPRO:` line (`Facts.repro_shas`)."""
+
+    RETURNED = frozenset({"mg:1:%s:return" % OLD})  # an older head burned a round
+
+    def head(self, *more, **kw):
+        return facts(intake("B"), *passed(*CHECKS, CLAUDE), result(CODEX, State.FAIL), *more, **kw)
+
+    def test_round_one_with_a_repro_returns_the_pr(self):
+        d = go(self.head(repro_shas=frozenset({HEAD})))
+        self.assertEqual((d.action, d.stages, d.rounds, d.burns_round),
+                         (Action.RETURN_FOR_FIX, (CODEX,), 1, True))
+        self.assertEqual(engine.stage_status(self.head(repro_shas=frozenset({HEAD})), CODEX),
+                         Status.FAILED)
+
+    def test_without_a_repro_the_fail_is_advisory(self):
+        for repro in (frozenset(), frozenset({OLD})):  # none, or one of another head
+            f = self.head(repro_shas=repro)
+            d = go(f)
+            self.assertEqual((d.action, d.stages, d.rounds, d.burns_round),
+                             (Action.MERGE, (MERGE,), 0, False), repro)
+            self.assertEqual(engine.stage_status(f, CODEX), Status.ADVISORY)
+            self.assertEqual(engine.failed_shas(f), set())
+
+    def test_a_returned_head_stays_returned(self):
+        # what decided the return can change later (an older head's FAIL read late, the REPRO
+        # comment edited or out of the page): the returned head never turns mergeable unpushed
+        first = go(self.head(repro_shas=frozenset({HEAD})))
+        self.assertEqual(first.action, Action.RETURN_FOR_FIX)
+        done = frozenset(first.keys)
+        for change in (dict(repro_shas=frozenset()),
+                       dict(repro_shas=frozenset({HEAD}), extra=(result(CLAUDE, State.FAIL, sha=OLD),))):
+            extra = change.pop("extra", ())
+            f = self.head(*extra, done=done, **change)
+            d = go(f)
+            self.assertEqual(engine.stage_status(f, CODEX), Status.FAILED, change)
+            self.assertIn(d.action, (Action.WAIT_PUSH, Action.ESCALATE, Action.WAIT_OWNER), change)
+            self.assertNotIn(d.action, (Action.MERGE,), change)
+
+    def test_after_round_one_even_a_repro_is_advisory(self):
+        f = self.head(repro_shas=frozenset({HEAD}), done=self.RETURNED)
+        d = go(f)
+        self.assertEqual((d.action, d.rounds, d.burns_round), (Action.MERGE, 1, False))
+        self.assertEqual(engine.stage_status(f, CODEX), Status.ADVISORY)
+
+    def test_from_round_two_only_claude_reviews(self):
+        for burned in (dict(done=self.RETURNED), dict()):
+            older = () if burned else (result(CLAUDE, State.FAIL, sha=OLD),)
+            d = go(facts(intake("B"), *passed(*CHECKS), *older, **burned))
+            self.assertEqual((d.action, d.stages), (Action.START, ONE), burned)
+            d = go(facts(intake("B"), *passed(*CHECKS, CLAUDE), *older, **burned))
+            self.assertEqual((d.action, d.stages), (Action.MERGE, (MERGE,)), burned)
+        d = go(facts(intake("B"), *passed(*CHECKS)))  # round 1: both
+        self.assertEqual((d.action, d.stages), (Action.START, REVIEWS))
+
+    def test_k1_k3_of_stage_two_still_block(self):
+        f = facts(intake("B"), result(CI), result(RC, State.FAIL, detail="K1–K3: K1 x"))
+        d = go(f)
+        self.assertEqual((d.action, d.stages, d.burns_round), (Action.RETURN_FOR_FIX, (RC,), True))
+
+    def test_claude_still_blocks(self):
+        d = go(facts(intake("B"), *passed(*CHECKS, CODEX), result(CLAUDE, State.FAIL)))
+        self.assertEqual((d.action, d.stages, d.rounds), (Action.RETURN_FOR_FIX, (CLAUDE,), 1))
+
+    def test_the_eval_starts_after_an_advisory_fail(self):
+        f = facts(intake("B", True), *passed(*CHECKS, CLAUDE), result(CODEX, State.FAIL))
+        d = go(f)
+        self.assertEqual((d.action, d.stages), (Action.START, (EVAL,)))
 
 
 class DocsOnly(unittest.TestCase):
@@ -294,6 +372,7 @@ def build(status, stage):
         Status.RUNNING: ([], [stage]),
         Status.PASSED: ([result(stage)], []),
         Status.FAILED: ([result(stage, State.FAIL)], []),
+        Status.ADVISORY: ([result(stage, State.FAIL)], []),  # Codex without a repro (HOM-883)
         Status.UNKNOWN_ONCE: ([result(stage, State.UNKNOWN)], []),
         Status.UNKNOWN_AGAIN: ([result(stage, State.UNKNOWN, at=NOW - 200),
                                 result(stage, State.UNKNOWN)], []),
@@ -314,16 +393,20 @@ class EveryCombination(unittest.TestCase):
             needed = engine.reviews_of(klasa)
             for combo in itertools.product(Status, repeat=len(PRE_MERGE)):
                 got = dict(zip(PRE_MERGE, combo))
+                if any(v == Status.ADVISORY for s, v in got.items() if s != CODEX):
+                    continue  # HOM-883: only the second review can be advisory
                 results, running = [intake(klasa, True)], []
                 for stage, status in got.items():
                     more, run = build(status, stage)
                     results += more
                     running += run
-                f = facts(*results, running=running)
+                # a Codex FAIL blocks (FAILED) only with a repro of the head in round 1
+                repro = frozenset({HEAD}) if got[CODEX] == Status.FAILED else frozenset()
+                f = facts(*results, running=running, repro_shas=repro)
                 d, held = go(f), go(f, USED_UP)
                 count += 1
                 checks_ok = got[CI] == got[RC] == Status.PASSED
-                reviews_ok = all(got[s] == Status.PASSED for s in needed)
+                reviews_ok = all(got[s] in (Status.PASSED, Status.ADVISORY) for s in needed)
                 why = "%s %s -> %s %s / held %s %s" % (
                     klasa, [c.value for c in combo], d.action, d.stages, held.action, held.stages)
                 for x in (d, held):
@@ -359,13 +442,16 @@ class EveryCombination(unittest.TestCase):
                     key = (klasa,) + tuple(v for s, v in got.items() if s != CODEX)
                     seen = [(x.action, x.stages, x.keys, x.rounds) for x in (d, held)]
                     self.assertEqual(without_codex.setdefault(key, seen), seen, why)
-        self.assertEqual(count, 3 * len(Status) ** len(PRE_MERGE))
-        self.assertEqual(len(without_codex), 2 * len(Status) ** (len(PRE_MERGE) - 1))
+        others = (len(Status) - 1) ** (len(PRE_MERGE) - 1)  # ADVISORY: Codex only
+        self.assertEqual(count, 3 * len(Status) * others)
+        self.assertEqual(len(without_codex), 2 * others)
 
     def test_build_gives_the_status(self):
         for status in Status:
-            results, running = build(status, CI)
-            self.assertEqual(engine.stage_status(facts(*results, running=running), CI), status)
+            stage = CODEX if status == Status.ADVISORY else CI
+            results, running = build(status, stage)
+            f = facts(intake("B"), *results, running=running)
+            self.assertEqual(engine.stage_status(f, stage), status)
 
     def test_table_covers_every_status(self):
         self.assertEqual(set(engine.TRANSITIONS), set(Status))
@@ -408,7 +494,8 @@ class FailAndUnknown(unittest.TestCase):
         before = {CI: [], RC: [], CLAUDE: list(CHECKS), CODEX: list(CHECKS),
                   EVAL: [*CHECKS, *REVIEWS], MERGE: [*CHECKS, *REVIEWS, EVAL]}
         for stage, earlier in before.items():
-            d = go(facts(intake("B", needs_eval=True), *passed(*earlier), result(stage, State.FAIL)))
+            d = go(facts(intake("B", needs_eval=True), *passed(*earlier), result(stage, State.FAIL),
+                         repro_shas=frozenset({HEAD})))  # a Codex FAIL blocks with a repro only
             self.assertEqual((d.action, d.burns_round, d.rounds),
                              (Action.RETURN_FOR_FIX, True, 1), stage)
 
@@ -554,11 +641,11 @@ class FailAndUnknown(unittest.TestCase):
     def test_no_third_review_without_the_owner(self):
         f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
         d = go(f)
-        self.assertEqual((d.action, d.stages), (Action.ESCALATE, REVIEWS))
+        self.assertEqual((d.action, d.stages), (Action.ESCALATE, ONE))  # HOM-883: round 3, Claude only
         again = go(Facts(1, HEAD, f.results, done=frozenset(d.keys)))
         self.assertEqual(again.action, Action.WAIT_OWNER)
         allowed = go(Facts(1, HEAD, f.results, done=frozenset(d.keys), extra_rounds=1))
-        self.assertEqual((allowed.action, allowed.stages), (Action.START, REVIEWS))
+        self.assertEqual((allowed.action, allowed.stages), (Action.START, ONE))
 
     def test_first_unknown_is_retried_and_burns_nothing(self):
         for stage in (CI, RC):

@@ -24,6 +24,12 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
 \* tylko PR ze ścieżkami typu `model-prompt`; \*\* tylko klasa B.
 
 * Etapy w nawiasach idą równolegle. Następny krok rusza po PASS wszystkich etapów poprzedniego.
+* Recenzja Codexa w klasie B jest doradcza (decyzja D2, HOM-883): jej FAIL blokuje tylko w
+  pierwszej rundzie i tylko, gdy komentarz recenzji ma linię `REPRO:` (test albo odtworzenie,
+  poza blokiem kodu). Każdy inny FAIL Codexa nie pali rundy i nie oddaje PR-a, a checklista
+  pokazuje „💬 FAIL doradczo”; uwagi zostają w komentarzu recenzji. Do scalenia HOM-884 recenzent
+  B nie pisze `REPRO:`, więc FAIL Codexa nie blokuje nigdy. Od drugiej rundy klasa B dostaje już
+  tylko recenzję Claude. Kontrole K1–K3 blokują dalej w `run_checks` (etap 2) i w `automerge`.
 * Recenzja Claude jest wymagana dla każdej klasy, recenzja Codexa **tylko dla klasy B**. W klasie
   A i C etap `recenzja_codex` nie istnieje, a panel pokazuje „niepotrzebna”.
 * PR klasy A tylko z dokumentacją (`automerge.docs_only`: `docs/`, karty `.ai/okf/**/*.md`, `*.md`
@@ -38,7 +44,7 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
 | Klasa | Status `success`, gdy | Kto scala | Po scaleniu |
 |---|---|---|---|
 | A | CI, run_checks, recenzja Claude (+ ewaluacja przy `model-prompt`; bez recenzji, gdy PR to sama dokumentacja) | merge-guard (`automerge`) | nic |
-| B | jak A + recenzja Codex | merge-guard (`automerge`) | wdrożenie, smoke i wycofanie robi `homelab-renowacja`; merge-guard je śledzi |
+| B | jak A + recenzja Codex w rundzie 1 (jej FAIL blokuje tylko z `REPRO:`) | merge-guard (`automerge`) | wdrożenie, smoke i wycofanie robi `homelab-renowacja`; merge-guard je śledzi |
 | C | jak A | właściciel, zwykły przycisk *Squash and merge* | — |
 | Renovate | zawsze („nie dotyczy”) | Renovate | renowacja |
 

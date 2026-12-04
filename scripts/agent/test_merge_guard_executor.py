@@ -43,6 +43,7 @@ class PR:
     def __init__(self, number, klasa="C", needs_eval=False, sha=HEAD):
         self.number, self.klasa, self.needs_eval, self.sha = number, klasa, needs_eval, sha
         self.results, self.running = [], set()
+        self.repro = frozenset()  # HOM-883: heads whose Codex FAIL has a REPRO: line
 
     def add(self, stage, state, at, reset_at=None):
         self.results.append(Result(self.sha, stage, state, at, reset_at=reset_at))
@@ -51,7 +52,8 @@ class PR:
         intake = Result(self.sha, Stage.INTAKE, State.PASS, now, klasa=self.klasa,
                         needs_eval=self.needs_eval)
         return Facts(self.number, self.sha, tuple([intake] + self.results),
-                     frozenset((self.sha, s) for s in self.running), url="https://x/pull/%d" % self.number)
+                     frozenset((self.sha, s) for s in self.running), url="https://x/pull/%d" % self.number,
+                     repro_shas=self.repro)
 
 
 class CiPR(PR):
@@ -974,6 +976,7 @@ class ClassesAB(Sandbox):
         pr = self.ready(24, "B")
         pr.running.add(Stage.REVIEW_CLAUDE)
         pr.add(Stage.REVIEW_CODEX, State.FAIL, self.now)
+        pr.repro = frozenset({HEAD})  # HOM-883: a round-one Codex FAIL with a repro blocks
         rows = self.tick(FakeSource([pr]), LIVE_ALL)
         self.assertEqual((rows[24]["action"], rows[24]["rounds"]), ("RETURN_FOR_FIX", 1))
         self.assertEqual(self.statuses()[-1]["state"], "failure")
