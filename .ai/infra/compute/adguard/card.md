@@ -18,7 +18,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 - LXC 102 `adguard` on `pve`. Cores, RAM and disk are not recorded in the repo. [`docs/lenovo-pve.md` „Maszyny i aplikacje”]
 - Address `192.168.51.13`, MAC `BC:24:11:1B:B0:CE`, router reservation `adguard` (`adguard.home`); the only DNS handed out by DHCP, router `.1` is the fallback. Its address is fixed by rule: HOM-30 (a CT took it) broke DNS. [`docs/service-addresses.md` „Mapa adresów”, „DNS i aliasy”; `CLAUDE.md` „IP addresses”]
 - Change window: pve-op changes CT 102 only 23:00–06:00 (DNS of the whole network); restart of its service only at night. [`docs/pve-op.md` targets and `restart`]
-- Updates: Debian security via unattended-upgrades; the DNS app by its own updater, manually with a Homepage notice; before a host change a `pct snapshot` on `local-lvm`, kept 7 days. [`docs/aktualizacje.md` table and „Zasady wspólne”]
+- Updates: Debian security via unattended-upgrades; the DNS app by its own updater, manually with a dashboard notice; before a host change a `pct snapshot` on `local-lvm`, kept 7 days. [`docs/aktualizacje.md` table and „Zasady wspólne”]
 - Backup: CT disk in nightly vzdump (02:00, `all=1`). Restore test on the ASUS 2026-11-22: 1.35 GiB, restore 22 s, start 6 s, service active. [`docs/lenovo-pve.md` „Kopie zapasowe”; `docs/asus-pve-pbs.md` „Test odtworzenia”]
 
 ## Do

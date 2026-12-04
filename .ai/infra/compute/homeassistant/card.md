@@ -17,7 +17,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 ## Facts
 - VM 100 `homeassistant` on `pve`: the only VM; every other guest is an LXC. Its OS is Home Assistant OS. Cores, RAM and disk are not recorded in the repo. [`docs/lenovo-pve.md` „Maszyny i aplikacje”; `docs/aktualizacje.md` table]
 - Address `192.168.51.11`, MAC `02:89:5A:63:B6:B4`, router reservation `ha` (`ha.home`). [`docs/service-addresses.md` „Mapa adresów”]
-- Updates: the guest OS updates itself (manual, with a Homepage notice; it takes its own backup first); before a host change a `qm snapshot` on `local-lvm`, kept 7 days. [`docs/aktualizacje.md` table and „Zasady wspólne”]
+- Updates: the guest OS updates itself (manual, with a dashboard notice; it takes its own backup first); before a host change a `qm snapshot` on `local-lvm`, kept 7 days. [`docs/aktualizacje.md` table and „Zasady wspólne”]
 - Backup: whole VM in nightly vzdump (02:00, `all=1`, PBS `wd12`, 14/8/12). A restore test on the ASUS (2026-11-22) brought it up as guest 9100 without network. [`docs/lenovo-pve.md` „Kopie zapasowe”; `docs/asus-pve-pbs.md` „Test odtworzenia”]
 - Not in `deploy/unattended-upgrades/manifest.json` targets (no apt in the guest). [`deploy/unattended-upgrades/manifest.json`]
 

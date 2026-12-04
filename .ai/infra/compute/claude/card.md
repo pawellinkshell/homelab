@@ -19,7 +19,7 @@ Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenov
 - Address `192.168.51.15/24` static in PVE, gateway `.1`, router reservation for MAC `BC:24:11:57:72:A8` (`claude.home`); DNS `.13` in PVE with `options single-request-reopen`. [`docs/lenovo-pve.md`; `docs/service-addresses.md` „Mapa adresów”]
 - Inbound in the LAN, read only: state files `:8770` and the merge-guard panel `:8090`. [`docs/architecture.md` „Usługi na Lenovo”]
 - Agent user `claude` without sudo; permission rules in root-owned `/etc/claude-code/managed-settings.json`. Keys to other guests and hosts accept logins only from `192.168.51.15`. [`docs/lenovo-pve.md` CT 103 tables]
-- Load: `zasoby.json` every 5 min (load, PSI, swap) feeds a Homepage tile, a Gatus alert and the cap on parallel agent sessions. [`docs/lenovo-pve.md` „Zużycie Claude”]
+- Load: `zasoby.json` every 5 min (load, PSI, swap) feeds a dashboard tile, a Gatus alert and the cap on parallel agent sessions. [`docs/lenovo-pve.md` „Zużycie Claude”]
 - Updates: unattended-upgrades security; before a host change a `pct snapshot`, kept 7 days. Backup: CT disk in nightly vzdump (`all=1`). [`docs/aktualizacje.md`; `docs/lenovo-pve.md` „Kopie zapasowe”]
 
 ## Do
