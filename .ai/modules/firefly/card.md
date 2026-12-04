@@ -4,7 +4,7 @@ description: Module firefly - household ledger (Firefly III, Data Importer, bank
 parent: papers-and-money
 code_refs: [deploy/firefly/**, scripts/finanse/**]
 docs: [deploy/firefly/README.md, docs/finanse.md, docs/finanse-dokumenty.md, docs/finanse-zobowiazania.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T17:53:13Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:07:40Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -24,8 +24,12 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Scripts outside the stack (not in the manifest, run by hand): `scripts/finanse/` (bank CSV importers, categories, cash-flow, manual receipt reader; tests `test_*.py`). [`.ai/okf/finance.md` Facts; `deploy/firefly/manifest.json`]
 - Known stale sources (not fixed here): HOM-931 (old `events.yaml` calls `finance.settlement.computed` proposed), HOM-932 (`audyt.json` says no manifest), HOM-936 (old service card and `agent.yaml` say no manifest), HOM-937 (README says no copy on `/mnt/crucial`).
 
-## Planned procedures (T4.2b, not written yet)
-- `skills/` for: a new bank or a renewed consent, a manual `dokumenty` decision list, a loan contract link, the `paragony` contract test with Spliit.
+## Procedures
+Loaded by path, one unit of work each (not Claude Code skills):
+- `eb_sync.py`: [bank-consent](@/skills/bank-consent/SKILL.md) (new bank, renewed consent, statement copies); [bank-balance-mismatch](@/skills/bank-balance-mismatch/SKILL.md) (tile ❌ or „Saldo” ⚠️, own transfers).
+- `dokumenty.py`: [documents-manual-list](@/skills/documents-manual-list/SKILL.md); `kredyty.py`: [loan-contract](@/skills/loan-contract/SKILL.md); `paragony.py` + `paragony.js`: [receipts-contract-test](@/skills/receipts-contract-test/SKILL.md).
+- `scripts/finanse/`: importers [statement-import](@/skills/statement-import/SKILL.md); `kategorie.py` [category-rules](@/skills/category-rules/SKILL.md); `przeplywy.py` [cash-flow-report](@/skills/cash-flow-report/SKILL.md); `paragony.py` [receipt-read-manual](@/skills/receipt-read-manual/SKILL.md).
+- No procedure, on purpose: `cron.py` (one call a day, retries alone; check `docker compose logs cron`, test `test_cron.py`); `nakladka/**`, `ts-config/**`, `docker-compose.yml` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `scripts/finanse/firefly_api.py` (library of the importers); `test_*.py` (checks, not work).
 
 ## Glossary
 - bank-sync: our container that runs the Data Importer for every connected bank.

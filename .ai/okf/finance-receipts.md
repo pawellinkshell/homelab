@@ -4,12 +4,13 @@ description: Spliit stack, receipts page paragony (split, Do Spliit, month view,
 domain: papers-and-money
 code_refs: [deploy/firefly/paragony.py, deploy/firefly/paragony.js, deploy/firefly/test_paragony.py, deploy/spliit/**]
 docs: [deploy/spliit/README.md, docs/finanse.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T17:35:48Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:07:40Z}
 stale_after: "2027-02-23"
 ---
 # Finance: Spliit and the receipts page (paragony)
 
 Part of [finance](finance.md) (stack, tokens, deploy, Don't rules).
+Procedures (module firefly): [receipts-contract-test](../modules/firefly/skills/receipts-contract-test/SKILL.md).
 The Spliit stack has its own module card [spliit](okf:modules/spliit) (events `finance.expense.shared`, `finance.settlement.computed`; HOM-867); this card keeps the receipts page side.
 
 ## Facts
