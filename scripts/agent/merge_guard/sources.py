@@ -587,12 +587,14 @@ class Source:
         running = {(sha, s) for s in reviewing}
         running |= {(sha, Stage.CI)} if ci_runs else set()
         running |= {(sha, Stage.CHECKS)} if checking else set()
-        results = [self.rules.intake(sha, files, now)] + ci + checks + reviews + history
+        intake = self.rules.intake(sha, files, now)
+        results = [intake] + ci + checks + reviews + history
         facts = Facts(number, sha, tuple(results), frozenset(running), labels=labels,
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
                       checklist_body=checklist.get("body", ""),
                       extra_rounds=extra_rounds(self.rounds_file, number),
-                      repro_shas=repro_shas(comments))
+                      repro_shas=repro_shas(comments),
+                      conflict=intake.klasa == "C" and self.conflict(number))
         return with_eval(facts, self.eval_reader, now, self.out)
 
     def run_steps(self, run_id, attempt):
@@ -601,6 +603,19 @@ class Source:
         return self.github.get("actions/runs/%d/attempts/%d/jobs?per_page=100" % (run_id, attempt),
                                ".jobs[] | {name, steps: [.steps[]? | {name, conclusion, started_at}]}"
                                " | tojson")
+
+    def conflict(self, number):
+        """HOM-893: GitHub says the PR conflicts with its base (REST `pulls/N`: `mergeable` false
+        or `mergeable_state` dirty). Only that: `blocked` is the required check still pending, and
+        null (GitHub still computing after main moved), a failed read or no row are not a conflict
+        (fail-open, the next tick reads again)."""
+        try:
+            rows = self.github.get("pulls/%d" % number,
+                                   ". | {mergeable, mergeable_state} | tojson")
+        except ReadError:
+            return False
+        row = rows[0] if rows and isinstance(rows[0], dict) else {}
+        return row.get("mergeable") is False or row.get("mergeable_state") == "dirty"
 
     def dependencies(self, number, body):
         """What every PR named by a `Depends-On:` line is. A dependency that cannot be read holds

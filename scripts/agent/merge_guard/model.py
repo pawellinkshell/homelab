@@ -104,6 +104,7 @@ class Facts:
     extra_rounds: int = 0                # rounds the owner allowed beyond the limit
     shared_with: tuple = ()              # other open PRs with the same head SHA (HOM-865)
     repro_shas: frozenset = frozenset()  # heads whose second-review FAIL has a `REPRO:` line (HOM-883)
+    conflict: bool = False               # class C: GitHub says the head conflicts with main (HOM-893)
 
 
 @dataclass(frozen=True)
