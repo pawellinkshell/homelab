@@ -409,6 +409,57 @@ class Memory(ServiceFolders):
         self.assertIn("decisions/foo", c.load_cards(root))
         self.assertNotIn("decisions/index", c.load_cards(root))
 
+    def test_platform_ids_and_paths(self):
+        # HOM-1013 A1: flat memory folders under .ai/platform/, ids as in okf:platform/policies/<x>
+        for sub in ("policies", "decisions"):
+            cid, path = f"platform/{sub}/foo", f".ai/platform/{sub}/foo.md"
+            self.assertEqual((c.card_id(path), c.card_file(cid)), (cid, path))
+            self.assertIsNone(c.card_id(f".ai/platform/{sub}/index.md"))
+            self.assertIsNone(c.card_id(f".ai/platform/{sub}/log.md"))
+            self.assertIsNone(c.card_id(f".ai/platform/{sub}/foo/card.md"))
+        self.assertIsNone(c.card_id(".ai/platform/other/foo.md"))
+        self.assertIsNone(c.card_id(".ai/modules/policies/foo.md"))
+
+    def test_platform_same_requirements(self):
+        # HOM-1013 A1: Policy and Decision cards under .ai/platform/ are held to the .ai/okf rules
+        for sub, kind in (("decisions", "Decision"), ("policies", "Policy")):
+            cid = f"platform/{sub}/foo"
+            text = DECISION.replace("type: Decision", f"type: {kind}")
+            self.assertEqual(c.validate(cards(text, cid), [cid], self.tracked), [])
+            errs = c.validate(cards(text.replace(f"type: {kind}", "type: Guide"), cid), [cid], self.tracked)
+            self.assertTrue(any(f"has type: {kind}" in e for e in errs), errs)
+            no_src = text.split("sources:")[0] + "---\n# D\n"
+            errs = c.validate(cards(no_src, cid), [cid], self.tracked)
+            self.assertTrue(any("missing frontmatter keys: sources" in e for e in errs), errs)
+            errs = c.validate(cards(text, cid), [], self.tracked)
+            self.assertTrue(any(f"not listed in .ai/platform/{sub}/index.md" in e for e in errs), errs)
+            errs = c.validate_domains(cards(text, cid), self.make({}))
+            self.assertTrue(any("needs 'domain: <name>'" in e for e in errs), errs)
+            self.assertEqual(c.validate_domains(
+                cards(text.replace("generated:", "domain: cross-cutting\ngenerated:"), cid), self.make({})), [])
+
+    def test_platform_loaded_with_folder_index(self):
+        # HOM-1013 A1: next to the old card (distinct ids), listed in the folder index, linkable
+        policy = DECISION.replace("type: Decision", "type: Policy")
+        root = self.make({".ai/okf/index.md": "# i\n", ".ai/okf/policies/index.md": "* [foo](foo.md) - x\n",
+                          ".ai/okf/policies/foo.md": policy,
+                          ".ai/platform/policies/index.md": "* [foo](foo.md) - x\n",
+                          ".ai/platform/policies/foo.md": policy,
+                          ".ai/platform/card.md": CARD + "[p](okf:platform/policies/foo)\n"})
+        cs = c.load_cards(root)
+        self.assertEqual(sorted(cs), ["platform", "platform/policies/foo", "policies/foo"])
+        self.assertIsNone(cs["platform/policies/foo"][2])
+        self.assertEqual(sorted(c.index_links(root)), ["platform/policies/foo", "policies/foo"])
+        self.assertEqual(c.inbound_links(cs, root)["platform/policies/foo"], {"platform"})
+        self.assertEqual(c.validate_tiers(root), [])
+
+    def test_platform_memory_folders_are_flat(self):
+        # HOM-1013: a folder card there would be skipped silently, so it fails
+        root = self.make({".ai/platform/decisions/foo/card.md": CARD})
+        errs = c.validate_tiers(root)
+        self.assertTrue(any(e.startswith(".ai/platform/decisions/foo/card.md:") and "flat" in e
+                            for e in errs), errs)
+
     def test_bundle_checks_memory_links(self):
         f = {".ai/index.md": '---\nokf_version: "0.3"\n---\n', ".ai/okf/x.md": CARD,
              ".ai/okf/decisions/index.md": "---\ntype: Index\n---\n",

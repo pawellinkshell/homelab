@@ -229,6 +229,15 @@ class TestSelection(unittest.TestCase):
             with self.subTest(p):
                 self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [p])])
 
+    def test_platform_memory_model_prompt(self):  # HOM-1013 A2: the new places like the old ones
+        for sub, name in (("policies", "clean-agent"), ("decisions", "model-routing")):
+            for root in (".ai/okf", ".ai/platform"):
+                p = f"{root}/{sub}/{name}.md"
+                with self.subTest(p):
+                    self.assertIn("model-prompt", [t["id"] for t in matrix.types_for(M, [p])])
+        ids = [t["id"] for t in matrix.types_for(M, [".ai/platform/policies/pr-loop.md"])]
+        self.assertNotIn("model-prompt", ids)
+
     def test_exclude_keep(self):  # HOM-869: exclude_keep wins over exclude, paths still needed
         m = {"types": [{"id": "t", "paths": ["a/*"], "exclude": ["a/b/*"], "exclude_keep": ["a/b/k/*"]}]}
         self.assertEqual([t["id"] for t in matrix.types_for(m, ["a/b/k/x"])], ["t"])
