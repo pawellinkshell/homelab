@@ -144,8 +144,8 @@ class ServiceMap(Base):
         paths, _ = self.run_("Moduł `spliit`: nowy krok")
         self.assertIn("module:spliit", paths[".ai/modules/spliit/card.md"]["source"])
         self.assertIn("module:spliit", paths["deploy/spliit/**"]["source"])
-        paths, _ = self.run_("Plik deploy/spliit/docker-compose.yml")
-        self.assertEqual(paths[".ai/modules/spliit/card.md"]["source"], ["okf:deploy/spliit/docker-compose.yml"])
+        paths, _ = self.run_("Popraw docs/rozliczenia.md")  # the card covers a named path
+        self.assertEqual(paths[".ai/modules/spliit/card.md"]["source"], ["okf:docs/rozliczenia.md"])
 
     def test_card_only_when_path_inside_refs(self):
         paths, _ = self.run_("Plik deploy/homepage/config/services.yaml")
