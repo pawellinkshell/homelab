@@ -20,6 +20,8 @@ from merge_guard import engine, github_reporter, shadow, sources  # noqa: E402
 from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # noqa: E402
 
 HEAD, OLD = "a" * 40, "b" * 40
+# etap2.podsumuj's text for a model-prompt head without origin/main (HOM-864)
+BEHIND_FINDING = "model-prompt: głowa nie zawiera origin/main (.claude/hooks/x.py)"
 UNIT = os.path.join(sources.ROOT, "deploy", "merge-guard", "merge-guard.service")
 
 
@@ -452,6 +454,13 @@ class Mappings(Sandbox):
         for body, state in (({"sha": HEAD, "ok": True}, State.PASS),
                             ({"sha": HEAD, "ok": False, "run_checks": {"exit": 1}}, State.FAIL),
                             ({"sha": HEAD, "ok": False, "run_checks": {"exit": "timeout"}}, State.UNKNOWN),
+                            # HOM-864 A6: only the model-prompt head lacking origin/main failed
+                            ({"sha": HEAD, "ok": False, "findings": [BEHIND_FINDING],
+                              "run_checks": {"ok": True}, "model_prompt": {"zawiera_main": False}},
+                             State.BEHIND),
+                            ({"sha": HEAD, "ok": False, "findings": [BEHIND_FINDING, "run_checks: x"],
+                              "run_checks": {"ok": False, "exit": 1},
+                              "model_prompt": {"zawiera_main": False}}, State.FAIL),
                             ({"sha": OLD, "ok": True}, State.UNKNOWN),
                             ({"sha": HEAD}, State.UNKNOWN), ("{broken", State.UNKNOWN)):
             self.write("etap2/%s.json" % HEAD, body)
