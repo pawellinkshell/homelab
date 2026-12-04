@@ -1,6 +1,6 @@
 # Wiring of domain personal-data (HOM-867 T6.0, D3): which side produces and consumes which
 # event. Same layout as .ai/domains/papers-and-money/wiring.yaml. Modules immich (T6.2,
-# `producer`) and immich-power-tools (T6.5, `consumers`) exist; the other sides are still Cezar service folders (`producer_service`/
+# `producer`), immich-power-tools (T6.5, `consumers`) and jellyfin (T6.9, `consumers`) exist; the other sides are still Cezar service folders (`producer_service`/
 # `consumer_services`); a name moves to `producer`/`consumers` when its module card exists (T6.x). A side outside the
 # homelab (the owner, a vendor) is `producer_external`/`consumer_external`. `flow_candidates`
 # lists flows that cross into another domain: candidates for platform/flows/ (T7), recorded
@@ -13,7 +13,7 @@ events:
     context: media
     carrier: file in /mnt/crucial/media/filmy (FileBrowser upload), picked up by the Jellyfin library scan
     producer_service: filebrowser
-    consumer_services: [jellyfin]
+    consumers: [jellyfin]
   - name: media.track.uploaded
     context: media
     carrier: folder /mnt/crucial/media/muzyka-do-importu/{albumy,single} (FileBrowser upload), checked every hour by beets inbox-loop.sh

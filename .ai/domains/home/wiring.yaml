@@ -80,3 +80,11 @@ invariants:
     aggregate: Słownik głosowy
     rule: New voice phrases come only through a PR, with the dictionary test before merge.
     enforced_by: deploy/glos/test_slownik.py (dictionary test); docs/event-storming.md „Agregaty”
+# Appended by T6.8 (HOM-982): module pytania is the producer of its two events. Kept at the end of
+# the file because module PRs run in parallel; the older `producer_service: pytania` lines above
+# are superseded and are folded into their entries by a later cleanup.
+module_producers:
+  - event: voice.takeover.recorded
+    producer: pytania
+  - event: voice.question.answered
+    producer: pytania

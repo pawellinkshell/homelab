@@ -1,0 +1,38 @@
+---
+type: Module
+description: Module jellyfin - the film server in CT 101 on :8096, context media of personal-data; read-only film library, Intel QSV transcoding, Tailscale `movies`, deployed automatically.
+parent: personal-data
+code_refs: [deploy/jellyfin/**]
+docs: [deploy/jellyfin/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/aktualizacje.md, docs/monitoring.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T20:15:00Z}
+stale_after: "2027-03-04"
+---
+# Module: jellyfin
+
+Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): the film server for the TV, the iPhone and the browser. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [hw-transcoding](@/skills/hw-transcoding/SKILL.md), [movies-node-login](@/skills/movies-node-login/SKILL.md). Sources in brackets.
+
+## Facts
+- Stack `jellyfin` in `/opt/jellyfin`: `jellyfin` (image `jellyfin/jellyfin:12.4` with digest, runs as `1000:1000`) and the sidecar `tailscale` (node `movies`). Memory limits: Jellyfin 1280m (peak 295 MB, HOM-358; reservation 192m), sidecar 128m. [`deploy/jellyfin/docker-compose.yml`; `docs/monitoring.md` „Pamięć CT 101”]
+- Access: `http://192.168.51.12:8096` (published on the CT 101 address only, own network, so the LAN works with the Tailscale node logged out); `https://lab.home:8096` through Caddy in CT 107; off home `https://movies.tail5ef6d5.ts.net` (Serve `:443` → `http://jellyfin:8096`) from the sidecar of this stack, not from the shared [tailnet](okf:platform/services/tailnet) stack. [compose `ports`; `deploy/jellyfin/ts-config/serve.json`; `deploy/lab/Caddyfile`; `docs/service-addresses.md`]
+- Films: `/mnt/crucial/media/filmy` mounted read-only at `/media/filmy`; the owner uploads them (event `media.film.uploaded`), ideally as `Tytuł (rok)/Tytuł (rok).mkv` so covers match, then a library scan picks them up. [compose `volumes`; `deploy/jellyfin/README.md`; [events.yaml](@/agent/events.yaml)]
+- Transcoding: Intel QSV/VA-API (UHD 620) through `/dev/dri/renderD128`, group `992`; CT 101 gets the device as `dev0`, without it the container does not start. The cache `/mnt/crucial/cache/jellyfin` holds images and transcodes and is rebuildable. [compose `devices`, `group_add`; `docs/lenovo-pve.md` „Urządzenie CT 101”; README „Przekodowanie sprzętowe”]
+- Login: Jellyfin's own accounts (`admin`, vault entry `Jellyfin — admin`); no Pocket ID, the SSO plugin is listed as „później”. [`docs/logowanie.md`; `docs/sekrety.md`]
+- Agent reads: no API key through the read-only gate; the gate serves the health path `:8200/zdrowie/jellyfin` and the start page on `192.168.51.25:8209` (login form). [`deploy/bramka/Caddyfile`; `scripts/smoke/e2e.py`]
+- Secrets: `/opt/jellyfin/.env` holds only `TS_AUTHKEY` (one-time key, used only while the node is logged out). Standard: [secrets](okf:platform/standards/secrets). [compose; `deploy/jellyfin/.env.example`]
+- Backup: `/opt/jellyfin` (`config`: database, users, settings; `ts-state`) in vzdump of CT 101; films in PBS `host/media-library-auto` (daily 7, weekly 4); the cache has no copy by design; `/mnt/crucial/media` is not among the sources of the offsite restic copy. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup`; `deploy/nightly-backup/kopia-poza-domem` `SOURCES`; README „Kopia i aktualizacje”]
+- Monitoring: Gatus „Jellyfin” on `http://192.168.51.12:8096`; Homepage tile „Jellyfin” in group „Zdjęcia, filmy i muzyka”; smoke `jellyfin` expects `Healthy` on the health path. [`deploy/homepage/gatus/config.yaml`; `deploy/homepage/config/services.yaml`; `deploy/smoke/smoke.py`]
+- Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. WUD follows only `X.Y` tags (`wud.tag.include`). [`deploy/smoke/renowacja.py` `AUTO`; compose `labels`; `docs/aktualizacje.md`]
+
+## Glossary
+- QSV: Intel Quick Sync hardware transcoding on the iGPU through the render device.
+- `movies`: Tailscale node name of the Jellyfin sidecar.
+
+## Do
+- Change the stack in `deploy/jellyfin/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
+
+## Don't
+- Never mount the film library read-write; never back up the transcoding cache.
+- Never publish `:8096` on all addresses (invariant `lan-only-on-ct101`).
+
+## Check
+- `python3 scripts/smoke/smoke.py jellyfin`.

@@ -1,0 +1,18 @@
+# Invariants of module jellyfin (HOM-867 T6.9), kinds as in Service folders (.ai/okf-format.md).
+# Copied from .ai/cezar/services/jellyfin/invariants.yaml (stays until T7). Not machine-checked
+# from here yet: service_facts.py checks only the service folder file; a later tooling task
+# switches the reader.
+service: jellyfin
+invariants:
+  - id: lan-only-on-ct101
+    why: Jellyfin is published only on the CT 101 address; off home through its Tailscale sidecar.
+    check:
+      kind: ports_bound_to
+      ip: 192.168.51.12
+documented:
+  - id: films-read-only
+    rule: The film library /mnt/crucial/media/filmy is mounted read-only.
+    enforced_by: deploy/jellyfin/docker-compose.yml (volume with :ro)
+  - id: cache-not-backed-up
+    rule: The cache /mnt/crucial/cache/jellyfin is rebuildable and stays out of every backup.
+    enforced_by: deploy/nightly-backup/immich-pbs-backup (copies /mnt/crucial/media, not the cache)
