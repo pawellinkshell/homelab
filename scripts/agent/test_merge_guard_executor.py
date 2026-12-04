@@ -595,17 +595,17 @@ class ClassC(Sandbox):
 
     def test_hom846_the_count_rule_over_a_whole_review_sequence(self):
         """The rule: every API error counted once; the count goes only on a confirmed start;
-        recovery logged once with the total. API errors up to the limit (one `nieznane`), two more
-        on the RETRY, then the start."""
+        recovery logged once with the total. API errors up to the limit (one `nieznane`), then
+        the RETRY starts (HOM-888: one more API error would be the second `nieznane`)."""
         pr, src = self.reviewable(38)
         key = "38:%s:recenzja_claude" % HEAD
         self.calls.review = (2, "", self.API_502)
-        failures = ex.MAX_API_RETRIES + 1 + 2
+        failures = ex.MAX_API_RETRIES + 1
         for _ in range(failures):
             self.tick(src)
         self.assertEqual(self.executor.state["api"][key]["n"], failures)
         self.calls.review = (0, "started run %s for PR #38" % RUN, "")
-        self.tick(src)
+        self.assertEqual(self.tick(src)[38]["action"], "RETRY")
         api = [x for x in self.executed() if x["pr"] == 38 and x["outcome"] == "api_transient"]
         self.assertEqual(len(api), failures - 1)   # the 13th error is the stored `nieznane`
         self.assertEqual([r.state for r in self.executor.stored(38)], [State.UNKNOWN])
@@ -858,7 +858,7 @@ class ClassC(Sandbox):
         with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
             snap = json.load(f)
         self.assertEqual(snap["classes"], {"A": "SHADOW", "B": "SHADOW", "C": "LIVE"})
-        self.assertEqual(snap["live_classes"], ["C"])
+        self.assertNotIn("live_classes", snap)  # HOM-888: nothing read it
         modes = {x["pr"]: x["mode"] for x in self.lines() if not x.get("executed")}
         self.assertEqual(modes, {15: "live", 16: "shadow"})
         etap2, = [x for x in self.executed() if x["stage"] == "run_checks"]
@@ -903,18 +903,12 @@ class ClassesAB(Sandbox):
         self.assertEqual(rows[20]["action"], "MERGE")
         self.assertEqual(self.statuses()[-1]["state"], "success")
         body = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
-        self.assertIn("scala `automerge`", body)
-        self.restart()
-        for _ in range(2):
-            rows = self.tick(src, LIVE_ALL)
-            self.assertEqual((rows[20]["action"], rows[20]["stages"]), ("WAIT", ["scalenie"]))
-        self.assertEqual(self.statuses()[-1]["state"], "success")
+        self.assertIn("merge-guard sam scala PR przez `automerge`", body)
+        self.assertIn(gr.K5_MARKER, body)
         merges = [x for x in self.executed() if x["action"] == "MERGE"]
         self.assertEqual([(x["outcome"], x["key"]) for x in merges],
                          [("automerge", "mg:20:%s:scalenie:merge:0" % HEAD)])
-        # merge-guard never starts automerge (K5): only linear, pr-review and etap2
-        self.assertEqual({a[1] for a, _ in self.calls.runs}, {ex.LINEAR, ex.PR_REVIEW})
-        self.assertEqual({a[1] for a in self.calls.spawns}, {ex.ETAP2, ex.PR_REVIEW})
+        # the merge itself (automerge, same tick): test_merge_guard_automerge.py
 
     def test_a3_class_b_starts_both_reviewers_in_one_tick(self):
         pr = self.ready(21, "B")
@@ -1033,13 +1027,23 @@ class ClassesAB(Sandbox):
         self.assertEqual(len(self.calls.reviews(True)), 2)
         self.assertEqual(self.calls.reviews(False), [])
 
-    def test_class_c_never_gets_a_merge_in_k4(self):
+    def test_class_c_never_gets_a_merge(self):
+        """The engine asks the owner; a MERGE of class C (none is decided) would mark nothing and
+        start nothing, and neither would its WAIT or RETRY on `scalenie` (HOM-888: tryb.MERGING)."""
         pr = self.ready(29, "C")
         pr.add(Stage.REVIEW_CLAUDE, State.PASS, T0)
         self.assertEqual(self.tick(FakeSource([pr]), LIVE_ALL)[29]["action"], "ASK_OWNER_MERGE")
-        refused = self.executor.execute(pr.facts(self.now), engine.Decision(
-            29, HEAD, Action.MERGE, (Stage.MERGE,), klasa="C", keys=("mg:29:x:scalenie:merge:0",)))
-        self.assertEqual([r["outcome"] for r in refused], ["refused"])
+        merge = engine.Decision(29, HEAD, Action.MERGE, (Stage.MERGE,), klasa="C",
+                                keys=("mg:29:x:scalenie:merge:0",))
+        self.assertEqual(self.executor.execute(pr.facts(self.now), merge), [])
+        self.assertNotIn("mg:29:x:scalenie:merge:0", self.executor.state["keys"])
+        for action in (Action.MERGE, Action.WAIT, Action.RETRY):
+            decision = engine.Decision(29, HEAD, action, (Stage.MERGE,), klasa="C",
+                                       keys=("mg:29:x:scalenie:%s:1" % action.value.lower(),))
+            self.executor.execute(pr.facts(self.now), decision)
+            self.assertEqual(self.executor.merge_now(pr.facts(self.now), decision), [], action)
+        self.assertEqual([a for a, _ in self.calls.runs if a[1] == ex.AUTOMERGE], [])
+        self.assertNotIn("automerge", {k.get("outcome") for k in self.executor.state["keys"].values()})
 
 
 class EvalReading(unittest.TestCase):
@@ -1083,9 +1087,6 @@ class EvalReading(unittest.TestCase):
         f = self.facts("C", True, Stage.REVIEW_CLAUDE)
         self.assertIs(sources.with_eval(f, self.read(OSError("gh down"))[0], T0, out.append), f)
         self.assertIn("not read", out[0])
-
-    def test_the_eval_is_no_longer_unwired(self):
-        self.assertNotIn(Stage.EVAL, sources.UNWIRED)
 
 
 class BehindMainSync(unittest.TestCase):

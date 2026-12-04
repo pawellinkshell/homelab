@@ -12,7 +12,7 @@ What it does per action of `engine.decide` (one action per PR head and tick):
   the one extra run of that head (pr-review's run limit still applies). Then a detached
   `pr-review --result <run>` posts the verdict; the PR timer's collect sweep is the safety net
   (it collects a run whose status still says „Recenzja trwa”).
-- START/RETRY `recenzja_codex` (class B only, K4): the same with `--drugi` (Orca workflow
+- START/RETRY `recenzja_codex` (class B only): the same with `--drugi` (Orca workflow
   pr-review-b, Codex; its own runs, status „Cezar review B” and run limit). Not a Claude stage:
   a Claude pause does not hold it, a Codex LIMIT pauses only it. Both reviewers of a class B head
   start in one tick; the first FAIL of either returns the PR at once (engine).
@@ -22,16 +22,17 @@ What it does per action of `engine.decide` (one action per PR head and tick):
 - RETURN_FOR_FIX, ESCALATE, ASK_OWNER_MERGE: the key; the reporter (github_reporter) writes the
   `merge-guard` status (`failure` or `action_required`) and the checklist comment.
 - MERGE (A and B, every gate passed): the key is marked once (`automerge`), so the decision turns
-  into WAIT on `scalenie` and the reporter writes `success`. DEPLOY: never. Class C is merged by
-  the owner (ASK_OWNER_MERGE), never here.
-- The merge (HOM-824, `merging` = the live classes A/B, none under the fuse): in the same tick once
+  into WAIT on `scalenie` and the reporter writes `success`. Class C is merged by the owner
+  (ASK_OWNER_MERGE), never here: only `tryb.MERGING` (A, B) reaches the merge.
+- The merge (HOM-824; a live PR only, so never under the fuse): in the same tick once
   the reporter wrote `success` on the head (HOM-861, `merge_now`), else on the next WAIT on
   `scalenie` (so `success` is always reported before the merge), the executor runs
   `scripts/agent/automerge <PR>` with `MERGE_GUARD_EXECUTOR=1` (the same gates, the squash pinned to the head SHA) under the
   key `mg:<pr>:<sha>:automerge`, written before the start. The merge counts only when `pulls/<n>`
   says `merged`. Anything else (refused, a conflict, the branch behind main, the kill switch, an API
   error, a timeout) is a stored `nieznane` of `scalenie`: never a FAIL, so no fix round burns; the
-  engine's one RETRY runs it again (`...:automerge:retry`), the second one asks the owner. A key
+  engine's one retry rule (`engine.after_unknown`) runs it once more (`...:automerge:retry`), then
+  asks the owner. A key
   left `starting` by a crash is settled by reading the PR (`follow`), never by a blind retry.
   After a merge (owner D4, HOM-861) `advance` fast-forwards the worktree main-ro to origin/main
   under the lock of ct103-zadanie (`advance_checkout`); only when merge-guard runs from main-ro.
@@ -44,6 +45,8 @@ What it does per action of `engine.decide` (one action per PR head and tick):
 Every exit code becomes a fact, so no stage waits forever: a started stage (`started`), a stored
 result (PASS, FAIL, `nieznane`, LIMIT) or no key at all (the head moved). A started stage with no
 trace after WATCHDOG seconds gets a stored `nieznane`, which the engine retries once, then escalates.
+A passing GitHub API error is no `nieznane` within one window per (PR, head, stage)
+(MAX_API_RETRIES errors and API_RETRY_WINDOW seconds); past it every such error is one (HOM-888).
 
 Idempotent: the key `mg:<pr>:<sha>:...` of an action is written to `executor.json` (next to the
 decision log, /var/lib/merge-guard) before its process starts, so neither the next tick nor a
@@ -59,7 +62,7 @@ import sys
 import time
 from dataclasses import replace
 
-from . import engine, sources, wdrozenie
+from . import engine, sources, tryb, wdrozenie
 from .model import Action, Result, Stage, State
 from .sources import ROOT
 
@@ -81,7 +84,7 @@ STARTS = (Action.START, Action.RETRY)
 REPORTED = (Action.RETURN_FOR_FIX, Action.ESCALATE, Action.ASK_OWNER_MERGE)
 REVIEW_STAGES = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)
 SECOND = "--drugi"  # pr-review's second review of a class B PR (Codex, HOM-586)
-MERGE_ACTION = "AUTOMERGE"  # K5: the action of a merge key in executor.json
+MERGE_ACTION = "AUTOMERGE"  # the action of a merge key in executor.json
 # HOM-846: a gh call of pr-review (`die(2, "gh …")`) or automerge (`automerge: gh …`, exit 2; `gh pr
 # merge failed`, exit 5) that failed for a passing reason of GitHub's API: 5xx, 429/rate limit, a
 # network error or timeout. Never a 4xx answer, a closed PR, the Cezar API or a process failure.
@@ -101,7 +104,8 @@ STATUS_LAG = re.compile(r"automerge: gh pr merge failed:.*[Rr]equired status che
                         r"(?:is expected|is in progress|pending)")
 # a passing API error is retried until both: more than MAX_API_RETRIES errors and API_RETRY_WINDOW
 # seconds since the first of them (HOM-861: about 1 h whatever the tick, 60 s or 300 s); then the
-# normal `nieznane` path, a failure never hides
+# normal `nieznane` path, a failure never hides. One window per (PR, head, stage), never renewed
+# (HOM-888): after it every API error is a `nieznane` of the one retry rule.
 MAX_API_RETRIES = 12
 API_RETRY_WINDOW = 3600
 # HOM-861 (owner D4): after its own merge merge-guard fast-forwards the worktree it runs from
@@ -301,10 +305,9 @@ class Executor:
         self._advance_left = 0  # HOM-861: ticks left to retry a pending main-ro move
         self.eval_start = eval_start
         self.clock, self.out = clock, out
-        # K5: GitHub GETs (sources.GitHub), the reporter (checklist comment) and renowacja's dirs
+        # GitHub GETs (sources.GitHub), the reporter (checklist comment) and renowacja's dirs
         self.github = github if github is not None else (sources.GitHub(gh) if gh else None)
         self.notes, self._renowacja = notes, renowacja
-        self.merging = frozenset()  # set per tick: the classes merge-guard merges (tryb, K5)
         self.state = self._load()
 
     # ---------- state ----------
@@ -445,10 +448,10 @@ class Executor:
     def execute(self, facts, decision, meta=None):
         """Carry out the decision of one live PR head. Returns the log records of what ran."""
         action = decision.action
-        if decision.klasa in self.merging and decision.stages == (Stage.MERGE,) \
+        if decision.klasa in tryb.MERGING and decision.stages == (Stage.MERGE,) \
                 and action in (Action.WAIT, Action.RETRY):
             return self._merge(facts, decision)
-        if action in (Action.MERGE, Action.DEPLOY):
+        if action == Action.MERGE:
             return self._hand_over(facts, decision)
         if action == Action.SYNC:
             return self._sync(facts, decision)
@@ -474,20 +477,15 @@ class Executor:
         return [r for r in records if r]
 
     def _hand_over(self, facts, decision):
-        """MERGE of a class A or B head (K4): merge-guard does not merge (K5). The key is marked
-        once, so the next decision is WAIT on `scalenie` (status `success`) and the log says it
-        once; the existing automerge merges. DEPLOY and anything of class C: refused, once."""
+        """MERGE of a class A or B head: the key is marked once (outcome `automerge`), so the next
+        decision is WAIT on `scalenie` and the reporter writes `success`; `merge_now` (this tick,
+        once `success` is written) or the next WAIT merges. Class C never gets here (the engine
+        asks the owner); a MERGE of it would mark nothing."""
         stage = decision.stages[0] if decision.stages else None
         key = decision.keys[0] if decision.keys else None
-        if key is None or key in self.state["keys"]:
+        if key is None or key in self.state["keys"] or decision.klasa not in tryb.MERGING:
             return []
-        if decision.action == Action.MERGE and decision.klasa in ("A", "B"):
-            outcome, detail = "automerge", (
-                "K5: every gate passed, status success; merge-guard merges on the next tick"
-                if decision.klasa in self.merging else
-                "K4: every gate passed, status success; the existing automerge merges")
-        else:
-            outcome, detail = "refused", "K4 never merges class C or deploys"
+        outcome, detail = "automerge", "every gate passed, status success; merge-guard merges"
         self._mark(key, facts, stage, decision.action, outcome, detail)
         return [self._record(decision, key, stage, outcome, detail)]
 
@@ -529,9 +527,9 @@ class Executor:
             "detail": "no new head %d min after update-branch" % (WATCHDOG // 60)}
         return True
 
-    # ---------- K5: the merge ----------
+    # ---------- the merge ----------
     def _handed_over(self, facts):
-        """The K4/K5 MERGE key of this head is marked: `success` was reported before."""
+        """The MERGE key of this head is marked: `success` was reported before."""
         return any(r.get("pr") == facts.pr and r.get("sha") == facts.sha
                    and r.get("stage") == Stage.MERGE.value and r.get("outcome") == "automerge"
                    for r in self.state["keys"].values())
@@ -590,7 +588,7 @@ class Executor:
             return self._settle(key, 0, "merged", row=row)
         if row is None:
             n, over = self._api_count(facts, Stage.MERGE, detail)
-            if over:  # the count stays (a new budget): a later merge still logs it
+            if over:  # the count stays: a later merge still logs it
                 rec.pop("api", None)
                 rec.update(outcome="starting", detail="unread after %d API errors: %s" % (n, text))
             else:
@@ -675,7 +673,7 @@ class Executor:
         """HOM-861 A2: the merge in the tick of the MERGE decision, called by the tick once the
         reporter wrote `success` on the head. Only a head handed over this tick or before (the key
         `automerge` of `scalenie`); the same once-only key as the next tick's merge."""
-        if decision.action != Action.MERGE or decision.klasa not in self.merging \
+        if decision.action != Action.MERGE or decision.klasa not in tryb.MERGING \
                 or decision.stages != (Stage.MERGE,):
             return []
         return self._merge(facts, decision)
@@ -714,7 +712,7 @@ class Executor:
             self.out("merge-guard: deploy dirs PR #%d: %s" % (entry["pr"], str(e)[:200]))
             return None
 
-    # ---------- K5: after the merge ----------
+    # ---------- after the merge ----------
     def _open_deploy(self, rec, row):
         merge_sha = row.get("merge_commit_sha") or ""
         entry = wdrozenie.new_entry(rec["pr"], rec.get("klasa"), rec["sha"], merge_sha,
@@ -860,19 +858,20 @@ class Executor:
         return "%d:%s:%s" % (facts.pr, facts.sha, stage.value if stage else "-")
 
     def _api_count(self, facts, stage, detail):
-        """One more passing API error of (PR, head, stage): (count, over the limit). Over
-        the limit a new budget starts (`base`) but the count is kept, so the action that works
-        after the `nieznane` still logs all the errors (review B 89da5245)."""
+        """One more passing API error of (PR, head, stage): (count, past the window). One window
+        per (PR, head, stage), never renewed (HOM-888): past it every error is over, so the engine's
+        one retry rule takes it (a RETRY, then the owner). The count is kept until a real start, so
+        the action that works after the `nieznane` still logs all the errors (review B 89da5245).
+        A `base` left by older code is ignored."""
         api = self.state.setdefault("api", {})
         key = self._api_key(facts, stage)
         old = api.get(key) or {}
         now = self.clock()
-        n, base = int(old.get("n", 0)) + 1, int(old.get("base", 0))
+        n = int(old.get("n", 0)) + 1
         since = old.get("since", old.get("ts", now)) if old else now
         # HOM-861: both the count and the time, so a 60 s tick still gives GitHub about an hour
-        over = n - base > MAX_API_RETRIES and now - since >= API_RETRY_WINDOW
-        api[key] = {"n": n, "base": n if over else base, "ts": now, "since": now if over else since,
-                    "detail": detail[:200]}
+        over = n > MAX_API_RETRIES and now - since >= API_RETRY_WINDOW
+        api[key] = {"n": n, "ts": now, "since": since, "detail": detail[:200]}
         return n, over
 
     def _api_error(self, facts, stage, detail):

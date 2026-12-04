@@ -92,9 +92,9 @@ class EntryGates(unittest.TestCase):
         d = go(facts(intake(), result(CI), result(RC), *spent, labels=("hold", "guard:override")))
         self.assertTrue(d.exhausted)
 
-    def test_a_merged_pr_ignores_the_gates(self):
-        f = facts(intake(), labels=("hold",), merged=True, closed=True)
-        self.assertNotEqual(go(f).action, Action.HOLD_GATE)
+    def test_a_closed_pr_ignores_the_gates(self):
+        f = facts(intake(), labels=("hold",), closed=True)
+        self.assertEqual(go(f).action, Action.DONE)
 
     def test_renovate_stays_skipped(self):
         self.assertEqual(go(facts(renovate=True, labels=("hold",))).action, Action.SKIP)

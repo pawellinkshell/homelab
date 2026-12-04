@@ -47,23 +47,19 @@ def go(f, signal=None, now=NOW):
 
 
 def drive(klasa, needs_eval=False, limit=20):
-    """A fake executor: carries out each decision with a PASS; the owner merges class C.
-    Returns [(action, stages)]."""
-    results, done, merged, seen = [], set(), False, []
+    """A fake executor: carries out each decision with a PASS, up to the merge (A/B) or the
+    owner's merge (C): a merged PR leaves the open list (HOM-888: no engine stage after it, the
+    class B deploy is the executor's follow-up). Returns [(action, stages)]."""
+    results, done, seen = [], set(), []
     for step in range(limit):
-        d = go(Facts(1, HEAD, tuple(results), frozenset(), frozenset(done), merged=merged,
-                     closed=merged))
+        d = go(Facts(1, HEAD, tuple(results), frozenset(), frozenset(done)))
         seen.append((d.action, d.stages))
         done.update(d.keys)
-        if d.action == Action.DONE:
+        if d.action in (Action.MERGE, Action.WAIT_OWNER):
             return seen
-        if d.action in (Action.START, Action.RETRY, Action.DEPLOY):
+        if d.action in (Action.START, Action.RETRY):
             results += [intake(klasa, needs_eval) if s == I else result(s, at=NOW - 50 + step)
                         for s in d.stages]
-        elif d.action == Action.MERGE:
-            merged = True
-        elif d.action == Action.WAIT_OWNER:
-            merged = True  # the owner clicked merge
     raise AssertionError("no end: %s" % seen)
 
 
@@ -72,19 +68,16 @@ class ClassPaths(unittest.TestCase):
 
     COMMON = [(Action.START, (I,)), (Action.START, CHECKS)]
 
-    def test_class_a_merges_and_is_done(self):
-        self.assertEqual(drive("A"), self.COMMON + [
-            (Action.START, ONE), (Action.MERGE, (MERGE,)), (Action.DONE, ())])
+    def test_class_a_merges(self):
+        self.assertEqual(drive("A"), self.COMMON + [(Action.START, ONE), (Action.MERGE, (MERGE,))])
 
-    def test_class_b_merges_then_triggers_the_deploy_worker(self):
+    def test_class_b_merges_after_both_reviews(self):
         self.assertEqual(drive("B"), self.COMMON + [
-            (Action.START, REVIEWS), (Action.MERGE, (MERGE,)), (Action.DEPLOY, (DEPLOY,)),
-            (Action.DONE, ())])
+            (Action.START, REVIEWS), (Action.MERGE, (MERGE,))])
 
-    def test_class_c_asks_the_owner_once_and_never_merges_or_deploys(self):
+    def test_class_c_asks_the_owner_once_and_never_merges(self):
         self.assertEqual(drive("C"), self.COMMON + [
-            (Action.START, ONE), (Action.ASK_OWNER_MERGE, (MERGE,)),
-            (Action.WAIT_OWNER, (MERGE,)), (Action.DONE, ())])
+            (Action.START, ONE), (Action.ASK_OWNER_MERGE, (MERGE,)), (Action.WAIT_OWNER, (MERGE,))])
 
     def test_class_c_ignores_a_merge_result(self):
         for state in State:
@@ -102,22 +95,14 @@ class ClassPaths(unittest.TestCase):
         again = go(Facts(1, HEAD, base.results, done=frozenset(first.keys)))
         self.assertEqual((first.action, again.action), (Action.MERGE, Action.WAIT))
 
-    def test_deploy_triggered_once(self):
-        base = dict(merged=True, closed=True)
-        first = go(facts(intake("B"), **base))
-        again = go(facts(intake("B"), done=frozenset(first.keys), **base))
-        self.assertEqual((first.action, again.action), (Action.DEPLOY, Action.WAIT))
-
-    def test_failed_deploy_goes_to_the_owner_not_back_to_the_pr(self):
-        f = facts(intake("B"), result(DEPLOY, State.FAIL), merged=True, closed=True)
-        d = go(f)
-        self.assertEqual((d.action, d.burns_round, d.rounds), (Action.ESCALATE, False, 0))
-        again = go(Facts(1, HEAD, f.results, done=frozenset(d.keys), merged=True, closed=True))
-        self.assertEqual(again.action, Action.WAIT_OWNER)
-
-    def test_unknown_deploy_is_retried_once(self):
-        f = facts(intake("B"), result(DEPLOY, State.UNKNOWN), merged=True, closed=True)
-        self.assertEqual(go(f).action, Action.RETRY)
+    def test_the_engine_has_no_deploy_stage(self):
+        """HOM-888: the class B deploy is the executor's follow-up (wdrozenie.py) after a merge,
+        and a merged PR is not listed, so no decision ever names `wdrozenie` or DEPLOY."""
+        self.assertNotIn("merged", Facts.__dataclass_fields__)
+        for klasa in ("A", "B", "C"):
+            for step in engine.steps(facts(intake(klasa), *passed(*CHECKS, *REVIEWS))):
+                self.assertNotIn(DEPLOY, step, klasa)
+        self.assertNotIn(Action.DEPLOY, engine.PRIORITY + tuple(engine.AFTER_DONE))
 
     def test_intake_without_a_class_is_unknown(self):
         for bad in (result(I), result(I, klasa="D", needs_eval=False), result(I, klasa="A")):
@@ -349,20 +334,17 @@ class DocsOnly(unittest.TestCase):
             self.assertEqual((d.action, d.stages), (Action.START, reviewers), klasa)
 
     def test_the_path_end_to_end(self):
-        seen, results, done, merged = [], [], set(), False
+        seen, results, done = [], [], set()
         head = result(I, klasa="A", needs_eval=False, docs_only=True)
         for step in range(10):
-            d = go(Facts(1, HEAD, tuple(results), frozenset(), frozenset(done), merged=merged,
-                         closed=merged))
+            d = go(Facts(1, HEAD, tuple(results), frozenset(), frozenset(done)))
             seen.append(d.action)
             done.update(d.keys)
-            if d.action == Action.DONE:
+            if d.action == Action.MERGE:
                 break
             if d.action == Action.START:
                 results += [head if s == I else result(s, at=NOW - 50 + step) for s in d.stages]
-            elif d.action == Action.MERGE:
-                merged = True
-        self.assertEqual(seen, [Action.START, Action.START, Action.MERGE, Action.DONE])
+        self.assertEqual(seen, [Action.START, Action.START, Action.MERGE])
 
 
 def build(status, stage):
@@ -723,11 +705,6 @@ class FailAndUnknown(unittest.TestCase):
         d = go(facts(intake(), result(CI, State.FAIL), done=frozenset({"mg:1:%s:burned" % HEAD})))
         self.assertEqual((d.action, d.burns_round), (Action.WAIT_PUSH, False))
 
-    def test_a_merged_pr_deploys_whatever_the_rounds(self):
-        """HOM-865: the round guard never holds the deploy of a merged class B PR."""
-        d = go(facts(intake("B"), *self.failed_before(engine.MAX_ROUNDS), merged=True, closed=True))
-        self.assertEqual((d.action, d.stages, d.exhausted), (Action.DEPLOY, (Stage.DEPLOY,), False))
-
     def test_no_third_review_without_the_owner(self):
         f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
         d = go(f)
@@ -805,7 +782,7 @@ class Limit(unittest.TestCase):
                 facts(intake(), pr=5),
                 self.at_review("B", pr=6),
                 facts(intake("A"), *passed(*CHECKS, CLAUDE), pr=7),
-                facts(intake("B"), pr=8, merged=True, closed=True),
+                facts(intake("B"), pr=8, closed=True),
                 facts(intake("C"), *passed(*CHECKS, CLAUDE), pr=9),
                 self.at_review("A", pr=10),
                 facts(intake("A", True), *passed(*CHECKS, CLAUDE), pr=11)]
@@ -822,7 +799,7 @@ class Limit(unittest.TestCase):
                 5: (Action.START, CHECKS),
                 6: (Action.START, (CODEX,)),
                 7: (Action.MERGE, (MERGE,)),
-                8: (Action.DEPLOY, (DEPLOY,)),
+                8: (Action.DONE, ()),
                 9: (Action.ASK_OWNER_MERGE, (MERGE,)),
                 10: (Action.HOLD_LIMIT, (CLAUDE,)),
                 11: (Action.HOLD_LIMIT, (EVAL,))}, tick)
@@ -943,11 +920,10 @@ class Limit(unittest.TestCase):
         self.assertEqual((d.action, d.stages, d.until), (Action.HOLD_LIMIT, REVIEWS, NOW + 100))
 
     def test_a_stage_that_reports_limit_waits_alone(self):
-        for stage in (CI, RC, MERGE, DEPLOY):
-            earlier = {CI: [], RC: [], MERGE: [*CHECKS, CLAUDE, CODEX], DEPLOY: []}[stage]
+        for stage in (CI, RC, MERGE):
+            earlier = {CI: [], RC: [], MERGE: [*CHECKS, CLAUDE, CODEX]}[stage]
             f = facts(intake("B"), *passed(*earlier),
-                      result(stage, State.LIMIT, at=NOW - 60, reset_at=NOW + 600),
-                      merged=stage == DEPLOY, closed=stage == DEPLOY)
+                      result(stage, State.LIMIT, at=NOW - 60, reset_at=NOW + 600))
             d = go(f, FREE)
             if stage in CHECKS:
                 self.assertEqual((d.action, d.stages),

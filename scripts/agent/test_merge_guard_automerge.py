@@ -149,12 +149,11 @@ class K5Harness(base.Sandbox):
                                     github=self.github, notes=self.reporter,
                                     renowacja={"homepage", "smoke", "claude-usage", "immich"})
 
-    def tick(self, source, live=LIVE_ALL, merging=AB, advance=300):
+    def tick(self, source, live=LIVE_ALL, advance=300):
         source.eval_reader = self.eval_state
         self.now += advance
         ok = base.cli.tick(source, self.effector, self.now, out=self.out.append, interval=300,
-                           reporter=self.reporter, executor=self.executor, live=live,
-                           merging=merging)
+                           reporter=self.reporter, executor=self.executor, live=live)
         self.assertTrue(ok)
         with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
             return {r["pr"]: r for r in json.load(f)["prs"]}
@@ -179,13 +178,13 @@ class K5Harness(base.Sandbox):
         return [p["body"] for m, path, p in self.writer.calls
                 if path in ("issues/%d/comments" % pr,) or path.startswith("issues/comments/")]
 
-    def to_merge(self, number, klasa, merging=AB):
+    def to_merge(self, number, klasa):
         """One tick (HOM-861): MERGE, `success` reported, then automerge runs in the same tick."""
         pr = self.ready(number, klasa)
         src = base.FakeSource([pr])
         self.github.files[number] = (["deploy/homepage/config/services.yaml", "docs/a.md"]
                                      if klasa == "B" else ["docs/a.md"])
-        rows = self.tick(src, merging=merging)
+        rows = self.tick(src)
         self.assertEqual(rows[number]["action"], "MERGE")
         self.assertEqual(self.statuses()[-1]["state"], "success")
         self.assertEqual(len(self.calls.merges), 1)  # success first, the merge in the same tick
@@ -194,17 +193,17 @@ class K5Harness(base.Sandbox):
 
 class K5(K5Harness):
     # ---------- A1: class A ----------
-    def test_a8_the_checklist_carries_the_k5_marker_only_while_k5_merges(self):
+    def test_a8_the_checklist_carries_the_k5_marker_only_while_merge_guard_merges(self):
         pr = self.ready(29, "A")
         src = base.FakeSource([pr])
         self.github.files[29] = ["docs/a.md"]
         self.calls.merge_rc = [5]
         self.tick(src)
         self.assertIn(gr.K5_MARKER, self.notes(29)[-1])
-        self.tick(src, merging=frozenset())  # the switch goes off: the marker leaves
+        self.tick(src, live=frozenset())  # the fuse: the marker leaves
         self.assertNotIn(gr.K5_MARKER, self.notes(29)[-1])
         c = base.PR(28, "C")
-        self.tick(base.FakeSource([c]), merging=frozenset({"A", "B", "C"}))
+        self.tick(base.FakeSource([c]))  # class C is live but never merged here
         self.assertNotIn(gr.K5_MARKER, self.notes(28)[-1])
 
     def test_a1_class_a_success_first_then_one_automerge(self):
@@ -249,17 +248,20 @@ class K5(K5Harness):
         self.assertEqual(self.calls.merges, [])
         self.assertEqual(self.statuses()[-1]["state"], "pending")
 
-    def test_a1_switch_off_is_k4(self):
+    def test_a1_no_merge_under_the_fuse(self):
+        """HOM-888: the K4 middle state (live, not merging) is gone; the fuse is the one way to
+        stop the merge, and lifting it merges in the next tick."""
         pr = self.ready(31, "A")
         src = base.FakeSource([pr])
+        self.github.files[31] = ["docs/a.md"]
         for _ in range(3):
-            rows = self.tick(src, merging=frozenset())
+            rows = self.tick(src, live=frozenset())
         self.assertEqual(self.calls.merges, [])
         bodies = [b for b in self.notes(31)]
         self.assertTrue(bodies and all(gr.K5_MARKER not in b for b in bodies))
-        self.assertEqual((rows[31]["action"], rows[31]["stages"]), ("WAIT", ["scalenie"]))
-        # the switch turned on later: the head handed over in K4 is merged by K5
-        self.tick(src)
+        self.assertEqual((rows[31]["action"], rows[31]["mode"]), ("MERGE", "SHADOW"))
+        self.assertNotIn("mg:31:", " ".join(self.executor.state["keys"]))
+        self.tick(src)  # the fuse lifted
         self.assertEqual(len(self.calls.merges), 1)
 
     # ---------- A2/A3: class B ----------
@@ -340,7 +342,7 @@ class K5(K5Harness):
         pr = self.ready(38, "C")
         src = base.FakeSource([pr])
         for _ in range(3):
-            rows = self.tick(src, merging=frozenset({"A", "B", "C"}))
+            rows = self.tick(src)
         self.assertEqual(self.calls.merges, [])
         self.assertIn(rows[38]["action"], ("ASK_OWNER_MERGE", "WAIT_OWNER"))
         # K6 (HOM-832): `success` for the owner's merge button; still never merged here
@@ -463,17 +465,18 @@ class K5(K5Harness):
         the ceiling holds: after MAX_API_RETRIES the merge key is settled the usual way, a stored
         `nieznane` of `scalenie` (one retry, then the owner)."""
         err = (5, "automerge: gh pr merge failed: HTTP 502: Bad Gateway")
-        self.unread_after_each_merge([err] * 40)
+        # HOM-888: errors for exactly the window (one per tick); the RETRY after its `nieznane`
+        # merges (a further API error would be the second `nieznane`, the window is not renewed)
+        self.unread_after_each_merge([err] * (ex.MAX_API_RETRIES + 1) + [0])
         pr, src = self.to_merge(50, "A")
         for _ in range(ex.MAX_API_RETRIES + 2):
             self.tick_reading(src)
         self.assertEqual([r.state for r in self.executor.stored(50)], [State.UNKNOWN])
         api = [x for x in self.done("AUTOMERGE") if x["pr"] == 50 and x["outcome"] == "api_transient"]
         # one record per failed automerge call (follow's releases are `api_released`)
-        self.assertEqual(len(api), len(self.calls.merges))
+        self.assertEqual(len(api), ex.MAX_API_RETRIES + 1)
         self.assertIn("PR nieczytelny", api[0]["reason"])
         # review B 89da5245: the RETRY merge that works logs every API error before it
-        self.calls.merge_rc = [0]
         for _ in range(3):
             self.tick_reading(src)
         [merged] = [x for x in self.done("AUTOMERGE") if x["pr"] == 50 and x["outcome"] == "merged"]
@@ -584,7 +587,9 @@ class K5(K5Harness):
             self.assertTrue(x["executed"] and x["key"].startswith("mg:46:"))
         with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:
             snap = json.load(f)
-        self.assertEqual((snap["automerge"], snap["merging"]), (True, ["A", "B"]))
+        self.assertEqual(snap["merging"], ["A", "B"])
+        for gone in ("automerge", "live_classes", "classes_text"):  # HOM-888: nothing read them
+            self.assertNotIn(gone, snap)
         env_file = os.path.join(self.dir, "merge-guard")
         with open(env_file, "w", encoding="utf-8") as f:
             f.write("")
@@ -792,14 +797,14 @@ class SameTick(K5Harness):
         self.assertEqual(len(self.calls.merges), 1)
         self.assertEqual(self.statuses()[-1]["state"], "success")
 
-    def test_hom861_a2_no_same_tick_merge_without_merging_classes(self):
+    def test_hom861_a2_no_same_tick_merge_under_the_fuse_or_of_class_c(self):
         pr = self.ready(63, "A")
         src = base.FakeSource([pr])
         self.github.files[63] = ["docs/a.md"]
-        self.tick(src, merging=frozenset())
+        self.tick(src, live=frozenset())
         self.assertEqual(self.calls.merges, [])
         c = base.PR(64, "C")
-        self.tick(base.FakeSource([c]), merging=frozenset({"A", "B", "C"}))
+        self.tick(base.FakeSource([c]))
         self.assertEqual(self.calls.merges, [])
 
     def test_hom861_a2_status_lag_of_the_merge_is_passing(self):
@@ -1029,6 +1034,8 @@ class OneRetryRule(K5Harness):
             return 61, src, "recenzja_claude", 60, self.tick(src)
         if source == "watchdog":  # started, then silent
             pr, src = self.reviewable(62)
+            step = iter(range(1, 10 ** 6))  # a clock that moves within a tick, as time.time()
+            self.executor.clock = lambda: self.now + next(step) * 1e-3
             self.tick(src)
             return 62, src, "recenzja_claude", ex.WATCHDOG, self.tick(src, advance=ex.WATCHDOG)
         if source == "merge":  # automerge refused (a conflict)

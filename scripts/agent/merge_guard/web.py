@@ -339,18 +339,15 @@ def _text(value):
     return value if isinstance(value, str) else ""
 
 
-def upcoming(rows, keys, tick, results=None, reports=None, live=None, merging=None,
-             claude_until=()):
-    """What the next ticks do for every live PR, soonest first. `tick` is next_tick(). `live` and
-    `merging`: the live classes and the K5 classes the environment file names now (the next tick
-    reads it anew); None = as the snapshot says."""
+def upcoming(rows, keys, tick, results=None, reports=None, live=None, claude_until=()):
+    """What the next ticks do for every live PR, soonest first. `tick` is next_tick(). `live`: the
+    live classes the environment file names now (the next tick reads it anew; none under the
+    fuse); None = as the snapshot says. A live A/B row is merged by merge-guard (tryb.MERGING)."""
     results, reports = results or {}, reports or {}
     claude_until = [t for t in claude_until if t]  # ends of the queue-wide Claude pause
-    if live is not None or merging is not None:
-        def klasa(r):
-            return r.get("klasa") if isinstance(r.get("klasa"), str) else None
-        rows = [dict(r, k5=klasa(r) in merging if merging is not None else r.get("k5") is True)
-                for r in rows if live is None or klasa(r) in live]
+    if live is not None:
+        rows = [r for r in rows
+                if (r.get("klasa") if isinstance(r.get("klasa"), str) else None) in live]
     if not tick["available"]:
         return []
     due, interval = _epoch(tick["at"]), tick["interval"]
@@ -378,8 +375,6 @@ def _upcoming(row, keys, due, interval, results, reports, claude_until):
 
     merging = stages == ["scalenie"]
     if merging and action in ("MERGE", "WAIT", "RETRY"):
-        if row.get("k5") is not True:
-            return item("automerge", "Scala automerge sesji (bezpiecznik SHADOW_MODE=all)")
         # tick N marks the MERGE key (`automerge`) and writes `success`; tick N+1 merges.
         # Announced only when both are on disk for this head.
         handed = bool(row_keys) and all((keys.get(k) or {}).get("outcome") == "automerge"
@@ -395,9 +390,10 @@ def _upcoming(row, keys, due, interval, results, reports, claude_until):
             return None  # done: the timeline shows it
         if outcome == "starting":
             return item("sprawdzenie", "merge-guard sprawdzi, czy PR jest scalony", due)
-        if outcome == "nieudane":
-            return (item("eskalacja", "Scalenie nie wyszło drugi raz: pytanie do właściciela", due)
-                    if retry else item("ponowienie", "Scalenie nie wyszło: merge-guard ponowi je raz", due))
+        if outcome == "nieudane":  # the engine's one retry rule: the retry key is the 2nd failure
+            if engine.after_unknown(2 if retry else 1) == Action.ESCALATE:
+                return item("eskalacja", "Scalenie nie wyszło drugi raz: pytanie do właściciela", due)
+            return item("ponowienie", "Scalenie nie wyszło: merge-guard ponowi je raz", due)
         if action == "RETRY":
             return item("ponowienie", "merge-guard ponowi scalenie", due)
         return item("scalenie", "merge-guard scali PR (automerge)", due) if handed else waiting
@@ -465,7 +461,7 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, inte
             before = unknown.get(stage) if _int(unknown.get(stage)) else 0
             ask = {"PASS": None, "FAIL": "ESCALATE" if last_round else "RETURN_FOR_FIX",
                    "LIMIT": "LIMIT",
-                   "nieznane": "ESCALATE" if before >= 1 else "RETRY"}.get(state, "?")
+                   "nieznane": engine.after_unknown(before + 1).value}.get(state, "?")
             if state == "LIMIT":  # engine._limit_end: a later reset time, else 5 h after it
                 end = reset_at if reset_at and at and reset_at > at else (
                     at + engine.LIMIT_WINDOW if at else None)
@@ -531,14 +527,14 @@ class Panel:
         claude["queue"] = queue_state(hold, claude, now)
         # the fuse as the environment file says now (the dispatcher reads the same file on its
         # next tick); the snapshot's `mode` and `classes` say what its last tick did
-        classes, notes = tryb.live_classes(self.env, self.env_file)
-        merging = tryb.merging_classes(self.env, self.env_file)
-        return {"generated_at": shadow.iso(now), "mode": tryb.mode(self.env, self.env_file),
-                "fuse": tryb.fuse_on(self.env, self.env_file), "classes": tryb.class_modes(classes),
+        classes, notes = tryb.live_classes(self.env, self.env_file)  # one read of the fuse
+        merging = dispatcher.merging_of(classes)
+        return {"generated_at": shadow.iso(now), "mode": tryb.ACTIVE if classes else tryb.SHADOW,
+                "fuse": not classes, "classes": tryb.class_modes(classes),
                 "merging": sorted(merging),
                 "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
                 "decisions": decisions, "next_tick": tick,
-                "upcoming": upcoming(prs, keys, tick, results, reports, set(classes), set(merging), (
+                "upcoming": upcoming(prs, keys, tick, results, reports, set(classes), (
                     _epoch((hold or {}).get("until")),
                     _epoch(claude["resets_at"]) if claude["state"] == "LIMIT" else 0.0)),
                 "timeline": [r for r in records if r.get("executed") is True][:TIMELINE],

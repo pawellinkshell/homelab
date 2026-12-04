@@ -38,7 +38,7 @@ import re
 import subprocess
 import time
 
-from . import engine
+from . import engine, tryb
 from .model import Action, Stage
 from .sources import CHECKLIST_MARKER
 
@@ -219,22 +219,26 @@ FOOTER_SHADOW = ("<sub>Bezpiecznik `SHADOW_MODE=all`: merge-guard niczego nie ur
                  "scala; recenzję (`pr-review`) i scalenie (`automerge`) prowadzą sesje.</sub>")
 FOOTER_LIVE = ("<sub>merge-guard sam uruchamia testy, recenzję Claude'a%s i "
                "ewaluację tego PR-a (ewaluacja zawsze po recenzjach). %s</sub>")
-FOOTER_LIVE_MERGE = {
-    "C": "Klasa C: scala tylko właściciel, nigdy automerge; po zaliczeniu wszystkich bram check "
-         "`merge-guard` ma stan `success`, więc wystarczy zwykły przycisk scalenia.",
-    None: "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`; scala `automerge`.",
-    "K5": "Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a w następnym cyklu "
-          "merge-guard sam scala PR przez `automerge`%s.",
-}
+FOOTER_MERGE_OWNER = ("Klasa C: scala tylko właściciel, nigdy automerge; po zaliczeniu wszystkich "
+                      "bram check `merge-guard` ma stan `success`, więc wystarczy zwykły przycisk "
+                      "scalenia.")
+FOOTER_MERGE_GUARD = ("Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a w "
+                      "następnym cyklu merge-guard sam scala PR przez `automerge`%s.")
 
 
-def footer_live(klasa, k5=False):
-    """The live footer of one class: who reviews and who merges (A/B: merge-guard, HOM-824)."""
-    if k5 and klasa in ("A", "B"):
-        merge = FOOTER_LIVE_MERGE["K5"] % (
+def merges_itself(row):
+    """A live row of a class merge-guard merges (A, B): its checklist carries K5_MARKER."""
+    return row.get("mode") == "LIVE" and row.get("klasa") in tryb.MERGING
+
+
+def footer_live(klasa):
+    """The live footer of one class: who reviews and who merges (A/B: merge-guard, HOM-824;
+    C: the owner)."""
+    if klasa in tryb.MERGING:
+        merge = FOOTER_MERGE_GUARD % (
             "; wdrożenie, smoke i rollback wykonuje `homelab-renowacja`" if klasa == "B" else "")
     else:
-        merge = FOOTER_LIVE_MERGE.get(klasa if klasa == "C" else None)
+        merge = FOOTER_MERGE_OWNER
     return FOOTER_LIVE % (", recenzję Codex" if klasa == "B" else "", merge)
 
 
@@ -266,7 +270,7 @@ def checklist_body(row, plan, out):
     owner = owner_line(row)
     live = row.get("mode") == "LIVE"
     return "\n".join(
-        [CHECKLIST_MARKER] + ([K5_MARKER] if live and row.get("k5") else []) + [
+        [CHECKLIST_MARKER] + ([K5_MARKER] if merges_itself(row) else []) + [
         "**merge-guard** · klasa **%s** · `%s` · rundy **%s** · konto Claude: **%s** · tryb **%s**"
         % (row.get("klasa") or "?", (row.get("sha") or "")[:7], _rounds(row), plan,
            "LIVE" if live else "SHADOW"),
@@ -275,7 +279,7 @@ def checklist_body(row, plan, out):
         "**Check `merge-guard`:** %s" % out.title,
         "**Następna akcja:** %s" % _next(row)]
         + (["**Dla właściciela:** %s" % owner] if owner else [])
-        + ["", footer_live(row.get("klasa"), row.get("k5")) if live else FOOTER_SHADOW, ""])
+        + ["", footer_live(row.get("klasa")) if live else FOOTER_SHADOW, ""])
 
 
 # ---------- the reporter ----------
