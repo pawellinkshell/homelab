@@ -200,6 +200,15 @@ class Orca(unittest.TestCase):
         failed = [x for x in a if x.get("langfuse.observation.level") == "ERROR"]
         self.assertEqual([x["langfuse.observation.metadata.step"] for x in failed], ["scope"])
 
+    def test_repeated_step_gets_own_stable_span(self):
+        """review B5: a loop runs the same node twice; each run is its own span, ids stable."""
+        again = dict(ORCA["steps"][2], startedAt="2026-12-04T19:43:10Z", finishedAt="2026-12-04T19:43:20Z")
+        r = dict(ORCA, steps=ORCA["steps"] + [again])
+        ids = [sp["spanId"] for sp in lz.orca_spans(r)]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(ids[:4], [sp["spanId"] for sp in lz.orca_spans(ORCA)])   # first run keeps its id
+        self.assertEqual(ids, [sp["spanId"] for sp in lz.orca_spans(r)])
+
     def test_issue_field_and_pr_lookup(self):
         r = dict(ORCA, title="PR #5 review", issue="HOM-7")
         self.assertIn("HOM-7", attrs(lz.orca_spans(r)[0])["langfuse.trace.tags"])

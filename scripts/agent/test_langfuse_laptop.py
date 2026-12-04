@@ -73,6 +73,16 @@ class Tick(unittest.TestCase):
             self.assertIn("git: offline", text)
             self.assertIn("rc=0 langfuse-import: 1 files", text)
 
+    def test_reverted_script_removes_its_schedule(self):
+        """review B4: after a pull without this script, the tick removes the task or timer itself."""
+        with tempfile.TemporaryDirectory() as d:
+            removed = []
+            with unittest.mock.patch.multiple(ll, DIR=Path(d, "ro"), LOG=Path(d, "x.log"), checkout=lambda: None), \
+                    unittest.mock.patch.object(ll, "usun", side_effect=lambda s: removed.append(s) or 0):
+                self.assertEqual(ll.uruchom("laptop"), 0)
+            self.assertEqual(removed, ["laptop"])
+            self.assertIn("schedule removed", Path(d, "x.log").read_text(encoding="utf-8"))
+
     def test_log_is_cut(self):
         with tempfile.TemporaryDirectory() as d:
             log = Path(d, "x.log")
