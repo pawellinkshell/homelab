@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""langfuse-zrodla (HOM-520): Cezar runs (CT 104) and claude -p calls of CT 101 services as
+"""langfuse-zrodla (HOM-520): Cezar and Orca runs (CT 104) and claude -p calls of CT 101 services as
 Langfuse traces. Runs in CT 103 next to langfuse-import and reuses its span helpers and send();
 CT 104 and CT 101 send nothing themselves.
   cezar   `cezar-api GET /runs`: one trace per settled run (status done|failed|cancelled). Name
@@ -8,14 +8,17 @@ CT 104 and CT 101 send nothing themselves.
           span with the task as input, one child per step: agent steps as generations (model,
           tokens, USD from Cezar), check steps as spans with their output; failed steps ERROR.
           A run resumed with Continue (new finishedAt) is sent again with the same ids.
+  orca    (HOM-976) the Orca run registry (`scripts/orca/rejestr.py`, http from CT 103): the same
+          trace shape as cezar with tags "orca", "ct104", session "orca:pr-<n>"; HOM-xx from the
+          run's `issue`, title, branch or PR. Agent steps keep model, tokens and USD in `outputs`.
   uslugi  claude-koszty.jsonl of Paperless, poczta and pytania in CT 101, read with
           `ssh docker cat`: one trace per call with one generation (model, tokens, USD). The log
           has no prompt or answer, so the trace has none (adding them = changing the services).
 Usage:
-  langfuse-zrodla {cezar|uslugi|wszystko} [--dni N] [--proba]
+  langfuse-zrodla {cezar|orca|uslugi|wszystko} [--dni N] [--proba]
     --dni: first run only items of the last N days; --proba: build spans, send nothing
 Keys (one per source, LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional LANGFUSE_HOST=):
-  ~/.config/homelab/langfuse-cezar, ~/.config/homelab/langfuse-ct101. A missing key file skips
+  ~/.config/homelab/langfuse-cezar, langfuse-orca, langfuse-ct101. A missing key file skips
   that source (exit 0) so the timer stays green until the owner creates the key.
 State: ~/.local/state/homelab/langfuse-zrodla.json.
 """
@@ -36,6 +39,7 @@ HOME = Path.home()
 HERE = Path(__file__).resolve().parent
 CONFIG = HOME / ".config/homelab"
 KEYS = {"cezar": Path(os.environ.get("LANGFUSE_KEYS_CEZAR", CONFIG / "langfuse-cezar")),
+        "orca": Path(os.environ.get("LANGFUSE_KEYS_ORCA", CONFIG / "langfuse-orca")),
         "uslugi": Path(os.environ.get("LANGFUSE_KEYS_CT101", CONFIG / "langfuse-ct101"))}
 STATE = Path(os.environ.get("LANGFUSE_ZRODLA_STATE", HOME / ".local/state/homelab/langfuse-zrodla.json"))
 CEZAR_API = os.environ.get("LANGFUSE_CEZAR_API", str(HOME / ".local/bin/cezar-api"))
@@ -231,6 +235,92 @@ def src_cezar(state, cutoff):
     return spans, lambda: st["sent"].update(done)
 
 
+# --- Orca runs of CT 104 (HOM-976) ------------------------------------------------------------
+START_TAG_RE = re.compile(r"\s*\[start:[0-9a-f]+\]\s*$")
+TOKEN_KEYS = (("input", "input"), ("output", "output"), ("cacheRead", "cache_read"), ("cacheWrite", "cache_write"))
+
+
+def orca_spans(run, pr_issue=None):
+    """One settled Orca run (registry JSON) -> spans, root first. Pure; pr_issue: HOM-xx of its PR.
+    Differs from Cezar: steps carry `type`, and an agent step keeps model, tokens and cost in `outputs`."""
+    rid = run["id"]
+    wf = run.get("workflow") or "?"
+    pr = run.get("pr") if isinstance(run.get("pr"), int) else None
+    title = START_TAG_RE.sub("", run.get("title") or "") or rid[:8]
+    issue = issue_in(run.get("issue"), title, run.get("branch")) or pr_issue
+    start = run.get("startedAt") or run.get("createdAt")
+    end = run.get("finishedAt") or start
+    level = SETTLED.get(run.get("status"))
+    t = {"session": f"orca:pr-{pr}" if pr else f"orca:{rid}",
+         "name": short(f"{wf} · {title}", 120),
+         "tags": {issue, wf, "orca", "ct104"},
+         "metadata": {"run": rid, "status": run.get("status"), "end": run.get("end"), "pr": pr,
+                      "branch": run.get("branch")},
+         "input": short(run.get("task")),
+         "output": short(run.get("error") or run.get("end") or run.get("status"))}
+    tid = li.trace_id(rid)
+    cost = run.get("costUsd")
+    root = {"type": "span", "name": f"przebieg {wf}", "input": t["input"], "output": t["output"],
+            "level": level, "status": short(run.get("error"), 500),
+            "metadata": {"tokensUsed": run.get("tokensUsed"),
+                         "costUsd": round(cost, 6) if isinstance(cost, (int, float)) else None}}
+    spans = [span(tid, rid, root, t, start, end, root=True)]
+    seen = {}
+    for s in run.get("steps") or []:
+        if not isinstance(s, dict) or not s.get("id"):
+            continue
+        n = seen[s["id"]] = seen.get(s["id"], 0) + 1   # a loop repeats a node: its n-th run
+        if not s.get("startedAt"):
+            continue                       # a step that never ran (branch not taken)
+        oid = f"{rid}:{s['id']}" if n == 1 else f"{rid}:{s['id']}#{n}"
+        out = s.get("outputs") if isinstance(s.get("outputs"), dict) else {}
+        o = {"type": "span", "name": s.get("name") or s["id"], "output": step_output(out),
+             "metadata": {"step": s["id"], "kind": s.get("type"), "status": s.get("status"),
+                          "exitCode": out.get("exitCode"), "runner": out.get("runner")}}
+        if s.get("type") == "agent":
+            o["type"] = "generation"
+            o["model"] = out.get("model")
+            tok = out.get("tokens") if isinstance(out.get("tokens"), dict) else {}
+            o["usage"] = {name: int(tok[k]) for k, name in TOKEN_KEYS if isinstance(tok.get(k), (int, float))}
+            try:
+                o["cost"] = {"total": round(float(out["costUsd"]), 6)}
+            except (KeyError, TypeError, ValueError):
+                pass
+        if s.get("status") == "failed":
+            o["level"] = "ERROR"
+            o["status"] = short(s.get("error") or out.get("output"), 500)
+        spans.append(span(tid, oid, o, t, s["startedAt"], s.get("finishedAt") or s["startedAt"], parent=rid))
+    return spans
+
+
+def orca_runs():
+    sys.path.insert(0, str(HERE.parent / "orca"))
+    import rejestr
+    try:
+        return [r for r in rejestr.runs() if isinstance(r, dict) and r.get("id")]
+    except rejestr.RejestrError as exc:
+        raise RuntimeError(str(exc))
+
+
+def src_orca(state, cutoff):
+    st = state.setdefault("orca", {"sent": {}, "pr": {}})
+    runs = select_runs(orca_runs(), st["sent"], cutoff)
+    prs = [r["pr"] for r in runs if isinstance(r.get("pr"), int)
+           and not issue_in(r.get("issue"), r.get("title"), r.get("branch"))]
+    st["pr"] = pr_issues(prs, st.get("pr") or {})
+    spans = []
+    for r in runs:
+        pr = r.get("pr")
+        spans += orca_spans(r, st["pr"].get(str(pr)) if isinstance(pr, int) else None)
+    # a run whose PR lookup failed (gh down) is sent untagged but not marked sent: a later tick
+    # resends it with the same span ids and its HOM-xx tag
+    waiting = {r["id"] for r in runs if r.get("pr") in prs and str(r.get("pr")) not in st["pr"]} if prs else set()
+    done = {r["id"]: r["finishedAt"] for r in runs if r["id"] not in waiting}
+    print(f"langfuse-zrodla orca: {len(runs)} runs, {len(spans)} spans"
+          + (f", {len(waiting)} waiting for a PR lookup" if waiting else ""))
+    return spans, lambda: st["sent"].update(done)
+
+
 # --- claude -p services of CT 101 -------------------------------------------------------------
 def call_spans(path, line):
     """One claude-koszty.jsonl line -> one trace with one generation; None if unreadable."""
@@ -311,22 +401,24 @@ def src_uslugi(state, cutoff):
     return spans, lambda: st.update(counts)
 
 
-SOURCES = {"cezar": (src_cezar, "ct104-cezar"), "uslugi": (src_uslugi, "ct101-claude-p")}
+SOURCES = {"cezar": (src_cezar, "ct104-cezar"), "orca": (src_orca, "ct104-orca"),
+           "uslugi": (src_uslugi, "ct101-claude-p")}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("zrodlo", choices=["cezar", "uslugi", "wszystko"])
+    ap.add_argument("zrodlo", choices=[*SOURCES, "wszystko"])
     ap.add_argument("--dni", type=int, default=7, help="first run: only items of the last N days")
     ap.add_argument("--proba", action="store_true", help="build spans, send nothing")
     a = ap.parse_args(argv)
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=a.dni)
     rc = 0
-    for name in (["cezar", "uslugi"] if a.zrodlo == "wszystko" else [a.zrodlo]):
+    for name in (list(SOURCES) if a.zrodlo == "wszystko" else [a.zrodlo]):
         fn, service = SOURCES[name]
-        if not a.proba and not KEYS[name].exists():
-            print(f"langfuse-zrodla {name}: no key {KEYS[name]}, skipped")
+        key = KEYS.get(name)
+        if not a.proba and not (key and key.exists()):
+            print(f"langfuse-zrodla {name}: no key {key}, skipped")
             continue
         try:
             spans, commit = fn(state, cutoff)
