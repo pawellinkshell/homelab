@@ -340,7 +340,7 @@ def sito(lines):
             if line == "" or line.startswith("Failed: ") or line == "All selected checks passed.":
                 section = "koniec"
                 continue
-            if not (section == "summary" and line.startswith("  ")):
+            if not (section == "summary" and SUMMARY_LINE.match(line)):
                 s["wybrane"] = []  # more output after this block: not run_checks' own Summary:
                 section = None
         if line.startswith("Changed files vs "):
