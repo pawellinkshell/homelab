@@ -4,10 +4,11 @@ description: How the agent changes hosts without root shells.
 domain: platform
 code_refs: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**, deploy/codex/**, scripts/agent/zdalnie.py, scripts/agent/test_zdalnie.py]
 docs: [docs/pve-op.md, docs/claude-gate.md, deploy/claude-gate/README.md, deploy/claude-code/README.md, deploy/codex/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-03T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
 stale_after: "2027-02-11"
 ---
 # Host access: pve-op first, toggle last
+Platform standard (tier 0): [platform/standards/host-access](../platform/standards/host-access/card.md).
 
 Service folder (events, rules, agent profile): [pve-op](../cezar/services/pve-op/card.md).
 Host and gate agents (HOM-516): [pve](../cezar/services/pve/card.md), [pbs](../cezar/services/pbs/card.md), [router](../cezar/services/router/card.md), [homeassistant](../cezar/services/homeassistant/card.md), [docker](../cezar/services/docker/card.md), [adguard](../cezar/services/adguard/card.md), [claude-code](../cezar/services/claude-code/card.md), [cezar](../cezar/services/cezar/card.md), [gh-runner](../cezar/services/gh-runner/card.md), [nas](../cezar/services/nas/card.md), [iphone-kopia](../cezar/services/iphone-kopia/card.md), [claude-gate](../cezar/services/claude-gate/card.md).

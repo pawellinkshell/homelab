@@ -1,0 +1,33 @@
+---
+type: Guide
+description: Root card of the platform tier - cross-cutting software standards every module and agent follows, and where each one lives.
+domain: platform
+code_refs: []
+docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
+stale_after: "2027-03-04"
+---
+# Platform (tier 0)
+
+Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the modular monolith (format: [okf-format](../okf-format.md) „Local extensions”). Hosts and network are the other root, `.ai/infra/`. A lower tier never depends on a higher one: domains and modules may name these cards, these cards never name a module.
+
+## Facts
+- `standards/<s>/card.md` (id `okf:platform/standards/<s>`): one rule set that binds every module and agent. Each standard is condensed from the older card in `.ai/okf/`, which keeps the operational detail and points here.
+- Standards now:
+  - [secrets](standards/secrets/card.md): registry, vault, one token per service, what agents may do with a secret.
+  - [sso](standards/sso/card.md): one passkey identity provider, forward auth, access by group, local emergency account.
+  - [backup](standards/backup/card.md): nightly vzdump, own jobs for data outside it, offsite copy, restore tests.
+  - [host-access](standards/host-access/card.md): three lanes, pve-op first, no workarounds.
+- Planned in the same epic (HOM-867), not written yet: standards `verifiability`, `token-economy`, `model-routing`, `handoff` (HOM-905); shared platform services in `services/`; the agent engine in `engine/`; owner policies and decisions moved from `.ai/okf/policies/` and `.ai/okf/decisions/` (class C, T3b).
+- Until they move, binding agent rules stay in `.ai/okf/policies/` (e.g. [clean-agent](../okf/policies/clean-agent.md)) and owner decisions in `.ai/okf/decisions/`.
+
+## Do
+- A task touching a cross-cutting concern: read the standard first, then the older card it links for commands and host detail.
+- A change of a standard's rule updates the standard and, when the detail changes too, the older card in the same PR.
+
+## Don't
+- Never describe hardware, hosts or guests here: that is `.ai/infra/`.
+- Never name a business module in a platform card (Invariant 1, tier rule).
+
+## Check
+- `python3 scripts/checks/check_okf.py` lists these cards with ids `platform` and `platform/standards/<s>`.
