@@ -168,7 +168,7 @@ class ShadowWritesNothing(Sandbox):
         with open(os.path.join(self.dir, "state", "executor.json"), encoding="utf-8") as f:
             keys = json.load(f)["keys"]
         self.assertEqual({(k, v["outcome"]) for k, v in keys.items()},
-                         {("mg:2:%s:return" % OLD, "shadow")})
+                         {("mg:2:%s:burned" % OLD, "shadow")})
         self.assertEqual({k: after[k] for k in before}, before)
         got = {(r["pr"], r["stage"]): (r["action"], r["klasa"]) for r in self.lines()}
         self.assertEqual(got[(1, "run_checks")], ("START", "A"))

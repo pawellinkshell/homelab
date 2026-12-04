@@ -762,6 +762,24 @@ class ClassC(Sandbox):
         self.assertTrue(rows[14]["exhausted"])
         self.assertEqual(self.statuses("f" * 40)[-1]["state"], "pending")
 
+    def test_round_keys_outlive_a_closed_pr_and_never_mimic_a_return(self):
+        """HOM-865 (review B4/B5 of 4b6f5e0): `forget` keeps the round keys of a closed PR, so a
+        reopened PR keeps its spent rounds; under the fuse a return is recorded as `:burned`, never
+        as the return key a reverted engine would read as done."""
+        keys = self.executor.state["keys"]
+        for key in ("mg:15:%s:return" % ("1" * 40), "mg:15:%s:burned" % ("2" * 40),
+                    "mg:15:rounds:2", "mg:15:%s:ci:start:0" % ("3" * 40)):
+            keys[key] = {"pr": 15, "sha": "x", "stage": "ci", "action": "START", "ts": T0,
+                         "outcome": "noop", "detail": ""}
+        self.executor.forget([])
+        self.assertEqual(self.executor.round_keys(15), frozenset(
+            {"mg:15:%s:return" % ("1" * 40), "mg:15:%s:burned" % ("2" * 40), "mg:15:rounds:2"}))
+        self.assertNotIn("mg:15:%s:ci:start:0" % ("3" * 40), keys)
+        pr = PR(16)
+        pr.add(Stage.CI, State.FAIL, T0)
+        self.tick(FakeSource([pr]), live=frozenset())
+        self.assertEqual(self.executor.round_keys(16), frozenset({"mg:16:%s:burned" % HEAD}))
+
     def test_the_last_round_fail_marks_its_return_key(self):
         """HOM-865: a FAIL that uses up the rounds escalates; both its keys are marked, so a later
         head still counts this head as a burned round."""
