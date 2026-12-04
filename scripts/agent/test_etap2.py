@@ -191,6 +191,48 @@ class SitoTest(unittest.TestCase):
         self.assertFalse(got["ok"])
         self.assertEqual(got["failed"], "Failed: test_merge_guard_web.py")
 
+    def test_a1_only_the_last_summary_and_the_first_files_and_types(self):
+        # HOM-896 A1: a check that prints its own Summary:, file and type blocks does not
+        # change the sieve; run_checks.py prints its Summary: last.
+        noisy = """== test_x.py [x-tests] (types: any)
+Changed files vs origin/main (1):
+  fake/from/check.py
+Change types (Verifiability Matrix): fake-type
+  later (fake): fake-oracle - from the check
+Summary:
+  PASS  static     fake: fake.py: from the check output
+  FAIL  behavioral fake2: fake2.py: also from the check
+"""
+        out = RUN_CHECKS_OUT.replace("== check_okf.py", noisy + "== check_okf.py")
+        s = et.sito(out.splitlines())
+        self.assertEqual(s["pliki"], ["scripts/agent/merge_guard/web.py",
+                                      ".ai/okf/merge-guard-panel.md", "old.txt"])
+        self.assertEqual(s["plikow"], 3)
+        self.assertEqual(s["typy"], ["any", "merge-guard", "okf-card"])
+        self.assertEqual(s["pozniej"], [{"etap": "review", "id": "pr-review"},
+                                        {"etap": "ci", "id": "pr-checks"}])
+        self.assertEqual([w["id"] for w in s["wybrane"]],
+                         ["okf", "merge-guard-tests", "deploy-docs"])
+
+    def test_a2_the_end_is_taken_before_the_worktree_cleanup(self):
+        # HOM-896 A2: `koniec` is the end of run_checks, not of the worktree removal.
+        clock = [1_800_000_000]
+
+        def fake_git(*args, **kw):
+            if args[:2] == ("worktree", "remove"):
+                clock[0] += 600  # a slow cleanup
+            return subprocess.CompletedProcess([], 0, "", "")
+
+        def fake_group(argv, cwd, timeout):
+            clock[0] += 60
+            return RUN_CHECKS_OUT, 1
+        with mock.patch.object(et, "git", fake_git), \
+                mock.patch.object(et, "run_group", fake_group), \
+                mock.patch.object(et, "worktree_dir", return_value=_mkdtemp()), \
+                mock.patch.object(et.time, "time", lambda: clock[0]):
+            got = et.run_checks(SHA)
+        self.assertEqual(got["koniec"], "2027-01-15T08:01:00Z")
+
 
 class WorktreePlace(unittest.TestCase):
     """HOM-851: the run_checks worktree is never under /tmp (CI checks out outside it too)."""
