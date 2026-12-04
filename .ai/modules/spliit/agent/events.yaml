@@ -1,0 +1,10 @@
+# Events of module spliit (HOM-867 T4.1). Names only (Invariant 1, D3): who produces or
+# consumes each event is in the parent domain's wiring.yaml
+# (.ai/domains/papers-and-money/wiring.yaml). Names <context>.<noun>.<past verb>, context finance.
+service: spliit
+emits:
+  - name: finance.settlement.computed
+    carrier: Spliit tRPC groups.balances.list (balances and reimbursements per group, computed by the app)
+consumes:
+  - name: finance.expense.shared
+    carrier: Spliit tRPC groups.expenses.create/update + receipt photo file in /opt/spliit/paragony/ (mounted read-only into nakladka)
