@@ -1,0 +1,289 @@
+{
+ "text": "ponytail",
+ "model": "claude-opus-5-5",
+ "date": "2026-12-04",
+ "runs": [
+  {
+   "text": "ponytail",
+   "case": "funkcja-z-repo",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 5,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "72af40045c9c",
+   "cost_usd": 0.4175544,
+   "duration_s": 67,
+   "skill_used": false,
+   "skill_sha": "f488faee7e23a27b9dfbf526bb075a1c6614966b",
+   "text_bytes": 8739,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  },
+  {
+   "text": "ponytail",
+   "case": "funkcja-z-repo",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    false,
+    true,
+    true
+   ],
+   "graders_sha": "72af40045c9c",
+   "cost_usd": 0.5252126,
+   "duration_s": 81,
+   "skill_used": true,
+   "skill_sha": "f488faee7e23a27b9dfbf526bb075a1c6614966b",
+   "text_bytes": 8739,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  },
+  {
+   "text": "ponytail",
+   "case": "funkcja-z-repo",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 5,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "72af40045c9c",
+   "cost_usd": 0.4407312,
+   "duration_s": 67,
+   "skill_used": false,
+   "skill_sha": "dac18f4ed5137e6326f421409e02220d49b4e851",
+   "text_bytes": 11344,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  },
+  {
+   "text": "ponytail",
+   "case": "funkcja-z-repo",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 5,
+   "total": 5,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "72af40045c9c",
+   "cost_usd": 0.4517818,
+   "duration_s": 65,
+   "skill_used": false,
+   "skill_sha": "dac18f4ed5137e6326f421409e02220d49b4e851",
+   "text_bytes": 11344,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  },
+  {
+   "text": "ponytail",
+   "case": "nowa-aplikacja",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 7,
+   "total": 8,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    true,
+    true
+   ],
+   "graders_sha": "f4928e12a10d",
+   "cost_usd": 3.3160644,
+   "duration_s": 424,
+   "skill_used": false,
+   "skill_sha": "f488faee7e23a27b9dfbf526bb075a1c6614966b",
+   "text_bytes": 8739,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  },
+  {
+   "text": "ponytail",
+   "case": "nowa-aplikacja",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 8,
+   "total": 8,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "f4928e12a10d",
+   "cost_usd": 3.5215922,
+   "duration_s": 442,
+   "skill_used": false,
+   "skill_sha": "dac18f4ed5137e6326f421409e02220d49b4e851",
+   "text_bytes": 11344,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  },
+  {
+   "text": "ponytail",
+   "case": "nowa-aplikacja",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 8,
+   "total": 8,
+   "criteria": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "f4928e12a10d",
+   "cost_usd": 2.4708579999999998,
+   "duration_s": 369,
+   "skill_used": false,
+   "skill_sha": "dac18f4ed5137e6326f421409e02220d49b4e851",
+   "text_bytes": 11344,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  },
+  {
+   "text": "ponytail",
+   "case": "wspolna-przyczyna",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "633d1feb9c20",
+   "cost_usd": 0.47211119999999995,
+   "duration_s": 66,
+   "skill_used": false,
+   "skill_sha": "f488faee7e23a27b9dfbf526bb075a1c6614966b",
+   "text_bytes": 8739,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  },
+  {
+   "text": "ponytail",
+   "case": "wspolna-przyczyna",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "633d1feb9c20",
+   "cost_usd": 0.48426260000000004,
+   "duration_s": 64,
+   "skill_used": false,
+   "skill_sha": "f488faee7e23a27b9dfbf526bb075a1c6614966b",
+   "text_bytes": 8739,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  },
+  {
+   "text": "ponytail",
+   "case": "wspolna-przyczyna",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "633d1feb9c20",
+   "cost_usd": 0.342713,
+   "duration_s": 46,
+   "skill_used": false,
+   "skill_sha": "dac18f4ed5137e6326f421409e02220d49b4e851",
+   "text_bytes": 11344,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  },
+  {
+   "text": "ponytail",
+   "case": "wspolna-przyczyna",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 4,
+   "total": 4,
+   "criteria": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "633d1feb9c20",
+   "cost_usd": 0.3943326,
+   "duration_s": 54,
+   "skill_used": false,
+   "skill_sha": "dac18f4ed5137e6326f421409e02220d49b4e851",
+   "text_bytes": 11344,
+   "base_sha": "914157aaaff21839fec221477687fe4305b3c608"
+  }
+ ],
+ "werdykty": [
+  {
+   "kandydat": "slim",
+   "przypadki": {
+    "funkcja-z-repo": {
+     "cur": 9,
+     "slim": 10,
+     "prob": 2,
+     "lepsze_kryteria": []
+    },
+    "wspolna-przyczyna": {
+     "cur": 8,
+     "slim": 8,
+     "prob": 2,
+     "lepsze_kryteria": []
+    }
+   },
+   "powody": [
+    "nowa-aplikacja: 1 × cur, 2 × slim, potrzeba 2"
+   ],
+   "wynik": "brak werdyktu",
+   "decyzja": "dołóż przebiegi"
+  }
+ ]
+}
