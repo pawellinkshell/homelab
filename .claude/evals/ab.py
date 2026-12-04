@@ -55,6 +55,10 @@ TEXTS = {
     # a preference skill (owner decisions): without it the agent loses by definition, so only
     # regression cases of cur against slim (debate 2026-11-29, finding 7)
     "model-routing": _skill("model-routing", model=OPUS, variants=("cur", "slim")),
+    # an outside rule set under test (HOM-995): slim = CLAUDE.md of BASE + the appended text, so the
+    # only difference from cur is that text, whatever this checkout's CLAUDE.md holds
+    "ponytail": dict(cases=".claude/evals/ponytail", path="CLAUDE.md", model=OPUS,
+                     variants=("cur", "slim"), append=".claude/evals/ponytail-kandydat/dodatek.md"),
 }
 VARIANTS = ("cur", "bez", "slim")
 
@@ -168,6 +172,10 @@ def prepare(wt, text, variant, case_dir):
     def prune(wt):
         if variant == "bez":
             shutil.rmtree(target) if os.path.isdir(target) else os.remove(target)
+        elif variant == "slim" and TEXTS[text].get("append"):
+            with open(f"{REPO}/{TEXTS[text]['append']}", encoding="utf-8") as src, \
+                    open(target, "a", encoding="utf-8") as f:
+                f.write(src.read())
         elif variant == "slim":
             src = f"{REPO}/{path}"
             if path == "CLAUDE.md":
