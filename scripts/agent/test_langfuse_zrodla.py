@@ -157,6 +157,71 @@ class Main(unittest.TestCase):
 
 
 
+ORCA = {
+    "id": "52480b6ed348", "workflow": "pr-review", "title": "PR #901 review (HOM-928) be63f7f run 2 [start:12703972]",
+    "task": "PR: #901\nHead: be63f7f", "status": "done", "issue": None, "pr": 901,
+    "branch": "pawellinkshell/pr-review-52480b", "end": "ok",
+    "createdAt": "2026-12-04T19:42:21Z", "finishedAt": "2026-12-04T19:43:09Z",
+    "costUsd": 0.185655, "tokensUsed": {"input": 196353, "output": 2919},
+    "steps": [
+        {"id": "checkout", "name": "Check out the PR head", "type": "check", "status": "done",
+         "startedAt": "2026-12-04T19:42:26Z", "finishedAt": "2026-12-04T19:42:28Z",
+         "outputs": {"exitCode": 0, "output": "HEAD is now at be63f7f"}},
+        {"id": "scope", "name": "Docs-only PR?", "type": "check", "status": "failed",
+         "startedAt": "2026-12-04T19:42:28Z", "finishedAt": "2026-12-04T19:42:28Z",
+         "outputs": {"exitCode": 1, "output": "no"}},
+        {"id": "review-opus", "name": "PR review (Opus)", "type": "agent", "status": "done",
+         "startedAt": "2026-12-04T19:42:28Z", "finishedAt": "2026-12-04T19:43:09Z",
+         "outputs": {"summary": "VERDICT: pass", "costUsd": 0.185655, "runner": "claude", "model": "opus",
+                     "tokens": {"input": 196353, "output": 2919, "cacheRead": 178015, "cacheWrite": 18320}}},
+        {"id": "fix", "name": "Fix", "type": "agent", "status": "pending"},
+    ],
+}
+
+
+class Orca(unittest.TestCase):
+    """HOM-976 A1: settled Orca runs from the registry become traces tagged orca/ct104/workflow/HOM-xx."""
+
+    def test_orca_spans(self):
+        spans = lz.orca_spans(ORCA)
+        a = [attrs(sp) for sp in spans]
+        self.assertEqual(len(spans), 4)                       # root + 3 steps that started
+        root = a[0]
+        self.assertEqual(set(root["langfuse.trace.tags"]), {"HOM-928", "pr-review", "orca", "ct104"})
+        self.assertEqual(root["langfuse.session.id"], "orca:pr-901")
+        self.assertEqual(root["langfuse.trace.name"], "pr-review · PR #901 review (HOM-928) be63f7f run 2")
+        gen = [x for x in a if x["langfuse.observation.type"] == "generation"]
+        self.assertEqual(len(gen), 1)
+        self.assertEqual(gen[0]["langfuse.observation.model.name"], "opus")
+        self.assertEqual(json.loads(gen[0]["langfuse.observation.usage_details"]),
+                         {"input": 196353, "output": 2919, "cache_read": 178015, "cache_write": 18320})
+        self.assertEqual(json.loads(gen[0]["langfuse.observation.cost_details"]), {"total": 0.185655})
+        self.assertEqual(gen[0]["langfuse.observation.output"], "VERDICT: pass")
+        failed = [x for x in a if x.get("langfuse.observation.level") == "ERROR"]
+        self.assertEqual([x["langfuse.observation.metadata.step"] for x in failed], ["scope"])
+
+    def test_issue_field_and_pr_lookup(self):
+        r = dict(ORCA, title="PR #5 review", issue="HOM-7")
+        self.assertIn("HOM-7", attrs(lz.orca_spans(r)[0])["langfuse.trace.tags"])
+        r = dict(ORCA, title="PR #5 review", pr=5)
+        self.assertIn("HOM-9", attrs(lz.orca_spans(r, "HOM-9")[0])["langfuse.trace.tags"])
+
+    def test_main_sends_orca_with_own_key_and_service(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = Path(d) / "st.json"
+            key = Path(d) / "k"
+            key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+            sent = []
+            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"orca": key}), \
+                    unittest.mock.patch.object(lz, "orca_runs", return_value=[ORCA]), \
+                    unittest.mock.patch.object(lz, "pr_issues", return_value={}), \
+                    unittest.mock.patch.object(lz.li, "send", side_effect=lambda s, k, **kw: sent.append(kw) or 0):
+                self.assertEqual(lz.main(["wszystko", "--dni", "100000"]), 0)   # cezar, uslugi: no key
+                self.assertEqual(lz.main(["orca", "--dni", "100000"]), 0)       # already sent
+            self.assertEqual([kw["service"] for kw in sent], ["ct104-orca"])
+            self.assertEqual(json.loads(st.read_text())["orca"]["sent"], {ORCA["id"]: ORCA["finishedAt"]})
+
+
 class OpMode(unittest.TestCase):
     """HOM-625: LANGFUSE_SSH_HOST=docker-op reads each cost log with `czytaj <path>`; empty = skipped."""
 

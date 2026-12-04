@@ -158,6 +158,40 @@ class TestBuilder(unittest.TestCase):
             self.assertEqual(st["_pending"], {})
 
 
+class TestSource(unittest.TestCase):
+    """HOM-976 A2/A3: LANGFUSE_ZRODLO names the machine (tag, service, key file); Windows paths."""
+
+    def test_source_tag_replaces_ct103(self):
+        b = li.Builder({}, lambda model, u: None, source="laptop")
+        for e in LINES:
+            b.line(e)
+        tags = {t for sp in b.batch() for t in attrs(sp).get("langfuse.trace.tags", [])}
+        self.assertIn("laptop", tags)
+        self.assertNotIn("ct103", tags)
+
+    def test_default_source_is_ct103(self):
+        _, spans = build()
+        self.assertIn("ct103", attrs(spans[0])["langfuse.trace.tags"])
+
+    def test_source_from_env(self):
+        self.assertEqual(li.source_of({}), "ct103")
+        self.assertEqual(li.source_of({"LANGFUSE_ZRODLO": "wsl"}), "wsl")
+        with self.assertRaises(SystemExit):
+            li.source_of({"LANGFUSE_ZRODLO": "../x"})
+        self.assertEqual(li.keys_path("wsl", {}).name, "langfuse-wsl")
+        self.assertEqual(li.keys_path("ct103", {"LANGFUSE_KEYS": "/k"}), Path("/k"))
+
+    def test_guard_only_for_ct103(self):
+        self.assertTrue(li.needs_ct103("ct103"))
+        self.assertFalse(li.needs_ct103("wsl"))
+
+    def test_windows_paths(self):
+        self.assertTrue(li.is_subagent(r"C:\Users\p\.claude\projects\x\s-1\subagents\a.jsonl"))
+        self.assertTrue(li.is_subagent("/home/c/.claude/projects/x/s-1/subagents/a.jsonl"))
+        self.assertFalse(li.is_subagent(r"C:\Users\p\.claude\projects\x\s-1.jsonl"))
+        self.assertEqual(li.issue_of({"cwd": r"C:\repo\.claude\worktrees\hom-976"}), "HOM-976")
+
+
 class TestFiles(unittest.TestCase):
     def test_read_new_keeps_partial_line(self):
         with tempfile.NamedTemporaryFile("wb", delete=False) as f:
