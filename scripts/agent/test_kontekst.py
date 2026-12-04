@@ -196,6 +196,14 @@ class KontekstTest(unittest.TestCase):
         finally:
             K.REPO = old
 
+    def test_papers_and_money_task_gets_paperless(self):
+        # HOM-948 A3, live data: a task of that domain resolves and may use the paperless server
+        tgts = K.targets(["Obszar/papers-and-money"])
+        self.assertEqual(tgts, [("papers-and-money", "domain", "papers-and-money")])
+        home = Path(_mkdtemp())
+        (home / ".claude.json").write_text(json.dumps({"mcpServers": {"github": {}, "paperless": {}}}))
+        self.assertEqual(K.deny_mcp(tgts, home), ["mcp__github", "mcp__przegladarka"])
+
     def test_deny_mcp(self):
         home = Path(_mkdtemp())
         (home / ".claude.json").write_text(json.dumps({
