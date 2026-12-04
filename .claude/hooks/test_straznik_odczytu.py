@@ -42,6 +42,7 @@ class T(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         (self.root / ".git").mkdir()
+        (self.root / ".git" / "HEAD").write_text("ref: refs/heads/main\n")   # a real repo (HOM-897)
         for rel, text in FILES.items():
             p = self.root / rel
             p.parent.mkdir(parents=True, exist_ok=True)

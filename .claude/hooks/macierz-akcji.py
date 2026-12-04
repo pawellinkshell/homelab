@@ -94,10 +94,12 @@ def find_role(env, root):
 
 
 def repo_root(path):
-    """The nearest directory holding `.git` (a dir, or the file of a worktree)."""
+    """The nearest directory holding a real `.git`: a dir with `HEAD`, or the file of a worktree.
+    An empty `.git` dir (left in /tmp by a killed Codex sandbox, HOM-897) is not a repo."""
     p = Path(path)
     for d in [p] + list(p.parents):
-        if (d / ".git").exists():
+        g = d / ".git"
+        if g.is_file() or (g / "HEAD").is_file():
             return d
     return None
 
