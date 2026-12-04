@@ -129,7 +129,9 @@ class Calls(base.Calls):
         return super().run(argv, **kw)
 
 
-class K5(base.Sandbox):
+class K5Harness(base.Sandbox):
+    """The K5 sandbox without tests (HOM-861: subclasses do not repeat the K5 tests)."""
+
     def setUp(self):
         self.github = FakeGitHub(lambda: self.now)
         super().setUp()
@@ -189,6 +191,8 @@ class K5(base.Sandbox):
         self.tick(src, merging=merging)
         return pr, src
 
+
+class K5(K5Harness):
     # ---------- A1: class A ----------
     def test_a8_the_checklist_carries_the_k5_marker_only_while_k5_merges(self):
         pr = self.ready(29, "A")
@@ -721,6 +725,260 @@ class OldPathsStepBack(unittest.TestCase):
                     [sys.executable, os.path.join(HERE, "automerge2"), "12"]):
             with self.assertRaises(ex.ExecViolation):
                 ex.check_exec(bad)
+
+
+class FailingStatusWriter(base.FakeWriter):
+    """HOM-861: the commit status write fails `fail` times, then works."""
+
+    def __init__(self, fail=1):
+        super().__init__()
+        self.fail = fail
+
+    def call(self, method, path, payload):
+        if path.startswith("statuses/") and self.fail:
+            self.fail -= 1
+            raise gr.WriteError("gh api %s: HTTP 502" % path, 502)
+        return super().call(method, path, payload)
+
+
+class SameTick(K5Harness):
+    """HOM-861 A2: every gate success -> the merge runs in the tick of the MERGE decision, after the
+    `success` status of the head is written; a status that was not written keeps the merge for the
+    next tick (K5 order: `success` first, then the merge)."""
+
+    def test_hom861_a2_merge_in_the_same_tick_after_success(self):
+        pr = self.ready(60, "A")
+        src = base.FakeSource([pr])
+        self.github.files[60] = ["docs/a.md"]
+        seen = []
+        real = self.calls.run
+
+        def run(argv, **kw):
+            if argv[1] == ex.AUTOMERGE:
+                seen.append([s["state"] for s in self.statuses()])
+            return real(argv, **kw)
+        self.calls.run = run
+        self.executor.run = run
+        rows = self.tick(src)
+        self.assertEqual(rows[60]["action"], "MERGE")
+        self.assertEqual(len(self.calls.merges), 1)
+        self.assertEqual(seen, [["success"]])  # the status was on GitHub before automerge ran
+        merged = self.done("AUTOMERGE")
+        self.assertEqual([(x["key"], x["outcome"]) for x in merged],
+                         [("mg:60:%s:automerge" % HEAD, "merged")])
+        self.merged_out(src, 60)
+        for _ in range(2):
+            self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+
+    def test_hom861_a2_class_b_merges_in_the_same_tick(self):
+        pr = self.ready(61, "B")
+        src = base.FakeSource([pr])
+        self.github.files[61] = ["deploy/homepage/config/services.yaml"]
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+
+    def test_hom861_a2_status_not_written_merge_waits_for_the_next_tick(self):
+        self.writer = FailingStatusWriter(fail=1)
+        self.restart()
+        pr = self.ready(62, "A")
+        src = base.FakeSource([pr])
+        self.github.files[62] = ["docs/a.md"]
+        rows = self.tick(src)
+        self.assertEqual(rows[62]["action"], "MERGE")
+        self.assertEqual(self.calls.merges, [])  # no `success` on GitHub: nothing merges
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+        self.assertEqual(self.statuses()[-1]["state"], "success")
+
+    def test_hom861_a2_no_same_tick_merge_without_merging_classes(self):
+        pr = self.ready(63, "A")
+        src = base.FakeSource([pr])
+        self.github.files[63] = ["docs/a.md"]
+        self.tick(src, merging=frozenset())
+        self.assertEqual(self.calls.merges, [])
+        c = base.PR(64, "C")
+        self.tick(base.FakeSource([c]), merging=frozenset({"A", "B", "C"}))
+        self.assertEqual(self.calls.merges, [])
+
+    def test_hom861_a2_status_lag_of_the_merge_is_passing(self):
+        """The `merge-guard` status was written milliseconds before the merge: a refusal that the
+        required status is still expected is a passing error (key released, nothing stored)."""
+        self.calls.merge_rc = [(5, 'automerge: gh pr merge failed: GraphQL: Required status check '
+                                   '"merge-guard" is expected. (mergePullRequest)'), 0]
+        pr = self.ready(65, "A")
+        src = base.FakeSource([pr])
+        self.github.files[65] = ["docs/a.md"]
+        self.tick(src)
+        self.assertEqual(self.executor.stored(65), ())
+        self.assertEqual([x["outcome"] for x in self.done("AUTOMERGE")], ["api_transient"])
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 2)
+        self.assertEqual(self.done("AUTOMERGE")[-1]["outcome"], "merged")
+
+
+class FakeGit:
+    """HOM-861 A3: the git calls of advance_checkout; `ancestor` answers merge-base."""
+
+    def __init__(self, ancestor=True, fail=None):
+        self.calls, self.ancestor, self.fail = [], ancestor, fail
+
+    def run(self, argv, **kw):
+        ex.check_exec(argv)
+        self.calls.append(argv[3])
+        if argv[3] == self.fail:
+            return subprocess.CompletedProcess(argv, 128, "", "fatal: unable to access")
+        if argv[3] == "merge-base":
+            return subprocess.CompletedProcess(argv, 0 if self.ancestor else 1, "", "")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+
+class MainRo(unittest.TestCase):
+    """HOM-861 A3 (owner D4): after its own merge merge-guard fast-forwards main-ro to origin/main
+    under the lock of ct103-zadanie, never on a failed merge, never outside main-ro."""
+    WT = "/home/claude/homelab/.claude/worktrees/main-ro"
+
+    def setUp(self):
+        self.out, self.locks = [], []
+
+    def lock(self, path):
+        held = self.held
+
+        @contextlib.contextmanager
+        def ctx():
+            self.locks.append(path)
+            yield not held
+        return ctx()
+
+    held = False
+
+    def advance(self, git):
+        return ex.advance_checkout(self.WT, "/home/claude/.cache/ct103-zadanie.lock", run=git.run,
+                                   out=self.out.append, lock=self.lock)
+
+    def test_hom861_a3_fast_forward(self):
+        git = FakeGit()
+        self.assertEqual(self.advance(git), "moved")
+        self.assertEqual(git.calls, ["fetch", "merge-base", "checkout"])
+        self.assertEqual(self.locks, ["/home/claude/.cache/ct103-zadanie.lock"])
+
+    def test_hom861_a3_never_anything_but_a_fast_forward(self):
+        git = FakeGit(ancestor=False)
+        self.assertEqual(self.advance(git), "not_ff")
+        self.assertNotIn("checkout", git.calls)
+
+    def test_hom861_a3_busy_lock_runs_nothing(self):
+        self.held = True
+        git = FakeGit()
+        self.assertEqual(self.advance(git), "busy")
+        self.assertEqual(git.calls, [])
+
+    def test_hom861_a3_failed_fetch_keeps_the_checkout(self):
+        git = FakeGit(fail="fetch")
+        self.assertEqual(self.advance(git), "failed")
+        self.assertEqual(git.calls, ["fetch"])
+
+    def test_hom861_a3_only_main_ro(self):
+        self.assertEqual(ex.main_ro(self.WT), self.WT)
+        self.assertIsNone(ex.main_ro("/home/dev/orca-dev-hom-861/homelab"))
+        self.assertIsNone(ex.main_ro(sources.ROOT))  # a test or dev checkout never moves
+        for bad in (["git", "-C", "/home/dev/homelab", "fetch", "-q", "origin", "main"],
+                    ["git", "-C", self.WT, "reset", "--hard", "origin/main"],
+                    ["git", "-C", self.WT, "checkout", "-q", "--detach", "origin/x"]):
+            with self.assertRaises(ex.ExecViolation):
+                ex.check_exec(bad)
+
+    @unittest.skipUnless(sys.platform != "win32", "flock(2) is Linux-only")
+    def test_hom861_a3_real_flock_excludes_flock1(self):
+        """The lock is flock(2), like `flock -w 120 9` in ct103-zadanie (not a POSIX record lock)."""
+        import fcntl
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "ct103-zadanie.lock")
+            with open(path, "w") as f:
+                fcntl.flock(f, fcntl.LOCK_EX)
+                with ex.flock_nb(path) as got:
+                    self.assertFalse(got)
+            with ex.flock_nb(path) as got:
+                self.assertTrue(got)
+
+
+class MainRoAfterMerge(K5Harness):
+    """A3 wiring: the executor moves main-ro only on `merged`, also when `follow` settles a merge."""
+
+    def restart(self):
+        super().restart()
+        self.git = getattr(self, "git", None) or []
+        self.executor.advance = lambda: self.git.append("advance") or "moved"
+
+    def test_hom861_a3_moved_after_merge_only(self):
+        pr = self.ready(70, "A")
+        src = base.FakeSource([pr])
+        self.github.files[70] = ["docs/a.md"]
+        self.tick(src)
+        self.assertEqual(self.git, ["advance"])
+
+    def test_hom861_a3_not_moved_on_failed_merge(self):
+        self.calls.merge_rc = [5]
+        pr = self.ready(71, "A")
+        src = base.FakeSource([pr])
+        self.github.files[71] = ["docs/a.md"]
+        self.tick(src)
+        self.tick(src)
+        self.assertEqual(self.git, [])
+
+    def test_hom861_a3_moved_after_a_crash_settled_by_follow(self):
+        pr = self.ready(72, "A")
+        src = base.FakeSource([pr])
+        self.github.files[72] = ["docs/a.md"]
+
+        def crash(*a, **k):
+            raise KeyboardInterrupt
+        self.executor._settle = crash
+        with self.assertRaises(KeyboardInterrupt):
+            self.tick(src)
+        self.merged_out(src, 72)
+        self.restart()
+        self.tick(src)
+        self.assertEqual(self.git, ["advance"])
+
+
+class ApiWindow(base.Sandbox):
+    """HOM-861: with a 60 s tick the passing API errors still have about an hour, not 12 ticks."""
+
+    def test_hom861_api_errors_bounded_by_time_not_ticks(self):
+        pr = base.PR(80, "C")
+        pr.add(Stage.CI, State.PASS, base.T0)
+        pr.add(Stage.CHECKS, State.PASS, base.T0)
+        src = base.FakeSource([pr])
+        self.calls.review = (2, "", "pr-review: gh pr view 80: HTTP 502: Bad Gateway")
+        for _ in range(ex.MAX_API_RETRIES + 5):
+            self.tick(src, advance=60)
+        self.assertEqual(self.executor.stored(80), ())  # 17 min: still passing
+        self.tick(src, advance=ex.API_RETRY_WINDOW)
+        self.assertEqual([r.state for r in self.executor.stored(80)], [State.UNKNOWN])
+
+
+class ReadsPerTick(unittest.TestCase):
+    """HOM-861 A1: GitHub reads of one tick, for the rate limit at a 60 s interval."""
+
+    def test_hom861_a1_reads_per_tick(self):
+        calls = []
+
+        def run(argv, **kw):
+            sources.check_read_only(argv)
+            calls.append(argv[5])
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        src = sources.Source(sources.GitHub("gh", run=run), tmp.name, os.path.join(tmp.name, "u"))
+        prs = [{"number": n, "sha": chr(97 + n) * 40, "title": "t", "user": "PawelLinkshell",
+                "body": "Depends-On: #1" if n == 5 else ""} for n in range(1, 6)]
+        prs.append({"number": 9, "sha": "f" * 40, "user": "renovate[bot]"})
+        for pr in prs:
+            src.facts(pr, base.T0)
+        # 4 reads per PR (files, CI runs, statuses, comments), +1 per Depends-On, none for Renovate
+        self.assertEqual(len(calls), 4 * 5 + 1)
+        self.assertEqual(__import__("merge_guard.__main__", fromlist=["x"]).DEFAULT_INTERVAL, 60)
 
 
 if __name__ == "__main__":
