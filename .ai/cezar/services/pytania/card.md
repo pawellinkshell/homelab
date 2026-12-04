@@ -5,10 +5,12 @@ service: pytania
 domain: home
 code_refs: [deploy/pytania/**, .ai/cezar/services/pytania/events.yaml, .ai/cezar/services/pytania/invariants.yaml, .ai/cezar/services/pytania/agent.yaml]
 docs: [deploy/pytania/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-11-26T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:09:04Z}
 stale_after: "2027-02-18"
 ---
 # Pytania (service card)
+
+Moved: module [pytania](okf:modules/pytania) (HOM-867 T6.8) now holds the contract, events, agent, deploy and procedures; this folder stays until T7.
 
 Context „Asystent głosowy” (`voice`) of domain home (HOM-315). Smart-home facts (HA side, hubs, pipelines) stay in cards [smart-home](../../../okf/smart-home.md) and [smart-home-questions](../../../okf/smart-home-questions.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 

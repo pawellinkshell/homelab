@@ -1,0 +1,12 @@
+# Deploy of module `pytania`
+
+Deploy knowledge for the voice questions stack. Code stays in `deploy/pytania/` until T8 (HOM-867, D1); this file only routes. Card: [pytania](@/card.md); host: [CT 101](okf:infra/compute/docker).
+
+- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`): `docker-compose.yml`, `Dockerfile`, `serwer.py` and `claude_koszty.py` (the last two restart `claude`). Preview `ssh pve-op app-diff pytania`; install with smoke and rollback: `python3 scripts/smoke/wdroz.py pytania`. [`deploy/pytania/manifest.json`; `deploy/pve-op/policy.toml:31`; `.ai/okf/updates-deploy.md`]
+- A `deploy/pytania/` change is class B (stack in `scripts/agent/klasy.json` `stosy`): merge, then deploy and verify. [`scripts/agent/klasy.json`]
+- The local image `homelab/pytania:local` is NOT rebuilt by a deploy (no `build` key in the manifest). After a `Dockerfile` change (Python base or `CLAUDE_CODE_VERSION`): deploy, then in CT 101 `cd /opt/pytania && docker compose build --pull claude && docker compose up -d`. [`deploy/pytania/manifest.json`; `Dockerfile`; README „Kopia i aktualizacje”]
+- Updates: Renovate watches the compose image of `whisper` (automerge of non-major updates, renowacja deploys the stack, `AUTO`) and the `Dockerfile` (Python 3.13.x only, Claude Code through the `ARG` regex; owner merges). WUD skips the local image. Claude Code never updates itself (`DISABLE_AUTOUPDATER`). [`renovate.json`; `deploy/smoke/renowacja.py:72`; `.ai/okf/updates.md`; compose labels; `serwer.py:151`]
+- Not in the manifest, never touched by a deploy: `.env` (optional: `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL`, `WHISPER_WATKI`), `sekrety/`, `stan/`, `whisper-data/`. [`deploy/pytania/manifest.json` description; README „Pliki w CT 101”]
+- First install (over `ssh docker`): create `sekrety/` (700), `stan/`, `whisper-data/` in `/opt/pytania`, then deploy and build the image; the speech model downloads on first start. [README „Pliki w CT 101”]
+- Home Assistant side (UI in VM 100, set by hand): Wyoming Protocol integration `192.168.51.12:10301`; Ollama integration `http://192.168.51.12:11434`, model `claude:latest`, „Kontroluj Home Assistant” = Assist; assistant „Polski (Claude)” with „Preferuj obsługę poleceń lokalnie”, speech to text faster-whisper, text to speech Piper. [README „Ustawienia w Home Assistancie”]
+- Check after deploy: `python3 scripts/smoke/smoke.py pytania`; `ssh pve-op diag 101 docker`. Never test with a real question unless the owner asks (it spends the quota). [`deploy/smoke/smoke.py:658-661`]
