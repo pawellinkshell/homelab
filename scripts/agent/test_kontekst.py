@@ -44,11 +44,11 @@ class KontekstTest(unittest.TestCase):
                 self.assertTrue((K.REPO / f".ai/cezar/domains/{entry['domain']}.yaml").is_file(), label)
 
     def test_every_agent_lists_mcp_and_existing_context(self):
-        for d in sorted((K.REPO / ".ai/cezar/services").iterdir()):
-            a = K.agent(d.name)
-            self.assertIsInstance(a.get("mcp"), list, d.name)
+        for name in K.agent_names():
+            a = K.agent(name)
+            self.assertIsInstance(a.get("mcp"), list, name)
             for f in a.get("context") or []:
-                self.assertTrue((K.REPO / f).is_file(), f"{d.name}: {f}")
+                self.assertTrue((K.REPO / f).is_file(), f"{name}: {f}")
 
     def test_targets_from_labels_and_field(self):
         self.assertEqual(K.targets(["Obszar/paperless"]), [("paperless", "service", "paperless")])
@@ -83,6 +83,34 @@ class KontekstTest(unittest.TestCase):
         self.assertEqual(K.task_text({"title": "T", "description": None}), "T\n")
         self.assertIn("paths or names in the task → service `paperless`", K.build(K.targets([], "deploy/paperless/a")))
 
+    def test_module_agent_without_old_folder(self):  # HOM-928 A1, live data: spliit is a module only
+        self.assertFalse((K.REPO / ".ai/cezar/services/spliit").exists())
+        self.assertTrue((K.REPO / ".ai/modules/spliit/agent/agent.yaml").is_file())
+        self.assertIn("spliit", K.agent_names())
+        self.assertEqual(K.targets([], "Spliit: rozliczenie z partnerem"), [("paths", "service", "spliit")])
+        # module wins: firefly's old folder listed deploy/spliit/**, its module file does not
+        self.assertEqual(K.path_agents("fix deploy/spliit/nginx.conf"), ["spliit"])
+        b = K.build(K.targets([], "fix deploy/spliit/nginx.conf"))
+        self.assertIn("--- .ai/modules/spliit/card.md ---", b)
+        self.assertIn("--- .ai/domains/papers-and-money/wiring.yaml ---", b)
+        self.assertIn("- Write only: deploy/spliit/**, .ai/modules/spliit/**.", b)
+        self.assertIn("Service `spliit` (domain `papers-and-money`).", b)
+
+    def test_module_wins_over_old_folder(self):  # HOM-928 A2: one source, the module file
+        for m in ("firefly", "paperless"):
+            self.assertTrue((K.REPO / f".ai/cezar/services/{m}/agent.yaml").is_file(), m)
+            self.assertEqual(K.agent_file(m), f".ai/modules/{m}/agent/agent.yaml")
+            self.assertIn(f".ai/modules/{m}/**", K.agent(m)["write_paths"])
+        # an agent without a module (picked live: T6 keeps adding modules) reads its old folder
+        old = next(n for n in K.agent_names() if not (K.REPO / f".ai/modules/{n}/agent/agent.yaml").is_file())
+        self.assertEqual(K.agent_file(old), f".ai/cezar/services/{old}/agent.yaml")
+        self.assertIsNone(K.agent_file("nie-ma-takiego"))
+        self.assertEqual(K.agent_names().count("paperless"), 1)
+        b = K.build(K.targets(["paperless"]))
+        self.assertIn("--- .ai/modules/paperless/card.md ---", b)
+        self.assertNotIn("--- .ai/cezar/services/paperless/card.md ---", b)
+        self.assertIn("  - barcode-dpi: ", b)  # invariants from the module folder
+
     def test_covers(self):
         self.assertTrue(K._covers("deploy/x/**", "deploy/x"))
         self.assertTrue(K._covers("deploy/x/**", "deploy/x/a/b.py"))
@@ -103,8 +131,9 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("- Write only: deploy/paperless/**", b)
         self.assertIn("- MCP servers: claude_ai_Linear, okf, paperless.", b)
         self.assertIn("  - barcode-dpi: ", b)
-        for f in ("services/paperless/card.md", "services/paperless/generated.md", "domains/documents.yaml"):
-            self.assertIn(f"--- .ai/cezar/{f} ---", b)
+        for f in ("modules/paperless/card.md", "modules/paperless/generated.md",
+                  "domains/papers-and-money/wiring.yaml"):  # HOM-928: the module agent.yaml wins
+            self.assertIn(f"--- .ai/{f} ---", b)
         self.assertTrue(b.endswith("--- end of Bounded Context (HOM-381) ---\n"))
         self.assertLess(len(b), K.MAX_CHARS)
         self.assertEqual(K.build([]), "")
@@ -132,8 +161,8 @@ class KontekstTest(unittest.TestCase):
 
     def test_size_limit_lists_the_rest(self):
         b = K.build(K.targets(["paperless"]), max_chars=4000)
-        self.assertNotIn("--- .ai/cezar/services/paperless/card.md ---", b)
-        self.assertIn("Not included (size limit): .ai/cezar/services/paperless/card.md", b)
+        self.assertNotIn("--- .ai/modules/paperless/card.md ---", b)
+        self.assertIn("Not included (size limit): .ai/modules/paperless/card.md", b)
 
     def test_domain_block(self):
         b = K.build(K.targets(["smart-home"]))

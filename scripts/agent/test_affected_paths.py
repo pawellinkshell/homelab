@@ -132,6 +132,25 @@ class ServiceMap(Base):
         paths, _ = self.run_("Popraw docs/dokumenty.md")
         self.assertEqual(paths[".ai/cezar/services/paperless/card.md"]["source"], ["okf:docs/dokumenty.md"])
 
+    def test_module_folder_maps_to_module(self):  # HOM-928 A4
+        for rel, body in {".ai/modules/spliit/card.md": "---\ntype: Module\ncode_refs: [deploy/spliit/**, docs/rozliczenia.md]\n---\n",
+                          ".ai/modules/spliit/agent/agent.yaml": "service: spliit\n", "docs/rozliczenia.md": "",
+                          "deploy/spliit/docker-compose.yml": ""}.items():
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / rel).write_text(body, encoding="utf-8")
+        paths, _ = self.run_("Popraw .ai/modules/spliit/agent/agent.yaml")
+        self.assertIn("module:spliit", paths[".ai/modules/spliit/agent/agent.yaml"]["source"])
+        self.assertIn("module:spliit", paths[".ai/modules/spliit/card.md"]["source"])
+        paths, _ = self.run_("Moduł `spliit`: nowy krok")
+        self.assertIn("module:spliit", paths[".ai/modules/spliit/card.md"]["source"])
+        self.assertIn("module:spliit", paths["deploy/spliit/**"]["source"])
+        (self.repo / ".claude/hooks").mkdir(parents=True)
+        (self.repo / ".claude/hooks/x.py").write_text("", encoding="utf-8")
+        paths, _ = self.run_("Popraw .claude/hooks/x.py.")  # a leading dot stays, a trailing one goes
+        self.assertEqual(paths[".claude/hooks/x.py"]["class"], "C")
+        paths, _ = self.run_("Popraw docs/rozliczenia.md")  # the card covers a named path
+        self.assertEqual(paths[".ai/modules/spliit/card.md"]["source"], ["okf:docs/rozliczenia.md"])
+
     def test_card_only_when_path_inside_refs(self):
         paths, _ = self.run_("Plik deploy/homepage/config/services.yaml")
         self.assertNotIn(".ai/okf/agent-workflow.md", paths)

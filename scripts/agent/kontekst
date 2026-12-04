@@ -7,7 +7,9 @@ label → folder lives only in .ai/cezar/obszary.yaml. Without either (HOM-513),
 paths named in the title or description (deploy/…, scripts/…, docs/…, .ai/…) pick the
 agent whose agent.yaml `write_paths` cover them; with no path, an agent folder name of
 4+ characters as a whole word (e.g. „Paperless”; COMMON_WORDS such as „krytyczne”
-never). A label outside the mapping does not stop this fallback. Only when exactly one agent matches;
+never). An agent is a module .ai/modules/<m>/agent/agent.yaml or an old folder
+.ai/cezar/services/<s>/agent.yaml; the module file (and its invariants.yaml) wins when both
+exist (HOM-928). A label outside the mapping does not stop this fallback. Only when exactly one agent matches;
 several give no block and `path_agents()` lists them (never guessed). For a service the block holds
 the files from `context` in its agent.yaml (card.md, generated.md, domain glossary,
 ...), the invariant ids with their reasons, `write_paths`, `never` and the tools;
@@ -115,15 +117,15 @@ def _covers(pattern, path):
 
 
 def path_agents(text=""):
-    """Sorted agent folders whose write_paths cover a repo path named in the text."""
+    """Sorted agents whose write_paths cover a repo path named in the text."""
     paths = PATH_RE.findall(text or "")
     out = set()
     if not paths:
         return name_agents(text)
-    for d in sorted((REPO / ".ai/cezar/services").iterdir()):
-        wp = agent(d.name).get("write_paths") or []
+    for name in agent_names():
+        wp = agent(name).get("write_paths") or []
         if any(_covers(str(w), p) for w in wp for p in paths):
-            out.add(d.name)
+            out.add(name)
     return sorted(out)
 
 
@@ -134,12 +136,38 @@ COMMON_WORDS = {"bramka", "krytyczne", "metryki", "poczta", "pytania", "smoke", 
 def name_agents(text=""):
     """Sorted agent folders (name of 4+ chars, not a common word) named as a whole word."""
     low = (text or "").lower()
-    return sorted(d.name for d in (REPO / ".ai/cezar/services").iterdir()
-                  if len(d.name) >= 4 and d.name not in COMMON_WORDS and re.search(rf"(?<![\w/-]){re.escape(d.name)}(?![\w/-])", low))
+    return sorted(n for n in agent_names()
+                  if len(n) >= 4 and n not in COMMON_WORDS and re.search(rf"(?<![\w/-]){re.escape(n)}(?![\w/-])", low))
+
+
+# HOM-928: an agent is a module (.ai/modules/<m>/agent/) or an old service folder
+# (.ai/cezar/services/<s>/). The module file wins when both exist (.ai/okf-format.md).
+AGENT_DIRS = (".ai/modules/{}/agent", ".ai/cezar/services/{}")
+
+
+def agent_names():
+    """Sorted agent names of both roots, each once."""
+    out = {d.name for d in (REPO / ".ai/cezar/services").iterdir() if d.is_dir()}
+    out |= {p.parent.parent.name for p in (REPO / ".ai/modules").glob("*/agent/agent.yaml")}
+    return sorted(out)
+
+
+def agent_dir(name):
+    """Repo-relative folder holding the agent's agent.yaml (module first), or None."""
+    for d in AGENT_DIRS:
+        if (REPO / d.format(name) / "agent.yaml").is_file():
+            return d.format(name)
+    return None
+
+
+def agent_file(name):
+    d = agent_dir(name)
+    return f"{d}/agent.yaml" if d else None
 
 
 def agent(service):
-    return load_yaml(f".ai/cezar/services/{service}/agent.yaml") or {}
+    f = agent_file(service)
+    return (load_yaml(f) or {}) if f else {}
 
 
 def domain_services(domain):
@@ -202,7 +230,7 @@ def deny_mcp(tgts, home=None):
 
 def _invariants(service):
     try:
-        inv = load_yaml(f".ai/cezar/services/{service}/invariants.yaml") or {}
+        inv = load_yaml(f"{agent_dir(service) or '.ai/cezar/services/' + service}/invariants.yaml") or {}
     except (OSError, ValueError):
         return []
     rows = [f"- {i.get('id')}: {i.get('why')} (checked by run_checks.py)"

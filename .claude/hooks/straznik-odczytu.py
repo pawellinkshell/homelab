@@ -6,8 +6,9 @@ $CLAUDE_JOB_DIR/rola written by `handoff --rola`, or <repo>/.claude/rola). Sessi
 role are left alone.
 
 Read scope of a role = its write paths (macierz-akcji `role_paths`: write_paths, card code_refs,
-domain services) + the `context:` list of its agent.yaml + its own folder
-.ai/cezar/services/<role>/ + the always-allowed files: CLAUDE.md, the factory OKF cards
+domain services) + the `context:` list of its agent.yaml (the module file
+.ai/modules/<role>/agent/agent.yaml wins over the old one, HOM-928) + its own folders
+.ai/cezar/services/<role>/ and .ai/modules/<role>/ + the always-allowed files: CLAUDE.md, the factory OKF cards
 .ai/okf/** and .ai/okf-format.md.
 
 Read, Grep and Glob of a repo path outside that scope get a warning in the model context naming
@@ -51,19 +52,15 @@ def read_scope(root, role):
     paths = ma.role_paths(root, role)
     if paths is None:
         return None
-    paths = list(paths) + ALWAYS + [f".ai/cezar/services/{role}/**"]
-    try:
-        text = (Path(root) / ".ai/cezar/services" / role / "agent.yaml").read_text(encoding="utf-8")
-    except OSError:
-        text = ""
-    return paths + block_list(text, "context")
+    paths = list(paths) + ALWAYS + [f".ai/cezar/services/{role}/**", f".ai/modules/{role}/**"]
+    got = ma.agent_yaml(root, role)  # HOM-928: the module agent.yaml wins
+    return paths + block_list(got[0] if got else "", "context")
 
 
 def owners(root, rel):
-    """Service agents whose write_paths cover `rel`."""
+    """Module and service agents whose write_paths cover `rel`."""
     out = []
-    for f in sorted((Path(root) / ".ai/cezar/services").glob("*/agent.yaml")):
-        svc = f.parent.name
+    for svc in ma.agent_names(root):
         got = ma.service_paths(root, svc) or []
         if ma.allowed(rel, got):
             out.append(svc)

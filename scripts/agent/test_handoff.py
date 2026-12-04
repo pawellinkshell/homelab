@@ -349,7 +349,7 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(self.run_h("--issue", "HOM-82", "Implement HOM-82 now").returncode, 0)
         p = self.prompt_of()
         self.assertIn("Bounded Context (HOM-381): Obszar/paperless → service `paperless`", p)
-        self.assertIn("--- .ai/cezar/services/paperless/card.md ---", p)
+        self.assertIn("--- .ai/modules/paperless/card.md ---", p)  # HOM-928: module agent.yaml wins
         self.assertIn("- Never: read or print .env", p)
         self.assertTrue(p.endswith("--- end of Bounded Context (HOM-381) ---\n\nImplement HOM-82 now"))
         args = (self.tmp / "args").read_text()
