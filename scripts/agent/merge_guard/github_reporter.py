@@ -61,7 +61,8 @@ WRITE_PATHS = (
 JQ = "{id: .id, html_url: .html_url} | tojson"
 GLYPH = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "w_toku": "⏳ w toku", "brak": "· jeszcze nie",
          "nieznane_1": "⚠️ nieznane (1)", "nieznane_2": "⚠️ nieznane (2)", "LIMIT": "⏸ limit",
-         "nie_dotyczy": "— nie dotyczy", "doradczo": "💬 FAIL doradczo (nie blokuje)"}
+         "nie_dotyczy": "— nie dotyczy", "doradczo": "💬 FAIL doradczo (nie blokuje)",
+         "za_main": "↻ w tyle za main (bez rundy)"}
 STAGE_NAMES = (("wejscie", "Wejście"), ("ci", "CI"), ("run_checks", "run_checks"),
                ("recenzja_claude", "Recenzja Claude"), ("recenzja_codex", "Recenzja Codex"),
                ("ewaluacja", "Ewaluacja"))
@@ -70,7 +71,7 @@ ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FO
              "ASK_OWNER_MERGE": "scalenie przez właściciela", "WAIT_OWNER": "czeka na właściciela",
              "MERGE": "scalenie (automerge)", "DEPLOY": "wdrożenie", "HOLD_LIMIT": "pauza limitu",
              "HOLD_GATE": "wstrzymany na wejściu", "DONE": "koniec", "SKIP": "pominięty",
-             "NO_DECISION": "brak decyzji"}
+             "SYNC": "aktualizacja gałęzi z main", "NO_DECISION": "brak decyzji"}
 STATUS_STATE = {"in_progress": "pending", "success": "success", "failure": "failure",
                 "action_required": "pending"}
 

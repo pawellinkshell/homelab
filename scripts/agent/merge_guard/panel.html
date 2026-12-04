@@ -261,7 +261,8 @@ const STATUS = {
   "OK": ["OK", "pass"], "w_toku": ["W TOKU", "run"], "nieznane": ["nieznane", "unknown"],
   "nieznane_1": ["nieznane", "unknown"], "nieznane_2": ["nieznane ×2", "unknown"],
   "brak": ["czeka", ""], "nie_dotyczy": ["niepotrzebna", ""],
-  "doradczo": ["FAIL doradczo", "pass"]  // HOM-883: a Codex FAIL that does not block
+  "doradczo": ["FAIL doradczo", "pass"],  // HOM-883: a Codex FAIL that does not block
+  "za_main": ["w tyle za main", "run"]  // HOM-864: the branch is updated, no round
 };
 // what the engine's action means for the reader, and how urgent its row is (lower: higher up)
 const ACTIONS = {
@@ -273,6 +274,7 @@ const ACTIONS = {
   WAIT_PUSH: ["Czeka na nowy commit", "fix", 2],
   HOLD_LIMIT: ["Stoi na limicie", "held", 3],
   HOLD_GATE: ["Wstrzymany na wejściu", "held", 3],
+  SYNC: ["Aktualizacja gałęzi z main", "", 4],  // HOM-864
   RETRY: ["Jedna powtórka", "", 4], MERGE: ["Do scalenia", "", 4], DEPLOY: ["Do wdrożenia", "", 4],
   START: ["Gotowy do startu", "", 5], WAIT: ["Etap w toku", "", 5],
   DONE: ["Zakończony", "", 6], SKIP: ["Pomijany", "", 6]

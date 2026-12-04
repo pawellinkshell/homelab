@@ -761,7 +761,8 @@ class FailAndUnknown(unittest.TestCase):
                          [State.PASS, State.FAIL, State.LIMIT])
         for code in (None, 2, 3, 4, 5, 6, 8, 10, 11, 12, 69, 75, 124, 137, -9):
             self.assertEqual(engine.state_from_exit(code), State.UNKNOWN, code)
-        self.assertEqual([s.value for s in State], ["PASS", "FAIL", "nieznane", "LIMIT"])
+        # HOM-864: `za_main` comes only from the readers of stage 2 and the eval, never an exit
+        self.assertEqual([s.value for s in State], ["PASS", "FAIL", "nieznane", "LIMIT", "za_main"])
 
 
 class Limit(unittest.TestCase):

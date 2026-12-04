@@ -408,6 +408,8 @@ def checks_facts(directory, sha, alive=pid_alive):
                     raise ValueError("not a result of this head")
                 if res["ok"]:
                     state = State.PASS
+                elif behind_only(res):  # HOM-864: main moved on, nothing of the head failed
+                    state = State.BEHIND
                 elif (res.get("run_checks") or {}).get("exit") != "timeout":
                     state = State.FAIL
                 detail = "; ".join(map(str, res.get("findings") or []))[:200]
@@ -423,8 +425,25 @@ EVAL_STATES = {"przeszla": (State.PASS, False), "niepotrzebna": (State.PASS, Fal
                "nieczytelne": (None, False)}
 
 
-def eval_fact(stan):
-    """(state or None, running) of an ewaluacja_pr state; anything unknown is no fact."""
+# automerge.eval_gate's refusal of a model-prompt head that lacks origin/main (HOM-864; the test
+# reads the real text from automerge): the only reason of that refusal
+EVAL_BEHIND = re.compile(r"head [0-9a-f]{7,40} does not contain origin/main \(\d+ commit\(s\) behind\)"
+                         r"[^;]*$")
+STAGE2_BEHIND = "model-prompt: "  # etap2.podsumuj's finding for the same case
+
+
+def behind_only(res):
+    """HOM-864: a stage 2 result whose one finding is the model-prompt head without origin/main."""
+    found = res.get("findings") or []
+    return (len(found) == 1 and str(found[0]).startswith(STAGE2_BEHIND)
+            and (res.get("model_prompt") or {}).get("zawiera_main") is False)
+
+
+def eval_fact(stan, opis=""):
+    """(state or None, running) of an ewaluacja_pr state; anything unknown is no fact. A refusal
+    only for a head behind origin/main is `za_main`, never a FAIL (HOM-864)."""
+    if stan == "odmowa" and EVAL_BEHIND.match(opis or ""):
+        return State.BEHIND, False
     return EVAL_STATES.get(stan, (None, False))
 
 
@@ -450,7 +469,7 @@ def with_eval(facts, read, now, out=None):
         if out:
             out("merge-guard: eval of PR #%d not read: %s" % (facts.pr, str(e)[:200]))
         return facts
-    state, busy = eval_fact(stan)
+    state, busy = eval_fact(stan, opis)
     if busy:
         return replace(facts, running=facts.running | {(facts.sha, Stage.EVAL)})
     if state is None:

@@ -1097,10 +1097,10 @@ class BehindMainSync(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.now, self.runs, self.answer = T0, [], (0, "{}", "")
         self.executor = ex.Executor(ex.state_path(os.path.join(tmp.name, "decisions.jsonl")),
-                                    gh="/usr/bin/gh", run=self.run, clock=lambda: self.now,
+                                    gh="/usr/bin/gh", run=self.gh_run, clock=lambda: self.now,
                                     out=lambda *_: None)
 
-    def run(self, argv, **kw):
+    def gh_run(self, argv, **kw):
         ex.check_exec(argv)
         self.runs.append(list(argv))
         if isinstance(self.answer, Exception):

@@ -9,7 +9,10 @@ Flow (a step starts only when every stage of the step before it passed):
     wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacja*
             -> scalenie -> wdrozenie**          * model-prompt paths only   ** class B only
 
-Results are PASS, FAIL, `nieznane` or LIMIT (`state_from_exit` for a worker's exit code).
+Results are PASS, FAIL, `nieznane` or LIMIT (`state_from_exit` for a worker's exit code), and
+`za_main` (HOM-864): stage 2 or the eval refused a model-prompt head only because it lacks
+origin/main. That burns no round: SYNC updates the branch once (GitHub update-branch); a failed
+or unanswered update asks the owner.
 
 A usage limit pauses only what spends it (HOM-816): the Claude subscription pauses the new attempts
 of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
@@ -23,6 +26,8 @@ BURNED = ":burned"          # HOM-865: the round key of an escalated failing hea
 GRANTED_RETURN = ":return-extra"  # HOM-865: a return past MAX_ROUNDS, under an owner grant
 ROUND_SUFFIXES = (":return", GRANTED_RETURN, BURNED)  # the keys that burned a round of a head
 FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage reading ends at once
+SYNC = ":sync"                # HOM-864: the one update-branch of a head behind origin/main
+SYNC_FAILED = ":failed"       # HOM-864: the executor's mark of a failed or unanswered update
 
 # The stages that spend the tokens of the active Claude subscription: they share one pause.
 CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
@@ -44,6 +49,7 @@ TRANSITIONS = {
     Status.UNKNOWN_ONCE: Action.RETRY,
     Status.UNKNOWN_AGAIN: Action.ESCALATE,
     Status.LIMITED: Action.START,  # only reached when the hold is over: resume, not a retry
+    Status.BEHIND: Action.SYNC,  # HOM-864: never a FAIL, no round
 }
 # Stage-specific forms of a table action.
 OVERRIDES = {
@@ -61,10 +67,11 @@ AFTER_DONE = {
     Action.RETURN_FOR_FIX: Action.WAIT_PUSH,
     Action.ESCALATE: Action.WAIT_OWNER,
     Action.ASK_OWNER_MERGE: Action.WAIT_OWNER,
+    Action.SYNC: Action.WAIT,  # the new head is on its way
 }
 # Two stages in one step: the first action in this list that any of them asks for wins.
 PRIORITY = (Action.RETURN_FOR_FIX, Action.WAIT_PUSH, Action.ESCALATE, Action.ASK_OWNER_MERGE,
-            Action.RETRY, Action.MERGE, Action.DEPLOY, Action.START, Action.WAIT, Action.WAIT_OWNER)
+            Action.SYNC, Action.RETRY, Action.MERGE, Action.DEPLOY, Action.START, Action.WAIT, Action.WAIT_OWNER)
 STARTS = (Action.START, Action.RETRY)
 ATTEMPTS = STARTS + (Action.MERGE, Action.DEPLOY)  # what the pause of a stage holds back
 
@@ -109,6 +116,8 @@ def stage_status(facts, stage):
         return Status.FAILED
     if last == State.LIMIT:
         return Status.LIMITED
+    if last == State.BEHIND:
+        return Status.BEHIND
     return Status.UNKNOWN_ONCE if unknown_streak(facts, stage) == 1 else Status.UNKNOWN_AGAIN
 
 
@@ -342,6 +351,14 @@ def _ask(facts, stage):
     action = OVERRIDES.get((stage, action), action)
     if action == Action.WAIT:
         return action, None
+    if action == Action.SYNC:  # HOM-864: one update per head, whichever stage read it
+        key = "mg:%d:%s%s" % (facts.pr, facts.sha, SYNC)
+        if key not in facts.done:
+            return action, key
+        if key + SYNC_FAILED not in facts.done:
+            return Action.WAIT, None
+        ask = key + ":escalate"  # never a round key (ROUND_SUFFIXES)
+        return (Action.WAIT_OWNER if ask in facts.done else Action.ESCALATE), ask
     key = _key(facts, stage, action)
     if action == Action.RETURN_FOR_FIX:  # HOM-865: any round key of the head counts as done: a
         for suffix in ROUND_SUFFIXES:  # change of the rounds, or a reopen (`:burned`), never returns twice
@@ -414,6 +431,10 @@ def _flow(facts, holds):
         stages = [s for s, a, _ in asked if a == action]
         keys = tuple(dict.fromkeys(k for _, a, k in asked if a == action and k))
         why = ", ".join("%s=%s" % (s.value, stage_status(facts, s).value) for s in step)
+        if action in (Action.ESCALATE, Action.WAIT_OWNER) and any(
+                stage_status(facts, s) == Status.BEHIND for s in stages):
+            why = ("gałąź jest w tyle za main, a jej aktualizacja (update-branch) nie dała nowej "
+                   "głowy: kliknij „Update branch” w PR-ze albo wypchnij nową głowę")
         # WAIT_PUSH too: once escalated, the head's return key is done (HOM-865), and the same
         # failing head must stay an owner ask on the next tick
         if action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
