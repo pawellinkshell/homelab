@@ -6,6 +6,7 @@ python3 scripts/agent/test_merge_guard_github.py
 """
 import contextlib
 import io
+import itertools
 import json
 import os
 import subprocess
@@ -279,6 +280,46 @@ class StateMapping(unittest.TestCase):
         full = gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS + 9))
         self.assertNotIn("merge-guard-rundy", full)
         self.assertIn("zamknij PR", full)
+
+    def test_used_up_rounds_never_report_success_or_failure(self):
+        """HOM-865 (review B5 of 21f1e54): with the budget spent by older heads, no head of an open
+        PR reports `success` (a merge) or `failure`, whatever passed on it, also when its reviews
+        passed without merge-guard starting them (a session, a race with an older FAIL)."""
+        codex = Stage.REVIEW_CODEX
+        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
+        for klasa, head, extra, merge_key in itertools.product(
+                "ABC", ((), (CI, RC), (CI, RC, CLAUDE), (CI, RC, CLAUDE, codex)), (0, 1), (False, True)):
+            done = frozenset({"mg:1:%s:scalenie:merge:0" % HEAD}) if merge_key else frozenset()
+            f = facts(intake(klasa), *[result(s) for s in head], *spent, extra_rounds=extra,
+                      done=done)
+            d = go(f)
+            o = gr.outcome(f, d, row_of(f, d))
+            case = (klasa, head, extra, merge_key, d.action)
+            if extra:  # the owner's grant: the flow goes on, no owner ask for the rounds
+                self.assertFalse(d.exhausted, case)
+                continue
+            if d.action == Action.HOLD_GATE or o.conclusion is None:
+                self.assertNotEqual(d.action, Action.MERGE, case)
+                continue
+            self.assertTrue(d.exhausted, case)
+            self.assertEqual(o.conclusion, "action_required", case)
+
+    def test_passed_reviews_after_the_limit_do_not_merge(self):
+        """HOM-865 (review B5 of 21f1e54): every gate of the new head passed, but older heads spent
+        the budget: an owner ask on `scalenie`, not MERGE; class C is not „ready for the owner”;
+        the owner's grant gives the merge back."""
+        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
+        passed = [result(CI), result(RC), result(CLAUDE), result(Stage.REVIEW_CODEX)]
+        for klasa in "ABC":
+            f = facts(intake(klasa), *passed, *spent)
+            d = go(f)
+            self.assertEqual((d.action, d.stages, d.exhausted),
+                             (Action.ESCALATE, (Stage.MERGE,), True), klasa)
+            self.assertEqual(self.conclusion(f, d)[1], "action_required", klasa)
+            again = go(facts(intake(klasa), *passed, *spent, done=frozenset(d.keys)))
+            self.assertEqual((again.action, again.exhausted), (Action.WAIT_OWNER, True), klasa)
+        granted = go(facts(intake("B"), *passed, *spent, extra_rounds=1))
+        self.assertEqual(granted.action, Action.MERGE)
 
     def test_both_ways_to_used_up_rounds_report_pending(self):
         """HOM-860 A2: the second FAIL (at RETURN_FOR_FIX) and a new head after the budget is spent
