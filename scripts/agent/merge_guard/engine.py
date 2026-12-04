@@ -144,8 +144,9 @@ def review_step(intake, facts=None):
     Owner D2 (HOM-883): from round 2 (an older head burned a round) class B gets Claude only."""
     if intake.klasa == "A" and intake.docs_only is True:
         return ()
-    if facts is not None and intake.klasa == "B" and _rounds_before(facts):
-        return (Stage.REVIEW_CLAUDE,)
+    if facts is not None and intake.klasa == "B" and _rounds_before(facts) and not (
+            _held(facts) and _history(facts, facts.sha, Stage.REVIEW_CODEX)):
+        return (Stage.REVIEW_CLAUDE,)  # a held head keeps a Codex result it was returned with
     return reviews_of(intake.klasa)
 
 
@@ -161,10 +162,14 @@ def codex_blocks(facts):
     other Codex FAIL is advisory: its findings stay in the review comment. A head that already has
     a round key (returned, escalated) keeps it blocking: what decided that can change later (an
     older head's FAIL read late, the comment edited), and only a new head moves the PR on."""
+    return _held(facts) or (facts.sha in facts.repro_shas and not _rounds_before(facts))
+
+
+def _held(facts):
+    """The head already has a round key (returned or escalated): its stages stay as they were
+    (HOM-883), so a later change of the round or of the comment does not release it unpushed."""
     head = "mg:%d:%s" % (facts.pr, facts.sha)
-    if any(head + suffix in facts.done for suffix in ROUND_SUFFIXES):
-        return True
-    return facts.sha in facts.repro_shas and not _rounds_before(facts)
+    return any(head + suffix in facts.done for suffix in ROUND_SUFFIXES)
 
 
 def failed_shas(facts):
