@@ -29,6 +29,10 @@ Usage:
      update --unlink HOM-x removes every relation to that issue) --link URL or URL|title (repeatable))
     scripts/agent/linear comments HOM-174 [--last N]
     scripts/agent/linear label-create NAME [--parent GROUP] [--color #rrggbb]
+    scripts/agent/linear archiwizuj-zakonczone [--apply]
+                                # archive Done issues without the label czeka-na-właściciela, open
+                                # children or a newer "Dla właściciela" comment; dry run
+                                # without --apply (HOM-984)
     scripts/agent/linear gql 'query { viewer { name } }' [--vars JSON]
 
 --state takes a state name (Todo, In Progress, Done, ...) or, in `list`, a state type
@@ -508,9 +512,33 @@ def _keep_reasons(issue):
     return reasons
 
 
+def _archive(issues):
+    """issueArchive (reversible in Linear) one by one. A refusal goes on; an API error stops,
+    its result is unknown. The count is printed either way; a rerun takes only what is left."""
+    done, refused, error = 0, [], None
+    for issue in issues:
+        try:
+            res = gql("mutation($id: String!) { issueArchive(id: $id) { success } }", {"id": issue["id"]})
+        except Fail as e:
+            error = Fail(e.code, f'{issue["identifier"]}: {e}; result unknown, stopped; rerun')
+            break
+        if res["issueArchive"]["success"]:
+            done += 1
+        else:
+            refused.append(issue["identifier"])
+    print(f"archived {done} of {len(issues)}")
+    if refused:
+        print("linear: Linear refused to archive " + ", ".join(refused), file=sys.stderr)
+    if error:
+        raise error
+    if refused:
+        raise Fail(3, f"{len(refused)} not archived")
+
+
 def cmd_archive_done(a):
-    """Dry run: counts and the kept issues with their reasons. Done issues that still carry the
-    owner label are listed apart: the owner has to see them."""
+    """Counts and the kept issues with their reasons; --apply archives the rest, else nothing
+    is written. Done issues that still carry the owner label are listed apart: the owner has to
+    see them."""
     archive, labelled, other = [], [], []
     for issue in _done_issues():
         reasons = _keep_reasons(issue)
@@ -526,6 +554,8 @@ def cmd_archive_done(a):
         print(f"{head}: {len(group)}")
         for issue, reasons in group:
             print(f'KEEP {issue["identifier"]}: {"; ".join(reasons)} — {issue["title"][:70]}')
+    if a.apply:
+        return _archive(archive)
     print("dry run, nothing changed; to archive: " + (", ".join(i["identifier"] for i in archive) or "-"))
 
 
@@ -605,6 +635,7 @@ def parser():
     s.set_defaults(fn=cmd_label_create)
 
     s = sub.add_parser("archiwizuj-zakonczone", help="archive Done issues that expect nothing from the owner")
+    s.add_argument("--apply", action="store_true", help="archive; without it only the report")
     s.set_defaults(fn=cmd_archive_done)
 
     s = sub.add_parser("gql")
