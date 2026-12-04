@@ -748,6 +748,37 @@ class Loop(unittest.TestCase):
         code, again = self.once()  # the next tick of a new process: nothing changed
         self.assertEqual(again.calls, [])
 
+    def test_hom888_the_fuse_is_read_once_per_tick(self):
+        """HOM-888 A2: the owner sets the fuse while a tick starts. The mode, the live classes and
+        the merging classes of that tick all come from one read (main 2350483 read it three
+        times: `ACTIVE`/LIVE with „scala: nic”, or the reverse)."""
+        from merge_guard import tryb
+        reads = []
+
+        def flipping(env, path):  # off on the first read, on from the second
+            reads.append(path)
+            return len(reads) > 1
+
+        env = {k: v for k, v in self.env.items() if k != "SHADOW_MODE"}
+        out = io.StringIO()
+        real = tryb.fuse_on
+        tryb.fuse_on = flipping
+        try:
+            with contextlib.redirect_stdout(out):
+                cli.main(["--once"], rounds_file=os.path.join(self.dir, "no-rounds"), env=env,
+                         run=self.hold_runner(), eval_reader=None)
+        finally:
+            tryb.fuse_on = real
+        self.assertEqual(len(reads), 1, out.getvalue())
+        self.assertIn("merge-guard: ACTIVE; Klasy A, B, C: LIVE; scala: A, B\n", out.getvalue())
+
+    def hold_runner(self):
+        """A PR held by its `hold` label: a live tick executes nothing for it."""
+        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data["pulls"][0].update(labels=["hold"], body="")
+        writes = Recorder()
+        return lambda argv, **kw: writes(argv, **kw) if "--input" in argv else FakeGh(data)(argv, **kw)
+
     def test_k7_a1_the_old_report_flag_changes_nothing(self):
         for value in ("0", "1"):
             self.assertEqual(self.once({"MERGE_GUARD_GITHUB_REPORT": value})[1].kinds()[:1],
@@ -833,6 +864,42 @@ class Account(unittest.TestCase):
             self.assertEqual(account.active_plan({"HOME": tmp}, env_file), "Pro")
             self.assertEqual(account.active_plan({"HOME": os.path.join(tmp, "nobody")},
                                                  os.path.join(tmp, "none")), "unknown")
+
+
+class SameTextAfterSlimming(unittest.TestCase):
+    """HOM-888 A2: removing the K4/K5 paths changes no text. The status and the checklist of a
+    head with every gate passed, for class A, B and C live and under the fuse, hash exactly as
+    main 2350483 rendered them (`__main__.tick` then still set the row flag `k5`)."""
+    MAIN = {"A-live": "7ad845dd91b5ca22", "A-shadow": "d08f0690a488cd86",
+            "B-live": "a14985580b51be10", "B-shadow": "ef5490a62bc761a2",
+            "C-live": "8a349945fc2f55be", "C-shadow": "7f2f723d5733557d"}
+
+    @staticmethod
+    def render(klasa, live):
+        import hashlib
+        passed = [result(I, klasa=klasa, needs_eval=False), result(CI), result(RC), result(CLAUDE)]
+        if klasa == "B":
+            passed.append(result(Stage.REVIEW_CODEX))
+        f = Facts(7, HEAD, tuple(passed), frozenset())
+        d = go(f)
+        row = shadow.pr_row("Tytuł", f, d, live)
+        o = gr.outcome(f, d, row)
+        text = {"status": [o.status, o.conclusion, o.title], "body": gr.checklist_body(row, "Max", o)}
+        return hashlib.sha256(json.dumps(text, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+
+    def test_status_and_checklist_are_unchanged(self):
+        for name, want in self.MAIN.items():
+            klasa, mode = name.split("-")
+            self.assertEqual(self.render(klasa, mode == "live"), want, name)
+
+    def test_the_k5_marker_follows_the_live_merging_classes(self):
+        for klasa, live, marked in (("A", True, True), ("B", True, True), ("C", True, False),
+                                    ("A", False, False), ("B", False, False)):
+            f = facts(intake(klasa), result(CI))
+            d = go(f)
+            row = shadow.pr_row("t", f, d, live)
+            body = gr.checklist_body(row, "Max", gr.outcome(f, d, row))
+            self.assertEqual(gr.K5_MARKER in body, marked, (klasa, live))
 
 
 class Unit(unittest.TestCase):
