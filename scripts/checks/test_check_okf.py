@@ -496,7 +496,102 @@ class Domains(ServiceFolders):
         self.assertTrue(c.validate(cards(guide.replace("Guide", "Module")), ["foo"], []))
 
 
+MODULE = CARD.replace("type: Module\n", "type: Module\nparent: d\n")
+
+
+class Tiers(ServiceFolders):
+    """HOM-871 (T1b): cards of .ai/{infra,platform,domains,modules} and Invariant 1."""
+
+    def files(self, **extra):
+        f = {".ai/okf/index.md": "", ".ai/modules/a/card.md": MODULE, ".ai/modules/b/card.md": MODULE,
+             ".ai/domains/d/card.md": CARD, ".ai/cezar/domains/d.yaml": "domain: d\nservices: []\n",
+             ".ai/platform/secrets.md": "# Secrets\n", ".ai/infra/compute/103/card.md": CARD}
+        f.update(extra)
+        return f
+
+    def test_ids_and_paths(self):
+        self.assertEqual(c.card_file("modules/a"), ".ai/modules/a/card.md")
+        self.assertEqual(c.card_id(".ai/modules/a/card.md"), "modules/a")
+        self.assertEqual(c.card_id(".ai/infra/compute/103/card.md"), "infra/compute/103")
+        self.assertIsNone(c.card_id(".ai/modules/a/generated.md"))
+        self.assertIsNone(c.card_id(".ai/modules/a/skills/s/card.md"))
+
+    def test_load_and_validate_tier_cards(self):
+        # scope 1: the new roots' cards follow the frontmatter and 60-line rules, no okf index entry
+        root = self.make(self.files())
+        cs = c.load_cards(root)
+        self.assertEqual(sorted(cs), ["domains/d", "infra/compute/103", "modules/a", "modules/b"])
+        tracked = ["deploy/foo/a.py", "docs/foo.md"]
+        self.assertEqual(c.validate(cs, [], tracked, root), [])
+        self.assertEqual(c.validate_domains(cs, root), [])
+        self.assertEqual(c.validate_tiers(root), [])
+        cs["modules/a"] = cards(MODULE + "x\n" * 60)["foo"]
+        self.assertTrue(any(".ai/modules/a/card.md" in e and "limit 60" in e for e in c.validate(cs, [], tracked, root)))
+
+    def test_empty_roots_pass(self):
+        self.assertEqual(c.validate_tiers(self.make({".ai/okf/index.md": ""})), [])
+
+    def test_module_names_other_module_once(self):
+        # HOM-871 A1: a/card.md links okf:modules/b -> one error naming both
+        root = self.make(self.files(**{".ai/modules/a/card.md": MODULE + "See [b](okf:modules/b), okf:modules/b.\n"}))
+        errs = c.validate_tiers(root)
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("module a names module b", errs[0])
+
+    def test_other_horizontal_forms(self):
+        root = self.make(self.files(**{
+            ".ai/modules/a/agent/AGENT.md": "See [b](../../b/card.md).\n",
+            ".ai/modules/a/skills/s/SKILL.md": "Read .ai/cezar/services/bb/events.yaml and .ai/cezar/services/a/card.md.\n",
+            ".ai/modules/ab/card.md": MODULE + "Own: okf:modules/ab, okf:platform/secrets.\n"}))
+        errs = c.validate_tiers(root)
+        self.assertEqual(len(errs), 2, errs)
+        self.assertTrue(any("AGENT.md" in e and "module b" in e for e in errs), errs)
+        self.assertTrue(any("SKILL.md" in e and "module bb" in e for e in errs), errs)
+
+    def test_module_events_without_consumers(self):
+        # HOM-871 A2: a/agent/events.yaml with consumers: [b] -> error
+        root = self.make(self.files(**{".ai/modules/a/agent/events.yaml": "consumers: [b]\n"}))
+        errs = c.validate_tiers(root)
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("consumers", errs[0])
+        nested = "emits:\n  - name: x.y.done\n    producer: a\n"
+        errs = c.validate_tiers(self.make(self.files(**{".ai/modules/a/agent/events.yaml": nested})))
+        self.assertTrue(any("producer" in e for e in errs), errs)
+
+    def test_links_to_platform_and_parent_pass(self):
+        # HOM-871 A3: links to okf:platform/secrets and the parent domain are allowed
+        root = self.make(self.files(**{".ai/modules/a/card.md": MODULE + "[s](okf:platform/secrets) [d](okf:domains/d)\n"}))
+        self.assertEqual(c.validate_tiers(root), [])
+        self.assertEqual(c.validate_bundle([], root), [".ai/index.md (bundle root) is missing"])
+
+    def test_parent_and_domain_yaml(self):
+        f = self.files(**{".ai/modules/b/card.md": CARD, ".ai/domains/e/card.md": CARD.replace("type:", "parent: nope\ntype:")})
+        f[".ai/modules/a/card.md"] = MODULE.replace("parent: d", "parent: nope")
+        errs = c.validate_tiers(self.make(f))
+        self.assertTrue(any("modules/a/card.md" in e and "parent nope" in e for e in errs), errs)
+        self.assertTrue(any("modules/b/card.md" in e and "parent" in e for e in errs), errs)
+        self.assertTrue(any("domains/e/card.md" in e and "parent nope" in e for e in errs), errs)
+        self.assertTrue(any("domains/e/card.md" in e and ".ai/cezar/domains/e.yaml" in e for e in errs), errs)
+
+    def test_wiring_names_own_modules_only(self):
+        wiring = "events:\n  - name: x.y.done\n    producer: a\n    consumers: [b, c]\n"
+        errs = c.validate_tiers(self.make(self.files(**{".ai/domains/d/wiring.yaml": wiring})))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("module c", errs[0])
+
+    def test_drift_expands_anchor(self):
+        # handover from HOM-892: an @/ code_ref matches the changed file
+        card = MODULE.replace("code_refs: [deploy/foo/**, docs/foo.md]", 'code_refs: ["@/agent/**"]')
+        root = self.make(self.files(**{".ai/modules/a/card.md": card}))
+        errs, touched = c.drift([".ai/modules/a/agent/x.yaml"], {"modules/a": cards(card)["foo"]}, set(), root)
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn(".ai/modules/a/card.md not updated", errs[0])
+
+
 class RepoCards(unittest.TestCase):
+    def test_repo_tiers_valid(self):
+        self.assertEqual(c.validate_tiers(), [])
+
     def test_repo_cards_valid(self):
         tracked = c.git("ls-files").splitlines()
         self.assertEqual(c.validate(c.load_cards(), c.index_links(), tracked), [])
