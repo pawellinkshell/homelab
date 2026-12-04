@@ -1,0 +1,72 @@
+# Wiring of domain home (HOM-867 T6.0, D3): which side produces and consumes which event.
+# Same layout as .ai/domains/papers-and-money/wiring.yaml. The domain has no module yet, so
+# every side is still a Cezar service folder (`producer_service`/`consumer_services`); a name
+# moves to `producer`/`consumers` when its module card exists (T6.x). A side outside the
+# homelab (the owner, a household member) is `producer_external`/`consumer_external`.
+# `flow_candidates` lists flows that cross into another domain: candidates for platform/flows/
+# (T7), recorded here and not wired. Copied from .ai/cezar/services/{glos,pytania,ezviz-proxy,
+# ha-asus-ladowanie,homeassistant}/events.yaml, .ai/cezar/domains/home.yaml and
+# docs/event-storming.md, which stay until T7.
+domain: home
+events:
+  - name: voice.takeover.recorded
+    context: voice
+    carrier: file /opt/pytania/stan/przejecia.jsonl (command, tools, arguments, result), read by glos over ssh docker
+    producer_service: pytania
+    consumer_services: [glos]
+  - name: voice.command.recognised
+    context: voice
+    status: proposed
+    carrier: none; Speech-to-Phrase and HA Assist match inside Home Assistant, no log we read
+    producer_service: glos
+  - name: voice.command.unrecognised
+    context: voice
+    status: proposed
+    carrier: none of its own; only the takeovers that Claude executed reach przejecia.jsonl
+    producer_service: glos
+  - name: automation.doorbell.streamed
+    context: automation
+    carrier: RTSP stream rtsp://192.168.51.12:8554/drzwi (go2rtc), read by the HA Generic camera
+    producer_service: ezviz-proxy
+    consumer_external: [owner]
+  - name: automation.charger.switched
+    context: automation
+    status: proposed
+    carrier: "none: the package is not installed; it would be the HA state of switch.asus_zasilacz"
+    producer_service: ha-asus-ladowanie
+    consumer_external: [owner]
+  - name: voice.dictionary.extended
+    context: voice
+    carrier: weekly HOM issue + PR `Closes HOM-n` with slownik/pl.yaml and generated files (deploy/glos/przejecia.py --cron, CT 103 Monday 06:40)
+    producer_service: glos
+    # consumer: domain agent-factory, see flow_candidates
+  - name: voice.question.answered
+    context: voice
+    carrier: line in /opt/pytania/stan/claude-koszty.jsonl (time, model, tokens, cost), summed by claude-usage in CT 103
+    producer_service: pytania
+    # consumer: domain agent-factory, see flow_candidates
+policies:
+  - name: voice-takeover-to-dictionary
+    when: voice.takeover.recorded
+    then: voice.dictionary.extended
+    how: on Monday 06:40 glos (deploy/glos/przejecia.py --cron, CT 103) turns the week's takeovers into a HOM issue and a dictionary PR; after merge app-deploy glos restarts speech-to-phrase, which retrains
+    source: docs/event-storming.md „Poziom procesów” 5; .ai/cezar/services/glos/events.yaml
+flow_candidates:
+  - name: voice.dictionary.extended
+    from: home (glos)
+    to: agent-factory
+    carrier: weekly HOM issue + PR `Closes HOM-n` with slownik/pl.yaml and generated files
+    relation: customer/supplier (docs/event-storming.md „Mapa kontekstów”, Asystent głosowy -> Fabryka agentów)
+  - name: voice.question.answered
+    from: home (pytania)
+    to: agent-factory
+    carrier: line in /opt/pytania/stan/claude-koszty.jsonl (time, model, tokens, cost), summed by claude-usage in CT 103
+  - name: integration.pr.merged
+    from: agent-factory
+    to: home (glos, pytania, ezviz-proxy)
+    carrier: origin/main; app-deploy of the stack
+invariants:
+  - id: dictionary-through-pr
+    aggregate: Słownik głosowy
+    rule: New voice phrases come only through a PR, with the dictionary test before merge.
+    enforced_by: deploy/glos/test_slownik.py (dictionary test); docs/event-storming.md „Agregaty”
