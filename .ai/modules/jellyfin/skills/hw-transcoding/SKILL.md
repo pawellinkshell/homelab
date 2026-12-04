@@ -13,7 +13,7 @@ Unit of work: `devices` and `group_add` of `jellyfin` in `deploy/jellyfin/docker
 ## Steps
 1. Look first: `ssh pve-op diag 101 docker` (container names, images, state).
 2. The device of CT 101 is `dev0: /dev/dri/renderD128,gid=992,mode=0660` (992 = group `render` in CT 101). [`docs/lenovo-pve.md` „Urządzenie CT 101”]
-3. If it is missing, the host change is `pct set 101 -dev0 /dev/dri/renderD128,gid=992,mode=0660` and `pct reboot 101`, by the owner or an agent with the claude-gate toggle, outside the backup window; the reboot restarts every stack of CT 101, so ask the owner first. [README; [compute](okf:infra/compute/docker)]
+3. If it is missing, the host change is `pct set 101 -dev0 /dev/dri/renderD128,gid=992,mode=0660` and `pct reboot 101`. It is a container change that restarts every stack of CT 101: ask the owner to run it over lane 3, at night, outside the backup window. [README; [compute](okf:infra/compute/docker) „Do”]
 4. Panel (Administracja → Odtwarzanie → Transkodowanie): „Intel QuickSync (QSV)”, device `/dev/dri/renderD128`, hardware decoding of H.264, HEVC (also 10 bit), MPEG-2, VC-1, VP8, VP9 (also 10 bit). The settings live in `config` (in vzdump). [README]
 
 ## Check
