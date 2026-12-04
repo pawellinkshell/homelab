@@ -1,0 +1,31 @@
+---
+type: lxc
+vmid: 102
+node: okf:infra/nodes/lenovo
+ip: 192.168.51.13
+description: Compute unit CT 102 `adguard` on node lenovo (192.168.51.13) - the container of the home network's primary DNS.
+domain: platform
+code_refs: [docs/lenovo-pve.md]
+docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/aktualizacje.md, docs/pve-op.md, docs/asus-pve-pbs.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+stale_after: "2027-03-04"
+---
+# Compute `adguard`: CT 102
+
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). DNS behaviour and rules are in the host agent folder [adguard](../../../cezar/services/adguard/card.md) and node [network](okf:infra/nodes/network); this card holds only the container. Sources in brackets.
+
+## Facts
+- LXC 102 `adguard` on `pve`. Cores, RAM and disk are not recorded in the repo. [`docs/lenovo-pve.md` „Maszyny i aplikacje”]
+- Address `192.168.51.13`, MAC `BC:24:11:1B:B0:CE`, router reservation `adguard` (`adguard.home`); the only DNS handed out by DHCP, router `.1` is the fallback. Its address is fixed by rule: HOM-30 (a CT took it) broke DNS. [`docs/service-addresses.md` „Mapa adresów”, „DNS i aliasy”; `CLAUDE.md` „IP addresses”]
+- Change window: pve-op changes CT 102 only 23:00–06:00 (DNS of the whole network); restart of its service only at night. [`docs/pve-op.md` targets and `restart`]
+- Updates: Debian security via unattended-upgrades; the DNS app by its own updater, manually with a dashboard notice; before a host change a `pct snapshot` on `local-lvm`, kept 7 days. [`docs/aktualizacje.md` table and „Zasady wspólne”]
+- Backup: CT disk in nightly vzdump (02:00, `all=1`). Restore test on the ASUS 2026-11-22: 1.35 GiB, restore 22 s, start 6 s, service active. [`docs/lenovo-pve.md` „Kopie zapasowe”; `docs/asus-pve-pbs.md` „Test odtworzenia”]
+
+## Do
+1. Container changes: owner over lane 3, at night, after a snapshot.
+
+## Don't
+- Never give another guest `192.168.51.13`; never change CT 102 in the daytime.
+
+## Check
+- `ssh pve-op diag 102 config`; `dig @192.168.51.13 pve.home`.

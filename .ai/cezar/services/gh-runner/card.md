@@ -5,10 +5,11 @@ service: gh-runner
 domain: agent-factory
 code_refs: [deploy/gh-runner/**, .ai/cezar/services/gh-runner/events.yaml, .ai/cezar/services/gh-runner/invariants.yaml, .ai/cezar/services/gh-runner/agent.yaml]
 docs: [deploy/gh-runner/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 105 `gh-runner` (GitHub Actions runner) (host agent card)
+Infra compute card (tier 0): [infra/compute/gh-runner](../../../infra/compute/gh-runner/card.md).
 
 Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
 

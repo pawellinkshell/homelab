@@ -1,0 +1,31 @@
+---
+type: lxc
+vmid: 105
+node: okf:infra/nodes/lenovo
+ip: 192.168.51.17
+description: Compute unit CT 105 `gh-runner` on node lenovo (192.168.51.17) - locked-down container of the self-hosted CI runner, no inbound services.
+domain: agent-factory
+code_refs: [deploy/gh-runner/setup.sh, deploy/gh-runner/nftables.conf]
+docs: [deploy/gh-runner/README.md, docs/lenovo-pve.md, docs/service-addresses.md, docs/monitoring.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+stale_after: "2027-03-04"
+---
+# Compute `gh-runner`: CT 105
+
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). The runner itself is in the host agent folder [gh-runner](../../../cezar/services/gh-runner/card.md); this card holds only the container. Sources in brackets.
+
+## Facts
+- LXC 105 `gh-runner` on `pve`: Debian 13, unprivileged, `nesting=1`, `onboot=1`, 2 cores, 2 GB RAM, 12 GB disk. [`docs/lenovo-pve.md` „Runner GitHub Actions (CT 105)”]
+- Address `192.168.51.17`, MAC `BC:24:11:75:0A:A7`, static in PVE, router name `gh-runner`. [`docs/service-addresses.md` „Mapa adresów”]
+- nftables in the CT: egress only to the internet and DNS (AdGuard, router); home network, Tailscale and IPv6 blocked; inbound dropped; SSH off (owner: `pct enter 105`). Gatus checks it by ping. [`docs/lenovo-pve.md` CT 105; `docs/monitoring.md` HOM-609]
+- Prepared by `deploy/gh-runner/setup.sh` run as root inside the CT (idempotent). [`deploy/gh-runner/setup.sh`]
+- Backup: nightly vzdump (`all=1`); no data in the CT, rebuild from `deploy/gh-runner`. Updates: unattended-upgrades security. [`docs/lenovo-pve.md` CT 105]
+
+## Do
+1. Container changes: owner over lane 3.
+
+## Don't
+- Never open an inbound port or give the CT a route into the LAN.
+
+## Check
+- `ssh pve-op diag 105 config`; Gatus ping `icmp://192.168.51.17`.
