@@ -5,12 +5,13 @@ service: poczta
 domain: papers-and-money
 code_refs: [.ai/cezar/services/poczta/events.yaml, .ai/cezar/services/poczta/invariants.yaml, .ai/cezar/services/poczta/agent.yaml]
 docs: [docs/poczta.md, deploy/poczta/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:06:00Z}
 stale_after: "2027-02-18"
 ---
 # Poczta (service card)
 
 Context „Poczta” (`mail`) of domain papers-and-money. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+Moved: module [poczta](okf:modules/poczta) (HOM-867 T6.3a) now holds the contract, events, agent and deploy; this folder stays until T7.
 
 ## Facts
 - Stack facts live in OKF cards; this card does not copy them: archive, mbsync, accounts, webmail in [mail](../../../okf/mail.md); odsiew, Jev, reports, documents for Paperless and Firefly in [mail-odsiew](../../../okf/mail-odsiew.md); city break in [mail-travel](../../../okf/mail-travel.md); source cleanup in [mail-cleanup](../../../okf/mail-cleanup.md).
