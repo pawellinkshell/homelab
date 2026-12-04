@@ -169,6 +169,14 @@ class BoundedContext(Base):
         self.assertIsNone(self.hook({"tool_name": "Write",
                                      "tool_input": {"file_path": str(out), "content": "x"}}, e))
 
+    def test_empty_git_dir_above_is_not_a_repo(self):
+        # HOM-897: a killed Codex sandbox leaves an empty /tmp/.git; it must not make /tmp a repo
+        (Path(self.tmp.name) / ".git").mkdir()
+        e = self.env("poczta")
+        out = Path(self.tmp.name) / "notes.md"
+        self.assertIsNone(self.hook({"tool_name": "Write",
+                                     "tool_input": {"file_path": str(out), "content": "x"}}, e))
+
     def test_glob_with_star(self):
         e = self.env("firefly")
         self.assertIsNone(self.edit("docs/finanse.md", e))
@@ -309,6 +317,17 @@ class PrAfterCheck(Base):
 
 
 class Pure(unittest.TestCase):
+    def test_repo_root_needs_a_real_repo(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            (t / ".git").mkdir()                         # empty dir: not a repo (HOM-897)
+            (t / "a" / "b").mkdir(parents=True)
+            self.assertIsNone(ma.repo_root(t / "a" / "b"))
+            (t / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+            self.assertEqual(ma.repo_root(t / "a" / "b"), t)
+            (t / "a" / ".git").write_text("gitdir: /x/.git/worktrees/a\n")  # worktree file
+            self.assertEqual(ma.repo_root(t / "a" / "b"), t / "a")
+
     def test_glob(self):
         self.assertTrue(ma.allowed("deploy/a/b/c", ["deploy/a/**"]))
         self.assertTrue(ma.allowed(".ai/x.md", ["./.ai/x.md"]))
