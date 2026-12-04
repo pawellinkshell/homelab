@@ -1,0 +1,28 @@
+# Invariants of module pytania (HOM-867 T6.8, HOM-982), kinds as in Service folders
+# (.ai/okf-format.md). The checked rule lan-only-on-ct101 and the rule daily-limit are copied from
+# .ai/cezar/services/pytania/invariants.yaml (which service_facts.py still checks against
+# deploy/pytania/docker-compose.yml; this file is not machine-checked yet, a later tooling task
+# switches the reader). The other rules come from the code and the old agent profile.
+service: pytania
+invariants:
+  - id: lan-only-on-ct101
+    why: The fake Ollama API and Whisper are published only on the CT 101 address for Home Assistant.
+    check:
+      kind: ports_bound_to
+      ip: 192.168.51.12
+  - id: claude-read-only-root
+    why: The container that holds the subscription token has a read-only root.
+    check:
+      kind: key_set
+      containers: [claude]
+      key: read_only
+documented:
+  - id: daily-limit
+    rule: At most PYTANIA_LIMIT (30) questions or commands per day reach Claude.
+    enforced_by: deploy/pytania/serwer.py counter stan/licznik.json, test_serwer.py
+  - id: no-ha-token
+    rule: Claude gets no tools and no Home Assistant token; it only names a tool from the list HA sent, and HA runs it.
+    enforced_by: deploy/pytania/serwer.py (polecenie, srodowisko, rozbierz), test_serwer.py
+  - id: no-texts-in-container-log
+    rule: The container log carries numbers, lengths, tool names and errors, never the question or command text.
+    enforced_by: deploy/pytania/serwer.py log calls
