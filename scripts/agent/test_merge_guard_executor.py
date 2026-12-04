@@ -740,6 +740,27 @@ class ClassC(Sandbox):
                          frozenset("mg:13:%s:return" % (str(i) * 40)
                                    for i in range(engine.MAX_ROUNDS)))
 
+    def test_a_round_spent_under_the_fuse_is_recorded(self):
+        """HOM-865 (review B5 of 2fc8b3b): under the fuse a CI-only FAIL that uses up the budget
+        records its round keys (no process, no GitHub write besides the reporter's); a fully
+        passing replacement head stays an owner ask."""
+        pr = PR(14)
+        self.executor.state["keys"]["mg:14:%s:return" % ("1" * 40)] = {
+            "pr": 14, "sha": "1" * 40, "stage": "ci", "action": "RETURN_FOR_FIX", "ts": T0,
+            "outcome": "reported", "detail": ""}
+        pr.add(Stage.CI, State.FAIL, T0)
+        rows = self.tick(FakeSource([pr]), live=frozenset())
+        self.assertEqual((rows[14]["mode"], rows[14]["exhausted"]), ("SHADOW", True))
+        self.assertIn("mg:14:%s:burned" % HEAD, self.executor.round_keys(14))
+        self.assertEqual(self.calls.spawns, [])
+        pr.sha = "f" * 40
+        pr.results = []
+        for stage in (Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE):
+            pr.add(stage, State.PASS, T0)
+        rows = self.tick(FakeSource([pr]), live=frozenset())
+        self.assertTrue(rows[14]["exhausted"])
+        self.assertEqual(self.statuses("f" * 40)[-1]["state"], "pending")
+
     def test_the_last_round_fail_marks_its_return_key(self):
         """HOM-865: a FAIL that uses up the rounds escalates; both its keys are marked, so a later
         head still counts this head as a burned round."""
