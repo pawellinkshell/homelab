@@ -1,0 +1,101 @@
+# Wiring of domain data-continuity (HOM-867 T6.0, D3): which side produces and consumes which
+# event. Same layout as .ai/domains/papers-and-money/wiring.yaml. The domain has no module yet,
+# so every side is still a Cezar service folder (`producer_service`/`consumer_services`); a name
+# moves to `producer`/`consumers` when its module card exists (T6.x). `consumer_services` may
+# also name a platform service (homepage, vzdump-check) or the agent ledger (agent-ledger).
+# `flow_candidates` lists flows that cross into another domain: candidates for platform/flows/
+# (T7), recorded here and not wired. Copied from .ai/cezar/services/{nightly-backup,pbs}/
+# events.yaml, .ai/cezar/domains/data-continuity.yaml and docs/event-storming.md, which stay
+# until T7. Hosts, jobs and times: .ai/okf/backup.md and the tier 0 cards named in card.md.
+domain: data-continuity
+events:
+  - name: backup.step.started
+    context: backup
+    carrier: line {krok, wynik start} in /mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl (kopia-zdarzenie)
+    ledger: BACKUP_STEP_STARTED
+    producer_service: nightly-backup
+    consumer_services: [agent-ledger]
+  - name: backup.step.finished
+    context: backup
+    carrier: line {krok, wynik ok|przerwane} in kopia-zdarzenia.jsonl
+    ledger: BACKUP_STEP_DONE
+    producer_service: nightly-backup
+    consumer_services: [agent-ledger]
+  - name: backup.step.failed
+    context: backup
+    carrier: line {krok, wynik blad, opis} in kopia-zdarzenia.jsonl
+    ledger: BACKUP_STEP_FAILED
+    producer_service: nightly-backup
+    consumer_services: [agent-ledger]
+  - name: backup.dumps.written
+    context: backup
+    carrier: file /mnt/crucial/zrzuty-stan/stan.json (zrzuty-baz at vzdump job-start) + dumps in /mnt/crucial/zrzuty
+    producer_service: nightly-backup
+    consumer_services: [homepage, vzdump-check, nightly-backup]
+  - name: backup.offsite.sent
+    context: backup
+    carrier: file /mnt/crucial/zrzuty-stan/poza-domem.json (kopia-poza-domem, 05:00) + step poza-domem
+    producer_service: nightly-backup
+    consumer_services: [homepage, agent-ledger]
+  - name: backup.night.checked
+    context: backup
+    status: proposed
+    carrier: none; today zdarzenia-hostow (CT 103) writes only the bad side, INVARIANT_VIOLATED noc-kompletna / noc-bez-bledow
+    producer_service: nightly-backup
+    consumer_services: [agent-ledger]
+  - name: backup.restore.tested
+    context: backup
+    carrier: ledger event backup.restore.tested (scripts/agent/zdarzenie, one per guest), written by hand after a restore test (HOM-18 procedure, docs/asus-pve-pbs.md)
+    producer_external: owner
+    consumer_services: [agent-ledger]
+policies:
+  - name: night-of-backup
+    when: wake-pbs-for-backup.timer (01:55)
+    then: backup.step.started / backup.step.finished / backup.step.failed per step, backup.dumps.written, backup.offsite.sent
+    how: wake ASUS, vzdump all=1 (vault copy and database dumps at job-start), pxar copies after job-end, offsite at 05:00, ASUS always powered off at the end
+    source: docs/event-storming.md „Poziom procesów” 2; .ai/okf/backup.md
+  - name: night-verdict
+    when: backup.step.* lines of the night (imported every 15 min)
+    then: backup.night.checked (proposed); today only INVARIANT_VIOLATED and one Linear issue on a bad night
+    how: CT 103 scripts/agent/zdarzenia-hostow judges yesterday and, after 07:30, today against zdarzenie.NIGHT_STEPS
+    source: .ai/cezar/domains/data-continuity.yaml pivotal_events; .ai/okf/event-hosts.md
+flow_candidates:
+  - name: paperless.export.done
+    from: papers-and-money (paperless)
+    to: data-continuity (nightly-backup)
+    carrier: folder /mnt/crucial/dokumenty/eksport (document_exporter run before the documents copy); already listed in .ai/domains/papers-and-money/wiring.yaml with consumer_services nightly-backup
+  - name: data of every context copied by the night
+    from: papers-and-money, personal-data, home
+    to: data-continuity
+    carrier: vzdump all=1 and the pxar jobs (.ai/okf/backup.md)
+    relation: conformist (.ai/cezar/domains/data-continuity.yaml upstream)
+  - name: host-access.power.requested
+    from: platform (claude-gate)
+    to: data-continuity (nightly-backup, asus-zasilanie)
+    carrier: file /var/lib/claude-gate/asus-zadanie.json (owner's ASUS buttons, read every 2 s)
+  - name: bad night to Linear
+    from: data-continuity
+    to: agent-factory
+    carrier: INVARIANT_VIOLATED noc-kompletna / noc-bez-bledow in the ledger (zdarzenia-hostow), Linear bug
+    relation: .ai/cezar/domains/data-continuity.yaml downstream
+invariants:
+  - id: noc-kompletna
+    aggregate: Noc kopii
+    rule: Every step of the night (zdarzenie.NIGHT_STEPS) ends every night; for poza-domem a start is enough.
+    enforced_by: CT 103 scripts/agent/zdarzenia-hostow (INVARIANT_VIOLATED noc-kompletna, .ai/okf/event-hosts.md)
+  - id: noc-bez-bledow
+    aggregate: Noc kopii
+    rule: No step of the night ends with an error.
+    enforced_by: CT 103 scripts/agent/zdarzenia-hostow (INVARIANT_VIOLATED noc-bez-bledow)
+  - id: asus-always-off
+    aggregate: Noc kopii
+    rule: ASUS is always powered off at the end of the night.
+    enforced_by: pbs-poweroff in ExecStopPost of the wake unit (.ai/okf/backup.md)
+  - id: dumps-never-stop-night
+    aggregate: Noc kopii
+    rule: Database dumps never stop the night.
+    enforced_by: zrzuty-baz is never fatal (.ai/okf/backup.md)
+  - id: retention
+    aggregate: Noc kopii
+    rule: Retention 14 daily / 8 weekly / 12 monthly.
+    enforced_by: vzdump job in /etc/pve/jobs.cfg, copy scripts/audyt/vzdump.json (.ai/okf/backup.md)
