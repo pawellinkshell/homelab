@@ -271,6 +271,21 @@ class CodexAdvisory(unittest.TestCase):
             self.assertEqual(engine.stage_status(f, CODEX), Status.ADVISORY)
             self.assertEqual(engine.failed_shas(f), set())
 
+    def test_a_returned_head_stays_returned(self):
+        # what decided the return can change later (an older head's FAIL read late, the REPRO
+        # comment edited or out of the page): the returned head never turns mergeable unpushed
+        first = go(self.head(repro_shas=frozenset({HEAD})))
+        self.assertEqual(first.action, Action.RETURN_FOR_FIX)
+        done = frozenset(first.keys)
+        for change in (dict(repro_shas=frozenset()),
+                       dict(repro_shas=frozenset({HEAD}), extra=(result(CLAUDE, State.FAIL, sha=OLD),))):
+            extra = change.pop("extra", ())
+            f = self.head(*extra, done=done, **change)
+            d = go(f)
+            self.assertEqual(engine.stage_status(f, CODEX), Status.FAILED, change)
+            self.assertIn(d.action, (Action.WAIT_PUSH, Action.ESCALATE, Action.WAIT_OWNER), change)
+            self.assertNotIn(d.action, (Action.MERGE,), change)
+
     def test_after_round_one_even_a_repro_is_advisory(self):
         f = self.head(repro_shas=frozenset({HEAD}), done=self.RETURNED)
         d = go(f)
