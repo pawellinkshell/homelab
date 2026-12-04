@@ -115,7 +115,7 @@ class Sandbox(unittest.TestCase):
         with mock.patch("subprocess.Popen", forbidden), mock.patch("os.system", forbidden), \
                 mock.patch("urllib.request.urlopen", forbidden), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(["--once"], env=self.env if env is None else env, run=gh,
+            code = cli.main(["--once"], rounds_file=os.path.join(self.dir, "no-rounds"), env=self.env if env is None else env, run=gh,
                             eval_reader=read_eval)
         return code, out.getvalue() + err.getvalue()
 
@@ -158,9 +158,16 @@ class ShadowWritesNothing(Sandbox):
         self.assertEqual(code, 0, out)
         self.assert_read_only(gh)
         after = tree(self.dir)
+        # HOM-865: PR #2 spends a round (RETURN_FOR_FIX): the fuse records only its round key in
+        # executor.json; nothing runs and nothing else is written
         self.assertEqual(set(after) - set(before), {os.path.join("state", "decisions.jsonl"),
                                                     os.path.join("state", "state.json"),
-                                                    os.path.join("state", "report.json")})
+                                                    os.path.join("state", "report.json"),
+                                                    os.path.join("state", "executor.json")})
+        with open(os.path.join(self.dir, "state", "executor.json"), encoding="utf-8") as f:
+            keys = json.load(f)["keys"]
+        self.assertEqual({(k, v["outcome"]) for k, v in keys.items()},
+                         {("mg:2:%s:burned" % OLD, "shadow")})
         self.assertEqual({k: after[k] for k in before}, before)
         got = {(r["pr"], r["stage"]): (r["action"], r["klasa"]) for r in self.lines()}
         self.assertEqual(got[(1, "run_checks")], ("START", "A"))

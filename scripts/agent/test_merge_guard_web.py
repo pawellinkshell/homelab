@@ -19,7 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from merge_guard import __main__ as cli  # noqa: E402
-from merge_guard import github_reporter, shadow, sources, tryb, web  # noqa: E402
+from merge_guard import engine, github_reporter, shadow, sources, tryb, web  # noqa: E402
 from merge_guard.model import Action, Decision, Facts, Result, Stage, State  # noqa: E402
 
 HEAD = "a" * 40
@@ -355,7 +355,7 @@ class Dispatcher(Base):
         class Source:
             def open_prs(self):
                 return [{"number": 7, "title": "<b>seven</b>", "sha": HEAD},
-                        {"number": 8, "title": "eight", "sha": HEAD}]
+                        {"number": 8, "title": "eight", "sha": "8" * 40}]  # own head (HOM-865)
 
             def facts(self, pr, now):
                 if pr["number"] == 8:
@@ -375,7 +375,7 @@ class Dispatcher(Base):
         self.assertEqual(first["statuses"], {
             "wejscie": "PASS", "ci": "nieznane_1", "run_checks": "w_toku",
             "recenzja_claude": "brak", "recenzja_codex": "brak", "ewaluacja": "nie_dotyczy"})
-        self.assertEqual((first["unknown"], first["rounds"], first["max_rounds"]), ({"ci": 1}, 0, 5))
+        self.assertEqual((first["unknown"], first["rounds"], first["max_rounds"]), ({"ci": 1}, 0, engine.MAX_ROUNDS))
         self.assertEqual((second["pr"], second["title"], second["action"]),
                          (8, "eight", "NO_DECISION"))
         self.assertEqual((data["snapshot"]["available"], data["snapshot"]["stale"]), (True, False))
@@ -634,7 +634,7 @@ class Upcoming(Base):
         self.assertEqual(stored("nieznane", unknown_before=1), ("eskalacja", ["recenzja_claude"], due))
 
     def test_a2_a_fail_on_the_last_round_and_a_limit_follow_the_engine(self):
-        """Review (pre-round 5): a FAIL that uses up the rounds escalates (engine._exhausted); a
+        """Review (pre-round limit): a FAIL that uses up the rounds escalates (engine._exhausted); a
         LIMIT is dropped before the priority (the running Codex review is the WAIT), and alone it
         pauses until its reset (else 5 h after the result), the first tick after it at the latest."""
         (start,) = self.tick(self.facts(klasa="B", reviewed=False))
@@ -661,8 +661,9 @@ class Upcoming(Base):
             (item,) = self.upcoming()
             return item
 
-        self.assertEqual(stored("FAIL", rounds=3)["kind"], "poprawka")
-        self.assertEqual(stored("FAIL", rounds=4)["kind"], "eskalacja")  # 5/5 after this FAIL
+        last = engine.MAX_ROUNDS - 1  # HOM-860 D3: 2 rounds
+        self.assertEqual(stored("FAIL", rounds=last - 1)["kind"], "poprawka")
+        self.assertEqual(stored("FAIL", rounds=last)["kind"], "eskalacja")  # 2/2 after this FAIL
         item = stored("LIMIT", codex_running=True)
         self.assertEqual((item["kind"], item["stages"]), ("w_toku", ["recenzja_codex"]))
         item = stored("LIMIT", reset_at=self.TS + 1000)

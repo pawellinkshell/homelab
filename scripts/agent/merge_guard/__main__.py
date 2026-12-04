@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import time
+from dataclasses import replace
 
 from . import account, engine, executor as executor_mod, github_reporter, shadow, sources, tryb
 
@@ -76,6 +77,13 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
             errors.append((pr.get("number"), str(e)[:300]))
             unread.append(shadow.unread_row(pr.get("number") or 0, pr.get("title"), pr.get("sha"),
                                             str(e)[:300]))
+    # HOM-865: the PRs of the list (also those not read this tick) that share a head SHA
+    heads = {}
+    for pr in prs:
+        if pr.get("sha"):
+            heads.setdefault(pr["sha"], []).append(pr.get("number"))
+    facts = [replace(f, shared_with=tuple(n for n in heads.get(f.sha, ()) if n != f.pr))
+             for f in facts]
     live_prs = set()
     if live:  # the executor's keys and results join the facts of a live PR
         if not errors:
@@ -84,6 +92,10 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
             if is_live(f, live):
                 live_prs.add(f.pr)
                 facts[i] = executor.augment(f)
+    if executor is not None:  # HOM-865: rounds spent while live keep counting under the fuse
+        for i, f in enumerate(facts):
+            if f.pr not in live_prs:
+                facts[i] = replace(f, done=f.done | executor.round_keys(f.pr))
     signal = source.signal(now)
     decisions = engine.decide_queue(facts, now, signal)
     written = effector.tick(decisions, errors, live_prs)
@@ -97,6 +109,11 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
                 raise
             except Exception as e:  # noqa: BLE001 - one PR's failure never stops the others
                 out("merge-guard: executor PR #%d: %s" % (f.pr, str(e)[:300]))
+        elif executor is not None:  # HOM-865: under the fuse only the spent round is recorded
+            try:
+                executor.record_rounds(f, d)  # the decision itself is in the log already
+            except Exception as e:  # noqa: BLE001 - never stops the decisions
+                out("merge-guard: rounds PR #%d: %s" % (f.pr, str(e)[:300]))
     written += effector.executed(done)
     titles = {pr.get("number"): pr.get("title") for pr in prs}
     rows = [shadow.pr_row(titles.get(f.pr), f, d, f.pr in live_prs) for f, d in zip(facts, decisions)]
@@ -128,7 +145,8 @@ def fingerprint(root=sources.ROOT):
     return tuple(sorted((p, os.path.getmtime(p)) for p in paths if os.path.exists(p)))
 
 
-def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=REAL):
+def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=REAL,
+         rounds_file=sources.ROUNDS_FILE):
     env = os.environ if env is None else env
     ap = argparse.ArgumentParser(prog="merge_guard", description=__doc__.splitlines()[0])
     ap.add_argument("--once", action="store_true", help="one tick, then exit")
@@ -156,7 +174,8 @@ def main(argv=None, env=None, run=subprocess.run, sleep=time.sleep, eval_reader=
         env.get("MERGE_GUARD_ETAP2_DIR") or env.get("ETAP2_DIR")
         or os.path.join(home, ".local/state/homelab/etap2"),
         env.get("MERGE_GUARD_USAGE") or "/var/lib/claude-usage/usage.json",
-        eval_reader=eval_reader)
+        eval_reader=eval_reader,
+        rounds_file=rounds_file)  # HOM-865: the fixed path; only tests pass another
     reporter = github_reporter.Reporter(
         github_reporter.Writer(gh, run=run, cwd=sources.ROOT), github_reporter.report_path(log),
         plan=lambda: account.active_plan(env, tryb.env_file_path(env)),

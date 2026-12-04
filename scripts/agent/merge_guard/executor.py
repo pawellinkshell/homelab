@@ -55,7 +55,7 @@ import sys
 import time
 from dataclasses import replace
 
-from . import sources, wdrozenie
+from . import engine, sources, wdrozenie
 from .model import Action, Result, Stage, State
 from .sources import ROOT
 
@@ -92,6 +92,11 @@ RATE_LIMIT = re.compile(r"rate limit", re.I)
 API_EXITS = {2, 5}
 API_PERMANENT = re.compile(r"HTTP 4(?!29)\d\d")
 MAX_API_RETRIES = 12        # ticks (about 1 h): then the normal `nieznane` path, a failure never hides
+
+
+def is_round_key(key):
+    """HOM-865: a key that counts fix rounds: a return, a burned head, the owner ask of a budget."""
+    return key.endswith(engine.ROUND_SUFFIXES) or ":rounds:" in key
 
 
 class ExecViolation(Exception):
@@ -237,6 +242,30 @@ class Executor:
     def done(self, pr):
         return frozenset(k for k, v in self.state["keys"].items() if v.get("pr") == pr)
 
+    def round_keys(self, pr):
+        """HOM-865: the keys that count fix rounds (return, burned, the owner ask of a budget). They
+        join the facts of a PR also when it is not live (fuse), so spent rounds keep counting."""
+        return frozenset(k for k in self.done(pr) if is_round_key(k))
+
+    def record_rounds(self, facts, decision):
+        """HOM-865: for a PR that is not live (the fuse) only the round keys of a RETURN_FOR_FIX or
+        an ESCALATE are written to this file: no process starts and nothing is written to GitHub
+        (the reporter writes the status as always), so a round spent under the fuse still counts.
+        A return is recorded as `:burned`, never as the return key: nothing was returned, and a
+        reverted engine would read that key as done (review B4 of 4b6f5e0)."""
+        if decision.action not in (Action.RETURN_FOR_FIX, Action.ESCALATE):
+            return []
+        stage = decision.stages[0] if decision.stages else None
+        records = []
+        for key in decision.keys:
+            if key and key.endswith((":return", engine.GRANTED_RETURN)):
+                key = key.rsplit(":", 1)[0] + engine.BURNED
+            if key and is_round_key(key) and key not in self.state["keys"]:
+                self._mark(key, facts, stage, decision.action, "shadow",
+                           "fuse: the round is recorded, nothing runs")
+                records.append(self._record(decision, key, stage, "shadow", ""))
+        return records
+
     def stored(self, pr):
         out = []
         for r in self.state["results"]:
@@ -258,9 +287,18 @@ class Executor:
         """Drop keys and results of PRs that are no longer open. A merge key left `starting` stays
         until `follow` settled it (K5); the deploy entries have their own lifetime."""
         keep = set(open_prs)
-        self.state["keys"] = {k: v for k, v in self.state["keys"].items()
-                              if v.get("pr") in keep or (v.get("action") == MERGE_ACTION
-                                                         and v.get("outcome") == "starting")}
+        kept = {}
+        for k, v in self.state["keys"].items():
+            if v.get("pr") in keep or (v.get("action") == MERGE_ACTION
+                                       and v.get("outcome") == "starting"):
+                kept[k] = v
+            elif is_round_key(k):
+                # HOM-865: a reopened PR keeps its rounds, but a return of a closed PR is kept as
+                # `:burned`, which a reverted engine ignores (review B4 of bf93d1c)
+                if k.endswith((":return", engine.GRANTED_RETURN)):
+                    k = k.rsplit(":", 1)[0] + engine.BURNED
+                kept.setdefault(k, v)
+        self.state["keys"] = kept
         self.state["results"] = [r for r in self.state["results"] if r.get("pr") in keep]
         self.state["api"] = {k: v for k, v in self.state.get("api", {}).items()
                              if int(k.split(":")[0]) in keep}
@@ -320,14 +358,18 @@ class Executor:
         records, ctx = [], dict(meta or {})
         keys = list(decision.keys) or [None]
         stages = list(decision.stages) or [None]
-        for i, stage in enumerate(stages):
-            key = keys[i] if i < len(keys) else keys[-1]
-            if key is None or key in self.state["keys"]:
-                continue
-            if action in REPORTED:
+        if action in REPORTED:  # every key (HOM-865: used-up rounds carry the head's return key)
+            for i, key in enumerate(keys):
+                stage = stages[min(i, len(stages) - 1)]
+                if key is None or key in self.state["keys"]:
+                    continue
                 self._mark(key, facts, stage, action, "reported",
                            "the reporter writes the merge-guard status and the checklist")
                 records.append(self._record(decision, key, stage, "reported", ""))
+            return [r for r in records if r]
+        for i, stage in enumerate(stages):
+            key = keys[i] if i < len(keys) else keys[-1]
+            if key is None or key in self.state["keys"]:
                 continue
             records.append(self._start(facts, decision, key, stage, ctx))
         return [r for r in records if r]

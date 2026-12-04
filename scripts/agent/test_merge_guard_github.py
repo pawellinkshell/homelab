@@ -6,6 +6,7 @@ python3 scripts/agent/test_merge_guard_github.py
 """
 import contextlib
 import io
+import itertools
 import json
 import os
 import subprocess
@@ -146,6 +147,57 @@ class Reading(unittest.TestCase):
         for argv in gh.calls:
             sources.check_read_only(argv)
 
+    def test_extra_rounds_come_only_from_the_owners_file(self):
+        """HOM-865 A3: a line `<PR> <N> HOM-xx` of the owner's file (root-owned, written by nobody
+        else) gives N more fix rounds; a label never does, an agent cannot write the file."""
+        if os.name != "posix":
+            self.skipTest("file owner and mode checks need POSIX (CT 103/104)")
+        me = os.getuid()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "rundy")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("# komentarz\n1 2 HOM-865 jeszcze dwie\n1 1 HOM-865\n7 9 HOM-1 inny PR\n"
+                        "1 5\n1 x HOM-1\n1 10 HOM-1\n" + "9" * 5000 + " 3 HOM-1\n")
+            os.chmod(path, 0o644)
+            self.assertEqual(sources.extra_rounds(path, 1, owner=me), 2)
+            self.assertEqual(sources.extra_rounds(path, 7, owner=me), 9)
+            self.assertEqual(sources.extra_rounds(path, 3, owner=me), 0)
+            self.assertEqual(sources.extra_rounds(path, 1, owner=me + 1), 0)  # not the owner's
+            os.chmod(path, 0o666)
+            self.assertEqual(sources.extra_rounds(path, 1, owner=me), 0)  # others may write
+            self.assertEqual(sources.extra_rounds(os.path.join(tmp, "nope"), 1, owner=me), 0)
+            self.assertEqual(sources.extra_rounds(None, 1), 0)
+        f, _ = self.facts({"labels": ["guard:rundy+2", "guard:override"]}, {})
+        self.assertEqual(f.extra_rounds, 0)  # no file given: never the host's
+
+    def test_the_rounds_file_is_read_only_as_a_regular_file(self):
+        """HOM-865 (review B1 of 863f1ef): a FIFO (or any non-regular file) at the path gives no
+        grant and never blocks the tick."""
+        if os.name != "posix":
+            self.skipTest("FIFOs need POSIX (CT 103/104)")
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            fifo = os.path.join(tmp, "rundy")
+            os.mkfifo(fifo, 0o644)
+            got = []
+            t = threading.Thread(target=lambda: got.append(
+                sources.extra_rounds(fifo, 1, owner=os.getuid())), daemon=True)
+            t.start()
+            t.join(5)
+            self.assertFalse(t.is_alive(), "reading a FIFO blocked")
+            self.assertEqual(got, [0])
+            self.assertEqual(sources.extra_rounds(tmp, 1, owner=os.getuid()), 0)  # a directory
+
+    def test_production_reads_grants_only_from_the_fixed_path(self):
+        """HOM-865 (review B5 of 863f1ef): no environment variable moves the rounds file; only a
+        caller of main() (tests) passes another path."""
+        import inspect
+        self.assertEqual(inspect.signature(cli.main).parameters["rounds_file"].default,
+                         sources.ROUNDS_FILE)
+        self.assertEqual(sources.ROUNDS_FILE, "/etc/homelab/merge-guard-rundy")
+        with open(cli.__file__, encoding="utf-8") as f:
+            self.assertNotIn("MERGE_GUARD_ROUNDS_FILE", f.read())
+
     def test_an_unreadable_dependency_holds_instead_of_failing(self):
         data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
         data["pulls"][0]["body"] = "Depends-On: #8"
@@ -222,24 +274,94 @@ class StateMapping(unittest.TestCase):
                 self.assertNotIn(gr.K5_MARKER, body)
 
     def test_class_c_still_fails_and_escalates(self):
-        """K6 A2: a FAIL of class C is `failure`; used-up rounds stay `failure`."""
+        """K6 A2: a FAIL of class C is `failure`; used-up rounds ask the owner (HOM-860 D3)."""
         f = facts(intake("C"), result(CI, State.FAIL))
         self.assertEqual(self.conclusion(f, go(f)), ("completed", "failure"))
         o = gr.outcome(f, decision(Action.WAIT_OWNER, (Stage.MERGE,), exhausted=True),
-                       {"rounds": 5, "max_rounds": 5, "action": "WAIT_OWNER"})
-        self.assertEqual((o.status, o.conclusion), ("completed", "failure"))
+                       {"rounds": 2, "max_rounds": 2, "action": "WAIT_OWNER"})
+        self.assertEqual((o.status, o.conclusion), ("completed", "action_required"))
+        self.assertNotIn("czeka na scalenie", o.title)
 
     def test_class_c_before_the_last_gate_is_in_progress(self):
         f = facts(intake("C"), result(CI), result(RC))
         self.assertEqual(self.conclusion(f, go(f)), ("in_progress", None))
 
-    def test_used_up_rounds_are_a_failure_not_an_owner_ask(self):
+    def test_used_up_rounds_are_an_owner_ask_not_a_failure(self):
+        """HOM-860 A2 (D3): used-up rounds are `pending` with an owner ask, never `failure`."""
         f = facts(intake())
         for action in (Action.ESCALATE, Action.WAIT_OWNER):
-            o = gr.outcome(f, decision(action, (CLAUDE,), exhausted=True), {"rounds": 5, "max_rounds": 5,
-                                                                          "action": action.value})
-            self.assertEqual((o.status, o.conclusion), ("completed", "failure"))
-            self.assertIn("5/5", o.title)
+            row = {"rounds": 2, "max_rounds": 2, "action": action.value, "exhausted": True,
+                   "stages": ["recenzja_claude"]}
+            o = gr.outcome(f, decision(action, (CLAUDE,), exhausted=True), row)
+            self.assertEqual((o.status, o.conclusion), ("completed", "action_required"))
+            self.assertEqual(gr.STATUS_STATE[o.conclusion], "pending")
+            self.assertIn("2/2", o.title)
+            self.assertIn("/etc/homelab/merge-guard-rundy", gr.owner_line(row))
+
+    def test_the_owner_line_names_the_cumulative_grant(self):
+        """HOM-865 (review B5 of b836e05): the reader takes the largest grant, so the ask names one
+        more than the grant in use, and none once 9 are in use."""
+        row = {"pr": 7, "rounds": 3, "max_rounds": engine.MAX_ROUNDS + 1, "action": "WAIT_OWNER",
+               "exhausted": True}
+        self.assertIn("`7 2 HOM-xx`", gr.owner_line(row))
+        # review B5 of ae6c8bf: 3 burned against 2 needs a grant of 2, not 1
+        self.assertIn("`7 2 HOM-xx`", gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS)))
+        self.assertIn("`7 1 HOM-xx`", gr.owner_line(dict(row, rounds=2, max_rounds=engine.MAX_ROUNDS)))
+        self.assertNotIn("merge-guard-rundy", gr.owner_line(dict(row, rounds=12)))
+        full = gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS + 9))
+        self.assertNotIn("merge-guard-rundy", full)
+        self.assertIn("zamknij PR", full)
+
+    def test_used_up_rounds_never_report_success_or_failure(self):
+        """HOM-865 (review B5 of 21f1e54): with the budget spent by older heads, no head of an open
+        PR reports `success` (a merge) or `failure`, whatever passed on it, also when its reviews
+        passed without merge-guard starting them (a session, a race with an older FAIL)."""
+        codex = Stage.REVIEW_CODEX
+        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
+        for klasa, head, red, extra, merge_key in itertools.product(
+                "ABC", ((), (CI, RC), (CI, RC, CLAUDE), (CI, RC, CLAUDE, codex)), (False, True),
+                (0, 1), (False, True)):
+            done = frozenset({"mg:1:%s:scalenie:merge:0" % HEAD}) if merge_key else frozenset()
+            fail = [result(CI, State.FAIL)] if red and not head else []  # a red CI of the head
+            f = facts(intake(klasa), *[result(s) for s in head], *fail, *spent,
+                      extra_rounds=extra, done=done)
+            d = go(f)
+            o = gr.outcome(f, d, row_of(f, d))
+            case = (klasa, head, bool(fail), extra, merge_key, d.action)
+            if extra and not fail:  # the owner's grant: the flow goes on, no owner ask
+                self.assertFalse(d.exhausted, case)
+                continue
+            # review B5 of bb96e83: also while CI and the checks of the new head still run
+            self.assertTrue(d.exhausted, case)
+            self.assertEqual(o.conclusion, "action_required", case)
+
+    def test_passed_reviews_after_the_limit_do_not_merge(self):
+        """HOM-865 (review B5 of 21f1e54): every gate of the new head passed, but older heads spent
+        the budget: an owner ask on `scalenie`, not MERGE; class C is not „ready for the owner”;
+        the owner's grant gives the merge back."""
+        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
+        passed = [result(CI), result(RC), result(CLAUDE), result(Stage.REVIEW_CODEX)]
+        for klasa in "ABC":
+            f = facts(intake(klasa), *passed, *spent)
+            d = go(f)
+            self.assertEqual((d.action, d.stages, d.exhausted),
+                             (Action.ESCALATE, (Stage.MERGE,), True), klasa)
+            self.assertEqual(self.conclusion(f, d)[1], "action_required", klasa)
+            again = go(facts(intake(klasa), *passed, *spent, done=frozenset(d.keys)))
+            self.assertEqual((again.action, again.exhausted), (Action.WAIT_OWNER, True), klasa)
+        granted = go(facts(intake("B"), *passed, *spent, extra_rounds=1))
+        self.assertEqual(granted.action, Action.MERGE)
+
+    def test_both_ways_to_used_up_rounds_report_pending(self):
+        """HOM-860 A2: the second FAIL (at RETURN_FOR_FIX) and a new head after the budget is spent
+        (at START) both report `pending`."""
+        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
+        at_fix = facts(intake(), result(CI, State.FAIL), *spent[:engine.MAX_ROUNDS - 1])
+        at_start = facts(intake(), result(CI), result(RC), *spent)
+        for f in (at_fix, at_start):
+            d = go(f)
+            self.assertTrue(d.exhausted, d)
+            self.assertEqual(gr.STATUS_STATE[self.conclusion(f, d)[1]], "pending", d)
 
     def test_renovate_is_not_applicable_and_passes(self):
         f = facts(renovate=True)
@@ -305,6 +427,55 @@ class Reporting(unittest.TestCase):
                          ("merge-guard", HEAD, "in_progress"))
         self.assertNotIn("conclusion", check_body)
 
+    def test_prs_sharing_a_head_are_held_at_the_entry(self):
+        """HOM-865 (review B3/B5 of bf93d1c, 63076d3, 419a88a): a commit status belongs to the SHA,
+        so every open PR whose head another open PR shares (Renovate, a draft, a PR not read this
+        tick too) is held at the entry: `pending`, no merge, no automerge; `guard:override` does
+        not pass it. Alone again, the PR goes on as before."""
+        ready = [result(CI), result(RC), result(CLAUDE)]
+        for f in (facts(intake(), *ready, pr=1, shared_with=(2,)),
+                  facts(intake(), *ready, pr=1, shared_with=(2,), labels=("guard:override",)),
+                  facts(renovate=True, pr=3, shared_with=(1,)),
+                  facts(draft=True, pr=4, shared_with=(1,))):
+            d = go(f)
+            self.assertEqual((d.action, d.gates[-1:]), (Action.HOLD_GATE, ("wspolny-commit",)), f)
+            run = Recorder()
+            self.reporter(run=run, kind="status").tick([(f, d, row_of(f, d))], [f.pr])
+            self.assertEqual([b["state"] for m, p, b in run.calls if p.startswith("statuses/")],
+                             ["pending"], f)
+            if os.path.exists(self.path):
+                os.remove(self.path)
+        self.assertEqual(go(facts(intake(), *ready, pr=1)).action, Action.MERGE)
+        self.assertEqual(go(facts(renovate=True, pr=3)).action, Action.SKIP)
+
+    def test_a_status_another_pr_wrote_on_the_sha_is_written_again(self):
+        """HOM-865 (review B3/B5 of 6fcc94e): the status belongs to the SHA; when another PR wrote
+        a different status on it since, a PR's own cached signature does not skip its write."""
+        ready = [result(CI), result(RC), result(CLAUDE)]
+        held = facts(intake(), *ready, pr=1, shared_with=(2,))
+        free = facts(intake(), *ready, pr=2)
+        r = self.reporter(kind="status")
+        r.tick([(held, go(held), row_of(held, go(held)))], [1, 2])
+        r.tick([(free, go(free), row_of(free, go(free)))], [1, 2])  # 1 unread, 2 alone: success
+        r.tick([(held, go(held), row_of(held, go(held)))], [1, 2])
+        states = [b["state"] for m, p, b in self.run.calls if p.startswith("statuses/")]
+        self.assertEqual(states, ["pending", "success", "pending"])
+        r.tick([(held, go(held), row_of(held, go(held)))], [1, 2])
+        self.assertEqual(len([1 for m, p, b in self.run.calls if p.startswith("statuses/")]), 3)
+
+    def test_two_held_prs_on_one_sha_write_no_loop(self):
+        """HOM-865: two PRs held on one SHA have different descriptions but the same state; ticks
+        with both write each once, never again while nothing changes."""
+        ready = [result(CI), result(RC), result(CLAUDE)]
+        one = facts(intake(), *ready, pr=1, shared_with=(3,))
+        reno = facts(renovate=True, pr=3, shared_with=(1,))
+        items = [(f, go(f), row_of(f, go(f))) for f in (one, reno)]
+        r = self.reporter(kind="status")
+        for _ in range(3):
+            r.tick(items, [1, 3])
+        self.assertEqual([b["state"] for m, p, b in self.run.calls if p.startswith("statuses/")],
+                         ["pending", "pending"])
+
     def test_an_unchanged_state_makes_no_call_even_after_a_restart(self):
         self.reporter().tick([item()], [1])
         before = len(self.run.calls)
@@ -341,7 +512,7 @@ class Reporting(unittest.TestCase):
         body = comments[0]
         self.assertEqual(body.count(sources.CHECKLIST_MARKER), 1)
         self.assertTrue(body.startswith(sources.CHECKLIST_MARKER))
-        for want in ("klasa **A**", "`aaaaaaa`", "rundy **0/5**", "konto Claude: **Max**",
+        for want in ("klasa **A**", "`aaaaaaa`", "rundy **0/2**", "konto Claude: **Max**",
                      "Wejście", "CI", "run_checks", "Recenzja Claude", "Recenzja Codex",
                      "Ewaluacja", "Następna akcja", "guard:override", "hold, depends-on:#9"):
             self.assertIn(want, body)
@@ -555,7 +726,7 @@ class Loop(unittest.TestCase):
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = cli.main(["--once"], env={**self.env, **(extra or {})}, run=runner,
+            code = cli.main(["--once"], rounds_file=os.path.join(self.dir, "no-rounds"), env={**self.env, **(extra or {})}, run=runner,
                             eval_reader=None)
         return code, writes
 
@@ -578,6 +749,28 @@ class Loop(unittest.TestCase):
                              [("POST", "statuses")], value)
             os.remove(os.path.join(self.dir, "state", "report.json"))
 
+    def test_a_head_shared_with_an_unread_or_renovate_pr_is_held(self):
+        """HOM-865 (review B5 of 419a88a): the sharing comes from the PR list, so a PR whose own
+        reads fail this tick still holds the others on its head; Renovate is held too."""
+        data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+        data["pulls"].append({"number": 9, "sha": HEAD, "draft": False, "user": "x",
+                              "labels": [], "body": "", "title": "t"})
+        data["pulls"].append({"number": 4, "sha": HEAD, "draft": False, "user": "renovate[bot]"})
+        writes = Recorder()
+
+        def runner(argv, **kw):
+            return writes(argv, **kw) if "--input" in argv else FakeGh(
+                data, broken=("pulls/9/files",))(argv, **kw)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.main(["--once"], rounds_file=os.path.join(self.dir, "no-rounds"), env=self.env,
+                     run=runner, eval_reader=None)
+        states = [b["state"] for m, p, b in writes.calls if p.startswith("statuses/")]
+        self.assertEqual(states, ["pending", "pending"])  # PR 1 and Renovate 4; 9 is unread
+        with open(os.path.join(self.dir, "state", "state.json"), encoding="utf-8") as f:
+            rows = {r["pr"]: r for r in json.load(f)["prs"]}
+        self.assertEqual(rows[1]["gates"], ["wspolny-commit"])
+
     def renovate_once(self, text):
         """One tick of a Renovate PR; `text` goes into the test's own env file."""
         with open(self.env["MERGE_GUARD_UI_ENV_FILE"], "w", encoding="utf-8") as f:
@@ -589,7 +782,7 @@ class Loop(unittest.TestCase):
             return writes(argv, **kw) if "--input" in argv else FakeGh(data)(argv, **kw)
 
         with contextlib.redirect_stdout(io.StringIO()):
-            code = cli.main(["--once"], env=self.env, run=runner, eval_reader=None)
+            code = cli.main(["--once"], rounds_file=os.path.join(self.dir, "no-rounds"), env=self.env, run=runner, eval_reader=None)
         return code, writes
 
     def test_renovate_gets_success_also_under_the_fuse(self):

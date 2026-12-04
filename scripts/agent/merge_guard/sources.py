@@ -21,6 +21,7 @@ import importlib.util
 import json
 import os
 import re
+import stat
 import subprocess
 
 from dataclasses import replace
@@ -58,6 +59,35 @@ DEPENDS_LINE = re.compile(r"^[ \t>*-]*depends[ -]on[ \t]*:(.*)$", re.IGNORECASE 
 DEPENDS_REF = re.compile(r"(?:#|/pull/)(\d+)")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 MAX_DEPENDENCIES = 10
+# HOM-865 A3: extra fix rounds past engine.MAX_ROUNDS come only from the owner's file in CT 103: one
+# line `<PR> <N> HOM-xx [reason]` (N 1..9, the largest line of a PR counts). The file must belong to
+# root and be writable by nobody else, so an agent cannot grant itself rounds; a GitHub label could
+# not tell the owner from the agent token, which acts as the owner (review B of #854).
+ROUNDS_FILE = "/etc/homelab/merge-guard-rundy"
+ROUNDS_LINE = re.compile(r"(\d{1,9})\s+([1-9])\s+HOM-\d+(?:\s.*)?")  # a longer number: skipped
+
+
+def extra_rounds(path, pr, owner=0):
+    """The fix rounds the owner added for PR `pr` in the rounds file, 0 without a usable line."""
+    if not path:
+        return 0
+    try:
+        # never blocks (a FIFO at the path): opened without waiting, read only as a regular file
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            f = open(fd, encoding="utf-8")
+        except Exception:
+            os.close(fd)
+            raise
+        with f:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != owner or st.st_mode & 0o022:
+                return 0
+            found = [int(m.group(2)) for m in map(ROUNDS_LINE.fullmatch, (x.strip() for x in f))
+                     if m and int(m.group(1)) == pr]
+    except Exception:  # noqa: BLE001 - any unreadable or odd file: no grant (fail closed, HOM-865)
+        return 0
+    return max(found, default=0)
 
 
 def parse_depends_on(body, own=0):
@@ -473,11 +503,12 @@ class Source:
     """The facts of every open PR."""
 
     def __init__(self, github, etap2_dir, usage_path, rules=None, parse_usage=None, alive=pid_alive,
-                 eval_reader=None, out=print):
+                 eval_reader=None, out=print, rounds_file=None):
         self.github, self.etap2_dir, self.usage_path = github, etap2_dir, usage_path
         self.rules = rules or Rules()
         self.parse_usage, self.alive = parse_usage, alive
         self.eval_reader, self.out = eval_reader, out  # K4: _eval.stan(gh) from __main__
+        self.rounds_file = rounds_file  # HOM-865: None (tests) reads no file
 
     def open_prs(self):
         return self.github.get("pulls?state=open&per_page=100",
@@ -514,7 +545,8 @@ class Source:
         results = [self.rules.intake(sha, files, now)] + ci + checks + reviews + history
         facts = Facts(number, sha, tuple(results), frozenset(running), labels=labels,
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
-                      checklist_body=checklist.get("body", ""))
+                      checklist_body=checklist.get("body", ""),
+                      extra_rounds=extra_rounds(self.rounds_file, number))
         return with_eval(facts, self.eval_reader, now, self.out)
 
     def run_steps(self, run_id, attempt):

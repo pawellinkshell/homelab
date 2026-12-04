@@ -97,6 +97,7 @@ class Facts:
     checklist_id: int = 0                # the existing merge-guard checklist comment, 0 = none
     checklist_body: str = ""             # its body: an equal new body is not written again
     extra_rounds: int = 0                # rounds the owner allowed beyond the limit
+    shared_with: tuple = ()              # other open PRs with the same head SHA (HOM-865)
 
 
 @dataclass(frozen=True)
