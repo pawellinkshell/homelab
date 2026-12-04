@@ -754,5 +754,89 @@ class InterleavingTest(unittest.TestCase):
         self.assertEqual(self.private_files(), [])
 
 
+@unittest.skipUnless(os.path.isdir("/proc"), "needs /proc (Linux)")
+class StopGroupTest(unittest.TestCase):
+    """HOM-887 A2: past the limit, etap2 sends SIGTERM to run_checks (it names what still runs and
+    kills it), then SIGKILL to the whole process group; no oracle script is left."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+
+    def write(self, name, body):
+        path = os.path.join(self.d, name)
+        Path(path).write_text(body)
+        return path
+
+    def wait_pid(self, path):
+        end = time.time() + 10
+        while time.time() < end:
+            if os.path.exists(path) and Path(path).read_text().strip():
+                return int(Path(path).read_text())
+            time.sleep(0.05)
+        self.fail("no pid in %s" % path)
+
+    def gone(self, pid):
+        end = time.time() + 5
+        while time.time() < end:
+            try:
+                if Path("/proc/%d/stat" % pid).read_text().split(")")[-1].split()[0] == "Z":
+                    return True
+            except OSError:
+                return True
+            time.sleep(0.05)
+        return False
+
+    def sleeper(self, name="sleepy.py", ignore_term=False):
+        pidfile = os.path.join(self.d, name + ".pid")
+        lines = ["import os, signal, time"]
+        if ignore_term:
+            lines.append("signal.signal(signal.SIGTERM, signal.SIG_IGN)")
+        lines += ["open(%r, 'w').write(str(os.getpid()))" % pidfile, "time.sleep(60)", ""]
+        return self.write(name, "\n".join(lines)), pidfile
+
+    def run_group(self, argv, timeout, grace):
+        got = {}
+        t = threading.Thread(target=lambda: got.update(r=et.run_group(argv, self.d, timeout,
+                                                                      grace=grace)))
+        t.start()
+        return t, got
+
+    def test_run_checks_names_the_hung_check_and_nothing_is_left(self):
+        path, pidfile = self.sleeper()
+        harness = self.write("harness.py", "\n".join([
+            "import concurrent.futures, sys",
+            "sys.path.insert(0, %r)" % str(HERE.parent / "checks"),
+            "import run_checks",
+            "run_checks.install_stop()",
+            "with concurrent.futures.ThreadPoolExecutor(2) as pool:",
+            "    pool.submit(run_checks.run_script, %r, None).result()" % path, ""]))
+        t, got = self.run_group([sys.executable, "-u", harness], 1.5, 5)
+        child = self.wait_pid(pidfile)
+        t.join(20)
+        out, rc = got["r"]
+        self.assertEqual(rc, "timeout")
+        self.assertIn("still running: sleepy.py", out)
+        self.assertTrue(self.gone(child), "an oracle script outlived the timeout")
+
+    def test_a_check_that_ignores_sigterm_gets_sigkill(self):
+        path, pidfile = self.sleeper("stubborn.py", ignore_term=True)
+        parent = self.write("parent.py", "\n".join([
+            "import subprocess, sys, time",
+            "subprocess.Popen([sys.executable, %r])" % path,
+            "print('started', flush=True)", "time.sleep(60)", ""]))
+        t, got = self.run_group([sys.executable, "-u", parent], 1.5, 0.5)
+        child = self.wait_pid(pidfile)
+        t.join(20)
+        out, rc = got["r"]
+        self.assertEqual(rc, "timeout")
+        self.assertIn("started", out)
+        self.assertTrue(self.gone(child), "a check ignoring SIGTERM outlived the timeout")
+
+    def test_a_normal_end_is_unchanged(self):
+        ok = self.write("ok.py", "print('fine')\n")
+        self.assertEqual(et.run_group([sys.executable, ok], self.d, 10), ("fine\n", 0))
+
+
 if __name__ == "__main__":
     unittest.main()

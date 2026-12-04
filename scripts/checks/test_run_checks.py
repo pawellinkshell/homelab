@@ -6,10 +6,12 @@ import contextlib
 import copy
 import io
 import os
+import signal
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from unittest import mock
 
@@ -248,6 +250,71 @@ class TestCache(unittest.TestCase):
     def test_default_dir_is_user_state_not_tmp(self):
         with mock.patch.dict(os.environ, {"RUN_CHECKS_CACHE": "", "HOME": "/home/u", "XDG_STATE_HOME": ""}):
             self.assertEqual(run_checks.cache_dir(), "/home/u/.local/state/homelab/run-checks")
+
+
+def harness(d, script_path):
+    """A process that runs one oracle script through run_checks.run_script after install_stop,
+    as main() does: the stop handler sees what is still running."""
+    return script(d, "harness.py", """\
+        import concurrent.futures, sys
+        sys.path.insert(0, %r)
+        import run_checks
+        run_checks.install_stop()
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            print(pool.submit(run_checks.run_script, %r, None).result())
+        """ % (HERE, script_path))
+
+
+def sleeper(d, name="sleepy.py"):
+    """An oracle script that writes its pid, then hangs."""
+    pidfile = os.path.join(d, name + ".pid")
+    return script(d, name, """\
+        import os, time
+        open(%r, "w").write(str(os.getpid()))
+        time.sleep(60)
+        """ % pidfile), pidfile
+
+
+def wait_for(path, seconds=10):
+    end = time.time() + seconds
+    while time.time() < end:
+        if os.path.exists(path) and open(path).read().strip():
+            return int(open(path).read())
+        time.sleep(0.05)
+    raise AssertionError("no %s" % path)
+
+
+def gone(pid, seconds=5):
+    """The process ended and is not left behind (no /proc entry, or only a zombie)."""
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            with open("/proc/%d/stat" % pid) as f:
+                if f.read().split(")")[-1].split()[0] == "Z":
+                    return True
+        except OSError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@unittest.skipUnless(os.path.isdir("/proc"), "needs /proc (Linux)")
+class TestStop(unittest.TestCase):
+    """HOM-887 A1: stopped by SIGTERM, run_checks names the checks still running, kills them and
+    exits 124."""
+
+    def test_sigterm_names_and_kills_the_running_checks(self):
+        with tempfile.TemporaryDirectory() as d:
+            path, pidfile = sleeper(d)
+            p = subprocess.Popen([sys.executable, harness(d, path)], stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True)
+            child = wait_for(pidfile)
+            p.send_signal(signal.SIGTERM)
+            out, _ = p.communicate(timeout=10)
+            self.assertEqual(p.returncode, run_checks.STOP_EXIT, out)
+            self.assertIn("still running: sleepy.py", out)
+            self.assertTrue(gone(child), "the oracle script outlived run_checks")
+            self.assertEqual(run_checks.STOP_EXIT, 124)
 
 
 if __name__ == "__main__":
