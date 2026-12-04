@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Tests for miniyaml.py and service_facts.py (HOM-380)."""
+import contextlib
+import io
 import os
 import shutil
 import subprocess
@@ -80,6 +82,22 @@ invariants:
     check:
       kind: ports_bound_to
       ip: 192.168.51.12
+"""
+
+
+COMPUTE_CARD = """---
+type: lxc
+vmid: 101
+node: okf:infra/nodes/pve
+ip: 192.168.51.11
+---
+# CT 101
+"""
+MODULE_CARD = """---
+type: Module
+code_refs: [deploy/foo/**]
+---
+# m
 """
 
 
@@ -195,6 +213,45 @@ class Generate(unittest.TestCase):
         with unittest.mock.patch.object(sf, "changed_since", return_value={"deploy/foo/docker-compose.yml"}), \
                 unittest.mock.patch.dict(os.environ, {"PR_AUTHOR": "renovate[bot]"}):
             self.assertEqual(sf.main(["foo"]), 0)
+
+    def test_runtime_from_compute_card(self):
+        # HOM-872 A1: ct 101 in the manifest + a compute card with vmid 101 -> Runtime section.
+        write(self.root, ".ai/infra/compute/krytyczne/card.md", COMPUTE_CARD)
+        out = sf.generate("foo", self.root)
+        self.assertIn("## Runtime", out)
+        self.assertIn("- LXC 101, node `pve`, IP `192.168.51.11`", out)
+        self.assertIn("`.ai/infra/compute/krytyczne/card.md`", out)
+        self.assertTrue(out.rstrip("\n").endswith("card.md`)"), "Runtime is the last section")
+
+    def test_no_matching_compute_card_keeps_output(self):
+        # HOM-872 A2: no compute card, or none with the manifest's ct, leaves the output as it was.
+        before = sf.generate("foo", self.root)
+        self.assertNotIn("Runtime", before)
+        write(self.root, ".ai/infra/compute/inny/card.md", COMPUTE_CARD.replace("vmid: 101", "vmid: 102"))
+        self.assertEqual(sf.generate("foo", self.root), before)
+
+    def test_module_generated_md_drift(self):
+        # HOM-872 A3: a module card with code_refs deploy/foo/** gets .ai/modules/m/generated.md;
+        # when it differs, the check exits 1 and names the file.
+        write(self.root, ".ai/cezar/services/foo/generated.md", sf.stamp(sf.generate("foo", self.root), None))
+        write(self.root, ".ai/modules/m/card.md", MODULE_CARD)
+        write(self.root, ".ai/modules/m/generated.md", "stale\n")
+        old_root = sf.ROOT
+        sf.ROOT = self.root
+        self.addCleanup(setattr, sf, "ROOT", old_root)
+        with unittest.mock.patch.object(sf, "changed_since", return_value=None):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(sf.main([]), 1)
+            self.assertIn("FAIL .ai/modules/m/generated.md differs", buf.getvalue())
+            self.assertNotIn(".ai/cezar/services/foo/generated.md differs", buf.getvalue())
+            self.assertIn("m", sf.module_targets(self.root))
+            write(self.root, ".ai/modules/m/generated.md", sf.stamp(sf.generate("foo", self.root), None))
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(sf.main([]), 0, buf.getvalue())
+        self.assertIn(".ai/infra/compute/", sf.inputs_of("foo"))
+        self.assertIn(".ai/modules/", sf.inputs_of("foo"))
 
     def test_never_prints_env_values(self):
         self.assertNotIn("do-not-print-me", sf.generate("foo", self.root))
