@@ -573,6 +573,26 @@ class Tiers(ServiceFolders):
         self.assertTrue(any("domains/e/card.md" in e and "parent nope" in e for e in errs), errs)
         self.assertTrue(any("domains/e/card.md" in e and ".ai/cezar/domains/e.yaml" in e for e in errs), errs)
 
+    def test_agent_drift(self):
+        # HOM-928 A2: the module agent.yaml wins; a different old .ai/cezar/services/<m>/agent.yaml is drift
+        new = "service: a\nkind: service\nmodel: sonnet\nwrite_paths: [deploy/a/**, .ai/modules/a/**]\ncontext: [x.md]\n"
+        old = "service: a\nkind: service\nmodel: opus\nwrite_paths: [deploy/a/**]\ncontext: [y.md]\n"
+        f = self.files(**{".ai/modules/a/agent/agent.yaml": new, ".ai/cezar/services/a/agent.yaml": old,
+                          ".ai/modules/b/agent/agent.yaml": "service: b\nkind: service\n"})
+        root = self.make(f)
+        errs, warns = c.agent_drift([], root)
+        self.assertEqual(errs, [])
+        self.assertEqual(len(warns), 1, warns)
+        self.assertIn(".ai/cezar/services/a/agent.yaml", warns[0])
+        self.assertIn("model, write_paths", warns[0])  # context differs by design: not compared
+        self.assertIn("module file wins", warns[0])
+        # editing the shadowed old file has no effect: an error for the change that touches it
+        errs, warns = c.agent_drift([".ai/cezar/services/a/agent.yaml"], root)
+        self.assertEqual((len(errs), warns), (1, []))
+        same = self.make(self.files(**{".ai/modules/a/agent/agent.yaml": new,
+                                       ".ai/cezar/services/a/agent.yaml": new.replace("x.md", "y.md")}))
+        self.assertEqual(c.agent_drift([".ai/cezar/services/a/agent.yaml"], same), ([], []))
+
     def test_wiring_names_own_modules_only(self):
         wiring = "events:\n  - name: x.y.done\n    producer: a\n    consumers: [b, c]\n"
         errs = c.validate_tiers(self.make(self.files(**{".ai/domains/d/wiring.yaml": wiring})))

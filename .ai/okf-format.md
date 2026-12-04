@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3), the Cezar service folders and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-04T13:31:17Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T18:40:00Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -112,7 +112,7 @@ Module file roles (`.ai/modules/<m>/`):
 | `card.md` | hand | OKF card (format above, at most 60 lines): contract and routing; `code_refs: [deploy/<x>/**]` points at the code (no second `manifest.json`) |
 | `generated.md` | generator only | computed facts; never edit by hand |
 | `agent/AGENT.md` | hand | the module agent's instructions |
-| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract meant for `scripts/agent/kontekst` and the hooks (today they read `.ai/cezar/services/<s>/agent.yaml`) |
+| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract read by `scripts/agent/kontekst`, `scripts/agent/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Rule (HOM-928): the module file wins**: when both `.ai/modules/<m>/agent/agent.yaml` and `.ai/cezar/services/<m>/agent.yaml` exist, the tools read only the module one (and its `invariants.yaml`); `check_okf.py` warns while the old file differs in a contract key and fails a change that edits the shadowed old file. While the old folder exists, a module role may also edit its `card.md` and `generated.md` |
 | `agent/events.yaml` | hand | events the module emits and consumes: `events.yaml` of Service folders without `consumers`/`producer` (Invariant 1) |
 | `agent/invariants.yaml` | hand | checkable rules, kinds as in Service folders |
 | `skills/<s>/SKILL.md` | hand | a procedure loaded by path; NOT a Claude Code skill (never in `.claude/skills/`) |

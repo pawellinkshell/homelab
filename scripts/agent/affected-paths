@@ -11,7 +11,9 @@ Deterministic, no model. Sources, in this order:
      (`.ai/okf/<id>.md`) adds `deploy/<stack>/**` or the card's `code_refs`.
      Common Polish/English words (ASCII_WORDS) count only in backticks or as a path;
      A service folder name (`.ai/cezar/services/<name>/`, HOM-380) adds its card.md and the
-     card's `code_refs` (source service:<name>);
+     card's `code_refs` (source service:<name>); a module name (`.ai/modules/<m>/`, HOM-928)
+     adds its card.md and the card's `code_refs`, and a path inside `.ai/modules/<m>/` adds the
+     module card (source module:<m>);
   3. OKF and service cards: every card whose `code_refs` cover a found path is added too
      (the card changes in the same PR, check_okf.py).
 The set over-approximates on purpose: an extra path can only make the class stricter.
@@ -106,6 +108,16 @@ def services(repo):
     return res
 
 
+def modules(repo):
+    """Module name -> (card path, code_refs) from .ai/modules/<m>/card.md (HOM-928)."""
+    res = {}
+    for f in sorted((repo / ".ai/modules").glob("*/card.md")):
+        m = re.search(r"^code_refs:\s*\[(.*)\]\s*$", f.read_text(encoding="utf-8"), re.M)
+        refs = [r.strip().strip("'\"") for r in m.group(1).split(",") if r.strip()] if m else []
+        res[f.parent.name] = (str(f.relative_to(repo).as_posix()), refs)
+    return res
+
+
 def stacks(files):
     return sorted({f.split("/")[1] for f in files if f.startswith("deploy/") and f.count("/") >= 2})
 
@@ -138,7 +150,8 @@ def explicit(text, files):
     dirs = {f.rsplit("/", 1)[0] for f in files if "/" in f}
     found = {}
     for tok in PATH_RE.findall(text):
-        tok = tok.strip(".,;:)(").removeprefix("./")
+        # HOM-928: strip only trailing punctuation; a leading dot belongs to .ai/, .claude/, .github/
+        tok = tok.rstrip(".,;:)(").removeprefix("./")
         if not tok or ".." in tok.split("/") or tok.startswith("/"):
             continue
         if matches(tok, files):
@@ -203,7 +216,20 @@ def compute(text, repo=REPO, classify=None):
             for ref in refs:
                 if matches(ref, files):
                     add(ref, f"service:{name}")
-    every = [(f".ai/okf/{cid}.md", refs) for cid, refs in card_refs.items()] + list(svc.values())
+    mods = modules(repo)
+    for name, (card, refs) in mods.items():
+        base = f".ai/modules/{name}/"
+        inside = [p for p in found if p.startswith(base)]
+        for p in inside:  # a path in the module folder is a change of that module
+            add(p, f"module:{name}")
+        if inside or name in in_code or (name in in_plain and name not in ASCII_WORDS):
+            add(card, f"module:{name}")
+            if not inside:
+                for ref in refs:
+                    if matches(ref, files):
+                        add(ref, f"module:{name}")
+    every = ([(f".ai/okf/{cid}.md", refs) for cid, refs in card_refs.items()] + list(svc.values())
+             + list(mods.values()))
     for card, refs in every:
         if card in found:
             continue

@@ -36,6 +36,9 @@ Errors:
   events.yaml, agent.yaml), a YAML file that does not parse or whose `service:` is not
   the folder name, an agent.yaml without `kind:` service, host or gate (HOM-512), a card whose `domain` has no .ai/cezar/domains/<domain>.yaml listing
   the service, or a domain file listing a service without a folder.
+- agent drift (HOM-928): a change that edits .ai/cezar/services/<m>/agent.yaml while
+  .ai/modules/<m>/agent/agent.yaml (which wins) differs from it in a contract key; without
+  such an edit the drift is only a warning.
 - agent memory (HOM-452): a card in .ai/okf/decisions/ or .ai/okf/policies/ (id
   decisions/<x>, policies/<x>) whose type is not Decision/Policy, without description,
   generated or sources (list of {id, resource}; OKF v0.3 resolution, HOM-508: a path resolves
@@ -55,6 +58,7 @@ scripts/okf/miniyaml.py (the YAML subset the cards use, one-line flow mappings i
 import argparse
 import datetime as dt
 import fnmatch
+import glob
 import os
 import posixpath
 import re
@@ -624,6 +628,37 @@ def _load_yaml(root, path, errors):
         return None
 
 
+# HOM-928: keys of the agent contract compared between a module's agent/agent.yaml and an old
+# .ai/cezar/services/<m>/agent.yaml (`context` and comments differ by design: not compared).
+AGENT_CONTRACT_KEYS = ("kind", "domain", "model", "effort", "workflows", "mcp", "tools", "write_paths", "never")
+
+
+def agent_drift(changed, root=ROOT):
+    """(errors, warnings) for module agents that still have an old service folder agent.yaml with a
+    different contract. The module file wins (.ai/okf-format.md „Local extensions”), so a change
+    that edits the shadowed old file fails; otherwise the drift is a warning."""
+    errors, warnings = [], []
+    for new in sorted(glob.glob(os.path.join(root, BUNDLE, "modules", "*", "agent", "agent.yaml"))):
+        m = os.path.basename(os.path.dirname(os.path.dirname(new)))
+        old = f"{SERVICES_DIR}/{m}/agent.yaml"
+        if not os.path.isfile(os.path.join(root, old)):
+            continue
+        try:
+            a, b = miniyaml.load(new) or {}, miniyaml.load(os.path.join(root, old)) or {}
+        except ValueError:
+            continue  # the parse error is reported elsewhere
+        keys = [k for k in AGENT_CONTRACT_KEYS if a.get(k) != b.get(k)]
+        if not keys:
+            continue
+        msg = (f"{old} differs from {BUNDLE}/modules/{m}/agent/agent.yaml in {', '.join(keys)}: "
+               "the module file wins, the old one is ignored")
+        if old in changed:
+            errors.append(msg + " (edit the module file, or make both equal)")
+        else:
+            warnings.append(msg)
+    return errors, warnings
+
+
 def validate_tiers(root=ROOT):
     """Tier rules of the modular monolith (HOM-867 T1b, HOM-871; .ai/okf-format.md „Local
     extensions”): a module names events, not modules (Invariant 1); consumers/producer only in
@@ -896,8 +931,9 @@ def main():
     d_err += date_bump(changed, cards, lambda p: git_text(mb, p), file_text)
     s_err, warnings = staleness(cards, touched, dt.datetime.now(dt.timezone.utc))
     c_err, c_warn = claim_check(cards, changed, repo=claims_mod.repo_url())
-    errors += d_err + s_err + c_err
-    warnings += c_warn
+    a_err, a_warn = agent_drift(changed)
+    errors += d_err + s_err + c_err + a_err
+    warnings += c_warn + a_warn
     warnings += orphans(cards)
     warnings += scorecard()
     for w in warnings:

@@ -237,6 +237,59 @@ class BoundedContext(Base):
             self.assertIsNotNone(ma.role_paths(root, dom.stem), dom.stem)
 
 
+MODULE_FILES = {  # HOM-928: module agents in .ai/modules/<m>/agent/agent.yaml
+    ".ai/modules/spliit/agent/agent.yaml":
+        "service: spliit\nkind: service\ndomain: papers-and-money\n"
+        "write_paths: [deploy/spliit/**, .ai/modules/spliit/**]\n",
+    ".ai/modules/spliit/card.md": "---\ntype: Module\nparent: papers-and-money\ncode_refs: [deploy/spliit/**]\n---\n",
+    # firefly has both files: the module one wins, the old one (docs/finanse*.md) is ignored
+    ".ai/modules/firefly/agent/agent.yaml":
+        "service: firefly\nkind: service\ndomain: papers-and-money\n"
+        "write_paths: [deploy/firefly/**, .ai/modules/firefly/**]\n",
+    ".ai/cezar/services/firefly/card.md": "---\ndomain: papers-and-money\ncode_refs: [deploy/firefly/**]\n---\n",
+}
+
+
+class Modules(Base):
+    def setUp(self):
+        super().setUp()
+        for rel, text in MODULE_FILES.items():
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / rel).write_text(text)
+
+    def test_module_role_write_paths(self):  # HOM-928 A3
+        e = self.env("spliit")
+        for rel in ("deploy/spliit/nginx.conf", ".ai/modules/spliit/card.md", ".ai/modules/spliit/agent/agent.yaml"):
+            self.assertIsNone(self.edit(rel, e), rel)
+        for rel in ("deploy/firefly/a.py", ".ai/modules/firefly/card.md", "docs/finanse.md"):
+            self.assertIn("bounded-context", self.edit(rel, e) or "", rel)
+
+    def test_module_wins_over_old_folder(self):  # HOM-928 A2/A3
+        e = self.env("firefly")
+        for rel in ("deploy/firefly/a.py", ".ai/modules/firefly/card.md",
+                    # the old card and generated.md stay writable while the old folder exists
+                    ".ai/cezar/services/firefly/card.md", ".ai/cezar/services/firefly/generated.md"):
+            self.assertIsNone(self.edit(rel, e), rel)
+        self.assertIsNotNone(self.edit("docs/finanse.md", e))  # only the old file allowed it
+
+    def test_domain_role_takes_its_modules(self):  # HOM-928 A3
+        e = self.env("papers-and-money")
+        for rel in ("deploy/spliit/a", ".ai/modules/spliit/card.md", "deploy/poczta/app.py"):
+            self.assertIsNone(self.edit(rel, e), rel)
+        self.assertIsNotNone(self.edit("deploy/nightly-backup/a", e))
+
+    def test_real_repo_module_roles_resolve(self):
+        root = D.parent.parent
+        for d in sorted((root / ".ai/modules").glob("*/agent/agent.yaml")):
+            m = d.parent.parent.name
+            paths = ma.role_paths(root, m)
+            self.assertTrue(ma.allowed(f".ai/modules/{m}/card.md", paths), m)
+            # a module need not have deploy/<m>/ (homeassistant): its own write_paths are the role
+            wp = ma.as_list(ma.yaml_key(d.read_text(encoding="utf-8"), "write_paths"))
+            self.assertTrue(wp, m)
+            self.assertTrue(set(wp) <= set(paths), m)
+
+
 class Dependencies(Base):
     def test_manifest_denied_even_inside_context(self):
         e = self.env("poczta")

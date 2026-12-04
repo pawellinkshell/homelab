@@ -103,6 +103,43 @@ class T(unittest.TestCase):
             so.main(io.StringIO(json.dumps(data)), {"HOMELAB_ROLA": "paperless"})
         self.assertEqual(buf.getvalue(), "")
 
+    def add_modules(self):  # HOM-928: spliit is a module only; paperless gets a module file that wins
+        for rel, text in {
+            ".ai/modules/spliit/agent/agent.yaml":
+                "service: spliit\nkind: service\ndomain: papers-and-money\ncontext:\n"
+                "  - .ai/modules/spliit/card.md\n  - .ai/domains/papers-and-money/card.md\n"
+                "write_paths: [deploy/spliit/**, .ai/modules/spliit/**]\n",
+            ".ai/modules/spliit/card.md": "x\n",
+            ".ai/domains/papers-and-money/card.md": "x\n",
+            "deploy/spliit/compose.yaml": "x\n",
+            ".ai/modules/paperless/agent/agent.yaml":
+                "service: paperless\nkind: service\ncontext:\n  - .ai/modules/paperless/card.md\n"
+                "write_paths: [deploy/paperless/**, .ai/modules/paperless/**]\n",
+            ".ai/modules/paperless/card.md": "x\n",
+        }.items():
+            p = self.root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+
+    def test_module_role(self):  # HOM-928 A3
+        self.add_modules()
+        env = {"HOMELAB_ROLA": "spliit"}
+        for rel in ("deploy/spliit/compose.yaml", ".ai/modules/spliit/card.md",
+                    ".ai/domains/papers-and-money/card.md", "CLAUDE.md"):
+            self.assertIsNone(self.run_hook("Read", rel, env), rel)
+        got = self.run_hook("Read", "deploy/paperless/compose.yaml", env)
+        self.assertIn("to zakres agenta paperless", got["additionalContext"])
+        # the module owner is named for a path only its module file covers
+        got = self.run_hook("Read", "deploy/spliit/compose.yaml")
+        self.assertIn("to zakres agenta spliit", got["additionalContext"])
+
+    def test_module_file_wins(self):  # HOM-928 A2/A3
+        self.add_modules()
+        self.assertIsNone(self.run_hook("Read", ".ai/modules/paperless/card.md"))
+        # docs/dokumenty.md and the old context file were only in the old agent.yaml
+        self.assertIsNotNone(self.run_hook("Read", "docs/wspolne.md"))
+        self.assertIsNotNone(self.run_hook("Read", "docs/dokumenty.md"))
+
     def test_block_list(self):
         text = "context:\n  - a.md  # x\n  - 'b.md'\nnext: 1\n"
         self.assertEqual(so.block_list(text, "context"), ["a.md", "b.md"])
