@@ -20,7 +20,7 @@
     "do": "2026-11-10T08:20:00+01:00",
     "issue": "HOM-2",
     "n": 1,
-    "nowa": "blocked — owner-wait: etykieta czeka-na-właściciela; budget: 9 przebiegów Cezara > 8; budget: 7.50 USD Cezara > 5.00",
+    "nowa": "blocked — owner-wait: etykieta czeka-na-właściciela; budget: 9 przebiegów > 8; budget: 7.50 USD przebiegów > 5.00",
     "od": "2026-11-10T08:20:00+01:00",
     "rodzaj": "decyzja"
    },
@@ -131,7 +131,7 @@
     "do": "2026-11-10T08:20:00+01:00",
     "issue": "HOM-2",
     "n": 1,
-    "nowa": "blocked — owner-wait: etykieta czeka-na-właściciela; budget: 9 przebiegów Cezara > 8; budget: 7.50 USD Cezara > 5.00",
+    "nowa": "blocked — owner-wait: etykieta czeka-na-właściciela; budget: 9 przebiegów > 8; budget: 7.50 USD przebiegów > 5.00",
     "od": "2026-11-10T08:20:00+01:00",
     "rodzaj": "decyzja"
    },
