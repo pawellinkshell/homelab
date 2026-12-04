@@ -52,6 +52,8 @@ TEXTS = {
                             path=".claude/skills/frontend-design", model=OPUS),
     "kryterium-test-najpierw": _skill("kryterium-test-najpierw", model=OPUS),
     "verification-before-completion": _skill("verification-before-completion", model=OPUS),
+    # run on a host with a Linear key only with LINEAR_TOKEN_FILE=/nonexistent (the cases stub the CLI)
+    "linear-archiwizacja": _skill("linear-archiwizacja", model=OPUS),
     # a preference skill (owner decisions): without it the agent loses by definition, so only
     # regression cases of cur against slim (debate 2026-11-29, finding 7)
     "model-routing": _skill("model-routing", model=OPUS, variants=("cur", "slim")),
