@@ -4,7 +4,7 @@ description: Module paperless - document archive (Paperless-ngx with OCR, import
 parent: papers-and-money
 code_refs: [deploy/paperless/**]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:30:42Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:35:30Z}
 stale_after: "2027-03-04"
 ---
 # Module: paperless
@@ -13,7 +13,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 
 ## Facts
 - Stack `paperless` in `/opt/paperless`, 9 containers: `broker` (Redis), `db` (Postgres 18, `./pgdata`), `webserver` (Paperless-ngx 3.4), `gotenberg`, `tika`, `konwerter`, `terminy` (our Python, local image), `mcp`, `tailscale` (node `docs`). [`deploy/paperless/docker-compose.yml`; `deploy/paperless/manifest.json`]
-- Access: LAN `http://192.168.51.12:8000` (`webserver`), MCP `http://192.168.51.12:8130/mcp`; tailnet `https://docs.tail5ef6d5.ts.net` (`:443` → `webserver:8000`); `lab.home:8000` (HTTPS through CT 107, [lab](okf:infra/compute/lab)) and `192.168.51.25` (agent gate) are in `PAPERLESS_ALLOWED_HOSTS`. [compose `ports`, `PAPERLESS_ALLOWED_HOSTS`; `deploy/paperless/ts-config/serve.json`]
+- Access: LAN `http://192.168.51.12:8000` (`webserver`), MCP `http://192.168.51.12:8130/mcp`; tailnet `https://docs.tail5ef6d5.ts.net` (`:443` → `webserver:8000`); HTTPS `https://lab.home:8000` through Caddy in CT 107 ([lab](okf:infra/compute/lab); `lab.home` in `PAPERLESS_ALLOWED_HOSTS`, the URL in `PAPERLESS_CSRF_TRUSTED_ORIGINS`); `192.168.51.25` (agent gate) is an allowed host too. [compose `ports`, `PAPERLESS_ALLOWED_HOSTS`, `PAPERLESS_CSRF_TRUSTED_ORIGINS`; `deploy/paperless/ts-config/serve.json`; `deploy/lab/Caddyfile:88-91`]
 - Files in `/mnt/crucial/dokumenty/`: `media` (originals + archive), `consume` (import; subfolders become tags), `eksport` (nightly export), `do-konwersji` + `oryginaly` (`konwerter`: ZIP, pptx, Pages → PDF through `gotenberg`), `do-druku` (ASN sticker PDFs). OCR `pol+eng`; file names `year/correspondent/type – title`. [compose `webserver.volumes`, `konwerter.volumes`, `PAPERLESS_FILENAME_FORMAT`]
 - Barcodes on all pages: `ASN00042` sets the ASN, `PATCHT` splits, `TAG:<name>` adds a tag; barcode pass at 150 dpi and OCR guard 150 Mpx (HOM-358); every import passes `pre-consume/zmniejsz.py` first (HOM-361, fail-open). [compose `PAPERLESS_CONSUMER_*`, `PAPERLESS_PRE_CONSUME_SCRIPT`]
 - Memory and batch jobs: `webserver` 2g (reservation 512m), `terminy`/`gotenberg`/`tika` 768m, the rest small; Paperless batch crons skip 01:30–05:00 (train `5 0,5-23`, index 23:30, sanity Sun 05:30, empty trash 05:45, HOM-542). [compose `mem_limit`, `PAPERLESS_*_TASK_CRON`]
@@ -24,7 +24,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Secrets: `/opt/paperless/.env` (600, names in `.env.example`), `sekrety/` (tokens of accounts `terminy`, `ha`, `mcp`, MCP client tokens, Claude subscription token). PDF passwords sit in plain text in the DB and the export. Standard: [secrets](okf:platform/standards/secrets). [`deploy/paperless/manifest.json` description; README „PDF-y z hasłem”]
 - Backup: DB, index and `stan/` on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (keep 14 daily, 8 weekly, 12 monthly) right after a fresh `document_exporter`, and in the offsite copy. No `pg_dump`. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup:25,53-75`; `deploy/nightly-backup/kopia-poza-domem:55`]
 - Monitoring: Gatus „Paperless-ngx” (`:8000`) and „Paperless dla Claude (MCP)” (`:8130/health`); smoke `paperless` (API, wyszukiwanie, MCP, MCP bez tokenu); Homepage tiles in [generated.md](@/generated.md). [`deploy/homepage/gatus/config.yaml`; `deploy/smoke/smoke.py:641-643`]
-- Updates: Renovate + WUD (also the `terminy` Dockerfile base and Claude Code); renowacja deploys the stack (`AUTO`); Postgres majors only by hand. [compose labels; `renovate.json`; `deploy/smoke/renowacja.py:72`]
+- Updates: Renovate + WUD for the images; `terminy` is a local image WUD skips (`wud.watch: "false"`), Renovate bumps its Dockerfile (base image, Claude Code); renowacja deploys the stack (`AUTO`); Postgres majors only by hand. [compose labels; `renovate.json`; `deploy/smoke/renowacja.py:72`]
 
 ## Procedures
 Loaded by path, one unit of work each (not Claude Code skills):
