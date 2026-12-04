@@ -45,7 +45,7 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 - Never ship `.env`/`.pem` through the manifest; inline public certs.
 
 ## Check
-- `python3 scripts/smoke/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark), `ha-admin odczyt` and `ha-admin dozwolone` (light.turn_on `brightness_pct` on `light.zz_bramka`, not refused; ⏭️ while HA_ADMIN_TOKEN empty), `ha-admin poza listą` refused by the gate (403, or 400 for a bad value, with the mark; HOM-663).
+- `python3 scripts/smoke/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark), `ha-admin odczyt`/`dozwolone` (⏭️ without HA_ADMIN_TOKEN), `poza listą` 400/403 with the mark.
 - `ssh pve-op status 108 bramka.service`, `ssh pve-op logs 108 bramka.service`; `curl -s http://192.168.51.25:8200/zdrowie`.
 
 - Beszel agent (HOM-562): `beszel-agent` `192.168.51.25:45876` (hub key only; `KEY=` in `/usr/local/lib/bramka/beszel-agent.env`, owner-made, outside the repo) + `beszel-proxy` (read-only Docker, internal network `obrazy`). The key file must exist before deploy: without `KEY` the agent crash-loops and the deploy fails.
