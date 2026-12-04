@@ -133,8 +133,8 @@ class ServiceMap(Base):
         self.assertEqual(paths[".ai/cezar/services/paperless/card.md"]["source"], ["okf:docs/dokumenty.md"])
 
     def test_module_folder_maps_to_module(self):  # HOM-928 A4
-        for rel, body in {".ai/modules/spliit/card.md": "---\ntype: Module\ncode_refs: [deploy/spliit/**]\n---\n",
-                          ".ai/modules/spliit/agent/agent.yaml": "service: spliit\n",
+        for rel, body in {".ai/modules/spliit/card.md": "---\ntype: Module\ncode_refs: [deploy/spliit/**, docs/rozliczenia.md]\n---\n",
+                          ".ai/modules/spliit/agent/agent.yaml": "service: spliit\n", "docs/rozliczenia.md": "",
                           "deploy/spliit/docker-compose.yml": ""}.items():
             (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / rel).write_text(body, encoding="utf-8")
