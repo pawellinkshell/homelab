@@ -5,10 +5,12 @@ service: wymiana
 domain: personal-data
 code_refs: [deploy/wymiana/**, .ai/cezar/services/wymiana/events.yaml, .ai/cezar/services/wymiana/invariants.yaml, .ai/cezar/services/wymiana/agent.yaml]
 docs: [deploy/wymiana/README.md, docs/udostepnianie-plikow.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T22:35:00Z}
 stale_after: "2027-02-18"
 ---
 # Wymiana (service card)
+
+Moved: module [wymiana](okf:modules/wymiana) (HOM-867 T6.15) now holds the contract, events, agent and deploy; this folder stays until T7.
 
 Context „Media” (`media`) of domain personal-data. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
