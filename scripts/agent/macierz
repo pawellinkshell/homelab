@@ -113,11 +113,13 @@ BLOCKING = {"owner-wait", "blocked-by", "retry-limit", "budget", "capacity"}
 # HOM-392: budget per issue, not per workflow. From task-cost (HOM-75 data, 141 merged tasks,
 # 2026-11-16..22): Cezar runs p99 4, max 6; Cezar USD p99 2.45, max 2.89; CT 103 sessions p99 10,
 # max 10. A limit sits above the max, so a normal task never meets it; only a loop does.
-BUDGET_RUNS = 8                      # Cezar runs (homelab-pr, pr-review, ...) of the issue
+BUDGET_RUNS = 8                      # Cezar + Orca runs (homelab-pr, pr-review, ...) of the issue
 BUDGET_USD = 5.0                     # their costUsd (API pricing, the subscription pays)
 BUDGET_SESSIONS = 12                 # background sessions started by handoff (RUN_STARTED)
 RUN_END = ("execution.cezar_run.finished", "execution.cezar_run.failed",
-           "execution.cezar_run.cancelled")   # HOM-389: zdarzenia-hostow imports GET /runs
+           "execution.cezar_run.cancelled",   # HOM-389: zdarzenia-hostow imports GET /runs
+           "execution.orca_run.finished", "execution.orca_run.failed",
+           "execution.orca_run.cancelled")    # HOM-809: and the Orca run registry
 ANSWERED = "factory.owner_ask.answered"     # HOM-441: written by nadzorca; resets the budget
 WINDOW_PL = {"5h": "limit 5 h", "tydzien": "limit tygodniowy"}
 
@@ -249,8 +251,8 @@ def own_events(idx, issue, prs=False):
 def budget(events, issue):
     """HOM-392: what the issue used since the owner last answered it (fold, no I/O).
 
-    Cezar runs: the issue's own runs (`execution.cezar_run.*` end events, issue from the run
-    title, HOM-389) and the runs on its PRs (pr-review runs carry no issue in the title: their PR
+    Engine runs: the issue's own runs (`execution.cezar_run.*` and, HOM-809, `execution.orca_run.*`
+    end events, issue from the run title or the Orca run record, HOM-389) and the runs on its PRs (pr-review runs carry no issue in the title: their PR
     is tied to the issue by any ledger event with that issue and `data.pr`, and REVIEW_PASS/FAIL
     name the issue themselves). One run counts once (id prefix of 8); its cost is the highest
     value seen (`koszt_usd`, `cost_usd`; a resumed run ends again with a larger total).
@@ -298,9 +300,9 @@ def over_budget(b):
     """Polish reasons the budget is spent, [] when not (pure)."""
     out = []
     if b["runs"] > BUDGET_RUNS:
-        out.append(f'{b["runs"]} przebiegów Cezara > {BUDGET_RUNS}')
+        out.append(f'{b["runs"]} przebiegów > {BUDGET_RUNS}')
     if b["usd"] > BUDGET_USD:
-        out.append(f'{b["usd"]:.2f} USD Cezara > {BUDGET_USD:.2f}')
+        out.append(f'{b["usd"]:.2f} USD przebiegów > {BUDGET_USD:.2f}')
     if b["sessions"] > BUDGET_SESSIONS:
         out.append(f'{b["sessions"]} sesji > {BUDGET_SESSIONS}')
     return out
@@ -344,12 +346,12 @@ def budget_report(issue, b, over):
     diff = (f"{REPO_URL}/compare/{d[1]}...{d[2]} (PR #{d[0]})" if d
             else "brak dwóch różnych commitów po recenzji" + (
                 f"; PR: {', '.join('#' + p for p in b['prs'])}" if b["prs"] else ""))
-    runs = "\n".join("   " + x for x in lines) if lines else "   - brak przebiegów Cezara"
+    runs = "\n".join("   " + x for x in lines) if lines else "   - brak przebiegów Cezara ani Orca"
     return (f"**Dla właściciela**\n\n"
             f"**Co:** Zadanie {issue} przekroczyło budżet prób ({'; '.join(over)}): zdecyduj, czy dać nowy.\n"
             f"**Po co:** Nadzorca nie uruchamia zadania, które się zapętliło, dopóki nie zdecydujesz.\n"
             f"**Kroki:**\n"
-            f"1. Przejrzyj raport. Razem: przebiegi Cezara {b['runs']}, koszt {b['usd']:.2f} USD, "
+            f"1. Przejrzyj raport. Razem: przebiegi Cezara i Orca {b['runs']}, koszt {b['usd']:.2f} USD, "
             f"sesje {b['sessions']} (limit {BUDGET_RUNS} / {BUDGET_USD:.2f} USD / {BUDGET_SESSIONS}). "
             f"Gdzie padało: {where}. Ostatnie przebiegi:\n{runs}\n"
             f"2. Diff ostatnich prób: {diff}\n"

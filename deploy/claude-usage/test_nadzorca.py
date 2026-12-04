@@ -676,7 +676,7 @@ class QuarantineTest(unittest.TestCase):
 
     def test_over_budget_parked_and_logged(self):
         m = {"HOM-5": {**row("HOM-5", executable=False), "reasons": [
-                 {"rule": "budget", "detail": "9 przebiegów Cezara > 8"}]},
+                 {"rule": "budget", "detail": "9 przebiegów > 8"}]},
              "HOM-6": {**row("HOM-6", executable=False), "reasons": [
                  {"rule": "owner-wait", "detail": "etykieta"},
                  {"rule": "budget", "detail": "13 sesji > 12"}]}}
@@ -688,7 +688,7 @@ class QuarantineTest(unittest.TestCase):
         e = [x for x in ledger_events() if x["type"] == "OWNER_ASKED"]
         self.assertEqual(len(e), 1)
         self.assertEqual((e[0]["issue"], e[0]["data"]["why"], e[0]["data"]["reasons"]),
-                         ("HOM-5", "budget", ["9 przebiegów Cezara > 8"]))
+                         ("HOM-5", "budget", ["9 przebiegów > 8"]))
 
     def test_dry_run_writes_nothing(self):
         acts = self.acts({"HOM-5": {**row("HOM-5", executable=False), "reasons": [
