@@ -4,7 +4,7 @@ description: Domain card of home (Dom) - contexts automation and voice, the voic
 domain: home
 code_refs: []
 docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:10:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:21:03Z}
 stale_after: "2027-03-04"
 ---
 # Domain: home
@@ -18,7 +18,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 - Flow „Głos”: a household member speaks a command → Assist does not recognise it → Claude takes it over (pytania) → on Monday 06:40 glos turns the takeovers into a dictionary PR → from there as any PR of the agent factory. [`docs/event-storming.md` „Poziom procesów” 5; [wiring.yaml](wiring.yaml)]
 - Pivotal events: none in the domain file (`pivotal_events: []`). Events with a carrier today: `voice.takeover.recorded`, `voice.dictionary.extended`, `voice.question.answered`, `automation.doorbell.streamed`; proposed (no carrier): `voice.command.recognised`, `voice.command.unrecognised`, `automation.charger.switched`. [`.ai/cezar/services/{glos,pytania,ezviz-proxy,ha-asus-ladowanie}/events.yaml`]
 - Upstream: the hubs (ACL: HA integrations, Matter multi-admin). Downstream: the agent factory (takeovers feed the dictionary PR) and data continuity (backups). [`.ai/cezar/domains/home.yaml`; `docs/event-storming.md` „Mapa kontekstów”]
-- Modules (tier 2): [homeassistant](okf:modules/homeassistant) (context `automation`, T6.1). Planned from the domain's `services:` list: `glos`, `ezviz-proxy`, `pytania`, `ha-asus-ladowanie` (T6.x); until then their knowledge sits in the Cezar service folders `.ai/cezar/services/<service>/` and in the cards below.
+- Modules (tier 2): [homeassistant](okf:modules/homeassistant) (context `automation`, T6.1), [glos](okf:modules/glos) (context `voice`, T6.4). Planned from the domain's `services:` list: `ezviz-proxy`, `pytania`, `ha-asus-ladowanie` (T6.x); until then their knowledge sits in the Cezar service folders `.ai/cezar/services/<service>/` and in the cards below.
 - Read today: [smart-home](../../okf/smart-home.md) (hubs, automation rules), [smart-home-voice](../../okf/smart-home-voice.md) (glos, dictionary), [smart-home-questions](../../okf/smart-home-questions.md) (pytania, takeovers), [smart-home-lights](../../okf/smart-home-lights.md), [smart-home-matter](../../okf/smart-home-matter.md), [smart-home-inventory](../../okf/smart-home-inventory.md), [smart-home-appliances](../../okf/smart-home-appliances.md).
 
 ## Glossary
