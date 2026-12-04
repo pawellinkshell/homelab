@@ -6,7 +6,7 @@ service: immich
 emits:
   - name: media.photo.uploaded
     status: proposed
-    carrier: none we read; uploads land in the Immich DB and /mnt/crucial/immich/library
+    carrier: uploads land in the Immich DB and /mnt/crucial/immich/library; who reads them is the domain wiring.yaml
   - name: media.duplicates.measured
     carrier: report of scripts/immich/duplikaty.py (stdout or --json file), numbers copied into docs/immich-duplikaty.md
 consumes: []

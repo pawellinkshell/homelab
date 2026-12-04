@@ -1,6 +1,6 @@
 # Wiring of domain home (HOM-867 T6.0, D3): which side produces and consumes which event.
 # Same layout as .ai/domains/papers-and-money/wiring.yaml. Child modules (`producer`/`consumers`):
-# homeassistant (T6.1, HOM-952), glos (T6.4, HOM-959). Every other side is still a Cezar service folder
+# homeassistant (T6.1, HOM-952), glos (T6.4, HOM-959), ezviz-proxy (T6.7, HOM-973). Every other side is still a Cezar service folder
 # (`producer_service`/`consumer_services`); a name moves to `producer`/`consumers` when its module
 # card exists (T6.x). A side outside the
 # homelab (the owner, a household member) is `producer_external`/`consumer_external`.
@@ -28,7 +28,7 @@ events:
   - name: automation.doorbell.streamed
     context: automation
     carrier: RTSP stream rtsp://192.168.51.12:8554/drzwi (go2rtc), read by the HA Generic camera
-    producer_service: ezviz-proxy
+    producer: ezviz-proxy
     consumers: [homeassistant]
     consumer_external: [owner]
   - name: automation.charger.switched

@@ -5,10 +5,12 @@ service: ezviz-proxy
 domain: home
 code_refs: [deploy/ezviz-proxy/**, .ai/cezar/services/ezviz-proxy/events.yaml, .ai/cezar/services/ezviz-proxy/invariants.yaml, .ai/cezar/services/ezviz-proxy/agent.yaml]
 docs: [deploy/ezviz-proxy/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:42:22Z}
 stale_after: "2027-02-18"
 ---
 # EZVIZ doorbell proxy (service card)
+
+Moved: module [ezviz-proxy](okf:modules/ezviz-proxy) (HOM-867 T6.7) now holds the contract, events, agent, deploy and procedures; this folder stays until T7.
 
 Context „Automatyka” (`automation`) of domain home (HOM-114). Smart-home facts (HA side, hubs, pipelines) stay in card [smart-home](../../../okf/smart-home.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
