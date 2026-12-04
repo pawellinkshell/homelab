@@ -459,6 +459,45 @@ class Limits(Base):
         self.usage_json()
         self.assertEqual(self.acc.read()["state"], "nieznane")  # CLAUDE_CONFIG_DIR: not the timer's
 
+    def test_hom1000_a1_the_default_account_is_read_from_usage_json_only(self):
+        """HOM-1000 A1: one reading per account. For the timer's account the panel takes the
+        timer's usage.json and never asks the endpoint (its asks every 60 s, kept up by the
+        Homepage tile, made the timer's ask get 429 from 2026-12-01 19:40 on)."""
+        acc = self.default_account()
+        self.usage_json(age=30)
+        with mock.patch.dict(os.environ,
+                             {"CU_CREDENTIALS": os.path.join(self.dir, ".claude/.credentials.json")}):
+            for _ in range(3):
+                got = acc.read()
+                self.now += web.USAGE_TTL
+        self.assertEqual(self.asked, [])
+        self.assertEqual((got["state"], got["used_pct"], got["source"], got["error"]),
+                         ("OK", 31, "usage.json", None))
+
+    def test_hom1000_a1_the_reading_time_is_the_timers_ts(self):
+        """A kept reading carries its own time in `ts`; the file's mtime is only the write."""
+        acc = self.default_account()
+        path = self.usage_json(age=10)
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        data["ts"] = int(self.now - 600)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.utime(path, (self.now - 10, self.now - 10))
+        with mock.patch.dict(os.environ,
+                             {"CU_CREDENTIALS": os.path.join(self.dir, ".claude/.credentials.json")}):
+            got = acc.read()
+        self.assertEqual((got["read_at"], got["stale"]), (shadow.iso(int(self.now - 600)), True))
+
+    def test_hom1000_a1_retry_after_zero_is_not_a_said_wait(self):
+        """The endpoint answers 429 with `Retry-After: 0`: the gap must still double."""
+        self.assertIsNone(web.retry_after({"Retry-After": "0"}, self.now))
+        self.answer = urllib.error.HTTPError("u", 429, "slow down", {"Retry-After": "0"}, None)
+        self.acc.read()
+        self.now += 2 * web.USAGE_TTL - 1
+        self.acc.read()
+        self.assertEqual(len(self.asked), 1)
+
     def test_reshaped_answer(self):
         for answer in ([], {"five_hour": None}, {"five_hour": {"utilization": "x"}}):
             self.answer = answer
