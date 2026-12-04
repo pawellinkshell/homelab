@@ -626,11 +626,11 @@ class FailAndUnknown(unittest.TestCase):
     def test_no_third_review_without_the_owner(self):
         f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
         d = go(f)
-        self.assertEqual((d.action, d.stages), (Action.ESCALATE, REVIEWS))
+        self.assertEqual((d.action, d.stages), (Action.ESCALATE, ONE))  # HOM-883: round 3, Claude only
         again = go(Facts(1, HEAD, f.results, done=frozenset(d.keys)))
         self.assertEqual(again.action, Action.WAIT_OWNER)
         allowed = go(Facts(1, HEAD, f.results, done=frozenset(d.keys), extra_rounds=1))
-        self.assertEqual((allowed.action, allowed.stages), (Action.START, REVIEWS))
+        self.assertEqual((allowed.action, allowed.stages), (Action.START, ONE))
 
     def test_first_unknown_is_retried_and_burns_nothing(self):
         for stage in (CI, RC):
