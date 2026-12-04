@@ -62,6 +62,16 @@ class Refs(unittest.TestCase):
         for bad in ("okf:okf/secrets", "okf:platform", "okf:platform/", "okf:modules/../x"):
             self.assertIsNotNone(refs.resolve_okf_id(bad, self.root)[1], bad)
 
+    def test_bare_tier_0_root_id(self):
+        # HOM-904 A2 (resolver level): okf:infra / okf:platform name the root card
+        self.assertIn("no card", refs.resolve_okf_id("okf:infra", self.root)[1])
+        self.write(".ai/infra/card.md")
+        self.write(".ai/platform/card.md")
+        self.write(".ai/domains/card.md")
+        self.assertEqual(refs.resolve_okf_id("okf:infra", self.root), (".ai/infra/card.md", None))
+        self.assertEqual(refs.resolve_okf_id("okf:platform#x", self.root), (".ai/platform/card.md", None))
+        self.assertIsNotNone(refs.resolve_okf_id("okf:domains", self.root)[1])
+
     def test_is_ref_and_dispatch(self):
         self.assertTrue(refs.is_ref("@/a.md") and refs.is_ref("okf:infra/x"))
         self.assertFalse(refs.is_ref("a.md") or refs.is_ref("https://x") or refs.is_ref("/okf/a.md"))
