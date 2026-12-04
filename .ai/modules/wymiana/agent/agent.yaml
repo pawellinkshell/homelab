@@ -26,7 +26,7 @@ tools:
     - ssh pve-op app-deploy wymiana   # or scripts/smoke/wdroz.py wymiana
 write_paths: [deploy/wymiana/**, docs/udostepnianie-plikow.md, .ai/okf/media.md, .ai/modules/wymiana/**]
 never:
-  - mount anything besides /mnt/crucial/wymiana, ./data and the cache
+  - mount other shared data than /mnt/crucial/wymiana (the app also has ./data and its cache)
   - publish a LAN port (Funnel only)
   - turn on sign-up
   - change ts-config/serve.json without an owner-merged PR

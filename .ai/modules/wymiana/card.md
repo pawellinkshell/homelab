@@ -33,7 +33,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Change the stack in `deploy/wymiana/`, then follow [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## Don't
-- Never mount anything but the exchange folder, the app data and its cache; never turn on sign-up.
+- Never mount into the app anything but the exchange folder, its data and its cache; never turn on sign-up.
 - Never publish a LAN port (invariant `no-lan-port`).
 - Never change what Funnel exposes (`ts-config/serve.json`) without an owner-merged PR.
 
