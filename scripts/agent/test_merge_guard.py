@@ -20,6 +20,7 @@ CLAUDE, CODEX, EVAL, MERGE, DEPLOY = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX, S
                                       Stage.MERGE, Stage.DEPLOY)
 CHECKS = (CI, RC)
 PRE_MERGE = (CI, RC, CLAUDE, CODEX, EVAL)
+BEHIND_STAGES = (RC, EVAL)  # HOM-864: the stages that can read a head behind origin/main
 ONE = (CLAUDE,)  # the reviewers of class A and C
 FREE = UsageSignal(False, NOW)
 USED_UP = UsageSignal(True, NOW, NOW + 600)
@@ -377,6 +378,7 @@ def build(status, stage):
         Status.UNKNOWN_AGAIN: ([result(stage, State.UNKNOWN, at=NOW - 200),
                                 result(stage, State.UNKNOWN)], []),
         Status.LIMITED: ([result(stage, State.LIMIT, **old)], []),
+        Status.BEHIND: ([result(stage, State.BEHIND)], []),  # HOM-864: stage 2 or the eval
     }[status]
 
 
@@ -395,6 +397,8 @@ class EveryCombination(unittest.TestCase):
                 got = dict(zip(PRE_MERGE, combo))
                 if any(v == Status.ADVISORY for s, v in got.items() if s != CODEX):
                     continue  # HOM-883: only the second review can be advisory
+                if any(v == Status.BEHIND for s, v in got.items() if s not in BEHIND_STAGES):
+                    continue  # HOM-864: only stage 2 and the eval read `za_main`
                 results, running = [intake(klasa, True)], []
                 for stage, status in got.items():
                     more, run = build(status, stage)
@@ -423,6 +427,9 @@ class EveryCombination(unittest.TestCase):
                         self.assertNotIn(CODEX, x.stages, why)
                     self.assertNotIn(x.action, (Action.DEPLOY, Action.DONE), why)
                     self.assertEqual(x.burns_round, x.action == Action.RETURN_FOR_FIX, why)
+                    if x.action == Action.SYNC:  # HOM-864: only a head behind main is updated
+                        self.assertTrue(all(got[s] == Status.BEHIND for s in x.stages), why)
+                        self.assertEqual(x.keys, ("mg:1:%s:sync" % HEAD,), why)
                     if x.action == Action.RETRY:
                         self.assertTrue(all(got[s] == Status.UNKNOWN_ONCE for s in x.stages), why)
                 self.assertNotEqual(d.action, Action.HOLD_LIMIT, why)
@@ -442,13 +449,18 @@ class EveryCombination(unittest.TestCase):
                     key = (klasa,) + tuple(v for s, v in got.items() if s != CODEX)
                     seen = [(x.action, x.stages, x.keys, x.rounds) for x in (d, held)]
                     self.assertEqual(without_codex.setdefault(key, seen), seen, why)
-        others = (len(Status) - 1) ** (len(PRE_MERGE) - 1)  # ADVISORY: Codex only
-        self.assertEqual(count, 3 * len(Status) * others)
+        # ADVISORY: Codex only; BEHIND: stage 2 and the eval only
+        base = len(Status) - 2
+        per_stage = {s: base + (s == CODEX) + (s in BEHIND_STAGES) for s in PRE_MERGE}
+        others = 1
+        for s in PRE_MERGE:
+            others *= per_stage[s] if s != CODEX else 1
+        self.assertEqual(count, 3 * per_stage[CODEX] * others)
         self.assertEqual(len(without_codex), 2 * others)
 
     def test_build_gives_the_status(self):
         for status in Status:
-            stage = CODEX if status == Status.ADVISORY else CI
+            stage = {Status.ADVISORY: CODEX, Status.BEHIND: EVAL}.get(status, CI)
             results, running = build(status, stage)
             f = facts(intake("B"), *results, running=running)
             self.assertEqual(engine.stage_status(f, stage), status)
@@ -485,6 +497,84 @@ class NewSha(unittest.TestCase):
     def test_burned_rounds_survive_the_new_sha(self):
         d = go(facts(result(CLAUDE, State.FAIL, sha=OLD), intake()))
         self.assertEqual((d.action, d.rounds), (Action.START, 1))
+
+
+class BehindMain(unittest.TestCase):
+    """HOM-864 A6: a model-prompt head that fails only because it lacks origin/main (another PR
+    merged first) burns no round: merge-guard updates the branch once (SYNC), a failed update goes
+    to the owner, still without a round."""
+
+    SYNC_KEY = "mg:1:%s:sync" % HEAD
+
+    def all_passed(self, *more, **kw):
+        return facts(intake("B", needs_eval=True), *passed(*CHECKS, *REVIEWS), *more, **kw)
+
+    def test_eval_behind_main_syncs_without_a_round(self):
+        d = go(self.all_passed(result(EVAL, State.BEHIND)))
+        self.assertEqual((d.action, d.stages, d.keys, d.burns_round, d.rounds, d.exhausted),
+                         (Action.SYNC, (EVAL,), (self.SYNC_KEY,), False, 0, False))
+        self.assertEqual(engine.stage_status(self.all_passed(result(EVAL, State.BEHIND)), EVAL),
+                         Status.BEHIND)
+
+    def test_stage2_behind_main_syncs_and_a_real_fail_still_returns(self):
+        d = go(facts(intake("B", needs_eval=True), result(CI), result(RC, State.BEHIND)))
+        self.assertEqual((d.action, d.stages, d.keys, d.burns_round),
+                         (Action.SYNC, (RC,), (self.SYNC_KEY,), False))
+        d = go(facts(intake("B", needs_eval=True), result(CI, State.FAIL), result(RC, State.BEHIND)))
+        self.assertEqual((d.action, d.burns_round), (Action.RETURN_FOR_FIX, True))
+
+    def test_once_per_head_then_wait_for_the_new_head(self):
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=frozenset({self.SYNC_KEY})))
+        self.assertEqual((d.action, d.burns_round), (Action.WAIT, False))
+
+    def test_a_failed_update_asks_the_owner_without_a_round(self):
+        done = frozenset({self.SYNC_KEY, self.SYNC_KEY + engine.SYNC_FAILED})
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=done))
+        self.assertEqual((d.action, d.burns_round, d.exhausted, d.rounds),
+                         (Action.ESCALATE, False, False, 0))
+        self.assertFalse([k for k in d.keys if k.endswith(engine.ROUND_SUFFIXES)], d.keys)
+        later = go(self.all_passed(result(EVAL, State.BEHIND), done=done | frozenset(d.keys)))
+        self.assertEqual(later.action, Action.WAIT_OWNER)
+
+    def test_the_863_race_keeps_the_round_budget(self):
+        """#863: one round burned earlier, the head passed every gate, then main moved. Before
+        HOM-864 the eval read `odmowa` = FAIL and used up the 2nd round (ESCALATE)."""
+        before = frozenset({"mg:1:%s:return" % OLD})
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=before))
+        self.assertEqual((d.action, d.rounds, d.exhausted), (Action.SYNC, 1, False))
+        # the merged head (the update) starts over with the same rounds
+        new = "c" * 40
+        n = go(facts(*[result(s, State.BEHIND, sha=HEAD) for s in (EVAL,)], intake("B", True, new),
+                     sha=new, done=before | {self.SYNC_KEY}))
+        self.assertEqual((n.action, n.rounds), (Action.START, 1))
+        self.assertEqual(engine.failed_shas(facts(result(EVAL, State.BEHIND), sha=new,
+                                                  done=before | {self.SYNC_KEY})), {OLD})
+
+    def test_syncs_per_pr_are_bounded(self):
+        """WF-08: main moving faster than the PR's cycle stops after MAX_SYNCS, without a round."""
+        self.assertEqual(engine.MAX_SYNCS, 2)
+        older = frozenset({"mg:1:%s:sync" % OLD, "mg:1:%s:sync" % ("d" * 40)})
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=older))
+        self.assertEqual((d.action, d.keys, d.burns_round, d.exhausted, d.rounds),
+                         (Action.ESCALATE, (self.SYNC_KEY + ":escalate",), False, False, 0))
+        self.assertIn("po 2 aktualizacjach", d.reason)
+        one = go(self.all_passed(result(EVAL, State.BEHIND), done=older - {"mg:1:%s:sync" % OLD}))
+        self.assertEqual(one.action, Action.SYNC)
+        # another PR's syncs do not count
+        other = frozenset(k.replace("mg:1:", "mg:2:") for k in older)
+        self.assertEqual(go(self.all_passed(result(EVAL, State.BEHIND), done=other)).action,
+                         Action.SYNC)
+
+    def test_a_refused_merge_then_behind_main_syncs(self):
+        """Path (c): automerge refused the head (main moved during the merge) = a `nieznane` of
+        `scalenie`; the eval read on the next tick says `za_main`: SYNC, not RETRY or ESCALATE."""
+        d = go(self.all_passed(result(EVAL, State.BEHIND), result(MERGE, State.UNKNOWN)))
+        self.assertEqual((d.action, d.stages, d.burns_round), (Action.SYNC, (EVAL,), False))
+
+    def test_the_rounds_guard_goes_first(self):
+        done = frozenset({"mg:1:%s:return" % OLD, "mg:1:%s:return" % ("d" * 40)})
+        d = go(self.all_passed(result(EVAL, State.BEHIND), done=done))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
 
 
 class FailAndUnknown(unittest.TestCase):
@@ -692,7 +782,8 @@ class FailAndUnknown(unittest.TestCase):
                          [State.PASS, State.FAIL, State.LIMIT])
         for code in (None, 2, 3, 4, 5, 6, 8, 10, 11, 12, 69, 75, 124, 137, -9):
             self.assertEqual(engine.state_from_exit(code), State.UNKNOWN, code)
-        self.assertEqual([s.value for s in State], ["PASS", "FAIL", "nieznane", "LIMIT"])
+        # HOM-864: `za_main` comes only from the readers of stage 2 and the eval, never an exit
+        self.assertEqual([s.value for s in State], ["PASS", "FAIL", "nieznane", "LIMIT", "za_main"])
 
 
 class Limit(unittest.TestCase):

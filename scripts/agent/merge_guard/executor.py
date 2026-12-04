@@ -108,6 +108,9 @@ API_RETRY_WINDOW = 3600
 MAIN_RO = os.path.join(".claude", "worktrees", "main-ro")
 GIT_TIMEOUT = 60
 ADVANCE_TRIES = 10          # ticks: a pending main-ro move (busy lock, git error) is tried again
+SYNC_TIMEOUT = 60           # s for the one update-branch call (HOM-864)
+SYNC_PATH = re.compile(r"repos/\{owner\}/\{repo\}/pulls/\d+/update-branch")
+SYNC_PIN = re.compile(r"expected_head_sha=[0-9a-f]{40}")
 GIT_STEPS = (["fetch", "-q", "origin", "main"], ["merge-base", "--is-ancestor", "HEAD", "origin/main"],
              ["checkout", "-q", "--detach", "origin/main"])
 
@@ -129,8 +132,19 @@ def main_ro(root):
         else None
 
 
+def sync_argv(gh, pr, sha):
+    """HOM-864: GitHub's update-branch of a PR head behind origin/main, pinned to that head."""
+    return [gh, "api", "--method", "PUT", "repos/{owner}/{repo}/pulls/%d/update-branch" % pr,
+            "-f", "expected_head_sha=%s" % sha]
+
+
 def check_exec(argv):
     """The only processes the executor may start."""
+    if argv and os.path.basename(str(argv[0])) == "gh":  # HOM-864: update-branch, nothing else
+        if not (len(argv) == 7 and list(argv[1:4]) == ["api", "--method", "PUT"]
+                and SYNC_PATH.fullmatch(argv[4]) and argv[5] == "-f" and SYNC_PIN.fullmatch(argv[6])):
+            raise ExecViolation(" ".join(map(str, argv)))
+        return argv
     if argv and argv[0] == "git":  # HOM-861: the three steps of the main-ro fast-forward
         if not (len(argv) >= 4 and argv[1] == "-C" and main_ro(argv[2])
                 and list(argv[3:]) in [list(s) for s in GIT_STEPS]):
@@ -421,6 +435,7 @@ class Executor:
                         "no trace of the started stage after %d min" % (WATCHDOG // 60))
             results.append(self.stored(facts.pr)[-1])
             changed = True
+        changed |= self._sync_watchdog(facts, now)
         if changed:
             self._save()
         return replace(facts, results=tuple(results), running=frozenset(running),
@@ -435,6 +450,8 @@ class Executor:
             return self._merge(facts, decision)
         if action in (Action.MERGE, Action.DEPLOY):
             return self._hand_over(facts, decision)
+        if action == Action.SYNC:
+            return self._sync(facts, decision)
         if action not in STARTS + REPORTED:
             return []
         records, ctx = [], dict(meta or {})
@@ -473,6 +490,44 @@ class Executor:
             outcome, detail = "refused", "K4 never merges class C or deploys"
         self._mark(key, facts, stage, decision.action, outcome, detail)
         return [self._record(decision, key, stage, outcome, detail)]
+
+    # ---------- HOM-864: a head behind origin/main ----------
+    def _sync(self, facts, decision):
+        """One update-branch per head (the key is on disk before the call, WF-07). A failure is
+        marked `<key>:failed`, so the engine asks the owner; no round burns either way."""
+        key = decision.keys[0] if decision.keys else None
+        if key is None or key in self.state["keys"]:
+            return []
+        stage = decision.stages[0] if decision.stages else None
+        self._mark(key, facts, stage, Action.SYNC, "starting", "")
+        try:
+            r = self.run(sync_argv(self.gh or "gh", facts.pr, facts.sha), timeout=SYNC_TIMEOUT)
+            code, why = r.returncode, (r.stderr or r.stdout or "").strip()
+        except ExecViolation:
+            raise
+        except Exception as e:  # noqa: BLE001 - an unknown effect: the owner looks, no blind retry
+            code, why = None, str(e)
+        if code == 0:
+            outcome, detail = "synced", "update-branch: origin/main merged, the new head comes"
+        else:
+            outcome, detail = "failed", "update-branch failed: %s" % why[-200:]
+            self._mark(key + engine.SYNC_FAILED, facts, stage, Action.SYNC, "failed", detail)
+        self.state["keys"][key].update(outcome=outcome, detail=detail)
+        self._save()
+        return [self._record(decision, key, stage, outcome, detail)]
+
+    def _sync_watchdog(self, facts, now):
+        """A sync of this head with no new head after WATCHDOG (also one left `starting` by a
+        crash) is marked failed: the owner is asked instead of waiting forever."""
+        key = "mg:%d:%s%s" % (facts.pr, facts.sha, engine.SYNC)
+        rec = self.state["keys"].get(key)
+        if rec is None or key + engine.SYNC_FAILED in self.state["keys"]                 or rec.get("outcome") not in ("synced", "starting") or now - rec["ts"] < WATCHDOG:
+            return False
+        self.state["keys"][key + engine.SYNC_FAILED] = {
+            "pr": facts.pr, "sha": facts.sha, "stage": rec.get("stage"),
+            "action": Action.SYNC.value, "ts": now, "outcome": "failed",
+            "detail": "no new head %d min after update-branch" % (WATCHDOG // 60)}
+        return True
 
     # ---------- K5: the merge ----------
     def _handed_over(self, facts):
@@ -895,7 +950,7 @@ class Executor:
             from . import _eval  # the import of ewaluacja_pr only where an eval starts
             self.eval_start = _eval.zapewnij(self.gh)
         stan, opis = self.eval_start(facts.pr, facts.sha)
-        state, busy = eval_fact(stan)
+        state, busy = eval_fact(stan, opis)
         if busy:
             return "started", "ewaluacja: %s" % opis
         if state is None:
@@ -919,5 +974,5 @@ def read_deploys(log):
         return []
 
 
-__all__ = ["Executor", "ExecViolation", "check_exec", "review_outcome", "merge_detail", "eval_fact",
+__all__ = ["Executor", "ExecViolation", "check_exec", "sync_argv", "review_outcome", "merge_detail", "eval_fact",
            "state_path", "read_deploys", "WATCHDOG", "STATE_FILE", "AUTOMERGE"]

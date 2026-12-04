@@ -5,11 +5,13 @@ from typing import Optional
 
 
 class State(str, Enum):
-    """The four results of a stage. "Not started" and "running" are not results."""
+    """The results of a stage (the four states, plus `za_main` of HOM-864). "Not started" and
+    "running" are not results."""
     PASS = "PASS"        # the stage passed for this SHA
     FAIL = "FAIL"        # a real error or a rejected review: burns one fix round
     UNKNOWN = "nieznane"  # technical error, timeout, unreadable log: one retry, then the owner
     LIMIT = "LIMIT"      # a usage limit is used up: pause the stages that spend it
+    BEHIND = "za_main"   # HOM-864: only the head's lack of origin/main failed (model-prompt): no round
 
 
 class Stage(str, Enum):
@@ -37,6 +39,7 @@ class Status(str, Enum):
     UNKNOWN_ONCE = "nieznane_1"
     UNKNOWN_AGAIN = "nieznane_2"
     LIMITED = "LIMIT"
+    BEHIND = "za_main"  # HOM-864: stage 2 or the eval refused only because main moved on
 
 
 class Action(str, Enum):
@@ -54,6 +57,7 @@ class Action(str, Enum):
     DONE = "DONE"
     SKIP = "SKIP"                        # not for merge-guard (Renovate)
     HOLD_GATE = "HOLD_GATE"              # an entry gate holds the PR on `wejscie` (K2)
+    SYNC = "SYNC"                        # HOM-864: merge origin/main into the branch, once per head
 
 
 @dataclass(frozen=True)

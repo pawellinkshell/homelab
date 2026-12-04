@@ -1088,6 +1088,116 @@ class EvalReading(unittest.TestCase):
         self.assertNotIn(Stage.EVAL, sources.UNWIRED)
 
 
+class BehindMainSync(unittest.TestCase):
+    """HOM-864 A6: a head behind origin/main is read as `za_main` (never FAIL), and SYNC updates
+    the branch once on GitHub; a failed or unanswered update becomes the owner's, without a round."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.now, self.runs, self.answer = T0, [], (0, "{}", "")
+        self.executor = ex.Executor(ex.state_path(os.path.join(tmp.name, "decisions.jsonl")),
+                                    gh="/usr/bin/gh", run=self.gh_run, clock=lambda: self.now,
+                                    out=lambda *_: None)
+
+    def gh_run(self, argv, **kw):
+        ex.check_exec(argv)
+        self.runs.append(list(argv))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return subprocess.CompletedProcess(argv, *self.answer)
+
+    def facts(self, sha=HEAD, done=frozenset()):
+        intake = Result(sha, Stage.INTAKE, State.PASS, T0, klasa="B", needs_eval=True)
+        passed = [Result(sha, s, State.PASS, T0) for s in
+                  (Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)]
+        return Facts(5, sha, tuple([intake] + passed + [Result(sha, Stage.EVAL, State.BEHIND, T0)]),
+                     done=done)
+
+    def tick(self, facts):
+        f = self.executor.augment(facts)
+        d = engine.decide(f, self.now)
+        return d, self.executor.execute(f, d)
+
+    def behind_text(self):
+        """automerge's own refusal text (class C, never copied here: read it from the script)."""
+        am = load_file("automerge_hom864", ex.AUTOMERGE)
+        am.eval_paths = lambda matrix, files: [".claude/hooks/x.py"]
+        am.override_for = lambda sha: None
+        am.call = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "3\n", "")
+        reasons, _ = am.eval_gate({"headRefOid": HEAD}, [], [], lambda path, ref: "")
+        return "; ".join(reasons)
+
+    def test_the_eval_refusal_for_a_head_behind_main_is_not_a_fail(self):
+        text = self.behind_text()
+        self.assertIn("does not contain origin/main", text)
+        self.assertEqual(sources.eval_fact("odmowa", text), (State.BEHIND, False))
+        self.assertEqual(sources.eval_fact("odmowa", "agent-eval-rfc failed: M3"), (State.FAIL, False))
+        self.assertEqual(sources.eval_fact("odmowa"), (State.FAIL, False))
+        self.assertEqual(sources.eval_fact("przeszla", text), (State.PASS, False))
+
+    def test_stage2_text_is_etap2s_own(self):
+        etap2 = load_file("etap2_hom864", os.path.join(HERE, "etap2"))
+        res = etap2.podsumuj({"run_checks": {"ok": True}, "model_prompt": {
+            "paths": [".claude/hooks/x.py"], "zawiera_main": False, "ok": False}})
+        self.assertTrue(sources.behind_only(res), res)
+        res = etap2.podsumuj({"run_checks": {"ok": False, "exit": 1}, "model_prompt": {
+            "paths": [".claude/hooks/x.py"], "zawiera_main": False, "ok": False}})
+        self.assertFalse(sources.behind_only(res), res)
+
+    def test_sync_updates_the_branch_once_with_the_head_pinned(self):
+        d, records = self.tick(self.facts())
+        self.assertEqual((d.action, d.burns_round), (Action.SYNC, False))
+        self.assertEqual(self.runs, [["/usr/bin/gh", "api", "--method", "PUT",
+                                      "repos/{owner}/{repo}/pulls/5/update-branch",
+                                      "-f", "expected_head_sha=" + HEAD]])
+        self.assertEqual([r["outcome"] for r in records], ["synced"])
+        d, records = self.tick(self.facts())
+        self.assertEqual((d.action, records, len(self.runs)), (Action.WAIT, [], 1))
+        self.assertFalse([k for k in self.executor.state["keys"] if ex.is_round_key(k)])
+
+    def test_a_failed_update_goes_to_the_owner_without_a_round(self):
+        self.answer = (1, "", "gh: Merge conflict (HTTP 422)")
+        d, records = self.tick(self.facts())
+        self.assertEqual([r["outcome"] for r in records], ["failed"])
+        d, records = self.tick(self.facts())
+        self.assertEqual((d.action, d.exhausted, d.burns_round), (Action.ESCALATE, False, False))
+        self.assertEqual(len(self.runs), 1)
+        d, _ = self.tick(self.facts())
+        self.assertEqual(d.action, Action.WAIT_OWNER)
+        self.assertFalse([k for k in self.executor.state["keys"] if ex.is_round_key(k)])
+
+    def test_no_new_head_after_the_watchdog_goes_to_the_owner(self):
+        self.tick(self.facts())
+        self.now += ex.WATCHDOG - 1
+        self.assertEqual(self.tick(self.facts())[0].action, Action.WAIT)
+        self.now += 2
+        self.assertEqual(self.tick(self.facts())[0].action, Action.ESCALATE)
+        self.assertEqual(len(self.runs), 1)
+
+    def test_a_crash_between_the_intent_and_the_call_is_bounded_too(self):
+        self.answer = RuntimeError("killed")
+        d, records = self.tick(self.facts())
+        self.assertEqual([r["outcome"] for r in records], ["failed"])
+        self.assertEqual(self.tick(self.facts())[0].action, Action.ESCALATE)
+
+    def test_only_this_update_branch_call_is_allowed(self):
+        ok = ["/usr/bin/gh", "api", "--method", "PUT", "repos/{owner}/{repo}/pulls/5/update-branch",
+              "-f", "expected_head_sha=" + HEAD]
+        self.assertEqual(ex.check_exec(ok), ok)
+        for bad in (ok[:3] + ["POST"] + ok[4:], ok[:4] + ["repos/{owner}/{repo}/pulls/5/merge"] + ok[5:],
+                    ok[:6] + ["expected_head_sha=abc"], ok + ["-f", "x=y"],
+                    ["/usr/bin/curl"] + ok[1:]):
+            with self.assertRaises(ex.ExecViolation, msg=bad):
+                ex.check_exec(bad)
+
+    def test_a_behind_eval_start_is_stored_as_za_main(self):
+        self.executor.eval_start = lambda pr, sha: ("odmowa", self.behind_text())
+        f = Facts(5, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, T0, klasa="A", needs_eval=True),))
+        self.assertEqual(self.executor._start_eval(f)[0], "result")
+        self.assertEqual([r.state for r in self.executor.stored(5)], [State.BEHIND])
+
+
 class PrReviewM9(unittest.TestCase):
     """pr-review's M9 line for a review merge-guard starts before its eval stage (K4)."""
 
