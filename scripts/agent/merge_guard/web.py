@@ -381,9 +381,8 @@ def _upcoming(row, keys, due, interval, results, reports, claude_until):
                                         for k in row_keys) and success_written(row, reports)
         waiting = item("scalenie_czeka", "Bramki przeszły; merge-guard scali po zapisaniu "
                        "zgody i statusu success dla tej głowy (jeszcze niepotwierdzone)")
-        if action == "MERGE":
-            return item("scalenie", "merge-guard scali PR (automerge)", due) if handed \
-                else waiting
+        # HOM-861 runs automerge in the MERGE tick itself, so a MERGE row may already have its
+        # automerge key: its outcome goes first (HOM-888: a failed merge forecasts the retry)
         retry = keys.get("mg:%d:%s:automerge:retry" % (pr, sha))
         outcome = (retry or keys.get("mg:%d:%s:automerge" % (pr, sha)) or {}).get("outcome")
         if outcome == "merged":

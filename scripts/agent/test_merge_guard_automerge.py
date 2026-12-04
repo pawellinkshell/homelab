@@ -1041,7 +1041,8 @@ class OneRetryRule(K5Harness):
         if source == "merge":  # automerge refused (a conflict)
             self.calls.merge_rc = [5]
             pr, src = self.to_merge(63, "A")
-            return 63, src, "scalenie", 60, self.tick(src, advance=0)
+            with open(shadow.snapshot_path(self.log), encoding="utf-8") as f:  # that tick's rows
+                return 63, src, "scalenie", 60, {r["pr"]: r for r in json.load(f)["prs"]}
         if source == "api":  # GitHub failing for the whole window
             pr, src = self.reviewable(64)
             self.calls.review = (2, "", self.API % 64)
@@ -1050,18 +1051,40 @@ class OneRetryRule(K5Harness):
             return 64, src, "recenzja_claude", 60, self.tick(src, advance=ex.API_RETRY_WINDOW)
         raise AssertionError(source)
 
+    FORECAST = {"ponowienie": "RETRY", "eskalacja": "ESCALATE"}
+
+    def forecast(self, n):
+        """The panel's next action for PR n, from this sandbox's files (no fuse)."""
+        env_file = os.path.join(self.dir, "merge-guard")
+        with open(env_file, "w", encoding="utf-8") as f:
+            f.write("")
+
+        class Account:
+            def read(self):
+                return {"state": "OK", "plan": "Max"}
+        status = web.Panel(self.log, Account(), env={}, clock=lambda: self.now,
+                           env_file=env_file).status()
+        kinds = [u["kind"] for u in status["upcoming"] if u["pr"] == n]
+        return kinds[0] if kinds else None
+
     def test_every_source_retries_once_then_asks_the_owner(self):
         self.assertEqual((engine.after_unknown(1), engine.after_unknown(2), engine.after_unknown(3)),
                          (Action.RETRY, Action.ESCALATE, Action.ESCALATE))
         for source in ("exit", "watchdog", "merge", "api"):
             with self.subTest(source=source):
                 n, src, stage, advance, rows = self.first_unknown(source)
-                actions = [rows[n]["action"]]
+                actions, said = [rows[n]["action"]], []
                 for _ in range(4):
+                    kind = self.forecast(n)  # what the panel says the next tick does
                     rows = self.tick(src, advance=advance)
                     actions.append(rows[n]["action"])
+                    if kind in self.FORECAST:
+                        said.append(kind)
+                        self.assertEqual(rows[n]["action"], self.FORECAST[kind], (source, kind))
                     if rows[n]["action"] == "ESCALATE":
                         break
+                if source != "watchdog":  # the watchdog's answer is not forecast (no stored result)
+                    self.assertEqual(said, ["ponowienie", "eskalacja"], source)
                 self.assertEqual(actions.count("RETRY"), 1, actions)
                 self.assertEqual(actions[-1], "ESCALATE", actions)
                 self.assertEqual(rows[n]["stages"], [stage])

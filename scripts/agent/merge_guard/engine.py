@@ -202,7 +202,7 @@ def failed_shas(facts):
 
 def _burned(facts, codex):
     intake = intake_of(facts)
-    ignored = {Stage.DEPLOY}
+    ignored = set()  # HOM-888: no `wdrozenie` result reaches the facts (no engine stage)
     if intake is not None and Stage.REVIEW_CODEX not in reviews_of(intake.klasa):
         ignored.add(Stage.REVIEW_CODEX)
     # HOM-882: a review the head does not need (documentation only) burns no round of the head
