@@ -237,13 +237,17 @@ def owner_line(row):
     if action not in OWNER_ACTIONS:
         return None
     if row.get("exhausted"):
-        # the reader takes the largest grant of a PR: one more round = the grant in use + 1
+        # the reader takes the largest grant of a PR; the smallest grant that lets one more round
+        # through: above the grant in use, and a budget above every round burned so far (review
+        # B5 of ae6c8bf); past 9 only closing is left
         granted = max(0, (row.get("max_rounds") or engine.MAX_ROUNDS) - engine.MAX_ROUNDS)
-        if granted >= 9:
-            return "limit rund wyczerpany (%s), także 9 dodatkowych: zamknij PR" % _rounds(row)
+        rounds = row.get("rounds") if isinstance(row.get("rounds"), int) else 0
+        needed = max(granted + 1, rounds - engine.MAX_ROUNDS + 1)
+        if needed > 9:
+            return "limit rund wyczerpany (%s), ponad 9 dodatkowych: zamknij PR" % _rounds(row)
         return ("limit rund wyczerpany (%s): dopisz w CT 103 do `/etc/homelab/merge-guard-rundy` "
                 "linię `%s %d HOM-xx` (jedna runda więcej) albo zamknij PR"
-                % (_rounds(row), row.get("pr") or "<PR>", granted + 1))
+                % (_rounds(row), row.get("pr") or "<PR>", needed))
     if "scalenie" in (row.get("stages") or []):
         return "wszystkie bramy zaliczone: PR gotowy do scalenia przez właściciela"
     return "eskalacja (%s): %s" % (", ".join(row.get("stages") or []) or "-", row.get("reason") or "")

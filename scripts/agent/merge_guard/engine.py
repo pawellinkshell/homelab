@@ -19,6 +19,7 @@ from .model import (CLASSES, MERGED, REVIEWS, Action, Decision, Facts, Hold, Res
 
 MAX_ROUNDS = 2                # owner D3 2026-12-03 (HOM-854/HOM-860): after the 2nd FAIL ask the owner
 LIMIT_WINDOW = 5 * 3600       # s: a limit with no known reset time ends at the latest after this
+BURNED = ":burned"          # HOM-865: the round key of an escalated failing head (failed_shas)
 FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage reading ends at once
 
 # The stages that spend the tokens of the active Claude subscription: they share one pause.
@@ -140,10 +141,12 @@ def failed_shas(facts):
     burned = {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored}
     # HOM-865: an older head merge-guard returned for a fix, whatever failed (also only CI, which
     # leaves no review marker behind). The head itself counts by its results only: a red CI run a
-    # newer full run superseded gives its round back (HOM-829).
+    # newer full run superseded gives its round back (HOM-829). `:burned` is the key the escalation
+    # of a failing head writes instead of the return key (review B4 of ae6c8bf: a reverted engine
+    # must still return that head).
     prefix = "mg:%d:" % facts.pr
-    returned = {k[len(prefix):-len(":return")] for k in facts.done
-                if k.startswith(prefix) and k.endswith(":return")}
+    returned = {k[len(prefix):].rsplit(":", 1)[0] for k in facts.done
+                if k.startswith(prefix) and k.endswith((":return", BURNED))}
     return burned | (returned - {facts.sha})
 
 
@@ -367,11 +370,12 @@ def _budget(facts):
 
 def _exhausted(facts, decision, stages, budget, burns):
     key = "mg:%d:rounds:%d" % (facts.pr, budget)
-    # HOM-865: a FAIL of the head that used up the budget is not returned, so its return key is
-    # written with the escalation: a later head still counts it (failed_shas). Escalated again
-    # while that key is missing, also when the owner ask of this budget is already recorded
+    # HOM-865: a FAIL of the head that used up the budget is not returned, so its `burned` key is
+    # written with the escalation: a later head still counts it (failed_shas), and a reverted
+    # engine, which knows only return keys, still returns the head. Escalated again while that key
+    # is missing, also when the owner ask of this budget is already recorded
     # (review B5 of bb96e83); the executor marks only the keys not done yet.
-    keys = (key, _key(facts, None, Action.RETURN_FOR_FIX)) if burns else (key,)
+    keys = (key, "mg:%d:%s%s" % (facts.pr, facts.sha, BURNED)) if burns else (key,)
     action = Action.WAIT_OWNER if all(k in facts.done for k in keys) else Action.ESCALATE
     return decision(action, stages, "%d fix rounds used up: no more without the owner" % budget,
                     keys=keys, burns_round=burns and action == Action.ESCALATE, exhausted=True)
