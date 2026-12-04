@@ -309,6 +309,12 @@ class Reporter:
             self.out("merge-guard: %s PR #%d zapisany po %d nieudanych próbach (API GitHuba wróciło)"
                      % (what, pr, mine["fails"]))
 
+    def _by_sha(self):
+        """SHA -> signature of the last `merge-guard` status written on it by any PR (HOM-865)."""
+        if not isinstance(self.state.get("by_sha"), dict):
+            self.state["by_sha"] = {}
+        return self.state["by_sha"]
+
     def _load(self):
         try:
             with open(self.path, encoding="utf-8") as f:
@@ -354,6 +360,8 @@ class Reporter:
             keep = {str(n) for n in open_prs}
             for part in ("checks", "comments"):
                 self.state[part] = {k: v for k, v in self.state[part].items() if k in keep}
+            shas = {c.get("sha") for c in self.state["checks"].values() if isinstance(c, dict)}
+            self.state["by_sha"] = {k: v for k, v in self._by_sha().items() if k in shas}
         self._save()
         return writes
 
@@ -363,7 +371,10 @@ class Reporter:
         mine = self.state["checks"].get(key) or {}
         if mine.get("sha") != facts.sha:
             mine = {}  # a new head is a new check
-        if mine.get("sig") == sig or self._waiting(mine, sig):
+        # HOM-865 (review B3/B5 of 6fcc94e): the status belongs to the SHA; another PR on it may
+        # have written another status since, then this PR's own signature does not skip the write
+        on_sha = self._by_sha().get(facts.sha)
+        if (mine.get("sig") == sig and on_sha in (None, sig)) or self._waiting(mine, sig):
             return 0
         try:
             made = self._write_check(facts, out, mine)
@@ -374,6 +385,7 @@ class Reporter:
             return 0
         self._written(mine, sig, "check", facts.pr)
         self.state["checks"][key] = {"sha": facts.sha, "sig": sig, **made}
+        self._by_sha()[facts.sha] = sig
         self._save()
         return 1
 
