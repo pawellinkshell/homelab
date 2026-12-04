@@ -10,8 +10,8 @@ Debian into Langfuse, with the same importer as CT 103 (`langfuse-import`, LANGF
                                           logs), then langfuse-import from DIR; output appended
                                           to the log (cut to its last 512 KiB at 1 MiB).
   langfuse-laptop usun {laptop|wsl}       remove the schedule (DIR, key and state stay).
-                                          Rollback: run `usun` on each machine BEFORE reverting
-                                          this script, else the task keeps calling a missing file.
+                                          Rollback: a revert is enough: the first tick whose pull
+                                          lacks this script runs `usun` itself.
 
 DIR: ~/.local/share/homelab/langfuse-ro (public repo, https clone, branch main).
 Key: ~/.config/homelab/langfuse-<name> (LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=), made by the owner.
@@ -68,6 +68,12 @@ def uruchom(source):
     err = checkout()
     if err:
         log(f"{stamp} {err} (running the copy as it is)")
+    if not err and not (DIR / "scripts/agent/langfuse-laptop").exists():
+        # main dropped this script (a revert): this tick still runs from memory, so it takes
+        # its own schedule down instead of leaving a task that calls a missing file
+        rc = usun(source)
+        log(f"{stamp} langfuse-laptop gone from main, schedule removed (rc={rc})")
+        return 0
     if not (DIR / "scripts/agent/langfuse-import").exists():
         log(f"{stamp} no {DIR}, nothing to run")
         return 1

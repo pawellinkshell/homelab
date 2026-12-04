@@ -265,9 +265,14 @@ def orca_spans(run, pr_issue=None):
             "metadata": {"tokensUsed": run.get("tokensUsed"),
                          "costUsd": round(cost, 6) if isinstance(cost, (int, float)) else None}}
     spans = [span(tid, rid, root, t, start, end, root=True)]
+    seen = {}
     for s in run.get("steps") or []:
-        if not isinstance(s, dict) or not s.get("id") or not s.get("startedAt"):
+        if not isinstance(s, dict) or not s.get("id"):
+            continue
+        n = seen[s["id"]] = seen.get(s["id"], 0) + 1   # a loop repeats a node: its n-th run
+        if not s.get("startedAt"):
             continue                       # a step that never ran (branch not taken)
+        oid = f"{rid}:{s['id']}" if n == 1 else f"{rid}:{s['id']}#{n}"
         out = s.get("outputs") if isinstance(s.get("outputs"), dict) else {}
         o = {"type": "span", "name": s.get("name") or s["id"], "output": step_output(out),
              "metadata": {"step": s["id"], "kind": s.get("type"), "status": s.get("status"),
@@ -284,8 +289,7 @@ def orca_spans(run, pr_issue=None):
         if s.get("status") == "failed":
             o["level"] = "ERROR"
             o["status"] = short(s.get("error") or out.get("output"), 500)
-        spans.append(span(tid, f"{rid}:{s['id']}", o, t, s["startedAt"], s.get("finishedAt") or s["startedAt"],
-                          parent=rid))
+        spans.append(span(tid, oid, o, t, s["startedAt"], s.get("finishedAt") or s["startedAt"], parent=rid))
     return spans
 
 
