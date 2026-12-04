@@ -171,9 +171,12 @@ class Http(unittest.TestCase):
     def test_form_page_shows_the_grant_and_escapes(self):
         status, headers, text = self.call("/?pr=901&od=4&hom=HOM-77")
         self.assertEqual(status, 200)
-        self.assertIn("obecny przydział 2 (limit 4)", text)
-        self.assertIn('<option value="4">+2 (przydział 4, limit 6)</option>', text)
-        self.assertNotIn('<option value="3">', text)  # od preselects the smallest useful grant
+        self.assertIn("Limit rund poprawek: 4 (bazowe 2, dodane wcześniej 2)", text)
+        self.assertIn('<span class="plate">#901</span>', text)
+        # od: grants below it are not offered, the smallest useful one is chosen
+        self.assertIn('id="n4" value="4" checked>', text)
+        self.assertNotIn('id="n3"', text)
+        self.assertIn('title="limit 6: +2 rundy"', text)
         self.assertIn('value="HOM-77"', text)
         self.assertNotIn("<script", text)
         csp = headers["Content-Security-Policy"]
@@ -186,18 +189,35 @@ class Http(unittest.TestCase):
         self.assertNotIn("<b>", text)
         self.assertIn('name="pr" required', text)
 
+    def test_form_page_preselects_the_panel_choice(self):
+        text = self.call("/?pr=901&od=3&n=7")[2]
+        self.assertIn('id="n7" value="7" checked>', text)
+        self.assertEqual(text.count(" checked>"), 1)
+        # a choice below the smallest useful grant falls back to it
+        self.assertIn('id="n3" value="3" checked>', self.call("/?pr=901&od=3&n=1")[2])
+
+    def test_panel_link_uses_a_checked_host(self):
+        self.assertIn('href="http://192.168.51.15:8090/#pr=5"', mgr.panel_link("192.168.51.15:8091", 5))
+        self.assertIn('href="http://192.168.51.15:8090/"', mgr.panel_link('"><script>:1'))
+        self.assertIn('href="http://192.168.51.15:8090/"', mgr.panel_link(None))
+
+    def test_rounds_word(self):
+        self.assertEqual([mgr.rounds_word(n) for n in (1, 2, 4, 5, 9, 12, 22)],
+                         ["rundę", "rundy", "rundy", "rund", "rund", "rund", "rundy"])
+
     def test_form_page_at_nine_offers_only_closing(self):
         with open(self.rounds, "a") as f:
             f.write("901 9 HOM-1\n")
         text = self.call("/?pr=901")[2]
-        self.assertIn("zamknięcie PR-a", text)
+        self.assertIn("Więcej rund się nie da: zamknij PR", text)
         self.assertNotIn("<form", text)
 
     def test_good_request_shows_the_line(self):
         import time as t
         status, _, text = self.call("/dodaj", body(n=3, kod=code(t.time())))
         self.assertEqual(status, 200, text)
-        self.assertIn("przydział 3 (był 2), limit 5", text)
+        self.assertIn("Dodano 1 rundę", text)
+        self.assertIn("Nowy limit: 5 (przydział 3, był 2).", text)
         with open(self.rounds) as f:
             self.assertRegex(f.read().splitlines()[-1], r"^901 3 HOM-1011 panel ")
 

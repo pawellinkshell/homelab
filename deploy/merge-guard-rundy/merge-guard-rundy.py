@@ -224,56 +224,160 @@ def grant(body, now, rounds_file=ROUNDS_FILE, secret_file=SECRET_FILE, state_fil
 
 # --- HTTP -----------------------------------------------------------------------------------
 
-STYLE = ("body{font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:24px auto;padding:0 16px;"
-         "color:#1d1d1b;background:#f6f4ef}h1{font-size:22px}label{display:block;margin:12px 0 4px}"
-         "input,select,button{font:inherit;padding:6px 8px}button{margin-top:16px}"
-         ".bad{color:#a8321c}.ok{color:#2f6b2f}code{background:#e9e5dc;padding:1px 4px}"
-         "@media (prefers-color-scheme:dark){body{color:#ece9e2;background:#1d1d1b}"
-         "code{background:#33322e}}")
+# The merge-guard panel's signal-box palette: a round is a lamp. Grey = the base limit, white =
+# rounds the owner added before, amber (the panel's owner colour) = the rounds added now.
+STYLE = """
+:root{color-scheme:dark;--panel:#142421;--tile:#1b302c;--seam:#2c4640;--rail:#557069;--ink:#eaf2ee;
+--muted:#a3bab2;--fail:#ff6257;--pass:#46d58a;--owner:#ffb627;
+--sign:Bahnschrift,"DIN Alternate","Roboto Condensed","Archivo Narrow","Arial Narrow",sans-serif;
+--text:system-ui,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;padding:28px 16px 48px;background:var(--panel);color:var(--ink);font:16px/1.55 var(--text);
+font-variant-numeric:tabular-nums}
+main{max-width:36rem;margin:0 auto;display:grid;gap:22px}
+p{margin:0;max-width:62ch}
+a{color:var(--ink);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.plate{font:600 52px/1 var(--sign);border:3px solid var(--ink);border-radius:6px;padding:8px 14px 4px}
+h1{font:600 28px/1.15 var(--sign);margin:0}
+.muted{color:var(--muted)}
+.check{border-left:4px solid var(--owner);background:var(--tile);padding:10px 14px;border-radius:0 4px 4px 0}
+.lamps{border:0;margin:0;padding:16px 16px 14px;background:var(--tile);border-radius:4px;display:grid;gap:12px;
+min-width:0}
+.lamps legend{float:left;font:600 18px var(--sign);padding:0}
+.row{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:flex-end;clear:both}
+.lamp{display:grid;justify-items:center;gap:4px;min-width:26px;font:14px/1 var(--sign);color:var(--muted)}
+.lamp i{display:block;width:22px;height:34px;border-radius:3px;border:2px solid var(--rail)}
+.lamp.base i{background:var(--rail)}
+.lamp.held i{background:var(--ink);border-color:var(--ink)}
+.row input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.row label{cursor:pointer}
+.row label i{border-style:dashed}
+.row label:hover i{border-color:var(--owner)}
+.row label:has(~ input:checked) i,.row input:checked+label i{background:var(--owner);border:2px solid var(--owner)}
+.row input:checked+label{color:var(--ink);font-weight:600}
+.row input:focus-visible+label i{outline:2px solid var(--ink);outline-offset:3px}
+.key{font-size:14px}
+.key b{display:inline-block;width:10px;height:14px;border-radius:2px;vertical-align:-2px;margin-right:4px}
+.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:480px){.fields{grid-template-columns:minmax(0,1fr)}.plate{font-size:40px}}
+.field{display:grid;gap:4px;font:16px var(--sign);color:var(--muted)}
+.field input{font:600 22px/1.2 var(--sign);color:var(--ink);background:var(--panel);border:2px solid var(--rail);
+border-radius:3px;padding:9px 10px 7px;width:100%;min-width:0}
+.field input:focus{border-color:var(--ink);outline:none}
+#kod{letter-spacing:.32em}
+button{justify-self:start;font:600 19px/1 var(--sign);background:var(--owner);color:#2a1c00;border:0;
+border-radius:3px;padding:13px 20px 11px;cursor:pointer}
+button:hover{background:#ffc95a}
+.bad{color:var(--fail)}
+.ok{color:var(--pass)}
+form{display:grid;gap:18px}
+code{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:14px;background:var(--tile);
+padding:2px 6px;border-radius:3px;overflow-wrap:anywhere}
+"""
+HOST_RE = re.compile(r"[A-Za-z0-9.-]{1,253}")
+PANEL_PORT = 8090
 
 
-def page(title, *parts):
+def rounds_word(n):
+    """Polish plural after a number: 1 rundę, 2-4 rundy (not 12-14), else rund."""
+    if n == 1:
+        return "rundę"
+    return "rundy" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "rund"
+
+
+def page(title, *parts, plate=None):
+    head = ('<div class="head">%s<h1>%s</h1></div>'
+            % ('<span class="plate">#%d</span>' % plate if plate is not None else "",
+               html.escape(title)))
     return ("<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            "<title>%s</title><style>%s</style></head><body><h1>%s</h1>%s</body></html>"
-            % (html.escape(title), STYLE, html.escape(title), "".join(parts))).encode("utf-8")
+            "<title>%s</title><style>%s</style></head><body><main>%s%s</main></body></html>"
+            % (html.escape(title), STYLE, head, "".join(parts))).encode("utf-8")
 
 
-def form_page(query, rounds_file):
-    """The form for `?pr=N&od=K&hom=HOM-xx`; every value is checked and escaped."""
+def panel_link(host, pr=None):
+    """The merge-guard panel on the same host as this page (Host header checked, never echoed raw)."""
+    name = (host or "").rsplit(":", 1)[0] if (host or "").count(":") <= 1 else ""
+    name = name if HOST_RE.fullmatch(name or "") else "192.168.51.15"
+    href = "http://%s:%d/%s" % (name, PANEL_PORT, "#pr=%d" % pr if pr is not None else "")
+    return '<p><a href="%s">Wróć do panelu merge-guard</a></p>' % html.escape(href)
+
+
+def static_lamps(current, added=0):
+    """The lamps of a limit: the base, the grant in the file, and `added` amber ones."""
+    lamps = ['<span class="lamp base"><i></i>%d</span>' % (i + 1) for i in range(BASE_ROUNDS)]
+    lamps += ['<span class="lamp held"><i></i>%d</span>' % (BASE_ROUNDS + g + 1) for g in range(current)]
+    lamps += ['<span class="lamp"><i style="background:var(--owner);border-color:var(--owner)"></i>%d</span>'
+              % (BASE_ROUNDS + current + i + 1) for i in range(added)]
+    return '<div class="row" aria-hidden="true">%s</div>' % "".join(lamps)
+
+
+KEY = ('<p class="key muted"><b style="background:var(--rail)"></b>limit bazowy, '
+       '<b style="background:var(--ink)"></b>dodane wcześniej, '
+       '<b style="background:var(--owner)"></b>dodajesz teraz</p>')
+
+
+def form_page(query, rounds_file, host=None):
+    """The form for `?pr=N&od=K&n=G&hom=HOM-xx`; every value is checked and escaped. `od` is the
+    smallest grant the panel suggests, `n` the grant chosen there: both only preselect."""
     q = urllib.parse.parse_qs(query, max_num_fields=8)
     one = lambda name: (q.get(name) or [""])[0].strip()  # noqa: E731
     pr = int(one("pr")) if NUMBER_RE.fullmatch(one("pr")) else None
     od = int(one("od")) if re.fullmatch(r"[1-9]", one("od")) else 1
+    wanted = int(one("n")) if re.fullmatch(r"[1-9]", one("n")) else 0
     hom = one("hom") if HOM_RE.fullmatch(one("hom")) else ""
-    parts = ["<p>Rundy poprawek ponad limit %d. Kod wpisuj tylko na tej stronie, gdy pasek adresu "
-             "pokazuje port <code>:8091</code>.</p>" % BASE_ROUNDS]
+    parts = []
     current = 0
     if pr is not None:
         try:
             current = current_grant(read_root_file(rounds_file), pr)
         except Refused as e:
-            parts.append('<p class="bad">%s</p>' % html.escape(e.text))
-        parts.append("<p>PR <strong>#%d</strong>: obecny przydział %d (limit %d).</p>"
-                     % (pr, current, BASE_ROUNDS + current))
+            parts.append('<p class="bad">%s.</p>' % html.escape(e.text))
+        parts.append("<p>Limit rund poprawek: %d (bazowe %d, dodane wcześniej %d). Wybierz nowy limit "
+                     "i potwierdź kodem z aplikacji.</p>"
+                     % (BASE_ROUNDS + current, BASE_ROUNDS, current))
+    else:
+        parts.append("<p>Wpisz numer PR-a, wybierz nowy limit rund i potwierdź kodem z aplikacji.</p>")
     first = max(current + 1, od)
     if first > MAX_N:
-        parts.append('<p class="bad">Przydział doszedł do %d: zostaje zamknięcie PR-a.</p>' % MAX_N)
-        return page("Dodaj rundy", *parts)
-    options = "".join('<option value="%d">+%d (przydział %d, limit %d)</option>'
-                      % (g, g - current, g, BASE_ROUNDS + g) for g in range(first, MAX_N + 1))
+        parts.append(static_lamps(current))
+        parts.append('<p class="bad">Limit doszedł do %d. Więcej rund się nie da: zamknij PR.</p>'
+                     % (BASE_ROUNDS + MAX_N))
+        parts.append(panel_link(host, pr))
+        return page("Dodaj rundy", *parts, plate=pr)
+    chosen = wanted if first <= wanted <= MAX_N else first
+    lamps = ['<span class="lamp base"><i></i>%d</span>' % (i + 1) for i in range(BASE_ROUNDS)]
+    lamps += ['<span class="lamp held"><i></i>%d</span>' % (BASE_ROUNDS + g) for g in range(1, current + 1)]
+    for g in range(current + 1, MAX_N + 1):
+        limit = BASE_ROUNDS + g
+        if g < first:  # needed below the smallest useful grant: comes with any choice
+            lamps.append('<span class="lamp"><i style="background:var(--owner);border-color:var(--owner)"></i>%d</span>' % limit)
+            continue
+        added = g - current
+        lamps.append('<input type="radio" name="n" id="n%d" value="%d"%s>'
+                     '<label class="lamp" for="n%d" title="limit %d: +%d %s"><i></i>%d</label>'
+                     % (g, g, " checked" if g == chosen else "", g, limit, added,
+                        rounds_word(added), limit))
     pr_field = ('<input type="hidden" name="pr" value="%d">' % pr if pr is not None else
-                '<label for="pr">Numer PR-a</label><input id="pr" name="pr" required '
-                'inputmode="numeric" pattern="[1-9][0-9]{0,5}">')
-    parts.append('<form method="post" action="/dodaj">%s'
-                 '<label for="n">Ile rund dodać</label><select id="n" name="n">%s</select>'
-                 '<label for="hom">Zadanie</label><input id="hom" name="hom" required size="10" '
-                 'pattern="HOM-[1-9][0-9]{0,5}" placeholder="HOM-xx" value="%s">'
-                 '<label for="kod">Kod TOTP</label><input id="kod" name="kod" required size="7" '
-                 'maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code">'
-                 '<br><button type="submit">Dodaj rundy</button></form>'
-                 % (pr_field, options, html.escape(hom)))
-    return page("Dodaj rundy", *parts)
+                '<label class="field">Numer PR-a<input name="pr" required inputmode="numeric" '
+                'pattern="[1-9][0-9]{0,5}" autocomplete="off"></label>')
+    parts.append(
+        '<form method="post" action="/dodaj">%s'
+        '<fieldset class="lamps"><legend>Nowy limit rund</legend>'
+        '<div class="row">%s</div>%s</fieldset>'
+        '<div class="fields">'
+        '<label class="field">Zadanie<input name="hom" required pattern="HOM-[1-9][0-9]{0,5}" '
+        'placeholder="HOM-xx" value="%s" autocomplete="off"></label>'
+        '<label class="field">Kod z aplikacji<input id="kod" name="kod" required maxlength="6" '
+        'pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" placeholder="······">'
+        '</label></div>'
+        '<p class="check">Kod wpisuj tylko tutaj, gdy pasek adresu pokazuje port 8091, nigdy w panelu.</p>'
+        '<button type="submit">Dodaj rundy</button></form>'
+        % (pr_field, "".join(lamps), KEY, html.escape(hom)))
+    parts.append(panel_link(host, pr))
+    return page("Dodaj rundy", *parts, plate=pr)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -299,20 +403,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/zdrowie":
             self._send(200, "application/json", b'{"ok": true}')
         elif path == "/":
-            self._html(200, form_page(query, self.server.rounds_file))
+            self._html(200, form_page(query, self.server.rounds_file, self.headers.get("Host")))
         else:
-            self._html(404, page("Nie ma takiej strony"))
+            self._html(404, page("Nie ma takiej strony", panel_link(self.headers.get("Host"))))
 
     def do_POST(self):
         if self.path != "/dodaj":
-            self._html(404, page("Nie ma takiej strony"))
+            self._html(404, page("Nie ma takiej strony", panel_link(self.headers.get("Host"))))
             return
         try:
             length = int(self.headers.get("Content-Length") or "0")
         except ValueError:
             length = -1
         if not 0 < length <= MAX_BODY:
-            self._html(413, page("Odmowa", '<p class="bad">Zapytanie za duże albo puste.</p>'))
+            self._html(413, page("Nie dodano rund", '<p class="bad">Zapytanie za duże albo puste.</p>'))
             return
         body = self.rfile.read(length)
         try:
@@ -320,20 +424,24 @@ class Handler(BaseHTTPRequestHandler):
                           self.server.state_file)
         except Refused as e:
             self.log_message("odmowa %d: %s", e.code, e.text)
-            self._html(e.code, page("Odmowa", '<p class="bad">%s.</p><p><a href="/">Wróć</a></p>'
-                                    % html.escape(e.text)))
+            self._html(e.code, page("Nie dodano rund", '<p class="bad">%s.</p>'
+                                    '<p><a href="/">Spróbuj jeszcze raz</a></p>' % html.escape(e.text),
+                                    panel_link(self.headers.get("Host"))))
             return
         except Exception as e:  # noqa: BLE001 - the type only, never a secret or file text
             self.log_message("błąd: %s", type(e).__name__)
             self._html(500, page("Błąd usługi", "<p>Szczegóły w dzienniku usługi.</p>"))
             return
         self.log_message("dopisano: %s", reply["linia"])
-        self._html(200, page("Dodano rundy",
-                             '<p class="ok">PR #%d: przydział %d (był %d), limit %d.</p>'
-                             % (reply["pr"], reply["przydzial"], reply["poprzedni"],
-                                BASE_ROUNDS + reply["przydzial"]),
+        added = reply["przydzial"] - reply["poprzedni"]
+        self._html(200, page("Dodano %d %s" % (added, rounds_word(added)),
+                             static_lamps(reply["poprzedni"], added),
+                             '<p class="ok">Nowy limit: %d (przydział %d, był %d).</p>'
+                             % (BASE_ROUNDS + reply["przydzial"], reply["przydzial"],
+                                reply["poprzedni"]),
                              "<p>Dopisana linia: <code>%s</code></p>" % html.escape(reply["linia"]),
-                             "<p>merge-guard podejmie PR w następnym przebiegu (do minuty).</p>"))
+                             "<p>merge-guard podejmie PR w następnym przebiegu, do minuty.</p>",
+                             panel_link(self.headers.get("Host"), reply["pr"]), plate=reply["pr"]))
 
 
 def make_server(host, port, rounds_file=ROUNDS_FILE, secret_file=SECRET_FILE,

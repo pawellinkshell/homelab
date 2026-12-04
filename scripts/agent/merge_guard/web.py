@@ -960,7 +960,9 @@ class Panel:
         return {"generated_at": shadow.iso(now), "mode": tryb.ACTIVE if classes else tryb.SHADOW,
                 "fuse": not classes, "classes": tryb.class_modes(classes),
                 "merging": sorted(merging),
-                "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
+                "classes_notes": notes, "claude": claude, "snapshot": snapshot,
+                # HOM-1011: every row with used-up rounds carries its „Dodaj rundy” offer
+                "prs": [dict(r, dodaj_rundy=rounds_offer(r)) for r in prs],
                 "decisions": decisions, "next_tick": tick,
                 "upcoming": upcoming(prs, keys, tick, results, reports, set(classes), (
                     _epoch((hold or {}).get("until")),

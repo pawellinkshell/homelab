@@ -1048,6 +1048,14 @@ class Views(Base):
         self.snapshot(dict(self.row(action="WAIT"), exhausted=True))
         self.assertIsNone(self.view()["dodaj_rundy"])
 
+    def test_hom1011_status_rows_carry_the_offer_per_pr(self):
+        self.snapshot(dict(self.row(pr=7, action="WAIT_OWNER"), exhausted=True, rounds=2,
+                           title="A (HOM-5)"), self.row(pr=8))
+        rows = {r["pr"]: r for r in self.panel().status()["prs"]}
+        self.assertEqual(rows[7]["dodaj_rundy"]["od"], 1)
+        self.assertEqual(rows[7]["dodaj_rundy"]["hom"], "HOM-5")
+        self.assertIsNone(rows[8]["dodaj_rundy"])
+
     def test_hom1011_offer_matches_the_owner_line(self):
         row = dict(self.row(action="WAIT_OWNER"), exhausted=True, rounds=3, max_rounds=3)
         self.assertIn("`7 %d HOM-xx`" % web.rounds_offer(row)["od"],
@@ -1334,7 +1342,7 @@ class ViewsServer(Server):
     def test_hom1011_page_only_links_to_the_rounds_service(self):
         status, headers, body = self.get("/")
         page = body.decode()
-        for want in ("Dodaj rundy", "dodaj_rundy", "/?pr=", "o.port"):
+        for want in ("roundsControl", "dodaj_rundy", "/?pr=", "&n=", "o.port", "aria-pressed"):
             self.assertIn(want, page)
         # the TOTP code is never typed into this page (an agent can change it): no field, no POST
         for never in ("one-time-code", "/dodaj", "method: \"POST\""):

@@ -2,10 +2,11 @@
 
 Gdy PR wyczerpie rundy poprawek, merge-guard czeka na właściciela. Dotąd trzeba było wejść do
 CT 103 z Proxmoxa i dopisać linię `<PR> <N> HOM-xx` do `/etc/homelab/merge-guard-rundy`. Teraz
-w [panelu merge-guard](../merge-guard/README.md#panel-www), w przebiegu PR-a (`#pr=N`), jest link
-„Dodaj rundy →”. Otwiera stronę tej usługi
-([http://192.168.51.15:8091](http://192.168.51.15:8091)): wybierasz, ile rund dodać, wpisujesz kod
-z aplikacji TOTP i widzisz dopisaną linię.
+w [panelu merge-guard](../merge-guard/README.md#panel-www) każdy PR z wyczerpanym limitem ma w
+kolumnie „Rundy” lampki do nowego limitu (do 11). Klikasz lampkę, a przycisk „Dodaj N rund” otwiera
+stronę tej usługi ([http://192.168.51.15:8091](http://192.168.51.15:8091)) z tym wyborem. Tam
+widzisz te same lampki (szare: limit bazowy, białe: dodane wcześniej, bursztynowe: dodajesz teraz),
+możesz zmienić wybór, wpisujesz kod z aplikacji TOTP i widzisz dopisaną linię.
 
 ## Dlaczego osobna usługa i kod TOTP
 
