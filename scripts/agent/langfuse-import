@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""langfuse-import (HOM-519): Claude Code sessions of CT 103 as Langfuse traces.
+"""langfuse-import (HOM-519): Claude Code sessions of CT 103 (or another machine) as Langfuse traces.
 Reads the transcripts ~/.claude/projects/**/*.jsonl from the byte offset stored for each file
 and sends new lines as OpenTelemetry spans (OTLP JSON, POST /api/public/otel/v1/traces).
 Langfuse 4 in `events_only` mode accepts only scores on /api/public/ingestion.
@@ -16,6 +16,9 @@ request succeeded; spans Langfuse rejects are counted and logged, not resent. Us
   langfuse-import [--dni N] [--proba]     --proba: build spans, send nothing, print counts
 Keys: ~/.config/homelab/langfuse-ct103 (LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional
 LANGFUSE_HOST=). State: ~/.local/state/homelab/langfuse-import.json.
+Other machines (HOM-976): LANGFUSE_ZRODLO=<name> (e.g. laptop, wsl) replaces the tag "ct103",
+names the service <name>-claude-code, reads the key ~/.config/homelab/langfuse-<name> and lifts
+the CT 103-only guard. Without it the behaviour is the one of CT 103.
 """
 import argparse
 import base64
@@ -35,7 +38,28 @@ from pathlib import Path
 HOME = Path.home()
 ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = os.environ.get("CLAUDE_PROJECTS", str(HOME / ".claude/projects"))
-KEYS = Path(os.environ.get("LANGFUSE_KEYS", HOME / ".config/homelab/langfuse-ct103"))
+SOURCE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
+
+
+def source_of(env=os.environ):
+    """HOM-976: the machine tag from LANGFUSE_ZRODLO (default ct103); a bad name stops the run."""
+    name = env.get("LANGFUSE_ZRODLO") or "ct103"
+    if not SOURCE_RE.match(name):
+        sys.exit("langfuse-import: LANGFUSE_ZRODLO must match %s" % SOURCE_RE.pattern)
+    return name
+
+
+def keys_path(source, env=os.environ):
+    return Path(env.get("LANGFUSE_KEYS") or HOME / ".config/homelab" / f"langfuse-{source}")
+
+
+def needs_ct103(source):
+    """Only the default source is tied to CT 103 state (handoff log, worktrees)."""
+    return source == "ct103"
+
+
+SOURCE = source_of()
+KEYS = keys_path(SOURCE)
 STATE = Path(os.environ.get("LANGFUSE_STATE", HOME / ".local/state/homelab/langfuse-import.json"))
 HANDOFF_LOG = Path(os.environ.get("HANDOFF_LOG", HOME / ".local/state/claude-handoff/log.jsonl"))
 HOST = "http://192.168.51.27:3000"
@@ -43,7 +67,7 @@ MAX_TEXT = 4000          # characters kept of one text, tool input or tool resul
 BATCH = 200              # spans per request
 PENDING_DAYS = 2         # a tool call without a result is sent without it after this
 ISSUE_RE = re.compile(r"\bhom-(\d+)", re.I)
-WORKTREE_RE = re.compile(r"/worktrees/(?:cf-)?hom-(\d+)", re.I)
+WORKTREE_RE = re.compile(r"[/\\]worktrees[/\\](?:cf-)?hom-(\d+)", re.I)
 
 
 def _task_cost():
@@ -85,6 +109,11 @@ def issue_of(e):
     return f"HOM-{m.group(1)}" if m else None
 
 
+def is_subagent(path):
+    """A subagent transcript (.../<session>/subagents/x.jsonl), with / or backslash separators."""
+    return "subagents" in re.split(r"[/\\]", str(path))[:-1]
+
+
 def text_of(content):
     if isinstance(content, str):
         return content
@@ -120,8 +149,9 @@ def attr(k, v):
 class Builder:
     """Turns transcript lines into observations; keeps per-session trace data and pending tools."""
 
-    def __init__(self, handoff, usd, pending=None):
+    def __init__(self, handoff, usd, pending=None, source="ct103"):
         self.handoff = handoff
+        self.source = source
         self.usd = usd
         self.pending = dict(pending or {})   # tool_use id -> tool observation without a result
         self.obs = []                        # prompts and finished tool calls, in order
@@ -132,7 +162,7 @@ class Builder:
         sid = e.get("sessionId")
         t = self.traces.setdefault(sid, {"tags": set(), "metadata": {}})
         h = self.handoff.get(sid) or {}
-        for tag in (h.get("issue"), h.get("domain"), issue_of(e), "ct103"):
+        for tag in (h.get("issue"), h.get("domain"), issue_of(e), self.source):
             if tag:
                 t["tags"].add(tag)
         if h.get("name"):
@@ -276,9 +306,10 @@ def load_keys(path=KEYS):
     return keys
 
 
-def send(spans, keys, opener=urllib.request.urlopen, service="ct103-claude-code", scope="langfuse-import"):
+def send(spans, keys, opener=urllib.request.urlopen, service=None, scope="langfuse-import"):
     """POST spans in batches; returns the number Langfuse rejected. service/scope name the source
     (langfuse-zrodla reuses this for Cezar runs and CT 101 services, HOM-520)."""
+    service = service or f"{SOURCE}-claude-code"
     host = keys.get("LANGFUSE_HOST") or HOST
     auth = base64.b64encode(f"{keys['LANGFUSE_PUBLIC_KEY']}:{keys['LANGFUSE_SECRET_KEY']}".encode()).decode()
     rejected = 0
@@ -323,7 +354,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     cutoff = dt.datetime.now().timestamp() - a.dni * 86400
-    b = Builder(handoff_sessions(), _task_cost().line_usd, state.get("_pending"))
+    b = Builder(handoff_sessions(), _task_cost().line_usd, state.get("_pending"), source=SOURCE)
     new_state = dict(state)
     files = 0
     for path in glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True):
@@ -335,7 +366,7 @@ def main(argv=None):
             continue
         lines, new_off = read_new(path, off)
         # Subagent files carry the parent sessionId: only the main transcript sets the trace start.
-        start = off == 0 and "/subagents/" not in path
+        start = off == 0 and not is_subagent(path)
         for raw in lines:
             try:
                 b.line(json.loads(raw), start=start)
@@ -370,5 +401,6 @@ if __name__ == "__main__":
     except ModuleNotFoundError:
         pass  # installed copy without scripts/agent
     else:
-        zdalnie.tylko_ct103("langfuse-import")
+        if needs_ct103(SOURCE):
+            zdalnie.tylko_ct103("langfuse-import")
     sys.exit(main())
