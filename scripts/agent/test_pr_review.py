@@ -1100,6 +1100,7 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertIn("one line `REPRO: <#> <the command or test you ran>`", text)
                 self.assertIn("by running a command or test at the head and seeing it fail", text)
                 self.assertIn("never for S1 or S3", text)
+                self.assertIn("never a script or assert you wrote to restate what you read", text)
                 self.assertIn("starts with the bare word `REPRO:`", text)
                 self.assertIn("never inside a ``` code block", text)
                 raw = (self.ROOT / f).read_text(encoding="utf-8")
