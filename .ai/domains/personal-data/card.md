@@ -1,6 +1,6 @@
 ---
 type: Guide
-description: Domain card of personal-data (Dane osobiste) - contexts health and media, the upload and import flows, the planned modules and which card to read today.
+description: Domain card of personal-data (Dane osobiste) - contexts health and media, the upload and import flows, its modules and which card to read today.
 domain: personal-data
 code_refs: []
 docs: [docs/event-storming.md]
