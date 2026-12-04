@@ -413,6 +413,19 @@ class FailAndUnknown(unittest.TestCase):
                        done=frozenset({"mg:1:%s:return" % ("2" * 40)}) | frozenset(last.keys)))
         self.assertTrue(new.exhausted, new)
 
+    def test_the_exhausted_head_stays_with_the_owner_on_the_next_tick(self):
+        """HOM-865 (review B5 of c9c5c3a): after the escalation its keys are done; the same failing
+        head must stay an owner ask (WAIT_OWNER, exhausted), never turn into WAIT_PUSH."""
+        before = frozenset({"mg:1:%s:return" % ("2" * 40)})
+        f = facts(intake(), result(CI, State.FAIL), done=before)
+        first = go(f)
+        self.assertEqual((first.action, first.exhausted), (Action.ESCALATE, True))
+        second = go(facts(intake(), result(CI, State.FAIL), done=before | frozenset(first.keys)))
+        self.assertEqual((second.action, second.exhausted), (Action.WAIT_OWNER, True))
+        normal = go(facts(intake(), result(CI, State.FAIL),
+                          done=frozenset({"mg:1:%s:return" % HEAD})))
+        self.assertEqual((normal.action, normal.exhausted), (Action.WAIT_PUSH, False))
+
     def test_no_third_review_without_the_owner(self):
         f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
         d = go(f)
