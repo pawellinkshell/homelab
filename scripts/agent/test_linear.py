@@ -397,6 +397,34 @@ class ArchiveDoneTest(unittest.TestCase):
         self.assertEqual(variables["team"], "HOM")
         self.assertEqual([v["after"] for _, v in self.calls], [None, "page-2"])
 
+    def test_archive_done_apply_archives_only_matching_issues(self):
+        # HOM-984 A2
+        code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.archived, ["uuid-1", "uuid-4", "uuid-6"])
+        self.assertIn("KEEP HOM-2: label czeka-na-właściciela", out)
+        self.assertIn("archived 3 of 3", out)
+        self.assertNotIn("dry run", out)
+
+    def test_archive_done_apply_reports_a_refused_archive(self):
+        # HOM-984 A2: the count stays readable when Linear refuses one issue
+        self.archive_result["uuid-4"] = False
+        code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 3)
+        self.assertEqual(self.archived, ["uuid-1", "uuid-4", "uuid-6"])
+        self.assertIn("archived 2 of 3", out)
+        self.assertIn("HOM-4", err)
+
+    def test_archive_done_apply_stops_at_an_api_error(self):
+        # HOM-984 A2: the result of the failed call is unknown, no further writes
+        self.archive_result["uuid-4"] = self.m.Fail(3, "network error: timed out")
+        code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 3)
+        self.assertEqual(self.archived, ["uuid-1"])
+        self.assertIn("archived 1 of 3", out)
+        self.assertIn("HOM-4", err)
+        self.assertIn("network error", err)
+
     def test_archive_done_without_key_file_exits_4(self):
         # HOM-984 A3
         for argv in (["archiwizuj-zakonczone"], ["archiwizuj-zakonczone", "--apply"]):
