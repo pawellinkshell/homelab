@@ -44,11 +44,11 @@ class KontekstTest(unittest.TestCase):
                 self.assertTrue((K.REPO / f".ai/cezar/domains/{entry['domain']}.yaml").is_file(), label)
 
     def test_every_agent_lists_mcp_and_existing_context(self):
-        for d in sorted((K.REPO / ".ai/cezar/services").iterdir()):
-            a = K.agent(d.name)
-            self.assertIsInstance(a.get("mcp"), list, d.name)
+        for name in K.agent_names():
+            a = K.agent(name)
+            self.assertIsInstance(a.get("mcp"), list, name)
             for f in a.get("context") or []:
-                self.assertTrue((K.REPO / f).is_file(), f"{d.name}: {f}")
+                self.assertTrue((K.REPO / f).is_file(), f"{name}: {f}")
 
     def test_targets_from_labels_and_field(self):
         self.assertEqual(K.targets(["Obszar/paperless"]), [("paperless", "service", "paperless")])
@@ -129,8 +129,9 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("- Write only: deploy/paperless/**", b)
         self.assertIn("- MCP servers: claude_ai_Linear, okf, paperless.", b)
         self.assertIn("  - barcode-dpi: ", b)
-        for f in ("services/paperless/card.md", "services/paperless/generated.md", "domains/documents.yaml"):
-            self.assertIn(f"--- .ai/cezar/{f} ---", b)
+        for f in ("modules/paperless/card.md", "modules/paperless/generated.md",
+                  "domains/papers-and-money/wiring.yaml"):  # HOM-928: the module agent.yaml wins
+            self.assertIn(f"--- .ai/{f} ---", b)
         self.assertTrue(b.endswith("--- end of Bounded Context (HOM-381) ---\n"))
         self.assertLess(len(b), K.MAX_CHARS)
         self.assertEqual(K.build([]), "")
@@ -158,8 +159,8 @@ class KontekstTest(unittest.TestCase):
 
     def test_size_limit_lists_the_rest(self):
         b = K.build(K.targets(["paperless"]), max_chars=4000)
-        self.assertNotIn("--- .ai/cezar/services/paperless/card.md ---", b)
-        self.assertIn("Not included (size limit): .ai/cezar/services/paperless/card.md", b)
+        self.assertNotIn("--- .ai/modules/paperless/card.md ---", b)
+        self.assertIn("Not included (size limit): .ai/modules/paperless/card.md", b)
 
     def test_domain_block(self):
         b = K.build(K.targets(["smart-home"]))
