@@ -166,9 +166,43 @@ class KontekstTest(unittest.TestCase):
 
     def test_domain_block(self):
         b = K.build(K.targets(["smart-home"]))
-        self.assertIn("Domain `home`: service folders .ai/cezar/services/glos/", b)
+        self.assertIn("Domain `home`: service folders .ai/modules/glos/", b)  # HOM-948: module root
         self.assertIn(".ai/okf/smart-home.md", b)
         self.assertIn("--- .ai/cezar/domains/home.yaml ---", b)
+
+    def test_domain_takes_module_services(self):
+        # HOM-948 A3: a domain's services also come from modules whose agent.yaml names it
+        root = Path(_mkdtemp())
+        files = {
+            ".ai/cezar/domains/pm.yaml": "domain: pm\nservices: [poczta]\n",
+            ".ai/cezar/services/poczta/agent.yaml": "service: poczta\ndomain: pm\nmcp: []\n",
+            ".ai/modules/poczta/agent/agent.yaml": "service: poczta\ndomain: pm\nmcp: []\n",
+            ".ai/modules/paperless/agent/agent.yaml": "service: paperless\ndomain: pm\nmcp: [paperless]\n",
+            ".ai/modules/glos/agent/agent.yaml": "service: glos\ndomain: home\nmcp: [przegladarka]\n",
+        }
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, encoding="utf-8")
+        K._miniyaml()  # the parser comes from the real repo, before REPO points at the fixture
+        old = K.REPO
+        K.REPO = root
+        try:
+            tgts = [("pm", "domain", "pm")]
+            self.assertEqual(K.domain_services("pm"), ["poczta", "paperless"])
+            self.assertEqual(K.allowed_mcp(tgts), {"okf", "claude_ai_Linear", "paperless"})
+            self.assertEqual(K.deny_mcp(tgts, root), ["mcp__przegladarka"])
+            self.assertIn("Domain `pm`: service folders .ai/modules/poczta/, .ai/modules/paperless/",
+                          K.build(tgts, memory=False))
+        finally:
+            K.REPO = old
+
+    def test_papers_and_money_task_gets_paperless(self):
+        # HOM-948 A3, live data: a task of that domain resolves and may use the paperless server
+        tgts = K.targets(["Obszar/papers-and-money"])
+        self.assertEqual(tgts, [("papers-and-money", "domain", "papers-and-money")])
+        home = Path(_mkdtemp())
+        (home / ".claude.json").write_text(json.dumps({"mcpServers": {"github": {}, "paperless": {}}}))
+        self.assertEqual(K.deny_mcp(tgts, home), ["mcp__github", "mcp__przegladarka"])
 
     def test_deny_mcp(self):
         home = Path(_mkdtemp())

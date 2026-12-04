@@ -1,9 +1,10 @@
 # Invariants of module poczta (HOM-867 T6.3a), kinds as in Service folders (.ai/okf-format.md).
-# Checked rules copied from .ai/cezar/services/poczta/invariants.yaml (which service_facts.py
-# still checks against deploy/poczta/docker-compose.yml; this file is not read yet, a later
-# tooling task switches the reader). Process rules of the mail context alone moved here from
-# .ai/cezar/domains/papers-and-money.yaml (mail-archive-read-only, jev-daily-cap) as documented
-# rules, plus rules from the old service card and agent profile.
+# Checked rules copied from .ai/cezar/services/poczta/invariants.yaml (which service_facts.py still
+# checks against deploy/poczta/docker-compose.yml; it does not check this file).
+# scripts/agent/kontekst puts the rules of this file into the prompt (HOM-928). Process rules of
+# the mail context alone moved here from .ai/cezar/domains/papers-and-money.yaml
+# (mail-archive-read-only, jev-daily-cap) as documented rules, plus rules from the old service card
+# and agent profile.
 service: poczta
 invariants:
   - id: archive-containers-read-only

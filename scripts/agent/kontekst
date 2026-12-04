@@ -13,8 +13,9 @@ exist (HOM-928). A label outside the mapping does not stop this fallback. Only w
 several give no block and `path_agents()` lists them (never guessed). For a service the block holds
 the files from `context` in its agent.yaml (card.md, generated.md, domain glossary,
 ...), the invariant ids with their reasons, `write_paths`, `never` and the tools;
-for a domain the domain file and the paths of its service folders. The block tells
-the agent to use it instead of reading .ai/okf/index.md.
+for a domain the domain file and the folders of its agents: the `services` of that file
+plus the modules whose agent.yaml says `domain: <d>` (HOM-948; their `mcp:` servers are
+allowed too). The block tells the agent to use it instead of reading .ai/okf/index.md.
 
 Tools (HOM-381): agent.yaml `mcp:` lists the MCP servers the session may use besides
 BASE_MCP; handoff passes every other known server as `--disallowedTools mcp__<name>`.
@@ -171,7 +172,20 @@ def agent(service):
 
 
 def domain_services(domain):
-    return (load_yaml(f".ai/cezar/domains/{domain}.yaml") or {}).get("services") or []
+    """Agents of a domain: `services` of the domain file, then the modules whose agent.yaml
+    says `domain: <domain>` (HOM-948, as the domain role of the hook macierz-akcji)."""
+    out = list((load_yaml(f".ai/cezar/domains/{domain}.yaml") or {}).get("services") or [])
+    for p in sorted((REPO / ".ai/modules").glob("*/agent/agent.yaml")):
+        name = p.parent.parent.name
+        if name not in out and agent(name).get("domain") == domain:
+            out.append(name)
+    return out
+
+
+def service_folder(name):
+    """Folder shown for a domain's agent: the module root, else the old service folder."""
+    d = agent_dir(name)
+    return d.removesuffix("/agent") if d else f".ai/cezar/services/{name}"
 
 
 def domain_cards(domain):
@@ -315,7 +329,7 @@ def build(tgts, max_chars=None, memory=True):
             svc = domain_services(name)
             cards = domain_cards(name)
             rules.append(f"Domain `{name}`: service folders "
-                         + (", ".join(f".ai/cezar/services/{s}/" for s in svc) or "none yet")
+                         + (", ".join(service_folder(s) + "/" for s in svc) or "none yet")
                          + (f"; OKF cards {', '.join(cards)}" if cards else "")
                          + " (read only the one the task touches).")
     out = "\n".join(head + rules) + "\n"
