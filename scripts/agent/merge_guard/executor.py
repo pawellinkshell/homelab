@@ -55,7 +55,7 @@ import sys
 import time
 from dataclasses import replace
 
-from . import sources, wdrozenie
+from . import engine, sources, wdrozenie
 from .model import Action, Result, Stage, State
 from .sources import ROOT
 
@@ -236,6 +236,12 @@ class Executor:
 
     def done(self, pr):
         return frozenset(k for k, v in self.state["keys"].items() if v.get("pr") == pr)
+
+    def round_keys(self, pr):
+        """HOM-865: the keys that count fix rounds (return, burned, the owner ask of a budget). They
+        join the facts of a PR also when it is not live (fuse), so spent rounds keep counting."""
+        return frozenset(k for k in self.done(pr)
+                         if k.endswith((":return", engine.BURNED)) or ":rounds:" in k)
 
     def stored(self, pr):
         out = []

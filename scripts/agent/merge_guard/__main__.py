@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import time
+from dataclasses import replace
 
 from . import account, engine, executor as executor_mod, github_reporter, shadow, sources, tryb
 
@@ -84,6 +85,10 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
             if is_live(f, live):
                 live_prs.add(f.pr)
                 facts[i] = executor.augment(f)
+    if executor is not None:  # HOM-865: rounds spent while live keep counting under the fuse
+        for i, f in enumerate(facts):
+            if f.pr not in live_prs:
+                facts[i] = replace(f, done=f.done | executor.round_keys(f.pr))
     signal = source.signal(now)
     decisions = engine.decide_queue(facts, now, signal)
     written = effector.tick(decisions, errors, live_prs)

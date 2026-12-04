@@ -63,7 +63,7 @@ MAX_DEPENDENCIES = 10
 # root and be writable by nobody else, so an agent cannot grant itself rounds; a GitHub label could
 # not tell the owner from the agent token, which acts as the owner (review B of #854).
 ROUNDS_FILE = "/etc/homelab/merge-guard-rundy"
-ROUNDS_LINE = re.compile(r"(\d+)\s+([1-9])\s+HOM-\d+(?:\s.*)?")
+ROUNDS_LINE = re.compile(r"(\d{1,9})\s+([1-9])\s+HOM-\d+(?:\s.*)?")  # a longer number: skipped
 
 
 def extra_rounds(path, pr, owner=0):
