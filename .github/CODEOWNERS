@@ -27,6 +27,8 @@ AGENTS.md @pawellinkshell
 /.ai/verifiability-matrix.json @pawellinkshell
 /.ai/okf/decisions/ @pawellinkshell
 /.ai/okf/policies/ @pawellinkshell
+/.ai/platform/decisions/ @pawellinkshell
+/.ai/platform/policies/ @pawellinkshell
 /renovate.json @pawellinkshell
 /renovate.json5 @pawellinkshell
 /.renovaterc @pawellinkshell

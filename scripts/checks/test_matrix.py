@@ -218,6 +218,28 @@ class TestSelection(unittest.TestCase):
         self.assertNotIn("class-c", ids)
         self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [".ai/cezar/workflows/x.yaml"])])
 
+    def test_knowledge_roots_are_okf_cards(self):  # HOM-869: .ai/infra|platform|domains|modules
+        for p in (".ai/modules/firefly/card.md", ".ai/infra/compute/103.md",
+                  ".ai/platform/engine/card.md", ".ai/domains/papers-and-money/card.md"):
+            with self.subTest(p):
+                ids = [t["id"] for t in matrix.types_for(M, [p])]
+                self.assertIn("okf-card", ids)
+                self.assertNotIn("class-c", ids)
+        for p in (".ai/platform/policies/x.md", ".ai/platform/decisions/x.md"):
+            with self.subTest(p):
+                self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [p])])
+
+    def test_exclude_keep(self):  # HOM-869: exclude_keep wins over exclude, paths still needed
+        m = {"types": [{"id": "t", "paths": ["a/*"], "exclude": ["a/b/*"], "exclude_keep": ["a/b/k/*"]}]}
+        self.assertEqual([t["id"] for t in matrix.types_for(m, ["a/b/k/x"])], ["t"])
+        self.assertEqual(matrix.types_for(m, ["a/b/x"]), [])
+        self.assertEqual([t["id"] for t in matrix.types_for(m, ["a/x"])], ["t"])
+        m["types"][0]["paths"] = ["z/*"]
+        self.assertEqual(matrix.types_for(m, ["a/b/k/x"]), [])
+        bad = {"oracles": {}, "types": [{"id": "t", "paths": ["a/*"], "exclude_keep": ["a/b/*"],
+                                         "static": {"none": "x"}, "behavioral": {"none": "x"}, "cross": []}]}
+        self.assertIn("type t: exclude_keep without exclude", matrix.validate(bad))
+
     def test_workflow_type_rows(self):  # HOM-535: process changes get the WF review rows
         for path in (".ai/cezar/workflows/homelab-pr.yaml", "scripts/agent/automerge",
                      "scripts/agent/handoff", "scripts/smoke/renowacja.py", "scripts/agent/macierz",

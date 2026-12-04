@@ -89,7 +89,7 @@
     {
       "id": "okf-card",
       "name": "OKF card",
-      "paths": [".ai/okf/*", ".ai/okf-format.md"],
+      "paths": [".ai/okf/*", ".ai/okf-format.md", ".ai/infra/*", ".ai/platform/*", ".ai/domains/*", ".ai/modules/*"],
       "static": ["okf"],
       "behavioral": ["okf-check-tests"],
       "cross": ["pr-review"],
@@ -234,7 +234,7 @@
       "id": "class-c",
       "name": "class C: agent rules, prompts, CI (owner merges)",
       "paths": ["CLAUDE.md", ".claude/*", ".ai/*", ".github/*", "scripts/agent/*", "scripts/checks/*", "scripts/jev/*", "deploy/pve-op/*", "deploy/claude-gate/*", "deploy/claude-code/*", "deploy/codex/*", "AGENTS.md", "deploy/cezar/*", "deploy/bramka/*"],
-      "exclude": [".ai/okf/*"],
+      "exclude": [".ai/okf/*", ".ai/infra/*", ".ai/platform/*", ".ai/domains/*", ".ai/modules/*"], "exclude_keep": [".ai/platform/policies/*", ".ai/platform/decisions/*"],
       "static": ["syntax"],
       "behavioral": {"none": "rules and prompts have no runtime of their own; code under class C gets its tests from its own type"},
       "cross": ["pr-review"],

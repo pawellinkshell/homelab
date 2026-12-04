@@ -154,6 +154,22 @@ class UnitTest(unittest.TestCase):
         for other in ("scripts/orca/test_silnik.py", "scripts/orca/rejestr.py", "scripts/orca/README.md"):
             self.assertEqual(am.classify(other), "A", other)
 
+    def test_knowledge_roots_are_class_a(self):
+        # HOM-869 (epic HOM-867): the four knowledge roots are cards, nothing live
+        for p in (".ai/modules/firefly/card.md", ".ai/infra/compute/103.md", ".ai/platform/engine/card.md",
+                  ".ai/domains/papers-and-money/card.md", ".ai/modules/x/deploy/DEPLOY.md",
+                  ".ai/modules/x/agent/agent.yaml", ".ai/platform/policies.md"):
+            self.assertEqual(am.classify(p), "A", p)
+            self.assertEqual(am.file_reasons([mod(p)]), [], p)
+        # policies and decisions stay with the owner; agent rule files stay C anywhere
+        for p in (".ai/platform/policies/clean-agent.md", ".ai/platform/decisions/x.md",
+                  ".ai/platform/policies/sub/x.md", ".ai/modules/x/CLAUDE.md", ".ai/domains/d/AGENTS.md"):
+            self.assertEqual(am.classify(p), "C", p)
+            self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
+        owners = (REPO / ".github/CODEOWNERS").read_text().splitlines()
+        for p in ("/.ai/platform/policies/", "/.ai/platform/decisions/"):
+            self.assertIn(p + " @pawellinkshell", owners)
+
     def test_no_class(self):
         # live with no rollback, or not on any list: the owner merges
         for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",
