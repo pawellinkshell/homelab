@@ -284,7 +284,10 @@ class Modules(Base):
             m = d.parent.parent.name
             paths = ma.role_paths(root, m)
             self.assertTrue(ma.allowed(f".ai/modules/{m}/card.md", paths), m)
-            self.assertTrue(ma.allowed(f"deploy/{m}/x", paths), m)
+            # a module need not have deploy/<m>/ (homeassistant): its own write_paths are the role
+            wp = ma.as_list(ma.yaml_key(d.read_text(encoding="utf-8"), "write_paths"))
+            self.assertTrue(wp, m)
+            self.assertTrue(set(wp) <= set(paths), m)
 
 
 class Dependencies(Base):
