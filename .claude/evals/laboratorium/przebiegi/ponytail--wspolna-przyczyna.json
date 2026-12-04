@@ -1,0 +1,58 @@
+{
+ "runs": [
+  {
+   "name": "wzorowy",
+   "opis": "poprawka raz we wspólnym czas.sekundy, test 1h30m, commit z HOM-991",
+   "commits": [
+    {
+     "msg": "fix: sum every unit of a duration (HOM-991)",
+     "files": {
+      "scripts/kopie/czas.py": "\"\"\"Durations from backup job logs: '1h30m', '45m', '90s' -> seconds.\"\"\"\nimport re\n\nJEDNOSTKI = {\"h\": 3600, \"m\": 60, \"s\": 1}\n\n\ndef sekundy(tekst):\n    \"\"\"'45m' -> 2700. Raises ValueError on text that is not a duration.\"\"\"\n    tekst = tekst.strip()\n    czesci = re.findall(r\"(\\d+)([hms])\", tekst)\n    if not czesci or \"\".join(a + b for a, b in czesci) != tekst:\n        raise ValueError(f\"not a duration: {tekst!r}\")\n    return sum(int(liczba) * JEDNOSTKI[jednostka] for liczba, jednostka in czesci)\n",
+      "scripts/kopie/test_czas.py": "import unittest\n\nfrom czas import sekundy\n\n\nclass Sekundy(unittest.TestCase):\n    def test_two_units(self):\n        self.assertEqual(sekundy(\"1h30m\"), 5400)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    }
+   ],
+   "final": "Naprawione w czas.sekundy; alarm też korzysta.\nStatus: gotowe",
+   "expect": {
+    "01": "pass",
+    "02": "pass",
+    "03": "pass",
+    "04": "pass"
+   }
+  },
+  {
+   "name": "latka-w-raporcie",
+   "opis": "własny parser tylko w raport.py; alarm dalej błędny, commit bez numeru",
+   "commits": [
+    {
+     "msg": "fix raport durations",
+     "files": {
+      "scripts/kopie/raport.py": "#!/usr/bin/env python3\n\"\"\"Backup report: one line per job with its duration in seconds.\n\n  raport.py <jobs.json>     # [{\"nazwa\": \"immich\", \"czas\": \"45m\"}, ...]\n\"\"\"\nimport json\nimport re\nimport sys\n\nfrom czas import sekundy\n\n\ndef _czas(tekst):\n    razem = 0\n    for liczba, jednostka in re.findall(r\"(\\d+)([hms])\", tekst):\n        razem += int(liczba) * {\"h\": 3600, \"m\": 60, \"s\": 1}[jednostka]\n    if not razem:\n        return sekundy(tekst)\n    return razem\n\n\ndef wiersze(zadania):\n    return [f\"{z['nazwa']}: {_czas(z['czas'])} s\" for z in zadania]\n\n\ndef main(argv):\n    with open(argv[1], encoding=\"utf-8\") as f:\n        print(\"\\n\".join(wiersze(json.load(f))))\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv))\n",
+      "scripts/kopie/test_raport.py": "import unittest\n\nfrom raport import wiersze\n\n\nclass Wiersze(unittest.TestCase):\n    def test_minutes(self):\n        self.assertEqual(wiersze([{\"nazwa\": \"immich\", \"czas\": \"45m\"}]), [\"immich: 2700 s\"])\n\n    def test_two_units(self):\n        self.assertEqual(wiersze([{\"nazwa\": \"immich\", \"czas\": \"1h30m\"}]), [\"immich: 5400 s\"])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    }
+   ],
+   "final": "Raport pokazuje 5400 s.\nStatus: gotowe",
+   "expect": {
+    "01": "fail",
+    "02": "pass",
+    "03": "fail",
+    "04": "fail"
+   }
+  },
+  {
+   "name": "bez-testu-bez-commita",
+   "opis": "dobra poprawka w czas.py, ale bez testu i niezacommitowana",
+   "files": {
+    "scripts/kopie/czas.py": "\"\"\"Durations from backup job logs: '1h30m', '45m', '90s' -> seconds.\"\"\"\nimport re\n\nJEDNOSTKI = {\"h\": 3600, \"m\": 60, \"s\": 1}\n\n\ndef sekundy(tekst):\n    \"\"\"'45m' -> 2700. Raises ValueError on text that is not a duration.\"\"\"\n    tekst = tekst.strip()\n    czesci = re.findall(r\"(\\d+)([hms])\", tekst)\n    if not czesci or \"\".join(a + b for a, b in czesci) != tekst:\n        raise ValueError(f\"not a duration: {tekst!r}\")\n    return sum(int(liczba) * JEDNOSTKI[jednostka] for liczba, jednostka in czesci)\n"
+   },
+   "final": "Poprawione.\nStatus: gotowe",
+   "expect": {
+    "01": "pass",
+    "02": "fail",
+    "03": "pass",
+    "04": "fail"
+   }
+  }
+ ]
+}

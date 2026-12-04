@@ -5,7 +5,7 @@ service: bramka
 domain: platform
 code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py, scripts/agent/ha-admin, .ai/cezar/services/bramka/events.yaml, .ai/cezar/services/bramka/invariants.yaml, .ai/cezar/services/bramka/agent.yaml]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T20:45:00Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-ops, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/bramka/ha_admin.py#L256-L298", x-homelab-sha: "14a12005c2a9"}
@@ -45,7 +45,7 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 - Never ship `.env`/`.pem` through the manifest; inline public certs.
 
 ## Check
-- `python3 scripts/smoke/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark), `ha-admin odczyt` (⏭️ while HA_ADMIN_TOKEN empty) and `ha-admin poza listą` 403.
+- `python3 scripts/smoke/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark), `ha-admin odczyt`/`dozwolone` (⏭️ without HA_ADMIN_TOKEN), `poza listą` 400/403 with the mark.
 - `ssh pve-op status 108 bramka.service`, `ssh pve-op logs 108 bramka.service`; `curl -s http://192.168.51.25:8200/zdrowie`.
 
 - Beszel agent (HOM-562): `beszel-agent` `192.168.51.25:45876` (hub key only; `KEY=` in `/usr/local/lib/bramka/beszel-agent.env`, owner-made, outside the repo) + `beszel-proxy` (read-only Docker, internal network `obrazy`). The key file must exist before deploy: without `KEY` the agent crash-loops and the deploy fails.

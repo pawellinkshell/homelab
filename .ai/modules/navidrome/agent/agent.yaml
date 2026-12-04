@@ -1,0 +1,29 @@
+# Agent contract of module navidrome (HOM-867 T6.11, HOM-994, D7). Copied from
+# .ai/cezar/services/navidrome/agent.yaml (stays until T7) and tidied: context points at the
+# module and domain files. This file wins over the old one (HOM-928). Class B stack (pve-op
+# [apps], scripts/agent/klasy.json `stosy`); module cards are class A.
+service: navidrome
+kind: service
+domain: personal-data
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/modules/navidrome/card.md
+  - .ai/modules/navidrome/generated.md
+  - .ai/modules/navidrome/deploy/DEPLOY.md
+  - .ai/domains/personal-data/card.md
+  - .ai/domains/personal-data/wiring.yaml
+  - .ai/okf/media.md      # shared media facts; its code_refs cover deploy/navidrome
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read:
+    - smoke             # python3 scripts/smoke/smoke.py navidrome
+  host:
+    - ssh pve-op app-diff navidrome
+    - ssh pve-op app-deploy navidrome   # or scripts/smoke/wdroz.py navidrome
+write_paths: [deploy/navidrome/**, .ai/okf/media.md, .ai/modules/navidrome/**]
+never:
+  - mount the music library read-write
+  - write music straight into muzyka/ (the music import tidies it first)
+  - read or print .env or admin-password

@@ -1,0 +1,16 @@
+# Invariants of module beets (HOM-867 T6.12), kinds as in Service folders (.ai/okf-format.md).
+# Copied from .ai/cezar/services/beets/invariants.yaml (stays until T7) and extended with rules
+# the code already keeps. Not machine-checked from here yet: service_facts.py checks only the
+# service folder file; a later tooling task switches the reader.
+service: beets
+invariants: []
+documented:
+  - id: nothing-deleted
+    rule: beets never deletes a music file of the library; ringtones, worse copies and unpacked archives are moved aside. Only the partial output of a broken archive, empty folders and cover.jpg leftovers are removed.
+    enforced_by: deploy/beets/enrich.py (move_out), deploy/beets/recordings.py, deploy/beets/inbox-loop.sh (unpack) and the tests in deploy/beets
+  - id: quiet-hours
+    rule: No import and no analysis between 01:30 and 05:00 local time (window of the nightly backup).
+    enforced_by: deploy/beets/inbox-loop.sh (cisza, BEETS_CISZA_OD and BEETS_CISZA_DO), /etc/localtime mounted by compose
+  - id: no-spotify-audio
+    rule: Nothing downloads audio from Spotify; the export gives playlists and a list of missing tracks.
+    enforced_by: deploy/beets/spotifylib.py

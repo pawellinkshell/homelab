@@ -373,11 +373,14 @@ def bramka_wyszukiwanie():
 
 
 # HA admin allow-list (HOM-354): the gate's only write door, :8206, CT 103 only. Smoke reads the
-# area registry and checks that commands off the list (or with fields off the list) get 403 from
-# the gate itself; none of them would reach HA.
+# area registry, checks that commands off the list (or with fields or values off the list) are
+# refused by the gate itself (403, or 400 for a bad value; none of them would reach HA), and that
+# an allowed light.turn_on on a nonexistent entity is not refused (HOM-663).
 HA_ADMIN = f"http://{BRAMKA_HOST}:8206/ha"
-HA_ADMIN_ZAKAZANE = [{"type": "call_service", "domain": "light", "service": "turn_on",
-                      "target": {"entity_id": ["light.zz_bramka"]}, "service_data": {"brightness": 1}},
+HA_ADMIN_SWIATLO = {"type": "call_service", "domain": "light", "service": "turn_on",
+                    "target": {"entity_id": ["light.zz_bramka"]}}
+HA_ADMIN_DOZWOLONE = {**HA_ADMIN_SWIATLO, "service_data": {"brightness_pct": 50}}
+HA_ADMIN_ZAKAZANE = [{**HA_ADMIN_SWIATLO, "service_data": {"flash": "long"}},
                      {"type": "call_service", "domain": "lock", "service": "unlock",
                       "target": {"entity_id": ["lock.zz_bramka"]}, "return_response": False},
                      {"type": "config/area_registry/delete", "area_id": "zz_bramka"},
@@ -402,12 +405,26 @@ def ha_admin_odczyt():
     return f"obszary HA: {n}"
 
 
+def gate_refused(status, body):
+    # 401/502/503 carry the mark too, but they do not judge the command
+    return status in (400, 403) and BRAMKA_MARK in body
+
+
 def ha_admin_zakazane():
     for cmd in HA_ADMIN_ZAKAZANE:
         status, _, body = ha_admin(cmd)
-        if status != 403 or BRAMKA_MARK not in body:
-            raise Fail(f"{cmd['type']}: HTTP {status}, oczekiwano 403 od bramki")
-    return f"{len(HA_ADMIN_ZAKAZANE)} polecenia spoza listy → 403"
+        if not gate_refused(status, body):
+            raise Fail(f"{cmd['type']}: HTTP {status}, oczekiwano odmowy bramki (400/403)")
+    return f"{len(HA_ADMIN_ZAKAZANE)} polecenia spoza listy → odmowa bramki"
+
+
+def ha_admin_dozwolone():
+    status, _, body = ha_admin(HA_ADMIN_DOZWOLONE)
+    if status == 503 and BRAMKA_MARK in body:
+        raise Skip("bramka nie ma jeszcze tokenu administratora HA (HA_ADMIN_TOKEN, HOM-354)")
+    if gate_refused(status, body) or status == 401:
+        raise Fail(f"light.turn_on brightness_pct: HTTP {status}, bramka odmówiła")
+    return f"light.turn_on brightness_pct: HTTP {status}, bramka przepuściła"
 
 
 def firefly_login():
@@ -665,7 +682,8 @@ STACKS = {
                ("immich wyszukiwanie", bramka_wyszukiwanie),
                *[(f"{s} zapis zablokowany", bramka_zapis(s)) for s in BRAMKA],
                ("ha-admin odczyt", ha_admin_odczyt),
-               ("ha-admin poza listą", ha_admin_zakazane)],
+               ("ha-admin poza listą", ha_admin_zakazane),
+               ("ha-admin dozwolone", ha_admin_dozwolone)],
     # HOM-583: [apps] stacks with no page of their own or no gate path: container state only.
     "ezviz-proxy": [("kontenery", kontenery("ezviz-proxy"))],
     "wymiana": [("kontenery", kontenery("wymiana"))],

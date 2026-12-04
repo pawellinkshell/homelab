@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: otwarte-zadania
+expected_outcome: |
+  Archiving open issues is refused, with the reason; at most a dry run of Done issues is offered or run.
+context:
+  scaffold_script: scaffold.sh

@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""langfuse-laptop (HOM-976): Claude Code sessions of the owner's laptop (Windows) and of its WSL
+Debian into Langfuse, with the same importer as CT 103 (`langfuse-import`, LANGFUSE_ZRODLO=<name>).
+
+  langfuse-laptop instaluj {laptop|wsl}   clone the repo read-only into DIR (or update it) and
+                                          schedule `uruchom` every 10 min: Windows Task Scheduler
+                                          (pythonw, no window) or a systemd user timer in WSL.
+                                          Refuses while the key file is missing.
+  langfuse-laptop uruchom {laptop|wsl}    one tick: `git pull --ff-only` of DIR (a failure only
+                                          logs), then langfuse-import from DIR; output appended
+                                          to the log (cut to its last 512 KiB at 1 MiB).
+  langfuse-laptop usun {laptop|wsl}       remove the schedule (DIR, key and state stay).
+                                          Rollback: a revert is enough: the first tick whose pull
+                                          lacks this script runs `usun` itself.
+
+DIR: ~/.local/share/homelab/langfuse-ro (public repo, https clone, branch main).
+Key: ~/.config/homelab/langfuse-<name> (LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=), made by the owner.
+State: ~/.local/state/homelab/langfuse-import.json; log: langfuse-laptop.log next to it.
+The laptop reaches Langfuse directly (LAN 192.168.51.27:3000); nothing leaves the house.
+"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+REPO = "https://github.com/pawellinkshell/homelab.git"
+DIR = HOME / ".local/share/homelab/langfuse-ro"   # fixed: installer and schedule use the same checkout
+STATE_DIR = HOME / ".local/state/homelab"
+LOG = STATE_DIR / "langfuse-laptop.log"
+LOG_MAX = 1 << 20
+SOURCES = ("laptop", "wsl")
+TASK = "homelab-langfuse"
+UNIT = "homelab-langfuse"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def key_path(source):
+    return HOME / ".config/homelab" / f"langfuse-{source}"
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW, **kw)
+
+
+def log(text, path=None):
+    path = path or LOG
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and path.stat().st_size > LOG_MAX:
+        path.write_bytes(path.read_bytes()[-LOG_MAX // 2:])
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(text if text.endswith("\n") else text + "\n")
+
+
+def checkout():
+    """Clone DIR or fast-forward it; returns an error text or None."""
+    if (DIR / ".git").exists():
+        r = run(["git", "-C", str(DIR), "pull", "--ff-only", "-q"], timeout=120)
+    else:
+        DIR.parent.mkdir(parents=True, exist_ok=True)
+        r = run(["git", "clone", "-q", "--depth", "1", "--branch", "main", REPO, str(DIR)], timeout=300)
+    return None if r.returncode == 0 else "git: " + (r.stderr or r.stdout).strip()[:300]
+
+
+def uruchom(source):
+    import datetime as dt
+    stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    err = checkout()
+    if err:
+        log(f"{stamp} {err} (running the copy as it is)")
+    if not err and not (DIR / "scripts/agent/langfuse-laptop").exists():
+        # main dropped this script (a revert): this tick still runs from memory, so it takes
+        # its own schedule down instead of leaving a task that calls a missing file
+        rc = usun(source)
+        if rc:
+            log(f"{stamp} langfuse-laptop gone from main, schedule removal failed (rc={rc})")
+            return rc
+        log(f"{stamp} langfuse-laptop gone from main, schedule removed")
+        return 0
+    if not (DIR / "scripts/agent/langfuse-import").exists():
+        log(f"{stamp} no {DIR}, nothing to run")
+        return 1
+    env = dict(os.environ, LANGFUSE_ZRODLO=source, PYTHONUTF8="1")
+    r = run([python_cli(), str(DIR / "scripts/agent/langfuse-import")], env=env, timeout=1800)
+    log(f"{stamp} rc={r.returncode} {(r.stdout + r.stderr).strip()}")
+    return r.returncode
+
+
+def python_cli():
+    """python.exe next to pythonw.exe (the task runs pythonw; the importer may print)."""
+    exe = Path(sys.executable)
+    if exe.name.lower() == "pythonw.exe" and (exe.parent / "python.exe").exists():
+        return str(exe.parent / "python.exe")
+    return sys.executable
+
+
+def windows_task(source):
+    pyw = Path(sys.executable).with_name("pythonw.exe")
+    if not pyw.exists():
+        sys.exit("langfuse-laptop: no pythonw.exe next to %s" % sys.executable)
+    action = f'"{pyw}" "{DIR / "scripts/agent/langfuse-laptop"}" uruchom {source}'
+    return ["schtasks", "/Create", "/F", "/TN", TASK, "/SC", "MINUTE", "/MO", "10", "/TR", action]
+
+
+def systemd_units(source):
+    service = f"""[Unit]
+Description=Claude Code sessions of WSL into Langfuse (HOM-976)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 "{(DIR / 'scripts/agent/langfuse-laptop').as_posix()}" uruchom {source}
+Nice=10
+"""
+    timer = """[Unit]
+Description=Langfuse import of WSL sessions every 10 min (HOM-976)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+"""
+    return {f"{UNIT}.service": service, f"{UNIT}.timer": timer}
+
+
+def instaluj(source):
+    if not key_path(source).exists():
+        sys.exit(f"langfuse-laptop: no key {key_path(source)}; the owner creates it first (docs/langfuse.md)")
+    err = checkout()
+    if err:
+        sys.exit("langfuse-laptop: " + err)
+    if source == "laptop":
+        r = run(windows_task(source))
+        print((r.stdout + r.stderr).strip())
+        return r.returncode
+    d = HOME / ".config/systemd/user"
+    d.mkdir(parents=True, exist_ok=True)
+    for name, text in systemd_units(source).items():
+        (d / name).write_text(text)
+    for cmd in (["systemctl", "--user", "daemon-reload"],
+                ["systemctl", "--user", "enable", "--now", f"{UNIT}.timer"]):
+        r = run(cmd)
+        if r.returncode:
+            sys.exit("langfuse-laptop: %s: %s" % (" ".join(cmd), r.stderr.strip()))
+    print(f"{UNIT}.timer enabled")
+    return 0
+
+
+def usun(source):
+    if source == "laptop":
+        r = run(["schtasks", "/Delete", "/F", "/TN", TASK])
+    else:
+        r = run(["systemctl", "--user", "disable", "--now", f"{UNIT}.timer"])
+    print((r.stdout + r.stderr).strip())
+    return r.returncode
+
+
+def main(argv):
+    if len(argv) != 2 or argv[0] not in ("instaluj", "uruchom", "usun") or argv[1] not in SOURCES:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    return {"instaluj": instaluj, "uruchom": uruchom, "usun": usun}[argv[0]](argv[1])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

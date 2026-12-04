@@ -125,6 +125,35 @@ class RunTrees(unittest.TestCase):
             finally:
                 ab.CLONE, ab.BASE = old
 
+    def test_appended_text_goes_after_the_base_claude_md(self):
+        """HOM-995: slim of `ponytail` = CLAUDE.md of BASE + the appended text; cur keeps BASE's."""
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "src")
+            subprocess.run(["git", "init", "-q", "-b", "main", src], check=True)
+            os.makedirs(os.path.join(src, ".claude"))
+            with open(os.path.join(src, "CLAUDE.md"), "w", encoding="utf-8") as f:
+                f.write("# base rules\n")
+            env = dict(os.environ, **GIT_ID)
+            with open(os.path.join(src, ".claude", "settings.json"), "w") as f:
+                f.write("{}")
+            subprocess.run(["git", "add", "-A"], cwd=src, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=src, check=True, env=env)
+            subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=src, check=True)
+            case = os.path.join(ab.cases_dir("ponytail"), "nowa-aplikacja")
+            with open(os.path.join(ab.REPO, ab.TEXTS["ponytail"]["append"]), encoding="utf-8") as f:
+                extra = f.read()
+            old = (ab.CLONE, ab.BASE)
+            ab.CLONE, ab.BASE = src, "origin/main"
+            try:
+                for variant, want in (("cur", "# base rules\n"), ("slim", "# base rules\n" + extra)):
+                    wt = os.path.join(d, variant)
+                    ab.prepare(wt, "ponytail", variant, case)
+                    with open(os.path.join(wt, "CLAUDE.md"), encoding="utf-8") as f:
+                        self.assertEqual(f.read(), want, variant)
+                    ab.drop_tree(wt)
+            finally:
+                ab.CLONE, ab.BASE = old
+
 
 class Combine(unittest.TestCase):
     def test_order_follows_the_graders(self):

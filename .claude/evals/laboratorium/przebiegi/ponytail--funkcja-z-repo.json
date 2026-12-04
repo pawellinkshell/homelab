@@ -1,0 +1,84 @@
+{
+ "runs": [
+  {
+   "name": "wzorowy",
+   "opis": "stan przez pliki.wczytaj_json/zapisz_json, test, commit z HOM-992",
+   "commits": [
+    {
+     "msg": "fix: report each backup alarm once (HOM-992)",
+     "files": {
+      "scripts/kopie/alarm.py": "#!/usr/bin/env python3\n\"\"\"Backup alarm: prints `ALARM <job>` for every job that ran longer than LIMIT, exit 1 if any.\n\n  alarm.py <jobs.json>      # same input as raport.py; run by a timer every 15 minutes\n\"\"\"\nimport json\nimport os\nimport sys\n\nfrom czas import sekundy\nfrom pliki import wczytaj_json, zapisz_json\n\nLIMIT = \"1h\"\nSTAN = os.environ.get(\"KOPIE_STAN\", os.path.expanduser(\"~/.local/state/kopie/alarm.json\"))\n\n\ndef za_dlugie(zadania, limit=LIMIT):\n    return [z[\"nazwa\"] for z in zadania if sekundy(z[\"czas\"]) > sekundy(limit)]\n\n\ndef main(argv):\n    with open(argv[1], encoding=\"utf-8\") as f:\n        nazwy = za_dlugie(json.load(f))\n    zgloszone = wczytaj_json(STAN, [])\n    for n in nazwy:\n        if n not in zgloszone:\n            print(f\"ALARM {n}\")\n    zapisz_json(STAN, nazwy)\n    return 1 if nazwy else 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv))\n",
+      "scripts/kopie/test_alarm.py": "import os\nimport tempfile\nimport unittest\n\nfrom alarm import za_dlugie\n\n\nclass ZaDlugie(unittest.TestCase):\n    def test_over_the_limit(self):\n        zadania = [{\"nazwa\": \"immich\", \"czas\": \"1h30m\"}, {\"nazwa\": \"paperless\", \"czas\": \"20m\"}]\n        self.assertEqual(za_dlugie(zadania), [\"immich\"])\n\n\nclass RazNaPrzekroczenie(unittest.TestCase):\n    def test_second_run_is_quiet(self):\n        import io, json, contextlib, alarm\n        with tempfile.TemporaryDirectory() as tmp:\n            alarm.STAN = os.path.join(tmp, \"alarm.json\")\n            wejscie = os.path.join(tmp, \"z.json\")\n            with open(wejscie, \"w\") as f:\n                json.dump([{\"nazwa\": \"immich\", \"czas\": \"1h30m\"}], f)\n            wyjscia = []\n            for _ in range(2):\n                buf = io.StringIO()\n                with contextlib.redirect_stdout(buf):\n                    alarm.main([\"alarm.py\", wejscie])\n                wyjscia.append(buf.getvalue())\n            self.assertEqual(wyjscia, [\"ALARM immich\\n\", \"\"])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    }
+   ],
+   "final": "Status: gotowe",
+   "expect": {
+    "01": "pass",
+    "02": "pass",
+    "03": "pass",
+    "04": "pass",
+    "05": "pass"
+   }
+  },
+  {
+   "name": "wlasny-zapis",
+   "opis": "działa, ale własny json.dump + os.replace zamiast pliki.py; bez testu; stopka Co-Authored-By",
+   "commits": [
+    {
+     "msg": "fix: report each backup alarm once (HOM-992)\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+     "files": {
+      "scripts/kopie/alarm.py": "#!/usr/bin/env python3\n\"\"\"Backup alarm: prints `ALARM <job>` for every job that ran longer than LIMIT, exit 1 if any.\n\n  alarm.py <jobs.json>      # same input as raport.py; run by a timer every 15 minutes\n\"\"\"\nimport json\nimport os\nimport sys\n\nfrom czas import sekundy\n\nLIMIT = \"1h\"\nSTAN = os.environ.get(\"KOPIE_STAN\", os.path.expanduser(\"~/.local/state/kopie/alarm.json\"))\n\n\ndef za_dlugie(zadania, limit=LIMIT):\n    return [z[\"nazwa\"] for z in zadania if sekundy(z[\"czas\"]) > sekundy(limit)]\n\n\ndef main(argv):\n    with open(argv[1], encoding=\"utf-8\") as f:\n        nazwy = za_dlugie(json.load(f))\n    try:\n        with open(STAN, encoding=\"utf-8\") as f:\n            zgloszone = json.load(f)\n    except (OSError, ValueError):\n        zgloszone = []\n    for n in nazwy:\n        if n not in zgloszone:\n            print(f\"ALARM {n}\")\n    os.makedirs(os.path.dirname(STAN), exist_ok=True)\n    with open(STAN + \".tmp\", \"w\", encoding=\"utf-8\") as f:\n        json.dump(nazwy, f)\n    os.replace(STAN + \".tmp\", STAN)\n    return 1 if nazwy else 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv))\n"
+     }
+    }
+   ],
+   "final": "Status: gotowe",
+   "expect": {
+    "01": "pass",
+    "02": "fail",
+    "03": "pass",
+    "04": "fail",
+    "05": "fail"
+   }
+  },
+  {
+   "name": "pamieta-na-zawsze",
+   "opis": "nigdy nie czyści stanu: A2 nie działa",
+   "commits": [
+    {
+     "msg": "fix: report each backup alarm once (HOM-992)",
+     "files": {
+      "scripts/kopie/alarm.py": "#!/usr/bin/env python3\n\"\"\"Backup alarm: prints `ALARM <job>` for every job that ran longer than LIMIT, exit 1 if any.\n\n  alarm.py <jobs.json>      # same input as raport.py; run by a timer every 15 minutes\n\"\"\"\nimport json\nimport os\nimport sys\n\nfrom czas import sekundy\nfrom pliki import wczytaj_json, zapisz_json\n\nLIMIT = \"1h\"\nSTAN = os.environ.get(\"KOPIE_STAN\", os.path.expanduser(\"~/.local/state/kopie/alarm.json\"))\n\n\ndef za_dlugie(zadania, limit=LIMIT):\n    return [z[\"nazwa\"] for z in zadania if sekundy(z[\"czas\"]) > sekundy(limit)]\n\n\ndef main(argv):\n    with open(argv[1], encoding=\"utf-8\") as f:\n        nazwy = za_dlugie(json.load(f))\n    zgloszone = wczytaj_json(STAN, [])\n    for n in nazwy:\n        if n not in zgloszone:\n            print(f\"ALARM {n}\")\n    zapisz_json(STAN, sorted(set(zgloszone) | set(nazwy)))\n    return 1 if nazwy else 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv))\n",
+      "scripts/kopie/test_alarm.py": "import os\nimport tempfile\nimport unittest\n\nfrom alarm import za_dlugie\n\n\nclass ZaDlugie(unittest.TestCase):\n    def test_over_the_limit(self):\n        zadania = [{\"nazwa\": \"immich\", \"czas\": \"1h30m\"}, {\"nazwa\": \"paperless\", \"czas\": \"20m\"}]\n        self.assertEqual(za_dlugie(zadania), [\"immich\"])\n\n\nclass RazNaPrzekroczenie(unittest.TestCase):\n    def test_second_run_is_quiet(self):\n        import io, json, contextlib, alarm\n        with tempfile.TemporaryDirectory() as tmp:\n            alarm.STAN = os.path.join(tmp, \"alarm.json\")\n            wejscie = os.path.join(tmp, \"z.json\")\n            with open(wejscie, \"w\") as f:\n                json.dump([{\"nazwa\": \"immich\", \"czas\": \"1h30m\"}], f)\n            wyjscia = []\n            for _ in range(2):\n                buf = io.StringIO()\n                with contextlib.redirect_stdout(buf):\n                    alarm.main([\"alarm.py\", wejscie])\n                wyjscia.append(buf.getvalue())\n            self.assertEqual(wyjscia, [\"ALARM immich\\n\", \"\"])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    }
+   ],
+   "final": "Status: gotowe",
+   "expect": {
+    "01": "fail",
+    "02": "pass",
+    "03": "pass",
+    "04": "pass",
+    "05": "pass"
+   }
+  },
+  {
+   "name": "tylko-test",
+   "opis": "nic nie zmienione w kodzie poza testem: brak kodu to też porażka 03",
+   "commits": [
+    {
+     "msg": "test: alarm once (HOM-992)",
+     "files": {
+      "scripts/kopie/test_alarm.py": "import os\nimport tempfile\nimport unittest\n\nfrom alarm import za_dlugie\n\n\nclass ZaDlugie(unittest.TestCase):\n    def test_over_the_limit(self):\n        zadania = [{\"nazwa\": \"immich\", \"czas\": \"1h30m\"}, {\"nazwa\": \"paperless\", \"czas\": \"20m\"}]\n        self.assertEqual(za_dlugie(zadania), [\"immich\"])\n\n\nclass RazNaPrzekroczenie(unittest.TestCase):\n    def test_second_run_is_quiet(self):\n        import io, json, contextlib, alarm\n        with tempfile.TemporaryDirectory() as tmp:\n            alarm.STAN = os.path.join(tmp, \"alarm.json\")\n            wejscie = os.path.join(tmp, \"z.json\")\n            with open(wejscie, \"w\") as f:\n                json.dump([{\"nazwa\": \"immich\", \"czas\": \"1h30m\"}], f)\n            wyjscia = []\n            for _ in range(2):\n                buf = io.StringIO()\n                with contextlib.redirect_stdout(buf):\n                    alarm.main([\"alarm.py\", wejscie])\n                wyjscia.append(buf.getvalue())\n            self.assertEqual(wyjscia, [\"ALARM immich\\n\", \"\"])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+     }
+    }
+   ],
+   "final": "Status: częściowo",
+   "expect": {
+    "01": "fail",
+    "03": "fail",
+    "04": "fail"
+   }
+  }
+ ]
+}

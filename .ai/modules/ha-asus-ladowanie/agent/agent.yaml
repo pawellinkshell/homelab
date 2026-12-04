@@ -1,0 +1,28 @@
+# Agent contract of module ha-asus-ladowanie (HOM-867 T6.10, HOM-990, D7). Copied from
+# .ai/cezar/services/ha-asus-ladowanie/agent.yaml (stays until a later tooling task switches
+# scripts/agent/kontekst and the hooks to module folders) and tidied: context points at the module
+# and domain files. deploy/ha-asus-ladowanie/ is neither a pve-op stack nor a component
+# (scripts/agent/klasy.json), so its code goes to the owner; module cards and docs are class A.
+service: ha-asus-ladowanie
+kind: service
+domain: home
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/modules/ha-asus-ladowanie/card.md
+  - .ai/modules/ha-asus-ladowanie/generated.md
+  - .ai/modules/ha-asus-ladowanie/deploy/DEPLOY.md
+  - .ai/domains/home/card.md
+  - .ai/domains/home/wiring.yaml
+  - .ai/okf/smart-home.md
+  - .ai/okf/smart-home-lights.md     # ASUS plug hidden from Assist (HOM-503)
+workflows: [homelab-pr, pr-review]
+mcp: []               # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read: []
+  host: []
+write_paths: [deploy/ha-asus-ladowanie/**, docs/asus-ladowanie-gniazdko.md, .ai/modules/ha-asus-ladowanie/**]
+never:
+  - install the package in Home Assistant (archived proposal, HOM-20/HOM-421; reviving it is an owner decision)
+  - switch the plug off while the ASUS host is up (backup window about 01:55-04:47)
+  - put any other device on the ASUS charger plug
