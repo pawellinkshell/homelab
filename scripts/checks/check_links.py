@@ -12,6 +12,7 @@ Reguły:
 - kotwice poza docs/ liczone są jak na GitHubie (te same znaki, powtórzone: `-1`, `-2`,
   bez `{ #id }`), bo tych plików MkDocs nie buduje,
 - nagłówki podkreślane (`===`, `---`) nie są rozpoznawane: w repo ich nie ma,
+- `@/ścieżka` i `okf:<korzeń>/<ścieżka>` rozwiązuje scripts/okf/refs.py (HOM-892, .ai/okf-format.md),
 - pomijane są adresy ze schematem (https:, mailto: itp.)
   oraz linki w blokach kodu i w `kodzie w linii`,
 - link względny z pliku w docs/ nie może wychodzić poza docs/: MkDocs (`build --strict`)
@@ -26,6 +27,9 @@ import subprocess
 import sys
 import unicodedata
 from urllib.parse import unquote
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "okf"))
+import refs  # noqa: E402
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]*)[^)]*\)")
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
@@ -159,13 +163,20 @@ def check_file(path):
         return errors
     cache = {}
     for no, target in links_in(text):
-        if not target or SCHEME_RE.match(target):
+        if not target or (SCHEME_RE.match(target) and not refs.is_ref(target)):
             continue
         before, _, fragment = target.partition("#")
         rel = unquote(before.split("?", 1)[0])
         if rel:
-            base = "." if rel.startswith("/") else os.path.dirname(path) or "."
-            full = os.path.normpath(os.path.join(base, rel.lstrip("/")))
+            if refs.is_ref(rel):  # @/ and okf: (HOM-892, scripts/okf/refs.py)
+                full, err = refs.resolve_ref(path, rel, ".")
+                if err:
+                    errors.append(f"{path}:{no}: {target} — {err}")
+                    continue
+                full = os.path.normpath(full)
+            else:
+                base = "." if rel.startswith("/") else os.path.dirname(path) or "."
+                full = os.path.normpath(os.path.join(base, rel.lstrip("/")))
             if not os.path.exists(full):
                 errors.append(f"{path}:{no}: {target}")
                 continue
