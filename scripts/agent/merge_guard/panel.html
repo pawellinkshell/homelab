@@ -156,6 +156,23 @@
   #upcoming .ref a { font:600 18px var(--sign); margin-right:8px; }
   .unsure { color:var(--unknown); }
 
+  /* HOM-891: one PR's run, its sieve, and the matrix: plain tables in the board's style */
+  .view { display:grid; gap:12px; background:var(--tile); border-radius:4px; padding:16px 20px;
+    border-left:4px solid var(--ink); }
+  .view.owner { border-left-color:var(--unknown); }
+  .view h3 { font:600 17px var(--sign); margin:6px 0 0; }
+  .view table { border-spacing:0; }
+  .view th { padding:4px 10px 4px 0; border-bottom:1px solid var(--seam); }
+  .view td { background:none; padding:6px 10px 6px 0; border:0; border-radius:0;
+    border-bottom:1px solid var(--seam); vertical-align:baseline; }
+  .view td:first-child, .view td:last-child { border-left:0; border-radius:0; }
+  .now { font:600 18px/1.3 var(--sign); }
+  .num { text-align:right; white-space:nowrap; }
+  .close { margin-left:auto; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; }
+  .chips code { background:var(--panel); border-radius:3px; padding:2px 6px; }
+  td.hits a { margin-right:8px; }
+
   @media (max-width:1100px) {
     .account { grid-template-columns:auto minmax(0,1fr); }
     .account .window:last-of-type { grid-column:1 / -1; }
@@ -177,6 +194,11 @@
     .node { height:auto; }
     #upcoming li { grid-template-columns:7.5em minmax(0,1fr); }
     #upcoming .at { grid-row:span 3; align-self:start; }
+    .view table, .view tbody { display:table; }
+    .view thead { display:table-header-group; }
+    .view tbody tr { display:table-row; background:none; border:0; margin:0; }
+    .view tbody td { display:table-cell; padding:6px 10px 6px 0;
+      border-bottom:1px solid var(--seam); }
   }
   @media (max-width:640px) {
     .account { grid-template-columns:minmax(0,1fr); }
@@ -216,7 +238,7 @@
 
   <section class="board" aria-labelledby="board-title">
     <div class="line"><h2 id="board-title">Otwarte PR-y</h2><span id="summary"></span>
-      <span class="muted end" id="snapshot"></span></div>
+      <span class="muted end" id="snapshot"></span><a href="#macierz">Macierz</a></div>
     <div class="scroll" id="table">
       <table>
         <thead><tr><th>PR</th><th class="step w1">Wejście</th>
@@ -229,10 +251,45 @@
     <details id="skipped" hidden><summary></summary><ul></ul></details>
   </section>
 
+  <!-- HOM-891: one view at a time, chosen by the address (#pr=N or #macierz); outside #prs,
+       which board() redraws -->
+  <section class="view" id="pr-view" aria-labelledby="pr-title" hidden>
+    <div class="line"><h2 id="pr-title">Przebieg PR-a</h2><span id="pr-meta" class="muted"></span>
+      <a class="close" href="#">Zamknij</a></div>
+    <p class="now" id="pr-now"></p>
+    <div class="scroll"><table>
+      <thead><tr><th>Etap</th><th>Stan</th><th>Start</th><th class="num">Trwa</th>
+        <th>Co sprawdza / szczegół</th></tr></thead>
+      <tbody id="pr-stages"></tbody></table></div>
+    <p class="muted">„≈”: czas z dziennika decyzji, z dokładnością do przebiegu merge-guard.</p>
+    <h3>Sito</h3>
+    <div id="pr-sieve"></div>
+    <details><summary>Decyzje tej głowy (z dziennika)</summary><ul class="feed" id="pr-log"></ul></details>
+  </section>
+
+  <section class="view" id="matrix-view" aria-labelledby="matrix-title" hidden>
+    <div class="line"><h2 id="matrix-title">Macierz</h2>
+      <span class="muted">typy zmian macierzy weryfikowalności i otwarte PR-y, które w nie trafiły</span>
+      <a class="close" href="#">Zamknij</a></div>
+    <p id="replay"></p>
+    <p class="muted" id="matrix-missing"></p>
+    <div class="scroll"><table>
+      <thead><tr><th>Typ</th><th>Nazwa</th><th class="num">checks</th><th class="num">CI</th>
+        <th class="num">doradczo</th><th class="num">wdrożenie</th><th class="num">wiersze V</th>
+        <th>Otwarte PR-y</th></tr></thead>
+      <tbody id="matrix"></tbody></table></div>
+  </section>
+
   <section class="log" aria-labelledby="deploys-title">
     <div class="line"><h2 id="deploys-title">Scalenia i wdrożenia</h2>
       <span class="muted end" id="automerge"></span></div>
     <ul id="deploys"></ul>
+    <details id="history"><summary>Czasy etapów scalonych PR-ów (≈, z dziennika decyzji)</summary>
+      <div class="scroll"><table>
+        <thead><tr><th>PR</th><th>Scalono</th><th class="num">Całość</th><th class="num">Wejście</th>
+          <th class="num">CI</th><th class="num">run_checks</th><th class="num">Claude</th>
+          <th class="num">Codex</th><th class="num">Ewaluacja</th></tr></thead>
+        <tbody id="history-rows"></tbody></table></div></details>
   </section>
 
   <section class="log" aria-labelledby="timeline-title">
@@ -291,7 +348,8 @@ const KINDS = {
   ponowienie: ["Ponowienie", "unknown"], automerge: ["Automerge sesji", ""],
   wlasciciel_scala: ["Scala właściciel", "unknown"], start: ["Start etapu", ""],
   w_toku: ["W toku", "run"], wynik: ["Wynik zapisany", "unknown"], eskalacja: ["Do właściciela", "unknown"], poprawka: ["Poprawka", "fail"],
-  pauza: ["Pauza limitu", "limit"], brama: ["Brama", ""]
+  pauza: ["Pauza limitu", "limit"], brama: ["Brama", ""],
+  sync: ["Aktualizacja z main", "run"]  // HOM-864, HOM-891
 };
 // executed actions: what a log line's action and outcome mean on the timeline
 const DONE_ACTIONS = {
@@ -483,6 +541,12 @@ function timeline() {
   $("timeline").replaceChildren(...rows);
 }
 
+// HOM-888: one automatic retry after `nieznane`, then the owner (`retries` of /api/status)
+function retryText(stage, n) {
+  const max = Number.isInteger(data && data.retries) ? data.retries : 1;
+  return stage + ": " + (n <= max ? "ponowienie " + n + "/" + max : "po ponowieniu do właściciela");
+}
+
 function track(statuses, parts, label) {
   const values = parts.map(([key]) => statuses[key]);
   const skip = values.every(v => v === "nie_dotyczy");
@@ -496,7 +560,7 @@ function track(statuses, parts, label) {
 function prRow(p) {
   const [phrase, kind] = action(p.action);
   const link = el("a", "", "#" + p.pr);
-  if (Number.isInteger(p.pr)) { link.href = REPO + p.pr; link.rel = "noopener"; link.target = "_blank"; }
+  if (Number.isInteger(p.pr)) link.href = "#pr=" + p.pr;  // HOM-891: the per-PR view
   const pr = el("td", "pr", el("div", "", link, el("span", "title", p.title || "bez tytułu")),
     el("div", "meta", el("span", "", "klasa " + (p.klasa || "?")),
       p.sha ? el("code", "", p.sha.slice(0, 7)) : null));
@@ -504,11 +568,11 @@ function prRow(p) {
   const pips = el("div", "pips", ...Array.from({ length: Math.min(budget, 20) },
     (_, i) => el("i", i < p.rounds ? "spent" : "")));
   pips.setAttribute("aria-hidden", "true");
-  const retries = Object.entries(p.unknown || {}).map(([k, n]) => k + " ×" + n).join(", ");
+  const retries = Object.entries(p.unknown || {}).map(([k, n]) => retryText(k, n)).join(", ");
   const rounds = el("td", "rounds", budget ? pips : null,
     el("div", "", p.rounds === null || p.rounds === undefined ? "?"
       : p.rounds + (budget ? " z " + budget : "") + " rund"),
-    retries ? el("div", "why", "nieznane: " + retries) : null);
+    retries ? el("div", "why", retries) : null);
   rounds.dataset.label = "Rundy";
   const stages = (p.stages || []).join(", ");
   const next = el("td", "next", el("strong", "", phrase),
@@ -593,6 +657,161 @@ function deploys() {
   $("deploys").replaceChildren(...rows);
 }
 
+// ---------- HOM-891: the per-PR view, its sieve, the matrix and the merged PRs' times ----------
+const ago = s => Number.isInteger(s) ? duration(s) : "–";
+const EVAL_TEXT = {
+  brak: "jeszcze nie ruszyła", trwa: "trwa", przeszla: "przeszła", odmowa: "odmowa",
+  za_main: "głowa za main: SYNC w następnym przebiegu", nie_dotyczy: "nie dotyczy: brak ścieżek modelu",
+  nieznane: "nieznane", LIMIT: "stoi na limicie"
+};
+const STAGE2_TEXT = {
+  brak: "etap 2 jeszcze nie ruszył dla tej głowy", trwa: "etap 2 trwa",
+  blad: "etap 2 skończył się błędem (bez szczegółów na panelu)"
+};
+function view() {
+  const m = /^#pr=([0-9]{1,6})$/.exec(location.hash);
+  return m ? { kind: "pr", pr: Number(m[1]) } : location.hash === "#macierz" ? { kind: "macierz" } : null;
+}
+function cell(...children) { return el("td", "", ...children); }
+function stageDetail(e, v) {
+  const s2 = v.etap2 || {};
+  if (e.etap === "wejscie") return "klasa " + (v.klasa || "?") + ", bramy wejścia";
+  if (e.etap === "ci") return "GitHub Actions";
+  if (e.etap === "run_checks") {
+    if (s2.stan !== "wynik") return STAGE2_TEXT[s2.stan] || "";
+    const sito = s2.sito;
+    const parts = [sito ? sito.wybrane.length + " kontroli wybranych" : "brak sita",
+      s2.k1_k3 && s2.k1_k3.wymagany ? "K1–K3 " + (s2.k1_k3.ok ? "OK" : "FAIL") : "",
+      s2.plan_wdrozenia && s2.plan_wdrozenia.wymagany
+        ? "plan wdrożenia " + (s2.plan_wdrozenia.ok ? "OK" : "braki") : "",
+      s2.failed ? "błąd: " + s2.failed : ""];
+    return parts.filter(Boolean).join(" · ");
+  }
+  if (e.etap === "ewaluacja") return (EVAL_TEXT[(v.ewaluacja || {}).stan] || "") +
+    (e.przebieg ? " · przebieg " + e.przebieg : "");
+  if (e.etap === "scalenie") return "klasa " + (v.klasa || "?") + (v.klasa === "C" ? ": scala właściciel" : ": scala merge-guard");
+  return e.przebieg ? "przebieg " + e.przebieg : "";
+}
+function sieveView(v) {
+  const s2 = v.etap2 || {};
+  const box = $("pr-sieve");
+  if (s2.stan !== "wynik") return box.replaceChildren(el("p", "muted", STAGE2_TEXT[s2.stan] || ""));
+  const sito = s2.sito;
+  const facts = el("p", "muted", "Etap 2 " + (s2.ok ? "PASS" : "FAIL") +
+    (s2.czas ? ", start " + stamp(s2.czas) : "") + (s2.koniec ? ", run_checks do " + stamp(s2.koniec) : "") +
+    (s2.zapis ? ", wynik zapisany " + stamp(s2.zapis) : "") + ".");
+  if (!sito) return box.replaceChildren(facts, el("p", "",
+    "brak sita: wynik etapu 2 sprzed HOM-894 nie zapisał, które kontrole wybrano."));
+  const rows = sito.wybrane.map(c => el("tr", "",
+    cell(badge(null, null, c.ok ? "PASS" : "FAIL", c.ok ? "pass" : "fail")), cell(c.rodzaj || ""),
+    cell(c.nazwa || ""), cell(el("code", "", c.id || "")), cell(el("span", "why", c.powod || "")),
+    cell(c.cache ? "z pamięci" : "")));
+  const later = {};
+  for (const x of sito.pozniej) (later[x.etap] = later[x.etap] || []).push(x.id);
+  const mp = (s2.model_prompt || {}).paths || [];
+  const k = s2.k1_k3, plan = s2.plan_wdrozenia;
+  box.replaceChildren(facts,
+    el("p", "", sito.plikow + " plików zmienionych ▸ typy zmian: ",
+      el("span", "chips", ...sito.typy.map(t => el("code", "", t)))),
+    el("div", "scroll", el("table", "",
+      el("thead", "", el("tr", "", el("th", "", "Wynik"), el("th", "", "Rodzaj"), el("th", "", "Kontrola"),
+        el("th", "", "Wyrocznia"), el("th", "", "Powód"), el("th", "", ""))),
+      el("tbody", "", ...rows))),
+    el("p", "muted", [
+      k && k.wymagany ? "K1–K3: " + (k.ok ? "OK" : "FAIL " + k.findings.join("; ")) : "K1–K3: niepotrzebne",
+      "ścieżki modelu: " + (mp.length ? mp.join(", ") : "brak"),
+      "plan wdrożenia: " + (!plan || !plan.wymagany ? "niepotrzebny" : plan.ok ? "OK" : "braki: " + plan.braki.join("; "))
+    ].join(" · ")),
+    el("p", "muted", "Później: " + (Object.keys(later).length
+      ? Object.entries(later).map(([st, ids]) => st + ": " + ids.join(", ")).join(" · ") : "nic")),
+    el("details", "", el("summary", "", "Zmienione pliki (" + sito.pliki.length + " z " + sito.plikow + ")"),
+      el("ul", "", ...sito.pliki.map(f => el("li", "", el("code", "", f),
+        sito.usuniete.includes(f) ? " (usunięty)" : "")))));
+}
+function prView(v) {
+  if (!changed("pr-view", v)) return;
+  const owner = v.wlasciciel === true;
+  $("pr-view").className = "view" + (owner ? " owner" : "");
+  const gh = el("a", "", "GitHub");
+  gh.href = REPO + v.pr; gh.rel = "noopener"; gh.target = "_blank";
+  $("pr-title").textContent = "Przebieg PR-a #" + v.pr;
+  $("pr-meta").replaceChildren(String(v.title || "") + " · klasa " + (v.klasa || "?") + " · ",
+    el("code", "", String(v.sha || "").slice(0, 7)), " · runda " + (v.rounds ?? "?") + "/" +
+    (v.max_rounds ?? "?") + " · ", gh);
+  const t = v.teraz;
+  $("pr-now").textContent = "Teraz: " + (t ? plain(t.text) + (t.at ? " (" + when(t.at) + ")" : "")
+    : action(v.action)[0]) + ". Od Ciebie: " + (owner ? "decyzja (pytanie w Linear albo scalenie klasy C)." : "nic.");
+  $("pr-stages").replaceChildren(...(v.etapy || []).map(e => el("tr", "",
+    cell(e.nazwa), cell(e.status ? badge(e.status) : "–"),
+    cell(e.start ? (e.przyblizony ? "≈ " : "") + when(e.start) : "–"),
+    el("td", "num", (e.przyblizony && e.trwa_s !== null ? "≈ " : "") + ago(e.trwa_s) + (e.w_toku ? " →" : "")),
+    cell(el("span", "why", stageDetail(e, v))))));
+  sieveView(v);
+  const log = (v.log || []).map(r => el("li", "", el("time", "muted", stamp(r.ts)),
+    el("span", "ref", action(r.action)[0]), el("span", "why", r.stage || ""),
+    el("span", "", r.state ? badge(r.state) : null), el("span", "why", plain(r.reason))));
+  if (!log.length) log.push(el("li", "empty", "Brak linii tej głowy w ostatniej części dziennika."));
+  $("pr-log").replaceChildren(...log);
+}
+function matrixView(m) {
+  if (!changed("matrix-view", m)) return;
+  const r = m.powtorka;
+  $("replay").textContent = r ? "Nocna powtórka macierzy wykonalności (" + (r.aktualizacja || "?") + ", " +
+    (r.zakres || "") + "): starty " + (r.starty || "?") + ", decyzje " + (r.decyzje || "?") +
+    ", różnice " + (r.roznice || "?") + ", punkty " + (r.punkty ?? "?") + ", bez stanu " + (r.bez_stanu ?? "?") +
+    ", czas " + (r.czas || "?") + "." : "Brak podsumowania nocnej powtórki macierzy (macierz-replay.json).";
+  $("matrix-missing").textContent = (m.bez_sita || []).length
+    ? "Bez sita (etap 2 nie ruszył albo wynik sprzed HOM-894): #" + m.bez_sita.join(", #") : "";
+  const types = (m.typy || []).slice().sort((a, b) => b.prs.length - a.prs.length || a.id.localeCompare(b.id));
+  const n = (t, st) => el("td", "num", String((t.wyrocznie || {})[st] || 0));
+  $("matrix").replaceChildren(...types.map(t => el("tr", "", cell(el("code", "", t.id)), cell(t.nazwa || ""),
+    n(t, "checks"), n(t, "ci"), n(t, "advisory"), n(t, "deploy"), el("td", "num", String(t.recenzja)),
+    el("td", "hits", ...t.prs.map(p => { const a = el("a", "", "#" + p); a.href = "#pr=" + p; return a; })))));
+  if (!types.length) $("matrix").replaceChildren(el("tr", "", el("td", "", "Nie da się odczytać macierzy.")));
+}
+function historyRows() {
+  const list = data.historia || [];
+  if (!changed("historia", list)) return;
+  const stages = ["wejscie", "ci", "run_checks", "recenzja_claude", "recenzja_codex", "ewaluacja"];
+  $("history-rows").replaceChildren(...list.map(h => el("tr", "", cell("#" + h.pr + " · " + (h.klasa || "?")),
+    cell(h.merged_at ? when(h.merged_at) : "–"),
+    ...(h.w_dzienniku ? [el("td", "num", "≈ " + ago(h.calosc_s)),
+      ...stages.map(s => el("td", "num", h.etapy[s] === null ? "–" : "≈ " + ago(h.etapy[s])))]
+      : [el("td", "", "brak w dzienniku")]))));
+}
+let viewAsked = 0;
+async function refreshView(force) {
+  const v = view();
+  $("pr-view").hidden = !v || v.kind !== "pr";
+  $("matrix-view").hidden = !v || v.kind !== "macierz";
+  if (!v) return;
+  // the matrix changes slowly: asked every 30 s while open; the PR view with every poll
+  if (v.kind === "macierz" && !force && Date.now() - viewAsked < 30000) return;
+  viewAsked = Date.now();
+  const url = v.kind === "pr" ? "/api/pr?n=" + v.pr : "/api/macierz";
+  try {
+    const answer = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30000) });
+    if (v.kind === "pr" && answer.status === 404) {
+      delete drawn["pr-view"];
+      $("pr-title").textContent = "Przebieg PR-a #" + v.pr;
+      $("pr-now").textContent = "Tego PR-a nie ma w migawce merge-guard (zamknięty albo jeszcze nieodczytany).";
+      for (const id of ["pr-meta", "pr-stages", "pr-sieve", "pr-log"]) $(id).replaceChildren();
+      return;
+    }
+    if (!answer.ok) throw new Error("HTTP " + answer.status);
+    const body = await answer.json();
+    if (JSON.stringify(view()) !== JSON.stringify(v)) return;  // the address changed meanwhile
+    v.kind === "pr" ? prView(body) : matrixView(body);
+  } catch (error) {
+    $("offline").textContent = "Widok nie odpowiada (" + error.message + ").";
+    $("offline").hidden = false;
+  }
+}
+window.addEventListener("hashchange", () => {
+  delete drawn["pr-view"]; delete drawn["matrix-view"];
+  refreshView(true).then(() => { const v = view(); if (v) $(v.kind === "pr" ? "pr-view" : "matrix-view").scrollIntoView(); });
+});
+
 function render() {
   skew = Date.now() - new Date(data.generated_at);
   if (!Number.isFinite(skew)) skew = 0;
@@ -609,6 +828,7 @@ function render() {
   clock(Date.now() - skew);
   board(data);
   deploys();
+  historyRows();
   timeline();
   decisions();
 }
@@ -620,6 +840,7 @@ async function poll() {
     data = await answer.json();
     $("offline").hidden = true;
     render();
+    await refreshView(false);
   } catch (error) {
     $("offline").textContent = "Panel nie odpowiada (" + error.message +
       "). Widzisz ostatnie pobrane dane. Sprawdź merge-guard-ui.service w CT 103.";

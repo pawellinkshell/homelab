@@ -4,6 +4,8 @@
 
 GET /            the page (panel.html), which asks /api/status every few seconds
 GET /api/status  claude (the active account), prs (the dispatcher's snapshot), decisions (the log)
+GET /api/pr?n=N  HOM-891: one PR's run (stage times, stage 2 and its sieve, the eval, its log)
+GET /api/macierz HOM-891: the Verifiability Matrix types hit by open PRs, the nightly replay
 
 Standard library only. It writes nothing, starts no process and never calls GitHub or Linear: the
 PR table and the decisions are the two files of merge_guard (state.json, decisions.jsonl). The one
@@ -41,10 +43,12 @@ import itertools
 import json
 import math
 import os
+import re
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -73,6 +77,15 @@ RECORD_KEYS = ("ts", "mode", "pr", "sha", "stage", "action", "klasa", "reason", 
                "burns_round", "until", "prs", "statuses", "note", "override", "gates", "override_gates",
                "override_reason", "executed", "key", "outcome", "head")
 DEPLOYS = 10
+# HOM-891: the files of the per-PR view and the matrix view. main() names them from the same
+# environment as the dispatcher; these defaults hold for merge-guard-ui.service (HOME=/home/claude)
+ETAP2_DIR = "/home/claude/.local/state/homelab/etap2"
+MATRIX = os.path.join(sources.ROOT, ".ai", "verifiability-matrix.json")
+MACIERZ_PODSUMOWANIE = "/var/lib/claude-usage/macierz-replay.json"
+SHA_RE = re.compile(r"[0-9a-f]{40}")
+NUMBER_RE = re.compile(r"[0-9]{1,6}")
+REVIEW_RUN = re.compile(r"przebieg ([0-9a-f]{8})")  # executor.review_outcome's detail
+HEAD_LOG = 50                    # log lines of one head in the PR view
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
@@ -318,7 +331,7 @@ def read_snapshot(path, now):
 STAGE_PL = {"wejscie": "wejście", "ci": "CI", "run_checks": "run_checks",
             "recenzja_claude": "recenzja Claude", "recenzja_codex": "recenzja Codex",
             "ewaluacja": "ewaluacja", "scalenie": "scalenie", "wdrozenie": "wdrożenie"}
-KEY_FIELDS = ("pr", "sha", "stage", "action", "outcome", "ts")
+KEY_FIELDS = ("pr", "sha", "stage", "action", "outcome", "ts", "detail")  # detail: never sent
 # outcomes of a start key while its stage still runs (executor.augment); `result` and `watchdog`
 # mean a result is stored (a failed launch is a `nieznane`) and the next tick decides on it
 RUNNING = ("started", "starting", "exists", "noop")
@@ -478,6 +491,14 @@ def _upcoming(row, keys, due, interval, results, reports, claude_until):
         return item("scalenie", "merge-guard scali PR (automerge)", due) if handed else waiting
     if merging and klasa == "C" and action in ("ASK_OWNER_MERGE", "WAIT_OWNER"):
         return item("wlasciciel_scala", "Czeka na scalenie przez właściciela (klasa C)")
+    if action == "SYNC":  # HOM-864: one update-branch per head, no round
+        key = "mg:%d:%s%s" % (pr, sha, engine.SYNC)
+        if key + engine.SYNC_FAILED in keys:
+            return item("eskalacja", "Aktualizacja gałęzi z main nie wyszła: pytanie do właściciela")
+        if key in keys:
+            return item("sync", "Gałąź zaktualizowana z main: czeka na nową głowę")
+        return item("sync", "Aktualizacja gałęzi z main (update-branch) w tym przebiegu; bez rundy",
+                    due)
     if action in ("START", "RETRY"):
         return _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, interval,
                      claude_until)
@@ -588,11 +609,317 @@ def queue_state(hold, account, now):
             "source": None}
 
 
+# ---------- the per-PR view, the sieve and the matrix (HOM-891) ----------
+
+def _s(value, n=200):
+    """A string of a file, cut to `n`; None for anything else."""
+    return value[:n] if isinstance(value, str) else None
+
+
+def _strs(value, items=10, n=200):
+    return [v[:n] for v in value if isinstance(v, str)][:items] if isinstance(value, list) else []
+
+
+def _dicts(value, items):
+    return [v for v in value if isinstance(v, dict)][:items] if isinstance(value, list) else []
+
+
+def _bool(value):
+    return value if isinstance(value, bool) else None
+
+
+SITO_ITEMS = 100  # etap2.SITO_PLIKI
+
+
+def sieve(s):
+    """The whitelisted `run_checks.sito` of etap2 (HOM-894); None when the result has none."""
+    if not isinstance(s, dict):
+        return None
+    files = s.get("pliki")
+    count = s.get("plikow")
+    return {"pliki": _strs(files, SITO_ITEMS, 300),
+            "plikow": count if _int(count) and count >= 0 else len(_strs(files, 10 ** 6)),
+            "usuniete": _strs(s.get("usuniete"), SITO_ITEMS, 300),
+            "typy": _strs(s.get("typy"), SITO_ITEMS, 120),
+            "wybrane": [{"ok": _bool(c.get("ok")), "rodzaj": _s(c.get("rodzaj"), 40),
+                         "id": _s(c.get("id"), 80), "nazwa": _s(c.get("nazwa"), 120),
+                         "powod": _s(c.get("powod")), "cache": _bool(c.get("cache"))}
+                        for c in _dicts(s.get("wybrane"), SITO_ITEMS)],
+            "pozniej": [{"etap": _s(c.get("etap"), 40), "id": _s(c.get("id"), 80)}
+                        for c in _dicts(s.get("pozniej"), SITO_ITEMS)]}
+
+
+def read_stage2(directory, sha, alive):
+    """(view, end) of the stage-2 files of a head (scripts/agent/etap2), as sources.checks_facts
+    reads them: a lock with a live pid = running since the lock's mtime; `<sha>.json` = the
+    result, whitelisted (never `tail`, `findings` or the run id); `<sha>.err` = failed, no text.
+    `end`: the mtime of the result (etap2 writes it after run_checks, K1-K3 and the plan)."""
+    if not isinstance(sha, str) or not SHA_RE.fullmatch(sha):
+        return {"stan": "brak"}, None
+    base = os.path.join(directory, sha)
+    try:
+        with open(base + ".lock", encoding="utf-8") as f:
+            pid = int(f.read().strip())
+        if pid > 0 and alive(pid):
+            return {"stan": "trwa", "od": _iso(os.path.getmtime(base + ".lock"))}, None
+    except (OSError, ValueError, OverflowError):
+        pass
+    try:
+        at = os.path.getmtime(base + ".json")
+    except OSError:
+        return ({"stan": "blad"} if os.path.exists(base + ".err") else {"stan": "brak"}), None
+    res = _json_file(base + ".json")
+    if not isinstance(res, dict) or res.get("sha") != sha:
+        return {"stan": "blad"}, at
+    rc = res.get("run_checks") if isinstance(res.get("run_checks"), dict) else {}
+    k = res.get("k1_k3") if isinstance(res.get("k1_k3"), dict) else None
+    mp = res.get("model_prompt") if isinstance(res.get("model_prompt"), dict) else None
+    plan = res.get("plan_wdrozenia") if isinstance(res.get("plan_wdrozenia"), dict) else None
+    code = rc.get("exit")
+    return {"stan": "wynik", "ok": _bool(res.get("ok")),
+            "exit": code if _int(code) else _s(code, 20), "failed": _s(rc.get("failed")),
+            "czas": _s(res.get("czas"), 40), "koniec": _s(rc.get("koniec"), 40),
+            "zapis": _iso(at), "sito": sieve(rc.get("sito")),
+            "k1_k3": {"wymagany": _bool(k.get("wymagany")), "ok": _bool(k.get("ok")),
+                      "findings": _strs(k.get("findings"))} if k else None,
+            "model_prompt": {"paths": _strs(mp.get("paths"), 20)} if mp else None,
+            "plan_wdrozenia": {"wymagany": _bool(plan.get("wymagany")), "ok": _bool(plan.get("ok")),
+                               "braki": _strs(plan.get("braki"))} if plan else None}, at
+
+
+EVAL_PL = {"brak": "brak", "w_toku": "trwa", "PASS": "przeszla", "FAIL": "odmowa",
+           "za_main": "za_main", "nie_dotyczy": "nie_dotyczy", "LIMIT": "LIMIT",
+           "nieznane_1": "nieznane", "nieznane_2": "nieznane"}
+# a stage status that ends the stage (the first log line with it is the ≈ end)
+ENDED = ("PASS", "FAIL", "doradczo", "za_main", "LIMIT", "nieznane_1", "nieznane_2")
+VIEW_STAGES = tuple(s.value for s in shadow.SHOWN) + ("scalenie",)
+ROW_FIELDS = ("title", "sha", "klasa", "action", "stages", "reason", "rounds", "max_rounds",
+              "unknown", "statuses", "mode", "until", "gates", "override", "draft")
+
+
+def _key_ts(rec):
+    return _finite(rec.get("ts"))
+
+
+def _head_keys(keys, pr, sha, stage):
+    """The executor keys of one stage of one head, oldest first."""
+    if stage == "scalenie":
+        names = ("mg:%d:%s:automerge" % (pr, sha), "mg:%d:%s:automerge:retry" % (pr, sha))
+        found = [keys[k] for k in names if k in keys]
+    else:
+        prefix = "mg:%d:%s:%s:" % (pr, sha, stage)
+        found = [v for k, v in keys.items() if k.startswith(prefix)]
+    return sorted((v for v in found if _key_ts(v) is not None), key=_key_ts)
+
+
+def _run_id(stage, rec):
+    detail = _text((rec or {}).get("detail"))
+    m = (executor_mod.STARTED_RUN if stage == "ewaluacja" else REVIEW_RUN).search(detail)
+    return m.group(1)[:36] if m and stage in ("ewaluacja", "recenzja_claude", "recenzja_codex") \
+        else None
+
+
+def _line_status(record, stage):
+    statuses = record.get("statuses")
+    return statuses.get(stage) if isinstance(statuses, dict) else None
+
+
+def _first(lines, stage, wanted, after=0.0):
+    """The time of the oldest log line (oldest first) after `after` where `stage` is in `wanted`."""
+    for r in lines:
+        at = _epoch(r.get("ts"))
+        if at and at >= after and _line_status(r, stage) in wanted:
+            return at
+    return None
+
+
+def merge_status(keys, pr, sha):
+    found = _head_keys(keys, pr, sha, "scalenie")
+    outcome = found[-1].get("outcome") if found else None
+    return {"merged": "PASS", "starting": "w_toku", "nieudane": "FAIL"}.get(outcome, "brak")
+
+
+def stage_times(pr, sha, statuses, keys, results, lines, stage2_end, merged_at, now):
+    """A4: start, end and length of every stage of the current head. Start: the executor key of
+    the stage (its newest attempt), else the first log line `w_toku` (≈). End: the stored result,
+    for stage 2 the result file's mtime, for the merge the merge time; else the first log line
+    where the stage ended (≈: the log holds status changes only). A running stage counts to now."""
+    out = []
+    for stage in VIEW_STAGES:
+        status = merge_status(keys, pr, sha) if stage == "scalenie" else statuses.get(stage)
+        status = status if isinstance(status, str) else None
+        found = _head_keys(keys, pr, sha, stage)
+        start = _key_ts(found[0] if stage == "scalenie" else found[-1]) if found else None
+        approx = False
+        if start is None and status not in (None, shadow.NOT_NEEDED, "brak"):
+            start = _first(lines, stage, ("w_toku",))
+            approx = start is not None
+        end, running = None, status == "w_toku"
+        stored = results.get((pr, sha, stage))
+        if running or status in (None, shadow.NOT_NEEDED, "brak"):
+            pass
+        elif stage == "run_checks" and stage2_end:
+            end = stage2_end
+        elif stored and stored[2]:
+            end = stored[2]
+        elif stage == "scalenie" and merged_at:
+            end = merged_at
+        elif status in ENDED:
+            end = _first(lines, stage, ENDED, start or 0.0)
+            approx = approx or end is not None
+        last = now if running else end
+        took = int(round(last - start)) if start and last and last >= start else None
+        out.append({"etap": stage, "nazwa": STAGE_PL.get(stage, stage), "status": status,
+                    "start": _iso(start) if start else None, "koniec": _iso(end) if end else None,
+                    "trwa_s": took, "przyblizony": approx, "w_toku": running,
+                    "przebieg": _run_id(stage, found[-1] if found else None)})
+    return out
+
+
+def history(entries, records, limit=DEPLOYS):
+    """A4: approximate stage lengths of the newest merged PRs from the log (status changes only,
+    newest first in `records`). A PR older than the log tail: `w_dzienniku` false, no numbers."""
+    out = []
+    for e in entries[:limit]:
+        pr, sha = e.get("pr"), e.get("sha")
+        if not _int(pr) or not isinstance(sha, str):
+            continue
+        merged = _finite(e.get("merged_at"))
+        lines = [r for r in reversed(records) if r.get("pr") == pr]
+        item = {"pr": pr, "sha": sha[:7], "klasa": _s(e.get("klasa"), 4),
+                "merged_at": _iso(merged) if merged else None, "w_dzienniku": bool(lines),
+                "calosc_s": None, "etapy": None, "przyblizony": True}
+        if lines:
+            first = _epoch(lines[0].get("ts"))
+            item["calosc_s"] = int(round(merged - first)) if merged and first and merged >= first \
+                else None
+            head = [r for r in lines if r.get("sha") == sha]
+            item["etapy"] = {}
+            for stage in (s.value for s in shadow.SHOWN):
+                start = _first(head, stage, ("w_toku",))
+                end = _first(head, stage, ENDED, start) if start else None
+                item["etapy"][stage] = int(round(end - start)) if end else None
+        out.append(item)
+    return out
+
+
+def read_replay(path):
+    """The whitelisted summary of the nightly matrix replay (macierz --zapisz), None if unusable."""
+    data = _json_file(path)
+    if not isinstance(data, dict):
+        return None
+    out = {k: _s(data.get(k)) for k in ("starty", "decyzje", "roznice", "zakres", "wersja", "czas",
+                                         "aktualizacja")}
+    out.update({k: data.get(k) if _int(data.get(k)) else None for k in ("ts", "punkty", "bez_stanu")})
+    return out
+
+
+def matrix_types(data):
+    """id, name, oracle counts per stage and review rows of every type of the Verifiability
+    Matrix; [] for a file of another shape."""
+    if not isinstance(data, dict) or not isinstance(data.get("types"), list):
+        return []
+    oracles = data.get("oracles") if isinstance(data.get("oracles"), dict) else {}
+    out = []
+    for t in data["types"]:
+        if not isinstance(t, dict) or not isinstance(t.get("id"), str):
+            continue
+        counts = {}
+        for part in ("static", "behavioral"):
+            for oid in t.get(part) if isinstance(t.get(part), list) else ():
+                o = oracles.get(oid) if isinstance(oid, str) else None
+                stage = _s((o or {}).get("stage"), 40) if isinstance(o, dict) else None
+                stage = stage or "checks"
+                counts[stage] = counts.get(stage, 0) + 1
+        review = t.get("review")
+        out.append({"id": t["id"][:80], "nazwa": _s(t.get("name"), 120), "wyrocznie": counts,
+                    "recenzja": len(review) if isinstance(review, list) else 0, "prs": []})
+    return out
+
+
 class Panel:
-    def __init__(self, log, account, env=None, clock=time.time, env_file=None):
+    def __init__(self, log, account, env=None, clock=time.time, env_file=None, etap2_dir=None,
+                 matrix=None, replay=None, alive=None):
         self.log, self.account, self.clock = log, account, clock
         self.env = env if env is not None else {}
         self.env_file = env_file or tryb.env_file_path(self.env)
+        # None: the module defaults, read on use (tests point them at their own files)
+        self.etap2_dir, self.matrix, self.replay = etap2_dir, matrix, replay
+        self.alive = alive or sources.pid_alive
+        self._matrix = (None, [])  # ((path, mtime), types): the matrix is read again only when it changes
+
+    def _stage2(self, sha):
+        return read_stage2(self.etap2_dir or ETAP2_DIR, sha, self.alive)
+
+    def pr(self, number):
+        """The per-PR view (`/api/pr?n=`), None when the snapshot has no such PR. Reads the
+        snapshot, the log, executor.json, report.json and the head's stage-2 files: no account
+        read, no GitHub or model call."""
+        now = self.clock()
+        rows, hold, snapshot = read_snapshot(shadow.snapshot_path(self.log), now)
+        row = next((r for r in rows if _int(r.get("pr")) and r["pr"] == number), None)
+        if row is None:
+            return None
+        sha = row.get("sha") if isinstance(row.get("sha"), str) and SHA_RE.fullmatch(row["sha"]) \
+            else ""
+        keys, results = read_executor(self.log)
+        records = list(log_records(self.log))
+        head = [r for r in records if r.get("pr") == number and r.get("sha") == sha]
+        statuses = row.get("statuses") if isinstance(row.get("statuses"), dict) else {}
+        stage2, stage2_end = self._stage2(sha)
+        merged = next((_finite(e.get("merged_at")) for e in executor_mod.read_deploys(self.log)
+                       if e.get("pr") == number and e.get("sha") == sha), None)
+        items = upcoming([row], keys, next_tick(snapshot, now), results, read_reports(self.log),
+                         None, (_epoch((hold or {}).get("until")),))
+        now_item = items[0] if items else None
+        evals = statuses.get("ewaluacja")
+        stan = EVAL_PL.get(evals, "nieznane") if isinstance(evals, str) else "brak"
+        found = _head_keys(keys, number, sha, "ewaluacja")
+        return {"generated_at": shadow.iso(now), "pr": number,
+                **{f: row.get(f) for f in ROW_FIELDS}, "sha": sha,
+                "retries": engine.MAX_UNKNOWN_RETRIES, "teraz": now_item,
+                "wlasciciel": bool(now_item and now_item["kind"] in ("eskalacja", "wlasciciel_scala")),
+                "etapy": stage_times(number, sha, statuses, keys, results, list(reversed(head)),
+                                     stage2_end, merged, now),
+                "etap2": stage2,
+                "ewaluacja": {"stan": stan, "przebieg": _run_id("ewaluacja", found[-1])
+                              if stan == "trwa" and found else None},
+                "log": head[:HEAD_LOG]}
+
+    def _matrix_types(self):
+        path = self.matrix or MATRIX
+        try:
+            stamp = (path, os.path.getmtime(path))
+        except OSError:
+            return []
+        if self._matrix[0] != stamp:
+            self._matrix = (stamp, matrix_types(_json_file(path)))
+        return json.loads(json.dumps(self._matrix[1]))  # a copy: the hits are added per request
+
+    def macierz(self):
+        """A8 (`/api/macierz`, asked only while the view is open): the matrix types with the open
+        PRs whose stage-2 sieve hit them, and the nightly replay summary."""
+        now = self.clock()
+        rows, _, _ = read_snapshot(shadow.snapshot_path(self.log), now)
+        types = self._matrix_types()
+        by_id = {t["id"]: t for t in types}
+        missing = []
+        for row in rows:
+            pr = row.get("pr")
+            if not _int(pr):
+                continue
+            view, _ = self._stage2(row.get("sha"))
+            if not view.get("sito"):
+                missing.append(pr)
+                continue
+            for t in view["sito"]["typy"]:
+                if t in by_id and pr not in by_id[t]["prs"]:
+                    by_id[t]["prs"].append(pr)
+        for t in types:
+            t["prs"].sort()
+        return {"generated_at": shadow.iso(now), "dostepna": bool(types), "typy": types,
+                "bez_sita": sorted(set(missing)),
+                "powtorka": read_replay(self.replay or MACIERZ_PODSUMOWANIE)}
 
     def status(self):
         now = self.clock()
@@ -603,6 +930,7 @@ class Panel:
         tick = next_tick(snapshot, now)
         keys, results = read_executor(self.log)
         reports = read_reports(self.log)
+        deploys = executor_mod.read_deploys(self.log)
         claude["queue"] = queue_state(hold, claude, now)
         # the fuse as the environment file says now (the dispatcher reads the same file on its
         # next tick); the snapshot's `mode` and `classes` say what its last tick did
@@ -617,7 +945,9 @@ class Panel:
                     _epoch((hold or {}).get("until")),
                     _epoch(claude["resets_at"]) if claude["state"] == "LIMIT" else 0.0)),
                 "timeline": [r for r in records if r.get("executed") is True][:TIMELINE],
-                "deploys": deploy_rows(executor_mod.read_deploys(self.log))}
+                "deploys": deploy_rows(deploys),
+                "historia": history(deploys, records),  # HOM-891: ≈ stage lengths of merges
+                "retries": engine.MAX_UNKNOWN_RETRIES}
 
 
 def deploy_rows(entries, limit=DEPLOYS):
@@ -639,19 +969,34 @@ def deploy_rows(entries, limit=DEPLOYS):
 # ---------- HTTP ----------
 
 class Handler(BaseHTTPRequestHandler):
-    """GET and HEAD of two paths. No file is ever served by name; other methods get 501."""
+    """GET and HEAD of four paths (/, /api/status, /api/pr?n=, /api/macierz). No file is ever
+    served by name; other methods get 501."""
     server_version, sys_version = "merge-guard-ui", ""
     timeout = 30  # s: a silent client does not keep its thread
 
+    def _json(self, data):
+        self._send(200, "application/json", json.dumps(data).encode("ascii"))
+
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
+        path, _, query = self.path.partition("?")
         try:
             if path == "/":
                 with open(PAGE, "rb") as f:
                     self._send(200, "text/html; charset=utf-8", f.read())
             elif path == "/api/status":
-                body = json.dumps(self.server.panel.status()).encode("ascii")
-                self._send(200, "application/json", body)
+                self._json(self.server.panel.status())
+            elif path == "/api/pr":
+                n = urllib.parse.parse_qs(query, keep_blank_values=True).get("n") or []
+                if len(n) != 1 or not NUMBER_RE.fullmatch(n[0]):
+                    self._send(400, "text/plain; charset=utf-8", b"n: a PR number\n")
+                    return
+                view = self.server.panel.pr(int(n[0]))
+                if view is None:
+                    self._send(404, "text/plain; charset=utf-8", b"no such PR in the snapshot\n")
+                else:
+                    self._json(view)
+            elif path == "/api/macierz":
+                self._json(self.server.panel.macierz())
             else:
                 self._send(404, "text/plain; charset=utf-8", b"not found\n")
         except (BrokenPipeError, ConnectionError):
@@ -726,7 +1071,12 @@ def main(argv=None, env=None):
         return 2
     account = Account(env, env_file=env.get("MERGE_GUARD_UI_ENV_FILE") or ENV_FILE, ttl=ttl,
                       usage_file=env.get("MERGE_GUARD_USAGE") or None)
-    server = make_server(Panel(log, account, env, env_file=account.env_file), host, port)
+    # HOM-891: the stage-2 dir as the dispatcher (__main__) names it; the matrix of the code's repo
+    etap2_dir = env.get("MERGE_GUARD_ETAP2_DIR") or env.get("ETAP2_DIR") \
+        or os.path.join(home, ".local/state/homelab/etap2")
+    panel = Panel(log, account, env, env_file=account.env_file, etap2_dir=etap2_dir,
+                  replay=env.get("MACIERZ_PODSUMOWANIE") or None)
+    server = make_server(panel, host, port)
     print("merge-guard-ui: read only, http://%s:%d/ , log %s" % (host, port, log), flush=True)
     threading.Thread(target=watch, args=(server, code_state()), daemon=True).start()
     with server:
