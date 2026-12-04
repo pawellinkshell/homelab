@@ -90,6 +90,7 @@ POLL = float(os.environ.get("ETAP2_POLL", "5"))
 # The private files of a run: <sha>.<pid of the calling process>-<uuid>.json|json.tmp|err
 PRIVATE = re.compile(r"([0-9a-f]{40})\.(\d+)-[0-9a-f]{32}\.(json|json\.tmp|err)$")
 TAIL = 40
+SITO_PLIKI = 100  # HOM-894: at most this many files, checks and types in `run_checks.sito`
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 RECENZJA_B = "scripts/agent/recenzja-b"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -309,10 +310,63 @@ def run_checks(sha):
     finally:
         git("worktree", "remove", "--force", wt, timeout=120)
         shutil.rmtree(wt, ignore_errors=True)
+    koniec = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time()))
     lines = out.rstrip().splitlines()
     failed = [l for l in lines if l.startswith("Failed: ")] or [l for l in lines if l.startswith("FAIL")]
     return {"ok": rc == 0, "exit": rc, "failed": failed[-1][:200] if failed else None,
-            "tail": "\n".join(lines[-TAIL:])}
+            "tail": "\n".join(lines[-TAIL:]), "koniec": koniec, "sito": sito(lines)}
+
+
+SUMMARY_LINE = re.compile(r"^  (PASS|FAIL)  (\S+)\s+([^:\s]+): (.+?): (.*)$")
+LATER_LINE = re.compile(r"^  later \(([^)]+)\): (\S+)")
+CHECK_HEAD = re.compile(r"^== .+ \[([^\]]+)\] \(.*\)( \[cache\])?$")
+
+
+def sito(lines):
+    """HOM-894: what run_checks chose for this head, read from its own output: the changed files
+    (at most SITO_PLIKI, `plikow` = all), the Verifiability Matrix types, every chosen check with
+    its result and reason, and the checks of later stages. Lines it does not know are skipped, so
+    a cut or odd output gives shorter lists, never an error. Names only, never the checks' output."""
+    s = {"pliki": [], "plikow": 0, "usuniete": [], "typy": [], "wybrane": [], "pozniej": []}
+    cached, section = set(), None
+    for line in lines:
+        if line.startswith("Changed files vs "):
+            section = "pliki"
+            continue
+        if line.startswith("Change types (Verifiability Matrix): "):
+            s["typy"] = [t for t in line.split(": ", 1)[1].split(", ") if t][:SITO_PLIKI]
+            section = "typy"
+            continue
+        if line == "Summary:":
+            section = "summary"
+            continue
+        if not line.startswith("  "):
+            head = CHECK_HEAD.match(line)
+            if head and head.group(2):
+                cached.add(head.group(1))
+            section = None
+            continue
+        if section == "pliki":
+            path = line[2:]
+            removed = path.endswith(" (removed)")
+            path = path[:-len(" (removed)")] if removed else path
+            s["plikow"] += 1
+            if len(s["pliki"]) < SITO_PLIKI:
+                s["pliki"].append(path)
+                if removed:
+                    s["usuniete"].append(path)
+        elif section == "typy":
+            later = LATER_LINE.match(line)
+            if later and len(s["pozniej"]) < SITO_PLIKI:
+                s["pozniej"].append({"etap": later.group(1), "id": later.group(2)})
+        elif section == "summary":
+            row = SUMMARY_LINE.match(line)
+            if row and len(s["wybrane"]) < SITO_PLIKI:
+                ok, kind, oid, name, reason = row.groups()
+                s["wybrane"].append({"ok": ok == "PASS", "rodzaj": kind, "id": oid,
+                                     "nazwa": name[:120], "powod": reason[:200],
+                                     "cache": oid in cached})
+    return s
 
 
 def k1_k3(sha, cls):
