@@ -732,7 +732,7 @@ class ClassC(Sandbox):
         self.assertEqual((rows[12]["action"], rows[12]["exhausted"]), ("ESCALATE", True))
         keys = sorted(x["key"] for x in self.executed() if x["action"] == "ESCALATE")
         self.assertEqual(keys, sorted(["mg:12:rounds:%d" % engine.MAX_ROUNDS,
-                                       "mg:12:%s:return" % HEAD]))
+                                       "mg:12:%s:burned" % HEAD]))
 
     def test_a6_limit_pause_and_resume_after_an_account_switch(self):
         pr = PR(11)

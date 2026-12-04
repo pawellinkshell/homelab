@@ -276,7 +276,10 @@ class StateMapping(unittest.TestCase):
         row = {"pr": 7, "rounds": 3, "max_rounds": engine.MAX_ROUNDS + 1, "action": "WAIT_OWNER",
                "exhausted": True}
         self.assertIn("`7 2 HOM-xx`", gr.owner_line(row))
-        self.assertIn("`7 1 HOM-xx`", gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS)))
+        # review B5 of ae6c8bf: 3 burned against 2 needs a grant of 2, not 1
+        self.assertIn("`7 2 HOM-xx`", gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS)))
+        self.assertIn("`7 1 HOM-xx`", gr.owner_line(dict(row, rounds=2, max_rounds=engine.MAX_ROUNDS)))
+        self.assertNotIn("merge-guard-rundy", gr.owner_line(dict(row, rounds=12)))
         full = gr.owner_line(dict(row, max_rounds=engine.MAX_ROUNDS + 9))
         self.assertNotIn("merge-guard-rundy", full)
         self.assertIn("zamknij PR", full)

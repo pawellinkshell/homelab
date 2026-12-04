@@ -408,7 +408,7 @@ class FailAndUnknown(unittest.TestCase):
         last = go(facts(intake(sha=old), result(CI, State.FAIL, sha=old), sha=old,
                         done=frozenset({"mg:1:%s:return" % ("2" * 40)})))
         self.assertEqual((last.action, last.exhausted), (Action.ESCALATE, True))
-        self.assertIn("mg:1:%s:return" % old, last.keys)
+        self.assertIn("mg:1:%s:burned" % old, last.keys)
         new = go(facts(intake(), result(CI), result(RC),
                        done=frozenset({"mg:1:%s:return" % ("2" * 40)}) | frozenset(last.keys)))
         self.assertTrue(new.exhausted, new)
@@ -433,7 +433,7 @@ class FailAndUnknown(unittest.TestCase):
         older = "mg:1:%s:return" % ("2" * 40)
         d = go(facts(intake(), result(CI, State.FAIL), done=frozenset({asked, older})))
         self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
-        self.assertIn("mg:1:%s:return" % HEAD, d.keys)
+        self.assertIn("mg:1:%s:burned" % HEAD, d.keys)
         again = go(facts(intake(), result(CI, State.FAIL),
                          done=frozenset({asked, older}) | frozenset(d.keys)))
         self.assertEqual(again.action, Action.WAIT_OWNER)
@@ -446,13 +446,23 @@ class FailAndUnknown(unittest.TestCase):
         spent = self.failed_before(engine.MAX_ROUNDS)
         d = go(facts(*spent, intake(), result(CI, State.FAIL), done=frozenset({asked})))
         self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
-        self.assertIn("mg:1:%s:return" % HEAD, d.keys)
+        self.assertIn("mg:1:%s:burned" % HEAD, d.keys)
         done = frozenset({asked}) | frozenset(d.keys)
         again = go(facts(*spent, intake(), result(CI, State.FAIL), done=done))
         self.assertEqual((again.action, again.exhausted), (Action.WAIT_OWNER, True))
         later = facts(*spent, intake(sha="9" * 40), sha="9" * 40, done=done, extra_rounds=1)
         self.assertIn(HEAD, engine.failed_shas(later))
         self.assertTrue(go(later).exhausted)  # 3 burned, budget 3
+
+    def test_an_escalation_never_writes_a_return_key(self):
+        """HOM-865 (review B4 of ae6c8bf): the escalation keeps the head's round under its own key
+        (`burned`), never the RETURN_FOR_FIX key, so a reverted engine still returns that head."""
+        spent = self.failed_before(engine.MAX_ROUNDS - 1)
+        d = go(facts(*spent, intake(), result(CI, State.FAIL)))
+        self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
+        self.assertFalse([k for k in d.keys if k.endswith(":return")], d.keys)
+        later = facts(intake(sha="9" * 40), sha="9" * 40, done=frozenset(d.keys))
+        self.assertIn(HEAD, engine.failed_shas(later))
 
     def test_a_merged_pr_deploys_whatever_the_rounds(self):
         """HOM-865: the round guard never holds the deploy of a merged class B PR."""
