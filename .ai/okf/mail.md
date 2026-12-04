@@ -4,13 +4,14 @@ description: Read-only local archive of private mailboxes: mbsync, accounts, web
 domain: papers-and-money
 code_refs: [deploy/poczta/docker-compose.yml, deploy/poczta/Dockerfile, deploy/poczta/.env.example, deploy/poczta/manifest.json, deploy/poczta/README.md, deploy/poczta/poczta.py, deploy/poczta/mbsyncrc, deploy/poczta/konfiguruj.sh, deploy/poczta/webmail-haslo, deploy/poczta/dovecot.conf, deploy/poczta/roundcube.php, deploy/poczta/roundcube-plugin/wszystkie_foldery/**, deploy/poczta/nginx.conf, deploy/poczta/ts-config/**, deploy/poczta/test_poczta.py, deploy/poczta/test_konfiguruj.py, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:06:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:30:00Z}
 stale_after: "2027-02-11"
 ---
 # Mail: private mailbox archive, webmail, triage
 
 Service folder (events, rules, agent profile): [poczta](../cezar/services/poczta/card.md).
 Moved: module [poczta](okf:modules/poczta) (HOM-867 T6.3a) holds the stack facts, events, agent and deploy; this card stays for the details until T7.
+Procedures (module poczta): [mailbox-account](../modules/poczta/skills/mailbox-account/SKILL.md), [webmail-password](../modules/poczta/skills/webmail-password/SKILL.md).
 
 Narrower cards: [mail-odsiew](mail-odsiew.md) (triage, reports, summaries, subscriptions, rule review, documents and PDFs), [mail-travel](mail-travel.md) (city break), [mail-cleanup](mail-cleanup.md) (source cleanup, HOM-173).
 

@@ -4,12 +4,13 @@ description: odsiew triage of the mail archive: labels, rule tree, Jev, reports,
 domain: papers-and-money
 code_refs: [deploy/poczta/odsiew.py, deploy/poczta/jev.py, deploy/poczta/drzewo-regul.txt, deploy/poczta/test_odsiew.py, deploy/poczta/roundcube-plugin/raport_poczty/**]
 docs: [docs/poczta.md, docs/jev.md, deploy/poczta/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T01:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:30:00Z}
 stale_after: "2027-02-11"
 ---
 # Mail triage: odsiew, reports, documents
 
 Part of [mail](mail.md) (archive, accounts, webmail, deploy; Do/Don't/Check for the whole stack).
+Procedures (module poczta): [rule-tree](../modules/poczta/skills/rule-tree/SKILL.md), [triage-sample](../modules/poczta/skills/triage-sample/SKILL.md), [rule-review](../modules/poczta/skills/rule-review/SKILL.md), [reports](../modules/poczta/skills/reports/SKILL.md), [finance-documents](../modules/poczta/skills/finance-documents/SKILL.md), [mail-pdfs](../modules/poczta/skills/mail-pdfs/SKILL.md).
 
 ## Facts
 - `odsiew` (container `poczta-odsiew`) every 10 min labels new mail: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert, wlasna, bez-oceny, plus tree labels ludzie, rachunki, urzedy, podroze, paragon, praca, and okazja (Jev: money without effort ≥ 0.85 lifts szum/informacja, HOM-169). Order: owner lists `/opt/poczta/stan/reguly.json`, then rule tree `deploy/poczta/drzewo-regul.txt` (HOM-168), then Jev (OpenRouter).

@@ -4,7 +4,7 @@ description: Module poczta - read-only local archive of private mailboxes (mbsyn
 parent: papers-and-money
 code_refs: [deploy/poczta/**]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/city-break.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:06:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T19:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: poczta
@@ -26,7 +26,11 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Updates: Renovate (Dockerfile base Python 3.13.x, `ARG CLAUDE_CODE_VERSION`, pinned webmail images) + WUD (not the local image); renowacja deploys the stack (`AUTO`), but `app-deploy` does not build the local image: see [DEPLOY.md](@/deploy/DEPLOY.md). [`renovate.json`; `deploy/smoke/renowacja.py:72`; `deploy/poczta/manifest.json`]
 
 ## Procedures
-Planned (HOM-867 T6.3b, not written yet): odsiew (labels, rule tree, reports, documents), loty (fares), wyjazdy (city break and hotels), sprzatanie (source cleanup), koszty (Claude cost log `claude_koszty.py`). Until then read the narrower `mail-*` card named above.
+Loaded by path, one unit of work each (not Claude Code skills):
+- `odsiew.py` + `drzewo-regul.txt`: [rule-tree](@/skills/rule-tree/SKILL.md); `probka`/`ocena`/`ponow` [triage-sample](@/skills/triage-sample/SKILL.md); `przeglad` [rule-review](@/skills/rule-review/SKILL.md); `raport`/`zestawienie`/`subskrypcje` + `roundcube-plugin/raport_poczty` [reports](@/skills/reports/SKILL.md); `DOKUMENTY` [finance-documents](@/skills/finance-documents/SKILL.md); `zalaczniki` [mail-pdfs](@/skills/mail-pdfs/SKILL.md).
+- `loty.py` + `kierunki.json`: [city-break-fares](@/skills/city-break-fares/SKILL.md); `wyjazdy.py` + `dojazdy.json`: [city-break-hotels](@/skills/city-break-hotels/SKILL.md); `sprzatanie.py`: [source-cleanup](@/skills/source-cleanup/SKILL.md).
+- `konfiguruj.sh` + `poczta.py` + `mbsyncrc` (+ `dovecot.conf` for a new account): [mailbox-account](@/skills/mailbox-account/SKILL.md); `webmail-haslo`: [webmail-password](@/skills/webmail-password/SKILL.md).
+- No procedure, on purpose: `jev.py` and `claude_koszty.py` (byte copies of `scripts/jev/jev.py` and `deploy/pytania/claude_koszty.py`, checked by `test_odsiew.py` class `Deployment`; a change goes to the source in its own task, then `cp`); `roundcube-plugin/wszystkie_foldery` (no settings: lists every IMAP folder); `docker-compose.yml`, `Dockerfile`, `manifest.json`, `nginx.conf`, `roundcube.php`, `dovecot.conf`, `ts-config/**` (config, changed only by a deploy: [DEPLOY.md](@/deploy/DEPLOY.md)); `test_*.py` (checks, not work).
 
 ## Glossary
 - odsiew: our triage container (labels, reports, documents); Jev: the label model behind it.
