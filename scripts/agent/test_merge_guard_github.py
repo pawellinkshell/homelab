@@ -427,6 +427,25 @@ class Reporting(unittest.TestCase):
                          ("merge-guard", HEAD, "in_progress"))
         self.assertNotIn("conclusion", check_body)
 
+    def test_prs_sharing_a_head_get_the_blocking_status(self):
+        """HOM-865 (review B3 of bf93d1c): a commit status belongs to the SHA, not the PR. Two open
+        PRs on one head: when one waits for the owner (rounds used up), the other never writes
+        `success` over it, in either order."""
+        spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
+        ready = [result(CI), result(RC), result(CLAUDE)]
+        for order in (0, 1):
+            run = Recorder()
+            r = self.reporter(run=run, kind="status")
+            free = item(facts(intake(), *ready, pr=1))
+            held = item(facts(intake(), *ready, *spent, pr=2))
+            self.assertEqual((free[1].action, held[1].exhausted), (Action.MERGE, True))
+            r.tick([free, held] if order == 0 else [held, free], [1, 2])
+            states = [b["state"] for m, p, b in run.calls if p.startswith("statuses/")]
+            self.assertTrue(states, order)
+            self.assertNotIn("success", states, order)
+            if os.path.exists(self.path):
+                os.remove(self.path)
+
     def test_an_unchanged_state_makes_no_call_even_after_a_restart(self):
         self.reporter().tick([item()], [1])
         before = len(self.run.calls)

@@ -772,8 +772,9 @@ class ClassC(Sandbox):
             keys[key] = {"pr": 15, "sha": "x", "stage": "ci", "action": "START", "ts": T0,
                          "outcome": "noop", "detail": ""}
         self.executor.forget([])
+        # review B4 of bf93d1c: a closed PR keeps its rounds only under keys an old engine ignores
         self.assertEqual(self.executor.round_keys(15), frozenset(
-            {"mg:15:%s:return" % ("1" * 40), "mg:15:%s:burned" % ("2" * 40), "mg:15:rounds:2"}))
+            {"mg:15:%s:burned" % ("1" * 40), "mg:15:%s:burned" % ("2" * 40), "mg:15:rounds:2"}))
         self.assertNotIn("mg:15:%s:ci:start:0" % ("3" * 40), self.executor.state["keys"])
         pr = PR(16)
         pr.add(Stage.CI, State.FAIL, T0)
