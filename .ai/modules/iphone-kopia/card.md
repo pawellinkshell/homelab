@@ -1,0 +1,40 @@
+---
+type: Module
+description: Module iphone-kopia - the nightly encrypted iPhone backup (idevicebackup2 over Wi-Fi or cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
+parent: data-continuity
+code_refs: [deploy/iphone-kopia/**]
+docs: [deploy/iphone-kopia/README.md, docs/automation-inventory.md, docs/event-storming.md]
+generated: {by: claude-code/homelab, at: 2026-12-04T19:25:00Z}
+stale_after: "2027-03-04"
+---
+# Module: iphone-kopia
+
+Tier 2 module of domain [data-continuity](okf:domains/data-continuity) (context `backup`): a full encrypted iPhone backup every night instead of iCloud Backup (HOM-120); photos are in Immich, this holds the rest. Host: CT 201 on the ASUS ([compute](okf:infra/compute/iphone-kopia), [node](okf:infra/nodes/asus)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedure: [night-check](@/skills/night-check/SKILL.md). Sources in brackets.
+
+## Facts
+- State: in the repo, not confirmed live. The automation inventory lists the timer and power-off command as „W repo”, CT 201 as planned, waiting for creation and pairing. [`docs/automation-inventory.md:163-165`; compute card]
+- Night: `iphone-kopia-noc.timer` on the ASUS at 02:05 (`Persistent=false`, a daytime start never backs up) runs `iphone-kopia-noc`: starts CT 201 if needed, then `pct exec 201 -- iphone-kopia`; phone absent (exit 3) → retry every 20 min, no new attempt after 04:15; two errors or encryption off (exit 4) stop. [`deploy/iphone-kopia/asus/iphone-kopia-noc.timer`; `asus/iphone-kopia-noc`]
+- One attempt in the CT: cable first, then Wi-Fi (netmuxd, mDNS); refuses to back up when `WillEncrypt` is not `true`; after `idevicebackup2` requires a fresh `Status.plist` and `IsEncrypted` in `Manifest.plist`; writes `/srv/iphone/stan.json` (`wynik`, `ostatnia_udana`); on success POSTs to the HA webhook in `/etc/iphone-kopia/ha.webhook`. [`deploy/iphone-kopia/ct/iphone-kopia`]
+- Data: WD12 `/mnt/datastore/wd12/iphone-kopia` (in the CT `/srv/iphone`, `mp0` with `backup=0`): `kopia/<UDID>/` one current state, `lockdown/` pairing records (survive a CT rebuild), `stan.json`. A folder beside the PBS datastore, not in it. [README „Jak działa”; `ct/netmuxd.service`]
+- History: after a success a pxar copy of that folder to the local PBS, group `host/iphone-auto`, change detection `metadata`, token `iphone-kopia@pbs!asus` from `/etc/proxmox-backup/iphone-kopia.env`; retention 7 daily / 4 weekly / 6 monthly, not the 14/8/12 of the vzdump night. Same disk, not a second location (offsite: HOM-17). [`asus/iphone-kopia-noc` `KEEP`; `asus/iphone-kopia-noc.service`; README „Historia w PBS”]
+- Power-off: Lenovo's power-off key on the ASUS runs `asus-poweroff-po-iphone` as forced command (owner swaps `command=`); while `iphone-kopia-noc.service` is active it waits at most 90 min, then powers off. [`asus/asus-poweroff-po-iphone` `WAIT_S`; README „Wyłączanie ASUS-a”]
+- Alerts: HA helper `input_datetime.iphone_kopia_ostatnia` set by the webhook; at 09:00 a phone notice when the last backup is older than 3 days. Unofficial tools: a major iOS update can break Wi-Fi backup; cable stays the fallback. [`ha/iphone-kopia.yaml`; README]
+- No manifest: the host side is installed by root on the ASUS (`asus/install.sh`), the CT side by `ct/setup.sh` pushed with `pct push`; pve-op has no ASUS target, so there is no `manifest.json` and `generated.md` has no Runtime section (host facts: compute card). [`asus/install.sh` and `ct/setup.sh` headers; README „Instalacja”]
+- Events: emits `backup.iphone.done` and `backup.iphone.stored`; who reads them: `wiring.yaml` of [the domain](okf:domains/data-continuity). [`docs/event-storming.md:36` „Kopia iPhone'a zrobiona”]
+- Monitoring: Homepage tile „Kopia iPhone'a” (hoststats `/api/pbs/grupa/iphone-auto`); Gatus group „ASUS · CT 201 kopia iPhone'a” pings `192.168.51.18` only in the window. Standard: [backup](okf:platform/standards/backup). [`deploy/homepage/config/services.yaml:729`; `deploy/homepage/hoststats/dziedziny/kopie.py:307-317`]
+
+## Glossary
+- kopia iPhone'a: one `idevicebackup2` full encrypted backup; one state on disk, history in PBS.
+- parowanie: trust record between the iPhone and the CT, in `lockdown/`; owner only.
+- hasło kopii: the iOS backup encryption password, in Vaultwarden; never handled by agents.
+
+## Do
+- Change code in `deploy/iphone-kopia/` with its tests; install per [DEPLOY.md](@/deploy/DEPLOY.md) (owner, lane 3).
+- Check a night with [night-check](@/skills/night-check/SKILL.md).
+
+## Don't
+- Never read or copy backup contents; never handle the backup password; never pair or unpair the phone.
+- Never treat silence outside the night window as a failure.
+
+## Check
+- `python3 deploy/iphone-kopia/test_iphone_kopia.py` (scripts on fakes).
