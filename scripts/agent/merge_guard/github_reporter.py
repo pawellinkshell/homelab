@@ -233,9 +233,10 @@ FOOTER_LIVE = ("<sub>merge-guard sam uruchamia testy, recenzję Claude'a%s i "
 FOOTER_MERGE_OWNER = ("Klasa C: scala tylko właściciel, nigdy automerge; po zaliczeniu wszystkich "
                       "bram check `merge-guard` ma stan `success`, więc wystarczy zwykły przycisk "
                       "scalenia.")
-# HOM-895: the conflicted head's check is `pending` and GitHub blocks the merge button
+# HOM-895: the conflicted head's check is never `success` (a status `pending`, a check run
+# `action_required`) and GitHub blocks the merge button
 FOOTER_MERGE_OWNER_CONFLICT = ("Klasa C: scala tylko właściciel, nigdy automerge; przy konflikcie "
-                               "z `main` check `merge-guard` ma stan `pending`, a przycisk "
+                               "z `main` check `merge-guard` nie ma stanu `success`, a przycisk "
                                "scalenia jest zablokowany do nowego commita.")
 FOOTER_MERGE_GUARD = ("Po zaliczeniu wszystkich bram check `merge-guard` ma stan `success`, a w "
                       "następnym cyklu merge-guard sam scala PR przez `automerge`%s.")
