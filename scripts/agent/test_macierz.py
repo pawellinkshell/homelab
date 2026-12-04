@@ -491,6 +491,51 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
 
 
+class SummaryTest(unittest.TestCase):
+    """HOM-873: the nightly replay writes a short summary for the Homepage tile."""
+
+    RES = {"punkty": 830, "historia": 600, "bez_stanu": 4, "starty": 14, "starty_zgodne": 12,
+           "decyzje": 816, "decyzje_zgodne": 800, "wersje_punkty": 0,
+           "roznice": [{"rodzaj": "start", "issue": "HOM-9"}, {"rodzaj": "decyzja", "issue": "HOM-12"},
+                       {"rodzaj": "start", "issue": "HOM-9"}, {"rodzaj": "decyzja", "issue": "HOM-30"},
+                       {"rodzaj": "decyzja", "issue": "HOM-31"}]}
+
+    def test_summary_fields(self):
+        od, do = mz.epoch("2026-11-20"), mz.epoch("2026-12-04T05:05:00+01:00")
+        s = mz.podsumowanie(self.RES, od, do, 6.42, "c268bb8", do + 7)
+        self.assertEqual(s["ts"], int(do + 7))
+        self.assertEqual(s["starty"], "12 z 14 zgodne")
+        self.assertEqual(s["decyzje"], "800 z 816 zgodne")
+        self.assertEqual(s["roznice"], "5: HOM-9, HOM-12, HOM-30 i 1 więcej")
+        self.assertEqual((s["punkty"], s["bez_stanu"], s["wersja"], s["czas"]), (830, 4, "c268bb8", "6,4 s"))
+        self.assertTrue(s["zakres"].startswith("2026-11-20 .. 2026-12-0"), s["zakres"])
+        json.dumps(s)                                               # plain JSON for customapi
+        none = mz.podsumowanie(dict(self.RES, roznice=[]), od, do, 0.04, "x", do)
+        self.assertEqual((none["roznice"], none["czas"]), ("brak", "0,0 s"))
+
+    def test_cli_writes_summary_and_fails_on_write_error(self):
+        d = _mkdtemp()
+        led, hist, out = (os.path.join(d, n) for n in ("z.jsonl", "h.jsonl", "p.json"))
+        with open(led, "w") as f:
+            f.write(json.dumps(run(1, T0, "s1")) + "\n")
+        env = {**os.environ, "ZDARZENIA_PLIK": led, "MACIERZ_HISTORIA": hist}
+        cmd = [sys.executable, SCRIPT, "replay", "--od", "2026-11-19", "--do", "2026-11-21", "--zapisz"]
+        r = subprocess.run(cmd + [out], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("starty: 1", r.stdout)                         # the text report still prints
+        with open(out, encoding="utf-8") as f:
+            s = json.load(f)
+        self.assertEqual(s["starty"], "1 z 1 zgodne")
+        self.assertFalse(os.path.exists(out + ".tmp"))
+        env_d = dict(env, MACIERZ_PODSUMOWANIE=os.path.join(d, "dom.json"))
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env_d)  # default path from env
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(d, "dom.json")))
+        r = subprocess.run(cmd + [os.path.join(led, "p.json")], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 3)                            # parent is a file: write fails
+        self.assertIn("zapisz", r.stderr)
+
+
 FROZEN = os.path.join(HERE, "dane-testowe", "macierz-replay")
 
 
