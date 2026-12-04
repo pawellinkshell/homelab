@@ -22,7 +22,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Monitoring: Gatus „Firefly III” (`:8100/health`) and „Paragony → Spliit” (`/homelab/paragony/zdrowie`); smoke `firefly` (logowanie, API); Homepage tiles in [generated.md](@/generated.md). [`deploy/homepage/gatus/config.yaml`; `deploy/smoke/smoke.py`]
 - Updates: Renovate + WUD (`version-X.Y.Z` tags, python `3.13.x-alpine`); renowacja deploys it (`AUTO`); Firefly III migrates its database on start. [compose labels; `deploy/smoke/renowacja.py:72`; README „Aktualizacje”]
 - Scripts outside the stack (not in the manifest, run by hand): `scripts/finanse/` (bank CSV importers, categories, cash-flow, manual receipt reader; tests `test_*.py`). [`.ai/okf/finance.md` Facts; `deploy/firefly/manifest.json`]
-- Known stale sources (not fixed here): HOM-931 (old `events.yaml` calls `finance.settlement.computed` proposed), HOM-932 (`audyt.json` says no manifest).
+- Known stale sources (not fixed here): HOM-931 (old `events.yaml` calls `finance.settlement.computed` proposed), HOM-932 (`audyt.json` says no manifest), HOM-936 (old service card and `agent.yaml` say no manifest), HOM-937 (README says no copy on `/mnt/crucial`).
 
 ## Planned procedures (T4.2b, not written yet)
 - `skills/` for: a new bank or a renewed consent, a manual `dokumenty` decision list, a loan contract link, the `paragony` contract test with Spliit.
