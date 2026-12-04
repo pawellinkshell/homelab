@@ -33,6 +33,7 @@ class Status(str, Enum):
     RUNNING = "w_toku"
     PASSED = "PASS"
     FAILED = "FAIL"
+    ADVISORY = "doradczo"  # HOM-883 (owner D2): a Codex FAIL that does not block (no repro, round 2+)
     UNKNOWN_ONCE = "nieznane_1"
     UNKNOWN_AGAIN = "nieznane_2"
     LIMITED = "LIMIT"
@@ -99,6 +100,7 @@ class Facts:
     checklist_body: str = ""             # its body: an equal new body is not written again
     extra_rounds: int = 0                # rounds the owner allowed beyond the limit
     shared_with: tuple = ()              # other open PRs with the same head SHA (HOM-865)
+    repro_shas: frozenset = frozenset()  # heads whose second-review FAIL has a `REPRO:` line (HOM-883)
 
 
 @dataclass(frozen=True)

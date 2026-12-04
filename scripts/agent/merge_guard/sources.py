@@ -349,6 +349,24 @@ def history_facts(head, comments):
     return out
 
 
+FENCE = re.compile(r"^[ \t]*```.*?^[ \t]*```", re.DOTALL | re.MULTILINE)
+REPRO_LINE = re.compile(r"^[ \t]*REPRO:[ \t]*\S", re.MULTILINE)
+
+
+def repro_shas(comments):
+    """HOM-883 (owner D2): the heads whose second review (`-b` marker) failed with a `REPRO:` line
+    (a test or a reproduction, B3) outside a code block, in a comment of the repo owner. Only such
+    a FAIL of round 1 blocks; a missing or unreadable comment reads as advisory."""
+    out = set()
+    for c in comments:
+        body = c.get("body") or ""
+        if c.get("author_association") != "OWNER" or not REPRO_LINE.search(FENCE.sub("", body)):
+            continue
+        out.update(sha for second, sha, verdict in MARKER.findall(body)
+                   if second and verdict == "fail")
+    return frozenset(out)
+
+
 CHECKLIST_MARKER = "<!-- merge-guard:checklist -->"
 
 
@@ -413,8 +431,9 @@ def eval_fact(stan):
 def reviews_passed(facts):
     """Every reviewer the class of the head needs (engine.reviews_of) passed."""
     intake = engine.intake_of(facts)
-    return intake is not None and all(engine.stage_status(facts, s) == Status.PASSED
-                                      for s in engine.review_step(intake))
+    done = (Status.PASSED, Status.ADVISORY)  # HOM-883: an advisory Codex FAIL is a done review
+    return intake is not None and all(engine.stage_status(facts, s) in done
+                                      for s in engine.review_step(intake, facts))
 
 
 def with_eval(facts, read, now, out=None):
@@ -554,7 +573,8 @@ class Source:
         facts = Facts(number, sha, tuple(results), frozenset(running), labels=labels,
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
                       checklist_body=checklist.get("body", ""),
-                      extra_rounds=extra_rounds(self.rounds_file, number))
+                      extra_rounds=extra_rounds(self.rounds_file, number),
+                      repro_shas=repro_shas(comments))
         return with_eval(facts, self.eval_reader, now, self.out)
 
     def run_steps(self, run_id, attempt):

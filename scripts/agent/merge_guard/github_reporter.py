@@ -61,7 +61,7 @@ WRITE_PATHS = (
 JQ = "{id: .id, html_url: .html_url} | tojson"
 GLYPH = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "w_toku": "⏳ w toku", "brak": "· jeszcze nie",
          "nieznane_1": "⚠️ nieznane (1)", "nieznane_2": "⚠️ nieznane (2)", "LIMIT": "⏸ limit",
-         "nie_dotyczy": "— nie dotyczy"}
+         "nie_dotyczy": "— nie dotyczy", "doradczo": "💬 FAIL doradczo (nie blokuje)"}
 STAGE_NAMES = (("wejscie", "Wejście"), ("ci", "CI"), ("run_checks", "run_checks"),
                ("recenzja_claude", "Recenzja Claude"), ("recenzja_codex", "Recenzja Codex"),
                ("ewaluacja", "Ewaluacja"))

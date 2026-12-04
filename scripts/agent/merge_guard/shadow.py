@@ -48,7 +48,7 @@ def pr_row(title, facts, decision, live=False):
     if intake is not None:
         if not intake.needs_eval:
             skipped.add(Stage.EVAL)
-        needed = engine.review_step(intake)  # HOM-882: none for documentation only
+        needed = engine.review_step(intake, facts)  # HOM-882 docs only, HOM-883 round 2+
         skipped.update(s for s in (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX) if s not in needed)
     statuses = {s.value: NOT_NEEDED if s in skipped else engine.stage_status(facts, s).value
                 for s in SHOWN}
