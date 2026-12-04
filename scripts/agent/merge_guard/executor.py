@@ -601,7 +601,8 @@ class Executor:
         """HOM-861 (D4): main-ro to origin/main after a merge; a failure never stops the tick.
         A busy lock (the timer may have fetched before the merge) or a failed git step leaves the
         move pending: `follow` tries again on each of the next ADVANCE_TRIES ticks (review B
-        0b2b9d8f), until `moved` or `not_ff`."""
+        0b2b9d8f), until `moved` or `not_ff`. The count lives in memory only: after a restart the
+        ct103-zadanie timer moves main-ro."""
         if self.advance is None:
             return
         self._advance_left = self._advance_left - 1 if retry else ADVANCE_TRIES
