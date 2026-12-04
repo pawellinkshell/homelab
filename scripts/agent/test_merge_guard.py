@@ -487,11 +487,11 @@ class FailAndUnknown(unittest.TestCase):
         self.assertEqual(within.keys, ("mg:1:%s:return" % HEAD,))
         later = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4,
                          done=frozenset(within.keys)))
-        self.assertEqual((later.action, later.keys), (Action.WAIT_PUSH, ()))
+        self.assertEqual((later.action, later.burns_round), (Action.WAIT_PUSH, False))
         granted = go(facts(*spent, intake(), result(CI, State.FAIL), extra_rounds=4))
         self.assertEqual(granted.keys, ("mg:1:%s:return-extra" % HEAD,))
         back = go(facts(intake(), result(CI, State.FAIL), done=frozenset(granted.keys)))
-        self.assertEqual((back.action, back.keys), (Action.WAIT_PUSH, ()))
+        self.assertEqual((back.action, back.burns_round), (Action.WAIT_PUSH, False))
 
     def test_a_merged_pr_deploys_whatever_the_rounds(self):
         """HOM-865: the round guard never holds the deploy of a merged class B PR."""

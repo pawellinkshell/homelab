@@ -73,8 +73,13 @@ def extra_rounds(path, pr, owner=0):
         return 0
     try:
         # never blocks (a FIFO at the path): opened without waiting, read only as a regular file
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
-        with open(fd, encoding="utf-8") as f:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            f = open(fd, encoding="utf-8")
+        except Exception:
+            os.close(fd)
+            raise
+        with f:
             st = os.fstat(f.fileno())
             if not stat.S_ISREG(st.st_mode) or st.st_uid != owner or st.st_mode & 0o022:
                 return 0
