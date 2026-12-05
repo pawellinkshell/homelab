@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Tests of pr-utworz (HOM-645): the generated body passes check_forma."""
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import os
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _loader = importlib.machinery.SourceFileLoader("pr_utworz", os.path.join(HERE, "pr-utworz"))
@@ -75,6 +81,79 @@ class BranchTests(unittest.TestCase):
     def test_worktree_branch_refused(self):
         self.assertEqual(len(pu.branch_findings("worktree-hom-12")), 1)
         self.assertEqual(pu.branch_findings("hom-12-opis"), [])
+
+
+CARD = "---\ntitle: pr-review\ndescription: old\n---\n\nFakt.\n"
+EVID = ["--dowod", "A1, A2=`python3 t.py` OK"]
+
+
+class Repo(unittest.TestCase):
+    """`pu.main(--dry-run)` in a temporary repo: one base commit, one change."""
+
+    def run_main(self, changes, *args):
+        with tempfile.TemporaryDirectory() as d:
+            def write(files, msg):
+                for name, text in files.items():
+                    Path(d, name).parent.mkdir(parents=True, exist_ok=True)
+                    Path(d, name).write_text(text, encoding="utf-8")
+                git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
+                subprocess.run(git + ["add", "."], check=True)
+                subprocess.run(git + ["commit", "-qm", msg], check=True)
+
+            subprocess.run(["git", "init", "-q", "-b", "hom-9-x", d], check=True)
+            write({name: base for name, (base, _) in changes.items()}, "chore: base (HOM-9)")
+            write({name: head for name, (_, head) in changes.items()}, "chore: change (HOM-9)")
+            Path(d, "issue.md").write_text(ISSUE, encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(pu, "ROOT", d), mock.patch.object(cf, "ROOT", d), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = pu.main(["--issue", "HOM-9", "--tytul", "Tytuł", "--base", "HEAD~1", "--dry-run",
+                                "--issue-file", os.path.join(d, "issue.md")] + EVID + list(args))
+            return code, out.getvalue(), err.getvalue()
+
+
+class NothingLost(Repo):
+    """HOM-1045 A1: a wrong --delta key, a missing front-matter key or a repeated option."""
+    CHANGE = {".ai/okf/pr-review.md": (CARD, CARD.replace("old", "new"))}
+    OK = "pr-review=Zmienione: description"
+
+    def test_unknown_delta_key_is_an_error(self):
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", self.OK,
+                                     "--delta", "pr-rewiew=Dodane: fakt")
+        self.assertEqual(code, 2, err)
+        self.assertIn("pr-rewiew", err)
+        self.assertIn(".ai/okf/pr-review.md", err)
+
+    def test_two_deltas_of_one_card_are_an_error(self):
+        for second in (self.OK, ".ai/okf/pr-review.md=Dodane: fakt"):
+            code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", self.OK, "--delta", second)
+            self.assertEqual(code, 2, err)
+
+    def test_missing_front_matter_key_is_an_error(self):
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", "pr-review=Zmienione: opis")
+        self.assertEqual(code, 1, err)
+        self.assertIn("description", err)
+        self.assertEqual(self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", self.OK)[0], 0)
+
+    def test_repeated_zmiany_and_uwagi_are_joined(self):
+        code, out, err = self.run_main(self.CHANGE, "--zmiany", "Pierwsze.", "--zmiany", "Drugie.",
+                                       "--uwagi", "Uwaga A.", "--uwagi", "Uwaga B.", "--delta", self.OK)
+        self.assertEqual(code, 0, err)
+        for text in ("Pierwsze.", "Drugie.", "Uwaga A.", "Uwaga B."):
+            self.assertIn(text, out)
+
+
+class DeployPlan(Repo):
+    """HOM-1045 A2: a class B deploy change needs a correct „Wdrożenie:” line before the push."""
+    CHANGE = {"deploy/spliit/compose.yml": ("a: 1\n", "a: 2\n")}
+
+    def test_incomplete_deploy_line_is_an_error(self):
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", "ssh pve-op app-deploy spliit")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plan wdrożenia", err)
+        ok = "ssh pve-op app-deploy spliit, potem smoke; wycofanie: revert PR"
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok)
+        self.assertEqual(code, 0, err)
 
 
 if __name__ == "__main__":
