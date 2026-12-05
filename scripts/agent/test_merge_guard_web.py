@@ -269,12 +269,13 @@ class Decisions(Base):
 
 class Plans(Base):
     def test_pro_then_max_without_a_restart(self):
-        account = self.account()
-        self.login(".claude", "pro", token="token-of-pro")
-        first = self.read_default(account)
-        self.login(".claude", "max", token="token-of-max-longer", rateLimitTier="default_claude_max_5x")
+        # an account apart from the timer's (HOM-1000: the timer's own is read from usage.json)
+        directory = self.login("cfg", "pro", token="token-of-pro")
+        account = self.account({"HOME": self.dir, "CLAUDE_CONFIG_DIR": directory})
+        first = account.read()
+        self.login("cfg", "max", token="token-of-max-longer", rateLimitTier="default_claude_max_5x")
         self.answer = usage(five=77.0)
-        second = self.read_default(account)  # no time passed: the new login is asked at once
+        second = account.read()  # no time passed: the new login is asked at once
         self.assertEqual((first["plan"], first["used_pct"]), ("Pro", 12.0))
         self.assertEqual((second["plan"], second["used_pct"]), ("Max", 77.0))
         self.assertEqual(self.asked, ["Bearer token-of-pro", "Bearer token-of-max-longer"])
@@ -437,17 +438,17 @@ class Limits(Base):
         return self.account({"HOME": self.dir})
 
     def test_hom890_a3_no_good_reading_takes_a_fresh_usage_json(self):
+        # HOM-1000: the default account is never asked; usage.json is its one reading
         acc = self.default_account()
-        self.usage_json()
-        self.answer = urllib.error.HTTPError("u", 429, "slow down", {}, None)
+        self.usage_json(age=sources.USAGE_MAX_AGE - 1)
         with mock.patch.dict(os.environ,
                              {"CU_CREDENTIALS": os.path.join(self.dir, ".claude/.credentials.json")}):
             got = acc.read()
         self.assertEqual((got["state"], got["used_pct"], got["source"], got["stale"]),
                          ("OK", 31, "usage.json", True))
         self.assertEqual(got["windows"]["7d"]["used_pct"], 44)
-        self.assertEqual(got["read_at"], shadow.iso(self.now - 60))
-        self.assertEqual(got["error"], "usage endpoint: HTTP 429")
+        self.assertEqual(got["read_at"], shadow.iso(self.now - sources.USAGE_MAX_AGE + 1))
+        self.assertEqual((got["error"], self.asked), (None, []))
 
     def test_hom890_a3_an_old_usage_json_or_another_account_is_not_used(self):
         self.usage_json(age=sources.USAGE_MAX_AGE + 1)
@@ -458,6 +459,45 @@ class Limits(Base):
             self.assertEqual(acc.read()["state"], "nieznane")
         self.usage_json()
         self.assertEqual(self.acc.read()["state"], "nieznane")  # CLAUDE_CONFIG_DIR: not the timer's
+
+    def test_hom1000_a1_the_default_account_is_read_from_usage_json_only(self):
+        """HOM-1000 A1: one reading per account. For the timer's account the panel takes the
+        timer's usage.json and never asks the endpoint (its asks every 60 s, kept up by the
+        Homepage tile, made the timer's ask get 429 from 2026-12-01 19:40 on)."""
+        acc = self.default_account()
+        self.usage_json(age=30)
+        with mock.patch.dict(os.environ,
+                             {"CU_CREDENTIALS": os.path.join(self.dir, ".claude/.credentials.json")}):
+            for _ in range(3):
+                got = acc.read()
+                self.now += web.USAGE_TTL
+        self.assertEqual(self.asked, [])
+        self.assertEqual((got["state"], got["used_pct"], got["source"], got["error"]),
+                         ("OK", 31, "usage.json", None))
+
+    def test_hom1000_a1_the_reading_time_is_the_timers_ts(self):
+        """A kept reading carries its own time in `ts`; the file's mtime is only the write."""
+        acc = self.default_account()
+        path = self.usage_json(age=10)
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        data["ts"] = int(self.now - 600)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.utime(path, (self.now - 10, self.now - 10))
+        with mock.patch.dict(os.environ,
+                             {"CU_CREDENTIALS": os.path.join(self.dir, ".claude/.credentials.json")}):
+            got = acc.read()
+        self.assertEqual((got["read_at"], got["stale"]), (shadow.iso(int(self.now - 600)), True))
+
+    def test_hom1000_a1_retry_after_zero_is_not_a_said_wait(self):
+        """The endpoint answers 429 with `Retry-After: 0`: the gap must still double."""
+        self.assertIsNone(web.retry_after({"Retry-After": "0"}, self.now))
+        self.answer = urllib.error.HTTPError("u", 429, "slow down", {"Retry-After": "0"}, None)
+        self.acc.read()
+        self.now += 2 * web.USAGE_TTL - 1
+        self.acc.read()
+        self.assertEqual(len(self.asked), 1)
 
     def test_reshaped_answer(self):
         for answer in ([], {"five_hour": None}, {"five_hour": {"utilization": "x"}}):

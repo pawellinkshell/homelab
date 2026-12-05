@@ -484,6 +484,32 @@ class Mappings(Sandbox):
         self.assertIsNone(self.usage_reading({"limit_5h": "brak danych"})[0])
         self.assertIsNone(self.usage_reading({"limit_5h": "100% · odnowienie 23:59"}, age=3600)[0])
 
+    def test_hom1000_a3_a_fresh_free_reading_ends_the_old_pause(self):
+        """HOM-1000 A3, data of 2026-12-04: PR #918's review stopped on LIMIT at 20:45:49Z with
+        reset 01:45:49Z; the queue stayed held although the account was free (43 % at 22:10Z),
+        because usage.json had no reading. With the timer's reading back, the next tick is free;
+        a reading the timer kept from before the LIMIT result (its `ts`) must not end it."""
+        utc = dt.timezone.utc
+        stopped = dt.datetime(2026, 12, 4, 20, 45, 49, tzinfo=utc).timestamp()
+        reset = dt.datetime(2026, 12, 5, 1, 45, 49, tzinfo=utc).timestamp()
+        written = dt.datetime(2026, 12, 4, 22, 10, 0, tzinfo=utc).timestamp()
+        now = written + 60
+        pr918 = Facts(918, HEAD, (Result(HEAD, Stage.REVIEW_CLAUDE, State.LIMIT, stopped,
+                                         reset_at=reset),))
+        source = sources.Source(None, self.etap2, self.usage)
+
+        def hold(data):
+            self.write("usage.json", data)
+            os.utime(self.usage, (written, written))
+            return engine.limit_hold([pr918], source.signal(now), now)
+
+        lines = {"limit_5h": "43% · odnowienie 03:10", "limit_tydzien": "44% · odnowienie czw 10.12 15:00"}
+        self.assertEqual(hold({"limit_5h": "brak danych", "limit_tydzien": "brak danych", "ts": 0}).until,
+                         reset)  # 2026-12-04: no reading, the pause holds to the old reset
+        self.assertIsNone(hold(dict(lines, ts=int(written))))
+        kept = hold(dict(lines, ts=int(stopped) - 300))  # read before the LIMIT, kept on a 429
+        self.assertEqual(kept.until, reset)
+
     def test_class_and_eval_by_the_repo_rules(self):
         rules = sources.Rules()
         for name, klasa, needs_eval in (

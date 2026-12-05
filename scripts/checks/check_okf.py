@@ -44,7 +44,9 @@ Errors:
   generated or sources (list of {id, resource}; OKF v0.3 resolution, HOM-508: a path resolves
   from the card's directory, / from .ai/, and must be a tracked file inside .ai/; a repo file
   outside .ai/ is this repo's .../blob/main/<path> URL of a tracked file), or missing from its folder's index.md; code_refs, docs and
-  stale_after are optional there, but checked like any card when present.
+  stale_after are optional there, but checked like any card when present. The same rules hold
+  for .ai/platform/{decisions,policies}/<x>.md (HOM-1013; id platform/decisions/<x>,
+  platform/policies/<x>, listed in that folder's index.md); a card.md below those folders fails.
 - claims (HOM-455, scripts/okf/claims.py): a [^c-..] footnote without a sources entry with
   x-homelab-sha or the reverse, a bad resource; a claim not ok (changed, moved, missing) when
   the change touches its card or its evidence file.
@@ -105,6 +107,8 @@ WAIVER = re.compile(r"^OKF-unchanged:\s*(.+)$", re.M)
 # Agent memory (HOM-452): owner decisions and durable agent rules, one sub-bundle each.
 MEMORY_DIRS = {"decisions": "Decision", "policies": "Policy"}
 MEMORY_REQUIRED = ("type", "description", "generated", "sources")
+# HOM-1013: the same two sub-bundles under .ai/platform/ (T3b), flat like the .ai/okf ones.
+PLATFORM_MEMORY = "platform"
 # Modular monolith tiers (HOM-867, T1b HOM-871): a module names events, not modules (Invariant 1).
 NAMES_MODULE = re.compile(r"okf:modules/([A-Za-z0-9_-]+)|\.ai/modules/([A-Za-z0-9_-]+)/"
                           r"|\.ai/cezar/services/([A-Za-z0-9_-]+)/")
@@ -112,9 +116,21 @@ WIRING_KEYS = ("consumers", "producer")
 
 
 def memory_dir(cid):
-    """The memory folder of a card id (decisions/policies), or None."""
-    head = cid.split("/")[0] if "/" in cid else None
-    return head if head in MEMORY_DIRS else None
+    """The memory folder of a card id (decisions/policies, also under platform/), or None."""
+    parts = cid.split("/")
+    if len(parts) == 3 and parts[0] == PLATFORM_MEMORY:
+        parts = parts[1:]
+    return parts[0] if len(parts) == 2 and parts[0] in MEMORY_DIRS else None
+
+
+def memory_root(cid):
+    """Folder that holds the decisions/ or policies/ sub-bundle of a memory card id."""
+    return f"{BUNDLE}/{PLATFORM_MEMORY}" if cid.startswith(PLATFORM_MEMORY + "/") else CARDS_DIR
+
+
+def platform_memory_path(parts):
+    """True for repo path parts at or below .ai/platform/{decisions,policies}/."""
+    return len(parts) >= 4 and parts[:2] == [BUNDLE, PLATFORM_MEMORY] and parts[2] in MEMORY_DIRS
 
 
 def git(*args):
@@ -163,6 +179,8 @@ def card_file(cid):
     """Repo path of a card id: <id> in .ai/okf, services/<s> in the service folders."""
     if cid.startswith(SERVICE_PREFIX):
         return f"{SERVICES_DIR}/{cid[len(SERVICE_PREFIX):]}/card.md"
+    if memory_dir(cid) and tier_id(cid):  # platform/{decisions,policies}/<x> is a flat file (HOM-1013)
+        return f"{BUNDLE}/{cid}.md"
     if tier_id(cid):
         return f"{BUNDLE}/{cid}/card.md"
     return f"{CARDS_DIR}/{cid}.md"
@@ -178,6 +196,11 @@ def card_id(path):
     parts = path.split("/")
     if len(parts) == 3 and parts[0] == BUNDLE and parts[1] in ref_mod.TIER0 and parts[2] == "card.md":
         return parts[1]  # root card .ai/infra/card.md, .ai/platform/card.md (HOM-904)
+    if platform_memory_path(parts) and parts[-1] != "card.md":
+        flat = len(parts) == 4 and path.endswith(".md") and parts[3] not in RESERVED
+        return f"{PLATFORM_MEMORY}/{parts[2]}/{parts[3][:-3]}" if flat else None
+    if platform_memory_path(parts) and len(parts) > 4:
+        return None  # a folder card there is an error (validate_tiers)
     if (len(parts) >= 4 and parts[0] == BUNDLE and parts[1] in ref_mod.ROOTS and parts[-1] == "card.md"
             and (parts[1] in ("infra", "platform") or len(parts) == 4)):
         return "/".join(parts[1:-1])  # infra/**, platform/**, domains/<d>, modules/<m> (HOM-871)
@@ -248,11 +271,13 @@ def index_links(root=ROOT):
         text = f.read()
     links = re.findall(r"\]\(([^)/]+)\.md\)", text)
     links += [SERVICE_PREFIX + s for s in re.findall(r"\]\(\.\./cezar/services/([^)/]+)/card\.md\)", text)]
-    for sub in MEMORY_DIRS:  # a memory card is listed in its own folder's index.md
-        sub_index = os.path.join(root, CARDS_DIR, sub, "index.md")
-        if os.path.exists(sub_index):
-            with open(sub_index, encoding="utf-8") as f:
-                links += [f"{sub}/{x}" for x in re.findall(r"\]\(([^)/]+)\.md\)", f.read())]
+    # a memory card is listed in its own folder's index.md, in .ai/okf/ or .ai/platform/ (HOM-1013)
+    for base, prefix in ((CARDS_DIR, ""), (f"{BUNDLE}/{PLATFORM_MEMORY}", PLATFORM_MEMORY + "/")):
+        for sub in MEMORY_DIRS:
+            sub_index = os.path.join(root, base, sub, "index.md")
+            if os.path.exists(sub_index):
+                with open(sub_index, encoding="utf-8") as f:
+                    links += [f"{prefix}{sub}/{x}" for x in re.findall(r"\]\(([^)/]+)\.md\)", f.read())]
     return links
 
 
@@ -381,9 +406,10 @@ def validate(cards, links, tracked, root=ROOT):
             errors.append(f"{where}: status must be one of {', '.join(STATUSES)}: {status}")
         if n > MAX_LINES:
             errors.append(f"{where}: {n} lines, limit {MAX_LINES}: split the card")
-        if cid not in links and not tier_id(cid):  # tier cards: generated index in T7
-            mem = memory_dir(cid)
-            errors.append(f"{where}: not listed in {CARDS_DIR}/{mem + '/' if mem else ''}index.md")
+        mem = memory_dir(cid)
+        if cid not in links and (mem or not tier_id(cid)):  # tier cards: generated index in T7
+            folder = f"{memory_root(cid)}/{mem}" if mem else CARDS_DIR
+            errors.append(f"{where}: not listed in {folder}/index.md")
         sup = fm.get("superseded_by")
         if sup and status != "deprecated":
             errors.append(f"{where}: superseded_by needs status: deprecated")
@@ -398,7 +424,6 @@ def validate(cards, links, tracked, root=ROOT):
             elif sup and not exists(resolve(where, str(sup)), tracked, root):
                 errors.append(f"{where}: superseded_by resolves to no file: {sup} -> {resolve(where, str(sup))}")
             continue
-        mem = memory_dir(cid)
         required = MEMORY_REQUIRED if mem else [k for k in REQUIRED if not (k == "code_refs" and fm.get("type") == "Guide")]
         missing = [k for k in required if not fm.get(k)]
         if mem:
@@ -576,7 +601,7 @@ def validate_domains(cards, root=ROOT):
     sections = domain_sections(root)
     placed = index_sections(root)
     for cid, (fm, _, err) in cards.items():
-        if err or fm is None or tier_id(cid):  # tier cards: parent rules in validate_tiers
+        if err or fm is None or (tier_id(cid) and not memory_dir(cid)):  # tier cards: validate_tiers
             continue
         where, dom = card_file(cid), fm.get("domain")
         if not dom:
@@ -670,6 +695,10 @@ def validate_tiers(root=ROOT):
         if os.path.isfile(os.path.join(root, BUNDLE, t, "card.md")):
             errors.append(f"{BUNDLE}/{t}/card.md: only tier 0 (infra, platform) has a root card; "
                           f"use {BUNDLE}/{t}/<name>/card.md")
+    for p in tier_files(root, PLATFORM_MEMORY):
+        parts = p.split("/")
+        if platform_memory_path(parts) and len(parts) > 4 and parts[-1] == "card.md":
+            errors.append(f"{p}: {'/'.join(parts[:3])}/ is flat: write the card as <name>.md there (HOM-1013)")
     for p in tier_files(root):
         cid = card_id(p)
         if not cid:
