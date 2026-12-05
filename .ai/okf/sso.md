@@ -5,7 +5,7 @@ description: One login for LAN services - Pocket ID passkeys (OIDC) and oauth2-p
 domain: foundations
 code_refs: [deploy/pocket-id/**, deploy/filebrowser/docker-compose.yml]
 docs: [deploy/pocket-id/README.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T19:02:09Z}
 stale_after: "2027-02-18"
 ---
 # SSO: Pocket ID and forward auth
@@ -19,7 +19,7 @@ Platform standard (tier 0): [platform/standards/sso](../platform/standards/sso/c
 - Updates (HOM-420): stack `pocket-id` is in pve-op `[apps]` but deliberately not in renowacja `AUTO` (`RECZNE`): SQLite migrates on start, app-rollback does not undo it, and Pocket ID down = no login behind `import sso`. Owner merges the Renovate PR; the agent deploys at night (CT 109) with `wdroz.py pocket-id`, then a passkey login; drift lists it until deployed.
 - Groups in Pocket ID: `admin` (owner), `rodzina` (Wiktoria). Logged in without a group = 403 „Brak dostępu”.
 - Pocket ID always sends `email_verified=false` → oauth2-proxy needs `OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL` (PR #430); access is decided by group, not email.
-- OIDC in apps: FileBrowser prepared (HOM-319, callback `https://lab.home:8090/api/auth/oidc/callback`), Immich (HOM-321); Paperless, Jellyfin, PVE/PBS later. Every app keeps a local emergency account (password in the vault).
+- OIDC in apps: FileBrowser enabled (HOM-231, HOM-319, callback `https://lab.home:8090/api/auth/oidc/callback`), Immich (HOM-321); Paperless, Jellyfin, PVE/PBS later. Every app keeps a local emergency account (password in the vault).
 - Old no-login addresses `http://192.168.51.12:8120`, `:1984` stay open until HOM-408 (Wiktoria onboarded); closing them is HOM-49 firewall work.
 
 ## Do
