@@ -165,6 +165,25 @@ class Delta(unittest.TestCase):
         self.assertEqual(len(out), 1)
 
 
+class ModuleCards(unittest.TestCase):
+    """HOM-1045 A3: cards of the modular monolith roots count like .ai/okf cards."""
+    CARDS = [".ai/platform/card.md", ".ai/modules/orca/card.md", ".ai/domains/media/card.md",
+             ".ai/infra/net/dns/card.md", ".ai/platform/policies/clean-agent.md"]
+
+    def test_card_change_in_new_roots_is_counted(self):
+        other = [".ai/platform/policies/index.md", ".ai/modules/orca/agent/rules.md"]
+        self.assertEqual(kd.changed_cards(self.CARDS + other), self.CARDS)
+        files = [".ai/platform/card.md", ".ai/platform/policies/clean-agent.md"]
+        body = BODY_OK + "\n## Delta karty\n\n- `platform/policies/clean-agent`: Dodane: fakt\n"
+        out = kd.findings(ISSUE, [body], files)
+        self.assertEqual(out, ["E: card delta does not name the changed card .ai/platform/card.md"])
+        with tempfile.TemporaryDirectory() as d:
+            for f in self.CARDS + other:
+                Path(d, f).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, f).write_text("x", encoding="utf-8")
+            self.assertEqual(sorted(kd.repo_cards(d)), sorted(self.CARDS))
+
+
 class Cli(unittest.TestCase):
     def run_cli(self, *args, stdin=""):
         return subprocess.run([str(SCRIPT), *args], capture_output=True, text=True, input=stdin)
