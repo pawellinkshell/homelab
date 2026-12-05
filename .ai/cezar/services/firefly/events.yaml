@@ -12,11 +12,10 @@ emits:
   - name: finance.expense.shared
     carrier: Spliit tRPC expense + table wyslane in /opt/firefly/stan/paragony/podzial.sqlite (paragony, „Do Spliit”)
     consumers: [spliit]
-  - name: finance.settlement.computed
-    status: proposed
-    carrier: none; Spliit computes balances inside its own app, nothing reads them out
-    consumers: []
 consumes:
+  - name: finance.settlement.computed
+    carrier: Spliit tRPC groups.balances.list, read every 300 s by paragony (CLI grupy) into /opt/firefly/stan/paragony/spliit.json
+    producer: spliit
   - name: bank.transactions.provided
     carrier: Enable Banking API through the Firefly Data Importer (last 7 days, pending skipped)
     producer: bank

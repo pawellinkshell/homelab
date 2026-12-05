@@ -5,7 +5,7 @@ service: zdrowie
 domain: personal-data
 code_refs: [deploy/zdrowie/**, docs/zdrowie.md, .ai/cezar/services/zdrowie/events.yaml, .ai/cezar/services/zdrowie/invariants.yaml, .ai/cezar/services/zdrowie/agent.yaml]
 docs: [docs/zdrowie.md, deploy/zdrowie/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T18:59:39Z}
 stale_after: "2027-02-11"
 ---
 # Zdrowie (service card)
@@ -24,7 +24,7 @@ Context „Zdrowie” (`health`) of domain personal-data. Generated facts: `gene
 - State `/mnt/crucial/zdrowie/stan/stan.json` (times, errors, file counts; never health values; `health.measurements.fetched`) → hoststats `/api/zdrowie` → tile „Pobieranie danych zdrowotnych” (page Zdrowie, group „Dane zdrowotne”, HOM-292). `czeka na konfigurację` = owner step missing, not an error.
 - Secrets: `/opt/zdrowie/.env`, `/opt/zdrowie/sekrety/` (Withings client id/secret/refresh, Garmin tokens), `/opt/zdrowie/garminconnect-tokens`, `/opt/zdrowie/tanita-konfig/scaleconnect.yaml`. Own Withings app (`user.metrics`, callback `http://localhost:8766/withings-zdrowie`), separate from HOM-267's inventory app (refresh tokens rotate; sharing one app risks mutual invalidation).
 - garmin-fetch-data exits when its Garmin login fails (no DNS/internet) and Docker restarts it with a ~50 s backoff, so an outage shows on `pve` as kernel churn on `br-5bd9710f1535` (`zdrowie_default`; one veth recreated every ~50 s, 7 lines each; HOM-480: 235 restarts during the 2026-11-22 link loss, HOM-475). Expected, heals itself once the network returns; count restarts by the startup banner (`docker logs --since <boot> zdrowie-garmin-fetch-data-1 | grep -c "Please consider"`), because `RestartCount` resets when the CT reboots.
-- Backup: PBS `host/zdrowie-auto` (surowe only, KEEP_LONG), offsite restic (`optional` in `module.yaml`: only when non-empty), rest in vzdump CT 101; `stan/` and `do-importu/` are not copied (state is rewritten daily, the inbox is emptied).
+- Backup: PBS `host/zdrowie-auto` (surowe only, KEEP_LONG), offsite restic (`optional` in `module.yaml`: only when non-empty), rest in vzdump CT 101; `stan/` and `do-importu/` are not copied (state is rewritten daily; import copies inbox files to `<zrodlo>/eksport/` and leaves the originals in `do-importu/`).
 
 ## Do
 1. Change collector code → `python3 deploy/zdrowie/zbieracz/test_zbieracz.py`; after merge `ssh pve-op app-deploy zdrowie` (builds `zbieracz` when its code, `Dockerfile` or `requirements.txt` changed).

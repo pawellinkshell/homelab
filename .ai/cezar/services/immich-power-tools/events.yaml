@@ -5,5 +5,5 @@ service: immich-power-tools
 emits: []
 consumes:
   - name: integration.pr.merged
-    carrier: origin/main; no manifest, the agent copies the files over `ssh docker` and runs `docker compose up -d` in /opt/immich-power-tools
+    carrier: origin/main; `ssh pve-op app-deploy immich-power-tools`
     producer: agent-factory

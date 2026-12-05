@@ -52,6 +52,8 @@ Ping OFF od 15 min jest sygnałem „host wyłączony”; wyłączenie po 05:00 
 
 ## Plan testów
 
+> **Zapis archiwalny:** wznowienie prac wymaga nowej decyzji właściciela.
+
 Wszystkie testy poza oknem 01:15–05:00 i dopiero po zatwierdzeniu przez właściciela.
 
 1. W HA: encje `switch.asus_zasilacz`, `binary_sensor.asus_ping` istnieją i poprawnie raportują (ASUS wyłączony → ping OFF).
@@ -62,6 +64,8 @@ Wszystkie testy poza oknem 01:15–05:00 i dopiero po zatwierdzeniu przez właś
 6. Restart HA w dzień przy gniazdku OFF: gniazdko ma zostać OFF (warunek czasu blokuje włączenie poza oknem).
 
 ## Stan HA i do zrobienia
+
+> **Zapis archiwalny:** poniższe kroki nie są bieżącą listą zadań; wznowienie wymaga nowej decyzji właściciela.
 
 - Odczyt stanu gniazdka przez agenta nie był możliwy: bramka HA (`:8204`) jest wstrzymana do HOM-247 (brak tokenu).
 - Zastosowanie automatyki w HA to jedna prośba do właściciela (komentarz w HOM-20). Po zastosowaniu: karta OKF `backup` dostanie wiersz o gniazdku.

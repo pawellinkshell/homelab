@@ -8,7 +8,7 @@ emits:
     consumers: [homepage]
 consumes:
   - name: integration.pr.merged
-    carrier: origin/main; no manifest, the agent copies the files over `ssh docker` and runs `docker compose up -d` in /opt/zdrowie
+    carrier: origin/main; `ssh pve-op app-deploy zdrowie` (deploy.mode manual, outside renowacja AUTO)
     producer: agent-factory
   - name: health.export.uploaded
     carrier: folder /mnt/crucial/zdrowie/do-importu/<zrodlo>/ (files at least 10 min old)

@@ -17,7 +17,7 @@ emits:
     consumers: [firefly.dokumenty]
   - name: mail.report.sent
     carrier: Home Assistant webhook (daily after 07:00; weekly summary on ODSIEW_PROBKA_DZIEN)
-    consumers: [home-assistant]
+    consumers: [homeassistant]
   - name: mail.deal.spotted
     status: proposed
     carrier: none of its own; today only label okazja inside mail.message.labelled

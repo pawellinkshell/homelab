@@ -186,7 +186,7 @@ ssh pve-op mkdir-app 109 homepage # to samo w CT 109 `krytyczne` (HOM-359)
 
 Agent nie woła `app-deploy` wprost, tylko `python3 scripts/smoke/wdroz.py <stos>`: wdrożenie, smoke, a przy błędzie `app-rollback` ([docs/aktualizacje.md](aktualizacje.md#wycofanie-po-nieudanym-smoke)).
 
-**Manifest stosu.** `deploy/<stos>/manifest.json` z kluczem `"ct": "101"` albo `"ct": "109"` (zamiast `targets`): lista plików (`src` względem `deploy/<stos>/`, `mode`, opcjonalnie `restart`: usługi compose do restartu, gdy plik się zmienił). Cel to zawsze `/opt/<stos>/<src>`. Stos musi być na liście `[apps]` w `policy.toml`. Stosy: `homepage`, `navidrome`, `jellyfin`, `paperless`, `poczta`, `ezviz-proxy`, `bramka`, `wymiana`, `tailnet`, `glos`. Bez manifestu (na razie ręcznie): `immich`, `immich-power-tools` i `vaultwarden` (katalogi należą do roota), `beets` (zmiany w toku, HOM-118), `filebrowser` (konfiguracja w katalogu danych).
+**Manifest stosu.** `deploy/<stos>/manifest.json` z kluczem `"ct": "101"` albo `"ct": "109"` (zamiast `targets`): lista plików (`src` względem `deploy/<stos>/`, `mode`, opcjonalnie `restart`: usługi compose do restartu, gdy plik się zmienił). Cel to zawsze `/opt/<stos>/<src>`. Stos musi być na liście `[apps]` w `policy.toml`. Aktualna lista stosów to `[apps] stacks` w [`deploy/pve-op/policy.toml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pve-op/policy.toml). Ręcznie wdrażany pozostaje tylko `vaultwarden`.
 
 **Ograniczenia w kodzie:**
 
