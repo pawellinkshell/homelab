@@ -9,8 +9,8 @@
 # Bypass Permissions screen, and choosing work needs no model). What it did is the precheck
 # stdout in `orca automations runs --id <id>`.
 #
-# All start disabled: Cezar still fires the same work until the cutover (HOM-662). Enable them
-# there by setting `wlaczona: true` and running apply.
+# Only agent-eval is on (HOM-1040). The others stay off (HOM-662; linear-agent by the owner's
+# decision). To enable one: set `wlaczona: true` and run apply.
 prefiks: homelab/
 # The Orca server's clean main clone: precheck cwd and the runs registry (.ai/orca/runs).
 repo: /home/dev/orca/homelab
@@ -47,11 +47,12 @@ automatyzacje:
     zaleglosc_min: 4
     wlaczona: false
   - nazwa: homelab/agent-eval
-    opis: Cotygodniowy agent-eval (poniedziałek 03:30)
+    opis: Cotygodniowy agent-eval (poniedziałek 10:00)
     rodzaj: agent-eval
-    harmonogram: "30 3 * * 1"
+    # Outside the backup window 01:55-04:47: the backup case is graded against live pve-diag.
+    harmonogram: "0 10 * * 1"
     zaleglosc_min: 720
-    wlaczona: false
+    wlaczona: true
   - nazwa: homelab/higiena
     opis: Codzienny cykl higieny repo (scripts/higiena/higiena cykl)
     rodzaj: higiena
