@@ -24,7 +24,7 @@ States of a claim:
     claims.py verify <card> [--by ACTOR]  all claims ok -> add a verified {by, at} event to the card
                                           and the ledger event factory.okf_card.verified
 
-<card> is a card id (`backup`, `services/paperless`, `policies/x`) or a repo path. No card
+<card> is a card id (`backup`, `services/paperless`, `platform/policies/x`) or a repo path. No card
 given = every card. Structural errors (a footnote without a claim, a claim without a footnote,
 a resource that is no line range in this repo) always fail (exit 2).
 Run by scripts/checks/check_okf.py; format in .ai/okf-format.md.
@@ -119,11 +119,13 @@ def card_path(card, root=ROOT):
         return os.path.relpath(os.path.abspath(card), root) if os.path.isabs(card) else card
     if card.startswith("services/"):
         return f".ai/cezar/services/{card[len('services/'):]}/card.md"
+    if card.startswith(("platform/decisions/", "platform/policies/")):
+        return f".ai/{card}.md"
     return f".ai/okf/{card}.md"
 
 
 def all_cards(root=ROOT):
-    """Repo paths of every card check_okf knows (.ai/okf, memory folders, service cards)."""
+    """Repo paths of every card check_okf knows (.ai/okf, memory folders, also under .ai/platform, service cards)."""
     out = []
     d = os.path.join(root, ".ai", "okf")
     for sub in ("", "decisions", "policies"):
@@ -131,6 +133,11 @@ def all_cards(root=ROOT):
         for n in sorted(os.listdir(sd)) if os.path.isdir(sd) else []:
             if n.endswith(".md") and n not in ("index.md", "log.md"):
                 out.append(os.path.join(".ai/okf", sub, n) if sub else f".ai/okf/{n}")
+    for sub in ("decisions", "policies"):
+        sd = os.path.join(root, ".ai", "platform", sub)
+        for n in sorted(os.listdir(sd)) if os.path.isdir(sd) else []:
+            if n.endswith(".md") and n not in ("index.md", "log.md"):
+                out.append(f".ai/platform/{sub}/{n}")
     sd = os.path.join(root, ".ai", "cezar", "services")
     for s in sorted(os.listdir(sd)) if os.path.isdir(sd) else []:
         if os.path.exists(os.path.join(sd, s, "card.md")):

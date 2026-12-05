@@ -130,7 +130,7 @@ nodes:
          the task header, in order, `#` cell `V<n> <type>`. Only header
          lines count; a `V:` line anywhere else is author text. No such lines: no V rows.
          Rows K0..Kn, decision cards (HOM-681): each `K: <card> | <decision>` header line is a
-         decision in .ai/okf/decisions/<card> on main (read it with `git show origin/main:...` when
+         decision in .ai/platform/decisions/<card> on main (read it with `git show origin/main:...` when
          you need more than the line). Give a row K1..Kn, in header order, only to a decision the
          diff touches (`#` cell `K<n> <card>`): PASS when the change keeps it, FAIL when it breaks
          it, evidence = a `path:line` anchor in the diff. Collect all other decisions in one row

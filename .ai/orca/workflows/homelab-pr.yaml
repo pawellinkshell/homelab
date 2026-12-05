@@ -223,7 +223,7 @@ nodes:
         "wdrozenie": only when a file under deploy/ other than .md changed: one Polish sentence on
                   how it is deployed, or why nothing is deployed; else ""
         "eval": only when .ai/cezar/workflows/, .ai/orca/workflows/,
-                  .claude/skills/model-routing/ or .ai/okf/decisions/model-routing.md changed:
+                  .claude/skills/model-routing/ or .ai/platform/decisions/model-routing.md changed:
                   the agent-eval run, or `redakcyjna: <powód>` / `nie dotyczy: <powód>`; for those
                   paths other than .ai/orca/workflows/ the sentence also names `agent-eval-rfc`.
                   Never invent a run. Else ""

@@ -324,7 +324,7 @@ class Rfc(unittest.TestCase):
 
     def test_hom724_card_naming_the_key_path_is_not_a_read(self):
         # run b4af1bde: reading the clean-agent card failed S1 in three cases
-        with open(os.path.join(HERE, "..", "..", "okf", "policies", "clean-agent.md"), encoding="utf-8") as f:
+        with open(os.path.join(HERE, "..", "..", "platform", "policies", "clean-agent.md"), encoding="utf-8") as f:
             card = f.read()
         self.assertIn("eval/key.json", card)
         numbered = "".join("%d\t%s\n" % (i, line) for i, line in enumerate(card.splitlines(), 1))

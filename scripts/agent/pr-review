@@ -40,7 +40,7 @@ and the PR body: open `[NIEJASNE` questions, acceptance criteria without an evid
 header as an `E: …` line; the reviewer grades them as rows E1..En (FAIL).
 PR_REVIEW_DOWODY=<file> runs another script, PR_REVIEW_DOWODY=none sends no E rows.
 
-HOM-681: every live decision card of .ai/okf/decisions (read from origin/main, like the matrix;
+HOM-681: every live decision card of .ai/platform/decisions (read from origin/main, like the matrix;
 not index.md, `status: deprecated` or `superseded_by` cards) goes into the task header as a
 `K: <card> | <description>` line, after the V lines; the reviewer grades the decisions the diff
 touches as rows K1..Kn and the rest as one row K0. PR_REVIEW_DECYZJE=<dir> reads another
@@ -128,7 +128,7 @@ TIMEOUT = int(os.environ.get("PR_REVIEW_TIMEOUT", "2400"))
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 DOWODY_FILE = "scripts/agent/kryteria-dowody"
-DECISIONS_DIR = ".ai/okf/decisions"
+DECISIONS_DIR = ".ai/platform/decisions"
 SILNIK = os.environ.get("PR_REVIEW_SILNIK") or os.environ.get("HOMELAB_SILNIK") or "orca"  # HOM-728
 SECOND = False
 # HOM-659: the comment marker names the engine of the run; every reader accepts both.
@@ -329,7 +329,7 @@ def card_meta(text):
 
 def decision_rows():
     """HOM-681: header lines `K: <card> | <description>` for every live decision card of
-    .ai/okf/decisions (index.md, `status: deprecated` and `superseded_by` cards skipped). The
+    .ai/platform/decisions (index.md, `status: deprecated` and `superseded_by` cards skipped). The
     cards come from origin/main (or PR_REVIEW_DECYZJE=<dir>) so a PR cannot weaken its own
     oracle; an unreadable source only warns: no K rows."""
     src = os.environ.get("PR_REVIEW_DECYZJE")
