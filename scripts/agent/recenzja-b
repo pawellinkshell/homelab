@@ -10,7 +10,8 @@ PR, so a PR cannot loosen the rules that judge it:
      (last matching pattern wins, a pattern without owners frees the path). This is the class
      diff, computed independently of `classify()` in automerge.
   K2 secrets: no added line carries a token-shaped value (`secret_values()` of the base
-     scripts/checks/check_secrets.py, HOM-524).
+     scripts/checks/check_secrets.py, HOM-524). A file GitHub lists without `patch` is read as
+     its head blob and scanned whole; binary, over 1 MiB or unreadable refuses (HOM-1071).
   K3 scope: every changed path under deploy/ is covered by the `write_paths` of some Cezar
      service agent (.ai/cezar/services/*/agent.yaml in the base); a stack no agent may write
      does not merge by itself.
@@ -18,10 +19,12 @@ PR, so a PR cannot loosen the rules that judge it:
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
 Exit: 0 no findings, 1 findings (one line each), 2 usage or git error.
-automerge imports `findings(files, read)` with GitHub PR file entries (`patch` = unified diff).
+automerge imports `findings(files, read, agents)` with GitHub PR file entries (`patch` = unified
+diff, `sha` = head blob, fetched with `gh` when `patch` is missing).
 """
 import argparse
 import fnmatch
+import os
 import re
 import subprocess
 import sys
@@ -30,6 +33,7 @@ import types
 CODEOWNERS = ".github/CODEOWNERS"
 SECRETS = "scripts/checks/check_secrets.py"
 AGENTS_DIR = ".ai/cezar/services"
+BLOB_LIMIT = 1024 * 1024
 WRITE_RE = re.compile(r"^write_paths:\s*\[(.*)\]\s*$", re.M)
 
 
@@ -103,6 +107,22 @@ def added_lines(patch):
                      if l.startswith("+") and not l.startswith("+++"))
 
 
+def blob_text(sha):
+    """Head blob `sha` as text via `gh`; None when unreadable, binary or over BLOB_LIMIT."""
+    if not sha:
+        return None
+    gh = os.environ.get("AUTOMERGE_GH") or os.path.expanduser("~/.local/bin/gh")
+    try:
+        r = subprocess.run([gh, "api", "-H", "Accept: application/vnd.github.raw",
+                            "repos/{owner}/{repo}/git/blobs/%s" % sha],
+                           capture_output=True, timeout=60)
+        if r.returncode or len(r.stdout) > BLOB_LIMIT or b"\0" in r.stdout:
+            return None
+        return r.stdout.decode("utf-8")
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
+        return None
+
+
 def secrets_module(read):
     src = read(SECRETS)
     if not src:
@@ -116,7 +136,7 @@ def secrets_module(read):
 
 
 def findings(files, read, agents):
-    """files: [{filename, status, previous_filename?, patch?}] (GitHub PR file entries).
+    """files: [{filename, status, previous_filename?, patch?, sha?}] (GitHub PR file entries).
     read(path) -> base text or None. agents: agent folder names in the base.
     Returns finding lines `K<n> ...`; empty = pass."""
     out = []
@@ -135,9 +155,12 @@ def findings(files, read, agents):
             if rules and owned(rules, p):
                 out.append("K1 owner file (CODEOWNERS): %s" % p)
         if sec is not None and f.get("status") != "removed":
-            if f.get("patch") is None and f.get("status") not in ("renamed",):
-                out.append("K2 no diff for %s (binary or too large): cannot check for secrets" % name)
-            for rule, value in sec.secret_values(added_lines(f.get("patch"))):
+            text = added_lines(f.get("patch"))
+            if f.get("patch") is None and f.get("status") != "renamed":
+                text = blob_text(f.get("sha"))
+                if text is None:
+                    out.append("K2 no diff for %s (binary or too large): cannot check for secrets" % name)
+            for rule, value in sec.secret_values(text or ""):
                 out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
         for p in [name] + ([prev] if prev else []):
             if p.startswith("deploy/") and not any(covers(w, p) for ws in wp.values() for w in ws):
