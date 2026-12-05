@@ -188,6 +188,25 @@ class Generate(unittest.TestCase):
         self.assertIn("before the copy: step `export`", out)
         self.assertIn("CT 101", out)
 
+    def test_unbound_port_tile_nested_timer_and_full_archive_name(self):
+        # HOM-1073 A1: tile on a 0.0.0.0 port, timer in a subfolder, hyphenated archive name.
+        write(self.root, "deploy/foo/docker-compose.yml", 'services:\n  web:\n    ports:\n      - "2283:2283"\n'
+              "    volumes:\n      - /mnt/crucial/foo/media:/media\n")
+        write(self.root, ".ai/infra/compute/docker/card.md", COMPUTE_CARD)
+        write(self.root, sf.HOMEPAGE_SERVICES, "- Grupa:\n    - Foo:\n        href: http://192.168.51.11:2283\n"
+              "    - Obcy:\n        href: http://192.168.51.11:22830\n"
+              "    - Telefon:\n        href: https://github.com/o/homelab/blob/main/deploy/bar/README.md\n")
+        write(self.root, "deploy/bar/asus/bar.timer", "[Timer]\nOnCalendar=*-*-* 02:05:00\n")
+        write(self.root, "deploy/nightly-backup/job", 'x media-library.pxar:"$CRUCIAL/foo/media" --backup-id foo-auto\n')
+        out = sf.generate("foo", self.root)
+        self.assertIn("„Grupa” → „Foo”", out)
+        self.assertNotIn("Obcy", out)
+        self.assertIn("archive `media-library.pxar`", out)
+        host = sf.generate("bar", self.root)
+        self.assertIn("`asus/bar.timer`", host)
+        self.assertIn("- `bar.timer`: `*-*-* 02:05:00`", host)
+        self.assertIn("„Grupa” → „Telefon”", host)
+
     def test_image_tag_bump_keeps_output(self):
         # HOM-380 review: Renovate bumps tags and digests without regenerating generated.md.
         before = sf.generate("foo", self.root)
