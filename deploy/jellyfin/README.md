@@ -58,11 +58,19 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
 
 ## Wdrożenie (CT 101, `ssh docker`)
 
+Po scaleniu zmiany z repo wdraża pipeline (HOM-130); ręcznie:
+
+```bash
+ssh pve-op app-diff jellyfin            # co się zmieni
+ssh pve-op app-deploy jellyfin          # docker-compose.yml i ts-config/serve.json (manifest.json)
+```
+
+Pierwsza instalacja (jednorazowo, w CT 101):
+
 ```bash
 cd /opt/jellyfin                        # katalog założony przez właściciela, własność claude
-# docker-compose.yml i ts-config/serve.json z repo
 mkdir -p config ts-state /mnt/crucial/cache/jellyfin
-docker compose up -d
+# potem app-deploy z laptopa lub CT 103
 ```
 
 Bez `dev0` w CT 101 kontener nie wystartuje (brak `/dev/dri/renderD128`). `dev0` ustawione 2026-11-08.
