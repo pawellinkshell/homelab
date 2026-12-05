@@ -57,6 +57,7 @@ def tree(owners, policy=POLICY):
     put("deploy/app/manifest.json", '{"ct": "101"}')
     put("deploy/app/docker-compose.yml", "services:\n  web:\n    image: x\n")
     put("deploy/comp/manifest.json", '{"targets": ["pve"]}')
+    put(mc.HOSTSTATS_PY, f"import os\n{mc.BEGIN}{mc.END}TAIL = 1\n")
     for owner, (refs, text) in owners.items():
         put(f"{owner}/card.md", CARD.format(refs=refs))
         put(f"{owner}/module.yaml", text)
@@ -165,7 +166,7 @@ class Generate(unittest.TestCase):
         with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
             for rel in mc.SMOKE_DATA:
                 os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
-            self.assertEqual(len(mc.check(d)), 3)
+            self.assertEqual(len(mc.check(d)), 4)
             self.assertEqual(mc.check(d, write=True), [])
             self.assertEqual(mc.check(d), [])
             with open(os.path.join(d, mc.SMOKE_DATA[0]), encoding="utf-8") as f:
@@ -195,6 +196,43 @@ class Generate(unittest.TestCase):
                 f.write('{"ct": "109"}')
             self.assertIn("only for a stack in CT 101", "\n".join(mc.backup_data(d, mc.load(d)[0])[1]))
 
+    def test_hoststats_block(self):   # HOM-1039
+        other = ("deploy: {mode: auto}\nsmoke:\n  checks:\n    - {name: c, kind: containers}\n"
+                 "backup:\n  dump: {kind: postgres, db: o, order: 0}\nhoststats: {name: O, dump_name: O}\n")
+        with tree({".ai/modules/app": ("deploy/app/**", GOOD), ".ai/modules/o": ("deploy/other/**", other)},
+                  ) as d:
+            os.makedirs(os.path.join(d, "deploy/other"))
+
+            def put(rel, text):
+                with open(os.path.join(d, rel), "w", encoding="utf-8") as f:
+                    f.write(text)
+
+            def block():
+                text, errors = mc.hoststats_data(d, mc.load(d)[0])
+                self.assertEqual(errors, [])
+                self.assertTrue(text.startswith("import os\n") and text.endswith("TAIL = 1\n"))
+                scope = {}
+                exec(text, scope)  # noqa: S102 - generated from the fixture above
+                return scope
+
+            put("deploy/other/manifest.json", '{"ct": "101"}')
+            got = block()
+            self.assertEqual(got["MODULE_STACK_NAMES"], {"app": "App", "other": "O"})
+            self.assertEqual(got["MODULE_CONTAINER_TILES"], {"app": ["app-web-1"]})
+            self.assertEqual(got["MODULE_PINNED_BY"], {"app-web-1": "pinned"})
+            self.assertEqual(got["MODULE_CONTAINER_TILES_109"], set())
+            self.assertEqual(list(got["MODULE_DUMPS_NAMES"]), ["other", "app"])  # by backup.dump.order
+            for compose, name in (("name: proj\nservices:\n  web:\n    image: x\n", "proj-web-1"),
+                                  ("services:\n  web:\n    container_name: own\n", "own")):
+                put("deploy/app/docker-compose.yml", compose)
+                self.assertEqual(block()["MODULE_CONTAINER_TILES"], {"app": [name]})
+            put("deploy/app/manifest.json", '{"ct": "109"}')
+            self.assertEqual(block()["MODULE_CONTAINER_TILES_109"], {"app"})
+            put("deploy/app/manifest.json", '{"ct": "105"}')
+            self.assertIn("CT 101 or 109", "\n".join(mc.hoststats_data(d, mc.load(d)[0])[1]))
+            put(mc.HOSTSTATS_PY, "import os\n")
+            self.assertIn("markers", "\n".join(mc.hoststats_data(d, mc.load(d)[0])[1]))
+
     def test_units_target_and_ct_101_only(self):
         unit = "smoke:\n  checks:\n    - {name: u, kind: units, unit: a.timer}\ndeploy: {mode: auto}\n"
         with tree({".ai/platform/services/comp": ("deploy/comp/**", unit)}) as d:
@@ -210,6 +248,7 @@ class Generate(unittest.TestCase):
 # The smoke runner has switched (HOM-1027): its tests are in scripts/smoke/test_smoke.py.
 # The nightly backup has switched (HOM-1031): its calls are pinned in
 # deploy/nightly-backup/test_nightly_backup.py.
+# hoststats has switched (HOM-1039): test_hoststats pins the generated block and what stays by hand.
 # shortcut: runs on scripts/okf changes and --all, not when only a runner changes; each runner's
 # T5 PR replaces its part.
 def source(rel):
@@ -226,6 +265,8 @@ def constants(rel, *names):
     return [out[n] for n in names]
 
 
+UPDATES_PY = "deploy/homepage/hoststats/dziedziny/aktualizacje.py"
+DUMPS_PY = "deploy/homepage/hoststats/dziedziny/kopie.py"
 BACKUP_SCRIPTS = ("immich-pbs-backup", "zrzuty-baz", "kopia-poza-domem")
 
 
@@ -234,9 +275,8 @@ def runner_stacks():
     with open(os.path.join(ROOT, "scripts/smoke/smoke.json"), encoding="utf-8") as f:
         known = set(json.load(f)) - {"wylaczone", "oczekiwane"}
     checks = known | set(smoke.STACKS) | set(e2e.STRONY) | set(e2e.STOSY) | set(e2e.BEZ_E2E)
-    names, tiles = constants("deploy/homepage/hoststats/dziedziny/aktualizacje.py",
-                             "STACK_NAMES", "CONTAINER_TILES")
-    (dump_names,) = constants("deploy/homepage/hoststats/dziedziny/kopie.py", "DUMPS_NAMES")
+    names, tiles = constants(UPDATES_PY, "RUNNER_STACK_NAMES", "RUNNER_CONTAINER_TILES")
+    (dump_names,) = constants(DUMPS_PY, "RUNNER_DUMPS_NAMES")
     other = set().union(renowacja.AUTO, renowacja.SCALENIA, renowacja.KOMPONENTY, renowacja.RECZNE,
                         names, tiles, dump_names)
     return checks, checks | other
@@ -310,21 +350,24 @@ class Parity(unittest.TestCase):
                 self.assertNotIn(text, script, name)
 
     def test_hoststats(self):
-        updates = "deploy/homepage/hoststats/dziedziny/aktualizacje.py"
-        names, tiles, pinned = constants(updates, "STACK_NAMES", "CONTAINER_TILES", "PINNED_BY")
-        (dump_names,) = constants("deploy/homepage/hoststats/dziedziny/kopie.py", "DUMPS_NAMES")
-        for stack, data, _ in self.each():
-            own = data.get("hoststats", {})
-            self.assertEqual(own.get("name"), names.get(stack))
-            self.assertEqual(own.get("dump_name"), dump_names.get(stack))
-            self.assertEqual(own.get("update_tile", False), stack in tiles)
-            compose = os.path.join(ROOT, "deploy", stack, "docker-compose.yml")
-            services = miniyaml.load(compose)["services"] if os.path.exists(compose) else {}
-            container = {s: (v or {}).get("container_name", f"{stack}-{s}-1") for s, v in services.items()}
-            if stack in tiles:
-                self.assertEqual(sorted(container.values()), sorted(tiles[stack]))
-            self.assertEqual({container[s]: why for s, why in own.get("pinned", {}).items()},
-                             {c: why for c, why in pinned.items() if c in container.values()})
+        """One place per entry: the names of an owner come from the generated block of hoststats;
+        aktualizacje.py and kopie.py keep only the entries no owner can hold."""
+        names, tiles, tiles_109 = constants(UPDATES_PY, "RUNNER_STACK_NAMES", "RUNNER_CONTAINER_TILES",
+                                            "RUNNER_CONTAINER_TILES_109")
+        (dump_names,) = constants(DUMPS_PY, "RUNNER_DUMPS_NAMES")
+        module_names, module_tiles, module_pinned, module_dumps = constants(
+            mc.HOSTSTATS_PY, "MODULE_STACK_NAMES", "MODULE_CONTAINER_TILES", "MODULE_PINNED_BY",
+            "MODULE_DUMPS_NAMES")
+        owned = {stack: data["hoststats"] for stack, data, _ in self.each() if "hoststats" in data}
+        for runner in (names, tiles, tiles_109, dump_names):
+            self.assertEqual(set(runner) & {stack for stack, _ in self.owners.values()}, set())
+        self.assertEqual(module_names, {s: h["name"] for s, h in owned.items() if "name" in h})
+        self.assertEqual({s: sorted(c) for s, c in module_tiles.items()},
+                         {"immich": ["immich_machine_learning", "immich_postgres", "immich_redis",
+                                     "immich_server"],
+                          "immich-power-tools": ["immich_power_tools"]})
+        self.assertEqual(module_pinned, {"immich_postgres": "ustala Immich"})
+        self.assertEqual(list(module_dumps.items()), [("firefly", "Firefly"), ("spliit", "Spliit")])
 
 
 if __name__ == "__main__":
