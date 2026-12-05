@@ -3,7 +3,7 @@
 service: filebrowser
 invariants:
   - id: lan-only-on-ct101
-    why: FileBrowser has no Tailscale node; it is published only on the CT 101 address (HTTPS via lab.home).
+    why: FileBrowser is published only on the CT 101 address; HTTPS and off-home access go through proxies to that address.
     check:
       kind: ports_bound_to
       ip: 192.168.51.12

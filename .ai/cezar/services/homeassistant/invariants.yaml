@@ -5,4 +5,4 @@ invariants: []
 documented:
   - id: no-live-device-tests
     rule: Agents never toggle real devices to test; the owner does voice or UI tests.
-    enforced_by: owner decision HOM-477; bramka is read only
+    enforced_by: owner decision HOM-477
