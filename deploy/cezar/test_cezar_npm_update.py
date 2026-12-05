@@ -37,6 +37,7 @@ class NpmUpdate(unittest.TestCase):
         self.write("bin/su", SU)
         for name in ("systemctl", "curl", "git"):
             self.write("bin/" + name, LOG % name)
+        self.write("bin/sleep", "#!/bin/sh")
         self.write("repo/scripts/orca/przebieg", PRZEBIEG)
         self.automation(True)
 
