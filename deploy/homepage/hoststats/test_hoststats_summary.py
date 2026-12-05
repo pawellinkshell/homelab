@@ -34,16 +34,16 @@ class Summary(unittest.TestCase):
         self.h.VZDUMP.update(task={"status": "OK", "starttime": self.now - 7200, "endtime": self.now - 3600},
                              ts=self.now, error=None)
 
-    def render(self, hosts=None, router=None, updates=None, mail=None, disk=None, mem=None):
+    def render(self, hosts=None, router=None, updates=None, mail=None, disk=None, mem=None, disk110=None):
         hosts = hosts or {"lenovo": HOST_OK, "asus": HOST_ASLEEP}
-        disk = disk or {"procent": 76.0, "wolne_gb": 14.2}
+        disks = {"101": disk or {"procent": 76.0, "wolne_gb": 14.2}, "110": disk110}
         updates = updates or {}
         with mock.patch.object(self.h.podsumowanie, "render", side_effect=lambda host: hosts[host]), \
              mock.patch.object(self.h.podsumowanie, "router_render", return_value=router or ROUTER_OK), \
              mock.patch.object(self.h.podsumowanie, "update_rows",
                                return_value=[(n, updates.get(n, "✅ aktualne")) for n in ROWS]), \
              mock.patch.object(self.h.podsumowanie, "mail_render", return_value=mail or MAIL_OK), \
-             mock.patch.object(self.h.podsumowanie, "ct101_disk", return_value=disk), \
+             mock.patch.object(self.h.podsumowanie, "ct_disk", side_effect=lambda vmid, now: disks[vmid]), \
              mock.patch.object(self.h.podsumowanie, "ct101_mem", return_value=mem):
             return self.h.summary_render(self.now)
 
@@ -161,10 +161,22 @@ class Summary(unittest.TestCase):
         guests = [{"kind": "ct", "vmid": 109, "disk": 1, "maxdisk": 2},
                   {"kind": "ct", "vmid": 101, "disk": 76 * 10**9, "maxdisk": 100 * 10**9}]
         self.h.STATE["lenovo"]["ok"] = {"ts": self.now - 60, "guests": guests}
-        self.assertEqual(self.h.ct101_disk(self.now), {"procent": 76.0, "wolne_gb": 24.0})
-        self.assertIsNone(self.h.ct101_disk(self.now + 3600))           # stale read
+        self.assertEqual(self.h.ct_disk("101", self.now), {"procent": 76.0, "wolne_gb": 24.0})
+        self.assertIsNone(self.h.ct_disk("101", self.now + 3600))           # stale read
         self.h.STATE["lenovo"]["ok"] = {"ts": self.now, "guests": guests[:1]}
-        self.assertIsNone(self.h.ct101_disk(self.now))                  # CT 101 not running
+        self.assertIsNone(self.h.ct_disk("101", self.now))                  # CT 101 not running
+
+    def test_ct110_disk_field(self):
+        # HOM-1006: Langfuse's ClickHouse grows without retention; Gatus alarms on dysk_ct110.procent
+        guests = [{"kind": "ct", "vmid": 101, "disk": 1, "maxdisk": 2},
+                  {"kind": "ct", "vmid": 110, "disk": 22 * 10**9, "maxdisk": 32 * 10**9}]
+        self.h.STATE["lenovo"]["ok"] = {"ts": self.now - 60, "guests": guests}
+        self.assertEqual(self.h.ct_disk("110", self.now), {"procent": 68.8, "wolne_gb": 10.0})
+        self.assertIsNone(self.h.ct_disk("110", self.now + 3600))      # stale read: Gatus counts a failure
+        out = self.render(disk110={"procent": 71.0, "wolne_gb": 9.3})
+        self.assertEqual(out["dysk_ct110"], {"procent": 71.0, "wolne_gb": 9.3})
+        self.assertEqual(out["dysk_ct101"], {"procent": 76.0, "wolne_gb": 14.2})
+        self.assertEqual(out["stan"], "🟢 wszystko działa")             # alarm only in Gatus, not on „hosty”
 
     def test_stan_copy(self):
         root = os.path.join(self.tmp.name, "kopia")

@@ -389,17 +389,18 @@ def summary_updates():
 # Dysk systemowy CT 101 (HOM-249): obrazy Dockera rosną z każdą aktualizacją. Od HOM-367 hoststats
 # działa w CT 109, więc zajętość / CT 101 to `disk`/`maxdisk` gościa 101 z API PVE (odczyt Lenovo
 # co minutę, ten sam co wykres „Zajętość dysków”). Powyżej progu linia „hosty” w podsumowaniu
-# żółknie; pole dysk_ct101 w /api/summary czyta też smoke (HOM-249, część 2).
+# żółknie; pole dysk_ct101 w /api/summary czyta też smoke (HOM-249, część 2). Pole dysk_ct110
+# (HOM-1006, Langfuse bez retencji) czyta tylko alarm Gatus „CT 110 dysk”.
 CT101_DISK_WARN, CT101_DISK_CRIT = 85, 95  # %
 
 
-def ct101_disk(now=None):
+def ct_disk(vmid, now=None):
     now = time.time() if now is None else now
     with LOCK:
         d = STATE.get("lenovo", {}).get("ok")
     if not d or now - d["ts"] > CT101_MEM_STALE:
         return None
-    g = next((g for g in d.get("guests") or () if g.get("kind") == "ct" and str(g.get("vmid")) == "101"), None)
+    g = next((g for g in d.get("guests") or () if g.get("kind") == "ct" and str(g.get("vmid")) == vmid), None)
     if not g or not g.get("maxdisk"):
         return None
     size, used = g["maxdisk"], g.get("disk") or 0
@@ -450,7 +451,7 @@ def summary_ct101_mem(m):
 def summary_render(now=None):
     now = time.time() if now is None else now
     h_lvl, h_n, h_txt = summary_hosts()
-    disk = ct101_disk(now)
+    disk = ct_disk("101", now)
     c_lvl, c_txt = summary_ct101_disk(disk)
     if c_lvl:
         h_lvl, h_n, h_txt = max(h_lvl, c_lvl), h_n + 1, f"{h_txt} · {c_txt}"
@@ -486,6 +487,7 @@ def summary_render(now=None):
         "poczta": f"{DOT[m_lvl]} {plain(mail)}",
         "terminy": f"{DOT[t_lvl]} {plain(terms)}",
         "dysk_ct101": disk,
+        "dysk_ct110": ct_disk("110", now),
         "pamiec_ct101": mem,
         "kopia_stanu": stan_age(now),  # pliki stanu z CT 101 (HOM-367); smoke: wiek < 10 min
         # liczniki przy pozycjach menu: n = ile spraw, poziom 0 = informacja, 1 = do sprawdzenia, 2 = awaria
