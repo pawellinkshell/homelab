@@ -149,6 +149,24 @@ class PrReview(Base):
         self.assertEqual(self.started, [])
         self.assertTrue(any("limit 5" in ln for ln in lines))
 
+    def test_merge_only_head_after_pass_gets_review_at_limit(self):
+        """HOM-1087 A1: 4 FAILs and a PASS of X; the new head has the same own PR diff (only a
+        merge of main, pr-review's HOM-1068 rule), so the limit does not stop its review."""
+        x = "c" * 40
+        runs = [{"workflow": "pr-review", "pr": 8, "status": "done", "createdAt": "t%d" % i,
+                 "task": "PR: #8\nHead: %s\n" % (str(i) * 40)} for i in range(1, 5)]
+        runs.append({"workflow": "pr-review", "pr": 8, "status": "done", "createdAt": "t5",
+                     "task": "PR: #8\nHead: %s\n" % x,
+                     "graphState": {"taken": ["checks.pass->scope", "verdict.pass->ok"]}})
+        mod = wz.pr_review()
+        orig = mod.own_patch_ids
+        mod.own_patch_ids = lambda shas: {s: ("same" if s in (x, SHA) else None) for s in shas}
+        try:
+            lines = self.run_cycle([pr(8)], runs=runs)
+        finally:
+            mod.own_patch_ids = orig
+        self.assertEqual(self.started, [("pr-review", "--pr", "8")], lines)
+
     def test_run_stopped_on_checks_is_not_in_the_limit(self):
         """HOM-731 A2: 4 full runs and 1 stopped on red checks still allow a review of a new
         head; the head stopped on checks counts as reviewed."""

@@ -12,7 +12,7 @@ Kinds (rodzaj):
                 → workflow homelab-pr --issue (replaces Cezar's tracker automation, HOM-71)
   pr-review     open non-draft non-Renovate PRs with `Closes HOM-` whose head rollup is SUCCESS
                 → pr-review --pr (one per head SHA, at most `limit_recenzji` Orca reviews per
-                PR, runs stopped on red checks not counted); a class B PR whose pr-review of that head ended `ok` → pr-review-b
+                PR, runs stopped on red checks and main merges after a PASS (pr-review merge_only, HOM-1087) not counted); a class B PR whose pr-review of that head ended `ok` → pr-review-b
   agent-eval    once per ISO week → agent-eval
   higiena       delegates to `scripts/higiena/higiena cykl` (its own due rule and state)
   linear-triaz  delegates to `scripts/triaz/triaz cykl` (its own due rule and state: the first
@@ -201,6 +201,20 @@ def stopped_on_checks(run):
     return any(t.startswith("checks.fail->") for t in taken)
 
 
+_PR_REVIEW = []
+
+
+def pr_review():
+    """scripts/agent/pr-review as a module, loaded once (read-only use: merge_only, HOM-1087)."""
+    if not _PR_REVIEW:
+        loader = importlib.machinery.SourceFileLoader(
+            "pr_review_limit", os.path.join(ROOT, "scripts", "agent", "pr-review"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        _PR_REVIEW.append(mod)
+    return _PR_REVIEW[0]
+
+
 def pick_reviews(prs, runs, rollup, klasa, ledger, limit, max_prob):
     """[(key, workflow, pr number)]. rollup(sha) → state, klasa(number) → 'A'|'B'|...;
     both are called only for PRs that pass the cheap rules. A head counts as reviewed when the
@@ -217,7 +231,12 @@ def pick_reviews(prs, runs, rollup, klasa, ledger, limit, max_prob):
         second = "pr-review-b:%s:%s" % (n, sha)
         firsts = review_runs(runs, "pr-review", n)
         if not (ledger.blocked(first, max_prob) or any(run_head(r) == sha for r in firsts)):
-            if sum(not stopped_on_checks(r) for r in firsts) >= limit:
+            counted = sorted((r for r in firsts if not stopped_on_checks(r)),
+                             key=lambda r: r.get("createdAt") or "")
+            # HOM-1087: pr-review's HOM-1068 rule, so a main merge after a PASS is no round
+            exempt, head_ok = (pr_review().merge_only(counted, sha) if len(counted) >= limit
+                               else (0, False))
+            if len(counted) - exempt >= limit and not head_ok:
                 notes.append("#%s: %d review runs, limit %d: owner" % (n, limit, limit))
                 continue
             if rollup(sha) != "SUCCESS":
