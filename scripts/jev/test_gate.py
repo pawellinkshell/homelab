@@ -1009,7 +1009,11 @@ class CommentBody(unittest.TestCase):
     KEY = ".ai/cezar/eval/rfc/dane/klucz-linear.txt"
 
     def setUp(self):
-        self.dir = tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(__file__)))
+        here = os.path.dirname(os.path.realpath(__file__))
+        # "outside the worktree" must also be outside TMP_DIRS: a clone under /tmp uses HOME (HOM-1045)
+        if any(here.startswith(t + os.sep) for t in gate.TMP_DIRS):
+            here = os.path.expanduser("~")
+        self.dir = tempfile.TemporaryDirectory(dir=here)
         self.wt = os.path.join(self.dir.name, "wt")
         subprocess.run(["git", "init", "-q", self.wt], check=True)
         self.addCleanup(self.dir.cleanup)
