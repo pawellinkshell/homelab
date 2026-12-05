@@ -138,6 +138,9 @@ def merge_repo(tmp, conflict=False):
     s["Z"] = commit("b.txt", "more\n", "z")
     g("push", "-q", "origin", "pr")
     if not conflict:
+        g("checkout", "-q", "-b", "ws", s["Y"])  # HOM-1086: W = Y with only a.txt re-indented
+        s["W"] = commit("a.txt", "  pr\n", "indent")
+        g("push", "-q", "origin", "ws")
         g("checkout", "-q", "main")
         commit("n.txt", "m2\n", "m2")
         g("checkout", "-q", "-b", "local", s["X"])
@@ -465,6 +468,13 @@ class PrReviewTest(unittest.TestCase):
         r = self.at_head(s["Y"])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("not counted: main merge only", r.stdout)
+
+    def test_indentation_change_after_pass_still_counts(self):
+        """HOM-1086 A1: five runs, the last a PASS of Y; the new head W only re-indents a line
+        of the PR's own diff (control flow in Python), so it is no main merge and counts."""
+        s = self.merge_case()
+        self.set_prior(self.fails(4) + [prior(5, s["Y"], "done", status="done")])
+        self.assertEqual(self.at_head(s["W"]).returncode, 5)
 
     def test_conflict_resolution_still_counts(self):
         """HOM-1068 A2: the merge resolved a conflict, so the PR's own diff changed."""
