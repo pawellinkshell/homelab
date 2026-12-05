@@ -35,14 +35,8 @@ class TsAuthKey(unittest.TestCase):
         self.assertEqual(text, "ND_LASTFM_APIKEY=a\nTS_AUTHKEY=stary\n")
 
     def test_lastfm_line_keeps_ts_key_without_newline(self):
-        text, mode = self.run_line("ND_LASTFM_APIKEY=a
-TS_AUTHKEY=t", "k2
-s2
-", readme_line('read -rs -p "API key'))
-        self.assertEqual(text, "TS_AUTHKEY=t
-ND_LASTFM_APIKEY=k2
-ND_LASTFM_SECRET=s2
-")
+        text, mode = self.run_line("ND_LASTFM_APIKEY=a\nTS_AUTHKEY=t", "k2\ns2\n", readme_line('read -rs -p "API key'))
+        self.assertEqual(text, "TS_AUTHKEY=t\nND_LASTFM_APIKEY=k2\nND_LASTFM_SECRET=s2\n")
         self.assertEqual(mode, 0o600)
 
 
