@@ -11,7 +11,7 @@ Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **
 | Immich | `http://192.168.51.25:8201` | klucz API z samymi uprawnieniami `*.read` oraz `asset.view` i `asset.download` (miniatury i oryginały, też tylko odczyt) |
 | Paperless-ngx | `http://192.168.51.25:8202` | token konta `bramka` (tylko `view_*`) |
 | Proxmox VE Lenovo (API) | `http://192.168.51.25:8203` | token `bramka@pve!podglad`, rola `PVEAuditor` |
-| Home Assistant (API) | `http://192.168.51.25:8204` | token użytkownika `bramka` (bez administratora) — **wstrzymane** do [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247), do tego czasu `503` |
+| Home Assistant (API) | `http://192.168.51.25:8204` | token użytkownika `bramka` (bez administratora), od 05.12.2026 ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)); zapis → `403` |
 | Zmiany w Home Assistant (tylko CT 103) | `http://192.168.51.25:8206/ha` (`POST`, polecenie WebSocket HA jako JSON; narzędzie `scripts/agent/ha-admin`) | token administratora HA — tylko operacje z listy, patrz [niżej](#zmiany-w-home-assistant) ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354)); bez tokenu `503` |
 | Przeglądarka dla agentów (MCP) | `http://192.168.51.25:8205/mcp` | — (przeglądarka otwiera tylko porty 8200–8204 i 8207–8218, patrz [niżej](#przeglądarka-dla-agentów)) |
 | Panel Homepage (CT 109, [HOM-554](https://linear.app/pawel-linkshell-homelab/issue/HOM-554)) | `http://192.168.51.25:8207` | żadne: panel w LAN nie ma logowania; tylko `GET`/`HEAD`, bramka usuwa `Authorization` i ciasteczka |
@@ -54,7 +54,7 @@ Właściciel (na `pve`): `pct exec 108 -- grep -c '"status":403' /var/log/bramka
 
 Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracji ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354)). To jedyny port bramki, który zapisuje.
 
-- **Kto**: tylko sesje Claude'a w CT 103 (`192.168.51.15`), z tokenem agenta. CT 104 (Cezar) i przeglądarka agentów dostają odmowę (przeglądarka sięga tylko portów `8200`–`8204`).
+- **Kto**: tylko sesje Claude'a w CT 103 (`192.168.51.15`), z tokenem agenta. CT 104 (Cezar) i przeglądarka agentów dostają odmowę (przeglądarka sięga tylko portów `8200`–`8204` i `8207`–`8218`).
 - **Jak**: `POST http://192.168.51.25:8206/ha` z jednym poleceniem [WebSocket HA](https://developers.home-assistant.io/docs/api/websocket) w JSON, np. `{"type": "config/area_registry/update", "area_id": "living_room", "aliases": ["salon"]}`. Kontener `ha-admin` w CT 108 sprawdza polecenie i wysyła je do HA z tokenem administratora `HA_ADMIN_TOKEN`, którego agent nigdy nie widzi.
 - **Dozwolone** (wszystko inne, także dodatkowe pola, → `403` „Bramka podglądu: …”):
 
@@ -139,8 +139,9 @@ Od [HOM-561](https://linear.app/pawel-linkshell-homelab/issue/HOM-561) strona pr
 
 ## Ograniczenia
 
-- **Dane logowania bramki są poza agentem** ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309), wariant A): bramka działa w osobnym CT 108 bez konta agenta i bez `ssh`, a plik `/etc/bramka/bramka.env` (root, `0600`) czyta tylko root. Do 15.11.2026 bramka stała w CT 101, gdzie agent z `ssh docker` mógł odczytać jej `.env`; klucze z tamtego okresu (Immich `*.read`, Paperless `view_*`, PVE `PVEAuditor`) i tak nie pozwalały na zapis, a ich wymiana jest opcjonalna. Token HA nadal czeka na [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247) (punkt 4).
-- **Agent może jeszcze ominąć bramkę**, bo porty usług w LAN są otwarte. Narzędzia agentów już korzystają z bramki (testy smoke, `paragony.py`, `pve-diag` Cezara; [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)). Reguły zapory PVE dla CT 103 i CT 104 są gotowe w [`deploy/zapora-agentow`](https://github.com/pawellinkshell/homelab/blob/main/deploy/zapora-agentow/README.md) (z planem testów) i czekają na włączenie przez właściciela. Wyjątki poza bramką: DNS, Paperless MCP `:8130`, `ssh docker` i Firefly `:8100` z CT 103, `ssh pve-op`, ssh do CT 109 (`ssh krytyczne` z CT 103, `sejf-tunel` z CT 104). Do włączenia zapory chronią przede wszystkim konta tylko do odczytu.
+- **Dane logowania bramki są poza agentem** ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309), wariant A): bramka działa w osobnym CT 108 bez konta agenta i bez `ssh`, a plik `/etc/bramka/bramka.env` (root, `0600`) czyta tylko root. Do 15.11.2026 bramka stała w CT 101, gdzie agent z `ssh docker` mógł odczytać jej `.env`; klucze z tamtego okresu (Immich `*.read`, Paperless `view_*`, PVE `PVEAuditor`) i tak nie pozwalały na zapis, a ich wymiana jest opcjonalna. Token HA (użytkownik `bramka` bez administratora) bramka dostała 05.12.2026, gdy zapora agentów już działała ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)).
+- **Zapora agentów działa od 05.12.2026** ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)): CT 103 i CT 104 sięgają w LAN tylko bramki i wyjątków z [`deploy/zapora-agentow`](https://github.com/pawellinkshell/homelab/blob/main/deploy/zapora-agentow/README.md), a porty usług wprost (np. Immich `:2283`) dostają odmowę. Narzędzia agentów czytają przez bramkę (testy smoke, `paragony.py`, `pve-diag` Cezara). Wyjątki poza bramką: DNS, Paperless MCP `:8130`, `ssh docker` i Firefly `:8100` z CT 103, `ssh pve-op`, ssh do CT 109 (`ssh krytyczne` z CT 103, `sejf-tunel` z CT 104).
+- **`ssh docker` z CT 103 zostaje** (decyzja właściciela 05.12.2026): daje pełny dostęp do CT 101, czyli do danych aplikacji, ale nie do danych logowania bramki (CT 108). Odcięcie dopiero po przeniesieniu skryptów na `docker-op`.
 - **Tailscale w CT 104**: Cezar jest w tailnecie, a tam aplikacje mają własne węzły. Zapora PVE tego nie widzi; zamykają to reguły dostępu (ACL) w panelu Tailscale.
 - **Strony WWW** (nie API): Paperless, PVE i Home Assistant logują przeglądarkę własnym formularzem i ciasteczkiem sesji, a bramka ciasteczek nie przepuszcza. Przeglądarka agentów pokaże więc ich stronę logowania, a dane czyta się przez API. Tak samo Immich: aplikacja WWW sama sprawdza swoje ciasteczko logowania i bez niego przechodzi na `/auth/login`; klucza API bramki (`x-api-key`) nie używa. Test `immich strona` sprawdza więc stronę logowania Immicha („Login - Immich”), a zdjęcia i albumy agent czyta przez API (`/api/...`). Przepuszczanie ciasteczek sesji nie wchodzi w grę: sesja pozwala na zapis ([HOM-310](https://linear.app/pawel-linkshell-homelab/issue/HOM-310)).
 - **PBS na ASUSie** nie jest w bramce: ASUS działa tylko ok. 01:55–04:47. Dopiszemy go, gdy agent będzie potrzebował podglądu kopii (token z rolą `Audit`).
@@ -177,7 +178,12 @@ Kroki właściciela (klucze, których agent nie może utworzyć):
     pct exec 108 -- systemctl restart bramka.service
     ```
 
-3. **Home Assistant** — wstrzymane do [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247) (patrz [Ograniczenia](#ograniczenia)); kroki dopiszemy tam.
+3. **Home Assistant** — w HA użytkownik `bramka` bez administratora, z „Tylko dostęp lokalny”. Zaloguj się jako `bramka`, w Profil → Bezpieczeństwo utwórz token długoterminowy. Na `pve` jako root, jedną linią (token wklejasz po `Token HA:`):
+
+    ```bash
+    read -rs -p "Token HA: " t && echo && printf 'HA_TOKEN=%s\n' "$t" | pct exec 108 -- sh -c "sed -i '/^HA_TOKEN=/d' /etc/bramka/bramka.env && cat >> /etc/bramka/bramka.env"; unset t
+    pct exec 108 -- systemctl restart bramka.service
+    ```
 
 Sprawdzenie: `python3 scripts/smoke/smoke.py bramka` — odczyt każdej usługi ✅, trzy próby zapisu na usługę ✅ (`403` od bramki).
 
