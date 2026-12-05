@@ -107,13 +107,10 @@ class TsAuthKey(unittest.TestCase):
 
     def test_chown_and_compose_need_a_successful_write(self):
         # HOM-1052 B3: no chown or compose after a failed cd, empty key or failed write.
-        chown = "chown claude:claude .env
-"
-        for (line, stdin), done in zip(writers()[1::2], (chown + "docker compose up -d
-", chown)):
-            empty = "
-" * stdin.count("
-")
+        chown = "chown claude:claude .env\n"
+        for (line, stdin), done in zip(writers()[1::2], (chown + "compose", chown)):
+            done = done.replace("compose", "docker compose up -d\n")
+            empty = "\n" * stdin.count("\n")
             for name, prefix, keys, calls in (("cd", "cd() { return 1; }; ", stdin, ""),
                                               ("write", "cd() { :; }; grep() { return 2; }; ", stdin, ""),
                                               ("empty key", "cd() { :; }; ", empty, ""),
@@ -121,11 +118,11 @@ class TsAuthKey(unittest.TestCase):
                 with self.subTest(case=name, line=done):
                     d = tempfile.mkdtemp()
                     with open(os.path.join(d, ".env"), "w") as f:
-                        f.write("X=1
-")
-                    # the stubbed cd stands in for "cd /opt/navidrome", which skill_line strips
-                    subprocess.run(["bash", "-c", prefix + "cd /opt/navidrome && " + line], cwd=d,
-                                   input=keys, text=True, capture_output=True, timeout=10)
+                        f.write("X=1\n")
+                    # the stubbed cd stands in for "cd /opt/navidrome", which skill_line strips;
+                    # the stubs come first so a failed cd cannot leave the real chown in place
+                    cmd = prefix + STUBS + "cd /opt/navidrome && " + line[len(STUBS):]
+                    subprocess.run(["bash", "-c", cmd], cwd=d, input=keys, text=True, capture_output=True, timeout=10)
                     log = os.path.join(d, "calls.log")
                     self.assertEqual(open(log).read() if os.path.exists(log) else "", calls)
 
