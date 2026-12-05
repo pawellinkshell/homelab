@@ -135,6 +135,20 @@ class Pass(unittest.TestCase):
         # HOM-625: a host component may be manual too (ct101-op: CT 101 changes only at night)
         self.assertLessEqual((set(r.RECZNE) - r.KOMPONENTY) | r.AUTO, stacks)
 
+    def test_skip_reason_does_not_deny_build_for_stacks_with_build(self):
+        """HOM-1074 A1: app-deploy builds the stacks whose manifest has `build`."""
+        deploy = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "deploy")
+        built = set()
+        for stack in r.AUTO:
+            with open(os.path.join(deploy, stack, "manifest.json"), encoding="utf-8") as f:
+                if any(x.get("build") for x in json.load(f)["files"]):
+                    built.add(stack)
+        self.assertIn("ezviz-proxy", built)
+        for stack in sorted(built):
+            why = r.skip_reason(stack, {"files": [f"deploy/{stack}/Dockerfile"]})
+            self.assertIsNotNone(why, stack)
+            self.assertNotIn("nie zbuduje", why, stack)
+
     # --- HOM-582: every merge, not only Renovate's ------------------------------------------
     def labels(self, fake):
         return [(m, p.split("/issues/")[1], f) for m, p, f in fake.posts if "/labels" in p]
