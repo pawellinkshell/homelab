@@ -91,8 +91,12 @@ def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards, wdrozenie="", 
     out = ["Closes %s" % issue, "", "## Zmiany", zmiany.strip(), "", "## Weryfikacja"]
     out += ["- %s: %s" % (k, v) for k, v in dowody]
     rows, used = [], set()
-    for c in cards:
-        key = c if c in delty else cf.dowody().card_id(c)
+    ids = [cf.dowody().card_id(c) for c in cards]
+    for c, cid in zip(cards, ids):
+        key = c if c in delty else cid
+        if key != c and key in delty and ids.count(cid) > 1:
+            raise Usage("--delta %s names %d changed cards; use the full path of each: %s"
+                        % (key, ids.count(cid), ", ".join(x for x, i in zip(cards, ids) if i == cid)))
         used.add(key)
         rows.append("- `%s`: %s" % (c, delty.get(key, "")))
     unused = sorted(set(delty) - used)
