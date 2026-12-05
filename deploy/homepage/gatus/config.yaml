@@ -238,7 +238,7 @@ endpoints:
         failure-threshold: 2
         success-threshold: 2
         send-on-resolved: true
-        description: "Dysk CT 110 (Langfuse) zajęty ≥ 70 %: usuń stare ślady (deploy/langfuse/README.md „Miejsce na dysku”) albo powiększ dysk"
+        description: "Dysk CT 110 (Langfuse) zajęty ≥ 70 %: ślady rosną bez retencji, usuń stare albo powiększ dysk (HOM-1006)"
 
   - name: Lenovo PVE
     group: "Lenovo · host pve"
