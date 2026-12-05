@@ -1,0 +1,8 @@
+smoke:
+  checks:
+    - {name: kontenery, kind: containers}
+  e2e:
+    none: 'pętla importu muzyki, bez WWW'
+deploy:
+  mode: manual
+  why: 'oba obrazy są budowane lokalnie (Dockerfile, requirements), a stos nie ma testu smoke; po aktualizacji trzeba obejrzeć pętlę importu'

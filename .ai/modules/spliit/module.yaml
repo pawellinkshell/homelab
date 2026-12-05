@@ -1,0 +1,10 @@
+smoke:
+  checks:
+    - {name: health, kind: gate, path: spliit}
+  e2e:
+    port: 8214
+    expect: 'Spliit'
+deploy: {mode: auto}
+backup:
+  dump: {kind: postgres, db: spliit, order: 20}
+hoststats: {name: Spliit, dump_name: Spliit}

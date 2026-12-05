@@ -1,0 +1,7 @@
+smoke:
+  checks:
+    - {name: kontenery, kind: containers}
+  e2e:
+    none: 'proxy kamery bez własnej strony'
+deploy: {mode: auto}
+hoststats: {name: Wizjer EZVIZ}

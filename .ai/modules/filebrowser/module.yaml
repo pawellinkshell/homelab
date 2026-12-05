@@ -1,0 +1,8 @@
+smoke:
+  checks:
+    - {name: strona, kind: gate, path: filebrowser}
+  e2e:
+    port: 8216
+    expect: 'FileBrowser'
+deploy: {mode: auto}
+hoststats: {name: FileBrowser}

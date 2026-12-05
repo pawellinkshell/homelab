@@ -1,0 +1,8 @@
+smoke:
+  checks:
+    - {name: ping, kind: gate, path: navidrome}
+  e2e:
+    port: 8208
+    expect: 'Navidrome'
+deploy: {mode: auto}
+hoststats: {name: Navidrome}

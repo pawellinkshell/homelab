@@ -1,0 +1,8 @@
+smoke:
+  checks:
+    - {name: budowa, kind: gate, path: wiedza, body: 'ok '}
+    - {name: strona, kind: gate, path: wiedza-strona, body: Wiedza}
+  e2e:
+    port: 8212
+    expect: 'Wiedza'
+deploy: {mode: auto}
