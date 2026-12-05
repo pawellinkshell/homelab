@@ -4,7 +4,7 @@ description: Module paperless - document archive (Paperless-ngx with OCR, import
 parent: papers-and-money
 code_refs: [deploy/paperless/**]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T18:50:55Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T18:50:36Z}
 stale_after: "2027-03-04"
 ---
 # Module: paperless

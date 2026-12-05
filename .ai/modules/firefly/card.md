@@ -4,7 +4,7 @@ description: Module firefly - household ledger (Firefly III, Data Importer, bank
 parent: papers-and-money
 code_refs: [deploy/firefly/**, scripts/finanse/**]
 docs: [deploy/firefly/README.md, docs/finanse.md, docs/finanse-dokumenty.md, docs/finanse-zobowiazania.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T18:53:30Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T18:50:36Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly

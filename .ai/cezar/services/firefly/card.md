@@ -5,7 +5,7 @@ service: firefly
 domain: papers-and-money
 code_refs: [.ai/cezar/services/firefly/events.yaml, .ai/cezar/services/firefly/invariants.yaml, .ai/cezar/services/firefly/agent.yaml]
 docs: [docs/finanse.md, deploy/firefly/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T18:51:40Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T18:50:36Z}
 stale_after: "2027-02-18"
 ---
 # Firefly III (service card)

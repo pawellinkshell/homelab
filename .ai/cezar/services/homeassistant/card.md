@@ -5,7 +5,7 @@ service: homeassistant
 domain: home
 code_refs: [.ai/cezar/services/homeassistant/events.yaml, .ai/cezar/services/homeassistant/invariants.yaml, .ai/cezar/services/homeassistant/agent.yaml]
 docs: [docs/smart-home-plan.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T18:49:45Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T18:50:36Z}
 stale_after: "2027-02-22"
 ---
 # VM 100 `homeassistant` (Home Assistant OS) (host agent card)

@@ -5,7 +5,7 @@ service: paperless
 domain: documents
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T18:50:40Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T18:50:36Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:

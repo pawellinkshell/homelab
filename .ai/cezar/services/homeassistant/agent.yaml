@@ -18,7 +18,7 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - bramka  # 192.168.51.25: :8204 HA read (non-admin, writes 403); ha-admin :8206 fixed write list, CT 103 only
+    - bramka  # 192.168.51.25, HA read only
   host:
     - ssh pve-op snapshot 100 <name>
 write_paths: [docs/smart-home-plan.md, docs/asystent-glosowy.md, .ai/okf/smart-home.md, .ai/okf/smart-home-appliances.md, .ai/cezar/services/homeassistant/card.md, .ai/cezar/services/homeassistant/generated.md]
