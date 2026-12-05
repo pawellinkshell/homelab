@@ -33,6 +33,28 @@ Wystawione są tylko port `192.168.51.27:3000` (WWW i API) i `192.168.51.27:4587
 
 `langfuse-web` ma limit 1 GiB i stertę Node.js 768 MB (`NODE_OPTIONS`). Przy limicie 768 MB sterta kończyła się już przy starcie i kontener restartował się w pętli.
 
+## Dysk i logi ClickHouse
+
+Dysk CT 110 (32 GB) zapełniały logi samego ClickHouse, nie ślady ([HOM-1006](https://linear.app/pawel-linkshell-homelab/issue/HOM-1006), pomiar 2026-12-05: ok. 3,2 GB tabel `system.*_log` i 1,1 GB plików logu, a ślady to ok. 90 MB w ClickHouse i 233 MB w MinIO). `clickhouse/system-logs.xml`:
+
+- wyłącza `trace_log`, `metric_log`, `asynchronous_metric_log`, `opentelemetry_span_log` i `processors_profile_log` (Langfuse ich nie czyta);
+- trzyma 7 dni `query_log`, `part_log`, `error_log`, `text_log` (od poziomu `warning`), `query_views_log`, `query_metric_log` i `background_schedule_pool_log`; `query_log` nie krócej niż 5 dni, bo worker Langfuse czyta z niego 3 dni;
+- ogranicza pliki logu serwera do poziomu `warning` i rotacji 100 MB × 3.
+
+Po zmianie TTL ClickHouse nie czyści starej tabeli, tylko zmienia jej nazwę na `<tabela>_<n>` i zakłada nową. To samo może się stać po aktualizacji ClickHouse. Wyłączone tabele zostają na dysku. Miejsce zwalnia dopiero `DROP TABLE` (w powłoce pve, root; kasuje tylko logi ClickHouse):
+
+```bash
+pct exec 110 -- docker exec langfuse-clickhouse bash -c '
+set -e
+q() { clickhouse-client --user clickhouse --password "$CLICKHOUSE_PASSWORD" -q "$1"; }
+q "SYSTEM FLUSH LOGS"
+for t in $(q "SELECT name FROM system.tables WHERE database = '\''system'\'' AND (match(name, '\''_log_[0-9]+$'\'') OR name IN ('\''trace_log'\'', '\''metric_log'\'', '\''asynchronous_metric_log'\'', '\''opentelemetry_span_log'\'', '\''processors_profile_log'\''))"); do
+  echo "DROP system.$t"; q "DROP TABLE system.\`$t\` SYNC"
+done'
+```
+
+Śladów Langfuse (baza `default`) i plików w MinIO nic nie usuwa: retencja danych jest tylko w wersji Enterprise, a reguła wygasania prefiksu `events/` w MinIO nie jest ustawiona (233 MB). Alarm Gatus „CT 110 dysk” od 70 %.
+
 ## Kopia i odtworzenie
 
 Wszystko (wolumeny Dockera i `langfuse.env`) jest na dysku CT 110, więc obejmuje go nocny `vzdump` (`all=1`). Odtworzenie to przywrócenie CT 110 z PBS. Utrata danych oznacza tylko utratę historii śladów, bo transkrypcje źródłowe zostają w CT 103.

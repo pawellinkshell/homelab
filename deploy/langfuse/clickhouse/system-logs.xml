@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!-- HOM-1006: bounds ClickHouse's own logs (about 4 GB of the CT 110 disk against ~90 MB of traces).
+     Mounted as config.d/zz-system-logs.xml. Add a section only for a log that exists in the image's
+     config.xml: a new section switches that log on, and <ttl> next to <engine> stops the server.
+     Verified for 26.11; the sources are in the HOM-1006 PR. -->
+<clickhouse>
+    <!-- Server log files (volume clickhouse_logs); image default: trace, 1000M x 10. -->
+    <logger>
+        <level>warning</level>
+        <size>100M</size>
+        <count>3</count>
+    </logger>
+
+    <!-- Off: Langfuse reads none of these. -->
+    <trace_log remove="1"/>
+    <metric_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <processors_profile_log remove="1"/>
+
+    <!-- Kept for 7 days. The Langfuse worker reads query_log over 3 days: never go below 5. -->
+    <query_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </query_log>
+    <text_log>
+        <level>warning</level>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </text_log>
+    <part_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </part_log>
+    <error_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </error_log>
+    <query_views_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </query_views_log>
+    <query_metric_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </query_metric_log>
+    <background_schedule_pool_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </background_schedule_pool_log>
+</clickhouse>
