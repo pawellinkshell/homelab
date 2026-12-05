@@ -50,7 +50,6 @@
     ".claude/hooks/pr-watch.py": "lokalnie",
     ".claude/hooks/recenzja-przed-koncem.py": "lokalnie",
     "scripts/agent/automerge": "przez-ct103",
-    "scripts/agent/cezar_przebieg.py": "biblioteka",
     "scripts/agent/ha-admin": "tylko-ct103",
     "scripts/agent/handoff": "przez-ct103",
     "scripts/agent/handoff-par": "tylko-ct103",
