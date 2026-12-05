@@ -1,7 +1,9 @@
 """Tests of scripts/agent/langfuse-zrodla (HOM-520)."""
+import contextlib
 import datetime as dt
 import importlib.machinery
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -169,7 +171,7 @@ ORCA = {
          "outputs": {"exitCode": 0, "output": "HEAD is now at be63f7f"}},
         {"id": "scope", "name": "Docs-only PR?", "type": "check", "status": "failed",
          "startedAt": "2026-12-04T19:42:28Z", "finishedAt": "2026-12-04T19:42:28Z",
-         "outputs": {"exitCode": 1, "output": "no"}},
+         "outputs": {"exitCode": 1, "output": "6 changed file(s): a, b\ndocs-only: no (Opus)\n"}},
         {"id": "review-opus", "name": "PR review (Opus)", "type": "agent", "status": "done",
          "startedAt": "2026-12-04T19:42:28Z", "finishedAt": "2026-12-04T19:43:09Z",
          "outputs": {"summary": "VERDICT: pass", "costUsd": 0.185655, "runner": "claude", "model": "opus",
@@ -197,8 +199,7 @@ class Orca(unittest.TestCase):
                          {"input": 196353, "output": 2919, "cache_read": 178015, "cache_write": 18320})
         self.assertEqual(json.loads(gen[0]["langfuse.observation.cost_details"]), {"total": 0.185655})
         self.assertEqual(gen[0]["langfuse.observation.output"], "VERDICT: pass")
-        failed = [x for x in a if x.get("langfuse.observation.level") == "ERROR"]
-        self.assertEqual([x["langfuse.observation.metadata.step"] for x in failed], ["scope"])
+        self.assertEqual(levels(spans), [None] * 4)
 
     def test_repeated_step_gets_own_stable_span(self):
         """review B5: a loop runs the same node twice; each run is its own span, ids stable."""
@@ -249,6 +250,102 @@ class OrcaLookup(unittest.TestCase):
             sent = json.loads(st.read_text())["orca"]["sent"]
         # ORCA has HOM-928 in its title; no_pr needs no lookup; untagged waits
         self.assertEqual(sent, {ORCA["id"]: ORCA["finishedAt"], "bbbbbbbbbbbb": ORCA["finishedAt"]})
+
+
+def check_run(sid, output, **over):
+    """An Orca run that ended failed on one check step with this raw output."""
+    step = {"id": sid, "name": sid, "type": "check", "status": "failed",
+            "startedAt": "2026-12-04T19:43:09Z", "finishedAt": "2026-12-04T19:43:10Z",
+            "outputs": {"exitCode": 1, "output": output}}
+    return dict(ORCA, status="failed", end="failed", error=None, steps=[step], **over)
+
+
+def levels(spans):
+    return [attrs(sp).get("langfuse.observation.level") for sp in spans]
+
+
+class Poziomy(unittest.TestCase):
+    def test_review_verdict_becomes_trace_score(self):
+        # HOM-1005 A2: verdict and round go to Langfuse as a Score; a FAIL verdict is not an ERROR
+        fail = check_run("verdict", "| C1 | FAIL | x |\n\nVERDICT: fail\n")
+        self.assertEqual(levels(lz.orca_spans(fail)), [None, None])
+        (score,) = lz.orca_scores(fail)
+        self.assertEqual(
+            (score["traceId"], score["name"], score["value"], score["dataType"], score["comment"]),
+            (lz.li.trace_id(fail["id"]), "verdict", "FAIL", "CATEGORICAL", "runda 2"))   # title: "run 2"
+        self.assertEqual(score["timestamp"], "2026-12-04T19:43:10Z")
+        self.assertEqual(lz.orca_scores(fail), [score])                  # stable id: a resend overwrites
+        # a loop runs the verdict twice, no "run N" in the title: one score per execution
+        passed = dict(fail["steps"][0], status="done", outputs={"exitCode": 0, "output": "VERDICT: pass"})
+        loop = dict(fail, title="diagnoza", status="done", steps=[fail["steps"][0], passed])
+        got = lz.orca_scores(loop)
+        self.assertEqual([(s["value"], s["comment"]) for s in got], [("FAIL", "runda 1"), ("PASS", "runda 2")])
+        self.assertNotEqual(got[0]["id"], got[1]["id"])
+        broken = check_run("verdict", "No file\n")
+        self.assertEqual(lz.orca_scores(broken), [])
+        # Cezar: `error` only names the check that answered; its title has no round
+        cezar = dict(RUN, graphState={"outputs": {"verdict": {"exitCode": 1, "output": "x\nVERDICT: fail"}}})
+        self.assertEqual(levels(lz.run_spans(cezar)), [None, None, None])
+        (score,) = lz.cezar_scores(cezar)
+        self.assertEqual((score["value"], score.get("comment")), ("FAIL", None))
+
+    def test_scores_are_sent_and_a_failed_send_keeps_the_run(self):
+        # HOM-1005 A2: the Score reaches /api/public/ingestion; a server failure is retried next tick
+        run = check_run("verdict", "VERDICT: fail\n")
+        requests, errors = [], []
+
+        def opener(req, timeout):
+            requests.append(req)
+            body = json.dumps({"successes": [], "errors": errors}).encode()
+            return contextlib.closing(io.BytesIO(body))
+        keys = {"LANGFUSE_PUBLIC_KEY": "p", "LANGFUSE_SECRET_KEY": "s"}
+        self.assertEqual(lz.send_scores(lz.orca_scores(run), keys, opener=opener), 0)
+        self.assertTrue(requests[0].full_url.endswith("/api/public/ingestion"))
+        (event,) = json.loads(requests[0].data)["batch"]
+        self.assertEqual((event["type"], event["body"]["value"]), ("score-create", "FAIL"))
+        self.assertNotIn("timestamp", event["body"])
+        errors.append({"status": 400, "message": "Invalid request data"})
+        self.assertEqual(lz.send_scores(lz.orca_scores(run), keys, opener=opener), 1)
+        errors[0] = {"status": 500, "message": "down"}
+        with self.assertRaises(OSError):
+            lz.send_scores(lz.orca_scores(run), keys, opener=opener)
+        with tempfile.TemporaryDirectory() as d:
+            st, key = Path(d) / "st.json", Path(d) / "k"
+            key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"orca": key}), \
+                    unittest.mock.patch.object(lz, "orca_runs", return_value=[run]), \
+                    unittest.mock.patch.object(lz, "pr_issues", return_value={}), \
+                    unittest.mock.patch.object(lz.li, "send", return_value=0), \
+                    unittest.mock.patch.object(lz, "send_scores", side_effect=OSError("down")) as send:
+                self.assertEqual(lz.main(["orca", "--dni", "100000"]), 1)
+            self.assertEqual([s["value"] for s in send.call_args[0][0]], ["FAIL"])
+            self.assertFalse(st.exists())
+
+    def test_docs_only_no_answer_is_default_with_output(self):
+        # HOM-1005 A1: a check that answers "no" is level DEFAULT and keeps its output
+        scope = lz.orca_spans(ORCA)[2]
+        a = attrs(scope)
+        self.assertNotIn("langfuse.observation.level", a)
+        self.assertNotIn("status", scope)
+        self.assertIn("docs-only: no (Opus)", a["langfuse.observation.output"])
+        self.assertEqual(a["langfuse.observation.metadata.status"], "failed")
+
+    def test_technical_failure_stays_error(self):
+        # HOM-1005 A3: a run that broke keeps level ERROR on the step and on the run
+        missing = "No /home/dev/x/.git/worktrees/y/cezar-review.md: the review step did not record a verdict.\n"
+        self.assertEqual(levels(lz.orca_spans(check_run("verdict", missing))), ["ERROR", "ERROR"])
+        # real record: the review file had no trailing newline and was for another head
+        glued = "| C1 | PASS | x |\n\nVERDICT: failReview is not for HEAD b79b7b5\n"
+        self.assertEqual(levels(lz.orca_spans(check_run("verdict", glued))), ["ERROR", "ERROR"])
+        self.assertEqual(levels(lz.orca_spans(check_run("scope", "glowa-pr: cannot diff against origin/main\n"))),
+                         ["ERROR", "ERROR"])
+        self.assertEqual(levels(lz.run_spans(RUN)), ["ERROR", None, "ERROR"])
+        # an answered check before a broken agent step does not hide the failure
+        run = check_run("scope", "docs-only: no (Opus)\n")
+        run["steps"].append({"id": "review-opus", "type": "agent", "status": "failed",
+                             "startedAt": "2026-12-04T19:43:11Z", "outputs": {"exitCode": 1, "summary": "limit"}})
+        got = levels(lz.orca_spans(run))
+        self.assertEqual((got[0], got[2]), ("ERROR", "ERROR"))
 
 
 class OpMode(unittest.TestCase):
