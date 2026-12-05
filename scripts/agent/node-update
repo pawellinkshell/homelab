@@ -14,7 +14,7 @@ OKF_VERSION=v0.9.1
 OKF_URL="https://github.com/okf-memory/okf-agent-memory/releases/download"
 # gh: repo scripts call ~/.local/bin/gh; the distro package is too old (HOM-757).
 # renovate: datasource=github-releases depName=cli/cli
-GH_VERSION=v2.103.3
+GH_VERSION=v2.106.1
 GH_URL="https://github.com/cli/cli/releases/download"
 BASE="$HOME/.local/share"
 BIN="$HOME/.local/bin"
