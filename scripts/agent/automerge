@@ -426,13 +426,11 @@ def base_agents(pr):
 
 
 def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text):
-    """HOM-586: a class B PR also needs no finding of the deterministic checks K1–K3 of the second
-    review, run here again on the base rules (CODEOWNERS, check_secrets, agent write_paths).
-    HOM-866 (owner D2): the model verdict of the second review (`pr-review-b`) is advisory here;
-    merge-guard decides when its FAIL blocks (round 1 with a test or a repro). The run id of the
-    newest `pr-review-b` run of the head is still logged."""
-    out = []
-    run_id = review_reasons(runs, number, sha, text_of, workflow=SECOND_WORKFLOW)[1]
+    """HOM-586: a class B PR also needs the newest `pr-review-b` run of the head passed (owner
+    decision 2026-12-05, HOM-1083: replaces the advisory D2 of HOM-866) and no finding of the
+    deterministic checks K1–K3 of the second review, run here again on the base rules
+    (CODEOWNERS, check_secrets, agent write_paths)."""
+    out, run_id = review_reasons(runs, number, sha, text_of, workflow=SECOND_WORKFLOW)
     if agents is None:
         out.append("cannot list .ai/cezar/services at the base for the write_paths check")
         return out, run_id
@@ -443,6 +441,31 @@ def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text)
     out += ["second review check " + x for x in
             mod.findings(files, lambda path: fetch(path, "base"), agents)]
     return out, run_id
+
+
+REVIEW_CONTEXTS = ("Cezar review", "Cezar review B")  # commit statuses of both reviews
+
+
+def status_reasons(sha):
+    """HOM-1083 A2: right before a class B merge, the newest commit status of both reviews must
+    be `success`, so a FAIL published after the run check still stops the merge; unreadable
+    statuses refuse too."""
+    r = call([GH, "api", "repos/{owner}/{repo}/commits/%s/statuses?per_page=100" % sha])
+    try:
+        if r.returncode:
+            raise ValueError(r.stderr.strip()[:200])
+        sts = json.loads(r.stdout)
+        if not isinstance(sts, list):
+            raise ValueError("not a list")
+    except ValueError as e:
+        return ["cannot read the statuses %s of %s: %s" % (" and ".join(REVIEW_CONTEXTS), sha[:7], e)]
+    out = []
+    for ctx in REVIEW_CONTEXTS:
+        mine = [s for s in sts if isinstance(s, dict) and s.get("context") == ctx]
+        state = max(mine, key=lambda s: s.get("created_at") or "").get("state") if mine else "missing"
+        if state != "success":
+            out.append("status %s of %s is %s" % (ctx, sha[:7], state))
+    return out
 
 
 def eval_paths(matrix_text, files):
@@ -780,6 +803,14 @@ def main():
               "(HOM-824); it is ready, merge-guard merges it on its next tick"
               % (a.pr, sha[:7], cls))
         log({**entry, "result": "merge-guard"})
+        sys.exit(4)
+    late = status_reasons(sha) if cls == "B" else []  # HOM-1083: last read before the merge
+    if late:
+        print("automerge: refused PR #%d at %s; the reviews of the head are not both PASS:"
+              % (a.pr, sha[:7]))
+        for x in late:
+            print("  - " + x)
+        log({**entry, "result": "refused", "reasons": late})
         sys.exit(4)
     r = call([GH, "pr", "merge", str(a.pr), "--squash", "--match-head-commit", sha])
     if r.returncode:
