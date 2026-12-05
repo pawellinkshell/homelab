@@ -55,10 +55,10 @@ def backups(d):
 class TsAuthKey(unittest.TestCase):
     def run_line(self, env_text, key, line=None):
         d = tempfile.mkdtemp()
-        with open(os.path.join(d, ".env"), "w") as f:
+        with open(os.path.join(d, ".env"), "w", encoding="utf-8") as f:
             f.write(env_text)
         subprocess.run(["bash", "-c", line or readme_line()], cwd=d, input=key, text=True, capture_output=True, timeout=10)
-        with open(os.path.join(d, ".env")) as f:
+        with open(os.path.join(d, ".env"), encoding="utf-8") as f:
             return f.read(), os.stat(os.path.join(d, ".env")).st_mode & 0o777
 
     def test_last_line_without_newline_is_kept(self):
@@ -243,7 +243,8 @@ class TsAuthKey(unittest.TestCase):
                "ND_LASTFM_SECRET_FILE=x\nTS_AUTHKEY_X=y\nOLD_TS_AUTHKEY=z\nOLD_ND_LASTFM_APIKEY=w\n"
                "ND_A=pl # requires ND_LASTFM_APIKEY and ND_LASTFM_SECRET\nTS_B=1 # not TS_AUTHKEY\n"
                # HOM-1060 B5 (run 5ebe1b4e86cd): quotes count only where a value opens with one
-               "ND_LASTFM_LANGUAGE=pl # user's preference\nT=it's\nQ=\"it's\"\nR='say \"hi\"'\nU=x # \"odd\n")
+               "ND_LASTFM_LANGUAGE=pl # user's preference\nT=it's\nQ=\"it's\"\nR='say \"hi\"'\nU=x # \"odd\n"
+               "\u00a0# TS_AUTHKEY ND_LASTFM_APIKEY ND_LASTFM_SECRET\n\t\u2003# 'x\n")
         for path, marker, stdin in WRITERS:
             with self.subTest(path=os.path.basename(os.path.dirname(path)), marker=marker):
                 text, _ = self.run_line(env, stdin, runnable(path, marker))
@@ -253,7 +254,8 @@ class TsAuthKey(unittest.TestCase):
                              "OLD_TS_AUTHKEY=z", "OLD_ND_LASTFM_APIKEY=w",
                              "ND_A=pl # requires ND_LASTFM_APIKEY and ND_LASTFM_SECRET", "TS_B=1 # not TS_AUTHKEY",
                              "ND_LASTFM_LANGUAGE=pl # user's preference", "T=it's", "Q=\"it's\"",
-                             "R='say \"hi\"'", "U=x # \"odd"):
+                             "R='say \"hi\"'", "U=x # \"odd",
+                             "\u00a0# TS_AUTHKEY ND_LASTFM_APIKEY ND_LASTFM_SECRET", "\t\u2003# 'x"):
                     self.assertIn(kept + "\n", text)
 
     def test_writers_back_up_env_first(self):
