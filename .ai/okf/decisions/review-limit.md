@@ -5,13 +5,14 @@ description: pr-review runs at most 5 times per PR; after the fifth FAIL the own
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-04T01:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: HOM-186, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-186"}
   - {id: HOM-180, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-180"}
   - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pr-review.md"}
 ---
 # Decision: At most 5 review runs per PR
+Copy that applies (HOM-1025): [platform/decisions/review-limit](../../platform/decisions/review-limit.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-13 by the owner.
 

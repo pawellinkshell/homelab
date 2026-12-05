@@ -5,12 +5,13 @@ description: Use the cheapest model that keeps quality per task kind; Opus for c
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: HOM-95, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-95"}
   - {id: model-routing, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/model-routing.md"}
 ---
 # Decision: Cheaper models where quality holds
+Copy that applies (HOM-1025): [platform/decisions/model-routing](../../platform/decisions/model-routing.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-08 by the owner.
 

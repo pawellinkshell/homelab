@@ -5,7 +5,7 @@ description: Proposed - AAG token claims fail independent counts; no AAG rewrite
 domain: agent-factory
 status: draft
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: HOM-693, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-693"}
   - {id: HOM-692, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-692"}
@@ -28,7 +28,7 @@ okf-agent-memory (MIT, pinned audit at `74e5863`, tag v0.9.0, the version in CT 
 - Do not rewrite `CLAUDE.md`, OKF cards or prompts into AAG on upstream numbers.
 - HOM-695 decides with our tasks, real token usage (input, cache read/write, output, reasoning), concise English as a control and equal rule content per variant.
 - Security rules stay enforced by hooks and gates (HOM-698), never only by grammar text.
-- okf-agent-memory stays as used today ([knowledge-tools](../../okf/decisions/knowledge-tools.md)); MIT allows borrowing ideas and code with the license notice.
+- okf-agent-memory stays as used today ([knowledge-tools](knowledge-tools.md)); MIT allows borrowing ideas and code with the license notice.
 
 ## Consequences
 - Instruction size goes down first by plain shortening; AAG syntax needs its own HOM-695 win.

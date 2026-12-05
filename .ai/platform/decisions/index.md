@@ -2,7 +2,7 @@
 
 Owner decisions (`type: Decision`, HOM-452): context, decision, consequences; `sources` point to docs or the HOM issue. Class C: propose changes in a PR.
 
-These copies apply (HOM-1021, [okf-format](../../okf-format.md) „Agent memory”); until the readers are switched, the older cards in `.ai/okf/decisions/` mirror a decision change in the same PR. Decisions not copied yet: [older index](../../okf/decisions/index.md).
+These copies apply (HOM-1021, [okf-format](../../okf-format.md) „Agent memory”); until the readers are switched, the older cards in `.ai/okf/decisions/` mirror a decision change in the same PR.
 
 * [event-names](event-names.md) - New event types are named <context>.<noun>.<past verb> in English; old types get a mapping.
 * [core-domains](core-domains.md) - Agent factory and Papers-and-money are the core domains; they get invariants and events first.
@@ -14,3 +14,13 @@ These copies apply (HOM-1021, [okf-format](../../okf-format.md) „Agent memory�
 * [card-classes](card-classes.md) - Agents merge OKF cards and service card.md/generated.md themselves; decisions/ and policies/ stay with the owner.
 * [aag-okf-audit](aag-okf-audit.md) - Proposed: AAG token claims fail independent counts; no AAG rewrite until HOM-695; okf stays.
 * [clean-agent](clean-agent.md) - Agents are judged by outcome properties (mandate, resolvable effects, evidence bound to a version, honest status), not by architecture.
+* [task-state-source](task-state-source.md) - What the agent factory did lives in the event ledger; Linear is plan and conversation.
+* [no-github-pages](no-github-pages.md) - The MkDocs site is not published on GitHub Pages; doc links point to GitHub.
+* [merge-settings](merge-settings.md) - The repo squash-merges only and deletes head branches; branches start from fresh main; main is protected and requires the merge-guard status, admins included.
+* [lan-scope](lan-scope.md) - Devices on the LAN that are not part of the homelab are not asked about or documented.
+* [review-limit](review-limit.md) - pr-review runs at most 5 times per PR; after the fifth FAIL the owner decides.
+* [pr-pipeline-rework](pr-pipeline-rework.md) - Matrix replay advisory and nightly, Codex review advisory, 2 fix rounds then an owner ask, main-ro moved at once after a merge, docs-only PRs without a model review.
+* [language-split](language-split.md) - Owner-facing text is Polish; agent-facing text (prompts, cards, memory, commits) is English.
+* [model-routing](model-routing.md) - Use the cheapest model that keeps quality per task kind; Opus for code, host ops and class C reviews.
+* [knowledge-tools](knowledge-tools.md) - okf-agent-memory (pinned okf binary, MCP) is used; knowledge-compiler and openwiki are not deployed.
+* [ripgrep](ripgrep.md) - Agents and scripts search with ripgrep (rg) instead of grep; grep only where rg is not installed yet.
