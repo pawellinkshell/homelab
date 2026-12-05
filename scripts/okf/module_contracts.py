@@ -225,7 +225,11 @@ def load(root=ROOT):
     except (TypeError, KeyError, ValueError, SyntaxError) as e:
         return owners, [f"module.yaml: cannot read {POLICY} or {SMOKE_PY} ({type(e).__name__}: {e})"]
     for owner, text in found:
-        entry = _owner(errors, root, owner, text, policy, functions, seen)
+        try:
+            entry = _owner(errors, root, owner, text, policy, functions, seen)
+        except TypeError as e:  # a list or mapping where one word belongs
+            errors.append(f"{owner}/module.yaml: a value has the wrong shape ({e})")
+            continue
         if entry:
             owners[owner] = entry
     return owners, errors

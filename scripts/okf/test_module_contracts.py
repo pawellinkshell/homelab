@@ -103,6 +103,8 @@ class Validate(unittest.TestCase):
             "dump without dump_name": GOOD.replace("dump_name: App, ", ""),
             "pinned unknown service": GOOD.replace("pinned: {web", "pinned: {db"),
             "pinned without tile": GOOD.replace("update_tile: true, ", ""),
+            "list as kind": GOOD.replace("kind: http", "kind: [http]"),
+            "list as before": GOOD.replace("required: true", "before: [a]"),
             "not yaml": "smoke: [\n",
             "empty": "# nothing\n",
         }
