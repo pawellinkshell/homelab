@@ -1,0 +1,8 @@
+smoke:
+  checks:
+    - {name: Piper, kind: wyoming, port: 10200, want: pl_PL}
+    - {name: Speech-to-Phrase, kind: wyoming, port: 10300, want: '"pl'}
+  e2e:
+    none: 'usługi Wyoming (Piper, Speech-to-Phrase), bez WWW'
+deploy: {mode: auto}
+hoststats: {name: Asystent głosowy}

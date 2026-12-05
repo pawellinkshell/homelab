@@ -1,0 +1,6 @@
+smoke:
+  checks:
+    - {name: manifest, kind: gate, path: homeassistant, body: Home}
+  e2e:
+    port: 8204
+    expect: 'Home Assistant'

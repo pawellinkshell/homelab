@@ -1,0 +1,6 @@
+smoke:
+  checks:
+    - {name: 'pve glances-api@192.168.51.10.service', kind: units, unit: glances-api@192.168.51.10.service}
+  e2e:
+    none: 'agent metryk hosta, bez strony za bramką'
+deploy: {mode: auto}
