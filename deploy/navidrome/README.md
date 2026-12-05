@@ -13,7 +13,7 @@ Serwer muzyki z `/mnt/crucial/media/muzyka` ([HOM-98](https://linear.app/pawel-l
 
 Nowe pliki Navidrome wykrywa sam (obserwowanie folderu), a dodatkowo skanuje co godzinę (`ND_SCANSCHEDULE=1h`). Po każdym skanie usuwa z bazy wpisy plików, których już nie ma (`ND_SCANNER_PURGEMISSING=always`), bo beets przenosi pliki z inboxu do biblioteki. Przeniesiony plik Navidrome rozpoznaje w tym samym skanie i zachowuje jego statystyki. Album to identyfikator MusicBrainz albo wykonawca albumu + nazwa, bez daty wydania (`ND_PID_ALBUM`, [HOM-115](https://linear.app/pawel-linkshell-homelab/issue/HOM-115)): inaczej składanki beets z utworów z różnych lat rozpadały się na kilka albumów (pliki Ogg i FLAC zapisują rok jako datę wydania).
 
-Style Discogs z analizy dźwięku ([HOM-117](https://linear.app/pawel-linkshell-homelab/issue/HOM-117), beets + essentia) są w tagu `STYLE`. [`navidrome.toml`](navidrome.toml) (`ND_CONFIGFILE`) dokłada ten tag do gatunków, więc utwór ma np. gatunki „House” i „Electro House”. Nastrój (tag `MOOD`, np. „Impreza”, „Spokojne”) Navidrome czyta sam; korzystają z niego inteligentne playlisty „Nastrój: …”. Po zmianie `navidrome.toml`: `docker compose up -d` i pełny skan (`docker compose exec navidrome /app/navidrome scan --full`).
+Style Discogs z analizy dźwięku ([HOM-117](https://linear.app/pawel-linkshell-homelab/issue/HOM-117), beets + essentia) są w tagu `STYLE`. [`navidrome.toml`](navidrome.toml) (`ND_CONFIGFILE`) dokłada ten tag do gatunków, więc utwór ma np. gatunki „House” i „Electro House”. Nastrój (tag `MOOD`, np. „Impreza”, „Spokojne”) Navidrome czyta sam; korzystają z niego inteligentne playlisty „Nastrój: …”. Po zmianie `navidrome.toml` restart i pełny skan: `cd /opt/navidrome && docker compose up -d && docker compose exec navidrome /app/navidrome scan --full`.
 
 ## Pierwsze logowanie (Ty)
 
@@ -33,15 +33,12 @@ Sidecar Tailscale ma osobny kontener i sieć: `serve.json` kieruje `https://musi
 3. W CT 101 (`pct enter 101` na `pve`):
 
    ```bash
-   cd /opt/navidrome
-   read -rs -p "Klucz Tailscale: " k && echo && [ -n "$k" ] && touch .env && (umask 077; { grep -v '^TS_AUTHKEY=' .env; printf 'TS_AUTHKEY=%s\n' "$k"; } > .env.new) && mv .env.new .env; unset k
-   chown claude:claude .env
-   docker compose up -d
+   cd /opt/navidrome && read -rs -p "Klucz Tailscale: " k && echo && [ -n "$k" ] && { flock 9 && { [ ! -e .env ] || { awk '/^([ \t\v\f\r]|\302[\205\240]|\341\232\200|\342\200[\200-\212\250\251\257]|\342\201\237|\343\200\200)*#/{next} {n = $0; sub(/[=:].*/, "", n); bad = n ~ /(^|[^A-Za-z0-9_])TS_AUTHKEY([^A-Za-z0-9_]|$)/ && !/^TS_AUTHKEY=/; v = $0; sub(/^[^=:]*(=|:)([ \t\v\f\r]|\302[\205\240])*/, "", v); q = substr(v, 1, 1); s = substr(v, 2); if (q == "\"" || q == "\047") gsub(/\\./, "", s); else q = ""; if (bad || q != "" && !index(s, q)) {print ".env, wiersz " NR ": nie przepiszę go bezpiecznie, nic nie zmieniono (HOM-1060)" > "/dev/stderr"; exit 1}}' .env && b=$(mktemp .env.bak.XXXXXX) && chmod 600 "$b" && cp .env "$b"; }; } && t=$(mktemp .env.XXXXXX) && { chmod 600 "$t" && { [ ! -e .env ] || grep -v '^TS_AUTHKEY=' .env || [ $? -eq 1 ]; } > "$t" && printf 'TS_AUTHKEY=%s\n' "$k" >> "$t" && mv "$t" .env || { rm -f "$t"; false; }; } && chown claude:claude .env && docker compose up -d; } 9< .; unset k
    ```
 
 4. Po minucie węzeł `music` jest w **Machines**: ⋯ → **Disable key expiry**.
 
-Polecenie podmienia tylko wiersz `TS_AUTHKEY`, także gdy `.env` nie kończy się znakiem nowej linii; klucze Last.fm zostają, a pusty klucz nie zmienia pliku (HOM-1050, [HOM-1042](https://linear.app/pawel-linkshell-homelab/issue/HOM-1042)). `TS_AUTH_ONCE=true`: klucz działa tylko, gdy węzeł jest wylogowany; potem stan trzyma `ts-state`. Klucz jednorazowy po użyciu jest bezużyteczny, więc `.env` może zostać.
+Polecenie podmienia tylko wiersz `TS_AUTHKEY`, także gdy `.env` nie kończy się znakiem nowej linii; klucze Last.fm zostają, a pusty klucz nie zmienia pliku (HOM-1050, [HOM-1042](https://linear.app/pawel-linkshell-homelab/issue/HOM-1042)). Plik tymczasowy z `mktemp` dostaje `chmod 600`, więc `.env` ma prawa 0600 (także kopia i przy restrykcyjnym `umask`), nawet gdy leży stary `.env.new` (HOM-1052). Błąd odczytu lub zapisu nie podmienia `.env`, a po nieudanym `cd`, zapisie lub `chown` nic dalej się nie wykonuje (HOM-1060); tak samo w poleceniu Last.fm niżej, które podmienia tylko `ND_LASTFM_APIKEY` i `ND_LASTFM_SECRET`. Wszystkie polecenia zapisujące `.env` biorą wspólną blokadę na katalogu `/opt/navidrome` (`flock`), więc równoległy zapis czeka i nie gubi zmiany. Zanim cokolwiek zmieni, polecenie sprawdza `.env`: gdy któryś wiersz z jego kluczem nie ma dokładnie postaci `KLUCZ=…` (np. `KLUCZ = x`, `export KLUCZ=x`, wcięcie) albo wartość (po pominięciu tych białych znaków, które pomija docker compose: spacja, tab, `\v`, `\f`, `\r`, NEL i twarda spacja NBSP; inny znak, np. U+2003 albo `Ó` w `X=Ó'Brien`, zaczyna wartość bez cudzysłowu; reguły jak w [parserze compose](https://github.com/compose-spec/compose-go/blob/20aa12e89d69b699be14488eba53e2f192d0bfdd/dotenv/parser.go)) zaczyna się cudzysłowem lub apostrofem, który nie zamyka się w tym samym wierszu (`\` chroni następny znak, więc cudzysłów lub apostrof po `\` nie zamyka, a po `\\` już tak; wartość na wiele wierszy; cudzysłowy dalej w wartości lub w komentarzu nie przeszkadzają), wypisuje numer wiersza i niczego nie zmienia; popraw go ręcznie (wiersze komentarzy są pomijane: `#` na początku wiersza albo po dowolnych białych znakach Unicode, np. NBSP lub U+2003, ale nie po literze) (HOM-1060). Sprawdzenie tylko czyta `.env`, więc odrzucony plik zachowuje też daty zmian; brak `.env` nie jest błędem: plik powstaje dopiero przy udanej podmianie, bez kopii (HOM-1060). `TS_AUTH_ONCE=true`: klucz działa tylko, gdy węzeł jest wylogowany; potem stan trzyma `ts-state`. Klucz jednorazowy po użyciu jest bezużyteczny, więc `.env` może zostać.
 
 iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu LAN.
 
@@ -54,22 +51,19 @@ Navidrome bez klucza API Last.fm nie pozwala włączyć scrobblingu i nie pobier
 
    ```bash
    pct enter 101
-   read -rs K   # wklej API key, Enter
-   read -rs S   # wklej Shared secret, Enter
-   printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> /opt/navidrome/.env
-   unset K S; exit
+   cd /opt/navidrome && read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && [ -n "$K" ] && [ -n "$S" ] && { flock 9 && { [ ! -e .env ] || { awk '/^([ \t\v\f\r]|\302[\205\240]|\341\232\200|\342\200[\200-\212\250\251\257]|\342\201\237|\343\200\200)*#/{next} {n = $0; sub(/[=:].*/, "", n); bad = n ~ /(^|[^A-Za-z0-9_])ND_LASTFM_(APIKEY|SECRET)([^A-Za-z0-9_]|$)/ && !/^ND_LASTFM_(APIKEY|SECRET)=/; v = $0; sub(/^[^=:]*(=|:)([ \t\v\f\r]|\302[\205\240])*/, "", v); q = substr(v, 1, 1); s = substr(v, 2); if (q == "\"" || q == "\047") gsub(/\\./, "", s); else q = ""; if (bad || q != "" && !index(s, q)) {print ".env, wiersz " NR ": nie przepiszę go bezpiecznie, nic nie zmieniono (HOM-1060)" > "/dev/stderr"; exit 1}}' .env && b=$(mktemp .env.bak.XXXXXX) && chmod 600 "$b" && cp .env "$b"; }; } && t=$(mktemp .env.XXXXXX) && { chmod 600 "$t" && { [ ! -e .env ] || grep -v -e '^ND_LASTFM_APIKEY=' -e '^ND_LASTFM_SECRET=' .env || [ $? -eq 1 ]; } > "$t" && printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> "$t" && mv "$t" .env || { rm -f "$t"; false; }; } && chown claude:claude .env && docker compose up -d navidrome; } 9< .; unset K S; exit
    ```
 
-3. Agent: `cd /opt/navidrome && docker compose up -d navidrome`.
-4. Ty: w Navidrome ikona użytkownika → Personalizacja → włącz „Scrobbluj do Last.fm” → na stronie Last.fm „Yes, allow access”.
+   Przed podmianą kluczy (tak samo przy kluczu Tailscale wyżej) poprzedni `.env` trafia do nowej kopii `.env.bak.XXXXXX` z prawami 0600; wcześniejsze kopie zostają (niepotrzebne usuń ręcznie), a bez udanej kopii `.env` się nie zmienia, a `docker compose` rusza dopiero po udanej podmianie i `chown` (HOM-1060). Tak jak przy kluczu Tailscale, `.env` z wierszem, którego nie da się bezpiecznie przepisać, zostaje bez zmian.
+
+3. Ty: w Navidrome ikona użytkownika → Personalizacja → włącz „Scrobbluj do Last.fm” → na stronie Last.fm „Yes, allow access”.
 
 ## Wdrożenie (CT 101, `ssh docker`)
 
 ```bash
-cd /opt/navidrome                       # katalog założony przez właściciela, własność claude
+# /opt/navidrome: katalog założony przez właściciela, własność claude
 # docker-compose.yml, navidrome.toml i ts-config/serve.json z repo
-mkdir -p data ts-state
-docker compose up -d
+cd /opt/navidrome && mkdir -p data ts-state && docker compose up -d
 ```
 
 ## Test (2026-11-08)

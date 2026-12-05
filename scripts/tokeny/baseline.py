@@ -195,7 +195,15 @@ def session_class(text):
     return "owner"
 
 
+def requests_of(model, u):
+    """As task-cost requests_of (HOM-1081): one (model, usage) per billed request."""
+    its = u.get("iterations") or []
+    main = [(model, i) for i in its if i.get("type") == "message"] or [(model, u)]
+    return main + [(i.get("model") or "?", i) for i in its if i.get("type") == "advisor_message"]
+
+
 def usd(model, u):
+    """USD of one request; split a transcript record with requests_of first."""
     p = PRICES.get(model)
     if p is None:
         return 0.0
@@ -238,12 +246,13 @@ def transcript_rows(root):
             seen.add(key)
             row["started"] = row["started"] or d.get("timestamp") or ""
             row["requests"] += 1
-            row["input"] += int(u.get("input_tokens") or 0)
-            row["cache_read"] += int(u.get("cache_read_input_tokens") or 0)
-            row["cache_write"] += int(u.get("cache_creation_input_tokens") or 0)
-            row["output"] += int(u.get("output_tokens") or 0)
+            for name, r in requests_of(model, u):
+                row["input"] += int(r.get("input_tokens") or 0)
+                row["cache_read"] += int(r.get("cache_read_input_tokens") or 0)
+                row["cache_write"] += int(r.get("cache_creation_input_tokens") or 0)
+                row["output"] += int(r.get("output_tokens") or 0)
+                costs[name] += usd(name, r)
             row["thinking"] += int((u.get("output_tokens_details") or {}).get("thinking_tokens") or 0)
-            costs[model] += usd(model, u)
         if not row["requests"]:
             continue
         row.update(workflow=cls or "other", status="unknown", success="",

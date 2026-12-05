@@ -93,7 +93,7 @@ Bez etykiety i bez linii `Obszar:` ([HOM-513](https://linear.app/pawel-linkshell
 
 Agent czyta ten blok zamiast indeksu OKF. Blok ma do 45 tys. znaków (blok modułu Paperless to ok. 37 tys.); pliki ponad limit są tylko wymienione. Serwery MCP spoza listy `mcp:` w `agent.yaml` (poza `okf` i Linearem) dostają `--disallowedTools mcp__<nazwa>`, np. sesja Paperless nie widzi przeglądarki. Polecenia powłoki (`ssh pve`, `ssh asus`) nie są zawężane: reguły prefiksów Claude Code nie odróżniają pewnie `ssh pve` od `ssh pve-op`, a ścieżki hosta i tak pilnuje claude-gate. Konektory claude.ai poza Linearem (np. Gmail) nie są widoczne w lokalnej konfiguracji, więc też nie są blokowane. To zapisane luki. Zadanie bez etykiety z mapowania działa jak dotąd.
 
-Pomiar: `scripts/agent/handoff-cost --since <dzień> --sessions --issues HOM-a,HOM-b` pokazuje dla każdej sesji tokeny do pierwszej zmiany (Edit/Write) i kolumnę `bounded`. Punkt odniesienia bez kontekstu (sesje `impl` zadań Paperless): HOM-361 0,84 mln, HOM-358 7,85 mln, HOM-108 1,16 mln tokenów.
+Pomiar: `scripts/agent/handoff-cost --since <dzień> --sessions --issues HOM-a,HOM-b` pokazuje dla każdej sesji tokeny do pierwszej zmiany (Edit/Write) i kolumnę `bounded`. Punkt odniesienia bez kontekstu (sesje `impl` zadań Paperless): HOM-361 0,84 mln, HOM-358 7,85 mln, HOM-108 1,16 mln tokenów. Gdy jakiś model (także doradcy) nie ma ceny, `handoff-cost` liczy pozostałe żądania i dopisuje `INCOMPLETE: …` (w JSON `unpriced_requests`): kwota jest wtedy dolną granicą (HOM-1081).
 
 **2. Treść od sesji przekazującej.** Agent pisze ją po angielsku i trzyma się zasad:
 

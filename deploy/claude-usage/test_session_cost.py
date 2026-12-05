@@ -53,6 +53,32 @@ class SessionCost(unittest.TestCase):
         out = self.run_script({"a": [user(ts, "hej"), call("m1", 100_001)]}, "2026-11-17T00:00")
         self.assertIn("cost=$25 ", out)
 
+    def test_advisor_turn_prices_every_iteration(self):
+        # HOM-1081 A2: two "message" requests (1 h write, then 5 min write) and an advisor; the
+        # top level sums the first two, its cache split covers the first, the advisor is not in it.
+        def it(kind, out, cr, w1h=0, w5m=0, **kw):
+            return dict(type=kind, output_tokens=out, cache_read_input_tokens=cr,
+                        cache_creation_input_tokens=w1h + w5m,
+                        cache_creation={"ephemeral_1h_input_tokens": w1h, "ephemeral_5m_input_tokens": w5m}, **kw)
+        def turn(model, first, second, *rest):
+            top = it("message", first["output_tokens"] + second["output_tokens"],
+                     first["cache_read_input_tokens"] + second["cache_read_input_tokens"])
+            top["cache_creation_input_tokens"] = (first["cache_creation_input_tokens"]
+                                                  + second["cache_creation_input_tokens"])
+            top["cache_creation"] = first["cache_creation"]
+            top["iterations"] = [first, *rest, second]
+            e = asst("2026-11-17T16:00:00Z", "m1", model)
+            e["message"]["usage"] = top
+            return self.run_script({"a": [user("2026-11-17T16:00:00Z", "hej"), e]}, "2026-11-17T00:00")
+        out = turn("claude-opus-5-5", it("message", 500_000, 60_000, w1h=1_000_000),
+                   it("message", 500_000, 60_000, w5m=1_000_000),
+                   it("advisor_message", 1_000_000, 0, model="claude-opus-5-5"))
+        self.assertIn("cost=$53 ", out)
+        self.assertIn("ctx_med=1060k", out)
+        # haiku: each request is under the long-prompt threshold, their sum is over it
+        out = turn("claude-haiku-5-5", it("message", 10_000_000, 60_000), it("message", 10_000_000, 60_000))
+        self.assertIn("cost=$10 ", out)
+
     def test_older_haiku_keeps_its_price(self):
         ts = "2026-11-17T16:00:00Z"
         out = self.run_script({"a": [user(ts, "hej"), asst(ts, "m1", "claude-haiku-4-5", 10_000_000)]},

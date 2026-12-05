@@ -48,6 +48,29 @@ class Baseline(unittest.TestCase):
         u["input_tokens"] = 2
         self.assertAlmostEqual(b.usd("claude-haiku-5-5", u), (1 + 99_999 * 0.05 + 2500) / 1e6, places=9)
 
+    def test_advisor_turn_prices_every_iteration(self):
+        # HOM-1081 A2: per request price and 5 min / 1 h split; advisor tokens and cost counted
+        # under the advisor model.
+        def it(kind, inp, out, cr, w1h, w5m, **kw):
+            return dict(type=kind, input_tokens=inp, output_tokens=out, cache_read_input_tokens=cr,
+                        cache_creation_input_tokens=w1h + w5m,
+                        cache_creation={"ephemeral_1h_input_tokens": w1h, "ephemeral_5m_input_tokens": w5m}, **kw)
+        u = it("message", 2000, 2000, 120_000, 1000, 1000)
+        u["cache_creation"] = {"ephemeral_1h_input_tokens": 1000, "ephemeral_5m_input_tokens": 0}
+        u["iterations"] = [it("message", 1000, 1000, 60_000, 1000, 0),
+                           it("advisor_message", 70_000, 3000, 0, 0, 0, model="claude-opus-5-5"),
+                           it("message", 1000, 1000, 60_000, 0, 1000)]
+        main = (2000 * 0.1 + 2000 * 0.5 + 120_000 * 0.01 + 1000 * 0.2 + 1000 * 0.125) / 1e6
+        line = {"type": "assistant", "requestId": "r1", "timestamp": "2026-11-26T10:00:00Z",
+                "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": u}}
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "p", "s.jsonl"), (json.dumps(line) + chr(10)) * 2)
+            row, = b.transcript_rows(d)
+        self.assertEqual((row["requests"], row["input"], row["output"], row["cache_read"], row["cache_write"]),
+                         (1, 72_000, 5000, 120_000, 2000))
+        self.assertAlmostEqual(row["cost_usd"], main + 0.34, places=6)
+        self.assertEqual(row["models"], "claude-haiku-5-5:%.4f;claude-opus-5-5:0.3400" % main)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.d = self.tmp.name

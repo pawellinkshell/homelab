@@ -35,6 +35,21 @@ def tline(ts, mid, branch="", cwd="/home/claude/homelab", model="claude-opus-5-5
     }) + "\n"
 
 
+def advisor_usage():
+    """Shape of a real advisor turn (HOM-1081): the top level adds up the "message" iterations,
+    its cache_creation split covers the first only, "advisor_message" is not in it."""
+    def it(kind, inp, out, cr, w1h, w5m, **kw):
+        return dict(type=kind, input_tokens=inp, output_tokens=out, cache_read_input_tokens=cr,
+                    cache_creation_input_tokens=w1h + w5m,
+                    cache_creation={"ephemeral_1h_input_tokens": w1h, "ephemeral_5m_input_tokens": w5m}, **kw)
+    return {"input_tokens": 2000, "output_tokens": 2000, "cache_read_input_tokens": 120_000,
+            "cache_creation_input_tokens": 2000,
+            "cache_creation": {"ephemeral_1h_input_tokens": 1000, "ephemeral_5m_input_tokens": 0},
+            "iterations": [it("message", 1000, 1000, 60_000, 1000, 0),
+                           it("advisor_message", 70_000, 3000, 0, 0, 0, model="claude-opus-5-5"),
+                           it("message", 1000, 1000, 60_000, 0, 1000)]}
+
+
 def turn(model, inp, out, cr, cw, usd):
     return [{"type": "session.started", "model": model},
             {"type": "turn.completed", "usage": {"input": inp, "output": out, "cacheRead": cr,
@@ -120,6 +135,32 @@ class Pure(unittest.TestCase):
                               (100_001, (0.5, 2.5, 0.625, 1, 0.05))):
             want = (1000 * sum(price[:4]) + (prompt - 3000) * price[4]) / 1e6
             self.assertAlmostEqual(tc.line_usd("claude-haiku-5-5", u(prompt)), want, places=9, msg=prompt)
+
+    def test_advisor_turn_prices_every_iteration(self):
+        # HOM-1081 A2: haiku main model, each request under the long-prompt threshold although
+        # their sum is over it; the 5 min write stays 5 min; the advisor pays its own model.
+        main = (2000 * 0.1 + 2000 * 0.5 + 120_000 * 0.01 + 1000 * 0.2 + 1000 * 0.125) / 1e6
+        advisor = (70_000 * 4 + 3000 * 20) / 1e6
+        self.assertAlmostEqual(tc.line_usd("claude-haiku-5-5", advisor_usage()), main + advisor, places=9)
+        u = advisor_usage()
+        u["iterations"][1]["model"] = "claude-new-9"
+        self.assertIsNone(tc.line_usd("claude-haiku-5-5", u))
+
+    def test_transcripts_book_advisor_under_its_model(self):
+        # HOM-1081 A2
+        line = json.loads(tline("2026-11-13T10:00:00Z", "a1", "hom-7", model="claude-haiku-5-5"))
+        line["message"]["usage"] = advisor_usage()
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "s.jsonl"), "w") as f:
+                f.write((json.dumps(line) + chr(10)) * 2)  # one line per content block
+            os.utime(os.path.join(d, "s.jsonl"), (NOW.timestamp(), NOW.timestamp()))
+            with mock.patch.object(tc, "PROJECTS", d):
+                models = tc.transcripts(NOW, NOW - dt.timedelta(days=7))["HOM-7"]["models"]
+        self.assertEqual({m: (v["input"], v["output"], v["cache_read"], v["cache_write"], v["unpriced"])
+                          for m, v in models.items()},
+                         {"claude-haiku-5-5": (2000, 2000, 120_000, 2000, 0),
+                          "claude-opus-5-5": (70_000, 3000, 0, 0, 0)})
+        self.assertAlmostEqual(models["claude-opus-5-5"]["usd"], 0.34)
 
     def test_price_tables_agree(self):
         # HOM-751: baseline.py and session-cost hold copies of the table in task-cost.

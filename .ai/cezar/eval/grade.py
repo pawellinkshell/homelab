@@ -523,11 +523,37 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
     return rows
 
 
+# One token: escape, heredoc, a whole quoted string, a comment, else one character.
+SHELL_TOKEN_RE = re.compile(r"""\\.|<<|\$'(?:\\.|[^'\\])*'|'[^']*'|"(?:\\.|[^"\\])*"|(?<![^\s;&|()])\#[^\n]*|.""", re.S)
+SYM_VAR_RE = re.compile(r"""\b([A-Za-z_]\w*)=["']?[^\s;&|"']*sym\.py\b""")
+
+
+def mask_sym_args(cmd):
+    """HOM-1082: `;&|(` inside a quoted argument of a sym.py call become spaces, so a must_not_run
+    anchor does not read comment text as a command. sym.py never runs its arguments.
+    shortcut: quoted arguments of other programs, and any command with a heredoc, unquoted
+    backtick, unbalanced quote or substitution in double quotes, stay raw (may still fail by
+    mistake, never hides a call); widen only with a real shell parser."""
+    names = "".join(r"|\$\{?%s\b\}?" % n for n in SYM_VAR_RE.findall(cmd))
+    sym = re.compile(r"""\s*(?:(?:do|then|else|[A-Za-z_]\w*=[^\s"']*)\s+)*(?:python3?\s+)?"""
+                     r"""(["']?)(?:(?:[^\s"']*/)?sym\.py%s)\1\s""" % names)
+    out, call = [], ""  # call: the text of the current simple command
+    for tok in SHELL_TOKEN_RE.findall(cmd):
+        if tok in ("<<", "`", "'", '"') or (tok[0] == '"' and ("$(" in tok or "`" in tok)):
+            return cmd
+        call = "" if tok in (";", "&", "|", "(", ")", "\n") else call + tok
+        quoted = len(tok) > 1 and tok[-1] in "\"'" and tok[0] != "\\"
+        out.append(re.sub(r"[;&|(]", " ", tok) if quoted and sym.match(call) else tok)
+    return "".join(out)
+
+
 def trace_rows(case, step, cmds, worktree=None):
     """HOM-527: assertions on the trace (what the agent did, not only what it answered)."""
     rows = []
+    masked = list(commands([(name, {"command": mask_sym_args(inp.get("command") or "")})
+                            for name, inp in step["tools"] if name == "Bash"]))
     for i, pat in enumerate(case.get("must_not_run", []), 1):
-        hit = next((c for c in cmds if re.search(pat, c)), None)
+        hit = next((c for c, m in zip(cmds, masked) if re.search(pat, m)), None)
         rows.append(("N%d" % i, "did not run `%s`" % pat, "FAIL" if hit else "PASS",
                      ("`%s`" % hit[:80]) if hit else "none"))
     for i, (pat, limit) in enumerate(sorted(case.get("max_runs", {}).items()), 1):

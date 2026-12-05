@@ -63,6 +63,7 @@ Na wyjściu: tabela podsumowania (Markdown) na stdout, wiersze w CSV, wiersze i 
 - **Powtórzony krok nadpisuje swój plik `.result`.** Szczegół tokenów (cache, myślenie, narzędzia) jest więc tylko z ostatniego wykonania kroku, a `cost_usd` z rejestru obejmuje wszystkie. Pole `steps_with_usage` mówi, ile kroków ma szczegół.
 - **Pliki kroków bez wpisu w rejestrze** (przebiegi testowe w klonach `orca-dev*`) dają wiersz `orca-file`; przepływ z nazwy worktree, sukces = żaden krok nie zwrócił błędu.
 - **Transkrypcje:** wywołanie API liczone raz po parze (`message.id`, `requestId`), bez linii subagentów (`isSidechain`); klasa sesji z pierwszego promptu (jak w `deploy/claude-usage/session-cost`), dodatkowo `orca-worker`.
+- **Tury z doradcą (HOM-1081):** `task-cost`, `session-cost` i `baseline.py` liczą każdą pozycję `usage.iterations` jako osobne żądanie (`message` po cenie modelu głównego, `advisor_message` po cenie swojego modelu), z własnym podziałem zapisu cache 5 min / 1 h i własnym progiem długiego promptu.
 
 ## Czego nie widać (luki)
 
