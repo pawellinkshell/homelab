@@ -1,0 +1,7 @@
+smoke:
+  checks:
+    - {name: kontenery, kind: containers}
+  e2e:
+    none: 'zbieracz metryk bez strony'
+deploy: {mode: auto}
+hoststats: {name: Metryki stosów}

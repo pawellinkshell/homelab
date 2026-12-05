@@ -1,0 +1,8 @@
+smoke:
+  checks:
+    - {name: model claude, kind: gate, path: pytania, body: '"claude:latest"'}
+    - {name: Whisper, kind: wyoming, port: 10301, want: '"pl'}
+  e2e:
+    none: 'API dla asystenta głosowego, bez strony'
+deploy: {mode: auto}
+hoststats: {name: "Pytania do Claude'a"}
