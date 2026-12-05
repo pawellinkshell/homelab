@@ -267,7 +267,7 @@ class TestSelection(unittest.TestCase):
         types = matrix.types_for(M, ["docs/a.md", "README.md"])
         rows = matrix.review_rows(types)
         self.assertEqual(len(rows), len({r for _, r in rows}))
-        self.assertEqual(rows[0][0], "any")
+        self.assertEqual(rows[0][0], "docs")  # `any` has no row: S2 runs the checks (HOM-743)
 
 
 class TestSyntax(unittest.TestCase):
