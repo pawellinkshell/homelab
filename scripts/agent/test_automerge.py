@@ -51,6 +51,13 @@ elif a[0] == "api" and "/contents/" in a[-1]:
                           for n in sorted(os.listdir(f))]))
     else: sys.stdout.write(open(f).read())
 elif a[0] == "api" and "/compare/" in a[1]: print(open(d + "/behind").read())
+elif a[0] == "api" and "/statuses" in a[-1]:  # HOM-1083: both reviews success unless a fixture
+    f = d + "/statuses.json"
+    if not os.path.exists(f):
+        import json
+        print(json.dumps([{"context": c, "state": "success", "created_at": "2026-11-08T10:00:00Z"}
+                          for c in ("Cezar review", "Cezar review B")]))
+    else: print(open(f).read())
 elif a[0] == "api" and "/comments" in a[-1]:
     f = d + "/comments.json"
     print(open(f).read() if os.path.exists(f) else "[]")
@@ -717,19 +724,39 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(self.log()[-1]["result"], "merged")
         self.assertEqual(self.log()[-1]["class"], "B")
 
-    def test_class_b_second_review_is_advisory(self):
-        """HOM-866 A3 (owner D2): no pr-review-b run, or a failed one, does not refuse; merge-guard
-        decides when a second-review FAIL blocks. The first review still must pass."""
+    def test_hom1083_a1_class_b_needs_the_second_review_passed(self):
+        """HOM-1083 A1 (owner decision 2026-12-05, replaces D2 of HOM-866): a class B head with
+        no pr-review-b run, a running one or a failed one is refused; the first review too."""
         for cezar in ([review_run()],
+                      [review_run(), review_run(workflow="pr-review-b", rid="r2",
+                                                status="running", verdict="pending")],
                       [review_run(), review_run(workflow="pr-review-b", rid="r2",
                                                 status="failed", verdict="failed")]):
             self.class_b("title: Homelab\n")
             self.fixture(cezar=cezar)
-            r = self.run_am("--check")
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertNotIn("pr-review-b", r.stdout)
+            r = self.run_am()
+            self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+            self.assertIn("pr-review-b", r.stdout)
+            self.assertFalse((self.tmp / "merged").exists())
         self.fixture(cezar=[review_run(workflow="pr-review-b", rid="r2")])
         self.assertEqual(self.run_am("--check").returncode, 4)
+
+    def test_hom1083_a2_class_b_rechecks_the_review_statuses_before_the_merge(self):
+        """HOM-1083 A2: both runs passed, but a FAIL of the second review was published as the
+        commit status after that; automerge reads the statuses right before the merge."""
+        at = "2026-11-08T1%d:00:00Z"
+        for b in ([dict(state="success", created_at=at % 0), dict(state="failure", created_at=at % 1)],
+                  [dict(state="pending", created_at=at % 1)], [], None):
+            self.class_b("title: Homelab\n")
+            sts = [{"context": "Cezar review", "state": "success", "created_at": at % 0}]
+            sts += [dict(x, context="Cezar review B") for x in b or ()]
+            self.fixture(statuses=sts if b is not None else "not a list")
+            r = self.run_am()
+            self.assertEqual(r.returncode, 4, (b, r.stdout + r.stderr))
+            self.assertIn("Cezar review B", r.stdout + r.stderr)
+            self.assertFalse((self.tmp / "merged").exists(), b)
+        (self.tmp / "statuses.json").unlink()
+        self.assertEqual(self.run_am().returncode, 0)
 
     def test_class_b_secret_in_added_line(self):
         self.class_b("title: Homelab\n", patch="@@ -0,0 +1 @@\n+token: ghp_" + "A1b2" * 10 + "\n")
