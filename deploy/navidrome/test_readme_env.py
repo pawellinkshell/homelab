@@ -61,6 +61,47 @@ class TsAuthKey(unittest.TestCase):
                 text, _ = self.run_line("X=1\n", stdin, "grep() { return 2; }; " + line)
                 self.assertEqual(text, "X=1\n")
 
+    def test_lastfm_lines_keep_other_lastfm_keys(self):
+        # HOM-1052 B2: only ND_LASTFM_APIKEY and ND_LASTFM_SECRET are replaced.
+        for line, stdin in writers()[1:]:
+            with self.subTest(line=line[:40]):
+                text, _ = self.run_line("ND_LASTFM_APIKEY=a
+ND_LASTFM_LANGUAGE=pl
+ND_LASTFM_SECRET=b
+", stdin, line)
+                self.assertEqual(text, "ND_LASTFM_LANGUAGE=pl
+ND_LASTFM_APIKEY=k
+ND_LASTFM_SECRET=s
+")
+
+    def test_writers_wait_for_the_shared_lock(self):
+        # HOM-1052 B2: no writer reads .env while another holds the lock on its directory.
+        import fcntl  # Linux only, like the commands under test
+        for line, stdin in writers():
+            with self.subTest(line=line[:40]):
+                d = tempfile.mkdtemp()
+                env = os.path.join(d, ".env")
+                with open(env, "w") as f:
+                    f.write("X=1
+")
+                fd = os.open(d, os.O_RDONLY)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX)
+                    p = subprocess.Popen(["bash", "-c", line], cwd=d, stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        p.communicate(stdin, timeout=1)
+                    with open(env, "a") as f:
+                        f.write("Y=2
+")
+                finally:
+                    os.close(fd)
+                p.communicate(timeout=10)
+                with open(env) as f:
+                    self.assertTrue(f.read().startswith("X=1
+Y=2
+"))
+
     def test_lastfm_line_keeps_ts_key_without_newline(self):
         text, mode = self.run_line("ND_LASTFM_APIKEY=a\nTS_AUTHKEY=t", "newkey\nnewsecret\n", readme_line('read -rs -p "API key'))
         self.assertEqual(text, "TS_AUTHKEY=t\nND_LASTFM_APIKEY=newkey\nND_LASTFM_SECRET=newsecret\n")
