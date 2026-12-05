@@ -10,6 +10,23 @@ P_LONG = {'haiku-5-5': (.5, 2.5, .625, 1, .05)}
 cut = time.time() - 7 * 86400
 since = sys.argv[1] if len(sys.argv) > 1 else time.strftime('%Y-%m-%dT%H:%M', time.gmtime(cut))
 res = collections.defaultdict(list)
+
+
+def family(model):
+    return next((x for x in P if x in model), None)
+
+
+def prompt(u):
+    return u.get('input_tokens', 0) + u.get('cache_read_input_tokens', 0) + u.get('cache_creation_input_tokens', 0)
+
+
+def request_usd(fam, u):
+    p = P_LONG.get(fam, P[fam]) if prompt(u) > LONG_PROMPT else P[fam]
+    cc = u.get('cache_creation') or {}
+    w1 = cc.get('ephemeral_1h_input_tokens', 0); w5 = cc.get('ephemeral_5m_input_tokens', u.get('cache_creation_input_tokens', 0) - w1)
+    return (u.get('input_tokens', 0) * p[0] + u.get('output_tokens', 0) * p[1] + w5 * p[2] + w1 * p[3] + u.get('cache_read_input_tokens', 0) * p[4]) / 1e6
+
+
 for f in glob.glob(os.path.expanduser('~/.claude/projects/*/*.jsonl')):
     if os.path.getmtime(f) < cut:
         continue
@@ -48,15 +65,18 @@ for f in glob.glob(os.path.expanduser('~/.claude/projects/*/*.jsonl')):
                 continue
             seen.add(k)
             mod = m.get('model', '')
-            fam = next((x for x in P if x in mod), None)
+            fam = family(mod)
             if not fam:
                 continue
-            ctx = u.get('input_tokens', 0) + u.get('cache_read_input_tokens', 0) + u.get('cache_creation_input_tokens', 0)
-            p = P_LONG.get(fam, P[fam]) if ctx > LONG_PROMPT else P[fam]
-            cc = u.get('cache_creation') or {}
-            w1 = cc.get('ephemeral_1h_input_tokens', 0); w5 = cc.get('ephemeral_5m_input_tokens', u.get('cache_creation_input_tokens', 0) - w1)
-            cost = (u.get('input_tokens', 0) * p[0] + u.get('output_tokens', 0) * p[1] + w5 * p[2] + w1 * p[3] + u.get('cache_read_input_tokens', 0) * p[4]) / 1e6
-            calls.append((cost, u.get('output_tokens', 0), ctx))
+            # One request per "iterations" item, as task-cost requests_of (HOM-1081): the top level
+            # of an advisor turn adds up the "message" ones and leaves the advisor out.
+            its = u.get('iterations') or []
+            main = [i for i in its if i.get('type') == 'message'] or [u]
+            cost = sum(request_usd(fam, i) for i in main)
+            for i in its:
+                if i.get('type') == 'advisor_message' and family(i.get('model', '')):
+                    cost += request_usd(family(i['model']), i)
+            calls.append((cost, u.get('output_tokens', 0), prompt(main[-1])))
     if calls and cls:
         res[cls].append((len(calls), sum(c[0] for c in calls), sum(c[1] for c in calls), [c[2] for c in calls], user_prompts))
 for cls, rows in res.items():

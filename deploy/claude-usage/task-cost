@@ -125,8 +125,22 @@ def prompt_tokens(u):
                                             "cache_creation_input_tokens"))
 
 
+def requests_of(model, u):
+    """(model, usage) of each billed request in one transcript usage record (HOM-1081). With
+    several "iterations" (advisor turns) the top level only adds up the "message" ones, its
+    cache_creation split covers the first, and the "advisor_message" ones are not in it."""
+    its = u.get("iterations") or []
+    main = [(model, i) for i in its if i.get("type") == "message"] or [(model, u)]
+    return main + [(i.get("model") or "?", i) for i in its if i.get("type") == "advisor_message"]
+
+
 def line_usd(model, u):
-    """Estimated USD of one transcript usage record, None for a model without a price."""
+    """Estimated USD of one transcript usage record, None if any of its models has no price."""
+    usd = [request_usd(m, r) for m, r in requests_of(model, u)]
+    return None if None in usd else sum(usd)
+
+
+def request_usd(model, u):
     p = PRICES.get(model)
     if p is None:
         return None
@@ -170,16 +184,17 @@ def transcripts(now, since):
                 model = msg.get("model") or "?"
                 if model == "<synthetic>":
                     continue
-                m = per[issue]["models"][model]
-                m["input"] += int(u.get("input_tokens") or 0)
-                m["output"] += int(u.get("output_tokens") or 0)
-                m["cache_read"] += int(u.get("cache_read_input_tokens") or 0)
-                m["cache_write"] += int(u.get("cache_creation_input_tokens") or 0)
-                usd = line_usd(model, u)
-                if usd is None:
-                    m["unpriced"] += 1
-                else:
-                    m["usd"] += usd
+                for name, r in requests_of(model, u):
+                    m = per[issue]["models"][name]
+                    m["input"] += int(r.get("input_tokens") or 0)
+                    m["output"] += int(r.get("output_tokens") or 0)
+                    m["cache_read"] += int(r.get("cache_read_input_tokens") or 0)
+                    m["cache_write"] += int(r.get("cache_creation_input_tokens") or 0)
+                    usd = request_usd(name, r)
+                    if usd is None:
+                        m["unpriced"] += 1
+                    else:
+                        m["usd"] += usd
                 if e.get("sessionId"):
                     per[issue]["sessions"].add(e["sessionId"])
     return per
