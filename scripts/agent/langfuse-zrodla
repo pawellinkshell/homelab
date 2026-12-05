@@ -68,6 +68,15 @@ def _importer():
 
 li = _importer()
 attr, short = li.attr, li.short
+ALIASES = li._task_cost().ORCA_MODELS
+
+
+def model_id(name):
+    """HOM-1007: one name per model in every source: `anthropic/` off, alias -> full id."""
+    if not name:
+        return None
+    name = str(name).removeprefix("anthropic/")
+    return ALIASES.get(name, name)
 
 
 def issue_in(*texts):
@@ -105,7 +114,8 @@ def obs_attrs(o):
 
 def trace_attrs(t):
     a = [attr("langfuse.session.id", t["session"]), attr("langfuse.trace.name", t["name"]),
-         attr("langfuse.trace.tags", sorted(x for x in t["tags"] if x))]
+         attr("langfuse.trace.tags", sorted(x for x in t["tags"] if x)),
+         attr("langfuse.user.id", t["source"]), attr("langfuse.environment", t["source"])]
     for k, v in sorted((t.get("metadata") or {}).items()):
         if v not in (None, ""):
             a.append(attr(f"langfuse.trace.metadata.{k}", v))
@@ -241,7 +251,7 @@ def run_spans(run, pr_issue=None):
     named = re.fullmatch(r'check "([\w-]+)" failed', str(run.get("error") or ""))
     level = run_level(run.get("status"), list(failed.values()),
                       run.get("error") and not (named and failed.get(named[1])))
-    t = {"session": f"cezar:pr-{pr}" if pr else f"cezar:{rid}",
+    t = {"source": "cezar", "session": f"cezar:pr-{pr}" if pr else f"cezar:{rid}",
          "name": short(f"{wf} · {run.get('title') or rid[:8]}", 120),
          "tags": {issue, wf, "cezar", "ct104"},
          "metadata": {"run": rid, "status": run.get("status"), "model": run.get("model"),
@@ -266,7 +276,7 @@ def run_spans(run, pr_issue=None):
                           "iterations": s.get("iterations"), "tokensUsed": s.get("tokensUsed")}}
         if s.get("kind") == "agent":
             o["type"] = "generation"
-            o["model"] = run.get("model") or s.get("modelIdentity")
+            o["model"] = model_id(run.get("model") or s.get("modelIdentity"))
             o["usage"] = {k: int(s.get(f) or 0) for k, f in (("input", "inputTokens"), ("output", "outputTokens"))
                           if s.get(f) is not None}
             if isinstance(s.get("costUsd"), (int, float)):
@@ -355,7 +365,7 @@ def orca_spans(run, pr_issue=None):
     answers = [answer(s.get("type"), s.get("outputs")) for s in run.get("steps") or []
                if isinstance(s, dict) and s.get("startedAt") and s.get("status") == "failed"]
     level = run_level(run.get("status"), answers, run.get("error"))
-    t = {"session": f"orca:pr-{pr}" if pr else f"orca:{rid}",
+    t = {"source": "orca", "session": f"orca:pr-{pr}" if pr else f"orca:{rid}",
          "name": short(f"{wf} · {title}", 120),
          "tags": {issue, wf, "orca", "ct104"},
          "metadata": {"run": rid, "status": run.get("status"), "end": run.get("end"), "pr": pr,
@@ -383,13 +393,18 @@ def orca_spans(run, pr_issue=None):
                           "exitCode": out.get("exitCode"), "runner": out.get("runner")}}
         if s.get("type") == "agent":
             o["type"] = "generation"
-            o["model"] = out.get("model")
+            o["model"] = model_id(out.get("model"))
             tok = out.get("tokens") if isinstance(out.get("tokens"), dict) else {}
             o["usage"] = {name: int(tok[k]) for k, name in TOKEN_KEYS if isinstance(tok.get(k), (int, float))}
             try:
                 o["cost"] = {"total": round(float(out["costUsd"]), 6)}
             except (KeyError, TypeError, ValueError):
                 pass
+            # HOM-1007: Codex CLI records no tokens or cost; silnik.py's zeros mean unknown, not free
+            if out.get("runner") == "codex" and not (o.get("cost") or {}).get("total"):
+                o.pop("cost", None)
+                o.pop("usage")
+                o["metadata"]["koszt"] = "nieznany"
         if s.get("status") == "failed" and not answer(s.get("type"), out):
             o["level"] = "ERROR"
             o["status"] = short(s.get("error") or out.get("output"), 500)
@@ -441,9 +456,9 @@ def call_spans(path, line):
         return None
     oid = hashlib.sha256(f"{path}\n{line}".encode()).hexdigest()
     day = t0.astimezone().date().isoformat()
-    t = {"session": f"ct101:{svc}:{day}", "name": svc, "tags": {svc, "ct101", "claude-p"},
+    t = {"source": "ct101", "session": f"ct101:{svc}:{day}", "name": svc, "tags": {svc, "ct101", "claude-p"},
          "metadata": {"plik": path}}
-    o = {"type": "generation", "name": "wywołanie claude -p", "model": e.get("model") or None,
+    o = {"type": "generation", "name": "wywołanie claude -p", "model": model_id(e.get("model")),
          "usage": {"total": tokens}, "cost": {"total": round(cost, 6)},
          "metadata": {"tresc": "brak: dziennik kosztów nie zapisuje promptu ani odpowiedzi"}}
     ts = t0.isoformat()

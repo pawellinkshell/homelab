@@ -186,6 +186,17 @@ class TestPrzejecia(unittest.TestCase):
         self.assertIn("Closes HOM-999", t)
         self.assertIn("ha-zdania/", t)
 
+    def test_commit_message_waives_every_owning_card(self):
+        # HOM-1042 A4: the weekly commit changes dictionary files only; check_okf drift must accept it.
+        sys.path.insert(0, os.path.join(przejecia.REPO, "scripts", "checks"))
+        import check_okf
+        pliki = ["deploy/glos/slownik/pl.yaml", "deploy/glos/zdania/pl/homelab.yaml",
+                 "deploy/glos/ha-zdania/pl/homelab.yaml"]
+        msg = przejecia.wiadomosc_commitu("HOM-999", self.dop, "2026-W48", pliki)
+        waived = {x.strip() for m in check_okf.WAIVER.findall(msg) for x in m.split(",") if x.strip()}
+        errors, _ = check_okf.drift(pliki, check_okf.load_cards(przejecia.REPO), waived, przejecia.REPO)
+        self.assertEqual(errors, [])
+
 
 class OpMode(unittest.TestCase):
     """HOM-625: PRZEJECIA_SSH_HOST=docker-op reads the log with `czytaj <path>`; empty = ''."""

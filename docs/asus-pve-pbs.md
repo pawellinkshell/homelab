@@ -51,9 +51,6 @@ WoL został przetestowany i uruchomił laptop także przy zamkniętej klapie. AS
 
 ### Listwa i gniazdko Aqara (HOM-602)
 
-!!! warning "Stan 27.11: ASUS nie wstaje"
-    Od nocy 24/25.11 (pierwsza po przełączeniu na listwę) ASUS nie odpowiada po wybudzeniu: sprawdzone noce 25, 26 i 27.11 oraz dwie próby przyciskiem **Włącz** 25.11 ([HOM-496](https://linear.app/pawel-linkshell-homelab/issue/HOM-496/nocna-kopia-2026-11-23-niezmiennik-zlamany)). Przyczyna nie jest potwierdzona. Dopóki WoL nie działa, **nie wdrażaj `nightly-backup`**: wdrożenie włącza [wyłączanie listwy z HOM-20](#wyłączanie-listwy-po-wyłączeniu-asus-a-hom-20), więc przycisk **Wyłącz** odcinałby prąd. Co sprawdzić: [Gdy ASUS nie wstaje](#asus-nie-wstaje).
-
 Od 24.11.2026 zasilacz ASUS-a i dysk WD12 są na listwie przeciwprzepięciowej Brennenstuhl, a listwa jest wpięta w gniazdko Aqara Power Plug H2 **„ASUS Backup Power Plug RGB”** (przedpokój, encja `switch.aqara_power_plug_h2_eu_2`). Wyłączone gniazdko = brak prądu dla ASUS-a i WD12, więc WoL nic nie da.
 
 Dlatego każde wybudzenie (nocne 01:55 i przycisk **Włącz**) idzie w tej kolejności:
@@ -112,8 +109,8 @@ Automatykę wyłączającą zapisuje ta sama operacja bramki `bramka/listwa_asus
 
 Kiedy działa:
 
-- **Przycisk Wyłącz** na Homepage: od wdrożenia (stan 27.11: jeszcze niewdrożone, patrz ostrzeżenie wyżej). Tym przyciskiem właściciel robi jednorazowy test: ASUS wyłączony → listwa wyłączona → **Włącz** → PBS odpowiada. Sprawdza on, czy WoL działa po odcięciu prądu (wcześniej sprawdzono tylko WoL z prądem czuwania).
-- **Noc**: dopiero po udanym teście. Przełącznik `LISTWA_WYLACZ_PO_NOCY` w `pbs-poweroff` zmienia się z `0` na `1` osobnym PR. Gdyby WoL po odcięciu prądu nie działał, zostaje `0` i noc działa jak dotąd.
+- **Przycisk Wyłącz** na Homepage: od wdrożenia 30.11. Test tym przyciskiem 30.11 (listwa bez prądu ok. 1 min, potem **Włącz**) się udał: PBS odpowiadał po ok. 1 min.
+- **Noc**: od 05.12 (`LISTWA_WYLACZ_PO_NOCY=1` w `pbs-poweroff`, decyzja właściciela bez wielogodzinnego testu odcięcia prądu). Gdyby ASUS po nocy bez prądu nie wstał, wycofanie: przełącznik na `0` i `ssh pve-op deploy nightly-backup` albo `ssh pve-op deploy-rollback nightly-backup`.
 
 Ślad w dzienniku: `ssh pve-op logs pve listwa-asus-wylacz.service` (oraz `asus-zasilanie.service` dla przycisków; obie usługi są na liście odczytu pve-op od HOM-20).
 

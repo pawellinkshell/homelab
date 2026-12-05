@@ -9,8 +9,8 @@
 set -eu
 
 # HOM-20: after the power-off, switch the ASUS power strip off (listwa-asus-wylacz.service
-# waits for silence + 2 min and for 05:00). 0 until the owner's AC-cut WoL test passed.
-LISTWA_WYLACZ_PO_NOCY=0
+# waits for silence + 2 min and for 05:00). On by owner decision 2026-12-05; 0 = rollback.
+LISTWA_WYLACZ_PO_NOCY=1
 
 echo "Wynik backupu Immicha: ${SERVICE_RESULT:-?} (${EXIT_CODE:-?} ${EXIT_STATUS:-?})."
 echo "Czekam na koniec zadań vzdump Lenovo przed wyłączeniem ASUS-a."

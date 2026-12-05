@@ -60,7 +60,7 @@ class Cezar(unittest.TestCase):
         self.assertEqual(r["langfuse.observation.type"], "generation")
         self.assertEqual(json.loads(r["langfuse.observation.usage_details"]), {"input": 14, "output": 5831})
         self.assertEqual(json.loads(r["langfuse.observation.cost_details"]), {"total": 0.526922})
-        self.assertEqual(r["langfuse.observation.model.name"], "opus")
+        self.assertEqual(r["langfuse.observation.model.name"], "claude-opus-5-5")
         self.assertEqual(r["langfuse.observation.output"], "VERDICT: pass")
         self.assertNotIn("langfuse.trace.input", r)
         v = attrs(verdict)
@@ -194,7 +194,7 @@ class Orca(unittest.TestCase):
         self.assertEqual(root["langfuse.trace.name"], "pr-review · PR #901 review (HOM-928) be63f7f run 2")
         gen = [x for x in a if x["langfuse.observation.type"] == "generation"]
         self.assertEqual(len(gen), 1)
-        self.assertEqual(gen[0]["langfuse.observation.model.name"], "opus")
+        self.assertEqual(gen[0]["langfuse.observation.model.name"], "claude-opus-5-5")
         self.assertEqual(json.loads(gen[0]["langfuse.observation.usage_details"]),
                          {"input": 196353, "output": 2919, "cache_read": 178015, "cache_write": 18320})
         self.assertEqual(json.loads(gen[0]["langfuse.observation.cost_details"]), {"total": 0.185655})
@@ -346,6 +346,43 @@ class Poziomy(unittest.TestCase):
                              "startedAt": "2026-12-04T19:43:11Z", "outputs": {"exitCode": 1, "summary": "limit"}})
         got = levels(lz.orca_spans(run))
         self.assertEqual((got[0], got[2]), ("ERROR", "ERROR"))
+
+
+def agent_run(**outputs):
+    """An Orca run with one agent step with these outputs."""
+    return dict(ORCA, steps=[dict(ORCA["steps"][2], outputs=outputs)])
+
+
+class Modele(unittest.TestCase):
+    def test_model_aliases_become_full_ids(self):
+        # HOM-1007 A1: one model has one name in every source
+        for given, want in (("opus", "claude-opus-5-5"), ("sonnet", "claude-sonnet-5-5"),
+                            ("haiku", "claude-haiku-5-5"), ("anthropic/opus", "claude-opus-5-5"),
+                            ("anthropic/claude-opus-5-5", "claude-opus-5-5"), ("gpt-6.2-sol", "gpt-6.2-sol")):
+            orca = attrs(lz.orca_spans(agent_run(model=given))[1])
+            cezar = attrs(lz.run_spans(dict(RUN, model=given))[1])
+            call = attrs(lz.call_spans("p", json.dumps({"ts": "2026-11-23T23:52:00Z", "model": given})))
+            self.assertEqual([x["langfuse.observation.model.name"] for x in (orca, cezar, call)], [want] * 3)
+        self.assertNotIn("langfuse.observation.model.name", attrs(lz.orca_spans(agent_run())[1]))
+
+    def test_codex_step_without_cost_is_marked_unknown(self):
+        # HOM-1007 A2: silnik.py writes cost 0.0 and zero tokens for Codex; that is "unknown", not free
+        zero = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
+        a = attrs(lz.orca_spans(agent_run(runner="codex", model="gpt-6.2-sol", costUsd=0.0, tokens=zero))[1])
+        self.assertEqual(a["langfuse.observation.metadata.koszt"], "nieznany")
+        self.assertNotIn("langfuse.observation.cost_details", a)
+        self.assertNotIn("langfuse.observation.usage_details", a)
+        paid = attrs(lz.orca_spans(agent_run(runner="codex", costUsd=0.1, tokens=zero))[1])
+        self.assertEqual(json.loads(paid["langfuse.observation.cost_details"]), {"total": 0.1})
+        self.assertNotIn("langfuse.observation.metadata.koszt", paid)
+
+    def test_every_span_has_source_as_user_and_environment(self):
+        # HOM-1007 A3, A5: userId and environment = source on every observation
+        for source, spans in (("cezar", lz.run_spans(RUN)), ("orca", lz.orca_spans(ORCA)),
+                              ("ct101", [lz.call_spans("p", Uslugi.LINE)])):
+            for sp in spans:
+                a = attrs(sp)
+                self.assertEqual((a.get("langfuse.user.id"), a.get("langfuse.environment")), (source, source))
 
 
 class OpMode(unittest.TestCase):

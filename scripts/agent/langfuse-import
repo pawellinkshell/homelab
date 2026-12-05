@@ -251,7 +251,8 @@ class Builder:
         t = self.traces.get(o["sid"]) or {"tags": set(), "metadata": {}}
         # A pending tool call flushed in a run without lines of its session has no trace data here:
         # leave tags out rather than send an empty list that could clear the trace's tags.
-        a = [attr("langfuse.session.id", o["sid"]), attr("langfuse.observation.type", o["type"])]
+        a = [attr("langfuse.session.id", o["sid"]), attr("langfuse.observation.type", o["type"]),
+             attr("langfuse.user.id", self.source), attr("langfuse.environment", self.source)]
         if t["tags"]:
             a.append(attr("langfuse.trace.tags", sorted(t["tags"])))
         if t.get("name"):

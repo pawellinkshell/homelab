@@ -3,7 +3,7 @@
 domain: agent-factory
 name_pl: Fabryka agentów
 type: core
-services: [claude-code, cezar, gh-runner]
+services: [claude-code, cezar, gh-runner, langfuse]
 contexts:
   planning: {name_pl: Planowanie pracy, aggregates: [Zadanie], owns: "scripts/agent/macierz, nadzorca, affected-paths"}
   execution: {name_pl: Wykonanie, aggregates: [Sesja], owns: "scripts/agent/handoff, Cezar runs"}
