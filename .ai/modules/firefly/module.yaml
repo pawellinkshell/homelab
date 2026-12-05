@@ -1,0 +1,15 @@
+smoke:
+  checks:
+    - {name: logowanie, kind: custom, fn: firefly_login}
+    - {name: API, kind: custom, fn: firefly_api}
+  e2e:
+    port: 8213
+    expect: '(?i)firefly|login'
+deploy: {mode: auto}
+backup:
+  dump:
+    kind: postgres
+    db: firefly
+    files: {service: app, path: /var/www/html/storage/upload}
+    order: 10
+hoststats: {name: Firefly III, dump_name: Firefly}

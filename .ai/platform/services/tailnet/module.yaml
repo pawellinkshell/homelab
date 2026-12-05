@@ -1,0 +1,6 @@
+smoke:
+  checks:
+    - {name: kontenery, kind: containers}
+  e2e:
+    none: 'kontenery Tailscale, bez własnej strony'
+deploy: {mode: after-owner-merge}

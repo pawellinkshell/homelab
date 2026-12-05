@@ -1,0 +1,17 @@
+smoke:
+  checks:
+    - {name: API, kind: custom, fn: paperless_api}
+    - {name: wyszukiwanie, kind: custom, fn: paperless_search}
+    - {name: MCP, kind: http, port: 8130, path: /health, body: '"ok"'}
+    - {name: MCP bez tokenu, kind: http, port: 8130, path: /mcp, status: 401}
+  known: {query: umowa}
+  e2e:
+    port: 8202
+    expect: 'Paperless'
+deploy: {mode: auto}
+backup:
+  pbs:
+    - {folder: dokumenty, id: documents-auto, archive: documents.pxar, keep: long, order: 20, before: paperless-export}
+  offsite:
+    - {folder: dokumenty}
+hoststats: {name: Paperless-ngx}

@@ -1,0 +1,15 @@
+smoke:
+  checks:
+    - {name: panel, kind: custom, fn: homepage_page}
+    - {name: hoststats, kind: custom, fn: homepage_hoststats}
+    - {name: dysk CT 101, kind: custom, fn: homepage_dysk}
+    - {name: pamięć CT 101, kind: custom, fn: homepage_pamiec}
+    - {name: pliki stanu z CT 101, kind: custom, fn: homepage_stan}
+    - {name: Beszel, kind: gate, path: beszel}
+    - {name: Gatus, kind: gate, path: gatus, body: UP}
+  e2e:
+    name: panel
+    port: 8207
+    expect: 'Infrastruktura'
+deploy: {mode: auto}
+hoststats: {name: Homepage}

@@ -1,0 +1,6 @@
+smoke:
+  checks:
+    - {name: 103 homelab-renowacja.timer, kind: units, unit: homelab-renowacja.timer}
+  e2e:
+    none: 'same testy działania, bez WWW'
+deploy: {mode: auto}

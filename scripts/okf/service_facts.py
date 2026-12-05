@@ -27,6 +27,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import miniyaml  # noqa: E402
+import module_contracts  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SERVICES_DIR = ".ai/cezar/services"
@@ -480,6 +481,8 @@ def main(argv=None):
             (warnings if renovate or not touched else errors).append(msg)
         if is_service:
             errors += check_invariants(s, ROOT)
+    if not args.write:
+        errors += module_contracts.load(ROOT)[1]  # HOM-1023: a broken module.yaml always fails
     for w in warnings:
         print("WARN " + w)
     for e in errors:
