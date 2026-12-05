@@ -162,8 +162,17 @@ def repo_findings(issue, body, files, base, klasa):
     if r.returncode:
         raise OSError("git diff %s failed: %s" % (base, r.stderr.strip()[:200]))
     klasy, cards = kd.load_repo(ROOT)
-    out = kd.findings(issue, [body], [f["filename"] for f in files], diff=r.stdout, klasy=klasy,
-                      cards=cards)
+    names = [f["filename"] for f in files]
+    cards = dict(cards or {})
+    for c in kd.changed_cards(names):  # the diff is of commits, so the cards come from HEAD too
+        shown = run(["git", "show", "HEAD:" + c])
+        if shown.returncode:
+            cards.pop(c, None)
+        else:
+            cards[c] = shown.stdout
+    unchecked = kd.WARNING + "front matter of "  # blocks here: nothing may pass unchecked
+    out = ["E: " + f[len(kd.WARNING):] if f.startswith(unchecked) else f
+           for f in kd.findings(issue, [body], names, diff=r.stdout, klasy=klasy, cards=cards)]
     plan = etap2.plan(body, files, klasa)
     if not plan["ok"]:
         out.append("E: plan wdrożenia: brak %s (--wdrozenie, etap2)" % "; ".join(plan["braki"]))
