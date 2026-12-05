@@ -16,12 +16,24 @@ Langfuse pokazuje pracę agentów krok po kroku: każda sesja Claude Code z CT 1
 | Przebiegi Orca | Tags = `orca`; przeglądy jednego PR to sesja `orca:pr-<numer>` |
 | Sesje z laptopa | Tags = `laptop` (Windows) albo `wsl` (WSL Debian) |
 | Wywołania `claude -p` w usługach | Tags = `ct101` albo nazwa usługi (`paperless-terminy`, `poczta-odsiew`, `pytania`…) |
-| Nieudane polecenia | w śladzie kroki z poziomem **ERROR** |
+| Nieudane polecenia i awarie przebiegów | kroki z poziomem **ERROR** ([co znaczy ERROR](#co-znaczy-error-a-co-ocena-werdyktu)) |
+| Werdykty przeglądów (PASS/FAIL) | ocena (**Score**) `verdict` śladu; w Dashboard widok ocen kategorialnych |
 | Koszt i tokeny w czasie | Dashboard; koszt to szacunek po cenniku API (jak w `task-cost`), nie wydatek |
 
 Z API (klucz CT 103): `GET /api/public/v2/observations?fields=core&filter=` z filtrem `[{"type":"arrayOptions","column":"tags","operator":"any of","value":["HOM-xx"]}]`. Parametr `traceTags` jest w Langfuse 4 pomijany, a `/api/public/traces` i `/api/public/sessions` nie działają w trybie `events_only`.
 
 Nazwa śladu to tytuł sesji `handoff` („HOM-xx · domena · #n”), a bez niego pierwszy wiersz polecenia. Ślad Cezara nazywa się „workflow · tytuł przebiegu”, a ślad usługi nazwą usługi.
+
+## Co znaczy ERROR, a co ocena werdyktu
+
+Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell-homelab/issue/HOM-1005)). Oba silniki zapisują jako „failed” zarówno awarię, jak i krok sprawdzający, który odpowiedział „nie”.
+
+- **ERROR to awaria:** brak pliku przeglądu, przegląd innego commita, błąd checkoutu, przerwany krok agenta (np. limit), czerwone `run_checks.py`.
+- **Zwykła odpowiedź nie jest błędem:** krok sprawdzający, którego ostatni wiersz wyniku to `VERDICT: fail` albo `docs-only: no (…)`, ma zwykły poziom, a wynik zostaje w kroku. Cały przebieg, który skończył się niepowodzeniem tylko przez takie odpowiedzi, w tym werdykt FAIL, też nie ma ERROR.
+- Nadal jako ERROR widać: znaleziska K1–K3 (`kontrole`), oceny ewaluacji agentów (`grade`) i wyczerpane pętle poprawek.
+- **Werdykt przeglądu** to ocena śladu `verdict` o wartości `PASS` albo `FAIL`, z komentarzem „runda N”. Runda pochodzi z tytułu przebiegu Orca („run N”), a bez niego to kolejne wykonanie kroku w przebiegu. Przebiegi Cezara nie mają rundy.
+- Z API: `GET /api/public/v3/scores?name=verdict` albo metryki z widokiem `scores-categorical`.
+- Ślady wysłane przed wdrożeniem HOM-1005 mają stare poziomy i nie mają ocen, chyba że wysłano je ponownie.
 
 ## Skąd są dane
 
@@ -29,7 +41,7 @@ Nazwa śladu to tytuł sesji `handoff` („HOM-xx · domena · #n”), a bez nie
 - Przy pierwszym uruchomieniu importowane są pliki zmienione w ostatnich 7 dniach (`--dni`).
 - Wysyłka idzie przez OTLP (`/api/public/otel/v1/traces`, JSON). Langfuse 4 działa w trybie `events_only`, w którym stare API `/api/public/ingestion` przyjmuje już tylko oceny. Wywołanie narzędzia trafia do Langfuse dopiero razem z wynikiem. Wywołania bez wyniku czekają w pliku stanu, a po 2 dniach idą bez wyniku z poziomem **WARNING**.
 - Dlaczego import, a nie OpenTelemetry: Claude Code eksportuje przez OpenTelemetry metryki i zdarzenia (logi), ale nie ślady. Langfuse przyjmuje przez OTLP tylko ślady. Import transkrypcji sam buduje ślady i wysyła je przez OTLP. Transkrypcje mają wszystko (treść, narzędzia, wyniki, tokeny) i nie wymagają zmian w ustawieniach sesji.
-- **Przebiegi Cezara (CT 104):** `scripts/agent/langfuse-zrodla` w tym samym zadaniu co 10 min czyta `cezar-api GET /runs` i wysyła zakończone przebiegi (zrobione, nieudane, anulowane). Ślad ma zadanie jako wejście, a w środku kroki: krok agenta z modelem, tokenami i kosztem Cezara, krok sprawdzający z wynikiem. Nieudany krok ma poziom **ERROR**. Tag `HOM-xx` pochodzi z tytułu przebiegu, gałęzi albo z tytułu PR, który przebieg przegląda. Przebieg wznowiony przyciskiem Continue jest wysyłany jeszcze raz i nadpisuje ten sam ślad.
+- **Przebiegi Cezara (CT 104):** `scripts/agent/langfuse-zrodla` w tym samym zadaniu co 10 min czyta `cezar-api GET /runs` i wysyła zakończone przebiegi (zrobione, nieudane, anulowane). Ślad ma zadanie jako wejście, a w środku kroki: krok agenta z modelem, tokenami i kosztem Cezara, krok sprawdzający z wynikiem. Poziom **ERROR** mają tylko awarie (patrz wyżej). Tag `HOM-xx` pochodzi z tytułu przebiegu, gałęzi albo z tytułu PR, który przebieg przegląda. Przebieg wznowiony przyciskiem Continue jest wysyłany jeszcze raz i nadpisuje ten sam ślad.
 - **Przebiegi Orca (CT 104)** ([HOM-976](https://linear.app/pawel-linkshell-homelab/issue/HOM-976)): ten sam skrypt czyta rejestr przebiegów Orca (`scripts/orca/rejestr.py`) i wysyła zakończone przebiegi tak jak Cezara: krok agenta z modelem, tokenami (także cache) i kosztem, krok sprawdzający z wynikiem. Tagi `orca`, `ct104`, nazwa workflow i `HOM-xx`; wszystkie przeglądy jednego PR to sesja `orca:pr-<numer>`. Od przejścia z Cezara na Orca tu jest większość pracy CT 104.
 - **Sesje Claude Code na laptopie i w WSL** (HOM-976): ten sam `langfuse-import` działa na laptopie ze zmienną `LANGFUSE_ZRODLO=laptop` (Windows) albo `LANGFUSE_ZRODLO=wsl` (WSL Debian). Ślady mają wtedy tag `laptop` albo `wsl` zamiast `ct103`. Harmonogram co 10 min zakłada `scripts/agent/langfuse-laptop instaluj laptop|wsl`: w Windows zadanie Harmonogramu `homelab-langfuse` (bez okna), w WSL timer użytkownika `homelab-langfuse.timer`. Każde uruchomienie najpierw aktualizuje kopię repo w `~/.local/share/homelab/langfuse-ro` (`git pull`), a log zapisuje w `~/.local/state/homelab/langfuse-laptop.log`. Laptop wysyła wprost do Langfuse w LAN. Wycofanie: wystarczy cofnąć zmianę w repo. Pierwsze uruchomienie, po którego `git pull` nie ma już `langfuse-laptop`, samo usuwa swoje zadanie albo timer. Ręcznie: `scripts/agent/langfuse-laptop usun laptop|wsl`.
 - **Usługi `claude -p` w CT 101** (Paperless, poczta, pytania): ten sam skrypt czyta przez `ssh docker` dzienniki kosztów `claude-koszty.jsonl` usług. Każde wywołanie to jeden ślad z modelem, liczbą tokenów i kosztem. Dziennik nie zapisuje pytania ani odpowiedzi, więc ślad ich nie ma; dodanie treści wymagałoby zmiany trzech usług.
