@@ -1,0 +1,15 @@
+smoke:
+  checks:
+    - {name: kontenery, kind: containers}
+  e2e:
+    port: 8215
+    expect: 'Grafana'
+deploy:
+  mode: manual
+  why: 'garmin-fetch-data restartuje się w pętli przy każdej awarii łącza (HOM-480), a stos nie ma testu smoke, więc sprawdzenie kontenerów wycofałoby dobrą wersję'
+backup:
+  pbs:
+    - {folder: zdrowie/surowe, id: zdrowie-auto, archive: health.pxar, keep: long, order: 40}
+  offsite:
+    - {folder: zdrowie/surowe, optional: true}
+hoststats: {name: Zdrowie}

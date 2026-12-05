@@ -130,7 +130,7 @@ No `SOUL.md` (D7: that is the Orca chat bot persona). Never name a file `AGENTS.
 
 ### module.yaml: runner contract (T5)
 
-Specification (HOM-1015, T5 of HOM-867). No `module.yaml`, generator or reader exists yet; until a runner's T5 PR merges, that runner keeps its own lists. Line numbers below show where each value lived at commit `e5e0d93`.
+Specification (HOM-1015, T5 of HOM-867). `scripts/okf/module_contracts.py` reads and validates every `module.yaml` on every change (called by `service_facts.py`, HOM-1023); `test_module_contracts.py` holds its values equal to the runners' lists. No generator exists yet; until a runner's T5 PR merges, that runner keeps its own lists. Line numbers below show where each value lived at commit `e5e0d93`.
 
 **Owner.** `module.yaml` sits next to the card of a module (`.ai/modules/<m>/`) or of a platform service (`.ai/platform/services/<s>/`). Its stack `<x>` is the one folder `deploy/<x>/` in the card's `code_refs`, and `<x>/manifest.json` must exist. An owner without a `deploy/<x>/**` ref may carry only `smoke` (stack = folder name of the owner). An owner with several deploy folders (`updates`) or a folder without a manifest (`vaultwarden`) gets no `module.yaml`.
 
@@ -183,7 +183,7 @@ Local extensions (HOM-892): `check_okf.py` also reads every `.md` under `.ai/inf
 
 Tiers (HOM-871): `check_okf.py` loads `.ai/infra/**/card.md`, `.ai/platform/**/card.md`, `.ai/domains/<d>/card.md` and `.ai/modules/<m>/card.md` as cards (id `<root>/<path>` as in `okf:`; same frontmatter, 60-line, `code_refs` and drift rules, `@/` expanded; no `.ai/okf/index.md` entry and no `domain` key). It fails when a file under `.ai/modules/<A>/` names another module (`okf:modules/<B>`, `.ai/modules/<B>/`, `.ai/cezar/services/<B>/` or a relative link there; one error per file and module), on `consumers`/`producer` keys in a module's `agent/events.yaml`, on a module card without `parent: <d>` (plain domain name) or a `parent` without `.ai/domains/<d>/card.md`, on a domain card without `.ai/cezar/domains/<d>.yaml` (until T7), and on a `wiring.yaml` naming a module whose `parent` is another domain. Empty roots pass.
 
-`scripts/okf/service_facts.py` (run by `run_checks.py` on every change) fails when `generated.md` differs from what `deploy/` gives (fix: `python3 scripts/okf/service_facts.py --write <service>`) and the change (diff against `CEZ_BASE` or `main`) touches its inputs (`deploy/<service>/`, Homepage `services.yaml`, `deploy/nightly-backup/`, `scripts/okf/`, the service folder); otherwise, and always for `PR_AUTHOR=renovate[bot]`, it only warns. A broken `invariants.yaml` rule always fails.
+`scripts/okf/service_facts.py` (run by `run_checks.py` on every change) fails when `generated.md` differs from what `deploy/` gives (fix: `python3 scripts/okf/service_facts.py --write <service>`) and the change (diff against `CEZ_BASE` or `main`) touches its inputs (`deploy/<service>/`, Homepage `services.yaml`, `deploy/nightly-backup/`, `scripts/okf/`, the service folder); otherwise, and always for `PR_AUTHOR=renovate[bot]`, it only warns. A broken `invariants.yaml` rule and a `module.yaml` that breaks its [format](#moduleyaml-runner-contract-t5) always fail.
 
 ## Use
 
