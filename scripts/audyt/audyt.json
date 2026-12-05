@@ -1185,7 +1185,7 @@
    "id": "finanse",
    "name": "Finanse (Firefly III, Spliit, skrypty)",
    "card": ".ai/okf/finance.md",
-   "summary": "Firefly III z codziennym pobraniem z banków (Enable Banking), dopasowaniem dokumentów i stroną paragonów oraz Spliit. Firefly i Spliit wdrażane przez pve-op app-deploy.",
+   "summary": "Firefly III z codziennym pobraniem z banków (Enable Banking), dopasowaniem dokumentów i stroną paragonów oraz Spliit. Firefly i Spliit bez manifestu, wdrażane ręcznie.",
    "workflows": [
     {
      "id": "finanse-bank",
@@ -1276,9 +1276,9 @@
      "source": "deploy/firefly, deploy/spliit, deploy/nightly-backup/zrzuty-baz",
      "steps": [
       {
-       "name": "ssh pve-op app-deploy firefly i spliit",
-       "kind": "hybrid",
-       "when": "po merge"
+       "name": "Kopiowanie compose przez ssh docker i up -d",
+       "kind": "manual",
+       "when": "firefly/spliit bez manifestu, poza pve-op [apps]"
       },
       {
        "name": "pg_dump Firefly i Spliit do zrzuty, offsite 05:00",
@@ -1370,8 +1370,8 @@
        "when": "Renovate PR wdrażany ręcznie"
       },
       {
-       "name": "Power Tools: ssh pve-op app-deploy immich-power-tools",
-       "kind": "hybrid",
+       "name": "Power Tools: compose ręcznie, bez manifestu",
+       "kind": "manual",
        "when": "obraz 0.25.0, port 8001"
       },
       {
