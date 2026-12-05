@@ -536,11 +536,11 @@ class Executor:
 
     def _merge(self, facts, decision):
         """One automerge call per head (and the one RETRY). Returns the log records."""
+        retry = None
         if decision.action == Action.RETRY:
             retry = decision.keys[0] if decision.keys else None
             if retry is None or retry in self.state["keys"]:
                 return []
-            self._mark(retry, facts, Stage.MERGE, Action.RETRY, "retry", "automerge once more")
             key = "mg:%d:%s:automerge:retry" % (facts.pr, facts.sha)
         else:
             key = "mg:%d:%s:automerge" % (facts.pr, facts.sha)
@@ -548,6 +548,14 @@ class Executor:
                 return []
         if key in self.state["keys"]:
             return []
+        if decision.klasa == "B":  # HOM-1078: before any key, so a block burns neither one
+            blocked = self._reviews_not_passed(facts)
+            if blocked:
+                return [{"pr": facts.pr, "sha": facts.sha, "stage": Stage.MERGE.value,
+                         "action": MERGE_ACTION, "klasa": "B", "executed": False, "key": key,
+                         "outcome": "blocked", "reason": blocked[:300], "mode": "live"}]
+        if retry is not None:
+            self._mark(retry, facts, Stage.MERGE, Action.RETRY, "retry", "automerge once more")
         # at most once: the key is on disk before automerge starts (WF-07)
         self.state["keys"][key] = {"pr": facts.pr, "sha": facts.sha, "stage": Stage.MERGE.value,
                                    "action": MERGE_ACTION, "klasa": decision.klasa,
@@ -569,6 +577,28 @@ class Executor:
         if github_api_transient(code, stderr):  # HOM-846
             return self._merge_api(facts, decision, key, (stderr or "").strip()[-200:])
         return self._settle(key, code, merge_detail(code, stdout, stderr))
+
+    def _reviews_not_passed(self, facts):
+        """HOM-1078 (owner 2026-12-05): class B merges only when the newest commit status of both
+        review contexts of the head is `success`, read again right before automerge (the facts
+        can be a tick old: #981 merged while `Cezar review B` was pending). Returns why not, or ''."""
+        try:
+            if self.github is None:
+                raise sources.ReadError("no GitHub reader")
+            rows = self.github.get("commits/%s/statuses?per_page=100" % facts.sha,
+                                   ".[] | {context, state, description, created_at} | tojson")
+        except sources.ReadError as e:  # fail closed: the next tick reads again
+            return "statusy recenzji nieczytelne: %s" % str(e)[:150]
+        bad = []
+        for context in sources.REVIEW_CONTEXTS:
+            # GitHub lists the newest first: reversed, then a stable sort (as sources.review_facts)
+            mine = sorted((r for r in reversed(rows) if r.get("context") == context),
+                          key=lambda r: sources.epoch(r.get("created_at")))
+            state = mine[-1].get("state") if mine else "brak"
+            if state != "success":
+                bad.append("%s: %s" % (context, state))
+        return ("automerge wstrzymany, recenzje głowy nie są obie PASS: " + ", ".join(bad)
+                if bad else "")
 
     def _merge_api(self, facts, decision, key, text):
         """automerge failed on a passing GitHub API error. Merged after all: settled as usual.

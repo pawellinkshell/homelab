@@ -77,11 +77,15 @@ class FakeGitHub:
     def __init__(self, clock):
         self.pulls, self.files, self.comments, self.reads = {}, {}, {}, []
         self.fail, self.clock = False, clock
+        self.statuses = {}  # HOM-1078: sha -> commit statuses; default both reviews `success`
 
     def get(self, path, jq=".[] | tojson"):
         self.reads.append(path)
         if self.fail:
             raise sources.ReadError("gh api %s: HTTP 502" % path)
+        if path.startswith("commits/"):
+            return list(self.statuses.get(path.split("/")[1], [
+                review_status(c, "success", 1) for c in sources.REVIEW_CONTEXTS]))
         n = int(path.split("/")[1].split("?")[0])
         if path.startswith("pulls/%d/files" % n):
             return [{"filename": f} for f in self.files.get(n, [])]
@@ -101,6 +105,11 @@ class FakeGitHub:
         for body in bodies:
             rows.append({"id": 100 + len(rows), "body": body, "author_association": "OWNER",
                          "created_at": at})
+
+
+def review_status(context, state, at):
+    """One commit status of a pr-review context, created `at` seconds after the epoch."""
+    return {"context": context, "state": state, "description": "", "created_at": shadow.iso(at)}
 
 
 class Calls(base.Calls):
@@ -781,6 +790,26 @@ class SameTick(K5Harness):
         pr = self.ready(61, "B")
         src = base.FakeSource([pr])
         self.github.files[61] = ["deploy/homepage/config/services.yaml"]
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+
+    def test_hom1078_a1_class_b_rechecks_both_reviews_before_the_automerge_key(self):
+        """HOM-1078 A1: the facts said both reviews PASS, but right before automerge GitHub shows
+        `Cezar review B` pending (the #981 race) or failed: no automerge, no merge key; once both
+        are `success` again the next tick merges."""
+        pr = self.ready(63, "B")
+        src = base.FakeSource([pr])
+        self.github.files[63] = ["deploy/homepage/config/services.yaml"]
+        key = "mg:63:%s:automerge" % HEAD
+        for last in ("pending", "failure"):
+            self.github.statuses[HEAD] = [review_status("Cezar review", "success", 1),
+                                          review_status("Cezar review B", "success", 1),
+                                          review_status("Cezar review B", last, 2)]
+            self.tick(src)
+            self.assertEqual(self.calls.merges, [], last)
+            with open(ex.state_path(self.log), encoding="utf-8") as f:
+                self.assertNotIn(key, json.load(f)["keys"], last)
+        self.github.statuses.pop(HEAD)
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 1)
 

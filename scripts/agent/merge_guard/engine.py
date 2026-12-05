@@ -122,8 +122,6 @@ def stage_status(facts, stage):
     if last == State.PASS:
         return Status.PASSED
     if last == State.FAIL:
-        if stage == Stage.REVIEW_CODEX and not codex_blocks(facts):
-            return Status.ADVISORY
         return Status.FAILED
     if last == State.LIMIT:
         return Status.LIMITED
@@ -158,49 +156,24 @@ def reviews_of(klasa):
     return REVIEWS if klasa == "B" else (Stage.REVIEW_CLAUDE,)
 
 
-def review_step(intake, facts=None):
+def review_step(intake):
     """The reviewers the head of this intake needs: none for a class A head of documentation only
     (owner D5, HOM-882: `automerge.docs_only`, the same rule the merge applies), else
     reviews_of(klasa). Only an intake that said True skips them (None, an unknown rule: reviewed).
-    Owner D2 (HOM-883): from round 2 (an older head burned a round) class B gets Claude only."""
+    Class B gets both reviews in every round (HOM-1078: owner 2026-12-05 replaced D2 of HOM-883)."""
     if intake.klasa == "A" and intake.docs_only is True:
         return ()
-    if facts is not None and intake.klasa == "B" and _rounds_before(facts) and not (
-            _held(facts) and _history(facts, facts.sha, Stage.REVIEW_CODEX)):
-        return (Stage.REVIEW_CLAUDE,)  # a held head keeps a Codex result it was returned with
     return reviews_of(intake.klasa)
-
-
-def _rounds_before(facts):
-    """The rounds older heads burned, without any Codex result (HOM-883): a blocking Codex FAIL of
-    an older head was returned, so its return key counts it."""
-    return _burned(facts, codex=False) - {facts.sha}
-
-
-def codex_blocks(facts):
-    """HOM-883 (owner D2): a Codex FAIL of the head blocks only in round 1 (no older head burned a
-    round) and only when its review comment carries a `REPRO:` line (Facts.repro_shas); every
-    other Codex FAIL is advisory: its findings stay in the review comment. A head that already has
-    a round key (returned, escalated) keeps it blocking: what decided that can change later (an
-    older head's FAIL read late, the comment edited), and only a new head moves the PR on."""
-    return _held(facts) or (facts.sha in facts.repro_shas and not _rounds_before(facts))
-
-
-def _held(facts):
-    """The head already has a round key (returned or escalated): its stages stay as they were
-    (HOM-883), so a later change of the round or of the comment does not release it unpushed."""
-    head = "mg:%d:%s" % (facts.pr, facts.sha)
-    return any(head + suffix in facts.done for suffix in ROUND_SUFFIXES)
 
 
 def failed_shas(facts):
     """SHAs that burned a fix round: a FAIL before the merge of a stage this PR needs, one round
-    per SHA. A Codex FAIL counts only on the head and only when it blocks (HOM-883); an older
-    head's counts through its return key."""
-    return _burned(facts, codex=codex_blocks(facts))
+    per SHA. Every Codex FAIL of the head blocks (HOM-1078); an older head's counts through its
+    return key."""
+    return _burned(facts)
 
 
-def _burned(facts, codex):
+def _burned(facts):
     intake = intake_of(facts)
     ignored = set()  # HOM-888: no `wdrozenie` result reaches the facts (no engine stage)
     if intake is not None and Stage.REVIEW_CODEX not in reviews_of(intake.klasa):
@@ -209,7 +182,7 @@ def _burned(facts, codex):
     unneeded = set(REVIEWS) - set(review_step(intake)) if intake is not None else set()
     burned = {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored
               and not (r.sha == facts.sha and r.stage in unneeded)
-              and (r.stage != Stage.REVIEW_CODEX or (codex and r.sha == facts.sha))}
+              and (r.stage != Stage.REVIEW_CODEX or r.sha == facts.sha)}
     # HOM-865: an older head merge-guard returned for a fix, whatever failed (also only CI, which
     # leaves no review marker behind). The head itself counts by its results only: a red CI run a
     # newer full run superseded gives its round back (HOM-829). `:burned` is the key the escalation
@@ -227,8 +200,8 @@ def steps(facts):
     if intake is None:
         return [(Stage.INTAKE,)]
     out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS)]
-    if review_step(intake, facts):
-        out.append(review_step(intake, facts))
+    if review_step(intake):
+        out.append(review_step(intake))
     if intake.needs_eval:
         out.append((Stage.EVAL,))
     return out + [(Stage.MERGE,)]
@@ -501,5 +474,5 @@ def decide_queue(all_facts, now, signal=None):
 
 
 __all__ = ["MAX_ROUNDS", "LIMIT_WINDOW", "FREE_RESUMES", "CLAUDE_STAGES", "TRANSITIONS", "Result",
-           "after_unknown", "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "review_step", "reviews_of", "codex_blocks",
+           "after_unknown", "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "review_step", "reviews_of",
            "stage_status", "state_from_exit", "steps", "unknown_streak"]

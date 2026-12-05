@@ -970,7 +970,6 @@ class ClassesAB(Sandbox):
         pr = self.ready(24, "B")
         pr.running.add(Stage.REVIEW_CLAUDE)
         pr.add(Stage.REVIEW_CODEX, State.FAIL, self.now)
-        pr.repro = frozenset({HEAD})  # HOM-883: a round-one Codex FAIL with a repro blocks
         rows = self.tick(FakeSource([pr]), LIVE_ALL)
         self.assertEqual((rows[24]["action"], rows[24]["rounds"]), ("RETURN_FOR_FIX", 1))
         self.assertEqual(self.statuses()[-1]["state"], "failure")
