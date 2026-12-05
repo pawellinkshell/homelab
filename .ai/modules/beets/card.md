@@ -4,7 +4,7 @@ description: Module beets - the music tagger in CT 101, context media of persona
 parent: personal-data
 code_refs: [deploy/beets/**]
 docs: [deploy/beets/README.md, docs/lenovo-pve.md, docs/aktualizacje.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T21:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
 stale_after: "2027-03-04"
 ---
 # Module: beets
@@ -19,7 +19,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Plugins in the repo: `libnorm` (artist spelling, covers), `enrich` (ringtones and worse copies aside, year, genre, compilations, playlists), `extras` (iTunes, lyrics, covers, BPM, key), `discogsfill`, `identify` (tracks without artist; catalogues and Shazam), `analysis` (mood and style from `essentia`), `recordings` (Spotify recordings tagged `ENCODER=Resona`), `spotifylib` (`beet spotify`: playlists and a missing list from the owner's Spotify export ZIP in `/inbox/spotify/`, no audio download). Run by hand, the plugin commands are dry runs without `--apply`. [plugin docstrings; `inbox-loop.sh`]
 - Moved, not deleted: singles under 45 s go to `dzwonki/`, worse copies to `odlozone/`, unpacked archives to `odlozone/archiwa/`, broken ones to `odlozone/archiwa-uszkodzone/` (their partial output is removed). [`deploy/beets/enrich.py`; `inbox-loop.sh`]
 - Secret: Discogs token in `/opt/beets/config/discogs.yaml`, never in the repo; the stack has no `.env`. Standard: [secrets](okf:platform/standards/secrets). [`deploy/beets/discogsfill.py`; [generated.md](@/generated.md)]
-- Backup: `/opt/beets` (config, `library.db`, token) in vzdump of CT 101; `/mnt/crucial/media` (library, inbox, ringtones) in PBS `host/media-library-auto` (daily 7, weekly 4), not among the offsite restic sources; `/mnt/crucial/cache` (set-aside files, safety copies) has no nightly copy. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup`; `deploy/nightly-backup/kopia-poza-domem` `SOURCES`; [generated.md](@/generated.md)]
+- Backup: `/opt/beets` (config, `library.db`, token) in vzdump of CT 101; `/mnt/crucial/media` (library, inbox, ringtones) in PBS `host/media-library-auto` (daily 7, weekly 4), not among the offsite restic sources; `/mnt/crucial/cache` (set-aside files, safety copies) has no nightly copy. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup`; `deploy/nightly-backup/moduly.json` `offsite`; `deploy/nightly-backup/kopia-poza-domem` `RUNNER_SOURCES`; [generated.md](@/generated.md)]
 - Monitoring: smoke `beets` checks the containers only; no browser test (loop without a web page). No Homepage tile. [`deploy/smoke/smoke.py`; `scripts/smoke/e2e.py`; [generated.md](@/generated.md)]
 - Updates: manual. Renovate opens PRs for the two Dockerfiles and the essentia requirements, the owner merges, the agent deploys; renowacja leaves the stack alone (`RECZNE`). The essentia base stays below Python 3.15. WUD skips both local images. [`renovate.json`; `deploy/smoke/renowacja.py` `RECZNE`; `docs/aktualizacje.md`; compose `labels`]
 

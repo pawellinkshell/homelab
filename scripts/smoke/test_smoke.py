@@ -376,15 +376,21 @@ class Coverage(unittest.TestCase):
                 self.assertIn(unit, p["targets"][target].get("read_units", []), f"{name}: {target} {unit}")
 
     def test_a_oneshot_unit_passes_between_its_runs_but_not_when_failed(self):
-        """HOM-848: homelab-tmp-clean.service is a oneshot: `inactive` passes, `failed` is a FAIL;
-        the long-running cezar.service still needs `active`."""
+        """HOM-848: homelab-tmp-clean.service is a oneshot: `inactive` passes, `failed` is a FAIL."""
         _, res = self.run_checks("cezar", "   Active: inactive (dead) since x", rc=3)
         by = {r["check"]: r["result"] for r in res}
         self.assertEqual(by["104 homelab-tmp-clean.service"], "PASS")
-        self.assertEqual(by["104 cezar.service"], "FAIL")
         _, res = self.run_checks("cezar", "   Active: failed (Result: exit-code)", rc=3)
         by = {r["check"]: r["result"] for r in res}
         self.assertEqual(by["104 homelab-tmp-clean.service"], "FAIL")
+
+    def test_cezar_component_does_not_require_cezar_service(self):
+        # HOM-1032 A2: Cezar may be stopped; its other CT 104 units stay checked
+        calls, res = self.run_checks("cezar", "   Active: active (running) since x")
+        names = {r["check"] for r in res}
+        self.assertNotIn("104 cezar.service", names)
+        self.assertIn("104 cezar-repo-sync.timer", names)
+        self.assertNotIn("cezar.service", " ".join(a[2] for a in calls if a[1] == "pve-op").split())
 
     def test_unit_state(self):
         _, res = self.run_checks("lab", "   Active: active (running) since x")

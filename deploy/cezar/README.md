@@ -16,7 +16,7 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `53cezar-gh` | `/etc/apt/apt.conf.d/53cezar-gh` — `unattended-upgrades` aktualizuje też GitHub CLI (`gh`) z repozytorium cli.github.com (HOM-660) |
 | `cezar-npm-update` | `/usr/local/sbin/cezar-npm-update` (755) |
 | `pve-diag` | `/usr/local/bin/pve-diag` (755) — diagnostyka Proxmoxa tylko do odczytu (HOM-54), opis niżej |
-| `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; restart `cezar` tylko przy zmianie wersji; po zmianie wersji Claude Code start testów regresji `agent-eval` (HOM-75, [opis](../../docs/agent-eval.md)) |
+| `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; przy zmianie wersji `try-restart cezar` (zatrzymanej usługi nie uruchamia, [HOM-1036](https://linear.app/pawel-linkshell-homelab/issue/HOM-1036)); po zmianie wersji Claude Code start testów regresji `agent-eval` w Orce, gdy automatyzacja `homelab/agent-eval` jest włączona (HOM-75, [opis](../../docs/agent-eval.md)) |
 | `homelab-tmp-clean`, `.service`, `.timer` | `/usr/local/sbin/homelab-tmp-clean` (755), `/etc/systemd/system/` — co godzinę jako `dev`: usuwa katalogi tymczasowe `dev` w `/tmp` starsze niż doba (`tmpXXXXXXXX` z Pythona, `tmp.XXXXXXXXXX` z `mktemp -d`); gdy po sprzątaniu zajętość i-węzłów `/tmp` przekracza 80%, kończy się błędem, a smoke (stos `cezar`) pokazuje FAIL. `/tmp` to tmpfs ze stałą liczbą i-węzłów: 3 grudnia 2026 zostawione przez testy katalogi zajęły wszystkie i testy padały z „No space left on device” (HOM-848). Ręcznie: `ssh pve-op run-unit 104 homelab-tmp-clean.service`, wynik: `journalctl -u homelab-tmp-clean` |
 | `cezar-repo-sync` | `/usr/local/sbin/cezar-repo-sync` (755) — `git pull` `main` w klonie `dev`, restart `cezar` po zmianie `.ai/cezar/` (HOM-80) |
 | `cezar-mcp-przegladarka` | `/usr/local/sbin/cezar-mcp-przegladarka` (755) — wpisuje serwer MCP `przegladarka` (przeglądarka agentów za bramką, HOM-234) do `~dev/.claude.json`; token czytany z `~dev/.config/homelab/bramka-token`; wołany przez `cezar-repo-sync` co 5 min, bez pliku tokenu nic nie robi (HOM-256) |
@@ -43,7 +43,7 @@ pct create 104 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst \
   --nameserver "192.168.51.13 192.168.51.1" --searchdomain home --onboot 1 \
   --timezone Europe/Warsaw
 pct start 104
-pct exec 104 -- apt-get install -y nodejs npm git gh curl ca-certificates
+pct exec 104 -- apt-get install -y nodejs npm git gh curl ca-certificates python3-venv
 pct exec 104 -- useradd -m -s /bin/bash dev
 ```
 
@@ -153,7 +153,7 @@ Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`). Workflow Cezar wc
 
 Robi to sam `cezar-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku. Gdy po pobraniu zmieniło się coś w `.ai/cezar/`, restartuje `cezar`, ale dopiero wtedy, gdy żaden przebieg nie trwa (lokalne API `127.0.0.1:4321`). Do tego czasu czeka, a zaległy restart pamięta w `/var/lib/cezar-repo-sync/pending`. Po merge'u zmiany workflow nie trzeba wdrażać ręcznie: działa najpóźniej po około 5 minutach.
 
-Wymagania w CT 104: `apt-get install -y python3-yaml` (dla `check_homepage.py`).
+Wymagania w CT 104: `apt-get install -y python3-yaml python3-venv` (`python3-yaml` dla `check_homepage.py`, `python3-venv` dla `deploy/glos/test_slownik.py`).
 
 Do CT 104 wchodzi się z powłoki węzła `pve` (PVE → pve → Powłoka) poleceniem `pct enter 104`. Konsola kontenera w PVE prosi o login, a root w CT 104 nie ma hasła. Polecenia dla kontenera wklejaj dopiero po wejściu, osobno od `pct enter` — linie wklejone razem z nim przepadają.
 

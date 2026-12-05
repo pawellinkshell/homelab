@@ -50,12 +50,11 @@ STATE_DIR = ENV("KOPIA_STAN", "/mnt/crucial/zrzuty-stan")   # mounted read-only 
 STATE = os.path.join(STATE_DIR, "poza-domem.json")
 TOOLS_STATE = os.path.join(STATE_DIR, "poza-domem-narzedzia.json")
 CRUCIAL = ENV("KOPIA_CRUCIAL", "/mnt/crucial")
-# What goes offsite (docs/kopia-poza-domem.md, „Zakres rekomendowany”). Immich thumbs and
-# encoded-video are rebuilt by Immich from the originals (142 GB less to send).
-SOURCES = ["immich", "dokumenty", "poczta", "zrzuty"]
-# Sent only when not empty (no refusal): the raw health archive (HOM-278) starts empty.
-OPTIONAL_SOURCES = ["zdrowie/surowe"]
-EXCLUDES = ["/mnt/crucial/immich/thumbs", "/mnt/crucial/immich/encoded-video"]
+# What goes offsite (docs/kopia-poza-domem.md, „Zakres rekomendowany”): the folders of the
+# modules from DATA, generated from their module.yaml files (HOM-1031), plus the runner's own.
+DATA = ENV("NB_DANE", "/usr/local/lib/nightly-backup/moduly.json")
+RUNNER_SOURCES = ["zrzuty"]
+DATA_ERRORS = (OSError, ValueError, KeyError, TypeError)
 LIMIT_KIB = int(ENV("KOPIA_LIMIT_KIB", "1500"))
 # Google Drive throttles requests per second, and rclone's shared client_id is a busy quota:
 # after its low-level retries rclone answers restic with a bare HTTP 500 (HOM-251, 15.11 and
@@ -189,6 +188,17 @@ def missing_config():
     return None
 
 
+def sources():
+    """(folders that must not be empty, folders sent only when not empty, excluded paths)."""
+    with open(DATA, encoding="utf-8") as f:
+        offsite = json.load(f)["offsite"]
+    if not offsite:
+        raise ValueError("brak wpisów offsite")
+    return ([e["folder"] for e in offsite if not e.get("optional")] + RUNNER_SOURCES,
+            [e["folder"] for e in offsite if e.get("optional")],
+            [f"/mnt/crucial/{e['folder']}/{x}" for e in offsite for x in e.get("exclude", [])])
+
+
 def is_mount(path):
     return os.path.ismount(path)
 
@@ -198,7 +208,7 @@ def sources_problem():
     ones out of retention."""
     if not is_mount(CRUCIAL):
         return f"{CRUCIAL} nie jest zamontowany"
-    for s in SOURCES:
+    for s in sources()[0]:
         p = os.path.join(CRUCIAL, s)
         try:
             if not os.listdir(p):
@@ -209,8 +219,9 @@ def sources_problem():
 
 
 def backup_paths():
-    paths = [os.path.join(CRUCIAL, s) for s in SOURCES]
-    for s in OPTIONAL_SOURCES:
+    required, optional, _ = sources()
+    paths = [os.path.join(CRUCIAL, s) for s in required]
+    for s in optional:
         p = os.path.join(CRUCIAL, s)
         try:
             if os.listdir(p):
@@ -262,7 +273,7 @@ class Run:
 
     def backup(self):
         args = ["backup", "--json", "--tag", TAG, "--host", "pve", "--exclude-caches"]
-        for e in EXCLUDES:
+        for e in sources()[2]:
             args += ["--exclude", e]
         args += backup_paths()
         errfile = tempfile.TemporaryFile(mode="w+")  # a stderr pipe could fill and block restic
@@ -298,6 +309,13 @@ class Run:
         return code, summary, errors, stderr
 
     def run(self):
+        try:
+            sources()
+        except DATA_ERRORS as e:
+            why = f"brak danych kopii {DATA}: {e}"[:300]
+            self.save(wynik="blad", opis=why)
+            log(f"kopia poza domem: {why}", err=True)
+            return 1
         if not (os.access(RESTIC, os.X_OK) and os.access(RCLONE, os.X_OK)):
             self.save(wynik="blad", opis="brak restic albo rclone w /usr/local/bin "
                       "(kopia-poza-domem-narzedzia.service)")

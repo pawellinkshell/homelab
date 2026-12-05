@@ -4,7 +4,7 @@ description: Module poczta - read-only local archive of private mailboxes (mbsyn
 parent: papers-and-money
 code_refs: [deploy/poczta/**]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/city-break.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
 stale_after: "2027-03-04"
 ---
 # Module: poczta
@@ -21,7 +21,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Travel and cleanup: city break fares and hotels in the weekly summary ([mail-travel](../../okf/mail-travel.md)); source cleanup by hand ([mail-cleanup](../../okf/mail-cleanup.md)).
 - Events: emits `mail.message.fetched`, `mail.message.labelled`, `mail.attachment.saved`, `mail.document.queued`, `mail.report.sent` (`mail.deal.spotted` proposed); consumes `paperless.deadline.updated`, `finance.transaction.matched`. Carriers: [events.yaml](@/agent/events.yaml); the other side and the cycles: the domain `wiring.yaml`. [`.ai/cezar/services/poczta/events.yaml`; compose mounts]
 - Secrets: `/opt/poczta/.env` (logins, Microsoft app id, `TS_AUTHKEY`; names in `.env.example`), `sekrety/` (mailbox passwords and OAuth tokens, 700), `sekrety/odsiew/` (Jev key, HA webhook, optional Linear key, Claude token; the only subfolder `odsiew` sees), `webmail/sekrety/` (password hash). Standard: [secrets](okf:platform/standards/secrets). [compose comments]
-- Backup: `/opt/poczta` (state, `odsiew.db`, webmail DB) on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/poczta` nightly to PBS `host/mail-auto` (keep 14 daily, 8 weekly, 12 monthly) and in the offsite copy; Dovecot indexes `/mnt/crucial/poczta-indeks` on purpose not (they rebuild). Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup:25,86-97`; `deploy/nightly-backup/kopia-poza-domem:55`]
+- Backup: `/opt/poczta` (state, `odsiew.db`, webmail DB) on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/poczta` nightly to PBS `host/mail-auto` (keep 14 daily, 8 weekly, 12 monthly) and in the offsite copy; Dovecot indexes `/mnt/crucial/poczta-indeks` on purpose not (they rebuild). Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup`; `deploy/nightly-backup/moduly.json`; `deploy/nightly-backup/immich-pbs-backup` `copy`]
 - Monitoring: Gatus „Poczta (webmail)” (`:8110`); smoke `poczta` (webmail, IMAP); Homepage tiles in [generated.md](@/generated.md). [`deploy/homepage/gatus/config.yaml:124`; `deploy/smoke/smoke.py:645`]
 - Updates: Renovate (Dockerfile base Python 3.13.x, `ARG CLAUDE_CODE_VERSION`, pinned webmail images) + WUD (not the local image); renowacja deploys the stack (`AUTO`), but `app-deploy` does not build the local image: see [DEPLOY.md](@/deploy/DEPLOY.md). [`renovate.json`; `deploy/smoke/renowacja.py:72`; `deploy/poczta/manifest.json`]
 

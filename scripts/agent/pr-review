@@ -224,25 +224,20 @@ def cezar(method, path, body=None, allow_timeout=False):
 
 
 def cezar_runs(strict=True):
-    """Cezar's runs, tagged. While Orca runs the reviews the Cezar history still bounds the
-    5-run limit and the reviewed-SHA rule (HOM-728): no client or no answer stops the review
-    (exit 3), unless the host has no Cezar (PR_REVIEW_BEZ_CEZARA=1: warn, count Orca only).
-    `strict=False` (find_run) only warns."""
+    """Cezar's runs, tagged. While Orca runs the reviews an unreachable Cezar only warns
+    (HOM-1032): the 5-run limit and the reviewed-SHA rule then count Orca runs only. With Cezar
+    as the engine a read error stops (exit 3); `strict=False` (find_run) only warns."""
     if SILNIK == "orca":
-        bez = os.environ.get("PR_REVIEW_BEZ_CEZARA") == "1"
-        if not os.path.exists(CEZAR):
-            why = "no client %s" % CEZAR
-        else:
+        # HOM-1032: safe to drop the HOM-728 block, Cezar has started no run since 2026-11-29.
+        try:
             r = subprocess.run([CEZAR, "GET", "/runs"], capture_output=True, text=True)
-            try:
-                runs = json.loads(r.stdout) if not r.returncode else None
-            except ValueError:
-                runs = None
+            runs = json.loads(r.stdout) if not r.returncode else None
             why = None if isinstance(runs, list) else r.stderr.strip()[:120]
+        except FileNotFoundError:
+            why = "no client %s" % CEZAR
+        except (OSError, ValueError) as e:
+            why = str(e)[:120]
         if why is not None:
-            if strict and not bez:
-                die(3, "Cezar runs not read (%s); the run limit and the reviewed-SHA rule need "
-                    "them (a host without Cezar: PR_REVIEW_BEZ_CEZARA=1)" % why)
             print("pr-review: warning: Cezar runs not read (%s); the run limit and the "
                   "reviewed-SHA rule count Orca runs only" % why, file=sys.stderr)
             return []

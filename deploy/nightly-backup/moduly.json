@@ -1,0 +1,79 @@
+{
+ "pbs": [
+  {
+   "stack": "immich",
+   "folder": "immich",
+   "id": "immich-library-auto",
+   "archive": "immich-library.pxar",
+   "keep": "long",
+   "order": 10,
+   "required": true
+  },
+  {
+   "stack": "paperless",
+   "folder": "dokumenty",
+   "id": "documents-auto",
+   "archive": "documents.pxar",
+   "keep": "long",
+   "order": 20,
+   "before": "paperless-export"
+  },
+  {
+   "stack": "poczta",
+   "folder": "poczta",
+   "id": "mail-auto",
+   "archive": "mail.pxar",
+   "keep": "long",
+   "order": 30
+  },
+  {
+   "stack": "zdrowie",
+   "folder": "zdrowie/surowe",
+   "id": "zdrowie-auto",
+   "archive": "health.pxar",
+   "keep": "long",
+   "order": 40
+  }
+ ],
+ "offsite": [
+  {
+   "stack": "immich",
+   "folder": "immich",
+   "exclude": [
+    "thumbs",
+    "encoded-video"
+   ]
+  },
+  {
+   "stack": "paperless",
+   "folder": "dokumenty"
+  },
+  {
+   "stack": "poczta",
+   "folder": "poczta"
+  },
+  {
+   "stack": "zdrowie",
+   "folder": "zdrowie/surowe",
+   "optional": true
+  }
+ ],
+ "dump": [
+  {
+   "name": "firefly",
+   "kind": "postgres",
+   "db": "firefly",
+   "files": {
+    "service": "app",
+    "path": "/var/www/html/storage/upload"
+   },
+   "order": 10
+  },
+  {
+   "name": "spliit",
+   "kind": "postgres",
+   "db": "spliit",
+   "order": 20
+  }
+ ]
+}

@@ -29,6 +29,9 @@ def read(name):
         return f.read()
 
 
+DATA = os.path.join(HERE, "moduly.json")
+
+
 def pattern():
     return re.search(r"^pattern='(.*)'$", read("wait-for-vzdump"), re.M).group(1)
 
@@ -189,6 +192,7 @@ class Dumps(unittest.TestCase):
         self.zb.DEST = os.path.join(self.tmp, "crucial", "zrzuty")
         self.zb.STATE = os.path.join(self.tmp, "crucial", "zrzuty-stan", "stan.json")
         self.zb.KEEP = 2
+        self.zb.DATA = DATA
         self.zb.log = lambda msg, err=False: self.logs.append(msg)
         self.logs, self.calls, self.where = [], [], []
         self.vw_age, self.tables, self.magic, self.pull_corrupt = 60, "12", b"PGDMP", False
@@ -314,6 +318,31 @@ class Dumps(unittest.TestCase):
         self.assertEqual(pg, {"101"})
         self.assertEqual({c for c, x in self.where if x.startswith("rm -rf")}, {"101", "109"})
 
+    def test_exact_call_sequence(self):   # HOM-1031: the data file changes nothing
+        self.assertEqual(self.zb.main(), 0, self.logs)
+        got = [(c, re.sub(r"\d{8}_\d{6}", "T", x)) for c, x in self.where]
+        got = [(c, x) for c, x in got if c == "101"]
+        s = "/var/tmp/zrzuty-baz"
+        dc = "docker compose -f /opt/%s/docker-compose.yml exec -T"
+        dump = [("101", dc % n + " db sh -c 'pg_dump -U %s -d %s -Fc -f /tmp/zrzut.dump " % (n, n)
+                 + "&& pg_restore --list /tmp/zrzut.dump | grep -c \"TABLE DATA\"' "
+                 + "&& %s db cat /tmp/zrzut.dump > %s/%s_T.dump " % (dc % n, s, n)
+                 + "&& %s db rm -f /tmp/zrzut.dump" % (dc % n)) for n in ("firefly", "spliit")]
+        fetched = lambda f: [("101", f"sha256sum {s}/{f}"), ("101", f"pull {s}/{f}")]
+        tar = ("101", dc % "firefly" + f" app tar -C /var/www/html/storage/upload -czf - . > {s}/firefly-pliki_T.tar.gz")
+        self.assertEqual(got, [("101", f"rm -rf {s} && mkdir -m 700 {s}"),
+                               dump[0], *fetched("firefly_T.dump"), tar, *fetched("firefly-pliki_T.tar.gz"),
+                               dump[1], *fetched("spliit_T.dump"), ("101", f"rm -rf {s}")])
+        self.assertEqual(list(self.state()["pozycje"]), ["vaultwarden", "firefly", "spliit"])
+
+    def test_missing_data_file_is_an_error(self):   # HOM-1031
+        self.zb.DATA = os.path.join(self.tmp, "brak.json")
+        self.assertEqual(self.zb.main(), 1)
+        self.assertEqual(self.where, [])
+        s = self.state()
+        self.assertEqual(s["wynik"], "blad")
+        self.assertIn("brak.json", s["pozycje"]["dane"]["blad"])
+
     def test_one_ct_down_fails_only_its_items(self):   # HOM-370
         real = self.zb.ct
 
@@ -343,12 +372,12 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("ssh", read("immich-pbs-backup").replace("pbs-poweroff", ""))
 
     def run_backup(self, media_files=(), fail_on="", doc_files=(), pct_rc=0, mail_files=(),
-                   health_files=(), nas_files=None, nas_mounted=True):
+                   health_files=(), nas_files=None, nas_mounted=True, data=DATA, immich=True):
         """Run immich-pbs-backup with a fake proxmox-backup-client; return (rc, calls, out)."""
         import tempfile
         tmp = _mkdtemp()
         crucial = os.path.join(tmp, "crucial")
-        os.makedirs(os.path.join(crucial, "immich", "library"))
+        os.makedirs(os.path.join(crucial, "immich", "library") if immich else crucial)
         for rel in media_files:
             os.makedirs(os.path.dirname(os.path.join(crucial, "media", rel)), exist_ok=True)
             open(os.path.join(crucial, "media", rel), "w").close()
@@ -385,11 +414,59 @@ class Wiring(unittest.TestCase):
                     % (calls, fail_on, fail_on or "NONE"))
         os.chmod(pbc, 0o755)
         env = {**os.environ, "NB_CRUCIAL": crucial, "NB_PBC": pbc, "NB_MOUNTPOINT": mp,
-               "NB_PCT": pct, "NB_NAS": nas, "NB_FSTAB": fstab,
+               "NB_PCT": pct, "NB_NAS": nas, "NB_FSTAB": fstab, "NB_DANE": data,
                "PBS_REPOSITORY": "u@pbs!t@h:wd12"}
         r = subprocess.run(["bash", path("immich-pbs-backup")], capture_output=True, text=True, env=env)
         lines = open(calls).read().splitlines() if os.path.exists(calls) else []
         return r.returncode, lines, r.stdout + r.stderr
+
+    FULL = dict(media_files=("muzyka/a.mp3",), doc_files=("media/a.pdf",), mail_files=("wp/INBOX/cur/1",),
+                health_files=("surowe/withings/2026/11/a.json",), nas_files=("wspolne/a",))
+
+    def test_exact_call_sequence(self):   # HOM-1031: the data file changes nothing
+        rc, calls, out = self.run_backup(**self.FULL)
+        self.assertEqual(rc, 0, out)
+        tmp = calls[0].split()[1].split(":", 1)[1].rsplit("/crucial/immich", 1)[0]
+        repo = "--repository u@pbs!t@h:wd12"
+        long = "--keep-daily 14 --keep-weekly 8 --keep-monthly 12"
+        media = "--keep-daily 7 --keep-weekly 4"
+
+        def copy(archive, folder, bid, keep, extra=""):
+            return [f"backup {archive}:{tmp}/{folder} {repo} --backup-type host --backup-id {bid} "
+                    f"--crypt-mode none{extra}", f"prune host/{bid} {repo} {keep}"]
+        export = ("pct exec 101 -- docker compose -f /opt/paperless/docker-compose.yml exec -T webserver "
+                  "document_exporter ../export --delete --no-thumbnail --no-progress-bar")
+        self.assertEqual(calls, [
+            *copy("immich-library.pxar", "crucial/immich", "immich-library-auto", long),
+            export,
+            *copy("documents.pxar", "crucial/dokumenty", "documents-auto", long),
+            *copy("mail.pxar", "crucial/poczta", "mail-auto", long),
+            *copy("health.pxar", "crucial/zdrowie/surowe", "zdrowie-auto", long),
+            *copy("nas.pxar", "szybki", "nas-auto", long, " --exclude lost+found"),
+            *copy("media-library.pxar", "crucial/media", "media-library-auto", media)])
+
+    def test_required_copy_stops_the_run(self):   # HOM-1031: immich is required
+        for fail_on, n in (("immich-library-auto", 1), ("host/immich-library-auto", 2)):
+            rc, calls, out = self.run_backup(fail_on=fail_on, **self.FULL)
+            self.assertEqual((rc, len(calls)), (1, n), out)
+        rc, calls, out = self.run_backup(immich=False)
+        self.assertEqual((rc, calls), (1, []), out)
+        self.assertIn("nie istnieje albo jest pusty", out)
+
+    def test_missing_or_broken_data_file_is_an_error(self):   # HOM-1031
+        tmp = _mkdtemp()
+        bad = [os.path.join(tmp, "brak.json")]
+        entry = '{"folder": "immich", "id": "a", "archive": "a.pxar", "keep": "long", "order": 1%s}'
+        for i, text in enumerate(("", "{}", '{"pbs": []}', '{"pbs": [{"folder": "immich"}]}',
+                                  '{"pbs": [%s]}' % (entry % ', "before": "nope"'),
+                                  '{"pbs": [%s]}' % (entry % "").replace("long", "short"))):
+            bad.append(os.path.join(tmp, f"{i}.json"))
+            with open(bad[-1], "w") as f:
+                f.write(text)
+        for data in bad:
+            rc, calls, out = self.run_backup(data=data, **self.FULL)
+            self.assertEqual((rc, calls), (1, []), data + out)
+            self.assertIn("BŁĄD", out)
 
     def test_media_skipped_when_empty(self):
         rc, calls, out = self.run_backup()
@@ -438,7 +515,7 @@ class Wiring(unittest.TestCase):
         rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",), doc_files=("media/a.pdf",),
                                          fail_on="documents-auto")
         self.assertEqual(rc, 1)
-        self.assertIn("BŁĄD: backup dokumentów", out)
+        self.assertIn("BŁĄD: kopia documents-auto", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
 
     def test_mail_backed_up_before_media(self):
@@ -454,14 +531,14 @@ class Wiring(unittest.TestCase):
 
     def test_mail_skipped_when_empty(self):
         rc, calls, out = self.run_backup()
-        self.assertIn("Poczta:", out)
+        self.assertIn("Kopia mail-auto:", out)
         self.assertFalse(any("mail-auto" in c for c in calls))
 
     def test_mail_failure_does_not_skip_media(self):
         rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",), mail_files=("wp/INBOX/cur/1",),
                                          fail_on="mail-auto")
         self.assertEqual(rc, 1)
-        self.assertIn("BŁĄD: backup poczty", out)
+        self.assertIn("BŁĄD: kopia mail-auto", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
 
     def test_health_archive_backed_up_before_media(self):   # HOM-278
@@ -479,13 +556,13 @@ class Wiring(unittest.TestCase):
 
     def test_health_skipped_when_empty_failure_does_not_skip_media(self):
         rc, calls, out = self.run_backup()
-        self.assertIn("Zdrowie:", out)
+        self.assertIn("Kopia zdrowie-auto:", out)
         self.assertFalse(any("zdrowie-auto" in c for c in calls))
         rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",),
                                          health_files=("surowe/withings/2026/11/a.json",),
                                          fail_on="zdrowie-auto")
         self.assertEqual(rc, 1)
-        self.assertIn("BŁĄD: backup archiwum zdrowia", out)
+        self.assertIn("BŁĄD: kopia zdrowie-auto", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
 
     def test_nas_backed_up_before_media(self):   # HOM-281
@@ -524,6 +601,13 @@ class Wiring(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("BŁĄD: backup dysku sieciowego", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
+
+    def test_data_file_is_installed_where_the_runners_read_it(self):   # HOM-1031
+        import json
+        files = json.loads(read("manifest.json"))["files"]
+        self.assertEqual(files[0]["src"], "moduly.json")   # before the scripts that need it
+        for name in ("immich-pbs-backup", "zrzuty-baz", "kopia-poza-domem"):
+            self.assertIn(files[0]["dest"], read(name), name)
 
     def test_no_secrets(self):
         for name in os.listdir(HERE):
@@ -762,7 +846,8 @@ class Offsite(unittest.TestCase):
         k.is_mount = lambda p: p == k.CRUCIAL
         k.wait_for_night_backup = lambda: True
         k.BACKUP_PAUSE = 0
-        for s in k.SOURCES:
+        k.DATA = DATA
+        for s in ("immich", "dokumenty", "poczta", "zrzuty"):
             os.makedirs(os.path.join(k.CRUCIAL, s))
             open(os.path.join(k.CRUCIAL, s, "plik"), "w").close()
         os.makedirs(k.BIN_DIR)
@@ -881,8 +966,10 @@ class Offsite(unittest.TestCase):
         self.assertIn("--drive-chunk-size 32M", backup)
         self.assertIn("rclone.connections=2", backup)
         self.assertIn("--exclude /mnt/crucial/immich/thumbs", backup)
-        for s in self.k.SOURCES:
-            self.assertIn(os.path.join(self.k.CRUCIAL, s), backup)
+        paths = " ".join(os.path.join(self.k.CRUCIAL, s) for s in ("immich", "dokumenty", "poczta", "zrzuty"))
+        self.assertTrue(backup.endswith(   # HOM-1031: exact sources and excludes
+            " backup --json --tag nocna --host pve --exclude-caches --exclude /mnt/crucial/immich/thumbs "
+            "--exclude /mnt/crucial/immich/encoded-video " + paths), backup)
         forget = [a for a in self.args() if " forget " in a][0]
         self.assertIn("--keep-daily 7", forget)
         self.assertNotIn("--prune", forget)
@@ -896,6 +983,16 @@ class Offsite(unittest.TestCase):
         self.assertIsNone(self.k.sources_problem())
         open(os.path.join(health, "plik"), "w").close()
         self.assertEqual(self.k.backup_paths()[-1], health)
+
+    def test_missing_data_file_is_an_error(self):   # HOM-1031
+        self.configure()
+        self.k.DATA = os.path.join(self.tmp, "brak.json")
+        self.assertEqual(self.run_at(), 1)
+        st = self.state()
+        self.assertEqual(st["wynik"], "blad")
+        self.assertIn("brak.json", st["opis"])
+        self.assertFalse(os.path.exists(os.path.join(self.k.BIN_DIR, "args.log")))
+        self.assertEqual(self.k.main(["x", "stan"]), 0)   # commands without sources need no data
 
     def test_sunday_prunes_and_checks(self):
         self.configure()

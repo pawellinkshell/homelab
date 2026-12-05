@@ -1,7 +1,9 @@
 """Tests for scripts/cezar/archiwizuj (HOM-410)."""
+import contextlib
 import datetime as dt
 import importlib.machinery
 import importlib.util
+import io
 import os
 import unittest
 
@@ -36,6 +38,30 @@ class ToArchive(unittest.TestCase):
     def test_zero_hours_takes_recent(self):
         runs = [run("new", "failed", "2026-11-20T11:59:00Z")]
         self.assertEqual(len(m.to_archive(runs, NOW, 0)), 1)
+
+
+class CezarDown(unittest.TestCase):
+    def main(self, client):
+        saved, m.CEZAR = m.CEZAR, client
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                rc = m.main(["--tak"])
+        finally:
+            m.CEZAR = saved
+        return rc, err.getvalue()
+
+    def test_missing_client_only_warns(self):
+        # HOM-1032 A1
+        rc, err = self.main(os.path.join(os.path.dirname(_path), "no-cezar-api"))
+        self.assertEqual(rc, 0)
+        self.assertIn("archiwizuj:", err)
+
+    def test_api_down_only_warns(self):
+        # HOM-1032 A1: the client runs but the API does not answer
+        rc, err = self.main("/bin/false")
+        self.assertEqual(rc, 0)
+        self.assertIn("archiwizuj:", err)
 
 
 if __name__ == "__main__":

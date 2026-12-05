@@ -4,7 +4,7 @@ description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
 code_refs: [deploy/firefly/.env.example, deploy/firefly/README.md, deploy/firefly/cron.py, deploy/firefly/test_cron.py, deploy/firefly/docker-compose.yml, deploy/firefly/manifest.json, deploy/firefly/ts-config/**, scripts/finanse/**, docs/finanse.md]
 docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, deploy/firefly/README.md, deploy/spliit/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:07:40Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit
@@ -24,7 +24,7 @@ The Firefly stack is module [firefly](okf:modules/firefly) (contract, events, ag
 - Scripts in `scripts/finanse/`: `kategorie.py` (categories/tags), `przeplywy.py` (monthly cash-flow), `paragony.py` (manual receipt reader via `claude -p`, core shared with the automatic step `deploy/paperless/terminy/paragon_odczyt.py`; Paperless via the agent gate `192.168.51.25:8202` with `bramka-token`, PAPERLESS_TOKEN switches to direct, HOM-247), importers per bank (CSV importers share `firefly_api.call`, retry on 5xx, HOM-632). Tests `test_*.py` there.
 - Partner rules: tag `wspólne z partnerką` (set by owner), category „Rozliczenia z partnerką”; local rules file `~/.config/homelab/finanse.json` (not in repo).
 - Bills (HOM-147): `date` = first payment of the standing order (day 5 for Alior „previous working day” bills 12/13, since Firefly has no holiday shift), notes line 1 „Od … do …”/„Od …, bezterminowo”, end_date only on instalments (Firefly keeps listing pay dates past it; set bill inactive after last instalment). Own transfers Erste→Alior 6000 and Alior→PKO 3850 are recurrences 1–2, `active=false` on purpose (bank import brings them; active would duplicate). Bill rules 1–15, 89–92 checked vs full history 2026-11-15.
-- Backup: all in CT 101 vzdump. Nightly `pg_dump -Fc` of Firefly (+ `upload` volume tar) and Spliit to `pve:/mnt/crucial/zrzuty/{firefly,spliit}` for the offsite copy (HOM-250, card [backup](backup.md)); restore steps `docs/kopia-poza-domem.md` („Odtworzenie baz”). Renaming db user/name or compose path breaks `zrzuty-baz` (`STACKS`).
+- Backup: all in CT 101 vzdump. Nightly `pg_dump -Fc` of Firefly (+ `upload` volume tar) and Spliit to `pve:/mnt/crucial/zrzuty/{firefly,spliit}` for the offsite copy (HOM-250, card [backup](backup.md)); restore steps `docs/kopia-poza-domem.md` („Odtworzenie baz”). Renaming db user/name or compose path breaks `zrzuty-baz` (list from `backup.dump` in the `module.yaml` files).
 
 ## Do
 1. Run `python3 scripts/finanse/test_finanse.py` (and the other `test_*.py`, `deploy/firefly/test_*.py`) after script changes.

@@ -369,6 +369,21 @@ class OrcaRuns(unittest.TestCase):
         self.assertEqual(rc, 3)
         self.assertEqual(calls, ["wdrozenia", "kopie", "cezar", "orca"])
 
+    def test_cykl_only_warns_when_cezar_api_is_down(self):
+        # HOM-1032 A1: no cezar-api = a warning, the cycle still succeeds
+        saved = (zh.CEZAR, zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_orca, zh.nights_to_judge)
+        err = io.StringIO()
+        try:
+            zh.CEZAR = os.path.join(os.path.dirname(__file__), "no-cezar-api")
+            zh.cmd_wdrozenia = zh.cmd_kopie = zh.cmd_orca = lambda a, ev: 0
+            zh.nights_to_judge = lambda now: []
+            with contextlib.redirect_stderr(err):
+                rc = zh.cmd_cykl(type("A", (), {"dry_run": True})(), [])
+        finally:
+            zh.CEZAR, zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_orca, zh.nights_to_judge = saved
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertIn("cezar-api", err.getvalue())
+
     def test_event_types_described(self):
         for t in ("execution.orca_run.started", "execution.orca_run.finished",
                   "execution.orca_run.failed", "execution.orca_run.cancelled",

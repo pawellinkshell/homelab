@@ -4,7 +4,7 @@ description: Module firefly - household ledger (Firefly III, Data Importer, bank
 parent: papers-and-money
 code_refs: [deploy/firefly/**, scripts/finanse/**]
 docs: [deploy/firefly/README.md, docs/finanse.md, docs/finanse-dokumenty.md, docs/finanse-zobowiazania.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:07:40Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -18,7 +18,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Glue containers and their detail cards: bank pull, balances, consents, own transfers [finance-bank-sync](../../okf/finance-bank-sync.md); document matching and the `nakladka` column [finance-documents](../../okf/finance-documents.md); loans tab [finance-loans](../../okf/finance-loans.md); receipts page `paragony` and currency at the gates [finance-receipts](../../okf/finance-receipts.md). Stack-wide facts (banks, tokens, bills, partner rules): [finance](../../okf/finance.md).
 - Events: emits `finance.transactions.imported`, `finance.transaction.matched`, `finance.expense.shared`; consumes `bank.transactions.provided`, `mail.document.queued`, `paperless.receipt.read`, `finance.settlement.computed`. Carriers: [events.yaml](@/agent/events.yaml); who is on the other side: the domain `wiring.yaml`. [`.ai/cezar/services/firefly/events.yaml`; compose mounts]
 - Secrets: `/opt/firefly/.env` (600, names in `.env.example`), `eb-private.pem` (Enable Banking key, owner 33, mode 440), `sekrety/` (Firefly PAT `dokumenty-dopasowanie`, Paperless token, Spliit group file). Standard: [secrets](okf:platform/standards/secrets). [`deploy/firefly/.env.example`; compose comments]
-- Backup: everything on the CT 101 disk (nightly vzdump `all=1`), plus nightly `pg_dump -Fc` of db `firefly` and a tar of the `upload` volume to `pve:/mnt/crucial/zrzuty/firefly`. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/zrzuty-baz:43-44`]
+- Backup: everything on the CT 101 disk (nightly vzdump `all=1`), plus nightly `pg_dump -Fc` of db `firefly` and a tar of the `upload` volume to `pve:/mnt/crucial/zrzuty/firefly`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup.dump`; `deploy/nightly-backup/zrzuty-baz` `dump_postgres`]
 - Monitoring: Gatus „Firefly III” (`:8100/health`) and „Paragony → Spliit” (`/homelab/paragony/zdrowie`); smoke `firefly` (logowanie, API); Homepage tiles in [generated.md](@/generated.md). [`deploy/homepage/gatus/config.yaml`; `deploy/smoke/smoke.py`]
 - Updates: Renovate + WUD (`version-X.Y.Z` tags, python `3.13.x-alpine`); renowacja deploys it (`AUTO`); Firefly III migrates its database on start. [compose labels; `deploy/smoke/renowacja.py:72`; README „Aktualizacje”]
 - Scripts outside the stack (not in the manifest, run by hand): `scripts/finanse/` (bank CSV importers, categories, cash-flow, manual receipt reader; tests `test_*.py`). [`.ai/okf/finance.md` Facts; `deploy/firefly/manifest.json`]

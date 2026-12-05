@@ -4,7 +4,7 @@ description: Module paperless - document archive (Paperless-ngx with OCR, import
 parent: papers-and-money
 code_refs: [deploy/paperless/**]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:35:30Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
 stale_after: "2027-03-04"
 ---
 # Module: paperless
@@ -22,7 +22,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Accounts and schema: `schemat.py` (types, tags, inbox tag `skrzynka`), `terminy-schemat.py`, `dopasowanie-schemat.py` (field `Firefly`, tag `firefly`), `konto-podgladu.py` (account profiles `ha`, `mcp`, `bramka` view only, `dopasowanie` also `change_document`; resets perms on every run). All run as `manage.py shell` in `webserver` and create only missing items. [`deploy/paperless/konto-podgladu.py:18-32`; README „Schemat porządku”]
 - Events: emits `paperless.document.consumed`, `paperless.deadline.updated`, `paperless.receipt.read`, `paperless.export.done`; consumes `mail.attachment.saved`, `scan.uploaded`, `finance.transaction.matched`. Carriers: [events.yaml](@/agent/events.yaml); the other side and the documents–finance cycle: the domain `wiring.yaml`. [compose mounts; `.ai/cezar/services/paperless/events.yaml`]
 - Secrets: `/opt/paperless/.env` (600, names in `.env.example`), `sekrety/` (tokens of accounts `terminy`, `ha`, `mcp`, MCP client tokens, Claude subscription token). PDF passwords sit in plain text in the DB and the export. Standard: [secrets](okf:platform/standards/secrets). [`deploy/paperless/manifest.json` description; README „PDF-y z hasłem”]
-- Backup: DB, index and `stan/` on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (keep 14 daily, 8 weekly, 12 monthly) right after a fresh `document_exporter`, and in the offsite copy. No `pg_dump`. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup:25,53-75`; `deploy/nightly-backup/kopia-poza-domem:55`]
+- Backup: DB, index and `stan/` on the CT 101 disk (nightly vzdump `all=1`); `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (keep 14 daily, 8 weekly, 12 monthly) right after a fresh `document_exporter`, and in the offsite copy. No `pg_dump`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup`; `deploy/nightly-backup/immich-pbs-backup` `before_paperless_export`]
 - Monitoring: Gatus „Paperless-ngx” (`:8000`) and „Paperless dla Claude (MCP)” (`:8130/health`); smoke `paperless` (API, wyszukiwanie, MCP, MCP bez tokenu); Homepage tiles in [generated.md](@/generated.md). [`deploy/homepage/gatus/config.yaml`; `deploy/smoke/smoke.py:641-643`]
 - Updates: Renovate + WUD for the images; `terminy` is a local image WUD skips (`wud.watch: "false"`), Renovate bumps its Dockerfile (base image, Claude Code); renowacja deploys the stack (`AUTO`); Postgres majors only by hand. [compose labels; `renovate.json`; `deploy/smoke/renowacja.py:72`]
 
