@@ -53,7 +53,7 @@ Plik [`managed-settings.d/10-wspolne.json`](managed-settings.d/10-wspolne.json) 
 | Autokompakcja | 200 000 tokenów |
 | Limit wyjścia poleceń / odczytu pliku | 15 000 znaków / 12 000 tokenów |
 | Stopka Claude w commitach i PR | pusta |
-| Wspólne instrukcje dla agenta (`claudeMd`, [HOM-735](https://linear.app/pawel-linkshell-homelab/issue/HOM-735)) | odpowiedź w rozmowie kończy linia `Exit yes` albo `Exit no` (czy sesję można zamknąć), poza przebiegami bez człowieka i narzuconym formatem; nową regułę od właściciela dopisuje się tutaj, więc obowiązuje wszystkie trzy instancje |
+| Wspólne instrukcje dla agenta (`claudeMd`, [HOM-735](https://linear.app/pawel-linkshell-homelab/issue/HOM-735)) | odpowiedź w rozmowie kończy linia `Exit yes` albo `Exit no` (czy sesję można zamknąć), poza przebiegami bez człowieka i narzuconym formatem; zadanie Done jest skończone, a każda pozostała praca dostaje nowe zadanie ([HOM-1067](https://linear.app/pawel-linkshell-homelab/issue/HOM-1067)); nową regułę od właściciela dopisuje się tutaj, więc obowiązuje wszystkie trzy instancje |
 
 **Sprawdzone 2026-11-28** na laptopie (Claude Code 2.1.332, nowe sesje `claude -p`, Sonnet 5.5, bez ustawień użytkownika), przed i po instalacji pliku:
 
