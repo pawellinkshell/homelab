@@ -5,12 +5,13 @@ description: One unit per session; claim, checkpoint, hand off, archive yourself
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
 sources:
   - {id: HOM-218, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-218"}
   - {id: agent-handoff, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/agent-handoff.md"}
 ---
 # Policy: Session lifecycle
+Copy that applies (HOM-1014): [platform/policies/session-lifecycle](../../platform/policies/session-lifecycle.md); a rule change goes there and the same PR mirrors it here.
 
 ## Rules
 - Before starting an issue: post a claim, then check `git worktree list`, `git ls-remote origin '*hom-xx*'` and `ListAgents`; if another session has it, yield (handoff exit 8).
