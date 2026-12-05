@@ -1,1 +1,1 @@
-{"immich": {"asset_id": "fb0fd8ab-d88e-4af2-ae47-e83d76aa8d0b"}, "paperless": {"query": "umowa"}, "wylaczone": {"ct101-op": "HOM-625: czeka na nocne `ssh pve-op deploy ct101-op`; usunąć po wdrożeniu"}, "oczekiwane": {}}
+{"wylaczone": {"ct101-op": "HOM-625: czeka na nocne `ssh pve-op deploy ct101-op`; usunąć po wdrożeniu"}, "oczekiwane": {}}

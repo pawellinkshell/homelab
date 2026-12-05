@@ -67,36 +67,45 @@ GH = os.environ.get("GH", os.path.expanduser("~/.local/bin/gh"))
 STATE_DIR = os.environ.get("STATE_DIRECTORY",
                            os.path.expanduser("~/.local/state/homelab-renowacja"))
 BOT = "renovate[bot]"
-# Stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes them.
-# bramka is not here: CT 108, root `pve-op deploy bramka` after an owner merge (HOM-309).
-AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "glos", "pytania", "metryki", "wiedza", "wymiana", "firefly", "spliit", "filebrowser", "immich-power-tools"}
-# HOM-582: stacks deployed after any other merge. tailnet and wud-krytyczne are outside AUTO only
-# because the owner merges their Renovate PRs; once merged they deploy like the rest.
-SCALENIA = AUTO | {"tailnet", "wud-krytyczne"}
+
+def tryby():
+    """{stack: deploy} of moduly.json, generated from module.yaml (`deploy.mode`, HOM-1027).
+    No fallback: without the file nothing may be deployed on a shorter list."""
+    with open(os.path.join(HERE, "moduly.json"), encoding="utf-8") as f:
+        return {stack: m["deploy"] for stack, m in json.load(f).items() if "deploy" in m}
+
+
+TRYBY = tryby()
+
+
+def stosy(mode):
+    """pve-op `[apps]` stacks of the modules with this deploy mode."""
+    return {s for s, d in TRYBY.items() if d["mode"] == mode and not d["component"]}
+
+
+# The sets below list by hand only what no module.yaml owns; the rest comes from TRYBY.
+# AUTO: stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes
+# them. bramka is not here: CT 108, root `pve-op deploy bramka` after an owner merge (HOM-309).
+AUTO = stosy("auto")
+# HOM-582: stacks deployed after any other merge. Those outside AUTO are there only because the
+# owner merges their Renovate PRs; once merged they deploy like the rest.
+SCALENIA = AUTO | stosy("after-owner-merge") | {"wud-krytyczne"}
 # Host components (pve-op `[deploy] components`; pve-op and claude-gate are refused in its code
 # and installed by the owner, so never here). `smoke` replaces this script: deployed last.
-KOMPONENTY = {"update-report", "glances", "cezar", "unattended-upgrades", "vzdump-check",
-              "nightly-backup", "claude-usage", "smoke", "lab", "bramka", "straznik-lacza", "ct101-op"}
-# In pve-op `[apps]` but deployed by hand on purpose. Immich and Pocket ID (HOM-420) migrate their
-# database on start and app-rollback puts back only the compose files, so an automatic rollback
-# would start the old image on a migrated database. zdrowie and beets (HOM-492): see the reasons.
-# homelab-drift reports them until someone deploys them.
+KOMPONENTY = {"update-report", "cezar", "unattended-upgrades", "nightly-backup", "claude-usage",
+              "lab", "bramka", "straznik-lacza", "ct101-op",
+              *(s for s, d in TRYBY.items() if d["component"])}
+# Deployed by hand on purpose (mode `manual`; the reason is the PR comment), e.g. a database
+# migrated on start that app-rollback does not undo (HOM-420). homelab-drift reports them until
+# someone deploys them.
 RECZNE = {
     # HOM-625: pve-op changes CT 101 only at night (23:00-06:00), renowacja runs by day
     "ct101-op": "komponent w CT 101, a pve-op zmienia CT 101 tylko w nocy (23:00–06:00); "
                 "wdrożenie ręczne `ssh pve-op deploy ct101-op` w nocy",
-    "immich": "Immich migruje bazę Postgres przy starcie, przed aktualizacją potrzebny jest zrzut "
-              "`pg_dump`, a app-rollback nie cofa bazy",
-    "pocket-id": "Pocket ID migruje bazę SQLite przy starcie, app-rollback nie cofa bazy, "
-                 "a awaria blokuje logowanie do wszystkich usług",
-    # HOM-492
-    "zdrowie": "garmin-fetch-data restartuje się w pętli przy każdej awarii łącza (HOM-480), "
-               "a stos nie ma testu smoke, więc sprawdzenie kontenerów wycofałoby dobrą wersję",
-    "beets": "oba obrazy są budowane lokalnie (Dockerfile, requirements), a stos nie ma testu smoke; "
-             "po aktualizacji trzeba obejrzeć pętlę importu",
     # HOM-582
     "langfuse": "Langfuse migruje bazy ClickHouse i Postgres przy starcie, a app-rollback nie cofa "
                 "bazy",
+    **{s: d["why"] for s, d in TRYBY.items() if d["mode"] == "manual"},
 }
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
 WDROZ_TIMEOUT = 3600

@@ -4,7 +4,7 @@ description: Platform service smoke - smoke checks of every stack and component 
 domain: foundations
 code_refs: [deploy/smoke/**, scripts/smoke/**]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:45:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: smoke
@@ -13,19 +13,20 @@ Shared platform service (tier 0, [platform](../../card.md)): it proves that what
 
 ## Facts
 - Host component in CT 103: scripts in `/usr/local/lib/homelab-smoke/`, four oneshot units with timers, run as user `claude`. [`deploy/smoke/manifest.json`]
-- `deploy/smoke/*.py` are copies of `scripts/smoke/*`; `test_smoke_copy.py` keeps them identical. [`deploy/smoke/README.md`]
+- `deploy/smoke/*.py`, `smoke.json` and `moduly.json` are copies of `scripts/smoke/*`; `test_smoke_copy.py` keeps them identical. [`deploy/smoke/README.md`]
+- `moduly.json` is generated from every `module.yaml` (checks, known objects, e2e pages, deploy mode; HOM-1027); `smoke.py`, `e2e.py` and `renowacja.py` list by hand only what has no owner, and fail without the file. [`scripts/okf/module_contracts.py` `smoke_data`; `scripts/smoke/test_smoke.py` `Contracts`]
 - `homelab-smoke.timer` (`*:7/30`): `smoke.py` checks all stacks and writes `/var/lib/claude-usage/smoke.json`, served on `192.168.51.15:8770` for the tile „Testy działania”; a failed check is a tile result, not a failed unit (`SuccessExitStatus=1`). [`deploy/smoke/homelab-smoke.timer`; `deploy/smoke/README.md` „Jak działa”]
 - App checks go through the read-only gate (`:8200/zdrowie/<x>` and the data ports), never to an app port. [`deploy/smoke/README.md` „Jak działa”]
-- Coverage: every `[apps]` stack and `[deploy]` component in `deploy/pve-op/policy.toml` has a `smoke.py` entry; a stack without a page gets a container check (`docker ps` of the compose project over ssh), a host component gets a unit check (`ssh pve-op status`, `active`). [`deploy/smoke/README.md` „Jak działa”]
+- Coverage: every `[apps]` stack and `[deploy]` component in `deploy/pve-op/policy.toml` has smoke checks (`module.yaml`, or `smoke.py` without an owner); a stack without a page gets a container check (`docker ps` of the compose project over ssh), a host component gets a unit check (`ssh pve-op status`, `active`). [`deploy/smoke/README.md` „Jak działa”]
 - `homelab-renowacja.timer` (`*:20/30`, the script skips 01:30–05:00): deploys stacks and components changed by merges through `wdroz.py` (deploy, smoke, rollback on ❌), then one `pve-op drift json`, a PR comment and label `wdrożone` or `wycofane`; ❌ also opens a Linear issue and a revert PR. State `/var/lib/homelab-renowacja/stan.json`. [`deploy/smoke/homelab-renowacja.timer`; `deploy/smoke/README.md` „Wdrożenie aktualizacji Renovate”]
-- Set `RECZNE` holds stacks and components deployed by hand on purpose (database migration on start that `app-rollback` cannot undo, a CT 101 component pve-op changes only at night, no usable smoke): renowacja never deploys or rolls them back, the drift check reports them until someone does. [`deploy/smoke/renowacja.py` `RECZNE`]
+- Set `RECZNE` holds stacks and components deployed by hand on purpose (database migration on start that `app-rollback` cannot undo, a CT 101 component pve-op changes only at night, no usable smoke): renowacja never deploys or rolls them back, the drift check reports them until someone does. [`deploy/smoke/renowacja.py` `RECZNE`; modules: `deploy.mode: manual` in `module.yaml`]
 - `homelab-drift.timer` (09:40): one read-only `ssh pve-op drift json` → `:8770/drift.json` for the tile, one agent issue when something drifted longer than 24 h. [`deploy/smoke/homelab-drift.timer`; `deploy/smoke/manifest.json` description]
 - `homelab-sprzatanie.timer` (Sun 07:10): Docker image and build-cache cleanup in CT 101 over ssh; each repository's rollback image stays 7 days after it is replaced. [`deploy/smoke/homelab-sprzatanie.timer`; `deploy/smoke/manifest.json` description]
 - Secrets: the four units see in `~/.config/homelab/` only `bramka-token`, `linear-token` and `openrouter-jev` (`TemporaryFileSystem=` + `BindReadOnlyPaths=`; `test_sekrety_jednostek.py`). [`deploy/smoke/README.md` „Sekrety”]
 
 ## Do
-- Change a check: edit `scripts/smoke/` first, copy to `deploy/smoke/`, run `python3 deploy/smoke/test_smoke_copy.py`.
-- A new stack or component gets its `smoke.py` entry in the same PR (the coverage test fails otherwise).
+- Change a check of a stack with `module.yaml`: edit that file, then `python3 scripts/okf/module_contracts.py --write`. Any other: edit `scripts/smoke/` first, copy to `deploy/smoke/`, run `python3 deploy/smoke/test_smoke_copy.py`.
+- A new stack or component gets its checks (`module.yaml`, else `smoke.py`) in the same PR (the coverage test fails otherwise).
 
 ## Don't
 - Never point a check at an app port; never deploy a stack held by an open renowacja issue. [agent folder smoke]

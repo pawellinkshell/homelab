@@ -4,6 +4,7 @@
   "files": [
     {"src": "smoke.py", "dest": "/usr/local/lib/homelab-smoke/smoke.py", "mode": "0644"},
     {"src": "smoke.json", "dest": "/usr/local/lib/homelab-smoke/smoke.json", "mode": "0644"},
+    {"src": "moduly.json", "dest": "/usr/local/lib/homelab-smoke/moduly.json", "mode": "0644"},
     {"src": "e2e.py", "dest": "/usr/local/lib/homelab-smoke/e2e.py", "mode": "0644"},
     {"src": "wdroz.py", "dest": "/usr/local/lib/homelab-smoke/wdroz.py", "mode": "0644"},
     {"src": "renowacja.py", "dest": "/usr/local/lib/homelab-smoke/renowacja.py", "mode": "0644"},
