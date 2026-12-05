@@ -72,15 +72,18 @@ class TsAuthKey(unittest.TestCase):
 
     def test_stale_env_new_does_not_loosen_mode(self):
         # HOM-1052 A2: a leftover .env.new with 0644 does not leave .env readable by others.
-        for line, stdin in writers():
+        old = "X=1\nTS_AUTHKEY=old\nND_LASTFM_APIKEY=old\nND_LASTFM_SECRET=old\n"
+        ts = "X=1\nND_LASTFM_APIKEY=old\nND_LASTFM_SECRET=old\nTS_AUTHKEY=k\n"
+        lastfm = "X=1\nTS_AUTHKEY=old\nND_LASTFM_APIKEY=k\nND_LASTFM_SECRET=s\n"
+        for (line, stdin), expected in zip(writers(), (ts, ts, lastfm, lastfm)):
             with self.subTest(line=line[:40]):
                 d = tempfile.mkdtemp()
-                for name, mode in ((".env", 0o600), (".env.new", 0o644)):
+                for name, text, mode in ((".env", old, 0o600), (".env.new", "X=1\n", 0o644)):
                     with open(os.path.join(d, name), "w") as f:
-                        f.write("X=1\n")
+                        f.write(text)
                     os.chmod(os.path.join(d, name), mode)
                 subprocess.run(["bash", "-c", line], cwd=d, input=stdin, text=True, capture_output=True, timeout=10)
-                self.assertIn("X=1\n", open(os.path.join(d, ".env")).read())
+                self.assertEqual(open(os.path.join(d, ".env")).read(), expected)
                 self.assertEqual(os.stat(os.path.join(d, ".env")).st_mode & 0o777, 0o600)
 
     def test_grep_error_leaves_env_unchanged(self):
@@ -195,13 +198,16 @@ class TsAuthKey(unittest.TestCase):
     def test_writers_accept_a_normal_env(self):
         # HOM-1060 B5: comments, closed quotes and other keys do not block a write.
         env = ("# it's ND_LASTFM_APIKEY and TS_AUTHKEY\n\nND_LASTFM_APIKEY=a\nND_LASTFM_SECRET=b\n"
-               "ND_LASTFM_LANGUAGE=pl\nTS_AUTHKEY=t\nQ=\"x y\"\nR='z'\nS=\"say \\\"hi\"\n")
+               "ND_LASTFM_LANGUAGE=pl\nTS_AUTHKEY=t\nQ=\"x y\"\nR='z'\nS=\"say \\\"hi\"\n"
+               "ND_LASTFM_SECRET_FILE=x\nTS_AUTHKEY_X=y\nOLD_TS_AUTHKEY=z\nOLD_ND_LASTFM_APIKEY=w\n")
         for path, marker, stdin in WRITERS:
             with self.subTest(path=os.path.basename(os.path.dirname(path)), marker=marker):
                 text, _ = self.run_line(env, stdin, runnable(path, marker))
                 new = ("TS_AUTHKEY=k\n",) if "Tailscale" in marker else ("ND_LASTFM_APIKEY=k\n", "ND_LASTFM_SECRET=s\n")
                 self.assertTrue(text.endswith("".join(new)), text)
-                self.assertIn("ND_LASTFM_LANGUAGE=pl\n", text)
+                for kept in ("ND_LASTFM_LANGUAGE=pl", "ND_LASTFM_SECRET_FILE=x", "TS_AUTHKEY_X=y",
+                             "OLD_TS_AUTHKEY=z", "OLD_ND_LASTFM_APIKEY=w"):
+                    self.assertIn(kept + "\n", text)
 
     def test_writers_back_up_env_first(self):
         # HOM-1060 A3: each run keeps the old .env in a new 0600 file and never overwrites an earlier copy.
