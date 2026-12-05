@@ -2,7 +2,7 @@
 
 Owner decisions (`type: Decision`, HOM-452): context, decision, consequences; `sources` point to docs or the HOM issue. Class C: propose changes in a PR.
 
-These copies apply (HOM-1021, [okf-format](../../okf-format.md) „Agent memory”); until the readers are switched, the older cards in `.ai/okf/decisions/` mirror a decision change in the same PR.
+These cards apply ([okf-format](../../okf-format.md) „Agent memory”); the older cards in `.ai/okf/decisions/` are pointers to them (HOM-1029), so a decision change goes only here.
 
 * [event-names](event-names.md) - New event types are named <context>.<noun>.<past verb> in English; old types get a mapping.
 * [core-domains](core-domains.md) - Agent factory and Papers-and-money are the core domains; they get invariants and events first.

@@ -1,6 +1,8 @@
 # Policies
 
-Durable agent rules (`type: Policy`, HOM-452) from owner feedback; local agent memory keeps only current task state and points here. Class C: propose changes in a PR.
+The cards listed here are pointers (HOM-1029). The policies that apply, and where a change goes, are in [platform policies](../../platform/policies/index.md).
+
+Durable agent rules (`type: Policy`, HOM-452) from owner feedback. Class C.
 
 * [owner-asks](owner-asks.md) - How to report to and ask the owner: Polish, full commands, full links, never ask for a go-ahead.
 * [session-lifecycle](session-lifecycle.md) - One unit per session; claim, checkpoint, hand off, archive yourself; never touch another live session's work.

@@ -1,6 +1,8 @@
 # Decisions
 
-Owner decisions (`type: Decision`, HOM-452): context, decision, consequences; `sources` point to docs or the HOM issue. Class C: propose changes in a PR.
+The cards listed here are pointers (HOM-1029). The decisions that apply, and where a change goes, are in [platform decisions](../../platform/decisions/index.md).
+
+Owner decisions (`type: Decision`, HOM-452). Class C.
 
 * [task-state-source](task-state-source.md) - What the agent factory did lives in the event ledger; Linear is plan and conversation.
 * [event-names](event-names.md) - New event types are named <context>.<noun>.<past verb> in English; old types get a mapping.
