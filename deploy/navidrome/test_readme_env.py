@@ -199,14 +199,16 @@ class TsAuthKey(unittest.TestCase):
         # HOM-1060 B5: comments, closed quotes and other keys do not block a write.
         env = ("# it's ND_LASTFM_APIKEY and TS_AUTHKEY\n\nND_LASTFM_APIKEY=a\nND_LASTFM_SECRET=b\n"
                "ND_LASTFM_LANGUAGE=pl\nTS_AUTHKEY=t\nQ=\"x y\"\nR='z'\nS=\"say \\\"hi\"\n"
-               "ND_LASTFM_SECRET_FILE=x\nTS_AUTHKEY_X=y\nOLD_TS_AUTHKEY=z\nOLD_ND_LASTFM_APIKEY=w\n")
+               "ND_LASTFM_SECRET_FILE=x\nTS_AUTHKEY_X=y\nOLD_TS_AUTHKEY=z\nOLD_ND_LASTFM_APIKEY=w\n"
+               "ND_A=pl # requires ND_LASTFM_APIKEY and ND_LASTFM_SECRET\nTS_B=1 # not TS_AUTHKEY\n")
         for path, marker, stdin in WRITERS:
             with self.subTest(path=os.path.basename(os.path.dirname(path)), marker=marker):
                 text, _ = self.run_line(env, stdin, runnable(path, marker))
                 new = ("TS_AUTHKEY=k\n",) if "Tailscale" in marker else ("ND_LASTFM_APIKEY=k\n", "ND_LASTFM_SECRET=s\n")
                 self.assertTrue(text.endswith("".join(new)), text)
                 for kept in ("ND_LASTFM_LANGUAGE=pl", "ND_LASTFM_SECRET_FILE=x", "TS_AUTHKEY_X=y",
-                             "OLD_TS_AUTHKEY=z", "OLD_ND_LASTFM_APIKEY=w"):
+                             "OLD_TS_AUTHKEY=z", "OLD_ND_LASTFM_APIKEY=w",
+                             "ND_A=pl # requires ND_LASTFM_APIKEY and ND_LASTFM_SECRET", "TS_B=1 # not TS_AUTHKEY"):
                     self.assertIn(kept + "\n", text)
 
     def test_writers_back_up_env_first(self):
