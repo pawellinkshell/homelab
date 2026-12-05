@@ -289,6 +289,17 @@ class Poziomy(unittest.TestCase):
         (score,) = lz.cezar_scores(cezar)
         self.assertEqual((score["value"], score.get("comment")), ("FAIL", None))
 
+    def test_verdict_score_takes_the_round_from_the_run_title(self):
+        # HOM-1045 A7: pr-review titles end with " run N", with a note when the run is not counted
+        outputs = {"verdict": {"exitCode": 1, "output": "x\nVERDICT: fail"}}
+        for note in ("", ", not counted: main merge only"):
+            title = "PR #901 review (HOM-928) be63f7f run 6" + note
+            cezar = dict(RUN, title=title, graphState={"outputs": outputs})
+            (score,) = lz.cezar_scores(cezar)
+            self.assertEqual((score.get("comment"), score.get("metadata")), ("runda 6", {"round": 6}), title)
+            fail = dict(check_run("verdict", "VERDICT: fail\n"), title=title + " [start:12703972]")
+            self.assertEqual([x["comment"] for x in lz.orca_scores(fail)], ["runda 6"], title)
+
     def test_scores_are_sent_and_a_failed_send_keeps_the_run(self):
         # HOM-1005 A2: the Score reaches /api/public/ingestion; a server failure is retried next tick
         run = check_run("verdict", "VERDICT: fail\n")
