@@ -50,6 +50,20 @@ class KontekstProgTest(unittest.TestCase):
         self.write(entry(205_000))
         self.assertIn("205k", self.run_hook()["hookSpecificOutput"]["additionalContext"])
 
+    def test_warns_again_after_compaction(self):
+        self.write(entry(260_000))
+        self.assertIsNotNone(self.run_hook())
+        self.write(entry(60_000))  # /compact dropped below the threshold
+        self.assertIsNone(self.run_hook())
+        self.write(entry(160_000))
+        self.assertIn("160k", self.run_hook()["hookSpecificOutput"]["additionalContext"])
+
+    def test_warns_after_compaction_that_stays_above_150k(self):
+        self.write(entry(310_000))
+        self.assertIsNotNone(self.run_hook())
+        self.write(entry(170_000))
+        self.assertIn("170k", self.run_hook()["hookSpecificOutput"]["additionalContext"])
+
     def test_sidechain_usage_is_ignored(self):
         self.write(entry(100_000), entry(400_000, sidechain=True))
         self.assertIsNone(self.run_hook())
