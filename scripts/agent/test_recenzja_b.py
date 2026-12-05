@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 import atexit
 import shutil
 
@@ -91,6 +92,30 @@ class FindingsTest(unittest.TestCase):
         out = rb.findings([mod("deploy/homepage/logo.png", patch=None)], reader(), ["homepage"])
         self.assertEqual(out, ["K2 no diff for deploy/homepage/logo.png (binary or too large): "
                                "cannot check for secrets"])
+
+    def blob_findings(self, content):
+        """K2 on a file GitHub lists without `patch`, with `gh` answering `content` for its blob."""
+        def run(cmd, **kw):
+            self.assertEqual(cmd[-1], "repos/{owner}/{repo}/git/blobs/abc123")
+            return subprocess.CompletedProcess(cmd, 1 if content is None else 0, content or b"", b"")
+        with mock.patch.object(rb.subprocess, "run", run):
+            return rb.findings([mod("deploy/homepage/a.html", patch=None, sha="abc123")],
+                               reader(), ["homepage"])
+
+    def test_missing_patch_text_blob_is_scanned(self):
+        # HOM-1071 A1: no `patch` for a text file -> K2 reads the head blob and scans it
+        self.assertEqual(self.blob_findings(b"<p>ok</p>\n"), [])
+        out = self.blob_findings(("<p>%s</p>\n" % TOKEN).encode())
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith("K2 github-token value in deploy/homepage/a.html"))
+        self.assertNotIn(TOKEN, out[0])
+
+    def test_missing_patch_unreadable_blob_fails_closed(self):
+        # HOM-1071 A2: binary, non-UTF-8, too large or unreadable blob still refuses
+        refusal = ["K2 no diff for deploy/homepage/a.html (binary or too large): "
+                   "cannot check for secrets"]
+        for content in (b"\x89PNG\0\0", b"\xff\xfe\xfa", b"a" * (1024 * 1024 + 1), None):
+            self.assertEqual(self.blob_findings(content), refusal)
 
     def test_scope_write_paths(self):
         out = rb.findings([mod("deploy/jellyfin/a.yaml"), mod("deploy/homepage/a.yaml")],
