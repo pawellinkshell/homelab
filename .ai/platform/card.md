@@ -4,7 +4,7 @@ description: Root card of the platform tier - cross-cutting software standards e
 domain: platform
 code_refs: []
 docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
@@ -36,8 +36,8 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
   - [wiedza](services/wiedza/card.md): the page that shows every knowledge card.
   - [homepage](services/homepage/card.md): the start panel that renders tiles, its API and probes.
 - [engine](engine/card.md) (id `okf:platform/engine`): the agent engine of domain `agent-factory` - one routing card per part (claude-code, orca, cezar, jev, claude-gate, gh-runner, pr-flow, tokens), detail in the older `.ai/okf/` cards.
-- Planned in the same epic (HOM-867), not written yet: owner policies and decisions moved from `.ai/okf/policies/` and `.ai/okf/decisions/` (class C, T3b).
-- Until they move, binding agent rules stay in `.ai/okf/policies/` (e.g. [clean-agent](../okf/policies/clean-agent.md)) and owner decisions in `.ai/okf/decisions/`.
+- Owner policies (durable agent rules): [policies/index.md](policies/index.md) (ids `okf:platform/policies/<x>`, T3b); these copies apply, the older cards in `.ai/okf/policies/` stay until their readers are switched.
+- Planned in the same epic (HOM-867), not written yet: owner decisions moved from `.ai/okf/decisions/` (class C, T3b); until they move they stay there.
 
 ## Do
 - A task touching a cross-cutting concern: read the standard first, then the older card it links for commands and host detail.

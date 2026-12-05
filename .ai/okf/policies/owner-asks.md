@@ -5,13 +5,14 @@ description: How to report to and ask the owner: Polish, full commands, full lin
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-24T15:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
 sources:
   - {id: HOM-220, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-220"}
   - {id: HOM-564, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-564"}
   - {id: CLAUDE.md, resource: "https://github.com/pawellinkshell/homelab/blob/main/CLAUDE.md"}
 ---
 # Policy: Talking to the owner
+Copy that applies (HOM-1014): [platform/policies/owner-asks](../../platform/policies/owner-asks.md); a rule change goes there and the same PR mirrors it here.
 
 ## Rules
 - Never ask „may I start / do X”: decide, act, report afterwards; note defaults taken in Linear. Ask only for real blockers (merge of class C, toggle, router, secret, account, decision).
