@@ -9,7 +9,7 @@ Zasada (decyzja właściciela 14.11.2026): **bez synchronizacji między aplikacj
 
 | Pole | Wartość |
 |---|---|
-| Host | CT 101 `docker`, katalog `/opt/zdrowie` (stos ręczny, jak Spliit; nie w `pve-op [apps]`) |
+| Host | CT 101 `docker`, katalog `/opt/zdrowie` (w `pve-op [apps]`: `ssh pve-op app-deploy zdrowie`; po aktualizacji obrazów przez Renovate wdrożenie ręczne) |
 | W domu | [http://192.168.51.12:8150](http://192.168.51.12:8150) (Grafana, konto `admin`) |
 | Poza domem | `https://zdrowie.tail5ef6d5.ts.net` (Tailscale, sidecar `zdrowie`, tylko tailnet, bez Funnel) |
 | Archiwum | `/mnt/crucial/zdrowie/surowe` (w kontenerze `/archiwum`) |
@@ -26,14 +26,14 @@ Zasada (decyzja właściciela 14.11.2026): **bez synchronizacji między aplikacj
 | `smartscaleconnect` | SmartScaleConnect 0.4.2: My TANITA → `/opt/zdrowie/tanita/tanita.csv` co 24 h. Nic nie wysyła do innych aplikacji. Zbieracz kopiuje CSV do archiwum, gdy się zmieni. |
 | `garmin-fetch-data` | garmin-grafana: gotowe pulpity Garmina (baza `GarminStats`). Osobne logowanie do Garmina. Te dane da się zawsze pobrać z Garmina ponownie; źródłem prawdy jest archiwum. |
 | `influxdb` | InfluxDB 1.x z logowaniem (Renovate nie proponuje 2.x: garmin-grafana i wykresy używają API 1.x). Użytkownicy: `zdrowie_admin` (zbieracz; tworzy i odbudowuje bazę `Zdrowie`), `garmin` (garmin-grafana, `GarminStats`), `grafana` (tylko odczyt obu baz). |
-| `grafana` | Grafana 13.2. Źródła danych i pulpit „Zdrowie (archiwum)” z plików (`grafana/`). |
+| `grafana` | Grafana (wersja w `docker-compose.yml`). Źródła danych i pulpit „Zdrowie (archiwum)” z plików (`grafana/`). |
 | `tailscale` | Sidecar `zdrowie`, HTTPS w tailnecie do Grafany. |
 
 ## Co pobiera zbieracz
 
 | Źródło | Jak | Do archiwum |
 |---|---|---|
-| Garmin | `garminconnect` 0.3.20, własne tokeny w `sekrety/garmin-tokeny` | Dni D-3..D-1 (zegarek dosyła dane z opóźnieniem): `podsumowanie`, `sen`, `hrv`, `stres`, `tetno`, `oddech`, `spo2`, `kroki`, `intensywnosc`, `nawodnienie`, `gotowosc`, `status_treningu`, `body_battery`, `sklad_ciala`, `cisnienie`, `aktywnosci`; każdy trening jako oryginalny ZIP z plikiem FIT w `garmin/fit/RRRR/MM/<id>.zip` (pobierany raz). |
+| Garmin | `garminconnect` (wersja w `requirements.txt`), własne tokeny w `sekrety/garmin-tokeny` | Dni D-3..D-1 (zegarek dosyła dane z opóźnieniem): `podsumowanie`, `sen`, `hrv`, `stres`, `tetno`, `oddech`, `spo2`, `kroki`, `intensywnosc`, `nawodnienie`, `gotowosc`, `status_treningu`, `body_battery`, `sklad_ciala`, `cisnienie`, `aktywnosci`; każdy trening jako oryginalny ZIP z plikiem FIT w `garmin/fit/RRRR/MM/<id>.zip` (pobierany raz). |
 | Withings | Oficjalne API, OAuth2 (własna aplikacja deweloperska, zakres `user.metrics`), `getmeas` dla wszystkich typów pomiarów | Strony odpowiedzi `getmeas` bez zmian. Pierwsze pobranie: cała historia (`lastupdate=0`), potem zmiany z ostatniej doby. Refresh token zmienia się przy każdym użyciu i jest zapisywany od razu (600). Eksport z aplikacji („Pobierz moje dane”, `withings/eksport/*.zip`, HOM-328) też trafia na wykresy: `bp.csv`, `weight.csv`, `height.csv`, `other.csv` (wyniki EKG i HRV), `aggregates_*.csv` (dzienne kroki, dystans, piętra, kalorie). Czasy w CSV są lokalne (Europe/Warsaw). Pomiar `withings` ze znacznikiem `zrodlo=eksport`; gdy API ma ten sam typ i czas, wygrywa API; przy dwóch eksportach wygrywa późniejszy (wg znacznika importu; plik bez znacznika, skopiowany ręcznie, liczy się jako najstarszy). Bez wykresów zostają w zipie: `raw_tracker_*` (próbki z opaski), `signal.csv` (przebiegi EKG), `activities.csv`. |
 | Tanita | SmartScaleConnect → CSV | Kopia CSV, gdy się zmieni. Eksport z My TANITA (`tanita/eksport/*.csv`, inne nazwy kolumn, braki jako `-`) też trafia na wykresy, łącznie z pomiarami segmentowymi; przy tym samym czasie ważenia wygrywa CSV z SmartScaleConnect. |
 | Apple Zdrowie | tylko eksport (`apple/eksport/*.zip` z `export.xml` lub `eksport.xml` z polskiego iPhone'a, albo sam plik XML) | Na wykresy (pomiar `apple`, znacznik `zrodlo` = aplikacja źródłowa): ciśnienie skurczowe i rozkurczowe, tętno, waga. Zastępuje historię Withings, gdy API Withings nie jest jeszcze autoryzowane. Rekordy zapisane przez aplikację Withings są pomijane, gdy dane Withings (eksport albo API) mają ten sam typ i czas: bez podwójnych linii. |

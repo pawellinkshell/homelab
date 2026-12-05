@@ -12,7 +12,7 @@
 | Odłożone | `/mnt/crucial/cache/muzyka-odlozone` → `/odlozone`: gorsze kopie tych samych utworów i rozpakowane archiwa (`archiwa/`); nic nie jest kasowane |
 | Konfiguracja i baza beets | `/opt/beets/config/config.yaml` (z repo: [`config/config.yaml`](config/config.yaml)), `/opt/beets/config/library.db`, log `/opt/beets/config/import.log` |
 | Użytkownik w kontenerze | `1000:1000`, właściciel `/mnt/crucial/media` |
-| Analiza dźwięku | kontener `essentia`, obraz `homelab/essentia:local` z [`essentia/Dockerfile`](essentia/Dockerfile) (Python 3.14 + [Essentia](https://essentia.upf.edu) z TensorFlow, modele Discogs-EffNet). Serwis HTTP tylko w sieci stosu (`http://essentia:8000`), muzyka tylko do odczytu, limit 2 CPU i 3 GB RAM |
+| Analiza dźwięku | kontener `essentia`, obraz `homelab/essentia:local` z [`essentia/Dockerfile`](essentia/Dockerfile) (Python 3.14 + [Essentia](https://essentia.upf.edu) z TensorFlow, modele Discogs-EffNet). Serwis HTTP tylko w sieci stosu (`http://essentia:8000`), muzyka tylko do odczytu, limit 2 CPU i 2 GB RAM |
 
 ## Jak dodać nową muzykę
 
@@ -210,14 +210,14 @@ Potem agent (`ssh docker`):
 
 ```bash
 cd /opt/beets
-cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py,analysis.py,discogsfill.py,identify.py,recordings.py} .   # albo z klonu repo
+cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py,analysis.py,discogsfill.py,identify.py,recordings.py,spotifylib.py} .   # albo z klonu repo
 cp -r ~/homelab/deploy/beets/essentia .   # Dockerfile, requirements*.txt, analyze.py, shazam.py
 mkdir -p config /mnt/crucial/media/muzyka-do-importu /mnt/crucial/media/dzwonki /mnt/crucial/cache/muzyka-odlozone
 cp ~/homelab/deploy/beets/config/{config.yaml,deezer-pass.yaml} config/
 docker compose build --pull && docker compose up -d
 ```
 
-Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py`, `analysis.py`, `discogsfill.py`, `identify.py` lub `recordings.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
+Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py`, `analysis.py`, `discogsfill.py`, `identify.py`, `recordings.py` lub `spotifylib.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
 
 Zmiany z repo wdraża `ssh pve-op app-diff beets` i `ssh pve-op app-deploy beets` ([`manifest.json`](manifest.json), HOM-417): pve-op podmienia pliki, restartuje `beets`, a po zmianie `Dockerfile` albo plików w `essentia/` najpierw buduje obraz (`docker compose build --pull`). Ręcznie zostają `config/deezer-pass.yaml` (nazwa pasuje do listy sekretów pve-op), `config/discogs.yaml` (token) i `folder-playlists.py`.
 
