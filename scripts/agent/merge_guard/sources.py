@@ -449,9 +449,8 @@ def eval_fact(stan, opis=""):
 def reviews_passed(facts):
     """Every reviewer the class of the head needs (engine.reviews_of) passed."""
     intake = engine.intake_of(facts)
-    done = (Status.PASSED, Status.ADVISORY)  # HOM-883: an advisory Codex FAIL is a done review
-    return intake is not None and all(engine.stage_status(facts, s) in done
-                                      for s in engine.review_step(intake, facts))
+    return intake is not None and all(engine.stage_status(facts, s) == Status.PASSED
+                                      for s in engine.review_step(intake))
 
 
 def with_eval(facts, read, now, out=None):

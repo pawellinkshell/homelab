@@ -19,7 +19,7 @@ These cards apply ([okf-format](../../okf-format.md) „Agent memory”); the ol
 * [merge-settings](merge-settings.md) - The repo squash-merges only and deletes head branches; branches start from fresh main; main is protected and requires the merge-guard status, admins included.
 * [lan-scope](lan-scope.md) - Devices on the LAN that are not part of the homelab are not asked about or documented.
 * [review-limit](review-limit.md) - pr-review runs at most 5 times per PR; after the fifth FAIL the owner decides.
-* [pr-pipeline-rework](pr-pipeline-rework.md) - Matrix replay advisory and nightly, Codex review advisory, 2 fix rounds then an owner ask, main-ro moved at once after a merge, docs-only PRs without a model review.
+* [pr-pipeline-rework](pr-pipeline-rework.md) - Matrix replay advisory and nightly, Codex review blocks class B (owner 2026-12-05), 2 fix rounds then an owner ask, main-ro moved at once after a merge, docs-only PRs without a model review.
 * [language-split](language-split.md) - Owner-facing text is Polish; agent-facing text (prompts, cards, memory, commits) is English.
 * [model-routing](model-routing.md) - Use the cheapest model that keeps quality per task kind; Opus for code, host ops and class C reviews.
 * [knowledge-tools](knowledge-tools.md) - okf-agent-memory (pinned okf binary, MCP) is used; knowledge-compiler and openwiki are not deployed.

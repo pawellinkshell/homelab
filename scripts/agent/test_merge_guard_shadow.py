@@ -348,15 +348,15 @@ class Log(Sandbox):
             self.assertEqual((got["statuses"]["recenzja_codex"], got["unknown"]), (status_, unknown),
                              klasa)
 
-    def test_codex_advisory_and_not_needed_from_round_two(self):
-        # HOM-883: an advisory FAIL shows as such; from round 2 class B has no Codex review
+    def test_hom1078_codex_fail_shows_as_fail_in_every_round(self):
+        # HOM-1078 (replaces HOM-883 D2 for class B): no advisory FAIL, Codex needed in round 2+
         base = (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B", needs_eval=False),
                 Result(HEAD, Stage.REVIEW_CODEX, State.FAIL, 2))
         row = shadow.pr_row("t", Facts(1, HEAD, base), self.decision())
-        self.assertEqual(row["statuses"]["recenzja_codex"], "doradczo")
+        self.assertEqual(row["statuses"]["recenzja_codex"], "FAIL")
         later = Facts(1, HEAD, base, done=frozenset({"mg:1:%s:return" % OLD}))
         row = shadow.pr_row("t", later, self.decision())
-        self.assertEqual(row["statuses"]["recenzja_codex"], "nie_dotyczy")
+        self.assertEqual(row["statuses"]["recenzja_codex"], "FAIL")
 
     def test_no_review_is_needed_for_documentation_only(self):
         # HOM-882 (owner D5): the panel and the checklist show both reviews as not needed
@@ -434,13 +434,13 @@ class Mappings(Sandbox):
             comment(shas[6], "  REPRO:   \n\nVERDICT: fail"), {"body": None}])
         self.assertEqual(got, frozenset({shas[0]}))
 
-    def test_an_advisory_codex_fail_counts_as_reviewed(self):
-        """HOM-883 A5: the eval start and the panel read an advisory FAIL as a done review."""
+    def test_hom1078_a_codex_fail_is_never_reviewed(self):
+        """HOM-1078 A1: the eval start and the panel never read a Codex FAIL as a done review."""
         facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B",
                                        needs_eval=True),
                                 Result(HEAD, Stage.REVIEW_CLAUDE, State.PASS, 2),
                                 Result(HEAD, Stage.REVIEW_CODEX, State.FAIL, 3)))
-        self.assertTrue(sources.reviews_passed(facts))
+        self.assertFalse(sources.reviews_passed(facts))
         blocking = Facts(1, HEAD, facts.results, repro_shas=frozenset({HEAD}))
         self.assertFalse(sources.reviews_passed(blocking))
 

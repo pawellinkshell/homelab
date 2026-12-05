@@ -119,6 +119,16 @@
   details { color:var(--muted); }
   summary { cursor:pointer; padding:4px 0; }
   details ul { margin:6px 0 0; padding-left:18px; }
+  /* a block is a plate hung on the track: what holds the PR, opened for the conditions */
+  .block { margin:0 0 6px; font-size:13px; overflow-wrap:anywhere; }
+  .block summary { color:var(--limit); font:600 15px/1.3 var(--sign); border:1px solid var(--limit);
+    border-radius:3px; padding:4px 8px; }
+  .block.stop summary { color:var(--fail); border-color:var(--fail); }
+  .block p { margin-top:6px; }
+  .block ul { list-style:none; padding:0; }
+  .block li::before { content:"– "; }
+  .block li[data-ok="true"]::before { content:"✓ "; color:var(--pass); }
+  .block li[data-ok="false"]::before { content:"✗ "; color:var(--fail); }
 
   .filters { display:flex; flex-wrap:wrap; gap:4px; }
   button { font:600 14px var(--sign); color:var(--ink); background:var(--tile); cursor:pointer;
@@ -573,6 +583,78 @@ function track(statuses, parts, label) {
   td.dataset.label = label;
   return td;
 }
+// HOM-1077: why a PR is held, where that came from and what lifts it; ok: true, false, null (n/a)
+function blocks(p) {
+  const found = [];
+  const add = (id, mark, why, appears, conditions, remover) =>
+    found.push({ id, mark, why, appears, conditions, remover });
+  const review = (status, text) =>
+    ({ text, ok: status === "PASS" ? true : status === "nie_dotyczy" ? null : false });
+  const override = " Można to też świadomie pominąć etykietą „guard:override”.";
+  for (const id of p.gates || []) {
+    const dep = /^depends-on:#(\d+)$/.exec(id);
+    if (id === "hold" && p.klasa === "B") {
+      const s = p.statuses || {};
+      add(id, "hold: pauza przed scaleniem", "PR ma etykietę „hold”, więc automat go nie rusza.",
+        "Najpewniej reguła z 5 grudnia dla PR-ów zmieniających pliki w deploy/. W innym razie " +
+        "ktoś wstrzymał PR ręcznie. Reguła nie wygasa sama 18 grudnia: obowiązuje, dopóki nie " +
+        "zmienią się ustawienia automatu scalającego.",
+        [review(s.recenzja_claude, "Recenzja Claude PASS na najnowszym commicie"),
+          review(s.recenzja_codex, "Druga recenzja (Codex) PASS na tym samym commicie" +
+            (s.recenzja_codex === "doradczo" ? " (teraz tylko doradcza; mogła się też nie udać)" : "")),
+          { text: "Etykieta „hold” zdjęta", ok: false }],
+        "Etykietę zdejmuje agent, który ją nałożył." + override);
+    } else if (id === "hold" || id === "wip") {
+      add(id, id + ": ręczna pauza", "PR ma etykietę „" + id + "”, więc automat go nie rusza.",
+        "Ktoś wstrzymał PR ręcznie.", [{ text: "Etykieta „" + id + "” zdjęta", ok: false }],
+        "Etykietę zdejmuje ten, kto ją założył." + override);
+    } else if (id === "draft") {
+      add(id, "szkic", "PR jest szkicem.", "Autor otworzył go jako niegotowy.",
+        [{ text: "PR oznaczony jako gotowy do recenzji", ok: false }], "Robi to autor PR-a.");
+    } else if (dep) {
+      const closed = String(p.reason || "").includes("#" + dep[1] + " zamknięty bez scalenia");
+      add(id, "czeka na PR #" + dep[1],
+        closed ? "PR #" + dep[1] + " zamknięto bez scalenia." : "Ten PR zależy od PR-a #" + dep[1] + ".",
+        "Opis PR-a wskazuje tę zależność (Depends-On).",
+        [{ text: "PR #" + dep[1] + " scalony", ok: false }],
+        "Znika po scaleniu tamtego PR-a; błędną zależność usuwa autor z opisu." + override);
+    } else if (id === "wspolny-commit") {
+      add(id, "wspólny commit", plain(p.reason), "Kilka otwartych PR-ów wskazuje ten sam commit.",
+        [{ text: "Otwarty tylko jeden PR z tym commitem", ok: false }],
+        "Autor zamyka zbędny PR albo dodaje nowy commit.");
+    } else {
+      add(id, "wstrzymany: " + id, plain(p.reason), "Automat zgłosił nieznaną blokadę.", [], "");
+    }
+  }
+  if (p.action === "HOLD_LIMIT") {
+    add("limit", "pauza: limit", "Skończył się limit użycia modelu.", "Włącza się sama.",
+      [{ text: p.until ? "Nadszedł czas " + when(p.until) : "Limit odnowiony", ok: false }],
+      "Znika sama po odnowieniu limitu.");
+  }
+  if (p.exhausted) {
+    add("rounds", "wyczerpane rundy", "PR zużył wszystkie rundy poprawek.",
+      "Kolejne próby kończyły się niepowodzeniem.",
+      [{ text: "Właściciel przyznał nowe rundy", ok: false }], "Decyduje właściciel.");
+  }
+  return found;
+}
+const opened = new Set();  // "pr id" of the open plates, kept across redraws
+function blockView(p) {
+  return blocks(p).map(b => {
+    const items = b.conditions.map(c => {
+      const item = el("li", "", c.text + ": " +
+        (c.ok === null ? "nie dotyczy" : c.ok ? "spełnione" : "brakuje"));
+      item.setAttribute("data-ok", String(c.ok));
+      return item;
+    });
+    const node = el("details", b.id === "rounds" ? "block stop" : "block", el("summary", "", b.mark),
+      el("p", "", b.why), el("p", "", b.appears), el("ul", "", ...items), el("p", "", b.remover));
+    const key = p.pr + " " + b.id;
+    node.open = opened.has(key);
+    node.addEventListener("toggle", () => node.open ? opened.add(key) : opened.delete(key));
+    return node;
+  });
+}
 function prRow(p) {
   const [phrase, kind] = action(p.action);
   const link = el("a", "", "#" + p.pr);
@@ -593,10 +675,9 @@ function prRow(p) {
       retries ? el("div", "why", retries) : null);
   rounds.dataset.label = "Rundy";
   const stages = (p.stages || []).join(", ");
-  const next = el("td", "next", el("strong", "", phrase),
+  const next = el("td", "next", ...blockView(p), el("strong", "", phrase),
     el("div", "why", el("code", "", p.action), stages ? " " + stages : ""),
     el("div", "why", plain(p.reason) + (p.until ? " (do " + when(p.until) + ")" : "")),
-    (p.gates || []).length ? el("div", "why", "Brama: " + p.gates.map(plain).join(", ")) : null,
     (p.override || []).length
       ? el("div", "why", "Obejście guard:override: " + p.override.map(plain).join(", ")) : null);
   return el("tr", kind, pr, ...STEPS.map(([label, parts]) => track(p.statuses || {}, parts, label)),
