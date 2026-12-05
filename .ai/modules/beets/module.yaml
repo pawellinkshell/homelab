@@ -5,4 +5,4 @@ smoke:
     none: 'pętla importu muzyki, bez WWW'
 deploy:
   mode: manual
-  why: 'oba obrazy są budowane lokalnie (Dockerfile, requirements), a stos nie ma testu smoke; po aktualizacji trzeba obejrzeć pętlę importu'
+  why: 'oba obrazy są budowane lokalnie (Dockerfile, requirements), a smoke sprawdza tylko kontenery; po aktualizacji trzeba obejrzeć pętlę importu'

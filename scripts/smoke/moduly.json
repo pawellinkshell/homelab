@@ -11,7 +11,7 @@
   },
   "deploy": {
    "mode": "manual",
-   "why": "oba obrazy są budowane lokalnie (Dockerfile, requirements), a stos nie ma testu smoke; po aktualizacji trzeba obejrzeć pętlę importu",
+   "why": "oba obrazy są budowane lokalnie (Dockerfile, requirements), a smoke sprawdza tylko kontenery; po aktualizacji trzeba obejrzeć pętlę importu",
    "component": false
   }
  },
@@ -518,7 +518,7 @@
   },
   "deploy": {
    "mode": "manual",
-   "why": "garmin-fetch-data restartuje się w pętli przy każdej awarii łącza (HOM-480), a stos nie ma testu smoke, więc sprawdzenie kontenerów wycofałoby dobrą wersję",
+   "why": "garmin-fetch-data restartuje się w pętli przy każdej awarii łącza (HOM-480), więc smoke, który sprawdza kontenery, wycofałby dobrą wersję",
    "component": false
   }
  }

@@ -8,7 +8,7 @@
 | Host | CT 109 `krytyczne` (od [HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370), wcześniej CT 101), katalog `/opt/pocket-id` |
 | Port w LAN | `192.168.51.26:1411`, tylko dla Caddy i testu zdrowia (`/healthz`); przez `http://` passkeye nie działają. `192.168.51.26:4180`: oauth2-proxy (forward auth), tylko dla Caddy, po włączeniu profilu `sso` |
 | Obraz | `ghcr.io/pocket-id/pocket-id` i `quay.io/oauth2-proxy/oauth2-proxy` (wersje przypięte z digestem; Renovate + WUD) |
-| Kontener | uid 1000, `cap_drop: ALL`, `no-new-privileges` |
+| Kontener | `pocket-id` jako uid 1000, `oauth2-proxy` jako uid 65532 z `read_only`; oba z `cap_drop: ALL` i `no-new-privileges` |
 | Dane | `/opt/pocket-id/data` (baza SQLite `pocket-id.db`, wgrane pliki) |
 | Sekret | `/opt/pocket-id/.env` (600): `POCKET_ID_ENCRYPTION_KEY`; po włączeniu forward auth też `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_COOKIE_SECRET`; wzór [`.env.example`](.env.example) |
 | Kopia | nocny `vzdump` CT 109 (`all=1`) obejmuje `data/` i `.env` razem |

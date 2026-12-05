@@ -9,6 +9,7 @@ import unittest
 import atexit
 import shutil
 import tempfile
+import types
 
 
 def _mkdtemp():  # HOM-848: a temp dir of this test module, removed when the process exits
@@ -1041,7 +1042,7 @@ class Offsite(unittest.TestCase):
     def test_stop_during_retry_pause(self):   # review C1: SIGTERM between tries
         self.configure()
         real, calls = self.k.Run.backup, []
-        real_sleep, runs = self.k.time.sleep, []
+        real_time, runs = self.k.time, []
 
         def failing(run):
             runs.append(run)
@@ -1053,12 +1054,15 @@ class Offsite(unittest.TestCase):
         pause = self.k.BACKUP_PAUSE
         self.k.BACKUP_PAUSE = 10
         self.k.Run.backup = failing
-        self.k.time.sleep = term_sleep
+        # only the script's `time`: subprocess in this process also calls time.sleep (flaky, HOM-1044)
+        fake = types.SimpleNamespace(**{n: getattr(time, n) for n in dir(time) if not n.startswith("_")})
+        fake.sleep = term_sleep
+        self.k.time = fake
         try:
             self.assertEqual(self.run_at(), 0)
         finally:
             self.k.Run.backup = real
-            self.k.time.sleep = real_sleep
+            self.k.time = real_time
             self.k.BACKUP_PAUSE = pause
         self.assertEqual(len(calls), 1)
         self.assertEqual(self.state()["wynik"], "przerwane")
