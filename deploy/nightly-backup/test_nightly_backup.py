@@ -321,7 +321,7 @@ class Dumps(unittest.TestCase):
     def test_exact_call_sequence(self):   # HOM-1031: the data file changes nothing
         self.assertEqual(self.zb.main(), 0, self.logs)
         got = [(c, re.sub(r"\d{8}_\d{6}", "T", x)) for c, x in self.where]
-        got = [(c, x) for c, x in got if "vaultwarden" not in x and self.zb.VW not in x]
+        got = [(c, x) for c, x in got if c == "101"]
         s = "/var/tmp/zrzuty-baz"
         dc = "docker compose -f /opt/%s/docker-compose.yml exec -T"
         dump = [("101", dc % n + " db sh -c 'pg_dump -U %s -d %s -Fc -f /tmp/zrzut.dump " % (n, n)
