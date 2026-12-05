@@ -16,4 +16,4 @@ glossary:
   krok: one step of the night (wake, dumps, vzdump, pxar, offsite, shutdown); started, done or failed
   noc sprawdzona: the night has every step done without error (invariants noc-kompletna, noc-bez-bledow)
   retencja: kept copies, 14 daily / 8 weekly / 12 monthly
-  odtworzenie: a restore test of one guest from PBS (HOM-18); not yet an event
+  odtworzenie: a restore test of one guest from PBS (HOM-18); event backup.restore.tested (ledger, written by hand by the owner)
