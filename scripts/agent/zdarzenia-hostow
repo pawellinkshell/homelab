@@ -31,6 +31,7 @@ Nights before the first backup event in the ledger are not judged (recording not
     zdarzenia-hostow orca [--dry-run]          # import Orca runs (HOM-809)
     zdarzenia-hostow noc [YYYY-MM-DD] [--dry-run]   # judge a night (default: today)
     zdarzenia-hostow cykl                      # all imports, yesterday's night, after 07:30 today's
+                                               # (unreachable Cezar only warns, HOM-1032)
     # schedule: timer ct103-zdarzenia-hostow, every 15 min (deploy/claude-usage, HOM-418)
 
 Exit codes: 0 ok, 1 invariant violated (noc), 2 usage, 3 source or ledger error.
@@ -502,7 +503,8 @@ def cmd_cykl(a, events):
             fn(a, events)
         except Fail as e:
             print("zdarzenia-hostow: %s" % e, file=sys.stderr)
-            rc = 3
+            if fn is not cmd_cezar:  # HOM-1032: Cezar is an optional source
+                rc = 3
     for noc in nights_to_judge(dt.datetime.now()):
         a.noc = noc
         rc = max(rc, cmd_noc(a, events))

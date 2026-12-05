@@ -978,19 +978,14 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(re.search(pattern, r.stdout).group(1), ORCA_ID, r.stdout)
 
-    def test_orca_mode_without_cezar_client_blocks_unless_opted_out(self):
-        # HOM-728 (review fccb5555 B3): no client = no Cezar history: no review starts, unless
-        # the host says it has none (PR_REVIEW_BEZ_CEZARA=1): then it warns and counts Orca only.
+    def test_orca_mode_without_cezar_client_only_warns(self):
+        # HOM-1032 A1: no Cezar client = warn, count Orca runs only, the review starts.
         self.orca()
         self.env["PR_REVIEW_CEZAR"] = str(self.tmp / "no-client")
         r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
-        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
-        self.assertIn("Cezar runs not read (no client", r.stderr)
-        self.assertFalse((self.tmp / "engine_args.json").exists())
-        self.env["PR_REVIEW_BEZ_CEZARA"] = "1"
-        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("Cezar runs not read (no client", r.stderr)
+        self.assertTrue((self.tmp / "engine_args.json").exists())
 
     def test_result_of_cezar_run_without_orca_registry(self):
         # HOM-728 (review fccb5555 B1): Orca is the default but its registry is down; --result
@@ -1004,15 +999,14 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("Recenzja Cezara: PASS", (self.tmp / "comment").read_text())
 
-    def test_orca_mode_cezar_api_down_blocks(self):
-        # HOM-728 (review 398ccadd B3): the client exists but the API does not answer: the
-        # 5-run limit and the reviewed-SHA rule cannot be checked, so no review starts.
+    def test_orca_mode_cezar_api_down_only_warns(self):
+        # HOM-1032 A1: the client exists but the API does not answer: warn, start the review.
         self.orca()
         self.env["FAKE_CEZAR_DOWN"] = "1"
         r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
-        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("Cezar runs not read", r.stderr)
-        self.assertFalse((self.tmp / "engine_args.json").exists())
+        self.assertTrue((self.tmp / "engine_args.json").exists())
 
     def test_cezar_mode_survives_missing_registry(self):
         self.env.update({"ORCA_RUNS_DIR": str(self.tmp / "missing"),
