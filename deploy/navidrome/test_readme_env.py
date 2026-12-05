@@ -123,8 +123,8 @@ class TsAuthKey(unittest.TestCase):
     def test_chown_and_compose_need_a_successful_write(self):
         # HOM-1060 A3: every writer starts with cd and runs nothing after a failed cd, empty key or failed write.
         chown = "chown claude:claude .env\n"
-        both = chown + "docker compose up -d\n"
-        for (path, marker, stdin), done in zip(WRITERS, (both, both, chown, chown)):
+        node, lastfm = chown + "docker compose up -d\n", chown + "docker compose up -d navidrome\n"
+        for (path, marker, stdin), done in zip(WRITERS, (node, node, lastfm, lastfm)):
             line = raw_line(path, marker)
             empty = "\n" * stdin.count("\n")
             for name, prefix, keys, calls in (("cd", "cd() { return 1; }; ", stdin, ""),
@@ -156,9 +156,18 @@ class TsAuthKey(unittest.TestCase):
                         with self.subTest(line=line.strip()[:60]):
                             self.assertIn(CD, line)
 
-    def test_lastfm_writers_back_up_env_first(self):
+    def test_failed_chown_stops_compose(self):
+        # HOM-1060 A3: compose never runs after a failed step.
+        for path, marker, stdin in WRITERS:
+            with self.subTest(path=os.path.basename(os.path.dirname(path)), marker=marker):
+                d = tempfile.mkdtemp()
+                cmd = "cd() { :; }; " + STUBS + "chown() { return 1; }; " + raw_line(path, marker)
+                subprocess.run(["bash", "-c", cmd], cwd=d, input=stdin, text=True, capture_output=True, timeout=10)
+                self.assertFalse(os.path.exists(os.path.join(d, "calls.log")))
+
+    def test_writers_back_up_env_first(self):
         # HOM-1060 A3: the old .env stays in a 0600 copy, even over a stale 0644 one; no copy, no write.
-        for line, stdin in writers()[2:]:
+        for line, stdin in writers():
             for fail in ("", "install() { return 1; }; "):
                 with self.subTest(line=line[-60:], fail=fail):
                     d = tempfile.mkdtemp()
