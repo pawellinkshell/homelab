@@ -36,16 +36,10 @@ def readme_line(marker='read -rs -p "Klucz Tailscale'):
 
 
 # (file, marker, stdin) of the four commands that rewrite navidrome's .env: two Tailscale, two Last.fm.
-WRITERS = ((README, 'read -rs -p "Klucz Tailscale', "k
-"),
-           (skill_path("music-node-login"), 'read -rs -p "Klucz Tailscale', "k
-"),
-           (README, 'read -rs -p "API key', "k
-s
-"),
-           (skill_path("lastfm-key"), 'read -rs -p "API key', "k
-s
-"))
+WRITERS = ((README, 'read -rs -p "Klucz Tailscale', "k\n"),
+           (skill_path("music-node-login"), 'read -rs -p "Klucz Tailscale', "k\n"),
+           (README, 'read -rs -p "API key', "k\ns\n"),
+           (skill_path("lastfm-key"), 'read -rs -p "API key', "k\ns\n"))
 
 
 def writers():
@@ -128,15 +122,11 @@ class TsAuthKey(unittest.TestCase):
 
     def test_chown_and_compose_need_a_successful_write(self):
         # HOM-1060 A3: every writer starts with cd and runs nothing after a failed cd, empty key or failed write.
-        chown = "chown claude:claude .env
-"
-        both = chown + "docker compose up -d
-"
+        chown = "chown claude:claude .env\n"
+        both = chown + "docker compose up -d\n"
         for (path, marker, stdin), done in zip(WRITERS, (both, both, chown, chown)):
             line = raw_line(path, marker)
-            empty = "
-" * stdin.count("
-")
+            empty = "\n" * stdin.count("\n")
             for name, prefix, keys, calls in (("cd", "cd() { return 1; }; ", stdin, ""),
                                               ("write", "cd() { :; }; grep() { return 2; }; ", stdin, ""),
                                               ("move", "cd() { :; }; mv() { return 1; }; ", stdin, ""),
@@ -146,8 +136,7 @@ class TsAuthKey(unittest.TestCase):
                     self.assertTrue(line.startswith(CD), line[:60])
                     d = tempfile.mkdtemp()
                     with open(os.path.join(d, ".env"), "w") as f:
-                        f.write("X=1
-")
+                        f.write("X=1\n")
                     # the stubs come first so a failed cd cannot leave the real chown in place
                     subprocess.run(["bash", "-c", prefix + STUBS + line], cwd=d, input=keys, text=True,
                                    capture_output=True, timeout=10)
@@ -156,8 +145,7 @@ class TsAuthKey(unittest.TestCase):
                     if name == "cd":
                         self.assertEqual(os.listdir(d), [".env"])
                     if name != "success":
-                        self.assertEqual(open(os.path.join(d, ".env")).read(), "X=1
-")
+                        self.assertEqual(open(os.path.join(d, ".env")).read(), "X=1\n")
 
     def test_every_documented_chown_and_compose_follows_cd(self):
         # HOM-1060 A3: no chown or compose line in the README or the skills runs after a failed cd.
@@ -175,20 +163,16 @@ class TsAuthKey(unittest.TestCase):
                 with self.subTest(line=line[-60:], fail=fail):
                     d = tempfile.mkdtemp()
                     env, bak = os.path.join(d, ".env"), os.path.join(d, ".env.bak")
-                    for path, text, mode in ((env, "ND_LASTFM_APIKEY=a
-", 0o600), (bak, "stale
-", 0o644)):
+                    for path, text, mode in ((env, "ND_LASTFM_APIKEY=a\n", 0o600), (bak, "stale\n", 0o644)):
                         with open(path, "w") as f:
                             f.write(text)
                         os.chmod(path, mode)
                     subprocess.run(["bash", "-c", fail + line], cwd=d, input=stdin, text=True,
                                    capture_output=True, timeout=10)
                     if fail:
-                        self.assertEqual(open(env).read(), "ND_LASTFM_APIKEY=a
-")
+                        self.assertEqual(open(env).read(), "ND_LASTFM_APIKEY=a\n")
                     else:
-                        self.assertEqual(open(bak).read(), "ND_LASTFM_APIKEY=a
-")
+                        self.assertEqual(open(bak).read(), "ND_LASTFM_APIKEY=a\n")
                         self.assertEqual(os.stat(bak).st_mode & 0o777, 0o600)
 
 
