@@ -118,8 +118,12 @@ class Collect(unittest.TestCase):
 
     def test_collect_active_only_read_only(self):
         calls = []
-        rows = k.collect("t", docs_map={}, opener=self.fake(calls))
+        rows = k.collect("t", docs_map={}, opener=self.fake(calls), today=TODAY)
         self.assertEqual([r["id"] for r in rows], ["2293", "2317"])
+        # HOM-1022: the 01.12 instalment turns overdue after the grace days, by the date passed in
+        for day, status in ((4, "nastepna"), (5, "zalegla")):
+            later = k.collect("t", docs_map={}, opener=self.fake([]), today=TODAY.replace(month=12, day=day))
+            self.assertEqual(later[0]["harmonogram"][2]["status"], status)
         self.assertEqual(rows[0]["raty"], 7)
         self.assertEqual(rows[0]["link"], "http://192.168.51.12:8100/transactions/show/5")
         self.assertEqual(rows[1]["link"], "http://192.168.51.12:8100/accounts/show/2317")
