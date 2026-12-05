@@ -88,18 +88,26 @@ def subdirs(root, rel):
     return sorted(n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n))) if os.path.isdir(d) else []
 
 
-def runtime(manifest, root=ROOT):
-    """Runtime section from the compute card whose vmid is the manifest `ct`; [] when none (HOM-872)."""
+def compute_card(manifest, root=ROOT):
+    """(path, frontmatter) of the compute card whose vmid is the manifest `ct`; (None, {}) when none."""
     ct = str(manifest.get("ct") or "")
     for cid in subdirs(root, COMPUTE_DIR) if ct else []:
         rel = f"{COMPUTE_DIR}/{cid}/card.md"
         card = frontmatter(root, rel)
         if str(card.get("vmid", "")) == ct:
-            kind = {"lxc": "LXC", "vm": "VM"}.get(str(card.get("type")), str(card.get("type")))
-            node = str(card.get("node") or "?").replace("okf:infra/nodes/", "")
-            return ["", "## Runtime", "",
-                    f"- {kind} {ct}, node `{node}`, IP `{card.get('ip') or '?'}` (compute card `{rel}`)"]
-    return []
+            return rel, card
+    return None, {}
+
+
+def runtime(manifest, root=ROOT):
+    """Runtime section from the compute card of the manifest `ct`; [] when none (HOM-872)."""
+    rel, card = compute_card(manifest, root)
+    if not rel:
+        return []
+    kind = {"lxc": "LXC", "vm": "VM"}.get(str(card.get("type")), str(card.get("type")))
+    node = str(card.get("node") or "?").replace("okf:infra/nodes/", "")
+    return ["", "## Runtime", "",
+            f"- {kind} {manifest['ct']}, node `{node}`, IP `{card.get('ip') or '?'}` (compute card `{rel}`)"]
 
 
 def module_targets(root=ROOT):
@@ -169,7 +177,7 @@ def published(ports):
 
 
 def homepage_tiles(root, endpoints, ts_names):
-    """Tiles whose href, lan, siteMonitor or widget url hits a published ip:port or a tailnet name."""
+    """Tiles whose href, lan, siteMonitor or widget url hits an endpoint (ip:port or repo path) or a tailnet name."""
     data = miniyaml.loads(read(root, HOMEPAGE_SERVICES) or "") or []
     hits = []
     for group in data:
@@ -180,7 +188,8 @@ def homepage_tiles(root, endpoints, ts_names):
                     urls = [str(t.get(k, "")) for k in ("href", "lan", "siteMonitor", "tailscale")]
                     urls.append(str((t.get("widget") or {}).get("url", "")))
                     blob = " ".join(urls)
-                    if any(e in blob for e in endpoints) or any(f"{n}." in blob for n in ts_names):
+                    # (?!\d): port 2283 must not match :22830
+                    if any(re.search(re.escape(e) + r"(?!\d)", blob) for e in endpoints) or any(f"{n}." in blob for n in ts_names):
                         hits.append((gname, tname, t.get("href", ""), (t.get("widget") or {}).get("type", "")))
     return hits
 
@@ -213,7 +222,7 @@ def backup_facts(root, crucial_dirs, stack):
         if text is None or name.startswith("test_") or name.endswith((".md", ".json")):
             continue
         var = {m.group(1): m.group(2) for m in re.finditer(r'^\s*(\w+)="\$CRUCIAL/([\w./-]+)"', text, re.M)}
-        for m in re.finditer(r'(\w+)\.pxar:"\$(?:(\w+)|\{?CRUCIAL\}?/([\w./-]+))"(.*?)--backup-id\s+(\S+)',
+        for m in re.finditer(r'([\w-]+)\.pxar:"\$(?:(\w+)|\{?CRUCIAL\}?/([\w./-]+))"(.*?)--backup-id\s+(\S+)',
                              text, re.S):
             folder = var.get(m.group(2)) if m.group(2) else m.group(3)
             if folder and any(covers(folder, c) for c in crucial_dirs):
@@ -233,6 +242,21 @@ def on_calendar(texts):
         for m in re.finditer(r"^OnCalendar=(.*)$", text or "", re.M):
             values = values + [m.group(1).strip()] if m.group(1).strip() else []
     return values
+
+
+def tile_section(tiles):
+    return ["", "## Homepage tiles", ""] + (
+        [f"- „{g}” → „{t}”{f' (widget `{w}`)' if w else ''}: {h}" for g, t, h, w in tiles] or ["- none"])
+
+
+def folder_files(path):
+    """Files of a deploy folder and its subfolders (relative paths), without tests and docs."""
+    out = []
+    for d, dirs, names in os.walk(path):
+        dirs[:] = [x for x in dirs if x != "__pycache__" and not x.startswith(".")]
+        out += [os.path.relpath(os.path.join(d, n), path).replace(os.sep, "/") for n in names
+                if not n.startswith("test_") and not n.endswith(".md")]
+    return sorted(out)
 
 
 def generate_host(service, root=ROOT):
@@ -255,13 +279,11 @@ def generate_host(service, root=ROOT):
         out += [f"| `{f['src']}` | `{f.get('dest', '-')}` | {f.get('mode', '-')} | "
                 f"{', '.join(f'`{u}`' for u in f.get('enable') or []) or '-'} |" for f in files]
     else:
-        d = os.path.join(root, deploy)
-        names = sorted(n for n in os.listdir(d) if os.path.isfile(os.path.join(d, n))
-                       and not n.startswith("test_") and not n.endswith(".md")) if os.path.isdir(d) else []
+        names = folder_files(os.path.join(root, deploy))
         out.append("- Files in the folder: " + (", ".join(f"`{n}`" for n in names) or "none"))
     out += ["", "## Timers", ""]
     timers = []
-    for f in files:
+    for f in files or [{"src": n} for n in names]:
         if str(f.get("src", "")).endswith(".timer"):
             unit = os.path.basename(str(f.get("dest") or f["src"]))
             dropins = [read(root, f"{deploy}/{g['src']}") for g in files
@@ -269,6 +291,9 @@ def generate_host(service, root=ROOT):
             when = on_calendar([read(root, f"{deploy}/{f['src']}")] + dropins)
             timers.append(f"- `{unit}`: " + (", ".join(f"`{w}`" for w in when) or "no OnCalendar"))
     out += timers or ["- none"]
+    # a host stack publishes no ports: only a tile linking into its folder is found, so no "none" claim
+    tiles = homepage_tiles(root, [f"/{deploy}/"], [])
+    out += tile_section(tiles) if tiles else []
     out += ["", "## Backup", "", f"- Host files: the source is `{deploy}/` in git (the host's own backup: see the card)"]
     out += runtime(manifest, root)
     return "\n".join(out) + "\n"
@@ -312,6 +337,7 @@ def generate(service, root=ROOT):
     out += ["", "## Containers", "", "| container | image (version: compose) | ports (host → container) | mem_limit | read_only |",
             "|---|---|---|---|---|"]
     endpoints, ts_names, crucial = [], [], set()
+    host_ip = compute_card(manifest, root)[1].get("ip")
     for name, svc in services.items():
         svc = svc or {}
         image = f"`{image_ref(svc['image'])}`" if svc.get("image") else "-"
@@ -319,7 +345,8 @@ def generate(service, root=ROOT):
             image += f" (built from `{svc['build']}`)"
         ports = published(svc.get("ports"))
         for ip, hp, _ in ports:
-            endpoints.append(f"{ip}:{hp}")
+            # a port bound to every address is reached at the host's IP
+            endpoints.append(f"{host_ip if ip == '0.0.0.0' and host_ip else ip}:{hp}")
         if str(svc.get("image", "")).startswith("tailscale/") and svc.get("hostname"):
             ts_names.append(svc["hostname"])
         pcell = ", ".join(f"{ip}:{hp} → {cp}" for ip, hp, cp in ports) or "-"
@@ -364,9 +391,7 @@ def generate(service, root=ROOT):
     out.append("- " + (", ".join(f"`{f['src']}`" + (f" (restart {', '.join(f['restart'])})" if f.get("restart") else "")
                                  for f in files) or "none in manifest"))
 
-    out += ["", "## Homepage tiles", ""]
-    tiles = homepage_tiles(root, endpoints, ts_names)
-    out += [f"- „{g}” → „{t}”{f' (widget `{w}`)' if w else ''}: {h}" for g, t, h, w in tiles] or ["- none"]
+    out += tile_section(homepage_tiles(root, endpoints, ts_names))
 
     out += ["", "## Backup", ""]
     out.append(f"- CT {ct} disk (`./data`, databases under `/opt/{service}`): nightly vzdump (`all=1`)"
