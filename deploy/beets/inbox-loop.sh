@@ -30,10 +30,12 @@ unpack() {
     # Własny, ukryty katalog roboczy (HOM-1050): nie kasuje cudzego folderu, a /inbox/albumy/*/ go pomija.
     # shortcut: resztka po przerwanym rozpakowaniu zostaje w ${dest%/*}/.rozpakowywanie*, sprzątać ręcznie.
     tmp=$(wolna "${dest%/*}/.rozpakowywanie")
-    mkdir -p "$tmp" || continue
+    { mkdir -p "${dest%/*}" && mkdir "$tmp"; } || continue
     if bsdtar -xf "$a" -C "$tmp" 2>/dev/null; then
       find "$tmp" -type l -delete  # bez dowiązań z archiwum
-      mv -n "$tmp" "$dest"
+      dest=$(wolna "$dest")  # nazwa mogła się zająć w czasie rozpakowywania
+      mv -nT "$tmp" "$dest"  # -T: gdy $dest jednak powstał, nie wkłada do niego (HOM-1052)
+      [ -e "$tmp" ] && { echo "ERR archiwum: $dest zajęte, rozpakowane zostaje w $tmp"; continue; }
       mkdir -p /odlozone/archiwa && mv -n "$a" "$(wolna "/odlozone/archiwa/$name" "$ext")"
       echo "$(date -Is) archiwum: $a -> $dest"
     else
