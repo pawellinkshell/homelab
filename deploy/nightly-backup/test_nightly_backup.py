@@ -784,7 +784,7 @@ class ListwaWylacz(unittest.TestCase):
 
     def test_wiring(self):
         po = read("pbs-poweroff")
-        self.assertIn("LISTWA_WYLACZ_PO_NOCY=0", po)   # night path off until the AC-cut WoL test passed
+        self.assertIn("LISTWA_WYLACZ_PO_NOCY=1", po)   # night path on (owner 2026-12-05, HOM-20)
         tail = po[po.index('if [[ "$LISTWA_WYLACZ_PO_NOCY" == 1 ]]'):]
         self.assertIn("systemctl start --no-block listwa-asus-wylacz.service", tail)
         self.assertLess(po.index("pbs-poweroff-auto"), po.index('if [[ "$LISTWA_WYLACZ_PO_NOCY"'))
