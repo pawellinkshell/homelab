@@ -65,14 +65,8 @@ class TsAuthKey(unittest.TestCase):
         # HOM-1052 B2: only ND_LASTFM_APIKEY and ND_LASTFM_SECRET are replaced.
         for line, stdin in writers()[1:]:
             with self.subTest(line=line[:40]):
-                text, _ = self.run_line("ND_LASTFM_APIKEY=a
-ND_LASTFM_LANGUAGE=pl
-ND_LASTFM_SECRET=b
-", stdin, line)
-                self.assertEqual(text, "ND_LASTFM_LANGUAGE=pl
-ND_LASTFM_APIKEY=k
-ND_LASTFM_SECRET=s
-")
+                text, _ = self.run_line("ND_LASTFM_APIKEY=a\nND_LASTFM_LANGUAGE=pl\nND_LASTFM_SECRET=b\n", stdin, line)
+                self.assertEqual(text, "ND_LASTFM_LANGUAGE=pl\nND_LASTFM_APIKEY=k\nND_LASTFM_SECRET=s\n")
 
     def test_writers_wait_for_the_shared_lock(self):
         # HOM-1052 B2: no writer reads .env while another holds the lock on its directory.
@@ -82,8 +76,7 @@ ND_LASTFM_SECRET=s
                 d = tempfile.mkdtemp()
                 env = os.path.join(d, ".env")
                 with open(env, "w") as f:
-                    f.write("X=1
-")
+                    f.write("X=1\n")
                 fd = os.open(d, os.O_RDONLY)
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX)
@@ -92,15 +85,12 @@ ND_LASTFM_SECRET=s
                     with self.assertRaises(subprocess.TimeoutExpired):
                         p.communicate(stdin, timeout=1)
                     with open(env, "a") as f:
-                        f.write("Y=2
-")
+                        f.write("Y=2\n")
                 finally:
                     os.close(fd)
                 p.communicate(timeout=10)
                 with open(env) as f:
-                    self.assertTrue(f.read().startswith("X=1
-Y=2
-"))
+                    self.assertTrue(f.read().startswith("X=1\nY=2\n"))
 
     def test_lastfm_line_keeps_ts_key_without_newline(self):
         text, mode = self.run_line("ND_LASTFM_APIKEY=a\nTS_AUTHKEY=t", "newkey\nnewsecret\n", readme_line('read -rs -p "API key'))
