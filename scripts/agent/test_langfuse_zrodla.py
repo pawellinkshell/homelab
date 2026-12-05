@@ -251,6 +251,37 @@ class OrcaLookup(unittest.TestCase):
         self.assertEqual(sent, {ORCA["id"]: ORCA["finishedAt"], "bbbbbbbbbbbb": ORCA["finishedAt"]})
 
 
+def check_run(sid, output, **over):
+    """An Orca run that ended failed on one check step with this raw output."""
+    step = {"id": sid, "name": sid, "type": "check", "status": "failed",
+            "startedAt": "2026-12-04T19:43:09Z", "finishedAt": "2026-12-04T19:43:10Z",
+            "outputs": {"exitCode": 1, "output": output}}
+    return dict(ORCA, status="failed", end="failed", error=None, steps=[step], **over)
+
+
+def levels(spans):
+    return [attrs(sp).get("langfuse.observation.level") for sp in spans]
+
+
+class Poziomy(unittest.TestCase):
+    def test_technical_failure_stays_error(self):
+        # HOM-1005 A3: a run that broke keeps level ERROR on the step and on the run
+        missing = "No /home/dev/x/.git/worktrees/y/cezar-review.md: the review step did not record a verdict.\n"
+        self.assertEqual(levels(lz.orca_spans(check_run("verdict", missing))), ["ERROR", "ERROR"])
+        # real record: the review file had no trailing newline and was for another head
+        glued = "| C1 | PASS | x |\n\nVERDICT: failReview is not for HEAD b79b7b5\n"
+        self.assertEqual(levels(lz.orca_spans(check_run("verdict", glued))), ["ERROR", "ERROR"])
+        self.assertEqual(levels(lz.orca_spans(check_run("scope", "glowa-pr: cannot diff against origin/main\n"))),
+                         ["ERROR", "ERROR"])
+        self.assertEqual(levels(lz.run_spans(RUN)), ["ERROR", None, "ERROR"])
+        # an answered check before a broken agent step does not hide the failure
+        run = check_run("scope", "docs-only: no (Opus)\n")
+        run["steps"].append({"id": "review-opus", "type": "agent", "status": "failed",
+                             "startedAt": "2026-12-04T19:43:11Z", "outputs": {"exitCode": 1, "summary": "limit"}})
+        got = levels(lz.orca_spans(run))
+        self.assertEqual((got[0], got[2]), ("ERROR", "ERROR"))
+
+
 class OpMode(unittest.TestCase):
     """HOM-625: LANGFUSE_SSH_HOST=docker-op reads each cost log with `czytaj <path>`; empty = skipped."""
 
