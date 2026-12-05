@@ -801,10 +801,10 @@
      "pve-op deploy",
      "✅"
     ],
-    "Cezar i CI / Cezar": [
-     "cezar",
+    "Cezar i CI / Orca (CT 104)": [
+     "orca",
      "CT 104 cezar",
-     "80",
+     "80 (/orca/)",
      "status PVE (proxmoxVMID)",
      "serwer: Homepage → PVE API",
      "HOMEPAGE_VAR_PVE_TOKEN_*",

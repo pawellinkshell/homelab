@@ -491,7 +491,7 @@
     - Jedno logowanie (forward auth):
         icon: mdi-shield-key
         href: https://lab.home:4180
-        description: "oauth2-proxy przed Spliit, wizjerem, panelem Dom i Cezarem pod lab.home · stos pocket-id w CT 109 (HOM-317) · login: Pocket ID"
+        description: "oauth2-proxy przed Spliit, wizjerem i panelem Dom pod lab.home · stos pocket-id w CT 109 (HOM-317) · login: Pocket ID"
         siteMonitor: http://192.168.51.26:4180/ping
     - Panel Dom:
         icon: mdi-home-heart
@@ -817,7 +817,7 @@
             - field: tokeny_ct103
               label: Tokeny CT 103
             - field: cezar_ct104
-              label: Cezar CT 104 (wycena API)
+              label: Przebiegi CT 104 (wycena API)
             - field: uslugi_ct101
               label: Usługi claude -p CT 101 (wycena API)
             - field: klikniecia
@@ -1001,13 +1001,11 @@
         siteMonitor: http://192.168.51.25:8205/zdrowie
 
 - Cezar i CI:
-    - Cezar:
+    - Orca (CT 104):
         icon: mdi-robot-outline
-        href: http://cezar.home
-        description: "Zadania agentów w CT 104 · w domu i przez Tailscale · login: pawel · przez lab.home: Pocket ID"
-        lan: 192.168.51.16:80
-        tailscale: cezar.tail5ef6d5.ts.net
-        siteMonitor: http://192.168.51.16/
+        href: https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md
+        description: "Przebiegi agentów (recenzje, higiena, ocena) w CT 104 · podgląd w aplikacji Orca · status: Caddy przed rejestrem /orca/"
+        siteMonitor: http://192.168.51.16/orca/
         proxmoxNode: pve
         proxmoxVMID: 104
         proxmoxType: lxc
