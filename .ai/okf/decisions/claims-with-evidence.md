@@ -4,13 +4,14 @@ title: Changing facts in cards carry code evidence
 description: A card fact that changes (version, flag, schedule, port, list) gets a claim with a hashed line range; at most about 5 per card.
 domain: agent-factory
 status: stable
-generated: {by: claude-code/homelab, at: 2026-11-23T07:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
 sources:
   - {id: HOM-473, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-473"}
   - {id: HOM-457, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-457"}
   - {id: okf-format, resource: /okf-format.md}
 ---
 # Decision: Changing facts in cards carry code evidence
+Copy that applies (HOM-1021): [platform/decisions/claims-with-evidence](../../platform/decisions/claims-with-evidence.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-22 by the owner, after the HOM-457 pilot.
 
