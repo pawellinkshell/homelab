@@ -43,7 +43,7 @@ pct create 104 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst \
   --nameserver "192.168.51.13 192.168.51.1" --searchdomain home --onboot 1 \
   --timezone Europe/Warsaw
 pct start 104
-pct exec 104 -- apt-get install -y nodejs npm git gh curl ca-certificates
+pct exec 104 -- apt-get install -y nodejs npm git gh curl ca-certificates python3-venv
 pct exec 104 -- useradd -m -s /bin/bash dev
 ```
 
@@ -153,7 +153,7 @@ Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`). Workflow Cezar wc
 
 Robi to sam `cezar-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku. Gdy po pobraniu zmieniło się coś w `.ai/cezar/`, restartuje `cezar`, ale dopiero wtedy, gdy żaden przebieg nie trwa (lokalne API `127.0.0.1:4321`). Do tego czasu czeka, a zaległy restart pamięta w `/var/lib/cezar-repo-sync/pending`. Po merge'u zmiany workflow nie trzeba wdrażać ręcznie: działa najpóźniej po około 5 minutach.
 
-Wymagania w CT 104: `apt-get install -y python3-yaml` (dla `check_homepage.py`).
+Wymagania w CT 104: `apt-get install -y python3-yaml python3-venv` (`python3-yaml` dla `check_homepage.py`, `python3-venv` dla `deploy/glos/test_slownik.py`).
 
 Do CT 104 wchodzi się z powłoki węzła `pve` (PVE → pve → Powłoka) poleceniem `pct enter 104`. Konsola kontenera w PVE prosi o login, a root w CT 104 nie ma hasła. Polecenia dla kontenera wklejaj dopiero po wejściu, osobno od `pct enter` — linie wklejone razem z nim przepadają.
 
