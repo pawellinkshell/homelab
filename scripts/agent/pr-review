@@ -19,6 +19,10 @@ akceptacji”). The reviewer grades the PR against it.
 HOM-180: at most MAX_RUNS (5) runs per PR, counted in the Cezar API by prNumber;
 the sixth is refused unless the owner approved it (--owner-approved allows one
 more run per call). A head SHA that already has a run is never reviewed again.
+HOM-1068: at the cap, a run whose previous run passed and whose head has the same own PR diff
+(`git patch-id --stable` of merge-base(origin/main, head)..head, in PR_REVIEW_REPO, default this
+repo, `none` off) only merged main and is not counted; neither is such a new head. A diff that
+cannot be compared, a changed diff (conflict resolution) or a previous FAIL counts.
 Every run after the first is incremental: the task header carries
 `Previous-Run:`/`Previous-Head:` and a block with the previous run's FAIL findings;
 the reviewer computes `git diff <previous SHA>..<head SHA>` itself and checks the
@@ -554,14 +558,72 @@ def check_limits(number, head, owner_approved):
                "a FAIL is never replaced by re-running the same commit. Verdict of that run "
                "(also one started on the CI-green event, HOM-604): scripts/agent/pr-review --result %s"
             % (number, head[:7], same[-1]["id"][:8], same[-1].get("status"), same[-1]["id"]))
-    if len(runs) >= MAX_RUNS:
+    # HOM-1068: git work only at the cap; below it nothing is exempted
+    exempt, head_exempt = merge_only(runs, head) if len(runs) >= MAX_RUNS else (0, False)
+    counted = len(runs) - exempt
+    if counted >= MAX_RUNS and not head_exempt:
         if not owner_approved:
-            die(5, "PR #%d already has %d review runs (limit %d). Ask the owner: record the open "
-                   "findings in Linear; rerun with --owner-approved only after the owner agrees."
-                % (number, len(runs), MAX_RUNS))
-        print("pr-review: owner-approved run %d (over the limit of %d)" % (len(runs) + 1, MAX_RUNS),
+            die(5, "PR #%d already has %d counted review runs (limit %d; %d more not counted: main "
+                   "merge only after a PASS). Ask the owner: record the open findings in Linear; "
+                   "rerun with --owner-approved only after the owner agrees."
+                % (number, counted, MAX_RUNS, exempt))
+        print("pr-review: owner-approved run %d (over the limit of %d)" % (counted + 1, MAX_RUNS),
               file=sys.stderr)
-    return runs
+    note = ", not counted: main merge only" if head_exempt else ""
+    return runs, counted + (0 if head_exempt else 1), note
+
+
+EXEMPT_MAX = MAX_RUNS  # clean-workflow bound: at most this many runs are ever exempted
+
+
+def merge_only(runs, head):
+    """HOM-1068: a run (and the new head) whose previous run passed and whose head has the same
+    own PR diff as that run's head only merged main: it does not count toward MAX_RUNS.
+    Returns (exempted earlier runs, head exempted). Anything not comparable counts."""
+    heads = [head_of(r)[0] for r in runs] + [head]
+    after_pass = [i for i in range(1, len(heads)) if verdict_of(runs[i - 1]) == "pass"]
+    ids = own_patch_ids({heads[j] for i in after_pass for j in (i - 1, i)})
+    exempt = 0
+    head_exempt = False
+    for i in after_pass:
+        if exempt >= EXEMPT_MAX or ids.get(heads[i - 1]) is None or ids.get(heads[i - 1]) != ids.get(heads[i]):
+            continue
+        exempt += 1
+        if i == len(runs):
+            head_exempt = True
+    return exempt - head_exempt, head_exempt
+
+
+def own_patch_ids(shas):
+    """HOM-1068: `git patch-id --stable` of each head's own PR diff (merge-base with origin/main
+    to the head) in PR_REVIEW_REPO (default the repo of this script; `none` = off, for tests).
+    None for a head that cannot be fetched or compared, or whose diff is empty."""
+    repo = os.environ.get("PR_REVIEW_REPO") or ROOT
+    out = dict.fromkeys(s for s in shas if s)
+    if repo == "none" or not out:
+        return out
+
+    def git(*a, **kw):
+        return subprocess.run(["git", "-C", repo, *a], capture_output=True, timeout=60, **kw)
+
+    try:
+        if git("fetch", "-q", "origin", "main").returncode:
+            return out
+        for sha in out:  # one fetch per sha: one missing head never voids the others
+            if (git("cat-file", "-e", sha + "^{commit}").returncode
+                    and git("fetch", "-q", "origin", sha).returncode):
+                continue
+            base = git("merge-base", "origin/main", sha)
+            diff = git("diff", base.stdout.strip().decode(), sha) if not base.returncode else None
+            if diff is None or diff.returncode or not diff.stdout.strip():
+                continue
+            pid = git("patch-id", "--stable", input=diff.stdout)
+            if not pid.returncode and pid.stdout.split():
+                out[sha] = pid.stdout.split()[0].decode()
+    except (OSError, subprocess.SubprocessError) as e:
+        print("pr-review: own diffs not compared (%s); every run counts" % e, file=sys.stderr)
+        return dict.fromkeys(out)
+    return out
 
 
 def split_hint(number, files):
@@ -726,7 +788,7 @@ def start(number, issue_file, owner_approved=False):
         die(2, "issue file is empty")
     split_hint(number, pr.get("files"))
     form_ok = WORKFLOW != SECOND_WORKFLOW and form_check(number, issue_file)
-    runs = check_limits(number, pr["headRefOid"], owner_approved)
+    runs, nr, uncounted = check_limits(number, pr["headRefOid"], owner_approved)
     s2 = stage2(number, pr)  # HOM-800: after exit 5/6, before any run
     second = WORKFLOW == SECOND_WORKFLOW
     m9row = "" if second else eval_row(number, pr["headRefOid"])
@@ -742,7 +804,7 @@ def start(number, issue_file, owner_approved=False):
     incremental = incremental_section(prev, pr["headRefOid"]) if header else ""
     if second:
         title = title.replace(" review ", " review B ", 1)
-    title += " run %d" % (len(runs) + 1)
+    title += " run %d%s" % (nr, uncounted)
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
     body = {"title": title, "task": build_task(pr, issue_text, incremental, header + vrows + krows + erows), "workflow": WORKFLOW,
             "runner": "claude"}
@@ -759,8 +821,8 @@ def start(number, issue_file, owner_approved=False):
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run_id[:8])
     # `started run <id>` is a contract: merge-guard's executor (STARTED_RUN) parses it.
     print("started run %s for PR #%d at %s (engine %s, model %s, run %d of %d%s)"
-          % (run_id, number, pr["headRefOid"][:7], SILNIK, model, len(runs) + 1, MAX_RUNS,
-             ", incremental" if header else ""))
+          % (run_id, number, pr["headRefOid"][:7], SILNIK, model, nr, MAX_RUNS,
+             uncounted + (", incremental" if header else "")))
     return run_id
 
 
