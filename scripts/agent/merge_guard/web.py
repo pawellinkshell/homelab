@@ -90,6 +90,9 @@ REVIEW_RUN = re.compile(r"przebieg ([0-9a-f]{8})")  # executor.review_outcome's 
 HEAD_LOG = 50                    # log lines of one head in the PR view
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+# HOM-1011: deploy/merge-guard-rundy (root, its own TOTP page); the panel only links to it
+RUNDY_PORT = 8091
+HOM_RE = re.compile(r"HOM-[1-9][0-9]{0,5}")
 
 
 _json_file, _section = account_files.json_file, account_files.section
@@ -705,6 +708,20 @@ ROW_FIELDS = ("title", "sha", "klasa", "action", "stages", "reason", "rounds", "
               "unknown", "statuses", "mode", "until", "gates", "override", "draft")
 
 
+def rounds_offer(row):
+    """HOM-1011: what the page's „Dodaj rundy” form offers for a row with used-up rounds, else None:
+    `od` = the smallest useful grant (github_reporter.needed_grant), `do` = 9, `bazowe` = the
+    engine's rounds, `hom` = the first HOM-xx of the title (the owner can change it), `port` of
+    merge-guard-rundy. The page only links to that service's own form: the TOTP code is never typed
+    into this page, which `claude` serves (an agent could change it), and this process writes
+    nothing."""
+    if row.get("exhausted") is not True or row.get("action") not in ("ESCALATE", "WAIT_OWNER"):
+        return None
+    hom = HOM_RE.search(row.get("title") or "") if isinstance(row.get("title"), str) else None
+    return {"od": github_reporter.needed_grant(row), "do": 9, "bazowe": engine.MAX_ROUNDS,
+            "hom": hom.group(0) if hom else None, "port": RUNDY_PORT}
+
+
 def _key_ts(rec):
     return _finite(rec.get("ts"))
 
@@ -896,7 +913,7 @@ class Panel:
                 "etap2": stage2,
                 "ewaluacja": {"stan": stan, "przebieg": _run_id("ewaluacja", found[-1])
                               if stan == "trwa" and found else None},
-                "log": head[:HEAD_LOG]}
+                "log": head[:HEAD_LOG], "dodaj_rundy": rounds_offer(row)}
 
     def _matrix_types(self):
         path = self.matrix or MATRIX
@@ -951,7 +968,9 @@ class Panel:
         return {"generated_at": shadow.iso(now), "mode": tryb.ACTIVE if classes else tryb.SHADOW,
                 "fuse": not classes, "classes": tryb.class_modes(classes),
                 "merging": sorted(merging),
-                "classes_notes": notes, "claude": claude, "snapshot": snapshot, "prs": prs,
+                "classes_notes": notes, "claude": claude, "snapshot": snapshot,
+                # HOM-1011: every row with used-up rounds carries its „Dodaj rundy” offer
+                "prs": [dict(r, dodaj_rundy=rounds_offer(r)) for r in prs],
                 "decisions": decisions, "next_tick": tick,
                 "upcoming": upcoming(prs, keys, tick, results, reports, set(classes), (
                     _epoch((hold or {}).get("until")),

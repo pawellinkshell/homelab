@@ -320,7 +320,8 @@ class LocalUnit(unittest.TestCase):
 
     def test_merge_guard_is_checked(self):
         self.assertEqual([n for n, _ in smoke.STACKS["merge-guard"]],
-                         ["103 merge-guard.service", "103 merge-guard-ui.service"])
+                         ["103 merge-guard.service", "103 merge-guard-ui.service",
+                          "103 merge-guard-rundy.service"])  # HOM-1011
 
     def test_each_merge_guard_row_asks_for_its_own_unit(self):
         """HOM-813: the panel has its own row, so a stopped panel is red on its own."""
@@ -333,7 +334,8 @@ class LocalUnit(unittest.TestCase):
                 mock.patch.object(smoke.subprocess, "run", fake):
             for _, check in smoke.STACKS["merge-guard"]:
                 check()
-        self.assertEqual(calls, ["merge-guard.service", "merge-guard-ui.service"])
+        self.assertEqual(calls, ["merge-guard.service", "merge-guard-ui.service",
+                                 "merge-guard-rundy.service"])
 
 
 class Coverage(unittest.TestCase):

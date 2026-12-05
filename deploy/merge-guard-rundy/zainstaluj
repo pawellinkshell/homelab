@@ -1,0 +1,76 @@
+#!/bin/sh
+# HOM-1011: installs (and updates) merge-guard-rundy in CT 103 as root, from origin/main on GitHub.
+#   zainstaluj          the owner, first time: files, units, rounds file, TOTP secret (QR/URI once)
+#   zainstaluj --kod    merge-guard-rundy-sync.timer, daily: only the code and units, restart on change
+# Files come over HTTPS straight from the public repo, never from a clone that `claude` can change.
+set -eu
+RAW=https://raw.githubusercontent.com/pawellinkshell/homelab/main/deploy/merge-guard-rundy
+LIB=/usr/local/lib/merge-guard-rundy
+UNITS=/etc/systemd/system
+ROUNDS=/etc/homelab/merge-guard-rundy
+SECRET=/etc/homelab/merge-guard-rundy.totp
+MODE=${1:-}
+
+[ "$(id -u)" = 0 ] || { echo "zainstaluj: tylko jako root" >&2; exit 2; }
+case "$MODE" in ""|--kod) ;; *) echo "użycie: zainstaluj [--kod]" >&2; exit 2 ;; esac
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for f in merge-guard-rundy.py merge-guard-rundy.service merge-guard-rundy-sync.service \
+         merge-guard-rundy-sync.timer zainstaluj; do
+    curl -fsS --proto =https --max-time 30 -o "$tmp/$f" "$RAW/$f" \
+        || { echo "zainstaluj: nie pobrano $f, nic nie zmieniam" >&2; exit 1; }
+    [ -s "$tmp/$f" ] || { echo "zainstaluj: pusty $f, nic nie zmieniam" >&2; exit 1; }
+done
+python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' \
+    "$tmp/merge-guard-rundy.py" || { echo "zainstaluj: kod się nie parsuje" >&2; exit 1; }
+
+code=0; units=0
+put() {  # <file> <target> <mode>: 1 when the target changed
+    if ! cmp -s "$tmp/$1" "$2"; then
+        install -D -o root -g root -m "$3" "$tmp/$1" "$2"; echo "Zainstalowano $2."; return 0
+    fi
+    return 1
+}
+put merge-guard-rundy.py "$LIB/merge-guard-rundy.py" 644 && code=1
+put zainstaluj /usr/local/sbin/merge-guard-rundy-zainstaluj 755 || true
+for u in merge-guard-rundy.service merge-guard-rundy-sync.service merge-guard-rundy-sync.timer; do
+    put "$u" "$UNITS/$u" 644 && units=1
+done
+
+install -d -o root -g root -m 755 /etc/homelab
+if [ ! -e "$ROUNDS" ]; then
+    install -o root -g root -m 644 /dev/null "$ROUNDS"; echo "Utworzono $ROUNDS."
+fi
+chown root:root "$ROUNDS"; chmod go-w "$ROUNDS"
+
+if [ "$MODE" != --kod ] && [ ! -e "$SECRET" ]; then
+    uri=$(python3 -I "$LIB/merge-guard-rundy.py" --nowy-sekret)
+    echo
+    echo "Nowy sekret TOTP. Dodaj go teraz w aplikacji (Authy, Google Authenticator):"
+    if command -v qrencode >/dev/null 2>&1; then
+        qrencode -t ansiutf8 "$uri"
+    else
+        echo "  (brak qrencode: apt install qrencode, albo wpisz sekret ręcznie)"
+    fi
+    echo "  $uri"
+    echo "Ten tekst nie jest nigdzie zapisany poza $SECRET (tylko root). Wyczyść ekran: clear"
+    echo
+fi
+
+[ "$units" = 1 ] && systemctl daemon-reload
+if [ "$MODE" = --kod ]; then
+    if [ "$code" = 1 ] || [ "$units" = 1 ]; then
+        systemctl try-restart merge-guard-rundy.service && echo "merge-guard-rundy uruchomiona ponownie."
+    fi
+    exit 0
+fi
+systemctl enable -q merge-guard-rundy.service merge-guard-rundy-sync.timer
+systemctl restart merge-guard-rundy.service
+systemctl start merge-guard-rundy-sync.timer
+sleep 2
+if curl -fsS --max-time 5 http://127.0.0.1:8091/zdrowie >/dev/null; then
+    echo "OK: merge-guard-rundy odpowiada na :8091."
+else
+    echo "BŁĄD: merge-guard-rundy nie odpowiada; journalctl -u merge-guard-rundy -n 30" >&2; exit 1
+fi

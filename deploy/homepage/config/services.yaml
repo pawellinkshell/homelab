@@ -860,6 +860,14 @@
                     ts
               label: Kiedy
               format: relativeDate
+    - merge-guard rundy:
+        icon: mdi-counter
+        href: http://192.168.51.15:8091/
+        description: Dodawanie rund poprawek PR-a z kodem TOTP · usługa roota w CT 103 (HOM-1011)
+        siteMonitor: http://192.168.51.15:8091/zdrowie
+        proxmoxNode: pve
+        proxmoxVMID: 103
+        proxmoxType: lxc
     - CT 103 — obciążenie:
         icon: mdi-speedometer
         href: http://192.168.51.26:8170

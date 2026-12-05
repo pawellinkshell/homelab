@@ -1069,6 +1069,38 @@ class Views(Base):
         return web.Panel(self.log, account or self.account(), env or {}, clock=lambda: self.now,
                          env_file=self.env_file, alive=alive)
 
+    # ---------- HOM-1011: „Dodaj rundy” ----------
+    def test_hom1011_offer_only_for_used_up_rounds(self):
+        self.snapshot(self.row())
+        self.assertIsNone(self.view()["dodaj_rundy"])
+        self.snapshot(dict(self.row(action="ESCALATE"), exhausted=True, rounds=2,
+                           title="Coś (HOM-45)"))
+        self.assertEqual(self.view()["dodaj_rundy"],
+                         {"od": 1, "do": 9, "bazowe": 2, "hom": "HOM-45", "port": 8091})
+        # 3 burned against a grant of 1: the smallest useful grant is 2 (reporter's rule)
+        self.snapshot(dict(self.row(action="WAIT_OWNER"), exhausted=True, rounds=4, max_rounds=3,
+                           title=None))
+        offer = self.view()["dodaj_rundy"]
+        self.assertEqual((offer["od"], offer["hom"]), (3, None))
+        # an escalation that is not about rounds, or a non-owner action: no offer
+        self.snapshot(dict(self.row(action="ESCALATE"), exhausted=False))
+        self.assertIsNone(self.view()["dodaj_rundy"])
+        self.snapshot(dict(self.row(action="WAIT"), exhausted=True))
+        self.assertIsNone(self.view()["dodaj_rundy"])
+
+    def test_hom1011_status_rows_carry_the_offer_per_pr(self):
+        self.snapshot(dict(self.row(pr=7, action="WAIT_OWNER"), exhausted=True, rounds=2,
+                           title="A (HOM-5)"), self.row(pr=8))
+        rows = {r["pr"]: r for r in self.panel().status()["prs"]}
+        self.assertEqual(rows[7]["dodaj_rundy"]["od"], 1)
+        self.assertEqual(rows[7]["dodaj_rundy"]["hom"], "HOM-5")
+        self.assertIsNone(rows[8]["dodaj_rundy"])
+
+    def test_hom1011_offer_matches_the_owner_line(self):
+        row = dict(self.row(action="WAIT_OWNER"), exhausted=True, rounds=3, max_rounds=3)
+        self.assertIn("`7 %d HOM-xx`" % web.rounds_offer(row)["od"],
+                      web.github_reporter.owner_line(row))
+
     # ---------- A2: the eval ----------
     def test_a2_eval_state_with_the_run_id_only(self):
         for status, want in (("brak", "brak"), ("PASS", "przeszla"), ("FAIL", "odmowa"),
@@ -1346,6 +1378,19 @@ class ViewsServer(Server):
         for want in ("#pr=", "/api/pr?n=", "/api/macierz", "Przebieg PR-a", "Sito", "Macierz",
                      "brak sita", "historia", "trwa od"):
             self.assertIn(want, page)
+
+    def test_hom1011_page_only_links_to_the_rounds_service(self):
+        status, headers, body = self.get("/")
+        page = body.decode()
+        for want in ("roundsControl", "dodaj_rundy", "/?pr=", "&n=", "o.port", "aria-pressed"):
+            self.assertIn(want, page)
+        # the TOTP code is never typed into this page (an agent can change it): no field, no POST
+        for never in ("one-time-code", "/dodaj", "method: \"POST\""):
+            self.assertNotIn(never, page)
+        self.assertIn("connect-src 'self';", headers["Content-Security-Policy"])
+        self.assertIn("form-action 'none'", headers["Content-Security-Policy"])
+        # the panel itself still serves no write: a POST is 501
+        self.assertEqual(self.get("/dodaj", "POST")[0], 501)
 
 
 class Start(unittest.TestCase):
