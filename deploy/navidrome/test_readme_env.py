@@ -3,6 +3,7 @@
 Runs each documented line that writes a key in bash, in a temp dir, with the key on stdin.
   python3 deploy/navidrome/test_readme_env.py
 """
+import glob
 import os
 import subprocess
 import tempfile
@@ -44,6 +45,11 @@ WRITERS = ((README, 'read -rs -p "Klucz Tailscale', "k\n"),
 
 def writers():
     return tuple((runnable(path, marker), stdin) for path, marker, stdin in WRITERS)
+
+
+def backups(d):
+    """(text, mode) of every .env backup in d."""
+    return [(open(p).read(), os.stat(p).st_mode & 0o777) for p in sorted(glob.glob(os.path.join(d, ".env.bak.*")))]
 
 
 class TsAuthKey(unittest.TestCase):
@@ -114,6 +120,8 @@ class TsAuthKey(unittest.TestCase):
                 p.communicate(timeout=10)
                 with open(env) as f:
                     self.assertTrue(f.read().startswith("X=1\nY=2\n"))
+                # HOM-1060: the backup is read under the same lock
+                self.assertEqual([t for t, _ in backups(d)], ["X=1\nY=2\n"])
 
     def test_lastfm_line_keeps_ts_key_without_newline(self):
         text, mode = self.run_line("ND_LASTFM_APIKEY=a\nTS_AUTHKEY=t", "newkey\nnewsecret\n", readme_line('read -rs -p "API key'))
@@ -166,23 +174,27 @@ class TsAuthKey(unittest.TestCase):
                 self.assertFalse(os.path.exists(os.path.join(d, "calls.log")))
 
     def test_writers_back_up_env_first(self):
-        # HOM-1060 A3: the old .env stays in a 0600 copy, even over a stale 0644 one; no copy, no write.
+        # HOM-1060 A3: each run keeps the old .env in a new 0600 file and never overwrites an earlier copy.
+        old_env = "ND_LASTFM_APIKEY=a\n"
         for line, stdin in writers():
-            for fail in ("", "install() { return 1; }; "):
-                with self.subTest(line=line[-60:], fail=fail):
+            for env_text, fail in ((old_env, ""), (old_env, "cp() { return 1; }; "), (None, "")):
+                with self.subTest(line=line[-60:], env=env_text, fail=fail):
                     d = tempfile.mkdtemp()
-                    env, bak = os.path.join(d, ".env"), os.path.join(d, ".env.bak")
-                    for path, text, mode in ((env, "ND_LASTFM_APIKEY=a\n", 0o600), (bak, "stale\n", 0o644)):
-                        with open(path, "w") as f:
-                            f.write(text)
-                        os.chmod(path, mode)
-                    subprocess.run(["bash", "-c", fail + line], cwd=d, input=stdin, text=True,
-                                   capture_output=True, timeout=10)
+                    env, earlier = os.path.join(d, ".env"), os.path.join(d, ".env.bak.earlier")
+                    for path, text in ((env, env_text), (earlier, "earlier\n")):
+                        if text is not None:
+                            with open(path, "w") as f:
+                                f.write(text)
+                            os.chmod(path, 0o600)
+                    for _ in range(2):
+                        subprocess.run(["bash", "-c", fail + line], cwd=d, input=stdin, text=True,
+                                       capture_output=True, timeout=10)
+                    self.assertEqual(open(earlier).read(), "earlier\n")
                     if fail:
-                        self.assertEqual(open(env).read(), "ND_LASTFM_APIKEY=a\n")
-                    else:
-                        self.assertEqual(open(bak).read(), "ND_LASTFM_APIKEY=a\n")
-                        self.assertEqual(os.stat(bak).st_mode & 0o777, 0o600)
+                        self.assertEqual(open(env).read(), old_env)
+                    elif env_text:
+                        self.assertIn((old_env, 0o600), backups(d))
+                        self.assertEqual(len(backups(d)), 3)
 
 
 if __name__ == "__main__":
