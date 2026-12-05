@@ -2,6 +2,7 @@
 """Tests for scripts/agent/recenzja-b, the deterministic checks of the second review (HOM-586)."""
 import importlib.machinery
 import importlib.util
+import os
 import subprocess
 import tempfile
 import unittest
@@ -98,7 +99,7 @@ class FindingsTest(unittest.TestCase):
         def run(cmd, **kw):
             self.assertEqual(cmd[-1], "repos/{owner}/{repo}/git/blobs/abc123")
             return subprocess.CompletedProcess(cmd, 1 if content is None else 0, content or b"", b"")
-        with mock.patch.object(rb.subprocess, "run", run):
+        with mock.patch.object(rb.subprocess, "run", run), \n                mock.patch.dict(os.environ, {"AUTOMERGE_GH": "gh"}):
             return rb.findings([mod("deploy/homepage/a.html", patch=None, sha="abc123")],
                                reader(), ["homepage"])
 

@@ -26,6 +26,7 @@ import argparse
 import fnmatch
 import os
 import re
+import shutil
 import subprocess
 import sys
 import types
@@ -109,9 +110,10 @@ def added_lines(patch):
 
 def blob_text(sha):
     """Head blob `sha` as text via `gh`; None when unreadable, binary or over BLOB_LIMIT."""
-    if not sha:
+    # merge-guard always sets AUTOMERGE_GH for its automerge; without any gh: refuse
+    gh = os.environ.get("AUTOMERGE_GH") or shutil.which("gh")
+    if not sha or not gh:
         return None
-    gh = os.environ.get("AUTOMERGE_GH") or os.path.expanduser("~/.local/bin/gh")
     try:
         r = subprocess.run([gh, "api", "-H", "Accept: application/vnd.github.raw",
                             "repos/{owner}/{repo}/git/blobs/%s" % sha],
