@@ -34,6 +34,21 @@ class TsAuthKey(unittest.TestCase):
         text, _ = self.run_line("ND_LASTFM_APIKEY=a\nTS_AUTHKEY=stary\n", "\n")
         self.assertEqual(text, "ND_LASTFM_APIKEY=a\nTS_AUTHKEY=stary\n")
 
+    def test_stale_env_new_does_not_loosen_mode(self):
+        # HOM-1052 A2: a leftover .env.new with 0644 does not leave .env readable by others.
+        with open(os.path.join(HERE, "..", "..", ".ai/modules/navidrome/skills/lastfm-key/SKILL.md"), encoding="utf-8") as f:
+            skill = next(l.strip().strip("`") for l in f if 'read -rs -p "API key' in l).replace("cd /opt/navidrome && ", "")
+        for line, stdin in ((readme_line(), "k\n"), (readme_line('read -rs -p "API key'), "k\ns\n"), (skill, "k\ns\n")):
+            with self.subTest(line=line[:40]):
+                d = tempfile.mkdtemp()
+                for name, mode in ((".env", 0o600), (".env.new", 0o644)):
+                    with open(os.path.join(d, name), "w") as f:
+                        f.write("X=1\n")
+                    os.chmod(os.path.join(d, name), mode)
+                subprocess.run(["bash", "-c", line], cwd=d, input=stdin, text=True, capture_output=True, timeout=10)
+                self.assertIn("X=1\n", open(os.path.join(d, ".env")).read())
+                self.assertEqual(os.stat(os.path.join(d, ".env")).st_mode & 0o777, 0o600)
+
     def test_lastfm_line_keeps_ts_key_without_newline(self):
         text, mode = self.run_line("ND_LASTFM_APIKEY=a\nTS_AUTHKEY=t", "k2\ns2\n", readme_line('read -rs -p "API key'))
         self.assertEqual(text, "TS_AUTHKEY=t\nND_LASTFM_APIKEY=k2\nND_LASTFM_SECRET=s2\n")
