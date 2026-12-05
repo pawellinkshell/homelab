@@ -294,8 +294,8 @@ class Main(Base):
         kinds = {e["rodzaj"] for e in entries}
         self.assertEqual(kinds, set(wz.RODZAJE))
         self.assertEqual(set(au.RODZAJE), set(wz.RODZAJE))
-        self.assertTrue(all(e["wlaczona"] is False for e in entries),
-                        "Orca triggers stay disabled until the cutover (HOM-662)")
+        # HOM-1040: only agent-eval is on; linear-agent stays off by the owner's decision (HOM-662).
+        self.assertEqual([e["nazwa"] for e in entries if e["wlaczona"]], ["homelab/agent-eval"])
 
 
 FAKE_ORCA = r'''#!/usr/bin/env python3

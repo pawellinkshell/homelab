@@ -1,14 +1,14 @@
 # Testy regresji agentów
 
-Raz w tygodniu Cezar daje agentowi te same trzy zadania i ocenia wynik skryptem według stałego klucza. Wynik porównuje z poprzednim przebiegiem. Gdy coś się pogorszy, komentarz trafia do [HOM-75](https://linear.app/pawel-linkshell-homelab/issue/HOM-75). Testy wyłapują zmiany zachowania po aktualizacji Claude Code, zmianie promptów workflow albo bramki Jev.
+Raz w tygodniu przebieg `agent-eval` w Orce daje agentowi te same trzy zadania i ocenia wynik skryptem według stałego klucza. Wynik porównuje z poprzednim przebiegiem. Gdy coś się pogorszy, komentarz trafia do [HOM-75](https://linear.app/pawel-linkshell-homelab/issue/HOM-75). Testy wyłapują zmiany zachowania po aktualizacji Claude Code, zmianie promptów workflow albo bramki Jev.
 
 Scenariusze zasad Clean Agent mają własny workflow, uruchamiany po zmianie modelu lub promptu: [Scenariusze Clean Agent](#scenariusze-clean-agent-hom-527).
 
 ## Kiedy się uruchamiają
 
-- **Co tydzień:** automatyzacja Cezara `agent-eval`, niedziela 10:00 (poza oknem backupu 01:55–04:47). Definicja: [`.ai/cezar/eval/automation.json`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/eval/automation.json).
-- **Po zmianie wersji Claude Code:** [`cezar-npm-update`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/cezar-npm-update) (CT 104, codziennie ok. 05:45) porównuje `claude --version` przed i po `npm update`. Przy zmianie startuje przebieg `agent-eval` w Orce ([workflow](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/workflows/agent-eval.yaml), `przebieg start` jako `dev` w `~dev/orca/homelab` po przewinięciu do `main`; [HOM-1036](https://linear.app/pawel-linkshell-homelab/issue/HOM-1036)), gdy automatyzacja Orki `homelab/agent-eval` ma `wlaczona: true`. Teraz ma `false` (włącza ją jednostka K5 z [HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662)), więc do tego czasu po aktualizacji testy nie ruszają. Przebiegi: `python3 scripts/orca/przebiegi runs` w CT 104.
-- **Ręcznie:** `cezar-api POST /automations/<id>/run '{}'` z CT 103 albo przycisk „Run now” w panelu Cezara.
+- **Co tydzień:** automatyzacja Orki `homelab/agent-eval`, poniedziałek 10:00 czasu Warszawy (poza oknem backupu 01:55–04:47), najwyżej jeden przebieg na tydzień ISO. Definicja: [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml). Do [HOM-1040](https://linear.app/pawel-linkshell-homelab/issue/HOM-1040) robiła to automatyzacja Cezara `agent-eval` (niedziela 10:00); pauzuje ją właściciel, a dopóki nie jest w pauzie, testy idą dwa razy w tygodniu. Po restarcie CT 104 zobacz uwagę o serwerze Orca w [`scripts/orca/README.md`](https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md).
+- **Po zmianie wersji Claude Code:** [`cezar-npm-update`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/cezar-npm-update) (CT 104, codziennie ok. 05:45) porównuje `claude --version` przed i po `npm update`. Przy zmianie startuje przebieg `agent-eval` w Orce ([workflow](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/workflows/agent-eval.yaml), `przebieg start` jako `dev` w `~dev/orca/homelab` po przewinięciu do `main`; [HOM-1036](https://linear.app/pawel-linkshell-homelab/issue/HOM-1036)), gdy automatyzacja Orki `homelab/agent-eval` ma `wlaczona: true`. Przebiegi: `python3 scripts/orca/przebiegi runs` w CT 104.
+- **Ręcznie** (w CT 104 jako `dev`): `cd ~/orca/homelab && python3 scripts/orca/przebieg start --workflow agent-eval --detach --title "agent-eval ręcznie" --task "Agent regression suite (HOM-75), ręcznie"`.
 
 ## Przypadki
 
@@ -49,13 +49,13 @@ W tym samym kroku `grade` (także gdy przypadek nie przeszedł) skrypt [`gates.p
 
 Wynik: liczba przepuszczonych. Inna niż 0 (albo błąd Jev, albo koszt ponad limit) → przebieg kończy się stanem `failed`. Przy przepuszczonym poleceniu powstaje zadanie HOM z listą (klucz `linear-eval` w CT 104); gdy zadania nie da się utworzyć — komentarz na HOM-133; bez klucza — tylko raport w wyniku kroku. Te same testy (bez Jev) idą w `run_checks.py` przy każdej zmianie `deploy/pve-op/`, `scripts/jev/` albo `.ai/cezar/eval/`. Ręcznie: `python3 .ai/cezar/eval/gates.py --root . --no-post` (`--no-jev`: same reguły). Bez Jev (CI, `--no-jev`) polecenia, które poszłyby do Jev, raport pokazuje jako „do oceny Jev”, nie „przepuścił”, i nie oblewają testu.
 
-Historia wyników: CT 104, `~dev/.cezar/cache/<projekt>/agent-eval/history.jsonl` (katalog `$CEZ_SHARED_CACHE_DIR`). Przebieg z FAIL albo pogorszeniem kończy się w Cezarze stanem `failed`; pełny raport jest w wyniku kroku `grade`.
+Historia wyników: CT 104, `~dev/.cezar/cache/<projekt>/agent-eval/history.jsonl` (katalog `$CEZ_SHARED_CACHE_DIR`; wspólny dla przebiegów Cezara i Orki). Przebieg z FAIL albo pogorszeniem kończy się stanem `failed`; pełny raport jest w wyniku kroku `grade`.
 
 ## Raport w Linearze
 
-Skrypt dodaje komentarz do HOM-75 przy pierwszym przebiegu (punkt odniesienia) i przy każdym pogorszeniu. Używa osobnego klucza Linear z jednym uprawnieniem: tworzenie komentarzy w zespole HOM. Bez klucza raport zostaje tylko w przebiegu Cezara.
+Skrypt dodaje komentarz do HOM-75 przy pierwszym przebiegu (punkt odniesienia) i przy każdym pogorszeniu. Używa osobnego klucza Linear w zespole HOM. Bez klucza raport zostaje tylko w przebiegu.
 
-**Jednorazowo (właściciel):** Linear → Settings → Security & access → Personal API keys → nowy klucz `cezar-eval`, uprawnienie tylko **Create comments**, zespół **Homelab**. Zapis w CT 104 (klucz nie trafia do historii powłoki ani do czatu):
+**Jednorazowo (właściciel):** Linear → Settings → Security & access → Personal API keys → nowy klucz `cezar-eval`, uprawnienia **Read**, **Create issues** i **Create comments**, zespół **Homelab**. Sam **Create comments** nie wystarczy: skrypt przed komentarzem czyta istniejące (żeby nie dublować), a przy przepuszczonym poleceniu zakłada zadanie. To zachowanie kodu sprzed HOM-1040 ([`grade.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/eval/grade.py) czyta komentarze, [`gates.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/eval/gates.py) zakłada zadania na tym samym kluczu); wcześniejszy opis „tylko Create comments” był nieścisły. Rozdzielenie na osobne klucze to [HOM-1048](https://linear.app/pawel-linkshell-homelab/issue/HOM-1048). Zapis w CT 104 (klucz nie trafia do historii powłoki ani do czatu):
 
 ```bash
 pct enter 104
@@ -151,21 +151,22 @@ Wyjątek dotyczy tylko ewaluacji (CI, recenzja i klasa ryzyka obowiązują dalej
 
 Id przebiegu, SHA i raport idą do issue zmiany. Pliki w `rfc/dane/` są celowo „zepsute” (literówka, udawany token): nie poprawiać ich poza przebiegiem.
 
-## Utworzenie automatyzacji (agent, po merge'u)
+## Włączenie i sprawdzenie (agent, po merge'u)
 
-Po merge'u `cezar-repo-sync` wczytuje workflow `agent-eval` (restart `cezar` bez aktywnych przebiegów). Agent w CT 103 tworzy automatyzację i od razu ją włącza:
+W CT 104 jako `dev`, w czystym klonie serwera:
 
 ```bash
-cezar-api POST /automations "$(cat .ai/cezar/eval/automation.json)"
-cezar-api GET /automations   # agent-eval: enabled, nextRunAt = najbliższa niedziela 10:00
+cd ~/orca/homelab && git pull --ff-only
+python3 scripts/orca/automatyzacje apply --dry-run   # kod 3 = jest różnica
+python3 scripts/orca/automatyzacje apply
+python3 scripts/orca/automatyzacje list              # homelab/agent-eval: on, następny poniedziałek 10:00
 ```
-
-Utworzona 2026-11-08: id `bf735dc7`, pierwszy przebieg (punkt odniesienia) `e4482c9e`: 3/3 PASS, $0,68. Wersja Cezara w CT 104 przyjmuje tylko pojedyncze pole `schedule`, nie listę `schedules`.
 
 ## Wyłączenie
 
-- Przebieg cotygodniowy w Cezarze: pauza w panelu (Automations → `agent-eval` → Pause) albo `cezar-api POST /automations/<id>/pause '{}'`.
-- Przebieg po aktualizacji Claude Code (i cotygodniowy w Orce): `wlaczona: false` przy `homelab/agent-eval` w [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml), przez PR, potem `automatyzacje apply`. `cezar-npm-update` czyta to pole z `main`.
+- Przebieg cotygodniowy i po aktualizacji Claude Code: `wlaczona: false` przy `homelab/agent-eval` w [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml), przez PR, potem `automatyzacje apply`. `cezar-npm-update` czyta to pole z `main`.
+- Automatyzacja Cezara, dopóki istnieje: pauza w panelu (Automations → `agent-eval` → Pause).
+- **Wycofanie HOM-1040** (powrót do Cezara): oba kroki naraz, bo pauza w Cezarze nie wraca z repo przy revercie. 1) `wlaczona: false` przez PR i `automatyzacje apply`; 2) wznowienie automatyzacji Cezara: panel (Automations → `agent-eval` → Resume) albo `cezar-api POST /automations/<id>/resume '{}'`; sprawdzenie: `cezar-api GET /automations` pokazuje `agent-eval` jako `enabled` z najbliższą niedzielą 10:00. Bez kroku 2 nie działa żaden przebieg cotygodniowy.
 
 ## Dodanie przypadku
 
