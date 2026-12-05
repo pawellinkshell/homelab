@@ -23,8 +23,10 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 |---|---|---|---|
 | AdGuard `192.168.51.13:53`, router `192.168.51.1:53` | ✅ | ✅ | DNS |
 | Bramka `192.168.51.25:8200–8205` (CT 108) | ✅ | ✅ | jedyna droga do Immicha, Paperlessa, API PVE i HA oraz przeglądarki agentów (`8205`); `8200` to testy zdrowia wszystkich aplikacji |
+| Bramka `192.168.51.25:8207–8218` (CT 108) | ✅ | ✅ | panel Homepage i strony startowe aplikacji przez bramkę ([HOM-554](https://linear.app/pawel-linkshell-homelab/issue/HOM-554), [HOM-620](https://linear.app/pawel-linkshell-homelab/issue/HOM-620)); smoke w CT 103 używa m.in. `8208`, `8209`, `8212`, `8215` |
 | Bramka `192.168.51.25:8206` (CT 108) | ✅ | ❌ | zmiany konfiguracji Home Assistant przez listę dozwolonych operacji, tylko sesje Claude'a w CT 103 ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354)); bramka i tak wpuszcza tu tylko CT 103 |
 | `pve` `192.168.51.10:22` | ✅ | ✅ | `ssh pve-op` (oba), pasy 2 i 3 `ssh pve` / `pve-ask` (CT 103) |
+| CT 109 `192.168.51.26:22` | ✅ | ✅ | CT 103: `ssh krytyczne` (smoke `wud-krytyczne`, sejf); CT 104: tunel `sejf-tunel` do sejfu agentów ([sejf](../../docs/sejf-agenci.md)). Porty aplikacji CT 109 (Homepage, `hoststats`, Gatus, Beszel) zostają zamknięte |
 | ping (ICMP) w LAN | ✅ | ✅ | diagnostyka |
 | **Wyjątek:** Paperless MCP `192.168.51.12:8130` | ✅ | ✅ | agenci szukają dokumentów przez MCP; MCP ma własny token na każdy CT i sam działa tylko do odczytu, więc bramka nic by nie dodała |
 | **Wyjątek:** `ssh docker` `192.168.51.12:22` | ✅ | ❌ | wdrożenia i zrzuty panelu z CT 103. Uwaga: grupa `docker` w CT 101 to pełny dostęp do CT 101, więc ta droga omija zaporę; od HOM-309 bramka i jej dane logowania są w osobnym CT 108, poza tą drogą |
@@ -38,7 +40,7 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 
 **Ruch przychodzący do CT 104** nie jest filtrowany (`policy_in: ACCEPT`), więc Orca na laptopie łączy się ze swoim serwerem w CT 104 przez SSH (`dev@cezar.home`, [HOM-660](https://linear.app/pawel-linkshell-homelab/issue/HOM-660)). Serwer Orca (`orcad`) słucha tylko na `127.0.0.1`, a laptop dostaje adres z puli DHCP, więc reguła na adres źródłowy nie miałaby sensu. Kroki agentów Orca wychodzą z CT 104 tymi samymi drzwiami co Cezar (tabela wyżej); kroki Codex dodatkowo nie mają sieci w swojej piaskownicy. `scripts/smoke/test_zapora.py` pilnuje, żeby `104.fw` nie dostał reguły `IN`.
 
-Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Homepage i `hoststats` — Homepage ma zapisane dane logowania widżetów, Jellyfin, Navidrome, Spliit, File Browser, poczta), `pve:8006` (API i panel PVE), Home Assistant, panele AdGuarda i routera. IPv6 w LAN też jest zablokowany (dziś CT i tak go nie używają).
+Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Jellyfin, Navidrome, Spliit, File Browser, poczta), porty aplikacji CT 109 (Homepage z zapisanymi danymi logowania widżetów, panel „Dom”, `hoststats`, Gatus, Beszel), `pve:8006` (API i panel PVE), Home Assistant, panele AdGuarda i routera oraz urządzenia smart home: `inwentarz.py` w CT 103 łączy się dziś wprost z mostkiem Hue, Dirigerą i Roombami i po włączeniu zapory przestanie (tak jak HA: smart home tylko przez bramkę). Budzenie ASUS-a (WoL) nie idzie z CT 103, tylko przez `ssh pve-ask` (procedura okna w [aktualizacjach](../../docs/aktualizacje.md)). IPv6 w LAN też jest zablokowany (CT 104 ma adres ULA, ale DNS i połączenia idą po IPv4).
 
 ## Ograniczenia
 
@@ -54,25 +56,36 @@ Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Home
 
 ## Włączenie (właściciel, na `pve` jako root)
 
-Pliki pochodzą z `origin/main` w repo w CT 103 (wszystkie kroki w jednym bloku; każdy krok sprawdza poprzedni):
+Pliki pochodzą z lustra repo, które na `pve` trzyma `pve-op` (`/var/lib/pve-op/repo.git`, własność roota), z commitu podanego w prośbie (`S`). Nie z klonu w CT 103: tamten należy do agenta. Agent przed prośbą odświeża lustro (`ssh pve-op drift`). Wszystkie kroki w jednym bloku; każdy krok sprawdza poprzedni:
 
 ```bash
-# 1. Stan przed: zapora PVE wyłączona, żadnego z tych plików jeszcze nie ma
+# 0. Commit z prośby agenta; musi być w lustrze i na main
+S=<sha z prośby>
+G=/var/lib/pve-op/repo.git
+git --git-dir=$G merge-base --is-ancestor "$S" refs/remotes/origin/main && echo "commit OK"
+g() { git --git-dir=$G show "$S:$1"; }
+# zapisuje plik tylko, gdy git go oddał (zły commit nie zostawi pustych reguł)
+put() { t=$(g "$1") && [ -n "$t" ] && printf '%s
+' "$t" > "$2" || echo "STOP: $1"; }
+
+# 1. Stan przed
 pve-firewall status; ls /etc/pve/firewall/ /etc/pve/nodes/pve/host.fw 2>&1
-pct exec 103 -- su - claude -c 'git -C ~/homelab fetch -q origin main'
-g() { pct exec 103 -- su - claude -c "git -C ~/homelab show origin/main:$1"; }
 
 # 2. Pliki reguł (bez efektu, dopóki karty nie mają firewall=1)
-g deploy/zapora-agentow/103.fw > /etc/pve/firewall/103.fw
-g deploy/zapora-agentow/104.fw > /etc/pve/firewall/104.fw
-g deploy/zapora-agentow/host.fw > /etc/pve/nodes/pve/host.fw
-g deploy/zapora-agentow/cluster.fw > /etc/pve/firewall/cluster.fw
+put deploy/zapora-agentow/103.fw /etc/pve/firewall/103.fw
+put deploy/zapora-agentow/104.fw /etc/pve/firewall/104.fw
+put deploy/zapora-agentow/host.fw /etc/pve/nodes/pve/host.fw
+put deploy/zapora-agentow/cluster.fw /etc/pve/firewall/cluster.fw
 sleep 15; pve-firewall status
 pve-firewall compile 2>&1 | grep -c 'veth10[34]i0'
 
-# 3. Filtrowanie kart CT 103 i CT 104 (sieć kontenera mruga na kilka sekund)
-pct set 103 --net0 "$(pct config 103 | sed -n 's/^net0: //p'),firewall=1"
-pct set 104 --net0 "$(pct config 104 | sed -n 's/^net0: //p'),firewall=1"
+# 3. Filtrowanie kart CT 103 i CT 104 (sieć kontenera mruga na kilka sekund;
+#    przy CT 104 Orca na laptopie traci połączenie i sama je odnawia).
+#    Działa też, gdy net0 ma już firewall=0 albo firewall=1.
+for ct in 103 104; do
+  pct set $ct --net0 "$(pct config $ct | sed -n 's/^net0: //p' | sed 's/,firewall=[01]//'),firewall=1"
+  pct config $ct | grep '^net0:.*firewall=1' || echo "CT $ct: brak firewall=1"
+done
 
 # 4. Sprawdzenie (plan testów niżej)
 g scripts/smoke/zapora.py | pct exec 103 -- python3 -
@@ -85,7 +98,7 @@ Oczekiwane: `pve-firewall status` → `Status: enabled/running`; `compile` → l
 
 | # | Test | Gdzie | Oczekiwane |
 |---|---|---|---|
-| 1 | `python3 scripts/smoke/zapora.py` przed włączeniem | CT 103, CT 104 | porty z listy „zamknięte” są otwarte (❌): to droga obejścia bramki, która zniknie. Wynik z 14.11 dla CT 103: 13 takich portów |
+| 1 | `python3 scripts/smoke/zapora.py` przed włączeniem | CT 103, CT 104 | porty z listy „zamknięte” są otwarte (❌): to droga obejścia bramki, która zniknie. Wynik z 05.12: CT 103 18 takich portów, CT 104 25 |
 | 2 | to samo po włączeniu | CT 103, CT 104 | 0 ❌: drzwi z tabeli otwarte, reszta odrzucona |
 | 3 | `curl -sS -m 5 http://192.168.51.12:2283/api/server/ping` | CT 103 | `Connection refused` |
 | 4 | `curl -sS -m 5 -H "Authorization: Bearer $(cat ~/.config/homelab/bramka-token)" http://192.168.51.25:8201/api/server/ping` | CT 103 (użytkownik `claude`) | `{"res":"pong"}` |
@@ -109,4 +122,4 @@ Całkiem: dodatkowo `sed -i 's/^enable: 1/enable: 0/' /etc/pve/firewall/cluster.
 
 ## Zmiana reguł
 
-Zmiana w tym katalogu przez PR, potem właściciel kopiuje plik jak w kroku 2 (wystarczy `g deploy/zapora-agentow/103.fw > /etc/pve/firewall/103.fw`). `scripts/smoke/test_zapora.py` pilnuje, żeby `zapora.py` i pliki reguł mówiły to samo.
+Zmiana w tym katalogu przez PR, potem właściciel kopiuje plik jak w krokach 0 i 2 (wystarczy `S=…`, `G=…`, `g()`, `put()` i `put deploy/zapora-agentow/103.fw /etc/pve/firewall/103.fw`). `scripts/smoke/test_zapora.py` pilnuje, żeby `zapora.py` i pliki reguł mówiły to samo.

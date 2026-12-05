@@ -22,13 +22,17 @@ APPS, PVE, HA, ADGUARD, ROUTER, ASUS, CEZAR = ("192.168.51.12", "192.168.51.10",
                                               "192.168.51.13", "192.168.51.1", "192.168.51.14",
                                               "192.168.51.16")
 BRAMKA = "192.168.51.25"   # CT 108 bramka: agent read-only gate (HOM-309)
+KRYTYCZNE = "192.168.51.26"  # CT 109: Homepage, hoststats, Gatus, Beszel, vault tunnel
 # Doors both agent CTs keep (deploy/zapora-agentow/10x.fw).
 OPEN_BOTH = [(ADGUARD, 53, "DNS AdGuard"), (ROUTER, 53, "DNS router"),
-             *[(BRAMKA, p, f"bramka :{p}") for p in (8200, 8201, 8202, 8203, 8204, 8205)],
-             (APPS, 8130, "Paperless MCP"), (PVE, 22, "pve-op / ssh pve")]
+             *[(BRAMKA, p, f"bramka :{p}") for p in (8200, 8201, 8202, 8203, 8204, 8205, 8207, 8218)],
+             (APPS, 8130, "Paperless MCP"), (PVE, 22, "pve-op / ssh pve"),
+             (KRYTYCZNE, 22, "ssh krytyczne / sejf-tunel")]
 # Ports that answer on the LAN today and must be refused once the firewall is on.
-CLOSED_BOTH = [(APPS, 2283, "Immich"), (APPS, 8000, "Paperless"), (APPS, 3000, "Homepage"),
-               (APPS, 8080, "hoststats"), (APPS, 8096, "Jellyfin"), (APPS, 4533, "Navidrome"),
+CLOSED_BOTH = [(APPS, 2283, "Immich"), (APPS, 8000, "Paperless"), (KRYTYCZNE, 3000, "Homepage"),
+               (KRYTYCZNE, 3001, "panel Dom"), (KRYTYCZNE, 8080, "hoststats"),
+               (KRYTYCZNE, 8160, "Beszel"), (KRYTYCZNE, 8170, "Gatus"),
+               (APPS, 8096, "Jellyfin"), (APPS, 4533, "Navidrome"),
                (APPS, 8090, "File Browser"), (APPS, 8110, "poczta"), (APPS, 8120, "Spliit"), (APPS, 8150, "Zdrowie (Grafana)"),
                (APPS, 11434, "pytania do Claude'a"),
                (PVE, 8006, "PVE API"), (HA, 80, "Home Assistant"), (ADGUARD, 80, "AdGuard panel"),

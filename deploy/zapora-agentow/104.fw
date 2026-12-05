@@ -20,7 +20,9 @@ OUT ACCEPT -dest 192.168.51.25 -p tcp -dport 8200:8205 # read-only gate in CT 10
 OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8130 # exception: Paperless MCP, own read-only MCP token
 OUT ACCEPT -dest 192.168.51.10 -p tcp -dport 22 # pve-op (deploy cezar, host-op workflow)
 OUT ACCEPT -dest 192.168.51.15 -p tcp -dport 8770 # CT 103 claude-usage-http: task costs for agent-eval grade.py
+OUT ACCEPT -dest 192.168.51.25 -p tcp -dport 8207:8218 # gate: Homepage panel and app start pages (HOM-554, HOM-620)
+OUT ACCEPT -dest 192.168.51.26 -p tcp -dport 22 # CT 109: sejf-tunel to the agent vault (docs/sejf-agenci.md, HOM-1058)
 OUT ACCEPT -dest 192.168.51.0/24 -p icmp # ping
 OUT REJECT -dest 192.168.51.0/24 -log info # rest of LAN: app ports, PVE 8006, HA, router and AdGuard UIs
-OUT REJECT -dest fe80::/10 # LAN IPv6 (off in the CT today): same rule
+OUT REJECT -dest fe80::/10 # LAN IPv6 link-local: same rule (CT 104 has a ULA, DNS goes over IPv4)
 OUT REJECT -dest fc00::/7 # LAN IPv6 (ULA)

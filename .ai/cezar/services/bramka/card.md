@@ -5,7 +5,7 @@ service: bramka
 domain: platform
 code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py, scripts/agent/ha-admin, .ai/cezar/services/bramka/events.yaml, .ai/cezar/services/bramka/invariants.yaml, .ai/cezar/services/bramka/agent.yaml]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T18:30:00Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-ops, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/bramka/ha_admin.py#L256-L298", x-homelab-sha: "14a12005c2a9"}
@@ -26,7 +26,7 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 - Access log CT 108 `/var/log/bramka/dostep.log` (JSON, 5×10 MiB, Authorization redacted); field `agent` = `ct103`, `ct104`, `przegladarka`, `ct10x-wspolny` or empty.
 - PBS (ASUS `.14:8007`) not in the gate (host up only ~01:55–04:47; later: `Audit` token, CA inline).
 - Tools via the gate (HOM-247): smoke (all app checks via 8200/8201/8202; direct only DNS and Paperless MCP :8130), `scripts/finanse/paragony.py` (Paperless via 8202 unless PAPERLESS_TOKEN), `pve-diag` in CT 104 (8203 when `~/.config/homelab/bramka-token` exists, else direct). `scripts/smoke/test_smoke.py` fails if a smoke HTTP check leaves the allowed ports.
-- Egress firewall for CT 103/104: `deploy/zapora-agentow/` (PVE `103.fw`/`104.fw`, `cluster.fw` enable + policy ACCEPT, `host.fw` enable 0; owner installs; steps, test plan: its README). Not applied yet: CT 103/104 still reach app ports directly. Allowed LAN doors: DNS, 8200–8205 (8205 = agent browser), 8130, pve:22, ICMP; CT 103 also docker:22, Firefly 8100, Wyoming 10200/10300 (smoke `glos`, HOM-259), asus:22, cezar:80. `scripts/smoke/zapora.py` probes them (run in the CT); `test_zapora.py` keeps the probe lists and the .fw rules in sync.
+- Egress firewall for CT 103/104: `deploy/zapora-agentow/` (PVE `103.fw`/`104.fw`, `cluster.fw` enable + policy ACCEPT, `host.fw` enable 0; owner installs from the pve-op mirror; steps, tests: README). Not applied yet. LAN doors: DNS, gate 8200–8205 + 8207–8218, 8130, pve:22, CT 109 `.26:22`, ICMP; CT 103 also 8206, docker:22, 8100, Wyoming 10200/10300/10301, asus:22, cezar:80, Langfuse :3000; CT 104 `.15:8770`. `zapora.py` probes them in the CT; `test_zapora.py` keeps probes and .fw rules in sync.
 - Bypasses no firewall closes: `ssh docker` (docker group = root in CT 101: app data, not the gate credentials) and CT 104's Tailscale node (tailnet ACL).
 - Web UIs (cookie login) show only their login page.
 - 8205 = agent browser MCP, 127.0.0.1 = its proxy :8299 (sources allowed besides .15/.16); see [agent-browser](../../../okf/agent-browser.md).

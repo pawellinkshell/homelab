@@ -26,6 +26,8 @@ OUT ACCEPT -dest 192.168.51.10 -p tcp -dport 22 # pve-op, lanes 2 and 3 (ssh pve
 OUT ACCEPT -dest 192.168.51.14 -p tcp -dport 22 # lanes 2 and 3 on ASUS (ssh asus, asus-ask)
 OUT ACCEPT -dest 192.168.51.16 -p tcp -dport 80 # Cezar: cezar-api
 OUT ACCEPT -dest 192.168.51.27 -p tcp -dport 3000 # Langfuse: langfuse-import sends session traces, smoke langfuse (HOM-519)
+OUT ACCEPT -dest 192.168.51.25 -p tcp -dport 8207:8218 # gate: Homepage panel and app start pages (HOM-554, HOM-620)
+OUT ACCEPT -dest 192.168.51.26 -p tcp -dport 22 # CT 109: ssh krytyczne (smoke wud-krytyczne, vault, HOM-1058)
 OUT ACCEPT -dest 192.168.51.0/24 -p icmp # ping
 OUT REJECT -dest 192.168.51.0/24 -log info # rest of LAN: app ports, PVE 8006, HA, router and AdGuard UIs
 OUT REJECT -dest fe80::/10 # LAN IPv6 (off in the CT today): same rule
