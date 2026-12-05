@@ -12,9 +12,9 @@ PR, so a PR cannot loosen the rules that judge it:
   K2 secrets: no added line carries a token-shaped value (`secret_values()` of the base
      scripts/checks/check_secrets.py, HOM-524). A file GitHub lists without `patch` is read as
      its head blob and scanned whole; binary, over 1 MiB or unreadable refuses (HOM-1071).
-  K3 scope: every changed path under deploy/ is covered by the `write_paths` of some Cezar
-     service agent (.ai/cezar/services/*/agent.yaml in the base); a stack no agent may write
-     does not merge by itself.
+  K3 scope: every changed path under deploy/ is covered by the `write_paths` of some agent in
+     the base: .ai/modules/<m>/agent/agent.yaml, else (no module file) the old
+     .ai/cezar/services/<m>/agent.yaml; a stack no agent may write does not merge by itself.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
@@ -33,7 +33,8 @@ import types
 
 CODEOWNERS = ".github/CODEOWNERS"
 SECRETS = "scripts/checks/check_secrets.py"
-AGENTS_DIR = ".ai/cezar/services"
+# order as in scripts/agent/kontekst (HOM-928): the module file wins; kontekst reads the working tree
+AGENT_DIRS = (".ai/modules/{}/agent", ".ai/cezar/services/{}")
 BLOB_LIMIT = 1024 * 1024
 WRITE_RE = re.compile(r"^write_paths:\s*\[(.*)\]\s*$", re.M)
 
@@ -89,7 +90,8 @@ def write_paths(read, agents):
     any other form gives no patterns, so nothing is covered: fail closed)."""
     out = {}
     for name in agents:
-        m = WRITE_RE.search(read("%s/%s/agent.yaml" % (AGENTS_DIR, name)) or "")
+        texts = (read(d.format(name) + "/agent.yaml") for d in AGENT_DIRS)
+        m = WRITE_RE.search(next((t for t in texts if t is not None), ""))
         if m:
             out[name] = [p.strip().strip("'\"") for p in m.group(1).split(",") if p.strip()]
     return out
@@ -139,7 +141,7 @@ def secrets_module(read):
 
 def findings(files, read, agents):
     """files: [{filename, status, previous_filename?, patch?, sha?}] (GitHub PR file entries).
-    read(path) -> base text or None. agents: agent folder names in the base.
+    read(path) -> base text or None. agents: agent names in the base.
     Returns finding lines `K<n> ...`; empty = pass."""
     out = []
     if not files:
@@ -150,7 +152,11 @@ def findings(files, read, agents):
     sec = secrets_module(read)
     if sec is None:
         out.append("K2 cannot load secret_values() from %s at the base" % SECRETS)
-    wp = write_paths(read, agents)
+    # shortcut: automerge passes old folder names only, so a module is also looked up by the
+    # changed stack's name; a module of another name covers nothing there until HOM-1110.
+    stacks = [p.split("/")[1] for f in files for p in (f["filename"], f.get("previous_filename"))
+              if p and p.startswith("deploy/")]
+    wp = write_paths(read, dict.fromkeys([*agents, *stacks]))
     for f in files:
         name, prev = f["filename"], f.get("previous_filename")
         for p in [name] + ([prev] if prev else []):
@@ -204,8 +210,9 @@ def git_reader(ref):
 
 
 def git_agents(ref):
-    out = git("ls-tree", "--name-only", "%s:%s" % (ref, AGENTS_DIR))
-    return [x for x in out.split() if x]
+    roots = [d.split("{}")[0] for d in AGENT_DIRS]  # a root missing in the base lists nothing
+    out = git("ls-tree", "--full-tree", "--name-only", ref, "--", *roots)
+    return list(dict.fromkeys(x.rsplit("/", 1)[1] for x in out.splitlines()))
 
 
 def main():
