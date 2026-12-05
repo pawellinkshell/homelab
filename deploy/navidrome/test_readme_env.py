@@ -182,7 +182,8 @@ class TsAuthKey(unittest.TestCase):
             line = STUBS + "cd() { :; }; " + raw_line(path, marker)
             keys = ("TS_AUTHKEY",) if "Tailscale" in marker else ("ND_LASTFM_APIKEY", "ND_LASTFM_SECRET")
             bad = [t.format(k) for k in keys for t in ("{} = x", "export {}=x", "  {}=x", "{}: x")]
-            bad += ['X="a\n%s=in\nb"' % keys[0], "X='a\nb'", 'X="a \\"\nb"', "X='a # b\nc'", "X= 'a\nb'"]
+            bad += ['X="a\n%s=in\nb"' % keys[0], "X='a\nb'", 'X="a \\"\nb"', "X='a # b\nc'", "X= 'a\nb'",
+                    "X='a\\'\n%s=in\nb'" % keys[0], 'X="a\\\\"\nb"']
             for text in bad:
                 with self.subTest(line=line[-60:], env=text):
                     d = tempfile.mkdtemp()
