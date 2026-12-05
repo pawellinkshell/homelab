@@ -1,7 +1,7 @@
 #!/bin/sh
 # Codzienna aktualizacja narzędzi npm użytkownika dev w CT 104 (cezar-run, Claude Code).
 # apt obsługuje unattended-upgrades; tego, co zainstalowane przez npm, apt nie widzi.
-# Restart cezar tylko gdy coś się zmieniło (przerywa trwające zadania — dlatego 05:45, poza pracą).
+# try-restart cezar tylko po zmianie: zatrzymanej usługi nie uruchamia (HOM-662), działającą restartuje (przerywa trwające zadania — dlatego 05:45, poza pracą).
 # HOM-75: po zmianie wersji Claude Code uruchamia testy regresji agentów (workflow agent-eval).
 set -eu
 LIST='npm ls -g --depth=0 2>/dev/null'
@@ -14,8 +14,8 @@ after=$(su - dev -c "$LIST")
 cc_after=$(claude_version)
 if [ "$before" != "$after" ]; then
     echo "Zmiany:"; printf '%s\n' "$after"
-    systemctl restart cezar
-    echo "cezar zrestartowany"
+    systemctl try-restart cezar
+    echo "cezar zrestartowany, jeśli działał"
 else
     echo "Bez zmian"
 fi
