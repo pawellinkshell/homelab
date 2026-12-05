@@ -33,15 +33,12 @@ Sidecar Tailscale ma osobny kontener i sieć: `serve.json` kieruje `https://musi
 3. W CT 101 (`pct enter 101` na `pve`):
 
    ```bash
-   cd /opt/navidrome
-   read -rs -p "Klucz Tailscale: " k && echo && [ -n "$k" ] && { flock 9 && touch .env && t=$(mktemp .env.XXXXXX) && { { grep -v '^TS_AUTHKEY=' .env || [ $? -eq 1 ]; } > "$t" && printf 'TS_AUTHKEY=%s\n' "$k" >> "$t" && mv "$t" .env || rm -f "$t"; }; } 9< .; unset k
-   chown claude:claude .env
-   docker compose up -d
+   cd /opt/navidrome && read -rs -p "Klucz Tailscale: " k && echo && [ -n "$k" ] && { flock 9 && touch .env && t=$(mktemp .env.XXXXXX) && { { grep -v '^TS_AUTHKEY=' .env || [ $? -eq 1 ]; } > "$t" && printf 'TS_AUTHKEY=%s\n' "$k" >> "$t" && mv "$t" .env || { rm -f "$t"; false; }; } && chown claude:claude .env && docker compose up -d; } 9< .; unset k
    ```
 
 4. Po minucie węzeł `music` jest w **Machines**: ⋯ → **Disable key expiry**.
 
-Polecenie podmienia tylko wiersz `TS_AUTHKEY`, także gdy `.env` nie kończy się znakiem nowej linii; klucze Last.fm zostają, a pusty klucz nie zmienia pliku (HOM-1050, [HOM-1042](https://linear.app/pawel-linkshell-homelab/issue/HOM-1042)). Plik tymczasowy z `mktemp` ma prawa 0600, więc `.env` też, nawet gdy leży stary `.env.new` (HOM-1052). Błąd odczytu lub zapisu nie podmienia `.env`; tak samo w poleceniu Last.fm niżej, które podmienia tylko `ND_LASTFM_APIKEY` i `ND_LASTFM_SECRET`. Wszystkie polecenia zapisujące `.env` biorą wspólną blokadę na katalogu `/opt/navidrome` (`flock`), więc równoległy zapis czeka i nie gubi zmiany. `TS_AUTH_ONCE=true`: klucz działa tylko, gdy węzeł jest wylogowany; potem stan trzyma `ts-state`. Klucz jednorazowy po użyciu jest bezużyteczny, więc `.env` może zostać.
+Polecenie podmienia tylko wiersz `TS_AUTHKEY`, także gdy `.env` nie kończy się znakiem nowej linii; klucze Last.fm zostają, a pusty klucz nie zmienia pliku (HOM-1050, [HOM-1042](https://linear.app/pawel-linkshell-homelab/issue/HOM-1042)). Plik tymczasowy z `mktemp` ma prawa 0600, więc `.env` też, nawet gdy leży stary `.env.new` (HOM-1052). Błąd odczytu lub zapisu nie podmienia `.env`, a po nieudanym `cd`, zapisie lub `chown` nic dalej się nie wykonuje (HOM-1060); tak samo w poleceniu Last.fm niżej, które podmienia tylko `ND_LASTFM_APIKEY` i `ND_LASTFM_SECRET`. Wszystkie polecenia zapisujące `.env` biorą wspólną blokadę na katalogu `/opt/navidrome` (`flock`), więc równoległy zapis czeka i nie gubi zmiany. `TS_AUTH_ONCE=true`: klucz działa tylko, gdy węzeł jest wylogowany; potem stan trzyma `ts-state`. Klucz jednorazowy po użyciu jest bezużyteczny, więc `.env` może zostać.
 
 iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu LAN.
 
@@ -54,10 +51,10 @@ Navidrome bez klucza API Last.fm nie pozwala włączyć scrobblingu i nie pobier
 
    ```bash
    pct enter 101
-   cd /opt/navidrome
-   read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && [ -n "$K" ] && [ -n "$S" ] && { flock 9 && touch .env && t=$(mktemp .env.XXXXXX) && { { grep -v -e '^ND_LASTFM_APIKEY=' -e '^ND_LASTFM_SECRET=' .env || [ $? -eq 1 ]; } > "$t" && printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> "$t" && mv "$t" .env || rm -f "$t"; }; } 9< .; unset K S
-   chown claude:claude .env; exit
+   cd /opt/navidrome && read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && [ -n "$K" ] && [ -n "$S" ] && { flock 9 && touch .env && install -m 600 .env .env.bak && t=$(mktemp .env.XXXXXX) && { { grep -v -e '^ND_LASTFM_APIKEY=' -e '^ND_LASTFM_SECRET=' .env || [ $? -eq 1 ]; } > "$t" && printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> "$t" && mv "$t" .env || { rm -f "$t"; false; }; } && chown claude:claude .env; } 9< .; unset K S; exit
    ```
+
+   Przed podmianą kluczy poprzedni `.env` trafia do kopii `.env.bak` z prawami 0600; bez udanej kopii `.env` się nie zmienia (HOM-1060).
 
 3. Agent: `cd /opt/navidrome && docker compose up -d navidrome`.
 4. Ty: w Navidrome ikona użytkownika → Personalizacja → włącz „Scrobbluj do Last.fm” → na stronie Last.fm „Yes, allow access”.
@@ -65,10 +62,9 @@ Navidrome bez klucza API Last.fm nie pozwala włączyć scrobblingu i nie pobier
 ## Wdrożenie (CT 101, `ssh docker`)
 
 ```bash
-cd /opt/navidrome                       # katalog założony przez właściciela, własność claude
+# /opt/navidrome: katalog założony przez właściciela, własność claude
 # docker-compose.yml, navidrome.toml i ts-config/serve.json z repo
-mkdir -p data ts-state
-docker compose up -d
+cd /opt/navidrome && mkdir -p data ts-state && docker compose up -d
 ```
 
 ## Test (2026-11-08)
