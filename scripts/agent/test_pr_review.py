@@ -137,11 +137,12 @@ def merge_repo(tmp, conflict=False):
         s["Y"] = g("rev-parse", "HEAD")
     s["Z"] = commit("b.txt", "more\n", "z")
     g("push", "-q", "origin", "pr")
-    g("checkout", "-q", "main")
-    commit("n.txt", "m2\n", "m2")
-    g("checkout", "-q", "-b", "local", s["X"])
-    g("merge", "-q", "--no-edit", "main")
-    s["U"] = g("rev-parse", "HEAD")
+    if not conflict:
+        g("checkout", "-q", "main")
+        commit("n.txt", "m2\n", "m2")
+        g("checkout", "-q", "-b", "local", s["X"])
+        g("merge", "-q", "--no-edit", "main")
+        s["U"] = g("rev-parse", "HEAD")
     return s, str(tmp / "review")
 
 
