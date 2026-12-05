@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Tests for scripts/agent/handoff-cost (HOM-343) on fixture transcripts."""
+import contextlib
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
+from unittest import mock
 import atexit
 import shutil
 
@@ -86,6 +89,26 @@ class HandoffCostTest(unittest.TestCase):
         self.assertFalse(rows["e"]["bounded"])
         rep = hc.report(list(rows.values()), 10)
         self.assertEqual(rep["bounded=True"]["change_tokens_mean"], 3300)
+
+    def test_unpriced_advisor_keeps_priced_requests_and_says_incomplete(self):
+        # HOM-1081 (review B5): an advisor without a price must not zero the whole reply silently
+        c = call("f", 0, "2026-11-22T10:00:00Z", 1000)
+        c["message"]["usage"]["iterations"] = [
+            {"type": "message", "output_tokens": 1000},
+            {"type": "advisor_message", "model": "claude-new-9", "output_tokens": 500}]
+        lines = [user("f", "Session HOM-6 · impl · #1: x"), c]
+        (self.dir / "p" / "f.jsonl").write_text("\n".join(json.dumps(l) for l in lines) + "\n")
+
+        def run(*args):
+            out = io.StringIO()
+            with mock.patch.object(hc, "PROJECTS", str(self.dir)), contextlib.redirect_stdout(out):
+                hc.main(["--since", "2026-11-22", "--until", "2026-11-23", *args])
+            return out.getvalue()
+
+        rep = json.loads(run("--json"))["groups"]["all"]
+        self.assertEqual((rep["usd"], rep.get("unpriced_requests")), (0.02, 1))
+        self.assertIn("INCOMPLETE: 1 request", run())
+        self.assertIn("INCOMPLETE: 1 request", run("--sessions"))
 
     def test_list_content_prompt(self):
         rows = self.rows("2026-11-01", "2026-11-11")
