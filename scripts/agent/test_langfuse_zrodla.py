@@ -1,7 +1,9 @@
 """Tests of scripts/agent/langfuse-zrodla (HOM-520)."""
+import contextlib
 import datetime as dt
 import importlib.machinery
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -263,6 +265,62 @@ def levels(spans):
 
 
 class Poziomy(unittest.TestCase):
+    def test_review_verdict_becomes_trace_score(self):
+        # HOM-1005 A2: verdict and round go to Langfuse as a Score; a FAIL verdict is not an ERROR
+        fail = check_run("verdict", "| C1 | FAIL | x |\n\nVERDICT: fail\n")
+        self.assertEqual(levels(lz.orca_spans(fail)), [None, None])
+        (score,) = lz.orca_scores(fail)
+        self.assertEqual(
+            (score["traceId"], score["name"], score["value"], score["dataType"], score["comment"]),
+            (lz.li.trace_id(fail["id"]), "verdict", "FAIL", "CATEGORICAL", "runda 2"))   # title: "run 2"
+        self.assertEqual(score["timestamp"], "2026-12-04T19:43:10Z")
+        self.assertEqual(lz.orca_scores(fail), [score])                  # stable id: a resend overwrites
+        # a loop runs the verdict twice, no "run N" in the title: one score per execution
+        passed = dict(fail["steps"][0], status="done", outputs={"exitCode": 0, "output": "VERDICT: pass"})
+        loop = dict(fail, title="diagnoza", status="done", steps=[fail["steps"][0], passed])
+        got = lz.orca_scores(loop)
+        self.assertEqual([(s["value"], s["comment"]) for s in got], [("FAIL", "runda 1"), ("PASS", "runda 2")])
+        self.assertNotEqual(got[0]["id"], got[1]["id"])
+        broken = check_run("verdict", "No file\n")
+        self.assertEqual(lz.orca_scores(broken), [])
+        # Cezar: `error` only names the check that answered; its title has no round
+        cezar = dict(RUN, graphState={"outputs": {"verdict": {"exitCode": 1, "output": "x\nVERDICT: fail"}}})
+        self.assertEqual(levels(lz.run_spans(cezar)), [None, None, None])
+        (score,) = lz.cezar_scores(cezar)
+        self.assertEqual((score["value"], score.get("comment")), ("FAIL", None))
+
+    def test_scores_are_sent_and_a_failed_send_keeps_the_run(self):
+        # HOM-1005 A2: the Score reaches /api/public/ingestion; a server failure is retried next tick
+        run = check_run("verdict", "VERDICT: fail\n")
+        requests, errors = [], []
+
+        def opener(req, timeout):
+            requests.append(req)
+            body = json.dumps({"successes": [], "errors": errors}).encode()
+            return contextlib.closing(io.BytesIO(body))
+        keys = {"LANGFUSE_PUBLIC_KEY": "p", "LANGFUSE_SECRET_KEY": "s"}
+        self.assertEqual(lz.send_scores(lz.orca_scores(run), keys, opener=opener), 0)
+        self.assertTrue(requests[0].full_url.endswith("/api/public/ingestion"))
+        (event,) = json.loads(requests[0].data)["batch"]
+        self.assertEqual((event["type"], event["body"]["value"]), ("score-create", "FAIL"))
+        self.assertNotIn("timestamp", event["body"])
+        errors.append({"status": 400, "message": "Invalid request data"})
+        self.assertEqual(lz.send_scores(lz.orca_scores(run), keys, opener=opener), 1)
+        errors[0] = {"status": 500, "message": "down"}
+        with self.assertRaises(OSError):
+            lz.send_scores(lz.orca_scores(run), keys, opener=opener)
+        with tempfile.TemporaryDirectory() as d:
+            st, key = Path(d) / "st.json", Path(d) / "k"
+            key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"orca": key}), \
+                    unittest.mock.patch.object(lz, "orca_runs", return_value=[run]), \
+                    unittest.mock.patch.object(lz, "pr_issues", return_value={}), \
+                    unittest.mock.patch.object(lz.li, "send", return_value=0), \
+                    unittest.mock.patch.object(lz, "send_scores", side_effect=OSError("down")) as send:
+                self.assertEqual(lz.main(["orca", "--dni", "100000"]), 1)
+            self.assertEqual([s["value"] for s in send.call_args[0][0]], ["FAIL"])
+            self.assertFalse(st.exists())
+
     def test_docs_only_no_answer_is_default_with_output(self):
         # HOM-1005 A1: a check that answers "no" is level DEFAULT and keeps its output
         scope = lz.orca_spans(ORCA)[2]
