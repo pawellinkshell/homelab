@@ -33,7 +33,7 @@ Sidecar Tailscale ma osobny kontener i sieć: `serve.json` kieruje `https://musi
 3. W CT 101 (`pct enter 101` na `pve`):
 
    ```bash
-   cd /opt/navidrome && read -rs -p "Klucz Tailscale: " k && echo && [ -n "$k" ] && { flock 9 && touch .env && install -m 600 .env .env.bak && t=$(mktemp .env.XXXXXX) && { { grep -v '^TS_AUTHKEY=' .env || [ $? -eq 1 ]; } > "$t" && printf 'TS_AUTHKEY=%s\n' "$k" >> "$t" && mv "$t" .env || { rm -f "$t"; false; }; } && chown claude:claude .env && docker compose up -d; } 9< .; unset k
+   cd /opt/navidrome && read -rs -p "Klucz Tailscale: " k && echo && [ -n "$k" ] && { flock 9 && touch .env && b=$(mktemp .env.bak.XXXXXX) && cp .env "$b" && t=$(mktemp .env.XXXXXX) && { { grep -v '^TS_AUTHKEY=' .env || [ $? -eq 1 ]; } > "$t" && printf 'TS_AUTHKEY=%s\n' "$k" >> "$t" && mv "$t" .env || { rm -f "$t"; false; }; } && chown claude:claude .env && docker compose up -d; } 9< .; unset k
    ```
 
 4. Po minucie węzeł `music` jest w **Machines**: ⋯ → **Disable key expiry**.
@@ -51,10 +51,10 @@ Navidrome bez klucza API Last.fm nie pozwala włączyć scrobblingu i nie pobier
 
    ```bash
    pct enter 101
-   cd /opt/navidrome && read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && [ -n "$K" ] && [ -n "$S" ] && { flock 9 && touch .env && install -m 600 .env .env.bak && t=$(mktemp .env.XXXXXX) && { { grep -v -e '^ND_LASTFM_APIKEY=' -e '^ND_LASTFM_SECRET=' .env || [ $? -eq 1 ]; } > "$t" && printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> "$t" && mv "$t" .env || { rm -f "$t"; false; }; } && chown claude:claude .env && docker compose up -d navidrome; } 9< .; unset K S; exit
+   cd /opt/navidrome && read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && [ -n "$K" ] && [ -n "$S" ] && { flock 9 && touch .env && b=$(mktemp .env.bak.XXXXXX) && cp .env "$b" && t=$(mktemp .env.XXXXXX) && { { grep -v -e '^ND_LASTFM_APIKEY=' -e '^ND_LASTFM_SECRET=' .env || [ $? -eq 1 ]; } > "$t" && printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> "$t" && mv "$t" .env || { rm -f "$t"; false; }; } && chown claude:claude .env && docker compose up -d navidrome; } 9< .; unset K S; exit
    ```
 
-   Przed podmianą kluczy (tak samo przy kluczu Tailscale wyżej) poprzedni `.env` trafia do kopii `.env.bak` z prawami 0600; bez udanej kopii `.env` się nie zmienia, a `docker compose` rusza dopiero po udanej podmianie i `chown` (HOM-1060).
+   Przed podmianą kluczy (tak samo przy kluczu Tailscale wyżej) poprzedni `.env` trafia do nowej kopii `.env.bak.XXXXXX` z prawami 0600; wcześniejsze kopie zostają (niepotrzebne usuń ręcznie), a bez udanej kopii `.env` się nie zmienia, a `docker compose` rusza dopiero po udanej podmianie i `chown` (HOM-1060).
 
 3. Ty: w Navidrome ikona użytkownika → Personalizacja → włącz „Scrobbluj do Last.fm” → na stronie Last.fm „Yes, allow access”.
 
