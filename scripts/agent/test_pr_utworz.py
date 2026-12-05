@@ -90,7 +90,7 @@ EVID = ["--dowod", "A1, A2=`python3 t.py` OK"]
 class Repo(unittest.TestCase):
     """`pu.main(--dry-run)` in a temporary repo: one base commit, one change."""
 
-    def run_main(self, changes, *args):
+    def run_main(self, changes, *args, mode=("--dry-run",)):
         with tempfile.TemporaryDirectory() as d:
             def write(files, msg):
                 for name, text in files.items():
@@ -107,8 +107,8 @@ class Repo(unittest.TestCase):
             out, err = io.StringIO(), io.StringIO()
             with mock.patch.object(pu, "ROOT", d), mock.patch.object(cf, "ROOT", d), \
                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                code = pu.main(["--issue", "HOM-9", "--tytul", "Tytuł", "--base", "HEAD~1", "--dry-run",
-                                "--issue-file", os.path.join(d, "issue.md")] + EVID + list(args))
+                code = pu.main(["--issue", "HOM-9", "--tytul", "Tytuł", "--base", "HEAD~1",
+                                "--issue-file", os.path.join(d, "issue.md")] + list(mode) + EVID + list(args))
             return code, out.getvalue(), err.getvalue()
 
 
@@ -141,6 +141,17 @@ class NothingLost(Repo):
         self.assertEqual(code, 0, err)
         for text in ("Pierwsze.", "Drugie.", "Uwaga A.", "Uwaga B."):
             self.assertIn(text, out)
+
+
+class EditBeforePush(Repo):
+    """HOM-996: the body can be edited before the push, so the CI of the new head reads it."""
+
+    def test_edit_before_push(self):
+        change = {"docs/a.md": ("a\n", "b\n")}
+        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"):
+            code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.run_main(change, "--zmiany", "Z.", mode=())[0], 2)
 
 
 class DeployPlan(Repo):
