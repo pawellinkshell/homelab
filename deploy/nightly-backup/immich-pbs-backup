@@ -98,7 +98,7 @@ while read -r folder id archive keep required before <&3; do
     echo "Kopia $id: $dir puste albo brak, pomijam."
     continue
   fi
-  [[ "$before" == - ]] || "before_${before//-/_}"
+  [[ "$before" == - ]] || "before_${before//-/_}" || rc=1
   if [[ "$required" == 1 ]]; then
     copy "$id" "$archive" "$dir" "$keep"
     echo "Kopia $id i retencja zakończone."
