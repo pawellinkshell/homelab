@@ -440,7 +440,7 @@ def dowody_inputs(pr, mod, from_main):
         with tempfile.TemporaryDirectory() as d:
             tar = os.path.join(d, "main.tar")
             for cmd in (["git", "-C", ROOT, "archive", "-o", tar, "origin/main", "scripts/agent/klasy.json",
-                         ".ai/okf", ".ai/cezar/services"], ["tar", "-x", "-f", tar, "-C", d]):
+                         ".ai"], ["tar", "-x", "-f", tar, "-C", d]):
                 a = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
                 if a.returncode:
                     raise RuntimeError(a.stderr.strip()[:200])
