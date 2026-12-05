@@ -5,12 +5,13 @@ description: okf-agent-memory (pinned okf binary, MCP) is used; knowledge-compil
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-27T15:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: HOM-449, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-449"}
   - {id: HOM-452, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-452"}
 ---
 # Decision: Knowledge tools - okf-agent-memory yes, compilers no
+Copy that applies (HOM-1025): [platform/decisions/knowledge-tools](../../platform/decisions/knowledge-tools.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-20 (HOM-449 plan, owner-approved).
 

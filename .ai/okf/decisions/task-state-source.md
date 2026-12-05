@@ -5,12 +5,13 @@ description: What the agent factory did lives in the event ledger; Linear is pla
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/event-storming.md"}
   - {id: HOM-438, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-438"}
 ---
 # Decision: Event ledger is the source of truth for factory work
+Copy that applies (HOM-1025): [platform/decisions/task-state-source](../../platform/decisions/task-state-source.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-20 by the owner (event storming, all recommendations accepted).
 
