@@ -18,7 +18,7 @@
 
 1. W [FileBrowser Quantum](../filebrowser/README.md) wejdź do `muzyka-do-importu`.
 2. Cały album wrzuć jako folder do `albumy/` (jeden folder = jeden album). Pojedyncze utwory i paczki wrzuć do `single/`.
-3. Archiwa (`.rar`, `.zip`, `.7z`) beets rozpakowuje sam: album do `albumy/<nazwa archiwum>/`, paczkę z „dzwonki” w nazwie do `dzwonki/`. Archiwum trafia potem do `odlozone/archiwa/`. Uszkodzone albo niepełne (np. pierwsza część wieloczęściowego RAR) idzie do `odlozone/archiwa-uszkodzone/` i nic z niego nie trafia do biblioteki.
+3. Archiwa (`.rar`, `.zip`, `.7z`) beets rozpakowuje sam: album do `albumy/<nazwa archiwum>/`, paczkę z „dzwonki” w nazwie do `dzwonki/`. Archiwum trafia potem do `odlozone/archiwa/`. Nic nie jest nadpisywane: gdy folder albumu albo odłożone archiwum o tej nazwie już istnieje, nowe dostaje końcówkę `-1`, `-2` itd. ([HOM-1042](https://linear.app/pawel-linkshell-homelab/issue/HOM-1042)). Uszkodzone albo niepełne (np. pierwsza część wieloczęściowego RAR) idzie do `odlozone/archiwa-uszkodzone/` i nic z niego nie trafia do biblioteki.
 4. W ciągu godziny beets przeniesie pliki do `muzyka/`, a Navidrome je pokaże. Pliki inne niż muzyka (obrazki, `.url`) zostają w folderze do importu: usuń je ręcznie.
 
 Nie wgrywaj muzyki bezpośrednio do `muzyka/`: ominie porządkowanie.

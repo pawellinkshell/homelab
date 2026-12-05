@@ -34,14 +34,15 @@ Sidecar Tailscale ma osobny kontener i sieć: `serve.json` kieruje `https://musi
 
    ```bash
    cd /opt/navidrome
-   read -rs -p "Klucz Tailscale: " k && printf 'TS_AUTHKEY=%s\n' "$k" > .env && unset k
-   chmod 600 .env && chown claude:claude .env
+   touch .env && chmod 600 .env && sed -i '/^TS_AUTHKEY=/d' .env
+   read -rs -p "Klucz Tailscale: " k && printf 'TS_AUTHKEY=%s\n' "$k" >> .env && unset k
+   chown claude:claude .env
    docker compose up -d
    ```
 
 4. Po minucie węzeł `music` jest w **Machines**: ⋯ → **Disable key expiry**.
 
-`TS_AUTH_ONCE=true`: klucz działa tylko, gdy węzeł jest wylogowany; potem stan trzyma `ts-state`. Klucz jednorazowy po użyciu jest bezużyteczny, więc `.env` może zostać.
+Polecenie podmienia tylko wiersz `TS_AUTHKEY`; klucze Last.fm w `.env` zostają ([HOM-1042](https://linear.app/pawel-linkshell-homelab/issue/HOM-1042)). `TS_AUTH_ONCE=true`: klucz działa tylko, gdy węzeł jest wylogowany; potem stan trzyma `ts-state`. Klucz jednorazowy po użyciu jest bezużyteczny, więc `.env` może zostać.
 
 iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu LAN.
 

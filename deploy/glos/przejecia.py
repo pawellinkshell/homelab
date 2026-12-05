@@ -438,10 +438,15 @@ def skomentuj(issue, tekst, klucz):
 
 
 def wiadomosc_commitu(issue, dopisane, tyg, pliki):
+    """Commit message waiving every card that owns a changed file (HOM-1042: check_okf drift, not a fixed list)."""
+    sys.path.insert(0, os.path.join(REPO, "scripts", "checks"))
+    import check_okf
+    karty = check_okf.load_cards(REPO)
+    wlasciciele = sorted({c for p in pliki for c in check_okf.owners(p, karty, REPO)})
     return (f"Voice: dictionary entries from the takeover log, week {tyg} ({issue})\n\n"
             f"{len(dopisane)} repeated commands Claude took over, added to category przejecia by\n"
-            "deploy/glos/przejecia.py (HOM-378); generated files from generuj.py.\n\n"
-            "OKF-unchanged: smart-home\n")
+            "deploy/glos/przejecia.py (HOM-378); generated files from generuj.py.\n"
+            + (f"\nOKF-unchanged: {', '.join(wlasciciele)}\n" if wlasciciele else ""))
 
 
 def otworz_pr(issue, s_nowy, dopisane, tyg):
