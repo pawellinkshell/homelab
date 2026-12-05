@@ -9,6 +9,8 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# chown and docker are only recorded, never run for real.
+STUBS = 'chown() { echo "chown $*" >> calls.log; }; docker() { echo "docker $*" >> calls.log; }; '
 
 
 def readme_line(marker='read -rs -p "Klucz Tailscale'):
@@ -20,7 +22,7 @@ def skill_line(skill, marker):
     path = os.path.join(HERE, "..", "..", ".ai/modules/navidrome/skills", skill, "SKILL.md")
     with open(path, encoding="utf-8") as f:
         line = next(l.strip().strip("`") for l in f if marker in l).replace("cd /opt/navidrome && ", "")
-    return line.split("; chown ")[0]  # no chown or docker in the test
+    return STUBS + line
 
 
 def writers():
@@ -102,6 +104,30 @@ class TsAuthKey(unittest.TestCase):
         text, mode = self.run_line("ND_LASTFM_APIKEY=a\nTS_AUTHKEY=t", "newkey\nnewsecret\n", readme_line('read -rs -p "API key'))
         self.assertEqual(text, "TS_AUTHKEY=t\nND_LASTFM_APIKEY=newkey\nND_LASTFM_SECRET=newsecret\n")
         self.assertEqual(mode, 0o600)
+
+    def test_chown_and_compose_need_a_successful_write(self):
+        # HOM-1052 B3: no chown or compose after a failed cd, empty key or failed write.
+        chown = "chown claude:claude .env
+"
+        for (line, stdin), done in zip(writers()[1::2], (chown + "docker compose up -d
+", chown)):
+            empty = "
+" * stdin.count("
+")
+            for name, prefix, keys, calls in (("cd", "cd() { return 1; }; ", stdin, ""),
+                                              ("write", "cd() { :; }; grep() { return 2; }; ", stdin, ""),
+                                              ("empty key", "cd() { :; }; ", empty, ""),
+                                              ("success", "cd() { :; }; ", stdin, done)):
+                with self.subTest(case=name, line=done):
+                    d = tempfile.mkdtemp()
+                    with open(os.path.join(d, ".env"), "w") as f:
+                        f.write("X=1
+")
+                    # the stubbed cd stands in for "cd /opt/navidrome", which skill_line strips
+                    subprocess.run(["bash", "-c", prefix + "cd /opt/navidrome && " + line], cwd=d,
+                                   input=keys, text=True, capture_output=True, timeout=10)
+                    log = os.path.join(d, "calls.log")
+                    self.assertEqual(open(log).read() if os.path.exists(log) else "", calls)
 
 
 if __name__ == "__main__":
