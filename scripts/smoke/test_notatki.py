@@ -78,13 +78,13 @@ class Notes(unittest.TestCase):
         self.assertEqual((score, calls), (1.0, []))
 
     def test_deployed_layout_imports_under_isolated_python(self):
-        """deploy/smoke: renowacja.py, notatki.py and jev.py in one directory, run with -I."""
+        """deploy/smoke: renowacja.py, moduly.json, notatki.py and jev.py in one directory, -I."""
         import shutil
         import subprocess
         import tempfile
         root = os.path.join(HERE, "..", "..")
         with tempfile.TemporaryDirectory() as d:
-            for f in ("renowacja.py", "notatki.py", "jev.py"):
+            for f in ("renowacja.py", "moduly.json", "notatki.py", "jev.py"):
                 shutil.copy(os.path.join(root, "deploy", "smoke", f), d)
             code = ("import sys; sys.path.insert(0, sys.argv[1]); import renowacja, notatki; "
                     "print(notatki.jev.__file__)")

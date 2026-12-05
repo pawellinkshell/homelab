@@ -5,14 +5,14 @@ service: immich
 domain: personal-data
 code_refs: [scripts/immich/**, deploy/immich/**, .ai/cezar/services/immich/events.yaml, .ai/cezar/services/immich/invariants.yaml, .ai/cezar/services/immich/agent.yaml]
 docs: [docs/immich-duplikaty.md, deploy/immich/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T12:00:00Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-server, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L16", x-homelab-sha: "f22c0c554e7d"}
   - {id: c-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L46", x-homelab-sha: "f9c7c228eda8"}
   - {id: c-mem-server, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L33", x-homelab-sha: "dd4a336f61d3"}
   - {id: c-mem-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L52", x-homelab-sha: "5a4b9f0be8e3"}
-  - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L72", x-homelab-sha: "5f6aab2715c0"}
+  - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/immich/module.yaml#L9-L11", x-homelab-sha: "d48ee1f85b83"}
 ---
 # Immich (service card)
 

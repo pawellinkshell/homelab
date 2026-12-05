@@ -150,8 +150,44 @@ class Validate(unittest.TestCase):
         self.assertEqual(rc, 1, out.getvalue())
         self.assertIn("module.yaml", out.getvalue())
 
+    def test_policy_stack_needs_the_file_and_smoke(self):
+        self.assertIn("smoke is required", "\n".join(errors("deploy: {mode: auto}\n")))
+        with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
+            os.makedirs(os.path.join(d, ".ai/modules/c"))
+            with open(os.path.join(d, ".ai/modules/c/card.md"), "w", encoding="utf-8") as f:
+                f.write(CARD.format(refs="deploy/comp/**"))
+            self.assertIn("no module.yaml, but comp", "\n".join(mc.load(d)[1]))
 
-# --- parity with the lists the runners hold today (replaced runner by runner, T5) -------------
+
+class Generate(unittest.TestCase):
+    def test_stale_file_fails_until_written(self):
+        with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
+            for rel in mc.SMOKE_DATA:
+                os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+            self.assertEqual(len(mc.check(d)), 2)
+            self.assertEqual(mc.check(d, write=True), [])
+            self.assertEqual(mc.check(d), [])
+            with open(os.path.join(d, mc.SMOKE_DATA[0]), encoding="utf-8") as f:
+                app = json.load(f)["app"]
+            self.assertEqual(app["e2e"], {"name": "app", "port": 8201, "expect": "App", "after_deploy": True})
+            self.assertEqual(app["deploy"], {"mode": "auto", "component": False})
+            with open(os.path.join(d, ".ai/modules/app/module.yaml"), "w", encoding="utf-8") as f:
+                f.write(GOOD.replace("port: 80,", "port: 81,"))
+            self.assertEqual(len(mc.check(d)), 2)
+
+    def test_units_target_and_ct_101_only(self):
+        unit = "smoke:\n  checks:\n    - {name: u, kind: units, unit: a.timer}\ndeploy: {mode: auto}\n"
+        with tree({".ai/platform/services/comp": ("deploy/comp/**", unit)}) as d:
+            comp = json.loads(mc.smoke_data(d, mc.load(d)[0])[0])["comp"]
+        self.assertEqual((comp["checks"][0]["target"], comp["deploy"]["component"]), ("pve", True))
+        with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
+            with open(os.path.join(d, "deploy/app/manifest.json"), "w") as f:
+                f.write('{"ct": "109"}')
+            self.assertIn("only for a stack in CT 101", "\n".join(mc.check(d)))
+
+
+# --- parity with the lists the runners still hold (replaced runner by runner, T5) ------------
+# The smoke runner has switched (HOM-1027): its tests are in scripts/smoke/test_smoke.py.
 # shortcut: runs on scripts/okf changes and --all, not when only a runner changes; each runner's
 # T5 PR replaces its part.
 def source(rel):
@@ -166,38 +202,6 @@ def constants(rel, *names):
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) in names:
             out[node.targets[0].id] = ast.literal_eval(node.value)
     return [out[n] for n in names]
-
-
-def runner_check(stack, label, fn, manifest):
-    """A smoke.py STACKS entry as a module.yaml check, from the values its closure holds."""
-    kind = fn.__qualname__.split(".")[0]
-    cells = dict(zip(fn.__code__.co_freevars, (c.cell_contents for c in fn.__closure__ or ())))
-    out = {"name": label}
-    if kind == "simple":
-        url = cells["url"]
-        if url.startswith(smoke.ZDROWIE + "/"):
-            out.update(kind="gate", path=url[len(smoke.ZDROWIE) + 1:])
-        else:
-            m = re.match(rf"http://{re.escape(smoke.APPS)}:(\d+)(/.*)$", url)
-            out.update(kind="http", port=int(m.group(1)), path=m.group(2))
-        if cells["want_body"] is not None:
-            out["body"] = cells["want_body"].decode()
-        if cells["want_status"] != 200:
-            out["status"] = cells["want_status"]
-    elif kind == "wyoming":
-        out.update(kind="wyoming", port=cells["port"], want=cells["want"].decode())
-    elif kind == "kontenery":
-        assert cells["stack"] == stack and cells["host"] is None, (stack, cells)
-        out["kind"] = "containers"
-    elif kind == "jednostka":
-        assert [cells["target"]] == manifest["targets"], (stack, cells)
-        out.update(kind="units", unit=cells["unit"])
-        if cells["oneshot"]:
-            out["oneshot"] = True
-    else:
-        assert getattr(smoke, fn.__name__) is fn, (stack, label)
-        out.update(kind="custom", fn=fn.__name__)
-    return out
 
 
 PBS_OWNER = {"immich-library-auto": "immich", "documents-auto": "paperless", "mail-auto": "poczta",
@@ -286,36 +290,8 @@ class Parity(unittest.TestCase):
         gone = {".ai/modules/homeassistant", ".ai/modules/immich"}
         self.assertEqual(missing(set(self.owners) - gone), sorted(gone))
 
-    def test_smoke(self):
-        with open(os.path.join(ROOT, "scripts/smoke/smoke.json"), encoding="utf-8") as f:
-            config = json.load(f)
-        for stack, data, manifest in self.each():
-            own = data.get("smoke", {})
-            self.assertEqual(own.get("checks", []),
-                             [runner_check(stack, label, fn, manifest) for label, fn in smoke.STACKS.get(stack, [])])
-            self.assertEqual(own.get("known"), config.get(stack))
-            page = own.get("e2e", {})
-            key = page.get("name", stack)
-            if "port" in page:
-                self.assertEqual((f"{e2e.GATE}:{page['port']}/", page["expect"]), e2e.STRONY.get(key))
-                self.assertEqual(e2e.STOSY.get(stack), [f"{key} strona"] if manifest else None)
-                self.assertNotIn(stack, e2e.BEZ_E2E)
-            else:
-                self.assertEqual(page.get("none"), e2e.BEZ_E2E.get(stack))
-                self.assertNotIn(stack, e2e.STRONY)
-                self.assertNotIn(stack, e2e.STOSY)
-
-    def test_deploy_mode(self):
-        for stack, data, _ in self.each():
-            if stack in renowacja.RECZNE:
-                want = {"mode": "manual", "why": renowacja.RECZNE[stack]}
-            elif stack in renowacja.AUTO | renowacja.KOMPONENTY:
-                want = {"mode": "auto"}
-            elif stack in renowacja.SCALENIA:
-                want = {"mode": "after-owner-merge"}
-            else:
-                want = None
-            self.assertEqual(data.get("deploy"), want)
+    def test_generated_files_are_current(self):
+        self.assertEqual(mc.check(ROOT), [])
 
     def test_backup(self):
         pbs, orders = runner_pbs(), []

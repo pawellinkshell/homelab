@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Tests for scripts/smoke/smoke.py (HOM-174). Run: python3 scripts/smoke/test_smoke.py"""
+import ast
 import json
 import os
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -239,7 +242,7 @@ class Runner(unittest.TestCase):
     def test_known_objects_file_has_no_secrets(self):
         with open(os.path.join(smoke.HERE, "smoke.json"), encoding="utf-8") as f:
             data = json.load(f)
-        self.assertEqual(set(data), {"immich", "paperless", "wylaczone", "oczekiwane"})
+        self.assertEqual(set(data), {"wylaczone", "oczekiwane"})  # known objects: module.yaml
         self.assertTrue(all(isinstance(v, str) for v in data["wylaczone"].values()))
 
     def test_disabled_stack_skips_without_calling(self):
@@ -630,6 +633,41 @@ class E2eCoverage(unittest.TestCase):
         self.assertEqual(missing, [], "dodaj stronę do e2e.STOSY albo powód do e2e.BEZ_E2E")
         self.assertEqual(sorted(set(e2e.BEZ_E2E) - names), [], "BEZ_E2E zna nieistniejący stos")
         self.assertEqual(sorted(set(e2e.STOSY) - names), [], "STOSY zna nieistniejący stos")
+
+
+class Contracts(unittest.TestCase):
+    """HOM-1027: what a module.yaml owner has comes only from the generated moduly.json."""
+
+    def by_hand(self):
+        """Keys written literally in the runner's stack lists."""
+        out = set()
+        for name, lists in (("smoke.py", ("STACKS",)), ("e2e.py", ("STRONY", "STOSY", "BEZ_E2E")),
+                            ("renowacja.py", ("AUTO", "SCALENIA", "KOMPONENTY", "RECZNE"))):
+            with open(os.path.join(smoke.HERE, name), encoding="utf-8") as f:
+                body = ast.parse(f.read()).body
+            for node in body:
+                if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) in lists:
+                    for part in ast.walk(node.value):
+                        keys = part.keys if isinstance(part, ast.Dict) else \
+                            part.elts if isinstance(part, ast.Set) else []
+                        out |= {k.value for k in keys if isinstance(k, ast.Constant)}
+        return out
+
+    def test_no_owner_entry_by_hand(self):
+        pages = {m["e2e"]["name"] for m in smoke.MODULY.values() if "name" in m.get("e2e", {})}
+        hand = self.by_hand()
+        self.assertLessEqual({"adguard", "pve", "wud-krytyczne", "lab", "ct101-op"}, hand)
+        self.assertEqual(sorted(hand & (set(smoke.MODULY) | pages)), [])
+
+    def test_missing_data_file_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("smoke.py", "e2e.py", "renowacja.py"):
+                shutil.copy(os.path.join(smoke.HERE, name), d)
+            for name in ("smoke", "e2e", "renowacja"):
+                code = f"import sys; sys.path.insert(0, sys.argv[1]); import {name}"
+                r = subprocess.run([sys.executable, "-I", "-c", code, d], capture_output=True, timeout=30)
+                self.assertNotEqual(r.returncode, 0, name)
+                self.assertIn(b"moduly.json", r.stderr, name)
 
 
 if __name__ == "__main__":

@@ -199,7 +199,7 @@ Każdy test kończy się wynikiem ✅, ❌, ⏭️ albo ⚠️. ⏭️ oznacza, 
 
 **Przez bramkę podglądu ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)).** Testy aplikacji idą przez [bramkę podglądu](bramka-podgladu.md): punkty zdrowia przez port `8200` (`/zdrowie/<usługa>`, bez danych logowania), odczyt danych Immicha i Paperlessa przez porty `8201` i `8202` z tokenem agenta (`~/.config/homelab/bramka-token`). Osobnych tokenów smoke już nie ma. Bezpośrednio, poza bramką, idą tylko DNS (AdGuard, router) i serwer MCP Paperlessa (`8130`). Tak samo będzie po włączeniu [zapory dla agentów](https://github.com/pawellinkshell/homelab/blob/main/deploy/zapora-agentow/README.md).
 
-Znane obiekty (identyfikator zdjęcia, fraza do wyszukania) agent wpisuje w `scripts/smoke/smoke.json`. Są to dane jawne, bez sekretów. Stos jeszcze niewdrożony wpisuje się tam pod `"wylaczone"` z powodem (teraz żaden; Spliit wdrożony 13.11, HOM-155): jego testy dają ⏭️, nie ❌. Znany, zaparkowany błąd pojedynczego testu wpisuje się pod `"oczekiwane"` (stos → test → powód): jego ❌ pokazuje się jako ⏭️ (teraz `przegladarka` → `immich strona`, HOM-256).
+Znane obiekty (identyfikator zdjęcia, fraza do wyszukania) agent wpisuje w `module.yaml` modułu (`smoke.known`, [HOM-1027](https://linear.app/pawel-linkshell-homelab/issue/HOM-1027)). Są to dane jawne, bez sekretów. Stos jeszcze niewdrożony wpisuje się w `scripts/smoke/smoke.json` pod `"wylaczone"` z powodem (teraz żaden; Spliit wdrożony 13.11, HOM-155): jego testy dają ⏭️, nie ❌. Znany, zaparkowany błąd pojedynczego testu wpisuje się pod `"oczekiwane"` (stos → test → powód): jego ❌ pokazuje się jako ⏭️ (teraz `przegladarka` → `immich strona`, HOM-256).
 
 ### Wycofanie po nieudanym smoke
 

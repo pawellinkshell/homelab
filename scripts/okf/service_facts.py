@@ -482,7 +482,8 @@ def main(argv=None):
         if is_service:
             errors += check_invariants(s, ROOT)
     if not args.write:
-        errors += module_contracts.load(ROOT)[1]  # HOM-1023: a broken module.yaml always fails
+        # HOM-1023/1027: a broken module.yaml or a stale generated file always fails
+        errors += module_contracts.check(ROOT)
     for w in warnings:
         print("WARN " + w)
     for e in errors:

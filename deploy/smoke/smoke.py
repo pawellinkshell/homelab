@@ -17,7 +17,7 @@ Each check is PASS, FAIL, SKIP or WARN. WARN = a state of the whole host (CT 101
 memory over its threshold), not of the stack under test: shown, but never a FAIL, so it
 never rolls a stack back (HOM-551). SKIP = the check needs the gate token or a known
 object that is not set up yet (token file under ~/.config/homelab/, see TOKENS; known
-objects in scripts/smoke/smoke.json; a stack listed under "wylaczone" there, e.g. one not
+objects in a module.yaml; a stack listed under "wylaczone" in smoke.json, e.g. one not
 deployed yet, skips all its checks; a FAIL of a check listed under "oczekiwane" (stack ->
 check -> reason) is shown as SKIP). The stack `przegladarka` comes from e2e.py (HOM-256). Exit code: 0 no FAIL, 1 at least one FAIL,
 2 bad usage. Nothing is written to any service (the agent gate checks send write requests
@@ -119,10 +119,21 @@ def config():
     return c if isinstance(c, dict) else {}
 
 
+def moduly():
+    """The contracts of modules and platform services, generated from their module.yaml
+    (scripts/okf/module_contracts.py, HOM-1027). No fallback: a missing or broken file fails, the
+    runner never runs with fewer stacks."""
+    with open(os.path.join(HERE, "moduly.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+MODULY = moduly()
+
+
 def known(service, key):
-    v = (config().get(service) or {}).get(key)
+    v = MODULY.get(service, {}).get("known", {}).get(key)
     if not v:
-        raise Skip(f"brak znanego obiektu {service}.{key} w scripts/smoke/smoke.json")
+        raise Skip(f"brak znanego obiektu {service}.{key} w module.yaml")
     return v
 
 
@@ -644,38 +655,12 @@ def usluga_lokalna(unit, unit_dir="/etc/systemd/system"):
 UU_CTS = ["101", "102", "103", "104", "105", "107", "108", "109", "110"]
 
 
+# Stacks without a module.yaml owner; every other stack comes from moduly.json (below).
 STACKS = {
     "adguard": [("nazwa .home", adguard_home_name), ("domena zewnętrzna", adguard_external),
                 ("router zgodny", router_same_answer)],
-    "homepage": [("panel", homepage_page), ("hoststats", homepage_hoststats),
-                 ("dysk CT 101", homepage_dysk),
-                 ("pamięć CT 101", homepage_pamiec),
-                 ("pliki stanu z CT 101", homepage_stan),
-                 ("Beszel", simple(f"{ZDROWIE}/beszel")),
-                 ("Gatus", simple(f"{ZDROWIE}/gatus", b"UP"))],
-    "immich": [("ping", immich_ping), ("znane zdjęcie", immich_asset)],
-    # MCP stays direct: agents use it with their own MCP token (firewall exception, HOM-247).
-    "paperless": [("API", paperless_api), ("wyszukiwanie", paperless_search),
-                  ("MCP", simple(f"http://{APPS}:8130/health", b'"ok"')),
-                  ("MCP bez tokenu", simple(f"http://{APPS}:8130/mcp", want_status=401))],
-    "firefly": [("logowanie", firefly_login), ("API", firefly_api)],
-    "poczta": [("webmail", poczta_webmail), ("IMAP", poczta_imap)],
-    "jellyfin": [("health", simple(f"{ZDROWIE}/jellyfin", b"Healthy"))],
-    "navidrome": [("ping", simple(f"{ZDROWIE}/navidrome"))],
-    "spliit": [("health", simple(f"{ZDROWIE}/spliit"))],
-    "pocket-id": [("healthz", simple(f"{ZDROWIE}/pocket-id", want_status=204)),
-                  ("jedno logowanie", simple(f"{ZDROWIE}/sso", b"OK"))],
-    "filebrowser": [("strona", simple(f"{ZDROWIE}/filebrowser"))],
-    # HOM-453: build stamp ("ok <sha> ...") and the page itself, both through the gate.
-    "wiedza": [("budowa", simple(f"{ZDROWIE}/wiedza", b"ok ")),
-               ("strona", simple(f"{ZDROWIE}/wiedza-strona", b"Wiedza"))],
     # HOM-519: direct to CT 110 like langfuse-import (LAN only, no gate route); "OK" = web up and DB reachable.
     "langfuse": [("health", simple("http://192.168.51.27:3000/api/public/health", b'"OK"'))],
-    "homeassistant": [("manifest", simple(f"{ZDROWIE}/homeassistant", b"Home"))],
-    "glos": [("Piper", wyoming(10200, b"pl_PL")), ("Speech-to-Phrase", wyoming(10300, b'"pl'))],
-    # HOM-315: only the free model list via the gate; /api/chat would spend a question of the daily quota.
-    "pytania": [("model claude", simple(f"{ZDROWIE}/pytania", b'"claude:latest"')),
-                ("Whisper", wyoming(10301, b'"pl'))],
     "bramka": [("zdrowie", simple(f"http://{BRAMKA_HOST}:8200/zdrowie", b"ok")),
                ("bez tokenu", bramka_bez_tokenu),
                *[(f"{s} odczyt", bramka_odczyt(s)) for s in BRAMKA],
@@ -685,28 +670,18 @@ STACKS = {
                ("ha-admin poza listą", ha_admin_zakazane),
                ("ha-admin dozwolone", ha_admin_dozwolone)],
     # HOM-583: [apps] stacks with no page of their own or no gate path: container state only.
-    "ezviz-proxy": [("kontenery", kontenery("ezviz-proxy"))],
-    "wymiana": [("kontenery", kontenery("wymiana"))],
-    "tailnet": [("kontenery", kontenery("tailnet"))],
-    "metryki": [("kontenery", kontenery("metryki"))],
     "wud-krytyczne": [("kontenery", kontenery("wud-krytyczne", "krytyczne"))],
-    "zdrowie": [("kontenery", kontenery("zdrowie"))],
-    "beets": [("kontenery", kontenery("beets"))],
-    "immich-power-tools": [("kontenery", kontenery("immich-power-tools"))],
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
     "update-report": jednostki("pve", ["update-report.timer"]),
-    "glances": jednostki("pve", ["glances-api@192.168.51.10.service"]),
     "cezar": jednostki("104", ["cezar.service", "cezar-repo-sync.timer", "cezar-npm-update.timer",
                                "homelab-tmp-clean.timer"])
     # HOM-848: the hourly /tmp cleanup of CT 104 fails when the inodes stay above its limit
     + [("104 homelab-tmp-clean.service", jednostka("104", "homelab-tmp-clean.service", oneshot=True))]
              + [("rejestr Orca", rejestr_orca)],  # HOM-659: orca-rejestr.service through Caddy
     "unattended-upgrades": [c for ct in UU_CTS for c in jednostki(ct, ["unattended-upgrades.service"])],
-    "vzdump-check": jednostki("pve", ["vzdump-check.timer"]),
     "nightly-backup": jednostki("pve", ["wake-pbs-for-backup.timer", "kopia-poza-domem.timer",
                                         "kopia-poza-domem-narzedzia.timer"]),
     "claude-usage": jednostki("103", ["claude-usage-http.service", "task-cost.timer"]),
-    "smoke": jednostki("103", ["homelab-renowacja.timer"]),
     "merge-guard": [("103 merge-guard.service", usluga_lokalna("merge-guard.service")),
                     ("103 merge-guard-ui.service", usluga_lokalna("merge-guard-ui.service")),
                     # HOM-1011: the owner's add-rounds service (root, :8091)
@@ -715,6 +690,31 @@ STACKS = {
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
     "ct101-op": [("ct101-op", ct101_op)],
 }
+
+
+def kontrakt(stack, c):
+    """(label, check) of one `smoke.checks` entry of moduly.json."""
+    kind = c["kind"]
+    if kind == "gate":
+        url = f"{ZDROWIE}/{c['path']}"
+    elif kind == "http":
+        url = f"http://{APPS}:{c['port']}{c['path']}"
+    if kind in ("gate", "http"):
+        body = c["body"].encode() if "body" in c else None
+        return c["name"], simple(url, body, c.get("status", 200))
+    if kind == "containers":
+        return c["name"], kontenery(stack)
+    if kind == "wyoming":
+        return c["name"], wyoming(c["port"], c["want"].encode())
+    if kind == "units":
+        return c["name"], jednostka(c["target"], c["unit"], oneshot=c.get("oneshot", False))
+    if kind == "custom":
+        return c["name"], globals()[c["fn"]]
+    raise ValueError(f"moduly.json: {stack}: nieznany rodzaj testu {kind!r}")
+
+
+STACKS.update({stack: [kontrakt(stack, c) for c in m["checks"]]
+               for stack, m in MODULY.items() if m["checks"]})
 
 
 def load_e2e():
