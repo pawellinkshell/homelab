@@ -34,7 +34,7 @@ unpack() {
     if bsdtar -xf "$a" -C "$tmp" 2>/dev/null; then
       find "$tmp" -type l -delete  # bez dowiązań z archiwum
       dest=$(wolna "$dest")  # nazwa mogła się zająć w czasie rozpakowywania
-      mv -n "$tmp" "$dest"
+      mv -nT "$tmp" "$dest"  # -T: gdy $dest jednak powstał, nie wkłada do niego (HOM-1052)
       [ -e "$tmp" ] && { echo "ERR archiwum: $dest zajęte, rozpakowane zostaje w $tmp"; continue; }
       mkdir -p /odlozone/archiwa && mv -n "$a" "$(wolna "/odlozone/archiwa/$name" "$ext")"
       echo "$(date -Is) archiwum: $a -> $dest"
