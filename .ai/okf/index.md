@@ -147,7 +147,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 Owner decisions and durable agent rules (HOM-452), class C. Search them with `okf search "<words>" .ai` or MCP `okf_search` (card [agent-memory](agent-memory.md)).
 
-* [decisions](decisions/index.md) - owner decisions (`type: Decision`): event storming 2026-11-20, merge settings, AI from the subscription, review limit, language, models
-* [policies](policies/index.md) - durable agent rules (`type: Policy`): owner asks, session lifecycle, PR loop, host safety, new service, Linear
+* [decisions](../platform/decisions/index.md) - owner decisions (`type: Decision`): event storming 2026-11-20, merge settings, AI from the subscription, review limit, language, models
+* [policies](../platform/policies/index.md) - durable agent rules (`type: Policy`): owner asks, session lifecycle, PR loop, host safety, new service, Linear
 
 Other modules (EZVIZ, AdGuard): no card yet; read `docs/` by range and add the card in the same PR.

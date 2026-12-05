@@ -4,7 +4,7 @@ description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..
 domain: agent-factory
 code_refs: [.claude/settings.json, deploy/claude-code/managed-settings.d/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff]
 docs: [deploy/claude-code/README.md, docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
 stale_after: "2027-02-11"
 ---
 # Models, effort, context and cache
@@ -36,7 +36,7 @@ Related: [limit-guard](limit-guard.md) (5-hour and weekly limit guards, cache gu
 - Weekly forecast `over` (exit 9): checkpoint, park the next step in Linear, archive; `--urgent` only for a broken deploy, red `main` or a rollback; `--on-demand` when the owner asks for sessions anyway; it also passes the daily limit of 10, up to a fixed backstop of 30, never below the daily limit (exit 4, HOM-783; owner 2026-11-29, HOM-774).
 - Before a break longer than ~50 min, or when the 5-hour limit is near: checkpoint and hand off, or `/compact`. Resume a stale session only if its context is small.
 - Do not switch model mid-session (new cache). Pick it at start.
-- Trim output (`tail`, `head`, `rg -n`), read file ranges; search with ripgrep, not grep ([ripgrep decision](decisions/ripgrep.md)). Read OKF cards before docs.
+- Trim output (`tail`, `head`, `rg -n`), read file ranges; search with ripgrep, not grep ([ripgrep decision](../platform/decisions/ripgrep.md)). Read OKF cards before docs.
 - **Linear via `scripts/agent/linear`, MCP only for what the CLI cannot do** (HOM-344): a Linear MCP schema load ≈ 13k chars (413/week ≈ 30 USD), `save_issue` returns the whole issue; the CLI ≈ 1.5k. No ToolSearch for Linear tools: check `linear --help`, a missing operation → `linear gql`. MCP only for documents, projects, uploads, or when the CLI fails.
 - Probes without agents: `ssh pve-op`, `cezar-api runs/show`, `pve-diag`.
 - Narrow agent sessions (HOM-514) skip `MEMORY.md`: handoff passes `--settings {"autoMemoryEnabled": false}` and the Bounded Context carries `memory/agents/base.md` + `<agent>.md` (≤ 1500 B each) instead of ~16 KB; see [handoff](handoff.md).

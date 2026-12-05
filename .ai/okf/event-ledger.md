@@ -4,12 +4,12 @@ description: The JSONL event ledger (zdarzenie): writers, readers, ids and keys,
 domain: agent-factory
 code_refs: [scripts/agent/zdarzenie, scripts/agent/test_zdarzenie.py]
 docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-01T14:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
 stale_after: "2027-02-21"
 ---
 # Event ledger
 
-Part of [agent-workflow](agent-workflow.md) (the path of every change). Decision: [ledger as source of truth](decisions/task-state-source.md).
+Part of [agent-workflow](agent-workflow.md) (the path of every change). Decision: [ledger as source of truth](../platform/decisions/task-state-source.md).
 Narrower cards: [event-names](event-names.md) (old types → `<context>.<noun>.<past verb>`, HOM-442), [event-hosts](event-hosts.md) (deploys, backup nights, Cezar and Orca runs (`execution.orca_run.*`, HOM-809), restore tests from `zdarzenia-hostow`).
 
 ## Facts

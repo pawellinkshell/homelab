@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3), the Cezar service folders and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-04T23:24:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -56,7 +56,7 @@ sources:
 - The UI listens on 8175.[^c-port]
 ```
 
-- When a fact gets a claim (HOM-473, [decision](okf/decisions/claims-with-evidence.md)): only a fact that changes (version pin, flag, schedule, port, list of names) and has one clear line range in code; at most about 5 per card, first in cards of stacks Renovate bumps. No claim for history, prose or host state (cron, firewall).
+- When a fact gets a claim (HOM-473, [decision](platform/decisions/claims-with-evidence.md)): only a fact that changes (version pin, flag, schedule, port, list of names) and has one clear line range in code; at most about 5 per card, first in cards of stacks Renovate bumps. No claim for history, prose or host state (cron, firewall).
 - `resource` = `git remote get-url origin` without `.git` + `/blob/main/<path>#L<a>-L<b>` (`#L<a>` for one line), quoted (the `#`). `x-homelab-sha` = first 12 hex of sha256 over the lines (trailing whitespace stripped, joined by `\n`), quoted. One flow mapping per line, `id` first.
 - No footnote definition line is needed (OKF does not require one; it costs a line of the 60). Every `[^c-…]` in the body (outside code fences) needs a claim, and every claim a reference.
 - States: `ok` (zgodne: the range still hashes to the sha), `moved` (przesunięte: the same hash at another window of the same length in the file; the nearest wins), `changed` (do sprawdzenia: re-check the fact), `missing` (brak pliku).
