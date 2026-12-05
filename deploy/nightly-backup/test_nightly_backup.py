@@ -515,7 +515,7 @@ class Wiring(unittest.TestCase):
         rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",), doc_files=("media/a.pdf",),
                                          fail_on="documents-auto")
         self.assertEqual(rc, 1)
-        self.assertIn("BŁĄD: backup dokumentów", out)
+        self.assertIn("BŁĄD: kopia documents-auto", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
 
     def test_mail_backed_up_before_media(self):
@@ -531,14 +531,14 @@ class Wiring(unittest.TestCase):
 
     def test_mail_skipped_when_empty(self):
         rc, calls, out = self.run_backup()
-        self.assertIn("Poczta:", out)
+        self.assertIn("Kopia mail-auto:", out)
         self.assertFalse(any("mail-auto" in c for c in calls))
 
     def test_mail_failure_does_not_skip_media(self):
         rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",), mail_files=("wp/INBOX/cur/1",),
                                          fail_on="mail-auto")
         self.assertEqual(rc, 1)
-        self.assertIn("BŁĄD: backup poczty", out)
+        self.assertIn("BŁĄD: kopia mail-auto", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
 
     def test_health_archive_backed_up_before_media(self):   # HOM-278
@@ -556,13 +556,13 @@ class Wiring(unittest.TestCase):
 
     def test_health_skipped_when_empty_failure_does_not_skip_media(self):
         rc, calls, out = self.run_backup()
-        self.assertIn("Zdrowie:", out)
+        self.assertIn("Kopia zdrowie-auto:", out)
         self.assertFalse(any("zdrowie-auto" in c for c in calls))
         rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",),
                                          health_files=("surowe/withings/2026/11/a.json",),
                                          fail_on="zdrowie-auto")
         self.assertEqual(rc, 1)
-        self.assertIn("BŁĄD: backup archiwum zdrowia", out)
+        self.assertIn("BŁĄD: kopia zdrowie-auto", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
 
     def test_nas_backed_up_before_media(self):   # HOM-281
@@ -601,6 +601,13 @@ class Wiring(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("BŁĄD: backup dysku sieciowego", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
+
+    def test_data_file_is_installed_where_the_runners_read_it(self):   # HOM-1031
+        import json
+        files = json.loads(read("manifest.json"))["files"]
+        self.assertEqual(files[0]["src"], "moduly.json")   # before the scripts that need it
+        for name in ("immich-pbs-backup", "zrzuty-baz", "kopia-poza-domem"):
+            self.assertIn(files[0]["dest"], read(name), name)
 
     def test_no_secrets(self):
         for name in os.listdir(HERE):

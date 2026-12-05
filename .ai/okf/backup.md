@@ -4,7 +4,7 @@ description: What is backed up, when, and how to verify the night.
 domain: data-continuity
 code_refs: [deploy/nightly-backup/**, deploy/vzdump-check/**, deploy/iphone-kopia/**, deploy/nas/**]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:50:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
 stale_after: "2027-02-11"
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
@@ -19,6 +19,7 @@ Service folder (events, rules, agent profile): [nightly-backup](../cezar/service
 - ASUS power strip (HOM-602): ASUS charger + WD12 sit on a strip behind Aqara plug `switch.aqara_power_plug_h2_eu_2` („ASUS Backup Power Plug RGB”). `wake-pbs-for-backup` first POSTs the HA webhook (built-in non-secret id `asus-listwa-wlacz-hom602-lenovo-wol`, LAN-only, can only switch ON; optional override file `/etc/asus-listwa/webhook`; the HA automation `hom602_asus_listwa` is written by the gate op `bramka/listwa_asus`, also fires at 01:45), waits 20 s, repeats on every WoL resend; HA error = warning, WoL anyway. Never switch that plug off while ASUS runs. Off path (HOM-20): `listwa-asus-wylacz.service` (nightly-backup, no timer) waits for ASUS silence (no ping/8007/22) 90 s + 120 s for WD12, never 01:40–05:00 or during a wake, then POSTs webhook `asus-listwa-wylacz-hom20-lenovo-po-wylaczeniu` → HA automation `hom020_asus_listwa_wylacz` (same gate op; HA time condition refuses 01:40–05:00). Started by `asus-zasilanie` after `wylacz` (always) and by `pbs-poweroff` only when `LISTWA_WYLACZ_PO_NOCY=1` (0 until the owner's AC-cut WoL test passes).
 - Open (HOM-496, remove when resolved): ASUS does not answer after any wake since night 2026-11-25 (first one after the strip move, HOM-602); checked nights 11-25..27 plus two day „Włącz” tries on 11-25. Cause unconfirmed (plug off, WoL not armed after AC loss, cable, boot hang). HA answers 200 to every webhook id, so „HA przyjął” proves nothing, and the agent cannot read the plug state. HOM-20 off path is merged but not deployed on `pve`: do not `deploy nightly-backup` until a WoL test passes (it would make „Wyłącz” cut the strip). Checklist: `docs/asus-pve-pbs.md` „Gdy ASUS nie wstaje”.
 - Timeline on `pve`: 01:55 `wake-pbs-for-backup.timer` → 02:00 `vzdump` job (`all=1`, new guests included) to `pbs-wd12`; hook `immich-after-vzdump` on `job-start` runs `vaultwarden-db-backup` (consistent vault DB copy in CT 109, card [vaultwarden](../cezar/services/vaultwarden/card.md)), then `zrzuty-baz` (HOM-250, below), on `job-end`/`job-abort` starts `immich-library-backup.service`.
+- Lists (HOM-1031): the copies of modules (PBS, offsite folders, database dumps) come from their `module.yaml` through `deploy/nightly-backup/moduly.json` (`python3 scripts/okf/module_contracts.py --write`; installed to `/usr/local/lib/nightly-backup/`). Only `nas`, `media`, the offsite source `zrzuty` and the vault dump are written in the scripts. A missing or broken data file fails the script (`zrzuty-baz` and `kopia-poza-domem` also write state `blad`), never a run with fewer copies.
 - That service copies (pxar) to PBS: `/mnt/crucial/immich` (card [immich](../cezar/services/immich/card.md)), `/mnt/crucial/dokumenty` → `host/documents-auto` and `/mnt/crucial/poczta` → `host/mail-auto`, `/mnt/crucial/zdrowie/surowe` (card [zdrowie](../cezar/services/zdrowie/card.md)) → `host/zdrowie-auto` (HOM-278) (KEEP_LONG: daily 14, weekly 8, monthly 12), `/mnt/crucial/media` (card [media](media.md)) → `host/media-library-auto` (KEEP_MEDIA: daily 7, weekly 4), HOM-26. Before media: `/mnt/szybki` (CT 106 nas disk, HOM-281) → `host/nas-auto` (KEEP_LONG, `--exclude lost+found`); no fstab entry = skip, in fstab but unmounted = error (card [nas](nas.md)). Before documents it runs a fresh Paperless export.
 - vzdump job (02:00, `all=1`, storage `pbs-wd12`, keep daily 14, weekly 8, monthly 12) lives in `/etc/pve/jobs.cfg`, set by the owner (HOM-26); its copy is `scripts/audyt/vzdump.json` (HOM-468). `python3 scripts/audyt/vzdump.py` compares it with `GET /cluster/backup` (PVEAuditor token): exit 0 same, 1 differences, 3 API error. A host change updates the JSON in the same PR.
 - `ExecStopPost`: `pbs-poweroff` always powers ASUS off (waits up to 2 h for vzdump), then `vzdump-check`.
@@ -36,7 +37,7 @@ Service folder (events, rules, agent profile): [nightly-backup](../cezar/service
 ## Do
 1. Change files in `deploy/nightly-backup/`, run `python3 deploy/nightly-backup/test_nightly_backup.py` (and `test_asus_zasilanie.py`).
 2. After merge, outside 01:55–04:47: `ssh pve-op deploy-diff nightly-backup`, then `deploy nightly-backup` (blocked while the HOM-496 bullet stands).
-3. New app with data outside vzdump: add its own pxar step in `immich-pbs-backup` and a card line here.
+3. New app with data outside vzdump: add `backup` to its `module.yaml` and regenerate; without an owner that can carry one, add its own step in `immich-pbs-backup`. Add a card line here.
 
 ## Don't
 - Never touch hosts or ASUS power in the window 01:55–05:00.

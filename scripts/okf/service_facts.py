@@ -191,9 +191,20 @@ def covers(folder, mount):
 
 
 def backup_facts(root, crucial_dirs, stack):
-    """Lines of deploy/nightly-backup/ that copy the stack's /mnt/crucial folders (paths below
-    /mnt/crucial, e.g. `immich` or `zdrowie/surowe`; HOM-385: subfolders too)."""
+    """Copies of the stack's /mnt/crucial folders (paths below /mnt/crucial, e.g. `immich` or
+    `zdrowie/surowe`; HOM-385: subfolders too): the module entries from the nightly backup's
+    generated data (HOM-1031), the runner's own entries from its scripts."""
     facts = []
+    data = json.loads(read(root, module_contracts.BACKUP_DATA) or "{}")
+    for e in data.get("pbs", []):
+        if any(covers(e["folder"], c) for c in crucial_dirs):
+            facts.append(f"`/mnt/crucial/{e['folder']}` → PBS `host/{e['id']}` "
+                         f"(archive `{e['archive']}`, `{module_contracts.BACKUP_DATA}`)")
+        if e.get("before") and e["stack"] == stack:
+            facts.append(f"before the copy: step `{e['before']}` (`{module_contracts.BACKUP_SH}`)")
+    for e in data.get("offsite", []):
+        if any(covers(e["folder"], c) for c in crucial_dirs):
+            facts.append(f"`/mnt/crucial/{e['folder']}` in the offsite copy (`{module_contracts.BACKUP_DATA}`)")
     d = os.path.join(root, BACKUP_DIR)
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if not os.path.isfile(os.path.join(d, name)):
@@ -208,12 +219,10 @@ def backup_facts(root, crucial_dirs, stack):
             if folder and any(covers(folder, c) for c in crucial_dirs):
                 facts.append(f"`/mnt/crucial/{folder}` → PBS `host/{m.group(5)}` "
                              f"(archive `{m.group(1)}.pxar`, `{BACKUP_DIR}/{name}`)")
-        for src in re.finditer(r"^((?:OPTIONAL_)?SOURCES)\s*=\s*\[(.*?)\]", text, re.M):
+        for src in re.finditer(r"^(RUNNER_SOURCES)\s*=\s*\[(.*?)\]", text, re.M):
             for folder in re.findall(r'"([\w./-]+)"', src.group(2)):
                 if any(covers(folder, c) for c in crucial_dirs):
                     facts.append(f"`/mnt/crucial/{folder}` in the offsite copy (`{BACKUP_DIR}/{name}` {src.group(1)})")
-        for m in re.finditer(rf"/opt/{re.escape(stack)}/docker-compose\.yml[\s\\]*exec -T (\w+) (\w+)", text):
-            facts.append(f"before the copy: `{m.group(2)}` in container `{m.group(1)}` (`{BACKUP_DIR}/{name}`)")
     return sorted(set(facts))
 
 

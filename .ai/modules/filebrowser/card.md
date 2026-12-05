@@ -4,7 +4,7 @@ description: Module filebrowser - FileBrowser Quantum in CT 101 on :8090, contex
 parent: personal-data
 code_refs: [deploy/filebrowser/**]
 docs: [deploy/filebrowser/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/dokumenty.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:20:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
 stale_after: "2027-03-04"
 ---
 # Module: filebrowser
@@ -19,7 +19,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Login: password (min 12, no signup) with the local `admin` as fallback; OIDC with Pocket ID is enabled in the config, callback only under `https://lab.home:8090` (`trustProxyHeaders`), group `filebrowser_admin` = admin, TLS verified with the homelab CA through `SSL_CERT_DIR`. Standard: [sso](okf:platform/standards/sso). [config; compose; README „Logowanie przez Pocket ID (HOM-231)”]
 - Secrets, names only: `/opt/filebrowser/.env` (`FILEBROWSER_OIDC_CLIENT_ID`, `FILEBROWSER_OIDC_CLIENT_SECRET`, optional for the start) and `/opt/filebrowser/admin-password` (vault entry `File Browser — admin`). Standard: [secrets](okf:platform/standards/secrets). [compose `env_file`; `.env.example`; `docs/sekrety.md`]
 - Data: config and database in `/opt/filebrowser/data` (`config.yaml` from the repo, `database.sqlite`); previews and temporary files in `/mnt/crucial/cache/filebrowser`. [compose; README]
-- Backup: `/opt/filebrowser` in vzdump of CT 101; `/mnt/crucial/media` in PBS `host/media-library-auto`; `/mnt/crucial/dokumenty` in PBS `host/documents-auto` and the offsite restic; the media folder is not an offsite source; the cache has no nightly copy. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup`; `deploy/nightly-backup/kopia-poza-domem` `SOURCES`; [generated.md](@/generated.md)]
+- Backup: `/opt/filebrowser` in vzdump of CT 101; `/mnt/crucial/media` in PBS `host/media-library-auto`; `/mnt/crucial/dokumenty` in PBS `host/documents-auto` and the offsite restic; the media folder is not an offsite source; the cache has no nightly copy. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup`; `deploy/nightly-backup/moduly.json` `offsite`; `deploy/nightly-backup/kopia-poza-domem` `RUNNER_SOURCES`; [generated.md](@/generated.md)]
 - Monitoring: Gatus „FileBrowser Quantum” on `http://192.168.51.12:8090`; Homepage tile „FileBrowser Quantum” in group „Pliki”; smoke `filebrowser` checks the health path behind the gate; the browser test opens the start page through the gate (`:8216`). [`deploy/homepage/gatus/config.yaml`; `deploy/homepage/config/services.yaml`; `deploy/smoke/smoke.py`; `deploy/smoke/e2e.py`]
 - Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. WUD follows only the stable tags. [`renovate.json`; `deploy/smoke/renowacja.py` `AUTO`; `docs/aktualizacje.md`; compose `labels`]
 

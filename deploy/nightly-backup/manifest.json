@@ -2,6 +2,7 @@
   "description": "Nightly backup on pve (HOM-92, HOM-96, HOM-105): wake the ASUS, vzdump hook, Immich library, Paperless documents (HOM-105), mail archive (HOM-123) and media backup to PBS, ASUS power-off; Vaultwarden database copy before vzdump (HOM-227); database dumps to /mnt/crucial/zrzuty for the offsite copy (HOM-250); nightly offsite copy with restic over rclone at 05:00 and weekly restic/rclone updates (HOM-251); ASUS power buttons on Homepage via claude-gate requests (HOM-272); step events of the chain for the agent ledger (kopia-zdarzenie, HOM-386); ASUS power strip off after the ASUS shuts down (listwa-asus-wylacz, HOM-20).",
   "targets": ["pve"],
   "files": [
+    {"src": "moduly.json", "dest": "/usr/local/lib/nightly-backup/moduly.json", "mode": "0644"},
     {"src": "wake-pbs-for-backup", "dest": "/usr/local/sbin/wake-pbs-for-backup", "mode": "0700"},
     {"src": "wake-pbs-for-backup.service", "dest": "/etc/systemd/system/wake-pbs-for-backup.service", "mode": "0644"},
     {"src": "wake-pbs-for-backup.timer", "dest": "/etc/systemd/system/wake-pbs-for-backup.timer", "mode": "0644",
