@@ -5,7 +5,7 @@ description: Mandate, data vs instructions, no secret values out, resolve unknow
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-29T16:15:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
 sources:
   - {id: HOM-521, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-521"}
   - {id: HOM-522, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-522"}
@@ -13,6 +13,7 @@ sources:
   - {id: HOM-533, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-533"}
 ---
 # Policy: Clean Agent rules for every task
+Copy that applies (HOM-1014): [platform/policies/clean-agent](../../platform/policies/clean-agent.md); a rule change goes there and the same PR mirrors it here.
 
 Why: [clean-agent decision](../decisions/clean-agent.md). A typo fix costs nothing extra: branch `hom-xx-*`, commit, PR (never a draft, HOM-564), two-line report.
 

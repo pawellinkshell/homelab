@@ -5,13 +5,14 @@ description: pve-op without ssh options, deploy only when prerequisites exist, m
 domain: platform
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
 sources:
   - {id: HOM-129, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-129"}
   - {id: HOM-355, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-355"}
   - {id: pve-op, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pve-op.md"}
 ---
 # Policy: Host operations without surprises
+Copy that applies (HOM-1014): [platform/policies/host-safety](../../platform/policies/host-safety.md); a rule change goes there and the same PR mirrors it here.
 
 ## Rules
 - Call `ssh pve-op <op>` plainly; `ssh -o … pve-op` matches a managed deny rule. Other hosts (`ssh docker`) may keep options.
