@@ -36,6 +36,8 @@ def last_usage(path):
         u = (d.get("message") or {}).get("usage") if d.get("type") == "assistant" else None
         if not u or d.get("isSidechain"):
             continue
+        # On advisor turns the top level adds up every "message" iteration (about 2x): take the last one.
+        u = next((i for i in reversed(u.get("iterations") or []) if i.get("type") == "message"), u)
         ctx = (u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
                + u.get("cache_read_input_tokens", 0))
         ts = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
