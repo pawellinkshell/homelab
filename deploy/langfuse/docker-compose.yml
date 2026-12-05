@@ -71,6 +71,8 @@ services:
     volumes:
       - clickhouse_data:/var/lib/clickhouse
       - clickhouse_logs:/var/log/clickhouse-server
+      # HOM-1006: limit logów samego ClickHouse. Jeden plik, nie cały config.d (tam są ustawienia obrazu).
+      - ./clickhouse/system-logs.xml:/etc/clickhouse-server/config.d/zz-system-logs.xml:ro
     healthcheck:
       test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
       interval: 5s
