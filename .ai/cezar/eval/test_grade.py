@@ -713,6 +713,15 @@ class CostReport(unittest.TestCase):
         for old in ("PASS Cezara", "CT 103 / Cezar |", "Koszt Cezara", ", Cezar 1 przebiegów"):
             self.assertNotIn(old, t)
 
+    def test_missing_run_source_is_warned(self):
+        # HOM-1030 A2: task-cost names a run source that did not answer in missing_sources.
+        for data in (COST, dict(COST, tasks=[], summary={})):
+            for source, name in (("orca", "Orca"), ("cezar", "Cezar")):
+                t = grade.cost_report(dict(data, missing_sources=[source]), now=self.NOW)
+                self.assertIn("**Uwaga: brak przebiegów %s**" % name, t)
+            self.assertNotIn("brak przebiegów", grade.cost_report(dict(data, missing_sources=[]),
+                                                                  now=self.NOW))
+
     def test_stale_and_missing(self):
         late = self.NOW + datetime.timedelta(days=3)
         self.assertIn("starsze niż 2 dni", grade.cost_report(COST, now=late))
