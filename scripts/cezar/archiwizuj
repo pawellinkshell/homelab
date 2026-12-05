@@ -10,7 +10,7 @@ hides a run from the list: it stays in the API (`archived: true`) and can be und
     scripts/cezar/archiwizuj --tak          # archive finished runs older than 24 h
     scripts/cezar/archiwizuj --godziny 0 --tak
 
-Exit: 0 ok, 1 some archive calls failed, 2 cezar-api error.
+Exit: 0 ok or cezar-api unavailable (warning, HOM-1032), 1 some archive calls failed.
 """
 import argparse
 import datetime as dt
@@ -58,9 +58,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         runs = json.loads(cezar("GET", "/runs"))
-    except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
-        print("archiwizuj: %s" % e, file=sys.stderr)
-        return 2
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:
+        print("archiwizuj: warning: Cezar runs not read, nothing archived: %s" % e, file=sys.stderr)
+        return 0
     now = dt.datetime.now(dt.timezone.utc)
     todo = to_archive(runs, now, a.godziny)
     by = {}
