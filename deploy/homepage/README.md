@@ -154,6 +154,7 @@ Kafelek **Agenci → Czynności agentów** (`/api/agenci`, [HOM-133](https://lin
 |---|---|---|
 | Hosty | kafelki hostów: stan, goście, temperatura, bateria, dyski, łącze | każde pole z 🟡/⚠️ albo 🔴; uśpiony ASUS jest w porządku |
 | Hosty: dysk CT 101 | PVE API, lista gości (`disk`/`maxdisk` CT 101), pole `dysk_ct101` (HOM-249, od HOM-367 z PVE, bo `hoststats` działa w CT 109) | 🟡 ≥ 85 %, 🔴 ≥ 95 %; opis: [Monitoring](../../docs/monitoring.md#dysk-ct-101-polityka-miejsca) |
+| Dysk CT 110 (tylko pole) | PVE API, lista gości (`disk`/`maxdisk` CT 110), pole `dysk_ct110` ([HOM-1006](https://linear.app/pawel-linkshell-homelab/issue/HOM-1006)); nie zmienia linii „Hosty”, czyta je sonda Gatus „CT 110 dysk” | alarm Gatus ≥ 70 % |
 | Hosty: pamięć CT 101 | PVE API `nodes/<węzeł>/lxc` (`mem`/`maxmem` CT 101, ten sam odczyt co kafelek Lenovo), pole `pamiec_ct101` (HOM-358) | 🟡 ≥ 85 %, 🔴 ≥ 95 %; opis: [Monitoring](../../docs/monitoring.md#pamięć-ct-101-limity-kontenerów) |
 | Sieć | kafelek routera: internet, DNS routera, panel | jw. |
 | Kopia nocna | ostatnie zadanie `vzdump` | 🔴 zadanie nieudane; 🟡 kopia z ostrzeżeniami (`WARNINGS`), ostatnia udana kopia starsza niż 36 h albo brak odczytu z PVE od 30 min |
