@@ -131,6 +131,18 @@ class NothingLost(Repo):
             code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", self.OK, "--delta", second)
             self.assertEqual(code, 2, err)
 
+    def test_shorthand_of_two_cards_is_an_error(self):
+        """Review B of #1000: one id naming two changed cards needs their full paths."""
+        paths = (".ai/okf/homepage.md", ".ai/cezar/services/homepage/card.md")
+        change = {p: self.CHANGE[".ai/okf/pr-review.md"] for p in paths}
+        code, _, err = self.run_main(change, "--zmiany", "Z.", "--delta", "homepage=Zmienione: description")
+        self.assertEqual(code, 2, err)
+        for p in paths:
+            self.assertIn(p, err)
+        full = [x for p in paths for x in ("--delta", p + "=Zmienione: description")]
+        code, _, err = self.run_main(change, "--zmiany", "Z.", *full)
+        self.assertEqual(code, 0, err)
+
     def test_missing_front_matter_key_is_an_error(self):
         code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", "pr-review=Zmienione: opis")
         self.assertEqual(code, 1, err)
