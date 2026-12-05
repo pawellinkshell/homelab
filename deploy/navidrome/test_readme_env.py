@@ -16,11 +16,17 @@ def readme_line(marker='read -rs -p "Klucz Tailscale'):
         return next(line.strip() for line in f if marker in line)
 
 
+def skill_line(skill, marker):
+    path = os.path.join(HERE, "..", "..", ".ai/modules/navidrome/skills", skill, "SKILL.md")
+    with open(path, encoding="utf-8") as f:
+        line = next(l.strip().strip("`") for l in f if marker in l).replace("cd /opt/navidrome && ", "")
+    return line.split("; chown ")[0]  # no chown or docker in the test
+
+
 def writers():
-    """(line, stdin) of the three commands that rewrite navidrome's .env."""
-    with open(os.path.join(HERE, "..", "..", ".ai/modules/navidrome/skills/lastfm-key/SKILL.md"), encoding="utf-8") as f:
-        skill = next(l.strip().strip("`") for l in f if 'read -rs -p "API key' in l).replace("cd /opt/navidrome && ", "")
-    return ((readme_line(), "k\n"), (readme_line('read -rs -p "API key'), "k\ns\n"), (skill, "k\ns\n"))
+    """(line, stdin) of the four commands that rewrite navidrome's .env: two Tailscale, two Last.fm."""
+    return ((readme_line(), "k\n"), (skill_line("music-node-login", 'read -rs -p "Klucz Tailscale'), "k\n"),
+            (readme_line('read -rs -p "API key'), "k\ns\n"), (skill_line("lastfm-key", 'read -rs -p "API key'), "k\ns\n"))
 
 
 class TsAuthKey(unittest.TestCase):
@@ -63,7 +69,7 @@ class TsAuthKey(unittest.TestCase):
 
     def test_lastfm_lines_keep_other_lastfm_keys(self):
         # HOM-1052 B2: only ND_LASTFM_APIKEY and ND_LASTFM_SECRET are replaced.
-        for line, stdin in writers()[1:]:
+        for line, stdin in writers()[2:]:
             with self.subTest(line=line[:40]):
                 text, _ = self.run_line("ND_LASTFM_APIKEY=a\nND_LASTFM_LANGUAGE=pl\nND_LASTFM_SECRET=b\n", stdin, line)
                 self.assertEqual(text, "ND_LASTFM_LANGUAGE=pl\nND_LASTFM_APIKEY=k\nND_LASTFM_SECRET=s\n")
