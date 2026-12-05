@@ -65,6 +65,20 @@ class TestBuilder(unittest.TestCase):
             self.assertEqual(len(sp["traceId"]), 32)
             self.assertEqual(len(sp["spanId"]), 16)
 
+    def test_every_span_has_machine_as_user_and_environment(self):
+        # HOM-1007 A3, A5: also a pending tool call flushed without trace data
+        b = li.Builder({}, lambda model, u: 0.5, source="laptop")
+        for e in LINES:
+            b.line(e, start=True)
+        flushed = li.Builder({}, None, {"t9": {"id": "t9", "sid": SID, "type": "tool", "parent": "m1",
+                                               "name": "Bash", "start": "2026-11-01T00:00:00Z"}}, source="wsl")
+        flushed.flush_stale("2026-11-02T00:00:00Z")
+        for source, spans in (("laptop", b.batch()), ("wsl", flushed.batch())):
+            self.assertTrue(spans)
+            for sp in spans:
+                a = attrs(sp)
+                self.assertEqual((a.get("langfuse.user.id"), a.get("langfuse.environment")), (source, source))
+
     def test_trace_id_from_uuid_session(self):
         self.assertEqual(li.trace_id("A3F0C2D1-0000-4000-8000-0000000000AB"), "a3f0c2d1000040008000" + "0000000000ab")
 
