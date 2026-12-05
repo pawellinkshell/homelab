@@ -134,10 +134,16 @@ def requests_of(model, u):
     return main + [(i.get("model") or "?", i) for i in its if i.get("type") == "advisor_message"]
 
 
+def line_cost(model, u):
+    """(USD of the priced requests, number of requests without a price) of one usage record."""
+    usd = [request_usd(m, r) for m, r in requests_of(model, u)]
+    return sum(x for x in usd if x is not None), usd.count(None)
+
+
 def line_usd(model, u):
     """Estimated USD of one transcript usage record, None if any of its models has no price."""
-    usd = [request_usd(m, r) for m, r in requests_of(model, u)]
-    return None if None in usd else sum(usd)
+    usd, unpriced = line_cost(model, u)
+    return None if unpriced else usd
 
 
 def request_usd(model, u):

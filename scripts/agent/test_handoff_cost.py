@@ -55,7 +55,7 @@ class HandoffCostTest(unittest.TestCase):
         (sub / "x.jsonl").write_text(json.dumps(call("a", 99, "2026-11-18T11:00:00Z", 10**6)) + "\n")
 
     def rows(self, since, until):
-        return hc.build(hc.sessions(str(self.dir), hc.task_cost().line_usd), since, until)
+        return hc.build(hc.sessions(str(self.dir), hc.task_cost().line_cost), since, until)
 
     def test_first_calls_share_and_filters(self):
         rows = self.rows("2026-11-18", "2026-11-25")

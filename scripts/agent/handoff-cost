@@ -10,6 +10,7 @@ per session, split by model, by domain and by whether the prompt had the state b
 A handed-off session is one whose first user prompt starts with "Session HOM-".
 Calls are counted once per (message.id, requestId) and priced like
 deploy/claude-usage/task-cost (API prices, an estimate; the subscription covers it).
+A request of a model without a price adds no USD and is reported as INCOMPLETE (HOM-1081).
 Subagent transcripts are left out. Read-only.
 
 Usage:
@@ -60,8 +61,8 @@ def prompt_text(msg):
     return ""
 
 
-def sessions(projects, line_usd):
-    """sessionId -> {"prompt", "calls": [(ts, model, usd)]} over all main transcripts."""
+def sessions(projects, line_cost):
+    """sessionId -> {"prompt", "calls": [(ts, model, usd, tokens, unpriced)]} over all main transcripts."""
     out = collections.defaultdict(lambda: {"prompt": None, "calls": [], "first_edit": None})
     seen = set()
     for path in glob.glob(os.path.join(projects, "**", "*.jsonl"), recursive=True):
@@ -91,7 +92,8 @@ def sessions(projects, line_usd):
                 if key in seen or model == "<synthetic>":
                     continue
                 seen.add(key)
-                s["calls"].append((e.get("timestamp", ""), model, line_usd(model, u) or 0.0, tokens(u)))
+                usd, unpriced = line_cost(model, u)
+                s["calls"].append((e.get("timestamp", ""), model, usd, tokens(u), unpriced))
     return out
 
 
@@ -129,6 +131,7 @@ def build(all_sessions, since, until, first=10):
         rows.append({"session": sid, "issue": m.group(1), "domain": m.group(2), "start": start,
                      "model": short(models.most_common(1)[0][0]), "calls": len(calls),
                      "usd": sum(c[2] for c in calls), "first_usd": sum(c[2] for c in calls[:first]),
+                     "unpriced_requests": sum(c[4] for c in calls),
                      "state_block": STATE_MARK in s["prompt"],
                      "bounded": BOUNDED_MARK in s["prompt"],
                      "change_tokens": sum(c[3] for c in upto) if fe is not None else None,
@@ -142,7 +145,8 @@ def summary(rows):
     ch = [r["change_tokens"] for r in rows if r.get("change_tokens") is not None]
     return {"sessions": n, "usd": round(usd, 2), "usd_per_session": round(usd / n, 2) if n else 0,
             "first_share": round(first / usd, 3) if usd else 0,
-            "change_tokens_mean": round(sum(ch) / len(ch)) if ch else None}
+            "change_tokens_mean": round(sum(ch) / len(ch)) if ch else None,
+            "unpriced_requests": sum(r["unpriced_requests"] for r in rows)}
 
 
 def report(rows, first):
@@ -151,6 +155,12 @@ def report(rows, first):
         for v in sorted({str(r[key]) for r in rows}):
             groups[f"{key}={v}"] = [r for r in rows if str(r[key]) == v]
     return {k: summary(v) for k, v in groups.items()} | {"first_calls": first}
+
+
+def warn_unpriced(rows):
+    n = sum(r["unpriced_requests"] for r in rows)
+    if n:
+        print(f"INCOMPLETE: {n} request(s) of a model without a price; USD is a lower bound")
 
 
 def main(argv=None):
@@ -164,7 +174,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     for d in (a.since, a.until):
         dt.date.fromisoformat(d)
-    rows = build(sessions(PROJECTS, task_cost().line_usd), a.since, a.until, a.first)
+    rows = build(sessions(PROJECTS, task_cost().line_cost), a.since, a.until, a.first)
     only = {i.strip().upper() for i in a.issues.split(",") if i.strip()}
     if only:
         rows = [r for r in rows if r["issue"] in only]
@@ -177,6 +187,7 @@ def main(argv=None):
             cc = "-" if r["change_calls"] is None else r["change_calls"]
             print(f"{r['start']:<11}{r['issue']:<9}{r['domain']:<9}{r['model']:<7}{str(r['bounded']):<8}"
                   f"{ct:>18}{cc:>6}{r['usd']:>7.2f}  {r['session']}")
+        warn_unpriced(rows)
         return 0
     if a.json:
         print(json.dumps({"window": [a.since, a.until], "groups": rep}
@@ -188,6 +199,7 @@ def main(argv=None):
         if k != "first_calls":
             print(f"{k:<22}{v['sessions']:>9}{v['usd']:>9.2f}{v['usd_per_session']:>10.2f}"
                   f"{v['first_share']:>10.0%}")
+    warn_unpriced(rows)
     return 0
 
 
