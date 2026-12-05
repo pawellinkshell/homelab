@@ -226,6 +226,19 @@ endpoints:
     url: "tcp://192.168.51.27:45876"
     interval: 5m
     conditions: ["[CONNECTED] == true"]
+  # HOM-1006: Langfuse OSS nie ma retencji, ClickHouse rośnie ~0,4 GB/dobę; pełny dysk = utracone ślady.
+  # Odczyt PVE `disk`/`maxdisk` CT 110 z hoststats (null, gdy starszy niż 10 min, też liczy się jako błąd).
+  - name: CT 110 dysk
+    group: "Lenovo · CT 110 Langfuse"
+    url: "http://192.168.51.26:8080/api/summary"
+    interval: 15m
+    conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[BODY].dysk_ct110.procent < 70"]
+    alerts:
+      - type: custom
+        failure-threshold: 2
+        success-threshold: 2
+        send-on-resolved: true
+        description: "Dysk CT 110 (Langfuse) zajęty ≥ 70 %: usuń stare ślady (deploy/langfuse/README.md „Miejsce na dysku”) albo powiększ dysk"
 
   - name: Lenovo PVE
     group: "Lenovo · host pve"
