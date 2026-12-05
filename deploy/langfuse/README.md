@@ -38,7 +38,7 @@ Wystawione są tylko port `192.168.51.27:3000` (WWW i API) i `192.168.51.27:4587
 Dysk CT 110 (32 GB) zapełniały logi samego ClickHouse, nie ślady ([HOM-1006](https://linear.app/pawel-linkshell-homelab/issue/HOM-1006), pomiar 2026-12-05: ok. 3,2 GB tabel `system.*_log` i 1,1 GB plików logu, a ślady to ok. 90 MB w ClickHouse i 233 MB w MinIO). `clickhouse/system-logs.xml`:
 
 - wyłącza `trace_log`, `metric_log`, `asynchronous_metric_log`, `opentelemetry_span_log` i `processors_profile_log` (Langfuse ich nie czyta);
-- trzyma 7 dni `query_log`, `part_log`, `error_log`, `text_log` (od poziomu `warning`), `query_views_log`, `query_metric_log` i `background_schedule_pool_log`; `query_log` nie krócej niż 5 dni, bo worker Langfuse czyta z niego 3 dni;
+- trzyma 7 dni `query_log`, `part_log`, `error_log`, `text_log` (od poziomu `warning`), `query_views_log`, `query_metric_log`, `background_schedule_pool_log` oraz zapisywane tylko przy rzadkich zdarzeniach `backup_log`, `crash_log`, `delta_lake_metadata_log`, `iceberg_metadata_log`, `query_thread_log` i `s3queue_log` ([HOM-1070](https://linear.app/pawel-linkshell-homelab/issue/HOM-1070)); `query_log` nie krócej niż 5 dni, bo worker Langfuse czyta z niego 3 dni;
 - ogranicza pliki logu serwera do poziomu `warning` i rotacji 100 MB × 3.
 
 Po zmianie TTL ClickHouse nie czyści starej tabeli, tylko zmienia jej nazwę na `<tabela>_<n>` i zakłada nową. To samo może się stać po aktualizacji ClickHouse. Wyłączone tabele zostają na dysku. Miejsce zwalnia dopiero `DROP TABLE` (w powłoce pve, root; kasuje tylko logi ClickHouse):
