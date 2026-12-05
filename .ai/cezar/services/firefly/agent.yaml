@@ -16,7 +16,7 @@ tools:
   read:
     - smoke             # python3 scripts/smoke/smoke.py firefly
   host:
-    - ssh docker        # no manifest.json: copy compose files, docker compose up -d (card finance)
+    - ssh pve-op app-deploy firefly
 write_paths: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md, .ai/okf/finance*.md, .ai/cezar/services/firefly/card.md, .ai/cezar/services/firefly/generated.md]
 never:
   - change amounts, categories, descriptions or an existing external_url
