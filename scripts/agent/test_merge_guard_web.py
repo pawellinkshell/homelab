@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -222,6 +223,94 @@ class Server(Base):
                         '{"ts": "2027-01-15T08:00:00Z", "prs": [1, "x"], "hold": "x", "interval": "x"}'):
             self.write("state/state.json", content)
             self.assertEqual(self.status()["prs"], [], content)
+
+
+# HOM-1077: runs the page's own <script> on a DOM stub and prints prRow(row) as a tree
+PANEL_VM = r"""
+const vm = require("vm"), fs = require("fs");
+const [page, rows] = JSON.parse(fs.readFileSync(0, "utf8"));
+class Node {
+  constructor(tag) {
+    Object.assign(this, { tag, className: "", childNodes: [], attrs: {}, dataset: {}, style: {} });
+  }
+  append(...c) { this.childNodes.push(...c); }
+  replaceChildren(...c) { this.childNodes = c; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  addEventListener() {}
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+  get firstChild() { return this.childNodes[0] || null; }
+  set textContent(v) { this.childNodes = [String(v)]; }
+}
+const context = vm.createContext({
+  Node, location: { hash: "", hostname: "x", search: "" },
+  document: { getElementById: () => new Node("div"), createElement: tag => new Node(tag),
+    querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
+  window: { addEventListener() {} }, AbortSignal: { timeout: () => undefined },
+  fetch: () => new Promise(() => {}), setInterval() {}, setTimeout() {},
+});
+vm.runInContext(page.split("<script>")[1].split("</script>")[0], context);
+context.rows = rows;
+const dump = n => typeof n === "string" ? n : { cls: n.className, ok: n.dataset.ok ?? n.attrs["data-ok"] ?? null,
+  children: n.childNodes.map(dump) };
+console.log(JSON.stringify(vm.runInContext("rows.map(prRow)", context).map(dump)));
+"""
+
+
+def walk(node):
+    if isinstance(node, dict):
+        yield node
+        for child in node["children"]:
+            yield from walk(child)
+
+
+def text(node):
+    return node if isinstance(node, str) else " ".join(map(text, node["children"]))
+
+
+def marks(tree):
+    return [n for n in walk(tree) if "block" in n["cls"].split()]
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class PanelBlocks(unittest.TestCase):
+    def rows(self, *rows):
+        with open(web.PAGE, encoding="utf-8") as f:
+            page = f.read()
+        done = subprocess.run(["node", "-e", PANEL_VM], input=json.dumps([page, rows]),
+                              capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def row(self, *labels):
+        facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B",
+                                       needs_eval=False),), labels=labels)
+        row = shadow.pr_row("t", facts, engine.decide(facts, NOW))
+        row["statuses"].update(recenzja_claude="PASS", recenzja_codex="doradczo")
+        return row
+
+    def test_a_hold_shows_a_marker_with_reason_origin_and_conditions(self):
+        # HOM-1077 A1: hold, class B, Codex advisory -> marker, why, where from, conditions
+        row = self.row("hold")
+        self.assertEqual((row["klasa"], row["gates"]), ("B", ["hold"]))
+        [tree] = self.rows(row)
+        found = marks(tree)
+        self.assertEqual(len(found), 1, "no hold marker in the row")
+        shown = text(found[0])
+        for want in ("hold", "pauza", "reguła"):
+            self.assertIn(want, shown.lower())
+        conditions = {text(n): n["ok"] for n in walk(found[0]) if n["ok"] is not None}
+        for want, ok in (("Recenzja Claude PASS na najnowszym commicie", "true"),
+                         ("Druga recenzja (Codex) PASS na tym samym commicie", "false")):
+            self.assertEqual([v for k, v in conditions.items() if want in k], [ok], conditions)
+
+    def test_no_block_or_an_override_shows_no_marker(self):
+        # HOM-1077 A2
+        free, overridden = self.row(), self.row("hold", "guard:override")
+        self.assertEqual((free["gates"], overridden["gates"]), ([], []))
+        self.assertIn("hold", overridden["override"])
+        for tree in self.rows(free, overridden):
+            self.assertEqual(marks(tree), [])
 
 
 class PanelLabels(unittest.TestCase):
