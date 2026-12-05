@@ -1,11 +1,11 @@
 #!/bin/sh
 # Codzienna aktualizacja narzędzi npm użytkownika dev w CT 104 (cezar-run, Claude Code).
 # apt obsługuje unattended-upgrades; tego, co zainstalowane przez npm, apt nie widzi.
-# Restart cezar tylko gdy coś się zmieniło (przerywa trwające zadania — dlatego 05:45, poza pracą).
-# HOM-75: po zmianie wersji Claude Code uruchamia testy regresji agentów (workflow agent-eval).
+# try-restart cezar tylko po zmianie: zatrzymanej usługi nie uruchamia (HOM-662), działającą restartuje (przerywa trwające zadania — dlatego 05:45, poza pracą).
+# HOM-75: po zmianie wersji Claude Code uruchamia testy regresji agentów (workflow agent-eval w Orce).
 set -eu
 LIST='npm ls -g --depth=0 2>/dev/null'
-API=http://127.0.0.1:4321/api/v1
+REPO=${ORCA_REPO:-/home/dev/orca/homelab}
 claude_version() { su - dev -c 'claude --version' 2>/dev/null || true; }
 before=$(su - dev -c "$LIST")
 cc_before=$(claude_version)
@@ -14,30 +14,33 @@ after=$(su - dev -c "$LIST")
 cc_after=$(claude_version)
 if [ "$before" != "$after" ]; then
     echo "Zmiany:"; printf '%s\n' "$after"
-    systemctl restart cezar
-    echo "cezar zrestartowany"
+    systemctl try-restart cezar
+    echo "cezar zrestartowany, jeśli działał"
 else
     echo "Bez zmian"
 fi
 
 [ "$cc_before" != "$cc_after" ] || exit 0
 echo "Claude Code: '$cc_before' -> '$cc_after'"
-# Po restarcie API wstaje kilka sekund. Błąd startu testów nie psuje aktualizacji (exit 0).
-# Jeden wyłącznik: testy ruszają tylko, gdy automatyzacja agent-eval w Cezarze jest włączona.
-enabled() { curl -sf --max-time 10 "$API/automations" | python3 -c '
-import json, sys
-print(any(a.get("name") == "agent-eval" and a.get("enabled") for a in json.load(sys.stdin)["automations"]))'; }
-body=$(python3 -c 'import json, sys; print(json.dumps({
-    "title": "agent-eval: Claude Code %s" % sys.argv[1], "workflow": "agent-eval",
-    "runner": "claude", "autonomous": True,
-    "task": "Agent regression suite (HOM-75) after a Claude Code update: %s -> %s."
-            % (sys.argv[2], sys.argv[1])}))' "$cc_after" "$cc_before")
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-    state=$(enabled 2>/dev/null) || { sleep 10; continue; }
-    if [ "$state" != True ]; then echo "agent-eval: automatyzacja wyłączona, testy pominięte"; exit 0; fi
-    if curl -sf --max-time 10 -H 'Content-Type: application/json' --data "$body" "$API/runs" >/dev/null; then
-        echo "agent-eval uruchomiony"; exit 0
-    fi
-    sleep 10
-done
-echo "agent-eval: API Cezara nie odpowiada, testy nie ruszyły" >&2
+# Przebieg startuje jako dev z czystego klonu serwera Orki, przewiniętego do main (jak orca-rejestr).
+# Jeden wyłącznik: `wlaczona` automatyzacji homelab/agent-eval w .ai/orca/automatyzacje.yaml.
+# Błąd startu testów nie psuje aktualizacji (exit 0); bez ponawiania, bo drugi start to drugi przebieg.
+if ! su - dev -c "sh -s -- '$REPO' '$cc_before' '$cc_after'" <<'EOF'
+set -eu
+cd "$1"
+export PATH="$HOME/.orca/cli/bin:$HOME/.npm-global/bin:$PATH" LANG=C.UTF-8
+git fetch -q origin main
+git merge -q --ff-only origin/main
+on=$(python3 -c 'import yaml; print(any(a["nazwa"] == "homelab/agent-eval" and a.get("wlaczona") is True
+    for a in yaml.safe_load(open(".ai/orca/automatyzacje.yaml", encoding="utf-8"))["automatyzacje"]))')
+if [ "$on" != True ]; then echo "agent-eval: automatyzacja homelab/agent-eval wyłączona, testy pominięte"; exit 0; fi
+rc=0
+python3 scripts/orca/przebieg start --workflow agent-eval --source automation --detach \
+    --title "agent-eval: Claude Code $3" \
+    --task "Agent regression suite (HOM-75) after a Claude Code update: $2 -> $3." || rc=$?
+[ "$rc" = 3 ] || exit 1  # 3 = przebieg odpięty, działa
+echo "agent-eval uruchomiony"
+EOF
+then
+    echo "agent-eval: start w Orce nieudany, testy nie ruszyły" >&2
+fi

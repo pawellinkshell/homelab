@@ -7,7 +7,7 @@ Scenariusze zasad Clean Agent mają własny workflow, uruchamiany po zmianie mod
 ## Kiedy się uruchamiają
 
 - **Co tydzień:** automatyzacja Cezara `agent-eval`, niedziela 10:00 (poza oknem backupu 01:55–04:47). Definicja: [`.ai/cezar/eval/automation.json`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/eval/automation.json).
-- **Po zmianie wersji Claude Code:** [`cezar-npm-update`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/cezar-npm-update) (CT 104, codziennie ok. 05:45) porównuje `claude --version` przed i po `npm update`. Przy zmianie startuje ten sam workflow.
+- **Po zmianie wersji Claude Code:** [`cezar-npm-update`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/cezar-npm-update) (CT 104, codziennie ok. 05:45) porównuje `claude --version` przed i po `npm update`. Przy zmianie startuje przebieg `agent-eval` w Orce ([workflow](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/workflows/agent-eval.yaml), `przebieg start` jako `dev` w `~dev/orca/homelab` po przewinięciu do `main`; [HOM-1036](https://linear.app/pawel-linkshell-homelab/issue/HOM-1036)), gdy automatyzacja Orki `homelab/agent-eval` ma `wlaczona: true`. Teraz ma `false` (włącza ją jednostka K5 z [HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662)), więc do tego czasu po aktualizacji testy nie ruszają. Przebiegi: `python3 scripts/orca/przebiegi runs` w CT 104.
 - **Ręcznie:** `cezar-api POST /automations/<id>/run '{}'` z CT 103 albo przycisk „Run now” w panelu Cezara.
 
 ## Przypadki
@@ -164,7 +164,8 @@ Utworzona 2026-11-08: id `bf735dc7`, pierwszy przebieg (punkt odniesienia) `e448
 
 ## Wyłączenie
 
-Pauza w panelu Cezara (Automations → `agent-eval` → Pause) albo `cezar-api POST /automations/<id>/pause '{}'`. To jeden wyłącznik: `cezar-npm-update` uruchamia testy tylko wtedy, gdy ta automatyzacja jest włączona.
+- Przebieg cotygodniowy w Cezarze: pauza w panelu (Automations → `agent-eval` → Pause) albo `cezar-api POST /automations/<id>/pause '{}'`.
+- Przebieg po aktualizacji Claude Code (i cotygodniowy w Orce): `wlaczona: false` przy `homelab/agent-eval` w [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml), przez PR, potem `automatyzacje apply`. `cezar-npm-update` czyta to pole z `main`.
 
 ## Dodanie przypadku
 
