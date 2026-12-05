@@ -14,7 +14,8 @@ import urllib.error
 import urllib.request
 
 from .kopie import VZDUMP, read_vzdump
-from .wspolne import LOCK, PANEL_ORIGIN, TIMEOUT, level, names_txt, plural, when
+from .wspolne import (LOCK, MODULE_CONTAINER_TILES, MODULE_CONTAINER_TILES_109, MODULE_PINNED_BY,
+                      MODULE_STACK_NAMES, PANEL_ORIGIN, TIMEOUT, level, names_txt, plural, when)
 
 
 # --- aktualizacje (HOM-42) -------------------------------------------------------
@@ -32,13 +33,12 @@ GITHUB_INTERVAL = 6 * 3600        # s między odczytami wydań z GitHuba
 GITHUB_REPOS = {"adguard": "AdGuardTeam/AdGuardHome", "haos": "home-assistant/operating-system"}
 
 # Kafelek -> kontenery Docker (nazwy jak w `docker ps`); CT 101, a z CONTAINER_TILES_109 w CT 109.
-CONTAINER_TILES = {
-    "immich": ["immich_server", "immich_machine_learning", "immich_postgres", "immich_redis"],
-    "immich-power-tools": ["immich_power_tools"],
-    "vaultwarden": ["vaultwarden-vaultwarden-1", "vaultwarden-tailscale-1"],
-}
+# Kafelki stosów z module.yaml są w bloku generowanym w wspolne.py (HOM-1039); tu tylko bez właściciela.
+RUNNER_CONTAINER_TILES = {"vaultwarden": ["vaultwarden-vaultwarden-1", "vaultwarden-tailscale-1"]}
+CONTAINER_TILES = {**MODULE_CONTAINER_TILES, **RUNNER_CONTAINER_TILES}
 # Kafelki, których kontenery są w CT 109 (sejf od HOM-370): wersje z WUD w CT 109.
-CONTAINER_TILES_109 = {"vaultwarden"}
+RUNNER_CONTAINER_TILES_109 = {"vaultwarden"}
+CONTAINER_TILES_109 = RUNNER_CONTAINER_TILES_109 | MODULE_CONTAINER_TILES_109
 # Stos homepage działa w CT 109 (HOM-367): WUD widzi tylko CT 101, obrazy panelu aktualizuje Renovate.
 # Kafelki CT (LXC_TILES, LXC_ON_ASUS, LXC_PLANNED) są w hoststats.py, bo tam czyta je
 # scripts/checks/check_homepage.py; hoststats.py wpisuje je tu przy starcie (ustaw_kontenery).
@@ -61,7 +61,7 @@ def ustaw_kontenery(tiles, on_asus, planned):
 
 
 # Obrazy, których wersję wyznacza inna aplikacja — nie liczymy ich jako aktualizacji.
-PINNED_BY = {"immich_postgres": "ustala Immich"}
+PINNED_BY = MODULE_PINNED_BY   # module.yaml hoststats.pinned
 
 UPD = {"wud": None, "wud_ts": None, "wud_error": None, "wud109": None, "wud109_ts": None, "wud109_error": None, "github": {}, "github_ts": 0}
 
@@ -316,12 +316,8 @@ def render_updates(svc):
 # Docker z etykiety compose w WUD, AdGuard Home i Home Assistant OS). Kafelki używają display:
 # dynamic-list, więc nowy CT albo stos pojawia się sam. Pojedyncze /api/updates/<usługa> zostają.
 
-STACK_NAMES = {"immich": "Immich", "immich-power-tools": "Immich Power Tools", "vaultwarden": "Vaultwarden",
-               "homepage": "Homepage", "ezviz-proxy": "Wizjer EZVIZ", "filebrowser": "FileBrowser",
-               "firefly": "Firefly III", "jellyfin": "Jellyfin", "navidrome": "Navidrome",
-               "paperless": "Paperless-ngx", "pocket-id": "Pocket ID", "poczta": "Poczta", "spliit": "Spliit",
-               "glos": "Asystent głosowy", "pytania": "Pytania do Claude'a", "wymiana": "Wymiana plików", "zdrowie": "Zdrowie",
-               "metryki": "Metryki stosów", "wud-krytyczne": "WUD (CT 109)"}
+RUNNER_STACK_NAMES = {"vaultwarden": "Vaultwarden", "wud-krytyczne": "WUD (CT 109)"}
+STACK_NAMES = {**MODULE_STACK_NAMES, **RUNNER_STACK_NAMES}
 
 
 def compact(stan):

@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 
 from .hosty import DISK_CRIT, DISK_WARN, HOSTS, STATE, render
-from .wspolne import LOCK, _get, db, gib, names_txt, num, plural, when
+from .wspolne import LOCK, MODULE_DUMPS_NAMES, _get, db, gib, names_txt, num, plural, when
 
 
 # --- zrzuty baz przed kopią poza domem (HOM-250) ------------------------------------
@@ -24,7 +24,9 @@ from .wspolne import LOCK, _get, db, gib, names_txt, num, plural, when
 
 DUMPS_DIR = os.environ.get("HOSTSTATS_ZRZUTY", "/zrzuty-stan")
 DUMPS_STALE = 26 * 3600      # s — zrzuty co noc; starszy stan: noc bez zrzutów
-DUMPS_NAMES = {"vaultwarden": "Sejf", "firefly": "Firefly", "spliit": "Spliit"}
+# Kolejność wierszy: sejf (bez module.yaml), potem moduły w kolejności zrzutów (HOM-1039).
+RUNNER_DUMPS_NAMES = {"vaultwarden": "Sejf"}
+DUMPS_NAMES = {**RUNNER_DUMPS_NAMES, **MODULE_DUMPS_NAMES}
 
 
 def _dumps_json():
