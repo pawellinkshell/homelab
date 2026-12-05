@@ -4,4 +4,5 @@
 # Obraz bazowy aktualizuje Renovate; pakiety Alpine odświeżają się przy każdym przebudowaniu.
 FROM lscr.io/linuxserver/beets:2.14.1-ls363@sha256:eda7a1a41db7249c777c0972f783abf6446a42e26f2916a413cf4ae8baf9dabf
 
-RUN apk add --no-cache font-dejavu libarchive-tools aubio keyfinder-cli
+# coreutils: GNU `mv -nT` w inbox-loop.sh (HOM-1052), niezależnie od tego, co ma obraz bazowy.
+RUN apk add --no-cache font-dejavu libarchive-tools aubio keyfinder-cli coreutils
