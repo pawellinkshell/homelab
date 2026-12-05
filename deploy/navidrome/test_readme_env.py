@@ -173,6 +173,36 @@ class TsAuthKey(unittest.TestCase):
                 subprocess.run(["bash", "-c", cmd], cwd=d, input=stdin, text=True, capture_output=True, timeout=10)
                 self.assertFalse(os.path.exists(os.path.join(d, "calls.log")))
 
+    def test_writers_refuse_env_they_cannot_rewrite(self):
+        # HOM-1060 B5: a line the filter would miss or cut means no change at all, with a message.
+        for path, marker, stdin in WRITERS:
+            line = STUBS + "cd() { :; }; " + raw_line(path, marker)
+            keys = ("TS_AUTHKEY",) if "Tailscale" in marker else ("ND_LASTFM_APIKEY", "ND_LASTFM_SECRET")
+            bad = [t.format(k) for k in keys for t in ("{} = x", "export {}=x", "  {}=x", "{}: x")]
+            bad += ['X="a\n%s=in\nb"' % keys[0], "X='a\nb'", 'X="a \\"\nb"']
+            for text in bad:
+                with self.subTest(line=line[-60:], env=text):
+                    d = tempfile.mkdtemp()
+                    env = "A=1\n" + text + "\n"
+                    with open(os.path.join(d, ".env"), "w") as f:
+                        f.write(env)
+                    r = subprocess.run(["bash", "-c", line], cwd=d, input=stdin, text=True,
+                                       capture_output=True, timeout=10)
+                    self.assertEqual(open(os.path.join(d, ".env")).read(), env)
+                    self.assertEqual(os.listdir(d), [".env"])
+                    self.assertIn("nic nie zmieniono", r.stderr)
+
+    def test_writers_accept_a_normal_env(self):
+        # HOM-1060 B5: comments, closed quotes and other keys do not block a write.
+        env = ("# it's ND_LASTFM_APIKEY and TS_AUTHKEY\n\nND_LASTFM_APIKEY=a\nND_LASTFM_SECRET=b\n"
+               "ND_LASTFM_LANGUAGE=pl\nTS_AUTHKEY=t\nQ=\"x y\"\nR='z'\nS=\"say \\\"hi\"\n")
+        for path, marker, stdin in WRITERS:
+            with self.subTest(path=os.path.basename(os.path.dirname(path)), marker=marker):
+                text, _ = self.run_line(env, stdin, runnable(path, marker))
+                new = ("TS_AUTHKEY=k\n",) if "Tailscale" in marker else ("ND_LASTFM_APIKEY=k\n", "ND_LASTFM_SECRET=s\n")
+                self.assertTrue(text.endswith("".join(new)), text)
+                self.assertIn("ND_LASTFM_LANGUAGE=pl\n", text)
+
     def test_writers_back_up_env_first(self):
         # HOM-1060 A3: each run keeps the old .env in a new 0600 file and never overwrites an earlier copy.
         old_env = "ND_LASTFM_APIKEY=a\n"
