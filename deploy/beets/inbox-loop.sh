@@ -27,16 +27,18 @@ unpack() {
       *dzwonk*) dest=$(wolna "/dzwonki/$name") ;;
       *) dest=$(wolna "/inbox/albumy/$name") ;;
     esac
-    tmp="$dest.rozpakowywanie"
-    rm -rf "$tmp" && mkdir -p "$tmp"
+    # Własny, ukryty katalog roboczy (HOM-1050): nie kasuje cudzego folderu, a /inbox/albumy/*/ go pomija.
+    # shortcut: resztka po przerwanym rozpakowaniu zostaje w ${dest%/*}/.rozpakowywanie*, sprzątać ręcznie.
+    tmp=$(wolna "${dest%/*}/.rozpakowywanie")
+    mkdir -p "$tmp" || continue
     if bsdtar -xf "$a" -C "$tmp" 2>/dev/null; then
       find "$tmp" -type l -delete  # bez dowiązań z archiwum
-      mv "$tmp" "$dest"
-      mkdir -p /odlozone/archiwa && mv "$a" "$(wolna "/odlozone/archiwa/$name" "$ext")"
+      mv -n "$tmp" "$dest"
+      mkdir -p /odlozone/archiwa && mv -n "$a" "$(wolna "/odlozone/archiwa/$name" "$ext")"
       echo "$(date -Is) archiwum: $a -> $dest"
     else
       rm -rf "$tmp"
-      mkdir -p /odlozone/archiwa-uszkodzone && mv "$a" "$(wolna "/odlozone/archiwa-uszkodzone/$name" "$ext")"
+      mkdir -p /odlozone/archiwa-uszkodzone && mv -n "$a" "$(wolna "/odlozone/archiwa-uszkodzone/$name" "$ext")"
       echo "ERR archiwum uszkodzone, odłożone: $a"
     fi
   done
