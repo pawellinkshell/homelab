@@ -6,3 +6,5 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/cezar-npm-update
+# Bez terminala Orca `przebieg start --detach` zostawia proces potomny: koniec usługi go nie zabija.
+KillMode=process

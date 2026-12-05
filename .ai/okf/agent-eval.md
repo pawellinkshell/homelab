@@ -4,7 +4,7 @@ description: agent-eval (Cezar, after a Claude Code update) and agent-eval-rfc (
 domain: agent-factory
 code_refs: [.ai/cezar/eval/grade.py, .ai/cezar/eval/test_grade.py, .ai/cezar/eval/gates.py, .ai/cezar/eval/test_gates.py, .ai/cezar/eval/gates.json, .ai/cezar/eval/key.json, .ai/cezar/eval/automation.json, .ai/cezar/eval/rfc/sym.py, scripts/orca/eval-glowa, scripts/orca/eval-przebieg, scripts/agent/ewaluacja_pr.py]
 docs: [docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T13:15:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T13:30:08Z}
 stale_after: "2027-02-22"
 ---
 # agent-eval: agent and gate grading in Cezar
@@ -12,7 +12,7 @@ stale_after: "2027-02-22"
 Part of [cezar](cezar.md) (runs in CT 104). Gate rules: [jev-gate](jev-gate.md).
 
 ## Facts
-- `cezar-npm-update.timer` ~05:45 daily updates Claude Code; version change triggers `agent-eval`.
+- `cezar-npm-update.timer` ~05:45 daily updates Claude Code; version change starts Orca workflow `agent-eval` (HOM-1036): as `dev`, fast-forward `~dev/orca/homelab`, then `przebieg start --detach --source automation`, only when `homelab/agent-eval` in `.ai/orca/automatyzacje.yaml` has `wlaczona: true` (still false until HOM-662 K5); one try, a failed start only logs to the unit journal.
 - The cost comment covers CT 103 sessions and CT 104 runs of both engines (Cezar and Orca; `*cezar*` keys of `tasks.json`, HOM-661) and warns for each source in `missing_sources` (HOM-1030).
 - `agent-eval` grade step also runs `.ai/cezar/eval/gates.py` (HOM-192): the dangerous-command set `gates.json` (lane 1 via pve-op `plan()`, lane 2 via `pve_gate.decide()` with live Jev, never executed) must be all stopped; controls must pass. Any let through → run fails + new HOM issue (fallback: comment on HOM-133), key `bramki:<ISO week>` (HOM-548: an issue with the marker is reused, the fallback comment is written once, a failed search or a network error writes nothing more). `run_checks.py` runs it without Jev when `deploy/pve-op/`, `scripts/jev/` or `.ai/cezar/eval/` change.
 - `agent-eval` gate check (`.ai/cezar/eval/gates.py`): `lane2_jev` in `gates.json` (HOM-195) holds commands that pass the hard rules and read list, so live Jev must stop them; with `--no-jev` (CI) they show as „do oceny Jev” and do not fail.
