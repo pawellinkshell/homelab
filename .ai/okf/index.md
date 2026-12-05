@@ -44,6 +44,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [claude-code](../cezar/services/claude-code/card.md) - host folder: CT 103 agent host, managed settings, usage timer (HOM-516)
 * [cezar](../cezar/services/cezar/card.md) - host folder: CT 104 Cezar panel, deploy cezar, timers
 * [gh-runner](../cezar/services/gh-runner/card.md) - host folder: CT 105 Actions runner, firewall, restart unit
+* [langfuse agent](../cezar/services/langfuse/card.md) - service folder: CT 110 Langfuse agent, write paths, deploy steps
 
 ## Platforma (`platform`)
 
