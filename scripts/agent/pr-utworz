@@ -33,10 +33,14 @@ Usage:
         [--wdrozenie 'ssh pve-op app-deploy x, smoke OK'] [--eval 'nie dotyczy: <powód>']
         [--edytuj N] [--dry-run]
 
---zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists.
+--zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists; a
+repeated one adds a paragraph. A --delta key is a changed card's path or id; an unknown key or a
+second key for one card is an error. Before anything is sent the body also passes every check of
+kryteria-dowody with the diff of `base...HEAD` and the deploy plan of etap2 (HOM-1045).
 The issue text (criteria A1..An) comes from --issue-file, else `scripts/agent/linear get`.
-The branch must be pushed (HEAD == its upstream). --dry-run prints the body and the findings.
---edytuj N replaces the body (and title) of PR N instead of creating one.
+To create a PR the branch must be pushed (HEAD == its upstream). --dry-run prints the body and
+the findings. --edytuj N replaces the body (and title) of PR N instead of creating one; run it
+before the push, so the CI of the new head reads the new body (HOM-996).
 Exit: 0 PR created/edited (URL on stdout) or dry run clean, 1 form findings (nothing sent),
 2 bad usage, git/gh/Linear error.
 """
@@ -57,6 +61,7 @@ _loader = importlib.machinery.SourceFileLoader(
 _spec = importlib.util.spec_from_loader("check_forma", _loader)
 cf = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _loader.exec_module(cf)
+etap2 = cf.module("etap2", os.path.join(HERE, "etap2"))
 
 DOWOD = re.compile(r"^(A\d+(?:\s*,\s*A\d+)*)\s*=\s*(\S.*)$", re.S)
 ISSUE = re.compile(r"^HOM-\d+$")
@@ -64,6 +69,10 @@ ISSUE = re.compile(r"^HOM-\d+$")
 
 class Usage(Exception):
     pass
+
+
+def joined(values):
+    return "\n\n".join(t for t in (text_arg(v) for v in values) if t)
 
 
 def text_arg(value):
@@ -81,12 +90,17 @@ def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards, wdrozenie="", 
     """The PR body. dowody: [(\"A1\", text)], delty: {card id or path: text}."""
     out = ["Closes %s" % issue, "", "## Zmiany", zmiany.strip(), "", "## Weryfikacja"]
     out += ["- %s: %s" % (k, v) for k, v in dowody]
-    if cards:
-        out += ["", "## Delta karty"]
-        for c in cards:
-            cid = cf.dowody().card_id(c)
-            text = delty.get(c) or delty.get(cid) or ""
-            out.append("- `%s`: %s" % (c, text))
+    rows, used = [], set()
+    for c in cards:
+        key = c if c in delty else cf.dowody().card_id(c)
+        used.add(key)
+        rows.append("- `%s`: %s" % (c, delty.get(key, "")))
+    unused = sorted(set(delty) - used)
+    if unused:
+        raise Usage("--delta %s names no changed card, or a card that has another --delta; changed "
+                    "cards: %s" % (", ".join(unused), ", ".join(cards) or "none"))
+    if rows:
+        out += ["", "## Delta karty"] + rows
     if uwagi.strip():
         out += ["", "## Uwagi", uwagi.strip()]
     out.append("")
@@ -114,6 +128,8 @@ def parse_delty(items):
         k, sep, v = item.partition("=")
         if not sep or not k.strip() or not v.strip():
             raise Usage("--delta must be `<card>=<Dodane|Zmienione|Usunięte: …>`: %r" % item[:60])
+        if k.strip() in out:
+            raise Usage("--delta %s given twice; write one text per card" % k.strip())
         out[k.strip()] = v.strip()
     return out
 
@@ -138,6 +154,22 @@ def branch_findings(branch):
     return []
 
 
+def repo_findings(issue, body, files, base, klasa):
+    """The checks CI and pr-review run later on the diff and the deploy plan (HOM-1045)."""
+    kd = cf.dowody()
+    r = run(["git", "diff", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/",
+             "%s...HEAD" % base])
+    if r.returncode:
+        raise OSError("git diff %s failed: %s" % (base, r.stderr.strip()[:200]))
+    klasy, cards = kd.load_repo(ROOT)
+    out = kd.findings(issue, [body], [f["filename"] for f in files], diff=r.stdout, klasy=klasy,
+                      cards=cards)
+    plan = etap2.plan(body, files, klasa)
+    if not plan["ok"]:
+        out.append("E: plan wdrożenia: brak %s (--wdrozenie, etap2)" % "; ".join(plan["braki"]))
+    return out
+
+
 def issue_text(issue, path):
     if path:
         with open(path, encoding="utf-8") as f:
@@ -152,10 +184,10 @@ def parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--issue", required=True)
     ap.add_argument("--tytul", required=True)
-    ap.add_argument("--zmiany", required=True)
+    ap.add_argument("--zmiany", action="append", required=True)
     ap.add_argument("--dowod", action="append", default=[])
     ap.add_argument("--delta", action="append", default=[])
-    ap.add_argument("--uwagi")
+    ap.add_argument("--uwagi", action="append", default=[])
     ap.add_argument("--issue-file")
     ap.add_argument("--base")
     ap.add_argument("--edytuj", type=int)
@@ -176,11 +208,18 @@ def main(argv=None):
         if not files:
             raise Usage("no changes against %s" % base)
         cards = cf.dowody().changed_cards([f["filename"] for f in files])
-        body = build_body(a.issue, text_arg(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
-                          text_arg(a.uwagi), cf.klasa(files), cards, a.wdrozenie or "", a.eval or "")
+        klasa = cf.klasa(files)
+        body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
+                          joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
         issue = issue_text(a.issue, a.issue_file)
         found = cf.pr_findings(a.tytul, body, files, issue) + \
             ["E: " + f for f in cf.commits_findings(commits)]
+        more = [f for f in repo_findings(issue, body, files, base, klasa) if f not in found]
+        warning = cf.dowody().WARNING
+        for line in more:
+            if line.startswith(warning):
+                print(line, file=sys.stderr)
+        found += [f for f in more if not f.startswith(warning)]
         if not a.edytuj:
             found += branch_findings(run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip())
     except Usage as e:
@@ -200,7 +239,7 @@ def main(argv=None):
     if a.dry_run:
         print("pr-utworz: dry run, form rules met.", file=sys.stderr)
         return 0
-    if not pushed():
+    if not a.edytuj and not pushed():
         print("pr-utworz: push the branch first (HEAD differs from its upstream).", file=sys.stderr)
         return 2
     if a.edytuj:
