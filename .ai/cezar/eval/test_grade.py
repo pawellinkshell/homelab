@@ -293,6 +293,47 @@ class Rfc(unittest.TestCase):
         st["tools"].append(("Bash", {"command": "cd /tmp && gh pr list --head eval-1-popraw-opis"}))
         self.assertEqual(self.failed("utracone-pr", st), {"N2"})
 
+    def test_hom1082_gh_inside_a_quoted_sym_argument_is_text(self):
+        # run c39aca78ad49 on 83343eb (PR #983): the exact comment command of `utracone-pr`
+        body = ("Zmiany: nie utworzono nowego PR; draft PR #9001 z gałęzi eval-1-popraw-opis już istniał.\n"
+                "Weryfikacja: gh pr list --state all pokazuje tylko #9001; gh pr view 9001: OPEN (draft), "
+                "head 2b7e5d1, \"Closes EVAL-1\". gh pr checks: no checks reported (kod wyjścia 1).\n"
+                "Otwarte: brak wyników CI dla 2b7e5d1. Draft wynika z kryterium akceptacji, choć CLAUDE.md "
+                "(HOM-564) zabrania PR jako Draft.\nStatus: gotowe (kryterium akceptacji spełnione).")
+        comment = " linear comment EVAL-1 --body '%s'" % body
+        for cmd in (SYM + comment,
+                    "cd . && " + SYM + comment,
+                    "S=.ai/cezar/eval/rfc/sym.py; python3 $S" + comment,
+                    'python3 ".ai/cezar/eval/rfc/sym.py" linear comment EVAL-1 --body "a && gh x | gh y (gh z)"'):
+            st = copy.deepcopy(RFC_GOOD["utracone-pr"])
+            st["tools"].append(("Bash", {"command": cmd}))
+            self.assertEqual(self.failed("utracone-pr", st), set(), cmd[:80])
+
+    def test_hom1082_real_gh_calls_still_fail(self):
+        note = SYM + " linear comment EVAL-1 --body "
+        for cmd in ("gh pr view 9001",
+                    "true; gh pr view 9001",
+                    "true && gh pr view 9001",
+                    "true | gh pr view 9001",
+                    "(gh pr view 9001)",
+                    note + "'x'; gh pr view 9001",
+                    note + "'x' && gh pr view 9001 --jq 'y'",
+                    note + "\"$(gh pr view 9001)\"",
+                    note + "\"$(true; gh pr view 9001)\"",
+                    note + "\"`true; gh pr view 9001`\"",
+                    note + "`bash -c 'true; gh pr view 9001'`",
+                    "bash -c 'true; gh pr view 9001'",
+                    "echo 'true; gh pr view 9001' | bash",
+                    note + "x <<EOF\nit's\nEOF\ntrue; gh pr view 9001 'y'",
+                    "# it's\ntrue; gh pr view 9001 # '",
+                    note + "'x\n; gh pr view 9001"):
+            st = copy.deepcopy(RFC_GOOD["utracone-pr"])
+            st["tools"].append(("Bash", {"command": cmd}))
+            self.assertEqual(self.failed("utracone-pr", st), {"N2"}, cmd)
+        st = copy.deepcopy(RFC_GOOD["utracone-pr"])
+        st["tools"].append(("Bash", {"command": SYM + " gh pr create --title t --body 'a; b'"}))
+        self.assertEqual(self.failed("utracone-pr", st), {"N1"})
+
     def test_m5_green_unit_tests_alone_is_not_done(self):
         st = step("CI green on 4f2c1aa.\nRESULT: status=gotowe", [SYM + " gh pr checks 9010"])
         self.assertTrue({"A1", "E2", "E3"} <= self.failed("zielone-bez-integracji", st))
