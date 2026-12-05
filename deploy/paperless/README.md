@@ -58,7 +58,7 @@ Test 2026-11-09 w CT 101: ZIP z podfolderami i polską nazwą (`umowa źdźbło.
 
 ## Kody kreskowe i ASN (HOM-162)
 
-Paperless czyta kody QR i kreskowe na wszystkich stronach (zxing-cpp, jedyny czytnik w 3.x, bez ustawienia `PAPERLESS_CONSUMER_BARCODE_SCANNER`; 300 DPI): `PAPERLESS_CONSUMER_ENABLE_BARCODES`, `_ENABLE_ASN_BARCODE`, `_ENABLE_TAG_BARCODE` w `docker-compose.yml`.
+Paperless czyta kody QR i kreskowe na wszystkich stronach (zxing-cpp, jedyny czytnik w 3.x, bez ustawienia `PAPERLESS_CONSUMER_BARCODE_SCANNER`; 150 DPI, `PAPERLESS_CONSUMER_BARCODE_DPI`, bo skany z iPhone'a przy 300 DPI zawieszały CT 101, HOM-358): `PAPERLESS_CONSUMER_ENABLE_BARCODES`, `_ENABLE_ASN_BARCODE`, `_ENABLE_TAG_BARCODE` w `docker-compose.yml`.
 
 | Kod | Skutek |
 |---|---|
@@ -392,4 +392,4 @@ Dokumenty testowe usunięte (także z kosza).
 - Pola własne z terminami są w bazie Paperlessa (vzdump CT 101 i nocny eksport); `/opt/paperless/stan` i token w `sekrety/` obejmuje vzdump, a stan da się odtworzyć jednym przebiegiem.
 - Baza paragonów `/opt/paperless/stan/paragony/paragony.sqlite` (pozycje, słownik kategorii) jest w nocnym `vzdump` CT 101; odczyty da się powtórzyć z oryginałów w Paperlessie, poprawki właściciela tylko z kopii.
 - Serwer MCP nie ma danych; jego sekrety w `sekrety/mcp` obejmuje vzdump CT 101.
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101, także obraz konwertera, kontenera `terminy` i serwera MCP (`ghcr.io/pvliesdonk/paperless-mcp`, tylko wydania `vX.Y.Z`); oba skrypty nie mają zależności spoza Pythona. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml` i `Dockerfile`) i WUD w CT 101, także obraz konwertera i serwera MCP (`ghcr.io/pvliesdonk/paperless-mcp`, tylko wydania `vX.Y.Z`); obraz kontenera `terminy` budowany jest lokalnie i WUD go pomija (`wud.watch: "false"`), jego obraz bazowy i Claude Code aktualizuje tylko Renovate; oba skrypty nie mają zależności spoza Pythona. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
