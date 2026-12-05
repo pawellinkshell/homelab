@@ -4,7 +4,7 @@
 CLAUDE.md asks for a handoff above ~150k; without a signal outside the prompt laptop sessions
 ran to 1.6M. The hook reads the last main-thread usage from the transcript (cache-guard's reader)
 and warns the agent (additionalContext) and the owner (systemMessage) once at 150k and again
-every further 50k. PostToolUse, not UserPromptSubmit: agents make dozens of calls between prompts.
+every further 50k, and again after a compaction lowered the context. PostToolUse, not UserPromptSubmit: agents make dozens of calls between prompts.
 """
 import importlib.util
 import json
@@ -29,17 +29,20 @@ def main():
         _, ctx = cg.last_usage(data["transcript_path"])
     except (OSError, ValueError, KeyError):
         return 0  # never fail a tool call on our own error
-    if ctx < FIRST:
-        return 0
-    level = (ctx - FIRST) // STEP
-    os.makedirs(cg.STATE_DIR, exist_ok=True)  # shared dir: cache-guard prunes old markers
     marker = os.path.join(cg.STATE_DIR, "prog-%s" % data.get("session_id", "x"))
+    level = (ctx - FIRST) // STEP  # negative below the threshold
     try:
         with open(marker) as f:
-            if int(f.read() or -1) >= level:
-                return 0
+            seen = int(f.read() or -1)
     except (OSError, ValueError):
-        pass
+        seen = -1
+    if ctx < FIRST:
+        if seen >= 0:
+            os.remove(marker)  # compacted: warn again at the next crossing
+        return 0
+    if seen == level:  # a lower level means a compaction, so it warns too
+        return 0
+    os.makedirs(cg.STATE_DIR, exist_ok=True)  # shared dir: cache-guard prunes old markers
     with open(marker, "w") as f:
         f.write(str(level))
     cg.prune(time.time())
