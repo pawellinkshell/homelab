@@ -5,12 +5,13 @@ description: Agent factory and Papers-and-money are the core domains; they get i
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
 sources:
   - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/event-storming.md"}
   - {id: HOM-439, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-439"}
 ---
 # Decision: Two core domains
+Copy that applies (HOM-1021): [platform/decisions/core-domains](../../platform/decisions/core-domains.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-20 by the owner (event storming).
 

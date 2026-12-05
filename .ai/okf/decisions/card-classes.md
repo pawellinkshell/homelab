@@ -5,13 +5,14 @@ description: Agents merge OKF cards and service card.md/generated.md themselves;
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
 sources:
   - {id: HOM-285, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-285"}
   - {id: HOM-400, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-400"}
   - {id: HOM-452, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-452"}
 ---
 # Decision: OKF and service cards are class A; memory cards class C
+Copy that applies (HOM-1021): [platform/decisions/card-classes](../../platform/decisions/card-classes.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-13 (HOM-285) and 2026-11-19 (HOM-400) by the owner.
 

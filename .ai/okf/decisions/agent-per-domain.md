@@ -6,11 +6,12 @@ domain: agent-factory
 status: deprecated
 superseded_by: agent-per-responsibility.md
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-23T17:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
 sources:
   - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/event-storming.md"}
 ---
 # Decision: One agent per domain first
+Copy that applies (HOM-1021): [platform/decisions/agent-per-domain](../../platform/decisions/agent-per-domain.md); a decision change goes there and the same PR mirrors it here.
 
 Superseded 2026-11-23 by [agent-per-responsibility](agent-per-responsibility.md).
 

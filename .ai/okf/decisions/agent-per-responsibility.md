@@ -5,12 +5,13 @@ description: Every service, host and gate gets its own narrow agent with its own
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-23T17:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
 sources:
   - {id: HOM-510, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-510"}
   - {id: HOM-511, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-511"}
 ---
 # Decision: One agent per responsibility
+Copy that applies (HOM-1021): [platform/decisions/agent-per-responsibility](../../platform/decisions/agent-per-responsibility.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-23 by the owner. Replaces [agent-per-domain](agent-per-domain.md) (2026-11-20).
 

@@ -5,12 +5,13 @@ description: Agents are judged by outcome properties (mandate, resolvable effect
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-24T00:13:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
 sources:
   - {id: HOM-521, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-521"}
   - {id: HOM-522, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-522"}
 ---
 # Decision: Clean Agent standard (RFC 0.1)
+Copy that applies (HOM-1021): [platform/decisions/clean-agent](../../platform/decisions/clean-agent.md); a decision change goes there and the same PR mirrors it here.
 
 Proposed 2026-11-23 with the owner (RFC 0.1 conversation); merged by the owner 2026-11-23 (#561, #562).
 
