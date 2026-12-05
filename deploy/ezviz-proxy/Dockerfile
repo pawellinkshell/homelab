@@ -1,5 +1,6 @@
 # EZVIZ cloud (VTM) -> local HTTP MPEG-TS proxy (HOM-114).
 # Base image and requirements.txt are updated by Renovate; ffmpeg comes from Debian at build time.
+# app-deploy rebuilds the image when this file, entrypoint.sh or requirements.txt change (manifest.json).
 FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 RUN apt-get update \

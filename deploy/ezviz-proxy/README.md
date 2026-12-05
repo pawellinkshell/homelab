@@ -40,7 +40,7 @@ mkdir -p /opt/ezviz-proxy/data && chown -R claude:claude /opt/ezviz-proxy && chm
 
 ### 2. Agent (`ssh docker`)
 
-Pliki z repo do `/opt/ezviz-proxy`: `Dockerfile`, `entrypoint.sh`, `requirements.txt`, `docker-compose.yml`, `go2rtc.yaml`, `.env.example` → `.env` (600) z `GO2RTC_RTSP_PASSWORD` z `openssl rand -hex 16`. Potem `docker compose build`.
+Pliki z repo do `/opt/ezviz-proxy`: `Dockerfile`, `entrypoint.sh`, `requirements.txt`, `docker-compose.yml`, `go2rtc.yaml`, `.env.example` → `.env` (600) z `GO2RTC_RTSP_PASSWORD` i `GO2RTC_WEB_PASSWORD`, każde z osobnego `openssl rand -hex 16` (bez któregoś go2rtc nie wstanie). Potem `docker compose build`.
 
 ### 3. Właściciel: logowanie i kod (raz)
 
@@ -109,4 +109,4 @@ Gdy proxy nie da obrazu z DP2C:
 ## Kopia i aktualizacje
 
 - Kopia: `/opt/ezviz-proxy` (konfiguracja, `.env`, token) jest na dysku CT 101, więc w nocnym `vzdump`. Obraz da się zbudować od nowa z repo.
-- Aktualizacje: Renovate otwiera PR dla obrazu bazowego Pythona (`Dockerfile`), pakietu `pyezvizapi` (`requirements.txt`) i go2rtc (`docker-compose.yml`). WUD pomija obraz budowany lokalnie (`wud.watch=false`), go2rtc śledzi. `ffmpeg` z Debiana odświeża się przy każdym przebudowaniu. Wdrożenie: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d`. System CT 101: `unattended-upgrades`.
+- Aktualizacje: Renovate otwiera PR dla obrazu bazowego Pythona (`Dockerfile`), pakietu `pyezvizapi` (`requirements.txt`) i go2rtc (`docker-compose.yml`). WUD pomija obraz budowany lokalnie (`wud.watch=false`), go2rtc śledzi. `ffmpeg` z Debiana odświeża się przy każdym przebudowaniu. Wdrożenie po scaleniu: `ssh pve-op app-deploy ezviz-proxy`; po zmianie `Dockerfile`, `entrypoint.sh` lub `requirements.txt` sam przebudowuje obraz ([`manifest.json`](manifest.json)). Renowacja tych PR-ów nie wdraża sama. System CT 101: `unattended-upgrades`.

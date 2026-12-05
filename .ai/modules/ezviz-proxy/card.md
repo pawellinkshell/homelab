@@ -4,7 +4,7 @@ description: Module ezviz-proxy - EZVIZ DP2C doorbell live view in CT 101 (pyezv
 parent: home
 code_refs: [deploy/ezviz-proxy/**]
 docs: [deploy/ezviz-proxy/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:42:22Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T19:48:51Z}
 stale_after: "2027-03-04"
 ---
 # Module: ezviz-proxy

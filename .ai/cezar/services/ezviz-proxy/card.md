@@ -5,7 +5,7 @@ service: ezviz-proxy
 domain: home
 code_refs: [deploy/ezviz-proxy/**, .ai/cezar/services/ezviz-proxy/events.yaml, .ai/cezar/services/ezviz-proxy/invariants.yaml, .ai/cezar/services/ezviz-proxy/agent.yaml]
 docs: [deploy/ezviz-proxy/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:42:22Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T19:48:51Z}
 stale_after: "2027-02-18"
 ---
 # EZVIZ doorbell proxy (service card)
@@ -20,10 +20,10 @@ Context „Automatyka” (`automation`) of domain home (HOM-114). Smart-home fac
 - On demand only: each connection wakes the battery doorbell; HA „Preload stream” off, no auto-refreshing picture cards, no thumbnail on the tile.
 - go2rtc `api.allow_paths` exposes only the page, `/api/ws` and HLS; `exec.allow_paths: [ffmpeg]`. Re-check after a go2rtc bump.
 - Secrets: `/opt/ezviz-proxy/.env`, `data/ezviz_token.json` (whole EZVIZ account).
-- Manifest + pve-op `[apps]`; Renovate group „proxy wizjera”; no smoke test for the stream itself: check in HA.
+- Manifest + pve-op `[apps]`; Renovate group „Proxy wizjera EZVIZ”; no smoke test for the stream itself: check in HA.
 
 ## Do
-1. Change: PR, `ssh pve-op app-diff ezviz-proxy`, `app-deploy ezviz-proxy`; for `Dockerfile`/`requirements.txt` also `docker compose build --pull && docker compose up -d`.
+1. Change: PR, `ssh pve-op app-diff ezviz-proxy`, `app-deploy ezviz-proxy` (rebuilds the image after a change to `Dockerfile`, `entrypoint.sh` or `requirements.txt`).
 
 ## Don't
 - Never publish the stream without a password or a port of the proxy itself.
