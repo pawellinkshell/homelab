@@ -796,6 +796,31 @@ class PrReviewTest(unittest.TestCase):
         r = subprocess.run([sys.executable, "-c", code], cwd=str(tree), capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_main_cards_include_modular_roots(self):
+        """HOM-1105 A3: the cards read from origin/main cover every card root, not only the legacy two."""
+        def load(name, path):
+            loader = importlib.machinery.SourceFileLoader(name, str(path))
+            mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+            loader.exec_module(mod)
+            return mod
+
+        mod = load("pr_review_cards", PR_REVIEW)
+        kd = load("kryteria_cards", PR_REVIEW.parent / "kryteria-dowody")
+        repo = self.tmp / "cards-repo"
+        paths = [".ai/okf/a.md", ".ai/modules/m/card.md", ".ai/platform/policies/p.md",
+                 ".ai/domains/d/card.md", ".ai/infra/h/card.md"]
+        for name in paths + ["scripts/agent/klasy.json"]:
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_text("{}" if name.endswith(".json") else "---\ntitle: t\n---\n")
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(git + ["add", "."], check=True)
+        subprocess.run(git + ["commit", "-qm", "base"], check=True)
+        subprocess.run(git + ["update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+        mod.ROOT, mod.GH = str(repo), "false"
+        got = mod.dowody_inputs({"headRefOid": "0" * 40}, {"load_repo": kd.load_repo}, from_main=True)
+        self.assertEqual(sorted(got.get("cards") or {}), sorted(paths))
+
     def test_form_clean_or_broken_validator_runs_review(self):
         for code in (0, 2):
             (self.tmp / "posted.json").unlink(missing_ok=True)
