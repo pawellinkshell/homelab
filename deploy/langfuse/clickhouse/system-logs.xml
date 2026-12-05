@@ -41,4 +41,23 @@
     <background_schedule_pool_log>
         <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
     </background_schedule_pool_log>
+    <!-- Written only on rare events (HOM-1070). -->
+    <backup_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </backup_log>
+    <crash_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </crash_log>
+    <delta_lake_metadata_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </delta_lake_metadata_log>
+    <iceberg_metadata_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </iceberg_metadata_log>
+    <query_thread_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </query_thread_log>
+    <s3queue_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </s3queue_log>
 </clickhouse>
