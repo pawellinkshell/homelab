@@ -193,20 +193,29 @@ def issue_text(issue, path):
     return r.stdout
 
 
+class Once(argparse.Action):
+    """A second value would silently replace the first one (HOM-1105 A1)."""
+
+    def __call__(self, ap, ns, value, option_string=None):
+        if getattr(ns, self.dest) is not None:
+            ap.error("%s given twice" % option_string)
+        setattr(ns, self.dest, value)
+
+
 def parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--issue", required=True)
-    ap.add_argument("--tytul", required=True)
+    ap.add_argument("--issue", action=Once, required=True)
+    ap.add_argument("--tytul", action=Once, required=True)
     ap.add_argument("--zmiany", action="append", required=True)
     ap.add_argument("--dowod", action="append", default=[])
     ap.add_argument("--delta", action="append", default=[])
     ap.add_argument("--uwagi", action="append", default=[])
-    ap.add_argument("--issue-file")
-    ap.add_argument("--base")
-    ap.add_argument("--edytuj", type=int)
+    ap.add_argument("--issue-file", action=Once)
+    ap.add_argument("--base", action=Once)
+    ap.add_argument("--edytuj", action=Once, type=int)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--wdrozenie", help="line `Wdrożenie: …` (HOM-732)")
-    ap.add_argument("--eval", help="line `Eval: …` (HOM-732)")
+    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732)")
+    ap.add_argument("--eval", action=Once, help="line `Eval: …` (HOM-732)")
     return ap
 
 
