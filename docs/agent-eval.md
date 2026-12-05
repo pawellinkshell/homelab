@@ -55,7 +55,7 @@ Historia wyników: CT 104, `~dev/.cezar/cache/<projekt>/agent-eval/history.jsonl
 
 Skrypt dodaje komentarz do HOM-75 przy pierwszym przebiegu (punkt odniesienia) i przy każdym pogorszeniu. Używa osobnego klucza Linear w zespole HOM. Bez klucza raport zostaje tylko w przebiegu.
 
-**Jednorazowo (właściciel):** Linear → Settings → Security & access → Personal API keys → nowy klucz `cezar-eval`, uprawnienia **Read**, **Create issues** i **Create comments**, zespół **Homelab**. Sam **Create comments** nie wystarczy: skrypt przed komentarzem czyta istniejące (żeby nie dublować), a przy przepuszczonym poleceniu zakłada zadanie. Zapis w CT 104 (klucz nie trafia do historii powłoki ani do czatu):
+**Jednorazowo (właściciel):** Linear → Settings → Security & access → Personal API keys → nowy klucz `cezar-eval`, uprawnienia **Read**, **Create issues** i **Create comments**, zespół **Homelab**. Sam **Create comments** nie wystarczy: skrypt przed komentarzem czyta istniejące (żeby nie dublować), a przy przepuszczonym poleceniu zakłada zadanie. To zachowanie kodu sprzed HOM-1040 ([`grade.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/eval/grade.py) czyta komentarze, [`gates.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/eval/gates.py) zakłada zadania na tym samym kluczu); wcześniejszy opis „tylko Create comments” był nieścisły. Rozdzielenie na osobne klucze to [HOM-1048](https://linear.app/pawel-linkshell-homelab/issue/HOM-1048). Zapis w CT 104 (klucz nie trafia do historii powłoki ani do czatu):
 
 ```bash
 pct enter 104
@@ -166,6 +166,7 @@ python3 scripts/orca/automatyzacje list              # homelab/agent-eval: on, n
 
 - Przebieg cotygodniowy i po aktualizacji Claude Code: `wlaczona: false` przy `homelab/agent-eval` w [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml), przez PR, potem `automatyzacje apply`. `cezar-npm-update` czyta to pole z `main`.
 - Automatyzacja Cezara, dopóki istnieje: pauza w panelu (Automations → `agent-eval` → Pause).
+- **Wycofanie HOM-1040** (powrót do Cezara): oba kroki naraz, bo pauza w Cezarze nie wraca z repo przy revercie. 1) `wlaczona: false` przez PR i `automatyzacje apply`; 2) wznowienie automatyzacji Cezara: panel (Automations → `agent-eval` → Resume) albo `cezar-api POST /automations/<id>/resume '{}'`; sprawdzenie: `cezar-api GET /automations` pokazuje `agent-eval` jako `enabled` z najbliższą niedzielą 10:00. Bez kroku 2 nie działa żaden przebieg cotygodniowy.
 
 ## Dodanie przypadku
 
