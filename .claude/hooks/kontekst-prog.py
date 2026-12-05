@@ -38,7 +38,10 @@ def main():
         seen = -1
     if ctx < FIRST:
         if seen >= 0:
-            os.remove(marker)  # compacted: warn again at the next crossing
+            try:
+                os.remove(marker)  # compacted: warn again at the next crossing
+            except OSError:
+                pass  # a parallel tool call removed it first
         return 0
     if seen == level:  # a lower level means a compaction, so it warns too
         return 0
