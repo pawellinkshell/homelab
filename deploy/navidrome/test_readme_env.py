@@ -11,17 +11,17 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def readme_line():
+def readme_line(marker='read -rs -p "Klucz Tailscale'):
     with open(os.path.join(HERE, "README.md"), encoding="utf-8") as f:
-        return next(line.strip() for line in f if 'read -rs -p "Klucz Tailscale' in line)
+        return next(line.strip() for line in f if marker in line)
 
 
 class TsAuthKey(unittest.TestCase):
-    def run_line(self, env_text, key):
+    def run_line(self, env_text, key, line=None):
         d = tempfile.mkdtemp()
         with open(os.path.join(d, ".env"), "w") as f:
             f.write(env_text)
-        subprocess.run(["bash", "-c", readme_line()], cwd=d, input=key, text=True, capture_output=True, timeout=10)
+        subprocess.run(["bash", "-c", line or readme_line()], cwd=d, input=key, text=True, capture_output=True, timeout=10)
         with open(os.path.join(d, ".env")) as f:
             return f.read(), os.stat(os.path.join(d, ".env")).st_mode & 0o777
 
@@ -33,6 +33,17 @@ class TsAuthKey(unittest.TestCase):
     def test_empty_key_leaves_env_unchanged(self):
         text, _ = self.run_line("ND_LASTFM_APIKEY=a\nTS_AUTHKEY=stary\n", "\n")
         self.assertEqual(text, "ND_LASTFM_APIKEY=a\nTS_AUTHKEY=stary\n")
+
+    def test_lastfm_line_keeps_ts_key_without_newline(self):
+        text, mode = self.run_line("ND_LASTFM_APIKEY=a
+TS_AUTHKEY=t", "k2
+s2
+", readme_line('read -rs -p "API key'))
+        self.assertEqual(text, "TS_AUTHKEY=t
+ND_LASTFM_APIKEY=k2
+ND_LASTFM_SECRET=s2
+")
+        self.assertEqual(mode, 0o600)
 
 
 if __name__ == "__main__":

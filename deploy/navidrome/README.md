@@ -54,10 +54,9 @@ Navidrome bez klucza API Last.fm nie pozwala włączyć scrobblingu i nie pobier
 
    ```bash
    pct enter 101
-   read -rs K   # wklej API key, Enter
-   read -rs S   # wklej Shared secret, Enter
-   printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> /opt/navidrome/.env
-   unset K S; exit
+   cd /opt/navidrome
+   read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && [ -n "$K" ] && [ -n "$S" ] && touch .env && (umask 077; { grep -v '^ND_LASTFM_' .env; printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S"; } > .env.new) && mv .env.new .env; unset K S
+   chown claude:claude .env; exit
    ```
 
 3. Agent: `cd /opt/navidrome && docker compose up -d navidrome`.
