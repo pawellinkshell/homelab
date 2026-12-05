@@ -1274,7 +1274,7 @@ class PrReviewRetry(unittest.TestCase):
         self.pr.pr_runs = lambda n, with_checks_stop=False: runs
         with mock.patch.dict(os.environ, env, clear=False), mock.patch("sys.stderr", self.err):
             os.environ.pop("PR_REVIEW_PONOWKA", None) if not env else None
-            return self.pr.check_limits(1, HEAD, False)
+            return self.pr.check_limits(1, HEAD, False)[0]  # HOM-1068: (runs, number, note)
 
     def test_reviewed_head_refused_without_the_switch(self):
         with self.assertRaises(SystemExit) as e:
