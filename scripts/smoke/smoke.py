@@ -138,18 +138,25 @@ def known(service, key):
 
 
 def dns_query(server, name, qtype=1):
-    """One UDP DNS query; returns the list of A records (dotted strings)."""
+    """UDP DNS query, sent twice at most (2.5 s each); returns the list of A records (dotted strings).
+
+    AdGuard silently drops queries above ~20/s per client (HOM-1069), so a lost packet is resent like
+    a real resolver does; the same packet (same qid) keeps a late answer to the first try valid.
+    """
     qid = random.randint(0, 0xFFFF)
     q = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0)
     q += b"".join(bytes([len(p)]) + p.encode() for p in name.rstrip(".").split(".")) + b"\0"
     q += struct.pack(">HH", qtype, 1)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.settimeout(5)
-        try:
-            s.sendto(q, (server, 53))
-            data = s.recv(4096)
-        except OSError as e:
-            raise Fail(f"DNS {server}: brak odpowiedzi ({type(e).__name__})")
+        s.settimeout(2.5)
+        for attempt in (1, 2):
+            try:
+                s.sendto(q, (server, 53))
+                data = s.recv(4096)
+                break
+            except OSError as e:
+                if attempt == 2:
+                    raise Fail(f"DNS {server}: brak odpowiedzi po 2 próbach ({type(e).__name__})")
     return parse_a(data, qid)
 
 

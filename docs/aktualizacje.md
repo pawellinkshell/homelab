@@ -189,7 +189,7 @@ Każdy test kończy się wynikiem ✅, ❌, ⏭️ albo ⚠️. ⏭️ oznacza, 
 
 | Stos | Co sprawdza |
 |---|---|
-| AdGuard | `immich.home` → `192.168.51.12`; domena zewnętrzna; `pve.home` tak samo w AdGuardzie i w routerze (HOM-38) |
+| AdGuard | `immich.home` → `192.168.51.12`; domena zewnętrzna; `pve.home` tak samo w AdGuardzie i w routerze (HOM-38). Każde zapytanie DNS idzie najwyżej 2 razy po 2,5 s: AdGuard po cichu odrzuca zapytania ponad ok. 20/s od jednego klienta ([HOM-1069](https://linear.app/pawel-linkshell-homelab/issue/HOM-1069)) |
 | Homepage | strona panelu; podsumowanie `hoststats` |
 | Immich | ping serwera; miniatura i oryginał znanego zdjęcia (przez bramkę `:8201`) |
 | Paperless | API; wyszukanie znanego dokumentu (przez bramkę `:8202`); serwer MCP: zdrowie i `401` bez tokenu (HOM-165) |
