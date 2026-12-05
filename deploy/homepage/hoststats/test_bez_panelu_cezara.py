@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """No Homepage tile, bookmark or lab.home route leads to the Cezar panel (HOM-1102, K7 of HOM-662).
 
-Cezar is being stopped (K6); Caddy in CT 104 stays only for the Orca registry under /orca/.
+Cezar is being stopped (K6); the CT 104 tile takes its status from Proxmox only.
 Run: python3 deploy/homepage/hoststats/test_bez_panelu_cezara.py (needs PyYAML; skipped without it).
 """
 import os
@@ -55,11 +55,12 @@ class Homepage(unittest.TestCase):
                 bad = [u for u in links(yaml.safe_load(read(CONFIG, name))) if CEZAR_UI.match(u)]
                 self.assertEqual(bad, [])
 
-    def test_ct104_tile_watches_orca_registry(self):
+    def test_ct104_tile_status_from_proxmox(self):
+        # CT 104 Caddy has no password-free health route (401 counts as up), so no siteMonitor until HOM-1106
         body = tile("Orca (CT 104)")
         self.assertIsNotNone(body, "tile „Orca (CT 104)” missing")
         self.assertEqual(body.get("proxmoxVMID"), 104)
-        self.assertTrue(str(body.get("siteMonitor", "")).startswith("http://192.168.51.16/orca/"))
+        self.assertNotIn("siteMonitor", body)
 
     def test_cost_label_names_ct104_runs(self):
         labels = [m.get("label") for m in tile("Claude — limity")["widget"]["mappings"]
