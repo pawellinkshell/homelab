@@ -5,7 +5,7 @@ description: Mandate, data vs instructions, no secret values out, resolve unknow
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T10:16:00Z}
 sources:
   - {id: HOM-521, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-521"}
   - {id: HOM-522, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-522"}
@@ -14,7 +14,7 @@ sources:
 ---
 # Policy: Clean Agent rules for every task
 
-Why: [clean-agent decision](../../okf/decisions/clean-agent.md). A typo fix costs nothing extra: branch `hom-xx-*`, commit, PR (never a draft, HOM-564), two-line report.
+Why: [clean-agent decision](../decisions/clean-agent.md). A typo fix costs nothing extra: branch `hom-xx-*`, commit, PR (never a draft, HOM-564), two-line report.
 
 Process-level rules (gates, at most one effect, retries in workflows and timers): [clean-workflow](clean-workflow.md).
 
