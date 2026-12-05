@@ -710,6 +710,9 @@ def cost_report(data, err=None, now=None, top=5):
             lines.append("**Uwaga: dane starsze niż 2 dni** (timer `task-cost.timer` w CT 103).")
     except (KeyError, TypeError, ValueError):
         pass
+    for source in data.get("missing_sources") or []:
+        lines.append("**Uwaga: brak przebiegów %s**, koszt CT 104 jest zaniżony."
+                     % {"cezar": "Cezar", "orca": "Orca"}.get(source, source))
     lines += ["", "_Kwoty USD to szacunek po cennikach API, nie wydatek: subskrypcja je pokrywa. "
                   "Realny koszt to tylko kredyty extra usage (kafelek „Claude: limity”, linia "
                   "„Kredyty (realny koszt)”). Koszt przebiegów w CT 104 (Cezar i Orca) to ich własne "
