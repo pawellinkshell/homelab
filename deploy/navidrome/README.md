@@ -34,14 +34,14 @@ Sidecar Tailscale ma osobny kontener i sieć: `serve.json` kieruje `https://musi
 
    ```bash
    cd /opt/navidrome
-   read -rs -p "Klucz Tailscale: " k && echo && [ -n "$k" ] && touch .env && t=$(mktemp .env.XXXXXX) && { { grep -v '^TS_AUTHKEY=' .env; printf 'TS_AUTHKEY=%s\n' "$k"; } > "$t" && mv "$t" .env || rm -f "$t"; }; unset k
+   read -rs -p "Klucz Tailscale: " k && echo && [ -n "$k" ] && touch .env && t=$(mktemp .env.XXXXXX) && { { grep -v '^TS_AUTHKEY=' .env || [ $? -eq 1 ]; } > "$t" && printf 'TS_AUTHKEY=%s\n' "$k" >> "$t" && mv "$t" .env || rm -f "$t"; }; unset k
    chown claude:claude .env
    docker compose up -d
    ```
 
 4. Po minucie węzeł `music` jest w **Machines**: ⋯ → **Disable key expiry**.
 
-Polecenie podmienia tylko wiersz `TS_AUTHKEY`, także gdy `.env` nie kończy się znakiem nowej linii; klucze Last.fm zostają, a pusty klucz nie zmienia pliku (HOM-1050, [HOM-1042](https://linear.app/pawel-linkshell-homelab/issue/HOM-1042)). Plik tymczasowy z `mktemp` ma prawa 0600, więc `.env` też, nawet gdy leży stary `.env.new` (HOM-1052). `TS_AUTH_ONCE=true`: klucz działa tylko, gdy węzeł jest wylogowany; potem stan trzyma `ts-state`. Klucz jednorazowy po użyciu jest bezużyteczny, więc `.env` może zostać.
+Polecenie podmienia tylko wiersz `TS_AUTHKEY`, także gdy `.env` nie kończy się znakiem nowej linii; klucze Last.fm zostają, a pusty klucz nie zmienia pliku (HOM-1050, [HOM-1042](https://linear.app/pawel-linkshell-homelab/issue/HOM-1042)). Plik tymczasowy z `mktemp` ma prawa 0600, więc `.env` też, nawet gdy leży stary `.env.new` (HOM-1052). Błąd odczytu lub zapisu nie podmienia `.env`; tak samo w poleceniu Last.fm niżej. `TS_AUTH_ONCE=true`: klucz działa tylko, gdy węzeł jest wylogowany; potem stan trzyma `ts-state`. Klucz jednorazowy po użyciu jest bezużyteczny, więc `.env` może zostać.
 
 iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu LAN.
 
@@ -55,7 +55,7 @@ Navidrome bez klucza API Last.fm nie pozwala włączyć scrobblingu i nie pobier
    ```bash
    pct enter 101
    cd /opt/navidrome
-   read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && [ -n "$K" ] && [ -n "$S" ] && touch .env && t=$(mktemp .env.XXXXXX) && { { grep -v '^ND_LASTFM_' .env; printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S"; } > "$t" && mv "$t" .env || rm -f "$t"; }; unset K S
+   read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && [ -n "$K" ] && [ -n "$S" ] && touch .env && t=$(mktemp .env.XXXXXX) && { { grep -v '^ND_LASTFM_' .env || [ $? -eq 1 ]; } > "$t" && printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> "$t" && mv "$t" .env || rm -f "$t"; }; unset K S
    chown claude:claude .env; exit
    ```
 

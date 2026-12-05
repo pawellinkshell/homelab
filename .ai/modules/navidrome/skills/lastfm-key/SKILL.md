@@ -13,8 +13,8 @@ Unit of work: `ND_LASTFM_APIKEY` and `ND_LASTFM_SECRET` in `/opt/navidrome/.env`
 ## Steps
 1. Owner steps (an account and secrets): park them as a „Dla właściciela” ask. API account: https://www.last.fm/api/account/create. [README „Last.fm (HOM-119)”]
 2. Owner, on `pve` as root: `pct enter 101`, then
-   `cd /opt/navidrome && read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && [ -n "$K" ] && [ -n "$S" ] && touch .env && t=$(mktemp .env.XXXXXX) && { { grep -v '^ND_LASTFM_' .env; printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S"; } > "$t" && mv "$t" .env || rm -f "$t"; }; unset K S; chown claude:claude .env`
-   Only the two Last.fm lines are replaced, also when `.env` lacks a final newline; `TS_AUTHKEY` stays (HOM-1050); the temp file from `mktemp` keeps `.env` at 0600 (HOM-1052). [README; `deploy/navidrome/.env.example`]
+   `cd /opt/navidrome && read -rs -p "API key: " K && echo && read -rs -p "Shared secret: " S && echo && [ -n "$K" ] && [ -n "$S" ] && touch .env && t=$(mktemp .env.XXXXXX) && { { grep -v '^ND_LASTFM_' .env || [ $? -eq 1 ]; } > "$t" && printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> "$t" && mv "$t" .env || rm -f "$t"; }; unset K S; chown claude:claude .env`
+   Only the two Last.fm lines are replaced, also when `.env` lacks a final newline; `TS_AUTHKEY` stays (HOM-1050); the temp file from `mktemp` keeps `.env` at 0600; a read or write error leaves `.env` unchanged (HOM-1052). [README; `deploy/navidrome/.env.example`]
 3. In CT 101: `cd /opt/navidrome && docker compose up -d navidrome` (CLAUDE.md „Host access”). [README]
 4. Owner: in Navidrome user menu → Personalizacja → „Scrobbluj do Last.fm”, then „Yes, allow access” on Last.fm. [README]
 
