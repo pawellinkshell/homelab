@@ -18,23 +18,25 @@ has_archive() { [ -n "$(find /inbox -path /inbox/spotify -prune -o -type f \( $A
 # /inbox/albumy/<nazwa archiwum>/. Rozpakowane archiwum trafia do /odlozone/archiwa (nic nie ginie).
 # Uszkodzone lub niepełne archiwum (część wieloczęściowego RAR) idzie w całości do
 # /odlozone/archiwa-uszkodzone, a to, co z niego wyszło, jest usuwane: urwane mp3 nie trafią do biblioteki.
+# Nic istniejącego nie jest nadpisywane (HOM-1042): zajęta nazwa dostaje -1, -2… (/odlozone nie ma kopii).
+wolna() { c="$1${2:-}" n=0; while [ -e "$c" ]; do n=$((n+1)); c="$1-$n${2:-}"; done; printf %s "$c"; }
 unpack() {
   find /inbox -path /inbox/spotify -prune -o -type f \( $ARCHIVES \) -print | while IFS= read -r a; do
-    name=$(basename "$a"); name=${name%.*}
+    name=$(basename "$a"); ext=".${name##*.}"; name=${name%.*}
     case "$(printf %s "$name" | tr 'A-Z' 'a-z')" in
-      *dzwonk*) dest="/dzwonki/$name" ;;
-      *) dest="/inbox/albumy/$name" ;;
+      *dzwonk*) dest=$(wolna "/dzwonki/$name") ;;
+      *) dest=$(wolna "/inbox/albumy/$name") ;;
     esac
     tmp="$dest.rozpakowywanie"
     rm -rf "$tmp" && mkdir -p "$tmp"
     if bsdtar -xf "$a" -C "$tmp" 2>/dev/null; then
       find "$tmp" -type l -delete  # bez dowiązań z archiwum
-      mkdir -p "$dest" && cp -a "$tmp/." "$dest/" && rm -rf "$tmp"
-      mkdir -p /odlozone/archiwa && mv "$a" /odlozone/archiwa/
+      mv "$tmp" "$dest"
+      mkdir -p /odlozone/archiwa && mv "$a" "$(wolna "/odlozone/archiwa/$name" "$ext")"
       echo "$(date -Is) archiwum: $a -> $dest"
     else
       rm -rf "$tmp"
-      mkdir -p /odlozone/archiwa-uszkodzone && mv "$a" /odlozone/archiwa-uszkodzone/
+      mkdir -p /odlozone/archiwa-uszkodzone && mv "$a" "$(wolna "/odlozone/archiwa-uszkodzone/$name" "$ext")"
       echo "ERR archiwum uszkodzone, odłożone: $a"
     fi
   done
