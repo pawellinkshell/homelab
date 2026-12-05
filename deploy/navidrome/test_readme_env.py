@@ -86,6 +86,21 @@ class TsAuthKey(unittest.TestCase):
                 self.assertEqual(open(os.path.join(d, ".env")).read(), expected)
                 self.assertEqual(os.stat(os.path.join(d, ".env")).st_mode & 0o777, 0o600)
 
+    def test_restrictive_umask_keeps_env_and_backup_0600(self):
+        # HOM-1060 B5 (run 82374ddd7c55): an inherited umask 0777 still gives a readable 0600 .env and backup.
+        for (line, stdin), key in zip(writers(), ("TS_AUTHKEY=k", "TS_AUTHKEY=k", "ND_LASTFM_APIKEY=k", "ND_LASTFM_APIKEY=k")):
+            with self.subTest(line=line[-60:]):
+                d = tempfile.mkdtemp()
+                env = os.path.join(d, ".env")
+                with open(env, "w") as f:
+                    f.write("X=1\n")
+                os.chmod(env, 0o600)
+                subprocess.run(["bash", "-c", "umask 0777; " + line], cwd=d, input=stdin, text=True,
+                               capture_output=True, timeout=10)
+                self.assertEqual(os.stat(env).st_mode & 0o777, 0o600)
+                self.assertIn(key + "\n", open(env).read())
+                self.assertEqual(backups(d), [("X=1\n", 0o600)])
+
     def test_grep_error_leaves_env_unchanged(self):
         # HOM-1052: a read error of grep (status 2) never replaces .env with a partial file.
         for line, stdin in writers():
