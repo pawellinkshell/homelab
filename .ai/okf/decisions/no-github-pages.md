@@ -5,12 +5,13 @@ description: The MkDocs site is not published on GitHub Pages; doc links point t
 domain: platform
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: CLAUDE.md, resource: "https://github.com/pawellinkshell/homelab/blob/main/CLAUDE.md"}
   - {id: HOM-5, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-5"}
 ---
 # Decision: No GitHub Pages
+Copy that applies (HOM-1025): [platform/decisions/no-github-pages](../../platform/decisions/no-github-pages.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-06 by the owner.
 

@@ -5,12 +5,13 @@ description: Owner-facing text is Polish; agent-facing text (prompts, cards, mem
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: HOM-76, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-76"}
   - {id: CLAUDE.md, resource: "https://github.com/pawellinkshell/homelab/blob/main/CLAUDE.md"}
 ---
 # Decision: Polish for the owner, English for agents
+Copy that applies (HOM-1025): [platform/decisions/language-split](../../platform/decisions/language-split.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-07 by the owner.
 

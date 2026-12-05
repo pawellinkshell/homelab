@@ -5,7 +5,7 @@ description: Matrix replay advisory and nightly, Codex review advisory, 2 fix ro
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-04T10:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: HOM-854, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-854"}
   - {id: HOM-860, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-860"}
@@ -13,6 +13,7 @@ sources:
   - {id: HOM-866, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-866"}
 ---
 # Decision: PR pipeline rework - D1 to D5
+Copy that applies (HOM-1025): [platform/decisions/pr-pipeline-rework](../../platform/decisions/pr-pipeline-rework.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-12-03 by the owner (HOM-854, all five „tak”).
 

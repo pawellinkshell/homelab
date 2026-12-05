@@ -5,7 +5,7 @@ description: The repo squash-merges only and deletes head branches; branches sta
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-03T21:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: HOM-28, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-28"}
   - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pr-review.md"}
@@ -13,6 +13,7 @@ sources:
   - {id: HOM-845, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-845"}
 ---
 # Decision: Squash merges, fresh branches, main protected by the merge-guard check
+Copy that applies (HOM-1025): [platform/decisions/merge-settings](../../platform/decisions/merge-settings.md); a decision change goes there and the same PR mirrors it here.
 
 Decided 2026-11-06 by the owner; branch protection added by the owner 2026-12-03 (merge-guard K6, HOM-832).
 

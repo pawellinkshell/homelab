@@ -5,12 +5,13 @@ description: Agents and scripts search with ripgrep (rg) instead of grep; grep o
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-25T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
 sources:
   - {id: HOM-640, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-640"}
   - {id: rg-vs-grep, resource: "https://dev.to/rahulxsingh/ripgrep-vs-grep-performance-benchmarks-and-why-ai-agents-use-rg-1716"}
 ---
 # Decision: Prefer ripgrep over grep
+Copy that applies (HOM-1025): [platform/decisions/ripgrep](../../platform/decisions/ripgrep.md); a decision change goes there and the same PR mirrors it here.
 
 Owner decision 2026-11-25 (HOM-640).
 
