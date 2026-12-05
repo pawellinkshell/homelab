@@ -6,8 +6,12 @@ CT 104 and CT 101 send nothing themselves.
           "<workflow> · <title>", tags HOM-xx (title, branch or the PR's title/branch), workflow,
           "cezar", "ct104"; session "cezar:pr-<n>" (all reviews of one PR) or the run id. One root
           span with the task as input, one child per step: agent steps as generations (model,
-          tokens, USD from Cezar), check steps as spans with their output; failed steps ERROR.
+          tokens, USD from Cezar), check steps as spans with their output.
           A run resumed with Continue (new finishedAt) is sent again with the same ids.
+          ERROR is a failure only (HOM-1005): a check that answered "no" (last line
+          `VERDICT: fail` or `docs-only: no (…)`) stays DEFAULT, and so does a run that failed on
+          nothing but such answers with a FAIL verdict. Every `verdict` step with a verdict is a
+          score `verdict` = PASS|FAIL of the trace.
   orca    (HOM-976) the Orca run registry (`scripts/orca/rejestr.py`, http from CT 103): the same
           trace shape as cezar with tags "orca", "ct104", session "orca:pr-<n>"; HOM-xx from the
           run's `issue`, title, branch or PR. Agent steps keep model, tokens and USD in `outputs`.
@@ -23,6 +27,7 @@ Keys (one per source, LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional LANGF
 State: ~/.local/state/homelab/langfuse-zrodla.json.
 """
 import argparse
+import base64
 import datetime as dt
 import hashlib
 import importlib.machinery
@@ -33,6 +38,8 @@ import re
 import subprocess
 import sys
 import urllib.error
+import urllib.request
+import uuid
 from pathlib import Path
 
 HOME = Path.home()
@@ -143,6 +150,70 @@ def run_level(status, answers, other_error):
     if status == "failed" and all(answers) and "VERDICT: fail" in answers and not other_error:
         return None
     return SETTLED.get(status)
+
+
+# --- review verdict as a score of the trace (HOM-1005) -----------------------------------------
+def verdict_score(rid, oid, out, at, rnd=None):
+    """One executed `verdict` step -> score; None when it recorded no verdict (a failure)."""
+    if not isinstance(out, dict):
+        return None
+    value = {(0, "VERDICT: pass"): "PASS", (1, "VERDICT: fail"): "FAIL"}.get((out.get("exitCode"), last_line(out)))
+    if not value:
+        return None
+    s = {"id": "verdict-" + li.span_id(oid), "traceId": li.trace_id(rid), "name": "verdict",
+         "value": value, "dataType": "CATEGORICAL", "timestamp": at}
+    if rnd:
+        s.update(comment=f"runda {rnd}", metadata={"round": rnd})
+    return s
+
+
+def cezar_scores(run):
+    outputs = (run.get("graphState") or {}).get("outputs") or {}
+    out = [verdict_score(run["id"], f"{run['id']}:{s['id']}", outputs.get(s["id"]),
+                         s.get("finishedAt") or s["startedAt"])
+           for s in run.get("steps") or []
+           if isinstance(s, dict) and s.get("id") == "verdict" and s.get("startedAt")]
+    return [s for s in out if s]
+
+
+def orca_scores(run):
+    """Round: " run N" of the title (scripts/agent/pr-review), else the n-th verdict of the run."""
+    m = re.search(r" run (\d+)$", START_TAG_RE.sub("", run.get("title") or ""))
+    out, n = [], 0
+    for s in run.get("steps") or []:
+        if not isinstance(s, dict) or s.get("id") != "verdict":
+            continue
+        n += 1
+        if not s.get("startedAt"):
+            continue
+        oid = f"{run['id']}:verdict" if n == 1 else f"{run['id']}:verdict#{n}"
+        score = verdict_score(run["id"], oid, s.get("outputs"), s.get("finishedAt") or s["startedAt"],
+                              int(m[1]) if m else n)
+        if score:
+            out.append(score)
+    return out
+
+
+def send_scores(scores, keys, opener=urllib.request.urlopen):
+    """POST scores to /api/public/ingestion (the one thing it still accepts in events_only). It
+    answers 207 with per-event errors: 429/5xx raise (resent next tick), others count as rejected."""
+    host = keys.get("LANGFUSE_HOST") or li.HOST
+    auth = base64.b64encode(f"{keys['LANGFUSE_PUBLIC_KEY']}:{keys['LANGFUSE_SECRET_KEY']}".encode()).decode()
+    rejected = 0
+    for i in range(0, len(scores), li.BATCH):
+        batch = [{"id": str(uuid.uuid4()), "type": "score-create", "timestamp": s["timestamp"],
+                  "body": {k: v for k, v in s.items() if k != "timestamp"}} for s in scores[i:i + li.BATCH]]
+        req = urllib.request.Request(
+            host.rstrip("/") + "/api/public/ingestion", method="POST", data=json.dumps({"batch": batch}).encode(),
+            headers={"Authorization": "Basic " + auth, "Content-Type": "application/json"})
+        with opener(req, timeout=60) as r:
+            errors = json.loads(r.read() or b"{}").get("errors") or []
+        if any(int(e.get("status") or 500) == 429 or int(e.get("status") or 500) >= 500 for e in errors):
+            raise OSError("ingestion: %s" % short(errors, 200))
+        if errors:
+            print(f"langfuse-zrodla: rejected {len(errors)} scores: {short(errors, 200)}", file=sys.stderr)
+        rejected += len(errors)
+    return rejected
 
 
 # --- Cezar runs ------------------------------------------------------------------------------
@@ -256,13 +327,14 @@ def src_cezar(state, cutoff):
     prs = [r["prNumber"] for r in runs if isinstance(r.get("prNumber"), int)
            and not issue_in(r.get("title"), r.get("branch"))]
     st["pr"] = pr_issues(prs, st.get("pr") or {})
-    spans = []
+    spans, scores = [], []
     for r in runs:
         pr = r.get("prNumber")
         spans += run_spans(r, st["pr"].get(str(pr)) if isinstance(pr, int) else None)
+        scores += cezar_scores(r)
     done = {r["id"]: r["finishedAt"] for r in runs}
-    print(f"langfuse-zrodla cezar: {len(runs)} runs, {len(spans)} spans")
-    return spans, lambda: st["sent"].update(done)
+    print(f"langfuse-zrodla cezar: {len(runs)} runs, {len(spans)} spans, {len(scores)} scores")
+    return spans, scores, lambda: st["sent"].update(done)
 
 
 # --- Orca runs of CT 104 (HOM-976) ------------------------------------------------------------
@@ -340,17 +412,18 @@ def src_orca(state, cutoff):
     prs = [r["pr"] for r in runs if isinstance(r.get("pr"), int)
            and not issue_in(r.get("issue"), r.get("title"), r.get("branch"))]
     st["pr"] = pr_issues(prs, st.get("pr") or {})
-    spans = []
+    spans, scores = [], []
     for r in runs:
         pr = r.get("pr")
         spans += orca_spans(r, st["pr"].get(str(pr)) if isinstance(pr, int) else None)
+        scores += orca_scores(r)
     # a run whose PR lookup failed (gh down) is sent untagged but not marked sent: a later tick
     # resends it with the same span ids and its HOM-xx tag
     waiting = {r["id"] for r in runs if r.get("pr") in prs and str(r.get("pr")) not in st["pr"]} if prs else set()
     done = {r["id"]: r["finishedAt"] for r in runs if r["id"] not in waiting}
-    print(f"langfuse-zrodla orca: {len(runs)} runs, {len(spans)} spans"
+    print(f"langfuse-zrodla orca: {len(runs)} runs, {len(spans)} spans, {len(scores)} scores"
           + (f", {len(waiting)} waiting for a PR lookup" if waiting else ""))
-    return spans, lambda: st["sent"].update(done)
+    return spans, scores, lambda: st["sent"].update(done)
 
 
 # --- claude -p services of CT 101 -------------------------------------------------------------
@@ -430,7 +503,7 @@ def src_uslugi(state, cutoff):
     new, counts = select_lines(service_logs(), st, cutoff)
     spans = [s for s in (call_spans(p, x) for p, x in new) if s]
     print(f"langfuse-zrodla uslugi: {len(counts)} files, {len(spans)} calls")
-    return spans, lambda: st.update(counts)
+    return spans, [], lambda: st.update(counts)
 
 
 SOURCES = {"cezar": (src_cezar, "ct104-cezar"), "orca": (src_orca, "ct104-orca"),
@@ -453,7 +526,7 @@ def main(argv=None):
             print(f"langfuse-zrodla {name}: no key {key}, skipped")
             continue
         try:
-            spans, commit = fn(state, cutoff)
+            spans, scores, commit = fn(state, cutoff)
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
             print(f"langfuse-zrodla {name}: read failed: {exc}", file=sys.stderr)
             rc = 1
@@ -462,8 +535,11 @@ def main(argv=None):
             continue
         if spans:
             try:
-                rejected = li.send(spans, li.load_keys(KEYS[name]), service=service, scope="langfuse-zrodla")
-            except (OSError, urllib.error.URLError, KeyError) as exc:
+                keys = li.load_keys(KEYS[name])
+                rejected = li.send(spans, keys, service=service, scope="langfuse-zrodla")
+                if scores:
+                    rejected += send_scores(scores, keys)
+            except (OSError, urllib.error.URLError, KeyError, ValueError) as exc:
                 print(f"langfuse-zrodla {name}: send failed, state kept: {exc}", file=sys.stderr)
                 rc = 1
                 continue
