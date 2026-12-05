@@ -90,7 +90,7 @@ EVID = ["--dowod", "A1, A2=`python3 t.py` OK"]
 class Repo(unittest.TestCase):
     """`pu.main(--dry-run)` in a temporary repo: one base commit, one change."""
 
-    def run_main(self, changes, *args, mode=("--dry-run",)):
+    def run_main(self, changes, *args, mode=("--dry-run",), dirty=None):
         with tempfile.TemporaryDirectory() as d:
             def write(files, msg):
                 for name, text in files.items():
@@ -103,6 +103,8 @@ class Repo(unittest.TestCase):
             subprocess.run(["git", "init", "-q", "-b", "hom-9-x", d], check=True)
             write({name: base for name, (base, _) in changes.items()}, "chore: base (HOM-9)")
             write({name: head for name, (_, head) in changes.items()}, "chore: change (HOM-9)")
+            for name, text in (dirty or {}).items():
+                Path(d, name).write_text(text, encoding="utf-8")
             Path(d, "issue.md").write_text(ISSUE, encoding="utf-8")
             out, err = io.StringIO(), io.StringIO()
             with mock.patch.object(pu, "ROOT", d), mock.patch.object(cf, "ROOT", d), \
@@ -134,6 +136,16 @@ class NothingLost(Repo):
         self.assertEqual(code, 1, err)
         self.assertIn("description", err)
         self.assertEqual(self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", self.OK)[0], 0)
+
+    def test_uncommitted_card_edit_hides_nothing(self):
+        """Review B of #1000: the front matter is read from the commit, not the working tree."""
+        dirty = {".ai/okf/pr-review.md": "unstaged\n" + CARD}
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", "pr-review=Zmienione: opis",
+                                     dirty=dirty)
+        self.assertEqual(code, 1, err)
+        self.assertIn("description", err)
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", self.OK, dirty=dirty)
+        self.assertEqual(code, 0, err)
 
     def test_repeated_zmiany_and_uwagi_are_joined(self):
         code, out, err = self.run_main(self.CHANGE, "--zmiany", "Pierwsze.", "--zmiany", "Drugie.",
