@@ -226,6 +226,42 @@ def runner_pbs():
     return out
 
 
+def runner_stacks():
+    """(stacks the smoke runner names, stacks any runner names)."""
+    with open(os.path.join(ROOT, "scripts/smoke/smoke.json"), encoding="utf-8") as f:
+        known = set(json.load(f)) - {"wylaczone", "oczekiwane"}
+    checks = known | set(smoke.STACKS) | set(e2e.STRONY) | set(e2e.STOSY) | set(e2e.BEZ_E2E)
+    (dumps,) = constants("deploy/nightly-backup/zrzuty-baz", "STACKS")
+    names, tiles = constants("deploy/homepage/hoststats/dziedziny/aktualizacje.py",
+                             "STACK_NAMES", "CONTAINER_TILES")
+    (dump_names,) = constants("deploy/homepage/hoststats/dziedziny/kopie.py", "DUMPS_NAMES")
+    other = set().union(renowacja.AUTO, renowacja.SCALENIA, renowacja.KOMPONENTY, renowacja.RECZNE,
+                        runner_pbs(), OFFSITE_OWNER.values(), dumps, names, tiles, dump_names)
+    return checks, checks | (other - {None})
+
+
+def missing(present):
+    """Owner folders outside `present` that may carry module.yaml and that a runner names."""
+    checks, every = runner_stacks()
+    out = []
+    for parent in mc.OWNER_DIRS:
+        for name in sorted(os.listdir(os.path.join(ROOT, parent))):
+            owner = f"{parent}/{name}"
+            if owner in present or not os.path.exists(os.path.join(ROOT, owner, "card.md")):
+                continue
+            card = source(f"{owner}/card.md").split("\n---\n")[0].removeprefix("---\n")
+            refs = miniyaml.loads(card).get("code_refs") or []
+            stacks = {m.group(1) for m in (mc.DEPLOY_REF.match(str(r)) for r in refs) if m}
+            if not stacks:  # such an owner may carry smoke only
+                if name in checks:
+                    out.append(owner)
+            elif len(stacks) == 1:
+                stack = stacks.pop()
+                if stack in every and os.path.exists(os.path.join(ROOT, "deploy", stack, "manifest.json")):
+                    out.append(owner)
+    return out
+
+
 class Parity(unittest.TestCase):
     maxDiff = None
 
@@ -243,6 +279,12 @@ class Parity(unittest.TestCase):
     def test_repo_files_are_valid(self):
         self.assertEqual(self.errors, [])
         self.assertTrue(self.owners)
+
+    def test_every_owner_a_runner_names_has_the_file(self):
+        self.assertEqual(missing(self.owners), [])
+        # a removed file is noticed, also of an owner without deploy code
+        gone = {".ai/modules/homeassistant", ".ai/modules/immich"}
+        self.assertEqual(missing(set(self.owners) - gone), sorted(gone))
 
     def test_smoke(self):
         with open(os.path.join(ROOT, "scripts/smoke/smoke.json"), encoding="utf-8") as f:
