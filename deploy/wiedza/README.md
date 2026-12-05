@@ -14,7 +14,7 @@ Strona z kartami wiedzy agentów (OKF, `.ai/okf/` i karty usług `.ai/cezar/serv
 1. **Budowanie w CT 103:** `wiedza-budowa` (komponent `claude-usage`, timer o :07 i :37) pobiera `origin/main`. Wypakowuje `.ai/` i skrypty przez `git archive`, bez katalogu roboczego. Potem buduje stronę skryptem `scripts/wiedza/zbuduj.py` i kopiuje `index.html` oraz `zdrowie` przez `ssh docker` do `/opt/wiedza/strona`. Działa tylko wtedy, gdy `main` się zmienił.
 2. **Serwer w CT 101:** ten stos, czyli sam nginx bez roota i tylko do odczytu, z limitem 32 MB. Przyjmuje tylko GET i HEAD. Strona nie ładuje niczego z internetu: dane i skrypt są w `index.html`.
 
-Stronę buduje CT 103, bo ma już klon repo (`git archive` z `origin/main`) i dostęp `ssh docker`. CT 101 tylko ją serwuje.
+Repozytorium jest prywatne, więc stronę buduje CT 103, który ma już klon repo. CT 101 tylko ją serwuje.
 
 ## Pierwsza instalacja (agent, po scaleniu PR)
 
