@@ -4,7 +4,7 @@ description: Where secrets live, the registry in docs/sekrety.md, the vault, and
 domain: foundations
 code_refs: [docs/sekrety.md, docs/sejf-agenci.md, docs/tozsamosc-agentow.md, docs/klucze-ssh-agenta.md, scripts/sejf/**, scripts/agent/sekret, scripts/agent/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
 docs: [docs/sekrety.md, docs/tozsamosc-agentow.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
 stale_after: "2027-02-11"
 ---
 # Secrets: registry, vault, agent rules
@@ -14,7 +14,7 @@ Platform standard (tier 0): [platform/standards/secrets](../platform/standards/s
 - Values never go in the repo; paths and token names do (CLAUDE.md „Secrets”).
 - Registry: `docs/sekrety.md` „Rejestr sekretów” lists every secret file and account: where it lives, purpose, rights, whether it belongs in the vault, the vault item name.
 - `scripts/checks/check_secrets.py` runs on every change: each secret path in tracked files (stack `.env` and `<name>.env`, `admin-password`, `sekrety/…`, `~/.config/homelab/<name>`, claude-gate/pve-op/Caddy/PBS files under `/etc`) must appear in the registry. A directory counts when a file under it is listed. `~/` and `/home/claude/` are the same.
-- `check_secrets.py` also holds `VALUE_RULES` / `secret_values()` (HOM-524): token-shaped values (GitHub, Linear, Anthropic, OpenAI, AWS, Slack, Telegram, Google, private key header, JWT, PVE token secret, URL password, `NAME_TOKEN=value` with letters+digits ≥16 chars). Hook `.claude/hooks/sekrety-wychodzace.py` uses them on outgoing text; see [clean-agent](policies/clean-agent.md). A new token format → add a rule and a test there.
+- `check_secrets.py` also holds `VALUE_RULES` / `secret_values()` (HOM-524): token-shaped values (GitHub, Linear, Anthropic, OpenAI, AWS, Slack, Telegram, Google, private key header, JWT, PVE token secret, URL password, `NAME_TOKEN=value` with letters+digits ≥16 chars). Hook `.claude/hooks/sekrety-wychodzace.py` uses them on outgoing text; see [clean-agent](../platform/policies/clean-agent.md). A new token format → add a rule and a test there.
 - Vault: Vaultwarden in CT 109 (`/opt/vaultwarden`, HOM-370; https://vault.tail5ef6d5.ts.net). Organization „Homelab”, collections Infrastruktura / Usługi — konta / Tokeny i klucze API / Agenci; item name `<Usługa> — <konto lub rola>`; URI match = Host (all CT 101 apps share 192.168.51.12). Vault backup, restore, emergency kit: card [vaultwarden](../cezar/services/vaultwarden/card.md).
 - Agent gate (HOM-233): app credentials live in CT 108 `/etc/bramka/bramka.env` (root 0600, no agent access since HOM-309; owner writes via `pct exec 108`); agent tools use just `~/.config/homelab/bramka-token`, one token per host (`BRAMKA_TOKEN_CT103`/`_CT104`, valid only from that host, HOM-592) (card [agent-gate](../cezar/services/bramka/card.md)). The old smoke tokens `smoke-immich`/`smoke-paperless` are gone: smoke reads through the gate.
 - Agent vault access (HOM-134, `docs/sejf-agenci.md`): accounts `agent-ct103@sejf.home.arpa` / `agent-ct104@sejf.home.arpa`, org `Homelab`, role User, only collection `Agenci`, „Can view”. Keys: `~/.config/homelab/sejf-agent/{client_id,client_secret,haslo}` (dir 700, files 600). API reached only by SSH tunnel to CT 109 `127.0.0.1:8222` (CT 101 before HOM-370). Check: `scripts/sejf/sejf-dostep --tunel krytyczne` (counts only).

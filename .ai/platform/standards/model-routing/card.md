@@ -4,12 +4,12 @@ description: Platform standard for model routing - the cheapest model that keeps
 domain: agent-factory
 code_refs: [docs/model-routing.md]
 docs: [docs/model-routing.md, docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
 stale_after: "2027-03-04"
 ---
 # Standard: model routing
 
-Platform standard (tier 0, [platform](../../card.md)). The routing tables live only in skill `model-routing` (`.claude/skills/model-routing/SKILL.md`); the owner decision is [decisions/model-routing](../../../okf/decisions/model-routing.md). No older `.ai/okf/` card exists. Sources in brackets.
+Platform standard (tier 0, [platform](../../card.md)). The routing tables live only in skill `model-routing` (`.claude/skills/model-routing/SKILL.md`); the owner decision is [decisions/model-routing](../../decisions/model-routing.md). No older `.ai/okf/` card exists. Sources in brackets.
 
 ## Facts
 - Goal: the cheapest model that gives the same result; where a cheaper one would lower quality, use Opus (owner 2026-11-08). [decision model-routing; `docs/model-routing.md`]

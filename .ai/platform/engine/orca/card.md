@@ -4,7 +4,7 @@ description: Engine part orca - the workflow engine of unattended agent runs in 
 domain: agent-factory
 code_refs: []
 docs: [scripts/orca/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: orca
@@ -21,7 +21,7 @@ Part of [engine](../card.md). Host: [cezar](okf:infra/compute/cezar) (CT 104). D
 - Every agent step passes the [jev](../jev/card.md) gate of CT 104's managed settings. [cards orca, [jev-gate](../../../okf/jev-gate.md)]
 
 ## Do
-- A new or changed workflow follows policy [clean-workflow](../../../okf/policies/clean-workflow.md): one effect, bounded retries, gates outside the prompt.
+- A new or changed workflow follows policy [clean-workflow](../../policies/clean-workflow.md): one effect, bounded retries, gates outside the prompt.
 - Engine flags in `scripts/orca/silnik.py` are class C (owner only). [`CLAUDE.md` „Changes to the repo”]
 
 ## Don't

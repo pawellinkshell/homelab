@@ -4,7 +4,7 @@ description: Platform standard for verifiability - every change type has its ora
 domain: agent-factory
 code_refs: [.ai/verifiability-matrix.json]
 docs: [docs/agent-handoff.md, docs/clean-ai-workflow.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:53:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
 stale_after: "2027-03-04"
 ---
 # Standard: verifiability
@@ -17,7 +17,7 @@ Platform standard (tier 0, [platform](../../card.md)). Oracle lists, test groups
 - `run_checks.py` runs the union of stage-`checks` oracles of the matched types; `advisory` oracles are listed, never run (not even with `--all`). [card verifiability]
 - `pr-review` adds the matched types' rows as `V:` lines and deterministic `E:` rows (criteria without evidence, open questions, card delta). [card verifiability]
 - Type `model-prompt` (CLAUDE.md, `.claude/settings.json`, hooks, model-routing skill and decision, clean-agent policy, both in `.ai/okf/` or `.ai/platform/`, workflows, eval cases) needs a passed `agent-eval-rfc` for the head SHA before merge. [card verifiability]
-- Type `workflow` (process paths: workflows, `automerge`, `pr-review`, `handoff`, the matrix) carries review rows for gates, proof, at most one effect and bounded retries ([clean-workflow](../../../okf/policies/clean-workflow.md)). [card verifiability; `CLAUDE.md` „Clean Agent and Clean AI Workflow”]
+- Type `workflow` (process paths: workflows, `automerge`, `pr-review`, `handoff`, the matrix) carries review rows for gates, proof, at most one effect and bounded retries ([clean-workflow](../../policies/clean-workflow.md)). [card verifiability; `CLAUDE.md` „Clean Agent and Clean AI Workflow”]
 - Knowledge roots `.ai/{infra,platform,domains,modules}/*` are type `okf-card`; `.ai/platform/policies/*` and `.ai/platform/decisions/*` stay class C via `exclude_keep`. [card verifiability]
 - Before a run: `scripts/agent/affected-paths` lists the paths an issue will touch and their merge class; `scripts/agent/macierz` rates each open issue `blocked`, `running`, `queue` or `ready`. Both are model-free. [card verifiability; `docs/agent-handoff.md` „Ścieżki zadania przed startem”, „Macierz wykonywalności”]
 - Action matrix: hook `.claude/hooks/macierz-akcji.py` denies a role session's edit outside its bounded context, dependency changes and `gh pr create` before a passed check; the read guard warns on reads outside it. [card verifiability; `docs/agent-handoff.md` „Macierz akcji”]

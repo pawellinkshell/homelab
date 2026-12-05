@@ -145,7 +145,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 ## Agent memory
 
-Owner decisions and durable agent rules (HOM-452), class C. Search them with `okf search "<words>" .ai` or MCP `okf_search` (card [agent-memory](agent-memory.md)).
+Owner decisions and durable agent rules (HOM-452), class C. Search them with `okf search "<words>" .ai` or MCP `okf_search` (card [agent-memory](agent-memory.md)). The cards that apply are listed in [platform decisions](../platform/decisions/index.md) and [platform policies](../platform/policies/index.md); the two folders below hold the older copies (HOM-1029).
 
 * [decisions](decisions/index.md) - owner decisions (`type: Decision`): event storming 2026-11-20, merge settings, AI from the subscription, review limit, language, models
 * [policies](policies/index.md) - durable agent rules (`type: Policy`): owner asks, session lifecycle, PR loop, host safety, new service, Linear
