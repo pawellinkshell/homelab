@@ -77,6 +77,45 @@ class NpmUpdate(unittest.TestCase):
         p, calls = self.run_script(npm_after="cezar-run@1", cc_after="2.0.1 (Claude Code)")
         self.assertEqual((p.returncode, calls), (0, []), p.stderr)
 
+    def test_claude_update_starts_agent_eval_in_orca_without_cezar_api(self):
+        # HOM-1036 A2
+        p, calls = self.run_script()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual([c for c in calls if c.startswith("curl ")], [], "Cezar API called")
+        started = [c for c in calls if c.startswith("przebieg ")]
+        self.assertEqual(len(started), 1, p.stdout + p.stderr)
+        self.assertIn("start --workflow agent-eval --source automation --detach", started[0])
+        self.assertIn("2.0.1 (Claude Code) -> 2.0.2 (Claude Code)", started[0])
+        # a week key in the task would make `wyzwalacz` count the weekly run as done
+        self.assertNotRegex(started[0], r"\d{4}-W\d\d")
+        # the engine and its workflows come from main, never from a stale checkout
+        self.assertLess(calls.index("git merge -q --ff-only origin/main"), calls.index(started[0]))
+        self.assertIn("agent-eval uruchomiony", p.stdout)
+
+    def test_disabled_automation_skips_agent_eval(self):
+        self.automation(False)
+        p, calls = self.run_script()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual([c for c in calls if c.startswith(("przebieg ", "curl "))], [])
+        self.assertIn("testy pominięte", p.stdout)
+
+    def test_failed_start_keeps_the_update_successful_and_is_not_retried(self):
+        p, calls = self.run_script(PRZEBIEG_RC="2")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(len([c for c in calls if c.startswith("przebieg ")]), 1)
+        self.assertIn("testy nie ruszyły", p.stderr)
+        self.assertNotIn("uruchomiony", p.stdout)
+
+    def test_switch_exists_in_the_repo_and_detached_run_survives_the_oneshot(self):
+        root = os.path.dirname(os.path.dirname(HERE))
+        with open(os.path.join(root, ".ai", "orca", "automatyzacje.yaml"), encoding="utf-8") as f:
+            self.assertIn("nazwa: homelab/agent-eval", f.read())
+        # without an Orca terminal `--detach` leaves a child, which systemd would kill with the unit
+        with open(os.path.join(HERE, "cezar-npm-update.service"), encoding="utf-8") as f:
+            self.assertIn("
+KillMode=process
+", f.read())
+
 
 if __name__ == "__main__":
     unittest.main()
