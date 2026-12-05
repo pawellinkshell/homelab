@@ -172,7 +172,7 @@ Linię `REPRO:` pisze sam recenzent drugiej recenzji ([HOM-884](https://linear.a
 W drugiej recenzji są trzy kontrole deterministyczne bez modelu, skrypt `scripts/agent/recenzja-b`. Zasady bierze zawsze z bazy (`origin/main`), nigdy z PR, więc PR nie poluzuje reguł, które go oceniają:
 
 - **K1 pliki właściciela**: żadna zmieniona ścieżka (ani źródło przeniesienia) nie ma właściciela w `.github/CODEOWNERS` (ostatni pasujący wzorzec wygrywa). Od HOM-584 `CODEOWNERS` powstaje z `klasy.json`, więc to druga kontrola tych samych klas, liczona z bazy;
-- **K2 sekrety**: żadna dodana linia nie zawiera wartości o kształcie sekretu (`secret_values()` z `scripts/checks/check_secrets.py`); plik bez diffu (binarny, za duży) też odmawia;
+- **K2 sekrety**: żadna dodana linia nie zawiera wartości o kształcie sekretu (`secret_values()` z `scripts/checks/check_secrets.py`); gdy GitHub nie zwraca diffu pliku, który nie jest samym przeniesieniem, skrypt czyta przez `gh` cały plik z głowy PR i sprawdza go na sekrety ([HOM-1071](https://linear.app/pawel-linkshell-homelab/issue/HOM-1071)); plik binarny, większy niż 1 MiB, nie w UTF-8 albo nie do odczytania nadal odmawia;
 - **K3 zakres**: każda zmieniona ścieżka w `deploy/` mieści się w `write_paths` któregoś agenta usługi (`.ai/cezar/services/*/agent.yaml`).
 
 Kontrole działają dwa razy: jako krok `kontrole` przebiegu `pr-review-b` (znalezisko kończy przebieg porażką, cokolwiek napisał recenzent) i jeszcze raz w `automerge` na danych z API GitHuba. Ręcznie: `scripts/agent/recenzja-b --base origin/main --head HEAD` (kod 0 brak znalezisk, 1 znaleziska, 2 błąd).
