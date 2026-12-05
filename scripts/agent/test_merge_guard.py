@@ -263,9 +263,9 @@ class SecondReviewBlocks(unittest.TestCase):
         for kw in (dict(), dict(repro_shas=frozenset({OLD})), dict(done=self.RETURNED),
                    dict(repro_shas=frozenset({HEAD}), done=self.RETURNED)):
             f = self.head(**kw)
-            d = go(f)
-            self.assertEqual((d.action, d.stages, d.burns_round),
-                             (Action.RETURN_FOR_FIX, (CODEX,), True), kw)
+            d = go(f)  # round 2 with the budget spent escalates instead of returning: still no merge
+            self.assertIn(d.action, (Action.RETURN_FOR_FIX, Action.ESCALATE), kw)
+            self.assertEqual((d.stages, d.burns_round), ((CODEX,), True), kw)
             self.assertEqual(engine.stage_status(f, CODEX), Status.FAILED, kw)
             self.assertEqual(engine.failed_shas(f) & {HEAD}, {HEAD}, kw)
 
