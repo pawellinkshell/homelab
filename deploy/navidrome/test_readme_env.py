@@ -1,6 +1,6 @@
-"""The README's TS_AUTHKEY line keeps the other .env lines intact (HOM-1050 A2).
+"""The .env writers in the README and the skills are safe (HOM-1050, HOM-1052, HOM-1060).
 
-Runs the README line that writes the key in bash, in a temp dir, with the key on stdin.
+Runs each documented line that writes a key in bash, in a temp dir, with the key on stdin.
   python3 deploy/navidrome/test_readme_env.py
 """
 import os
@@ -13,22 +13,43 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STUBS = 'chown() { echo "chown $*" >> calls.log; }; docker() { echo "docker $*" >> calls.log; }; '
 
 
-def readme_line(marker='read -rs -p "Klucz Tailscale'):
-    with open(os.path.join(HERE, "README.md"), encoding="utf-8") as f:
-        return next(line.strip() for line in f if marker in line)
+CD = "cd /opt/navidrome && "
+README = os.path.join(HERE, "README.md")
 
 
-def skill_line(skill, marker):
-    path = os.path.join(HERE, "..", "..", ".ai/modules/navidrome/skills", skill, "SKILL.md")
+def skill_path(skill):
+    return os.path.join(HERE, "..", "..", ".ai/modules/navidrome/skills", skill, "SKILL.md")
+
+
+def raw_line(path, marker):
     with open(path, encoding="utf-8") as f:
-        line = next(l.strip().strip("`") for l in f if marker in l).replace("cd /opt/navidrome && ", "")
-    return STUBS + line
+        return next(l.strip().strip("`") for l in f if marker in l)
+
+
+def runnable(path, marker):
+    """The documented line without its cd (the test runs it in a temp dir), behind the stubs."""
+    return STUBS + raw_line(path, marker).replace(CD, "")
+
+
+def readme_line(marker='read -rs -p "Klucz Tailscale'):
+    return runnable(README, marker)
+
+
+# (file, marker, stdin) of the four commands that rewrite navidrome's .env: two Tailscale, two Last.fm.
+WRITERS = ((README, 'read -rs -p "Klucz Tailscale', "k
+"),
+           (skill_path("music-node-login"), 'read -rs -p "Klucz Tailscale', "k
+"),
+           (README, 'read -rs -p "API key', "k
+s
+"),
+           (skill_path("lastfm-key"), 'read -rs -p "API key', "k
+s
+"))
 
 
 def writers():
-    """(line, stdin) of the four commands that rewrite navidrome's .env: two Tailscale, two Last.fm."""
-    return ((readme_line(), "k\n"), (skill_line("music-node-login", 'read -rs -p "Klucz Tailscale'), "k\n"),
-            (readme_line('read -rs -p "API key'), "k\ns\n"), (skill_line("lastfm-key", 'read -rs -p "API key'), "k\ns\n"))
+    return tuple((runnable(path, marker), stdin) for path, marker, stdin in WRITERS)
 
 
 class TsAuthKey(unittest.TestCase):
@@ -106,25 +127,69 @@ class TsAuthKey(unittest.TestCase):
         self.assertEqual(mode, 0o600)
 
     def test_chown_and_compose_need_a_successful_write(self):
-        # HOM-1052 B3: no chown or compose after a failed cd, empty key or failed write.
-        chown = "chown claude:claude .env\n"
-        for (line, stdin), done in zip(writers()[1::2], (chown + "compose", chown)):
-            done = done.replace("compose", "docker compose up -d\n")
-            empty = "\n" * stdin.count("\n")
+        # HOM-1060 A3: every writer starts with cd and runs nothing after a failed cd, empty key or failed write.
+        chown = "chown claude:claude .env
+"
+        both = chown + "docker compose up -d
+"
+        for (path, marker, stdin), done in zip(WRITERS, (both, both, chown, chown)):
+            line = raw_line(path, marker)
+            empty = "
+" * stdin.count("
+")
             for name, prefix, keys, calls in (("cd", "cd() { return 1; }; ", stdin, ""),
                                               ("write", "cd() { :; }; grep() { return 2; }; ", stdin, ""),
+                                              ("move", "cd() { :; }; mv() { return 1; }; ", stdin, ""),
                                               ("empty key", "cd() { :; }; ", empty, ""),
                                               ("success", "cd() { :; }; ", stdin, done)):
-                with self.subTest(case=name, line=done):
+                with self.subTest(case=name, path=os.path.basename(os.path.dirname(path)), marker=marker):
+                    self.assertTrue(line.startswith(CD), line[:60])
                     d = tempfile.mkdtemp()
                     with open(os.path.join(d, ".env"), "w") as f:
-                        f.write("X=1\n")
-                    # the stubbed cd stands in for "cd /opt/navidrome", which skill_line strips;
+                        f.write("X=1
+")
                     # the stubs come first so a failed cd cannot leave the real chown in place
-                    cmd = prefix + STUBS + "cd /opt/navidrome && " + line[len(STUBS):]
-                    subprocess.run(["bash", "-c", cmd], cwd=d, input=keys, text=True, capture_output=True, timeout=10)
+                    subprocess.run(["bash", "-c", prefix + STUBS + line], cwd=d, input=keys, text=True,
+                                   capture_output=True, timeout=10)
                     log = os.path.join(d, "calls.log")
                     self.assertEqual(open(log).read() if os.path.exists(log) else "", calls)
+                    if name == "cd":
+                        self.assertEqual(os.listdir(d), [".env"])
+                    if name != "success":
+                        self.assertEqual(open(os.path.join(d, ".env")).read(), "X=1
+")
+
+    def test_every_documented_chown_and_compose_follows_cd(self):
+        # HOM-1060 A3: no chown or compose line in the README or the skills runs after a failed cd.
+        for path in (README, skill_path("music-node-login"), skill_path("lastfm-key")):
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    if "docker compose up" in line or "chown claude" in line:
+                        with self.subTest(line=line.strip()[:60]):
+                            self.assertIn(CD, line)
+
+    def test_lastfm_writers_back_up_env_first(self):
+        # HOM-1060 A3: the old .env stays in a 0600 copy, even over a stale 0644 one; no copy, no write.
+        for line, stdin in writers()[2:]:
+            for fail in ("", "install() { return 1; }; "):
+                with self.subTest(line=line[-60:], fail=fail):
+                    d = tempfile.mkdtemp()
+                    env, bak = os.path.join(d, ".env"), os.path.join(d, ".env.bak")
+                    for path, text, mode in ((env, "ND_LASTFM_APIKEY=a
+", 0o600), (bak, "stale
+", 0o644)):
+                        with open(path, "w") as f:
+                            f.write(text)
+                        os.chmod(path, mode)
+                    subprocess.run(["bash", "-c", fail + line], cwd=d, input=stdin, text=True,
+                                   capture_output=True, timeout=10)
+                    if fail:
+                        self.assertEqual(open(env).read(), "ND_LASTFM_APIKEY=a
+")
+                    else:
+                        self.assertEqual(open(bak).read(), "ND_LASTFM_APIKEY=a
+")
+                        self.assertEqual(os.stat(bak).st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":
