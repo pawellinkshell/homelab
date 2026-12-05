@@ -701,8 +701,26 @@ class CostReport(unittest.TestCase):
         self.assertLess(t.index("| HOM-5 |"), t.index("| HOM-6 |"))  # most expensive first
         self.assertIn("| HOM-6 | #51, #53 |", t)
         self.assertIn("szacunek po cennikach API", t)  # never presented as real spend
-        self.assertIn("CT 103 1,0 mln tokenów ($4,00), Cezar 1 przebiegów ($2,00)", t)
+        self.assertIn("CT 103 1,0 mln tokenów ($4,00), CT 104 (Cezar i Orca) 1 przebiegów ($2,00)", t)
         self.assertNotIn("starsze niż 2 dni", t)
+
+    def test_header_table_and_summary_name_both_engines(self):
+        # HOM-1030 A1: tasks.json counts CT 104 runs of both engines.
+        t = grade.cost_report(COST, now=self.NOW)
+        self.assertIn("Zadania HOM zamknięte z PASS recenzji (Cezar lub Orca)", t)
+        self.assertIn("| Zadanie | Szacunek | CT 103 / CT 104 (Cezar i Orca) |", t)
+        self.assertIn("CT 104 (Cezar i Orca) 1 przebiegów ($2,00)", t)
+        for old in ("PASS Cezara", "CT 103 / Cezar |", "Koszt Cezara", ", Cezar 1 przebiegów"):
+            self.assertNotIn(old, t)
+
+    def test_missing_run_source_is_warned(self):
+        # HOM-1030 A2: task-cost names a run source that did not answer in missing_sources.
+        for data in (COST, dict(COST, tasks=[], summary={})):
+            for source, name in (("orca", "Orca"), ("cezar", "Cezar")):
+                t = grade.cost_report(dict(data, missing_sources=[source]), now=self.NOW)
+                self.assertIn("**Uwaga: brak przebiegów %s**" % name, t)
+            self.assertNotIn("brak przebiegów", grade.cost_report(dict(data, missing_sources=[]),
+                                                                  now=self.NOW))
 
     def test_stale_and_missing(self):
         late = self.NOW + datetime.timedelta(days=3)
