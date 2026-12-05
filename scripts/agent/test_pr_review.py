@@ -684,7 +684,7 @@ class PrReviewTest(unittest.TestCase):
         self.env["PR_REVIEW_MATRIX"] = str(PR_REVIEW.parents[2] / ".ai" / "verifiability-matrix.json")
         self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
-        self.assertIn("\nV: any | run_checks.py", header)
+        self.assertNotIn("\nV: any | ", header)  # HOM-743: the engine runs run_checks.py itself (S2)
         self.assertIn("\nV: docs | ", header)
         self.assertIn("\nV: app-stack | ", header)
         self.assertNotIn("V: class-c", header)
