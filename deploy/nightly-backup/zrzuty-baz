@@ -40,10 +40,8 @@ KEEP = int(os.environ.get("ZRZUTY_KEEP", "7"))
 STAGE = "/var/tmp/zrzuty-baz"   # in each CT
 MAX_VW_AGE = 3 * 3600           # s; the vault copy is made at the same job-start
 VW = "/opt/vaultwarden/vw-data"
-STACKS = {  # item: (compose dir, db user = db name, tar of a container dir or None)
-    "firefly": ("/opt/firefly", "firefly", ("app", "/var/www/html/storage/upload")),
-    "spliit": ("/opt/spliit", "spliit", None),
-}
+# The module databases (all in CT_APPS), generated from the module.yaml files (HOM-1031).
+DATA = os.environ.get("NB_DANE", "/usr/local/lib/nightly-backup/moduly.json")
 
 
 class Fail(Exception):
@@ -57,6 +55,17 @@ def log(msg, err=False):
                        + ["--", msg], timeout=10, check=False)
     except OSError:
         pass
+
+
+def load_stacks():
+    """{item: (compose dir, db user = db name, tar of a container dir or None)} from DATA."""
+    with open(DATA, encoding="utf-8") as f:
+        dumps = sorted(json.load(f)["dump"], key=lambda e: e["order"])
+    if not dumps:
+        raise ValueError("brak wpisów dump")
+    return {e["name"]: (f"/opt/{e['name']}", e["db"],
+                        (e["files"]["service"], e["files"]["path"]) if "files" in e else None)
+            for e in dumps}
 
 
 def ct(script, timeout=600, ctid=CT_APPS):
@@ -141,8 +150,8 @@ def dump_vaultwarden(now):
             "opis": f"sejf: integrity ok, wpisy {ciphers}"}
 
 
-def dump_postgres(item, now):
-    compose_dir, db, files_spec = STACKS[item]
+def dump_postgres(item, spec, now):
+    compose_dir, db, files_spec = spec
     dc = f"docker compose -f {compose_dir}/docker-compose.yml exec -T"
     name = f"{item}_{stamp(now)}.dump"
     staged = f"{STAGE}/{name}"
@@ -183,10 +192,17 @@ def main():
     now = time.time()
     os.makedirs(DEST, mode=0o700, exist_ok=True)
     os.chmod(DEST, 0o700)
+    try:
+        stacks = load_stacks()
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        why = f"brak danych kopii {DATA}: {e}"[:300]
+        write_state({"ts": int(now), "wynik": "blad", "pozycje": {"dane": {"ok": False, "blad": why}}})
+        log(f"BŁĄD: zrzuty baz: {why}", err=True)
+        return 1
     items = {}
     jobs = []
     # One CT down fails only its own items (HOM-370: vault in CT 109, Firefly and Spliit in CT 101).
-    for ctid, names in ((CT_VW, ("vaultwarden",)), (CT_APPS, tuple(STACKS))):
+    for ctid, names in ((CT_VW, ("vaultwarden",)), (CT_APPS, tuple(stacks))):
         try:
             ct(f"rm -rf {STAGE} && mkdir -m 700 {STAGE}", ctid=ctid)
         except (Fail, subprocess.TimeoutExpired, OSError) as e:
@@ -195,7 +211,7 @@ def main():
         if ctid == CT_VW:
             jobs.append((ctid, "vaultwarden", lambda: dump_vaultwarden(now)))
         else:
-            jobs += [(ctid, n, (lambda n=n: dump_postgres(n, now))) for n in names]
+            jobs += [(ctid, n, (lambda n=n: dump_postgres(n, stacks[n], now))) for n in names]
     for _, name, job in jobs:
         try:
             items[name] = {"ok": True, **job()}
@@ -209,7 +225,7 @@ def main():
             ct(f"rm -rf {STAGE}", timeout=60, ctid=ctid)
         except (Fail, subprocess.TimeoutExpired, OSError):
             pass
-    items = {n: items[n] for n in ("vaultwarden", *STACKS) if n in items}
+    items = {n: items[n] for n in ("vaultwarden", *stacks) if n in items}
     bad = [n for n, v in items.items() if not v["ok"]]
     state = {"ts": int(now), "wynik": "blad" if bad else "ok", "pozycje": items}
     write_state(state)

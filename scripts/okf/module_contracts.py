@@ -2,7 +2,8 @@
 """Reader and validator of module.yaml, the runner contract of a module or platform service
 (HOM-1023). Format: .ai/okf-format.md, „module.yaml: runner contract (T5)”.
 
-It also generates the runners' data files from the contracts (HOM-1027: smoke runner).
+It also generates the runners' data files from the contracts (HOM-1027: smoke runner,
+HOM-1031: nightly backup).
 service_facts.py runs check() on every change; run alone:
   python3 scripts/okf/module_contracts.py          exit 1 when a module.yaml breaks the format
                                                    or a generated file differs
@@ -28,9 +29,11 @@ POLICY = "deploy/pve-op/policy.toml"
 SMOKE_PY = "scripts/smoke/smoke.py"
 # The smoke runner's data, committed twice like every file of scripts/smoke (test_smoke_copy.py).
 SMOKE_DATA = ("scripts/smoke/moduly.json", "deploy/smoke/moduly.json")
-# Named steps a backup runner runs before a copy.
-# shortcut: a fixed set, until the backup runner's T5 PR defines its named steps.
-BEFORE = {"paperless-export"}
+# The nightly backup runner's data (HOM-1031) and the script that defines its named steps:
+# `before: a-b` is the bash function before_a_b.
+BACKUP_DATA = "deploy/nightly-backup/moduly.json"
+BACKUP_SH = "deploy/nightly-backup/immich-pbs-backup"
+BEFORE_DEF = re.compile(r"^before_(\w+)\(\)", re.M)
 MODES = ("auto", "after-owner-merge", "manual")
 
 
@@ -124,7 +127,7 @@ def _smoke(errors, where, smoke, manifest, functions):
                 errors.append(f"{where}.e2e.expect: not a regex")
 
 
-def _backup(errors, where, backup, services, seen):
+def _backup(errors, where, backup, services, steps, seen):
     backup = _keys(errors, where, backup, {}, {"pbs": ANY, "offsite": ANY, "dump": ANY})
 
     def once(at, group, key, value):
@@ -136,7 +139,7 @@ def _backup(errors, where, backup, services, seen):
         at = f"{where}.pbs[{i}]"
         e = _keys(errors, at, e, {"folder": FOLDER, "id": NAME, "archive": _re(r"[A-Za-z0-9_][\w.-]*\.pxar"),
                                   "keep": lambda v: v in ("long", "media"), "order": INT},
-                  {"required": TRUE, "before": lambda v: v in BEFORE})
+                  {"required": TRUE, "before": lambda v: v in steps})
         for key in ("folder", "id"):
             if key in e:
                 once(at, "pbs", key, e[key])
@@ -155,7 +158,7 @@ def _backup(errors, where, backup, services, seen):
                   {"service": lambda v: v in services, "path": ABS})
 
 
-def _owner(errors, root, owner, text, policy, functions, seen):
+def _owner(errors, root, owner, text, policy, functions, steps, seen):
     """(stack, data) of one owner folder; None when it cannot carry module.yaml."""
     where = f"{owner}/module.yaml"
     card = re.match(r"^---\n(.*?)\n---\n", _read(root, f"{owner}/card.md") or "", re.S)
@@ -198,7 +201,7 @@ def _owner(errors, root, owner, text, policy, functions, seen):
         _keys(errors, f"{where}: deploy", top["deploy"],
               {"mode": lambda v: v in MODES, **({"why": TEXT} if manual else {})})
     if "backup" in top:
-        _backup(errors, f"{where}: backup", top["backup"], services, seen)
+        _backup(errors, f"{where}: backup", top["backup"], services, steps, seen)
     hoststats = {}
     if "hoststats" in top:
         at = f"{where}: hoststats"
@@ -231,11 +234,12 @@ def load(root=ROOT):
         # a check is a smoke.py function that takes no argument
         functions = {n.name for n in ast.parse(_read(root, SMOKE_PY)).body
                      if isinstance(n, ast.FunctionDef) and not n.args.args}
+        steps = {n.replace("_", "-") for n in BEFORE_DEF.findall(_read(root, BACKUP_SH) or "")}
     except (TypeError, KeyError, ValueError, SyntaxError) as e:
         return owners, [f"module.yaml: cannot read {POLICY} or {SMOKE_PY} ({type(e).__name__}: {e})"]
     for owner, text in found:
         try:
-            entry = _owner(errors, root, owner, text, policy, functions, seen)
+            entry = _owner(errors, root, owner, text, policy, functions, steps, seen)
         except TypeError as e:  # a list or mapping where one word belongs
             errors.append(f"{owner}/module.yaml: a value has the wrong shape ({e})")
             continue
@@ -300,16 +304,39 @@ def smoke_data(root, owners):
     return json.dumps(data, ensure_ascii=False, indent=1) + "\n", errors
 
 
+def backup_data(root, owners):
+    """(text of the nightly backup runner's data file, errors): {pbs, offsite, dump}, each in the
+    runner's order; every entry names its stack. Offsite folders follow the order of their PBS copy."""
+    pbs, offsite, dump, errors = [], [], [], []
+    for owner, (stack, top) in sorted(owners.items(), key=lambda o: o[1][0]):
+        backup = top.get("backup", {})
+        pbs += [{"stack": stack, **e} for e in backup.get("pbs", [])]
+        offsite += [{"stack": stack, **e} for e in backup.get("offsite", [])]
+        if "dump" in backup:
+            manifest = json.loads(_read(root, f"deploy/{stack}/manifest.json") or "{}")
+            # shortcut: the runner dumps databases of CT 101 only, until a module elsewhere needs it
+            if manifest.get("ct") != "101":
+                errors.append(f"{owner}/module.yaml: backup.dump works only for a stack in CT 101")
+            dump.append({"name": stack, **backup["dump"]})
+    pbs.sort(key=lambda e: e["order"])
+    rank = {e["folder"]: e["order"] for e in pbs}
+    offsite.sort(key=lambda e: (rank.get(e["folder"], float("inf")), e["folder"]))
+    dump.sort(key=lambda e: e["order"])
+    data = {"pbs": pbs, "offsite": offsite, "dump": dump}
+    return json.dumps(data, ensure_ascii=False, indent=1) + "\n", errors
+
+
 def check(root=ROOT, write=False):
     """Errors of every module.yaml and of the files generated from them; write=True regenerates
     the files instead of comparing (only from valid contracts)."""
     owners, errors = load(root)
     if errors:
         return errors
-    text, errors = smoke_data(root, owners)
-    if errors:
-        return errors
-    for rel in SMOKE_DATA:
+    smoke, errors = smoke_data(root, owners)
+    backup, more = backup_data(root, owners)
+    if errors or more:
+        return errors + more
+    for rel, text in [(r, smoke) for r in SMOKE_DATA] + [(BACKUP_DATA, backup)]:
         if write:
             with open(os.path.join(root, rel), "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)

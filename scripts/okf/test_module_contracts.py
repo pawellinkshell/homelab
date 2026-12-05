@@ -53,6 +53,7 @@ def tree(owners, policy=POLICY):
 
     put("deploy/pve-op/policy.toml", policy)
     put("scripts/smoke/smoke.py", SMOKE_PY)
+    put(mc.BACKUP_SH, "before_paperless_export() {\n  true\n}\n")
     put("deploy/app/manifest.json", '{"ct": "101"}')
     put("deploy/app/docker-compose.yml", "services:\n  web:\n    image: x\n")
     put("deploy/comp/manifest.json", '{"targets": ["pve"]}')
@@ -164,7 +165,7 @@ class Generate(unittest.TestCase):
         with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
             for rel in mc.SMOKE_DATA:
                 os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
-            self.assertEqual(len(mc.check(d)), 2)
+            self.assertEqual(len(mc.check(d)), 3)
             self.assertEqual(mc.check(d, write=True), [])
             self.assertEqual(mc.check(d), [])
             with open(os.path.join(d, mc.SMOKE_DATA[0]), encoding="utf-8") as f:
@@ -174,6 +175,25 @@ class Generate(unittest.TestCase):
             with open(os.path.join(d, ".ai/modules/app/module.yaml"), "w", encoding="utf-8") as f:
                 f.write(GOOD.replace("port: 80,", "port: 81,"))
             self.assertEqual(len(mc.check(d)), 2)
+
+    def test_backup_data(self):   # HOM-1031
+        other = ("deploy: {mode: auto}\nsmoke:\n  checks:\n    - {name: c, kind: containers}\n"
+                 "backup:\n  pbs:\n    - {folder: a, id: a-auto, archive: a.pxar, keep: media, order: 0}\n"
+                 "  offsite:\n    - {folder: a, optional: true}\n")
+        with tree({".ai/modules/app": ("deploy/app/**", GOOD), ".ai/modules/o": ("deploy/other/**", other)},
+                  ) as d:
+            os.makedirs(os.path.join(d, "deploy/other"))
+            with open(os.path.join(d, "deploy/other/manifest.json"), "w") as f:
+                f.write('{"ct": "101"}')
+            text, errors = mc.backup_data(d, mc.load(d)[0])
+            self.assertEqual(errors, [])
+            data = json.loads(text)
+            self.assertEqual([e["stack"] for e in data["pbs"]], ["other", "app"])
+            self.assertEqual([e["folder"] for e in data["offsite"]], ["a", "x/y"])
+            self.assertEqual(data["dump"][0]["name"], "app")
+            with open(os.path.join(d, "deploy/app/manifest.json"), "w") as f:
+                f.write('{"ct": "109"}')
+            self.assertIn("only for a stack in CT 101", "\n".join(mc.backup_data(d, mc.load(d)[0])[1]))
 
     def test_units_target_and_ct_101_only(self):
         unit = "smoke:\n  checks:\n    - {name: u, kind: units, unit: a.timer}\ndeploy: {mode: auto}\n"
@@ -188,6 +208,8 @@ class Generate(unittest.TestCase):
 
 # --- parity with the lists the runners still hold (replaced runner by runner, T5) ------------
 # The smoke runner has switched (HOM-1027): its tests are in scripts/smoke/test_smoke.py.
+# The nightly backup has switched (HOM-1031): its calls are pinned in
+# deploy/nightly-backup/test_nightly_backup.py.
 # shortcut: runs on scripts/okf changes and --all, not when only a runner changes; each runner's
 # T5 PR replaces its part.
 def source(rel):
@@ -204,30 +226,7 @@ def constants(rel, *names):
     return [out[n] for n in names]
 
 
-PBS_OWNER = {"immich-library-auto": "immich", "documents-auto": "paperless", "mail-auto": "poczta",
-             "zdrowie-auto": "zdrowie", "nas-auto": None, "media-library-auto": None}
-OFFSITE_OWNER = {"immich": "immich", "dokumenty": "paperless", "poczta": "poczta",
-                 "zdrowie/surowe": "zdrowie", "zrzuty": None}
-
-
-def runner_pbs():
-    """{stack: [pbs entry without order, with the script position]} from immich-pbs-backup."""
-    text = source("deploy/nightly-backup/immich-pbs-backup")
-    var = dict(re.findall(r'^(\w+)="\$CRUCIAL/([\w./-]+)"', text, re.M))
-    out, end = {}, 0
-    pattern = (r'([\w-]+\.pxar):"\$(?:CRUCIAL/)?([\w./-]+)".*?--backup-id\s+(\S+).*?'
-               r'\$\{KEEP_(LONG|MEDIA)\[@\]\}')
-    for pos, m in enumerate(re.finditer(pattern, text, re.S)):
-        archive, ref, bid, keep = m.groups()
-        folder = var.get(ref, ref)
-        entry = {"folder": folder, "id": bid, "archive": archive, "keep": keep.lower()}
-        if f'! -d "$CRUCIAL/{folder}"' in text:
-            entry["required"] = True
-        if "document_exporter" in text[end:m.start()]:
-            entry["before"] = "paperless-export"
-        end = m.end()
-        out.setdefault(PBS_OWNER[bid], []).append((pos, entry))
-    return out
+BACKUP_SCRIPTS = ("immich-pbs-backup", "zrzuty-baz", "kopia-poza-domem")
 
 
 def runner_stacks():
@@ -235,13 +234,12 @@ def runner_stacks():
     with open(os.path.join(ROOT, "scripts/smoke/smoke.json"), encoding="utf-8") as f:
         known = set(json.load(f)) - {"wylaczone", "oczekiwane"}
     checks = known | set(smoke.STACKS) | set(e2e.STRONY) | set(e2e.STOSY) | set(e2e.BEZ_E2E)
-    (dumps,) = constants("deploy/nightly-backup/zrzuty-baz", "STACKS")
     names, tiles = constants("deploy/homepage/hoststats/dziedziny/aktualizacje.py",
                              "STACK_NAMES", "CONTAINER_TILES")
     (dump_names,) = constants("deploy/homepage/hoststats/dziedziny/kopie.py", "DUMPS_NAMES")
     other = set().union(renowacja.AUTO, renowacja.SCALENIA, renowacja.KOMPONENTY, renowacja.RECZNE,
-                        runner_pbs(), OFFSITE_OWNER.values(), dumps, names, tiles, dump_names)
-    return checks, checks | (other - {None})
+                        names, tiles, dump_names)
+    return checks, checks | other
 
 
 def missing(present):
@@ -294,42 +292,22 @@ class Parity(unittest.TestCase):
         self.assertEqual(mc.check(ROOT), [])
 
     def test_backup(self):
-        pbs, orders = runner_pbs(), []
-        sources, optional, excludes = constants("deploy/nightly-backup/kopia-poza-domem",
-                                                "SOURCES", "OPTIONAL_SOURCES", "EXCLUDES")
-        self.assertEqual(set(sources + optional), set(OFFSITE_OWNER))
-        (dumps,) = constants("deploy/nightly-backup/zrzuty-baz", "STACKS")
-        dump_orders = []
-        for stack, data, _ in self.each():
-            backup = data.get("backup", {})
-            mine = sorted(backup.get("pbs", []), key=lambda e: e["order"])
-            self.assertEqual([{k: v for k, v in e.items() if k != "order"} for e in mine],
-                             [e for _, e in pbs.get(stack, [])])
-            orders += [(e["order"], pos) for e, (pos, _) in zip(mine, pbs.get(stack, []))]
-            want = []
-            for folder in sources + optional:
-                if OFFSITE_OWNER[folder] == stack:
-                    entry = {"folder": folder}
-                    if folder in optional:
-                        entry["optional"] = True
-                    below = [x.split(f"/{folder}/", 1)[1] for x in excludes if f"/{folder}/" in x]
-                    if below:
-                        entry["exclude"] = below
-                    want.append(entry)
-            self.assertEqual(backup.get("offsite", []), want)
-            dump = dict(backup.get("dump") or {})
-            if stack in dumps:
-                compose_dir, db, files = dumps[stack]
-                self.assertEqual(compose_dir, f"/opt/{stack}")
-                dump_orders.append((dump.pop("order"), list(dumps).index(stack)))
-                expected = {"kind": "postgres", "db": db}
-                if files:
-                    expected["files"] = {"service": files[0], "path": files[1]}
-                self.assertEqual(dump, expected)
-            else:
-                self.assertEqual(dump, {})
-        for pairs in (orders, dump_orders):
-            self.assertEqual([p for _, p in sorted(pairs)], sorted(p for _, p in pairs))
+        """One place per entry: what a module.yaml holds is not written in a backup script;
+        the scripts keep only the copies no single owner writes."""
+        scripts = {n: source(f"deploy/nightly-backup/{n}") for n in BACKUP_SCRIPTS}
+        pbs = scripts["immich-pbs-backup"]
+        self.assertEqual(sorted(re.findall(r"--backup-id\s+([a-z][\w-]*)", pbs)),
+                         ["media-library-auto", "nas-auto"])
+        self.assertEqual(constants("deploy/nightly-backup/kopia-poza-domem", "RUNNER_SOURCES"), [["zrzuty"]])
+        data = json.loads(source(mc.BACKUP_DATA))
+        written = [e[k] for e in data["pbs"] for k in ("id", "archive")]
+        written += [f"$CRUCIAL/{e['folder']}" for e in data["pbs"]]
+        written += [f'"{e["folder"]}"' for e in data["offsite"]]
+        written += [f'"{e["name"]}": (' for e in data["dump"]]
+        self.assertTrue(data["pbs"] and data["offsite"] and data["dump"])
+        for text in written:
+            for name, script in scripts.items():
+                self.assertNotIn(text, script, name)
 
     def test_hoststats(self):
         updates = "deploy/homepage/hoststats/dziedziny/aktualizacje.py"

@@ -4,7 +4,7 @@ description: Platform standard for backup - what the nightly vzdump covers, what
 domain: data-continuity
 code_refs: [docs/kopia-poza-domem.md]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/kopia-poza-domem.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T12:35:00Z}
 stale_after: "2027-03-04"
 ---
 # Standard: backup
@@ -22,7 +22,7 @@ Platform standard (tier 0, [platform](../../card.md)). The nightly chain (timers
 - A new PVE guest, app or service gets backup in the same PR: data in vzdump or its own job, checked after the first night. [`CLAUDE.md` „Changes to the repo”]
 
 ## Do
-1. New app with data outside vzdump: add its own pxar step in the nightly chain and a line in card backup. [card backup]
+1. New app with data outside vzdump: add `backup` to its `module.yaml` and regenerate (without an owner that can carry one: its own step in the nightly chain); add a line in card backup. [card backup]
 2. Deploy chain changes only outside the backup window (see card backup). [card backup]
 3. After a restore test: `scripts/agent/zdarzenie dodaj backup.restore.tested --issue HOM-xx …`. [card backup]
 

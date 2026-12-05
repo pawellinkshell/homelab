@@ -1,10 +1,9 @@
 #!/bin/bash
-# Back up the Immich library (/mnt/crucial/immich) to PBS and prune (HOM-92), then the
-# documents (/mnt/crucial/dokumenty, Paperless-ngx, HOM-105), the mail archive
-# (/mnt/crucial/poczta, HOM-123), the raw health archive (/mnt/crucial/zdrowie/surowe, HOM-278),
-# the network disk of CT 106 nas (/mnt/szybki, HOM-281) and the movies and music
-# (/mnt/crucial/media, HOM-96), each to its own group. A documents, mail, network disk,
-# health or media failure does not skip the parts after it; the script exits 1 at the end if any part failed.
+# Back up the folders of the modules to PBS and prune: the list comes from moduly.json,
+# generated from the module.yaml files (HOM-1031; Immich first and required, HOM-92). Then the
+# runner's own copies: the network disk of CT 106 nas (/mnt/szybki, HOM-281) and the movies and
+# music (/mnt/crucial/media, HOM-96). Each goes to its own group. A failure of a copy that is
+# not required does not skip the parts after it; the script exits 1 at the end if any part failed.
 # Runs from immich-library-backup.service, started by the vzdump hook. PBS_REPOSITORY and
 # the PBS password come from /etc/proxmox-backup/immich-backup.env (host only, not in repo).
 # Powering the ASUS off is not here: the unit's ExecStopPost=pbs-poweroff does it, also
@@ -16,6 +15,7 @@ CRUCIAL="${NB_CRUCIAL:-/mnt/crucial}"
 PBC="${NB_PBC:-/usr/bin/proxmox-backup-client}"
 MOUNTPOINT="${NB_MOUNTPOINT:-mountpoint}"
 PCT="${NB_PCT:-/usr/sbin/pct}"
+DATA="${NB_DANE:-/usr/local/lib/nightly-backup/moduly.json}"
 rc=0
 
 # Retention (HOM-26). Photos, documents and mail: a mistake (a deleted photo, a lost message)
@@ -30,99 +30,85 @@ if ! "$MOUNTPOINT" -q "$CRUCIAL"; then
   exit 1
 fi
 
-if [[ ! -d "$CRUCIAL/immich" ]] || [[ -z "$(find "$CRUCIAL/immich" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
-  echo "BŁĄD: /mnt/crucial/immich nie istnieje albo jest pusty." >&2
-  exit 1
-fi
+# Named steps a module's copy may ask for (`before` in moduly.json). A failed step sets the
+# exit code; the copy still runs.
 
-"$PBC" backup \
-  immich-library.pxar:"$CRUCIAL/immich" \
-  --repository "$PBS_REPOSITORY" \
-  --backup-type host \
-  --backup-id immich-library-auto \
-  --crypt-mode none
-
-"$PBC" prune \
-  host/immich-library-auto \
-  --repository "$PBS_REPOSITORY" \
-  "${KEEP_LONG[@]}"
-
-echo "Backup Immich i retencja zakończone."
-
-# HOM-105: documents, before the media (small, and the first media upload may be long).
-# First a fresh Paperless export (originals, archive PDFs, metadata) into dokumenty/eksport,
-# so the archive also holds a self-consistent set for document_importer. A failed export
-# still backs up the folder as it is.
-DOCS="$CRUCIAL/dokumenty"
-if [[ -z "$(find "$DOCS" -mindepth 2 -print -quit 2>/dev/null)" ]]; then
-  echo "Dokumenty: $DOCS puste albo brak, pomijam."
-else
+# HOM-105: a fresh Paperless export (originals, archive PDFs, metadata) into dokumenty/eksport,
+# so the archive also holds a self-consistent set for document_importer.
+before_paperless_export() {
   if ! timeout 30m "$PCT" exec 101 -- docker compose -f /opt/paperless/docker-compose.yml \
        exec -T webserver document_exporter ../export --delete --no-thumbnail --no-progress-bar \
        </dev/null; then
     echo "BŁĄD: eksport Paperlessa nie powiódł się; kopiuję folder bez świeżego eksportu." >&2
     rc=1
   fi
-  if "$PBC" backup \
-       documents.pxar:"$DOCS" \
-       --repository "$PBS_REPOSITORY" \
-       --backup-type host \
-       --backup-id documents-auto \
-       --crypt-mode none \
-     && "$PBC" prune \
-       host/documents-auto \
-       --repository "$PBS_REPOSITORY" \
-       "${KEEP_LONG[@]}"; then
-    echo "Backup dokumentów i retencja zakończone."
+}
+
+copy() {  # backup id, archive, folder, keep (long or media)
+  local -n keep="KEEP_${4^^}"
+  "$PBC" backup \
+    "$2:$3" \
+    --repository "$PBS_REPOSITORY" \
+    --backup-type host \
+    --backup-id "$1" \
+    --crypt-mode none \
+  && "$PBC" prune \
+    "host/$1" \
+    --repository "$PBS_REPOSITORY" \
+    "${keep[@]}"
+}
+
+# One line per module copy, in order: folder id archive keep required before. Read and checked
+# whole before any copy: a missing or broken file fails the run, never a run with fewer copies.
+if ! entries="$(/usr/bin/python3 -I - "$DATA" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    pbs = json.load(f)["pbs"]
+if not pbs:
+    sys.exit("no pbs entries")
+for e in sorted(pbs, key=lambda e: e["order"]):
+    row = [e["folder"], e["id"], e["archive"], e["keep"], "1" if e.get("required") else "0", e.get("before", "-")]
+    if e["keep"] not in ("long", "media") or any(str(v).split() != [v] for v in row):
+        sys.exit(f"bad entry {row}")
+    print(*row)
+PY
+)"; then
+  echo "BŁĄD: nie można odczytać danych kopii ($DATA)." >&2
+  exit 1
+fi
+while read -r _ _ _ _ _ before; do
+  if [[ "$before" != - ]] && ! declare -F "before_${before//-/_}" >/dev/null; then
+    echo "BŁĄD: $DATA: nieznany krok $before." >&2
+    exit 1
+  fi
+done <<<"$entries"
+
+# The module copies. An empty or missing folder is not an error (nothing there yet), unless the
+# entry is required: then it stops the run, and so does a failed copy of it (set -e).
+while read -r folder id archive keep required before <&3; do
+  dir="$CRUCIAL/$folder"
+  if [[ "$required" == 1 ]]; then
+    if [[ ! -d "$dir" ]] || [[ -z "$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+      echo "BŁĄD: $dir nie istnieje albo jest pusty." >&2
+      exit 1
+    fi
+  elif [[ -z "$(find "$dir" -mindepth 2 -print -quit 2>/dev/null)" ]]; then
+    echo "Kopia $id: $dir puste albo brak, pomijam."
+    continue
+  fi
+  [[ "$before" == - ]] || "before_${before//-/_}" || rc=1
+  if [[ "$required" == 1 ]]; then
+    copy "$id" "$archive" "$dir" "$keep"
+    echo "Kopia $id i retencja zakończone."
+  elif copy "$id" "$archive" "$dir" "$keep"; then
+    echo "Kopia $id i retencja zakończone."
   else
-    echo "BŁĄD: backup dokumentów ($DOCS) nie powiódł się." >&2
+    echo "BŁĄD: kopia $id ($dir) nie powiodła się." >&2
     rc=1
   fi
-fi
-
-# HOM-123: mail archive (Maildir per account, written by mbsync in CT 101). Maildir writes
-# each message as a whole file, so a running sync does not break the copy. Before the media:
-# small, and losing mail matters more. An empty or missing folder is not an error.
-MAIL="$CRUCIAL/poczta"
-if [[ -z "$(find "$MAIL" -mindepth 2 -print -quit 2>/dev/null)" ]]; then
-  echo "Poczta: $MAIL puste albo brak, pomijam."
-elif "$PBC" backup \
-     mail.pxar:"$MAIL" \
-     --repository "$PBS_REPOSITORY" \
-     --backup-type host \
-     --backup-id mail-auto \
-     --crypt-mode none \
-   && "$PBC" prune \
-     host/mail-auto \
-     --repository "$PBS_REPOSITORY" \
-     "${KEEP_LONG[@]}"; then
-  echo "Backup poczty i retencja zakończone."
-else
-  echo "BŁĄD: backup poczty ($MAIL) nie powiódł się." >&2
-  rc=1
-fi
-
-# HOM-278: raw health archive (append-only, written by the zbieracz container in CT 101; files
-# are never changed once written). Only surowe/: the import inbox ends up in it anyway, and the
-# charts database is rebuilt from it. An empty or missing folder is not an error.
-HEALTH="$CRUCIAL/zdrowie/surowe"
-if [[ -z "$(find "$HEALTH" -mindepth 2 -print -quit 2>/dev/null)" ]]; then
-  echo "Zdrowie: $HEALTH puste albo brak, pomijam."
-elif "$PBC" backup \
-     health.pxar:"$HEALTH" \
-     --repository "$PBS_REPOSITORY" \
-     --backup-type host \
-     --backup-id zdrowie-auto \
-     --crypt-mode none \
-   && "$PBC" prune \
-     host/zdrowie-auto \
-     --repository "$PBS_REPOSITORY" \
-     "${KEEP_LONG[@]}"; then
-  echo "Backup archiwum zdrowia i retencja zakończone."
-else
-  echo "BŁĄD: backup archiwum zdrowia ($HEALTH) nie powiódł się." >&2
-  rc=1
-fi
+done 3<<<"$entries"
 
 # HOM-281: the network disk of CT 106 nas (own HDD, /mnt/szybki; mp0 has backup=0, so vzdump
 # does not copy it). Not set up yet (no fstab entry) = skip; in fstab but not mounted = error
