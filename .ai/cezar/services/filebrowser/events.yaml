@@ -14,5 +14,5 @@ emits:
     consumers: [paperless]
 consumes:
   - name: integration.pr.merged
-    carrier: origin/main; no manifest, the agent copies the files over `ssh docker` and runs `docker compose up -d` in /opt/filebrowser
+    carrier: origin/main; `ssh pve-op app-deploy filebrowser`
     producer: agent-factory

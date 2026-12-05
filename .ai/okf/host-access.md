@@ -4,7 +4,7 @@ description: How the agent changes hosts without root shells.
 domain: platform
 code_refs: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**, deploy/codex/**, scripts/agent/zdalnie.py, scripts/agent/test_zdalnie.py]
 docs: [docs/pve-op.md, docs/claude-gate.md, deploy/claude-gate/README.md, deploy/claude-code/README.md, deploy/codex/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T18:59:39Z}
 stale_after: "2027-02-11"
 ---
 # Host access: pve-op first, toggle last
@@ -26,7 +26,7 @@ Host and gate agents (HOM-516): [pve](../cezar/services/pve/card.md), [pbs](../c
 - Cezar workflow `host-op` (CT 104, `docs/pve-op.md`; code `.ai/cezar/host-op/hostop.py`) runs a reviewed plan of pve-op ops. Intent journal (HOM-530, WF-07): `execute` appends `intent` (plan sha256, op index, op, args; fsync) to `<run git dir>/host-op-journal.jsonl` before each `ssh pve-op`, and `result` (rc) after it. A rerun of the same plan skips ops with rc 0 (`done-earlier`), repeats a failed one, and exits 3 „skutek nieznany” with no ssh when an op of any plan in the run has an intent without a result (a rewritten plan has another hash, so it still blocks); `host-op-result.json` carries plan `status` (`ok`/`failed`/`skutek nieznany`) and per-op `status`, which the verify step reports. `validate` keeps the journal; skip/retry are keyed by plan hash. Clearing an unknown is owner-only: check the host, then delete the journal. Not imported into the CT 103 ledger.
 
 ## Do
-- Prefer pve-op; else lane 2; lane 3 when lane 2 is in shadow or stopped the command (never rephrase to get past it). Add `# HOM-xx` to commands; one combined call: state before, change, verify.
+- Prefer pve-op; else lane 2; lane 3 when lane 2 is in shadow or stopped the command (never rephrase to get past it). Add `# HOM-xx` to `ssh pve|asus` and `-ask` commands (not to pve-op ops); one combined call: state before, change, verify.
 - Plain `ssh pve-op <op>`; options like `ssh -o …` are denied by managed settings.
 - Vault (HOM-134): `bw`/`rbw` and Read of `~/.config/homelab/sejf-agent` are denied in CT 103; lane 2 hard rules stop `bw`, `vw-data`, `sejf-agent`, `BW_*` session variables; (HOM-476, vault in CT 109) any `/opt/vaultwarden` path except `docker-compose.yml*` (also as a `docker run -v/--mount` source; the bare directory only after `cd`, followed only by `docker compose` without `exec|run|cp`, or `--project-directory`), `docker exec|run|cp|attach|export` on the vault containers or on a container named by `$…`/`$(…)`. (HOM-491) Also the directory named from `/opt` (`tar -C /opt vaultwarden`, `cd /opt && … vaultwarden`, `opt/vaultwarden`) and compose `exec|run|cp` on any service of a command that names `vaultwarden` (`-f`, `-p`, `COMPOSE_FILE`); `docker compose -f /opt/vaultwarden/docker-compose.yml ps|pull|up -d|logs` stays open. (HOM-495) A recursive copy of the whole `/opt` or `/` (`tar c /opt`, `cp -r /opt`, `cd /opt && tar c .`) is stopped too. Use the vault only via `scripts/sejf/sejf-dostep` and `scripts/agent/sekret` (HOM-228, `docs/sejf-agenci.md`).
 

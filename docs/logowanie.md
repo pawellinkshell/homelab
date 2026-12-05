@@ -1,10 +1,10 @@
 # Jedno logowanie i podgląd dla agentów
 
-> **Stan:** 13 listopada 2026 r. — projekt, jeszcze nic nie jest wdrożone. Zadanie: [HOM-229](https://linear.app/pawel-linkshell-homelab/issue/HOM-229); projekt w Linear: „Jedno logowanie i podgląd dla agentów”.
+> **Stan:** 13 listopada 2026 r. — dokument powstał jako projekt; później wdrożono Pocket ID, forward auth i logowanie Pocket ID w FileBrowserze (opis niżej). Zadanie: [HOM-229](https://linear.app/pawel-linkshell-homelab/issue/HOM-229); projekt w Linear: „Jedno logowanie i podgląd dla agentów”.
 
 > **Zmiana 15 listopada 2026 r.:** właściciel zdecydował: **bez kupowania domeny i bez publicznych certyfikatów**. HTTPS daje własne CA w CT 107 `lab` (`https://lab.home:<port>`), certyfikat główny instalowany raz na naszych urządzeniach ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230), [opis](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)). Poniższy wariant A z domeną i Cloudflare jest nieaktualny. Passkeys bez publicznej domeny trzeba najpierw sprawdzić na iPhonie (pierwszy krok [HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)).
 
-> **Pocket ID, 15 listopada 2026 r.:** stos [`deploy/pocket-id`](https://github.com/pawellinkshell/homelab/tree/main/deploy/pocket-id) pod adresem `https://lab.home:1411` ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)). Żadna usługa nie jest jeszcze do niego podpięta; OIDC w usługach dopiero po udanym teście passkeya na iPhonie. Sekcja [Pocket ID: passkeye bez domeny](#pocket-id-passkeye-bez-domeny) niżej.
+> **Pocket ID, 15 listopada 2026 r.:** stos [`deploy/pocket-id`](https://github.com/pawellinkshell/homelab/tree/main/deploy/pocket-id) pod adresem `https://lab.home:1411` ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)). FileBrowser loguje się przez Pocket ID (OIDC), a forward auth opisuje następny akapit. Sekcja [Pocket ID: passkeye bez domeny](#pocket-id-passkeye-bez-domeny) niżej.
 
 > **Forward auth:** przygotowane 15 listopada 2026 r. ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)), włączane w [HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317) dla Spliit, wizjera, panelu „Dom” i Cezara (`https://lab.home:4321`). Caddy w CT 107 pyta **oauth2-proxy** (stos `pocket-id`, profil `sso`) o sesję Pocket ID; jedno logowanie obejmuje wszystkie adresy `https://lab.home:<port>`. Wybór oauth2-proxy zamiast TinyAuth, plan dla Spliit, wizjera, Homepage i Cezara, wyjątki dla API i włączenie: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#jedno-logowanie-forward-auth).
 
@@ -99,7 +99,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Firefly III | `http://192.168.51.12:8100` | e-mail właściciela | `Firefly — admin` | nie | `deploy/firefly/README.md` |
 | Vaultwarden | `https://vault.tail5ef6d5.ts.net` | `pawel.linkshell@gmail.com` | — (hasło główne tylko w głowie i na papierze) | nie, celowo | `docs/sejf-awaryjnie.md` |
 | Home Assistant | `http://192.168.51.11` | `pawel.linkshell` | `Home Assistant — pawel.linkshell` | nie | rejestr sekretów |
-| FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | przygotowane (OIDC, HOM-231) | `deploy/filebrowser/README.md` |
+| FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | tak (OIDC pod `https://lab.home:8090`, HOM-231) | `deploy/filebrowser/README.md` |
 | Wymiana plików (Funnel) | `https://wymiana.tail5ef6d5.ts.net` | `admin` | `Wymiana plików — admin` | nie | `deploy/wymiana/README.md` |
 | Wizjer EZVIZ | `http://192.168.51.12:1984` (przez Pocket ID tylko `https://lab.home:1984`) | `wizjer`; przez lab.home najpierw Pocket ID | `Wizjer — odtwarzacz` | tak (grupy `admin`, `rodzina`) + hasło odtwarzacza | `deploy/ezviz-proxy/README.md` |
 | Spliit | `http://192.168.51.12:8120` (przez Pocket ID tylko `https://lab.home:8120`) | brak loginu w LAN; przez lab.home Pocket ID | — | tak, tylko pod lab.home (HOM-317) | Caddyfile `deploy/lab` |
@@ -202,7 +202,7 @@ Każda usługa zachowuje **lokalne konto awaryjne** (hasło w sejfie). Logowanie
 
 | Usługa | Stan | Adres powrotu (callback) w Pocket ID | Konto awaryjne |
 |---|---|---|---|
-| FileBrowser | przygotowane ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)), czeka na klienta w Pocket ID | `https://lab.home:8090/api/auth/oidc/callback` | `admin` (sejf: `File Browser — admin`) |
+| FileBrowser | włączone ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)), klient `FileBrowser` w Pocket ID ([sekrety](sekrety.md)) | `https://lab.home:8090/api/auth/oidc/callback` | `admin` (sejf: `File Browser — admin`) |
 | Immich | następne | — | admin Immicha |
 | Paperless-ngx | następne | — | `admin` Paperlessa |
 | Jellyfin (wtyczka SSO) | później | — | konto lokalne Jellyfina |

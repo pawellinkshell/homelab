@@ -46,6 +46,21 @@ class CacheGuardTest(unittest.TestCase):
         self.assertIn("300 tys.", out["reason"])
         self.assertIsNone(self.run_hook())  # resent prompt goes through
 
+    def test_advisor_turn_counts_last_message_iteration(self):  # HOM-1080 A1
+        e = entry(90, 180_000)  # top level adds up both message iterations
+        e["message"]["usage"]["iterations"] = [
+            {"type": "message", "input_tokens": 2, "cache_read_input_tokens": 119_000},
+            {"type": "message", "input_tokens": 2, "cache_read_input_tokens": 80_000},
+            {"type": "advisor_message", "input_tokens": 150_000}]
+        self.write(e)
+        self.assertIsNone(self.run_hook())  # real context is 80k, under MIN_CONTEXT
+
+    def test_empty_iterations_keeps_top_level(self):  # HOM-1080 A2
+        e = entry(90, 300_000)
+        e["message"]["usage"]["iterations"] = []
+        self.write(e)
+        self.assertIn("300 tys.", self.run_hook()["reason"])
+
     def test_short_break_passes(self):
         self.write(entry(20, 300_000))
         self.assertIsNone(self.run_hook())

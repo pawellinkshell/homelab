@@ -1,6 +1,7 @@
 # Wiring of domain home (HOM-867 T6.0, D3): which side produces and consumes which event.
 # Same layout as .ai/domains/papers-and-money/wiring.yaml. Child modules (`producer`/`consumers`):
-# homeassistant (T6.1, HOM-952), glos (T6.4, HOM-959), ezviz-proxy (T6.7, HOM-973). Every other side is still a Cezar service folder
+# homeassistant (T6.1, HOM-952), glos (T6.4, HOM-959), ezviz-proxy (T6.7, HOM-973), pytania (T6.8, HOM-982),
+# ha-asus-ladowanie (T6.10, HOM-990). Every other side is still a Cezar service folder
 # (`producer_service`/`consumer_services`); a name moves to `producer`/`consumers` when its module
 # card exists (T6.x). A side outside the
 # homelab (the owner, a household member) is `producer_external`/`consumer_external`.
@@ -13,7 +14,7 @@ events:
   - name: voice.takeover.recorded
     context: voice
     carrier: file /opt/pytania/stan/przejecia.jsonl (command, tools, arguments, result), read by glos over ssh docker
-    producer_service: pytania
+    producer: pytania
     consumers: [glos]
   - name: voice.command.recognised
     context: voice
@@ -35,7 +36,7 @@ events:
     context: automation
     status: proposed
     carrier: "none: the package is not installed; it would be the HA state of switch.asus_zasilacz"
-    producer_service: ha-asus-ladowanie
+    producer: ha-asus-ladowanie
     consumer_external: [owner]
   - name: voice.dictionary.extended
     context: voice
@@ -45,7 +46,7 @@ events:
   - name: voice.question.answered
     context: voice
     carrier: line in /opt/pytania/stan/claude-koszty.jsonl (time, model, tokens, cost), summed by claude-usage in CT 103
-    producer_service: pytania
+    producer: pytania
     # consumer: domain agent-factory, see flow_candidates
 policies:
   - name: voice-takeover-to-dictionary
@@ -80,15 +81,3 @@ invariants:
     aggregate: Słownik głosowy
     rule: New voice phrases come only through a PR, with the dictionary test before merge.
     enforced_by: deploy/glos/test_slownik.py (dictionary test); docs/event-storming.md „Agregaty”
-# Appended by T6.8 (HOM-982): module pytania is the producer of its two events. Kept at the end of
-# the file because module PRs run in parallel; the older `producer_service: pytania` lines above
-# are superseded and are folded into their entries by a later cleanup.
-module_producers:
-  - event: voice.takeover.recorded
-    producer: pytania
-  - event: voice.question.answered
-    producer: pytania
-  # T6.10 (HOM-990): supersedes `producer_service: ha-asus-ladowanie` above; the module consumes
-  # no event, so there is no consumer entry. The event stays `proposed` (package not installed).
-  - event: automation.charger.switched
-    producer: ha-asus-ladowanie

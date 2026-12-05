@@ -5,7 +5,7 @@ service: iphone-kopia
 domain: data-continuity
 code_refs: [deploy/iphone-kopia/**, .ai/cezar/services/iphone-kopia/events.yaml, .ai/cezar/services/iphone-kopia/invariants.yaml, .ai/cezar/services/iphone-kopia/agent.yaml]
 docs: [deploy/iphone-kopia/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:25:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T18:59:27Z}
 stale_after: "2027-02-22"
 ---
 # CT 201 `iphone-kopia` (iPhone backup on ASUS) (host agent card)
@@ -15,7 +15,7 @@ Infra compute card (tier 0): [infra/compute/iphone-kopia](../../../infra/compute
 Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
 
 ## Facts
-- CT 201 on the ASUS `pbs` node, `onboot`; starts when Lenovo wakes the ASUS at 01:55.
+- State: in the repo, not confirmed live; CT 201 planned (HOM-120). Design: CT 201 on the ASUS `pbs` node, `onboot`; starts when Lenovo wakes the ASUS at 01:55.
 - `iphone-kopia-noc.timer` on the ASUS at 02:05: the CT finds the phone (cable, then Wi-Fi via netmuxd) and runs `idevicebackup2` (encrypted).
 - Unofficial tools (libimobiledevice, netmuxd): a major iOS update can break Wi-Fi backup; HA notifies after 3 days without a backup.
 - Files: `deploy/iphone-kopia/{asus,ct,ha}`; installed by the owner over lane 3 (no pve-op on ASUS).
