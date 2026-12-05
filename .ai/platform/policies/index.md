@@ -2,7 +2,7 @@
 
 Durable agent rules (`type: Policy`, HOM-452) from owner feedback; local agent memory keeps only current task state and points here. Class C: propose changes in a PR.
 
-These copies apply (HOM-1013, [okf-format](../../okf-format.md) „Agent memory”); until the readers are switched, the older cards in `.ai/okf/policies/` mirror a rule change in the same PR.
+These cards apply ([okf-format](../../okf-format.md) „Agent memory”); the older cards in `.ai/okf/policies/` are pointers to them (HOM-1029), so a rule change goes only here.
 
 * [owner-asks](owner-asks.md) - How to report to and ask the owner: Polish, full commands, full links, never ask for a go-ahead.
 * [session-lifecycle](session-lifecycle.md) - One unit per session; claim, checkpoint, hand off, archive yourself; never touch another live session's work.
