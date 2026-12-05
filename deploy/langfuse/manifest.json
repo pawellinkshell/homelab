@@ -2,6 +2,7 @@
   "description": "Langfuse v4 in CT 110 langfuse (pve-op app-deploy, HOM-519): traces of LLM agents (CT 103 sessions, Cezar runs), web UI on 192.168.51.27:3000, LAN only. Not here: langfuse.env (secrets, made by utworz-ct.sh), Docker volumes (data).",
   "ct": "110",
   "files": [
-    {"src": "docker-compose.yml", "mode": "0644"}
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "clickhouse/system-logs.xml", "mode": "0644", "restart": ["clickhouse"]}
   ]
 }
