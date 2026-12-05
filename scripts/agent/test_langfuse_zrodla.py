@@ -169,7 +169,7 @@ ORCA = {
          "outputs": {"exitCode": 0, "output": "HEAD is now at be63f7f"}},
         {"id": "scope", "name": "Docs-only PR?", "type": "check", "status": "failed",
          "startedAt": "2026-12-04T19:42:28Z", "finishedAt": "2026-12-04T19:42:28Z",
-         "outputs": {"exitCode": 1, "output": "no"}},
+         "outputs": {"exitCode": 1, "output": "6 changed file(s): a, b\ndocs-only: no (Opus)\n"}},
         {"id": "review-opus", "name": "PR review (Opus)", "type": "agent", "status": "done",
          "startedAt": "2026-12-04T19:42:28Z", "finishedAt": "2026-12-04T19:43:09Z",
          "outputs": {"summary": "VERDICT: pass", "costUsd": 0.185655, "runner": "claude", "model": "opus",
@@ -197,8 +197,7 @@ class Orca(unittest.TestCase):
                          {"input": 196353, "output": 2919, "cache_read": 178015, "cache_write": 18320})
         self.assertEqual(json.loads(gen[0]["langfuse.observation.cost_details"]), {"total": 0.185655})
         self.assertEqual(gen[0]["langfuse.observation.output"], "VERDICT: pass")
-        failed = [x for x in a if x.get("langfuse.observation.level") == "ERROR"]
-        self.assertEqual([x["langfuse.observation.metadata.step"] for x in failed], ["scope"])
+        self.assertEqual(levels(spans), [None] * 4)
 
     def test_repeated_step_gets_own_stable_span(self):
         """review B5: a loop runs the same node twice; each run is its own span, ids stable."""
@@ -264,6 +263,15 @@ def levels(spans):
 
 
 class Poziomy(unittest.TestCase):
+    def test_docs_only_no_answer_is_default_with_output(self):
+        # HOM-1005 A1: a check that answers "no" is level DEFAULT and keeps its output
+        scope = lz.orca_spans(ORCA)[2]
+        a = attrs(scope)
+        self.assertNotIn("langfuse.observation.level", a)
+        self.assertNotIn("status", scope)
+        self.assertIn("docs-only: no (Opus)", a["langfuse.observation.output"])
+        self.assertEqual(a["langfuse.observation.metadata.status"], "failed")
+
     def test_technical_failure_stays_error(self):
         # HOM-1005 A3: a run that broke keeps level ERROR on the step and on the run
         missing = "No /home/dev/x/.git/worktrees/y/cezar-review.md: the review step did not record a verdict.\n"
