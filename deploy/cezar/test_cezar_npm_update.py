@@ -112,9 +112,7 @@ class NpmUpdate(unittest.TestCase):
             self.assertIn("nazwa: homelab/agent-eval", f.read())
         # without an Orca terminal `--detach` leaves a child, which systemd would kill with the unit
         with open(os.path.join(HERE, "cezar-npm-update.service"), encoding="utf-8") as f:
-            self.assertIn("
-KillMode=process
-", f.read())
+            self.assertIn("KillMode=process", f.read().splitlines())
 
 
 if __name__ == "__main__":
