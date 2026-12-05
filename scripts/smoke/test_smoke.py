@@ -50,6 +50,55 @@ class Dns(unittest.TestCase):
                 smoke.router_same_answer()
 
 
+class FakeUdp:
+    """UDP socket stand-in: each recv() takes the next step, None = timeout, else the A records."""
+
+    def __init__(self, steps):
+        self.steps, self.sent, self.timeouts = list(steps), [], []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def settimeout(self, t):
+        self.timeouts.append(t)
+
+    def sendto(self, q, addr):
+        self.sent.append(q)
+
+    def recv(self, n):
+        step = self.steps.pop(0)
+        if step is None:
+            raise TimeoutError
+        return dns_answer(struct.unpack(">H", self.sent[-1][:2])[0], step)
+
+
+class DnsResend(unittest.TestCase):
+    """HOM-1069: AdGuard silently drops queries above ~20/s per client, so one lost packet must not fail."""
+
+    def query(self, steps):
+        fake = FakeUdp(steps)
+        with mock.patch.object(smoke.socket, "socket", return_value=fake):
+            try:
+                return smoke.dns_query(smoke.ADGUARD, "immich.home"), fake
+            except smoke.Fail as e:
+                return e, fake
+
+    def test_a1_answer_to_resent_query_passes(self):
+        got, fake = self.query([None, ["192.168.51.12"]])
+        self.assertEqual(got, ["192.168.51.12"])
+        self.assertEqual(len(fake.sent), 2)
+        self.assertEqual(fake.sent[0], fake.sent[1])  # same qid: a late first answer still matches
+
+    def test_a2_two_lost_queries_fail_within_5_s(self):
+        got, fake = self.query([None, None])
+        self.assertIsInstance(got, smoke.Fail)
+        self.assertEqual(len(fake.sent), 2)
+        self.assertLessEqual(sum(fake.timeouts), 5)
+
+
 class Tokens(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
