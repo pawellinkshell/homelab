@@ -198,8 +198,8 @@ class TsAuthKey(unittest.TestCase):
             keys = ("TS_AUTHKEY",) if "Tailscale" in marker else ("ND_LASTFM_APIKEY", "ND_LASTFM_SECRET")
             bad = [t.format(k) for k in keys for t in ("{} = x", "export {}=x", "  {}=x", "{}: x")]
             bad += ['X="a\n%s=in\nb"' % keys[0], "X='a\nb'", 'X="a \\"\nb"', "X='a # b\nc'", "X= 'a\nb'",
-                    "X='a\\'\n%s=in\nb'" % keys[0], 'X="a\\\\"\nb"',
-                    "X=\u00a0'a\n%s=in\nb'" % keys[0], "X=\t\u2003\"a\n%s=in\nb\"" % keys[0]]
+                    "X='a\\'\n%s=in\nb'" % keys[0],
+                    "X=\u00a0'a\n%s=in\nb'" % keys[0], "X=\t\u0085\"a\n%s=in\nb\"" % keys[0]]
             for text in bad:
                 with self.subTest(line=line[-60:], env=text):
                     d = tempfile.mkdtemp()
@@ -257,6 +257,35 @@ class TsAuthKey(unittest.TestCase):
                              "R='say \"hi\"'", "U=x # \"odd",
                              "\u00a0# TS_AUTHKEY ND_LASTFM_APIKEY ND_LASTFM_SECRET", "\t\u2003# 'x"):
                     self.assertIn(kept + "\n", text)
+
+    def test_blanks_and_escapes_follow_compose(self):
+        # HOM-1060 B5 (run b7b3215ca5d9): blanks and \ as compose-go dotenv/parser.go reads them:
+        # unicode.IsSpace before a comment #, isSpace (\t \v \f \r space NEL NBSP) before a quote, \ escapes any next char.
+        comment_blanks = (" ", "\t", "\v", "\f", "\u00a0", "\u0085", "\u2003", "\u3000")
+        quote_blanks = (" ", "\t", "\v", "\f", "\u00a0", "\u0085")
+        letters = ("\u00c9", "\u0141", "\u00d3")
+        for path, marker, stdin in WRITERS:
+            key = "TS_AUTHKEY" if "Tailscale" in marker else "ND_LASTFM_APIKEY"
+            line = STUBS + "cd() { :; }; " + raw_line(path, marker)
+            ok = [c + "# %s X='a" % key for c in comment_blanks] + ["X=%s'a" % c for c in ("\u2003",) + letters]
+            ok += ["X=\u00d3'Brien", 'X="a\\\\"', "X='a\\\\'", 'X="a\\\\"\nb"', "X='a\\\\' # it's"]
+            refused = [c + "# X='a" for c in letters] + ["X=%s'a\n%s=in\nb'" % (c, key) for c in quote_blanks]
+            for text, accept in [(t, True) for t in ok] + [(t, False) for t in refused]:
+                with self.subTest(path=os.path.basename(os.path.dirname(path)), marker=marker, env=text):
+                    d = tempfile.mkdtemp()
+                    env = "A=1\n" + text + "\n"
+                    with open(os.path.join(d, ".env"), "w", encoding="utf-8", newline="") as f:
+                        f.write(env)
+                    r = subprocess.run(["bash", "-c", line], cwd=d, input=stdin, text=True,
+                                       capture_output=True, timeout=10)
+                    with open(os.path.join(d, ".env"), encoding="utf-8", newline="") as f:
+                        new = f.read()
+                    if accept:
+                        self.assertTrue(new.startswith(env) and new.endswith("=s\n" if "API" in marker else "=k\n"),
+                                        (new, r.stderr))
+                    else:
+                        self.assertEqual(new, env)
+                        self.assertIn("nic nie zmieniono", r.stderr)
 
     def test_writers_back_up_env_first(self):
         # HOM-1060 A3: each run keeps the old .env in a new 0600 file and never overwrites an earlier copy.
