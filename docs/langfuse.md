@@ -17,7 +17,7 @@ Langfuse pokazuje pracę agentów krok po kroku: każda sesja Claude Code z CT 1
 | Sesje z laptopa | Tags = `laptop` (Windows) albo `wsl` (WSL Debian) |
 | Wywołania `claude -p` w usługach | Tags = `ct101` albo nazwa usługi (`paperless-terminy`, `poczta-odsiew`, `pytania`…) |
 | Nieudane polecenia i awarie przebiegów | kroki z poziomem **ERROR** ([co znaczy ERROR](#co-znaczy-error-a-co-ocena-werdyktu)) |
-| Werdykty przeglądów (PASS/FAIL) | ocena (**Score**) `verdict` śladu; w Dashboard widok ocen kategorialnych |
+| Werdykty przeglądów (PASS/FAIL) | ocena (**Score**) `verdict` śladu: w szczegółach śladu i na liście Scores |
 | Koszt i tokeny w czasie | Dashboard; koszt to szacunek po cenniku API (jak w `task-cost`), nie wydatek |
 
 Z API (klucz CT 103): `GET /api/public/v2/observations?fields=core&filter=` z filtrem `[{"type":"arrayOptions","column":"tags","operator":"any of","value":["HOM-xx"]}]`. Parametr `traceTags` jest w Langfuse 4 pomijany, a `/api/public/traces` i `/api/public/sessions` nie działają w trybie `events_only`.
@@ -33,7 +33,7 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 - Nadal jako ERROR widać: znaleziska K1–K3 (`kontrole`), oceny ewaluacji agentów (`grade`) i wyczerpane pętle poprawek.
 - **Werdykt przeglądu** to ocena śladu `verdict` o wartości `PASS` albo `FAIL`, z komentarzem „runda N”. Runda pochodzi z tytułu przebiegu Orca („run N”), a bez niego to kolejne wykonanie kroku w przebiegu. Przebiegi Cezara nie mają rundy.
 - Z API: `GET /api/public/v3/scores?name=verdict` albo metryki z widokiem `scores-categorical`.
-- Ślady wysłane przed wdrożeniem HOM-1005 mają stare poziomy i nie mają ocen, chyba że wysłano je ponownie.
+- Ślady wysłane przed wdrożeniem HOM-1005 mają stare poziomy i nie mają ocen.
 
 ## Skąd są dane
 
