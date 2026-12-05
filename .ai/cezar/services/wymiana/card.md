@@ -5,7 +5,7 @@ service: wymiana
 domain: personal-data
 code_refs: [deploy/wymiana/**, .ai/cezar/services/wymiana/events.yaml, .ai/cezar/services/wymiana/invariants.yaml, .ai/cezar/services/wymiana/agent.yaml]
 docs: [deploy/wymiana/README.md, docs/udostepnianie-plikow.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:35:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T18:59:40Z}
 stale_after: "2027-02-18"
 ---
 # Wymiana (service card)
@@ -19,7 +19,7 @@ Context „Media” (`media`) of domain personal-data. Generated facts: `generat
 - Sees only `/mnt/crucial/wymiana` (`/srv`); cache `/mnt/crucial/cache/wymiana`; config `data/config.yaml` from the repo, sign-up off.
 - Container `sprzatanie` deletes files older than 30 days once a day; empty folders go after 30 days without change.
 - Funnel is enabled only by `ts-config/serve.json` (`AllowFunnel`); changing it changes what is public: owner-merged PR only.
-- Manifest + pve-op `[apps]`, renowacja `AUTO` + Renovate automerge (HOM-459): renowacja deploys after a merge via `wdroz.py` (no smoke test, containers only).
+- Manifest + pve-op `[apps]`, renowacja `AUTO` + Renovate automerge (HOM-459): renowacja deploys after a merge via `wdroz.py` (smoke: containers only, no e2e).
 - No backup of `/mnt/crucial/wymiana` (`generated.md`): exchange files are short-lived copies by design; `/opt/wymiana` in vzdump CT 101.
 - Emits no event we read: shares and uploads stay inside FileBrowser.
 
