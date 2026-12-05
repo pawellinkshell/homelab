@@ -15,6 +15,8 @@ Langfuse pokazuje pracę agentów krok po kroku: każda sesja Claude Code z CT 1
 | Przebiegi Cezara | Tags = `cezar` (albo nazwa workflow, np. `pr-review`); wszystkie przeglądy jednego PR to sesja `cezar:pr-<numer>` |
 | Przebiegi Orca | Tags = `orca`; przeglądy jednego PR to sesja `orca:pr-<numer>` |
 | Sesje z laptopa | Tags = `laptop` (Windows) albo `wsl` (WSL Debian) |
+| Koszt wg źródła (maszyny) | zakładka **Users**: użytkownik = źródło (lista źródeł w „Nazwy modeli i źródła”) |
+| Wykres wg źródła | wymiar albo filtr **Environment**; po użytkowniku Langfuse 4 nie grupuje wykresów |
 | Wywołania `claude -p` w usługach | Tags = `ct101` albo nazwa usługi (`paperless-terminy`, `poczta-odsiew`, `pytania`…) |
 | Nieudane polecenia i awarie przebiegów | kroki z poziomem **ERROR** ([co znaczy ERROR](#co-znaczy-error-a-co-ocena-werdyktu)) |
 | Werdykty przeglądów (PASS/FAIL) | ocena (**Score**) `verdict` śladu: w szczegółach śladu i na liście Scores |
@@ -34,6 +36,15 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 - **Werdykt przeglądu** to ocena śladu `verdict` o wartości `PASS` albo `FAIL`, z komentarzem „runda N”. Runda pochodzi z tytułu przebiegu Orca („run N”), a bez niego to kolejne wykonanie kroku w przebiegu. Przebiegi Cezara nie mają rundy.
 - Z API: `GET /api/public/v3/scores?name=verdict` albo metryki z widokiem `scores-categorical`.
 - Ślady wysłane przed wdrożeniem HOM-1005 mają stare poziomy i nie mają ocen.
+
+## Nazwy modeli i źródła
+
+([HOM-1007](https://linear.app/pawel-linkshell-homelab/issue/HOM-1007))
+
+- **Model ma jedną nazwę:** pełny identyfikator, jak w sesjach Claude Code. Krótkie nazwy z przebiegów Orca, Cezara i usług (`opus`, `sonnet`, `haiku`, `anthropic/…`) są zamieniane przy imporcie, np. `opus` na `claude-opus-5-5`.
+- **Źródło** (`ct103`, `laptop`, `wsl`, `cezar`, `orca`, `ct101`) jest na każdej obserwacji jako użytkownik (**Users**) i jako środowisko (**Environment**). Oceny `verdict` tych pól nie mają.
+- **Codex ma „koszt: nieznany”:** Codex CLI nie zapisuje tokenów ani kosztu. Krok Codexa w przebiegu Orca bez kosztu trafia do Langfuse bez kosztu i tokenów, z metadanymi `koszt: nieznany`. To nie znaczy, że był darmowy.
+- Dane wysłane przed wdrożeniem HOM-1007 zostają ze starymi nazwami, kosztem 0 i w środowisku `default`.
 
 ## Skąd są dane
 
