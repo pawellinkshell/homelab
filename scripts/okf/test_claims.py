@@ -233,6 +233,16 @@ class TestCheckOkf(Base):
         errors, _ = check_okf.claim_check(self.cards, [], self.root, REPO)
         self.assertTrue(errors)
 
+    def test_platform_memory_cards_are_cards(self):
+        # HOM-1026: the owner's policies and decisions that apply live under .ai/platform/
+        for sub in ("decisions", "policies"):
+            os.makedirs(os.path.join(self.root, ".ai", "platform", sub))
+            self.write(f".ai/platform/{sub}/x.md", "# x\n")
+            self.write(f".ai/platform/{sub}/index.md", "# i\n")
+            self.assertEqual(claims.card_path(f"platform/{sub}/x"), f".ai/platform/{sub}/x.md")
+        self.assertEqual([p.replace(os.sep, "/") for p in claims.all_cards(self.root)],
+                         [self.card, ".ai/platform/decisions/x.md", ".ai/platform/policies/x.md"])
+
     def test_repo_url_normalised(self):
         with mock.patch.object(claims, "git", return_value="git@github.com:o/homelab.git"), \
                 mock.patch.dict(os.environ, {"OKF_REPO_URL": ""}):

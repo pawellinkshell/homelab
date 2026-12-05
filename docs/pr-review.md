@@ -10,7 +10,7 @@ Każdy PR agenta recenzuje agent w CT 104, domyślnie w silniku Orca, a Cezar zo
    - wiersze A: „Kryteria akceptacji” z zadania,
    - wiersze R: zasady z `CLAUDE.md` (język, dokumentacja, sekrety, adresy IP, `.github/workflows/`, zakres, commity),
    - wiersze V: wiersze recenzji z Macierzy Sprawdzalności dla typów zmian w tym PR (niżej),
-   - wiersze K (HOM-681): karty decyzji z `.ai/okf/decisions/` na `main` (bez `index.md`, kart wycofanych i zastąpionych); recenzent ocenia osobno tylko decyzje, których dotyczy diff, a resztę zbiera w jednym wierszu `K0` z wynikiem `N/A`,
+   - wiersze K (HOM-681): karty decyzji z `.ai/platform/decisions/` na `main` (bez `index.md`, kart wycofanych i zastąpionych); recenzent ocenia osobno tylko decyzje, których dotyczy diff, a resztę zbiera w jednym wierszu `K0` z wynikiem `N/A`,
    - wiersze C: poprawność kodu, bezpieczeństwo, testy.
 
    Komentarz to tabela `# | Result | Evidence` ([HOM-730](https://linear.app/pawel-linkshell-homelab/issue/HOM-730)), bez tekstu kryteriów. W wierszu PASS i N/A dowód to jedna kotwica `plik:linia`, nazwa testu albo najwyżej 4 słowa. W wierszu FAIL jedno zdanie, a pod tabelą sekcja „Fixes required” z jednym zdaniem na taki wiersz. Innego tekstu nie ma, poza liniami `REPRO:` drugiej recenzji (niżej). Druga recenzja ma ten sam format.
@@ -183,7 +183,7 @@ Scalenie to nie wdrożenie. Po scaleniu klasy B skrypt wypisuje, co wdrożyć: s
 
 Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 
-- zasady i ustawienia agenta: `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, Twoje decyzje i reguły `.ai/okf/decisions/**`, `.ai/okf/policies/**`,
+- zasady i ustawienia agenta: `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, Twoje decyzje i reguły `.ai/platform/decisions/**`, `.ai/platform/policies/**`, `.ai/okf/decisions/**`, `.ai/okf/policies/**`,
 - CI: `.github/**`,
 - bramka scalania i recenzji: `scripts/agent/automerge`, `scripts/agent/test_automerge.py`, `scripts/agent/klasy.json`, `.ai/verifiability-matrix.json`, konfiguracja Renovate (co Renovate scala sam), `.gitmodules`,
 - uprawnienia agentów w CT 104: `scripts/orca/silnik.py`, bo ustala flagi, z którymi startuje każdy `claude -p` (pominięcie pytań o uprawnienia, izolacja recenzenta; [HOM-745](https://linear.app/pawel-linkshell-homelab/issue/HOM-745)). Reszta `scripts/orca/` zostaje w klasie A,
