@@ -661,7 +661,7 @@ class Dispatcher(Base):
         self.assertNotIn("github_report", data["snapshot"])
         with open(web.PAGE, encoding="utf-8") as f:
             page = f.read()
-        for want in ("HOLD_GATE", "Brama: ", "guard:override"):
+        for want in ("HOLD_GATE", "blockView", "guard:override"):
             self.assertIn(want, page)
 
     def test_the_dispatchers_pause(self):

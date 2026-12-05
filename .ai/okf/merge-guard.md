@@ -4,7 +4,7 @@ description: merge-guard, the PR dispatcher in CT 103 (target architecture after
 domain: agent-factory
 code_refs: [scripts/agent/merge_guard/**, scripts/agent/test_merge_guard.py, scripts/agent/test_merge_guard_shadow.py, scripts/agent/test_merge_guard_cleanup.py, scripts/agent/test_merge_guard_github.py, deploy/merge-guard/**]
 docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T09:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T22:30:00Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard (HOM-811 … HOM-888)
@@ -13,6 +13,7 @@ Related: [merge-guard-executor](merge-guard-executor.md) (actions, keys, merge, 
 
 ## Facts
 - Feature freeze (HOM-864 A1, HOM-889): from the merge of #868 (2026-12-04) to 2026-12-18 inclusive, merge-guard gets bug fixes only. Scope: `scripts/agent/merge_guard/**`, `scripts/agent/test_merge_guard*.py`, `deploy/merge-guard/**`. A bug fix makes the code do what this card and the executor/panel cards already say, or removes a failure seen in a real run (log, PR), with a test that is red before. A new feature is anything else: a new action, state, stage, key shape, switch, environment variable, GitHub write or panel field, or a changed rule (rounds, retries, gates). During the freeze a feature goes to a Linear issue for after 2026-12-18; a PR that adds one gets a review FAIL. Owner exception (chat, 2026-12-04): HOM-1011 „Dodaj rundy” (panel form + root service `merge-guard-rundy`).
+- Owner exception (2026-12-05): HOM-1077, panel only (panel.html, test, card).
 - Target mode (K7, HOM-855; migration K0–K6 under epic HOM-811): every class A, B, C is run live by `executor.py`, A and B are merged by merge-guard through `automerge`, class B deploy is followed, and every open PR gets the `merge-guard` status and checklist. The stage flags `MERGE_GUARD_LIVE_CLASSES`, `MERGE_GUARD_AUTOMERGE`, `MERGE_GUARD_K6`, `MERGE_GUARD_GITHUB_REPORT` were removed in K7; any leftover line in the env file is ignored.
 - The only switch: `SHADOW_MODE=all` (fuse) in `/etc/default/merge-guard` or the process env, read once per tick through `tryb.py` (`__main__.live_of`; the mode and the merging classes follow from that one read, HOM-888; file path always passed explicitly, never defaulted: tests never read the host file). Fuse on: every class shadow (decisions only, no executor action, no merge; only the round keys of a spent round are recorded in `executor.json`, `executor.record_rounds`, HOM-865), statuses and checklists still written, `tryb.owns_merge` False so session `automerge` merges A/B again, nobody starts reviews automatically. `SHADOW_MODE` unset or `1` = normal (unit sets `1`); `0` refused (exit 2). `/api/status` `mode`: `ACTIVE` or `SHADOW_MODE=all`.
 - `engine.decide(facts, now, signal)` is stateless and pure: one next action per PR head; `decide_queue` shares the limit pauses across PRs. One-time actions carry `Decision.keys`; the executor feeds them back as `Facts.done`.
