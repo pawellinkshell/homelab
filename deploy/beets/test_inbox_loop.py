@@ -73,7 +73,19 @@ class Unpack(unittest.TestCase):
         self.unpack()
         self.assertEqual(self.read("inbox/albumy/Album/utwor.mp3"), "stary")
         self.assertEqual(self.read("inbox/albumy/Album-1/utwor.mp3"), "Album.zip\n")
-        self.assertFalse(os.path.exists(os.path.join(self.d, "inbox/albumy/Album-1.rozpakowywanie")))
+        self.assertEqual([e for e in os.listdir(os.path.join(self.d, "inbox/albumy")) if "rozpakowywanie" in e], [])
+
+    def test_existing_staging_named_dir_is_kept(self):
+        # HOM-1050 A1: a folder that happens to carry the staging name is not deleted.
+        os.makedirs(os.path.join(self.d, "inbox/albumy/Album"))
+        os.makedirs(os.path.join(self.d, "inbox/albumy/Album-1.rozpakowywanie"))
+        self.put("inbox/albumy/Album-1.rozpakowywanie/old.mp3", "stary")
+        self.put("inbox/Album.zip", "nowe")
+        self.unpack()
+        self.assertEqual(self.read("inbox/albumy/Album-1.rozpakowywanie/old.mp3"), "stary")
+        self.assertEqual(self.read("inbox/albumy/Album-1/utwor.mp3"), "Album.zip\n")
+        self.assertEqual([e for e in os.listdir(os.path.join(self.d, "inbox/albumy")) if "rozpakowywanie" in e],
+                         ["Album-1.rozpakowywanie"])
 
 
 if __name__ == "__main__":
