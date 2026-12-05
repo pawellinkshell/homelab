@@ -65,6 +65,13 @@ class BodyTests(unittest.TestCase):
                                     "--wdrozenie", "app-deploy x", "--eval", "redakcyjna: literówka"])
         self.assertEqual((a.wdrozenie, a.eval), ("app-deploy x", "redakcyjna: literówka"))
 
+    def test_repeated_single_value_option_is_an_error(self):
+        """HOM-1105 A1: a second value never replaces the first one silently."""
+        base = ["--issue", "HOM-9", "--tytul", "t", "--zmiany", "z"]
+        for opt in ("--issue", "--tytul", "--wdrozenie", "--eval", "--issue-file", "--base", "--edytuj"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit, msg=opt):
+                pu.parser().parse_args(base + [opt, "1", opt, "2"])
+
     def test_bad_arguments(self):
         with self.assertRaises(pu.Usage):
             pu.parse_dowody(["evidence without a criterion"])
