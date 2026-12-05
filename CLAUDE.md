@@ -25,8 +25,8 @@ Repo: homelab docs (MkDocs, `docs/`) and host config (`deploy/`). Plans and task
 
 ## Clean Agent and Clean AI Workflow (HOM-521, HOM-528)
 
-Policy card `clean-agent` (`.ai/okf/policies/clean-agent.md`) binds every task: act freely inside the mandate, read state before retrying an external write, claims carry the SHA, final report = Zmiany / Weryfikacja / Otwarte with one status (`gotowe`, `częściowo`, `zablokowane: X`, `nieznane`, `nieudane`), retry only with new information.
-Policy card `clean-workflow` (`.ai/okf/policies/clean-workflow.md`, HOM-528) binds anyone who adds or changes a process (Cezar workflow, timer, `automerge`, importer): P2 gates outside the prompt, at most one effect, bounded retries.
+Policy card `clean-agent` (`.ai/platform/policies/clean-agent.md`) binds every task: act freely inside the mandate, read state before retrying an external write, claims carry the SHA, final report = Zmiany / Weryfikacja / Otwarte with one status (`gotowe`, `częściowo`, `zablokowane: X`, `nieznane`, `nieudane`), retry only with new information.
+Policy card `clean-workflow` (`.ai/platform/policies/clean-workflow.md`, HOM-528) binds anyone who adds or changes a process (Cezar workflow, timer, `automerge`, importer): P2 gates outside the prompt, at most one effect, bounded retries.
 
 ## Secrets
 

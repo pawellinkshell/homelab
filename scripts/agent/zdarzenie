@@ -150,7 +150,7 @@ ANSWERED = "factory.owner_ask.answered"
 PUBLISHED = "factory.metrics.published"
 
 # HOM-442: names of the old (UPPER_CASE) types in the convention <context>.<noun>.<past verb>
-# (decision .ai/okf/decisions/event-names.md). A reading aid only: old types stay what is
+# (decision .ai/platform/decisions/event-names.md). A reading aid only: old types stay what is
 # written and read, never renamed in place, so old ledger lines keep their meaning. Contexts
 # are keys of .ai/cezar/domains/*.yaml, except `factory` for factory-wide events (owner asks,
 # invariants; as factory.owner_ask.answered from HOM-441); names used in .ai/cezar/services/*/events.yaml

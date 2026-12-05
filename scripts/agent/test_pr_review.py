@@ -549,7 +549,7 @@ class PrReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("no E rows", r.stderr)
 
-    # HOM-681: decision cards (.ai/okf/decisions) are K lines of the trusted header.
+    # HOM-681: decision cards (.ai/platform/decisions) are K lines of the trusted header.
     def decisions(self):
         d = self.tmp / "decisions"
         d.mkdir()
@@ -601,7 +601,7 @@ class PrReviewTest(unittest.TestCase):
         self.assertNotIn("K: ", json.loads((self.tmp / "posted.json").read_text())["task"])
 
     def test_real_decision_cards(self):
-        self.env["PR_REVIEW_DECYZJE"] = str(PR_REVIEW.parents[2] / ".ai" / "okf" / "decisions")
+        self.env["PR_REVIEW_DECYZJE"] = str(PR_REVIEW.parents[2] / ".ai" / "platform" / "decisions")
         self.start()
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         rows = [l for l in header.splitlines() if l.startswith("K: ")]
@@ -616,7 +616,7 @@ class PrReviewTest(unittest.TestCase):
         # Without PR_REVIEW_DECYZJE the cards come from origin/main, not the PR's worktree.
         root = PR_REVIEW.parents[2]
         ls = subprocess.run(["git", "-C", str(root), "ls-tree", "--name-only", "origin/main",
-                             ".ai/okf/decisions/"], capture_output=True, text=True)
+                             ".ai/platform/decisions/"], capture_output=True, text=True)
         if ls.returncode or not ls.stdout.strip():
             self.skipTest("no origin/main with decision cards")
         del self.env["PR_REVIEW_DECYZJE"]
