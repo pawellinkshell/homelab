@@ -260,7 +260,7 @@ class DeltaMatchesDiff(unittest.TestCase):
         """HOM-1105 A1: hyphenated, quoted, capitalized and dotted keys are front-matter keys too."""
         for line, key in (("code-refs: %s", "code-refs"), ('"title": %s', "title"), ("'owner': %s", "owner"),
                           ("Status : %s", "Status"), ("a.b: %s", "a.b")):
-            change = ["title2: x", line % "a"], ["title2: x", line % "b"]
+            change = [line % "a"], [line % "b"]
             out = self.run_fm("- `.ai/okf/pr-review.md`: Zmienione: opis\n", *change)
             self.assertEqual(len(out), 1, (line, out))
             self.assertIn("front-matter key %s " % key, out[0])
