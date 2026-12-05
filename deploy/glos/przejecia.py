@@ -437,6 +437,13 @@ def skomentuj(issue, tekst, klucz):
         os.unlink(f.name)
 
 
+def wiadomosc_commitu(issue, dopisane, tyg, pliki):
+    return (f"Voice: dictionary entries from the takeover log, week {tyg} ({issue})\n\n"
+            f"{len(dopisane)} repeated commands Claude took over, added to category przejecia by\n"
+            "deploy/glos/przejecia.py (HOM-378); generated files from generuj.py.\n\n"
+            "OKF-unchanged: smart-home\n")
+
+
 def otworz_pr(issue, s_nowy, dopisane, tyg):
     """Branch in this worktree (from origin/main), dictionary + generated files, test, commit, push, PR."""
     galaz = f"{issue.lower()}-slownik-przejecia"
@@ -451,11 +458,9 @@ def otworz_pr(issue, s_nowy, dopisane, tyg):
     zmiany = _sprawdz(run(["git", "-C", REPO, "status", "--porcelain"]), "git status")
     ha_zmiana = "ha-zdania/" in zmiany
     _sprawdz(run(["git", "-C", REPO, "add", "deploy/glos"]), "git add")
-    msg = (f"Voice: dictionary entries from the takeover log, week {tyg} ({issue})\n\n"
-           f"{len(dopisane)} repeated commands Claude took over, added to category przejecia by\n"
-           "deploy/glos/przejecia.py (HOM-378); generated files from generuj.py.\n\n"
-           "OKF-unchanged: smart-home\n")
-    _sprawdz(run(["git", "-C", REPO, "commit", "-q", "-F", "-"], input=msg), "git commit")
+    pliki = _sprawdz(run(["git", "-C", REPO, "diff", "--cached", "--name-only"]), "git diff").splitlines()
+    _sprawdz(run(["git", "-C", REPO, "commit", "-q", "-F", "-"], input=wiadomosc_commitu(issue, dopisane, tyg, pliki)),
+             "git commit")
     _sprawdz(run(["git", "-C", REPO, "push", "-q", "-u", "origin", galaz], timeout=120), "git push")
     url = _sprawdz(run(["gh", "pr", "create", "--base", "main", "--head", galaz,
                         "--title", f"Głos: słownik z dziennika przejęć, tydzień {tyg} ({issue})",
