@@ -4,7 +4,7 @@ description: Headless Chromium (Playwright MCP) for agents that sees only the re
 domain: agent-factory
 code_refs: [deploy/bramka/docker-compose.yml, deploy/bramka/Caddyfile, scripts/smoke/e2e.py, deploy/cezar/cezar-mcp-przegladarka]
 docs: [docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T14:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T11:45:00Z}
 stale_after: "2027-02-12"
 ---
 # Agent browser (Playwright MCP behind the gate)
@@ -26,7 +26,7 @@ stale_after: "2027-02-12"
 2. Interact by `ref` from the snapshot (`browser_click`, `browser_type`); read again with `browser_snapshot`.
 3. Close with `browser_close` when done (frees the context).
 4. Without MCP (scripts, Cezar): `python3 scripts/smoke/e2e.py --pokaz <url>` prints the snapshot.
-5. New gate service (or port like 8207): add its start page and expected pattern to `STRONY` in `e2e.py`, map its stack in `STOSY` (and drop it from `BEZ_E2E`); the `:8299` proxy regex `82(0[0-47-9]|1[0-8])`, the compose port list and `e2e.py` test need the new port.
+5. New gate service (or port like 8207): of a stack with `module.yaml`: `smoke.e2e` there, then `python3 scripts/okf/module_contracts.py --write` (HOM-1027); without an owner: add its start page and expected pattern to `STRONY` in `e2e.py`, map its stack in `STOSY` (and drop it from `BEZ_E2E`); the `:8299` proxy regex `82(0[0-47-9]|1[0-8])`, the compose port list and `e2e.py` test need the new port.
 
 ## Don't
 - No screenshots by default (layout tickets excepted, see Do 0): a snapshot costs ~1–5k tokens as text, a screenshot ~1.5k tokens per image and tells less. Take `browser_take_screenshot` only when the look itself is the question (layout, colours), at most one per page, and say why.

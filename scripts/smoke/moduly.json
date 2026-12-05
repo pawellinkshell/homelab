@@ -1,0 +1,525 @@
+{
+ "beets": {
+  "checks": [
+   {
+    "name": "kontenery",
+    "kind": "containers"
+   }
+  ],
+  "e2e": {
+   "none": "pętla importu muzyki, bez WWW"
+  },
+  "deploy": {
+   "mode": "manual",
+   "why": "oba obrazy są budowane lokalnie (Dockerfile, requirements), a stos nie ma testu smoke; po aktualizacji trzeba obejrzeć pętlę importu",
+   "component": false
+  }
+ },
+ "ezviz-proxy": {
+  "checks": [
+   {
+    "name": "kontenery",
+    "kind": "containers"
+   }
+  ],
+  "e2e": {
+   "none": "proxy kamery bez własnej strony"
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "filebrowser": {
+  "checks": [
+   {
+    "name": "strona",
+    "kind": "gate",
+    "path": "filebrowser"
+   }
+  ],
+  "e2e": {
+   "name": "filebrowser",
+   "port": 8216,
+   "expect": "FileBrowser",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "firefly": {
+  "checks": [
+   {
+    "name": "logowanie",
+    "kind": "custom",
+    "fn": "firefly_login"
+   },
+   {
+    "name": "API",
+    "kind": "custom",
+    "fn": "firefly_api"
+   }
+  ],
+  "e2e": {
+   "name": "firefly",
+   "port": 8213,
+   "expect": "(?i)firefly|login",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "glances": {
+  "checks": [
+   {
+    "name": "pve glances-api@192.168.51.10.service",
+    "kind": "units",
+    "unit": "glances-api@192.168.51.10.service",
+    "target": "pve"
+   }
+  ],
+  "e2e": {
+   "none": "agent metryk hosta, bez strony za bramką"
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": true
+  }
+ },
+ "glos": {
+  "checks": [
+   {
+    "name": "Piper",
+    "kind": "wyoming",
+    "port": 10200,
+    "want": "pl_PL"
+   },
+   {
+    "name": "Speech-to-Phrase",
+    "kind": "wyoming",
+    "port": 10300,
+    "want": "\"pl"
+   }
+  ],
+  "e2e": {
+   "none": "usługi Wyoming (Piper, Speech-to-Phrase), bez WWW"
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "homeassistant": {
+  "checks": [
+   {
+    "name": "manifest",
+    "kind": "gate",
+    "path": "homeassistant",
+    "body": "Home"
+   }
+  ],
+  "e2e": {
+   "name": "homeassistant",
+   "port": 8204,
+   "expect": "Home Assistant",
+   "after_deploy": false
+  }
+ },
+ "homepage": {
+  "checks": [
+   {
+    "name": "panel",
+    "kind": "custom",
+    "fn": "homepage_page"
+   },
+   {
+    "name": "hoststats",
+    "kind": "custom",
+    "fn": "homepage_hoststats"
+   },
+   {
+    "name": "dysk CT 101",
+    "kind": "custom",
+    "fn": "homepage_dysk"
+   },
+   {
+    "name": "pamięć CT 101",
+    "kind": "custom",
+    "fn": "homepage_pamiec"
+   },
+   {
+    "name": "pliki stanu z CT 101",
+    "kind": "custom",
+    "fn": "homepage_stan"
+   },
+   {
+    "name": "Beszel",
+    "kind": "gate",
+    "path": "beszel"
+   },
+   {
+    "name": "Gatus",
+    "kind": "gate",
+    "path": "gatus",
+    "body": "UP"
+   }
+  ],
+  "e2e": {
+   "name": "panel",
+   "port": 8207,
+   "expect": "Infrastruktura",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "immich": {
+  "checks": [
+   {
+    "name": "ping",
+    "kind": "custom",
+    "fn": "immich_ping"
+   },
+   {
+    "name": "znane zdjęcie",
+    "kind": "custom",
+    "fn": "immich_asset"
+   }
+  ],
+  "known": {
+   "asset_id": "fb0fd8ab-d88e-4af2-ae47-e83d76aa8d0b"
+  },
+  "e2e": {
+   "name": "immich",
+   "port": 8201,
+   "expect": "Immich",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "manual",
+   "why": "Immich migruje bazę Postgres przy starcie, przed aktualizacją potrzebny jest zrzut `pg_dump`, a app-rollback nie cofa bazy",
+   "component": false
+  }
+ },
+ "immich-power-tools": {
+  "checks": [
+   {
+    "name": "kontenery",
+    "kind": "containers"
+   }
+  ],
+  "e2e": {
+   "name": "immich-power-tools",
+   "port": 8217,
+   "expect": "(?i)power tools|immich",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "jellyfin": {
+  "checks": [
+   {
+    "name": "health",
+    "kind": "gate",
+    "path": "jellyfin",
+    "body": "Healthy"
+   }
+  ],
+  "e2e": {
+   "name": "jellyfin",
+   "port": 8209,
+   "expect": "Jellyfin",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "metryki": {
+  "checks": [
+   {
+    "name": "kontenery",
+    "kind": "containers"
+   }
+  ],
+  "e2e": {
+   "none": "zbieracz metryk bez strony"
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "navidrome": {
+  "checks": [
+   {
+    "name": "ping",
+    "kind": "gate",
+    "path": "navidrome"
+   }
+  ],
+  "e2e": {
+   "name": "navidrome",
+   "port": 8208,
+   "expect": "Navidrome",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "paperless": {
+  "checks": [
+   {
+    "name": "API",
+    "kind": "custom",
+    "fn": "paperless_api"
+   },
+   {
+    "name": "wyszukiwanie",
+    "kind": "custom",
+    "fn": "paperless_search"
+   },
+   {
+    "name": "MCP",
+    "kind": "http",
+    "port": 8130,
+    "path": "/health",
+    "body": "\"ok\""
+   },
+   {
+    "name": "MCP bez tokenu",
+    "kind": "http",
+    "port": 8130,
+    "path": "/mcp",
+    "status": 401
+   }
+  ],
+  "known": {
+   "query": "umowa"
+  },
+  "e2e": {
+   "name": "paperless",
+   "port": 8202,
+   "expect": "Paperless",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "pocket-id": {
+  "checks": [
+   {
+    "name": "healthz",
+    "kind": "gate",
+    "path": "pocket-id",
+    "status": 204
+   },
+   {
+    "name": "jedno logowanie",
+    "kind": "gate",
+    "path": "sso",
+    "body": "OK"
+   }
+  ],
+  "e2e": {
+   "name": "pocket-id",
+   "port": 8211,
+   "expect": "(?i)pocket id|sign in|passkey",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "manual",
+   "why": "Pocket ID migruje bazę SQLite przy starcie, app-rollback nie cofa bazy, a awaria blokuje logowanie do wszystkich usług",
+   "component": false
+  }
+ },
+ "poczta": {
+  "checks": [
+   {
+    "name": "webmail",
+    "kind": "custom",
+    "fn": "poczta_webmail"
+   },
+   {
+    "name": "IMAP",
+    "kind": "custom",
+    "fn": "poczta_imap"
+   }
+  ],
+  "e2e": {
+   "name": "poczta",
+   "port": 8210,
+   "expect": "Poczta",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "pytania": {
+  "checks": [
+   {
+    "name": "model claude",
+    "kind": "gate",
+    "path": "pytania",
+    "body": "\"claude:latest\""
+   },
+   {
+    "name": "Whisper",
+    "kind": "wyoming",
+    "port": 10301,
+    "want": "\"pl"
+   }
+  ],
+  "e2e": {
+   "none": "API dla asystenta głosowego, bez strony"
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "smoke": {
+  "checks": [
+   {
+    "name": "103 homelab-renowacja.timer",
+    "kind": "units",
+    "unit": "homelab-renowacja.timer",
+    "target": "103"
+   }
+  ],
+  "e2e": {
+   "none": "same testy działania, bez WWW"
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": true
+  }
+ },
+ "spliit": {
+  "checks": [
+   {
+    "name": "health",
+    "kind": "gate",
+    "path": "spliit"
+   }
+  ],
+  "e2e": {
+   "name": "spliit",
+   "port": 8214,
+   "expect": "Spliit",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "tailnet": {
+  "checks": [
+   {
+    "name": "kontenery",
+    "kind": "containers"
+   }
+  ],
+  "e2e": {
+   "none": "kontenery Tailscale, bez własnej strony"
+  },
+  "deploy": {
+   "mode": "after-owner-merge",
+   "component": false
+  }
+ },
+ "vzdump-check": {
+  "checks": [
+   {
+    "name": "pve vzdump-check.timer",
+    "kind": "units",
+    "unit": "vzdump-check.timer",
+    "target": "pve"
+   }
+  ],
+  "e2e": {
+   "none": "skrypt kontroli kopii, bez WWW"
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": true
+  }
+ },
+ "wiedza": {
+  "checks": [
+   {
+    "name": "budowa",
+    "kind": "gate",
+    "path": "wiedza",
+    "body": "ok "
+   },
+   {
+    "name": "strona",
+    "kind": "gate",
+    "path": "wiedza-strona",
+    "body": "Wiedza"
+   }
+  ],
+  "e2e": {
+   "name": "wiedza",
+   "port": 8212,
+   "expect": "Wiedza",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "wymiana": {
+  "checks": [
+   {
+    "name": "kontenery",
+    "kind": "containers"
+   }
+  ],
+  "e2e": {
+   "none": "API wymiany plików na Funnelu, bez strony za bramką"
+  },
+  "deploy": {
+   "mode": "auto",
+   "component": false
+  }
+ },
+ "zdrowie": {
+  "checks": [
+   {
+    "name": "kontenery",
+    "kind": "containers"
+   }
+  ],
+  "e2e": {
+   "name": "zdrowie",
+   "port": 8215,
+   "expect": "Grafana",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "manual",
+   "why": "garmin-fetch-data restartuje się w pętli przy każdej awarii łącza (HOM-480), a stos nie ma testu smoke, więc sprawdzenie kontenerów wycofałoby dobrą wersję",
+   "component": false
+  }
+ }
+}

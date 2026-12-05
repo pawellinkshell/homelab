@@ -47,28 +47,16 @@ REFUSED = "sięga tylko bramki"
 
 # Start page of each service through the gate and a pattern the page snapshot must contain.
 # The snapshot is the accessibility tree (roles, names, text), not pixels.
+# Pages without a module.yaml owner; every other page comes from moduly.json (HOM-1027).
+# HOM-620: ports 8208 and up are start pages without a gate credential (Caddyfile `podglad`,
+# one port per app); apps with a login show only their login form (level A).
 STRONY = {
     "bramka": (f"{GATE}:8200/zdrowie", r"\bok\b"),
-    "immich": (f"{GATE}:8201/", r"Immich"),
-    "paperless": (f"{GATE}:8202/", r"Paperless"),
     "pve": (f"{GATE}:8203/", r"Proxmox"),
-    "homeassistant": (f"{GATE}:8204/", r"Home Assistant"),
-    # HOM-554: the owner's panel (CT 109), so agents check layout changes themselves.
-    "panel": (f"{GATE}:8207/", r"Infrastruktura"),
-    # HOM-620: start pages without a gate credential (Caddyfile `podglad`, one port per app).
-    # Apps with a login show only their login form (level A).
-    "navidrome": (f"{GATE}:8208/", r"Navidrome"),
-    "jellyfin": (f"{GATE}:8209/", r"Jellyfin"),
-    "poczta": (f"{GATE}:8210/", r"Poczta"),
-    "pocket-id": (f"{GATE}:8211/", r"(?i)pocket id|sign in|passkey"),
-    "wiedza": (f"{GATE}:8212/", r"Wiedza"),
-    "firefly": (f"{GATE}:8213/", r"(?i)firefly|login"),
-    "spliit": (f"{GATE}:8214/", r"Spliit"),
-    "zdrowie": (f"{GATE}:8215/", r"Grafana"),
-    "filebrowser": (f"{GATE}:8216/", r"FileBrowser"),
-    "immich-power-tools": (f"{GATE}:8217/", r"(?i)power tools|immich"),
     "langfuse": (f"{GATE}:8218/", r"(?i)langfuse|sign in"),
 }
+E2E = {stack: m["e2e"] for stack, m in smoke.MODULY.items() if "e2e" in m}
+STRONY.update({p["name"]: (f"{GATE}:{p['port']}/", p["expect"]) for p in E2E.values() if "port" in p})
 # Ports the :8299 proxy refuses until the gate with them is deployed (HOM-620): SKIP, not ❌,
 # so a smoke deployed before the gate does not roll back an app.
 NOWE_PORTY = {name for name, (url, _) in STRONY.items() if re.search(r":82(0[89]|1\d)/", url)}
@@ -351,33 +339,22 @@ STACKS = {
 # Stack (deploy/pve-op/policy.toml [apps]) or component ([deploy]) → its browser checks, run by
 # wdroz.py after each deploy. HA and PVE are no stack: only the 30-min timer checks them.
 STOSY = {
-    "immich": ["immich strona"],
-    "paperless": ["paperless strona"],
-    "homepage": ["panel strona"],
     "bramka": ["bramka strona", *[f"{label} zablokowany" for label in ZAKAZANE]],
-    **{name: [f"{name} strona"] for name in sorted(NOWE_PORTY)},
+    "langfuse": ["langfuse strona"],
+    **{stack: [f"{p['name']} strona"] for stack, p in E2E.items() if p.get("after_deploy")},
 }
 # Stacks and components without a browser check, with the reason.
 BEZ_E2E = {
-    "ezviz-proxy": "proxy kamery bez własnej strony",
-    "wymiana": "API wymiany plików na Funnelu, bez strony za bramką",
-    "glos": "usługi Wyoming (Piper, Speech-to-Phrase), bez WWW",
     "ct101-op": "polecenie SSH w CT 101 bez strony (HOM-625)",
-    "pytania": "API dla asystenta głosowego, bez strony",
-    "tailnet": "kontenery Tailscale, bez własnej strony",
-    "metryki": "zbieracz metryk bez strony",
     "wud-krytyczne": "WUD w CT 109: API za tokenem, wynik widać w kafelku „Aplikacje”",
-    "beets": "pętla importu muzyki, bez WWW",
     "update-report": "raport aktualizacji, bez WWW",
-    "glances": "agent metryk hosta, bez strony za bramką",
     "cezar": "API Cezara za tokenem, bez strony dla przeglądarki",
     "unattended-upgrades": "konfiguracja systemu, bez WWW",
-    "vzdump-check": "skrypt kontroli kopii, bez WWW",
     "nightly-backup": "skrypt nocnej kopii, bez WWW",
     "claude-usage": "pliki JSON dla Homepage; ich odczyt sprawdza strona panelu",
-    "smoke": "same testy działania, bez WWW",
     "lab": "Caddy z HTTPS dla lab.home; przeglądarka nie sięga HTTPS („HTTPS zablokowany”)",
     "straznik-lacza": "strażnik łącza Lenovo, bez WWW",
+    **{stack: p["none"] for stack, p in E2E.items() if "none" in p},
 }
 
 

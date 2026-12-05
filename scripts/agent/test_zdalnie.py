@@ -378,7 +378,7 @@ class A8Inventory(unittest.TestCase):
                 self.assertEqual(r.stdout, "")
 
     def test_installed_copy_without_scripts_agent_still_runs(self):
-        for name in ("smoke.py", "smoke.json"):
+        for name in ("smoke.py", "smoke.json", "moduly.json"):
             shutil.copy(ROOT / "scripts/smoke" / name, self.tmp / name)
         r = subprocess.run([sys.executable, "-I", str(self.tmp / "smoke.py"), "--list"],
                            env=self.env, cwd=self.tmp, capture_output=True, text=True, timeout=30)

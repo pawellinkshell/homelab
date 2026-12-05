@@ -2,11 +2,15 @@
 """Reader and validator of module.yaml, the runner contract of a module or platform service
 (HOM-1023). Format: .ai/okf-format.md, „module.yaml: runner contract (T5)”.
 
-service_facts.py runs load() on every change; run alone:
-  python3 scripts/okf/module_contracts.py        exit 1 when a module.yaml breaks the format
+It also generates the runners' data files from the contracts (HOM-1027: smoke runner).
+service_facts.py runs check() on every change; run alone:
+  python3 scripts/okf/module_contracts.py          exit 1 when a module.yaml breaks the format
+                                                   or a generated file differs
+  python3 scripts/okf/module_contracts.py --write  regenerate the generated files
 
 Stdlib only (miniyaml.py).
 """
+import argparse
 import ast
 import json
 import os
@@ -22,6 +26,8 @@ OWNER_DIRS = (".ai/modules", ".ai/platform/services")
 DEPLOY_REF = re.compile(r"^deploy/([^/*]+)/\*\*$")
 POLICY = "deploy/pve-op/policy.toml"
 SMOKE_PY = "scripts/smoke/smoke.py"
+# The smoke runner's data, committed twice like every file of scripts/smoke (test_smoke_copy.py).
+SMOKE_DATA = ("scripts/smoke/moduly.json", "deploy/smoke/moduly.json")
 # Named steps a backup runner runs before a copy.
 # shortcut: a fixed set, until the backup runner's T5 PR defines its named steps.
 BEFORE = {"paperless-export"}
@@ -182,6 +188,8 @@ def _owner(errors, root, owner, text, policy, functions, seen):
     if "smoke" in top:
         _smoke(errors, f"{where}: smoke", top["smoke"], manifest, functions)
     deployable = bool(stacks) and stack in policy
+    if deployable and "smoke" not in top:
+        errors.append(f"{where}: smoke is required: {stack} is in {POLICY}")
     if deployable != ("deploy" in top):
         errors.append(f"{where}: deploy is " + (f"required: {stack} is in {POLICY}" if deployable
                                                 else f"forbidden: {stack} is not in {POLICY}"))
@@ -233,15 +241,94 @@ def load(root=ROOT):
             continue
         if entry:
             owners[owner] = entry
-    return owners, errors
+    return owners, errors + _without_file(root, policy, dict(found))
 
 
-def main():
-    owners, errors = load(ROOT)
+def _without_file(root, policy, have):
+    """A stack of policy.toml whose owner may carry module.yaml and has none: the runners would
+    silently lose it."""
+    errors = []
+    for parent in OWNER_DIRS:
+        d = os.path.join(root, parent)
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            card = re.match(r"^---\n(.*?)\n---\n", _read(root, f"{parent}/{name}/card.md") or "", re.S)
+            if f"{parent}/{name}" in have or not card:
+                continue
+            try:
+                refs = (miniyaml.loads(card.group(1)) or {}).get("code_refs") or []
+            except Exception:  # noqa: BLE001, S112 - check_okf reports a broken card
+                continue
+            stacks = {m.group(1) for m in (DEPLOY_REF.match(str(r)) for r in refs) if m}
+            if len(stacks) == 1 and (stack := stacks.pop()) in policy \
+                    and _read(root, f"deploy/{stack}/manifest.json") is not None:
+                errors.append(f"{parent}/{name}: no module.yaml, but {stack} is in {POLICY}")
+    return errors
+
+
+def smoke_data(root, owners):
+    """(text of the smoke runner's data file, errors): {stack: checks, known, e2e, deploy}, with
+    what the runner cannot read at run time resolved (unit host, CT, apps stack or component)."""
+    components = set(tomllib.loads(_read(root, POLICY))["deploy"]["components"]) if owners else set()
+    data, errors = {}, []
+    for owner, (stack, top) in sorted(owners.items(), key=lambda o: o[1][0]):
+        if stack in data:
+            errors.append(f"{owner}/module.yaml: a second owner of stack {stack}")
+        manifest = json.loads(_read(root, f"deploy/{stack}/manifest.json") or "{}")
+        smoke, entry = top.get("smoke", {}), {}
+        checks = [dict(c) for c in smoke.get("checks", [])]
+        for c in checks:
+            if c["kind"] == "units":
+                c["target"] = manifest["targets"][0]
+            # shortcut: the runner reaches app ports and containers in CT 101 only, until a
+            # module in another CT needs such a check
+            elif c["kind"] in ("http", "wyoming", "containers") and manifest.get("ct") != "101":
+                errors.append(f"{owner}/module.yaml: kind {c['kind']} works only for a stack in CT 101")
+        entry["checks"] = checks
+        if "known" in smoke:
+            entry["known"] = smoke["known"]
+        page = smoke.get("e2e")
+        if page and "port" in page:
+            # without a stack the page runs only on the timer, never after a deploy
+            entry["e2e"] = {"name": stack, **page, "after_deploy": bool(manifest)}
+        elif page:
+            entry["e2e"] = page
+        if "deploy" in top:
+            entry["deploy"] = {**top["deploy"], "component": stack in components}
+        data[stack] = entry
+    names = [e["e2e"]["name"] for e in data.values() if "name" in e.get("e2e", {})]
+    errors += [f"module.yaml: e2e page {n!r} twice" for n in sorted(set(names)) if names.count(n) > 1]
+    return json.dumps(data, ensure_ascii=False, indent=1) + "\n", errors
+
+
+def check(root=ROOT, write=False):
+    """Errors of every module.yaml and of the files generated from them; write=True regenerates
+    the files instead of comparing (only from valid contracts)."""
+    owners, errors = load(root)
+    if errors:
+        return errors
+    text, errors = smoke_data(root, owners)
+    if errors:
+        return errors
+    for rel in SMOKE_DATA:
+        if write:
+            with open(os.path.join(root, rel), "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        elif _read(root, rel) != (text if owners else None):
+            errors.append(f"{rel} differs from module.yaml "
+                          "(run: python3 scripts/okf/module_contracts.py --write)")
+    return errors
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--write", action="store_true", help="regenerate the runners' data files")
+    args = ap.parse_args(argv)
+    errors = check(ROOT, write=args.write)
     for e in errors:
         print("FAIL " + e)
     if not errors:
-        print(f"OK   {len(owners)} module.yaml file(s)")
+        print(f"OK   {len(load(ROOT)[0])} module.yaml file(s), generated files "
+              + ("written" if args.write else "match"))
     return 1 if errors else 0
 
 
