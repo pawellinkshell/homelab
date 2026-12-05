@@ -96,6 +96,17 @@ class TestStates(Base):
         self.assertEqual(self.states(), [("c-bc", "ok")])
 
 
+class TestAllCards(Base):
+    def test_stale_claim_in_module_card_is_checked(self):
+        # HOM-1073 A2
+        os.makedirs(os.path.join(self.root, ".ai", "modules", "m"))
+        self.write(".ai/modules/m/card.md", CARD % (REPO, sha("b = 2", "c = 30")))
+        results, errors = claims.check(claims.all_cards(self.root), self.root, REPO)
+        self.assertEqual(errors, [])
+        self.assertIn((".ai/modules/m/card.md", "changed"), [(r["card"], r["state"]) for r in results])
+        self.assertEqual(claims.card_path("modules/m", self.root), ".ai/modules/m/card.md")
+
+
 class TestStructure(Base):
     def errors(self, text):
         self.write(self.card, text)

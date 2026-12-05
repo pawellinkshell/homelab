@@ -7,7 +7,7 @@ emits:
     consumers: [paperless.terminy]
   - name: paperless.deadline.updated
     carrier: file stan/terminy.json (CT 101 /opt/paperless/stan, copied to CT 109 by metryki-stan)
-    consumers: [homepage, home-assistant, daily-report]
+    consumers: [homepage, homeassistant, daily-report]
   - name: paperless.receipt.read
     carrier: stan/paragony/kolejka.json, stan/paragony/paragony.sqlite, stan/paragony/zdjecia/
     consumers: [firefly]
