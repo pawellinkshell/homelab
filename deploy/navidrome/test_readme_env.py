@@ -195,6 +195,30 @@ class TsAuthKey(unittest.TestCase):
                     self.assertEqual(os.listdir(d), [".env"])
                     self.assertIn("nic nie zmieniono", r.stderr)
 
+    def test_writers_never_touch_env_they_do_not_replace(self):
+        # HOM-1060 B5: a refused .env keeps its timestamps, and a failed write never creates an absent one.
+        for path, marker, stdin in WRITERS:
+            line = STUBS + "cd() { :; }; " + raw_line(path, marker)
+            with self.subTest(path=os.path.basename(os.path.dirname(path)), marker=marker, case="refused"):
+                d = tempfile.mkdtemp()
+                env = os.path.join(d, ".env")
+                with open(env, "w") as f:
+                    f.write("A=1\nX='a\n")
+                os.utime(env, (1000000000, 1000000000))
+                subprocess.run(["bash", "-c", line], cwd=d, input=stdin, text=True, capture_output=True, timeout=10)
+                self.assertEqual(os.stat(env).st_mtime, 1000000000)
+            with self.subTest(path=os.path.basename(os.path.dirname(path)), marker=marker, case="absent"):
+                d = tempfile.mkdtemp()
+                subprocess.run(["bash", "-c", "mv() { return 1; }; " + line], cwd=d, input=stdin, text=True,
+                               capture_output=True, timeout=10)
+                self.assertFalse(os.path.exists(os.path.join(d, ".env")))
+            with self.subTest(path=os.path.basename(os.path.dirname(path)), marker=marker, case="absent ok"):
+                d = tempfile.mkdtemp()
+                subprocess.run(["bash", "-c", line], cwd=d, input=stdin, text=True, capture_output=True, timeout=10)
+                text = open(os.path.join(d, ".env")).read()
+                self.assertTrue(text.startswith("TS_AUTHKEY=k" if "Tailscale" in marker else "ND_LASTFM_APIKEY=k"), text)
+                self.assertEqual(os.stat(os.path.join(d, ".env")).st_mode & 0o777, 0o600)
+
     def test_writers_accept_a_normal_env(self):
         # HOM-1060 B5: comments, closed quotes and other keys do not block a write.
         env = ("# it's ND_LASTFM_APIKEY and TS_AUTHKEY\n\nND_LASTFM_APIKEY=a\nND_LASTFM_SECRET=b\n"
