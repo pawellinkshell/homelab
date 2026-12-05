@@ -588,26 +588,14 @@ function blocks(p) {
   const found = [];
   const add = (id, mark, why, appears, conditions, remover) =>
     found.push({ id, mark, why, appears, conditions, remover });
-  const review = (status, text) =>
-    ({ text, ok: status === "PASS" ? true : status === "nie_dotyczy" ? null : false });
   const override = " Można to też świadomie pominąć etykietą „guard:override”.";
   for (const id of p.gates || []) {
     const dep = /^depends-on:#(\d+)$/.exec(id);
-    if (id === "hold" && p.klasa === "B") {
-      const s = p.statuses || {};
-      add(id, "hold: pauza przed scaleniem", "PR ma etykietę „hold”, więc automat go nie rusza.",
-        "Najpewniej reguła z 5 grudnia dla PR-ów zmieniających pliki w deploy/. W innym razie " +
-        "ktoś wstrzymał PR ręcznie. Reguła nie wygasa sama 18 grudnia: obowiązuje, dopóki nie " +
-        "zmienią się ustawienia automatu scalającego.",
-        [review(s.recenzja_claude, "Recenzja Claude PASS na najnowszym commicie"),
-          review(s.recenzja_codex, "Druga recenzja (Codex) PASS na tym samym commicie" +
-            (s.recenzja_codex === "doradczo" ? " (teraz tylko doradcza; mogła się też nie udać)" : "")),
-          { text: "Etykieta „hold” zdjęta", ok: false }],
-        "Etykietę zdejmuje agent, który ją nałożył." + override);
-    } else if (id === "hold" || id === "wip") {
-      add(id, id + ": ręczna pauza", "PR ma etykietę „" + id + "”, więc automat go nie rusza.",
-        "Ktoś wstrzymał PR ręcznie.", [{ text: "Etykieta „" + id + "” zdjęta", ok: false }],
-        "Etykietę zdejmuje ten, kto ją założył." + override);
+    if (id === "hold" || id === "wip") {  // HOM-1101: the row names the label, not who added it
+      add(id, id + ": wstrzymany etykietą", "PR ma etykietę „" + id + "”, więc automat go nie rusza.",
+        "Pochodzenie nieznane: panel nie wie, kto i dlaczego założył tę etykietę.",
+        [{ text: "Etykieta „" + id + "” zdjęta", ok: false }],
+        "Nie wiadomo, kto ma ją zdjąć." + override);
     } else if (id === "draft") {
       add(id, "szkic", "PR jest szkicem.", "Autor otworzył go jako niegotowy.",
         [{ text: "PR oznaczony jako gotowy do recenzji", ok: false }], "Robi to autor PR-a.");

@@ -282,27 +282,33 @@ class PanelBlocks(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
 
-    def row(self, *labels):
-        facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B",
-                                       needs_eval=False),), labels=labels)
-        row = shadow.pr_row("t", facts, engine.decide(facts, NOW))
-        row["statuses"].update(recenzja_claude="PASS", recenzja_codex="doradczo")
-        return row
+    def row(self, *labels, klasa="B", draft=False):
+        facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa=klasa,
+                                       needs_eval=False),), labels=labels, draft=draft)
+        return shadow.pr_row("t", facts, engine.decide(facts, NOW))
 
-    def test_a_hold_shows_a_marker_with_reason_origin_and_conditions(self):
-        # HOM-1077 A1: hold, class B, Codex advisory -> marker, why, where from, conditions
-        row = self.row("hold")
-        self.assertEqual((row["klasa"], row["gates"]), ("B", ["hold"]))
+    def test_a_hold_of_unknown_origin_says_so_and_guesses_nothing(self):
+        # HOM-1101 A1: the row carries only the label, whatever the class: no origin, no remover
+        rows = [self.row(label, klasa=klasa) for label in ("hold", "wip") for klasa in "AB"]
+        for row, tree in zip(rows, self.rows(*rows)):
+            [found] = marks(tree)
+            shown = text(found).lower()
+            for want in ("pochodzenie nieznane", "nie wiadomo, kto ma"):
+                self.assertIn(want, shown, row["klasa"])
+            for guess in ("najpewniej", "reguła", "ręczn", "nałożył", "recenzja"):
+                self.assertNotIn(guess, shown, row["klasa"])
+            self.assertEqual([n["ok"] for n in walk(found) if n["ok"] is not None], ["false"])
+
+    def test_a_block_of_known_origin_names_origin_and_remover(self):
+        # HOM-1101 A2: a gate the engine derives itself (a draft)
+        row = self.row(draft=True)
+        self.assertEqual(row["gates"], ["draft"])
         [tree] = self.rows(row)
-        found = marks(tree)
-        self.assertEqual(len(found), 1, "no hold marker in the row")
-        shown = text(found[0])
-        for want in ("hold", "pauza", "reguła"):
-            self.assertIn(want, shown.lower())
-        conditions = {text(n): n["ok"] for n in walk(found[0]) if n["ok"] is not None}
-        for want, ok in (("Recenzja Claude PASS na najnowszym commicie", "true"),
-                         ("Druga recenzja (Codex) PASS na tym samym commicie", "false")):
-            self.assertEqual([v for k, v in conditions.items() if want in k], [ok], conditions)
+        [found] = marks(tree)
+        shown = text(found)
+        for want in ("Autor otworzył go jako niegotowy.", "Robi to autor PR-a."):
+            self.assertIn(want, shown)
+        self.assertNotIn("nieznane", shown.lower())
 
     def test_no_block_or_an_override_shows_no_marker(self):
         # HOM-1077 A2
