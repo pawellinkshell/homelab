@@ -63,6 +63,7 @@ class Unpack(unittest.TestCase):
         self.assertEqual(self.read("odlozone/archiwa-uszkodzone/Album zepsute.rar"), "stare uszkodzone")
         self.assertEqual(self.read("odlozone/archiwa-uszkodzone/Album zepsute-1.rar"), "nowe uszkodzone")
         self.assertFalse(os.path.exists(os.path.join(self.d, "inbox/Album.zip")))
+        self.assertEqual(self.read("inbox/albumy/Album/utwor.mp3"), "Album.zip\n")
 
     def test_unpack_target_file_with_same_name_is_kept(self):
         # HOM-1042 A2: an unpacked file does not overwrite a file of the same name in the target folder.

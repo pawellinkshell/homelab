@@ -19,7 +19,7 @@ has_archive() { [ -n "$(find /inbox -path /inbox/spotify -prune -o -type f \( $A
 # Uszkodzone lub niepełne archiwum (część wieloczęściowego RAR) idzie w całości do
 # /odlozone/archiwa-uszkodzone, a to, co z niego wyszło, jest usuwane: urwane mp3 nie trafią do biblioteki.
 # Nic istniejącego nie jest nadpisywane (HOM-1042): zajęta nazwa dostaje -1, -2… (/odlozone nie ma kopii).
-wolna() { c="$1$2" n=0; while [ -e "$c" ]; do n=$((n+1)); c="$1-$n$2"; done; printf %s "$c"; }
+wolna() { c="$1${2:-}" n=0; while [ -e "$c" ]; do n=$((n+1)); c="$1-$n${2:-}"; done; printf %s "$c"; }
 unpack() {
   find /inbox -path /inbox/spotify -prune -o -type f \( $ARCHIVES \) -print | while IFS= read -r a; do
     name=$(basename "$a"); ext=".${name##*.}"; name=${name%.*}
