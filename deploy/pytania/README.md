@@ -31,7 +31,7 @@ Zadanie: [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). As
 | `whisper-data/` | Whisper | model pobiera się sam przy pierwszym starcie |
 | `.env` (opcjonalnie) | ręcznie | `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL` (domyślnie `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`; tylko modele sherpa), `WHISPER_WATKI` (4) |
 
-Pierwsze uruchomienie (agent, przez `ssh docker`): `mkdir -p /opt/pytania/sekrety /opt/pytania/stan /opt/pytania/whisper-data`, `chmod 700 /opt/pytania/sekrety`, potem `ssh pve-op app-deploy pytania` i w CT 101 `cd /opt/pytania && docker compose build --pull && docker compose up -d`.
+Pierwsze uruchomienie (agent, przez `ssh docker`): `mkdir -p /opt/pytania/sekrety /opt/pytania/stan /opt/pytania/whisper-data`, `chmod 700 /opt/pytania/sekrety`, potem `ssh pve-op app-deploy pytania` (kopiuje pliki, buduje obraz `claude` i uruchamia stos).
 
 ## Ustawienia w Home Assistancie
 
@@ -49,7 +49,7 @@ Pierwsze uruchomienie (agent, przez `ssh docker`): `mkdir -p /opt/pytania/sekret
 ## Kopia i aktualizacje
 
 - **Kopia:** CT 101 jest w nocnym `vzdump` (`all=1`), razem z `/opt/pytania`. Token jest też w sejfie; model mowy na tekst i licznik odtwarzają się same.
-- **Obraz `homelab/pytania:local`:** obraz bazowy Pythona (tylko 3.13.x) i wersję Claude Code (`ARG CLAUDE_CODE_VERSION`) podbija Renovate. Po merge'u: `ssh pve-op app-deploy pytania`, potem w CT 101 `cd /opt/pytania && docker compose build --pull claude && docker compose up -d`. Claude Code w kontenerze sam się nie aktualizuje (`DISABLE_AUTOUPDATER`).
+- **Obraz `homelab/pytania:local`:** obraz bazowy Pythona (tylko 3.13.x) i wersję Claude Code (`ARG CLAUDE_CODE_VERSION`) podbija Renovate. Po merge'u PR-a Renovate `renowacja` tylko to komentuje, bez wdrożenia: agent uruchamia `ssh pve-op app-deploy pytania`, a ten sam buduje obraz (klucz `build` w `manifest.json`). Claude Code w kontenerze sam się nie aktualizuje (`DISABLE_AUTOUPDATER`).
 - **Whisper:** obraz w `docker-compose.yml` podbija Renovate (poprawki i wersje pomocnicze łączy sam, renowacja wdraża i sprawdza smoke), WUD pokazuje nowe wersje.
 - **System CT 101:** `unattended-upgrades`.
 
