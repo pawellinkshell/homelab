@@ -1,0 +1,8 @@
+smoke:
+  checks:
+    - {name: health, kind: gate, path: jellyfin, body: Healthy}
+  e2e:
+    port: 8209
+    expect: 'Jellyfin'
+deploy: {mode: auto}
+hoststats: {name: Jellyfin}

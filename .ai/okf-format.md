@@ -130,7 +130,7 @@ No `SOUL.md` (D7: that is the Orca chat bot persona). Never name a file `AGENTS.
 
 ### module.yaml: runner contract (T5)
 
-Specification (HOM-1015, T5 of HOM-867). `scripts/okf/module_contracts.py` reads and validates every `module.yaml` on every change (called by `service_facts.py`, HOM-1023); `test_module_contracts.py` holds its values equal to the runners' lists. No generator exists yet; until a runner's T5 PR merges, that runner keeps its own lists. Line numbers below show where each value lived at commit `e5e0d93`.
+Specification (HOM-1015, T5 of HOM-867). `scripts/okf/module_contracts.py` reads and validates every `module.yaml` on every change (called by `service_facts.py`, HOM-1023); `test_module_contracts.py` holds its values equal to the runners' lists and fails when an owner that may carry the file is named by a runner and lacks it (HOM-1024). No generator exists yet; until a runner's T5 PR merges, that runner keeps its own lists. Line numbers below show where each value lived at commit `e5e0d93`.
 
 **Owner.** `module.yaml` sits next to the card of a module (`.ai/modules/<m>/`) or of a platform service (`.ai/platform/services/<s>/`). Its stack `<x>` is the one folder `deploy/<x>/` in the card's `code_refs`, and `<x>/manifest.json` must exist. An owner without a `deploy/<x>/**` ref may carry only `smoke` (stack = folder name of the owner). An owner with several deploy folders (`updates`) or a folder without a manifest (`vaultwarden`) gets no `module.yaml`.
 

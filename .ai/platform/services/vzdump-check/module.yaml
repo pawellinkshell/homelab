@@ -1,0 +1,6 @@
+smoke:
+  checks:
+    - {name: pve vzdump-check.timer, kind: units, unit: vzdump-check.timer}
+  e2e:
+    none: 'skrypt kontroli kopii, bez WWW'
+deploy: {mode: auto}

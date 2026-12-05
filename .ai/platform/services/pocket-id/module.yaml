@@ -1,0 +1,11 @@
+smoke:
+  checks:
+    - {name: healthz, kind: gate, path: pocket-id, status: 204}
+    - {name: jedno logowanie, kind: gate, path: sso, body: OK}
+  e2e:
+    port: 8211
+    expect: '(?i)pocket id|sign in|passkey'
+deploy:
+  mode: manual
+  why: 'Pocket ID migruje bazę SQLite przy starcie, app-rollback nie cofa bazy, a awaria blokuje logowanie do wszystkich usług'
+hoststats: {name: Pocket ID}

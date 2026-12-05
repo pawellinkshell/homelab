@@ -1,0 +1,7 @@
+smoke:
+  checks:
+    - {name: kontenery, kind: containers}
+  e2e:
+    none: 'API wymiany plików na Funnelu, bez strony za bramką'
+deploy: {mode: auto}
+hoststats: {name: Wymiana plików}

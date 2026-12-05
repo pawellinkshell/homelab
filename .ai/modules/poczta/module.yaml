@@ -1,0 +1,14 @@
+smoke:
+  checks:
+    - {name: webmail, kind: custom, fn: poczta_webmail}
+    - {name: IMAP, kind: custom, fn: poczta_imap}
+  e2e:
+    port: 8210
+    expect: 'Poczta'
+deploy: {mode: auto}
+backup:
+  pbs:
+    - {folder: poczta, id: mail-auto, archive: mail.pxar, keep: long, order: 30}
+  offsite:
+    - {folder: poczta}
+hoststats: {name: Poczta}

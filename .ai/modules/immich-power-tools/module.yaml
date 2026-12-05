@@ -1,0 +1,8 @@
+smoke:
+  checks:
+    - {name: kontenery, kind: containers}
+  e2e:
+    port: 8217
+    expect: '(?i)power tools|immich'
+deploy: {mode: auto}
+hoststats: {name: Immich Power Tools, update_tile: true}
