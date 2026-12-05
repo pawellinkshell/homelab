@@ -134,7 +134,7 @@ class Validate(unittest.TestCase):
         self.assertTrue(errors(only_smoke, refs="deploy/nomanifest/**"))
 
     def test_units_need_one_target(self):
-        text = "smoke:\n  checks:\n    - {name: u, kind: units, unit: a@b.service}\ndeploy: {mode: auto}\n"
+        text = "smoke:\n  checks:\n    - {name: u, kind: units, unit: a@b.service, oneshot: true}\ndeploy: {mode: auto}\n"
         self.assertEqual(errors(text, refs="deploy/comp/**", owner=".ai/platform/services/comp"), [])
         self.assertTrue(errors(text))
 
@@ -152,6 +152,8 @@ class Validate(unittest.TestCase):
 
 
 # --- parity with the lists the runners hold today (replaced runner by runner, T5) -------------
+# shortcut: runs on scripts/okf changes and --all, not when only a runner changes; each runner's
+# T5 PR replaces its part.
 def source(rel):
     with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
         return f.read()

@@ -22,7 +22,8 @@ OWNER_DIRS = (".ai/modules", ".ai/platform/services")
 DEPLOY_REF = re.compile(r"^deploy/([^/*]+)/\*\*$")
 POLICY = "deploy/pve-op/policy.toml"
 SMOKE_PY = "scripts/smoke/smoke.py"
-# Named steps a backup runner runs before a copy; the backup runner's T5 PR defines them.
+# Named steps a backup runner runs before a copy.
+# shortcut: a fixed set, until the backup runner's T5 PR defines its named steps.
 BEFORE = {"paperless-export"}
 MODES = ("auto", "after-owner-merge", "manual")
 
