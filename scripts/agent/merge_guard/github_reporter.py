@@ -259,6 +259,16 @@ def footer_live(klasa, conflicted=False):
     return FOOTER_LIVE % (", recenzję Codex" if klasa == "B" else "", merge)
 
 
+def needed_grant(row):
+    """The smallest grant of the rounds file that lets a snapshot row with used-up rounds through
+    one more round: the reader takes the largest grant of a PR, so above the grant in use, and a
+    budget above every round burned so far (review B5 of ae6c8bf). Past 9 only closing is left;
+    the panel's „Dodaj rundy” (HOM-1011) starts its choice here."""
+    granted = max(0, (row.get("max_rounds") or engine.MAX_ROUNDS) - engine.MAX_ROUNDS)
+    rounds = row.get("rounds") if isinstance(row.get("rounds"), int) else 0
+    return max(granted + 1, rounds - engine.MAX_ROUNDS + 1)
+
+
 def owner_line(row, conflicted=False):
     """What the owner is asked for, or None. `conflicted`: the head conflicts with main (HOM-893,
     `conflict()`), so the merge step is not „gotowy do scalenia”."""
@@ -268,16 +278,12 @@ def owner_line(row, conflicted=False):
     if conflicted:
         return CONFLICT_LINE
     if row.get("exhausted"):
-        # the reader takes the largest grant of a PR; the smallest grant that lets one more round
-        # through: above the grant in use, and a budget above every round burned so far (review
-        # B5 of ae6c8bf); past 9 only closing is left
-        granted = max(0, (row.get("max_rounds") or engine.MAX_ROUNDS) - engine.MAX_ROUNDS)
-        rounds = row.get("rounds") if isinstance(row.get("rounds"), int) else 0
-        needed = max(granted + 1, rounds - engine.MAX_ROUNDS + 1)
+        needed = needed_grant(row)
         if needed > 9:
             return "limit rund wyczerpany (%s), ponad 9 dodatkowych: zamknij PR" % _rounds(row)
-        return ("limit rund wyczerpany (%s): dopisz w CT 103 do `/etc/homelab/merge-guard-rundy` "
-                "linię `%s %d HOM-xx` (jedna runda więcej) albo zamknij PR"
+        return ("limit rund wyczerpany (%s): „Dodaj rundy” w panelu merge-guard z kodem TOTP "
+                "(HOM-1011), albo dopisz w CT 103 do `/etc/homelab/merge-guard-rundy` "
+                "linię `%s %d HOM-xx` (jedna runda więcej), albo zamknij PR"
                 % (_rounds(row), row.get("pr") or "<PR>", needed))
     if "scalenie" in (row.get("stages") or []):
         return "wszystkie bramy zaliczone: PR gotowy do scalenia przez właściciela"

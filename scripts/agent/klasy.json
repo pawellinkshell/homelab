@@ -34,6 +34,7 @@
     "/deploy/cezar/",
     "/deploy/bramka/",
     "/deploy/zapora-agentow/",
+    "/deploy/merge-guard-rundy/",
     "/.ai/cezar/host-op/",
     "/scripts/jev/jev.py",
     "/scripts/jev/gate.py",

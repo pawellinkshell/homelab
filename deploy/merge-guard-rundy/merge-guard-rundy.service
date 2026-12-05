@@ -1,0 +1,38 @@
+[Unit]
+Description=merge-guard-rundy: właściciel dodaje rundy poprawek z panelu, kod TOTP (HOM-1011)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# root, bo plik rund ma należeć do roota (HOM-865 A3); bez żadnych uprawnień ponad właściciela plików.
+User=root
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=MERGE_GUARD_RUNDY_PORT=8091
+# Kod tylko z kopii roota zainstalowanej z origin/main (zainstaluj), nigdy z worktree użytkownika claude.
+ExecStart=/usr/bin/python3 -I /usr/local/lib/merge-guard-rundy/merge-guard-rundy.py
+Restart=on-failure
+RestartSec=10
+RestartPreventExitStatus=2
+StateDirectory=merge-guard-rundy
+StateDirectoryMode=0700
+# Zapisuje tylko plik rund i swój stan (ostatni użyty krok TOTP, złe kody).
+ProtectSystem=strict
+ReadWritePaths=/etc/homelab/merge-guard-rundy
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+# Bez CAP_DAC_OVERRIDE root czyta i pisze tylko swoje pliki (sekret 0600, plik rund 0644).
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+UMask=0077
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target

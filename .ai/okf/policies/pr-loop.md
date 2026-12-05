@@ -5,7 +5,7 @@ description: After every push: wait for CI, fix it yourself, review the head, ke
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-28T21:50:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T23:25:00Z}
 sources:
   - {id: HOM-84, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-84"}
   - {id: HOM-86, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-86"}
@@ -13,6 +13,7 @@ sources:
   - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pr-review.md"}
 ---
 # Policy: Own the PR until it is green and reviewed
+Copy that applies (HOM-1014): [platform/policies/pr-loop](../../platform/policies/pr-loop.md); a rule change goes there and the same PR mirrors it here.
 
 ## Rules
 - Read CI with `gh run list --branch <b> --limit 1 --json status,conclusion,headSha`; `gh pr checks` fails with the agent PAT, never loop on it.

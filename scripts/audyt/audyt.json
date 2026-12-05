@@ -4292,6 +4292,11 @@
    "area": "cezar",
    "host": "CT 104"
   },
+  "merge-guard-rundy-sync.timer": {
+   "name": "merge-guard-rundy: kod z origin/main",
+   "area": "aktualizacje",
+   "host": "CT 103"
+  },
   "homelab-tmp-clean.timer": {
    "name": "CT 104: sprzątanie /tmp",
    "area": "cezar",
@@ -4567,6 +4572,13 @@
    "what": "konfiguracja Claude Code",
    "deploy": "właściciel",
    "backup": "vzdump CT 103"
+  },
+  "merge-guard-rundy": {
+   "what": "rundy z panelu (TOTP)",
+   "tile": true,
+   "deploy": "właściciel (zainstaluj), potem timer",
+   "backup": "vzdump CT 103",
+   "updates": "timer z origin/main"
   },
   "claude-gate": {
    "what": "tor 2 dostępu",

@@ -4,12 +4,12 @@ description: Deploying merges and image updates: wdroz.py per stack with smoke a
 domain: platform
 code_refs: [scripts/smoke/wdroz.py, scripts/smoke/renowacja.py, scripts/smoke/notatki.py, scripts/smoke/test_wdroz.py, scripts/smoke/test_renowacja.py, scripts/smoke/test_notatki.py, deploy/smoke/wdroz.py, deploy/smoke/renowacja.py, deploy/smoke/notatki.py, deploy/smoke/jev.py, deploy/smoke/homelab-renowacja.*]
 docs: [docs/aktualizacje.md, deploy/smoke/README.md, docs/jev.md]
-generated: {by: claude-code/homelab, at: 2026-12-03T23:59:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-04T23:30:00Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L72", x-homelab-sha: "5f6aab2715c0"}
   - {id: c-apps, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/pve-op/policy.toml#L31-L33", x-homelab-sha: "0949f7802690"}
-  - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/klasy.json#L79-L81", x-homelab-sha: "a4fb4c00b4ea"}
+  - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/klasy.json#L80-L82", x-homelab-sha: "a4fb4c00b4ea"}
 ---
 # Deploying image updates: wdroz.py, renowacja, Jev
 
