@@ -102,6 +102,22 @@ class ReviewDiffChunksTest(unittest.TestCase):
                 self.assertIn("For an incremental `P..HEAD` range a count of 0 is valid: the new "
                               "commits change no file, so there is no chunk to read.", text)
 
+    def test_codex_reads_batched_chunks_without_a_cut(self):
+        # HOM-1109 A1: Codex runs a turn's chunks in one script with one output cap (about 10k
+        # tokens): `original token count: 12041` cut chunk +36001 of PR #999, and a retry with a
+        # lower `max_output_tokens` cut it again (S3). Only the Codex prompt needs the rule.
+        rule = ("In Codex the calls of one script share one output cap: give every call that reads "
+                "chunks `max_output_tokens` of at least 5000 per chunk (40000 for 8), never lower it "
+                "on a retry; a `Warning: truncated output` line means that call was cut, so read its "
+                "chunks again one call each at the same or a higher limit.")
+        for prompt in PROMPTS:
+            with self.subTest(prompt):
+                text = " ".join((ROOT / prompt).read_text().split())
+                if prompt == ".ai/orca/workflows/pr-review-b.yaml":
+                    self.assertIn(rule, text)
+                else:
+                    self.assertNotIn("max_output_tokens", text)
+
     def test_gate_allows_the_chunks_without_jev(self):
         for prompt in PROMPTS:
             found = commands(prompt)
