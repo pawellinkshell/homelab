@@ -815,9 +815,9 @@
        "when": "❌ czeka na właściciela, stos wstrzymany"
       },
       {
-       "name": "Wdrożenie ręczne stosów poza [apps]",
+       "name": "Wdrożenie ręczne stosów w trybie manual",
        "kind": "manual",
-       "when": "wymiana, tailnet, obrazy budowane lokalnie"
+       "when": "m.in. beets, zdrowie, immich, langfuse"
       }
      ]
     },
@@ -1185,7 +1185,7 @@
    "id": "finanse",
    "name": "Finanse (Firefly III, Spliit, skrypty)",
    "card": ".ai/okf/finance.md",
-   "summary": "Firefly III z codziennym pobraniem z banków (Enable Banking), dopasowaniem dokumentów i stroną paragonów oraz Spliit. Firefly i Spliit bez manifestu, wdrażane ręcznie.",
+   "summary": "Firefly III z codziennym pobraniem z banków (Enable Banking), dopasowaniem dokumentów i stroną paragonów oraz Spliit. Oba stosy wdraża pve-op app-deploy z manifestu.",
    "workflows": [
     {
      "id": "finanse-bank",
@@ -1270,15 +1270,15 @@
     {
      "id": "finanse-deploy",
      "name": "Wdrożenie, kopia",
-     "trigger": "manual",
+     "trigger": "pr",
      "schedule": "po merge; kopia ok. 02:00",
      "host": "CT 101",
      "source": "deploy/firefly, deploy/spliit, deploy/nightly-backup/zrzuty-baz",
      "steps": [
       {
-       "name": "Kopiowanie compose przez ssh docker i up -d",
-       "kind": "manual",
-       "when": "firefly/spliit bez manifestu, poza pve-op [apps]"
+       "name": "pve-op app-deploy firefly, spliit",
+       "kind": "auto",
+       "when": "po merge (renowacja)"
       },
       {
        "name": "pg_dump Firefly i Spliit do zrzuty, offsite 05:00",
@@ -1299,7 +1299,7 @@
    "id": "immich",
    "name": "Immich (zdjęcia)",
    "card": ".ai/cezar/services/immich/card.md",
-   "summary": "Biblioteka zdjęć w CT 101 z logowaniem Pocket ID i kopią PBS. Stos z manifestem i w app-deploy, ale poza renowacja AUTO. Power Tools ręcznie.",
+   "summary": "Biblioteka zdjęć w CT 101 z logowaniem Pocket ID i kopią PBS. Immich wdraża się ręcznie przez pve-op app-deploy (tryb manual), Power Tools po merge (renowacja).",
    "workflows": [
     {
      "id": "immich-upload",
@@ -1370,9 +1370,9 @@
        "when": "Renovate PR wdrażany ręcznie"
       },
       {
-       "name": "Power Tools: compose ręcznie, bez manifestu",
-       "kind": "manual",
-       "when": "obraz 0.25.0, port 8001"
+       "name": "pve-op app-deploy immich-power-tools",
+       "kind": "auto",
+       "when": "po merge (renowacja); port 8001"
       },
       {
        "name": "Kafelki Immich i Power Tools; smoke przez bramkę",
@@ -1388,7 +1388,7 @@
    "id": "media",
    "name": "Media (Jellyfin, Navidrome, beets, FileBrowser, wymiana, ezviz-proxy)",
    "card": ".ai/okf/media.md",
-   "summary": "Filmy i muzyka z porządkowaniem beets co godzinę oraz wgrywaniem przez FileBrowser. Jellyfin, Navidrome, wymiana i ezviz-proxy w app-deploy; beets i FileBrowser ręcznie.",
+   "summary": "Filmy i muzyka z porządkowaniem beets co godzinę oraz wgrywaniem przez FileBrowser. Jellyfin, Navidrome, wymianę, ezviz-proxy i FileBrowser renowacja wdraża po merge; beets ręcznie przez pve-op app-deploy.",
    "workflows": [
     {
      "id": "media-muzyka",
@@ -1460,13 +1460,13 @@
      "steps": [
       {
        "name": "app-deploy jellyfin, navidrome, wymiana, ezviz-proxy",
-       "kind": "hybrid",
-       "when": "jellyfin, navidrome, ezviz w renowacja AUTO; wymiana nie"
+       "kind": "auto",
+       "when": "po merge (renowacja)"
       },
       {
-       "name": "beets, filebrowser: ssh docker, build --pull, up -d",
-       "kind": "manual",
-       "when": "brak manifestu; skrypty beets: kopia plików i restart"
+       "name": "pve-op app-deploy filebrowser, beets",
+       "kind": "hybrid",
+       "when": "filebrowser po merge (renowacja); beets ręcznie"
       },
       {
        "name": "Kafelki Homepage",
@@ -1541,7 +1541,7 @@
    "id": "zdrowie",
    "name": "Zdrowie (zbieracz, InfluxDB, Grafana)",
    "card": ".ai/cezar/services/zdrowie/card.md",
-   "summary": "Dzienny zbieracz Garmin/Withings/Tanita/Apple do archiwum surowego i wykresów InfluxDB 1.x. Stos ręczny w CT 101.",
+   "summary": "Dzienny zbieracz Garmin/Withings/Tanita/Apple do archiwum surowego i wykresów InfluxDB 1.x. Stos w CT 101, wdrażany ręcznie przez pve-op app-deploy (tryb manual).",
    "workflows": [
     {
      "id": "zdrowie-zbieracz",
@@ -1597,9 +1597,9 @@
      "source": "deploy/zdrowie",
      "steps": [
       {
-       "name": "Kopia plików i docker compose build --pull zbieracz, up -d",
-       "kind": "manual",
-       "when": "brak manifestu"
+       "name": "pve-op app-deploy zdrowie (buduje obraz zbieracz)",
+       "kind": "hybrid",
+       "when": "ręcznie po merge"
       },
       {
        "name": "Kafelek Pobieranie danych zdrowotnych",
@@ -1761,8 +1761,8 @@
       },
       {
        "name": "Przebudowa obrazu po zmianie Dockerfile/requirements",
-       "kind": "manual",
-       "when": "app-deploy nie buduje obrazów; docker compose build ręcznie"
+       "kind": "auto",
+       "when": "app-deploy buduje obraz (pole build w manifeście)"
       }
      ]
     },
@@ -4557,8 +4557,7 @@
  ],
  "coverage_meta": {
   "beets": {
-   "what": "porządek w muzyce",
-   "deploy": "ręcznie (brak manifestu)"
+   "what": "porządek w muzyce"
   },
   "bramka": {
    "what": "bramka agentów CT 108",
@@ -4593,12 +4592,10 @@
    "what": "wizjer EZVIZ"
   },
   "filebrowser": {
-   "what": "pliki mediów",
-   "deploy": "ręcznie (brak manifestu)"
+   "what": "pliki mediów"
   },
   "firefly": {
-   "what": "finanse",
-   "deploy": "ręcznie: wdroz.py (brak manifestu)"
+   "what": "finanse"
   },
   "gh-runner": {
    "what": "runner CI CT 105",
@@ -4625,8 +4622,7 @@
    "what": "zdjęcia"
   },
   "immich-power-tools": {
-   "what": "narzędzia Immich",
-   "deploy": "ręcznie (brak manifestu)"
+   "what": "narzędzia Immich"
   },
   "iphone-kopia": {
    "what": "kopia iPhone'a",
@@ -4681,8 +4677,7 @@
    "what": "smoke, drift, renowacja"
   },
   "spliit": {
-   "what": "rozliczenia",
-   "deploy": "ręcznie (brak manifestu)"
+   "what": "rozliczenia"
   },
   "tailnet": {
    "what": "Tailscale Serve"
@@ -4711,8 +4706,7 @@
    "deploy": "niewdrożone"
   },
   "zdrowie": {
-   "what": "Grafana zdrowia",
-   "deploy": "ręcznie (brak manifestu)"
+   "what": "Grafana zdrowia"
   }
  },
  "strony": {

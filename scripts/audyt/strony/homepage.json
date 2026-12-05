@@ -78,7 +78,7 @@
      "siteMonitor (HTTP)",
      "serwer: Homepage",
      "—",
-     "app-deploy immich · Renovate (auto)",
+     "app-deploy immich ręcznie (tryb manual) · Renovate",
      "✅"
     ],
     "Zdjęcia, filmy i muzyka / Immich Power Tools": [
@@ -88,7 +88,7 @@
      "siteMonitor (HTTP)",
      "serwer: Homepage",
      "—",
-     "immich-power-tools: ręcznie (bez manifestu, HOM-417) · Renovate",
+     "app-deploy immich-power-tools · Renovate (auto)",
      "✅"
     ],
     "Zdjęcia, filmy i muzyka / Jellyfin": [
@@ -118,7 +118,7 @@
      "siteMonitor (HTTP)",
      "serwer: Homepage",
      "—",
-     "filebrowser: ręcznie (bez manifestu, HOM-417) · Renovate",
+     "app-deploy filebrowser · Renovate (auto)",
      "✅"
     ],
     "Pliki / Dysk sieciowy": [
@@ -148,7 +148,7 @@
      "tylko link (README)",
      "—",
      "—",
-     "ręcznie (bez manifestu, HOM-417)",
+     "app-deploy beets ręcznie (tryb manual)",
      "—"
     ],
     "Porządek w muzyce / Essentia": [
@@ -158,7 +158,7 @@
      "tylko link (README)",
      "—",
      "—",
-     "ręcznie (bez manifestu, HOM-417)",
+     "app-deploy beets ręcznie (tryb manual)",
      "—"
     ],
     "Dom / Home Assistant": [
@@ -218,7 +218,7 @@
      "customapi hoststats /api/finanse/salda + lista z custom.js (HOM-539)",
      "serwer: hoststats; przeglądarka: hoststats (CORS)",
      "HOMEPAGE_VAR_FIREFLY_TOKEN",
-     "firefly: ręcznie (bez manifestu, HOM-417) · Renovate",
+     "app-deploy firefly · Renovate (auto)",
      "✅"
     ],
     "Budżet i rozliczenia / Rozliczenia (Spliit)": [
@@ -228,7 +228,7 @@
      "siteMonitor (HTTP)",
      "serwer: Homepage",
      "—",
-     "spliit: ręcznie (bez manifestu, HOM-417) · Renovate",
+     "app-deploy spliit · Renovate (auto)",
      "✅"
     ],
     "Budżet i rozliczenia / Paragony": [
@@ -348,7 +348,7 @@
      "siteMonitor (HTTP)",
      "serwer: Homepage",
      "—",
-     "zdrowie: ręcznie (bez manifestu, HOM-417) · Renovate",
+     "app-deploy zdrowie ręcznie (tryb manual) · Renovate",
      "✅"
     ],
     "Dane zdrowotne / Pobieranie danych zdrowotnych": [
@@ -448,7 +448,7 @@
      "siteMonitor (HTTP)",
      "serwer: Homepage",
      "—",
-     "app-deploy pocket-id · Renovate (auto)",
+     "app-deploy pocket-id ręcznie · Renovate",
      "✅"
     ],
     "Sieć / Jedno logowanie (forward auth)": [
@@ -458,7 +458,7 @@
      "siteMonitor (HTTP)",
      "serwer: Homepage",
      "—",
-     "app-deploy pocket-id · Renovate (auto)",
+     "app-deploy pocket-id ręcznie · Renovate",
      "✅"
     ],
     "Sieć / Panel Dom": [
@@ -1079,13 +1079,6 @@
      "custom.js, :3000, :8080, :8765",
      "już zaplanowane",
      "HOM-337"
-    ],
-    [
-     "—",
-     "Stosy kafelków bez manifestu (firefly, spliit, zdrowie, vaultwarden, filebrowser, beets, immich-power-tools): wdrożenie ręczne",
-     "7 kafelków",
-     "już zaplanowane",
-     "HOM-417"
     ],
     [
      "—",
