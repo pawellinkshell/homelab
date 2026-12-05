@@ -120,6 +120,31 @@ def span(tid, oid, o, t, start, end, parent=None, root=False):
     return sp
 
 
+# --- failed step: answer or failure (HOM-1005) -------------------------------------------------
+# The engines write both as status failed, exit 1; only the last output line tells them apart.
+DOCS_NO_RE = re.compile(r"docs-only: no \(\w+\)")
+
+
+def last_line(out):
+    lines = [x for x in str(out.get("output") or "").splitlines() if x.strip()]
+    return lines[-1] if lines else ""
+
+
+def answer(kind, out):
+    """The last line of a check that answered "no"; None for anything else (a failure)."""
+    if kind != "check" or not isinstance(out, dict) or out.get("exitCode") != 1:
+        return None
+    line = last_line(out)
+    return line if line == "VERDICT: fail" or DOCS_NO_RE.fullmatch(line) else None
+
+
+def run_level(status, answers, other_error):
+    """Level of the root span; answers: answer() of every failed step."""
+    if status == "failed" and all(answers) and "VERDICT: fail" in answers and not other_error:
+        return None
+    return SETTLED.get(status)
+
+
 # --- Cezar runs ------------------------------------------------------------------------------
 def step_output(out):
     if not isinstance(out, dict):
@@ -138,7 +163,13 @@ def run_spans(run, pr_issue=None):
     issue = issue_in(run.get("title"), run.get("branch")) or pr_issue
     start = run.get("startedAt") or run.get("createdAt")
     end = run.get("finishedAt") or start
-    level = SETTLED.get(run.get("status"))
+    outputs = (run.get("graphState") or {}).get("outputs") or {}
+    failed = {s["id"]: answer(s.get("kind"), outputs.get(s["id"])) for s in run.get("steps") or []
+              if isinstance(s, dict) and s.get("id") and s.get("startedAt") and s.get("status") == "failed"}
+    # Cezar names the failed check in `error` even when it only answered "no"
+    named = re.fullmatch(r'check "([\w-]+)" failed', str(run.get("error") or ""))
+    level = run_level(run.get("status"), list(failed.values()),
+                      run.get("error") and not (named and failed.get(named[1])))
     t = {"session": f"cezar:pr-{pr}" if pr else f"cezar:{rid}",
          "name": short(f"{wf} · {run.get('title') or rid[:8]}", 120),
          "tags": {issue, wf, "cezar", "ct104"},
@@ -153,7 +184,6 @@ def run_spans(run, pr_issue=None):
             "metadata": {"tokensUsed": run.get("tokensUsed"),
                          "costUsd": round(cost, 6) if isinstance(cost, (int, float)) else None}}
     spans = [span(tid, rid, root, t, start, end, root=True)]
-    outputs = (run.get("graphState") or {}).get("outputs") or {}
     for s in run.get("steps") or []:
         if not isinstance(s, dict) or not s.get("id"):
             continue
@@ -170,7 +200,7 @@ def run_spans(run, pr_issue=None):
                           if s.get(f) is not None}
             if isinstance(s.get("costUsd"), (int, float)):
                 o["cost"] = {"total": round(float(s["costUsd"]), 6)}
-        if s.get("status") == "failed":
+        if s.get("status") == "failed" and not failed.get(s["id"]):
             o["level"] = "ERROR"
             o["status"] = short(s.get("error"), 500)
         spans.append(span(tid, f"{rid}:{s['id']}", o, t, s_start, s.get("finishedAt") or s_start, parent=rid))
@@ -250,7 +280,9 @@ def orca_spans(run, pr_issue=None):
     issue = issue_in(run.get("issue"), title, run.get("branch")) or pr_issue
     start = run.get("startedAt") or run.get("createdAt")
     end = run.get("finishedAt") or start
-    level = SETTLED.get(run.get("status"))
+    answers = [answer(s.get("type"), s.get("outputs")) for s in run.get("steps") or []
+               if isinstance(s, dict) and s.get("startedAt") and s.get("status") == "failed"]
+    level = run_level(run.get("status"), answers, run.get("error"))
     t = {"session": f"orca:pr-{pr}" if pr else f"orca:{rid}",
          "name": short(f"{wf} · {title}", 120),
          "tags": {issue, wf, "orca", "ct104"},
@@ -286,7 +318,7 @@ def orca_spans(run, pr_issue=None):
                 o["cost"] = {"total": round(float(out["costUsd"]), 6)}
             except (KeyError, TypeError, ValueError):
                 pass
-        if s.get("status") == "failed":
+        if s.get("status") == "failed" and not answer(s.get("type"), out):
             o["level"] = "ERROR"
             o["status"] = short(s.get("error") or out.get("output"), 500)
         spans.append(span(tid, oid, o, t, s["startedAt"], s.get("finishedAt") or s["startedAt"], parent=rid))
