@@ -94,6 +94,57 @@ def ledger(path):
     return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
 
 
+GIT_ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t"}
+
+
+def merge_repo(tmp, conflict=False):
+    """HOM-1068: origin with main and a PR branch: X = the PR's own change, Y = X plus a merge
+    of a newer main (conflict=True: both change f.txt and the merge resolves it differently),
+    Z = Y plus a real change, U = a merge like Y that is never pushed. Returns the shas and a
+    clone made before the PR commits, so pr-review must fetch the heads by sha."""
+    def g(*a, cwd=tmp / "work"):
+        return subprocess.run(["git", *a], cwd=str(cwd), env=GIT_ENV, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(name, text, msg):
+        (tmp / "work" / name).write_text(text)
+        g("add", name)
+        g("commit", "-q", "-m", msg)
+        return g("rev-parse", "HEAD")
+
+    (tmp / "work").mkdir()
+    g("init", "-q", "-b", "main")
+    commit("f.txt", "base\n", "m0")
+    g("clone", "-q", "--bare", str(tmp / "work"), str(tmp / "origin.git"), cwd=tmp)
+    g("remote", "add", "origin", str(tmp / "origin.git"))
+    g("clone", "-q", str(tmp / "origin.git"), str(tmp / "review"), cwd=tmp)
+    g("checkout", "-q", "-b", "pr")
+    s = {"X": commit("f.txt" if conflict else "a.txt", "pr\n", "x")}
+    g("checkout", "-q", "main")
+    commit("f.txt" if conflict else "m.txt", "main\n", "m1")
+    g("push", "-q", "origin", "main")
+    g("checkout", "-q", "pr")
+    if conflict:
+        subprocess.run(["git", "merge", "-q", "main"], cwd=str(tmp / "work"), env=GIT_ENV,
+                       capture_output=True)
+        (tmp / "work" / "f.txt").write_text("pr and main\n")
+        g("commit", "-q", "-am", "merge main")
+        s["Y"] = g("rev-parse", "HEAD")
+    else:
+        g("merge", "-q", "--no-edit", "main")
+        s["Y"] = g("rev-parse", "HEAD")
+    s["Z"] = commit("b.txt", "more\n", "z")
+    g("push", "-q", "origin", "pr")
+    g("checkout", "-q", "main")
+    commit("n.txt", "m2\n", "m2")
+    g("checkout", "-q", "-b", "local", s["X"])
+    g("merge", "-q", "--no-edit", "main")
+    s["U"] = g("rev-parse", "HEAD")
+    return s, str(tmp / "review")
+
+
 class PrReviewTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(_mkdtemp())
@@ -120,7 +171,9 @@ class PrReviewTest(unittest.TestCase):
                     # HOM-728: Orca is the default; these tests pin Cezar, OrcaReviewTest Orca
                     "PR_REVIEW_SILNIK": "cezar",
                     # HOM-659: an empty Orca registry of the test, never the host's real one
-                    "ORCA_RUNS_DIR": str(self.tmp / "orca-runs")}
+                    "ORCA_RUNS_DIR": str(self.tmp / "orca-runs"),
+                    # HOM-1068: no git work on the host clone; the merge-only tests set a repo
+                    "PR_REVIEW_REPO": "none"}
         (self.tmp / "orca-runs").mkdir()
 
     def run_pr(self, *args):
@@ -378,6 +431,66 @@ class PrReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("owner-approved run 6", r.stderr)
         self.assertTrue((self.tmp / "posted.json").exists())
+
+    # HOM-1068: a head that only merged main after a PASS does not use up MAX_RUNS.
+    def merge_case(self, conflict=False):
+        s, repo = merge_repo(self.tmp, conflict)
+        self.env["PR_REVIEW_REPO"] = repo
+        return s
+
+    def at_head(self, sha):
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["headRefOid"] = sha
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        return self.start()
+
+    def fails(self, n):
+        return [prior(i, "%d" % i * 40) for i in range(1, n + 1)]
+
+    def test_merge_only_pass_run_not_counted(self):
+        """HOM-1068 A1: X PASS, then Y (only a merge of main) PASS: Y's run is not counted, so
+        a real change Z still gets its fifth run."""
+        s = self.merge_case()
+        self.set_prior(self.fails(3) + [prior(4, s["X"], "done", status="done"),
+                                         prior(5, s["Y"], "done", status="done")])
+        r = self.at_head(s["Z"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("run 5 of 5", r.stdout)
+
+    def test_merge_only_head_after_pass_at_cap(self):
+        """HOM-1068 A1: five runs, the last a PASS of X; the new head Y only merged main."""
+        s = self.merge_case()
+        self.set_prior(self.fails(4) + [prior(5, s["X"], "done", status="done")])
+        r = self.at_head(s["Y"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("not counted: main merge only", r.stdout)
+
+    def test_conflict_resolution_still_counts(self):
+        """HOM-1068 A2: the merge resolved a conflict, so the PR's own diff changed."""
+        s = self.merge_case(conflict=True)
+        self.set_prior(self.fails(4) + [prior(5, s["X"], "done", status="done")])
+        self.assertEqual(self.at_head(s["Y"]).returncode, 5)
+
+    def test_merge_after_fail_still_counts(self):
+        """HOM-1068 A2: the previous run was a FAIL."""
+        s = self.merge_case()
+        self.set_prior(self.fails(4) + [prior(5, s["X"])])
+        self.assertEqual(self.at_head(s["Y"]).returncode, 5)
+
+    def test_unknown_head_still_counts(self):
+        """HOM-1068 A2: the head is not on origin, the diffs cannot be compared."""
+        s = self.merge_case()
+        self.set_prior(self.fails(4) + [prior(5, s["X"], "done", status="done")])
+        self.assertEqual(self.at_head(s["U"]).returncode, 5)
+
+    def test_sixth_real_run_refused_despite_merge_run(self):
+        """HOM-1068 A2: an exempt merge run never lets a sixth real run through."""
+        s = self.merge_case()
+        self.set_prior(self.fails(3) + [prior(4, s["X"], "done", status="done"),
+                                         prior(5, s["Y"], "done", status="done"),
+                                         prior(6, s["Z"])])
+        r = self.at_head("e" * 40)
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
 
     def test_runs_counted_per_pr_only(self):
         # Other PRs, other workflows and cancelled runs do not count; a run without prNumber
@@ -903,6 +1016,20 @@ class OrcaReviewTest(unittest.TestCase):
         (self.tmp / "prior.json").write_text(json.dumps([prior(i, "%d" % (i + 4) * 40) for i in range(1, 4)]))
         r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
         self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+
+    def test_orca_merge_only_head_not_counted(self):
+        """HOM-1068 A1/A3: the same rule for Orca runs."""
+        s, repo = merge_repo(self.tmp)
+        ok = orca_run(5, s["X"], status="done", summary="VERDICT: pass")
+        ok["graphState"]["taken"][-1] = "verdict.pass->ok"
+        self.orca([orca_run(i, "%d" % i * 40) for i in range(1, 5)] + [ok])
+        self.env["PR_REVIEW_REPO"] = repo
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["headRefOid"] = s["Y"]
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("not counted: main merge only", r.stdout)
 
     def test_reviewed_sha_on_orca_refused(self):
         self.orca([orca_run(1, SHA)])
