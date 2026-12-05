@@ -5,7 +5,7 @@ service: pytania
 domain: home
 code_refs: [deploy/pytania/**, .ai/cezar/services/pytania/events.yaml, .ai/cezar/services/pytania/invariants.yaml, .ai/cezar/services/pytania/agent.yaml]
 docs: [deploy/pytania/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T18:50:36Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T20:46:49Z}
 stale_after: "2027-02-18"
 ---
 # Pytania (service card)
