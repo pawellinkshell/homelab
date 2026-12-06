@@ -183,6 +183,14 @@ class ModuleCards(unittest.TestCase):
                 Path(d, f).write_text("x", encoding="utf-8")
             self.assertEqual(sorted(kd.repo_cards(d)), sorted(self.CARDS))
 
+    def test_longer_card_path_does_not_name_a_shorter_card(self):
+        """HOM-1105 A3: a shorthand names one card, never a card whose id is a part of it."""
+        child = ".ai/platform/engine/orca/card.md"
+        body = BODY_OK + "\n## Delta karty\n\n- `platform/engine/orca`: Dodane: fakt\n"
+        for other in (".ai/platform/engine/card.md", ".ai/okf/engine.md", ".ai/okf/orca.md"):
+            out = kd.findings(ISSUE, [body], [child, other])
+            self.assertEqual(out, ["E: card delta does not name the changed card %s" % other])
+
 
 class Cli(unittest.TestCase):
     def run_cli(self, *args, stdin=""):
