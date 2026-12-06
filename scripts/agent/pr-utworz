@@ -282,11 +282,10 @@ def main(argv=None):
             return 2
         # Phase 2: the first Linear/GitHub request. Past this line only the answers are checked.
         if not found and a.edytuj and not a.dry_run:
-            head, repo = pr_head(a.edytuj, repo)
-            mine = (branch, repo)
-            if (head, repo) != mine:
+            head, head_repo = pr_head(a.edytuj, repo)
+            if (head, head_repo) != (branch, repo):
                 found.append("E: PR #%d has head %s:%s, this checkout is %s:%s"
-                             % (a.edytuj, repo, head, mine[1], mine[0]))
+                             % (a.edytuj, head_repo, head, repo, branch))
         if not found and text is None:
             text = fetch_issue(a.issue)
             found = cf.pr_findings(a.tytul, body, files, text)
