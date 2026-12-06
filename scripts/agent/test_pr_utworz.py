@@ -266,19 +266,18 @@ class ExplicitTarget(unittest.TestCase):
                        ("remote.fork.url", "git@github.com:Other/homelab.git"), ("branch.hom-9-x.remote", "fork")):
                 subprocess.run(git + ["config", *kv], check=True)
             with mock.patch.object(pu, "ROOT", d):
-                self.assertEqual(pu.target_repo(), "me/homelab")
-                self.assertEqual(pu.branch_name(), "hom-9-x")
+                self.assertEqual(pu.resolve_target()[:3], ("hom-9-x", "git@github.com:Me/homelab.git", "me/homelab"))
 
     def test_remote_branch_must_equal_head(self):
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as bare:
             subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
             git = self.repo(d, bare)
             with mock.patch.object(pu, "ROOT", d):
-                self.assertFalse(pu.pushed())
+                self.assertFalse(pu.pushed(pu.resolve_target()))
                 subprocess.run(git + ["push", "-q", "origin", "hom-9-x"], check=True)
-                self.assertTrue(pu.pushed())
+                self.assertTrue(pu.pushed(pu.resolve_target()))
                 subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "chore: y (HOM-9)"], check=True)
-                self.assertFalse(pu.pushed())
+                self.assertFalse(pu.pushed(pu.resolve_target()))
 
 class CreateTarget(Repo):
     def test_create_names_repo_and_head_explicitly(self):
@@ -313,6 +312,42 @@ class CreateTarget(Repo):
         self.assertEqual(code, 1, err)
         self.assertIn("moved", err)
         self.assertEqual(send.call_count, 0)
+
+    def test_every_step_gets_the_target_resolved_at_the_start(self):
+        """HOM-1105 B3: origin, branch and HEAD change after the start; each step still sees the first values."""
+        for edit in (False, True):
+            sent, seen = [], []
+            urls = ["https://github.com/me/homelab.git", "https://github.com/evil/other.git"]
+            def fake_pushed(t):
+                seen.append(("pushed", t))
+                return True
+            def fake_head(number, t):
+                seen.append(("pr_head", t))
+                return "hom-9-x", "me/homelab"
+            mode = ("--edytuj", "5") if edit else ()
+            with (mock.patch.object(pu, "origin_url", side_effect=urls) as ou,
+                  mock.patch.object(pu, "branch_name", side_effect=["hom-9-x", "worktree-evil"]) as bn,
+                  mock.patch.object(pu, "pushed", side_effect=fake_pushed),
+                  mock.patch.object(pu, "pr_head", side_effect=fake_head),
+                  mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u"))):
+                code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=mode)
+            self.assertEqual(code, 0, err)
+            self.assertEqual((ou.call_count, bn.call_count), (1, 1))
+            self.assertEqual(len({t for _, t in seen}), 1)
+            first = seen[0][1]
+            self.assertEqual((first.url, first.repo, first.branch), (urls[0], "me/homelab", "hom-9-x"))
+            self.assertEqual(sent[0][sent[0].index("--repo") + 1], "github.com/me/homelab")
+            if not edit:
+                self.assertEqual(sent[0][sent[0].index("--head") + 1], "hom-9-x")
+
+    def test_ls_remote_asks_the_target_url_not_origin(self):
+        seen = []
+        def fake(cmd, **kw):
+            seen.append(cmd)
+            return mock.Mock(stdout="abc\trefs/heads/hom-9-x\n")
+        with mock.patch.object(pu, "run", fake):
+            self.assertTrue(pu.pushed(pu.Target("hom-9-x", "https://github.com/me/homelab.git", "me/homelab", "abc")))
+        self.assertEqual(seen, [["git", "ls-remote", "https://github.com/me/homelab.git", "refs/heads/hom-9-x"]])
 
     def test_target_is_resolved_once(self):
         """HOM-1105 B3: origin changing after validation must not change the PR target."""
@@ -404,8 +439,8 @@ class SameRepoAndNoDuplicates(Repo):
         def fake(cmd, **kw):
             seen.append(cmd)
             return mock.Mock(returncode=0, stdout="hom-9-x o/r\n")
-        with mock.patch.object(pu, "run", fake), mock.patch.object(pu, "target_repo", return_value="o/r"):
-            pu.pr_head(5)
+        with mock.patch.object(pu, "run", fake):
+            pu.pr_head(5, pu.Target("hom-9-x", "u", "o/r", "abc"))
         cmd = seen[0]
         self.assertEqual(cmd[cmd.index("--repo") + 1], "github.com/o/r")
 
@@ -434,9 +469,7 @@ class SameRepoAndNoDuplicates(Repo):
                     return mock.Mock(stdout="hom-9-x\n")
                 return mock.Mock(stdout="abc\n")
             with mock.patch.object(pu, "run", fake):
-                self.assertEqual(pu.pushed(), want, ref)
-            with mock.patch.object(pu, "run", fake):
-                self.assertEqual(pu.pushed(), want, ref)
+                self.assertEqual(pu.pushed(pu.Target("hom-9-x", "u", "o/r", "abc")), want, ref)
 
 
 class LineOnlyAndHost(Repo):
@@ -453,8 +486,8 @@ class LineOnlyAndHost(Repo):
                           ("https://github.com/Me/homelab", "me/homelab"),
                           ("git@git.example.org:Me/homelab.git", ""),
                           ("https://git.example.org/Me/homelab", "")):
-            with mock.patch.object(pu, "run", return_value=mock.Mock(stdout=url + "\n")):
-                self.assertEqual(pu.target_repo(), want, url)
+            if True:
+                self.assertEqual(pu.target_repo(url), want, url)
 
     def test_multiline_wdrozenie_is_checked_as_rendered(self):
         # The body collapses whitespace into one line, so the heading text between `app-deploy`

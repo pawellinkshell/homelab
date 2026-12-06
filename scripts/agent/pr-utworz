@@ -51,6 +51,7 @@ import os
 import re
 import subprocess
 import sys
+from typing import NamedTuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -146,22 +147,42 @@ def branch_name():
     return run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
 
 
-def target_repo():
+class Target(NamedTuple):
+    """The PR target, resolved once by main() and passed to every step: no step reads `origin`,
+    the branch or the git config again (HOM-1105 B3)."""
+    branch: str
+    url: str
+    repo: str
+    head: str
+
+    @property
+    def gh_repo(self):
+        return "github.com/" + self.repo  # explicit host: GH_HOST must not redirect gh
+
+
+def origin_url():
+    return run(["git", "remote", "get-url", "origin"]).stdout.strip()
+
+
+def resolve_target():
+    url = origin_url()
+    return Target(branch_name(), url, target_repo(url), run(["git", "rev-parse", "HEAD"]).stdout.strip())
+
+
+def target_repo(url):
     """`owner/name` of `origin`, the repository the PR is made in (as gh resolves it). The git push
     configuration (@{u}, @{push}, pushRemote, push.default) is deliberately never read (HOM-1105)."""
-    url = run(["git", "remote", "get-url", "origin"]).stdout.strip()
     # gh and git must talk to the same server: only github.com is accepted (empty = not usable).
     m = re.fullmatch(r"(?:git@github\.com:|(?:https?|ssh)://(?:[^@/]+@)?github\.com/)([^/:]+/[^/:]+?)(?:\.git)?/?", url)
     return m.group(1).lower() if m else ""
 
 
-def pushed(branch=None):
-    """Read-only git check: `origin` has this branch at exactly HEAD."""
-    head = run(["git", "rev-parse", "HEAD"]).stdout.strip()
-    ref = "refs/heads/" + (branch or branch_name())
+def pushed(t):
+    """Read-only git check: the URL of the target has its branch at exactly the validated commit."""
+    ref = "refs/heads/" + t.branch
     # ls-remote matches a pattern as a path suffix, so compare the ref name itself.
-    got = [l.split() for l in run(["git", "ls-remote", "origin", ref]).stdout.splitlines()]
-    return bool(head) and [head, ref] in got
+    got = [l.split() for l in run(["git", "ls-remote", t.url, ref]).stdout.splitlines()]
+    return bool(t.head) and [t.head, ref] in got
 
 
 def branch_findings(branch):
@@ -174,9 +195,9 @@ def branch_findings(branch):
     return []
 
 
-def pr_head(number, repo=None):
+def pr_head(number, t):
     """GitHub request: (head branch, head repository `owner/name`) of PR `number`."""
-    r = run([cf.GH, "pr", "view", str(number), "--repo", "github.com/" + (repo or target_repo()), "--json", "headRefName,headRepository,headRepositoryOwner",
+    r = run([cf.GH, "pr", "view", str(number), "--repo", t.gh_repo, "--json", "headRefName,headRepository,headRepositoryOwner",
              "--jq", '.headRefName + " " + .headRepositoryOwner.login + "/" + .headRepository.name'])
     parts = r.stdout.split()
     if r.returncode or len(parts) != 2:
@@ -239,7 +260,7 @@ def parser():
     return ap
 
 
-def validate(a, branch=None):
+def validate(a, t):
     """Phase 1, local only (no Linear, no GitHub): returns (found, body, base, files, issue_text or None).
     Every new check belongs here, so none can run after an external call (HOM-1045 B5)."""
     if not ISSUE.match(a.issue):
@@ -263,37 +284,34 @@ def validate(a, branch=None):
     # Only the generated `Wdrożenie:` line counts, not a section an author put into --uwagi.
     line = "Wdrożenie: %s" % " ".join(a.wdrozenie.split()) if a.wdrozenie else ""
     found += [f for f in plan_findings(line, files, klasa) if f not in found]
-    found += branch_findings(branch if branch is not None else branch_name())
+    found += branch_findings(t.branch)
     return found, body, base, files, text
 
 
 def main(argv=None):
     a = parser().parse_args(argv)
-    # Resolved once: validation, the Linear lookup and gh all use these two values (HOM-1105 B3).
-    branch, repo = branch_name(), target_repo()
-    head0 = run(["git", "rev-parse", "HEAD"]).stdout.strip()  # the commit that validation sees
-    gh_repo = "github.com/" + repo  # explicit host: GH_HOST must not redirect gh (HOM-1105 B3)
+    t = resolve_target()  # the only place that reads origin, the branch and HEAD (HOM-1105 B3)
     try:
-        found, body, base, files, text = validate(a, branch)
-        if not found and not a.dry_run and not repo:
+        found, body, base, files, text = validate(a, t)
+        if not found and not a.dry_run and not t.repo:
             print("pr-utworz: origin must be a github.com remote (git remote get-url origin).", file=sys.stderr)
             return 2
-        if not found and not a.dry_run and not a.edytuj and not pushed(branch):
+        if not found and not a.dry_run and not a.edytuj and not pushed(t):
             print("pr-utworz: push the branch first: origin has no %s at HEAD (git push origin %s)."
-                  % (branch, branch), file=sys.stderr)
+                  % (t.branch, t.branch), file=sys.stderr)
             return 2
         # Phase 2: the first Linear/GitHub request. Past this line only the answers are checked.
         if not found and a.edytuj and not a.dry_run:
-            head, head_repo = pr_head(a.edytuj, repo)
-            if (head, head_repo) != (branch, repo):
+            head, head_repo = pr_head(a.edytuj, t)
+            if (head, head_repo) != (t.branch, t.repo):
                 found.append("E: PR #%d has head %s:%s, this checkout is %s:%s"
-                             % (a.edytuj, head_repo, head, repo, branch))
+                             % (a.edytuj, head_repo, head, t.repo, t.branch))
         if not found and text is None:
             text = fetch_issue(a.issue)
             found = cf.pr_findings(a.tytul, body, files, text)
         # A push or a commit during the Linear lookup must not make gh create the PR for an unvalidated head.
         if not found and not a.edytuj and not a.dry_run and (
-                run(["git", "rev-parse", "HEAD"]).stdout.strip() != head0 or not pushed(branch)):
+                run(["git", "rev-parse", "HEAD"]).stdout.strip() != t.head or not pushed(t)):
             found.append("E: the branch moved while the issue was read; run pr-utworz again")
     except Usage as e:
         print("pr-utworz: %s" % e, file=sys.stderr)
@@ -313,10 +331,10 @@ def main(argv=None):
         print("pr-utworz: dry run, form rules met.", file=sys.stderr)
         return 0
     if a.edytuj:
-        cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-", "--repo", gh_repo]
+        cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-", "--repo", t.gh_repo]
     else:
-        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--head", branch,
-               "--title", a.tytul, "--body-file", "-", "--repo", gh_repo]
+        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--head", t.branch,
+               "--title", a.tytul, "--body-file", "-", "--repo", t.gh_repo]
     r = send(cmd, body)
     if r.returncode:
         print("pr-utworz: %s" % (r.stderr.strip() or "gh failed")[:300], file=sys.stderr)
