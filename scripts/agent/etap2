@@ -20,7 +20,7 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
   ok, findings   pass = every field passes; one finding line per failure
 
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
-again from the PR body when the body changed since the result (`body_sha256`): fixing the body
+again when the body, this file or the pve-op policy changed since the result (`plan_key`): fixing the body
 with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host): it
 lets a worker that already runs end, removes the saved result and `.err`, and starts its own run.
 When that run publishes nothing (it fails before the publication, or is still going at the
@@ -67,6 +67,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import uuid
 
 try:
@@ -97,7 +98,8 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 # the name ends at a space or a backtick, with trailing punctuation allowed before them:
 # `spliit.old`, `spliit/old`, `spliit:old` are other words, `spliit.` and `spliit,` are not
 METODA = r"(?<![\w-])%s\s+%s(?=[\s`]|[.,;:)\]'\"*]+(?:[\s`]|$)|$)"
-POLICY = os.path.join(ROOT, "deploy", "pve-op", "policy.toml")
+POLICY_PATH = "deploy/pve-op/policy.toml"
+POLICY = os.path.join(ROOT, POLICY_PATH)
 SPRAWDZENIE = re.compile(r"smoke|curl|sprawdz|weryfik|health|status|test działania", re.I)
 WYCOFANIE = re.compile(r"wycof|rollback|revert|cofnię|cofnąć|poprzedni", re.I)
 
@@ -133,12 +135,28 @@ def deploy_targets(files):
     return sorted(set(out))
 
 
-def deploy_method(name):
-    """`app-deploy` for a stack of [apps], `deploy` for a component of [deploy] in the pve-op policy
-    (the file that decides what each command may install); None = not listed there (HOM-1143)."""
-    import tomllib
+def policy_source(files, sha=None):
+    """Bytes of the pve-op policy that decides each target's deploy method (HOM-1143): the head's
+    own file when the PR changes it (class C, only the owner merges, so reading it is safe), else
+    this checkout's."""
+    if sha and any(POLICY_PATH in (f.get("filename"), f.get("previous_filename")) for f in files):
+        r = subprocess.run(["git", "show", "%s:%s" % (sha, POLICY_PATH)], cwd=ROOT, capture_output=True, timeout=120)
+        if r.returncode == 0:
+            return r.stdout
     with open(POLICY, "rb") as f:
-        pol = tomllib.load(f)
+        return f.read()
+
+
+def plan_key(body, policy):
+    """What a saved plan verdict depends on: the body, this file (the validator) and the policy."""
+    with open(os.path.join(HERE, "etap2"), "rb") as f:
+        code = f.read()
+    return hashlib.sha256(b"|".join([body_hash(body).encode(), hashlib.sha256(code).digest(),
+                                      hashlib.sha256(policy).digest()])).hexdigest()
+
+
+def deploy_method(name, pol):
+    """`app-deploy` for a stack of [apps], `deploy` for a component of [deploy]; None = in neither."""
     if name in pol.get("apps", {}).get("stacks", []):
         return "app-deploy"
     if name in pol.get("deploy", {}).get("components", []):
@@ -146,17 +164,20 @@ def deploy_method(name):
     return None
 
 
-def plan(body, files, klasa):
+def plan(body, files, klasa, policy=None):
     """A1 deploy plan of a class B PR that changes deploy/<x>/: method, check, rollback."""
     targets = deploy_targets(files) if klasa == "B" else []
     if not targets:
         return {"wymagany": False, "ok": True, "cele": [], "braki": []}
     text = plan_text(body)
+    pol = tomllib.loads((policy if policy is not None else policy_source(files)).decode("utf-8"))
     braki = []
     for t in targets:
-        m = deploy_method(t)
-        if not re.search(METODA % (re.escape(m) if m else "(?:app-deploy|deploy)", re.escape(t)), text):
-            braki.append("metoda: `%s %s`" % (m, t) if m else "metoda: `app-deploy %s` albo `deploy %s`" % (t, t))
+        m = deploy_method(t, pol)
+        if m is None:
+            braki.append("%s nie ma w policy.toml; dodaj go do [apps] albo [deploy]" % t)
+        elif not re.search(METODA % (re.escape(m), re.escape(t)), text):
+            braki.append("metoda: `%s %s`" % (m, t))
     # a deploy command with its name is not a check: `deploy smoke` must not count as `smoke`
     rest = re.sub(r"(?<![\w-])(?:app-deploy|deploy)\s+\S+", " ", text)  # any name, also one outside the diff
     if not SPRAWDZENIE.search(rest):
@@ -446,13 +467,14 @@ def oblicz(number, sha, przebieg):
     pr = pr_view(number)
     files = pr_files(number)
     cls = klasa(files)
+    policy = policy_source(files, sha)
     res = {"sha": sha, "pr": number, "klasa": cls, "przebieg": przebieg,
            "main": git("rev-parse", "origin/main").stdout.strip(),
            "czas": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-           "body_sha256": body_hash(pr.get("body")),
+           "body_sha256": body_hash(pr.get("body")), "plan_key": plan_key(pr.get("body"), policy),
            "run_checks": run_checks(sha), "k1_k3": k1_k3(sha, cls),
            "model_prompt": model_prompt(sha, files),
-           "plan_wdrozenia": plan(pr.get("body"), files, cls)}
+           "plan_wdrozenia": plan(pr.get("body"), files, cls, policy)}
     write_result(podsumuj(res), przebieg + ".json")
 
 
@@ -670,9 +692,10 @@ def recompute(number, sha, przebieg, deadline, wait):
     return follow(sha, p, przebieg, deadline, wait)
 
 
-def with_plan(res, deploy_plan, body):
+def with_plan(res, deploy_plan, body, key):
     res["plan_wdrozenia"] = deploy_plan
     res["body_sha256"] = body_hash(body)
+    res["plan_key"] = key
     return podsumuj(res)
 
 
@@ -688,17 +711,21 @@ def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
     przebieg = run_id()  # names the run this call may start
     while True:
         res = (recompute if nowy else current)(number, sha, przebieg, deadline, wait)
-        if body is None or files is None or res.get("body_sha256") == body_hash(body):
+        if body is None or files is None:
+            return res
+        policy = policy_source(files, sha)
+        key = plan_key(body, policy)
+        if res.get("plan_key") == key:  # the same body, validator and policy: the saved verdict stands
             return res
         own = res.get("przebieg") == przebieg
-        deploy_plan = plan(body, files, res.get("klasa"))
+        deploy_plan = plan(body, files, res.get("klasa"), policy)
         with guard(sha):  # into the result saved now: a copy read earlier may have been removed
             now = read_result(sha)
             if now is not None and (not own or now.get("przebieg") == przebieg):
-                write_result(with_plan(now, deploy_plan, body))
+                write_result(with_plan(now, deploy_plan, body, key))
                 return now
         if own:  # another run replaced it meanwhile: this call keeps its own verdict, unsaved
-            return with_plan(res, deploy_plan, body)
+            return with_plan(res, deploy_plan, body, key)
         # a saved result removed by a recompute meanwhile: go on with the current one
 
 

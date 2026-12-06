@@ -83,6 +83,7 @@ def run_name(pid, letter):
 
 def result(**kw):
     res = {"sha": SHA, "pr": 7, "klasa": "B", "body_sha256": et.body_hash(PLAN),
+           "plan_key": et.plan_key(PLAN, et.policy_source(STACK)),
            "run_checks": {"ok": True, "exit": 0}, "k1_k3": {"wymagany": True, "ok": True},
            "model_prompt": {"paths": [], "ok": True},
            "plan_wdrozenia": et.plan(PLAN, STACK, "B")}
@@ -106,7 +107,7 @@ class RulesTest(unittest.TestCase):
         comp = [{"filename": "deploy/smoke/smoke.py"}]
         cases = [(STACK, "deploy homepage", False), (STACK, "app-deploy homepage", True),
                  (comp, "app-deploy smoke", False), (comp, "deploy smoke", True),
-                 ([{"filename": "deploy/nowy-x/a.yaml"}], "deploy nowy-x", True)]  # unlisted: either
+                 ([{"filename": "deploy/nowy-x/a.yaml"}], "deploy nowy-x", False)]  # in neither list
         # a target named like a check word is not a check (`smoke` the component vs a smoke test)
         p = et.plan("Wdrożenie: deploy smoke, rollback: revert PR" + chr(10), comp, "B")
         self.assertEqual(p["braki"], ["sprawdzenie po wdrożeniu (smoke, curl, status …)"])
@@ -118,6 +119,27 @@ class RulesTest(unittest.TestCase):
                   (STACK, "app-deploy homepage:old", False), (STACK, "app-deploy homepage,old", False)]
         for files, text, ok in cases:
             self.assertEqual(et.plan("Wdrożenie: " + text + tail, files, "B")["ok"], ok, text)
+
+    def test_target_outside_the_policy_is_rejected(self):
+        """HOM-1143: a target in neither list gets a clear message; the PR's own policy decides."""
+        files = [{"filename": "deploy/nowy-x/a.yaml"}]
+        text = "Wdrożenie: app-deploy nowy-x, smoke, wycofanie revert" + chr(10)
+        p = et.plan(text, files, "B")
+        self.assertEqual(p["braki"], ["nowy-x nie ma w policy.toml; dodaj go do [apps] albo [deploy]"])
+        head = b'[apps]' + bytes([10]) + b'stacks = ["nowy-x"]' + bytes([10])
+        self.assertTrue(et.plan(text, files, "B", head)["ok"])  # added by this PR's policy
+        bad = et.plan(text.replace("app-deploy", "deploy"), files, "B", head)  # wrong method by the head
+        self.assertEqual(bad["braki"], ["metoda: `app-deploy nowy-x`"])
+
+    def test_policy_of_the_pr_head_is_read_only_when_the_pr_changes_it(self):
+        files = [{"filename": "deploy/nowy-x/a.yaml"}, {"filename": "deploy/pve-op/policy.toml"}]
+        shown = bytes([10]).join([b"[apps]", b'stacks = ["nowy-x"]', b""])
+        with mock.patch.object(et.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=shown)) as run:
+            self.assertEqual(et.policy_source(files, SHA), shown)
+            self.assertEqual(run.call_args[0][0], ["git", "show", SHA + ":deploy/pve-op/policy.toml"])
+            run.reset_mock()
+            self.assertNotEqual(et.policy_source(STACK, SHA), shown)  # not changed: this checkout's file
+            run.assert_not_called()
 
     def test_plan_section_counts_and_scope(self):
         body = "## Wdrożenie\n`app-deploy homepage`; smoke; rollback: poprzedni obraz\n## Uwagi\nx\n"
@@ -354,6 +376,22 @@ class ReuseTest(unittest.TestCase):
         self.assertEqual(self.spawned, [])
         saved = json.loads(Path(et.path_of(SHA)).read_text())
         self.assertEqual(saved["body_sha256"], et.body_hash("Wdrożenie: brak\n"))
+
+    def test_changed_policy_or_validator_invalidates_the_saved_plan(self):
+        """HOM-1143: the same body with another policy (or validator source) is not a cache hit."""
+        et.write_result(result())
+        self.fake_spawn()
+        self.assertTrue(et.wynik(7, SHA, PLAN, STACK)["ok"])
+        stale = result(plan_key="0" * 64)  # saved before this policy or validator
+        et.write_result(stale)
+        with mock.patch.object(et, "plan", wraps=et.plan) as plan:
+            et.wynik(7, SHA, PLAN, STACK)
+            self.assertEqual(plan.call_count, 1)
+        other = bytes([10]).join([b"[apps]", b"stacks = []", b""])
+        with mock.patch.object(et, "policy_source", return_value=other):
+            res = et.wynik(7, SHA, PLAN, STACK)
+        self.assertFalse(res["ok"])  # homepage is no stack by this policy
+        self.assertEqual(self.spawned, [])
 
     def test_worker_error_is_no_result(self):
         self.fake_spawn(err="2026-12-01 git fetch failed")
