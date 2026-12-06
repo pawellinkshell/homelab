@@ -753,6 +753,10 @@ def _ended(status):
     return isinstance(status, str) and status not in ("brak", "w_toku", shadow.NOT_NEEDED)
 
 
+def _started(status):
+    return status == "w_toku"
+
+
 def _first(lines, stage, wanted, after=0.0):
     """The time of the oldest log line (oldest first) after `after` whose `stage` status passes
     `wanted`."""
@@ -782,7 +786,7 @@ def stage_times(pr, sha, statuses, keys, results, lines, stage2_end, merged_at, 
         start = _key_ts(found[0] if stage == "scalenie" else found[-1]) if found else None
         approx = False
         if start is None and status not in (None, shadow.NOT_NEEDED, "brak"):
-            start = _first(lines, stage, "w_toku".__eq__)
+            start = _first(lines, stage, _started)
             approx = start is not None
         end, running = None, status == "w_toku"
         stored = results.get((pr, sha, stage))
@@ -826,7 +830,7 @@ def history(entries, records, limit=DEPLOYS):
             head = [r for r in lines if r.get("sha") == sha]
             item["etapy"] = {}
             for stage in (s.value for s in shadow.SHOWN):
-                start = _first(head, stage, "w_toku".__eq__)
+                start = _first(head, stage, _started)
                 end = _first(head, stage, _ended, start) if start else None
                 item["etapy"][stage] = int(round(end - start)) if end else None
             # the merge: from the first MERGE decision of the head (gates passed) to the merge
