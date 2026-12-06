@@ -98,7 +98,7 @@ EVID = ["--dowod", "A1, A2=`python3 t.py` OK"]
 class Repo(unittest.TestCase):
     """`pu.main(--dry-run)` in a temporary repo: one base commit, one change."""
 
-    def run_main(self, changes, *args, mode=("--dry-run",)):
+    def run_main(self, changes, *args, mode=("--dry-run",), issue_file=True):
         with tempfile.TemporaryDirectory() as d:
             def write(files, msg):
                 for name, text in files.items():
@@ -115,8 +115,9 @@ class Repo(unittest.TestCase):
             out, err = io.StringIO(), io.StringIO()
             with mock.patch.object(pu, "ROOT", d), mock.patch.object(cf, "ROOT", d), \
                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                code = pu.main(["--issue", "HOM-9", "--tytul", "Tytuł", "--base", "HEAD~1",
-                                "--issue-file", os.path.join(d, "issue.md")] + list(mode) + EVID + list(args))
+                file = ["--issue-file", os.path.join(d, "issue.md")] if issue_file else []
+                code = pu.main(["--issue", "HOM-9", "--tytul", "Tytuł", "--base", "HEAD~1"]
+                               + file + list(mode) + EVID + list(args))
             return code, out.getvalue(), err.getvalue()
 
 
@@ -175,7 +176,7 @@ class EditBeforePush(Repo):
 
     def test_edit_before_push(self):
         change = {"docs/a.md": ("a\n", "b\n")}
-        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"):
+        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"),                 mock.patch.object(pu, "pr_head", return_value="hom-9-x"):
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
             self.assertEqual(code, 0, err)
             self.assertEqual(self.run_main(change, "--zmiany", "Z.", mode=())[0], 2)
@@ -206,21 +207,73 @@ class DeployPlan(Repo):
         # HOM-1045 A2: a Linear failure must not mask the plan finding (default path, no --issue-file).
         # Every local finding (no `Wdrożenie:` line, an incomplete one) is reported with no Linear call.
         for args in ((), ("--wdrozenie", "ssh pve-op app-deploy spliit")):
-            with mock.patch.object(pu, "issue_text", side_effect=OSError("linear down")) as linear:
-                code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", *args)
+            with mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
+                code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", *args, issue_file=False)
             self.assertEqual(code, 1, err)
             self.assertIn("E:", err)
             linear.assert_not_called()
         # A finding outside the deploy plan too: a changed card without its `--delta`.
-        with mock.patch.object(pu, "issue_text", side_effect=OSError("linear down")) as linear:
-            code, _, err = self.run_main(NothingLost.CHANGE, "--zmiany", "Z.")
+        with mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
+            code, _, err = self.run_main(NothingLost.CHANGE, "--zmiany", "Z.", issue_file=False)
         self.assertEqual(code, 1, err)
         linear.assert_not_called()
         ok = "ssh pve-op app-deploy spliit, potem smoke; wycofanie: revert PR"
-        with mock.patch.object(pu, "issue_text", return_value=ISSUE) as linear:
-            code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok)
+        with mock.patch.object(pu, "fetch_issue", return_value=ISSUE) as linear:
+            code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok, issue_file=False)
         self.assertEqual(code, 0, err)
         linear.assert_called_once()
+
+
+class NoRequestBeforeLocalChecks(Repo):
+    """HOM-1045 B5/B3: every local check runs before the first Linear/GitHub request, so a local
+    failure sends nothing. The remote layer is mocked and must see zero calls."""
+    def remote(self, change, *args, mode=("--dry-run",), pushed=True, branch=None):
+        bf = mock.patch.object(pu, "branch_findings", return_value=["E: branch %s" % branch] if branch else [])
+        with mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear,                 mock.patch.object(pu, "pr_head", side_effect=OSError("gh down")) as head,                 mock.patch.object(pu, "send", side_effect=OSError("gh down")) as send,                 mock.patch.object(pu, "pushed", lambda: pushed), bf:
+            code, _, err = self.run_main(change, *args, mode=mode)
+        for name, m in (("issue_text", linear), ("pr_head", head), ("send", send)):
+            self.assertEqual(m.call_count, 0, "%s called: %s" % (name, err))
+        return code, err
+
+    def test_each_local_check_stops_before_any_request(self):
+        doc = {"docs/a.md": ("a\n", "b\n")}
+        deploy = DeployPlan.CHANGE
+        cases = {
+            "unknown delta key": (NothingLost.CHANGE, ["--zmiany", "Z.", "--delta", "x=Zmienione: y"], {}),
+            "missing delta": (NothingLost.CHANGE, ["--zmiany", "Z."], {}),
+            "stdin twice": (doc, ["--zmiany", "-", "--uwagi", "-"], {}),
+            "no deploy plan": (deploy, ["--zmiany", "Z."], {}),
+            "incomplete deploy plan": (deploy, ["--zmiany", "Z.", "--wdrozenie", "ssh pve-op app-deploy spliit"], {}),
+            "bad branch, create": (doc, ["--zmiany", "Z."], {"mode": (), "branch": "worktree-x"}),
+            "bad branch, edit": (doc, ["--zmiany", "Z."], {"mode": ("--edytuj", "5"), "branch": "worktree-x"}),
+            "not pushed": (doc, ["--zmiany", "Z."], {"mode": (), "pushed": False}),
+        }
+        for name, (change, args, kw) in cases.items():
+            with self.subTest(name):
+                code, err = self.remote(change, *args, **kw)
+                self.assertIn(code, (1, 2), err)
+
+    def test_bad_issue_and_empty_diff_stop_before_any_request(self):
+        with mock.patch.object(pu, "fetch_issue") as linear, mock.patch.object(pu, "pr_head") as head:
+            self.assertEqual(pu.main(["--issue", "X-1", "--tytul", "t", "--zmiany", "z"]), 2)
+        linear.assert_not_called()
+        head.assert_not_called()
+
+    def test_real_branch_names(self):
+        for ok in ("hom-9-x", "pawellinkshell/hom-1045-z4", "hom-9"):
+            self.assertEqual(pu.branch_findings(ok), [], ok)
+        for bad in ("worktree-hom-9", "main", "HEAD", "", "feature/x"):
+            self.assertEqual(len(pu.branch_findings(bad)), 1, bad)
+
+    def test_edit_refuses_a_pr_of_another_branch(self):
+        # `--edytuj` overwrote any PR number: the head branch of the PR must be this checkout's.
+        change = {"docs/a.md": ("a\n", "b\n")}
+        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(pu, "pr_head", return_value="hom-1-y"),                 mock.patch.object(pu, "send") as send, mock.patch.object(pu, "fetch_issue") as linear:
+            code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("hom-1-y", err)
+        send.assert_not_called()
+        linear.assert_not_called()
 
 
 if __name__ == "__main__":
