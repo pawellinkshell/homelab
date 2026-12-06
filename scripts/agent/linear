@@ -513,11 +513,11 @@ def _keep_reasons(issue, min_age_h):
     if any(_OWNER_ASK in c["body"] and c["createdAt"] > (issue["completedAt"] or "")
            for c in comments["nodes"]):
         reasons.append("owner ask after completion")
-    if issue["labels"].get("pageInfo", {}).get("hasNextPage"):
+    if issue["labels"].get("pageInfo", {}).get("hasNextPage") is not False:  # missing metadata = not read
         reasons.append("labels not fully read")
-    if children["pageInfo"]["hasNextPage"]:
+    if children.get("pageInfo", {}).get("hasNextPage") is not False:
         reasons.append("children not fully read")
-    if comments["pageInfo"]["hasNextPage"]:
+    if comments.get("pageInfo", {}).get("hasNextPage") is not False:
         reasons.append("comments not fully read")
     # Linear takes no comment on an archived issue; an unknown age keeps it too
     done = issue["completedAt"]

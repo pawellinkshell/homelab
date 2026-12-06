@@ -326,7 +326,7 @@ def done_issue(n, labels=(), children=(), comments=(), more_comments=False, more
                completed="2026-12-01T10:00:00.000Z"):
     return {"id": f"uuid-{n}", "identifier": f"HOM-{n}", "title": f"title {n}",
             "completedAt": completed,
-            "labels": {"nodes": [{"name": x} for x in labels]},
+            "labels": {"pageInfo": {"hasNextPage": False}, "nodes": [{"name": x} for x in labels]},
             "children": {"pageInfo": {"hasNextPage": more_children},
                          "nodes": [{"identifier": i, "state": {"type": t}} for i, t in children]},
             "comments": {"pageInfo": {"hasNextPage": more_comments},
@@ -485,6 +485,16 @@ class ArchiveDoneTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(self.archived, [])
         self.assertIn("KEEP HOM-13: labels not fully read", out)
+
+    def test_archive_done_keeps_an_issue_whose_fresh_read_lacks_pagination_metadata(self):
+        # HOM-1107 B5: a missing pageInfo is not proof that every label was read
+        fresh = done_issue(1)
+        del fresh["labels"]["pageInfo"]
+        self.fresh["uuid-1"] = fresh
+        code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("uuid-1", self.archived)
+        self.assertIn("KEEP HOM-1: labels not fully read", out)
 
     def test_archive_done_without_key_file_exits_4(self):
         # HOM-984 A3
