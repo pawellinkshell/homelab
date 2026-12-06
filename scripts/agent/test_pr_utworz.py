@@ -683,6 +683,14 @@ class LineOnlyAndHost(Repo):
         self.assertEqual(code, 1, err)
         self.assertIn("plan wdrożenia", err)
 
+
+class BaseBranch(unittest.TestCase):
+    def test_only_the_remote_prefix_is_removed(self):
+        for given, want in (("origin/main", "main"), ("origin/release/stable", "release/stable"),
+                            ("refs/remotes/origin/release/stable", "release/stable"), ("main", "main"),
+                            ("release/stable", "release/stable")):
+            self.assertEqual(pu.base_branch(given), want, given)
+
+
 if __name__ == "__main__":
     unittest.main()
-

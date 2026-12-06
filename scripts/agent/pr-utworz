@@ -303,6 +303,12 @@ def parser():
     return ap
 
 
+def base_branch(base):
+    """`origin/release/stable` -> `release/stable`: only the remote prefix goes, not every slash."""
+    return base[len("refs/remotes/"):].split("/", 1)[-1] if base.startswith("refs/remotes/") else (
+        base.split("/", 1)[-1] if base.startswith("origin/") else base)
+
+
 def precheck(a):
     """The checks that do not depend on any base."""
     if not ISSUE.match(a.issue):
@@ -366,7 +372,7 @@ def main(argv=None):
                 # B5: validate the diff GitHub sees (merge base of the PR head and the PR's own base), not a local base.
                 pr_base_name, pr_oid = pr_base(a.edytuj, t)
                 pr_seen = (head, head_repo, pr_base_name, pr_oid)
-                local_name = (a.base or cf.default_base()).split("/")[-1]
+                local_name = base_branch(a.base or cf.default_base())
                 if pr_base_name != local_name:
                     found.append("E: PR #%d targets %s, the local base is %s (--base)" % (a.edytuj, pr_base_name, local_name))
                 elif run(["git", "merge-base", "--is-ancestor", pr_oid, t.head]).returncode:
@@ -406,7 +412,7 @@ def main(argv=None):
     if a.edytuj:
         cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-", "--repo", t.gh_repo]
     else:
-        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--head", t.branch,
+        cmd = [cf.GH, "pr", "create", "--base", base_branch(base), "--head", t.branch,
                "--title", a.tytul, "--body-file", "-", "--repo", t.gh_repo]
     r = send(cmd, body)
     if r.returncode:
