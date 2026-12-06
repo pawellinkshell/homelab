@@ -193,6 +193,14 @@ class DeployPlan(Repo):
         code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok)
         self.assertEqual(code, 0, err)
 
+    def test_invalid_plan_is_reported_without_a_linear_request(self):
+        # HOM-1045 A2: a Linear failure must not mask the plan finding (default path, no --issue-file).
+        with mock.patch.object(pu, "issue_text", side_effect=OSError("linear down")) as linear:
+            code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", "ssh pve-op app-deploy spliit")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plan wdrożenia", err)
+        linear.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
