@@ -1200,6 +1200,17 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertNotIn("or `E: ...` in „Weryfikacja”", text)
                 self.assertNotIn("only a live run proves is N/A", text)
 
+    def test_second_review_eval_same_tree_and_missing_eval(self):
+        """HOM-1130 A1/A2: B5 takes an eval pass for the head's tree; no eval result is not FAIL."""
+        for f, text in self.prompts(self.SECOND):
+            with self.subTest(f):
+                self.assertIn("a passing agent-eval-rfc run for a commit with the same git tree "
+                              "(`git rev-parse <sha>^{tree}`) as the head is evidence for the head: PASS", text)
+                self.assertIn("no agent-eval-rfc result in the body is not FAIL: merge-guard runs the eval "
+                              "after both reviews and `automerge` `eval_gate` requires it, so a criterion asking "
+                              "for that eval is N/A (reason `eval after reviews`), without an `A<n>: N/A` line; "
+                              "this overrides the rule above.", text)
+
     def test_second_review_evidence_rule_only_for_b5(self):
         """HOM-754: B1-B4 graded from local files, startup left to the deploy smoke; B5 also FAILs a deferred deliverable."""
         for f, text in self.prompts(self.SECOND):
