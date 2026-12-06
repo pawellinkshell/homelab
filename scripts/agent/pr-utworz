@@ -261,7 +261,7 @@ def validate(a):
     # With an empty issue pr_findings has only the checks that need no issue text.
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
     # Only the generated `Wdrożenie:` line counts, not a section an author put into --uwagi.
-    line = "Wdrożenie: %s" % a.wdrozenie if a.wdrozenie else ""
+    line = "Wdrożenie: %s" % " ".join(a.wdrozenie.split()) if a.wdrozenie else ""
     found += [f for f in plan_findings(line, files, klasa) if f not in found]
     found += branch_findings(branch_name())
     return found, body, base, files, text
