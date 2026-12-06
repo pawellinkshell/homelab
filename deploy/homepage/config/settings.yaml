@@ -142,7 +142,7 @@ layout:
     style: row
     columns: 2
 
-  # --- Agenci: Claude, dostęp do hostów, Cezar i CI ---
+  # --- Agenci: Claude, dostęp do hostów, Orca i CI ---
   Claude Code:
     tab: Agenci
     icon: mdi-robot-outline
@@ -153,7 +153,7 @@ layout:
     icon: mdi-shield-key-outline
     style: row
     columns: 2
-  Cezar i CI:
+  Orca i CI:
     tab: Agenci
     icon: mdi-robot-industrial
     style: row
