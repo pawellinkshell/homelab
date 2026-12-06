@@ -33,7 +33,7 @@ class Ct104CodexTest(unittest.TestCase):
     def test_other_commands_pass(self):
         for cmd in ["ssh ct104-orca 'ls ~/orca-dev-1'", "ls ~/.codex", "codex login status",
                     "ssh ct103-orca 'cd ~/homelab && git log -1'", "ssh ct104-orca 'cat ~/.codexrc-notes'",
-                    "ssh 192.168.51.160 'ls ~/.codex'"]:
+                    "ssh 192.168.51.13 'ls ~/.codex'"]:
             self.assertIsNone(decision(cmd), cmd)
 
     def test_other_tools_and_bad_input_pass(self):
