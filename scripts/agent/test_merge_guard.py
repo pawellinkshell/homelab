@@ -290,6 +290,20 @@ class SecondReviewBlocks(unittest.TestCase):
         self.assertEqual(go(f).action, Action.RETURN_FOR_FIX)
 
 
+class NoAdvisoryFail(unittest.TestCase):
+    """HOM-1088 A1: the advisory Codex FAIL of HOM-883 is gone from merge-guard (HOM-1078)."""
+
+    def test_hom1088_a1_no_advisory_status_or_repro(self):
+        from merge_guard import github_reporter, sources, web
+        self.assertNotIn("doradczo", {s.value for s in Status})
+        self.assertNotIn("repro_shas", Facts.__dataclass_fields__)
+        self.assertFalse(hasattr(sources, "repro_shas"))
+        self.assertNotIn("doradczo", github_reporter.GLYPH)
+        self.assertNotIn("doradczo", web.ENDED)
+        with open(os.path.join(os.path.dirname(web.__file__), "panel.html"), encoding="utf-8") as f:
+            self.assertNotIn("doradczo", f.read())
+
+
 class DocsOnly(unittest.TestCase):
     """HOM-882 (owner D5): a class A head of documentation only gets no model review."""
 
