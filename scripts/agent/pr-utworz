@@ -150,7 +150,8 @@ def target_repo():
     """`owner/name` of `origin`, the repository the PR is made in (as gh resolves it). The git push
     configuration (@{u}, @{push}, pushRemote, push.default) is deliberately never read (HOM-1105)."""
     url = run(["git", "remote", "get-url", "origin"]).stdout.strip()
-    m = re.search(r"[:/]([^/:]+/[^/:]+?)(?:\.git)?/?$", url)
+    # gh and git must talk to the same server: only github.com is accepted (empty = not usable).
+    m = re.fullmatch(r"(?:git@github\.com:|(?:https?|ssh)://(?:[^@/]+@)?github\.com/)([^/:]+/[^/:]+?)(?:\.git)?/?", url)
     return m.group(1).lower() if m else ""
 
 
@@ -259,7 +260,9 @@ def validate(a):
     text = issue_text(a.issue_file) if a.issue_file else None
     # With an empty issue pr_findings has only the checks that need no issue text.
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
-    found += [f for f in plan_findings(body, files, klasa) if f not in found]
+    # Only the generated `Wdrożenie:` line counts, not a section an author put into --uwagi.
+    line = "Wdrożenie: %s" % a.wdrozenie if a.wdrozenie else ""
+    found += [f for f in plan_findings(line, files, klasa) if f not in found]
     found += branch_findings(branch_name())
     return found, body, base, files, text
 
@@ -268,6 +271,9 @@ def main(argv=None):
     a = parser().parse_args(argv)
     try:
         found, body, base, files, text = validate(a)
+        if not found and not a.dry_run and not target_repo():
+            print("pr-utworz: origin must be a github.com remote (git remote get-url origin).", file=sys.stderr)
+            return 2
         if not found and not a.dry_run and not a.edytuj and not pushed():
             print("pr-utworz: push the branch first: origin has no %s at HEAD (git push origin %s)."
                   % (branch_name(), branch_name()), file=sys.stderr)
