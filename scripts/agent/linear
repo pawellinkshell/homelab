@@ -469,18 +469,20 @@ def cmd_update(a):
 _OWNER_LABEL = "czeka-na-właściciela"
 _OWNER_ASK = "Dla właściciela"
 
+_DONE_FIELDS = """
+  id identifier title completedAt updatedAt state { type }
+  labels { pageInfo { hasNextPage } nodes { name } }
+  children { pageInfo { hasNextPage } nodes { identifier state { type } } }
+  comments(first: 100) { pageInfo { hasNextPage } nodes { body createdAt } }
+"""
 # archived issues are not returned, so a rerun only sees what is left
 _DONE_Q = """query($team: String!, $after: String) {
   issues(first: 100, after: $after, filter: {team: {key: {eq: $team}}, state: {type: {eq: "completed"}}}) {
     pageInfo { hasNextPage endCursor }
-    nodes {
-      id identifier title completedAt
-      labels { nodes { name } }
-      children { pageInfo { hasNextPage } nodes { identifier state { type } } }
-      comments(first: 100) { pageInfo { hasNextPage } nodes { body createdAt } }
-    }
+    nodes {%s}
   }
-}"""
+}""" % _DONE_FIELDS
+_ONE_Q = "query($id: String!) { issue(id: $id) {%s} }" % _DONE_FIELDS
 
 
 def _done_issues():
@@ -511,9 +513,11 @@ def _keep_reasons(issue, min_age_h):
     if any(_OWNER_ASK in c["body"] and c["createdAt"] > (issue["completedAt"] or "")
            for c in comments["nodes"]):
         reasons.append("owner ask after completion")
-    if children["pageInfo"]["hasNextPage"]:
+    if issue["labels"].get("pageInfo", {}).get("hasNextPage") is not False:  # missing metadata = not read
+        reasons.append("labels not fully read")
+    if children.get("pageInfo", {}).get("hasNextPage") is not False:
         reasons.append("children not fully read")
-    if comments["pageInfo"]["hasNextPage"]:
+    if comments.get("pageInfo", {}).get("hasNextPage") is not False:
         reasons.append("comments not fully read")
     # Linear takes no comment on an archived issue; an unknown age keeps it too
     done = issue["completedAt"]
@@ -523,12 +527,30 @@ def _keep_reasons(issue, min_age_h):
     return reasons
 
 
-def _archive(issues):
-    """issueArchive (reversible in Linear) one by one. A refusal goes on; an API error stops,
-    its result is unknown. The count is printed either way; a rerun takes only what is left."""
+def _changed(listed, min_age_h):
+    """Reads the issue again just before the write; why it must stay now, empty = unchanged."""
+    now = gql(_ONE_Q, {"id": listed["id"]})["issue"]
+    if not now["completedAt"] or now.get("state", {}).get("type") != "completed":
+        return ["not completed any more"]
+    reasons = _keep_reasons(now, min_age_h)
+    if not reasons and (not now.get("updatedAt") or now["updatedAt"] != listed.get("updatedAt")):
+        reasons = ["changed after the read"]
+    return reasons
+
+
+def _archive(issues, min_age_h):
+    """issueArchive (reversible in Linear) one by one, each after a fresh read (HOM-1045). A refusal
+    goes on; an API error stops, its result is unknown. The count is printed either way; a rerun
+    takes only what is left."""
     done, refused, error = 0, [], None
     for issue in issues:
         try:
+            reasons = _changed(issue, min_age_h)
+            if reasons:
+                print(f'KEEP {issue["identifier"]}: {"; ".join(reasons)} — {issue["title"][:70]}')
+                continue
+            # limit (HOM-1107 B5, owner cf3635d5): issueArchive takes no condition, so a change between this
+            # fresh read and the write cannot be refused; the window is one request and the archive is reversible
             res = gql("mutation($id: String!) { issueArchive(id: $id) { success } }", {"id": issue["id"]})
         except Fail as e:
             error = Fail(e.code, f'{issue["identifier"]}: {e}; result unknown, stopped; rerun')
@@ -568,7 +590,7 @@ def cmd_archive_done(a):
         for issue, reasons in group:
             print(f'KEEP {issue["identifier"]}: {"; ".join(reasons)} — {issue["title"][:70]}')
     if a.apply:
-        return _archive(archive)
+        return _archive(archive, a.min_wiek_h)
     print("dry run, nothing changed; to archive: " + (", ".join(i["identifier"] for i in archive) or "-"))
 
 
