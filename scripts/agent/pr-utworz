@@ -280,10 +280,7 @@ def uncommitted_judges(head):
 def base_policy(rev):
     """pve-op policy.toml of the base, never of the working tree; unreadable = stop (HOM-1143 B5). A PR
     that changes it is class C and needs no plan, so the head's own file is never needed."""
-    r = run(["git", "show", "%s:%s" % (rev, etap2.POLICY_PATH)])
-    if r.returncode:
-        raise OSError("git show %s:%s: %s" % (rev, etap2.POLICY_PATH, r.stderr.strip()[:200]))
-    return r.stdout.encode("utf-8")
+    return etap2.policy_at(rev, ROOT)
 
 
 def plan_findings(body, files, klasa, policy=None):

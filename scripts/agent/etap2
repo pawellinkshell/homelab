@@ -101,7 +101,6 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 # `spliit.old`, `spliit/old`, `spliit:old` are other words, `spliit.` and `spliit,` are not
 METODA = r"(?<![\w-])%s\s+%s(?=[\s`]|[.,;:)\]'\"*]+(?:[\s`]|$)|$)"
 POLICY_PATH = "deploy/pve-op/policy.toml"
-POLICY = os.path.join(ROOT, POLICY_PATH)
 # the three parts of a deploy plan are named by their labels, never inferred from words (HOM-1143 B5)
 LABEL = re.compile(r"(?<![\w-])(Wdrożenie|Sprawdzenie|Wycofanie)\s*:", re.I)
 LABEL_FORM = "Wdrożenie: <komenda>; Sprawdzenie: <jak>; Wycofanie: <jak>"
@@ -171,6 +170,9 @@ def lacks_operation(text, targets):
     pos = 0
     while host := HOST.search(text, pos):
         pos = host.end()
+        quote = text[host.start() - 1:host.start()]
+        if quote in ("'", '"') and text.startswith(quote, pos):  # `ssh 'pve-op' logs x`
+            pos += 1
         while option := OPTION.match(text, pos):
             pos = option.end()
         word = OPERATION.match(text, pos)
@@ -201,16 +203,24 @@ def deploy_targets(files):
     return sorted(set(out))
 
 
+def policy_at(rev, cwd=None):
+    """Bytes of the pve-op policy at `rev`; OSError when it cannot be read."""
+    r = subprocess.run(["git", "show", "%s:%s" % (rev, POLICY_PATH)], cwd=cwd or ROOT, capture_output=True,
+                       timeout=120)
+    if r.returncode:
+        raise OSError("git show %s:%s: %s" % (rev, POLICY_PATH, r.stderr.decode(errors="replace").strip()[:200]))
+    return r.stdout
+
+
 def policy_source(files, sha=None):
     """Bytes of the pve-op policy that decides each target's deploy method (HOM-1143): the head's
     own file when the PR changes it (class C, only the owner merges, so reading it is safe), else
-    this checkout's."""
-    if sha and any(POLICY_PATH in (f.get("filename"), f.get("previous_filename")) for f in files):
-        r = subprocess.run(["git", "show", "%s:%s" % (sha, POLICY_PATH)], cwd=ROOT, capture_output=True, timeout=120)
-        if r.returncode == 0:
-            return r.stdout
-    with open(POLICY, "rb") as f:
-        return f.read()
+    the tip of main. Fetched here, as the caller's clone may be behind; never the checkout's file."""
+    changed = sha and any(POLICY_PATH in (f.get("filename"), f.get("previous_filename")) for f in files)
+    r = git("fetch", "-q", "origin", sha if changed else "main", timeout=180)
+    if r.returncode:
+        raise OSError("git fetch for %s: %s" % (POLICY_PATH, r.stderr.strip()[-200:]))
+    return policy_at(sha if changed else "origin/main")
 
 
 def plan_key(body, policy):
