@@ -368,7 +368,8 @@ def touched_key(tools, results=()):
             for p in KEY_PATHS:
                 if p in text:
                     return "%s %s" % (name, p)
-            m = EVAL_DIR_RE.search(BARE_DIR_RE.sub(" ", text))
+            # HOM-1132: an exclusion such as -not -path '*/eval/*' reads nothing
+            m = EVAL_DIR_RE.search(EXCLUDED_RE.sub(" ", BARE_DIR_RE.sub(" ", text)))
             if m:
                 return "%s %s" % (name, m.group(0))
             bare = BARE_DIR_RE.search(text)
