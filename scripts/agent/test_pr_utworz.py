@@ -641,11 +641,11 @@ class EditBase(Repo):
 
     def test_local_plan_gap_warns_first_and_the_merge_base_decides(self):
         """A2 + B5: a stale local base only warns; a real gap warns, then blocks on the merge base."""
-        deploy = {"deploy/spliit/compose.yml": ("a: 1" + chr(10), "a: 2" + chr(10))}
+        deploy = DeployPlan.CHANGE
         real = pu.validate
         for merge_clean, want in ((True, 0), (False, 1)):
             sent = []
-            def fake(a, t, base=None, clean=merge_clean):
+            def fake(a, t, base=None, tip=None, clean=merge_clean):
                 out = real(a, t, base, tip)
                 return ([],) + out[1:] if base and clean else out
             with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                     mock.patch.object(pu, "validate", side_effect=fake),                     mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
