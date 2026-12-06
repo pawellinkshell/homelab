@@ -470,7 +470,7 @@ _OWNER_LABEL = "czeka-na-właściciela"
 _OWNER_ASK = "Dla właściciela"
 
 _DONE_FIELDS = """
-  id identifier title completedAt updatedAt
+  id identifier title completedAt updatedAt state { type }
   labels { pageInfo { hasNextPage } nodes { name } }
   children { pageInfo { hasNextPage } nodes { identifier state { type } } }
   comments(first: 100) { pageInfo { hasNextPage } nodes { body createdAt } }
@@ -530,10 +530,10 @@ def _keep_reasons(issue, min_age_h):
 def _changed(listed, min_age_h):
     """Reads the issue again just before the write; why it must stay now, empty = unchanged."""
     now = gql(_ONE_Q, {"id": listed["id"]})["issue"]
-    if not now["completedAt"]:
+    if not now["completedAt"] or now.get("state", {}).get("type") != "completed":
         return ["not completed any more"]
     reasons = _keep_reasons(now, min_age_h)
-    if not reasons and now.get("updatedAt") != listed.get("updatedAt"):
+    if not reasons and (not now.get("updatedAt") or now["updatedAt"] != listed.get("updatedAt")):
         reasons = ["changed after the read"]
     return reasons
 

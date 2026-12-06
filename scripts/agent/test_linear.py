@@ -325,7 +325,7 @@ NOW = datetime.datetime(2026, 12, 4, 12, 0, tzinfo=datetime.timezone.utc)
 def done_issue(n, labels=(), children=(), comments=(), more_comments=False, more_children=False,
                completed="2026-12-01T10:00:00.000Z"):
     return {"id": f"uuid-{n}", "identifier": f"HOM-{n}", "title": f"title {n}",
-            "completedAt": completed,
+            "completedAt": completed, "updatedAt": "2026-12-01T10:00:00.000Z", "state": {"type": "completed"},
             "labels": {"pageInfo": {"hasNextPage": False}, "nodes": [{"name": x} for x in labels]},
             "children": {"pageInfo": {"hasNextPage": more_children},
                          "nodes": [{"identifier": i, "state": {"type": t}} for i, t in children]},
@@ -495,6 +495,16 @@ class ArchiveDoneTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertNotIn("uuid-1", self.archived)
         self.assertIn("KEEP HOM-1: labels not fully read", out)
+
+    def test_archive_done_keeps_an_issue_not_completed_or_without_timestamp_on_the_fresh_read(self):
+        # HOM-1107 B5: completedAt alone does not prove the state; two missing updatedAt are not "equal"
+        self.fresh["uuid-1"] = dict(done_issue(1), state={"type": "started"})
+        self.fresh["uuid-4"] = dict(done_issue(4), updatedAt=None)
+        code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.archived, ["uuid-6"])
+        self.assertIn("KEEP HOM-1: not completed any more", out)
+        self.assertIn("KEEP HOM-4: changed after the read", out)
 
     def test_archive_done_without_key_file_exits_4(self):
         # HOM-984 A3
