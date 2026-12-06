@@ -800,6 +800,14 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("K3 module homepage", r.stdout)
 
+    def test_hom1110_b5_module_file_beside_a_platform_only_agent_is_merged(self):
+        """After T7 a platform-only component has no old folder: its module file is no finding."""
+        self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml", "name: homepage\n")
+        self.fixture(files=[[mod(".ai/modules/homepage/agent/agent.yaml", "added",
+                                 patch="@@ -0,0 +1 @@\n+name: homepage\n")]])
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_hom1110_b3_class_a_module_file_of_a_new_module_is_merged(self):
         self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
         self.fixture(files=[[mod(".ai/modules/newone/agent/agent.yaml", "added",

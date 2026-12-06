@@ -160,6 +160,14 @@ class FindingsTest(unittest.TestCase):
                 if (REPO / ".ai/cezar/services" / p.parents[1].name / "agent.yaml").is_file()}
         self.assertEqual(sorted(both - getattr(rb, "MIGRATED", frozenset())), [])
 
+    def test_module_file_beside_platform_only_agent_has_no_old_folder_finding(self):
+        # HOM-1110 B5: after T7 a platform-only component has no old folder, so its module file is fine
+        base = {".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS,
+                ".ai/platform/services/homepage/agent/agent.yaml": AGENT}
+        add = {"filename": ".ai/modules/homepage/agent/agent.yaml", "status": "added",
+               "patch": "@@ -0,0 +1 @@\n+write_paths: [deploy/homepage/**]\n"}
+        self.assertEqual(rb.findings([add], base.get, ["homepage"]), [])
+
     def test_added_module_file_over_old_folder_needs_migrated(self):
         # HOM-991 A2: the base list decides, so a PR adding a module file next to a live old folder
         # must not pass until MIGRATED names it (second review b: the unit test may not run for it)
