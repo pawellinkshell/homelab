@@ -335,8 +335,7 @@ class PanelBlocks(unittest.TestCase):
 
 class PanelLabels(unittest.TestCase):
     def test_every_stage_status_has_a_label(self):
-        # HOM-883: a stage status the panel does not know shows as a raw value; `doradczo` (an
-        # advisory Codex FAIL) counts as a done step like PASS
+        # HOM-883: a stage status the panel does not know shows as a raw value
         import re
         from merge_guard.model import Status
         with open(os.path.join(os.path.dirname(web.__file__), "panel.html"), encoding="utf-8") as f:
@@ -344,7 +343,6 @@ class PanelLabels(unittest.TestCase):
         table = html[html.index("const STATUS = {"):html.index("};", html.index("const STATUS = {"))]
         labels = set(re.findall(r'"([^"]+)": \[', table))
         self.assertLessEqual({s.value for s in Status} | {shadow.NOT_NEEDED}, labels)
-        self.assertIn('v === "doradczo"', html)
 
 
 class Decisions(Base):
@@ -1367,6 +1365,20 @@ class Views(Base):
         self.assertEqual(seven["etapy"]["scalenie"], 120)
         eight = history[8]  # older than the log tail: said so, never zeros
         self.assertEqual((eight["w_dzienniku"], eight["calosc_s"], eight["etapy"]), (False, None, None))
+
+    def test_hom1088_a1_a_removed_status_in_the_old_log_still_ends_a_stage(self):
+        """Retained log lines keep statuses the engine no longer has (review B of #1006, B1)."""
+        def line(status, ago):
+            return self.record(pr=7, stage="recenzja_codex", status=status,
+                               ts=shadow.iso(self.TS - ago))
+        self.snapshot(self.row(recenzja_codex="PASS"))
+        self.executor(wdrozenia={
+            "7": {"pr": 7, "sha": HEAD, "klasa": "B", "merged_at": self.TS, "status": "wdrozone"}})
+        self.logged(line("w_toku", 900), line("doradczo", 700), line("PASS", 100))
+        history = self.panel().status()["historia"][0]
+        self.assertEqual(history["etapy"]["recenzja_codex"], 200)
+        codex = {e["etap"]: e for e in self.view()["etapy"]}["recenzja_codex"]
+        self.assertEqual(codex["trwa_s"], 200)
 
     # ---------- the first line: what now, does the owner act ----------
     def test_the_owner_line(self):
