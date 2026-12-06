@@ -73,14 +73,18 @@ class GitReadErrorTest(unittest.TestCase):
     GOOD = "write_paths: [deploy/homepage/**]\n"
 
     def run_findings(self, files, broken=()):
+        asked = self.asked = []
         files = dict(files, **{".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS})
         def run(cmd, **kw):
             path = cmd[2].split(":", 1)[1]
+            asked.append(path)
             if path in broken:
-                return subprocess.CompletedProcess(cmd, 128, "", "fatal: unable to read blob object abc")
+                return subprocess.CompletedProcess(cmd, 128, b"", b"fatal: unable to read blob object abc")
             if path in files:
-                return subprocess.CompletedProcess(cmd, 0, files[path], "")
-            return subprocess.CompletedProcess(cmd, 128, "", "fatal: path '%s' does not exist in 'main'" % path)
+                out = files[path]
+                return subprocess.CompletedProcess(cmd, 0, out if isinstance(out, bytes) else out.encode(), b"")
+            return subprocess.CompletedProcess(
+                cmd, 128, b"", ("fatal: path '%s' does not exist in 'main'" % path).encode())
         with mock.patch.object(rb.subprocess, "run", run):
             return rb.findings([mod("deploy/homepage/a.yaml")], rb.git_reader("main"), ["homepage"])
 
@@ -88,6 +92,12 @@ class GitReadErrorTest(unittest.TestCase):
         # A1
         out = self.run_findings({self.OLD: self.GOOD}, [".ai/modules/homepage/agent/agent.yaml"])
         self.assertTrue(any(x.startswith("K3 cannot read .ai/modules/homepage/agent/agent.yaml") for x in out), out)
+        self.assertNotIn(self.OLD, self.asked)
+
+    def test_undecodable_module_file_is_a_finding_not_a_crash(self):
+        out = self.run_findings({self.OLD: self.GOOD, ".ai/modules/homepage/agent/agent.yaml": b"\xff\xfe"})
+        self.assertTrue(any(x.startswith("K3 cannot read .ai/modules/homepage/agent/agent.yaml") for x in out), out)
+        self.assertNotIn(self.OLD, self.asked)
 
     def test_platform_service_file_read_error_is_a_finding(self):
         # A2
