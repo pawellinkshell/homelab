@@ -95,6 +95,12 @@ def text_arg(value):
     return value.strip()
 
 
+def wdrozenie_line(text):
+    """The one `Wdrożenie: …` line of the body; a leading `Wdrożenie:` in the argument is not doubled."""
+    text = re.sub(r"^\s*Wdrożenie\s*:\s*", "", text or "", flags=re.I)
+    return "Wdrożenie: %s" % " ".join(text.split()) if text.strip() else ""
+
+
 def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards, wdrozenie="", eval_=""):
     """The PR body. dowody: [(\"A1\", text)], delty: {card id or path: text}."""
     out = ["Closes %s" % issue, "", "## Zmiany", zmiany.strip(), "", "## Weryfikacja"]
@@ -117,8 +123,8 @@ def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards, wdrozenie="", 
     if uwagi.strip():
         out += ["", "## Uwagi", uwagi.strip()]
     out.append("")
-    if (wdrozenie or "").strip():
-        out.append("Wdrożenie: %s" % " ".join(wdrozenie.split()))
+    if wdrozenie_line(wdrozenie):
+        out.append(wdrozenie_line(wdrozenie))
     if (eval_ or "").strip():
         out.append("Eval: %s" % " ".join(eval_.split()))
     out.append("Klasa: %s" % klasa)
@@ -336,7 +342,7 @@ def validate(a, t, base=None):
     # With an empty issue pr_findings has only the checks that need no issue text.
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
     # Only the generated `Wdrożenie:` line counts, not a section an author put into --uwagi.
-    line = "Wdrożenie: %s" % " ".join(a.wdrozenie.split()) if a.wdrozenie else ""
+    line = wdrozenie_line(a.wdrozenie)
     found += [f for f in plan_findings(line, files, klasa) if f not in found]
     found += branch_findings(t.branch)
     return found, body, base, files, text

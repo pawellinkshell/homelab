@@ -136,7 +136,7 @@ def plan_parts(text):
     is the Wdrożenie part (the `## Wdrożenie` section may start with the command)."""
     pieces = LABEL.split(text)
     items = [("Wdrożenie", pieces[0])] if re.search(r"\w", pieces[0]) else []
-    items += [(l.capitalize().replace("Wdrozenie", "Wdrożenie"), x) for l, x in zip(pieces[1::2], pieces[2::2])]
+    items += [(l.capitalize(), x) for l, x in zip(pieces[1::2], pieces[2::2])]
     parts, dup = {}, []
     for label, x in items:
         if label in parts and label not in dup:
