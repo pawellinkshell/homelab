@@ -184,6 +184,17 @@ class RulesTest(unittest.TestCase):
         r = subprocess.run([sys.executable, "-c", code, str(HERE / "etap2")], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr[-600:])
 
+    def test_body_metadata_and_comments_are_no_part_of_the_plan(self):
+        """HOM-1143 B3/B5 (review B of 76170751): the lines under the section are not rollback text."""
+        head = "## Wdrożenie" + NL + "`app-deploy homepage`" + NL + "Sprawdzenie: curl" + NL + "Wycofanie:" + NL
+        for tail in ("Klasa: B", "Eval: nie dotyczy: x", "Closes HOM-1", "OKF-unchanged: orca",
+                     "<!-- jak cofnąć -->", "<!--" + NL + "jak cofnąć" + NL + "-->"):
+            p = et.plan(head + NL + tail + NL, STACK, "B")
+            self.assertEqual(len(p["braki"]), 1, tail)
+            self.assertIn("Wycofanie", p["braki"][0], tail)
+        full = head + "revert PR" + NL + NL + "Eval: x" + NL + "Klasa: B" + NL
+        self.assertTrue(et.plan(full, STACK, "B")["ok"])
+
     def test_labels_on_one_line_on_separate_lines_and_in_the_section(self):
         one = "Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl; Wycofanie: revert PR"
         sep = ("Closes HOM-1" + NL + "Wdrożenie: `app-deploy homepage`" + NL + "Sprawdzenie: curl" + NL
