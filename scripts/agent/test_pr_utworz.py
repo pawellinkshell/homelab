@@ -602,6 +602,24 @@ class EditBase(Repo):
         self.assertEqual(code, 0, err)
         self.assertEqual(bases, ["HEAD~1"])
 
+    def test_create_validates_on_the_merge_base_and_stops_when_the_base_moves(self):
+        """B5: creating a PR reads the diff GitHub will see, not the local base ref."""
+        bases = []
+        real = pu.validate
+        def spy(a, t, base=None):
+            bases.append(base)
+            return real(a, t, base)
+        change = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
+        with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main(change, "--zmiany", "Z.", mode=())
+        self.assertEqual((code, bases), (0, ["HEAD~1"]), err)
+        tips = iter(["HEAD~1", "HEAD"])
+        with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: next(tips)),                 mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main(change, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 1, err)
+        self.assertIn("changed while", err)
+        self.assertEqual(send.call_count, 0)
+
     def test_edit_keeps_a_stdin_argument_through_both_validations(self):
         sent = []
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu.sys, "stdin", io.StringIO("stdin text")),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(b) or mock.Mock(returncode=0, stdout="u")):

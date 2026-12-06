@@ -346,11 +346,11 @@ def main(argv=None):
     a = parser().parse_args(argv)
     STDIN.clear()
     t = resolve_target()  # the only place that reads origin, the branch and HEAD (HOM-1105 B3)
-    pr_seen = mb_seen = None
+    pr_seen = mb_seen = base_name = None
     try:
-        if a.edytuj and not a.dry_run:
-            # Everything that reads the diff (delta keys, plan, commits) waits for the PR's merge base below;
-            # a stale local base must not block a valid edit.
+        if not a.dry_run:
+            # Everything that reads the diff (delta keys, plan, commits) waits for the merge base with GitHub's
+            # base below; a stale or divergent local base must neither block a valid PR nor hide a change.
             precheck(a)
             found, body, base, files, text = branch_findings(t.branch), None, None, None, None
         else:
@@ -379,8 +379,13 @@ def main(argv=None):
                     found.append("E: PR #%d head %s is not in the history of this checkout; fetch and merge it"
                                  % (a.edytuj, pr_oid[:8]))
                 else:
-                    mb_seen = merge_base(t, pr_base_name)
+                    base_name = pr_base_name
+                    mb_seen = merge_base(t, base_name)
                     found, body, base, files, text = validate(a, t, mb_seen)
+        elif not found and not a.edytuj and not a.dry_run:
+            base_name = base_branch(a.base or cf.default_base())
+            mb_seen = merge_base(t, base_name)
+            found, body, base, files, text = validate(a, t, mb_seen)
         if not found and text is None:
             text = fetch_issue(a.issue)
             found = cf.pr_findings(a.tytul, body, files, text)
@@ -389,9 +394,9 @@ def main(argv=None):
                 run(["git", "rev-parse", "HEAD"]).stdout.strip() != t.head or (not a.edytuj and not pushed(t))):
             found.append("E: the branch moved while the issue was read; run pr-utworz again")
         # The PR head and base validated above must still be the ones gh edits.
-        if not found and not a.dry_run and pr_seen and (
-                (pr_head(a.edytuj, t) + pr_base(a.edytuj, t)) != pr_seen or merge_base(t, pr_seen[2]) != mb_seen):
-            found.append("E: PR #%d changed while the issue was read; run pr-utworz again" % a.edytuj)
+        if not found and not a.dry_run and (
+                (pr_seen and (pr_head(a.edytuj, t) + pr_base(a.edytuj, t)) != pr_seen) or merge_base(t, base_name) != mb_seen):
+            found.append("E: the PR base or head changed while the issue was read; run pr-utworz again")
     except Usage as e:
         print("pr-utworz: %s" % e, file=sys.stderr)
         return 2
