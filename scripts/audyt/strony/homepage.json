@@ -801,17 +801,17 @@
      "pve-op deploy",
      "✅"
     ],
-    "Cezar i CI / Cezar": [
-     "cezar",
+    "Orca i CI / Orca (CT 104)": [
+     "orca",
      "CT 104 cezar",
-     "80",
+     "80 (/orca/)",
      "status PVE (proxmoxVMID)",
      "serwer: Homepage → PVE API",
      "HOMEPAGE_VAR_PVE_TOKEN_*",
      "pve-op deploy cezar · npm: cezar-npm-update",
      "✅"
     ],
-    "Cezar i CI / Wiedza agentów": [
+    "Orca i CI / Wiedza agentów": [
      "wiedza",
      "CT 101 docker",
      "8175",
@@ -821,7 +821,7 @@
      "app-deploy wiedza · budowa co 30 min (claude-usage)",
      "—"
     ],
-    "Cezar i CI / Runner GitHub Actions": [
+    "Orca i CI / Runner GitHub Actions": [
      "gh-runner",
      "CT 105 gh-runner",
      "—",
@@ -831,7 +831,7 @@
      "ręcznie · runner aktualizuje się sam",
      "✅"
     ],
-    "Cezar i CI / Langfuse": [
+    "Orca i CI / Langfuse": [
      "langfuse",
      "CT 110 langfuse",
      "3000",
