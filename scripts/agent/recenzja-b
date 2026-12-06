@@ -239,16 +239,16 @@ class ReadError(Exception):
 
 def git_reader(ref):
     def read(path):
-        # LC_ALL=C: the "not in tree" test below matches git's English message
-        r = subprocess.run(["git", "show", "%s:%s" % (ref, path)], capture_output=True,
-                           env=dict(os.environ, LC_ALL="C"))
+        r = subprocess.run(["git", "show", "%s:%s" % (ref, path)], capture_output=True)
         err = r.stderr.decode("utf-8", "replace")
         if not r.returncode:
             try:
                 return r.stdout.decode("utf-8")
             except UnicodeDecodeError as e:  # a file we cannot read is not a missing file
                 raise ReadError("%s: not UTF-8 (%s)" % (path, e))
-        if "does not exist in" in err or "exists on disk, but not in" in err:
+        # absent only when a successful tree lookup lists nothing: no parsing of git's message
+        t = subprocess.run(["git", "ls-tree", "--name-only", ref, "--", path], capture_output=True)
+        if not t.returncode and not t.stdout.strip():
             return None
         raise ReadError("%s: %s" % (path, err.strip()))
     return read

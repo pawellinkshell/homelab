@@ -76,6 +76,10 @@ class GitReadErrorTest(unittest.TestCase):
         asked = self.asked = []
         files = dict(files, **{".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS})
         def run(cmd, **kw):
+            if cmd[1] == "ls-tree":  # a successful lookup lists the path when the tree has it
+                p = cmd[-1]
+                listed = p in files or p in broken
+                return subprocess.CompletedProcess(cmd, 0, p.encode() if listed else b"", b"")
             path = cmd[2].split(":", 1)[1]
             asked.append(path)
             if path in broken:
@@ -104,6 +108,16 @@ class GitReadErrorTest(unittest.TestCase):
         out = self.run_findings({self.OLD: self.GOOD}, [".ai/platform/services/homepage/agent/agent.yaml"])
         self.assertTrue(any(x.startswith("K3 cannot read .ai/platform/services/homepage/agent/agent.yaml")
                             for x in out), out)
+
+    def test_failed_read_naming_a_missing_path_is_still_an_error(self):
+        # the message alone never proves absence: the tree lookup does
+        def run(cmd, **kw):
+            if cmd[1] == "ls-tree":
+                return subprocess.CompletedProcess(cmd, 128, b"", b"fatal: bad object")
+            return subprocess.CompletedProcess(cmd, 128, b"", b"fatal: path 'x' does not exist in 'main'")
+        with mock.patch.object(rb.subprocess, "run", run):
+            with self.assertRaises(rb.ReadError):
+                rb.git_reader("main")("x")
 
     def test_missing_path_falls_through_to_next_root(self):
         # A3
