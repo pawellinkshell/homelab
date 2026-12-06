@@ -232,6 +232,7 @@ class RulesTest(unittest.TestCase):
             units = ["-p22 ", "-oA=b ", '-o "a b" ', '-o "a" ', "-T "]
             for unit in units + ["".join(units)]:
                 assert ok("ssh pve-op " + unit * 2000 + "logs"), unit
+                assert ok("ssh " + unit * 2000 + "ct103 uptime"), unit
                 assert not ok("ssh " + unit * 2000 + "pve-op " + unit * 2000), unit
             assert not ok("ssh pve-op " + "-o pve-op " * 40000)
             assert ok("ssh pve-op logs " * 20000)
