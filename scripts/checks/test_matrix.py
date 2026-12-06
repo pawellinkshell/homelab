@@ -351,6 +351,32 @@ class TestModuleSelection(unittest.TestCase):
         matrix.expand(M, ["deploy/firefly/app.py", ".gitignore"])
         self.assertEqual(json.dumps(M, sort_keys=True), before)
 
+    def test_doc_in_write_paths_runs_module_tests(self):
+        # HOM-1115, coordinator 12-06: a card in a module's write_paths can encode behaviour
+        types = {t["id"] for t in matrix.expand(M, [".ai/okf/media.md"])["types"]}
+        self.assertTrue(any(t.startswith("modul: ") and t.endswith("← .ai/okf/media.md")
+                            for t in types), types)
+
+    def test_unmapped_tests_run_on_every_pr(self):
+        # HOM-1115, coordinator 12-06: a test no oracle owns runs on every PR, also with --all
+        for changed, run_all in ((["docs/a.md"], False), (["deploy/firefly/app.py"], False), ([], True)):
+            with self.subTest(changed):
+                got = {s for _, s, _ in run_checks.select(changed, set(), run_all, M) if s}
+                self.assertIn("scripts/triaz/test_triaz.py", got)
+                self.assertIn("scripts/cezar/test_archiwizuj.py", got)
+        every = {p for o in matrix.expand(M)["oracles"].values() if o.get("stage") == "checks"
+                 for p in matrix.resolve(o)}
+        tests = {os.path.relpath(p, matrix.ROOT) for p in
+                 glob.glob(os.path.join(matrix.ROOT, "**", "test_*.py"), recursive=True)}
+        self.assertFalse(tests - every)
+
+    def test_validate_lists_unmapped_tests(self):
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            self.assertEqual(matrix.main(["--validate"]), 0)
+        self.assertIn("unmapped tests", out.getvalue())
+        self.assertIn("scripts/triaz/test_triaz.py", out.getvalue())
+
 
 class TestSyntax(unittest.TestCase):
     def setUp(self):
