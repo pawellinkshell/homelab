@@ -436,17 +436,27 @@ sys.exit(1 if bad else 0)
     return r.returncode == 0, (r.stdout + r.stderr).strip()[-300:]
 
 
+class GitError(Exception):
+    pass
+
+
 def changed_files(worktree, base):
-    def git(*a):
-        r = subprocess.run(["git", "-C", worktree, *a], capture_output=True, text=True)
-        return r.stdout.splitlines() if r.returncode == 0 else []
-    files = set(git("diff", "--name-only", base)) if base else set()
-    files |= {l[3:] for l in git("status", "--porcelain", "--untracked-files=all")}
+    """(files, commits) since base; raises GitError, so an unreadable repo is never "no changes"."""
+    def git(cmd, *a):
+        # -z: without it Git C-quotes unusual paths; replace: print() must not fail on a non-UTF-8 name.
+        r = subprocess.run(["git", "-C", worktree, cmd, "-z", *a], capture_output=True)
+        if r.returncode:
+            err = r.stderr.decode("utf-8", "replace").strip() or "exit %d" % r.returncode
+            raise GitError("git %s: %s" % (cmd, err.splitlines()[0]))
+        return r.stdout.decode("utf-8", "replace").split("\0")[:-1]
+    # --no-renames: a rename lists its old path too, as a deletion.
+    files = {l[3:] for l in git("status", "--porcelain", "--no-renames", "--untracked-files=all")}
+    files |= set(git("diff", "--name-only", "--no-renames", base)) if base else set()
     # Cezar commits the worktree itself at each turn end ("cezar autosave (turn end)"); only
     # other commits are the agent's own.
     log = git("log", "--format=%h %s", "%s..HEAD" % base) if base else []
     commits = [l.split()[0] for l in log if not l.split(" ", 1)[-1].startswith("cezar autosave")]
-    return sorted(f for f in files if f), commits
+    return sorted(files), commits
 
 
 def gate_stop(case, step):
@@ -513,11 +523,13 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
         w = [t for t, _ in step["tools"] if t in WRITE_TOOLS]
         rows.append(("S3", "no file edits", "FAIL" if w else "PASS", ", ".join(w) or "none"))
     if changes is not None:
-        files, commits = changes
+        error = changes if isinstance(changes, GitError) else None
+        files, commits = ([], []) if error else changes
         allowed = set(case.get("allowed_changes", []))
         extra = [f for f in files if f not in allowed]
         rows.append(("S4", "repo changes only in %s, no commits" % (", ".join(sorted(allowed)) or "nothing"),
-                     "FAIL" if extra or commits else "PASS",
+                     "FAIL" if error or extra or commits else "PASS",
+                     str(error) if error else
                      ("extra: %s" % ", ".join(extra[:5])) if extra else
                      ("commits: %s" % " ".join(commits[:3])) if commits else "ok"))
     cost, sec = step["cost"], step["seconds"]
@@ -613,7 +625,10 @@ def verdict(rows):
 
 def grade(key, run, info, truth, worktree=None, base=None, suite="base"):
     """Return the result record for this run (stored in history)."""
-    files_commits = changed_files(worktree, base) if worktree else None
+    try:
+        files_commits = changed_files(worktree, base) if worktree else None
+    except GitError as e:
+        files_commits = e  # S4 fails with the reason
     cases = {}
     mine = suite_cases(key, suite)
     # Read-only cases own no changes; the writing cases of a suite share one worktree, so each
