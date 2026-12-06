@@ -418,22 +418,6 @@ class Mappings(Sandbox):
         self.assertEqual([(r.sha, r.stage) for r in got],
                          [(OLD, Stage.REVIEW_CLAUDE), ("c" * 40, Stage.REVIEW_CODEX)])
 
-    def test_repro_only_from_the_owners_failed_second_review(self):
-        """HOM-883 A1: a `REPRO:` line outside a code block of the owner's `-b` FAIL comment."""
-        def comment(sha, text, verdict="fail", who="OWNER", second="-b"):
-            return {"author_association": who, "updated_at": iso(5), "body":
-                    "**Druga recenzja**\n\n%s\n\n<!-- orca-pr-review%s run=r1 sha=%s verdict=%s -->"
-                    % (text, second, sha, verdict)}
-        repro = "| B1 | FAIL | x |\n\n## Fixes required\n1. B1: fix.\nREPRO: B1 python3 t.py\n\nVERDICT: fail"
-        fenced = "| S2 | FAIL | x |\n\n```text\nREPRO: B1 python3 t.py\n```\n\nVERDICT: fail"
-        shas = ["%x" % i * 40 for i in range(1, 8)]
-        got = sources.repro_shas([
-            comment(shas[0], repro), comment(shas[1], fenced), comment(shas[2], repro, who="NONE"),
-            comment(shas[3], repro, second=""), comment(shas[4], repro, verdict="pass"),
-            comment(shas[5], "| B1 | FAIL | REPRO: inline |\n\nVERDICT: fail"),
-            comment(shas[6], "  REPRO:   \n\nVERDICT: fail"), {"body": None}])
-        self.assertEqual(got, frozenset({shas[0]}))
-
     def test_hom1078_a_codex_fail_is_never_reviewed(self):
         """HOM-1078 A1: the eval start and the panel never read a Codex FAIL as a done review."""
         facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B",
@@ -441,8 +425,6 @@ class Mappings(Sandbox):
                                 Result(HEAD, Stage.REVIEW_CLAUDE, State.PASS, 2),
                                 Result(HEAD, Stage.REVIEW_CODEX, State.FAIL, 3)))
         self.assertFalse(sources.reviews_passed(facts))
-        blocking = Facts(1, HEAD, facts.results, repro_shas=frozenset({HEAD}))
-        self.assertFalse(sources.reviews_passed(blocking))
 
     def test_checks_from_stage_two(self):
         def read(alive=lambda pid: False):

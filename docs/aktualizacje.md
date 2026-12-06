@@ -238,7 +238,7 @@ Ręcznie: `ssh pve-op drift` (czytelna lista), `python3 /usr/local/lib/homelab-s
 
 ## Node.js, pyright, claude-hud i okf w CT 103 (HOM-374, HOM-452)
 
-Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i aktualizuje je skrypt [`scripts/agent/node-update`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/node-update) (apt nie widzi tych plików).
+Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i aktualizuje je skrypt [`scripts/agent/node-update`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/node-update) (apt nie widzi tych plików). W CT 103 jest też `nodejs` 20 z Debiana (apt, `/usr/bin/node`; zainstalował go właściciel 06.12.2026, [HOM-1100](https://linear.app/pawel-linkshell-homelab/issue/HOM-1100)), który poprawki bezpieczeństwa dostaje przez [unattended-upgrades](https://github.com/pawellinkshell/homelab/blob/main/deploy/unattended-upgrades/README.md). Używa go powłoka `ssh` bez logowania; `merge-guard.service` ma `~/.local/bin` na początku `PATH`, więc etap `run_checks` bramki wykonuje testy panelu (`PanelBlocks`) tym Node 22. Gdy `node` nie ma wcale, testy panelu kończą się błędem zamiast pominięcia.
 
 | Warstwa | Skąd | Aktualizacja |
 |---|---|---|
