@@ -212,9 +212,8 @@ def parse_diff(diff):
     return out
 
 
-# A top-level YAML key line of a card (any key: review B B5), used only inside the front matter:
-# every unindented line with `: ` that is not a comment or a `- ` list item.
-FM_KEY = re.compile(r"""^(?:"([^"]+)"|'([^']+)'|(?!#|-(?:\s|$))(\S.*?))[ \t]*:(?:\s|$)""")
+# A top-level YAML key line of a card (any key: review B B5), used only inside the front matter.
+FM_KEY = re.compile(r"^([a-z_][a-z0-9_]*):(?:\s|$)")
 FM_IGNORED = ("generated", "stale_after", "verified")  # bookkeeping, not card content
 FACT = re.compile(r"^\s*[*+-]\s+\S")
 
@@ -236,7 +235,7 @@ def front_matter_keys(lines):
         if line.strip() == "---":
             return out
         m = FM_KEY.match(line)
-        key = next(g for g in m.groups() if g) if m else key
+        key = m.group(1) if m else key
         out[n] = key
     return {}  # no closing line: not front matter
 
@@ -423,10 +422,9 @@ def card_diff_findings(entry, card, removed, added, keys=(), fm_facts=0, new_key
                                    entry, re.I | re.S))
     for k in keys:  # a new key may also stand under „Dodane” (HOM-784)
         text = parts("zmienione") + (" " + parts("dodane") if k in new_keys else "")
-        if not re.search(r"(?<![\w/-])%s(?![\w/-])" % re.escape(k), text):
-            plain = re.fullmatch(r"[\w.-]+", k)  # anything else could be a sentence in the trusted header
+        if not re.search(r"(?<![\w/-])%s(?![\w/-])" % k, text):
             out.append("E: card delta for %s does not name the changed front-matter key %s "
-                       "under „Zmienione”" % (card, shown(k) if plain else "(unusual name, see diff)"))
+                       "under „Zmienione”" % (card, shown(k)))
     gained = sum(1 for x in added if FACT.match(x)) - sum(1 for x in removed if FACT.match(x)) - fm_facts
     if gained > 0 and not filled(entry, "dodane"):
         out.append("E: card delta for %s has no „Dodane” entry but the card gained fact lines" % card)
