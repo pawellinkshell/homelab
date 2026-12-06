@@ -4,7 +4,7 @@ description: Root card of tier 0 `.ai/infra/` - topology, network, power and the
 domain: platform
 code_refs: []
 docs: [docs/architecture.md, docs/lenovo-pve.md, docs/service-addresses.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T22:10:54Z}
 stale_after: "2027-03-04"
 ---
 # infra: hosts, network and compute units (tier 0)
@@ -31,7 +31,7 @@ Root card (id `infra`, epic HOM-867). Tier 0 holds no apps: a module names its h
 | [bramka](okf:infra/compute/bramka) | LXC 108 | `192.168.51.25` |
 | [krytyczne](okf:infra/compute/krytyczne) | LXC 109 | `192.168.51.26` |
 | [langfuse](okf:infra/compute/langfuse) | LXC 110 | `192.168.51.27` |
-| [iphone-kopia](okf:infra/compute/iphone-kopia) | LXC 201 on `pbs` (not confirmed created) | `192.168.51.18` |
+| [iphone-kopia](okf:infra/compute/iphone-kopia) | LXC 201 on `pbs` | `192.168.51.18` |
 
 Every guest of `docs/lenovo-pve.md` „Maszyny i aplikacje” and `docs/service-addresses.md` „Mapa adresów” has a card (HOM-908). [`docs/lenovo-pve.md`; `docs/service-addresses.md`]
 
@@ -39,7 +39,7 @@ Every guest of `docs/lenovo-pve.md` „Maszyny i aplikacje” and `docs/service-
 - Lenovo always on its charger, battery limited to 60 %; it powers the ASUS on by WoL at 01:55 and off after the jobs. ASUS charger and WD 12 TB disk sit on a smart-plug strip that must be on before any wake. Details: nodes [lenovo](okf:infra/nodes/lenovo), [asus](okf:infra/nodes/asus).
 
 ## LXC vs VM
-- Practice today: every guest is an unprivileged Debian 13 LXC except the planned CT 201 (privileged for USB, [iphone-kopia](okf:infra/compute/iphone-kopia)) (`nesting=1` + `keyctl=1` only where Docker runs); the one VM is VM 100, Home Assistant OS, an appliance OS with its own updater. [`docs/lenovo-pve.md` „Maszyny i aplikacje” and the CT tables; `docs/aktualizacje.md` table; `deploy/iphone-kopia/README.md` „Kontener”]
+- Practice today: every guest is an unprivileged Debian 13 LXC except CT 201 (privileged for USB, [iphone-kopia](okf:infra/compute/iphone-kopia)) (`nesting=1` + `keyctl=1` only where Docker runs); the one VM is VM 100, Home Assistant OS, an appliance OS with its own updater. [`docs/lenovo-pve.md` „Maszyny i aplikacje” and the CT tables; `docs/aktualizacje.md` table; `deploy/iphone-kopia/README.md` „Kontener”]
 - A separate CT is the isolation unit: a service whose credentials or failure must not be shared gets its own CT instead of a stack in CT 101 (CT 104 agents, CT 108 gate, CT 109 critical services, CT 106 disk). [`docs/lenovo-pve.md` „Cezar (CT 104)”, „Bramka podglądu (CT 108)”; `docs/szybki-dysk-sieciowy.md`]
 - New guest: free address per card [network-ip](../okf/network-ip.md), fixed MAC in `utworz-ct.sh`, created by the owner over lane 3; same PR adds the Homepage tile, backup and updates (`CLAUDE.md` „Changes to the repo”).
 
