@@ -390,7 +390,7 @@ def evidence_rows(pr, issue_text):
             code = r.stdout
         mod = {"__name__": "kryteria_dowody"}
         exec(compile(code, DOWODY_FILE, "exec"), mod)  # noqa: S102 - our own script from main
-        files = [f.get("path", "") for f in pr.get("files") or []]
+        files = [f.get("path", "") for f in pr.get("files") or []] + rename_sources(pr["number"])
         extra = dowody_inputs(pr, mod, from_main=not src)
         try:
             out = mod["findings"](issue_text, [pr.get("body") or ""], files, **extra)
@@ -403,6 +403,21 @@ def evidence_rows(pr, issue_text):
         print("pr-review: no E rows: %s" % e, file=sys.stderr)
         return ""
     return "".join(" ".join(line.split()) + "\n" for line in out if line.startswith("E: "))
+
+
+def rename_sources(number):
+    """Paths a PR renamed away from: `gh pr view --json files` lacks them, the files API has
+    `previous_filename`. They stay known when the compare diff is unavailable; failure only warns."""
+    try:
+        r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files" % number,
+                            "--jq", ".[].previous_filename // empty"],
+                           capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
+        if r.returncode:
+            raise RuntimeError(r.stderr.strip()[:200])
+        return r.stdout.split()
+    except Exception as e:  # noqa: BLE001 - the other E rows stay
+        print("pr-review: no rename sources for E rows: %s" % e, file=sys.stderr)
+        return []
 
 
 def dowody_inputs(pr, mod, from_main):
