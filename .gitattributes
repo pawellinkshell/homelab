@@ -1,3 +1,6 @@
+# HOM-1121: LF in the working tree on every OS (Windows core.autocrlf=true gave CRLF, and the
+# OKF byte budget counted the extra bytes). Files committed with CRLF stay as they are until edited.
+* text=auto eol=lf
 # HOM-351: OKF card frontmatter merges with the okf driver (newer `updated:` date wins).
 # Without the driver configured git falls back to the normal text merge.
 .ai/okf/*.md merge=okf

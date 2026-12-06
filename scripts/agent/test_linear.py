@@ -436,18 +436,18 @@ class ArchiveDoneTest(unittest.TestCase):
         self.assertIn("network error", err)
 
     def test_archive_done_keeps_issues_completed_less_than_the_grace_period_ago(self):
-        # HOM-984 A5: a session may still owe the issue its final report
-        page = (None, [done_issue(10, completed="2026-12-01T13:00:00.000Z"),  # 71 h ago (HOM-1003 A1)
-                       done_issue(11, completed="2026-12-01T12:00:00.000Z"),  # exactly 72 h ago
+        # HOM-984 A5: a session may still owe the issue its final report; 24 h since HOM-1128
+        page = (None, [done_issue(10, completed="2026-12-03T13:00:00.000Z"),  # 23 h ago (HOM-1128 A1)
+                       done_issue(11, completed="2026-12-03T12:00:00.000Z"),  # exactly 24 h ago
                        done_issue(12, completed=None)])
         with mock.patch.dict(DONE_PAGES, {None: page}):
             code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
             self.assertEqual(code, 0, err)
             self.assertEqual(self.archived, ["uuid-11"])
-            self.assertIn("KEEP HOM-10: karencja (completed < 72 h ago) — title 10", out)
-            self.assertIn("KEEP HOM-12: karencja (completed < 72 h ago) — title 12", out)
+            self.assertIn("KEEP HOM-10: karencja (completed < 24 h ago) — title 10", out)
+            self.assertIn("KEEP HOM-12: karencja (completed < 24 h ago) — title 12", out)
             self.archived.clear()
-            self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--apply", "--min-wiek-h", "71")[0], 0)
+            self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--apply", "--min-wiek-h", "23")[0], 0)
             self.assertEqual(self.archived, ["uuid-10", "uuid-11"])
             self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--min-wiek-h", "-1")[0], 2)
 
@@ -463,6 +463,18 @@ class ArchiveDoneTest(unittest.TestCase):
         self.assertIn("KEEP HOM-4: not completed any more", out)
         self.assertIn("KEEP HOM-6: changed after the read", out)
         self.assertIn("archived 0 of 3", out)
+
+    def test_archive_done_apply_reads_fresh_right_before_each_archive(self):
+        # HOM-1107 B5: no condition on issueArchive, so the fresh read must be the call just before it
+        code, _, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 0, err)
+        kinds = ["archive" if "issueArchive" in q else "fresh" if "issue(id:" in q else "list"
+                 for q, _ in self.calls]
+        pairs = [(kinds[i - 1], k, self.calls[i - 1][1]["id"], self.calls[i][1]["id"])
+                 for i, k in enumerate(kinds) if k == "archive"]
+        self.assertEqual(len(pairs), 3)
+        for before, _, fresh_id, archive_id in pairs:
+            self.assertEqual((before, fresh_id), ("fresh", archive_id))
 
     def test_archive_done_keeps_an_issue_with_labels_not_fully_read(self):
         # HOM-1045 A4: the owner label may sit on the page that was not read

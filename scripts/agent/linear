@@ -29,7 +29,7 @@ Usage:
      update --unlink HOM-x removes every relation to that issue) --link URL or URL|title (repeatable))
     scripts/agent/linear comments HOM-174 [--last N]
     scripts/agent/linear label-create NAME [--parent GROUP] [--color #rrggbb]
-    scripts/agent/linear archiwizuj-zakonczone [--apply] [--min-wiek-h 72]
+    scripts/agent/linear archiwizuj-zakonczone [--apply] [--min-wiek-h 24]
                                 # archive Done issues without the label czeka-na-właściciela, open
                                 # children or a newer "Dla właściciela" comment; dry run
                                 # without --apply; completed less than --min-wiek-h hours ago
@@ -549,6 +549,8 @@ def _archive(issues, min_age_h):
             if reasons:
                 print(f'KEEP {issue["identifier"]}: {"; ".join(reasons)} — {issue["title"][:70]}')
                 continue
+            # limit (HOM-1107 B5, owner cf3635d5): issueArchive takes no condition, so a change between this
+            # fresh read and the write cannot be refused; the window is one request and the archive is reversible
             res = gql("mutation($id: String!) { issueArchive(id: $id) { success } }", {"id": issue["id"]})
         except Fail as e:
             error = Fail(e.code, f'{issue["identifier"]}: {e}; result unknown, stopped; rerun')
@@ -669,7 +671,7 @@ def parser():
 
     s = sub.add_parser("archiwizuj-zakonczone", help="archive Done issues that expect nothing from the owner")
     s.add_argument("--apply", action="store_true", help="archive; without it only the report")
-    s.add_argument("--min-wiek-h", type=int, default=72, help="keep issues completed less than N hours ago")
+    s.add_argument("--min-wiek-h", type=int, default=24, help="keep issues completed less than N hours ago")
     s.set_defaults(fn=cmd_archive_done)
 
     s = sub.add_parser("gql")
