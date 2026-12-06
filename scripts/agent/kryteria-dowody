@@ -191,8 +191,13 @@ def card_id(path):
 
 
 def id_pattern(path):
-    """A bare card id as a whole word; a part of a longer path (`platform/<x>`) does not name it."""
-    return r"(?<![\w/-])%s(?![\w/-])" % re.escape(card_id(path))
+    """A bare card id as a whole word: a part of a longer path (`platform/<x>`) does not name it,
+    only the root of its own kind may stand before it (`okf/<id>`, `services/<id>`)."""
+    start = r"(?<![\w/-])"
+    if not NEW_CARD.fullmatch(path):
+        root = "services/" if path.startswith(".ai/cezar/services/") else "okf/"
+        start = r"(?:%s|(?<=%s%s))" % (start, start, root)
+    return start + re.escape(card_id(path)) + r"(?![\w/-])"
 
 
 def parse_diff(diff):
