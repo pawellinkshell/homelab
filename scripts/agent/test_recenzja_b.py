@@ -121,6 +121,18 @@ class GitReadErrorTest(unittest.TestCase):
             with self.assertRaises(rb.ReadError):
                 rb.git_reader("main")("x")
 
+    def test_unreadable_old_folder_blocks_a_module_addition(self):
+        add = {"filename": ".ai/modules/newmod/agent/agent.yaml", "status": "added",
+               "patch": "@@ -0,0 +1 @@\n+write_paths: [deploy/newmod/**]\n"}
+        base = {".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS}
+
+        def read(path):
+            if path == ".ai/cezar/services/newmod/agent.yaml":
+                raise rb.ReadError(path + ": not UTF-8")
+            return base.get(path)
+        out = rb.findings([add], read, ["newmod"])
+        self.assertIn("K3 cannot read .ai/cezar/services/newmod/agent.yaml: not UTF-8 at the base", out)
+
     def test_missing_path_falls_through_to_next_root(self):
         # A3
         self.assertEqual(self.run_findings({self.OLD: self.GOOD}), [])
