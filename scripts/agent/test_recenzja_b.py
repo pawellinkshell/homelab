@@ -141,6 +141,18 @@ class FindingsTest(unittest.TestCase):
             self.assertEqual(rb.findings([mod("deploy/homepage/a.yaml")], r, ["homepage"]),
                              ["K3 no Cezar agent has deploy/homepage/a.yaml in write_paths"], text)
 
+    def test_failed_module_read_never_revives_old_folder(self):
+        # HOM-991 A2: automerge's reader gives None for a failed fetch too
+        r = reader(**{".ai/cezar/services/firefly/agent.yaml": "write_paths: [deploy/firefly/**]\n"})
+        self.assertEqual(rb.findings([mod("deploy/firefly/a.yaml")], r, ["firefly"]),
+                         ["K3 no Cezar agent has deploy/firefly/a.yaml in write_paths"])
+
+    def test_every_migrated_agent_is_listed(self):
+        # HOM-991 A2: a module with an old folder left must never fall back to it
+        both = {p.parents[1].name for p in REPO.glob(".ai/modules/*/agent/agent.yaml")
+                if (REPO / ".ai/cezar/services" / p.parents[1].name / "agent.yaml").is_file()}
+        self.assertEqual(sorted(both - getattr(rb, "MIGRATED", frozenset())), [])
+
     def test_old_folder_covers_without_module_file(self):
         # HOM-991 A3
         r = reader(**{".ai/modules/spliit/agent/agent.yaml": "write_paths: [deploy/spliit/**]\n"})
