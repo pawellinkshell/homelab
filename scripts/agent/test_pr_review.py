@@ -1232,21 +1232,9 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertNotIn('"Notes"', text)
                 self.assertNotIn("fixes and notes", text)
 
-    def test_second_review_repro_marker(self):
-        """HOM-884 A1 (owner D2): only the second review writes a `REPRO:` line, for a FAIL row
-        proved by a run at the head, with one example line in the prompt."""
-        for f, text in self.prompts(self.SECOND):
-            with self.subTest(f):
-                self.assertIn("one line `REPRO: <#> <the command or test you ran>`", text)
-                self.assertIn("by running a command or test at the head and seeing it fail", text)
-                self.assertIn("never for S1 or S3", text)
-                self.assertIn("never a script or assert you wrote to restate what you read", text)
-                self.assertIn("starts with the bare word `REPRO:`", text)
-                self.assertIn("never inside a ``` code block", text)
-                raw = (self.ROOT / f).read_text(encoding="utf-8")
-                example = [l.strip() for l in raw.splitlines() if l.strip().startswith("REPRO: ")]
-                self.assertEqual(len(example), 1, example)
-        for f, text in self.prompts(self.FIRST):
+    def test_no_repro_marker(self):
+        """HOM-1120 A1: no review prompt asks for a `REPRO:` line; nothing reads it since HOM-1088."""
+        for f, text in self.prompts(self.FIRST + self.SECOND):
             with self.subTest(f):
                 self.assertNotIn("REPRO:", text)
 
