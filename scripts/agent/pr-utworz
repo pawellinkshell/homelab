@@ -389,14 +389,15 @@ def main(argv=None):
         if not found and text is None:
             text = fetch_issue(a.issue)
             found = cf.pr_findings(a.tytul, body, files, text)
-        # A push or a commit during the Linear lookup must not make gh create the PR for an unvalidated head.
+        # Every network step comes first, the local HEAD check is the last word: a push or a commit during
+        # the Linear lookup or a fetch must not make gh create the PR for an unvalidated head.
         if not found and not a.dry_run and (
-                run(["git", "rev-parse", "HEAD"]).stdout.strip() != t.head or (not a.edytuj and not pushed(t))):
-            found.append("E: the branch moved while the issue was read; run pr-utworz again")
-        # The PR head and base validated above must still be the ones gh edits.
-        if not found and not a.dry_run and (
-                (pr_seen and (pr_head(a.edytuj, t) + pr_base(a.edytuj, t)) != pr_seen) or merge_base(t, base_name) != mb_seen):
+                (pr_seen and (pr_head(a.edytuj, t) + pr_base(a.edytuj, t)) != pr_seen)
+                or merge_base(t, base_name) != mb_seen):
             found.append("E: the PR base or head changed while the issue was read; run pr-utworz again")
+        if not found and not a.dry_run and (
+                (not a.edytuj and not pushed(t)) or run(["git", "rev-parse", "HEAD"]).stdout.strip() != t.head):
+            found.append("E: the branch moved while the issue was read; run pr-utworz again")
     except Usage as e:
         print("pr-utworz: %s" % e, file=sys.stderr)
         return 2
@@ -417,7 +418,7 @@ def main(argv=None):
     if a.edytuj:
         cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-", "--repo", t.gh_repo]
     else:
-        cmd = [cf.GH, "pr", "create", "--base", base_branch(base), "--head", t.branch,
+        cmd = [cf.GH, "pr", "create", "--base", base_name, "--head", t.branch,
                "--title", a.tytul, "--body-file", "-", "--repo", t.gh_repo]
     r = send(cmd, body)
     if r.returncode:

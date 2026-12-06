@@ -602,6 +602,25 @@ class EditBase(Repo):
         self.assertEqual(code, 0, err)
         self.assertEqual(bases, ["HEAD~1"])
 
+    def test_create_passes_the_base_name_not_the_merge_base_sha(self):
+        sent = []
+        with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", return_value="HEAD~1"), mock.patch.object(pu, "base_branch", return_value="stable"),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        self.assertEqual(sent[0][sent[0].index("--base") + 1], "stable")
+
+    def test_head_is_checked_after_every_network_step(self):
+        order = []
+        real = pu.run
+        def spy(cmd, **kw):
+            if cmd == ["git", "rev-parse", "HEAD"]:
+                order.append("head")
+            return real(cmd, **kw)
+        with mock.patch.object(pu, "pushed", side_effect=lambda t: order.append("pushed") or True),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: order.append("mb") or "HEAD~1"),                 mock.patch.object(pu, "run", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        self.assertEqual(order[-1], "head", order)
+
     def test_create_validates_on_the_merge_base_and_stops_when_the_base_moves(self):
         """B5: creating a PR reads the diff GitHub will see, not the local base ref."""
         bases = []
