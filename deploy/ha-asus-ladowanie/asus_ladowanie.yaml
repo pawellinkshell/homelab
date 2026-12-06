@@ -1,6 +1,6 @@
 # HOM-20: ładowanie baterii ASUS-a przez gniazdko Aqara — propozycja dla Home Assistanta.
-# NIE jest wdrożona. Zapisz jako pakiet HA: /config/packages/asus_ladowanie.yaml
-# (w configuration.yaml: homeassistant: { packages: !include_dir_named packages }), dopiero po zatwierdzeniu.
+# Archiwalna propozycja, NIE wdrożona (HOM-20, HOM-421); wznowienie tylko po nowej decyzji właściciela.
+# Wtedy pakiet HA /config/packages/asus_ladowanie.yaml (configuration.yaml: homeassistant: { packages: !include_dir_named packages }).
 # Plik ma klucze najwyższego poziomu (input_boolean, automation), więc NIE nadaje się do automations.yaml.
 # Opis: docs/asus-ladowanie-gniazdko.md.
 # Zastąp encje: switch.asus_zasilacz (gniazdko Aqara, TYLKO zasilacz ASUS-a),
