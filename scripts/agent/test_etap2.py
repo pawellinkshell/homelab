@@ -120,6 +120,41 @@ class RulesTest(unittest.TestCase):
         for files, text, ok in cases:
             self.assertEqual(et.plan("Wdrożenie: " + text + tail, files, "B")["ok"], ok, text)
 
+    def test_method_is_judged_in_the_deployment_step_only(self):
+        """HOM-1143 B5: a command in the rollback or check part does not satisfy the method."""
+        nl = chr(10)
+        tail = ", smoke, wycofanie revert"
+        two = [{"filename": "deploy/homepage/a.yaml"}, {"filename": "deploy/smoke/smoke.py"}]
+        cases = [
+            # the right command only in the rollback / check, the wrong one in the step: a gap
+            ("Wdrożenie: `deploy homepage`, smoke, rollback: `app-deploy homepage` poprzedni obraz", STACK, False),
+            ("Wdrożenie: `deploy homepage`; rollback: `app-deploy homepage`; smoke", STACK, False),
+            ("Wdrożenie: `deploy homepage` (revert: app-deploy homepage), smoke", STACK, False),
+            ("Wdrożenie: `deploy homepage`, smoke: `app-deploy homepage` w tle, wycofanie revert", STACK, False),
+            # rollback before the step, on its own line, as a nested item, under a header line
+            ("Wdrożenie: rollback: `deploy homepage`; `app-deploy homepage`, smoke", STACK, False),
+            ("Wdrożenie: `deploy homepage`, smoke" + nl + "Wycofanie: `app-deploy homepage`", STACK, False),
+            ("Wdrożenie: `deploy homepage`, smoke" + nl + "- Wycofanie:" + nl + "  - `app-deploy homepage`", STACK, False),
+            ("Wdrożenie: `deploy homepage`, smoke" + nl + "Wycofanie:" + nl + "`app-deploy homepage`", STACK, False),
+            # wrong method beside the right one is still a gap
+            ("Wdrożenie: `app-deploy homepage`, `deploy homepage`" + tail, STACK, False),
+            # right command in the step, rollback and check mention others or the same: fine
+            ("Wdrożenie: `app-deploy homepage`" + tail + ": `app-deploy homepage`", STACK, True),
+            ("Wdrożenie: `app-deploy homepage` wycofanie: `deploy homepage` revert, smoke", STACK, True),
+            ("Wdrożenie: rollback: revert PR; `app-deploy homepage`, smoke", STACK, True),
+            ("Wdrożenie:" + nl + "- `app-deploy homepage`" + nl + "- Sprawdzenie: smoke" + nl
+             + "- Wycofanie:" + nl + "  - `deploy homepage` revert", STACK, True),
+            # several targets, one method each
+            ("Wdrożenie: `app-deploy homepage`, `deploy smoke`" + tail, two, True),
+            ("Wdrożenie: `app-deploy homepage`, `app-deploy smoke`" + tail, two, False),
+            ("Wdrożenie: `app-deploy homepage`" + tail + "; `deploy smoke`", two, False),
+        ]
+        for text, files, ok in cases:
+            self.assertEqual(et.plan(text + nl, files, "B")["ok"], ok, text)
+        body = "## Wdrożenie" + nl + "`deploy homepage`, smoke" + nl + "Rollback: `app-deploy homepage`" + nl + "## Uwagi" + nl
+        self.assertFalse(et.plan(body, STACK, "B")["ok"])
+        self.assertTrue(et.plan(body.replace("`deploy homepage`", "`app-deploy homepage`"), STACK, "B")["ok"])
+
     def test_target_outside_the_policy_is_rejected(self):
         """HOM-1143: a target in neither list gets a clear message; the PR's own policy decides."""
         files = [{"filename": "deploy/nowy-x/a.yaml"}]
