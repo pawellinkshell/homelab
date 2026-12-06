@@ -212,8 +212,9 @@ def parse_diff(diff):
     return out
 
 
-# A top-level YAML key line of a card (any key: review B B5), used only inside the front matter.
-FM_KEY = re.compile(r"""^(?:"([^"]+)"|'([^']+)'|([^\s#"'\[\]{}-].*?))[ \t]*:(?:\s|$)""")
+# A top-level YAML key line of a card (any key: review B B5), used only inside the front matter:
+# every unindented line with `: ` that is not a comment or a `- ` list item.
+FM_KEY = re.compile(r"""^(?:"([^"]+)"|'([^']+)'|(?!#|-(?:\s|$))(\S.*?))[ \t]*:(?:\s|$)""")
 FM_IGNORED = ("generated", "stale_after", "verified")  # bookkeeping, not card content
 FACT = re.compile(r"^\s*[*+-]\s+\S")
 
