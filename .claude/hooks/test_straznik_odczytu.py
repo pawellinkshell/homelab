@@ -140,6 +140,21 @@ class T(unittest.TestCase):
         self.assertIsNotNone(self.run_hook("Read", "docs/wspolne.md"))
         self.assertIsNotNone(self.run_hook("Read", "docs/dokumenty.md"))
 
+    def test_platform_agent_without_old_folder(self):  # HOM-1127 A1: a tree after T7
+        import shutil
+        shutil.rmtree(self.root / ".ai/cezar/services")
+        for rel, text in {
+            ".ai/platform/services/paperless/agent/agent.yaml":
+                "service: paperless\ncontext:\n  - docs/wspolne.md\nwrite_paths: [deploy/paperless/**]\n",
+            ".ai/platform/services/paperless/card.md": "x\n",
+        }.items():
+            p = self.root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        for rel in ("deploy/paperless/compose.yaml", "docs/wspolne.md", ".ai/platform/services/paperless/card.md"):
+            self.assertIsNone(self.run_hook("Read", rel), rel)
+        self.assertEqual(so.owners(self.root, "deploy/paperless/compose.yaml"), ["paperless"])
+
     def test_block_list(self):
         text = "context:\n  - a.md  # x\n  - 'b.md'\nnext: 1\n"
         self.assertEqual(so.block_list(text, "context"), ["a.md", "b.md"])

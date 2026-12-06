@@ -290,6 +290,18 @@ class Modules(Base):
             self.assertTrue(set(wp) <= set(paths), m)
 
 
+class Platform(unittest.TestCase):  # HOM-1127 A1: a tree after T7, no .ai/cezar/services
+    def test_platform_agent_found(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            p = root / ".ai/platform/services/homepage/agent/agent.yaml"
+            p.parent.mkdir(parents=True)
+            p.write_text("service: homepage\nwrite_paths: [deploy/homepage/**]\n")
+            self.assertEqual(ma.agent_names(root), ["homepage"])
+            self.assertEqual(ma.agent_yaml(root, "homepage")[1], ".ai/platform/services/homepage")
+            self.assertEqual(ma.role_paths(root, "homepage"), ["deploy/homepage/**"])
+
+
 class Dependencies(Base):
     def test_manifest_denied_even_inside_context(self):
         e = self.env("poczta")
