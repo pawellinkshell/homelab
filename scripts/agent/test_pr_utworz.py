@@ -579,21 +579,19 @@ class EditBase(Repo):
             subprocess.run(git + ["merge", "-q", "--no-edit", "main"], check=True)
             subprocess.run(git + ["remote", "add", "origin", d], check=True)
             head = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-            with mock.patch.object(pu, "ROOT", d), mock.patch.object(cf, "ROOT", d), \
-                    mock.patch.object(pu, "run", wraps=pu.run) as spy:
-                real = pu.run
-                def fake(cmd, **kw):
-                    if cmd[:2] == [cf.GH, "api"]:
-                        return mock.Mock(returncode=0, stdout=tip + chr(10), stderr="")
-                    return real(cmd, **kw)
-                spy.side_effect = fake
-                mb = pu.merge_base(pu.Target("hom-9-x", d, "me/homelab", head), "main")
+            real = pu.run
+            tips = [tip, "a" * 40]  # GitHub's answer, then a tip that was not fetched
+            def fake(cmd, **kw):
+                if cmd[:2] == [cf.GH, "api"]:
+                    return mock.Mock(returncode=0, stdout=tips.pop(0) + chr(10), stderr="")
+                return real(cmd, **kw)
+            with mock.patch.object(pu, "ROOT", d), mock.patch.object(cf, "ROOT", d),                     mock.patch.object(pu, "run", side_effect=fake):
+                target = pu.Target("hom-9-x", d, "me/homelab", head)
+                mb = pu.merge_base(target, "main")
                 self.assertEqual(mb, tip)
                 self.assertEqual([f["filename"] for f in cf.git_files(mb, head)], ["docs/a.md"])
-                spy.side_effect = lambda cmd, **kw: mock.Mock(returncode=0, stdout="a" * 40 + chr(10), stderr="") \
-                    if cmd[:2] == [cf.GH, "api"] else real(cmd, **kw)
                 with self.assertRaises(OSError):  # GitHub's tip is not what was fetched
-                    pu.merge_base(pu.Target("hom-9-x", d, "me/homelab", head), "main")
+                    pu.merge_base(target, "main")
 
     def test_edit_validates_against_the_merge_base_not_the_local_base(self):
         """The second validation of an edit gets GitHub's merge base, so a local base cannot hide or add changes."""
