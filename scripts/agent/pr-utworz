@@ -142,10 +142,23 @@ def run(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=120, **kw)
 
 
+def branch_name():
+    return run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
+
+
+def target_repo():
+    """`owner/name` of `origin`, the repository the PR is made in (as gh resolves it). The git push
+    configuration (@{u}, @{push}, pushRemote, push.default) is deliberately never read (HOM-1105)."""
+    url = run(["git", "remote", "get-url", "origin"]).stdout.strip()
+    m = re.search(r"[:/]([^/:]+/[^/:]+?)(?:\.git)?/?$", url)
+    return m.group(1).lower() if m else ""
+
+
 def pushed():
+    """Read-only git check: `origin` has this branch at exactly HEAD."""
     head = run(["git", "rev-parse", "HEAD"]).stdout.strip()
-    up = run(["git", "rev-parse", "-q", "--verify", "@{u}"]).stdout.strip()
-    return bool(head) and head == up
+    out = run(["git", "ls-remote", "origin", "refs/heads/" + branch_name()]).stdout.split()
+    return bool(head) and out[:1] == [head]
 
 
 def branch_findings(branch):
@@ -156,29 +169,6 @@ def branch_findings(branch):
         return ["E: branch %s: rename to hom-xx-<slug> before the PR (git branch -m, then push; "
                 "HOM-648)" % (branch or "?")]
     return []
-
-
-def push_ref():
-    """`<remote>/<branch>` git pushes HEAD to (`@{push}`), else its upstream; empty if neither is set."""
-    for ref in ("@{push}", "@{u}"):
-        out = run(["git", "rev-parse", "--abbrev-ref", ref]).stdout.strip()
-        if out:
-            return out
-    return ""
-
-
-def upstream_branch():
-    """Name of the PR head branch on the remote; the local name if there is no push ref."""
-    ref = push_ref()
-    return ref.split("/", 1)[-1] if ref else run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
-
-
-def push_repo():
-    """`owner/name` of the push URL of the remote this checkout pushes to (else origin)."""
-    ref = push_ref()
-    url = run(["git", "remote", "get-url", "--push", ref.split("/", 1)[0] if ref else "origin"]).stdout.strip()
-    m = re.search(r"[:/]([^/:]+/[^/:]+?)(?:\.git)?/?$", url)
-    return m.group(1).lower() if m else ""
 
 
 def pr_head(number):
@@ -268,7 +258,7 @@ def validate(a):
     # With an empty issue pr_findings has only the checks that need no issue text.
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
     found += [f for f in plan_findings(body, files, klasa) if f not in found]
-    found += branch_findings(run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip())
+    found += branch_findings(branch_name())
     return found, body, base, files, text
 
 
@@ -277,14 +267,15 @@ def main(argv=None):
     try:
         found, body, base, files, text = validate(a)
         if not found and not a.dry_run and not a.edytuj and not pushed():
-            print("pr-utworz: push the branch first (HEAD differs from its upstream).", file=sys.stderr)
+            print("pr-utworz: push the branch first: origin has no %s at HEAD (git push origin %s)."
+                  % (branch_name(), branch_name()), file=sys.stderr)
             return 2
         # Phase 2: the first Linear/GitHub request. Past this line only the answers are checked.
         if not found and a.edytuj and not a.dry_run:
             head, repo = pr_head(a.edytuj)
-            mine = (upstream_branch(), push_repo())
+            mine = (branch_name(), target_repo())
             if (head, repo) != mine:
-                found.append("E: PR #%d has head %s:%s, this checkout pushes to %s:%s"
+                found.append("E: PR #%d has head %s:%s, this checkout is %s:%s"
                              % (a.edytuj, repo, head, mine[1], mine[0]))
         if not found and text is None:
             text = fetch_issue(a.issue)
@@ -307,10 +298,10 @@ def main(argv=None):
         print("pr-utworz: dry run, form rules met.", file=sys.stderr)
         return 0
     if a.edytuj:
-        cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-"]
+        cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-", "--repo", target_repo()]
     else:
-        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--head", upstream_branch(),
-               "--title", a.tytul, "--body-file", "-"]
+        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--head", branch_name(),
+               "--title", a.tytul, "--body-file", "-", "--repo", target_repo()]
     r = send(cmd, body)
     if r.returncode:
         print("pr-utworz: %s" % (r.stderr.strip() or "gh failed")[:300], file=sys.stderr)

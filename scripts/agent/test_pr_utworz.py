@@ -176,7 +176,7 @@ class EditBeforePush(Repo):
 
     def test_edit_before_push(self):
         change = {"docs/a.md": ("a\n", "b\n")}
-        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"),                 mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "o/r")), mock.patch.object(pu, "push_repo", return_value="o/r"):
+        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"),                 mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "o/r")), mock.patch.object(pu, "target_repo", return_value="o/r"):
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
             self.assertEqual(code, 0, err)
             self.assertEqual(self.run_main(change, "--zmiany", "Z.", mode=())[0], 2)
@@ -241,26 +241,59 @@ class EditOtherRepo(Repo):
         for owner in ("pawellinkshell", "someone-else"):
             with mock.patch.object(pu, "pushed", lambda: False), \
                     mock.patch.object(pu, "pr_head", return_value=("hom-9-x", owner + "/homelab")), \
-                    mock.patch.object(pu, "push_repo", return_value="pawellinkshell/homelab"), \
+                    mock.patch.object(pu, "target_repo", return_value="pawellinkshell/homelab"), \
                     mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
                 code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
             self.assertEqual(code, 0 if owner == "pawellinkshell" else 1, err)
             self.assertEqual(send.call_count, 1 if owner == "pawellinkshell" else 0)
 
 
-class PushTarget(Repo):
-    """Review B of #1020 (round 3): the PR head is compared with where git PUSHES, not where it fetches."""
+class ExplicitTarget(unittest.TestCase):
+    """HOM-1105: the PR target is origin + the local branch name; git push configuration is never read."""
 
-    def test_push_url_and_push_ref_decide_repo_and_branch(self):
-        def fake(cmd, **kw):
-            table = {
-                ("git", "rev-parse", "--abbrev-ref", "@{push}"): "fork/hom-9-x",
-                ("git", "remote", "get-url", "--push", "fork"): "git@github.com:Other/homelab.git",
-            }
-            return mock.Mock(returncode=0, stdout=table.get(tuple(cmd), "") + "\n")
-        with mock.patch.object(pu, "run", fake):
-            self.assertEqual(pu.push_repo(), "other/homelab")
-            self.assertEqual(pu.upstream_branch(), "hom-9-x")
+    def repo(self, d, remote):
+        git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "init", "-q", "-b", "hom-9-x", d], check=True)
+        subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "chore: x (HOM-9)"], check=True)
+        subprocess.run(git + ["remote", "add", "origin", remote], check=True)
+        return git
+
+    def test_push_config_has_no_effect_on_the_target(self):
+        with tempfile.TemporaryDirectory() as d:
+            git = self.repo(d, "git@github.com:Me/homelab.git")
+            for kv in (("remote.pushDefault", "fork"), ("branch.hom-9-x.pushRemote", "fork"),
+                       ("push.default", "upstream"), ("remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"),
+                       ("remote.fork.url", "git@github.com:Other/homelab.git"), ("branch.hom-9-x.remote", "fork")):
+                subprocess.run(git + ["config", *kv], check=True)
+            with mock.patch.object(pu, "ROOT", d):
+                self.assertEqual(pu.target_repo(), "me/homelab")
+                self.assertEqual(pu.branch_name(), "hom-9-x")
+
+    def test_remote_branch_must_equal_head(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as bare:
+            subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
+            git = self.repo(d, bare)
+            with mock.patch.object(pu, "ROOT", d):
+                self.assertFalse(pu.pushed())
+                subprocess.run(git + ["push", "-q", "origin", "hom-9-x"], check=True)
+                self.assertTrue(pu.pushed())
+                subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "chore: y (HOM-9)"], check=True)
+                self.assertFalse(pu.pushed())
+
+class CreateTarget(Repo):
+    def test_create_names_repo_and_head_explicitly(self):
+        sent = []
+        def fake(cmd, body):
+            sent.append(cmd)
+            return mock.Mock(returncode=0, stdout="u")
+        with mock.patch.object(pu, "pushed", lambda: True), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "send", side_effect=fake):
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        cmd = sent[0]
+        self.assertEqual(cmd[cmd.index("--repo") + 1], "me/homelab")
+        self.assertEqual(cmd[cmd.index("--head") + 1], "hom-9-x")
 
 
 class RenamedCardLocally(Repo):
@@ -321,7 +354,7 @@ class NoRequestBeforeLocalChecks(Repo):
     def test_edit_refuses_a_pr_of_another_branch(self):
         # `--edytuj` overwrote any PR number: the head branch of the PR must be this checkout's.
         change = {"docs/a.md": ("a\n", "b\n")}
-        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(pu, "pr_head", return_value=("hom-1-y", "o/r")), mock.patch.object(pu, "push_repo", return_value="o/r"),                 mock.patch.object(pu, "send") as send, mock.patch.object(pu, "fetch_issue") as linear:
+        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(pu, "pr_head", return_value=("hom-1-y", "o/r")), mock.patch.object(pu, "target_repo", return_value="o/r"),                 mock.patch.object(pu, "send") as send, mock.patch.object(pu, "fetch_issue") as linear:
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 1, err)
         self.assertIn("hom-1-y", err)
