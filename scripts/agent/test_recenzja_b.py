@@ -67,6 +67,39 @@ class CodeownersTest(unittest.TestCase):
         self.assertTrue(self.owned(".ai/okf/policies/x.md"))
 
 
+class GitReadErrorTest(unittest.TestCase):
+    """HOM-1133: git_reader tells "path not in tree" from any other `git show` error."""
+    OLD = ".ai/cezar/services/homepage/agent.yaml"
+    GOOD = "write_paths: [deploy/homepage/**]\n"
+
+    def run_findings(self, files, broken=()):
+        files = dict(files, **{".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS})
+        def run(cmd, **kw):
+            path = cmd[2].split(":", 1)[1]
+            if path in broken:
+                return subprocess.CompletedProcess(cmd, 128, "", "fatal: unable to read blob object abc")
+            if path in files:
+                return subprocess.CompletedProcess(cmd, 0, files[path], "")
+            return subprocess.CompletedProcess(cmd, 128, "", "fatal: path '%s' does not exist in 'main'" % path)
+        with mock.patch.object(rb.subprocess, "run", run):
+            return rb.findings([mod("deploy/homepage/a.yaml")], rb.git_reader("main"), ["homepage"])
+
+    def test_module_file_read_error_is_a_finding_not_the_old_folder(self):
+        # A1
+        out = self.run_findings({self.OLD: self.GOOD}, [".ai/modules/homepage/agent/agent.yaml"])
+        self.assertTrue(any(x.startswith("K3 cannot read .ai/modules/homepage/agent/agent.yaml") for x in out), out)
+
+    def test_platform_service_file_read_error_is_a_finding(self):
+        # A2
+        out = self.run_findings({self.OLD: self.GOOD}, [".ai/platform/services/homepage/agent/agent.yaml"])
+        self.assertTrue(any(x.startswith("K3 cannot read .ai/platform/services/homepage/agent/agent.yaml")
+                            for x in out), out)
+
+    def test_missing_path_falls_through_to_next_root(self):
+        # A3
+        self.assertEqual(self.run_findings({self.OLD: self.GOOD}), [])
+
+
 class FindingsTest(unittest.TestCase):
     def test_clean_class_b_passes(self):
         files = [mod("deploy/homepage/config/a.yaml"), mod("docs/homepage.md")]
