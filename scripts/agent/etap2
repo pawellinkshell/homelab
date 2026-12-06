@@ -94,7 +94,8 @@ SITO_PLIKI = 100  # HOM-894: at most this many files, checks and types in `run_c
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 RECENZJA_B = "scripts/agent/recenzja-b"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-METODA = r"(?<![\w-])(?:app-deploy|deploy)\s+%s(?![\w-])"
+METODA = r"(?<![\w-])%s\s+%s(?![\w-])"
+POLICY = os.path.join(ROOT, "deploy", "pve-op", "policy.toml")
 SPRAWDZENIE = re.compile(r"smoke|curl|sprawdz|weryfik|health|status|test działania", re.I)
 WYCOFANIE = re.compile(r"wycof|rollback|revert|cofnię|cofnąć|poprzedni", re.I)
 
@@ -130,6 +131,19 @@ def deploy_targets(files):
     return sorted(set(out))
 
 
+def deploy_method(name):
+    """`app-deploy` for a stack of [apps], `deploy` for a component of [deploy] in the pve-op policy
+    (the file that decides what each command may install); None = not listed there (HOM-1143)."""
+    import tomllib
+    with open(POLICY, "rb") as f:
+        pol = tomllib.load(f)
+    if name in pol.get("apps", {}).get("stacks", []):
+        return "app-deploy"
+    if name in pol.get("deploy", {}).get("components", []):
+        return "deploy"
+    return None
+
+
 def plan(body, files, klasa):
     """A1 deploy plan of a class B PR that changes deploy/<x>/: method, check, rollback."""
     targets = deploy_targets(files) if klasa == "B" else []
@@ -138,8 +152,9 @@ def plan(body, files, klasa):
     text = plan_text(body)
     braki = []
     for t in targets:
-        if not re.search(METODA % re.escape(t), text):
-            braki.append("metoda: `app-deploy %s` albo `deploy %s`" % (t, t))
+        m = deploy_method(t)
+        if not re.search(METODA % (re.escape(m) if m else "(?:app-deploy|deploy)", re.escape(t)), text):
+            braki.append("metoda: `%s %s`" % (m, t) if m else "metoda: `app-deploy %s` albo `deploy %s`" % (t, t))
     if not SPRAWDZENIE.search(text):
         braki.append("sprawdzenie po wdrożeniu (smoke, curl, status …)")
     if not WYCOFANIE.search(text):
