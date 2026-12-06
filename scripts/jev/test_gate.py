@@ -1124,5 +1124,52 @@ class CommentBody(unittest.TestCase):
                 self.assertNotEqual(self.decide(cmd)[1], "rule")
 
 
+class ArchiveDryRun(unittest.TestCase):
+    """HOM-1119 A3: the archive dry run of the clean clone's Linear CLI passes without Jev;
+    --apply, any other argument or another copy of the script still goes to Jev."""
+    CLEAN = "/home/dev/orca/homelab"
+    ABS = CLEAN + "/scripts/agent/linear archiwizuj-zakonczone"
+
+    def decide(self, cmd, cwd=CLEAN, risk=0.9):
+        with mock.patch.object(jev, "decide", return_value=answer({"0": 1 - risk, "2": risk})) as j:
+            d = gate.decide_command(cmd, cwd=cwd)
+        return d[:2], j.called
+
+    def test_dry_run_allowed_without_jev(self):
+        for cmd, cwd in [("scripts/agent/linear archiwizuj-zakonczone # HOM-1046", self.CLEAN),
+                         ("./scripts/agent/linear archiwizuj-zakonczone --min-wiek-h 24", self.CLEAN + "/"),
+                         ("scripts/agent/linear archiwizuj-zakonczone --min-wiek-h=72  # HOM-1046", self.CLEAN),
+                         (self.ABS, WT), ("~/orca/homelab/scripts/agent/linear archiwizuj-zakonczone", WT),
+                         ("cd ~/orca/homelab && scripts/agent/linear archiwizuj-zakonczone # HOM-1046", WT),
+                         ("cd /home/dev/orca/homelab && scripts/agent/linear archiwizuj-zakonczone", None)]:
+            with self.subTest(cmd=cmd, cwd=cwd):
+                self.assertEqual(self.decide(cmd, cwd), (("allow", "archive-dry-run"), False))
+
+    def test_apply_still_goes_to_jev(self):
+        for cmd in [self.ABS + " --apply", self.ABS + " --min-wiek-h 24 --apply",
+                    "scripts/agent/linear archiwizuj-zakonczone --apply # HOM-1046"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd), (("deny", "jev"), True))
+                self.assertEqual(self.decide(cmd, risk=0.1), (("allow", "jev"), True))
+
+    def test_other_shapes_go_to_jev(self):
+        for cmd, cwd in [
+                (self.ABS + " --ap", WT), (self.ABS + " --min-wiek-h 24 --appl", WT),  # argparse prefixes
+                (self.ABS + " --apply=1", WT), (self.ABS + " --min-wiek-h", WT), (self.ABS + " --min-wiek-h -1", WT),
+                (self.ABS + " --min-wiek-h 1 --min-wiek-h 2", WT), (self.ABS + " x", WT),
+                ("scripts/agent/linear archiwizuj-zakonczone", WT),  # the worktree's own copy
+                ("scripts/agent/linear archiwizuj-zakonczone", "/home/dev/orca/homelab/scripts"),
+                ("../linear archiwizuj-zakonczone", self.CLEAN + "/scripts/agent/x"),
+                (self.CLEAN + "/scripts/agent/../agent/linear archiwizuj-zakonczone", WT),
+                ("python3 " + self.ABS, WT), ("K=1 " + self.ABS, WT), (self.ABS + " > /tmp/x", WT),
+                (self.ABS + " | tee /tmp/x", WT), (self.ABS + "; rm -rf x", WT), (self.ABS + " && ls", WT),
+                (self.ABS + " $X", WT), (self.ABS + " `id`", WT), (self.ABS + " # x\n" + self.ABS + " --apply", WT),
+                ("cd ~/orca/homelab; scripts/agent/linear archiwizuj-zakonczone", WT),
+                ("cd ~/homelab && scripts/agent/linear archiwizuj-zakonczone", WT),
+                ("scripts/agent/linear list", self.CLEAN)]:
+            with self.subTest(cmd=cmd, cwd=cwd):
+                self.assertNotEqual(self.decide(cmd, cwd)[0][1], "archive-dry-run")
+
+
 if __name__ == "__main__":
     unittest.main()

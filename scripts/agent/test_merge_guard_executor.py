@@ -43,7 +43,6 @@ class PR:
     def __init__(self, number, klasa="C", needs_eval=False, sha=HEAD):
         self.number, self.klasa, self.needs_eval, self.sha = number, klasa, needs_eval, sha
         self.results, self.running = [], set()
-        self.repro = frozenset()  # HOM-883: heads whose Codex FAIL has a REPRO: line
 
     def add(self, stage, state, at, reset_at=None):
         self.results.append(Result(self.sha, stage, state, at, reset_at=reset_at))
@@ -52,8 +51,7 @@ class PR:
         intake = Result(self.sha, Stage.INTAKE, State.PASS, now, klasa=self.klasa,
                         needs_eval=self.needs_eval)
         return Facts(self.number, self.sha, tuple([intake] + self.results),
-                     frozenset((self.sha, s) for s in self.running), url="https://x/pull/%d" % self.number,
-                     repro_shas=self.repro)
+                     frozenset((self.sha, s) for s in self.running), url="https://x/pull/%d" % self.number)
 
 
 class CiPR(PR):

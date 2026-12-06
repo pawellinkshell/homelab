@@ -195,14 +195,6 @@ https://lab.home:8175 {
 	reverse_proxy 192.168.51.12:8175
 }
 
-# Cezar (CT 104) in the browser, owner only (HOM-317). The basic-auth password of CT 104's Caddy
-# stays as a second layer; agents keep using http://cezar.home/api/v1 with their own login.
-https://lab.home:4321 {
-	import lan
-	import sso admin
-	reverse_proxy 192.168.51.16:80
-}
-
 # Admin Homepage (HOM-337), owner only. HOMEPAGE_ALLOWED_HOSTS in the stack lists lab.home:3000.
 # custom.js picks its API addresses by location.protocol: on this page it calls the two blocks below.
 https://lab.home:3000 {

@@ -1,6 +1,5 @@
-# Invariants of module spliit (HOM-867 T4.1), kinds as in Service folders (.ai/okf-format.md).
-# All read deploy/spliit/docker-compose.yml. Not machine-checked yet: service_facts.py checks
-# only .ai/cezar/services/<s>/invariants.yaml; a later tooling task switches the reader.
+# Invariants of module spliit (HOM-867 T4.1), kinds as in Service folders (.ai/okf-format.md). All
+# read deploy/spliit/docker-compose.yml. service_facts.py checks the rules of this file (HOM-992).
 # The cross-module rule (partner share computed only by Spliit) is in the domain wiring.yaml.
 service: spliit
 invariants:

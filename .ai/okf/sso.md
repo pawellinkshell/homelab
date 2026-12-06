@@ -5,7 +5,7 @@ description: One login for LAN services - Pocket ID passkeys (OIDC) and oauth2-p
 domain: foundations
 code_refs: [deploy/pocket-id/**, deploy/filebrowser/docker-compose.yml]
 docs: [deploy/pocket-id/README.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T19:02:09Z}
+generated: {by: claude-code/homelab, at: 2026-12-05T22:40:00Z}
 stale_after: "2027-02-18"
 ---
 # SSO: Pocket ID and forward auth
@@ -15,7 +15,7 @@ Platform standard (tier 0): [platform/standards/sso](../platform/standards/sso/c
 - Pocket ID (HOM-231): stack `pocket-id` in CT 109 `krytyczne` `/opt/pocket-id` (moved from CT 101, HOM-370), only at `https://lab.home:1411` (passkey RP ID is `lab.home`, no port; IP or `http://` cannot use passkeys). LAN port `192.168.51.26:1411` is for Caddy and `/healthz` only. Owner account `pawel`; Wiktoria's account exists, onboarding waits on her (HOM-408).
 - Data `/opt/pocket-id/data` (SQLite, WAL) + `.env` (`POCKET_ID_ENCRYPTION_KEY`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_COOKIE_SECRET`); backup = nightly vzdump of CT 109 ([backup](backup.md)); `data/` is useless without its `.env`.
 - Forward auth (HOM-232, live since HOM-317, 2026-11-19): oauth2-proxy in the same stack, compose profile `sso` (`COMPOSE_PROFILES=sso` in `.env`), `192.168.51.26:4180`; callback and test page `https://lab.home:4180`; `/ping` = `OK` (Gatus, tile, smoke `/zdrowie/sso` in bramka). Caddy side (snippet `(sso)`, groups, `X-Auth-Request-Redirect`): card [lab-https](../cezar/services/lab/card.md).
-- Behind `import sso`: Spliit 8120, wizjer 1984, panel Dom 3001 (`admin,rodzina`), Cezar 4321 (`admin`). Admin Homepage :3000 stays HTTP without SSO (HOM-337).
+- Behind `import sso`: Spliit 8120, wizjer 1984, panel Dom 3001 (`admin,rodzina`), Wiedza 8175 (`admin`); Cezar 4321 removed before Cezar's shutdown (HOM-1102). Admin Homepage :3000 stays HTTP without SSO (HOM-337).
 - Updates (HOM-420): stack `pocket-id` is in pve-op `[apps]` but deliberately not in renowacja `AUTO` (`RECZNE`): SQLite migrates on start, app-rollback does not undo it, and Pocket ID down = no login behind `import sso`. Owner merges the Renovate PR; the agent deploys at night (CT 109) with `wdroz.py pocket-id`, then a passkey login; drift lists it until deployed.
 - Groups in Pocket ID: `admin` (owner), `rodzina` (Wiktoria). Logged in without a group = 403 „Brak dostępu”.
 - Pocket ID always sends `email_verified=false` → oauth2-proxy needs `OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL` (PR #430); access is decided by group, not email.

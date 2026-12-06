@@ -82,6 +82,11 @@ class Base(unittest.TestCase):
                 test.calls.append((node["id"], f.read()))
             if node.get("runner", "claude") == "codex":
                 payload, rc = answer.get("result", ""), answer.get("rc", 0)
+                if "events" in answer:  # `codex exec --json` stdout (HOM-1123)
+                    events = "".join((e if isinstance(e, str) else json.dumps(e)) + "\n"
+                                     for e in answer["events"])
+                    with open(silnik.Engine.codex_events_file(result_file), "w", encoding="utf-8") as f:
+                        f.write(events)
             else:
                 payload, rc = json.dumps(answer), answer.get("rc", 0)
             # `(exit N)`, not `exit N`: the engine appends `; echo exit=$? > <file>` in a terminal
@@ -253,6 +258,44 @@ class NodesTest(Base):
         run = self.engine(wf).walk()
         self.assertEqual(run["end"], "ok")
         self.assertEqual(run["steps"][0]["outputs"]["runner"], "codex")
+
+    def test_codex_step_records_its_usage(self):
+        # HOM-1123 A1: `codex exec --json` ends a turn with `turn.completed` and its usage (codex-cli
+        # 0.174.0 in CT 104); the step and the run record it instead of zeros.
+        wf = graph([START, {"id": "a", "type": "agent", "runner": "codex", "model": "gpt-5-codex",
+                            "prompt": "x"}, OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"},
+                    {"from": "a.failed", "to": "failed"}])
+        usage = {"input_tokens": 17470, "cached_input_tokens": 13696, "cache_write_input_tokens": 0,
+                 "output_tokens": 5, "reasoning_output_tokens": 0}
+        self.answers = [{"result": "OK", "events": [
+            {"type": "thread.started", "thread_id": "t"}, {"type": "turn.started"},
+            {"type": "item.completed", "item": {"id": "item_0", "type": "agent_message", "text": "OK"}},
+            {"type": "turn.completed", "usage": usage}]}]
+        run = self.engine(wf).walk()
+        step = run["steps"][0]
+        self.assertEqual(run["end"], "ok")
+        self.assertEqual(step["outputs"]["summary"], "OK")
+        self.assertEqual(step["outputs"]["tokens"],
+                         {"input": 17470, "output": 5, "cacheRead": 13696, "cacheWrite": 0})
+        self.assertEqual(run["tokensUsed"], {"input": 17470, "output": 5})
+        self.assertEqual(step["outputs"]["costUsd"], 0.0)
+
+    def test_codex_step_without_usage_keeps_zeros(self):
+        # No events file (older run), a broken line or no turn.completed: zeros, the step's verdict
+        # unchanged.
+        wf = graph([START, {"id": "a", "type": "agent", "runner": "codex", "model": "gpt-5-codex",
+                            "prompt": "x"}, OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"},
+                    {"from": "a.failed", "to": "failed"}])
+        for answer in ({"result": "OK"}, {"result": "OK", "events": [{"type": "turn.started"}]},
+                       {"result": "OK", "events": ["not json {", {"type": "turn.completed", "usage": "x"}]}):
+            with self.subTest(answer=answer):
+                self.answers = [answer]
+                run = self.engine(wf).walk()
+                self.assertEqual(run["end"], "ok")
+                self.assertEqual(run["steps"][0]["outputs"]["tokens"],
+                                 {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0})
 
 
 class GateTest(Base):
@@ -818,7 +861,12 @@ class AgentOutputTest(Base):
         iso = shlex.split(eng.agent_command({"runner": "codex", "model": "gpt-x", "isolate": True},
                                             "/p", "/r"))
         self.assertEqual(iso[iso.index("-c") + 1], "project_doc_max_bytes=0")
-        self.assertEqual(iso[-3:], ["-", "<", "/p"])
+        self.assertEqual(iso[-5:], ["-", "<", "/p", ">", "/r.jsonl"])
+        # HOM-1123: JSON events on stdout for the usage; the answer still comes from the result file.
+        words = shlex.split(codex)
+        self.assertIn("--json", words)
+        self.assertEqual(words[words.index("--output-last-message") + 1], "/r")
+        self.assertEqual(words[-2:], [">", silnik.Engine.codex_events_file("/r")])
 
     def test_review_step_writes_5m_cache(self):
         # HOM-750 A2: an isolated Claude reviewer asks for the 5-minute prompt cache; every other

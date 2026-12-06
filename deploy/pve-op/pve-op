@@ -47,13 +47,14 @@ only logs changes):
 
 Layers: 1) every token matches a strict character set, no shell is ever used (argv lists);
 2) allow list from /etc/pve-op/policy.toml; 3) deny list in this file (checked after the
-allow list, cannot be overridden by policy); 4) mode, daily limit, lock (a busy lock is
-waited for up to LOCK_WAIT_S, HOM-641), preconditions.
+allow list, cannot be overridden by policy); 4) mode, daily limit, lock for changing ops (a busy lock
+is waited for up to LOCK_WAIT_S, HOM-641; git reads take only the fetch lock, HOM-1124),
+preconditions.
 
 Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing = shadow),
 /etc/pve-op/disabled (exists = refuse everything), /var/log/pve-op.jsonl,
 /var/lib/pve-op/state.json (daily counter), /var/lib/pve-op-status/summary.json (Homepage tile,
-no command output), /run/pve-op.lock (holds the holder's request, pid, since). Deploy: /var/lib/pve-op/repo.git (bare mirror, fetched
+no command output), /run/pve-op.lock (holds the holder's request, pid, since), /run/pve-op-git.lock (the same, for a fetch into the mirror). Deploy: /var/lib/pve-op/repo.git (bare mirror, fetched
 from GitHub with the read-only deploy key /etc/pve-op/deploy_key), /var/lib/pve-op/backup/
 (previous file versions; self-update: backup/pve-op/).
 Exit codes: 0 ok (or shadow), 2 usage, 3 denied, 4 precondition failed, other = command rc.
@@ -76,6 +77,7 @@ LOG_FILE = "/var/log/pve-op.jsonl"
 STATE_FILE = "/var/lib/pve-op/state.json"
 SUMMARY_FILE = "/var/lib/pve-op-status/summary.json"  # public (0644, dir 0755) view for the Homepage tile; /var/lib/pve-op stays 0700 (HOM-176)
 LOCK_FILE = "/run/pve-op.lock"
+GIT_LOCK_FILE = "/run/pve-op-git.lock"  # HOM-1124: only around a fetch into the mirror
 # HOM-641: a busy lock is waited for (changing ops and git reads), then denied as before.
 # 90 s, not more: agent shells kill a call after 120 s by default.
 LOCK_WAIT_S = 90
@@ -221,6 +223,10 @@ SELF_CHECK_TIMEOUT = 60
 
 class Deny(Exception):
     """Operation refused (exit 3)."""
+
+
+class Busy(Deny):
+    """Another call holds the git lock past LOCK_WAIT_S: exit 3 like a busy op lock (HOM-1124)."""
 
 
 class Usage(Exception):
@@ -747,16 +753,22 @@ TRANSIENT = ("Could not resolve hostname", "Temporary failure in name resolution
 def fetch_main():
     """Fetch main from GitHub into the root-owned mirror; return the commit SHA. A transient
     network error (DNS, timeout) is retried: FETCH_TRIES tries, FETCH_WAIT s apart (HOM-637)."""
-    for i in range(FETCH_TRIES):
-        try:
-            git("fetch", "--quiet", "--no-tags", REPO_URL,
-                "+refs/heads/main:refs/remotes/origin/main", timeout=120)
-            break
-        except DeployError as e:
-            if i == FETCH_TRIES - 1 or not any(x in str(e) for x in TRANSIENT):
-                raise
-            SLEEP(FETCH_WAIT)
-    return git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
+    lock, holder = take_lock({"request": "fetch origin/main"}, GIT_LOCK_FILE)
+    if lock is None:
+        raise Busy(f"another pve-op operation is running: {holder}; waited {LOCK_WAIT_S} s")
+    try:
+        for i in range(FETCH_TRIES):
+            try:
+                git("fetch", "--quiet", "--no-tags", REPO_URL,
+                    "+refs/heads/main:refs/remotes/origin/main", timeout=120)
+                break
+            except DeployError as e:
+                if i == FETCH_TRIES - 1 or not any(x in str(e) for x in TRANSIENT):
+                    raise
+                SLEEP(FETCH_WAIT)
+        return git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
+    finally:
+        release_lock(lock)
 
 
 def blob(commit, path):
@@ -1753,10 +1765,13 @@ def main(argv=None, now=None):
     if not p["mutating"] and not p.get("git"):
         return execute(p, entry)
 
-    lock, holder = take_lock(entry)
-    if lock is None:
-        return finish(entry, 3, f"denied: another pve-op operation is running: {holder}; "
-                                f"waited {LOCK_WAIT_S} s")
+    # HOM-1124: only changes take the op lock; git reads wait just for a fetch (fetch_main)
+    lock = None
+    if p["mutating"]:
+        lock, holder = take_lock(entry)
+        if lock is None:
+            return finish(entry, 3, f"denied: another pve-op operation is running: {holder}; "
+                                    f"waited {LOCK_WAIT_S} s")
     try:
         if p["mutating"]:
             try:
@@ -1787,16 +1802,17 @@ def main(argv=None, now=None):
             return finish(entry, 0, "shadow", decision="shadow", commands=p["commands"])
         return execute(p, entry)
     finally:
-        release_lock(lock)
+        if lock:
+            release_lock(lock)
 
 
-def take_lock(entry):
-    """Exclusive pve-op lock, waiting up to LOCK_WAIT_S (HOM-641).
+def take_lock(entry, path=None):
+    """Exclusive pve-op lock (path: LOCK_FILE by default), waiting up to LOCK_WAIT_S (HOM-641).
 
     Returns (file, None) when taken; the holder (request, pid, since) is written into the
     file so a waiting call can name it. Returns (None, holder text) after the limit.
     The file is opened without truncation: "w" would wipe the holder's record."""
-    lock = os.fdopen(os.open(LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600), "r+")
+    lock = os.fdopen(os.open(path or LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600), "r+")
     deadline = time.monotonic() + LOCK_WAIT_S
     told = False
     while True:
@@ -1848,21 +1864,16 @@ def can_i(toks, pol, now, entry):
     try:
         p = plan(toks, pol, now)
         if (p.get("component") or p.get("stack")) and p.get("git"):
-            lock, holder = take_lock(entry)  # the mirror fetch: same lock as a real call
-            if lock is None:
-                return finish(entry, 1, f"another pve-op operation is running: {holder}; "
-                                        f"waited {LOCK_WAIT_S} s, try again", summary=False)
-            try:
-                commit = fetch_main()
-                if p.get("component"):
-                    validate_manifest(load_manifest(commit, p["component"]), p["component"],
-                                      pol, now if p["op"] == "deploy" else None)
-                else:
-                    validate_app_manifest(load_manifest(commit, p["stack"]), p["stack"], pol)
-            finally:
-                release_lock(lock)
+            commit = fetch_main()  # waits only for another fetch (git lock, HOM-1124)
+            if p.get("component"):
+                validate_manifest(load_manifest(commit, p["component"]), p["component"],
+                                  pol, now if p["op"] == "deploy" else None)
+            else:
+                validate_app_manifest(load_manifest(commit, p["stack"]), p["stack"], pol)
     except Usage as e:
         return finish(entry, 2, f"usage: {e}", summary=False)
+    except Busy as e:
+        return finish(entry, 1, f"{e}, try again", summary=False)
     except Deny as e:
         print(f"lane 3 (owner, claude-gate toggle): denied: {e}")
         return finish(entry, 3, f"denied: {e}", decision="checked", summary=False, quiet=True)

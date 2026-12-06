@@ -162,6 +162,9 @@ class HandoffTest(unittest.TestCase):
                        HANDOFF_JOBS_DIR=str(self.tmp / "jobs"))
         self.assertEqual(r.returncode, 2)
         self.assertIn("HOM-395", r.stderr)
+        for p in (".ai/modules/nieznana/agent/agent.yaml", ".ai/cezar/services/nieznana/agent.yaml",
+                  ".ai/cezar/domains/nieznana.yaml"):  # HOM-993: every place a role can live
+            self.assertIn(p, r.stderr)
         self.assertFalse((self.tmp / "args").exists())
 
     def test_run_cause_is_parent_run_or_env(self):  # HOM-404

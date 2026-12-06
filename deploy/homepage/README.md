@@ -34,7 +34,7 @@ Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homela
 | Zdrowie | `/#zdrowie` | Dane zdrowotne | Grafana z danymi zdrowotnymi i stan pobierania z Garmina, Withings i Tanity |
 | Infrastruktura | `/#infrastruktura` | Hosty, Sieć, Kontrola, Monitoring, Na żywo — Lenovo, Wykresy — 24 h i 7 dni | stan hostów (Lenovo, ASUS, CT 101, CT 103, CT 109) i sieci, testy działania, monitoring (Gatus, Beszel, metryki stosów), wykresy na żywo i historia 24 h / 7 dni |
 | Kopie i aktualizacje | `/#kopie-i-aktualizacje` | Kopie zapasowe, Aktualizacje | PBS, nocny `vzdump`, dwa kafelki zbiorcze aktualizacji i Renovate |
-| Agenci | `/#agenci` | Claude Code, Dostęp do hostów, Cezar i CI | agenci, przełączniki dostępu, limity |
+| Agenci | `/#agenci` | Claude Code, Dostęp do hostów, Orca i CI | agenci, przełączniki dostępu, limity |
 | Audyt | `/#audyt` | Audyt homelaba | małe strony z diagramami: kontekst, kontenery, wdrożenia i klasa C, przypadki użycia, harmonogram, luki ([HOM-422](https://linear.app/pawel-linkshell-homelab/issue/HOM-422)) |
 | Linki | `/#linki` | Usługi zewnętrzne, Poza domem (Tailscale), Dokumentacja | GitHub, Linear, Tailscale, adresy spoza domu, dokumentacja |
 
@@ -98,7 +98,7 @@ Jak to jest zrobione:
 | Claude Code | Claude | `claude-gate` na `pve` (`/api/state`) + przełączniki z `custom.js` | dostęp agenta do `pve` i ASUS-a (włączony do / wyłączony), 3 ostatnie polecenia agenta (✅ wpuszczone, ⛔ odrzucone); przełączniki z hasłem właściciela — [`deploy/claude-gate`](../claude-gate/README.md) |
 | Dostęp do hostów | Bramka pasa 2 | `claude-gate` na `pve` (`/api/lane2`) | tryb (cień / ocenia i wykonuje), liczniki dnia (bez kliknięcia, zatrzymane, z kliknięciem), postęp trybu cienia i 3 ostatnie decyzje z warstwą — [Bramka pasa 2](../../docs/claude-gate.md) ([HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131)) |
 | Usługi zewnętrzne | GitHub, Linear, Tailscale, OpenRouter | — (same linki) | repo i PR-y na GitHubie; aktywne zadania HOM w Linearze; konsola Tailscale i pobranie klienta; klucze OpenRouter (Jev, [HOM-72](https://linear.app/pawel-linkshell-homelab/issue/HOM-72)) |
-| Poza domem (Tailscale) | Filmy, Muzyka, Finanse, Import, Rozliczenia, Dokumenty, Poczta, Hasła, Zdjęcia, Dom, Pliki, Dostępność usług, Kontenery, Zdrowie, Wymiana plików, Cezar | — (zakładki w `bookmarks.yaml`) | adresy `*.tail5ef6d5.ts.net` do użycia spoza domu; `check_homepage.py` pilnuje, żeby każdy adres `tailscale:` z kafelków miał tu zakładkę ([HOM-445](https://linear.app/pawel-linkshell-homelab/issue/HOM-445)) |
+| Poza domem (Tailscale) | Filmy, Muzyka, Finanse, Import, Rozliczenia, Dokumenty, Poczta, Hasła, Zdjęcia, Dom, Pliki, Dostępność usług, Kontenery, Zdrowie, Wymiana plików | — (zakładki w `bookmarks.yaml`) | adresy `*.tail5ef6d5.ts.net` do użycia spoza domu; `check_homepage.py` pilnuje, żeby każdy adres `tailscale:` z kafelków miał tu zakładkę ([HOM-445](https://linear.app/pawel-linkshell-homelab/issue/HOM-445)) |
 
 „Zasilanie: NA BATERII” oznacza zanik prądu albo odłączony zasilacz. Glances (psutil) raportuje „zasilacz” także wtedy, gdy limit ładowania trzyma baterię poniżej 100%.
 
