@@ -21,7 +21,7 @@ Template (owner-facing, Polish), filled from the arguments and the repo:
     ## Uwagi                  (only with --uwagi)
     <text>
 
-    Wdrożenie: <text>         (only with --wdrozenie, HOM-732: required when deploy/ non-.md changes; command first, then check, then rollback)
+    Wdrożenie: <text>         (only with --wdrozenie, HOM-732: required when deploy/ non-.md changes; three labelled parts, see --help)
     Eval: <text>              (only with --eval, HOM-732: run reference, `redakcyjna: <powód>`
                                or `nie dotyczy: <powód>`; required for Cezar/Orca workflows, model)
     Klasa: <A|B|C, computed from the changed files like the PR label>
@@ -30,7 +30,7 @@ Usage:
     scripts/agent/pr-utworz --issue HOM-645 --tytul "Polski tytuł" --zmiany zmiany.md \\
         --dowod 'A1=`python3 scripts/checks/test_check_forma.py` → OK' --dowod 'A2=N/A: host' \\
         [--delta 'pr-review=Zmienione: …'] [--uwagi uwagi.md] [--issue-file F] [--base origin/main]
-        [--wdrozenie 'ssh pve-op app-deploy x, smoke OK'] [--eval 'nie dotyczy: <powód>']
+        [--wdrozenie 'ssh pve-op app-deploy x; Sprawdzenie: smoke OK; Wycofanie: ssh pve-op app-deploy x z poprzedniego commita'] [--eval 'nie dotyczy: <powód>']
         [--edytuj N] [--dry-run]
 
 --zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists; a
@@ -261,7 +261,7 @@ def send(cmd, body):
 def plan_findings(body, files, klasa):
     """The deploy plan check pr-review and automerge run later (HOM-1045 A2)."""
     plan = etap2.plan(body, files, klasa)
-    return [] if plan["ok"] else ["E: plan wdrożenia: brak %s (--wdrozenie, etap2)" % "; ".join(plan["braki"])]
+    return [] if plan["ok"] else ["E: plan wdrożenia: brak %s (--wdrozenie, etap2; forma: `%s`)" % ("; ".join(plan["braki"]), etap2.LABEL_FORM)]
 
 
 def issue_text(path):
@@ -298,7 +298,7 @@ def parser():
     ap.add_argument("--base", action=Once)
     ap.add_argument("--edytuj", action=Once, type=int)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732); the deploy command (`app-deploy x` or `deploy x`, the method of pve-op policy.toml) comes FIRST, before any check or rollback word (HOM-1143)")
+    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732, HOM-1143): write `<command>; Sprawdzenie: <how to check after the deploy>; Wycofanie: <how to go back>`, e.g. `ssh pve-op app-deploy x; Sprawdzenie: smoke OK; Wycofanie: ssh pve-op app-deploy x z poprzedniego commita`; the command (`app-deploy x` or `deploy x`, the method of pve-op policy.toml) stands in the first part; the labels decide, words do not; an empty part or `brak` is a gap")
     ap.add_argument("--eval", action=Once, help="line `Eval: …` (HOM-732)")
     return ap
 

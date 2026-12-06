@@ -14,9 +14,10 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
   model_prompt   PR paths of matrix type `model-prompt` (matrix of origin/main) need a head that
                  contains origin/main (HOM-761); the eval run itself stays an automerge gate
   plan_wdrozenia class B PR that changes a stack/component under deploy/<x>/ (not *.md, not
-                 test_*.py): the body's `Wdrożenie:` line or `## Wdrożenie` section names the
-                 method (`app-deploy <x>` / `deploy <x>`), the check after the deploy and the
-                 rollback
+                 test_*.py): the body's `Wdrożenie:` line or `## Wdrożenie` section has three labelled
+                 parts, `Wdrożenie: <command>; Sprawdzenie: <how>; Wycofanie: <how>` (HOM-1143); the
+                 method of pve-op policy.toml for every target must stand in the Wdrożenie part, the
+                 other two must be present and not empty; their truth is the reviewer's job
   ok, findings   pass = every field passes; one finding line per failure
 
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
@@ -100,10 +101,11 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 METODA = r"(?<![\w-])%s\s+%s(?=[\s`]|[.,;:)\]'\"*]+(?:[\s`]|$)|$)"
 POLICY_PATH = "deploy/pve-op/policy.toml"
 POLICY = os.path.join(ROOT, POLICY_PATH)
-SPRAWDZENIE = re.compile(r"smoke|curl|sprawdz|weryfik|health|status|test działania", re.I)
-WYCOFANIE = re.compile(r"wycof|rollback|revert|cofnię|cofnąć|poprzedni", re.I)
-# a fallback phrase only ends the step; it does not count as the rollback requirement
-FALLBACK = re.compile(r"w razie|przywró|awaryjn|cofn|cofa|powrót|odtw[oó]rz", re.I)  # a word list, not a parser
+# the three parts of a deploy plan are named by their labels, never inferred from words (HOM-1143 B5)
+LABEL = re.compile(r"(?<![\w-])(Wdrożenie|Sprawdzenie|Wycofanie)\s*:", re.I)
+LABEL_FORM = "Wdrożenie: <komenda>; Sprawdzenie: <jak>; Wycofanie: <jak>"
+NEGATION = re.compile(r"^\W*(?:brak|bez|nie|n/d)(?![\w])", re.I)  # a short closed list: the part says "none"
+NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
 DEPLOY_CMD = re.compile(r"(?<![\w-])(?:app-deploy|deploy)\s+\S+")
 
 
@@ -114,29 +116,44 @@ def body_hash(body):
 
 
 def plan_text(body):
-    """`Wdrożenie:` lines plus the `## Wdrożenie` section of a PR body."""
-    out, inside = [], False
+    """The `Wdrożenie:` lines, the `Sprawdzenie:`/`Wycofanie:` lines that follow one outside a
+    heading, and the `## Wdrożenie` section of a PR body."""
+    out, inside, after = [], False, False
     for line in (body or "").splitlines():
         s = line.strip()
         if s.startswith("#"):
-            inside = re.match(r"^#+\s*Wdrożenie\b", s) is not None
+            inside, after = re.match(r"^#+\s*Wdrożenie\b", s) is not None, False
             continue
-        if inside or s.startswith("Wdrożenie:"):
+        if s.startswith("Wdrożenie:"):
+            after = True
+        if inside or s.startswith("Wdrożenie:") or (after and re.match(r"^[-*]?\s*(Sprawdzenie|Wycofanie)\s*:", s, re.I)):
             out.append(s)
     return "\n".join(out)
 
 
-def deploy_part(text, targets=()):
-    """The deployment step (HOM-1143 B5): the plan text up to the first check, rollback or fallback
-    keyword, outside deploy commands and target names (the component `smoke` is no smoke test).
-    What follows is never the step, whatever the punctuation, lines or list nesting, so the command
-    must come first."""
-    masked = DEPLOY_CMD.sub(lambda m: " " * len(m.group()), text)
+def plan_parts(text):
+    """{canonical label: text} and the labels written more than once. Text before the first label
+    is the Wdrożenie part (the `## Wdrożenie` section may start with the command)."""
+    pieces = LABEL.split(text)
+    items = [("Wdrożenie", pieces[0])] if re.search(r"\w", pieces[0]) else []
+    items += [(l.capitalize().replace("Wdrozenie", "Wdrożenie"), x) for l, x in zip(pieces[1::2], pieces[2::2])]
+    parts, dup = {}, []
+    for label, x in items:
+        if label in parts and label not in dup:
+            dup.append(label)
+        parts[label] = parts.get(label, "") + " " + x
+    return parts, dup
+
+
+def part_empty(text, targets, commands_count):
+    """True when a part says nothing: it starts with a negation, or only punctuation, `ssh pve-op`,
+    target names (and deploy commands, unless a redeploy counts, as in a rollback) remain."""
+    if NEGATION.match(text):
+        return True
+    text = DEPLOY_CMD.sub(" X " if commands_count else " ", text)
     if targets:
-        masked = re.sub(r"(?<![\w-])(?:%s)(?![\w-])" % "|".join(map(re.escape, targets)),
-                        lambda m: " " * len(m.group()), masked)
-    cut = [m.start() for m in (SPRAWDZENIE.search(masked), WYCOFANIE.search(masked), FALLBACK.search(masked)) if m]
-    return text[:min(cut)] if cut else text
+        text = re.sub(r"(?<![\w-])(?:%s)(?![\w-])" % "|".join(map(re.escape, targets)), " ", text)
+    return not re.search(r"\w", NOISE.sub(" ", text))
 
 
 def deploy_targets(files):
@@ -181,14 +198,16 @@ def deploy_method(name, pol):
 
 
 def plan(body, files, klasa, policy=None):
-    """A1 deploy plan of a class B PR that changes deploy/<x>/: method, check, rollback."""
+    """A1 deploy plan of a class B PR that changes deploy/<x>/: `Wdrożenie: <command>; Sprawdzenie:
+    <how>; Wycofanie: <how>`. The gate proves the parts exist and are not empty; whether they are
+    true stays with the reviewer. The method is judged in the Wdrożenie part only."""
     targets = deploy_targets(files) if klasa == "B" else []
     if not targets:
         return {"wymagany": False, "ok": True, "cele": [], "braki": []}
-    text = plan_text(body)
     pol = tomllib.loads((policy if policy is not None else policy_source(files)).decode("utf-8"))
+    parts, dup = plan_parts(plan_text(body))
+    step = parts.get("Wdrożenie", "")
     braki = []
-    step = deploy_part(text, targets)
     for t in targets:
         m = deploy_method(t, pol)
         if m is None:
@@ -197,15 +216,15 @@ def plan(body, files, klasa, policy=None):
             other = "deploy" if m == "app-deploy" else "app-deploy"
             has = lambda x: re.search(METODA % (re.escape(x), re.escape(t)), step)
             if not has(m):
-                braki.append("metoda: komenda `%s %s` musi stać na początku planu, przed sprawdzeniem i wycofaniem" % (m, t))
+                braki.append("metoda: komenda `%s %s` musi stać w części `Wdrożenie:`" % (m, t))
             elif has(other):  # the wrong method in the step is a gap even beside the right one
                 braki.append("metoda: usuń `%s %s` z kroku wdrożenia (wymagane `%s %s`)" % (other, t, m, t))
-    # a deploy command with its name is not a check: `deploy smoke` must not count as `smoke`
-    rest = re.sub(r"(?<![\w-])(?:app-deploy|deploy)\s+\S+", " ", text)  # any name, also one outside the diff
-    if not SPRAWDZENIE.search(rest):
-        braki.append("sprawdzenie po wdrożeniu (smoke, curl, status …)")
-    if not WYCOFANIE.search(rest):
-        braki.append("wycofanie (jak cofnąć)")
+    braki += ["etykieta `%s:` występuje więcej niż raz; zostaw jedną" % x for x in dup]
+    if not dup:
+        if part_empty(parts.get("Sprawdzenie", ""), targets, False):
+            braki.append("`Sprawdzenie: <jak sprawdzić po wdrożeniu>` (samo wdrożenie ani nazwa celu to nie sprawdzenie)")
+        if part_empty(parts.get("Wycofanie", ""), targets, True):
+            braki.append("`Wycofanie: <jak cofnąć>` (nie `brak`, nie `bez`)")
     return {"wymagany": True, "ok": not braki, "cele": targets, "braki": braki}
 
 
