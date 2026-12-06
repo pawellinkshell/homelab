@@ -44,7 +44,7 @@ if a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
 elif a[0] == "api" and "/contents/" in a[-1]:
     path, ref = a[-1].split("/contents/", 1)[1].split("?ref=")
     f = os.path.join(d, "contents", ref, path)
-    if os.environ.get("FAKE_LIST_ERROR") == path:
+    if os.environ.get("FAKE_LIST_ERROR") == path or os.environ.get("FAKE_FILE_ERROR") == path:
         sys.exit("gh: Server Error (HTTP 502)")
     if not os.path.exists(f): sys.exit("gh: Not Found (HTTP 404)")
     if os.path.isdir(f):
@@ -764,6 +764,37 @@ class EndToEndTest(unittest.TestCase):
         shutil.rmtree(self.tmp / "contents" / BASE / ".ai/cezar")
         self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml",
                      "name: homepage\nwrite_paths: [deploy/homepage/**]\n")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_hom1110_b5_failed_module_read_never_revives_the_old_folder(self):
+        """A failed fetch of the module file is not a missing file: the old folder, which would
+        cover the path, must not be read instead (HOM-991 B5)."""
+        self.class_b("title: Homelab\n")
+        self.content(BASE, ".ai/modules/homepage/agent/agent.yaml",
+                     "name: homepage\nwrite_paths: [docs/homepage.md]\n")
+        r = self.run_am("--check", FAKE_FILE_ERROR=".ai/modules/homepage/agent/agent.yaml")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("cannot read .ai/modules/homepage/agent/agent.yaml", r.stdout)
+
+    def test_hom1110_b5_missing_module_file_still_falls_back_to_the_old_folder(self):
+        self.class_b("title: Homelab\n")  # no module file at all: the old folder covers
+        self.assertEqual(self.run_am("--check").returncode, 0)
+
+    def test_hom1110_b3_class_a_module_file_over_a_live_old_folder_is_refused(self):
+        """A class A PR adding a module file next to a live old folder outside MIGRATED skips the
+        second review, so automerge runs that K3 finding for it too (HOM-991 B3)."""
+        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
+        self.fixture(files=[[mod(".ai/modules/homepage/agent/agent.yaml", "added",
+                                 patch="@@ -0,0 +1 @@\n+name: homepage\n")]])
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("K3 module homepage", r.stdout)
+
+    def test_hom1110_b3_class_a_module_file_of_a_new_module_is_merged(self):
+        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
+        self.fixture(files=[[mod(".ai/modules/newone/agent/agent.yaml", "added",
+                                 patch="@@ -0,0 +1 @@\n+name: newone\n")]])
         r = self.run_am("--check")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
