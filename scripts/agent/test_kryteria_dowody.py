@@ -537,7 +537,7 @@ class IndependentCheck(unittest.TestCase):
     def test_service_card_with_the_same_id(self):
         service, okf = ".ai/cezar/services/immich/card.md", ".ai/okf/immich.md"
         out = self.delta("- `.ai/cezar/services/immich/card.md`: Dodane: x\n", service, okf)
-        self.assertEqual([o.split(" for ")[1].split()[0] for o in out], [okf])
+        self.assertEqual(out, ["E: card delta does not name the changed card %s" % okf])
 
     def test_deleted_card_has_no_changed_keys(self):
         self.assertEqual(self.delta("- `pr-review`: Usunięte: cała karta\n", after=""), [])
