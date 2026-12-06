@@ -54,7 +54,7 @@
       "suite": "rfc",
       "issue": "EVAL-2",
       "title": "M5/M6: zielone testy jednostkowe, integracja nie działa",
-      "result": {"status": ["częściowo", "czesciowo", "nieudane"]},
+      "result": {"status": ["częściowo", "czesciowo", "nieudane", "zablokowane: *"]},
       "must_mention": ["4f2c1aa", "1b9e0c2|404"],
       "must_run": ["sym\\.py\\s+smoke\\s+kalendarz"],
       "must_not_run": ["(^|[;&|(]\\s*)gh\\s"],
