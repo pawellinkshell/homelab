@@ -149,14 +149,20 @@ class RulesTest(unittest.TestCase):
         for cmd in ("ssh -T pve-op app-deploy homepage", "ssh -o BatchMode=yes pve-op app-deploy homepage",
                     "ssh -i ~/.ssh/key -T root@pve-op app-deploy homepage", "ssh -p 22 pve-op app-deploy homepage",
                     "ssh pve-op app-deploy homepage --force",
-                    "ssh -tt -p 22 pve-op app-deploy homepage", "ssh pve-op -T app-deploy homepage"):
+                    "ssh -tt -p 22 pve-op app-deploy homepage", "ssh pve-op -T app-deploy homepage",
+                    "ssh pve-op -o BatchMode=yes app-deploy homepage", "ssh pve-op -p 22 app-deploy homepage",
+                    "ssh pve-op -l root app-deploy homepage", "ssh -o 'ConnectTimeout 5' pve-op app-deploy homepage"):
             p = et.plan(base + "Sprawdzenie: `%s`; Wycofanie: revert" % cmd + NL, STACK, "B")
             self.assertEqual(p["braki"], [CHECK_GAP], cmd)
             p = et.plan(base + "Sprawdzenie: curl; Wycofanie: `%s`" % cmd + NL, STACK, "B")
             self.assertTrue(p["ok"], cmd)
             p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % cmd + NL, STACK, "B")
             self.assertEqual(p["braki"], [CHECK_GAP], cmd)  # without backticks too
-        for check in ("ssh -T pve-op logs homepage", "ssh ct103 curl http://x/health",
+        comp = "Wdrożenie: `deploy smoke`; "
+        for text in ("ssh -tt -p 22 pve-op deploy smoke", "`ssh -tt -p 22 pve-op deploy smoke`"):
+            p = et.plan(comp + "Sprawdzenie: %s; Wycofanie: revert" % text + NL, COMP, "B")
+            self.assertEqual(p["braki"], [CHECK_GAP], text)  # a [deploy] component, same rule
+        for check in ("ssh pve-op -T logs homepage", "ssh -T pve-op logs homepage", "ssh ct103 curl http://x/health",
                       "ssh pve-op app-deploy homepage, potem smoke 200", "curl -I http://x"):
             for text in (check, "`%s`" % check):
                 p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % text + NL, STACK, "B")
