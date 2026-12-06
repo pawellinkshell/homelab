@@ -408,6 +408,19 @@ class GitModeTest(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
 
+    def test_unusual_names_are_unquoted_and_have_a_patch(self):
+        # HOM-1149 A2: a C-quoted name matched no file, so the patch was empty
+        names = ["deploy/spliit/ż.yml", 'deploy/spliit/tab\t"q".yml']
+        for name in names:
+            self.write(name, "k: added\n")
+        self.commit()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.d)
+        files = rb.git_files("main", "HEAD")
+        self.assertCountEqual([f["filename"] for f in files], names)
+        for f in files:
+            self.assertEqual(rb.added_lines(f["patch"]), "k: added")
+
 
 if __name__ == "__main__":
     unittest.main()
