@@ -173,7 +173,7 @@ def branch_findings(branch):
 
 def pr_head(number):
     """GitHub request: (head branch, head repository `owner/name`) of PR `number`."""
-    r = run([cf.GH, "pr", "view", str(number), "--json", "headRefName,headRepository,headRepositoryOwner",
+    r = run([cf.GH, "pr", "view", str(number), "--repo", target_repo(), "--json", "headRefName,headRepository,headRepositoryOwner",
              "--jq", '.headRefName + " " + .headRepositoryOwner.login + "/" + .headRepository.name'])
     parts = r.stdout.split()
     if r.returncode or len(parts) != 2:
@@ -183,7 +183,7 @@ def pr_head(number):
 
 def changed_paths(files):
     """Destination and rename source: a card moved out of the card roots is a card change."""
-    return [n for f in files for n in (f["filename"], f.get("previous_filename")) if n]
+    return list(dict.fromkeys(n for f in files for n in (f["filename"], f.get("previous_filename")) if n))
 
 
 def send(cmd, body):
