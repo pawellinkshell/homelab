@@ -131,11 +131,11 @@ def apply(files, base, head, branch, message, cwd=REPO):
         try:
             for f in files:
                 if f.get("previous_filename"):
-                    run([GIT, "rm", "-q", "--", f["previous_filename"]], wt)
+                    run([GIT, "--literal-pathspecs", "rm", "-q", "--", f["previous_filename"]], wt)
                 if f.get("status") == "removed":
-                    run([GIT, "rm", "-q", "--", f["filename"]], wt)
+                    run([GIT, "--literal-pathspecs", "rm", "-q", "--", f["filename"]], wt)
                 else:
-                    run([GIT, "checkout", head, "--", f["filename"]], wt)
+                    run([GIT, "--literal-pathspecs", "checkout", head, "--", f["filename"]], wt)
             run([GIT, "commit", "-q", "-m", message], wt)
         finally:
             run([GIT, "worktree", "remove", "--force", wt], cwd, check=False)

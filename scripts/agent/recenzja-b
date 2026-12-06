@@ -214,7 +214,8 @@ def findings(files, read, agents):
 
 
 def git(*args, text=True):
-    r = subprocess.run(["git", *args], capture_output=True, text=text)
+    # literal: a file name starting with ":" is not pathspec magic (HOM-1150)
+    r = subprocess.run(["git", "--literal-pathspecs", *args], capture_output=True, text=text)
     if r.returncode:
         raise RuntimeError("git %s: %s" % (" ".join(args), os.fsdecode(r.stderr).strip()))
     return os.fsdecode(r.stdout)
@@ -253,7 +254,7 @@ def git_reader(ref):
             except UnicodeDecodeError as e:  # a file we cannot read is not a missing file
                 raise ReadError("%s: not UTF-8 (%s)" % (path, e))
         # absent only when a successful tree lookup lists nothing: no parsing of git's message
-        t = subprocess.run(["git", "ls-tree", "--full-tree", "--name-only", ref, "--", path], capture_output=True)
+        t = subprocess.run(["git", "--literal-pathspecs", "ls-tree", "--full-tree", "--name-only", ref, "--", path], capture_output=True)
         if not t.returncode and not t.stdout.strip():
             return None
         raise ReadError("%s: %s" % (path, err.strip()))

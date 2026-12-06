@@ -141,6 +141,26 @@ class Wykonaj(unittest.TestCase):
             f("deploy/spliit/ż.yml"),
             f("deploy/spliit/ó.yml", "renamed", previous_filename='deploy/spliit/tab\t"ż".yml')])
 
+    def test_apply_moves_exactly_names_starting_with_colon(self):
+        # HOM-1150 A2: Git read a leading ":" as pathspec magic and moved or removed other files
+        changed = [":x.yml", ":(glob)*.md", ":!y"]
+        for name in changed + [":gone", "gone", ":old", "other.md"]:
+            (self.repo / name).write_text("base %s\n" % name)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "names")
+        for name in changed + ["other.md"]:
+            (self.repo / name).write_text("new %s\n" % name)
+        (self.repo / ":gone").unlink()
+        (self.repo / ":old").rename(self.repo / ":new")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "change")
+        base, sha = git(self.repo, "rev-parse", "HEAD~1", "HEAD").split()
+        for i, one in enumerate([f(n) for n in changed] + [
+                f(":gone", "removed"), f(":new", "renamed", previous_filename=":old")]):
+            pp.apply([one], base, sha, "part-%d" % i, "part", cwd=self.repo)
+            got = git(self.repo, "diff", "--name-only", "--no-renames", base, "part-%d" % i).split()
+            self.assertCountEqual(got, [n for n in (one.get("previous_filename"), one["filename"]) if n])
+
 
 class Wskazowki(unittest.TestCase):
     """Handoff and pr-review hint at a split when a change mixes classes."""
