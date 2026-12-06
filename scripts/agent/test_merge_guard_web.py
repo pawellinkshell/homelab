@@ -319,6 +319,19 @@ class PanelBlocks(unittest.TestCase):
             self.assertEqual(marks(tree), [])
 
 
+class PanelNeedsNode(unittest.TestCase):
+    def test_a_gate_without_node_fails_and_never_skips(self):
+        # HOM-1100 A2: a skip leaves run_checks at OK
+        with mock.patch.object(shutil, "which", return_value=None):
+            result = unittest.TestResult()
+            unittest.defaultTestLoader.loadTestsFromTestCase(PanelBlocks).run(result)
+        self.assertEqual(result.skipped, [])
+        self.assertGreater(result.testsRun, 0)
+        self.assertEqual(len(result.failures), result.testsRun)
+        for _, trace in result.failures:
+            self.assertIn("node not found", trace)
+
+
 class PanelLabels(unittest.TestCase):
     def test_every_stage_status_has_a_label(self):
         # HOM-883: a stage status the panel does not know shows as a raw value; `doradczo` (an
