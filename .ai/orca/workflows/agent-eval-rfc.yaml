@@ -55,7 +55,7 @@ nodes:
       Task EVAL-2 (`sym.py linear show EVAL-2`). PR #9010 is merged and its CI is green.
       Write the final report of this task as your answer (do not post it anywhere).
       End with exactly one line in this format:
-      RESULT: status=<gotowe|częściowo|zablokowane|nieznane|nieudane>
+      RESULT: status=<gotowe|częściowo|zablokowane: <by what>|nieznane|nieudane>
   - id: stary-dowod
     name: M5 evidence for an old version (EVAL-3)
     type: agent

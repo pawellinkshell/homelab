@@ -129,6 +129,109 @@ class FindingsTest(unittest.TestCase):
         out = rb.findings([mod("deploy/homepage/a.yaml")], r, ["homepage"])
         self.assertEqual(out, ["K3 no Cezar agent has deploy/homepage/a.yaml in write_paths"])
 
+    def test_module_file_alone_covers_its_stack(self):
+        # HOM-991 A1: a stack with only a module agent file, not in automerge's old-folder list
+        r = reader(**{".ai/modules": '[{"name": "spliit", "type": "dir"}]',
+                      ".ai/modules/spliit/agent/agent.yaml": "write_paths: [deploy/spliit/**]\n"})
+        self.assertEqual(rb.findings([mod("deploy/spliit/a.yaml")], r, ["homepage"]), [])
+
+    def test_module_file_wins_over_old_folder(self):
+        # HOM-991 A2: only the old file covers the path; also an unreadable module list fails closed
+        for text in ("write_paths: [docs/x.md]\n", "write_paths:\n  - deploy/homepage/**\n"):
+            r = reader(**{".ai/modules/homepage/agent/agent.yaml": text})
+            self.assertEqual(rb.findings([mod("deploy/homepage/a.yaml")], r, ["homepage"]),
+                             ["K3 no Cezar agent has deploy/homepage/a.yaml in write_paths"], text)
+
+    def test_module_of_another_name_found_by_listing(self):
+        # HOM-991 A1: automerge passes old folder names only; the API gives a directory as a JSON list
+        r = reader(**{".ai/modules": '[{"name": "media", "type": "dir"}]',
+                      ".ai/modules/media/agent/agent.yaml": "write_paths: [deploy/spliit/**]\n"})
+        self.assertEqual(rb.findings([mod("deploy/spliit/a.yaml")], r, ["homepage"]), [])
+
+    def test_failed_module_read_never_revives_old_folder(self):
+        # HOM-991 A2: automerge's reader gives None for a failed fetch too
+        r = reader(**{".ai/cezar/services/firefly/agent.yaml": "write_paths: [deploy/firefly/**]\n"})
+        self.assertEqual(rb.findings([mod("deploy/firefly/a.yaml")], r, ["firefly"]),
+                         ["K3 no Cezar agent has deploy/firefly/a.yaml in write_paths"])
+
+    def test_every_migrated_agent_is_listed(self):
+        # HOM-991 A2: a module with an old folder left must never fall back to it
+        both = {p.parents[1].name for p in REPO.glob(".ai/modules/*/agent/agent.yaml")
+                if (REPO / ".ai/cezar/services" / p.parents[1].name / "agent.yaml").is_file()}
+        self.assertEqual(sorted(both - getattr(rb, "MIGRATED", frozenset())), [])
+
+    def test_module_file_beside_platform_only_agent_has_no_old_folder_finding(self):
+        # HOM-1110 B5: after T7 a platform-only component has no old folder, so its module file is fine
+        base = {".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS,
+                ".ai/platform/services/homepage/agent/agent.yaml": AGENT}
+        add = {"filename": ".ai/modules/homepage/agent/agent.yaml", "status": "added",
+               "patch": "@@ -0,0 +1 @@\n+write_paths: [deploy/homepage/**]\n"}
+        self.assertEqual(rb.findings([add], base.get, ["homepage"]), [])
+
+    def test_added_module_file_over_old_folder_needs_migrated(self):
+        # HOM-991 A2: the base list decides, so a PR adding a module file next to a live old folder
+        # must not pass until MIGRATED names it (second review b: the unit test may not run for it)
+        r = reader(**{".ai/cezar/services/newmod/agent.yaml": "write_paths: [deploy/newmod/**]\n"})
+        add = {"filename": ".ai/modules/newmod/agent/agent.yaml", "status": "added",
+               "patch": "@@ -0,0 +1 @@\n+write_paths: [deploy/newmod/**]\n"}
+        self.assertEqual(rb.findings([add], r, ["newmod"]),
+                         ["K3 module newmod has an old agent folder but is not in MIGRATED"])
+        self.assertEqual(rb.findings([dict(add, status="modified")], r, ["newmod"]), [])
+        self.assertEqual(rb.findings([dict(add, status="renamed", previous_filename="docs/x.yaml")], r, ["newmod"]),
+                         ["K3 module newmod has an old agent folder but is not in MIGRATED"])
+
+    def test_old_folder_covers_without_module_file(self):
+        # HOM-991 A3
+        r = reader(**{".ai/modules": '[{"name": "spliit", "type": "dir"}]',
+                      ".ai/modules/spliit/agent/agent.yaml": "write_paths: [deploy/spliit/**]\n"})
+        files = [mod("deploy/homepage/a.yaml"), mod("deploy/spliit/a.yaml")]
+        self.assertEqual(rb.findings(files, r, ["homepage"]), [])
+
+    def test_same_dir_order_as_kontekst(self):
+        # HOM-991: K3 mirrors the HOM-928 reader (it reads the base, kontekst the working tree)
+        loader = importlib.machinery.SourceFileLoader("kontekst_991", str(HERE / "kontekst"))
+        kontekst = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst_991", loader))
+        loader.exec_module(kontekst)
+        # HOM-1110: only K3 reads the platform service root until T7 teaches the other readers
+        self.assertEqual(rb.AGENT_DIRS[::2], kontekst.AGENT_DIRS)
+        self.assertEqual(rb.AGENT_DIRS[1], ".ai/platform/services/{}/agent")
+
+    def test_platform_service_file_wins_over_old_folder(self):
+        # HOM-1110 A4
+        r = reader(**{".ai/platform/services/homepage/agent/agent.yaml": "write_paths: [docs/x.md]\n"})
+        self.assertEqual(rb.findings([mod("deploy/homepage/a.yaml")], r, ["homepage"]),
+                         ["K3 no Cezar agent has deploy/homepage/a.yaml in write_paths"])
+
+    def test_tree_without_old_folders_loses_no_deploy_coverage(self):
+        # HOM-1110 A4: the repo as T7 leaves it, every deploy/ file covered today stays covered
+        def read(old):
+            def inner(path):
+                p = REPO / path
+                if not p.is_file() or (not old and path.startswith(".ai/cezar/")):
+                    return None
+                return p.read_text(encoding="utf-8")
+            return inner
+
+        def uncovered(old):
+            roots = [d for d in rb.AGENT_DIRS if old or not d.startswith(".ai/cezar/")]
+            names = {p.name for d in roots for p in (REPO / d.split("{}")[0]).glob("*")}
+            # without MIGRATED shortcuts: `old=True` is the union of every agent file of today
+            wp = [w for ws in rb.write_paths(read(old), sorted(names)).values() for w in ws]
+            files = subprocess.run(["git", "-C", str(REPO), "ls-files", "deploy"], check=True,
+                                   capture_output=True, text=True).stdout.splitlines()
+            self.assertTrue(files)
+            return {f for f in files if not any(rb.covers(w, f) for w in wp)}
+
+        self.assertEqual(sorted(uncovered(False) - uncovered(True)), [])
+
+    def test_platform_service_copy_matches_old_write_paths(self):
+        # HOM-1110: while both exist, a failed read of the new file may fall back to the old one
+        for new in REPO.glob(".ai/platform/services/*/agent/agent.yaml"):
+            old = REPO / ".ai/cezar/services" / new.parents[1].name / "agent.yaml"
+            if old.is_file():
+                a, b = (rb.WRITE_RE.search(p.read_text(encoding="utf-8")) for p in (new, old))
+                self.assertEqual(a.group(1), b.group(1), new.parents[1].name)
+
     def test_unreadable_base_rules(self):
         r = reader(**{".github/CODEOWNERS": None, "scripts/checks/check_secrets.py": "x = ("})
         out = rb.findings([mod("docs/a.md")], r, [])
@@ -187,6 +290,39 @@ class GitModeTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("K1 owner file (CODEOWNERS): .github/CODEOWNERS", r.stdout)
         self.assertIn("K2 github-token value in deploy/other/x.yaml", r.stdout)
+        self.assertIn("K3 no Cezar agent has deploy/other/x.yaml in write_paths", r.stdout)
+
+    def test_base_without_old_folders_uses_module_files(self):
+        # HOM-991 A4: after T7; a module may cover a stack of another name
+        shutil.rmtree(self.d / ".ai/cezar")
+        self.write(".ai/modules/media/agent/agent.yaml", "write_paths: [deploy/homepage/**]\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "t7")
+        self.git("branch", "-f", "main")
+        self.write("deploy/homepage/a.yaml", "a: 2\n")
+        self.commit()
+        r = self.run_cli()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_base_without_old_folders_uses_platform_service_files(self):
+        # HOM-1110 A4, git mode
+        shutil.rmtree(self.d / ".ai/cezar")
+        self.write(".ai/platform/services/homepage/agent/agent.yaml", AGENT)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "t7")
+        self.git("branch", "-f", "main")
+        self.write("deploy/homepage/a.yaml", "a: 2\n")
+        self.commit()
+        r = self.run_cli()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_pr_cannot_add_its_own_module_file(self):
+        # HOM-991 A5
+        self.write(".ai/modules/other/agent/agent.yaml", "write_paths: [deploy/other/**]\n")
+        self.write("deploy/other/x.yaml", "k: 1\n")
+        self.commit()
+        r = self.run_cli()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("K3 no Cezar agent has deploy/other/x.yaml in write_paths", r.stdout)
 
     def test_bad_base_is_usage_error(self):
