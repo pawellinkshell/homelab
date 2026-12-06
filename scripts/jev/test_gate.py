@@ -1009,7 +1009,13 @@ class CommentBody(unittest.TestCase):
     KEY = ".ai/cezar/eval/rfc/dane/klucz-linear.txt"
 
     def setUp(self):
-        self.dir = tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(__file__)))
+        # The fake worktree must lie outside /tmp, which the gate allows, also when the clone is in /tmp (HOM-1141)
+        base = os.path.dirname(os.path.realpath(__file__))
+        if any(gate._under(base, os.path.realpath(t)) for t in gate.TMP_DIRS):
+            if not os.path.isdir("/dev/shm"):
+                self.skipTest("the clone is in /tmp and there is no /dev/shm")
+            base = "/dev/shm"
+        self.dir = tempfile.TemporaryDirectory(dir=base)
         self.wt = os.path.join(self.dir.name, "wt")
         subprocess.run(["git", "init", "-q", self.wt], check=True)
         self.addCleanup(self.dir.cleanup)
@@ -1089,6 +1095,17 @@ class CommentBody(unittest.TestCase):
                 d, lay, why, _ = self.decide(cmd)
                 self.assertEqual((d, lay), ("deny", "rule"))
                 self.assertIn("comment", why)
+
+    def test_link_in_tmp_to_outside_is_a_rule(self):  # HOM-1141: /tmp counts by the link's target
+        tmp = "/tmp" if os.path.isdir("/tmp") else None
+        with tempfile.TemporaryDirectory(dir=tmp) as d:
+            link = os.path.join(d, "note.md")
+            os.symlink("/etc/hostname", link)
+            for cmd, word in [("gh pr comment 5 -F " + link, "comment"), ("echo x > " + link, "outside")]:
+                with self.subTest(cmd=cmd):
+                    d_, lay, why, _ = self.decide(cmd)
+                    self.assertEqual((d_, lay), ("deny", "rule"))
+                    self.assertIn(word, why)
 
     def test_comment_from_plain_file_is_not_a_rule(self):  # A3
         for cmd in ['scripts/agent/linear comment HOM-1 -f /tmp/kom.md',
