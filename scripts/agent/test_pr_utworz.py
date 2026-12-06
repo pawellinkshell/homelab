@@ -113,8 +113,14 @@ class Repo(unittest.TestCase):
             write({name: head for name, (_, head) in changes.items()}, "chore: change (HOM-9)")
             Path(d, "issue.md").write_text(ISSUE, encoding="utf-8")
             out, err = io.StringIO(), io.StringIO()
-            with mock.patch.object(pu, "ROOT", d), mock.patch.object(cf, "ROOT", d), \
-                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            with contextlib.ExitStack() as stack:
+                for name, fake in (("pr_base", lambda n, t: ("HEAD~1", t.head)), ("merge_base", lambda t, b: "HEAD~1")):
+                    if not isinstance(getattr(pu, name), mock.Mock):  # a test's own mock wins
+                        stack.enter_context(mock.patch.object(pu, name, side_effect=fake))
+                stack.enter_context(mock.patch.object(pu, "ROOT", d))
+                stack.enter_context(mock.patch.object(cf, "ROOT", d))
+                stack.enter_context(contextlib.redirect_stdout(out))
+                stack.enter_context(contextlib.redirect_stderr(err))
                 file = ["--issue-file", os.path.join(d, "issue.md")] if issue_file else []
                 code = pu.main(["--issue", "HOM-9", "--tytul", "Tytuł", "--base", "HEAD~1"]
                                + file + list(mode) + EVID + list(args))
@@ -282,6 +288,53 @@ class ExplicitTarget(unittest.TestCase):
                 self.assertTrue(pu.pushed(pu.Target("hom-9-x", "u", "me/homelab", "abc")))
         self.assertEqual(seen, [[pu.cf.GH, "api", "--hostname", "github.com",
                                  "repos/me/homelab/git/ref/heads/hom-9-x", "--jq", ".object.sha"]])
+
+    def test_edit_blocks_when_the_pr_base_differs_from_the_local_base(self):
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "pr_base", side_effect=lambda n, t: ("release", t.head)), \
+                mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("targets release", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_edit_blocks_when_the_pr_head_is_not_this_commit(self):
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "pr_base", side_effect=lambda n, t: ("HEAD~1", "f" * 40)), \
+                mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("push first", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_edit_validates_against_the_merge_base_not_the_local_base(self):
+        """The second validation of an edit gets GitHub's merge base, so a local base cannot hide or add changes."""
+        bases = []
+        real = pu.validate
+        def spy(a, t, base=None):
+            bases.append(base)
+            return real(a, t, base)
+        deploy = {"deploy/homepage/x.yml": ("a" + chr(10), "b" + chr(10))}
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main(deploy, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(bases, [None, "HEAD~1"])
+        self.assertEqual(code, 1, err)
+        self.assertIn("Wdrożenie", err)  # the deploy change is still in the PR: the plan is required
+        self.assertEqual(send.call_count, 0)
+
+    def test_merge_base_comes_from_the_compare_api(self):
+        seen = []
+        def fake(cmd, **kw):
+            seen.append(cmd)
+            return mock.Mock(returncode=0, stdout="a" * 40 + chr(10), stderr="")
+        with mock.patch.object(pu, "run", fake):
+            self.assertEqual(pu.merge_base(pu.Target("b", "u", "me/homelab", "c" * 40), "main"), "a" * 40)
+        self.assertEqual(seen[0][4], "repos/me/homelab/compare/main..." + "c" * 40)
+        with mock.patch.object(pu, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="x")):
+            with self.assertRaises(OSError):
+                pu.merge_base(pu.Target("b", "u", "me/homelab", "c" * 40), "main")
 
     def test_pushed_encodes_the_branch_in_the_ref_url(self):
         seen = []

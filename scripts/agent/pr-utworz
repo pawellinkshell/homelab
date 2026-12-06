@@ -212,6 +212,26 @@ def pr_head(number, t):
     return parts[0], parts[1].lower()
 
 
+def pr_base(number, t):
+    """GitHub request: (base branch, head commit) of PR `number`."""
+    r = run([cf.GH, "pr", "view", str(number), "--repo", t.gh_repo, "--json", "baseRefName,headRefOid",
+             "--jq", '.baseRefName + " " + .headRefOid'])
+    parts = r.stdout.split()
+    if r.returncode or len(parts) != 2:
+        raise OSError("gh pr view %s: %s" % (number, (r.stderr.strip() or "no base branch")[:200]))
+    return parts[0], parts[1]
+
+
+def merge_base(t, base):
+    """GitHub request: the commit where the PR head leaves its base branch, as GitHub sees it (HOM-1105 B5)."""
+    r = run([cf.GH, "api", "--hostname", "github.com",
+             "repos/%s/compare/%s...%s" % (t.repo, quote(base, safe="/"), t.head), "--jq", ".merge_base_commit.sha"])
+    sha = r.stdout.strip()
+    if r.returncode or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise OSError("gh api compare %s: %s" % (base, (r.stderr.strip() or "no merge base")[:200]))
+    return sha
+
+
 def changed_paths(files):
     """Destination and rename source: a card moved out of the card roots is a card change."""
     return list(dict.fromkeys(n for f in files for n in (f["filename"], f.get("previous_filename")) if n))
@@ -267,12 +287,12 @@ def parser():
     return ap
 
 
-def validate(a, t):
+def validate(a, t, base=None):
     """Phase 1, local only (no Linear, no GitHub): returns (found, body, base, files, issue_text or None).
     Every new check belongs here, so none can run after an external call (HOM-1045 B5)."""
     if not ISSUE.match(a.issue):
         raise Usage("--issue must be HOM-<n>")
-    base = a.base or cf.default_base()
+    base = base or a.base or cf.default_base()
     files = cf.git_files(base, t.head)  # the captured commit, not live HEAD
     commits = list(cf.git_commits("%s..%s" % (base, t.head)))
     if not files:
@@ -313,6 +333,16 @@ def main(argv=None):
             if (head, head_repo) != (t.branch, t.repo):
                 found.append("E: PR #%d has head %s:%s, this checkout is %s:%s"
                              % (a.edytuj, head_repo, head, t.repo, t.branch))
+            else:
+                # B5: validate the diff GitHub sees (merge base of the PR head and the PR's own base), not a local base.
+                pr_base_name, pr_oid = pr_base(a.edytuj, t)
+                local_name = (a.base or cf.default_base()).split("/")[-1]
+                if pr_base_name != local_name:
+                    found.append("E: PR #%d targets %s, the local base is %s (--base)" % (a.edytuj, pr_base_name, local_name))
+                elif pr_oid != t.head:
+                    found.append("E: PR #%d head is %s, this checkout is %s; push first" % (a.edytuj, pr_oid[:8], t.head[:8]))
+                else:
+                    found, body, base, files, text = validate(a, t, merge_base(t, pr_base_name))
         if not found and text is None:
             text = fetch_issue(a.issue)
             found = cf.pr_findings(a.tytul, body, files, text)
