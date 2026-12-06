@@ -229,6 +229,22 @@ class TestSelection(unittest.TestCase):
             with self.subTest(p):
                 self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [p])])
 
+    def test_class_c_agrees_with_klasy(self):  # HOM-917 A2: class A paths of klasy.json are not class-c
+        with open(os.path.join(HERE, "..", "agent", "klasy.json"), encoding="utf-8") as f:
+            klasy = json.load(f)
+
+        def sample(pattern):
+            p = pattern.lstrip("/").replace("*", "x")
+            return p + "x.md" if p.endswith("/") else p
+        for cls, pattern in klasy["reguly"]:
+            if cls == "A":
+                with self.subTest(pattern):
+                    self.assertNotIn("class-c", [t["id"] for t in matrix.types_for(M, [sample(pattern)])])
+        for pattern in klasy["C"]:
+            if pattern.startswith("/.ai/"):
+                with self.subTest(pattern):
+                    self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [sample(pattern)])])
+
     def test_platform_memory_model_prompt(self):  # HOM-1013 A2: the new places like the old ones
         for sub, name in (("policies", "clean-agent"), ("decisions", "model-routing")):
             for root in (".ai/okf", ".ai/platform"):

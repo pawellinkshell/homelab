@@ -249,8 +249,8 @@ class Generate(unittest.TestCase):
 # The nightly backup has switched (HOM-1031): its calls are pinned in
 # deploy/nightly-backup/test_nightly_backup.py.
 # hoststats has switched (HOM-1039): test_hoststats pins the generated block and what stays by hand.
-# shortcut: runs on scripts/okf changes and --all, not when only a runner changes; each runner's
-# T5 PR replaces its part.
+# A change to a runner file read here runs this file too (matrix type module-parity, HOM-1046);
+# each runner's T5 PR replaces its part.
 def source(rel):
     with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
         return f.read()
