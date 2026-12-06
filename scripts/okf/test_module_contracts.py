@@ -293,7 +293,7 @@ def missing(present):
                 continue
             card = source(f"{owner}/card.md").split("\n---\n")[0].removeprefix("---\n")
             refs = miniyaml.loads(card).get("code_refs") or []
-            stacks = {m.group(1) for m in (mc.DEPLOY_REF.match(str(r)) for r in refs) if m}
+            stacks = {s for s in (mc.ref_stack(str(r)) for r in refs) if s}
             if not stacks:  # such an owner may carry smoke only
                 if name in checks:
                     out.append(owner)
@@ -368,6 +368,40 @@ class Parity(unittest.TestCase):
                           "immich-power-tools": ["immich_power_tools"]})
         self.assertEqual(module_pinned, {"immich_postgres": "ustala Immich"})
         self.assertEqual(list(module_dumps.items()), [("firefly", "Firefly"), ("spliit", "Spliit")])
+
+
+
+class Resolver(unittest.TestCase):
+    """HOM-1153: stack paths come from scripts/smoke/stosy.py."""
+
+    def test_a1_card_refs_as_today(self):
+        old = re.compile(r"^deploy/([^/*]+)/\*\*$")  # DEPLOY_REF as it was before HOM-1153
+        refs = ["deploy/a/**", "deploy/a/b/**", "deploy/a*/**", "deploy/a/f", "scripts/a/**"]
+        for parent in mc.OWNER_DIRS:
+            for name in sorted(os.listdir(os.path.join(ROOT, parent))):
+                if os.path.exists(os.path.join(ROOT, parent, name, "card.md")):
+                    card = source(f"{parent}/{name}/card.md").split("\n---\n")[0].removeprefix("---\n")
+                    refs += miniyaml.loads(card).get("code_refs") or []
+        for ref in map(str, refs):
+            m = old.match(ref)
+            self.assertEqual(mc.ref_stack(ref), m.group(1) if m else None, ref)
+
+    def test_a2_new_place(self):
+        def outputs(d):
+            owners, found = mc.load(d)
+            self.assertEqual(found, [])
+            return [fn(d, owners) for fn in (mc.smoke_data, mc.backup_data, mc.hoststats_data)]
+
+        with tree({".ai/modules/app": ("deploy/app/**", GOOD)}) as d:
+            want = outputs(d)
+        with tree({".ai/modules/app": (".ai/modules/app/kod/**", GOOD)}) as d:
+            os.rename(os.path.join(d, "deploy/app"), os.path.join(d, ".ai/modules/app/kod"))
+            self.assertEqual(outputs(d), want)
+            # a stack of policy.toml without module.yaml is still reported
+            os.makedirs(os.path.join(d, ".ai/modules/z"))
+            with open(os.path.join(d, ".ai/modules/z/card.md"), "w") as f:
+                f.write(CARD.format(refs=".ai/modules/app/kod/**"))
+            self.assertIn("no module.yaml, but app", "\n".join(mc.load(d)[1]))
 
 
 if __name__ == "__main__":
