@@ -590,17 +590,19 @@ class EditBase(Repo):
         self.assertEqual(code, 0, err)
         self.assertEqual(send.call_count, 1)
 
-    def test_edit_never_reads_the_diff_of_the_local_base(self):
-        """B5: delta keys, plan and commits of an edit are judged on the PR merge base only."""
-        bases = []
+    def test_local_plan_gap_warns_first_and_the_merge_base_decides(self):
+        """A2 + B5: a stale local base only warns; a real gap warns, then blocks on the merge base."""
+        deploy = {"deploy/spliit/compose.yml": ("a: 1" + chr(10), "a: 2" + chr(10))}
         real = pu.validate
-        def spy(a, t, base=None):
-            bases.append(base)
-            return real(a, t, base)
-        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
-            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
-        self.assertEqual(code, 0, err)
-        self.assertEqual(bases, ["HEAD~1"])
+        for merge_clean, want in ((True, 0), (False, 1)):
+            sent = []
+            def fake(a, t, base=None, clean=merge_clean):
+                out = real(a, t, base)
+                return ([],) + out[1:] if base and clean else out
+            with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                     mock.patch.object(pu, "validate", side_effect=fake),                     mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
+                code, _, err = self.run_main(deploy, "--zmiany", "Z.", mode=())
+            self.assertIn("warning (local base, not blocking)", err)
+            self.assertEqual((code, len(sent)), (want, 1 - want), err)
 
     def test_create_passes_the_base_name_not_the_merge_base_sha(self):
         sent = []

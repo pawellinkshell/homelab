@@ -352,6 +352,11 @@ def main(argv=None):
             # Everything that reads the diff (delta keys, plan, commits) waits for the merge base with GitHub's
             # base below; a stale or divergent local base must neither block a valid PR nor hide a change.
             precheck(a)
+            try:  # early warning on the local diff (HOM-1045 A2); only the merge base below decides
+                for f in validate(a, t)[0]:
+                    print("warning (local base, not blocking): %s" % f, file=sys.stderr)
+            except Usage as e:
+                print("warning (local base, not blocking): %s" % e, file=sys.stderr)
             found, body, base, files, text = branch_findings(t.branch), None, None, None, None
         else:
             found, body, base, files, text = validate(a, t)
