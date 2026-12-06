@@ -268,7 +268,7 @@ class RepoInputs(Repo):
                 mock.patch.object(pu, "send") as send:
             code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--wdrozenie", self.PLAN, mode=())
         self.assertEqual(code, 2, err)
-        self.assertIn("0" * 40, err)
+        self.assertIn("git show %s:%s" % ("0" * 40, POLICY), err)
         send.assert_not_called()
 
     def test_uncommitted_class_lists_or_form_rules_stop(self):
