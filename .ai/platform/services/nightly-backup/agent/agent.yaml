@@ -6,8 +6,7 @@ domain: data-continuity
 model: sonnet          # pinned (skill model-routing); opus for design work
 effort: medium
 context:
-  - .ai/cezar/services/nightly-backup/card.md
-  - .ai/cezar/services/nightly-backup/generated.md
+  - .ai/platform/standards/backup/card.md
   - .ai/okf/backup.md
   - .ai/cezar/domains/data-continuity.yaml
 workflows: [homelab-pr, pr-review]

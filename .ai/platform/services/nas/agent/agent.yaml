@@ -6,8 +6,7 @@ domain: data-continuity
 model: sonnet            # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/nas/card.md
-  - .ai/cezar/services/nas/generated.md
+  - .ai/infra/compute/nas/card.md
   - .ai/okf/nas.md
   - .ai/okf/backup.md
   - .ai/cezar/domains/data-continuity.yaml

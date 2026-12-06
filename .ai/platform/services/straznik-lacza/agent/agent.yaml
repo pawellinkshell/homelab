@@ -6,8 +6,7 @@ domain: platform
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/straznik-lacza/card.md
-  - .ai/cezar/services/straznik-lacza/generated.md
+  - .ai/infra/nodes/network/card.md
   - .ai/okf/network-ip.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]

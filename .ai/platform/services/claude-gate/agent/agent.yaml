@@ -6,8 +6,7 @@ domain: platform
 model: opus            # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/claude-gate/card.md
-  - .ai/cezar/services/claude-gate/generated.md
+  - .ai/platform/engine/claude-gate/card.md
   - .ai/okf/host-access.md
   - .ai/okf/agent-gate.md
   - .ai/cezar/domains/platform.yaml

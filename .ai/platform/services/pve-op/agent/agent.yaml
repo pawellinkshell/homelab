@@ -6,8 +6,7 @@ domain: platform
 model: opus            # pinned (skill model-routing): host-access code is security-relevant
 effort: medium
 context:
-  - .ai/cezar/services/pve-op/card.md
-  - .ai/cezar/services/pve-op/generated.md
+  - .ai/infra/compute/pve-control/card.md
   - .ai/okf/host-access.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]

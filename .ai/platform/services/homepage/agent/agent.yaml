@@ -6,8 +6,7 @@ domain: platform
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/homepage/card.md
-  - .ai/cezar/services/homepage/generated.md
+  - .ai/platform/services/homepage/card.md
   - .ai/okf/monitoring.md
   - .ai/okf/updates.md
   - .ai/cezar/domains/platform.yaml

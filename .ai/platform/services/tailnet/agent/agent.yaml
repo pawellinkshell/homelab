@@ -6,8 +6,7 @@ domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/tailnet/card.md
-  - .ai/cezar/services/tailnet/generated.md
+  - .ai/platform/services/tailnet/card.md
   - .ai/okf/tailscale.md
   - .ai/cezar/domains/foundations.yaml
 workflows: [homelab-pr, pr-review]

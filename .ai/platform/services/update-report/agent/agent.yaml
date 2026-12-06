@@ -6,8 +6,7 @@ domain: platform
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/update-report/card.md
-  - .ai/cezar/services/update-report/generated.md
+  - .ai/platform/services/updates/card.md
   - .ai/okf/updates.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]

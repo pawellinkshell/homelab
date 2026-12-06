@@ -115,7 +115,7 @@ class KontekstTest(unittest.TestCase):
             self.assertEqual(K.agent_names(), ["homepage", "spliit"])
             self.assertEqual(K.agent_file("homepage"), ".ai/platform/services/homepage/agent/agent.yaml")
             self.assertEqual(K.path_agents("fix deploy/homepage/services.yaml"), ["homepage"])
-            self.assertIn("--- .ai/platform/services/homepage/card.md ---", K.build(K.targets(["homepage"])))
+            self.assertIn("--- .ai/platform/services/homepage/card.md ---", K.build([("homepage", "service", "homepage")], memory=False))
         finally:
             K.REPO = old
 
