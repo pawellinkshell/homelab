@@ -94,8 +94,8 @@ def result(**kw):
 HINT = "metoda: komenda `%s` musi stać w części `Wdrożenie:`"
 NL = chr(10)
 FORM = "Wdrożenie: `ssh pve-op app-deploy homepage`; Sprawdzenie: smoke OK; Wycofanie: `ssh pve-op app-deploy homepage` z poprzedniego commita"
-CHECK_GAP = "`Sprawdzenie: <jak sprawdzić po wdrożeniu>` (samo wdrożenie ani nazwa celu to nie sprawdzenie)"
-ROLL_GAP = "`Wycofanie: <jak cofnąć>` (nie `brak`, nie `bez`)"
+CHECK_GAP = "`Sprawdzenie: <jak sprawdzić po wdrożeniu>` (w linii etykiety; samo wdrożenie ani nazwa celu to nie sprawdzenie)"
+ROLL_GAP = "`Wycofanie: <jak cofnąć>` (w linii etykiety; nie `brak`, nie `bez`)"
 COMP = [{"filename": "deploy/smoke/smoke.py"}]
 TWO = [{"filename": "deploy/homepage/a.yaml"}, {"filename": "deploy/smoke/smoke.py"}]
 
@@ -184,16 +184,26 @@ class RulesTest(unittest.TestCase):
         r = subprocess.run([sys.executable, "-c", code, str(HERE / "etap2")], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr[-600:])
 
-    def test_body_metadata_and_comments_are_no_part_of_the_plan(self):
-        """HOM-1143 B3/B5 (review B of 76170751): the lines under the section are not rollback text."""
-        head = "## Wdrożenie" + NL + "`app-deploy homepage`" + NL + "Sprawdzenie: curl" + NL + "Wycofanie:" + NL
-        for tail in ("Klasa: B", "Eval: nie dotyczy: x", "Closes HOM-1", "OKF-unchanged: orca",
-                     "<!-- jak cofnąć -->", "<!--" + NL + "jak cofnąć" + NL + "-->"):
-            p = et.plan(head + NL + tail + NL, STACK, "B")
-            self.assertEqual(len(p["braki"]), 1, tail)
-            self.assertIn("Wycofanie", p["braki"][0], tail)
-        full = head + "revert PR" + NL + NL + "Eval: x" + NL + "Klasa: B" + NL
-        self.assertTrue(et.plan(full, STACK, "B")["ok"])
+    def test_check_and_rollback_stand_on_the_line_of_their_label(self):
+        """HOM-1143 B3/B5 (review B of 76170751): a later line never fills an empty part, whatever it says."""
+        step = "## Wdrożenie" + NL + "`app-deploy homepage`" + NL
+        later = ("Klasa: B", "**Klasa:** B", "- Klasa: B", "`Klasa: B`", "klasa: B", "Closes HOM-1", "Closes: HOM-1",
+                 "closes #12", "Refs HOM-1", "Eval: run abc", "OKF-unchanged: x: y", "| A | B |", "---",
+                 "zwykły tekst", "- cofnij PR", "```" + NL + "cofnij PR" + NL + "```", "<!-- jak cofnąć -->",
+                 "<!--" + NL + "jak cofnąć" + NL + "-->")
+        heads = ((step + "Sprawdzenie:", NL + "Wycofanie: revert", CHECK_GAP),
+                 (step + "Sprawdzenie: curl" + NL + "Wycofanie:", "", ROLL_GAP))
+        for head, rest, gap in heads:
+            for line in later:
+                for sep in (NL, NL + NL):
+                    body = head + sep + line + rest + NL
+                    self.assertEqual(et.plan(body, STACK, "B")["braki"], [gap], body)
+        full = step + "Sprawdzenie: curl" + NL + "**Wycofanie:** revert" + NL
+        for line in later:
+            self.assertTrue(et.plan(full + line + NL, STACK, "B")["ok"], line)
+        # a comment that spans lines does not pull the next line up to the label
+        body = step + "Sprawdzenie: curl" + NL + "Wycofanie: <!--" + NL + "-->Closes HOM-1" + NL
+        self.assertEqual(et.plan(body, STACK, "B")["braki"], [ROLL_GAP])
 
     def test_labels_on_one_line_on_separate_lines_and_in_the_section(self):
         one = "Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl; Wycofanie: revert PR"
