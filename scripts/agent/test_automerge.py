@@ -44,7 +44,9 @@ if a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
 elif a[0] == "api" and "/contents/" in a[-1]:
     path, ref = a[-1].split("/contents/", 1)[1].split("?ref=")
     f = os.path.join(d, "contents", ref, path)
-    if not os.path.exists(f): sys.exit(1)
+    if os.environ.get("FAKE_LIST_ERROR") == path:
+        sys.exit("gh: Server Error (HTTP 502)")
+    if not os.path.exists(f): sys.exit("gh: Not Found (HTTP 404)")
     if os.path.isdir(f):
         import json
         print(json.dumps([{"name": n, "type": "dir" if os.path.isdir(os.path.join(f, n)) else "file"}
@@ -723,6 +725,47 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("app-deploy homepage", r.stdout)
         self.assertEqual(self.log()[-1]["result"], "merged")
         self.assertEqual(self.log()[-1]["class"], "B")
+
+    def modules_only(self, module):
+        """class_b on a base after T7: the only agent file is the module `module`."""
+        self.class_b("title: Homelab\n")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/cezar")
+        self.content(BASE, ".ai/modules/%s/agent/agent.yaml" % module,
+                     "name: %s\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n" % module)
+
+    def test_hom1110_a1_base_without_old_folders_is_not_refused(self):
+        self.modules_only("homepage")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_hom1110_a2_unreadable_agent_list_refuses(self):
+        for root in (".ai/cezar/services", ".ai/modules", ".ai/platform/services"):
+            self.class_b("title: Homelab\n")
+            self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
+            r = self.run_am("--check", FAKE_LIST_ERROR=root)
+            self.assertEqual(r.returncode, 4, (root, r.stdout + r.stderr))
+            self.assertIn("cannot list the agent folders", r.stdout)
+
+    def test_hom1110_a2_both_roots_missing_refuses(self):
+        # a bad ref answers 404 too: nothing listed proves nothing
+        self.class_b("title: Homelab\n")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("cannot list the agent folders", r.stdout)
+
+    def test_hom1110_a3_module_named_unlike_the_stack_covers_it(self):
+        self.modules_only("panel")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_hom1110_a4_platform_service_file_covers_without_old_folders(self):
+        self.class_b("title: Homelab\n")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/cezar")
+        self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml",
+                     "name: homepage\nwrite_paths: [deploy/homepage/**]\n")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_hom1083_a1_class_b_needs_the_second_review_passed(self):
         """HOM-1083 A1 (owner decision 2026-12-05, replaces D2 of HOM-866): a class B head with

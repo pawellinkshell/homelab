@@ -182,7 +182,45 @@ class FindingsTest(unittest.TestCase):
         loader = importlib.machinery.SourceFileLoader("kontekst_991", str(HERE / "kontekst"))
         kontekst = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst_991", loader))
         loader.exec_module(kontekst)
-        self.assertEqual(rb.AGENT_DIRS, kontekst.AGENT_DIRS)
+        # HOM-1110: only K3 reads the platform service root until T7 teaches the other readers
+        self.assertEqual(rb.AGENT_DIRS[::2], kontekst.AGENT_DIRS)
+        self.assertEqual(rb.AGENT_DIRS[1], ".ai/platform/services/{}/agent")
+
+    def test_platform_service_file_wins_over_old_folder(self):
+        # HOM-1110 A4
+        r = reader(**{".ai/platform/services/homepage/agent/agent.yaml": "write_paths: [docs/x.md]\n"})
+        self.assertEqual(rb.findings([mod("deploy/homepage/a.yaml")], r, ["homepage"]),
+                         ["K3 no Cezar agent has deploy/homepage/a.yaml in write_paths"])
+
+    def test_tree_without_old_folders_loses_no_deploy_coverage(self):
+        # HOM-1110 A4: the repo as T7 leaves it, every deploy/ file covered today stays covered
+        def read(old):
+            def inner(path):
+                p = REPO / path
+                if not p.is_file() or (not old and path.startswith(".ai/cezar/")):
+                    return None
+                return p.read_text(encoding="utf-8")
+            return inner
+
+        def uncovered(old):
+            roots = [d for d in rb.AGENT_DIRS if old or not d.startswith(".ai/cezar/")]
+            names = {p.name for d in roots for p in (REPO / d.split("{}")[0]).glob("*")}
+            # without MIGRATED shortcuts: `old=True` is the union of every agent file of today
+            wp = [w for ws in rb.write_paths(read(old), sorted(names)).values() for w in ws]
+            files = subprocess.run(["git", "-C", str(REPO), "ls-files", "deploy"], check=True,
+                                   capture_output=True, text=True).stdout.splitlines()
+            self.assertTrue(files)
+            return {f for f in files if not any(rb.covers(w, f) for w in wp)}
+
+        self.assertEqual(sorted(uncovered(False) - uncovered(True)), [])
+
+    def test_platform_service_copy_matches_old_write_paths(self):
+        # HOM-1110: while both exist, a failed read of the new file may fall back to the old one
+        for new in REPO.glob(".ai/platform/services/*/agent/agent.yaml"):
+            old = REPO / ".ai/cezar/services" / new.parents[1].name / "agent.yaml"
+            if old.is_file():
+                a, b = (rb.WRITE_RE.search(p.read_text(encoding="utf-8")) for p in (new, old))
+                self.assertEqual(a.group(1), b.group(1), new.parents[1].name)
 
     def test_unreadable_base_rules(self):
         r = reader(**{".github/CODEOWNERS": None, "scripts/checks/check_secrets.py": "x = ("})
@@ -248,6 +286,18 @@ class GitModeTest(unittest.TestCase):
         # HOM-991 A4: after T7; a module may cover a stack of another name
         shutil.rmtree(self.d / ".ai/cezar")
         self.write(".ai/modules/media/agent/agent.yaml", "write_paths: [deploy/homepage/**]\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "t7")
+        self.git("branch", "-f", "main")
+        self.write("deploy/homepage/a.yaml", "a: 2\n")
+        self.commit()
+        r = self.run_cli()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_base_without_old_folders_uses_platform_service_files(self):
+        # HOM-1110 A4, git mode
+        shutil.rmtree(self.d / ".ai/cezar")
+        self.write(".ai/platform/services/homepage/agent/agent.yaml", AGENT)
         self.git("add", "-A")
         self.git("commit", "-qm", "t7")
         self.git("branch", "-f", "main")
