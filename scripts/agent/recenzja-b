@@ -179,11 +179,12 @@ def findings(files, read, agents):
     sec = secrets_module(read)
     if sec is None:
         out.append("K2 cannot load secret_values() from %s at the base" % SECRETS)
+    failed = False  # a base agent read failed: no legacy file is read below either
     try:
         wp = write_paths(raw, dict.fromkeys([*agents, *module_names(raw)]))
     except ReadError as e:  # fail closed: nothing is covered, and the old folder is not read
         out.append("K3 cannot read %s at the base" % e)
-        wp = {}
+        wp, failed = {}, True
     for f in files:
         name, prev = f["filename"], f.get("previous_filename")
         for p in [name] + ([prev] if prev else []):
@@ -198,7 +199,8 @@ def findings(files, read, agents):
             for rule, value in sec.secret_values(text or ""):
                 out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
         m = re.fullmatch(r"\.ai/modules/([^/]+)/agent/agent\.yaml", name)
-        if m and f.get("status") in ("added", "renamed") and m[1] in agents and m[1] not in MIGRATED:
+        if (m and not failed and f.get("status") in ("added", "renamed") and m[1] in agents
+                and m[1] not in MIGRATED):
             old = AGENT_DIRS[-1].format(m[1]) + "/agent.yaml"
             try:
                 if raw(old) is not None:  # a live old folder

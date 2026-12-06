@@ -72,7 +72,7 @@ class GitReadErrorTest(unittest.TestCase):
     OLD = ".ai/cezar/services/homepage/agent.yaml"
     GOOD = "write_paths: [deploy/homepage/**]\n"
 
-    def run_findings(self, files, broken=()):
+    def run_findings(self, files, broken=(), changed=None):
         asked = self.asked = []
         files = dict(files, **{".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS})
         def run(cmd, **kw):
@@ -92,7 +92,7 @@ class GitReadErrorTest(unittest.TestCase):
             return subprocess.CompletedProcess(
                 cmd, 128, b"", ("fatal: path '%s' does not exist in 'main'" % path).encode())
         with mock.patch.object(rb.subprocess, "run", run):
-            return rb.findings([mod("deploy/homepage/a.yaml")], rb.git_reader("main"), ["homepage"])
+            return rb.findings(changed or [mod("deploy/homepage/a.yaml")], rb.git_reader("main"), ["homepage"])
 
     def test_module_file_read_error_is_a_finding_not_the_old_folder(self):
         # A1
@@ -132,6 +132,13 @@ class GitReadErrorTest(unittest.TestCase):
             return base.get(path)
         out = rb.findings([add], read, ["newmod"])
         self.assertIn("K3 cannot read .ai/cezar/services/newmod/agent.yaml: not UTF-8 at the base", out)
+
+    def test_module_read_error_never_reads_old_folder_for_an_added_module(self):
+        add = {"filename": ".ai/modules/homepage/agent/agent.yaml", "status": "added",
+               "patch": "@@ -0,0 +1 @@\n+write_paths: [deploy/homepage/**]\n"}
+        out = self.run_findings({self.OLD: self.GOOD}, [".ai/modules/homepage/agent/agent.yaml"], [add])
+        self.assertTrue(any(x.startswith("K3 cannot read") for x in out), out)
+        self.assertNotIn(self.OLD, self.asked)
 
     def test_missing_path_falls_through_to_next_root(self):
         # A3
