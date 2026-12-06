@@ -168,6 +168,22 @@ class RulesTest(unittest.TestCase):
                 p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % text + NL, STACK, "B")
                 self.assertTrue(p["ok"], text)  # something real beside the call is still a check
 
+    def test_many_ssh_options_do_not_hang_the_plan_check(self):
+        """HOM-1143: a PR body is free text, so every option must parse one way (no exponential backtracking).
+        In a subprocess: a backtracking regex fails the timeout instead of hanging the suite."""
+        code = """if 1:
+            import importlib.machinery, importlib.util, sys
+            loader = importlib.machinery.SourceFileLoader("e", sys.argv[1])
+            m = importlib.util.module_from_spec(importlib.util.spec_from_loader("e", loader))
+            loader.exec_module(m)
+            units = ["-p22 ", "-oA=b ", '-o "a b" ', '-o "a" ', "-T "]
+            for unit in units + ["".join(units)]:
+                for tail, empty in (("ct103 uptime", False), ("pve-op app-deploy x", True)):
+                    assert m.part_empty("ssh " + unit * 2000 + tail, ["x"], False) is empty, (unit, tail)
+        """
+        r = subprocess.run([sys.executable, "-c", code, str(HERE / "etap2")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr[-600:])
+
     def test_labels_on_one_line_on_separate_lines_and_in_the_section(self):
         one = "Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl; Wycofanie: revert PR"
         sep = ("Closes HOM-1" + NL + "Wdrożenie: `app-deploy homepage`" + NL + "Sprawdzenie: curl" + NL
