@@ -183,6 +183,20 @@ class ModuleCards(unittest.TestCase):
                 Path(d, f).write_text("x", encoding="utf-8")
             self.assertEqual(sorted(kd.repo_cards(d)), sorted(self.CARDS))
 
+    def test_card_moved_out_of_the_card_roots_needs_a_delta(self):
+        """Review B of #1020: a rename takes its source card away; the source needs a delta too."""
+        diff = ("diff --git a/.ai/modules/orca/card.md b/docs/orca.md
+"
+                "similarity index 100%
+rename from .ai/modules/orca/card.md
+rename to docs/orca.md
+")
+        out = kd.findings(ISSUE, [BODY_OK], ["docs/orca.md"], diff=diff)
+        self.assertEqual(out, ["E: card delta missing: PR changes .ai/modules/orca/card.md but has no "
+                               "section „Delta karty” (Dodane / Zmienione / Usunięte)"])
+        self.assertEqual(kd.renamed_from(diff), [".ai/modules/orca/card.md"])
+        self.assertEqual(kd.findings(ISSUE, [BODY_OK], ["docs/orca.md"]), [])
+
     def test_longer_card_path_does_not_name_a_shorter_card(self):
         """HOM-1105 A3: a shorthand names one card, never a card whose id is a part of it."""
         child = ".ai/platform/engine/orca/card.md"

@@ -176,7 +176,7 @@ class EditBeforePush(Repo):
 
     def test_edit_before_push(self):
         change = {"docs/a.md": ("a\n", "b\n")}
-        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"),                 mock.patch.object(pu, "pr_head", return_value="hom-9-x"):
+        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"),                 mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "o/r")), mock.patch.object(pu, "push_repo", return_value="o/r"):
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
             self.assertEqual(code, 0, err)
             self.assertEqual(self.run_main(change, "--zmiany", "Z.", mode=())[0], 2)
@@ -224,6 +224,29 @@ class DeployPlan(Repo):
         linear.assert_called_once()
 
 
+class MovedCard(Repo):
+    """Review B of #1020: moving a card out of the card roots is a card change (its source counts)."""
+
+    def test_rename_source_card_needs_a_delta(self):
+        files = [{"filename": "docs/orca.md", "status": "renamed", "previous_filename": ".ai/modules/orca/card.md"}]
+        self.assertEqual(pu.changed_paths(files), ["docs/orca.md", ".ai/modules/orca/card.md"])
+        self.assertEqual(cf.dowody().changed_cards(pu.changed_paths(files)), [".ai/modules/orca/card.md"])
+
+
+class EditOtherRepo(Repo):
+    """Review B of #1020: a same-named branch of another repository is not this checkout's PR."""
+
+    def test_head_repository_must_match_the_push_remote(self):
+        change = {"docs/a.md": ("a
+", "b
+")}
+        for owner in ("pawellinkshell", "someone-else"):
+            with mock.patch.object(pu, "pushed", lambda: False),                     mock.patch.object(pu, "pr_head", return_value=("hom-9-x", owner + "/homelab")),                     mock.patch.object(pu, "push_repo", return_value="pawellinkshell/homelab"),                     mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+                code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
+            self.assertEqual(code, 0 if owner == "pawellinkshell" else 1, err)
+            self.assertEqual(send.call_count, 1 if owner == "pawellinkshell" else 0)
+
+
 class NoRequestBeforeLocalChecks(Repo):
     """HOM-1045 B5/B3: every local check runs before the first Linear/GitHub request, so a local
     failure sends nothing. The remote layer is mocked and must see zero calls."""
@@ -268,7 +291,7 @@ class NoRequestBeforeLocalChecks(Repo):
     def test_edit_refuses_a_pr_of_another_branch(self):
         # `--edytuj` overwrote any PR number: the head branch of the PR must be this checkout's.
         change = {"docs/a.md": ("a\n", "b\n")}
-        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(pu, "pr_head", return_value="hom-1-y"),                 mock.patch.object(pu, "send") as send, mock.patch.object(pu, "fetch_issue") as linear:
+        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(pu, "pr_head", return_value=("hom-1-y", "o/r")), mock.patch.object(pu, "push_repo", return_value="o/r"),                 mock.patch.object(pu, "send") as send, mock.patch.object(pu, "fetch_issue") as linear:
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 1, err)
         self.assertIn("hom-1-y", err)
