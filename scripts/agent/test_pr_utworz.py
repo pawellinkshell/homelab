@@ -364,3 +364,33 @@ class NoRequestBeforeLocalChecks(Repo):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SameRepoAndNoDuplicates(Repo):
+    """Review B of #1020 (round 5): one explicit repo for lookup and edit; a rename source is counted once."""
+
+    def test_pr_lookup_names_the_same_repo_as_the_edit(self):
+        seen = []
+        def fake(cmd, **kw):
+            seen.append(cmd)
+            return mock.Mock(returncode=0, stdout="hom-9-x o/r\n")
+        with mock.patch.object(pu, "run", fake), mock.patch.object(pu, "target_repo", return_value="o/r"):
+            pu.pr_head(5)
+        cmd = seen[0]
+        self.assertEqual(cmd[cmd.index("--repo") + 1], "o/r")
+
+    def test_changed_paths_has_each_path_once(self):
+        files = [{"filename": "a.md", "status": "renamed", "previous_filename": "b.md"},
+                 {"filename": "b.md", "status": "removed"}]
+        self.assertEqual(pu.changed_paths(files), ["a.md", "b.md"])
+
+    def test_card_to_card_rename_takes_a_shorthand_delta(self):
+        card = ".ai/okf/pr-review.md"
+        new = ".ai/okf/pr-review-b.md"
+        files = [{"filename": new, "status": "renamed", "previous_filename": card}]
+        with mock.patch.object(pu.cf, "git_files", return_value=files), \
+                mock.patch.object(pu, "pushed", lambda: True):
+            code, out, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.",
+                                           "--delta", "pr-review=Zmienione: nazwa", "--delta",
+                                           "pr-review-b=Dodane: karta")
+        self.assertEqual(code, 0, err)
