@@ -127,6 +127,20 @@ class Wykonaj(unittest.TestCase):
         self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "HEAD").strip(), "hom-1-x")
         self.assertEqual(len(git(self.repo, "worktree", "list").splitlines()), 1)
 
+    def test_changed_files_have_unquoted_names(self):
+        # HOM-1149 A1: Git C-quotes such names without -z, also the source of a rename
+        (self.repo / "deploy/spliit").mkdir(parents=True)
+        for name in ("ż.yml", 'tab\t"ż".yml'):
+            (self.repo / "deploy/spliit" / name).write_text("text of %s\n" % name, encoding="utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "names")
+        (self.repo / "deploy/spliit/ż.yml").write_text("new\n", encoding="utf-8")
+        git(self.repo, "mv", 'deploy/spliit/tab\t"ż".yml', "deploy/spliit/ó.yml")
+        git(self.repo, "commit", "-qam", "change")
+        self.assertCountEqual(pp.zmiany("HEAD~1", "HEAD", cwd=self.repo), [
+            f("deploy/spliit/ż.yml"),
+            f("deploy/spliit/ó.yml", "renamed", previous_filename='deploy/spliit/tab\t"ż".yml')])
+
 
 class Wskazowki(unittest.TestCase):
     """Handoff and pr-review hint at a split when a change mixes classes."""
