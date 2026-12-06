@@ -35,6 +35,9 @@ elif a[0] == "api" and "/compare/" in " ".join(a):
 elif a[0] == "api" and "/pulls/87/files" in " ".join(a):
     f = d + "/renames"
     print(open(f).read() if os.path.exists(f) else "", end="")
+elif a[0] == "api" and a[-3].endswith("/pulls/87"):
+    f = d + "/headsha"
+    print(open(f).read().strip() if os.path.exists(f) else "a" * 40)
 elif a[:2] == ["pr", "comment"]:
     open(d + "/comment", "w").write(sys.stdin.read()); print("https://github.com/o/r/pull/87#issuecomment-1")
 elif a[0] == "api" and "issues/87/comments" in " ".join(a):
@@ -642,6 +645,19 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("no PR diff for E rows", r.stderr)
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         self.assertIn("E: card delta missing", header)
+
+    def test_rename_sources_are_dropped_when_the_head_moved(self):
+        # Review B (#1020, round 9): sources of another revision must not reach the rows of this head.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["files"].append({"path": "docs/moved-cezar.md"})
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        (self.tmp / "renames").write_text(".ai/okf/cezar.md\n")
+        (self.tmp / "headsha").write_text("c" * 40)
+        r = self.start()
+        self.assertIn("no rename sources for E rows", r.stderr)
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertNotIn("E: card delta missing", header)
 
     def test_evidence_rows_kept_when_diff_times_out(self):
         # Review B B3: a failing optional input (here the diff fetch hangs) keeps the other E rows.
