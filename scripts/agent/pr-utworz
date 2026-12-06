@@ -335,9 +335,12 @@ def main(argv=None):
     a = parser().parse_args(argv)
     STDIN.clear()
     t = resolve_target()  # the only place that reads origin, the branch and HEAD (HOM-1105 B3)
-    pr_seen = None
+    pr_seen = mb_seen = None
     try:
         found, body, base, files, text = validate(a, t)
+        if a.edytuj and not a.dry_run:
+            # The diff of an edit comes from the PR's merge base below; a stale local base must not block it.
+            found = [f for f in found if f in branch_findings(t.branch)]
         if not found and not a.dry_run and not t.repo:
             print("pr-utworz: origin must be a github.com remote (git remote get-url origin).", file=sys.stderr)
             return 2
@@ -362,7 +365,8 @@ def main(argv=None):
                     found.append("E: PR #%d head %s is not in the history of this checkout; fetch and merge it"
                                  % (a.edytuj, pr_oid[:8]))
                 else:
-                    found, body, base, files, text = validate(a, t, merge_base(t, pr_base_name))
+                    mb_seen = merge_base(t, pr_base_name)
+                    found, body, base, files, text = validate(a, t, mb_seen)
         if not found and text is None:
             text = fetch_issue(a.issue)
             found = cf.pr_findings(a.tytul, body, files, text)
@@ -371,7 +375,8 @@ def main(argv=None):
                 run(["git", "rev-parse", "HEAD"]).stdout.strip() != t.head or (not a.edytuj and not pushed(t))):
             found.append("E: the branch moved while the issue was read; run pr-utworz again")
         # The PR head and base validated above must still be the ones gh edits.
-        if not found and not a.dry_run and pr_seen and (pr_head(a.edytuj, t) + pr_base(a.edytuj, t)) != pr_seen:
+        if not found and not a.dry_run and pr_seen and (
+                (pr_head(a.edytuj, t) + pr_base(a.edytuj, t)) != pr_seen or merge_base(t, pr_seen[2]) != mb_seen):
             found.append("E: PR #%d changed while the issue was read; run pr-utworz again" % a.edytuj)
     except Usage as e:
         print("pr-utworz: %s" % e, file=sys.stderr)

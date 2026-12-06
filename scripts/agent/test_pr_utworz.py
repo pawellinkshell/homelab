@@ -194,7 +194,7 @@ class EditBeforePush(Repo):
                 mock.patch.object(pu, "branch_findings", return_value=["E: branch worktree-x"]) as branch:
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 1, err)
-        branch.assert_called_once()
+        self.assertTrue(branch.called)
 
 
 class DeployPlan(Repo):
@@ -569,6 +569,26 @@ class EditBase(Repo):
         self.assertEqual(code, 1, err)
         self.assertIn("changed while", err)
         self.assertEqual(send.call_count, 0)
+
+    def test_edit_stops_when_the_base_tip_moves_during_the_lookup(self):
+        tips = iter(["HEAD~1", "HEAD"])
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: next(tips)),                 mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("changed while", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_stale_local_base_does_not_block_an_edit(self):
+        """B5: findings that depend on the diff are decided on the PR's merge base, not the first local pass."""
+        real = pu.validate
+        def spy(a, t, base=None):
+            if base is None:
+                return (["E: stale local base"],) + real(a, t, base)[1:]
+            return real(a, t, base)
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(send.call_count, 1)
 
     def test_edit_keeps_a_stdin_argument_through_both_validations(self):
         sent = []
