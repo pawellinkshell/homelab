@@ -67,6 +67,84 @@ class CodeownersTest(unittest.TestCase):
         self.assertTrue(self.owned(".ai/okf/policies/x.md"))
 
 
+class GitReadErrorTest(unittest.TestCase):
+    """HOM-1133: git_reader tells "path not in tree" from any other `git show` error."""
+    OLD = ".ai/cezar/services/homepage/agent.yaml"
+    GOOD = "write_paths: [deploy/homepage/**]\n"
+
+    def run_findings(self, files, broken=(), changed=None):
+        asked = self.asked = []
+        files = dict(files, **{".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS})
+        def run(cmd, **kw):
+            if cmd[1] == "ls-tree":
+                self.assertIn("--full-tree", cmd)  # same root-relative path as `git show ref:path`
+                # a successful lookup lists the path when the tree has it
+                p = cmd[-1]
+                listed = p in files or p in broken
+                return subprocess.CompletedProcess(cmd, 0, p.encode() if listed else b"", b"")
+            path = cmd[2].split(":", 1)[1]
+            asked.append(path)
+            if path in broken:
+                return subprocess.CompletedProcess(cmd, 128, b"", b"fatal: unable to read blob object abc")
+            if path in files:
+                out = files[path]
+                return subprocess.CompletedProcess(cmd, 0, out if isinstance(out, bytes) else out.encode(), b"")
+            return subprocess.CompletedProcess(
+                cmd, 128, b"", ("fatal: path '%s' does not exist in 'main'" % path).encode())
+        with mock.patch.object(rb.subprocess, "run", run):
+            return rb.findings(changed or [mod("deploy/homepage/a.yaml")], rb.git_reader("main"), ["homepage"])
+
+    def test_module_file_read_error_is_a_finding_not_the_old_folder(self):
+        # A1
+        out = self.run_findings({self.OLD: self.GOOD}, [".ai/modules/homepage/agent/agent.yaml"])
+        self.assertTrue(any(x.startswith("K3 cannot read .ai/modules/homepage/agent/agent.yaml") for x in out), out)
+        self.assertNotIn(self.OLD, self.asked)
+
+    def test_undecodable_module_file_is_a_finding_not_a_crash(self):
+        out = self.run_findings({self.OLD: self.GOOD, ".ai/modules/homepage/agent/agent.yaml": b"\xff\xfe"})
+        self.assertTrue(any(x.startswith("K3 cannot read .ai/modules/homepage/agent/agent.yaml") for x in out), out)
+        self.assertNotIn(self.OLD, self.asked)
+
+    def test_platform_service_file_read_error_is_a_finding(self):
+        # A2
+        out = self.run_findings({self.OLD: self.GOOD}, [".ai/platform/services/homepage/agent/agent.yaml"])
+        self.assertTrue(any(x.startswith("K3 cannot read .ai/platform/services/homepage/agent/agent.yaml")
+                            for x in out), out)
+
+    def test_failed_read_naming_a_missing_path_is_still_an_error(self):
+        # the message alone never proves absence: the tree lookup does
+        def run(cmd, **kw):
+            if cmd[1] == "ls-tree":
+                return subprocess.CompletedProcess(cmd, 128, b"", b"fatal: bad object")
+            return subprocess.CompletedProcess(cmd, 128, b"", b"fatal: path 'x' does not exist in 'main'")
+        with mock.patch.object(rb.subprocess, "run", run):
+            with self.assertRaises(rb.ReadError):
+                rb.git_reader("main")("x")
+
+    def test_unreadable_old_folder_blocks_a_module_addition(self):
+        add = {"filename": ".ai/modules/newmod/agent/agent.yaml", "status": "added",
+               "patch": "@@ -0,0 +1 @@\n+write_paths: [deploy/newmod/**]\n"}
+        base = {".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS}
+
+        def read(path):
+            if path == ".ai/cezar/services/newmod/agent.yaml":
+                raise rb.ReadError(path + ": not UTF-8")
+            return base.get(path)
+        out = rb.findings([add], read, ["newmod"])
+        self.assertIn("K3 cannot read .ai/cezar/services/newmod/agent.yaml: not UTF-8 at the base", out)
+
+    def test_module_read_error_never_reads_old_folder_for_an_added_module(self):
+        add = {"filename": ".ai/modules/homepage/agent/agent.yaml", "status": "added",
+               "patch": "@@ -0,0 +1 @@\n+write_paths: [deploy/homepage/**]\n"}
+        out = self.run_findings({self.OLD: self.GOOD}, [".ai/modules/homepage/agent/agent.yaml"], [add])
+        self.assertTrue(any(x.startswith("K3 cannot read") for x in out), out)
+        self.assertNotIn(self.OLD, self.asked)
+
+    def test_missing_path_falls_through_to_next_root(self):
+        # A3
+        self.assertEqual(self.run_findings({self.OLD: self.GOOD}), [])
+
+
 class FindingsTest(unittest.TestCase):
     def test_clean_class_b_passes(self):
         files = [mod("deploy/homepage/config/a.yaml"), mod("docs/homepage.md")]
