@@ -432,18 +432,18 @@ class ArchiveDoneTest(unittest.TestCase):
         self.assertIn("network error", err)
 
     def test_archive_done_keeps_issues_completed_less_than_the_grace_period_ago(self):
-        # HOM-984 A5: a session may still owe the issue its final report
-        page = (None, [done_issue(10, completed="2026-12-01T13:00:00.000Z"),  # 71 h ago (HOM-1003 A1)
-                       done_issue(11, completed="2026-12-01T12:00:00.000Z"),  # exactly 72 h ago
+        # HOM-984 A5: a session may still owe the issue its final report; 24 h since HOM-1128
+        page = (None, [done_issue(10, completed="2026-12-03T13:00:00.000Z"),  # 23 h ago (HOM-1128 A1)
+                       done_issue(11, completed="2026-12-03T12:00:00.000Z"),  # exactly 24 h ago
                        done_issue(12, completed=None)])
         with mock.patch.dict(DONE_PAGES, {None: page}):
             code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
             self.assertEqual(code, 0, err)
             self.assertEqual(self.archived, ["uuid-11"])
-            self.assertIn("KEEP HOM-10: karencja (completed < 72 h ago) — title 10", out)
-            self.assertIn("KEEP HOM-12: karencja (completed < 72 h ago) — title 12", out)
+            self.assertIn("KEEP HOM-10: karencja (completed < 24 h ago) — title 10", out)
+            self.assertIn("KEEP HOM-12: karencja (completed < 24 h ago) — title 12", out)
             self.archived.clear()
-            self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--apply", "--min-wiek-h", "71")[0], 0)
+            self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--apply", "--min-wiek-h", "23")[0], 0)
             self.assertEqual(self.archived, ["uuid-10", "uuid-11"])
             self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--min-wiek-h", "-1")[0], 2)
 
