@@ -298,10 +298,11 @@ class CreateTarget(Repo):
 
     def test_gh_host_cannot_redirect_the_target(self):
         sent = []
-        with mock.patch.dict(os.environ, {"GH_HOST": "ghe.example"}),                 mock.patch.object(pu, "pushed", lambda *a: True),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
-            code, _, err = self.run_main({"docs/a.md": ("a
-", "b
-")}, "--zmiany", "Z.", mode=())
+        with mock.patch.dict(os.environ, {"GH_HOST": "ghe.example"}), \
+                mock.patch.object(pu, "pushed", lambda *a: True), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
         self.assertEqual(code, 0, err)
         self.assertTrue(sent[0][sent[0].index("--repo") + 1].startswith("github.com/"))
 
