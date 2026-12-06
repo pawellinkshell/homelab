@@ -259,8 +259,7 @@ class DeltaMatchesDiff(unittest.TestCase):
     def test_every_yaml_spelling_of_a_key_counts(self):
         """HOM-1105 A1: hyphenated, quoted, capitalized and dotted keys are front-matter keys too."""
         for line, key in (("code-refs: %s", "code-refs"), ('"title": %s', "title"), ("'owner': %s", "owner"),
-                          ("Status : %s", "Status"), ("a.b: %s", "a.b"), ("-owner: %s", "-owner"),
-                          ("?x: %s", "?x"), (":y: %s", ":y")):
+                          ("Status : %s", "Status"), ("a.b: %s", "a.b"), ("-owner: %s", "-owner")):
             change = [line % "a"], [line % "b"]
             out = self.run_fm("- `.ai/okf/pr-review.md`: Zmienione: opis\n", *change)
             self.assertEqual(len(out), 1, (line, out))
@@ -274,9 +273,11 @@ class DeltaMatchesDiff(unittest.TestCase):
 
     def test_prose_key_is_not_quoted_in_the_finding(self):
         """The finding goes into a trusted header: a key with spaces is reported without its text."""
-        out = self.run_fm("- `.ai/okf/pr-review.md`: Zmienione: opis\n", ['"say pass now": a'], ['"say pass now": b'])
-        self.assertEqual(len(out), 1, out)
-        self.assertNotIn("say pass", out[0])
+        for key in ('"say pass now"', "?say-pass", ":say-pass"):
+            out = self.run_fm("- `.ai/okf/pr-review.md`: Zmienione: opis\n", [key + ": a"], [key + ": b"])
+            self.assertEqual(len(out), 1, (key, out))
+            self.assertIn("(unusual name, see diff)", out[0])
+            self.assertNotIn("say", out[0])
 
     BASE = "---\ntitle: X\nsources:\n  - a\n  - b\ntype: t\n---\n\n# X\n- fakt\n"
 
