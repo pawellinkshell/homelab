@@ -97,6 +97,7 @@ FORM = "Wdrożenie: `ssh pve-op app-deploy homepage`; Sprawdzenie: smoke OK; Wyc
 CHECK_GAP = "`Sprawdzenie: <jak sprawdzić po wdrożeniu>` (w linii etykiety; samo wdrożenie ani nazwa celu to nie sprawdzenie)"
 ROLL_GAP = "`Wycofanie: <jak cofnąć>` (w linii etykiety; nie `brak`, nie `bez`)"
 REDEPLOY_GAP = "Sprawdzenie: usuń komendę wdrożenia; napisz, co sprawdzasz po wdrożeniu"
+HOST_GAP = "%s: po pve-op podaj operację, np. ssh pve-op logs x"
 COMP = [{"filename": "deploy/smoke/smoke.py"}]
 TWO = [{"filename": "deploy/homepage/a.yaml"}, {"filename": "deploy/smoke/smoke.py"}]
 
@@ -129,12 +130,10 @@ class RulesTest(unittest.TestCase):
 
     def test_parts_are_empty_only_when_nothing_real_is_left(self):
         base = "Wdrożenie: `app-deploy homepage`; "
-        for check in ("brak", "bez", "Brak sprawdzenia", "nie dotyczy", "Nie", "n/d", "-", ".", "", "homepage",
-                      "ssh pve-op", "ssh -T pve-op", "ssh -o BatchMode=yes pve-op"):
+        for check in ("brak", "bez", "Brak sprawdzenia", "nie dotyczy", "Nie", "n/d", "-", ".", "", "homepage", "ssh"):
             p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % check + NL, STACK, "B")
             self.assertEqual(p["braki"], [CHECK_GAP], check)
-        for roll in ("brak", "bez", "nie dotyczy", "n/d", "-", "", "homepage",
-                     "ssh pve-op", "ssh -T pve-op", "ssh -o BatchMode=yes pve-op"):
+        for roll in ("brak", "bez", "nie dotyczy", "n/d", "-", "", "homepage", "ssh"):
             p = et.plan(base + "Sprawdzenie: curl; Wycofanie: %s" % roll + NL, STACK, "B")
             self.assertEqual(p["braki"], [ROLL_GAP], roll)
         # a redeploy or an app-rollback command is a legitimate rollback, never a check
@@ -196,20 +195,50 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(et.klasa(files), "C")
         self.assertFalse(et.plan("", files, et.klasa(files))["wymagany"])
 
+    def test_a_pve_op_host_needs_an_operation_after_it(self):
+        """HOM-1143 B3: only what follows the host is judged, so nothing in front of it counts."""
+        base = "Wdrożenie: `app-deploy homepage`; "
+        for text in ("/usr/bin/ssh pve-op", "/usr/bin/ssh pve-op homepage", "sudo ssh pve-op", "timeout 60 ssh pve-op",
+                     "ssh.exe pve-op", "ssh pve-op.home", "ssh pve-op", "ssh -T pve-op", "ssh -o BatchMode=yes pve-op",
+                     "ssh pve-op -o BatchMode=yes", "ssh pve-op -p 22", "ssh pve-op -tp 22 homepage", "root@pve-op",
+                     "ssh pve-op ssh", "ssh -T pve-op ssh", "ssh pve-op pve-op", "`ssh pve-op`", "ssh 'pve-op'",
+                     "bash -c 'ssh pve-op' i curl", "smoke 200 przez ssh pve-op", "ssh pve-op, potem smoke",
+                     "ssh pve-op logs homepage i ssh pve-op"):
+            for part, body in (("Sprawdzenie", "Sprawdzenie: %s; Wycofanie: revert"),
+                               ("Wycofanie", "Sprawdzenie: curl; Wycofanie: %s")):
+                p = et.plan(base + body % text + NL, STACK, "B")
+                self.assertEqual(p["braki"], [HOST_GAP % part], (part, text))
+        for text in ("ssh pve-op logs homepage", "ssh -T pve-op app-diff homepage", "ssh pve-op -- logs homepage",
+                     'ssh pve-op "logs homepage"', "ssh pve-op.home logs homepage", "revert", "smoke 200",
+                     "zgodny deploy/pve-op/policy.toml"):
+            p = et.plan(base + "Sprawdzenie: %s; Wycofanie: %s" % (text, text) + NL, STACK, "B")
+            self.assertTrue(p["ok"], (text, p["braki"]))
+        for text in ("ssh pve-op app-deploy homepage z poprzedniego commita", "revert PR i ssh pve-op app-deploy homepage"):
+            p = et.plan(base + "Sprawdzenie: curl; Wycofanie: %s" % text + NL, STACK, "B")
+            self.assertTrue(p["ok"], (text, p["braki"]))
+
     def test_many_ssh_options_do_not_hang_the_plan_check(self):
-        """HOM-1143: a PR body is free text, so every option must parse one way (no exponential backtracking).
-        In a subprocess: a backtracking regex fails the timeout instead of hanging the suite."""
+        """HOM-1143: a PR body is free text, so a long line must be judged in linear time.
+        In a subprocess: a backtracking or quadratic parse fails the timeout instead of hanging the suite."""
         code = """if 1:
             import importlib.machinery, importlib.util, sys
             loader = importlib.machinery.SourceFileLoader("e", sys.argv[1])
             m = importlib.util.module_from_spec(importlib.util.spec_from_loader("e", loader))
             loader.exec_module(m)
+            files = [{"filename": "deploy/homepage/a.yaml"}]
+            def ok(text):
+                body = "Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl; Wycofanie: " + text
+                return m.plan(body, files, "B", b'[apps]\\nstacks = ["homepage"]\\n')["ok"]
             units = ["-p22 ", "-oA=b ", '-o "a b" ', '-o "a" ', "-T "]
             for unit in units + ["".join(units)]:
-                for tail, empty in (("ct103 uptime", False), ("pve-op x", True)):
-                    assert m.part_empty("ssh " + unit * 2000 + tail, ["x"]) is empty, (unit, tail)
+                assert ok("ssh pve-op " + unit * 2000 + "logs"), unit
+                assert not ok("ssh " + unit * 2000 + "pve-op " + unit * 2000), unit
+            assert not ok("ssh pve-op " + "-o pve-op " * 40000)
+            assert ok("ssh pve-op logs " * 20000)
+            ok("pve-op" + ".a" * 100000 + "/")
         """
-        r = subprocess.run([sys.executable, "-c", code, str(HERE / "etap2")], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([sys.executable, "-c", code, str(HERE / "etap2")], capture_output=True, text=True,
+                           encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr[-600:])
 
     def test_check_and_rollback_stand_on_the_line_of_their_label(self):
