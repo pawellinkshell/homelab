@@ -205,9 +205,17 @@ class DeployPlan(Repo):
         code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", "ssh pve-op app-deploy spliit")
         self.assertEqual(code, 1, err)
         self.assertIn("plan wdrożenia", err)
-        ok = "ssh pve-op app-deploy spliit, potem smoke; wycofanie: revert PR"
+        ok = "ssh pve-op app-deploy spliit; Sprawdzenie: smoke; Wycofanie: revert PR"
         code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok)
         self.assertEqual(code, 0, err)
+
+    def test_old_unlabelled_form_is_an_error_that_shows_the_form(self):
+        # HOM-1143 B5: the parts are the labels, so the words of the old form no longer pass.
+        old = "ssh pve-op app-deploy spliit, potem smoke; wycofanie: revert PR"
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", old)
+        self.assertEqual(code, 1, err)
+        self.assertIn("Sprawdzenie:", err)
+        self.assertIn("Wdrożenie: <komenda>; Sprawdzenie: <jak>; Wycofanie: <jak>", err)
 
     def test_invalid_plan_is_reported_without_a_linear_request(self):
         # HOM-1045 A2: a Linear failure must not mask the plan finding (default path, no --issue-file).
@@ -223,7 +231,7 @@ class DeployPlan(Repo):
             code, _, err = self.run_main(NothingLost.CHANGE, "--zmiany", "Z.", issue_file=False)
         self.assertEqual(code, 1, err)
         linear.assert_not_called()
-        ok = "ssh pve-op app-deploy spliit, potem smoke; wycofanie: revert PR"
+        ok = "ssh pve-op app-deploy spliit; Sprawdzenie: smoke; Wycofanie: revert PR"
         with mock.patch.object(pu, "fetch_issue", return_value=ISSUE) as linear:
             code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok, issue_file=False)
         self.assertEqual(code, 0, err)

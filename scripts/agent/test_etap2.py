@@ -66,8 +66,8 @@ os.kill(os.getpid(), signal.SIGKILL)
 # thread reads. etap2 runs only in CT 103/104.
 THREADS = unittest.skipIf(et.fcntl is None, "needs Linux files and flock (run in CT 103/104)")
 STACK = [{"filename": "deploy/homepage/compose.yaml", "status": "modified"}]
-PLAN = ("Closes HOM-1\n\n## Zmiany\n- x\n\nWdrożenie: `ssh pve-op app-deploy homepage`, potem smoke "
-        "i curl 200; wycofanie: app-deploy wycofuje sam po czerwonym smoke\n")
+PLAN = ("Closes HOM-1\n\n## Zmiany\n- x\n\nWdrożenie: `ssh pve-op app-deploy homepage`; Sprawdzenie: smoke i curl 200; "
+        "Wycofanie: app-deploy wycofuje sam po czerwonym smoke\n")
 
 
 def published(res, przebieg):
@@ -91,31 +91,89 @@ def result(**kw):
     return et.podsumuj(res)
 
 
-HINT = "metoda: komenda `%s` musi stać na początku planu, przed sprawdzeniem i wycofaniem"
+HINT = "metoda: komenda `%s` musi stać w części `Wdrożenie:`"
+NL = chr(10)
+FORM = "Wdrożenie: `ssh pve-op app-deploy homepage`; Sprawdzenie: smoke OK; Wycofanie: `ssh pve-op app-deploy homepage` z poprzedniego commita"
+CHECK_GAP = "`Sprawdzenie: <jak sprawdzić po wdrożeniu>` (samo wdrożenie ani nazwa celu to nie sprawdzenie)"
+ROLL_GAP = "`Wycofanie: <jak cofnąć>` (nie `brak`, nie `bez`)"
+COMP = [{"filename": "deploy/smoke/smoke.py"}]
+TWO = [{"filename": "deploy/homepage/a.yaml"}, {"filename": "deploy/smoke/smoke.py"}]
 
 
 class RulesTest(unittest.TestCase):
     def test_plan_needs_method_check_and_rollback(self):
-        """A1: a class B stack change names method, check after deploy and rollback."""
+        """A1: a class B stack change has three labelled parts: Wdrożenie, Sprawdzenie, Wycofanie."""
         self.assertTrue(et.plan(PLAN, STACK, "B")["ok"])
-        p = et.plan("Wdrożenie: `ssh pve-op app-deploy homepage`\n", STACK, "B")
-        self.assertFalse(p["ok"])
-        self.assertEqual(len(p["braki"]), 2)  # check and rollback
-        p = et.plan("Wdrożenie: deploy lab, smoke, wycofanie revert\n", STACK, "B")
+        p = et.plan("Wdrożenie: `ssh pve-op app-deploy homepage`" + NL, STACK, "B")
+        self.assertEqual(p["braki"], [CHECK_GAP, ROLL_GAP])
+        p = et.plan("Wdrożenie: deploy lab; Sprawdzenie: smoke; Wycofanie: revert" + NL, STACK, "B")
         self.assertEqual(p["braki"], [HINT % "app-deploy homepage"])
+
+    def test_b5_plans_of_the_reviewer_and_coordinator_are_gaps(self):
+        """HOM-1143 B5 (review B of 1c0cafb2): words are never the parts; only the labels are."""
+        plans = [
+            "Wdrożenie: `deploy smoke`, komponent smoke, wycofanie revert",
+            "Wdrożenie: `deploy smoke`, bez sprawdzenia, wycofanie brak",
+            "Wdrożenie: `deploy smoke`, wycofanie poprzedni status",
+            "Wdrożenie: `deploy smoke`; Wycofanie: revert",  # no Sprawdzenie
+            "Wdrożenie: `deploy smoke`; Sprawdzenie: smoke; Wycofanie: revert",  # the name is no check
+            "Wdrożenie: `deploy smoke`; Sprawdzenie: `deploy smoke`; Wycofanie: revert",  # a command is no check
+            "Wdrożenie: `deploy smoke`; Sprawdzenie: curl; Wycofanie: smoke",  # a name is no rollback
+        ]
+        for text in plans:
+            p = et.plan(text + NL, COMP, "B")
+            self.assertFalse(p["ok"], text)
+        p = et.plan("Wdrożenie: `deploy smoke`; Sprawdzenie: smoke OK; Wycofanie: revert" + NL, COMP, "B")
+        self.assertTrue(p["ok"], p)
+
+    def test_parts_are_empty_only_when_nothing_real_is_left(self):
+        base = "Wdrożenie: `app-deploy homepage`; "
+        for check in ("brak", "bez", "Brak sprawdzenia", "nie dotyczy", "Nie", "n/d", "-", ".", "", "homepage",
+                      "`app-deploy homepage`", "ssh pve-op"):
+            p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % check + NL, STACK, "B")
+            self.assertEqual(p["braki"], [CHECK_GAP], check)
+        for roll in ("brak", "bez", "nie dotyczy", "n/d", "-", "", "homepage"):
+            p = et.plan(base + "Sprawdzenie: curl; Wycofanie: %s" % roll + NL, STACK, "B")
+            self.assertEqual(p["braki"], [ROLL_GAP], roll)
+        # a redeploy or an app-rollback command is a legitimate rollback, never a check
+        for roll in ("`ssh pve-op app-deploy homepage`", "app-deploy homepage z poprzedniego commita"):
+            p = et.plan(base + "Sprawdzenie: curl; Wycofanie: %s" % roll + NL, STACK, "B")
+            self.assertTrue(p["ok"], roll)
+        # a word that only starts like a negation is a real answer
+        p = et.plan(base + "Sprawdzenie: niezależny curl; Wycofanie: bezpieczny revert" + NL, STACK, "B")
+        self.assertTrue(p["ok"], p)
+
+    def test_labels_on_one_line_on_separate_lines_and_in_the_section(self):
+        one = "Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl; Wycofanie: revert PR"
+        sep = ("Closes HOM-1" + NL + "Wdrożenie: `app-deploy homepage`" + NL + "Sprawdzenie: curl" + NL
+               + "Wycofanie: revert PR" + NL + "Uwagi: x" + NL)
+        sec = "## Wdrożenie" + NL + "`app-deploy homepage`" + NL + "- Sprawdzenie: curl" + NL + "- Wycofanie: revert PR" + NL
+        sec2 = "## Wdrożenie" + NL + "Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl; Wycofanie: revert" + NL
+        for body in (one + NL, sep, sec, sec2):
+            self.assertTrue(et.plan(body, STACK, "B")["ok"], body)
+        # a labelled line not after a `Wdrożenie:` line, outside the section, is not part of the plan
+        stray = "Sprawdzenie: curl" + NL + "Wycofanie: revert" + NL + "Wdrożenie: `app-deploy homepage`" + NL
+        self.assertEqual(et.plan(stray, STACK, "B")["braki"], [CHECK_GAP, ROLL_GAP])
+        self.assertEqual(et.plan_text(sep).splitlines()[1:], ["Sprawdzenie: curl", "Wycofanie: revert PR"])
+
+    def test_a_missing_or_repeated_label_is_a_gap(self):
+        self.assertEqual(et.plan("Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl" + NL, STACK, "B")["braki"], [ROLL_GAP])
+        self.assertEqual(et.plan("Wdrożenie: `app-deploy homepage`; Wycofanie: revert" + NL, STACK, "B")["braki"], [CHECK_GAP])
+        dup = "Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl; Sprawdzenie: brak; Wycofanie: revert" + NL
+        p = et.plan(dup, STACK, "B")
+        self.assertEqual(p["braki"], ["etykieta `Sprawdzenie:` występuje więcej niż raz; zostaw jedną"])
+        dup = "Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl; Wycofanie: revert" + NL + "Wdrożenie: x" + NL
+        self.assertEqual(et.plan(dup, STACK, "B")["braki"], ["etykieta `Wdrożenie:` występuje więcej niż raz; zostaw jedną"])
+        # the command before any label of the section is the Wdrożenie part; a second label is a repeat
+        sec = "## Wdrożenie" + NL + "`app-deploy homepage`; Wdrożenie: x; Sprawdzenie: curl; Wycofanie: revert" + NL
+        self.assertEqual(len(et.plan(sec, STACK, "B")["braki"]), 1)
 
     def test_plan_method_follows_the_pve_op_policy(self):
         """HOM-1143: a stack needs app-deploy, a component deploy; the wrong one fails."""
-        tail = ", smoke, wycofanie revert" + chr(10)
-        comp = [{"filename": "deploy/smoke/smoke.py"}]
+        tail = "; Sprawdzenie: smoke OK; Wycofanie: revert" + NL
         cases = [(STACK, "deploy homepage", False), (STACK, "app-deploy homepage", True),
-                 (comp, "app-deploy smoke", False), (comp, "deploy smoke", True),
+                 (COMP, "app-deploy smoke", False), (COMP, "deploy smoke", True),
                  ([{"filename": "deploy/nowy-x/a.yaml"}], "deploy nowy-x", False)]  # in neither list
-        # a target named like a check word is not a check (`smoke` the component vs a smoke test)
-        p = et.plan("Wdrożenie: deploy smoke, rollback: revert PR" + chr(10), comp, "B")
-        self.assertEqual(p["braki"], ["sprawdzenie po wdrożeniu (smoke, curl, status …)"])
-        p = et.plan("Wdrożenie: app-deploy homepage; deploy smoke; rollback: revert PR" + chr(10), STACK, "B")
-        self.assertEqual(p["braki"], ["sprawdzenie po wdrożeniu (smoke, curl, status …)"])
         cases += [(STACK, "app-deploy homepage.old", False), (STACK, "app-deploy homepage.", True),
                   (STACK, "app-deploy homepage/old", False), (STACK, "`app-deploy homepage`", True),
                   (STACK, "app-deploy homepage_x", False),
@@ -123,71 +181,40 @@ class RulesTest(unittest.TestCase):
         for files, text, ok in cases:
             self.assertEqual(et.plan("Wdrożenie: " + text + tail, files, "B")["ok"], ok, text)
 
-    def test_method_is_judged_in_the_deployment_step_only(self):
-        """HOM-1143 B5: the step is the plan text up to the first check or rollback keyword; a command
-        after it is never the step, whatever the punctuation, lines or list nesting."""
-        nl = chr(10)
-        two = [{"filename": "deploy/homepage/a.yaml"}, {"filename": "deploy/smoke/smoke.py"}]
+    def test_method_is_judged_in_the_deployment_part_only(self):
+        """HOM-1143 B5: the command of every target stands in the Wdrożenie part, with its method; the
+        other method there is a gap; a command in Sprawdzenie or Wycofanie decides nothing."""
+        def body(w, s="curl", r="revert"):
+            return "Wdrożenie: %s; Sprawdzenie: %s; Wycofanie: %s" % (w, s, r) + NL
         cases = [
-            # the command only after the first check/rollback keyword: a gap (fail closed)
-            ("Wdrożenie: renowacja, curl. Wycofanie: revert PR, potem `app-deploy homepage`", STACK, False),
-            ("Wdrożenie: renowacja, curl. Wycofanie: revert PR. Potem `app-deploy homepage`", STACK, False),
-            ("Wdrożenie: renowacja, curl; wycofanie: revert; `app-deploy homepage`", STACK, False),
-            ("Wdrożenie: renowacja, curl. Aby cofnąć: revert, potem `app-deploy homepage`", STACK, False),
-            ("Wdrożenie: `deploy homepage`, smoke, rollback: `app-deploy homepage` poprzedni obraz", STACK, False),
-            ("Wdrożenie: `deploy homepage` (revert: app-deploy homepage), smoke", STACK, False),
-            ("Wdrożenie: rollback: revert PR; `app-deploy homepage`, smoke", STACK, False),  # command after the keyword
-            ("Wdrożenie: `deploy homepage`, smoke" + nl + "Wycofanie: `app-deploy homepage`", STACK, False),
-            ("## Wdrożenie" + nl + "- renowacja, curl" + nl + "- Wycofanie: revert PR" + nl + "  - `app-deploy homepage`", STACK, False),
-            ("## Wdrożenie" + nl + "- renowacja, curl" + nl + "- Wycofanie: revert PR" + nl + "- `app-deploy homepage`", STACK, False),
-            ("Wdrożenie: renowacja" + nl + "Wycofanie:" + nl + "`app-deploy homepage`; curl", STACK, False),
-            # a fallback phrase ends the step but is not a rollback
-            ("Wdrożenie: renowacja, w razie błędu `app-deploy homepage`, curl, revert", STACK, False),
-            ("Wdrożenie: `app-deploy homepage`, curl, awaryjnie przywróć", STACK, False),  # no rollback keyword
-            ("Wdrożenie: `app-deploy homepage`, curl, w razie błędu przywróć, revert", STACK, True),
-            # the command first: later commands and wrong methods after the boundary are harmless
-            ("Wdrożenie: `app-deploy homepage`, curl, wycofanie: revert, potem `deploy homepage`", STACK, True),
-            ("Wdrożenie: `app-deploy homepage`, smoke, wycofanie revert: `app-deploy homepage`", STACK, True),
-            ("## Wdrożenie" + nl + "- `app-deploy homepage`" + nl + "- Sprawdzenie: smoke" + nl
-             + "- Wycofanie:" + nl + "  - `deploy homepage` revert", STACK, True),
-            # the wrong method inside the step is a gap even beside the right one
-            ("Wdrożenie: `app-deploy homepage`, `deploy homepage`, smoke, revert", STACK, False),
-            # a target named like a check word is no keyword (#996)
-            ("Wdrożenie: komponent `smoke`: `ssh pve-op deploy smoke`; wycofanie revert; sprawdzenie curl",
-             [{"filename": "deploy/smoke/smoke.py"}], True),
-            # several targets: every command stands in the step, each with its method
-            ("Wdrożenie: `app-deploy homepage`, `deploy smoke`, smoke, revert", two, True),
-            ("Wdrożenie: `app-deploy homepage`, `app-deploy smoke`, smoke, revert", two, False),
-            ("Wdrożenie: `app-deploy homepage`, smoke, revert; `deploy smoke`", two, False),
+            (body("renowacja", r="`app-deploy homepage`"), STACK, False),  # only in the rollback
+            (body("renowacja", s="`app-deploy homepage`"), STACK, False),
+            (body("renowacja, potem `app-deploy homepage`"), STACK, True),  # no order inside the part
+            (body("`deploy homepage`", r="`app-deploy homepage`"), STACK, False),  # wrong beside right in the other part
+            (body("`app-deploy homepage`", r="`deploy homepage` revert"), STACK, True),
+            (body("`app-deploy homepage`, `deploy homepage`"), STACK, False),  # wrong in the step
+            (body("`app-deploy homepage`, `deploy smoke`"), TWO, True),
+            (body("`app-deploy homepage`, `app-deploy smoke`"), TWO, False),
+            (body("`app-deploy homepage`", r="`deploy smoke`"), TWO, False),  # smoke only in the rollback
+            (body("komponent `smoke`: `ssh pve-op deploy smoke`"), COMP, True),  # #996
         ]
         for text, files, ok in cases:
-            self.assertEqual(et.plan(text + nl, files, "B")["ok"], ok, text)
-        p = et.plan("Wdrożenie: renowacja, curl. Wycofanie: revert, potem `app-deploy homepage`" + nl, STACK, "B")
+            self.assertEqual(et.plan(text, files, "B")["ok"], ok, text)
+        p = et.plan(body("renowacja", r="`app-deploy homepage`"), STACK, "B")
         self.assertEqual(p["braki"], [HINT % "app-deploy homepage"])
 
-    def test_words_for_going_back_end_the_step_without_being_a_rollback(self):
-        """HOM-1143: `Powrót:`, `Cofnij:` and the like are step boundaries, a list of words."""
-        nl = chr(10)
-        for word in ("Powrót", "Cofnij", "Cofnięcie", "Cofamy", "Odtwórz", "odtworz", "Przywróć", "W razie błędu"):
-            text = "Wdrożenie: renowacja. %s: `app-deploy homepage`, curl, revert" % word + nl
-            self.assertFalse(et.plan(text, STACK, "B")["ok"], word)
-        # a boundary word alone is no rollback
-        p = et.plan("Wdrożenie: `app-deploy homepage`, curl, powrót do poprzedniego" + nl, STACK, "B")
-        self.assertTrue(p["ok"])  # `poprzedni` is a rollback word of its own
-        p = et.plan("Wdrożenie: `app-deploy homepage`, curl, odtwórz z kopii" + nl, STACK, "B")
-        self.assertEqual(p["braki"], ["wycofanie (jak cofnąć)"])
-
     def test_wrong_method_in_the_step_has_its_own_message(self):
-        """HOM-1143: the right command first plus the wrong one in the step: remove the wrong one."""
-        p = et.plan("Wdrożenie: `app-deploy homepage`, `deploy homepage`, smoke, revert" + chr(10), STACK, "B")
+        """HOM-1143: the right command plus the wrong one in the Wdrożenie part: remove the wrong one."""
+        tail = "; Sprawdzenie: smoke OK; Wycofanie: revert" + NL
+        p = et.plan("Wdrożenie: `app-deploy homepage`, `deploy homepage`" + tail, STACK, "B")
         self.assertEqual(p["braki"], ["metoda: usuń `deploy homepage` z kroku wdrożenia (wymagane `app-deploy homepage`)"])
-        p = et.plan("Wdrożenie: `deploy homepage`, smoke, revert" + chr(10), STACK, "B")  # right one missing
+        p = et.plan("Wdrożenie: `deploy homepage`" + tail, STACK, "B")  # right one missing
         self.assertEqual(p["braki"], [HINT % "app-deploy homepage"])
 
     def test_target_outside_the_policy_is_rejected(self):
         """HOM-1143: a target in neither list gets a clear message; the PR's own policy decides."""
         files = [{"filename": "deploy/nowy-x/a.yaml"}]
-        text = "Wdrożenie: app-deploy nowy-x, smoke, wycofanie revert" + chr(10)
+        text = "Wdrożenie: app-deploy nowy-x; Sprawdzenie: smoke OK; Wycofanie: revert" + NL
         p = et.plan(text, files, "B")
         self.assertEqual(p["braki"], ["nowy-x nie ma w policy.toml; dodaj go do [apps] albo [deploy]"])
         head = b'[apps]' + bytes([10]) + b'stacks = ["nowy-x"]' + bytes([10])
