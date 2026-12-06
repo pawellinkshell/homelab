@@ -222,8 +222,7 @@ def main(argv=None):
         found += [f for f in plan_findings(body, files, klasa) if f not in found]
         if not found:
             found = cf.pr_findings(a.tytul, body, files, issue_text(a.issue, a.issue_file))
-        if not a.edytuj:
-            found += branch_findings(run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip())
+        found += branch_findings(run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip())
     except Usage as e:
         print("pr-utworz: %s" % e, file=sys.stderr)
         return 2
