@@ -13,8 +13,8 @@ PR, so a PR cannot loosen the rules that judge it:
      scripts/checks/check_secrets.py, HOM-524). A file GitHub lists without `patch` is read as
      its head blob and scanned whole; binary, over 1 MiB or unreadable refuses (HOM-1071).
   K3 scope: every changed path under deploy/ is covered by the `write_paths` of some agent in
-     the base: .ai/modules/<m>/agent/agent.yaml, else (no module file) the old
-     .ai/cezar/services/<m>/agent.yaml; a stack no agent may write does not merge by itself.
+     the base: .ai/modules/<m>/agent/agent.yaml, else (no module file, name not in MIGRATED) the
+     old .ai/cezar/services/<m>/agent.yaml; a stack no agent may write does not merge by itself.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
@@ -35,6 +35,11 @@ CODEOWNERS = ".github/CODEOWNERS"
 SECRETS = "scripts/checks/check_secrets.py"
 # order as in scripts/agent/kontekst (HOM-928): the module file wins; kontekst reads the working tree
 AGENT_DIRS = (".ai/modules/{}/agent", ".ai/cezar/services/{}")
+# modules that still have an old folder: it is never read for them, because automerge's read() gives
+# None for a failed fetch too and the old file would revive stale write_paths (test keeps the list)
+MIGRATED = frozenset("""beets ezviz-proxy filebrowser firefly glos ha-asus-ladowanie homeassistant
+    immich immich-power-tools iphone-kopia jellyfin navidrome paperless poczta pytania wymiana
+    zdrowie""".split())
 BLOB_LIMIT = 1024 * 1024
 WRITE_RE = re.compile(r"^write_paths:\s*\[(.*)\]\s*$", re.M)
 
@@ -90,7 +95,8 @@ def write_paths(read, agents):
     any other form gives no patterns, so nothing is covered: fail closed)."""
     out = {}
     for name in agents:
-        texts = (read(d.format(name) + "/agent.yaml") for d in AGENT_DIRS)
+        dirs = AGENT_DIRS[:1] if name in MIGRATED else AGENT_DIRS
+        texts = (read(d.format(name) + "/agent.yaml") for d in dirs)
         m = WRITE_RE.search(next((t for t in texts if t is not None), ""))
         if m:
             out[name] = [p.strip().strip("'\"") for p in m.group(1).split(",") if p.strip()]
