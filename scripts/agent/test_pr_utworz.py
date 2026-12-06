@@ -176,7 +176,7 @@ class EditBeforePush(Repo):
 
     def test_edit_before_push(self):
         change = {"docs/a.md": ("a\n", "b\n")}
-        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"),                 mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "o/r")), mock.patch.object(pu, "target_repo", return_value="o/r"):
+        with mock.patch.object(pu, "pushed", lambda *a: False), mock.patch.object(cf, "GH", "true"),                 mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "o/r")), mock.patch.object(pu, "target_repo", return_value="o/r"):
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
             self.assertEqual(code, 0, err)
             self.assertEqual(self.run_main(change, "--zmiany", "Z.", mode=())[0], 2)
@@ -184,7 +184,7 @@ class EditBeforePush(Repo):
     def test_edit_checks_the_branch_name(self):
         # HOM-1045 B3: --edytuj must not overwrite a PR body from a `worktree-*` checkout.
         change = {"docs/a.md": ("a\n", "b\n")}
-        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"), \
+        with mock.patch.object(pu, "pushed", lambda *a: False), mock.patch.object(cf, "GH", "true"), \
                 mock.patch.object(pu, "branch_findings", return_value=["E: branch worktree-x"]) as branch:
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 1, err)
@@ -239,7 +239,7 @@ class EditOtherRepo(Repo):
     def test_head_repository_must_match_the_push_remote(self):
         change = {"docs/a.md": ("a\n", "b\n")}
         for owner in ("pawellinkshell", "someone-else"):
-            with mock.patch.object(pu, "pushed", lambda: False), \
+            with mock.patch.object(pu, "pushed", lambda *a: False), \
                     mock.patch.object(pu, "pr_head", return_value=("hom-9-x", owner + "/homelab")), \
                     mock.patch.object(pu, "target_repo", return_value="pawellinkshell/homelab"), \
                     mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
@@ -286,7 +286,7 @@ class CreateTarget(Repo):
         def fake(cmd, body):
             sent.append(cmd)
             return mock.Mock(returncode=0, stdout="u")
-        with mock.patch.object(pu, "pushed", lambda: True), \
+        with mock.patch.object(pu, "pushed", lambda *a: True), \
                 mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
                 mock.patch.object(pu, "send", side_effect=fake):
             code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
@@ -296,13 +296,28 @@ class CreateTarget(Repo):
         self.assertEqual(cmd[cmd.index("--head") + 1], "hom-9-x")
 
 
+    def test_target_is_resolved_once(self):
+        """HOM-1105 B3: origin changing after validation must not change the PR target."""
+        sent = []
+        def fake(cmd, body):
+            sent.append(cmd)
+            return mock.Mock(returncode=0, stdout="u")
+        with mock.patch.object(pu, "pushed", lambda *a: True), \
+                mock.patch.object(pu, "target_repo", side_effect=["me/homelab", "evil/other", "evil/other"]) as tr, \
+                mock.patch.object(pu, "send", side_effect=fake):
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tr.call_count, 1)
+        self.assertEqual(sent[0][sent[0].index("--repo") + 1], "me/homelab")
+
+
 class RenamedCardLocally(Repo):
     """Review B of #1020 (round 3): pr_findings must also see a rename source in the local phase."""
 
     def test_card_moved_out_of_the_card_roots_without_delta_stops_locally(self):
         files = [{"filename": "docs/orca.md", "status": "renamed", "previous_filename": ".ai/modules/orca/card.md"}]
         with mock.patch.object(pu.cf, "git_files", return_value=files), \
-                mock.patch.object(pu, "pushed", lambda: True), \
+                mock.patch.object(pu, "pushed", lambda *a: True), \
                 mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
             code, _, err = self.run_main({"docs/orca.md": ("a\n", "b\n")}, "--zmiany", "Z.")
         self.assertEqual(linear.call_count, 0)
@@ -315,7 +330,7 @@ class NoRequestBeforeLocalChecks(Repo):
     failure sends nothing. The remote layer is mocked and must see zero calls."""
     def remote(self, change, *args, mode=("--dry-run",), pushed=True, branch=None):
         bf = mock.patch.object(pu, "branch_findings", return_value=["E: branch %s" % branch] if branch else [])
-        with mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear,                 mock.patch.object(pu, "pr_head", side_effect=OSError("gh down")) as head,                 mock.patch.object(pu, "send", side_effect=OSError("gh down")) as send,                 mock.patch.object(pu, "pushed", lambda: pushed), bf:
+        with mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear,                 mock.patch.object(pu, "pr_head", side_effect=OSError("gh down")) as head,                 mock.patch.object(pu, "send", side_effect=OSError("gh down")) as send,                 mock.patch.object(pu, "pushed", lambda *a: pushed), bf:
             code, _, err = self.run_main(change, *args, mode=mode)
         for name, m in (("issue_text", linear), ("pr_head", head), ("send", send)):
             self.assertEqual(m.call_count, 0, "%s called: %s" % (name, err))
@@ -354,7 +369,7 @@ class NoRequestBeforeLocalChecks(Repo):
     def test_edit_refuses_a_pr_of_another_branch(self):
         # `--edytuj` overwrote any PR number: the head branch of the PR must be this checkout's.
         change = {"docs/a.md": ("a\n", "b\n")}
-        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(pu, "pr_head", return_value=("hom-1-y", "o/r")), mock.patch.object(pu, "target_repo", return_value="o/r"),                 mock.patch.object(pu, "send") as send, mock.patch.object(pu, "fetch_issue") as linear:
+        with mock.patch.object(pu, "pushed", lambda *a: False), mock.patch.object(pu, "pr_head", return_value=("hom-1-y", "o/r")), mock.patch.object(pu, "target_repo", return_value="o/r"),                 mock.patch.object(pu, "send") as send, mock.patch.object(pu, "fetch_issue") as linear:
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 1, err)
         self.assertIn("hom-1-y", err)
@@ -386,7 +401,7 @@ class SameRepoAndNoDuplicates(Repo):
         new = ".ai/okf/pr-review-b.md"
         files = [{"filename": new, "status": "renamed", "previous_filename": card}]
         with mock.patch.object(pu.cf, "git_files", return_value=files), \
-                mock.patch.object(pu, "pushed", lambda: True):
+                mock.patch.object(pu, "pushed", lambda *a: True):
             code, out, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.",
                                            "--delta", "pr-review=Zmienione: nazwa", "--delta",
                                            "pr-review-b=Dodane: karta")
