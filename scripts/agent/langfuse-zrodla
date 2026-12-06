@@ -177,18 +177,24 @@ def verdict_score(rid, oid, out, at, rnd=None):
     return s
 
 
+def title_round(run):
+    """" run N" at the end of a pr-review title, with its optional ", not counted…" note; else None."""
+    m = re.search(r" run (\d+)(?:, not counted[^\[]*)?$", START_TAG_RE.sub("", run.get("title") or ""))
+    return int(m[1]) if m else None
+
+
 def cezar_scores(run):
     outputs = (run.get("graphState") or {}).get("outputs") or {}
     out = [verdict_score(run["id"], f"{run['id']}:{s['id']}", outputs.get(s["id"]),
-                         s.get("finishedAt") or s["startedAt"])
+                         s.get("finishedAt") or s["startedAt"], title_round(run))
            for s in run.get("steps") or []
            if isinstance(s, dict) and s.get("id") == "verdict" and s.get("startedAt")]
     return [s for s in out if s]
 
 
 def orca_scores(run):
-    """Round: " run N" of the title (scripts/agent/pr-review), else the n-th verdict of the run."""
-    m = re.search(r" run (\d+)$", START_TAG_RE.sub("", run.get("title") or ""))
+    """Round: title_round(), else the n-th verdict of the run."""
+    rnd = title_round(run)
     out, n = [], 0
     for s in run.get("steps") or []:
         if not isinstance(s, dict) or s.get("id") != "verdict":
@@ -198,7 +204,7 @@ def orca_scores(run):
             continue
         oid = f"{run['id']}:verdict" if n == 1 else f"{run['id']}:verdict#{n}"
         score = verdict_score(run["id"], oid, s.get("outputs"), s.get("finishedAt") or s["startedAt"],
-                              int(m[1]) if m else n)
+                              rnd or n)
         if score:
             out.append(score)
     return out
