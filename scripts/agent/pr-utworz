@@ -304,7 +304,7 @@ def parser():
     ap.add_argument("--base", action=Once)
     ap.add_argument("--edytuj", action=Once, type=int)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732, HOM-1143): write `<command>; Sprawdzenie: <how to check after the deploy>; Wycofanie: <how to go back>`, e.g. `ssh pve-op app-deploy x; Sprawdzenie: smoke OK; Wycofanie: ssh pve-op app-deploy x z poprzedniego commita`; the command (`app-deploy x` or `deploy x`, the method of pve-op policy.toml) stands in the first part; the labels decide, words do not; an empty part or `brak` is a gap")
+    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732, HOM-1143): write `<command>; Sprawdzenie: <how to check after the deploy>; Wycofanie: <how to go back>`, e.g. `ssh pve-op app-deploy x; Sprawdzenie: smoke OK; Wycofanie: ssh pve-op app-deploy x z poprzedniego commita`; the command (`app-deploy x` or `deploy x`, the method of pve-op policy.toml) stands in the first part; the labels decide, words do not; the check and the rollback stand on the line of their label; an empty part or `brak` is a gap")
     ap.add_argument("--eval", action=Once, help="line `Eval: …` (HOM-732)")
     return ap
 

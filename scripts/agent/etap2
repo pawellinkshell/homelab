@@ -17,7 +17,7 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
                  test_*.py): the body's `Wdrożenie:` line or `## Wdrożenie` section has three labelled
                  parts, `Wdrożenie: <command>; Sprawdzenie: <how>; Wycofanie: <how>` (HOM-1143); the
                  method of pve-op policy.toml for every target must stand in the Wdrożenie part, the
-                 other two must be present and not empty; their truth is the reviewer's job
+                 other two must be present and not empty on the line of their label; their truth is the reviewer's job
   ok, findings   pass = every field passes; one finding line per failure
 
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
@@ -105,8 +105,6 @@ POLICY = os.path.join(ROOT, POLICY_PATH)
 LABEL = re.compile(r"(?<![\w-])(Wdrożenie|Sprawdzenie|Wycofanie)\s*:", re.I)
 LABEL_FORM = "Wdrożenie: <komenda>; Sprawdzenie: <jak>; Wycofanie: <jak>"
 NEGATION = re.compile(r"^\W*(?:brak|bez|nie|n/d)(?![\w])", re.I)  # a short closed list: the part says "none"
-# lines of the PR body that stand under a section without a heading of their own (HOM-1143 B3)
-BODY_META = re.compile(r"(?:Klasa|Eval|OKF-unchanged)\s*:|(?:closes|fixes|resolves)\s+HOM-\d+", re.I)
 HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)  # `\Z`: one pass over many unclosed openers
 NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
 # `ssh <options> [user@]pve-op <options>` and `deploy <target> <trailing options>` are one unit each,
@@ -129,16 +127,13 @@ def body_hash(body):
 
 def plan_text(body):
     """The `Wdrożenie:` lines, the `Sprawdzenie:`/`Wycofanie:` lines that follow one outside a
-    heading, and the `## Wdrożenie` section of a PR body. The section ends at the next heading or at
-    a metadata line (BODY_META); HTML comments are dropped, the reader never sees them."""
+    heading, and the `## Wdrożenie` section of a PR body. HTML comments are dropped, the reader never
+    sees them; their line breaks stay, so no later line moves up to a label."""
     out, inside, after = [], False, False
-    for line in HTML_COMMENT.sub(" ", body or "").splitlines():
+    for line in HTML_COMMENT.sub(lambda m: "\n" * m[0].count("\n") or " ", body or "").splitlines():
         s = line.strip()
         if s.startswith("#"):
             inside, after = re.match(r"^#+\s*Wdrożenie\b", s) is not None, False
-            continue
-        if BODY_META.match(s):
-            inside, after = False, False
             continue
         if s.startswith("Wdrożenie:"):
             after = True
@@ -149,7 +144,9 @@ def plan_text(body):
 
 def plan_parts(text):
     """{canonical label: text} and the labels written more than once. Text before the first label
-    is the Wdrożenie part (the `## Wdrożenie` section may start with the command)."""
+    is the Wdrożenie part (the `## Wdrożenie` section may start with the command). That part may run
+    over lines; Sprawdzenie and Wycofanie are only the text on the label's own line, so no later line
+    of the body fills an empty one (HOM-1143 B3)."""
     pieces = LABEL.split(text)
     items = [("Wdrożenie", pieces[0])] if re.search(r"\w", pieces[0]) else []
     items += [(l.capitalize(), x) for l, x in zip(pieces[1::2], pieces[2::2])]
@@ -157,6 +154,8 @@ def plan_parts(text):
     for label, x in items:
         if label in parts and label not in dup:
             dup.append(label)
+        if label != "Wdrożenie":
+            x = x.split("\n", 1)[0]
         parts[label] = parts.get(label, "") + " " + x
     return parts, dup
 
@@ -238,9 +237,9 @@ def plan(body, files, klasa, policy=None):
     braki += ["etykieta `%s:` występuje więcej niż raz; zostaw jedną" % x for x in dup]
     if not dup:
         if part_empty(parts.get("Sprawdzenie", ""), targets, False):
-            braki.append("`Sprawdzenie: <jak sprawdzić po wdrożeniu>` (samo wdrożenie ani nazwa celu to nie sprawdzenie)")
+            braki.append("`Sprawdzenie: <jak sprawdzić po wdrożeniu>` (w linii etykiety; samo wdrożenie ani nazwa celu to nie sprawdzenie)")
         if part_empty(parts.get("Wycofanie", ""), targets, True):
-            braki.append("`Wycofanie: <jak cofnąć>` (nie `brak`, nie `bez`)")
+            braki.append("`Wycofanie: <jak cofnąć>` (w linii etykiety; nie `brak`, nie `bez`)")
     return {"wymagany": True, "ok": not braki, "cele": targets, "braki": braki}
 
 
