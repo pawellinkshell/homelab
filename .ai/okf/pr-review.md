@@ -4,7 +4,7 @@ description: Cezar PR review runs, their limit and resume, PR labels, and autome
 domain: agent-factory
 code_refs: [scripts/agent/klasy.json, scripts/agent/pr-review, scripts/agent/etap2, scripts/agent/test_etap2.py, scripts/agent/ewaluacja_pr.py, scripts/agent/test_ewaluacja_pr.py, scripts/orca/rejestr.py, scripts/agent/pr-utworz, scripts/agent/test_pr_utworz.py, scripts/checks/check_forma.py, scripts/checks/test_check_forma.py, scripts/agent/recenzja-b, scripts/agent/test_recenzja_b.py, .ai/cezar/workflows/pr-review-b.yaml, scripts/agent/kryteria-dowody, scripts/agent/test_kryteria_dowody.py, .claude/hooks/recenzja-przed-koncem.py, .claude/hooks/test_recenzja_przed_koncem.py, scripts/agent/pr-etykiety, scripts/agent/automerge, .claude/hooks/pr-etykiety.py, scripts/agent/test_pr_review.py, scripts/agent/test_pr_etykiety.py, scripts/agent/test_automerge.py, scripts/agent/podziel-pr, scripts/agent/test_podziel_pr.py, .ai/cezar/workflows/pr-review.yaml, .ai/orca/workflows/pr-review.yaml, .ai/orca/workflows/pr-review-b.yaml, scripts/agent/test_pr_review_diff.py, scripts/agent/zdalnie.py]
 docs: [docs/pr-review.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:01:00Z}
 stale_after: "2027-02-21"
 ---
 # PR review, labels and automerge
