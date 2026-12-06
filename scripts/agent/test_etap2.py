@@ -107,6 +107,9 @@ class RulesTest(unittest.TestCase):
         cases = [(STACK, "deploy homepage", False), (STACK, "app-deploy homepage", True),
                  (comp, "app-deploy smoke", False), (comp, "deploy smoke", True),
                  ([{"filename": "deploy/nowy-x/a.yaml"}], "deploy nowy-x", True)]  # unlisted: either
+        # a target named like a check word is not a check (`smoke` the component vs a smoke test)
+        p = et.plan("Wdrożenie: deploy smoke, rollback: revert PR" + chr(10), comp, "B")
+        self.assertEqual(p["braki"], ["sprawdzenie po wdrożeniu (smoke, curl, status …)"])
         for files, text, ok in cases:
             self.assertEqual(et.plan("Wdrożenie: " + text + tail, files, "B")["ok"], ok, text)
 

@@ -155,9 +155,11 @@ def plan(body, files, klasa):
         m = deploy_method(t)
         if not re.search(METODA % (re.escape(m) if m else "(?:app-deploy|deploy)", re.escape(t)), text):
             braki.append("metoda: `%s %s`" % (m, t) if m else "metoda: `app-deploy %s` albo `deploy %s`" % (t, t))
-    if not SPRAWDZENIE.search(text):
+    # the method and name of a target are not a check: `deploy smoke` must not count as `smoke`
+    rest = re.sub(METODA % ("(?:app-deploy|deploy)", "(?:%s)" % "|".join(map(re.escape, targets))), " ", text)
+    if not SPRAWDZENIE.search(rest):
         braki.append("sprawdzenie po wdrożeniu (smoke, curl, status …)")
-    if not WYCOFANIE.search(text):
+    if not WYCOFANIE.search(rest):
         braki.append("wycofanie (jak cofnąć)")
     return {"wymagany": True, "ok": not braki, "cele": targets, "braki": braki}
 
