@@ -202,6 +202,11 @@ class DeployPlan(Repo):
             self.assertEqual(code, 1, err)
             self.assertIn("E:", err)
             linear.assert_not_called()
+        # A finding outside the deploy plan too: a changed card without its `--delta`.
+        with mock.patch.object(pu, "issue_text", side_effect=OSError("linear down")) as linear:
+            code, _, err = self.run_main(NothingLost.CHANGE, "--zmiany", "Z.")
+        self.assertEqual(code, 1, err)
+        linear.assert_not_called()
         ok = "ssh pve-op app-deploy spliit, potem smoke; wycofanie: revert PR"
         with mock.patch.object(pu, "issue_text", return_value=ISSUE) as linear:
             code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok)
