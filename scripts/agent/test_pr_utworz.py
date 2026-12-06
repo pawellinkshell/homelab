@@ -559,6 +559,24 @@ class EditBase(Repo):
         self.assertEqual(code, 0, err)
         self.assertEqual(send.call_count, 1)
 
+    def test_edit_stops_when_the_pr_changes_during_the_lookup(self):
+        bases = iter([("HEAD~1", None), ("release", None)])
+        def moving(n, t):
+            b, _ = next(bases)
+            return b, t.head
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "pr_base", side_effect=moving),                 mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("changed while", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_edit_keeps_a_stdin_argument_through_both_validations(self):
+        sent = []
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu.sys, "stdin", io.StringIO("stdin text")),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(b) or mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "-", mode=("--edytuj", "5"))
+        self.assertEqual(code, 0, err)
+        self.assertIn("stdin text", sent[0])
+
     def test_merged_main_stays_out_of_the_validated_diff(self):
         """A main merged into HEAD: merge_base is main's tip, so its deploy change needs no plan."""
         with tempfile.TemporaryDirectory() as d:
