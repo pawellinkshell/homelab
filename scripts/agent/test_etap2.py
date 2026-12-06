@@ -114,7 +114,8 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(p["braki"], ["sprawdzenie po wdrożeniu (smoke, curl, status …)"])
         cases += [(STACK, "app-deploy homepage.old", False), (STACK, "app-deploy homepage.", True),
                   (STACK, "app-deploy homepage/old", False), (STACK, "`app-deploy homepage`", True),
-                  (STACK, "app-deploy homepage_x", False)]
+                  (STACK, "app-deploy homepage_x", False),
+                  (STACK, "app-deploy homepage:old", False), (STACK, "app-deploy homepage,old", False)]
         for files, text, ok in cases:
             self.assertEqual(et.plan("Wdrożenie: " + text + tail, files, "B")["ok"], ok, text)
 
