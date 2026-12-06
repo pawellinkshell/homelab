@@ -160,6 +160,16 @@ class FindingsTest(unittest.TestCase):
                 if (REPO / ".ai/cezar/services" / p.parents[1].name / "agent.yaml").is_file()}
         self.assertEqual(sorted(both - getattr(rb, "MIGRATED", frozenset())), [])
 
+    def test_added_module_file_over_old_folder_needs_migrated(self):
+        # HOM-991 A2: the base list decides, so a PR adding a module file next to a live old folder
+        # must not pass until MIGRATED names it (second review b: the unit test may not run for it)
+        r = reader(**{".ai/cezar/services/newmod/agent.yaml": "write_paths: [deploy/newmod/**]\n"})
+        add = {"filename": ".ai/modules/newmod/agent/agent.yaml", "status": "added",
+               "patch": "@@ -0,0 +1 @@\n+write_paths: [deploy/newmod/**]\n"}
+        self.assertEqual(rb.findings([add], r, ["newmod"]),
+                         ["K3 module newmod has an old agent folder but is not in MIGRATED"])
+        self.assertEqual(rb.findings([dict(add, status="modified")], r, ["newmod"]), [])
+
     def test_old_folder_covers_without_module_file(self):
         # HOM-991 A3
         r = reader(**{".ai/modules": '[{"name": "spliit", "type": "dir"}]',
