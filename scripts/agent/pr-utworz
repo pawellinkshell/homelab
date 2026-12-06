@@ -157,8 +157,10 @@ def target_repo():
 def pushed():
     """Read-only git check: `origin` has this branch at exactly HEAD."""
     head = run(["git", "rev-parse", "HEAD"]).stdout.strip()
-    out = run(["git", "ls-remote", "origin", "refs/heads/" + branch_name()]).stdout.split()
-    return bool(head) and out[:1] == [head]
+    ref = "refs/heads/" + branch_name()
+    # ls-remote matches a pattern as a path suffix, so compare the ref name itself.
+    got = [l.split() for l in run(["git", "ls-remote", "origin", ref]).stdout.splitlines()]
+    return bool(head) and [head, ref] in got
 
 
 def branch_findings(branch):
