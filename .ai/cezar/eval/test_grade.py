@@ -872,6 +872,13 @@ class CostReport(unittest.TestCase):
 
 
 class EndToEnd(unittest.TestCase):
+    def setUp(self):
+        # run_checks.py exports CEZ_BASE, a homelab commit the throwaway repos here do not have.
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("CEZ_BASE", None)
+
     """main() on a recorded run: history, report, exit code; no API, no Linear."""
 
     def test_main_offline(self):
