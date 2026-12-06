@@ -50,6 +50,7 @@ import importlib.util
 import os
 import re
 import subprocess
+from urllib.parse import quote
 import sys
 from typing import NamedTuple
 
@@ -182,7 +183,7 @@ def pushed(t):
     exactly the validated commit. Not `git ls-remote`: url.*.insteadOf could point it elsewhere (HOM-1105 B3)."""
     if not t.repo or not t.head:
         return False
-    r = run([cf.GH, "api", "--hostname", "github.com", "repos/%s/git/ref/heads/%s" % (t.repo, t.branch),
+    r = run([cf.GH, "api", "--hostname", "github.com", "repos/%s/git/ref/heads/%s" % (t.repo, quote(t.branch, safe="/")),
              "--jq", ".object.sha"])
     if r.returncode:
         if "404" in r.stderr or "Not Found" in r.stderr:

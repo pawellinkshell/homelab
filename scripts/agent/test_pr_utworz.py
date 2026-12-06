@@ -283,6 +283,15 @@ class ExplicitTarget(unittest.TestCase):
         self.assertEqual(seen, [[pu.cf.GH, "api", "--hostname", "github.com",
                                  "repos/me/homelab/git/ref/heads/hom-9-x", "--jq", ".object.sha"]])
 
+    def test_pushed_encodes_the_branch_in_the_ref_url(self):
+        seen = []
+        def fake(cmd, **kw):
+            seen.append(cmd)
+            return mock.Mock(returncode=0, stdout="abc"+chr(10), stderr="")
+        with mock.patch.object(pu, "run", fake):
+            self.assertTrue(pu.pushed(pu.Target("me/hom-9-x#1 y?", "u", "me/homelab", "abc")))
+        self.assertEqual(seen[0][4], "repos/me/homelab/git/ref/heads/me/hom-9-x%231%20y%3F")
+
     def test_pushed_missing_branch_and_sha_mismatch_are_false_other_errors_raise(self):
         tgt = pu.Target("hom-9-x", "u", "me/homelab", "abc")
         for res, want in ((mock.Mock(returncode=1, stdout="", stderr="gh: Not Found (HTTP 404)"), False),
