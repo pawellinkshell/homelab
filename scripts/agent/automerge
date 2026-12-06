@@ -470,7 +470,7 @@ def module_reasons(files, fetch, agents):
         mod = recenzja_b()
     except (OSError, SyntaxError) as e:
         return ["cannot load %s: %s" % (RECENZJA_B, e)]
-    adds = [f for f in files if f.get("status") == "added"
+    adds = [f for f in files if f.get("status") in ("added", "renamed")
             and re.fullmatch(r"\.ai/modules/[^/]+/agent/agent\.yaml", f["filename"])]
     return ["module file check " + x for x in mod.findings(adds, lambda path: fetch(path, "base"), agents)
             if x.startswith("K3 module ")]
@@ -819,7 +819,7 @@ def main():
         rev_b, entry["review_b_run"] = second_reasons(cezar_runs, a.pr, sha, files, fetch,
                                                       base_agents(pr))
         reasons += rev_b
-    elif any(f.get("status") == "added" and f["filename"].startswith(".ai/modules/") for f in files):
+    elif any(f.get("status") in ("added", "renamed") and f["filename"].startswith(".ai/modules/") for f in files):
         reasons += module_reasons(files, fetch, base_agents(pr))
     if reasons:
         print("automerge: refused PR #%d at %s; the owner merges it:" % (a.pr, sha[:7]))
