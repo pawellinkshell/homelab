@@ -268,16 +268,30 @@ class ExplicitTarget(unittest.TestCase):
             with mock.patch.object(pu, "ROOT", d):
                 self.assertEqual(pu.resolve_target()[:3], ("hom-9-x", "git@github.com:Me/homelab.git", "me/homelab"))
 
-    def test_remote_branch_must_equal_head(self):
-        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as bare:
-            subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
-            git = self.repo(d, bare)
-            with mock.patch.object(pu, "ROOT", d):
-                self.assertFalse(pu.pushed(pu.resolve_target()))
-                subprocess.run(git + ["push", "-q", "origin", "hom-9-x"], check=True)
-                self.assertTrue(pu.pushed(pu.resolve_target()))
-                subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "chore: y (HOM-9)"], check=True)
-                self.assertFalse(pu.pushed(pu.resolve_target()))
+    def test_pushed_asks_gh_for_the_target_repo_ref(self):
+        """HOM-1105 B3: same client and repo as gh pr create; a chained insteadOf config cannot change it."""
+        seen = []
+        def fake(cmd, **kw):
+            seen.append(cmd)
+            return mock.Mock(returncode=0, stdout="abc\n", stderr="")
+        with tempfile.TemporaryDirectory() as d:
+            git = self.repo(d, "git@github.com:Me/homelab.git")
+            for kv in (("url.https://a/.insteadOf", "git@github.com:"), ("url.https://b/.insteadOf", "https://a/")):
+                subprocess.run(git + ["config", *kv], check=True)
+            with mock.patch.object(pu, "ROOT", d), mock.patch.object(pu, "run", fake):
+                self.assertTrue(pu.pushed(pu.Target("hom-9-x", "u", "me/homelab", "abc")))
+        self.assertEqual(seen, [[pu.cf.GH, "api", "--hostname", "github.com",
+                                 "repos/me/homelab/git/ref/heads/hom-9-x", "--jq", ".object.sha"]])
+
+    def test_pushed_missing_branch_and_sha_mismatch_are_false_other_errors_raise(self):
+        tgt = pu.Target("hom-9-x", "u", "me/homelab", "abc")
+        for res, want in ((mock.Mock(returncode=1, stdout="", stderr="gh: Not Found (HTTP 404)"), False),
+                          (mock.Mock(returncode=0, stdout="def\n", stderr=""), False)):
+            with mock.patch.object(pu, "run", return_value=res):
+                self.assertIs(pu.pushed(tgt), want)
+        with mock.patch.object(pu, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="HTTP 401")):
+            with self.assertRaises(OSError):
+                pu.pushed(tgt)
 
 class CreateTarget(Repo):
     def test_create_names_repo_and_head_explicitly(self):
@@ -382,15 +396,6 @@ class CreateTarget(Repo):
         self.assertEqual(code, 1, err)
         self.assertIn("moved", err)
         self.assertEqual(send.call_count, 0)
-
-    def test_ls_remote_asks_the_target_url_not_origin(self):
-        seen = []
-        def fake(cmd, **kw):
-            seen.append(cmd)
-            return mock.Mock(stdout="abc\trefs/heads/hom-9-x\n")
-        with mock.patch.object(pu, "run", fake):
-            self.assertTrue(pu.pushed(pu.Target("hom-9-x", "https://github.com/me/homelab.git", "me/homelab", "abc")))
-        self.assertEqual(seen, [["git", "ls-remote", "https://github.com/me/homelab.git", "refs/heads/hom-9-x"]])
 
     def test_target_is_resolved_once(self):
         """HOM-1105 B3: origin changing after validation must not change the PR target."""
@@ -502,17 +507,6 @@ class SameRepoAndNoDuplicates(Repo):
                                            "--delta", "pr-review=Zmienione: nazwa", "--delta",
                                            "pr-review-b=Dodane: karta")
         self.assertEqual(code, 0, err)
-
-    def test_pushed_needs_the_exact_ref(self):
-        for ref, want in (("refs/heads/hom-9-x", True), ("refs/other/refs/heads/hom-9-x", False)):
-            def fake(cmd, ref=ref, **kw):
-                if cmd[:2] == ["git", "ls-remote"]:
-                    return mock.Mock(stdout="abc\t%s\n" % ref)
-                if "--abbrev-ref" in cmd:
-                    return mock.Mock(stdout="hom-9-x\n")
-                return mock.Mock(stdout="abc\n")
-            with mock.patch.object(pu, "run", fake):
-                self.assertEqual(pu.pushed(pu.Target("hom-9-x", "u", "o/r", "abc")), want, ref)
 
 
 class LineOnlyAndHost(Repo):

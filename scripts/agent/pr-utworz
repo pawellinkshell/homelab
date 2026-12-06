@@ -178,11 +178,17 @@ def target_repo(url):
 
 
 def pushed(t):
-    """Read-only git check: the URL of the target has its branch at exactly the validated commit."""
-    ref = "refs/heads/" + t.branch
-    # ls-remote matches a pattern as a path suffix, so compare the ref name itself.
-    got = [l.split() for l in run(["git", "ls-remote", t.url, ref]).stdout.splitlines()]
-    return bool(t.head) and [t.head, ref] in got
+    """GitHub request, same client and repo as `gh pr create`: the target repo has the branch at
+    exactly the validated commit. Not `git ls-remote`: url.*.insteadOf could point it elsewhere (HOM-1105 B3)."""
+    if not t.repo or not t.head:
+        return False
+    r = run([cf.GH, "api", "--hostname", "github.com", "repos/%s/git/ref/heads/%s" % (t.repo, t.branch),
+             "--jq", ".object.sha"])
+    if r.returncode:
+        if "404" in r.stderr or "Not Found" in r.stderr:
+            return False
+        raise OSError("gh api ref %s: %s" % (t.branch, (r.stderr.strip() or "no answer")[:200]))
+    return r.stdout.strip() == t.head
 
 
 def branch_findings(branch):
