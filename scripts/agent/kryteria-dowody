@@ -191,9 +191,8 @@ def card_id(path):
 
 
 def id_pattern(path):
-    """A bare card id as a word; a root id (`platform`) is not named by `platform/<x>`."""
-    cid = card_id(path)
-    return r"(?<![\w-])%s(?![\w%s-])" % (re.escape(cid), "/" if cid in ("infra", "platform") else "")
+    """A bare card id as a whole word; a part of a longer path (`platform/<x>`) does not name it."""
+    return r"(?<![\w/-])%s(?![\w/-])" % re.escape(card_id(path))
 
 
 def parse_diff(diff):
