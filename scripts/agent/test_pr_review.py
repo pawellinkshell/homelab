@@ -640,7 +640,7 @@ class PrReviewTest(unittest.TestCase):
         pr = json.loads((self.tmp / "pr.json").read_text())
         pr["files"].append({"path": "docs/moved-cezar.md"})
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        (self.tmp / "renames").write_text(".ai/okf/cezar.md\n")
+        (self.tmp / "renames").write_text(json.dumps(".ai/okf/cezar.md") + "\n")
         r = self.start()  # no pr.diff: the compare call exits 9
         self.assertIn("no PR diff for E rows", r.stderr)
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
@@ -652,12 +652,23 @@ class PrReviewTest(unittest.TestCase):
         pr = json.loads((self.tmp / "pr.json").read_text())
         pr["files"].append({"path": "docs/moved-cezar.md"})
         (self.tmp / "pr.json").write_text(json.dumps(pr))
-        (self.tmp / "renames").write_text(".ai/okf/cezar.md\n")
+        (self.tmp / "renames").write_text(json.dumps(".ai/okf/cezar.md") + "\n")
         (self.tmp / "headsha").write_text("c" * 40)
         r = self.start()
         self.assertIn("no rename sources for E rows", r.stderr)
         header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
         self.assertNotIn("E: card delta missing", header)
+
+    def test_rename_source_with_a_space_stays_one_path(self):
+        # Review B (#1020, round 10): split on whitespace made `config.md` + `old.yml` of one path.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["files"].append({"path": "docs/moved.md"})
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        (self.tmp / "renames").write_text(json.dumps("deploy/homepage/config.md old.yml") + "\n")
+        self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("E: deploy command missing: PR changes stack homepage", header)
 
     def test_evidence_rows_kept_when_diff_times_out(self):
         # Review B B3: a failing optional input (here the diff fetch hangs) keeps the other E rows.
