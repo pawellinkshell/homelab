@@ -238,7 +238,7 @@ Ręcznie: `ssh pve-op drift` (czytelna lista), `python3 /usr/local/lib/homelab-s
 
 ## Node.js, pyright, claude-hud i okf w CT 103 (HOM-374, HOM-452)
 
-Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i aktualizuje je skrypt [`scripts/agent/node-update`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/node-update) (apt nie widzi tych plików).
+Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i aktualizuje je skrypt [`scripts/agent/node-update`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/node-update) (apt nie widzi tych plików). Systemowego `nodejs` z apt w CT 103 nie ma i nie jest potrzebny: `merge-guard.service` ma `~/.local/bin` na `PATH`, więc etap `run_checks` bramki wykonuje testy panelu (`PanelBlocks`) tym Node. W powłoce `ssh` bez logowania `node` nie jest na `PATH`; testy panelu szukają go też w `~/.local/bin`, a gdy go nie ma, kończą się błędem zamiast pominięcia ([HOM-1100](https://linear.app/pawel-linkshell-homelab/issue/HOM-1100)).
 
 | Warstwa | Skąd | Aktualizacja |
 |---|---|---|
