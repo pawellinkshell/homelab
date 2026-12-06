@@ -414,15 +414,25 @@ def recenzja_b():
 
 
 def base_agents(pr):
-    """Cezar agent folders at the PR base (GitHub contents API), None when unreadable."""
-    r = call([GH, "api", "repos/{owner}/{repo}/contents/.ai/cezar/services?ref=%s"
-              % pr.get("baseRefOid")])
-    if r.returncode or not pr.get("baseRefOid"):
+    """Agent names at the PR base: the folders under the roots of recenzja-b AGENT_DIRS (GitHub
+    contents API). A missing root lists nothing (T7 removes .ai/cezar/services); None, so a
+    refusal, on any other failure and when no root exists (a bad ref answers 404 too, HOM-1110)."""
+    if not pr.get("baseRefOid"):
         return None
+    names, found = [], False
     try:
-        return [e["name"] for e in json.loads(r.stdout) if e.get("type") == "dir"]
-    except (ValueError, KeyError, TypeError):
+        for d in recenzja_b().AGENT_DIRS:
+            r = call([GH, "api", "repos/{owner}/{repo}/contents/%s?ref=%s"
+                      % (d.split("/{}")[0], pr["baseRefOid"])])
+            if r.returncode:
+                if "(HTTP 404)" in r.stderr:
+                    continue
+                return None
+            found = True
+            names += [e["name"] for e in json.loads(r.stdout) if e.get("type") == "dir"]
+    except (OSError, SyntaxError, ValueError, KeyError, TypeError, AttributeError):
         return None
+    return list(dict.fromkeys(names)) if found else None
 
 
 def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text):
@@ -432,7 +442,7 @@ def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text)
     (CODEOWNERS, check_secrets, agent write_paths)."""
     out, run_id = review_reasons(runs, number, sha, text_of, workflow=SECOND_WORKFLOW)
     if agents is None:
-        out.append("cannot list .ai/cezar/services at the base for the write_paths check")
+        out.append("cannot list the agent folders at the base for the write_paths check")
         return out, run_id
     try:
         mod = recenzja_b()
