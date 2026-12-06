@@ -96,13 +96,41 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("- Write only: deploy/spliit/**, .ai/modules/spliit/**.", b)
         self.assertIn("Service `spliit` (domain `papers-and-money`).", b)
 
+    def test_platform_agent_without_old_folder(self):  # HOM-1127 A1: a tree after T7
+        root = Path(_mkdtemp())
+        files = {
+            ".ai/platform/services/homepage/agent/agent.yaml":
+                "service: homepage\ndomain: platform\nmcp: []\ncontext:\n  - .ai/platform/services/homepage/card.md\n"
+                "write_paths: [deploy/homepage/**]\n",
+            ".ai/platform/services/homepage/card.md": "x\n",
+            ".ai/modules/spliit/agent/agent.yaml": "service: spliit\nmcp: []\nwrite_paths: [deploy/spliit/**]\n",
+        }
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, encoding="utf-8")
+        K._miniyaml()
+        old = K.REPO
+        K.REPO = root
+        try:
+            self.assertEqual(K.agent_names(), ["homepage", "spliit"])
+            self.assertEqual(K.agent_file("homepage"), ".ai/platform/services/homepage/agent/agent.yaml")
+            self.assertEqual(K.path_agents("fix deploy/homepage/services.yaml"), ["homepage"])
+            self.assertIn("--- .ai/platform/services/homepage/card.md ---", K.build([("homepage", "service", "homepage")], memory=False))
+        finally:
+            K.REPO = old
+
+    def test_platform_agent_keeps_old_invariants(self):  # HOM-1127 A1: invariants stay in the old folder until T7
+        self.assertEqual(K.agent_file("homepage"), ".ai/platform/services/homepage/agent/agent.yaml")
+        self.assertTrue(any(r.startswith("- ports-on-host-ip:") for r in K._invariants("homepage")))
+
     def test_module_wins_over_old_folder(self):  # HOM-928 A2: one source, the module file
         for m in ("firefly", "paperless"):
             self.assertTrue((K.REPO / f".ai/cezar/services/{m}/agent.yaml").is_file(), m)
             self.assertEqual(K.agent_file(m), f".ai/modules/{m}/agent/agent.yaml")
             self.assertIn(f".ai/modules/{m}/**", K.agent(m)["write_paths"])
         # an agent without a module (picked live: T6 keeps adding modules) reads its old folder
-        old = next(n for n in K.agent_names() if not (K.REPO / f".ai/modules/{n}/agent/agent.yaml").is_file())
+        old = next(n for n in K.agent_names() if not (K.REPO / f".ai/modules/{n}/agent/agent.yaml").is_file()
+                   and not (K.REPO / f".ai/platform/services/{n}/agent/agent.yaml").is_file())
         self.assertEqual(K.agent_file(old), f".ai/cezar/services/{old}/agent.yaml")
         self.assertIsNone(K.agent_file("nie-ma-takiego"))
         self.assertEqual(K.agent_names().count("paperless"), 1)

@@ -134,12 +134,15 @@ def frontmatter(path):
 
 OLD_DIR = ".ai/cezar/services/{}"
 MODULE_DIR = ".ai/modules/{}"
+PLATFORM_DIR = ".ai/platform/services/{}"  # HOM-1127
 
 
 def agent_yaml(root, svc):
     """(text, folder) of the agent's agent.yaml: the module file .ai/modules/<m>/agent/agent.yaml
-    wins over the old .ai/cezar/services/<s>/agent.yaml (HOM-928); None when neither exists."""
+    wins over the platform file .ai/platform/services/<s>/agent/agent.yaml (HOM-1127), which wins
+    over the old .ai/cezar/services/<s>/agent.yaml (HOM-928); None when none exists."""
     for path, folder in ((MODULE_DIR.format(svc) + "/agent/agent.yaml", MODULE_DIR.format(svc)),
+                         (PLATFORM_DIR.format(svc) + "/agent/agent.yaml", PLATFORM_DIR.format(svc)),
                          (OLD_DIR.format(svc) + "/agent.yaml", OLD_DIR.format(svc))):
         try:
             return (Path(root) / path).read_text(encoding="utf-8"), folder
@@ -149,9 +152,10 @@ def agent_yaml(root, svc):
 
 
 def agent_names(root):
-    """Agent names of both roots (modules with agent/agent.yaml, old service folders)."""
+    """Agent names of every root (modules and platform services with agent/agent.yaml, old folders)."""
     out = {p.parent.name for p in (Path(root) / ".ai/cezar/services").glob("*/agent.yaml")}
-    out |= {p.parent.parent.name for p in (Path(root) / ".ai/modules").glob("*/agent/agent.yaml")}
+    for r in (".ai/modules", ".ai/platform/services"):
+        out |= {p.parent.parent.name for p in (Path(root) / r).glob("*/agent/agent.yaml")}
     return sorted(out)
 
 
@@ -302,6 +306,7 @@ def new_text(tool, inp, old):
 def decide_edit(role, paths, rel, tool, inp, old):
     if paths is None:
         return ("role-unknown", f"rola „{role}” nie ma definicji (brak .ai/modules/{role}/agent/agent.yaml, "
+                f".ai/platform/services/{role}/agent/agent.yaml, "
                 f".ai/cezar/services/{role}/agent.yaml i .ai/cezar/domains/{role}.yaml); edycje w repo są zablokowane")
     dep_role = role in DEP_ALIASES
     if not dep_role and is_dep_manifest(rel):
