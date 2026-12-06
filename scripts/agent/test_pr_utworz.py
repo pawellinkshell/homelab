@@ -156,6 +156,19 @@ class NothingLost(Repo):
             self.assertIn(text, out)
 
 
+    def test_second_stdin_reference_is_an_error(self):
+        # HOM-1045 A1: the second `-` would read exhausted stdin and drop its text silently.
+        for args in (("--zmiany", "-", "--uwagi", "-"), ("--zmiany", "-", "--zmiany", "-")):
+            with mock.patch.object(sys, "stdin", io.StringIO("Z stdin.")):
+                code, _, err = self.run_main(self.CHANGE, *args, "--delta", self.OK)
+            self.assertEqual(code, 2, err)
+            self.assertIn("stdin", err)
+        with mock.patch.object(sys, "stdin", io.StringIO("Z stdin.")):
+            code, out, err = self.run_main(self.CHANGE, "--zmiany", "-", "--uwagi", "U.", "--delta", self.OK)
+        self.assertEqual(code, 0, err)
+        self.assertIn("Z stdin.", out)
+
+
 class EditBeforePush(Repo):
     """HOM-996: the body can be edited before the push, so the CI of the new head reads it."""
 
