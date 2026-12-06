@@ -21,7 +21,7 @@ Template (owner-facing, Polish), filled from the arguments and the repo:
     ## Uwagi                  (only with --uwagi)
     <text>
 
-    Wdrożenie: <text>         (only with --wdrozenie, HOM-732: required when deploy/ non-.md changes)
+    Wdrożenie: <text>         (only with --wdrozenie, HOM-732: required when deploy/ non-.md changes; command first, then check, then rollback)
     Eval: <text>              (only with --eval, HOM-732: run reference, `redakcyjna: <powód>`
                                or `nie dotyczy: <powód>`; required for Cezar/Orca workflows, model)
     Klasa: <A|B|C, computed from the changed files like the PR label>
@@ -298,7 +298,7 @@ def parser():
     ap.add_argument("--base", action=Once)
     ap.add_argument("--edytuj", action=Once, type=int)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732)")
+    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732); the deploy command (`app-deploy x` or `deploy x`, the method of pve-op policy.toml) comes FIRST, before any check or rollback word (HOM-1143)")
     ap.add_argument("--eval", action=Once, help="line `Eval: …` (HOM-732)")
     return ap
 

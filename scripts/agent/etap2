@@ -102,8 +102,9 @@ POLICY_PATH = "deploy/pve-op/policy.toml"
 POLICY = os.path.join(ROOT, POLICY_PATH)
 SPRAWDZENIE = re.compile(r"smoke|curl|sprawdz|weryfik|health|status|test działania", re.I)
 WYCOFANIE = re.compile(r"wycof|rollback|revert|cofnię|cofnąć|poprzedni", re.I)
+# a fallback phrase only ends the step; it does not count as the rollback requirement
+FALLBACK = re.compile(r"w razie|przywró|awaryjn", re.I)
 DEPLOY_CMD = re.compile(r"(?<![\w-])(?:app-deploy|deploy)\s+\S+")
-CLAUSE = re.compile(r";|,\s|\.\s| [-–—] ")
 
 
 # ---------- pure functions (tested) ----------
@@ -121,32 +122,21 @@ def plan_text(body):
             inside = re.match(r"^#+\s*Wdrożenie\b", s) is not None
             continue
         if inside or s.startswith("Wdrożenie:"):
-            out.append(line.rstrip())  # keeps the indent: a nested list item belongs to its header
+            out.append(s)
     return "\n".join(out)
 
 
 def deploy_part(text, targets=()):
-    """The deployment step alone (HOM-1143 B5): the check and rollback clauses are cut, so a command
-    that only appears there (`rollback: app-deploy x`) does not satisfy the method requirement.
-    A target's own name is no keyword (the component `smoke` is not a smoke test)."""
-    names = re.compile(r"(?<![\w-])(?:%s)(?![\w-])" % "|".join(map(re.escape, targets))) if targets else None
-    out, hdr = [], None  # hdr = indent of a bare `Wycofanie:` / `Sprawdzenie:` header whose lines follow
-    for line in text.splitlines():
-        ind = len(line) - len(line.lstrip())
-        item = line.lstrip()[:1] in ("-", "*", "•") or re.match(r"\s*\d+[.)]\s", line) is not None
-        if hdr is not None and line.strip() and (ind > hdr or (ind == hdr and not item)):
-            continue
-        hdr = None
-        kept = []
-        for cl in CLAUSE.split(line):
-            masked = DEPLOY_CMD.sub(lambda m: " " * len(m.group()), cl)
-            masked = names.sub(lambda m: " " * len(m.group()), masked) if names else masked
-            cut = min([m.start() for m in (SPRAWDZENIE.search(masked), WYCOFANIE.search(masked)) if m] or [len(cl)])
-            kept.append(cl[:cut])
-            if not cl[:cut].strip(" -*•0123456789.)	") and cl.rstrip().endswith(":"):
-                hdr = ind
-        out.append(" ".join(kept))
-    return chr(10).join(out)
+    """The deployment step (HOM-1143 B5): the plan text up to the first check, rollback or fallback
+    keyword, outside deploy commands and target names (the component `smoke` is no smoke test).
+    What follows is never the step, whatever the punctuation, lines or list nesting, so the command
+    must come first."""
+    masked = DEPLOY_CMD.sub(lambda m: " " * len(m.group()), text)
+    if targets:
+        masked = re.sub(r"(?<![\w-])(?:%s)(?![\w-])" % "|".join(map(re.escape, targets)),
+                        lambda m: " " * len(m.group()), masked)
+    cut = [m.start() for m in (SPRAWDZENIE.search(masked), WYCOFANIE.search(masked), FALLBACK.search(masked)) if m]
+    return text[:min(cut)] if cut else text
 
 
 def deploy_targets(files):
@@ -207,7 +197,7 @@ def plan(body, files, klasa, policy=None):
             other = "deploy" if m == "app-deploy" else "app-deploy"
             has = lambda x: re.search(METODA % (re.escape(x), re.escape(t)), step)
             if not has(m) or has(other):  # the wrong method in the step is a gap even beside the right one
-                braki.append("metoda: `%s %s`" % (m, t))
+                braki.append("metoda: komenda `%s %s` musi stać na początku planu, przed sprawdzeniem i wycofaniem" % (m, t))
     # a deploy command with its name is not a check: `deploy smoke` must not count as `smoke`
     rest = re.sub(r"(?<![\w-])(?:app-deploy|deploy)\s+\S+", " ", text)  # any name, also one outside the diff
     if not SPRAWDZENIE.search(rest):
