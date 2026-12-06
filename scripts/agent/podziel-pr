@@ -95,31 +95,32 @@ def wskazowka(files, how):
             % (len(owner), owner[0]["filename"], len(agent), how))
 
 
-def run(cmd, cwd=REPO, check=True):
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=120)
+def run(cmd, cwd=REPO, check=True, text=True):
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=text, timeout=120)
     if check and r.returncode:
-        raise RuntimeError("%s: %s" % (" ".join(cmd[:3]), (r.stderr or r.stdout).strip()[:300]))
-    return r.stdout
+        raise RuntimeError("%s: %s" % (" ".join(cmd[:3]), os.fsdecode(r.stderr or r.stdout).strip()[:300]))
+    return os.fsdecode(r.stdout)
 
 
 def parse_name_status(text):
+    """File entries from `git diff --name-status -z`: status, path (R and C: old path, new path)."""
     out = []
-    for line in text.splitlines():
-        parts = line.split("\t")
-        if len(parts) < 2:
-            continue
-        code = parts[0][:1]
-        if code == "R" and len(parts) == 3:
-            out.append({"filename": parts[2], "status": "renamed", "previous_filename": parts[1]})
-        elif code == "C" and len(parts) == 3:
-            out.append({"filename": parts[2], "status": "added"})
-        else:
-            out.append({"filename": parts[1], "status": {"A": "added", "D": "removed"}.get(code, "modified")})
+    fields = iter(text.split("\0")[:-1])
+    for code in fields:
+        code = code[:1]
+        old = next(fields) if code in "RC" else None
+        f = {"filename": next(fields),
+             "status": {"A": "added", "C": "added", "D": "removed", "R": "renamed"}.get(code, "modified")}
+        if code == "R":
+            f["previous_filename"] = old
+        out.append(f)
     return out
 
 
 def zmiany(base, head, cwd=REPO):
-    return parse_name_status(run([GIT, "diff", "--name-status", "-M", "%s...%s" % (base, head)], cwd))
+    # -z: without it Git C-quotes unusual paths; bytes: text mode would turn a CR in a path into LF.
+    return parse_name_status(run([GIT, "diff", "--name-status", "-z", "-M", "%s...%s" % (base, head)],
+                                 cwd, text=False))
 
 
 def apply(files, base, head, branch, message, cwd=REPO):
