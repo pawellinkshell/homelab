@@ -166,13 +166,24 @@ def findings(files, read, agents):
     out = []
     if not files:
         return ["K0 the PR changes no files"]
+    raw = read
+
+    def read(path):  # a read error of the K1/K2 files is their own finding below
+        try:
+            return raw(path)
+        except ReadError:
+            return None
     rules = codeowners_rules(read(CODEOWNERS))
     if not rules:
         out.append("K1 cannot read %s at the base" % CODEOWNERS)
     sec = secrets_module(read)
     if sec is None:
         out.append("K2 cannot load secret_values() from %s at the base" % SECRETS)
-    wp = write_paths(read, dict.fromkeys([*agents, *module_names(read)]))
+    try:
+        wp = write_paths(raw, dict.fromkeys([*agents, *module_names(raw)]))
+    except ReadError as e:  # fail closed: nothing is covered, and the old folder is not read
+        out.append("K3 cannot read %s at the base" % e)
+        wp = {}
     for f in files:
         name, prev = f["filename"], f.get("previous_filename")
         for p in [name] + ([prev] if prev else []):
@@ -222,10 +233,20 @@ def git_files(base, head):
     return files
 
 
+class ReadError(Exception):
+    """A base file exists (or may exist) but could not be read: never the same as missing."""
+
+
 def git_reader(ref):
     def read(path):
-        r = subprocess.run(["git", "show", "%s:%s" % (ref, path)], capture_output=True, text=True)
-        return None if r.returncode else r.stdout
+        # LC_ALL=C: the "not in tree" test below matches git's English message
+        r = subprocess.run(["git", "show", "%s:%s" % (ref, path)], capture_output=True, text=True,
+                           env=dict(os.environ, LC_ALL="C"))
+        if not r.returncode:
+            return r.stdout
+        if "does not exist in" in r.stderr or "exists on disk, but not in" in r.stderr:
+            return None
+        raise ReadError("%s: %s" % (path, r.stderr.strip()))
     return read
 
 
