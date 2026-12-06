@@ -2264,7 +2264,13 @@ class StackDir(DeployBase):
         return set(files)
 
     def blobs_read(self, *request):
-        with mock.patch.object(po, "blob", side_effect=po.blob) as b:
+        """Paths a request reads. The directory lookup is real git; contents come from the source
+        tree, not 3 git calls per file (self-update allows SELF_TEST_TIMEOUT for this file)."""
+        def blob(commit, path):
+            with open(os.path.join(self.src, path), "rb") as f:
+                return f.read()
+        with mock.patch.object(po, "blob", side_effect=blob) as b, \
+                mock.patch.object(po, "oldest_undeployed", return_value=None):
             rc, out = self.main(*request)
         self.assertEqual(rc, 0, out)
         self.assertNotIn("  error ", out)
