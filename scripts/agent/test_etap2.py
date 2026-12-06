@@ -165,6 +165,25 @@ class RulesTest(unittest.TestCase):
         p = et.plan("Wdrożenie: renowacja, curl. Wycofanie: revert, potem `app-deploy homepage`" + nl, STACK, "B")
         self.assertEqual(p["braki"], [HINT % "app-deploy homepage"])
 
+    def test_words_for_going_back_end_the_step_without_being_a_rollback(self):
+        """HOM-1143: `Powrót:`, `Cofnij:` and the like are step boundaries, a list of words."""
+        nl = chr(10)
+        for word in ("Powrót", "Cofnij", "Cofnięcie", "Cofamy", "Odtwórz", "odtworz", "Przywróć", "W razie błędu"):
+            text = "Wdrożenie: renowacja. %s: `app-deploy homepage`, curl, revert" % word + nl
+            self.assertFalse(et.plan(text, STACK, "B")["ok"], word)
+        # a boundary word alone is no rollback
+        p = et.plan("Wdrożenie: `app-deploy homepage`, curl, powrót do poprzedniego" + nl, STACK, "B")
+        self.assertTrue(p["ok"])  # `poprzedni` is a rollback word of its own
+        p = et.plan("Wdrożenie: `app-deploy homepage`, curl, odtwórz z kopii" + nl, STACK, "B")
+        self.assertEqual(p["braki"], ["wycofanie (jak cofnąć)"])
+
+    def test_wrong_method_in_the_step_has_its_own_message(self):
+        """HOM-1143: the right command first plus the wrong one in the step: remove the wrong one."""
+        p = et.plan("Wdrożenie: `app-deploy homepage`, `deploy homepage`, smoke, revert" + chr(10), STACK, "B")
+        self.assertEqual(p["braki"], ["metoda: usuń `deploy homepage` z kroku wdrożenia (wymagane `app-deploy homepage`)"])
+        p = et.plan("Wdrożenie: `deploy homepage`, smoke, revert" + chr(10), STACK, "B")  # right one missing
+        self.assertEqual(p["braki"], [HINT % "app-deploy homepage"])
+
     def test_target_outside_the_policy_is_rejected(self):
         """HOM-1143: a target in neither list gets a clear message; the PR's own policy decides."""
         files = [{"filename": "deploy/nowy-x/a.yaml"}]
