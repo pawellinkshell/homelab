@@ -105,6 +105,9 @@ POLICY = os.path.join(ROOT, POLICY_PATH)
 LABEL = re.compile(r"(?<![\w-])(Wdrożenie|Sprawdzenie|Wycofanie)\s*:", re.I)
 LABEL_FORM = "Wdrożenie: <komenda>; Sprawdzenie: <jak>; Wycofanie: <jak>"
 NEGATION = re.compile(r"^\W*(?:brak|bez|nie|n/d)(?![\w])", re.I)  # a short closed list: the part says "none"
+# lines of the PR body that stand under a section without a heading of their own (HOM-1143 B3)
+BODY_META = re.compile(r"(?:Klasa|Eval|OKF-unchanged)\s*:|(?:closes|fixes|resolves)\s+HOM-\d+", re.I)
+HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)  # `\Z`: one pass over many unclosed openers
 NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
 # `ssh <options> [user@]pve-op <options>` and `deploy <target> <trailing options>` are one unit each,
 # so no option of the call is left over to look like a check (HOM-1143 B3). ssh takes options on both
@@ -126,12 +129,16 @@ def body_hash(body):
 
 def plan_text(body):
     """The `Wdrożenie:` lines, the `Sprawdzenie:`/`Wycofanie:` lines that follow one outside a
-    heading, and the `## Wdrożenie` section of a PR body."""
+    heading, and the `## Wdrożenie` section of a PR body. The section ends at the next heading or at
+    a metadata line (BODY_META); HTML comments are dropped, the reader never sees them."""
     out, inside, after = [], False, False
-    for line in (body or "").splitlines():
+    for line in HTML_COMMENT.sub(" ", body or "").splitlines():
         s = line.strip()
         if s.startswith("#"):
             inside, after = re.match(r"^#+\s*Wdrożenie\b", s) is not None, False
+            continue
+        if BODY_META.match(s):
+            inside, after = False, False
             continue
         if s.startswith("Wdrożenie:"):
             after = True
