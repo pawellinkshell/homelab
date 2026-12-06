@@ -176,7 +176,7 @@ def branch_findings(branch):
 
 def pr_head(number, repo=None):
     """GitHub request: (head branch, head repository `owner/name`) of PR `number`."""
-    r = run([cf.GH, "pr", "view", str(number), "--repo", repo or target_repo(), "--json", "headRefName,headRepository,headRepositoryOwner",
+    r = run([cf.GH, "pr", "view", str(number), "--repo", "github.com/" + (repo or target_repo()), "--json", "headRefName,headRepository,headRepositoryOwner",
              "--jq", '.headRefName + " " + .headRepositoryOwner.login + "/" + .headRepository.name'])
     parts = r.stdout.split()
     if r.returncode or len(parts) != 2:
@@ -271,6 +271,7 @@ def main(argv=None):
     a = parser().parse_args(argv)
     # Resolved once: validation, the Linear lookup and gh all use these two values (HOM-1105 B3).
     branch, repo = branch_name(), target_repo()
+    gh_repo = "github.com/" + repo  # explicit host: GH_HOST must not redirect gh (HOM-1105 B3)
     try:
         found, body, base, files, text = validate(a, branch)
         if not found and not a.dry_run and not repo:
@@ -307,10 +308,10 @@ def main(argv=None):
         print("pr-utworz: dry run, form rules met.", file=sys.stderr)
         return 0
     if a.edytuj:
-        cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-", "--repo", repo]
+        cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-", "--repo", gh_repo]
     else:
         cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--head", branch,
-               "--title", a.tytul, "--body-file", "-", "--repo", repo]
+               "--title", a.tytul, "--body-file", "-", "--repo", gh_repo]
     r = send(cmd, body)
     if r.returncode:
         print("pr-utworz: %s" % (r.stderr.strip() or "gh failed")[:300], file=sys.stderr)

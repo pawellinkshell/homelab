@@ -292,9 +292,18 @@ class CreateTarget(Repo):
             code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
         self.assertEqual(code, 0, err)
         cmd = sent[0]
-        self.assertEqual(cmd[cmd.index("--repo") + 1], "me/homelab")
+        self.assertEqual(cmd[cmd.index("--repo") + 1], "github.com/me/homelab")
         self.assertEqual(cmd[cmd.index("--head") + 1], "hom-9-x")
 
+
+    def test_gh_host_cannot_redirect_the_target(self):
+        sent = []
+        with mock.patch.dict(os.environ, {"GH_HOST": "ghe.example"}),                 mock.patch.object(pu, "pushed", lambda *a: True),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a
+", "b
+")}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        self.assertTrue(sent[0][sent[0].index("--repo") + 1].startswith("github.com/"))
 
     def test_target_is_resolved_once(self):
         """HOM-1105 B3: origin changing after validation must not change the PR target."""
@@ -308,7 +317,7 @@ class CreateTarget(Repo):
             code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
         self.assertEqual(code, 0, err)
         self.assertEqual(tr.call_count, 1)
-        self.assertEqual(sent[0][sent[0].index("--repo") + 1], "me/homelab")
+        self.assertEqual(sent[0][sent[0].index("--repo") + 1], "github.com/me/homelab")
 
 
 class RenamedCardLocally(Repo):
@@ -389,7 +398,7 @@ class SameRepoAndNoDuplicates(Repo):
         with mock.patch.object(pu, "run", fake), mock.patch.object(pu, "target_repo", return_value="o/r"):
             pu.pr_head(5)
         cmd = seen[0]
-        self.assertEqual(cmd[cmd.index("--repo") + 1], "o/r")
+        self.assertEqual(cmd[cmd.index("--repo") + 1], "github.com/o/r")
 
     def test_changed_paths_has_each_path_once(self):
         files = [{"filename": "a.md", "status": "renamed", "previous_filename": "b.md"},
