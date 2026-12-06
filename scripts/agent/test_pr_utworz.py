@@ -751,6 +751,17 @@ class LineOnlyAndHost(Repo):
         self.assertIn("plan wdrożenia", err)
 
 
+    def test_a_leading_label_in_the_argument_is_not_doubled(self):
+        # HOM-1143: the error text shows the whole form; pasting it must give the same body as the bare plan.
+        bare = "ssh pve-op app-deploy spliit; Sprawdzenie: curl 200; Wycofanie: revert"
+        want = None
+        for arg in (bare, "Wdrożenie: " + bare, "wdrożenie:  " + bare):
+            code, out, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--wdrozenie", arg)
+            self.assertEqual(code, 0, err)
+            lines = [l for l in out.splitlines() if l.startswith("Wdrożenie:")]
+            self.assertEqual(lines, ["Wdrożenie: " + bare], arg)
+
+
 class BaseBranch(unittest.TestCase):
     def test_only_the_remote_prefix_is_removed(self):
         for given, want in (("origin/main", "main"), ("origin/release/stable", "release/stable"),
