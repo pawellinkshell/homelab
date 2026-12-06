@@ -169,6 +169,8 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(rb.findings([add], r, ["newmod"]),
                          ["K3 module newmod has an old agent folder but is not in MIGRATED"])
         self.assertEqual(rb.findings([dict(add, status="modified")], r, ["newmod"]), [])
+        self.assertEqual(rb.findings([dict(add, status="renamed", previous_filename="docs/x.yaml")], r, ["newmod"]),
+                         ["K3 module newmod has an old agent folder but is not in MIGRATED"])
 
     def test_old_folder_covers_without_module_file(self):
         # HOM-991 A3

@@ -791,6 +791,15 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("K3 module homepage", r.stdout)
 
+    def test_hom1110_b5_class_a_rename_into_a_module_file_over_a_live_old_folder_is_refused(self):
+        """A rename into .ai/modules/<m>/agent/agent.yaml introduces the module file like an add."""
+        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
+        self.fixture(files=[[mod(".ai/modules/homepage/agent/agent.yaml", "renamed",
+                                 previous_filename="docs/x.yaml", patch="")]])
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("K3 module homepage", r.stdout)
+
     def test_hom1110_b3_class_a_module_file_of_a_new_module_is_merged(self):
         self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
         self.fixture(files=[[mod(".ai/modules/newone/agent/agent.yaml", "added",
