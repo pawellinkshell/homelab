@@ -212,6 +212,8 @@ def main(argv=None):
             raise Usage("no changes against %s" % base)
         cards = cf.dowody().changed_cards([f["filename"] for f in files])
         klasa = cf.klasa(files)
+        if ((a.zmiany or []) + (a.uwagi or [])).count("-") > 1:
+            raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
         body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
                           joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
         issue = issue_text(a.issue, a.issue_file)
