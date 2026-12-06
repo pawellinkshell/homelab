@@ -32,6 +32,12 @@ elif a[0] == "api" and "/compare/" in " ".join(a):
     open(d + "/compare", "w").write(" ".join(a))
     if not os.path.exists(d + "/pr.diff"): sys.exit(9)
     print(open(d + "/pr.diff").read(), end="")
+elif a[0] == "api" and "/pulls/87/files" in " ".join(a):
+    f = d + "/renames"
+    print(open(f).read() if os.path.exists(f) else "", end="")
+elif a[0] == "api" and a[-3].endswith("/pulls/87"):
+    f = d + "/headsha"
+    print(open(f).read().strip() if os.path.exists(f) else "a" * 40)
 elif a[:2] == ["pr", "comment"]:
     open(d + "/comment", "w").write(sys.stdin.read()); print("https://github.com/o/r/pull/87#issuecomment-1")
 elif a[0] == "api" and "issues/87/comments" in " ".join(a):
@@ -627,6 +633,43 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("no PR diff for E rows", r.stderr)
         self.assertNotIn("E:", json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0])
 
+    def test_rename_source_reaches_the_evidence_check_without_a_diff(self):
+        # Review B (#1020, round 8): a card moved out of the card roots needs a delta even when the
+        # compare diff is unavailable; the source comes from the PR files API (previous_filename).
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["files"].append({"path": "docs/moved-cezar.md"})
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        (self.tmp / "renames").write_text(json.dumps(".ai/okf/cezar.md") + "\n")
+        r = self.start()  # no pr.diff: the compare call exits 9
+        self.assertIn("no PR diff for E rows", r.stderr)
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("E: card delta missing", header)
+
+    def test_rename_sources_are_dropped_when_the_head_moved(self):
+        # Review B (#1020, round 9): sources of another revision must not reach the rows of this head.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["files"].append({"path": "docs/moved-cezar.md"})
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        (self.tmp / "renames").write_text(json.dumps(".ai/okf/cezar.md") + "\n")
+        (self.tmp / "headsha").write_text("c" * 40)
+        r = self.start()
+        self.assertIn("no rename sources for E rows", r.stderr)
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertNotIn("E: card delta missing", header)
+
+    def test_rename_source_with_a_space_stays_one_path(self):
+        # Review B (#1020, round 10): split on whitespace made `config.md` + `old.yml` of one path.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["files"].append({"path": "docs/moved.md"})
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        (self.tmp / "renames").write_text(json.dumps("deploy/homepage/config.md old.yml") + "\n")
+        self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("E: deploy command missing: PR changes stack homepage", header)
+
     def test_evidence_rows_kept_when_diff_times_out(self):
         # Review B B3: a failing optional input (here the diff fetch hangs) keeps the other E rows.
         self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
@@ -795,6 +838,31 @@ class PrReviewTest(unittest.TestCase):
                 "    l.exec_module(mod)\n")
         r = subprocess.run([sys.executable, "-c", code], cwd=str(tree), capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_main_cards_include_modular_roots(self):
+        """HOM-1105 A3: the cards read from origin/main cover every card root, not only the legacy two."""
+        def load(name, path):
+            loader = importlib.machinery.SourceFileLoader(name, str(path))
+            mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+            loader.exec_module(mod)
+            return mod
+
+        mod = load("pr_review_cards", PR_REVIEW)
+        kd = load("kryteria_cards", PR_REVIEW.parent / "kryteria-dowody")
+        repo = self.tmp / "cards-repo"
+        paths = [".ai/okf/a.md", ".ai/cezar/services/s/card.md", ".ai/modules/m/card.md", ".ai/platform/policies/p.md",
+                 ".ai/domains/d/card.md", ".ai/infra/h/card.md"]
+        for name in paths + ["scripts/agent/klasy.json"]:
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_text("{}" if name.endswith(".json") else "---\ntitle: t\n---\n")
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(git + ["add", "."], check=True)
+        subprocess.run(git + ["commit", "-qm", "base"], check=True)
+        subprocess.run(git + ["update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+        mod.ROOT, mod.GH = str(repo), "false"
+        got = mod.dowody_inputs({"headRefOid": "0" * 40}, {"load_repo": kd.load_repo}, from_main=True)
+        self.assertEqual(sorted(got.get("cards") or {}), sorted(paths))
 
     def test_form_clean_or_broken_validator_runs_review(self):
         for code in (0, 2):
