@@ -38,7 +38,7 @@ repeated one adds a paragraph. A --delta key is a changed card's path or id; an 
 second key for one card is an error. Before anything is sent the body also passes the deploy plan
 check of etap2 (HOM-1045).
 The issue text (criteria A1..An) comes from --issue-file, else `scripts/agent/linear get`.
-To create a PR the branch must be pushed (HEAD == its upstream). --dry-run prints the body and
+To create a PR the branch must be pushed (the branch of that name on origin is at HEAD). --dry-run prints the body and
 the findings. --edytuj N replaces the body (and title) of PR N instead of creating one; run it
 before the push, so the CI of the new head reads the new body (HOM-996). The PR head, base
 branch and merge base are read from GitHub: the PR head commit must be in the history of HEAD, the
@@ -344,6 +344,15 @@ def validate(a, t, base=None):
     # Only the generated `Wdrożenie:` line counts, not a section an author put into --uwagi.
     line = wdrozenie_line(a.wdrozenie)
     found += [f for f in plan_findings(line, files, klasa) if f not in found]
+    # The body that is sent passes it too: other arguments must not add a second plan (HOM-1143 B5).
+    whole = [f for f in plan_findings(body, files, klasa) if f not in found]
+    if whole:
+        args = [("--zmiany", joined(a.zmiany)), ("--uwagi", joined(a.uwagi)),
+                ("--dowod", "\n".join(v for _, v in parse_dowody(a.dowod))),
+                ("--delta", "\n".join(parse_delty(a.delta).values()))]
+        at = [name for name, value in args if etap2.plan_text(value or "").strip()]
+        found += ["%s [pełna treść PR%s]" % (f, "; popraw %s: sekcja `## Wdrożenie` albo linia `Wdrożenie:`"
+                                             % ", ".join(at) if at else "") for f in whole]
     found += branch_findings(t.branch)
     return found, body, base, files, text
 

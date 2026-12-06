@@ -148,13 +148,19 @@ class RulesTest(unittest.TestCase):
         base = "Wdrożenie: `app-deploy homepage`; "
         for cmd in ("ssh -T pve-op app-deploy homepage", "ssh -o BatchMode=yes pve-op app-deploy homepage",
                     "ssh -i ~/.ssh/key -T root@pve-op app-deploy homepage", "ssh -p 22 pve-op app-deploy homepage",
-                    "ssh pve-op app-deploy homepage --force"):
+                    "ssh pve-op app-deploy homepage --force",
+                    "ssh -tt -p 22 pve-op app-deploy homepage"):
             p = et.plan(base + "Sprawdzenie: `%s`; Wycofanie: revert" % cmd + NL, STACK, "B")
             self.assertEqual(p["braki"], [CHECK_GAP], cmd)
             p = et.plan(base + "Sprawdzenie: curl; Wycofanie: `%s`" % cmd + NL, STACK, "B")
             self.assertTrue(p["ok"], cmd)
-        p = et.plan(base + "Sprawdzenie: `ssh -T pve-op status`; Wycofanie: revert" + NL, STACK, "B")
-        self.assertTrue(p["ok"], p)  # a real command after the options is still a check
+            p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % cmd + NL, STACK, "B")
+            self.assertEqual(p["braki"], [CHECK_GAP], cmd)  # without backticks too
+        for check in ("ssh -T pve-op logs homepage", "ssh ct103 curl http://x/health",
+                      "ssh pve-op app-deploy homepage, potem smoke 200", "curl -I http://x"):
+            for text in (check, "`%s`" % check):
+                p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % text + NL, STACK, "B")
+                self.assertTrue(p["ok"], text)  # something real beside the call is still a check
 
     def test_labels_on_one_line_on_separate_lines_and_in_the_section(self):
         one = "Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl; Wycofanie: revert PR"

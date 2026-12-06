@@ -106,7 +106,11 @@ LABEL = re.compile(r"(?<![\w-])(Wdrożenie|Sprawdzenie|Wycofanie)\s*:", re.I)
 LABEL_FORM = "Wdrożenie: <komenda>; Sprawdzenie: <jak>; Wycofanie: <jak>"
 NEGATION = re.compile(r"^\W*(?:brak|bez|nie|n/d)(?![\w])", re.I)  # a short closed list: the part says "none"
 NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
-DEPLOY_CMD = re.compile(r"(?<![\w-])(?:app-deploy|deploy)\s+\S+")
+# `ssh <options, each with an optional value> [user@]pve-op` and `deploy <target> <trailing options>`
+# are one unit each, so no option of the call is left over to look like a check (HOM-1143 B3).
+SSH_CALL = re.compile(r"(?<![\w-])ssh(?:\s+-[^\s;`]+(?:\s+(?!-|(?:[\w.-]+@)?pve-op(?![\w-]))[^\s;`]+)?)*"
+                      r"\s+(?:[\w.-]+@)?pve-op(?![\w-])")
+DEPLOY_CMD = re.compile(r"(?<![\w-])(?:app-deploy|deploy)\s+[^\s;,`]+(?:[ \t]+--?[A-Za-z][^\s;,`]*)*")
 
 
 # ---------- pure functions (tested) ----------
@@ -146,11 +150,11 @@ def plan_parts(text):
 
 
 def part_empty(text, targets, commands_count):
-    """True when a part says nothing: it starts with a negation, or only punctuation, `ssh pve-op`,
-    target names (and deploy commands, unless a redeploy counts, as in a rollback) remain."""
+    """True when a part says nothing: it starts with a negation, or only punctuation, the `ssh … pve-op`
+    call, target names (and deploy commands, unless a redeploy counts, as in a rollback) remain."""
     if NEGATION.match(text):
         return True
-    text = DEPLOY_CMD.sub(" X " if commands_count else " ", text)
+    text = DEPLOY_CMD.sub(" X " if commands_count else " ", SSH_CALL.sub(" ", text))
     if targets:
         text = re.sub(r"(?<![\w-])(?:%s)(?![\w-])" % "|".join(map(re.escape, targets)), " ", text)
     return not re.search(r"\w", NOISE.sub(" ", text))
@@ -742,7 +746,8 @@ def with_plan(res, deploy_plan, body, key):
 
 def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
     """The stage-2 result of PR `number` at head `sha`: reused when saved, else computed by a
-    detached worker this call waits for. The plan is re-read when the body changed. With `nowy`
+    detached worker this call waits for. The plan is re-read when `plan_key` (body, this file,
+    policy) differs. With `nowy`
     the answer comes from a run started by this call, never from a saved result. Raises Brak."""
     if not SHA_RE.match(sha or ""):
         raise Brak("bad head SHA %r" % sha)

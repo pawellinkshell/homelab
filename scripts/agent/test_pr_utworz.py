@@ -765,10 +765,13 @@ class LineOnlyAndHost(Repo):
     def test_uwagi_cannot_break_the_plan_of_the_final_body(self):
         # HOM-1143 B5: etap2 reads the whole body, so a second label in --uwagi must stop here.
         good = "ssh pve-op app-deploy spliit; Sprawdzenie: curl 200; Wycofanie: revert"
-        code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--wdrozenie", good,
-                                     "--uwagi", "## Wdrożenie\nSprawdzenie: potem")
-        self.assertEqual(code, 1, err)
-        self.assertIn("więcej niż raz", err)
+        for option in ("--uwagi", "--zmiany"):
+            for text in ("## Wdrożenie\nSprawdzenie: potem", "Wdrożenie: potem"):
+                args = [option, "Z.\n" + text] + ([] if option == "--zmiany" else ["--zmiany", "Z."])
+                code, _, err = self.run_main(DeployPlan.CHANGE, "--wdrozenie", good, *args)
+                self.assertEqual(code, 1, (option, text, err))
+                self.assertIn("więcej niż raz", err)
+                self.assertIn("popraw %s" % option, err)
 
 
 class BaseBranch(unittest.TestCase):
