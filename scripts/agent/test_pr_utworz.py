@@ -423,6 +423,14 @@ class LineOnlyAndHost(Repo):
             with mock.patch.object(pu, "run", return_value=mock.Mock(stdout=url + "\n")):
                 self.assertEqual(pu.target_repo(), want, url)
 
+    def test_multiline_wdrozenie_is_checked_as_rendered(self):
+        # The body collapses whitespace into one line, so the heading text between `app-deploy`
+        # and the stack name stays in that line and the method is not found.
+        text = "ssh pve-op app-deploy\n## Wdrożenie\nspliit, smoke: curl, wycofanie: rollback"
+        code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--wdrozenie", text)
+        self.assertEqual(code, 1, err)
+        self.assertIn("plan wdrożenia", err)
+
 if __name__ == "__main__":
     unittest.main()
 
