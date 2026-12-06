@@ -259,12 +259,18 @@ class DeltaMatchesDiff(unittest.TestCase):
     def test_every_yaml_spelling_of_a_key_counts(self):
         """HOM-1105 A1: hyphenated, quoted, capitalized and dotted keys are front-matter keys too."""
         for line, key in (("code-refs: %s", "code-refs"), ('"title": %s', "title"), ("'owner': %s", "owner"),
-                          ("Status : %s", "Status"), ("a.b: %s", "a.b")):
+                          ("Status : %s", "Status"), ("a.b: %s", "a.b"), ("-owner: %s", "-owner"),
+                          ("?x: %s", "?x"), (":y: %s", ":y")):
             change = [line % "a"], [line % "b"]
             out = self.run_fm("- `.ai/okf/pr-review.md`: Zmienione: opis\n", *change)
             self.assertEqual(len(out), 1, (line, out))
             self.assertIn("front-matter key %s " % key, out[0])
             self.assertEqual(self.run_fm("- `.ai/okf/pr-review.md`: Zmienione: `%s`\n" % key, *change), [], line)
+
+    def test_unindented_list_item_is_not_a_key(self):
+        """HOM-1105 A1: `- a: b` at column 0 is an item of the key above it, not a key."""
+        self.assertEqual(kd.front_matter_keys(["---", "sources:", "- a: b", "-", "# c: d", "---"]),
+                         {2: "sources", 3: "sources", 4: "sources", 5: "sources"})
 
     def test_prose_key_is_not_quoted_in_the_finding(self):
         """The finding goes into a trusted header: a key with spaces is reported without its text."""
