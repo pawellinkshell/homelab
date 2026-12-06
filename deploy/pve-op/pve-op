@@ -76,6 +76,7 @@ LOG_FILE = "/var/log/pve-op.jsonl"
 STATE_FILE = "/var/lib/pve-op/state.json"
 SUMMARY_FILE = "/var/lib/pve-op-status/summary.json"  # public (0644, dir 0755) view for the Homepage tile; /var/lib/pve-op stays 0700 (HOM-176)
 LOCK_FILE = "/run/pve-op.lock"
+GIT_LOCK_FILE = "/run/pve-op-git.lock"  # HOM-1124: only around a fetch into the mirror
 # HOM-641: a busy lock is waited for (changing ops and git reads), then denied as before.
 # 90 s, not more: agent shells kill a call after 120 s by default.
 LOCK_WAIT_S = 90

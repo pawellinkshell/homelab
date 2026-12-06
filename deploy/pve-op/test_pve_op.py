@@ -332,7 +332,7 @@ class MainBase(unittest.TestCase):
         self.patches = [mock.patch.object(po, k, os.path.join(d, v)) for k, v in {
             "POLICY_FILE": "policy.toml", "MODE_FILE": "mode", "DISABLED_FILE": "disabled",
             "LOG_FILE": "log.jsonl", "STATE_FILE": "state/state.json", "LOCK_FILE": "lock",
-            "SUMMARY_FILE": "state/summary.json"}.items()]
+            "GIT_LOCK_FILE": "git.lock", "SUMMARY_FILE": "state/summary.json"}.items()]
         self.patches.append(mock.patch.object(po, "LOCK_WAIT_S", 0.3))  # HOM-641
         self.patches.append(mock.patch.object(po, "LOCK_POLL_S", 0.02))
         for p in self.patches:
@@ -682,6 +682,7 @@ class DeployBase(unittest.TestCase):
         env = {**GIT_TEST_ENV, "HOME": d}
         paths = {"POLICY_FILE": "policy.toml", "MODE_FILE": "mode", "DISABLED_FILE": "disabled",
                  "LOG_FILE": "log.jsonl", "STATE_FILE": "state/state.json", "LOCK_FILE": "lock",
+                 "GIT_LOCK_FILE": "git.lock",
                  "SUMMARY_FILE": "state/summary.json", "REPO_DIR": "mirror.git",
                  "BACKUP_DIR": "backup", "TMP_DIR": "tmp", "HOST_ROOT": "root",
                  "REPO_URL": "src"}
@@ -1705,11 +1706,54 @@ class AppDeploy(DeployBase):
         with mock.patch.object(po, "fetch_main",
                                side_effect=po.subprocess.TimeoutExpired(["git"], 1)):
             self.assertEqual(self.main("can-i", "app-deploy", "homepage")[0], 124)
-        with open(po.LOCK_FILE, "w") as other:
+        with open(po.GIT_LOCK_FILE, "w") as other:  # HOM-1124: only a mirror fetch blocks can-i
             fcntl.flock(other, fcntl.LOCK_EX)
             rc, out = self.main("can-i", "app-deploy", "homepage")
         self.assertEqual(rc, 1)
         self.assertIn("another pve-op", out)
+        with open(po.LOCK_FILE, "w") as other:
+            fcntl.flock(other, fcntl.LOCK_EX)
+            rc, out = self.main("can-i", "app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("waiting up to", out)
+
+    def hold(self, path, request, release_after=None):
+        """Another process's flock on path with its holder record (HOM-641)."""
+        other = open(path, "w")
+        fcntl.flock(other, fcntl.LOCK_EX)
+        other.write(json.dumps({"request": request, "pid": 4242,
+                                "since": "2026-11-25T10:00:00+01:00"}))
+        other.flush()
+        if release_after is None:
+            self.addCleanup(other.close)
+        else:
+            t = threading.Timer(release_after, other.close)
+            t.start()
+            self.addCleanup(t.join)
+
+    def test_read_does_not_wait_for_running_deploy(self):
+        # HOM-1124 A1: a running deploy holds the op lock for its whole run; a read skips it
+        self.ur_commit()
+        self.hold(po.LOCK_FILE, "deploy bramka")
+        rc, out = self.main("deploy-diff", "update-report")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("waiting up to", out)
+        self.assertIn("new      pve:/usr/local/sbin/update-report", out)
+        rc, out = self.main("deploy", "update-report")  # two deploys still exclude each other
+        self.assertEqual(rc, 3, out)
+        self.assertIn("another pve-op operation is running: deploy bramka (pid 4242", out)
+        self.assertFalse(os.path.exists(self.host("/usr/local/sbin/update-report")))
+
+    def test_read_waits_only_for_a_mirror_fetch(self):
+        # HOM-1124 A1: fetches into the mirror stay one at a time, under a short git lock
+        self.ur_commit()
+        self.hold(po.GIT_LOCK_FILE, "deploy-diff bramka", release_after=0.1)
+        rc, out = self.main("deploy-diff", "update-report")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("waiting up to", out)
+        self.assertIn("deploy-diff bramka (pid 4242", out)
+        with open(po.GIT_LOCK_FILE) as f:
+            self.assertEqual(f.read(), "")  # our record is cleared on release
 
     def test_unknown_restart_service_restores(self):
         self.services = ["homepage"]
