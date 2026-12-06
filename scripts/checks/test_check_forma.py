@@ -208,8 +208,7 @@ class GitFilesTests(unittest.TestCase):
         self.addCleanup(setattr, cf, "ROOT", cf.ROOT)
         cf.ROOT = tmp.name
         cf.git("init", "-q")
-        self.commit({self.OLD_NAME: b"".join(b"%d
-" % i for i in range(50))})
+        self.commit({self.OLD_NAME: b"".join(b"%d\n" % i for i in range(50))})
         self.base = cf.git("rev-parse", "HEAD").strip()
 
     def commit(self, files):
@@ -223,29 +222,24 @@ class GitFilesTests(unittest.TestCase):
                "commit", "-q", "-m", "x")
 
     def test_non_ascii_path_unquoted(self):  # A1
-        self.commit({"deploy/spliit/ż.yml": b"a
-"})
+        self.commit({"deploy/spliit/ż.yml": b"a\n"})
         self.assertEqual(cf.git_files(self.base),
                          [{"filename": "deploy/spliit/ż.yml", "status": "added"}])
 
     def test_control_and_quote_path_unquoted(self):  # A2
-        names = ["docs/a	b.md", "docs/c\"d.md", "docs/e
-f.md", os.fsdecode(b"docs/ÿ.md")]
-        self.commit(dict.fromkeys(names, b"a
-"))
+        names = ["docs/a\tb.md", "docs/c\"d.md", "docs/e\r\nf.md", os.fsdecode(b"docs/\xff.md")]
+        self.commit(dict.fromkeys(names, b"a\n"))
         self.assertEqual(sorted(f["filename"] for f in cf.git_files(self.base)), sorted(names))
 
     def test_rename_source_unquoted(self):  # A3; the file after the rename keeps its own status
-        os.rename(os.path.join(cf.ROOT, self.OLD_NAME), os.path.join(cf.ROOT, "a	ż.yml"))
-        self.commit({"docs/x.md": b"a
-"})
+        os.rename(os.path.join(cf.ROOT, self.OLD_NAME), os.path.join(cf.ROOT, "a\tż.yml"))
+        self.commit({"docs/x.md": b"a\n"})
         self.assertEqual(cf.git_files(self.base), [
-            {"filename": "a	ż.yml", "status": "renamed", "previous_filename": self.OLD_NAME},
+            {"filename": "a\tż.yml", "status": "renamed", "previous_filename": self.OLD_NAME},
             {"filename": "docs/x.md", "status": "added"}])
 
     def test_quoted_class_b_path_needs_deploy_line(self):  # A4
-        self.commit({self.OLD_NAME: b"a
-"})
+        self.commit({self.OLD_NAME: b"a\n"})
         files = cf.git_files(self.base)
         self.assertEqual(cf.klasa(files), "B")
         out = cf.pr_findings("Tytuł", body(klasa="B"), files, ISSUE)
