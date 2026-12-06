@@ -225,6 +225,10 @@ class Deny(Exception):
     """Operation refused (exit 3)."""
 
 
+class Busy(Deny):
+    """Another call holds the git lock past LOCK_WAIT_S: exit 3 like a busy op lock (HOM-1124)."""
+
+
 class Usage(Exception):
     """Malformed request (exit 2)."""
 
@@ -751,8 +755,7 @@ def fetch_main():
     network error (DNS, timeout) is retried: FETCH_TRIES tries, FETCH_WAIT s apart (HOM-637)."""
     lock, holder = take_lock({"request": "fetch origin/main"}, GIT_LOCK_FILE)
     if lock is None:
-        raise DeployError(f"another pve-op operation is running: {holder}; "
-                          f"waited {LOCK_WAIT_S} s for the git lock")
+        raise Busy(f"another pve-op operation is running: {holder}; waited {LOCK_WAIT_S} s")
     try:
         for i in range(FETCH_TRIES):
             try:
@@ -1869,6 +1872,8 @@ def can_i(toks, pol, now, entry):
                 validate_app_manifest(load_manifest(commit, p["stack"]), p["stack"], pol)
     except Usage as e:
         return finish(entry, 2, f"usage: {e}", summary=False)
+    except Busy as e:
+        return finish(entry, 1, f"{e}, try again", summary=False)
     except Deny as e:
         print(f"lane 3 (owner, claude-gate toggle): denied: {e}")
         return finish(entry, 3, f"denied: {e}", decision="checked", summary=False, quiet=True)

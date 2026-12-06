@@ -1755,6 +1755,14 @@ class AppDeploy(DeployBase):
         with open(po.GIT_LOCK_FILE) as f:
             self.assertEqual(f.read(), "")  # our record is cleared on release
 
+    def test_busy_git_lock_denies_with_exit_3(self):
+        # HOM-1124: same exit and text as a busy op lock, so callers (wdroz.py) see no change
+        self.ur_commit()
+        self.hold(po.GIT_LOCK_FILE, "drift")
+        rc, out = self.main("deploy-diff", "update-report")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("denied: another pve-op operation is running: drift (pid 4242", out)
+
     def test_unknown_restart_service_restores(self):
         self.services = ["homepage"]
         self.hp_commit()
