@@ -217,11 +217,15 @@ nodes:
         "zmiany": 2–6 Polish bullet lines (`- …`) on what changed and why
         "dowody": one string per acceptance criterion A1..An of the task, `"A1=<evidence>"`;
                   evidence is the command or file:line the review matrix used, or `N/A: <reason>`
-        "delta": only when a card under .ai/okf/ or .ai/cezar/services/*/card.md changed:
-                 `["<card id>=Dodane: …; Zmienione: …; Usunięte: …"]`, else `[]`
+        "delta": only when a card changed, moved or was deleted (.ai/okf/, .ai/cezar/services/*/card.md,
+                 .ai/modules|domains/*/card.md, .ai/infra and .ai/platform cards; a card moved out of
+                 these folders counts too): one `<card id>=Dodane: …; Zmienione: …; Usunięte: …`
+                 per card, the full path when two cards share an id; else `[]`
         "uwagi": optional Polish notes, else ""
         "wdrozenie": only when a file under deploy/ other than .md changed: one Polish sentence on
-                  how it is deployed, or why nothing is deployed; else ""
+                  how it is deployed, or why nothing is deployed; for a class B change it also names
+                  the method (`ssh pve-op app-deploy <stack>` or `ssh pve-op deploy <component>`),
+                  the check after it (smoke) and the rollback; else ""
         "eval": only when .ai/cezar/workflows/, .ai/orca/workflows/,
                   .claude/skills/model-routing/ or .ai/platform/decisions/model-routing.md changed:
                   the agent-eval run, or `redakcyjna: <powód>` / `nie dotyczy: <powód>`; for those
