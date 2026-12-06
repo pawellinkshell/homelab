@@ -98,7 +98,22 @@ class RulesTest(unittest.TestCase):
         self.assertFalse(p["ok"])
         self.assertEqual(len(p["braki"]), 2)  # check and rollback
         p = et.plan("Wdrożenie: deploy lab, smoke, wycofanie revert\n", STACK, "B")
-        self.assertEqual(p["braki"], ["metoda: `app-deploy homepage` albo `deploy homepage`"])
+        self.assertEqual(p["braki"], ["metoda: `app-deploy homepage`"])
+
+    def test_plan_method_follows_the_pve_op_policy(self):
+        """HOM-1143: a stack needs app-deploy, a component deploy; the wrong one fails."""
+        tail = ", smoke, wycofanie revert" + chr(10)
+        comp = [{"filename": "deploy/smoke/smoke.py"}]
+        cases = [(STACK, "deploy homepage", False), (STACK, "app-deploy homepage", True),
+                 (comp, "app-deploy smoke", False), (comp, "deploy smoke", True),
+                 ([{"filename": "deploy/nowy-x/a.yaml"}], "deploy nowy-x", True)]  # unlisted: either
+        # a target named like a check word is not a check (`smoke` the component vs a smoke test)
+        p = et.plan("Wdrożenie: deploy smoke, rollback: revert PR" + chr(10), comp, "B")
+        self.assertEqual(p["braki"], ["sprawdzenie po wdrożeniu (smoke, curl, status …)"])
+        p = et.plan("Wdrożenie: app-deploy homepage; deploy smoke; rollback: revert PR" + chr(10), STACK, "B")
+        self.assertEqual(p["braki"], ["sprawdzenie po wdrożeniu (smoke, curl, status …)"])
+        for files, text, ok in cases:
+            self.assertEqual(et.plan("Wdrożenie: " + text + tail, files, "B")["ok"], ok, text)
 
     def test_plan_section_counts_and_scope(self):
         body = "## Wdrożenie\n`app-deploy homepage`; smoke; rollback: poprzedni obraz\n## Uwagi\nx\n"

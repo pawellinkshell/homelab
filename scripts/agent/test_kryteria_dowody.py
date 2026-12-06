@@ -165,6 +165,43 @@ class Delta(unittest.TestCase):
         self.assertEqual(len(out), 1)
 
 
+class ModuleCards(unittest.TestCase):
+    """HOM-1045 A3: cards of the modular monolith roots count like .ai/okf cards."""
+    CARDS = [".ai/platform/card.md", ".ai/modules/orca/card.md", ".ai/domains/media/card.md",
+             ".ai/infra/net/dns/card.md", ".ai/platform/policies/clean-agent.md"]
+
+    def test_card_change_in_new_roots_is_counted(self):
+        other = [".ai/platform/policies/index.md", ".ai/modules/orca/agent/rules.md"]
+        self.assertEqual(kd.changed_cards(self.CARDS + other), self.CARDS)
+        files = [".ai/platform/card.md", ".ai/platform/policies/clean-agent.md"]
+        body = BODY_OK + "\n## Delta karty\n\n- `platform/policies/clean-agent`: Dodane: fakt\n"
+        out = kd.findings(ISSUE, [body], files)
+        self.assertEqual(out, ["E: card delta does not name the changed card .ai/platform/card.md"])
+        with tempfile.TemporaryDirectory() as d:
+            for f in self.CARDS + other:
+                Path(d, f).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, f).write_text("x", encoding="utf-8")
+            self.assertEqual(sorted(kd.repo_cards(d)), sorted(self.CARDS))
+
+    def test_card_moved_out_of_the_card_roots_needs_a_delta(self):
+        """Review B of #1020: a rename takes its source card away; the source needs a delta too."""
+        diff = ("diff --git a/.ai/modules/orca/card.md b/docs/orca.md\n"
+                "similarity index 100%\nrename from .ai/modules/orca/card.md\nrename to docs/orca.md\n")
+        out =kd.findings(ISSUE, [BODY_OK], ["docs/orca.md"], diff=diff)
+        self.assertEqual(out, ["E: card delta missing: PR changes .ai/modules/orca/card.md but has no "
+                               "section „Delta karty” (Dodane / Zmienione / Usunięte)"])
+        self.assertEqual(kd.renamed_from(diff), [".ai/modules/orca/card.md"])
+        self.assertEqual(kd.findings(ISSUE, [BODY_OK], ["docs/orca.md"]), [])
+
+    def test_longer_card_path_does_not_name_a_shorter_card(self):
+        """HOM-1105 A3: a shorthand names one card, never a card whose id is a part of it."""
+        child = ".ai/platform/engine/orca/card.md"
+        body = BODY_OK + "\n## Delta karty\n\n- `platform/engine/orca`: Dodane: fakt\n"
+        for other in (".ai/platform/engine/card.md", ".ai/okf/engine.md", ".ai/okf/orca.md"):
+            out = kd.findings(ISSUE, [body], [child, other])
+            self.assertEqual(out, ["E: card delta does not name the changed card %s" % other])
+
+
 class Cli(unittest.TestCase):
     def run_cli(self, *args, stdin=""):
         return subprocess.run([str(SCRIPT), *args], capture_output=True, text=True, input=stdin)
@@ -510,7 +547,7 @@ class IndependentCheck(unittest.TestCase):
     def test_service_card_with_the_same_id(self):
         service, okf = ".ai/cezar/services/immich/card.md", ".ai/okf/immich.md"
         out = self.delta("- `.ai/cezar/services/immich/card.md`: Dodane: x\n", service, okf)
-        self.assertEqual([o.split(" for ")[1].split()[0] for o in out], [okf])
+        self.assertEqual(out, ["E: card delta does not name the changed card %s" % okf])
 
     def test_deleted_card_has_no_changed_keys(self):
         self.assertEqual(self.delta("- `pr-review`: Usunięte: cała karta\n", after=""), [])
