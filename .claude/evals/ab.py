@@ -173,7 +173,10 @@ def prepare(wt, text, variant, case_dir):
 
     def prune(wt):
         if variant == "bez":
-            shutil.rmtree(target) if os.path.isdir(target) else os.remove(target)
+            if os.path.isdir(target):
+                shutil.rmtree(target)
+            elif os.path.exists(target):   # a new text BASE lacks: bez is BASE as it is (HOM-1046)
+                os.remove(target)
         elif variant == "slim" and TEXTS[text].get("append"):
             with open(f"{REPO}/{TEXTS[text]['append']}", encoding="utf-8") as src, \
                     open(target, "a", encoding="utf-8") as f:
