@@ -92,7 +92,7 @@ class Tree(unittest.TestCase):
 class RepoIndex(unittest.TestCase):
     def test_repo_index_equals_generator_output(self):
         # PR 1 of HOM-1113 holds this in tests; PR 2 moves it into check_okf
-        with open(os.path.join(ROOT, ".ai/okf/index.md"), encoding="utf-8", newline="") as f:
+        with open(os.path.join(ROOT, ".ai/okf/index.md"), encoding="utf-8") as f:
             self.assertEqual(f.read(), indeks.generate(ROOT))
 
 
