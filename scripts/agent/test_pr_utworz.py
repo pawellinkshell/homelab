@@ -353,7 +353,8 @@ class CreateTarget(Repo):
         with (mock.patch.object(pu.cf, "git_files", side_effect=files),
               mock.patch.object(pu.cf, "git_commits", side_effect=commits),
               mock.patch.object(pu, "pushed", return_value=True),
-              mock.patch.object(pu, "send") as send):
+              mock.patch.object(pu, "target_repo", return_value="me/homelab"),
+              mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send):
             code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
         self.assertEqual(code, 0, err)
         shas = {h for kind, h in seen if kind == "files"}
@@ -369,7 +370,9 @@ class CreateTarget(Repo):
         def fake_run(cmd, **kw):
             if cmd == ["git", "rev-parse", "HEAD"]:
                 calls.append(1)
-                return mock.Mock(stdout=("a" * 40 if len(calls) == 1 else "b" * 40) + "\n")
+                if len(calls) == 1:
+                    return real_run(cmd, **kw)
+                return mock.Mock(stdout="b" * 40 + "\n")
             return real_run(cmd, **kw)
         with (mock.patch.object(pu, "run", side_effect=fake_run),
               mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),
