@@ -448,9 +448,32 @@ def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text)
         mod = recenzja_b()
     except (OSError, SyntaxError) as e:
         return out + ["cannot load %s: %s" % (RECENZJA_B, e)], run_id
-    out += ["second review check " + x for x in
-            mod.findings(files, lambda path: fetch(path, "base"), agents)]
-    return out, run_id
+    failed = []
+
+    def read(path):
+        try:
+            return fetch(path, "base", strict=True)
+        except OSError as e:
+            # "" is not None: a failed read never makes recenzja-b fall back to the old folder (HOM-991 B5)
+            failed.append("cannot read %s at the base: %s" % (path, e))
+            return ""
+    out += ["second review check " + x for x in mod.findings(files, read, agents)]
+    return out + list(dict.fromkeys(failed)), run_id
+
+
+def module_reasons(files, fetch, agents):
+    """HOM-991 B3: a class A PR skips the second review, so its module agent file added over a
+    live old folder gets the K3 finding of recenzja-b here; agents None cannot be judged."""
+    if agents is None:
+        return ["cannot list the agent folders at the base for the module file check"]
+    try:
+        mod = recenzja_b()
+    except (OSError, SyntaxError) as e:
+        return ["cannot load %s: %s" % (RECENZJA_B, e)]
+    adds = [f for f in files if f.get("status") == "added"
+            and re.fullmatch(r"\.ai/modules/[^/]+/agent/agent\.yaml", f["filename"])]
+    return ["module file check " + x for x in mod.findings(adds, lambda path: fetch(path, "base"), agents)
+            if x.startswith("K3 module ")]
 
 
 REVIEW_CONTEXTS = ("Cezar review", "Cezar review B")  # commit statuses of both reviews
@@ -704,14 +727,19 @@ def review_runs():
 
 
 def fetcher(pr):
-    """Text of a repo file at the PR base or head commit or on main; None when unreadable."""
+    """Text of a repo file at the PR base or head commit or on main; None when unreadable.
+    `strict`: None only for a missing file (404), any other failure raises OSError (HOM-1110)."""
     refs = {"base": pr.get("baseRefOid"), "head": pr.get("headRefOid"), "main": "main"}
 
-    def fetch(path, side):
+    def fetch(path, side, strict=False):
         if not refs[side]:
+            if strict:
+                raise OSError("no commit for the %s" % side)
             return None
         r = call([GH, "api", "-H", "Accept: application/vnd.github.raw",
                   "repos/{owner}/{repo}/contents/%s?ref=%s" % (urllib.parse.quote(path), refs[side])])
+        if r.returncode and strict and "(HTTP 404)" not in r.stderr:
+            raise OSError(r.stderr.strip()[:150])
         return None if r.returncode else r.stdout
     return fetch
 
@@ -791,6 +819,8 @@ def main():
         rev_b, entry["review_b_run"] = second_reasons(cezar_runs, a.pr, sha, files, fetch,
                                                       base_agents(pr))
         reasons += rev_b
+    elif any(f.get("status") == "added" and f["filename"].startswith(".ai/modules/") for f in files):
+        reasons += module_reasons(files, fetch, base_agents(pr))
     if reasons:
         print("automerge: refused PR #%d at %s; the owner merges it:" % (a.pr, sha[:7]))
         for x in reasons:
