@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""HOM-1146 (T8.0c of HOM-1117): stack path resolver, new .ai/modules/<x>/kod/ before deploy/<x>/."""
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stosy  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def tree(*dirs):
+    d = tempfile.TemporaryDirectory()
+    for p in dirs:
+        os.makedirs(os.path.join(d.name, p))
+    return d
+
+
+class Katalog(unittest.TestCase):
+    def test_a1_only_old_place(self):
+        with tree("deploy/wymiana") as root:
+            self.assertEqual(stosy.katalog("wymiana", root=root), "deploy/wymiana")
+            self.assertEqual(stosy.manifest("wymiana", root=root), "deploy/wymiana/manifest.json")
+
+    def test_a2_both_places_new_wins(self):
+        with tree("deploy/wymiana", ".ai/modules/wymiana/kod") as root:
+            self.assertEqual(stosy.katalog("wymiana", root=root), ".ai/modules/wymiana/kod")
+            self.assertEqual(stosy.manifest("wymiana", root=root), ".ai/modules/wymiana/kod/manifest.json")
+
+    def test_only_new_place_and_missing(self):
+        with tree(".ai/modules/spliit/kod", ".ai/modules/firefly") as root:
+            self.assertEqual(stosy.katalog("spliit", root=root), ".ai/modules/spliit/kod")
+            # a module card without kod/ and an unknown name fall back to the old place
+            self.assertEqual(stosy.katalog("firefly", root=root), "deploy/firefly")
+            self.assertEqual(stosy.katalog("nowy", root=root), "deploy/nowy")
+
+    def test_exists_injected(self):
+        # pve-op passes a blob-tree lookup instead of the file system
+        seen = {".ai/modules/pve-op/kod"}
+        self.assertEqual(stosy.katalog("pve-op", exists=seen.__contains__), ".ai/modules/pve-op/kod")
+        self.assertEqual(stosy.katalog("smoke", exists=seen.__contains__), "deploy/smoke")
+
+    def test_a1_repo_today(self):
+        # every deploy/<x>/ of this checkout resolves to itself while no kod/ copy exists
+        for d in sorted((REPO / "deploy").iterdir()):
+            if d.is_dir() and not (REPO / ".ai/modules" / d.name / "kod").is_dir():
+                self.assertEqual(stosy.katalog(d.name), "deploy/" + d.name, d.name)
+
+
+class ZeSciezki(unittest.TestCase):
+    def test_both_shapes(self):
+        f = stosy.stos_z_sciezki
+        self.assertEqual(f("deploy/homepage/config/services.yaml"), "homepage")
+        self.assertEqual(f(".ai/modules/homepage/kod/config/services.yaml"), "homepage")
+        self.assertEqual(f(".ai/modules/homepage/kod/x"), "homepage")
+        for p in ("deploy/README.md", "deploy/homepage", ".ai/modules/homepage/card.md",
+                  ".ai/modules/homepage/kod", ".ai/modules/homepage/kodx/a", "docs/deploy/x/y",
+                  "scripts/smoke/stosy.py", ""):
+            self.assertIsNone(f(p), p)
+
+
+class Stosy(unittest.TestCase):
+    def test_policy_lists(self):
+        s = stosy.stosy(str(REPO))
+        self.assertEqual(s["homepage"], "app")
+        self.assertEqual(s["smoke"], "component")
+        self.assertNotIn("pve-op", s)
+        self.assertEqual(len([n for n, k in s.items() if k == "app"]), 22)
+        self.assertEqual(len([n for n, k in s.items() if k == "component"]), 12)
+
+
+if __name__ == "__main__":
+    unittest.main()
