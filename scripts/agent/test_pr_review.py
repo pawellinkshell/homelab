@@ -32,6 +32,9 @@ elif a[0] == "api" and "/compare/" in " ".join(a):
     open(d + "/compare", "w").write(" ".join(a))
     if not os.path.exists(d + "/pr.diff"): sys.exit(9)
     print(open(d + "/pr.diff").read(), end="")
+elif a[0] == "api" and "/pulls/87/files" in " ".join(a):
+    f = d + "/renames"
+    print(open(f).read() if os.path.exists(f) else "", end="")
 elif a[:2] == ["pr", "comment"]:
     open(d + "/comment", "w").write(sys.stdin.read()); print("https://github.com/o/r/pull/87#issuecomment-1")
 elif a[0] == "api" and "issues/87/comments" in " ".join(a):
@@ -626,6 +629,19 @@ class PrReviewTest(unittest.TestCase):
         r = self.start()  # the fake gh has no pr.diff: exit 9
         self.assertIn("no PR diff for E rows", r.stderr)
         self.assertNotIn("E:", json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0])
+
+    def test_rename_source_reaches_the_evidence_check_without_a_diff(self):
+        # Review B (#1020, round 8): a card moved out of the card roots needs a delta even when the
+        # compare diff is unavailable; the source comes from the PR files API (previous_filename).
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["files"].append({"path": "docs/moved-cezar.md"})
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        (self.tmp / "renames").write_text(".ai/okf/cezar.md\n")
+        r = self.start()  # no pr.diff: the compare call exits 9
+        self.assertIn("no PR diff for E rows", r.stderr)
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("E: card delta missing", header)
 
     def test_evidence_rows_kept_when_diff_times_out(self):
         # Review B B3: a failing optional input (here the diff fetch hangs) keeps the other E rows.
