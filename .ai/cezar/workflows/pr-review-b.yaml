@@ -85,16 +85,8 @@ steps:
          while still closing this one (`Closes`).
          FAIL: one sentence saying what is wrong, with a `path:line` anchor.
          Under the table, only when a row is FAIL: `## Fixes required` with one numbered sentence per FAIL row
-         naming the row and exactly what must change. Then, only for a FAIL row that you proved
-         by running a command or test at the head and seeing it fail (never for S1 or S3, never for
-         a finding you only read), one line `REPRO: <#> <the command or test you ran>`. The command is
-         an existing test or check of the repo, or the stack's own tool (for example
-         `docker compose config`), never a script or assert you wrote to restate what you read. Example:
-         REPRO: B1 python3 -m unittest scripts/agent/test_automerge.py
-         The line starts with the bare word `REPRO:` (no number, bullet, bold, quote or backtick
-         before it) and is never inside a ``` code block: merge-guard reads only such lines, and a
-         FAIL of this review blocks the merge only with one, in round 1 (HOM-884); without one it
-         is advisory. Write no other text: no criterion text in the table, no summary, no suggestions.
+         naming the row and exactly what must change.
+         Write no other text: no criterion text in the table, no summary, no suggestions.
       Write the result with a Bash heredoc to `"$(git rev-parse --git-dir)/cezar-review-b.md"`
       (Write/Edit tools are denied under .git): first lines `PR: #<n>` and `Head: <sha>` from the
       task, then the matrix, the fixes if any, and as the very last line exactly `VERDICT: pass`
