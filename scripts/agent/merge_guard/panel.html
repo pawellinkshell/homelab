@@ -301,7 +301,7 @@
     <p class="muted" id="matrix-missing"></p>
     <div class="scroll"><table>
       <thead><tr><th>Typ</th><th>Nazwa</th><th class="num">checks</th><th class="num">CI</th>
-        <th class="num">doradczo</th><th class="num">wdrożenie</th><th class="num">wiersze V</th>
+        <th class="num">doradcze</th><th class="num">wdrożenie</th><th class="num">wiersze V</th>
         <th>Otwarte PR-y</th></tr></thead>
       <tbody id="matrix"></tbody></table></div>
   </section>
@@ -344,7 +344,6 @@ const STATUS = {
   "OK": ["OK", "pass"], "w_toku": ["W TOKU", "run"], "nieznane": ["nieznane", "unknown"],
   "nieznane_1": ["nieznane", "unknown"], "nieznane_2": ["nieznane ×2", "unknown"],
   "brak": ["czeka", ""], "nie_dotyczy": ["niepotrzebna", ""],
-  "doradczo": ["FAIL doradczo", "pass"],  // HOM-883: a Codex FAIL that does not block
   "za_main": ["w tyle za main", "run"]  // HOM-864: the branch is updated, no round
 };
 // what the engine's action means for the reader, and how urgent its row is (lower: higher up)
@@ -576,7 +575,7 @@ function retryText(stage, n) {
 function track(statuses, parts, label) {
   const values = parts.map(([key]) => statuses[key]);
   const skip = values.every(v => v === "nie_dotyczy");
-  const done = !skip && values.every(v => v === "PASS" || v === "nie_dotyczy" || v === "doradczo");
+  const done = !skip && values.every(v => v === "PASS" || v === "nie_dotyczy");
   const line = el("div", "track" + (parts.length > 1 ? " pair" : "") + (done ? " done" : "") +
     (skip ? " skip" : ""), ...parts.map(([key, of]) => el("div", "node", badge(statuses[key], of))));
   const td = el("td", "step", line);

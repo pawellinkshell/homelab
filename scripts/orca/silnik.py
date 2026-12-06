@@ -459,11 +459,13 @@ class Engine:
         if node.get("runner", "claude") == "codex":
             # The sandbox may write the worktree only, never the git dir (`commondir`, refs and
             # config there steer every later check, HOM-657 review 358e515b): a Codex step
-            # answers, and the codex CLI itself writes that answer to the result file.
+            # answers, and the codex CLI itself writes that answer to the result file. Its JSON
+            # events on stdout carry the token usage (HOM-1123).
             return ("codex exec --skip-git-repo-check --sandbox workspace-write %s--model %s "
-                    "--output-last-message %s - < %s"
+                    "--json --output-last-message %s - < %s > %s"
                     % (CODEX_ISOLATE_FLAGS if node.get("isolate") else "", shlex.quote(model),
-                       shlex.quote(result_file), shlex.quote(prompt_file)))
+                       shlex.quote(result_file), shlex.quote(prompt_file),
+                       shlex.quote(self.codex_events_file(result_file))))
         # stream-json keeps every tool call (agent-eval grades the trace); its last line is the
         # `result` event with the answer, cost and tokens.
         return ("%sclaude -p --model %s --output-format stream-json --verbose %s"
@@ -545,6 +547,7 @@ class Engine:
                 summary, is_error = raw, True
         else:
             summary = raw
+            tokens = self.codex_tokens(self.codex_events_file(result_file)) or tokens
         self.run["costUsd"] = round(self.run["costUsd"] + cost, 6)
         self.run["tokensUsed"]["input"] += tokens["input"]
         self.run["tokensUsed"]["output"] += tokens["output"]
@@ -552,6 +555,35 @@ class Engine:
                    "exitCode": rc, "runner": node.get("runner", "claude"), "model": node["model"],
                    "resultFile": result_file}
         return ("failed" if is_error else "done"), outputs
+
+    @staticmethod
+    def codex_events_file(result_file):
+        return result_file + ".jsonl"
+
+    @staticmethod
+    def codex_tokens(path):
+        """Token usage summed over the `turn.completed` events of `codex exec --json` (codex-cli
+        0.174.0: input_tokens counts cached_input_tokens too, like the Claude split), or None."""
+        found, tokens = False, {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
+        try:
+            with open(path, encoding="utf-8") as f:
+                lines = f.readlines()
+        except OSError:
+            return None
+        for line in lines:
+            try:
+                event = json.loads(line)
+                usage = event.get("usage") if event.get("type") == "turn.completed" else None
+                if not isinstance(usage, dict):
+                    continue
+                tokens = {"input": tokens["input"] + int(usage.get("input_tokens") or 0),
+                          "output": tokens["output"] + int(usage.get("output_tokens") or 0),
+                          "cacheRead": tokens["cacheRead"] + int(usage.get("cached_input_tokens") or 0),
+                          "cacheWrite": tokens["cacheWrite"] + int(usage.get("cache_write_input_tokens") or 0)}
+                found = True
+            except (ValueError, TypeError, AttributeError):
+                continue
+        return tokens if found else None
 
     @staticmethod
     def claude_result(raw):
