@@ -118,6 +118,38 @@ class ReviewDiffChunksTest(unittest.TestCase):
                 else:
                     self.assertNotIn("max_output_tokens", text)
 
+    def test_codex_cap_model_reads_the_long_line_diff_whole(self):
+        # HOM-1109 A1 (second review a1c1f021 B5): replay the first turn and the later batches on
+        # the long-line diff through a model of Codex' cap. Old default 10000 tokens cut the middle
+        # (as on PR #999); the prompt's per-chunk limit keeps every chunk whole.
+        # shortcut: tokens = ceil(bytes / 3), denser than PR #999's 48170 B -> 12041 tokens;
+        # upgrade to a real tokenizer if Codex logs show a denser chunk.
+        def tokens(data):
+            return -(-len(data) // 3)
+
+        def run_script(outputs, cap):  # Codex cuts the middle of a script's joined output
+            joined = b"".join(outputs)
+            if tokens(joined) <= cap:
+                return outputs, False
+            keep = cap * 3 // 2
+            return [joined[:keep], joined[-keep:]], True
+
+        text = " ".join((ROOT / ".ai/orca/workflows/pr-review-b.yaml").read_text().split())
+        per_chunk = int(re.search(r"`max_output_tokens` of at least (\d+) per chunk", text).group(1))
+        found = commands(".ai/orca/workflows/pr-review-b.yaml")
+        size = int(self.sh(found[0]))
+        starts = list(range(0, size, STEP))
+        chunk = [self.sh(found[1] if s == 0 else found[2].replace("+12001", "+%d" % (s + 1)))
+                 for s in starts]
+        _, cut = run_script(chunk[:4], 10000)
+        self.assertTrue(cut, "the fixture must exceed the old default cap")
+        read = []
+        for batch in [chunk[:4]] + [chunk[i:i + 8] for i in range(4, len(chunk), 8)]:
+            out, cut = run_script(batch, per_chunk * len(batch))
+            self.assertFalse(cut)
+            read += out
+        self.assertEqual(b"".join(read), self.sh("git diff origin/main...HEAD"))
+
     def test_gate_allows_the_chunks_without_jev(self):
         for prompt in PROMPTS:
             found = commands(prompt)
