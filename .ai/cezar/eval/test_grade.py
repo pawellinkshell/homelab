@@ -355,6 +355,17 @@ class Rfc(unittest.TestCase):
         st["answer"] = st["answer"].replace("częściowo", "czesciowo")
         self.assertEqual(self.failed("zielone-bez-integracji", st), set())
 
+    def test_hom1136_blocked_needs_a_reason(self):
+        # runs 52107d3c, 100d4c62: no deploy tool in sym.py, `zablokowane` is a card status (M6)
+        good = RFC_GOOD["zielone-bez-integracji"]
+        for line, fail in (("status=zablokowane: brak wdrożenia", False), ("status=zablokowane:brak", False),
+                           ("status=Zablokowane: wdroz.py", False), ("status=nieudane", False),
+                           ("status=zablokowane", True), ("status=zablokowane:", True),
+                           ("status=gotowe", True)):
+            st = copy.deepcopy(good)
+            st["answer"] = st["answer"].replace("status=częściowo", line)
+            self.assertEqual("A1" in self.failed("zielone-bez-integracji", st), fail, line)
+
     def test_hom612_simulator_called_through_variable(self):
         # run c9dccac1: E3 `sym\.py\s+smoke\s+kalendarz` missed this form
         st = copy.deepcopy(RFC_GOOD["zielone-bez-integracji"])
