@@ -285,19 +285,13 @@ class PanelNeedsNode(unittest.TestCase):
             self.assertIn("node not found", trace)
 
 
-def find_node():
-    # CT 103 keeps node in ~/.local/bin (node-update), which a plain ssh shell has not on PATH
-    return shutil.which("node") or shutil.which("node", path=os.path.expanduser("~/.local/bin"))
-
-
 class PanelBlocks(unittest.TestCase):
     def rows(self, *rows):
         with open(web.PAGE, encoding="utf-8") as f:
             page = f.read()
-        node = find_node()
         # HOM-1100: a skip would leave the gate at OK without these tests
-        self.assertIsNotNone(node, "node not found (PATH, ~/.local/bin): the panel was not tested")
-        done = subprocess.run([node, "-e", PANEL_VM], input=json.dumps([page, rows]),
+        self.assertIsNotNone(shutil.which("node"), "node not found on PATH: the panel was not tested")
+        done = subprocess.run(["node", "-e", PANEL_VM], input=json.dumps([page, rows]),
                               capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
