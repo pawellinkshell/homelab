@@ -34,7 +34,7 @@ Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homela
 | Zdrowie | `/#zdrowie` | Dane zdrowotne | Grafana z danymi zdrowotnymi i stan pobierania z Garmina, Withings i Tanity |
 | Infrastruktura | `/#infrastruktura` | Hosty, Sieć, Kontrola, Monitoring, Na żywo — Lenovo, Wykresy — 24 h i 7 dni | stan hostów (Lenovo, ASUS, CT 101, CT 103, CT 109) i sieci, testy działania, monitoring (Gatus, Beszel, metryki stosów), wykresy na żywo i historia 24 h / 7 dni |
 | Kopie i aktualizacje | `/#kopie-i-aktualizacje` | Kopie zapasowe, Aktualizacje | PBS, nocny `vzdump`, dwa kafelki zbiorcze aktualizacji i Renovate |
-| Agenci | `/#agenci` | Claude Code, Dostęp do hostów, Cezar i CI | agenci, przełączniki dostępu, limity |
+| Agenci | `/#agenci` | Claude Code, Dostęp do hostów, Orca i CI | agenci, przełączniki dostępu, limity |
 | Audyt | `/#audyt` | Audyt homelaba | małe strony z diagramami: kontekst, kontenery, wdrożenia i klasa C, przypadki użycia, harmonogram, luki ([HOM-422](https://linear.app/pawel-linkshell-homelab/issue/HOM-422)) |
 | Linki | `/#linki` | Usługi zewnętrzne, Poza domem (Tailscale), Dokumentacja | GitHub, Linear, Tailscale, adresy spoza domu, dokumentacja |
 
