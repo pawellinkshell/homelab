@@ -248,6 +248,36 @@ class EditOtherRepo(Repo):
             self.assertEqual(send.call_count, 1 if owner == "pawellinkshell" else 0)
 
 
+class PushTarget(Repo):
+    """Review B of #1020 (round 3): the PR head is compared with where git PUSHES, not where it fetches."""
+
+    def test_push_url_and_push_ref_decide_repo_and_branch(self):
+        def fake(cmd, **kw):
+            table = {
+                ("git", "rev-parse", "--abbrev-ref", "@{push}"): "fork/hom-9-x",
+                ("git", "remote", "get-url", "--push", "fork"): "git@github.com:Other/homelab.git",
+            }
+            return mock.Mock(returncode=0, stdout=table.get(tuple(cmd), "") + "
+")
+        with mock.patch.object(pu, "run", fake):
+            self.assertEqual(pu.push_repo(), "other/homelab")
+            self.assertEqual(pu.upstream_branch(), "hom-9-x")
+
+
+class RenamedCardLocally(Repo):
+    """Review B of #1020 (round 3): pr_findings must also see a rename source in the local phase."""
+
+    def test_card_moved_out_of_the_card_roots_without_delta_stops_locally(self):
+        files = [{"filename": "docs/orca.md", "status": "renamed", "previous_filename": ".ai/modules/orca/card.md"}]
+        with mock.patch.object(pu.cf, "git_files", return_value=files),                 mock.patch.object(pu, "pushed", lambda: True),                 mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
+            code, _, err = self.run_main({"docs/orca.md": ("a
+", "b
+")}, "--zmiany", "Z.")
+        self.assertEqual(linear.call_count, 0)
+        self.assertEqual(code, 1, err)
+        self.assertIn("card.md", err)
+
+
 class NoRequestBeforeLocalChecks(Repo):
     """HOM-1045 B5/B3: every local check runs before the first Linear/GitHub request, so a local
     failure sends nothing. The remote layer is mocked and must see zero calls."""
