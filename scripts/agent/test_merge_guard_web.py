@@ -272,11 +272,25 @@ def marks(tree):
     return [n for n in walk(tree) if "block" in n["cls"].split()]
 
 
-@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class PanelNeedsNode(unittest.TestCase):
+    def test_a_gate_without_node_fails_and_never_skips(self):
+        # HOM-1100 A2: a skip leaves run_checks at OK
+        with mock.patch.object(shutil, "which", return_value=None):
+            result = unittest.TestResult()
+            unittest.defaultTestLoader.loadTestsFromTestCase(PanelBlocks).run(result)
+        self.assertEqual(result.skipped, [])
+        self.assertGreater(result.testsRun, 0)
+        self.assertEqual(len(result.failures), result.testsRun)
+        for _, trace in result.failures:
+            self.assertIn("node not found", trace)
+
+
 class PanelBlocks(unittest.TestCase):
     def rows(self, *rows):
         with open(web.PAGE, encoding="utf-8") as f:
             page = f.read()
+        # HOM-1100: a skip would leave the gate at OK without these tests
+        self.assertIsNotNone(shutil.which("node"), "node not found on PATH: the panel was not tested")
         done = subprocess.run(["node", "-e", PANEL_VM], input=json.dumps([page, rows]),
                               capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr)
