@@ -702,7 +702,7 @@ EVAL_PL = {"brak": "brak", "w_toku": "trwa", "PASS": "przeszla", "FAIL": "odmowa
            "za_main": "za_main", "nie_dotyczy": "nie_dotyczy", "LIMIT": "LIMIT",
            "nieznane_1": "nieznane", "nieznane_2": "nieznane"}
 # a stage status that ends the stage (the first log line with it is the ≈ end)
-ENDED = ("PASS", "FAIL", "doradczo", "za_main", "LIMIT", "nieznane_1", "nieznane_2")
+ENDED = ("PASS", "FAIL", "za_main", "LIMIT", "nieznane_1", "nieznane_2")
 VIEW_STAGES = tuple(s.value for s in shadow.SHOWN) + ("scalenie",)
 ROW_FIELDS = ("title", "sha", "klasa", "action", "stages", "reason", "rounds", "max_rounds",
               "unknown", "statuses", "mode", "until", "gates", "override", "draft")

@@ -224,9 +224,7 @@ class CodexOnlyForClassB(unittest.TestCase):
         # HOM-883 A5 (owner D2): an older head's second-review FAIL burned a round only when
         # merge-guard returned that head; the review comment alone (history) burns nothing
         old = result(CODEX, State.FAIL, sha=OLD)
-        for repro in (frozenset(), frozenset({OLD})):
-            self.assertEqual([go(facts(old, intake(k), repro_shas=repro)).rounds for k in "ABC"],
-                             [0, 0, 0], repro)
+        self.assertEqual([go(facts(old, intake(k))).rounds for k in "ABC"], [0, 0, 0])
         returned = frozenset({"mg:1:%s:return" % OLD})
         self.assertEqual([go(facts(old, intake(k), done=returned)).rounds for k in "ABC"],
                          [1, 1, 1])
@@ -260,8 +258,7 @@ class SecondReviewBlocks(unittest.TestCase):
             self.assertEqual((d.action, d.stages), (Action.START, (CODEX,)), burned)
 
     def test_hom1078_a_codex_fail_without_a_repro_blocks_in_every_round(self):
-        for kw in (dict(), dict(repro_shas=frozenset({OLD})), dict(done=self.RETURNED),
-                   dict(repro_shas=frozenset({HEAD}), done=self.RETURNED)):
+        for kw in (dict(), dict(done=self.RETURNED)):
             f = self.head(**kw)
             d = go(f)  # round 2 with the budget spent escalates instead of returning: still no merge
             self.assertIn(d.action, (Action.RETURN_FOR_FIX, Action.ESCALATE), kw)
@@ -377,8 +374,6 @@ class EveryCombination(unittest.TestCase):
             needed = engine.reviews_of(klasa)
             for combo in itertools.product(Status, repeat=len(PRE_MERGE)):
                 got = dict(zip(PRE_MERGE, combo))
-                if Status.ADVISORY in combo:
-                    continue  # HOM-1078: no stage is advisory any more
                 if any(v == Status.BEHIND for s, v in got.items() if s not in BEHIND_STAGES):
                     continue  # HOM-864: only stage 2 and the eval read `za_main`
                 results, running = [intake(klasa, True)], []
@@ -429,8 +424,8 @@ class EveryCombination(unittest.TestCase):
                     key = (klasa,) + tuple(v for s, v in got.items() if s != CODEX)
                     seen = [(x.action, x.stages, x.keys, x.rounds) for x in (d, held)]
                     self.assertEqual(without_codex.setdefault(key, seen), seen, why)
-        # ADVISORY: never (HOM-1078); BEHIND: stage 2 and the eval only
-        base = len(Status) - 2
+        # BEHIND: stage 2 and the eval only
+        base = len(Status) - 1
         per_stage = {s: base + (s in BEHIND_STAGES) for s in PRE_MERGE}
         others = 1
         for s in PRE_MERGE:
@@ -439,7 +434,7 @@ class EveryCombination(unittest.TestCase):
         self.assertEqual(len(without_codex), 2 * others)
 
     def test_build_gives_the_status(self):
-        for status in set(Status) - {Status.ADVISORY}:  # HOM-1078: ADVISORY is never given
+        for status in Status:
             stage = {Status.BEHIND: EVAL}.get(status, CI)
             results, running = build(status, stage)
             f = facts(intake("B"), *results, running=running)

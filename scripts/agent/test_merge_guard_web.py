@@ -321,8 +321,7 @@ class PanelBlocks(unittest.TestCase):
 
 class PanelLabels(unittest.TestCase):
     def test_every_stage_status_has_a_label(self):
-        # HOM-883: a stage status the panel does not know shows as a raw value; `doradczo` (an
-        # advisory Codex FAIL) counts as a done step like PASS
+        # HOM-883: a stage status the panel does not know shows as a raw value
         import re
         from merge_guard.model import Status
         with open(os.path.join(os.path.dirname(web.__file__), "panel.html"), encoding="utf-8") as f:
@@ -330,7 +329,6 @@ class PanelLabels(unittest.TestCase):
         table = html[html.index("const STATUS = {"):html.index("};", html.index("const STATUS = {"))]
         labels = set(re.findall(r'"([^"]+)": \[', table))
         self.assertLessEqual({s.value for s in Status} | {shadow.NOT_NEEDED}, labels)
-        self.assertIn('v === "doradczo"', html)
 
 
 class Decisions(Base):
