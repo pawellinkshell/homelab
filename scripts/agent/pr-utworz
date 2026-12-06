@@ -164,12 +164,27 @@ def upstream_branch():
     return up.split("/", 1)[-1] if up else run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
 
 
+def push_repo():
+    """`owner/name` of the remote this checkout pushes to (the upstream's, else origin)."""
+    up = run(["git", "rev-parse", "--abbrev-ref", "@{u}"]).stdout.strip()
+    url = run(["git", "remote", "get-url", up.split("/", 1)[0] if up else "origin"]).stdout.strip()
+    m = re.search(r"[:/]([^/:]+/[^/:]+?)(?:\.git)?/?$", url)
+    return m.group(1).lower() if m else ""
+
+
 def pr_head(number):
-    """GitHub request: the head branch of PR `number`."""
-    r = run([cf.GH, "pr", "view", str(number), "--json", "headRefName", "--jq", ".headRefName"])
-    if r.returncode or not r.stdout.strip():
+    """GitHub request: (head branch, head repository `owner/name`) of PR `number`."""
+    r = run([cf.GH, "pr", "view", str(number), "--json", "headRefName,headRepository,headRepositoryOwner",
+             "--jq", '.headRefName + " " + .headRepositoryOwner.login + "/" + .headRepository.name'])
+    parts = r.stdout.split()
+    if r.returncode or len(parts) != 2:
         raise OSError("gh pr view %s: %s" % (number, (r.stderr.strip() or "no head branch")[:200]))
-    return r.stdout.strip()
+    return parts[0], parts[1].lower()
+
+
+def changed_paths(files):
+    """Destination and rename source: a card moved out of the card roots is a card change."""
+    return [n for f in files for n in (f["filename"], f.get("previous_filename")) if n]
 
 
 def send(cmd, body):
@@ -232,7 +247,7 @@ def validate(a):
     commits = list(cf.git_commits("%s..HEAD" % base))
     if not files:
         raise Usage("no changes against %s" % base)
-    cards = cf.dowody().changed_cards([f["filename"] for f in files])
+    cards = cf.dowody().changed_cards(changed_paths(files))
     klasa = cf.klasa(files)
     if ((a.zmiany or []) + (a.uwagi or [])).count("-") > 1:
         raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
@@ -255,9 +270,11 @@ def main(argv=None):
             return 2
         # Phase 2: the first Linear/GitHub request. Past this line only the answers are checked.
         if not found and a.edytuj and not a.dry_run:
-            head, mine = pr_head(a.edytuj), upstream_branch()
-            if head != mine:
-                found.append("E: PR #%d has head branch %s, this checkout is %s" % (a.edytuj, head, mine))
+            head, repo = pr_head(a.edytuj)
+            mine = (upstream_branch(), push_repo())
+            if (head, repo) != mine:
+                found.append("E: PR #%d has head %s:%s, this checkout pushes to %s:%s"
+                             % (a.edytuj, repo, head, mine[1], mine[0]))
         if not found and text is None:
             text = fetch_issue(a.issue)
             found = cf.pr_findings(a.tytul, body, files, text)

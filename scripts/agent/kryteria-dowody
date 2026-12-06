@@ -200,6 +200,11 @@ def id_pattern(path):
     return start + re.escape(card_id(path)) + r"(?![\w/-])"
 
 
+def renamed_from(diff):
+    """Sources of renames in a unified diff: a card moved away is a card change too."""
+    return re.findall(r"^rename from (\S+)$", diff or "", re.M)
+
+
 def parse_diff(diff):
     """{path: (removed lines, added lines)} of a unified diff; paths not SAFE_PATH dropped."""
     out, cur = {}, None
@@ -593,7 +598,7 @@ def findings(issue, texts=None, files=None, questions_only=False, diff=None, kla
         if n not in have:
             out.append("E: A%d has no evidence in „Weryfikacja” (command, result or SHA; "
                        "`N/A: <reason>` only for a host criterion)" % n)
-    files = files or []
+    files = (files or []) + renamed_from(diff)
     return (out + delta_findings(texts, files, diff, cards) + deploy_findings(texts, files, klasy)
             + footer_findings(texts) + flag_findings(diff, cards))
 
