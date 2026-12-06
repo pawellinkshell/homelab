@@ -131,7 +131,8 @@ class FindingsTest(unittest.TestCase):
 
     def test_module_file_alone_covers_its_stack(self):
         # HOM-991 A1: a stack with only a module agent file, not in automerge's old-folder list
-        r = reader(**{".ai/modules/spliit/agent/agent.yaml": "write_paths: [deploy/spliit/**]\n"})
+        r = reader(**{".ai/modules": '[{"name": "spliit", "type": "dir"}]',
+                      ".ai/modules/spliit/agent/agent.yaml": "write_paths: [deploy/spliit/**]\n"})
         self.assertEqual(rb.findings([mod("deploy/spliit/a.yaml")], r, ["homepage"]), [])
 
     def test_module_file_wins_over_old_folder(self):
@@ -161,7 +162,8 @@ class FindingsTest(unittest.TestCase):
 
     def test_old_folder_covers_without_module_file(self):
         # HOM-991 A3
-        r = reader(**{".ai/modules/spliit/agent/agent.yaml": "write_paths: [deploy/spliit/**]\n"})
+        r = reader(**{".ai/modules": '[{"name": "spliit", "type": "dir"}]',
+                      ".ai/modules/spliit/agent/agent.yaml": "write_paths: [deploy/spliit/**]\n"})
         files = [mod("deploy/homepage/a.yaml"), mod("deploy/spliit/a.yaml")]
         self.assertEqual(rb.findings(files, r, ["homepage"]), [])
 

@@ -24,6 +24,7 @@ diff, `sha` = head blob, fetched with `gh` when `patch` is missing).
 """
 import argparse
 import fnmatch
+import json
 import os
 import re
 import shutil
@@ -103,6 +104,17 @@ def write_paths(read, agents):
     return out
 
 
+def module_names(read):
+    """Module folders at the base for automerge, which passes old folder names only: its reader
+    gets a directory from the GitHub contents API as a JSON list. Unreadable or git `tree` text
+    (git mode already has them from git_agents) adds none: fail closed."""
+    try:
+        return [e["name"] for e in json.loads(read(AGENT_DIRS[0].split("/{}")[0]) or "")
+                if e["type"] == "dir"]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
 def covers(pattern, path):
     """Same rule as scripts/agent/kontekst: `dir/**` = the dir and below, else fnmatch."""
     if pattern.endswith("/**"):
@@ -158,11 +170,7 @@ def findings(files, read, agents):
     sec = secrets_module(read)
     if sec is None:
         out.append("K2 cannot load secret_values() from %s at the base" % SECRETS)
-    # shortcut: automerge passes old folder names only, so a module is also looked up by the
-    # changed stack's name; a module of another name covers nothing there until HOM-1110.
-    stacks = [p.split("/")[1] for f in files for p in (f["filename"], f.get("previous_filename"))
-              if p and p.startswith("deploy/")]
-    wp = write_paths(read, dict.fromkeys([*agents, *stacks]))
+    wp = write_paths(read, dict.fromkeys([*agents, *module_names(read)]))
     for f in files:
         name, prev = f["filename"], f.get("previous_filename")
         for p in [name] + ([prev] if prev else []):
