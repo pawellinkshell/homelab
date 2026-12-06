@@ -306,6 +306,14 @@ class CreateTarget(Repo):
         self.assertEqual(code, 0, err)
         self.assertTrue(sent[0][sent[0].index("--repo") + 1].startswith("github.com/"))
 
+    def test_branch_moving_during_the_issue_lookup_sends_nothing(self):
+        """HOM-1105 B3: the remote check is repeated after the Linear lookup, right before gh create."""
+        with mock.patch.object(pu, "pushed", side_effect=[True, False]),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "fetch_issue", return_value=ISSUE),                 mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=(), issue_file=False)
+        self.assertEqual(code, 1, err)
+        self.assertIn("moved", err)
+        self.assertEqual(send.call_count, 0)
+
     def test_target_is_resolved_once(self):
         """HOM-1105 B3: origin changing after validation must not change the PR target."""
         sent = []

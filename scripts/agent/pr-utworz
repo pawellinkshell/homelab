@@ -271,6 +271,7 @@ def main(argv=None):
     a = parser().parse_args(argv)
     # Resolved once: validation, the Linear lookup and gh all use these two values (HOM-1105 B3).
     branch, repo = branch_name(), target_repo()
+    head0 = run(["git", "rev-parse", "HEAD"]).stdout.strip()  # the commit that validation sees
     gh_repo = "github.com/" + repo  # explicit host: GH_HOST must not redirect gh (HOM-1105 B3)
     try:
         found, body, base, files, text = validate(a, branch)
@@ -290,6 +291,10 @@ def main(argv=None):
         if not found and text is None:
             text = fetch_issue(a.issue)
             found = cf.pr_findings(a.tytul, body, files, text)
+        # A push or a commit during the Linear lookup must not make gh create the PR for an unvalidated head.
+        if not found and not a.edytuj and not a.dry_run and (
+                run(["git", "rev-parse", "HEAD"]).stdout.strip() != head0 or not pushed(branch)):
+            found.append("E: the branch moved while the issue was read; run pr-utworz again")
     except Usage as e:
         print("pr-utworz: %s" % e, file=sys.stderr)
         return 2
