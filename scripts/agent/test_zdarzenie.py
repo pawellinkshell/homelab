@@ -137,9 +137,9 @@ class TestAppend(Base):
 
     def test_new_names_match_service_events(self):
         # `ledger: OLD` in a service events.yaml names the same event as NEW_NAMES[OLD]
-        root = SCRIPT.parents[2] / ".ai" / "cezar" / "services"
+        root = SCRIPT.parents[2] / ".ai" / "platform" / "services"
         seen = 0
-        for f in sorted(root.glob("*/events.yaml")):
+        for f in sorted(root.glob("*/agent/events.yaml")):
             name = None
             for line in f.read_text().splitlines():
                 s = line.strip()
@@ -612,7 +612,7 @@ class TestKaizenRalph(Base):
 
     def test_split(self):
         self.assertEqual(self.kr(["docs/a.md", ".ai/okf/orca.md", "deploy/x/README.md",
-                                  ".ai/cezar/services/s/card.md"]),
+                                  ".ai/platform/services/s/agent/card.md"]),
                          {"kaizen": 0, "ralph": 0, "dokumentacja": 1, "ralph_pct": None})
         self.assertEqual(self.kr(["scripts/agent/zdarzenie"])["kaizen"], 1)
         self.assertEqual(self.kr(["CLAUDE.md"])["kaizen"], 1)                       # class C
@@ -622,7 +622,7 @@ class TestKaizenRalph(Base):
         self.assertEqual(self.kr(["scripts/orca/przebieg", ".ai/okf/orca.md"])["kaizen"], 1)
         self.assertEqual(self.kr(["deploy/homepage/config/services.yaml"])["ralph"], 1)
         self.assertEqual(self.kr(["deploy/homepage/audyt/fabryka.html"])["kaizen"], 1)
-        self.assertEqual(self.kr([".ai/cezar/services/s/serwis.yaml"])["kaizen"], 1)  # not a card
+        self.assertEqual(self.kr([".ai/platform/services/s/agent/agent.yaml"])["kaizen"], 1)  # not a card
         # mixed: one product path makes it Ralph
         m = self.kr(["scripts/agent/zdarzenie", "deploy/homepage/x.py", "docs/a.md"])
         self.assertEqual((m["kaizen"], m["ralph"]), (0, 1))

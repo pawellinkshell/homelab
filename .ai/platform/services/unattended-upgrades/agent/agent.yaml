@@ -6,8 +6,8 @@ domain: platform
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/unattended-upgrades/card.md
-  - .ai/cezar/services/unattended-upgrades/generated.md
+  - .ai/platform/services/unattended-upgrades/agent/card.md
+  - .ai/platform/services/unattended-upgrades/agent/generated.md
   - .ai/okf/updates.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]
@@ -17,7 +17,7 @@ tools:
   host:
     - ssh pve-op deploy-diff unattended-upgrades
     - ssh pve-op deploy unattended-upgrades
-write_paths: [deploy/unattended-upgrades/**, .ai/okf/updates.md, .ai/cezar/services/unattended-upgrades/card.md, .ai/cezar/services/unattended-upgrades/generated.md]
+write_paths: [deploy/unattended-upgrades/**, .ai/okf/updates.md, .ai/platform/services/unattended-upgrades/agent/card.md, .ai/platform/services/unattended-upgrades/agent/generated.md]
 never:
   - allow sources other than ${distro_codename}-security
   - turn on Automatic-Reboot or package removal

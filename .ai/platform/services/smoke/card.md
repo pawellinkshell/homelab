@@ -4,12 +4,12 @@ description: Platform service smoke - smoke checks of every stack and component 
 domain: foundations
 code_refs: [deploy/smoke/**, scripts/smoke/**]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-07T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-07T10:32:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: smoke
 
-Shared platform service (tier 0, [platform](../../card.md)): it proves that what is deployed works and deploys what was merged. Runs on [claude](okf:infra/compute/claude) (CT 103). Stack lists, Jev scoring and the per-stack history stay in cards [updates-deploy](../../../okf/updates-deploy.md) and [updates-checks](../../../okf/updates-checks.md); agent folder [smoke](../../../cezar/services/smoke/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Shared platform service (tier 0, [platform](../../card.md)): it proves that what is deployed works and deploys what was merged. Runs on [claude](okf:infra/compute/claude) (CT 103). Stack lists, Jev scoring and the per-stack history stay in cards [updates-deploy](../../../okf/updates-deploy.md) and [updates-checks](../../../okf/updates-checks.md); agent folder [smoke](agent/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Host component in CT 103: scripts in `/usr/local/lib/homelab-smoke/`, four oneshot units with timers, run as user `claude`. [`deploy/smoke/manifest.json`]

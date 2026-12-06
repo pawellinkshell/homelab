@@ -6,8 +6,8 @@ domain: agent-factory
 model: opus            # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/claude-code/card.md
-  - .ai/cezar/services/claude-code/generated.md
+  - .ai/platform/services/claude-code/agent/card.md
+  - .ai/platform/services/claude-code/agent/generated.md
   - .ai/okf/host-access.md
   - .ai/okf/handoff.md
   - .ai/okf/token-economy.md
@@ -22,7 +22,7 @@ tools:
     - ssh pve-op snapshot 103 <name>
     - ssh pve-op apt-upgrade 103
     - ssh pve-op deploy claude-usage
-write_paths: [deploy/claude-code/**, deploy/claude-usage/**, docs/agent-handoff.md, .ai/cezar/services/claude-code/card.md, .ai/cezar/services/claude-code/generated.md]
+write_paths: [deploy/claude-code/**, deploy/claude-usage/**, docs/agent-handoff.md, .ai/platform/services/claude-code/agent/card.md, .ai/platform/services/claude-code/agent/generated.md]
 never:
   - widen your own permissions (managed settings, settings.json)
   - stop the owner's session or a working one

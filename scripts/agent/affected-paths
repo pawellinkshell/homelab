@@ -11,9 +11,9 @@ Deterministic, no model. Sources, in this order:
      the stack's directory (`<dir>/**`, scripts/smoke/stosy.py: `.ai/modules/<stack>/kod/` before
      `deploy/<stack>/`, HOM-1155) or the card's `code_refs`.
      Common Polish/English words (ASCII_WORDS) count only in backticks or as a path;
-     A service folder name (`.ai/cezar/services/<name>/`, HOM-380) adds its card.md and the
-     card's `code_refs` (source service:<name>); a module name (`.ai/modules/<m>/`, HOM-928)
-     adds its card.md and the card's `code_refs`, and a path inside `.ai/modules/<m>/` adds the
+     A platform agent name (`.ai/platform/services/<name>/agent/`, HOM-380, HOM-1137) adds its
+     agent card.md and the card's `code_refs` (source service:<name>); a module name
+     (`.ai/modules/<m>/`, HOM-928) adds its card.md and the card's `code_refs`, and a path inside `.ai/modules/<m>/` adds the
      module card (source module:<m>);
   3. OKF and service cards: every card whose `code_refs` cover a found path is added too
      (the card changes in the same PR, check_okf.py).
@@ -103,12 +103,12 @@ def cards(repo):
 
 
 def services(repo):
-    """Service folder name -> (card path, code_refs) from .ai/cezar/services/<name>/card.md (HOM-380)."""
+    """Agent name -> (card path, code_refs) from .ai/platform/services/<name>/agent/card.md (HOM-380, HOM-1137)."""
     res = {}
-    for f in sorted((repo / ".ai/cezar/services").glob("*/card.md")):
+    for f in sorted((repo / ".ai/platform/services").glob("*/agent/card.md")):
         m = re.search(r"^code_refs:\s*\[(.*)\]\s*$", f.read_text(encoding="utf-8"), re.M)
         refs = [r.strip().strip("'\"") for r in m.group(1).split(",") if r.strip()] if m else []
-        res[f.parent.name] = (str(f.relative_to(repo)), refs)
+        res[f.parent.parent.name] = (str(f.relative_to(repo).as_posix()), refs)
     return res
 
 

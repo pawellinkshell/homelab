@@ -4,12 +4,12 @@ description: Engine part claude-gate - the owner's lane 2 toggle and judge for `
 domain: agent-factory
 code_refs: []
 docs: [docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: claude-gate
 
-Part of [engine](../card.md). Listed in `.ai/cezar/domains/platform.yaml` (context `host-access`); the engine depends on it for host commands. Runs on the [pve-control](okf:infra/compute/pve-control) plane and ASUS. Detail stays in the gate folder [claude-gate](../../../cezar/services/claude-gate/card.md); lane rules in standard [host-access](../../standards/host-access/card.md). Sources in brackets.
+Part of [engine](../card.md). Listed in `.ai/cezar/domains/platform.yaml` (context `host-access`); the engine depends on it for host commands. Runs on the [pve-control](okf:infra/compute/pve-control) plane and ASUS. Detail stays in the gate folder [claude-gate](../../services/claude-gate/agent/card.md); lane rules in standard [host-access](../../standards/host-access/card.md). Sources in brackets.
 
 ## Facts
 - Account `claude` on `pve` and ASUS; lane 2 is open only while the owner's Homepage toggle is on (off by default, expiring). [gate folder claude-gate]

@@ -7,12 +7,12 @@ description: Compute unit CT 101 `docker` on node lenovo (192.168.51.12) - the s
 domain: platform
 code_refs: [deploy/ct101-op/README.md]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/aktualizacje.md, docs/pve-op.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `docker`: CT 101
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Stacks on it name their host with `"ct": "101"` in their manifest; `service_facts.py` writes their Runtime section from this card. The host agent folder is [docker](../../../cezar/services/docker/card.md). This card names no stack. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Stacks on it name their host with `"ct": "101"` in their manifest; `service_facts.py` writes their Runtime section from this card. The host agent folder is [docker](../../../platform/services/docker/agent/card.md). This card names no stack. Sources in brackets.
 
 ## Facts
 - LXC 101 `docker` on `pve`: Docker with stacks in `/opt/<stack>`; system disk `local-lvm:vm-101-disk-0` 60 GB (grown from 40 GB on 2026-11-11, HOM-128). Cores and RAM are not recorded in the repo. [`docs/lenovo-pve.md` „Maszyny i aplikacje”]

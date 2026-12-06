@@ -7,12 +7,12 @@ description: Compute unit CT 201 `iphone-kopia` on node asus (192.168.51.18) - p
 domain: data-continuity
 code_refs: [deploy/iphone-kopia/README.md]
 docs: [deploy/iphone-kopia/README.md, docs/service-addresses.md, docs/automation-inventory.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T22:10:54Z}
+generated: {by: claude-code/homelab, at: 2026-12-07T10:32:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `iphone-kopia`: CT 201
 
-Tier 0 compute unit of [infra](okf:infra) on node [asus](okf:infra/nodes/asus). The backup job is in the host agent folder [iphone-kopia](../../../cezar/services/iphone-kopia/card.md); this card holds only the container. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [asus](okf:infra/nodes/asus). The backup job is in the host agent folder [iphone-kopia](../../../modules/iphone-kopia/card.md); this card holds only the container. Sources in brackets.
 
 ## Facts
 - State: CT 201 exists and runs (`onboot: 1`), read on the ASUS 2026-12-06; open fault: no `nesting=1`, 9 failed units (HOM-1147). [HOM-1099; HOM-1147; `docs/automation-inventory.md`]

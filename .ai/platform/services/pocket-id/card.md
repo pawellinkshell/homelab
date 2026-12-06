@@ -4,12 +4,12 @@ description: Platform service Pocket ID - the one passkey identity provider (OID
 domain: foundations
 code_refs: [deploy/pocket-id/**]
 docs: [deploy/pocket-id/README.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: Pocket ID
 
-Shared platform service (tier 0, [platform](../../card.md)) behind the [sso](../../standards/sso/card.md) standard. Runs on [krytyczne](okf:infra/compute/krytyczne) (CT 109). Groups, OIDC clients and which apps sit behind forward auth stay in card [sso](../../../okf/sso.md); agent folder [pocket-id](../../../cezar/services/pocket-id/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Shared platform service (tier 0, [platform](../../card.md)) behind the [sso](../../standards/sso/card.md) standard. Runs on [krytyczne](okf:infra/compute/krytyczne) (CT 109). Groups, OIDC clients and which apps sit behind forward auth stay in card [sso](../../../okf/sso.md); agent folder [pocket-id](agent/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Stack `pocket-id` in CT 109 `/opt/pocket-id`: container `pocket-id` on `192.168.51.26:1411` and `oauth2-proxy` on `:4180` (compose profile `sso`, `COMPOSE_PROFILES=sso` in `.env`); ports only on the host IP. [`deploy/pocket-id/manifest.json`; `deploy/pocket-id/README.md` table]

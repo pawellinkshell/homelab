@@ -34,13 +34,13 @@ K = load()
 
 class KontekstTest(unittest.TestCase):
     def test_mapping_points_at_existing_folders(self):
-        # the one mapping file must name only real service folders and domain files
+        # the one mapping file must name only real agents and domain files
         m = K.mapping()
         self.assertIn("paperless", m)
         for label, entry in m.items():
             self.assertEqual(label, label.lower(), label)
             if entry.get("service"):
-                self.assertTrue((K.REPO / f".ai/cezar/services/{entry['service']}/agent.yaml").is_file(), label)
+                self.assertIsNotNone(K.agent_file(entry["service"]), label)
             else:
                 self.assertTrue((K.REPO / f".ai/cezar/domains/{entry['domain']}.yaml").is_file(), label)
 
@@ -148,10 +148,8 @@ class KontekstTest(unittest.TestCase):
             self.assertTrue((K.REPO / f".ai/cezar/services/{m}/agent.yaml").is_file(), m)
             self.assertEqual(K.agent_file(m), f".ai/modules/{m}/agent/agent.yaml")
             self.assertIn(f".ai/modules/{m}/**", K.agent(m)["write_paths"])
-        # an agent without a module (picked live: T6 keeps adding modules) reads its old folder
-        old = next(n for n in K.agent_names() if not (K.REPO / f".ai/modules/{n}/agent/agent.yaml").is_file()
-                   and not (K.REPO / f".ai/platform/services/{n}/agent/agent.yaml").is_file())
-        self.assertEqual(K.agent_file(old), f".ai/cezar/services/{old}/agent.yaml")
+        # HOM-1137: no agent resolves to the old service folder any more
+        self.assertEqual([n for n in K.agent_names() if not K.agent_file(n).startswith((".ai/modules/", ".ai/platform/"))], [])
         self.assertIsNone(K.agent_file("nie-ma-takiego"))
         self.assertEqual(K.agent_names().count("paperless"), 1)
         b = K.build(K.targets(["paperless"]))

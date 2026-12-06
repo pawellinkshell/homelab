@@ -6,8 +6,8 @@ domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/vaultwarden/card.md
-  - .ai/cezar/services/vaultwarden/generated.md
+  - .ai/platform/services/vaultwarden/agent/card.md
+  - .ai/platform/services/vaultwarden/agent/generated.md
   - .ai/okf/backup.md
   - .ai/okf/secrets.md
   - .ai/cezar/domains/foundations.yaml
@@ -18,7 +18,7 @@ tools:
     - sekret            # scripts/agent/sekret (tunnel ssh krytyczne)
   host:
     - ssh krytyczne
-write_paths: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup, docs/sejf-awaryjnie.md, docs/sejf-agenci.md, .ai/cezar/services/vaultwarden/card.md, .ai/cezar/services/vaultwarden/generated.md]
+write_paths: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup, docs/sejf-awaryjnie.md, docs/sejf-agenci.md, .ai/platform/services/vaultwarden/agent/card.md, .ai/platform/services/vaultwarden/agent/generated.md]
 never:
   - read, copy out or log vw-data beyond a throwaway restore test
   - enable /admin with a plain-text token
