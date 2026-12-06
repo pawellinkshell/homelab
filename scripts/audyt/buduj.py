@@ -35,6 +35,7 @@ from pathlib import Path
 
 import mermaid
 import strony
+import wdrozenia
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
@@ -69,11 +70,17 @@ def parse_span(val):
     return n * 60 if unit == "h" else (max(n // 60, 1) if unit == "s" else n)
 
 
+def timer_files():
+    """Timer units and drop-ins of every stack folder, in the order the drop-in merge expects."""
+    dirs = wdrozenia.katalogi(ROOT).values()
+    return [p for pat in ("*.timer", "*.timer.conf", "*-time.conf")
+            for p in sorted(f for d in dirs for f in d.glob("**/" + pat))]
+
+
 def timer_entries(meta):
     """One timeline entry per timer file; *.timer.conf drop-ins override the stock timer."""
     out = []
-    for path in sorted(ROOT.glob("deploy/**/*.timer")) + sorted(ROOT.glob("deploy/**/*.timer.conf")) \
-            + sorted(ROOT.glob("deploy/**/*-time.conf")):
+    for path in timer_files():
         rel = path.relative_to(ROOT).as_posix()
         name = path.name.replace(".timer.conf", ".timer").replace("-time.conf", ".timer")
         cal, every = [], None
@@ -131,10 +138,10 @@ def app_stacks():
 def deploy_components():
     text = (ROOT / "deploy/pve-op/pve-op").read_text(encoding="utf-8")
     comps = []
-    for mf in sorted(ROOT.glob("deploy/*/manifest.json")):
-        data = json.loads(mf.read_text(encoding="utf-8"))
-        if "targets" in data:
-            comps.append(mf.parent.name)
+    for name, d in wdrozenia.katalogi(ROOT).items():
+        mf = d / "manifest.json"
+        if mf.exists() and "targets" in json.loads(mf.read_text(encoding="utf-8")):
+            comps.append(name)
     return comps, text
 
 
@@ -143,8 +150,7 @@ def coverage(cfg):
     comps, _ = deploy_components()
     services = (ROOT / "deploy/homepage/config/services.yaml").read_text(encoding="utf-8").lower()
     rows = []
-    for d in sorted(p for p in (ROOT / "deploy").iterdir() if p.is_dir()):
-        name = d.name
+    for name, d in wdrozenia.katalogi(ROOT).items():
         over = cfg.get(name, {})
         if over.get("skip"):
             continue
