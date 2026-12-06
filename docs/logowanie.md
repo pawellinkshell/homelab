@@ -6,7 +6,7 @@
 
 > **Pocket ID, 15 listopada 2026 r.:** stos [`deploy/pocket-id`](https://github.com/pawellinkshell/homelab/tree/main/deploy/pocket-id) pod adresem `https://lab.home:1411` ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)). FileBrowser loguje się przez Pocket ID (OIDC), a forward auth opisuje następny akapit. Sekcja [Pocket ID: passkeye bez domeny](#pocket-id-passkeye-bez-domeny) niżej.
 
-> **Forward auth:** przygotowane 15 listopada 2026 r. ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)), włączane w [HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317) dla Spliit, wizjera, panelu „Dom” i Cezara (`https://lab.home:4321`). Caddy w CT 107 pyta **oauth2-proxy** (stos `pocket-id`, profil `sso`) o sesję Pocket ID; jedno logowanie obejmuje wszystkie adresy `https://lab.home:<port>`. Wybór oauth2-proxy zamiast TinyAuth, plan dla Spliit, wizjera, Homepage i Cezara, wyjątki dla API i włączenie: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#jedno-logowanie-forward-auth).
+> **Forward auth:** przygotowane 15 listopada 2026 r. ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)), włączane w [HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317) dla Spliit, wizjera, panelu „Dom” i Cezara (`https://lab.home:4321`, usunięty przed wyłączeniem Cezara, [HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)). Caddy w CT 107 pyta **oauth2-proxy** (stos `pocket-id`, profil `sso`) o sesję Pocket ID; jedno logowanie obejmuje wszystkie adresy `https://lab.home:<port>`. Wybór oauth2-proxy zamiast TinyAuth, plan dla Spliit, wizjera i Homepage, wyjątki dla API i włączenie: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#jedno-logowanie-forward-auth).
 
 ## Problem
 
@@ -25,7 +25,7 @@ Cel:
 | **Reverse proxy** | Jeden serwer WWW „przed” usługami. Przyjmuje wszystkie połączenia HTTPS i przekazuje je do właściwej usługi po nazwie. | Jedno miejsce na HTTPS, nazwy i sprawdzenie, kto wchodzi. Sam nie loguje — tylko pyta dostawcę tożsamości. |
 | **Dostawca tożsamości (IdP)** | Usługa, która wie, kim jesteś (Pocket ID, Authelia, Authentik). | Logujesz się tylko tam; usługi mu ufają. |
 | **SSO / OIDC** | Standard „zaloguj przez…”. Usługa przekierowuje do IdP, IdP odsyła potwierdzenie. | Immich, Paperless, Proxmox, PBS, File Browser mają to wbudowane. |
-| **Forward auth** | Proxy pyta IdP przed wpuszczeniem do usługi, która sama logowania nie ma. | Homepage, Cezar, Spliit, odtwarzacz wizjera. |
+| **Forward auth** | Proxy pyta IdP przed wpuszczeniem do usługi, która sama logowania nie ma. | Homepage, Spliit, odtwarzacz wizjera. |
 | **Passkey** | Klucz zapisany w telefonie lub komputerze, odblokowany Face ID / odciskiem. Nie da się go wyłudzić stroną-podróbką. | Logowanie jednym dotknięciem, bez hasła. |
 | **Certyfikat wildcard** | Jeden certyfikat HTTPS na `*.lab.<domena>`. | Działa dla każdej nowej usługi bez dodatkowej pracy. Passkeye wymagają HTTPS. |
 
@@ -38,7 +38,7 @@ flowchart LR
   T[Telefon / laptop<br>w domu lub przez Tailscale] -->|HTTPS *.lab.domena| C[Caddy<br>CT 101 :443]
   C -->|OIDC| P[Pocket ID<br>passkeys]
   C --> I[Immich, Paperless,<br>PVE, PBS, File Browser]
-  C -->|forward auth| F[Homepage, Cezar,<br>Spliit, wizjer]
+  C -->|forward auth| F[Homepage,<br>Spliit, wizjer]
   C -->|nagłówek| H[Firefly III, Navidrome]
   A[Agenci CT 103/104] --> G[Bramka podglądu<br>tylko odczyt]
   G --> I
@@ -75,7 +75,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Jellyfin | wtyczka SSO (społeczność) | ❌ aplikacje TV/telefon — Quick Connect | do sprawdzenia przy wdrożeniu; można zostawić własne logowanie |
 | Firefly III | nagłówek z proxy (`remote_user_guard`) | — | tylko jeśli proxy jest jedyną drogą; port `8100` w LAN trzeba wtedy zamknąć |
 | Navidrome | nagłówek z proxy | ❌ klienci Subsonic — własne hasło | |
-| Homepage, Cezar, Spliit, Immich Power Tools, odtwarzacz go2rtc | forward auth | — | dziś bez logowania albo basic auth |
+| Homepage, Spliit, Immich Power Tools, odtwarzacz go2rtc | forward auth | — | dziś bez logowania albo basic auth |
 | Webmail (Roundcube) | zostaje własne logowanie | — | logowanie jest do Dovecota; SSO tu kosztuje więcej niż daje |
 | Home Assistant | zostaje własne logowanie | ✅ aplikacja HA i tak trzyma sesję | brak OIDC w standardzie |
 | AdGuard Home | forward auth albo bez zmian | — | |
@@ -91,7 +91,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Proxmox VE (Lenovo) | `https://pve.home:8006` | `root@pam` (z TOTP) | `Proxmox Lenovo — root@pam` | nie (realm OpenID później) | rejestr sekretów |
 | Proxmox VE (ASUS) | `https://192.168.51.14:8006` | `root@pam` | `Proxmox ASUS — root@pam` | nie | rejestr sekretów |
 | Proxmox Backup Server | `https://192.168.51.14:8007` | `root@pam` | `PBS — root@pam` | nie | rejestr sekretów |
-| Cezar | `http://cezar.home` (przez Pocket ID tylko `https://lab.home:4321`) | basic auth `pawel`; przez lab.home najpierw Pocket ID | `Cezar — panel` | tak (grupa `admin`) + hasło Caddy | `deploy/cezar/cezar-set-password`; potwierdzone przez właściciela |
+| Cezar | `http://cezar.home` (do wyłączenia Cezara; `https://lab.home:4321` usunięty, [HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)) | basic auth `pawel` | `Cezar — panel` | nie, tylko hasło Caddy | `deploy/cezar/cezar-set-password`; potwierdzone przez właściciela |
 | Immich | `http://192.168.51.12:2283` | `pawel.linkshell@gmail.com` (Immich loguje e-mailem) | `Immich — admin` | nie (OIDC następny, HOM-321) | rejestr sekretów |
 | Jellyfin | `http://192.168.51.12:8096` | `admin` | `Jellyfin — admin` | nie | `deploy/jellyfin/README.md` |
 | Navidrome | `http://192.168.51.12:4533` | `admin` | `Navidrome — admin` | nie | `deploy/navidrome/README.md` |
@@ -212,10 +212,10 @@ Każda usługa zachowuje **lokalne konto awaryjne** (hasło w sejfie). Logowanie
 
 Homepage nie ma własnych kont, więc „konta” w panelu to dwa osobne panele i grupy w Pocket ID ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Grupę sprawdza oauth2-proxy przy jednym logowaniu: blok usługi w [`deploy/lab/Caddyfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/lab/Caddyfile) ma `import sso admin` albo `import sso admin,rodzina`. Kto jest zalogowany, ale nie ma grupy, dostaje „Brak dostępu”.
 
-| Grupa w Pocket ID | Kto | Panel admina `https://lab.home:3000` | Panel „Dom” `https://lab.home:3001` | Usługi bez logowania (Spliit, wizjer) | Cezar |
-|---|---|---|---|---|---|
-| `admin` | właściciel | tak | tak | tak | tak |
-| `rodzina` | Wiktoria | nie | tak | tak | nie |
+| Grupa w Pocket ID | Kto | Panel admina `https://lab.home:3000` | Panel „Dom” `https://lab.home:3001` | Usługi bez logowania (Spliit, wizjer) |
+|---|---|---|---|---|
+| `admin` | właściciel | tak | tak | tak |
+| `rodzina` | Wiktoria | nie | tak | tak |
 
 Co jest na panelu „Dom”: skróty do aplikacji dla rodziny (Immich, Jellyfin, Navidrome, Home Assistant, wizjer, Spliit, Firefly III, Paperless-ngx, FileBrowser, dysk sieciowy, Vaultwarden, Pocket ID) i jedna linia „wszystko działa / coś nie działa”. Bez stanu hostów, agentów, kopii, aktualizacji i bez danych z aplikacji; to, co Wiktoria widzi w środku aplikacji, zależy od jej konta (sekcja „Konta osób” wyżej). Opis panelu: [`deploy/homepage/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/README.md#panel-dom).
 

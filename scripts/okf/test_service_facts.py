@@ -188,6 +188,25 @@ class Generate(unittest.TestCase):
         self.assertIn("before the copy: step `export`", out)
         self.assertIn("CT 101", out)
 
+    def test_unbound_port_tile_nested_timer_and_full_archive_name(self):
+        # HOM-1073 A1: tile on a 0.0.0.0 port, timer in a subfolder, hyphenated archive name.
+        write(self.root, "deploy/foo/docker-compose.yml", 'services:\n  web:\n    ports:\n      - "2283:2283"\n'
+              "    volumes:\n      - /mnt/crucial/foo/media:/media\n")
+        write(self.root, ".ai/infra/compute/docker/card.md", COMPUTE_CARD)
+        write(self.root, sf.HOMEPAGE_SERVICES, "- Grupa:\n    - Foo:\n        href: http://192.168.51.11:2283\n"
+              "    - Obcy:\n        href: http://192.168.51.11:22830\n"
+              "    - Telefon:\n        href: https://github.com/o/homelab/blob/main/deploy/bar/README.md\n")
+        write(self.root, "deploy/bar/asus/bar.timer", "[Timer]\nOnCalendar=*-*-* 02:05:00\n")
+        write(self.root, "deploy/nightly-backup/job", 'x media-library.pxar:"$CRUCIAL/foo/media" --backup-id foo-auto\n')
+        out = sf.generate("foo", self.root)
+        self.assertIn("„Grupa” → „Foo”", out)
+        self.assertNotIn("Obcy", out)
+        self.assertIn("archive `media-library.pxar`", out)
+        host = sf.generate("bar", self.root)
+        self.assertIn("`asus/bar.timer`", host)
+        self.assertIn("- `bar.timer`: `*-*-* 02:05:00`", host)
+        self.assertIn("„Grupa” → „Telefon”", host)
+
     def test_image_tag_bump_keeps_output(self):
         # HOM-380 review: Renovate bumps tags and digests without regenerating generated.md.
         before = sf.generate("foo", self.root)
@@ -327,6 +346,52 @@ class HostStack(unittest.TestCase):
         self.assertEqual(len(sf.check_invariants("bar", self.root)), 1)
 
 
+class ModuleInvariants(unittest.TestCase):
+    """HOM-992: kontekst prints „checked by run_checks.py” on module rules, so they must be checked."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.addCleanup(setattr, sf, "ROOT", sf.ROOT)
+        sf.ROOT = self.root
+
+    def rules(self, module, ip):
+        rel = f".ai/modules/{module}/agent/invariants.yaml"
+        write(self.root, rel, f"service: {module}\ninvariants:\n  - id: only-ip\n    check:\n"
+                              f"      kind: ports_bound_to\n      ip: {ip}\n")
+        return rel
+
+    def run_main(self):
+        buf = io.StringIO()
+        with unittest.mock.patch.object(sf, "changed_since", return_value=set()), contextlib.redirect_stdout(buf):
+            return sf.main([]), buf.getvalue()
+
+    def test_broken_module_rule_fails_with_path_and_id(self):  # A1
+        write(self.root, "deploy/foo/docker-compose.yml", COMPOSE)
+        write(self.root, ".ai/modules/m/card.md", MODULE_CARD)
+        write(self.root, ".ai/modules/m/generated.md", "stale\n")
+        rel = self.rules("m", "10.0.0.1")
+        code, out = self.run_main()
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"FAIL {rel} [only-ip]", out)
+
+    def test_module_without_old_folder_or_code_refs_is_checked(self):  # A2
+        write(self.root, "deploy/solo/docker-compose.yml", COMPOSE)
+        rel = self.rules("solo", "10.0.0.1")
+        code, out = self.run_main()
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"FAIL {rel} [only-ip]", out)
+        self.rules("solo", "192.168.51.12")
+        code, out = self.run_main()
+        self.assertEqual(code, 0, out)
+
+    def test_module_rules_without_compose_fail(self):  # A3
+        rel = self.rules("nostack", "10.0.0.1")
+        code, out = self.run_main()
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"FAIL {rel}: every check kind reads deploy/nostack/docker-compose.yml", out)
+
+
 class Repo(unittest.TestCase):
     def test_generated_at_is_last_change(self):
         """HOM-508 (OKF v0.3 §5.2): generated.at keeps the old instant while the facts are the same."""
@@ -345,6 +410,13 @@ class Repo(unittest.TestCase):
             with open(os.path.join(ROOT, sf.SERVICES_DIR, s, "generated.md"), encoding="utf-8") as f:
                 self.assertEqual(sf.facts(f.read()), sf.generate(s), f"run: python3 scripts/okf/service_facts.py --write {s}")
             self.assertEqual(sf.check_invariants(s), [])
+
+    def test_repo_module_invariants_hold(self):  # HOM-992 A4
+        checked = dict((rel, s) for s, rel in sf.module_invariants())
+        for m in ("spliit", "firefly", "pytania"):
+            self.assertIn(f".ai/modules/{m}/agent/invariants.yaml", checked)
+        for rel, s in checked.items():
+            self.assertEqual(sf.check_invariants(s, rel=rel), [])
 
 
 if __name__ == "__main__":

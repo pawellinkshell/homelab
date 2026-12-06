@@ -741,13 +741,14 @@ def main(argv=None):
                     help="model of the new session (HOM-95: .claude/skills/model-routing); default opus. "
                          "HOM-178: always pinned, never the CLI default (it moved to a pricier model)")
     ap.add_argument("--rola", default="",
-                    help="role of the session (HOM-395): a service or domain from .ai/cezar/, or "
-                         "zaleznosci; edits outside its Bounded Context are denied")
+                    help="role of the session (HOM-395): a module or service agent, a domain from "
+                         ".ai/cezar/domains/, or zaleznosci; edits outside its Bounded Context are denied")
     a = ap.parse_args(argv)
     now = dt.datetime.now()
     if a.rola and role_paths(a.rola) is None:
-        print(f"handoff: --rola {a.rola}: no .ai/cezar/services/{a.rola}/agent.yaml or "
-              f".ai/cezar/domains/{a.rola}.yaml (HOM-395)", file=sys.stderr)
+        print(f"handoff: --rola {a.rola}: no .ai/modules/{a.rola}/agent/agent.yaml, "
+              f".ai/cezar/services/{a.rola}/agent.yaml or .ai/cezar/domains/{a.rola}.yaml (HOM-395)",
+              file=sys.stderr)
         return 2
 
     if a.tree is not None:

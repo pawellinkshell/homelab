@@ -113,36 +113,24 @@ def parse_resource(res, repo):
     return m.group("path"), a, b
 
 
+def _check_okf():
+    """check_okf holds the one list of card places; imported late because it imports this module."""
+    sys.path.insert(0, os.path.join(ROOT, "scripts", "checks"))
+    import check_okf
+    return check_okf
+
+
 def card_path(card, root=ROOT):
     """Repo path of a card id or path."""
     if card.endswith(".md"):
         return os.path.relpath(os.path.abspath(card), root) if os.path.isabs(card) else card
-    if card.startswith("services/"):
-        return f".ai/cezar/services/{card[len('services/'):]}/card.md"
-    if card.startswith(("platform/decisions/", "platform/policies/")):
-        return f".ai/{card}.md"
-    return f".ai/okf/{card}.md"
+    return _check_okf().card_file(card)
 
 
 def all_cards(root=ROOT):
-    """Repo paths of every card check_okf knows (.ai/okf, memory folders, also under .ai/platform, service cards)."""
-    out = []
-    d = os.path.join(root, ".ai", "okf")
-    for sub in ("", "decisions", "policies"):
-        sd = os.path.join(d, sub)
-        for n in sorted(os.listdir(sd)) if os.path.isdir(sd) else []:
-            if n.endswith(".md") and n not in ("index.md", "log.md"):
-                out.append(os.path.join(".ai/okf", sub, n) if sub else f".ai/okf/{n}")
-    for sub in ("decisions", "policies"):
-        sd = os.path.join(root, ".ai", "platform", sub)
-        for n in sorted(os.listdir(sd)) if os.path.isdir(sd) else []:
-            if n.endswith(".md") and n not in ("index.md", "log.md"):
-                out.append(f".ai/platform/{sub}/{n}")
-    sd = os.path.join(root, ".ai", "cezar", "services")
-    for s in sorted(os.listdir(sd)) if os.path.isdir(sd) else []:
-        if os.path.exists(os.path.join(sd, s, "card.md")):
-            out.append(f".ai/cezar/services/{s}/card.md")
-    return out
+    """Repo paths of every card check_okf knows, the knowledge roots .ai/{infra,platform,...} included."""
+    okf = _check_okf()
+    return sorted(okf.card_file(c) for c in okf.load_cards(root))
 
 
 def read_claims(path, root=ROOT, repo=None):

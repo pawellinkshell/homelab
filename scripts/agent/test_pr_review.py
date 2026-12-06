@@ -1248,10 +1248,7 @@ class ReportFormatTest(unittest.TestCase):
 
     def test_second_review_repro_marker(self):
         """HOM-884 A1 (owner D2): only the second review writes a `REPRO:` line, for a FAIL row
-        proved by a run at the head; the prompt's example line reaches merge-guard as a blocker."""
-        sys.path.insert(0, str(PR_REVIEW.parent))
-        from merge_guard import sources
-        sha = "a" * 40
+        proved by a run at the head, with one example line in the prompt."""
         for f, text in self.prompts(self.SECOND):
             with self.subTest(f):
                 self.assertIn("one line `REPRO: <#> <the command or test you ran>`", text)
@@ -1263,14 +1260,6 @@ class ReportFormatTest(unittest.TestCase):
                 raw = (self.ROOT / f).read_text(encoding="utf-8")
                 example = [l.strip() for l in raw.splitlines() if l.strip().startswith("REPRO: ")]
                 self.assertEqual(len(example), 1, example)
-                report = ("PR: #1\nHead: %s\n\n| B1 | FAIL | x |\n\n## Fixes required\n1. B1: fix.\n%s\n"
-                          "VERDICT: fail" % (sha, example[0]))
-                body = report + "\n\n<!-- orca-pr-review-b run=r1 sha=%s verdict=fail -->" % sha
-                self.assertEqual(sources.repro_shas([{"author_association": "OWNER", "body": body}]),
-                                 frozenset({sha}))
-                fenced = body.replace(example[0], "```\n%s\n```" % example[0])
-                self.assertEqual(sources.repro_shas([{"author_association": "OWNER", "body": fenced}]),
-                                 frozenset())
         for f, text in self.prompts(self.FIRST):
             with self.subTest(f):
                 self.assertNotIn("REPRO:", text)

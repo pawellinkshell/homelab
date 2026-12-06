@@ -54,7 +54,6 @@ TRANSITIONS = {
     Status.RUNNING: Action.WAIT,
     Status.PASSED: None,
     Status.FAILED: Action.RETURN_FOR_FIX,
-    Status.ADVISORY: None,  # HOM-883: an advisory Codex FAIL is a done review
     Status.UNKNOWN_ONCE: Action.RETRY,
     Status.UNKNOWN_AGAIN: Action.ESCALATE,
     Status.LIMITED: Action.START,  # only reached when the hold is over: resume, not a retry

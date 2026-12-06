@@ -655,7 +655,7 @@ def skip_reason(stack, entry):
     other = [f for f in entry["files"] if not f.endswith("/docker-compose.yml")]
     if other:
         return (f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
-                f"obraz budowany lokalnie, app-deploy go nie zbuduje")
+                f"obraz budowany lokalnie, automat wdraża tylko docker-compose.yml")
     return None
 
 

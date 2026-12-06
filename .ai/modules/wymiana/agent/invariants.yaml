@@ -1,7 +1,6 @@
 # Invariants of module wymiana (HOM-867 T6.15), kinds as in Service folders (.ai/okf-format.md).
-# Copied from .ai/cezar/services/wymiana/invariants.yaml (stays until T7) and extended with
-# the rules of its agent contract. Not machine-checked from here yet: service_facts.py checks only
-# the service folder file; a later tooling task switches the reader.
+# Copied from .ai/cezar/services/wymiana/invariants.yaml (stays until T7) and extended with the
+# rules of its agent contract. service_facts.py checks the rules of this file (HOM-992).
 service: wymiana
 invariants:
   - id: no-lan-port
