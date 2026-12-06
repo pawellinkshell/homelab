@@ -20,6 +20,9 @@ _loader.exec_module(pu)
 cf = pu.cf
 
 ISSUE = "HOM-9\n\n## Kryteria akceptacji\n\n* A1: one\n* A2: two\n"
+POLICY = "deploy/pve-op/policy.toml"
+with open(os.path.join(HERE, "..", "..", POLICY), encoding="utf-8") as _f:
+    REAL_POLICY = _f.read()
 FILES = [{"filename": ".ai/okf/pr-review.md", "status": "modified"},
          {"filename": "docs/pr-review.md", "status": "modified"}]
 
@@ -98,7 +101,7 @@ EVID = ["--dowod", "A1, A2=`python3 t.py` OK"]
 class Repo(unittest.TestCase):
     """`pu.main(--dry-run)` in a temporary repo: one base commit, one change."""
 
-    def run_main(self, changes, *args, mode=("--dry-run",), issue_file=True):
+    def run_main(self, changes, *args, mode=("--dry-run",), issue_file=True, dirty=None):
         with tempfile.TemporaryDirectory() as d:
             def write(files, msg):
                 for name, text in files.items():
@@ -112,9 +115,11 @@ class Repo(unittest.TestCase):
             write({name: base for name, (base, _) in changes.items()}, "chore: base (HOM-9)")
             write({name: head for name, (_, head) in changes.items()}, "chore: change (HOM-9)")
             Path(d, "issue.md").write_text(ISSUE, encoding="utf-8")
+            for name, text in (dirty or {}).items():  # uncommitted edits
+                Path(d, name).write_text(text, encoding="utf-8")
             out, err = io.StringIO(), io.StringIO()
             with contextlib.ExitStack() as stack:
-                for name, fake in (("pr_base", lambda n, t: ("HEAD~1", t.head)), ("merge_base", lambda t, b: "HEAD~1")):
+                for name, fake in (("pr_base", lambda n, t: ("HEAD~1", t.head)), ("merge_base", lambda t, b: ("HEAD~1", "HEAD~1"))):
                     if not isinstance(getattr(pu, name), mock.Mock):  # a test's own mock wins
                         stack.enter_context(mock.patch.object(pu, name, side_effect=fake))
                 stack.enter_context(mock.patch.object(pu, "ROOT", d))
@@ -199,7 +204,7 @@ class EditBeforePush(Repo):
 
 class DeployPlan(Repo):
     """HOM-1045 A2: a class B deploy change needs a correct „Wdrożenie:” line before the push."""
-    CHANGE = {"deploy/spliit/compose.yml": ("a: 1\n", "a: 2\n")}
+    CHANGE = {"deploy/spliit/compose.yml": ("a: 1\n", "a: 2\n"), POLICY: (REAL_POLICY, REAL_POLICY)}
 
     def test_incomplete_deploy_line_is_an_error(self):
         code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", "ssh pve-op app-deploy spliit")
@@ -236,6 +241,42 @@ class DeployPlan(Repo):
             code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok, issue_file=False)
         self.assertEqual(code, 0, err)
         linear.assert_called_once()
+
+
+class RepoInputs(Repo):
+    """HOM-1143 B5: no uncommitted file decides the verdict."""
+    PLAN = "ssh pve-op app-deploy spliit; Sprawdzenie: smoke; Wycofanie: revert PR"
+    COMPOSE = {"deploy/spliit/compose.yml": ("a: 1\n", "a: 2\n")}
+    COMPONENT = '[deploy]\ncomponents = ["spliit"]\n'
+    STACK = '[apps]\nstacks = ["spliit"]\n'
+
+    def test_an_uncommitted_policy_edit_changes_nothing(self):
+        change = dict(self.COMPOSE, **{POLICY: (self.COMPONENT, self.COMPONENT)})
+        code, _, err = self.run_main(change, "--zmiany", "Z.", "--wdrozenie", self.PLAN, dirty={POLICY: self.STACK})
+        self.assertEqual(code, 1, err)
+        self.assertIn("deploy spliit", err)
+
+    def test_an_unreadable_policy_stops(self):
+        code, _, err = self.run_main(self.COMPOSE, "--zmiany", "Z.", "--wdrozenie", self.PLAN)
+        self.assertEqual(code, 2, err)
+        self.assertIn(POLICY, err)
+
+    def test_the_policy_is_read_from_the_verified_tip(self):
+        with mock.patch.object(pu, "pushed", return_value=True), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "merge_base", return_value=("HEAD~1", "0" * 40)), \
+                mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--wdrozenie", self.PLAN, mode=())
+        self.assertEqual(code, 2, err)
+        self.assertIn("0" * 40, err)
+        send.assert_not_called()
+
+    def test_uncommitted_class_lists_or_form_rules_stop(self):
+        for name in ("scripts/agent/klasy.json", "scripts/checks/forma.json"):
+            code, _, err = self.run_main({name: ("{}\n", "{}\n"), "docs/a.md": ("a\n", "b\n")},
+                                         "--zmiany", "Z.", dirty={name: '{"x": 1}\n'})
+            self.assertEqual(code, 2, err)
+            self.assertIn(name, err)
 
 
 class MovedCard(Repo):
@@ -579,7 +620,7 @@ class EditBase(Repo):
         self.assertEqual(send.call_count, 0)
 
     def test_edit_stops_when_the_base_tip_moves_during_the_lookup(self):
-        tips = iter(["HEAD~1", "HEAD"])
+        tips = iter([("HEAD~1", "HEAD~1"), ("HEAD~1", "HEAD")])
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: next(tips)),                 mock.patch.object(pu, "send") as send:
             code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 1, err)
@@ -589,10 +630,10 @@ class EditBase(Repo):
     def test_stale_local_base_does_not_block_an_edit(self):
         """B5: findings that depend on the diff are decided on the PR's merge base, not the first local pass."""
         real = pu.validate
-        def spy(a, t, base=None):
+        def spy(a, t, base=None, tip=None):
             if base is None:
-                return (["E: stale local base"],) + real(a, t, base)[1:]
-            return real(a, t, base)
+                return (["E: stale local base"],) + real(a, t, base, tip)[1:]
+            return real(a, t, base, tip)
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
             code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 0, err)
@@ -605,7 +646,7 @@ class EditBase(Repo):
         for merge_clean, want in ((True, 0), (False, 1)):
             sent = []
             def fake(a, t, base=None, clean=merge_clean):
-                out = real(a, t, base)
+                out = real(a, t, base, tip)
                 return ([],) + out[1:] if base and clean else out
             with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                     mock.patch.object(pu, "validate", side_effect=fake),                     mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
                 code, _, err = self.run_main(deploy, "--zmiany", "Z.", mode=())
@@ -627,14 +668,14 @@ class EditBase(Repo):
 
     def test_the_base_fetch_comes_before_the_head_and_base_recheck(self):
         order = []
-        with mock.patch.object(pu, "pr_head", side_effect=lambda n, t: order.append("head") or ("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "pr_base", side_effect=lambda n, t: order.append("base") or ("HEAD~1", t.head)),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: order.append("mb") or "HEAD~1"),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+        with mock.patch.object(pu, "pr_head", side_effect=lambda n, t: order.append("head") or ("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "pr_base", side_effect=lambda n, t: order.append("base") or ("HEAD~1", t.head)),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: order.append("mb") or ("HEAD~1", "HEAD~1")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
             code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 0, err)
         self.assertEqual(order[-3:], ["mb", "head", "base"], order)
 
     def test_create_passes_the_base_name_not_the_merge_base_sha(self):
         sent = []
-        with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", return_value="HEAD~1"), mock.patch.object(pu, "base_branch", return_value="stable"),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
+        with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", return_value=("HEAD~1", "HEAD~1")), mock.patch.object(pu, "base_branch", return_value="stable"),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
             code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=())
         self.assertEqual(code, 0, err)
         self.assertEqual(sent[0][sent[0].index("--base") + 1], "stable")
@@ -646,7 +687,7 @@ class EditBase(Repo):
             if cmd == ["git", "rev-parse", "HEAD"]:
                 order.append("head")
             return real(cmd, **kw)
-        with mock.patch.object(pu, "pushed", side_effect=lambda t: order.append("pushed") or True),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: order.append("mb") or "HEAD~1"),                 mock.patch.object(pu, "run", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+        with mock.patch.object(pu, "pushed", side_effect=lambda t: order.append("pushed") or True),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: order.append("mb") or ("HEAD~1", "HEAD~1")),                 mock.patch.object(pu, "run", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
             code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=())
         self.assertEqual(code, 0, err)
         self.assertEqual(order[-1], "head", order)
@@ -655,14 +696,14 @@ class EditBase(Repo):
         """B5: creating a PR reads the diff GitHub will see, not the local base ref."""
         bases = []
         real = pu.validate
-        def spy(a, t, base=None):
+        def spy(a, t, base=None, tip=None):
             bases.append(base)
-            return real(a, t, base)
+            return real(a, t, base, tip)
         change = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
         with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=())
         self.assertEqual((code, bases), (0, [None, "HEAD~1"]), err)
-        tips = iter(["HEAD~1", "HEAD"])
+        tips = iter([("HEAD~1", "HEAD~1"), ("HEAD~1", "HEAD")])
         with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: next(tips)),                 mock.patch.object(pu, "send") as send:
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=())
         self.assertEqual(code, 1, err)
@@ -704,8 +745,8 @@ class EditBase(Repo):
                 return real(cmd, **kw)
             with mock.patch.object(pu, "ROOT", d), mock.patch.object(cf, "ROOT", d),                     mock.patch.object(pu, "run", side_effect=fake):
                 target = pu.Target("hom-9-x", d, "me/homelab", head)
-                mb = pu.merge_base(target, "main")
-                self.assertEqual(mb, tip)
+                mb, seen_tip = pu.merge_base(target, "main")
+                self.assertEqual((mb, seen_tip), (tip, tip))
                 self.assertEqual([f["filename"] for f in cf.git_files(mb, head)], ["docs/a.md"])
                 with self.assertRaises(OSError):  # GitHub's tip is not what was fetched
                     pu.merge_base(target, "main")
@@ -714,9 +755,9 @@ class EditBase(Repo):
         """The second validation of an edit gets GitHub's merge base, so a local base cannot hide or add changes."""
         bases = []
         real = pu.validate
-        def spy(a, t, base=None):
+        def spy(a, t, base=None, tip=None):
             bases.append(base)
-            return real(a, t, base)
+            return real(a, t, base, tip)
         doc = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
             code, _, err = self.run_main(doc, "--zmiany", "Z.", mode=("--edytuj", "5"))

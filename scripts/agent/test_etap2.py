@@ -96,6 +96,7 @@ NL = chr(10)
 FORM = "Wdrożenie: `ssh pve-op app-deploy homepage`; Sprawdzenie: smoke OK; Wycofanie: `ssh pve-op app-deploy homepage` z poprzedniego commita"
 CHECK_GAP = "`Sprawdzenie: <jak sprawdzić po wdrożeniu>` (w linii etykiety; samo wdrożenie ani nazwa celu to nie sprawdzenie)"
 ROLL_GAP = "`Wycofanie: <jak cofnąć>` (w linii etykiety; nie `brak`, nie `bez`)"
+REDEPLOY_GAP = "Sprawdzenie: usuń komendę wdrożenia; napisz, co sprawdzasz po wdrożeniu"
 COMP = [{"filename": "deploy/smoke/smoke.py"}]
 TWO = [{"filename": "deploy/homepage/a.yaml"}, {"filename": "deploy/smoke/smoke.py"}]
 
@@ -129,10 +130,11 @@ class RulesTest(unittest.TestCase):
     def test_parts_are_empty_only_when_nothing_real_is_left(self):
         base = "Wdrożenie: `app-deploy homepage`; "
         for check in ("brak", "bez", "Brak sprawdzenia", "nie dotyczy", "Nie", "n/d", "-", ".", "", "homepage",
-                      "`app-deploy homepage`", "ssh pve-op"):
+                      "ssh pve-op", "ssh -T pve-op", "ssh -o BatchMode=yes pve-op"):
             p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % check + NL, STACK, "B")
             self.assertEqual(p["braki"], [CHECK_GAP], check)
-        for roll in ("brak", "bez", "nie dotyczy", "n/d", "-", "", "homepage"):
+        for roll in ("brak", "bez", "nie dotyczy", "n/d", "-", "", "homepage",
+                     "ssh pve-op", "ssh -T pve-op", "ssh -o BatchMode=yes pve-op"):
             p = et.plan(base + "Sprawdzenie: curl; Wycofanie: %s" % roll + NL, STACK, "B")
             self.assertEqual(p["braki"], [ROLL_GAP], roll)
         # a redeploy or an app-rollback command is a legitimate rollback, never a check
@@ -153,20 +155,46 @@ class RulesTest(unittest.TestCase):
                     "ssh pve-op -o BatchMode=yes app-deploy homepage", "ssh pve-op -p 22 app-deploy homepage",
                     "ssh pve-op -l root app-deploy homepage", "ssh -o 'ConnectTimeout 5' pve-op app-deploy homepage"):
             p = et.plan(base + "Sprawdzenie: `%s`; Wycofanie: revert" % cmd + NL, STACK, "B")
-            self.assertEqual(p["braki"], [CHECK_GAP], cmd)
+            self.assertEqual(p["braki"], [REDEPLOY_GAP], cmd)
             p = et.plan(base + "Sprawdzenie: curl; Wycofanie: `%s`" % cmd + NL, STACK, "B")
             self.assertTrue(p["ok"], cmd)
             p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % cmd + NL, STACK, "B")
-            self.assertEqual(p["braki"], [CHECK_GAP], cmd)  # without backticks too
+            self.assertEqual(p["braki"], [REDEPLOY_GAP], cmd)  # without backticks too
         comp = "Wdrożenie: `deploy smoke`; "
         for text in ("ssh -tt -p 22 pve-op deploy smoke", "`ssh -tt -p 22 pve-op deploy smoke`"):
             p = et.plan(comp + "Sprawdzenie: %s; Wycofanie: revert" % text + NL, COMP, "B")
-            self.assertEqual(p["braki"], [CHECK_GAP], text)  # a [deploy] component, same rule
+            self.assertEqual(p["braki"], [REDEPLOY_GAP], text)  # a [deploy] component, same rule
         for check in ("ssh pve-op -T logs homepage", "ssh -T pve-op logs homepage", "ssh ct103 curl http://x/health",
-                      "ssh pve-op app-deploy homepage, potem smoke 200", "curl -I http://x"):
+                      "smoke 200", "ssh pve-op app-diff homepage", "plik deploy/homepage/compose.yaml zgodny",
+                      "curl -I http://x"):
             for text in (check, "`%s`" % check):
                 p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % text + NL, STACK, "B")
                 self.assertTrue(p["ok"], text)  # something real beside the call is still a check
+
+    def test_a_deploy_command_in_the_check_is_a_gap_whatever_wraps_it(self):
+        """HOM-1143 B3 (review B of c231314e): nothing is subtracted, so no wrapper leaves a countable rest."""
+        base = "Wdrożenie: `app-deploy homepage`; "
+        for check in ("/usr/bin/ssh pve-op app-deploy homepage", "sudo ssh pve-op app-deploy homepage",
+                      "command ssh pve-op app-deploy homepage", "ssh.exe pve-op app-deploy homepage",
+                      "timeout 60 ssh pve-op app-deploy homepage", "ssh pve-op.home app-deploy homepage",
+                      "bash -c 'ssh pve-op app-deploy homepage'", "ponownie app-deploy homepage",
+                      "/usr/local/bin/app-deploy homepage", "APP-DEPLOY homepage", "`deploy smoke`", "app-deploy",
+                      "ssh pve-op app-deploy homepage, ponownie", "ssh pve-op app-deploy homepage, potem smoke 200",
+                      "po app-deploy homepage smoke OK", "po deploy."):
+            p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % check + NL, STACK, "B")
+            self.assertEqual(p["braki"], [REDEPLOY_GAP], check)
+            p = et.plan(base + "Sprawdzenie: curl; Wycofanie: %s" % check + NL, STACK, "B")
+            self.assertTrue(p["ok"], check)  # the rollback is judged as before
+        for check in ("smoke 200", "ssh pve-op logs homepage", "ssh pve-op app-diff homepage",
+                      "plik deploy/homepage/compose.yaml zgodny", "redeploy-log czysty", "deploy-status OK"):
+            p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % check + NL, STACK, "B")
+            self.assertTrue(p["ok"], check)
+
+    def test_a_policy_change_makes_the_pr_class_c_with_no_plan(self):
+        """HOM-1143 B5: so pr-utworz never needs the head's own policy."""
+        files = STACK + [{"filename": "deploy/pve-op/policy.toml", "status": "modified"}]
+        self.assertEqual(et.klasa(files), "C")
+        self.assertFalse(et.plan("", files, et.klasa(files))["wymagany"])
 
     def test_many_ssh_options_do_not_hang_the_plan_check(self):
         """HOM-1143: a PR body is free text, so every option must parse one way (no exponential backtracking).
@@ -178,8 +206,8 @@ class RulesTest(unittest.TestCase):
             loader.exec_module(m)
             units = ["-p22 ", "-oA=b ", '-o "a b" ', '-o "a" ', "-T "]
             for unit in units + ["".join(units)]:
-                for tail, empty in (("ct103 uptime", False), ("pve-op app-deploy x", True)):
-                    assert m.part_empty("ssh " + unit * 2000 + tail, ["x"], False) is empty, (unit, tail)
+                for tail, empty in (("ct103 uptime", False), ("pve-op x", True)):
+                    assert m.part_empty("ssh " + unit * 2000 + tail, ["x"]) is empty, (unit, tail)
         """
         r = subprocess.run([sys.executable, "-c", code, str(HERE / "etap2")], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr[-600:])
