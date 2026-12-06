@@ -6,7 +6,8 @@ domain: agent-factory
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/infra/compute/langfuse/card.md
+  - .ai/cezar/services/langfuse/card.md
+  - .ai/cezar/services/langfuse/generated.md
   - .ai/okf/langfuse.md
   - .ai/cezar/domains/agent-factory.yaml
 workflows: [homelab-pr, pr-review]

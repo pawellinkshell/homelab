@@ -6,7 +6,8 @@ domain: agent-factory
 model: opus            # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/infra/compute/cezar/card.md
+  - .ai/cezar/services/cezar/card.md
+  - .ai/cezar/services/cezar/generated.md
   - .ai/okf/cezar.md
   - .ai/okf/pr-review.md
   - .ai/cezar/domains/agent-factory.yaml

@@ -6,7 +6,8 @@ domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/platform/services/vaultwarden/card.md
+  - .ai/cezar/services/vaultwarden/card.md
+  - .ai/cezar/services/vaultwarden/generated.md
   - .ai/okf/backup.md
   - .ai/okf/secrets.md
   - .ai/cezar/domains/foundations.yaml

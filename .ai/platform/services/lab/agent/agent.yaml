@@ -6,7 +6,8 @@ domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/infra/compute/lab/card.md
+  - .ai/cezar/services/lab/card.md
+  - .ai/cezar/services/lab/generated.md
   - .ai/okf/sso.md
   - .ai/okf/network-ip.md
   - .ai/cezar/domains/foundations.yaml

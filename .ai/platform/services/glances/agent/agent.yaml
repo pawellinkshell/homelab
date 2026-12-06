@@ -6,8 +6,9 @@ domain: platform
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/platform/services/glances/card.md
-  - .ai/platform/services/homepage/card.md
+  - .ai/cezar/services/glances/card.md
+  - .ai/cezar/services/glances/generated.md
+  - .ai/cezar/services/homepage/card.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)

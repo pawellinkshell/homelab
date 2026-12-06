@@ -6,7 +6,8 @@ domain: agent-factory
 model: opus            # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/infra/compute/claude/card.md
+  - .ai/cezar/services/claude-code/card.md
+  - .ai/cezar/services/claude-code/generated.md
   - .ai/okf/host-access.md
   - .ai/okf/handoff.md
   - .ai/okf/token-economy.md

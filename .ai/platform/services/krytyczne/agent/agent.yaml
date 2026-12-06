@@ -6,7 +6,8 @@ domain: platform
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/infra/compute/krytyczne/card.md
+  - .ai/cezar/services/krytyczne/card.md
+  - .ai/cezar/services/krytyczne/generated.md
   - .ai/okf/host-access.md
   - .ai/okf/backup.md
   - .ai/cezar/domains/platform.yaml

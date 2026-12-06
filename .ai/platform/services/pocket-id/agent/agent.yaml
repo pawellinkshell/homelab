@@ -6,9 +6,10 @@ domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/platform/services/pocket-id/card.md
+  - .ai/cezar/services/pocket-id/card.md
+  - .ai/cezar/services/pocket-id/generated.md
   - .ai/okf/sso.md
-  - .ai/infra/compute/lab/card.md
+  - .ai/cezar/services/lab/card.md
   - .ai/cezar/domains/foundations.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)

@@ -6,7 +6,8 @@ domain: platform
 model: opus          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/infra/compute/bramka/card.md
+  - .ai/cezar/services/bramka/card.md
+  - .ai/cezar/services/bramka/generated.md
   - .ai/okf/agent-browser.md
   - .ai/okf/host-access.md
   - .ai/cezar/domains/platform.yaml

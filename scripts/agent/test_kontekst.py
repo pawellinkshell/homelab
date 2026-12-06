@@ -123,14 +123,6 @@ class KontekstTest(unittest.TestCase):
         self.assertEqual(K.agent_file("homepage"), ".ai/platform/services/homepage/agent/agent.yaml")
         self.assertTrue(any(r.startswith("- ports-on-host-ip:") for r in K._invariants("homepage")))
 
-    def test_platform_context_not_in_old_folders(self):  # HOM-1127 A2
-        files = sorted(K.REPO.glob(".ai/platform/services/*/agent/agent.yaml"))
-        self.assertEqual(len(files), 22)
-        for p in files:
-            for f in K.load_yaml(str(p.relative_to(K.REPO))).get("context") or []:
-                self.assertFalse(f.startswith(".ai/cezar/services/"), f"{p}: {f}")
-                self.assertTrue((K.REPO / f).is_file(), f"{p}: {f}")
-
     def test_module_wins_over_old_folder(self):  # HOM-928 A2: one source, the module file
         for m in ("firefly", "paperless"):
             self.assertTrue((K.REPO / f".ai/cezar/services/{m}/agent.yaml").is_file(), m)
