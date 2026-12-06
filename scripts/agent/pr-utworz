@@ -216,11 +216,12 @@ def main(argv=None):
             raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
         body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
                           joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
-        plan = plan_findings(body, files, klasa)
-        # shortcut: an invalid plan stops here, the other findings show on the next run; no Linear call first
-        issue = "" if plan else issue_text(a.issue, a.issue_file)
-        found = plan or (cf.pr_findings(a.tytul, body, files, issue) +
-                         ["E: " + f for f in cf.commits_findings(commits)])
+        # Every local check first: with an empty issue pr_findings has only the checks that need no
+        # Linear text, so a local error never costs a Linear request (and a Linear failure never hides it).
+        found = cf.pr_findings(a.tytul, body, files, "") + ["E: " + f for f in cf.commits_findings(commits)]
+        found += [f for f in plan_findings(body, files, klasa) if f not in found]
+        if not found:
+            found = cf.pr_findings(a.tytul, body, files, issue_text(a.issue, a.issue_file))
         if not a.edytuj:
             found += branch_findings(run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip())
     except Usage as e:
