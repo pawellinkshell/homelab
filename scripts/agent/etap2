@@ -109,8 +109,11 @@ NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
 # `ssh <options> [user@]pve-op <options>` and `deploy <target> <trailing options>` are one unit each,
 # so no option of the call is left over to look like a check (HOM-1143 B3). ssh takes options on both
 # sides of the host; the letters that take a value are those of its usage line (OpenSSH 10.0).
-SSH_OPT = (r"""[ \t]+(?:-[46AaCfGgKkMNnqsTtVvXxYy]*[BbcDEeFIiJLlmOoPpQRSWw](?:[ \t]*(?!-)(?:"[^"\n]*"|'[^'\n]*'|[^\s;`]+))?"""
-           r"""|-[^\s;,`]+)""")
+# The branches never overlap, so each option parses one way: overlap backtracks exponentially on a
+# long line of a PR body that never reaches pve-op.
+SSH_FLAGS, SSH_VALUED = "46AaCfGgKkMNnqsTtVvXxYy", "BbcDEeFIiJLlmOoPpQRSWw"
+SSH_OPT = (r"""[ \t]+(?:-[%s]*[%s](?:[ \t]*(?:"[^"\n]*"|'[^'\n]*'|(?![-"'])[^\s;`]+))?"""
+           r"""|-(?![%s]*[%s])[^\s;,`]+)""") % ((SSH_FLAGS, SSH_VALUED) * 2)
 SSH_CALL = re.compile(r"(?<![\w-])ssh(?:%s)*\s+(?:[\w.-]+@)?pve-op(?![\w-])(?:%s)*" % (SSH_OPT, SSH_OPT))
 DEPLOY_CMD = re.compile(r"(?<![\w-])(?:app-deploy|deploy)\s+[^\s;,`]+(?:[ \t]+--?[A-Za-z][^\s;,`]*)*")
 
