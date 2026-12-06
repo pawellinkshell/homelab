@@ -180,11 +180,11 @@ endpoints:
     url: "http://192.168.51.26:8190"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
-  - name: Cezar
+  - name: Rejestr Orca
     group: "Lenovo · CT 104 Cezar"
-    url: "http://192.168.51.16/"
+    url: "http://192.168.51.16/orca/zdrowie"
     interval: 2m
-    conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
+    conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[RESPONSE_TIME] < 5000"]
   - name: HTTPS w domu (lab.home)
     group: "Lenovo · CT 107 lab (HTTPS)"
     url: "http://192.168.51.24/homelab-ca.crt"
