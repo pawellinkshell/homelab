@@ -182,10 +182,9 @@ class EditBeforePush(Repo):
 
     def test_edit_checks_the_branch_name(self):
         # HOM-1045 B3: --edytuj must not overwrite a PR body from a `worktree-*` checkout.
-        change = {"docs/a.md": ("a
-", "b
-")}
-        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"),                 mock.patch.object(pu, "branch_findings", return_value=["E: branch worktree-x"]) as branch:
+        change = {"docs/a.md": ("a\n", "b\n")}
+        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"), \
+                mock.patch.object(pu, "branch_findings", return_value=["E: branch worktree-x"]) as branch:
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 1, err)
         branch.assert_called_once()
