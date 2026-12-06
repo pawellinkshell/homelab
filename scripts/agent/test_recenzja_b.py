@@ -192,8 +192,8 @@ class FindingsTest(unittest.TestCase):
         loader = importlib.machinery.SourceFileLoader("kontekst_991", str(HERE / "kontekst"))
         kontekst = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst_991", loader))
         loader.exec_module(kontekst)
-        # HOM-1110: only K3 reads the platform service root until T7 teaches the other readers
-        self.assertEqual(rb.AGENT_DIRS[::2], kontekst.AGENT_DIRS)
+        # HOM-1127: kontekst reads the platform service root too, in the same order as K3
+        self.assertEqual(rb.AGENT_DIRS, kontekst.AGENT_DIRS)
         self.assertEqual(rb.AGENT_DIRS[1], ".ai/platform/services/{}/agent")
 
     def test_platform_service_file_wins_over_old_folder(self):
