@@ -17,7 +17,8 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
                  test_*.py): the body's `Wdrożenie:` line or `## Wdrożenie` section has three labelled
                  parts, `Wdrożenie: <command>; Sprawdzenie: <how>; Wycofanie: <how>` (HOM-1143); the
                  method of pve-op policy.toml for every target must stand in the Wdrożenie part, the
-                 other two must be present and not empty on the line of their label; their truth is the reviewer's job
+                 other two must be present and not empty on the line of their label, and Sprawdzenie names no deploy
+                 command; their truth is the reviewer's job
   ok, findings   pass = every field passes; one finding line per failure
 
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
@@ -107,8 +108,8 @@ LABEL_FORM = "Wdrożenie: <komenda>; Sprawdzenie: <jak>; Wycofanie: <jak>"
 NEGATION = re.compile(r"^\W*(?:brak|bez|nie|n/d)(?![\w])", re.I)  # a short closed list: the part says "none"
 HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)  # `\Z`: one pass over many unclosed openers
 NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
-# `ssh <options> [user@]pve-op <options>` and `deploy <target> <trailing options>` are one unit each,
-# so no option of the call is left over to look like a check (HOM-1143 B3). ssh takes options on both
+# `ssh <options> [user@]pve-op <options>` is one unit, so no option of a bare call is left over to look
+# like a check or a rollback (HOM-1143 B3). ssh takes options on both
 # sides of the host; the letters that take a value are those of its usage line (OpenSSH 10.0).
 # The branches never overlap, so each option parses one way: overlap backtracks exponentially on a
 # long line of a PR body that never reaches pve-op.
@@ -116,7 +117,9 @@ SSH_FLAGS, SSH_VALUED = "46AaCfGgKkMNnqsTtVvXxYy", "BbcDEeFIiJLlmOoPpQRSWw"
 SSH_OPT = (r"""[ \t]+(?:-[%s]*[%s](?:[ \t]*(?:"[^"\n]*"|'[^'\n]*'|(?![-"'])[^\s;`]+))?"""
            r"""|-(?![%s]*[%s])[^\s;,`]+)""") % ((SSH_FLAGS, SSH_VALUED) * 2)
 SSH_CALL = re.compile(r"(?<![\w-])ssh(?:%s)*\s+(?:[\w.-]+@)?pve-op(?![\w-])(?:%s)*" % (SSH_OPT, SSH_OPT))
-DEPLOY_CMD = re.compile(r"(?<![\w-])(?:app-deploy|deploy)\s+[^\s;,`]+(?:[ \t]+--?[A-Za-z][^\s;,`]*)*")
+# any deploy command word in the check, however it is wrapped; `deploy/<x>` is a path (HOM-1143 B3)
+DEPLOY_WORD = re.compile(r"(?<![\w-])(?:app-)?deploy(?![\w/-])", re.I)
+REDEPLOY_GAP = "Sprawdzenie: usuń komendę wdrożenia; napisz, co sprawdzasz po wdrożeniu"
 
 
 # ---------- pure functions (tested) ----------
@@ -160,12 +163,12 @@ def plan_parts(text):
     return parts, dup
 
 
-def part_empty(text, targets, commands_count):
+def part_empty(text, targets):
     """True when a part says nothing: it starts with a negation, or only punctuation, the `ssh … pve-op`
-    call with its options, target names (and deploy commands, unless a redeploy counts, as in a rollback) remain."""
+    call with its options and target names remain."""
     if NEGATION.match(text):
         return True
-    text = DEPLOY_CMD.sub(" X " if commands_count else " ", SSH_CALL.sub(" ", text))
+    text = SSH_CALL.sub(" ", text)
     if targets:
         text = re.sub(r"(?<![\w-])(?:%s)(?![\w-])" % "|".join(map(re.escape, targets)), " ", text)
     return not re.search(r"\w", NOISE.sub(" ", text))
@@ -236,9 +239,11 @@ def plan(body, files, klasa, policy=None):
                 braki.append("metoda: usuń `%s %s` z kroku wdrożenia (wymagane `%s %s`)" % (other, t, m, t))
     braki += ["etykieta `%s:` występuje więcej niż raz; zostaw jedną" % x for x in dup]
     if not dup:
-        if part_empty(parts.get("Sprawdzenie", ""), targets, False):
+        if DEPLOY_WORD.search(parts.get("Sprawdzenie", "")):
+            braki.append(REDEPLOY_GAP)
+        elif part_empty(parts.get("Sprawdzenie", ""), targets):
             braki.append("`Sprawdzenie: <jak sprawdzić po wdrożeniu>` (w linii etykiety; samo wdrożenie ani nazwa celu to nie sprawdzenie)")
-        if part_empty(parts.get("Wycofanie", ""), targets, True):
+        if part_empty(parts.get("Wycofanie", ""), targets):
             braki.append("`Wycofanie: <jak cofnąć>` (w linii etykiety; nie `brak`, nie `bez`)")
     return {"wymagany": True, "ok": not braki, "cele": targets, "braki": braki}
 

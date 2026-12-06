@@ -36,7 +36,8 @@ Usage:
 --zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists; a
 repeated one adds a paragraph. A --delta key is a changed card's path or id; an unknown key or a
 second key for one card is an error. Before anything is sent the body also passes the deploy plan
-check of etap2 (HOM-1045).
+check of etap2 (HOM-1045). Its policy.toml is the base's, and an uncommitted edit of klasy.json or
+forma.json stops the run (HOM-1143).
 The issue text (criteria A1..An) comes from --issue-file, else `scripts/agent/linear get`.
 To create a PR the branch must be pushed (the branch of that name on origin is at HEAD). --dry-run prints the body and
 the findings. --edytuj N replaces the body (and title) of PR N instead of creating one; run it
@@ -236,7 +237,7 @@ def pr_base(number, t):
 
 
 def merge_base(t, base):
-    """Where local HEAD leaves the PR's base branch: GitHub's current tip of it (`gh api`, the repo that
+    """(merge base, tip). The merge base is where local HEAD leaves the PR's base branch: GitHub's current tip of it (`gh api`, the repo that
     gets the PR) fetched into this checkout, so a main merged into HEAD stays out of the validated
     diff and an old local `origin/<base>` cannot hide or add changes (HOM-1105 B5)."""
     r = run([cf.GH, "api", "--hostname", "github.com",
@@ -251,7 +252,7 @@ def merge_base(t, base):
     m = run(["git", "merge-base", tip, t.head])
     if m.returncode or not m.stdout.strip():
         raise OSError("no merge base of %s and HEAD" % base)
-    return m.stdout.strip()
+    return m.stdout.strip(), tip
 
 
 def changed_paths(files):
@@ -264,9 +265,30 @@ def send(cmd, body):
     return run(cmd, input=body)
 
 
-def plan_findings(body, files, klasa):
+# Data of this checkout that decides a verdict and is read from disk: it must be what the head commits.
+JUDGES = ("scripts/agent/klasy.json", "scripts/checks/forma.json")
+
+
+def uncommitted_judges(head):
+    r = run(["git", "diff", "--quiet", head, "--", *JUDGES])
+    if r.returncode == 1:
+        raise Usage("uncommitted edit of %s: commit or revert it" % " or ".join(JUDGES))
+    if r.returncode:
+        raise OSError("git diff %s: %s" % (head, r.stderr.strip()[:200]))
+
+
+def base_policy(rev):
+    """pve-op policy.toml of the base, never of the working tree; unreadable = stop (HOM-1143 B5). A PR
+    that changes it is class C and needs no plan, so the head's own file is never needed."""
+    r = run(["git", "show", "%s:%s" % (rev, etap2.POLICY_PATH)])
+    if r.returncode:
+        raise OSError("git show %s:%s: %s" % (rev, etap2.POLICY_PATH, r.stderr.strip()[:200]))
+    return r.stdout.encode("utf-8")
+
+
+def plan_findings(body, files, klasa, policy=None):
     """The deploy plan check pr-review and automerge run later (HOM-1045 A2)."""
-    plan = etap2.plan(body, files, klasa)
+    plan = etap2.plan(body, files, klasa, policy)
     return [] if plan["ok"] else ["E: plan wdrożenia: brak %s (--wdrozenie, etap2; forma: `%s`)" % ("; ".join(plan["braki"]), etap2.LABEL_FORM)]
 
 
@@ -304,7 +326,7 @@ def parser():
     ap.add_argument("--base", action=Once)
     ap.add_argument("--edytuj", action=Once, type=int)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732, HOM-1143): write `<command>; Sprawdzenie: <how to check after the deploy>; Wycofanie: <how to go back>`, e.g. `ssh pve-op app-deploy x; Sprawdzenie: smoke OK; Wycofanie: ssh pve-op app-deploy x z poprzedniego commita`; the command (`app-deploy x` or `deploy x`, the method of pve-op policy.toml) stands in the first part; the labels decide, words do not; the check and the rollback stand on the line of their label; an empty part or `brak` is a gap")
+    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732, HOM-1143): write `<command>; Sprawdzenie: <how to check after the deploy>; Wycofanie: <how to go back>`, e.g. `ssh pve-op app-deploy x; Sprawdzenie: smoke OK; Wycofanie: ssh pve-op app-deploy x z poprzedniego commita`; the command (`app-deploy x` or `deploy x`, the method of pve-op policy.toml) stands in the first part; the labels decide, words do not; the check and the rollback stand on the line of their label; an empty part or `brak` is a gap; Sprawdzenie: usuń komendę wdrożenia; napisz, co sprawdzasz po wdrożeniu")
     ap.add_argument("--eval", action=Once, help="line `Eval: …` (HOM-732)")
     return ap
 
@@ -323,10 +345,11 @@ def precheck(a):
         raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
 
 
-def validate(a, t, base=None):
+def validate(a, t, base=None, tip=None):
     """Phase 1, local only (no Linear, no GitHub): returns (found, body, base, files, issue_text or None).
     Every new check belongs here, so none can run after an external call (HOM-1045 B5)."""
     precheck(a)
+    uncommitted_judges(t.head)
     base = base or a.base or cf.default_base()
     files = cf.git_files(base, t.head)  # the captured commit, not live HEAD
     commits = list(cf.git_commits("%s..%s" % (base, t.head)))
@@ -336,6 +359,8 @@ def validate(a, t, base=None):
                      for f in files if f.get("previous_filename")]  # a rename source is a changed path too
     cards = cf.dowody().changed_cards(changed_paths(files))
     klasa = cf.klasa(files)
+    # the condition under which plan() reads the policy; the verified tip of the base, else the local base ref
+    policy = base_policy(tip or base) if klasa == "B" and etap2.deploy_targets(files) else None
     body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
                       joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
     text = issue_text(a.issue_file) if a.issue_file else None
@@ -343,9 +368,9 @@ def validate(a, t, base=None):
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
     # Only the generated `Wdrożenie:` line counts, not a section an author put into --uwagi.
     line = wdrozenie_line(a.wdrozenie)
-    found += [f for f in plan_findings(line, files, klasa) if f not in found]
+    found += [f for f in plan_findings(line, files, klasa, policy) if f not in found]
     # The body that is sent passes it too: other arguments must not add a second plan (HOM-1143 B5).
-    whole = [f for f in plan_findings(body, files, klasa) if f not in found]
+    whole = [f for f in plan_findings(body, files, klasa, policy) if f not in found]
     if whole:
         args = [("--zmiany", joined(a.zmiany)), ("--uwagi", joined(a.uwagi)),
                 ("--dowod", "\n".join(v for _, v in parse_dowody(a.dowod))),
@@ -401,11 +426,11 @@ def main(argv=None):
                 else:
                     base_name = pr_base_name
                     mb_seen = merge_base(t, base_name)
-                    found, body, base, files, text = validate(a, t, mb_seen)
+                    found, body, base, files, text = validate(a, t, *mb_seen)
         elif not found and not a.edytuj and not a.dry_run:
             base_name = base_branch(a.base or cf.default_base())
             mb_seen = merge_base(t, base_name)
-            found, body, base, files, text = validate(a, t, mb_seen)
+            found, body, base, files, text = validate(a, t, *mb_seen)
         if not found and text is None:
             text = fetch_issue(a.issue)
             found = cf.pr_findings(a.tytul, body, files, text)
