@@ -76,7 +76,9 @@ class GitReadErrorTest(unittest.TestCase):
         asked = self.asked = []
         files = dict(files, **{".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS})
         def run(cmd, **kw):
-            if cmd[1] == "ls-tree":  # a successful lookup lists the path when the tree has it
+            if cmd[1] == "ls-tree":
+                self.assertIn("--full-tree", cmd)  # same root-relative path as `git show ref:path`
+                # a successful lookup lists the path when the tree has it
                 p = cmd[-1]
                 listed = p in files or p in broken
                 return subprocess.CompletedProcess(cmd, 0, p.encode() if listed else b"", b"")
