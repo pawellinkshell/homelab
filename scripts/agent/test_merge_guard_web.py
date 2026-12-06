@@ -272,6 +272,19 @@ def marks(tree):
     return [n for n in walk(tree) if "block" in n["cls"].split()]
 
 
+class PanelNeedsNode(unittest.TestCase):
+    def test_a_gate_without_node_fails_and_never_skips(self):
+        # HOM-1100 A2: a skip leaves run_checks at OK
+        with mock.patch.object(shutil, "which", return_value=None):
+            result = unittest.TestResult()
+            unittest.defaultTestLoader.loadTestsFromTestCase(PanelBlocks).run(result)
+        self.assertEqual(result.skipped, [])
+        self.assertGreater(result.testsRun, 0)
+        self.assertEqual(len(result.failures), result.testsRun)
+        for _, trace in result.failures:
+            self.assertIn("node not found", trace)
+
+
 def find_node():
     # CT 103 keeps node in ~/.local/bin (node-update), which a plain ssh shell has not on PATH
     return shutil.which("node") or shutil.which("node", path=os.path.expanduser("~/.local/bin"))
@@ -324,19 +337,6 @@ class PanelBlocks(unittest.TestCase):
         self.assertIn("hold", overridden["override"])
         for tree in self.rows(free, overridden):
             self.assertEqual(marks(tree), [])
-
-
-class PanelNeedsNode(unittest.TestCase):
-    def test_a_gate_without_node_fails_and_never_skips(self):
-        # HOM-1100 A2: a skip leaves run_checks at OK
-        with mock.patch.object(shutil, "which", return_value=None):
-            result = unittest.TestResult()
-            unittest.defaultTestLoader.loadTestsFromTestCase(PanelBlocks).run(result)
-        self.assertEqual(result.skipped, [])
-        self.assertGreater(result.testsRun, 0)
-        self.assertEqual(len(result.failures), result.testsRun)
-        for _, trace in result.failures:
-            self.assertIn("node not found", trace)
 
 
 class PanelLabels(unittest.TestCase):
