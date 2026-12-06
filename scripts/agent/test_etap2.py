@@ -39,6 +39,19 @@ def load():
 
 et = load()
 REAL_RUN_WORKER = et.run_worker
+REAL_POLICY_SOURCE = et.policy_source
+with open(HERE / ".." / ".." / "deploy" / "pve-op" / "policy.toml", "rb") as _f:
+    # no unit test fetches: the plan's policy is this fixture unless a test restores the real read
+    POLICY_STUB = mock.patch.object(et, "policy_source", return_value=_f.read())
+
+
+def setUpModule():
+    POLICY_STUB.start()
+
+
+def tearDownModule():
+    POLICY_STUB.stop()
+
 ENV = threading.Lock()
 
 
@@ -201,7 +214,9 @@ class RulesTest(unittest.TestCase):
         for text in ("/usr/bin/ssh pve-op", "/usr/bin/ssh pve-op homepage", "sudo ssh pve-op", "timeout 60 ssh pve-op",
                      "ssh.exe pve-op", "ssh pve-op.home", "ssh pve-op", "ssh -T pve-op", "ssh -o BatchMode=yes pve-op",
                      "ssh pve-op -o BatchMode=yes", "ssh pve-op -p 22", "ssh pve-op -tp 22 homepage", "root@pve-op",
-                     "ssh pve-op ssh", "ssh -T pve-op ssh", "ssh pve-op pve-op", "`ssh pve-op`", "ssh 'pve-op'",
+                     "ssh pve-op ssh", "ssh -T pve-op ssh", "ssh pve-op pve-op", "`ssh pve-op`", "ssh 'pve-op'", 'ssh "pve-op"',
+                     "ssh 'pve-op' homepage", 'ssh "pve-op" homepage', """ssh 'pve-op" logs homepage""",
+                     """ssh "pve-op' logs homepage""", "ssh pve-op' logs homepage",
                      "bash -c 'ssh pve-op' i curl", "smoke 200 przez ssh pve-op", "ssh pve-op, potem smoke",
                      "ssh pve-op logs homepage i ssh pve-op"):
             for part, body in (("Sprawdzenie", "Sprawdzenie: %s; Wycofanie: revert"),
@@ -210,7 +225,8 @@ class RulesTest(unittest.TestCase):
                 self.assertEqual(p["braki"], [HOST_GAP % part], (part, text))
         for text in ("ssh pve-op logs homepage", "ssh -T pve-op app-diff homepage", "ssh pve-op -- logs homepage",
                      'ssh pve-op "logs homepage"', "ssh pve-op.home logs homepage", "revert", "smoke 200",
-                     "zgodny deploy/pve-op/policy.toml"):
+                     "zgodny deploy/pve-op/policy.toml", "ssh 'pve-op' logs homepage",
+                     'ssh "pve-op" logs homepage', "ssh -T 'pve-op' -- logs homepage"):
             p = et.plan(base + "Sprawdzenie: %s; Wycofanie: %s" % (text, text) + NL, STACK, "B")
             self.assertTrue(p["ok"], (text, p["braki"]))
         for text in ("ssh pve-op app-deploy homepage z poprzedniego commita", "revert PR i ssh pve-op app-deploy homepage"):
@@ -342,15 +358,30 @@ class RulesTest(unittest.TestCase):
         bad = et.plan(text.replace("app-deploy", "deploy"), files, "B", head)  # wrong method by the head
         self.assertEqual(bad["braki"], [HINT % "app-deploy nowy-x"])
 
-    def test_policy_of_the_pr_head_is_read_only_when_the_pr_changes_it(self):
-        files = [{"filename": "deploy/nowy-x/a.yaml"}, {"filename": "deploy/pve-op/policy.toml"}]
+    CHANGED = [{"filename": "deploy/nowy-x/a.yaml"}, {"filename": "deploy/pve-op/policy.toml"}]
+
+    def test_the_policy_comes_from_the_pr_head_or_the_fetched_tip_of_main(self):
+        """HOM-1143 B3: never the checkout's file, and never a ref that was not just fetched."""
         shown = bytes([10]).join([b"[apps]", b'stacks = ["nowy-x"]', b""])
-        with mock.patch.object(et.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=shown)) as run:
-            self.assertEqual(et.policy_source(files, SHA), shown)
-            self.assertEqual(run.call_args[0][0], ["git", "show", SHA + ":deploy/pve-op/policy.toml"])
-            run.reset_mock()
-            self.assertNotEqual(et.policy_source(STACK, SHA), shown)  # not changed: this checkout's file
-            run.assert_not_called()
+        done = mock.Mock(returncode=0, stdout=shown, stderr=b"")
+        for files, fetched, rev in ((self.CHANGED, SHA, SHA), (STACK, "main", "origin/main")):
+            with mock.patch.object(et.subprocess, "run", return_value=done) as run:
+                self.assertEqual(REAL_POLICY_SOURCE(files, SHA), shown, rev)
+            self.assertEqual([c[0][0] for c in run.call_args_list],
+                             [["git", "fetch", "-q", "origin", fetched],
+                              ["git", "show", rev + ":deploy/pve-op/policy.toml"]])
+
+    def test_an_unreadable_policy_gives_no_result(self):
+        ok = mock.Mock(returncode=0, stdout=b"", stderr=b"")
+        for files in (self.CHANGED, STACK):
+            for failing in ("fetch", "show"):
+                def run(cmd, **kw):
+                    text = kw.get("text")
+                    bad = mock.Mock(returncode=128, stdout="" if text else b"", stderr="gone" if text else b"gone")
+                    return bad if cmd[1] == failing else ok
+                with mock.patch.object(et.subprocess, "run", side_effect=run), self.assertRaises(OSError) as c:
+                    REAL_POLICY_SOURCE(files, SHA)
+                self.assertIn("gone", str(c.exception))
 
     def test_plan_section_counts_and_scope(self):
         body = "## Wdrożenie\n`app-deploy homepage`; Sprawdzenie: smoke; Wycofanie: poprzedni obraz\n## Uwagi\nx\n"
