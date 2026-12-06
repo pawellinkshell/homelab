@@ -355,7 +355,7 @@ def main(argv=None):
             try:  # early warning on the local diff (HOM-1045 A2); only the merge base below decides
                 for f in validate(a, t)[0]:
                     print("warning (local base, not blocking): %s" % f, file=sys.stderr)
-            except Usage as e:
+            except (Usage, OSError, ValueError, subprocess.SubprocessError) as e:  # e.g. no local ref for --base
                 print("warning (local base, not blocking): %s" % e, file=sys.stderr)
             found, body, base, files, text = branch_findings(t.branch), None, None, None, None
         else:
@@ -397,8 +397,8 @@ def main(argv=None):
         # Every network step comes first, the local HEAD check is the last word: a push or a commit during
         # the Linear lookup or a fetch must not make gh create the PR for an unvalidated head.
         if not found and not a.dry_run and (
-                (pr_seen and (pr_head(a.edytuj, t) + pr_base(a.edytuj, t)) != pr_seen)
-                or merge_base(t, base_name) != mb_seen):
+                merge_base(t, base_name) != mb_seen  # the fetch first, so the head and base read after it are final
+                or (pr_seen and (pr_head(a.edytuj, t) + pr_base(a.edytuj, t)) != pr_seen)):
             found.append("E: the PR base or head changed while the issue was read; run pr-utworz again")
         if not found and not a.dry_run and (
                 (not a.edytuj and not pushed(t)) or run(["git", "rev-parse", "HEAD"]).stdout.strip() != t.head):

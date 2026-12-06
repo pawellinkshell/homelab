@@ -604,6 +604,26 @@ class EditBase(Repo):
             self.assertIn("warning (local base, not blocking)", err)
             self.assertEqual((code, len(sent)), (want, 1 - want), err)
 
+    def test_missing_local_base_ref_only_warns(self):
+        """C1: `--base` without a local ref must not block a PR the merge base accepts."""
+        real_files, calls = pu.cf.git_files, []
+        def files(base, head="HEAD"):
+            calls.append(base)
+            if len(calls) == 1:
+                raise subprocess.CalledProcessError(128, "git diff")
+            return real_files(base, head)
+        with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu.cf, "git_files", side_effect=files),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        self.assertIn("warning (local base, not blocking)", err)
+
+    def test_the_base_fetch_comes_before_the_head_and_base_recheck(self):
+        order = []
+        with mock.patch.object(pu, "pr_head", side_effect=lambda n, t: order.append("head") or ("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "pr_base", side_effect=lambda n, t: order.append("base") or ("HEAD~1", t.head)),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: order.append("mb") or "HEAD~1"),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(order[-3:], ["mb", "head", "base"], order)
+
     def test_create_passes_the_base_name_not_the_merge_base_sha(self):
         sent = []
         with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", return_value="HEAD~1"), mock.patch.object(pu, "base_branch", return_value="stable"),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
