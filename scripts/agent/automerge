@@ -472,7 +472,13 @@ def module_reasons(files, fetch, agents):
         return ["cannot load %s: %s" % (RECENZJA_B, e)]
     adds = [f for f in files if f.get("status") in ("added", "renamed")
             and re.fullmatch(r"\.ai/modules/[^/]+/agent/agent\.yaml", f["filename"])]
-    return ["module file check " + x for x in mod.findings(adds, lambda path: fetch(path, "base"), agents)
+    def read(path):
+        try:
+            return fetch(path, "base", strict=True)
+        except OSError:
+            return ""  # not None: an unreadable old file counts as live, so the finding stays
+
+    return ["module file check " + x for x in mod.findings(adds, read, agents)
             if x.startswith("K3 module ")]
 
 
