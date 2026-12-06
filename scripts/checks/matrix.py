@@ -140,6 +140,10 @@ def expand(m, changed=()):
     m["oracles"].update(oracles)
     hand = types_for(m, changed)
     added = []
+    loose = unmapped_tests(m)
+    if loose:  # coordinator 12-06: a test no module owns runs on every PR until it is mapped
+        m["oracles"]["nieprzypisane-testy"] = _tests_oracle(loose)
+        added.append(("nieprzypisane-testy", {"behavioral": ["nieprzypisane-testy"]}))
     for p in changed:
         mods = [n for n, wp in modules.items() if any(_owns(w, p) for w in wp)]
         added += [("modul: %s ← %s" % (n, p), {"behavioral": ["modul:" + n]})
@@ -154,6 +158,12 @@ def expand(m, changed=()):
             added.append(("nieprzypisany ← " + p, {"all": True}))
     m["types"] += [dict(t, id=tid, paths=["*"]) for tid, t in added]
     return m
+
+
+def unmapped_tests(m):
+    """test_*.py files (outside dot folders) that no stage-`checks` oracle of `m` runs (HOM-1115)."""
+    covered = {p for o in m["oracles"].values() if o.get("stage") == "checks" for p in resolve(o)}
+    return [p for p in resolve({"run": ["**/test_*.py"]}) if p not in covered]
 
 
 def resolve(oracle):
@@ -214,6 +224,9 @@ def main(argv=None):
         if not errs:
             print("OK   %s: %d types, %d oracles" % (os.path.relpath(MATRIX, ROOT),
                                                       len(m["types"]), len(m["oracles"])))
+            loose = expand(m)["oracles"].get("nieprzypisane-testy", {}).get("run") or ()
+            if loose:
+                print("INFO unmapped tests, run on every PR until a module owns them: " + ", ".join(loose))
         return 1 if errs else 0
     m = expand(m, a.paths)
     types = types_for(m, a.paths)
