@@ -158,16 +158,25 @@ def branch_findings(branch):
     return []
 
 
+def push_ref():
+    """`<remote>/<branch>` git pushes HEAD to (`@{push}`), else its upstream; empty if neither is set."""
+    for ref in ("@{push}", "@{u}"):
+        out = run(["git", "rev-parse", "--abbrev-ref", ref]).stdout.strip()
+        if out:
+            return out
+    return ""
+
+
 def upstream_branch():
-    """Name of the PR head branch on the remote; the local name if there is no upstream."""
-    up = run(["git", "rev-parse", "--abbrev-ref", "@{u}"]).stdout.strip()
-    return up.split("/", 1)[-1] if up else run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
+    """Name of the PR head branch on the remote; the local name if there is no push ref."""
+    ref = push_ref()
+    return ref.split("/", 1)[-1] if ref else run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
 
 
 def push_repo():
-    """`owner/name` of the remote this checkout pushes to (the upstream's, else origin)."""
-    up = run(["git", "rev-parse", "--abbrev-ref", "@{u}"]).stdout.strip()
-    url = run(["git", "remote", "get-url", up.split("/", 1)[0] if up else "origin"]).stdout.strip()
+    """`owner/name` of the push URL of the remote this checkout pushes to (else origin)."""
+    ref = push_ref()
+    url = run(["git", "remote", "get-url", "--push", ref.split("/", 1)[0] if ref else "origin"]).stdout.strip()
     m = re.search(r"[:/]([^/:]+/[^/:]+?)(?:\.git)?/?$", url)
     return m.group(1).lower() if m else ""
 
@@ -247,6 +256,8 @@ def validate(a):
     commits = list(cf.git_commits("%s..HEAD" % base))
     if not files:
         raise Usage("no changes against %s" % base)
+    files = files + [{"filename": f["previous_filename"], "status": "removed"}
+                     for f in files if f.get("previous_filename")]  # a rename source is a changed path too
     cards = cf.dowody().changed_cards(changed_paths(files))
     klasa = cf.klasa(files)
     if ((a.zmiany or []) + (a.uwagi or [])).count("-") > 1:
