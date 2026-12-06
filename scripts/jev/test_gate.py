@@ -1090,6 +1090,17 @@ class CommentBody(unittest.TestCase):
                 self.assertEqual((d, lay), ("deny", "rule"))
                 self.assertIn("comment", why)
 
+    def test_link_in_tmp_to_outside_is_a_rule(self):  # HOM-1141: /tmp counts by the link's target
+        tmp = "/tmp" if os.path.isdir("/tmp") else None
+        with tempfile.TemporaryDirectory(dir=tmp) as d:
+            link = os.path.join(d, "note.md")
+            os.symlink("/etc/hostname", link)
+            for cmd, word in [("gh pr comment 5 -F " + link, "comment"), ("echo x > " + link, "outside")]:
+                with self.subTest(cmd=cmd):
+                    d_, lay, why, _ = self.decide(cmd)
+                    self.assertEqual((d_, lay), ("deny", "rule"))
+                    self.assertIn(word, why)
+
     def test_comment_from_plain_file_is_not_a_rule(self):  # A3
         for cmd in ['scripts/agent/linear comment HOM-1 -f /tmp/kom.md',
                     'scripts/agent/linear comment HOM-1 "$(cat /tmp/kom.md)"; rm -f /tmp/kom.md',
