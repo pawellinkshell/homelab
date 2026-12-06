@@ -11,7 +11,8 @@ gets the same facts in .ai/modules/<m>/generated.md, and a manifest `ct` with a 
 .ai/infra/compute/<id>/card.md of that vmid adds a Runtime section (HOM-872).
 
   python3 scripts/okf/service_facts.py            check: generated.md equals the output and the
-                                                  invariants.yaml rules hold (exit 1 otherwise)
+                                                  invariants.yaml rules hold, in the service
+                                                  folders and in .ai/modules/<m>/agent/ (exit 1 otherwise)
   python3 scripts/okf/service_facts.py --write    regenerate generated.md of every service folder
   python3 scripts/okf/service_facts.py --write paperless   only that service
 
@@ -413,9 +414,19 @@ def _env(svc):
     return env
 
 
-def check_invariants(service, root=ROOT):
-    """Errors for invariants.yaml rules that deploy/<service>/docker-compose.yml breaks."""
-    rel = f"{SERVICES_DIR}/{service}/invariants.yaml"
+def module_invariants(root=ROOT):
+    """[(service, invariants.yaml path)] of the modules that have one; the stack is the module's
+    deploy/<s>/** code ref, else deploy/<m>/ (HOM-992: kontekst says these rules are checked).
+    While the old service folder stays (until T7), a rule in both files reports twice."""
+    targets_ = module_targets(root)
+    rels = [(m, f"{MODULES_DIR}/{m}/agent/invariants.yaml") for m in subdirs(root, MODULES_DIR)]
+    return [(targets_.get(m, m), rel) for m, rel in rels if os.path.exists(os.path.join(root, rel))]
+
+
+def check_invariants(service, root=ROOT, rel=None):
+    """Errors for rules of invariants.yaml (default: the service folder's) that
+    deploy/<service>/docker-compose.yml breaks."""
+    rel = rel or f"{SERVICES_DIR}/{service}/invariants.yaml"
     text = read(root, rel)
     if text is None:
         return [f"{rel} missing"]
@@ -494,7 +505,10 @@ def main(argv=None):
     ap.add_argument("services", nargs="*", help="service folders, modules or services of modules (default: all)")
     args = ap.parse_args(argv)
     todo = targets(args.services, ROOT)
-    unknown = sorted(set(args.services) - {n for rel, s, _ in todo for n in (s, rel.split("/")[-2])})
+    rules = [(s, rel) for s, rel in module_invariants(ROOT)
+             if not args.services or {s, rel.split("/")[-3]} & set(args.services)]
+    unknown = sorted(set(args.services) - {n for rel, s, _ in todo for n in (s, rel.split("/")[-2])}
+                     - {n for s, rel in rules for n in (s, rel.split("/")[-3])})
     # Drift fails only a change that touches the inputs (HOM-380 review): a Renovate PR or a
     # PR elsewhere must not fail on a file it never touched; it gets a warning instead.
     changed = None if args.write else changed_since(os.environ.get("CEZ_BASE") or "main", ROOT)
@@ -516,6 +530,8 @@ def main(argv=None):
         if is_service:
             errors += check_invariants(s, ROOT)
     if not args.write:
+        for s, rel in rules:
+            errors += check_invariants(s, ROOT, rel)
         # HOM-1023/1027: a broken module.yaml or a stale generated file always fails
         errors += module_contracts.check(ROOT)
     for w in warnings:

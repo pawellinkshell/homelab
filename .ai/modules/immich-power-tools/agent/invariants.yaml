@@ -1,7 +1,6 @@
 # Invariants of module immich-power-tools (HOM-867 T6.5), kinds as in Service folders
 # (.ai/okf-format.md). The service folder file has none. No machine-checked rule: the port is
-# published on all addresses (8001:3000), so ports_bound_to would be false. service_facts.py
-# checks only the service folder file; a later tooling task switches the reader.
+# published on all addresses (8001:3000), so ports_bound_to would be false.
 service: immich-power-tools
 invariants: []
 documented:
