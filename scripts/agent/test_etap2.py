@@ -233,7 +233,7 @@ class RulesTest(unittest.TestCase):
             run.assert_not_called()
 
     def test_plan_section_counts_and_scope(self):
-        body = "## Wdrożenie\n`app-deploy homepage`; smoke; rollback: poprzedni obraz\n## Uwagi\nx\n"
+        body = "## Wdrożenie\n`app-deploy homepage`; Sprawdzenie: smoke; Wycofanie: poprzedni obraz\n## Uwagi\nx\n"
         self.assertTrue(et.plan(body, STACK, "B")["ok"])
         # not class B, docs, tests and *.md under deploy/ need no plan
         self.assertFalse(et.plan("", STACK, "A")["wymagany"])
