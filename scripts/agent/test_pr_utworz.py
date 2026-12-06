@@ -257,8 +257,7 @@ class PushTarget(Repo):
                 ("git", "rev-parse", "--abbrev-ref", "@{push}"): "fork/hom-9-x",
                 ("git", "remote", "get-url", "--push", "fork"): "git@github.com:Other/homelab.git",
             }
-            return mock.Mock(returncode=0, stdout=table.get(tuple(cmd), "") + "
-")
+            return mock.Mock(returncode=0, stdout=table.get(tuple(cmd), "") + "\n")
         with mock.patch.object(pu, "run", fake):
             self.assertEqual(pu.push_repo(), "other/homelab")
             self.assertEqual(pu.upstream_branch(), "hom-9-x")
@@ -269,10 +268,10 @@ class RenamedCardLocally(Repo):
 
     def test_card_moved_out_of_the_card_roots_without_delta_stops_locally(self):
         files = [{"filename": "docs/orca.md", "status": "renamed", "previous_filename": ".ai/modules/orca/card.md"}]
-        with mock.patch.object(pu.cf, "git_files", return_value=files),                 mock.patch.object(pu, "pushed", lambda: True),                 mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
-            code, _, err = self.run_main({"docs/orca.md": ("a
-", "b
-")}, "--zmiany", "Z.")
+        with mock.patch.object(pu.cf, "git_files", return_value=files), \
+                mock.patch.object(pu, "pushed", lambda: True), \
+                mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
+            code, _, err = self.run_main({"docs/orca.md": ("a\n", "b\n")}, "--zmiany", "Z.")
         self.assertEqual(linear.call_count, 0)
         self.assertEqual(code, 1, err)
         self.assertIn("card.md", err)
