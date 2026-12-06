@@ -47,6 +47,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I skips it (HOM-304)
 import smoke  # noqa: E402
 import e2e  # noqa: E402  (imports the same smoke module)
+import stosy  # noqa: E402
 
 ATTEMPTS = 3
 STARTING_EXTRA = 6  # more attempts, WAIT s apart, while the only ❌ is "health: starting"
@@ -84,13 +85,14 @@ SSH_HOSTS = {"101": CT101, "109": "krytyczne"}  # manifest "ct" → ssh alias (H
 
 
 def ssh_host(stack):
-    """ssh alias of the CT that runs <stack>: deploy/<stack>/manifest.json "ct", default 101.
+    """ssh alias of the CT that runs <stack>: its manifest.json "ct" (stosy.py), default 101.
 
     The manifest comes from this checkout (scripts/smoke) or, for the installed copy in
     /usr/local/lib/homelab-smoke (homelab-renowacja), from the checkout in ~/homelab."""
     for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
         try:
-            with open(os.path.join(root, "deploy", stack, "manifest.json"), encoding="utf-8") as f:
+            # root always explicit: stosy.REPO means nothing for the installed copy
+            with open(os.path.join(root, stosy.manifest(stack, root=root)), encoding="utf-8") as f:
                 return SSH_HOSTS.get(str(json.load(f).get("ct", "101")), CT101)
         except (OSError, ValueError):
             continue
@@ -213,11 +215,12 @@ def rollback(stack, why, ev):
 
 
 def policy():
-    """deploy/pve-op/policy.toml of this checkout or of ~/homelab (installed copy); {} if none."""
+    """pve-op policy.toml of this checkout or of ~/homelab (installed copy); {} if none."""
     import tomllib
     for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
         try:
-            with open(os.path.join(root, "deploy", "pve-op", "policy.toml"), "rb") as f:
+            path = os.path.join(root, stosy.katalog("pve-op", root=root), "policy.toml")
+            with open(path, "rb") as f:
                 return tomllib.load(f)
         except (OSError, ValueError):
             continue
