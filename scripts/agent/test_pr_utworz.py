@@ -362,9 +362,6 @@ class NoRequestBeforeLocalChecks(Repo):
         linear.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class SameRepoAndNoDuplicates(Repo):
     """Review B of #1020 (round 5): one explicit repo for lookup and edit; a rename source is counted once."""
@@ -394,3 +391,21 @@ class SameRepoAndNoDuplicates(Repo):
                                            "--delta", "pr-review=Zmienione: nazwa", "--delta",
                                            "pr-review-b=Dodane: karta")
         self.assertEqual(code, 0, err)
+
+    def test_pushed_needs_the_exact_ref(self):
+        for ref, want in (("refs/heads/hom-9-x", True), ("refs/other/refs/heads/hom-9-x", False)):
+            def fake(cmd, ref=ref, **kw):
+                if cmd[:2] == ["git", "ls-remote"]:
+                    return mock.Mock(stdout="abc\t%s\n" % ref)
+                if "--abbrev-ref" in cmd:
+                    return mock.Mock(stdout="hom-9-x\n")
+                return mock.Mock(stdout="abc\n")
+            with mock.patch.object(pu, "run", fake):
+                self.assertEqual(pu.pushed(), want, ref)
+            with mock.patch.object(pu, "run", fake):
+                self.assertEqual(pu.pushed(), want, ref)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
