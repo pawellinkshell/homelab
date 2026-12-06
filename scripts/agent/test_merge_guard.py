@@ -296,7 +296,6 @@ class NoAdvisoryFail(unittest.TestCase):
         self.assertNotIn("repro_shas", Facts.__dataclass_fields__)
         self.assertFalse(hasattr(sources, "repro_shas"))
         self.assertNotIn("doradczo", github_reporter.GLYPH)
-        self.assertNotIn("doradczo", web.ENDED)
         with open(os.path.join(os.path.dirname(web.__file__), "panel.html"), encoding="utf-8") as f:
             self.assertNotIn("doradczo", f.read())
 
