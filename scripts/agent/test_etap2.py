@@ -126,13 +126,13 @@ class RulesTest(unittest.TestCase):
         tail = ", smoke, wycofanie revert"
         two = [{"filename": "deploy/homepage/a.yaml"}, {"filename": "deploy/smoke/smoke.py"}]
         cases = [
-            # the right command only in the rollback / check, the wrong one in the step: a gap
+            # the right command only in the rollback / check, the wrong one in the step: a gap (a rollback before the step is fine)
             ("Wdrożenie: `deploy homepage`, smoke, rollback: `app-deploy homepage` poprzedni obraz", STACK, False),
             ("Wdrożenie: `deploy homepage`; rollback: `app-deploy homepage`; smoke", STACK, False),
             ("Wdrożenie: `deploy homepage` (revert: app-deploy homepage), smoke", STACK, False),
             ("Wdrożenie: `deploy homepage`, smoke: `app-deploy homepage` w tle, wycofanie revert", STACK, False),
             # rollback before the step, on its own line, as a nested item, under a header line
-            ("Wdrożenie: rollback: `deploy homepage`; `app-deploy homepage`, smoke", STACK, False),
+            ("Wdrożenie: rollback: `deploy homepage`; `app-deploy homepage`, smoke, revert", STACK, True),
             ("Wdrożenie: `deploy homepage`, smoke" + nl + "Wycofanie: `app-deploy homepage`", STACK, False),
             ("Wdrożenie: `deploy homepage`, smoke" + nl + "- Wycofanie:" + nl + "  - `app-deploy homepage`", STACK, False),
             ("Wdrożenie: `deploy homepage`, smoke" + nl + "Wycofanie:" + nl + "`app-deploy homepage`", STACK, False),
@@ -142,12 +142,14 @@ class RulesTest(unittest.TestCase):
             ("Wdrożenie: `app-deploy homepage`" + tail + ": `app-deploy homepage`", STACK, True),
             ("Wdrożenie: `app-deploy homepage` wycofanie: `deploy homepage` revert, smoke", STACK, True),
             ("Wdrożenie: rollback: revert PR; `app-deploy homepage`, smoke", STACK, True),
-            ("Wdrożenie:" + nl + "- `app-deploy homepage`" + nl + "- Sprawdzenie: smoke" + nl
+            ("## Wdrożenie" + nl + "- `app-deploy homepage`" + nl + "- Sprawdzenie: smoke" + nl
              + "- Wycofanie:" + nl + "  - `deploy homepage` revert", STACK, True),
+            # a target named like a check word is not a check clause (#996)
+            ("Wdrożenie: komponent `smoke`: `ssh pve-op deploy smoke`; wycofanie revert; sprawdzenie curl", [{"filename": "deploy/smoke/smoke.py"}], True),
             # several targets, one method each
             ("Wdrożenie: `app-deploy homepage`, `deploy smoke`" + tail, two, True),
             ("Wdrożenie: `app-deploy homepage`, `app-deploy smoke`" + tail, two, False),
-            ("Wdrożenie: `app-deploy homepage`" + tail + "; `deploy smoke`", two, False),
+            ("Wdrożenie: `app-deploy homepage`" + tail + "; `deploy smoke`", two, True),  # a new clause after `;` is a step again
         ]
         for text, files, ok in cases:
             self.assertEqual(et.plan(text + nl, files, "B")["ok"], ok, text)
