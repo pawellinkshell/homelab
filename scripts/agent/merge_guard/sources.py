@@ -35,6 +35,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 CLASS_RULES = "scripts/agent/pr-etykiety"      # klasa(), as the PR label and etap2
 USAGE_PARSER = ".claude/hooks/limit-guard.py"  # parse_usage() of the usage.json lines
+STACK_PATHS = "scripts/smoke/stosy.py"         # the stack path resolver (HOM-1117)
 RENOVATE = ("renovate[bot]", "app/renovate")
 USAGE_MAX_AGE = 15 * 60  # s; claude-usage writes every 5 min
 
@@ -148,6 +149,11 @@ def _load(name, path):
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
     loader.exec_module(mod)
     return mod
+
+
+def stosy():
+    """The resolver, loaded on use: a broken file fails its caller, never the service start."""
+    return _load("merge_guard_stosy", os.path.join(ROOT, STACK_PATHS))
 
 
 def epoch(iso):

@@ -719,7 +719,7 @@ class StackPathsFromResolver(unittest.TestCase):
             self.assertEqual(os.path.normpath(os.path.join(
                 sources.ROOT, sources.stosy().katalog(name))),
                 os.path.join(sources.ROOT, "deploy", name))
-        self.assertEqual(web.usage_script(),
+        self.assertEqual(os.path.normpath(web.usage_script()),
                          os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage"))
 
     def test_new_root_gives_the_new_paths(self):

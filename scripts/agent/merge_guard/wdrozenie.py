@@ -41,11 +41,9 @@ def known_dirs(renowacja):
     return set(renowacja.SCALENIA) | set(renowacja.KOMPONENTY) | set(renowacja.RECZNE)
 
 
-def deploy_dirs(files, known):
-    """deploy/<dir>/... of the PR files that renowacja handles, sorted."""
-    names = {f.get("filename") or "" for f in files}
-    return sorted({n.split("/")[1] for n in names
-                   if n.startswith("deploy/") and n.count("/") >= 2} & set(known))
+def deploy_dirs(files, known, stos_z_sciezki):
+    """Stacks of the PR files that renowacja handles, sorted; `stos_z_sciezki`: the resolver's."""
+    return sorted({stos_z_sciezki(f.get("filename") or "") for f in files} & set(known))
 
 
 def verdict(body):
