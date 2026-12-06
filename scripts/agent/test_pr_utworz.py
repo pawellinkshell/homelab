@@ -340,6 +340,46 @@ class CreateTarget(Repo):
             if not edit:
                 self.assertEqual(sent[0][sent[0].index("--head") + 1], "hom-9-x")
 
+    def test_validation_reads_the_captured_commit(self):
+        """HOM-1105 B3: diff and commits come from Target.head, and an edit stops when HEAD moved."""
+        seen = []
+        real_files, real_commits = pu.cf.git_files, pu.cf.git_commits
+        def files(base, head="HEAD"):
+            seen.append(("files", head))
+            return real_files(base, head)
+        def commits(rng):
+            seen.append(("commits", rng))
+            return real_commits(rng)
+        with (mock.patch.object(pu.cf, "git_files", side_effect=files),
+              mock.patch.object(pu.cf, "git_commits", side_effect=commits),
+              mock.patch.object(pu, "pushed", return_value=True),
+              mock.patch.object(pu, "send") as send):
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        shas = {h for kind, h in seen if kind == "files"}
+        self.assertEqual(len(shas), 1)
+        sha = shas.pop()
+        self.assertNotEqual(sha, "HEAD")
+        self.assertTrue(all(rng.endswith(".." + sha) for kind, rng in seen if kind == "commits"))
+        self.assertEqual(send.call_count, 1)
+
+    def test_edit_stops_when_head_moved_during_the_lookup(self):
+        real_run = pu.run
+        calls = []
+        def fake_run(cmd, **kw):
+            if cmd == ["git", "rev-parse", "HEAD"]:
+                calls.append(1)
+                return mock.Mock(stdout=("a" * 40 if len(calls) == 1 else "b" * 40) + "\n")
+            return real_run(cmd, **kw)
+        with (mock.patch.object(pu, "run", side_effect=fake_run),
+              mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),
+              mock.patch.object(pu, "target_repo", return_value="me/homelab"),
+              mock.patch.object(pu, "send") as send):
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("moved", err)
+        self.assertEqual(send.call_count, 0)
+
     def test_ls_remote_asks_the_target_url_not_origin(self):
         seen = []
         def fake(cmd, **kw):

@@ -266,8 +266,8 @@ def validate(a, t):
     if not ISSUE.match(a.issue):
         raise Usage("--issue must be HOM-<n>")
     base = a.base or cf.default_base()
-    files = cf.git_files(base)
-    commits = list(cf.git_commits("%s..HEAD" % base))
+    files = cf.git_files(base, t.head)  # the captured commit, not live HEAD
+    commits = list(cf.git_commits("%s..%s" % (base, t.head)))
     if not files:
         raise Usage("no changes against %s" % base)
     files = files + [{"filename": f["previous_filename"], "status": "removed"}
@@ -310,8 +310,8 @@ def main(argv=None):
             text = fetch_issue(a.issue)
             found = cf.pr_findings(a.tytul, body, files, text)
         # A push or a commit during the Linear lookup must not make gh create the PR for an unvalidated head.
-        if not found and not a.edytuj and not a.dry_run and (
-                run(["git", "rev-parse", "HEAD"]).stdout.strip() != t.head or not pushed(t)):
+        if not found and not a.dry_run and (
+                run(["git", "rev-parse", "HEAD"]).stdout.strip() != t.head or (not a.edytuj and not pushed(t))):
             found.append("E: the branch moved while the issue was read; run pr-utworz again")
     except Usage as e:
         print("pr-utworz: %s" % e, file=sys.stderr)
