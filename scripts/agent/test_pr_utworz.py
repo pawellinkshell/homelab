@@ -274,7 +274,7 @@ class RenamedCardLocally(Repo):
             code, _, err = self.run_main({"docs/orca.md": ("a\n", "b\n")}, "--zmiany", "Z.")
         self.assertEqual(linear.call_count, 0)
         self.assertEqual(code, 1, err)
-        self.assertIn("card.md", err)
+        self.assertIn("card delta", err)
 
 
 class NoRequestBeforeLocalChecks(Repo):
