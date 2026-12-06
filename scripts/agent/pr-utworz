@@ -149,13 +149,32 @@ def pushed():
 
 
 def branch_findings(branch):
-    """HOM-648 A4: `worktree-*` is Claude Code's default worktree branch, outside the
-    `hom-xx-<slug>` convention; rename it before the push (`git branch -m`)."""
+    """HOM-648 A4, HOM-1045 B5: the branch is named `hom-<n>-<slug>`; `worktree-*` (Claude Code's
+    default) and a detached HEAD are outside the convention, rename before the push."""
     name = branch.split("/")[-1]
-    if name.startswith("worktree-"):
+    if not re.match(r"hom-\d+(-|$)", name):
         return ["E: branch %s: rename to hom-xx-<slug> before the PR (git branch -m, then push; "
-                "HOM-648)" % branch]
+                "HOM-648)" % (branch or "?")]
     return []
+
+
+def upstream_branch():
+    """Name of the PR head branch on the remote; the local name if there is no upstream."""
+    up = run(["git", "rev-parse", "--abbrev-ref", "@{u}"]).stdout.strip()
+    return up.split("/", 1)[-1] if up else run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
+
+
+def pr_head(number):
+    """GitHub request: the head branch of PR `number`."""
+    r = run([cf.GH, "pr", "view", str(number), "--json", "headRefName", "--jq", ".headRefName"])
+    if r.returncode or not r.stdout.strip():
+        raise OSError("gh pr view %s: %s" % (number, (r.stderr.strip() or "no head branch")[:200]))
+    return r.stdout.strip()
+
+
+def send(cmd, body):
+    """GitHub request: create or edit the PR."""
+    return run(cmd, input=body)
 
 
 def plan_findings(body, files, klasa):
@@ -164,10 +183,13 @@ def plan_findings(body, files, klasa):
     return [] if plan["ok"] else ["E: plan wdrożenia: brak %s (--wdrozenie, etap2)" % "; ".join(plan["braki"])]
 
 
-def issue_text(issue, path):
-    if path:
-        with open(path, encoding="utf-8") as f:
-            return f.read()
+def issue_text(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def fetch_issue(issue):
+    """Linear request: the issue text."""
     r = run([LINEAR, "get", issue])
     if r.returncode or len(r.stdout.strip()) < 20:
         raise OSError("linear get %s failed: %s" % (issue, r.stderr.strip()[:200]))
@@ -200,29 +222,45 @@ def parser():
     return ap
 
 
+def validate(a):
+    """Phase 1, local only (no Linear, no GitHub): returns (found, body, base, files, issue_text or None).
+    Every new check belongs here, so none can run after an external call (HOM-1045 B5)."""
+    if not ISSUE.match(a.issue):
+        raise Usage("--issue must be HOM-<n>")
+    base = a.base or cf.default_base()
+    files = cf.git_files(base)
+    commits = list(cf.git_commits("%s..HEAD" % base))
+    if not files:
+        raise Usage("no changes against %s" % base)
+    cards = cf.dowody().changed_cards([f["filename"] for f in files])
+    klasa = cf.klasa(files)
+    if ((a.zmiany or []) + (a.uwagi or [])).count("-") > 1:
+        raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
+    body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
+                      joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
+    text = issue_text(a.issue_file) if a.issue_file else None
+    # With an empty issue pr_findings has only the checks that need no issue text.
+    found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
+    found += [f for f in plan_findings(body, files, klasa) if f not in found]
+    found += branch_findings(run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip())
+    return found, body, base, files, text
+
+
 def main(argv=None):
     a = parser().parse_args(argv)
     try:
-        if not ISSUE.match(a.issue):
-            raise Usage("--issue must be HOM-<n>")
-        base = a.base or cf.default_base()
-        files = cf.git_files(base)
-        commits = list(cf.git_commits("%s..HEAD" % base))
-        if not files:
-            raise Usage("no changes against %s" % base)
-        cards = cf.dowody().changed_cards([f["filename"] for f in files])
-        klasa = cf.klasa(files)
-        if ((a.zmiany or []) + (a.uwagi or [])).count("-") > 1:
-            raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
-        body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
-                          joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
-        # Every local check first: with an empty issue pr_findings has only the checks that need no
-        # Linear text, so a local error never costs a Linear request (and a Linear failure never hides it).
-        found = cf.pr_findings(a.tytul, body, files, "") + ["E: " + f for f in cf.commits_findings(commits)]
-        found += [f for f in plan_findings(body, files, klasa) if f not in found]
-        if not found:
-            found = cf.pr_findings(a.tytul, body, files, issue_text(a.issue, a.issue_file))
-        found += branch_findings(run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip())
+        found, body, base, files, text = validate(a)
+        if not found and not a.dry_run and not a.edytuj and not pushed():
+            print("pr-utworz: push the branch first (HEAD differs from its upstream).", file=sys.stderr)
+            return 2
+        # Phase 2: the first Linear/GitHub request. Past this line only the answers are checked.
+        if not found and a.edytuj and not a.dry_run:
+            head, mine = pr_head(a.edytuj), upstream_branch()
+            if head != mine:
+                found.append("E: PR #%d has head branch %s, this checkout is %s" % (a.edytuj, head, mine))
+        if not found and text is None:
+            text = fetch_issue(a.issue)
+            found = cf.pr_findings(a.tytul, body, files, text)
     except Usage as e:
         print("pr-utworz: %s" % e, file=sys.stderr)
         return 2
@@ -240,16 +278,12 @@ def main(argv=None):
     if a.dry_run:
         print("pr-utworz: dry run, form rules met.", file=sys.stderr)
         return 0
-    if not a.edytuj and not pushed():
-        print("pr-utworz: push the branch first (HEAD differs from its upstream).", file=sys.stderr)
-        return 2
     if a.edytuj:
         cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-"]
     else:
-        head = run(["git", "rev-parse", "--abbrev-ref", "@{u}"]).stdout.strip().split("/", 1)[-1]
-        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--head", head,
+        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--head", upstream_branch(),
                "--title", a.tytul, "--body-file", "-"]
-    r = run(cmd, input=body)
+    r = send(cmd, body)
     if r.returncode:
         print("pr-utworz: %s" % (r.stderr.strip() or "gh failed")[:300], file=sys.stderr)
         return 2
