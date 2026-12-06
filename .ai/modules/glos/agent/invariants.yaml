@@ -1,7 +1,7 @@
-# Invariants of module glos (HOM-867 T6.4, HOM-959), kinds as in Service folders (.ai/okf-format.md).
-# All read deploy/glos/docker-compose.yml. Not machine-checked yet: service_facts.py checks
-# only .ai/cezar/services/<s>/invariants.yaml; a later tooling task switches the reader.
-# The domain-level rule (phrases only through a PR) is also in the domain wiring.yaml.
+# Invariants of module glos (HOM-867 T6.4, HOM-959), kinds as in Service folders
+# (.ai/okf-format.md). All read deploy/glos/docker-compose.yml. service_facts.py checks the rules
+# of this file (HOM-992). The domain-level rule (phrases only through a PR) is also in the domain
+# wiring.yaml.
 service: glos
 invariants:
   - id: lan-only-on-ct101
