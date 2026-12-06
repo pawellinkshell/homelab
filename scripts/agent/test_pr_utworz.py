@@ -180,6 +180,16 @@ class EditBeforePush(Repo):
             self.assertEqual(code, 0, err)
             self.assertEqual(self.run_main(change, "--zmiany", "Z.", mode=())[0], 2)
 
+    def test_edit_checks_the_branch_name(self):
+        # HOM-1045 B3: --edytuj must not overwrite a PR body from a `worktree-*` checkout.
+        change = {"docs/a.md": ("a
+", "b
+")}
+        with mock.patch.object(pu, "pushed", lambda: False), mock.patch.object(cf, "GH", "true"),                 mock.patch.object(pu, "branch_findings", return_value=["E: branch worktree-x"]) as branch:
+            code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        branch.assert_called_once()
+
 
 class DeployPlan(Repo):
     """HOM-1045 A2: a class B deploy change needs a correct „Wdrożenie:” line before the push."""
