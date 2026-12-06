@@ -57,7 +57,9 @@
     "deploy-smoke": {"kind": "behavioral", "stage": "deploy", "what": "python3 scripts/smoke/wdroz.py <stack> (deploy, smoke, rollback on failure); other hosts: the deploy procedure of the card plus smoke.py"},
     "cezar-load": {"kind": "behavioral", "stage": "deploy", "what": "after merge Cezar loads the workflow from main and one run of it passes"},
     "agent-eval-run": {"kind": "behavioral", "stage": "deploy", "what": "Clean Agent M9 (HOM-527, HOM-761): before the merge, Orca workflow agent-eval-rfc for the PR head SHA (scripts/orca/rejestr.py start-eval --pr N --head SHA) with no FAIL case, for a PR whose every changed file is class A or B other than one that fails on main too (HOM-766, `eval_known` in automerge); automerge refuses without it; the run id and head SHA go to the issue"},
-    "pr-review": {"kind": "cross", "stage": "review", "what": "Cezar pr-review on the head SHA: rows A, R, C and the V rows of this matrix"}
+    "matrix-readers": {"kind": "behavioral", "stage": "checks", "run": ["scripts/agent/test_automerge.py", "scripts/agent/test_ewaluacja_pr.py", "scripts/agent/test_pr_review.py", "scripts/okf/test_module_contracts.py"], "what": "tests outside scripts/checks that read this matrix (HOM-1046)"},
+    "module-parity": {"kind": "behavioral", "stage": "checks", "run": ["scripts/okf/test_module_contracts.py"], "what": "module.yaml parity with the runners that still name stacks by hand: smoke, e2e, renowacja, hoststats, nightly backup (HOM-1046)"},
+    "pr-review": {"kind": "cross", "stage": "review", "what": "pr-review on the head SHA, Orca workflow (Cezar as fallback): rows A, R, C and the V rows of this matrix"}
   },
   "types": [
     {
@@ -115,6 +117,8 @@
       "cross": ["pr-review"],
       "review": ["No oracle was weakened or dropped from the matrix unless the issue asks for it; `run_checks.py --all` passes"]
     },
+    {"id": "matrix-readers", "name": "this matrix, for the tests that read it outside scripts/checks", "paths": [".ai/verifiability-matrix.json"], "static": ["syntax"], "behavioral": ["matrix-readers"], "cross": ["pr-review"], "review": []},
+    {"id": "module-parity", "name": "runners the module parity reads (HOM-1046)", "paths": ["scripts/smoke/smoke.json", "scripts/smoke/smoke.py", "scripts/smoke/e2e.py", "scripts/smoke/renowacja.py", "deploy/homepage/hoststats/dziedziny/aktualizacje.py", "deploy/homepage/hoststats/dziedziny/kopie.py", "deploy/nightly-backup/immich-pbs-backup", "deploy/nightly-backup/zrzuty-baz", "deploy/nightly-backup/kopia-poza-domem", "deploy/*/manifest.json"], "static": ["syntax"], "behavioral": ["module-parity"], "cross": ["pr-review"], "review": []},
     {
       "id": "raport",
       "name": "report checker (scripts/raport, HOM-550)",
@@ -175,7 +179,7 @@
       "static": ["manifests", "syntax", "deploy-docs"],
       "behavioral": ["deploy-smoke"],
       "cross": ["pr-review"],
-      "review": ["A new or changed service has a smoke check in scripts/smoke (or `NO_SMOKE` with a reason), a manifest entry for pve-op, and the deploy step is named in the PR description"]
+      "review": ["A new or changed service has a smoke check (the `smoke:` of its module.yaml, generated into scripts/smoke/moduly.json, or scripts/smoke; there is no `NO_SMOKE` way out), a manifest entry for pve-op, and the deploy step is named in the PR description"]
     },
     {"id": "homepage", "name": "Homepage stack", "paths": ["deploy/homepage/*"], "static": ["homepage"], "behavioral": ["homepage-check-tests"], "cross": ["pr-review"], "review": []},
     {"id": "hoststats", "name": "Homepage hoststats", "paths": ["deploy/homepage/hoststats/*"], "static": ["syntax"], "behavioral": ["hoststats-tests"], "cross": ["pr-review"], "review": []},
@@ -236,7 +240,7 @@
       "id": "class-c",
       "name": "class C: agent rules, prompts, CI (owner merges)",
       "paths": ["CLAUDE.md", ".claude/*", ".ai/*", ".github/*", "scripts/agent/*", "scripts/checks/*", "scripts/jev/*", "deploy/pve-op/*", "deploy/claude-gate/*", "deploy/claude-code/*", "deploy/codex/*", "AGENTS.md", "deploy/cezar/*", "deploy/bramka/*"],
-      "exclude": [".ai/okf/*", ".ai/infra/*", ".ai/platform/*", ".ai/domains/*", ".ai/modules/*"], "exclude_keep": [".ai/platform/policies/*", ".ai/platform/decisions/*"],
+      "exclude": [".ai/okf/*", ".ai/okf-format.md", ".ai/index.md", ".ai/cezar/services/*", ".ai/cezar/domains/*", ".ai/infra/*", ".ai/platform/*", ".ai/domains/*", ".ai/modules/*"], "exclude_keep": [".ai/okf/policies/*", ".ai/okf/decisions/*", ".ai/platform/policies/*", ".ai/platform/decisions/*"],
       "static": ["syntax"],
       "behavioral": {"none": "rules and prompts have no runtime of their own; code under class C gets its tests from its own type"},
       "cross": ["pr-review"],
