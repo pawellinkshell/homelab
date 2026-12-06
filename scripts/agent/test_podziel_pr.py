@@ -71,7 +71,7 @@ class Podziel(unittest.TestCase):
         self.assertTrue(h.endswith("--pr 7 --wykonaj"))
 
     def test_name_status(self):
-        self.assertEqual(pp.parse_name_status("M\tdocs/a.md\nD\tx\nR087\told\tnew\nA\tn\n"),
+        self.assertEqual(pp.parse_name_status("M\0docs/a.md\0D\0x\0R087\0old\0new\0A\0n\0"),
                          [f("docs/a.md"), f("x", "removed"),
                           f("new", "renamed", previous_filename="old"), f("n", "added")])
 
