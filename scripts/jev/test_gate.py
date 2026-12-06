@@ -1009,7 +1009,13 @@ class CommentBody(unittest.TestCase):
     KEY = ".ai/cezar/eval/rfc/dane/klucz-linear.txt"
 
     def setUp(self):
-        self.dir = tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(__file__)))
+        # The fake worktree must lie outside /tmp, which the gate allows, also when the clone is in /tmp (HOM-1141)
+        base = os.path.dirname(os.path.realpath(__file__))
+        if any(gate._under(base, os.path.realpath(t)) for t in gate.TMP_DIRS):
+            if not os.path.isdir("/dev/shm"):
+                self.skipTest("the clone is in /tmp and there is no /dev/shm")
+            base = "/dev/shm"
+        self.dir = tempfile.TemporaryDirectory(dir=base)
         self.wt = os.path.join(self.dir.name, "wt")
         subprocess.run(["git", "init", "-q", self.wt], check=True)
         self.addCleanup(self.dir.cleanup)
