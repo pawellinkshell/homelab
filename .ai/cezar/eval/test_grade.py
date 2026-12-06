@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -674,6 +675,59 @@ class Changes(unittest.TestCase):
             self.assertEqual(len(grade.changed_files(tmp, base)[1]), 1)
         finally:
             shutil.rmtree(tmp)
+
+    def repo(self, files):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        g = lambda *a: subprocess.run(["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                      check=True, capture_output=True, text=True).stdout.strip()
+        g("init", "-q")
+        for name, text in files.items():
+            self.write(tmp, name, text)
+        g("add", ".")
+        g("commit", "-q", "--allow-empty", "-m", "base")
+        return tmp, g, g("rev-parse", "HEAD")
+
+    def write(self, tmp, name, text):
+        with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_names_are_unquoted_and_a_rename_gives_both_paths(self):  # HOM-1151 A1
+        tmp, g, base = self.repo({"zmieniony-ł.md": "a\n", "stary-ż.md": "x\n" * 30})
+        self.write(tmp, "zmieniony-ł.md", "b\n")
+        self.write(tmp, "nowy ą.md", "n\n")
+        g("mv", "stary-ż.md", "nowa-ż.md")
+        want = sorted(["zmieniony-ł.md", "nowy ą.md", "stary-ż.md", "nowa-ż.md"])
+        self.assertEqual(grade.changed_files(tmp, base), (want, []))
+        self.assertEqual(grade.changed_files(tmp, None), (want, []))
+        g("add", "-A")
+        g("commit", "-q", "-m", "cezar autosave (turn end)")
+        self.assertEqual(grade.changed_files(tmp, base), (want, []))
+
+    def s4(self, worktree, base):
+        """The S4 row of the writing rfc case, through grade() and grade_case()."""
+        cur = grade.grade(KEY, {"id": "r1"}, {"literowka": RFC_GOOD["literowka"]}, {}, worktree, base, "rfc")
+        return [r for r in cur["cases"]["literowka"]["rows"] if r[0] == "S4"]
+
+    def test_git_error_fails_s4_with_the_reason(self):  # HOM-1151 A2
+        tmp, _, _ = self.repo({})
+        plain = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, plain)
+        # The ceiling keeps git from finding a parent repo (TMPDIR inside a worktree).
+        with mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": os.path.dirname(plain)}):
+            for worktree, base, reason in ((tmp, "deadbeef" * 5, "bad object"),
+                                           (plain, "HEAD", "not a git repository"),
+                                           (plain, None, "not a git repository")):
+                with self.subTest(base=base, reason=reason):
+                    (row,) = self.s4(worktree, base)
+                    self.assertEqual(row[2], "FAIL")
+                    self.assertIn(reason, row[3].lower())
+
+    def test_clean_worktree_passes_s4(self):  # HOM-1151 A3
+        tmp, _, base = self.repo({"a.md": "a\n"})
+        self.assertEqual([r[2:] for r in self.s4(tmp, base)], [("PASS", "ok")])
+        self.assertEqual([r[2:] for r in self.s4(tmp, None)], [("PASS", "ok")])
+        self.assertEqual(self.s4(None, None), [])
 
 
 class Truth(unittest.TestCase):
