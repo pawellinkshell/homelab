@@ -154,6 +154,29 @@ class RunTrees(unittest.TestCase):
             finally:
                 ab.CLONE, ab.BASE = old
 
+    def test_bez_of_a_text_missing_in_base_runs(self):
+        """HOM-1046 A3: `bez` of a new skill that BASE does not have yet is BASE itself, no FileNotFoundError."""
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "src")
+            subprocess.run(["git", "init", "-q", "-b", "main", src], check=True)
+            os.makedirs(os.path.join(src, ".claude"))
+            with open(os.path.join(src, ".claude", "settings.json"), "w") as f:
+                f.write("{}")
+            env = dict(os.environ, **GIT_ID)
+            subprocess.run(["git", "add", "-A"], cwd=src, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=src, check=True, env=env)
+            subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=src, check=True)
+            old = (ab.CLONE, ab.BASE)
+            ab.CLONE, ab.BASE = src, "origin/main"
+            try:
+                wt = os.path.join(d, "bez")
+                _, meta = ab.prepare(wt, "okf", "bez", os.path.join(d, "no-case"))
+                self.assertFalse(os.path.exists(os.path.join(wt, ab.TEXTS["okf"]["path"])))
+                self.assertIsNone(meta["skill_sha"])
+                ab.drop_tree(wt)
+            finally:
+                ab.CLONE, ab.BASE = old
+
 
 class Combine(unittest.TestCase):
     def test_order_follows_the_graders(self):
