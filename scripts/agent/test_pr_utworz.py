@@ -237,11 +237,12 @@ class EditOtherRepo(Repo):
     """Review B of #1020: a same-named branch of another repository is not this checkout's PR."""
 
     def test_head_repository_must_match_the_push_remote(self):
-        change = {"docs/a.md": ("a
-", "b
-")}
+        change = {"docs/a.md": ("a\n", "b\n")}
         for owner in ("pawellinkshell", "someone-else"):
-            with mock.patch.object(pu, "pushed", lambda: False),                     mock.patch.object(pu, "pr_head", return_value=("hom-9-x", owner + "/homelab")),                     mock.patch.object(pu, "push_repo", return_value="pawellinkshell/homelab"),                     mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+            with mock.patch.object(pu, "pushed", lambda: False), \
+                    mock.patch.object(pu, "pr_head", return_value=("hom-9-x", owner + "/homelab")), \
+                    mock.patch.object(pu, "push_repo", return_value="pawellinkshell/homelab"), \
+                    mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
                 code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
             self.assertEqual(code, 0 if owner == "pawellinkshell" else 1, err)
             self.assertEqual(send.call_count, 1 if owner == "pawellinkshell" else 0)

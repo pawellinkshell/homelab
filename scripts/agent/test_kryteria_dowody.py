@@ -185,13 +185,9 @@ class ModuleCards(unittest.TestCase):
 
     def test_card_moved_out_of_the_card_roots_needs_a_delta(self):
         """Review B of #1020: a rename takes its source card away; the source needs a delta too."""
-        diff = ("diff --git a/.ai/modules/orca/card.md b/docs/orca.md
-"
-                "similarity index 100%
-rename from .ai/modules/orca/card.md
-rename to docs/orca.md
-")
-        out = kd.findings(ISSUE, [BODY_OK], ["docs/orca.md"], diff=diff)
+        diff = ("diff --git a/.ai/modules/orca/card.md b/docs/orca.md\n"
+                "similarity index 100%\nrename from .ai/modules/orca/card.md\nrename to docs/orca.md\n")
+        out =kd.findings(ISSUE, [BODY_OK], ["docs/orca.md"], diff=diff)
         self.assertEqual(out, ["E: card delta missing: PR changes .ai/modules/orca/card.md but has no "
                                "section „Delta karty” (Dodane / Zmienione / Usunięte)"])
         self.assertEqual(kd.renamed_from(diff), [".ai/modules/orca/card.md"])
