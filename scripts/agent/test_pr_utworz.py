@@ -406,6 +406,23 @@ class SameRepoAndNoDuplicates(Repo):
                 self.assertEqual(pu.pushed(), want, ref)
 
 
+class LineOnlyAndHost(Repo):
+    """Review B of #1020 (round 7): the deploy plan comes from the generated line; the host of origin is checked."""
+
+    def test_uwagi_section_cannot_satisfy_the_deploy_plan(self):
+        full = "\n## Wdrożenie\nssh pve-op app-deploy spliit, smoke: curl, wycofanie: rollback\n"
+        code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--uwagi", full)
+        self.assertEqual(code, 1, err)
+        self.assertIn("plan wdrożenia", err)
+
+    def test_origin_must_be_on_github_com(self):
+        for url, want in (("git@github.com:Me/homelab.git", "me/homelab"),
+                          ("https://github.com/Me/homelab", "me/homelab"),
+                          ("git@git.example.org:Me/homelab.git", ""),
+                          ("https://git.example.org/Me/homelab", "")):
+            with mock.patch.object(pu, "run", return_value=mock.Mock(stdout=url + "\n")):
+                self.assertEqual(pu.target_repo(), want, url)
+
 if __name__ == "__main__":
     unittest.main()
 
