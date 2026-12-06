@@ -410,11 +410,11 @@ def rename_sources(number, head):
     `previous_filename`. They stay known when the compare diff is unavailable; failure only warns."""
     try:
         r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files" % number,
-                            "--jq", ".[].previous_filename // empty"],
+                            "--jq", ".[].previous_filename // empty | @json"],
                            capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
         if r.returncode:
             raise RuntimeError(r.stderr.strip()[:200])
-        names = r.stdout.split()
+        names = [json.loads(line) for line in r.stdout.splitlines() if line.strip()]  # one JSON string per line
         # A push during the call: the list may belong to another revision than the reviewed `head`.
         now = subprocess.run([GH, "api", "repos/{owner}/{repo}/pulls/%d" % number, "--jq", ".head.sha"],
                              capture_output=True, text=True, timeout=60)
