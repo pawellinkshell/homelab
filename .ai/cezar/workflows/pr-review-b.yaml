@@ -86,7 +86,8 @@ steps:
          B5 eval for model-prompt paths (HOM-1130): a passing agent-eval-rfc run for a commit with
          the same git tree (`git rev-parse <sha>^{tree}`) as the head is evidence for the head: PASS;
          no agent-eval-rfc result in the body is not FAIL: merge-guard runs the eval after both
-         reviews and `automerge` `eval_gate` requires it.
+         reviews and `automerge` `eval_gate` requires it, so a criterion asking for that eval is N/A
+         (reason `eval after reviews`), without an `A<n>: N/A` line; this overrides the rule above.
          FAIL: one sentence saying what is wrong, with a `path:line` anchor.
          Under the table, only when a row is FAIL: `## Fixes required` with one numbered sentence per FAIL row
          naming the row and exactly what must change. Then, only for a FAIL row that you proved
