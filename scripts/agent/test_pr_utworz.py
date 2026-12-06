@@ -566,13 +566,12 @@ class EditBase(Repo):
         def spy(a, t, base=None):
             bases.append(base)
             return real(a, t, base)
-        deploy = {"deploy/homepage/x.yml": ("a" + chr(10), "b" + chr(10))}
-        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send") as send:
-            code, _, err = self.run_main(deploy, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        doc = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+            code, _, err = self.run_main(doc, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(bases, [None, "HEAD~1"])
-        self.assertEqual(code, 1, err)
-        self.assertIn("Wdrożenie", err)  # the deploy change is still in the PR: the plan is required
-        self.assertEqual(send.call_count, 0)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(send.call_count, 1)
 
 
 class LineOnlyAndHost(Repo):
