@@ -40,7 +40,9 @@ check of etap2 (HOM-1045).
 The issue text (criteria A1..An) comes from --issue-file, else `scripts/agent/linear get`.
 To create a PR the branch must be pushed (HEAD == its upstream). --dry-run prints the body and
 the findings. --edytuj N replaces the body (and title) of PR N instead of creating one; run it
-before the push, so the CI of the new head reads the new body (HOM-996).
+before the push, so the CI of the new head reads the new body (HOM-996). The PR head, base
+branch and merge base are read from GitHub: the PR head commit must be in the history of HEAD, the
+PR base must equal --base, and the diff is validated from the merge base of the PR base and HEAD.
 Exit: 0 PR created/edited (URL on stdout) or dry run clean, 1 form findings (nothing sent),
 2 bad usage, git/gh/Linear error.
 """
@@ -223,13 +225,22 @@ def pr_base(number, t):
 
 
 def merge_base(t, base):
-    """GitHub request: the commit where the PR head leaves its base branch, as GitHub sees it (HOM-1105 B5)."""
+    """Where local HEAD leaves the PR's base branch: GitHub's current tip of it (`gh api`, the repo that
+    gets the PR) fetched into this checkout, so a main merged into HEAD stays out of the validated
+    diff and an old local `origin/<base>` cannot hide or add changes (HOM-1105 B5)."""
     r = run([cf.GH, "api", "--hostname", "github.com",
-             "repos/%s/compare/%s...%s" % (t.repo, quote(base, safe="/"), t.head), "--jq", ".merge_base_commit.sha"])
-    sha = r.stdout.strip()
-    if r.returncode or not re.fullmatch(r"[0-9a-f]{40}", sha):
-        raise OSError("gh api compare %s: %s" % (base, (r.stderr.strip() or "no merge base")[:200]))
-    return sha
+             "repos/%s/git/ref/heads/%s" % (t.repo, quote(base, safe="/")), "--jq", ".object.sha"])
+    tip = r.stdout.strip()
+    if r.returncode or not re.fullmatch(r"[0-9a-f]{40}", tip):
+        raise OSError("gh api ref %s: %s" % (base, (r.stderr.strip() or "no answer")[:200]))
+    f = run(["git", "fetch", "-q", "origin", "refs/heads/" + base])
+    got = run(["git", "rev-parse", "FETCH_HEAD"]).stdout.strip()
+    if f.returncode or got != tip:
+        raise OSError("fetched %s is not GitHub's %s (%s); run pr-utworz again" % (base, base, tip[:8]))
+    m = run(["git", "merge-base", tip, t.head])
+    if m.returncode or not m.stdout.strip():
+        raise OSError("no merge base of %s and HEAD" % base)
+    return m.stdout.strip()
 
 
 def changed_paths(files):
@@ -339,8 +350,9 @@ def main(argv=None):
                 local_name = (a.base or cf.default_base()).split("/")[-1]
                 if pr_base_name != local_name:
                     found.append("E: PR #%d targets %s, the local base is %s (--base)" % (a.edytuj, pr_base_name, local_name))
-                elif pr_oid != t.head:
-                    found.append("E: PR #%d head is %s, this checkout is %s; push first" % (a.edytuj, pr_oid[:8], t.head[:8]))
+                elif run(["git", "merge-base", "--is-ancestor", pr_oid, t.head]).returncode:
+                    found.append("E: PR #%d head %s is not in the history of this checkout; fetch and merge it"
+                                 % (a.edytuj, pr_oid[:8]))
                 else:
                     found, body, base, files, text = validate(a, t, merge_base(t, pr_base_name))
         if not found and text is None:

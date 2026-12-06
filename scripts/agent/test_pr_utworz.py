@@ -289,18 +289,6 @@ class ExplicitTarget(unittest.TestCase):
         self.assertEqual(seen, [[pu.cf.GH, "api", "--hostname", "github.com",
                                  "repos/me/homelab/git/ref/heads/hom-9-x", "--jq", ".object.sha"]])
 
-    def test_merge_base_comes_from_the_compare_api(self):
-        seen = []
-        def fake(cmd, **kw):
-            seen.append(cmd)
-            return mock.Mock(returncode=0, stdout="a" * 40 + chr(10), stderr="")
-        with mock.patch.object(pu, "run", fake):
-            self.assertEqual(pu.merge_base(pu.Target("b", "u", "me/homelab", "c" * 40), "main"), "a" * 40)
-        self.assertEqual(seen[0][4], "repos/me/homelab/compare/main..." + "c" * 40)
-        with mock.patch.object(pu, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="x")):
-            with self.assertRaises(OSError):
-                pu.merge_base(pu.Target("b", "u", "me/homelab", "c" * 40), "main")
-
     def test_pushed_encodes_the_branch_in_the_ref_url(self):
         seen = []
         def fake(cmd, **kw):
@@ -549,15 +537,63 @@ class EditBase(Repo):
         self.assertIn("targets release", err)
         self.assertEqual(send.call_count, 0)
 
-    def test_edit_blocks_when_the_pr_head_is_not_this_commit(self):
+    def test_edit_blocks_when_the_pr_head_is_not_in_local_history(self):
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
                 mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
                 mock.patch.object(pu, "pr_base", side_effect=lambda n, t: ("HEAD~1", "f" * 40)), \
                 mock.patch.object(pu, "send") as send:
             code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 1, err)
-        self.assertIn("push first", err)
+        self.assertIn("not in the history", err)
         self.assertEqual(send.call_count, 0)
+
+    def test_edit_before_the_push_is_allowed(self):
+        """HOM-996: local HEAD is ahead of the PR head (an unpushed commit); the edit is sent."""
+        def ahead(n, t):
+            return "HEAD~1", pu.run(["git", "rev-parse", "HEAD~1"]).stdout.strip()
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "pr_base", side_effect=ahead), \
+                mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(send.call_count, 1)
+
+    def test_merged_main_stays_out_of_the_validated_diff(self):
+        """A main merged into HEAD: merge_base is main's tip, so its deploy change needs no plan."""
+        with tempfile.TemporaryDirectory() as d:
+            git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
+            def commit(path, text, msg):
+                Path(d, path).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, path).write_text(text, encoding="utf-8")
+                subprocess.run(git + ["add", "."], check=True)
+                subprocess.run(git + ["commit", "-qm", msg], check=True)
+            subprocess.run(["git", "init", "-q", "-b", "main", d], check=True)
+            commit("README.md", "a", "chore: base (HOM-9)")
+            subprocess.run(git + ["checkout", "-q", "-b", "hom-9-x"], check=True)
+            commit("docs/a.md", "b", "docs: change (HOM-9)")
+            subprocess.run(git + ["checkout", "-q", "main"], check=True)
+            commit("deploy/homepage/x.yml", "c", "chore: main moves (HOM-8)")
+            tip = subprocess.run(git + ["rev-parse", "main"], capture_output=True, text=True).stdout.strip()
+            subprocess.run(git + ["checkout", "-q", "hom-9-x"], check=True)
+            subprocess.run(git + ["merge", "-q", "--no-edit", "main"], check=True)
+            subprocess.run(git + ["remote", "add", "origin", d], check=True)
+            head = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            with mock.patch.object(pu, "ROOT", d), mock.patch.object(cf, "ROOT", d), \
+                    mock.patch.object(pu, "run", wraps=pu.run) as spy:
+                real = pu.run
+                def fake(cmd, **kw):
+                    if cmd[:2] == [cf.GH, "api"]:
+                        return mock.Mock(returncode=0, stdout=tip + chr(10), stderr="")
+                    return real(cmd, **kw)
+                spy.side_effect = fake
+                mb = pu.merge_base(pu.Target("hom-9-x", d, "me/homelab", head), "main")
+                self.assertEqual(mb, tip)
+                self.assertEqual([f["filename"] for f in cf.git_files(mb, head)], ["docs/a.md"])
+                spy.side_effect = lambda cmd, **kw: mock.Mock(returncode=0, stdout="a" * 40 + chr(10), stderr="") \
+                    if cmd[:2] == [cf.GH, "api"] else real(cmd, **kw)
+                with self.assertRaises(OSError):  # GitHub's tip is not what was fetched
+                    pu.merge_base(pu.Target("hom-9-x", d, "me/homelab", head), "main")
 
     def test_edit_validates_against_the_merge_base_not_the_local_base(self):
         """The second validation of an edit gets GitHub's merge base, so a local base cannot hide or add changes."""
