@@ -141,6 +141,12 @@ class FindingsTest(unittest.TestCase):
             self.assertEqual(rb.findings([mod("deploy/homepage/a.yaml")], r, ["homepage"]),
                              ["K3 no Cezar agent has deploy/homepage/a.yaml in write_paths"], text)
 
+    def test_module_of_another_name_found_by_listing(self):
+        # HOM-991 A1: automerge passes old folder names only; the API gives a directory as a JSON list
+        r = reader(**{".ai/modules": '[{"name": "media", "type": "dir"}]',
+                      ".ai/modules/media/agent/agent.yaml": "write_paths: [deploy/spliit/**]\n"})
+        self.assertEqual(rb.findings([mod("deploy/spliit/a.yaml")], r, ["homepage"]), [])
+
     def test_failed_module_read_never_revives_old_folder(self):
         # HOM-991 A2: automerge's reader gives None for a failed fetch too
         r = reader(**{".ai/cezar/services/firefly/agent.yaml": "write_paths: [deploy/firefly/**]\n"})
