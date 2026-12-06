@@ -106,10 +106,12 @@ LABEL = re.compile(r"(?<![\w-])(Wdrożenie|Sprawdzenie|Wycofanie)\s*:", re.I)
 LABEL_FORM = "Wdrożenie: <komenda>; Sprawdzenie: <jak>; Wycofanie: <jak>"
 NEGATION = re.compile(r"^\W*(?:brak|bez|nie|n/d)(?![\w])", re.I)  # a short closed list: the part says "none"
 NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
-# `ssh <options, each with an optional value> [user@]pve-op` and `deploy <target> <trailing options>`
-# are one unit each, so no option of the call is left over to look like a check (HOM-1143 B3).
-SSH_CALL = re.compile(r"(?<![\w-])ssh(?:\s+-[^\s;`]+(?:\s+(?!-|(?:[\w.-]+@)?pve-op(?![\w-]))[^\s;`]+)?)*"
-                      r"\s+(?:[\w.-]+@)?pve-op(?![\w-])(?:[ \t]+-[^\s;,`]+)*")  # ssh takes options after the host too
+# `ssh <options> [user@]pve-op <options>` and `deploy <target> <trailing options>` are one unit each,
+# so no option of the call is left over to look like a check (HOM-1143 B3). ssh takes options on both
+# sides of the host; the letters that take a value are those of its usage line (OpenSSH 10.0).
+SSH_OPT = (r"""[ \t]+(?:-[46AaCfGgKkMNnqsTtVvXxYy]*[BbcDEeFIiJLlmOoPpQRSWw](?:[ \t]*(?!-)(?:"[^"\n]*"|'[^'\n]*'|[^\s;`]+))?"""
+           r"""|-[^\s;,`]+)""")
+SSH_CALL = re.compile(r"(?<![\w-])ssh(?:%s)*\s+(?:[\w.-]+@)?pve-op(?![\w-])(?:%s)*" % (SSH_OPT, SSH_OPT))
 DEPLOY_CMD = re.compile(r"(?<![\w-])(?:app-deploy|deploy)\s+[^\s;,`]+(?:[ \t]+--?[A-Za-z][^\s;,`]*)*")
 
 
@@ -151,7 +153,7 @@ def plan_parts(text):
 
 def part_empty(text, targets, commands_count):
     """True when a part says nothing: it starts with a negation, or only punctuation, the `ssh … pve-op`
-    call, target names (and deploy commands, unless a redeploy counts, as in a rollback) remain."""
+    call with its options, target names (and deploy commands, unless a redeploy counts, as in a rollback) remain."""
     if NEGATION.match(text):
         return True
     text = DEPLOY_CMD.sub(" X " if commands_count else " ", SSH_CALL.sub(" ", text))
