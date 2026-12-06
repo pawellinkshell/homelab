@@ -762,6 +762,15 @@ class LineOnlyAndHost(Repo):
             self.assertEqual(lines, ["Wdrożenie: " + bare], arg)
 
 
+    def test_uwagi_cannot_break_the_plan_of_the_final_body(self):
+        # HOM-1143 B5: etap2 reads the whole body, so a second label in --uwagi must stop here.
+        good = "ssh pve-op app-deploy spliit; Sprawdzenie: curl 200; Wycofanie: revert"
+        code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--wdrozenie", good,
+                                     "--uwagi", "## Wdrożenie\nSprawdzenie: potem")
+        self.assertEqual(code, 1, err)
+        self.assertIn("więcej niż raz", err)
+
+
 class BaseBranch(unittest.TestCase):
     def test_only_the_remote_prefix_is_removed(self):
         for given, want in (("origin/main", "main"), ("origin/release/stable", "release/stable"),

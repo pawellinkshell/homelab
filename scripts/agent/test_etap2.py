@@ -143,6 +143,19 @@ class RulesTest(unittest.TestCase):
         p = et.plan(base + "Sprawdzenie: niezależny curl; Wycofanie: bezpieczny revert" + NL, STACK, "B")
         self.assertTrue(p["ok"], p)
 
+    def test_ssh_options_do_not_turn_a_redeploy_into_a_check(self):
+        """HOM-1143 B3 (review B of 0bd39f79): the whole invocation is the command, options included."""
+        base = "Wdrożenie: `app-deploy homepage`; "
+        for cmd in ("ssh -T pve-op app-deploy homepage", "ssh -o BatchMode=yes pve-op app-deploy homepage",
+                    "ssh -i ~/.ssh/key -T root@pve-op app-deploy homepage", "ssh -p 22 pve-op app-deploy homepage",
+                    "ssh pve-op app-deploy homepage --force"):
+            p = et.plan(base + "Sprawdzenie: `%s`; Wycofanie: revert" % cmd + NL, STACK, "B")
+            self.assertEqual(p["braki"], [CHECK_GAP], cmd)
+            p = et.plan(base + "Sprawdzenie: curl; Wycofanie: `%s`" % cmd + NL, STACK, "B")
+            self.assertTrue(p["ok"], cmd)
+        p = et.plan(base + "Sprawdzenie: `ssh -T pve-op status`; Wycofanie: revert" + NL, STACK, "B")
+        self.assertTrue(p["ok"], p)  # a real command after the options is still a check
+
     def test_labels_on_one_line_on_separate_lines_and_in_the_section(self):
         one = "Wdrożenie: `app-deploy homepage`; Sprawdzenie: curl; Wycofanie: revert PR"
         sep = ("Closes HOM-1" + NL + "Wdrożenie: `app-deploy homepage`" + NL + "Sprawdzenie: curl" + NL
