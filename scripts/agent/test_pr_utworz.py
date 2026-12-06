@@ -633,7 +633,7 @@ class EditBase(Repo):
         change = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
         with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=())
-        self.assertEqual((code, bases), (0, ["HEAD~1"]), err)
+        self.assertEqual((code, bases), (0, [None, "HEAD~1"]), err)
         tips = iter(["HEAD~1", "HEAD"])
         with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: next(tips)),                 mock.patch.object(pu, "send") as send:
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=())
@@ -692,7 +692,7 @@ class EditBase(Repo):
         doc = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
             code, _, err = self.run_main(doc, "--zmiany", "Z.", mode=("--edytuj", "5"))
-        self.assertEqual(bases, ["HEAD~1"])
+        self.assertEqual(bases, [None, "HEAD~1"])
         self.assertEqual(code, 0, err)
         self.assertEqual(send.call_count, 1)
 
