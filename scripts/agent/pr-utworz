@@ -303,11 +303,18 @@ def parser():
     return ap
 
 
+def precheck(a):
+    """The checks that do not depend on any base."""
+    if not ISSUE.match(a.issue):
+        raise Usage("--issue must be HOM-<n>")
+    if ((a.zmiany or []) + (a.uwagi or [])).count("-") > 1:
+        raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
+
+
 def validate(a, t, base=None):
     """Phase 1, local only (no Linear, no GitHub): returns (found, body, base, files, issue_text or None).
     Every new check belongs here, so none can run after an external call (HOM-1045 B5)."""
-    if not ISSUE.match(a.issue):
-        raise Usage("--issue must be HOM-<n>")
+    precheck(a)
     base = base or a.base or cf.default_base()
     files = cf.git_files(base, t.head)  # the captured commit, not live HEAD
     commits = list(cf.git_commits("%s..%s" % (base, t.head)))
@@ -317,8 +324,6 @@ def validate(a, t, base=None):
                      for f in files if f.get("previous_filename")]  # a rename source is a changed path too
     cards = cf.dowody().changed_cards(changed_paths(files))
     klasa = cf.klasa(files)
-    if ((a.zmiany or []) + (a.uwagi or [])).count("-") > 1:
-        raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
     body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
                       joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
     text = issue_text(a.issue_file) if a.issue_file else None
@@ -337,10 +342,13 @@ def main(argv=None):
     t = resolve_target()  # the only place that reads origin, the branch and HEAD (HOM-1105 B3)
     pr_seen = mb_seen = None
     try:
-        found, body, base, files, text = validate(a, t)
         if a.edytuj and not a.dry_run:
-            # The diff of an edit comes from the PR's merge base below; a stale local base must not block it.
-            found = [f for f in found if f in branch_findings(t.branch)]
+            # Everything that reads the diff (delta keys, plan, commits) waits for the PR's merge base below;
+            # a stale local base must not block a valid edit.
+            precheck(a)
+            found, body, base, files, text = branch_findings(t.branch), None, None, None, None
+        else:
+            found, body, base, files, text = validate(a, t)
         if not found and not a.dry_run and not t.repo:
             print("pr-utworz: origin must be a github.com remote (git remote get-url origin).", file=sys.stderr)
             return 2

@@ -590,6 +590,18 @@ class EditBase(Repo):
         self.assertEqual(code, 0, err)
         self.assertEqual(send.call_count, 1)
 
+    def test_edit_never_reads_the_diff_of_the_local_base(self):
+        """B5: delta keys, plan and commits of an edit are judged on the PR merge base only."""
+        bases = []
+        real = pu.validate
+        def spy(a, t, base=None):
+            bases.append(base)
+            return real(a, t, base)
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(bases, ["HEAD~1"])
+
     def test_edit_keeps_a_stdin_argument_through_both_validations(self):
         sent = []
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu.sys, "stdin", io.StringIO("stdin text")),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(b) or mock.Mock(returncode=0, stdout="u")):
@@ -641,7 +653,7 @@ class EditBase(Repo):
         doc = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
             code, _, err = self.run_main(doc, "--zmiany", "Z.", mode=("--edytuj", "5"))
-        self.assertEqual(bases, [None, "HEAD~1"])
+        self.assertEqual(bases, ["HEAD~1"])
         self.assertEqual(code, 0, err)
         self.assertEqual(send.call_count, 1)
 
