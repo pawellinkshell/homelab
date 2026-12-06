@@ -109,7 +109,7 @@ NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
 # `ssh <options, each with an optional value> [user@]pve-op` and `deploy <target> <trailing options>`
 # are one unit each, so no option of the call is left over to look like a check (HOM-1143 B3).
 SSH_CALL = re.compile(r"(?<![\w-])ssh(?:\s+-[^\s;`]+(?:\s+(?!-|(?:[\w.-]+@)?pve-op(?![\w-]))[^\s;`]+)?)*"
-                      r"\s+(?:[\w.-]+@)?pve-op(?![\w-])")
+                      r"\s+(?:[\w.-]+@)?pve-op(?![\w-])(?:[ \t]+-[^\s;,`]+)*")  # ssh takes options after the host too
 DEPLOY_CMD = re.compile(r"(?<![\w-])(?:app-deploy|deploy)\s+[^\s;,`]+(?:[ \t]+--?[A-Za-z][^\s;,`]*)*")
 
 
