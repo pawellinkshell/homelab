@@ -380,6 +380,17 @@ class HomelabPrTest(Base):
                 run = self.walk()
                 self.assertEqual((run["end"], self.check_output(run)), ("owner", []))
 
+    def test_pr_writer_scripts_stop_before_the_classifier(self):
+        # pr-open runs these from the branch with the push token (review B B3, PR 1075)
+        self.branch()
+        for path in ("pr-utworz", "kryteria-dowody", "pr-etykiety"):
+            with self.subTest(path):
+                git(self.repo, "switch", "-qC", "feature", "origin/main")
+                self.write("scripts/agent/" + path)
+                self.commit()
+                run = self.walk()
+                self.assertEqual((run["end"], self.check_output(run)), ("owner", []))
+
     def test_other_owner_files_stop(self):
         self.branch()
         for path, early in (("docs/CLAUDE.md", True), ("x/.claude/settings.json", True),
