@@ -596,7 +596,9 @@ def repo_cards(root):
     for pat in CARD_GLOBS:
         for p in glob.glob(os.path.join(root, pat), recursive=True):
             rel = os.path.relpath(p, root)
-            if rel in out or not changed_cards([rel]):
+            # the okf and service roots take any name, as before; the newer roots need a card shape
+            old_root = rel.startswith((".ai/okf/", ".ai/cezar/services/"))
+            if rel in out or not (rel != ".ai/okf/index.md" if old_root else changed_cards([rel])):
                 continue
             try:
                 with open(p, encoding="utf-8") as f:
