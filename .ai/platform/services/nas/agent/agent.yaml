@@ -6,8 +6,8 @@ domain: data-continuity
 model: sonnet            # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/nas/card.md
-  - .ai/cezar/services/nas/generated.md
+  - .ai/platform/services/nas/agent/card.md
+  - .ai/platform/services/nas/agent/generated.md
   - .ai/okf/nas.md
   - .ai/okf/backup.md
   - .ai/cezar/domains/data-continuity.yaml
@@ -17,7 +17,7 @@ tools:
   read: []
   host:
     - ssh pve-op apt-upgrade 106
-write_paths: [deploy/nas/**, .ai/okf/nas.md, .ai/cezar/services/nas/card.md, .ai/cezar/services/nas/generated.md]
+write_paths: [deploy/nas/**, .ai/okf/nas.md, .ai/platform/services/nas/agent/card.md, .ai/platform/services/nas/agent/generated.md]
 never:
   - read private shares
   - handle Samba passwords

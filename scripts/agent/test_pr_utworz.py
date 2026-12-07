@@ -148,7 +148,7 @@ class NothingLost(Repo):
 
     def test_shorthand_of_two_cards_is_an_error(self):
         """Review B of #1000: one id naming two changed cards needs their full paths."""
-        paths = (".ai/okf/homepage.md", ".ai/cezar/services/homepage/card.md")
+        paths = (".ai/okf/homepage.md", ".ai/okf/decisions/homepage.md")
         change = {p: self.CHANGE[".ai/okf/pr-review.md"] for p in paths}
         code, _, err = self.run_main(change, "--zmiany", "Z.", "--delta", "homepage=Zmienione: description")
         self.assertEqual(code, 2, err)
@@ -956,10 +956,10 @@ class PublishedDiff(Repo):
         self.assertEqual(len(lines), len(set(lines)), err)
 
     def test_a_shared_id_across_the_diffs_is_accepted_by_full_paths(self):
-        loc, pub = self.CARD_PATH, ".ai/cezar/services/pr-review/card.md"
+        loc, pub = ".ai/okf/policies/pr-review.md", ".ai/okf/decisions/pr-review.md"  # one class, one id
         published, local = self.split_cards(loc, pub)
         self.assert_sent(self.edit(published, local, "--delta", "%s=Zmienione: description" % loc,
-                                   "--delta", "%s=Zmienione: description" % pub), "A")
+                                   "--delta", "%s=Zmienione: description" % pub), "C")
 
     def test_reverted_path_still_needs_its_body_line(self):
         other = "deploy/cezar/README.md"  # class C too, so the class stays; it needs no Eval line itself

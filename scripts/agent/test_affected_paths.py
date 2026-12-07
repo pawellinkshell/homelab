@@ -46,8 +46,8 @@ FILES = {
     ".ai/okf/finance.md": "---\ncode_refs: [scripts/finanse/**]\n---\n",
     "deploy/paperless/docker-compose.yml": "",
     "docs/dokumenty.md": "",
-    ".ai/cezar/services/paperless/card.md": "---\ncode_refs: [deploy/paperless/**, docs/dokumenty.md]\n---\n",
-    ".ai/cezar/services/paperless/agent.yaml": "",
+    ".ai/platform/services/paperless/agent/card.md": "---\ncode_refs: [deploy/paperless/**, docs/dokumenty.md]\n---\n",
+    ".ai/platform/services/paperless/agent/agent.yaml": "",
 }
 
 
@@ -127,10 +127,10 @@ class ServiceMap(Base):
 
     def test_service_folder_card(self):  # HOM-382
         paths, _ = self.run_("Paperless: nowy krok `paperless`.")
-        self.assertEqual(paths[".ai/cezar/services/paperless/card.md"]["source"], ["service:paperless"])
+        self.assertEqual(paths[".ai/platform/services/paperless/agent/card.md"]["source"], ["service:paperless"])
         self.assertIn("service:paperless", paths["docs/dokumenty.md"]["source"])
         paths, _ = self.run_("Popraw docs/dokumenty.md")
-        self.assertEqual(paths[".ai/cezar/services/paperless/card.md"]["source"], ["okf:docs/dokumenty.md"])
+        self.assertEqual(paths[".ai/platform/services/paperless/agent/card.md"]["source"], ["okf:docs/dokumenty.md"])
 
     def test_module_folder_maps_to_module(self):  # HOM-928 A4
         for rel, body in {".ai/modules/spliit/card.md": "---\ntype: Module\ncode_refs: [deploy/spliit/**, docs/rozliczenia.md]\n---\n",

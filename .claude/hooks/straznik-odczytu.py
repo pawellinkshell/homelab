@@ -7,8 +7,9 @@ role are left alone.
 
 Read scope of a role = its write paths (macierz-akcji `role_paths`: write_paths, card code_refs,
 domain services) + the `context:` list of its agent.yaml (the module file
-.ai/modules/<role>/agent/agent.yaml wins over the old one, HOM-928) + its own folders
-.ai/cezar/services/<role>/, .ai/modules/<role>/ and .ai/platform/services/<role>/ + the always-allowed files: CLAUDE.md, the factory OKF cards
+.ai/modules/<role>/agent/agent.yaml wins over the platform one, HOM-928) + its own folders
+.ai/modules/<role>/ and .ai/platform/services/<role>/ (the old service folder is not read,
+HOM-1137) + the always-allowed files: CLAUDE.md, the factory OKF cards
 .ai/okf/** and .ai/okf-format.md.
 
 Read, Grep and Glob of a repo path outside that scope get a warning in the model context naming
@@ -52,8 +53,8 @@ def read_scope(root, role):
     paths = ma.role_paths(root, role)
     if paths is None:
         return None
-    paths = list(paths) + ALWAYS + [f".ai/cezar/services/{role}/**", f".ai/modules/{role}/**",
-                                f".ai/platform/services/{role}/**"]  # HOM-1127
+    paths = list(paths) + ALWAYS + [f".ai/modules/{role}/**",
+                                    f".ai/platform/services/{role}/**"]  # HOM-1127
     got = ma.agent_yaml(root, role)  # HOM-928: the module agent.yaml wins
     return paths + block_list(got[0] if got else "", "context")
 

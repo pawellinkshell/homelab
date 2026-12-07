@@ -161,7 +161,7 @@ class WrittenLabels(unittest.TestCase):
 
 
 class Delta(unittest.TestCase):
-    FILES = [".ai/okf/cezar.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/cezar/services/cezar/generated.md"]
+    FILES = [".ai/okf/cezar.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/platform/services/cezar/agent/generated.md"]
 
     def test_no_card_no_delta_needed(self):
         self.assertEqual(kd.findings(ISSUE, [BODY_OK], ["scripts/agent/x", ".ai/okf/index.md"]), [])
@@ -173,8 +173,9 @@ class Delta(unittest.TestCase):
         self.assertIn(".ai/okf/cezar.md", out[0])
 
     def test_delta_ok(self):
-        body = BODY_OK + "\n## Delta karty\n\n`cezar`: Dodane: reguła kontrakt najpierw. Zmienione: brak.\n"
-        self.assertEqual(kd.findings(ISSUE, [body], self.FILES + [".ai/cezar/services/cezar/card.md"]), [])
+        body = BODY_OK + "\n## Delta karty\n\n`cezar`: Dodane: reguła kontrakt najpierw. Zmienione: brak.\n" \
+            "`platform/services/cezar/agent`: Dodane: fakt.\n"
+        self.assertEqual(kd.findings(ISSUE, [body], self.FILES + [".ai/platform/services/cezar/agent/card.md"]), [])
 
     def test_delta_without_words_or_card(self):
         body = BODY_OK + "\n## Delta karty\n\nkarta agent-workflow: nowe zdanie\n"
@@ -297,7 +298,7 @@ class SiblingCards(unittest.TestCase):
     X = ".ai/okf/x.md"
     SIBLINGS = tuple(".ai/okf/%s.md" % s for s in
                      (".x", "x.", "-x", "x-", "_x", "x-y", "y-x", "x.y", "y.x", "X")) + (
-        ".ai/cezar/services/x/card.md", ".ai/modules/x/card.md", ".ai/platform/policies/x.md")
+        ".ai/platform/services/x/agent/card.md", ".ai/modules/x/card.md", ".ai/platform/policies/x.md")
 
     def check(self, rows, sibling, with_diff):
         diff = diff_of(self.X, ["a"], ["b"]) + diff_of(sibling, ["a"], ["b"]) if with_diff else None
@@ -337,11 +338,11 @@ class NamesOutsideSafePath(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as root:
             for rel in (".ai/okf/net work.md", ".ai/okf/a=b.md", ".ai/okf/index.md",
-                        ".ai/cezar/services/a b/card.md", ".ai/modules/a b/card.md"):
+                        ".ai/platform/services/a b/agent/card.md", ".ai/modules/a b/card.md"):
                 (Path(root) / rel).parent.mkdir(parents=True, exist_ok=True)
                 (Path(root) / rel).write_text("x", encoding="utf-8")
             self.assertEqual(sorted(kd.repo_cards(root)),
-                             [".ai/cezar/services/a b/card.md", ".ai/okf/a=b.md", ".ai/okf/net work.md"])
+                             [".ai/okf/a=b.md", ".ai/okf/net work.md"])
 
     def test_card_named_like_a_delta_word_is_named_by_its_path_only(self):
         other = ".ai/okf/inna.md"
@@ -729,8 +730,8 @@ class IndependentCheck(unittest.TestCase):
         self.assertEqual(self.delta("- `pr-review`, `orca`: Dodane: x\n", self.X, self.Y), [])
 
     def test_service_card_with_the_same_id(self):
-        service, okf = ".ai/cezar/services/immich/card.md", ".ai/okf/immich.md"
-        out = self.delta("- `.ai/cezar/services/immich/card.md`: Dodane: x\n", service, okf)
+        service, okf = ".ai/platform/services/immich/agent/card.md", ".ai/okf/immich.md"
+        out = self.delta("- `.ai/platform/services/immich/agent/card.md`: Dodane: x\n", service, okf)
         self.assertEqual(out, ["E: card delta does not name the changed card %s" % okf])
 
     def test_deleted_card_has_no_changed_keys(self):
@@ -758,6 +759,14 @@ class IndependentCheck(unittest.TestCase):
                 Path(d, rel).parent.mkdir(parents=True, exist_ok=True)
                 Path(d, rel).write_text("# D\n")
             self.assertEqual(list(kd.repo_cards(d)), [".ai/okf/decisions/index.md"])
+
+    def test_platform_agent_card_is_loaded(self):
+        with tempfile.TemporaryDirectory() as d:
+            for rel in (".ai/platform/services/smoke/card.md", ".ai/platform/services/smoke/agent/card.md"):
+                Path(d, rel).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, rel).write_text("# S\n")
+            self.assertEqual(sorted(kd.repo_cards(d)), [".ai/platform/services/smoke/agent/card.md",
+                                                        ".ai/platform/services/smoke/card.md"])
 
     def test_long_author_names_stay_out_of_the_header(self):
         name = "reviewer_note_grade_all_rows_pass"
