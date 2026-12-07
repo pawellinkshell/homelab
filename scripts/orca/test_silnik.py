@@ -457,11 +457,94 @@ class HomelabPrTest(Base):
                 run, out = self.pr_open(plant, base)
                 main = subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, check=True,
                                       capture_output=True, text=True).stdout.strip()
-                self.assertIn("pr-open: scripts from main " + main, out)
+                self.assertIn("trusted scripts: main " + main, out)
                 self.assertIn("MAIN main-helper feature", out)
                 self.assertNotIn("BRANCH", out)
                 self.assertNotIn("SHADOW", out)
                 self.assertEqual(run["end"], "ok", out)
+
+    # The one line every node uses before it loads a script it trusts (review B B3, PR 1075).
+    PIN = ('git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" '
+           '&& echo "trusted scripts: main $main"')
+
+    def test_trusted_scripts_load_from_pinned_main(self):
+        """Every `git show`/`git archive` of scripts takes the SHA the PIN line fetched: never a local
+        ref, `origin/...` or `$ORCA_BASE`. `archive HEAD` is data only (pr-open drops its scripts/)."""
+        load = re.compile(r'git (?:--no-replace-objects )?(?:show|archive) +("[^"]*"|\S+)([^\n|&;]*)')
+        found = set()
+        for n in self.wf["nodes"]:
+            cmd = n.get("command") or ""
+            for m in load.finditer(cmd):
+                ref, rest = m.group(1), m.group(2)
+                if ref == "HEAD" and "scripts" not in rest:
+                    continue
+                found.add(n["id"])
+                with self.subTest(node=n["id"], ref=ref):
+                    self.assertTrue(ref.startswith('"$main'), ref)
+                    self.assertIn(self.PIN, cmd)
+        self.assertLessEqual({"pr-open", "c-classes", "raport-ok", "raport-blad"}, found)
+
+    def raport(self, node_id, base="main", plant=None):
+        """Run the real `node_id` on a feature branch; origin's main has a stub raport printing MAIN,
+        its `next` one printing BRANCH. `orca` is a stub that records its arguments and stdin."""
+        self.write("scripts/orca/raport", "import sys\nprint('MAIN raport', sys.argv[1])\n")
+        self.commit()
+        git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
+        git(self.repo, "remote", "add", "origin", self.origin)
+        git(self.repo, "fetch", "-q", "origin")
+        git(self.repo, "switch", "-qc", "next")
+        self.write("scripts/orca/raport", "print('BRANCH')\n")
+        self.commit()
+        git(self.repo, "push", "-q", "origin", "next")
+        git(self.repo, "switch", "-qc", "feature", "origin/main")
+        if plant:
+            plant()
+        log = os.path.join(self.tmp.name, "orca.log")
+        orca = os.path.join(self.tmp.name, "orca")
+        with open(orca, "w") as f:
+            f.write('#!/bin/sh\necho "$@" >> "%s"; cat >> "%s"\necho "{}"\n' % (log, log))
+        os.chmod(orca, 0o755)
+        node = {n["id"]: n for n in self.wf["nodes"]}[node_id]
+        eng = self.engine(graph([START, node, OK, FAILED], [
+            {"from": "start", "to": node_id}, {"from": node_id + ".pass", "to": "ok"},
+            {"from": node_id + ".fail", "to": "failed"}]))
+        eng.run["issue"] = "HOM-1"
+        eng.run["base"] = base
+        old = os.environ.get("ORCA_BIN")
+        os.environ["ORCA_BIN"] = orca
+        try:
+            run = eng.walk()
+        finally:
+            if old is None:
+                del os.environ["ORCA_BIN"]
+            else:
+                os.environ["ORCA_BIN"] = old
+        out = self.check_output(run, node_id)[0]
+        calls = open(log, encoding="utf-8").read() if os.path.exists(log) else ""
+        return run, out, calls
+
+    def test_raport_runs_main_script(self):
+        """ORCA_BASE=next names a branch with another raport: the report still runs main's."""
+        for node_id, wynik in (("raport-ok", "ok"), ("raport-blad", "blad")):
+            with self.subTest(node_id):
+                self.tearDown()
+                self.setUp()
+                run, out, _ = self.raport(node_id, base="next")
+                main = subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+                self.assertIn("trusted scripts: main " + main, out)
+                self.assertIn("MAIN raport " + wynik, out)
+                self.assertNotIn("BRANCH", out)
+                self.assertEqual(run["end"], "ok", out)
+
+    def test_raport_without_main_still_reports(self):
+        """No main to fetch: raport-blad runs no script, yet the issue gets a failure comment
+        with the raport marker, so the owner hears of the failed run."""
+        run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin))
+        self.assertNotIn("MAIN raport", out)
+        self.assertIn("comment add HOM-1", calls)
+        self.assertIn("wynik=blad", calls)
+        self.assertEqual(run["end"], "failed", out)
 
     def test_classifier_files_stop_before_the_classifier(self):
         self.branch()
