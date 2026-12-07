@@ -48,7 +48,7 @@ branch and merge base are read from GitHub: the PR head commit must be in the hi
 PR base must equal --base, and the diff is validated from the merge base of the PR base and HEAD.
 The published diff (merge base of the PR base and the PR head) counts too, as the new body replaces
 the body of that head: its card deltas and body lines must stay. `Klasa:` must fit both diffs, so an edit
-that changes the class (local files vs published files) is refused: push first, then edit.
+that changes the class (local files vs published files; an empty published diff is class C) is refused: push first, then edit.
 Exit: 0 PR created/edited (URL on stdout) or dry run clean, 1 form findings (nothing sent),
 2 bad usage, git/gh/Linear error.
 """
@@ -337,7 +337,7 @@ def validate(a, t, base=None, tip=None, published=None):
     if not files and not old:  # an unpushed full revert is still checked against the published diff
         raise Usage("no changes against %s" % base)
     klasa = cf.klasa(files)
-    if old and cf.klasa(old) != klasa:
+    if published and cf.klasa(old) != klasa:  # an empty published diff is class C for check_forma, too
         raise Usage("class changes %s->%s: push first, then run pr-utworz --edytuj" % (cf.klasa(old), klasa))
     cards = cf.dowody().changed_cards(changed_paths(files + old))
     body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
