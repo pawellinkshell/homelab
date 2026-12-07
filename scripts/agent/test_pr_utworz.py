@@ -825,8 +825,7 @@ class PublishedDiff(Repo):
             return diffs[-1]
         with mock.patch.object(pu, "diff_files", side_effect=spy):
             body = self.assert_sent(self.edit(published, local, "--wdrozenie", self.DEPLOY), "B")
-        self.assertEqual(len(diffs), 2)
-        for files in diffs:
+        for files in diffs[-2:]:  # the local and the published diff of the checked edit
             self.assertEqual([f for f in cf.pr_findings("Tytuł", body, files, ISSUE) if "Klasa" in f], [])
 
     def test_reverted_card_still_needs_its_delta(self):
@@ -881,10 +880,11 @@ class PublishedDiff(Repo):
                                    "--delta", "%s=Zmienione: description" % pub), "A")
 
     def test_reverted_path_still_needs_its_body_line(self):
-        published = dict(self.DOCS, **{"CLAUDE.md": ("a\n", "b\n")})
+        other = "deploy/cezar/README.md"  # class C too, so the class stays; it needs no Eval line itself
+        published = {"CLAUDE.md": ("a\n", "b\n"), other: ("a\n", "b\n")}
         revert = {"CLAUDE.md": "a\n"}
         self.assert_blocked(self.edit(published, revert), "PR body has no line `Eval")
-        self.assert_sent(self.edit(published, revert, "--eval", "agent-eval-rfc run 1"), "A")
+        self.assert_sent(self.edit(published, revert, "--eval", "agent-eval-rfc run 1"), "C")
 
     def test_published_files_are_read_at_the_rechecked_pr_head(self):
         published = {"docs/a.md": ("a\n", "b\n")}
