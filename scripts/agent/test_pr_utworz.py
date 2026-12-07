@@ -252,6 +252,7 @@ class DeployPlan(Repo):
         for arg in ("Wdrożenie: `ssh pve-op deploy spliit`; " + self.REST,
                     "Wdrożenie: `ssh pve-op app-deploy spliit.`; " + self.REST,
                     "Wdrożenie: `ssh pve-op app-deploy spliit.bak`; " + self.REST,
+                    "Wdrożenie: `ssh pve-op app-deploy  spliit`; " + self.REST,  # HOM-1143 B5: spaces are kept
                     "app-deploy spliit",
                     "Sprawdzenie: smoke",
                     "Sprawdzenie: `ssh pve-op app-rollback spliit`; Wycofanie: revert",
