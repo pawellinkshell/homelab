@@ -18,9 +18,9 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
 3. Card delta (OpenSpec): a PR that changes an OKF card (`.ai/okf/**.md`, not `index.md`),
    a modular monolith card (NEW_CARD, HOM-1045) or a service card
    (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
-   each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. With the
-   PR diff (HOM-749) the entry of the card (the line naming it and the lines under it) must
-   also have text after a delta word (not „brak”, „nic” or a dash); a
+   each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. The entry
+   of each card (the line naming it and the lines under it) must have text after a delta
+   word (not „brak”, „nic” or a dash). With the PR diff (HOM-749) also: a
    changed top-level front-matter key (any, except `generated`, `stale_after`, `verified`)
    must be named in a „Zmienione:” part of it (a new key also in „Dodane:”); more added than removed fact bullets need „Dodane: <text>”.
    Whether the text matches the card diff stays the reviewer's call.

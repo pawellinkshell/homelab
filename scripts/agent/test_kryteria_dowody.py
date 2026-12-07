@@ -254,11 +254,15 @@ class SuffixCards(unittest.TestCase):
         """HOM-1139 A1: paths that differ only by `.md` are two cards."""
         short = ".ai/platform/policies/example.md"
         long = short + ".md"
-        for named, missing in ((long, short), ("platform/policies/example.md", short), (short, long),
-                               ("platform/policies/example", long)):
-            for text in ("`%s`: Dodane: fakt" % named, "Dodane: fakt w %s." % named):
+        empty = "E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)"
+        # A `.md` path only after the delta word leaves its card an empty entry: pr-review, with a diff,
+        # already reported that at f35b170e; the check now runs without a diff too (HOM-1105).
+        for named, missing, other in ((long, short, long), ("platform/policies/example.md", short, long),
+                                      (short, long, short), ("platform/policies/example", long, None)):
+            for text, rows in (("`%s`: Dodane: fakt" % named, []),
+                               ("Dodane: fakt w %s." % named, [empty % other] if other else [])):
                 out = kd.findings(ISSUE, [delta_body(text)], [short, long])
-                self.assertEqual(out, [MISSING % missing], text)
+                self.assertEqual(out, [MISSING % missing] + rows, text)
         body = delta_body("`%s`: Dodane: a" % short, "`%s`: Zmienione:" % long)
         out = kd.findings(ISSUE, [body], [short, long], diff=diff_of(short, [], ["x"]) + diff_of(long, ["a"], ["b"]))
         self.assertEqual(out, ["E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)" % long])
