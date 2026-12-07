@@ -885,7 +885,7 @@ class PublishedDiff(Repo):
         self.assertEqual(len(lines), len(set(lines)), err)
 
     def test_a_shared_id_across_the_diffs_is_accepted_by_full_paths(self):
-        loc, pub = self.CARD_PATH, ".ai/okf/decisions/pr-review.md"  # a shared id outside the old root
+        loc, pub = ".ai/okf/policies/pr-review.md", ".ai/okf/decisions/pr-review.md"  # one class, one id
         published, local = self.split_cards(loc, pub)
         self.assert_sent(self.edit(published, local, "--delta", "%s=Zmienione: description" % loc,
                                    "--delta", "%s=Zmienione: description" % pub), "C")
