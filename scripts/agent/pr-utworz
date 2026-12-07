@@ -47,8 +47,8 @@ before the push, so the CI of the new head reads the new body (HOM-996). The PR 
 branch and merge base are read from GitHub: the PR head commit must be in the history of HEAD, the
 PR base must equal --base, and the diff is validated from the merge base of the PR base and HEAD.
 The published diff (merge base of the PR base and the PR head) counts too, as the new body replaces
-the body of that head: its card deltas and body lines must stay;
-`Klasa:` is the class of the local diff.
+the body of that head: its card deltas and body lines must stay. `Klasa:` must fit both diffs, so an edit
+that changes the class (local files vs published files) is refused: push first, then edit.
 Exit: 0 PR created/edited (URL on stdout) or dry run clean, 1 form findings (nothing sent),
 2 bad usage, git/gh/Linear error.
 """
@@ -327,7 +327,8 @@ def validate(a, t, base=None, tip=None, published=None):
     """No Linear or GitHub request of its own: returns (found, body, base, files, issue_text or None).
     Every new check belongs here, so it runs before the PR is created or edited (HOM-1045).
     published: the PR head an edit finds on GitHub; the new body replaces its body until the push, so it
-    keeps what that diff needs too (card deltas, body lines). `Klasa:` is the local diff's."""
+    keeps what that diff needs too (card deltas, body lines). A class change is refused: check_forma wants
+    `Klasa:` equal to the class of the diff, and no body fits both heads (review B ded2a90e25b9)."""
     precheck(a)
     base = base or a.base or cf.default_base()
     files = diff_files(base, t.head)  # the captured commit, not live HEAD
@@ -335,8 +336,10 @@ def validate(a, t, base=None, tip=None, published=None):
     old = diff_files(tip, published) if published else []
     if not files and not old:  # an unpushed full revert is still checked against the published diff
         raise Usage("no changes against %s" % base)
-    cards = cf.dowody().changed_cards(changed_paths(files + old))
     klasa = cf.klasa(files)
+    if old and cf.klasa(old) != klasa:
+        raise Usage("class changes %s->%s: push first, then run pr-utworz --edytuj" % (cf.klasa(old), klasa))
+    cards = cf.dowody().changed_cards(changed_paths(files + old))
     body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
                       joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
     text = issue_text(a.issue_file) if a.issue_file else None
