@@ -136,9 +136,7 @@ class Simulate(unittest.TestCase):
                  {"type": "assistant", "timestamp": "2026-11-26T10:00:09Z",
                   "message": {"id": "m2", "model": "claude-haiku-5-5", "usage": u2, "content": []}}]
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
-            f.write("
-".join(json.dumps(x) for x in lines) + "
-")
+            f.write("\n".join(json.dumps(x) for x in lines) + "\n")
             f.flush()
             (t,), _ = rr.parse_session(f.name)
         self.assertEqual(t["ctx"], 2 + 3000)
