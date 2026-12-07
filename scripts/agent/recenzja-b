@@ -12,10 +12,10 @@ PR, so a PR cannot loosen the rules that judge it:
   K2 secrets: no added line carries a token-shaped value (`secret_values()` of the base
      scripts/checks/check_secrets.py, HOM-524). A file GitHub lists without `patch` is read as
      its head blob and scanned whole; binary, over 1 MiB or unreadable refuses (HOM-1071).
-  K3 scope: every changed path under deploy/ is covered by the `write_paths` of some agent in
-     the base: .ai/modules/<m>/agent/agent.yaml, else .ai/platform/services/<m>/agent/agent.yaml
-     (the old service folders are not read, HOM-1137); a stack no agent may write does not merge
-     by itself.
+  K3 scope: every changed path under deploy/ or .ai/modules/<m>/kod/ is covered by the
+     `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
+     .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
+     HOM-1137); a stack no agent may write does not merge by itself.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
@@ -37,6 +37,8 @@ CODEOWNERS = ".github/CODEOWNERS"
 SECRETS = "scripts/checks/check_secrets.py"
 # order as in scripts/agent/kontekst (HOM-928, HOM-1137): the module file wins; the old folder is not read
 AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/services/{}/agent")
+# module code is judged like deploy/ (D12, HOM-1195); no import: this file runs alone
+KOD_RE = re.compile(r"\.ai/modules/[^/]+/kod/")
 BLOB_LIMIT = 1024 * 1024
 WRITE_RE = re.compile(r"^write_paths:\s*\[(.*)\]\s*$", re.M)
 
@@ -191,7 +193,8 @@ def findings(files, read, agents):
             for rule, value in sec.secret_values(text or ""):
                 out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
         for p in [name] + ([prev] if prev else []):
-            if p.startswith("deploy/") and not any(covers(w, p) for ws in wp.values() for w in ws):
+            judged = p.startswith("deploy/") or KOD_RE.match(p)
+            if judged and not any(covers(w, p) for ws in wp.values() for w in ws):
                 out.append("K3 no Cezar agent has %s in write_paths" % p)
     return list(dict.fromkeys(out))
 
