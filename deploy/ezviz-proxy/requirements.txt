@@ -1,2 +1,2 @@
 # Updated by Renovate (pip_requirements, HOM-114). Deploy: docker compose build --pull && docker compose up -d
-pyezvizapi[streaming]==2.8.0
+pyezvizapi[streaming]==2.9.1

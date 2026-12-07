@@ -131,7 +131,7 @@ class Tokens(unittest.TestCase):
 
     def test_app_checks_go_through_the_gate(self):
         """HOM-247: with the egress firewall on, CT 103 reaches CT 101 only on the gate ports,
-        Paperless MCP and ssh, plus Langfuse in CT 110; HA not at all. Every HTTP check must use one of those."""
+        Paperless MCP and ssh, plus Langfuse in CT 110 and Caddy in CT 104; HA not at all. Every HTTP check must use one of those."""
         self.gate_token()
         urls = []
 
@@ -143,6 +143,7 @@ class Tokens(unittest.TestCase):
             smoke.run([n for n in smoke.STACKS if n != "adguard"])
         allowed = tuple(f"http://{smoke.BRAMKA_HOST}:{p}/" for p in (8200, 8201, 8202, 8203, 8204, 8206))
         allowed += (f"http://{smoke.APPS}:8130/", "http://192.168.51.27:3000/")  # HOM-519: own 103.fw rule
+        allowed += ("http://192.168.51.16/orca/zdrowie",)  # HOM-1186: 103.fw opens .16:80
         self.assertTrue(urls)
         self.assertEqual([u for u in urls if not u.startswith(allowed)], [])
 
@@ -490,6 +491,18 @@ class Coverage(unittest.TestCase):
                 with mock.patch.object(smoke, "http", return_value=(200, {}, b"<html>")):
                     with self.assertRaises(smoke.Fail):
                         smoke.rejestr_orca()
+
+    def test_orcad_probe_fails_when_the_server_is_down(self):
+        """HOM-1186 A4: the cezar smoke reads /orca/zdrowie; 503 = orcad is down."""
+        check = dict(smoke.STACKS["cezar"]).get("serwer Orca (orcad)")
+        self.assertIsNotNone(check, "no orcad check in the cezar smoke")
+        with mock.patch.object(smoke, "in_backup_window", return_value=False):
+            with mock.patch.object(smoke, "http", return_value=(200, {}, b'{"ok": true}')) as h:
+                self.assertIn("HTTP 200", check())
+            self.assertEqual(h.call_args.args, ("http://192.168.51.16/orca/zdrowie",))
+            with mock.patch.object(smoke, "http", return_value=(503, {}, b'{"ok": false}')):
+                with self.assertRaises(smoke.Fail):
+                    check()
 
     def test_uu_targets_follow_the_manifest(self):
         with open(os.path.join(smoke.HERE, "..", "..", "deploy", "unattended-upgrades", "manifest.json")) as f:

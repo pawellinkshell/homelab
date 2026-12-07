@@ -987,6 +987,109 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("cannot tell from the matrix on main", r.stdout)
 
+    # ---------- HOM-1185: Renovate PRs ----------
+    def renovate(self, labels=(), statuses=None, klasa="B", **pr):
+        """A Renovate PR: no `Closes HOM-xx`, no review run; statuses of the head."""
+        if klasa == "B":
+            self.class_b("title: Homelab\n", extra=(mod("deploy/homepage/docker-compose.yml"),))
+        self.fixture(cezar=[], pr={"number": 87, "state": "OPEN", "isDraft": False,
+                                   "body": "This PR contains the following updates:",
+                                   "headRefName": "renovate/homepage", "headRefOid": SHA,
+                                   "baseRefOid": BASE, "author": {"login": "app/renovate"},
+                                   "labels": [{"name": n} for n in labels],
+                                   "mergeable": "MERGEABLE", **pr},
+                     statuses=[{"context": "renovate/stability-days", "state": "success",
+                                "created_at": "2026-12-07T10:00:00Z"}]
+                     if statuses is None else statuses)
+
+    def refused(self, *why):
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        for w in why:
+            self.assertIn(w, r.stdout)
+        self.assertFalse((self.tmp / "merged").exists())
+        return r
+
+    def test_hom1185_renovate_b_merges_without_closes_and_review(self):
+        self.renovate()
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("--match-head-commit " + SHA, (self.tmp / "merged").read_text())
+        self.assertIn("--squash", (self.tmp / "merged").read_text())
+        self.assertIn("Renovate PR #87", r.stdout)
+        self.assertEqual((self.log()[-1]["result"], self.log()[-1]["class"]), ("merged", "B"))
+        [z] = ledger(self.tmp / "zdarzenia.jsonl")
+        self.assertEqual((z["type"], z["issue"]), ("PR_MERGED", None))
+
+    def test_hom1185_renovate_a_merges(self):
+        self.renovate(klasa="A")
+        self.fixture(files=[[mod("docs/aktualizacje.md")]])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_hom1185_renovate_rest_author_counts(self):
+        self.renovate(author={"login": "renovate[bot]"})
+        self.assertEqual(self.run_am().returncode, 0)
+
+    def test_hom1185_renovate_class_c_refused(self):
+        self.renovate()
+        self.fixture(files=[[mod("deploy/claude-code/README.md")]])
+        self.refused("class C (owner only): deploy/claude-code/README.md")
+
+    def test_hom1185_renovate_red_or_pending_status_refused(self):
+        for state, desc in (("failure", "failure"), ("error", "error"), ("pending", "pending")):
+            self.renovate(statuses=[{"context": "renovate/stability-days", "state": state,
+                                     "created_at": "2026-12-07T10:00:00Z"}])
+            self.refused("status renovate/stability-days is " + desc)
+
+    def test_hom1185_renovate_newest_status_counts_and_merge_guard_is_ignored(self):
+        self.renovate(statuses=[
+            {"context": "renovate/stability-days", "state": "success",
+             "created_at": "2026-12-07T11:00:00Z"},
+            {"context": "merge-guard", "state": "pending", "created_at": "2026-12-07T11:00:00Z"},
+            {"context": "renovate/stability-days", "state": "pending",
+             "created_at": "2026-12-07T10:00:00Z"}])
+        self.assertEqual(self.run_am().returncode, 0)
+
+    def test_hom1185_renovate_jev(self):
+        self.renovate(labels=("automerge",))
+        self.refused("no status jev/informacje-o-wydaniu yet")
+        self.renovate(labels=("automerge",), statuses=[
+            {"context": "jev/informacje-o-wydaniu", "state": "failure",
+             "description": "Jev 0.76", "created_at": "2026-12-07T10:00:00Z"}])
+        self.refused("status jev/informacje-o-wydaniu is failure (Jev 0.76)")
+        self.renovate(labels=("automerge",), statuses=[
+            {"context": "jev/informacje-o-wydaniu", "state": "success",
+             "created_at": "2026-12-07T10:00:00Z"}])
+        self.assertEqual(self.run_am().returncode, 0)
+
+    def test_hom1185_renovate_gates(self):
+        for kw, why in ((dict(labels=("hold",)), "label `hold`"),
+                        (dict(labels=("wip",)), "label `wip`"),
+                        (dict(isDraft=True), "PR is a draft"),
+                        (dict(mergeable="CONFLICTING"), "PR conflicts with main")):
+            self.renovate(**kw)
+            self.refused(why)
+
+    def test_hom1185_renovate_unread_statuses_refused(self):
+        self.renovate()
+        (self.tmp / "statuses.json").write_text("not json")
+        self.refused("cannot read the commit statuses of the head")
+
+    def test_hom1185_renovate_b_keeps_k1_to_k3(self):
+        self.renovate()
+        self.fixture(files=[[mod("deploy/homepage/docker-compose.yml"),
+                             mod("deploy/jellyfin/docker-compose.yml",
+                                 patch="@@ -0,0 +1 @@\n+token: ghp_" + "A1b2" * 10 + "\n")]])
+        self.refused("second review check K2 github-token",
+                     "K3 no Cezar agent has deploy/jellyfin/docker-compose.yml")
+
+    def test_hom1185_renovate_kill_switch(self):
+        self.renovate()
+        (self.tmp / "disabled").touch()
+        self.assertEqual(self.run_am().returncode, 3)
+        self.assertFalse((self.tmp / "merged").exists())
+
     def test_kill_switch(self):
         (self.tmp / "disabled").touch()
         r = self.run_am()

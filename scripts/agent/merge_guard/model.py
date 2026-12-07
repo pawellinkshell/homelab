@@ -54,7 +54,7 @@ class Action(str, Enum):
     DEPLOY = "DEPLOY"                    # log records of the deploy follow-up (executor, wdrozenie.py)
     HOLD_LIMIT = "HOLD_LIMIT"            # the stages wait for a usage limit, nothing else to do
     DONE = "DONE"
-    SKIP = "SKIP"                        # not for merge-guard (Renovate)
+    SKIP = "SKIP"                        # not for merge-guard (unused since HOM-1185: Renovate is merged)
     HOLD_GATE = "HOLD_GATE"              # an entry gate holds the PR on `wejscie` (K2)
     SYNC = "SYNC"                        # HOM-864: merge origin/main into the branch, once per head
 
@@ -102,7 +102,8 @@ class Facts:
     checklist_body: str = ""             # its body: an equal new body is not written again
     extra_rounds: int = 0                # rounds the owner allowed beyond the limit
     shared_with: tuple = ()              # other open PRs with the same head SHA (HOM-865)
-    conflict: bool = False               # class C: GitHub says the head conflicts with main (HOM-893)
+    conflict: bool = False               # class C and Renovate: GitHub says the head conflicts with main
+                                         # (HOM-893, HOM-1185)
 
 
 @dataclass(frozen=True)

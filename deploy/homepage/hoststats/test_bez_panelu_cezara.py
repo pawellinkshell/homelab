@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """No Homepage tile, bookmark or lab.home route leads to the Cezar panel (HOM-1102, K7 of HOM-662).
 
-Cezar is being stopped (K6); the CT 104 tile takes its status from Proxmox only.
+Cezar is being stopped (K6); the CT 104 tile and Gatus check the Orca registry health route (HOM-1106).
 Run: python3 deploy/homepage/hoststats/test_bez_panelu_cezara.py (needs PyYAML; skipped without it).
 """
 import os
@@ -18,6 +18,7 @@ CONFIG = os.path.join(HERE, "..", "config")
 LAB = os.path.join(HERE, "..", "..", "lab")
 CEZAR_UI = re.compile(r"^(?:https?://(?:cezar\.home|192\.168\.51\.16)(?::80)?/?$"
                       r"|https?://cezar\.tail5ef6d5\.ts\.net|https://lab\.home:4321)")
+ORCA_HEALTH = "http://192.168.51.16/orca/zdrowie"
 
 
 def read(*path):
@@ -55,12 +56,20 @@ class Homepage(unittest.TestCase):
                 bad = [u for u in links(yaml.safe_load(read(CONFIG, name))) if CEZAR_UI.match(u)]
                 self.assertEqual(bad, [])
 
-    def test_ct104_tile_status_from_proxmox(self):
-        # CT 104 Caddy has no password-free health route (401 counts as up), so no siteMonitor until HOM-1106
+    def test_ct104_tile_monitors_orca_health(self):
+        # HOM-1106: the only password-free path in CT 104 Caddy; 401 on any other path would count as up
         body = tile("Orca (CT 104)")
         self.assertIsNotNone(body, "tile „Orca (CT 104)” missing")
         self.assertEqual(body.get("proxmoxVMID"), 104)
-        self.assertNotIn("siteMonitor", body)
+        self.assertEqual(body.get("siteMonitor"), ORCA_HEALTH)
+
+    def test_gatus_checks_orca_registry_not_cezar(self):
+        # after K6 Caddy answers 502 on /, so Gatus checks the registry health route (HOM-1106)
+        endpoints = yaml.safe_load(read(HERE, "..", "gatus", "config.yaml"))["endpoints"]
+        self.assertEqual([e["name"] for e in endpoints if CEZAR_UI.match(e.get("url", ""))], [])
+        orca = [e for e in endpoints if e.get("url") == ORCA_HEALTH]
+        self.assertEqual(len(orca), 1)
+        self.assertIn("[STATUS] == 200", orca[0]["conditions"])
 
     def test_cost_label_names_ct104_runs(self):
         labels = [m.get("label") for m in tile("Claude — limity")["widget"]["mappings"]

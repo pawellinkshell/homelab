@@ -96,8 +96,9 @@ class EntryGates(unittest.TestCase):
         f = facts(intake(), labels=("hold",), closed=True)
         self.assertEqual(go(f).action, Action.DONE)
 
-    def test_renovate_stays_skipped(self):
-        self.assertEqual(go(facts(renovate=True, labels=("hold",))).action, Action.SKIP)
+    def test_renovate_is_held_like_any_pr(self):  # HOM-1185: no SKIP
+        d = go(facts(intake("B"), result(CI), renovate=True, labels=("hold",)))
+        self.assertEqual((d.action, d.gates), (Action.HOLD_GATE, ("hold",)))
 
 
 class Parsing(unittest.TestCase):
@@ -363,9 +364,17 @@ class StateMapping(unittest.TestCase):
             self.assertTrue(d.exhausted, d)
             self.assertEqual(gr.STATUS_STATE[self.conclusion(f, d)[1]], "pending", d)
 
-    def test_renovate_is_not_applicable_and_passes(self):
-        f = facts(renovate=True)
-        self.assertEqual(self.conclusion(f, go(f)), ("completed", "success"))
+    def test_renovate_reports_its_real_state(self):
+        """HOM-1185: no „nie dotyczy”; pending until merge-guard hands the head to automerge."""
+        running = Facts(1, HEAD, (intake("B"),), frozenset({(HEAD, CI)}), renovate=True)
+        held = facts(intake("B"), result(CI), renovate=True, conflict=True)
+        ready = facts(intake("B"), result(CI), renovate=True)
+        owner = facts(intake("C"), result(CI), renovate=True)
+        for f, want in ((running, "pending"), (held, "pending"), (ready, "success"),
+                        (owner, "success")):
+            got = self.conclusion(f, go(f))
+            self.assertEqual(gr.STATUS_STATE[got[1]] if got[0] == "completed" else "pending",
+                             want, f)
 
     def test_nothing_is_said_about_a_finished_pr(self):
         f = facts(intake(), closed=True)
@@ -446,7 +455,7 @@ class Reporting(unittest.TestCase):
             if os.path.exists(self.path):
                 os.remove(self.path)
         self.assertEqual(go(facts(intake(), *ready, pr=1)).action, Action.MERGE)
-        self.assertEqual(go(facts(renovate=True, pr=3)).action, Action.SKIP)
+        self.assertEqual(go(facts(intake(), result(CI), renovate=True, pr=3)).action, Action.MERGE)
 
     def test_a_status_another_pr_wrote_on_the_sha_is_written_again(self):
         """HOM-865 (review B3/B5 of 6fcc94e): the status belongs to the SHA; when another PR wrote
@@ -806,7 +815,8 @@ class Loop(unittest.TestCase):
         """One tick of a Renovate PR; `text` goes into the test's own env file."""
         with open(self.env["MERGE_GUARD_UI_ENV_FILE"], "w", encoding="utf-8") as f:
             f.write(text)
-        data = {"pulls": [{"number": 4, "sha": HEAD, "draft": False, "user": "renovate[bot]"}]}
+        data = github({4: (HEAD, "docs/a.md", [check("success")], [])})
+        data["pulls"][0]["user"] = "renovate[bot]"
         writes = Recorder()
 
         def runner(argv, **kw):
@@ -817,8 +827,9 @@ class Loop(unittest.TestCase):
         return code, writes
 
     def test_renovate_gets_success_also_under_the_fuse(self):
-        """HOM-832 A3: a required `merge-guard` never blocks Renovate: `success` „nie dotyczy”,
-        a check only, no comment; the fuse SHADOW_MODE=all changes nothing about it."""
+        """HOM-832 A3, HOM-1185: a Renovate PR that passed its gates gets `success`, a check
+        only, no comment; the fuse SHADOW_MODE=all changes nothing about it (Renovate's own
+        automerge or the owner still merge it there)."""
         for text in ("", "SHADOW_MODE=all\n"):
             env = dict(self.env)
             env.pop("SHADOW_MODE", None)
@@ -828,7 +839,7 @@ class Loop(unittest.TestCase):
             self.assertEqual(writes.kinds(), [("POST", "statuses")], text)
             body = writes.calls[0][2]
             self.assertEqual((body["state"], body["context"]), ("success", "merge-guard"))
-            self.assertIn("nie dotyczy", body["description"])
+            self.assertNotIn("nie dotyczy", body["description"])
             os.remove(os.path.join(self.dir, "state", "report.json"))
 
     def test_the_override_is_in_the_decision_log_once(self):

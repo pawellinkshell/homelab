@@ -42,7 +42,7 @@ REAL = object()  # main(eval_reader=REAL): the eval through ewaluacja_pr (tests 
 def is_live(facts, live):
     """A PR of a live class: its intake passed and named a live class."""
     intake = engine.intake_of(facts)
-    return bool(live) and intake is not None and intake.klasa in live and not facts.renovate
+    return bool(live) and intake is not None and intake.klasa in live
 
 
 def tick(source, effector, now, out=print, interval=None, reporter=None, executor=None,
@@ -54,6 +54,7 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
     if executor is None:
         live = frozenset()
     else:
+        executor.merges_left = executor_mod.MERGES_PER_TICK  # HOM-1185: one automerge per tick
         try:  # merged PRs are not listed; never stopped by the Claude limit or the fuse
             effector.executed(executor.follow(now))
         except executor_mod.ExecViolation:
@@ -118,7 +119,7 @@ def tick(source, effector, now, out=print, interval=None, reporter=None, executo
     rows = [shadow.pr_row(titles.get(f.pr), f, d, f.pr in live_prs) for f, d in zip(facts, decisions)]
     effector.snapshot(rows + unread, engine.limit_hold(facts, signal, now), interval,
                       reporting=reporter is not None, live=live, notes=notes)
-    # every PR, Renovate too (`success` „nie dotyczy”): `main` requires the `merge-guard` status
+    # every PR, Renovate too (its real state, HOM-1185): `main` requires the `merge-guard` status
     if reporter is not None:  # a failed write never stops the loop
         sent = reporter.tick(list(zip(facts, decisions, rows)), [pr.get("number") for pr in prs])
         out("merge-guard: report: %d GitHub writes" % sent)

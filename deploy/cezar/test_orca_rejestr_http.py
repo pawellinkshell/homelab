@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -82,6 +83,17 @@ class ServerTest(unittest.TestCase):
                 return r.status, json.loads(r.read())
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
+
+    def test_health(self):  # HOM-1106: Homepage and Gatus probe it without a password
+        # HOM-1186 A4: the probe also covers orcad, through `orcad-start health` next to the server
+        self.assertEqual(srv.ORCAD_START, os.path.join(HERE, "orcad-start"))
+        self.addCleanup(setattr, srv, "ORCAD_START", srv.ORCAD_START)
+        srv.ORCAD_START = os.path.join(self.tmp.name, "orcad-start")
+        for code, want in (("0", (200, {"ok": True})), ("'SECRET'", (503, {"ok": False}))):
+            with open(srv.ORCAD_START, "w") as f:
+                f.write("import sys; sys.exit(%s if sys.argv[1:] == ['health'] else 9)" % code)
+            self.assertEqual(self.call("GET", "/zdrowie"), want)
+        self.assertEqual(self.call("POST", "/zdrowie", body={})[0], 404)
 
     def test_list_newest_first(self):
         code, data = self.call("GET", "/api/v1/runs")
@@ -176,6 +188,17 @@ class ConfigTest(unittest.TestCase):
         self.assertIn('!path("/orca/api/v1/*")', caddy)
         # basic auth comes before every proxy
         self.assertLess(caddy.index("basicauth"), caddy.index("handle_path /orca/*"))
+
+    def test_caddy_health_is_the_only_path_without_password(self):  # HOM-1106
+        with open(os.path.join(HERE, "Caddyfile")) as f:
+            caddy = f.read()
+        free = re.search(r"(?ms)^\thandle /orca/zdrowie \{\n(.*?)^\t\}", caddy)
+        self.assertIsNotNone(free, "exact-path block handle /orca/zdrowie missing")
+        self.assertEqual([l.strip() for l in free.group(1).splitlines() if l.strip()],
+                         ["rewrite * /zdrowie", "reverse_proxy 127.0.0.1:%d" % srv.PORT])
+        # everything else falls into the catch-all handle with basic auth
+        self.assertRegex(caddy, r"(?ms)^\thandle \{\n\t\troute \{\n\t\t\tbasicauth \{")
+        self.assertEqual(caddy.count("\thandle "), 2)
 
 
 if __name__ == "__main__":
