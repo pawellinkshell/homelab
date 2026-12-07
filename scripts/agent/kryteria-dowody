@@ -480,8 +480,6 @@ def filled(entry, word):
 
 def card_diff_findings(entry, card, removed, added, keys=(), fm_facts=0, new_keys=()):
     """HOM-749: the delta entry (text) of one card against that card's diff lines."""
-    if not any(filled(entry, w) for w in DELTA_WORDS):
-        return ["E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)" % card]
     out = []
     def parts(word):  # from each „<word>:” to the next delta word
         return " ".join(re.findall(r"%s(.*?)(?=%s|$)" % (DELTA_OPEN % word, DELTA_OPEN % ANY_WORD),
@@ -514,10 +512,16 @@ def delta_findings(texts, files, diff=None, card_texts=None):
             out.append("E: card delta does not name the changed card %s" % shown_path(c))
         else:
             named.append(c)
-    if diff is not None and any(w in low for w in DELTA_WORDS):
-        parsed = parse_diff(diff)
+    if any(w in low for w in DELTA_WORDS):
+        parsed = parse_diff(diff) if diff is not None else {}
         entries = delta_entries(delta, cards)
         for c in named:
+            if not any(filled(entries[c], w) for w in DELTA_WORDS):
+                out.append("E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)"
+                           % shown_path(c))
+                continue
+            if diff is None:
+                continue
             removed, added = parsed.get(c, ([], []))
             new, hunks = file_hunks(diff, c)
             place = ([], 0, ())  # a new or deleted card has no changed keys; no card texts = skipped
