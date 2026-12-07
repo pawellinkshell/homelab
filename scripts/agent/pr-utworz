@@ -382,10 +382,11 @@ def validate(a, t, base=None, tip=None, published=None):
         more += cf.dowody().delta_findings([body], changed_paths(files + old))
     found += [f for f in dict.fromkeys(more) if f not in found]
     # The whole body, as pr-review reads it: the deploy plan blocks before create and edit (HOM-1143 A4).
-    plan = etap2.plan(body, files, klasa, policy)
-    if not plan["ok"]:
+    # An edit keeps the body for the published head until the push, so that diff needs a true plan too (B5).
+    braki = list(dict.fromkeys(b for diff in (files, old) for b in etap2.plan(body, diff, klasa, policy)["braki"]))
+    if braki:
         found.append("E: plan wdrożenia: brak %s (etap2; --wdrozenie '%s', część `Wdrożenie:` wstawia pr-utworz)"
-                     % ("; ".join(plan["braki"]), etap2.LABEL_FORM))
+                     % ("; ".join(braki), etap2.LABEL_FORM))
     found += branch_findings(t.branch)
     return found, body, base, files, text
 

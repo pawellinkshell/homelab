@@ -114,12 +114,19 @@ NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
 # Arguments are the token of the pve-op program and its two options; each starts after one space, so it is linear.
 COMMAND = re.compile(r"ssh pve-op ([a-z][a-z-]*)(?: (?:--lines|--since|[A-Za-z0-9][A-Za-z0-9._@:-]*))*")
 PVE_OP = re.compile(r"pve-op", re.I)
-# (min, max) arguments per pve-op operation, as its nargs() calls; a test pins the keys to pve-op's operations
-ARGS = {"help": (0, 0), "recent": (0, 1), "status": (2, 2), "logs": (2, 6), "diag": (2, 2), "deploy-diff": (1, 1),
-        "app-diff": (1, 1), "drift": (0, 1), "run-unit": (2, 2), "restart": (2, 2), "snapshot": (2, 2),
-        "apt-upgrade": (1, 1), "mkdir-app": (2, 2), "app-deploy": (1, 1), "app-rollback": (1, 1),
-        "asus-poweroff": (0, 0), "deploy": (1, 1), "deploy-rollback": (1, 1), "self-update-diff": (0, 0),
-        "self-update": (0, 0)}
+# The arguments each pve-op operation takes, as its plan() parses them (regex over " <arg> <arg>..."); one
+# table for every operation a plan may name, and a test pins its keys to the operations of pve-op (HOM-1143 B5).
+_T, _NAME, _SNAP = "[A-Za-z0-9][A-Za-z0-9._@:-]*", "[a-z0-9-]+", "[A-Za-z][A-Za-z0-9_-]{0,31}"
+_SINCE, _LINES = "[1-9][0-9]{0,2}[mhd]", "(?:[1-9][0-9]?|[1-4][0-9]{2}|500)"
+SYNTAX = {x: re.compile(y) for x, y in {
+    "help": "", "recent": "(?: [1-9][0-9]{0,2})?", "drift": "(?: json)?",
+    "status": " %s %s" % (_T, _T), "run-unit": " %s %s" % (_T, _T), "restart": " %s %s" % (_T, _T),
+    "logs": " %s %s(?: --since %s(?: --lines %s)?| --lines %s(?: --since %s)?)?" % (_T, _T, _SINCE, _LINES, _LINES, _SINCE),
+    "diag": " %s (?:config|disk|storage|snapshots|docker|sums)" % _T,
+    "snapshot": " %s %s" % (_T, _SNAP), "apt-upgrade": " " + _T, "mkdir-app": " %s %s" % (_T, _NAME),
+    "deploy": " " + _NAME, "deploy-diff": " " + _NAME, "deploy-rollback": " " + _NAME,
+    "app-deploy": " " + _T, "app-diff": " " + _T, "app-rollback": " " + _T,
+    "asus-poweroff": "", "self-update": "", "self-update-diff": ""}.items()}
 
 
 # ---------- pure functions (tested) ----------
@@ -171,8 +178,8 @@ def other_pve_op(text, operations):
             command = COMMAND.fullmatch(piece) if i % 2 and len(pieces) % 2 else None
             if not command or command[1] not in operations:
                 return True
-            low, high = ARGS.get(command[1], (0, 99))
-            if not low <= len(piece.split()) - 3 <= high:
+            syntax = SYNTAX.get(command[1])
+            if syntax and not syntax.fullmatch(piece[len("ssh pve-op " + command[1]):]):
                 return True
     return False
 
