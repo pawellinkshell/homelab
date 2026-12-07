@@ -8,18 +8,20 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    „Pytania otwarte”. Implementation starts only when the section is empty, says „brak”
    or is missing (old template, backward compatible).
 2. Criteria ↔ evidence ("analyze"): every bullet of „Kryteria akceptacji” is criterion
-   A<n> (n = bullet order, the same numbering as the review rows A1..An). Each needs an
+   A<n> (n = the label the bullet starts with, when every bullet has its own; else bullet order). Each needs an
    evidence line `A<n>: …` (or `A1, A3: …`) in a section „Weryfikacja” of the PR body or
    the session report, holding a `command`/result in backticks, a commit SHA, or
    `N/A: <reason>` (a criterion that needs a host or a live run; `N/A` is
    case-sensitive, so the Polish word „na” is no evidence), or the test-first form
    `test <name> czerwony @<sha1> → zielony @<sha2>` (HOM-682). A criterion written as
    „Zakładając …, gdy …, wtedy …” is one bullet, so one A<n>.
-3. Card delta (OpenSpec): a PR that changes an OKF card (`.ai/okf/**.md`, not `index.md`)
-   or a service card (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
-   each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. With the
-   PR diff (HOM-749) the entry of the card (the line naming it and the lines under it) must
-   also have text after a delta word (not „brak”, „nic” or a dash); a
+3. Card delta (OpenSpec): a PR that changes an OKF card (`.ai/okf/**.md`, not `index.md`),
+   a modular monolith card (NEW_CARD, HOM-1045) or a service card
+   (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
+   each changed card (a card whose id is not plain, or is one of these words: by its full path only) and uses at
+   least one of „Dodane”, „Zmienione”, „Usunięte”. The entry
+   of each card (the line naming it and the lines under it) must have text after a delta
+   word (not „brak”, „nic” or a dash). With the PR diff (HOM-749) also: a
    changed top-level front-matter key (any, except `generated`, `stale_after`, `verified`)
    must be named in a „Zmienione:” part of it (a new key also in „Dodane:”); more added than removed fact bullets need „Dodane: <text>”.
    Whether the text matches the card diff stays the reviewer's call.
@@ -50,6 +52,8 @@ Exit codes: 0 no findings (warnings only also 0), 1 findings, 2 bad usage or unr
 import argparse
 import fnmatch
 import glob
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -123,6 +127,18 @@ def criteria(issue):
     return items
 
 
+# `A3:`, `A3.`, `A3)`, `A3 (note):`, `A3 —` or `**A3**` at the start of a bullet.
+LABEL = re.compile(r"(\*\*\s*)?A(\d{1,3})(?:\s*\([^)]*\))?\s*(?:(?:[.:)]|[–—-](?=\s))(?=\s|\*\*|$)|(?(1)(?=\*\*)|(?!)))")
+
+
+def numbers(items):
+    """The criterion numbers: the written labels, or the bullet order unless every bullet has its own."""
+    labels = [int(m.group(2)) for m in map(LABEL.match, items) if m]
+    if len(set(labels)) == len(items):
+        return labels
+    return list(range(1, len(items) + 1))
+
+
 def open_questions(issue):
     """`[NIEJASNE…]` markers in „Pytania otwarte”. Missing, empty or „brak” → none."""
     return [m.group(0) for line in sections(issue, QUESTIONS) for m in MARKER.finditer(line)]
@@ -160,14 +176,23 @@ def evidenced(texts):
     return done
 
 
+# Cards of the modular monolith roots; keep in step with card_id of scripts/checks/check_okf.py
+# (not imported: pr-review exec()s this source from an archive without it).
+NEW_CARD = re.compile(r"\.ai/(?:(?:infra|platform)(?:/[^/]+)*/card\.md|(?:domains|modules)/[^/]+/card\.md"
+                      r"|platform/(?:decisions|policies)/(?!(?:index|log)\.md$)[^/]+\.md)")
+CARD_GLOBS = (".ai/okf/*.md", ".ai/okf/*/*.md", ".ai/cezar/services/*/card.md", ".ai/infra/**/card.md",
+              ".ai/platform/**/card.md", ".ai/platform/decisions/*.md", ".ai/platform/policies/*.md",
+              ".ai/domains/*/card.md", ".ai/modules/*/card.md")
+
+
 def changed_cards(files):
+    """The cards among `files`, once each."""
     cards = []
-    for f in files:
-        f = f.strip()
+    for f in dict.fromkeys(f.strip() for f in files):
         if not SAFE_PATH.fullmatch(f):  # findings go into a trusted header: no author prose
             continue
         if (f.startswith(".ai/okf/") and f.endswith(".md") and f != ".ai/okf/index.md") or \
-                re.fullmatch(r"\.ai/cezar/services/[^/]+/card\.md", f):
+                re.fullmatch(r"\.ai/cezar/services/[^/]+/card\.md", f) or NEW_CARD.fullmatch(f):
             cards.append(f)
     return cards
 
@@ -175,7 +200,58 @@ def changed_cards(files):
 def card_id(path):
     if path.startswith(".ai/cezar/services/"):
         return path.split("/")[3]
+    if NEW_CARD.fullmatch(path):  # `modules/orca`, `platform`, `platform/policies/<x>`
+        return path[len(".ai/"):-len("/card.md" if path.endswith("/card.md") else ".md")]
     return os.path.splitext(os.path.basename(path))[0]
+
+
+ID_END = r"(?![\w/-])"
+PATH_END = r"(?![\w/-]|\.\w)"  # a sentence dot may follow a path, `.md` may not (HOM-1139)
+
+
+def whole(name, path, cards, end):
+    """`name` of card `path` as a regex that does not match inside a longer name of another
+    changed card (`x` in `x.md`, `net` in `net.v2`)."""
+    longer = [n for c in cards if c != path for n in (c, card_id(c)) if n != name and name in n]
+    guard = "".join("(?!%s%s%s)" % ("(?<=%s)" % re.escape(n[:m.start()]) if m.start() else "",
+                                    re.escape(n[m.start():]), ID_END)
+                    for n in longer for m in re.finditer("(?=%s)" % re.escape(name), n))
+    return guard + re.escape(name) + end
+
+
+def path_pattern(path, cards=()):
+    return r"(?<![\w-])" + whole(path, path, cards, PATH_END)
+
+
+def without_paths(text, cards):
+    """The text with full card paths blanked, so an id inside a path is not read as a name."""
+    for c in sorted(cards, key=len, reverse=True):
+        text = re.sub(path_pattern(c, cards), " ", text)
+    return re.sub(r"\.ai/\S+?\.md", " ", text)  # paths of cards this PR does not change
+
+
+def plain_id(path):
+    """Only a plain id names a card. A delta word, or an id starting or ending with a mark, cannot be told
+    from the text around it, so that card is named by its full path only."""
+    cid = card_id(path)
+    return re.fullmatch(r"\w(?:[\w./-]*\w)?", cid) and not re.fullmatch(ANY_WORD, cid, re.I)
+
+
+def id_pattern(path, cards=()):
+    """A bare card id as a whole word: a part of a longer path (`platform/<x>`) does not name it,
+    only the root of its own kind may stand before it (`okf/<id>`, `services/<id>`)."""
+    if not plain_id(path):
+        return r"(?!)"
+    start = r"(?<![\w/-])"
+    if not NEW_CARD.fullmatch(path):
+        root = "services/" if path.startswith(".ai/cezar/services/") else "okf/"
+        start = r"(?:%s|(?<=%s%s))" % (start, start, root)
+    return start + whole(card_id(path), path, cards, ID_END)
+
+
+def renamed_from(diff):
+    """Sources of renames in a unified diff: a card moved away is a card change too."""
+    return re.findall(r"^rename from (.+)$", diff or "", re.M)
 
 
 def parse_diff(diff):
@@ -307,13 +383,13 @@ EMPTY_TEXT = (r"(?:brak|nic|n/d|nie dotyczy)(?:\s+(?:zmian|nowych|faktów))*\s*(
 def named_in(text, cards):
     """Cards a delta line is about. A full path or `id:` always names; a bare id names only in
     the head of the line (before the delta word). Last resort: an id anywhere (weak)."""
-    masked = re.sub(r"\.ai/\S+?\.md", " ", text)
+    masked = without_paths(text, cards)
     word = ANY_OPEN.search(masked)
     head = masked[:word.start()] if word else masked if masked.endswith(":") else ""
     strong, weak = [], []
     for c in cards:
-        cid = r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c))
-        if c in text or re.search(cid, head) or re.search(cid + r"\s*:", masked) or masked == card_id(c):
+        cid = id_pattern(c, cards)
+        if re.search(path_pattern(c, cards), text) or re.search(cid, head) or re.search(cid + r"\s*:", masked) or (masked == card_id(c) and plain_id(c)):
             strong.append(c)
         elif re.search(cid, masked):
             weak.append(c)
@@ -323,14 +399,22 @@ def named_in(text, cards):
 def own_parts(text, names):
     """{card: its part of a line}: text after a card's name up to the next card's name; names
     joined by `,`, `i`, `oraz`, `+`, `/` share one part. Text before the first name (a delta
-    word) opens every part. A name counts as a path or `id` followed by `:`/`,`/a joiner."""
+    word) opens every part; on a line that starts with one, a name counts as a path or `id:`. Otherwise
+    a name starts an entry when it ends with `:`, a delta word opens right after it, or it is
+    a path at the start of the line; any other name is text of the current entry."""
     joiner = r"\s*(?:,|\bi\b|\boraz\b|\+|/|&)\s*"
     # Full paths first, then ids (longest first), an id with any `dir/` prefix.
-    ids = sorted((re.escape(card_id(c)) for c in names), key=len, reverse=True)
-    name = "|".join([re.escape(c) for c in names] + [r"(?<![\w./-])(?:[\w.-]+/)*%s(?![\w-])" % i for i in ids])
-    # A path, a name with `:`, or a run of names ending with `:` or a path.
+    ids = sorted((re.escape(card_id(c)) for c in names if plain_id(c)), key=len, reverse=True)
+    name = "|".join([path_pattern(c, names) for c in sorted(names, key=len, reverse=True)] + [r"(?<![\w./-])(?:[\w.-]+/)*%s(?![\w-])" % i for i in ids])
+    # A name or a run of joined names, with its `:`.
     group = re.compile(r"(?:%s)(?:%s(?:%s))*\s*:?" % (name, joiner, name))
-    spans = [m for m in group.finditer(text) if m.group().endswith(":") or ".md" in m.group()]
+    found = list(group.finditer(text))
+    if re.match(ANY_WORD + r"\b", text, re.I):
+        spans = [m for m in found if m.group().endswith(":") or ".md" in m.group()]
+    else:
+        opens = re.compile(r"\s*(?:[—–-]\s*)?\(?\s*" + DELTA_OPEN % ANY_WORD, re.I)
+        spans = [m for m in found if m.group().endswith(":") or opens.match(text, m.end())
+                 or (".md" in m.group() and not text[:m.start()].strip())]
     if not spans:
         return {c: text for c in names}
     out = {c: [] for c in names}
@@ -340,8 +424,8 @@ def own_parts(text, names):
         part = text[m.end():nxt.start() if nxt else len(text)]
         here = m.group()
         for c in names:
-            bare = re.sub(r"\.ai/\S+?\.md", " ", here)
-            if c in here or re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c)), bare):
+            bare = without_paths(here, names)
+            if re.search(path_pattern(c, names), here) or re.search(id_pattern(c, names), bare):
                 out[c].append(lead + part)
     if not any(out.values()):
         return {c: text for c in names}
@@ -396,8 +480,6 @@ def filled(entry, word):
 
 def card_diff_findings(entry, card, removed, added, keys=(), fm_facts=0, new_keys=()):
     """HOM-749: the delta entry (text) of one card against that card's diff lines."""
-    if not any(filled(entry, w) for w in DELTA_WORDS):
-        return ["E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)" % card]
     out = []
     def parts(word):  # from each „<word>:” to the next delta word
         return " ".join(re.findall(r"%s(.*?)(?=%s|$)" % (DELTA_OPEN % word, DELTA_OPEN % ANY_WORD),
@@ -426,14 +508,20 @@ def delta_findings(texts, files, diff=None, card_texts=None):
     if not any(w in low for w in DELTA_WORDS):
         out.append("E: card delta has none of „Dodane”, „Zmienione”, „Usunięte”")
     for c in cards:
-        if c not in delta and not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c)), delta):
+        if not re.search(path_pattern(c, cards) + "|" + id_pattern(c, cards), delta):
             out.append("E: card delta does not name the changed card %s" % c)
         else:
             named.append(c)
-    if diff is not None and any(w in low for w in DELTA_WORDS):
-        parsed = parse_diff(diff)
+    if any(w in low for w in DELTA_WORDS):
+        parsed = parse_diff(diff) if diff is not None else {}
         entries = delta_entries(delta, cards)
         for c in named:
+            if not any(filled(entries[c], w) for w in DELTA_WORDS):
+                out.append("E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)"
+                           % c)
+                continue
+            if diff is None:
+                continue
             removed, added = parsed.get(c, ([], []))
             new, hunks = file_hunks(diff, c)
             place = ([], 0, ())  # a new or deleted card has no changed keys; no card texts = skipped
@@ -524,10 +612,12 @@ def flag_findings(diff, cards):
 def repo_cards(root):
     """{relative path: text} of the OKF cards and service cards in a checkout."""
     out = {}
-    for pat in (".ai/okf/*.md", ".ai/okf/*/*.md", ".ai/cezar/services/*/card.md"):
-        for p in glob.glob(os.path.join(root, pat)):
+    for pat in CARD_GLOBS:
+        for p in glob.glob(os.path.join(root, pat), recursive=True):
             rel = os.path.relpath(p, root)
-            if rel == ".ai/okf/index.md":
+            # the okf and service roots take any name, as before; the newer roots need a card shape
+            old_root = rel.startswith((".ai/okf/", ".ai/cezar/services/"))
+            if rel in out or not (rel != ".ai/okf/index.md" if old_root else changed_cards([rel])):
                 continue
             try:
                 with open(p, encoding="utf-8") as f:
@@ -567,11 +657,11 @@ def findings(issue, texts=None, files=None, questions_only=False, diff=None, kla
         return out
     texts = [t for t in (texts or []) if t]
     have = evidenced(texts)
-    for n, _ in enumerate(criteria(issue), 1):
+    for n in numbers(criteria(issue)):
         if n not in have:
             out.append("E: A%d has no evidence in „Weryfikacja” (command, result or SHA; "
                        "`N/A: <reason>` only for a host criterion)" % n)
-    files = files or []
+    files = list(dict.fromkeys((files or []) + renamed_from(diff)))
     return (out + delta_findings(texts, files, diff, cards) + deploy_findings(texts, files, klasy)
             + footer_findings(texts) + flag_findings(diff, cards))
 
@@ -605,6 +695,21 @@ def pr_diff(head):
     return None
 
 
+def rename_sources(number, head):
+    """pr-review's own reader of rename sources (HOM-1105), loaded from the sibling script; it
+    drops the list when the PR head is no longer `head`. Only the CLI calls this."""
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "pr-review")
+    try:
+        loader = importlib.machinery.SourceFileLoader("pr_review", path)
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("pr_review", loader))
+        loader.exec_module(mod)
+    except Exception as e:  # noqa: BLE001 - the other checks still run
+        print("kryteria-dowody: no rename sources: %s" % e, file=sys.stderr)
+        return []
+    mod.GH = GH
+    return mod.rename_sources(number, head)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--issue-file", required=True)
@@ -628,6 +733,7 @@ def main(argv=None):
             pr = json.loads(r.stdout)
             texts.append(pr.get("body") or "")
             files += [f.get("path", "") for f in pr.get("files") or []]
+            files += rename_sources(a.pr, pr.get("headRefOid") or "")
             if diff is None:
                 diff = pr_diff(pr.get("headRefOid") or "")
         if diff and not a.pr and not a.changed_files:
