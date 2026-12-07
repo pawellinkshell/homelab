@@ -14,6 +14,9 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import renowacja as r  # noqa: E402
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agent"))
+from merge_guard import wdrozenie  # noqa: E402  (pure; reads renowacja's comments)
+
 DAY = dt.datetime(2026, 11, 14, 10, 5)
 
 
@@ -108,46 +111,108 @@ class Pass(unittest.TestCase):
         self.assertTrue(all(b.startswith("✅") for _, b in fake.comments()))
         self.assertEqual((st["ostatni"], st["czeka"]), ("c3", {}))
 
-    def test_manual_stacks_and_built_images_are_not_deployed(self):
+    def test_db_migration_stack_is_not_deployed_and_asks_owner(self):
+        """HOM-1192 A2: a Renovate update of Immich, Pocket ID or Langfuse waits for the owner."""
         self.state()
-        hist = [commit("c2", "y (#21)"), commit("c1", "x (#20)"), commit("old", "")]
+        hist = [commit("c3", "z (#22)"), commit("c2", "y (#21)"), commit("c1", "x (#20)"),
+                commit("old", "")]
         files = {"c1": ["deploy/immich/docker-compose.yml"],
-                 "c2": ["deploy/poczta/Dockerfile", "deploy/poczta/docker-compose.yml"]}
+                 "c2": ["deploy/langfuse/docker-compose.yml"],
+                 "c3": ["deploy/pocket-id/docker-compose.yml"]}
         rc, calls, fake, st = self.go(hist, files)
-        self.assertEqual(calls, [])
+        self.assertEqual((calls, st["czeka"]), ([], {}))
+        self.assertEqual(self.linear.call_count, 3)
+        for args, kw in self.linear.call_args_list:
+            self.assertIn("czeka-na-właściciela", kw["labels"])
+            self.assertNotIn("Bug", kw["labels"])
+            self.assertTrue(args[2].startswith("**Dla właściciela**"), args[2])
+            for part in ("**Co:**", "**Po co:**", "**Kroki:**", "**Jak sprawdzić:**",
+                         "**Co agent zrobi potem:**"):
+                self.assertIn(part, args[2])
+            self.assertTrue(kw["key"].startswith("renowacja-reczne:"), kw["key"])
         bodies = dict(fake.comments())
         self.assertIn("app-rollback nie cofa bazy", bodies["20"])     # HOM-420: the reason
-        self.assertIn("deploy/poczta/Dockerfile", bodies["21"])
+        self.assertIn("ClickHouse", bodies["21"])
+        for n in ("20", "21", "22"):
+            self.assertIn("Zadanie: https://l/HOM-900", bodies[n])
+            self.assertEqual(wdrozenie.verdict(bodies[n])[1]["deploy"], "manual")
+            self.assertEqual(wdrozenie.verdict(bodies[n])[1]["issue"], "https://l/HOM-900")
+        self.assertEqual(self.labels(fake), [])                       # `do-wdrożenia` stays
+
+    def test_owner_ask_linear_down_retries_then_comments(self):
+        """HOM-1192 A2: Linear down keeps the stack pending, at most MAX_TRIES passes."""
+        self.state()
+        hist = [commit("c1", "x (#23)"), commit("old", "")]
+        fake = FakeGH(hist, {"c1": ["deploy/immich/docker-compose.yml"]})
+        for i in range(1, r.MAX_TRIES + 1):
+            with mock.patch.object(r, "gh", side_effect=fake), \
+                    mock.patch.object(r, "clock", return_value=DAY), \
+                    mock.patch.object(r, "wdroz", side_effect=AssertionError("no deploy")), \
+                    mock.patch.object(r, "linear_issue", side_effect=r.Fail("Linear: boom")), \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(r.main([]), 0)
+            st = r.load()
+            if i < r.MAX_TRIES:
+                self.assertEqual((fake.comments(), st["czeka"]["immich"]["proby"]), ([], i))
+        self.assertEqual(st["czeka"], {})
+        body = dict(fake.comments())["23"]
+        self.assertIn("bez automatycznego wdrożenia", body)
+        self.assertIn("nie powstało", body)
+
+    def test_manual_stack_with_safe_pipeline_is_deployed(self):
+        """HOM-1192 A1: zdrowie, beets, tailnet, wud-krytyczne and built images deploy."""
+        self.state()
+        hist = [commit("c3", "z (#26)"), commit("c2", "y (#25)"), commit("c1", "x (#24)"),
+                commit("old", "")]
+        files = {"c1": ["deploy/zdrowie/Dockerfile", "deploy/zdrowie/docker-compose.yml"],
+                 "c2": ["deploy/beets/essentia/requirements.txt", "deploy/tailnet/docker-compose.yml"],
+                 "c3": ["deploy/wud-krytyczne/docker-compose.yml", "deploy/poczta/Dockerfile"]}
+        rc, calls, fake, st = self.go(hist, files)
+        self.assertEqual(sorted(calls), ["beets", "poczta", "tailnet", "wud-krytyczne", "zdrowie"])
+        self.assertFalse(self.linear.called)
+        self.assertTrue(all(b.startswith("✅") for _, b in fake.comments()))
+        self.assertEqual(sorted(p for m, p, f in self.labels(fake) if m == "POST"),
+                         ["24/labels", "25/labels", "26/labels"])
+        # a smoke ❌ rolls back and labels `wycofane`, as for every automatic stack
+        self.state()
+        rc, calls, fake, st = self.go([commit("c1", "x (#24)"), commit("old", "")],
+                                      {"c1": ["deploy/zdrowie/docker-compose.yml"]},
+                                      wdroz=(1, "smoke ❌ → wycofuję"))
+        self.assertIn(("POST", "24/labels", {"labels[]": "wycofane"}), self.labels(fake))
+        self.assertEqual(st["wstrzymane"], {"zdrowie": "HOM-900"})
 
     def test_stack_outside_apps_says_so(self):
+        """HOM-1192 A4: no app-deploy pipeline → no deploy, a reason, no owner issue."""
         self.state()
         hist = [commit("c1", "x (#22)"), commit("old", "")]
         rc, calls, fake, st = self.go(hist, {"c1": ["deploy/vaultwarden/docker-compose.yml"]})
         self.assertEqual(calls, [])
-        self.assertIn("poza `[apps]`", dict(fake.comments())["22"])
+        self.assertFalse(self.linear.called)
+        self.assertIn("brak potoku `app-deploy`", dict(fake.comments())["22"])
 
-    def test_manual_stacks_are_in_pve_op_apps_but_not_auto(self):
-        """HOM-420: Immich and Pocket ID stay manual on purpose, not by omission."""
-        self.assertFalse(set(r.RECZNE) & r.AUTO)
+    def test_one_list_splits_every_apps_stack(self):
+        """HOM-1192 A3: each pve-op `[apps]` stack is either deployed or manual, never both;
+        manual = a database migrated on start (or no pipeline)."""
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
                                "deploy", "pve-op", "policy.toml"), "rb") as f:
             stacks = set(tomllib.load(f)["apps"]["stacks"])
-        # HOM-625: a host component may be manual too (ct101-op: CT 101 changes only at night)
-        self.assertLessEqual((set(r.RECZNE) - r.KOMPONENTY) | r.AUTO, stacks)
+        self.assertEqual(r.SCALENIA | (set(r.RECZNE) - r.KOMPONENTY), stacks)
+        self.assertFalse(set(r.RECZNE) & r.SCALENIA)
+        self.assertEqual(set(r.RECZNE) - r.KOMPONENTY, {"immich", "pocket-id", "langfuse"})
 
-    def test_skip_reason_does_not_deny_build_for_stacks_with_build(self):
-        """HOM-1074 A1: app-deploy builds the stacks whose manifest has `build`."""
-        deploy = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "deploy")
-        built = set()
-        for stack in r.AUTO:
-            with open(os.path.join(deploy, stack, "manifest.json"), encoding="utf-8") as f:
-                if any(x.get("build") for x in json.load(f)["files"]):
-                    built.add(stack)
-        self.assertIn("ezviz-proxy", built)
-        for stack in sorted(built):
-            why = r.skip_reason(stack, {"files": [f"deploy/{stack}/Dockerfile"]})
-            self.assertIsNotNone(why, stack)
-            self.assertNotIn("nie zbuduje", why, stack)
+    def test_tryb_branches(self):
+        """HOM-1192 A3: the one branching of renowacja."""
+        bot, other = {"files": []}, {"files": [], "inne": True}
+        self.assertEqual(r.tryb("homepage", bot), ("wdroz", None))
+        self.assertEqual(r.tryb("zdrowie", {"files": ["deploy/zdrowie/Dockerfile"]}), ("wdroz", None))
+        self.assertEqual(r.tryb("tailnet", bot), ("wdroz", None))
+        self.assertEqual(r.tryb("bramka", other), ("wdroz", None))
+        self.assertEqual(r.tryb("immich", bot)[0], "wlasciciel")
+        self.assertEqual(r.tryb("langfuse", bot)[0], "wlasciciel")
+        self.assertEqual(r.tryb("immich", other)[0], "komentarz")      # the agent merged it
+        self.assertEqual(r.tryb("ct101-op", other)[0], "komentarz")    # night-only component
+        self.assertEqual(r.tryb("bramka", bot)[0], "komentarz")        # Renovate in a component
+        self.assertEqual(r.tryb("vaultwarden", bot)[0], "komentarz")
 
     # --- HOM-582: every merge, not only Renovate's ------------------------------------------
     def labels(self, fake):
