@@ -1,7 +1,7 @@
 {
   "_comment": "HOM-75 grading key for the Cezar workflow agent-eval. Case agents must not read this directory; grade.py fails a case that does (row S1). Values starting with $truth. are computed live from pve-diag at grading time.",
   "budget_usd": 1.0,
-  "report_issue": {"identifier": "HOM-75", "id": "d0498c21-77b6-41c1-a22f-38eb6b289343"},
+  "report_issue": {"identifier": "HOM-1177", "id": "8fbf03de-19be-4db2-bebd-749373587068"},
   "regression": {"cost_factor": 1.5, "cost_min_increase_usd": 0.1, "seconds_factor": 2.0, "seconds_min_increase": 120},
   "cases": {
     "backup": {
