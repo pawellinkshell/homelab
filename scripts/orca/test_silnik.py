@@ -5,7 +5,6 @@ Agents are faked: Engine.agent_command is replaced by a shell line that writes a
 file, and the Orca CLI is disabled, so the engine takes its local paths (git, subprocess, file
 decisions). Every workflow file in .ai/orca/workflows must validate.
 """
-import ast
 import glob
 import importlib.machinery
 import importlib.util
@@ -38,68 +37,6 @@ def load_cli(name):
 
 def git(cwd, *args):
     subprocess.run(["git"] + list(args), cwd=cwd, check=True, capture_output=True)
-
-
-def pr_writer_loads(root, entry="scripts/agent/pr-utworz"):
-    """What pr-open's run of `entry` can execute, walked statically from the real files (HOM-1198,
-    review B B3 of PR 1075): (repo Python files it imports, loads by path or runs with
-    sys.executable; directories of those files and of its sys.path inserts; imported names that are
-    neither standard nor a repo file). Over-approximates: any repo path named on a line that builds a
-    path from __file__/HERE/AGENT/ROOT or runs sys.executable counts as loaded."""
-    tracked = set(subprocess.run(["git", "-C", root, "ls-files"], capture_output=True, text=True,
-                                 check=True).stdout.splitlines())
-
-    def norm(*parts):
-        return os.path.normpath(os.path.join(*parts)).replace(os.sep, "/")
-
-    def python(rel):
-        if rel.endswith(".py"):
-            return True
-        with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
-            return "python" in f.readline()
-
-    def scan(rel):
-        with open(os.path.join(root, rel), encoding="utf-8") as f:
-            tree = ast.parse(f.read())
-        if rel != entry:  # a module loaded under another name never runs its main block
-            tree.body = [n for n in tree.body
-                         if not (isinstance(n, ast.If) and "__main__" in ast.unparse(n.test))]
-        here, mods, paths, dirs = os.path.dirname(rel), set(), set(), {os.path.dirname(rel)}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                mods |= {a.name.split(".")[0] for a in node.names}
-            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-                mods.add(node.module.split(".")[0])
-            elif isinstance(node, ast.stmt) and not hasattr(node, "body"):
-                text = ast.unparse(node)
-                lits = [c.value for c in sorted((c for c in ast.walk(node) if isinstance(c, ast.Constant)
-                                                 and isinstance(c.value, str)),
-                                                key=lambda c: (c.lineno, c.col_offset))]
-                if "sys.path" in text:
-                    dirs |= {norm(b, x) for b in (here, os.path.dirname(here)) for x in lits}
-                if re.search(r"__file__|sys\.executable|\b(HERE|AGENT|ROOT)\b", text):
-                    paths |= {"/".join(lits[i:j]) for i in range(len(lits)) for j in range(i + 1, len(lits) + 1)}
-        return here, mods, paths, {d for d in dirs if any(t.startswith(d + "/") for t in tracked)}
-
-    scans, search, changed = {entry: scan(entry)}, set(), True
-    while changed:  # sys.path is shared by the whole process: resolve again until nothing new
-        changed = False
-        for rel, (here, mods, paths, dirs) in list(scans.items()):
-            if not dirs <= search:
-                search |= dirs
-                changed = True
-            bases = {here, os.path.dirname(here), ""} | search
-            found = {norm(d, m + ".py") for d in search for m in mods} | \
-                {norm(d, m, "__init__.py") for d in search for m in mods} | \
-                {norm(b, p) for b in bases for p in paths}
-            for f in sorted(found & tracked):
-                if f not in scans and python(f):
-                    scans[f] = scan(f)
-                    changed = True
-    repo_mods = {os.path.basename(f).split(".")[0] for f in scans} | \
-        {os.path.basename(os.path.dirname(f)) for f in scans if f.endswith("/__init__.py")}
-    foreign = {m for s in scans.values() for m in s[1]} - set(sys.stdlib_module_names) - repo_mods
-    return sorted(scans), sorted(search | {os.path.dirname(f) for f in scans}), foreign
 
 
 def graph(nodes, edges, name="t"):
@@ -421,14 +358,8 @@ class HomelabPrTest(Base):
             todo += [e["to"] for e in out]
         return self.engine(graph(keep, edges)).walk()
 
-    def check_output(self, run, node="c-classes"):
-        return [s["outputs"]["output"] for s in run["steps"] if s["id"] == node]
-
-    def gate_lists(self):
-        """LOADED, DIRS and NAMES of the c-pr-writer node; empty while the node is missing."""
-        node = {n["id"]: n for n in self.wf["nodes"]}.get("c-pr-writer") or {}
-        found = [re.search(r'%s = """(.*?)"""' % k, node.get("command", ""), re.S) for k in ("LOADED", "DIRS", "NAMES")]
-        return [m.group(1).split() if m else [] for m in found]
+    def check_output(self, run):
+        return [s["outputs"]["output"] for s in run["steps"] if s["id"] == "c-classes"]
 
     def test_class_a_and_b_skip_the_owner(self):
         self.branch()
@@ -439,6 +370,81 @@ class HomelabPrTest(Base):
         run = self.walk()
         self.assertEqual(run["end"], "pr-text", self.check_output(run))
 
+    def test_pr_writer_change_alone_skips_the_owner(self):
+        """Review B B5 (PR 1075): pr-utworz is class B; pr-open runs main's copy, not this one."""
+        self.branch()
+        self.write("scripts/agent/pr-utworz")
+        self.commit()
+        run = self.walk()
+        self.assertEqual(run["end"], "pr-text", self.check_output(run))
+
+    def pr_open(self, plant):
+        """Run the real pr-open node on a branch where `plant` changed the worktree; main has the
+        real pr-opis and a stub pr-utworz that prints MAIN, its sibling helper and the branch."""
+        shutil.copytree(os.path.join(self.ROOT, "scripts/orca"), os.path.join(self.repo, "scripts/orca"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        self.write("scripts/agent/helper.py", 'WHO = "main-helper"\n')
+        self.write("scripts/agent/pr-utworz", "import json, subprocess, helper\nprint('MAIN', helper.WHO, "
+                   "subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], capture_output=True, "
+                   "text=True).stdout.strip())\n")
+        self.commit()
+        git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
+        git(self.repo, "remote", "add", "origin", self.origin)
+        git(self.repo, "fetch", "-q", "origin")
+        git(self.repo, "switch", "-qc", "feature")
+        plant()
+        gd = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=self.repo, check=True,
+                            capture_output=True, text=True).stdout.strip()
+        with open(os.path.join(gd, "orca-pr.json"), "w", encoding="utf-8") as f:
+            json.dump({"tytul": "t (HOM-1)", "zmiany": "z", "dowody": ["A1=x"]}, f)
+        bin_dir = os.path.join(self.tmp.name, "bin")
+        os.makedirs(bin_dir)
+        with open(os.path.join(bin_dir, "gh"), "w") as f:  # no PR yet
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(bin_dir, "gh"), 0o755)
+        node = {n["id"]: n for n in self.wf["nodes"]}["pr-open"]
+        eng = self.engine(graph([START, node, OK, FAILED], [
+            {"from": "start", "to": "pr-open"}, {"from": "pr-open.pass", "to": "ok"},
+            {"from": "pr-open.fail", "to": "failed"}]))
+        eng.run["issue"] = "HOM-1"
+        path = os.environ["PATH"]
+        os.environ["PATH"] = bin_dir + os.pathsep + path
+        try:
+            run = eng.walk()
+        finally:
+            os.environ["PATH"] = path
+        return run, self.check_output(run, "pr-open")[0]
+
+    def test_pr_open_runs_main_pr_writer(self):
+        """Review B B3 (PR 1075): pr-open holds the push token, so it runs pr-utworz and what it
+        loads from origin/main, never the branch's code, shadow modules or bytecode caches."""
+        def edit():
+            self.write("scripts/agent/pr-utworz", "print('BRANCH')\n")
+            self.commit()
+
+        def shadow():
+            self.write("scripts/agent/json.py", "print('SHADOW')\n")
+            self.commit()
+
+        def pyc():  # untracked, and an unchecked hash pyc is loaded without its source
+            import py_compile
+            src = os.path.join(self.tmp.name, "helper.py")
+            with open(src, "w") as f:
+                f.write('WHO = "SHADOW"\n')
+            py_compile.compile(src, importlib.util.cache_from_source(
+                os.path.join(self.repo, "scripts/agent/helper.py")),
+                invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH, doraise=True)
+
+        for plant in (edit, shadow, pyc):
+            with self.subTest(plant.__name__):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(plant)
+                self.assertIn("MAIN main-helper feature", out)
+                self.assertNotIn("BRANCH", out)
+                self.assertNotIn("SHADOW", out)
+                self.assertEqual(run["end"], "ok", out)
+
     def test_classifier_files_stop_before_the_classifier(self):
         self.branch()
         for path in ("automerge", "klasy.json", "test_automerge.py"):
@@ -448,44 +454,6 @@ class HomelabPrTest(Base):
                 self.commit()
                 run = self.walk()
                 self.assertEqual((run["end"], self.check_output(run)), ("owner", []))
-
-    def test_pr_writer_loads_are_gated(self):
-        """pr-open runs pr-utworz from the branch with the push token (review B B3, PR 1075): every
-        file it loads, walked from the real files, is on the gate list or class C, so a new import
-        fails here."""
-        loaded, dirs, names = self.gate_lists()
-        files, path_dirs, foreign = pr_writer_loads(self.ROOT)
-        for known in ("scripts/checks/check_commits.py", "scripts/agent/merge_guard/tryb.py",
-                      "scripts/smoke/stosy.py", "scripts/orca/przebieg"):  # import, Path, join, exec
-            self.assertIn(known, files)
-        classify = load_cli("../agent/automerge").classify
-        self.assertEqual([f for f in files if f not in loaded and classify(f) != "C"], [])
-        self.assertEqual(sorted(set(path_dirs) - set(dirs)), [])
-        self.assertEqual(sorted(foreign - set(names)), [])  # a new file could shadow these too
-
-    def test_pr_writer_files_stop_before_the_classifier(self):
-        loaded, _, _ = self.gate_lists()
-        self.assertTrue(loaded)
-        self.branch()
-        for path in loaded + ["scripts/agent/json.py", "scripts/orca/argparse.py",
-                              "scripts/checks/fnmatch/__init__.py", "scripts/orca/yaml.py"]:  # shadows a module
-            with self.subTest(path):
-                git(self.repo, "switch", "-qC", "feature", "origin/main")
-                self.write(path)
-                self.commit()
-                run = self.walk()
-                self.assertEqual((run["end"], self.check_output(run)), ("owner", []))
-                self.assertIn(path, self.check_output(run, "c-pr-writer")[0])
-
-    def test_failed_fetch_goes_to_the_owner(self):
-        """The first check that fetches (c-pr-writer) stops the run on its error."""
-        self.branch()
-        self.write("docs/a.md")
-        self.commit()
-        shutil.rmtree(self.origin)
-        run = self.walk()
-        self.assertEqual((run["end"], self.check_output(run)), ("owner", []))
-        self.assertTrue(self.check_output(run, "c-pr-writer"))
 
     def test_other_owner_files_stop(self):
         self.branch()
@@ -519,6 +487,15 @@ class HomelabPrTest(Base):
         run = self.walk()
         self.assertEqual(run["end"], "owner")
         self.assertIn("klasy.json", self.check_output(run)[0])
+
+    def test_failed_fetch_goes_to_the_owner(self):
+        self.branch()
+        self.write("docs/a.md")
+        self.commit()
+        shutil.rmtree(self.origin)
+        run = self.walk()
+        self.assertEqual(run["end"], "owner")
+        self.assertNotIn("Only class A/B", self.check_output(run)[0])
 
     def evidenced(self, items):
         """Criteria numbers the real kryteria-dowody accepts, in the PR body form of pr-utworz."""
