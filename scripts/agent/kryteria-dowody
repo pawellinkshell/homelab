@@ -200,8 +200,7 @@ PATH_END = r"(?![\w/-]|\.\w)"  # a sentence dot may follow a path, `.md` may not
 def whole(name, path, cards, end):
     """`name` of card `path` as a regex that does not match inside a longer name of another
     changed card (`x` in `x.md`, `net` in `net.v2`)."""
-    longer = [n for c in cards if c != path for n in ((c, card_id(c)) if plain_id(c) else (c,))
-              if n != name and name in n]
+    longer = [n for c in cards if c != path for n in (c, card_id(c)) if n != name and name in n]
     guard = "".join("(?!%s%s%s)" % ("(?<=%s)" % re.escape(n[:m.start()]) if m.start() else "",
                                     re.escape(n[m.start():]), ID_END)
                     for n in longer for m in re.finditer("(?=%s)" % re.escape(name), n))
