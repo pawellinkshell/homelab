@@ -313,6 +313,70 @@ class OddPaths(unittest.TestCase):
         self.assertEqual(list(kd.parse_diff(diff)), [".ai/okf/ż.md"])
 
 
+def git_diff(*paths):
+    """One changed line per path, the headers as git writes them: C-quoted for `"` and `\\`."""
+    def name(side, path):
+        if not set('"\\') & set(path):
+            return side + path
+        return '"%s%s"' % (side, path.replace("\\", "\\\\").replace('"', '\\"'))
+    return "".join("diff --git %s %s\n@@ -20 +20 @@\n-a\n+b\n" % (name("a/", p), name("b/", p)) for p in paths)
+
+
+class NamesWithAnyCharacter(unittest.TestCase):
+    """HOM-1142: a changed card with any name takes a filled delta (review B of #1041)."""
+    OTHER = ".ai/okf/inna.md"
+    EMPTY = "E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)"
+    ROOTS = (".ai/okf/%s.md", ".ai/modules/%s/card.md", ".ai/platform/policies/%s.md")
+
+    def rows(self, card, lines, diff):
+        delta = "## Delta karty\n\n" + "".join("- %s\n" % x for x in lines)
+        return kd.delta_findings([delta], [card, self.OTHER], git_diff(card, self.OTHER) if diff else None)
+
+    def test_every_printable_character_in_a_card_name(self):
+        wrong = []
+        for char in map(chr, range(0x20, 0x7f)):
+            if char == "/":
+                continue
+            for name in ("a%sb" % char, "%sab" % char, "ab%s" % char):
+                for root in self.ROOTS:
+                    card = root % name
+                    for written in (card, kd.card_id(card)):
+                        if written.startswith(" "):
+                            continue  # a bare id cannot open a line with a space; the path names the card
+                        for wrap in ("`%s`", "**%s**", "%s"):
+                            for text, want in ((" Zmienione: opis", []),
+                                               (" Zmienione:", [self.EMPTY % kd.shown_path(card)])):
+                                lines = (wrap % written + ":" + text, "`inna`: Zmienione: opis")
+                                for diff in (False, True):
+                                    out = self.rows(card, lines, diff)
+                                    if out != want or "`" in "".join(out):
+                                        wrong.append((lines[0], diff, out))
+        self.assertEqual(len(wrong), 0, wrong[:5])
+
+    def test_card_named_like_a_delta_word_is_named_by_its_path_only(self):
+        for card in (".ai/okf/Dodane.md", ".ai/okf/zmienione.md", ".ai/cezar/services/Usunięte/card.md"):
+            for diff in (False, True):
+                for word in ("Dodane", "Zmienione", "Usunięte", "zmienione"):
+                    other = "`inna`: %s: opis" % word
+                    self.assertEqual(self.rows(card, ("`%s`: Zmienione: opis" % card, other), diff), [], (card, word))
+                    self.assertEqual(self.rows(card, (other,), diff), [MISSING % kd.shown_path(card)], (card, word))
+            name = kd.card_id(card)
+            for line in (name, "`%s`: Zmienione: opis" % name):
+                out = self.rows(card, (line, "`inna`: Zmienione: opis"), False)
+                self.assertEqual(out, [MISSING % kd.shown_path(card)], line)
+
+    def test_line_break_in_a_card_name_is_reported_and_redacted(self):
+        """Not supported (a body line cannot hold the name): still an error, never the raw path."""
+        for char in "\n\r\v\f\x1c\x1d\x1e\x85  ":
+            card = ".ai/okf/a%sb.md" % char
+            for diff in (False, True):
+                out = self.rows(card, ("`%s`: Zmienione: opis" % card, "`inna`: Zmienione: opis"), diff)
+                self.assertTrue(out, repr(char))
+                for row in out:
+                    self.assertEqual(row.splitlines(), [row], repr(char))
+                    self.assertIn("(unusual path, see diff)", row)
+
+
 class Cli(unittest.TestCase):
     def run_cli(self, *args, stdin=""):
         return subprocess.run([str(SCRIPT), *args], capture_output=True, text=True, input=stdin)
