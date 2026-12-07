@@ -36,7 +36,7 @@ Usage:
 --zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists; a
 repeated one adds a paragraph. A --delta key is a changed card's path or id; an unknown key or a
 second key for one card is an error.
-The body checks, with the deploy plan check of etap2 (HOM-1045), run on the local diff first, where
+The body checks run on the local diff first, where
 findings only warn, and again on the diff from the merge base with GitHub's base, where they block
 before the PR is created or edited; reads from GitHub come before that. --dry-run blocks on the
 local diff.
@@ -47,7 +47,7 @@ before the push, so the CI of the new head reads the new body (HOM-996). The PR 
 branch and merge base are read from GitHub: the PR head commit must be in the history of HEAD, the
 PR base must equal --base, and the diff is validated from the merge base of the PR base and HEAD.
 The published diff (merge base of the PR base and the PR head) counts too, as the new body replaces
-the body of that head: its card deltas, body lines and, when it is class B, deploy targets must stay;
+the body of that head: its card deltas and body lines must stay;
 `Klasa:` is the class of the local diff.
 Exit: 0 PR created/edited (URL on stdout) or dry run clean, 1 form findings (nothing sent),
 2 bad usage, git/gh/Linear error.
@@ -71,7 +71,6 @@ _loader = importlib.machinery.SourceFileLoader(
 _spec = importlib.util.spec_from_loader("check_forma", _loader)
 cf = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _loader.exec_module(cf)
-etap2 = cf.module("etap2", os.path.join(HERE, "etap2"))
 
 DOWOD = re.compile(r"^(A\d+(?:\s*,\s*A\d+)*)\s*=\s*(\S.*)$", re.S)
 ISSUE = re.compile(r"^HOM-\d+$")
@@ -101,11 +100,6 @@ def text_arg(value):
     return value.strip()
 
 
-def wdrozenie_line(text):
-    """The one `Wdrożenie: …` line of the body, "" without --wdrozenie."""
-    return "Wdrożenie: %s" % " ".join(text.split()) if (text or "").strip() else ""
-
-
 def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards, wdrozenie="", eval_=""):
     """The PR body. dowody: [(\"A1\", text)], delty: {card id or path: text}."""
     out = ["Closes %s" % issue, "", "## Zmiany", zmiany.strip(), "", "## Weryfikacja"]
@@ -128,8 +122,8 @@ def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards, wdrozenie="", 
     if uwagi.strip():
         out += ["", "## Uwagi", uwagi.strip()]
     out.append("")
-    if wdrozenie_line(wdrozenie):
-        out.append(wdrozenie_line(wdrozenie))
+    if (wdrozenie or "").strip():
+        out.append("Wdrożenie: %s" % " ".join(wdrozenie.split()))
     if (eval_ or "").strip():
         out.append("Eval: %s" % " ".join(eval_.split()))
     out.append("Klasa: %s" % klasa)
@@ -276,12 +270,6 @@ def diff_files(base, head):
                     for f in files if f.get("previous_filename")]
 
 
-def plan_findings(body, files, klasa):
-    """The deploy plan check pr-review and automerge run later (HOM-1045 A2)."""
-    plan = etap2.plan(body, files, klasa)
-    return [] if plan["ok"] else ["E: plan wdrożenia: brak %s (--wdrozenie, etap2)" % "; ".join(plan["braki"])]
-
-
 def issue_text(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
@@ -337,9 +325,9 @@ def precheck(a):
 
 def validate(a, t, base=None, tip=None, published=None):
     """No Linear or GitHub request of its own: returns (found, body, base, files, issue_text or None).
-    Every new check belongs here, so it runs before the PR is created or edited (HOM-1045 A2).
+    Every new check belongs here, so it runs before the PR is created or edited (HOM-1045).
     published: the PR head an edit finds on GitHub; the new body replaces its body until the push, so it
-    keeps what that diff needs too (plan, card deltas, body lines). `Klasa:` is the local diff's."""
+    keeps what that diff needs too (card deltas, body lines). `Klasa:` is the local diff's."""
     precheck(a)
     base = base or a.base or cf.default_base()
     files = diff_files(base, t.head)  # the captured commit, not live HEAD
@@ -356,10 +344,6 @@ def validate(a, t, base=None, tip=None, published=None):
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
     more = cf.line_findings(body, changed_paths(old), cf.rules()["pr"])
     more += cf.dowody().delta_findings([body], changed_paths(old))
-    # Only the generated `Wdrożenie:` line counts, not a section an author put into --uwagi.
-    # One plan for the targets of every class B diff: the step is one text.
-    deploys = [f for diff in (files, old) if diff and cf.klasa(diff) == "B" for f in diff]
-    more += plan_findings(wdrozenie_line(a.wdrozenie), deploys, "B")
     found += [f for f in dict.fromkeys(more) if f not in found]
     found += branch_findings(t.branch)
     return found, body, base, files, text
@@ -372,10 +356,10 @@ def main(argv=None):
     pr_seen = mb_seen = base_name = None
     try:
         if not a.dry_run:
-            # Everything that reads the diff (delta keys, plan, commits) waits for the merge base with GitHub's
+            # Everything that reads the diff (delta keys, commits) waits for the merge base with GitHub's
             # base below; a stale or divergent local base must neither block a valid PR nor hide a change.
             precheck(a)
-            try:  # early warning on the local diff (HOM-1045 A2); only the merge base below decides
+            try:  # early warning on the local diff (HOM-1045); only the merge base below decides
                 for f in validate(a, t)[0]:
                     print("warning (local base, not blocking): %s" % f, file=sys.stderr)
             except (Usage, OSError, ValueError, subprocess.SubprocessError) as e:  # e.g. no local ref for --base

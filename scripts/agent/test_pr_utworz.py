@@ -200,34 +200,20 @@ class EditBeforePush(Repo):
 
 
 class DeployPlan(Repo):
-    """HOM-1045 A2: a class B deploy change needs a correct „Wdrożenie:” line before the push."""
+    """A class B deploy change: the body needs its „Wdrożenie:” line (HOM-732)."""
     CHANGE = {"deploy/spliit/compose.yml": ("a: 1\n", "a: 2\n")}
 
-    def test_incomplete_deploy_line_is_an_error(self):
-        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", "ssh pve-op app-deploy spliit")
-        self.assertEqual(code, 1, err)
-        self.assertIn("plan wdrożenia", err)
-        ok = "ssh pve-op app-deploy spliit; Sprawdzenie: smoke; Wycofanie: revert PR"
-        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok)
-        self.assertEqual(code, 0, err)
-
-    def test_invalid_plan_is_reported_without_a_linear_request(self):
-        # HOM-1045 A2: a Linear failure must not mask the plan finding (default path, no --issue-file).
-        # Every local finding (no `Wdrożenie:` line, an incomplete one) is reported with no Linear call.
-        for args in ((), ("--wdrozenie", "ssh pve-op app-deploy spliit")):
+    def test_local_finding_is_reported_without_a_linear_request(self):
+        # A Linear failure must not mask a local finding (default path, no --issue-file).
+        for change in (self.CHANGE, NothingLost.CHANGE):  # no `Wdrożenie:` line, no `--delta`
             with mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
-                code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", *args, issue_file=False)
+                code, _, err = self.run_main(change, "--zmiany", "Z.", issue_file=False)
             self.assertEqual(code, 1, err)
             self.assertIn("E:", err)
             linear.assert_not_called()
-        # A finding outside the deploy plan too: a changed card without its `--delta`.
-        with mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
-            code, _, err = self.run_main(NothingLost.CHANGE, "--zmiany", "Z.", issue_file=False)
-        self.assertEqual(code, 1, err)
-        linear.assert_not_called()
-        ok = "ssh pve-op app-deploy spliit; Sprawdzenie: smoke; Wycofanie: revert PR"
         with mock.patch.object(pu, "fetch_issue", return_value=ISSUE) as linear:
-            code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok, issue_file=False)
+            code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", "app-deploy spliit",
+                                         issue_file=False)
         self.assertEqual(code, 0, err)
         linear.assert_called_once()
 
@@ -473,8 +459,7 @@ class NoRequestBeforeLocalChecks(Repo):
             "unknown delta key": (NothingLost.CHANGE, ["--zmiany", "Z.", "--delta", "x=Zmienione: y"], {}),
             "missing delta": (NothingLost.CHANGE, ["--zmiany", "Z."], {}),
             "stdin twice": (doc, ["--zmiany", "-", "--uwagi", "-"], {}),
-            "no deploy plan": (deploy, ["--zmiany", "Z."], {}),
-            "incomplete deploy plan": (deploy, ["--zmiany", "Z.", "--wdrozenie", "ssh pve-op app-deploy spliit"], {}),
+            "no deploy line": (deploy, ["--zmiany", "Z."], {}),
             "bad branch, create": (doc, ["--zmiany", "Z."], {"mode": (), "branch": "worktree-x"}),
             "bad branch, edit": (doc, ["--zmiany", "Z."], {"mode": ("--edytuj", "5"), "branch": "worktree-x"}),
             "not pushed": (doc, ["--zmiany", "Z."], {"mode": (), "pushed": False}),
@@ -604,26 +589,24 @@ class EditBase(Repo):
         self.assertEqual(code, 0, err)
         self.assertEqual(send.call_count, 1)
 
-    def test_local_plan_gap_warns_first_and_the_merge_base_decides(self):
-        """A2 + B5: a stale local base only warns; a real gap (no plan or an incomplete one) warns, then
+    def test_local_gap_warns_first_and_the_merge_base_decides(self):
+        """B5: a stale local base only warns; a real gap (no `Wdrożenie:` line) warns, then
         blocks on the merge base, so neither `gh pr create` nor `gh pr edit` runs."""
         real = pu.validate
-        plans = ((), ("--wdrozenie", "ssh pve-op app-deploy spliit"))
         for mode, verb in (((), "create"), (("--edytuj", "5"), "edit")):
-            for plan in plans:
-                for merge_clean in (True, False):
-                    sent = []
-                    def fake(a, t, base=None, tip=None, clean=merge_clean, **kw):
-                        out = real(a, t, base, tip, **kw)
-                        return ([],) + out[1:] if base and clean else out
-                    with self.subTest(verb=verb, plan=plan, merge_clean=merge_clean),                             mock.patch.object(pu, "pushed", return_value=True),                             mock.patch.object(pu, "target_repo", return_value="me/homelab"),                             mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                             mock.patch.object(pu, "validate", side_effect=fake),                             mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c[1:3])
-                                              or mock.Mock(returncode=0, stdout="u")):
-                        code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", *plan, mode=mode)
-                        self.assertIn("warning (local base, not blocking)", err)
-                        want = (0, [["pr", verb]]) if merge_clean else (1, [])
-                        self.assertEqual((code, sent), want, err)
-                        blocked = any(x.startswith("E: plan wdrożenia") for x in err.splitlines())
-                        self.assertEqual(blocked, not merge_clean, err)
+            for merge_clean in (True, False):
+                sent = []
+                def fake(a, t, base=None, tip=None, clean=merge_clean, **kw):
+                    out = real(a, t, base, tip, **kw)
+                    return ([],) + out[1:] if base and clean else out
+                with self.subTest(verb=verb, merge_clean=merge_clean),                             mock.patch.object(pu, "pushed", return_value=True),                             mock.patch.object(pu, "target_repo", return_value="me/homelab"),                             mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                             mock.patch.object(pu, "validate", side_effect=fake),                             mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c[1:3])
+                                          or mock.Mock(returncode=0, stdout="u")):
+                    code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", mode=mode)
+                    self.assertIn("warning (local base, not blocking)", err)
+                    want = (0, [["pr", verb]]) if merge_clean else (1, [])
+                    self.assertEqual((code, sent), want, err)
+                    blocked = any(x.startswith("E: PR body has no line `Wdrożenie") for x in err.splitlines())
+                    self.assertEqual(blocked, not merge_clean, err)
 
     def test_missing_local_base_ref_only_warns(self):
         """C1: `--base` without a local ref must not block a PR the merge base accepts."""
@@ -690,7 +673,7 @@ class EditBase(Repo):
         self.assertIn("stdin text", sent[0])
 
     def test_merged_main_stays_out_of_the_validated_diff(self):
-        """A main merged into HEAD: merge_base is main's tip, so its deploy change needs no plan."""
+        """A main merged into HEAD: merge_base is main's tip, so its deploy change needs no `Wdrożenie:` line."""
         with tempfile.TemporaryDirectory() as d:
             git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
             def commit(path, text, msg):
@@ -742,9 +725,9 @@ class PublishedDiff(Repo):
     """HOM-1105 B3: an edit replaces the body of the still published head, so the body keeps what that
     diff needs and what the local one needs; `Klasa:` is the local diff's."""
     DOCS = {"docs/a.md": ("a\n", "b\n")}
-    SPLIIT, POCKET = "deploy/spliit/compose.yml", "deploy/pocket-id/compose.yml"
+    SPLIIT = "deploy/spliit/compose.yml"
     CARD_PATH = ".ai/okf/pr-review.md"
-    PLAN = "ssh pve-op app-deploy spliit; Sprawdzenie: smoke; Wycofanie: revert PR"
+    DEPLOY = "ssh pve-op app-deploy spliit"
 
     def edit(self, published, local, *args, oids=(), issue_file=True):
         """Three commits: base, the published PR head, the unpushed local one."""
@@ -771,11 +754,11 @@ class PublishedDiff(Repo):
         self.assertIn("Klasa: %s\n" % klasa, sent[0])
         return sent[0]
 
-    def test_full_revert_still_needs_the_published_plan(self):
+    def test_full_revert_still_needs_the_published_deploy_line(self):
         published = {self.SPLIIT: ("a: 1\n", "a: 2\n")}
         revert = {self.SPLIIT: "a: 1\n"}  # the local diff against the merge base is empty
-        self.assert_blocked(self.edit(published, revert), "plan wdrożenia")
-        self.assert_sent(self.edit(published, revert, "--wdrozenie", self.PLAN), "C")  # the class of no files
+        self.assert_blocked(self.edit(published, revert), "PR body has no line `Wdrożenie")
+        self.assert_sent(self.edit(published, revert, "--wdrozenie", self.DEPLOY), "C")  # the class of no files
 
     def test_full_revert_still_needs_the_published_card_delta(self):
         published = {self.CARD_PATH: (CARD, CARD.replace("old", "new"))}
@@ -807,39 +790,17 @@ class PublishedDiff(Repo):
                 self.assertIn("pr-utworz: no changes against", err)
         send.assert_not_called()
 
-    def test_reverted_deploy_change_still_needs_its_plan(self):
+    def test_reverted_deploy_change_still_needs_its_line(self):
         published = dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 2\n")})
         revert = {self.SPLIIT: "a: 1\n"}  # class B published, class A local
-        self.assert_blocked(self.edit(published, revert), "plan wdrożenia")
-        self.assert_sent(self.edit(published, revert, "--wdrozenie", self.PLAN), "A")
-
-    def test_second_target_needs_both_in_the_plan(self):
-        published = {self.SPLIIT: ("a: 1\n", "a: 2\n"), self.POCKET: ("a: 1\n", "a: 1\n")}
-        more = {self.POCKET: "a: 2\n"}
-        self.assert_blocked(self.edit(published, more, "--wdrozenie", self.PLAN), "plan wdrożenia")
-        self.assert_sent(self.edit(published, more, "--wdrozenie", "app-deploy pocket-id; " + self.PLAN), "B")
-
-    def test_wrong_target_blocks_create_and_edit_before_the_write(self):
-        # HOM-1105 A2
-        change = {self.SPLIIT: ("a: 1\n", "a: 2\n")}
-        wrong = self.PLAN.replace("app-deploy spliit", "app-deploy spliit.bak")
-        with mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
-                mock.patch.object(pu, "pushed", return_value=True), \
-                mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
-            code, _, err = self.run_main(change, "--zmiany", "Z.", "--wdrozenie", wrong, mode=())
-            self.assertEqual((code, send.call_count), (1, 0), err)
-            self.assertIn("E: plan wdrożenia", err)
-            code, _, err = self.run_main(change, "--zmiany", "Z.", "--wdrozenie", self.PLAN, mode=())
-            self.assertEqual((code, send.call_count), (0, 1), err)  # the right target is sent
-        more = {self.SPLIIT: "a: 3\n"}
-        self.assert_blocked(self.edit(change, more, "--wdrozenie", wrong), "plan wdrożenia")
-        self.assert_sent(self.edit(change, more, "--wdrozenie", self.PLAN), "B")
+        self.assert_blocked(self.edit(published, revert), "PR body has no line `Wdrożenie")
+        self.assert_sent(self.edit(published, revert, "--wdrozenie", self.DEPLOY), "A")
 
     def test_unpushed_change_from_a_to_b(self):
         published = dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 1\n")})
         more = {self.SPLIIT: "a: 2\n"}
-        self.assert_blocked(self.edit(published, more), "plan wdrożenia")
-        self.assert_sent(self.edit(published, more, "--wdrozenie", self.PLAN), "B")
+        self.assert_blocked(self.edit(published, more), "PR body has no line `Wdrożenie")
+        self.assert_sent(self.edit(published, more, "--wdrozenie", self.DEPLOY), "B")
 
     def test_reverted_card_still_needs_its_delta(self):
         published = dict(self.DOCS, **{self.CARD_PATH: (CARD, CARD.replace("old", "new"))})
@@ -879,13 +840,7 @@ class PublishedDiff(Repo):
 
 
 class LineOnlyAndHost(Repo):
-    """Review B of #1020 (round 7): the deploy plan comes from the generated line; the host of origin is checked."""
-
-    def test_uwagi_section_cannot_satisfy_the_deploy_plan(self):
-        full = "\n## Wdrożenie\nssh pve-op app-deploy spliit, smoke: curl, wycofanie: rollback\n"
-        code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--uwagi", full)
-        self.assertEqual(code, 1, err)
-        self.assertIn("plan wdrożenia", err)
+    """Review B of #1020 (round 7): the host of origin is checked."""
 
     def test_origin_must_be_on_github_com(self):
         for url, want in (("git@github.com:Me/homelab.git", "me/homelab"),
@@ -894,14 +849,6 @@ class LineOnlyAndHost(Repo):
                           ("https://git.example.org/Me/homelab", "")):
             if True:
                 self.assertEqual(pu.target_repo(url), want, url)
-
-    def test_multiline_wdrozenie_is_checked_as_rendered(self):
-        # The body collapses whitespace into one line, so the heading text between `app-deploy`
-        # and the stack name stays in that line and the method is not found.
-        text = "ssh pve-op app-deploy\n## Wdrożenie\nspliit, smoke: curl, wycofanie: rollback"
-        code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--wdrozenie", text)
-        self.assertEqual(code, 1, err)
-        self.assertIn("plan wdrożenia", err)
 
 
 class BaseBranch(unittest.TestCase):

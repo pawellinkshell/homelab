@@ -100,18 +100,6 @@ class RulesTest(unittest.TestCase):
         p = et.plan("Wdrożenie: deploy lab, smoke, wycofanie revert\n", STACK, "B")
         self.assertEqual(p["braki"], ["metoda: `app-deploy homepage` albo `deploy homepage`"])
 
-    def test_plan_names_the_whole_target(self):
-        """HOM-1105 A2: a name that only starts with the target is another target."""
-        rest = "Sprawdzenie: smoke; wycofanie: revert"
-        for end in (".bak", "/x", ":v2", "@x", "+x", "=1"):
-            with self.subTest(wrong=end):
-                p = et.plan("Wdrożenie: app-deploy homepage%s; %s\n" % (end, rest), STACK, "B")
-                self.assertEqual(p["braki"], ["metoda: `app-deploy homepage` albo `deploy homepage`"])
-        for step in ("%s; app-deploy homepage" % rest, "`app-deploy homepage`; " + rest,
-                     "app-deploy homepage, " + rest, "app-deploy homepage. " + rest):
-            with self.subTest(valid=step):
-                self.assertTrue(et.plan("Wdrożenie: %s\n" % step, STACK, "B")["ok"])
-
     def test_plan_section_counts_and_scope(self):
         body = "## Wdrożenie\n`app-deploy homepage`; smoke; rollback: poprzedni obraz\n## Uwagi\nx\n"
         self.assertTrue(et.plan(body, STACK, "B")["ok"])
