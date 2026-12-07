@@ -260,9 +260,10 @@ nodes:
                   how it is deployed, or why nothing is deployed; else ""
         "eval": only when .ai/cezar/workflows/, .ai/orca/workflows/,
                   .claude/skills/model-routing/ or .ai/platform/decisions/model-routing.md changed:
-                  the agent-eval run, or `redakcyjna: <powód>` / `nie dotyczy: <powód>`; for those
-                  paths other than .ai/orca/workflows/ the sentence also names `agent-eval-rfc`.
-                  Never invent a run. Else ""
+                  the agent-eval run, or `redakcyjna: <powód>` / `nie dotyczy: <powód>`; for every
+                  one of those paths, .ai/orca/workflows/ included (pr-utworz, matrix row
+                  model-prompt), the sentence also names `agent-eval-rfc`, e.g.
+                  `redakcyjna: <powód>; agent-eval-rfc nie uruchomiono`. Never invent a run. Else ""
       Owner-facing text is Polish. Then answer with the JSON.
   - id: push
     name: Push

@@ -23,6 +23,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 TARGET_STATUS = "In Review"
 MAX_MATRIX = 20000
@@ -48,9 +49,17 @@ def marker(run_id, wynik):
     return "<!-- orca-raport run=%s wynik=%s -->" % (run_id, wynik)
 
 
+RETRY_WAIT = 3  # seconds between the 3 reads; one failed read (HOM-1208) must not drop the report
+
+
 def comments(issue):
-    ok, data = orca("issue", issue, "--comments")
-    if not ok or not isinstance(data, dict):
+    for attempt in range(3):
+        ok, data = orca("issue", issue, "--comments")
+        if ok and isinstance(data, dict):
+            break
+        print("read of the comments of %s failed (try %d): %s" % (issue, attempt + 1, str(data)[-200:]))
+        time.sleep(RETRY_WAIT)
+    else:
         return None
     return [c.get("body") or "" for c in ((data.get("result") or {}).get("comments") or [])]
 
@@ -93,6 +102,8 @@ def build(wynik, run, git_dir):
               "**Koszt:** %.2f USD, %s tokenów" % (run.get("costUsd") or 0,
                                                   (tokens.get("input") or 0) + (tokens.get("output") or 0)),
               "**Przebieg:** `%s`" % run.get("id"),
+              *(["**Gałąź bez PR:** `%s` (wypchnięta, PR nie powstał)" % run["branch"]]
+                if wynik != "ok" and not pr and run.get("branch") else []),
               "", "**Macierz przeglądu:**", "", matrix(git_dir), "", marker(run.get("id"), wynik)]
     return "\n".join(lines) + "\n"
 
