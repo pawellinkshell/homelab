@@ -233,6 +233,25 @@ class RulesTest(unittest.TestCase):
             p = et.plan(base + "Sprawdzenie: curl; Wycofanie: %s" % text + NL, STACK, "B")
             self.assertTrue(p["ok"], (text, p["braki"]))
 
+    def test_quotes_around_the_whole_user_at_host_are_stepped_over(self):
+        """HOM-1143 B5: the opening quote of `'root@pve-op'` stands before the user."""
+        base = "Wdrożenie: `app-deploy homepage`; "
+        both = "Sprawdzenie: %s; Wycofanie: %s"
+        for host in ("'root@pve-op'", '"root@pve-op"', "root@'pve-op'", "'pve-op'", "'root@pve-op.home'",
+                     "'a.b-c_d@pve-op'"):
+            text = "ssh %s logs homepage" % host
+            p = et.plan(base + both % (text, text) + NL, STACK, "B")
+            self.assertTrue(p["ok"], (text, p["braki"]))
+        for text in ("ssh 'root@pve-op'", "ssh 'root@pve-op' homepage", """ssh 'root@pve-op" logs homepage""",
+                     """ssh "root@pve-op' logs homepage""", "ssh root@pve-op' logs homepage", "ssh 'pve-op'",
+                     "ssh 'pve-op' homepage", "bash -c 'ssh root@pve-op' i curl"):
+            p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % text + NL, STACK, "B")
+            self.assertEqual(p["braki"], [HOST_GAP % "Sprawdzenie"], text)
+        for text in ("ssh 'root@pve-op' app-deploy homepage", 'ssh "pve-op" "app-deploy" homepage',
+                     "ssh root@'pve-op' 'app-deploy homepage'"):
+            p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % text + NL, STACK, "B")
+            self.assertIn(REDEPLOY_GAP, p["braki"], text)
+
     def test_many_ssh_options_do_not_hang_the_plan_check(self):
         """HOM-1143: a PR body is free text, so a long line must be judged in linear time.
         In a subprocess: a backtracking or quadratic parse fails the timeout instead of hanging the suite."""
@@ -253,6 +272,8 @@ class RulesTest(unittest.TestCase):
             assert not ok("ssh pve-op " + "-o pve-op " * 40000)
             assert ok("ssh pve-op logs " * 20000)
             ok("pve-op" + ".a" * 100000 + "/")
+            assert ok("ssh '" + "a" * 100000 + "@pve-op' logs")
+            assert ok("ssh 'a@pve-op' logs " * 20000)
         """
         r = subprocess.run([sys.executable, "-c", code, str(HERE / "etap2")], capture_output=True, text=True,
                            encoding="utf-8", timeout=60)
