@@ -734,7 +734,7 @@ class PublishedDiff(Repo):
     CARD_PATH = ".ai/okf/pr-review.md"
     PLAN = "ssh pve-op app-deploy spliit; Sprawdzenie: smoke; Wycofanie: revert PR"
 
-    def edit(self, published, local, *args, oids=()):
+    def edit(self, published, local, *args, oids=(), issue_file=True):
         """Three commits: base, the published PR head, the unpushed local one."""
         def sha(rev):
             return pu.run(["git", "rev-parse", rev]).stdout.strip()
@@ -744,7 +744,8 @@ class PublishedDiff(Repo):
                 mock.patch.object(pu, "pr_base", side_effect=lambda n, t: ("HEAD~1", sha(next(revs, "HEAD~1")))), \
                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: ("HEAD~2", "HEAD~2")), \
                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
-            code, _, err = self.run_main(published, "--zmiany", "Z.", *args, mode=("--edytuj", "5"), local=local)
+            code, _, err = self.run_main(published, "--zmiany", "Z.", *args, mode=("--edytuj", "5"), local=local,
+                                         issue_file=issue_file)
         return code, err, [c.args[1] for c in send.call_args_list]
 
     def assert_blocked(self, result, text):
@@ -757,6 +758,42 @@ class PublishedDiff(Repo):
         self.assertEqual((code, len(sent)), (0, 1), err)
         self.assertIn("Klasa: %s\n" % klasa, sent[0])
         return sent[0]
+
+    def test_full_revert_still_needs_the_published_plan(self):
+        published = {self.SPLIIT: ("a: 1\n", "a: 2\n")}
+        revert = {self.SPLIIT: "a: 1\n"}  # the local diff against the merge base is empty
+        self.assert_blocked(self.edit(published, revert), "plan wdrożenia")
+        self.assert_sent(self.edit(published, revert, "--wdrozenie", self.PLAN), "C")  # the class of no files
+
+    def test_full_revert_still_needs_the_published_card_delta(self):
+        published = {self.CARD_PATH: (CARD, CARD.replace("old", "new"))}
+        revert = {self.CARD_PATH: CARD}
+        self.assert_blocked(self.edit(published, revert), "card delta")
+        body = self.assert_sent(self.edit(published, revert, "--delta", "pr-review=Zmienione: description"), "C")
+        self.assertIn("`%s`: Zmienione" % self.CARD_PATH, body)
+
+    def test_full_revert_checks_both_commits_and_the_fetched_issue(self):
+        revert = {"docs/a.md": "a\n"}
+        real, seen = cf.commits_findings, []
+        def spy(commits, r=None):
+            seen.append([c[1] for c in commits])
+            return real(commits, r)
+        with mock.patch.object(cf, "commits_findings", side_effect=spy), \
+                mock.patch.object(pu, "fetch_issue", return_value=ISSUE) as fetch:
+            self.assert_sent(self.edit(self.DOCS, revert, issue_file=False), "C")
+        self.assertEqual(sorted(seen[-1]), ["chore: change (HOM-9)", "chore: unpushed (HOM-9)"])
+        fetch.assert_called_once_with("HOM-9")
+
+    def test_create_and_dry_run_refuse_an_empty_diff(self):
+        with mock.patch.object(pu, "diff_files", return_value=[]), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "pushed", return_value=True), \
+                mock.patch.object(pu, "send") as send:
+            for mode in (("--dry-run",), ("--edytuj", "5", "--dry-run"), ()):
+                code, _, err = self.run_main(self.DOCS, "--zmiany", "Z.", mode=mode)
+                self.assertEqual(code, 2, (mode, err))
+                self.assertIn("pr-utworz: no changes against", err)
+        send.assert_not_called()
 
     def test_reverted_deploy_change_still_needs_its_plan(self):
         published = dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 2\n")})
