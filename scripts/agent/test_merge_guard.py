@@ -443,7 +443,8 @@ class EveryCombination(unittest.TestCase):
                     if klasa != "B":
                         self.assertNotIn(CODEX, x.stages, why)
                     self.assertNotIn(x.action, (Action.DEPLOY, Action.DONE), why)
-                    self.assertEqual(x.burns_round, x.action == Action.RETURN_FOR_FIX, why)
+                    self.assertEqual(x.burns_round, x.action == Action.RETURN_FOR_FIX or any(
+                        k.endswith(engine.BURNED) for k in x.keys), why)  # HOM-1188 B3
                     if x.action == Action.SYNC:  # HOM-864: only a head behind main is updated
                         self.assertTrue(all(got[s] == Status.BEHIND for s in x.stages), why)
                         self.assertEqual(x.keys, ("mg:1:%s:sync" % HEAD,), why)
