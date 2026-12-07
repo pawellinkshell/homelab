@@ -264,12 +264,26 @@ class ShadowWritesNothing(Sandbox):
             self.assertEqual((line["action"], line["stage"]), ("WAIT", "ci"), statuses)
 
     def test_renovate_red_status_returns_and_newest_counts(self):
-        _, line = self.renovate([status("jev/informacje-o-wydaniu", "failure", at=200)],
-                                labels=("automerge",))
+        _, line = self.renovate([status("renovate/stability-days", "failure", at=200)])
         self.assertEqual((line["action"], line["stage"]), ("RETURN_FOR_FIX", "ci"))
         _, line = self.renovate([status("renovate/stability-days", "success", at=300),
                                  status("renovate/stability-days", "pending", at=100)])
         self.assertEqual(line["action"], "MERGE")
+
+    def test_renovate_held_by_jev_and_made_ready_goes_to_the_owner(self):
+        """HOM-1185 review C1: renowacja drafts a PR Jev marks red; once the owner made it ready
+        again it is the owner's merge (`success` „czeka na scalenie przez właściciela”), never
+        merge-guard's, so the required status does not block the owner."""
+        for jev in ("failure", "error"):
+            _, line = self.renovate([status("jev/informacje-o-wydaniu", jev),
+                                     status("renovate/stability-days", "success")],
+                                    labels=("automerge",))
+            self.assertEqual((line["action"], line["klasa"]), ("ASK_OWNER_MERGE", "C"), jev)
+        _, line = self.renovate([status("jev/informacje-o-wydaniu", "failure"),
+                                 status("renovate/stability-days", "pending")])
+        self.assertEqual((line["action"], line["stage"]), ("WAIT", "ci"))  # the rest still waits
+        _, line = self.renovate([status("jev/informacje-o-wydaniu", "failure")], ci="failure")
+        self.assertEqual((line["action"], line["stage"]), ("RETURN_FOR_FIX", "ci"))
 
     def test_renovate_class_c_goes_to_the_owner(self):
         data = github({4: (HEAD, "deploy/merge-guard/x", [check("success")], [])})

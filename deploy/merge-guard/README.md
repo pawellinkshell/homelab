@@ -42,7 +42,9 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
   `renovate/stability-days` i `jev/informacje-o-wydaniu` (przy etykiecie `automerge` Jev musi
   już odpowiedzieć) muszą być zielone, czerwony status to `failure`, czekający to `pending`.
   Konflikt z `main` wstrzymuje PR (brama `konflikt`, Renovate odświeża gałąź). Klasa A i B scala
-  merge-guard (`automerge` w trybie Renovate, K1–K3 dalej dla B), klasa C właściciel. Status
+  merge-guard (`automerge` w trybie Renovate, K1–K3 dalej dla B), klasa C właściciel. PR z
+  czerwonym `jev/informacje-o-wydaniu`, który właściciel oznaczył „Ready for review”, idzie jak
+  klasa C (scala właściciel, status `success` po zielonych pozostałych bramach). Status
   `merge-guard` pokazuje prawdziwy stan: `pending` do przekazania do scalenia, potem `success`.
 * Najwyżej jedno scalenie na przebieg (`executor.MERGES_PER_TICK`), więc PR-y Renovate wchodzą
   na `main` po kolei. Szkice i PR-y niegotowe wstrzymują [bramy wejściowe](#bramy-wejściowe).

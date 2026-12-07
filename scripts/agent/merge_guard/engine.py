@@ -11,7 +11,7 @@ Flow (a step starts only when every stage of the step before it passed):
 
 A Renovate PR (HOM-1185, owner 2026-12-07) takes the short path: wejscie -> ci -> scalenie, no
 checks, review or eval (its diff is a version or a digest; `ci` holds its commit statuses too,
-sources.renovate_ci). Class C still goes to the owner.
+sources.renovate_ci). Class C still goes to the owner, and so does a PR Jev held that the owner made ready.
 
 Only open PRs are decided. The class B deploy after the merge is the executor's follow-up
 (`executor.follow`, wdrozenie.py), not a stage of this table (HOM-888).

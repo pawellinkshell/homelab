@@ -136,7 +136,7 @@ Sprawdzenia PR (mapa adresów, Homepage, gitleaks; MkDocs tylko przy zmianie dok
 
 * PR nie jest szkicem, nie ma etykiety `hold` ani `wip`, nie ma konfliktu z `main`, nie dzieli głowy z innym otwartym PR-em;
 * „Sprawdzenia PR” zielone, a najnowszy status każdego kontekstu głowy (`renovate/stability-days`, `jev/informacje-o-wydaniu` i inne poza samym `merge-guard`) to `success`; przy etykiecie `automerge` Jev musi już wystawić status;
-* każdy plik ma klasę A lub B (`scripts/agent/klasy.json`); dla klasy B dalej działają kontrole K1–K3 `automerge` (sekrety, ścieżki zapisu agentów). PR z plikiem klasy C scala właściciel;
+* każdy plik ma klasę A lub B (`scripts/agent/klasy.json`); dla klasy B dalej działają kontrole K1–K3 `automerge` (sekrety, ścieżki zapisu agentów). PR z plikiem klasy C scala właściciel, tak samo PR wstrzymany przez Jev, który właściciel oznaczył „Ready for review” (niżej);
 * wyłącznik `automerge` (plik `disabled`) i bezpiecznik `SHADOW_MODE=all` zatrzymują scalanie; pod bezpiecznikiem status `merge-guard` dalej pokazuje stan, a scala Renovate albo właściciel jak dotąd.
 
 Status `merge-guard` pokazuje prawdziwy stan: `pending`, dopóki coś czeka (CI, `renovate/stability-days`, Jev, brama), `failure` przy czerwonym statusie, `success`, gdy merge-guard przekazuje głowę do scalenia. `automerge` scala squashem przypiętym do głowy (`--match-head-commit`). Sprawdzenie jednego PR-a bez scalania: `scripts/agent/automerge <numer> --check`.
@@ -151,7 +151,7 @@ Ten sam przebieg `renowacja.py` (niżej) zaczyna od otwartych PR-ów Renovate z 
 | 0.5 lub więcej | status czerwony, PR staje się szkicem, komentarz z wynikiem i fragmentem. Ani Renovate, ani merge-guard nie scala PR-a z czerwonym statusem ani szkicu |
 | błąd Jev, brak klucza, brak `jev.py` | jak wyżej (zasada: w razie wątpliwości PR zostaje dla właściciela) |
 
-Właściciel przy wstrzymanym PR-ze: czyta informacje o wydaniu, klika „Ready for review” i scala (albo zamyka PR). Pomiar i próg: [docs/jev.md](jev.md#renovate-informacje-o-wydaniu-hom-302). Sprawdzenie jednego PR-a: `python3 scripts/smoke/notatki.py <numer>`.
+Właściciel przy wstrzymanym PR-ze: czyta informacje o wydaniu, klika „Ready for review” i scala (albo zamyka PR). Po „Ready for review” merge-guard traktuje taki PR jak klasę C (HOM-1185): czerwony status Jev go nie zatrzymuje, wymagany status `merge-guard` dostaje `success` „czeka na scalenie przez właściciela” (gdy reszta bram jest zielona), a scala tylko właściciel. Pomiar i próg: [docs/jev.md](jev.md#renovate-informacje-o-wydaniu-hom-302). Sprawdzenie jednego PR-a: `python3 scripts/smoke/notatki.py <numer>`.
 
 Ograniczenie: gdy `homelab-renowacja` nie działa, PR nie dostaje statusu i Renovate scala go jak przed HOM-302. Test po merge'u (niżej) działa wtedy jak dotąd.
 

@@ -346,24 +346,29 @@ JEV_LABEL = "automerge"  # renowacja's Jev reads only Renovate PRs with this lab
 
 
 def renovate_ci(sha, ci, ci_running, statuses, labels):
-    """HOM-1185: (results, running) of the CI stage of a Renovate head, the commit statuses
+    """HOM-1185: (results, running, owner) of the CI stage of a Renovate head, the commit statuses
     (`renovate/stability-days`, `jev/informacje-o-wydaniu`, any other but `merge-guard`) joined to
     the Actions CI the way automerge.renovate_reasons reads them: a newest status `failure` or
     `error` is a FAIL, `pending` (or no Jev status yet on a PR labelled `automerge`) keeps CI
-    running. A red or running Actions CI stays as it is."""
-    if ci_running or not ci or ci[-1].state != State.PASS:
-        return ci, ci_running
+    running. A red or running Actions CI stays as it is. `owner`: Jev is red on a PR that is no
+    draft any more (renowacja drafts it, the owner made it ready), so the owner merges it; that
+    status alone then neither fails nor holds the head."""
     newest = {}  # GitHub lists the newest first: reversed and a stable sort keep the newest last
     for st in sorted(reversed(statuses), key=lambda x: epoch(x.get("created_at"))):
         if st.get("context") != OWN_CONTEXT:
             newest[st.get("context")] = st
+    owner = newest.get(JEV_CONTEXT, {}).get("state") in ("failure", "error")
+    if owner:
+        newest.pop(JEV_CONTEXT)
+    if ci_running or not ci or ci[-1].state != State.PASS:
+        return ci, ci_running, owner
     red = sorted(c for c, st in newest.items() if st.get("state") in ("failure", "error"))
     if red:
         at = max(epoch(newest[c].get("created_at")) for c in red)
         return [Result(sha, Stage.CI, State.FAIL, max(at, ci[-1].at),
-                       detail="status " + ", ".join(red))], False
+                       detail="status " + ", ".join(red))], False, owner
     waiting = any(st.get("state") != "success" for st in newest.values())
-    return ci, waiting or (JEV_LABEL in labels and JEV_CONTEXT not in newest)
+    return ci, waiting or (JEV_LABEL in labels and JEV_CONTEXT not in newest and not owner), owner
 
 
 def history_facts(head, comments):
@@ -635,11 +640,14 @@ class Source:
             ".workflow_runs[] | {id, run_attempt, run_started_at, head_branch, status, conclusion, "
             "path, updated_at, pull_requests: [.pull_requests[]?.number]} | tojson"),
             steps=self.run_steps, pr=number, branch=pr.get("branch"), judge=self.rules.ci_judge())
-        ci, ci_running = renovate_ci(sha, ci, ci_running, self.github.get(
+        ci, ci_running, owner = renovate_ci(sha, ci, ci_running, self.github.get(
             "commits/%s/statuses?per_page=100" % sha,
             ".[] | {context, state, description, created_at} | tojson"), labels)
         passed = not ci_running and bool(ci) and ci[-1].state == State.PASS
-        return Facts(number, sha, tuple([self.rules.intake(sha, files, now)] + ci),
+        intake = self.rules.intake(sha, files, now)
+        if owner and intake.klasa in ("A", "B"):  # Jev held it, the owner took it: class C path
+            intake = replace(intake, klasa="C")
+        return Facts(number, sha, tuple([intake] + ci),
                      frozenset({(sha, Stage.CI)} if ci_running else ()), renovate=True,
                      labels=labels, url=pr.get("url") or "",
                      extra_rounds=extra_rounds(self.rounds_file, number),
