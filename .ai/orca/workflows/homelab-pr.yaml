@@ -279,7 +279,8 @@ nodes:
     command: |
       set -o pipefail
       # A BRAK entry (no command in the matrix row) never reaches pr-opis or the checker, whatever its
-      # reason quotes; unreadable dowody stop here too (review B B5, PR 1075).
+      # reason quotes; unreadable dowody stop here too, and so does a value that is only file:line
+      # anchors: the pinned checker still takes a backticked one (review B B5, PR 1075).
       python3 -I - "$(git rev-parse --git-dir)/orca-pr.json" <<'EOF' || exit 1
       import json, re, sys
       try:
@@ -296,6 +297,14 @@ nodes:
       if brak:
           sys.exit("dowody: no evidence for %s (BRAK): no PR, the run reports to the owner"
                    % ", ".join(brak))
+      # A backticked anchor goes whole; a bare one keeps the backticks of a command around it.
+      anchor = re.compile(r"`[\w./-]+:[0-9]+(?:-[0-9]+)?`|[\w./-]+:[0-9]+(?:-[0-9]+)?")
+      form = re.compile(r"`[^`]+`\s*(?:→|->)|\bcommit [0-9a-f]{7,40}\b"
+                        r"|czerwony @[0-9a-f]{7,40}\s*(?:→|->)\s*zielony @[0-9a-f]{7,40}|^N/A\b", re.I)
+      none = [k.strip() for k, eq, v in pairs if not form.search(anchor.sub("", v).strip())]
+      if none:
+          sys.exit("dowody: no evidence for %s: no command with its result, commit SHA, red and green "
+                   "or N/A (a file:line is not evidence): no PR" % ", ".join(none))
       EOF
       gd="$(git rev-parse --absolute-git-dir)" && wt="$(git rev-parse --show-toplevel)" &&
       snap="$(mktemp -d)" && trap 'rm -rf "$snap"' EXIT &&
