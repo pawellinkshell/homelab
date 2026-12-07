@@ -23,6 +23,9 @@ st["calls"].append(a)
 def out(obj, rc=0):
     json.dump(st, open(state_file, "w"))
     print(json.dumps(obj)); sys.exit(rc)
+if a[:2] == ["linear", "issue"] and "--comments" in a and st.get("fail_reads"):
+    st["fail_reads"] -= 1
+    out({"ok": False}, 1)
 if a[:2] == ["linear", "issue"]:
     out({"ok": True, "result": {"issue": {"identifier": a[2], "state": {"name": st["status"]}},
                                 "comments": [{"body": b} for b in st["comments"]]}})
@@ -122,6 +125,35 @@ class RaportTest(unittest.TestCase):
         os.environ["ORCA_BIN"] = "/bin/false"
         self.assertEqual(raport.report("ok", self.run, self.gd), 1)
         self.assertEqual(self.get_state()["comments"], [])
+
+    def test_blad_reads_comments_again_after_a_failed_read(self):
+        """HOM-1208 A1: a read that fails once (run 2abaaed1d8b8) is retried; the comment still lands."""
+        self.set_state(comments=[], status="In Progress", calls=[], fail_reads=1)
+        raport.RETRY_WAIT = 0
+        self.assertEqual(raport.report("blad", self.run, self.gd), 0)
+        self.assertEqual(len(self.get_state()["comments"]), 1)
+
+    def test_blad_names_branch_without_pr(self):
+        """HOM-1207 A2: a pushed branch with no PR is named in the Linear comment."""
+        self.run.update(pr=None, branch="hom-9-abc")
+        self.assertIn("hom-9-abc", raport.build("blad", self.run, self.gd))
+        self.run["pr"] = 5
+        self.assertNotIn("hom-9-abc", raport.build("blad", self.run, self.gd))
+
+    def test_pr_text_eval_rule_matches_forma(self):
+        """HOM-1207 A1: every path of the `Eval:` rule that needs agent-eval-rfc, and listed in the
+        pr-text prompt, is not excused from naming it."""
+        import yaml
+        root = os.path.abspath(os.path.join(HERE, "..", ".."))
+        with open(os.path.join(root, ".ai/orca/workflows/homelab-pr.yaml"), encoding="utf-8") as f:
+            nodes = {n["id"]: n for n in yaml.safe_load(f)["nodes"]}
+        with open(os.path.join(root, "scripts/checks/forma.json"), encoding="utf-8") as f:
+            rules = [r for r in json.load(f)["pr"]["linie"] if r.get("wymaga") == "agent-eval-rfc"]
+        self.assertTrue(rules)
+        field = nodes["pr-text"]["prompt"].split('"eval":', 1)[1]
+        self.assertNotIn("other than .ai/orca/workflows/", field)
+        self.assertIn("agent-eval-rfc", field)
+        self.assertIn(".ai/orca/workflows/*", rules[0]["sciezki"])
 
 
 class PrOpisTest(unittest.TestCase):
