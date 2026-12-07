@@ -27,6 +27,15 @@ po = importlib.util.module_from_spec(_spec)
 _loader.exec_module(po)
 
 POL = po.load_policy(os.path.join(HERE, "policy.toml"))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+STOSY = os.path.join(ROOT, "scripts", "smoke", "stosy.py")  # not in the self-update temp copy
+
+
+def repo_manifest(name):
+    """Real manifest of a stack or component: this checkout or the self-update temp copy."""
+    d = po.katalog(name, lambda p: os.path.isdir(os.path.join(ROOT, p)))
+    with open(os.path.join(ROOT, d, "manifest.json")) as f:
+        return json.load(f)
 NOON = dt.datetime(2026, 11, 9, 12, 0)
 NIGHT = dt.datetime(2026, 11, 9, 23, 30)
 BACKUP = dt.datetime(2026, 11, 9, 2, 30)
@@ -628,8 +637,7 @@ class ManifestValidation(unittest.TestCase):
 
     def test_real_unattended_upgrades_manifest(self):
         """HOM-420: the repo manifest covers CT 101-110 and passes the repo policy."""
-        with open(os.path.join(HERE, "..", "unattended-upgrades", "manifest.json")) as f:
-            m = json.load(f)
+        m = repo_manifest("unattended-upgrades")
         # CT 106 stays out until it exists (HOM-560); the HOM-281 PR adds it back
         self.assertEqual(sorted(m["targets"]), [str(x) for x in range(101, 111) if x != 106])
         targets, _ = po.validate_manifest(m, "unattended-upgrades", POL, NIGHT)
@@ -649,8 +657,7 @@ class ManifestValidation(unittest.TestCase):
 
     def test_repo_manifests_valid(self):
         for comp in POL["deploy"]["components"]:
-            with open(os.path.join(HERE, "..", comp, "manifest.json")) as f:
-                po.validate_manifest(json.load(f), comp, POL)
+            po.validate_manifest(repo_manifest(comp), comp, POL)
 
     def test_plan_component_checks(self):
         for text in ("deploy pve-op", "deploy claude-gate", "deploy homepage", "deploy Cezar",
@@ -1318,8 +1325,7 @@ class AppPlan(unittest.TestCase):
 
     def test_repo_app_manifests_valid(self):
         for stack in POL["apps"]["stacks"]:
-            with open(os.path.join(HERE, "..", stack, "manifest.json")) as f:
-                po.validate_app_manifest(json.load(f), stack, POL)
+            po.validate_app_manifest(repo_manifest(stack), stack, POL)
 
     def test_exact_argv(self):
         cases = {
@@ -2211,6 +2217,149 @@ class SelfUpdate(DeployBase):
                          {"deploy/smoke/manifest.json": b"{}",
                           "deploy/homepage/manifest.json": b"[]"})
         self.assertEqual(po.self_manifests(commit, b"not [toml"), {})
+        self.commit({".ai/modules/smoke/kod/manifest.json": "{1}"})    # HOM-1156: new place wins
+        self.assertEqual(po.self_manifests(po.fetch_main(), pol),
+                         {".ai/modules/smoke/kod/manifest.json": b"{1}",
+                          "deploy/homepage/manifest.json": b"[]"})
+
+    @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy: would run itself again")
+    def test_real_tests_pass_in_the_temp_copy(self):
+        """HOM-1156 A3: this file passes without scripts/smoke/, manifests in either place."""
+        files = {}
+        for name in ("pve-op", "policy.toml", "test_pve_op.py"):
+            with open(os.path.join(HERE, name)) as f:
+                files[f"deploy/pve-op/{name}"] = f.read()
+        for name in POL["deploy"]["components"] + POL["apps"]["stacks"]:
+            files[f"deploy/{name}/manifest.json"] = repo_manifest(name)
+        self.commit(files)
+        for moved in ((), ("unattended-upgrades", "homepage")):
+            for name in moved:
+                self.sh("git", "-C", self.src, "rm", "-q", f"deploy/{name}/manifest.json")
+                self.commit({f".ai/modules/{name}/kod/manifest.json": repo_manifest(name)})
+            commit = po.fetch_main()
+            new = {src: po.blob(commit, src) for src, _, _ in po.SELF_FILES}
+            manifests = po.self_manifests(commit, new["deploy/pve-op/policy.toml"])
+            self.assertEqual(sum(p.startswith(".ai/") for p in manifests), len(moved))
+            with self.subTest(moved=moved), mock.patch.object(po, "run", REAL_RUN):
+                ok, tail = po.self_tests(new, po.blob(commit, po.SELF_TESTS), manifests)
+                self.assertTrue(ok, tail)
+                self.assertIn("skipped=2", tail)
+
+
+class StackDir(DeployBase):
+    """HOM-1156: stack files come from .ai/modules/<x>/kod/ when it exists, else deploy/<x>/."""
+
+    NEW, OLD = ".ai/modules/{}/kod", "deploy/{}"
+
+    def put_all(self, root):
+        """Every policy component and stack with its real manifest under root; returns the paths."""
+        files = {}
+        for name in POL["deploy"]["components"] + POL["apps"]["stacks"]:
+            d = root.format(name)
+            m = files[f"{d}/manifest.json"] = repo_manifest(name)
+            files.update({f"{d}/{f['src']}": f"{root}\n" for f in m["files"]})
+            if "ct" in m:
+                self.dirs[(m["ct"], f"/opt/{name}")] = "1000"
+        self.commit(files)
+        return set(files)
+
+    def blobs_read(self, *request):
+        """Paths a request reads. The directory lookup is real git; contents come from the source
+        tree, not 3 git calls per file (self-update allows SELF_TEST_TIMEOUT for this file)."""
+        def blob(commit, path):
+            with open(os.path.join(self.src, path), "rb") as f:
+                return f.read()
+        with mock.patch.object(po, "blob", side_effect=blob) as b, \
+                mock.patch.object(po, "oldest_undeployed", return_value=None):
+            rc, out = self.main(*request)
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("  error ", out)
+        self.assertNotIn("  invalid ", out)
+        return {c.args[1] for c in b.call_args_list}
+
+    def check_reads(self, root, paths):
+        gate = {s for s, _, _ in po.GATE_FILES}
+        self.commit({s: "x\n" for s in gate})
+        self.assertEqual(self.blobs_read("drift"), paths | gate)
+        sums = set()
+        for t in ["pve", *(t for t in POL["targets"] if t != "pve" and t != "100")]:
+            sums |= self.blobs_read("diag", t, "sums")
+        self.assertEqual(sums, paths)
+        for op, names in (("deploy-diff", POL["deploy"]["components"]),
+                          ("app-diff", POL["apps"]["stacks"])):
+            for name in names:
+                with self.subTest(op=op, name=name):
+                    self.assertEqual(self.blobs_read(op, name),
+                                     {p for p in paths if p.startswith(root.format(name) + "/")})
+
+    def test_a1_only_old_place_reads_the_same_files(self):
+        self.check_reads(self.OLD, self.put_all(self.OLD))
+
+    def test_a2_new_place_wins(self):
+        self.put_all(self.OLD)
+        self.check_reads(self.NEW, self.put_all(self.NEW))
+
+    def test_a2_deploy_and_rollback_from_the_new_place(self):
+        self.ur_commit("v1\n")
+        self.assertEqual(self.main("deploy", "update-report")[0], 0)
+        self.commit({".ai/modules/update-report/kod/manifest.json": self.UR,
+                     ".ai/modules/update-report/kod/update-report": "v2\n",
+                     ".ai/modules/update-report/kod/update-report.timer": "[Timer]\n"})
+        dest = self.host("/usr/local/sbin/update-report")
+        for op, want in (("deploy", "v2\n"), ("deploy-rollback", "v1\n")):
+            rc, out = self.main(op, "update-report", now=NOON + dt.timedelta(minutes=1))
+            self.assertEqual(rc, 0, out)
+            with open(dest) as f:
+                self.assertEqual(f.read(), want)
+
+    def test_kod_that_is_not_a_directory_is_not_followed(self):
+        self.ur_commit()
+        self.commit({".ai/modules/glances/kod": "a file\n"},
+                    symlinks=[(".ai/modules/update-report/kod", "../../../deploy/homepage"),
+                              (".ai/modules/smoke", "../../deploy")])
+        commit = po.fetch_main()
+        for name in ("update-report", "glances", "smoke"):
+            self.assertEqual(po.stack_dir(commit, name), f"deploy/{name}")
+        # a symlink inside the new place is refused like in deploy/
+        self.commit({".ai/modules/bramka/kod/x": "x\n"},
+                    symlinks=[(".ai/modules/bramka/kod/manifest.json", "x")])
+        self.assertEqual(self.main("deploy-diff", "bramka")[0], 3)
+
+    def test_a4_names_outside_the_policy_or_with_path_characters(self):
+        for name in ("obcy", "pve-op", "claude-gate"):
+            self.commit({f".ai/modules/{name}/kod/manifest.json": self.UR,
+                         f".ai/modules/{name}/kod/update-report": "x\n",
+                         f".ai/modules/{name}/kod/update-report.timer": "x\n"})
+        with mock.patch.object(po, "fetch_main") as fetch:
+            for op in ("deploy", "deploy-diff", "deploy-rollback", "app-deploy", "app-diff",
+                       "app-rollback"):
+                for name, rc in (("obcy", 3), ("pve-op", 3), ("claude-gate", 3), ("../cezar", 2),
+                                 ("cezar/kod", 2), (".ai", 2), ("cezar..", 2), ("Cezar", 2)):
+                    with self.subTest(op=op, name=name):
+                        got, out = self.main(op, name)
+                        self.assertIn(got, (2, 3), out)
+                        self.assertEqual(got, rc, out)
+        fetch.assert_not_called()
+        self.ur_commit()
+        commit = po.fetch_main()
+        for name in ("../x", "x/../update-report", "", ".", "update-report/", "update-report\n"):
+            with self.subTest(name=name), self.assertRaises(po.Deny):  # bad name in the policy
+                po.stack_dir(commit, name)
+
+    @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy has no scripts/smoke/")
+    def test_a3_parity_with_stosy(self):
+        spec = importlib.util.spec_from_file_location("stosy", STOSY)
+        stosy = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(stosy)
+        self.assertEqual(po.KORZENIE, stosy.KORZENIE)
+        names = POL["deploy"]["components"] + POL["apps"]["stacks"]
+        self.assertEqual(set(names), set(stosy.stosy(ROOT)))
+        for name in [*names, "obcy"]:
+            old, new = self.OLD.format(name), self.NEW.format(name)
+            for have in ((), (old,), (new,), (old, new)):
+                with self.subTest(name=name, have=have):
+                    self.assertEqual(po.katalog(name, have.__contains__),
+                                     stosy.katalog(name, have.__contains__))
 
 
 if __name__ == "__main__":
