@@ -77,8 +77,9 @@ class Simulate(unittest.TestCase):
         self.assertEqual(used["fast"], 1)
 
     def test_advisor_turn_context_and_cost(self):
-        # HOM-1095 A1+A2: context from the last "message" iteration; advisor tokens priced on the
-        # advisor's model, the same in the actual and the routed run.
+        # HOM-1095 A1+A2: context from the last "message" iteration; each advisor iteration priced
+        # by task-cost on its own model (Haiku long prompt, 5 min / 1 h cache write), the same in
+        # the actual and the routed run; a row without "advisor_usd" (extracted before) loads.
         import json
         import tempfile
         u = {"input_tokens": 20, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 600,
@@ -86,6 +87,10 @@ class Simulate(unittest.TestCase):
                  {"type": "message", "input_tokens": 10, "cache_read_input_tokens": 4000,
                   "cache_creation_input_tokens": 500, "output_tokens": 10},
                  {"type": "advisor_message", "model": "claude-opus-5-5", "input_tokens": 7000, "output_tokens": 300},
+                 {"type": "advisor_message", "model": "claude-haiku-5-5", "input_tokens": 1000,
+                  "cache_read_input_tokens": 150000, "output_tokens": 1000,
+                  "cache_creation_input_tokens": 3000,
+                  "cache_creation": {"ephemeral_5m_input_tokens": 1000, "ephemeral_1h_input_tokens": 2000}},
                  {"type": "message", "input_tokens": 10, "cache_read_input_tokens": 5000,
                   "cache_creation_input_tokens": 100, "output_tokens": 20}]}
         lines = [{"type": "user", "timestamp": "2026-11-26T10:00:00Z", "origin": {"kind": "human"},
@@ -98,13 +103,17 @@ class Simulate(unittest.TestCase):
             (t,), _ = rr.parse_session(f.name)
         self.assertEqual(t["ctx"], 10 + 5000 + 100)
         self.assertEqual(t["calls"], [[20, 9000, 600, 30]])
-        self.assertEqual(t["advisor"], {"claude-opus-5-5": [7000, 0, 0, 300]})
+        opus = (7000 * 4 + 300 * 20) / 1e6
+        haiku_long = (1000 * 0.5 + 1000 * 2.5 + 1000 * 0.625 + 2000 * 1 + 150000 * 0.05) / 1e6  # >100k prompt
+        self.assertAlmostEqual(t["advisor_usd"], opus + haiku_long)
         row = self.turn(1, 0, "a", model="claude-haiku-5-5", calls=t["calls"])
-        row["advisor"] = t["advisor"]
+        row["advisor_usd"] = t["advisor_usd"]
         agg, _ = rr.simulate([row], {"a": ans({"mechanical": 1})})
-        adv = rr.cost([[7000, 0, 0, 300]], "frontier")
-        self.assertAlmostEqual(agg["actual"], rr.cost(t["calls"], "fast") + adv)
+        self.assertAlmostEqual(agg["actual"], rr.cost(t["calls"], "fast") + t["advisor_usd"])
         self.assertAlmostEqual(agg["routed"], agg["actual"])
+        old = self.turn(1, 0, "a", model="claude-haiku-5-5", calls=t["calls"])  # no "advisor_usd"
+        agg, _ = rr.simulate([old], {"a": ans({"mechanical": 1})})
+        self.assertAlmostEqual(agg["actual"], rr.cost(t["calls"], "fast"))
 
     def test_background_sessions_ignored(self):
         t = self.turn(1, 0, "a")
