@@ -344,9 +344,9 @@ def validate(a, t, base=None, tip=None, published=None):
     base = base or a.base or cf.default_base()
     files = diff_files(base, t.head)  # the captured commit, not live HEAD
     commits = list(cf.git_commits("%s..%s" % (base, t.head)))
-    if not files:
-        raise Usage("no changes against %s" % base)
     old = diff_files(tip, published) if published else []
+    if not files and not old:  # an unpushed full revert is still checked against the published diff
+        raise Usage("no changes against %s" % base)
     cards = cf.dowody().changed_cards(changed_paths(files + old))
     klasa = cf.klasa(files)
     body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
