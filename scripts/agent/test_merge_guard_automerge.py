@@ -719,17 +719,10 @@ class StackPathsFromResolver(unittest.TestCase):
             self.assertEqual(os.path.normpath(os.path.join(
                 sources.ROOT, sources.stosy().katalog(name))),
                 os.path.join(sources.ROOT, "deploy", name))
-        self.assertEqual(os.path.normpath(web.usage_script()),
-                         os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage"))
 
     def test_new_root_gives_the_new_paths(self):
         files = [{"filename": ".ai/modules/homepage/kod/compose.yaml"}]
         self.assertEqual(dirs_of(files, {"homepage"}), ["homepage"])
-        with tempfile.TemporaryDirectory() as root:
-            for d in (".ai/modules/claude-usage/kod", "deploy/claude-usage"):
-                os.makedirs(os.path.join(root, d))
-            self.assertEqual(os.path.normpath(web.usage_script(root)), os.path.join(
-                root, ".ai", "modules", "claude-usage", "kod", "claude-usage"))
 
     def test_executor_reads_the_new_root_and_survives_a_broken_resolver(self):
         said = []
@@ -745,16 +738,15 @@ class StackPathsFromResolver(unittest.TestCase):
 
     def test_import_as_the_services_do(self):
         # merge-guard*.service: python3 -m, cwd = the checkout, PYTHONPATH = scripts/agent only
-        code = ("import os; from merge_guard import __main__, web, sources, wdrozenie; "
+        code = ("from merge_guard import __main__, web, sources, wdrozenie; "
                 "s = sources.stosy().stos_z_sciezki; "
-                "print(wdrozenie.deploy_dirs([{'filename': 'deploy/homepage/a'}], {'homepage'}, s)); "
-                "print(os.path.isfile(web.usage_script()))")
+                "print(wdrozenie.deploy_dirs([{'filename': 'deploy/homepage/a'}], {'homepage'}, s))")
         env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
         env.update(PYTHONPATH=os.path.join(sources.ROOT, "scripts", "agent"),
                    PYTHONDONTWRITEBYTECODE="1")
         r = subprocess.run([sys.executable, "-c", code], cwd=sources.ROOT, env=env,
                            capture_output=True, text=True, timeout=60)
-        self.assertEqual((r.returncode, r.stdout.splitlines()), (0, ["['homepage']", "True"]),
+        self.assertEqual((r.returncode, r.stdout.splitlines()), (0, ["['homepage']"]),
                          r.stderr)
 
 

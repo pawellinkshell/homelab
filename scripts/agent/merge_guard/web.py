@@ -60,6 +60,7 @@ from . import engine, github_reporter, shadow, sources, tryb, wdrozenie
 from .model import Action, Facts, Stage
 
 PAGE = os.path.join(sources.HERE, "panel.html")
+USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage")
 ENV_FILE, CONFIG_KEY, PLANS = account_files.ENV_FILE, account_files.CONFIG_KEY, account_files.PLANS
 DEFAULT_PORT = 8090
 USAGE_TTL, MIN_USAGE_TTL = 60, 10
@@ -117,15 +118,10 @@ def retry_after(headers, now):
         return None
 
 
-def usage_script(root=sources.ROOT):
-    """claude-usage in the directory the resolver names for its stack."""
-    return os.path.join(root, sources.stosy().katalog("claude-usage", root=root), "claude-usage")
-
-
 class Account:
     """The plan and the limit of the account Claude Code is logged in to right now."""
 
-    def __init__(self, env, script=None, env_file=ENV_FILE, ttl=USAGE_TTL,
+    def __init__(self, env, script=USAGE_SCRIPT, env_file=ENV_FILE, ttl=USAGE_TTL,
                  clock=time.time, usage_file=None):
         self.script, self.env_file, self.ttl, self.clock = script, env_file, ttl, clock
         self.usage_file = usage_file
@@ -147,7 +143,7 @@ class Account:
 
     def _module(self):
         """A fresh copy of claude-usage: its CREDENTIALS is set per account."""
-        return sources._load("merge_guard_claude_usage", self.script or usage_script())
+        return sources._load("merge_guard_claude_usage", self.script)
 
     plan = staticmethod(account_files.plan_of)
 
