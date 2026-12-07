@@ -186,11 +186,15 @@ class UnitTest(unittest.TestCase):
             for f in ("x", "README.md", "docker-compose.yml", "ts-config/x", "CLAUDE.md", "sub/a.py"):
                 old, new = "deploy/%s/%s" % (x, f), ".ai/modules/%s/kod/%s" % (x, f)
                 self.assertEqual(am.classify(new), am.classify(old), new)
+            # a symlink in place of the directory (HOM-1145): the owner, like deploy/<x> itself
+            for link in (".ai/modules/%s/kod" % x, ".ai/modules/" + x):
+                self.assertIsNone(am.classify(link), link)
         self.assertEqual(am.classify(".ai/modules/firefly/kod/docker-compose.yml"), "B")
         self.assertEqual(am.classify(".ai/modules/pve-op/kod/pve-op"), "C")
         self.assertIsNone(am.classify(".ai/modules/vaultwarden/kod/docker-compose.yml"))
         # the module's cards around kod/ stay class A
-        for p in (".ai/modules/firefly/card.md", ".ai/modules/pve-op/card.md", ".ai/modules/x/kodx/a.md"):
+        for p in (".ai/modules/firefly/card.md", ".ai/modules/pve-op/card.md", ".ai/modules/x/kodx/a.md",
+                  ".ai/modules/firefly/agent/kod/a.md", ".ai/modules/index.md"):
             self.assertEqual(am.classify(p), "A", p)
         self.assertIn("/.ai/modules/pve-op/kod/ @pawellinkshell",
                       (REPO / ".github/CODEOWNERS").read_text().splitlines())
