@@ -239,13 +239,15 @@ def parse_session(path):
             seen.add(mid)
             cur["end"] = ts(e["timestamp"])  # last request of the turn: the router's lastSeen
             cur["model"] = cur["model"] or msg.get("model")
-            cur["calls"].append(fields(u))
-            # Advisor turns (HOM-1095): the top level sums the "message" iterations, so the context
-            # is the last of them (HOM-1080) and "advisor_message" ones are billed on their own model.
+            # Advisor turns (HOM-1095): the top level sums the "message" iterations, so each one is
+            # its own request (a model switch rewrites the cache only on the turn's first), the
+            # context is the last of the first request's (HOM-1080) and "advisor_message" ones are
+            # billed on their own model.
             its = u.get("iterations") or []
             msgs = [i for i in its if i.get("type") == "message"]
-            if len(cur["calls"]) == 1:
+            if not cur["calls"]:
                 cur["ctx"] = sum(fields(msgs[-1] if msgs else u)[:3])
+            cur["calls"].extend(fields(i) for i in msgs) if msgs else cur["calls"].append(fields(u))
             for i in its:
                 if i.get("type") == "advisor_message":
                     # own model's rates, long-prompt threshold and cache-write split: task-cost

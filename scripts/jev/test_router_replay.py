@@ -102,7 +102,11 @@ class Simulate(unittest.TestCase):
             f.flush()
             (t,), _ = rr.parse_session(f.name)
         self.assertEqual(t["ctx"], 10 + 5000 + 100)
-        self.assertEqual(t["calls"], [[20, 9000, 600, 30]])
+        # one request per "message" iteration, so a model switch rewrites the cache on the first only
+        self.assertEqual(t["calls"], [[10, 4000, 500, 10], [10, 5000, 100, 20]])
+        pin, pcr, pcw, pout = rr.PRICE["fast"]
+        cold = ((10 * pin + (4000 + 500) * pcw + 10 * pout) + (10 * pin + 5000 * pcr + 100 * pcw + 20 * pout)) / 1e6
+        self.assertAlmostEqual(rr.cost(t["calls"], "fast", cold_first=True), cold)
         opus = (7000 * 4 + 300 * 20) / 1e6
         haiku_long = (1000 * 0.5 + 1000 * 2.5 + 1000 * 0.625 + 2000 * 1 + 150000 * 0.05) / 1e6  # >100k prompt
         self.assertAlmostEqual(t["advisor_usd"], opus + haiku_long)
