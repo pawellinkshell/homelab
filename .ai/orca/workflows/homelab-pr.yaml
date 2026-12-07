@@ -9,9 +9,9 @@ description: HOM task from Linear (port of Cezar homelab-pr, HOM-398, HOM-657) â
 # The reviewer writes its matrix and verdict to orca-review.md in the worktree's git dir: outside
 # the diff, read by `implement` on the next round and quoted in the Linear report.
 # Checks that run pr-opis, raport and the class C classifier take them from the base branch
-# (`git show origin/...`), so the change under work cannot alter them. pr-opis then runs the
-# worktree's scripts/agent/pr-utworz (class B, no owner gate; it imports the class C
-# scripts/checks), as `checks` already runs the worktree's tests; CI checks the PR form again.
+# (`git show origin/...`), so the change under work cannot alter them. pr-open holds the push
+# token, so it runs pr-opis, pr-utworz and all they load from a fresh snapshot of origin/main's
+# scripts/ (review B B3, PR 1075): no branch code, shadow module or bytecode cache runs there.
 nodes:
   - id: start
     type: start
@@ -177,40 +177,6 @@ nodes:
     condition:
       kind: paths-changed
       glob: "scripts/agent/test_automerge.py"
-  - id: c-pr-writer
-    name: Class C - code pr-open runs?
-    # pr-open runs scripts/agent/pr-utworz from the branch with the push token (review B B3,
-    # PR 1075). Exit 0: no changed file is code it loads (LOADED, the class C ones come in
-    # c-classes) or a new module that shadows a standard or NAMES module in DIRS. Exit 1: listed
-    # in the output; any error is also non-zero, so it goes to the owner. test_silnik walks the
-    # real loads and fails when one is missing here.
-    type: check
-    command: |
-      git fetch -q origin main &&
-      python3 -I - <<'EOF'
-      import os, subprocess, sys
-      LOADED = """
-      scripts/agent/kryteria-dowody scripts/agent/linear scripts/agent/merge_guard/tryb.py
-      scripts/agent/pr-etykiety scripts/agent/pr-utworz scripts/agent/recenzja-b
-      scripts/agent/sprzataj scripts/agent/zdarzenie scripts/orca/przebieg scripts/orca/raport
-      scripts/orca/rejestr.py scripts/raport/raport scripts/smoke/stosy.py
-      """.split()
-      DIRS = """
-      scripts/agent scripts/agent/merge_guard scripts/checks scripts/orca scripts/raport scripts/smoke
-      """.split()
-      NAMES = """yaml""".split()
-      base = os.environ.get("ORCA_BASE") or "main"
-      ref = "origin/" + base
-      if subprocess.run(["git", "rev-parse", "-q", "--verify", ref], capture_output=True).returncode:
-          ref = base
-      files = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", ref + "...HEAD"],
-                             capture_output=True, text=True, check=True).stdout.split("\0")
-      names = set(sys.stdlib_module_names) | set(NAMES)
-      hits = [f for f in files if f in LOADED or any(
-          f.startswith(d + "/") and f[len(d) + 1:].split("/")[0].split(".")[0] in names for d in DIRS)]
-      print("Code pr-open runs:\n" + "\n".join(hits) if hits else "No code pr-open runs changed.")
-      sys.exit(1 if hits else 0)
-      EOF
   - id: c-classes
     name: Class C - full rule
     # Exit 0: every changed file is class A or B. Exit 1: a class C file or a file in no class
@@ -303,10 +269,17 @@ nodes:
     # Form rules (HOM-645) hold before GitHub sees the PR; not a draft (HOM-564); a second round
     # replaces title and body of the open PR.
     type: check
+    # Snapshot = the branch tree (data files) with scripts/ from origin/main; git still sees the
+    # worktree through GIT_DIR. The child pr-utworz gets the env flags, not -I: the snapshot is its path.
     command: |
-      gd="$(git rev-parse --git-dir)"
-      git show "origin/$ORCA_BASE:scripts/orca/pr-opis" > "$gd/pr-opis" &&
-      python3 -I "$gd/pr-opis"
+      set -o pipefail
+      gd="$(git rev-parse --absolute-git-dir)" && wt="$(git rev-parse --show-toplevel)" &&
+      snap="$(mktemp -d)" && trap 'rm -rf "$snap"' EXIT &&
+      git fetch -q origin "$ORCA_BASE" &&
+      git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" &&
+      git --no-replace-objects archive FETCH_HEAD scripts | tar -x -C "$snap" &&
+      cd "$snap" && env -u PYTHONPATH GIT_DIR="$gd" GIT_WORK_TREE="$wt" PYTHONNOUSERSITE=1 \
+        PYTHONDONTWRITEBYTECODE=1 python3 -I -B scripts/orca/pr-opis
   - id: pr
     name: Record the PR
     # Records the open PR pr-opis opened for this branch (number for wait-ci); never creates one.
@@ -420,11 +393,7 @@ edges:
   - from: c-test-automerge.true
     to: owner
   - from: c-test-automerge.false
-    to: c-pr-writer
-  - from: c-pr-writer.pass
     to: c-classes
-  - from: c-pr-writer.fail
-    to: owner
   - from: c-classes.pass
     to: pr-text
   - from: c-classes.fail
