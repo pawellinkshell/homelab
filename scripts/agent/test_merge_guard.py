@@ -834,6 +834,13 @@ class ReviewRunLimit(unittest.TestCase):
             self.assertEqual((waiting.action, waiting.stages),
                              (Action.WAIT_OWNER, (CLAUDE,)), other)
 
+    def test_a_companion_fail_does_not_hide_the_limit(self):
+        f = facts(intake("B"), *passed(*CHECKS), self.stored, result(CODEX, State.FAIL))
+        d = go(f)
+        self.assertEqual(d.action, Action.ESCALATE)
+        self.assertIn("limit recenzji", d.reason)
+        self.assertEqual(go(replace(f, done=frozenset(d.keys))).action, Action.WAIT_OWNER)
+
     def test_used_up_rounds_still_say_it(self):
         older = result(CLAUDE, State.FAIL, sha="c" * 40), result(CLAUDE, State.FAIL, sha=OLD)
         f = facts(intake(), *passed(*CHECKS), self.stored, *older)
