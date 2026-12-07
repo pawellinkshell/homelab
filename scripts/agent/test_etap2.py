@@ -132,14 +132,16 @@ class RulesTest(unittest.TestCase):
     def test_the_step_is_the_generated_commands_and_nothing_else(self):
         """HOM-1143 A1, A2: one canonical command per target; any other text is a gap that shows it."""
         two = D + ", " + C
-        for files, step in ((STACK, D), (COMP, C), (TWO, two), (STACK, D + "."), (STACK, "  " + D + " ")):
+        for files, step in ((STACK, D), (COMP, C), (TWO, two), (STACK, "**" + D + "**"), (STACK, "  " + D + " ")):
             self.assertTrue(et.plan(body(step), files, "B")["ok"], step)
         bad = [(STACK, "`ssh pve-op deploy homepage`"), (COMP, "`ssh pve-op app-deploy smoke`"),
                (STACK, "ssh pve-op app-deploy homepage"), (STACK, "`app-deploy homepage`"),
                (STACK, "po scaleniu " + D), (STACK, D + " i smoke"), (STACK, D + ", " + D),
                (STACK, D + ' && ssh pve-op "deploy" homepage'), (STACK, "`sudo ssh pve-op app-deploy homepage`"),
                (STACK, "`ssh pve-op  app-deploy homepage.old`"), (STACK, "`ssh pve-op app-deploy homepage.bak`"),
-               (STACK, "`ssh pve-op app-deploy homepage.`"), (TWO, D), (TWO, C + ", " + D), (STACK, "")]
+               (STACK, "`ssh pve-op app-deploy homepage.`"), (TWO, D), (TWO, C + ", " + D), (STACK, ""),
+               (STACK, D + "."), (STACK, D + "-"), (STACK, D + "--"), (STACK, D + " -"), (STACK, D + "!"),
+               (STACK, D + ","), (STACK, D + "..."), (STACK, D + "-."), (STACK, D + ":")]
         for files, step in bad:
             want = {1: {"deploy/homepage/compose.yaml": D, "deploy/homepage/a.yaml": D,
                         "deploy/smoke/smoke.py": C}.get(files[0]["filename"]), 2: two}[len(files)]
@@ -168,6 +170,25 @@ class RulesTest(unittest.TestCase):
             self.assertEqual(et.plan(body(check=text), STACK, "B")["braki"], [CHECK_CMD], text)
         for text in read:
             self.assertEqual(et.plan(body(back=text), STACK, "B")["braki"], [ROLL_CMD], text)
+
+    def test_every_pve_op_mention_in_a_part_validates_on_any_line(self):
+        """HOM-1143 B5 (run 7d59a4d71279): bare or backticked pve-op on the label line or a continuation line."""
+        def text(check_lines, back_lines):
+            return NL.join(["Wdrożenie: " + D, "Sprawdzenie: " + check_lines, "Wycofanie: " + back_lines]) + NL
+        read, change = "`ssh pve-op app-diff homepage`", "`ssh pve-op app-rollback homepage`"
+        bad = ("ssh pve-op logs homepage", "pve-op app-diff homepage", "`pve-op app-diff homepage`",
+               "`ssh pve-op app-diff homepage` -", "`ssh pve-op bogus x`", "`ssh pve-op app-diff homepage;`")
+        for cmd in bad:
+            for first, rest in ((cmd, ""), ("curl", cmd), ("curl", "a" + NL + cmd), (read, cmd), (cmd, read)):
+                joined = first + (NL + rest if rest else "")
+                self.assertEqual(et.plan(text(joined, change), STACK, "B")["braki"], [CHECK_CMD], joined)
+            for first, rest in ((cmd, ""), ("revert", cmd), ("revert", "a" + NL + cmd), (change, cmd)):
+                joined = first + (NL + rest if rest else "")
+                self.assertEqual(et.plan(text(read, joined), STACK, "B")["braki"], [ROLL_CMD], joined)
+        self.assertTrue(et.plan(text("curl" + NL + read, "revert" + NL + change), STACK, "B")["ok"])
+        # a continuation line never fills an empty label line (B3)
+        self.assertEqual(et.plan(text("", change), STACK, "B")["braki"], [CHECK_GAP])
+        self.assertEqual(et.plan(text("curl" + NL + "x", ""), STACK, "B")["braki"], [ROLL_GAP])
 
     def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
         """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
