@@ -9,6 +9,8 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `caddy-cezar-auth.conf` | `/etc/systemd/system/caddy.service.d/cezar-auth.conf` — wczytuje `/etc/caddy/cezar-auth.env`; brak pliku = Caddy nie startuje |
 | `orca-rejestr-http` | `/usr/local/lib/orca-rejestr/orca-rejestr-http` (755, root) — rejestr przebiegów Orca po HTTP dla CT 103 (HOM-659), opis niżej |
 | `orca-rejestr.service` | `/etc/systemd/system/orca-rejestr.service` — serwer rejestru jako `dev`, tylko `127.0.0.1:4322`, za Caddy pod `/orca/` |
+| `orcad-start` | `/usr/local/lib/orca-rejestr/orcad-start` (755, root) — launcher serwera Orca `orcad` w CT 104 bez laptopa (HOM-1186): `condition` / `start` / `wait` / `health`; zostawia te same pliki co start z laptopa, więc Orca używa działającego serwera |
+| `orcad.service` | `/etc/systemd/system/orcad.service` — uruchamia `orcad-start` jako `dev` przy starcie CT, tylko `127.0.0.1`, przed `ssh.service`; `Restart=on-failure`, `KillMode=process` (przebiegi przeżywają awarię serwera) |
 | `cezar-add-agent` | `/usr/local/sbin/cezar-add-agent` — właściciel dodaje login agenta z CT 103 (tylko API, HOM-69) z podanego hasha |
 | `cezar-api` | **CT 103**: `~claude/.local/bin/cezar-api` — klient API Cezara dla agenta (HOM-69) |
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
