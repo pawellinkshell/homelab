@@ -177,10 +177,28 @@ class RulesTest(unittest.TestCase):
         for text in ("`ssh pve-op app-rollback`", "`ssh pve-op app-rollback homepage extra`", "`ssh pve-op snapshot 110`"):
             self.assertEqual(et.plan(body(back=text), STACK, "B")["braki"], [ROLL_CMD], text)
 
+    def test_the_options_and_values_follow_the_syntax_of_pve_op(self):
+        """HOM-1143 B5 (run 8ad04ced47f8): `logs` takes `--since N{m,h,d}` and `--lines 1..500`, each once, with a value."""
+        bad = ("logs homepage homepage --lines", "logs homepage homepage --since", "logs homepage homepage --since 5",
+               "logs homepage homepage --lines 501", "logs homepage homepage --lines 0", "logs homepage homepage --bogus 1",
+               "logs homepage homepage --lines 5 --lines 6", "logs homepage homepage --lines 5 --since",
+               "recent x", "recent 5 6", "recent 0", "drift x", "diag homepage foo", "diag homepage")
+        good = ("logs homepage homepage --since 30m --lines 50", "logs homepage homepage --lines 500 --since 2h",
+                "logs homepage homepage --since 1d", "recent", "recent 20", "drift", "drift json", "diag homepage disk",
+                "deploy-diff smoke", "app-diff homepage", "help")
+        for args in bad:
+            self.assertEqual(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["braki"], [CHECK_CMD], args)
+        for args in good:
+            self.assertTrue(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
+        for args in ("snapshot 110 bad!name", "snapshot 110 1abc", "deploy-rollback Smoke", "mkdir-app homepage Bad"):
+            self.assertEqual(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["braki"], [ROLL_CMD], args)
+        for args in ("snapshot 110 before-x", "deploy-rollback smoke", "mkdir-app homepage new-app", "app-rollback homepage"):
+            self.assertTrue(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
+
     def test_the_argument_counts_cover_every_operation_of_pve_op(self):
         """HOM-1143 B5: a new operation of pve-op without an entry would skip the argument check."""
         read, change = et.parse_ops(_POLICY[1])
-        self.assertEqual(set(et.ARGS), read | change)
+        self.assertEqual(set(et.SYNTAX), read | change)
 
     def test_whitespace_inside_the_step_is_not_collapsed(self):
         """HOM-1143 B5: `app-deploy  homepage` (two spaces) is not the generated command."""

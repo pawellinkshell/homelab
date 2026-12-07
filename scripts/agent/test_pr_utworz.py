@@ -883,6 +883,13 @@ class PublishedDiff(Repo):
             with self.subTest(change="%s->%s" % (old, new)):
                 self.assert_class_change(self.edit(published, local, "--wdrozenie", self.DEPLOY), old, new)
 
+    def test_an_edit_checks_the_plan_against_the_published_deploy_targets_too(self):
+        """HOM-1143 B5 (run 8ad04ced47f8): the unpushed diff reverts spliit and changes homepage; the published
+        head still changes spliit, so a body with only the homepage step would fail its CI."""
+        published = {self.SPLIIT: ("a: 1\n", "a: 2\n")}
+        local = {self.SPLIIT: "a: 1\n", "deploy/homepage/x.py": "a = 1\n"}
+        self.assert_blocked(self.edit(published, local, "--wdrozenie", self.DEPLOY), "plan wdrożenia")
+
     def test_an_empty_published_diff_still_counts_as_class_c(self):
         """Review B cdcf73312c8e: check_forma wants class C for an empty diff, so a docs edit (A) is refused too."""
         real = pu.diff_files
