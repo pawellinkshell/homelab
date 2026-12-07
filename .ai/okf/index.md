@@ -46,6 +46,10 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [orca](../platform/engine/orca/card.md) - Engine part orca - the workflow engine of unattended agent runs in CT 104 (graph files, run registry, local fallback), successor of Cezar; routed to card orca.
 * [pr-flow](../platform/engine/pr-flow/card.md) - Engine part pr-flow - the path of a PR from CI to merge and deploy (merge-guard, pr-review, automerge classes, PR timer) and the event ledger behind it; routed to the older cards.
 * [tokens](../platform/engine/tokens/card.md) - Engine part tokens - subscription usage and limits of agent work (limit guards, supervisor pace, budget per issue, cost per task); routed to the older cards and standard token-economy.
+* [cezar](../platform/services/cezar/agent/card.md) - CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
+* [claude-code](../platform/services/claude-code/agent/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.
+* [gh-runner](../platform/services/gh-runner/agent/card.md) - CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables.
+* [langfuse](../platform/services/langfuse/agent/card.md) - Langfuse in CT 110 (deploy/langfuse) as a service agent; facts live in card langfuse, this card holds the agent's rules.
 * [handoff](../platform/standards/handoff/card.md) - Platform standard for handoff - one unit per session, checkpoint first, then a fresh pinned-model session with a short English prompt, and the old session archives itself.
 * [model-routing](../platform/standards/model-routing/card.md) - Platform standard for model routing - the cheapest model that keeps quality, always pinned, Opus where judgment or root safety matters.
 * [token-economy](../platform/standards/token-economy/card.md) - Platform standard for token economy - short sessions, pinned models, effort medium, small context and cache-aware breaks, to keep the owner's subscription limits.
@@ -65,7 +69,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 
 ## Platforma (`platform`)
 
-* [agent-gate (moved)](agent-gate.md) - Moved: the Agent gate card is now the service folder .ai/cezar/services/bramka/.
+* [agent-gate (moved)](agent-gate.md) - Moved: the Agent gate card is now the platform agent folder .ai/platform/services/bramka/agent/.
 * [homepage (moved)](homepage.md) - Moved: the Homepage card is now the service folder .ai/cezar/services/homepage/.
 * [homepage-hoststats](homepage-hoststats.md) - hoststats API behind the panel tiles: updates, ASUS, PBS, dumps, offsite, owner to-do, deadlines for HA, agents, health, CT 101 disk/memory.
 * [homepage-layout](homepage-layout.md) - Homepage layout: pages (tabs), mobile bar, tile addresses, CSS/JS cache, family panel Dom, audit pages, look changes.
@@ -81,6 +85,22 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [network](../infra/nodes/network/card.md) - Physical node network - router ASUS RT-AX89X, LAN 192.168.51.0/24, DNS (AdGuard + router fallback), cabling, link guard and remote access.
 * [monitoring](monitoring.md) - Per-container and per-stack metrics of CT 101 (stack `metryki`), what each metric means, where storage and dashboard go.
 * [platform](../platform/card.md) - Root card of the platform tier - cross-cutting software standards every module and agent follows, and where each one lives.
+* [adguard](../platform/services/adguard/agent/card.md) - CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback.
+* [bramka](../platform/services/bramka/agent/card.md) - Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
+* [claude-gate](../platform/services/claude-gate/agent/card.md) - claude-gate on pve and ASUS: owner toggle for lane 2 `ssh pve|asus`, hard rules, read list, Jev judge, log and snapshot; owner installs.
+* [docker](../platform/services/docker/agent/card.md) - CT 101 `docker` (192.168.51.12): Docker host of most app stacks in /opt/<stack>; agent for the CT, not for a single stack.
+* [glances](../platform/services/glances/agent/card.md) - Glances REST API unit on pve and pbs: temperatures, battery, disks, NIC, live Lenovo charts for Homepage.
+* [homepage](../platform/services/homepage/agent/card.md) - Start panel with one tile per host and app, host stats and aggregate update tiles.
+* [krytyczne](../platform/services/krytyczne/agent/card.md) - CT 109 krytyczne: Docker host for the panel, login, vault and WUD, independent of CT 101 (HOM-359).
+* [metryki](../platform/services/metryki/agent/card.md) - Stack metryki in CT 101: per-container/per-stack exporter :8180, state mirror :8185 for CT 109, WUD :8190, beszel-agent.
+* [pve-op](../platform/services/pve-op/agent/card.md) - pve-op service card (deploy/pve-op on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access.
+* [pve](../platform/services/pve/agent/card.md) - Lenovo ThinkPad L480 `pve` (192.168.51.10): Proxmox VE host of VM 100 and CT 101–110; agent for host-level changes.
+* [router](../platform/services/router/agent/card.md) - Router ASUS RT-AX89X 192.168.51.1: gateway, DHCP, reservations, fallback DNS; agents read only, the owner changes it.
+* [smoke](../platform/services/smoke/agent/card.md) - deploy/smoke in CT 103: smoke every 30 min, renowacja (deploy after every merge + rollback + drift), drift check, image cleanup.
+* [straznik-lacza](../platform/services/straznik-lacza/agent/card.md) - straznik-lacza on pve: pings the router every minute; a failing USB bond primary leaves bond0 for good (manual return), other ports recover step by step; never reboots.
+* [unattended-upgrades](../platform/services/unattended-upgrades/agent/card.md) - Security-only unattended-upgrades config for CT 101-110: lists 05:15, install 05:30, no reboot, no removal.
+* [update-report](../platform/services/update-report/agent/card.md) - update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
+* [wud-krytyczne](../platform/services/wud-krytyczne/agent/card.md) - What's Up Docker for CT 109: read-only image check for the Aplikacje tile, API :8190 behind a read token.
 * [host-access](../platform/standards/host-access/card.md) - Platform standard for host access - three lanes (pve-op, claude-gate toggle, owner approval), their limits and what never to work around.
 * [adguard](../cezar/services/adguard/card.md) - CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback.
 * [bramka](../cezar/services/bramka/card.md) - Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
@@ -110,12 +130,16 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [network-ip](network-ip.md) - Pick a free address and keep DNS working.
 * [glances](../platform/services/glances/card.md) - Platform service glances - REST-only Glances API on the Proxmox hosts (temperature, battery, disks, NIC, live CPU and memory) for Homepage, unit glances-api@<ip>.
 * [homepage](../platform/services/homepage/card.md) - Platform service homepage - the start panel that renders one tile per host and app, its hoststats API, the family panel, Gatus and the Beszel hub, stack homepage in CT 109.
+* [lab](../platform/services/lab/agent/card.md) - HTTPS for LAN services through Caddy with the homelab CA in CT 107 (lab.home).
 * [metryki](../platform/services/metryki/card.md) - Platform service metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher and Beszel agent of CT 101, stack metryki.
 * [pocket-id](../platform/services/pocket-id/card.md) - Platform service Pocket ID - the one passkey identity provider (OIDC) plus oauth2-proxy forward auth, stack pocket-id in CT 109.
+* [pocket-id](../platform/services/pocket-id/agent/card.md) - Pocket ID (passkeys, OIDC) and oauth2-proxy forward auth in CT 109, behind lab.home:1411 and :4180.
 * [smoke](../platform/services/smoke/card.md) - Platform service smoke - smoke checks of every stack and component every 30 min, renowacja (deploy after merge with rollback), daily drift check and weekly image cleanup, timers in CT 103.
 * [tailnet](../platform/services/tailnet/card.md) - Platform service tailnet - shared Tailscale Serve nodes in CT 101 that give LAN apps without their own sidecar an HTTPS name in the tailnet.
+* [tailnet](../platform/services/tailnet/agent/card.md) - Stack tailnet in CT 101: Tailscale Serve nodes immich, ha, pliki, status, kontenery for apps without their own sidecar.
 * [updates](../platform/services/updates/card.md) - Platform service updates - one service from three code folders - security-only unattended-upgrades in the containers, the hourly update report of the Proxmox hosts, and WUD watching the CT 109 images.
 * [vaultwarden](../platform/services/vaultwarden/card.md) - Platform service Vaultwarden - the only password vault, in CT 109 behind a Tailscale sidecar; deployed by hand by the owner (deploy manual, no pve-op manifest).
+* [vaultwarden](../platform/services/vaultwarden/agent/card.md) - Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, restore, /admin state, owner emergency access.
 * [vzdump-check](../platform/services/vzdump-check/card.md) - Platform service vzdump-check - read-only verdict on the nightly backup on pve (all vzdump tasks since 01:55, ASUS wake, database dumps, offsite copy, network disk), daily 06:00 and after the night.
 * [wiedza](../platform/services/wiedza/card.md) - Platform service wiedza - the knowledge page that shows every OKF card as a graph and a reader, built from origin/main in CT 103 and served read-only by nginx in CT 101.
 * [secrets](../platform/standards/secrets/card.md) - Platform standard for secrets - registry, vault, one token per service, what agents may and may not do with a secret.
@@ -139,6 +163,9 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [nas](../infra/nodes/nas/card.md) - Physical node nas - the 750 GB HDD on Lenovo and the Samba container CT 106 (192.168.51.23) that shares it, with its firewall.
 * [iphone-kopia](../modules/iphone-kopia/card.md) - Module iphone-kopia - the nightly encrypted iPhone backup (idevicebackup2 over Wi-Fi or cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
 * [nas](nas.md) - Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB HDD at /mnt/szybki.
+* [nas](../platform/services/nas/agent/card.md) - CT 106 `nas` (192.168.51.23): Samba on the 750 GB HDD /mnt/szybki; shares wspolne, prywatne-pawel, prywatne-wiktoria.
+* [nightly-backup](../platform/services/nightly-backup/agent/card.md) - Nightly backup chain service card (deploy/nightly-backup on pve): events, process rules and agent profile; facts stay in OKF card backup.
+* [pbs](../platform/services/pbs/agent/card.md) - ASUS N550JK `pbs` (192.168.51.14): Proxmox VE + PBS, datastore wd12; on only ~01:55–04:47 for the nightly backup.
 * [backup](../platform/standards/backup/card.md) - Platform standard for backup - what the nightly vzdump covers, what needs its own job, the offsite copy, restore tests and how to check a night.
 * [iphone-kopia](../cezar/services/iphone-kopia/card.md) - CT 201 on ASUS: nightly encrypted iPhone backup over Wi-Fi (idevicebackup2) in the backup window; HA alerts after 3 days without one.
 * [nas](../cezar/services/nas/card.md) - CT 106 `nas` (192.168.51.23): Samba on the 750 GB HDD /mnt/szybki; shares wspolne, prywatne-pawel, prywatne-wiktoria.

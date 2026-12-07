@@ -4,7 +4,8 @@
 Cards come from check_okf.load_cards(): .ai/okf/*.md, the service folders .ai/cezar/services/<s>/,
 and the roots .ai/infra, .ai/platform, .ai/domains, .ai/modules. Memory cards (decisions/,
 policies/) stay in their own folder index. A card's section is its `domain`, else its `parent`
-when that is a known domain (module cards), else its parent card's section; anything else fails.
+when that is a known domain (module cards), else the `domain` of the agent.yaml beside a platform agent card, else its parent card's section;
+anything else fails.
 
   python3 scripts/okf/indeks.py            check: index.md equals the output (exit 1 otherwise)
   python3 scripts/okf/indeks.py --write    regenerate .ai/okf/index.md
@@ -60,18 +61,33 @@ def headings(root):
 
 def label(cid, fm):
     name = cid.rsplit("/", 1)[-1] if okf.tier_id(cid) or cid.startswith(okf.SERVICE_PREFIX) else cid
+    if cid.endswith("/agent"):  # platform/services/<s>/agent is the card of <s>
+        name = cid.split("/")[-2]
     return f"{name} (moved)" if fm.get("status") == "deprecated" else name
 
 
-def section_of(cid, cards, sections, seen=()):
+def agent_domain(cid, root):
+    """`domain` of the agent.yaml next to a platform agent card (those cards carry no domain), or None."""
+    path = os.path.join(root, posixpath.dirname(okf.card_file(cid)), "agent.yaml")
+    if not os.path.exists(path):
+        return None
+    try:
+        return (miniyaml.load(path) or {}).get("domain")
+    except (ValueError, AttributeError):
+        return None
+
+
+def section_of(cid, cards, sections, root, seen=()):
     fm = cards[cid][0]
     if fm.get("domain") in sections:
         return sections[fm["domain"]]
+    if not fm.get("parent") and agent_domain(cid, root) in sections:
+        return sections[agent_domain(cid, root)]
     parent = str(fm.get("parent") or "")
     if parent in sections:
         return sections[parent]
     if parent in cards and parent not in seen and cards[parent][0]:
-        return section_of(parent, cards, sections, seen + (cid,))
+        return section_of(parent, cards, sections, root, seen + (cid,))
     return None
 
 
@@ -82,7 +98,7 @@ def generate(root=ROOT):
     rows, errors = {}, []
     for cid, (fm, _, err) in sorted(cards.items(), key=lambda kv: (kv[0] != FIRST, kv[0])):
         where = okf.card_file(cid)
-        sec = None if err or not fm else section_of(cid, cards, sections)
+        sec = None if err or not fm else section_of(cid, cards, sections, root)
         if sec is None:
             errors.append(f"{where}: {err or 'no domain, and no parent that is a known domain'}")
             continue
