@@ -689,7 +689,65 @@ class Parsing(unittest.TestCase):
         self.assertIn("immich", known)  # RECZNE: renowacja comments „wdrożenie ręczne”
         files = [{"filename": f} for f in ("deploy/homepage/a", "deploy/vaultwarden/x",
                                            "deploy/README.md", "scripts/agent/x")]
-        self.assertEqual(wdrozenie.deploy_dirs(files, known), ["homepage"])
+        self.assertEqual(dirs_of(files, known), ["homepage"])
+
+
+def dirs_of(files, known):
+    return wdrozenie.deploy_dirs(files, known, sources.stosy().stos_z_sciezki)
+
+
+class StackPathsFromResolver(unittest.TestCase):
+    """HOM-1152: stack paths come from scripts/smoke/stosy.py, loaded as the services run."""
+
+    def stacks(self):
+        deploy = os.path.join(sources.ROOT, "deploy")
+        names = [n for n in os.listdir(deploy)
+                 if os.path.isfile(os.path.join(deploy, n, "manifest.json"))]
+        self.assertGreater(len(names), 20)
+        return names
+
+    def test_parity_for_every_stack_with_a_manifest(self):
+        edge = ["deploy/README.md", "deploy/homepage", "scripts/agent/x", "x/deploy/homepage/a",
+                ".ai/modules/homepage/module.yaml", ""]
+        known = set(self.stacks())
+        for name in sorted(known):
+            files = ["deploy/%s/manifest.json" % name, "deploy/%s/a/b" % name] + edge
+            before = sorted({n.split("/")[1] for n in files          # the rule until HOM-1152
+                             if n.startswith("deploy/") and n.count("/") >= 2} & known)
+            self.assertEqual(dirs_of([{"filename": f} for f in files], known), before, name)
+            self.assertEqual(before, [name])
+            self.assertEqual(os.path.normpath(os.path.join(
+                sources.ROOT, sources.stosy().katalog(name))),
+                os.path.join(sources.ROOT, "deploy", name))
+
+    def test_new_root_gives_the_new_paths(self):
+        files = [{"filename": ".ai/modules/homepage/kod/compose.yaml"}]
+        self.assertEqual(dirs_of(files, {"homepage"}), ["homepage"])
+
+    def test_executor_reads_the_new_root_and_survives_a_broken_resolver(self):
+        said = []
+        github = mock.Mock(get=mock.Mock(
+            return_value=[{"filename": ".ai/modules/homepage/kod/compose.yaml"}]))
+        with tempfile.TemporaryDirectory() as tmp:
+            executor = ex.Executor(os.path.join(tmp, "executor.json"), github=github,
+                                   renowacja={"homepage"}, out=said.append)
+            self.assertEqual(executor._dirs({"pr": 1}), ["homepage"])
+            with mock.patch.object(sources, "STACK_PATHS", "scripts/smoke/brak.py"):
+                self.assertIsNone(executor._dirs({"pr": 1}))   # read again next tick
+        self.assertIn("brak.py", said[-1])
+
+    def test_import_as_the_services_do(self):
+        # merge-guard*.service: python3 -m, cwd = the checkout, PYTHONPATH = scripts/agent only
+        code = ("from merge_guard import __main__, web, sources, wdrozenie; "
+                "s = sources.stosy().stos_z_sciezki; "
+                "print(wdrozenie.deploy_dirs([{'filename': 'deploy/homepage/a'}], {'homepage'}, s))")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+        env.update(PYTHONPATH=os.path.join(sources.ROOT, "scripts", "agent"),
+                   PYTHONDONTWRITEBYTECODE="1")
+        r = subprocess.run([sys.executable, "-c", code], cwd=sources.ROOT, env=env,
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stdout.splitlines()), (0, ["['homepage']"]),
+                         r.stderr)
 
 
 class OldPathsStepBack(unittest.TestCase):
