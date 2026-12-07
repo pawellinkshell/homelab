@@ -21,11 +21,13 @@ The eval set is the router's own public eval/prompts.jsonl at tag v1.6.0, fetche
 $ROUTER_EVAL (default ~/.cache/homelab/jev-router/eval_prompts.jsonl).
 """
 import glob
+import importlib.util
 import hashlib
 import json
 import os
 import re
 import sys
+from importlib.machinery import SourceFileLoader
 from collections import Counter, defaultdict
 from datetime import datetime
 
@@ -173,6 +175,20 @@ def fields(u):
                                          "cache_creation_input_tokens", "output_tokens")]
 
 
+_TASK_COST = []
+
+
+def task_cost():
+    """deploy/claude-usage/task-cost, the repo's one price table (loaded once)."""
+    if not _TASK_COST:
+        path = os.path.join(HERE, "..", "..", "deploy", "claude-usage", "task-cost")
+        loader = SourceFileLoader("task_cost", path)
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("task_cost", loader))
+        loader.exec_module(mod)
+        _TASK_COST.append(mod)
+    return _TASK_COST[0]
+
+
 def parse_session(path):
     """Yield turns of the main thread: text, owner flag, per-call usage until the next turn."""
     entries = []
@@ -205,7 +221,7 @@ def parse_session(path):
                      and not (bg and not turns))  # first prompt of a background session is agent-written
             cur = {"text": text, "owner": owner, "compact": compact, "ts": ts(e["timestamp"]), "end": ts(e["timestamp"]),
                    "earlier": [x["text"] for x in turns[-2:]], "last_assistant": last_asst,
-                   "tools": recent_tools(tools), "images": images, "calls": [], "advisor": {}, "ctx": 0,
+                   "tools": recent_tools(tools), "images": images, "calls": [], "advisor_usd": 0.0, "ctx": 0,
                    "model": None, "n": len(turns) + 1}
             turns.append(cur)
         elif t == "assistant" and cur is not None:
@@ -232,9 +248,8 @@ def parse_session(path):
                 cur["ctx"] = sum(fields(msgs[-1] if msgs else u)[:3])
             for i in its:
                 if i.get("type") == "advisor_message":
-                    a = cur["advisor"].setdefault(i.get("model") or "?", [0, 0, 0, 0])
-                    for k, v in enumerate(fields(i)):
-                        a[k] += v
+                    # own model's rates, long-prompt threshold and cache-write split: task-cost
+                    cur["advisor_usd"] += task_cost().request_usd(i.get("model") or "?", i) or 0.0
     return turns, bg
 
 
@@ -252,7 +267,7 @@ def cmd_extract():
                 ctx = t["ctx"]
                 row = {"session": sid, "bg": bg, "n": t["n"], "ts": round(t["ts"]), "end": round(t["end"]), "owner": t["owner"],
                        "compact": t["compact"], "model": t["model"], "n_calls": len(t["calls"]), "ctx": ctx,
-                       "advisor": t["advisor"],
+                       "advisor_usd": t["advisor_usd"],
                        # first call (pays a model switch) + the rest summed: same prices, smaller file
                        "calls": t["calls"][:1] + ([[sum(c[i] for c in t["calls"][1:]) for i in range(4)]]
                                                   if len(t["calls"]) > 1 else [])}
@@ -359,7 +374,7 @@ def cost(calls, tier, cold_first=False):
 
 
 def advisor_cost(t):
-    return sum(cost([c], family(m)) for m, c in (t.get("advisor") or {}).items())
+    return t.get("advisor_usd", 0.0)  # rows extracted before HOM-1095 have none
 
 
 def context(t):
