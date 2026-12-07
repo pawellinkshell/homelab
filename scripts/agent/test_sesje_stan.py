@@ -212,6 +212,19 @@ class Ticks(unittest.TestCase):
         self.assertEqual(t["log_reads"], 1)          # the handoff prompt text does not count
         self.assertEqual(t["sesje_stan"], 1)
 
+    def test_tick_stats_count_advisor_iterations(self):
+        # HOM-1095 A1: advisor tokens are not in the top-level usage; tick_stats adds them.
+        tr = Path(_mkdtemp()) / "adv.jsonl"
+        usage = {"input_tokens": 10, "cache_read_input_tokens": 1000, "output_tokens": 5, "iterations": [
+            {"type": "message", "input_tokens": 10, "cache_read_input_tokens": 1000, "output_tokens": 5},
+            {"type": "advisor_message", "model": "claude-opus-5-5", "input_tokens": 7000, "output_tokens": 300}]}
+        rows = [{"type": "user", "timestamp": "2026-11-15T10:00:00Z", "message": {"content": "Supervisor tick (x)"}},
+                {"type": "assistant", "timestamp": "2026-11-15T10:00:01Z",
+                 "message": {"id": "m1", "usage": usage, "content": [{"type": "text", "text": "ok"}]}}]
+        tr.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+        t, = load().tick_stats([str(tr)])
+        self.assertEqual((t["calls"], t["tokens"]), (1, 1015 + 7300))
+
 
 if __name__ == "__main__":
     unittest.main()

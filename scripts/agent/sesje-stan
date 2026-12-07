@@ -425,7 +425,9 @@ def tick_stats(paths, since=None):
                 # the same message id and usage: count it once.
                 key = msg.get("id") or e.get("requestId")
                 u = msg.get("usage") or {}
-                call_tokens = sum(u.get(k) or 0 for k in (
+                # The top level sums only the "message" iterations; add the advisor's (HOM-1095).
+                adv = [i for i in u.get("iterations") or [] if i.get("type") == "advisor_message"]
+                call_tokens = sum(r.get(k) or 0 for r in [u] + adv for k in (
                     "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens",
                     "output_tokens"))
                 if key not in seen:

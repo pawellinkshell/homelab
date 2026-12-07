@@ -229,6 +229,14 @@ class Builder:
                 "output": int(u.get("output_tokens") or 0),
                 "cache_read_input_tokens": int(u.get("cache_read_input_tokens") or 0),
                 "cache_creation_input_tokens": int(u.get("cache_creation_input_tokens") or 0)}
+            # The top level sums only the "message" iterations; the advisor's go under their own
+            # keys, which Langfuse adds to the total (HOM-1095; their USD is already in line_usd).
+            adv = [i for i in u.get("iterations") or [] if i.get("type") == "advisor_message"]
+            for k, f in (("advisor_input", "input_tokens"), ("advisor_output", "output_tokens"),
+                         ("advisor_cache_read_input_tokens", "cache_read_input_tokens"),
+                         ("advisor_cache_creation_input_tokens", "cache_creation_input_tokens")):
+                if adv:
+                    g["usage"][k] = sum(int(i.get(f) or 0) for i in adv)
             usd = self.usd(model, u)
             if usd is not None:
                 g["cost"] = {"total": round(usd, 6)}
