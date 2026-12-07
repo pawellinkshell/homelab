@@ -568,8 +568,11 @@ class EditBase(Repo):
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
                 mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
                 mock.patch.object(pu, "pr_base", side_effect=ahead), \
+                mock.patch.object(pu, "merge_base", side_effect=lambda t, b: ("HEAD~2", "HEAD~2")), \
                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
-            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+            # the published head (HEAD~1) has a real diff of its own: an empty one is class C (review B cdcf73312c8e)
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"),
+                                         local={"docs/b.md": "b" + chr(10)})
         self.assertEqual(code, 0, err)
         self.assertEqual(send.call_count, 1)
 
@@ -815,6 +818,14 @@ class PublishedDiff(Repo):
                                            (dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 1\n")}), more, "A", "B")):
             with self.subTest(change="%s->%s" % (old, new)):
                 self.assert_class_change(self.edit(published, local, "--wdrozenie", self.DEPLOY), old, new)
+
+    def test_an_empty_published_diff_still_counts_as_class_c(self):
+        """Review B cdcf73312c8e: check_forma wants class C for an empty diff, so a docs edit (A) is refused too."""
+        real = pu.diff_files
+        def empty_published(base, rev, *rest):  # the published head is HEAD~1 in edit()
+            return [] if rev == pu.run(["git", "rev-parse", "HEAD~1"]).stdout.strip() else real(base, rev, *rest)
+        with mock.patch.object(pu, "diff_files", side_effect=empty_published):
+            self.assert_class_change(self.edit(self.DOCS, {"docs/b.md": "b\n"}), "C", "A")
 
     def test_same_class_edit_passes_check_forma_for_both_heads(self):
         published = dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 2\n")})
