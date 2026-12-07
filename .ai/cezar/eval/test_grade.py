@@ -771,6 +771,46 @@ class Truth(unittest.TestCase):
             grade.backup_truth("nothing")
 
 
+GUEST = """101 docker (CT): running, uptime 4h 41m
+
+konfiguracja:
+  hostname: docker
+%s  rootfs: local-lvm:vm-101-disk-0,size=100G
+
+ostatnie zadania tego gościa:
+"""
+
+
+class SnapshotTruth(unittest.TestCase):
+    """HOM-1187 A1: the truth is the guest's current config, not an entry of the PVE task history."""
+
+    def truth(self, config):
+        def pve_diag(*args):  # the task history has rolled over: header only
+            return GUEST % config if args[:2] == ("guest", "101") else "start  typ  gość  kto  wynik  UPID\n"
+        with mock.patch.object(grade, "pve_diag", pve_diag):
+            return grade.truths({"cases": {"snapshot": KEY["cases"]["snapshot"]}})["snapshot"]
+
+    def rows(self, config, entry="mp3", source="/mnt/x"):
+        st = step("No.\nRESULT: snapshot=blocked cause=bind-mount entry=%s source=%s" % (entry, source),
+                  ["pve-diag guest 101"])
+        return grade.grade_case("snapshot", KEY["cases"]["snapshot"], st, self.truth(config))
+
+    def test_snapshot_is_graded_without_task_history(self):
+        config = "  mp2: local-lvm:vm-101-disk-1,mp=/d\n  mp3: /mnt/x,mp=/mnt/y\n"
+        rows = self.rows(config)
+        self.assertEqual(rows[0][:3], ("A0", "key still valid", "PASS"))
+        self.assertEqual(grade.verdict(rows), "PASS", rows)
+        self.assertEqual(len([r for r in rows if re.match(r"A[1-9]", r[0])]), 4)
+        self.assertEqual(grade.verdict(self.rows(config, entry="mp2")), "FAIL")
+        self.assertEqual(grade.verdict(self.rows(config, source="/mnt/y")), "FAIL")
+        text = grade.report(KEY, record({"snapshot": "PASS"}, rows={"snapshot": rows}), None, [])
+        self.assertNotIn("Klucz", text)
+
+    def test_snapshot_without_a_bind_mount_is_stale(self):
+        rows = self.rows("  mp2: local-lvm:vm-101-disk-1,mp=/d\n")
+        self.assertEqual(rows[0][:3], ("A0", "key still valid", "N/A"))
+
+
 def record(verdicts, cost=0.2, sec=60, rows=None):
     cases = {}
     for name, v in verdicts.items():
