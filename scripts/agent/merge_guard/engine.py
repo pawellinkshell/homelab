@@ -35,6 +35,7 @@ from .model import (CLASSES, MERGED, REVIEWS, Action, Decision, Facts, Hold, Res
 
 MAX_ROUNDS = 2                # owner D3 2026-12-03 (HOM-854/HOM-860): after the 2nd FAIL ask the owner
 LIMIT_WINDOW = 5 * 3600       # s: a limit with no known reset time ends at the latest after this
+RUN_LIMIT_ASK = ":limit"    # HOM-1188: on the generic escalation key
 BURNED = ":burned"          # HOM-865: the round key of an escalated failing head (failed_shas)
 GRANTED_RETURN = ":return-extra"  # HOM-865: a return past MAX_ROUNDS, under an owner grant
 ROUND_SUFFIXES = (":return", GRANTED_RETURN, BURNED)  # the keys that burned a round of a head
@@ -356,6 +357,10 @@ def _ask(facts, stage):
         ask = key + ":escalate"  # never a round key (ROUND_SUFFIXES)
         return (Action.WAIT_OWNER if ask in facts.done else Action.ESCALATE), ask
     key = _key(facts, stage, action)
+    # HOM-1188: its own key, so a reverted engine still escalates after its retry; the generic key
+    # done means an engine before this already asked
+    if status == Status.RUN_LIMIT and key not in facts.done:
+        key += RUN_LIMIT_ASK
     if action == Action.RETURN_FOR_FIX:  # HOM-865: any round key of the head counts as done: a
         for suffix in ROUND_SUFFIXES:  # change of the rounds, or a reopen (`:burned`), never returns twice
             done = "mg:%d:%s%s" % (facts.pr, facts.sha, suffix)
@@ -470,7 +475,10 @@ def _exhausted(facts, decision, stages, budget, burns):
     # (review B5 of bb96e83); the executor marks only the keys not done yet.
     keys = (key, "mg:%d:%s%s" % (facts.pr, facts.sha, BURNED)) if burns else (key,)
     action = Action.WAIT_OWNER if all(k in facts.done for k in keys) else Action.ESCALATE
-    return decision(action, stages, "%d fix rounds used up: no more without the owner" % budget,
+    reason = "%d fix rounds used up: no more without the owner" % budget
+    if any(stage_status(facts, s) == Status.RUN_LIMIT for s in REVIEWS):
+        reason += "; limit recenzji: pr-review odmawia kolejnego przebiegu (kod 5)"
+    return decision(action, stages, reason,
                     keys=keys, burns_round=burns and action == Action.ESCALATE, exhausted=True)
 
 

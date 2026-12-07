@@ -280,10 +280,12 @@ def owner_line(row, conflicted=False):
     if conflicted:
         return CONFLICT_LINE
     if row.get("exhausted"):
+        limited = "limit_recenzji" in (row.get("statuses") or {}).values()
+        prefix = "limit recenzji (pr-review, kod 5); " if limited else ""
         needed = needed_grant(row)
         if needed > 9:
-            return "limit rund wyczerpany (%s), ponad 9 dodatkowych: zamknij PR" % _rounds(row)
-        return ("limit rund wyczerpany (%s): „Dodaj rundy” w panelu merge-guard z kodem TOTP "
+            return prefix + "limit rund wyczerpany (%s), ponad 9 dodatkowych: zamknij PR" % _rounds(row)
+        return prefix + ("limit rund wyczerpany (%s): „Dodaj rundy” w panelu merge-guard z kodem TOTP "
                 "(HOM-1011), albo dopisz w CT 103 do `/etc/homelab/merge-guard-rundy` "
                 "linię `%s %d HOM-xx` (jedna runda więcej), albo zamknij PR"
                 % (_rounds(row), row.get("pr") or "<PR>", needed))
