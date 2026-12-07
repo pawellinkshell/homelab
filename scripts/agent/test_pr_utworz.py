@@ -98,7 +98,7 @@ EVID = ["--dowod", "A1, A2=`python3 t.py` OK"]
 class Repo(unittest.TestCase):
     """`pu.main(--dry-run)` in a temporary repo: one base commit, one change."""
 
-    def run_main(self, changes, *args, mode=("--dry-run",), issue_file=True):
+    def run_main(self, changes, *args, mode=("--dry-run",), issue_file=True, local=None):
         with tempfile.TemporaryDirectory() as d:
             def write(files, msg):
                 for name, text in files.items():
@@ -111,6 +111,8 @@ class Repo(unittest.TestCase):
             subprocess.run(["git", "init", "-q", "-b", "hom-9-x", d], check=True)
             write({name: base for name, (base, _) in changes.items()}, "chore: base (HOM-9)")
             write({name: head for name, (_, head) in changes.items()}, "chore: change (HOM-9)")
+            if local:
+                write(local, "chore: unpushed (HOM-9)")
             Path(d, "issue.md").write_text(ISSUE, encoding="utf-8")
             out, err = io.StringIO(), io.StringIO()
             with contextlib.ExitStack() as stack:
@@ -722,6 +724,84 @@ class EditBase(Repo):
         self.assertEqual(bases, [None, "HEAD~1"])
         self.assertEqual(code, 0, err)
         self.assertEqual(send.call_count, 1)
+
+
+class PublishedDiff(Repo):
+    """HOM-1105 B3: an edit replaces the body of the still published head, so the body keeps what that
+    diff needs and what the local one needs; `Klasa:` is the local diff's."""
+    DOCS = {"docs/a.md": ("a\n", "b\n")}
+    SPLIIT, POCKET = "deploy/spliit/compose.yml", "deploy/pocket-id/compose.yml"
+    CARD_PATH = ".ai/okf/pr-review.md"
+    PLAN = "ssh pve-op app-deploy spliit; Sprawdzenie: smoke; Wycofanie: revert PR"
+
+    def edit(self, published, local, *args, oids=()):
+        """Three commits: base, the published PR head, the unpushed local one."""
+        def sha(rev):
+            return pu.run(["git", "rev-parse", rev]).stdout.strip()
+        revs = iter(oids)
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "pr_base", side_effect=lambda n, t: ("HEAD~1", sha(next(revs, "HEAD~1")))), \
+                mock.patch.object(pu, "merge_base", side_effect=lambda t, b: ("HEAD~2", "HEAD~2")), \
+                mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+            code, _, err = self.run_main(published, "--zmiany", "Z.", *args, mode=("--edytuj", "5"), local=local)
+        return code, err, [c.args[1] for c in send.call_args_list]
+
+    def assert_blocked(self, result, text):
+        code, err, sent = result
+        self.assertEqual((code, sent), (1, []), err)
+        self.assertIn("E: " + text, err)
+
+    def assert_sent(self, result, klasa):
+        code, err, sent = result
+        self.assertEqual((code, len(sent)), (0, 1), err)
+        self.assertIn("Klasa: %s\n" % klasa, sent[0])
+        return sent[0]
+
+    def test_reverted_deploy_change_still_needs_its_plan(self):
+        published = dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 2\n")})
+        revert = {self.SPLIIT: "a: 1\n"}  # class B published, class A local
+        self.assert_blocked(self.edit(published, revert), "plan wdrożenia")
+        self.assert_sent(self.edit(published, revert, "--wdrozenie", self.PLAN), "A")
+
+    def test_second_target_needs_both_in_the_plan(self):
+        published = {self.SPLIIT: ("a: 1\n", "a: 2\n"), self.POCKET: ("a: 1\n", "a: 1\n")}
+        more = {self.POCKET: "a: 2\n"}
+        self.assert_blocked(self.edit(published, more, "--wdrozenie", self.PLAN), "plan wdrożenia")
+        self.assert_sent(self.edit(published, more, "--wdrozenie", "app-deploy pocket-id; " + self.PLAN), "B")
+
+    def test_unpushed_change_from_a_to_b(self):
+        published = dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 1\n")})
+        more = {self.SPLIIT: "a: 2\n"}
+        self.assert_blocked(self.edit(published, more), "plan wdrożenia")
+        self.assert_sent(self.edit(published, more, "--wdrozenie", self.PLAN), "B")
+
+    def test_reverted_card_still_needs_its_delta(self):
+        published = dict(self.DOCS, **{self.CARD_PATH: (CARD, CARD.replace("old", "new"))})
+        revert = {self.CARD_PATH: CARD}
+        self.assert_blocked(self.edit(published, revert), "card delta")
+        body = self.assert_sent(self.edit(published, revert, "--delta", "pr-review=Zmienione: description"), "A")
+        self.assertIn("`%s`: Zmienione" % self.CARD_PATH, body)
+
+    def test_reverted_path_still_needs_its_body_line(self):
+        published = dict(self.DOCS, **{"CLAUDE.md": ("a\n", "b\n")})
+        revert = {"CLAUDE.md": "a\n"}
+        self.assert_blocked(self.edit(published, revert), "PR body has no line `Eval")
+        self.assert_sent(self.edit(published, revert, "--eval", "agent-eval-rfc run 1"), "A")
+
+    def test_published_files_are_read_at_the_rechecked_pr_head(self):
+        published = {"docs/a.md": ("a\n", "b\n")}
+        more = {"docs/a.md": "c\n"}
+        real, reads = cf.git_files, []
+        def spy(base, head="HEAD"):
+            reads.append((base, head, pu.run(["git", "rev-parse", "HEAD~1"]).stdout.strip()))
+            return real(base, head)
+        with mock.patch.object(cf, "git_files", side_effect=spy):
+            self.assert_sent(self.edit(published, more), "A")
+        self.assertTrue([1 for base, head, oid in reads if (base, head) == ("HEAD~2", oid)], reads)
+        code, err, sent = self.edit(published, more, oids=("HEAD~1", "HEAD"))  # the head moved
+        self.assertEqual((code, sent), (1, []), err)
+        self.assertIn("changed while", err)
 
 
 class LineOnlyAndHost(Repo):
