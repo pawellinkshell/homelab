@@ -507,7 +507,7 @@ class HomelabPrTest(Base):
                 self.assertEqual(run["end"], "ok", out)
 
     def test_pr_open_sees_the_branch_move(self):
-        """Review B B3 (PR 1084): the git dir pr-open gives pr-utworz links the live refs and HEAD, so its
+        """Review B B3 (PR 1084): the git dir pr-open gives pr-utworz links the live refs, so its
         final HEAD check sees a commit made while it runs, not a frozen copy of the branch."""
         os.environ["MOVE_REPO"] = self.repo
         try:
