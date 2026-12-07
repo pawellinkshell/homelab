@@ -160,15 +160,15 @@ class Pass(unittest.TestCase):
         self.assertIn("nie powstało", body)
 
     def test_manual_stack_with_safe_pipeline_is_deployed(self):
-        """HOM-1192 A1: zdrowie, beets, tailnet, wud-krytyczne and built images deploy."""
+        """HOM-1192 A1: jellyfin, beets, tailnet, wud-krytyczne and built images deploy."""
         self.state()
         hist = [commit("c3", "z (#26)"), commit("c2", "y (#25)"), commit("c1", "x (#24)"),
                 commit("old", "")]
-        files = {"c1": ["deploy/zdrowie/Dockerfile", "deploy/zdrowie/docker-compose.yml"],
+        files = {"c1": ["deploy/jellyfin/Dockerfile", "deploy/jellyfin/docker-compose.yml"],
                  "c2": ["deploy/beets/essentia/requirements.txt", "deploy/tailnet/docker-compose.yml"],
                  "c3": ["deploy/wud-krytyczne/docker-compose.yml", "deploy/poczta/Dockerfile"]}
         rc, calls, fake, st = self.go(hist, files)
-        self.assertEqual(sorted(calls), ["beets", "poczta", "tailnet", "wud-krytyczne", "zdrowie"])
+        self.assertEqual(sorted(calls), ["beets", "jellyfin", "poczta", "tailnet", "wud-krytyczne"])
         self.assertFalse(self.linear.called)
         self.assertTrue(all(b.startswith("✅") for _, b in fake.comments()))
         self.assertEqual(sorted(p for m, p, f in self.labels(fake) if m == "POST"),
@@ -176,10 +176,10 @@ class Pass(unittest.TestCase):
         # a smoke ❌ rolls back and labels `wycofane`, as for every automatic stack
         self.state()
         rc, calls, fake, st = self.go([commit("c1", "x (#24)"), commit("old", "")],
-                                      {"c1": ["deploy/zdrowie/docker-compose.yml"]},
+                                      {"c1": ["deploy/jellyfin/docker-compose.yml"]},
                                       wdroz=(1, "smoke ❌ → wycofuję"))
         self.assertIn(("POST", "24/labels", {"labels[]": "wycofane"}), self.labels(fake))
-        self.assertEqual(st["wstrzymane"], {"zdrowie": "HOM-900"})
+        self.assertEqual(st["wstrzymane"], {"jellyfin": "HOM-900"})
 
     def test_stack_outside_apps_says_so(self):
         """HOM-1192 A4: no app-deploy pipeline → no deploy, a reason, no owner issue."""
@@ -198,18 +198,21 @@ class Pass(unittest.TestCase):
             stacks = set(tomllib.load(f)["apps"]["stacks"])
         self.assertEqual(r.SCALENIA | (set(r.RECZNE) - r.KOMPONENTY), stacks)
         self.assertFalse(set(r.RECZNE) & r.SCALENIA)
-        self.assertEqual(set(r.RECZNE) - r.KOMPONENTY, {"immich", "pocket-id", "langfuse"})
+        self.assertEqual(set(r.RECZNE) - r.KOMPONENTY, {"immich", "pocket-id", "langfuse", "zdrowie"})
 
     def test_tryb_branches(self):
         """HOM-1192 A3: the one branching of renowacja."""
         bot, other = {"files": []}, {"files": [], "inne": True}
         self.assertEqual(r.tryb("homepage", bot), ("wdroz", None))
-        self.assertEqual(r.tryb("zdrowie", {"files": ["deploy/zdrowie/Dockerfile"]}), ("wdroz", None))
+        self.assertEqual(r.tryb("beets", {"files": ["deploy/beets/Dockerfile"]}), ("wdroz", None))
+        self.assertEqual(r.tryb("zdrowie", bot)[0], "wlasciciel")  # Grafana migrates its DB
         self.assertEqual(r.tryb("tailnet", bot), ("wdroz", None))
         self.assertEqual(r.tryb("bramka", other), ("wdroz", None))
         self.assertEqual(r.tryb("immich", bot)[0], "wlasciciel")
         self.assertEqual(r.tryb("langfuse", bot)[0], "wlasciciel")
         self.assertEqual(r.tryb("immich", other)[0], "komentarz")      # the agent merged it
+        mixed = {"files": [], "inne": True, "renovate": True}                # Renovate and the agent in one batch
+        self.assertEqual(r.tryb("immich", mixed)[0], "wlasciciel")
         self.assertEqual(r.tryb("ct101-op", other)[0], "komentarz")    # night-only component
         self.assertEqual(r.tryb("bramka", bot)[0], "komentarz")        # Renovate in a component
         self.assertEqual(r.tryb("vaultwarden", bot)[0], "komentarz")
