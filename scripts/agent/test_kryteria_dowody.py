@@ -268,6 +268,35 @@ class SuffixCards(unittest.TestCase):
         self.assertEqual(out, ["E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)" % long])
 
 
+class SiblingCards(unittest.TestCase):
+    """HOM-1105 (review B 3aad54cac1eb): card x beside a changed sibling with a similar name."""
+
+    X = ".ai/okf/x.md"
+    SIBLINGS = tuple(".ai/okf/%s.md" % s for s in
+                     (".x", "x.", "-x", "x-", "_x", "x-y", "y-x", "x.y", "y.x", "X")) + (
+        ".ai/cezar/services/x/card.md", ".ai/modules/x/card.md", ".ai/platform/policies/x.md")
+
+    def check(self, rows, sibling, with_diff):
+        diff = diff_of(self.X, ["a"], ["b"]) + diff_of(sibling, ["a"], ["b"]) if with_diff else None
+        return kd.findings(ISSUE, [delta_body(*rows)], [self.X, sibling], diff=diff)
+
+    def test_a_sibling_name_never_stands_for_the_card(self):
+        for sibling in self.SIBLINGS:
+            sid = kd.card_id(sibling)
+            own = "`%s`: Dodane: fakt." % sibling
+            without_x = [[own]]
+            if sid != "x":  # the same id names both cards, as on main
+                without_x += [[own, "%s: Dodane: drugi." % sid], [own + " Jak %s opisuje." % sid],
+                              ["%s: Dodane: drugi." % sid]]
+            for with_diff in (False, True):
+                for rows in without_x:
+                    out = self.check(rows, sibling, with_diff)
+                    self.assertTrue([f for f in out if self.X in f], (rows, with_diff, out))
+                for entry in ("`%s`: Dodane: drugi." % self.X, "x: Dodane: drugi."):
+                    for rows in ([own, entry], [entry, own]):
+                        self.assertEqual(self.check(rows, sibling, with_diff), [], (rows, with_diff))
+
+
 class NamesOutsideSafePath(unittest.TestCase):
     """HOM-1105: unusual card names are a later change; here they act as on main, as no card at all."""
 
