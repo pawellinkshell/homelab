@@ -269,15 +269,17 @@ nodes:
     # Form rules (HOM-645) hold before GitHub sees the PR; not a draft (HOM-564); a second round
     # replaces title and body of the open PR.
     type: check
-    # Snapshot = the branch tree (data files) with scripts/ from origin/main; git still sees the
-    # worktree through GIT_DIR. The child pr-utworz gets the env flags, not -I: the snapshot is its path.
+    # Snapshot = the branch tree (data files) with scripts/ from main, fetched by SHA (never ORCA_BASE,
+    # which only targets the PR, nor a local ref); git still sees the worktree through GIT_DIR.
+    # The child pr-utworz gets the env flags, not -I: the snapshot is its path.
     command: |
       set -o pipefail
       gd="$(git rev-parse --absolute-git-dir)" && wt="$(git rev-parse --show-toplevel)" &&
       snap="$(mktemp -d)" && trap 'rm -rf "$snap"' EXIT &&
-      git fetch -q origin "$ORCA_BASE" &&
+      git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" &&
+      echo "pr-open: scripts from main $main" &&
       git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" &&
-      git --no-replace-objects archive FETCH_HEAD scripts | tar -x -C "$snap" &&
+      git --no-replace-objects archive "$main" scripts | tar -x -C "$snap" &&
       cd "$snap" && env -u PYTHONPATH GIT_DIR="$gd" GIT_WORK_TREE="$wt" PYTHONNOUSERSITE=1 \
         PYTHONDONTWRITEBYTECODE=1 python3 -I -B scripts/orca/pr-opis
   - id: pr
