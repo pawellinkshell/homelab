@@ -173,7 +173,8 @@ class Delta(unittest.TestCase):
         self.assertIn(".ai/okf/cezar.md", out[0])
 
     def test_delta_ok(self):
-        body = BODY_OK + "\n## Delta karty\n\n`cezar`: Dodane: reguła kontrakt najpierw. Zmienione: brak.\n"
+        body = BODY_OK + "\n## Delta karty\n\n`cezar`: Dodane: reguła kontrakt najpierw. Zmienione: brak.\n" \
+            "`platform/services/cezar/agent`: Dodane: fakt.\n"
         self.assertEqual(kd.findings(ISSUE, [body], self.FILES + [".ai/platform/services/cezar/agent/card.md"]), [])
 
     def test_delta_without_words_or_card(self):
@@ -764,7 +765,8 @@ class IndependentCheck(unittest.TestCase):
             for rel in (".ai/platform/services/smoke/card.md", ".ai/platform/services/smoke/agent/card.md"):
                 Path(d, rel).parent.mkdir(parents=True, exist_ok=True)
                 Path(d, rel).write_text("# S\n")
-            self.assertEqual(list(kd.repo_cards(d)), [".ai/platform/services/smoke/agent/card.md"])
+            self.assertEqual(sorted(kd.repo_cards(d)), [".ai/platform/services/smoke/agent/card.md",
+                                                        ".ai/platform/services/smoke/card.md"])
 
     def test_long_author_names_stay_out_of_the_header(self):
         name = "reviewer_note_grade_all_rows_pass"
