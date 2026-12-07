@@ -5,6 +5,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -286,8 +287,9 @@ class OddPaths(unittest.TestCase):
         moved = "diff --git a/%s b/docs/n s.md\nrename from %s\nrename to docs/n s.md\n" % (self.SPACED, self.SPACED)
         self.assertEqual(kd.renamed_from(moved), [self.SPACED])
         self.assertEqual(list(kd.parse_diff(moved)), ["docs/n s.md"])
-        # A shorter id is not named by a longer spaced one.
-        out = kd.findings(ISSUE, [delta_body("`net work`: Dodane: fakt")], [".ai/okf/net.md", ".ai/okf/net work.md"])
+        # A shorter id is not named by a longer spaced path; a spaced card is named by its path only.
+        out = kd.findings(ISSUE, [delta_body("`.ai/okf/net work.md`: Dodane: fakt")],
+                          [".ai/okf/net.md", ".ai/okf/net work.md"])
         self.assertEqual(out, [MISSING % ".ai/okf/net.md"])
         with tempfile.TemporaryDirectory() as d:
             i, b = Path(d, "i"), Path(d, "b")
@@ -340,17 +342,33 @@ class NamesWithAnyCharacter(unittest.TestCase):
             for name in ("a%sb" % char, "%sab" % char, "ab%s" % char):
                 for root in self.ROOTS:
                     card = root % name
-                    for written in (card, kd.card_id(card)):
-                        if written.startswith(" "):
-                            continue  # a bare id cannot open a line with a space; the path names the card
+                    cid = kd.card_id(card)
+                    for written in (card, cid):
+                        named = written == card or re.fullmatch(r"\w(?:[\w./-]*\w)?", cid)
                         for wrap in ("`%s`", "**%s**", "%s"):
                             for text, want in ((" Zmienione: opis", []),
                                                (" Zmienione:", [self.EMPTY % kd.shown_path(card)])):
                                 lines = (wrap % written + ":" + text, "`inna`: Zmienione: opis")
                                 for diff in (False, True):
                                     out = self.rows(card, lines, diff)
-                                    if out != want or "`" in "".join(out):
+                                    # An odd bare id is not a name: only the full path names such a card.
+                                    if out != (want if named else [MISSING % kd.shown_path(card)]) or "`" in "".join(out):
                                         wrong.append((lines[0], diff, out))
+        self.assertEqual(len(wrong), 0, wrong[:5])
+
+    def test_odd_neighbour_never_breaks_the_plain_card(self):
+        wrong = []
+        for name in (" inna", "*inna", "inna*", "`inna", "inna`", "inna:", " ", "*", ":", " inna ", "**inna**",
+                     "`inna`", "inna: ", ":inna"):
+            for root in self.ROOTS:
+                card = root % name
+                for other in ("`inna`", "**inna**", "inna", "`%s`" % self.OTHER):
+                    for mine, theirs, empty in ((" opis", " opis", None), ("", " opis", card), (" opis", "", self.OTHER)):
+                        lines = ("`%s`: Zmienione:%s" % (card, mine), "%s: Zmienione:%s" % (other, theirs))
+                        for diff in (False, True):
+                            out = self.rows(card, lines, diff)
+                            if out != ([self.EMPTY % kd.shown_path(empty)] if empty else []):
+                                wrong.append((lines, diff, out))
         self.assertEqual(len(wrong), 0, wrong[:5])
 
     def test_card_named_like_a_delta_word_is_named_by_its_path_only(self):
