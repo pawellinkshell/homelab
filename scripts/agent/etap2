@@ -114,6 +114,12 @@ NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
 # Arguments are the token of the pve-op program and its two options; each starts after one space, so it is linear.
 COMMAND = re.compile(r"ssh pve-op ([a-z][a-z-]*)(?: (?:--lines|--since|[A-Za-z0-9][A-Za-z0-9._@:-]*))*")
 PVE_OP = re.compile(r"pve-op", re.I)
+# (min, max) arguments per pve-op operation, as its nargs() calls; a test pins the keys to pve-op's operations
+ARGS = {"help": (0, 0), "recent": (0, 1), "status": (2, 2), "logs": (2, 6), "diag": (2, 2), "deploy-diff": (1, 1),
+        "app-diff": (1, 1), "drift": (0, 1), "run-unit": (2, 2), "restart": (2, 2), "snapshot": (2, 2),
+        "apt-upgrade": (1, 1), "mkdir-app": (2, 2), "app-deploy": (1, 1), "app-rollback": (1, 1),
+        "asus-poweroff": (0, 0), "deploy": (1, 1), "deploy-rollback": (1, 1), "self-update-diff": (0, 0),
+        "self-update": (0, 0)}
 
 
 # ---------- pure functions (tested) ----------
@@ -164,6 +170,9 @@ def other_pve_op(text, operations):
         if PVE_OP.search(piece):
             command = COMMAND.fullmatch(piece) if i % 2 and len(pieces) % 2 else None
             if not command or command[1] not in operations:
+                return True
+            low, high = ARGS.get(command[1], (0, 99))
+            if not low <= len(piece.split()) - 3 <= high:
                 return True
     return False
 
@@ -281,8 +290,8 @@ def plan(body, files, klasa, policy=None):
     braki += ["etykieta `%s:` występuje więcej niż raz; zostaw jedną" % x for x in dup]
     if not dup:
         want = step_text(targets, pol)
-        # list and bold marks around the part are not text of it
-        if want and " ".join(parts.get("Wdrożenie", "").split()).strip(" *;.-") != want:
+        # list and bold marks around the part are not text of it; whitespace inside it is
+        if want and parts.get("Wdrożenie", "").strip(" \t\n*;.-") != want:
             braki.append("metoda: część `Wdrożenie:` ma brzmieć dokładnie: %s" % want)
         for label, ops, kind, gap in (
                 ("Sprawdzenie", read_ops, "odczytu",
