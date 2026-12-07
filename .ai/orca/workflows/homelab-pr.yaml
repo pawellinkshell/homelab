@@ -182,7 +182,7 @@ nodes:
   - id: c-classes
     name: Class C - full rule
     # Exit 0: every changed file is class A or B. Exit 1: a class C file or a file in no class
-    # (both are owner merges), listed in the output. Classifier and class list from origin/main.
+    # (both are owner merges), listed in the output. Classifier and class list from pinned main.
     # Any error is also non-zero, so it goes to the owner, never to pr-text.
     type: check
     command: |
@@ -276,6 +276,21 @@ nodes:
     # The child pr-utworz gets the env flags, not -I: the snapshot is its path.
     command: |
       set -o pipefail
+      # A BRAK entry (no command in the matrix row) never reaches pr-opis or the checker, whatever its
+      # reason quotes; unreadable dowody stop here too (review B B5, PR 1075).
+      python3 -I - "$(git rev-parse --git-dir)/orca-pr.json" <<'EOF' || exit 1
+      import json, re, sys
+      try:
+          d = json.load(open(sys.argv[1], encoding="utf-8"))["dowody"]
+      except Exception as e:
+          sys.exit("dowody: orca-pr.json unreadable (%s): no PR" % e)
+      if type(d) is not list or not all(type(x) is str for x in d):
+          sys.exit("dowody: not a list of strings: no PR")
+      brak = [x for x in d if re.search(r"(^|=)\s*BRAK\b", x, re.I)]
+      if brak:
+          sys.exit("dowody: no evidence for %s (BRAK): no PR, the run reports to the owner"
+                   % ", ".join(x.split("=", 1)[0].strip() for x in brak))
+      EOF
       gd="$(git rev-parse --absolute-git-dir)" && wt="$(git rev-parse --show-toplevel)" &&
       snap="$(mktemp -d)" && trap 'rm -rf "$snap"' EXIT &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
@@ -321,18 +336,28 @@ nodes:
         mark="<!-- orca-raport run=$ORCA_RUN_ID wynik=blad -->"
         if [ -z "$ORCA_ISSUE" ]; then
           echo "no main: no fallback comment, the run has no issue"
-        elif ! seen="$("${ORCA_BIN:-orca}" linear issue "$ORCA_ISSUE" --comments --json)" ||
-             ! printf '%s' "$seen" | python3 -I -c 'import json, sys
-      d = json.load(sys.stdin)
-      sys.exit(0 if d.get("ok") is not False and isinstance(d["result"]["comments"], list) else 1)'; then
-          echo "no main: no fallback comment, the comments of $ORCA_ISSUE could not be read"
-        elif printf '%s' "$seen" | python3 -I -c 'import json, sys
-      sys.exit(0 if any(sys.argv[1] in (c.get("body") or "") for c in json.load(sys.stdin)["result"]["comments"]) else 1)' "$mark"; then
-          echo "no main: no fallback comment, $ORCA_ISSUE already has the marker of this run"
         else
-          printf '%s\n\n%s\n' "$mark" \
-            "Przebieg $ORCA_RUN_ID nieudany; raportu nie uruchomiono, bo pobranie main się nie powiodło." |
-            "${ORCA_BIN:-orca}" linear comment add "$ORCA_ISSUE" --body-file - --json
+          # Only exit 0 writes: read ok, every comment a dict with a string (or empty) body, no marker.
+          # 3 = marker there; anything else (failed read, parse error, crash) = no write.
+          if seen="$("${ORCA_BIN:-orca}" linear issue "$ORCA_ISSUE" --comments --json)"; then
+            printf '%s' "$seen" | python3 -I -c 'import json, sys
+      d = json.load(sys.stdin)
+      r = d.get("result") if type(d) is dict and d.get("ok") is not False else None
+      c = r.get("comments") if type(r) is dict else None
+      if type(c) is not list or not all(type(x) is dict and type(x.get("body")) in (str, type(None)) for x in c):
+          sys.exit(2)
+      sys.exit(3 if any(sys.argv[1] in (x.get("body") or "") for x in c) else 0)' "$mark"
+            rc=$?
+          else
+            rc="read $?"
+          fi
+          case $rc in
+            0) printf '%s\n\n%s\n' "$mark" \
+                 "Przebieg $ORCA_RUN_ID nieudany; raportu nie uruchomiono, bo pobranie main się nie powiodło." |
+                 "${ORCA_BIN:-orca}" linear comment add "$ORCA_ISSUE" --body-file - --json ;;
+            3) echo "no main: no fallback comment, $ORCA_ISSUE already has the marker of this run" ;;
+            *) echo "no main: no fallback comment, the comments of $ORCA_ISSUE could not be read or parsed (exit $rc)" ;;
+          esac
         fi
         exit 1
       fi
