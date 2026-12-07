@@ -43,13 +43,14 @@
   "automerge": false,
   "automergeType": "pr",
   "platformAutomerge": false,
-  "automergeSchedule": ["* 6-13 * * 6"],
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "dependencyDashboard": true,
   "dependencyDashboardTitle": "Renovate: przegląd aktualizacji obrazów",
   "commitMessagePrefix": "Aktualizacje:",
   "packageRules": [
     {
-      "description": "Automatyczny merge po zielonym „Sprawdzenia PR” (HOM-213): tylko obrazy w docker-compose.yml stosów, które pve-op app-deploy wdraża, a timer homelab-renowacja w CT 103 testuje (smoke, zdrowie kontenerów, konwersja Gotenberga) i w razie ❌ wycofuje. Wydania starsze niż 3 dni, żeby nie brać świeżo zepsutych. PR-y powstają w sobotę 06:00–08:59, merge 10:00–13:59: w tym czasie renowacja pyta Jev o informacje o wydaniu i czerwonym statusem jev/informacje-o-wydaniu (plus szkic) zostawia ryzykowne dla właściciela (HOM-302).",
+      "description": "Stosy wdrażane przez pve-op app-deploy i testowane przez homelab-renowacja w CT 103 (HOM-213). Renovate sam nie scala niczego (HOM-1191): scala wyłącznie merge-guard, o każdej porze, po zielonych bramach. Etykieta automerge zostaje, bo po niej renowacja pyta Jev o informacje o wydaniu (HOM-302) i wystawia status jev/informacje-o-wydaniu. PR-y powstają w sobotę 06:00–08:59, żeby Jev zdążył przed merge-guardem. Wiek wydania 3 dni (minimumReleaseAge) jest globalny, status renovate/stability-days wstrzymuje PR u merge-guarda.",
       "matchManagers": ["docker-compose"],
       "matchFileNames": [
         "deploy/homepage/docker-compose.yml",
@@ -69,17 +70,8 @@
         "deploy/immich-power-tools/docker-compose.yml"
       ],
       "matchUpdateTypes": ["patch", "minor", "digest", "pin", "pinDigest"],
-      "automerge": true,
       "schedule": ["* 6-8 * * 6"],
-      "automergeSchedule": ["* 10-13 * * 6"],
-      "minimumReleaseAge": "3 days",
       "addLabels": ["automerge"]
-    },
-    {
-      "description": "Skróty obrazów (digest, pinDigest) nie mają daty wydania. Od Renovate 42 domyślne minimumReleaseAgeBehaviour=timestamp-required trzyma je bez końca na statusie renovate/stability-days, więc nigdy nie łączą się same (HOM-470, PR #464). Brak daty nie blokuje (w stosach z automerge'em smoke i wycofanie robi dalej homelab-renowacja).",
-      "matchManagers": ["docker-compose"],
-      "matchUpdateTypes": ["digest", "pinDigest"],
-      "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
       "description": "Wersje główne czekają na zatwierdzenie w Dependency Dashboard.",
