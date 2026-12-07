@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
 """Tests of pr-utworz (HOM-645): the generated body passes check_forma."""
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import os
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _loader = importlib.machinery.SourceFileLoader("pr_utworz", os.path.join(HERE, "pr-utworz"))
@@ -59,6 +66,13 @@ class BodyTests(unittest.TestCase):
                                     "--wdrozenie", "app-deploy x", "--eval", "redakcyjna: literówka"])
         self.assertEqual((a.wdrozenie, a.eval), ("app-deploy x", "redakcyjna: literówka"))
 
+    def test_repeated_single_value_option_is_an_error(self):
+        """HOM-1105 A1: a second value never replaces the first one silently."""
+        base = ["--issue", "HOM-9", "--tytul", "t", "--zmiany", "z"]
+        for opt in ("--issue", "--tytul", "--wdrozenie", "--eval", "--issue-file", "--base", "--edytuj"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit, msg=opt):
+                pu.parser().parse_args(base + [opt, "1", opt, "2"])
+
     def test_bad_arguments(self):
         with self.assertRaises(pu.Usage):
             pu.parse_dowody(["evidence without a criterion"])
@@ -75,6 +89,666 @@ class BranchTests(unittest.TestCase):
     def test_worktree_branch_refused(self):
         self.assertEqual(len(pu.branch_findings("worktree-hom-12")), 1)
         self.assertEqual(pu.branch_findings("hom-12-opis"), [])
+
+
+CARD = "---\ntitle: pr-review\ndescription: old\n---\n\nFakt.\n"
+EVID = ["--dowod", "A1, A2=`python3 t.py` OK"]
+
+
+class Repo(unittest.TestCase):
+    """`pu.main(--dry-run)` in a temporary repo: one base commit, one change."""
+
+    def run_main(self, changes, *args, mode=("--dry-run",), issue_file=True):
+        with tempfile.TemporaryDirectory() as d:
+            def write(files, msg):
+                for name, text in files.items():
+                    Path(d, name).parent.mkdir(parents=True, exist_ok=True)
+                    Path(d, name).write_text(text, encoding="utf-8")
+                git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
+                subprocess.run(git + ["add", "."], check=True)
+                subprocess.run(git + ["commit", "-qm", msg], check=True)
+
+            subprocess.run(["git", "init", "-q", "-b", "hom-9-x", d], check=True)
+            write({name: base for name, (base, _) in changes.items()}, "chore: base (HOM-9)")
+            write({name: head for name, (_, head) in changes.items()}, "chore: change (HOM-9)")
+            Path(d, "issue.md").write_text(ISSUE, encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.ExitStack() as stack:
+                for name, fake in (("pr_base", lambda n, t: ("HEAD~1", t.head)), ("merge_base", lambda t, b: ("HEAD~1", "HEAD~1"))):
+                    if not isinstance(getattr(pu, name, None), mock.Mock):  # a test's own mock wins
+                        stack.enter_context(mock.patch.object(pu, name, side_effect=fake, create=True))
+                stack.enter_context(mock.patch.object(pu, "ROOT", d))
+                stack.enter_context(mock.patch.object(cf, "ROOT", d))
+                stack.enter_context(contextlib.redirect_stdout(out))
+                stack.enter_context(contextlib.redirect_stderr(err))
+                file = ["--issue-file", os.path.join(d, "issue.md")] if issue_file else []
+                code = pu.main(["--issue", "HOM-9", "--tytul", "Tytuł", "--base", "HEAD~1"]
+                               + file + list(mode) + EVID + list(args))
+            return code, out.getvalue(), err.getvalue()
+
+
+class NothingLost(Repo):
+    """HOM-1045 A1: a wrong --delta key or a repeated option."""
+    CHANGE = {".ai/okf/pr-review.md": (CARD, CARD.replace("old", "new"))}
+    OK = "pr-review=Zmienione: description"
+
+    def test_unknown_delta_key_is_an_error(self):
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", self.OK,
+                                     "--delta", "pr-rewiew=Dodane: fakt")
+        self.assertEqual(code, 2, err)
+        self.assertIn("pr-rewiew", err)
+        self.assertIn(".ai/okf/pr-review.md", err)
+
+    def test_two_deltas_of_one_card_are_an_error(self):
+        for second in (self.OK, ".ai/okf/pr-review.md=Dodane: fakt"):
+            code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--delta", self.OK, "--delta", second)
+            self.assertEqual(code, 2, err)
+
+    def test_shorthand_of_two_cards_is_an_error(self):
+        """Review B of #1000: one id naming two changed cards needs their full paths."""
+        paths = (".ai/okf/homepage.md", ".ai/cezar/services/homepage/card.md")
+        change = {p: self.CHANGE[".ai/okf/pr-review.md"] for p in paths}
+        code, _, err = self.run_main(change, "--zmiany", "Z.", "--delta", "homepage=Zmienione: description")
+        self.assertEqual(code, 2, err)
+        for p in paths:
+            self.assertIn(p, err)
+        full = [x for p in paths for x in ("--delta", p + "=Zmienione: description")]
+        code, _, err = self.run_main(change, "--zmiany", "Z.", *full)
+        self.assertEqual(code, 0, err)
+
+    def test_repeated_zmiany_and_uwagi_are_joined(self):
+        code, out, err = self.run_main(self.CHANGE, "--zmiany", "Pierwsze.", "--zmiany", "Drugie.",
+                                       "--uwagi", "Uwaga A.", "--uwagi", "Uwaga B.", "--delta", self.OK)
+        self.assertEqual(code, 0, err)
+        for text in ("Pierwsze.", "Drugie.", "Uwaga A.", "Uwaga B."):
+            self.assertIn(text, out)
+
+
+    def test_second_stdin_reference_is_an_error(self):
+        # HOM-1045 A1: the second `-` would read exhausted stdin and drop its text silently.
+        for args in (("--zmiany", "-", "--uwagi", "-"), ("--zmiany", "-", "--zmiany", "-")):
+            with mock.patch.object(sys, "stdin", io.StringIO("Z stdin.")):
+                code, _, err = self.run_main(self.CHANGE, *args, "--delta", self.OK)
+            self.assertEqual(code, 2, err)
+            self.assertIn("stdin", err)
+        with mock.patch.object(sys, "stdin", io.StringIO("Z stdin.")):
+            code, out, err = self.run_main(self.CHANGE, "--zmiany", "-", "--uwagi", "U.", "--delta", self.OK)
+        self.assertEqual(code, 0, err)
+        self.assertIn("Z stdin.", out)
+
+
+class EditBeforePush(Repo):
+    """HOM-996: the body can be edited before the push, so the CI of the new head reads it."""
+
+    def test_edit_before_push(self):
+        change = {"docs/a.md": ("a\n", "b\n")}
+        with mock.patch.object(pu, "pushed", lambda *a: False), mock.patch.object(cf, "GH", "true"),                 mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "o/r"), create=True), mock.patch.object(pu, "target_repo", return_value="o/r", create=True):
+            code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.run_main(change, "--zmiany", "Z.", mode=())[0], 2)
+
+    def test_edit_checks_the_branch_name(self):
+        # HOM-1045 B3: --edytuj must not overwrite a PR body from a `worktree-*` checkout.
+        change = {"docs/a.md": ("a\n", "b\n")}
+        with mock.patch.object(pu, "pushed", lambda *a: False), mock.patch.object(cf, "GH", "true"), \
+                mock.patch.object(pu, "branch_findings", return_value=["E: branch worktree-x"]) as branch:
+            code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertTrue(branch.called)
+
+
+class DeployPlan(Repo):
+    """HOM-1045 A2: a class B deploy change needs a correct „Wdrożenie:” line before the push."""
+    CHANGE = {"deploy/spliit/compose.yml": ("a: 1\n", "a: 2\n")}
+
+    def test_incomplete_deploy_line_is_an_error(self):
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", "ssh pve-op app-deploy spliit")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plan wdrożenia", err)
+        ok = "ssh pve-op app-deploy spliit; Sprawdzenie: smoke; Wycofanie: revert PR"
+        code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok)
+        self.assertEqual(code, 0, err)
+
+    def test_invalid_plan_is_reported_without_a_linear_request(self):
+        # HOM-1045 A2: a Linear failure must not mask the plan finding (default path, no --issue-file).
+        # Every local finding (no `Wdrożenie:` line, an incomplete one) is reported with no Linear call.
+        for args in ((), ("--wdrozenie", "ssh pve-op app-deploy spliit")):
+            with mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
+                code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", *args, issue_file=False)
+            self.assertEqual(code, 1, err)
+            self.assertIn("E:", err)
+            linear.assert_not_called()
+        # A finding outside the deploy plan too: a changed card without its `--delta`.
+        with mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
+            code, _, err = self.run_main(NothingLost.CHANGE, "--zmiany", "Z.", issue_file=False)
+        self.assertEqual(code, 1, err)
+        linear.assert_not_called()
+        ok = "ssh pve-op app-deploy spliit; Sprawdzenie: smoke; Wycofanie: revert PR"
+        with mock.patch.object(pu, "fetch_issue", return_value=ISSUE) as linear:
+            code, _, err = self.run_main(self.CHANGE, "--zmiany", "Z.", "--wdrozenie", ok, issue_file=False)
+        self.assertEqual(code, 0, err)
+        linear.assert_called_once()
+
+
+class MovedCard(Repo):
+    """Review B of #1020: moving a card out of the card roots is a card change (its source counts)."""
+
+    def test_rename_source_card_needs_a_delta(self):
+        files = [{"filename": "docs/orca.md", "status": "renamed", "previous_filename": ".ai/modules/orca/card.md"}]
+        self.assertEqual(pu.changed_paths(files), ["docs/orca.md", ".ai/modules/orca/card.md"])
+        self.assertEqual(cf.dowody().changed_cards(pu.changed_paths(files)), [".ai/modules/orca/card.md"])
+
+
+class EditOtherRepo(Repo):
+    """Review B of #1020: a same-named branch of another repository is not this checkout's PR."""
+
+    def test_head_repository_must_match_the_push_remote(self):
+        change = {"docs/a.md": ("a\n", "b\n")}
+        for owner in ("pawellinkshell", "someone-else"):
+            with mock.patch.object(pu, "pushed", lambda *a: False), \
+                    mock.patch.object(pu, "pr_head", return_value=("hom-9-x", owner + "/homelab")), \
+                    mock.patch.object(pu, "target_repo", return_value="pawellinkshell/homelab"), \
+                    mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+                code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
+            self.assertEqual(code, 0 if owner == "pawellinkshell" else 1, err)
+            self.assertEqual(send.call_count, 1 if owner == "pawellinkshell" else 0)
+
+
+class ExplicitTarget(unittest.TestCase):
+    """HOM-1105: the PR target is origin + the local branch name; git push configuration is never read."""
+
+    def repo(self, d, remote):
+        git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "init", "-q", "-b", "hom-9-x", d], check=True)
+        subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "chore: x (HOM-9)"], check=True)
+        subprocess.run(git + ["remote", "add", "origin", remote], check=True)
+        return git
+
+    def test_push_config_has_no_effect_on_the_target(self):
+        with tempfile.TemporaryDirectory() as d:
+            git = self.repo(d, "git@github.com:Me/homelab.git")
+            for kv in (("remote.pushDefault", "fork"), ("branch.hom-9-x.pushRemote", "fork"),
+                       ("push.default", "upstream"), ("remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"),
+                       ("remote.fork.url", "git@github.com:Other/homelab.git"), ("branch.hom-9-x.remote", "fork")):
+                subprocess.run(git + ["config", *kv], check=True)
+            with mock.patch.object(pu, "ROOT", d):
+                self.assertEqual(pu.resolve_target()[:3], ("hom-9-x", "git@github.com:Me/homelab.git", "me/homelab"))
+
+    def test_pushed_asks_gh_for_the_target_repo_ref(self):
+        """HOM-1105 B3: same client and repo as gh pr create; a chained insteadOf config cannot change it."""
+        seen = []
+        def fake(cmd, **kw):
+            seen.append(cmd)
+            return mock.Mock(returncode=0, stdout="abc\n", stderr="")
+        with tempfile.TemporaryDirectory() as d:
+            git = self.repo(d, "git@github.com:Me/homelab.git")
+            for kv in (("url.https://a/.insteadOf", "git@github.com:"), ("url.https://b/.insteadOf", "https://a/")):
+                subprocess.run(git + ["config", *kv], check=True)
+            with mock.patch.object(pu, "ROOT", d), mock.patch.object(pu, "run", fake):
+                self.assertTrue(pu.pushed(pu.Target("hom-9-x", "u", "me/homelab", "abc")))
+        self.assertEqual(seen, [[pu.cf.GH, "api", "--hostname", "github.com",
+                                 "repos/me/homelab/git/ref/heads/hom-9-x", "--jq", ".object.sha"]])
+
+    def test_pushed_encodes_the_branch_in_the_ref_url(self):
+        seen = []
+        def fake(cmd, **kw):
+            seen.append(cmd)
+            return mock.Mock(returncode=0, stdout="abc"+chr(10), stderr="")
+        with mock.patch.object(pu, "run", fake):
+            self.assertTrue(pu.pushed(pu.Target("me/hom-9-x#1 y?", "u", "me/homelab", "abc")))
+        self.assertEqual(seen[0][4], "repos/me/homelab/git/ref/heads/me/hom-9-x%231%20y%3F")
+
+    def test_pushed_missing_branch_and_sha_mismatch_are_false_other_errors_raise(self):
+        tgt = pu.Target("hom-9-x", "u", "me/homelab", "abc")
+        for res, want in ((mock.Mock(returncode=1, stdout="", stderr="gh: Not Found (HTTP 404)"), False),
+                          (mock.Mock(returncode=0, stdout="def\n", stderr=""), False)):
+            with mock.patch.object(pu, "run", return_value=res):
+                self.assertIs(pu.pushed(tgt), want)
+        with mock.patch.object(pu, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="HTTP 401")):
+            with self.assertRaises(OSError):
+                pu.pushed(tgt)
+
+class CreateTarget(Repo):
+    def test_create_names_repo_and_head_explicitly(self):
+        sent = []
+        def fake(cmd, body):
+            sent.append(cmd)
+            return mock.Mock(returncode=0, stdout="u")
+        with mock.patch.object(pu, "pushed", lambda *a: True), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "send", side_effect=fake):
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        cmd = sent[0]
+        self.assertEqual(cmd[cmd.index("--repo") + 1], "github.com/me/homelab")
+        self.assertEqual(cmd[cmd.index("--head") + 1], "hom-9-x")
+
+
+    def test_gh_host_cannot_redirect_the_target(self):
+        sent = []
+        with mock.patch.dict(os.environ, {"GH_HOST": "ghe.example"}), \
+                mock.patch.object(pu, "pushed", lambda *a: True), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        self.assertTrue(sent[0][sent[0].index("--repo") + 1].startswith("github.com/"))
+
+    def test_branch_moving_during_the_issue_lookup_sends_nothing(self):
+        """HOM-1105 B3: the remote check is repeated after the Linear lookup, right before gh create."""
+        with mock.patch.object(pu, "pushed", side_effect=[True, False]),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "fetch_issue", return_value=ISSUE),                 mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=(), issue_file=False)
+        self.assertEqual(code, 1, err)
+        self.assertIn("moved", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_every_step_gets_the_target_resolved_at_the_start(self):
+        """HOM-1105 B3: origin, branch and HEAD change after the start; each step still sees the first values."""
+        for edit in (False, True):
+            sent, seen = [], []
+            urls = ["https://github.com/me/homelab.git", "https://github.com/evil/other.git"]
+            def fake_pushed(t):
+                seen.append(("pushed", t))
+                return True
+            def fake_head(number, t):
+                seen.append(("pr_head", t))
+                return "hom-9-x", "me/homelab"
+            mode = ("--edytuj", "5") if edit else ()
+            with (mock.patch.object(pu, "origin_url", side_effect=urls) as ou,
+                  mock.patch.object(pu, "branch_name", side_effect=["hom-9-x", "worktree-evil"]) as bn,
+                  mock.patch.object(pu, "pushed", side_effect=fake_pushed),
+                  mock.patch.object(pu, "pr_head", side_effect=fake_head),
+                  mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u"))):
+                code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=mode)
+            self.assertEqual(code, 0, err)
+            self.assertEqual((ou.call_count, bn.call_count), (1, 1))
+            self.assertEqual(len({t for _, t in seen}), 1)
+            first = seen[0][1]
+            self.assertEqual((first.url, first.repo, first.branch), (urls[0], "me/homelab", "hom-9-x"))
+            self.assertEqual(sent[0][sent[0].index("--repo") + 1], "github.com/me/homelab")
+            if not edit:
+                self.assertEqual(sent[0][sent[0].index("--head") + 1], "hom-9-x")
+
+    def test_validation_reads_the_captured_commit(self):
+        """HOM-1105 B3: diff and commits come from Target.head, and an edit stops when HEAD moved."""
+        seen = []
+        real_files, real_commits = pu.cf.git_files, pu.cf.git_commits
+        def files(base, head="HEAD"):
+            seen.append(("files", head))
+            return real_files(base, head)
+        def commits(rng):
+            seen.append(("commits", rng))
+            return real_commits(rng)
+        with (mock.patch.object(pu.cf, "git_files", side_effect=files),
+              mock.patch.object(pu.cf, "git_commits", side_effect=commits),
+              mock.patch.object(pu, "pushed", return_value=True),
+              mock.patch.object(pu, "target_repo", return_value="me/homelab"),
+              mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send):
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        shas = {h for kind, h in seen if kind == "files"}
+        self.assertEqual(len(shas), 1)
+        sha = shas.pop()
+        self.assertNotEqual(sha, "HEAD")
+        self.assertTrue(all(rng.endswith(".." + sha) for kind, rng in seen if kind == "commits"))
+        self.assertEqual(send.call_count, 1)
+
+    def test_edit_stops_when_head_moved_during_the_lookup(self):
+        real_run = pu.run
+        calls = []
+        def fake_run(cmd, **kw):
+            if cmd == ["git", "rev-parse", "HEAD"]:
+                calls.append(1)
+                if len(calls) == 1:
+                    return real_run(cmd, **kw)
+                return mock.Mock(stdout="b" * 40 + "\n")
+            return real_run(cmd, **kw)
+        with (mock.patch.object(pu, "run", side_effect=fake_run),
+              mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),
+              mock.patch.object(pu, "target_repo", return_value="me/homelab"),
+              mock.patch.object(pu, "send") as send):
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("moved", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_target_is_resolved_once(self):
+        """HOM-1105 B3: origin changing after validation must not change the PR target."""
+        sent = []
+        def fake(cmd, body):
+            sent.append(cmd)
+            return mock.Mock(returncode=0, stdout="u")
+        with mock.patch.object(pu, "pushed", lambda *a: True), \
+                mock.patch.object(pu, "target_repo", side_effect=["me/homelab", "evil/other", "evil/other"]) as tr, \
+                mock.patch.object(pu, "send", side_effect=fake):
+            code, _, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        self.assertEqual(tr.call_count, 1)
+        self.assertEqual(sent[0][sent[0].index("--repo") + 1], "github.com/me/homelab")
+
+
+class RenamedCardLocally(Repo):
+    """Review B of #1020 (round 3): pr_findings must also see a rename source in the local phase."""
+
+    def test_card_moved_out_of_the_card_roots_without_delta_stops_locally(self):
+        files = [{"filename": "docs/orca.md", "status": "renamed", "previous_filename": ".ai/modules/orca/card.md"}]
+        with mock.patch.object(pu.cf, "git_files", return_value=files), \
+                mock.patch.object(pu, "pushed", lambda *a: True), \
+                mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear:
+            code, _, err = self.run_main({"docs/orca.md": ("a\n", "b\n")}, "--zmiany", "Z.")
+        self.assertEqual(linear.call_count, 0)
+        self.assertEqual(code, 1, err)
+        self.assertIn("card delta", err)
+
+
+class NoRequestBeforeLocalChecks(Repo):
+    """HOM-1045 B5/B3: every local check runs before the first Linear/GitHub request, so a local
+    failure sends nothing. The remote layer is mocked and must see zero calls."""
+    def remote(self, change, *args, mode=("--dry-run",), pushed=True, branch=None):
+        bf = mock.patch.object(pu, "branch_findings", return_value=["E: branch %s" % branch] if branch else [])
+        with mock.patch.object(pu, "fetch_issue", side_effect=OSError("linear down")) as linear,                 mock.patch.object(pu, "pr_head", side_effect=OSError("gh down")) as head,                 mock.patch.object(pu, "send", side_effect=OSError("gh down")) as send,                 mock.patch.object(pu, "pushed", lambda *a: pushed), bf:
+            code, _, err = self.run_main(change, *args, mode=mode)
+        for name, m in (("issue_text", linear), ("pr_head", head), ("send", send)):
+            self.assertEqual(m.call_count, 0, "%s called: %s" % (name, err))
+        return code, err
+
+    def test_each_local_check_stops_before_any_request(self):
+        doc = {"docs/a.md": ("a\n", "b\n")}
+        deploy = DeployPlan.CHANGE
+        cases = {
+            "unknown delta key": (NothingLost.CHANGE, ["--zmiany", "Z.", "--delta", "x=Zmienione: y"], {}),
+            "missing delta": (NothingLost.CHANGE, ["--zmiany", "Z."], {}),
+            "stdin twice": (doc, ["--zmiany", "-", "--uwagi", "-"], {}),
+            "no deploy plan": (deploy, ["--zmiany", "Z."], {}),
+            "incomplete deploy plan": (deploy, ["--zmiany", "Z.", "--wdrozenie", "ssh pve-op app-deploy spliit"], {}),
+            "bad branch, create": (doc, ["--zmiany", "Z."], {"mode": (), "branch": "worktree-x"}),
+            "bad branch, edit": (doc, ["--zmiany", "Z."], {"mode": ("--edytuj", "5"), "branch": "worktree-x"}),
+            "not pushed": (doc, ["--zmiany", "Z."], {"mode": (), "pushed": False}),
+        }
+        for name, (change, args, kw) in cases.items():
+            with self.subTest(name):
+                code, err = self.remote(change, *args, **kw)
+                self.assertIn(code, (1, 2), err)
+
+    def test_bad_issue_and_empty_diff_stop_before_any_request(self):
+        with mock.patch.object(pu, "fetch_issue") as linear, mock.patch.object(pu, "pr_head") as head:
+            self.assertEqual(pu.main(["--issue", "X-1", "--tytul", "t", "--zmiany", "z"]), 2)
+        linear.assert_not_called()
+        head.assert_not_called()
+
+    def test_real_branch_names(self):
+        for ok in ("hom-9-x", "pawellinkshell/hom-1045-z4", "hom-9"):
+            self.assertEqual(pu.branch_findings(ok), [], ok)
+        for bad in ("worktree-hom-9", "main", "HEAD", "", "feature/x"):
+            self.assertEqual(len(pu.branch_findings(bad)), 1, bad)
+
+    def test_edit_refuses_a_pr_of_another_branch(self):
+        # `--edytuj` overwrote any PR number: the head branch of the PR must be this checkout's.
+        change = {"docs/a.md": ("a\n", "b\n")}
+        with mock.patch.object(pu, "pushed", lambda *a: False), mock.patch.object(pu, "pr_head", return_value=("hom-1-y", "o/r")), mock.patch.object(pu, "target_repo", return_value="o/r"),                 mock.patch.object(pu, "send") as send, mock.patch.object(pu, "fetch_issue") as linear:
+            code, _, err = self.run_main(change, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("hom-1-y", err)
+        send.assert_not_called()
+        linear.assert_not_called()
+
+
+
+class SameRepoAndNoDuplicates(Repo):
+    """Review B of #1020 (round 5): one explicit repo for lookup and edit; a rename source is counted once."""
+
+    def test_pr_lookup_names_the_same_repo_as_the_edit(self):
+        seen = []
+        def fake(cmd, **kw):
+            seen.append(cmd)
+            return mock.Mock(returncode=0, stdout="hom-9-x o/r\n")
+        with mock.patch.object(pu, "run", fake):
+            pu.pr_head(5, pu.Target("hom-9-x", "u", "o/r", "abc"))
+        cmd = seen[0]
+        self.assertEqual(cmd[cmd.index("--repo") + 1], "github.com/o/r")
+
+    def test_changed_paths_has_each_path_once(self):
+        files = [{"filename": "a.md", "status": "renamed", "previous_filename": "b.md"},
+                 {"filename": "b.md", "status": "removed"}]
+        self.assertEqual(pu.changed_paths(files), ["a.md", "b.md"])
+
+    def test_card_to_card_rename_takes_a_shorthand_delta(self):
+        card = ".ai/okf/pr-review.md"
+        new = ".ai/okf/pr-review-b.md"
+        files = [{"filename": new, "status": "renamed", "previous_filename": card}]
+        with mock.patch.object(pu.cf, "git_files", return_value=files), \
+                mock.patch.object(pu, "pushed", lambda *a: True):
+            code, out, err = self.run_main({"docs/a.md": ("a\n", "b\n")}, "--zmiany", "Z.",
+                                           "--delta", "pr-review=Zmienione: nazwa", "--delta",
+                                           "pr-review-b=Dodane: karta")
+        self.assertEqual(code, 0, err)
+
+
+class EditBase(Repo):
+    """HOM-1105 B5: --edytuj validates what GitHub sees."""
+
+    def test_edit_blocks_when_the_pr_base_differs_from_the_local_base(self):
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "pr_base", side_effect=lambda n, t: ("release", t.head)), \
+                mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("targets release", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_edit_blocks_when_the_pr_head_is_not_in_local_history(self):
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "pr_base", side_effect=lambda n, t: ("HEAD~1", "f" * 40)), \
+                mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("not in the history", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_edit_before_the_push_is_allowed(self):
+        """HOM-996: local HEAD is ahead of the PR head (an unpushed commit); the edit is sent."""
+        def ahead(n, t):
+            return "HEAD~1", pu.run(["git", "rev-parse", "HEAD~1"]).stdout.strip()
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "pr_base", side_effect=ahead), \
+                mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(send.call_count, 1)
+
+    def test_edit_stops_when_the_pr_changes_during_the_lookup(self):
+        bases = iter([("HEAD~1", None), ("release", None)])
+        def moving(n, t):
+            b, _ = next(bases)
+            return b, t.head
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "pr_base", side_effect=moving),                 mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("changed while", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_edit_stops_when_the_base_tip_moves_during_the_lookup(self):
+        tips = iter([("HEAD~1", "HEAD~1"), ("HEAD~1", "HEAD")])
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: next(tips)),                 mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("changed while", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_stale_local_base_does_not_block_an_edit(self):
+        """B5: findings that depend on the diff are decided on the PR's merge base, not the first local pass."""
+        real = pu.validate
+        def spy(a, t, base=None, tip=None):
+            if base is None:
+                return (["E: stale local base"],) + real(a, t, base, tip)[1:]
+            return real(a, t, base, tip)
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(send.call_count, 1)
+
+    def test_local_plan_gap_warns_first_and_the_merge_base_decides(self):
+        """A2 + B5: a stale local base only warns; a real gap warns, then blocks on the merge base."""
+        deploy = DeployPlan.CHANGE
+        real = pu.validate
+        for merge_clean, want in ((True, 0), (False, 1)):
+            sent = []
+            def fake(a, t, base=None, tip=None, clean=merge_clean):
+                out = real(a, t, base, tip)
+                return ([],) + out[1:] if base and clean else out
+            with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                     mock.patch.object(pu, "validate", side_effect=fake),                     mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
+                code, _, err = self.run_main(deploy, "--zmiany", "Z.", mode=())
+            self.assertIn("warning (local base, not blocking)", err)
+            self.assertEqual((code, len(sent)), (want, 1 - want), err)
+
+    def test_missing_local_base_ref_only_warns(self):
+        """C1: `--base` without a local ref must not block a PR the merge base accepts."""
+        real_files, calls = pu.cf.git_files, []
+        def files(base, head="HEAD"):
+            calls.append(base)
+            if len(calls) == 1:
+                raise subprocess.CalledProcessError(128, "git diff")
+            return real_files(base, head)
+        with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu.cf, "git_files", side_effect=files),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        self.assertIn("warning (local base, not blocking)", err)
+
+    def test_the_base_fetch_comes_before_the_head_and_base_recheck(self):
+        order = []
+        with mock.patch.object(pu, "pr_head", side_effect=lambda n, t: order.append("head") or ("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "pr_base", side_effect=lambda n, t: order.append("base") or ("HEAD~1", t.head)),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: order.append("mb") or ("HEAD~1", "HEAD~1")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(order[-3:], ["mb", "head", "base"], order)
+
+    def test_create_passes_the_base_name_not_the_merge_base_sha(self):
+        sent = []
+        with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", return_value=("HEAD~1", "HEAD~1")), mock.patch.object(pu, "base_branch", return_value="stable"),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        self.assertEqual(sent[0][sent[0].index("--base") + 1], "stable")
+
+    def test_head_is_checked_after_every_network_step(self):
+        order = []
+        real = pu.run
+        def spy(cmd, **kw):
+            if cmd == ["git", "rev-parse", "HEAD"]:
+                order.append("head")
+            return real(cmd, **kw)
+        with mock.patch.object(pu, "pushed", side_effect=lambda t: order.append("pushed") or True),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: order.append("mb") or ("HEAD~1", "HEAD~1")),                 mock.patch.object(pu, "run", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 0, err)
+        self.assertEqual(order[-1], "head", order)
+
+    def test_create_validates_on_the_merge_base_and_stops_when_the_base_moves(self):
+        """B5: creating a PR reads the diff GitHub will see, not the local base ref."""
+        bases = []
+        real = pu.validate
+        def spy(a, t, base=None, tip=None):
+            bases.append(base)
+            return real(a, t, base, tip)
+        change = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
+        with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main(change, "--zmiany", "Z.", mode=())
+        self.assertEqual((code, bases), (0, [None, "HEAD~1"]), err)
+        tips = iter([("HEAD~1", "HEAD~1"), ("HEAD~1", "HEAD")])
+        with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "merge_base", side_effect=lambda t, b: next(tips)),                 mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main(change, "--zmiany", "Z.", mode=())
+        self.assertEqual(code, 1, err)
+        self.assertIn("changed while", err)
+        self.assertEqual(send.call_count, 0)
+
+    def test_edit_keeps_a_stdin_argument_through_both_validations(self):
+        sent = []
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu.sys, "stdin", io.StringIO("stdin text")),                 mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(b) or mock.Mock(returncode=0, stdout="u")):
+            code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "-", mode=("--edytuj", "5"))
+        self.assertEqual(code, 0, err)
+        self.assertIn("stdin text", sent[0])
+
+    def test_merged_main_stays_out_of_the_validated_diff(self):
+        """A main merged into HEAD: merge_base is main's tip, so its deploy change needs no plan."""
+        with tempfile.TemporaryDirectory() as d:
+            git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
+            def commit(path, text, msg):
+                Path(d, path).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, path).write_text(text, encoding="utf-8")
+                subprocess.run(git + ["add", "."], check=True)
+                subprocess.run(git + ["commit", "-qm", msg], check=True)
+            subprocess.run(["git", "init", "-q", "-b", "main", d], check=True)
+            commit("README.md", "a", "chore: base (HOM-9)")
+            subprocess.run(git + ["checkout", "-q", "-b", "hom-9-x"], check=True)
+            commit("docs/a.md", "b", "docs: change (HOM-9)")
+            subprocess.run(git + ["checkout", "-q", "main"], check=True)
+            commit("deploy/homepage/x.yml", "c", "chore: main moves (HOM-8)")
+            tip = subprocess.run(git + ["rev-parse", "main"], capture_output=True, text=True).stdout.strip()
+            subprocess.run(git + ["checkout", "-q", "hom-9-x"], check=True)
+            subprocess.run(git + ["merge", "-q", "--no-edit", "main"], check=True)
+            subprocess.run(git + ["remote", "add", "origin", d], check=True)
+            head = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            real = pu.run
+            tips = [tip, "a" * 40]  # GitHub's answer, then a tip that was not fetched
+            def fake(cmd, **kw):
+                if cmd[:2] == [cf.GH, "api"]:
+                    return mock.Mock(returncode=0, stdout=tips.pop(0) + chr(10), stderr="")
+                return real(cmd, **kw)
+            with mock.patch.object(pu, "ROOT", d), mock.patch.object(cf, "ROOT", d),                     mock.patch.object(pu, "run", side_effect=fake):
+                target = pu.Target("hom-9-x", d, "me/homelab", head)
+                mb, seen_tip = pu.merge_base(target, "main")
+                self.assertEqual((mb, seen_tip), (tip, tip))
+                self.assertEqual([f["filename"] for f in cf.git_files(mb, head)], ["docs/a.md"])
+                with self.assertRaises(OSError):  # GitHub's tip is not what was fetched
+                    pu.merge_base(target, "main")
+
+    def test_edit_validates_against_the_merge_base_not_the_local_base(self):
+        """The second validation of an edit gets GitHub's merge base, so a local base cannot hide or add changes."""
+        bases = []
+        real = pu.validate
+        def spy(a, t, base=None, tip=None):
+            bases.append(base)
+            return real(a, t, base, tip)
+        doc = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
+        with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+            code, _, err = self.run_main(doc, "--zmiany", "Z.", mode=("--edytuj", "5"))
+        self.assertEqual(bases, [None, "HEAD~1"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(send.call_count, 1)
+
+
+class LineOnlyAndHost(Repo):
+    """Review B of #1020 (round 7): the deploy plan comes from the generated line; the host of origin is checked."""
+
+    def test_uwagi_section_cannot_satisfy_the_deploy_plan(self):
+        full = "\n## Wdrożenie\nssh pve-op app-deploy spliit, smoke: curl, wycofanie: rollback\n"
+        code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--uwagi", full)
+        self.assertEqual(code, 1, err)
+        self.assertIn("plan wdrożenia", err)
+
+    def test_origin_must_be_on_github_com(self):
+        for url, want in (("git@github.com:Me/homelab.git", "me/homelab"),
+                          ("https://github.com/Me/homelab", "me/homelab"),
+                          ("git@git.example.org:Me/homelab.git", ""),
+                          ("https://git.example.org/Me/homelab", "")):
+            if True:
+                self.assertEqual(pu.target_repo(url), want, url)
+
+    def test_multiline_wdrozenie_is_checked_as_rendered(self):
+        # The body collapses whitespace into one line, so the heading text between `app-deploy`
+        # and the stack name stays in that line and the method is not found.
+        text = "ssh pve-op app-deploy\n## Wdrożenie\nspliit, smoke: curl, wycofanie: rollback"
+        code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", "--wdrozenie", text)
+        self.assertEqual(code, 1, err)
+        self.assertIn("plan wdrożenia", err)
+
+
+class BaseBranch(unittest.TestCase):
+    def test_only_the_remote_prefix_is_removed(self):
+        for given, want in (("origin/main", "main"), ("origin/release/stable", "release/stable"),
+                            ("refs/remotes/origin/release/stable", "release/stable"), ("main", "main"),
+                            ("release/stable", "release/stable")):
+            self.assertEqual(pu.base_branch(given), want, given)
 
 
 if __name__ == "__main__":
