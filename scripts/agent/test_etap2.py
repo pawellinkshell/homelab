@@ -4,6 +4,8 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import itertools
+import shlex
 import json
 import os
 import signal
@@ -40,17 +42,21 @@ def load():
 et = load()
 REAL_RUN_WORKER = et.run_worker
 REAL_POLICY_SOURCE = et.policy_source
+REAL_POLICY_AT = et.policy_at
 with open(HERE / ".." / ".." / "deploy" / "pve-op" / "policy.toml", "rb") as _f:
-    # no unit test fetches: the plan's policy is this fixture unless a test restores the real read
-    POLICY_STUB = mock.patch.object(et, "policy_source", return_value=_f.read())
+    # no unit test reads git: the plan's policy is this fixture unless a test restores the real read
+    _POLICY = _f.read()
+POLICY_STUBS = [mock.patch.object(et, name, return_value=_POLICY) for name in ("policy_source", "policy_at")]
 
 
 def setUpModule():
-    POLICY_STUB.start()
+    for stub in POLICY_STUBS:
+        stub.start()
 
 
 def tearDownModule():
-    POLICY_STUB.stop()
+    for stub in POLICY_STUBS:
+        stub.stop()
 
 ENV = threading.Lock()
 
@@ -96,7 +102,7 @@ def run_name(pid, letter):
 
 def result(**kw):
     res = {"sha": SHA, "pr": 7, "klasa": "B", "body_sha256": et.body_hash(PLAN),
-           "plan_key": et.plan_key(PLAN, et.policy_source(STACK)),
+           "plan_key": et.plan_key(PLAN, et.policy_source()),
            "run_checks": {"ok": True, "exit": 0}, "k1_k3": {"wymagany": True, "ok": True},
            "model_prompt": {"paths": [], "ok": True},
            "plan_wdrozenia": et.plan(PLAN, STACK, "B")}
@@ -252,6 +258,33 @@ class RulesTest(unittest.TestCase):
             p = et.plan(base + "Sprawdzenie: %s; Wycofanie: revert" % text + NL, STACK, "B")
             self.assertIn(REDEPLOY_GAP, p["braki"], text)
 
+    def test_the_quoted_host_forms_by_generation(self):
+        """HOM-1143 B5: user and host each bare or in one pair, or the whole word in one pair; shlex checks
+        that every accepted form means `pve-op` (or `root@pve-op`) followed by `logs`."""
+        def quoted(word):
+            return {word, "'%s'" % word, '"%s"' % word}
+
+        allowed = quoted("pve-op") | quoted("root@pve-op") | {u + "@" + h for u in quoted("root")
+                                                              for h in quoted("pve-op")}
+        q = ("", "'", '"')
+        for wo, uo, uc, ho, hc, wc in itertools.product(q, repeat=6):
+            for word in (wo + uo + "root" + uc + "@" + ho + "pve-op" + hc + wc, wo + ho + "pve-op" + hc + wc):
+                text = "ssh %s logs x" % word
+                try:
+                    words = shlex.split(text)
+                except ValueError:
+                    words = []
+                passed = not et.lacks_operation(text, ["homepage"])
+                self.assertEqual(passed, word in allowed, text)
+                if passed:
+                    self.assertIn(words[1:3], (["pve-op", "logs"], ["root@pve-op", "logs"]), text)
+        for text, passed in (("bash -c 'ssh pve-op logs x'", True), ('bash -c "ssh root@pve-op logs x"', True),
+                             ("ssh 'root'@pve-op logs x", True), ("bash -c 'ssh pve-op' i curl", False),
+                             ("sh -c 'pve-op logs x'", False), ("ssh 'root@pve-op logs x", False),
+                             ("ssh root@'pve-op logs x", False), ("ssh 'pve-op' homepage", False),
+                             ("ssh \"pve-op\"", False)):
+            self.assertEqual(not et.lacks_operation(text, ["homepage"]), passed, text)
+
     def test_many_ssh_options_do_not_hang_the_plan_check(self):
         """HOM-1143: a PR body is free text, so a long line must be judged in linear time.
         In a subprocess: a backtracking or quadratic parse fails the timeout instead of hanging the suite."""
@@ -381,28 +414,40 @@ class RulesTest(unittest.TestCase):
 
     CHANGED = [{"filename": "deploy/nowy-x/a.yaml"}, {"filename": "deploy/pve-op/policy.toml"}]
 
-    def test_the_policy_comes_from_the_pr_head_or_the_fetched_tip_of_main(self):
-        """HOM-1143 B3: never the checkout's file, and never a ref that was not just fetched."""
+    def test_the_policy_is_the_just_fetched_tip_of_main(self):
+        """HOM-1143 B3: never the checkout's file, never the PR head, never a ref that was not just fetched."""
         shown = bytes([10]).join([b"[apps]", b'stacks = ["nowy-x"]', b""])
         done = mock.Mock(returncode=0, stdout=shown, stderr=b"")
-        for files, fetched, rev in ((self.CHANGED, SHA, SHA), (STACK, "main", "origin/main")):
-            with mock.patch.object(et.subprocess, "run", return_value=done) as run:
-                self.assertEqual(REAL_POLICY_SOURCE(files, SHA), shown, rev)
-            self.assertEqual([c[0][0] for c in run.call_args_list],
-                             [["git", "fetch", "-q", "origin", fetched],
-                              ["git", "show", rev + ":deploy/pve-op/policy.toml"]])
+        with mock.patch.object(et, "policy_at", REAL_POLICY_AT), \
+                mock.patch.object(et.subprocess, "run", return_value=done) as run:
+            self.assertEqual(REAL_POLICY_SOURCE(), shown)
+        self.assertEqual([c[0][0] for c in run.call_args_list],
+                         [["git", "fetch", "-q", "origin", "main"],
+                          ["git", "show", "origin/main:deploy/pve-op/policy.toml"]])
 
-    def test_an_unreadable_policy_gives_no_result(self):
+    def test_a_failed_policy_read_raises(self):
         ok = mock.Mock(returncode=0, stdout=b"", stderr=b"")
-        for files in (self.CHANGED, STACK):
-            for failing in ("fetch", "show"):
-                def run(cmd, **kw):
-                    text = kw.get("text")
-                    bad = mock.Mock(returncode=128, stdout="" if text else b"", stderr="gone" if text else b"gone")
-                    return bad if cmd[1] == failing else ok
-                with mock.patch.object(et.subprocess, "run", side_effect=run), self.assertRaises(OSError) as c:
-                    REAL_POLICY_SOURCE(files, SHA)
-                self.assertIn("gone", str(c.exception))
+        for failing in ("fetch", "show"):
+            def run(cmd, **kw):
+                text = kw.get("text")
+                bad = mock.Mock(returncode=128, stdout="" if text else b"", stderr="gone" if text else b"gone")
+                return bad if cmd[1] == failing else ok
+            with mock.patch.object(et, "policy_at", REAL_POLICY_AT), \
+                    mock.patch.object(et.subprocess, "run", side_effect=run), self.assertRaises(OSError) as c:
+                REAL_POLICY_SOURCE()
+            self.assertIn("gone", str(c.exception))
+
+    def test_a_pr_that_touches_the_policy_is_never_class_b(self):
+        """HOM-1143: so the plan never needs the head's own policy file."""
+        path, other = "deploy/pve-op/policy.toml", {"filename": "deploy/homepage/compose.yaml", "status": "modified"}
+        entries = [{"filename": path, "status": s} for s in ("added", "modified", "removed", "changed")]
+        for new in ("docs/policy.md", "deploy/homepage/policy.toml", "scripts/agent/policy.toml"):
+            entries.append({"filename": new, "previous_filename": path, "status": "renamed"})
+        for old in ("docs/policy.toml", "deploy/homepage/policy.toml"):
+            entries.append({"filename": path, "previous_filename": old, "status": "renamed"})
+        self.assertEqual(et.klasa([other]), "B")
+        for e in entries:
+            self.assertEqual(et.klasa([other, e]), "C", e)
 
     def test_plan_section_counts_and_scope(self):
         body = "## Wdrożenie\n`app-deploy homepage`; Sprawdzenie: smoke; Wycofanie: poprzedni obraz\n## Uwagi\nx\n"
@@ -655,6 +700,77 @@ class ReuseTest(unittest.TestCase):
             res = et.wynik(7, SHA, PLAN, STACK)
         self.assertFalse(res["ok"])  # homepage is no stack by this policy
         self.assertEqual(self.spawned, [])
+
+    BROKEN = (OSError("git fetch for deploy/pve-op/policy.toml: Could not resolve host"), b"[apps", b"\xff\xfe")
+
+    def broken(self, how):
+        kw = {"side_effect": how} if isinstance(how, Exception) else {"return_value": how}
+        return mock.patch.object(et, "policy_source", **kw)
+
+    def test_an_unreadable_policy_blocks_and_is_not_saved(self):
+        """HOM-1143 B3 (review B of b4f1437c): a failed or unparsable policy never lets the review through."""
+        for how in self.BROKEN:
+            for saved in (result(), result(run_checks={"ok": False, "failed": "test_x.py"})):
+                et.write_result(saved)
+                before = Path(et.path_of(SHA)).read_bytes()
+                self.fake_spawn()
+                with self.broken(how):
+                    res = et.wynik(7, SHA, PLAN, STACK)
+                self.assertFalse(res["ok"], how)
+                self.assertIn("nie udało się odczytać policy.toml", res["findings"][-1])
+                self.assertIn("uruchom ponownie", res["findings"][-1])
+                self.assertNotIn("brak", res["findings"][-1])
+                self.assertEqual(len(res["findings"]), 1 if saved["ok"] else 2, res["findings"])
+                self.assertEqual(Path(et.path_of(SHA)).read_bytes(), before)
+                self.assertEqual(et.wynik(7, SHA, PLAN, STACK)["ok"], saved["ok"])  # the next call retries
+        self.assertEqual(self.spawned, [])
+
+    def test_a_pr_that_needs_no_policy_never_reads_it(self):
+        none = {"wymagany": False, "ok": True, "cele": [], "braki": []}
+        for cls, files in (("A", STACK), ("C", STACK), ("B", [{"filename": "scripts/agent/x"}])):
+            et.write_result(result(klasa=cls, plan_wdrozenia=none, plan_key=et.plan_key(PLAN, None)))
+            self.fake_spawn()
+            with self.broken(AssertionError("read")) as read:
+                self.assertTrue(et.wynik(7, SHA, PLAN, files)["ok"], cls)
+                self.assertTrue(et.wynik(7, SHA, "inny opis", files)["ok"], cls)
+            read.assert_not_called()
+
+    def work(self, cls, read):
+        """The real worker body with git, GitHub and the checks replaced; returns what it saved."""
+        done = mock.Mock(returncode=0, stdout="m" * 40, stderr="")
+        run = run_name(os.getpid(), "a")
+        with mock.patch.object(et, "git", return_value=done) as git, \
+                mock.patch.object(et, "pr_view", return_value={"body": PLAN}), \
+                mock.patch.object(et, "pr_files", return_value=STACK), \
+                mock.patch.object(et, "klasa", return_value=cls), \
+                mock.patch.object(et, "run_checks", return_value={"ok": True, "exit": 0}), \
+                mock.patch.object(et, "k1_k3", return_value={"wymagany": False, "ok": True}), \
+                mock.patch.object(et, "model_prompt", return_value={"paths": [], "ok": True}), \
+                mock.patch.object(et, "policy_at", **read) as at:
+            et.oblicz(7, SHA, run)
+        self.assertEqual([c[0] for c in git.call_args_list if c[0][0] == "fetch"],
+                         [("fetch", "-q", "origin", "main"), ("fetch", "-q", "origin", SHA)])
+        return et.read_result(SHA, run + ".json"), at
+
+    def test_the_worker_reads_the_policy_without_a_second_fetch(self):
+        res, at = self.work("B", {"return_value": _POLICY})
+        at.assert_called_once_with("origin/main")
+        self.assertTrue(res["ok"], res["findings"])
+        self.assertEqual(res["plan_key"], et.plan_key(PLAN, _POLICY))
+        res, at = self.work("A", {"side_effect": AssertionError("read")})
+        at.assert_not_called()
+        self.assertEqual(res["plan_key"], et.plan_key(PLAN, None))
+
+    def test_the_worker_saves_an_unreadable_policy_as_a_failing_plan(self):
+        for read in ({"side_effect": OSError("git show origin/main: gone")}, {"return_value": b"[apps"},
+                     {"return_value": b"\xff\xfe"}):
+            res, _ = self.work("B", read)
+            self.assertFalse(res["ok"], read)
+            self.assertIn("nie udało się odczytać policy.toml", res["findings"][0])
+            self.assertIsNone(res["plan_key"])
+            et.write_result(res)  # published: the next call with a readable policy judges the plan again
+            self.fake_spawn()
+            self.assertTrue(et.wynik(7, SHA, PLAN, STACK)["ok"], read)
 
     def test_worker_error_is_no_result(self):
         self.fake_spawn(err="2026-12-01 git fetch failed")

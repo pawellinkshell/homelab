@@ -1427,6 +1427,83 @@ class Etap2Test(unittest.TestCase):
         self.assertFalse((self.tmp / "etap2_calls").exists())
 
 
+REAL_ETAP2 = r"""
+import importlib.machinery, importlib.util, json, os, subprocess
+d = os.environ["FAKE_DIR"]
+loader = importlib.machinery.SourceFileLoader("real_etap2", os.environ["REAL_ETAP2"])
+real = importlib.util.module_from_spec(importlib.util.spec_from_loader("real_etap2", loader))
+loader.exec_module(real)
+real.DIR = d + "/etap2-wyniki"
+
+
+def git(*args, **kw):  # the only git call of a read-back: the policy fetch
+    open(d + "/fetches", "a").write(" ".join(args) + chr(10))
+    down = os.path.exists(d + "/fetch_down")
+    return subprocess.CompletedProcess(args, 128 if down else 0, "", "Could not resolve host" if down else "")
+
+
+real.git = git
+real.policy_at = lambda rev, cwd=None: b'[apps]' + bytes([10]) + b'stacks = ["homepage"]' + bytes([10])
+pr_files = lambda number: json.load(open(d + "/files.json"))
+wynik, naglowek = real.wynik, real.naglowek
+"""
+BODY = ("Closes HOM-86\n\nWdrożenie: `ssh pve-op app-deploy homepage`; Sprawdzenie: smoke i curl 200; "
+        "Wycofanie: app-deploy wycofuje sam po czerwonym smoke\n")
+
+
+class RealStage2Test(unittest.TestCase):
+    """HOM-1143 B3 (review B of b4f1437c): the real stage-2 read of pr-review with a failing policy fetch."""
+    setUp = PrReviewTest.setUp
+    run_pr = PrReviewTest.run_pr
+
+    def review(self, klasa="B", checks=True, fetch_down=True):
+        stub = self.tmp / "etap2.py"
+        stub.write_text(REAL_ETAP2)
+        self.env.update(PR_REVIEW_ETAP2=str(stub), REAL_ETAP2=str(PR_REVIEW.with_name("etap2")))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        (self.tmp / "pr.json").write_text(json.dumps(dict(pr, body=BODY)))
+        (self.tmp / "files.json").write_text(json.dumps([{"filename": "deploy/homepage/compose.yaml"}]))
+        saved = self.tmp / "etap2-wyniki" / (SHA + ".json")
+        if not saved.exists():
+            saved.parent.mkdir(exist_ok=True)
+            plan = {"wymagany": klasa == "B", "ok": True, "cele": [], "braki": []}
+            saved.write_text(json.dumps({
+                "sha": SHA, "pr": 87, "klasa": klasa, "plan_key": "0" * 64 if klasa == "B" else None,
+                "run_checks": {"ok": checks, "failed": "" if checks else "test_x.py"},
+                "k1_k3": {"wymagany": False, "ok": True}, "model_prompt": {"paths": [], "ok": True},
+                "plan_wdrozenia": plan, "ok": checks,
+                "findings": [] if checks else ["run_checks: test_x.py"]}))
+        if fetch_down:
+            (self.tmp / "fetch_down").write_text("")
+        else:
+            (self.tmp / "fetch_down").unlink(missing_ok=True)
+        return self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+
+    def test_saved_blocking_verdict_stays_when_the_fetch_fails(self):
+        r = self.review(checks=False)
+        self.assertEqual(r.returncode, 8, r.stdout + r.stderr)
+        self.assertIn("run_checks: test_x.py", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+
+    def test_saved_pass_blocks_until_the_fetch_works(self):
+        r = self.review()
+        self.assertEqual(r.returncode, 8, r.stdout + r.stderr)
+        self.assertIn("nie udało się odczytać policy.toml", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+        r = self.review(fetch_down=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("S2: pass %s" % SHA, json.loads((self.tmp / "posted.json").read_text())["task"])
+
+    def test_class_a_and_c_never_fetch_the_policy(self):
+        for klasa in ("A", "C"):
+            for name in ("posted.json", "etap2-wyniki/%s.json" % SHA):
+                (self.tmp / name).unlink(missing_ok=True)
+            r = self.review(klasa=klasa)
+            self.assertEqual(r.returncode, 0, (klasa, r.stdout + r.stderr))
+            self.assertNotIn("no stage 2", r.stderr)
+            self.assertFalse((self.tmp / "fetches").exists())
+
+
 class ChecksFirstTest(unittest.TestCase):
     setUp = PrReviewTest.setUp
     run_pr = PrReviewTest.run_pr
