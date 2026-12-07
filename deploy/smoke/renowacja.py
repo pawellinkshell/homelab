@@ -18,14 +18,20 @@ One pass:
 2. New commits on main since the last pass (GitHub API through `gh`): Renovate's and, since
    HOM-582, every other merge (agent automerge, owner merges). The first pass only records main.
 3. Per stack or component (paths: stosy.py), at most one deploy per pass, however many PRs
-   touched it (host components from pve-op `[deploy]` after the stacks, `smoke` itself last):
-   - Renovate-only changes: stack in AUTO (pve-op `[apps]`) and only docker-compose.yml changed
-     → `wdroz.py <stack>` (app-deploy, smoke + container health + probes, app-rollback on ❌);
-     other stacks or files (Dockerfile, requirements) → no deploy, a PR comment says so; the
-     agent deploys them by hand (docs/aktualizacje.md);
-   - any other merge (HOM-582): stack in SCALENIA or component in KOMPONENTY, whatever files
-     changed → `wdroz.py <name>` (components: deploy-diff → deploy → smoke → deploy-rollback on
-     ❌); RECZNE stacks → PR comment „wdrożenie ręczne”; dirs without a pipeline → nothing;
+   touched it (host components from pve-op `[deploy]` after the stacks, `smoke` itself last);
+   `tryb()` is the one branching (HOM-1192):
+   - stack in SCALENIA (pve-op `[apps]`, not RECZNE), whatever files changed (app-deploy rebuilds
+     images whose manifest file has `build`, app-rollback rebuilds the old ones) → `wdroz.py
+     <stack>` (app-deploy, smoke + container health + probes, app-rollback on ❌);
+   - Renovate update of a RECZNE stack (a database migrated on start: Immich, Pocket ID,
+     Langfuse) → no deploy, a Linear issue `czeka-na-właściciela` with a „Dla właściciela” ask
+     and a PR comment with the reason and the issue (Linear down: the stack stays pending, after
+     MAX_TRIES passes the comment says the issue is missing);
+   - any other merge (HOM-582): also components in KOMPONENTY → `wdroz.py <name>` (components:
+     deploy-diff → deploy → smoke → deploy-rollback on ❌); RECZNE → PR comment „wdrożenie
+     ręczne” (the merging agent deploys); dirs without a pipeline → nothing;
+   - Renovate in a dir without an app-deploy pipeline (component, stack outside `[apps]`) → PR
+     comment with the reason;
    - wdroz.py exit other than 0/1 (pve-op busy, denied, silent, fetch failed: not a smoke
      result) → the stack stays pending; after MAX_TRIES such passes a PR comment and a Linear
      issue for the agent (no hold, no owner label), and the stack leaves the queue.
@@ -91,8 +97,8 @@ def stosy(mode):
 # AUTO: stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes
 # them. bramka is not here: CT 108, root `pve-op deploy bramka` after an owner merge (HOM-309).
 AUTO = stosy("auto")
-# HOM-582: stacks deployed after any other merge. Those outside AUTO are there only because the
-# owner merges their Renovate PRs; once merged they deploy like the rest.
+# Stacks deployed after every merge, Renovate's too (HOM-582, HOM-1192). AUTO differs only in
+# renovate.json automerge.
 SCALENIA = AUTO | stosy("after-owner-merge") | {"wud-krytyczne"}
 # Host components (pve-op `[deploy] components`; pve-op and claude-gate are refused in its code
 # and installed by the owner, so never here). `smoke` replaces this script: deployed last.
@@ -123,6 +129,7 @@ LINEAR_TOKEN = os.path.expanduser(os.environ.get("LINEAR_TOKEN_FILE",
                                                  "~/.config/homelab/linear-token"))
 LINEAR_LABELS = ["czeka-na-właściciela", "Bug", "Obszar/lenovo-pve"]
 AGENT_LABELS = ["Bug", "Obszar/lenovo-pve"]
+OWNER_LABELS = ["czeka-na-właściciela", "Obszar/lenovo-pve"]  # RECZNE update (HOM-1192)
 MAX_TRIES = 6
 ROLLED = "→ wycofuję"                    # wdroz.py started app-rollback or deploy-rollback
 ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deploy-, HOM-582): the
@@ -574,8 +581,27 @@ def one_pass(now, dry=False):
                             f"Nie wdrażam.", dry)
             del pending[stack]
             continue
-        why = skip_reason(stack, entry)
-        if why:
+        how, why = tryb(stack, entry)
+        if how == "wlasciciel":
+            try:
+                ident, url = owner_ask(stack, entry, why, dry)
+                tail = f"Czeka na właściciela. Zadanie: {url}."
+            except (Fail, OSError, urllib.error.URLError, KeyError, ValueError) as e:
+                entry["proby"] = entry.get("proby", 0) + 1
+                print(f"renowacja: {stack}: zadanie dla właściciela nie powstało ({e}), próba "
+                      f"{entry['proby']}/{MAX_TRIES}", file=sys.stderr)
+                if entry["proby"] < MAX_TRIES:
+                    if not dry:
+                        save(state)
+                    continue
+                tail = (f"Zadanie dla właściciela nie powstało po {MAX_TRIES} próbach (Linear "
+                        f"niedostępny): agent zakłada je ręcznie.")
+            for pr in prs:
+                comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: {why}. "
+                            + tail, dry)
+            del pending[stack]
+            continue
+        if how == "komentarz":
             for pr in prs:
                 comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: {why}. "
                             f"Wdrożenie ręczne: docs/aktualizacje.md, „Procedura wdrożenia "
@@ -645,21 +671,47 @@ def order(stack):
     return (stack == "smoke", stack in KOMPONENTY, stack)
 
 
-def skip_reason(stack, entry):
-    """Why `stack` gets no automatic deploy (PR comment), or None."""
+def tryb(stack, entry):
+    """The one branching (HOM-1192): ("wdroz", None) deploy with smoke and rollback,
+    ("wlasciciel", why) owner issue + PR comment, ("komentarz", why) PR comment only."""
+    inne = entry.get("inne")  # HOM-582: a merge that is not only Renovate's
     if stack in RECZNE:
-        return RECZNE[stack]
-    if entry.get("inne"):  # HOM-582: a merge that is not only Renovate's
-        if stack in SCALENIA or stack in KOMPONENTY:
-            return None
-        return "stos poza `[apps]` w pve-op"
-    if stack not in AUTO:
-        return "stos poza `[apps]` w pve-op albo poza automatem Renovate"
-    other = [f for f in entry["files"] if not f.endswith("/docker-compose.yml")]
-    if other:
-        return (f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
-                f"obraz budowany lokalnie, automat wdraża tylko docker-compose.yml")
-    return None
+        # the merging agent deploys its own change; a night-only component is the agent's too
+        return ("komentarz" if inne or stack in KOMPONENTY else "wlasciciel"), RECZNE[stack]
+    if stack in SCALENIA or (inne and stack in KOMPONENTY):
+        return "wdroz", None
+    if stack in KOMPONENTY:
+        return "komentarz", "komponent hosta: renowacja wdraża go tylko po scaleniach spoza Renovate"
+    return "komentarz", "brak potoku `app-deploy` (stos poza `[apps]` w pve-op)"
+
+
+def owner_ask(stack, entry, why, dry):
+    """Linear issue `czeka-na-właściciela` with the ask for a RECZNE update; (ident, url)."""
+    prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
+    title = f"Renovate: wdrożenie {stack} ({prs}) czeka na właściciela"
+    desc = (f"Automat `renowacja` (HOM-1192) nie wdraża `{stack}` sam: {why}. Scalone "
+            f"aktualizacje Renovate: {prs}. Do wdrożenia kontrola dryfu pokazuje `{stack}` "
+            f"jako niezgodny z `main`.")
+    read = (f"1. Przeczytaj informacje o wydaniu pod PR-em: "
+            f"https://github.com/{REPO}/pull/{entry['prs'][0]}\n" if entry["prs"] else
+            "1. Przeczytaj informacje o wydaniu w opisie PR-a Renovate.\n")
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** aktualizacja `{stack}` ({prs}) jest scalona, ale niewdrożona: {why}.\n\n"
+           f"**Po co:** automat celowo nie wdraża `{stack}`; bez decyzji stos zostaje na starej "
+           f"wersji, a `main` się z nim nie zgadza.\n\n"
+           f"**Kroki:**\n\n{read}"
+           f"2. Napisz w komentarzu tego zadania, kiedy agent ma wdrożyć `{stack}`, albo że tę "
+           f"wersję trzeba pominąć (agent doda regułę w `renovate.json`).\n\n"
+           f"**Jak sprawdzić:** po wdrożeniu kafelek „Testy działania” na Homepage pokazuje "
+           f"`{stack}` bez ❌, a agent wpisze tu wynik.\n\n"
+           f"**Co agent zrobi potem:** w ustalonym czasie zrobi kopię bazy, wdroży `{stack}` przez "
+           f"`wdroz.py {stack}` (test działania, wycofanie przy ❌), wpisze wynik i zamknie "
+           f"zadanie.")
+    if dry:
+        print(f"[Linear] {title}\n{ask}")
+        return "HOM-?", "(sucho)"
+    return linear_issue(title, desc, ask, labels=OWNER_LABELS,
+                        key=stack_key("renowacja-reczne", stack, entry))
 
 
 def drift_states():

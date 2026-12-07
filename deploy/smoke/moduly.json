@@ -10,8 +10,7 @@
    "none": "pętla importu muzyki, bez WWW"
   },
   "deploy": {
-   "mode": "manual",
-   "why": "oba obrazy są budowane lokalnie (Dockerfile, requirements), a smoke sprawdza tylko kontenery; po aktualizacji trzeba obejrzeć pętlę importu",
+   "mode": "auto",
    "component": false
   }
  },
@@ -517,8 +516,7 @@
    "after_deploy": true
   },
   "deploy": {
-   "mode": "manual",
-   "why": "garmin-fetch-data restartuje się w pętli przy każdej awarii łącza (HOM-480), więc smoke, który sprawdza kontenery, wycofałby dobrą wersję",
+   "mode": "auto",
    "component": false
   }
  }

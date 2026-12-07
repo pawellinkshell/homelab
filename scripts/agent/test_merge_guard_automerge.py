@@ -47,7 +47,8 @@ def load_file(name, path):
 RENOWACJA = load_file("renowacja_k5_test", os.path.join(sources.ROOT, "scripts", "smoke", "renowacja.py"))
 
 
-def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None, tries=0):
+def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None, tries=0,
+                       owner=None):
     """The PR comments renowacja's own one_pass writes for one stack (its code, stubbed I/O)."""
     said = []
     m = RENOWACJA
@@ -64,7 +65,8 @@ def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None
         "comment": lambda n, body, dry: said.append(body),
         "set_label": lambda *a: None, "drift_states": lambda: {stack: drift},
         "clock": lambda: dt.datetime(2026, 12, 2, 12, 0),
-        "skip_reason": (lambda s, e: manual) if manual else m.skip_reason,
+        "tryb": (lambda s, e: ("komentarz", manual)) if manual else
+                (lambda s, e: ("wlasciciel", owner)) if owner else m.tryb,
     }
     with mock.patch.multiple(m, **patches), contextlib.redirect_stdout(io.StringIO()),             contextlib.redirect_stderr(io.StringIO()):
         m.one_pass(dt.datetime(2026, 12, 2, 12, 0))
@@ -676,6 +678,12 @@ class Parsing(unittest.TestCase):
         self.check(renowacja_comments(1, "homepage", 0, held="HOM-7"), "homepage", deploy="held")
         self.check(renowacja_comments(1, "homepage", 0, manual="stos ręczny"), "homepage",
                    deploy="manual")
+        # HOM-1192: a database-migrating stack: owner issue, its link reaches the checklist
+        said = renowacja_comments(1, "immich", 0, owner="migracja bazy")
+        self.check(said, "immich", deploy="manual", issue=ISSUE_URL)
+        entry = wdrozenie.new_entry(1, "B", "a" * 40, MERGE_SHA, 0, ["immich"])
+        wdrozenie.observe(entry, [{"at": 1, "id": 1, "body": b} for b in said], 2, 0)
+        self.assertEqual(entry["status"], wdrozenie.MANUAL)
 
     def test_other_comments_are_not_results(self):
         for body in ("", "LGTM", "<!-- merge-guard:checklist -->\n**merge-guard**",
