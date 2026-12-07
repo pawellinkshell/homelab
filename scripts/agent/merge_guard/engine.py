@@ -403,9 +403,11 @@ def _flow(facts, holds):
 
     for step in steps(facts):
         asked = [(stage,) + _ask(facts, stage) for stage in step]
+        returned = False
         # HOM-1188: the run limit is the PR's: no new run of the other reviewer on this SHA either
         if any(stage_status(facts, s) == Status.RUN_LIMIT for s in step):
             # a companion FAIL is not returned either: a fixed head gets no run past the limit
+            returned = any(x[1] in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH) for x in asked)
             asked = [x for x in asked if x[1] not in STARTS + (Action.RETURN_FOR_FIX, Action.WAIT_PUSH)]
         wanted = [a for _, a, _ in asked if a is not None]
         if not wanted:
@@ -457,8 +459,11 @@ def _flow(facts, holds):
         if action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
             if rounds >= budget:  # the head's own FAIL counts here
                 return _exhausted(facts, decision, stages, budget, True)
-        return decision(action, stages, why, keys=keys,
-                        burns_round=action == Action.RETURN_FOR_FIX)
+        burns = action == Action.RETURN_FOR_FIX
+        if returned and action == Action.ESCALATE:  # the head's FAIL still burns its round (B3)
+            keys += ("mg:%d:%s%s" % (facts.pr, facts.sha, BURNED),)
+            burns = True
+        return decision(action, stages, why, keys=keys, burns_round=burns)
 
     raise AssertionError("an open PR always ends on the merge step")
 
