@@ -108,9 +108,10 @@ BEFORE = re.compile(r"Przed wdrożeniem\s*:.*?(?=(?:Wdrożenie|Sprawdzenie|Wycof
 def wdrozenie_line(text):
     """The `Wdrożenie: …` line(s) of the body; a leading `Wdrożenie:` in the argument is not doubled.
     `Przed wdrożeniem:` parts go on their own line above it, the gate does not read them (HOM-1143)."""
-    text = " ".join(re.sub(r"^\s*Wdrożenie\s*:\s*", "", text or "", flags=re.I).split())
-    lines = [x.rstrip(" ;") for x in BEFORE.findall(text)]
-    rest = " ".join(BEFORE.sub("", text).split())
+    # line breaks become one space; spaces inside a command stay, the gate compares them (HOM-1143 B5)
+    text = re.sub(r"\s*\n\s*", " ",re.sub(r"^\s*Wdrożenie\s*:\s*", "", text or "", flags=re.I).strip())
+    lines = [x.strip().rstrip(" ;") for x in BEFORE.findall(text)]
+    rest = BEFORE.sub("", text).strip()
     return "\n".join(lines + (["Wdrożenie: %s" % rest] if rest else []))
 
 
