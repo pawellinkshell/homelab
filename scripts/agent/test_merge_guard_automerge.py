@@ -28,7 +28,7 @@ import test_merge_guard_executor as base  # noqa: E402
 from merge_guard import executor as ex, github_reporter as gr, shadow, sources, tryb, wdrozenie  # noqa: E402
 from merge_guard import web  # noqa: E402
 from merge_guard import engine  # noqa: E402
-from merge_guard.model import Action, Stage, State, UsageSignal  # noqa: E402
+from merge_guard.model import Action, Facts, Stage, State, UsageSignal  # noqa: E402
 
 HEAD = base.HEAD
 MERGE_SHA = "m" * 40
@@ -814,6 +814,12 @@ class FailingStatusWriter(base.FakeWriter):
         return super().call(method, path, payload)
 
 
+class RenovatePR(base.PR):
+    def facts(self, now):
+        f = super().facts(now)
+        return Facts(f.pr, f.sha, f.results, f.running, url=f.url, renovate=True)
+
+
 class SameTick(K5Harness):
     """HOM-861 A2: every gate success -> the merge runs in the tick of the MERGE decision, after the
     `success` status of the head is written; a status that was not written keeps the merge for the
@@ -870,6 +876,33 @@ class SameTick(K5Harness):
         self.github.statuses.pop(HEAD)
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 1)
+
+    def test_hom1185_renovate_b_merges_after_ci_without_review_statuses(self):
+        """HOM-1185: a Renovate class B head has no Cezar reviews; the HOM-1078 re-read does not
+        apply, CI alone (with its statuses, read by sources) leads to the merge."""
+        pr = RenovatePR(65, "B")
+        pr.add(Stage.CI, State.PASS, base.T0)
+        src = base.FakeSource([pr])
+        self.github.files[65] = ["deploy/homepage/compose.yaml"]
+        self.github.statuses[HEAD] = [review_status("Cezar review B", "failure", 1)]
+        rows = self.tick(src)
+        self.assertEqual(rows[65]["action"], "MERGE")
+        self.assertEqual(self.statuses()[-1]["state"], "success")
+        self.assertEqual(len(self.calls.merges), 1)
+        self.assertNotIn("<!-- merge-guard:checklist -->", "".join(self.notes(65)))
+
+    def test_hom1185_one_merge_per_tick(self):
+        """HOM-1185: two ready PRs in one tick: one merge; the other in the next tick."""
+        one, two = self.ready(66, "A"), base.PR(67, "A", sha="c" * 40)
+        for stage in (Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE):
+            two.add(stage, State.PASS, base.T0)
+        src = base.FakeSource([one, two])
+        self.github.files[66] = self.github.files[67] = ["docs/a.md"]
+        self.tick(src)
+        self.assertEqual([argv[2] for argv, _, _ in self.calls.merges], ["66"])
+        self.merged_out(src, 66)
+        self.tick(src)
+        self.assertEqual([argv[2] for argv, _, _ in self.calls.merges], ["66", "67"])
 
     def test_hom861_a2_status_not_written_merge_waits_for_the_next_tick(self):
         self.writer = FailingStatusWriter(fail=1)
@@ -1207,8 +1240,9 @@ class ReadsPerTick(unittest.TestCase):
         prs.append({"number": 9, "sha": "f" * 40, "user": "renovate[bot]"})
         for pr in prs:
             src.facts(pr, base.T0)
-        # 4 reads per PR (files, CI runs, statuses, comments), +1 per Depends-On, none for Renovate
-        self.assertEqual(len(calls), 4 * 5 + 1)
+        # 4 reads per PR (files, CI runs, statuses, comments), +1 per Depends-On; Renovate
+        # (HOM-1185) 3, no comments (+1 conflict read only once its CI passed)
+        self.assertEqual(len(calls), 4 * 5 + 1 + 3)
         self.assertEqual(__import__("merge_guard.__main__", fromlist=["x"]).DEFAULT_INTERVAL, 60)
 
 

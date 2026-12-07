@@ -5,7 +5,9 @@ else is written: no agent, review, merge or deploy starts from here (the executo
 the live classes). Every open PR is reported, always (K7, HOM-855: no switch; also under the fuse
 SHADOW_MODE=all, then with shadow decisions); a class C PR that passed every gate gets `success`
 (HOM-832) and the checklist line „Dla właściciela”: that line is how the owner learns it is ready.
-Renovate PRs get `success` „nie dotyczy”, so the required check on `main` never blocks them.
+Renovate PRs get their real state (HOM-1185): `pending` while CI, `renovate/stability-days` or Jev
+wait or a gate holds, `success` once merge-guard hands the head to automerge (status only, no
+checklist comment).
 
 - Check: by default (`MERGE_GUARD_CHECK_KIND=status`, owner decision HOM-818) a commit status with
   the context `merge-guard` on the PR head (`POST statuses/<sha>`); a required status in Branch
@@ -29,7 +31,7 @@ States of the check (PR head; a status shows `pending` for `in_progress` and `ac
 pause), `success` (every gate passed: ready to merge / handed to the deploy; for class C ready for
 the owner's merge), `failure` (a FAIL that goes back for a fix), `action_required` (the owner
 must decide: an escalation or the fix rounds used up, HOM-860 D3; a commit status shows it as
-`pending`, so a required check never passes on it). Renovate PRs get `success` "nie dotyczy", so a required check does not stop their automerge.
+`pending`, so a required check never passes on it). Renovate PRs are reported the same way.
 """
 import hashlib
 import json
@@ -188,9 +190,6 @@ def conflict(facts, decision):
 def outcome(facts, decision, row):
     """The state of the check for a PR head, or None when nothing is to be said (merged, closed)."""
     action = decision.action
-    if facts.renovate and not facts.shared_with:  # HOM-865: a shared head is held, Renovate too
-        return Outcome("completed", "success", "nie dotyczy: PR Renovate",
-                       "PR Renovate jest poza merge-guard (scala go Renovate).")
     if action == Action.DONE:
         return None
     reason = row.get("reason") or ""

@@ -37,15 +37,22 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
   odczytać, PR jest recenzowany.
 * Ewaluacja rusza dopiero po PASS wymaganych recenzji, nigdy obok nich.
 * Nowy SHA: wyniki poprzedniego SHA przestają się liczyć. Licznik spalonych rund zostaje.
-* PR-y Renovate są pomijane (status `success` „nie dotyczy”, scala Renovate). Szkice i PR-y
-  niegotowe wstrzymują [bramy wejściowe](#bramy-wejściowe).
+* PR-y Renovate (HOM-1185) idą krótszą drogą: bramy wejściowe → CI → scalenie, bez recenzji
+  modelu, bez ewaluacji i bez `Closes HOM-xx`. CI to „Sprawdzenia PR” razem ze statusami głowy:
+  `renovate/stability-days` i `jev/informacje-o-wydaniu` (przy etykiecie `automerge` Jev musi
+  już odpowiedzieć) muszą być zielone, czerwony status to `failure`, czekający to `pending`.
+  Konflikt z `main` wstrzymuje PR (brama `konflikt`, Renovate odświeża gałąź). Klasa A i B scala
+  merge-guard (`automerge` w trybie Renovate, K1–K3 dalej dla B), klasa C właściciel. Status
+  `merge-guard` pokazuje prawdziwy stan: `pending` do przekazania do scalenia, potem `success`.
+* Najwyżej jedno scalenie na przebieg (`executor.MERGES_PER_TICK`), więc PR-y Renovate wchodzą
+  na `main` po kolei. Szkice i PR-y niegotowe wstrzymują [bramy wejściowe](#bramy-wejściowe).
 
 | Klasa | Status `success`, gdy | Kto scala | Po scaleniu |
 |---|---|---|---|
 | A | CI, run_checks, recenzja Claude (+ ewaluacja przy `model-prompt`; bez recenzji, gdy PR to sama dokumentacja) | merge-guard (`automerge`) | nic |
 | B | jak A + recenzja Codex w każdej rundzie (jej FAIL blokuje) | merge-guard (`automerge`) | wdrożenie, smoke i wycofanie robi `homelab-renowacja`; merge-guard je śledzi |
 | C | jak A | właściciel, zwykły przycisk *Squash and merge* | — |
-| Renovate | zawsze („nie dotyczy”) | Renovate | renowacja |
+| Renovate | bramy wejściowe, CI i zielone statusy głowy (bez recenzji); klasa C: jak C | merge-guard (A, B), właściciel (C) | renowacja |
 
 Co robi efektor (`executor.py`) na każdym etapie:
 
