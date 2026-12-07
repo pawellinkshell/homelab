@@ -316,7 +316,8 @@ class RulesTest(unittest.TestCase):
         # a labelled line not after a `Wdrożenie:` line, outside the section, is not part of the plan
         stray = "Sprawdzenie: curl" + NL + "Wycofanie: revert" + NL + "Wdrożenie: " + D + NL
         self.assertEqual(et.plan(stray, STACK, "B")["braki"], [CHECK_GAP, ROLL_GAP])
-        self.assertEqual(et.plan_text(sep).splitlines()[1:], ["Sprawdzenie: curl", "Wycofanie: revert PR"])
+        # the line after Wycofanie is its continuation (B5): it is read for pve-op only, never as content
+        self.assertEqual(et.plan_text(sep).splitlines()[1:], ["Sprawdzenie: curl", "Wycofanie: revert PR", "Uwagi: x"])
 
     def test_a_missing_or_repeated_label_is_a_gap(self):
         self.assertEqual(et.plan("Wdrożenie: %s; Sprawdzenie: curl" % D + NL, STACK, "B")["braki"], [ROLL_GAP])
