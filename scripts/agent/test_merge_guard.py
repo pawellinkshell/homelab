@@ -4,12 +4,15 @@
 python3 scripts/agent/test_merge_guard.py
 """
 import itertools
+import json
 import os
 import sys
+import tempfile
 import unittest
+from dataclasses import replace
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from merge_guard import engine  # noqa: E402
+from merge_guard import engine, executor, github_reporter, shadow, web  # noqa: E402
 from merge_guard.model import (OPEN, REVIEWS, Action, Dependency, Facts, Result, Stage,  # noqa: E402
                                State, Status, UsageSignal)
 
@@ -394,6 +397,7 @@ def build(status, stage):
                                 result(stage, State.UNKNOWN)], []),
         Status.LIMITED: ([result(stage, State.LIMIT, **old)], []),
         Status.BEHIND: ([result(stage, State.BEHIND)], []),  # HOM-864: stage 2 or the eval
+        Status.RUN_LIMIT: ([result(stage, State.UNKNOWN, detail="pr-review run limit (exit 5): x")], []),
     }[status]
 
 
@@ -412,6 +416,8 @@ class EveryCombination(unittest.TestCase):
                 got = dict(zip(PRE_MERGE, combo))
                 if any(v == Status.BEHIND for s, v in got.items() if s not in BEHIND_STAGES):
                     continue  # HOM-864: only stage 2 and the eval read `za_main`
+                if any(v == Status.RUN_LIMIT for s, v in got.items() if s not in REVIEWS):
+                    continue  # HOM-1188: only pr-review has a run limit
                 results, running = [intake(klasa, True)], []
                 for stage, status in got.items():
                     more, run = build(status, stage)
@@ -461,8 +467,8 @@ class EveryCombination(unittest.TestCase):
                     seen = [(x.action, x.stages, x.keys, x.rounds) for x in (d, held)]
                     self.assertEqual(without_codex.setdefault(key, seen), seen, why)
         # BEHIND: stage 2 and the eval only
-        base = len(Status) - 1
-        per_stage = {s: base + (s in BEHIND_STAGES) for s in PRE_MERGE}
+        base = len(Status) - 2
+        per_stage = {s: base + (s in BEHIND_STAGES) + (s in REVIEWS) for s in PRE_MERGE}
         others = 1
         for s in PRE_MERGE:
             others *= per_stage[s] if s != CODEX else 1
@@ -471,7 +477,7 @@ class EveryCombination(unittest.TestCase):
 
     def test_build_gives_the_status(self):
         for status in Status:
-            stage = {Status.BEHIND: EVAL}.get(status, CI)
+            stage = {Status.BEHIND: EVAL, Status.RUN_LIMIT: CLAUDE}.get(status, CI)
             results, running = build(status, stage)
             f = facts(intake("B"), *results, running=running)
             self.assertEqual(engine.stage_status(f, stage), status)
@@ -789,6 +795,56 @@ class FailAndUnknown(unittest.TestCase):
             self.assertEqual(engine.state_from_exit(code), State.UNKNOWN, code)
         # HOM-864: `za_main` comes only from the readers of stage 2 and the eval, never an exit
         self.assertEqual([s.value for s in State], ["PASS", "FAIL", "nieznane", "LIMIT", "za_main"])
+
+
+class ReviewRunLimit(unittest.TestCase):
+    """HOM-1188 A1: pr-review exit 5 is shown as „limit recenzji” and the SHA is not retried."""
+
+    def setUp(self):
+        _, state, _, self.detail = executor.review_outcome(5, "", "PR #1 already has 5 runs")
+        self.stored = result(CLAUDE, state, detail=self.detail)
+        self.facts = facts(intake(), *passed(*CHECKS), self.stored)
+        self.decision = go(self.facts)
+        self.row = shadow.pr_row("t", self.facts, self.decision, live=True)
+
+    def test_escalates_at_once_then_waits_for_the_owner(self):
+        d = self.decision
+        self.assertEqual((d.action, d.stages, d.rounds, d.burns_round),
+                         (Action.ESCALATE, (CLAUDE,), 0, False))
+        waiting = go(replace(self.facts, done=frozenset(d.keys)))
+        self.assertEqual((waiting.action, waiting.keys), (Action.WAIT_OWNER, d.keys))
+        for x in (d, waiting):
+            self.assertIn("limit recenzji", x.reason)
+            self.assertNotIn("nieznane", x.reason)
+        self.assertEqual(self.row["unknown"], {})
+
+    def test_the_retry_that_ends_on_the_limit_escalates_too(self):
+        f = facts(intake(), *passed(*CHECKS), result(CLAUDE, State.UNKNOWN, at=NOW - 200),
+                  self.stored)
+        self.assertEqual(go(f).action, Action.ESCALATE)
+
+    def test_checklist_says_it(self):
+        shown = dict(github_reporter.stage_rows(self.row))["Recenzja Claude"]
+        title = github_reporter.outcome(self.facts, self.decision, self.row).title
+        for text in (shown, title, github_reporter.owner_line(self.row)):
+            self.assertIn("limit recenzji", text.lower())
+            self.assertNotIn("nieznane", text)
+
+    def test_panel_forecast_says_it(self):
+        before = facts(intake(), *passed(*CHECKS))
+        started = go(before)
+        row = shadow.pr_row("t", before, started, live=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "log.jsonl")
+            with open(executor.state_path(log), "w", encoding="utf-8") as f:
+                json.dump({"keys": {started.keys[0]: {"pr": 1, "outcome": "result", "ts": NOW}},
+                           "results": [{"pr": 1, "sha": HEAD, "stage": CLAUDE.value, "at": NOW,
+                                        "state": "nieznane", "detail": self.detail}]}, f)
+            keys, results = web.read_executor(log)
+        tick = {"available": True, "at": "2026-12-07T10:00:00Z", "interval": 60}
+        item, = web.upcoming([row], keys, tick, results)
+        self.assertEqual(item["kind"], "eskalacja")
+        self.assertIn("limit recenzji", item["text"])
 
 
 class Limit(unittest.TestCase):
