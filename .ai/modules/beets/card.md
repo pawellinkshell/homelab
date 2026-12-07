@@ -4,7 +4,7 @@ description: Module beets - the music tagger in CT 101, context media of persona
 parent: personal-data
 code_refs: [deploy/beets/**]
 docs: [deploy/beets/README.md, docs/lenovo-pve.md, docs/aktualizacje.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T15:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-07T16:12:53Z}
 stale_after: "2027-03-04"
 ---
 # Module: beets
@@ -21,7 +21,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Secret: Discogs token in `/opt/beets/config/discogs.yaml`, never in the repo; the stack has no `.env`. Standard: [secrets](okf:platform/standards/secrets). [`deploy/beets/discogsfill.py`; [generated.md](@/generated.md)]
 - Backup: `/opt/beets` (config, `library.db`, token) in vzdump of CT 101; `/mnt/crucial/media` (library, inbox, ringtones) in PBS `host/media-library-auto` (daily 7, weekly 4), not among the offsite restic sources; `/mnt/crucial/cache` (set-aside files, safety copies) has no nightly copy. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup`; `deploy/nightly-backup/moduly.json` `offsite`; `deploy/nightly-backup/kopia-poza-domem` `RUNNER_SOURCES`; [generated.md](@/generated.md)]
 - Monitoring: smoke `beets` checks the containers only; no browser test (loop without a web page). No Homepage tile. [`deploy/smoke/smoke.py`; `scripts/smoke/e2e.py`; [generated.md](@/generated.md)]
-- Updates: manual. Renovate opens PRs for the two Dockerfiles and the essentia requirements, the owner merges, the agent deploys; renowacja leaves the stack alone (`RECZNE`). The essentia base stays below Python 3.15. WUD skips both local images. [`renovate.json`; `deploy/smoke/renowacja.py` `RECZNE`; `docs/aktualizacje.md`; compose `labels`]
+- Updates: manual. Renovate opens PRs for the two Dockerfiles and the essentia requirements, merge-guard merges, renowacja deploys (`deploy.mode: auto`; app-deploy rebuilds the changed image, app-rollback the old one; smoke = containers only). The essentia base stays below Python 3.15. WUD skips both local images. [`renovate.json`; `deploy/smoke/renowacja.py` `RECZNE`; `docs/aktualizacje.md`; compose `labels`]
 
 ## Glossary
 - Inbox: `muzyka-do-importu/` (`albumy/` one folder per album, `single/` loose tracks).
