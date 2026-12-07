@@ -138,7 +138,8 @@ class RulesTest(unittest.TestCase):
                (STACK, "ssh pve-op app-deploy homepage"), (STACK, "`app-deploy homepage`"),
                (STACK, "po scaleniu " + D), (STACK, D + " i smoke"), (STACK, D + ", " + D),
                (STACK, D + ' && ssh pve-op "deploy" homepage'), (STACK, "`sudo ssh pve-op app-deploy homepage`"),
-               (STACK, "`ssh pve-op  app-deploy homepage.old`"), (TWO, D), (TWO, C + ", " + D), (STACK, "")]
+               (STACK, "`ssh pve-op  app-deploy homepage.old`"), (STACK, "`ssh pve-op app-deploy homepage.bak`"),
+               (STACK, "`ssh pve-op app-deploy homepage.`"), (TWO, D), (TWO, C + ", " + D), (STACK, "")]
         for files, step in bad:
             want = {1: {"deploy/homepage/compose.yaml": D, "deploy/homepage/a.yaml": D,
                         "deploy/smoke/smoke.py": C}.get(files[0]["filename"]), 2: two}[len(files)]
