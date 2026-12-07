@@ -849,7 +849,8 @@ class PublishedDiff(Repo):
             with self.subTest(empty=empty):
                 result = self.edit(published, local, *one)
                 self.assert_blocked(result, "card delta entry for %s is empty" % empty)
-                self.assertEqual(result[1].count("card delta entry for %s is empty" % empty), 1, result[1])
+                self.assertEqual(sum(x.startswith("E: card delta entry for %s" % empty) for x in result[1].splitlines()), 1,
+                                 result[1])
                 self.assert_sent(self.edit(published, local, *one, "--delta",
                                            "%s=Zmienione: description" % key[empty]), "A")
 
