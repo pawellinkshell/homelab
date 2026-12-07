@@ -841,6 +841,18 @@ class ReviewRunLimit(unittest.TestCase):
         self.assertIn("limit recenzji", d.reason)
         self.assertEqual(go(replace(f, done=frozenset(d.keys))).action, Action.WAIT_OWNER)
 
+    def test_the_escalation_next_to_a_fail_keeps_the_spent_round(self):
+        # B3: the FAIL's round is burned by the escalation, so a newer head still counts it
+        f = facts(intake("B"), *passed(*CHECKS), self.stored, result(CODEX, State.FAIL))
+        d = go(f)
+        self.assertIn("mg:1:%s%s" % (HEAD, engine.BURNED), d.keys)
+        self.assertTrue(d.burns_round)
+        newer = replace(f, sha="d" * 40,
+                        results=tuple(replace(r, sha="d" * 40) if r.stage == Stage.INTAKE else r
+                                      for r in f.results),
+                        done=frozenset(d.keys))
+        self.assertIn(HEAD, engine.failed_shas(newer))
+
     def test_used_up_rounds_still_say_it(self):
         older = result(CLAUDE, State.FAIL, sha="c" * 40), result(CLAUDE, State.FAIL, sha=OLD)
         f = facts(intake(), *passed(*CHECKS), self.stored, *older)
