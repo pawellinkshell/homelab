@@ -18,7 +18,8 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
 3. Card delta (OpenSpec): a PR that changes an OKF card (`.ai/okf/**.md`, not `index.md`),
    a modular monolith card (NEW_CARD, HOM-1045) or a service card
    (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
-   each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. The entry
+   each changed card (a card whose id is one of these words: by its full path only) and uses at
+   least one of „Dodane”, „Zmienione”, „Usunięte”. The entry
    of each card (the line naming it and the lines under it) must have text after a delta
    word (not „brak”, „nic” or a dash). With the PR diff (HOM-749) also: a
    changed top-level front-matter key (any, except `generated`, `stale_after`, `verified`)
@@ -224,9 +225,16 @@ def without_paths(text, cards):
     return re.sub(r"\.ai/\S+?\.md", " ", text)  # paths of cards this PR does not change
 
 
+def word_id(path):
+    """A card whose id is a delta word is named by its full path only."""
+    return re.fullmatch(ANY_WORD, card_id(path), re.I)
+
+
 def id_pattern(path, cards=()):
     """A bare card id as a whole word: a part of a longer path (`platform/<x>`) does not name it,
     only the root of its own kind may stand before it (`okf/<id>`, `services/<id>`)."""
+    if word_id(path):
+        return r"(?!)"
     start = r"(?<![\w/-])"
     if not NEW_CARD.fullmatch(path):
         root = "services/" if path.startswith(".ai/cezar/services/") else "okf/"
@@ -397,7 +405,7 @@ def named_in(text, cards):
     strong, weak = [], []
     for c in cards:
         cid = id_pattern(c, cards)
-        if re.search(path_pattern(c, cards), text) or re.search(cid, head) or re.search(cid + r"\s*:", masked) or masked == card_id(c):
+        if re.search(path_pattern(c, cards), text) or re.search(cid, head) or re.search(cid + r"\s*:", masked) or (masked == card_id(c) and not word_id(c)):
             strong.append(c)
         elif re.search(cid, masked):
             weak.append(c)
@@ -410,7 +418,7 @@ def own_parts(text, names):
     word) opens every part. A name counts as a path or `id` followed by `:`/`,`/a joiner."""
     joiner = r"\s*(?:,|\bi\b|\boraz\b|\+|/|&)\s*"
     # Full paths first, then ids (longest first), an id with any `dir/` prefix.
-    ids = sorted((re.escape(card_id(c)) for c in names), key=len, reverse=True)
+    ids = sorted((re.escape(card_id(c)) for c in names if not word_id(c)), key=len, reverse=True)
     name = "|".join([path_pattern(c, names) for c in sorted(names, key=len, reverse=True)] + [r"(?<![\w./-])(?:[\w.-]+/)*%s(?![\w-])" % i for i in ids])
     # A path, a name with `:`, or a run of names ending with `:` or a path.
     group = re.compile(r"(?:%s)(?:%s(?:%s))*\s*:?" % (name, joiner, name))
@@ -433,6 +441,13 @@ def own_parts(text, names):
     return {c: " ".join(v) for c, v in out.items()}
 
 
+def unmarked(text, cards):
+    """A delta line without markdown marks; `*` and backticks of a changed card's name stay."""
+    names = sorted({n for c in cards for n in (c, card_id(c)) if "*" in n or "`" in n}, key=len, reverse=True)
+    parts = re.split("(%s)" % "|".join(map(re.escape, names)), text) if names else [text]
+    return "".join(p if i % 2 else p.replace("`", "").replace("*", "") for i, p in enumerate(parts)).strip()
+
+
 def delta_entries(delta, cards):
     """{card: text of its delta lines}: the lines naming it and the lines under them (nested
     bullets, „Dodane:” bullets of a group); a card nested under a bare „Dodane:” gets that word."""
@@ -441,7 +456,7 @@ def delta_entries(delta, cards):
     for raw in delta.splitlines():
         line = raw.strip()
         m = BULLET.match(line)
-        text = (m.group(2) if m else line).replace("`", "").replace("*", "").strip()
+        text = unmarked(m.group(2) if m else line, cards)
         if not text:
             continue
         ind = len(raw) - len(raw.lstrip())
