@@ -299,8 +299,9 @@ nodes:
                    % ", ".join(brak))
       # A backticked anchor goes whole; a bare one keeps the backticks of a command around it.
       anchor = re.compile(r"`[\w./-]+:[0-9]+(?:-[0-9]+)?`|[\w./-]+:[0-9]+(?:-[0-9]+)?")
-      form = re.compile(r"`[^`]+`\s*(?:→|->)|\bcommit [0-9a-f]{7,40}\b"
-                        r"|czerwony @[0-9a-f]{7,40}\s*(?:→|->)\s*zielony @[0-9a-f]{7,40}|^N/A\b", re.I)
+      # Each form needs its content: a result after the arrow, hex, both SHAs, a reason after N/A:.
+      form = re.compile(r"`[^`]*[^`\s][^`]*`\s*(?:→|->)\s*\w|\bcommit [0-9a-f]{7,40}\b"
+                        r"|czerwony @[0-9a-f]{7,40}\s*(?:→|->)\s*zielony @[0-9a-f]{7,40}\b|^N/A\s*:\s*\w", re.I)
       none = [k.strip() for k, eq, v in pairs if not form.search(anchor.sub("", v).strip())]
       if none:
           sys.exit("dowody: no evidence for %s: no command with its result, commit SHA, red and green "
