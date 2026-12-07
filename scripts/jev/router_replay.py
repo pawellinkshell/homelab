@@ -221,7 +221,7 @@ def parse_session(path):
                      and not (bg and not turns))  # first prompt of a background session is agent-written
             cur = {"text": text, "owner": owner, "compact": compact, "ts": ts(e["timestamp"]), "end": ts(e["timestamp"]),
                    "earlier": [x["text"] for x in turns[-2:]], "last_assistant": last_asst,
-                   "tools": recent_tools(tools), "images": images, "calls": [], "advisor_usd": 0.0, "ctx": 0,
+                   "tools": recent_tools(tools), "images": images, "calls": [], "advisor_usd": 0.0, "advisor_unpriced": 0, "ctx": 0,
                    "model": None, "n": len(turns) + 1}
             turns.append(cur)
         elif t == "assistant" and cur is not None:
@@ -249,7 +249,11 @@ def parse_session(path):
             for i in its:
                 if i.get("type") == "advisor_message":
                     # own model's rates, long-prompt threshold and cache-write split: task-cost
-                    cur["advisor_usd"] += task_cost().request_usd(i.get("model") or "?", i) or 0.0
+                    usd = task_cost().request_usd(i.get("model") or "?", i)
+                    if usd is None:  # no price: keep the tokens so the totals can be flagged incomplete
+                        cur["advisor_unpriced"] += sum(fields(i))
+                    else:
+                        cur["advisor_usd"] += usd
     return turns, bg
 
 
@@ -267,7 +271,7 @@ def cmd_extract():
                 ctx = t["ctx"]
                 row = {"session": sid, "bg": bg, "n": t["n"], "ts": round(t["ts"]), "end": round(t["end"]), "owner": t["owner"],
                        "compact": t["compact"], "model": t["model"], "n_calls": len(t["calls"]), "ctx": ctx,
-                       "advisor_usd": t["advisor_usd"],
+                       "advisor_usd": t["advisor_usd"], "advisor_unpriced": t["advisor_unpriced"],
                        # first call (pays a model switch) + the rest summed: same prices, smaller file
                        "calls": t["calls"][:1] + ([[sum(c[i] for c in t["calls"][1:]) for i in range(4)]]
                                                   if len(t["calls"]) > 1 else [])}
@@ -507,6 +511,8 @@ def cmd_report(as_json=False):
             "frontier_saving": pct(agg["actual_frontier"] - agg["routed_frontier"], agg["actual_frontier"]),
             "no_idle_reset_saving": pct(agg10["actual"] - agg10["routed"], agg10["actual"]),
             "ceiling_saving_no_cache_loss": pct(ca - cr, ca),
+            # advisor tokens of a model without a price: actual_usd and routed_usd both miss them
+            "advisor_unpriced_tokens": sum(t.get("advisor_unpriced", 0) for t in turns if not t["bg"]),
             "jev_cost_usd": round(sum(r.get("cost") or 0 for r in ow.values()), 4),
         }
     if as_json:

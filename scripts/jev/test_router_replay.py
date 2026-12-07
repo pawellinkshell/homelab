@@ -115,6 +115,25 @@ class Simulate(unittest.TestCase):
         agg, _ = rr.simulate([old], {"a": ans({"mechanical": 1})})
         self.assertAlmostEqual(agg["actual"], rr.cost(t["calls"], "fast"))
 
+    def test_advisor_without_price_is_flagged(self):
+        # HOM-1095 B5: an advisor model with no price adds no USD but its tokens are kept, so the
+        # report can say both totals are incomplete.
+        import json
+        import tempfile
+        u = {"input_tokens": 1, "output_tokens": 1, "iterations": [
+            {"type": "message", "input_tokens": 1, "output_tokens": 1},
+            {"type": "advisor_message", "model": "unknown-model-x", "input_tokens": 700, "output_tokens": 30}]}
+        lines = [{"type": "user", "timestamp": "2026-11-26T10:00:00Z", "origin": {"kind": "human"},
+                  "message": {"content": "zrób to"}},
+                 {"type": "assistant", "timestamp": "2026-11-26T10:00:05Z",
+                  "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": u, "content": []}}]
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
+            f.write("\n".join(json.dumps(x) for x in lines) + "\n")
+            f.flush()
+            (t,), _ = rr.parse_session(f.name)
+        self.assertEqual(t["advisor_usd"], 0.0)
+        self.assertEqual(t["advisor_unpriced"], 730)
+
     def test_background_sessions_ignored(self):
         t = self.turn(1, 0, "a")
         t["bg"] = True
