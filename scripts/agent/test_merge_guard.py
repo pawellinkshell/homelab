@@ -110,10 +110,47 @@ class ClassPaths(unittest.TestCase):
             self.assertEqual((d.action, d.stages), (Action.RETRY, (I,)), bad)
 
     def test_skip_and_done(self):
-        self.assertEqual(go(facts(renovate=True)).action, Action.SKIP)
+        self.assertNotEqual(go(facts(renovate=True)).action, Action.SKIP)  # HOM-1185
         d = go(facts(draft=True))  # K2: a draft is held on the entry, not skipped
         self.assertEqual((d.action, d.stages, d.gates), (Action.HOLD_GATE, (I,), ("draft",)))
         self.assertEqual(go(facts(closed=True)).action, Action.DONE)
+
+
+class Renovate(unittest.TestCase):
+    """HOM-1185: a Renovate PR goes intake -> CI -> merge, no reviews, no eval."""
+
+    def test_a_and_b_merge_after_ci_without_reviews(self):
+        for klasa in "AB":
+            d = go(facts(intake(klasa), *passed(CI), renovate=True))
+            self.assertEqual((d.action, d.stages), (Action.MERGE, (MERGE,)), klasa)
+            self.assertEqual(engine.steps(facts(intake(klasa), renovate=True)),
+                             [(I,), (CI,), (MERGE,)])
+
+    def test_class_c_asks_the_owner(self):
+        d = go(facts(intake("C"), *passed(CI), renovate=True))
+        self.assertEqual(d.action, Action.ASK_OWNER_MERGE)
+
+    def test_ci_running_waits_and_red_ci_returns(self):
+        d = go(facts(intake("B"), running=(CI,), renovate=True))
+        self.assertEqual((d.action, d.stages), (Action.WAIT, (CI,)))
+        d = go(facts(intake("B"), result(CI, State.FAIL), renovate=True))
+        self.assertEqual((d.action, d.stages), (Action.RETURN_FOR_FIX, (CI,)))
+
+    def test_gates_hold_it(self):
+        for kw, gate in ((dict(labels=("hold",)), "hold"), (dict(labels=("wip",)), "wip"),
+                         (dict(draft=True), "draft"), (dict(conflict=True), "konflikt"),
+                         (dict(shared_with=(5,)), "wspolny-commit")):
+            d = go(facts(intake("B"), *passed(CI), renovate=True, **kw))
+            self.assertEqual((d.action, d.gates), (Action.HOLD_GATE, (gate,)), gate)
+
+    def test_override_never_passes_the_conflict(self):
+        d = go(facts(intake("B"), *passed(CI), renovate=True, conflict=True,
+                     labels=("guard:override",)))
+        self.assertEqual((d.action, d.gates), (Action.HOLD_GATE, ("konflikt",)))
+
+    def test_a_conflict_alone_does_not_hold_other_prs(self):
+        d = go(facts(intake("B"), *passed(CI), conflict=True))
+        self.assertNotEqual(d.action, Action.HOLD_GATE)
 
 
 class EntryGateCombinations(unittest.TestCase):
@@ -927,7 +964,7 @@ class Limit(unittest.TestCase):
         decisions = engine.decide_queue([self.limited(), facts(pr=2, renovate=True),
                                          facts(pr=3, closed=True)], NOW)
         self.assertEqual([d.action for d in decisions],
-                         [Action.HOLD_LIMIT, Action.SKIP, Action.DONE])
+                         [Action.HOLD_LIMIT, Action.START, Action.DONE])  # HOM-1185: no SKIP
 
 
 if __name__ == "__main__":

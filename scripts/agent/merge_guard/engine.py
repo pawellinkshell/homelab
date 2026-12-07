@@ -9,6 +9,10 @@ Flow (a step starts only when every stage of the step before it passed):
     wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacja*
             -> scalenie                         * model-prompt paths only   ** class B only
 
+A Renovate PR (HOM-1185, owner 2026-12-07) takes the short path: wejscie -> ci -> scalenie, no
+checks, review or eval (its diff is a version or a digest; `ci` holds its commit statuses too,
+sources.renovate_ci). Class C still goes to the owner, and so does a PR Jev held that the owner made ready.
+
 Only open PRs are decided. The class B deploy after the merge is the executor's follow-up
 (`executor.follow`, wdrozenie.py), not a stage of this table (HOM-888).
 
@@ -45,6 +49,8 @@ CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
 HOLD_LABELS = ("wip", "hold")
 OVERRIDE_LABEL = "guard:override"
 SHARED_GATE = "wspolny-commit"  # HOM-865: another open PR has the same head SHA
+CONFLICT_GATE = "konflikt"      # HOM-1185: a Renovate head GitHub reports in conflict with main
+FIXED_GATES = ("draft", CONFLICT_GATE)  # gates `guard:override` never lets through
 
 EXIT_STATES = {0: State.PASS, 1: State.FAIL, 7: State.LIMIT}
 
@@ -198,6 +204,8 @@ def steps(facts):
     intake = intake_of(facts)
     if intake is None:
         return [(Stage.INTAKE,)]
+    if facts.renovate:  # HOM-1185: CI and the Renovate statuses are the only gates before the merge
+        return [(Stage.INTAKE,), (Stage.CI,), (Stage.MERGE,)]
     out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS)]
     if review_step(intake):
         out.append(review_step(intake))
@@ -217,6 +225,8 @@ def entry_gates(facts):
     for label in HOLD_LABELS:
         if label in facts.labels:
             gates.append((label, "etykieta `%s`: zdejmij ją, gdy PR jest gotowy" % label))
+    if facts.renovate and facts.conflict:
+        gates.append((CONFLICT_GATE, "konflikt z `main`: Renovate odświeży gałąź"))
     for dep in sorted(facts.depends_on, key=lambda d: d.pr):
         if dep.state == MERGED:
             continue
@@ -228,10 +238,10 @@ def entry_gates(facts):
 
 def gate_outcome(facts):
     """(blocking gates, overridden gates). `guard:override` passes `wip`, `hold` and `Depends-On`
-    only, never a draft."""
+    only, never a draft or a conflict."""
     gates = entry_gates(facts)
     if OVERRIDE_LABEL in facts.labels:
-        return ([g for g in gates if g[0] == "draft"], [g for g in gates if g[0] != "draft"])
+        return ([g for g in gates if g[0] in FIXED_GATES], [g for g in gates if g[0] not in FIXED_GATES])
     return gates, []
 
 
@@ -375,8 +385,6 @@ def _flow(facts, holds):
         return decision(Action.HOLD_GATE, (Stage.INTAKE,),
                         "wspólny commit z %s: status należy do commita, zamknij jeden z PR-ów"
                         % ", ".join("#%d" % n for n in facts.shared_with), gates=(SHARED_GATE,))
-    if facts.renovate:
-        return decision(Action.SKIP, reason="Renovate PR: renovate and homelab-renowacja handle it")
     if facts.closed:
         return decision(Action.DONE, reason="closed without a merge")
     if blocking:

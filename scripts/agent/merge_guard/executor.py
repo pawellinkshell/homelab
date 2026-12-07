@@ -76,6 +76,7 @@ ETAP2 = os.path.join(AGENT, "etap2")
 AUTOMERGE = os.path.join(AGENT, "automerge")
 RENOWACJA = os.path.join(ROOT, "scripts", "smoke", "renowacja.py")
 MERGE_TIMEOUT = 900         # s for one automerge call (gh reads, check_forma, the merge)
+MERGES_PER_TICK = 1         # HOM-1185: automerge calls per tick (a queue of Renovate PRs merges one by one)
 LINEAR = os.path.join(AGENT, "linear")
 HOM = re.compile(r"\bHOM-\d+\b")
 STARTED_RUN = re.compile(r"started run ([0-9a-f][0-9a-f-]{7,})")
@@ -308,6 +309,7 @@ class Executor:
         # GitHub GETs (sources.GitHub), the reporter (checklist comment) and renowacja's dirs
         self.github = github if github is not None else (sources.GitHub(gh) if gh else None)
         self.notes, self._renowacja = notes, renowacja
+        self.merges_left = None  # HOM-1185: automerge calls left this tick (tick sets it), None = any
         self.state = self._load()
 
     # ---------- state ----------
@@ -548,7 +550,9 @@ class Executor:
                 return []
         if key in self.state["keys"]:
             return []
-        if decision.klasa == "B":  # HOM-1078: before any key, so a block burns neither one
+        if self.merges_left is not None and self.merges_left <= 0:
+            return []  # HOM-1185: one merge per tick; the WAIT on `scalenie` merges it next tick
+        if decision.klasa == "B" and not facts.renovate:  # HOM-1078 (Renovate has no review, HOM-1185)
             blocked = self._reviews_not_passed(facts)
             if blocked:
                 return [{"pr": facts.pr, "sha": facts.sha, "stage": Stage.MERGE.value,
@@ -557,6 +561,8 @@ class Executor:
         if retry is not None:
             self._mark(retry, facts, Stage.MERGE, Action.RETRY, "retry", "automerge once more")
         # at most once: the key is on disk before automerge starts (WF-07)
+        if self.merges_left is not None:
+            self.merges_left -= 1
         self.state["keys"][key] = {"pr": facts.pr, "sha": facts.sha, "stage": Stage.MERGE.value,
                                    "action": MERGE_ACTION, "klasa": decision.klasa,
                                    "comment_id": facts.checklist_id or self._comment_id(facts.pr),

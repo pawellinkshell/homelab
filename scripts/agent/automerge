@@ -4,6 +4,12 @@
 Every condition must hold, otherwise the script refuses and prints each reason:
   - kill switch ~/.config/homelab/automerge-disabled does not exist
   - PR is open, not a draft, its body has `Closes HOM-xx`
+  - Renovate mode (HOM-1185, owner 2026-12-07): a PR of `renovate[bot]` needs no `Closes HOM-xx`
+    and no review run (its diff is a version or a digest); instead no label `hold`/`wip`, no
+    conflict with main, and every commit status of the head `success` (`renovate/stability-days`,
+    `jev/informacje-o-wydaniu` and the rest; `merge-guard` itself aside), with the Jev status
+    present on a PR labelled `automerge` (renowacja reads its release notes first). Class C still
+    goes to the owner; a class B PR still passes K1–K3. Every other rule below holds
   - GitHub Actions runs for the head SHA exist and all finished green
   - unless the PR is docs-only (`docs_only`, owner D5, HOM-866), a `pr-review` run for this PR
     and this head SHA finished (`status` done) and its
@@ -253,15 +259,62 @@ def deploy_hint(files):
     return "; ".join(out)
 
 
-def pr_reasons(pr):
+def pr_reasons(pr, renovate=False):
     out = []
     if pr.get("state") != "OPEN":
         out.append("PR is %s, not OPEN" % pr.get("state"))
     if pr.get("isDraft"):
         out.append("PR is a draft")
-    if not re.search(r"\bCloses HOM-\d+\b", pr.get("body") or ""):
+    if not renovate and not re.search(r"\bCloses HOM-\d+\b", pr.get("body") or ""):
         out.append("PR body has no `Closes HOM-xx`")
     return out
+
+
+RENOVATE_AUTHORS = ("app/renovate", "renovate[bot]")  # `gh pr view` login, REST login
+HOLD_LABELS = ("hold", "wip")
+JEV_CONTEXT = "jev/informacje-o-wydaniu"  # scripts/smoke/renowacja.py JEV_CONTEXT
+JEV_LABEL = "automerge"                   # renowacja's Jev reads only PRs with this label
+OWN_CONTEXT = "merge-guard"               # the status merge-guard writes: the gate, not an input
+
+
+def is_renovate(pr):
+    return (pr.get("author") or {}).get("login") in RENOVATE_AUTHORS
+
+
+def renovate_reasons(pr, statuses):
+    """HOM-1185: the gates of a Renovate PR in place of the issue and the reviews. `statuses`:
+    the commit statuses of the head (GitHub, newest first) or an error text."""
+    labels = {(l or {}).get("name") for l in pr.get("labels") or ()}
+    out = ["label `%s`" % l for l in HOLD_LABELS if l in labels]
+    if pr.get("mergeable") == "CONFLICTING":
+        out.append("PR conflicts with main")
+    if isinstance(statuses, str):
+        return out + ["cannot read the commit statuses of the head: %s" % statuses]
+    newest = {}  # GitHub lists the newest first: reversed and a stable sort keep the newest last
+    for st in sorted((x for x in reversed(statuses) if isinstance(x, dict)),
+                     key=lambda x: x.get("created_at") or ""):
+        if st.get("context") != OWN_CONTEXT:
+            newest[st.get("context")] = st
+    out += ["status %s is %s (%s)" % (c, st.get("state"), (st.get("description") or "")[:80])
+            for c, st in sorted(newest.items()) if st.get("state") != "success"]
+    if JEV_LABEL in labels and JEV_CONTEXT not in newest:
+        out.append("no status %s yet (renowacja reads the release notes of an `%s` PR first)"
+                   % (JEV_CONTEXT, JEV_LABEL))
+    return out
+
+
+def head_statuses(sha):
+    """Commit statuses of the head (list), or the error text."""
+    r = call([GH, "api", "repos/{owner}/{repo}/commits/%s/statuses?per_page=100" % sha])
+    try:
+        if r.returncode:
+            raise ValueError(r.stderr.strip()[:200])
+        sts = json.loads(r.stdout)
+        if not isinstance(sts, list):
+            raise ValueError("not a list")
+        return sts
+    except ValueError as e:
+        return str(e) or "unreadable"
 
 
 def ci_reasons(runs, sha, rejudge=None):
@@ -451,14 +504,18 @@ def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text)
     deterministic checks K1–K3 of the second review, run here again on the base rules
     (CODEOWNERS, check_secrets, agent write_paths)."""
     out, run_id = review_reasons(runs, number, sha, text_of, workflow=SECOND_WORKFLOW)
+    return out + k_reasons(files, fetch, agents), run_id
+
+
+def k_reasons(files, fetch, agents):
+    """Findings of the deterministic checks K1–K3 of recenzja-b on the base rules (no model run)."""
     if agents is None:
-        out.append("cannot list the agent folders at the base for the write_paths check")
-        return out, run_id
+        return ["cannot list the agent folders at the base for the write_paths check"]
     try:
         mod = recenzja_b()
     except (OSError, SyntaxError) as e:
-        return out + ["cannot load %s: %s" % (RECENZJA_B, e)], run_id
-    failed = []
+        return ["cannot load %s: %s" % (RECENZJA_B, e)]
+    out, failed = [], []
 
     def read(path):
         try:
@@ -468,7 +525,7 @@ def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text)
             failed.append("cannot read %s at the base: %s" % (path, e))
             return ""
     out += ["second review check " + x for x in mod.findings(files, read, agents)]
-    return out + list(dict.fromkeys(failed)), run_id
+    return out + list(dict.fromkeys(failed))
 
 
 def module_reasons(files, fetch, agents):
@@ -706,7 +763,7 @@ def gh_json(*args):
 
 def gather(number):
     pr = gh_json("pr", "view", str(number), "--json",
-                 "number,state,isDraft,body,headRefName,headRefOid,baseRefOid")
+                 "number,state,isDraft,body,headRefName,headRefOid,baseRefOid,author,labels,mergeable")
     files = gh_json("api", "--paginate", "--slurp",
                     "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number)
     files = [f for page in files for f in page]
@@ -822,16 +879,21 @@ def main():
         sys.exit(2)
 
     sha = pr["headRefOid"]
-    if docs_only(files):  # HOM-866 (owner D5): documentation needs no model review
+    renovate = is_renovate(pr)  # HOM-1185: CI and the Renovate statuses instead of a review
+    if renovate:
+        rev, run_id = renovate_reasons(pr, head_statuses(sha)), "renovate"
+    elif docs_only(files):  # HOM-866 (owner D5): documentation needs no model review
         rev, run_id = [], "docs-only"
     else:
         rev, run_id = review_reasons(cezar_runs, a.pr, sha)
     fetch = fetcher(pr)
-    reasons = pr_reasons(pr) + ci_reasons(ci, sha, forma_now(a.pr)) + rev + file_reasons(files)
+    reasons = pr_reasons(pr, renovate) + ci_reasons(ci, sha, forma_now(a.pr)) + rev + file_reasons(files)
     entry.update(sha=sha, review_run=run_id, files=[f["filename"] for f in files])
     ev, entry["eval_run"] = eval_gate(pr, files, cezar_runs, fetch)  # HOM-761
     reasons += ev
-    if pr_class(files) == "B":  # HOM-586: both reviews must pass
+    if pr_class(files) == "B" and renovate:  # HOM-1185: no review run, the checks K1–K3 still
+        reasons += k_reasons(files, fetch, base_agents(pr))
+    elif pr_class(files) == "B":  # HOM-586: both reviews must pass
         rev_b, entry["review_b_run"] = second_reasons(cezar_runs, a.pr, sha, files, fetch,
                                                       base_agents(pr))
         reasons += rev_b
@@ -851,7 +913,7 @@ def main():
     cls = pr_class(files)
     entry["class"] = cls
     if a.check:
-        print("automerge: PR #%d at %s is class %s and ready (review %s)" % (a.pr, sha[:7], cls, run_id if run_id == "docs-only" else run_id[:8]))
+        print("automerge: PR #%d at %s is class %s and ready (review %s)" % (a.pr, sha[:7], cls, run_id if run_id in ("docs-only", "renovate") else run_id[:8]))
         log({**entry, "result": "check-ok"})
         return
     if merge_guard_merges(cls) or merge_guard_marked(a.pr):  # HOM-824: K5 merges it, never twice
@@ -860,7 +922,7 @@ def main():
               % (a.pr, sha[:7], cls))
         log({**entry, "result": "merge-guard"})
         sys.exit(4)
-    late = status_reasons(sha) if cls == "B" else []  # HOM-1083: last read before the merge
+    late = status_reasons(sha) if cls == "B" and not renovate else []  # HOM-1083: last read before the merge
     if late:
         print("automerge: refused PR #%d at %s; the reviews of the head are not both PASS:"
               % (a.pr, sha[:7]))
@@ -873,16 +935,20 @@ def main():
         print("automerge: gh pr merge failed: %s" % r.stderr.strip(), file=sys.stderr)
         log({**entry, "result": "merge-failed", "error": r.stderr.strip()})
         sys.exit(5)
-    issue = re.search(r"\bCloses (HOM-\d+)\b", pr["body"]).group(1)
-    print("automerge: merged class %s PR #%d at %s (review %s). Now comment on %s in Linear."
-          % (cls, a.pr, sha[:7], run_id if run_id == "docs-only" else run_id[:8], issue))
+    if renovate:  # HOM-1185: no issue; homelab-renowacja deploys class B as before
+        issue = None
+        print("automerge: merged class %s Renovate PR #%d at %s." % (cls, a.pr, sha[:7]))
+    else:
+        issue = re.search(r"\bCloses (HOM-\d+)\b", pr["body"]).group(1)
+        print("automerge: merged class %s PR #%d at %s (review %s). Now comment on %s in Linear."
+              % (cls, a.pr, sha[:7], run_id if run_id == "docs-only" else run_id[:8], issue))
     if cls == "B":
         print("automerge: class B: " + deploy_hint(files))
     log({**entry, "result": "merged", "issue": issue})
     etykiety(a.pr)
     # HOM-404: the merge rests on the PASS review of this head
     zdarzenie("PR_MERGED", issue, os.environ.get("CLAUDE_CODE_SESSION_ID"),
-              przyczyna="REVIEW_PASS pr=%d sha=%s" % (a.pr, sha), pr=a.pr, sha=sha,
+              przyczyna=None if renovate else "REVIEW_PASS pr=%d sha=%s" % (a.pr, sha), pr=a.pr, sha=sha,
               cls=cls, review_run=run_id)
 
 
