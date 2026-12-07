@@ -131,7 +131,7 @@ class Tokens(unittest.TestCase):
 
     def test_app_checks_go_through_the_gate(self):
         """HOM-247: with the egress firewall on, CT 103 reaches CT 101 only on the gate ports,
-        Paperless MCP and ssh, plus Langfuse in CT 110; HA not at all. Every HTTP check must use one of those."""
+        Paperless MCP and ssh, plus Langfuse in CT 110 and Caddy in CT 104; HA not at all. Every HTTP check must use one of those."""
         self.gate_token()
         urls = []
 
@@ -143,6 +143,7 @@ class Tokens(unittest.TestCase):
             smoke.run([n for n in smoke.STACKS if n != "adguard"])
         allowed = tuple(f"http://{smoke.BRAMKA_HOST}:{p}/" for p in (8200, 8201, 8202, 8203, 8204, 8206))
         allowed += (f"http://{smoke.APPS}:8130/", "http://192.168.51.27:3000/")  # HOM-519: own 103.fw rule
+        allowed += ("http://192.168.51.16/orca/zdrowie",)  # HOM-1186: 103.fw opens .16:80
         self.assertTrue(urls)
         self.assertEqual([u for u in urls if not u.startswith(allowed)], [])
 
