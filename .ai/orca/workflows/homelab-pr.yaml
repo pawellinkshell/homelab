@@ -274,7 +274,8 @@ nodes:
     # replaces title and body of the open PR.
     type: check
     # Snapshot = the branch tree (data files) with scripts/ from main, fetched by SHA (never ORCA_BASE,
-    # which only targets the PR, nor a local ref); git still sees the worktree through GIT_DIR.
+    # which only targets the PR, nor a local ref); git sees the worktree through GIT_DIR/GIT_WORK_TREE,
+    # with a clean git dir in place of the worktree's (HOM-1205).
     # The child pr-utworz gets the env flags, not -I: the snapshot is its path.
     command: |
       set -o pipefail
@@ -308,11 +309,24 @@ nodes:
                    "or N/A (a file:line is not evidence): no PR" % ", ".join(none))
       EOF
       gd="$(git rev-parse --absolute-git-dir)" && wt="$(git rev-parse --show-toplevel)" &&
-      snap="$(mktemp -d)" && trap 'rm -rf "$snap"' EXIT &&
+      objs="$(git rev-parse --path-format=absolute --git-common-dir)/objects" &&
+      b="$(git symbolic-ref -q --short HEAD)" &&
+      snap="$(mktemp -d)" && safe="$(mktemp -d)" && trap 'rm -rf "$snap" "$safe"' EXIT &&
+      # HOM-1205: git here never reads the worktree's config or hooks (core.fsmonitor, diff.external,
+      # core.pager, filters, hooks could run a program next to the token): a fresh git dir sharing
+      # its objects and refs, with only the remote URL and the branch upstream copied as values.
+      git -C "$safe" init -q --bare --template= && echo "$objs" > "$safe/objects/info/alternates" &&
+      git for-each-ref --format='create %(refname) %(objectname)' refs/heads refs/remotes |
+        GIT_DIR="$safe" git update-ref --stdin && GIT_DIR="$safe" git symbolic-ref HEAD "refs/heads/$b" &&
+      for k in remote.origin.url "branch.$b.remote" "branch.$b.merge"; do
+        v="$(git config --get "$k")" || continue; GIT_DIR="$safe" git config "$k" "$v" || exit 1; done &&
+      GIT_DIR="$safe" git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' &&
+      GIT_DIR="$safe" git config core.bare false && cp "$gd/orca-pr.json" "$safe/" &&
+      export GIT_DIR="$safe" GIT_WORK_TREE="$wt" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
       git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" &&
       git --no-replace-objects archive "$main" scripts | tar -x -C "$snap" &&
-      cd "$snap" && env -u PYTHONPATH GIT_DIR="$gd" GIT_WORK_TREE="$wt" PYTHONNOUSERSITE=1 \
+      cd "$snap" && env -u PYTHONPATH PYTHONNOUSERSITE=1 \
         PYTHONDONTWRITEBYTECODE=1 python3 -I -B scripts/orca/pr-opis
   - id: pr
     name: Record the PR
