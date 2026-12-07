@@ -394,8 +394,15 @@ class HomelabPrTest(Base):
         shutil.copytree(os.path.join(self.ROOT, "scripts/orca"), os.path.join(self.repo, "scripts/orca"),
                         ignore=shutil.ignore_patterns("__pycache__"))
         self.write("scripts/agent/helper.py", 'WHO = "main-helper"\n')
-        self.write("scripts/agent/pr-utworz", "import json, subprocess, helper\nprint('MAIN', helper.WHO, "
+        self.write("scripts/agent/pr-utworz", "import json, os, subprocess, helper\n"
+                   "r = os.environ.get('MOVE_REPO')\n"  # a test moves the live branch while pr-utworz runs
+                   "if r: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-C', r, 'commit', "
+                   "'-q', '--allow-empty', '-m', 'moved'], check=True, "
+                   "env={k: v for k, v in os.environ.items() if not k.startswith('GIT_')})\n"
+                   "print('MAIN', helper.WHO, "
                    "subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], capture_output=True, "
+                   "text=True).stdout.strip())\n"
+                   "print('HEAD', subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, "
                    "text=True).stdout.strip())\n"
                    "for c in (['status'], ['diff', 'HEAD']):\n"  # what fsmonitor and diff.external hook into
                    "    subprocess.run(['git'] + c, capture_output=True)\n")
@@ -498,6 +505,19 @@ class HomelabPrTest(Base):
                 self.assertIn("MAIN main-helper feature", out)
                 self.assertFalse(os.path.exists(marker), out)
                 self.assertEqual(run["end"], "ok", out)
+
+    def test_pr_open_sees_the_branch_move(self):
+        """Review B B3 (PR 1084): the git dir pr-open gives pr-utworz links the live refs and HEAD, so its
+        final HEAD check sees a commit made while it runs, not a frozen copy of the branch."""
+        os.environ["MOVE_REPO"] = self.repo
+        try:
+            run, out = self.pr_open(lambda: None)
+        finally:
+            del os.environ["MOVE_REPO"]
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, check=True,
+                              capture_output=True, text=True).stdout.strip()
+        self.assertIn("HEAD " + head, out)
+        self.assertEqual(run["end"], "ok", out)
 
     def test_pr_open_refuses_brak(self):
         """Review B B5 (PR 1075): a BRAK entry stops pr-open before pr-opis and the checker, whatever
