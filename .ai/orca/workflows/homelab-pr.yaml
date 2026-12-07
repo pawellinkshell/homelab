@@ -8,10 +8,12 @@ description: HOM task from Linear (port of Cezar homelab-pr, HOM-398, HOM-657) �
 # - Judge a run by `status`, `end` and `graphState.taken`, never by a step being `done`.
 # The reviewer writes its matrix and verdict to orca-review.md in the worktree's git dir: outside
 # the diff, read by `implement` on the next round and quoted in the Linear report.
-# Checks that run pr-opis, raport and the class C classifier take them from the base branch
-# (`git show origin/...`), so the change under work cannot alter them. pr-open holds the push
-# token, so it runs pr-opis, pr-utworz and all they load from a fresh snapshot of origin/main's
-# scripts/ (review B B3, PR 1075): no branch code, shadow module or bytecode cache runs there.
+# Nodes that run a trusted script (pr-open, c-classes, raport-ok, raport-blad) take it from main,
+# fetched by SHA with one identical pin line (fetch +refs/heads/main, SHA from FETCH_HEAD, logged as
+# `trusted scripts: main <sha>`): never the branch, a local ref or ORCA_BASE, which only targets the
+# PR (review B B3, PR 1075; test_trusted_scripts_load_from_pinned_main keeps the nodes in step).
+# pr-open holds the push token, so it runs from a snapshot: no branch code, shadow module or
+# bytecode cache runs there.
 nodes:
   - id: start
     type: start
@@ -184,10 +186,11 @@ nodes:
     # Any error is also non-zero, so it goes to the owner, never to pr-text.
     type: check
     command: |
-      # scripts/agent and scripts/orca of origin/main: automerge imports modules from both.
+      # scripts/agent and scripts/orca of pinned main: automerge imports modules from both.
+      set -o pipefail
       gd="$(git rev-parse --git-dir)"; rm -rf "$gd/orca-klasy" && mkdir -p "$gd/orca-klasy" &&
-      git fetch -q origin main &&
-      git archive origin/main scripts/agent scripts/orca | tar -x -C "$gd/orca-klasy" &&
+      git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
+      git --no-replace-objects archive "$main" scripts/agent scripts/orca | tar -x -C "$gd/orca-klasy" &&
       python3 -I - "$gd/orca-klasy/scripts/agent/automerge" <<'EOF'
       import importlib.machinery, importlib.util, os, subprocess, sys
       base = os.environ.get("ORCA_BASE") or "main"
@@ -276,8 +279,7 @@ nodes:
       set -o pipefail
       gd="$(git rev-parse --absolute-git-dir)" && wt="$(git rev-parse --show-toplevel)" &&
       snap="$(mktemp -d)" && trap 'rm -rf "$snap"' EXIT &&
-      git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" &&
-      echo "pr-open: scripts from main $main" &&
+      git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
       git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" &&
       git --no-replace-objects archive "$main" scripts | tar -x -C "$snap" &&
       cd "$snap" && env -u PYTHONPATH GIT_DIR="$gd" GIT_WORK_TREE="$wt" PYTHONNOUSERSITE=1 \
@@ -297,20 +299,30 @@ nodes:
     type: loop
     max: 2
   # HOM-71: report to the Linear issue of the run (a run started with --task has none: the
-  # script says so and passes). Text and status change are fixed by scripts/orca/raport from the
-  # base branch; it reads the issue's comments before any write (marker per run and result).
+  # script says so and passes). Text and status change are fixed by scripts/orca/raport from pinned
+  # main; it reads the issue's comments before any write (marker per run and result).
   - id: raport-ok
     name: Linear report (success)
     type: check
     command: |
       gd="$(git rev-parse --git-dir)"
-      git show "origin/$ORCA_BASE:scripts/orca/raport" > "$gd/raport" && python3 -I "$gd/raport" ok
+      git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
+      git --no-replace-objects show "$main:scripts/orca/raport" > "$gd/raport" && python3 -I "$gd/raport" ok
   - id: raport-blad
     name: Linear report (failure)
     type: check
     command: |
+      # No main to fetch: no script runs, a plain comment with the raport marker still tells the
+      # owner (no status change), and the run ends failed.
       gd="$(git rev-parse --git-dir)"
-      git show "origin/$ORCA_BASE:scripts/orca/raport" > "$gd/raport" && python3 -I "$gd/raport" blad
+      if git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main"; then
+        git --no-replace-objects show "$main:scripts/orca/raport" > "$gd/raport" && python3 -I "$gd/raport" blad
+      else
+        [ -n "$ORCA_ISSUE" ] && printf '%s\n\n%s\n' "<!-- orca-raport run=$ORCA_RUN_ID wynik=blad -->" \
+          "Przebieg $ORCA_RUN_ID nieudany; raportu nie uruchomiono, bo pobranie main się nie powiodło." |
+          "${ORCA_BIN:-orca}" linear comment add "$ORCA_ISSUE" --body-file - --json
+        exit 1
+      fi
   - id: ok
     name: PR ready, CI green
     type: end
