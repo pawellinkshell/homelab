@@ -8,6 +8,7 @@ launcher leaves the same files behind.
   condition  exit 0: start; exit 1: skip (a server already runs, Orca is updating it, or none is installed)
   start      becomes the server (execve, same pid)
   wait       waits until the server of $MAINPID reported ready
+  health     exit 0 when the active server runs and accepts connections, however it was started
 
 .orcad-readiness also holds the pairing data: never print it.
 Installed root-owned by deploy/cezar/manifest.json; runs as dev.
@@ -16,8 +17,10 @@ import glob
 import json
 import os
 import re
+import socket
 import sys
 import time
+import urllib.parse
 
 ROOT = os.path.expanduser("~/.orca-remote")
 LOCK = os.path.join(ROOT, ".orcad-activation-transaction")   # held by Orca while it switches versions
@@ -88,6 +91,18 @@ def wait():
     sys.exit("orcad-start: server not ready after %d s, see orcad.log" % WAIT_S)
 
 
+def health():
+    directory = active()[1]
+    r = readiness(directory)
+    if not live(directory) or not r:
+        sys.exit("orcad-start: server does not run")
+    try:   # the port is not always 6800: Orca falls back to another one when it is taken
+        url = urllib.parse.urlsplit(r.get("boundEndpoint") or "")
+        socket.create_connection((url.hostname or "", url.port or 0), timeout=3).close()
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        sys.exit("orcad-start: server does not accept connections: %s" % type(e).__name__)
+
+
 def private(name, flag):
     fd = os.open(name, os.O_WRONLY | os.O_CREAT | flag, 0o600)
     os.fchmod(fd, 0o600)
@@ -123,7 +138,7 @@ def start():
                      directory + "/orcad.js", "--json", "--bind", "127.0.0.1", "--port", "6800"], env)
 
 
-COMMANDS = {"condition": condition, "start": start, "wait": wait}
+COMMANDS = {"condition": condition, "start": start, "wait": wait, "health": health}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:

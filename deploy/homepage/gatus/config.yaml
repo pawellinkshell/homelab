@@ -180,7 +180,7 @@ endpoints:
     url: "http://192.168.51.26:8190"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
-  - name: Rejestr Orca
+  - name: Orca (serwer i rejestr)
     group: "Lenovo · CT 104 Cezar"
     url: "http://192.168.51.16/orca/zdrowie"
     interval: 2m
