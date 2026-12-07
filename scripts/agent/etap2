@@ -298,8 +298,9 @@ def plan(body, files, klasa, policy=None):
     braki += ["etykieta `%s:` występuje więcej niż raz; zostaw jedną" % x for x in dup]
     if not dup:
         want = step_text(targets, pol)
-        # only blanks, bold marks and the `;` that ends the part are not text of it; any other character is a gap
-        if want and re.sub(r"^[\s*]+|[\s*;]+$", "", parts.get("Wdrożenie", "")) != want:
+        # only blanks, bold marks, the `;` that ends the part and the list marker of the next line are not text of it
+        have = re.sub(r"\n\s*[-*]\s*$", "", parts.get("Wdrożenie", ""))
+        if want and re.sub(r"^[\s*]+|[\s*;]+$", "", have) != want:
             braki.append("metoda: część `Wdrożenie:` ma brzmieć dokładnie: %s" % want)
         for label, ops, kind, gap in (
                 ("Sprawdzenie", read_ops, "odczytu",

@@ -177,7 +177,7 @@ class RulesTest(unittest.TestCase):
             return NL.join(["Wdrożenie: " + D, "Sprawdzenie: " + check_lines, "Wycofanie: " + back_lines]) + NL
         read, change = "`ssh pve-op app-diff homepage`", "`ssh pve-op app-rollback homepage`"
         bad = ("ssh pve-op logs homepage", "pve-op app-diff homepage", "`pve-op app-diff homepage`",
-               "`ssh pve-op app-diff homepage` -", "`ssh pve-op bogus x`", "`ssh pve-op app-diff homepage;`")
+               "`ssh pve-op app-diff homepage -`","`ssh pve-op bogus x`", "`ssh pve-op app-diff homepage;`")
         for cmd in bad:
             for first, rest in ((cmd, ""), ("curl", cmd), ("curl", "a" + NL + cmd), (read, cmd), (cmd, read)):
                 joined = first + (NL + rest if rest else "")
