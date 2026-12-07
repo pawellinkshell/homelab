@@ -201,6 +201,13 @@ class FindingsTest(unittest.TestCase):
                           reader(), ["homepage"])
         self.assertEqual(out, ["K3 no Cezar agent has deploy/jellyfin/a.yaml in write_paths"])
 
+    def test_scope_covers_module_code(self):
+        # HOM-1195 A1: .ai/modules/<x>/kod/ is judged like deploy/<x>/, the rename source too
+        new, old = ".ai/modules/jellyfin/kod/a.yaml", ".ai/modules/jellyfin/kod/old.yaml"
+        moved = mod("deploy/homepage/a.yaml", status="renamed", previous_filename=old)
+        self.assertEqual(rb.findings([mod(new), moved], reader(), ["homepage"]),
+                         ["K3 no Cezar agent has %s in write_paths" % p for p in (new, old)])
+
     def test_block_list_write_paths_fail_closed(self):
         r = reader(**{".ai/cezar/services/homepage/agent.yaml":
                       "write_paths:\n  - deploy/homepage/**\n"})
