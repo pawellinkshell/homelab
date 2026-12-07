@@ -2,6 +2,8 @@
 """Tests for scripts/agent/pr-etykiety (HOM-462): pure functions, no GitHub or Linear."""
 import importlib.machinery
 import importlib.util
+import json
+import os
 import shutil
 import subprocess
 import sys
@@ -161,6 +163,22 @@ class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from scripts/
             pr = {"state": "MERGED", "headRefOid": SHA, "labels": []}
             self.assertEqual(pe.desired(pr, files, [], [], root=root)["wdrozenie"], {"do-wdrożenia"})
             self.assertEqual(pe.deploy_dirs([f(".ai/modules/foo/card.md")], root), set())
+
+    def test_a4_the_call_of_the_workflow_labels_a_merged_stack_change(self):
+        # .github/workflows/pr-etykiety.yml: full checkout of main, `pr-etykiety N --bez-linear`; gh is faked
+        pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "", "labels": []}
+        with tempfile.TemporaryDirectory() as d:
+            gh = Path(d) / "gh"
+            gh.write_text("#!%s\nimport json, sys\na = ' '.join(sys.argv[1:])\n"
+                          "if a.startswith('pr view'):\n    print(%r)\n"
+                          "elif '/files' in a:\n    print(%r)\n"
+                          % (sys.executable, json.dumps(pr), json.dumps(f("deploy/homepage/config/services.yaml"))))
+            gh.chmod(0o755)
+            r = subprocess.run([sys.executable, str(HERE / "pr-etykiety"), "7", "--bez-linear", "--dry-run"],
+                               capture_output=True, text=True, timeout=60,
+                               env={**os.environ, "PR_ETYKIETY_GH": str(gh)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "#7 +do-wdrożenia +klasa:B (dry-run)")
 
     def test_klasa_loads_from_a_tree_without_scripts_smoke(self):
         # pr-review form_check extracts only these dirs of origin/main and loads pr-etykiety there
