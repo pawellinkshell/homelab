@@ -246,12 +246,11 @@ nodes:
                   - no check possible before the merge: "A4=N/A: wymaga działającego hosta"
                   A file:line alone is not evidence, also not in backticks: backticks here hold only
                   a command that really ran. Copy the command and its result from the criterion's row
-                  in the matrix. If the row has none, use the command of this run's checks step, which
-                  passed before the review:
-                  `python3 scripts/checks/run_checks.py --require-changes --base origin/{{base}}` → exit 0,
-                  then the row's file:line. A SHA comes only from the `git log` above, red and green
-                  only from the matrix, N/A only from a row with the result N/A, with its reason.
-                  Never invent a command, a result or a SHA.
+                  in the matrix. If the row has none and none of the forms above fits, write
+                  "A<n>=BRAK: <powód>"; the next step rejects it and the run reports to the owner:
+                  no other check stands in for one the criterion never ran. A SHA comes only from
+                  the `git log` above, red and green only from the matrix, N/A only from a row with
+                  the result N/A, with its reason. Never invent a command, a result or a SHA.
         "delta": only when a card under .ai/okf/ or .ai/cezar/services/*/card.md changed:
                  `["<card id>=Dodane: …; Zmienione: …; Usunięte: …"]`, else `[]`
         "uwagi": optional Polish notes, else ""
