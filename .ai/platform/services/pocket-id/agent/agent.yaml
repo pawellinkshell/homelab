@@ -6,10 +6,10 @@ domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/pocket-id/card.md
-  - .ai/cezar/services/pocket-id/generated.md
+  - .ai/platform/services/pocket-id/agent/card.md
+  - .ai/platform/services/pocket-id/agent/generated.md
   - .ai/okf/sso.md
-  - .ai/cezar/services/lab/card.md
+  - .ai/platform/services/lab/agent/card.md
   - .ai/cezar/domains/foundations.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
@@ -19,7 +19,7 @@ tools:
   host:
     - ssh pve-op app-diff pocket-id
     - ssh pve-op app-deploy pocket-id
-write_paths: [deploy/pocket-id/**, .ai/okf/sso.md, docs/logowanie.md, .ai/cezar/services/pocket-id/card.md, .ai/cezar/services/pocket-id/generated.md]
+write_paths: [deploy/pocket-id/**, .ai/okf/sso.md, docs/logowanie.md, .ai/platform/services/pocket-id/agent/card.md, .ai/platform/services/pocket-id/agent/generated.md]
 never:
   - use Pocket ID at an IP or http address (passkeys need RP ID lab.home)
   - restart the stack in 01:55-05:00

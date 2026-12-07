@@ -30,13 +30,25 @@ Usage:
     scripts/agent/pr-utworz --issue HOM-645 --tytul "Polski tytuł" --zmiany zmiany.md \\
         --dowod 'A1=`python3 scripts/checks/test_check_forma.py` → OK' --dowod 'A2=N/A: host' \\
         [--delta 'pr-review=Zmienione: …'] [--uwagi uwagi.md] [--issue-file F] [--base origin/main]
-        [--wdrozenie 'ssh pve-op app-deploy x, smoke OK'] [--eval 'nie dotyczy: <powód>']
+        [--wdrozenie 'ssh pve-op app-deploy x, smoke OK, wycofanie: revert PR'] [--eval 'nie dotyczy: <powód>']
         [--edytuj N] [--dry-run]
 
---zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists.
+--zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists; a
+repeated one adds a paragraph. A --delta key is a changed card's path or id; an unknown key or a
+second key for one card is an error.
+The body checks run on the local diff first, where
+findings only warn, and again on the diff from the merge base with GitHub's base, where they block
+before the PR is created or edited; reads from GitHub come before that. --dry-run blocks on the
+local diff.
 The issue text (criteria A1..An) comes from --issue-file, else `scripts/agent/linear get`.
-The branch must be pushed (HEAD == its upstream). --dry-run prints the body and the findings.
---edytuj N replaces the body (and title) of PR N instead of creating one.
+To create a PR the branch must be pushed (the branch of that name on origin is at HEAD). --dry-run prints the body and
+the findings. --edytuj N replaces the body (and title) of PR N instead of creating one; run it
+before the push, so the CI of the new head reads the new body (HOM-996). The PR head, base
+branch and merge base are read from GitHub: the PR head commit must be in the history of HEAD, the
+PR base must equal --base, and the diff is validated from the merge base of the PR base and HEAD.
+The published diff (merge base of the PR base and the PR head) counts too, as the new body replaces
+the body of that head: its card deltas and body lines must stay. `Klasa:` must fit both diffs, so an edit
+that changes the class (local files vs published files; an empty published diff is class C) is refused: push first, then edit.
 Exit: 0 PR created/edited (URL on stdout) or dry run clean, 1 form findings (nothing sent),
 2 bad usage, git/gh/Linear error.
 """
@@ -46,7 +58,9 @@ import importlib.util
 import os
 import re
 import subprocess
+from urllib.parse import quote
 import sys
+from typing import NamedTuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -66,11 +80,20 @@ class Usage(Exception):
     pass
 
 
+def joined(values):
+    return "\n\n".join(t for t in (text_arg(v) for v in values) if t)
+
+
+STDIN = []  # stdin is read once, edit validates twice (HOM-1105 B5)
+
+
 def text_arg(value):
     if value is None:
         return ""
     if value == "-":
-        return sys.stdin.read().strip()
+        if not STDIN:
+            STDIN.append(sys.stdin.read().strip())
+        return STDIN[0]
     if os.path.isfile(value):
         with open(value, encoding="utf-8") as f:
             return f.read().strip()
@@ -81,12 +104,21 @@ def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards, wdrozenie="", 
     """The PR body. dowody: [(\"A1\", text)], delty: {card id or path: text}."""
     out = ["Closes %s" % issue, "", "## Zmiany", zmiany.strip(), "", "## Weryfikacja"]
     out += ["- %s: %s" % (k, v) for k, v in dowody]
-    if cards:
-        out += ["", "## Delta karty"]
-        for c in cards:
-            cid = cf.dowody().card_id(c)
-            text = delty.get(c) or delty.get(cid) or ""
-            out.append("- `%s`: %s" % (c, text))
+    rows, used = [], set()
+    ids = [cf.dowody().card_id(c) for c in cards]
+    for c, cid in zip(cards, ids):
+        key = c if c in delty else cid
+        if key != c and key in delty and ids.count(cid) > 1:
+            raise Usage("--delta %s names %d changed cards; use the full path of each: %s"
+                        % (key, ids.count(cid), ", ".join(x for x, i in zip(cards, ids) if i == cid)))
+        used.add(key)
+        rows.append("- `%s`: %s" % (c, delty.get(key, "")))
+    unused = sorted(set(delty) - used)
+    if unused:
+        raise Usage("--delta %s names no changed card, or a card that has another --delta; changed "
+                    "cards: %s" % (", ".join(unused), ", ".join(cards) or "none"))
+    if rows:
+        out += ["", "## Delta karty"] + rows
     if uwagi.strip():
         out += ["", "## Uwagi", uwagi.strip()]
     out.append("")
@@ -114,6 +146,8 @@ def parse_delty(items):
         k, sep, v = item.partition("=")
         if not sep or not k.strip() or not v.strip():
             raise Usage("--delta must be `<card>=<Dodane|Zmienione|Usunięte: …>`: %r" % item[:60])
+        if k.strip() in out:
+            raise Usage("--delta %s given twice; write one text per card" % k.strip())
         out[k.strip()] = v.strip()
     return out
 
@@ -122,67 +156,265 @@ def run(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=120, **kw)
 
 
-def pushed():
-    head = run(["git", "rev-parse", "HEAD"]).stdout.strip()
-    up = run(["git", "rev-parse", "-q", "--verify", "@{u}"]).stdout.strip()
-    return bool(head) and head == up
+def branch_name():
+    return run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
+
+
+class Target(NamedTuple):
+    """The PR target, resolved once by main() and passed to every step: no step reads `origin`,
+    the branch or the git config again (HOM-1105 B3)."""
+    branch: str
+    url: str
+    repo: str
+    head: str
+
+    @property
+    def gh_repo(self):
+        return "github.com/" + self.repo  # explicit host: GH_HOST must not redirect gh
+
+
+def origin_url():
+    return run(["git", "remote", "get-url", "origin"]).stdout.strip()
+
+
+def resolve_target():
+    url = origin_url()
+    return Target(branch_name(), url, target_repo(url), run(["git", "rev-parse", "HEAD"]).stdout.strip())
+
+
+def target_repo(url):
+    """`owner/name` of `origin`, the repository the PR is made in (as gh resolves it). The git push
+    configuration (@{u}, @{push}, pushRemote, push.default) is deliberately never read (HOM-1105)."""
+    # gh and git must talk to the same server: only github.com is accepted (empty = not usable).
+    m = re.fullmatch(r"(?:git@github\.com:|(?:https?|ssh)://(?:[^@/]+@)?github\.com/)([^/:]+/[^/:]+?)(?:\.git)?/?", url)
+    return m.group(1).lower() if m else ""
+
+
+def pushed(t):
+    """GitHub request, same client and repo as `gh pr create`: the target repo has the branch at
+    exactly the validated commit. Not `git ls-remote`: url.*.insteadOf could point it elsewhere (HOM-1105 B3)."""
+    if not t.repo or not t.head:
+        return False
+    r = run([cf.GH, "api", "--hostname", "github.com", "repos/%s/git/ref/heads/%s" % (t.repo, quote(t.branch, safe="/")),
+             "--jq", ".object.sha"])
+    if r.returncode:
+        if "404" in r.stderr or "Not Found" in r.stderr:
+            return False
+        raise OSError("gh api ref %s: %s" % (t.branch, (r.stderr.strip() or "no answer")[:200]))
+    return r.stdout.strip() == t.head
 
 
 def branch_findings(branch):
-    """HOM-648 A4: `worktree-*` is Claude Code's default worktree branch, outside the
-    `hom-xx-<slug>` convention; rename it before the push (`git branch -m`)."""
+    """HOM-648 A4, HOM-1045 B5: the branch is named `hom-<n>-<slug>`; `worktree-*` (Claude Code's
+    default) and a detached HEAD are outside the convention, rename before the push."""
     name = branch.split("/")[-1]
-    if name.startswith("worktree-"):
+    if not re.match(r"hom-\d+(-|$)", name):
         return ["E: branch %s: rename to hom-xx-<slug> before the PR (git branch -m, then push; "
-                "HOM-648)" % branch]
+                "HOM-648)" % (branch or "?")]
     return []
 
 
-def issue_text(issue, path):
-    if path:
-        with open(path, encoding="utf-8") as f:
-            return f.read()
+def pr_head(number, t):
+    """GitHub request: (head branch, head repository `owner/name`) of PR `number`."""
+    r = run([cf.GH, "pr", "view", str(number), "--repo", t.gh_repo, "--json", "headRefName,headRepository,headRepositoryOwner",
+             "--jq", '.headRefName + " " + .headRepositoryOwner.login + "/" + .headRepository.name'])
+    parts = r.stdout.split()
+    if r.returncode or len(parts) != 2:
+        raise OSError("gh pr view %s: %s" % (number, (r.stderr.strip() or "no head branch")[:200]))
+    return parts[0], parts[1].lower()
+
+
+def pr_base(number, t):
+    """GitHub request: (base branch, head commit) of PR `number`."""
+    r = run([cf.GH, "pr", "view", str(number), "--repo", t.gh_repo, "--json", "baseRefName,headRefOid",
+             "--jq", '.baseRefName + " " + .headRefOid'])
+    parts = r.stdout.split()
+    if r.returncode or len(parts) != 2:
+        raise OSError("gh pr view %s: %s" % (number, (r.stderr.strip() or "no base branch")[:200]))
+    return parts[0], parts[1]
+
+
+def merge_base(t, base):
+    """(merge base, tip). The merge base is where local HEAD leaves the PR's base branch: GitHub's current tip of it (`gh api`, the repo that
+    gets the PR) fetched into this checkout, so a main merged into HEAD stays out of the validated
+    diff and an old local `origin/<base>` cannot hide or add changes (HOM-1105 B5)."""
+    r = run([cf.GH, "api", "--hostname", "github.com",
+             "repos/%s/git/ref/heads/%s" % (t.repo, quote(base, safe="/")), "--jq", ".object.sha"])
+    tip = r.stdout.strip()
+    if r.returncode or not re.fullmatch(r"[0-9a-f]{40}", tip):
+        raise OSError("gh api ref %s: %s" % (base, (r.stderr.strip() or "no answer")[:200]))
+    f = run(["git", "fetch", "-q", "origin", "refs/heads/" + base])
+    got = run(["git", "rev-parse", "FETCH_HEAD"]).stdout.strip()
+    if f.returncode or got != tip:
+        raise OSError("fetched %s is not GitHub's %s (%s); run pr-utworz again" % (base, base, tip[:8]))
+    m = run(["git", "merge-base", tip, t.head])
+    if m.returncode or not m.stdout.strip():
+        raise OSError("no merge base of %s and HEAD" % base)
+    return m.stdout.strip(), tip
+
+
+def changed_paths(files):
+    """Destination and rename source: a card moved out of the card roots is a card change."""
+    return list(dict.fromkeys(n for f in files for n in (f["filename"], f.get("previous_filename")) if n))
+
+
+def send(cmd, body):
+    """GitHub request: create or edit the PR."""
+    return run(cmd, input=body)
+
+
+def diff_files(base, head):
+    """Files of base...head; a rename source is a changed path too."""
+    files = cf.git_files(base, head)
+    return files + [{"filename": f["previous_filename"], "status": "removed"}
+                    for f in files if f.get("previous_filename")]
+
+
+def issue_text(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def fetch_issue(issue):
+    """Linear request: the issue text."""
     r = run([LINEAR, "get", issue])
     if r.returncode or len(r.stdout.strip()) < 20:
         raise OSError("linear get %s failed: %s" % (issue, r.stderr.strip()[:200]))
     return r.stdout
 
 
+class Once(argparse.Action):
+    """A second value would silently replace the first one (HOM-1105 A1)."""
+
+    def __call__(self, ap, ns, value, option_string=None):
+        if getattr(ns, self.dest) is not None:
+            ap.error("%s given twice" % option_string)
+        setattr(ns, self.dest, value)
+
+
 def parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--issue", required=True)
-    ap.add_argument("--tytul", required=True)
-    ap.add_argument("--zmiany", required=True)
+    ap.add_argument("--issue", action=Once, required=True)
+    ap.add_argument("--tytul", action=Once, required=True)
+    ap.add_argument("--zmiany", action="append", required=True)
     ap.add_argument("--dowod", action="append", default=[])
     ap.add_argument("--delta", action="append", default=[])
-    ap.add_argument("--uwagi")
-    ap.add_argument("--issue-file")
-    ap.add_argument("--base")
-    ap.add_argument("--edytuj", type=int)
+    ap.add_argument("--uwagi", action="append", default=[])
+    ap.add_argument("--issue-file", action=Once)
+    ap.add_argument("--base", action=Once)
+    ap.add_argument("--edytuj", action=Once, type=int)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--wdrozenie", help="line `Wdrożenie: …` (HOM-732)")
-    ap.add_argument("--eval", help="line `Eval: …` (HOM-732)")
+    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732)")
+    ap.add_argument("--eval", action=Once, help="line `Eval: …` (HOM-732)")
     return ap
+
+
+def base_branch(base):
+    """`origin/release/stable` -> `release/stable`: only the remote prefix goes, not every slash."""
+    return base[len("refs/remotes/"):].split("/", 1)[-1] if base.startswith("refs/remotes/") else (
+        base.split("/", 1)[-1] if base.startswith("origin/") else base)
+
+
+def precheck(a):
+    """The checks that do not depend on any base."""
+    if not ISSUE.match(a.issue):
+        raise Usage("--issue must be HOM-<n>")
+    if ((a.zmiany or []) + (a.uwagi or [])).count("-") > 1:
+        raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
+
+
+def validate(a, t, base=None, tip=None, published=None):
+    """No Linear or GitHub request of its own: returns (found, body, base, files, issue_text or None).
+    Every new check belongs here, so it runs before the PR is created or edited (HOM-1045).
+    published: the PR head an edit finds on GitHub; the new body replaces its body until the push, so it
+    keeps what that diff needs too (card deltas, body lines). A class change is refused: check_forma wants
+    `Klasa:` equal to the class of the diff, and no body fits both heads (review B ded2a90e25b9)."""
+    precheck(a)
+    base = base or a.base or cf.default_base()
+    files = diff_files(base, t.head)  # the captured commit, not live HEAD
+    commits = list(cf.git_commits("%s..%s" % (base, t.head)))
+    old = diff_files(tip, published) if published else []
+    if not files and not old:  # an unpushed full revert is still checked against the published diff
+        raise Usage("no changes against %s" % base)
+    klasa = cf.klasa(files)
+    if published and cf.klasa(old) != klasa:  # an empty published diff is class C for check_forma, too
+        raise Usage("class changes %s->%s: push first, then run pr-utworz --edytuj" % (cf.klasa(old), klasa))
+    cards = cf.dowody().changed_cards(changed_paths(files + old))
+    body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
+                      joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
+    text = issue_text(a.issue_file) if a.issue_file else None
+    # With an empty issue pr_findings has only the checks that need no issue text.
+    found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
+    more = cf.line_findings(body, changed_paths(old), cf.rules()["pr"])
+    more += cf.dowody().delta_findings([body], changed_paths(old))
+    if old:  # as one list too: a mention of a card of the other diff must not read as its entry
+        more += cf.dowody().delta_findings([body], changed_paths(files + old))
+    found += [f for f in dict.fromkeys(more) if f not in found]
+    found += branch_findings(t.branch)
+    return found, body, base, files, text
 
 
 def main(argv=None):
     a = parser().parse_args(argv)
+    STDIN.clear()
+    t = resolve_target()  # the only place that reads origin, the branch and HEAD (HOM-1105 B3)
+    pr_seen = mb_seen = base_name = None
     try:
-        if not ISSUE.match(a.issue):
-            raise Usage("--issue must be HOM-<n>")
-        base = a.base or cf.default_base()
-        files = cf.git_files(base)
-        commits = list(cf.git_commits("%s..HEAD" % base))
-        if not files:
-            raise Usage("no changes against %s" % base)
-        cards = cf.dowody().changed_cards([f["filename"] for f in files])
-        body = build_body(a.issue, text_arg(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
-                          text_arg(a.uwagi), cf.klasa(files), cards, a.wdrozenie or "", a.eval or "")
-        issue = issue_text(a.issue, a.issue_file)
-        found = cf.pr_findings(a.tytul, body, files, issue) + \
-            ["E: " + f for f in cf.commits_findings(commits)]
-        if not a.edytuj:
-            found += branch_findings(run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip())
+        if not a.dry_run:
+            # Everything that reads the diff (delta keys, commits) waits for the merge base with GitHub's
+            # base below; a stale or divergent local base must neither block a valid PR nor hide a change.
+            precheck(a)
+            try:  # early warning on the local diff (HOM-1045); only the merge base below decides
+                for f in validate(a, t)[0]:
+                    print("warning (local base, not blocking): %s" % f, file=sys.stderr)
+            except (Usage, OSError, ValueError, subprocess.SubprocessError) as e:  # e.g. no local ref for --base
+                print("warning (local base, not blocking): %s" % e, file=sys.stderr)
+            found, body, base, files, text = branch_findings(t.branch), None, None, None, None
+        else:
+            found, body, base, files, text = validate(a, t)
+        if not found and not a.dry_run and not t.repo:
+            print("pr-utworz: origin must be a github.com remote (git remote get-url origin).", file=sys.stderr)
+            return 2
+        if not found and not a.dry_run and not a.edytuj and not pushed(t):
+            print("pr-utworz: push the branch first: origin has no %s at HEAD (git push origin %s)."
+                  % (t.branch, t.branch), file=sys.stderr)
+            return 2
+        # Phase 2: PR and merge base reads, then the blocking validation of that diff.
+        if not found and a.edytuj and not a.dry_run:
+            head, head_repo = pr_head(a.edytuj, t)
+            if (head, head_repo) != (t.branch, t.repo):
+                found.append("E: PR #%d has head %s:%s, this checkout is %s:%s"
+                             % (a.edytuj, head_repo, head, t.repo, t.branch))
+            else:
+                # B5: validate the diff GitHub sees (merge base of the PR head and the PR's own base), not a local base.
+                pr_base_name, pr_oid = pr_base(a.edytuj, t)
+                pr_seen = (head, head_repo, pr_base_name, pr_oid)
+                local_name = base_branch(a.base or cf.default_base())
+                if pr_base_name != local_name:
+                    found.append("E: PR #%d targets %s, the local base is %s (--base)" % (a.edytuj, pr_base_name, local_name))
+                elif run(["git", "merge-base", "--is-ancestor", pr_oid, t.head]).returncode:
+                    found.append("E: PR #%d head %s is not in the history of this checkout; fetch and merge it"
+                                 % (a.edytuj, pr_oid[:8]))
+                else:
+                    base_name = pr_base_name
+                    mb_seen = merge_base(t, base_name)
+                    found, body, base, files, text = validate(a, t, *mb_seen, published=pr_oid)
+        elif not found and not a.edytuj and not a.dry_run:
+            base_name = base_branch(a.base or cf.default_base())
+            mb_seen = merge_base(t, base_name)
+            found, body, base, files, text = validate(a, t, *mb_seen)
+        if not found and text is None:
+            text = fetch_issue(a.issue)
+            found = cf.pr_findings(a.tytul, body, files, text)
+        # Every network step comes first, the local HEAD check is the last word: a push or a commit during
+        # the Linear lookup or a fetch must not make gh create the PR for an unvalidated head.
+        if not found and not a.dry_run and (
+                merge_base(t, base_name) != mb_seen  # the fetch first, so the head and base read after it are final
+                or (pr_seen and (pr_head(a.edytuj, t) + pr_base(a.edytuj, t)) != pr_seen)):
+            found.append("E: the PR base or head changed while the issue was read; run pr-utworz again")
+        if not found and not a.dry_run and (
+                (not a.edytuj and not pushed(t)) or run(["git", "rev-parse", "HEAD"]).stdout.strip() != t.head):
+            found.append("E: the branch moved while the issue was read; run pr-utworz again")
     except Usage as e:
         print("pr-utworz: %s" % e, file=sys.stderr)
         return 2
@@ -200,16 +432,12 @@ def main(argv=None):
     if a.dry_run:
         print("pr-utworz: dry run, form rules met.", file=sys.stderr)
         return 0
-    if not pushed():
-        print("pr-utworz: push the branch first (HEAD differs from its upstream).", file=sys.stderr)
-        return 2
     if a.edytuj:
-        cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-"]
+        cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-", "--repo", t.gh_repo]
     else:
-        head = run(["git", "rev-parse", "--abbrev-ref", "@{u}"]).stdout.strip().split("/", 1)[-1]
-        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--head", head,
-               "--title", a.tytul, "--body-file", "-"]
-    r = run(cmd, input=body)
+        cmd = [cf.GH, "pr", "create", "--base", base_name, "--head", t.branch,
+               "--title", a.tytul, "--body-file", "-", "--repo", t.gh_repo]
+    r = send(cmd, body)
     if r.returncode:
         print("pr-utworz: %s" % (r.stderr.strip() or "gh failed")[:300], file=sys.stderr)
         return 2

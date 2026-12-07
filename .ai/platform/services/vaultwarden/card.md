@@ -5,12 +5,12 @@ domain: foundations
 deploy: manual
 code_refs: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup]
 docs: [docs/sekrety.md, docs/sejf-agenci.md, docs/sejf-awaryjnie.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: Vaultwarden
 
-Shared platform service (tier 0, [platform](../../card.md)): the vault named by the [secrets](../../standards/secrets/card.md) standard. Runs on [krytyczne](okf:infra/compute/krytyczne) (CT 109). Nightly copy, restore test and `/admin` state stay in agent folder [vaultwarden](../../../cezar/services/vaultwarden/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Shared platform service (tier 0, [platform](../../card.md)): the vault named by the [secrets](../../standards/secrets/card.md) standard. Runs on [krytyczne](okf:infra/compute/krytyczne) (CT 109). Nightly copy, restore test and `/admin` state stay in agent folder [vaultwarden](agent/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - **Deploy: manual.** No `deploy/vaultwarden/manifest.json`, not a pve-op `[apps]` stack and no renowacja run: the owner deploys compose changes by hand and rolls back from `.bak-pr<n>` (owner decision kept in HOM-417). [`deploy/pve-op/policy.toml` comment above `stacks`; `docs/aktualizacje.md` „Faza 4”]

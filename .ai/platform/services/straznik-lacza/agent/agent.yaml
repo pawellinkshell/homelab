@@ -6,8 +6,8 @@ domain: platform
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/straznik-lacza/card.md
-  - .ai/cezar/services/straznik-lacza/generated.md
+  - .ai/platform/services/straznik-lacza/agent/card.md
+  - .ai/platform/services/straznik-lacza/agent/generated.md
   - .ai/okf/network-ip.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]
@@ -18,7 +18,7 @@ tools:
     - ssh pve-op deploy-diff straznik-lacza
     - ssh pve-op deploy straznik-lacza
     - ssh pve-op logs straznik-lacza.service
-write_paths: [deploy/straznik-lacza/**, .ai/cezar/services/straznik-lacza/card.md, .ai/cezar/services/straznik-lacza/generated.md]
+write_paths: [deploy/straznik-lacza/**, .ai/platform/services/straznik-lacza/agent/card.md, .ai/platform/services/straznik-lacza/agent/generated.md]
 never:
   - reboot the host from the guard
   - raise the daily action cap above 6 without the owner

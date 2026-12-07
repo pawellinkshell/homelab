@@ -390,7 +390,7 @@ def evidence_rows(pr, issue_text):
             code = r.stdout
         mod = {"__name__": "kryteria_dowody"}
         exec(compile(code, DOWODY_FILE, "exec"), mod)  # noqa: S102 - our own script from main
-        files = [f.get("path", "") for f in pr.get("files") or []]
+        files = [f.get("path", "") for f in pr.get("files") or []] + rename_sources(pr["number"], pr["headRefOid"])
         extra = dowody_inputs(pr, mod, from_main=not src)
         try:
             out = mod["findings"](issue_text, [pr.get("body") or ""], files, **extra)
@@ -403,6 +403,27 @@ def evidence_rows(pr, issue_text):
         print("pr-review: no E rows: %s" % e, file=sys.stderr)
         return ""
     return "".join(" ".join(line.split()) + "\n" for line in out if line.startswith("E: "))
+
+
+def rename_sources(number, head):
+    """Paths a PR renamed away from: `gh pr view --json files` lacks them, the files API has
+    `previous_filename`. They stay known when the compare diff is unavailable; failure only warns."""
+    try:
+        r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files" % number,
+                            "--jq", ".[].previous_filename // empty | @json"],
+                           capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
+        if r.returncode:
+            raise RuntimeError(r.stderr.strip()[:200])
+        names = [json.loads(line) for line in r.stdout.splitlines() if line.strip()]  # one JSON string per line
+        # A push during the call: the list may belong to another revision than the reviewed `head`.
+        now = subprocess.run([GH, "api", "repos/{owner}/{repo}/pulls/%d" % number, "--jq", ".head.sha"],
+                             capture_output=True, text=True, timeout=60)
+        if now.returncode or now.stdout.strip() != head:
+            raise RuntimeError("PR head is not %s any more" % head[:8])
+        return names
+    except Exception as e:  # noqa: BLE001 - the other E rows stay
+        print("pr-review: no rename sources for E rows: %s" % e, file=sys.stderr)
+        return []
 
 
 def dowody_inputs(pr, mod, from_main):
@@ -440,7 +461,7 @@ def dowody_inputs(pr, mod, from_main):
         with tempfile.TemporaryDirectory() as d:
             tar = os.path.join(d, "main.tar")
             for cmd in (["git", "-C", ROOT, "archive", "-o", tar, "origin/main", "scripts/agent/klasy.json",
-                         ".ai/okf", ".ai/cezar/services"], ["tar", "-x", "-f", tar, "-C", d]):
+                         ".ai"], ["tar", "-x", "-f", tar, "-C", d]):
                 a = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
                 if a.returncode:
                     raise RuntimeError(a.stderr.strip()[:200])

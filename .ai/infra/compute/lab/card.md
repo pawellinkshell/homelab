@@ -7,12 +7,12 @@ description: Compute unit CT 107 `lab` on node lenovo (192.168.51.24) - small co
 domain: foundations
 code_refs: [deploy/lab/utworz-ct.sh, deploy/lab/53lab-caddy]
 docs: [deploy/lab/README.md, docs/lenovo-pve.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `lab`: CT 107
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Caddy, the CA, ports and SSO live in the service folder [lab](../../../cezar/services/lab/card.md); this card holds only the container. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Caddy, the CA, ports and SSO live in the service folder [lab](../../../platform/services/lab/agent/card.md); this card holds only the container. Sources in brackets.
 
 ## Facts
 - LXC 107 `lab` on `pve`: Debian 13 (template `debian-13-standard_13.6-1`), unprivileged, `onboot=1`, 1 core, 512 MiB RAM + 256 MiB swap, rootfs 4 GB on `local-lvm`; no nesting (no Docker). [`deploy/lab/utworz-ct.sh` `pct create`]

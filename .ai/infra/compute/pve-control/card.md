@@ -6,12 +6,12 @@ description: Compute unit pve-control - the Proxmox control plane, not a guest -
 domain: platform
 code_refs: [deploy/pve-op/README.md, deploy/claude-gate/README.md, .ai/cezar/host-op/hostop.py]
 docs: [docs/lenovo-pve.md, docs/pve-op.md, docs/claude-gate.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `pve-control`: Proxmox control plane
 
-Tier 0 compute unit of [infra](okf:infra): what runs as root on the hypervisors themselves, not inside a guest. It has `type: host` and no `vmid` (compute contract in `.ai/okf-format.md`), so no stack points at it and `service_facts.py` writes no Runtime section from it. Nodes: [lenovo](okf:infra/nodes/lenovo) (`pve`), [asus](okf:infra/nodes/asus) (`pbs`). `deploy/pve-op/**`, `deploy/claude-gate/**` and `.ai/cezar/host-op/**` are class C (owner merges): this card only points at them. Host agent folders: [pve](../../../cezar/services/pve/card.md), [pbs](../../../cezar/services/pbs/card.md), [pve-op](../../../cezar/services/pve-op/card.md). Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra): what runs as root on the hypervisors themselves, not inside a guest. It has `type: host` and no `vmid` (compute contract in `.ai/okf-format.md`), so no stack points at it and `service_facts.py` writes no Runtime section from it. Nodes: [lenovo](okf:infra/nodes/lenovo) (`pve`), [asus](okf:infra/nodes/asus) (`pbs`). `deploy/pve-op/**`, `deploy/claude-gate/**` and `.ai/cezar/host-op/**` are class C (owner merges): this card only points at them. Host agent folders: [pve](../../../platform/services/pve/agent/card.md), [pbs](../../../platform/services/pbs/agent/card.md), [pve-op](../../../platform/services/pve-op/agent/card.md). Sources in brackets.
 
 ## Facts
 - Proxmox VE on `pve` (`192.168.51.10`): GUI `https://pve.home:8006`, `root@pam` with TOTP; agents never use the GUI. [`docs/lenovo-pve.md` „Dostęp i bezpieczeństwo hosta”]

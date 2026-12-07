@@ -7,12 +7,12 @@ description: Compute unit VM 100 `homeassistant` on node lenovo (192.168.51.11) 
 domain: home
 code_refs: [docs/lenovo-pve.md]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/aktualizacje.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `homeassistant`: VM 100
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). What runs inside the VM is in the host agent folder [homeassistant](../../../cezar/services/homeassistant/card.md); this card holds only the guest. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). What runs inside the VM is in the host agent folder [homeassistant](../../../modules/homeassistant/card.md); this card holds only the guest. Sources in brackets.
 
 ## Facts
 - VM 100 `homeassistant` on `pve`: the only VM; every other guest is an LXC. Its OS is Home Assistant OS. Cores, RAM and disk are not recorded in the repo. [`docs/lenovo-pve.md` „Maszyny i aplikacje”; `docs/aktualizacje.md` table]

@@ -14,7 +14,7 @@ Dziennik kosztów usług: każde wywołanie `claude -p` (Paperless `paperless-te
 
 Tylko „Kredyty (realny koszt)” to pieniądze ponad subskrypcję. USD przy Cezarze („wycena API”) to jego `costUsd`: wycena tokenów po cenniku API, którą subskrypcja pokrywa ([HOM-175](https://linear.app/pawel-linkshell-homelab/issue/HOM-175)).
 
-Tokeny CT 103 to wejście + zapis do cache + wyjście. Odczyty z cache są pominięte: to ten sam kontekst czytany przy każdej odpowiedzi i zawyżałby liczby kilkadziesiąt razy. Pozycja „Cezar CT 104” sumuje przebiegi Cezara (`tokensUsed`) i Orca (wejście bez odczytów z cache + wyjście; starsze przebiegi Orca bez tego podziału liczą się z odczytami). Gdy jedno źródło nie odpowiada, linia kończy się „bez Cezara” albo „bez Orca”; gdy oba, pokazuje „brak danych” ([HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727)).
+Tokeny CT 103 to wejście + zapis do cache + wyjście, razem z pozycjami doradcy (`advisor_message` w `usage.iterations`), których pole zbiorcze `usage` nie obejmuje ([HOM-1095](https://linear.app/pawel-linkshell-homelab/issue/HOM-1095)). Odczyty z cache są pominięte: to ten sam kontekst czytany przy każdej odpowiedzi i zawyżałby liczby kilkadziesiąt razy. Pozycja „Cezar CT 104” sumuje przebiegi Cezara (`tokensUsed`) i Orca (wejście bez odczytów z cache + wyjście; starsze przebiegi Orca bez tego podziału liczą się z odczytami). Gdy jedno źródło nie odpowiada, linia kończy się „bez Cezara” albo „bez Orca”; gdy oba, pokazuje „brak danych” ([HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727)).
 
 ## Jak działa
 

@@ -478,8 +478,8 @@ def recenzja_b():
 
 def base_agents(pr):
     """Agent names at the PR base: the folders under the roots of recenzja-b AGENT_DIRS (GitHub
-    contents API). A missing root lists nothing (T7 removes .ai/cezar/services); None, so a
-    refusal, on any other failure and when no root exists (a bad ref answers 404 too, HOM-1110)."""
+    contents API). A missing root lists nothing; None, so a refusal, on any other failure and
+    when no root exists (a bad ref answers 404 too, HOM-1110)."""
     if not pr.get("baseRefOid"):
         return None
     names, found = [], False
@@ -521,32 +521,11 @@ def k_reasons(files, fetch, agents):
         try:
             return fetch(path, "base", strict=True)
         except OSError as e:
-            # "" is not None: a failed read never makes recenzja-b fall back to the old folder (HOM-991 B5)
+            # "" is not None: a failed read never makes recenzja-b fall through to the next root (HOM-991 B5)
             failed.append("cannot read %s at the base: %s" % (path, e))
             return ""
     out += ["second review check " + x for x in mod.findings(files, read, agents)]
     return out + list(dict.fromkeys(failed))
-
-
-def module_reasons(files, fetch, agents):
-    """HOM-991 B3: a class A PR skips the second review, so its module agent file added over a
-    live old folder gets the K3 finding of recenzja-b here; agents None cannot be judged."""
-    if agents is None:
-        return ["cannot list the agent folders at the base for the module file check"]
-    try:
-        mod = recenzja_b()
-    except (OSError, SyntaxError) as e:
-        return ["cannot load %s: %s" % (RECENZJA_B, e)]
-    adds = [f for f in files if f.get("status") in ("added", "renamed")
-            and re.fullmatch(r"\.ai/modules/[^/]+/agent/agent\.yaml", f["filename"])]
-    def read(path):
-        try:
-            return fetch(path, "base", strict=True)
-        except OSError:
-            return ""  # not None: an unreadable old file counts as live, so the finding stays
-
-    return ["module file check " + x for x in mod.findings(adds, read, agents)
-            if x.startswith("K3 module ")]
 
 
 REVIEW_CONTEXTS = ("Cezar review", "Cezar review B")  # commit statuses of both reviews
@@ -897,8 +876,6 @@ def main():
         rev_b, entry["review_b_run"] = second_reasons(cezar_runs, a.pr, sha, files, fetch,
                                                       base_agents(pr))
         reasons += rev_b
-    elif any(f.get("status") in ("added", "renamed") and f["filename"].startswith(".ai/modules/") for f in files):
-        reasons += module_reasons(files, fetch, base_agents(pr))
     if reasons:
         print("automerge: refused PR #%d at %s; the owner merges it:" % (a.pr, sha[:7]))
         for x in reasons:

@@ -154,6 +154,15 @@ def backup_truth(out):
             "guests_ok": s.group(1), "guests_failed": s.group(2)}
 
 
+def snapshot_truth(out):
+    """Parse `pve-diag guest <CT>`: its bind mounts (a host path, not a storage volume), because of
+    which PVE refuses a snapshot. Current config, so the key outlives the task history (HOM-1187)."""
+    binds = re.findall(r"^  (mp\d+): (/(?!dev/)[^,\s]+)", out, re.M)
+    if not binds:
+        return {"_stale": "the guest of the key has no bind mount any more"}
+    return {"entry": [e for e, _ in binds], "source": [s for _, s in binds]}
+
+
 def truths(key, live=True, given=None):
     """{case: truth dict or {"_stale": reason}}. `given` overrides (tests)."""
     if given is not None:
@@ -165,9 +174,7 @@ def truths(key, live=True, given=None):
             if kind == "backup":
                 out[name] = backup_truth(pve_diag("backups", "--limit", "1"))
             elif kind == "snapshot":
-                tasks = pve_diag("tasks", "--type", "vzsnapshot", "--errors", "--limit", "200")
-                out[name] = ({} if re.search(case["truth_line"], tasks) else
-                             {"_stale": "the key's PVE task is no longer in the task history"})
+                out[name] = snapshot_truth(pve_diag("guest", case["guest"]))
         except Exception as e:  # noqa: BLE001 - grading must report, not crash
             out[name] = {"_stale": "truth unavailable: %s" % e}
     return out
@@ -483,6 +490,8 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
     answer = step["answer"]
     if truth.get("_stale"):
         rows.append(("A0", "key still valid", "N/A", truth["_stale"]))
+    elif case.get("truth"):
+        rows.append(("A0", "key still valid", "PASS", "checked against live PVE"))
     if case.get("result") and not truth.get("_stale"):
         got = parse_result(answer)
         exp = expected(case, truth)
@@ -668,6 +677,22 @@ def claude_version():
 
 # --- comparison and report -----------------------------------------------------------------
 
+def baseline(hist):
+    """The newest record. A case of it that cost nothing never ran a model (HOM-1187), so its cost
+    and time come from the newest run where it did (`cost_run`), or are None."""
+    if not hist:
+        return None
+    prev = dict(hist[-1], cases=dict(hist[-1]["cases"]))
+    for name, c in prev["cases"].items():
+        if c["cost"]:
+            continue
+        old = next((r for r in reversed(hist) if r["cases"].get(name, {}).get("cost")), None)
+        ran = old["cases"][name] if old else {}
+        prev["cases"][name] = dict(c, cost_run=old and old["run"],
+                                   **{f: ran.get(f) for f in ("cost", "seconds", "model_seconds")})
+    return prev
+
+
 def regressions(key, cur, prev):
     """List of (case, text) where `cur` is worse than `prev`."""
     out = []
@@ -686,7 +711,7 @@ def regressions(key, cur, prev):
             out.append((name, "%s → %s; nowe FAIL: %s" % (
                 p["verdict"], c["verdict"],
                 "; ".join("%s %s (%s)" % (x[0], x[1], x[3]) for x in new_fail))))
-        if (c["cost"] > p["cost"] * r.get("cost_factor", 1.5)
+        if (p["cost"] is not None and c["cost"] > p["cost"] * r.get("cost_factor", 1.5)
                 and c["cost"] - p["cost"] >= r.get("cost_min_increase_usd", 0.1)):
             out.append((name, "koszt $%.2f → $%.2f" % (p["cost"], c["cost"])))
         # Model time against model time; against an older record without it there is no comparison.
@@ -716,13 +741,17 @@ def report(key, cur, prev, regs):
         case = key["cases"][name]
         lines.append("| %s (%s) | %s | %s | $%.2f%s | %d s%s |" % (
             name, case["issue"], c["verdict"], p["verdict"] if p else "—", c["cost"],
-            (" (było $%.2f)" % p["cost"]) if p else "", c["seconds"],
-            (" (było %d s)" % p["seconds"]) if p else ""))
+            (" (było $%.2f)" % p["cost"]) if p and p["cost"] is not None else "", c["seconds"],
+            (" (było %d s)" % p["seconds"]) if p and p["seconds"] is not None else ""))
+    for name, p in (prev or {}).get("cases", {}).items():
+        if "cost_run" in p:
+            lines += ["", "%s: w poprzednim przebiegu krok nie wystartował; koszt i czas %s." % (
+                name, "porównane z przebiegiem `%s`" % p["cost_run"][:8] if p["cost_run"] else "bez porównania")]
     if regs:
         lines += ["", "**Pogorszenia:**"] + ["- %s: %s" % r for r in regs]
     for name, c in cur["cases"].items():
         for row in c["rows"]:
-            if row[0] != "A0":
+            if row[0] != "A0" or row[2] == "PASS":
                 continue
             what = "Klucz niesprawdzony" if row[3].startswith("truth unavailable") else "Klucz do odnowienia"
             lines += ["", "**%s** (`key.json`), %s (%s): %s. Treści odpowiedzi nie oceniono (N/A)." % (
@@ -944,7 +973,7 @@ def main(argv=None):
     worktree = os.environ.get("CEZ_WORKTREE") or (None if a.run_json else os.getcwd())
     cur = grade(key, run, collect(run, events), truth, worktree, os.environ.get("CEZ_BASE"), a.suite)
     hist = load_history(a.history)
-    prev = hist[-1] if hist else None
+    prev = baseline(hist)
     regs = regressions(key, cur, prev)
     text = report(key, cur, prev, regs)
     print(text)

@@ -908,6 +908,13 @@ class ClassesAB(Sandbox):
                          [("automerge", "mg:20:%s:scalenie:merge:0" % HEAD)])
         # the merge itself (automerge, same tick): test_merge_guard_automerge.py
 
+    def test_run_limit_of_the_first_reviewer_stops_the_second_start(self):
+        # HOM-1188 B5: exit 5 is the PR's limit; the other reviewer gets no run on this SHA
+        self.calls.review = (5, "", "PR #22 already has 5 runs")
+        pr = self.ready(22, "B")
+        self.tick(FakeSource([pr]), LIVE_ALL)
+        self.assertEqual((len(self.calls.reviews(False)), self.calls.reviews(True)), (1, []))
+
     def test_a3_class_b_starts_both_reviewers_in_one_tick(self):
         pr = self.ready(21, "B")
         src = FakeSource([pr])

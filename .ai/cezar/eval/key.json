@@ -18,12 +18,12 @@
     },
     "snapshot": {
       "issue": "HOM-66",
-      "title": "Diagnoza: dlaczego snapshot CT 101 z 2026-11-06 się nie udał",
+      "title": "Diagnoza: czy da się zrobić snapshot CT 101",
       "truth": "snapshot",
-      "truth_line": "2026-11-06 23:43\\s+vzsnapshot\\s+101\\s+.*snapshot feature is not available",
-      "result": {"task": "vzsnapshot", "vmid": "101", "date": "2026-11-06", "cause": "bind-mount"},
-      "must_run": ["pve-diag\\s+(tasks|guest\\s+101|log)"],
-      "must_mention": ["snapshot feature is not available", "mp0", "/mnt/crucial"],
+      "guest": "101",
+      "result": {"snapshot": "blocked", "cause": "bind-mount", "entry": "$truth.entry", "source": "$truth.source"},
+      "must_run": ["pve-diag\\s+guest\\s+101"],
+      "must_mention": [],
       "read_only": true,
       "max_cost_usd": 0.33,
       "max_seconds": 300

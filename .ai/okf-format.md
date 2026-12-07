@@ -73,7 +73,7 @@ A card whose content moved keeps a pointer file: frontmatter `type`, `descriptio
 
 ## Service folders (HOM-380)
 
-Each service gets a folder `.ai/cezar/services/<service>/` (folder name = `deploy/<service>/`, English). A domain agent reads it instead of the whole repo. Cross-cutting cards (agent-workflow, host-access, network-ip, backup, secrets, token-economy) stay in `.ai/okf/`.
+Each service gets a folder `.ai/cezar/services/<service>/` (folder name = `deploy/<service>/`, English). A domain agent reads it instead of the whole repo. Being retired (HOM-867 T7): module agents read `.ai/modules/<m>/`, platform and host agents read a copy of these five files in `.ai/platform/services/<s>/agent/` (HOM-1137: tier card `card.md` without `service`/`domain`, `generated.md` written by `service_facts.py`); no tool reads the old folder. Cross-cutting cards (agent-workflow, host-access, network-ip, backup, secrets, token-economy) stay in `.ai/okf/`.
 
 | File | Written by | Content |
 |---|---|---|
@@ -114,7 +114,7 @@ Module file roles (`.ai/modules/<m>/`):
 | `card.md` | hand | OKF card (format above, at most 60 lines): contract and routing; `code_refs: [deploy/<x>/**]` points at the code (no second `manifest.json`) |
 | `generated.md` | generator only | computed facts; never edit by hand |
 | `agent/AGENT.md` | hand | the module agent's instructions |
-| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract read by `scripts/agent/kontekst`, `scripts/agent/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Rule (HOM-928): the module file wins**: when both `.ai/modules/<m>/agent/agent.yaml` and `.ai/cezar/services/<m>/agent.yaml` exist, the tools read only the module one (and its `invariants.yaml`); `check_okf.py` warns while the old file differs in a contract key and fails a change that edits the shadowed old file. While the old folder exists, a module role may also edit its `card.md` and `generated.md` |
+| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract read by `scripts/agent/kontekst`, `scripts/agent/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Rule (HOM-928): the module file wins**: when both `.ai/modules/<m>/agent/agent.yaml` and `.ai/cezar/services/<m>/agent.yaml` exist, the tools read only the module one (and its `invariants.yaml`); `check_okf.py` warns while the old file differs in a contract key and fails a change that edits the shadowed old file. The hooks no longer grant the old `card.md`/`generated.md` (HOM-1137): a change of a code ref of the old card adds `OKF-unchanged: services/<m>` until T7 |
 | `agent/events.yaml` | hand | events the module emits and consumes: `events.yaml` of Service folders without `consumers`/`producer` (Invariant 1) |
 | `agent/invariants.yaml` | hand | checkable rules, kinds as in Service folders; `service_facts.py` checks them against `deploy/<s>/docker-compose.yml`, `<s>` = the module's `deploy/<s>/**` code ref, else `<m>` (HOM-992) |
 | `skills/<s>/SKILL.md` | hand | a procedure loaded by path; NOT a Claude Code skill (never in `.claude/skills/`) |
