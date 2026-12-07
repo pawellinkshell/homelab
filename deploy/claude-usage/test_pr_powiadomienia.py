@@ -698,5 +698,19 @@ class PoCiNoOp(unittest.TestCase):
             self.assertEqual(os.listdir(home), [])
 
 
+class PrKlasaLines(unittest.TestCase):  # HOM-1196 A1: gh emits U+2028 and friends raw inside a JSON line
+    def test_one_entry_per_file_with_unicode_line_breaks_in_names(self):
+        names = ["docs/a.md"] + ["docs/a%sb.md" % c for c in (" ", " ", "\x85")]
+        out = "".join(json.dumps({"filename": n, "status": "added", "previous_filename": None},
+                                 ensure_ascii=False) + "\n" for n in names)
+        klasy = unittest.mock.Mock()
+        klasy.klasa.return_value = "A"
+        done = subprocess.CompletedProcess([], 0, stdout=out, stderr="")
+        with unittest.mock.patch.object(pp.subprocess, "run", return_value=done), \
+                unittest.mock.patch.object(pp, "_load_file", return_value=klasy):
+            self.assertEqual(pp.pr_klasa(7), "A")
+        self.assertEqual([f["filename"] for f in klasy.klasa.call_args.args[0]], names)
+
+
 if __name__ == "__main__":
     unittest.main()
