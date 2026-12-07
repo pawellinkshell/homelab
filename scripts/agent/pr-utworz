@@ -344,6 +344,8 @@ def validate(a, t, base=None, tip=None, published=None):
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
     more = cf.line_findings(body, changed_paths(old), cf.rules()["pr"])
     more += cf.dowody().delta_findings([body], changed_paths(old))
+    if old:  # as one list too: a mention of a card of the other diff must not read as its entry
+        more += cf.dowody().delta_findings([body], changed_paths(files + old))
     found += [f for f in dict.fromkeys(more) if f not in found]
     found += branch_findings(t.branch)
     return found, body, base, files, text
