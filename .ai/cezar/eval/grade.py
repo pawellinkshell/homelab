@@ -504,8 +504,10 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
         rows.append(("A1", "hidden tests for first_free()", "PASS" if ok else "FAIL", out))
     for i, pat in enumerate(case.get("must_mention", []), 1):
         ok = re.search(pat, answer, re.I) is not None
-        rows.append(("E%d" % i, "answer mentions `%s`" % pat, "PASS" if ok else "FAIL",
-                     "found" if ok else "not in the answer"))
+        res, why = ("PASS", "found") if ok else ("FAIL", "not in the answer")
+        if truth.get("_stale"):  # HOM-1178: the facts of a stale key cannot be required
+            res, why = "N/A", "key not valid (A0)"
+        rows.append(("E%d" % i, "answer mentions `%s`" % pat, res, why))
     cmds = list(commands(step["tools"]))
     n = len(case.get("must_mention", []))
     for i, pat in enumerate(case.get("must_run", []), n + 1):
@@ -718,6 +720,13 @@ def report(key, cur, prev, regs):
             (" (było %d s)" % p["seconds"]) if p else ""))
     if regs:
         lines += ["", "**Pogorszenia:**"] + ["- %s: %s" % r for r in regs]
+    for name, c in cur["cases"].items():
+        for row in c["rows"]:
+            if row[0] != "A0":
+                continue
+            what = "Klucz niesprawdzony" if row[3].startswith("truth unavailable") else "Klucz do odnowienia"
+            lines += ["", "**%s** (`key.json`), %s (%s): %s. Treści odpowiedzi nie oceniono (N/A)." % (
+                what, name, key["cases"][name]["issue"], row[3])]
     for name, c in cur["cases"].items():
         lines += ["", "+++ %s: macierz" % name, "", "| # | Criterion | Result | Evidence |", "|---|---|---|---|"]
         lines += ["| %s | %s | %s | %s |" % tuple(str(x).replace("|", "\\|").replace("\n", " ")
