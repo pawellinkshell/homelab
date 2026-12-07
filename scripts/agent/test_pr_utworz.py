@@ -324,6 +324,20 @@ class CreateTarget(Repo):
         self.assertEqual((code, send.call_count), (1, 0), err)
         self.assertIn("E: card delta entry for .ai/okf/agent-workflow.md is empty", err)
 
+    def test_a_card_referenced_in_a_delta_text_is_not_a_new_entry(self):
+        """HOM-1105 B5: a path of another changed card inside an entry is that entry's text."""
+        cards = (".ai/okf/pr-review.md", ".ai/okf/agent-workflow.md")
+        change = {p: (CARD, CARD.replace("old", "new")) for p in cards}
+        ref, other = cards[1], ("--delta", "agent-workflow=Zmienione: description")
+        for text in ("Zmienione: %s opisuje to samo w description" % ref,
+                     "Zmienione: link do %s, description" % ref,
+                     "Zmienione: description jak w %s" % ref):
+            code, _, err = self.run_main(change, "--zmiany", "Z.", "--delta", "pr-review=" + text, *other)
+            self.assertEqual(code, 0, "%s: %s" % (text, err))
+            code, _, err = self.run_main(change, "--zmiany", "Z.", "--delta", "pr-review=" + text)
+            self.assertEqual(code, 1, "%s: %s" % (text, err))  # a referenced card still needs its entry
+            self.assertIn("E: card delta entry for %s is empty" % ref, err)
+
     def test_gh_host_cannot_redirect_the_target(self):
         sent = []
         with mock.patch.dict(os.environ, {"GH_HOST": "ghe.example"}), \

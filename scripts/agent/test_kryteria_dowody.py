@@ -757,6 +757,18 @@ class IndependentCheck(unittest.TestCase):
                         ("- Dodane: `orca`: x; `pr-review`:\n", 1)):
             self.assertEqual(len(self.delta(text, self.X, self.Y)), n, text)
 
+    def test_a_later_name_starts_an_entry_only_with_a_colon_or_a_delta_word(self):
+        # HOM-1105 B5: any other later name is text of the current entry.
+        a, b = "- `.ai/okf/orca.md`: ", "`.ai/okf/pr-review.md`"
+        for text, n in ((a + "Dodane: x; " + b + ": Dodane: y", 0),
+                        (a + "Dodane: x; " + b + " — Dodane: y", 0),
+                        (a + "Dodane: x; " + b + " (Dodane: y)", 0),
+                        (a + "Dodane: x; " + b + " — Dodane:", 1),
+                        (a + "Dodane: x; " + b + ":", 1),
+                        (a + "Dodane: " + b + ": Dodane: y", 1),
+                        ("- `orca` — Dodane: jak w " + b + "\n- `pr-review`: Dodane: y", 0)):
+            self.assertEqual(len(self.delta(text + "\n", self.X, self.Y)), n, text)
+
     def test_long_input_is_fast(self):
         start = time.monotonic()
         kd.evidenced(["## Weryfikacja\nA1" + " " * 1600 + "x"])
