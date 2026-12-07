@@ -971,6 +971,19 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("review B", posted["title"])
         self.assertIn("run 2 of 5", r.stdout)
 
+    def test_hom1206_both_reviews_get_merge_guards_eval_of_the_head(self):
+        """HOM-1206 A1 (#1075 B5 of review B): the eval merge-guard ran for the head reaches the
+        second review too, so the reviewer does not judge the PR body's older eval claim."""
+        self.env.update(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA="ewaluacja przeszla: run-1206",
+                        PR_REVIEW_EWALUACJA="none")
+        for extra in ((), ("--drugi",)):
+            r = self.start(*extra)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            task = json.loads((self.tmp / "posted.json").read_text())["task"]
+            self.assertIn("M9: pass", task, extra)
+            self.assertIn("run-1206", task, extra)
+            self.assertIn(SHA, task, extra)
+
     def test_second_review_reviewed_sha_refused(self):
         self.set_prior([{**prior(1, SHA), "workflow": "pr-review-b"}])
         self.assertEqual(self.start("--drugi").returncode, 6)
