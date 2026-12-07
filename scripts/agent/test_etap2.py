@@ -706,13 +706,17 @@ class ReuseTest(unittest.TestCase):
 
     BROKEN = (OSError("git fetch for deploy/pve-op/policy.toml: Could not resolve host"), b"[apps", b"\xff\xfe")
 
+    # valid TOML, wrong shape: not a table, or not a list of strings (a plain string would match by substring)
+    WRONG_SHAPE = (b"apps = 1", b"deploy = 1", b"apps = [1]", b'[apps]\nstacks = "homepage"',
+                   b"[apps]\nstacks = [1]", b'[deploy]\ncomponents = "x"', b"[deploy]\ncomponents = 1")
+
     def broken(self, how):
         kw = {"side_effect": how} if isinstance(how, Exception) else {"return_value": how}
         return mock.patch.object(et, "policy_source", **kw)
 
     def test_an_unreadable_policy_blocks_and_is_not_saved(self):
         """HOM-1143 B3 (review B of b4f1437c): a failed or unparsable policy never lets the review through."""
-        for how in self.BROKEN:
+        for how in self.BROKEN + self.WRONG_SHAPE:
             for saved in (result(), result(run_checks={"ok": False, "failed": "test_x.py"})):
                 et.write_result(saved)
                 before = Path(et.path_of(SHA)).read_bytes()
@@ -765,8 +769,8 @@ class ReuseTest(unittest.TestCase):
         self.assertEqual(res["plan_key"], et.plan_key(PLAN, None))
 
     def test_the_worker_saves_an_unreadable_policy_as_a_failing_plan(self):
-        for read in ({"side_effect": OSError("git show origin/main: gone")}, {"return_value": b"[apps"},
-                     {"return_value": b"\xff\xfe"}):
+        for read in [{"side_effect": OSError("git show origin/main: gone")}] + [
+                {"return_value": x} for x in (b"[apps", b"\xff\xfe") + self.WRONG_SHAPE]:
             res, _ = self.work("B", read)
             self.assertFalse(res["ok"], read)
             self.assertIn("nie udało się odczytać policy.toml", res["findings"][0])

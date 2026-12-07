@@ -1443,7 +1443,8 @@ def git(*args, **kw):  # the only git call of a read-back: the policy fetch
 
 
 real.git = git
-real.policy_at = lambda rev, cwd=None: b'[apps]' + bytes([10]) + b'stacks = ["homepage"]' + bytes([10])
+GOOD = b'[apps]' + bytes([10]) + b'stacks = ["homepage"]' + bytes([10])
+real.policy_at = lambda rev, cwd=None: open(d + "/policy", "rb").read() if os.path.exists(d + "/policy") else GOOD
 pr_files = lambda number: json.load(open(d + "/files.json"))
 wynik, naglowek = real.wynik, real.naglowek
 """
@@ -1493,6 +1494,13 @@ class RealStage2Test(unittest.TestCase):
         r = self.review(fetch_down=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("S2: pass %s" % SHA, json.loads((self.tmp / "posted.json").read_text())["task"])
+
+    def test_a_policy_of_the_wrong_shape_blocks(self):
+        (self.tmp / "policy").write_text("apps = 1")
+        r = self.review(fetch_down=False)
+        self.assertEqual(r.returncode, 8, r.stdout + r.stderr)
+        self.assertIn("nie udało się odczytać policy.toml", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
 
     def test_class_a_and_c_never_fetch_the_policy(self):
         for klasa in ("A", "C"):
