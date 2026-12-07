@@ -76,6 +76,36 @@ class Simulate(unittest.TestCase):
         self.assertGreater(agg["cache_loss"], 0)
         self.assertEqual(used["fast"], 1)
 
+    def test_advisor_turn_context_and_cost(self):
+        # HOM-1095 A1+A2: context from the last "message" iteration; advisor tokens priced on the
+        # advisor's model, the same in the actual and the routed run.
+        import json
+        import tempfile
+        u = {"input_tokens": 20, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 600,
+             "output_tokens": 30, "iterations": [
+                 {"type": "message", "input_tokens": 10, "cache_read_input_tokens": 4000,
+                  "cache_creation_input_tokens": 500, "output_tokens": 10},
+                 {"type": "advisor_message", "model": "claude-opus-5-5", "input_tokens": 7000, "output_tokens": 300},
+                 {"type": "message", "input_tokens": 10, "cache_read_input_tokens": 5000,
+                  "cache_creation_input_tokens": 100, "output_tokens": 20}]}
+        lines = [{"type": "user", "timestamp": "2026-11-26T10:00:00Z", "origin": {"kind": "human"},
+                  "message": {"content": "zrób to"}},
+                 {"type": "assistant", "timestamp": "2026-11-26T10:00:05Z",
+                  "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": u, "content": []}}]
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
+            f.write("\n".join(json.dumps(x) for x in lines) + "\n")
+            f.flush()
+            (t,), _ = rr.parse_session(f.name)
+        self.assertEqual(t["ctx"], 10 + 5000 + 100)
+        self.assertEqual(t["calls"], [[20, 9000, 600, 30]])
+        self.assertEqual(t["advisor"], {"claude-opus-5-5": [7000, 0, 0, 300]})
+        row = self.turn(1, 0, "a", model="claude-haiku-5-5", calls=t["calls"])
+        row["advisor"] = t["advisor"]
+        agg, _ = rr.simulate([row], {"a": ans({"mechanical": 1})})
+        adv = rr.cost([[7000, 0, 0, 300]], "frontier")
+        self.assertAlmostEqual(agg["actual"], rr.cost(t["calls"], "fast") + adv)
+        self.assertAlmostEqual(agg["routed"], agg["actual"])
+
     def test_background_sessions_ignored(self):
         t = self.turn(1, 0, "a")
         t["bg"] = True

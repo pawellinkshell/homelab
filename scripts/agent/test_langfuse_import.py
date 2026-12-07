@@ -105,6 +105,21 @@ class TestBuilder(unittest.TestCase):
         self.assertEqual(a["langfuse.trace.output"], "Sprawdzam.")
         self.assertEqual(gens[0]["startTimeUnixNano"], str(1795428005 * 10 ** 9))
 
+    def test_advisor_iterations_in_usage_details(self):
+        # HOM-1095 A1: advisor tokens are not in the top-level usage; they get advisor_* keys.
+        b = li.Builder({}, lambda model, u: 0.5)
+        u = {"input_tokens": 20, "output_tokens": 30, "iterations": [
+            {"type": "message", "input_tokens": 10, "output_tokens": 10},
+            {"type": "advisor_message", "model": "claude-opus-5-5", "input_tokens": 7000,
+             "cache_read_input_tokens": 500, "output_tokens": 300},
+            {"type": "message", "input_tokens": 10, "output_tokens": 20}]}
+        b.line(dict(LINES[1], message=dict(LINES[1]["message"], usage=u)), start=True)
+        gen, = by_type(b.batch(), "generation")
+        self.assertEqual(json.loads(attrs(gen)["langfuse.observation.usage_details"]),
+                         {"input": 20, "output": 30, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
+                          "advisor_input": 7000, "advisor_output": 300, "advisor_cache_read_input_tokens": 500,
+                          "advisor_cache_creation_input_tokens": 0})
+
     def test_tool_span_with_result_and_error(self):
         b, spans = build()
         tool = by_type(spans, "tool")[0]

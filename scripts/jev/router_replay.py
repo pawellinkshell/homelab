@@ -167,6 +167,12 @@ def ts(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
 
 
+def fields(u):
+    """[input, cache read, cache write, output] of one usage record or iteration."""
+    return [int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens",
+                                         "cache_creation_input_tokens", "output_tokens")]
+
+
 def parse_session(path):
     """Yield turns of the main thread: text, owner flag, per-call usage until the next turn."""
     entries = []
@@ -199,7 +205,8 @@ def parse_session(path):
                      and not (bg and not turns))  # first prompt of a background session is agent-written
             cur = {"text": text, "owner": owner, "compact": compact, "ts": ts(e["timestamp"]), "end": ts(e["timestamp"]),
                    "earlier": [x["text"] for x in turns[-2:]], "last_assistant": last_asst,
-                   "tools": recent_tools(tools), "images": images, "calls": [], "model": None, "n": len(turns) + 1}
+                   "tools": recent_tools(tools), "images": images, "calls": [], "advisor": {}, "ctx": 0,
+                   "model": None, "n": len(turns) + 1}
             turns.append(cur)
         elif t == "assistant" and cur is not None:
             mid = msg.get("id")
@@ -216,8 +223,18 @@ def parse_session(path):
             seen.add(mid)
             cur["end"] = ts(e["timestamp"])  # last request of the turn: the router's lastSeen
             cur["model"] = cur["model"] or msg.get("model")
-            cur["calls"].append([u.get("input_tokens", 0), u.get("cache_read_input_tokens", 0),
-                                 u.get("cache_creation_input_tokens", 0), u.get("output_tokens", 0)])
+            cur["calls"].append(fields(u))
+            # Advisor turns (HOM-1095): the top level sums the "message" iterations, so the context
+            # is the last of them (HOM-1080) and "advisor_message" ones are billed on their own model.
+            its = u.get("iterations") or []
+            msgs = [i for i in its if i.get("type") == "message"]
+            if len(cur["calls"]) == 1:
+                cur["ctx"] = sum(fields(msgs[-1] if msgs else u)[:3])
+            for i in its:
+                if i.get("type") == "advisor_message":
+                    a = cur["advisor"].setdefault(i.get("model") or "?", [0, 0, 0, 0])
+                    for k, v in enumerate(fields(i)):
+                        a[k] += v
     return turns, bg
 
 
@@ -232,9 +249,10 @@ def cmd_extract():
                 continue
             sid = h(os.path.basename(path))
             for t in turns:
-                ctx = sum(t["calls"][0][:3]) if t["calls"] else 0
+                ctx = t["ctx"]
                 row = {"session": sid, "bg": bg, "n": t["n"], "ts": round(t["ts"]), "end": round(t["end"]), "owner": t["owner"],
-                       "compact": t["compact"], "model": t["model"], "n_calls": len(t["calls"]),
+                       "compact": t["compact"], "model": t["model"], "n_calls": len(t["calls"]), "ctx": ctx,
+                       "advisor": t["advisor"],
                        # first call (pays a model switch) + the rest summed: same prices, smaller file
                        "calls": t["calls"][:1] + ([[sum(c[i] for c in t["calls"][1:]) for i in range(4)]]
                                                   if len(t["calls"]) > 1 else [])}
@@ -340,6 +358,15 @@ def cost(calls, tier, cold_first=False):
     return total / 1e6
 
 
+def advisor_cost(t):
+    return sum(cost([c], family(m)) for m, c in (t.get("advisor") or {}).items())
+
+
+def context(t):
+    """Context at the turn's first call; rows written before HOM-1095 have no "ctx"."""
+    return t["ctx"] if "ctx" in t else sum(t["calls"][0][:3]) if t["calls"] else 0
+
+
 def simulate(turns, answers, idle_min=POLICY["idleResetMinutes"], policy=apply_policy):
     """Walk every session in order; return totals for actual vs routed."""
     sessions = defaultdict(list)
@@ -356,7 +383,8 @@ def simulate(turns, answers, idle_min=POLICY["idleResetMinutes"], policy=apply_p
         pending_fresh = False
         for t in rows:
             actual = family(t["model"])
-            agg["actual"] += cost(t["calls"], actual, cold_first=actual_prev not in (None, actual))
+            adv = advisor_cost(t)  # the advisor's model does not change with routing
+            agg["actual"] += adv + cost(t["calls"], actual, cold_first=actual_prev not in (None, actual))
             top = actual if actual in ("frontier", "fable") else "frontier"
             agg["actual_frontier"] += cost(t["calls"], actual) if actual == top else 0
             actual_prev = actual if t["calls"] else actual_prev
@@ -380,14 +408,14 @@ def simulate(turns, answers, idle_min=POLICY["idleResetMinutes"], policy=apply_p
                 switch = cache_on is not None and cache_on != tier
                 priced = top if tier == "frontier" else tier
                 c = cost(t["calls"], priced, cold_first=switch)
-                agg["routed"] += c
+                agg["routed"] += c + adv
                 agg["routed_frontier"] += c if tier == "frontier" else 0
                 if switch:
                     agg["switches"] += 1
                     agg["cache_loss"] += c - cost(t["calls"], priced)
                     if cache_on == "frontier" and tier != "frontier" and fresh and last_ts and t["ts"] - last_ts > 3600:
                         agg["switch_cold_anyway"] += 1
-                if tier == "fast" and sum(t["calls"][0][:3]) > 200000:
+                if tier == "fast" and context(t) > 200000:
                     agg["fast_over_200k"] += 1  # Haiku 4.5 has a 200k context window
                 cache_on = tier
                 tiers_used[tier] += t.get("n_calls", len(t["calls"]))
@@ -411,8 +439,8 @@ def ceiling(turns, answers):
             p = tier or ("frontier" if act == "fable" else act)
             if p == "frontier" and act == "fable":
                 p = "fable"
-            actual += cost(t["calls"], act)
-            routed += cost(t["calls"], p)
+            actual += cost(t["calls"], act) + advisor_cost(t)
+            routed += cost(t["calls"], p) + advisor_cost(t)
     return actual, routed
 
 

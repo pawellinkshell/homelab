@@ -64,6 +64,7 @@ Na wyjściu: tabela podsumowania (Markdown) na stdout, wiersze w CSV, wiersze i 
 - **Pliki kroków bez wpisu w rejestrze** (przebiegi testowe w klonach `orca-dev*`) dają wiersz `orca-file`; przepływ z nazwy worktree, sukces = żaden krok nie zwrócił błędu.
 - **Transkrypcje:** wywołanie API liczone raz po parze (`message.id`, `requestId`), bez linii subagentów (`isSidechain`); klasa sesji z pierwszego promptu (jak w `deploy/claude-usage/session-cost`), dodatkowo `orca-worker`.
 - **Tury z doradcą (HOM-1081):** `task-cost`, `session-cost` i `baseline.py` liczą każdą pozycję `usage.iterations` jako osobne żądanie (`message` po cenie modelu głównego, `advisor_message` po cenie swojego modelu), z własnym podziałem zapisu cache 5 min / 1 h i własnym progiem długiego promptu.
+- **Pozostałe czytniki (HOM-1095):** tokeny `advisor_message` dodają też `claude-usage` (tokeny dziś i 7 dni), `sesje-stan` (`tick_stats`), `handoff-cost` (kolumna tokenów) i `langfuse-import` (klucze `advisor_*` w `usage_details`). `scripts/jev/router_replay.py` bierze kontekst z ostatniej pozycji `message` (jak HOM-1080), a tokeny doradcy wycenia po modelu doradcy, tak samo w przebiegu faktycznym i po routingu.
 
 ## Czego nie widać (luki)
 
