@@ -1010,5 +1010,63 @@ class PostKey(unittest.TestCase):
         self.assertIn("nothing written", grade.post_linear("i", "r", key="k", call=call))
 
 
+REPORT_ISSUE = "8fbf03de-19be-4db2-bebd-749373587068"  # HOM-1177, permanently open
+
+
+class Report(unittest.TestCase):
+    """HOM-1178: where main() posts and how it ends; post_linear is replaced, nothing leaves."""
+
+    def setUp(self):
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("CEZ_BASE", None)
+        self.tmp = tempfile.mkdtemp()
+        # git marks its objects read-only, which Windows refuses to delete
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        steps = [{"id": n, "status": "done", "costUsd": 0.2, "startedAt": "2026-11-08T10:00:00Z",
+                  "finishedAt": "2026-11-08T10:01:00Z"} for n in GOOD]
+        events = []
+        for n, st in GOOD.items():
+            events += [{"type": "tool-call", "stepId": n, "tool": t, "input": i} for t, i in st["tools"]]
+            events.append({"type": "item.completed", "stepId": n,
+                           "item": {"kind": "message", "text": st["answer"]}})
+        run = self.file("run", json.dumps({"id": "abcdef12-0000", "steps": steps}))
+        sse = self.file("events", "".join("data: %s\n\n" % json.dumps(e) for e in events))
+        wt = os.path.join(self.tmp, "wt")
+        os.makedirs(os.path.join(wt, ".ai/cezar/eval/code"))
+        subprocess.run(["git", "init", "-q", wt], check=True)
+        self.file("wt/.gitignore", "*\n")
+        self.file("wt/.ai/cezar/eval/code/freeip.py", FIXED)
+        os.environ["CEZ_WORKTREE"] = wt
+        self.stamp = os.path.join(self.tmp, "h", "cost-posted")
+        self.args = ["--key", os.path.join(HERE, "key.json"), "--run-json", run, "--events-json", sse,
+                     "--truth-json", self.file("truth", json.dumps(TRUTH)),
+                     "--task-cost-json", self.file("cost", json.dumps(COST)),
+                     "--history", os.path.join(self.tmp, "h", "history.jsonl")]
+
+    def file(self, name, data):
+        path = os.path.join(self.tmp, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(data)
+        return path
+
+    def main(self, answer):
+        """(exit code, issue ids posted to, stderr) with post_linear answering `answer`."""
+        ids = []
+
+        def post(issue_id, body, key=None):
+            ids.append(issue_id)
+            return answer
+        with mock.patch.object(grade, "post_linear", post), contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            rc = grade.main(self.args)
+        return rc, ids, err.getvalue()
+
+    def test_report_and_cost_go_to_hom_1177(self):  # A1
+        rc, ids, _ = self.main("posted to Linear")
+        self.assertEqual((rc, ids), (0, [REPORT_ISSUE, REPORT_ISSUE]))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
