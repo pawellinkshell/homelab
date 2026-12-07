@@ -337,7 +337,8 @@ class Stosy(unittest.TestCase):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(text)
-            with mock.patch.object(wdroz, "HERE", lib),                     mock.patch.dict(os.environ, {"HOME": d, "USERPROFILE": d}):
+            with mock.patch.object(wdroz, "HERE", lib), \
+                    mock.patch.dict(os.environ, {"HOME": d, "USERPROFILE": d}):
                 self.assertEqual(wdroz.ssh_host("x"), "krytyczne")
                 self.assertEqual(wdroz.kind("x"), "komponent")
 
