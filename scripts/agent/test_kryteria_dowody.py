@@ -137,6 +137,29 @@ class Evidence(unittest.TestCase):
         self.assertEqual(kd.findings("opis bez sekcji", ["body"]), [])
 
 
+class WrittenLabels(unittest.TestCase):
+    """HOM-1105 review B: a criterion is numbered by its written label (A1, A3, A4)."""
+
+    def missing(self, bullets, evidence):
+        issue = "## Kryteria akceptacji\n\n" + "".join("* %s\n" % b for b in bullets)
+        body = "## Weryfikacja\n\n" + "".join("* A%d: `ok`\n" % n for n in evidence)
+        return [o.split()[1] for o in kd.findings(issue, [body])]
+
+    def test_written_labels_number_the_criteria(self):
+        for form in ("A%d: x", "A%d. x", "A%d) x", "**A%d** x", "**A%d.** x", "A%d (note): x", "A%d — x"):
+            bullets = [form % n for n in (1, 3, 4)]
+            with self.subTest(form=form):
+                self.assertEqual(self.missing(bullets, (1, 3, 4)), [])
+                self.assertEqual(self.missing(bullets, (1, 2, 3)), ["A4"])
+                self.assertEqual(self.missing(bullets, ()), ["A1", "A3", "A4"])
+
+    def test_bullet_order_without_a_distinct_label_on_every_criterion(self):
+        for bullets in (["x", "y", "z"], ["A5: x", "y", "A9: z"], ["A1: x", "A1: y", "A3: z"],
+                        ["A2 z HOM-1 działa", "A5 też", "A9-A10: z"]):
+            with self.subTest(bullets=bullets):
+                self.assertEqual(self.missing(bullets, (1, 2)), ["A3"])
+
+
 class Delta(unittest.TestCase):
     FILES = [".ai/okf/cezar.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/cezar/services/cezar/generated.md"]
 
