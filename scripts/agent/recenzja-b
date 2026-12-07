@@ -12,10 +12,10 @@ PR, so a PR cannot loosen the rules that judge it:
   K2 secrets: no added line carries a token-shaped value (`secret_values()` of the base
      scripts/checks/check_secrets.py, HOM-524). A file GitHub lists without `patch` is read as
      its head blob and scanned whole; binary, over 1 MiB or unreadable refuses (HOM-1071).
-  K3 scope: every changed path under deploy/ is covered by the `write_paths` of some agent in
-     the base: .ai/modules/<m>/agent/agent.yaml, else .ai/platform/services/<m>/agent/agent.yaml,
-     else (neither, name not in MIGRATED) the old .ai/cezar/services/<m>/agent.yaml; a stack no
-     agent may write does not merge by itself.
+  K3 scope: every changed path under deploy/ or .ai/modules/<m>/kod/ is covered by the
+     `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
+     .ai/platform/services/<m>/agent/agent.yaml, else (neither, name not in MIGRATED) the old
+     .ai/cezar/services/<m>/agent.yaml; a stack no agent may write does not merge by itself.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
@@ -43,6 +43,8 @@ AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/services/{}/agent", ".ai/cez
 MIGRATED = frozenset("""beets ezviz-proxy filebrowser firefly glos ha-asus-ladowanie homeassistant
     immich immich-power-tools iphone-kopia jellyfin navidrome paperless poczta pytania wymiana
     zdrowie""".split())
+# module code is judged like deploy/ (D12, HOM-1195); no import: this file runs alone
+KOD_RE = re.compile(r"\.ai/modules/[^/]+/kod/")
 BLOB_LIMIT = 1024 * 1024
 WRITE_RE = re.compile(r"^write_paths:\s*\[(.*)\]\s*$", re.M)
 
@@ -208,7 +210,8 @@ def findings(files, read, agents):
             except ReadError as e:  # unreadable is not absent
                 out.append("K3 cannot read %s at the base" % e)
         for p in [name] + ([prev] if prev else []):
-            if p.startswith("deploy/") and not any(covers(w, p) for ws in wp.values() for w in ws):
+            judged = p.startswith("deploy/") or KOD_RE.match(p)
+            if judged and not any(covers(w, p) for ws in wp.values() for w in ws):
                 out.append("K3 no Cezar agent has %s in write_paths" % p)
     return list(dict.fromkeys(out))
 
