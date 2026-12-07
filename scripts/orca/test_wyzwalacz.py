@@ -342,9 +342,13 @@ def fill(obj):
     if "--enabled" in a: obj["enabled"] = True
     if "--disabled" in a: obj["enabled"] = False
     if opt("--workspace"):
-        obj["workspaceId"] = "repo::" + opt("--workspace")[len("path:"):]
+        path_ = opt("--workspace")[len("path:"):]
+        repo_id = [r["id"] for r in st["repos"] if r["path"] == path_][0]
+        obj["workspaceId"] = repo_id + "::" + path_
 def done(obj):
     json.dump(st, open(path, "w")); print(json.dumps({"ok": True, "result": obj})); sys.exit(0)
+if a[:2] == ["repo", "list"]:
+    done({"repos": st["repos"]})
 if a[:2] == ["automations", "list"]:
     done({"automations": st["automations"]})
 if a[:2] == ["automations", "create"]:
@@ -368,7 +372,7 @@ class Apply(unittest.TestCase):
         self.state = os.path.join(self.tmp.name, "state.json")
         self.write({"automations": [{"id": "x1", "name": "Daily review", "rrule": "0 9 * * *"},
                                     {"id": "x2", "name": "homelab/stara", "rrule": "* * * * *"}],
-                    "calls": []})
+                    "repos": [{"id": "repo", "path": au.load()[0]["repo"]}], "calls": []})
         # bot homes in a temp dir: apply also syncs the bots (HOM-678), never the live ones
         self.bots = os.path.join(self.tmp.name, "bots")
         for bot in os.listdir(os.path.join(ROOT, ".ai", "orca", "boty")):
@@ -394,7 +398,7 @@ class Apply(unittest.TestCase):
         self.assertEqual(au.main(["apply", "--dry-run"]), 3)
         st = self.read()
         self.assertEqual(len(st["automations"]), 2)
-        self.assertTrue(all(c[:2] == ["automations", "list"] for c in st["calls"]))
+        self.assertTrue(all(c[1] == "list" for c in st["calls"]))
 
     def test_apply_reconciles_only_managed(self):
         self.assertEqual(au.main(["apply"]), 0)
@@ -413,7 +417,7 @@ class Apply(unittest.TestCase):
         self.assertEqual(au.main(["apply", "--dry-run"]), 0)
         self.assertEqual(au.main(["apply"]), 0)
         calls = self.read()["calls"][before:]
-        self.assertTrue(all(c[:2] == ["automations", "list"] for c in calls))
+        self.assertTrue(all(c[1] == "list" for c in calls))
 
     def test_drift_is_edited_back(self):
         au.main(["apply"])
@@ -429,6 +433,36 @@ class Apply(unittest.TestCase):
         self.assertEqual(au.main(["apply"]), 0)
         a = [x for x in self.read()["automations"] if x["name"] == "homelab/higiena"][0]
         self.assertEqual((a["rrule"], a["enabled"]), ("20 6 * * *", False))
+
+    def test_missing_project_fails_and_names_repo_add(self):
+        # HOM-1175 A1
+        import contextlib
+        import io
+        st = self.read()
+        st["repos"] = [{"id": "other", "path": "/elsewhere"}]
+        self.write(st)
+        path = au.load()[0]["repo"]
+        for argv in (["apply"], ["apply", "--dry-run"]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(au.main(argv), 1, argv)
+            self.assertIn("orca repo add --path " + path, err.getvalue())
+        self.assertTrue(all(c[1] == "list" for c in self.read()["calls"]), "nothing was changed")
+
+    def test_stale_project_id_is_relinked_and_keeps_state(self):
+        # HOM-1175 A2: the project was removed and added again, so it has a new id
+        au.main(["apply"])
+        path = au.load()[0]["repo"]
+        st = self.read()
+        st["repos"] = [{"id": "new", "path": path}]
+        self.write(st)
+        before = {a["name"]: a["enabled"] for a in st["automations"] if "enabled" in a}
+        self.assertEqual(set(before.values()), {True, False}, "both states are covered")
+        self.assertEqual(au.main(["apply", "--dry-run"]), 3)
+        self.assertEqual(au.main(["apply"]), 0)
+        after = [a for a in self.read()["automations"] if a["name"] in before]
+        self.assertEqual({a["workspaceId"] for a in after}, {"new::" + path})
+        self.assertEqual({a["name"]: a["enabled"] for a in after}, before)
 
     def test_bad_name_is_refused(self):
         bad = os.path.join(self.tmp.name, "a.yaml")
