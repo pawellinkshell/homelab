@@ -476,6 +476,9 @@ class Executor:
             if key is None or key in self.state["keys"]:
                 continue
             records.append(self._start(facts, decision, key, stage, ctx))
+            # HOM-1188: exit 5 is the PR's limit: the other reviewer gets no run on this SHA either
+            if records[-1] and records[-1]["reason"].startswith(RUN_LIMIT_DETAIL):
+                break
         return [r for r in records if r]
 
     def _hand_over(self, facts, decision):
