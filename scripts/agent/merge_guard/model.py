@@ -14,6 +14,11 @@ class State(str, Enum):
     BEHIND = "za_main"   # HOM-864: only the head's lack of origin/main failed (model-prompt): no round
 
 
+# HOM-1188: the detail of a `nieznane` that is pr-review's own run limit (exit 5). Stored as
+# `nieznane`, not as a new State: a reverted engine would drop that and wait on the head for ever.
+RUN_LIMIT_DETAIL = "pr-review run limit (exit 5)"
+
+
 class Stage(str, Enum):
     INTAKE = "wejscie"
     CI = "ci"
@@ -39,6 +44,7 @@ class Status(str, Enum):
     UNKNOWN_AGAIN = "nieznane_2"
     LIMITED = "LIMIT"
     BEHIND = "za_main"  # HOM-864: stage 2 or the eval refused only because main moved on
+    RUN_LIMIT = "limit_recenzji"  # HOM-1188: pr-review refuses another run: the owner, no retry
 
 
 class Action(str, Enum):
@@ -71,6 +77,10 @@ class Result:
     needs_eval: Optional[bool] = None    # INTAKE only: the PR changes model-prompt paths
     docs_only: Optional[bool] = None     # INTAKE only: automerge.docs_only, no model review (D5)
     detail: str = ""
+
+    @property
+    def run_limit(self):
+        return self.state == State.UNKNOWN and self.detail.startswith(RUN_LIMIT_DETAIL)
 
 
 MERGED, OPEN, CLOSED, UNREAD = "merged", "open", "closed", "unread"

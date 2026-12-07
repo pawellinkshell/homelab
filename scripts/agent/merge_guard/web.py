@@ -57,7 +57,7 @@ from . import __main__ as dispatcher
 from . import account as account_files
 from . import executor as executor_mod
 from . import engine, github_reporter, shadow, sources, tryb, wdrozenie
-from .model import Action, Facts, Stage
+from .model import RUN_LIMIT_DETAIL, Action, Facts, Stage
 
 PAGE = os.path.join(sources.HERE, "panel.html")
 ENV_FILE, CONFIG_KEY, PLANS = account_files.ENV_FILE, account_files.CONFIG_KEY, account_files.PLANS
@@ -410,8 +410,9 @@ def read_executor(log):
     for r in stored if isinstance(stored, list) else ():
         if isinstance(r, dict) and _int(r.get("pr")) and all(
                 isinstance(r.get(f), str) for f in ("sha", "stage", "state")):
+            limited = r["state"] == "nieznane" and _text(r.get("detail")).startswith(RUN_LIMIT_DETAIL)
             results[(r["pr"], r["sha"], r["stage"])] = (
-                r["state"], _finite(r.get("reset_at")), _finite(r.get("at")))  # newest last
+                "limit_recenzji" if limited else r["state"], _finite(r.get("reset_at")), _finite(r.get("at")))  # newest last
     return keys, results
 
 
@@ -575,7 +576,7 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, inte
             state, reset_at, at = results.get((pr, sha, stage)) or (None, None, None)
             before = unknown.get(stage) if _int(unknown.get(stage)) else 0
             ask = {"PASS": None, "FAIL": "ESCALATE" if last_round else "RETURN_FOR_FIX",
-                   "LIMIT": "LIMIT",
+                   "LIMIT": "LIMIT", "limit_recenzji": "ESCALATE",
                    "nieznane": engine.after_unknown(before + 1).value}.get(state, "?")
             if state == "LIMIT":  # engine._limit_end: a later reset time, else 5 h after it
                 end = reset_at if reset_at and at and reset_at > at else (
@@ -589,6 +590,9 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, inte
             ask = "LIMIT"  # the queue-wide Claude pause holds a new attempt (engine.ATTEMPTS)
             ends.append(held)
         asks[stage] = ask
+    if any((results.get((pr, sha, x)) or (None,))[0] == "limit_recenzji" for x in stages):
+        # the engine's drop (HOM-1188): a PR past the run limit gets no return and no new run
+        asks = {x: None if a in ("RETURN_FOR_FIX", "START", "RETRY") else a for x, a in asks.items()}
     wanted = [a for a in asks.values() if a]
     if "?" in wanted:  # a result the panel cannot read: say so, the next tick decides
         return item("wynik", "Wynik zapisany; następny przebieg zdecyduje", due)
@@ -601,6 +605,9 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, inte
         return item("w_toku", "Uruchomiono: %s; czeka na wynik" % named, stages=chosen,
                     since=_iso(min(since)) if since else None)
     kind, text = STEP_TEXT[best]
+    if best == "ESCALATE" and any((results.get((pr, sha, x)) or (None,))[0] == "limit_recenzji"
+                                  for x in chosen):
+        text = "limit recenzji: " + text
     if best == "LIMIT":
         until = max(ends) if len(ends) == len(chosen) else None
         at = due + max(0, math.ceil((until - due) / interval)) * interval if until else None
