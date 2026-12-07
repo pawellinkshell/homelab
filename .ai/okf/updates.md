@@ -4,12 +4,12 @@ description: Who updates what, and the safe deploy path.
 domain: platform
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-07T16:15:36Z}
+generated: {by: claude-code/homelab, at: 2026-12-07T16:26:03Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
   - {id: c-schedule, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L10", x-homelab-sha: "109f5fb5d117"}
-  - {id: c-automerge, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L72-L73", x-homelab-sha: "2eef8f22244f"}
+  - {id: c-automerge, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L43-L47", x-homelab-sha: "43098ec1b22f"}
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/immich/module.yaml#L9-L11", x-homelab-sha: "d48ee1f85b83"}
 ---
 # Updates: every layer updated automatically or reported
