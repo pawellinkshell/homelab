@@ -38,7 +38,10 @@ LIMIT_WINDOW = 5 * 3600       # s: a limit with no known reset time ends at the 
 RUN_LIMIT_ASK = ":limit"    # HOM-1188: on the generic escalation key
 BURNED = ":burned"          # HOM-865: the round key of an escalated failing head (failed_shas)
 GRANTED_RETURN = ":return-extra"  # HOM-865: a return past MAX_ROUNDS, under an owner grant
-ROUND_SUFFIXES = (":return", GRANTED_RETURN, BURNED)  # the keys that burned a round of a head
+# HOM-1188: the round of a head whose FAIL sits next to the run limit ask. Not BURNED: below the
+# round cap a reverted engine reads that key as an issued return and would not return the FAIL
+LIMIT_BURNED = ":limit-burned"
+ROUND_SUFFIXES = (":return", GRANTED_RETURN, BURNED, LIMIT_BURNED)  # the keys that burned a round of a head
 FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage reading ends at once
 SYNC = ":sync"                # HOM-864: the one update-branch of a head behind origin/main
 SYNC_FAILED = ":failed"       # HOM-864: the executor's mark of a failed or unanswered update
@@ -460,9 +463,14 @@ def _flow(facts, holds):
             if rounds >= budget:  # the head's own FAIL counts here
                 return _exhausted(facts, decision, stages, budget, True)
         burns = action == Action.RETURN_FOR_FIX
-        if returned and action == Action.ESCALATE:  # the head's FAIL still burns its round (B3)
-            keys += ("mg:%d:%s%s" % (facts.pr, facts.sha, BURNED),)
-            burns = True
+        # the head's FAIL beside the run limit ask still burns its round (B3), once, whenever the
+        # ask came: a head with a round key (returned, burned) has it already
+        if returned and action in (Action.ESCALATE, Action.WAIT_OWNER) and not any(
+                "mg:%d:%s%s" % (facts.pr, facts.sha, x) in facts.done for x in ROUND_SUFFIXES):
+            if rounds >= budget:  # the head's FAIL is the last round: the used-up ask, as above
+                return _exhausted(facts, decision, stages, budget, True, keys)
+            keys += ("mg:%d:%s%s" % (facts.pr, facts.sha, LIMIT_BURNED),)
+            action, burns = Action.ESCALATE, True  # only a reported action marks its keys
         return decision(action, stages, why, keys=keys, burns_round=burns)
 
     raise AssertionError("an open PR always ends on the merge step")
@@ -475,7 +483,7 @@ def _budget(facts):
     return len(failed_shas(facts) - {facts.sha}), MAX_ROUNDS + facts.extra_rounds
 
 
-def _exhausted(facts, decision, stages, budget, burns):
+def _exhausted(facts, decision, stages, budget, burns, asked=()):
     key = "mg:%d:rounds:%d" % (facts.pr, budget)
     # HOM-865: a FAIL of the head that used up the budget is not returned, so its `burned` key is
     # written with the escalation: a later head still counts it (failed_shas), and a reverted
@@ -483,6 +491,7 @@ def _exhausted(facts, decision, stages, budget, burns):
     # is missing, also when the owner ask of this budget is already recorded
     # (review B5 of bb96e83); the executor marks only the keys not done yet.
     keys = (key, "mg:%d:%s%s" % (facts.pr, facts.sha, BURNED)) if burns else (key,)
+    keys += tuple(k for k in asked if k not in keys)  # the run limit ask of the same tick
     action = Action.WAIT_OWNER if all(k in facts.done for k in keys) else Action.ESCALATE
     reason = "%d fix rounds used up: no more without the owner" % budget
     if any(stage_status(facts, s) == Status.RUN_LIMIT for s in REVIEWS):

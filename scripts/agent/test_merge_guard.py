@@ -891,13 +891,14 @@ class ReviewRunLimit(unittest.TestCase):
             done2 = frozenset(done | set(d.keys))
             round_keys = [k for k in done2 if k.startswith("mg:1:%s:" % HEAD)
                           and k.endswith(engine.ROUND_SUFFIXES)]
-            self.assertEqual(len(round_keys), 1, (why, sorted(done2)))
+            # one round key of the head; the used-up ask may add its `burned` to an older return
+            self.assertEqual(len(round_keys) == 1, not d.exhausted or order != "already returned",
+                             (why, sorted(done2)))
             self.assertEqual(d.burns_round, d.action == Action.ESCALATE and any(
                 k.endswith(engine.ROUND_SUFFIXES) for k in d.keys), why)
-            if cap == "past":
-                self.assertTrue(d.exhausted, why)
-            else:
-                self.assertFalse(d.exhausted, why)
+            # the head's FAIL as the last round (or a round budget already spent) is the used-up ask
+            self.assertEqual(d.exhausted, cap == "past" or (cap == "at" and order != "already returned"),
+                             why)
             # B3: a newer head counts this head's round
             newer = replace(f, sha="d" * 40, done=done2, results=tuple(
                 replace(r, sha="d" * 40) if r.stage == Stage.INTAKE else r for r in f.results))

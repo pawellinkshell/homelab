@@ -590,6 +590,9 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, inte
             ask = "LIMIT"  # the queue-wide Claude pause holds a new attempt (engine.ATTEMPTS)
             ends.append(held)
         asks[stage] = ask
+    if any((results.get((pr, sha, x)) or (None,))[0] == "limit_recenzji" for x in stages):
+        # the engine's drop (HOM-1188): a PR past the run limit gets no return and no new run
+        asks = {x: None if a in ("RETURN_FOR_FIX", "START", "RETRY") else a for x, a in asks.items()}
     wanted = [a for a in asks.values() if a]
     if "?" in wanted:  # a result the panel cannot read: say so, the next tick decides
         return item("wynik", "Wynik zapisany; następny przebieg zdecyduje", due)
