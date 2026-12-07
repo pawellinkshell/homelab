@@ -738,7 +738,7 @@ class EditBase(Repo):
 
 class PublishedDiff(Repo):
     """HOM-1105 B3: an edit replaces the body of the still published head, so the body keeps what that
-    diff needs and what the local one needs; `Klasa:` is the local diff's."""
+    diff needs and what the local one needs; an edit that would change the class is refused (review B ded2a90e25b9)."""
     DOCS = {"docs/a.md": ("a\n", "b\n")}
     SPLIIT = "deploy/spliit/compose.yml"
     CARD_PATH = ".ai/okf/pr-review.md"
@@ -772,25 +772,22 @@ class PublishedDiff(Repo):
     def test_full_revert_still_needs_the_published_deploy_line(self):
         published = {self.SPLIIT: ("a: 1\n", "a: 2\n")}
         revert = {self.SPLIIT: "a: 1\n"}  # the local diff against the merge base is empty
-        self.assert_blocked(self.edit(published, revert), "PR body has no line `Wdrożenie")
-        self.assert_sent(self.edit(published, revert, "--wdrozenie", self.DEPLOY), "C")  # the class of no files
+        self.assert_class_change(self.edit(published, revert, "--wdrozenie", self.DEPLOY), "B", "C")  # no files: C
 
     def test_full_revert_still_needs_the_published_card_delta(self):
         published = {self.CARD_PATH: (CARD, CARD.replace("old", "new"))}
         revert = {self.CARD_PATH: CARD}
-        self.assert_blocked(self.edit(published, revert), "card delta")
-        body = self.assert_sent(self.edit(published, revert, "--delta", "pr-review=Zmienione: description"), "C")
-        self.assertIn("`%s`: Zmienione" % self.CARD_PATH, body)
+        self.assert_class_change(self.edit(published, revert, "--delta", "pr-review=Zmienione: description"), "A", "C")
 
     def test_full_revert_checks_both_commits_and_the_fetched_issue(self):
-        revert = {"docs/a.md": "a\n"}
+        local = {"docs/b.md": "b\n"}  # a second docs file: the class stays A
         real, seen = cf.commits_findings, []
         def spy(commits, r=None):
             seen.append([c[1] for c in commits])
             return real(commits, r)
         with mock.patch.object(cf, "commits_findings", side_effect=spy), \
                 mock.patch.object(pu, "fetch_issue", return_value=ISSUE) as fetch:
-            self.assert_sent(self.edit(self.DOCS, revert, issue_file=False), "C")
+            self.assert_sent(self.edit(self.DOCS, local, issue_file=False), "A")
         self.assertEqual(sorted(seen[-1]), ["chore: change (HOM-9)", "chore: unpushed (HOM-9)"])
         fetch.assert_called_once_with("HOM-9")
 
@@ -805,17 +802,32 @@ class PublishedDiff(Repo):
                 self.assertIn("pr-utworz: no changes against", err)
         send.assert_not_called()
 
-    def test_reverted_deploy_change_still_needs_its_line(self):
-        published = dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 2\n")})
-        revert = {self.SPLIIT: "a: 1\n"}  # class B published, class A local
-        self.assert_blocked(self.edit(published, revert), "PR body has no line `Wdrożenie")
-        self.assert_sent(self.edit(published, revert, "--wdrozenie", self.DEPLOY), "A")
+    def assert_class_change(self, result, old, new):
+        """Review B ded2a90e25b9: the body of the new head would fail check_forma for the published one."""
+        code, err, sent = result
+        self.assertEqual((code, sent), (2, []), err)
+        self.assertIn("class changes %s->%s: push first, then run pr-utworz --edytuj" % (old, new), err)
 
-    def test_unpushed_change_from_a_to_b(self):
-        published = dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 1\n")})
-        more = {self.SPLIIT: "a: 2\n"}
-        self.assert_blocked(self.edit(published, more), "PR body has no line `Wdrożenie")
-        self.assert_sent(self.edit(published, more, "--wdrozenie", self.DEPLOY), "B")
+    def test_an_edit_that_changes_the_class_is_refused(self):
+        deploy = {self.SPLIIT: ("a: 1\n", "a: 2\n")}
+        reverted, more = {self.SPLIIT: "a: 1\n"}, {self.SPLIIT: "a: 2\n"}
+        for published, local, old, new in ((dict(self.DOCS, **deploy), reverted, "B", "A"),
+                                           (dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 1\n")}), more, "A", "B")):
+            with self.subTest(change="%s->%s" % (old, new)):
+                self.assert_class_change(self.edit(published, local, "--wdrozenie", self.DEPLOY), old, new)
+
+    def test_same_class_edit_passes_check_forma_for_both_heads(self):
+        published = dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 2\n")})
+        local = {self.SPLIIT: "a: 3\n", "docs/b.md": "b\n"}  # class B on both heads
+        real, diffs = pu.diff_files, []
+        def spy(*args):
+            diffs.append(real(*args))
+            return diffs[-1]
+        with mock.patch.object(pu, "diff_files", side_effect=spy):
+            body = self.assert_sent(self.edit(published, local, "--wdrozenie", self.DEPLOY), "B")
+        self.assertEqual(len(diffs), 2)
+        for files in diffs:
+            self.assertEqual([f for f in cf.pr_findings("Tytuł", body, files, ISSUE) if "Klasa" in f], [])
 
     def test_reverted_card_still_needs_its_delta(self):
         published = dict(self.DOCS, **{self.CARD_PATH: (CARD, CARD.replace("old", "new"))})
