@@ -168,7 +168,7 @@ Uruchamia je też `scripts/checks/run_checks.py`, gdy zmienia się `deploy/claud
    Testy (`test_pr_powiadomienia.py`) nie czytają pliku `/etc/default/merge-guard` hosta (HOM-823).
 5. **Powiadomienie na iPhone'a** przez webhook Home Assistanta: ✅ scalony PR (raz na PR, bez Renovate), 🛠️ PR naprawiony automatycznie, 🔧 konflikt z `main` (raz na stan `main`), 🛑 agent poddał się na czerwonym CI (raz na PR), 🟢 PR gotowy do scalenia (CI zielone, bez konfliktu, recenzja PASS tego commita w dzienniku zdarzeń od co najmniej 10 min, czyli automerge go nie wziął; raz na commit; bez PR-ów klas A i B, które `merge-guard` scala sam, chyba że działa bezpiecznik `SHADOW_MODE=all`). Samo czerwone CI nie wysyła powiadomienia. Więcej niż 3 naraz idą jednym podsumowaniem. Nieudana wysyłka jest ponawiana przy następnym przebiegu.
 
-Adres webhooka: tylko w pliku `/home/claude/.config/homelab/ha-pr.webhook` (prawa `600`). Bez pliku powiadomienia czekają, a samonaprawa i sesje naprawy działają dalej. Treść żądania: JSON `{"title", "message", "url"}`; automatyzacja HA jak w raporcie poczty, z osobnym `webhook_id`.
+Adres webhooka: tylko w pliku `/home/claude/.config/homelab/ha-pr.webhook` (prawa `600`). Bez pliku powiadomienia czekają (w dzienniku `webhook: brak-webhooka`), a samonaprawa i sesje naprawy działają dalej. Scalenie starsze niż 24 h nie jest już wiadomością (HOM-1204): zaległość z czasu bez pliku nie zalewa telefonu po jego dodaniu. Treść żądania: JSON `{"title", "message", "url"}`; automatyzacja HA jak w raporcie poczty, z osobnym `webhook_id`.
 
 Stan: `~/.local/state/pr-powiadomienia/stan.json`, dziennik: `log.jsonl` obok (bez adresu webhooka).
 

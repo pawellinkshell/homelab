@@ -56,6 +56,14 @@ class Pending(unittest.TestCase):
         return [i["key"] for i in pp.pending(state, list(merged), list(open_prs), list(runs), MAIN,
                                              ws or {}, hb or {}, NOW, fixed)]
 
+    def test_old_merges_not_news(self):
+        # HOM-1204 A2: a backlog queued while the webhook file was missing must not flood the phone
+        def m(n, h):
+            p = pr(n)
+            p["mergedAt"] = dt.datetime.fromtimestamp(NOW - h * 3600, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            return p
+        self.assertEqual(self.keys({"merged": []}, [m(1, 30), m(2, 2), pr(3)]), ["merged:2", "merged:3"])
+
     def test_merged_once_renovate_skipped(self):
         st = {"merged": [1]}
         merged = [pr(1), pr(2), pr(3, who=BOT)]

@@ -23,6 +23,7 @@ only logs changes):
   apt-upgrade <ct>                      apt-get update + upgrade in a CT (no dist-upgrade)
   deploy-diff <component>               (read) what `deploy` would change, from origin/main
   deploy <component>                    install files from origin/main per deploy/<x>/manifest.json
+                                        (.ai/modules/<x>/kod/ first when it exists, HOM-1156)
   deploy-rollback <component>           put back the files of the last `deploy` (max 24 h old,
                                         files unchanged since; new files removed, new units
                                         disabled), daemon-reload, restart the same units (HOM-581)
@@ -61,6 +62,7 @@ Exit codes: 0 ok (or shadow), 2 usage, 3 denied, 4 precondition failed, other = 
 """
 import datetime as dt
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -785,9 +787,36 @@ def blob(commit, path):
     return git("cat-file", "blob", parts[2], text=False)
 
 
+# copy of KORZENIE and katalog() from scripts/smoke/stosy.py (one file on the host, no import from
+# the repo); test_a3_parity_with_stosy keeps them equal. No file-system default for `exists` here.
+KORZENIE = (".ai/modules/{x}/kod", "deploy/{x}")
+
+
+def katalog(name, exists):
+    """Repo-relative directory of stack `name`: the first pattern that exists, else deploy/<name>."""
+    for pattern in KORZENIE:
+        path = pattern.format(x=name)
+        if exists(path):
+            return path
+    return KORZENIE[-1].format(x=name)
+
+
+@functools.lru_cache(maxsize=None)
+def stack_dir(commit, name):
+    """Directory of a component or stack at commit (HOM-1156); a symlink is not a directory."""
+    if not COMPONENT.fullmatch(name):
+        raise Deny(f"name not allowed: {name[:80]!r}")
+
+    def exists(path):
+        meta, _, found = git("ls-tree", "-z", commit, "--", path).rstrip("\0").partition("\t")
+        return found == path and meta.startswith("040000 tree ")
+    return katalog(name, exists)
+
+
 def load_manifest(commit, comp):
     path = f"deploy/{comp}/manifest.json"
     try:
+        path = f"{stack_dir(commit, comp)}/manifest.json"
         return json.loads(blob(commit, path))
     except DeployError:
         raise Deny(f"no {path} in origin/main")
@@ -906,7 +935,7 @@ def deploy(p, pol, now, entry, mode):
     changes = []  # (target, file, new, old, old_mode)
     for t in targets:
         for f in files:
-            new = blob(commit, f"deploy/{comp}/{f['src']}")
+            new = blob(commit, f"{stack_dir(commit, comp)}/{f['src']}")
             old, old_mode = read_current(t, f["dest"])
             state = "new" if old is None else "changed" if old != new else \
                 "mode" if old_mode != f["mode"] else "same"
@@ -1101,7 +1130,7 @@ def self_check(src, path):
 
 
 def self_manifests(commit, policy_src):
-    """deploy/<name>/manifest.json of every component and stack in the new policy, so the new
+    """manifest.json (stack_dir) of every component and stack in the new policy, so the new
     tests can check the repo manifests against it (HOM-309). Missing ones are left out: the
     tests then fail on them."""
     try:
@@ -1113,8 +1142,8 @@ def self_manifests(commit, policy_src):
     for name in names:
         if not (isinstance(name, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", name)):
             continue
-        path = f"deploy/{name}/manifest.json"
         try:
+            path = f"{stack_dir(commit, name)}/manifest.json"
             out[path] = blob(commit, path)
         except (Deny, DeployError):
             pass
@@ -1123,7 +1152,7 @@ def self_manifests(commit, policy_src):
 
 def self_tests(new, tests, manifests=None):
     """Run the new version's test_pve_op.py from a fresh temp copy laid out like the repo
-    (deploy/pve-op/ plus deploy/<x>/manifest.json). Returns (ok, output tail)."""
+    (deploy/pve-op/ plus the manifests from self_manifests). Returns (ok, output tail)."""
     os.makedirs(TMP_DIR, mode=0o700, exist_ok=True)
     d = os.path.join(TMP_DIR, f"self-update-{os.getpid()}")
     os.mkdir(d, 0o700)
@@ -1258,7 +1287,7 @@ def app_deploy(p, pol, now, entry, mode):
         raise Deny(f"{root} is not a directory owned by uid {APP_UID}")
     changes = []  # (file, new, old, old_mode)
     for f in files:
-        new = blob(commit, f"deploy/{stack}/{f['src']}")
+        new = blob(commit, f"{stack_dir(commit, stack)}/{f['src']}")
         old, old_mode, owner = read_owned(ct, f["dest"])
         state = "new" if old is None else "changed" if old != new else \
             "mode" if old_mode != f["mode"] or owner != APP_UID else "same"
@@ -1435,7 +1464,7 @@ def drift(p, pol, entry):
                 if isinstance(seen[t], Exception):
                     raise seen[t]
                 for f in files:
-                    src = f.get("path") or f"deploy/{name}/{f['src']}"
+                    src = f.get("path") or f"{stack_dir(commit, name)}/{f['src']}"
                     new = hashlib.sha256(blob(commit, src)).hexdigest()
                     have, old_mode, owner, why = seen[t][f["dest"]]
                     if why:
@@ -1604,7 +1633,7 @@ def diag_sums(tname, pol):
             print(f"  invalid  {comp}: {e}")
             continue
         if tname in targets:
-            rows += [(comp, f["dest"], f"deploy/{comp}/{f['src']}") for f in files]
+            rows += [(comp, f["dest"], f"{stack_dir(commit, comp)}/{f['src']}") for f in files]
     if tname in APP_CTS:
         for stack in pol.get("apps", {}).get("stacks", []):
             try:
@@ -1614,7 +1643,7 @@ def diag_sums(tname, pol):
                 continue
             if ct != tname:
                 continue
-            rows += [(stack, f["dest"], f"deploy/{stack}/{f['src']}") for f in files]
+            rows += [(stack, f["dest"], f"{stack_dir(commit, stack)}/{f['src']}") for f in files]
     if not rows:
         print("  no manifest installs files here")
         return 0
