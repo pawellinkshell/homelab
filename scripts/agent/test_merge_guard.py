@@ -825,6 +825,15 @@ class ReviewRunLimit(unittest.TestCase):
         d = go(replace(self.facts, done=frozenset({generic})))
         self.assertEqual((d.action, d.keys), (Action.WAIT_OWNER, (generic,)))
 
+    def test_the_other_review_gets_no_new_run_on_this_sha(self):
+        for other in ((), (result(CODEX, State.UNKNOWN),)):  # not started yet, or due a retry
+            f = facts(intake("B"), *passed(*CHECKS), self.stored, *other)
+            d = go(f)
+            self.assertEqual((d.action, d.stages), (Action.ESCALATE, (CLAUDE,)), other)
+            waiting = go(replace(f, done=frozenset(d.keys)))
+            self.assertEqual((waiting.action, waiting.stages),
+                             (Action.WAIT_OWNER, (CLAUDE,)), other)
+
     def test_used_up_rounds_still_say_it(self):
         older = result(CLAUDE, State.FAIL, sha="c" * 40), result(CLAUDE, State.FAIL, sha=OLD)
         f = facts(intake(), *passed(*CHECKS), self.stored, *older)
