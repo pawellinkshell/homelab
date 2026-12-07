@@ -170,7 +170,12 @@ def lacks_operation(text, targets):
     pos = 0
     while host := HOST.search(text, pos):
         pos = host.end()
-        quote = text[host.start() - 1:host.start()]
+        start = host.start()
+        if text[start - 1:start] == "@":  # `'root@pve-op'`: the quote stands before the user
+            start -= 1
+            while start and (text[start - 1].isalnum() or text[start - 1] in "_.-"):
+                start -= 1
+        quote = text[start - 1:start]
         if quote in ("'", '"') and text.startswith(quote, pos):  # `ssh 'pve-op' logs x`
             pos += 1
         while option := OPTION.match(text, pos):
