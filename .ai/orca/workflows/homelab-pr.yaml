@@ -198,13 +198,15 @@ nodes:
       if subprocess.run(["git", "rev-parse", "-q", "--verify", ref], capture_output=True).returncode:
           ref = base
       # --no-renames: a moved class C file also lists its old path; -z: paths come unquoted.
-      files = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", ref + "...HEAD"],
-                             capture_output=True, text=True, check=True).stdout.split("\0")
+      files = [os.fsdecode(f) for f in subprocess.run(
+          ["git", "diff", "--name-only", "--no-renames", "-z", ref + "...HEAD"],
+          capture_output=True, check=True).stdout.split(b"\0")]
       loader = importlib.machinery.SourceFileLoader("automerge", sys.argv[1])
       spec = importlib.util.spec_from_loader("automerge", loader)
       am = importlib.util.module_from_spec(spec)
       loader.exec_module(am)
-      owner = ["%s (%s)" % (f, am.classify(f) or "no class") for f in files
+      owner = ["%s (%s)" % (f.encode("utf-8", "backslashreplace").decode(), am.classify(f) or "no class")
+               for f in files
                if f and am.classify(f) not in ("A", "B")]
       print("Owner-only files:\n" + "\n".join(owner) if owner else "Only class A/B files.")
       sys.exit(1 if owner else 0)
@@ -286,10 +288,14 @@ nodes:
           sys.exit("dowody: orca-pr.json unreadable (%s): no PR" % e)
       if type(d) is not list or not all(type(x) is str for x in d):
           sys.exit("dowody: not a list of strings: no PR")
-      brak = [x for x in d if re.search(r"(^|=)\s*BRAK\b", x, re.I)]
+      pairs = [x.partition("=") for x in d]
+      bad = [x for x, (k, eq, v) in zip(d, pairs) if not eq or not re.fullmatch(r"A[0-9]+", k.strip())]
+      if bad:
+          sys.exit("dowody: not `A<n>=<evidence>`: %s: no PR" % ascii(bad))
+      brak = [k.strip() for k, eq, v in pairs if re.match(r"BRAK\b", v.strip(), re.I)]
       if brak:
           sys.exit("dowody: no evidence for %s (BRAK): no PR, the run reports to the owner"
-                   % ", ".join(x.split("=", 1)[0].strip() for x in brak))
+                   % ", ".join(brak))
       EOF
       gd="$(git rev-parse --absolute-git-dir)" && wt="$(git rev-parse --show-toplevel)" &&
       snap="$(mktemp -d)" && trap 'rm -rf "$snap"' EXIT &&
@@ -337,16 +343,16 @@ nodes:
         if [ -z "$ORCA_ISSUE" ]; then
           echo "no main: no fallback comment, the run has no issue"
         else
-          # Only exit 0 writes: read ok, every comment a dict with a string (or empty) body, no marker.
+          # Only exit 0 writes: ok true, every comment a dict with a string body, no marker.
           # 3 = marker there; anything else (failed read, parse error, crash) = no write.
           if seen="$("${ORCA_BIN:-orca}" linear issue "$ORCA_ISSUE" --comments --json)"; then
             printf '%s' "$seen" | python3 -I -c 'import json, sys
       d = json.load(sys.stdin)
-      r = d.get("result") if type(d) is dict and d.get("ok") is not False else None
+      r = d.get("result") if type(d) is dict and d.get("ok") is True else None
       c = r.get("comments") if type(r) is dict else None
-      if type(c) is not list or not all(type(x) is dict and type(x.get("body")) in (str, type(None)) for x in c):
+      if type(c) is not list or not all(type(x) is dict and type(x.get("body")) is str for x in c):
           sys.exit(2)
-      sys.exit(3 if any(sys.argv[1] in (x.get("body") or "") for x in c) else 0)' "$mark"
+      sys.exit(3 if any(sys.argv[1] in x["body"] for x in c) else 0)' "$mark"
             rc=$?
           else
             rc="read $?"
