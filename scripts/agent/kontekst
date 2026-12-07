@@ -7,9 +7,10 @@ label → folder lives only in .ai/cezar/obszary.yaml. Without either (HOM-513),
 paths named in the title or description (deploy/…, scripts/…, docs/…, .ai/…) pick the
 agent whose agent.yaml `write_paths` cover them; with no path, an agent folder name of
 4+ characters as a whole word (e.g. „Paperless”; COMMON_WORDS such as „krytyczne”
-never). An agent is a module .ai/modules/<m>/agent/agent.yaml or an old folder
-.ai/cezar/services/<s>/agent.yaml; the module file (and its invariants.yaml) wins when both
-exist (HOM-928). A label outside the mapping does not stop this fallback. Only when exactly one agent matches;
+never). An agent is a module .ai/modules/<m>/agent/agent.yaml,
+a platform service .ai/platform/services/<s>/agent/agent.yaml (HOM-1127) or an old folder
+.ai/cezar/services/<s>/agent.yaml; the first found in that order wins (HOM-928). Invariants come
+from the module folder, else the old folder. A label outside the mapping does not stop this fallback. Only when exactly one agent matches;
 several give no block and `path_agents()` lists them (never guessed). For a service the block holds
 the files from `context` in its agent.yaml (card.md, generated.md, domain glossary,
 ...), the invariant ids with their reasons, `write_paths`, `never` and the tools;
@@ -141,16 +142,15 @@ def name_agents(text=""):
                   if len(n) >= 4 and n not in COMMON_WORDS and re.search(rf"(?<![\w/-]){re.escape(n)}(?![\w/-])", low))
 
 
-# HOM-928: an agent is a module (.ai/modules/<m>/agent/) or an old service folder
-# (.ai/cezar/services/<s>/). The module file wins when both exist (.ai/okf-format.md).
-AGENT_DIRS = (".ai/modules/{}/agent", ".ai/cezar/services/{}")
+# HOM-928: an agent is a module (.ai/modules/<m>/agent/), a platform service (HOM-1127,
+# same order as scripts/agent/recenzja-b) or an old service folder (.ai/cezar/services/<s>/).
+AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/services/{}/agent", ".ai/cezar/services/{}")
 
 
 def agent_names():
-    """Sorted agent names of both roots, each once."""
-    out = {d.name for d in (REPO / ".ai/cezar/services").iterdir() if d.is_dir()}
-    out |= {p.parent.parent.name for p in (REPO / ".ai/modules").glob("*/agent/agent.yaml")}
-    return sorted(out)
+    """Sorted agent names of every root, each once."""
+    return sorted({p.relative_to(REPO / d.split("{}")[0]).parts[0]
+                   for d in AGENT_DIRS for p in REPO.glob(d.format("*") + "/agent.yaml")})
 
 
 def agent_dir(name):
@@ -243,8 +243,11 @@ def deny_mcp(tgts, home=None):
 
 
 def _invariants(service):
+    d = agent_dir(service)
+    if not d or d.startswith(".ai/platform/"):  # HOM-1127: platform invariants stay in the old folder until T7
+        d = f".ai/cezar/services/{service}"
     try:
-        inv = load_yaml(f"{agent_dir(service) or '.ai/cezar/services/' + service}/invariants.yaml") or {}
+        inv = load_yaml(f"{d}/invariants.yaml") or {}
     except (OSError, ValueError):
         return []
     rows = [f"- {i.get('id')}: {i.get('why')} (checked by run_checks.py)"

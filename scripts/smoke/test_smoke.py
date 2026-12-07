@@ -716,7 +716,7 @@ class Contracts(unittest.TestCase):
 
     def test_missing_data_file_fails(self):
         with tempfile.TemporaryDirectory() as d:
-            for name in ("smoke.py", "e2e.py", "renowacja.py"):
+            for name in ("smoke.py", "e2e.py", "renowacja.py", "stosy.py"):
                 shutil.copy(os.path.join(smoke.HERE, name), d)
             for name in ("smoke", "e2e", "renowacja"):
                 code = f"import sys; sys.path.insert(0, sys.argv[1]); import {name}"

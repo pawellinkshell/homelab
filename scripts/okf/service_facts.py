@@ -29,6 +29,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import miniyaml  # noqa: E402
 import module_contracts  # noqa: E402
+import stosy  # noqa: E402 - module_contracts puts scripts/smoke on the path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SERVICES_DIR = ".ai/cezar/services"
@@ -36,7 +37,6 @@ SERVICES_DIR = ".ai/cezar/services"
 # and the host from manifest `ct` is described by the compute card with that vmid.
 MODULES_DIR = ".ai/modules"
 COMPUTE_DIR = ".ai/infra/compute"
-DEPLOY_REF = re.compile(r"^deploy/([^/*]+)/\*\*$")
 HOMEPAGE_SERVICES = "deploy/homepage/config/services.yaml"
 BACKUP_DIR = "deploy/nightly-backup"
 # OKF v0.3 frontmatter: generated.md is a concept of the .ai/ bundle (HOM-450). generated.at is
@@ -68,9 +68,9 @@ def image_ref(image):
     return name[:len(name) - len(last)] + last.split(":", 1)[0]
 
 
-def inputs_of(service):
+def inputs_of(service, root=ROOT):
     """Repo path prefixes generated.md of a service is computed from."""
-    return (f"deploy/{service}/", HOMEPAGE_SERVICES, BACKUP_DIR + "/", "scripts/okf/",
+    return (stosy.katalog(service, root=root) + "/", HOMEPAGE_SERVICES, BACKUP_DIR + "/", "scripts/okf/",
             f"{SERVICES_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
 
 
@@ -116,8 +116,8 @@ def module_targets(root=ROOT):
     out = {}
     for m in subdirs(root, MODULES_DIR):
         refs = frontmatter(root, f"{MODULES_DIR}/{m}/card.md").get("code_refs") or []
-        hits = [DEPLOY_REF.match(str(r)) for r in (refs if isinstance(refs, list) else [refs])]
-        hits = [h.group(1) for h in hits if h]
+        hits = [module_contracts.ref_stack(str(r)) for r in (refs if isinstance(refs, list) else [refs])]
+        hits = [h for h in hits if h]
         if hits:
             out[m] = hits[0]
     return out
@@ -262,7 +262,7 @@ def folder_files(path):
 
 def generate_host(service, root=ROOT):
     """generated.md of a host stack: files a pve-op `deploy` installs, no containers (HOM-440)."""
-    deploy = f"deploy/{service}"
+    deploy = stosy.katalog(service, root=root)
     manifest = json.loads(read(root, f"{deploy}/manifest.json") or "{}")
     out = [FRONTMATTER.format(s=service, at=AT_PLACEHOLDER), HEADER.format(s=service),
            f"# {service}: generated facts", "", CARD_LINK.format(s=service), "", "## Stack"]
@@ -314,7 +314,7 @@ def generate_bare(service, root=ROOT):
 
 
 def generate(service, root=ROOT):
-    deploy = f"deploy/{service}"
+    deploy = stosy.katalog(service, root=root)
     compose_text = read(root, f"{deploy}/docker-compose.yml")
     if compose_text is None:
         if not os.path.isdir(os.path.join(root, deploy)):
@@ -431,9 +431,10 @@ def check_invariants(service, root=ROOT, rel=None):
     if text is None:
         return [f"{rel} missing"]
     rules = (miniyaml.loads(text) or {}).get("invariants") or []
-    compose_text = read(root, f"deploy/{service}/docker-compose.yml")
+    compose_path = stosy.katalog(service, root=root) + "/docker-compose.yml"
+    compose_text = read(root, compose_path)
     if rules and compose_text is None:
-        return [f"{rel}: every check kind reads deploy/{service}/docker-compose.yml, which a host stack lacks"]
+        return [f"{rel}: every check kind reads {compose_path}, which a host stack lacks"]
     compose = miniyaml.loads(compose_text or "") or {}
     services = compose.get("services") or {}
     errors = []
@@ -525,7 +526,7 @@ def main(argv=None):
         if facts(have) != want or not generated_at(have):
             msg = (f"{rel} differs from deploy/{s}/ "
                    f"(run: python3 scripts/okf/service_facts.py --write {s})")
-            touched = changed is None or any(p.startswith(inputs_of(s)) for p in changed)
+            touched = changed is None or any(p.startswith(inputs_of(s, ROOT)) for p in changed)
             (warnings if renovate or not touched else errors).append(msg)
         if is_service:
             errors += check_invariants(s, ROOT)

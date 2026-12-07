@@ -60,7 +60,6 @@ from . import engine, github_reporter, shadow, sources, tryb, wdrozenie
 from .model import Action, Facts, Stage
 
 PAGE = os.path.join(sources.HERE, "panel.html")
-USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage")
 ENV_FILE, CONFIG_KEY, PLANS = account_files.ENV_FILE, account_files.CONFIG_KEY, account_files.PLANS
 DEFAULT_PORT = 8090
 USAGE_TTL, MIN_USAGE_TTL = 60, 10
@@ -118,10 +117,15 @@ def retry_after(headers, now):
         return None
 
 
+def usage_script(root=sources.ROOT):
+    """claude-usage in the directory the resolver names for its stack."""
+    return os.path.join(root, sources.stosy().katalog("claude-usage", root=root), "claude-usage")
+
+
 class Account:
     """The plan and the limit of the account Claude Code is logged in to right now."""
 
-    def __init__(self, env, script=USAGE_SCRIPT, env_file=ENV_FILE, ttl=USAGE_TTL,
+    def __init__(self, env, script=None, env_file=ENV_FILE, ttl=USAGE_TTL,
                  clock=time.time, usage_file=None):
         self.script, self.env_file, self.ttl, self.clock = script, env_file, ttl, clock
         self.usage_file = usage_file
@@ -143,7 +147,7 @@ class Account:
 
     def _module(self):
         """A fresh copy of claude-usage: its CREDENTIALS is set per account."""
-        return sources._load("merge_guard_claude_usage", self.script)
+        return sources._load("merge_guard_claude_usage", self.script or usage_script())
 
     plan = staticmethod(account_files.plan_of)
 
@@ -702,7 +706,6 @@ EVAL_PL = {"brak": "brak", "w_toku": "trwa", "PASS": "przeszla", "FAIL": "odmowa
            "za_main": "za_main", "nie_dotyczy": "nie_dotyczy", "LIMIT": "LIMIT",
            "nieznane_1": "nieznane", "nieznane_2": "nieznane"}
 # a stage status that ends the stage (the first log line with it is the ≈ end)
-ENDED = ("PASS", "FAIL", "doradczo", "za_main", "LIMIT", "nieznane_1", "nieznane_2")
 VIEW_STAGES = tuple(s.value for s in shadow.SHOWN) + ("scalenie",)
 ROW_FIELDS = ("title", "sha", "klasa", "action", "stages", "reason", "rounds", "max_rounds",
               "unknown", "statuses", "mode", "until", "gates", "override", "draft")
@@ -749,11 +752,21 @@ def _line_status(record, stage):
     return statuses.get(stage) if isinstance(statuses, dict) else None
 
 
+def _ended(status):
+    # by exclusion: retained log lines also hold statuses the engine has since removed
+    return isinstance(status, str) and status not in ("brak", "w_toku", shadow.NOT_NEEDED)
+
+
+def _started(status):
+    return status == "w_toku"
+
+
 def _first(lines, stage, wanted, after=0.0):
-    """The time of the oldest log line (oldest first) after `after` where `stage` is in `wanted`."""
+    """The time of the oldest log line (oldest first) after `after` whose `stage` status passes
+    `wanted`."""
     for r in lines:
         at = _epoch(r.get("ts"))
-        if at and at >= after and _line_status(r, stage) in wanted:
+        if at and at >= after and wanted(_line_status(r, stage)):
             return at
     return None
 
@@ -777,7 +790,7 @@ def stage_times(pr, sha, statuses, keys, results, lines, stage2_end, merged_at, 
         start = _key_ts(found[0] if stage == "scalenie" else found[-1]) if found else None
         approx = False
         if start is None and status not in (None, shadow.NOT_NEEDED, "brak"):
-            start = _first(lines, stage, ("w_toku",))
+            start = _first(lines, stage, _started)
             approx = start is not None
         end, running = None, status == "w_toku"
         stored = results.get((pr, sha, stage))
@@ -789,8 +802,8 @@ def stage_times(pr, sha, statuses, keys, results, lines, stage2_end, merged_at, 
             end = stored[2]
         elif stage == "scalenie" and merged_at:
             end = merged_at
-        elif status in ENDED:
-            end = _first(lines, stage, ENDED, start or 0.0)
+        elif _ended(status):
+            end = _first(lines, stage, _ended, start or 0.0)
             approx = approx or end is not None
         last = now if running else end
         took = int(round(last - start)) if start and last and last >= start else None
@@ -821,8 +834,8 @@ def history(entries, records, limit=DEPLOYS):
             head = [r for r in lines if r.get("sha") == sha]
             item["etapy"] = {}
             for stage in (s.value for s in shadow.SHOWN):
-                start = _first(head, stage, ("w_toku",))
-                end = _first(head, stage, ENDED, start) if start else None
+                start = _first(head, stage, _started)
+                end = _first(head, stage, _ended, start) if start else None
                 item["etapy"][stage] = int(round(end - start)) if end else None
             # the merge: from the first MERGE decision of the head (gates passed) to the merge
             asked = next((_epoch(r.get("ts")) for r in head if r.get("action") == "MERGE"), 0.0)

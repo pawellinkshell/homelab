@@ -696,7 +696,7 @@ class _Ctx:
         if path in DEV_OK or path.startswith("/dev/fd/"):
             return True
         real = os.path.realpath(path)
-        if any(_under(real, os.path.realpath(t)) or _under(path, t) for t in TMP_DIRS):
+        if any(_under(real, os.path.realpath(t)) for t in TMP_DIRS):  # a link in /tmp counts by its target (HOM-1141)
             return True
         if self.cwd is None:  # no hook cwd: only run worktrees count as the run's own place
             return any(_under(real, os.path.realpath(r.rstrip("/"))) and real != os.path.realpath(r.rstrip("/"))
@@ -1771,6 +1771,29 @@ def bot_allowed(cmd, bot):
     return bool(w) and _bot_argv_ok(bot, w)
 
 
+# --- Linear archive dry run (HOM-1119) -----------------------------------------
+# `scripts/agent/linear archiwizuj-zakonczone` without --apply only reads Linear, yet Jev scored it
+# 0.45-0.50 (CT 104, 2026-12-06). It passes without Jev only as the clean clone's script (a
+# worktree's copy, or a module planted next to it, would run branch code with the Linear key) and
+# with exact arguments: argparse also takes prefixes such as `--ap` for --apply. No quotes, `\`,
+# `$` or other operators can survive the full match, so the stripped comment is only a comment.
+CLEAN_CLONE = "/home/dev/orca/homelab"
+ARCHIVE_DRY_RUN = re.compile(
+    r"(?:cd[ \t]+(?P<cd>~/orca/homelab|/home/dev/orca/homelab)/?[ \t]+&&[ \t]+)?"
+    r"(?P<cli>(?:~/orca/homelab/|/home/dev/orca/homelab/|\./)?scripts/agent/linear)"
+    r"[ \t]+archiwizuj-zakonczone(?:[ \t]+--min-wiek-h(?:=|[ \t]+)\d{1,4})?")
+
+
+def archive_dry_run(cmd, cwd):
+    """True when cmd is the archive dry run of the clean clone's Linear CLI."""
+    m = ARCHIVE_DRY_RUN.fullmatch(strip_comments(cmd))
+    if not m:
+        return False
+    if m.group("cli").startswith(("~", "/")):
+        return True
+    return m.group("cd") is not None or (isinstance(cwd, str) and os.path.normpath(cwd) == CLEAN_CLONE)
+
+
 # --- decision -----------------------------------------------------------------
 
 def decide_command(cmd, use_jev=True, cwd=None, transcript=None):
@@ -1783,6 +1806,8 @@ def decide_command(cmd, use_jev=True, cwd=None, transcript=None):
     wr = write_check(cmd, cwd)  # HOM-762: writes only into the worktree, its git dir and /tmp
     if wr and wr[0] == "deny":
         return "deny", "rule", wr[1], None
+    if archive_dry_run(cmd, cwd):
+        return "allow", "archive-dry-run", "", None
     if bot_allowed(cmd, bot_of(cwd, transcript)):
         return "allow", "bot", "", None
     if wr is None and allowlisted(cmd):

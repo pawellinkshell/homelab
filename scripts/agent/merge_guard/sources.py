@@ -35,6 +35,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 CLASS_RULES = "scripts/agent/pr-etykiety"      # klasa(), as the PR label and etap2
 USAGE_PARSER = ".claude/hooks/limit-guard.py"  # parse_usage() of the usage.json lines
+STACK_PATHS = "scripts/smoke/stosy.py"         # the stack path resolver (HOM-1117)
 RENOVATE = ("renovate[bot]", "app/renovate")
 USAGE_MAX_AGE = 15 * 60  # s; claude-usage writes every 5 min
 
@@ -148,6 +149,11 @@ def _load(name, path):
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
     loader.exec_module(mod)
     return mod
+
+
+def stosy():
+    """The resolver, loaded on use: a broken file fails its caller, never the service start."""
+    return _load("merge_guard_stosy", os.path.join(ROOT, STACK_PATHS))
 
 
 def epoch(iso):
@@ -346,24 +352,6 @@ def history_facts(head, comments):
                 stage = Stage.REVIEW_CODEX if second else Stage.REVIEW_CLAUDE
                 out.append(Result(sha, stage, State.FAIL, epoch(c.get("updated_at"))))
     return out
-
-
-FENCE = re.compile(r"^[ \t]*```.*?^[ \t]*```", re.DOTALL | re.MULTILINE)
-REPRO_LINE = re.compile(r"^[ \t]*REPRO:[ \t]*\S", re.MULTILINE)
-
-
-def repro_shas(comments):
-    """HOM-883 (owner D2): the heads whose second review (`-b` marker) failed with a `REPRO:` line
-    (a test or a reproduction, B3) outside a code block, in a comment of the repo owner. Only such
-    a FAIL of round 1 blocks; a missing or unreadable comment reads as advisory."""
-    out = set()
-    for c in comments:
-        body = c.get("body") or ""
-        if c.get("author_association") != "OWNER" or not REPRO_LINE.search(FENCE.sub("", body)):
-            continue
-        out.update(sha for second, sha, verdict in MARKER.findall(body)
-                   if second and verdict == "fail")
-    return frozenset(out)
 
 
 CHECKLIST_MARKER = "<!-- merge-guard:checklist -->"
@@ -603,7 +591,6 @@ class Source:
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
                       checklist_body=checklist.get("body", ""),
                       extra_rounds=extra_rounds(self.rounds_file, number),
-                      repro_shas=repro_shas(comments),
                       conflict=intake.klasa == "C" and self.conflict(number))
         return with_eval(facts, self.eval_reader, now, self.out)
 

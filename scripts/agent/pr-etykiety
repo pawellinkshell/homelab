@@ -10,7 +10,8 @@ as it is):
   czeka-na-właściciela  the Linear issue has that label
   recenzja:pass|fail    the Cezar pr-review comment marker for the current head SHA; a push
                         without a new review removes the label
-  do-wdrożenia|wdrożone|wycofane  a merged PR that changes deploy/<x>/ with a manifest.json;
+  do-wdrożenia|wdrożone|wycofane  a merged PR that changes a stack with a manifest.json
+                        (deploy/<x>/ or .ai/modules/<x>/kod/, scripts/smoke/stosy.py);
                         `renowacja` (HOM-582) or the agent (--wdrozone) switches it to wdrożone
                         after deploy and drift check, renowacja to wycofane after a rollback
 
@@ -39,10 +40,15 @@ GH = os.environ.get("PR_ETYKIETY_GH") or os.environ.get("GH_BIN") or (
     str(Path.home() / ".local/bin/gh") if (Path.home() / ".local/bin/gh").exists() else "gh")
 LINEAR = os.environ.get("PR_ETYKIETY_LINEAR", str(HERE / "linear"))
 
-_loader = importlib.machinery.SourceFileLoader("automerge_mod", str(HERE / "automerge"))
-_spec = importlib.util.spec_from_loader("automerge_mod", _loader)
-am = importlib.util.module_from_spec(_spec)
-_loader.exec_module(am)
+
+def _load(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+am = _load("automerge_mod", HERE / "automerge")
 
 CZEKA = "czeka-na-właściciela"
 DO_WDROZENIA, WDROZONE = "do-wdrożenia", "wdrożone"
@@ -108,12 +114,10 @@ def recenzja(comments, sha):
 
 
 def deploy_dirs(files, root=REPO):
-    out = set()
-    for f in files:
-        parts = f["filename"].split("/")
-        if parts[0] == "deploy" and len(parts) > 2 and (root / "deploy" / parts[1] / "manifest.json").exists():
-            out.add(parts[1])
-    return out
+    # loaded here, not at the top: pr-review form_check runs klasa() from a tree without scripts/smoke
+    stosy = _load("stosy_mod", HERE.parent / "smoke" / "stosy.py")
+    names = {stosy.stos_z_sciezki(f["filename"]) for f in files} - {None}
+    return {x for x in names if (root / stosy.manifest(x, root=root)).exists()}
 
 
 def deployed(dirs, drift):
@@ -175,7 +179,7 @@ def gh(*args, input=None):
 
 def gh_pages(path):
     out = []
-    for line in gh("api", "--paginate", path, "--jq", ".[] | @json").splitlines():
+    for line in gh("api", "--paginate", path, "--jq", ".[] | @json").split("\n"):  # not splitlines(): JSON leaves U+2028 raw
         if line.strip():
             out.append(json.loads(line))
     return out

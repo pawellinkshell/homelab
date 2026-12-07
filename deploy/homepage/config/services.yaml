@@ -1000,7 +1000,7 @@
         description: Chromium (Playwright MCP) dla agentów · widzi tylko bramkę podglądu · CT 108
         siteMonitor: http://192.168.51.25:8205/zdrowie
 
-- Cezar i CI:
+- Orca i CI:
     - Orca (CT 104):
         icon: mdi-robot-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md

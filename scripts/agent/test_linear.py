@@ -325,8 +325,8 @@ NOW = datetime.datetime(2026, 12, 4, 12, 0, tzinfo=datetime.timezone.utc)
 def done_issue(n, labels=(), children=(), comments=(), more_comments=False, more_children=False,
                completed="2026-12-01T10:00:00.000Z"):
     return {"id": f"uuid-{n}", "identifier": f"HOM-{n}", "title": f"title {n}",
-            "completedAt": completed,
-            "labels": {"nodes": [{"name": x} for x in labels]},
+            "completedAt": completed, "updatedAt": "2026-12-01T10:00:00.000Z", "state": {"type": "completed"},
+            "labels": {"pageInfo": {"hasNextPage": False}, "nodes": [{"name": x} for x in labels]},
             "children": {"pageInfo": {"hasNextPage": more_children},
                          "nodes": [{"identifier": i, "state": {"type": t}} for i, t in children]},
             "comments": {"pageInfo": {"hasNextPage": more_comments},
@@ -358,6 +358,7 @@ class ArchiveDoneTest(unittest.TestCase):
         self.calls = []
         self.archived = []
         self.archive_result = {}  # uuid -> False (success: false) or an exception to raise
+        self.fresh = {}  # uuid -> the issue as the re-read before issueArchive sees it
 
         def fake_post(query, variables):
             self.calls.append((query, variables))
@@ -371,6 +372,9 @@ class ArchiveDoneTest(unittest.TestCase):
                 cursor, nodes = DONE_PAGES[variables["after"]]
                 return {"data": {"issues": {"nodes": nodes, "pageInfo": {
                     "hasNextPage": cursor is not None, "endCursor": cursor}}}}
+            if "issue(id:" in query:
+                listed = {n["id"]: n for _, nodes in DONE_PAGES.values() for n in nodes}
+                return {"data": {"issue": self.fresh.get(variables["id"]) or listed[variables["id"]]}}
             raise AssertionError("unexpected query: " + query[:80])
 
         self.m._post = fake_post
@@ -432,20 +436,75 @@ class ArchiveDoneTest(unittest.TestCase):
         self.assertIn("network error", err)
 
     def test_archive_done_keeps_issues_completed_less_than_the_grace_period_ago(self):
-        # HOM-984 A5: a session may still owe the issue its final report
-        page = (None, [done_issue(10, completed="2026-12-01T13:00:00.000Z"),  # 71 h ago (HOM-1003 A1)
-                       done_issue(11, completed="2026-12-01T12:00:00.000Z"),  # exactly 72 h ago
+        # HOM-984 A5: a session may still owe the issue its final report; 24 h since HOM-1128
+        page = (None, [done_issue(10, completed="2026-12-03T13:00:00.000Z"),  # 23 h ago (HOM-1128 A1)
+                       done_issue(11, completed="2026-12-03T12:00:00.000Z"),  # exactly 24 h ago
                        done_issue(12, completed=None)])
         with mock.patch.dict(DONE_PAGES, {None: page}):
             code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
             self.assertEqual(code, 0, err)
             self.assertEqual(self.archived, ["uuid-11"])
-            self.assertIn("KEEP HOM-10: karencja (completed < 72 h ago) — title 10", out)
-            self.assertIn("KEEP HOM-12: karencja (completed < 72 h ago) — title 12", out)
+            self.assertIn("KEEP HOM-10: karencja (completed < 24 h ago) — title 10", out)
+            self.assertIn("KEEP HOM-12: karencja (completed < 24 h ago) — title 12", out)
             self.archived.clear()
-            self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--apply", "--min-wiek-h", "71")[0], 0)
+            self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--apply", "--min-wiek-h", "23")[0], 0)
             self.assertEqual(self.archived, ["uuid-10", "uuid-11"])
             self.assertEqual(self.run_cli("archiwizuj-zakonczone", "--min-wiek-h", "-1")[0], 2)
+
+    def test_archive_done_apply_keeps_an_issue_changed_after_the_read(self):
+        # HOM-1045 A4: an owner ask, a reopen or any other edit between the list and the archive
+        self.fresh["uuid-1"] = done_issue(1, comments=[(ASK, "2026-12-02T08:00:00.000Z")])
+        self.fresh["uuid-4"] = dict(done_issue(4), state={"type": "started"}, completedAt=None)
+        self.fresh["uuid-6"] = dict(done_issue(6), updatedAt="2026-12-02T09:00:00.000Z")
+        code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.archived, [])
+        self.assertIn("KEEP HOM-1: owner ask after completion", out)
+        self.assertIn("KEEP HOM-4: not completed any more", out)
+        self.assertIn("KEEP HOM-6: changed after the read", out)
+        self.assertIn("archived 0 of 3", out)
+
+    def test_archive_done_apply_reads_fresh_right_before_each_archive(self):
+        # HOM-1107 B5: no condition on issueArchive, so the fresh read must be the call just before it
+        code, _, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 0, err)
+        kinds = ["archive" if "issueArchive" in q else "fresh" if "issue(id:" in q else "list"
+                 for q, _ in self.calls]
+        pairs = [(kinds[i - 1], k, self.calls[i - 1][1]["id"], self.calls[i][1]["id"])
+                 for i, k in enumerate(kinds) if k == "archive"]
+        self.assertEqual(len(pairs), 3)
+        for before, _, fresh_id, archive_id in pairs:
+            self.assertEqual((before, fresh_id), ("fresh", archive_id))
+
+    def test_archive_done_keeps_an_issue_with_labels_not_fully_read(self):
+        # HOM-1045 A4: the owner label may sit on the page that was not read
+        node = done_issue(13)
+        node["labels"]["pageInfo"] = {"hasNextPage": True}
+        with mock.patch.dict(DONE_PAGES, {None: (None, [node])}):
+            code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.archived, [])
+        self.assertIn("KEEP HOM-13: labels not fully read", out)
+
+    def test_archive_done_keeps_an_issue_whose_fresh_read_lacks_pagination_metadata(self):
+        # HOM-1107 B5: a missing pageInfo is not proof that every label was read
+        fresh = done_issue(1)
+        del fresh["labels"]["pageInfo"]
+        self.fresh["uuid-1"] = fresh
+        code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("uuid-1", self.archived)
+        self.assertIn("KEEP HOM-1: labels not fully read", out)
+
+    def test_archive_done_keeps_an_issue_not_completed_or_without_timestamp_on_the_fresh_read(self):
+        # HOM-1107 B5: completedAt alone does not prove the state; two missing updatedAt are not "equal"
+        self.fresh["uuid-1"] = dict(done_issue(1), state={"type": "started"})
+        self.fresh["uuid-4"] = dict(done_issue(4), updatedAt=None)
+        code, out, err = self.run_cli("archiwizuj-zakonczone", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.archived, ["uuid-6"])
+        self.assertIn("KEEP HOM-1: not completed any more", out)
+        self.assertIn("KEEP HOM-4: changed after the read", out)
 
     def test_archive_done_without_key_file_exits_4(self):
         # HOM-984 A3

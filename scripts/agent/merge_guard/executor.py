@@ -737,7 +737,8 @@ class Executor:
         try:
             files = self.github.get("pulls/%d/files?per_page=100" % entry["pr"],
                                     ".[] | {filename} | tojson")
-            return wdrozenie.deploy_dirs(files, self.renowacja_dirs())
+            return wdrozenie.deploy_dirs(files, self.renowacja_dirs(),
+                                         sources.stosy().stos_z_sciezki)
         except Exception as e:  # noqa: BLE001 - unread files or rules: try again next tick
             self.out("merge-guard: deploy dirs PR #%d: %s" % (entry["pr"], str(e)[:200]))
             return None

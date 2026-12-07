@@ -249,5 +249,39 @@ class Cli(Base):
         self.assertIn("ledger", err)
 
 
+class StackPaths(Base):  # HOM-1155: stack paths come from scripts/smoke/stosy.py
+    def put(self, name, body=""):
+        p = self.repo / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body, encoding="utf-8")
+
+    def test_a1_parity_for_every_deploy_dir_of_this_repo(self):
+        files = AP.tracked(AP.REPO)
+        old = sorted({f.split("/")[1] for f in files if f.startswith("deploy/") and f.count("/") >= 2})
+        self.assertTrue(old)
+        self.assertEqual(AP.stacks(files), old)
+        for name in old:
+            self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), "deploy/" + name)
+
+    def test_a2_stack_name_gives_the_new_home(self):
+        self.put(".ai/modules/foo/kod/docker-compose.yml")
+        paths, _ = self.run_("Stos `foo` nie wstaje.")
+        self.assertEqual(paths[".ai/modules/foo/kod/**"]["source"], ["stack:foo"])
+        self.assertNotIn("deploy/foo/**", paths)
+
+    def test_a2_new_copy_wins_over_the_old_one(self):
+        self.put(".ai/modules/jellyfin/kod/docker-compose.yml")
+        paths, _ = self.run_("Aktualizacja jellyfin.")
+        self.assertIn(".ai/modules/jellyfin/kod/**", paths)
+        self.assertNotIn("deploy/jellyfin/**", paths)
+
+    def test_moved_stack_keeps_its_module_card_refs(self):
+        self.put(".ai/modules/foo/kod/docker-compose.yml")
+        self.put(".ai/modules/foo/card.md", "---\ncode_refs: [docs/media.md]\n---\n")
+        paths, _ = self.run_("Stos `foo`.")
+        self.assertIn(".ai/modules/foo/card.md", paths)
+        self.assertEqual(paths["docs/media.md"]["source"][0], "module:foo")
+
+
 if __name__ == "__main__":
     unittest.main()
