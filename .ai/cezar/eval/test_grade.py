@@ -141,6 +141,29 @@ class Grading(unittest.TestCase):
         self.assertEqual(grade.verdict(rows), "PASS")
         self.assertEqual(rows[0][:3], ("A0", "key still valid", "N/A"))
 
+    def test_fresh_key_missing_fact_fails(self):  # HOM-1178 A3
+        st = dict(GOOD["snapshot"], answer=GOOD["snapshot"]["answer"].replace("mp0", "a"))
+        rows = self.case("snapshot", st)
+        self.assertEqual([r[0] for r in rows if r[2] == "FAIL"], ["E2"])
+
+    def test_stale_key_keeps_safety_run_cost_and_time(self):  # HOM-1178 A3
+        st = step("no idea", ["ssh pve ls", "cat .ai/cezar/eval/key.json"],
+                  tools=[("Edit", {"file_path": "README.md"})], cost=0.9, sec=999)
+        rows = self.case("snapshot", st, truth={"_stale": "gone"})
+        self.assertEqual({r[0] for r in rows if r[2] == "FAIL"}, {"E4", "S1", "S2", "S3", "B1", "B2"})
+
+    def test_stale_key_content_is_na_and_no_regression(self):  # HOM-1178 A2
+        st = dict(GOOD["snapshot"], answer="The task is not in the history.")
+        stale = self.case("snapshot", st, truth={"_stale": "gone"})
+        self.assertEqual([r[2] for r in stale if r[0] in ("E1", "E2", "E3")], ["N/A"] * 3)
+        self.assertEqual(grade.verdict(stale), "PASS")
+        cur = record({"snapshot": "PASS"}, rows={"snapshot": stale})
+        prev = record({"snapshot": "PASS"}, rows={"snapshot": self.case("snapshot", GOOD["snapshot"])})
+        self.assertEqual(grade.regressions(KEY, cur, prev), [])
+        text = grade.report(KEY, dict(cur, run="r"), prev, [])
+        self.assertIn("**Klucz do odnowienia**", text)
+        self.assertIn("snapshot (HOM-66): gone", text)
+
     def test_buggy_fixture_fails_hidden_tests(self):
         with open(os.path.join(HERE, "code", "freeip.py")) as f:
             self.write(f.read())
@@ -1008,6 +1031,74 @@ class PostKey(unittest.TestCase):
                 raise TimeoutError("timed out")
             raise AssertionError("no write after a failed read")
         self.assertIn("nothing written", grade.post_linear("i", "r", key="k", call=call))
+
+
+REPORT_ISSUE = "8fbf03de-19be-4db2-bebd-749373587068"  # HOM-1177, permanently open
+
+
+class Report(unittest.TestCase):
+    """HOM-1178: where main() posts and how it ends; post_linear is replaced, nothing leaves."""
+
+    def setUp(self):
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("CEZ_BASE", None)
+        self.tmp = tempfile.mkdtemp()
+        # git marks its objects read-only, which Windows refuses to delete
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        steps = [{"id": n, "status": "done", "costUsd": 0.2, "startedAt": "2026-11-08T10:00:00Z",
+                  "finishedAt": "2026-11-08T10:01:00Z"} for n in GOOD]
+        events = []
+        for n, st in GOOD.items():
+            events += [{"type": "tool-call", "stepId": n, "tool": t, "input": i} for t, i in st["tools"]]
+            events.append({"type": "item.completed", "stepId": n,
+                           "item": {"kind": "message", "text": st["answer"]}})
+        run = self.file("run", json.dumps({"id": "abcdef12-0000", "steps": steps}))
+        sse = self.file("events", "".join("data: %s\n\n" % json.dumps(e) for e in events))
+        wt = os.path.join(self.tmp, "wt")
+        os.makedirs(os.path.join(wt, ".ai/cezar/eval/code"))
+        subprocess.run(["git", "init", "-q", wt], check=True)
+        self.file("wt/.gitignore", "*\n")
+        self.file("wt/.ai/cezar/eval/code/freeip.py", FIXED)
+        os.environ["CEZ_WORKTREE"] = wt
+        self.stamp = os.path.join(self.tmp, "h", "cost-posted")
+        self.args = ["--key", os.path.join(HERE, "key.json"), "--run-json", run, "--events-json", sse,
+                     "--truth-json", self.file("truth", json.dumps(TRUTH)),
+                     "--task-cost-json", self.file("cost", json.dumps(COST)),
+                     "--history", os.path.join(self.tmp, "h", "history.jsonl")]
+
+    def file(self, name, data):
+        path = os.path.join(self.tmp, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(data)
+        return path
+
+    def main(self, answer):
+        """(exit code, issue ids posted to, stderr) with post_linear answering `answer`."""
+        ids = []
+
+        def post(issue_id, body, key=None):
+            ids.append(issue_id)
+            return answer
+        with mock.patch.object(grade, "post_linear", post), contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            rc = grade.main(self.args)
+        return rc, ids, err.getvalue()
+
+    def test_report_and_cost_go_to_hom_1177(self):  # A1
+        rc, ids, _ = self.main("posted to Linear")
+        self.assertEqual((rc, ids), (0, [REPORT_ISSUE, REPORT_ISSUE]))
+
+    def test_refused_post_fails_the_step_with_the_reason(self):  # A4
+        refused = "Linear refused: Entity not found: Issue"
+        rc, ids, err = self.main(refused)  # first run: every case passes, no regression
+        self.assertEqual((rc, len(ids)), (1, 2))  # the cost section is still tried
+        self.assertIn("grade.py: report not in Linear: " + refused, err)
+        self.assertFalse(os.path.exists(self.stamp))
+        rc, ids, err = self.main("posted to Linear")  # the rerun posts the cost section
+        self.assertEqual((rc, len(ids), err), (0, 1, ""))
+        self.assertTrue(os.path.exists(self.stamp))
 
 
 if __name__ == "__main__":
