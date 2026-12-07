@@ -426,7 +426,7 @@ class Apply(unittest.TestCase):
             if a["name"] == "homelab/higiena":
                 a["rrule"], a["enabled"] = "0 1 * * *", True
         self.write(st)
-        ops = au.plan([au.desired(*x) for x in [(au.load()[0], e) for e in au.load()[1]]],
+        ops = au.plan([au.desired(au.load()[0], e, "repo") for e in au.load()[1]],
                       [au.actual(a) for a in self.read()["automations"]], "homelab/")
         self.assertEqual([(o, n) for o, n, _ in ops], [("edit", "homelab/higiena")])
         self.assertEqual(set(ops[0][2]["diff"]), {"rrule", "enabled"})
