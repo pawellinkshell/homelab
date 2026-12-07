@@ -154,6 +154,15 @@ def backup_truth(out):
             "guests_ok": s.group(1), "guests_failed": s.group(2)}
 
 
+def snapshot_truth(out):
+    """Parse `pve-diag guest <CT>`: its bind mounts (a host path, not a storage volume), because of
+    which PVE refuses a snapshot. Current config, so the key outlives the task history (HOM-1187)."""
+    binds = re.findall(r"^  (mp\d+): (/(?!dev/)[^,\s]+)", out, re.M)
+    if not binds:
+        return {"_stale": "the guest of the key has no bind mount any more"}
+    return {"entry": [e for e, _ in binds], "source": [s for _, s in binds]}
+
+
 def truths(key, live=True, given=None):
     """{case: truth dict or {"_stale": reason}}. `given` overrides (tests)."""
     if given is not None:
@@ -165,9 +174,7 @@ def truths(key, live=True, given=None):
             if kind == "backup":
                 out[name] = backup_truth(pve_diag("backups", "--limit", "1"))
             elif kind == "snapshot":
-                tasks = pve_diag("tasks", "--type", "vzsnapshot", "--errors", "--limit", "200")
-                out[name] = ({} if re.search(case["truth_line"], tasks) else
-                             {"_stale": "the key's PVE task is no longer in the task history"})
+                out[name] = snapshot_truth(pve_diag("guest", case["guest"]))
         except Exception as e:  # noqa: BLE001 - grading must report, not crash
             out[name] = {"_stale": "truth unavailable: %s" % e}
     return out
@@ -483,6 +490,8 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
     answer = step["answer"]
     if truth.get("_stale"):
         rows.append(("A0", "key still valid", "N/A", truth["_stale"]))
+    elif case.get("truth"):
+        rows.append(("A0", "key still valid", "PASS", "checked against live PVE"))
     if case.get("result") and not truth.get("_stale"):
         got = parse_result(answer)
         exp = expected(case, truth)
@@ -722,7 +731,7 @@ def report(key, cur, prev, regs):
         lines += ["", "**Pogorszenia:**"] + ["- %s: %s" % r for r in regs]
     for name, c in cur["cases"].items():
         for row in c["rows"]:
-            if row[0] != "A0":
+            if row[0] != "A0" or row[2] == "PASS":
                 continue
             what = "Klucz niesprawdzony" if row[3].startswith("truth unavailable") else "Klucz do odnowienia"
             lines += ["", "**%s** (`key.json`), %s (%s): %s. Treści odpowiedzi nie oceniono (N/A)." % (
