@@ -7,12 +7,12 @@ description: Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - conta
 domain: agent-factory
 code_refs: [deploy/claude-code/README.md]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/aktualizacje.md, docs/architecture.md, deploy/claude-code/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `claude`: CT 103
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Sessions, timers and settings are in the host agent folder [claude-code](../../../cezar/services/claude-code/card.md); this card holds only the container. `deploy/claude-code/**` is class C (owner merges): this card only points at it. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Sessions, timers and settings are in the host agent folder [claude-code](../../../platform/services/claude-code/agent/card.md); this card holds only the container. `deploy/claude-code/**` is class C (owner merges): this card only points at it. Sources in brackets.
 
 ## Facts
 - LXC 103 `claude` on `pve`: Debian 13, unprivileged, `nesting=1`, `onboot=1`; 4 cores, 8 GB RAM, 2 GB swap, 16 GB on `local-lvm` (state 2026-11-24, HOM-544). [`docs/lenovo-pve.md` „Agent Claude Code (CT 103)”]

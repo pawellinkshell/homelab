@@ -4,12 +4,12 @@ description: Engine part claude-code - CT 103, the resident Claude Code agent ho
 domain: agent-factory
 code_refs: []
 docs: [deploy/claude-code/README.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: claude-code
 
-Part of [engine](../card.md). Host: [claude](okf:infra/compute/claude) (CT 103). Detail stays in the host folder [claude-code](../../../cezar/services/claude-code/card.md) and the cards linked below. Sources in brackets.
+Part of [engine](../card.md). Host: [claude](okf:infra/compute/claude) (CT 103). Detail stays in the host folder [claude-code](../../services/claude-code/agent/card.md) and the cards linked below. Sources in brackets.
 
 ## Facts
 - `claude-rc.service` keeps `claude remote-control` in `/home/claude/homelab`; `scripts/agent/handoff` starts background sessions there. [host folder claude-code]

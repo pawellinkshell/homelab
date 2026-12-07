@@ -7,12 +7,12 @@ description: Compute unit CT 102 `adguard` on node lenovo (192.168.51.13) - the 
 domain: platform
 code_refs: [docs/lenovo-pve.md]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, docs/aktualizacje.md, docs/pve-op.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `adguard`: CT 102
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). DNS behaviour and rules are in the host agent folder [adguard](../../../cezar/services/adguard/card.md) and node [network](okf:infra/nodes/network); this card holds only the container. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). DNS behaviour and rules are in the host agent folder [adguard](../../../platform/services/adguard/agent/card.md) and node [network](okf:infra/nodes/network); this card holds only the container. Sources in brackets.
 
 ## Facts
 - LXC 102 `adguard` on `pve`. Cores, RAM and disk are not recorded in the repo. [`docs/lenovo-pve.md` „Maszyny i aplikacje”]

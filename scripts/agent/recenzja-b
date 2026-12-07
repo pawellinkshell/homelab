@@ -14,8 +14,8 @@ PR, so a PR cannot loosen the rules that judge it:
      its head blob and scanned whole; binary, over 1 MiB or unreadable refuses (HOM-1071).
   K3 scope: every changed path under deploy/ or .ai/modules/<m>/kod/ is covered by the
      `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
-     .ai/platform/services/<m>/agent/agent.yaml, else (neither, name not in MIGRATED) the old
-     .ai/cezar/services/<m>/agent.yaml; a stack no agent may write does not merge by itself.
+     .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
+     HOM-1137); a stack no agent may write does not merge by itself.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
@@ -35,14 +35,8 @@ import types
 
 CODEOWNERS = ".github/CODEOWNERS"
 SECRETS = "scripts/checks/check_secrets.py"
-# order as in scripts/agent/kontekst (HOM-928): the module file wins; kontekst reads the working tree
-# the platform service root is K3's only so far (HOM-1110); the old root stays last
-AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/services/{}/agent", ".ai/cezar/services/{}")
-# modules that still have an old folder: it is never read for them, because automerge's read() gives
-# None for a failed fetch too and the old file would revive stale write_paths (test keeps the list)
-MIGRATED = frozenset("""beets ezviz-proxy filebrowser firefly glos ha-asus-ladowanie homeassistant
-    immich immich-power-tools iphone-kopia jellyfin navidrome paperless poczta pytania wymiana
-    zdrowie""".split())
+# order as in scripts/agent/kontekst (HOM-928, HOM-1137): the module file wins; the old folder is not read
+AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/services/{}/agent")
 # module code is judged like deploy/ (D12, HOM-1195); no import: this file runs alone
 KOD_RE = re.compile(r"\.ai/modules/[^/]+/kod/")
 BLOB_LIMIT = 1024 * 1024
@@ -100,8 +94,7 @@ def write_paths(read, agents):
     any other form gives no patterns, so nothing is covered: fail closed)."""
     out = {}
     for name in agents:
-        dirs = AGENT_DIRS[:-1] if name in MIGRATED else AGENT_DIRS
-        texts = (read(d.format(name) + "/agent.yaml") for d in dirs)
+        texts = (read(d.format(name) + "/agent.yaml") for d in AGENT_DIRS)
         m = WRITE_RE.search(next((t for t in texts if t is not None), ""))
         if m:
             out[name] = [p.strip().strip("'\"") for p in m.group(1).split(",") if p.strip()]
@@ -109,7 +102,7 @@ def write_paths(read, agents):
 
 
 def module_names(read):
-    """Module folders at the base for automerge, which passes old folder names only: its reader
+    """Module folders at the base for automerge, which may pass other root names only: its reader
     gets a directory from the GitHub contents API as a JSON list. Unreadable or git `tree` text
     (git mode already has them from git_agents) adds none: fail closed."""
     try:
@@ -181,12 +174,11 @@ def findings(files, read, agents):
     sec = secrets_module(read)
     if sec is None:
         out.append("K2 cannot load secret_values() from %s at the base" % SECRETS)
-    failed = False  # a base agent read failed: no legacy file is read below either
     try:
         wp = write_paths(raw, dict.fromkeys([*agents, *module_names(raw)]))
-    except ReadError as e:  # fail closed: nothing is covered, and the old folder is not read
+    except ReadError as e:  # fail closed: nothing is covered
         out.append("K3 cannot read %s at the base" % e)
-        wp, failed = {}, True
+        wp = {}
     for f in files:
         name, prev = f["filename"], f.get("previous_filename")
         for p in [name] + ([prev] if prev else []):
@@ -200,15 +192,6 @@ def findings(files, read, agents):
                     out.append("K2 no diff for %s (binary or too large): cannot check for secrets" % name)
             for rule, value in sec.secret_values(text or ""):
                 out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
-        m = re.fullmatch(r"\.ai/modules/([^/]+)/agent/agent\.yaml", name)
-        if (m and not failed and f.get("status") in ("added", "renamed") and m[1] in agents
-                and m[1] not in MIGRATED):
-            old = AGENT_DIRS[-1].format(m[1]) + "/agent.yaml"
-            try:
-                if raw(old) is not None:  # a live old folder
-                    out.append("K3 module %s has an old agent folder but is not in MIGRATED" % m[1])
-            except ReadError as e:  # unreadable is not absent
-                out.append("K3 cannot read %s at the base" % e)
         for p in [name] + ([prev] if prev else []):
             judged = p.startswith("deploy/") or KOD_RE.match(p)
             if judged and not any(covers(w, p) for ws in wp.values() for w in ws):

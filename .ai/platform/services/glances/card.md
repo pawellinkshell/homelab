@@ -4,12 +4,12 @@ description: Platform service glances - REST-only Glances API on the Proxmox hos
 domain: foundations
 code_refs: [deploy/glances/**]
 docs: [deploy/glances/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: glances
 
-Shared platform service (tier 0, [platform](../../card.md)): host sensors that the Proxmox API does not give (it has no temperatures). Runs on the hypervisors themselves, [pve-control](okf:infra/compute/pve-control) on nodes [lenovo](okf:infra/nodes/lenovo) and [asus](okf:infra/nodes/asus). Agent folder [glances](../../../cezar/services/glances/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Shared platform service (tier 0, [platform](../../card.md)): host sensors that the Proxmox API does not give (it has no temperatures). Runs on the hypervisors themselves, [pve-control](okf:infra/compute/pve-control) on nodes [lenovo](okf:infra/nodes/lenovo) and [asus](okf:infra/nodes/asus). Agent folder [glances](agent/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Template unit `glances-api@<ip>.service`, instance = host IP, port `61208`: Lenovo `http://192.168.51.10:61208/api/4/`, ASUS `http://192.168.51.14:61208/api/4/` (ASUS is up only in the nightly backup window). [`deploy/glances/README.md` table; `deploy/glances/glances-api@.service`]

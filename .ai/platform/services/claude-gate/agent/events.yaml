@@ -1,0 +1,4 @@
+# claude-gate events (HOM-516): what the host emits and consumes, with today's carrier.
+service: claude-gate
+emits: []
+consumes: []

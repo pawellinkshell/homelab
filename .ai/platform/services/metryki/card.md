@@ -4,12 +4,12 @@ description: Platform service metryki - per-container and per-stack metrics expo
 domain: foundations
 code_refs: [deploy/metryki/**]
 docs: [deploy/metryki/README.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: metryki
 
-Shared platform service (tier 0, [platform](../../card.md)): observation of the shared Docker host. Runs on [docker](okf:infra/compute/docker) (CT 101). Metric names, disk kinds and the store plan stay in card [monitoring](../../../okf/monitoring.md); agent folder [metryki](../../../cezar/services/metryki/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Shared platform service (tier 0, [platform](../../card.md)): observation of the shared Docker host. Runs on [docker](okf:infra/compute/docker) (CT 101). Metric names, disk kinds and the store plan stay in card [monitoring](../../../okf/monitoring.md); agent folder [metryki](agent/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Stack `metryki` in CT 101 `/opt/metryki`; every published port is on `192.168.51.12` only and every container has a `mem_limit`. [`deploy/metryki/manifest.json`; `deploy/metryki/docker-compose.yml`]

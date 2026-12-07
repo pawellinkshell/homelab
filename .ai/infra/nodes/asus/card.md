@@ -4,12 +4,12 @@ description: Physical node ASUS N550JK - Proxmox VE `pbs` + Proxmox Backup Serve
 domain: data-continuity
 code_refs: [docs/asus-pve-pbs.md, docs/architecture.md]
 docs: [docs/asus-pve-pbs.md, docs/asus-ladowanie-gniazdko.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T15:35:27Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Node `asus`: Proxmox VE `pbs` + Proxmox Backup Server
 
-Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` comes with T2b, HOM-902, after HOM-904). Host agent folder: [pbs](../../../cezar/services/pbs/card.md). No deploy pipeline: pve-op has no ASUS target. Sources in brackets.
+Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` comes with T2b, HOM-902, after HOM-904). Host agent folder: [pbs](../../../platform/services/pbs/agent/card.md). No deploy pipeline: pve-op has no ASUS target. Sources in brackets.
 
 ## Facts
 - ASUS N550JK (2014), Intel i7-4700HQ, 16 GB RAM, system SSD Plextor 256 GB with Proxmox VE and PBS; node name `pbs`. PBS is a package on the host, not a guest. [`docs/asus-pve-pbs.md` header, „Sprzęt i wersje”]

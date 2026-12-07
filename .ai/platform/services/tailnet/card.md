@@ -4,12 +4,12 @@ description: Platform service tailnet - shared Tailscale Serve nodes in CT 101 t
 domain: foundations
 code_refs: [deploy/tailnet/**]
 docs: [deploy/tailnet/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: tailnet
 
-Shared platform service (tier 0, [platform](../../card.md)): remote access by name inside the private tailnet. Runs in CT 101 `docker`. Which app gets a name, per-stack sidecars and the subnet route stay in card [tailscale](../../../okf/tailscale.md); agent folder [tailnet](../../../cezar/services/tailnet/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Shared platform service (tier 0, [platform](../../card.md)): remote access by name inside the private tailnet. Runs in CT 101 `docker`. Which app gets a name, per-stack sidecars and the subnet route stay in card [tailscale](../../../okf/tailscale.md); agent folder [tailnet](agent/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Tailnet `tail5ef6d5.ts.net`, MagicDNS on; the hypervisor `pve` is the subnet router for `192.168.51.0/24`, so any LAN address also works off-site. [card tailscale]
