@@ -328,13 +328,14 @@ class CreateTarget(Repo):
         """HOM-1105 B5: a path of another changed card inside an entry is that entry's text."""
         cards = (".ai/okf/pr-review.md", ".ai/okf/agent-workflow.md")
         change = {p: (CARD, CARD.replace("old", "new")) for p in cards}
-        ref, other = cards[1], ("--delta", "agent-workflow=Zmienione: description")
+        # the referring row is the first one: rows are sorted, agent-workflow before pr-review
+        ref, other = cards[0], ("--delta", "pr-review=Zmienione: description")
         for text in ("Zmienione: %s opisuje to samo w description" % ref,
                      "Zmienione: link do %s, description" % ref,
                      "Zmienione: description jak w %s" % ref):
-            code, _, err = self.run_main(change, "--zmiany", "Z.", "--delta", "pr-review=" + text, *other)
+            code, _, err = self.run_main(change, "--zmiany", "Z.", "--delta", "agent-workflow=" + text, *other)
             self.assertEqual(code, 0, "%s: %s" % (text, err))
-            code, _, err = self.run_main(change, "--zmiany", "Z.", "--delta", "pr-review=" + text)
+            code, _, err = self.run_main(change, "--zmiany", "Z.", "--delta", "agent-workflow=" + text)
             self.assertEqual(code, 1, "%s: %s" % (text, err))  # a referenced card still needs its entry
             self.assertIn("E: card delta entry for %s is empty" % ref, err)
 
