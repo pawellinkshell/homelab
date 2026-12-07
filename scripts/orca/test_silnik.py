@@ -358,8 +358,8 @@ class HomelabPrTest(Base):
             todo += [e["to"] for e in out]
         return self.engine(graph(keep, edges)).walk()
 
-    def check_output(self, run):
-        return [s["outputs"]["output"] for s in run["steps"] if s["id"] == "c-classes"]
+    def check_output(self, run, node="c-classes"):
+        return [s["outputs"]["output"] for s in run["steps"] if s["id"] == node]
 
     def test_class_a_and_b_skip_the_owner(self):
         self.branch()
