@@ -10,7 +10,9 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -296,6 +298,147 @@ class NodesTest(Base):
                 self.assertEqual(run["end"], "ok")
                 self.assertEqual(run["steps"][0]["outputs"]["tokens"],
                                  {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0})
+
+
+class HomelabPrTest(Base):
+    """homelab-pr.yaml itself: the class C part of its graph (HOM-1198) and the evidence forms its
+    prompt names (HOM-1199)."""
+    ROOT = os.path.dirname(os.path.dirname(HERE))
+    BARE = [  # run de1c735ab806: pr-utworz refused both
+        "A1=deploy/claude-usage/claude-usage:108; testy: test_session_tokens_count_advisor_iterations",
+        "A2=scripts/jev/router_replay.py:232 (ctx z msgs[-1])"]
+
+    def setUp(self):
+        super().setUp()
+        self.wf = silnik.load_workflow(os.path.join(self.ROOT, ".ai/orca/workflows/homelab-pr.yaml"))
+        self.origin = os.path.join(self.tmp.name, "origin.git")
+
+    def write(self, path, text="x\n"):
+        full = os.path.join(self.repo, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "a", encoding="utf-8") as f:
+            f.write(text)
+
+    def commit(self):
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "chore(test): x HOM-1")
+
+    def branch(self, drop=None):
+        """A feature branch on an origin whose main has the repo's real classifier, minus `drop`."""
+        shutil.copytree(os.path.join(self.ROOT, "scripts/agent"), os.path.join(self.repo, "scripts/agent"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        os.makedirs(os.path.join(self.repo, "scripts/orca"))
+        shutil.copy(os.path.join(HERE, "rejestr.py"), os.path.join(self.repo, "scripts/orca"))
+        if drop:
+            os.remove(os.path.join(self.repo, drop))
+        self.commit()
+        git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
+        git(self.repo, "remote", "add", "origin", self.origin)
+        git(self.repo, "fetch", "-q", "origin")
+        git(self.repo, "switch", "-qc", "feature")
+
+    def walk(self):
+        """Walk the real nodes and edges from `verdict.pass` up to `owner` or `pr-text`."""
+        stop = {"owner": "failed", "pr-text": "success"}
+        nodes = {n["id"]: n for n in self.wf["nodes"]}
+        first = silnik.next_node(self.wf, "verdict", "pass")
+        todo, keep, edges = [first], [START], [{"from": "start", "to": first}]
+        seen = set()
+        while todo:
+            nid = todo.pop()
+            if nid in seen:
+                continue
+            seen.add(nid)
+            if nid in stop:
+                keep.append({"id": nid, "type": "end", "status": stop[nid]})
+                continue
+            keep.append(nodes[nid])
+            out = [e for e in self.wf["edges"] if e["from"].split(".")[0] == nid]
+            edges += out
+            todo += [e["to"] for e in out]
+        return self.engine(graph(keep, edges)).walk()
+
+    def check_output(self, run):
+        return [s["outputs"]["output"] for s in run["steps"] if s["id"] == "c-classes"]
+
+    def test_class_a_and_b_skip_the_owner(self):
+        self.branch()
+        for path in ("scripts/agent/handoff-cost", "scripts/agent/test_merge_guard_automerge.py",
+                     "docs/zażółć.md"):
+            self.write(path)
+        self.commit()
+        run = self.walk()
+        self.assertEqual(run["end"], "pr-text", self.check_output(run))
+
+    def test_classifier_files_stop_before_the_classifier(self):
+        self.branch()
+        for path in ("automerge", "klasy.json", "test_automerge.py"):
+            with self.subTest(path):
+                git(self.repo, "switch", "-qC", "feature", "origin/main")
+                self.write("scripts/agent/" + path)
+                self.commit()
+                run = self.walk()
+                self.assertEqual((run["end"], self.check_output(run)), ("owner", []))
+
+    def test_other_owner_files_stop(self):
+        self.branch()
+        for path, early in (("docs/CLAUDE.md", True), ("x/.claude/settings.json", True),
+                            (".github/workflows/ci.yml", True), ("scripts/orca/silnik.py", False),
+                            ("nowy-katalog/plik", False)):
+            with self.subTest(path):
+                git(self.repo, "switch", "-qC", "feature", "origin/main")
+                self.write(path)
+                self.commit()
+                run = self.walk()
+                self.assertEqual(run["end"], "owner")
+                if early:
+                    self.assertEqual(self.check_output(run), [])
+                else:
+                    self.assertIn("Owner-only files:\n" + path, self.check_output(run)[0])
+
+    def test_renamed_classifier_stops(self):
+        """A rename lists only the new, class B name unless the diff is taken without renames."""
+        self.branch()
+        git(self.repo, "mv", "scripts/agent/automerge", "scripts/agent/scalanie")
+        self.commit()
+        run = self.walk()
+        self.assertEqual(run["end"], "owner")
+        self.assertIn("scripts/agent/automerge (C)", self.check_output(run)[0])
+
+    def test_classifier_error_goes_to_the_owner(self):
+        self.branch(drop="scripts/agent/klasy.json")
+        self.write("docs/a.md")
+        self.commit()
+        run = self.walk()
+        self.assertEqual(run["end"], "owner")
+        self.assertIn("klasy.json", self.check_output(run)[0])
+
+    def test_failed_fetch_goes_to_the_owner(self):
+        self.branch()
+        self.write("docs/a.md")
+        self.commit()
+        shutil.rmtree(self.origin)
+        run = self.walk()
+        self.assertEqual(run["end"], "owner")
+        self.assertNotIn("Only class A/B", self.check_output(run)[0])
+
+    def evidenced(self, items):
+        """Criteria numbers the real kryteria-dowody accepts, in the PR body form of pr-utworz."""
+        kd = load_cli("../agent/kryteria-dowody")
+        return kd.evidenced(["## Weryfikacja\n" + "".join("- %s: %s\n" % tuple(i.split("=", 1))
+                                                          for i in items)])
+
+    def test_prompt_evidence_examples_pass_the_checker(self):
+        prompt = {n["id"]: n for n in self.wf["nodes"]}["pr-text"]["prompt"]
+        field = prompt.split('"dowody":', 1)[1].split('"delta":', 1)[0]
+        examples = re.findall(r'"(A\d+=[^"<]+)"', field)
+        self.assertEqual([e.split("=")[0] for e in examples], ["A1", "A2", "A3", "A4"], field)
+        for example in examples:  # one by one: each form alone must be enough
+            self.assertTrue(self.evidenced([example]), example)
+        self.assertNotIn("command or file:line", field)
+
+    def test_bare_file_line_is_no_evidence(self):
+        self.assertEqual(self.evidenced(self.BARE), set())
 
 
 class GateTest(Base):
