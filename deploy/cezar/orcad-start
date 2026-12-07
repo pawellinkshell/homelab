@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""orcad-start: starts the Orca server of CT 104 without the laptop (HOM-1186), for orcad.service.
+
+Orca on the laptop installs `orcad` under ~/.orca-remote and starts it over SSH. It reuses a running
+server when the files of the active version name a live process and hold its readiness line, so this
+launcher leaves the same files behind.
+
+  condition  exit 0: start; exit 1: skip (a server already runs, Orca is updating it, or none is installed)
+  start      becomes the server (execve, same pid)
+  wait       waits until the server of $MAINPID reported ready
+  health     exit 0 when the active server runs and accepts connections, however it was started
+
+.orcad-readiness also holds the pairing data: never print it.
+Installed root-owned by deploy/cezar/manifest.json; runs as dev.
+"""
+import glob
+import json
+import os
+import re
+import socket
+import sys
+import time
+import urllib.parse
+
+ROOT = os.path.expanduser("~/.orca-remote")
+LOCK = os.path.join(ROOT, ".orcad-activation-transaction")   # held by Orca while it switches versions
+WAIT_S = 60
+
+
+def active():
+    """(version, install directory) that Orca marked as active."""
+    try:
+        with open(os.path.join(ROOT, "orcad-active.json"), encoding="utf-8") as f:
+            version = json.load(f)["active"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit("orcad-start: no active version: %s" % type(e).__name__)
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+_-]*", version):
+        sys.exit("orcad-start: no valid active version")
+    return version, os.path.join(ROOT, "orcad-" + version)
+
+
+def live(directory):
+    """The pid of the server running from this directory, or None (same test as Orca: pid and argv)."""
+    try:
+        with open(os.path.join(directory, ".orcad-pid"), encoding="utf-8") as f:
+            pid = int(f.read())
+        with open("/proc/%d/cmdline" % pid, "rb") as f:
+            args = os.fsdecode(f.read()).split("\0")
+    except (OSError, ValueError):
+        return None
+    return pid if {directory + "/orcad.js", directory + "/orcad-server.js"} & set(args) else None
+
+
+def readiness(directory):
+    """The readiness line of the server, or None."""
+    try:
+        with open(os.path.join(directory, ".orcad-readiness"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except (OSError, ValueError):
+        return None
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get("type") == "orca_server_ready":
+            return r
+    return None
+
+
+def condition():
+    active()
+    if os.path.lexists(LOCK):
+        sys.exit("orcad-start: skipped, Orca is switching versions")
+    for directory in glob.glob(os.path.join(glob.escape(ROOT), "orcad-*", "")):
+        pid = live(directory.rstrip("/"))
+        if pid:
+            sys.exit("orcad-start: skipped, server already runs as pid %d" % pid)
+
+
+def wait():
+    directory = active()[1]
+    pid = int(os.environ["MAINPID"])
+    end = time.monotonic() + WAIT_S
+    while time.monotonic() < end:
+        if live(directory) == pid and readiness(directory):
+            return
+        if not os.path.exists("/proc/%d" % pid):
+            sys.exit("orcad-start: server exited before it was ready, see orcad.log")
+        time.sleep(0.5)
+    sys.exit("orcad-start: server not ready after %d s, see orcad.log" % WAIT_S)
+
+
+def health():
+    directory = active()[1]
+    r = readiness(directory)
+    if not live(directory) or not r:
+        sys.exit("orcad-start: server does not run")
+    try:   # the port is not always 6800: Orca falls back to another one when it is taken
+        url = urllib.parse.urlsplit(r.get("boundEndpoint") or "")
+        socket.create_connection((url.hostname or "", url.port or 0), timeout=3).close()
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        sys.exit("orcad-start: server does not accept connections: %s" % type(e).__name__)
+
+
+def private(name, flag):
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | flag, 0o600)
+    os.fchmod(fd, 0o600)
+    return fd
+
+
+def put(name, text):
+    with os.fdopen(private(name, os.O_TRUNC), "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def start():
+    version, directory = active()
+    os.chdir(directory)
+    with open(".runtime-node", encoding="utf-8") as f:
+        sha = f.read().strip()
+    if not re.fullmatch(r"[0-9a-f]{64}", sha):
+        sys.exit("orcad-start: bad .runtime-node")
+    node = os.path.join(ROOT, "runtimes", "node-" + sha, "bin", "node")
+    with open("/proc/sys/kernel/random/boot_id", encoding="utf-8") as f:
+        put(".orcad-pid-machine", f.read() + os.uname().nodename + "\n")
+    out, err = private(".orcad-readiness", os.O_TRUNC), private("orcad.log", os.O_APPEND)
+    if os.path.lexists(".orcad-stop-request"):   # a leftover would stop the new server at once
+        os.unlink(".orcad-stop-request")
+    put(".orcad-pid", "%d\n" % os.getpid())
+    os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+    os.dup2(out, 1)
+    os.dup2(err, 2)
+    env = dict(os.environ, ORCA_VERSION=version, ORCA_USER_DATA=os.path.expanduser("~/.orca"),
+               ORCA_ORCAD_MANAGED_ACTIVATION_ROOT=LOCK)
+    # shortcut: node flags and port copied from Orca 1.4.278; compare them when an Orca update fails to start here
+    os.execve(node, [node, "--disable-wasm-trap-handler", "--wasm-max-mem-pages=1024", "--max-semi-space-size=8",
+                     directory + "/orcad.js", "--json", "--bind", "127.0.0.1", "--port", "6800"], env)
+
+
+COMMANDS = {"condition": condition, "start": start, "wait": wait, "health": health}
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+        sys.exit("usage: orcad-start " + "|".join(COMMANDS))
+    COMMANDS[sys.argv[1]]()

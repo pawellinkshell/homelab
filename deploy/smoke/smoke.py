@@ -506,6 +506,14 @@ def simple(url, want_body=None, want_status=200):
     return check
 
 
+def serwer_orca():
+    """HOM-1186: /orca/zdrowie of CT 104 (no login) is 503 when orcad is down, also when the laptop
+    started it, which `systemctl` would not show."""
+    if in_backup_window():
+        raise Skip("okno kopii zapasowej 01:55-04:47")
+    return simple("http://192.168.51.16/orca/zdrowie")()
+
+
 def rejestr_orca():
     """HOM-659: the Orca run registry of CT 104 (orca-rejestr.service behind Caddy), read the way
     CT 103 scripts read it (scripts/orca/rejestr.py): the cezar-api login, /api/v1 -> /orca/api/v1.
@@ -685,7 +693,8 @@ STACKS = {
                                "homelab-tmp-clean.timer"])
     # HOM-848: the hourly /tmp cleanup of CT 104 fails when the inodes stay above its limit
     + [("104 homelab-tmp-clean.service", jednostka("104", "homelab-tmp-clean.service", oneshot=True))]
-             + [("rejestr Orca", rejestr_orca)],  # HOM-659: orca-rejestr.service through Caddy
+             + [("rejestr Orca", rejestr_orca),  # HOM-659: orca-rejestr.service through Caddy
+                ("serwer Orca (orcad)", serwer_orca)],
     "unattended-upgrades": [c for ct in UU_CTS for c in jednostki(ct, ["unattended-upgrades.service"])],
     "nightly-backup": jednostki("pve", ["wake-pbs-for-backup.timer", "kopia-poza-domem.timer",
                                         "kopia-poza-domem-narzedzia.timer"]),

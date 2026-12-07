@@ -6,6 +6,7 @@ ledger, costs, Langfuse), which reach CT 104 only on port 80. Caddy (Caddyfile) 
 login in front and strips `/orca`, so `http://cezar.home/orca/api/v1/runs` lands here as
 `/api/v1/runs`. Listens on 127.0.0.1 only. Client: scripts/orca/rejestr.py.
 
+  GET  /zdrowie                   200 {"ok": true} when orcad runs too, else 503 (HOM-1186)
   GET  /api/v1/runs               every run, newest first (the JSON the engine writes)
   GET  /api/v1/runs/<id>          one run (id or a unique prefix)
   POST /api/v1/runs               {"workflow", "task"?, "pr"?, "issue"?, "title"?} → 201 {"id"}
@@ -29,6 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 RUNS = os.path.expanduser(os.environ.get("ORCA_RUNS_DIR") or "~/.local/state/homelab/orca-runs")
 REPO = os.path.expanduser(os.environ.get("ORCA_REPO") or "~/orca/homelab")
 PORT = int(os.environ.get("ORCA_REJESTR_PORT") or 4322)
+ORCAD_START = os.path.join(os.path.dirname(os.path.abspath(__file__)), "orcad-start")
 START_WORKFLOWS = ("pr-review", "pr-review-b", "higiena", "agent-eval-rfc")
 FINISHED = ("done", "failed", "cancelled")
 RUN_ID = re.compile(r"[0-9a-f]{6,32}")
@@ -136,6 +138,15 @@ def review_file(run_id, name):
         return {"name": name, "text": f.read()}
 
 
+def orcad_ok():
+    """HOM-1186: does the Orca server run? Its output stays here, the probe has no password."""
+    try:
+        return subprocess.run([sys.executable, "-I", ORCAD_START, "health"],
+                              capture_output=True, timeout=4).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def archive(run_id):
     path = run_path(run_id)
     r = read_run(path)
@@ -208,7 +219,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/zdrowie":  # HOM-1106: password-free probe for Homepage and Gatus, no run data
-            return self.reply(200, {"ok": True})
+            ok = orcad_ok()
+            return self.reply(200 if ok else 503, {"ok": ok})
         self.handle_one("GET")
 
     def do_POST(self):

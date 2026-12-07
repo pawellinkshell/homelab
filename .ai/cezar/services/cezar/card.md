@@ -5,7 +5,7 @@ service: cezar
 domain: agent-factory
 code_refs: [deploy/cezar/**, .ai/cezar/services/cezar/events.yaml, .ai/cezar/services/cezar/invariants.yaml, .ai/cezar/services/cezar/agent.yaml]
 docs: [deploy/cezar/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T01:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-07T15:00:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `cezar` (Cezar task panel) (host agent card)
@@ -16,11 +16,11 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 ## Facts
 - CT limits on `pve` (owner sets them with `pct set`): 6144 MiB RAM, 2048 MiB swap, `cpuunits 50`.
 - Host stack: `deploy/cezar/manifest.json`, installed with `ssh pve-op deploy cezar` (class C files).
-- `cezar.service` (hosted mode, `CEZ_REMOTE=1`, effort medium) on 127.0.0.1:4321; Caddy `:80` with basic auth in front; the only password-free path is `/orca/zdrowie` (Orca registry health for Homepage and Gatus, no run data, HOM-1106).
+- `cezar.service` (hosted mode, `CEZ_REMOTE=1`, effort medium) on 127.0.0.1:4321; Caddy `:80` with basic auth in front; the only password-free path is `/orca/zdrowie` (Orca server and registry health for Homepage and Gatus, 503 when `orcad` is down, no run data, HOM-1106, HOM-1186).
 - `cezar-npm-update` runs `systemctl try-restart cezar` after a package change, so a stopped service stays stopped; a Claude Code change starts Orca `agent-eval` ([agent-eval](../../../okf/agent-eval.md), HOM-1036). pve-op `run-unit 104 cezar-npm-update.service` still has the `cezar-idle` pre-check, which refuses when the Cezar API is down (to be removed in HOM-662 K9).
 - Timers: `cezar-repo-sync`, `cezar-npm-update`, `homelab-tmp-clean` (hourly as `dev`: removes `dev`'s temp dirs in the /tmp tmpfs older than a day, fails above 80 % inode use, HOM-848); pve-op can run them and restart `caddy.service`, `cezar.service`. `cezar-repo-sync` also installs the managed Codex policy in `/etc/codex/` (HOM-660) and, from `origin/main`, the Claude Code settings: base file with the Jev hooks and the shared `managed-settings.d/10-wspolne.json` from `deploy/claude-code` (HOM-718); `53cezar-gh` lets unattended-upgrades update `gh` from cli.github.com.
 - CT 103 reaches it with `cezar-api` (API-only login, HOM-69) and the Orca run registry at `/orca/api/v1` (`orca-rejestr.service`, 127.0.0.1:4322, same login); `GET /runs/<id>/files/orca-review.md|orca-review-b.md` gives the full kept review report to `pr-review --result` (HOM-807).
-- pve-op `deploy cezar` enables and restarts `orca-rejestr.service` because the manifest installs its unit file; `status` of it is not in the pve-op policy, so check it with `curl -s 127.0.0.1:4322/api/v1/runs` in CT 104.
+- pve-op `deploy cezar` enables and restarts `orca-rejestr.service` because the manifest installs its unit file; `status` of it is not in the pve-op policy, so check it with `curl -s 127.0.0.1:4322/api/v1/runs` in CT 104. It enables `orcad.service` (Orca server, HOM-1186) but never restarts it: live reviews and schedules run there.
 - Workflow and process detail: cards [cezar](../../../okf/cezar.md), [cezar-workflows](../../../okf/cezar-workflows.md).
 - Linear (HOM-71): key `cezar-ct104` reads and writes (issues + comments, team Homelab only). Tracker automation „issue created + label `agent`” → `homelab-pr` is made by the owner in the cockpit (write grants only there); the run reports back to its issue (card cezar-workflows). Checked 2026-12-01 (HOM-816): Cezar's `GET /api/v1/automations` lists only `agent-eval`, so this automation does not exist now and the label starts nothing.
 
