@@ -281,6 +281,16 @@ class NamesOutsideSafePath(unittest.TestCase):
         quoted = 'diff --git "a/.ai/okf/\\305\\274.md" "b/.ai/okf/\\305\\274.md"\n+x\n'
         self.assertEqual(kd.parse_diff(quoted), {})
 
+    def test_repo_cards_of_the_old_roots_are_read_whatever_their_name(self):  # as on main
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            for rel in (".ai/okf/net work.md", ".ai/okf/a=b.md", ".ai/okf/index.md",
+                        ".ai/cezar/services/a b/card.md", ".ai/modules/a b/card.md"):
+                (Path(root) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(root) / rel).write_text("x", encoding="utf-8")
+            self.assertEqual(sorted(kd.repo_cards(root)),
+                             [".ai/cezar/services/a b/card.md", ".ai/okf/a=b.md", ".ai/okf/net work.md"])
+
     def test_card_named_like_a_delta_word_is_named_by_its_path_only(self):
         other = ".ai/okf/inna.md"
         for card in (".ai/okf/Dodane.md", ".ai/okf/zmienione.md", ".ai/okf/x-.md"):
