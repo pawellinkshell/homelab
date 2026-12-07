@@ -159,20 +159,20 @@ class Pass(unittest.TestCase):
         self.assertIn("bez automatycznego wdrożenia", body)
         self.assertIn("nie powstało", body)
 
-    def test_manual_stack_with_safe_pipeline_is_deployed(self):
-        """HOM-1192 A1: jellyfin, beets, tailnet, wud-krytyczne and built images deploy."""
+    def test_renovate_deploys_compose_only_of_auto_and_wud_krytyczne(self):
+        """HOM-1192 (narrow): Renovate deploys wud-krytyczne and AUTO stacks, compose file only;
+        Dockerfile/requirements, beets and tailnet only get a comment."""
         self.state()
         hist = [commit("c3", "z (#26)"), commit("c2", "y (#25)"), commit("c1", "x (#24)"),
                 commit("old", "")]
         files = {"c1": ["deploy/jellyfin/Dockerfile", "deploy/jellyfin/docker-compose.yml"],
                  "c2": ["deploy/beets/essentia/requirements.txt", "deploy/tailnet/docker-compose.yml"],
-                 "c3": ["deploy/wud-krytyczne/docker-compose.yml", "deploy/poczta/Dockerfile"]}
+                 "c3": ["deploy/wud-krytyczne/docker-compose.yml"]}
         rc, calls, fake, st = self.go(hist, files)
-        self.assertEqual(sorted(calls), ["beets", "jellyfin", "poczta", "tailnet", "wud-krytyczne"])
-        self.assertFalse(self.linear.called)
-        self.assertTrue(all(b.startswith("✅") for _, b in fake.comments()))
-        self.assertEqual(sorted(p for m, p, f in self.labels(fake) if m == "POST"),
-                         ["24/labels", "25/labels", "26/labels"])
+        self.assertEqual(calls, ["wud-krytyczne"])
+        bodies = dict(fake.comments())
+        self.assertIn("docker-compose.yml", bodies["24"])
+        self.assertTrue(bodies["26"].startswith("✅"))
         # a smoke ❌ rolls back and labels `wycofane`, as for every automatic stack
         self.state()
         rc, calls, fake, st = self.go([commit("c1", "x (#24)"), commit("old", "")],
@@ -198,15 +198,20 @@ class Pass(unittest.TestCase):
             stacks = set(tomllib.load(f)["apps"]["stacks"])
         self.assertEqual(r.SCALENIA | (set(r.RECZNE) - r.KOMPONENTY), stacks)
         self.assertFalse(set(r.RECZNE) & r.SCALENIA)
-        self.assertEqual(set(r.RECZNE) - r.KOMPONENTY, {"immich", "pocket-id", "langfuse", "zdrowie"})
+        self.assertEqual(set(r.RECZNE) - r.KOMPONENTY,
+                         {"immich", "pocket-id", "langfuse", "zdrowie", "beets"})
 
     def test_tryb_branches(self):
         """HOM-1192 A3: the one branching of renowacja."""
-        bot, other = {"files": []}, {"files": [], "inne": True}
+        bot, other = {"files": ["deploy/x/docker-compose.yml"]}, {"files": [], "inne": True}
         self.assertEqual(r.tryb("homepage", bot), ("wdroz", None))
-        self.assertEqual(r.tryb("beets", {"files": ["deploy/beets/Dockerfile"]}), ("wdroz", None))
+        self.assertEqual(r.tryb("jellyfin", {"files": ["deploy/jellyfin/Dockerfile"]})[0], "komentarz")
+        self.assertEqual(r.tryb("beets", bot)[0], "wlasciciel")         # no backup before deploy
+        self.assertEqual(r.tryb("wud-krytyczne", {"files": ["deploy/wud-krytyczne/docker-compose.yml"]}),
+                         ("wdroz", None))
         self.assertEqual(r.tryb("zdrowie", bot)[0], "wlasciciel")  # Grafana migrates its DB
-        self.assertEqual(r.tryb("tailnet", bot), ("wdroz", None))
+        self.assertEqual(r.tryb("tailnet", bot)[0], "komentarz")        # Serve routes: by hand
+        self.assertEqual(r.tryb("tailnet", other), ("wdroz", None))
         self.assertEqual(r.tryb("bramka", other), ("wdroz", None))
         self.assertEqual(r.tryb("immich", bot)[0], "wlasciciel")
         self.assertEqual(r.tryb("langfuse", bot)[0], "wlasciciel")

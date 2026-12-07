@@ -678,8 +678,16 @@ def tryb(stack, entry):
         # the agent's own merge alone, or a night-only component, is the agent's to deploy; a Renovate PR in the batch still gets the owner ask
         return ("komentarz" if (inne and not entry.get("renovate")) or stack in KOMPONENTY
                 else "wlasciciel"), RECZNE[stack]
-    if stack in SCALENIA or (inne and stack in KOMPONENTY):
+    if inne and (stack in SCALENIA or stack in KOMPONENTY):
         return "wdroz", None
+    if stack in AUTO | {"wud-krytyczne"}:  # Renovate only: compose files, as before HOM-1192
+        other = [f for f in entry["files"] if not f.endswith("/docker-compose.yml")]
+        if other:
+            return "komentarz", (f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
+                                 f"obraz budowany lokalnie, automat wdraża tylko docker-compose.yml")
+        return "wdroz", None
+    if stack in SCALENIA:
+        return "komentarz", "stos poza automatem Renovate: wdraża go agent po scaleniu"
     if stack in KOMPONENTY:
         return "komentarz", "komponent hosta: renowacja wdraża go tylko po scaleniach spoza Renovate"
     return "komentarz", "brak potoku `app-deploy` (stos poza `[apps]` w pve-op)"
