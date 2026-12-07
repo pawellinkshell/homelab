@@ -16,7 +16,8 @@
     "minus the C ones (tests compare both lists with deploy/pve-op/policy.toml).",
     "Knowledge roots .ai/infra|platform|domains|modules are A (cards only); their policies/ and decisions/ are C (HOM-869).",
     "Except .ai/modules/<name>/kod/: the new home of deploy/<name>/ keeps the class it has there (D12, HOM-1117);",
-    "stosy and komponenty cover both places, the C components have both, the other kod/ dirs are null."
+    "stosy and komponenty cover both places, the C components have both, the other kod/ dirs are null,",
+    "and so is a file or symlink in place of .ai/modules/<name> or its kod (HOM-1145), as deploy/<name> is."
   ],
   "wlasciciel": "@pawellinkshell",
   "C": [
@@ -77,6 +78,9 @@
     ["B", "stosy"],
     ["B", "komponenty"],
     [null, "/.ai/modules/*/kod/"],
+    [null, "/.ai/modules/*/kod"],
+    ["A", "/.ai/modules/*.md"],
+    [null, "/.ai/modules/*"],
     ["A", "/.ai/modules/"],
     ["B", "/.ai/cezar/workflows/"],
     ["B", "/.ai/orca/workflows/"],

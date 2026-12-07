@@ -126,7 +126,7 @@ def matches(pattern, path):
 
 def stack_dir(path):
     """Name <x> of a file under deploy/<x>/ or its new home .ai/modules/<x>/kod/ (D12), else None.
-    shortcut: own parser until T8.1 PR 5 (HOM-1117) switches automerge to the shared resolver."""
+    Own parser on purpose: scripts/smoke/stosy.py is class A, so it must not decide merge classes."""
     parts = path.split("/")
     if len(parts) > 2 and parts[0] == "deploy":
         return parts[1]
