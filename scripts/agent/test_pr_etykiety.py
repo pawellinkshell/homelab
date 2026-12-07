@@ -215,7 +215,7 @@ class GhLines(unittest.TestCase):  # HOM-1174 A1: gh emits U+2028 and friends ra
     def test_line_separators_in_a_file_or_comment_do_not_change_the_labels(self):
         plain = self.etykiety("+ab", marker(SHA, "pass"))
         self.assertIn("klasa:A", plain)
-        for char in (" ", " ", "\x85"):
+        for char in ("\u2028", "\u2029", "\x85"):
             with self.subTest(char=ascii(char), where="patch"):
                 self.assertEqual(self.etykiety("+a%sb" % char, marker(SHA, "pass")), plain)
             with self.subTest(char=ascii(char), where="comment"):
