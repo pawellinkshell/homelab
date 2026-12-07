@@ -64,7 +64,8 @@ JQ = "{id: .id, html_url: .html_url} | tojson"
 GLYPH = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "w_toku": "⏳ w toku", "brak": "· jeszcze nie",
          "nieznane_1": "⚠️ nieznane (1)", "nieznane_2": "⚠️ nieznane (2)", "LIMIT": "⏸ limit",
          "nie_dotyczy": "— nie dotyczy",
-         "za_main": "↻ w tyle za main (bez rundy)"}
+         "za_main": "↻ w tyle za main (bez rundy)",
+         "limit_recenzji": "⛔ limit recenzji (bez powtórki)"}
 STAGE_NAMES = (("wejscie", "Wejście"), ("ci", "CI"), ("run_checks", "run_checks"),
                ("recenzja_claude", "Recenzja Claude"), ("recenzja_codex", "Recenzja Codex"),
                ("ewaluacja", "Ewaluacja"))
@@ -209,7 +210,9 @@ def outcome(facts, decision, row):
         status, conclusion, title = "completed", "success", OWNER_MERGE_TITLE
     elif action in (Action.ESCALATE, Action.WAIT_OWNER, Action.ASK_OWNER_MERGE):
         status, conclusion = "completed", "action_required"
-        title = "Czeka na właściciela: " + ACTION_PL[action.value]
+        statuses = row.get("statuses") or {}
+        limited = any(statuses.get(s.value) == "limit_recenzji" for s in decision.stages)
+        title = "Czeka na właściciela: " + ("limit recenzji" if limited else ACTION_PL[action.value])
     elif action in (Action.MERGE, Action.DEPLOY) or (
             action in (Action.WAIT, Action.RETRY) and decision.stages == (Stage.MERGE,)):
         # K5: a merge retry keeps `success` (the gates passed; the merge call failed, HOM-824)

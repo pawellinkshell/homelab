@@ -24,6 +24,8 @@ or unanswered update asks the owner.
 One retry rule (HOM-888): every `nieznane` of a (head, stage), whatever produced it (an exit code,
 the watchdog, a failed merge, GitHub's API failing past its window), gets one automatic RETRY, then
 the owner (`after_unknown`). The executor and the panel read this rule, never a copy of it.
+The one exception (HOM-1188): pr-review's own run limit (`Result.run_limit`) goes to the owner at
+once, since a retry of the same head ends the same way.
 
 A usage limit pauses only what spends it (HOM-816): the Claude subscription pauses the new attempts
 of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
@@ -64,6 +66,7 @@ TRANSITIONS = {
     Status.UNKNOWN_AGAIN: Action.ESCALATE,
     Status.LIMITED: Action.START,  # only reached when the hold is over: resume, not a retry
     Status.BEHIND: Action.SYNC,  # HOM-864: never a FAIL, no round
+    Status.RUN_LIMIT: Action.ESCALATE,  # HOM-1188: no retry, no round
 }
 # Stage-specific forms of a table action.
 OVERRIDES = {
@@ -132,6 +135,8 @@ def stage_status(facts, stage):
         return Status.LIMITED
     if last == State.BEHIND:
         return Status.BEHIND
+    if history[-1].run_limit:
+        return Status.RUN_LIMIT
     return (Status.UNKNOWN_ONCE if after_unknown(unknown_streak(facts, stage)) == Action.RETRY
             else Status.UNKNOWN_AGAIN)
 
@@ -143,7 +148,7 @@ def unknown_streak(facts, stage):
         state = _state(r)
         if state == State.LIMIT:  # neither a `nieznane` nor an answer: it keeps the streak
             continue
-        if state != State.UNKNOWN:
+        if state != State.UNKNOWN or r.run_limit:
             break
         streak += 1
     return streak
@@ -434,6 +439,10 @@ def _flow(facts, holds):
                    "gałąź znów w tyle za main po %d aktualizacjach (update-branch): main rusza się "
                    "szybciej niż obieg PR-a, zdecyduj o scaleniu albo kliknij „Update branch”"
                    % MAX_SYNCS)
+        if action in (Action.ESCALATE, Action.WAIT_OWNER) and any(
+                stage_status(facts, s) == Status.RUN_LIMIT for s in stages):
+            why = ("limit recenzji: pr-review odmawia kolejnego przebiegu tego PR-a (kod 5), "
+                   "bez powtórki; potrzebna decyzja właściciela")
         # WAIT_PUSH too: once escalated, the head's return key is done (HOM-865), and the same
         # failing head must stay an owner ask on the next tick
         if action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):

@@ -63,7 +63,7 @@ import time
 from dataclasses import replace
 
 from . import engine, sources, tryb, wdrozenie
-from .model import Action, Result, Stage, State
+from .model import RUN_LIMIT_DETAIL, Action, Result, Stage, State
 from .sources import ROOT
 
 STATE_FILE = "executor.json"
@@ -273,8 +273,8 @@ def review_outcome(code, stdout="", stderr=""):
         return "result", State.LIMIT, None, "usage limit: %s" % text
     if code == 8:  # form findings or a failed stage 2 (the etap2 file says so too): back for a fix
         return "result", State.FAIL, None, "pr-review exit 8: %s" % text
-    if code == 5:  # pr-review's own run limit: `nieznane`, the second one escalates
-        return "result", State.UNKNOWN, None, "pr-review run limit (exit 5): %s" % text
+    if code == 5:  # HOM-1188: pr-review's own run limit: the engine reads the detail, no retry
+        return "result", State.UNKNOWN, None, "%s: %s" % (RUN_LIMIT_DETAIL, text)
     return "result", State.UNKNOWN, None, "pr-review exit %s: %s" % (code, text)
 
 
