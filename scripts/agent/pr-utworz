@@ -35,8 +35,11 @@ Usage:
 
 --zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists; a
 repeated one adds a paragraph. A --delta key is a changed card's path or id; an unknown key or a
-second key for one card is an error. Before anything is sent the body also passes the deploy plan
-check of etap2 (HOM-1045).
+second key for one card is an error.
+The body checks, with the deploy plan check of etap2 (HOM-1045), run on the local diff first, where
+findings only warn, and again on the diff from the merge base with GitHub's base, where they block
+before the PR is created or edited; reads from GitHub come before that. --dry-run blocks on the
+local diff.
 The issue text (criteria A1..An) comes from --issue-file, else `scripts/agent/linear get`.
 To create a PR the branch must be pushed (the branch of that name on origin is at HEAD). --dry-run prints the body and
 the findings. --edytuj N replaces the body (and title) of PR N instead of creating one; run it
@@ -323,8 +326,8 @@ def precheck(a):
 
 
 def validate(a, t, base=None, tip=None):
-    """Phase 1, local only (no Linear, no GitHub): returns (found, body, base, files, issue_text or None).
-    Every new check belongs here, so none can run after an external call (HOM-1045 B5)."""
+    """No Linear or GitHub request of its own: returns (found, body, base, files, issue_text or None).
+    Every new check belongs here, so it runs before the PR is created or edited (HOM-1045 A2)."""
     precheck(a)
     base = base or a.base or cf.default_base()
     files = cf.git_files(base, t.head)  # the captured commit, not live HEAD
@@ -372,7 +375,7 @@ def main(argv=None):
             print("pr-utworz: push the branch first: origin has no %s at HEAD (git push origin %s)."
                   % (t.branch, t.branch), file=sys.stderr)
             return 2
-        # Phase 2: the first Linear/GitHub request. Past this line only the answers are checked.
+        # Phase 2: PR and merge base reads, then the blocking validation of that diff.
         if not found and a.edytuj and not a.dry_run:
             head, head_repo = pr_head(a.edytuj, t)
             if (head, head_repo) != (t.branch, t.repo):

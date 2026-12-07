@@ -591,18 +591,25 @@ class EditBase(Repo):
         self.assertEqual(send.call_count, 1)
 
     def test_local_plan_gap_warns_first_and_the_merge_base_decides(self):
-        """A2 + B5: a stale local base only warns; a real gap warns, then blocks on the merge base."""
-        deploy = DeployPlan.CHANGE
+        """A2 + B5: a stale local base only warns; a real gap (no plan or an incomplete one) warns, then
+        blocks on the merge base, so neither `gh pr create` nor `gh pr edit` runs."""
         real = pu.validate
-        for merge_clean, want in ((True, 0), (False, 1)):
-            sent = []
-            def fake(a, t, base=None, tip=None, clean=merge_clean):
-                out = real(a, t, base, tip)
-                return ([],) + out[1:] if base and clean else out
-            with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                     mock.patch.object(pu, "validate", side_effect=fake),                     mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c) or mock.Mock(returncode=0, stdout="u")):
-                code, _, err = self.run_main(deploy, "--zmiany", "Z.", mode=())
-            self.assertIn("warning (local base, not blocking)", err)
-            self.assertEqual((code, len(sent)), (want, 1 - want), err)
+        plans = ((), ("--wdrozenie", "ssh pve-op app-deploy spliit"))
+        for mode, verb in (((), "create"), (("--edytuj", "5"), "edit")):
+            for plan in plans:
+                for merge_clean in (True, False):
+                    sent = []
+                    def fake(a, t, base=None, tip=None, clean=merge_clean):
+                        out = real(a, t, base, tip)
+                        return ([],) + out[1:] if base and clean else out
+                    with self.subTest(verb=verb, plan=plan, merge_clean=merge_clean),                             mock.patch.object(pu, "pushed", return_value=True),                             mock.patch.object(pu, "target_repo", return_value="me/homelab"),                             mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                             mock.patch.object(pu, "validate", side_effect=fake),                             mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c[1:3])
+                                              or mock.Mock(returncode=0, stdout="u")):
+                        code, _, err = self.run_main(DeployPlan.CHANGE, "--zmiany", "Z.", *plan, mode=mode)
+                        self.assertIn("warning (local base, not blocking)", err)
+                        want = (0, [["pr", verb]]) if merge_clean else (1, [])
+                        self.assertEqual((code, sent), want, err)
+                        blocked = any(x.startswith("E: plan wdrożenia") for x in err.splitlines())
+                        self.assertEqual(blocked, not merge_clean, err)
 
     def test_missing_local_base_ref_only_warns(self):
         """C1: `--base` without a local ref must not block a PR the merge base accepts."""
