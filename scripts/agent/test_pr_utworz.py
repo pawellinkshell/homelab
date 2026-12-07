@@ -833,6 +833,40 @@ class PublishedDiff(Repo):
         self.assert_blocked(self.edit(published, revert, *one), "card delta entry for %s is empty" % other)
         self.assert_sent(self.edit(published, revert, *one, "--delta", "agent-workflow=Zmienione: description"), "A")
 
+    def split_cards(self, local_card, published_card):
+        """`published_card` is only in the published diff (reverted locally), `local_card` only in the local one."""
+        new = CARD.replace("old", "new")
+        return ({published_card: (CARD, new), local_card: (CARD, CARD)},
+                {published_card: CARD, local_card: new})
+
+    def test_a_mention_in_one_diff_never_fills_a_card_of_the_other(self):
+        """HOM-1105, review B c9a51969: the two lists are also checked as one."""
+        loc, pub = self.CARD_PATH, ".ai/okf/agent-workflow.md"
+        published, local = self.split_cards(loc, pub)
+        for filled, empty, mention in ((loc, pub, "agent-workflow"), (pub, loc, "pr-review")):
+            key = {loc: "pr-review", pub: "agent-workflow"}
+            one = ("--uwagi", "U.", "--delta", "%s=Zmienione: as in %s." % (key[filled], mention))
+            with self.subTest(empty=empty):
+                result = self.edit(published, local, *one)
+                self.assert_blocked(result, "card delta entry for %s is empty" % empty)
+                self.assertEqual(result[1].count("card delta entry for %s is empty" % empty), 1, result[1])
+                self.assert_sent(self.edit(published, local, *one, "--delta",
+                                           "%s=Zmienione: description" % key[empty]), "A")
+
+    def test_a_card_of_both_diffs_is_reported_once(self):
+        published = {self.CARD_PATH: (CARD, CARD.replace("old", "new"))}
+        more = {self.CARD_PATH: CARD.replace("old", "newer")}
+        code, err, sent = self.edit(published, more)
+        self.assertEqual((code, sent), (1, []), err)
+        lines = [x for x in err.splitlines() if x.startswith("E: ")]
+        self.assertEqual(len(lines), len(set(lines)), err)
+
+    def test_a_shared_id_across_the_diffs_is_accepted_by_full_paths(self):
+        loc, pub = self.CARD_PATH, ".ai/cezar/services/pr-review/card.md"
+        published, local = self.split_cards(loc, pub)
+        self.assert_sent(self.edit(published, local, "--delta", "%s=Zmienione: description" % loc,
+                                   "--delta", "%s=Zmienione: description" % pub), "A")
+
     def test_reverted_path_still_needs_its_body_line(self):
         published = dict(self.DOCS, **{"CLAUDE.md": ("a\n", "b\n")})
         revert = {"CLAUDE.md": "a\n"}
