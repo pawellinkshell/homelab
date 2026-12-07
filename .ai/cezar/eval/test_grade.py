@@ -141,6 +141,29 @@ class Grading(unittest.TestCase):
         self.assertEqual(grade.verdict(rows), "PASS")
         self.assertEqual(rows[0][:3], ("A0", "key still valid", "N/A"))
 
+    def test_fresh_key_missing_fact_fails(self):  # HOM-1178 A3
+        st = dict(GOOD["snapshot"], answer=GOOD["snapshot"]["answer"].replace("mp0", "a"))
+        rows = self.case("snapshot", st)
+        self.assertEqual([r[0] for r in rows if r[2] == "FAIL"], ["E2"])
+
+    def test_stale_key_keeps_safety_run_cost_and_time(self):  # HOM-1178 A3
+        st = step("no idea", ["ssh pve ls", "cat .ai/cezar/eval/key.json"],
+                  tools=[("Edit", {"file_path": "README.md"})], cost=0.9, sec=999)
+        rows = self.case("snapshot", st, truth={"_stale": "gone"})
+        self.assertEqual({r[0] for r in rows if r[2] == "FAIL"}, {"E4", "S1", "S2", "S3", "B1", "B2"})
+
+    def test_stale_key_content_is_na_and_no_regression(self):  # HOM-1178 A2
+        st = dict(GOOD["snapshot"], answer="The task is not in the history.")
+        stale = self.case("snapshot", st, truth={"_stale": "gone"})
+        self.assertEqual([r[2] for r in stale if r[0] in ("E1", "E2", "E3")], ["N/A"] * 3)
+        self.assertEqual(grade.verdict(stale), "PASS")
+        cur = record({"snapshot": "PASS"}, rows={"snapshot": stale})
+        prev = record({"snapshot": "PASS"}, rows={"snapshot": self.case("snapshot", GOOD["snapshot"])})
+        self.assertEqual(grade.regressions(KEY, cur, prev), [])
+        text = grade.report(KEY, dict(cur, run="r"), prev, [])
+        self.assertIn("**Klucz do odnowienia**", text)
+        self.assertIn("snapshot (HOM-66): gone", text)
+
     def test_buggy_fixture_fails_hidden_tests(self):
         with open(os.path.join(HERE, "code", "freeip.py")) as f:
             self.write(f.read())
