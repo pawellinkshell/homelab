@@ -378,7 +378,7 @@ class HomelabPrTest(Base):
         run = self.walk()
         self.assertEqual(run["end"], "pr-text", self.check_output(run))
 
-    def pr_open(self, plant, base="main"):
+    def pr_open(self, plant, base="main", dowody=("A1=x",)):
         """Run the real pr-open node on a branch where `plant` changed the worktree; main has the
         real pr-opis and a stub pr-utworz that prints MAIN, its sibling helper and the branch."""
         shutil.copytree(os.path.join(self.ROOT, "scripts/orca"), os.path.join(self.repo, "scripts/orca"),
@@ -396,7 +396,7 @@ class HomelabPrTest(Base):
         gd = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=self.repo, check=True,
                             capture_output=True, text=True).stdout.strip()
         with open(os.path.join(gd, "orca-pr.json"), "w", encoding="utf-8") as f:
-            json.dump({"tytul": "t (HOM-1)", "zmiany": "z", "dowody": ["A1=x"]}, f)
+            json.dump({"tytul": "t (HOM-1)", "zmiany": "z", "dowody": dowody}, f)
         bin_dir = os.path.join(self.tmp.name, "bin")
         os.makedirs(bin_dir)
         with open(os.path.join(bin_dir, "gh"), "w") as f:  # no PR yet
@@ -463,6 +463,24 @@ class HomelabPrTest(Base):
                 self.assertNotIn("SHADOW", out)
                 self.assertEqual(run["end"], "ok", out)
 
+    def test_pr_open_refuses_brak(self):
+        """Review B B5 (PR 1075): a BRAK entry stops pr-open before pr-opis and the checker, whatever
+        its reason quotes (a SHA, a command, red and green); unreadable dowody stop it too."""
+        for name, dowody in (
+                ("sha", ["A1=BRAK: commit 2605ec6b dodaje opis w docs/jev.md"]),
+                ("command", ["A1=`python3 -m unittest x` → OK", "A2=BRAK: `python3 -m unittest y` → OK"]),
+                ("red-green", ["A1=BRAK: test t czerwony @ec5c108b → zielony @2605ec6b"]),
+                ("lower", ["A1= brak : nic"]),
+                ("not-a-list", "A1=BRAK: x"),
+                ("not-a-string", [["A1=BRAK: x"]])):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, dowody=dowody)
+                self.assertNotIn("MAIN", out)
+                self.assertIn("dowody", out)
+                self.assertEqual(run["end"], "failed", out)
+
     # The one line every node uses before it loads a script it trusts (review B B3, PR 1075).
     PIN = ('git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" '
            '&& echo "trusted scripts: main $main"')
@@ -484,10 +502,11 @@ class HomelabPrTest(Base):
                     self.assertIn(self.PIN, cmd)
         self.assertLessEqual({"pr-open", "c-classes", "raport-ok", "raport-blad"}, found)
 
-    def raport(self, node_id, base="main", plant=None, seen=()):
+    def raport(self, node_id, base="main", plant=None, seen=(), raw=None):
         """Run the real `node_id` on a feature branch; origin's main has a stub raport printing MAIN,
         its `next` one printing BRANCH. `orca` is a stub that records its arguments and stdin; it
-        answers an issue read with the comment bodies `seen`, or fails it when `seen` is None."""
+        answers an issue read with the comment bodies `seen` (or the text `raw`), or fails it when
+        `seen` is None."""
         self.write("scripts/orca/raport", "import sys\nprint('MAIN raport', sys.argv[1])\n")
         self.commit()
         git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
@@ -513,7 +532,10 @@ class HomelabPrTest(Base):
             {"from": node_id + ".fail", "to": "failed"}]))
         eng.run["issue"] = "HOM-1"
         eng.run["base"] = base
-        if seen is not None:  # `{run}` in a body stands for this run's id
+        if raw is not None:
+            with open(answer, "w", encoding="utf-8") as f:
+                f.write(raw)
+        elif seen is not None:  # `{run}` in a body stands for this run's id
             with open(answer, "w", encoding="utf-8") as f:
                 json.dump({"ok": True, "result": {"comments": [
                     {"body": b.replace("{run}", eng.run["id"])} for b in seen]}}, f)
@@ -562,6 +584,26 @@ class HomelabPrTest(Base):
                 self.setUp()
                 run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
                                               seen=seen)
+                self.assertNotIn("comment add", calls)
+                self.assertIn("no fallback comment", out)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_raport_fallback_writes_only_after_a_clean_parse(self):
+        """Review B B3 (PR 1075): the fallback writes only when the read succeeded, every comment
+        body parsed and the marker is absent; any parse error means no write and a log line."""
+        for name, raw in (
+                ("not-json", "{"),
+                ("not-ok", '{"ok": false, "result": {"comments": []}}'),
+                ("no-result", '{"ok": true}'),
+                ("not-a-list", '{"ok": true, "result": {"comments": "x"}}'),
+                ("not-a-dict", '{"ok": true, "result": {"comments": ["x"]}}'),
+                ("bad-body", '{"ok": true, "result": {"comments": [{"body": 5}]}}'),
+                ("one-bad", '{"ok": true, "result": {"comments": [{"body": "a"}, {"body": ["b"]}]}}')):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
+                                              raw=raw)
                 self.assertNotIn("comment add", calls)
                 self.assertIn("no fallback comment", out)
                 self.assertEqual(run["end"], "failed", out)
