@@ -633,6 +633,15 @@ class HomelabPrTest(Base):
             self.assertTrue(self.evidenced([example]), example)
         self.assertNotIn("command or file:line", field)
 
+    def test_row_without_command_gets_no_evidence(self):
+        """Review B B3 (PR 1075): a matrix row without a command never borrows the generic checks
+        command; the prompt names a BRAK form instead, which the real checker rejects."""
+        prompt = {n["id"]: n for n in self.wf["nodes"]}["pr-text"]["prompt"]
+        field = prompt.split('"dowody":', 1)[1].split('"delta":', 1)[0]
+        self.assertNotIn("run_checks", field)
+        self.assertIn('"A<n>=BRAK: ', field)
+        self.assertEqual(self.evidenced(["A1=BRAK: wiersz macierzy bez komendy"]), set())
+
     def test_bare_file_line_is_no_evidence(self):
         self.assertEqual(self.evidenced(self.BARE), set())
 
