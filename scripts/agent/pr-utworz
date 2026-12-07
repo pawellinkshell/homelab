@@ -46,6 +46,9 @@ the findings. --edytuj N replaces the body (and title) of PR N instead of creati
 before the push, so the CI of the new head reads the new body (HOM-996). The PR head, base
 branch and merge base are read from GitHub: the PR head commit must be in the history of HEAD, the
 PR base must equal --base, and the diff is validated from the merge base of the PR base and HEAD.
+The published diff (merge base of the PR base and the PR head) counts too, as the new body replaces
+the body of that head: its card deltas, body lines and, when it is class B, deploy targets must stay;
+`Klasa:` is the class of the local diff.
 Exit: 0 PR created/edited (URL on stdout) or dry run clean, 1 form findings (nothing sent),
 2 bad usage, git/gh/Linear error.
 """
@@ -266,6 +269,13 @@ def send(cmd, body):
     return run(cmd, input=body)
 
 
+def diff_files(base, head):
+    """Files of base...head; a rename source is a changed path too."""
+    files = cf.git_files(base, head)
+    return files + [{"filename": f["previous_filename"], "status": "removed"}
+                    for f in files if f.get("previous_filename")]
+
+
 def plan_findings(body, files, klasa):
     """The deploy plan check pr-review and automerge run later (HOM-1045 A2)."""
     plan = etap2.plan(body, files, klasa)
@@ -325,27 +335,32 @@ def precheck(a):
         raise Usage("stdin (`-`) can be read once: give it to one of --zmiany/--uwagi")
 
 
-def validate(a, t, base=None, tip=None):
+def validate(a, t, base=None, tip=None, published=None):
     """No Linear or GitHub request of its own: returns (found, body, base, files, issue_text or None).
-    Every new check belongs here, so it runs before the PR is created or edited (HOM-1045 A2)."""
+    Every new check belongs here, so it runs before the PR is created or edited (HOM-1045 A2).
+    published: the PR head an edit finds on GitHub; the new body replaces its body until the push, so it
+    keeps what that diff needs too (plan, card deltas, body lines). `Klasa:` is the local diff's."""
     precheck(a)
     base = base or a.base or cf.default_base()
-    files = cf.git_files(base, t.head)  # the captured commit, not live HEAD
+    files = diff_files(base, t.head)  # the captured commit, not live HEAD
     commits = list(cf.git_commits("%s..%s" % (base, t.head)))
     if not files:
         raise Usage("no changes against %s" % base)
-    files = files + [{"filename": f["previous_filename"], "status": "removed"}
-                     for f in files if f.get("previous_filename")]  # a rename source is a changed path too
-    cards = cf.dowody().changed_cards(changed_paths(files))
+    old = diff_files(tip, published) if published else []
+    cards = cf.dowody().changed_cards(changed_paths(files + old))
     klasa = cf.klasa(files)
     body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
                       joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
     text = issue_text(a.issue_file) if a.issue_file else None
     # With an empty issue pr_findings has only the checks that need no issue text.
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
+    more = cf.line_findings(body, changed_paths(old), cf.rules()["pr"])
+    more += cf.dowody().delta_findings([body], changed_paths(old))
     # Only the generated `Wdrożenie:` line counts, not a section an author put into --uwagi.
-    line = wdrozenie_line(a.wdrozenie)
-    found += [f for f in plan_findings(line, files, klasa) if f not in found]
+    # One plan for the targets of every class B diff: the step is one text.
+    deploys = [f for diff in (files, old) if diff and cf.klasa(diff) == "B" for f in diff]
+    more += plan_findings(wdrozenie_line(a.wdrozenie), deploys, "B")
+    found += [f for f in dict.fromkeys(more) if f not in found]
     found += branch_findings(t.branch)
     return found, body, base, files, text
 
@@ -394,7 +409,7 @@ def main(argv=None):
                 else:
                     base_name = pr_base_name
                     mb_seen = merge_base(t, base_name)
-                    found, body, base, files, text = validate(a, t, *mb_seen)
+                    found, body, base, files, text = validate(a, t, *mb_seen, published=pr_oid)
         elif not found and not a.edytuj and not a.dry_run:
             base_name = base_branch(a.base or cf.default_base())
             mb_seen = merge_base(t, base_name)

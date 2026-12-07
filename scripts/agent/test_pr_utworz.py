@@ -583,10 +583,10 @@ class EditBase(Repo):
     def test_stale_local_base_does_not_block_an_edit(self):
         """B5: findings that depend on the diff are decided on the PR's merge base, not the first local pass."""
         real = pu.validate
-        def spy(a, t, base=None, tip=None):
+        def spy(a, t, base=None, tip=None, **kw):
             if base is None:
-                return (["E: stale local base"],) + real(a, t, base, tip)[1:]
-            return real(a, t, base, tip)
+                return (["E: stale local base"],) + real(a, t, base, tip, **kw)[1:]
+            return real(a, t, base, tip, **kw)
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
             code, _, err = self.run_main({"docs/a.md": ("a" + chr(10), "b" + chr(10))}, "--zmiany", "Z.", mode=("--edytuj", "5"))
         self.assertEqual(code, 0, err)
@@ -601,8 +601,8 @@ class EditBase(Repo):
             for plan in plans:
                 for merge_clean in (True, False):
                     sent = []
-                    def fake(a, t, base=None, tip=None, clean=merge_clean):
-                        out = real(a, t, base, tip)
+                    def fake(a, t, base=None, tip=None, clean=merge_clean, **kw):
+                        out = real(a, t, base, tip, **kw)
                         return ([],) + out[1:] if base and clean else out
                     with self.subTest(verb=verb, plan=plan, merge_clean=merge_clean),                             mock.patch.object(pu, "pushed", return_value=True),                             mock.patch.object(pu, "target_repo", return_value="me/homelab"),                             mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                             mock.patch.object(pu, "validate", side_effect=fake),                             mock.patch.object(pu, "send", side_effect=lambda c, b: sent.append(c[1:3])
                                               or mock.Mock(returncode=0, stdout="u")):
@@ -656,9 +656,9 @@ class EditBase(Repo):
         """B5: creating a PR reads the diff GitHub will see, not the local base ref."""
         bases = []
         real = pu.validate
-        def spy(a, t, base=None, tip=None):
+        def spy(a, t, base=None, tip=None, **kw):
             bases.append(base)
-            return real(a, t, base, tip)
+            return real(a, t, base, tip, **kw)
         change = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
         with mock.patch.object(pu, "pushed", return_value=True), mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")):
             code, _, err = self.run_main(change, "--zmiany", "Z.", mode=())
@@ -715,9 +715,9 @@ class EditBase(Repo):
         """The second validation of an edit gets GitHub's merge base, so a local base cannot hide or add changes."""
         bases = []
         real = pu.validate
-        def spy(a, t, base=None, tip=None):
+        def spy(a, t, base=None, tip=None, **kw):
             bases.append(base)
-            return real(a, t, base, tip)
+            return real(a, t, base, tip, **kw)
         doc = {"docs/a.md": ("a" + chr(10), "b" + chr(10))}
         with mock.patch.object(pu, "pr_head", return_value=("hom-9-x", "me/homelab")),                 mock.patch.object(pu, "target_repo", return_value="me/homelab"),                 mock.patch.object(pu, "validate", side_effect=spy),                 mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
             code, _, err = self.run_main(doc, "--zmiany", "Z.", mode=("--edytuj", "5"))
