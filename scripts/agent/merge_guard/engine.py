@@ -6,8 +6,11 @@ running stage, a done key), and the next call reads them. No I/O, no clock, no e
 
 Flow (a step starts only when every stage of the step before it passed):
 
-    wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacja*
+    wejscie -> [ci | run_checks] -> ewaluacja* -> [recenzja_claude | recenzja_codex**]
             -> scalenie                         * model-prompt paths only   ** class B only
+
+The eval runs before the reviews (HOM-1206): the executor hands its result of this head to both
+reviewers, so no review reads an eval claim of an older head from the PR body.
 
 A Renovate PR (HOM-1185, owner 2026-12-07) takes the short path: wejscie -> ci -> scalenie, no
 checks, review or eval (its diff is a version or a digest; `ci` holds its commit statuses too,
@@ -216,10 +219,10 @@ def steps(facts):
     if facts.renovate:  # HOM-1185: CI and the Renovate statuses are the only gates before the merge
         return [(Stage.INTAKE,), (Stage.CI,), (Stage.MERGE,)]
     out = [(Stage.INTAKE,), (Stage.CI, Stage.CHECKS)]
+    if intake.needs_eval:  # HOM-1206: before the reviews, so they read the eval of this head
+        out.append((Stage.EVAL,))
     if review_step(intake):
         out.append(review_step(intake))
-    if intake.needs_eval:
-        out.append((Stage.EVAL,))
     return out + [(Stage.MERGE,)]
 
 
@@ -433,6 +436,16 @@ def _flow(facts, holds):
             if reviewing and (facts.sha, Stage.EVAL) in facts.running:
                 return decision(Action.WAIT, (Stage.EVAL,),
                                 "the eval runs: reviews never run next to it")
+            if step == (Stage.EVAL,):
+                # HOM-1206: a review already on the head (started before the eval came first)
+                # goes first: its FAIL is returned, a running one is waited for
+                reviews = {s: stage_status(facts, s) for s in review_step(intake)}
+                if any(v in (Status.FAILED, Status.RUN_LIMIT, Status.UNKNOWN_AGAIN, Status.BEHIND)
+                       for v in reviews.values()):
+                    continue
+                busy = [s for s, v in reviews.items() if v == Status.RUNNING]
+                if busy:
+                    return decision(Action.WAIT, busy, "a review runs: the eval never runs next to it")
         # a paused stage makes no new attempt; the other stage of the step goes on
         paused = [s for s, a, _ in asked if a in ATTEMPTS and s in holds]
         if paused:

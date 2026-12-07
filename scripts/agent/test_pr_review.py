@@ -1288,9 +1288,14 @@ class ReportFormatTest(unittest.TestCase):
                 self.assertIn("a passing agent-eval-rfc run for a commit with the same git tree "
                               "(`git rev-parse <sha>^{tree}`) as the head is evidence for the head: PASS", text)
                 self.assertIn("no agent-eval-rfc result in the body is not FAIL: merge-guard runs the eval "
-                              "after both reviews and `automerge` `eval_gate` requires it, so a criterion asking "
-                              "for that eval is N/A (reason `eval after reviews`), without an `A<n>: N/A` line; "
+                              "before the merge and `automerge` `eval_gate` requires it, so a criterion asking "
+                              "for that eval is N/A (reason `eval before the merge`), without an `A<n>: N/A` line; "
                               "this overrides the rule above.", text)
+                # HOM-1206: merge-guard's eval of the head, handed over by pr-review, beats the body
+                self.assertIn("a header line `V: model-prompt | M9: pass for head <Head> ...` (HOM-1206: "
+                              "only the review script writes it, from the eval merge-guard ran for this head "
+                              "before the reviews) is that evidence: PASS, also when the body names an eval "
+                              "of an older head;", text)
 
     def test_second_review_evidence_rule_only_for_b5(self):
         """HOM-754: B1-B4 graded from local files, startup left to the deploy smoke; B5 also FAILs a deferred deliverable."""

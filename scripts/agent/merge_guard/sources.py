@@ -9,7 +9,7 @@ reading is read again on every call and never kept, so a new one (another accoun
 The pre-merge eval (K4, HOM-821) is read through `eval_reader` (`_eval.stan`: scripts/agent/
 ewaluacja_pr.stan, which never starts a run; it reads GitHub with GETs, the Orca run registry and
 the rules of origin/main, for which it may `git fetch origin main` in this checkout) only for a head
-with model-prompt paths whose required reviews all passed: the eval comes after the reviews. The one
+with model-prompt paths whose CI and run_checks passed: the eval comes before the reviews (HOM-1206). The one
 read outside `check_read_only`. Without a reader (tests, a missing module) the eval stays unread.
 
 Not read yet (the facts stay empty, the log marks it): the deploy worker. Merged PRs are not
@@ -465,20 +465,18 @@ def eval_fact(stan, opis=""):
     return EVAL_STATES.get(stan, (None, False))
 
 
-def reviews_passed(facts):
-    """Every reviewer the class of the head needs (engine.reviews_of) passed."""
-    intake = engine.intake_of(facts)
-    return intake is not None and all(engine.stage_status(facts, s) == Status.PASSED
-                                      for s in engine.review_step(intake))
+def checks_passed(facts):
+    """CI and run_checks of the head passed: the step before the eval (HOM-1206)."""
+    return all(engine.stage_status(facts, s) == Status.PASSED for s in (Stage.CI, Stage.CHECKS))
 
 
 def with_eval(facts, read, now, out=None):
     """The facts plus the eval reading of the head (K4): only for model-prompt paths and only once
-    every required review passed (the eval never runs next to a review). `read(pr, sha)` gives
+    CI and run_checks of the head passed (HOM-1206: the eval runs before the reviews). `read(pr, sha)` gives
     (ewaluacja_pr state, description). `brak`, `nieczytelne` or a failed read add nothing: the
     engine starts the eval, or the executor's watchdog bounds the wait."""
     intake = engine.intake_of(facts)
-    if read is None or intake is None or not intake.needs_eval or not reviews_passed(facts):
+    if read is None or intake is None or not intake.needs_eval or not checks_passed(facts):
         return facts
     try:
         stan, opis = read(facts.pr, facts.sha)
