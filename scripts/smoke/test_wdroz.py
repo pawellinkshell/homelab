@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Tests for scripts/smoke/wdroz.py (HOM-174). Run: python3 scripts/smoke/test_wdroz.py"""
 import io
+import json
 import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -307,6 +309,38 @@ class Checks(unittest.TestCase):
                 mock.patch.object(wdroz, "probe", return_value=FAIL[0]):
             self.assertTrue(wdroz.failed(wdroz.run_checks("paperless")))
             self.assertFalse(wdroz.failed(wdroz.run_checks("homepage")))
+
+
+class Stosy(unittest.TestCase):
+    """HOM-1154: manifest and policy paths come from stosy.py."""
+
+    def test_a1_same_host_and_policy_as_before(self):
+        deploy = os.path.join(wdroz.HERE, "..", "..", "deploy")
+        for d in sorted(os.listdir(deploy)):
+            path = os.path.join(deploy, d, "manifest.json")
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as f:
+                    ct = str(json.load(f).get("ct", "101"))
+                self.assertEqual(wdroz.ssh_host(d), wdroz.SSH_HOSTS.get(ct, wdroz.CT101), d)
+        with open(os.path.join(deploy, "pve-op", "policy.toml"), "rb") as f:
+            self.assertEqual(wdroz.policy(), tomllib.load(f))
+
+    def test_a2_installed_copy_reads_moved_stack_from_home_checkout(self):
+        with tempfile.TemporaryDirectory() as d:
+            lib = os.path.join(d, "usr", "lib", "homelab-smoke")
+            os.makedirs(lib)
+            for rel, text in ((".ai/modules/x/kod/manifest.json", '{"ct": "109"}'),
+                              ("deploy/x/manifest.json", '{"ct": "101"}'),
+                              (".ai/modules/pve-op/kod/policy.toml",
+                               '[deploy]\ncomponents = ["x"]\n')):
+                path = os.path.join(d, "homelab", rel)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            with mock.patch.object(wdroz, "HERE", lib), \
+                    mock.patch.dict(os.environ, {"HOME": d, "USERPROFILE": d}):
+                self.assertEqual(wdroz.ssh_host("x"), "krytyczne")
+                self.assertEqual(wdroz.kind("x"), "komponent")
 
 
 class Isolated(unittest.TestCase):

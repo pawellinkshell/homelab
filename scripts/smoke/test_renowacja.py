@@ -435,6 +435,33 @@ def pr(num, sha, labels=("automerge",), user=None, body="This PR contains x", dr
             "body": body}
 
 
+class Stosy(unittest.TestCase):
+    """HOM-1154: collect() takes the stack of a file from stosy.py."""
+
+    def collect(self, files):
+        with mock.patch.object(r, "gh", side_effect=FakeGH([], {"c1": files})):
+            return r.collect([commit("c1", "x (#1)")], {})
+
+    def test_a1_same_stacks_and_files_as_before(self):
+        root = os.path.join(r.HERE, "..", "..")
+        files = ["deploy/README.md", "docs/deploy/x/y"]
+        for d in sorted(os.listdir(os.path.join(root, "deploy"))):
+            if os.path.isfile(os.path.join(root, "deploy", d, "manifest.json")):
+                files += [f"deploy/{d}/manifest.json", f"deploy/{d}/a/b"]
+        old = {f.split("/")[1] for f in files if f.startswith("deploy/") and f.count("/") >= 2}
+        got = self.collect(files)
+        self.assertEqual(set(got), old)
+        for stack, e in got.items():
+            self.assertEqual(e["files"], sorted(f for f in files
+                                                if f.startswith(f"deploy/{stack}/")), stack)
+
+    def test_a2_module_code_counts_for_its_stack(self):
+        moved = ".ai/modules/homepage/kod/docker-compose.yml"
+        got = self.collect([moved, ".ai/modules/homepage/card.md"])
+        self.assertEqual(list(got), ["homepage"])
+        self.assertEqual(got["homepage"]["files"], [moved])
+
+
 class JevNotes(unittest.TestCase):
     """HOM-302: Jev reads release notes of open automerge PRs and sets a commit status."""
 

@@ -17,7 +17,7 @@ One pass:
    the remaining stacks stay pending for the next pass.
 2. New commits on main since the last pass (GitHub API through `gh`): Renovate's and, since
    HOM-582, every other merge (agent automerge, owner merges). The first pass only records main.
-3. Per stack or component (deploy/<name>/...), at most one deploy per pass, however many PRs
+3. Per stack or component (paths: stosy.py), at most one deploy per pass, however many PRs
    touched it (host components from pve-op `[deploy]` after the stacks, `smoke` itself last):
    - Renovate-only changes: stack in AUTO (pve-op `[apps]`) and only docker-compose.yml changed
      → `wdroz.py <stack>` (app-deploy, smoke + container health + probes, app-rollback on ❌);
@@ -62,6 +62,10 @@ import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:  # python3 -I skips it; appended, so importers keep their own order
+    sys.path.append(HERE)
+from stosy import stos_z_sciezki  # noqa: E402  (`stosy` is a function below)
+
 REPO = os.environ.get("RENOWACJA_REPO", "pawellinkshell/homelab")
 GH = os.environ.get("GH", os.path.expanduser("~/.local/bin/gh"))
 STATE_DIR = os.environ.get("STATE_DIRECTORY",
@@ -420,8 +424,7 @@ def collect(commits, pending):
         bot = is_renovate(c)
         files = [f["filename"] for f in gh(f"repos/{REPO}/commits/{c['sha']}").get("files", [])]
         pr = pr_number(c["commit"]["message"])
-        for stack in sorted({f.split("/")[1] for f in files
-                             if f.startswith("deploy/") and f.count("/") >= 2}):
+        for stack in sorted({stos_z_sciezki(f) for f in files} - {None}):
             if not bot and stack not in SCALENIA | KOMPONENTY | set(RECZNE):
                 continue
             e = pending.setdefault(stack, {"prs": [], "commits": [], "files": []})
@@ -431,7 +434,7 @@ def collect(commits, pending):
                 e["prs"].append(pr)
             e["commits"].append(c["sha"])
             e["files"] = sorted(set(e["files"]) | {f for f in files
-                                                   if f.startswith(f"deploy/{stack}/")})
+                                                   if stos_z_sciezki(f) == stack})
     return pending
 
 
