@@ -78,6 +78,8 @@ MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
 EVID_HEAD = r"^\s*(?:(?:[*+-]|\d+[.)])\s*)?(?:\*+\s*)?(A\d+(?:\s*(?:,|i)\s*A\d+)*)(?:\s*\*+)?"
 NOTE_OPEN = re.compile(EVID_HEAD + r"\s*\(")
 EVID_LINE = re.compile(EVID_HEAD + r"(?:\s*\([^)]*\)(?:\s*\*+)?\s*[:.,–—-]|\s*[:.,)–—-])\s*(.*)$")
+# HOM-1201: the bracket right after `A<n>` (`A1 (HOM-5): …`) or right after its colon (`A1: (HOM-5) …`).
+OWN_NOTE = re.compile(EVID_HEAD + r"(?:\s*\(([^)]*)\)|\s*\**\s*[:.,)–—-]\s*\(([^)]*)\))")
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
 CODE = re.compile(r"`[^`\s][^`]*`")
 # HOM-682 test-first evidence: `test <name> czerwony @<sha1> → zielony @<sha2>`. After `@` an
@@ -165,13 +167,28 @@ def flat_note(line):
     return line
 
 
-def evidenced(texts):
-    """Criterion numbers with an evidence line in some „Weryfikacja” section."""
+def issue_number(issue):
+    """The number of the checked issue from a first line `HOM-<n>: …`, else None (unknown)."""
+    m = re.match(r"\s*(?:#+\s*)?HOM-(\d+)", issue or "")
+    return m.group(1) if m else None
+
+
+def names_other_issue(line, number):
+    """HOM-1201: the bracket after `A<n>` names issues (`HOM-<n>`), none of them `number`."""
+    m = OWN_NOTE.match(line)
+    ids = re.findall(r"HOM-(\d+)", (m.group(2) or m.group(3) or "") if m else "")
+    return bool(number and ids and number not in ids)
+
+
+def evidenced(texts, number=None):
+    """Criterion numbers with an evidence line in some „Weryfikacja” section; number = the
+    checked issue's number (HOM-1201), whose lines naming only other issues do not count."""
     done = set()
     for text in texts:
         for line in sections(text, EVIDENCE):
-            m = EVID_LINE.match(flat_note(line))
-            if m and has_evidence(m.group(2)):
+            line = flat_note(line)
+            m = EVID_LINE.match(line)
+            if m and has_evidence(m.group(2)) and not names_other_issue(line, number):
                 done.update(int(n) for n in re.findall(r"A(\d+)", m.group(1)))
     return done
 
@@ -653,7 +670,7 @@ def findings(issue, texts=None, files=None, questions_only=False, diff=None, kla
     if questions_only:
         return out
     texts = [t for t in (texts or []) if t]
-    have = evidenced(texts)
+    have = evidenced(texts, issue_number(issue))
     for n in numbers(criteria(issue)):
         if n not in have:
             out.append("E: A%d has no evidence in „Weryfikacja” (command, result or SHA; "
