@@ -3,4 +3,6 @@ smoke:
     - {name: kontenery, kind: containers}
   e2e:
     none: 'pętla importu muzyki, bez WWW'
-deploy: {mode: auto}
+deploy:
+  mode: manual
+  why: 'Aktualizacja beets przepisuje tagi i bazę biblioteki (library.db) bez kopii przed wdrożeniem, a smoke sprawdza tylko kontenery; po aktualizacji trzeba obejrzeć pętlę importu'
