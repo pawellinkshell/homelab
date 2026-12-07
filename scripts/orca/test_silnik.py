@@ -484,9 +484,10 @@ class HomelabPrTest(Base):
                     self.assertIn(self.PIN, cmd)
         self.assertLessEqual({"pr-open", "c-classes", "raport-ok", "raport-blad"}, found)
 
-    def raport(self, node_id, base="main", plant=None):
+    def raport(self, node_id, base="main", plant=None, seen=()):
         """Run the real `node_id` on a feature branch; origin's main has a stub raport printing MAIN,
-        its `next` one printing BRANCH. `orca` is a stub that records its arguments and stdin."""
+        its `next` one printing BRANCH. `orca` is a stub that records its arguments and stdin; it
+        answers an issue read with the comment bodies `seen`, or fails it when `seen` is None."""
         self.write("scripts/orca/raport", "import sys\nprint('MAIN raport', sys.argv[1])\n")
         self.commit()
         git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
@@ -501,8 +502,10 @@ class HomelabPrTest(Base):
             plant()
         log = os.path.join(self.tmp.name, "orca.log")
         orca = os.path.join(self.tmp.name, "orca")
+        answer = os.path.join(self.tmp.name, "issue.json")
         with open(orca, "w") as f:
-            f.write('#!/bin/sh\necho "$@" >> "%s"; cat >> "%s"\necho "{}"\n' % (log, log))
+            f.write('#!/bin/sh\necho "$@" >> "%s"\nif [ "$2" = issue ]; then cat "%s" || exit 1; exit 0; fi\n'
+                    'cat >> "%s"\necho "{}"\n' % (log, answer, log))
         os.chmod(orca, 0o755)
         node = {n["id"]: n for n in self.wf["nodes"]}[node_id]
         eng = self.engine(graph([START, node, OK, FAILED], [
@@ -510,6 +513,10 @@ class HomelabPrTest(Base):
             {"from": node_id + ".fail", "to": "failed"}]))
         eng.run["issue"] = "HOM-1"
         eng.run["base"] = base
+        if seen is not None:  # `{run}` in a body stands for this run's id
+            with open(answer, "w", encoding="utf-8") as f:
+                json.dump({"ok": True, "result": {"comments": [
+                    {"body": b.replace("{run}", eng.run["id"])} for b in seen]}}, f)
         old = os.environ.get("ORCA_BIN")
         os.environ["ORCA_BIN"] = orca
         try:
@@ -545,6 +552,19 @@ class HomelabPrTest(Base):
         self.assertIn("comment add HOM-1", calls)
         self.assertIn("wynik=blad", calls)
         self.assertEqual(run["end"], "failed", out)
+
+    def test_raport_fallback_reads_before_it_writes(self):
+        """Review B B3 (PR 1075): the fallback reads the issue first; a marker of this run already
+        there, or a failed read, means no write, and the run log says why."""
+        for name, seen in (("marker", ["x\n<!-- orca-raport run={run} wynik=blad -->"]), ("no-read", None)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
+                                              seen=seen)
+                self.assertNotIn("comment add", calls)
+                self.assertIn("no fallback comment", out)
+                self.assertEqual(run["end"], "failed", out)
 
     def test_classifier_files_stop_before_the_classifier(self):
         self.branch()
