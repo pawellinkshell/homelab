@@ -503,7 +503,12 @@ class HomelabPrTest(Base):
                              ("bare", self.BARE[:1]),
                              ("range", ["A1=`.ai/orca/workflows/homelab-pr.yaml:12-30` i scripts/x.py:5"]),
                              ("command-without-result", ["A1=`python3 -m unittest t`"]),
-                             ("one-of-two", ["A1=commit 2605ec6b dodaje x", "A2=`scripts/x.py:3` → OK"])):
+                             ("one-of-two", ["A1=commit 2605ec6b dodaje x", "A2=`scripts/x.py:3` → OK"]),
+                             ("no-result", ["A1=`x` →"]), ("blank-result", ["A1=`x` → "]),
+                             ("dot-result", ["A1=`x` -> ."]), ("anchor-result", ["A1=`x` → a.py:3"]),
+                             ("blank-command", ["A1=` ` → OK"]),
+                             ("na-no-reason", ["A1=N/A:"]), ("na-blank-reason", ["A1=N/A:  ."]),
+                             ("na-bare", ["A1=N/A"])):
             with self.subTest(name):
                 self.tearDown()
                 self.setUp()
