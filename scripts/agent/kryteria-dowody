@@ -133,7 +133,6 @@ def open_questions(issue):
 
 
 SAFE_PATH = re.compile(r"[A-Za-z0-9_./-]+")
-SPACED_PATH = re.compile(r"[a-z0-9_./-]+(?: [a-z0-9_./-]+){1,3}")
 
 
 def has_evidence(text):
@@ -175,9 +174,11 @@ CARD_GLOBS = (".ai/okf/*.md", ".ai/okf/*/*.md", ".ai/cezar/services/*/card.md", 
 
 
 def changed_cards(files):
-    """The cards among `files`, once each. Any characters count: shown_path() guards the output."""
+    """The cards among `files`, once each."""
     cards = []
     for f in dict.fromkeys(f.strip() for f in files):
+        if not SAFE_PATH.fullmatch(f):  # findings go into a trusted header: no author prose
+            continue
         if (f.startswith(".ai/okf/") and f.endswith(".md") and f != ".ai/okf/index.md") or \
                 re.fullmatch(r"\.ai/cezar/services/[^/]+/card\.md", f) or NEW_CARD.fullmatch(f):
             cards.append(f)
@@ -190,14 +191,6 @@ def card_id(path):
     if NEW_CARD.fullmatch(path):  # `modules/orca`, `platform`, `platform/policies/<x>`
         return path[len(".ai/"):-len("/card.md" if path.endswith("/card.md") else ".md")]
     return os.path.splitext(os.path.basename(path))[0]
-
-
-def shown_path(path):
-    """A path for a finding (trusted header, no author prose): as is when plain; quoted when
-    lowercase with a few spaces; anything else (control characters, backtick, …) is not printed."""
-    if SAFE_PATH.fullmatch(path):
-        return path
-    return '"%s"' % path if SPACED_PATH.fullmatch(path) else "(unusual path, see diff)"
 
 
 ID_END = r"(?![\w/-])"
@@ -227,8 +220,8 @@ def without_paths(text, cards):
 
 
 def plain_id(path):
-    """Only a plain id names a card. Another (marks, separators, a delta word) cannot be told from the
-    text around it, so that card is named by its full path only."""
+    """Only a plain id names a card. A delta word, or an id starting or ending with a mark, cannot be told
+    from the text around it, so that card is named by its full path only."""
     cid = card_id(path)
     return re.fullmatch(r"\w(?:[\w./-]*\w)?", cid) and not re.fullmatch(ANY_WORD, cid, re.I)
 
@@ -245,42 +238,18 @@ def id_pattern(path, cards=()):
     return start + whole(card_id(path), path, cards, ID_END)
 
 
-QUOTED = r'"(?:[^"\\]|\\.)*"'
-
-
-def unquoted(path):
-    """A path as git writes it in a diff: C-quoted when it holds control characters, quotes or
-    non-ASCII bytes; spaces stay bare."""
-    if not re.fullmatch(QUOTED, path):
-        return path
-    raw = path[1:-1].encode().decode("unicode_escape", "replace")
-    return raw.encode("latin-1", "replace").decode("utf-8", "replace")
-
-
-def diff_target(line):
-    """The new path of a `diff --git` line, or None."""
-    rest = line[len("diff --git "):]
-    m = re.search(r" (%s)$" % QUOTED, rest)
-    if m:
-        new = unquoted(m.group(1))
-        return new[2:] if new.startswith("b/") else None
-    # Same path on both sides first: a path may itself contain " b/".
-    m = re.match(r"a/(.+) b/\1$", rest) or re.match(r"(?:a/.+?|%s) b/(.+)$" % QUOTED, rest)
-    return m.group(m.lastindex) if m else None
-
-
 def renamed_from(diff):
     """Sources of renames in a unified diff: a card moved away is a card change too."""
-    return [unquoted(p) for p in re.findall(r"^rename from (.+)$", diff or "", re.M)]
+    return re.findall(r"^rename from (.+)$", diff or "", re.M)
 
 
 def parse_diff(diff):
-    """{path: (removed lines, added lines)} of a unified diff."""
+    """{path: (removed lines, added lines)} of a unified diff; paths not SAFE_PATH dropped."""
     out, cur = {}, None
     for line in (diff or "").splitlines():
         if line.startswith("diff --git "):
-            path = diff_target(line)
-            cur = out.setdefault(path, ([], [])) if path else None
+            m = re.match(r"diff --git a/(\S+) b/(\S+)$", line)
+            cur = out.setdefault(m.group(2), ([], [])) if m and SAFE_PATH.fullmatch(m.group(2)) else None
         elif cur is None or line.startswith(("+++ ", "--- ", "@@")):
             continue
         elif line.startswith("-"):
@@ -323,7 +292,8 @@ def file_hunks(diff, path):
     new, hunks, cur = False, [], False
     for line in (diff or "").split("\n"):
         if line.startswith("diff --git "):
-            cur = diff_target(line) == path
+            m = re.match(r"diff --git a/(\S+) b/(\S+)$", line)
+            cur = bool(m and m.group(2) == path)
             in_hunk = False
         elif not cur:
             continue
@@ -444,13 +414,6 @@ def own_parts(text, names):
     return {c: " ".join(v) for c, v in out.items()}
 
 
-def unmarked(text, cards):
-    """A delta line without markdown marks; `*` and backticks of a changed card's path stay."""
-    names = sorted((c for c in cards if "*" in c or "`" in c), key=len, reverse=True)
-    parts = re.split("(%s)" % "|".join(map(re.escape, names)), text) if names else [text]
-    return "".join(p if i % 2 else p.replace("`", "").replace("*", "") for i, p in enumerate(parts)).strip()
-
-
 def delta_entries(delta, cards):
     """{card: text of its delta lines}: the lines naming it and the lines under them (nested
     bullets, „Dodane:” bullets of a group); a card nested under a bare „Dodane:” gets that word."""
@@ -459,7 +422,7 @@ def delta_entries(delta, cards):
     for raw in delta.splitlines():
         line = raw.strip()
         m = BULLET.match(line)
-        text = unmarked(m.group(2) if m else line, cards)
+        text = (m.group(2) if m else line).replace("`", "").replace("*", "").strip()
         if not text:
             continue
         ind = len(raw) - len(raw.lstrip())
@@ -520,14 +483,14 @@ def delta_findings(texts, files, diff=None, card_texts=None):
     delta = "\n".join(line for t in texts for line in sections(t, DELTA))
     if not delta.strip():
         return ["E: card delta missing: PR changes %s but has no section „Delta karty” "
-                "(Dodane / Zmienione / Usunięte)" % ", ".join(map(shown_path, cards))]
+                "(Dodane / Zmienione / Usunięte)" % ", ".join(cards)]
     out, named = [], []
     low = delta.lower()
     if not any(w in low for w in DELTA_WORDS):
         out.append("E: card delta has none of „Dodane”, „Zmienione”, „Usunięte”")
     for c in cards:
         if not re.search(path_pattern(c, cards) + "|" + id_pattern(c, cards), delta):
-            out.append("E: card delta does not name the changed card %s" % shown_path(c))
+            out.append("E: card delta does not name the changed card %s" % c)
         else:
             named.append(c)
     if any(w in low for w in DELTA_WORDS):
@@ -536,7 +499,7 @@ def delta_findings(texts, files, diff=None, card_texts=None):
         for c in named:
             if not any(filled(entries[c], w) for w in DELTA_WORDS):
                 out.append("E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)"
-                           % shown_path(c))
+                           % c)
                 continue
             if diff is None:
                 continue
@@ -547,9 +510,9 @@ def delta_findings(texts, files, diff=None, card_texts=None):
                 place = positioned_keys(hunks, card_texts.get(c))
                 if place is None:
                     out.append("%sfront matter of %s not checked (card text missing or does not match the diff)"
-                               % (WARNING, shown_path(c)))
+                               % (WARNING, c))
                     place = ([], 0, ())
-            out += card_diff_findings(entries[c], shown_path(c), removed, added, *place)
+            out += card_diff_findings(entries[c], c, removed, added, *place)
     return out
 
 
@@ -623,7 +586,7 @@ def flag_findings(diff, cards):
             else:
                 ok = re.search(r"(?:exit|kod|code)\s*%s\b|(?<![\w.])%s\s*=" % (v, v), text, re.I)
             if not ok:
-                out.append("%s%s %s of %s is not in its OKF card %s" % (WARNING, kind, shown(v), shown_path(path), shown_path(owners[0])))
+                out.append("%s%s %s of %s is not in its OKF card %s" % (WARNING, kind, shown(v), path, owners[0]))
     return out
 
 
@@ -739,7 +702,7 @@ def main(argv=None):
     try:
         issue = read(a.issue_file)
         texts = [read(p) for p in a.body_file]
-        files = read(a.changed_files).splitlines() if a.changed_files else []
+        files = read(a.changed_files).split() if a.changed_files else []
         diff = read(a.diff_file) if a.diff_file else None
         if a.pr:
             r = subprocess.run([GH, "pr", "view", str(a.pr), "--json", "body,files,headRefOid"],
