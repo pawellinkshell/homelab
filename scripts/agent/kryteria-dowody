@@ -388,14 +388,22 @@ def named_in(text, cards):
 def own_parts(text, names):
     """{card: its part of a line}: text after a card's name up to the next card's name; names
     joined by `,`, `i`, `oraz`, `+`, `/` share one part. Text before the first name (a delta
-    word) opens every part. A name counts as a path or `id` followed by `:`/`,`/a joiner."""
+    word) opens every part; on a line that starts with one, a name counts as a path or `id:`. Otherwise
+    a name starts an entry when it ends with `:`, a delta word opens right after it, or it is
+    a path at the start of the line; any other name is text of the current entry."""
     joiner = r"\s*(?:,|\bi\b|\boraz\b|\+|/|&)\s*"
     # Full paths first, then ids (longest first), an id with any `dir/` prefix.
     ids = sorted((re.escape(card_id(c)) for c in names if plain_id(c)), key=len, reverse=True)
     name = "|".join([path_pattern(c, names) for c in sorted(names, key=len, reverse=True)] + [r"(?<![\w./-])(?:[\w.-]+/)*%s(?![\w-])" % i for i in ids])
-    # A path, a name with `:`, or a run of names ending with `:` or a path.
+    # A name or a run of joined names, with its `:`.
     group = re.compile(r"(?:%s)(?:%s(?:%s))*\s*:?" % (name, joiner, name))
-    spans = [m for m in group.finditer(text) if m.group().endswith(":") or ".md" in m.group()]
+    found = list(group.finditer(text))
+    if re.match(ANY_WORD + r"\b", text, re.I):
+        spans = [m for m in found if m.group().endswith(":") or ".md" in m.group()]
+    else:
+        opens = re.compile(r"\s*(?:[—–-]\s*)?\(?\s*" + DELTA_OPEN % ANY_WORD, re.I)
+        spans = [m for m in found if m.group().endswith(":") or opens.match(text, m.end())
+                 or (".md" in m.group() and not text[:m.start()].strip())]
     if not spans:
         return {c: text for c in names}
     out = {c: [] for c in names}
