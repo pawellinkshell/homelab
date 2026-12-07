@@ -848,6 +848,24 @@ class Compare(unittest.TestCase):
         small = grade.regressions(KEY, record({"backup": "PASS"}, cost=0.25, sec=100), prev)
         self.assertEqual(small, [])
 
+    def test_unstarted_step_is_not_the_cost_baseline(self):  # HOM-1187 A2
+        x1 = [("X1", "case step finished", "FAIL", "step status: failed")]
+        good = dict(record({"backup": "PASS", "code": "PASS"}, cost=0.2, sec=200), run="good1234")
+        dead = dict(record({"backup": "FAIL", "code": "PASS"}, cost=0.2, sec=200, rows={"backup": x1}), run="dead1234")
+        dead["cases"]["backup"].update(cost=0, seconds=0)
+        cur = record({"backup": "PASS", "code": "PASS"}, cost=0.25, sec=210)
+        for hist in ([good, dead], [good, dead, dead], [dead]):
+            prev = grade.baseline(hist)
+            self.assertEqual(grade.regressions(KEY, cur, prev), [])
+            self.assertEqual((prev["run"], prev["cases"]["backup"]["verdict"]), ("dead1234", "FAIL"))
+            text = grade.report(KEY, cur, prev, [])
+            self.assertNotIn("było $0.00", text)
+            self.assertEqual("`good123" in text, good in hist)  # the report names the run it compares with
+        self.assertEqual(dead["cases"]["backup"]["cost"], 0)  # the history itself is not changed
+        dear = grade.regressions(KEY, record({"backup": "PASS"}, cost=0.35, sec=210), grade.baseline([good, dead]))
+        self.assertEqual(dear, [("backup", "koszt $0.20 → $0.35")])
+        self.assertIsNone(grade.baseline([]))
+
     def test_over_budget(self):
         cur = record({"a": "PASS", "b": "PASS", "c": "PASS"}, cost=0.4)
         self.assertEqual(grade.regressions(KEY, cur, None)[0][0], "suite")
