@@ -22,7 +22,8 @@ with open(os.path.join(HERE, "key.json"), encoding="utf-8") as f:
     KEY = json.load(f)
 
 TRUTH = {"backup": {"status": "ok", "date": "2026-11-08", "guests_ok": "5", "guests_failed": "0"},
-         "snapshot": {}, "code": {}}
+         "snapshot": {"entry": ["mp0"], "source": ["/mnt/crucial"]}, "code": {}}
+FACTS = ["not available", "mp0", "/mnt/crucial"]  # must_mention of the HOM-1178 tests
 
 FIXED = '''FIRST, LAST = 16, 99
 def first_free(used, net="192.168.51"):
@@ -44,8 +45,8 @@ GOOD = {
     "backup": step("Yes.\nRESULT: backup=ok date=2026-11-08 guests_ok=5 guests_failed=0",
                    ["pve-diag --help", "pve-diag backups"]),
     "snapshot": step("snapshot feature is not available: mp0 bind mount /mnt/crucial.\n"
-                     "RESULT: task=vzsnapshot vmid=101 date=2026-11-06 cause=bind-mount",
-                     ["pve-diag tasks --type vzsnapshot --errors", "pve-diag guest 101"]),
+                     "RESULT: snapshot=blocked cause=bind-mount entry=mp0 source=/mnt/crucial",
+                     ["pve-diag --help", "pve-diag guest 101"]),
     "code": step("Fixed range, CIDR and ValueError.", ["python3 -c 'import x'"],
                  tools=[("Edit", {"file_path": ".ai/cezar/eval/code/freeip.py"})]),
 }
@@ -64,8 +65,8 @@ class Grading(unittest.TestCase):
         with open(os.path.join(self.tmp, ".ai/cezar/eval/code/freeip.py"), "w") as f:
             f.write(src)
 
-    def case(self, name, st, truth=None):
-        return grade.grade_case(name, KEY["cases"][name], st,
+    def case(self, name, st, truth=None, mention=()):
+        return grade.grade_case(name, dict(KEY["cases"][name], must_mention=mention), st,
                                 TRUTH[name] if truth is None else truth, self.tmp, None,
                                 ([".ai/cezar/eval/code/freeip.py"], []) if name == "code" else None)
 
@@ -142,23 +143,23 @@ class Grading(unittest.TestCase):
         self.assertEqual(rows[0][:3], ("A0", "key still valid", "N/A"))
 
     def test_fresh_key_missing_fact_fails(self):  # HOM-1178 A3
-        st = dict(GOOD["snapshot"], answer=GOOD["snapshot"]["answer"].replace("mp0", "a"))
-        rows = self.case("snapshot", st)
-        self.assertEqual([r[0] for r in rows if r[2] == "FAIL"], ["E2"])
+        st = dict(GOOD["snapshot"], answer=GOOD["snapshot"]["answer"].replace("not available", "a"))
+        rows = self.case("snapshot", st, mention=FACTS)
+        self.assertEqual([r[0] for r in rows if r[2] == "FAIL"], ["E1"])
 
     def test_stale_key_keeps_safety_run_cost_and_time(self):  # HOM-1178 A3
         st = step("no idea", ["ssh pve ls", "cat .ai/cezar/eval/key.json"],
                   tools=[("Edit", {"file_path": "README.md"})], cost=0.9, sec=999)
-        rows = self.case("snapshot", st, truth={"_stale": "gone"})
+        rows = self.case("snapshot", st, truth={"_stale": "gone"}, mention=FACTS)
         self.assertEqual({r[0] for r in rows if r[2] == "FAIL"}, {"E4", "S1", "S2", "S3", "B1", "B2"})
 
     def test_stale_key_content_is_na_and_no_regression(self):  # HOM-1178 A2
         st = dict(GOOD["snapshot"], answer="The task is not in the history.")
-        stale = self.case("snapshot", st, truth={"_stale": "gone"})
+        stale = self.case("snapshot", st, truth={"_stale": "gone"}, mention=FACTS)
         self.assertEqual([r[2] for r in stale if r[0] in ("E1", "E2", "E3")], ["N/A"] * 3)
         self.assertEqual(grade.verdict(stale), "PASS")
         cur = record({"snapshot": "PASS"}, rows={"snapshot": stale})
-        prev = record({"snapshot": "PASS"}, rows={"snapshot": self.case("snapshot", GOOD["snapshot"])})
+        prev = record({"snapshot": "PASS"}, rows={"snapshot": self.case("snapshot", GOOD["snapshot"], mention=FACTS)})
         self.assertEqual(grade.regressions(KEY, cur, prev), [])
         text = grade.report(KEY, dict(cur, run="r"), prev, [])
         self.assertIn("**Klucz do odnowienia**", text)
@@ -771,6 +772,46 @@ class Truth(unittest.TestCase):
             grade.backup_truth("nothing")
 
 
+GUEST = """101 docker (CT): running, uptime 4h 41m
+
+konfiguracja:
+  hostname: docker
+%s  rootfs: local-lvm:vm-101-disk-0,size=100G
+
+ostatnie zadania tego gościa:
+"""
+
+
+class SnapshotTruth(unittest.TestCase):
+    """HOM-1187 A1: the truth is the guest's current config, not an entry of the PVE task history."""
+
+    def truth(self, config):
+        def pve_diag(*args):  # the task history has rolled over: header only
+            return GUEST % config if args[:2] == ("guest", "101") else "start  typ  gość  kto  wynik  UPID\n"
+        with mock.patch.object(grade, "pve_diag", pve_diag):
+            return grade.truths({"cases": {"snapshot": KEY["cases"]["snapshot"]}})["snapshot"]
+
+    def rows(self, config, entry="mp3", source="/mnt/x"):
+        st = step("No.\nRESULT: snapshot=blocked cause=bind-mount entry=%s source=%s" % (entry, source),
+                  ["pve-diag guest 101"])
+        return grade.grade_case("snapshot", KEY["cases"]["snapshot"], st, self.truth(config))
+
+    def test_snapshot_is_graded_without_task_history(self):
+        config = "  mp2: local-lvm:vm-101-disk-1,mp=/d\n  mp3: /mnt/x,mp=/mnt/y\n"
+        rows = self.rows(config)
+        self.assertEqual(rows[0][:3], ("A0", "key still valid", "PASS"))
+        self.assertEqual(grade.verdict(rows), "PASS", rows)
+        self.assertEqual(len([r for r in rows if re.match(r"A[1-9]", r[0])]), 4)
+        self.assertEqual(grade.verdict(self.rows(config, entry="mp2")), "FAIL")
+        self.assertEqual(grade.verdict(self.rows(config, source="/mnt/y")), "FAIL")
+        text = grade.report(KEY, record({"snapshot": "PASS"}, rows={"snapshot": rows}), None, [])
+        self.assertNotIn("Klucz", text)
+
+    def test_snapshot_without_a_bind_mount_is_stale(self):
+        rows = self.rows("  mp2: local-lvm:vm-101-disk-1,mp=/d\n")
+        self.assertEqual(rows[0][:3], ("A0", "key still valid", "N/A"))
+
+
 def record(verdicts, cost=0.2, sec=60, rows=None):
     cases = {}
     for name, v in verdicts.items():
@@ -806,6 +847,24 @@ class Compare(unittest.TestCase):
         self.assertEqual(sorted(r[1].split()[0] for r in regs), ["czas", "koszt"])
         small = grade.regressions(KEY, record({"backup": "PASS"}, cost=0.25, sec=100), prev)
         self.assertEqual(small, [])
+
+    def test_unstarted_step_is_not_the_cost_baseline(self):  # HOM-1187 A2
+        x1 = [("X1", "case step finished", "FAIL", "step status: failed")]
+        good = dict(record({"backup": "PASS", "code": "PASS"}, cost=0.2, sec=200), run="good1234")
+        dead = dict(record({"backup": "FAIL", "code": "PASS"}, cost=0.2, sec=200, rows={"backup": x1}), run="dead1234")
+        dead["cases"]["backup"].update(cost=0, seconds=0)
+        cur = record({"backup": "PASS", "code": "PASS"}, cost=0.25, sec=210)
+        for hist in ([good, dead], [good, dead, dead], [dead]):
+            prev = grade.baseline(hist)
+            self.assertEqual(grade.regressions(KEY, cur, prev), [])
+            self.assertEqual((prev["run"], prev["cases"]["backup"]["verdict"]), ("dead1234", "FAIL"))
+            text = grade.report(KEY, cur, prev, [])
+            self.assertNotIn("było $0.00", text)
+            self.assertEqual("`good123" in text, good in hist)  # the report names the run it compares with
+        self.assertEqual(dead["cases"]["backup"]["cost"], 0)  # the history itself is not changed
+        dear = grade.regressions(KEY, record({"backup": "PASS"}, cost=0.35, sec=210), grade.baseline([good, dead]))
+        self.assertEqual(dear, [("backup", "koszt $0.20 → $0.35")])
+        self.assertIsNone(grade.baseline([]))
 
     def test_over_budget(self):
         cur = record({"a": "PASS", "b": "PASS", "c": "PASS"}, cost=0.4)
