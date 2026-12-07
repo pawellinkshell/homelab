@@ -388,7 +388,7 @@ class HomelabPrTest(Base):
         run = self.walk()
         self.assertEqual(run["end"], "pr-text", self.check_output(run))
 
-    def pr_open(self, plant, base="main", dowody=("A1=x",)):
+    def pr_open(self, plant, base="main", dowody=("A1=`true` → OK",)):
         """Run the real pr-open node on a branch where `plant` changed the worktree; main has the
         real pr-opis and a stub pr-utworz that prints MAIN, its sibling helper and the branch."""
         shutil.copytree(os.path.join(self.ROOT, "scripts/orca"), os.path.join(self.repo, "scripts/orca"),
@@ -495,6 +495,36 @@ class HomelabPrTest(Base):
                 self.assertNotIn("MAIN", out)
                 self.assertIn("dowody", out)
                 self.assertEqual(run["end"], "failed", out)
+
+    def test_pr_open_refuses_a_file_line_alone(self):
+        """Review B B5 (PR 1075): a file:line anchor, backticked or bare, is no evidence; with the
+        anchors removed the value needs a command with its result, a commit SHA, red and green, or N/A."""
+        for name, dowody in (("backticked", ["A1=`scripts/orca/silnik.py:620`"]),
+                             ("bare", self.BARE[:1]),
+                             ("range", ["A1=`.ai/orca/workflows/homelab-pr.yaml:12-30` i scripts/x.py:5"]),
+                             ("command-without-result", ["A1=`python3 -m unittest t`"]),
+                             ("one-of-two", ["A1=commit 2605ec6b dodaje x", "A2=`scripts/x.py:3` → OK"])):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, dowody=dowody)
+                self.assertNotIn("MAIN", out)
+                self.assertIn("dowody", out)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_pr_open_keeps_each_evidence_form(self):
+        """The four prompt forms, an anchor next to a real command, and a commit SHA reach pr-opis."""
+        prompt = {n["id"]: n for n in self.wf["nodes"]}["pr-text"]["prompt"]
+        field = prompt.split('"dowody":', 1)[1].split('"delta":', 1)[0]
+        examples = re.findall(r'"(A\d+=[^"<]+)"', field)
+        for name, dowody in (("prompt", examples),
+                             ("anchor-and-command", ["A1=`scripts/orca/silnik.py:620`; `python3 t.py` → OK"]),
+                             ("sha", ["A1=commit 2605ec6bd1 zmienia scripts/x.py:12"])):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, dowody=dowody)
+                self.assertIn("MAIN", out)
 
     def test_pr_open_keeps_evidence_that_quotes_brak(self):
         """Review B B1 (PR 1075): BRAK counts only at the start of the value; a command or result
