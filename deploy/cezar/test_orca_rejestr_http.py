@@ -91,9 +91,7 @@ class ServerTest(unittest.TestCase):
         srv.ORCAD_START = os.path.join(self.tmp.name, "orcad-start")
         for code, want in (("0", (200, {"ok": True})), ("'SECRET'", (503, {"ok": False}))):
             with open(srv.ORCAD_START, "w") as f:
-                f.write("import sys
-sys.exit(%s if sys.argv[1:] == ['health'] else 9)
-" % code)
+                f.write("import sys; sys.exit(%s if sys.argv[1:] == ['health'] else 9)" % code)
             self.assertEqual(self.call("GET", "/zdrowie"), want)
         self.assertEqual(self.call("POST", "/zdrowie", body={})[0], 404)
 
