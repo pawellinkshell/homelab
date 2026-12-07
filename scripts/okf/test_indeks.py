@@ -57,6 +57,17 @@ class Tree(unittest.TestCase):
         self.assertIn("* [beets](../modules/beets/card.md) - music import inbox",
                       self.section(text, "## Dom (`home`)"))
 
+    def test_platform_agent_card_takes_its_section_from_agent_yaml(self):
+        # HOM-1137 moved agent cards to .ai/platform/services/<s>/agent/; they carry no domain
+        self.put(".ai/platform/services/pbs/agent/card.md", card("type: Module\ndescription: backup host\n"))
+        self.put(".ai/platform/services/pbs/agent/agent.yaml", "domain: home\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(indeks.main(["--write"], self.root), 0)
+        with open(os.path.join(self.root, ".ai/okf/index.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("* [pbs](../platform/services/pbs/agent/card.md) - backup host",
+                      self.section(text, "## Dom (`home`)"))
+
     def test_works_without_service_folders_and_links_resolve(self):
         # HOM-1113 A3: no .ai/cezar/services/ (after HOM-1127): runs, every link points to a file
         self.assertFalse(os.path.exists(os.path.join(self.root, ".ai/cezar/services")))
