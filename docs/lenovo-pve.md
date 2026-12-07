@@ -189,6 +189,7 @@ Osobny kontener, a nie CT 103, bo agenci Cezara mają pełną powłokę w worktr
 | Zasoby | 4 rdzenie, 6 GiB RAM (+2 GiB swap), `cpuunits 50`, 32 GB na `local-lvm`; usługa ma `MemoryMax=6G`. Limit 3 GiB (+1 GiB swap) z [HOM-542](https://linear.app/pawel-linkshell-homelab/issue/HOM-542) okazał się za mały: 1.12 CT dławił się ([HOM-793](https://linear.app/pawel-linkshell-homelab/issue/HOM-793)) |
 | Sieć | `192.168.51.16/24` statycznie w PVE, brama `192.168.51.1`, DNS `192.168.51.13` i `192.168.51.1`. Na routerze rezerwacja dla MAC `BC:24:11:96:C5:98` |
 | Usługa | `cezar.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1:4321`, repo `/home/dev/homelab`. Tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0` (bez terminala w przeglądarce). Agenci pracują z poziomem `medium` (`CLAUDE_CODE_EFFORT_LEVEL`, HOM-179). Plik: [`deploy/cezar`](https://github.com/pawellinkshell/homelab/tree/main/deploy/cezar) |
+| Serwer Orca | `orcad.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1` (zwykle port `6800`), start z kontenerem bez laptopa. Opis: [niżej](#serwer-orca-ct-104), [HOM-1186](https://linear.app/pawel-linkshell-homelab/issue/HOM-1186) |
 | Rejestr przebiegów Orca | `orca-rejestr.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1:4322`, za Caddy pod `http://cezar.home/orca/api/v1/` dla skryptów w CT 103 (login `claude-ct103`). Dane: `~dev/.local/state/homelab/orca-runs/` (w nocnym `vzdump`). Opis: [`deploy/cezar`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/README.md#rejestr-przebiegów-orca-dla-ct-103-hom-659), [HOM-659](https://linear.app/pawel-linkshell-homelab/issue/HOM-659) |
 | Agenci | Claude Code w `~/.npm-global/bin` użytkownika `dev`, jedyny runner. Model lokalny (OpenCode + Ollama) przetestowany i odrzucony — [wyniki pilota](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/README.md#wyniki-pilota-tylko-runner-claude), [HOM-68](https://linear.app/pawel-linkshell-homelab/issue/HOM-68) |
 | Bramka poleceń | Hook `PreToolUse` w `/etc/claude-code/managed-settings.json`: twarde reguły, lista dozwolonych, potem ocena ryzyka przez Jev; błąd oznacza blokadę ([HOM-74](https://linear.app/pawel-linkshell-homelab/issue/HOM-74), [opis](https://github.com/pawellinkshell/homelab/blob/main/docs/jev.md#bramka-poleceń-w-ct-104-hom-74)). Obok leży plik wspólny `managed-settings.d/10-wspolne.json` z `deploy/claude-code` ([HOM-718](https://linear.app/pawel-linkshell-homelab/issue/HOM-718)), bez hooków |
@@ -208,6 +209,18 @@ Uprawnienia:
 | Docker | Brak | — |
 
 Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove cezar-agent@pve diag` na `pve`; `systemctl stop caddy` i `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `cezar` w panelu Tailscale); `systemctl disable --now cezar` w CT 104 albo `pct stop 104`.
+
+#### Serwer Orca (`orcad`) { #serwer-orca-ct-104 }
+
+`orcad` prowadzi harmonogramy, boty i terminale agentów w CT 104. Instaluje i aktualizuje go aplikacja Orca z laptopa (`~dev/.orca-remote`), a [`orcad.service`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/orcad.service) uruchamia zainstalowaną wersję przy starcie kontenera ([HOM-1186](https://linear.app/pawel-linkshell-homelab/issue/HOM-1186)). Skrypt [`orcad-start`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/orcad-start) zostawia te same pliki stanu co laptop, więc laptop po połączeniu używa działającego serwera zamiast uruchamiać drugi.
+
+- **Start:** usługa rusza przed `ssh.service`, żeby laptop nie zdążył uruchomić własnego serwera. Gdy start się nie uda, SSH czeka najwyżej 90 s. Gdy serwer już działa albo Orca właśnie zmienia wersję, usługa pomija start bez błędu (`inactive`).
+- **Awaria:** ponowny start po 10 s, najwyżej 5 prób w 15 minut. Potem, po usunięciu przyczyny, root w CT 104: `systemctl reset-failed orcad.service && systemctl start orcad.service`.
+- **Sprawdzenie:** Gatus „Orca (serwer i rejestr)” i kafelek „Orca (CT 104)” pytają `http://192.168.51.16/orca/zdrowie`; `503` oznacza, że `orcad` nie działa. W CT 104: `systemctl status orcad.service`, `python3 -I /usr/local/lib/orca-rejestr/orcad-start health; echo $?` (0 = działa) jako `dev`, log `~dev/.orca-remote/orcad-<wersja>/orcad.log`. Nie wypisuj pliku `.orcad-readiness`: zawiera dane parowania.
+- **Wdrożenie:** `ssh pve-op deploy cezar` włącza usługę, ale nie restartuje działającego serwera. Zmiana w usłudze lub skrypcie działa od następnego startu.
+- **Wycofanie:** root w CT 104: `systemctl disable orcad.service` (bez `--now`, działający serwer zostaje). Od następnego startu kontenera serwer znów uruchamia laptop. `ssh pve-op deploy-rollback` wdrożenia, które dodało usługę, robi `disable --now`: jeśli serwer wystartował z usługi, zatrzyma go.
+
+Ograniczenia: serwer uruchomiony przez laptop (na przykład po aktualizacji Orca) działa poza usługą do następnego startu kontenera. Jego awarię pokaże Gatus, ale systemd go nie podniesie. Bez włączonych automatyzacji `orcad` może sam się zakończyć po 15 minutach bezczynności i usługa go wtedy nie wznawia.
 
 ### Runner GitHub Actions (CT 105) { #runner-github-actions-ct-105 }
 
