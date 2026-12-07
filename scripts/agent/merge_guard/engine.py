@@ -403,6 +403,9 @@ def _flow(facts, holds):
 
     for step in steps(facts):
         asked = [(stage,) + _ask(facts, stage) for stage in step]
+        # HOM-1188: the run limit is the PR's: no new run of the other reviewer on this SHA either
+        if any(stage_status(facts, s) == Status.RUN_LIMIT for s in step):
+            asked = [x for x in asked if x[1] not in STARTS]
         wanted = [a for _, a, _ in asked if a is not None]
         if not wanted:
             continue
