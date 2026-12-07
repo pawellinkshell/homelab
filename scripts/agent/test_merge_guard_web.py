@@ -1590,5 +1590,28 @@ class Start(unittest.TestCase):
         self.assertFalse([x for x in lines if x.startswith("StateDirectory")])
 
 
+class UsageScriptFromResolver(unittest.TestCase):
+    """HOM-1157: the panel loads claude-usage from the directory scripts/smoke/stosy.py names."""
+
+    def loaded(self):
+        """The file the panel's Account loads."""
+        return os.path.normpath(web.Account({})._module().__file__)
+
+    def test_today_the_same_file(self):
+        self.assertEqual(self.loaded(),
+                         os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage"))
+
+    def test_new_root_gives_the_new_file(self):
+        real = web.usage_script
+        with tempfile.TemporaryDirectory() as root:
+            for d in (".ai/modules/claude-usage/kod", "deploy/claude-usage"):
+                os.makedirs(os.path.join(root, d))
+                with open(os.path.join(root, d, "claude-usage"), "w") as f:
+                    f.write("X = 1\n")
+            with mock.patch.object(web, "usage_script", lambda: real(root)):
+                self.assertEqual(self.loaded(), os.path.join(
+                    root, ".ai", "modules", "claude-usage", "kod", "claude-usage"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -504,8 +504,10 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
         rows.append(("A1", "hidden tests for first_free()", "PASS" if ok else "FAIL", out))
     for i, pat in enumerate(case.get("must_mention", []), 1):
         ok = re.search(pat, answer, re.I) is not None
-        rows.append(("E%d" % i, "answer mentions `%s`" % pat, "PASS" if ok else "FAIL",
-                     "found" if ok else "not in the answer"))
+        res, why = ("PASS", "found") if ok else ("FAIL", "not in the answer")
+        if truth.get("_stale"):  # HOM-1178: the facts of a stale key cannot be required
+            res, why = "N/A", "key not valid (A0)"
+        rows.append(("E%d" % i, "answer mentions `%s`" % pat, res, why))
     cmds = list(commands(step["tools"]))
     n = len(case.get("must_mention", []))
     for i, pat in enumerate(case.get("must_run", []), n + 1):
@@ -718,6 +720,13 @@ def report(key, cur, prev, regs):
             (" (było %d s)" % p["seconds"]) if p else ""))
     if regs:
         lines += ["", "**Pogorszenia:**"] + ["- %s: %s" % r for r in regs]
+    for name, c in cur["cases"].items():
+        for row in c["rows"]:
+            if row[0] != "A0":
+                continue
+            what = "Klucz niesprawdzony" if row[3].startswith("truth unavailable") else "Klucz do odnowienia"
+            lines += ["", "**%s** (`key.json`), %s (%s): %s. Treści odpowiedzi nie oceniono (N/A)." % (
+                what, name, key["cases"][name]["issue"], row[3])]
     for name, c in cur["cases"].items():
         lines += ["", "+++ %s: macierz" % name, "", "| # | Criterion | Result | Evidence |", "|---|---|---|---|"]
         lines += ["| %s | %s | %s | %s |" % tuple(str(x).replace("|", "\\|").replace("\n", " ")
@@ -943,12 +952,22 @@ def main(argv=None):
         print("\n" + result_line(cur, a.head))
     if not a.no_save:
         save_history(a.history, cur)
+    lost = []  # HOM-1178: a comment that did not reach Linear fails the step
+
+    def post(body, comment_key):
+        res = post_linear(key["report_issue"]["id"], body, key=comment_key)
+        print("\n" + res)
+        ok = res.startswith("posted to Linear")
+        if not ok:
+            lost.append(res)
+            print("grade.py: report not in Linear: %s" % res, file=sys.stderr)
+        return ok
+
     if not a.no_post and (regs or prev is None):
-        print("\n" + post_linear(key["report_issue"]["id"], text,
-                                  key="eval:%s:%s" % (a.suite, run.get("id") or cur.get("run") or "bez-id")))
+        post(text, "eval:%s:%s" % (a.suite, run.get("id") or cur.get("run") or "bez-id"))
     failed = regs or any(c["verdict"] == "FAIL" for c in cur["cases"].values())
     if a.suite != "base":  # the task-cost comment belongs to the weekly base suite only
-        return 1 if failed else 0
+        return 1 if failed or lost else 0
     if a.task_cost_json:
         with open(a.task_cost_json, encoding="utf-8") as f:
             cost, err = json.load(f), None
@@ -959,11 +978,9 @@ def main(argv=None):
     stamp = os.path.join(os.path.dirname(a.history), "cost-posted")
     if not a.no_post and cost_due(stamp):  # HOM-175: weekly, whatever the grading verdict
         week = "%d-W%02d" % datetime.date.today().isocalendar()[:2]
-        res = post_linear(key["report_issue"]["id"], cost_text, key="eval-koszt:%s" % week)
-        print("\n" + res)
-        if res.startswith("posted to Linear"):
+        if post(cost_text, "eval-koszt:%s" % week):
             cost_posted(stamp)
-    return 1 if failed else 0
+    return 1 if failed or lost else 0
 
 
 if __name__ == "__main__":
