@@ -179,7 +179,7 @@ def gh(*args, input=None):
 
 def gh_pages(path):
     out = []
-    for line in gh("api", "--paginate", path, "--jq", ".[] | @json").splitlines():
+    for line in gh("api", "--paginate", path, "--jq", ".[] | @json").split("\n"):  # not splitlines(): JSON leaves U+2028 raw
         if line.strip():
             out.append(json.loads(line))
     return out

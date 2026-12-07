@@ -194,5 +194,33 @@ class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from scripts/
             self.assertEqual((r.returncode, r.stdout.strip()), (0, "A"), r.stderr)
 
 
+class GhLines(unittest.TestCase):  # HOM-1174 A1: gh emits U+2028 and friends raw inside a JSON line
+    def etykiety(self, patch, body):
+        pr = {"number": 7, "state": "OPEN", "headRefOid": SHA, "body": "", "labels": []}
+        replies = [json.dumps(x, ensure_ascii=False) + "\n"
+                   for x in (f("docs/x.md", patch=patch), {"body": body})]
+        with tempfile.TemporaryDirectory() as d:
+            gh = Path(d) / "gh"
+            gh.write_text("#!%s\nimport sys\na = ' '.join(sys.argv[1:])\n"
+                          "out = %s if a.startswith('pr view') else %s if '/files' in a else %s\n"
+                          "sys.stdout.buffer.write(out.encode('utf-8'))\n"
+                          % (sys.executable, ascii(json.dumps(pr)), ascii(replies[0]), ascii(replies[1])))
+            gh.chmod(0o755)
+            r = subprocess.run([sys.executable, str(HERE / "pr-etykiety"), "7", "--bez-linear", "--dry-run"],
+                               capture_output=True, text=True, timeout=60,
+                               env={**os.environ, "PR_ETYKIETY_GH": str(gh)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def test_line_separators_in_a_file_or_comment_do_not_change_the_labels(self):
+        plain = self.etykiety("+ab", marker(SHA, "pass"))
+        self.assertIn("klasa:A", plain)
+        for char in ("\u2028", "\u2029", "\x85"):
+            with self.subTest(char=ascii(char), where="patch"):
+                self.assertEqual(self.etykiety("+a%sb" % char, marker(SHA, "pass")), plain)
+            with self.subTest(char=ascii(char), where="comment"):
+                self.assertEqual(self.etykiety("+ab", "a%sb\n%s" % (char, marker(SHA, "pass"))), plain)
+
+
 if __name__ == "__main__":
     unittest.main()
