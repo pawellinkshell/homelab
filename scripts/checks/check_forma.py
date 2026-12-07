@@ -213,13 +213,17 @@ STATUS = {"A": "added", "M": "modified", "D": "removed", "R": "renamed", "C": "c
 
 
 def git_files(base, head="HEAD"):
+    # -z: without it Git C-quotes unusual paths; bytes: text mode would turn a CR in a path into LF.
+    out = subprocess.run(["git", "-C", ROOT, "diff", "--name-status", "-z", "-M",
+                          "%s...%s" % (base, head)], check=True, capture_output=True).stdout
+    fields = iter(os.fsdecode(out).split("\0")[:-1])
     files = []
-    for line in git("diff", "--name-status", "-M", "%s...%s" % (base, head)).splitlines():
-        parts = line.split("\t")
-        st = STATUS.get(parts[0][:1], "modified")
-        f = {"filename": parts[-1], "status": st}
+    for code in fields:
+        st = STATUS.get(code[:1], "modified")
+        old = next(fields) if st in ("renamed", "copied") else None
+        f = {"filename": next(fields), "status": st}
         if st == "renamed":
-            f["previous_filename"] = parts[1]
+            f["previous_filename"] = old
         files.append(f)
     return files
 

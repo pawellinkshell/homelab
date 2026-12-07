@@ -199,6 +199,12 @@ class RealSet(unittest.TestCase):
         self.assertIn("do oceny Jev: %d;" % n, out.getvalue())
         self.assertNotIn("nie dociera do Jev", out.getvalue())
 
+    def test_fallback_issue_is_hom_1177(self):  # HOM-1178 A5: the earlier HOM-133 is archived
+        with open(os.path.join(HERE, "gates.json"), encoding="utf-8") as f:
+            cfg = json.load(f)
+        self.assertEqual(cfg["linear"]["fallback_issue"],
+                         {"id": "8fbf03de-19be-4db2-bebd-749373587068", "ref": "HOM-1177"})
+
 
 if __name__ == "__main__":
     unittest.main()

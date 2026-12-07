@@ -71,7 +71,7 @@ class Podziel(unittest.TestCase):
         self.assertTrue(h.endswith("--pr 7 --wykonaj"))
 
     def test_name_status(self):
-        self.assertEqual(pp.parse_name_status("M\tdocs/a.md\nD\tx\nR087\told\tnew\nA\tn\n"),
+        self.assertEqual(pp.parse_name_status("M\0docs/a.md\0D\0x\0R087\0old\0new\0A\0n\0"),
                          [f("docs/a.md"), f("x", "removed"),
                           f("new", "renamed", previous_filename="old"), f("n", "added")])
 
@@ -126,6 +126,40 @@ class Wykonaj(unittest.TestCase):
         # the working copy and branch are untouched, no worktree is left behind
         self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "HEAD").strip(), "hom-1-x")
         self.assertEqual(len(git(self.repo, "worktree", "list").splitlines()), 1)
+
+    def test_changed_files_have_unquoted_names(self):
+        # HOM-1149 A1: Git C-quotes such names without -z, also the source of a rename
+        (self.repo / "deploy/spliit").mkdir(parents=True)
+        for name in ("ż.yml", 'tab\t"ż".yml'):
+            (self.repo / "deploy/spliit" / name).write_text("text of %s\n" % name, encoding="utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "names")
+        (self.repo / "deploy/spliit/ż.yml").write_text("new\n", encoding="utf-8")
+        git(self.repo, "mv", 'deploy/spliit/tab\t"ż".yml', "deploy/spliit/ó.yml")
+        git(self.repo, "commit", "-qam", "change")
+        self.assertCountEqual(pp.zmiany("HEAD~1", "HEAD", cwd=self.repo), [
+            f("deploy/spliit/ż.yml"),
+            f("deploy/spliit/ó.yml", "renamed", previous_filename='deploy/spliit/tab\t"ż".yml')])
+
+    def test_apply_moves_exactly_names_starting_with_colon(self):
+        # HOM-1150 A2: Git read a leading ":" as pathspec magic and moved or removed other files
+        changed = [":x.yml", ":(glob)*.md", ":!y"]
+        for name in changed + [":gone", "gone", ":old", "other.md"]:
+            (self.repo / name).write_text("base %s\n" % name)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "names")
+        for name in changed + ["other.md"]:
+            (self.repo / name).write_text("new %s\n" % name)
+        (self.repo / ":gone").unlink()
+        (self.repo / ":old").rename(self.repo / ":new")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "change")
+        base, sha = git(self.repo, "rev-parse", "HEAD~1", "HEAD").split()
+        for i, one in enumerate([f(n) for n in changed] + [
+                f(":gone", "removed"), f(":new", "renamed", previous_filename=":old")]):
+            pp.apply([one], base, sha, "part-%d" % i, "part", cwd=self.repo)
+            got = git(self.repo, "diff", "--name-only", "--no-renames", base, "part-%d" % i).split()
+            self.assertCountEqual(got, [n for n in (one.get("previous_filename"), one["filename"]) if n])
 
 
 class Wskazowki(unittest.TestCase):

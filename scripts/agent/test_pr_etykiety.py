@@ -2,6 +2,11 @@
 """Tests for scripts/agent/pr-etykiety (HOM-462): pure functions, no GitHub or Linear."""
 import importlib.machinery
 import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -136,6 +141,86 @@ class OrcaMarkerTest(unittest.TestCase):
         self.assertEqual(pe.recenzja([marker(sha, "fail"), orca], sha), "pass")
         second = "<!-- orca-pr-review-b run=0123456789ab sha=%s verdict=fail -->" % sha
         self.assertEqual(pe.recenzja([orca, second], sha), "pass")
+
+class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from scripts/smoke/stosy.py
+    def test_a1_parity_for_every_deploy_file_of_this_repo(self):
+        root = HERE.parent.parent
+        files = [p for p in (root / "deploy").rglob("*") if p.is_file()]
+        self.assertTrue(files)
+        for p in files:
+            name = p.relative_to(root).as_posix()
+            parts = name.split("/")
+            old = {parts[1]} if len(parts) > 2 and (root / "deploy" / parts[1] / "manifest.json").exists() else set()
+            self.assertEqual(pe.deploy_dirs([f(name)]), old, name)
+
+    def test_a2_moved_stack_needs_deploy(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / ".ai/modules/foo/kod").mkdir(parents=True)
+            (root / ".ai/modules/foo/kod/manifest.json").write_text("{}")
+            files = [f(".ai/modules/foo/kod/docker-compose.yml")]
+            self.assertEqual(pe.deploy_dirs(files, root), {"foo"})
+            pr = {"state": "MERGED", "headRefOid": SHA, "labels": []}
+            self.assertEqual(pe.desired(pr, files, [], [], root=root)["wdrozenie"], {"do-wdrożenia"})
+            self.assertEqual(pe.deploy_dirs([f(".ai/modules/foo/card.md")], root), set())
+
+    def test_a4_the_call_of_the_workflow_labels_a_merged_stack_change(self):
+        # .github/workflows/pr-etykiety.yml: full checkout of main, `pr-etykiety N --bez-linear`; gh is faked
+        pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "", "labels": []}
+        with tempfile.TemporaryDirectory() as d:
+            gh = Path(d) / "gh"
+            gh.write_text("#!%s\nimport json, sys\na = ' '.join(sys.argv[1:])\n"
+                          "if a.startswith('pr view'):\n    print(%r)\n"
+                          "elif '/files' in a:\n    print(%r)\n"
+                          % (sys.executable, json.dumps(pr), json.dumps(f("deploy/homepage/config/services.yaml"))))
+            gh.chmod(0o755)
+            r = subprocess.run([sys.executable, str(HERE / "pr-etykiety"), "7", "--bez-linear", "--dry-run"],
+                               capture_output=True, text=True, timeout=60,
+                               env={**os.environ, "PR_ETYKIETY_GH": str(gh)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "#7 +do-wdrożenia +klasa:B (dry-run)")
+
+    def test_klasa_loads_from_a_tree_without_scripts_smoke(self):
+        # pr-review form_check extracts only these dirs of origin/main and loads pr-etykiety there
+        with tempfile.TemporaryDirectory() as d:
+            for sub in ("checks", "agent", "orca"):
+                shutil.copytree(HERE.parent / sub, Path(d) / "scripts" / sub,
+                                ignore=shutil.ignore_patterns("__pycache__"))
+            code = ("import importlib.machinery as m, importlib.util as u, sys;"
+                    "l = m.SourceFileLoader('pe', sys.argv[1]); mod = u.module_from_spec(u.spec_from_loader('pe', l));"
+                    "l.exec_module(mod); print(mod.klasa([{'filename': 'docs/x.md'}]))")
+            r = subprocess.run([sys.executable, "-c", code, str(Path(d) / "scripts/agent/pr-etykiety")],
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, "A"), r.stderr)
+
+
+class GhLines(unittest.TestCase):  # HOM-1174 A1: gh emits U+2028 and friends raw inside a JSON line
+    def etykiety(self, patch, body):
+        pr = {"number": 7, "state": "OPEN", "headRefOid": SHA, "body": "", "labels": []}
+        replies = [json.dumps(x, ensure_ascii=False) + "\n"
+                   for x in (f("docs/x.md", patch=patch), {"body": body})]
+        with tempfile.TemporaryDirectory() as d:
+            gh = Path(d) / "gh"
+            gh.write_text("#!%s\nimport sys\na = ' '.join(sys.argv[1:])\n"
+                          "out = %s if a.startswith('pr view') else %s if '/files' in a else %s\n"
+                          "sys.stdout.buffer.write(out.encode('utf-8'))\n"
+                          % (sys.executable, ascii(json.dumps(pr)), ascii(replies[0]), ascii(replies[1])))
+            gh.chmod(0o755)
+            r = subprocess.run([sys.executable, str(HERE / "pr-etykiety"), "7", "--bez-linear", "--dry-run"],
+                               capture_output=True, text=True, timeout=60,
+                               env={**os.environ, "PR_ETYKIETY_GH": str(gh)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def test_line_separators_in_a_file_or_comment_do_not_change_the_labels(self):
+        plain = self.etykiety("+ab", marker(SHA, "pass"))
+        self.assertIn("klasa:A", plain)
+        for char in ("\u2028", "\u2029", "\x85"):
+            with self.subTest(char=ascii(char), where="patch"):
+                self.assertEqual(self.etykiety("+a%sb" % char, marker(SHA, "pass")), plain)
+            with self.subTest(char=ascii(char), where="comment"):
+                self.assertEqual(self.etykiety("+ab", "a%sb\n%s" % (char, marker(SHA, "pass"))), plain)
+
 
 if __name__ == "__main__":
     unittest.main()

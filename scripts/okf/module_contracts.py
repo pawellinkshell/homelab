@@ -21,10 +21,11 @@ import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import miniyaml  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "smoke"))
+import stosy  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OWNER_DIRS = (".ai/modules", ".ai/platform/services")
-DEPLOY_REF = re.compile(r"^deploy/([^/*]+)/\*\*$")
 POLICY = "deploy/pve-op/policy.toml"
 SMOKE_PY = "scripts/smoke/smoke.py"
 # The smoke runner's data, committed twice like every file of scripts/smoke (test_smoke_copy.py).
@@ -63,6 +64,13 @@ CHECKS = {  # kind: (required keys, optional keys) besides name and kind
     "units": ({"unit": NAME}, {"oneshot": TRUE}),
     "custom": ({"fn": NAME}, {}),
 }
+
+
+def ref_stack(ref):
+    """Stack of a code_refs entry that names a whole stack folder (`<folder>/**`), else None."""
+    s = stosy.stos_z_sciezki(ref)
+    whole = s and "*" not in s and ref in {p.format(x=s) + "/**" for p in stosy.KORZENIE}
+    return s if whole else None
 
 
 def _read(root, rel):
@@ -176,7 +184,7 @@ def _owner(errors, root, owner, text, policy, functions, steps, seen):
         errors.append(f"{where}: no card.md with frontmatter next to it")
         return None
     refs = refs if isinstance(refs, list) else [refs]
-    stacks = sorted({m.group(1) for m in (DEPLOY_REF.match(str(r)) for r in refs) if m})
+    stacks = sorted({s for s in (ref_stack(str(r)) for r in refs) if s})
     if len(stacks) > 1:
         errors.append(f"{where}: card has several deploy folders ({', '.join(stacks)}): no module.yaml")
         return None
@@ -184,13 +192,13 @@ def _owner(errors, root, owner, text, policy, functions, steps, seen):
     manifest = {}
     if stacks:
         try:
-            manifest = json.loads(_read(root, f"deploy/{stack}/manifest.json") or "")
+            manifest = json.loads(_read(root, stosy.manifest(stack, root=root)) or "")
         except ValueError:
-            errors.append(f"{where}: deploy/{stack}/manifest.json missing or not JSON")
+            errors.append(f"{where}: {stosy.manifest(stack, root=root)} missing or not JSON")
             return None
     top = _keys(errors, where, data, {}, {k: ANY for k in ("smoke", "deploy", "backup", "hoststats")}
                 if stacks else {"smoke": ANY})
-    compose = _read(root, f"deploy/{stack}/docker-compose.yml") if stacks else None
+    compose = _read(root, stosy.katalog(stack, root=root) + "/docker-compose.yml") if stacks else None
     services = (miniyaml.loads(compose or "") or {}).get("services") or {}
     if "smoke" in top:
         _smoke(errors, f"{where}: smoke", top["smoke"], manifest, functions)
@@ -266,9 +274,9 @@ def _without_file(root, policy, have):
                 refs = (miniyaml.loads(card.group(1)) or {}).get("code_refs") or []
             except Exception:  # noqa: BLE001, S112 - check_okf reports a broken card
                 continue
-            stacks = {m.group(1) for m in (DEPLOY_REF.match(str(r)) for r in refs) if m}
+            stacks = {s for s in (ref_stack(str(r)) for r in refs) if s}
             if len(stacks) == 1 and (stack := stacks.pop()) in policy \
-                    and _read(root, f"deploy/{stack}/manifest.json") is not None:
+                    and _read(root, stosy.manifest(stack, root=root)) is not None:
                 errors.append(f"{parent}/{name}: no module.yaml, but {stack} is in {POLICY}")
     return errors
 
@@ -281,7 +289,7 @@ def smoke_data(root, owners):
     for owner, (stack, top) in sorted(owners.items(), key=lambda o: o[1][0]):
         if stack in data:
             errors.append(f"{owner}/module.yaml: a second owner of stack {stack}")
-        manifest = json.loads(_read(root, f"deploy/{stack}/manifest.json") or "{}")
+        manifest = json.loads(_read(root, stosy.manifest(stack, root=root)) or "{}")
         smoke, entry = top.get("smoke", {}), {}
         checks = [dict(c) for c in smoke.get("checks", [])]
         for c in checks:
@@ -317,7 +325,7 @@ def backup_data(root, owners):
         pbs += [{"stack": stack, **e} for e in backup.get("pbs", [])]
         offsite += [{"stack": stack, **e} for e in backup.get("offsite", [])]
         if "dump" in backup:
-            manifest = json.loads(_read(root, f"deploy/{stack}/manifest.json") or "{}")
+            manifest = json.loads(_read(root, stosy.manifest(stack, root=root)) or "{}")
             # shortcut: the runner dumps databases of CT 101 only, until a module elsewhere needs it
             if manifest.get("ct") != "101":
                 errors.append(f"{owner}/module.yaml: backup.dump works only for a stack in CT 101")
@@ -343,8 +351,8 @@ def hoststats_data(root, owners):
             dumps.append((order, stack, own["dump_name"]))
         if "update_tile" not in own:
             continue
-        ct = json.loads(_read(root, f"deploy/{stack}/manifest.json") or "{}").get("ct")
-        compose = miniyaml.loads(_read(root, f"deploy/{stack}/docker-compose.yml") or "") or {}
+        ct = json.loads(_read(root, stosy.manifest(stack, root=root)) or "{}").get("ct")
+        compose = miniyaml.loads(_read(root, stosy.katalog(stack, root=root) + "/docker-compose.yml") or "") or {}
         project = compose.get("name") or stack
         container = {s: (v or {}).get("container_name") or f"{project}-{s}-1"
                      for s, v in (compose.get("services") or {}).items()}

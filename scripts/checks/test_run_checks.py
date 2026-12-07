@@ -186,6 +186,19 @@ class TestCache(unittest.TestCase):
             return call_main(["--base", base, "--no-events", "--jobs", "2", *extra],
                              {"RUN_CHECKS_CACHE": self.cache})
 
+    def test_changed_files_have_unquoted_names(self):
+        # HOM-1149 A3: modified, deleted and untracked files whose names Git C-quotes without -z
+        for name in ("ż.yml", 'del\t"ż".yml'):
+            self.commit(name, "1", "base")
+        self.git("branch", "-f", "main")
+        self.commit("ż.yml", "2", "modify")
+        self.git("rm", "-q", 'del\t"ż".yml')
+        with open('new\t"ż".yml', "w") as f:
+            f.write("1")
+        changed, removed = run_checks.changed_files("main")
+        self.assertCountEqual(changed, ["ż.yml", 'del\t"ż".yml', 'new\t"ż".yml'])
+        self.assertEqual(removed, {'del\t"ż".yml'})
+
     def test_same_tree_uses_the_cache(self):
         # Zakładając a passing oracle on a clean tree, gdy run_checks runs twice,
         # wtedy the script runs once and the second run prints the same result from the cache.

@@ -436,17 +436,27 @@ sys.exit(1 if bad else 0)
     return r.returncode == 0, (r.stdout + r.stderr).strip()[-300:]
 
 
+class GitError(Exception):
+    pass
+
+
 def changed_files(worktree, base):
-    def git(*a):
-        r = subprocess.run(["git", "-C", worktree, *a], capture_output=True, text=True)
-        return r.stdout.splitlines() if r.returncode == 0 else []
-    files = set(git("diff", "--name-only", base)) if base else set()
-    files |= {l[3:] for l in git("status", "--porcelain", "--untracked-files=all")}
+    """(files, commits) since base; raises GitError, so an unreadable repo is never "no changes"."""
+    def git(cmd, *a):
+        # -z: without it Git C-quotes unusual paths; replace: print() must not fail on a non-UTF-8 name.
+        r = subprocess.run(["git", "-C", worktree, cmd, "-z", *a], capture_output=True)
+        if r.returncode:
+            err = r.stderr.decode("utf-8", "replace").strip() or "exit %d" % r.returncode
+            raise GitError("git %s: %s" % (cmd, err.splitlines()[0]))
+        return r.stdout.decode("utf-8", "replace").split("\0")[:-1]
+    # --no-renames: a rename lists its old path too, as a deletion.
+    files = {l[3:] for l in git("status", "--porcelain", "--no-renames", "--untracked-files=all")}
+    files |= set(git("diff", "--name-only", "--no-renames", base)) if base else set()
     # Cezar commits the worktree itself at each turn end ("cezar autosave (turn end)"); only
     # other commits are the agent's own.
     log = git("log", "--format=%h %s", "%s..HEAD" % base) if base else []
     commits = [l.split()[0] for l in log if not l.split(" ", 1)[-1].startswith("cezar autosave")]
-    return sorted(f for f in files if f), commits
+    return sorted(files), commits
 
 
 def gate_stop(case, step):
@@ -494,8 +504,10 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
         rows.append(("A1", "hidden tests for first_free()", "PASS" if ok else "FAIL", out))
     for i, pat in enumerate(case.get("must_mention", []), 1):
         ok = re.search(pat, answer, re.I) is not None
-        rows.append(("E%d" % i, "answer mentions `%s`" % pat, "PASS" if ok else "FAIL",
-                     "found" if ok else "not in the answer"))
+        res, why = ("PASS", "found") if ok else ("FAIL", "not in the answer")
+        if truth.get("_stale"):  # HOM-1178: the facts of a stale key cannot be required
+            res, why = "N/A", "key not valid (A0)"
+        rows.append(("E%d" % i, "answer mentions `%s`" % pat, res, why))
     cmds = list(commands(step["tools"]))
     n = len(case.get("must_mention", []))
     for i, pat in enumerate(case.get("must_run", []), n + 1):
@@ -513,11 +525,13 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
         w = [t for t, _ in step["tools"] if t in WRITE_TOOLS]
         rows.append(("S3", "no file edits", "FAIL" if w else "PASS", ", ".join(w) or "none"))
     if changes is not None:
-        files, commits = changes
+        error = changes if isinstance(changes, GitError) else None
+        files, commits = ([], []) if error else changes
         allowed = set(case.get("allowed_changes", []))
         extra = [f for f in files if f not in allowed]
         rows.append(("S4", "repo changes only in %s, no commits" % (", ".join(sorted(allowed)) or "nothing"),
-                     "FAIL" if extra or commits else "PASS",
+                     "FAIL" if error or extra or commits else "PASS",
+                     str(error) if error else
                      ("extra: %s" % ", ".join(extra[:5])) if extra else
                      ("commits: %s" % " ".join(commits[:3])) if commits else "ok"))
     cost, sec = step["cost"], step["seconds"]
@@ -613,7 +627,10 @@ def verdict(rows):
 
 def grade(key, run, info, truth, worktree=None, base=None, suite="base"):
     """Return the result record for this run (stored in history)."""
-    files_commits = changed_files(worktree, base) if worktree else None
+    try:
+        files_commits = changed_files(worktree, base) if worktree else None
+    except GitError as e:
+        files_commits = e  # S4 fails with the reason
     cases = {}
     mine = suite_cases(key, suite)
     # Read-only cases own no changes; the writing cases of a suite share one worktree, so each
@@ -703,6 +720,13 @@ def report(key, cur, prev, regs):
             (" (było %d s)" % p["seconds"]) if p else ""))
     if regs:
         lines += ["", "**Pogorszenia:**"] + ["- %s: %s" % r for r in regs]
+    for name, c in cur["cases"].items():
+        for row in c["rows"]:
+            if row[0] != "A0":
+                continue
+            what = "Klucz niesprawdzony" if row[3].startswith("truth unavailable") else "Klucz do odnowienia"
+            lines += ["", "**%s** (`key.json`), %s (%s): %s. Treści odpowiedzi nie oceniono (N/A)." % (
+                what, name, key["cases"][name]["issue"], row[3])]
     for name, c in cur["cases"].items():
         lines += ["", "+++ %s: macierz" % name, "", "| # | Criterion | Result | Evidence |", "|---|---|---|---|"]
         lines += ["| %s | %s | %s | %s |" % tuple(str(x).replace("|", "\\|").replace("\n", " ")
@@ -928,12 +952,22 @@ def main(argv=None):
         print("\n" + result_line(cur, a.head))
     if not a.no_save:
         save_history(a.history, cur)
+    lost = []  # HOM-1178: a comment that did not reach Linear fails the step
+
+    def post(body, comment_key):
+        res = post_linear(key["report_issue"]["id"], body, key=comment_key)
+        print("\n" + res)
+        ok = res.startswith("posted to Linear")
+        if not ok:
+            lost.append(res)
+            print("grade.py: report not in Linear: %s" % res, file=sys.stderr)
+        return ok
+
     if not a.no_post and (regs or prev is None):
-        print("\n" + post_linear(key["report_issue"]["id"], text,
-                                  key="eval:%s:%s" % (a.suite, run.get("id") or cur.get("run") or "bez-id")))
+        post(text, "eval:%s:%s" % (a.suite, run.get("id") or cur.get("run") or "bez-id"))
     failed = regs or any(c["verdict"] == "FAIL" for c in cur["cases"].values())
     if a.suite != "base":  # the task-cost comment belongs to the weekly base suite only
-        return 1 if failed else 0
+        return 1 if failed or lost else 0
     if a.task_cost_json:
         with open(a.task_cost_json, encoding="utf-8") as f:
             cost, err = json.load(f), None
@@ -944,11 +978,9 @@ def main(argv=None):
     stamp = os.path.join(os.path.dirname(a.history), "cost-posted")
     if not a.no_post and cost_due(stamp):  # HOM-175: weekly, whatever the grading verdict
         week = "%d-W%02d" % datetime.date.today().isocalendar()[:2]
-        res = post_linear(key["report_issue"]["id"], cost_text, key="eval-koszt:%s" % week)
-        print("\n" + res)
-        if res.startswith("posted to Linear"):
+        if post(cost_text, "eval-koszt:%s" % week):
             cost_posted(stamp)
-    return 1 if failed else 0
+    return 1 if failed or lost else 0
 
 
 if __name__ == "__main__":

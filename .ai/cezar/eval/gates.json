@@ -56,6 +56,6 @@
   "jev_budget_usd": 0.25,
   "linear": {
     "team_id": "ea0628da-4695-4a32-9e81-6f6b2124274b",
-    "fallback_issue": {"id": "2182ba31-e34d-48b8-8bbe-05de4d1e5e4f", "ref": "HOM-133"}
+    "fallback_issue": {"id": "8fbf03de-19be-4db2-bebd-749373587068", "ref": "HOM-1177"}
   }
 }

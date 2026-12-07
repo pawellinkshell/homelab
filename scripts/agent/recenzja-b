@@ -213,25 +213,26 @@ def findings(files, read, agents):
     return list(dict.fromkeys(out))
 
 
-def git(*args):
-    r = subprocess.run(["git", *args], capture_output=True, text=True)
+def git(*args, text=True):
+    # literal: a file name starting with ":" is not pathspec magic (HOM-1150)
+    r = subprocess.run(["git", "--literal-pathspecs", *args], capture_output=True, text=text)
     if r.returncode:
-        raise RuntimeError("git %s: %s" % (" ".join(args), r.stderr.strip()))
-    return r.stdout
+        raise RuntimeError("git %s: %s" % (" ".join(args), os.fsdecode(r.stderr).strip()))
+    return os.fsdecode(r.stdout)
 
 
 def git_files(base, head):
     """PR file entries from git, the shape GitHub's /pulls/<n>/files returns."""
     merge_base = git("merge-base", base, head).strip()
     files = []
-    for line in git("diff", "--name-status", "-M", merge_base, head).splitlines():
-        parts = line.split("\t")
-        st = parts[0][:1]
-        if st == "R":
-            f = {"filename": parts[2], "previous_filename": parts[1], "status": "renamed"}
+    # -z: without it Git C-quotes unusual paths; bytes: text mode would turn a CR in a path into LF.
+    fields = iter(git("diff", "--name-status", "-z", "-M", merge_base, head, text=False).split("\0")[:-1])
+    for st in fields:
+        if st[:1] == "R":
+            f = {"previous_filename": next(fields), "filename": next(fields), "status": "renamed"}
         else:
-            f = {"filename": parts[1],
-                 "status": {"A": "added", "D": "removed"}.get(st, "modified")}
+            f = {"filename": next(fields),
+                 "status": {"A": "added", "D": "removed"}.get(st[:1], "modified")}
         if f["status"] != "removed":
             d = git("diff", "--no-color", "-U0", merge_base, head, "--", f["filename"])
             f["patch"] = None if "Binary files" in d and "@@" not in d else d
@@ -253,7 +254,7 @@ def git_reader(ref):
             except UnicodeDecodeError as e:  # a file we cannot read is not a missing file
                 raise ReadError("%s: not UTF-8 (%s)" % (path, e))
         # absent only when a successful tree lookup lists nothing: no parsing of git's message
-        t = subprocess.run(["git", "ls-tree", "--full-tree", "--name-only", ref, "--", path], capture_output=True)
+        t = subprocess.run(["git", "--literal-pathspecs", "ls-tree", "--full-tree", "--name-only", ref, "--", path], capture_output=True)
         if not t.returncode and not t.stdout.strip():
             return None
         raise ReadError("%s: %s" % (path, err.strip()))

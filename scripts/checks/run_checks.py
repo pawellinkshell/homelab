@@ -77,8 +77,8 @@ KEY_ENV = ("PR_AUTHOR", "CEZ_HEAD", "GITHUB_EVENT_PATH", "PR_BODY", "HEAD_SHA", 
            "OKF_BIN", "OKF_SCORECARD", "ZDARZENIA_PLIK")
 
 
-def git(*args):
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+def git(*args, text=True):
+    return os.fsdecode(subprocess.run(["git", *args], check=True, capture_output=True, text=text).stdout)
 
 
 def changed_files(base):
@@ -86,15 +86,13 @@ def changed_files(base):
     merge_base = git("merge-base", base, "HEAD").strip()
     changed, removed = set(), set()
     # --no-renames: a rename shows up as D old + A new, so the old path counts as removed.
-    lines = git("diff", "--name-status", "--no-renames", merge_base).splitlines()
-    lines += ["A\t" + p for p in git("ls-files", "--others", "--exclude-standard").splitlines()]
-    for line in lines:
-        status, _, path = line.partition("\t")
-        if not path:
-            continue
+    # -z: without it Git C-quotes unusual paths; bytes: text mode would turn a CR in a path into LF.
+    fields = git("diff", "--name-status", "-z", "--no-renames", merge_base, text=False).split("\0")[:-1]
+    for status, path in zip(fields[::2], fields[1::2]):
         changed.add(path)
-        if status.startswith("D"):
+        if status == "D":
             removed.add(path)
+    changed.update(git("ls-files", "-z", "--others", "--exclude-standard", text=False).split("\0")[:-1])
     return sorted(changed), removed
 
 

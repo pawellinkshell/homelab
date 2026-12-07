@@ -76,7 +76,7 @@ class GitReadErrorTest(unittest.TestCase):
         asked = self.asked = []
         files = dict(files, **{".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS})
         def run(cmd, **kw):
-            if cmd[1] == "ls-tree":
+            if "ls-tree" in cmd:
                 self.assertIn("--full-tree", cmd)  # same root-relative path as `git show ref:path`
                 # a successful lookup lists the path when the tree has it
                 p = cmd[-1]
@@ -114,7 +114,7 @@ class GitReadErrorTest(unittest.TestCase):
     def test_failed_read_naming_a_missing_path_is_still_an_error(self):
         # the message alone never proves absence: the tree lookup does
         def run(cmd, **kw):
-            if cmd[1] == "ls-tree":
+            if "ls-tree" in cmd:
                 return subprocess.CompletedProcess(cmd, 128, b"", b"fatal: bad object")
             return subprocess.CompletedProcess(cmd, 128, b"", b"fatal: path 'x' does not exist in 'main'")
         with mock.patch.object(rb.subprocess, "run", run):
@@ -407,6 +407,43 @@ class GitModeTest(unittest.TestCase):
         r = subprocess.run(["python3", "-I", str(SCRIPT), "--base", "nope"], cwd=self.d,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
+
+    def test_unusual_names_are_unquoted_and_have_a_patch(self):
+        # HOM-1149 A2: a C-quoted name matched no file, so the patch was empty
+        names = ["deploy/spliit/ż.yml", 'deploy/spliit/tab\t"q".yml']
+        for name in names:
+            self.write(name, "k: added\n")
+        self.commit()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.d)
+        files = rb.git_files("main", "HEAD")
+        self.assertCountEqual([f["filename"] for f in files], names)
+        for f in files:
+            self.assertEqual(rb.added_lines(f["patch"]), "k: added")
+
+    def test_names_starting_with_colon_have_their_own_patch(self):
+        # HOM-1150 A1: Git read a leading ":" as pathspec magic: empty patch, or other files' lines
+        names = [":x.yml", ":!y", ":(glob)*.md"]
+        for name in names + ["a.md"]:
+            (self.d / name).write_text("k: %s\n" % name)
+        self.commit()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.d)
+        patches = {f["filename"]: rb.added_lines(f["patch"]) for f in rb.git_files("main", "HEAD")}
+        self.assertEqual(patches, {n: "k: %s" % n for n in names + ["a.md"]})
+        # the same names in git_reader: its ls-tree lookup must find them, not die or list nothing
+        for name in names:
+            with mock.patch.object(rb.subprocess, "run", side_effect=_show_fails(subprocess.run)):
+                with self.assertRaises(rb.ReadError, msg=name):
+                    rb.git_reader("HEAD")(name)
+
+
+def _show_fails(real):
+    def run(cmd, **kw):
+        if "show" in cmd:
+            return subprocess.CompletedProcess(cmd, 128, b"", b"broken object")
+        return real(cmd, **kw)
+    return run
 
 
 if __name__ == "__main__":
