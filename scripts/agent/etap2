@@ -117,11 +117,12 @@ PVE_OP = re.compile(r"pve-op", re.I)
 # The arguments each pve-op operation takes, as its plan() parses them (regex over " <arg> <arg>..."); one
 # table for every operation a plan may name, and a test pins its keys to the operations of pve-op (HOM-1143 B5).
 _T, _NAME, _SNAP = "[A-Za-z0-9][A-Za-z0-9._@:-]*", "[a-z0-9-]+", "[A-Za-z][A-Za-z0-9_-]{0,31}"
-_SINCE, _LINES = "[1-9][0-9]{0,2}[mhd]", "(?:[1-9][0-9]?|[1-4][0-9]{2}|500)"
+_UNIT = r"[A-Za-z0-9][A-Za-z0-9_.@:-]{0,79}\.(?:service|timer)"  # UNIT of pve-op: a full unit name (B5)
+_SINCE, _LINES ="[1-9][0-9]{0,2}[mhd]", "(?:[1-9][0-9]?|[1-4][0-9]{2}|500)"
 SYNTAX = {x: re.compile(y) for x, y in {
     "help": "", "recent": "(?: [1-9][0-9]{0,2})?", "drift": "(?: json)?",
-    "status": " %s %s" % (_T, _T), "run-unit": " %s %s" % (_T, _T), "restart": " %s %s" % (_T, _T),
-    "logs": " %s %s(?: --since %s(?: --lines %s)?| --lines %s(?: --since %s)?)?" % (_T, _T, _SINCE, _LINES, _LINES, _SINCE),
+    "status": " %s %s" % (_T, _UNIT), "run-unit": " %s %s" % (_T, _UNIT), "restart": " %s %s" % (_T, _UNIT),
+    "logs": " %s %s(?: --since %s(?: --lines %s)?| --lines %s(?: --since %s)?)?" % (_T, _UNIT, _SINCE, _LINES, _LINES, _SINCE),
     "diag": " %s (?:config|disk|storage|snapshots|docker|sums)" % _T,
     "snapshot": " %s %s" % (_T, _SNAP), "apt-upgrade": " " + _T, "mkdir-app": " %s %s" % (_T, _NAME),
     "deploy": " " + _NAME, "deploy-diff": " " + _NAME, "deploy-rollback": " " + _NAME,
