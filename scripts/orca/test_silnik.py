@@ -370,6 +370,16 @@ class HomelabPrTest(Base):
         run = self.walk()
         self.assertEqual(run["end"], "pr-text", self.check_output(run))
 
+    def test_non_utf8_path_is_classified(self):
+        """Review B B5 (PR 1075): a class A path that is not UTF-8 is classified, not an error."""
+        self.branch()
+        self.write("docs/a.md")
+        with open(os.path.join(os.fsencode(self.repo), b"docs/z\xff.md"), "w") as f:
+            f.write("x\n")
+        self.commit()
+        run = self.walk()
+        self.assertEqual(run["end"], "pr-text", self.check_output(run))
+
     def test_pr_writer_change_alone_skips_the_owner(self):
         """Review B B5 (PR 1075): pr-utworz is class B; pr-open runs main's copy, not this one."""
         self.branch()
@@ -472,7 +482,12 @@ class HomelabPrTest(Base):
                 ("red-green", ["A1=BRAK: test t czerwony @ec5c108b → zielony @2605ec6b"]),
                 ("lower", ["A1= brak : nic"]),
                 ("not-a-list", "A1=BRAK: x"),
-                ("not-a-string", [["A1=BRAK: x"]])):
+                ("not-a-string", [["A1=BRAK: x"]]),
+                ("no-key", ["BRAK: x"]),
+                ("empty", [""]),
+                ("other-key", ["B1=`cmd` → OK"]),
+                ("unicode-digit", ["A\u0661=`cmd` → OK"]),
+                ("no-dowody", None)):
             with self.subTest(name):
                 self.tearDown()
                 self.setUp()
@@ -480,6 +495,17 @@ class HomelabPrTest(Base):
                 self.assertNotIn("MAIN", out)
                 self.assertIn("dowody", out)
                 self.assertEqual(run["end"], "failed", out)
+
+    def test_pr_open_keeps_evidence_that_quotes_brak(self):
+        """Review B B1 (PR 1075): BRAK counts only at the start of the value; a command or result
+        that contains `=BRAK` is evidence and reaches pr-opis."""
+        for name, dowody in (("command", ["A1=`grep -c x=BRAK f` → 0"]),
+                             ("result", ["A1=`python3 t.py` → stan=BRAK (oczekiwany)", "A2= `x` → OK"])):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, dowody=dowody)
+                self.assertIn("MAIN", out)
 
     # The one line every node uses before it loads a script it trusts (review B B3, PR 1075).
     PIN = ('git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" '
@@ -598,7 +624,12 @@ class HomelabPrTest(Base):
                 ("not-a-list", '{"ok": true, "result": {"comments": "x"}}'),
                 ("not-a-dict", '{"ok": true, "result": {"comments": ["x"]}}'),
                 ("bad-body", '{"ok": true, "result": {"comments": [{"body": 5}]}}'),
-                ("one-bad", '{"ok": true, "result": {"comments": [{"body": "a"}, {"body": ["b"]}]}}')):
+                ("one-bad", '{"ok": true, "result": {"comments": [{"body": "a"}, {"body": ["b"]}]}}'),
+                ("no-ok", '{"result": {"comments": []}}'),
+                ("ok-not-true", '{"ok": 1, "result": {"comments": []}}'),
+                ("no-body", '{"ok": true, "result": {"comments": [{}]}}'),
+                ("null-body", '{"ok": true, "result": {"comments": [{"body": null}]}}'),
+                ("not-an-object", '[]')):
             with self.subTest(name):
                 self.tearDown()
                 self.setUp()
