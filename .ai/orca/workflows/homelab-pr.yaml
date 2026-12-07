@@ -177,6 +177,40 @@ nodes:
     condition:
       kind: paths-changed
       glob: "scripts/agent/test_automerge.py"
+  - id: c-pr-writer
+    name: Class C - code pr-open runs?
+    # pr-open runs scripts/agent/pr-utworz from the branch with the push token (review B B3,
+    # PR 1075). Exit 0: no changed file is code it loads (LOADED, the class C ones come in
+    # c-classes) or a new module that shadows a standard or NAMES module in DIRS. Exit 1: listed
+    # in the output; any error is also non-zero, so it goes to the owner. test_silnik walks the
+    # real loads and fails when one is missing here.
+    type: check
+    command: |
+      git fetch -q origin main &&
+      python3 -I - <<'EOF'
+      import os, subprocess, sys
+      LOADED = """
+      scripts/agent/kryteria-dowody scripts/agent/linear scripts/agent/merge_guard/tryb.py
+      scripts/agent/pr-etykiety scripts/agent/pr-utworz scripts/agent/recenzja-b
+      scripts/agent/sprzataj scripts/agent/zdarzenie scripts/orca/przebieg scripts/orca/raport
+      scripts/orca/rejestr.py scripts/raport/raport scripts/smoke/stosy.py
+      """.split()
+      DIRS = """
+      scripts/agent scripts/agent/merge_guard scripts/checks scripts/orca scripts/raport scripts/smoke
+      """.split()
+      NAMES = """yaml""".split()
+      base = os.environ.get("ORCA_BASE") or "main"
+      ref = "origin/" + base
+      if subprocess.run(["git", "rev-parse", "-q", "--verify", ref], capture_output=True).returncode:
+          ref = base
+      files = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", ref + "...HEAD"],
+                             capture_output=True, text=True, check=True).stdout.split("\0")
+      names = set(sys.stdlib_module_names) | set(NAMES)
+      hits = [f for f in files if f in LOADED or any(
+          f.startswith(d + "/") and f[len(d) + 1:].split("/")[0].split(".")[0] in names for d in DIRS)]
+      print("Code pr-open runs:\n" + "\n".join(hits) if hits else "No code pr-open runs changed.")
+      sys.exit(1 if hits else 0)
+      EOF
   - id: c-classes
     name: Class C - full rule
     # Exit 0: every changed file is class A or B. Exit 1: a class C file or a file in no class
@@ -386,7 +420,11 @@ edges:
   - from: c-test-automerge.true
     to: owner
   - from: c-test-automerge.false
+    to: c-pr-writer
+  - from: c-pr-writer.pass
     to: c-classes
+  - from: c-pr-writer.fail
+    to: owner
   - from: c-classes.pass
     to: pr-text
   - from: c-classes.fail
