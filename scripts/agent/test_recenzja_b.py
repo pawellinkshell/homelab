@@ -208,6 +208,19 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(rb.findings([mod(new), moved], reader(), ["homepage"]),
                          ["K3 no Cezar agent has %s in write_paths" % p for p in (new, old)])
 
+    def test_module_write_paths_cover_its_code(self):
+        # HOM-1195 A2
+        r = reader(**{".ai/modules": '[{"name": "jellyfin", "type": "dir"}]',
+                      ".ai/modules/jellyfin/agent/agent.yaml":
+                      "write_paths: [.ai/modules/jellyfin/**]\n"})
+        self.assertEqual(rb.findings([mod(".ai/modules/jellyfin/kod/a.yaml")], r, ["homepage"]), [])
+
+    def test_module_files_outside_code_need_no_write_paths(self):
+        # HOM-1195 A3
+        names = ("card.md", "agent/agent.yaml", "agent/skills/x/SKILL.md", "agent/kod/a", "kodx/a")
+        files = [mod(".ai/modules/jellyfin/" + n) for n in names]
+        self.assertEqual(rb.findings(files, reader(), ["homepage"]), [])
+
     def test_block_list_write_paths_fail_closed(self):
         r = reader(**{".ai/cezar/services/homepage/agent.yaml":
                       "write_paths:\n  - deploy/homepage/**\n"})
