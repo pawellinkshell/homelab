@@ -818,6 +818,25 @@ class ReviewRunLimit(unittest.TestCase):
             self.assertNotIn("nieznane", x.reason)
         self.assertEqual(self.row["unknown"], {})
 
+    def test_its_ask_has_its_own_key_and_an_older_ask_still_counts(self):
+        # a reverted engine escalates under the generic key after its own retry: never taken here
+        generic = "mg:1:%s:%s:escalate" % (HEAD, CLAUDE.value)
+        self.assertNotIn(generic, self.decision.keys)
+        d = go(replace(self.facts, done=frozenset({generic})))
+        self.assertEqual((d.action, d.keys), (Action.WAIT_OWNER, (generic,)))
+
+    def test_used_up_rounds_still_say_it(self):
+        older = result(CLAUDE, State.FAIL, sha="c" * 40), result(CLAUDE, State.FAIL, sha=OLD)
+        f = facts(intake(), *passed(*CHECKS), self.stored, *older)
+        d = go(f)
+        waiting = go(replace(f, done=frozenset(d.keys)))
+        self.assertEqual((d.action, waiting.action, d.exhausted),
+                         (Action.ESCALATE, Action.WAIT_OWNER, True))
+        for x in (d, waiting):
+            self.assertIn("limit recenzji", x.reason)
+            line = github_reporter.owner_line(shadow.pr_row("t", f, x, live=True))
+            self.assertIn("limit recenzji", line)
+
     def test_the_retry_that_ends_on_the_limit_escalates_too(self):
         f = facts(intake(), *passed(*CHECKS), result(CLAUDE, State.UNKNOWN, at=NOW - 200),
                   self.stored)
