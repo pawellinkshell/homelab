@@ -147,8 +147,8 @@ class RulesTest(unittest.TestCase):
 
     def test_pve_op_in_check_and_rollback_is_one_whole_command(self):
         """HOM-1143 A3: Sprawdzenie reads state, Wycofanie changes it; anything else with pve-op is a gap."""
-        read = ("`ssh pve-op logs homepage`", "`ssh pve-op logs homepage --lines 50` i curl",
-                "`ssh pve-op status`", "smoke, potem `ssh pve-op app-diff homepage`")
+        read = ("`ssh pve-op logs homepage homepage`", "`ssh pve-op logs homepage homepage --lines 50` i curl",
+                "`ssh pve-op status homepage homepage`", "smoke, potem `ssh pve-op app-diff homepage`")
         change = ("`ssh pve-op app-rollback homepage`", "revert PR i `ssh pve-op app-deploy homepage`",
                   "`ssh pve-op deploy-rollback smoke`")
         for check, back in zip(read, change + change[:1]):
@@ -168,6 +168,27 @@ class RulesTest(unittest.TestCase):
             self.assertEqual(et.plan(body(check=text), STACK, "B")["braki"], [CHECK_CMD], text)
         for text in read:
             self.assertEqual(et.plan(body(back=text), STACK, "B")["braki"], [ROLL_CMD], text)
+
+    def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
+        """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
+        for text in ("`ssh pve-op status`", "`ssh pve-op logs homepage`", "`ssh pve-op app-diff`",
+                     "`ssh pve-op status homepage homepage extra`", "`ssh pve-op help x`"):
+            self.assertEqual(et.plan(body(check=text), STACK, "B")["braki"], [CHECK_CMD], text)
+        for text in ("`ssh pve-op app-rollback`", "`ssh pve-op app-rollback homepage extra`", "`ssh pve-op snapshot 110`"):
+            self.assertEqual(et.plan(body(back=text), STACK, "B")["braki"], [ROLL_CMD], text)
+
+    def test_the_argument_counts_cover_every_operation_of_pve_op(self):
+        """HOM-1143 B5: a new operation of pve-op without an entry would skip the argument check."""
+        read, change = et.parse_ops(_POLICY[1])
+        self.assertEqual(set(et.ARGS), read | change)
+
+    def test_whitespace_inside_the_step_is_not_collapsed(self):
+        """HOM-1143 B5: `app-deploy  homepage` (two spaces) is not the generated command."""
+        want = "`ssh pve-op app-deploy homepage`"
+        for step in ("`ssh pve-op app-deploy  homepage`", "`ssh pve-op  app-deploy homepage`", "`ssh pve-op app-deploy	homepage`"):
+            p = et.plan(body(step=step), STACK, "B")
+            self.assertEqual(p["braki"], [STEP_GAP % want], step)
+        self.assertTrue(et.plan(body(step=" *%s*; " % want), STACK, "B")["ok"])
 
     def test_the_operations_are_the_ones_of_pve_op(self):
         """HOM-1143 A3: read from the pve-op file given, never from a copy."""
