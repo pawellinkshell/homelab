@@ -140,6 +140,7 @@ class Simulate(unittest.TestCase):
             f.flush()
             (t,), _ = rr.parse_session(f.name)
         self.assertEqual(t["ctx"], 2 + 3000)
+        self.assertEqual(t["ctx_max"], 3002)
         self.assertEqual(len(t["calls"]), 3)
 
     def test_advisor_without_price_is_flagged(self):
@@ -160,6 +161,13 @@ class Simulate(unittest.TestCase):
             (t,), _ = rr.parse_session(f.name)
         self.assertEqual(t["advisor_usd"], 0.0)
         self.assertEqual(t["advisor_unpriced"], 730)
+
+    def test_fast_window_uses_largest_request(self):
+        # HOM-1095 B3: an earlier request over 200k counts even when the final one fits.
+        t = self.turn(1, 0, "a")
+        t["ctx"], t["ctx_max"] = 5000, 250000
+        agg, _ = rr.simulate([t], {"a": ans({"mechanical": 1})})
+        self.assertEqual(agg["fast_over_200k"], 1)
 
     def test_background_sessions_ignored(self):
         t = self.turn(1, 0, "a")

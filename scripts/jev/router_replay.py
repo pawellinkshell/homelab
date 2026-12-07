@@ -221,7 +221,7 @@ def parse_session(path):
                      and not (bg and not turns))  # first prompt of a background session is agent-written
             cur = {"text": text, "owner": owner, "compact": compact, "ts": ts(e["timestamp"]), "end": ts(e["timestamp"]),
                    "earlier": [x["text"] for x in turns[-2:]], "last_assistant": last_asst,
-                   "tools": recent_tools(tools), "images": images, "calls": [], "advisor_usd": 0.0, "advisor_unpriced": 0, "ctx": 0,
+                   "tools": recent_tools(tools), "images": images, "calls": [], "advisor_usd": 0.0, "advisor_unpriced": 0, "ctx": 0, "ctx_max": 0,
                    "model": None, "n": len(turns) + 1}
             turns.append(cur)
         elif t == "assistant" and cur is not None:
@@ -246,7 +246,9 @@ def parse_session(path):
             its = u.get("iterations") or []
             msgs = [i for i in its if i.get("type") == "message"]
             cur["ctx"] = sum(fields(msgs[-1] if msgs else u)[:3])
-            cur["calls"].extend(fields(i) for i in msgs) if msgs else cur["calls"].append(fields(u))
+            new = [fields(i) for i in msgs] or [fields(u)]
+            cur["calls"].extend(new)
+            cur["ctx_max"] = max([cur["ctx_max"]] + [sum(c[:3]) for c in new])  # the 200k window check
             for i in its:
                 if i.get("type") == "advisor_message":
                     # own model's rates, long-prompt threshold and cache-write split: task-cost
@@ -271,7 +273,7 @@ def cmd_extract():
             for t in turns:
                 ctx = t["ctx"]
                 row = {"session": sid, "bg": bg, "n": t["n"], "ts": round(t["ts"]), "end": round(t["end"]), "owner": t["owner"],
-                       "compact": t["compact"], "model": t["model"], "n_calls": len(t["calls"]), "ctx": ctx,
+                       "compact": t["compact"], "model": t["model"], "n_calls": len(t["calls"]), "ctx": ctx, "ctx_max": t["ctx_max"],
                        "advisor_usd": t["advisor_usd"], "advisor_unpriced": t["advisor_unpriced"],
                        # first call (pays a model switch) + the rest summed: same prices, smaller file
                        "calls": t["calls"][:1] + ([[sum(c[i] for c in t["calls"][1:]) for i in range(4)]]
@@ -435,7 +437,7 @@ def simulate(turns, answers, idle_min=POLICY["idleResetMinutes"], policy=apply_p
                     agg["cache_loss"] += c - cost(t["calls"], priced)
                     if cache_on == "frontier" and tier != "frontier" and fresh and last_ts and t["ts"] - last_ts > 3600:
                         agg["switch_cold_anyway"] += 1
-                if tier == "fast" and context(t) > 200000:
+                if tier == "fast" and t.get("ctx_max", context(t)) > 200000:
                     agg["fast_over_200k"] += 1  # Haiku 4.5 has a 200k context window
                 cache_on = tier
                 tiers_used[tier] += t.get("n_calls", len(t["calls"]))
