@@ -313,14 +313,28 @@ nodes:
     type: check
     command: |
       # No main to fetch: no script runs, a plain comment with the raport marker still tells the
-      # owner (no status change), and the run ends failed.
+      # owner (no status change), and the run ends failed. Like raport, it reads the issue first:
+      # this run's marker already there, or a failed read, means no write (review B B3, PR 1075).
       gd="$(git rev-parse --git-dir)"
       if git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main"; then
         git --no-replace-objects show "$main:scripts/orca/raport" > "$gd/raport" && python3 -I "$gd/raport" blad
       else
-        [ -n "$ORCA_ISSUE" ] && printf '%s\n\n%s\n' "<!-- orca-raport run=$ORCA_RUN_ID wynik=blad -->" \
-          "Przebieg $ORCA_RUN_ID nieudany; raportu nie uruchomiono, bo pobranie main się nie powiodło." |
-          "${ORCA_BIN:-orca}" linear comment add "$ORCA_ISSUE" --body-file - --json
+        mark="<!-- orca-raport run=$ORCA_RUN_ID wynik=blad -->"
+        if [ -z "$ORCA_ISSUE" ]; then
+          echo "no main: no fallback comment, the run has no issue"
+        elif ! seen="$("${ORCA_BIN:-orca}" linear issue "$ORCA_ISSUE" --comments --json)" ||
+             ! printf '%s' "$seen" | python3 -I -c 'import json, sys
+      d = json.load(sys.stdin)
+      sys.exit(0 if d.get("ok") is not False and isinstance(d["result"]["comments"], list) else 1)'; then
+          echo "no main: no fallback comment, the comments of $ORCA_ISSUE could not be read"
+        elif printf '%s' "$seen" | python3 -I -c 'import json, sys
+      sys.exit(0 if any(sys.argv[1] in (c.get("body") or "") for c in json.load(sys.stdin)["result"]["comments"]) else 1)' "$mark"; then
+          echo "no main: no fallback comment, $ORCA_ISSUE already has the marker of this run"
+        else
+          printf '%s\n\n%s\n' "$mark" \
+            "Przebieg $ORCA_RUN_ID nieudany; raportu nie uruchomiono, bo pobranie main się nie powiodło." |
+            "${ORCA_BIN:-orca}" linear comment add "$ORCA_ISSUE" --body-file - --json
+        fi
         exit 1
       fi
   - id: ok
