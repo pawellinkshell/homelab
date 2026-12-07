@@ -423,7 +423,8 @@ def pr_klasa(n):
                        cwd=REPO, capture_output=True, text=True, timeout=60)
     if r.returncode:
         raise RuntimeError("gh: " + r.stderr.strip()[:200])
-    files = [json.loads(line) for line in r.stdout.splitlines() if line.strip()]
+    # not splitlines(): JSON leaves U+2028 raw
+    files = [json.loads(line) for line in r.stdout.split("\n") if line.strip()]
     if not files:
         raise RuntimeError("no files listed")
     return _load_file("pr_etykiety_klasy", os.path.join(REPO, "scripts/agent/pr-etykiety")).klasa(files)
