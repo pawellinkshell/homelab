@@ -241,12 +241,11 @@ def parse_session(path):
             cur["model"] = cur["model"] or msg.get("model")
             # Advisor turns (HOM-1095): the top level sums the "message" iterations, so each one is
             # its own request (a model switch rewrites the cache only on the turn's first), the
-            # context is the last of the first request's (HOM-1080) and "advisor_message" ones are
-            # billed on their own model.
+            # context is the last "message" iteration of the turn's latest record (HOM-1080) and
+            # "advisor_message" ones are billed on their own model.
             its = u.get("iterations") or []
             msgs = [i for i in its if i.get("type") == "message"]
-            if not cur["calls"]:
-                cur["ctx"] = sum(fields(msgs[-1] if msgs else u)[:3])
+            cur["ctx"] = sum(fields(msgs[-1] if msgs else u)[:3])
             cur["calls"].extend(fields(i) for i in msgs) if msgs else cur["calls"].append(fields(u))
             for i in its:
                 if i.get("type") == "advisor_message":
@@ -384,7 +383,7 @@ def advisor_cost(t):
 
 
 def context(t):
-    """Context at the turn's first call; rows written before HOM-1095 have no "ctx"."""
+    """Context at the end of the turn; rows written before HOM-1095 have no "ctx" (first call then)."""
     return t["ctx"] if "ctx" in t else sum(t["calls"][0][:3]) if t["calls"] else 0
 
 

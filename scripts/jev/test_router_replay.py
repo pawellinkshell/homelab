@@ -119,6 +119,31 @@ class Simulate(unittest.TestCase):
         agg, _ = rr.simulate([old], {"a": ans({"mechanical": 1})})
         self.assertAlmostEqual(agg["actual"], rr.cost(t["calls"], "fast"))
 
+    def test_context_from_latest_record_with_advisor_in_second_call(self):
+        # HOM-1095 B5: the advisor shows up only in the turn's second assistant record; the context
+        # is the last "message" iteration of that latest record, not the first call's.
+        import json
+        import tempfile
+        u1 = {"input_tokens": 1, "cache_read_input_tokens": 1000, "output_tokens": 1}
+        u2 = {"input_tokens": 3, "cache_read_input_tokens": 9000, "output_tokens": 5, "iterations": [
+            {"type": "message", "input_tokens": 1, "cache_read_input_tokens": 2000, "output_tokens": 1},
+            {"type": "advisor_message", "model": "claude-opus-5-5", "input_tokens": 500, "output_tokens": 10},
+            {"type": "message", "input_tokens": 2, "cache_read_input_tokens": 3000, "output_tokens": 4}]}
+        lines = [{"type": "user", "timestamp": "2026-11-26T10:00:00Z", "origin": {"kind": "human"},
+                  "message": {"content": "zrób to"}},
+                 {"type": "assistant", "timestamp": "2026-11-26T10:00:05Z",
+                  "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": u1, "content": []}},
+                 {"type": "assistant", "timestamp": "2026-11-26T10:00:09Z",
+                  "message": {"id": "m2", "model": "claude-haiku-5-5", "usage": u2, "content": []}}]
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
+            f.write("
+".join(json.dumps(x) for x in lines) + "
+")
+            f.flush()
+            (t,), _ = rr.parse_session(f.name)
+        self.assertEqual(t["ctx"], 2 + 3000)
+        self.assertEqual(len(t["calls"]), 3)
+
     def test_advisor_without_price_is_flagged(self):
         # HOM-1095 B5: an advisor model with no price adds no USD but its tokens are kept, so the
         # report can say both totals are incomplete.
