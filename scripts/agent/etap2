@@ -20,7 +20,7 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
                  other two must be present and not empty on the line of their label, Sprawdzenie names no deploy
                  command, and in both a pve-op host has an operation after it; their truth is the reviewer's job.
                  The policy is origin/main's, read only when this field is needed; one that cannot be read or
-                 parsed fails the field (a read failure, not the body: run again)
+                 parsed, or has another shape, fails the field (a read failure, not the body: run again)
   ok, findings   pass = every field passes; one finding line per failure
 
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
@@ -242,6 +242,18 @@ def plan_key(body, policy):
                                       b"" if policy is None else hashlib.sha256(policy).digest()])).hexdigest()
 
 
+def parse_policy(data):
+    """The pve-op policy from its bytes; ValueError when it does not parse, or when [apps]/[deploy] is not a
+    table or its stacks/components is not a list of strings (a plain string would match by substring)."""
+    pol = tomllib.loads(data.decode("utf-8"))
+    for table, key in (("apps", "stacks"), ("deploy", "components")):
+        section = pol.get(table, {})
+        names = section.get(key, []) if isinstance(section, dict) else None
+        if not isinstance(names, list) or not all(isinstance(x, str) for x in names):
+            raise ValueError("%s: [%s] %s is not a list of strings" % (POLICY_PATH, table, key))
+    return pol
+
+
 def deploy_method(name, pol):
     """`app-deploy` for a stack of [apps], `deploy` for a component of [deploy]; None = in neither."""
     if name in pol.get("apps", {}).get("stacks", []):
@@ -258,7 +270,7 @@ def plan(body, files, klasa, policy=None):
     targets = deploy_targets(files) if klasa == "B" else []
     if not targets:
         return {"wymagany": False, "ok": True, "cele": [], "braki": []}
-    pol = tomllib.loads((policy if policy is not None else policy_source()).decode("utf-8"))
+    pol = parse_policy(policy if policy is not None else policy_source())
     parts, dup = plan_parts(plan_text(body))
     step = parts.get("Wdrożenie", "")
     braki = []
