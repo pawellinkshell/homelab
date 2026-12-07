@@ -81,7 +81,7 @@ services:
       start_period: 5s
 
   minio:
-    image: cgr.dev/chainguard/minio:latest@sha256:7cba7a29c46ea160cf4680fec4071732fb46837c2ef403bd322cd8ed8a7c2589
+    image: cgr.dev/chainguard/minio:latest@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
     container_name: langfuse-minio
     restart: unless-stopped
     mem_limit: 256m
