@@ -850,7 +850,7 @@ class PrReviewTest(unittest.TestCase):
         mod = load("pr_review_cards", PR_REVIEW)
         kd = load("kryteria_cards", PR_REVIEW.parent / "kryteria-dowody")
         repo = self.tmp / "cards-repo"
-        paths = [".ai/okf/a.md", ".ai/cezar/services/s/card.md", ".ai/modules/m/card.md", ".ai/platform/policies/p.md",
+        paths = [".ai/okf/a.md", ".ai/platform/services/s/agent/card.md", ".ai/modules/m/card.md", ".ai/platform/policies/p.md",
                  ".ai/domains/d/card.md", ".ai/infra/h/card.md"]
         for name in paths + ["scripts/agent/klasy.json"]:
             (repo / name).parent.mkdir(parents=True, exist_ok=True)

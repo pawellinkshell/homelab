@@ -4,12 +4,12 @@ description: Engine part cezar - the old agent task runner in CT 104, being reti
 domain: agent-factory
 code_refs: []
 docs: [deploy/cezar/README.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: cezar (retiring)
 
-Part of [engine](../card.md). Host: [cezar](okf:infra/compute/cezar) (CT 104). Being retired: switch to Orca and Cezar off in HOM-662; successor [orca](../orca/card.md). Detail stays in cards [cezar](../../../okf/cezar.md), [cezar-workflows](../../../okf/cezar-workflows.md) and the host folder [cezar](../../../cezar/services/cezar/card.md). Sources in brackets.
+Part of [engine](../card.md). Host: [cezar](okf:infra/compute/cezar) (CT 104). Being retired: switch to Orca and Cezar off in HOM-662; successor [orca](../orca/card.md). Detail stays in cards [cezar](../../../okf/cezar.md), [cezar-workflows](../../../okf/cezar-workflows.md) and the host folder [cezar](../../services/cezar/agent/card.md). Sources in brackets.
 
 ## Facts
 - Cezar panel behind Caddy basic auth on CT 104 (`cezar.home`), runner Claude only, config `.ai/cezar/config.json`. [card cezar]

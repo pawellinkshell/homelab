@@ -4,12 +4,12 @@ description: Engine part gh-runner - CT 105, the one self-hosted GitHub Actions 
 domain: agent-factory
 code_refs: []
 docs: [deploy/gh-runner/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: gh-runner
 
-Part of [engine](../card.md). Host: [gh-runner](okf:infra/compute/gh-runner) (CT 105). Detail stays in the host folder [gh-runner](../../../cezar/services/gh-runner/card.md); the CI job itself in card [agent-workflow](../../../okf/agent-workflow.md). Sources in brackets.
+Part of [engine](../card.md). Host: [gh-runner](okf:infra/compute/gh-runner) (CT 105). Detail stays in the host folder [gh-runner](../../services/gh-runner/agent/card.md); the CI job itself in card [agent-workflow](../../../okf/agent-workflow.md). Sources in brackets.
 
 ## Facts
 - One workflow `pr-checks.yml`, one job „Sprawdzenia PR”, `runs-on: [self-hosted, homelab]`; no GitHub minutes used. [card agent-workflow; host folder gh-runner]

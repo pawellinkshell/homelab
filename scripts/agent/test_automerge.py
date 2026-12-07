@@ -732,7 +732,7 @@ class EndToEndTest(unittest.TestCase):
         # HOM-586: base rules of the second review and its passed run
         for path in (".github/CODEOWNERS", "scripts/checks/check_secrets.py"):
             self.content(BASE, path, (REPO / path).read_text())
-        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml",
+        self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml",
                      "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
         self.fixture(cezar=[review_run(), review_run(workflow="pr-review-b", rid="r2")])
 
@@ -750,9 +750,9 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(self.log()[-1]["class"], "B")
 
     def modules_only(self, module):
-        """class_b on a base after T7: the only agent file is the module `module`."""
+        """class_b on a base where the only agent file is the module `module`."""
         self.class_b("title: Homelab\n")
-        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/cezar")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform")
         self.content(BASE, ".ai/modules/%s/agent/agent.yaml" % module,
                      "name: %s\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n" % module)
 
@@ -762,7 +762,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_hom1110_a2_unreadable_agent_list_refuses(self):
-        for root in (".ai/cezar/services", ".ai/modules", ".ai/platform/services"):
+        for root in (".ai/modules", ".ai/platform/services"):
             self.class_b("title: Homelab\n")
             self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
             r = self.run_am("--check", FAKE_LIST_ERROR=root)
@@ -784,15 +784,14 @@ class EndToEndTest(unittest.TestCase):
 
     def test_hom1110_a4_platform_service_file_covers_without_old_folders(self):
         self.class_b("title: Homelab\n")
-        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/cezar")
         self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml",
                      "name: homepage\nwrite_paths: [deploy/homepage/**]\n")
         r = self.run_am("--check")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
-    def test_hom1110_b5_failed_module_read_never_revives_the_old_folder(self):
-        """A failed fetch of the module file is not a missing file: the old folder, which would
-        cover the path, must not be read instead (HOM-991 B5)."""
+    def test_hom1110_b5_failed_module_read_never_revives_the_platform_folder(self):
+        """A failed fetch of the module file is not a missing file: the platform folder, which
+        would cover the path, must not be read instead (HOM-991 B5)."""
         self.class_b("title: Homelab\n")
         self.content(BASE, ".ai/modules/homepage/agent/agent.yaml",
                      "name: homepage\nwrite_paths: [docs/homepage.md]\n")
@@ -800,28 +799,28 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("cannot read .ai/modules/homepage/agent/agent.yaml", r.stdout)
 
-    def test_hom1110_b5_missing_module_file_still_falls_back_to_the_old_folder(self):
-        self.class_b("title: Homelab\n")  # no module file at all: the old folder covers
+    def test_hom1110_b5_missing_module_file_still_falls_back_to_the_platform_folder(self):
+        self.class_b("title: Homelab\n")  # no module file at all: the platform folder covers
         self.assertEqual(self.run_am("--check").returncode, 0)
 
-    def test_hom1110_b3_class_a_module_file_over_a_live_old_folder_is_refused(self):
-        """A class A PR adding a module file next to a live old folder outside MIGRATED skips the
-        second review, so automerge runs that K3 finding for it too (HOM-991 B3)."""
+    def test_hom1137_old_only_agent_does_not_cover(self):
+        """HOM-1137: the old service folder is not read, so it covers no class B path."""
+        self.class_b("title: Homelab\n")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform")
+        self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
+        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml",
+                     "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("K3 no Cezar agent has deploy/homepage/config/settings.yaml", r.stdout)
+
+    def test_hom1137_class_a_module_file_beside_an_old_folder_is_merged(self):
+        """HOM-1137: no module file check for class A any more (HOM-991 B3 needed it for MIGRATED)."""
         self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
         self.fixture(files=[[mod(".ai/modules/homepage/agent/agent.yaml", "added",
                                  patch="@@ -0,0 +1 @@\n+name: homepage\n")]])
         r = self.run_am("--check")
-        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("K3 module homepage", r.stdout)
-
-    def test_hom1110_b5_class_a_rename_into_a_module_file_over_a_live_old_folder_is_refused(self):
-        """A rename into .ai/modules/<m>/agent/agent.yaml introduces the module file like an add."""
-        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
-        self.fixture(files=[[mod(".ai/modules/homepage/agent/agent.yaml", "renamed",
-                                 previous_filename="docs/x.yaml", patch="")]])
-        r = self.run_am("--check")
-        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("K3 module homepage", r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_hom1110_b5_module_file_beside_a_platform_only_agent_is_merged(self):
         """After T7 a platform-only component has no old folder: its module file is no finding."""

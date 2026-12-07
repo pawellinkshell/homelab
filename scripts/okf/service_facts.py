@@ -36,6 +36,8 @@ SERVICES_DIR = ".ai/cezar/services"
 # HOM-872 (epic HOM-867): module cards whose code_refs hold deploy/<s>/** get generated.md too,
 # and the host from manifest `ct` is described by the compute card with that vmid.
 MODULES_DIR = ".ai/modules"
+# HOM-1137: a platform or host agent keeps card, generated.md and invariants in its own agent/ folder
+PLATFORM_DIR = ".ai/platform/services"
 COMPUTE_DIR = ".ai/infra/compute"
 HOMEPAGE_SERVICES = "deploy/homepage/config/services.yaml"
 BACKUP_DIR = "deploy/nightly-backup"
@@ -71,7 +73,7 @@ def image_ref(image):
 def inputs_of(service, root=ROOT):
     """Repo path prefixes generated.md of a service is computed from."""
     return (stosy.katalog(service, root=root) + "/", HOMEPAGE_SERVICES, BACKUP_DIR + "/", "scripts/okf/",
-            f"{SERVICES_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
+            f"{SERVICES_DIR}/{service}/", f"{PLATFORM_DIR}/{service}/", COMPUTE_DIR + "/", MODULES_DIR + "/")
 
 
 def frontmatter(root, rel):
@@ -301,8 +303,9 @@ def generate_host(service, root=ROOT):
 
 
 def agent_kind(service, root=ROOT):
-    """`kind:` of the folder's agent.yaml (HOM-512), or None."""
-    return (miniyaml.loads(read(root, f"{SERVICES_DIR}/{service}/agent.yaml") or "") or {}).get("kind")
+    """`kind:` of the agent.yaml (HOM-512; the platform agent folder first, HOM-1137), or None."""
+    text = read(root, f"{PLATFORM_DIR}/{service}/agent/agent.yaml") or read(root, f"{SERVICES_DIR}/{service}/agent.yaml")
+    return (miniyaml.loads(text or "") or {}).get("kind")
 
 
 def generate_bare(service, root=ROOT):
@@ -420,6 +423,7 @@ def module_invariants(root=ROOT):
     While the old service folder stays (until T7), a rule in both files reports twice."""
     targets_ = module_targets(root)
     rels = [(m, f"{MODULES_DIR}/{m}/agent/invariants.yaml") for m in subdirs(root, MODULES_DIR)]
+    rels += [(s, f"{PLATFORM_DIR}/{s}/agent/invariants.yaml") for s in platform_agents(root)]  # HOM-1137
     return [(targets_.get(m, m), rel) for m, rel in rels if os.path.exists(os.path.join(root, rel))]
 
 
@@ -473,11 +477,17 @@ def service_folders(root=ROOT):
     return subdirs(root, SERVICES_DIR)
 
 
+def platform_agents(root=ROOT):
+    """Platform and host agents with a folder .ai/platform/services/<s>/agent/ (HOM-1137)."""
+    return [s for s in subdirs(root, PLATFORM_DIR) if os.path.exists(os.path.join(root, PLATFORM_DIR, s, "agent", "agent.yaml"))]
+
+
 def targets(names, root=ROOT):
     """(generated.md path, service, is a service folder) for the service folders and module cards;
     a name selects a service folder, a module, or every module of that service."""
     out = [(f"{SERVICES_DIR}/{s}/generated.md", s, True) for s in service_folders(root)]
     out += [(f"{MODULES_DIR}/{m}/generated.md", s, False) for m, s in module_targets(root).items()]
+    out += [(f"{PLATFORM_DIR}/{s}/agent/generated.md", s, False) for s in platform_agents(root)]
     return [t for t in out if not names or t[1] in names or t[0].split("/")[-2] in names]
 
 

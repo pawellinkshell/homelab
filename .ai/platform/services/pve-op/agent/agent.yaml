@@ -6,8 +6,8 @@ domain: platform
 model: opus            # pinned (skill model-routing): host-access code is security-relevant
 effort: medium
 context:
-  - .ai/cezar/services/pve-op/card.md
-  - .ai/cezar/services/pve-op/generated.md
+  - .ai/platform/services/pve-op/agent/card.md
+  - .ai/platform/services/pve-op/agent/generated.md
   - .ai/okf/host-access.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]
@@ -20,7 +20,7 @@ tools:
     - ssh pve-op can-i
     - ssh pve-op self-update-diff
     - ssh pve-op self-update   # only after an owner merge
-write_paths: [deploy/pve-op/**, .ai/okf/host-access.md, .ai/cezar/services/pve-op/card.md, .ai/cezar/services/pve-op/generated.md]
+write_paths: [deploy/pve-op/**, .ai/okf/host-access.md, .ai/platform/services/pve-op/agent/card.md, .ai/platform/services/pve-op/agent/generated.md]
 never:
   - widen policy.toml (ops, guests, limits) without an owner decision
   - install or restart claude-gate (owner only)

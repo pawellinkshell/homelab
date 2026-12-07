@@ -2,7 +2,7 @@
 
 Deploy knowledge for the start panel. Code stays in `deploy/homepage/` until T8 (HOM-867, D1); this file only routes. Card: [homepage](../card.md).
 
-- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "109"`, 40 files: compose, both panel configs, hoststats modules, Gatus config, audit pages); `ssh pve-op app-diff homepage`, then `python3 scripts/smoke/wdroz.py homepage` (deploy, smoke, browser e2e, rollback on ❌). [`deploy/homepage/manifest.json`; agent folder [homepage](../../../../cezar/services/homepage/card.md) „Do”]
+- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "109"`, 40 files: compose, both panel configs, hoststats modules, Gatus config, audit pages); `ssh pve-op app-diff homepage`, then `python3 scripts/smoke/wdroz.py homepage` (deploy, smoke, browser e2e, rollback on ❌). [`deploy/homepage/manifest.json`; agent folder [homepage](../agent/card.md) „Do”]
 - Image updates: Renovate merges non-major updates itself (set `AUTO`) and renowacja deploys them after a merge. [`deploy/smoke/renowacja.py` `AUTO`]
 - Smoke warnings about CT 101 disk or memory are ⚠️ WARN (host state) and never roll back. [agent folder homepage „Do”]
 - Not in the manifest, never touched by a deploy: `.env` (secrets, 600), `beszel.env`, `hoststats-data`, `beszel-data`, `gatus-data`. [`deploy/homepage/manifest.json` description]

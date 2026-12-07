@@ -4,12 +4,12 @@ description: Physical node network - router ASUS RT-AX89X, LAN 192.168.51.0/24, 
 domain: platform
 code_refs: [docs/architecture.md, docs/switch-multigig.md, deploy/straznik-lacza/README.md]
 docs: [docs/service-addresses.md, docs/architecture.md, docs/switch-multigig.md, deploy/straznik-lacza/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T15:35:27Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Node `network`: router, LAN, DNS, link guard
 
-Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` comes with T2b, HOM-902, after HOM-904). Address map, free addresses and ports: card [network-ip](../../../okf/network-ip.md) (the one source; not copied here). Host agent folders: [router](../../../cezar/services/router/card.md), [adguard](../../../cezar/services/adguard/card.md), [straznik-lacza](../../../cezar/services/straznik-lacza/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Tier 0 node of `.ai/infra/` (epic HOM-867; the root card `.ai/infra/card.md` comes with T2b, HOM-902, after HOM-904). Address map, free addresses and ports: card [network-ip](../../../okf/network-ip.md) (the one source; not copied here). Host agent folders: [router](../../../platform/services/router/agent/card.md), [adguard](../../../platform/services/adguard/agent/card.md), [straznik-lacza](../../../platform/services/straznik-lacza/agent/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Router ASUS RT-AX89X at `192.168.51.1`: gateway, DHCP server and fallback DNS; one 10G RJ45 port, one SFP+ port and 8 × 1 GbE. Panel `http://192.168.51.1`. Owner-only: no agent has router access. [`docs/service-addresses.md` „Infrastruktura i transfer”; `docs/switch-multigig.md` „Wymagania”; `CLAUDE.md` „Host access”]

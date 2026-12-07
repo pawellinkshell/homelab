@@ -16,8 +16,8 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    `test <name> czerwony @<sha1> → zielony @<sha2>` (HOM-682). A criterion written as
    „Zakładając …, gdy …, wtedy …” is one bullet, so one A<n>.
 3. Card delta (OpenSpec): a PR that changes an OKF card (`.ai/okf/**.md`, not `index.md`),
-   a modular monolith card (NEW_CARD, HOM-1045) or a service card
-   (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
+   or a modular monolith card (NEW_CARD, HOM-1045; service agent cards
+   `.ai/platform/services/*/agent/card.md` among them, HOM-1137) has a section „Delta karty” that names
    each changed card (a card whose id is not plain, or is one of these words: by its full path only) and uses at
    least one of „Dodane”, „Zmienione”, „Usunięte”. The entry
    of each card (the line naming it and the lines under it) must have text after a delta
@@ -180,7 +180,7 @@ def evidenced(texts):
 # (not imported: pr-review exec()s this source from an archive without it).
 NEW_CARD = re.compile(r"\.ai/(?:(?:infra|platform)(?:/[^/]+)*/card\.md|(?:domains|modules)/[^/]+/card\.md"
                       r"|platform/(?:decisions|policies)/(?!(?:index|log)\.md$)[^/]+\.md)")
-CARD_GLOBS = (".ai/okf/*.md", ".ai/okf/*/*.md", ".ai/cezar/services/*/card.md", ".ai/infra/**/card.md",
+CARD_GLOBS = (".ai/okf/*.md", ".ai/okf/*/*.md", ".ai/infra/**/card.md",
               ".ai/platform/**/card.md", ".ai/platform/decisions/*.md", ".ai/platform/policies/*.md",
               ".ai/domains/*/card.md", ".ai/modules/*/card.md")
 
@@ -192,14 +192,12 @@ def changed_cards(files):
         if not SAFE_PATH.fullmatch(f):  # findings go into a trusted header: no author prose
             continue
         if (f.startswith(".ai/okf/") and f.endswith(".md") and f != ".ai/okf/index.md") or \
-                re.fullmatch(r"\.ai/cezar/services/[^/]+/card\.md", f) or NEW_CARD.fullmatch(f):
+                NEW_CARD.fullmatch(f):
             cards.append(f)
     return cards
 
 
 def card_id(path):
-    if path.startswith(".ai/cezar/services/"):
-        return path.split("/")[3]
     if NEW_CARD.fullmatch(path):  # `modules/orca`, `platform`, `platform/policies/<x>`
         return path[len(".ai/"):-len("/card.md" if path.endswith("/card.md") else ".md")]
     return os.path.splitext(os.path.basename(path))[0]
@@ -244,8 +242,7 @@ def id_pattern(path, cards=()):
         return r"(?!)"
     start = r"(?<![\w/-])"
     if not NEW_CARD.fullmatch(path):
-        root = "services/" if path.startswith(".ai/cezar/services/") else "okf/"
-        start = r"(?:%s|(?<=%s%s))" % (start, start, root)
+        start = r"(?:%s|(?<=%sokf/))" % (start, start)
     return start + whole(card_id(path), path, cards, ID_END)
 
 
@@ -615,8 +612,8 @@ def repo_cards(root):
     for pat in CARD_GLOBS:
         for p in glob.glob(os.path.join(root, pat), recursive=True):
             rel = os.path.relpath(p, root)
-            # the okf and service roots take any name, as before; the newer roots need a card shape
-            old_root = rel.startswith((".ai/okf/", ".ai/cezar/services/"))
+            # the okf root takes any name, as before; the newer roots need a card shape
+            old_root = rel.startswith(".ai/okf/")
             if rel in out or not (rel != ".ai/okf/index.md" if old_root else changed_cards([rel])):
                 continue
             try:

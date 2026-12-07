@@ -7,12 +7,12 @@ description: Compute unit CT 108 `bramka` on node lenovo (192.168.51.25) - seale
 domain: platform
 code_refs: [deploy/bramka/utworz-ct.sh, deploy/bramka/53bramka-docker]
 docs: [docs/bramka-podgladu.md, docs/lenovo-pve.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `bramka`: CT 108
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). The gate itself (ports, credentials, allow-lists, deploy) is in its service folder [bramka](../../../cezar/services/bramka/card.md); this card holds only the container. `deploy/bramka/**` is class C (owner merges): this card only points at it. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). The gate itself (ports, credentials, allow-lists, deploy) is in its service folder [bramka](../../../platform/services/bramka/agent/card.md); this card holds only the container. `deploy/bramka/**` is class C (owner merges): this card only points at it. Sources in brackets.
 
 ## Facts
 - LXC 108 `bramka` on `pve`: Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1`, 2 cores, 2048 MiB RAM + 512 MiB swap, rootfs 8 GB on `local-lvm`. [`deploy/bramka/utworz-ct.sh` `pct create`; `docs/lenovo-pve.md` „Bramka podglądu (CT 108)”]
