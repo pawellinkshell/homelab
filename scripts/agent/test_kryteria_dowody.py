@@ -160,6 +160,26 @@ class WrittenLabels(unittest.TestCase):
                 self.assertEqual(self.missing(bullets, (1, 2)), ["A3"])
 
 
+class OtherIssueNumber(unittest.TestCase):
+    """HOM-1201: a bracket after `A<n>` naming other issues does not evidence this issue."""
+    ISSUE = "HOM-7: tytuł\n\n## Kryteria akceptacji\n\n* A1: coś działa.\n"
+
+    def out(self, line, issue=None):
+        return kd.findings(issue or self.ISSUE, ["## Weryfikacja\n* " + line + "\n"])
+
+    def test_bracket_without_checked_issue_does_not_count(self):  # A1
+        self.assertEqual(len(self.out("A1: (HOM-1138) `grep x` → ok")), 1)
+        self.assertEqual(len(self.out("**A1** (HOM-1138, HOM-9), `grep x` → ok")), 1)
+
+    def test_bracket_with_checked_issue_or_none_counts(self):  # A2
+        for line in ("A1: (HOM-7) `grep x` → ok", "A1 (HOM-1138, HOM-7): `grep x` → ok",
+                     "A1: `grep x` → ok", "A1 (uwaga bez numeru): `grep x` → ok"):
+            self.assertEqual(self.out(line), [], line)
+
+    def test_unknown_issue_number_as_before(self):  # A3
+        self.assertEqual(self.out("A1: (HOM-1138) `grep x` → ok", "## Kryteria akceptacji\n\n* A1: x\n"), [])
+
+
 class Delta(unittest.TestCase):
     FILES = [".ai/okf/cezar.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/platform/services/cezar/agent/generated.md"]
 
