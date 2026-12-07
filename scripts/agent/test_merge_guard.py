@@ -421,6 +421,7 @@ class EveryCombination(unittest.TestCase):
 
     def test_invariants(self):
         starts = (Action.START, Action.RETRY)
+        first = (Status.RUNNING, Status.FAILED, Status.RUN_LIMIT, Status.UNKNOWN_AGAIN, Status.BEHIND)
         claude_stages = set(engine.CLAUDE_STAGES)
         without_codex = {}  # class A and C: the codex status must not matter
         count = 0
@@ -445,11 +446,13 @@ class EveryCombination(unittest.TestCase):
                 why = "%s %s -> %s %s / held %s %s" % (
                     klasa, [c.value for c in combo], d.action, d.stages, held.action, held.stages)
                 for x in (d, held):
+                    # HOM-1206: the eval of the head comes first; no review runs, nor
+                    # waits to be returned, next to its start
                     if x.action in starts and set(x.stages) & set(REVIEWS):
-                        self.assertTrue(checks_ok and got[EVAL] != Status.RUNNING, why)
+                        self.assertTrue(checks_ok and got[EVAL] == Status.PASSED, why)
                         self.assertLessEqual(set(x.stages), set(needed), why)
                     if x.action in starts and EVAL in x.stages:
-                        self.assertTrue(checks_ok and reviews_ok, why)
+                        self.assertTrue(checks_ok and not any(got[s] in first for s in needed), why)
                         self.assertEqual(x.stages, (EVAL,), why)
                     if x.action in (Action.MERGE, Action.ASK_OWNER_MERGE):
                         self.assertTrue(checks_ok and reviews_ok and got[EVAL] == Status.PASSED, why)
