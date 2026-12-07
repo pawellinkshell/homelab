@@ -396,7 +396,9 @@ class HomelabPrTest(Base):
         self.write("scripts/agent/helper.py", 'WHO = "main-helper"\n')
         self.write("scripts/agent/pr-utworz", "import json, subprocess, helper\nprint('MAIN', helper.WHO, "
                    "subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], capture_output=True, "
-                   "text=True).stdout.strip())\n")
+                   "text=True).stdout.strip())\n"
+                   "for c in (['status'], ['diff', 'HEAD']):\n"  # what fsmonitor and diff.external hook into
+                   "    subprocess.run(['git'] + c, capture_output=True)\n")
         self.commit()
         git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
         git(self.repo, "remote", "add", "origin", self.origin)
@@ -471,6 +473,30 @@ class HomelabPrTest(Base):
                 self.assertIn("MAIN main-helper feature", out)
                 self.assertNotIn("BRANCH", out)
                 self.assertNotIn("SHADOW", out)
+                self.assertEqual(run["end"], "ok", out)
+
+    def test_pr_open_ignores_worktree_git_config(self):
+        """HOM-1205 A1: pr-open holds the push token, so a program planted in the worktree's git config
+        (core.fsmonitor, diff.external) never runs there; git sees a clean copy of the repo."""
+        def config(key):
+            def plant():
+                git(self.repo, "config", key, prog)
+                self.write("scripts/agent/helper.py", "# dirty, so `git diff` has a file to pass on\n")
+            return plant
+
+        for name, plant in (("fsmonitor", config("core.fsmonitor")),
+                            ("diff.external", config("diff.external"))):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()  # a fresh tmp dir, so the program and marker are made per case
+                marker = os.path.join(self.tmp.name, "ran")
+                prog = os.path.join(self.tmp.name, "prog")
+                with open(prog, "w") as f:
+                    f.write("#!/bin/sh\necho \"$0\" >> %s\n" % shlex.quote(marker))
+                os.chmod(prog, 0o755)
+                run, out = self.pr_open(plant)
+                self.assertIn("MAIN main-helper feature", out)
+                self.assertFalse(os.path.exists(marker), out)
                 self.assertEqual(run["end"], "ok", out)
 
     def test_pr_open_refuses_brak(self):
