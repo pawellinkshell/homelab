@@ -307,6 +307,9 @@ class RulesTest(unittest.TestCase):
             ok("pve-op" + ".a" * 100000 + "/")
             assert ok("ssh '" + "a" * 100000 + "@pve-op' logs")
             assert ok("ssh 'a@pve-op' logs " * 20000)
+            assert ok("ssh 'a'@'pve-op' logs " * 20000)
+            assert not ok("ssh " + "'" * 100000 + "pve-op logs")
+            assert not ok("ssh pve-op logs " + "'@" * 100000 + "pve-op logs")
         """
         r = subprocess.run([sys.executable, "-c", code, str(HERE / "etap2")], capture_output=True, text=True,
                            encoding="utf-8", timeout=60)

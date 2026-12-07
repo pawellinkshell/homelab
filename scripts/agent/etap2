@@ -18,11 +18,13 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
                  parts, `Wdrożenie: <command>; Sprawdzenie: <how>; Wycofanie: <how>` (HOM-1143); the
                  method of pve-op policy.toml for every target must stand in the Wdrożenie part, the
                  other two must be present and not empty on the line of their label, Sprawdzenie names no deploy
-                 command, and in both a pve-op host has an operation after it; their truth is the reviewer's job
+                 command, and in both a pve-op host has an operation after it; their truth is the reviewer's job.
+                 The policy is origin/main's, read only when this field is needed; one that cannot be read or
+                 parsed fails the field (a read failure, not the body: run again)
   ok, findings   pass = every field passes; one finding line per failure
 
 The checks (run_checks, K1–K3, contains main) never run twice for one SHA. Only the plan is read
-again when the body, this file or the pve-op policy changed since the result (`plan_key`): fixing the body
+again when the body, this file or (when needed) the pve-op policy changed since the result (`plan_key`): fixing the body
 with `pr-utworz --edytuj` needs no new commit. `--nowy` recomputes everything (a flaky host): it
 lets a worker that already runs end, removes the saved result and `.err`, and starts its own run.
 When that run publishes nothing (it fails before the publication, or is still going at the
@@ -117,6 +119,10 @@ OPTION = re.compile(SSH_OPT)
 # follows the host is judged, so no wrapper in front of it (path, `.exe`, sudo, timeout) matters (HOM-1143).
 HOST = re.compile(r"(?<![\w/-])pve-op(?:\.[A-Za-z][\w-]*)*(?![\w-]|/\w)")
 OPERATION = re.compile(r"""[ \t]+["']?([^\W\d_][\w-]*)""")
+# The host word when a quote touches it, with `/` for the host: user and host each bare or in one pair, or the
+# whole word in one pair. Any other quote there is a gap.
+QUOTED_HOST = re.compile(r"""(?:(?:[\w.$-]+|'[\w.$-]+'|"[\w.$-]+")@)?(?:/|'/'|"/")|(["'])(?:[\w.$-]+@)?/\1""")
+QUOTES = re.compile(r"""["']*""")
 HOST_GAP = "%s: po pve-op podaj operację, np. ssh pve-op logs x"
 # any deploy command word in the check, however it is wrapped; `deploy/<x>` is a path (HOM-1143 B3)
 DEPLOY_WORD = re.compile(r"(?<![\w-])(?:app-)?deploy(?![\w/-])", re.I)
@@ -165,19 +171,19 @@ def plan_parts(text):
 
 
 def lacks_operation(text, targets):
-    """True when some pve-op host in the text has no operation: after its options and their values the next
-    token is not a word, or is a target name (or `ssh`/`pve-op` again)."""
-    pos = 0
+    """True when some pve-op host in the text is quoted outside the grammar of QUOTED_HOST or has no
+    operation: after its options and their values the next token is not a word, or is a target name (or
+    `ssh`/`pve-op` again)."""
+    pos = end = 0
     while host := HOST.search(text, pos):
-        pos = host.end()
-        start = host.start()
-        if text[start - 1:start] == "@":  # `'root@pve-op'`: the quote stands before the user
-            start -= 1
-            while start and (text[start - 1].isalnum() or text[start - 1] in "_.-"):
-                start -= 1
-        quote = text[start - 1:start]
-        if quote in ("'", '"') and text.startswith(quote, pos):  # `ssh 'pve-op' logs x`
-            pos += 1
+        start, pos = host.start(), host.end()
+        while start > end and (text[start - 1].isalnum() or text[start - 1] in "_.$@'\"-"):
+            start -= 1  # never back past the previous host, so the whole text is walked once
+        before, after, end = text[start:host.start()], QUOTES.match(text, pos)[0], pos
+        if set("'\"") & set(before + after):
+            if not QUOTED_HOST.fullmatch(before + "/" + after):
+                return True
+            pos += len(after)
         while option := OPTION.match(text, pos):
             pos = option.end()
         word = OPERATION.match(text, pos)
@@ -217,23 +223,23 @@ def policy_at(rev, cwd=None):
     return r.stdout
 
 
-def policy_source(files, sha=None):
-    """Bytes of the pve-op policy that decides each target's deploy method (HOM-1143): the head's
-    own file when the PR changes it (class C, only the owner merges, so reading it is safe), else
-    the tip of main. Fetched here, as the caller's clone may be behind; never the checkout's file."""
-    changed = sha and any(POLICY_PATH in (f.get("filename"), f.get("previous_filename")) for f in files)
-    r = git("fetch", "-q", "origin", sha if changed else "main", timeout=180)
+def policy_source():
+    """Bytes of the pve-op policy that decides each target's deploy method (HOM-1143): the tip of main,
+    fetched here as the caller's clone may be behind; never the checkout's file. A PR that changes the
+    policy is class C, so it needs no plan and its own copy is never read."""
+    r = git("fetch", "-q", "origin", "main", timeout=180)
     if r.returncode:
         raise OSError("git fetch for %s: %s" % (POLICY_PATH, r.stderr.strip()[-200:]))
-    return policy_at(sha if changed else "origin/main")
+    return policy_at("origin/main")
 
 
 def plan_key(body, policy):
-    """What a saved plan verdict depends on: the body, this file (the validator) and the policy."""
+    """What a saved plan verdict depends on: the body, this file (the validator) and the policy
+    (None: this PR needs none)."""
     with open(os.path.join(HERE, "etap2"), "rb") as f:
         code = f.read()
     return hashlib.sha256(b"|".join([body_hash(body).encode(), hashlib.sha256(code).digest(),
-                                      hashlib.sha256(policy).digest()])).hexdigest()
+                                      b"" if policy is None else hashlib.sha256(policy).digest()])).hexdigest()
 
 
 def deploy_method(name, pol):
@@ -252,7 +258,7 @@ def plan(body, files, klasa, policy=None):
     targets = deploy_targets(files) if klasa == "B" else []
     if not targets:
         return {"wymagany": False, "ok": True, "cele": [], "braki": []}
-    pol = tomllib.loads((policy if policy is not None else policy_source(files)).decode("utf-8"))
+    pol = tomllib.loads((policy if policy is not None else policy_source()).decode("utf-8"))
     parts, dup = plan_parts(plan_text(body))
     step = parts.get("Wdrożenie", "")
     braki = []
@@ -282,6 +288,18 @@ def plan(body, files, klasa, policy=None):
     return {"wymagany": True, "ok": not braki, "cele": targets, "braki": braki}
 
 
+def plan_verdict(body, files, klasa, read):
+    """(plan, plan_key). `read` gives the policy and is called only when this PR needs a plan. A policy
+    that cannot be read or parsed gives a failing plan and no key, so a later call judges it again."""
+    targets = deploy_targets(files) if klasa == "B" else []
+    try:
+        policy = read() if targets else None
+        return plan(body, files, klasa, policy), plan_key(body, policy)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        why = "nie udało się odczytać policy.toml; uruchom ponownie, to nie błąd opisu PR (%s)" % str(e)[:200]
+        return {"wymagany": True, "ok": False, "cele": targets, "braki": [why], "odczyt": why}, None
+
+
 def podsumuj(res):
     """Fill `ok` and `findings` from the fields."""
     f = []
@@ -296,7 +314,7 @@ def podsumuj(res):
         f.append("model-prompt: głowa nie zawiera origin/main (%s)" % ", ".join(mp.get("paths", [])[:3]))
     p = res.get("plan_wdrozenia") or {}
     if not p.get("ok", True):
-        f.append("plan wdrożenia: brak %s" % "; ".join(p.get("braki", [])))
+        f.append("plan wdrożenia: %s" % (p.get("odczyt") or "brak " + "; ".join(p.get("braki", []))))
     res["findings"] = f
     res["ok"] = not f
     return res
@@ -562,14 +580,15 @@ def oblicz(number, sha, przebieg):
     pr = pr_view(number)
     files = pr_files(number)
     cls = klasa(files)
-    policy = policy_source(files, sha)
+    # main was fetched just above: a failure here is not the network, so it is saved as a failing plan
+    deploy_plan, key = plan_verdict(pr.get("body"), files, cls, lambda: policy_at("origin/main"))
     res = {"sha": sha, "pr": number, "klasa": cls, "przebieg": przebieg,
            "main": git("rev-parse", "origin/main").stdout.strip(),
            "czas": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-           "body_sha256": body_hash(pr.get("body")), "plan_key": plan_key(pr.get("body"), policy),
+           "body_sha256": body_hash(pr.get("body")), "plan_key": key,
            "run_checks": run_checks(sha), "k1_k3": k1_k3(sha, cls),
            "model_prompt": model_prompt(sha, files),
-           "plan_wdrozenia": plan(pr.get("body"), files, cls, policy)}
+           "plan_wdrozenia": deploy_plan}
     write_result(podsumuj(res), przebieg + ".json")
 
 
@@ -797,7 +816,7 @@ def with_plan(res, deploy_plan, body, key):
 def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
     """The stage-2 result of PR `number` at head `sha`: reused when saved, else computed by a
     detached worker this call waits for. The plan is re-read when `plan_key` (body, this file,
-    policy) differs. With `nowy`
+    policy) differs; a policy that cannot be read blocks, unsaved. With `nowy`
     the answer comes from a run started by this call, never from a saved result. Raises Brak."""
     if not SHA_RE.match(sha or ""):
         raise Brak("bad head SHA %r" % sha)
@@ -809,12 +828,12 @@ def wynik(number, sha, body=None, files=None, nowy=False, wait=None):
         res = (recompute if nowy else current)(number, sha, przebieg, deadline, wait)
         if body is None or files is None:
             return res
-        policy = policy_source(files, sha)
-        key = plan_key(body, policy)
+        deploy_plan, key = plan_verdict(body, files, res.get("klasa"), policy_source)
+        if key is None:  # a read failure: blocking beside the saved findings, never saved, so it is retried
+            return with_plan(res, deploy_plan, body, None)
         if res.get("plan_key") == key:  # the same body, validator and policy: the saved verdict stands
             return res
         own = res.get("przebieg") == przebieg
-        deploy_plan = plan(body, files, res.get("klasa"), policy)
         with guard(sha):  # into the result saved now: a copy read earlier may have been removed
             now = read_result(sha)
             if now is not None and (not own or now.get("przebieg") == przebieg):
