@@ -1090,6 +1090,16 @@ class Report(unittest.TestCase):
         rc, ids, _ = self.main("posted to Linear")
         self.assertEqual((rc, ids), (0, [REPORT_ISSUE, REPORT_ISSUE]))
 
+    def test_refused_post_fails_the_step_with_the_reason(self):  # A4
+        refused = "Linear refused: Entity not found: Issue"
+        rc, ids, err = self.main(refused)  # first run: every case passes, no regression
+        self.assertEqual((rc, len(ids)), (1, 2))  # the cost section is still tried
+        self.assertIn("grade.py: report not in Linear: " + refused, err)
+        self.assertFalse(os.path.exists(self.stamp))
+        rc, ids, err = self.main("posted to Linear")  # the rerun posts the cost section
+        self.assertEqual((rc, len(ids), err), (0, 1, ""))
+        self.assertTrue(os.path.exists(self.stamp))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
