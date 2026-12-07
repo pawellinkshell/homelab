@@ -444,7 +444,7 @@ class EveryCombination(unittest.TestCase):
                         self.assertNotIn(CODEX, x.stages, why)
                     self.assertNotIn(x.action, (Action.DEPLOY, Action.DONE), why)
                     self.assertEqual(x.burns_round, x.action == Action.RETURN_FOR_FIX or any(
-                        k.endswith(engine.BURNED) for k in x.keys), why)  # HOM-1188 B3
+                        k.endswith((engine.BURNED, engine.LIMIT_BURNED)) for k in x.keys), why)  # HOM-1188 B3
                     if x.action == Action.SYNC:  # HOM-864: only a head behind main is updated
                         self.assertTrue(all(got[s] == Status.BEHIND for s in x.stages), why)
                         self.assertEqual(x.keys, ("mg:1:%s:sync" % HEAD,), why)
@@ -846,13 +846,94 @@ class ReviewRunLimit(unittest.TestCase):
         # B3: the FAIL's round is burned by the escalation, so a newer head still counts it
         f = facts(intake("B"), *passed(*CHECKS), self.stored, result(CODEX, State.FAIL))
         d = go(f)
-        self.assertIn("mg:1:%s%s" % (HEAD, engine.BURNED), d.keys)
+        self.assertEqual([k for k in d.keys if k.endswith(engine.ROUND_SUFFIXES)],
+                         ["mg:1:%s%s" % (HEAD, engine.LIMIT_BURNED)])
         self.assertTrue(d.burns_round)
         newer = replace(f, sha="d" * 40,
                         results=tuple(replace(r, sha="d" * 40) if r.stage == Stage.INTAKE else r
                                       for r in f.results),
                         done=frozenset(d.keys))
         self.assertIn(HEAD, engine.failed_shas(newer))
+
+    # the suffixes of a reverted engine (main before HOM-1188), a literal on purpose: it must not
+    # move with the code under test
+    OLD_ROUND_SUFFIXES = (":return", ":return-extra", ":burned")
+
+    def matrix_cell(self, limited, cap, order):
+        """(facts, done before the tick) of one cell: which reviewer hit the limit, how many
+        rounds older heads burned, and when the companion's FAIL came against the limit question."""
+        other = CODEX if limited == CLAUDE else CLAUDE
+        stored = result(limited, State.UNKNOWN, detail=self.detail)
+        older = {"below": (), "at": (OLD,), "past": (OLD, "c" * 40)}[cap]
+        done = {"mg:1:%s:return" % sha for sha in older}
+        base = facts(intake("B"), *passed(*CHECKS), stored, done=frozenset(done))
+        fail = result(other, State.FAIL)
+        if order == "limit asked first":
+            done |= set(go(base).keys)
+        elif order == "generic ask first":  # an engine before this one asked
+            done.add("mg:1:%s:%s:escalate" % (HEAD, limited.value))
+        elif order == "already returned":
+            done.add("mg:1:%s:return" % HEAD)
+        return facts(intake("B"), *passed(*CHECKS), stored, fail, done=frozenset(done)), done
+
+    def test_every_order_of_the_limit_and_a_companion_fail(self):
+        """B3, B4 and the forecast of B5 over the whole matrix (HOM-1188 round 3): the limit ask
+        wins, the head's round is recorded exactly once whenever the ask is, a reverted engine still
+        returns the FAIL below the cap, and the panel shows what the engine decides."""
+        for limited, cap, order in itertools.product(
+                (CLAUDE, CODEX), ("below", "at", "past"),
+                ("fail first", "limit asked first", "generic ask first", "already returned")):
+            f, done = self.matrix_cell(limited, cap, order)
+            why = "%s %s %s" % (limited.value, cap, order)
+            d = go(f)
+            self.assertIn(d.action, (Action.ESCALATE, Action.WAIT_OWNER), why)
+            self.assertIn("limit recenzji", d.reason, why)
+            done2 = frozenset(done | set(d.keys))
+            round_keys = [k for k in done2 if k.startswith("mg:1:%s:" % HEAD)
+                          and k.endswith(engine.ROUND_SUFFIXES)]
+            self.assertEqual(len(round_keys), 1, (why, sorted(done2)))
+            self.assertEqual(d.burns_round, d.action == Action.ESCALATE and any(
+                k.endswith(engine.ROUND_SUFFIXES) for k in d.keys), why)
+            if cap == "past":
+                self.assertTrue(d.exhausted, why)
+            else:
+                self.assertFalse(d.exhausted, why)
+            # B3: a newer head counts this head's round
+            newer = replace(f, sha="d" * 40, done=done2, results=tuple(
+                replace(r, sha="d" * 40) if r.stage == Stage.INTAKE else r for r in f.results))
+            self.assertIn(HEAD, engine.failed_shas(newer), why)
+            # the next tick adds nothing
+            again = go(replace(f, done=done2))
+            self.assertEqual((again.action, again.burns_round), (Action.WAIT_OWNER, False), why)
+            self.assertTrue(set(again.keys) <= done2, why)
+            if cap == "below":  # B4: a reverted engine reads none of the new keys as a done return
+                self.assertFalse([k for k in done2 - done if k.endswith(self.OLD_ROUND_SUFFIXES)], why)
+            if order == "fail first":
+                self.assertEqual(self.forecast(limited, cap), d.action, why)
+
+    def forecast(self, limited, cap):
+        """The panel's forecast of the tick after both reviews started and `limited` hit the run
+        limit while the other reviewer failed, as the engine action it stands for."""
+        other = CODEX if limited == CLAUDE else CLAUDE
+        done = frozenset() if cap == "below" else frozenset({"mg:1:%s:return" % OLD})
+        before = facts(intake("B"), *passed(*CHECKS), done=done)
+        started = go(before)
+        self.assertEqual(started.stages, REVIEWS)
+        row = shadow.pr_row("t", before, started, live=True)
+        stored = [{"pr": 1, "sha": HEAD, "stage": limited.value, "at": NOW, "state": "nieznane",
+                   "detail": self.detail},
+                  {"pr": 1, "sha": HEAD, "stage": other.value, "at": NOW, "state": "FAIL",
+                   "detail": ""}]
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "log.jsonl")
+            with open(executor.state_path(log), "w", encoding="utf-8") as fh:
+                json.dump({"keys": {k: {"pr": 1, "outcome": "result", "ts": NOW}
+                                    for k in started.keys}, "results": stored}, fh)
+            keys, results = web.read_executor(log)
+        tick = {"available": True, "at": "2026-12-07T10:00:00Z", "interval": 60}
+        item, = web.upcoming([row], keys, tick, results)
+        self.assertIn("limit recenzji", item["text"])
+        return {"eskalacja": Action.ESCALATE, "poprawka": Action.RETURN_FOR_FIX}[item["kind"]]
 
     def test_used_up_rounds_still_say_it(self):
         older = result(CLAUDE, State.FAIL, sha="c" * 40), result(CLAUDE, State.FAIL, sha=OLD)
