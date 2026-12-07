@@ -425,8 +425,8 @@ def in_window(now):
 
 
 def collect(commits, pending):
-    """Merge new commits into pending: {stack: {prs, commits, files[, inne]}}. `inne`: at least
-    one commit is not Renovate's (HOM-582); those count only for dirs with a deploy pipeline."""
+    """Merge new commits into pending: {stack: {prs, commits, files[, inne, renovate]}}. `inne`: at
+    least one commit is not Renovate's (HOM-582), `renovate`: at least one is; those count only for dirs with a deploy pipeline."""
     for c in commits:
         bot = is_renovate(c)
         files = [f["filename"] for f in gh(f"repos/{REPO}/commits/{c['sha']}").get("files", [])]
@@ -435,8 +435,7 @@ def collect(commits, pending):
             if not bot and stack not in SCALENIA | KOMPONENTY | set(RECZNE):
                 continue
             e = pending.setdefault(stack, {"prs": [], "commits": [], "files": []})
-            if not bot:
-                e["inne"] = True
+            e["inne" if not bot else "renovate"] = True
             if pr and pr not in e["prs"]:
                 e["prs"].append(pr)
             e["commits"].append(c["sha"])
@@ -676,8 +675,9 @@ def tryb(stack, entry):
     ("wlasciciel", why) owner issue + PR comment, ("komentarz", why) PR comment only."""
     inne = entry.get("inne")  # HOM-582: a merge that is not only Renovate's
     if stack in RECZNE:
-        # the merging agent deploys its own change; a night-only component is the agent's too
-        return ("komentarz" if inne or stack in KOMPONENTY else "wlasciciel"), RECZNE[stack]
+        # the agent's own merge alone, or a night-only component, is the agent's to deploy; a Renovate PR in the batch still gets the owner ask
+        return ("komentarz" if (inne and not entry.get("renovate")) or stack in KOMPONENTY
+                else "wlasciciel"), RECZNE[stack]
     if stack in SCALENIA or (inne and stack in KOMPONENTY):
         return "wdroz", None
     if stack in KOMPONENTY:

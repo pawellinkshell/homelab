@@ -270,11 +270,11 @@ def deploy(stack, ev):
     """diff (components), deploy, smoke, rollback on ❌. Fills ev; returns the exit code."""
     comp = ev["rodzaj"] == "komponent"
     op = "deploy" if comp else "app-deploy"
+    rc, out = pve_op("deploy-diff" if comp else "app-diff", stack)  # fails early on a bad policy or CT
+    if rc != 0:
+        ev["etap"] = "diff"
+        return DEPLOY_FAILED if rc == 1 else rc
     if comp:
-        rc, out = pve_op("deploy-diff", stack)
-        if rc != 0:
-            ev["etap"] = "diff"
-            return DEPLOY_FAILED if rc == 1 else rc
         ev["sha"] = sha_of(out)
         installed = "nothing to do" not in out
     if not comp or installed:
