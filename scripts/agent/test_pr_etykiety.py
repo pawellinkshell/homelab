@@ -2,6 +2,9 @@
 """Tests for scripts/agent/pr-etykiety (HOM-462): pure functions, no GitHub or Linear."""
 import importlib.machinery
 import importlib.util
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -136,6 +139,42 @@ class OrcaMarkerTest(unittest.TestCase):
         self.assertEqual(pe.recenzja([marker(sha, "fail"), orca], sha), "pass")
         second = "<!-- orca-pr-review-b run=0123456789ab sha=%s verdict=fail -->" % sha
         self.assertEqual(pe.recenzja([orca, second], sha), "pass")
+
+class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from scripts/smoke/stosy.py
+    def test_a1_parity_for_every_deploy_file_of_this_repo(self):
+        root = HERE.parent.parent
+        files = [p for p in (root / "deploy").rglob("*") if p.is_file()]
+        self.assertTrue(files)
+        for p in files:
+            name = p.relative_to(root).as_posix()
+            parts = name.split("/")
+            old = {parts[1]} if len(parts) > 2 and (root / "deploy" / parts[1] / "manifest.json").exists() else set()
+            self.assertEqual(pe.deploy_dirs([f(name)]), old, name)
+
+    def test_a2_moved_stack_needs_deploy(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / ".ai/modules/foo/kod").mkdir(parents=True)
+            (root / ".ai/modules/foo/kod/manifest.json").write_text("{}")
+            files = [f(".ai/modules/foo/kod/docker-compose.yml")]
+            self.assertEqual(pe.deploy_dirs(files, root), {"foo"})
+            pr = {"state": "MERGED", "headRefOid": SHA, "labels": []}
+            self.assertEqual(pe.desired(pr, files, [], [], root=root)["wdrozenie"], {"do-wdrożenia"})
+            self.assertEqual(pe.deploy_dirs([f(".ai/modules/foo/card.md")], root), set())
+
+    def test_klasa_loads_from_a_tree_without_scripts_smoke(self):
+        # pr-review form_check extracts only these dirs of origin/main and loads pr-etykiety there
+        with tempfile.TemporaryDirectory() as d:
+            for sub in ("checks", "agent", "orca"):
+                shutil.copytree(HERE.parent / sub, Path(d) / "scripts" / sub,
+                                ignore=shutil.ignore_patterns("__pycache__"))
+            code = ("import importlib.machinery as m, importlib.util as u, sys;"
+                    "l = m.SourceFileLoader('pe', sys.argv[1]); mod = u.module_from_spec(u.spec_from_loader('pe', l));"
+                    "l.exec_module(mod); print(mod.klasa([{'filename': 'docs/x.md'}]))")
+            r = subprocess.run([sys.executable, "-c", code, str(Path(d) / "scripts/agent/pr-etykiety")],
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, "A"), r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
