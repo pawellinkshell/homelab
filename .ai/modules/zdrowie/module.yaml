@@ -4,7 +4,9 @@ smoke:
   e2e:
     port: 8215
     expect: 'Grafana'
-deploy: {mode: auto}
+deploy:
+  mode: manual
+  why: 'Aktualizacja Grafany migruje jej bazę (grafana-dane) bez kopii przed wdrożeniem, a app-rollback przywraca tylko pliki compose; garmin-fetch-data restartuje się w pętli przy awarii łącza (HOM-480), więc smoke kontenerów wycofałby dobrą wersję'
 backup:
   pbs:
     - {folder: zdrowie/surowe, id: zdrowie-auto, archive: health.pxar, keep: long, order: 40}
