@@ -378,7 +378,7 @@ class HomelabPrTest(Base):
         run = self.walk()
         self.assertEqual(run["end"], "pr-text", self.check_output(run))
 
-    def pr_open(self, plant):
+    def pr_open(self, plant, base="main"):
         """Run the real pr-open node on a branch where `plant` changed the worktree; main has the
         real pr-opis and a stub pr-utworz that prints MAIN, its sibling helper and the branch."""
         shutil.copytree(os.path.join(self.ROOT, "scripts/orca"), os.path.join(self.repo, "scripts/orca"),
@@ -407,6 +407,7 @@ class HomelabPrTest(Base):
             {"from": "start", "to": "pr-open"}, {"from": "pr-open.pass", "to": "ok"},
             {"from": "pr-open.fail", "to": "failed"}]))
         eng.run["issue"] = "HOM-1"
+        eng.run["base"] = base
         path = os.environ["PATH"]
         os.environ["PATH"] = bin_dir + os.pathsep + path
         try:
@@ -435,11 +436,28 @@ class HomelabPrTest(Base):
                 os.path.join(self.repo, "scripts/agent/helper.py")),
                 invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH, doraise=True)
 
-        for plant in (edit, shadow, pyc):
+        def branch_writer(ref):  # a commit on origin/main whose pr-utworz prints BRANCH
+            git(self.repo, "switch", "-qc", "inny", "origin/main")
+            edit()
+            git(self.repo, "push", "-q", "origin", "inny:" + ref)
+            git(self.repo, "switch", "-q", "feature")
+
+        def other_base():  # review B B3 round 3: ORCA_BASE names an unreviewed branch
+            branch_writer("next")
+
+        def stale_ref():  # a local origin/main moved to other code is never used
+            branch_writer("inny")
+            git(self.repo, "update-ref", "refs/remotes/origin/main", "inny")
+
+        for plant, base in ((edit, "main"), (shadow, "main"), (pyc, "main"), (other_base, "next"),
+                            (stale_ref, "main")):
             with self.subTest(plant.__name__):
                 self.tearDown()
                 self.setUp()
-                run, out = self.pr_open(plant)
+                run, out = self.pr_open(plant, base)
+                main = subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+                self.assertIn("pr-open: scripts from main " + main, out)
                 self.assertIn("MAIN main-helper feature", out)
                 self.assertNotIn("BRANCH", out)
                 self.assertNotIn("SHADOW", out)
