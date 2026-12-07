@@ -51,6 +51,7 @@ script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps
     Cezar service folders (also agent.yaml, invariants.yaml), domain glossaries.
   - no class (the owner): every other path, e.g. other deploy/ directories (no pipeline:
     vaultwarden, a new stack), the rest of .ai/, files in the repo root.
+  - .ai/modules/<x>/kod/** (the new home of deploy/<x>/, D12 HOM-1117) has the class of deploy/<x>/**.
 Class B files that still go to the owner: <stack>/ts-config/** (Tailscale Serve/Funnel:
 exposure beyond the LAN is not undone by a rollback). An `.env` file never belongs in the
 repo. A file removed or renamed away is allowed only under docs/.
@@ -123,11 +124,20 @@ def matches(pattern, path):
     return re.fullmatch(rx, path) is not None
 
 
+def stack_dir(path):
+    """Name <x> of a file under deploy/<x>/ or its new home .ai/modules/<x>/kod/ (D12), else None.
+    Own parser on purpose: scripts/smoke/stosy.py is class A, so it must not decide merge classes."""
+    parts = path.split("/")
+    if len(parts) > 2 and parts[0] == "deploy":
+        return parts[1]
+    if len(parts) > 4 and parts[:2] == [".ai", "modules"] and parts[3] == "kod":
+        return parts[2]
+    return None
+
+
 def _rule_matches(pattern, path):
     if pattern in ("stosy", "komponenty"):
-        parts = path.split("/")
-        names = APP_STACKS if pattern == "stosy" else COMPONENTS
-        return len(parts) > 2 and parts[0] == "deploy" and parts[1] in names
+        return stack_dir(path) in (APP_STACKS if pattern == "stosy" else COMPONENTS)
     return matches(pattern, path)
 
 
@@ -232,12 +242,12 @@ def file_reasons(files):
 
 def deploy_hint(files):
     """What to deploy and verify after a class B merge."""
-    names = {f["filename"].split("/")[1] for f in files
-             if classify(f["filename"]) == "B" and f["filename"].startswith("deploy/")}
+    names = {stack_dir(f["filename"]) for f in files
+             if classify(f["filename"]) == "B" and stack_dir(f["filename"])}
     out = ["deploy and verify each: " + ", ".join(
         ("`ssh pve-op app-deploy %s`" if n in APP_STACKS else "`ssh pve-op deploy %s`") % n
         for n in sorted(names))] if names else []
-    if any(classify(f["filename"]) == "B" and not f["filename"].startswith("deploy/") for f in files):
+    if any(classify(f["filename"]) == "B" and not stack_dir(f["filename"]) for f in files):
         out.append("scripts and Cezar workflows act from main: verify the next run "
                    "(rollback = revert PR)")
     return "; ".join(out)
