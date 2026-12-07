@@ -10,18 +10,25 @@
 }
 
 :80 {
-	route {
-		basicauth {
-			{$CEZAR_USER} {$CEZAR_HASH}
-			{$CEZAR_AGENT_USER} {$CEZAR_AGENT_HASH}
+	# Jedyna ścieżka bez hasła (HOM-1106): zdrowie rejestru Orca dla Homepage i Gatus, bez danych przebiegów.
+	handle /orca/zdrowie {
+		rewrite * /zdrowie
+		reverse_proxy 127.0.0.1:4322
+	}
+	handle {
+		route {
+			basicauth {
+				{$CEZAR_USER} {$CEZAR_HASH}
+				{$CEZAR_AGENT_USER} {$CEZAR_AGENT_HASH}
+			}
+			# Agent z CT 103 widzi tylko API Cezara i rejestr Orca, bez interfejsu w przeglądarce.
+			@agent_poza_api expression `{http.auth.user.id} == "{$CEZAR_AGENT_USER}" && !path("/api/v1/*") && !path("/orca/api/v1/*")`
+			respond @agent_poza_api "Tylko /api/v1 i /orca/api/v1 dla tego loginu" 403
+			# Rejestr przebiegów Orca (HOM-659): orca-rejestr.service dostaje ścieżkę bez /orca.
+			handle_path /orca/* {
+				reverse_proxy 127.0.0.1:4322
+			}
+			reverse_proxy 127.0.0.1:4321
 		}
-		# Agent z CT 103 widzi tylko API Cezara i rejestr Orca, bez interfejsu w przeglądarce.
-		@agent_poza_api expression `{http.auth.user.id} == "{$CEZAR_AGENT_USER}" && !path("/api/v1/*") && !path("/orca/api/v1/*")`
-		respond @agent_poza_api "Tylko /api/v1 i /orca/api/v1 dla tego loginu" 403
-		# Rejestr przebiegów Orca (HOM-659): orca-rejestr.service dostaje ścieżkę bez /orca.
-		handle_path /orca/* {
-			reverse_proxy 127.0.0.1:4322
-		}
-		reverse_proxy 127.0.0.1:4321
 	}
 }

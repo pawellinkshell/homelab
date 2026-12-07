@@ -207,6 +207,8 @@ class Handler(BaseHTTPRequestHandler):
         return data
 
     def do_GET(self):
+        if self.path == "/zdrowie":  # HOM-1106: password-free probe for Homepage and Gatus, no run data
+            return self.reply(200, {"ok": True})
         self.handle_one("GET")
 
     def do_POST(self):

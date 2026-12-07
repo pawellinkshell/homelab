@@ -5,7 +5,7 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | Plik | Cel w CT 104 |
 |---|---|
 | `cezar.service` | `/etc/systemd/system/cezar.service` (tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0`; poziom agentów `CLAUDE_CODE_EFFORT_LEVEL=medium`, HOM-179) |
-| `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth → `127.0.0.1:4321` (HOM-60) |
+| `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth → `127.0.0.1:4321` (HOM-60); bez hasła tylko `/orca/zdrowie` → zdrowie rejestru Orca dla Homepage i Gatus (HOM-1106) |
 | `caddy-cezar-auth.conf` | `/etc/systemd/system/caddy.service.d/cezar-auth.conf` — wczytuje `/etc/caddy/cezar-auth.env`; brak pliku = Caddy nie startuje |
 | `orca-rejestr-http` | `/usr/local/lib/orca-rejestr/orca-rejestr-http` (755, root) — rejestr przebiegów Orca po HTTP dla CT 103 (HOM-659), opis niżej |
 | `orca-rejestr.service` | `/etc/systemd/system/orca-rejestr.service` — serwer rejestru jako `dev`, tylko `127.0.0.1:4322`, za Caddy pod `/orca/` |

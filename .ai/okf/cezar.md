@@ -4,7 +4,7 @@ description: Runs Claude Code agents on Linear tasks and PR reviews in an isolat
 domain: agent-factory
 code_refs: [deploy/cezar/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/host-op/**, .ai/cezar/tozsamosci.yaml]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T01:30:00Z}
 stale_after: "2027-02-11"
 ---
 # Cezar: agent task runner in CT 104
@@ -15,7 +15,7 @@ Related: [cezar-workflows](cezar-workflows.md) (workflow files, graphs, homelab-
 
 ## Facts
 - `/tmp` of CT 104 is a tmpfs with a fixed inode count: `homelab-tmp-clean.timer` (hourly, as `dev`) removes `dev`'s temp dirs older than a day (`tmpXXXXXXXX`, `tmp.XXXXXXXXXX`, directly in /tmp) and fails above 80 % inode use; smoke `cezar` (no `cezar.service` since HOM-1032) checks the timer and the oneshot (`inactive` passes, `failed` fails). Leaked test dirs filled it on 2026-12-03 (HOM-848); test modules create temp dirs through `_mkdtemp()` (removed at exit).
-- CT 104 `cezar`, 192.168.51.16 (`cezar.home`); Caddy :80 with basic auth → Cezar `127.0.0.1:4321`. Hosted mode `CEZ_REMOTE=1`, terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).
+- CT 104 `cezar`, 192.168.51.16 (`cezar.home`); Caddy :80 with basic auth → Cezar `127.0.0.1:4321`; the only password-free path is `/orca/zdrowie` → registry `/zdrowie` (200 `{"ok": true}`, no run data), probed by the Homepage tile „Orca (CT 104)” and Gatus „Rejestr Orca” (HOM-1106). Hosted mode `CEZ_REMOTE=1`, terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).
 - CT limits on `pve`: 6144 MiB RAM, 2048 MiB swap, 4 cores, `cpuunits 50` (3072/1024 thrashed: full swap, GB/s disk reads, host load ~60). Orca terminal limits are per terminal; their sum plus the service and system must fit in the CT.
 - Runner: Claude only (Ollama removed). Config `.ai/cezar/config.json` (base `main`).
 - Service folders `.ai/cezar/services/<service>/` and domains `.ai/cezar/domains/` (HOM-380, pilot `paperless`): knowledge per domain agent, format in `.ai/okf-format.md`. Contract first (HOM-611): a new Cezar service gets its `events.yaml` (emits/consumes, `status: proposed` for events no code writes yet) in the first PR, before any code that emits or consumes them; code PRs then follow that contract. `homelab-pr` node `context` (HOM-381, check between triage and `implement`, both ports → `implement`) runs `scripts/agent/kontekst --cezar`: task of `$CEZ_RUN_ID` → `Obszar` (Linear labels when `scripts/agent/linear` works in CT 104, else the description line) → `<git dir>/cezar-kontekst.md`, read by `implement`; never fails the run. Gap: step `allowedTools` is static per workflow and only pre-approves, so Cezar cannot narrow tools per service (needs a per-service workflow).
