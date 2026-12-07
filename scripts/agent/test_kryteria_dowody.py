@@ -469,6 +469,36 @@ class DeltaMatchesDiff(unittest.TestCase):
         self.assertEqual(len(out), 1)
 
 
+class EmptyEntry(unittest.TestCase):
+    """HOM-1105 B5: an empty entry needs no diff to be seen."""
+    A, B = ".ai/okf/pr-review.md", ".ai/okf/cezar.md"
+    EMPTY = "E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)"
+
+    def out(self, delta, diff=None):
+        return kd.findings(ISSUE, [BODY_OK + "\n## Delta karty\n" + delta], [self.A, self.B], diff=diff)
+
+    def test_empty_row_of_a_second_card_without_a_diff(self):
+        for second in ("", "Zmienione:", "Zmienione: brak"):
+            delta = "- `%s`: Zmienione: opis\n- `%s`: %s\n" % (self.A, self.B, second)
+            self.assertEqual(self.out(delta), [self.EMPTY % self.B], second)
+        self.assertEqual(self.out("- `%s`: Zmienione: opis\n- `%s`: Dodane: fakt\n" % (self.A, self.B)), [])
+
+    def test_grouped_and_nested_entries_pass_with_and_without_a_diff(self):
+        diff = diff_of(self.A, ["a"], ["b"], start=20) + diff_of(self.B, ["a"], ["b"], start=20)
+        for delta in ("- Dodane:\n  - `pr-review`: fakt\n  - `cezar`: inny\n",
+                      "Dodane:\n- `pr-review`: fakt\n- `cezar`: inny\n",
+                      "- `pr-review`, `cezar`: Zmienione: opis\n",
+                      "- `pr-review`:\n  - Dodane: fakt\n- `cezar`:\n  - Zmienione: opis\n",
+                      "- `pr-review`: Dodane: a; `cezar`: Zmienione: b\n"):
+            self.assertEqual(self.out(delta, diff), [], delta)
+            self.assertEqual(self.out(delta), [], delta)
+
+    def test_empty_entry_with_a_diff_is_reported_once_and_alone(self):
+        diff = diff_of(self.A, ["a"], ["b"], start=20) + diff_of(self.B, [], ["- Nowy fakt."], start=20)
+        self.assertEqual(self.out("- `%s`: Zmienione: opis\n- `%s`:\n" % (self.A, self.B), diff),
+                         [self.EMPTY % self.B])
+
+
 class DeployStep(unittest.TestCase):
     def check(self, body, files):
         return kd.deploy_findings([BODY_OK + body], files, KLASY)

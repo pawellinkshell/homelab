@@ -326,6 +326,18 @@ class CreateTarget(Repo):
         self.assertEqual(cmd[cmd.index("--head") + 1], "hom-9-x")
 
 
+    def test_create_with_an_empty_delta_row_sends_nothing(self):
+        """HOM-1105 B5: two changed cards, one --delta."""
+        cards = (".ai/okf/pr-review.md", ".ai/okf/agent-workflow.md")
+        change = {p: (CARD, CARD.replace("old", "new")) for p in cards}
+        with mock.patch.object(pu, "pushed", lambda *a: True), \
+                mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "send") as send:
+            code, _, err = self.run_main(change, "--zmiany", "Z.", "--delta", "pr-review=Zmienione: description",
+                                         mode=())
+        self.assertEqual((code, send.call_count), (1, 0), err)
+        self.assertIn("E: card delta entry for .ai/okf/agent-workflow.md is empty", err)
+
     def test_gh_host_cannot_redirect_the_target(self):
         sent = []
         with mock.patch.dict(os.environ, {"GH_HOST": "ghe.example"}), \
@@ -819,6 +831,15 @@ class PublishedDiff(Repo):
         self.assert_blocked(self.edit(published, revert), "card delta")
         body = self.assert_sent(self.edit(published, revert, "--delta", "pr-review=Zmienione: description"), "A")
         self.assertIn("`%s`: Zmienione" % self.CARD_PATH, body)
+
+    def test_published_only_card_needs_a_filled_delta(self):
+        """HOM-1105 B5: the second card is only in the still published diff."""
+        other = ".ai/okf/agent-workflow.md"
+        published = {p: (CARD, CARD.replace("old", "new")) for p in (self.CARD_PATH, other)}
+        revert = {other: CARD}
+        one = ("--delta", "pr-review=Zmienione: description")
+        self.assert_blocked(self.edit(published, revert, *one), "card delta entry for %s is empty" % other)
+        self.assert_sent(self.edit(published, revert, *one, "--delta", "agent-workflow=Zmienione: description"), "A")
 
     def test_reverted_path_still_needs_its_body_line(self):
         published = dict(self.DOCS, **{"CLAUDE.md": ("a\n", "b\n")})
