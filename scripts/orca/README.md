@@ -70,7 +70,9 @@ python3 scripts/orca/automatyzacje list              # stan i najbliższe urucho
 python3 scripts/orca/wyzwalacz cykl pr-review --proba   # co wyzwalacz by uruchomił
 ```
 
-Całą pracę wykonuje precheck automatyzacji (`wyzwalacz cykl <rodzaj>`). Wybiera on pracę stałymi regułami, uruchamia przebiegi i zawsze kończy się kodem 1, więc Orca nie startuje sesji agenta. Wynik każdego cyklu widać w `orca automations runs --id <id> --json` (pole `precheckResult.stdout`). Włączona jest tylko `homelab/agent-eval` ([HOM-1040](https://linear.app/pawel-linkshell-homelab/issue/HOM-1040)); pozostałe są wyłączone ([HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662), `linear-agent` decyzją właściciela). Serwer Orca w CT 104 nie ma jednostki systemd (uruchomiła go aplikacja na laptopie), więc po restarcie CT prawdopodobnie nie wstanie sam i automatyzacje nie ruszą, dopóki aplikacja się nie połączy; restartem tego jeszcze nie sprawdzono.
+Automatyzacja jest podpięta pod identyfikator projektu na serwerze. Gdy projektu dla ścieżki `repo` nie ma w `orca repo list`, `apply` (także `--dry-run`) kończy się błędem i podaje `orca repo add --path …`. Gdy automatyzacja wskazuje inny identyfikator (np. po usunięciu i ponownym dodaniu projektu), `apply` podpina ją pod obecny; o włączeniu nadal decyduje plik YAML ([HOM-1175](https://linear.app/pawel-linkshell-homelab/issue/HOM-1175)).
+
+Całą pracę wykonuje precheck automatyzacji (`wyzwalacz cykl <rodzaj>`). Wybiera on pracę stałymi regułami, uruchamia przebiegi i zawsze kończy się kodem 1, więc Orca nie startuje sesji agenta. Wynik każdego cyklu widać w `orca automations runs --id <id> --json` (pole `precheckResult.stdout`). Włączona jest tylko `homelab/agent-eval` ([HOM-1040](https://linear.app/pawel-linkshell-homelab/issue/HOM-1040)); pozostałe są wyłączone ([HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662), `linear-agent` decyzją właściciela). Serwer Orca w CT 104 startuje z kontenerem przez `orcad.service` ([HOM-1186](https://linear.app/pawel-linkshell-homelab/issue/HOM-1186)).
 
 ## Boty
 
