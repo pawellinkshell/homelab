@@ -4,7 +4,7 @@
 # Każdy kontener ma mem_limit: CT 109 ma 2 GiB (HOM-358).
 services:
   homepage:
-    image: ghcr.io/gethomepage/homepage:v2.8.0@sha256:019d8f063a7299e7c1c51ee4a70b692291809af3244894fbec2c2ac7d1f71b18
+    image: ghcr.io/gethomepage/homepage:v2.9.1@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e
     container_name: homepage
     restart: unless-stopped
     mem_limit: 384m
@@ -29,7 +29,7 @@ services:
   # Adres: https://lab.home:3001 (Caddy w CT 107) i http://192.168.51.26:3001 w LAN.
   # Logowanie grupą admin lub rodzina (Pocket ID) dopiero po włączeniu forward auth (HOM-317).
   homepage-dom:
-    image: ghcr.io/gethomepage/homepage:v2.8.0@sha256:019d8f063a7299e7c1c51ee4a70b692291809af3244894fbec2c2ac7d1f71b18
+    image: ghcr.io/gethomepage/homepage:v2.9.1@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e
     container_name: homepage-dom
     restart: unless-stopped
     mem_limit: 256m

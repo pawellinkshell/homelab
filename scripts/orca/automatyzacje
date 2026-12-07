@@ -22,8 +22,8 @@ creates bots in Orca. Restore: see scripts/orca/README.md („Boty”).
 Usage (on the Orca server, CT 104, user dev):
   automatyzacje apply [--dry-run]   # --dry-run: print the diff, change nothing
   automatyzacje list                # managed automations with state and next run
-Exit: 0 in sync / applied, 1 an Orca call failed or a bot home is missing, 2 bad file or usage,
-3 --dry-run found a diff.
+Exit: 0 in sync / applied, 1 an Orca call failed or the project of `repo` or a bot home is missing,
+2 bad file or usage, 3 --dry-run found a diff.
 Env: ORCA_BIN (orca CLI), ORCA_ENVIRONMENT (paired server, from the laptop), ORCA_BOTS_DIR.
 """
 import argparse
@@ -49,7 +49,7 @@ PROMPT = ("This automation does its work in its precheck (`%s`), which starts th
           "and exits 1, so a scheduled run never reaches you. If you were started by hand: run "
           "nothing, reply `nic do zrobienia: zrob to precheckiem` and stop.")
 FIELDS = ("rrule", "precheck", "precheckTimeout", "prompt", "enabled", "grace", "extraAgentArgs",
-          "workspace", "timezone")
+          "workspace", "project", "timezone")
 
 
 class ConfigError(Exception):
@@ -102,27 +102,39 @@ def load(path=CONFIG):
     return cfg, out
 
 
-def desired(cfg, entry):
+def project_id(path):
+    """Id of the server's project at `path`; an automation bound to any other id never runs."""
+    for r in (orca("repo", "list").get("result") or {}).get("repos") or []:
+        if r.get("path") == path:
+            return r["id"]
+    raise RuntimeError("no project for %s on the Orca server; add it: orca repo add --path %s"
+                       % (path, path))
+
+
+def desired(cfg, entry, project):
     precheck = PRECHECK % entry["rodzaj"]
     return {
         "name": entry["nazwa"], "rrule": entry["harmonogram"], "precheck": precheck,
         "precheckTimeout": int(entry.get("precheck_s", PRECHECK_TIMEOUT_S)),
         "prompt": PROMPT % precheck, "enabled": entry["wlaczona"],
         "grace": int(entry.get("zaleglosc_min", 720)), "extraAgentArgs": MODEL_ARGS,
-        "workspace": cfg["repo"], "timezone": cfg.get("strefa") or "Europe/Warsaw",
+        "workspace": cfg["repo"], "project": project,
+        "timezone": cfg.get("strefa") or "Europe/Warsaw",
     }
 
 
 def actual(a):
     """The FIELDS of an automation as `orca automations list|show --json` returns it."""
     pre = a.get("precheck") or {}
-    ws = a.get("workspaceId") or ""
+    # workspaceId is "<project id>::<path>"
+    project, sep, path = (a.get("workspaceId") or "").partition("::")
     return {
         "id": a.get("id"), "name": a.get("name"), "rrule": a.get("rrule"),
         "precheck": pre.get("command"), "precheckTimeout": pre.get("timeoutSeconds"),
         "prompt": a.get("prompt"), "enabled": a.get("enabled"),
         "grace": a.get("missedRunGraceMinutes"), "extraAgentArgs": a.get("extraAgentArgs") or "",
-        "workspace": ws.split("::", 1)[1] if "::" in ws else ws, "timezone": a.get("timezone"),
+        "workspace": path if sep else project, "project": project if sep else "",
+        "timezone": a.get("timezone"),
     }
 
 
@@ -167,7 +179,7 @@ def execute(op, name, w):
                     "--workspace", "path:" + w["workspace"], *flags(w))
     if op == "edit":
         args = ["automations", "edit", w["id"]] + flags(w)
-        if "workspace" in w["diff"]:
+        if "workspace" in w["diff"] or "project" in w["diff"]:
             args += ["--workspace", "path:" + w["workspace"]]
         return orca(*args)
     return orca("automations", "remove", w["id"])
@@ -198,7 +210,9 @@ def cmd_apply(dry_run):
 
 def apply_automations(dry_run):
     cfg, entries = load()
-    ops = plan([desired(cfg, e) for e in entries], current(), cfg["prefiks"])
+    project = project_id(cfg["repo"])
+    want = [desired(cfg, e, project) for e in entries]
+    ops = plan(want, current(), cfg["prefiks"])
     if not ops:
         print("in sync: %d managed automations" % len(entries))
         return 0
@@ -208,7 +222,7 @@ def apply_automations(dry_run):
             execute(op, name, w)
     if dry_run:
         return 3
-    left = plan([desired(cfg, e) for e in entries], current(), cfg["prefiks"])
+    left = plan(want, current(), cfg["prefiks"])
     if left:
         for op, name, w in left:
             print("still differs: " + describe(op, name, w))
