@@ -819,6 +819,22 @@ class PublishedDiff(Repo):
         self.assert_blocked(self.edit(published, more, "--wdrozenie", self.PLAN), "plan wdrożenia")
         self.assert_sent(self.edit(published, more, "--wdrozenie", "app-deploy pocket-id; " + self.PLAN), "B")
 
+    def test_wrong_target_blocks_create_and_edit_before_the_write(self):
+        # HOM-1105 A2
+        change = {self.SPLIIT: ("a: 1\n", "a: 2\n")}
+        wrong = self.PLAN.replace("app-deploy spliit", "app-deploy spliit.bak")
+        with mock.patch.object(pu, "target_repo", return_value="me/homelab"), \
+                mock.patch.object(pu, "pushed", return_value=True), \
+                mock.patch.object(pu, "send", return_value=mock.Mock(returncode=0, stdout="u")) as send:
+            code, _, err = self.run_main(change, "--zmiany", "Z.", "--wdrozenie", wrong, mode=())
+            self.assertEqual((code, send.call_count), (1, 0), err)
+            self.assertIn("E: plan wdrożenia", err)
+            code, _, err = self.run_main(change, "--zmiany", "Z.", "--wdrozenie", self.PLAN, mode=())
+            self.assertEqual((code, send.call_count), (0, 1), err)  # the right target is sent
+        more = {self.SPLIIT: "a: 3\n"}
+        self.assert_blocked(self.edit(change, more, "--wdrozenie", wrong), "plan wdrożenia")
+        self.assert_sent(self.edit(change, more, "--wdrozenie", self.PLAN), "B")
+
     def test_unpushed_change_from_a_to_b(self):
         published = dict(self.DOCS, **{self.SPLIIT: ("a: 1\n", "a: 1\n")})
         more = {self.SPLIIT: "a: 2\n"}
