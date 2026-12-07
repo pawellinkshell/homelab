@@ -3,6 +3,7 @@
 import configparser
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -112,6 +113,27 @@ class StartTest(unittest.TestCase):
         self.assertNotEqual(self.call("wait", MAINPID=str(p.pid)).returncode, 0)
         self.assertLess(time.monotonic() - t, 10)
 
+    def test_health_fails_when_the_server_is_down_or_deaf(self):  # A4
+        self.assertEqual(self.call("health").returncode, 1)
+        p = self.start()
+        h = self.call("health")
+        self.assertEqual((h.returncode, h.stdout, h.stderr), (0, "", ""))
+        ready = os.path.join(self.dir, ".orcad-readiness")
+        good = self.read(".orcad-readiness")
+        with socket.create_server(("127.0.0.1", 0)) as s:
+            closed = s.getsockname()[1]
+        for endpoint in ("ws://127.0.0.1:%d" % closed, "ws://127.0.0.1:x", None):  # process lives, nobody listens
+            self.write(ready, json.dumps(dict(json.loads(good), boundEndpoint=endpoint)))
+            h = self.call("health")
+            self.assertEqual(h.returncode, 1, endpoint)
+            self.assertNotIn("SECRET", h.stdout + h.stderr)
+            self.assertNotIn("Traceback", h.stderr)
+        self.write(ready, good)
+        self.assertEqual(self.call("health").returncode, 0)
+        p.kill()
+        p.wait()
+        self.assertEqual(self.call("health").returncode, 1)
+
 
 class UnitTest(unittest.TestCase):
     def test_unit_runs_as_dev_with_bounded_restarts(self):  # A3
@@ -125,7 +147,8 @@ class UnitTest(unittest.TestCase):
         self.assertGreater(int(unit["Unit"]["StartLimitIntervalSec"]),
                            int(unit["Unit"]["StartLimitBurst"]) * (int(s["TimeoutStartSec"]) + int(s["RestartSec"])))
         self.assertEqual(s["EnvironmentFile"], "-/etc/environment")
-        self.assertIn("ssh.service", unit["Unit"]["Before"])
+        # ssh.socket starts before basic.target, so naming it here would be an ordering cycle at boot
+        self.assertEqual(unit["Unit"]["Before"], "ssh.service")
         for key, cmd in (("ExecCondition", "condition"), ("ExecStart", "start"), ("ExecStartPost", "wait")):
             self.assertEqual(s[key], "/usr/bin/python3 -I /usr/local/lib/orca-rejestr/orcad-start " + cmd)
 
