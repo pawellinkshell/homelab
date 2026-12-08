@@ -170,6 +170,14 @@ class Wdroz(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertLessEqual(run.call_args.kwargs["timeout"], 500)
 
+    def test_smoke_retries_leave_time_for_rollback(self):
+        """HOM-1192 B3 (round 7): no smoke retry or wait starts when it would eat the rollback reserve."""
+        bad = [{"stack": "homepage", "check": "panel", "result": "FAIL", "detail": "HTTP 502"}]
+        with mock.patch.object(wdroz, "_deadline", wdroz.time.monotonic() + wdroz.ROLLBACK_RESERVE + 5),                 mock.patch.object(wdroz, "run_checks", return_value=bad) as rc,                 mock.patch.object(wdroz.time, "sleep") as sl,                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            wdroz.check("homepage", attempts=5, wait=30)
+        self.assertEqual(rc.call_count, 1)
+        sl.assert_not_called()
+
     def test_budget_is_below_renowacja_timeout(self):
         import renowacja
         self.assertLess(wdroz.BUDGET, renowacja.WDROZ_TIMEOUT)

@@ -209,7 +209,23 @@ class Pass(unittest.TestCase):
         self.assertEqual(p["smoke"]["rprs"], [5])
         for err in (r.Fail("down"), subprocess.TimeoutExpired("gh", 120), OSError("gh")):
             with mock.patch.object(r, "gh", side_effect=err):  # unknown stays conservative, the pass goes on
-                self.assertEqual(r.tryb("smoke", r.collect([], legacy())["smoke"])[0], "komentarz")
+                self.assertNotIn("renovate", r.collect([], legacy())["smoke"])  # unresolved, retried next pass
+
+    def test_unresolved_provenance_stays_queued(self):
+        """HOM-1192 B4 (round 7): while the SHA lookup fails, a queued entry is neither commented away
+        nor deployed, and a new commit does not guess its flags."""
+        entry = {"prs": [3], "commits": ["a"], "files": ["deploy/smoke/x.py"], "inne": True}
+        self.state(czeka={"smoke": dict(entry)})
+        with mock.patch.object(r, "provenance"):  # lookup keeps failing
+            rc, calls, fake, st = self.go([commit("old", "")], {})
+            self.assertEqual(calls, [])
+            self.assertEqual(fake.comments(), [])
+            self.assertIn("smoke", st["czeka"])
+            fake = FakeGH([], {"n": ["deploy/smoke/y.py"]})
+            with mock.patch.object(r, "gh", side_effect=fake):
+                p = r.collect([commit("n", "y (#4)", bot=False)], {"smoke": dict(entry)})
+        self.assertNotIn("renovate", p["smoke"])
+        self.assertEqual(p["smoke"]["commits"], ["a", "n"])
 
     def test_owner_ask_links_the_renovate_pr(self):
         """HOM-1192 B5: in a mixed batch the release notes are the Renovate PR's."""
