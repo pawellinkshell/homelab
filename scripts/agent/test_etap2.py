@@ -245,6 +245,21 @@ class RulesTest(unittest.TestCase):
         # a comment outside a span is still dropped
         self.assertTrue(et.plan(body(check="`ssh pve-op app-diff homepage`<!-- x -->"), STACK, "B")["ok"])
 
+    def test_a_plan_inside_a_markdown_code_block_is_no_plan(self):
+        """HOM-1143 B5 (run 773cecc4cd9b): GitHub shows a fenced block as literal text, so what is in it is not the plan."""
+        none = et.plan("tekst bez planu" + NL, STACK, "B")
+        self.assertFalse(none["ok"])
+        real = body(check="`ssh pve-op app-diff homepage`")
+        for o, c in (("```", "```"), ("~~~", "~~~"), ("```text", "```"), ("````", "````"), ("   ```", "   ```"), ("- ```", "  ```"),
+                     ("```", ""), ("~~~", "")):  # the last two: an unclosed block runs to the end
+            fenced = "Opis" + NL + o + NL + real + (c + NL if c else "")
+            self.assertEqual(et.plan(fenced, STACK, "B")["braki"], none["braki"], fenced)
+        # a block that is not closed by a shorter or other fence stays open
+        self.assertFalse(et.plan("````" + NL + real + "```" + NL, STACK, "B")["ok"])
+        # the plan outside the block still counts, before and after it
+        for text in (real + "```" + NL + "ssh pve-op app-deploy x" + NL + "```" + NL, "```" + NL + "x" + NL + "```" + NL + real):
+            self.assertTrue(et.plan(text, STACK, "B")["ok"], text)
+
     def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
         """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
         for text in ("`ssh pve-op status`", "`ssh pve-op logs 109`", "`ssh pve-op app-diff`",
