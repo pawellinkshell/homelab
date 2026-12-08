@@ -15,7 +15,7 @@ mcp: []               # MCP servers besides okf and claude_ai_Linear; others den
 tools:
   read: []
   host: []
-write_paths: [.ai/modules/filebrowser/kod/**, .ai/okf/media.md, .ai/cezar/services/filebrowser/card.md, .ai/cezar/services/filebrowser/generated.md]
+write_paths: [deploy/filebrowser/**, .ai/okf/media.md, .ai/cezar/services/filebrowser/card.md, .ai/cezar/services/filebrowser/generated.md]
 never:
   - mount more than the media and document folders
   - drop the password login (fallback when Pocket ID is down)

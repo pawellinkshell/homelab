@@ -375,7 +375,7 @@ class Resolver(unittest.TestCase):
     """HOM-1153: stack paths come from scripts/smoke/stosy.py."""
 
     def test_a1_card_refs_as_today(self):
-        old = re.compile(r"^deploy/([^/*]+)/\*\*$")  # DEPLOY_REF as it was before HOM-1153
+        old = re.compile(r"^(?:deploy/([^/*]+)|\.ai/modules/([^/*]+)/kod)/\*\*$")  # DEPLOY_REF before HOM-1153, plus kod (HOM-1258)
         refs = ["deploy/a/**", "deploy/a/b/**", "deploy/a*/**", "deploy/a/f", "scripts/a/**"]
         for parent in mc.OWNER_DIRS:
             for name in sorted(os.listdir(os.path.join(ROOT, parent))):
@@ -384,7 +384,7 @@ class Resolver(unittest.TestCase):
                     refs += miniyaml.loads(card).get("code_refs") or []
         for ref in map(str, refs):
             m = old.match(ref)
-            self.assertEqual(mc.ref_stack(ref), m.group(1) if m else None, ref)
+            self.assertEqual(mc.ref_stack(ref), (m.group(1) or m.group(2)) if m else None, ref)
 
     def test_a2_new_place(self):
         def outputs(d):
