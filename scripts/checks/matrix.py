@@ -95,6 +95,77 @@ def types_for(m, changed, removed=()):
     return out
 
 
+GENERIC = {"any", "script", "app-stack", "class-c", "removed"}  # types that assign no tests (HOM-1115)
+AGENTS = (".ai/modules/*/agent/agent.yaml", ".ai/platform/services/*/agent/agent.yaml")
+
+
+def _modules():
+    """{module: write_paths} from the module and platform-service agent.yaml files (HOM-1115)."""
+    okf = os.path.join(ROOT, "scripts", "okf")
+    if okf not in sys.path:
+        sys.path.insert(0, okf)
+    import miniyaml  # the YAML subset of the cards, as check_okf.py reads them
+    out = {}
+    for pattern in AGENTS:
+        for p in sorted(glob.glob(os.path.join(ROOT, pattern))):
+            data = miniyaml.load(p) or {}
+            out.setdefault(data.get("service") or p.split(os.sep)[-3], data.get("write_paths") or [])
+    return out
+
+
+def _owns(write_path, path):
+    if write_path.endswith("/**"):
+        return path.startswith(write_path[:-2])
+    return fnmatch.fnmatchcase(path, write_path)
+
+
+def _tests_oracle(run):
+    return {"kind": "behavioral", "stage": "checks", "run": run, "what": "tests of the touched stack or module"}
+
+
+def expand(m, changed=()):
+    """A copy of the matrix with an oracle per stack and module that has tests (`stos:<x>` runs
+    deploy/<x>/**/test_*.py, `modul:<m>` the tests under every `/**` write path of agent.yaml <m>;
+    all: true takes them too) and types for the changed paths (HOM-1115): `modul: <m> ← <path>`,
+    `stos: <x> ← <path>` (a deploy/<x>/ path no module owns), and `nieprzypisany ← <path>` with
+    all: true for a non-doc path that only generic types match. The new types match any path."""
+    m = dict(m, oracles=dict(m["oracles"]), types=list(m["types"]), expanded=True)
+    modules = _modules()
+    stacks = sorted(d for d in os.listdir(os.path.join(ROOT, "deploy"))
+                    if os.path.isdir(os.path.join(ROOT, "deploy", d)))
+    oracles = {"stos:" + s: _tests_oracle(["deploy/%s/**/test_*.py" % s]) for s in stacks}
+    oracles.update({"modul:" + n: _tests_oracle([w + "/test_*.py" for w in wp if w.endswith("/**")])
+                    for n, wp in modules.items()})
+    oracles = {oid: o for oid, o in oracles.items() if o["run"] and resolve(o)}
+    m["oracles"].update(oracles)
+    hand = types_for(m, changed)
+    added = []
+    loose = unmapped_tests(m)
+    if loose:  # coordinator 12-06: a test no module owns runs on every PR until it is mapped
+        m["oracles"]["nieprzypisane-testy"] = _tests_oracle(loose)
+        added.append(("nieprzypisane-testy", {"behavioral": ["nieprzypisane-testy"]}))
+    for p in changed:
+        mods = [n for n, wp in modules.items() if any(_owns(w, p) for w in wp)]
+        added += [("modul: %s ← %s" % (n, p), {"behavioral": ["modul:" + n]})
+                  for n in mods if "modul:" + n in oracles]
+        parts = p.split("/")
+        stack = parts[1] if len(parts) > 2 and parts[0] == "deploy" else None
+        if stack and not mods and "stos:" + stack in oracles:
+            added.append(("stos: %s ← %s" % (stack, p), {"behavioral": ["stos:" + stack]}))
+        own = {t["id"] for t in types_for({"types": hand}, [p])}
+        is_doc = p.startswith("docs/") or p.endswith(".md")
+        if not (is_doc or stack or mods or own - GENERIC):
+            added.append(("nieprzypisany ← " + p, {"all": True}))
+    m["types"] += [dict(t, id=tid, paths=["*"]) for tid, t in added]
+    return m
+
+
+def unmapped_tests(m):
+    """test_*.py files (outside dot folders) that no stage-`checks` oracle of `m` runs (HOM-1115)."""
+    covered = {p for o in m["oracles"].values() if o.get("stage") == "checks" for p in resolve(o)}
+    return [p for p in resolve({"run": ["**/test_*.py"]}) if p not in covered]
+
+
 def resolve(oracle):
     """Repo paths of the scripts an oracle runs (globs expanded, sorted, no duplicates)."""
     out = []
@@ -153,7 +224,11 @@ def main(argv=None):
         if not errs:
             print("OK   %s: %d types, %d oracles" % (os.path.relpath(MATRIX, ROOT),
                                                       len(m["types"]), len(m["oracles"])))
+            loose = expand(m)["oracles"].get("nieprzypisane-testy", {}).get("run") or ()
+            if loose:
+                print("INFO unmapped tests, run on every PR until a module owns them: " + ", ".join(loose))
         return 1 if errs else 0
+    m = expand(m, a.paths)
     types = types_for(m, a.paths)
     ors = oracles_for(m, types)
     if a.json:
