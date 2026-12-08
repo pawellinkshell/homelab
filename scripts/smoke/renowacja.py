@@ -688,8 +688,8 @@ def tryb(stack, entry):
     if stack in AUTO and renovate and other:  # also in a batch with the agent's merge
         return "komentarz", (f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
                              f"obraz budowany lokalnie, automat wdraża tylko docker-compose.yml")
-    if inne and entry.get("renovate") and stack in SCALENIA - AUTO:  # Renovate's part has no pipeline here
-        return "komentarz", "w partii jest aktualizacja Renovate stosu, który po Renovate wdraża agent"
+    if inne and entry.get("renovate") and stack in (SCALENIA - AUTO) | KOMPONENTY:  # Renovate's part has no pipeline here
+        return "komentarz", "w partii jest aktualizacja Renovate stosu lub komponentu, który po Renovate wdraża agent"
     if inne and (stack in SCALENIA or stack in KOMPONENTY):
         return "wdroz", None
     if stack in AUTO:  # Renovate only: compose file, as before HOM-1192
