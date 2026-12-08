@@ -5,7 +5,7 @@ description: manual pr-review runs stop at 5 per PR, merge-guard runs follow its
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-05T11:09:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T18:48:00Z}
 sources:
   - {id: HOM-186, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-186"}
   - {id: HOM-180, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-180"}
