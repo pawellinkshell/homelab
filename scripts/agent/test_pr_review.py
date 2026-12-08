@@ -84,6 +84,14 @@ FAIL_OUT = ("PR: #87\nHead: %s\n\n| # | Criterion | Result | Evidence |\n|---|--
             "## Fixes required\n1. Fix the off-by-one in f.py:3.\n\n## Notes\n- n\n\nVERDICT: fail" % OLD)
 
 
+def pr_review_module():
+    """pr-review loaded as a module (main() runs only as a script)."""
+    loader = importlib.machinery.SourceFileLoader("pr_review_cap", str(PR_REVIEW))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
 def prior(i, sha, verdict="failed", pr=87, status="failed", api_pr=True):
     r = {"id": "old%d-0000" % i, "workflow": "pr-review", "status": status,
          "createdAt": "2026-11-13T0%d:00:00Z" % i, "task": "PR: #%d\nHead: %s\nBase: origin/main\n" % (pr, sha),
@@ -441,6 +449,48 @@ class PrReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("owner-approved run 6", r.stderr)
         self.assertTrue((self.tmp / "posted.json").exists())
+
+    # HOM-1250: merge-guard's executor lifts the run limit to its round budget, nothing else.
+    def executor_limit(self, n):
+        self.env.update(PR_REVIEW_LIMIT=str(n), MERGE_GUARD_EXECUTOR="1")
+
+    def test_executor_limit_allows_runs_past_five(self):
+        """HOM-1250 A1: no --owner-approved: the round budget of merge-guard is the limit."""
+        self.executor_limit(9)
+        self.set_prior([prior(i, "%d" % i * 40) for i in range(1, 6)])
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("run 6 of 9", r.stdout)
+
+    def test_executor_limit_still_refuses_past_it(self):
+        """HOM-1250 A2: past the budget exit 5 as before (merge-guard asks the owner)."""
+        self.executor_limit(6)
+        self.set_prior([prior(i, "%d" % i * 40) for i in range(1, 7)])
+        self.assertEqual(self.start().returncode, 5)
+
+    def test_limit_without_executor_is_ignored(self):
+        self.env["PR_REVIEW_LIMIT"] = "9"
+        self.set_prior([prior(i, "%d" % i * 40) for i in range(1, 6)])
+        self.assertEqual(self.start().returncode, 5)
+
+    def test_executor_limit_never_lowers_nor_passes_the_cap(self):
+        self.executor_limit(2)
+        self.set_prior([prior(i, "%d" % i * 40) for i in range(1, 5)])
+        self.assertIn("run 5 of 5", self.start().stdout)
+        self.executor_limit(99)
+        self.set_prior([prior(i, "%02x" % i * 20) for i in range(1, pr_review_module().RUNS_CAP + 1)])
+        self.assertEqual(self.start().returncode, 5)
+
+    def test_executor_limit_keeps_the_same_sha_refusal(self):
+        """HOM-1250 A3: the same SHA is never reviewed twice (unlike --owner-approved)."""
+        self.executor_limit(9)
+        self.set_prior([prior(1, SHA)])
+        self.assertEqual(self.start().returncode, 6)
+
+    def test_runs_cap_follows_the_round_cap(self):
+        sys.path.insert(0, str(PR_REVIEW.parent))
+        from merge_guard import engine
+        self.assertEqual(pr_review_module().RUNS_CAP, engine.ROUNDS_CAP + 1 + engine.MAX_SYNCS)
 
     # HOM-1068: a head that only merged main after a PASS does not use up MAX_RUNS.
     def merge_case(self, conflict=False):

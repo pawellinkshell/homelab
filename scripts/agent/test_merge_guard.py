@@ -10,11 +10,19 @@ import sys
 import tempfile
 import unittest
 from dataclasses import replace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from merge_guard import engine, executor, github_reporter, shadow, web  # noqa: E402
 from merge_guard.model import (OPEN, REVIEWS, Action, Dependency, Facts, Result, Stage,  # noqa: E402
                                State, Status, UsageSignal)
+
+
+def old_base(test):
+    """HOM-1252: a test of the round mechanics, written at the old base of 2 rounds (a short
+    history); the mechanics do not depend on the number, test_six_rounds_cap_eleven checks it."""
+    return mock.patch.multiple(engine, MAX_ROUNDS=2, MAX_EXTRA=9)(test)
+
 
 HEAD, OLD = "a" * 40, "b" * 40
 NOW = 1_000_000.0
@@ -589,6 +597,7 @@ class BehindMain(unittest.TestCase):
         d = go(self.all_passed(result(EVAL, State.BEHIND), result(MERGE, State.UNKNOWN)))
         self.assertEqual((d.action, d.stages, d.burns_round), (Action.SYNC, (EVAL,), False))
 
+    @old_base
     def test_the_rounds_guard_goes_first(self):
         done = frozenset({"mg:1:%s:return" % OLD, "mg:1:%s:return" % ("d" * 40)})
         d = go(self.all_passed(result(EVAL, State.BEHIND), done=done))
@@ -621,10 +630,32 @@ class FailAndUnknown(unittest.TestCase):
     def failed_before(self, n):
         return [result(CLAUDE, State.FAIL, sha=("%x" % (i + 1)) * 40, at=i) for i in range(n)]
 
-    def test_two_rounds_d3(self):
-        """HOM-860 A2 (D3): the owner's limit is 2 fix rounds, no longer 5."""
-        self.assertEqual(engine.MAX_ROUNDS, 2)
+    def test_six_rounds_cap_eleven(self):
+        """HOM-1252: 6 fix rounds without the owner (was 2, D3 of HOM-860); the hard cap with the
+        owner's extra rounds stays 11."""
+        self.assertEqual((engine.MAX_ROUNDS, engine.ROUNDS_CAP), (6, 11))
+        self.assertEqual(engine.budget(facts(intake(), extra_rounds=9)), 11)
+        self.assertEqual(engine.budget(facts(intake(), extra_rounds=2)), 8)
 
+    def test_a1_the_owner_is_asked_only_after_the_base_rounds(self):
+        """HOM-1252 A1: a PR that fails every round goes back for a fix until the base budget is
+        used up; only the FAIL of the last round asks the owner."""
+        for n in range(engine.MAX_ROUNDS - 1):
+            d = go(facts(*self.failed_before(n), intake(), result(CI, State.FAIL)))
+            self.assertEqual((d.action, d.exhausted), (Action.RETURN_FOR_FIX, False), n)
+        d = go(facts(*self.failed_before(engine.MAX_ROUNDS - 1), intake(), result(CI, State.FAIL)))
+        self.assertEqual((d.action, d.rounds, d.exhausted),
+                         (Action.ESCALATE, engine.MAX_ROUNDS, True))
+
+    def test_a_pr_asked_at_the_old_limit_goes_on(self):
+        """HOM-1252: a PR that escalated at 2/2 before the change gets its next round: its keys
+        (a return, a burned head, the owner ask of budget 2) count 2 of 6."""
+        old, last = "1" * 40, "2" * 40
+        done = frozenset({"mg:1:%s:return" % old, "mg:1:%s:burned" % last, "mg:1:rounds:2"})
+        d = go(facts(intake(), result(CI, State.FAIL), done=done))
+        self.assertEqual((d.action, d.rounds, d.exhausted), (Action.RETURN_FOR_FIX, 3, False))
+
+    @old_base
     def test_first_fail_returns_second_asks_the_owner(self):
         d = go(facts(intake(), result(CI, State.FAIL)))
         self.assertEqual((d.action, d.rounds), (Action.RETURN_FOR_FIX, 1))
@@ -632,6 +663,7 @@ class FailAndUnknown(unittest.TestCase):
         self.assertEqual((d.action, d.rounds, d.burns_round, d.exhausted),
                          (Action.ESCALATE, 2, True, True))
 
+    @old_base
     def test_a_returned_head_burns_a_round_whatever_failed(self):
         """HOM-865 (review B5 of #854): an older head that merge-guard returned for a fix counts,
         also when only its CI failed (no review marker of that head exists)."""
@@ -642,6 +674,7 @@ class FailAndUnknown(unittest.TestCase):
         d = go(f)
         self.assertEqual((d.action, d.exhausted), (Action.ESCALATE, True))
 
+    @old_base
     def test_the_head_that_used_up_the_rounds_counts_on_the_next_head(self):
         """HOM-865 (review B3 of b836e05): the FAIL that used up the budget escalates instead of
         returning, so its return key is written too; a new head after it stays with the owner."""
@@ -654,6 +687,7 @@ class FailAndUnknown(unittest.TestCase):
                        done=frozenset({"mg:1:%s:return" % ("2" * 40)}) | frozenset(last.keys)))
         self.assertTrue(new.exhausted, new)
 
+    @old_base
     def test_the_exhausted_head_stays_with_the_owner_on_the_next_tick(self):
         """HOM-865 (review B5 of c9c5c3a): after the escalation its keys are done; the same failing
         head must stay an owner ask (WAIT_OWNER, exhausted), never turn into WAIT_PUSH."""
@@ -667,6 +701,7 @@ class FailAndUnknown(unittest.TestCase):
                           done=frozenset({"mg:1:%s:return" % HEAD})))
         self.assertEqual((normal.action, normal.exhausted), (Action.WAIT_PUSH, False))
 
+    @old_base
     def test_a_missing_return_key_is_written_although_the_owner_was_asked(self):
         """HOM-865 (review B5 of bb96e83): the owner ask of this budget is recorded, but the head
         that failed has no return key yet: escalate again so the executor writes it."""
@@ -740,6 +775,7 @@ class FailAndUnknown(unittest.TestCase):
         d = go(facts(intake(), result(CI, State.FAIL), done=frozenset({"mg:1:%s:burned" % HEAD})))
         self.assertEqual((d.action, d.burns_round), (Action.WAIT_PUSH, False))
 
+    @old_base
     def test_no_third_review_without_the_owner(self):
         f = facts(*self.failed_before(2), intake("B"), *passed(*CHECKS))
         d = go(f)
@@ -876,6 +912,7 @@ class ReviewRunLimit(unittest.TestCase):
             done.add("mg:1:%s:return" % HEAD)
         return facts(intake("B"), *passed(*CHECKS), stored, fail, done=frozenset(done)), done
 
+    @old_base
     def test_every_order_of_the_limit_and_a_companion_fail(self):
         """B3, B4 and the forecast of B5 over the whole matrix (HOM-1188 round 3): the limit ask
         wins, the head's round is recorded exactly once whenever the ask is, a reverted engine still
@@ -936,6 +973,7 @@ class ReviewRunLimit(unittest.TestCase):
         self.assertIn("limit recenzji", item["text"])
         return {"eskalacja": Action.ESCALATE, "poprawka": Action.RETURN_FOR_FIX}[item["kind"]]
 
+    @old_base
     def test_used_up_rounds_still_say_it(self):
         older = result(CLAUDE, State.FAIL, sha="c" * 40), result(CLAUDE, State.FAIL, sha=OLD)
         f = facts(intake(), *passed(*CHECKS), self.stored, *older)
@@ -1034,6 +1072,7 @@ class Limit(unittest.TestCase):
         f = facts(intake("B"), *passed(*CHECKS, CODEX), result(CLAUDE, State.UNKNOWN))
         self.assertEqual((go(f).action, go(f, USED_UP).action), (Action.RETRY, Action.HOLD_LIMIT))
 
+    @old_base
     def test_what_spends_no_tokens_is_not_held(self):
         two = facts(intake(), *passed(*CHECKS), result(CLAUDE, State.UNKNOWN, at=1),
                     result(CLAUDE, State.UNKNOWN, at=2))

@@ -22,6 +22,7 @@ sys.path.insert(0, HERE)
 from merge_guard import __main__ as cli  # noqa: E402
 from merge_guard import engine, executor as ex, github_reporter as gr, shadow, sources, tryb  # noqa: E402
 from merge_guard.model import Action, Facts, Result, Stage, State, UsageSignal  # noqa: E402
+from test_merge_guard import old_base  # noqa: E402
 
 HEAD = "a" * 40
 T0 = 1_800_000_000.0
@@ -330,6 +331,8 @@ class ClassC(Sandbox):
         self.assertEqual(argv[2:3] + argv[3:], ["1", "--issue-file", argv[4], "--no-wait"])
         self.assertEqual((env["PR_REVIEW_GLOWICA"], env["PR_REVIEW_EWALUACJA"]), (HEAD, "none"))
         self.assertNotIn("PR_REVIEW_PONOWKA", env)
+        # HOM-1250: the review run limit follows the round budget (final head and syncs on top)
+        self.assertEqual(env["PR_REVIEW_LIMIT"], str(engine.MAX_ROUNDS + 1 + engine.MAX_SYNCS))
         self.assertIn([sys.executable, ex.PR_REVIEW, "--result", RUN], self.calls.spawns)
         pr.running.add(Stage.REVIEW_CLAUDE)
         self.assertEqual(self.tick(src)[1]["action"], "WAIT")
@@ -741,6 +744,7 @@ class ClassC(Sandbox):
                              self.executor.round_keys(13))
         self.assertNotIn("mg:13:%s:ci:start:0" % ("9" * 40), self.executor.round_keys(13))
 
+    @old_base
     def test_a_round_spent_under_the_fuse_is_recorded(self):
         """HOM-865 (review B5 of 2fc8b3b): under the fuse a CI-only FAIL that uses up the budget
         records its round keys (no process, no GitHub write besides the reporter's); a fully
@@ -781,6 +785,7 @@ class ClassC(Sandbox):
         self.tick(FakeSource([pr]), live=frozenset())
         self.assertEqual(self.executor.round_keys(16), frozenset({"mg:16:%s:burned" % HEAD}))
 
+    @old_base
     def test_the_last_round_fail_marks_its_return_key(self):
         """HOM-865: a FAIL that uses up the rounds escalates; both its keys are marked, so a later
         head still counts this head as a burned round."""

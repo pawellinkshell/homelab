@@ -20,6 +20,7 @@ from merge_guard import account, engine, github_reporter as gr, shadow, sources 
 from merge_guard.model import (CLOSED, MERGED, OPEN, UNREAD, Action, Decision, Dependency,  # noqa: E402
                                Facts, Result, Stage, State)
 from test_merge_guard_shadow import FakeGh, check, github  # noqa: E402
+from test_merge_guard import old_base  # noqa: E402
 
 HEAD, OLD = "a" * 40, "b" * 40
 NOW = 1_000_000.0
@@ -84,6 +85,7 @@ class EntryGates(unittest.TestCase):
     def test_an_unused_override_label_leaves_no_trace(self):
         self.assertEqual(go(facts(labels=("guard:override",))).override, ())
 
+    @old_base
     def test_override_does_not_touch_fail_or_the_round_limit(self):
         failed = [intake(), result(CI, State.FAIL), result(RC)]
         d = go(facts(*failed, labels=("hold", "guard:override")))
@@ -299,6 +301,7 @@ class StateMapping(unittest.TestCase):
             self.assertIn("2/2", o.title)
             self.assertIn("/etc/homelab/merge-guard-rundy", gr.owner_line(row))
 
+    @old_base
     def test_the_owner_line_names_the_cumulative_grant(self):
         """HOM-865 (review B5 of b836e05): the reader takes the largest grant, so the ask names one
         more than the grant in use, and none once 9 are in use."""
@@ -512,6 +515,7 @@ class Reporting(unittest.TestCase):
         self.assertEqual(self.run.kinds()[2:], [("POST", "check-runs"), ("PATCH", "issues")])
         self.assertEqual(self.run.calls[2][2]["head_sha"], OLD)
 
+    @old_base
     def test_exactly_one_comment_marker_and_content(self):
         r = self.reporter()
         f, d, row = item(labels=("hold", "guard:override"), depends_on=(Dependency(9, OPEN),))
@@ -893,6 +897,7 @@ class SameTextAfterSlimming(unittest.TestCase):
         text = {"status": [o.status, o.conclusion, o.title], "body": gr.checklist_body(row, "Max", o)}
         return hashlib.sha256(json.dumps(text, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
 
+    @old_base
     def test_status_and_checklist_are_unchanged(self):
         for name, want in self.MAIN.items():
             klasa, mode = name.split("-")

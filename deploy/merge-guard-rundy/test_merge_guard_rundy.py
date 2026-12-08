@@ -287,7 +287,7 @@ class Setup(unittest.TestCase):
 
     def test_reader_regex_and_base_are_the_same(self):
         self.assertEqual(mgr.ROUNDS_LINE.pattern, sources.ROUNDS_LINE.pattern)
-        self.assertEqual(mgr.BASE_ROUNDS, engine.MAX_ROUNDS)
+        self.assertEqual((mgr.BASE_ROUNDS, mgr.MAX_N), (engine.MAX_ROUNDS, engine.MAX_EXTRA))
 
 
 if __name__ == "__main__":
