@@ -4,7 +4,7 @@ description: merge-guard executor - what each engine action starts (etap2, Claud
 domain: agent-factory
 code_refs: [scripts/agent/merge_guard/executor.py, scripts/agent/merge_guard/wdrozenie.py, scripts/agent/merge_guard/_eval.py, scripts/agent/merge_guard/tryb.py, scripts/agent/test_merge_guard_executor.py, scripts/agent/test_merge_guard_automerge.py, scripts/agent/automerge]
 docs: [deploy/merge-guard/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T03:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T16:51:40Z}
 stale_after: "2027-03-01"
 ---
 # merge-guard executor: actions, merge and deploy (HOM-819, HOM-821, HOM-824, HOM-846, HOM-855, HOM-861)
