@@ -81,7 +81,7 @@
       {
        "name": "merge-guard: etap 2, recenzja Claude (+ Codex dla B), ewaluacja",
        "kind": "auto",
-       "when": "co przebieg (5 min); maks. 5 rund poprawek na PR"
+       "when": "co przebieg (5 min); 6 rund poprawek na PR, z dodatkowymi najwyżej 11"
       },
       {
        "name": "Status merge-guard i checklista na PR",
@@ -3609,7 +3609,7 @@
   {
    "name": "Przegląd pr-review",
    "kind": "auto",
-   "short": "merge-guard zleca, maks. 5 rund na PR",
+   "short": "merge-guard zleca, 6 rund na PR (najwyżej 11)",
    "source": ".ai/cezar/workflows/pr-review.yaml, docs/pr-review.md",
    "desc": "Po zielonym CI i etapie 2 merge-guard zleca recenzję Claude (dla klasy B także Codex). Werdykt PASS/FAIL dla konkretnego SHA. Po piątej rundzie decyduje właściciel.",
    "points": [
@@ -3892,7 +3892,7 @@
   {
    "name": "pr-review i limit 5",
    "source": ".ai/cezar/workflows/pr-review.yaml, docs/pr-review.md",
-   "desc": "Recenzję startuje merge-guard po zielonym CI i etapie 2. Maks. 5 rund poprawek na PR; nigdy ten sam SHA; FAIL zastępuje tylko nowy kod. Po piątej rundzie decyduje właściciel."
+   "desc": "Recenzję startuje merge-guard po zielonym CI i etapie 2. 6 rund poprawek na PR (dodatkowe tylko z pliku rund właściciela, razem najwyżej 11); limit przebiegów idzie za rundami; nigdy ten sam SHA; FAIL zastępuje tylko nowy kod. Po wyczerpaniu rund decyduje właściciel."
   },
   {
    "name": "pve-op: pasy 0, 1, 2",
@@ -3992,7 +3992,7 @@
   },
   {
    "name": "Limit pr-review",
-   "desc": "MAX_RUNS=5 na PR (właściciel 2026-11-13); szósty tylko z --owner-approved po zgodzie właściciela; ten sam SHA = exit 6.",
+   "desc": "MAX_RUNS=5 na PR przy ręcznym uruchomieniu (właściciel 2026-11-13); szósty tylko z --owner-approved po zgodzie właściciela; przebiegi merge-guard mają limit z jego budżetu rund (PR_REVIEW_LIMIT, HOM-1250); ten sam SHA = exit 6.",
    "source": "obszar: cykl-zmian"
   },
   {
