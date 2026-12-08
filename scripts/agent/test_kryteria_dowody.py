@@ -181,6 +181,11 @@ class OtherIssueNumber(unittest.TestCase):
         self.assertEqual(self.out("A1: (regression (old), HOM-7) `grep x` → ok"), [])
         self.assertEqual(self.out("A1 (regression (old), HOM-7): `grep x` → ok"), [])
 
+    def test_two_notes_and_code_in_note(self):  # B5 of review 9d30e069
+        self.assertEqual(len(self.out("A1 (smoke): (HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("A1 (smoke): (HOM-7) `grep x` → ok"), [])
+        self.assertEqual(self.out("A1: (`(cd scripts && python3 -m unittest)` → OK)"), [])
+
     def test_unknown_issue_number_as_before(self):  # A3
         self.assertEqual(self.out("A1: (HOM-1138) `grep x` → ok", "## Kryteria akceptacji\n\n* A1: x\n"), [])
 
@@ -666,7 +671,7 @@ class EvidenceA3(unittest.TestCase):
 class EvidenceLine(unittest.TestCase):
     def test_evidence_line_is_fast_and_takes_notes(self):
         # HOM-784 A1: leading blanks took cubic time; a note after the bold mark or with inner brackets is evidence.
-        for text in (" " * 1600 + "x", "**A1" + "*" * 4000 + "x", "A1 " + "(" * 4000, "A1 (" + "(a)" * 2000):
+        for text in (" " * 1600 + "x", "**A1" + "*" * 4000 + "x", "A1 " + "(" * 4000, "A1 (" + "(a)" * 2000, "A1 " + "*" * 4000 + ": `x` ok"):
             start = time.monotonic()
             kd.evidenced(["## Weryfikacja\n" + text])
             self.assertLess(time.monotonic() - start, 1, text[:8])
