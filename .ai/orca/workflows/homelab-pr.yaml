@@ -446,8 +446,13 @@ nodes:
             rc="read $?"
           fi
           case $rc in
-            0) printf '%s\n\n%s\n' "$mark" \
-                 "Przebieg $ORCA_RUN_ID nieudany; raportu nie uruchomiono, bo pobranie main się nie powiodło." |
+            0) # The branch is the only trace of a run that pushed and made no PR (HOM-1207 B5).
+               br="$(python3 -I -c 'import json, sys
+      r = json.load(open(sys.argv[1], encoding="utf-8"))
+      if not r.get("pr") and r.get("branch") and any(x.get("id") == "push" and x.get("status") == "done" for x in r.get("steps") or []):
+          print("\nGałąź bez PR: `%s` (wypchnięta, PR nie powstał)." % r["branch"])' "$ORCA_RUN_FILE" 2>/dev/null)"
+               printf '%s\n\n%s%s\n' "$mark" \
+                 "Przebieg $ORCA_RUN_ID nieudany; raportu nie uruchomiono, bo pobranie main się nie powiodło." "$br" |
                  "${ORCA_BIN:-orca}" linear comment add "$ORCA_ISSUE" --body-file - --json ;;
             3) echo "no main: no fallback comment, $ORCA_ISSUE already has the marker of this run" ;;
             *) echo "no main: no fallback comment, the comments of $ORCA_ISSUE could not be read or parsed (exit $rc)" ;;
