@@ -404,7 +404,8 @@ class HomelabPrTest(Base):
                    "text=True).stdout.strip(), 'ARGS', *__import__('sys').argv[1:])\n"
                    "print('HEAD', subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, "
                    "text=True).stdout.strip())\n"
-                   "print('BASE', subprocess.run(['git', 'rev-parse', 'origin/main'], capture_output=True, "
+                   "a = __import__('sys').argv\n"
+                   "print('BASE', subprocess.run(['git', 'rev-parse', a[a.index('--base') + 1]], capture_output=True, "
                    "text=True).stdout.strip())\n"
                    "for c in (['status'], ['diff', 'HEAD']):\n"  # what fsmonitor and diff.external hook into
                    "    subprocess.run(['git'] + c, capture_output=True)\n")
@@ -517,16 +518,28 @@ class HomelabPrTest(Base):
             git(self.repo, "push", "-q", "origin", "inny:main")
             git(self.repo, "switch", "-q", "feature")
 
+        def moved_next():  # a run whose base is another branch: that ref must be fresh too
+            git(self.repo, "switch", "-qc", "next", "origin/main")
+            self.write("moved.txt", "x\n")
+            self.commit()
+            git(self.repo, "push", "-q", "origin", "next")
+            git(self.repo, "fetch", "-q", "origin")  # the local origin/next is now this commit
+            self.write("moved2.txt", "x\n")
+            self.commit()
+            git(self.repo, "push", "-q", "origin", "next")  # origin/next moves on, locally stale
+            git(self.repo, "switch", "-q", "feature")
+
         for node_id in ("pr-check", "pr-open"):
-            with self.subTest(node_id):
-                self.tearDown()
-                self.setUp()
-                run, out = self.pr_open(moved, node_id=node_id)
-                main = subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-                self.assertIn("--base origin/main", out)
-                self.assertIn("BASE " + main, out)
-                self.assertEqual(run["end"], "ok", out)
+            for base, plant in (("main", moved), ("next", moved_next)):
+                with self.subTest(node_id + " " + base):
+                    self.tearDown()
+                    self.setUp()
+                    run, out = self.pr_open(plant, base=base, node_id=node_id)
+                    tip = subprocess.run(["git", "rev-parse", base], cwd=self.origin, check=True,
+                                         capture_output=True, text=True).stdout.strip()
+                    self.assertIn("--base origin/" + base, out)
+                    self.assertIn("BASE " + tip, out)
+                    self.assertEqual(run["end"], "ok", out)
 
     def test_pr_open_ignores_worktree_git_config(self):
         """HOM-1205 A1: pr-open holds the push token, so a program planted in the worktree's git config
@@ -655,7 +668,7 @@ class HomelabPrTest(Base):
                     self.assertIn(self.PIN, cmd)
         self.assertLessEqual({"pr-open", "c-classes", "raport-ok", "raport-blad"}, found)
 
-    def raport(self, node_id, base="main", plant=None, seen=(), raw=None, run_extra=None):
+    def raport(self, node_id, base="main", plant=None, seen=(), raw=None, run_extra=None, flaky=0):
         """Run the real `node_id` on a feature branch; origin's main has a stub raport printing MAIN,
         its `next` one printing BRANCH. `orca` is a stub that records its arguments and stdin; it
         answers an issue read with the comment bodies `seen` (or the text `raw`), or fails it when
@@ -676,8 +689,10 @@ class HomelabPrTest(Base):
         orca = os.path.join(self.tmp.name, "orca")
         answer = os.path.join(self.tmp.name, "issue.json")
         with open(orca, "w") as f:
-            f.write('#!/bin/sh\necho "$@" >> "%s"\nif [ "$2" = issue ]; then cat "%s" || exit 1; exit 0; fi\n'
-                    'cat >> "%s"\necho "{}"\n' % (log, answer, log))
+            # the first `flaky` issue reads fail, as a transient Linear error would
+            f.write('#!/bin/sh\necho "$@" >> "%s"\nif [ "$2" = issue ]; then n=$(cat "%s.n" 2>/dev/null || echo 0); '
+                    'echo $((n+1)) > "%s.n"; [ "$n" -lt %d ] && exit 1; cat "%s" || exit 1; exit 0; fi\n'
+                    'cat >> "%s"\necho "{}"\n' % (log, log, log, flaky, answer, log))
         os.chmod(orca, 0o755)
         node = {n["id"]: n for n in self.wf["nodes"]}[node_id]
         eng = self.engine(graph([START, node, OK, FAILED], [
@@ -755,6 +770,19 @@ class HomelabPrTest(Base):
                                               seen=[], run_extra={"steps": steps, "pr": pr, "branch": "hom-1-x"})
                 self.assertIn("comment add", calls)
                 self.assertEqual("`hom-1-x`" in calls, name == "pushed", calls)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_raport_fallback_retries_a_failed_read(self):
+        """HOM-1207 B5 (round 4): one transient read failure does not drop the fallback comment; the
+        read is tried 3 times, and only a read that never succeeds means no write."""
+        for flaky, writes in ((2, True), (3, False)):
+            with self.subTest(flaky=flaky):
+                self.tearDown()
+                self.setUp()
+                run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
+                                              seen=[], flaky=flaky)
+                self.assertEqual("comment add" in calls, writes, calls)
+                self.assertEqual(calls.count("--comments"), 3, calls)
                 self.assertEqual(run["end"], "failed", out)
 
     def test_raport_fallback_writes_only_after_a_clean_parse(self):
