@@ -28,8 +28,8 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
 4. No Claude Code footer (HOM-613): a PR body or report with „Generated with [Claude Code]”
    and its link is a finding. CI cannot check it (the agent token cannot edit workflows),
    so every PR meets it in pr-review.
-5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` where x
-   is a stack (`stosy`) or a component (`komponenty`) of `scripts/agent/klasy.json` names
+5. Deploy command (HOM-749): a PR that changes a file (not `*.md`) under `deploy/<x>/` (or
+   `.ai/modules/<x>/kod/`, HOM-1253) where x is a stack (`stosy`) or a component (`komponenty`) of `scripts/agent/klasy.json` names
    `app-deploy <x>` or `deploy <x>` in its body (changed `test_*.py` files alone need no
    command, HOM-784). The smoke test is the reviewer's call.
 6. Flags and exit codes in the card (HOM-749): a diff line adding `add_argument("--x")` or
@@ -532,6 +532,11 @@ def delta_findings(texts, files, diff=None, card_texts=None):
     return out
 
 
+# stos_z_sciezki() of scripts/smoke/stosy.py: deploy/<x>/ or its new home .ai/modules/<x>/kod/ (D12);
+# inline because pr-review exec()s this source alone (no __file__, no import, HOM-1253)
+STACK_PATH = re.compile(r"(?:deploy/([A-Za-z0-9_.-]+)|\.ai/modules/([A-Za-z0-9_.-]+)/kod)/")
+
+
 def deploy_findings(texts, files, klasy):
     """HOM-749: the PR body names the deploy command of a changed [apps] stack / [deploy]
     component (klasy.json); changed `test_*.py` files alone need none (HOM-784). The smoke test
@@ -542,10 +547,10 @@ def deploy_findings(texts, files, klasy):
     out, seen = [], set()
     for f in files:
         f = f.strip()
-        m = re.match(r"deploy/([A-Za-z0-9_.-]+)/", f)
-        if not m or f.endswith(".md") or re.match(r"test_.*\.py$", os.path.basename(f)) or m.group(1) in seen:
+        m = STACK_PATH.match(f)
+        name = m and (m.group(1) or m.group(2))
+        if not m or f.endswith(".md") or re.match(r"test_.*\.py$", os.path.basename(f)) or name in seen:
             continue
-        name = m.group(1)
         if name in (klasy.get("stosy") or []):
             kind, cmd, pat = "stack", "app-deploy", r"\bapp-deploy\s+%s(?![\w-])"
         elif name in (klasy.get("komponenty") or []):

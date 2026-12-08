@@ -561,6 +561,16 @@ class DeployStep(unittest.TestCase):
                 "test dymny: `curl -sf http://x/`.\n")
         self.assertEqual(self.check(body, ["deploy/homepage/compose.yaml", "deploy/claude-usage/x.py"]), [])
 
+    def test_module_code_needs_the_same_command(self):
+        # HOM-1253 A1: .ai/modules/<x>/kod/ is the new home of deploy/<x>/ (D12, HOM-1117)
+        out = self.check("\nWdrożenie: po merge'u.\n", [".ai/modules/homepage/kod/compose.yaml"])
+        self.assertEqual(out, ["E: deploy command missing: PR changes stack homepage but the body names "
+                               "no `app-deploy homepage`"])
+        self.assertEqual(self.check("\n`ssh pve-op app-deploy homepage`\n",
+                                    [".ai/modules/homepage/kod/compose.yaml"]), [])
+        for path in (".ai/modules/homepage/kod/README.md", ".ai/modules/homepage/card.md"):
+            self.assertEqual(self.check("\n", [path]), [], path)
+
     def test_app_deploy_is_not_component_deploy(self):
         body = "\nWdrożenie: `ssh pve-op app-deploy claude-usage`, smoke OK.\n"
         out = self.check(body, ["deploy/claude-usage/x.py"])

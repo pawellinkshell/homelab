@@ -256,8 +256,12 @@ nodes:
         "delta": only when a card under .ai/okf/ or .ai/cezar/services/*/card.md changed:
                  `["<card id>=Dodane: …; Zmienione: …; Usunięte: …"]`, else `[]`
         "uwagi": optional Polish notes, else ""
-        "wdrozenie": only when a file under deploy/ other than .md changed: one Polish sentence on
-                  how it is deployed, or why nothing is deployed; else ""
+        "wdrozenie": only when a file under deploy/ other than .md changed: exactly
+                  `Sprawdzenie: <jak sprawdzić po wdrożeniu>; Wycofanie: <jak wrócić>`, no leading
+                  `Wdrożenie:` and no deploy command (pr-utworz inserts the command from pve-op
+                  policy.toml and adds `Wdrożenie:`); a step before the deploy goes first as
+                  `Przed wdrożeniem: …`. When nothing is deployed: one Polish sentence with the
+                  reason. Else ""
         "eval": only when .ai/cezar/workflows/, .ai/orca/workflows/,
                   .claude/skills/model-routing/ or .ai/platform/decisions/model-routing.md changed:
                   the agent-eval run, or `redakcyjna: <powód>` / `nie dotyczy: <powód>`; for every
