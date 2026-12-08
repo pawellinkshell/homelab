@@ -150,7 +150,7 @@ def plan_text(body):
             after = True
         label = after and re.match(r"^[-*]?\s*(Sprawdzenie|Wycofanie)\s*:", s, re.I)
         # a continuation line belongs to the label line above it, so its pve-op mentions are checked (B5)
-        cont = bool(label) or (cont and bool(s) and not s.startswith("Wdrożenie:"))
+        cont = bool(label) or s.startswith("Wdrożenie:") or (cont and bool(s))
         if inside or s.startswith("Wdrożenie:") or cont:
             out.append(s)
     return "\n".join(out)

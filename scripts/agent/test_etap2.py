@@ -194,7 +194,8 @@ class RulesTest(unittest.TestCase):
         """HOM-1143 B5 (run 01e3fd9e329b): text under `Wdrożenie:` is compared in A2, pve-op on it is checked in A3."""
         for extra in ("and also ssh pve-op deploy y", "then pve-op restart homepage x.service", "tekst"):
             inline = "Wdrożenie: %s; Sprawdzenie: curl; Wycofanie: revert%s" % (D, NL + extra) + NL
-            self.assertFalse(et.plan(inline, STACK, "B")["ok"], extra)
+            # plain text after an inline plan is only a continuation of its last label (B3); pve-op on it is checked
+            self.assertEqual(et.plan(inline, STACK, "B")["ok"], "pve-op" not in extra, extra)
             under = "Wdrożenie: " + D + NL + extra + NL + "Sprawdzenie: curl" + NL + "Wycofanie: revert" + NL
             self.assertFalse(et.plan(under, STACK, "B")["ok"], extra)
         ok = "Wdrożenie: " + D + NL + "Sprawdzenie: curl" + NL + "Wycofanie: revert" + NL
