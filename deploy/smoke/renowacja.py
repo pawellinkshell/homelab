@@ -131,6 +131,7 @@ LINEAR_LABELS = ["czeka-na-właściciela", "Bug", "Obszar/lenovo-pve"]
 AGENT_LABELS = ["Bug", "Obszar/lenovo-pve"]
 OWNER_LABELS = ["czeka-na-właściciela", "Obszar/lenovo-pve"]  # RECZNE update (HOM-1192)
 MAX_TRIES = 6
+MANUAL_FILES = 4  # wdroz.py exit: files besides docker-compose.yml wait (HOM-1192)
 ROLLED = "→ wycofuję"                    # wdroz.py started app-rollback or deploy-rollback
 ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deploy-, HOM-582): the
                                             # host runs the new files
@@ -468,8 +469,8 @@ def collect(commits, pending):
     return pending
 
 
-def wdroz(stack):
-    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "wdroz.py"), stack],
+def wdroz(stack, renovate=False):
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "wdroz.py"), *(["--renovate"] if renovate else []), stack],
                        capture_output=True, text=True, timeout=WDROZ_TIMEOUT)
     return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()
 
@@ -605,8 +606,12 @@ def one_pass(now, dry=False):
             del pending[stack]
             continue
         if entry["commits"] and "renovate" not in entry:  # HOM-1192: provenance lookup failed, retry next pass
-            print(f"renowacja: {stack}: pochodzenie wpisu nieznane (GitHub), czeka na następny przebieg")
-            continue
+            entry["proby"] = entry.get("proby", 0) + 1
+            print(f"renowacja: {stack}: pochodzenie wpisu nieznane (GitHub), próba "
+                  f"{entry['proby']}/{MAX_TRIES}", file=sys.stderr)
+            if entry["proby"] < MAX_TRIES:
+                continue
+            entry["renovate"], entry["proby"] = True, 0  # conservative: count Renovate in, as tryb() does without the key
         how, why = tryb(stack, entry)
         if how == "wlasciciel":
             try:
@@ -637,11 +642,16 @@ def one_pass(now, dry=False):
         if dry:
             print(f"(sucho) wdroz.py {stack} dla {prs}")
             continue
-        rc, out = wdroz(stack)
+        rc, out = wdroz(stack, entry.get("renovate", True))
         print(f"== {stack}: wdroz.py kod {rc}\n{out}")
         if rc == 0:
             done.append((stack, prs, out, clock()))
             wynik[stack] = "wdrozony"
+        elif rc == MANUAL_FILES:
+            for pr in prs:
+                comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: zmienione "
+                            f"pliki poza docker-compose.yml czekają (`pve-op app-diff`). Wdrożenie "
+                            f"ręczne: docs/aktualizacje.md, „Procedura wdrożenia (agent)”.", dry)
         elif rc == 1:
             ident, url, revert = fail_report(stack, entry, out, head, dry)
             state["wstrzymane"][stack] = ident

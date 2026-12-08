@@ -400,7 +400,7 @@ class Pass(unittest.TestCase):
         res = {"homepage": (0, "ok"), "bramka": (1, rolled)}
         with mock.patch.object(r, "gh", side_effect=fake), \
                 mock.patch.object(r, "clock", return_value=DAY), \
-                mock.patch.object(r, "wdroz", side_effect=lambda s: res[s]), \
+                mock.patch.object(r, "wdroz", side_effect=lambda s, renovate=False: res[s]), \
                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "u")), \
                 mock.patch.object(r, "drift_states", return_value={"homepage": "ok"}), \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):

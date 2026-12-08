@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deploy an app stack or a host component, smoke-test it, roll it back on failure (HOM-174, HOM-581).
 
-    python3 scripts/smoke/wdroz.py <stack|component>      # e.g. homepage, paperless, bramka
+    python3 scripts/smoke/wdroz.py [--renovate] <stack|component>      # e.g. homepage, paperless, bramka
 
 One entry for both (HOM-581): a name in pve-op `[deploy] components` (deploy/pve-op/policy.toml)
 is a host component: `ssh pve-op deploy-diff` (nothing to do → no deploy), `ssh pve-op deploy`,
@@ -52,6 +52,7 @@ import stosy  # noqa: E402
 ATTEMPTS = 3
 STARTING_EXTRA = 6  # more attempts, WAIT s apart, while the only ❌ is "health: starting"
 DEPLOY_FAILED = 5
+MANUAL_FILES = 4  # --renovate: app-diff lists files besides docker-compose.yml, nothing deployed (HOM-1192)
 WAIT = 30
 SSH_TIMEOUT = 1200  # app-deploy: fetch + compose up (600 s) + state check (60 s), with margin
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -176,17 +177,19 @@ def run_checks(stack):
 
 def check(stack, attempts=ATTEMPTS, wait=WAIT):
     """Smoke the stack until it has no FAIL; return the last results."""
-    i = 0
+    i, last = 0, 0.0
     while True:
         if i:
             time.sleep(wait)
+        t0 = time.monotonic()
         results = run_checks(stack)
+        last = time.monotonic() - t0  # the next pass takes about as long
         i += 1
         if not failed(results):
             break
         if i >= attempts + (STARTING_EXTRA if only_starting(results) else 0):
             break
-        if time.monotonic() + wait >= _deadline - ROLLBACK_RESERVE:  # keep the time a rollback needs
+        if time.monotonic() + wait + last >= _deadline - ROLLBACK_RESERVE:  # keep the time a rollback needs
             break
     print(smoke.report(results), flush=True)
     return results
@@ -278,7 +281,7 @@ def sha_of(out):
     return m.group(1)[:12] if m else None
 
 
-def deploy(stack, ev):
+def deploy(stack, ev, renovate=False):
     """diff (components), deploy, smoke, rollback on ❌. Fills ev; returns the exit code."""
     comp = ev["rodzaj"] == "komponent"
     op = "deploy" if comp else "app-deploy"
@@ -286,6 +289,14 @@ def deploy(stack, ev):
     if rc != 0:
         ev["etap"] = "diff"
         return DEPLOY_FAILED if rc == 1 else rc
+    if renovate and not comp:  # HOM-1192: Renovate's compose bump is automatic, other files wait for the agent
+        manual = [parts[1] for parts in (ln.split() for ln in out.splitlines())
+                  if len(parts) > 1 and parts[0] in ("new", "changed")
+                  and os.path.basename(parts[1]) != "docker-compose.yml"]
+        if manual:
+            ev["etap"] = "pliki"
+            print(f"wdroz: ręczne pliki czekają ({', '.join(manual)}): nic nie wdrożono", file=sys.stderr)
+            return MANUAL_FILES
     if comp:
         ev["sha"] = sha_of(out)
         installed = "nothing to do" not in out
@@ -321,6 +332,8 @@ def deploy(stack, ev):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    renovate = argv[:1] == ["--renovate"]
+    argv = argv[renovate:]
     if len(argv) != 1 or argv[0].startswith("-"):
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
         return 2
@@ -329,7 +342,7 @@ def main(argv=None):
     _deadline = time.monotonic() + BUDGET
     ev = {"stos": stack, "rodzaj": kind(stack), "sha": None, "wdrozono": False,
           "wynik": "brak", "wycofano": None}
-    rc = deploy(stack, ev)
+    rc = deploy(stack, ev, renovate)
     ev["rc"] = rc
     if ev.get("etap") != "shadow":
         ledger(ev)
