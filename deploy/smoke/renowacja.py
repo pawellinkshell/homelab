@@ -32,9 +32,9 @@ One pass:
      ręczne” (the merging agent deploys); dirs without a pipeline → nothing;
    - Renovate in a dir without an app-deploy pipeline (component, stack outside `[apps]`) → PR
      comment with the reason;
-   - `wdroz.py --renovate` (Renovate in the entry) exits 4 when `app-diff` lists a file besides
+   - `wdroz.py --renovate` (Renovate in the entry) exits 6 when `app-diff` lists a file besides
      docker-compose.yml: nothing is deployed, PR comment (no retry, no issue);
-   - wdroz.py exit other than 0/1/4 (pve-op busy, denied, silent, fetch failed: not a smoke
+   - wdroz.py exit other than 0/1/6 (pve-op busy, denied, silent, fetch failed: not a smoke
      result) → the stack stays pending; after MAX_TRIES such passes a PR comment and a Linear
      issue for the agent (no hold, no owner label), and the stack leaves the queue.
 4. The result goes as a comment under each PR of the stack. After the deploys of a pass, one
@@ -133,7 +133,7 @@ LINEAR_LABELS = ["czeka-na-właściciela", "Bug", "Obszar/lenovo-pve"]
 AGENT_LABELS = ["Bug", "Obszar/lenovo-pve"]
 OWNER_LABELS = ["czeka-na-właściciela", "Obszar/lenovo-pve"]  # RECZNE update (HOM-1192)
 MAX_TRIES = 6
-MANUAL_FILES = 4  # wdroz.py exit: files besides docker-compose.yml wait (HOM-1192)
+MANUAL_FILES = 6  # not a pve-op exit (1-4), not DEPLOY_FAILED; wdroz.py exit 6: files besides docker-compose.yml wait (HOM-1192)
 ROLLED = "→ wycofuję"                    # wdroz.py started app-rollback or deploy-rollback
 ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deploy-, HOM-582): the
                                             # host runs the new files

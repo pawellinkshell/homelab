@@ -18,7 +18,7 @@ Steps: `ssh pve-op app-deploy <stack>`; when files were installed, the stack's s
 moment after `up -d`. A failed check, or app-deploy reporting "files installed, then ..."
 (compose up failed or a container is not running), runs `ssh pve-op app-rollback <stack>`
 and smoke again, and the exit code is 1. Exit 0: deployed (or nothing to do) and smoke has
-no ❌. Exit 1 = smoke ❌ (rolled back, or the stack was broken before). Exit 4 (only with --renovate):
+no ❌. Exit 1 = smoke ❌ (rolled back, or the stack was broken before). Exit 6 (only with --renovate):
 app-diff lists a file besides docker-compose.yml, nothing was deployed. Any other app-deploy
 failure (denied, busy, fetch failed, files restored by pve-op) is not a smoke result: its pve-op
 code passes through, and a pve-op code of 1 becomes DEPLOY_FAILED (5). Stacks without smoke
@@ -53,7 +53,7 @@ import stosy  # noqa: E402
 ATTEMPTS = 3
 STARTING_EXTRA = 6  # more attempts, WAIT s apart, while the only ❌ is "health: starting"
 DEPLOY_FAILED = 5
-MANUAL_FILES = 4  # --renovate: app-diff lists files besides docker-compose.yml, nothing deployed (HOM-1192)
+MANUAL_FILES = 6  # not a pve-op exit (1-4), not DEPLOY_FAILED; --renovate: app-diff lists files besides docker-compose.yml, nothing deployed (HOM-1192)
 WAIT = 30
 SSH_TIMEOUT = 1200  # app-deploy: fetch + compose up (600 s) + state check (60 s), with margin
 HERE = os.path.dirname(os.path.abspath(__file__))
