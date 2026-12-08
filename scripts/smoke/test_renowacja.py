@@ -524,8 +524,8 @@ class Pass(unittest.TestCase):
         hist = [commit("c2", "y (#71)"), commit("c1", "x (#70)"), commit("old", "")]
         files = {"c1": ["deploy/homepage/docker-compose.yml"],
                  "c2": ["deploy/jellyfin/docker-compose.yml"]}
-        start = dt.datetime(2026, 11, 14, 0, 40)
-        times = [start, start, dt.datetime(2026, 11, 14, 1, 1)]  # homepage, its ✅, jellyfin
+        start = dt.datetime(2026, 11, 14, 0, 10)  # LEAD 75 min before 01:30
+        times = [start, start, dt.datetime(2026, 11, 14, 0, 16)]  # homepage, its ✅, jellyfin
         rc, calls, fake, st = self.go(hist, files, now=start,
                                       clock=lambda: times.pop(0) if len(times) > 1 else times[0])
         self.assertEqual(calls, ["homepage"])

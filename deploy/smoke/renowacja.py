@@ -126,8 +126,8 @@ RECZNE = {
     **{s: d["why"] for s, d in TRYBY.items() if d["mode"] == "manual"},
 }
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
-WDROZ_TIMEOUT = 3600
-LEAD = dt.timedelta(minutes=30)          # no deploy starts later than 30 min before WINDOW
+WDROZ_TIMEOUT = 4200
+LEAD = dt.timedelta(minutes=75)          # no deploy starts later than 75 min before WINDOW (> WDROZ_TIMEOUT)
 PASS_BUDGET = dt.timedelta(minutes=40)   # no new deploy after 40 min: budget + WDROZ_TIMEOUT
                                          # < unit TimeoutStartSec=7200 (HOM-255)
 NO_ISSUE = "brak-zadania"                # hold whose Linear issue could not be created
@@ -685,6 +685,7 @@ def one_pass(now, dry=False):
         elif rc == 1:
             ident, url, revert = fail_report(stack, entry, out, head, dry)
             state["wstrzymane"][stack] = ident
+            save(state)  # a failing PR comment below must not lose the hold
             if rollback_state(out) == "ok":
                 wynik[stack] = "wycofany"
             for pr in prs:

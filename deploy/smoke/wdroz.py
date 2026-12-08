@@ -59,10 +59,10 @@ SSH_TIMEOUT = 1200  # app-deploy: fetch + compose up (600 s) + state check (60 s
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCKER_TIMEOUT = 180
 # HOM-1192, HOM-1241: one budget for app-diff, deploy, smoke and rollback; renowacja kills wdroz.py
-# at WDROZ_TIMEOUT (3600 s), so it must end earlier. A deploy starts only with its full SSH_TIMEOUT
+# at WDROZ_TIMEOUT (4200 s), so it must end earlier. A deploy starts only with its full SSH_TIMEOUT
 # and AFTER_DEPLOY left: a smoke pass, the rollback (ROLLBACK_RESERVE) and a smoke pass after it.
-BUDGET = 3300
-ROLLBACK_RESERVE = 600
+BUDGET = 3900
+ROLLBACK_RESERVE = SSH_TIMEOUT  # app-rollback may rebuild an image (pve-op BUILD_TIMEOUT 900 s)
 # shortcut: one run_checks pass is not cut; 600 s covers smoke + e2e (BUDGET 150) + docker ps and
 # probe (DOCKER_TIMEOUT 180 each); raise it with those timeouts
 PASS_MAX = 600
