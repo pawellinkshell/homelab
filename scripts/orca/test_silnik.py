@@ -388,7 +388,7 @@ class HomelabPrTest(Base):
         run = self.walk()
         self.assertEqual(run["end"], "pr-text", self.check_output(run))
 
-    def pr_open(self, plant, base="main", dowody=("A1=`true` → OK",)):
+    def pr_open(self, plant, base="main", dowody=("A1=`true` → OK",), node_id="pr-open"):
         """Run the real pr-open node on a branch where `plant` changed the worktree; main has the
         real pr-opis and a stub pr-utworz that prints MAIN, its sibling helper and the branch."""
         shutil.copytree(os.path.join(self.ROOT, "scripts/orca"), os.path.join(self.repo, "scripts/orca"),
@@ -412,10 +412,10 @@ class HomelabPrTest(Base):
         with open(os.path.join(bin_dir, "gh"), "w") as f:  # no PR yet
             f.write("#!/bin/sh\nexit 1\n")
         os.chmod(os.path.join(bin_dir, "gh"), 0o755)
-        node = {n["id"]: n for n in self.wf["nodes"]}["pr-open"]
+        node = {n["id"]: n for n in self.wf["nodes"]}[node_id]
         eng = self.engine(graph([START, node, OK, FAILED], [
-            {"from": "start", "to": "pr-open"}, {"from": "pr-open.pass", "to": "ok"},
-            {"from": "pr-open.fail", "to": "failed"}]))
+            {"from": "start", "to": node_id}, {"from": node_id + ".pass", "to": "ok"},
+            {"from": node_id + ".fail", "to": "failed"}]))
         eng.run["issue"] = "HOM-1"
         eng.run["base"] = base
         path = os.environ["PATH"]
@@ -424,7 +424,7 @@ class HomelabPrTest(Base):
             run = eng.walk()
         finally:
             os.environ["PATH"] = path
-        return run, self.check_output(run, "pr-open")[0]
+        return run, self.check_output(run, node_id)[0]
 
     def test_pr_open_runs_main_pr_writer(self):
         """Review B B3 (PR 1075): pr-open holds the push token, so it runs pr-utworz and what it
@@ -472,6 +472,25 @@ class HomelabPrTest(Base):
                 self.assertNotIn("BRANCH", out)
                 self.assertNotIn("SHADOW", out)
                 self.assertEqual(run["end"], "ok", out)
+
+    def test_pr_check_runs_before_the_push(self):
+        """HOM-1207 B5: the form rules (`Eval:` with agent-eval-rfc, the evidence forms) are checked on
+        pr-text's data BEFORE the branch is pushed: pr-check sits between them, fails to the report,
+        and is pr-open's command from pinned main with `--dry-run` only."""
+        edges = {(e["from"], e["to"]) for e in self.wf["edges"]}
+        self.assertIn(("pr-text.done", "pr-check"), edges)
+        self.assertIn(("pr-check.pass", "push"), edges)
+        self.assertIn(("pr-check.fail", "raport-blad"), edges)
+        self.assertNotIn(("pr-text.done", "push"), edges)
+        nodes = {n["id"]: n for n in self.wf["nodes"]}
+        self.assertEqual(nodes["pr-check"]["command"].rstrip() , nodes["pr-open"]["command"].rstrip() + " --dry-run")
+        run, out = self.pr_open(lambda: None, node_id="pr-check")
+        self.assertIn("trusted scripts: main", out)
+        self.assertIn("MAIN main-helper feature ARGS", out)
+        self.assertEqual(run["end"], "ok", out)
+        run, out = self.pr_open(lambda: None, node_id="pr-check", dowody=["A1=BRAK: x"])
+        self.assertNotIn("MAIN", out)
+        self.assertEqual(run["end"], "failed", out)
 
     def test_pr_open_refuses_brak(self):
         """Review B B5 (PR 1075): a BRAK entry stops pr-open before pr-opis and the checker, whatever

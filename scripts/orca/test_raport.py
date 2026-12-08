@@ -192,6 +192,17 @@ class PrOpisTest(unittest.TestCase):
             self.assertNotIn("--wdrozenie", args)
             self.assertNotIn("--eval", args)
 
+    def test_dry_run_validates_before_the_push(self):
+        """HOM-1207 B5: `--dry-run` asks pr-utworz only for the form check (no GitHub write, so no
+        pushed branch needed) and never edits an open PR, even when one exists."""
+        with tempfile.TemporaryDirectory() as tmp:
+            data = {"tytul": "t (HOM-9)", "zmiany": "- a", "eval": "redakcyjna: y"}
+            args = pr_opis.arguments(data, "HOM-9", "/i", os.path.join(tmp, "orca-pr-zmiany.md"),
+                                     existing=12, dry_run=True)
+            self.assertEqual(args[-1], "--dry-run")
+            self.assertNotIn("--edytuj", args)
+            self.assertEqual(args[args.index("--eval") + 1], "redakcyjna: y")
+
     def test_bad_data(self):
         for bad in ([], {"tytul": "t"}, {"tytul": "t", "zmiany": "z", "dowody": "A1=x"},
                     {"tytul": "t", "zmiany": "z", "dowody": [""]}):
