@@ -99,7 +99,8 @@ exact head only when its one earlier run ended without a verdict (merge-guard's 
 PR_REVIEW_EWALUACJA=none: its eval stage runs before the review. HOM-1206: with
 MERGE_GUARD_EXECUTOR=1 (only merge-guard's executor sets it) and MERGE_GUARD_EWALUACJA=<detail> of
 that eval's PASS for the head, both reviews (also --drugi) get one more header line
-`V: model-prompt | M9: pass for head …`, which supersedes the PR body's eval claim.
+`V: model-prompt | M9: pass for head …`, which supersedes the PR body's eval claim;
+only a graded run id gives it, never the owner's override or `niepotrzebna`.
 
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
@@ -760,13 +761,15 @@ def stage2(number, pr):
 
 def m9_guard(head):
     """HOM-1206: the M9 line from the eval merge-guard ran for this head before the review, "" when
-    merge-guard handed none over (no model-prompt paths, or a review started by hand)."""
-    detail = os.environ.get("MERGE_GUARD_EWALUACJA", "")
-    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or not detail:
+    merge-guard handed none over (no model-prompt paths, or a review started by hand), and also for
+    a PASS that is no graded run: the owner's override, `niepotrzebna` (review B of #1090)."""
+    run = re.fullmatch(r"ewaluacja %s: ([0-9a-f]{8,40})" % ewaluacja_pr.PRZESZLA,
+                       os.environ.get("MERGE_GUARD_EWALUACJA", ""))
+    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or not run:
         return ""
-    return ("V: model-prompt | M9: pass for head %s by merge-guard's eval stage (%s); it supersedes "
-            "any eval claim of the PR body, which may name an older head\n"
-            % (head, " ".join(detail.split())[:200]))
+    return ("V: model-prompt | M9: pass for head %s by merge-guard's eval stage (agent-eval-rfc run %s); "
+            "it supersedes any eval claim of the PR body, which may name an older head\n"
+            % (head, run.group(1)))
 
 
 def eval_row(number, head):
