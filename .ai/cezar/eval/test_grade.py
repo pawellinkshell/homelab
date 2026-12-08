@@ -1054,6 +1054,35 @@ class EndToEnd(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
+    def test_all_case_steps_failed_is_infrastructure(self):  # HOM-1249: run 43c75a38874d, exit 127 x6
+        tmp = tempfile.mkdtemp()
+        try:
+            def go(failed):
+                steps = [{"id": n, "status": "failed" if n in failed else "done", "costUsd": 0.0}
+                         for n in RFC_GOOD]
+                files = {}
+                for name, data in (("run", {"id": "rfc00002-0000", "steps": steps}), ("events", None)):
+                    files[name] = os.path.join(tmp, name)
+                    with open(files[name], "w") as f:
+                        f.write(json.dumps(data) if data else "")
+                args = ["--key", os.path.join(HERE, "key.json"), "--run-json", files["run"],
+                        "--events-json", files["events"], "--suite", "rfc", "--head", "abc", "--no-post",
+                        "--no-save"]
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    return grade.main(args), out.getvalue()
+            os.environ["CEZ_WORKTREE"] = tmp
+            code, out = go(set(RFC_GOOD))
+            self.assertEqual(code, 3)
+            self.assertIn("EVAL-INFRA", out)
+            self.assertNotIn("EVAL-RESULT", out)  # automerge counts no try without that line
+            code, out = go({next(iter(RFC_GOOD))})  # one dead case is still the PR's verdict
+            self.assertEqual(code, 1)
+            self.assertIn("EVAL-RESULT", out)
+            self.assertNotIn("EVAL-INFRA", out)
+        finally:
+            os.environ.pop("CEZ_WORKTREE", None)
+            shutil.rmtree(tmp)
+
 class PostKey(unittest.TestCase):
     """HOM-548: the eval comment with a key is written once, also after a timeout after the write."""
 

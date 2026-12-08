@@ -128,6 +128,7 @@ Przebieg Orca dostaje w zadaniu linię `Head: <SHA>`. Krok `checkout` ([`scripts
 - głowica zawiera `origin/main` (nowy commit albo nowy `main` wymaga nowej ewaluacji);
 - jest zakończony przebieg `agent-eval-rfc` z silnika Orca, z bazą `main`, z workflow równym temu z `main` (`workflowSha`), z tym SHA w zadaniu i w `EVAL-RESULT`;
 - lista `fail` tego przebiegu nie ma nowych przypadków. Blokuje tylko FAIL przypadku według klucza; pogorszenie względem historii i kod wyjścia przebiegu nie blokują.
+- Przebieg, w którym żaden krok przypadku się nie zakończył (np. brak `claude` w `PATH`, kod 127 we wszystkich sześciu), to awaria infrastruktury, nie wynik PR ([HOM-1249](https://linear.app/pawel-linkshell-homelab/issue/HOM-1249)): `grade.py` kończy się kodem 3 z linią `EVAL-INFRA` i bez `EVAL-RESULT`, więc `automerge` nie liczy tej próby i można uruchomić ewaluację ponownie.
 - Przypadek, który pada też na `main`, nie blokuje ([HOM-766](https://linear.app/pawel-linkshell-homelab/issue/HOM-766)). `main` to suma list `fail` dwóch najnowszych ocenionych przebiegów bez linii `Head:` (`EVAL-RESULT` z `head` = `-`), z tymi samymi warunkami silnika, bazy i `workflowSha`. Odmowa podaje osobno `new:` i `on main too:`. Bez takiego przebiegu blokuje każdy FAIL.
 
 Na jeden SHA liczą się dwa pierwsze przebiegi z oceną albo w toku: po FAIL jest jedna powtórka, trzeci przebieg się nie liczy. Przebieg przerwany przed oceną nie zużywa próby. Nieczytelna macierz, rejestr albo porównanie z `main` oznacza odmowę.
