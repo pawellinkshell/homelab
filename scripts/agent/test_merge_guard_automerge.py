@@ -59,7 +59,7 @@ def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None
     patches = {
         "load": lambda: state, "save": lambda s: None, "jev_pass": lambda s, d: None,
         "new_commits": lambda last: ([], "h" * 40), "collect": lambda c, p: p,
-        "linear_open": lambda ident: True, "wdroz": lambda s: (rc, out),
+        "linear_open": lambda ident: True, "wdroz": lambda s, renovate=False: (rc, out),
         "fail_report": lambda s, e, o, h, d: ("HOM-900", ISSUE_URL, None),
         "linear_issue": lambda *a, **k: ("HOM-901", ISSUE_URL),
         "comment": lambda n, body, dry: said.append(body),
