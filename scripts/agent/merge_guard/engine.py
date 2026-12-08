@@ -24,6 +24,8 @@ or unanswered update asks the owner.
 One retry rule (HOM-888): every `nieznane` of a (head, stage), whatever produced it (an exit code,
 the watchdog, a failed merge, GitHub's API failing past its window), gets one automatic RETRY, then
 the owner (`after_unknown`). The executor and the panel read this rule, never a copy of it.
+The one exception (HOM-1188): pr-review's own run limit (`Result.run_limit`) goes to the owner at
+once, since a retry of the same head ends the same way.
 
 A usage limit pauses only what spends it (HOM-816): the Claude subscription pauses the new attempts
 of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
@@ -33,9 +35,13 @@ from .model import (CLASSES, MERGED, REVIEWS, Action, Decision, Facts, Hold, Res
 
 MAX_ROUNDS = 2                # owner D3 2026-12-03 (HOM-854/HOM-860): after the 2nd FAIL ask the owner
 LIMIT_WINDOW = 5 * 3600       # s: a limit with no known reset time ends at the latest after this
+RUN_LIMIT_ASK = ":limit"    # HOM-1188: on the generic escalation key
 BURNED = ":burned"          # HOM-865: the round key of an escalated failing head (failed_shas)
 GRANTED_RETURN = ":return-extra"  # HOM-865: a return past MAX_ROUNDS, under an owner grant
-ROUND_SUFFIXES = (":return", GRANTED_RETURN, BURNED)  # the keys that burned a round of a head
+# HOM-1188: the round of a head whose FAIL sits next to the run limit ask. Not BURNED: below the
+# round cap a reverted engine reads that key as an issued return and would not return the FAIL
+LIMIT_BURNED = ":limit-burned"
+ROUND_SUFFIXES = (":return", GRANTED_RETURN, BURNED, LIMIT_BURNED)  # the keys that burned a round of a head
 FREE_RESUMES = 2              # LIMITs in a row that a newer free claude-usage reading ends at once
 SYNC = ":sync"                # HOM-864: the one update-branch of a head behind origin/main
 SYNC_FAILED = ":failed"       # HOM-864: the executor's mark of a failed or unanswered update
@@ -64,6 +70,7 @@ TRANSITIONS = {
     Status.UNKNOWN_AGAIN: Action.ESCALATE,
     Status.LIMITED: Action.START,  # only reached when the hold is over: resume, not a retry
     Status.BEHIND: Action.SYNC,  # HOM-864: never a FAIL, no round
+    Status.RUN_LIMIT: Action.ESCALATE,  # HOM-1188: no retry, no round
 }
 # Stage-specific forms of a table action.
 OVERRIDES = {
@@ -132,6 +139,8 @@ def stage_status(facts, stage):
         return Status.LIMITED
     if last == State.BEHIND:
         return Status.BEHIND
+    if history[-1].run_limit:
+        return Status.RUN_LIMIT
     return (Status.UNKNOWN_ONCE if after_unknown(unknown_streak(facts, stage)) == Action.RETRY
             else Status.UNKNOWN_AGAIN)
 
@@ -143,7 +152,7 @@ def unknown_streak(facts, stage):
         state = _state(r)
         if state == State.LIMIT:  # neither a `nieznane` nor an answer: it keeps the streak
             continue
-        if state != State.UNKNOWN:
+        if state != State.UNKNOWN or r.run_limit:
             break
         streak += 1
     return streak
@@ -351,6 +360,10 @@ def _ask(facts, stage):
         ask = key + ":escalate"  # never a round key (ROUND_SUFFIXES)
         return (Action.WAIT_OWNER if ask in facts.done else Action.ESCALATE), ask
     key = _key(facts, stage, action)
+    # HOM-1188: its own key, so a reverted engine still escalates after its retry; the generic key
+    # done means an engine before this already asked
+    if status == Status.RUN_LIMIT and key not in facts.done:
+        key += RUN_LIMIT_ASK
     if action == Action.RETURN_FOR_FIX:  # HOM-865: any round key of the head counts as done: a
         for suffix in ROUND_SUFFIXES:  # change of the rounds, or a reopen (`:burned`), never returns twice
             done = "mg:%d:%s%s" % (facts.pr, facts.sha, suffix)
@@ -393,6 +406,12 @@ def _flow(facts, holds):
 
     for step in steps(facts):
         asked = [(stage,) + _ask(facts, stage) for stage in step]
+        returned = False
+        # HOM-1188: the run limit is the PR's: no new run of the other reviewer on this SHA either
+        if any(stage_status(facts, s) == Status.RUN_LIMIT for s in step):
+            # a companion FAIL is not returned either: a fixed head gets no run past the limit
+            returned = any(x[1] in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH) for x in asked)
+            asked = [x for x in asked if x[1] not in STARTS + (Action.RETURN_FOR_FIX, Action.WAIT_PUSH)]
         wanted = [a for _, a, _ in asked if a is not None]
         if not wanted:
             continue
@@ -434,13 +453,25 @@ def _flow(facts, holds):
                    "gałąź znów w tyle za main po %d aktualizacjach (update-branch): main rusza się "
                    "szybciej niż obieg PR-a, zdecyduj o scaleniu albo kliknij „Update branch”"
                    % MAX_SYNCS)
+        if action in (Action.ESCALATE, Action.WAIT_OWNER) and any(
+                stage_status(facts, s) == Status.RUN_LIMIT for s in stages):
+            why = ("limit recenzji: pr-review odmawia kolejnego przebiegu tego PR-a (kod 5), "
+                   "bez powtórki; potrzebna decyzja właściciela")
         # WAIT_PUSH too: once escalated, the head's return key is done (HOM-865), and the same
         # failing head must stay an owner ask on the next tick
         if action in (Action.RETURN_FOR_FIX, Action.WAIT_PUSH):
             if rounds >= budget:  # the head's own FAIL counts here
                 return _exhausted(facts, decision, stages, budget, True)
-        return decision(action, stages, why, keys=keys,
-                        burns_round=action == Action.RETURN_FOR_FIX)
+        burns = action == Action.RETURN_FOR_FIX
+        # the head's FAIL beside the run limit ask still burns its round (B3), once, whenever the
+        # ask came: a head with a round key (returned, burned) has it already
+        if returned and action in (Action.ESCALATE, Action.WAIT_OWNER) and not any(
+                "mg:%d:%s%s" % (facts.pr, facts.sha, x) in facts.done for x in ROUND_SUFFIXES):
+            if rounds >= budget:  # the head's FAIL is the last round: the used-up ask, as above
+                return _exhausted(facts, decision, stages, budget, True, keys)
+            keys += ("mg:%d:%s%s" % (facts.pr, facts.sha, LIMIT_BURNED),)
+            action, burns = Action.ESCALATE, True  # only a reported action marks its keys
+        return decision(action, stages, why, keys=keys, burns_round=burns)
 
     raise AssertionError("an open PR always ends on the merge step")
 
@@ -452,7 +483,7 @@ def _budget(facts):
     return len(failed_shas(facts) - {facts.sha}), MAX_ROUNDS + facts.extra_rounds
 
 
-def _exhausted(facts, decision, stages, budget, burns):
+def _exhausted(facts, decision, stages, budget, burns, asked=()):
     key = "mg:%d:rounds:%d" % (facts.pr, budget)
     # HOM-865: a FAIL of the head that used up the budget is not returned, so its `burned` key is
     # written with the escalation: a later head still counts it (failed_shas), and a reverted
@@ -460,8 +491,12 @@ def _exhausted(facts, decision, stages, budget, burns):
     # is missing, also when the owner ask of this budget is already recorded
     # (review B5 of bb96e83); the executor marks only the keys not done yet.
     keys = (key, "mg:%d:%s%s" % (facts.pr, facts.sha, BURNED)) if burns else (key,)
+    keys += tuple(k for k in asked if k not in keys)  # the run limit ask of the same tick
     action = Action.WAIT_OWNER if all(k in facts.done for k in keys) else Action.ESCALATE
-    return decision(action, stages, "%d fix rounds used up: no more without the owner" % budget,
+    reason = "%d fix rounds used up: no more without the owner" % budget
+    if any(stage_status(facts, s) == Status.RUN_LIMIT for s in REVIEWS):
+        reason += "; limit recenzji: pr-review odmawia kolejnego przebiegu (kod 5)"
+    return decision(action, stages, reason,
                     keys=keys, burns_round=burns and action == Action.ESCALATE, exhausted=True)
 
 

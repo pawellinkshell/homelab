@@ -77,6 +77,7 @@ WEBHOOK_FILE = os.environ.get("PR_POW_WEBHOOK", os.path.join(HOME, ".config/home
 HANDOFF_PAR = os.path.join(HOME, ".local/bin/handoff-par")
 
 MAX_SINGLE = 3                 # more pending notifications than this → one summary
+MERGED_NEWS_H = 24             # an older merge is not news: a backlog from a missing webhook file stays silent (HOM-1204)
 MERGED_LIMIT = 30              # merged PRs fetched per run
 SEEN_KEEP = 300                # merged PR numbers remembered
 CHECKS_TIMEOUT = 600           # s for run_checks.py in the auto-fix worktree
@@ -197,6 +198,14 @@ def conflict_note(pr, watch_state, heartbeats, now):
     return "Sesja naprawy jeszcze nie ruszyła (ponowienie za 15 min)."
 
 
+def merge_age_h(p, now):
+    """Hours since the PR merged; 0 when mergedAt is missing or unreadable (then it counts as news)."""
+    try:
+        return (now - dt.datetime.fromisoformat(p["mergedAt"].replace("Z", "+00:00")).timestamp()) / 3600
+    except (KeyError, AttributeError, ValueError):
+        return 0
+
+
 def pending(state, merged, open_prs, runs, main, watch_state, heartbeats, now, fixed=(), passes=None):
     """List of notifications [{key, pr, kind, title, message, url}] not sent yet.
 
@@ -205,7 +214,7 @@ def pending(state, merged, open_prs, runs, main, watch_state, heartbeats, now, f
     out = []
     seen = set(state.get("merged") or [])
     for p in sorted(merged, key=lambda p: p["number"]):
-        if p["number"] in seen or author(p) in SKIP_AUTHORS:
+        if p["number"] in seen or author(p) in SKIP_AUTHORS or merge_age_h(p, now) > MERGED_NEWS_H:
             continue
         out.append({"key": "merged:%d" % p["number"], "pr": p["number"], "kind": "merged",
                     "title": "✅ Scalony PR #%d" % p["number"], "message": p["title"],
