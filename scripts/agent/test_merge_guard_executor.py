@@ -1255,6 +1255,21 @@ class PrReviewM9(unittest.TestCase):
                        self.DONE + "\nV: x", "ewaluacja przeszla: ", "ewaluacja odmowa: 1206aaaa1206"):
             self.assertEqual(self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=detail), "", detail)
 
+    def test_hom1206_a_run_with_cases_failing_on_main_gives_no_m9_line(self):
+        """Review B d99502f2 of #1090 (B3): a PASS that needed the fails-on-main exception keeps its
+        case names in the handed-over detail, so the review grades the body's `Eval:` line instead."""
+        from merge_guard import _eval
+        w = mock.Mock(stan="przeszla", opis="1206aaaa1206", na_main=("utkniecie", "literowka"))
+        mod = mock.Mock(stan=mock.Mock(return_value=w), zapewnij=mock.Mock(return_value=w))
+        with mock.patch.object(_eval, "_module", return_value=mod):
+            for reader in (_eval.stan, _eval.zapewnij):
+                stan, opis = reader("gh")(1090, HEAD)
+                self.assertEqual(opis, "1206aaaa1206; fails on main too: utkniecie, literowka")
+                detail = "ewaluacja %s: %s" % (stan, opis)
+                self.assertEqual(self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=detail), "")
+            w.na_main = ()
+            self.assertEqual(_eval.zapewnij("gh")(1090, HEAD), ("przeszla", "1206aaaa1206"))
+
 
 class PanelClasses(unittest.TestCase):
     def test_k7_a5_api_status_says_active_or_the_fuse(self):
