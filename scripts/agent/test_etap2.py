@@ -207,6 +207,15 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(et.plan(body(back="\\`ssh pve-op app-rollback homepage`"), STACK, "B")["braki"], [ROLL_CMD])
         self.assertTrue(et.plan(body(check="`ssh pve-op app-diff homepage`"), STACK, "B")["ok"])
 
+    def test_only_a_complete_markdown_code_span_is_a_command(self):
+        """HOM-1143 B5 (run 3a3bf28545ea): backtick runs of different length do not make a span, the way GitHub reads them."""
+        cmd = "ssh pve-op app-diff homepage"
+        for text in ("```" + cmd + "`", "`" + cmd + "```", "``" + cmd + "`", "`" + cmd + "``", "`` " + cmd + " ``",
+                     "`x` ``" + cmd + "`", "` `" + cmd + "`"):
+            self.assertEqual(et.plan(body(check=text), STACK, "B")["braki"], [CHECK_CMD], text)
+        for text in ("`" + cmd + "`", "`x` and `" + cmd + "`", "``" + cmd + "``"):
+            self.assertTrue(et.plan(body(check=text), STACK, "B")["ok"], text)
+
     def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
         """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
         for text in ("`ssh pve-op status`", "`ssh pve-op logs homepage`", "`ssh pve-op app-diff`",
