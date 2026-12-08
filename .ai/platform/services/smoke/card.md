@@ -4,7 +4,7 @@ description: Platform service smoke - smoke checks of every stack and component 
 domain: foundations
 code_refs: [deploy/smoke/**, scripts/smoke/**]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T00:14:52Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T00:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: smoke
@@ -15,7 +15,7 @@ Shared platform service (tier 0, [platform](../../card.md)): it proves that what
 - Host component in CT 103: scripts in `/usr/local/lib/homelab-smoke/`, four oneshot units with timers, run as user `claude`. [`deploy/smoke/manifest.json`]
 - `deploy/smoke/*.py`, `smoke.json` and `moduly.json` are copies of `scripts/smoke/*`; `test_smoke_copy.py` keeps them identical. [`deploy/smoke/README.md`]
 - `moduly.json` is generated from every `module.yaml` (checks, known objects, e2e pages, deploy mode; HOM-1027); `smoke.py`, `e2e.py` and `renowacja.py` list by hand only what has no owner, and fail without the file. [`scripts/okf/module_contracts.py` `smoke_data`; `scripts/smoke/test_smoke.py` `Contracts`]
-- `scripts/smoke/stosy.py` resolves a stack's directory, `.ai/modules/<x>/kod/` before `deploy/<x>/` (D12 of HOM-867), and lists `[apps]`/`[deploy]` names from pve-op `policy.toml`; `wdroz.py` and `renowacja.py` import it from their install directory (HOM-1154), so `deploy/smoke/manifest.json` installs it with them. [`scripts/smoke/stosy.py`; `scripts/smoke/test_stosy.py`; `deploy/smoke/test_smoke_copy.py`]
+- `scripts/smoke/stosy.py` resolves a stack's directory, `.ai/modules/<x>/kod/` before `deploy/<x>/` (D12 of HOM-867; a symlink on that path is not the new place, as in pve-op's git tree lookup, HOM-1214), and lists `[apps]`/`[deploy]` names from pve-op `policy.toml`; `wdroz.py` and `renowacja.py` import it from their install directory (HOM-1154), so `deploy/smoke/manifest.json` installs it with them. [`scripts/smoke/stosy.py`; `scripts/smoke/test_stosy.py`; `deploy/smoke/test_smoke_copy.py`]
 - `homelab-smoke.timer` (`*:7/30`): `smoke.py` checks all stacks and writes `/var/lib/claude-usage/smoke.json`, served on `192.168.51.15:8770` for the tile „Testy działania”; a failed check is a tile result, not a failed unit (`SuccessExitStatus=1`). [`deploy/smoke/homelab-smoke.timer`; `deploy/smoke/README.md` „Jak działa”]
 - App checks go through the read-only gate (`:8200/zdrowie/<x>` and the data ports), never to an app port. [`deploy/smoke/README.md` „Jak działa”]
 - DNS checks (AdGuard, router) go direct, not through the gate; `dns_query` sends a query at most twice (2.5 s each, same qid), because AdGuard silently drops queries above ~20/s per client (HOM-1069). [`scripts/smoke/smoke.py` `dns_query`; `scripts/smoke/test_smoke.py` `DnsResend`]
