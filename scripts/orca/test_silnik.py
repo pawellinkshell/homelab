@@ -657,7 +657,7 @@ class HomelabPrTest(Base):
                     self.assertIn(self.PIN, cmd)
         self.assertLessEqual({"pr-open", "c-classes", "raport-ok", "raport-blad"}, found)
 
-    def raport(self, node_id, base="main", plant=None, seen=(), raw=None, run_extra=None, flaky=0):
+    def raport(self, node_id, base="main", plant=None, seen=(), raw=None, run_extra=None, flaky=0, bad=False):
         """Run the real `node_id` on a feature branch; origin's main has a stub raport printing MAIN,
         its `next` one printing BRANCH. `orca` is a stub that records its arguments and stdin; it
         answers an issue read with the comment bodies `seen` (or the text `raw`), or fails it when
@@ -680,8 +680,9 @@ class HomelabPrTest(Base):
         with open(orca, "w") as f:
             # the first `flaky` issue reads fail, as a transient Linear error would
             f.write('#!/bin/sh\necho "$@" >> "%s"\nif [ "$2" = issue ]; then n=$(cat "%s.n" 2>/dev/null || echo 0); '
-                    'echo $((n+1)) > "%s.n"; [ "$n" -lt %d ] && exit 1; cat "%s" || exit 1; exit 0; fi\n'
-                    'cat >> "%s"\necho "{}"\n' % (log, log, log, flaky, answer, log))
+                    'echo $((n+1)) > "%s.n"; [ "$n" -lt %d ] && { %s; }; cat "%s" || exit 1; exit 0; fi\n'
+                    'cat >> "%s"\necho "{}"\n' % (log, log, log, flaky,
+                                                  "echo '{'; exit 0" if bad else "exit 1", answer, log))
         os.chmod(orca, 0o755)
         node = {n["id"]: n for n in self.wf["nodes"]}[node_id]
         eng = self.engine(graph([START, node, OK, FAILED], [
@@ -764,12 +765,13 @@ class HomelabPrTest(Base):
     def test_raport_fallback_retries_a_failed_read(self):
         """HOM-1207 B5 (round 4): one transient read failure does not drop the fallback comment; the
         read is tried 3 times, and only a read that never succeeds means no write."""
-        for flaky, writes in ((2, True), (3, False)):
-            with self.subTest(flaky=flaky):
+        # `bad`: the read exits 0 but its answer is cut (not JSON), which counts as a failed read too
+        for flaky, writes, bad in ((2, True, False), (3, False, False), (2, True, True), (3, False, True)):
+            with self.subTest(flaky=flaky, bad=bad):
                 self.tearDown()
                 self.setUp()
                 run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
-                                              seen=[], flaky=flaky)
+                                              seen=[], flaky=flaky, bad=bad)
                 self.assertEqual("comment add" in calls, writes, calls)
                 self.assertEqual(calls.count("--comments"), 3, calls)
                 self.assertEqual(run["end"], "failed", out)
