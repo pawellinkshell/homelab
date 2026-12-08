@@ -196,9 +196,17 @@ def use_second():
     global WORKFLOW, SECOND, STATUS_CONTEXT
     WORKFLOW = SECOND_WORKFLOW
     SECOND = True
-    # HOM-1257: only merge-guard's own run publishes the context it counts; a hand-run review B
-    # gets a context of its own, so it cannot poison the head (comment and verdict stay)
-    STATUS_CONTEXT = "Cezar review B" if os.environ.get("MERGE_GUARD_EXECUTOR") == "1" else "Cezar review B (ręcznie)"
+    # HOM-1257: the context follows the run (launcher_context), set at start and at --result
+    STATUS_CONTEXT = launcher_context(os.environ.get("MERGE_GUARD_EXECUTOR") == "1")
+
+
+LAUNCHER_LINE = "Launcher: merge-guard"  # header line of a review B task started by merge-guard's executor
+
+
+def launcher_context(executor):
+    """Only a run merge-guard launched publishes `Cezar review B`; a hand-run review B gets a
+    context of its own, so it cannot poison the head (comment and verdict stay)."""
+    return "Cezar review B" if executor else "Cezar review B (ręcznie)"
 
 
 def engine(run):
@@ -493,9 +501,10 @@ def dowody_inputs(pr, mod, from_main):
 def build_task(pr, issue_text, incremental="", header=""):
     """Header lines (PR, Head, Base and, for later runs, Previous-Run/Previous-Head) come only
     from this script; author text starts after the first blank line."""
-    return ("PR: #%d\nHead: %s\nBase: origin/main\n%s\n%s"
+    launcher = LAUNCHER_LINE + "\n" if WORKFLOW == SECOND_WORKFLOW and STATUS_CONTEXT == "Cezar review B" else ""
+    return ("PR: #%d\nHead: %s\nBase: origin/main\n%s%s\n%s"
             "## PR title\n%s\n\n## PR body\n%s\n\n## Linear issue\n%s\n"
-            % (pr["number"], pr["headRefOid"], header, incremental, pr["title"],
+            % (pr["number"], pr["headRefOid"], launcher, header, incremental, pr["title"],
                pr["body"] or "(empty)", issue_text.strip()))
 
 
@@ -1100,6 +1109,7 @@ def etykiety(number, *extra):
 
 
 def report(run_id, comment=True, if_done=False):
+    global STATUS_CONTEXT
     if if_done:  # HOM-758: the PR timer collects only finished runs, never waits or touches others
         run = find_run(run_id)
         if run.get("status") in ACTIVE or interrupted(run):
@@ -1109,6 +1119,7 @@ def report(run_id, comment=True, if_done=False):
         run = wait(run_id)
     if run.get("workflow") == SECOND_WORKFLOW:  # `--result` of a second review (HOM-586)
         use_second()
+        STATUS_CONTEXT = launcher_context(LAUNCHER_LINE in (run.get("task") or "").splitlines())
     sha, number = head_of(run)
     if interrupted(run):
         err = last_step(run).get("error") or "usage limit"

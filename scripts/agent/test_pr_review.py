@@ -1050,12 +1050,20 @@ class PrReviewTest(unittest.TestCase):
         self.assertEqual(self.start("--drugi").returncode, 6)
 
     def test_hom1257_executor_review_b_keeps_the_merge_guard_context(self):
-        """HOM-1257 A1: only merge-guard's run (MERGE_GUARD_EXECUTOR=1) publishes `Cezar review B`."""
+        """HOM-1257: started under MERGE_GUARD_EXECUTOR=1, collected by `--result` without it
+        (the detached collector, the PR timer): the status is still `Cezar review B`."""
+        r = self.start("--drugi")  # self.env has no MERGE_GUARD_EXECUTOR yet
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Launcher: merge-guard", json.loads((self.tmp / "posted.json").read_text())["task"])
+        self.env["MERGE_GUARD_EXECUTOR"] = "1"
+        self.assertEqual(self.start("--drugi").returncode, 0)
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        self.assertIn("\nLauncher: merge-guard\n", task)
+        del self.env["MERGE_GUARD_EXECUTOR"]
         rec = run_rec()
-        rec[0]["workflow"] = "pr-review-b"
+        rec[0].update(workflow="pr-review-b", task=task)
         (self.tmp / "runs.json").write_text(json.dumps(rec))
         (self.tmp / "posted.json").write_text("{}")
-        self.env["MERGE_GUARD_EXECUTOR"] = "1"
         r = self.run_pr("--result", "run1-0000")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("context=Cezar review B -f", (self.tmp / "statuses").read_text())
