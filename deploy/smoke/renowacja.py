@@ -126,9 +126,9 @@ RECZNE = {
     **{s: d["why"] for s, d in TRYBY.items() if d["mode"] == "manual"},
 }
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
-WDROZ_TIMEOUT = 4200
-LEAD = dt.timedelta(minutes=75)          # no deploy starts later than 75 min before WINDOW (> WDROZ_TIMEOUT)
-PASS_BUDGET = dt.timedelta(minutes=40)   # no new deploy after 40 min: budget + WDROZ_TIMEOUT
+WDROZ_TIMEOUT = 5400
+LEAD = dt.timedelta(minutes=95)          # no deploy starts later than 95 min before WINDOW (> WDROZ_TIMEOUT)
+PASS_BUDGET = dt.timedelta(minutes=25)   # no new deploy after 25 min: budget + WDROZ_TIMEOUT
                                          # < unit TimeoutStartSec=7200 (HOM-255)
 NO_ISSUE = "brak-zadania"                # hold whose Linear issue could not be created
 clock = dt.datetime.now

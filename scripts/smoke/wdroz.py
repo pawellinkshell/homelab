@@ -55,15 +55,17 @@ STARTING_EXTRA = 6  # more attempts, WAIT s apart, while the only ❌ is "health
 DEPLOY_FAILED = 5
 MANUAL_FILES = 6  # not a pve-op exit (1-4), not DEPLOY_FAILED; --renovate: app-diff lists files besides docker-compose.yml, nothing deployed (HOM-1192)
 WAIT = 30
-SSH_TIMEOUT = 1200  # app-deploy: fetch + compose up (600 s) + state check (60 s), with margin
+# app-deploy and app-rollback: pve-op compose_up = build (900 s) + up -d (600 s) + state check (60 s),
+# with margin; shortcut: restarts (600 s each) are not counted, HOM-1265
+SSH_TIMEOUT = 1800
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCKER_TIMEOUT = 180
 # HOM-1192, HOM-1241: one budget for app-diff, deploy, smoke and rollback; renowacja kills wdroz.py
-# at WDROZ_TIMEOUT (4200 s), so it must end earlier. A deploy starts only with its full SSH_TIMEOUT
+# at WDROZ_TIMEOUT (5400 s), so it must end earlier. A deploy starts only with its full SSH_TIMEOUT
 # and AFTER_DEPLOY left: a smoke pass, the rollback (ROLLBACK_RESERVE) and a smoke pass after it.
-BUDGET = 3900
-ROLLBACK_RESERVE = SSH_TIMEOUT  # app-rollback may rebuild an image (pve-op BUILD_TIMEOUT 900 s)
-# shortcut: one run_checks pass is not cut; 600 s covers smoke + e2e (BUDGET 150) + docker ps and
+BUDGET = 5100
+ROLLBACK_RESERVE = SSH_TIMEOUT
+# shortcut: one run_checks pass is not cut (HOM-1265); 600 s covers smoke + e2e (BUDGET 150) + docker ps and
 # probe (DOCKER_TIMEOUT 180 each); raise it with those timeouts
 PASS_MAX = 600
 AFTER_DEPLOY = PASS_MAX + ROLLBACK_RESERVE + PASS_MAX
