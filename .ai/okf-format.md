@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3), the Cezar service folders and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T13:02:00Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -40,7 +40,7 @@ Rules:
 - Path fields (`superseded_by`, `sources[].resource`) and links resolve from the file's directory; a leading `/` resolves from `.ai/` (SPEC §6). A repo file outside `.ai/` (`docs/`, `CLAUDE.md`, `deploy/`) is not in the bundle: use its URL `https://github.com/pawellinkshell/homelab/blob/main/<path>`. A bare `docs/x.md` is the v0.2 form and fails the check.
 - Link concepts, not navigation: `index.md` and `log.md` are not concepts, so name them as a path in backticks.
 - When a card grows past 60 lines, split it.
-- Layout by domain (HOM-451): `domain` names one of the 7 event-storming domains (a context file such as `documents` counts under its `parent`), or `cross-cutting` for entry points (`quickstart`). `.ai/okf/index.md` has one section per domain, heading `## <name_pl> (`<domain>`)` plus `## Cross-cutting`. The index is generated (HOM-1113): `scripts/okf/indeks.py` lists every card of `.ai/okf/`, the service folders and the four roots in its `domain` section (a module card in its `parent` domain), row `* [<name>](<path>) - <description>`; never edit it by hand, run `python3 scripts/okf/indeks.py --write` after adding, moving or re-describing a card (without `--write` it checks and exits 1 on a difference). A new card also gets a row in [quickstart](okf/quickstart.md) when it answers a new kind of task.
+- Layout by domain (HOM-451): `domain` names one of the 7 event-storming domains (a context file such as `documents` counts under its `parent`), or `cross-cutting` for entry points (`quickstart`). `.ai/okf/index.md` has one section per domain, heading `## <name_pl> (`<domain>`)` plus `## Cross-cutting`. The index is generated (HOM-1113): `scripts/okf/indeks.py` lists every card of `.ai/okf/`, the service folders and the four roots in its `domain` section (a module card in its `parent` domain), row `* [<name>](<path>) - <description>`; never edit it by hand, run `python3 scripts/okf/indeks.py --write` after adding, moving or re-describing a card (without `--write` it checks and exits 1 on a difference; `check_okf` in `run_checks.py` fails on the same difference with that command). A new card also gets a row in [quickstart](okf/quickstart.md) when it answers a new kind of task.
 - Link a new card from at least one related card (not only from the index or `quickstart`): a card without such a link is an orphan in the knowledge graph.
 - Never secrets; names of tokens and paths only.
 

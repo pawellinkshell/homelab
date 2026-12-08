@@ -671,7 +671,7 @@ class Tiers(ServiceFolders):
         cs = c.load_cards(root)
         self.assertIn("infra", cs)
         self.assertIn("platform", cs)
-        self.assertEqual(c.validate(cs, [], ["deploy/foo/a.py", "docs/foo.md"], root), [])
+        self.assertEqual(c.validate(cs, sorted(cs), ["deploy/foo/a.py", "docs/foo.md"], root), [])
         self.assertEqual(c.validate_tiers(root), [])
         # an .ai/okf card with the same id is an error, not a silent overwrite
         root = self.make(self.files(**{".ai/infra/card.md": CARD, ".ai/okf/infra.md": CARD}))
