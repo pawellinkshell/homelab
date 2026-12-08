@@ -762,7 +762,8 @@ def stage2(number, pr):
 def m9_guard(head):
     """HOM-1206: the M9 line from the eval merge-guard ran for this head before the review, "" when
     merge-guard handed none over (no model-prompt paths, or a review started by hand), and also for
-    a PASS that is no graded run: the owner's override, `niepotrzebna` (review B of #1090)."""
+    a PASS that is no graded run: the owner's override, `niepotrzebna`, and a run with
+    cases that fail on main too, whose detail names them (review B of #1090)."""
     run = re.fullmatch(r"ewaluacja %s: ([0-9a-f]{8,40})" % ewaluacja_pr.PRZESZLA,
                        os.environ.get("MERGE_GUARD_EWALUACJA", ""))
     if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or not run:

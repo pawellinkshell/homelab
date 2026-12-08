@@ -18,17 +18,24 @@ def _gh(gh):
     return gh or "gh"
 
 
+def _fakt(w):
+    """(state, description); a PASS that used the fails-on-main exception keeps its case names, so
+    pr-review's m9_guard credits no run and the review grades the body's `Eval:` line (M9; review B
+    d99502f2 of #1090, B3)."""
+    if w.stan == "przeszla" and w.na_main:
+        return w.stan, "%s; fails on main too: %s" % (w.opis, ", ".join(w.na_main))
+    return w.stan, w.opis
+
+
 def stan(gh):
     """(pr, sha) -> (state, description); never starts anything."""
     def read(pr, sha):
-        w = _module().stan(pr, sha, _gh(gh))
-        return w.stan, w.opis
+        return _fakt(_module().stan(pr, sha, _gh(gh)))
     return read
 
 
 def zapewnij(gh):
     """(pr, sha) -> (state, description); a missing eval is started once per head."""
     def start(pr, sha):
-        w = _module().zapewnij(pr, sha, _gh(gh))
-        return w.stan, w.opis
+        return _fakt(_module().zapewnij(pr, sha, _gh(gh)))
     return start
