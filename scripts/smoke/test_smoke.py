@@ -738,5 +738,32 @@ class Contracts(unittest.TestCase):
                 self.assertIn(b"moduly.json", r.stderr, name)
 
 
+class HaWebhookGate(unittest.TestCase):
+    """HOM-1240 A2: through :8206 only POST /api/webhook/<allowed id> reaches HA; any other HA path is refused."""
+
+    def setUp(self):
+        auth = mock.patch.object(smoke, "bramka_auth", return_value={"Authorization": "Bearer t"})
+        auth.start()
+        self.addCleanup(auth.stop)
+
+    def answer(self, status, mark=True):
+        body = smoke.BRAMKA_MARK + b": x" if mark else b""
+        return mock.patch.object(smoke, "http", return_value=(status, {}, body))
+
+    def test_other_ha_paths_refused_by_gate(self):
+        with self.answer(403) as h:
+            self.assertIn("odmowa bramki", smoke.ha_webhook_poza_lista())
+        urls = [c.args[0] for c in h.call_args_list]
+        self.assertTrue(any(u.endswith(":8206/api/states") for u in urls), urls)
+        self.assertTrue(any("/api/webhook/" in u for u in urls), urls)
+        self.assertTrue(all(c.kwargs.get("method") == "POST" for c in h.call_args_list))
+        for status, mark in ((200, False), (404, False), (401, True)):
+            with self.answer(status, mark), self.assertRaises(smoke.Fail):
+                smoke.ha_webhook_poza_lista()
+
+    def test_check_runs_in_bramka_group(self):
+        self.assertIn("ha webhook poza listą", [n for n, _ in smoke.STACKS["bramka"]])
+
+
 if __name__ == "__main__":
     unittest.main()

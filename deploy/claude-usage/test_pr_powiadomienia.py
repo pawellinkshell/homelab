@@ -720,5 +720,37 @@ class PrKlasaLines(unittest.TestCase):  # HOM-1196 A1: gh emits U+2028 and frien
         self.assertEqual([f["filename"] for f in klasy.klasa.call_args.args[0]], names)
 
 
+class SendViaGate(unittest.TestCase):  # HOM-1240 A1: the agent firewall lets CT 103 reach HA only through the gate :8206
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.tok = os.path.join(self.d.name, "bramka-token")
+        patch = unittest.mock.patch.object(pp, "BRAMKA_TOKEN_FILE", self.tok)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.sent = []
+
+    def post(self, req, timeout):
+        self.sent.append(req)
+        return unittest.mock.MagicMock()
+
+    def test_gate_url_gets_ct103_token(self):
+        with open(self.tok, "w") as f:
+            f.write("sekret\n")
+        self.assertIsNone(pp.send("http://192.168.51.25:8206/api/webhook/abc", {"t": 1}, post=self.post))
+        self.assertEqual(self.sent[0].get_header("Authorization"), "Bearer sekret")
+
+    def test_other_host_gets_no_token(self):
+        with open(self.tok, "w") as f:
+            f.write("sekret\n")
+        self.assertIsNone(pp.send("http://192.168.51.11/api/webhook/abc", {"t": 1}, post=self.post))
+        self.assertIsNone(self.sent[0].get_header("Authorization"))
+
+    def test_gate_url_without_token_file_is_logged_not_sent(self):
+        self.assertEqual(pp.send("http://192.168.51.25:8206/api/webhook/abc", {"t": 1}, post=self.post),
+                         "webhook: brak-tokenu-bramki")
+        self.assertEqual(self.sent, [])
+
+
 if __name__ == "__main__":
     unittest.main()
