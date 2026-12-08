@@ -224,6 +224,8 @@ def git_files(base, head="HEAD"):
         f = {"filename": next(fields), "status": st}
         if st == "renamed":
             f["previous_filename"] = old
+            if code == "R100":  # the files API's `changes`: an exact rename changes no line
+                f["changes"] = 0
         files.append(f)
     return files
 
@@ -248,7 +250,7 @@ def gh_pr(number):
     pr = json.loads(gh("pr", "view", str(number), "--json", "title,body,author,commits"))
     files = []
     for page in gh("api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number,
-                   "--jq", ".[] | {filename, status, previous_filename}").splitlines():
+                   "--jq", ".[] | {filename, status, previous_filename, changes}").splitlines():
         if page.strip():
             files.append({k: v for k, v in json.loads(page).items() if v is not None})
     commits = [(c.get("oid", ""),) + full_message(c.get("messageHeadline", ""), c.get("messageBody", ""))

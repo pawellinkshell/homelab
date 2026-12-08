@@ -239,8 +239,19 @@ class GitFilesTests(unittest.TestCase):
         os.rename(os.path.join(cf.ROOT, self.OLD_NAME), os.path.join(cf.ROOT, "a\tż.yml"))
         self.commit({"docs/x.md": b"a\n"})
         self.assertEqual(cf.git_files(self.base), [
-            {"filename": "a\tż.yml", "status": "renamed", "previous_filename": self.OLD_NAME},
+            {"filename": "a\tż.yml", "status": "renamed", "previous_filename": self.OLD_NAME,
+             "changes": 0},  # HOM-1278: an exact rename (R100) has no changed lines
             {"filename": "docs/x.md", "status": "added"}])
+
+    def test_pure_stack_move_keeps_class_b(self):  # HOM-1278: check_forma sees `changes` of a move
+        new = ".ai/modules/spliit/kod/ź.yml"
+        os.makedirs(os.path.join(cf.ROOT, ".ai/modules/spliit/kod"))
+        os.rename(os.path.join(cf.ROOT, self.OLD_NAME), os.path.join(cf.ROOT, new))
+        self.commit({})
+        files = cf.git_files(self.base)
+        self.assertEqual(files, [{"filename": new, "status": "renamed",
+                                  "previous_filename": self.OLD_NAME, "changes": 0}])
+        self.assertEqual(cf.klasa(files), "B")
 
     def test_quoted_class_b_path_needs_deploy_line(self):  # A4
         self.commit({self.OLD_NAME: b"a\n"})

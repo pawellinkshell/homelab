@@ -87,7 +87,8 @@ def klasa(files):
             c = "C"
         if f.get("status") == "removed" and not name.startswith("docs/"):
             c = "C"
-        if f.get("previous_filename") and not f["previous_filename"].startswith("docs/"):
+        prev = f.get("previous_filename")
+        if prev and not prev.startswith("docs/") and not am.stack_move(f):
             c = "C"
         cls.add(c)
     if not cls or "C" in cls:

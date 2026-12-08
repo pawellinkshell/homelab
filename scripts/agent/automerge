@@ -190,6 +190,15 @@ def runtime_file(path):
     return classify(path) == "B" and "ts-config" in path.split("/")
 
 
+def stack_move(f):
+    """HOM-1271/HOM-1278: a content-free rename deploy/<x>/... -> .ai/modules/<x>/kod/... of an A/B
+    file that is no runtime file keeps its class. pr-etykiety klasa() uses this same rule."""
+    name, prev = f["filename"], f.get("previous_filename") or ""
+    m = re.match(r"\.ai/modules/([^/]+)/kod/", name)
+    return bool(m and f.get("changes") == 0 and prev.startswith("deploy/%s/" % m.group(1))
+                and classify(prev) in ("A", "B") and not runtime_file(prev))
+
+
 def _docs_path(path):
     """HOM-866 (owner D5): a path of a docs-only PR: class A and under docs/, an OKF card
     (.ai/okf/**/*.md) or a Markdown file outside .ai/ (README.md files and the like). CLAUDE.md,
@@ -235,7 +244,7 @@ def file_reasons(files):
                 out.append("class C (owner only, renamed from): %s" % prev)
             elif classify(prev) is None:
                 out.append("not class A or B (renamed from): %s" % prev)
-            elif not prev.startswith("docs/"):
+            elif not prev.startswith("docs/") and not stack_move(f):
                 out.append("rename away from a path outside docs/: %s" % prev)
         if status == "removed":
             continue

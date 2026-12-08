@@ -49,6 +49,23 @@ class Klasa(unittest.TestCase):
         self.assertEqual(pe.klasa([f("docs/old.md", "removed")]), "A")
         self.assertEqual(pe.klasa([f("scripts/y.py", "renamed", previous_filename="scripts/x.py")]), "C")
 
+    def test_pure_stack_move_keeps_class(self):  # HOM-1271 A1
+        old, new = "deploy/filebrowser/docker-compose.yml", ".ai/modules/filebrowser/kod/docker-compose.yml"
+        self.assertEqual(pe.klasa([f(new, "renamed", previous_filename=old, changes=0)]), "B")
+        self.assertEqual(pe.klasa([f(".ai/modules/filebrowser/kod/x.md", "renamed",
+                                     previous_filename="deploy/filebrowser/x.md", changes=0)]), "B")
+
+    def test_move_with_edit_removal_or_other_target_stay_c(self):  # HOM-1271 A2
+        old, new = "deploy/filebrowser/docker-compose.yml", ".ai/modules/filebrowser/kod/docker-compose.yml"
+        self.assertEqual(pe.klasa([f(new, "renamed", previous_filename=old, changes=2)]), "C")
+        self.assertEqual(pe.klasa([f(old, "removed")]), "C")
+        self.assertEqual(pe.klasa([f(".ai/modules/filebrowser/kod/x.yml", "renamed",
+                                     previous_filename="deploy/other/x.yml", changes=0)]), "C")
+        self.assertEqual(pe.klasa([f(".ai/modules/immich/kod/ts-config/serve.json", "renamed",
+                                     previous_filename="deploy/immich/ts-config/serve.json", changes=0)]), "C")
+        self.assertEqual(pe.klasa([f(".ai/modules/pve-op/kod/x", "renamed",
+                                     previous_filename="deploy/pve-op/x", changes=0)]), "C")
+
     def test_empty_pr(self):
         self.assertEqual(pe.klasa([]), "C")
 
