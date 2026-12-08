@@ -116,8 +116,8 @@ COMMAND = re.compile(r"ssh pve-op ([a-z][a-z-]*)(?: (?:--lines|--since|[A-Za-z0-
 PVE_OP = re.compile(r"pve-op", re.I)
 # The arguments each pve-op operation takes, as its plan() parses them (regex over " <arg> <arg>..."); one
 # table for every operation a plan may name, and a test pins its keys to the operations of pve-op (HOM-1143 B5).
-_T, _NAME, _SNAP = "[A-Za-z0-9][A-Za-z0-9._@:-]*", "[a-z0-9-]+", "[A-Za-z][A-Za-z0-9_-]{0,31}"
-_UNIT = r"[A-Za-z0-9][A-Za-z0-9_.@:-]{0,79}\.(?:service|timer)"  # UNIT of pve-op: a full unit name (B5)
+_T, _NAME, _SNAP = "[A-Za-z0-9][A-Za-z0-9._@:-]{0,63}", "[a-z0-9][a-z0-9-]{0,39}", "[A-Za-z][A-Za-z0-9_-]{0,31}"  # pve-op: TOKEN 64, COMPONENT 40
+_UNIT = r"(?=\S{1,64}(?!\S))[A-Za-z0-9][A-Za-z0-9_.@:-]*\.(?:service|timer)"  # UNIT of pve-op: a full unit name (B5)
 _SINCE, _LINES ="[1-9][0-9]{0,2}[mhd]", "(?:[1-9][0-9]?|[1-4][0-9]{2}|500)"
 SYNTAX = {x: re.compile(y) for x, y in {
     "help": "", "recent": "(?: [1-9][0-9]{0,2})?", "drift": "(?: json)?",
