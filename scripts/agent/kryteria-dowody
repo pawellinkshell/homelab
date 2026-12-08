@@ -76,10 +76,10 @@ MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
 # HOM-784: `**A1** (note), …`; brackets inside the note are blanked first (flat_note). Every `\s*`
 # and `\*+` is followed by a character it cannot match, so a long run of blanks or stars stays linear.
 EVID_HEAD = r"^\s*(?:(?:[*+-]|\d+[.)])\s*)?(?:\*+\s*)?(A\d+(?:\s*(?:,|i)\s*A\d+)*)(?:\s*\*+)?"
-NOTE_OPEN = re.compile(EVID_HEAD + r"(?:\s*|\s*[:.,)–—-]\s*)\(")  # note before or after the separator
+NOTE_OPEN = re.compile(EVID_HEAD + r"\s*\(")
 EVID_LINE = re.compile(EVID_HEAD + r"(?:\s*\([^)]*\)(?:\s*\*+)?\s*[:.,–—-]|\s*[:.,)–—-])\s*(.*)$")
 # HOM-1201: the bracket right after `A<n>` (`A1 (HOM-5): …`) or right after its colon (`A1: (HOM-5) …`).
-OWN_NOTE = re.compile(EVID_HEAD + r"(?:\s*\(([^)]*)\)|\s*\**\s*[:.,)–—-]\s*\(([^)]*)\))")
+NOTE_SEP = re.compile(r"\s*[:.,)–—-]?\s*")  # optional separator between notes
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
 CODE = re.compile(r"`[^`\s][^`]*`")
 # HOM-682 test-first evidence: `test <name> czerwony @<sha1> → zielony @<sha2>`. After `@` an
@@ -173,10 +173,28 @@ def issue_number(issue):
     return m.group(1) if m else None
 
 
+def note_ids(line):
+    """Issue numbers named in the balanced notes after `A<n>`: `A1 (a (b)): (c)` has two."""
+    m = re.match(EVID_HEAD, line)
+    ids, pos = [], m.end() if m else len(line)
+    for _ in range(2):
+        pos = NOTE_SEP.match(line, pos).end()
+        if not line.startswith("(", pos):
+            continue
+        depth, end = 0, len(line)
+        for k in range(pos, len(line)):
+            depth += (line[k] == "(") - (line[k] == ")")
+            if not depth:
+                end = k
+                break
+        ids += re.findall(r"HOM-(\d+)", line[pos:end])
+        pos = end + 1
+    return ids
+
+
 def names_other_issue(line, number):
-    """HOM-1201: the bracket after `A<n>` names issues (`HOM-<n>`), none of them `number`."""
-    m = OWN_NOTE.match(line)
-    ids = re.findall(r"HOM-(\d+)", (m.group(2) or m.group(3) or "") if m else "")
+    """HOM-1201: the notes after `A<n>` name issues (`HOM-<n>`), none of them `number`."""
+    ids = note_ids(line)
     return bool(number and ids and number not in ids)
 
 
@@ -186,8 +204,7 @@ def evidenced(texts, number=None):
     done = set()
     for text in texts:
         for line in sections(text, EVIDENCE):
-            line = flat_note(line)
-            m = EVID_LINE.match(line)
+            m = EVID_LINE.match(flat_note(line))
             if m and has_evidence(m.group(2)) and not names_other_issue(line, number):
                 done.update(int(n) for n in re.findall(r"A(\d+)", m.group(1)))
     return done
