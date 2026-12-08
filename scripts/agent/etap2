@@ -172,18 +172,22 @@ def plan_parts(text):
     return parts, dup
 
 
+# a code span as GitHub reads it: an unescaped run of N backticks closed by a run of exactly N (B5)
+CODE_SPAN = re.compile(r"(?<![\\`])(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
+
+
 def other_pve_op(text, operations):
-    """True when the text names pve-op in any way but a whole backticked command with one of `operations`."""
-    pieces = text.split("`")
-    for i, piece in enumerate(pieces):
+    """True when the text names pve-op in any way but a whole code-span command with one of `operations`."""
+    for span in CODE_SPAN.finditer(text):
+        piece = span[2]
         if PVE_OP.search(piece):
-            command = COMMAND.fullmatch(piece) if i % 2 and len(pieces) % 2 and not pieces[i - 1].endswith("\\") else None
+            command = COMMAND.fullmatch(piece)
             if not command or command[1] not in operations:
                 return True
             syntax = SYNTAX.get(command[1])
             if syntax and not syntax.fullmatch(piece[len("ssh pve-op " + command[1]):]):
                 return True
-    return False
+    return bool(PVE_OP.search(CODE_SPAN.sub(" ", text)))  # pve-op outside every span
 
 
 def part_empty(text, targets):
