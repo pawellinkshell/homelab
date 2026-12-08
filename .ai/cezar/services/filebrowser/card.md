@@ -1,15 +1,15 @@
 ---
 type: Module
-description: FileBrowser Quantum in CT 101 (deploy/filebrowser): uploads of films, music and documents; Pocket ID login.
+description: FileBrowser Quantum in CT 101 (.ai/modules/filebrowser/kod): uploads of films, music and documents; Pocket ID login.
 service: filebrowser
 domain: personal-data
-code_refs: [deploy/filebrowser/**, .ai/cezar/services/filebrowser/events.yaml, .ai/cezar/services/filebrowser/invariants.yaml, .ai/cezar/services/filebrowser/agent.yaml]
+code_refs: [.ai/modules/filebrowser/kod/**, .ai/cezar/services/filebrowser/events.yaml, .ai/cezar/services/filebrowser/invariants.yaml, .ai/cezar/services/filebrowser/agent.yaml]
 docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T19:15:39Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T18:30:00Z}
 stale_after: "2027-02-18"
 sources:
-  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/filebrowser/docker-compose.yml#L7", x-homelab-sha: "8654d109a857"}
-  - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/filebrowser/docker-compose.yml#L19", x-homelab-sha: "33436c4ca97e"}
+  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/filebrowser/kod/docker-compose.yml#L7", x-homelab-sha: "8654d109a857"}
+  - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/filebrowser/kod/docker-compose.yml#L19", x-homelab-sha: "33436c4ca97e"}
 ---
 # FileBrowser Quantum (service card)
 

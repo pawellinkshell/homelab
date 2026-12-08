@@ -258,10 +258,13 @@ class StackPaths(Base):  # HOM-1155: stack paths come from scripts/smoke/stosy.p
     def test_a1_parity_for_every_deploy_dir_of_this_repo(self):
         files = AP.tracked(AP.REPO)
         old = sorted({f.split("/")[1] for f in files if f.startswith("deploy/") and f.count("/") >= 2})
+        kod = sorted({f.split("/")[2] for f in files if f.startswith(".ai/modules/") and f.split("/")[3:4] == ["kod"]})
         self.assertTrue(old)
-        self.assertEqual(AP.stacks(files), old)
+        self.assertEqual(AP.stacks(files), sorted(set(old) | set(kod)))  # kod = moved stacks (HOM-1258)
         for name in old:
             self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), "deploy/" + name)
+        for name in kod:
+            self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), f".ai/modules/{name}/kod")
 
     def test_a2_stack_name_gives_the_new_home(self):
         self.put(".ai/modules/foo/kod/docker-compose.yml")

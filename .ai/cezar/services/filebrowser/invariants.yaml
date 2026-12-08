@@ -1,5 +1,5 @@
 # FileBrowser Quantum invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/filebrowser/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/filebrowser/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: filebrowser
 invariants:
   - id: lan-only-on-ct101

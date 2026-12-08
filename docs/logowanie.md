@@ -99,7 +99,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Firefly III | `http://192.168.51.12:8100` | e-mail właściciela | `Firefly — admin` | nie | `deploy/firefly/README.md` |
 | Vaultwarden | `https://vault.tail5ef6d5.ts.net` | `pawel.linkshell@gmail.com` | — (hasło główne tylko w głowie i na papierze) | nie, celowo | `docs/sejf-awaryjnie.md` |
 | Home Assistant | `http://192.168.51.11` | `pawel.linkshell` | `Home Assistant — pawel.linkshell` | nie | rejestr sekretów |
-| FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | tak (OIDC pod `https://lab.home:8090`, HOM-231) | `deploy/filebrowser/README.md` |
+| FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | tak (OIDC pod `https://lab.home:8090`, HOM-231) | `.ai/modules/filebrowser/kod/README.md` |
 | Wymiana plików (Funnel) | `https://wymiana.tail5ef6d5.ts.net` | `admin` | `Wymiana plików — admin` | nie | `deploy/wymiana/README.md` |
 | Wizjer EZVIZ | `http://192.168.51.12:1984` (przez Pocket ID tylko `https://lab.home:1984`) | `wizjer`; przez lab.home najpierw Pocket ID | `Wizjer — odtwarzacz` | tak (grupy `admin`, `rodzina`) + hasło odtwarzacza | `deploy/ezviz-proxy/README.md` |
 | Spliit | `http://192.168.51.12:8120` (przez Pocket ID tylko `https://lab.home:8120`) | brak loginu w LAN; przez lab.home Pocket ID | — | tak, tylko pod lab.home (HOM-317) | Caddyfile `deploy/lab` |

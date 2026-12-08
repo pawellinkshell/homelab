@@ -187,8 +187,10 @@ class ResolverTest(unittest.TestCase):
     """HOM-1153: stack paths come from scripts/smoke/stosy.py."""
 
     def test_a1_paths_of_today(self):
-        names = sorted(p.name for p in (ROOT / "deploy").iterdir() if p.is_dir())
-        self.assertEqual(list(wdrozenia.katalogi(ROOT).items()), [(n, ROOT / "deploy" / n) for n in names])
+        kod = {p.parent.name for p in ROOT.glob(".ai/modules/*/kod") if p.is_dir()}  # moved stacks (HOM-1258)
+        names = sorted({p.name for p in (ROOT / "deploy").iterdir() if p.is_dir()} | kod)
+        want = [(n, ROOT / ".ai/modules" / n / "kod" if n in kod else ROOT / "deploy" / n) for n in names]
+        self.assertEqual(list(wdrozenia.katalogi(ROOT).items()), want)
         old = [p.relative_to(ROOT).as_posix() for pat in ("*.timer", "*.timer.conf", "*-time.conf")
                for p in sorted(ROOT.glob(f"deploy/**/{pat}"))]
         self.assertEqual([p.relative_to(ROOT).as_posix() for p in buduj.timer_files()], old)
