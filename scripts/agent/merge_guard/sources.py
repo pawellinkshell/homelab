@@ -489,7 +489,8 @@ def with_eval(facts, read, now, out=None):
         return replace(facts, running=facts.running | {(facts.sha, Stage.EVAL)})
     if state is None:
         return facts
-    detail = ("ewaluacja %s: %s" % (stan, opis or ""))[:200]
+    # whole: m9_guard parses it (excepted cases + main runs); only the status-description sink cuts (140)
+    detail = ("ewaluacja %s: %s" % (stan, opis or ""))[:2000]
     return replace(facts, results=facts.results + (Result(facts.sha, Stage.EVAL, state, now,
                                                           detail=detail),))
 
