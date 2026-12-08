@@ -19,7 +19,7 @@
       {
         "_opis": "HOM-732 A2: a change under deploy/ other than .md says how it is deployed, or why not.",
         "linia": "Wdrożenie",
-        "sciezki": ["deploy/*"],
+        "sciezki": ["deploy/*", ".ai/modules/*/kod/*"],
         "bez": ["*.md"]
       },
       {

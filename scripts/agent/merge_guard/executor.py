@@ -7,8 +7,9 @@ What it does per action of `engine.decide` (one action per PR head and tick):
 - START/RETRY `run_checks`: `scripts/agent/etap2 <PR>` detached (one result per SHA, read back by
   sources.checks_facts).
 - START/RETRY `recenzja_claude`: `scripts/agent/pr-review <PR> --issue-file F --no-wait` with
-  `PR_REVIEW_GLOWICA=<sha>` (another head: nothing starts) and `PR_REVIEW_EWALUACJA=none` (the eval
-  comes after the review here, never before or next to it); a RETRY adds `PR_REVIEW_PONOWKA=<sha>`,
+  `PR_REVIEW_GLOWICA=<sha>` (another head: nothing starts), `PR_REVIEW_EWALUACJA=none` (pr-review
+  starts no eval) and, on a model-prompt head, `MERGE_GUARD_EWALUACJA=<detail>` of the eval PASS of
+  this head (HOM-1206: the eval runs first, both reviewers read it); a RETRY adds `PR_REVIEW_PONOWKA=<sha>`,
   the one extra run of that head (pr-review's run limit still applies). Then a detached
   `pr-review --result <run>` posts the verdict; the PR timer's collect sweep is the safety net
   (it collects a run whose status still says „Recenzja trwa”).
@@ -16,7 +17,7 @@ What it does per action of `engine.decide` (one action per PR head and tick):
   pr-review-b, Codex; its own runs, status „Cezar review B” and run limit). Not a Claude stage:
   a Claude pause does not hold it, a Codex LIMIT pauses only it. Both reviewers of a class B head
   start in one tick; the first FAIL of either returns the PR at once (engine).
-- START/RETRY `ewaluacja` (model-prompt paths only, after every required review passed):
+- START/RETRY `ewaluacja` (model-prompt paths only, after CI and run_checks, before the reviews):
   `ewaluacja_pr.zapewnij`. Its state is read every tick by sources.with_eval.
 - START/RETRY `ci`: nothing to start (CI runs on push); the key only turns it into a wait.
 - RETURN_FOR_FIX, ESCALATE, ASK_OWNER_MERGE: the key; the reporter (github_reporter) writes the
@@ -965,6 +966,11 @@ class Executor:
                "MERGE_GUARD_EXECUTOR": "1"}
         if decision.action == Action.RETRY:
             env["PR_REVIEW_PONOWKA"] = facts.sha
+        # HOM-1206: the eval of this head (it ran first) is handed over; the body's claim is not read
+        ev = [r for r in facts.results
+              if r.sha == facts.sha and r.stage == Stage.EVAL and r.state == State.PASS]
+        if ev:
+            env["MERGE_GUARD_EWALUACJA"] = ev[-1].detail
         try:
             argv = [sys.executable, PR_REVIEW, str(facts.pr), "--issue-file", issue_file, "--no-wait"]
             if stage == Stage.REVIEW_CODEX:

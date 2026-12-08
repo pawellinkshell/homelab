@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Tests for check_manifests.py: a stack under .ai/modules/<x>/kod/ (D12) is checked like deploy/<x>/ (HOM-1254)."""
+import contextlib
+import io
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import check_manifests as cm  # noqa: E402
+
+
+class ModuleCode(unittest.TestCase):
+    def run_in(self, stack_dir, drop=None):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        os.makedirs(os.path.join(root, "deploy", "pve-op"))
+        shutil.copy(os.path.join(cm.ROOT, "deploy", "pve-op", "policy.toml"), os.path.join(root, "deploy", "pve-op"))
+        shutil.copytree(os.path.join(cm.ROOT, "deploy", "wymiana"), os.path.join(root, stack_dir))
+        if drop:
+            os.remove(os.path.join(root, stack_dir, drop))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = cm.main(root)
+        return rc, out.getvalue().splitlines()
+
+    def test_manifest_in_module_code_is_checked(self):
+        # A2: zakładając manifest w .ai/modules/<x>/kod/, wtedy walidowany jak w deploy/<x>/
+        _, lines = self.run_in(".ai/modules/wymiana/kod")
+        self.assertIn("OK   .ai/modules/wymiana/kod/manifest.json: 2 file(s) -> 101:/opt/wymiana", lines)
+        self.assertFalse([x for x in lines if x.startswith("FAIL") and "wymiana" in x], lines)
+
+    def test_missing_src_in_module_code_fails(self):
+        rc, lines = self.run_in(".ai/modules/wymiana/kod", drop="docker-compose.yml")
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL .ai/modules/wymiana/kod/manifest.json: src docker-compose.yml is not a regular file "
+                      "in .ai/modules/wymiana/kod/", lines)
+
+
+if __name__ == "__main__":
+    unittest.main()

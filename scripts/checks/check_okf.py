@@ -254,11 +254,14 @@ def load_cards(root=ROOT):
 
 
 def tier_files(root=ROOT, top=None):
-    """Repo paths of every file under .ai/<root> (all four roots, or only `top`), sorted."""
+    """Repo paths of every file under .ai/<root> (all four roots, or only `top`), sorted; stack code in
+    .ai/modules/<x>/kod/ (D12) is code, not knowledge (HOM-1254)."""
     out = []
     for t in [top] if top else ref_mod.ROOTS:
         for d, dirs, names in os.walk(os.path.join(root, BUNDLE, t)):
             dirs.sort()
+            if t == "modules" and "kod" in dirs and os.path.dirname(d) == os.path.join(root, BUNDLE, t):
+                dirs.remove("kod")
             rel = os.path.relpath(d, root).replace(os.sep, "/")
             out += [f"{rel}/{n}" for n in sorted(names)]
     return out

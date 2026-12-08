@@ -32,6 +32,19 @@ class TestRenovateJson(unittest.TestCase):
         self.assertTrue(major and major[0]["dependencyDashboardApproval"])
         self.assertTrue(self.cfg["dependencyDashboard"])
 
+    def test_deploy_paths_match_module_code_too(self):
+        # HOM-1254 A4: a stack moved to .ai/modules/<x>/kod/ (D12) keeps its Renovate rules without a class C PR
+        for d in walk(self.cfg):
+            if not isinstance(d, list):
+                continue
+            for p in (x for x in d if isinstance(x, str)):
+                if p.startswith("/^"):
+                    self.assertNotIn("^deploy/", p, "regex needs (?:deploy/x|\\.ai/modules/x/kod)/")
+                elif p.lstrip("!").startswith("deploy/"):
+                    neg, rest = ("!", p[1:]) if p.startswith("!") else ("", p)
+                    name, tail = rest[len("deploy/"):].split("/", 1)
+                    self.assertIn(f"{neg}.ai/modules/{name}/kod/{tail}", d, p)
+
     def test_jev_label_kept(self):  # renowacja's Jev reads only PRs with this label (HOM-302)
         self.assertTrue(any("automerge" in r.get("addLabels", []) for r in self.cfg["packageRules"]))
 
