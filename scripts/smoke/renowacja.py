@@ -32,7 +32,9 @@ One pass:
      ręczne” (the merging agent deploys); dirs without a pipeline → nothing;
    - Renovate in a dir without an app-deploy pipeline (component, stack outside `[apps]`) → PR
      comment with the reason;
-   - wdroz.py exit other than 0/1 (pve-op busy, denied, silent, fetch failed: not a smoke
+   - `wdroz.py --renovate` (Renovate in the entry) exits 4 when `app-diff` lists a file besides
+     docker-compose.yml: nothing is deployed, PR comment (no retry, no issue);
+   - wdroz.py exit other than 0/1/4 (pve-op busy, denied, silent, fetch failed: not a smoke
      result) → the stack stays pending; after MAX_TRIES such passes a PR comment and a Linear
      issue for the agent (no hold, no owner label), and the stack leaves the queue.
 4. The result goes as a comment under each PR of the stack. After the deploys of a pass, one

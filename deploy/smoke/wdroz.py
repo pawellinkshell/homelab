@@ -18,7 +18,8 @@ Steps: `ssh pve-op app-deploy <stack>`; when files were installed, the stack's s
 moment after `up -d`. A failed check, or app-deploy reporting "files installed, then ..."
 (compose up failed or a container is not running), runs `ssh pve-op app-rollback <stack>`
 and smoke again, and the exit code is 1. Exit 0: deployed (or nothing to do) and smoke has
-no ❌. Exit 1 = smoke ❌ (rolled back, or the stack was broken before). Any other app-deploy
+no ❌. Exit 1 = smoke ❌ (rolled back, or the stack was broken before). Exit 4 (only with --renovate):
+app-diff lists a file besides docker-compose.yml, nothing was deployed. Any other app-deploy
 failure (denied, busy, fetch failed, files restored by pve-op) is not a smoke result: its pve-op
 code passes through, and a pve-op code of 1 becomes DEPLOY_FAILED (5). Stacks without smoke
 checks only get a warning. The agent runs this instead of a bare
