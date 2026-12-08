@@ -836,11 +836,11 @@ class ClassC(Sandbox):
         self.assertEqual((self.evals["started"], self.calls.reviews()), (1, []))
         self.assertEqual(self.tick(src)[13]["action"], "WAIT")   # trwa = running
         self.assertEqual(self.calls.reviews(), [])
-        self.evals.update(state="przeszla", opis="run-1206")
+        self.evals.update(state="przeszla", opis="1206aaaa1206")
         rows = self.tick(src)
         self.assertEqual((rows[13]["action"], rows[13]["stages"]), ("START", ["recenzja_claude"]))
         env = self.calls.reviews()[-1][1]
-        self.assertIn("run-1206", env["MERGE_GUARD_EWALUACJA"])
+        self.assertIn("1206aaaa1206", env["MERGE_GUARD_EWALUACJA"])
         pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
         self.assertEqual(self.tick(src)[13]["action"], "ASK_OWNER_MERGE")
         self.assertEqual(self.evals["started"], 1)
@@ -1003,13 +1003,13 @@ class ClassesAB(Sandbox):
         self.assertEqual((rows[25]["action"], rows[25]["stages"]), ("START", ["ewaluacja"]))
         self.assertEqual(self.tick(src, LIVE_ALL)[25]["action"], "WAIT")   # trwa = running
         self.assertEqual(self.calls.reviews(), [])
-        self.evals.update(state="przeszla", opis="run-b1206")
+        self.evals.update(state="przeszla", opis="b1206bbb1206")
         rows = self.tick(src, LIVE_ALL)
         self.assertEqual((rows[25]["action"], sorted(rows[25]["stages"])),
                          ("START", ["recenzja_claude", "recenzja_codex"]))
         for second in (False, True):
             env = self.calls.reviews(second)[-1][1]
-            self.assertIn("run-b1206", env["MERGE_GUARD_EWALUACJA"], second)
+            self.assertIn("b1206bbb1206", env["MERGE_GUARD_EWALUACJA"], second)
         pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
         pr.add(Stage.REVIEW_CODEX, State.PASS, self.now)
         self.assertEqual(self.tick(src, LIVE_ALL)[25]["action"], "MERGE")
@@ -1225,7 +1225,7 @@ class BehindMainSync(unittest.TestCase):
 class PrReviewM9(unittest.TestCase):
     """pr-review's M9 line from the eval merge-guard ran before the review (HOM-1206)."""
 
-    DONE = "ewaluacja przeszla: run-1206"
+    DONE = "ewaluacja przeszla: 1206aaaa1206"
 
     def setUp(self):
         self.pr = load_file("pr_review_k4", os.path.join(HERE, "pr-review"))
@@ -1238,15 +1238,22 @@ class PrReviewM9(unittest.TestCase):
             return self.pr.m9_guard(HEAD)
 
     def test_hom1206_the_eval_of_the_head_supersedes_the_body(self):
-        line = self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=self.DONE + "\nV: x")
+        line = self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=self.DONE)
         self.assertTrue(line.startswith("V: model-prompt | M9: pass"), line)
-        for part in (HEAD, "run-1206", "PR body"):
+        for part in (HEAD, "1206aaaa1206", "PR body"):
             self.assertIn(part, line)
         self.assertEqual(line.count("\n"), 1)
         self.assertTrue(line.endswith("\n"))
         self.assertEqual(self.m9(MERGE_GUARD_EWALUACJA=self.DONE), "")
         self.assertEqual(self.m9(MERGE_GUARD_EXECUTOR="1"), "")
         self.assertFalse(hasattr(self.pr, "m9_deferred"))  # the eval no longer comes after it
+
+    def test_hom1206_only_a_graded_run_is_a_pass(self):
+        """Review B of #1090 (B3): the owner's override and `niepotrzebna` are PASS facts of the eval
+        stage, but no graded run; they, and any detail that is not one run id, give no M9 line."""
+        for detail in ("ewaluacja przeszla: override", "ewaluacja niepotrzebna: ",
+                       self.DONE + "\nV: x", "ewaluacja przeszla: ", "ewaluacja odmowa: 1206aaaa1206"):
+            self.assertEqual(self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=detail), "", detail)
 
 
 class PanelClasses(unittest.TestCase):
