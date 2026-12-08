@@ -43,6 +43,16 @@ class Katalog(unittest.TestCase):
         self.assertEqual(stosy.katalog("pve-op", exists=seen.__contains__), ".ai/modules/pve-op/kod")
         self.assertEqual(stosy.katalog("smoke", exists=seen.__contains__), "deploy/smoke")
 
+    def test_symlink_on_the_path_is_not_a_directory(self):
+        # same as pve-op's git tree lookup: a linked kod/ or module dir is not the new place
+        with tree("deploy/a", "deploy/b") as root:
+            os.makedirs(os.path.join(root, ".ai/modules/b"))
+            os.symlink("../../deploy/a", os.path.join(root, ".ai/modules/a"))
+            os.symlink("../../../deploy/b", os.path.join(root, ".ai/modules/b/kod"))
+            os.makedirs(os.path.join(root, "deploy/a/kod"))
+            self.assertEqual(stosy.katalog("a", root=root), "deploy/a")
+            self.assertEqual(stosy.katalog("b", root=root), "deploy/b")
+
     def test_a1_repo_today(self):
         # every deploy/<x>/ of this checkout resolves to itself while no kod/ copy exists
         for d in sorted((REPO / "deploy").iterdir()):
