@@ -283,6 +283,14 @@ def linear_has_comment(issue_id, marker):
     return any(marker in (x.get("body") or "") for x in c)
 
 
+def linear_comment(issue_id, body):
+    """Linear can answer 200 with success=false: that is a failed write, not an ask that exists."""
+    res = linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }",
+                 {"i": {"issueId": issue_id, "body": body}})
+    if not (res.get("commentCreate") or {}).get("success"):
+        raise Fail("Linear: commentCreate bez success")
+
+
 def linear_issue(title, description, ask=None, labels=None, key=None):
     """New HOM issue (default: owner label + „Dla właściciela” comment); (identifier, url).
     With `key` (HOM-548) the description and the comment carry its marker and an existing issue
@@ -292,8 +300,7 @@ def linear_issue(title, description, ask=None, labels=None, key=None):
         old = linear_find_issue(marker)
         if old:
             if ask and not linear_has_comment(old["id"], marker):
-                linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }",
-                       {"i": {"issueId": old["id"], "body": ask + "\n\n" + marker}})
+                linear_comment(old["id"], ask + "\n\n" + marker)
             return old["identifier"], old["url"]
         description += "\n\n" + marker
         if ask:
@@ -308,8 +315,7 @@ def linear_issue(title, description, ask=None, labels=None, key=None):
         "teamId": t["id"], "title": title, "description": description, "labelIds": ids}})
     i = i["issueCreate"]["issue"]
     if ask:
-        linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }",
-               {"i": {"issueId": i["id"], "body": ask}})
+        linear_comment(i["id"], ask)
     return i["identifier"], i["url"]
 
 

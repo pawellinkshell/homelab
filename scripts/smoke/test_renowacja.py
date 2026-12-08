@@ -720,8 +720,9 @@ class LinearKey(unittest.TestCase):
         linear, issues, comments = self.fake_linear()
 
         def rejecting(query, variables=None):
-            res = linear(query, variables)
-            return {"commentCreate": {"success": False}} if "commentCreate" in query else res
+            if "commentCreate" in query:  # rejected: nothing is stored
+                return {"commentCreate": {"success": False}}
+            return linear(query, variables)
         with mock.patch.object(r, "linear", rejecting):
             with self.assertRaises(r.Fail):  # new issue, ask rejected
                 r.linear_issue("T", "D", "ask", key="renowacja:x:rej")
