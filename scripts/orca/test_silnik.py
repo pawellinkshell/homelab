@@ -404,6 +404,8 @@ class HomelabPrTest(Base):
                    "text=True).stdout.strip(), 'ARGS', *__import__('sys').argv[1:])\n"
                    "print('HEAD', subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, "
                    "text=True).stdout.strip())\n"
+                   "print('BASE', subprocess.run(['git', 'rev-parse', 'origin/main'], capture_output=True, "
+                   "text=True).stdout.strip())\n"
                    "for c in (['status'], ['diff', 'HEAD']):\n"  # what fsmonitor and diff.external hook into
                    "    subprocess.run(['git'] + c, capture_output=True)\n")
         self.commit()
@@ -503,6 +505,28 @@ class HomelabPrTest(Base):
         run, out = self.pr_open(lambda: None, node_id="pr-check", dowody=["A1=BRAK: x"])
         self.assertNotIn("MAIN", out)
         self.assertEqual(run["end"], "failed", out)
+
+    def test_pr_check_compares_with_the_fresh_main(self):
+        """HOM-1207 B1: main moved after the branch's last fetch; the node's own fetch refreshes
+        origin/main, so the dry run (and pr-open) compare against it: `--base origin/main` and the
+        stub sees origin's current main, not the stale one."""
+        def moved():
+            git(self.repo, "switch", "-qc", "inny", "origin/main")
+            self.write("moved.txt", "x\n")
+            self.commit()
+            git(self.repo, "push", "-q", "origin", "inny:main")
+            git(self.repo, "switch", "-q", "feature")
+
+        for node_id in ("pr-check", "pr-open"):
+            with self.subTest(node_id):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(moved, node_id=node_id)
+                main = subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+                self.assertIn("--base origin/main", out)
+                self.assertIn("BASE " + main, out)
+                self.assertEqual(run["end"], "ok", out)
 
     def test_pr_open_ignores_worktree_git_config(self):
         """HOM-1205 A1: pr-open holds the push token, so a program planted in the worktree's git config
@@ -631,7 +655,7 @@ class HomelabPrTest(Base):
                     self.assertIn(self.PIN, cmd)
         self.assertLessEqual({"pr-open", "c-classes", "raport-ok", "raport-blad"}, found)
 
-    def raport(self, node_id, base="main", plant=None, seen=(), raw=None):
+    def raport(self, node_id, base="main", plant=None, seen=(), raw=None, run_extra=None):
         """Run the real `node_id` on a feature branch; origin's main has a stub raport printing MAIN,
         its `next` one printing BRANCH. `orca` is a stub that records its arguments and stdin; it
         answers an issue read with the comment bodies `seen` (or the text `raw`), or fails it when
@@ -661,6 +685,7 @@ class HomelabPrTest(Base):
             {"from": node_id + ".fail", "to": "failed"}]))
         eng.run["issue"] = "HOM-1"
         eng.run["base"] = base
+        eng.run.update(run_extra or {})
         if raw is not None:
             with open(answer, "w", encoding="utf-8") as f:
                 f.write(raw)
@@ -715,6 +740,21 @@ class HomelabPrTest(Base):
                                               seen=seen)
                 self.assertNotIn("comment add", calls)
                 self.assertIn("no fallback comment", out)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_raport_fallback_names_the_pushed_branch(self):
+        """HOM-1207 B5: with no main to run the report, the fallback comment still names the branch
+        when the run pushed it and made no PR (the branch is the only trace); otherwise it does not."""
+        for name, steps, pr in (("pushed", [{"id": "push", "status": "done"}], None),
+                                ("not-pushed", [{"id": "push", "status": "failed"}], None),
+                                ("has-pr", [{"id": "push", "status": "done"}], 7)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
+                                              seen=[], run_extra={"steps": steps, "pr": pr, "branch": "hom-1-x"})
+                self.assertIn("comment add", calls)
+                self.assertEqual("`hom-1-x`" in calls, name == "pushed", calls)
                 self.assertEqual(run["end"], "failed", out)
 
     def test_raport_fallback_writes_only_after_a_clean_parse(self):
