@@ -177,12 +177,21 @@ def note_ids(line):
     """Issue numbers named in the balanced notes after `A<n>`: `A1 (a (b)): (c)` has two."""
     m = re.match(EVID_HEAD, line)
     ids, pos = [], m.end() if m else len(line)
+    code, opener = set(), None  # positions inside code spans: a bracket there closes nothing
+    for run in re.finditer(r"`+", line):
+        if opener is None:
+            opener = run
+        elif len(run.group()) == len(opener.group()):
+            code.update(range(opener.end(), run.start()))
+            opener = None
     for _ in range(2):
         pos = NOTE_SEP.match(line, pos).end()
         if not line.startswith("(", pos):
             continue
         depth, end = 0, len(line)
         for k in range(pos, len(line)):
+            if k in code:
+                continue
             depth += (line[k] == "(") - (line[k] == ")")
             if not depth:
                 end = k
