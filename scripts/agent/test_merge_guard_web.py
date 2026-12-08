@@ -1183,9 +1183,10 @@ class Views(Base):
         self.snapshot(dict(self.row(action="ESCALATE"), exhausted=True, rounds=2,
                            title="Coś (HOM-45)"))
         self.assertEqual(self.view()["dodaj_rundy"],
-                         {"od": 1, "do": 9, "bazowe": 2, "hom": "HOM-45", "port": 8091})
-        # 3 burned against a grant of 1: the smallest useful grant is 2 (reporter's rule)
-        self.snapshot(dict(self.row(action="WAIT_OWNER"), exhausted=True, rounds=4, max_rounds=3,
+                         {"od": 1, "do": engine.MAX_EXTRA, "bazowe": engine.MAX_ROUNDS,
+                          "hom": "HOM-45", "port": 8091})
+        # 7 burned at base 6 against a grant of 1: the reporter's rule names the grant
+        self.snapshot(dict(self.row(action="WAIT_OWNER"), exhausted=True, rounds=8, max_rounds=7,
                            title=None))
         offer = self.view()["dodaj_rundy"]
         self.assertEqual((offer["od"], offer["hom"]), (3, None))

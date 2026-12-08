@@ -219,7 +219,7 @@ def page_fabryka(data):
         "udzial": share(kinds),
         "diagramy": [{"tytul": "Jedna zmiana od zadania do przekazania sesji",
                       "opis": "Romby to decyzje, które podejmuje automat; strzałka FAIL wraca do poprawek, "
-                              "piąty FAIL zatrzymuje zmianę u Ciebie.",
+                              "wyczerpane rundy (6, najwyżej 11) zatrzymują zmianę u Ciebie.",
                       "mermaid": "\n".join(lines)}],
         "tabele": [{"tytul": "Etapy i bramki", "naglowki": ["Etap", "Kto", "Co się dzieje", "Bramki"], "wiersze": rows}],
     }

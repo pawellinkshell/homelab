@@ -388,7 +388,7 @@ class HomelabPrTest(Base):
         run = self.walk()
         self.assertEqual(run["end"], "pr-text", self.check_output(run))
 
-    def pr_open(self, plant, base="main", dowody=("A1=`true` → OK",)):
+    def pr_open(self, plant, base="main", dowody=("A1=`true` → OK",), node_id="pr-open"):
         """Run the real pr-open node on a branch where `plant` changed the worktree; main has the
         real pr-opis and a stub pr-utworz that prints MAIN, its sibling helper and the branch."""
         shutil.copytree(os.path.join(self.ROOT, "scripts/orca"), os.path.join(self.repo, "scripts/orca"),
@@ -401,9 +401,14 @@ class HomelabPrTest(Base):
                    "env={k: v for k, v in os.environ.items() if not k.startswith('GIT_')})\n"
                    "print('MAIN', helper.WHO, "
                    "subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], capture_output=True, "
-                   "text=True).stdout.strip())\n"
+                   "text=True).stdout.strip(), 'ARGS', *__import__('sys').argv[1:])\n"
                    "print('HEAD', subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, "
                    "text=True).stdout.strip())\n"
+                   "a = __import__('sys').argv\n"
+                   "print('BASE', subprocess.run(['git', 'rev-parse', a[a.index('--base') + 1]], capture_output=True, "
+                   "text=True).stdout.strip())\n"
+                   "print('AUTO', *(subprocess.run(['git', 'config', '--get', k], capture_output=True, "
+                   "text=True).stdout.strip() or '-' for k in ('gc.auto', 'maintenance.auto')))\n"
                    "for c in (['status'], ['diff', 'HEAD']):\n"  # what fsmonitor and diff.external hook into
                    "    subprocess.run(['git'] + c, capture_output=True)\n")
         self.commit()
@@ -421,10 +426,10 @@ class HomelabPrTest(Base):
         with open(os.path.join(bin_dir, "gh"), "w") as f:  # no PR yet
             f.write("#!/bin/sh\nexit 1\n")
         os.chmod(os.path.join(bin_dir, "gh"), 0o755)
-        node = {n["id"]: n for n in self.wf["nodes"]}["pr-open"]
+        node = {n["id"]: n for n in self.wf["nodes"]}[node_id]
         eng = self.engine(graph([START, node, OK, FAILED], [
-            {"from": "start", "to": "pr-open"}, {"from": "pr-open.pass", "to": "ok"},
-            {"from": "pr-open.fail", "to": "failed"}]))
+            {"from": "start", "to": node_id}, {"from": node_id + ".pass", "to": "ok"},
+            {"from": node_id + ".fail", "to": "failed"}]))
         eng.run["issue"] = "HOM-1"
         eng.run["base"] = base
         path = os.environ["PATH"]
@@ -433,7 +438,7 @@ class HomelabPrTest(Base):
             run = eng.walk()
         finally:
             os.environ["PATH"] = path
-        return run, self.check_output(run, "pr-open")[0]
+        return run, self.check_output(run, node_id)[0]
 
     def test_pr_open_runs_main_pr_writer(self):
         """Review B B3 (PR 1075): pr-open holds the push token, so it runs pr-utworz and what it
@@ -481,6 +486,90 @@ class HomelabPrTest(Base):
                 self.assertNotIn("BRANCH", out)
                 self.assertNotIn("SHADOW", out)
                 self.assertEqual(run["end"], "ok", out)
+
+    def test_pr_check_runs_before_the_push(self):
+        """HOM-1207 B5: the form rules (`Eval:` with agent-eval-rfc, the evidence forms) are checked on
+        pr-text's data BEFORE the branch is pushed: pr-check sits between them, fails to the report,
+        and is pr-open's command from pinned main with `--dry-run` only."""
+        edges = {(e["from"], e["to"]) for e in self.wf["edges"]}
+        self.assertIn(("pr-text.done", "pr-check"), edges)
+        self.assertIn(("pr-check.pass", "push"), edges)
+        self.assertIn(("pr-check.fail", "raport-blad"), edges)
+        self.assertNotIn(("pr-text.done", "push"), edges)
+        nodes = {n["id"]: n for n in self.wf["nodes"]}
+        self.assertEqual(nodes["pr-check"]["command"].rstrip() , nodes["pr-open"]["command"].rstrip() + " --dry-run")
+        run, out = self.pr_open(lambda: None, node_id="pr-check")
+        self.assertIn("trusted scripts: main", out)
+        self.assertIn("MAIN main-helper feature ARGS", out)
+        self.assertIn("--dry-run", out)
+        self.assertEqual(run["end"], "ok", out)
+        self.tearDown()
+        self.setUp()
+        run, out = self.pr_open(lambda: None, node_id="pr-check", dowody=["A1=BRAK: x"])
+        self.assertNotIn("MAIN", out)
+        self.assertEqual(run["end"], "failed", out)
+
+    def test_pr_check_compares_with_the_fresh_main(self):
+        """HOM-1207 B1: main moved after the branch's last fetch; the node's own fetch refreshes
+        origin/main, so the dry run (and pr-open) compare against it: `--base origin/main` and the
+        stub sees origin's current main, not the stale one."""
+        def moved():
+            git(self.repo, "switch", "-qc", "inny", "origin/main")
+            self.write("moved.txt", "x\n")
+            self.commit()
+            git(self.repo, "push", "-q", "origin", "inny:main")
+            git(self.repo, "switch", "-q", "feature")
+
+        for node_id in ("pr-check", "pr-open"):
+            for base, plant in (("main", moved),):
+                with self.subTest(node_id + " " + base):
+                    self.tearDown()
+                    self.setUp()
+                    run, out = self.pr_open(plant, base=base, node_id=node_id)
+                    tip = subprocess.run(["git", "rev-parse", base], cwd=self.origin, check=True,
+                                         capture_output=True, text=True).stdout.strip()
+                    self.assertIn("--base origin/" + base, out)
+                    self.assertIn("BASE " + tip, out)
+                    self.assertEqual(run["end"], "ok", out)
+
+    def test_pr_check_leaves_the_shared_origin_main_resolvable(self):
+        """HOM-1207 review B B1 (round 7): main moved in another clone, so its objects are new to the
+        repo; after the node and its cleanup, the shared origin/main is origin's tip AND its commit is
+        readable (refs and fetched objects stay together, never a ref to deleted objects)."""
+        def moved_elsewhere():
+            other = os.path.join(self.tmp.name, "other")
+            git(self.tmp.name, "clone", "-q", self.origin, other)
+            with open(os.path.join(other, "moved.txt"), "w") as f:
+                f.write("x\n")
+            git(other, "add", "moved.txt")
+            git(other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "moved")
+            git(other, "push", "-q", "origin", "HEAD:main")
+
+        for node_id in ("pr-check", "pr-open"):
+            with self.subTest(node_id):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(moved_elsewhere, node_id=node_id)
+                self.assertEqual(run["end"], "ok", out)
+                tip = subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, check=True,
+                                     capture_output=True, text=True).stdout.strip()
+                ref = subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/remotes/origin/main^{commit}"],
+                                     cwd=self.repo, capture_output=True, text=True)
+                self.assertEqual(ref.returncode, 0, ref.stderr + out)
+                self.assertEqual(ref.stdout.strip(), tip, out)
+                self.assertIn("BASE " + tip, out)
+
+    def test_pr_check_runs_no_auto_gc_on_the_shared_store(self):
+        """HOM-1207 review B B2 (round 8): the temp git dir shares the object store but not the other
+        worktrees' HEADs, indexes or reflogs, so no fetch there (the node's or pr-utworz's) may run
+        automatic gc or maintenance that could prune objects they still need."""
+        for node_id in ("pr-check", "pr-open"):
+            with self.subTest(node_id):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, node_id=node_id)
+                self.assertEqual(run["end"], "ok", out)
+                self.assertIn("AUTO 0 false", out)
 
     def test_pr_open_ignores_worktree_git_config(self):
         """HOM-1205 A1: pr-open holds the push token, so a program planted in the worktree's git config
@@ -609,7 +698,7 @@ class HomelabPrTest(Base):
                     self.assertIn(self.PIN, cmd)
         self.assertLessEqual({"pr-open", "c-classes", "raport-ok", "raport-blad"}, found)
 
-    def raport(self, node_id, base="main", plant=None, seen=(), raw=None):
+    def raport(self, node_id, base="main", plant=None, seen=(), raw=None, run_extra=None, flaky=0, bad=False):
         """Run the real `node_id` on a feature branch; origin's main has a stub raport printing MAIN,
         its `next` one printing BRANCH. `orca` is a stub that records its arguments and stdin; it
         answers an issue read with the comment bodies `seen` (or the text `raw`), or fails it when
@@ -630,8 +719,11 @@ class HomelabPrTest(Base):
         orca = os.path.join(self.tmp.name, "orca")
         answer = os.path.join(self.tmp.name, "issue.json")
         with open(orca, "w") as f:
-            f.write('#!/bin/sh\necho "$@" >> "%s"\nif [ "$2" = issue ]; then cat "%s" || exit 1; exit 0; fi\n'
-                    'cat >> "%s"\necho "{}"\n' % (log, answer, log))
+            # the first `flaky` issue reads fail, as a transient Linear error would
+            f.write('#!/bin/sh\necho "$@" >> "%s"\nif [ "$2" = issue ]; then n=$(cat "%s.n" 2>/dev/null || echo 0); '
+                    'echo $((n+1)) > "%s.n"; [ "$n" -lt %d ] && { %s; }; cat "%s" || exit 1; exit 0; fi\n'
+                    'cat >> "%s"\necho "{}"\n' % (log, log, log, flaky,
+                                                  "echo '{'; exit 0" if bad else "exit 1", answer, log))
         os.chmod(orca, 0o755)
         node = {n["id"]: n for n in self.wf["nodes"]}[node_id]
         eng = self.engine(graph([START, node, OK, FAILED], [
@@ -639,6 +731,7 @@ class HomelabPrTest(Base):
             {"from": node_id + ".fail", "to": "failed"}]))
         eng.run["issue"] = "HOM-1"
         eng.run["base"] = base
+        eng.run.update(run_extra or {})
         if raw is not None:
             with open(answer, "w", encoding="utf-8") as f:
                 f.write(raw)
@@ -693,6 +786,35 @@ class HomelabPrTest(Base):
                                               seen=seen)
                 self.assertNotIn("comment add", calls)
                 self.assertIn("no fallback comment", out)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_raport_fallback_names_the_pushed_branch(self):
+        """HOM-1207 B5: with no main to run the report, the fallback comment still names the branch
+        when the run pushed it and made no PR (the branch is the only trace); otherwise it does not."""
+        for name, steps, pr in (("pushed", [{"id": "push", "status": "done"}], None),
+                                ("not-pushed", [{"id": "push", "status": "failed"}], None),
+                                ("has-pr", [{"id": "push", "status": "done"}], 7)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
+                                              seen=[], run_extra={"steps": steps, "pr": pr, "branch": "hom-1-x"})
+                self.assertIn("comment add", calls)
+                self.assertEqual("`hom-1-x`" in calls, name == "pushed", calls)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_raport_fallback_retries_a_failed_read(self):
+        """HOM-1207 B5 (round 4): one transient read failure does not drop the fallback comment; the
+        read is tried 3 times, and only a read that never succeeds means no write."""
+        # `bad`: the read exits 0 but its answer is cut (not JSON), which counts as a failed read too
+        for flaky, writes, bad in ((2, True, False), (3, False, False), (2, True, True), (3, False, True)):
+            with self.subTest(flaky=flaky, bad=bad):
+                self.tearDown()
+                self.setUp()
+                run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
+                                              seen=[], flaky=flaky, bad=bad)
+                self.assertEqual("comment add" in calls, writes, calls)
+                self.assertEqual(calls.count("--comments"), 3, calls)
                 self.assertEqual(run["end"], "failed", out)
 
     def test_raport_fallback_writes_only_after_a_clean_parse(self):
