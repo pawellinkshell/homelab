@@ -109,6 +109,8 @@ Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
 7 run interrupted by the usage limit (rerun `--result <run>` after Cezar resumes it),
+13 the model step never started (HOM-1268, e.g. `claude` not on PATH): no comment, no verdict,
+  not a round; fix the host and rerun the same head,
 8 form findings (HOM-645), a failed stage 2 (HOM-800) or the eval refused (HOM-788,
   „ewaluacja:” in the message): no run started, fix the PR body, commits or checks first,
 11 the pre-merge eval of the head was started or still runs (HOM-788): no review run yet.
@@ -159,6 +161,7 @@ def run_limit():
 NOT_COUNTED = {"cancelled", "canceled"}  # stopped before review: no verdict, no full cost
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)  # HOM-153: Claude usage-limit error
 INTERRUPTED = 7
+INFRA = 13  # HOM-1268: the model step never started (exit 127, no tokens): an outage, not a review
 EVAL_RUNS = 11  # HOM-788: the eval of the head is not finished
 HEAD_MOVED = 12  # HOM-788: PR_REVIEW_GLOWICA=<sha> and the head is another one
 NOT_DONE = 10  # HOM-758: `PR_REVIEW_IF_DONE=1 --result` of a run still going or waiting for its resume
@@ -193,7 +196,23 @@ def use_second():
     global WORKFLOW, SECOND, STATUS_CONTEXT
     WORKFLOW = SECOND_WORKFLOW
     SECOND = True
-    STATUS_CONTEXT = "Cezar review B"
+    # HOM-1257: the context follows the run (launcher_context), set at start and at --result
+    STATUS_CONTEXT = launcher_context(os.environ.get("MERGE_GUARD_EXECUTOR") == "1")
+
+
+LAUNCHER_LINE = "Launcher: merge-guard"  # header line of a review B task started by merge-guard's executor
+
+
+def launched(run):
+    """True when merge-guard launched the run: the line sits in the script-written header (before
+    the first blank line), never in the PR author's text further down (review B of #1110, B3)."""
+    return LAUNCHER_LINE in ((run.get("task") or "").split("\n\n", 1)[0]).splitlines()
+
+
+def launcher_context(executor):
+    """Only a run merge-guard launched publishes `Cezar review B`; a hand-run review B gets a
+    context of its own, so it cannot poison the head (comment and verdict stay)."""
+    return "Cezar review B" if executor else "Cezar review B (ręcznie)"
 
 
 def engine(run):
@@ -488,9 +507,10 @@ def dowody_inputs(pr, mod, from_main):
 def build_task(pr, issue_text, incremental="", header=""):
     """Header lines (PR, Head, Base and, for later runs, Previous-Run/Previous-Head) come only
     from this script; author text starts after the first blank line."""
-    return ("PR: #%d\nHead: %s\nBase: origin/main\n%s\n%s"
+    launcher = LAUNCHER_LINE + "\n" if WORKFLOW == SECOND_WORKFLOW and STATUS_CONTEXT == "Cezar review B" else ""
+    return ("PR: #%d\nHead: %s\nBase: origin/main\n%s%s\n%s"
             "## PR title\n%s\n\n## PR body\n%s\n\n## Linear issue\n%s\n"
-            % (pr["number"], pr["headRefOid"], header, incremental, pr["title"],
+            % (pr["number"], pr["headRefOid"], launcher, header, incremental, pr["title"],
                pr["body"] or "(empty)", issue_text.strip()))
 
 
@@ -501,7 +521,7 @@ def pr_runs(number, with_checks_stop=False):
     HOM-731: Orca runs stopped on red checks (no model) only with `with_checks_stop`."""
     out = []
     for r in all_runs():
-        if r.get("workflow") != WORKFLOW or r.get("status") in NOT_COUNTED or orca_limit_stop(r):
+        if r.get("workflow") != WORKFLOW or r.get("status") in NOT_COUNTED or orca_limit_stop(r) or orca_no_model(r):
             continue
         if orca_checks_stop(r) and not with_checks_stop:
             continue
@@ -573,6 +593,8 @@ def check_limits(number, head, owner_approved):
     """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past run_limit()
     (exit 5) unless the owner approved it. Returns the earlier runs, oldest first."""
     every = pr_runs(number, with_checks_stop=True)  # HOM-731: a head stopped on S2 was reviewed
+    if WORKFLOW == SECOND_WORKFLOW and os.environ.get("MERGE_GUARD_EXECUTOR") == "1":
+        every = [r for r in every if launched(r)]  # HOM-1257 B5: a hand-run review B neither blocks nor counts
     runs = [r for r in every if not interrupted(r) and not orca_checks_stop(r)]  # HOM-153: a limit stop is not a round
     same = [r for r in every if head_of(r)[0] == head]
     if same and interrupted(same[-1]) and not owner_approved:
@@ -936,6 +958,19 @@ def orca_limit_stop(run):
     return any(LIMIT_RE.search(t) for t in texts)
 
 
+def orca_no_model(run):
+    """HOM-1268: an Orca run whose model step died at start (exit 126/127: `claude` missing) with
+    no cost and no tokens: an outage, not a review, even when the walk still reached `verdict`
+    and published "no review text" as a FAIL (#1104)."""
+    if engine(run) != "orca" or run.get("status") != "failed" or run.get("costUsd"):
+        return False
+    if any((run.get("tokensUsed") or {}).values()):
+        return False
+    # only a model step (outputs.runner) counts: a check step exiting 127 is a real failure (review B of #1110, B3)
+    return any((s.get("outputs") or {}).get("runner") and (s.get("outputs") or {}).get("exitCode") in (126, 127)
+               for s in run.get("steps") or [])
+
+
 CHECKS_NODE = "checks"
 STOP_ROW = re.compile(r"^\|\s*S[123]\s*\|\s*FAIL\s*\|")  # HOM-746: S1 checkout, S3 unread chunk
 HEADER_ROW = re.compile(r"^\|\s*(#|-+)\s*\|")
@@ -1084,6 +1119,7 @@ def etykiety(number, *extra):
 
 
 def report(run_id, comment=True, if_done=False):
+    global STATUS_CONTEXT
     if if_done:  # HOM-758: the PR timer collects only finished runs, never waits or touches others
         run = find_run(run_id)
         if run.get("status") in ACTIVE or interrupted(run):
@@ -1093,6 +1129,7 @@ def report(run_id, comment=True, if_done=False):
         run = wait(run_id)
     if run.get("workflow") == SECOND_WORKFLOW:  # `--result` of a second review (HOM-586)
         use_second()
+        STATUS_CONTEXT = launcher_context(launched(run))
     sha, number = head_of(run)
     if interrupted(run):
         err = last_step(run).get("error") or "usage limit"
@@ -1111,6 +1148,14 @@ def report(run_id, comment=True, if_done=False):
               % (run["id"], number, number), file=sys.stderr)
         print("\nverdict=interrupted run=%s sha=%s pr=%d" % (run["id"], sha, number))
         return INTERRUPTED
+    if orca_no_model(run):  # HOM-1268: no review happened; never a FAIL, a comment or a round
+        set_status(sha, "error", "Awaria infrastruktury: krok modelu nie wystartował (przebieg %s)" % run["id"][:8])
+        print("pr-review: Orca run %s for PR #%d: the model step never started (exit 127, no tokens; "
+              "is `claude` on PATH?). Infrastructure error, not a FAIL: no PR comment, not counted as "
+              "a round. Fix the host and run scripts/agent/pr-review %d --issue-file F again (same head "
+              "allowed)." % (run["id"], number, number), file=sys.stderr)
+        print("\nverdict=infra run=%s sha=%s pr=%d" % (run["id"], sha, number))
+        return INFRA
     stop = orca_checks_stop(run)
     text = checks_text(run, sha, number) if stop else review_text(run)
     verdict = verdict_of(run, text)
