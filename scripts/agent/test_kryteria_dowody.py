@@ -176,11 +176,6 @@ class OtherIssueNumber(unittest.TestCase):
                      "A1: `grep x` → ok", "A1 (uwaga bez numeru): `grep x` → ok"):
             self.assertEqual(self.out(line), [], line)
 
-    def test_nested_parenthesis_in_note(self):  # B5 of review a47574b7
-        self.assertEqual(len(self.out("A1: (regression (old), HOM-9) `grep x` → ok")), 1)
-        self.assertEqual(self.out("A1: (regression (old), HOM-7) `grep x` → ok"), [])
-        self.assertEqual(self.out("A1 (regression (old), HOM-7): `grep x` → ok"), [])
-
     def test_two_notes_and_code_in_note(self):  # B5 of review 9d30e069
         self.assertEqual(len(self.out("A1 (smoke): (HOM-9) `grep x` → ok")), 1)
         self.assertEqual(self.out("A1 (smoke): (HOM-7) `grep x` → ok"), [])
@@ -194,28 +189,16 @@ class OtherIssueNumber(unittest.TestCase):
         self.assertEqual(len(self.out("**A1 (smoke):** (HOM-9) `grep x` → ok")), 1)
         self.assertEqual(self.out("**A1 (smoke):** (HOM-7) `grep x` → ok"), [])
 
-    def test_parenthesis_in_a_code_span_of_the_note(self):  # B5 of review 7a2e1cbd
-        self.assertEqual(len(self.out("A1: (test ``printf ')'``, HOM-9) `grep x` → ok")), 1)
-        self.assertEqual(self.out("A1: (HOM-9, test ``printf ')'``, HOM-7) `grep x` → ok"), [])
-
-    def test_parenthesis_in_a_code_span_keeps_the_evidence(self):  # sweep for review 7a2e1cbd
-        self.assertEqual(self.out("A1 (HOM-9, `x)`, HOM-7): `grep x` → ok"), [])
-        self.assertEqual(len(self.out("A1 (`x)`, HOM-9): `grep x` → ok")), 1)
-        self.assertEqual(self.out("**A1 (`)` HOM-7):** `grep x` → ok"), [])
-
-    def test_escaped_parenthesis_in_a_note(self):  # B5 of review a2ab836c
-        self.assertEqual(len(self.out(r"A1: (HOM-9 \) done) `grep x` → ok")), 1)
-        self.assertEqual(self.out(r"A1: (HOM-9 \), HOM-7) `grep x` → ok"), [])
-        self.assertEqual(self.out(r"A1 (HOM-9 \(, HOM-7): `grep x` → ok"), [])
-
-    def test_double_backslash_does_not_escape_a_parenthesis(self):  # B3 of review 660fdc3e
-        self.assertEqual(len(self.out(r"A1 (HOM-9 \\): `grep x` → ok, HOM-7 (done)")), 1)
-        self.assertEqual(self.out(r"A1 (HOM-9 \\\), HOM-7): `grep x` → ok"), [])
+    def test_note_ends_at_its_first_parenthesis(self):  # B3 of review 660fdc3e, deliberate limits
+        self.assertEqual(len(self.out(r"A1 (HOM-9 \): `grep x` → ok, HOM-7 (done)")), 1)
+        self.assertEqual(len(self.out("A1 (HOM-9 (x)): `grep x` → ok, HOM-7")), 1)
+        self.assertEqual(len(self.out("A1 (HOM-9 `)` x): `grep x` → ok (HOM-7)")), 1)
 
     def test_unknown_issue_keeps_main_parsing(self):  # B5 of review 660fdc3e
         issue = "tytuł bez numeru\n\n## Kryteria akceptacji\n\n* A1: x\n"
-        self.assertEqual(len(self.out(r"A1 (a \) b): `grep x` → ok", issue)), 1)
-        self.assertEqual(self.out(r"A1 (a \) b): `grep x` → ok"), [])
+        line = r"A1 (katalog C:\): `pytest x` OK, krok 2)"
+        self.assertEqual(self.out(line, issue), [])
+        self.assertEqual(self.out(line), [])
 
     def test_issue_token_is_whole(self):  # B5 of review 32f7082e
         self.assertEqual(len(self.out("A1: (HOM-7-notes, HOM-9) `grep x` → ok")), 1)

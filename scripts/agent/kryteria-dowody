@@ -153,19 +153,7 @@ def has_evidence(text):
     return bool(CODE.search(text) or SHA.search(text) or RED_GREEN.search(text) or NA.search(text))
 
 
-def code_positions(line):
-    """Positions of brackets that close nothing: inside backtick code spans and after a backslash."""
-    code, opener = {m.end() - 1 for m in re.finditer(r"(?<!\\)(?:\\\\)*\\[()]", line)}, None
-    for run in re.finditer(r"`+", line):
-        if opener is None:
-            opener = run
-        elif len(run.group()) == len(opener.group()):
-            code.update(range(opener.end(), run.start()))
-            opener = None
-    return code
-
-
-def flat_note(line, code=()):
+def flat_note(line):
     """The line with the brackets inside the note after `A<n>` blanked, so the evidence starts
     after the whole note; a note that never closes ends at its first `)`."""
     m = NOTE_OPEN.match(line)
@@ -173,7 +161,7 @@ def flat_note(line, code=()):
         return line
     depth = 1
     for i in range(m.end(), len(line)):
-        depth += 0 if i in code else {"(": 1, ")": -1}.get(line[i], 0)
+        depth += {"(": 1, ")": -1}.get(line[i], 0)
         if not depth:
             return line[:m.end()] + re.sub(r"[()]", " ", line[m.end():i]) + line[i:]
     return line
@@ -186,22 +174,16 @@ def issue_number(issue):
 
 
 def note_ids(line):
-    """Issue numbers named in the balanced notes after `A<n>`: `A1 (a (b)): (c)` has two."""
+    """Issue numbers named in the (at most two) notes after `A<n>`: `A1 (a): (b)`. A note ends at
+    its first `)`; no code spans, escapes or nesting (HOM-1201: write `)` outside the note)."""
     m = re.match(EVID_HEAD, line)
     ids, pos = [], m.end() if m else len(line)
-    code = code_positions(line)
     for _ in range(2):
         pos = NOTE_SEP.match(line, pos).end()
         if not line.startswith("(", pos):
             continue
-        depth, end = 0, len(line)
-        for k in range(pos, len(line)):
-            if k in code:
-                continue
-            depth += (line[k] == "(") - (line[k] == ")")
-            if not depth:
-                end = k
-                break
+        end = line.find(")", pos)
+        end = len(line) if end < 0 else end
         ids += re.findall(r"(?<![\w-])HOM-(\d+)(?![\w-])", line[pos:end])
         pos = end + 1
     return ids
@@ -219,7 +201,7 @@ def evidenced(texts, number=None):
     done = set()
     for text in texts:
         for line in sections(text, EVIDENCE):
-            m = EVID_LINE.match(flat_note(line, code_positions(line) if number else ()))
+            m = EVID_LINE.match(flat_note(line))
             if m and has_evidence(m.group(2)) and not names_other_issue(line, number):
                 done.update(int(n) for n in re.findall(r"A(\d+)", m.group(1)))
     return done
