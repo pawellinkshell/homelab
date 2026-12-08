@@ -213,7 +213,7 @@ class OtherIssueNumber(unittest.TestCase):
 
     def test_unclosed_note_names_no_issue(self):  # B5 of review f5587dba
         self.assertEqual(self.out("A1: (see HOM-9 `grep x` → ok"), [])
-        self.assertEqual(self.out("A1 (HOM-9 `grep x` → ok"), [])
+        self.assertEqual(self.out("A1: `grep x` → ok (HOM-9"), [])
         self.assertEqual(len(self.out("A1: (HOM-9) `grep x` → ok")), 1)
 
     def test_header_needs_the_colon(self):  # B5 of review 64ad416a
