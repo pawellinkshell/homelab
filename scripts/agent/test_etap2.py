@@ -238,6 +238,13 @@ class RulesTest(unittest.TestCase):
                  {"filename": ".ai/modules/spliit/kod/README.md"}, {"filename": "deploy/jellyfin/x.yml"}]
         self.assertEqual(et.deploy_targets(files), ["homepage", "jellyfin"])
 
+    def test_an_html_comment_marker_inside_a_code_span_is_literal_text(self):
+        """HOM-1143 B5 (run 1834f2b61fe3): GitHub shows a comment marker in a code span as text, so the span is no command."""
+        bad = "`ssh<!--note-->pve-op app-diff homepage`"
+        self.assertEqual(et.plan(body(check=bad), STACK, "B")["braki"], [CHECK_CMD], bad)
+        # a comment outside a span is still dropped
+        self.assertTrue(et.plan(body(check="`ssh pve-op app-diff homepage`<!-- x -->"), STACK, "B")["ok"])
+
     def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
         """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
         for text in ("`ssh pve-op status`", "`ssh pve-op logs homepage`", "`ssh pve-op app-diff`",
