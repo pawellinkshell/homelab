@@ -10,9 +10,9 @@ Od 2026-11-09 działa tu [FileBrowser Quantum](https://github.com/gtsteffaniak/f
 | Adres | [http://192.168.51.12:8090](http://192.168.51.12:8090) (tylko LAN); z HTTPS i logowaniem Pocket ID: `https://lab.home:8090` |
 | Obraz | `gtstef/filebrowser`, kanał stable (`X.Y.Z-stable`) |
 | Pliki | `/mnt/crucial/media` → `/srv` w kontenerze, źródło `media` (`filmy/`, `muzyka/`, `muzyka-do-importu/`) |
-| Import dokumentów | `/mnt/crucial/dokumenty/consume` → `/do-importu`, źródło `do-importu`; Paperless-ngx pobiera pliki i je usuwa, podfoldery stają się tagami ([HOM-106](https://linear.app/pawel-linkshell-homelab/issue/HOM-106), [instrukcja](../../docs/dokumenty.md)) |
-| Konwersja dokumentów | `/mnt/crucial/dokumenty/do-konwersji` → `/do-konwersji`, źródło `do-konwersji`; konwerter w stosie Paperlessa zamienia ZIP-y i formaty, których Paperless nie czyta, na PDF ([HOM-109](https://linear.app/pawel-linkshell-homelab/issue/HOM-109), [konwerter](../paperless/README.md#konwerter-hom-109)) |
-| Do wydruku | `/mnt/crucial/dokumenty/do-druku` → `/do-druku`, źródło `do-druku`; arkusze naklejek ASN i rozdzielacz z [generatora w Paperlessie](../paperless/README.md#kody-kreskowe-i-asn-hom-162) ([HOM-162](https://linear.app/pawel-linkshell-homelab/issue/HOM-162)) |
+| Import dokumentów | `/mnt/crucial/dokumenty/consume` → `/do-importu`, źródło `do-importu`; Paperless-ngx pobiera pliki i je usuwa, podfoldery stają się tagami ([HOM-106](https://linear.app/pawel-linkshell-homelab/issue/HOM-106), [instrukcja](../../../../docs/dokumenty.md)) |
+| Konwersja dokumentów | `/mnt/crucial/dokumenty/do-konwersji` → `/do-konwersji`, źródło `do-konwersji`; konwerter w stosie Paperlessa zamienia ZIP-y i formaty, których Paperless nie czyta, na PDF ([HOM-109](https://linear.app/pawel-linkshell-homelab/issue/HOM-109), [konwerter](../../../../deploy/paperless/README.md#konwerter-hom-109)) |
+| Do wydruku | `/mnt/crucial/dokumenty/do-druku` → `/do-druku`, źródło `do-druku`; arkusze naklejek ASN i rozdzielacz z [generatora w Paperlessie](../../../../deploy/paperless/README.md#kody-kreskowe-i-asn-hom-162) ([HOM-162](https://linear.app/pawel-linkshell-homelab/issue/HOM-162)) |
 | Użytkownik w kontenerze | `1000:1000`, właściciel `/mnt/crucial/media` |
 | Konfiguracja i baza | `/opt/filebrowser/data/config.yaml` (z repo: [`data/config.yaml`](data/config.yaml)), `/opt/filebrowser/data/database.sqlite` (w vzdump CT 101) |
 | Cache (podglądy, archiwa) | `/mnt/crucial/cache/filebrowser`, poza dyskiem CT 101 |
@@ -25,8 +25,8 @@ Agent (`ssh docker`):
 ```bash
 cd /opt/filebrowser
 mkdir -p data /mnt/crucial/cache/filebrowser
-cp ~/homelab/deploy/filebrowser/docker-compose.yml .          # albo z klonu repo
-cp ~/homelab/deploy/filebrowser/data/config.yaml data/
+cp ~/homelab/.ai/modules/filebrowser/kod/docker-compose.yml .          # albo z klonu repo
+cp ~/homelab/.ai/modules/filebrowser/kod/data/config.yaml data/
 umask 077; openssl rand -base64 18 | tr -d '/+=' > admin-password
 docker compose run --rm --no-deps -T --entrypoint ./filebrowser filebrowser \
   user set admin --admin --no-input --password="$(cat admin-password)"
@@ -39,7 +39,7 @@ Hasło do odczytu (właściciel, root w CT 101): `cat /opt/filebrowser/admin-pas
 
 ## Jak wgrywać
 
-1. Otwórz [http://192.168.51.12:8090](http://192.168.51.12:8090), zaloguj się jako `admin`, wejdź do `filmy` albo `muzyka-do-importu` (muzykę porządkuje [beets](../beets/README.md) i sam przenosi do `muzyka/`).
+1. Otwórz [http://192.168.51.12:8090](http://192.168.51.12:8090), zaloguj się jako `admin`, wejdź do `filmy` albo `muzyka-do-importu` (muzykę porządkuje [beets](../../../../deploy/beets/README.md) i sam przenosi do `muzyka/`).
 2. Przycisk **Upload** (lub przeciągnij pliki albo cały folder). Muzykę najlepiej w układzie `Wykonawca/Album/utwór`.
 3. Pliki z komputera usuwaj dopiero po pierwszym nocnym backupie mediów (grupa `host/media-library-auto` w PBS, [HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)).
 
@@ -55,7 +55,7 @@ Stary `filebrowser/filebrowser` v2.63 (zarchiwizowany 2026-09-01) zatrzymany. Je
 
 ## Logowanie przez Pocket ID (HOM-231)
 
-Pod adresem **`https://lab.home:8090`** (Caddy w CT 107) można logować się passkeyem przez [Pocket ID](../pocket-id/README.md) (przycisk OIDC na stronie logowania). Hasło konta `admin` działa dalej: to konto awaryjne (sejf: `File Browser — admin`). Pod `http://192.168.51.12:8090` OIDC nie zadziała (adres powrotu jest tylko pod `lab.home`).
+Pod adresem **`https://lab.home:8090`** (Caddy w CT 107) można logować się passkeyem przez [Pocket ID](../../../../deploy/pocket-id/README.md) (przycisk OIDC na stronie logowania). Hasło konta `admin` działa dalej: to konto awaryjne (sejf: `File Browser — admin`). Pod `http://192.168.51.12:8090` OIDC nie zadziała (adres powrotu jest tylko pod `lab.home`).
 
 | Pole | Wartość |
 |---|---|
@@ -70,8 +70,8 @@ Wdrożenie (agent, `ssh docker`), gdy `.env` jest wypełniony:
 ```bash
 cd /opt/filebrowser
 curl -s http://lab.home/homelab-ca.crt > homelab-ca.crt
-cp ~/homelab/deploy/filebrowser/docker-compose.yml .
-cp ~/homelab/deploy/filebrowser/data/config.yaml data/
+cp ~/homelab/.ai/modules/filebrowser/kod/docker-compose.yml .
+cp ~/homelab/.ai/modules/filebrowser/kod/data/config.yaml data/
 docker compose up -d
 docker logs filebrowser 2>&1 | grep -i 'auth methods\|oidc'
 ```
@@ -81,5 +81,5 @@ Bez `.env` FileBrowser też wstaje (OIDC z pustym klientem), ale logowanie przez
 ## Kopia i aktualizacje
 
 - Kopia: `/opt/filebrowser` (konfiguracja, baza, hasło) w `vzdump` CT 101; same pliki w nocnym backupie mediów na PBS (HOM-96). Cache nie wymaga kopii.
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) proponuje tylko tagi z tym samym sufiksem `-stable`. WUD w CT 101 ma etykietę `wud.tag.include` z kanałem stable. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) proponuje tylko tagi z tym samym sufiksem `-stable`. WUD w CT 101 ma etykietę `wud.tag.include` z kanałem stable. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../../../docs/aktualizacje.md).
 - Wdrożenie zmian z repo: `ssh pve-op app-diff filebrowser`, potem `ssh pve-op app-deploy filebrowser` ([`manifest.json`](manifest.json), HOM-417) instaluje `docker-compose.yml`. `data/config.yaml` zostaje ręcznie (`cp` jak wyżej i `docker compose restart filebrowser`), bo pve-op nie pisze do katalogu danych aplikacji; tak samo jak w stosie `wymiana`. `homelab-ca.crt` musi leżeć w `/opt/filebrowser` przed `up` (inaczej Docker założy katalog).

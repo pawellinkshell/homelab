@@ -2,9 +2,9 @@
 type: Module
 description: Module filebrowser - FileBrowser Quantum in CT 101 on :8090, context media of personal-data; browser uploads of films, music and documents into watched folders, password login plus Pocket ID, deployed automatically except data/config.yaml.
 parent: personal-data
-code_refs: [deploy/filebrowser/**]
-docs: [deploy/filebrowser/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/dokumenty.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
+code_refs: [.ai/modules/filebrowser/kod/**]
+docs: [.ai/modules/filebrowser/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/dokumenty.md, docs/sekrety.md, docs/aktualizacje.md]
+generated: {by: claude-code/homelab, at: 2026-12-08T18:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: filebrowser
@@ -12,9 +12,9 @@ stale_after: "2027-03-04"
 Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): the web upload door for the owner's files from a computer or iPhone. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [apply-config](@/skills/apply-config/SKILL.md), [oidc-client](@/skills/oidc-client/SKILL.md). Sources in brackets.
 
 ## Facts
-- Stack `filebrowser` in `/opt/filebrowser`: one container, image `gtstef/filebrowser` on a `X.Y.Z-stable` tag pinned by digest, runs as `1000:1000`, limit 256m. [`deploy/filebrowser/docker-compose.yml`]
+- Stack `filebrowser` in `/opt/filebrowser`: one container, image `gtstef/filebrowser` on a `X.Y.Z-stable` tag pinned by digest, runs as `1000:1000`, limit 256m. [`.ai/modules/filebrowser/kod/docker-compose.yml`]
 - Access: `http://192.168.51.12:8090` (published on the CT 101 address only); `https://lab.home:8090` through Caddy in CT 107; off home `https://pliki.tail5ef6d5.ts.net`, a node of the shared [tailnet](okf:platform/services/tailnet) stack. The stack has no sidecar and no Funnel. [compose `ports`; `deploy/lab/Caddyfile`; `deploy/tailnet/ts-config/pliki/serve.json`]
-- Sources in the UI (all `defaultEnabled`): `media` (`/mnt/crucial/media`), `do-importu` (`dokumenty/consume`), `do-konwersji` and `do-druku` (same names under `/mnt/crucial/dokumenty`). New files get mode 664, folders 775. [compose `volumes`; `deploy/filebrowser/data/config.yaml`]
+- Sources in the UI (all `defaultEnabled`): `media` (`/mnt/crucial/media`), `do-importu` (`dokumenty/consume`), `do-konwersji` and `do-druku` (same names under `/mnt/crucial/dokumenty`). New files get mode 664, folders 775. [compose `volumes`; `.ai/modules/filebrowser/kod/data/config.yaml`]
 - Uploads become events: films into `filmy/` (`media.film.uploaded`), music into `muzyka-do-importu/` (`media.track.uploaded`), documents into `do-importu` or `do-konwersji` (`scan.uploaded`; the files disappear once imported). `do-druku` holds sheets to print. [README; `docs/dokumenty.md`; [events.yaml](@/agent/events.yaml)]
 - Login: password (min 12, no signup) with the local `admin` as fallback; OIDC with Pocket ID is enabled in the config, callback only under `https://lab.home:8090` (`trustProxyHeaders`), group `filebrowser_admin` = admin, TLS verified with the homelab CA through `SSL_CERT_DIR`. Standard: [sso](okf:platform/standards/sso). [config; compose; README „Logowanie przez Pocket ID (HOM-231)”]
 - Secrets, names only: `/opt/filebrowser/.env` (`FILEBROWSER_OIDC_CLIENT_ID`, `FILEBROWSER_OIDC_CLIENT_SECRET`, optional for the start) and `/opt/filebrowser/admin-password` (vault entry `File Browser — admin`). Standard: [secrets](okf:platform/standards/secrets). [compose `env_file`; `.env.example`; `docs/sekrety.md`]
@@ -28,7 +28,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - `pliki`: Tailscale node name under which the UI is reached off home.
 
 ## Do
-- Change the stack in `deploy/filebrowser/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
+- Change the stack in `.ai/modules/filebrowser/kod/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## Don't
 - Never mount more than the media and document folders; never drop the password login.
