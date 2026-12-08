@@ -195,6 +195,12 @@ class OtherIssueNumber(unittest.TestCase):
         self.assertEqual(len(self.out("A1: (xHOM-7, HOM-9) `grep x` → ok")), 1)
         self.assertEqual(self.out("A1: (HOM-7, HOM-9.) `grep x` → ok"), [])
 
+    def test_issue_header_token_is_whole(self):  # B5 of review db030a13
+        issue = "HOM-7-notes: tytuł\n\n## Kryteria akceptacji\n\n* A1: x\n"
+        self.assertEqual(self.out("A1: (HOM-9) `grep x` → ok", issue), [])
+        self.assertIsNone(kd.issue_number("HOM-7-notes: tytuł"))
+        self.assertEqual(kd.issue_number("HOM-7: tytuł"), "7")
+
     def test_unknown_issue_number_as_before(self):  # A3
         self.assertEqual(self.out("A1: (HOM-1138) `grep x` → ok", "## Kryteria akceptacji\n\n* A1: x\n"), [])
 
