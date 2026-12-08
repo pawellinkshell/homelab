@@ -264,6 +264,67 @@ class Pass(unittest.TestCase):
         self.assertNotIn("homepage", st["czeka"])
         self.linear.assert_not_called()
 
+    MIXED_HIST = [commit("c2", "Aktualizacje: x (#31)"), commit("c1", "agent (#30)", bot=False),
+                  commit("old", "")]
+
+    def test_mixed_batch_comment_path_opens_agent_issue(self):
+        """HOM-1256 A1: a mixed batch (agent merge + Renovate with files besides docker-compose.yml)
+        is not deployed: besides the PR comment, an agent issue (MAX_TRIES call) says so."""
+        self.state()
+        rc, calls, fake, st = self.go(self.MIXED_HIST, {"c1": ["deploy/homepage/docker-compose.yml"],
+                                                        "c2": ["deploy/homepage/Dockerfile"]})
+        self.assertEqual(calls, [])
+        self.assertEqual(self.linear.call_count, 1)
+        self.assertEqual(self.linear.call_args.kwargs["labels"], r.AGENT_LABELS)
+        self.assertTrue(self.linear.call_args.kwargs["key"].startswith("renowacja-partia:homepage:"))
+        self.assertEqual([n for n, _ in fake.comments()], ["30", "31"])
+        self.assertTrue(all("https://l/HOM-900" in b for _, b in fake.comments()))
+        self.assertNotIn("homepage", st["czeka"])
+
+    def test_mixed_batch_manual_files_exit_opens_agent_issue(self):
+        """HOM-1256 A1: wdroz.py exit 6 in a mixed batch: PR comment and an agent issue."""
+        self.state()
+        rc, calls, fake, st = self.go(self.MIXED_HIST, {"c1": ["deploy/homepage/docker-compose.yml"],
+                                                        "c2": ["deploy/homepage/docker-compose.yml"]},
+                                      wdroz=(r.MANUAL_FILES, "ręczne pliki: Dockerfile"))
+        self.assertEqual(calls, ["homepage"])
+        self.assertEqual(self.linear.call_count, 1)
+        self.assertEqual(self.linear.call_args.kwargs["labels"], r.AGENT_LABELS)
+        self.assertTrue(all("https://l/HOM-900" in b for _, b in fake.comments()))
+        self.assertNotIn("homepage", st["czeka"])
+
+    def test_mixed_batch_issue_waits_for_linear(self):
+        """HOM-1256 A1: Linear down → no PR comment, the batch stays queued; after MAX_TRIES the
+        comment goes without the issue and the batch leaves the queue."""
+        self.state()
+        files = {"c1": ["deploy/homepage/docker-compose.yml"], "c2": ["deploy/homepage/Dockerfile"]}
+        with mock.patch.object(r, "agent_issue", side_effect=r.Fail("Linear down")):
+            rc, calls, fake, st = self.go(self.MIXED_HIST, files)
+            self.assertEqual(fake.comments(), [])
+            self.assertEqual(st["czeka"]["homepage"]["proby"], 1)
+            for _ in range(2, r.MAX_TRIES + 1):
+                rc, calls, fake, st = self.go([commit("c2", ""), commit("old", "")], {})
+        self.assertEqual(len(fake.comments()), 2)
+        self.assertTrue(all("nie powstało" in b for _, b in fake.comments()))
+        self.assertNotIn("homepage", st["czeka"])
+
+    def test_killed_wdroz_holds_the_stack(self):
+        """HOM-1241 p.1: wdroz.py killed at WDROZ_TIMEOUT = state unknown: a smoke ❌ (issue, hold),
+        never a retry that deploys again; its partial output keeps the rollback marker."""
+        err = subprocess.TimeoutExpired("wdroz.py", r.WDROZ_TIMEOUT, output=b"wdroz: x " + r.ROLLED.encode())
+        with mock.patch.object(r.subprocess, "run", side_effect=err):
+            rc, out = r.wdroz("homepage")
+        self.assertEqual(rc, 1)
+        self.assertIn(r.ROLLED, out)
+        self.assertIn(r.KILLED, out)
+        self.assertIsNone(r.rollback_state(out))  # killed mid-rollback: no „wycofany”, no revert PR
+        with mock.patch.object(r, "linear_issue", return_value=("HOM-1", "u")) as li,                 mock.patch.object(r, "revert_pr") as rp:
+            _, _, revert = r.fail_report("homepage", {"prs": [1], "commits": ["a"]}, out, "h", False)
+        rp.assert_not_called()
+        self.assertIsNone(revert)
+        self.assertIn("stan nieznany", li.call_args[0][1])
+        self.assertIn("PR cofającego nie ma: stan po przerwaniu", li.call_args[0][1])
+
     def test_owner_ask_links_the_renovate_pr(self):
         """HOM-1192 B5: in a mixed batch the release notes are the Renovate PR's."""
         with mock.patch.object(r, "linear_issue", return_value=("HOM-1", "u")) as li:
@@ -463,8 +524,8 @@ class Pass(unittest.TestCase):
         hist = [commit("c2", "y (#71)"), commit("c1", "x (#70)"), commit("old", "")]
         files = {"c1": ["deploy/homepage/docker-compose.yml"],
                  "c2": ["deploy/jellyfin/docker-compose.yml"]}
-        start = dt.datetime(2026, 11, 14, 0, 40)
-        times = [start, start, dt.datetime(2026, 11, 14, 1, 1)]  # homepage, its ✅, jellyfin
+        start = dt.datetime(2026, 11, 13, 23, 50)  # LEAD 95 min before 01:30
+        times = [start, start, dt.datetime(2026, 11, 13, 23, 56)]  # homepage, its ✅, jellyfin
         rc, calls, fake, st = self.go(hist, files, now=start,
                                       clock=lambda: times.pop(0) if len(times) > 1 else times[0])
         self.assertEqual(calls, ["homepage"])
@@ -532,6 +593,23 @@ class Pass(unittest.TestCase):
         rc, calls, fake, st = self.go(hist, {"c3": ["deploy/paperless/docker-compose.yml"]},
                                       linear_open=False)
         self.assertEqual((calls, st["wstrzymane"]), (["paperless"], {}))
+
+    def test_hold_is_saved_before_the_pr_comments(self):
+        """HOM-1241, review B round 2: a failing PR comment after a smoke ❌ keeps the hold."""
+        self.state()
+
+        class BrokenComments(FakeGH):
+            def __call__(self, path, method="GET", fields=None):
+                if method == "POST" and path.endswith("/comments"):
+                    raise r.Fail("gh api POST comments: 502")
+                return super().__call__(path, method, fields)
+        hist = [commit("c1", "x (#43)"), commit("old", "")]
+        with mock.patch.object(r, "revert_pr", return_value=None),                 mock.patch.object(r, "gh", side_effect=BrokenComments(hist, {"c1": ["deploy/paperless/docker-compose.yml"]})),                 mock.patch.object(r, "clock", return_value=DAY),                 mock.patch.object(r, "wdroz", return_value=(1, "smoke ❌ → wycofuję")),                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "https://l/HOM-900")),                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            try:
+                r.one_pass(DAY)
+            except r.Fail:
+                pass
+        self.assertEqual(r.load()["wstrzymane"], {"paperless": "HOM-900"})
 
     def test_failed_rollback_no_revert_pr_and_ask_says_new_version(self):
         self.state()
