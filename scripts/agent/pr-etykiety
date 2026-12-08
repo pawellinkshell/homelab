@@ -77,6 +77,13 @@ MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review run=\S+ sha=([0-9a-f]+) verd
 
 # ---------- pure functions (tested) ----------
 
+def _stack_move(f, name, prev):
+    """HOM-1271: a content-free rename deploy/<x>/... -> .ai/modules/<x>/kod/... whose old end is A/B too."""
+    m = re.match(r"\.ai/modules/([^/]+)/kod/", name)
+    return bool(m and f.get("changes") == 0 and prev.startswith("deploy/%s/" % m.group(1))
+                and am.classify(prev) in ("A", "B") and not am.runtime_file(prev))
+
+
 def klasa(files):
     """'A', 'B' or 'C' (owner merges) from GitHub PR file entries."""
     cls = set()
@@ -87,7 +94,8 @@ def klasa(files):
             c = "C"
         if f.get("status") == "removed" and not name.startswith("docs/"):
             c = "C"
-        if f.get("previous_filename") and not f["previous_filename"].startswith("docs/"):
+        prev = f.get("previous_filename")
+        if prev and not prev.startswith("docs/") and not _stack_move(f, name, prev):
             c = "C"
         cls.add(c)
     if not cls or "C" in cls:
