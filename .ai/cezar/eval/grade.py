@@ -977,6 +977,13 @@ def main(argv=None):
     regs = regressions(key, cur, prev)
     text = report(key, cur, prev, regs)
     print(text)
+    if a.head and cur["cases"] and all(
+            [r[0] for r in c["rows"]] == ["X1"] for c in cur["cases"].values()):
+        # HOM-1249: no case step finished (run 43c75a38874d: claude not on PATH, exit 127 x6) is
+        # the harness, not the PR; without EVAL-RESULT automerge counts no try (retryable).
+        print("\nEVAL-INFRA: no case step finished; infrastructure failure, not the verdict of head %s; "
+              "start the eval again" % a.head)
+        return 3
     if a.head:
         print("\n" + result_line(cur, a.head))
     if not a.no_save:
