@@ -159,8 +159,8 @@ class Pass(unittest.TestCase):
         self.assertIn("bez automatycznego wdrożenia", body)
         self.assertIn("nie powstało", body)
 
-    def test_renovate_deploys_compose_only_of_auto_and_wud_krytyczne(self):
-        """HOM-1192 (narrow): Renovate deploys wud-krytyczne and AUTO stacks, compose file only;
+    def test_renovate_deploys_compose_only_of_auto_stacks(self):
+        """HOM-1192 (narrow): Renovate deploys AUTO stacks, compose file only;
         Dockerfile/requirements, beets and tailnet only get a comment."""
         self.state()
         hist = [commit("c3", "z (#26)"), commit("c2", "y (#25)"), commit("c1", "x (#24)"),
@@ -169,10 +169,8 @@ class Pass(unittest.TestCase):
                  "c2": ["deploy/beets/essentia/requirements.txt", "deploy/tailnet/docker-compose.yml"],
                  "c3": ["deploy/wud-krytyczne/docker-compose.yml"]}
         rc, calls, fake, st = self.go(hist, files)
-        self.assertEqual(calls, ["wud-krytyczne"])
-        bodies = dict(fake.comments())
-        self.assertIn("docker-compose.yml", bodies["24"])
-        self.assertTrue(bodies["26"].startswith("✅"))
+        self.assertEqual(calls, [])
+        self.assertIn("docker-compose.yml", dict(fake.comments())["24"])
         # a smoke ❌ rolls back and labels `wycofane`, as for every automatic stack
         self.state()
         rc, calls, fake, st = self.go([commit("c1", "x (#24)"), commit("old", "")],
@@ -203,12 +201,16 @@ class Pass(unittest.TestCase):
 
     def test_tryb_branches(self):
         """HOM-1192 A3: the one branching of renowacja."""
-        bot, other = {"files": ["deploy/x/docker-compose.yml"]}, {"files": [], "inne": True}
+        bot = {"files": ["deploy/x/docker-compose.yml"], "renovate": True}
+        other = {"files": [], "inne": True}
         self.assertEqual(r.tryb("homepage", bot), ("wdroz", None))
-        self.assertEqual(r.tryb("jellyfin", {"files": ["deploy/jellyfin/Dockerfile"]})[0], "komentarz")
+        self.assertEqual(r.tryb("jellyfin", {"files": ["deploy/jellyfin/Dockerfile"], "renovate": True})[0], "komentarz")
         self.assertEqual(r.tryb("beets", bot)[0], "wlasciciel")         # no backup before deploy
-        self.assertEqual(r.tryb("wud-krytyczne", {"files": ["deploy/wud-krytyczne/docker-compose.yml"]}),
-                         ("wdroz", None))
+        wud = {"files": ["deploy/wud-krytyczne/docker-compose.yml"]}
+        self.assertEqual(r.tryb("wud-krytyczne", wud | {"renovate": True})[0], "komentarz")  # no Jev rule
+        self.assertEqual(r.tryb("wud-krytyczne", wud | {"inne": True}), ("wdroz", None))
+        batch = {"files": ["deploy/poczta/Dockerfile"], "inne": True, "renovate": True}
+        self.assertEqual(r.tryb("poczta", batch)[0], "komentarz")        # mixed batch, Renovate Dockerfile
         self.assertEqual(r.tryb("zdrowie", bot)[0], "wlasciciel")  # Grafana migrates its DB
         self.assertEqual(r.tryb("tailnet", bot)[0], "komentarz")        # Serve routes: by hand
         self.assertEqual(r.tryb("tailnet", other), ("wdroz", None))
