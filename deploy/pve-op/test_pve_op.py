@@ -2246,6 +2246,13 @@ class SelfUpdate(DeployBase):
                 self.assertIn("skipped=2", tail)
 
 
+def load_stosy():
+    spec = importlib.util.spec_from_file_location("stosy", STOSY)
+    stosy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(stosy)
+    return stosy
+
+
 class StackDir(DeployBase):
     """HOM-1156: stack files come from .ai/modules/<x>/kod/ when it exists, else deploy/<x>/."""
 
@@ -2314,12 +2321,16 @@ class StackDir(DeployBase):
 
     def test_kod_that_is_not_a_directory_is_not_followed(self):
         self.ur_commit()
-        self.commit({".ai/modules/glances/kod": "a file\n"},
-                    symlinks=[(".ai/modules/update-report/kod", "../../../deploy/homepage"),
-                              (".ai/modules/smoke", "../../deploy")])
+        # both links end in real directories, so only the link itself makes them no new place
+        self.commit({".ai/modules/glances/kod": "a file\n", "deploy/smoke/kod/x": "x\n"},
+                    symlinks=[(".ai/modules/update-report/kod", "../../../deploy/update-report"),
+                              (".ai/modules/smoke", "../../deploy/smoke")])
         commit = po.fetch_main()
+        stosy = load_stosy() if os.path.isfile(STOSY) else None
         for name in ("update-report", "glances", "smoke"):
             self.assertEqual(po.stack_dir(commit, name), f"deploy/{name}")
+            if stosy:  # the real lookups of both resolvers agree on the same symlinks
+                self.assertEqual(stosy.katalog(name, root=self.src), f"deploy/{name}", name)
         # a symlink inside the new place is refused like in deploy/
         self.commit({".ai/modules/bramka/kod/x": "x\n"},
                     symlinks=[(".ai/modules/bramka/kod/manifest.json", "x")])
@@ -2348,9 +2359,7 @@ class StackDir(DeployBase):
 
     @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy has no scripts/smoke/")
     def test_a3_parity_with_stosy(self):
-        spec = importlib.util.spec_from_file_location("stosy", STOSY)
-        stosy = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(stosy)
+        stosy = load_stosy()
         self.assertEqual(po.KORZENIE, stosy.KORZENIE)
         names = POL["deploy"]["components"] + POL["apps"]["stacks"]
         self.assertEqual(set(names), set(stosy.stosy(ROOT)))
