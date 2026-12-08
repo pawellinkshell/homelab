@@ -184,7 +184,11 @@ class OwnerInboxTest(unittest.TestCase):
         self.assertEqual(self.run_cli("check", str(p)), (0, "ok\n"))
         self.assertEqual(names("scal PR #5 i _#1096_"), ["5", "1096"])  # B3: markdown italics
         self.assertEqual(names("scal PR #5 oraz PR: 1096"), ["5", "1096"])  # B3 round 2: PR: in a list
-        for name in ("scal PR 1096", "scal #1096", "scal PR #5 i _#1096_", "scal PR #5 oraz PR: 1096"):
+        for spelled in ("PR: 1096", "PR-a: 1096", "PR-em 1096"):  # B3 round 3: one label pattern for head and tail
+            self.assertEqual(names("scal " + spelled), ["1096"])
+            self.assertEqual(names("scal PR #5 oraz " + spelled), ["5", "1096"])
+        for name in ("scal PR 1096", "scal #1096", "scal PR #5 i _#1096_", "scal PR #5 oraz PR: 1096",
+                     "scal PR #5 oraz PR-a: 1096", "scal PR-em 1096", "scal PR: 1096"):
             with self.subTest(name):
                 p.write_text(GOOD.replace("scal PR #5", name))
                 rc, out = self.run_cli("check", str(p))
