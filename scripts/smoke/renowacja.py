@@ -428,7 +428,7 @@ def provenance(e):
     """HOM-1192: an entry queued before the flags: classify its commits by SHA; on a GitHub error it stays unknown."""
     try:
         cs = [gh(f"repos/{REPO}/commits/{sha}") for sha in e["commits"]]
-    except Fail:
+    except (Fail, OSError, subprocess.SubprocessError, ValueError):  # timeout, no gh, bad JSON: retry next pass
         return
     e["inne"] = any(not is_renovate(c) for c in cs)
     e["renovate"] = any(is_renovate(c) for c in cs)
