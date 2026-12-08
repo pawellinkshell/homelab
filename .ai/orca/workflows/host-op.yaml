@@ -81,7 +81,7 @@ nodes:
 
       Build a matrix with one row per criterion:
       | # | Criterion | Result | Evidence |
-      Rows A1..An: each item of the task's „Kryteria akceptacji”, as is; if there is no
+      Rows A<n>: each item of the task's „Kryteria akceptacji”, as is; n is the label the item starts with (`A3:`, `A3.`, `**A3**`) when every item has its own, else its position, as scripts/agent/kryteria-dowody numbers them. If there is no
       such section, A1 is "the plan reaches the task's goal".
       P1 every operation is needed for the goal; nothing extra
       P2 targets and units are the right ones (check with pve-diag and docs/pve-op.md)
