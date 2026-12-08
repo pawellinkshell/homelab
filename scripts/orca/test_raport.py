@@ -135,10 +135,18 @@ class RaportTest(unittest.TestCase):
 
     def test_blad_names_branch_without_pr(self):
         """HOM-1207 A2: a pushed branch with no PR is named in the Linear comment."""
-        self.run.update(pr=None, branch="hom-9-abc")
+        self.run.update(pr=None, branch="hom-9-abc", steps=[{"id": "push", "status": "done"}])
         self.assertIn("hom-9-abc", raport.build("blad", self.run, self.gd))
         self.run["pr"] = 5
         self.assertNotIn("hom-9-abc", raport.build("blad", self.run, self.gd))
+
+    def test_blad_no_branch_claim_before_push(self):
+        """HOM-1207 review C1: the branch is set at worktree creation; claim a push only after `push` is done."""
+        for steps in ([{"id": "checks", "status": "failed"}], [{"id": "push", "status": "failed"}], []):
+            self.run.update(pr=None, branch="hom-9-abc", steps=steps)
+            out = raport.build("blad", self.run, self.gd)
+            self.assertNotIn("hom-9-abc", out)
+            self.assertNotIn("wypchnięta", out)
 
     def test_pr_text_eval_rule_matches_forma(self):
         """HOM-1207 A1: every path of the `Eval:` rule that needs agent-eval-rfc, and listed in the
