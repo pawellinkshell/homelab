@@ -101,14 +101,27 @@ def known_ids(events):
 
 
 # --- deploys -------------------------------------------------------------------------------
+def _stosy():
+    loader = importlib.machinery.SourceFileLoader("stosy", str(HERE.parent / "smoke" / "stosy.py"))
+    spec = importlib.util.spec_from_loader("stosy", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
 def images(sha, stos):
-    """Images of deploy/<stos>/docker-compose.yml at sha in the local repo; [] when unknown."""
-    try:
-        r = subprocess.run(["git", "-C", str(REPO), "show", "%s:deploy/%s/docker-compose.yml"
-                            % (sha, stos)], capture_output=True, text=True, timeout=10)
-    except (subprocess.TimeoutExpired, OSError):
-        return []
-    if r.returncode:
+    """Images of <stack dir>/docker-compose.yml at sha in the local repo; [] when unknown. The
+    stack dir is the first pattern of KORZENIE (scripts/smoke/stosy.py) that has the file."""
+    for pattern in _stosy().KORZENIE:
+        try:
+            r = subprocess.run(["git", "-C", str(REPO), "show", "%s:%s/docker-compose.yml"
+                                % (sha, pattern.format(x=stos))], capture_output=True, text=True,
+                               timeout=10)
+        except (subprocess.TimeoutExpired, OSError):
+            return []
+        if not r.returncode:
+            break
+    else:
         return []
     found = [m.strip("\"'") for m in re.findall(r"^\s*image:\s*(\S+)", r.stdout, re.M)]
     return list(dict.fromkeys(found))
