@@ -238,7 +238,7 @@ nodes:
       shell runs the backticks; Write/Edit are denied under .git), one JSON object:
         "tytul": Polish PR title, at most 72 characters, ending with ` ({{issue}})`
         "zmiany": 2–6 Polish bullet lines (`- …`) on what changed and why
-        "dowody": one string per acceptance criterion A<n> of the task (n numbered as in the matrix: the item's own label, else its position), `"A1=<evidence>"`;
+        "dowody": one string per acceptance criterion A<n> of the task (n is exactly the matrix row ID: the item's own label only when every item has its own, else every item's position), `"A1=<evidence>"`;
                   in one line. The next step accepts only these forms (the examples show the form,
                   never copy their content):
                   - a command in backticks and its result, then optionally file:line:
