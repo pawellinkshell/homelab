@@ -83,6 +83,27 @@ class TestSelection(unittest.TestCase):
         self.assertTrue({"manifests", "deploy-docs", "paperless-tests"} <= o)
         self.assertIn("deploy/paperless/terminy/test_terminy.py", scripts(["deploy/paperless/terminy/x.py"]))
 
+    def test_stack_in_module_code(self):
+        # HOM-1254 A3/A4: .ai/modules/<x>/kod/ (D12) gets the checks deploy/<x>/ gets
+        o = oracles([".ai/modules/paperless/kod/terminy/x.py"])
+        self.assertTrue({"manifests", "deploy-docs", "paperless-tests"} <= o, o)
+        for p in ("deploy/beets/x.py", ".ai/modules/beets/kod/essentia/x.py"):
+            self.assertEqual(matrix.stack_of(p), "beets", p)
+        for p in ("deploy/x.timer", ".ai/modules/beets/card.md", "scripts/x.py"):
+            self.assertIsNone(matrix.stack_of(p), p)
+        run = matrix.expand(M)["oracles"]["stos:beets"]["run"]
+        self.assertIn(".ai/modules/beets/kod/**/test_*.py", run)
+
+    def test_deploy_globs_have_module_code_twin(self):
+        # HOM-1254 A4: every deploy/<x> glob of the matrix also names .ai/modules/<x>/kod
+        lists = [t.get(k, []) for t in M["types"] for k in ("paths", "exclude", "exclude_keep")]
+        lists += [o.get("run", []) for o in M["oracles"].values()]
+        for globs in lists:
+            for g in (g for g in globs if g.startswith("deploy/")):
+                name, sep, tail = g[len("deploy/"):].partition("/")
+                want = f".ai/modules/{name}/kod/{tail}" if sep else ".ai/modules/*/kod/" + name
+                self.assertIn(want, globs, g)
+
     def test_service_folders(self):
         self.assertIn("service-facts", oracles(["foo.txt"]))  # HOM-380: always
         self.assertNotIn("service-folder-tests", oracles(["docs/foo.md"]))
