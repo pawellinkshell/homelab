@@ -741,6 +741,11 @@ class Contracts(unittest.TestCase):
 class HaWebhookGate(unittest.TestCase):
     """HOM-1240 A2: through :8206 only POST /api/webhook/<allowed id> reaches HA; any other HA path is refused."""
 
+    def setUp(self):
+        auth = mock.patch.object(smoke, "bramka_auth", return_value={"Authorization": "Bearer t"})
+        auth.start()
+        self.addCleanup(auth.stop)
+
     def answer(self, status, mark=True):
         body = smoke.BRAMKA_MARK + b": x" if mark else b""
         return mock.patch.object(smoke, "http", return_value=(status, {}, body))
