@@ -5,7 +5,7 @@ description: Matrix replay advisory and nightly, Codex review blocks class B (ow
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-05T21:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T16:00:00Z}
 sources:
   - {id: HOM-854, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-854"}
   - {id: HOM-860, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-860"}
