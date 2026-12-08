@@ -182,7 +182,8 @@ class OwnerInboxTest(unittest.TestCase):
         p = Path(self.tmp.name, "draft.md")
         p.write_text(GOOD.replace("(commit abc1234)", "(przebieg 7fc27ed8)"))
         self.assertEqual(self.run_cli("check", str(p)), (0, "ok\n"))
-        for name in ("scal PR 1096", "scal #1096"):
+        self.assertEqual(names("scal PR #5 i _#1096_"), ["5", "1096"])  # B3: markdown italics
+        for name in ("scal PR 1096", "scal #1096", "scal PR #5 i _#1096_"):
             with self.subTest(name):
                 p.write_text(GOOD.replace("scal PR #5", name))
                 rc, out = self.run_cli("check", str(p))
