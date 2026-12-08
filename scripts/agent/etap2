@@ -108,7 +108,10 @@ OPS_PATH = "deploy/pve-op/pve-op"
 LABEL = re.compile(r"(?<![\w-])(Przed wdrożeniem|Wdrożenie|Sprawdzenie|Wycofanie)\s*:", re.I)
 LABEL_FORM = "Sprawdzenie: <jak>; Wycofanie: <jak>"  # what the author writes; the step is generated
 NEGATION = re.compile(r"^\W*(?:brak|bez|nie|n/d)(?![\w])", re.I)  # a short closed list: the part says "none"
-HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)  # `\Z`: one pass over many unclosed openers
+# a code span as GitHub reads it: an unescaped run of N backticks closed by a run of exactly N (B5)
+CODE_SPAN = re.compile(r"(?<![\\`])(?P<t>`+)(?!`)(.+?)(?<!`)(?P=t)(?!`)", re.S)
+# a span or an HTML comment, whichever starts first: a comment marker inside a span is text, not a comment
+BODY_TOKEN = re.compile(CODE_SPAN.pattern + r"|<!--.*?(?:-->|\Z)", re.S)  # `\Z`: one pass over many unclosed openers
 NOISE = re.compile(r"(?<![\w-])(?:ssh|pve-op)(?![\w-])")
 # the only form that may name pve-op in a check or a rollback: the whole of one backtick pair (HOM-1143).
 # Arguments are the token of the pve-op program and its two options; each starts after one space, so it is linear.
@@ -141,7 +144,7 @@ def plan_text(body):
     heading, and the `## Wdrożenie` section of a PR body. HTML comments are dropped, the reader never
     sees them; their line breaks stay, so no later line moves up to a label."""
     out, inside, after, cont = [], False, False, False
-    for line in HTML_COMMENT.sub(lambda m: "\n" * m[0].count("\n") or " ", body or "").splitlines():
+    for line in BODY_TOKEN.sub(lambda m: m[0] if m["t"] else "\n" * m[0].count("\n") or " ", body or "").splitlines():
         s = line.strip()
         if s.startswith("#"):
             inside, after, cont = re.match(r"^#+\s*Wdrożenie\b", s) is not None, False, False
@@ -170,10 +173,6 @@ def plan_parts(text):
             dup.append(label)
         parts[label] = parts.get(label, "") + " " + x
     return parts, dup
-
-
-# a code span as GitHub reads it: an unescaped run of N backticks closed by a run of exactly N (B5)
-CODE_SPAN = re.compile(r"(?<![\\`])(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
 
 
 def other_pve_op(text, operations):
