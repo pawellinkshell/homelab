@@ -186,6 +186,10 @@ class OtherIssueNumber(unittest.TestCase):
         self.assertEqual(self.out("A1 (smoke): (HOM-7) `grep x` → ok"), [])
         self.assertEqual(self.out("A1: (`(cd scripts && python3 -m unittest)` → OK)"), [])
 
+    def test_closing_bold_between_notes(self):  # B5 of review e7792196
+        self.assertEqual(len(self.out("**A1 (smoke)**: (HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("**A1 (smoke)**: (HOM-7) `grep x` → ok"), [])
+
     def test_unknown_issue_number_as_before(self):  # A3
         self.assertEqual(self.out("A1: (HOM-1138) `grep x` → ok", "## Kryteria akceptacji\n\n* A1: x\n"), [])
 
