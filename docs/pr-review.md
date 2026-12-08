@@ -122,7 +122,9 @@ Gdy recenzent trafi na limit Claude („You've hit your 5-hour limit”), Cezar 
 
 Po wznowieniu agent uruchamia `scripts/agent/pr-review --result <przebieg>`. Krok `verdict` we wznowionym przebiegu się nie wykonuje, więc skrypt stosuje tę samą regułę do tekstu recenzji z ostatniego kroku: tekst musi zawierać `Head: <SHA>` tego commita, a ostatnia linia (bez znaczników `CEZ:`) to `VERDICT: pass`. Tak samo sprawdza to `automerge`.
 
-Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd API Cezara, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany, 7 przebieg przerwany limitem użycia (czekaj na wznowienie), 8 błędy formy PR albo odmowa ewaluacji, 11 ewaluacja przed recenzją ruszyła albo trwa, 12 głowica PR jest inna niż w `PR_REVIEW_GLOWICA` (ustawia ją timer; nic nie startuje).
+Pusty przebieg (HOM-1268): gdy krok modelu nie wystartował (kod kroku 126/127, np. brak `claude` w PATH po `ssh`, koszt 0, zero tokenów), to awaria infrastruktury, nie recenzja. `pr-review` kończy się kodem 13 (`verdict=infra`), nie wstawia komentarza ani FAIL-a, status zostaje żółty, przebieg nie liczy się do limitu, a ten sam commit można zrecenzować ponownie.
+
+Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd API Cezara, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany, 7 przebieg przerwany limitem użycia (czekaj na wznowienie), 13 pusty przebieg bez modelu (awaria hosta, uruchom ponownie), 8 błędy formy PR albo odmowa ewaluacji, 11 ewaluacja przed recenzją ruszyła albo trwa, 12 głowica PR jest inna niż w `PR_REVIEW_GLOWICA` (ustawia ją timer; nic nie startuje).
 
 ## Check „Cezar review” na PR (HOM-101)
 
@@ -165,7 +167,7 @@ Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji. Tu stra�
 PR klasy B scala się i wdraża bez człowieka, więc dostaje dwie recenzje tego samego SHA. `merge-guard` i `automerge` scalają klasę B tylko przy PASS obu recenzji tej samej głowy, w każdej rundzie; każdy FAIL drugiej recenzji blokuje, a tuż przed scaleniem oba czytają jeszcze raz statusy `Cezar review` i `Cezar review B` głowy ([HOM-1078](https://linear.app/pawel-linkshell-homelab/issue/HOM-1078), [HOM-1083](https://linear.app/pawel-linkshell-homelab/issue/HOM-1083), decyzja właściciela 2026-12-05, zastępuje D2 z [HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866) i [HOM-883](https://linear.app/pawel-linkshell-homelab/issue/HOM-883)):
 
 1. zwykłej recenzji `pr-review` (Opus, macierz kryteriów),
-2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Cezarze workflow `pr-review-b` (`.ai/cezar/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Sonnet), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `cezar-pr-review-b`, status commita „Cezar review B”, osobny limit przebiegów (5 ręcznie, budżet rund przy `merge-guard`).
+2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Cezarze workflow `pr-review-b` (`.ai/cezar/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Sonnet), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `cezar-pr-review-b`, status commita „Cezar review B” (tylko z przebiegu `merge-guard`; ręcznie uruchomiona druga recenzja publikuje status „Cezar review B (ręcznie)”, którego `merge-guard` ani `automerge` nie liczą, HOM-1257), osobny limit przebiegów (5 ręcznie, budżet rund przy `merge-guard`).
 
 W drugiej recenzji są trzy kontrole deterministyczne bez modelu, skrypt `scripts/agent/recenzja-b`. Zasady bierze zawsze z bazy (`origin/main`), nigdy z PR, więc PR nie poluzuje reguł, które go oceniają:
 

@@ -1049,6 +1049,17 @@ class PrReviewTest(unittest.TestCase):
         self.set_prior([{**prior(1, SHA), "workflow": "pr-review-b"}])
         self.assertEqual(self.start("--drugi").returncode, 6)
 
+    def test_hom1257_executor_review_b_keeps_the_merge_guard_context(self):
+        """HOM-1257 A1: only merge-guard's run (MERGE_GUARD_EXECUTOR=1) publishes `Cezar review B`."""
+        rec = run_rec()
+        rec[0]["workflow"] = "pr-review-b"
+        (self.tmp / "runs.json").write_text(json.dumps(rec))
+        (self.tmp / "posted.json").write_text("{}")
+        self.env["MERGE_GUARD_EXECUTOR"] = "1"
+        r = self.run_pr("--result", "run1-0000")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("context=Cezar review B -f", (self.tmp / "statuses").read_text())
+
     def test_second_review_result_own_marker(self):
         rec = run_rec()
         rec[0]["workflow"] = "pr-review-b"
@@ -1064,7 +1075,10 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("Druga recenzja Cezara (klasa B): PASS", comment)
         self.assertIn("<!-- cezar-pr-review-b run=run1-0000 sha=%s verdict=pass -->" % SHA, comment)
         self.assertNotIn("<!-- cezar-pr-review run=", comment)
-        self.assertIn("context=Cezar review B", (self.tmp / "statuses").read_text())
+        # HOM-1257: a hand-run review B has its own context, which merge-guard and automerge ignore
+        statuses = (self.tmp / "statuses").read_text()
+        self.assertIn("context=Cezar review B (ręcznie) ", statuses)
+        self.assertNotIn("context=Cezar review B -f", statuses)
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
         self.assertEqual(z["data"]["workflow"], "pr-review-b")
 
@@ -1202,6 +1216,33 @@ class OrcaReviewTest(unittest.TestCase):
         r = self.run_pr("--result", "%012x" % 0xabc001)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("Recenzja Orca: FAIL", (self.tmp / "comment").read_text())
+
+    def test_hom1268_run_without_model_is_infra_error_not_fail(self):
+        """HOM-1268 A1: the model step never started (exit 127, no tokens): exit 13, no comment,
+        no verdict status, not counted toward the limit, the same head may be reviewed again."""
+        dead = orca_run(1, SHA, summary="", limit=True)
+        dead["steps"][0].update(status="done")  # #1104: the walk still reached `verdict` and said fail
+        dead["graphState"]["taken"] = ["review-opus.done->verdict", "verdict.fail->failed"]
+        dead["steps"][0]["outputs"].update(exitCode=127)
+        dead["costUsd"] = 0
+        dead["tokensUsed"] = {"input": 0, "output": 0}
+        self.orca([dead])
+        r = self.run_pr("--result", dead["id"])
+        self.assertEqual(r.returncode, 13, r.stdout + r.stderr)
+        self.assertIn("verdict=infra", r.stdout)
+        self.assertFalse((self.tmp / "comment").exists())
+        self.assertNotIn("state=failure", (self.tmp / "statuses").read_text() if (self.tmp / "statuses").exists() else "")
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("run 1 of 5", r.stdout)
+
+    def test_hom1268_failed_step_with_cost_is_still_a_run(self):
+        """A step that exited 127 but burned tokens is no empty run: it keeps its old handling."""
+        run = orca_run(1, SHA, summary="", limit=True)
+        run["steps"][0]["outputs"].update(exitCode=127)
+        run["costUsd"] = 0.4
+        self.orca([run])
+        self.assertEqual(self.run_pr("87", "--issue-file", str(self.tmp / "issue.md")).returncode, 6)
 
     def long_review(self, keep_file):
         """HOM-807: a FAIL review longer than the engine's 20000-character summary limit."""
