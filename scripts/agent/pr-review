@@ -966,7 +966,9 @@ def orca_no_model(run):
         return False
     if any((run.get("tokensUsed") or {}).values()):
         return False
-    return any((s.get("outputs") or {}).get("exitCode") in (126, 127) for s in run.get("steps") or [])
+    # only a model step (outputs.runner) counts: a check step exiting 127 is a real failure (review B of #1110, B3)
+    return any((s.get("outputs") or {}).get("runner") and (s.get("outputs") or {}).get("exitCode") in (126, 127)
+               for s in run.get("steps") or [])
 
 
 CHECKS_NODE = "checks"

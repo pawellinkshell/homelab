@@ -1249,6 +1249,17 @@ class OrcaReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("Recenzja Orca: FAIL", (self.tmp / "comment").read_text())
 
+    def test_hom1257_check_step_exit_127_is_not_a_model_outage(self):
+        """Review B of #1110, B3: exit 127 of a non-model step (a deterministic check) with no cost is
+        no infrastructure outage: the run keeps counting and its FAIL is posted."""
+        run = orca_run(1, SHA)
+        run["costUsd"] = 0
+        run["steps"].append({"id": "kontrole", "status": "failed", "outputs": {"exitCode": 127}})
+        mod = pr_review_module()
+        self.assertFalse(mod.orca_no_model(dict(run, _silnik="orca")))
+        run["steps"][0]["outputs"]["exitCode"] = 127  # the model step itself died at start
+        self.assertTrue(mod.orca_no_model(dict(run, _silnik="orca")))
+
     def test_hom1268_run_without_model_is_infra_error_not_fail(self):
         """HOM-1268 A1: the model step never started (exit 127, no tokens): exit 13, no comment,
         no verdict status, not counted toward the limit, the same head may be reviewed again."""
