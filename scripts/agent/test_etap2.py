@@ -216,6 +216,17 @@ class RulesTest(unittest.TestCase):
         for text in ("`" + cmd + "`", "`x` and `" + cmd + "`", "``" + cmd + "``"):
             self.assertTrue(et.plan(body(check=text), STACK, "B")["ok"], text)
 
+    def test_an_argument_longer_than_pve_op_allows_is_not_a_command(self):
+        """HOM-1143 B5 (run 171d2925f4ba): pve-op caps a token at 64 characters and a stack or component name at 40."""
+        ok, bad = "a" * 64, "a" * 65
+        for cmd, check in (("app-diff %s", True), ("status %s cezar.service", True), ("status 104 %s.service", True)):
+            good = "`ssh pve-op " + cmd % (ok if "." not in cmd else "a" * 56) + "`"
+            over = "`ssh pve-op " + cmd % bad + "`"
+            self.assertTrue(et.plan(body(check=good), STACK, "B")["ok"], good)
+            self.assertEqual(et.plan(body(check=over), STACK, "B")["braki"], [CHECK_CMD], over)
+        self.assertTrue(et.plan(body(back="`ssh pve-op deploy-rollback " + "a" * 40 + "`"), STACK, "B")["ok"])
+        self.assertEqual(et.plan(body(back="`ssh pve-op deploy-rollback " + "a" * 41 + "`"), STACK, "B")["braki"], [ROLL_CMD])
+
     def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
         """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
         for text in ("`ssh pve-op status`", "`ssh pve-op logs homepage`", "`ssh pve-op app-diff`",
