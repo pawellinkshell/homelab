@@ -227,6 +227,15 @@ class RulesTest(unittest.TestCase):
         self.assertTrue(et.plan(body(back="`ssh pve-op deploy-rollback " + "a" * 40 + "`"), STACK, "B")["ok"])
         self.assertEqual(et.plan(body(back="`ssh pve-op deploy-rollback " + "a" * 41 + "`"), STACK, "B")["braki"], [ROLL_CMD])
 
+    def test_app_operations_take_a_stack_name_and_both_deploy_layouts_need_a_plan(self):
+        """HOM-1143 B5 (run 1a33ee6fda96): pve-op reads the app argument as a stack name; automerge knows two layouts."""
+        self.assertEqual(et.plan(body(check="`ssh pve-op app-diff spliit.bak`"), STACK, "B")["braki"], [CHECK_CMD])
+        self.assertEqual(et.plan(body(back="`ssh pve-op app-rollback spliit.bak`"), STACK, "B")["braki"], [ROLL_CMD])
+        self.assertTrue(et.plan(body(back="`ssh pve-op app-rollback homepage`"), STACK, "B")["ok"])
+        files = [{"filename": ".ai/modules/homepage/kod/compose.yml"}, {"filename": ".ai/modules/beets/agent/agent.yaml"},
+                 {"filename": ".ai/modules/spliit/kod/README.md"}, {"filename": "deploy/jellyfin/x.yml"}]
+        self.assertEqual(et.deploy_targets(files), ["homepage", "jellyfin"])
+
     def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
         """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
         for text in ("`ssh pve-op status`", "`ssh pve-op logs homepage`", "`ssh pve-op app-diff`",
