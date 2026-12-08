@@ -79,7 +79,7 @@ EVID_HEAD = r"^\s*(?:(?:[*+-]|\d+[.)])\s*)?(?:\*+\s*)?(A\d+(?:\s*(?:,|i)\s*A\d+)
 NOTE_OPEN = re.compile(EVID_HEAD + r"\s*\(")
 EVID_LINE = re.compile(EVID_HEAD + r"(?:\s*\([^)]*\)(?:\s*\*+)?\s*[:.,–—-]|\s*[:.,)–—-])\s*(.*)$")
 # HOM-1201: the bracket right after `A<n>` (`A1 (HOM-5): …`) or right after its colon (`A1: (HOM-5) …`).
-NOTE_SEP = re.compile(r"\s*[:.,)–—-]?\s*")  # optional separator between notes
+NOTE_SEP = re.compile(r"\s*\**\s*[:.,)–—-]?\s*")  # optional separator between notes
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
 CODE = re.compile(r"`[^`\s][^`]*`")
 # HOM-682 test-first evidence: `test <name> czerwony @<sha1> → zielony @<sha2>`. After `@` an
