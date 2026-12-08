@@ -18,7 +18,7 @@ services:
     volumes:
       - /mnt/crucial/wymiana:/srv
       - ./data:/home/filebrowser/data
-      # Podglądy i archiwa: na Crucialu, nie na dysku CT 101 (jak w deploy/filebrowser).
+      # Podglądy i archiwa: na Crucialu, nie na dysku CT 101 (jak w .ai/modules/filebrowser/kod).
       - /mnt/crucial/cache/wymiana:/home/filebrowser/cache
     labels:
       # WUD: tylko kanał stable (są też tagi -beta i stable bez numeru).
