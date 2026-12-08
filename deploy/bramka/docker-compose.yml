@@ -29,6 +29,8 @@ services:
       PAPERLESS_TOKEN: ${PAPERLESS_TOKEN:-}
       PVE_TOKEN: ${PVE_TOKEN:-}
       HA_TOKEN: ${HA_TOKEN:-}
+      # HOM-1240: jedyny identyfikator webhooka HA, który :8206 przepuszcza (pr-powiadomienia). Puste = żaden.
+      HA_WEBHOOK_PR: ${HA_WEBHOOK_PR:-}
     ports:
       - "192.168.51.25:8200:8200"
       - "192.168.51.25:8201:8201"
