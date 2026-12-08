@@ -4,7 +4,7 @@ description: Platform service smoke - smoke checks of every stack and component 
 domain: foundations
 code_refs: [deploy/smoke/**, scripts/smoke/**]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T00:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T12:20:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: smoke

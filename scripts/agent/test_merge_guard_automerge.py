@@ -53,7 +53,7 @@ def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None
     said = []
     m = RENOWACJA
     state = {"ostatni": "o" * 40, "czeka": {stack: {"prs": [pr], "commits": [MERGE_SHA],
-                                                   "files": ["deploy/%s/x" % stack], "inne": True,
+                                                   "files": ["deploy/%s/x" % stack], "inne": True, "renovate": False,
                                                    "proby": tries}},
              "wstrzymane": {stack: held} if held else {}}
     patches = {
