@@ -154,8 +154,8 @@ def has_evidence(text):
 
 
 def code_positions(line):
-    """Positions inside backtick code spans (`` `a)` `` or ``` ``a`` ```): a bracket there closes nothing."""
-    code, opener = set(), None
+    """Positions of brackets that close nothing: inside backtick code spans and after a backslash."""
+    code, opener = {m.end() - 1 for m in re.finditer(r"\\[()]", line)}, None
     for run in re.finditer(r"`+", line):
         if opener is None:
             opener = run
