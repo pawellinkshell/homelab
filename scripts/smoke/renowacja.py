@@ -435,8 +435,9 @@ def collect(commits, pending):
             if not bot and stack not in SCALENIA | KOMPONENTY | set(RECZNE):
                 continue
             e = pending.setdefault(stack, {"prs": [], "commits": [], "files": []})
-            if e["commits"] and not (e.get("inne") or e.get("renovate")):
-                e["renovate"] = True  # queued before HOM-582/HOM-1192: only Renovate's commits had no flag
+            if e["commits"] and "renovate" not in e:
+                e["renovate"] = True  # queued before HOM-1192: a Renovate commit may be in it, flags never said
+            e.setdefault("renovate", False)
             e["inne" if not bot else "renovate"] = True
             if pr and pr not in e["prs"]:
                 e["prs"].append(pr)
@@ -681,14 +682,14 @@ def tryb(stack, entry):
     inne = entry.get("inne")  # HOM-582: a merge that is not only Renovate's
     if stack in RECZNE:
         # the agent's own merge alone, or a night-only component, is the agent's to deploy; a Renovate PR in the batch still gets the owner ask
-        return ("komentarz" if (inne and not entry.get("renovate")) or stack in KOMPONENTY
+        return ("komentarz" if (inne and entry.get("renovate") is False) or stack in KOMPONENTY
                 else "wlasciciel"), RECZNE[stack]
-    renovate = entry.get("renovate") or not inne  # entries queued before HOM-1192 carry neither flag
+    renovate = entry.get("renovate", True)  # no key = queued before HOM-1192, provenance unknown: count Renovate in
     other = [f for f in entry["files"] if not f.endswith("/docker-compose.yml")]
     if stack in AUTO and renovate and other:  # also in a batch with the agent's merge
         return "komentarz", (f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
                              f"obraz budowany lokalnie, automat wdraża tylko docker-compose.yml")
-    if inne and entry.get("renovate") and stack in (SCALENIA - AUTO) | KOMPONENTY:  # Renovate's part has no pipeline here
+    if inne and renovate and stack in (SCALENIA - AUTO) | KOMPONENTY:  # Renovate's part has no pipeline here
         return "komentarz", "w partii jest aktualizacja Renovate stosu lub komponentu, który po Renovate wdraża agent"
     if inne and (stack in SCALENIA or stack in KOMPONENTY):
         return "wdroz", None
