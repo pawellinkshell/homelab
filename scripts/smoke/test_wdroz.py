@@ -194,10 +194,16 @@ class Wdroz(unittest.TestCase):
             "  %-8s /opt/homepage/Dockerfile (0644)\n"
             "  changed  /opt/homepage/docker-compose.yml (0644)")
 
+    def test_manual_files_code_is_not_a_pve_op_code(self):
+        """HOM-1192 B1 (round 9): pve-op passes its own exits (1 failed, 2 usage, 3 denied, 4 precondition) through."""
+        self.assertNotIn(wdroz.MANUAL_FILES, (0, 1, 2, 3, 4, wdroz.DEPLOY_FAILED, 124, 255))
+        import renowacja
+        self.assertEqual(wdroz.MANUAL_FILES, renowacja.MANUAL_FILES)
+
     def test_renovate_run_leaves_manual_files_to_the_owner(self):
         """HOM-1192 B5 (round 8): `--renovate` and a changed file other than docker-compose.yml: exit 4, nothing deployed."""
         diff = self.DIFF % "changed"
-        self.assertEqual(self.go({"app-diff": (0, diff)}, [], flags=["--renovate"]), (4, ["app-diff"]))
+        self.assertEqual(self.go({"app-diff": (0, diff)}, [], flags=["--renovate"]), (wdroz.MANUAL_FILES, ["app-diff"]))
         self.assertEqual(self.go({"app-diff": (0, diff), "app-deploy": (0, INSTALLED)}, [PASS]),
                          (0, ["app-diff", "app-deploy"]))  # the agent's own merge deploys everything
         self.assertEqual(self.go({"app-diff": (0, self.DIFF % "unchanged"), "app-deploy": (0, INSTALLED)},

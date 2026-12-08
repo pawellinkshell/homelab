@@ -244,12 +244,21 @@ class Pass(unittest.TestCase):
         self.assertEqual(len(fake.comments()), 1)  # a Renovate part in a component batch: comment path
         self.assertNotIn("smoke", st["czeka"])
 
+    def test_pve_op_precondition_exit_stays_in_the_retry_queue(self):
+        """HOM-1192 B1 (round 9): pve-op deploy exits 4 on a failed precondition (cezar-idle): not manual files."""
+        self.state()
+        hist = [commit("c1", "x (#22)"), commit("old", "")]
+        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/homepage/docker-compose.yml"]},
+                                      wdroz=(4, "pve-op: precondition failed"))
+        self.assertEqual(fake.comments(), [])
+        self.assertEqual(st["czeka"]["homepage"]["proby"], 1)
+
     def test_manual_files_exit_is_a_comment_not_a_retry(self):
         """HOM-1192 B5 (round 8): wdroz.py exit 4 = files besides docker-compose.yml wait: PR comment, no retry, no issue."""
         self.state()
         hist = [commit("c1", "x (#22)"), commit("old", "")]
         rc, calls, fake, st = self.go(hist, {"c1": ["deploy/homepage/docker-compose.yml"]},
-                                      wdroz=(4, "ręczne pliki: Dockerfile"))
+                                      wdroz=(r.MANUAL_FILES, "ręczne pliki: Dockerfile"))
         self.assertEqual((calls, self.wdroz_flags), (["homepage"], [True]))  # Renovate-only run
         self.assertEqual(len(fake.comments()), 1)
         self.assertNotIn("homepage", st["czeka"])
