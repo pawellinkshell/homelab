@@ -222,6 +222,8 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.tryb("poczta", queued)[0], "komentarz")
         for st in ("tailnet", "wud-krytyczne"):  # Renovate's part of a mixed batch is not deployed
             self.assertEqual(r.tryb(st, {"files": [], "inne": True, "renovate": True})[0], "komentarz")
+        self.assertEqual(r.tryb("smoke", {"files": [], "inne": True, "renovate": True})[0], "komentarz")  # component
+        self.assertEqual(r.tryb("smoke", {"files": [], "inne": True}), ("wdroz", None))
         batch = {"files": ["deploy/poczta/Dockerfile"], "inne": True, "renovate": True}
         self.assertEqual(r.tryb("poczta", batch)[0], "komentarz")        # mixed batch, Renovate Dockerfile
         self.assertEqual(r.tryb("zdrowie", bot)[0], "wlasciciel")  # Grafana migrates its DB
