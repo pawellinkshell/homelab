@@ -13,10 +13,17 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 _SCIEZKA = re.compile(r"^(?:deploy/([^/]+)|\.ai/modules/([^/]+)/kod)/.")
 
 
+def _real_dir(root, path):
+    """A directory with no symlink on the way below root, like a tree entry in git (pve-op)."""
+    parts = path.split("/")
+    return os.path.isdir(os.path.join(root, path)) and not any(
+        os.path.islink(os.path.join(root, *parts[:i])) for i in range(1, len(parts) + 1))
+
+
 def katalog(name, exists=None, root=REPO):
     """Repo-relative directory of stack `name`: the first pattern that exists, else deploy/<name>."""
     if exists is None:
-        exists = lambda p: os.path.isdir(os.path.join(root, p))  # noqa: E731
+        exists = lambda p: _real_dir(root, p)  # noqa: E731
     for pattern in KORZENIE:
         path = pattern.format(x=name)
         if exists(path):
