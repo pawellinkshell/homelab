@@ -187,7 +187,7 @@ def note_ids(line):
             if not depth:
                 end = k
                 break
-        ids += re.findall(r"HOM-(\d+)", line[pos:end])
+        ids += re.findall(r"(?<![\w-])HOM-(\d+)(?![\w-])", line[pos:end])
         pos = end + 1
     return ids
 
