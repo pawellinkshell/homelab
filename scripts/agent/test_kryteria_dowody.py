@@ -176,6 +176,11 @@ class OtherIssueNumber(unittest.TestCase):
                      "A1: `grep x` → ok", "A1 (uwaga bez numeru): `grep x` → ok"):
             self.assertEqual(self.out(line), [], line)
 
+    def test_nested_parenthesis_in_note(self):  # B5 of review a47574b7
+        self.assertEqual(len(self.out("A1: (regression (old), HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("A1: (regression (old), HOM-7) `grep x` → ok"), [])
+        self.assertEqual(self.out("A1 (regression (old), HOM-7): `grep x` → ok"), [])
+
     def test_unknown_issue_number_as_before(self):  # A3
         self.assertEqual(self.out("A1: (HOM-1138) `grep x` → ok", "## Kryteria akceptacji\n\n* A1: x\n"), [])
 
