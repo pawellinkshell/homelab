@@ -179,6 +179,15 @@ class Pass(unittest.TestCase):
         self.assertIn(("POST", "24/labels", {"labels[]": "wycofane"}), self.labels(fake))
         self.assertEqual(st["wstrzymane"], {"jellyfin": "HOM-900"})
 
+    def test_legacy_queue_entry_keeps_renovate_provenance(self):
+        """HOM-1192: an entry queued without flags is Renovate's; an agent merge joining it keeps that."""
+        pending = {"immich": {"prs": [1], "commits": ["old"], "files": ["deploy/immich/docker-compose.yml"]}}
+        with mock.patch.object(r, "gh", return_value={"files": [{"filename": "deploy/immich/README.md"}]}), \
+                mock.patch.object(r, "pr_number", return_value=2), mock.patch.object(r, "is_renovate", return_value=False):
+            r.collect([{"sha": "new", "commit": {"message": "x (#2)"}}], pending)
+        self.assertEqual(r.tryb("immich", pending["immich"])[0], "wlasciciel")
+        self.assertIn("library.db", r.BACKUP["beets"])
+
     def test_stack_outside_apps_says_so(self):
         """HOM-1192 A4: no app-deploy pipeline → no deploy, a reason, no owner issue."""
         self.state()
@@ -211,6 +220,8 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.tryb("wud-krytyczne", wud | {"inne": True}), ("wdroz", None))
         queued = {"files": ["deploy/poczta/Dockerfile"]}  # persisted before HOM-1192: no flags at all
         self.assertEqual(r.tryb("poczta", queued)[0], "komentarz")
+        for st in ("tailnet", "wud-krytyczne"):  # Renovate's part of a mixed batch is not deployed
+            self.assertEqual(r.tryb(st, {"files": [], "inne": True, "renovate": True})[0], "komentarz")
         batch = {"files": ["deploy/poczta/Dockerfile"], "inne": True, "renovate": True}
         self.assertEqual(r.tryb("poczta", batch)[0], "komentarz")        # mixed batch, Renovate Dockerfile
         self.assertEqual(r.tryb("zdrowie", bot)[0], "wlasciciel")  # Grafana migrates its DB

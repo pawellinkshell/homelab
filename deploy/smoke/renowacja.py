@@ -435,6 +435,8 @@ def collect(commits, pending):
             if not bot and stack not in SCALENIA | KOMPONENTY | set(RECZNE):
                 continue
             e = pending.setdefault(stack, {"prs": [], "commits": [], "files": []})
+            if e["commits"] and not (e.get("inne") or e.get("renovate")):
+                e["renovate"] = True  # queued before HOM-582/HOM-1192: only Renovate's commits had no flag
             e["inne" if not bot else "renovate"] = True
             if pr and pr not in e["prs"]:
                 e["prs"].append(pr)
@@ -670,6 +672,9 @@ def order(stack):
     return (stack == "smoke", stack in KOMPONENTY, stack)
 
 
+BACKUP = {"beets": "`library.db` i plików muzyki z tagami, które import przepisuje (sprawdzi, że da się je odtworzyć)"}
+
+
 def tryb(stack, entry):
     """The one branching (HOM-1192): ("wdroz", None) deploy with smoke and rollback,
     ("wlasciciel", why) owner issue + PR comment, ("komentarz", why) PR comment only."""
@@ -683,6 +688,8 @@ def tryb(stack, entry):
     if stack in AUTO and renovate and other:  # also in a batch with the agent's merge
         return "komentarz", (f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
                              f"obraz budowany lokalnie, automat wdraża tylko docker-compose.yml")
+    if inne and entry.get("renovate") and stack in SCALENIA - AUTO:  # Renovate's part has no pipeline here
+        return "komentarz", "w partii jest aktualizacja Renovate stosu, który po Renovate wdraża agent"
     if inne and (stack in SCALENIA or stack in KOMPONENTY):
         return "wdroz", None
     if stack in AUTO:  # Renovate only: compose file, as before HOM-1192
@@ -715,7 +722,7 @@ def owner_ask(stack, entry, why, dry):
            f"wersję trzeba pominąć (agent doda regułę w `renovate.json`).\n\n"
            f"**Jak sprawdzić:** po wdrożeniu kafelek „Testy działania” na Homepage pokazuje "
            f"`{stack}` bez ❌, a agent wpisze tu wynik.\n\n"
-           f"**Co agent zrobi potem:** w ustalonym czasie zrobi kopię bazy, wdroży `{stack}` przez "
+           f"**Co agent zrobi potem:** w ustalonym czasie zrobi kopię {BACKUP.get(stack, 'bazy')}, wdroży `{stack}` przez "
            f"`wdroz.py {stack}` (test działania, wycofanie przy ❌), wpisze wynik i zamknie "
            f"zadanie.")
     if dry:
