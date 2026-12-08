@@ -714,6 +714,24 @@ class LinearKey(unittest.TestCase):
         self.assertEqual(len(comments), 1)
         self.assertTrue(issues[0]["description"].endswith("`agent-key: renowacja:x:abc`"))
 
+    def test_rejected_comment_is_a_failure_in_both_paths(self):
+        """HOM-1192 B (round 6): commentCreate.success == false is a failed ask (callers retry or
+        fall back to the PR comment), in the new-issue path and in the reused-issue path."""
+        linear, issues, comments = self.fake_linear()
+
+        def rejecting(query, variables=None):
+            res = linear(query, variables)
+            return {"commentCreate": {"success": False}} if "commentCreate" in query else res
+        with mock.patch.object(r, "linear", rejecting):
+            with self.assertRaises(r.Fail):  # new issue, ask rejected
+                r.linear_issue("T", "D", "ask", key="renowacja:x:rej")
+            self.assertEqual(len(issues), 1)
+            with self.assertRaises(r.Fail):  # reused issue, ask still missing and rejected again
+                r.linear_issue("T", "D", "ask", key="renowacja:x:rej")
+        with mock.patch.object(r, "linear", linear):  # accepted at last: no second issue
+            self.assertEqual(r.linear_issue("T", "D", "ask", key="renowacja:x:rej"), ("HOM-1", "u1"))
+        self.assertEqual(len(issues), 1)
+
     def test_stack_key_uses_newest_commit(self):
         self.assertEqual(r.stack_key("renowacja", "jellyfin", {"commits": ["a" * 40, "b" * 40]}),
                          "renowacja:jellyfin:" + "b" * 12)
