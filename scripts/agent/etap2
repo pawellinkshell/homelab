@@ -13,7 +13,7 @@ Fields of the result (`$ETAP2_DIR/<sha>.json`, default ~/.local/state/homelab/et
   k1_k3          class B only: scripts/agent/recenzja-b taken from origin/main, git mode
   model_prompt   PR paths of matrix type `model-prompt` (matrix of origin/main) need a head that
                  contains origin/main (HOM-761); the eval run itself stays an automerge gate
-  plan_wdrozenia class B PR that changes a stack/component under deploy/<x>/ (not *.md, not
+  plan_wdrozenia class B PR that changes a stack/component under deploy/<x>/ or .ai/modules/<x>/kod/ (not *.md, not
                  test_*.py): the body's `Wdrożenie:` line or `## Wdrożenie` section has three labelled
                  parts, `Wdrożenie: <command>; Sprawdzenie: <how>; Wycofanie: <how>` (HOM-1143). The
                  Wdrożenie part is exactly the command of every target by pve-op policy.toml; Sprawdzenie and
@@ -201,7 +201,7 @@ def part_empty(text, targets):
 
 
 def deploy_targets(files):
-    """deploy/<x> names of changed stack/component files that need a deploy (not *.md or tests)."""
+    """<x> names of changed stack/component files under deploy/<x>/ or .ai/modules/<x>/kod/ that need a deploy (not *.md or tests)."""
     out = []
     for f in files:
         for p in (f.get("filename"), f.get("previous_filename")):
@@ -290,7 +290,7 @@ def step_text(targets, pol):
 
 
 def plan(body, files, klasa, policy=None):
-    """A1 deploy plan of a class B PR that changes deploy/<x>/: `Wdrożenie: <command>; Sprawdzenie:
+    """A1 deploy plan of a class B PR that changes deploy/<x>/ or .ai/modules/<x>/kod/: `Wdrożenie: <command>; Sprawdzenie:
     <how>; Wycofanie: <how>`. The step is the generated text, pve-op in the other two is a listed command;
     whether they are true stays with the reviewer. `policy` is a policy_at() pair."""
     targets = deploy_targets(files) if klasa == "B" else []
