@@ -190,7 +190,7 @@ def check(stack, attempts=ATTEMPTS, wait=WAIT, reserve=ROLLBACK_RESERVE + PASS_M
             time.sleep(wait)
         t0 = time.monotonic()
         results = run_checks(stack)
-        last = time.monotonic() - t0  # the next pass takes about as long
+        last = max(time.monotonic() - t0, PASS_MAX)  # the next pass may take its worst case
         i += 1
         if not failed(results):
             break
