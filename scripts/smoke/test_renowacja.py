@@ -209,6 +209,8 @@ class Pass(unittest.TestCase):
         wud = {"files": ["deploy/wud-krytyczne/docker-compose.yml"]}
         self.assertEqual(r.tryb("wud-krytyczne", wud | {"renovate": True})[0], "komentarz")  # no Jev rule
         self.assertEqual(r.tryb("wud-krytyczne", wud | {"inne": True}), ("wdroz", None))
+        queued = {"files": ["deploy/poczta/Dockerfile"]}  # persisted before HOM-1192: no flags at all
+        self.assertEqual(r.tryb("poczta", queued)[0], "komentarz")
         batch = {"files": ["deploy/poczta/Dockerfile"], "inne": True, "renovate": True}
         self.assertEqual(r.tryb("poczta", batch)[0], "komentarz")        # mixed batch, Renovate Dockerfile
         self.assertEqual(r.tryb("zdrowie", bot)[0], "wlasciciel")  # Grafana migrates its DB
