@@ -273,6 +273,20 @@ class RulesTest(unittest.TestCase):
         for args in ("restart 104 cezar.service", "run-unit 104 x.timer", "snapshot 110 before-x", "deploy-rollback smoke", "mkdir-app homepage new-app", "app-rollback homepage"):
             self.assertTrue(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
 
+    def test_the_target_of_pve_op_is_pve_or_a_guest_id(self):
+        """HOM-1143 B5 (run 11c329c3f8ab): the target of status, logs, diag, restart, run-unit, snapshot, apt-upgrade, mkdir-app is `pve` or a 3-4 digit guest ID, never a name."""
+        bad = ("status homepage docker.service", "logs homepage cezar.service", "diag homepage disk", "snapshot homepage before-x",
+               "apt-upgrade homepage", "status 10 cezar.service", "status 01234 cezar.service", "status pve2 cezar.service")
+        good = ("status 101 docker.service", "status pve docker.service", "logs 1000 cezar.service", "diag 109 disk",
+                "snapshot 110 before-x", "apt-upgrade pve")
+        for args in bad:
+            self.assertEqual(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["braki"], [CHECK_CMD], args)
+        for args in good:
+            self.assertTrue(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
+        for args in ("restart homepage cezar.service", "run-unit homepage x.timer", "mkdir-app homepage new-app"):
+            self.assertEqual(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["braki"], [ROLL_CMD], args)
+        self.assertTrue(et.plan(body(back="`ssh pve-op mkdir-app 109 new-app`"), STACK, "B")["ok"])
+
     def test_the_argument_counts_cover_every_operation_of_pve_op(self):
         """HOM-1143 B5: a new operation of pve-op without an entry would skip the argument check."""
         read, change = et.parse_ops(_POLICY[1])
