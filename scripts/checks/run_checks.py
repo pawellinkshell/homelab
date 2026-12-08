@@ -368,7 +368,7 @@ def main():
         for oid, script, reason in units:  # selection order, whatever order the scripts end in
             kind = m["oracles"][oid]["kind"]
             if script is None:  # builtin deploy-docs
-                deploy = [p for p in changed if p.startswith("deploy/") and not p.endswith(".md")]
+                deploy = [p for p in changed if (p.startswith("deploy/") or matrix.stack_of(p)) and not p.endswith(".md")]
                 if deploy and os.environ.get("PR_AUTHOR") != "renovate[bot]":
                     ok = any(is_doc(p) for p in changed)
                     results.append((oid, kind, "deploy/ needs docs", ok,
