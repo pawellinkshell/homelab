@@ -155,7 +155,7 @@ def has_evidence(text):
 
 def code_positions(line):
     """Positions of brackets that close nothing: inside backtick code spans and after a backslash."""
-    code, opener = {m.end() - 1 for m in re.finditer(r"\\[()]", line)}, None
+    code, opener = {m.end() - 1 for m in re.finditer(r"(?<!\\)(?:\\\\)*\\[()]", line)}, None
     for run in re.finditer(r"`+", line):
         if opener is None:
             opener = run
@@ -165,13 +165,13 @@ def code_positions(line):
     return code
 
 
-def flat_note(line):
+def flat_note(line, code=()):
     """The line with the brackets inside the note after `A<n>` blanked, so the evidence starts
     after the whole note; a note that never closes ends at its first `)`."""
     m = NOTE_OPEN.match(line)
     if not m:
         return line
-    depth, code = 1, code_positions(line)
+    depth = 1
     for i in range(m.end(), len(line)):
         depth += 0 if i in code else {"(": 1, ")": -1}.get(line[i], 0)
         if not depth:
@@ -219,7 +219,7 @@ def evidenced(texts, number=None):
     done = set()
     for text in texts:
         for line in sections(text, EVIDENCE):
-            m = EVID_LINE.match(flat_note(line))
+            m = EVID_LINE.match(flat_note(line, code_positions(line) if number else ()))
             if m and has_evidence(m.group(2)) and not names_other_issue(line, number):
                 done.update(int(n) for n in re.findall(r"A(\d+)", m.group(1)))
     return done
