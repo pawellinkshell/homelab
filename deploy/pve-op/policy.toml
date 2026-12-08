@@ -13,7 +13,7 @@ mutating_per_day = 100
 [deploy]
 # Components that `deploy` may install from origin/main (deploy/<name>/manifest.json).
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
-components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdump-check",
+components = ["update-report", "glances", "orca", "unattended-upgrades", "vzdump-check",
               "nightly-backup", "claude-usage", "smoke", "lab", "bramka", "straznik-lacza",
               "ct101-op"]   # HOM-625: CT 101 forced command of the timer key; night only (CT 101)
 
@@ -97,7 +97,7 @@ apt_upgrade = true
 snapshot = true
 
 [targets.104]
-kind = "ct"          # cezar
+kind = "ct"          # cezar: Orca engine (deploy/orca); cezar.service stays readable until K8 (HOM-1276)
 read_units = [
     "caddy.service",
     "cezar.service",
@@ -111,7 +111,7 @@ read_units = [
     "unattended-upgrades.service",
 ]
 run_units = ["cezar-repo-sync.service", "cezar-npm-update.service", "homelab-tmp-clean.service"]
-restart_units = ["caddy.service", "cezar.service"]
+restart_units = ["caddy.service"]
 apt_upgrade = true
 snapshot = true
 
@@ -155,9 +155,8 @@ apt_upgrade = true
 snapshot = true
 
 [preconditions]
-# unit -> check run before restart (defined in pve-op code). cezar-idle: no active Cezar run.
-"104:cezar.service" = "cezar-idle"
-"104:cezar-npm-update.service" = "cezar-idle"
+# unit -> check run before restart (defined in pve-op code). Empty since HOM-1275: cezar-idle read the
+# Cezar API, which is stopped (HOM-662); its code goes in K8 (HOM-1276).
 
 [self_update]
 # self-update: install pve-op and this file from origin/main (HOM-286). The file list is fixed

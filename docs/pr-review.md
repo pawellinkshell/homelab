@@ -187,7 +187,7 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 - uprawnienia agentów w CT 104: `scripts/orca/silnik.py`, bo ustala flagi, z którymi startuje każdy `claude -p` (pominięcie pytań o uprawnienia, izolacja recenzenta; [HOM-745](https://linear.app/pawel-linkshell-homelab/issue/HOM-745)). Reszta `scripts/orca/` zostaje w klasie A,
 - sprawdzenia: `scripts/checks/**` poza testami `test_*.py`,
 - dostęp agenta do hostów i aplikacji: `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/bramka/**`, `deploy/zapora-agentow/**`,
-- to, co `cezar-repo-sync` instaluje jako root prosto z `main`, bez potoku i wycofania: `deploy/cezar/**` (m.in. ustawienia zarządzane Claude Code), bramka Jev `scripts/jev/jev.py` i `gate.py`, `.ai/cezar/host-op/**` (`scripts/jev/triage.py` zostaje w B: działa w trybie cienia, niczego nie blokuje).
+- to, co `cezar-repo-sync` instaluje jako root prosto z `main`, bez potoku i wycofania: `deploy/orca/**` (m.in. ustawienia zarządzane Claude Code), bramka Jev `scripts/jev/jev.py` i `gate.py`, `.ai/cezar/host-op/**` (`scripts/jev/triage.py` zostaje w B: działa w trybie cienia, niczego nie blokuje).
 
 ## Warunki merge'u
 

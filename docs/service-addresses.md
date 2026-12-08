@@ -223,7 +223,7 @@ Reguły On Demand nie zmieniamy na „Always” w domu: ruch do `192.168.51.0/24
 
 ### Wzorzec: nowa usługa przez Tailscale Serve
 
-Stosowany dla Cezara ([`deploy/cezar`](https://github.com/pawellinkshell/homelab/tree/main/deploy/cezar)). Jeśli usługa ma działać także w LAN (jak Cezar od HOM-60), a nie ma własnego logowania, Serve kieruje na bramkę z hasłem (Caddy), nie bezpośrednio na usługę:
+Stosowany dla Cezara ([`deploy/orca`](https://github.com/pawellinkshell/homelab/tree/main/deploy/orca)). Jeśli usługa ma działać także w LAN (jak Cezar od HOM-60), a nie ma własnego logowania, Serve kieruje na bramkę z hasłem (Caddy), nie bezpośrednio na usługę:
 
 1. Usługa słucha tylko na `127.0.0.1`. Tailscale w kontenerze w trybie `--tun=userspace-networking` (bez `/dev/net/tun`), `tailscale up --hostname=<nazwa>` — link logowania zatwierdza właściciel.
 2. `tailscale serve --bg --https=443 http://127.0.0.1:<port>`; `tailscale serve status` musi pokazać **(tailnet only)**. **Nigdy `tailscale funnel`.** Jedyny wyjątek: osobna instancja „wymiana” ([HOM-257](https://linear.app/pawel-linkshell-homelab/issue/HOM-257), zgoda właściciela 2026-11-14); każdy kolejny Funnel wymaga nowej zgody właściciela.

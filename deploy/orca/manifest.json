@@ -1,9 +1,7 @@
 {
-  "description": "CT 104 Cezar. Not here: cezar-api (CT 103), Jev gate and triage, managed settings and host-op checker (installed by cezar-repo-sync).",
+  "description": "CT 104 Orca engine (HOM-1275; cezar.service left the repo, the unit file stays on the host for the return in README). Not here: cezar-api (CT 103), Jev gate and triage, managed settings and host-op checker (installed by cezar-repo-sync).",
   "targets": ["104"],
   "files": [
-    {"src": "cezar.service", "dest": "/etc/systemd/system/cezar.service", "mode": "0644",
-     "restart": ["cezar.service"]},
     {"src": "Caddyfile", "dest": "/etc/caddy/Caddyfile", "mode": "0644", "restart": ["caddy.service"]},
     {"src": "orca-rejestr-http", "dest": "/usr/local/lib/orca-rejestr/orca-rejestr-http", "mode": "0755",
      "restart": ["orca-rejestr.service"]},

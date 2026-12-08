@@ -427,16 +427,16 @@ class Coverage(unittest.TestCase):
 
     def test_a_oneshot_unit_passes_between_its_runs_but_not_when_failed(self):
         """HOM-848: homelab-tmp-clean.service is a oneshot: `inactive` passes, `failed` is a FAIL."""
-        _, res = self.run_checks("cezar", "   Active: inactive (dead) since x", rc=3)
+        _, res = self.run_checks("orca", "   Active: inactive (dead) since x", rc=3)
         by = {r["check"]: r["result"] for r in res}
         self.assertEqual(by["104 homelab-tmp-clean.service"], "PASS")
-        _, res = self.run_checks("cezar", "   Active: failed (Result: exit-code)", rc=3)
+        _, res = self.run_checks("orca", "   Active: failed (Result: exit-code)", rc=3)
         by = {r["check"]: r["result"] for r in res}
         self.assertEqual(by["104 homelab-tmp-clean.service"], "FAIL")
 
-    def test_cezar_component_does_not_require_cezar_service(self):
+    def test_orca_component_does_not_require_cezar_service(self):
         # HOM-1032 A2: Cezar may be stopped; its other CT 104 units stay checked
-        calls, res = self.run_checks("cezar", "   Active: active (running) since x")
+        calls, res = self.run_checks("orca", "   Active: active (running) since x")
         names = {r["check"] for r in res}
         self.assertNotIn("104 cezar.service", names)
         self.assertIn("104 cezar-repo-sync.timer", names)
@@ -466,7 +466,7 @@ class Coverage(unittest.TestCase):
         with mock.patch.object(smoke.subprocess, "run") as run, \
                 mock.patch.object(smoke, "config", return_value={}), \
                 mock.patch.object(smoke, "in_backup_window", return_value=True):
-            res = smoke.run(["cezar"])
+            res = smoke.run(["orca"])
         run.assert_not_called()
         self.assertEqual({r["result"] for r in res}, {"SKIP"})
 
@@ -493,9 +493,9 @@ class Coverage(unittest.TestCase):
                         smoke.rejestr_orca()
 
     def test_orcad_probe_fails_when_the_server_is_down(self):
-        """HOM-1186 A4: the cezar smoke reads /orca/zdrowie; 503 = orcad is down."""
-        check = dict(smoke.STACKS["cezar"]).get("serwer Orca (orcad)")
-        self.assertIsNotNone(check, "no orcad check in the cezar smoke")
+        """HOM-1186 A4: the orca smoke reads /orca/zdrowie; 503 = orcad is down."""
+        check = dict(smoke.STACKS["orca"]).get("serwer Orca (orcad)")
+        self.assertIsNotNone(check, "no orcad check in the orca smoke")
         with mock.patch.object(smoke, "in_backup_window", return_value=False):
             with mock.patch.object(smoke, "http", return_value=(200, {}, b'{"ok": true}')) as h:
                 self.assertIn("HTTP 200", check())

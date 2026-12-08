@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of deploy/cezar/orcad-start and orcad.service: the Orca server of CT 104 starts without the laptop (HOM-1186)."""
+"""Tests of deploy/orca/orcad-start and orcad.service: the Orca server of CT 104 starts without the laptop (HOM-1186)."""
 import configparser
 import json
 import os

@@ -17,7 +17,7 @@ login in front and strips `/orca`, so `http://cezar.home/orca/api/v1/runs` lands
                                   only REVIEW_FILES → {"name", "text"}; 404 when it is not there
 
 Registry: $ORCA_RUNS_DIR, default ~/.local/state/homelab/orca-runs (same as the engine).
-Installed root-owned by deploy/cezar/manifest.json; runs as dev (orca-rejestr.service).
+Installed root-owned by deploy/orca/manifest.json; runs as dev (orca-rejestr.service).
 """
 import json
 import os

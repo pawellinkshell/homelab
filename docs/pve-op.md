@@ -86,15 +86,15 @@ Grupa **AI** → **pve-op**: tryb (cień / wykonuje / wyłączony), liczba zmian
 Po merge'u PR agent instaluje zmienione pliki sam, bez przełącznika:
 
 ```bash
-ssh pve-op deploy-diff cezar   # co się różni (new / changed / mode / same), nic nie zmienia
-ssh pve-op deploy cezar        # instalacja, daemon-reload, restart usług z manifestu, sprawdzenie
+ssh pve-op deploy-diff orca   # co się różni (new / changed / mode / same), nic nie zmienia
+ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z manifestu, sprawdzenie
 ```
 
 **Skąd pliki.** `pve-op` pobiera gałąź `main` z GitHuba do własnego lustra `/var/lib/pve-op/repo.git` (root) kluczem wdrożeniowym tylko do odczytu (`/etc/pve-op/deploy_key`). Adres repo jest wpisany w kod. Pliki czyta z obiektu git, nigdy z katalogu roboczego agenta, więc instaluje tylko to, co przeszło przez merge. Linki symboliczne i submoduły w repo są odrzucane.
 
 **Katalog stosu lub komponentu.** Gdy w `main` istnieje katalog `.ai/modules/<x>/kod/`, `pve-op` bierze manifest i wszystkie pliki `<x>` stamtąd, inaczej z `deploy/<x>/` ([HOM-1156](https://linear.app/pawel-linkshell-homelab/issue/HOM-1156)). Nigdy nie miesza obu miejsc. Dotyczy to `deploy`, `app-deploy`, ich `-diff`, `drift`, `diag … sums`, `can-i` i manifestów do testów `self-update`. Lista dozwolonych nazw (`policy.toml`) i kontrola manifestu są te same dla obu miejsc. Sam `pve-op` i `claude-gate` są czytane tylko z `deploy/`. Funkcja jest kopią z `scripts/smoke/stosy.py`; test w `test_pve_op.py` pilnuje, że obie dają ten sam wynik.
 
-**Manifest.** `deploy/<komponent>/manifest.json` w repo: cele (`pve` albo numery CT), pliki (`src` w katalogu komponentu, `dest`, `mode`) i usługi (`restart` przy zmianie pliku, `enable` dla timerów). Komponent musi być na liście `[deploy]` w `policy.toml`. Przykład: [`deploy/cezar/manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/manifest.json).
+**Manifest.** `deploy/<komponent>/manifest.json` w repo: cele (`pve` albo numery CT), pliki (`src` w katalogu komponentu, `dest`, `mode`) i usługi (`restart` przy zmianie pliku, `enable` dla timerów). Komponent musi być na liście `[deploy]` w `policy.toml`. Przykład: [`deploy/orca/manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/manifest.json).
 
 | Komponent | Cel | Usługi |
 |---|---|---|

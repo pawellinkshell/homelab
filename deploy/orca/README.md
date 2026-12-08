@@ -1,11 +1,10 @@
-# Cezar w CT 104
+# Orca w CT 104
 
-Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github.com/open-mercato/cezar)). Opis kontenera i uprawnień: [Lenovo PVE → Cezar (CT 104)](../../docs/lenovo-pve.md#cezar-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52).
+Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca-rejestr`). Do grudnia 2026 był nim Cezar ([open-mercato/cezar](https://github.com/open-mercato/cezar)), panel zadań dla agentów programistycznych; katalog nazywał się wtedy `deploy/cezar`. Cezar jest wyłączony ([HOM-662](https://linear.app/pawel-linkshell-homelab/issue/HOM-662)), a plik `cezar.service` zniknął z repo ([HOM-1275](https://linear.app/pawel-linkshell-homelab/issue/HOM-1275)). Nazwy jednostek i skryptów z przedrostkiem `cezar-` zostają, bo tak są zainstalowane w CT 104. Jak wrócić do Cezara: [Powrót Cezara](#powrot-cezara). Opis kontenera i uprawnień: [Lenovo PVE → Cezar (CT 104)](../../docs/lenovo-pve.md#cezar-ct-104). Wdrożenie: [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52).
 
 | Plik | Cel w CT 104 |
 |---|---|
-| `cezar.service` | `/etc/systemd/system/cezar.service` (tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0`; poziom agentów `CLAUDE_CODE_EFFORT_LEVEL=medium`, HOM-179) |
-| `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth → `127.0.0.1:4321` (HOM-60); bez hasła tylko `/orca/zdrowie` → zdrowie rejestru Orca dla Homepage i Gatus (HOM-1106) |
+| `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth; `/orca/*` → rejestr Orca `127.0.0.1:4322`, reszta odpowiada 404 (trasa do panelu Cezara `127.0.0.1:4321` usunięta w HOM-1275); bez hasła tylko `/orca/zdrowie` → zdrowie rejestru Orca dla Homepage i Gatus (HOM-1106) |
 | `caddy-cezar-auth.conf` | `/etc/systemd/system/caddy.service.d/cezar-auth.conf` — wczytuje `/etc/caddy/cezar-auth.env`; brak pliku = Caddy nie startuje |
 | `orca-rejestr-http` | `/usr/local/lib/orca-rejestr/orca-rejestr-http` (755, root) — rejestr przebiegów Orca po HTTP dla CT 103 (HOM-659), opis niżej |
 | `orca-rejestr.service` | `/etc/systemd/system/orca-rejestr.service` — serwer rejestru jako `dev`, tylko `127.0.0.1:4322`, za Caddy pod `/orca/` |
@@ -31,7 +30,30 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `../../.ai/cezar/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `cezar-repo-sync` |
 | `../../scripts/jev/triage.py` | `/usr/local/lib/jev-gate/triage.py` (644, root) — triage Jev, pierwszy krok `homelab-pr` i `pve-diagnoza`, tryb cienia (HOM-73, [opis](../../docs/jev.md#triage-na-starcie-przebiegu-hom-73)); instaluje `cezar-repo-sync` |
 
-**Aktualizacja plików po merge'u:** `ssh pve-op deploy cezar` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem `cezar-api` (CT 103) i plików bramki Jev (instaluje je `cezar-repo-sync`). `cezar` restartuje tylko bez aktywnego przebiegu. Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
+**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem `cezar-api` (CT 103) i plików bramki Jev (instaluje je `cezar-repo-sync`). `cezar` restartuje tylko bez aktywnego przebiegu. Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
+
+<a id="powrot-cezara"></a>
+
+## Powrót Cezara (HOM-662, HOM-1275)
+
+Cezar jest zatrzymany: `systemctl disable --now cezar.service` w CT 104 (krok A2 w HOM-662). `ssh pve-op deploy orca` nie usuwa plików spoza manifestu, więc `/etc/systemd/system/cezar.service`, pakiet `cezar-run` i dane Cezara w `/home/dev` zostają w CT 104. Timery `cezar-repo-sync` i `cezar-npm-update` działają dalej i nie uruchamiają zatrzymanego Cezara: `cezar-npm-update` używa `systemctl try-restart`, a `cezar-repo-sync` restartuje go tylko wtedy, gdy jego API odpowiada.
+
+Powrót zależy od czasu, jaki minął od wdrożenia:
+
+1. **Do 24 h po `ssh pve-op deploy orca`:** `ssh pve-op deploy-rollback orca` przywraca poprzedni `Caddyfile` z trasą do `127.0.0.1:4321` i restartuje Caddy. Potem właściciel na `pve`: `pct exec 104 -- systemctl enable --now cezar.service`. Agenci wracają do Cezara przez `HOMELAB_SILNIK=cezar`.
+2. **Po 24 h, przed usunięciem kodu przebiegów Cezara ([HOM-1276](https://linear.app/pawel-linkshell-homelab/issue/HOM-1276)):** właściciel w CT 104 jako root, w repo `dev`:
+
+   ```bash
+   cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-hom1275
+   git -C /home/dev/homelab show 8ead9e2c:deploy/cezar/Caddyfile > /etc/caddy/Caddyfile
+   caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+   systemctl enable --now cezar.service
+   ```
+
+   `8ead9e2c` to ostatni commit `main` przed HOM-1275. Potem `HOMELAB_SILNIK=cezar` jak w punkcie 1.
+3. **Po HOM-1276:** cofnięcie obu PR-ów (HOM-1276 i HOM-1275) przez nowy PR, potem `ssh pve-op self-update`, `ssh pve-op deploy cezar` i krok `enable --now` z punktu 1.
+
+Sprawdzenie: `ssh pve-op status 104 cezar.service` pokazuje `active (running)`, a `curl -u … http://cezar.home/api/v1/runs` zwraca listę przebiegów.
 
 ## Instalacja (wykonane 2026-11-07)
 
@@ -58,7 +80,7 @@ npm install -g cezar-run @anthropic-ai/claude-code
 
 Poprawki bezpieczeństwa: [`deploy/unattended-upgrades`](../unattended-upgrades/README.md) (`install.sh 104`).
 
-Usługa: `pct push 104 cezar.service /etc/systemd/system/cezar.service`, potem w CT 104 `systemctl daemon-reload && systemctl enable --now cezar`.
+Usługa (historycznie): `pct push 104 cezar.service /etc/systemd/system/cezar.service`, potem w CT 104 `systemctl daemon-reload && systemctl enable --now cezar`. Plik jednostki został w CT 104; od HOM-1275 nie ma go w repo.
 
 Aktualizacje npm: `pct push` trzech plików `cezar-npm-update*` jak w tabeli, potem `systemctl daemon-reload && systemctl enable --now cezar-npm-update.timer`. Wynik: `journalctl -u cezar-npm-update`.
 
@@ -200,8 +222,8 @@ Wdrożenie (właściciel). W CT 104 jako root, po `git pull` w repo `dev`:
 
 ```bash
 cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-hom69
-install -m 644 /home/dev/homelab/deploy/cezar/Caddyfile /etc/caddy/Caddyfile
-install -m 755 /home/dev/homelab/deploy/cezar/cezar-add-agent /usr/local/sbin/cezar-add-agent
+install -m 644 /home/dev/homelab/deploy/orca/Caddyfile /etc/caddy/Caddyfile
+install -m 755 /home/dev/homelab/deploy/orca/cezar-add-agent /usr/local/sbin/cezar-add-agent
 /usr/local/sbin/cezar-add-agent '<hash od agenta>'
 ```
 
@@ -215,7 +237,7 @@ Następca API Cezara dla skryptów w CT 103 (`pr-review`, `higiena`, dziennik zd
 - Trasy: `GET /runs` (wszystkie przebiegi, najnowsze pierwsze), `GET /runs/<id>`, `POST /runs` (tylko workflow `pr-review`, `pr-review-b`, `higiena` i `agent-eval-rfc`; przed startem repo serwera `~dev/orca/homelab` jest przewijane do `origin/main`), `POST /runs/<id>/archive` (tylko zakończone), `GET /runs/<id>/files/<nazwa>` (HOM-807: pełny raport recenzji zachowany przez silnik w `<id>.files/`, tylko `orca-review.md` i `orca-review-b.md`, zwykły plik do 2 MB → `{name, text}`; inaczej 404 albo 413; czyta go `pr-review --result`).
 - Dane: `~dev/.local/state/homelab/orca-runs/` — jeden rejestr dla wszystkich silników w CT 104. Kopia zapasowa: nocny `vzdump` całego CT 104.
 - Klient: `scripts/orca/rejestr.py` (w CT 104 czyta katalog, w CT 103 HTTP; login i adres z `~/.config/homelab/cezar-api`, `/api/v1` → `/orca/api/v1`). Nowego sekretu nie ma.
-- Aktualizacje: kod z repo przez `ssh pve-op deploy cezar`; Python z `unattended-upgrades`.
+- Aktualizacje: kod z repo przez `ssh pve-op deploy orca`; Python z `unattended-upgrades`.
 
 Sprawdzenie w CT 104: `curl -s 127.0.0.1:4322/api/v1/runs | head -c 200`; z CT 103: `python3 scripts/orca/rejestr.py runs --limit 3`.
 
@@ -247,7 +269,7 @@ pveum acl modify / --tokens 'cezar-agent@pve!diag' --roles PVEAuditor
 
 ```bash
 su - dev -c 'git -C ~/homelab pull'
-install -m 755 /home/dev/homelab/deploy/cezar/pve-diag /usr/local/bin/pve-diag
+install -m 755 /home/dev/homelab/deploy/orca/pve-diag /usr/local/bin/pve-diag
 systemctl restart cezar    # wczytuje nowy workflow pve-diagnoza
 su - dev
 ```
@@ -277,9 +299,9 @@ Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Wri
 - **Orca (HOM-660):** ustawienia zarządzane obejmują każdy proces Claude Code konta `dev`, więc też kroki agentów w przebiegach Orca. Bramka zna trzy katalogi worktree: Cezar `/home/dev/homelab/.ai/cezar/worktrees/`, Orca `/home/dev/orca/workspaces/homelab/` i lokalny zapas silnika Orca `/home/dev/orca/homelab/.ai/orca/worktrees/`; zmienne przebiegu `$ORCA_RUN_ID`, `$ORCA_RUN_FILE`, `$ORCA_BASE`, `$ORCA_WORKFLOW`, `$ORCA_ISSUE`, `$ORCA_PR` są na liście dozwolonych jak `$CEZ_*`. Twarde reguły chronią też login Codex (`~/.codex`), politykę `/etc/codex` i token demona Orca (`~/.orca/daemon`, `~/.orca-remote`).
 - **Codex (HOM-660):** kroki Codex nie czytają ustawień Claude Code. Ten sam `gate.py` działa u nich jako hook zarządzany z `/etc/codex/requirements.toml` (polecenia `Bash` i edycje `apply_patch`: bramka sprawdza ścieżki z nagłówków łatki). Wymagania dopuszczają tylko piaskownicę `read-only` i `workspace-write` (zapis w worktree i `/tmp`, bez sieci: ani LAN, ani internet), a `/etc/codex/managed_config.toml` wyłącza sieć w `workspace-write`. Sprawdzone 2026-11-26 w CT 104: piaskownica działa w kontenerze (zapis w `$HOME` odrzucony, DNS i `192.168.51.25` niedostępne). Hooki Orca w `~dev/.codex/hooks.json` działają dalej (`allow_managed_hooks_only = false`); nie mogą wyłączyć hooka zarządzanego. Hooki Codex nie obejmują narzędzi hostowanych (np. wyszukiwania w sieci), a Codex sam opisuje je jako zabezpieczenie, nie pełną granicę: granicą jest piaskownica.
 
-Wdrożenie zmian HOM-660 po merge'u: `ssh pve-op deploy cezar` (nowy `cezar-repo-sync` i `/etc/apt/apt.conf.d/53cezar-gh`), potem `ssh pve-op run-unit 104 cezar-repo-sync.service` albo do 5 min czekania: timer instaluje `gate.py` i `/etc/codex/*.toml`. Sprawdzenie jako `dev`: `ls -l /etc/codex/` (dwa pliki root 644) i `python3 /usr/local/lib/jev-gate/gate.py --check --no-jev 'cat ~/.codex/auth.json'` → `deny`, warstwa `rule`.
+Wdrożenie zmian HOM-660 po merge'u: `ssh pve-op deploy orca` (nowy `cezar-repo-sync` i `/etc/apt/apt.conf.d/53cezar-gh`), potem `ssh pve-op run-unit 104 cezar-repo-sync.service` albo do 5 min czekania: timer instaluje `gate.py` i `/etc/codex/*.toml`. Sprawdzenie jako `dev`: `ls -l /etc/codex/` (dwa pliki root 644) i `python3 /usr/local/lib/jev-gate/gate.py --check --no-jev 'cat ~/.codex/auth.json'` → `deny`, warstwa `rule`.
 
-Wdrożenie HOM-718 po merge'u: `ssh pve-op deploy cezar` (nowy `cezar-repo-sync`), do 5 minut timer instaluje plik wspólny. Sprawdzenie: `ssh pve-op diag 104 sums`; w CT 104 jako `dev` w `~/homelab`: `scripts/agent/stanowisko-check` (`OK`; wymaga tam tylko `claude`, `git`, `node` i plików ustawień); w logu bramki (niżej) przebieg po zmianie ma nowe decyzje, czyli hook nadal działa. Limit odczytu pliku 12 000 tokenów jest w CT 104 nowy, więc obejrzyj najbliższy przebieg `pr-review`.
+Wdrożenie HOM-718 po merge'u: `ssh pve-op deploy orca` (nowy `cezar-repo-sync`), do 5 minut timer instaluje plik wspólny. Sprawdzenie: `ssh pve-op diag 104 sums`; w CT 104 jako `dev` w `~/homelab`: `scripts/agent/stanowisko-check` (`OK`; wymaga tam tylko `claude`, `git`, `node` i plików ustawień); w logu bramki (niżej) przebieg po zmianie ma nowe decyzje, czyli hook nadal działa. Limit odczytu pliku 12 000 tokenów jest w CT 104 nowy, więc obejrzyj najbliższy przebieg `pr-review`.
 
 Ręczne sprawdzenie polecenia (bez hooka), jako `dev`:
 
@@ -294,7 +316,7 @@ Wdrożenie (właściciel, jednorazowo po merge'u, bo `cezar-repo-sync` nie aktua
 ```bash
 ls -l /etc/claude-code/ 2>&1                          # zwykle "No such file"; inny plik niż nasz zostanie nadpisany
 su - dev -c 'git -C ~/homelab pull -q'
-install -m 755 /home/dev/homelab/deploy/cezar/cezar-repo-sync /usr/local/sbin/cezar-repo-sync
+install -m 755 /home/dev/homelab/deploy/orca/cezar-repo-sync /usr/local/sbin/cezar-repo-sync
 systemctl start cezar-repo-sync && journalctl -u cezar-repo-sync -n 5 --no-pager   # "Installed ..." x3
 ls -l /usr/local/lib/jev-gate/ /etc/claude-code/managed-settings.json
 su - dev -c 'python3 /usr/local/lib/jev-gate/gate.py --check "python3 -c \"print(1)\""'   # layer "jev", decision "allow"

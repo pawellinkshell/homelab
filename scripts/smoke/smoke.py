@@ -704,8 +704,8 @@ STACKS = {
     "wud-krytyczne": [("kontenery", kontenery("wud-krytyczne", "krytyczne"))],
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
     "update-report": jednostki("pve", ["update-report.timer"]),
-    # HOM-1032: cezar.service is optional (being switched off, HOM-662)
-    "cezar": jednostki("104", ["cezar-repo-sync.timer", "cezar-npm-update.timer",
+    # HOM-1275: the Orca engine component; cezar.service is not checked (stopped, HOM-662)
+    "orca": jednostki("104", ["cezar-repo-sync.timer", "cezar-npm-update.timer",
                                "homelab-tmp-clean.timer"])
     # HOM-848: the hourly /tmp cleanup of CT 104 fails when the inodes stay above its limit
     + [("104 homelab-tmp-clean.service", jednostka("104", "homelab-tmp-clean.service", oneshot=True))]

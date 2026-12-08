@@ -348,7 +348,7 @@ BEZ_E2E = {
     "ct101-op": "polecenie SSH w CT 101 bez strony (HOM-625)",
     "wud-krytyczne": "WUD w CT 109: API za tokenem, wynik widać w kafelku „Aplikacje”",
     "update-report": "raport aktualizacji, bez WWW",
-    "cezar": "API Cezara za tokenem, bez strony dla przeglądarki",
+    "orca": "rejestr i API Orca za hasłem, bez strony dla przeglądarki",
     "unattended-upgrades": "konfiguracja systemu, bez WWW",
     "nightly-backup": "skrypt nocnej kopii, bez WWW",
     "claude-usage": "pliki JSON dla Homepage; ich odczyt sprawdza strona panelu",
