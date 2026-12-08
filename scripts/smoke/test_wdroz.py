@@ -153,6 +153,27 @@ class Wdroz(unittest.TestCase):
             self.assertEqual(wdroz.pve_op("app-deploy", "homepage"), (124, ""))
         self.assertIn("recent", err.getvalue())
 
+    def test_pve_ops_share_one_time_budget(self):
+        """HOM-1192 B (round 6): app-diff, deploy and rollback sit inside one deadline, so wdroz.py
+        ends before renowacja's WDROZ_TIMEOUT; the deploy leaves time for the rollback."""
+        def run_with(op, left):
+            ok = mock.Mock(returncode=0, stdout="", stderr="")
+            with mock.patch.object(wdroz, "_deadline", wdroz.time.monotonic() + left),                     mock.patch.object(wdroz.subprocess, "run", return_value=ok) as run,                     redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                rc, _ = wdroz.pve_op(op, "homepage")
+            return rc, run
+        rc, run = run_with("app-diff", 700)  # 700 s left, 600 s kept for the rollback
+        self.assertLessEqual(run.call_args.kwargs["timeout"], 100)
+        rc, run = run_with("app-deploy", 500)  # nothing left for a deploy that could not be rolled back
+        self.assertEqual(rc, 124)
+        run.assert_not_called()
+        rc, run = run_with("app-rollback", 500)  # the rollback may use the reserve
+        self.assertEqual(rc, 0)
+        self.assertLessEqual(run.call_args.kwargs["timeout"], 500)
+
+    def test_budget_is_below_renowacja_timeout(self):
+        import renowacja
+        self.assertLess(wdroz.BUDGET, renowacja.WDROZ_TIMEOUT)
+
     def test_usage(self):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(wdroz.main([]), 2)
