@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Check deploy manifests for `pve-op deploy` (HOM-82) and `pve-op app-deploy` (HOM-130).
 
-Every deploy/<x>/manifest.json must pass the same validation pve-op runs on the host
-(allowed directories, deny list, modes, units, policy targets), every `src` must be a
-regular file in deploy/<x>/, and the policy lists must match the manifests: [deploy] for
-host components, [apps] for Docker Compose stacks (manifests with "ct").
+Every deploy/<x>/manifest.json and .ai/modules/<x>/kod/manifest.json (D12, HOM-1254) must pass
+the same validation pve-op runs on the host (allowed directories, deny list, modes, units,
+policy targets), every `src` must be a regular file next to it, and the policy lists must match
+the manifests: [deploy] for host components, [apps] for Docker Compose stacks (manifests with "ct").
 
 Usage: python3 scripts/checks/check_manifests.py   (from the repo root)
 """
@@ -27,16 +27,19 @@ def load_pve_op():
     return mod
 
 
-def main():
+def main(root=ROOT):
     po = load_pve_op()
-    pol = po.load_policy(os.path.join(ROOT, "deploy", "pve-op", "policy.toml"))
+    pol = po.load_policy(os.path.join(root, "deploy", "pve-op", "policy.toml"))
     listed = set(pol.get("deploy", {}).get("components", []))
     apps = set(pol.get("apps", {}).get("stacks", []))
     errors = []
     found, found_apps = set(), set()
-    for path in sorted(glob.glob(os.path.join(ROOT, "deploy", "*", "manifest.json"))):
-        comp = os.path.basename(os.path.dirname(path))
-        rel = os.path.relpath(path, ROOT)
+    paths = glob.glob(os.path.join(root, "deploy", "*", "manifest.json"))
+    paths += glob.glob(os.path.join(root, ".ai", "modules", "*", "kod", "manifest.json"))
+    for path in sorted(paths):
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        here = os.path.dirname(rel)
+        comp = rel.split("/")[1] if rel.startswith("deploy/") else rel.split("/")[2]
         try:
             with open(path) as f:
                 m = json.load(f)
@@ -54,9 +57,9 @@ def main():
             errors.append(f"{rel}: {e}")
             continue
         for f in files:
-            src = os.path.join(ROOT, "deploy", comp, f["src"])
+            src = os.path.join(root, here, f["src"])
             if os.path.islink(src) or not os.path.isfile(src):
-                errors.append(f"{rel}: src {f['src']} is not a regular file in deploy/{comp}/")
+                errors.append(f"{rel}: src {f['src']} is not a regular file in {here}/")
             elif f["mode"] == "0755" and not os.access(src, os.X_OK):
                 print(f"note {rel}: {f['src']} installed 0755 but not executable in the repo")
         print(f"OK   {rel}: {len(files)} file(s) -> {', '.join(m['targets'])}")

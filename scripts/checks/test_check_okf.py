@@ -592,6 +592,15 @@ class Tiers(ServiceFolders):
         self.assertTrue(any(".ai/modules/b/card.md: not listed in .ai/okf/index.md" in e for e in errs), errs)
         self.assertFalse(any("modules/a/card.md: not listed" in e for e in errs), errs)
 
+    def test_module_code_is_not_a_card(self):
+        # HOM-1254 A1: stack code under .ai/modules/<x>/kod/ (D12) is code, not module text or a card
+        kod = {".ai/modules/a/kod/README.md": "See okf:modules/b and [x](../../../../docs/nope.md).\n",
+               ".ai/modules/a/kod/card.md": "no frontmatter\n"}
+        root = self.make(self.files(**kod))
+        self.assertFalse([p for p in c.tier_files(root) if "/kod/" in p])
+        self.assertEqual(c.validate_tiers(root), [])
+        self.assertEqual(sorted(c.load_cards(root)), ["domains/d", "infra/compute/103", "modules/a", "modules/b"])
+
     def test_empty_roots_pass(self):
         self.assertEqual(c.validate_tiers(self.make({".ai/okf/index.md": ""})), [])
 

@@ -11,7 +11,7 @@
   },
   "deploy": {
    "mode": "manual",
-   "why": "oba obrazy są budowane lokalnie (Dockerfile, requirements), a smoke sprawdza tylko kontenery; po aktualizacji trzeba obejrzeć pętlę importu",
+   "why": "Aktualizacja beets przepisuje tagi i bazę biblioteki (library.db) bez kopii przed wdrożeniem, a smoke sprawdza tylko kontenery; po aktualizacji trzeba obejrzeć pętlę importu",
    "component": false
   }
  },
@@ -518,7 +518,7 @@
   },
   "deploy": {
    "mode": "manual",
-   "why": "garmin-fetch-data restartuje się w pętli przy każdej awarii łącza (HOM-480), więc smoke, który sprawdza kontenery, wycofałby dobrą wersję",
+   "why": "Aktualizacja Grafany migruje jej bazę (grafana-dane) bez kopii przed wdrożeniem, a app-rollback przywraca tylko pliki compose; garmin-fetch-data restartuje się w pętli przy awarii łącza (HOM-480), więc smoke kontenerów wycofałby dobrą wersję",
    "component": false
   }
  }
