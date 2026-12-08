@@ -72,6 +72,31 @@ class Deploys(unittest.TestCase):
         ev = zh.deploy_events(DEPLOY, lambda sha, s: ["dovecot/dovecot:2.4.5"])
         self.assertEqual(ev[1]["data"]["obrazy"], ["dovecot/dovecot:2.4.5"])
 
+    def test_images_from_module_code_before_deploy(self):
+        # HOM-1253 A2: the copy in .ai/modules/<x>/kod/ wins (D12); without it deploy/<x>/ as before
+        def commit(root, files):
+            for rel, text in files.items():
+                os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+                with open(os.path.join(root, rel), "w", encoding="utf-8") as f:
+                    f.write(text)
+            git = ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(git + ["add", "."], check=True)
+            subprocess.run(git + ["commit", "-qm", "x"], check=True)
+            return subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True,
+                                  text=True).stdout.strip()
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q", root], check=True)
+            old = commit(root, {"deploy/x/docker-compose.yml": "services:\n  a:\n    image: stary:1\n"})
+            new = commit(root, {".ai/modules/x/kod/docker-compose.yml":
+                                "services:\n  a:\n    image: nowy:2\n"})
+            saved, zh.REPO = zh.REPO, Path(root)
+            try:
+                self.assertEqual(zh.images(old, "x"), ["stary:1"])
+                self.assertEqual(zh.images(new, "x"), ["nowy:2"])
+                self.assertEqual(zh.images(new, "brak"), [])
+            finally:
+                zh.REPO = saved
+
     def test_nothing_to_do_shadow_denied_and_reads_are_no_deploy(self):
         for over in ({"changed": []}, {"mode": "shadow"}, {"decision": "denied", "rc": 3},
                      {"op": "app-diff", "mode": "read"}, {"op": "restart"}):
