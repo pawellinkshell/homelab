@@ -54,7 +54,7 @@ class Wdroz(unittest.TestCase):
 
     events = []
 
-    def go(self, ops, smokes, stack="homepage"):
+    def go(self, ops, smokes, stack="homepage", flags=()):
         """ops: {op: (rc, out)}; smokes: successive smoke.run results. Returns (rc, ops called)."""
         called = []
 
@@ -66,7 +66,7 @@ class Wdroz(unittest.TestCase):
                 mock.patch.object(wdroz.smoke, "run", side_effect=list(smokes)), \
                 mock.patch.object(wdroz.time, "sleep"), \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            return wdroz.main([stack]), called
+            return wdroz.main([*flags, stack]), called
 
     def test_deploy_ok_smoke_ok(self):
         self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [PASS]), (0, ["app-diff", "app-deploy"]))
@@ -177,6 +177,31 @@ class Wdroz(unittest.TestCase):
             wdroz.check("homepage", attempts=5, wait=30)
         self.assertEqual(rc.call_count, 1)
         sl.assert_not_called()
+
+    def test_smoke_retry_counts_the_last_iteration(self):
+        """HOM-1192 B3 (round 8): a retry starts only if wait + the last iteration still fit before the reserve."""
+        bad = [{"stack": "homepage", "check": "panel", "result": "FAIL", "detail": "HTTP 502"}]
+        t = [0.0]
+
+        def slow(stack):  # one smoke pass takes 200 s
+            t[0] += 200
+            return bad
+        with mock.patch.object(wdroz, "_deadline", wdroz.ROLLBACK_RESERVE + 330),                 mock.patch.object(wdroz.time, "monotonic", side_effect=lambda: t[0]),                 mock.patch.object(wdroz, "run_checks", side_effect=slow) as rc,                 mock.patch.object(wdroz.time, "sleep"),                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            wdroz.check("homepage", attempts=5, wait=30)
+        self.assertEqual(rc.call_count, 1)  # 200 + 30 + 200 > 330 would not leave the rollback its time
+
+    DIFF = ("homepage: origin/main abcdef123456 -> CT 101:/opt/homepage\n"
+            "  %-8s /opt/homepage/Dockerfile (0644)\n"
+            "  changed  /opt/homepage/docker-compose.yml (0644)")
+
+    def test_renovate_run_leaves_manual_files_to_the_owner(self):
+        """HOM-1192 B5 (round 8): `--renovate` and a changed file other than docker-compose.yml: exit 4, nothing deployed."""
+        diff = self.DIFF % "changed"
+        self.assertEqual(self.go({"app-diff": (0, diff)}, [], flags=["--renovate"]), (4, ["app-diff"]))
+        self.assertEqual(self.go({"app-diff": (0, diff), "app-deploy": (0, INSTALLED)}, [PASS]),
+                         (0, ["app-diff", "app-deploy"]))  # the agent's own merge deploys everything
+        self.assertEqual(self.go({"app-diff": (0, self.DIFF % "unchanged"), "app-deploy": (0, INSTALLED)},
+                                 [PASS], flags=["--renovate"]), (0, ["app-diff", "app-deploy"]))
 
     def test_budget_is_below_renowacja_timeout(self):
         import renowacja

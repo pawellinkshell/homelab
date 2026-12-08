@@ -76,7 +76,10 @@ class Pass(unittest.TestCase):
                 raise drift
             return drift if drift is not None else {s: "ok" for s in calls}
 
-        def fake_wdroz(stack):
+        self.wdroz_flags = []
+
+        def fake_wdroz(stack, renovate=False):
+            self.wdroz_flags.append(renovate)
             calls.append(stack)
             return wdroz
         with mock.patch.object(r, "gh", side_effect=fake), \
@@ -226,6 +229,31 @@ class Pass(unittest.TestCase):
                 p = r.collect([commit("n", "y (#4)", bot=False)], {"smoke": dict(entry)})
         self.assertNotIn("renovate", p["smoke"])
         self.assertEqual(p["smoke"]["commits"], ["a", "n"])
+
+    def test_provenance_lookup_gives_up_after_max_tries(self):
+        """HOM-1192 V10 (round 8): the unresolved-provenance retry is counted; after MAX_TRIES the entry
+        counts Renovate in (the conservative branch) instead of waiting forever."""
+        entry = {"prs": [3], "commits": ["a"], "files": ["deploy/smoke/x.py"], "inne": True}
+        self.state(czeka={"smoke": dict(entry)})
+        with mock.patch.object(r, "provenance"):
+            for i in range(1, r.MAX_TRIES):
+                rc, calls, fake, st = self.go([commit("old", "")], {})
+                self.assertEqual((calls, fake.comments(), st["czeka"]["smoke"]["proby"]), ([], [], i))
+            rc, calls, fake, st = self.go([commit("old", "")], {})
+        self.assertEqual(calls, [])
+        self.assertEqual(len(fake.comments()), 1)  # a Renovate part in a component batch: comment path
+        self.assertNotIn("smoke", st["czeka"])
+
+    def test_manual_files_exit_is_a_comment_not_a_retry(self):
+        """HOM-1192 B5 (round 8): wdroz.py exit 4 = files besides docker-compose.yml wait: PR comment, no retry, no issue."""
+        self.state()
+        hist = [commit("c1", "x (#22)"), commit("old", "")]
+        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/homepage/docker-compose.yml"]},
+                                      wdroz=(4, "ręczne pliki: Dockerfile"))
+        self.assertEqual((calls, self.wdroz_flags), (["homepage"], [True]))  # Renovate-only run
+        self.assertEqual(len(fake.comments()), 1)
+        self.assertNotIn("homepage", st["czeka"])
+        self.linear.assert_not_called()
 
     def test_owner_ask_links_the_renovate_pr(self):
         """HOM-1192 B5: in a mixed batch the release notes are the Renovate PR's."""
