@@ -1353,6 +1353,23 @@ class ReportFormatTest(unittest.TestCase):
         self.assertEqual(mod.findings_of({"graphState": {"outputs": {"verdict": {"output": text}}}}),
                          "| C1 | FAIL | Off by one at `f.py:3`. |\n## Fixes required\n1. C1: fix `f.py:3`.")
 
+    def test_a_rows_follow_issue_labels(self):
+        # HOM-1202 A1: rows A<n> take the issue's own labels, like kryteria-dowody.
+        for f, text in self.prompts(self.FIRST):
+            with self.subTest(f):
+                self.assertIn("n is the label the item starts with (`A3:`, `A3.`, `**A3**`) when every item has its own, else its position", text)
+
+    def test_matrix_readers_take_a_rows_with_a_gap(self):
+        # HOM-1202 A3: labels A1, A3, A4 (no A2) are kept as written.
+        loader = importlib.machinery.SourceFileLoader("pr_review_gap", str(PR_REVIEW))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        rows = "| A1 | FAIL | No test. |\n| A3 | PASS | `f.py:1` |\n| A4 | FAIL | No doc. |"
+        text = "| # | Result | Evidence |\n|---|---|---|\n%s\n\nVERDICT: fail" % rows
+        run = {"graphState": {"outputs": {"verdict": {"output": text}}}}
+        self.assertEqual(mod.findings_of(run), "| A1 | FAIL | No test. |\n| A4 | FAIL | No doc. |")
+        self.assertFalse(mod.stopped_early(run))
+
 
 # --- HOM-731: run_checks.py before the reviewer (row S2) ------------------------------------
 
