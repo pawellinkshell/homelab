@@ -370,7 +370,9 @@ class EvalGlowaTest(unittest.TestCase):
             self.run_("git", "clone", "-q", self.origin, self.work)
         runfile = os.path.join(self.tmp, "run.json")
         with open(runfile, "w") as f:
-            json.dump({"id": "r1", "task": task, "steps": []}, f)
+            # one finished (empty) case step: with none, grade.py reports EVAL-INFRA (exit 3, HOM-1249)
+            json.dump({"id": "r1", "task": task,
+                       "steps": [{"id": "utracone-pr", "type": "agent", "status": "done"}]}, f)
         env = dict(os.environ, ORCA_RUN_FILE=runfile, ORCA_BASE_SHA=base or self.base,
                    CEZ_SHARED_CACHE_DIR=os.path.join(self.tmp, "cache"),
                    HOME=os.path.join(self.tmp, "home"))
@@ -397,7 +399,7 @@ class EvalGlowaTest(unittest.TestCase):
         self.assertEqual(self.run_("git", "rev-parse", "HEAD^", cwd=self.work), head)
         self.assertEqual(self.run_("git", "status", "--porcelain", cwd=self.work), "")
         p = self.node("grade", task)
-        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)  # no case step ran: all FAIL
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)  # the empty case step fails its rows: all FAIL
         res = self.result(p.stdout)
         self.assertEqual((res["head"], res["cases"], len(res["fail"])), (head, 6, 6))
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "cache")))  # no history for a PR
