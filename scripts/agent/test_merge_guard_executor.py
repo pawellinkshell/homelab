@@ -1105,6 +1105,17 @@ class EvalReading(unittest.TestCase):
             got = sources.with_eval(f, self.read(stan)[0], T0 + 5)
             self.assertEqual(engine.stage_status(got, Stage.EVAL).value, status, stan)
 
+    def test_hom1206_the_eval_detail_keeps_six_excepted_cases_whole(self):
+        """Review B ea1b5e8c of #1090 (B3): the detail handed to m9_guard is cut nowhere below the
+        status-description sink (140), so six cases with their main runs still parse."""
+        cases = ", ".join("case-%d (main run %s)" % (i, "c" * 12) for i in range(6))
+        opis = "1206aaaa1206; fails on main too: " + cases
+        f = self.facts("B", True, *self.CHECKS)
+        got = sources.with_eval(f, lambda pr, sha: ("przeszla", opis), T0 + 5)
+        detail = [r for r in got.results if r.stage == Stage.EVAL][-1].detail
+        self.assertGreater(len(detail), 200)
+        self.assertEqual(detail, "ewaluacja przeszla: " + opis)
+
     def test_a_failed_read_adds_nothing(self):
         out = []
         f = self.facts("C", True, *self.CHECKS)
