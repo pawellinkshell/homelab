@@ -394,9 +394,18 @@ class HomelabPrTest(Base):
         shutil.copytree(os.path.join(self.ROOT, "scripts/orca"), os.path.join(self.repo, "scripts/orca"),
                         ignore=shutil.ignore_patterns("__pycache__"))
         self.write("scripts/agent/helper.py", 'WHO = "main-helper"\n')
-        self.write("scripts/agent/pr-utworz", "import json, subprocess, helper\nprint('MAIN', helper.WHO, "
+        self.write("scripts/agent/pr-utworz", "import json, os, subprocess, helper\n"
+                   "r = os.environ.get('MOVE_REPO')\n"  # a test moves the live branch while pr-utworz runs
+                   "if r: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-C', r, 'commit', "
+                   "'-q', '--allow-empty', '-m', 'moved'], check=True, "
+                   "env={k: v for k, v in os.environ.items() if not k.startswith('GIT_')})\n"
+                   "print('MAIN', helper.WHO, "
                    "subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], capture_output=True, "
-                   "text=True).stdout.strip(), 'ARGS', *__import__('sys').argv[1:])\n")
+                   "text=True).stdout.strip(), 'ARGS', *__import__('sys').argv[1:])\n"
+                   "print('HEAD', subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, "
+                   "text=True).stdout.strip())\n"
+                   "for c in (['status'], ['diff', 'HEAD']):\n"  # what fsmonitor and diff.external hook into
+                   "    subprocess.run(['git'] + c, capture_output=True)\n")
         self.commit()
         git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
         git(self.repo, "remote", "add", "origin", self.origin)
@@ -494,6 +503,43 @@ class HomelabPrTest(Base):
         run, out = self.pr_open(lambda: None, node_id="pr-check", dowody=["A1=BRAK: x"])
         self.assertNotIn("MAIN", out)
         self.assertEqual(run["end"], "failed", out)
+
+    def test_pr_open_ignores_worktree_git_config(self):
+        """HOM-1205 A1: pr-open holds the push token, so a program planted in the worktree's git config
+        (core.fsmonitor, diff.external) never runs there; git sees a clean copy of the repo."""
+        def config(key):
+            def plant():
+                git(self.repo, "config", key, prog)
+                self.write("scripts/agent/helper.py", "# dirty, so `git diff` has a file to pass on\n")
+            return plant
+
+        for name, plant in (("fsmonitor", config("core.fsmonitor")),
+                            ("diff.external", config("diff.external"))):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()  # a fresh tmp dir, so the program and marker are made per case
+                marker = os.path.join(self.tmp.name, "ran")
+                prog = os.path.join(self.tmp.name, "prog")
+                with open(prog, "w") as f:
+                    f.write("#!/bin/sh\necho \"$0\" >> %s\n" % shlex.quote(marker))
+                os.chmod(prog, 0o755)
+                run, out = self.pr_open(plant)
+                self.assertIn("MAIN main-helper feature", out)
+                self.assertFalse(os.path.exists(marker), out)
+                self.assertEqual(run["end"], "ok", out)
+
+    def test_pr_open_sees_the_branch_move(self):
+        """Review B B3 (PR 1084): the git dir pr-open gives pr-utworz links the live refs, so its
+        final HEAD check sees a commit made while it runs, not a frozen copy of the branch."""
+        os.environ["MOVE_REPO"] = self.repo
+        try:
+            run, out = self.pr_open(lambda: None)
+        finally:
+            del os.environ["MOVE_REPO"]
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, check=True,
+                              capture_output=True, text=True).stdout.strip()
+        self.assertIn("HEAD " + head, out)
+        self.assertEqual(run["end"], "ok", out)
 
     def test_pr_open_refuses_brak(self):
         """Review B B5 (PR 1075): a BRAK entry stops pr-open before pr-opis and the checker, whatever
