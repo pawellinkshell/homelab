@@ -594,6 +594,23 @@ class Pass(unittest.TestCase):
                                       linear_open=False)
         self.assertEqual((calls, st["wstrzymane"]), (["paperless"], {}))
 
+    def test_hold_is_saved_before_the_pr_comments(self):
+        """HOM-1241, review B round 2: a failing PR comment after a smoke ❌ keeps the hold."""
+        self.state()
+
+        class BrokenComments(FakeGH):
+            def __call__(self, path, method="GET", fields=None):
+                if method == "POST" and path.endswith("/comments"):
+                    raise r.Fail("gh api POST comments: 502")
+                return super().__call__(path, method, fields)
+        hist = [commit("c1", "x (#43)"), commit("old", "")]
+        with mock.patch.object(r, "revert_pr", return_value=None),                 mock.patch.object(r, "gh", side_effect=BrokenComments(hist, {"c1": ["deploy/paperless/docker-compose.yml"]})),                 mock.patch.object(r, "clock", return_value=DAY),                 mock.patch.object(r, "wdroz", return_value=(1, "smoke ❌ → wycofuję")),                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "https://l/HOM-900")),                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            try:
+                r.one_pass(DAY)
+            except r.Fail:
+                pass
+        self.assertEqual(r.load()["wstrzymane"], {"paperless": "HOM-900"})
+
     def test_failed_rollback_no_revert_pr_and_ask_says_new_version(self):
         self.state()
         out = ("wdroz: smoke ma ❌ po wdrożeniu → wycofuję\n"

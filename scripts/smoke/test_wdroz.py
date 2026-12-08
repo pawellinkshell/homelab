@@ -270,6 +270,18 @@ class Wdroz(unittest.TestCase):
         self.assertLessEqual(wdroz.SSH_TIMEOUT + 2 * wdroz.PASS_MAX + wdroz.ROLLBACK_RESERVE, wdroz.BUDGET)
         self.assertLess(wdroz.BUDGET, renowacja.WDROZ_TIMEOUT)
 
+    def test_rollback_gets_the_deploy_ssh_limit(self):
+        """HOM-1241 p.1, review B round 2: app-rollback rebuilds an image (pve-op BUILD_TIMEOUT 900 s),
+        so it keeps the same SSH limit as the deploy, and the pass timing in renowacja still holds."""
+        import renowacja
+        self.assertGreaterEqual(wdroz.ROLLBACK_RESERVE, wdroz.SSH_TIMEOUT)
+        self.assertLessEqual(wdroz.SSH_TIMEOUT + 2 * wdroz.PASS_MAX + wdroz.ROLLBACK_RESERVE, wdroz.BUDGET)
+        self.assertLess(wdroz.BUDGET, renowacja.WDROZ_TIMEOUT)
+        # a deploy started at LEAD before the window ends before it; the last deploy of a pass
+        # ends before the unit's TimeoutStartSec (7200 s)
+        self.assertGreaterEqual(renowacja.LEAD.total_seconds(), renowacja.WDROZ_TIMEOUT)
+        self.assertLess(renowacja.PASS_BUDGET.total_seconds() + renowacja.WDROZ_TIMEOUT, 7200)
+
     def test_usage(self):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(wdroz.main([]), 2)
