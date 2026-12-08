@@ -445,6 +445,8 @@ class Resolver(unittest.TestCase):
         out = sf.generate("foo", d.name)
         self.assertIn(f"manifest `{kod}/manifest.json`", out)
         self.assertIn("FOO_SECRET", out)
+        self.assertIn(f"from {kod}/, Homepage", out)  # HOM-1272: header names the moved stack
+        self.assertNotIn("deploy/foo/", out)
         host = sf.generate("h", d.name)
         self.assertIn("manifest `.ai/modules/h/kod/manifest.json`", host)
         self.assertIn("`a.timer`: `daily`", host)
