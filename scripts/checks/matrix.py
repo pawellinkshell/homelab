@@ -12,6 +12,7 @@ import fnmatch
 import glob
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -123,6 +124,15 @@ def _tests_oracle(run):
     return {"kind": "behavioral", "stage": "checks", "run": run, "what": "tests of the touched stack or module"}
 
 
+_STACK = re.compile(r"^(?:deploy/([^/]+)|\.ai/modules/([^/]+)/kod)/.")  # stosy.stos_z_sciezki (D12)
+
+
+def stack_of(path):
+    """Stack of a path under deploy/<x>/ or .ai/modules/<x>/kod/ (HOM-1254), else None."""
+    m = _STACK.match(path)
+    return (m.group(1) or m.group(2)) if m else None
+
+
 def expand(m, changed=()):
     """A copy of the matrix with an oracle per stack and module that has tests (`stos:<x>` runs
     deploy/<x>/**/test_*.py, `modul:<m>` the tests under every `/**` write path of agent.yaml <m>;
@@ -131,9 +141,11 @@ def expand(m, changed=()):
     all: true for a non-doc path that only generic types match. The new types match any path."""
     m = dict(m, oracles=dict(m["oracles"]), types=list(m["types"]), expanded=True)
     modules = _modules()
-    stacks = sorted(d for d in os.listdir(os.path.join(ROOT, "deploy"))
-                    if os.path.isdir(os.path.join(ROOT, "deploy", d)))
-    oracles = {"stos:" + s: _tests_oracle(["deploy/%s/**/test_*.py" % s]) for s in stacks}
+    stacks = {d for d in os.listdir(os.path.join(ROOT, "deploy")) if os.path.isdir(os.path.join(ROOT, "deploy", d))}
+    stacks |= {os.path.basename(os.path.dirname(os.path.normpath(p)))
+               for p in glob.glob(os.path.join(ROOT, ".ai", "modules", "*", "kod", ""))}
+    oracles = {"stos:" + s: _tests_oracle(["deploy/%s/**/test_*.py" % s, ".ai/modules/%s/kod/**/test_*.py" % s])
+               for s in sorted(stacks)}
     oracles.update({"modul:" + n: _tests_oracle([w + "/test_*.py" for w in wp if w.endswith("/**")])
                     for n, wp in modules.items()})
     oracles = {oid: o for oid, o in oracles.items() if o["run"] and resolve(o)}
@@ -148,8 +160,7 @@ def expand(m, changed=()):
         mods = [n for n, wp in modules.items() if any(_owns(w, p) for w in wp)]
         added += [("modul: %s ← %s" % (n, p), {"behavioral": ["modul:" + n]})
                   for n in mods if "modul:" + n in oracles]
-        parts = p.split("/")
-        stack = parts[1] if len(parts) > 2 and parts[0] == "deploy" else None
+        stack = stack_of(p)
         if stack and not mods and "stos:" + stack in oracles:
             added.append(("stos: %s ← %s" % (stack, p), {"behavioral": ["stos:" + stack]}))
         own = {t["id"] for t in types_for({"types": hand}, [p])}

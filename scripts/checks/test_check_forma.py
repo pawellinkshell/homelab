@@ -147,6 +147,10 @@ class BodyLinesTests(unittest.TestCase):
     def test_a2_deploy_with_line_passes(self):
         self.assertEqual(self.found(self.DEPLOY, "Wdrożenie: ssh pve-op app-deploy poczta, smoke OK"), [])
 
+    def test_a2_module_code_needs_the_line(self):  # HOM-1254 A3: .ai/modules/<x>/kod/ like deploy/<x>/
+        out = self.found([{"filename": ".ai/modules/poczta/kod/docker-compose.yml", "status": "modified"}])
+        self.assertTrue(any("Wdrożenie:" in x for x in out), out)
+
     def test_a2_empty_line_fails(self):
         self.assertEqual(len(self.found(self.DEPLOY, "Wdrożenie:")), 1)
 
