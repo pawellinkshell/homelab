@@ -12,7 +12,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import indeks  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 STAMP = "generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}\nstale_after: \"2027-03-01\"\n"
 
 
@@ -98,13 +97,6 @@ class Tree(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(indeks.main([], self.root), 1)
         self.assertIn("(run: python3 scripts/okf/indeks.py --write)", out.getvalue())
-
-
-class RepoIndex(unittest.TestCase):
-    def test_repo_index_equals_generator_output(self):
-        # PR 1 of HOM-1113 holds this in tests; PR 2 moves it into check_okf
-        with open(os.path.join(ROOT, ".ai/okf/index.md"), encoding="utf-8") as f:
-            self.assertEqual(f.read(), indeks.generate(ROOT))
 
 
 if __name__ == "__main__":
