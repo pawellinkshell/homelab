@@ -190,6 +190,22 @@ class Wdroz(unittest.TestCase):
             wdroz.check("homepage", attempts=5, wait=30)
         self.assertEqual(rc.call_count, 1)  # 200 + 30 + 200 > 330 would not leave the rollback its time
 
+    def test_smoke_retry_assumes_the_worst_pass(self):
+        """HOM-1241 review B1: a fast first pass does not admit a retry that a slow one would push into the reserve."""
+        bad = [{"stack": "homepage", "check": "panel", "result": "FAIL", "detail": "HTTP 502"}]
+        t = [0.0]
+
+        def fast(stack):
+            t[0] += 10
+            return bad
+        with mock.patch.object(wdroz, "_deadline", wdroz.ROLLBACK_RESERVE + 10 + 30 + wdroz.PASS_MAX - 1), \
+                mock.patch.object(wdroz.time, "monotonic", side_effect=lambda: t[0]), \
+                mock.patch.object(wdroz, "run_checks", side_effect=fast) as rc, \
+                mock.patch.object(wdroz.time, "sleep"), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            wdroz.check("homepage", attempts=5, wait=30, reserve=wdroz.ROLLBACK_RESERVE)
+        self.assertEqual(rc.call_count, 1)
+
     DIFF = ("homepage: origin/main abcdef123456 -> CT 101:/opt/homepage\n"
             "  %-8s /opt/homepage/Dockerfile (0644)\n"
             "  changed  /opt/homepage/docker-compose.yml (0644)")
