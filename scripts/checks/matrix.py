@@ -142,7 +142,7 @@ def expand(m, changed=()):
     m = dict(m, oracles=dict(m["oracles"]), types=list(m["types"]), expanded=True)
     modules = _modules()
     stacks = {d for d in os.listdir(os.path.join(ROOT, "deploy")) if os.path.isdir(os.path.join(ROOT, "deploy", d))}
-    stacks |= {stack_of(os.path.relpath(p, ROOT).replace(os.sep, "/"))
+    stacks |= {os.path.basename(os.path.dirname(os.path.normpath(p)))
                for p in glob.glob(os.path.join(ROOT, ".ai", "modules", "*", "kod", ""))}
     oracles = {"stos:" + s: _tests_oracle(["deploy/%s/**/test_*.py" % s, ".ai/modules/%s/kod/**/test_*.py" % s])
                for s in sorted(stacks)}
