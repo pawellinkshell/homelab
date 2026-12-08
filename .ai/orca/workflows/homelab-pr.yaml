@@ -318,10 +318,10 @@ nodes:
       snap="$(mktemp -d)" && safe="$(mktemp -d)" && trap 'rm -rf "$snap" "$safe"' EXIT &&
       # HOM-1205: git here never reads the worktree's config or hooks (core.fsmonitor, diff.external,
       # core.pager, filters, hooks could run a program next to the token): a fresh git dir whose
-      # objects and refs are the worktree's own, linked live (pr-utworz's last HEAD check must see a
+      # objects and refs are the worktree's own, linked live, so the fetch below writes both to the shared repo (review B B1 round 7 of PR 1085) (pr-utworz's last HEAD check must see a
       # branch that moves, review B B3 of PR 1084; git refuses a symlinked HEAD, so HEAD is a copy); only the remote URL and the branch upstream are
       # copied from the config, as values.
-      git -C "$safe" init -q --bare --template= && echo "$com/objects" > "$safe/objects/info/alternates" &&
+      git -C "$safe" init -q --bare --template= && rm -rf "$safe/objects" && ln -s "$com/objects" "$safe/objects" &&
       rm -rf "$safe/refs" "$safe/HEAD" && ln -s "$com/refs" "$safe/refs" && cp "$gd/HEAD" "$safe/HEAD" &&
       { [ ! -e "$com/packed-refs" ] || ln -s "$com/packed-refs" "$safe/packed-refs"; } &&
       for k in remote.origin.url "branch.$b.remote" "branch.$b.merge"; do
@@ -380,10 +380,10 @@ nodes:
       snap="$(mktemp -d)" && safe="$(mktemp -d)" && trap 'rm -rf "$snap" "$safe"' EXIT &&
       # HOM-1205: git here never reads the worktree's config or hooks (core.fsmonitor, diff.external,
       # core.pager, filters, hooks could run a program next to the token): a fresh git dir whose
-      # objects and refs are the worktree's own, linked live (pr-utworz's last HEAD check must see a
+      # objects and refs are the worktree's own, linked live, so the fetch below writes both to the shared repo (review B B1 round 7 of PR 1085) (pr-utworz's last HEAD check must see a
       # branch that moves, review B B3 of PR 1084; git refuses a symlinked HEAD, so HEAD is a copy); only the remote URL and the branch upstream are
       # copied from the config, as values.
-      git -C "$safe" init -q --bare --template= && echo "$com/objects" > "$safe/objects/info/alternates" &&
+      git -C "$safe" init -q --bare --template= && rm -rf "$safe/objects" && ln -s "$com/objects" "$safe/objects" &&
       rm -rf "$safe/refs" "$safe/HEAD" && ln -s "$com/refs" "$safe/refs" && cp "$gd/HEAD" "$safe/HEAD" &&
       { [ ! -e "$com/packed-refs" ] || ln -s "$com/packed-refs" "$safe/packed-refs"; } &&
       for k in remote.origin.url "branch.$b.remote" "branch.$b.merge"; do
