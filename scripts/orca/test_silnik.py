@@ -396,7 +396,7 @@ class HomelabPrTest(Base):
         self.write("scripts/agent/helper.py", 'WHO = "main-helper"\n')
         self.write("scripts/agent/pr-utworz", "import json, subprocess, helper\nprint('MAIN', helper.WHO, "
                    "subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], capture_output=True, "
-                   "text=True).stdout.strip())\n")
+                   "text=True).stdout.strip(), 'ARGS', *__import__('sys').argv[1:])\n")
         self.commit()
         git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
         git(self.repo, "remote", "add", "origin", self.origin)
@@ -487,6 +487,7 @@ class HomelabPrTest(Base):
         run, out = self.pr_open(lambda: None, node_id="pr-check")
         self.assertIn("trusted scripts: main", out)
         self.assertIn("MAIN main-helper feature ARGS", out)
+        self.assertIn("--dry-run", out)
         self.assertEqual(run["end"], "ok", out)
         run, out = self.pr_open(lambda: None, node_id="pr-check", dowody=["A1=BRAK: x"])
         self.assertNotIn("MAIN", out)
