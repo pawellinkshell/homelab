@@ -655,6 +655,15 @@ class FailAndUnknown(unittest.TestCase):
         d = go(facts(intake(), result(CI, State.FAIL), done=done))
         self.assertEqual((d.action, d.rounds, d.exhausted), (Action.RETURN_FOR_FIX, 3, False))
 
+    def test_checklist_shows_the_budget_with_owner_rounds(self):
+        """HOM-1250 A4: the checklist shows rounds as used/budget, the owner's rounds included
+        and capped at ROUNDS_CAP."""
+        f = replace(facts(intake(), result(CI, State.FAIL)), extra_rounds=9)
+        row = shadow.pr_row("t", f, go(f), live=True)
+        self.assertEqual(row["max_rounds"], engine.ROUNDS_CAP)
+        body = github_reporter.checklist_body(row, "Max", github_reporter.outcome(f, go(f), row))
+        self.assertIn("rundy **1/%d**" % engine.ROUNDS_CAP, body)
+
     @old_base
     def test_first_fail_returns_second_asks_the_owner(self):
         d = go(facts(intake(), result(CI, State.FAIL)))
