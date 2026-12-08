@@ -4,7 +4,7 @@ description: Orca workflow engine for the agent factory - graph files, run regis
 domain: agent-factory
 code_refs: [scripts/orca/**, .ai/orca/workflows/**, .ai/orca/automatyzacje.yaml, scripts/triaz/**, .ai/orca/boty/**]
 docs: [https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T21:00:00Z}
 stale_after: "2027-02-24"
 ---
 # Orca: workflow engine (migration from Cezar, HOM-654)
@@ -41,7 +41,7 @@ Related: [cezar](cezar.md) and [cezar-workflows](cezar-workflows.md) (still live
 
 ## Do
 1. Validate before a PR: `python3 scripts/orca/przebieg validate .ai/orca/workflows/*.yaml`; tests `python3 -m unittest scripts/orca/test_silnik.py`.
-2. Start: `scripts/orca/przebieg start --workflow <name> (--issue HOM-x | --pr N | --task "...")`, `--detach` for background, `--here` for the current checkout.
+2. Start: `scripts/orca/przebieg start --workflow <name> (--issue HOM-x | --pr N | --task "...")`, `--detach` for background, `--here` for the current checkout. A manual start over `ssh ct104-orca` (HOM-1267) needs the prefix `PATH=$HOME/.npm-global/bin:$PATH ORCA_BIN=$HOME/.orca/cli/bin/orca scripts/orca/przebieg start …`: the ssh shell has no `orca` on PATH, so without `ORCA_BIN` the final `raport` step (`scripts/orca/raport` looks up a bare `orca` for its Linear writes) fails, as run d7a6ebda15ea did in HOM-662; the trigger (`wyzwalacz`) sets `ORCA_BIN` itself.
 3. Read results yourself: `scripts/orca/przebiegi runs | show <id> | get <id> --field graphState.taken`.
 
 ## Don't
