@@ -231,7 +231,8 @@ class UnitTest(unittest.TestCase):
         owner = {c for c in comps if am.classify("deploy/%s/x" % c) == "C"}
         self.assertEqual(sorted(comps - owner), sorted(am.COMPONENTS))
         for stack in am.APP_STACKS:
-            self.assertTrue((REPO / "deploy" / stack / "docker-compose.yml").is_file(), stack)
+            dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod")  # kod = moved stack (HOM-1258)
+            self.assertTrue(any((d / "docker-compose.yml").is_file() for d in dirs), stack)
         # every deploy/<x>/manifest.json is class B or C
         for man in sorted((REPO / "deploy").glob("*/manifest.json")):
             rel = man.relative_to(REPO).as_posix()
