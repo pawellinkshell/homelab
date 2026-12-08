@@ -211,19 +211,21 @@ class Pass(unittest.TestCase):
     def test_tryb_branches(self):
         """HOM-1192 A3: the one branching of renowacja."""
         bot = {"files": ["deploy/x/docker-compose.yml"], "renovate": True}
-        other = {"files": [], "inne": True}
+        other = {"files": [], "inne": True, "renovate": False}
         self.assertEqual(r.tryb("homepage", bot), ("wdroz", None))
         self.assertEqual(r.tryb("jellyfin", {"files": ["deploy/jellyfin/Dockerfile"], "renovate": True})[0], "komentarz")
         self.assertEqual(r.tryb("beets", bot)[0], "wlasciciel")         # no backup before deploy
         wud = {"files": ["deploy/wud-krytyczne/docker-compose.yml"]}
         self.assertEqual(r.tryb("wud-krytyczne", wud | {"renovate": True})[0], "komentarz")  # no Jev rule
-        self.assertEqual(r.tryb("wud-krytyczne", wud | {"inne": True}), ("wdroz", None))
+        self.assertEqual(r.tryb("wud-krytyczne", wud | {"inne": True, "renovate": False}), ("wdroz", None))
         queued = {"files": ["deploy/poczta/Dockerfile"]}  # persisted before HOM-1192: no flags at all
         self.assertEqual(r.tryb("poczta", queued)[0], "komentarz")
         for st in ("tailnet", "wud-krytyczne"):  # Renovate's part of a mixed batch is not deployed
             self.assertEqual(r.tryb(st, {"files": [], "inne": True, "renovate": True})[0], "komentarz")
         self.assertEqual(r.tryb("smoke", {"files": [], "inne": True, "renovate": True})[0], "komentarz")  # component
-        self.assertEqual(r.tryb("smoke", {"files": [], "inne": True}), ("wdroz", None))
+        self.assertEqual(r.tryb("smoke", {"files": [], "inne": True, "renovate": False}), ("wdroz", None))
+        for st in ("smoke", "poczta", "tailnet"):  # HOM-1192 B5: saved before the flag existed, provenance unknown
+            self.assertEqual(r.tryb(st, {"files": ["deploy/poczta/Dockerfile"], "inne": True})[0], "komentarz")
         batch = {"files": ["deploy/poczta/Dockerfile"], "inne": True, "renovate": True}
         self.assertEqual(r.tryb("poczta", batch)[0], "komentarz")        # mixed batch, Renovate Dockerfile
         self.assertEqual(r.tryb("zdrowie", bot)[0], "wlasciciel")  # Grafana migrates its DB
