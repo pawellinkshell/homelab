@@ -201,6 +201,12 @@ class RulesTest(unittest.TestCase):
         ok = "Wdrożenie: " + D + NL + "Sprawdzenie: curl" + NL + "Wycofanie: revert" + NL
         self.assertTrue(et.plan(ok, STACK, "B")["ok"])
 
+    def test_an_escaped_opening_backtick_is_not_a_command_span(self):
+        """HOM-1143 B5 (run 2e389a5dd671): GitHub shows `\\`ssh pve-op ...`` as plain text, so it is no backticked command."""
+        self.assertEqual(et.plan(body(check="\\`ssh pve-op app-diff homepage`"), STACK, "B")["braki"], [CHECK_CMD])
+        self.assertEqual(et.plan(body(back="\\`ssh pve-op app-rollback homepage`"), STACK, "B")["braki"], [ROLL_CMD])
+        self.assertTrue(et.plan(body(check="`ssh pve-op app-diff homepage`"), STACK, "B")["ok"])
+
     def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
         """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
         for text in ("`ssh pve-op status`", "`ssh pve-op logs homepage`", "`ssh pve-op app-diff`",
