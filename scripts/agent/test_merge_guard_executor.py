@@ -1255,9 +1255,9 @@ class PrReviewM9(unittest.TestCase):
                        self.DONE + "\nV: x", "ewaluacja przeszla: ", "ewaluacja odmowa: 1206aaaa1206"):
             self.assertEqual(self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=detail), "", detail)
 
-    def test_hom1206_a_run_with_cases_failing_on_main_gives_no_m9_line(self):
+    def test_hom1206_a_run_with_cases_failing_on_main_names_them_in_the_m9_line(self):
         """Review B d99502f2 of #1090 (B3): a PASS that needed the fails-on-main exception keeps its
-        case names in the handed-over detail, so the review grades the body's `Eval:` line instead."""
+        case names in the handed-over detail, and B5: m9_guard passes them on in the header line."""
         from merge_guard import _eval
         w = mock.Mock(stan="przeszla", opis="1206aaaa1206", na_main=("utkniecie", "literowka"))
         mod = mock.Mock(stan=mock.Mock(return_value=w), zapewnij=mock.Mock(return_value=w))
@@ -1266,7 +1266,10 @@ class PrReviewM9(unittest.TestCase):
                 stan, opis = reader("gh")(1090, HEAD)
                 self.assertEqual(opis, "1206aaaa1206; fails on main too: utkniecie, literowka")
                 detail = "ewaluacja %s: %s" % (stan, opis)
-                self.assertEqual(self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=detail), "")
+                line = self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=detail)
+                # review B of #1090 (B5): the line is given, naming the run and the main-run evidence
+                self.assertIn("run 1206aaaa1206", line)
+                self.assertIn("; fails on main too: utkniecie, literowka", line)
             w.na_main = ()
             self.assertEqual(_eval.zapewnij("gh")(1090, HEAD), ("przeszla", "1206aaaa1206"))
 
