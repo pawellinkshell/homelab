@@ -177,7 +177,7 @@ def other_pve_op(text, operations):
     pieces = text.split("`")
     for i, piece in enumerate(pieces):
         if PVE_OP.search(piece):
-            command = COMMAND.fullmatch(piece) if i % 2 and len(pieces) % 2 else None
+            command = COMMAND.fullmatch(piece) if i % 2 and len(pieces) % 2 and not pieces[i - 1].endswith("\\") else None
             if not command or command[1] not in operations:
                 return True
             syntax = SYNTAX.get(command[1])
