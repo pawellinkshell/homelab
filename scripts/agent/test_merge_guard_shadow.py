@@ -416,7 +416,6 @@ class Log(Sandbox):
         got = shadow.pr_row("t", facts, self.decision())["statuses"]
         self.assertEqual((got["recenzja_claude"], got["recenzja_codex"]),
                          ("nie_dotyczy", "nie_dotyczy"))
-        self.assertTrue(sources.reviews_passed(facts))
 
 
 class Mappings(Sandbox):
@@ -470,12 +469,16 @@ class Mappings(Sandbox):
                          [(OLD, Stage.REVIEW_CLAUDE), ("c" * 40, Stage.REVIEW_CODEX)])
 
     def test_hom1078_a_codex_fail_is_never_reviewed(self):
-        """HOM-1078 A1: the eval start and the panel never read a Codex FAIL as a done review."""
+        """HOM-1078 A1: no eval starts on a head with a Codex FAIL: the PR goes back for a fix
+        (HOM-1206: the eval comes first, a review FAIL already on the head still wins)."""
         facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B",
                                        needs_eval=True),
+                                Result(HEAD, Stage.CI, State.PASS, 1),
+                                Result(HEAD, Stage.CHECKS, State.PASS, 1),
                                 Result(HEAD, Stage.REVIEW_CLAUDE, State.PASS, 2),
                                 Result(HEAD, Stage.REVIEW_CODEX, State.FAIL, 3)))
-        self.assertFalse(sources.reviews_passed(facts))
+        d = engine.decide(facts, 10)
+        self.assertEqual((d.action, d.stages), (Action.RETURN_FOR_FIX, (Stage.REVIEW_CODEX,)))
 
     def test_checks_from_stage_two(self):
         def read(alive=lambda pid: False):
