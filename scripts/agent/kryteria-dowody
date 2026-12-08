@@ -183,7 +183,8 @@ def note_ids(line):
         if not line.startswith("(", pos):
             continue
         end = line.find(")", pos)
-        end = len(line) if end < 0 else end
+        if end < 0:  # an unclosed `(` is no note
+            break
         ids += re.findall(r"(?<![\w-])HOM-(\d+)(?![\w-])", line[pos:end])
         pos = end + 1
     return ids
