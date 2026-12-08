@@ -76,7 +76,7 @@ MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
 # HOM-784: `**A1** (note), …`; brackets inside the note are blanked first (flat_note). Every `\s*`
 # and `\*+` is followed by a character it cannot match, so a long run of blanks or stars stays linear.
 EVID_HEAD = r"^\s*(?:(?:[*+-]|\d+[.)])\s*)?(?:\*+\s*)?(A\d+(?:\s*(?:,|i)\s*A\d+)*)(?:\s*\*+)?"
-NOTE_OPEN = re.compile(EVID_HEAD + r"\s*\(")
+NOTE_OPEN = re.compile(EVID_HEAD + r"(?:\s*|\s*\**\s*[:.,)–—-]\s*)\(")  # note before or after the separator
 EVID_LINE = re.compile(EVID_HEAD + r"(?:\s*\([^)]*\)(?:\s*\*+)?\s*[:.,–—-]|\s*[:.,)–—-])\s*(.*)$")
 # HOM-1201: the bracket right after `A<n>` (`A1 (HOM-5): …`) or right after its colon (`A1: (HOM-5) …`).
 OWN_NOTE = re.compile(EVID_HEAD + r"(?:\s*\(([^)]*)\)|\s*\**\s*[:.,)–—-]\s*\(([^)]*)\))")
