@@ -530,6 +530,33 @@ class HomelabPrTest(Base):
                     self.assertIn("BASE " + tip, out)
                     self.assertEqual(run["end"], "ok", out)
 
+    def test_pr_check_leaves_the_shared_origin_main_resolvable(self):
+        """HOM-1207 review B B1 (round 7): main moved in another clone, so its objects are new to the
+        repo; after the node and its cleanup, the shared origin/main is origin's tip AND its commit is
+        readable (refs and fetched objects stay together, never a ref to deleted objects)."""
+        def moved_elsewhere():
+            other = os.path.join(self.tmp.name, "other")
+            git(self.tmp.name, "clone", "-q", self.origin, other)
+            with open(os.path.join(other, "moved.txt"), "w") as f:
+                f.write("x\n")
+            git(other, "add", "moved.txt")
+            git(other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "moved")
+            git(other, "push", "-q", "origin", "HEAD:main")
+
+        for node_id in ("pr-check", "pr-open"):
+            with self.subTest(node_id):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(moved_elsewhere, node_id=node_id)
+                self.assertEqual(run["end"], "ok", out)
+                tip = subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, check=True,
+                                     capture_output=True, text=True).stdout.strip()
+                ref = subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/remotes/origin/main^{commit}"],
+                                     cwd=self.repo, capture_output=True, text=True)
+                self.assertEqual(ref.returncode, 0, ref.stderr + out)
+                self.assertEqual(ref.stdout.strip(), tip, out)
+                self.assertIn("BASE " + tip, out)
+
     def test_pr_open_ignores_worktree_git_config(self):
         """HOM-1205 A1: pr-open holds the push token, so a program planted in the worktree's git config
         (core.fsmonitor, diff.external) never runs there; git sees a clean copy of the repo."""
