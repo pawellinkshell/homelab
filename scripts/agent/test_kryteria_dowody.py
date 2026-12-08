@@ -160,6 +160,75 @@ class WrittenLabels(unittest.TestCase):
                 self.assertEqual(self.missing(bullets, (1, 2)), ["A3"])
 
 
+class OtherIssueNumber(unittest.TestCase):
+    """HOM-1201: a bracket after `A<n>` naming other issues does not evidence this issue."""
+    ISSUE = "HOM-7: tytuł\n\n## Kryteria akceptacji\n\n* A1: coś działa.\n"
+
+    def out(self, line, issue=None):
+        return kd.findings(issue or self.ISSUE, ["## Weryfikacja\n* " + line + "\n"])
+
+    def test_bracket_without_checked_issue_does_not_count(self):  # A1
+        self.assertEqual(len(self.out("A1: (HOM-1138) `grep x` → ok")), 1)
+        self.assertEqual(len(self.out("**A1** (HOM-1138, HOM-9), `grep x` → ok")), 1)
+
+    def test_bracket_with_checked_issue_or_none_counts(self):  # A2
+        for line in ("A1: (HOM-7) `grep x` → ok", "A1 (HOM-1138, HOM-7): `grep x` → ok",
+                     "A1: `grep x` → ok", "A1 (uwaga bez numeru): `grep x` → ok"):
+            self.assertEqual(self.out(line), [], line)
+
+    def test_two_notes_and_code_in_note(self):  # B5 of review 9d30e069
+        self.assertEqual(len(self.out("A1 (smoke): (HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("A1 (smoke): (HOM-7) `grep x` → ok"), [])
+        self.assertEqual(self.out("A1: (`(cd scripts && python3 -m unittest)` → OK)"), [])
+
+    def test_closing_bold_between_notes(self):  # B5 of review e7792196
+        self.assertEqual(len(self.out("**A1 (smoke)**: (HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("**A1 (smoke)**: (HOM-7) `grep x` → ok"), [])
+
+    def test_closing_bold_after_the_colon(self):  # B5 of review ce79e03b
+        self.assertEqual(len(self.out("**A1 (smoke):** (HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("**A1 (smoke):** (HOM-7) `grep x` → ok"), [])
+
+    def test_note_ends_at_its_first_parenthesis(self):  # B3 of review 660fdc3e, deliberate limits
+        self.assertEqual(len(self.out(r"A1 (HOM-9 \): `grep x` → ok, HOM-7 (done)")), 1)
+        self.assertEqual(len(self.out("A1 (HOM-9 (x)): `grep x` → ok, HOM-7")), 1)
+        self.assertEqual(len(self.out("A1 (HOM-9 `)` x): `grep x` → ok (HOM-7)")), 1)
+
+    def test_unknown_issue_keeps_main_parsing(self):  # B5 of review 660fdc3e
+        issue = "tytuł bez numeru\n\n## Kryteria akceptacji\n\n* A1: x\n"
+        line = r"A1 (katalog C:\): `pytest x` OK, krok 2)"
+        self.assertEqual(self.out(line, issue), [])
+        self.assertEqual(self.out(line), [])
+
+    def test_issue_token_is_whole(self):  # B5 of review 32f7082e
+        self.assertEqual(len(self.out("A1: (HOM-7-notes, HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(len(self.out("A1: (xHOM-7, HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("A1: (HOM-7, HOM-9.) `grep x` → ok"), [])
+
+    def test_issue_header_token_is_whole(self):  # B5 of review db030a13
+        issue = "HOM-7-notes: tytuł\n\n## Kryteria akceptacji\n\n* A1: x\n"
+        self.assertEqual(self.out("A1: (HOM-9) `grep x` → ok", issue), [])
+        self.assertIsNone(kd.issue_number("HOM-7-notes: tytuł"))
+        self.assertEqual(kd.issue_number("HOM-7: tytuł"), "7")
+
+    def test_unclosed_note_names_no_issue(self):  # B5 of review f5587dba
+        self.assertEqual(self.out("A1: (see HOM-9 `grep x` → ok"), [])
+        self.assertEqual(self.out("A1: `grep x` → ok (HOM-9"), [])
+        self.assertEqual(len(self.out("A1: (HOM-9) `grep x` → ok")), 1)
+
+    def test_header_needs_the_colon(self):  # B5 of review 64ad416a
+        issue = "HOM-7 is mentioned in this title\n\n## Kryteria akceptacji\n\n* A1: x\n"
+        self.assertIsNone(kd.issue_number("HOM-7 is mentioned in this title"))
+        self.assertEqual(self.out("A1: (HOM-9) `grep x` → ok", issue), [])
+
+    def test_header_colon_is_on_the_same_line(self):  # B5 of review 810e9c42
+        self.assertIsNone(kd.issue_number("HOM-7\n: not a header"))
+        self.assertEqual(kd.issue_number("HOM-7 : spaced header"), "7")
+
+    def test_unknown_issue_number_as_before(self):  # A3
+        self.assertEqual(self.out("A1: (HOM-1138) `grep x` → ok", "## Kryteria akceptacji\n\n* A1: x\n"), [])
+
+
 class Delta(unittest.TestCase):
     FILES = [".ai/okf/cezar.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/platform/services/cezar/agent/generated.md"]
 
@@ -651,7 +720,7 @@ class EvidenceA3(unittest.TestCase):
 class EvidenceLine(unittest.TestCase):
     def test_evidence_line_is_fast_and_takes_notes(self):
         # HOM-784 A1: leading blanks took cubic time; a note after the bold mark or with inner brackets is evidence.
-        for text in (" " * 1600 + "x", "**A1" + "*" * 4000 + "x", "A1 " + "(" * 4000, "A1 (" + "(a)" * 2000):
+        for text in (" " * 1600 + "x", "**A1" + "*" * 4000 + "x", "A1 " + "(" * 4000, "A1 (" + "(a)" * 2000, "A1 " + "*" * 4000 + ": `x` ok"):
             start = time.monotonic()
             kd.evidenced(["## Weryfikacja\n" + text])
             self.assertLess(time.monotonic() - start, 1, text[:8])
