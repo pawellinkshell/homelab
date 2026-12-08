@@ -140,12 +140,36 @@ def body_hash(body):
     return hashlib.sha256((body or "").encode("utf-8")).hexdigest()
 
 
+# a fence line as GitHub reads it: indent or a list marker, then 3+ backticks or tildes (a backtick fence's info has no backtick)
+FENCE = re.compile(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:(?P<b>`{3,})(?P<bi>[^`]*)|(?P<t>~{3,})(?P<ti>.*))$")
+
+
+def drop_fences(body):
+    """The body without fenced code blocks, line breaks kept: GitHub shows a block as literal text, so what is in it
+    (backticks included) is no plan. A block ends at a fence of the same character, at least as long, with no info;
+    one that is never closed runs to the end of the body."""
+    out, opened = [], None
+    for line in (body or "").splitlines():
+        m = FENCE.match(line)
+        if opened:
+            run = m and (m["b"] or m["t"])
+            if run and run[0] == opened[0] and len(run) >= len(opened) and not (m["bi"] or m["ti"] or "").strip():
+                opened = None
+            out.append("")
+        elif m:
+            opened = m["b"] or m["t"]
+            out.append("")
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 def plan_text(body):
     """The `Wdrożenie:` lines, the `Sprawdzenie:`/`Wycofanie:` lines that follow one outside a
-    heading, and the `## Wdrożenie` section of a PR body. HTML comments are dropped, the reader never
+    heading, and the `## Wdrożenie` section of a PR body. Fenced code blocks and HTML comments are dropped, the reader never
     sees them; their line breaks stay, so no later line moves up to a label."""
     out, inside, after, cont = [], False, False, False
-    for line in BODY_TOKEN.sub(lambda m: m[0] if m["t"] else "\n" * m[0].count("\n") or " ", body or "").splitlines():
+    for line in BODY_TOKEN.sub(lambda m: m[0] if m["t"] else "\n" * m[0].count("\n") or " ", drop_fences(body)).splitlines():
         s = line.strip()
         if s.startswith("#"):
             inside, after, cont = re.match(r"^#+\s*Wdrożenie\b", s) is not None, False, False
