@@ -190,6 +190,10 @@ class OtherIssueNumber(unittest.TestCase):
         self.assertEqual(len(self.out("**A1 (smoke)**: (HOM-9) `grep x` → ok")), 1)
         self.assertEqual(self.out("**A1 (smoke)**: (HOM-7) `grep x` → ok"), [])
 
+    def test_closing_bold_after_the_colon(self):  # B5 of review ce79e03b
+        self.assertEqual(len(self.out("**A1 (smoke):** (HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("**A1 (smoke):** (HOM-7) `grep x` → ok"), [])
+
     def test_issue_token_is_whole(self):  # B5 of review 32f7082e
         self.assertEqual(len(self.out("A1: (HOM-7-notes, HOM-9) `grep x` → ok")), 1)
         self.assertEqual(len(self.out("A1: (xHOM-7, HOM-9) `grep x` → ok")), 1)
