@@ -190,6 +190,16 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(et.plan(text("", change), STACK, "B")["braki"], [CHECK_GAP])
         self.assertEqual(et.plan(text("curl" + NL + "x", ""), STACK, "B")["braki"], [ROLL_GAP])
 
+    def test_a_line_after_the_wdrozenie_line_is_part_of_the_plan(self):
+        """HOM-1143 B5 (run 01e3fd9e329b): text under `Wdrożenie:` is compared in A2, pve-op on it is checked in A3."""
+        for extra in ("and also ssh pve-op deploy y", "then pve-op restart homepage x.service", "tekst"):
+            inline = "Wdrożenie: %s; Sprawdzenie: curl; Wycofanie: revert%s" % (D, NL + extra) + NL
+            self.assertFalse(et.plan(inline, STACK, "B")["ok"], extra)
+            under = "Wdrożenie: " + D + NL + extra + NL + "Sprawdzenie: curl" + NL + "Wycofanie: revert" + NL
+            self.assertFalse(et.plan(under, STACK, "B")["ok"], extra)
+        ok = "Wdrożenie: " + D + NL + "Sprawdzenie: curl" + NL + "Wycofanie: revert" + NL
+        self.assertTrue(et.plan(ok, STACK, "B")["ok"])
+
     def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
         """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
         for text in ("`ssh pve-op status`", "`ssh pve-op logs homepage`", "`ssh pve-op app-diff`",
