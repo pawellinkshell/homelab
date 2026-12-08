@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """pr-opis: open or update the PR of a homelab-pr run through scripts/agent/pr-utworz (HOM-657).
 
-A `check` step runs this after the branch is pushed. The `pr-text` agent step wrote only data,
+A `check` step runs this after the branch is pushed; with `--dry-run` the `pr-check` step runs it
+before the push, for the form check only (HOM-1207). The `pr-text` agent step wrote only data,
 `<git dir>/orca-pr.json`:
 
     {"tytul": "Polski tytuł (HOM-xx)", "zmiany": "…", "dowody": ["A1=…", "A2=N/A: …"],
@@ -30,8 +31,9 @@ def sh(*args, stdin=None):
     return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
 
 
-def arguments(data, issue, issue_file, zmiany_file, existing=None, base="main"):
-    """pr-utworz arguments from the agent's JSON; ValueError names the first bad field."""
+def arguments(data, issue, issue_file, zmiany_file, existing=None, base="main", dry_run=False):
+    """pr-utworz arguments from the agent's JSON; ValueError names the first bad field.
+    dry_run: only the form check, before the push (HOM-1207 B5): no PR is created or edited."""
     if not isinstance(data, dict):
         raise ValueError("orca-pr.json is not an object")
     tytul, zmiany = str(data.get("tytul") or "").strip(), str(data.get("zmiany") or "").strip()
@@ -58,7 +60,9 @@ def arguments(data, issue, issue_file, zmiany_file, existing=None, base="main"):
     for field in ("wdrozenie", "eval"):
         if str(data.get(field) or "").strip():
             args += ["--" + field, str(data[field]).strip()]
-    if existing:
+    if dry_run:
+        args.append("--dry-run")
+    elif existing:
         args += ["--edytuj", str(existing)]
     return args
 
@@ -87,14 +91,15 @@ def main():
     issue_file = os.path.join(gd, "orca-issue.md")
     with open(issue_file, "w", encoding="utf-8") as f:
         f.write(run.get("task") or "")
-    rc, out, _ = sh("gh", "pr", "view", "--json", "number,state")
+    dry_run = "--dry-run" in sys.argv[1:]
     existing = None
+    rc, out, _ = (1, "", "") if dry_run else sh("gh", "pr", "view", "--json", "number,state")
     if rc == 0:
         info = json.loads(out)
         existing = info["number"] if info.get("state") == "OPEN" else None
     try:
         args = arguments(data, issue, issue_file, os.path.join(gd, "orca-pr-zmiany.md"), existing,
-                         os.environ.get("ORCA_BASE") or run.get("base") or "main")
+                         os.environ.get("ORCA_BASE") or run.get("base") or "main", dry_run)
     except ValueError as e:
         print("pr-opis: %s" % e)
         return 1
