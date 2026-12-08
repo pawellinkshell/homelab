@@ -23,7 +23,7 @@ Konto administratora agent założył zaraz po starcie (`createsuperuser`).
 
 ## Import z folderu (HOM-106)
 
-`/mnt/crucial/dokumenty/consume` jest źródłem `do-importu` w [FileBrowserze](../filebrowser/README.md). Podfoldery stają się tagami (`PAPERLESS_CONSUMER_RECURSIVE`, `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`). FileBrowser zapisuje wgrywany plik po kawałku prosto w miejscu docelowym, dlatego Paperless czeka, aż plik nie zmienia się przez 30 s (`PAPERLESS_CONSUMER_STABILITY_DELAY`; w 3.x domyślnie 5 s, stara nazwa `PAPERLESS_CONSUMER_INOTIFY_DELAY` nie działa).
+`/mnt/crucial/dokumenty/consume` jest źródłem `do-importu` w [FileBrowserze](../../.ai/modules/filebrowser/kod/README.md). Podfoldery stają się tagami (`PAPERLESS_CONSUMER_RECURSIVE`, `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`). FileBrowser zapisuje wgrywany plik po kawałku prosto w miejscu docelowym, dlatego Paperless czeka, aż plik nie zmienia się przez 30 s (`PAPERLESS_CONSUMER_STABILITY_DELAY`; w 3.x domyślnie 5 s, stara nazwa `PAPERLESS_CONSUMER_INOTIFY_DELAY` nie działa).
 
 Test 2026-11-09: PDF zapisany w dwóch kawałkach z 20 s przerwą do `consume/test-auto/`. Paperless pobrał go 30 s po ostatnim zapisie, dał tag `test-auto`, OCR znalazł „samochód”, a plik zniknął z `consume`. Przy domyślnych 5 s ten sam test kończył się błędem `InputFileError` (pobrana połowa pliku). Instrukcja dla właściciela: [Dokumenty: jak dodawać](../../docs/dokumenty.md).
 
@@ -41,7 +41,7 @@ Test 2026-11-09: dwa PDF-y zaszyfrowane (pikepdf, AES-256) testowym hasłem, jed
 
 ## Konwerter (HOM-109)
 
-Kontener `konwerter` ([`konwerter/konwerter.py`](konwerter/konwerter.py), sama biblioteka standardowa Pythona, obraz `python:3.13-alpine` jak `hoststats`) pilnuje `/mnt/crucial/dokumenty/do-konwersji` (źródło `do-konwersji` w [FileBrowserze](../filebrowser/README.md)). Co 20 s sprawdza pliki; bierze plik, który nie zmienia się od 60 s:
+Kontener `konwerter` ([`konwerter/konwerter.py`](konwerter/konwerter.py), sama biblioteka standardowa Pythona, obraz `python:3.13-alpine` jak `hoststats`) pilnuje `/mnt/crucial/dokumenty/do-konwersji` (źródło `do-konwersji` w [FileBrowserze](../../.ai/modules/filebrowser/kod/README.md)). Co 20 s sprawdza pliki; bierze plik, który nie zmienia się od 60 s:
 
 | Plik | Co robi |
 |---|---|
@@ -66,7 +66,7 @@ Paperless czyta kody QR i kreskowe na wszystkich stronach (zxing-cpp, jedyny czy
 | `PATCHT` | dzieli skan na dokumenty w tym miejscu, strona z kodem znika |
 | `TAG:<nazwa>` | dodaje tag (tworzy go, jeśli nie istnieje) |
 
-Generator [`asn/naklejki_asn.py`](asn/naklejki_asn.py) działa w kontenerze `webserver` (ma już `zxingcpp`, Pillow i Django; nic nie doinstalowuje). Zapisuje PDF do `/mnt/crucial/dokumenty/do-druku` (źródło `do-druku` w [FileBrowserze](../filebrowser/README.md)). Pierwszy numer to max(najwyższy ASN w Paperlessie, ostatni wydrukowany) + 1; ostatni wydrukowany jest w `data/asn-ostatni-wydrukowany.txt` (dysk CT 101, vzdump).
+Generator [`asn/naklejki_asn.py`](asn/naklejki_asn.py) działa w kontenerze `webserver` (ma już `zxingcpp`, Pillow i Django; nic nie doinstalowuje). Zapisuje PDF do `/mnt/crucial/dokumenty/do-druku` (źródło `do-druku` w [FileBrowserze](../../.ai/modules/filebrowser/kod/README.md)). Pierwszy numer to max(najwyższy ASN w Paperlessie, ostatni wydrukowany) + 1; ostatni wydrukowany jest w `data/asn-ostatni-wydrukowany.txt` (dysk CT 101, vzdump).
 
 ```bash
 cd /opt/paperless

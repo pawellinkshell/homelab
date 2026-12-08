@@ -1,6 +1,6 @@
 # Jellyfin
 
-Filmy z `/mnt/crucial/media/filmy` w przeglądarce, na iPhonie i na telewizorze ([HOM-99](https://linear.app/pawel-linkshell-homelab/issue/HOM-99)). Filmy wgrywasz przez [File Browser](../filebrowser/README.md) do `filmy/`, najlepiej jako `Tytuł (rok)/Tytuł (rok).mkv`: wtedy Jellyfin sam dopasuje okładkę i opis.
+Filmy z `/mnt/crucial/media/filmy` w przeglądarce, na iPhonie i na telewizorze ([HOM-99](https://linear.app/pawel-linkshell-homelab/issue/HOM-99)). Filmy wgrywasz przez [File Browser](../../.ai/modules/filebrowser/kod/README.md) do `filmy/`, najlepiej jako `Tytuł (rok)/Tytuł (rok).mkv`: wtedy Jellyfin sam dopasuje okładkę i opis.
 
 | Pole | Wartość |
 |---|---|
