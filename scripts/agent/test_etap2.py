@@ -39,6 +39,22 @@ def load():
 
 et = load()
 REAL_RUN_WORKER = et.run_worker
+REAL_POLICY_SOURCE = et.policy_source
+REAL_POLICY_AT = et.policy_at
+# no unit test reads git: the plan's inputs are these files unless a test restores the real read
+_POLICY = tuple((HERE / ".." / ".." / "deploy" / "pve-op" / n).read_bytes() for n in ("policy.toml", "pve-op"))
+POLICY_STUBS = [mock.patch.object(et, name, return_value=_POLICY) for name in ("policy_source", "policy_at")]
+
+
+def setUpModule():
+    for stub in POLICY_STUBS:
+        stub.start()
+
+
+def tearDownModule():
+    for stub in POLICY_STUBS:
+        stub.stop()
+
 ENV = threading.Lock()
 
 
@@ -66,8 +82,8 @@ os.kill(os.getpid(), signal.SIGKILL)
 # thread reads. etap2 runs only in CT 103/104.
 THREADS = unittest.skipIf(et.fcntl is None, "needs Linux files and flock (run in CT 103/104)")
 STACK = [{"filename": "deploy/homepage/compose.yaml", "status": "modified"}]
-PLAN = ("Closes HOM-1\n\n## Zmiany\n- x\n\nWdrożenie: `ssh pve-op app-deploy homepage`, potem smoke "
-        "i curl 200; wycofanie: app-deploy wycofuje sam po czerwonym smoke\n")
+PLAN = ("Closes HOM-1\n\n## Zmiany\n- x\n\nWdrożenie: `ssh pve-op app-deploy homepage`; Sprawdzenie: smoke i curl 200; "
+        "Wycofanie: app-deploy wycofuje sam po czerwonym smoke\n")
 
 
 def published(res, przebieg):
@@ -83,6 +99,7 @@ def run_name(pid, letter):
 
 def result(**kw):
     res = {"sha": SHA, "pr": 7, "klasa": "B", "body_sha256": et.body_hash(PLAN),
+           "plan_key": et.plan_key(PLAN, et.policy_source()),
            "run_checks": {"ok": True, "exit": 0}, "k1_k3": {"wymagany": True, "ok": True},
            "model_prompt": {"paths": [], "ok": True},
            "plan_wdrozenia": et.plan(PLAN, STACK, "B")}
@@ -90,19 +107,362 @@ def result(**kw):
     return et.podsumuj(res)
 
 
+STEP_GAP = "metoda: część `Wdrożenie:` ma brzmieć dokładnie: %s"
+NL = chr(10)
+D = "`ssh pve-op app-deploy homepage`"
+C = "`ssh pve-op deploy smoke`"
+CHECK_GAP = "`Sprawdzenie: <jak sprawdzić po wdrożeniu>` (w linii etykiety; sama nazwa celu to nie sprawdzenie)"
+ROLL_GAP = "`Wycofanie: <jak cofnąć>` (w linii etykiety; nie `brak`, nie `bez`)"
+CHECK_CMD = "Sprawdzenie: pve-op tylko jako cała komenda `ssh pve-op <operacja odczytu> …` w backtickach"
+ROLL_CMD = "Wycofanie: pve-op tylko jako cała komenda `ssh pve-op <operacja zmieniająca> …` w backtickach"
+COMP = [{"filename": "deploy/smoke/smoke.py"}]
+TWO = [{"filename": "deploy/homepage/a.yaml"}, {"filename": "deploy/smoke/smoke.py"}]
+
+
+def body(step=D, check="curl", back="revert"):
+    return "Wdrożenie: %s; Sprawdzenie: %s; Wycofanie: %s" % (step, check, back) + NL
+
+
 class RulesTest(unittest.TestCase):
     def test_plan_needs_method_check_and_rollback(self):
-        """A1: a class B stack change names method, check after deploy and rollback."""
+        """A1: a class B stack change has three labelled parts: Wdrożenie, Sprawdzenie, Wycofanie."""
         self.assertTrue(et.plan(PLAN, STACK, "B")["ok"])
-        p = et.plan("Wdrożenie: `ssh pve-op app-deploy homepage`\n", STACK, "B")
-        self.assertFalse(p["ok"])
-        self.assertEqual(len(p["braki"]), 2)  # check and rollback
-        p = et.plan("Wdrożenie: deploy lab, smoke, wycofanie revert\n", STACK, "B")
-        self.assertEqual(p["braki"], ["metoda: `app-deploy homepage` albo `deploy homepage`"])
+        self.assertEqual(et.plan("Wdrożenie: " + D + NL, STACK, "B")["braki"], [CHECK_GAP, ROLL_GAP])
+
+    def test_the_step_is_the_generated_commands_and_nothing_else(self):
+        """HOM-1143 A1, A2: one canonical command per target; any other text is a gap that shows it."""
+        two = D + ", " + C
+        for files, step in ((STACK, D), (COMP, C), (TWO, two), (STACK, "**" + D + "**"), (STACK, "  " + D + " ")):
+            self.assertTrue(et.plan(body(step), files, "B")["ok"], step)
+        bad = [(STACK, "`ssh pve-op deploy homepage`"), (COMP, "`ssh pve-op app-deploy smoke`"),
+               (STACK, "ssh pve-op app-deploy homepage"), (STACK, "`app-deploy homepage`"),
+               (STACK, "po scaleniu " + D), (STACK, D + " i smoke"), (STACK, D + ", " + D),
+               (STACK, D + ' && ssh pve-op "deploy" homepage'), (STACK, "`sudo ssh pve-op app-deploy homepage`"),
+               (STACK, "`ssh pve-op  app-deploy homepage.old`"), (STACK, "`ssh pve-op app-deploy homepage.bak`"),
+               (STACK, "`ssh pve-op app-deploy homepage.`"), (TWO, D), (TWO, C + ", " + D), (STACK, ""),
+               (STACK, D + "."), (STACK, D + "-"), (STACK, D + "--"), (STACK, D + " -"), (STACK, D + "!"),
+               (STACK, D + ","), (STACK, D + "..."), (STACK, D + "-."), (STACK, D + ":")]
+        for files, step in bad:
+            want = {1: {"deploy/homepage/compose.yaml": D, "deploy/homepage/a.yaml": D,
+                        "deploy/smoke/smoke.py": C}.get(files[0]["filename"]), 2: two}[len(files)]
+            self.assertEqual(et.plan(body(step), files, "B")["braki"], [STEP_GAP % want], step)
+
+    def test_pve_op_in_check_and_rollback_is_one_whole_command(self):
+        """HOM-1143 A3: Sprawdzenie reads state, Wycofanie changes it; anything else with pve-op is a gap."""
+        read = ("`ssh pve-op logs 109 cezar.service`", "`ssh pve-op logs 109 cezar.service --lines 50` i curl",
+                "`ssh pve-op status 109 cezar.service`", "smoke, potem `ssh pve-op app-diff homepage`")
+        change = ("`ssh pve-op app-rollback homepage`", "revert PR i `ssh pve-op app-deploy homepage`",
+                  "`ssh pve-op deploy-rollback smoke`")
+        for check, back in zip(read, change + change[:1]):
+            p = et.plan(body(check=check, back=back), STACK, "B")
+            self.assertTrue(p["ok"], (check, back, p["braki"]))
+        neither = ("ssh pve-op logs 109", "`pve-op logs 109`", "`sudo ssh pve-op logs 109`",
+                   "`timeout 9 ssh pve-op logs 109`", "`ssh -T pve-op logs 109`",
+                   "`ssh 'pve-op' logs 109`", '`ssh pve-op "logs" homepage`', "`ssh root@pve-op logs 109`",
+                   "`ssh pve-op logs 109; ssh pve-op app-deploy homepage`", "`ssh pve-op logs 109",
+                   "``ssh pve-op logs 109``", "`ssh pve-op`", "`ssh pve-op nowa-operacja x`", "ssh PVE-OP x",
+                   "`ssh pve-op logs 109` i ssh pve-op logs x", "`ssh pve-op logs  homepage`",
+                   "`deploy/pve-op/policy.toml`")
+        for text in neither:
+            self.assertEqual(et.plan(body(check=text), STACK, "B")["braki"], [CHECK_CMD], text)
+            self.assertEqual(et.plan(body(back=text), STACK, "B")["braki"], [ROLL_CMD], text)
+        for text in change:
+            self.assertEqual(et.plan(body(check=text), STACK, "B")["braki"], [CHECK_CMD], text)
+        for text in read:
+            self.assertEqual(et.plan(body(back=text), STACK, "B")["braki"], [ROLL_CMD], text)
+
+    def test_every_pve_op_mention_in_a_part_validates_on_any_line(self):
+        """HOM-1143 B5 (run 7d59a4d71279): bare or backticked pve-op on the label line or a continuation line."""
+        def text(check_lines, back_lines):
+            return NL.join(["Wdrożenie: " + D, "Sprawdzenie: " + check_lines, "Wycofanie: " + back_lines]) + NL
+        read, change = "`ssh pve-op app-diff homepage`", "`ssh pve-op app-rollback homepage`"
+        bad = ("ssh pve-op logs 109", "pve-op app-diff homepage", "`pve-op app-diff homepage`",
+               "`ssh pve-op app-diff homepage -`","`ssh pve-op bogus x`", "`ssh pve-op app-diff homepage;`")
+        for cmd in bad:
+            for first, rest in ((cmd, ""), ("curl", cmd), ("curl", "a" + NL + cmd), (read, cmd), (cmd, read)):
+                joined = first + (NL + rest if rest else "")
+                self.assertEqual(et.plan(text(joined, change), STACK, "B")["braki"], [CHECK_CMD], joined)
+            for first, rest in ((cmd, ""), ("revert", cmd), ("revert", "a" + NL + cmd), (change, cmd)):
+                joined = first + (NL + rest if rest else "")
+                self.assertEqual(et.plan(text(read, joined), STACK, "B")["braki"], [ROLL_CMD], joined)
+        self.assertTrue(et.plan(text("curl" + NL + read, "revert" + NL + change), STACK, "B")["ok"])
+        # a continuation line never fills an empty label line (B3)
+        self.assertEqual(et.plan(text("", change), STACK, "B")["braki"], [CHECK_GAP])
+        self.assertEqual(et.plan(text("curl" + NL + "x", ""), STACK, "B")["braki"], [ROLL_GAP])
+
+    def test_a_line_after_the_wdrozenie_line_is_part_of_the_plan(self):
+        """HOM-1143 B5 (run 01e3fd9e329b): text under `Wdrożenie:` is compared in A2, pve-op on it is checked in A3."""
+        for extra in ("and also ssh pve-op deploy y", "then pve-op restart 109 x.service", "tekst"):
+            inline = "Wdrożenie: %s; Sprawdzenie: curl; Wycofanie: revert%s" % (D, NL + extra) + NL
+            # plain text after an inline plan is only a continuation of its last label (B3); pve-op on it is checked
+            self.assertEqual(et.plan(inline, STACK, "B")["ok"], "pve-op" not in extra, extra)
+            under = "Wdrożenie: " + D + NL + extra + NL + "Sprawdzenie: curl" + NL + "Wycofanie: revert" + NL
+            self.assertFalse(et.plan(under, STACK, "B")["ok"], extra)
+        ok = "Wdrożenie: " + D + NL + "Sprawdzenie: curl" + NL + "Wycofanie: revert" + NL
+        self.assertTrue(et.plan(ok, STACK, "B")["ok"])
+
+    def test_an_escaped_opening_backtick_is_not_a_command_span(self):
+        """HOM-1143 B5 (run 2e389a5dd671): GitHub shows `\\`ssh pve-op ...`` as plain text, so it is no backticked command."""
+        self.assertEqual(et.plan(body(check="\\`ssh pve-op app-diff homepage`"), STACK, "B")["braki"], [CHECK_CMD])
+        self.assertEqual(et.plan(body(back="\\`ssh pve-op app-rollback homepage`"), STACK, "B")["braki"], [ROLL_CMD])
+        self.assertTrue(et.plan(body(check="`ssh pve-op app-diff homepage`"), STACK, "B")["ok"])
+
+    def test_only_a_complete_markdown_code_span_is_a_command(self):
+        """HOM-1143 B5 (run 3a3bf28545ea): backtick runs of different length do not make a span, the way GitHub reads them."""
+        cmd = "ssh pve-op app-diff homepage"
+        for text in ("```" + cmd + "`", "`" + cmd + "```", "``" + cmd + "`", "`" + cmd + "``", "`` " + cmd + " ``",
+                     "`x` ``" + cmd + "`", "` `" + cmd + "`"):
+            self.assertEqual(et.plan(body(check=text), STACK, "B")["braki"], [CHECK_CMD], text)
+        for text in ("`" + cmd + "`", "`x` and `" + cmd + "`", "``" + cmd + "``"):
+            self.assertTrue(et.plan(body(check=text), STACK, "B")["ok"], text)
+
+    def test_an_argument_longer_than_pve_op_allows_is_not_a_command(self):
+        """HOM-1143 B5 (run 171d2925f4ba): pve-op caps a token at 64 characters and a stack or component name at 40."""
+        ok, bad = "a" * 64, "a" * 65
+        for cmd, check in (("status 104 %s.service", True),):  # the target is pve or 3-4 digits now, only the unit can be long
+            good = "`ssh pve-op " + cmd % (ok if "." not in cmd else "a" * 56) + "`"
+            over = "`ssh pve-op " + cmd % bad + "`"
+            self.assertTrue(et.plan(body(check=good), STACK, "B")["ok"], good)
+            self.assertEqual(et.plan(body(check=over), STACK, "B")["braki"], [CHECK_CMD], over)
+        self.assertTrue(et.plan(body(check="`ssh pve-op app-diff " + "a" * 40 + "`"), STACK, "B")["ok"])
+        self.assertEqual(et.plan(body(check="`ssh pve-op app-diff " + "a" * 41 + "`"), STACK, "B")["braki"], [CHECK_CMD])
+        self.assertTrue(et.plan(body(back="`ssh pve-op deploy-rollback " + "a" * 40 + "`"), STACK, "B")["ok"])
+        self.assertEqual(et.plan(body(back="`ssh pve-op deploy-rollback " + "a" * 41 + "`"), STACK, "B")["braki"], [ROLL_CMD])
+
+    def test_app_operations_take_a_stack_name_and_both_deploy_layouts_need_a_plan(self):
+        """HOM-1143 B5 (run 1a33ee6fda96): pve-op reads the app argument as a stack name; automerge knows two layouts."""
+        self.assertEqual(et.plan(body(check="`ssh pve-op app-diff spliit.bak`"), STACK, "B")["braki"], [CHECK_CMD])
+        self.assertEqual(et.plan(body(back="`ssh pve-op app-rollback spliit.bak`"), STACK, "B")["braki"], [ROLL_CMD])
+        self.assertTrue(et.plan(body(back="`ssh pve-op app-rollback homepage`"), STACK, "B")["ok"])
+        files = [{"filename": ".ai/modules/homepage/kod/compose.yml"}, {"filename": ".ai/modules/beets/agent/agent.yaml"},
+                 {"filename": ".ai/modules/spliit/kod/README.md"}, {"filename": "deploy/jellyfin/x.yml"}]
+        self.assertEqual(et.deploy_targets(files), ["homepage", "jellyfin"])
+
+    def test_an_html_comment_marker_inside_a_code_span_is_literal_text(self):
+        """HOM-1143 B5 (run 1834f2b61fe3): GitHub shows a comment marker in a code span as text, so the span is no command."""
+        bad = "`ssh<!--note-->pve-op app-diff homepage`"
+        self.assertEqual(et.plan(body(check=bad), STACK, "B")["braki"], [CHECK_CMD], bad)
+        # a comment outside a span is still dropped
+        self.assertTrue(et.plan(body(check="`ssh pve-op app-diff homepage`<!-- x -->"), STACK, "B")["ok"])
+
+    def test_a_plan_inside_a_markdown_code_block_is_no_plan(self):
+        """HOM-1143 B5 (run 773cecc4cd9b): GitHub shows a fenced block as literal text, so what is in it is not the plan."""
+        none = et.plan("tekst bez planu" + NL, STACK, "B")
+        self.assertFalse(none["ok"])
+        real = body(check="`ssh pve-op app-diff homepage`")
+        for o, c in (("```", "```"), ("~~~", "~~~"), ("```text", "```"), ("````", "````"), ("   ```", "   ```"), ("- ```", "  ```"),
+                     ("```", ""), ("~~~", "")):  # the last two: an unclosed block runs to the end
+            fenced = "Opis" + NL + o + NL + real + (c + NL if c else "")
+            self.assertEqual(et.plan(fenced, STACK, "B")["braki"], none["braki"], fenced)
+        # a block that is not closed by a shorter or other fence stays open
+        self.assertFalse(et.plan("````" + NL + real + "```" + NL, STACK, "B")["ok"])
+        # the plan outside the block still counts, before and after it
+        for text in (real + "```" + NL + "ssh pve-op app-deploy x" + NL + "```" + NL, "```" + NL + "x" + NL + "```" + NL + real):
+            self.assertTrue(et.plan(text, STACK, "B")["ok"], text)
+
+    def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
+        """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
+        for text in ("`ssh pve-op status`", "`ssh pve-op logs 109`", "`ssh pve-op app-diff`",
+                     "`ssh pve-op status 109 cezar.service extra`", "`ssh pve-op help x`"):
+            self.assertEqual(et.plan(body(check=text), STACK, "B")["braki"], [CHECK_CMD], text)
+        for text in ("`ssh pve-op app-rollback`", "`ssh pve-op app-rollback homepage extra`", "`ssh pve-op snapshot 110`"):
+            self.assertEqual(et.plan(body(back=text), STACK, "B")["braki"], [ROLL_CMD], text)
+
+    def test_the_options_and_values_follow_the_syntax_of_pve_op(self):
+        """HOM-1143 B5 (run 8ad04ced47f8): `logs` takes `--since N{m,h,d}` and `--lines 1..500`, each once, with a value."""
+        bad = ("logs 109 cezar.service --lines", "logs 109 cezar.service --since", "logs 109 cezar.service --since 5",
+               "logs 109 cezar.service --lines 501", "logs 109 cezar.service --lines 0", "logs 109 cezar.service --bogus 1",
+               "logs 109 cezar.service --lines 5 --lines 6", "logs 109 cezar.service --lines 5 --since",
+               "status 104 cezar", "logs 104 cezar --lines 5", "status 104 cezar.service.bak", "status 104 cezar.srvice",
+               "recent x", "recent 5 6", "recent 0", "drift x", "diag 109 foo", "diag 109")
+        good = ("logs 109 cezar.service --since 30m --lines 50", "logs 109 cezar.service --lines 500 --since 2h",
+                "logs 109 cezar.service --since 1d", "recent", "recent 20", "drift", "drift json", "diag 109 disk",
+                "deploy-diff smoke", "app-diff homepage", "help", "status 104 cezar.service",
+                "logs 104 cezar.timer --lines 5")
+        for args in bad:
+            self.assertEqual(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["braki"], [CHECK_CMD], args)
+        for args in good:
+            self.assertTrue(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
+        for args in ("restart 104 cezar", "run-unit 104 cezar.sh", "snapshot 110 bad!name", "snapshot 110 1abc", "deploy-rollback Smoke", "mkdir-app 109 Bad"):
+            self.assertEqual(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["braki"], [ROLL_CMD], args)
+        for args in ("restart 104 cezar.service", "run-unit 104 x.timer", "snapshot 110 before-x", "deploy-rollback smoke", "mkdir-app 109 new-app", "app-rollback homepage"):
+            self.assertTrue(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
+
+    def test_the_target_of_pve_op_is_pve_or_a_guest_id(self):
+        """HOM-1143 B5 (run 11c329c3f8ab): the target of status, logs, diag, restart, run-unit, snapshot, apt-upgrade, mkdir-app is `pve` or a 3-4 digit guest ID, never a name."""
+        bad = ("status homepage docker.service", "logs homepage cezar.service", "diag homepage disk",
+               "status 10 cezar.service", "status 01234 cezar.service", "status pve2 cezar.service")
+        good = ("status 101 docker.service", "status pve docker.service", "logs 1000 cezar.service", "diag 109 disk")
+        for args in bad:
+            self.assertEqual(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["braki"], [CHECK_CMD], args)
+        for args in good:
+            self.assertTrue(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
+        for args in ("restart homepage cezar.service", "run-unit homepage x.timer", "mkdir-app homepage new-app", "snapshot homepage before-x", "apt-upgrade homepage"):
+            self.assertEqual(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["braki"], [ROLL_CMD], args)
+        for args in ("mkdir-app 109 new-app", "snapshot 110 before-x", "apt-upgrade pve"):
+            self.assertTrue(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
+
+    def test_the_argument_counts_cover_every_operation_of_pve_op(self):
+        """HOM-1143 B5: a new operation of pve-op without an entry would skip the argument check."""
+        read, change = et.parse_ops(_POLICY[1])
+        self.assertEqual(set(et.SYNTAX), read | change)
+
+    def test_whitespace_inside_the_step_is_not_collapsed(self):
+        """HOM-1143 B5: `app-deploy  homepage` (two spaces) is not the generated command."""
+        want = "`ssh pve-op app-deploy homepage`"
+        for step in ("`ssh pve-op app-deploy  homepage`", "`ssh pve-op  app-deploy homepage`", "`ssh pve-op app-deploy	homepage`"):
+            p = et.plan(body(step=step), STACK, "B")
+            self.assertEqual(p["braki"], [STEP_GAP % want], step)
+        self.assertTrue(et.plan(body(step=" *%s*; " % want), STACK, "B")["ok"])
+
+    def test_the_operations_are_the_ones_of_pve_op(self):
+        """HOM-1143 A3: read from the pve-op file given, never from a copy."""
+        ops = b"READ_OPS = {'peek'}" + NL.encode() + b"LANES = {'peek': 0, 'undo': 1}" + NL.encode()
+        pol = (_POLICY[0], ops)
+        self.assertTrue(et.plan(body(check="`ssh pve-op peek x`", back="`ssh pve-op undo x`"), STACK, "B", pol)["ok"])
+        p = et.plan(body(check="`ssh pve-op logs x`"), STACK, "B", pol)
+        self.assertEqual(p["braki"], [CHECK_CMD])
+
+    def test_operations_that_are_not_literals_block_without_a_key(self):
+        """HOM-1143: same path as an unreadable policy."""
+        good = "LANES = {'logs': 0}" + NL
+        for source in ("", "READ_OPS = {'logs'}", good, "READ_OPS = set(x)" + NL + good, "READ_OPS = ['logs']" + NL + good,
+                       "READ_OPS = 'logs'" + NL + good, "READ_OPS = {1}" + NL + good, "READ_OPS = {'logs'}" + NL
+                       + "LANES = ['logs']", "READ_OPS = {'a'}" + NL + "READ_OPS = {'b'}" + NL + good,
+                       "READ_OPS = {[1]}" + NL + good, "def (", chr(0)):
+            read = lambda: (_POLICY[0], source.encode())
+            p, key = et.plan_verdict(PLAN, STACK, "B", read)
+            self.assertEqual((p["ok"], key), (False, None), source)
+            self.assertIn("nie udało się odczytać", p["odczyt"], source)
+
+    def test_before_the_deploy_ends_the_part_and_hides_no_label(self):
+        """HOM-1143: `Przed wdrożeniem:` is its own part that the gate does not read."""
+        pre = "Przed wdrożeniem: `ssh pve-op snapshot 110`, poza oknem nocnym"
+        for text in ("Wdrożenie: %s; %s; Sprawdzenie: curl; Wycofanie: revert" % (D, pre),
+                     "Wdrożenie: %s; Sprawdzenie: curl; Wycofanie: revert; %s" % (D, pre),
+                     "## Wdrożenie" + NL + D + NL + pre + NL + "Sprawdzenie: curl" + NL + "Wycofanie: revert",
+                     pre + NL + body()):
+            p = et.plan(text + NL, STACK, "B")
+            self.assertTrue(p["ok"], (text, p["braki"]))
+        cases = (("Wdrożenie: %s; Przed wdrożeniem: curl; Wycofanie: revert" % D, [CHECK_GAP]),
+                 ("Wdrożenie: %s; Sprawdzenie: Przed wdrożeniem: curl; Wycofanie: revert" % D, [CHECK_GAP]),
+                 ("Wdrożenie: %s; Sprawdzenie: curl; Przed wdrożeniem: revert" % D, [ROLL_GAP]),
+                 ("Wdrożenie: Przed wdrożeniem: %s; Sprawdzenie: curl; Wycofanie: revert" % D, [STEP_GAP % D]))
+        for text, gaps in cases:
+            self.assertEqual(et.plan(text + NL, STACK, "B")["braki"], gaps, text)
+        text = "## Wdrożenie" + NL + pre + "; Sprawdzenie: curl; Wycofanie: revert" + NL
+        self.assertEqual(et.plan(text, STACK, "B")["braki"], [STEP_GAP % D])
+
+    def test_parts_are_empty_only_when_nothing_real_is_left(self):
+        for check in ("brak", "bez", "Brak sprawdzenia", "nie dotyczy", "Nie", "n/d", "-", ".", "", "homepage", "ssh"):
+            self.assertEqual(et.plan(body(check=check), STACK, "B")["braki"], [CHECK_GAP], check)
+        for back in ("brak", "bez", "nie dotyczy", "n/d", "-", "", "homepage", "ssh"):
+            self.assertEqual(et.plan(body(back=back), STACK, "B")["braki"], [ROLL_GAP], back)
+        # a word that only starts like a negation is a real answer
+        p = et.plan(body(check="niezależny curl", back="bezpieczny revert"), STACK, "B")
+        self.assertTrue(p["ok"], p)
+
+    def test_a_policy_change_makes_the_pr_class_c_with_no_plan(self):
+        """HOM-1143 B5: so pr-utworz never needs the head's own policy."""
+        for path in ("deploy/pve-op/policy.toml", "deploy/pve-op/pve-op"):
+            files = STACK + [{"filename": path, "status": "modified"}]
+            self.assertEqual(et.klasa(files), "C")
+            self.assertFalse(et.plan("", files, et.klasa(files))["wymagany"])
+
+    def test_check_and_rollback_stand_on_the_line_of_their_label(self):
+        """HOM-1143 B3/B5 (review B of 76170751): a later line never fills an empty part, whatever it says."""
+        step = "## Wdrożenie" + NL + D + NL
+        later = ("Klasa: B", "**Klasa:** B", "- Klasa: B", "`Klasa: B`", "klasa: B", "Closes HOM-1", "Closes: HOM-1",
+                 "closes #12", "Refs HOM-1", "Eval: run abc", "OKF-unchanged: x: y", "| A | B |", "---",
+                 "zwykły tekst", "- cofnij PR", "```" + NL + "cofnij PR" + NL + "```", "<!-- jak cofnąć -->",
+                 "<!--" + NL + "jak cofnąć" + NL + "-->")
+        heads = ((step + "Sprawdzenie:", NL + "Wycofanie: revert", CHECK_GAP),
+                 (step + "Sprawdzenie: curl" + NL + "Wycofanie:", "", ROLL_GAP))
+        for head, rest, gap in heads:
+            for line in later:
+                for sep in (NL, NL + NL):
+                    text = head + sep + line + rest + NL
+                    self.assertEqual(et.plan(text, STACK, "B")["braki"], [gap], text)
+        full = step + "Sprawdzenie: curl" + NL + "**Wycofanie:** revert" + NL
+        for line in later:
+            self.assertTrue(et.plan(full + line + NL, STACK, "B")["ok"], line)
+        # a comment that spans lines does not pull the next line up to the label
+        text = step + "Sprawdzenie: curl" + NL + "Wycofanie: <!--" + NL + "-->Closes HOM-1" + NL
+        self.assertEqual(et.plan(text, STACK, "B")["braki"], [ROLL_GAP])
+
+    def test_labels_on_one_line_on_separate_lines_and_in_the_section(self):
+        sep = ("Closes HOM-1" + NL + "Wdrożenie: " + D + NL + "Sprawdzenie: curl" + NL
+               + "Wycofanie: revert PR" + NL + "Uwagi: x" + NL)
+        sec = "## Wdrożenie" + NL + D + NL + "- Sprawdzenie: curl" + NL + "- Wycofanie: revert PR" + NL
+        sec2 = "## Wdrożenie" + NL + body()
+        bold = "**Wdrożenie:** " + D + "; **Sprawdzenie:** curl; **Wycofanie:** revert" + NL
+        for text in (body(), sep, sec, sec2):
+            self.assertTrue(et.plan(text, STACK, "B")["ok"], text)
+        self.assertTrue(et.plan("## Wdrożenie" + NL + bold, STACK, "B")["ok"], bold)
+        # a labelled line not after a `Wdrożenie:` line, outside the section, is not part of the plan
+        stray = "Sprawdzenie: curl" + NL + "Wycofanie: revert" + NL + "Wdrożenie: " + D + NL
+        self.assertEqual(et.plan(stray, STACK, "B")["braki"], [CHECK_GAP, ROLL_GAP])
+        # the line after Wycofanie is its continuation (B5): it is read for pve-op only, never as content
+        self.assertEqual(et.plan_text(sep).splitlines()[1:], ["Sprawdzenie: curl", "Wycofanie: revert PR", "Uwagi: x"])
+
+    def test_a_missing_or_repeated_label_is_a_gap(self):
+        self.assertEqual(et.plan("Wdrożenie: %s; Sprawdzenie: curl" % D + NL, STACK, "B")["braki"], [ROLL_GAP])
+        self.assertEqual(et.plan("Wdrożenie: %s; Wycofanie: revert" % D + NL, STACK, "B")["braki"], [CHECK_GAP])
+        dup = body(check="curl; Sprawdzenie: brak")
+        self.assertEqual(et.plan(dup, STACK, "B")["braki"], ["etykieta `Sprawdzenie:` występuje więcej niż raz; zostaw jedną"])
+        dup = body() + "Wdrożenie: x" + NL
+        self.assertEqual(et.plan(dup, STACK, "B")["braki"], ["etykieta `Wdrożenie:` występuje więcej niż raz; zostaw jedną"])
+        # the command before any label of the section is the Wdrożenie part; a second label is a repeat
+        sec = "## Wdrożenie" + NL + D + "; Wdrożenie: x; Sprawdzenie: curl; Wycofanie: revert" + NL
+        self.assertEqual(len(et.plan(sec, STACK, "B")["braki"]), 1)
+
+    def test_target_outside_the_policy_is_rejected(self):
+        """HOM-1143: a target in neither list gets a clear message; the given policy decides."""
+        files = [{"filename": "deploy/nowy-x/a.yaml"}]
+        text = body("`ssh pve-op app-deploy nowy-x`")
+        p = et.plan(text, files, "B")
+        self.assertEqual(p["braki"], ["nowy-x nie ma w policy.toml; dodaj go do [apps] albo [deploy]"])
+        head = (b'[apps]' + bytes([10]) + b'stacks = ["nowy-x"]' + bytes([10]), _POLICY[1])
+        self.assertTrue(et.plan(text, files, "B", head)["ok"])
+
+    def test_the_policy_is_the_just_fetched_tip_of_main(self):
+        """HOM-1143 B3: never the checkout's file, never the PR head, never a ref that was not just fetched."""
+        done = mock.Mock(returncode=0, stdout=b"x", stderr=b"")
+        with mock.patch.object(et, "policy_at", REAL_POLICY_AT), \
+                mock.patch.object(et.subprocess, "run", return_value=done) as run:
+            self.assertEqual(REAL_POLICY_SOURCE(), (b"x", b"x"))
+        self.assertEqual([c[0][0] for c in run.call_args_list],
+                         [["git", "fetch", "-q", "origin", "main"],
+                          ["git", "show", "origin/main:deploy/pve-op/policy.toml"],
+                          ["git", "show", "origin/main:deploy/pve-op/pve-op"]])
+
+    def test_a_failed_policy_read_raises(self):
+        ok = mock.Mock(returncode=0, stdout=b"", stderr=b"")
+        for failing in ("fetch", "show", "origin/main:deploy/pve-op/pve-op"):
+            def run(cmd, **kw):
+                text = kw.get("text")
+                bad = mock.Mock(returncode=128, stdout="" if text else b"", stderr="gone" if text else b"gone")
+                return bad if failing in cmd[1:] else ok
+            with mock.patch.object(et, "policy_at", REAL_POLICY_AT), \
+                    mock.patch.object(et.subprocess, "run", side_effect=run), self.assertRaises(OSError) as c:
+                REAL_POLICY_SOURCE()
+            self.assertIn("gone", str(c.exception))
+
+    def test_a_pr_that_touches_the_policy_is_never_class_b(self):
+        """HOM-1143: so the plan never needs the head's own policy file."""
+        path, other = "deploy/pve-op/policy.toml", {"filename": "deploy/homepage/compose.yaml", "status": "modified"}
+        entries = [{"filename": path, "status": s} for s in ("added", "modified", "removed", "changed")]
+        for new in ("docs/policy.md", "deploy/homepage/policy.toml", "scripts/agent/policy.toml"):
+            entries.append({"filename": new, "previous_filename": path, "status": "renamed"})
+        for old in ("docs/policy.toml", "deploy/homepage/policy.toml"):
+            entries.append({"filename": path, "previous_filename": old, "status": "renamed"})
+        self.assertEqual(et.klasa([other]), "B")
+        for e in entries:
+            self.assertEqual(et.klasa([other, e]), "C", e)
 
     def test_plan_section_counts_and_scope(self):
-        body = "## Wdrożenie\n`app-deploy homepage`; smoke; rollback: poprzedni obraz\n## Uwagi\nx\n"
-        self.assertTrue(et.plan(body, STACK, "B")["ok"])
+        text = "## Wdrożenie\n" + D + "; Sprawdzenie: smoke; Wycofanie: poprzedni obraz\n## Uwagi\nx\n"
+        self.assertTrue(et.plan(text, STACK, "B")["ok"])
         # not class B, docs, tests and *.md under deploy/ need no plan
         self.assertFalse(et.plan("", STACK, "A")["wymagany"])
         for f in ("deploy/homepage/README.md", "deploy/homepage/test_x.py", "docs/a.md"):
@@ -335,6 +695,101 @@ class ReuseTest(unittest.TestCase):
         self.assertEqual(self.spawned, [])
         saved = json.loads(Path(et.path_of(SHA)).read_text())
         self.assertEqual(saved["body_sha256"], et.body_hash("Wdrożenie: brak\n"))
+
+    def test_changed_policy_or_validator_invalidates_the_saved_plan(self):
+        """HOM-1143: the same body with another policy (or validator source) is not a cache hit."""
+        et.write_result(result())
+        self.fake_spawn()
+        self.assertTrue(et.wynik(7, SHA, PLAN, STACK)["ok"])
+        stale = result(plan_key="0" * 64)  # saved before this policy or validator
+        et.write_result(stale)
+        with mock.patch.object(et, "plan", wraps=et.plan) as plan:
+            et.wynik(7, SHA, PLAN, STACK)
+            self.assertEqual(plan.call_count, 1)
+        other = bytes([10]).join([b"[apps]", b"stacks = []", b""])
+        with mock.patch.object(et, "policy_source", return_value=(other, _POLICY[1])):
+            res = et.wynik(7, SHA, PLAN, STACK)
+        self.assertFalse(res["ok"])  # homepage is no stack by this policy
+        self.assertEqual(self.spawned, [])
+
+    BROKEN = (OSError("git fetch for deploy/pve-op/policy.toml: Could not resolve host"), b"[apps", b"\xff\xfe")
+
+    # valid TOML, wrong shape: not a table, or not a list of strings (a plain string would match by substring)
+    WRONG_SHAPE = (b"apps = 1", b"deploy = 1", b"apps = [1]", b'[apps]\nstacks = "homepage"',
+                   b"[apps]\nstacks = [1]", b'[deploy]\ncomponents = "x"', b"[deploy]\ncomponents = 1")
+
+    BROKEN_OPS = (b"", b"READ_OPS = {'logs'}", b"READ_OPS = set(x)\nLANES = {}", b"def (")
+
+    def broken(self, how):
+        pair = how if isinstance(how, tuple) else (how, _POLICY[1])
+        kw = {"side_effect": how} if isinstance(how, Exception) else {"return_value": pair}
+        return mock.patch.object(et, "policy_source", **kw)
+
+    def test_an_unreadable_policy_blocks_and_is_not_saved(self):
+        """HOM-1143 B3 (review B of b4f1437c): a failed or unparsable policy never lets the review through."""
+        for how in self.BROKEN + self.WRONG_SHAPE + tuple((_POLICY[0], x) for x in self.BROKEN_OPS):
+            for saved in (result(), result(run_checks={"ok": False, "failed": "test_x.py"})):
+                et.write_result(saved)
+                before = Path(et.path_of(SHA)).read_bytes()
+                self.fake_spawn()
+                with self.broken(how):
+                    res = et.wynik(7, SHA, PLAN, STACK)
+                self.assertFalse(res["ok"], how)
+                self.assertIn("nie udało się odczytać policy.toml", res["findings"][-1])
+                self.assertIn("uruchom ponownie", res["findings"][-1])
+                self.assertNotIn("brak", res["findings"][-1])
+                self.assertEqual(len(res["findings"]), 1 if saved["ok"] else 2, res["findings"])
+                self.assertEqual(Path(et.path_of(SHA)).read_bytes(), before)
+                self.assertEqual(et.wynik(7, SHA, PLAN, STACK)["ok"], saved["ok"])  # the next call retries
+        self.assertEqual(self.spawned, [])
+
+    def test_a_pr_that_needs_no_policy_never_reads_it(self):
+        none = {"wymagany": False, "ok": True, "cele": [], "braki": []}
+        for cls, files in (("A", STACK), ("C", STACK), ("B", [{"filename": "scripts/agent/x"}])):
+            et.write_result(result(klasa=cls, plan_wdrozenia=none, plan_key=et.plan_key(PLAN, None)))
+            self.fake_spawn()
+            with self.broken(AssertionError("read")) as read:
+                self.assertTrue(et.wynik(7, SHA, PLAN, files)["ok"], cls)
+                self.assertTrue(et.wynik(7, SHA, "inny opis", files)["ok"], cls)
+            read.assert_not_called()
+
+    def work(self, cls, read):
+        """The real worker body with git, GitHub and the checks replaced; returns what it saved."""
+        done = mock.Mock(returncode=0, stdout="m" * 40, stderr="")
+        run = run_name(os.getpid(), "a")
+        with mock.patch.object(et, "git", return_value=done) as git, \
+                mock.patch.object(et, "pr_view", return_value={"body": PLAN}), \
+                mock.patch.object(et, "pr_files", return_value=STACK), \
+                mock.patch.object(et, "klasa", return_value=cls), \
+                mock.patch.object(et, "run_checks", return_value={"ok": True, "exit": 0}), \
+                mock.patch.object(et, "k1_k3", return_value={"wymagany": False, "ok": True}), \
+                mock.patch.object(et, "model_prompt", return_value={"paths": [], "ok": True}), \
+                mock.patch.object(et, "policy_at", **read) as at:
+            et.oblicz(7, SHA, run)
+        self.assertEqual([c[0] for c in git.call_args_list if c[0][0] == "fetch"],
+                         [("fetch", "-q", "origin", "main"), ("fetch", "-q", "origin", SHA)])
+        return et.read_result(SHA, run + ".json"), at
+
+    def test_the_worker_reads_the_policy_without_a_second_fetch(self):
+        res, at = self.work("B", {"return_value": _POLICY})
+        at.assert_called_once_with("origin/main")
+        self.assertTrue(res["ok"], res["findings"])
+        self.assertEqual(res["plan_key"], et.plan_key(PLAN, _POLICY))
+        res, at = self.work("A", {"side_effect": AssertionError("read")})
+        at.assert_not_called()
+        self.assertEqual(res["plan_key"], et.plan_key(PLAN, None))
+
+    def test_the_worker_saves_an_unreadable_policy_as_a_failing_plan(self):
+        for read in [{"side_effect": OSError("git show origin/main: gone")}] + [
+                {"return_value": (x, _POLICY[1])} for x in (b"[apps", b"\xff\xfe") + self.WRONG_SHAPE] + [
+                {"return_value": (_POLICY[0], x)} for x in self.BROKEN_OPS]:
+            res, _ = self.work("B", read)
+            self.assertFalse(res["ok"], read)
+            self.assertIn("nie udało się odczytać policy.toml", res["findings"][0])
+            self.assertIsNone(res["plan_key"])
+            et.write_result(res)  # published: the next call with a readable policy judges the plan again
+            self.fake_spawn()
+            self.assertTrue(et.wynik(7, SHA, PLAN, STACK)["ok"], read)
 
     def test_worker_error_is_no_result(self):
         self.fake_spawn(err="2026-12-01 git fetch failed")
