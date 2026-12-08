@@ -56,6 +56,11 @@ WAIT = 30
 SSH_TIMEOUT = 1200  # app-deploy: fetch + compose up (600 s) + state check (60 s), with margin
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCKER_TIMEOUT = 180
+# HOM-1192: one budget for app-diff, deploy, smoke and rollback; renowacja kills wdroz.py at
+# WDROZ_TIMEOUT (3600 s), so it must end earlier. The deploy keeps ROLLBACK_RESERVE for a rollback.
+BUDGET = 3300
+ROLLBACK_RESERVE = 600
+_deadline = time.monotonic() + BUDGET
 # stack: (container, probe file next to this script, check label)
 PROBES = {"paperless": ("paperless-webserver-1", "sonda_paperless_gotenberg.py",
                         "konwersja Gotenberg")}
@@ -66,12 +71,17 @@ NO_SMOKE = {}
 
 def pve_op(op, stack):
     """Run one lane-1 op; echo its output; return (rc, stdout + stderr). rc 124 = no answer."""
+    reserve = 0 if op.endswith("rollback") else ROLLBACK_RESERVE
+    timeout = min(SSH_TIMEOUT, int(_deadline - time.monotonic() - reserve))
+    if timeout <= 0:
+        print(f"wdroz: {op} {stack}: budżet czasu wyczerpany, nie uruchamiam", file=sys.stderr)
+        return 124, ""
     print(f"$ ssh pve-op {op} {stack}", flush=True)
     try:
         r = subprocess.run(["ssh", "pve-op", op, stack], capture_output=True, text=True,
-                           timeout=SSH_TIMEOUT)
+                           timeout=timeout)
     except subprocess.TimeoutExpired:
-        print(f"wdroz: {op} {stack} bez odpowiedzi po {SSH_TIMEOUT} s; stan nieznany: "
+        print(f"wdroz: {op} {stack} bez odpowiedzi po {timeout} s; stan nieznany: "
               f"sprawdź `ssh pve-op recent 5` i `ssh pve-op app-diff {stack}`", file=sys.stderr)
         return 124, ""
     out = (r.stdout or "") + (r.stderr or "")
@@ -313,6 +323,8 @@ def main(argv=None):
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
         return 2
     stack = argv[0]
+    global _deadline
+    _deadline = time.monotonic() + BUDGET
     ev = {"stos": stack, "rodzaj": kind(stack), "sha": None, "wdrozono": False,
           "wynik": "brak", "wycofano": None}
     rc = deploy(stack, ev)
