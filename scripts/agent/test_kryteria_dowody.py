@@ -211,6 +211,11 @@ class OtherIssueNumber(unittest.TestCase):
         self.assertIsNone(kd.issue_number("HOM-7-notes: tytuł"))
         self.assertEqual(kd.issue_number("HOM-7: tytuł"), "7")
 
+    def test_unclosed_note_names_no_issue(self):  # B5 of review f5587dba
+        self.assertEqual(self.out("A1: (see HOM-9 `grep x` → ok"), [])
+        self.assertEqual(self.out("A1 (HOM-9 `grep x` → ok"), [])
+        self.assertEqual(len(self.out("A1: (HOM-9) `grep x` → ok")), 1)
+
     def test_header_needs_the_colon(self):  # B5 of review 64ad416a
         issue = "HOM-7 is mentioned in this title\n\n## Kryteria akceptacji\n\n* A1: x\n"
         self.assertIsNone(kd.issue_number("HOM-7 is mentioned in this title"))
