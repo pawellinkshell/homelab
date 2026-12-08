@@ -282,6 +282,23 @@ class Wdroz(unittest.TestCase):
         self.assertGreaterEqual(renowacja.LEAD.total_seconds(), renowacja.WDROZ_TIMEOUT)
         self.assertLess(renowacja.PASS_BUDGET.total_seconds() + renowacja.WDROZ_TIMEOUT, 7200)
 
+    def test_ssh_limit_covers_pve_op_compose_up(self):
+        """HOM-1241, review B round 3: app-deploy and app-rollback both run pve-op compose_up
+        (build, up -d, state check), so SSH_TIMEOUT covers them; the timing chain up to the
+        unit's TimeoutStartSec holds with the real numbers."""
+        import re
+        import renowacja
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        src = open(os.path.join(root, "deploy", "pve-op", "pve-op"), encoding="utf-8").read()
+        num = {k: int(re.search(rf"^{k} = (\d+)", src, re.M).group(1))
+               for k in ("BUILD_TIMEOUT", "COMPOSE_TIMEOUT")}
+        tries, wait = map(int, re.search(r"^STATE_TRIES, STATE_WAIT = (\d+), (\d+)", src, re.M).groups())
+        self.assertGreaterEqual(wdroz.SSH_TIMEOUT, num["BUILD_TIMEOUT"] + num["COMPOSE_TIMEOUT"] + tries * wait)
+        self.assertGreaterEqual(wdroz.ROLLBACK_RESERVE, wdroz.SSH_TIMEOUT)
+        unit = open(os.path.join(root, "deploy", "smoke", "homelab-renowacja.service"), encoding="utf-8").read()
+        limit = int(re.search(r"^TimeoutStartSec=(\d+)", unit, re.M).group(1))
+        self.assertLess(renowacja.PASS_BUDGET.total_seconds() + renowacja.WDROZ_TIMEOUT, limit)
+
     def test_usage(self):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(wdroz.main([]), 2)
