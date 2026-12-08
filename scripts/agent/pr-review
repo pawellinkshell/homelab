@@ -203,6 +203,12 @@ def use_second():
 LAUNCHER_LINE = "Launcher: merge-guard"  # header line of a review B task started by merge-guard's executor
 
 
+def launched(run):
+    """True when merge-guard launched the run: the line sits in the script-written header (before
+    the first blank line), never in the PR author's text further down (review B of #1110, B3)."""
+    return LAUNCHER_LINE in ((run.get("task") or "").split("\n\n", 1)[0]).splitlines()
+
+
 def launcher_context(executor):
     """Only a run merge-guard launched publishes `Cezar review B`; a hand-run review B gets a
     context of its own, so it cannot poison the head (comment and verdict stay)."""
@@ -587,6 +593,8 @@ def check_limits(number, head, owner_approved):
     """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past run_limit()
     (exit 5) unless the owner approved it. Returns the earlier runs, oldest first."""
     every = pr_runs(number, with_checks_stop=True)  # HOM-731: a head stopped on S2 was reviewed
+    if WORKFLOW == SECOND_WORKFLOW and os.environ.get("MERGE_GUARD_EXECUTOR") == "1":
+        every = [r for r in every if launched(r)]  # HOM-1257 B5: a hand-run review B neither blocks nor counts
     runs = [r for r in every if not interrupted(r) and not orca_checks_stop(r)]  # HOM-153: a limit stop is not a round
     same = [r for r in every if head_of(r)[0] == head]
     if same and interrupted(same[-1]) and not owner_approved:
@@ -1119,7 +1127,7 @@ def report(run_id, comment=True, if_done=False):
         run = wait(run_id)
     if run.get("workflow") == SECOND_WORKFLOW:  # `--result` of a second review (HOM-586)
         use_second()
-        STATUS_CONTEXT = launcher_context(LAUNCHER_LINE in (run.get("task") or "").splitlines())
+        STATUS_CONTEXT = launcher_context(launched(run))
     sha, number = head_of(run)
     if interrupted(run):
         err = last_step(run).get("error") or "usage limit"
@@ -1139,7 +1147,7 @@ def report(run_id, comment=True, if_done=False):
         print("\nverdict=interrupted run=%s sha=%s pr=%d" % (run["id"], sha, number))
         return INTERRUPTED
     if orca_no_model(run):  # HOM-1268: no review happened; never a FAIL, a comment or a round
-        set_status(sha, "pending", "Awaria infrastruktury: krok modelu nie wystartował (przebieg %s)" % run["id"][:8])
+        set_status(sha, "error", "Awaria infrastruktury: krok modelu nie wystartował (przebieg %s)" % run["id"][:8])
         print("pr-review: Orca run %s for PR #%d: the model step never started (exit 127, no tokens; "
               "is `claude` on PATH?). Infrastructure error, not a FAIL: no PR comment, not counted as "
               "a round. Fix the host and run scripts/agent/pr-review %d --issue-file F again (same head "
