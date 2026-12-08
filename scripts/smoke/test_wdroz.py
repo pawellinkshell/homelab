@@ -213,6 +213,47 @@ class Wdroz(unittest.TestCase):
         import renowacja
         self.assertLess(wdroz.BUDGET, renowacja.WDROZ_TIMEOUT)
 
+    def test_slow_steps_still_leave_rollback_and_smoke_inside_budget(self):
+        """HOM-1241 p.1: whatever app-diff takes, a deploy starts only with its full SSH_TIMEOUT
+        and room for a smoke pass, the rollback and a smoke pass after it, all inside BUDGET."""
+        for diff_s in (0, 300, 600, 1200):
+            with self.subTest(diff_s=diff_s):
+                t, ops = [0.0], []
+
+                def run(cmd, **kw):
+                    op, limit = cmd[2], kw["timeout"]
+                    ops.append((op, limit))
+                    t[0] += {"app-diff": min(limit, diff_s), "app-deploy": limit,
+                             "app-rollback": min(limit, wdroz.ROLLBACK_RESERVE)}[op]
+                    return mock.Mock(returncode=0, stdout=INSTALLED if op == "app-deploy" else "",
+                                     stderr="")
+                results = iter([FAIL] * 20)
+
+                def checks(stack):  # every pass takes the worst case
+                    t[0] += wdroz.PASS_MAX
+                    return PASS if any(o == "app-rollback" for o, _ in ops) else next(results)
+                with mock.patch.object(wdroz.time, "monotonic", side_effect=lambda: t[0]), \
+                        mock.patch.object(wdroz.time, "sleep", side_effect=lambda s: t.__setitem__(0, t[0] + s)), \
+                        mock.patch.object(wdroz.subprocess, "run", side_effect=run), \
+                        mock.patch.object(wdroz, "run_checks", side_effect=checks), \
+                        redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                    rc = wdroz.main(["homepage"])
+                deploys = [lim for o, lim in ops if o == "app-deploy"]
+                if deploys:
+                    self.assertEqual(deploys, [wdroz.SSH_TIMEOUT])
+                    self.assertEqual(rc, 1)
+                    self.assertGreaterEqual([lim for o, lim in ops if o == "app-rollback"],
+                                            [wdroz.ROLLBACK_RESERVE])
+                else:
+                    self.assertEqual(rc, 124)  # nothing installed: renowacja retries next pass
+                self.assertLessEqual(t[0], wdroz.BUDGET)
+
+    def test_budget_numbers_fit(self):
+        """HOM-1241 p.1: deploy + smoke pass + rollback + smoke pass fit in BUDGET, BUDGET in WDROZ_TIMEOUT."""
+        import renowacja
+        self.assertLessEqual(wdroz.SSH_TIMEOUT + 2 * wdroz.PASS_MAX + wdroz.ROLLBACK_RESERVE, wdroz.BUDGET)
+        self.assertLess(wdroz.BUDGET, renowacja.WDROZ_TIMEOUT)
+
     def test_usage(self):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(wdroz.main([]), 2)
