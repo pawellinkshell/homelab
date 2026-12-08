@@ -149,19 +149,19 @@ class RulesTest(unittest.TestCase):
 
     def test_pve_op_in_check_and_rollback_is_one_whole_command(self):
         """HOM-1143 A3: Sprawdzenie reads state, Wycofanie changes it; anything else with pve-op is a gap."""
-        read = ("`ssh pve-op logs homepage cezar.service`", "`ssh pve-op logs homepage cezar.service --lines 50` i curl",
-                "`ssh pve-op status homepage cezar.service`", "smoke, potem `ssh pve-op app-diff homepage`")
+        read = ("`ssh pve-op logs 109 cezar.service`", "`ssh pve-op logs 109 cezar.service --lines 50` i curl",
+                "`ssh pve-op status 109 cezar.service`", "smoke, potem `ssh pve-op app-diff homepage`")
         change = ("`ssh pve-op app-rollback homepage`", "revert PR i `ssh pve-op app-deploy homepage`",
                   "`ssh pve-op deploy-rollback smoke`")
         for check, back in zip(read, change + change[:1]):
             p = et.plan(body(check=check, back=back), STACK, "B")
             self.assertTrue(p["ok"], (check, back, p["braki"]))
-        neither = ("ssh pve-op logs homepage", "`pve-op logs homepage`", "`sudo ssh pve-op logs homepage`",
-                   "`timeout 9 ssh pve-op logs homepage`", "`ssh -T pve-op logs homepage`",
-                   "`ssh 'pve-op' logs homepage`", '`ssh pve-op "logs" homepage`', "`ssh root@pve-op logs homepage`",
-                   "`ssh pve-op logs homepage; ssh pve-op app-deploy homepage`", "`ssh pve-op logs homepage",
-                   "``ssh pve-op logs homepage``", "`ssh pve-op`", "`ssh pve-op nowa-operacja x`", "ssh PVE-OP x",
-                   "`ssh pve-op logs homepage` i ssh pve-op logs x", "`ssh pve-op logs  homepage`",
+        neither = ("ssh pve-op logs 109", "`pve-op logs 109`", "`sudo ssh pve-op logs 109`",
+                   "`timeout 9 ssh pve-op logs 109`", "`ssh -T pve-op logs 109`",
+                   "`ssh 'pve-op' logs 109`", '`ssh pve-op "logs" homepage`', "`ssh root@pve-op logs 109`",
+                   "`ssh pve-op logs 109; ssh pve-op app-deploy homepage`", "`ssh pve-op logs 109",
+                   "``ssh pve-op logs 109``", "`ssh pve-op`", "`ssh pve-op nowa-operacja x`", "ssh PVE-OP x",
+                   "`ssh pve-op logs 109` i ssh pve-op logs x", "`ssh pve-op logs  homepage`",
                    "`deploy/pve-op/policy.toml`")
         for text in neither:
             self.assertEqual(et.plan(body(check=text), STACK, "B")["braki"], [CHECK_CMD], text)
@@ -176,7 +176,7 @@ class RulesTest(unittest.TestCase):
         def text(check_lines, back_lines):
             return NL.join(["Wdrożenie: " + D, "Sprawdzenie: " + check_lines, "Wycofanie: " + back_lines]) + NL
         read, change = "`ssh pve-op app-diff homepage`", "`ssh pve-op app-rollback homepage`"
-        bad = ("ssh pve-op logs homepage", "pve-op app-diff homepage", "`pve-op app-diff homepage`",
+        bad = ("ssh pve-op logs 109", "pve-op app-diff homepage", "`pve-op app-diff homepage`",
                "`ssh pve-op app-diff homepage -`","`ssh pve-op bogus x`", "`ssh pve-op app-diff homepage;`")
         for cmd in bad:
             for first, rest in ((cmd, ""), ("curl", cmd), ("curl", "a" + NL + cmd), (read, cmd), (cmd, read)):
@@ -192,7 +192,7 @@ class RulesTest(unittest.TestCase):
 
     def test_a_line_after_the_wdrozenie_line_is_part_of_the_plan(self):
         """HOM-1143 B5 (run 01e3fd9e329b): text under `Wdrożenie:` is compared in A2, pve-op on it is checked in A3."""
-        for extra in ("and also ssh pve-op deploy y", "then pve-op restart homepage x.service", "tekst"):
+        for extra in ("and also ssh pve-op deploy y", "then pve-op restart 109 x.service", "tekst"):
             inline = "Wdrożenie: %s; Sprawdzenie: curl; Wycofanie: revert%s" % (D, NL + extra) + NL
             # plain text after an inline plan is only a continuation of its last label (B3); pve-op on it is checked
             self.assertEqual(et.plan(inline, STACK, "B")["ok"], "pve-op" not in extra, extra)
@@ -219,7 +219,7 @@ class RulesTest(unittest.TestCase):
     def test_an_argument_longer_than_pve_op_allows_is_not_a_command(self):
         """HOM-1143 B5 (run 171d2925f4ba): pve-op caps a token at 64 characters and a stack or component name at 40."""
         ok, bad = "a" * 64, "a" * 65
-        for cmd, check in (("status %s cezar.service", True), ("status 104 %s.service", True)):
+        for cmd, check in (("status 104 %s.service", True),):  # the target is pve or 3-4 digits now, only the unit can be long
             good = "`ssh pve-op " + cmd % (ok if "." not in cmd else "a" * 56) + "`"
             over = "`ssh pve-op " + cmd % bad + "`"
             self.assertTrue(et.plan(body(check=good), STACK, "B")["ok"], good)
@@ -247,45 +247,45 @@ class RulesTest(unittest.TestCase):
 
     def test_a_command_with_missing_or_extra_arguments_is_not_a_command(self):
         """HOM-1143 B5: pve-op refuses `status` without a target and unit; the plan must not call it a check."""
-        for text in ("`ssh pve-op status`", "`ssh pve-op logs homepage`", "`ssh pve-op app-diff`",
-                     "`ssh pve-op status homepage cezar.service extra`", "`ssh pve-op help x`"):
+        for text in ("`ssh pve-op status`", "`ssh pve-op logs 109`", "`ssh pve-op app-diff`",
+                     "`ssh pve-op status 109 cezar.service extra`", "`ssh pve-op help x`"):
             self.assertEqual(et.plan(body(check=text), STACK, "B")["braki"], [CHECK_CMD], text)
         for text in ("`ssh pve-op app-rollback`", "`ssh pve-op app-rollback homepage extra`", "`ssh pve-op snapshot 110`"):
             self.assertEqual(et.plan(body(back=text), STACK, "B")["braki"], [ROLL_CMD], text)
 
     def test_the_options_and_values_follow_the_syntax_of_pve_op(self):
         """HOM-1143 B5 (run 8ad04ced47f8): `logs` takes `--since N{m,h,d}` and `--lines 1..500`, each once, with a value."""
-        bad = ("logs homepage cezar.service --lines", "logs homepage cezar.service --since", "logs homepage cezar.service --since 5",
-               "logs homepage cezar.service --lines 501", "logs homepage cezar.service --lines 0", "logs homepage cezar.service --bogus 1",
-               "logs homepage cezar.service --lines 5 --lines 6", "logs homepage cezar.service --lines 5 --since",
+        bad = ("logs 109 cezar.service --lines", "logs 109 cezar.service --since", "logs 109 cezar.service --since 5",
+               "logs 109 cezar.service --lines 501", "logs 109 cezar.service --lines 0", "logs 109 cezar.service --bogus 1",
+               "logs 109 cezar.service --lines 5 --lines 6", "logs 109 cezar.service --lines 5 --since",
                "status 104 cezar", "logs 104 cezar --lines 5", "status 104 cezar.service.bak", "status 104 cezar.srvice",
-               "recent x", "recent 5 6", "recent 0", "drift x", "diag homepage foo", "diag homepage")
-        good = ("logs homepage cezar.service --since 30m --lines 50", "logs homepage cezar.service --lines 500 --since 2h",
-                "logs homepage cezar.service --since 1d", "recent", "recent 20", "drift", "drift json", "diag homepage disk",
+               "recent x", "recent 5 6", "recent 0", "drift x", "diag 109 foo", "diag 109")
+        good = ("logs 109 cezar.service --since 30m --lines 50", "logs 109 cezar.service --lines 500 --since 2h",
+                "logs 109 cezar.service --since 1d", "recent", "recent 20", "drift", "drift json", "diag 109 disk",
                 "deploy-diff smoke", "app-diff homepage", "help", "status 104 cezar.service",
                 "logs 104 cezar.timer --lines 5")
         for args in bad:
             self.assertEqual(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["braki"], [CHECK_CMD], args)
         for args in good:
             self.assertTrue(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
-        for args in ("restart 104 cezar", "run-unit 104 cezar.sh", "snapshot 110 bad!name", "snapshot 110 1abc", "deploy-rollback Smoke", "mkdir-app homepage Bad"):
+        for args in ("restart 104 cezar", "run-unit 104 cezar.sh", "snapshot 110 bad!name", "snapshot 110 1abc", "deploy-rollback Smoke", "mkdir-app 109 Bad"):
             self.assertEqual(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["braki"], [ROLL_CMD], args)
-        for args in ("restart 104 cezar.service", "run-unit 104 x.timer", "snapshot 110 before-x", "deploy-rollback smoke", "mkdir-app homepage new-app", "app-rollback homepage"):
+        for args in ("restart 104 cezar.service", "run-unit 104 x.timer", "snapshot 110 before-x", "deploy-rollback smoke", "mkdir-app 109 new-app", "app-rollback homepage"):
             self.assertTrue(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
 
     def test_the_target_of_pve_op_is_pve_or_a_guest_id(self):
         """HOM-1143 B5 (run 11c329c3f8ab): the target of status, logs, diag, restart, run-unit, snapshot, apt-upgrade, mkdir-app is `pve` or a 3-4 digit guest ID, never a name."""
-        bad = ("status homepage docker.service", "logs homepage cezar.service", "diag homepage disk", "snapshot homepage before-x",
-               "apt-upgrade homepage", "status 10 cezar.service", "status 01234 cezar.service", "status pve2 cezar.service")
-        good = ("status 101 docker.service", "status pve docker.service", "logs 1000 cezar.service", "diag 109 disk",
-                "snapshot 110 before-x", "apt-upgrade pve")
+        bad = ("status homepage docker.service", "logs homepage cezar.service", "diag homepage disk",
+               "status 10 cezar.service", "status 01234 cezar.service", "status pve2 cezar.service")
+        good = ("status 101 docker.service", "status pve docker.service", "logs 1000 cezar.service", "diag 109 disk")
         for args in bad:
             self.assertEqual(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["braki"], [CHECK_CMD], args)
         for args in good:
             self.assertTrue(et.plan(body(check="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
-        for args in ("restart homepage cezar.service", "run-unit homepage x.timer", "mkdir-app homepage new-app"):
+        for args in ("restart homepage cezar.service", "run-unit homepage x.timer", "mkdir-app homepage new-app", "snapshot homepage before-x", "apt-upgrade homepage"):
             self.assertEqual(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["braki"], [ROLL_CMD], args)
-        self.assertTrue(et.plan(body(back="`ssh pve-op mkdir-app 109 new-app`"), STACK, "B")["ok"])
+        for args in ("mkdir-app 109 new-app", "snapshot 110 before-x", "apt-upgrade pve"):
+            self.assertTrue(et.plan(body(back="`ssh pve-op %s`" % args), STACK, "B")["ok"], args)
 
     def test_the_argument_counts_cover_every_operation_of_pve_op(self):
         """HOM-1143 B5: a new operation of pve-op without an entry would skip the argument check."""
