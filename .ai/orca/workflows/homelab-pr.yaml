@@ -433,7 +433,12 @@ nodes:
         else
           # Only exit 0 writes: ok true, every comment a dict with a string body, no marker.
           # 3 = marker there; anything else (failed read, parse error, crash) = no write.
-          if seen="$("${ORCA_BIN:-orca}" linear issue "$ORCA_ISSUE" --comments --json)"; then
+          # A failed read is tried 3 times (2 s apart) before the run gives up on the comment (HOM-1207 B5).
+          for try in 1 2 3; do
+            seen="$("${ORCA_BIN:-orca}" linear issue "$ORCA_ISSUE" --comments --json)" && break
+            seen=; [ "$try" = 3 ] || sleep 2
+          done
+          if [ -n "$seen" ]; then
             printf '%s' "$seen" | python3 -I -c 'import json, sys
       d = json.load(sys.stdin)
       r = d.get("result") if type(d) is dict and d.get("ok") is True else None
@@ -443,7 +448,7 @@ nodes:
       sys.exit(3 if any(sys.argv[1] in x["body"] for x in c) else 0)' "$mark"
             rc=$?
           else
-            rc="read $?"
+            rc="read failed 3 times"
           fi
           case $rc in
             0) # The branch is the only trace of a run that pushed and made no PR (HOM-1207 B5).

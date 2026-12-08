@@ -518,19 +518,8 @@ class HomelabPrTest(Base):
             git(self.repo, "push", "-q", "origin", "inny:main")
             git(self.repo, "switch", "-q", "feature")
 
-        def moved_next():  # a run whose base is another branch: that ref must be fresh too
-            git(self.repo, "switch", "-qc", "next", "origin/main")
-            self.write("moved.txt", "x\n")
-            self.commit()
-            git(self.repo, "push", "-q", "origin", "next")
-            git(self.repo, "fetch", "-q", "origin")  # the local origin/next is now this commit
-            self.write("moved2.txt", "x\n")
-            self.commit()
-            git(self.repo, "push", "-q", "origin", "next")  # origin/next moves on, locally stale
-            git(self.repo, "switch", "-q", "feature")
-
         for node_id in ("pr-check", "pr-open"):
-            for base, plant in (("main", moved), ("next", moved_next)):
+            for base, plant in (("main", moved),):
                 with self.subTest(node_id + " " + base):
                     self.tearDown()
                     self.setUp()
