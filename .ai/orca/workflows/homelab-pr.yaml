@@ -1,6 +1,6 @@
 version: 2
 name: homelab-pr
-description: HOM task from Linear (port of Cezar homelab-pr, HOM-398, HOM-657) → Jev triage (shadow) → Bounded Context → change (Opus) → merge the fresh base → run_checks.py → review vs acceptance criteria (Opus, PASS/FAIL matrix) → class C files and files in no class go to the owner's gate → PR text (Sonnet, data only) → push → PR through pr-utworz (not a draft) → wait for CI (red → fix) → Linear report (comment; In Review on success). Every fix loop at most 2 rounds.
+description: HOM task from Linear (port of Cezar homelab-pr, HOM-398, HOM-657) → Jev triage (shadow) → Bounded Context → change (Opus) → merge the fresh base → run_checks.py → review vs acceptance criteria (Opus, PASS/FAIL matrix) → class C files and files in no class go to the owner's gate → PR text (Sonnet, data only) → form check before the push (pr-opis --dry-run) → push → PR through pr-utworz (not a draft) → wait for CI (red → fix) → Linear report (comment; In Review on success). Every fix loop at most 2 rounds.
 # Start with `przebieg start --workflow homelab-pr --issue HOM-x --detach` (the gate needs an
 # Orca terminal). Engine rules (scripts/orca/silnik.py, card orca):
 # - Every cycle passes through a `loop` node; its counter never resets within a run.
@@ -264,14 +264,77 @@ nodes:
                   reason. Else ""
         "eval": only when .ai/cezar/workflows/, .ai/orca/workflows/,
                   .claude/skills/model-routing/ or .ai/platform/decisions/model-routing.md changed:
-                  the agent-eval run, or `redakcyjna: <powód>` / `nie dotyczy: <powód>`; for those
-                  paths other than .ai/orca/workflows/ the sentence also names `agent-eval-rfc`.
-                  Never invent a run. Else ""
+                  the agent-eval run, or `redakcyjna: <powód>` / `nie dotyczy: <powód>`; for every
+                  one of those paths, .ai/orca/workflows/ included (pr-utworz, matrix row
+                  model-prompt), the sentence also names `agent-eval-rfc`, e.g.
+                  `redakcyjna: <powód>; agent-eval-rfc nie uruchomiono`. Never invent a run. Else ""
       Owner-facing text is Polish. Then answer with the JSON.
   - id: push
     name: Push
     # Every round: a PR this run opened earlier is only updated, so the new commits must be pushed.
     type: git.push
+  - id: pr-check
+    name: PR form check before the push
+    # HOM-1207 B5: the same snapshot and command as pr-open plus `--dry-run`, before the push: a bad
+    # `Eval:` line or evidence goes to the report with nothing on the remote (test keeps them equal).
+    type: check
+    # Snapshot = the branch tree (data files) with scripts/ from main, fetched by SHA (never ORCA_BASE,
+    # which only targets the PR, nor a local ref); git still sees the worktree through GIT_DIR.
+    # The child pr-utworz gets the env flags, not -I: the snapshot is its path.
+    command: |
+      set -o pipefail
+      # A BRAK entry (no command in the matrix row) never reaches pr-opis or the checker, whatever its
+      # reason quotes; unreadable dowody stop here too, and so does a value that is only file:line
+      # anchors: the pinned checker still takes a backticked one (review B B5, PR 1075).
+      python3 -I - "$(git rev-parse --git-dir)/orca-pr.json" <<'EOF' || exit 1
+      import json, re, sys
+      try:
+          d = json.load(open(sys.argv[1], encoding="utf-8"))["dowody"]
+      except Exception as e:
+          sys.exit("dowody: orca-pr.json unreadable (%s): no PR" % e)
+      if type(d) is not list or not all(type(x) is str for x in d):
+          sys.exit("dowody: not a list of strings: no PR")
+      pairs = [x.partition("=") for x in d]
+      bad = [x for x, (k, eq, v) in zip(d, pairs) if not eq or not re.fullmatch(r"A[0-9]+", k.strip())]
+      if bad:
+          sys.exit("dowody: not `A<n>=<evidence>`: %s: no PR" % ascii(bad))
+      brak = [k.strip() for k, eq, v in pairs if re.match(r"BRAK\b", v.strip(), re.I)]
+      if brak:
+          sys.exit("dowody: no evidence for %s (BRAK): no PR, the run reports to the owner"
+                   % ", ".join(brak))
+      # A backticked anchor goes whole; a bare one keeps the backticks of a command around it.
+      anchor = re.compile(r"`[\w./-]+:[0-9]+(?:-[0-9]+)?`|[\w./-]+:[0-9]+(?:-[0-9]+)?")
+      # Each form needs its content: a result after the arrow, hex, both SHAs, a reason after N/A:.
+      form = re.compile(r"`[^`]*[^`\s][^`]*`\s*(?:→|->)\s*\w|\bcommit [0-9a-f]{7,40}\b"
+                        r"|czerwony @[0-9a-f]{7,40}\s*(?:→|->)\s*zielony @[0-9a-f]{7,40}\b|^N/A\s*:\s*\w", re.I)
+      none = [k.strip() for k, eq, v in pairs if not form.search(anchor.sub("", v).strip())]
+      if none:
+          sys.exit("dowody: no evidence for %s: no command with its result, commit SHA, red and green "
+                   "or N/A (a file:line is not evidence): no PR" % ", ".join(none))
+      EOF
+      gd="$(git rev-parse --absolute-git-dir)" && wt="$(git rev-parse --show-toplevel)" &&
+      com="$(git rev-parse --path-format=absolute --git-common-dir)" &&
+      b="$(git symbolic-ref -q --short HEAD)" &&
+      snap="$(mktemp -d)" && safe="$(mktemp -d)" && trap 'rm -rf "$snap" "$safe"' EXIT &&
+      # HOM-1205: git here never reads the worktree's config or hooks (core.fsmonitor, diff.external,
+      # core.pager, filters, hooks could run a program next to the token): a fresh git dir whose
+      # objects and refs are the worktree's own, linked live, so the fetch below writes both to the shared repo (review B B1 round 7 of PR 1085) (pr-utworz's last HEAD check must see a
+      # branch that moves, review B B3 of PR 1084; git refuses a symlinked HEAD, so HEAD is a copy); only the remote URL and the branch upstream are
+      # copied from the config, as values.
+      git -C "$safe" init -q --bare --template= && rm -rf "$safe/objects" && ln -s "$com/objects" "$safe/objects" &&
+      rm -rf "$safe/refs" "$safe/HEAD" && ln -s "$com/refs" "$safe/refs" && cp "$gd/HEAD" "$safe/HEAD" &&
+      { [ ! -e "$com/packed-refs" ] || ln -s "$com/packed-refs" "$safe/packed-refs"; } &&
+      for k in remote.origin.url "branch.$b.remote" "branch.$b.merge"; do
+        v="$(git config --get "$k")" || continue; GIT_DIR="$safe" git config "$k" "$v" || exit 1; done &&
+      GIT_DIR="$safe" git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' &&
+      GIT_DIR="$safe" git config gc.auto 0 && GIT_DIR="$safe" git config maintenance.auto false && # no auto gc: this dir cannot see other worktrees (review B B2, PR 1085)
+      GIT_DIR="$safe" git config core.bare false && cp "$gd/orca-pr.json" "$safe/" &&
+      export GIT_DIR="$safe" GIT_WORK_TREE="$wt" &&
+      git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
+      git --no-replace-objects archive HEAD | tar -x -C "$snap" && rm -rf "$snap/scripts" &&
+      git --no-replace-objects archive "$main" scripts | tar -x -C "$snap" &&
+      cd "$snap" && env -u PYTHONPATH PYTHONNOUSERSITE=1 \
+        PYTHONDONTWRITEBYTECODE=1 python3 -I -B scripts/orca/pr-opis --dry-run
   - id: pr-open
     name: PR through pr-utworz
     # Form rules (HOM-645) hold before GitHub sees the PR; not a draft (HOM-564); a second round
@@ -318,15 +381,16 @@ nodes:
       snap="$(mktemp -d)" && safe="$(mktemp -d)" && trap 'rm -rf "$snap" "$safe"' EXIT &&
       # HOM-1205: git here never reads the worktree's config or hooks (core.fsmonitor, diff.external,
       # core.pager, filters, hooks could run a program next to the token): a fresh git dir whose
-      # objects and refs are the worktree's own, linked live (pr-utworz's last HEAD check must see a
+      # objects and refs are the worktree's own, linked live, so the fetch below writes both to the shared repo (review B B1 round 7 of PR 1085) (pr-utworz's last HEAD check must see a
       # branch that moves, review B B3 of PR 1084; git refuses a symlinked HEAD, so HEAD is a copy); only the remote URL and the branch upstream are
       # copied from the config, as values.
-      git -C "$safe" init -q --bare --template= && echo "$com/objects" > "$safe/objects/info/alternates" &&
+      git -C "$safe" init -q --bare --template= && rm -rf "$safe/objects" && ln -s "$com/objects" "$safe/objects" &&
       rm -rf "$safe/refs" "$safe/HEAD" && ln -s "$com/refs" "$safe/refs" && cp "$gd/HEAD" "$safe/HEAD" &&
       { [ ! -e "$com/packed-refs" ] || ln -s "$com/packed-refs" "$safe/packed-refs"; } &&
       for k in remote.origin.url "branch.$b.remote" "branch.$b.merge"; do
         v="$(git config --get "$k")" || continue; GIT_DIR="$safe" git config "$k" "$v" || exit 1; done &&
       GIT_DIR="$safe" git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' &&
+      GIT_DIR="$safe" git config gc.auto 0 && GIT_DIR="$safe" git config maintenance.auto false && # no auto gc: this dir cannot see other worktrees (review B B2, PR 1085)
       GIT_DIR="$safe" git config core.bare false && cp "$gd/orca-pr.json" "$safe/" &&
       export GIT_DIR="$safe" GIT_WORK_TREE="$wt" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
@@ -375,21 +439,31 @@ nodes:
         else
           # Only exit 0 writes: ok true, every comment a dict with a string body, no marker.
           # 3 = marker there; anything else (failed read, parse error, crash) = no write.
-          if seen="$("${ORCA_BIN:-orca}" linear issue "$ORCA_ISSUE" --comments --json)"; then
-            printf '%s' "$seen" | python3 -I -c 'import json, sys
+          # A read that fails, or whose answer does not parse, is tried 3 times (2 s apart) before the run
+          # gives up on the comment: only a parsed answer (0 or 3) ends the loop (HOM-1207 B5).
+          for try in 1 2 3; do
+            rc="read failed"
+            if seen="$("${ORCA_BIN:-orca}" linear issue "$ORCA_ISSUE" --comments --json)"; then
+              printf '%s' "$seen" | python3 -I -c 'import json, sys
       d = json.load(sys.stdin)
       r = d.get("result") if type(d) is dict and d.get("ok") is True else None
       c = r.get("comments") if type(r) is dict else None
       if type(c) is not list or not all(type(x) is dict and type(x.get("body")) is str for x in c):
           sys.exit(2)
       sys.exit(3 if any(sys.argv[1] in x["body"] for x in c) else 0)' "$mark"
-            rc=$?
-          else
-            rc="read $?"
-          fi
+              rc=$?
+            fi
+            case $rc in 0|3) break ;; esac
+            [ "$try" = 3 ] || sleep 2
+          done
           case $rc in
-            0) printf '%s\n\n%s\n' "$mark" \
-                 "Przebieg $ORCA_RUN_ID nieudany; raportu nie uruchomiono, bo pobranie main się nie powiodło." |
+            0) # The branch is the only trace of a run that pushed and made no PR (HOM-1207 B5).
+               br="$(python3 -I -c 'import json, sys
+      r = json.load(open(sys.argv[1], encoding="utf-8"))
+      if not r.get("pr") and r.get("branch") and any(x.get("id") == "push" and x.get("status") == "done" for x in r.get("steps") or []):
+          print("\nGałąź bez PR: `%s` (wypchnięta, PR nie powstał)." % r["branch"])' "$ORCA_RUN_FILE" 2>/dev/null)"
+               printf '%s\n\n%s%s\n' "$mark" \
+                 "Przebieg $ORCA_RUN_ID nieudany; raportu nie uruchomiono, bo pobranie main się nie powiodło." "$br" |
                  "${ORCA_BIN:-orca}" linear comment add "$ORCA_ISSUE" --body-file - --json ;;
             3) echo "no main: no fallback comment, $ORCA_ISSUE already has the marker of this run" ;;
             *) echo "no main: no fallback comment, the comments of $ORCA_ISSUE could not be read or parsed (exit $rc)" ;;
@@ -493,7 +567,11 @@ edges:
   - from: owner.timeout
     to: no-pr
   - from: pr-text.done
+    to: pr-check
+  - from: pr-check.pass
     to: push
+  - from: pr-check.fail
+    to: raport-blad
   - from: pr-text.failed
     to: raport-blad
   - from: push.done
