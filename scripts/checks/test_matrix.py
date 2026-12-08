@@ -75,8 +75,8 @@ class TestSelection(unittest.TestCase):
         self.assertNotIn("manifests", o)
 
     def test_removed_file_checks_links(self):
-        self.assertIn("links", oracles(["x.txt"], ["x.txt"]))
-        self.assertNotIn("links", oracles(["x.txt"]))
+        self.assertIn("links", oracles(["deploy/zzz/x.txt"], ["deploy/zzz/x.txt"]))
+        self.assertNotIn("links", oracles(["deploy/zzz/x.txt"]))  # HOM-1115: x.txt alone runs all
 
     def test_stack(self):
         o = oracles(["deploy/paperless/terminy/x.py"])
@@ -85,7 +85,7 @@ class TestSelection(unittest.TestCase):
 
     def test_service_folders(self):
         self.assertIn("service-facts", oracles(["foo.txt"]))  # HOM-380: always
-        self.assertNotIn("service-folder-tests", oracles(["foo.txt"]))
+        self.assertNotIn("service-folder-tests", oracles(["docs/foo.md"]))
         self.assertIn("service-folder-tests", oracles([".ai/cezar/services/paperless/card.md"]))
         self.assertIn("service-folder-tests", oracles(["scripts/okf/service_facts.py"]))
 
@@ -284,6 +284,98 @@ class TestSelection(unittest.TestCase):
         rows = matrix.review_rows(types)
         self.assertEqual(len(rows), len({r for _, r in rows}))
         self.assertEqual(rows[0][0], "docs")  # `any` has no row: S2 runs the checks (HOM-743)
+
+
+class TestModuleSelection(unittest.TestCase):
+    """HOM-1115: tests chosen by the touched stack (deploy/<x>/) and module (agent.yaml write_paths)."""
+
+    def test_stack_change_runs_its_tests_not_other_stacks(self):
+        # HOM-1115 A1: zakładając zmianę tylko w deploy/<x>/, wtedy testy <x> i wspólne, nie innych stosów
+        for stack, want in (("beets", "deploy/beets/test_enrich.py"),
+                            ("beets", "deploy/beets/essentia/test_find_cutoff.py"),
+                            ("nightly-backup", "deploy/nightly-backup/test_nightly_backup.py"),
+                            ("ct101-op", "deploy/ct101-op/test_ct101_op.py")):
+            with self.subTest(stack):
+                got = scripts(["deploy/%s/zzz.py" % stack])
+                self.assertIn(want, got)
+                self.assertIn("scripts/checks/check_syntax.py", got)  # shared (type any)
+                self.assertFalse({s for s in got if s.startswith("deploy/poczta/")})
+        got = scripts(["deploy/firefly/app.py"])
+        self.assertIn("deploy/firefly/test_cron.py", got)
+        self.assertFalse({s for s in got if s.startswith(("deploy/poczta/", "deploy/beets/"))})
+
+    def test_module_change_runs_tests_of_its_other_write_paths(self):
+        # HOM-1115 A2: zmiana deploy/firefly/ uruchamia też scripts/finanse/test_*.py (write_paths modułu)
+        got = scripts(["deploy/firefly/app.py"])
+        self.assertIn("scripts/finanse/test_finanse.py", got)
+        self.assertIn("deploy/nightly-backup/test_nightly_backup.py",
+                      scripts(["deploy/vzdump-check/x.sh"]))  # platform service nightly-backup
+        self.assertIn("deploy/firefly/test_cron.py", scripts(["scripts/finanse/x.py"]))
+
+    def test_unassigned_change_runs_everything(self):
+        # HOM-1115 A3: plik bez przypisania -> wszystko; docs/ nie; scripts/checks/** bez zmian (HOM-858)
+        every = {o for o, _, _ in run_checks.select([], set(), True, M)}
+        for path in (".gitignore", ".github/workflows/x.yml", "scripts/tokeny/x.py"):
+            with self.subTest(path):
+                got = oracles([path])
+                self.assertTrue(every <= got, every - got)
+                self.assertIn("deploy/beets/test_enrich.py", scripts([path]))
+        for path in ("docs/a.md", "README.md", "deploy/zzz/x.txt", "scripts/checks/check_links.py"):
+            with self.subTest(path):
+                self.assertNotIn("agent-tests", oracles([path]))
+        self.assertIn("deploy/beets/test_enrich.py",
+                      {s for _, s, _ in run_checks.select([], set(), True, M) if s})  # --all too
+
+    def test_log_names_module_and_path(self):
+        # HOM-1115 A4: powód w logu, np. `modul: firefly ← deploy/firefly/app.py`
+        reasons = {r for _, s, r in run_checks.select(["deploy/firefly/app.py"], set(), m=M)
+                   if s == "scripts/finanse/test_finanse.py"}
+        self.assertTrue(any("modul: firefly ← deploy/firefly/app.py" in r for r in reasons), reasons)
+        reasons = {r for _, s, r in run_checks.select(["deploy/ct101-op/x.py"], set(), m=M)
+                   if s == "deploy/ct101-op/test_ct101_op.py"}
+        self.assertTrue(any("stos: ct101-op ← deploy/ct101-op/x.py" in r for r in reasons), reasons)
+
+    def test_script_listed_once(self):
+        # a stack or module oracle drops scripts a matrix oracle already runs (pve-op-tests)
+        got = [s for _, s, _ in run_checks.select(["deploy/pve-op/x.py"], set(), m=M) if s]
+        self.assertEqual(got.count("deploy/pve-op/test_pve_op.py"), 1)
+        units = [(o, s) for o, s, _ in run_checks.select([], set(), True, M) if s]
+        hand = {s for o, s in units if o in M["oracles"]}
+        extra = [s for o, s in units if o not in M["oracles"]]
+        self.assertTrue(extra)
+        self.assertFalse(hand & set(extra))
+        self.assertEqual(len(extra), len(set(extra)))
+
+    def test_expand_does_not_change_the_matrix(self):
+        before = json.dumps(M, sort_keys=True)
+        matrix.expand(M, ["deploy/firefly/app.py", ".gitignore"])
+        self.assertEqual(json.dumps(M, sort_keys=True), before)
+
+    def test_doc_in_write_paths_runs_module_tests(self):
+        # HOM-1115, coordinator 12-06: a card in a module's write_paths can encode behaviour
+        types = {t["id"] for t in matrix.expand(M, [".ai/okf/media.md"])["types"]}
+        self.assertTrue(any(t.startswith("modul: ") and t.endswith("← .ai/okf/media.md")
+                            for t in types), types)
+
+    def test_unmapped_tests_run_on_every_pr(self):
+        # HOM-1115, coordinator 12-06: a test no oracle owns runs on every PR, also with --all
+        for changed, run_all in ((["docs/a.md"], False), (["deploy/firefly/app.py"], False), ([], True)):
+            with self.subTest(changed):
+                got = {s for _, s, _ in run_checks.select(changed, set(), run_all, M) if s}
+                self.assertIn("scripts/triaz/test_triaz.py", got)
+                self.assertIn("scripts/cezar/test_archiwizuj.py", got)
+        every = {p for o in matrix.expand(M)["oracles"].values() if o.get("stage") == "checks"
+                 for p in matrix.resolve(o)}
+        tests = {os.path.relpath(p, matrix.ROOT) for p in
+                 glob.glob(os.path.join(matrix.ROOT, "**", "test_*.py"), recursive=True)}
+        self.assertFalse(tests - every)
+
+    def test_validate_lists_unmapped_tests(self):
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            self.assertEqual(matrix.main(["--validate"]), 0)
+        self.assertIn("unmapped tests", out.getvalue())
+        self.assertIn("scripts/triaz/test_triaz.py", out.getvalue())
 
 
 class TestSyntax(unittest.TestCase):
