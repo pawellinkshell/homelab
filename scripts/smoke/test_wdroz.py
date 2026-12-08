@@ -161,12 +161,12 @@ class Wdroz(unittest.TestCase):
             with mock.patch.object(wdroz, "_deadline", wdroz.time.monotonic() + left),                     mock.patch.object(wdroz.subprocess, "run", return_value=ok) as run,                     redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 rc, _ = wdroz.pve_op(op, "homepage")
             return rc, run
-        rc, run = run_with("app-diff", 700)  # 700 s left, 600 s kept for the rollback
+        rc, run = run_with("app-diff", wdroz.AFTER_DEPLOY + 100)  # the rest is kept after the deploy
         self.assertLessEqual(run.call_args.kwargs["timeout"], 100)
-        rc, run = run_with("app-deploy", 500)  # nothing left for a deploy that could not be rolled back
+        rc, run = run_with("app-deploy", wdroz.AFTER_DEPLOY + wdroz.SSH_TIMEOUT - 1)  # HOM-1241: no cut deploy
         self.assertEqual(rc, 124)
         run.assert_not_called()
-        rc, run = run_with("app-rollback", 500)  # the rollback may use the reserve
+        rc, run = run_with("app-rollback", wdroz.PASS_MAX + 500)  # the rollback keeps a smoke pass after it
         self.assertEqual(rc, 0)
         self.assertLessEqual(run.call_args.kwargs["timeout"], 500)
 

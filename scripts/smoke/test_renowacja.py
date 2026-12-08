@@ -318,9 +318,12 @@ class Pass(unittest.TestCase):
         self.assertIn(r.ROLLED, out)
         self.assertIn(r.KILLED, out)
         self.assertIsNone(r.rollback_state(out))  # killed mid-rollback: no „wycofany”, no revert PR
-        with mock.patch.object(r, "linear_issue", return_value=("HOM-1", "u")) as li:
-            r.fail_report("homepage", {"prs": [1], "commits": ["a"]}, out, "h", False)
+        with mock.patch.object(r, "linear_issue", return_value=("HOM-1", "u")) as li,                 mock.patch.object(r, "revert_pr") as rp:
+            _, _, revert = r.fail_report("homepage", {"prs": [1], "commits": ["a"]}, out, "h", False)
+        rp.assert_not_called()
+        self.assertIsNone(revert)
         self.assertIn("stan nieznany", li.call_args[0][1])
+        self.assertIn("PR cofającego nie ma: stan po przerwaniu", li.call_args[0][1])
 
     def test_owner_ask_links_the_renovate_pr(self):
         """HOM-1192 B5: in a mixed batch the release notes are the Renovate PR's."""

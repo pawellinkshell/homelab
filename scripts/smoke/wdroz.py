@@ -58,10 +58,15 @@ WAIT = 30
 SSH_TIMEOUT = 1200  # app-deploy: fetch + compose up (600 s) + state check (60 s), with margin
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCKER_TIMEOUT = 180
-# HOM-1192: one budget for app-diff, deploy, smoke and rollback; renowacja kills wdroz.py at
-# WDROZ_TIMEOUT (3600 s), so it must end earlier. The deploy keeps ROLLBACK_RESERVE for a rollback.
+# HOM-1192, HOM-1241: one budget for app-diff, deploy, smoke and rollback; renowacja kills wdroz.py
+# at WDROZ_TIMEOUT (3600 s), so it must end earlier. A deploy starts only with its full SSH_TIMEOUT
+# and AFTER_DEPLOY left: a smoke pass, the rollback (ROLLBACK_RESERVE) and a smoke pass after it.
 BUDGET = 3300
 ROLLBACK_RESERVE = 600
+# shortcut: one run_checks pass is not cut; 600 s covers smoke + e2e (BUDGET 150) + docker ps and
+# probe (DOCKER_TIMEOUT 180 each); raise it with those timeouts
+PASS_MAX = 600
+AFTER_DEPLOY = PASS_MAX + ROLLBACK_RESERVE + PASS_MAX
 _deadline = time.monotonic() + BUDGET
 # stack: (container, probe file next to this script, check label)
 PROBES = {"paperless": ("paperless-webserver-1", "sonda_paperless_gotenberg.py",
@@ -73,9 +78,9 @@ NO_SMOKE = {}
 
 def pve_op(op, stack):
     """Run one lane-1 op; echo its output; return (rc, stdout + stderr). rc 124 = no answer."""
-    reserve = 0 if op.endswith("rollback") else ROLLBACK_RESERVE
+    reserve = PASS_MAX if op.endswith("rollback") else AFTER_DEPLOY
     timeout = min(SSH_TIMEOUT, int(_deadline - time.monotonic() - reserve))
-    if timeout <= 0:
+    if timeout <= 0 or (op in ("app-deploy", "deploy") and timeout < SSH_TIMEOUT):  # a cut deploy = unknown state
         print(f"wdroz: {op} {stack}: budżet czasu wyczerpany, nie uruchamiam", file=sys.stderr)
         return 124, ""
     print(f"$ ssh pve-op {op} {stack}", flush=True)
@@ -176,8 +181,9 @@ def run_checks(stack):
     return results
 
 
-def check(stack, attempts=ATTEMPTS, wait=WAIT):
-    """Smoke the stack until it has no FAIL; return the last results."""
+def check(stack, attempts=ATTEMPTS, wait=WAIT, reserve=ROLLBACK_RESERVE + PASS_MAX):
+    """Smoke the stack until it has no FAIL; return the last results. No retry starts that would
+    end within `reserve` of the deadline (after a deploy: the rollback and its smoke pass)."""
     i, last = 0, 0.0
     while True:
         if i:
@@ -190,7 +196,7 @@ def check(stack, attempts=ATTEMPTS, wait=WAIT):
             break
         if i >= attempts + (STARTING_EXTRA if only_starting(results) else 0):
             break
-        if time.monotonic() + wait + last >= _deadline - ROLLBACK_RESERVE:  # keep the time a rollback needs
+        if time.monotonic() + wait + last >= _deadline - reserve:
             break
     print(smoke.report(results), flush=True)
     return results
@@ -222,7 +228,7 @@ def rollback(stack, why, ev):
         print(f"wdroz: {op} nie zadziałał (kod {rc}): popraw ręcznie, {hint}", file=sys.stderr)
         return 1
     ev["wycofano"] = True
-    after = check(stack)
+    after = check(stack, reserve=0)
     ev["po_wycofaniu"] = "fail" if failed(after) else "ok"
     if failed(after):
         print("wdroz: po wycofaniu smoke nadal ma ❌: problem nie leży w tym wdrożeniu",
