@@ -61,6 +61,8 @@ class Klasa(unittest.TestCase):
         self.assertEqual(pe.klasa([f(old, "removed")]), "C")
         self.assertEqual(pe.klasa([f(".ai/modules/filebrowser/kod/x.yml", "renamed",
                                      previous_filename="deploy/other/x.yml", changes=0)]), "C")
+        self.assertEqual(pe.klasa([f(".ai/modules/immich/kod/ts-config/serve.json", "renamed",
+                                     previous_filename="deploy/immich/ts-config/serve.json", changes=0)]), "C")
         self.assertEqual(pe.klasa([f(".ai/modules/pve-op/kod/x", "renamed",
                                      previous_filename="deploy/pve-op/x", changes=0)]), "C")
 
