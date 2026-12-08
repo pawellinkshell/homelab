@@ -169,7 +169,7 @@ def flat_note(line):
 
 def issue_number(issue):
     """The number of the checked issue from a first line `HOM-<n>: …`, else None (unknown)."""
-    m = re.match(r"\s*(?:#+\s*)?HOM-(\d+)(?=\s*:)", issue or "")
+    m = re.match(r"\s*(?:#+\s*)?HOM-(\d+)(?=[ \t]*:)", issue or "")
     return m.group(1) if m else None
 
 
