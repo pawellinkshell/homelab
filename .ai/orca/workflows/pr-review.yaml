@@ -111,8 +111,10 @@ nodes:
       3. Build a matrix with one row per criterion, exactly these three columns:
          | # | Result | Evidence |
          The criterion text never goes into the table: the row ID names it.
-         Rows A1..An: one per item of the issue's „Kryteria akceptacji”, in order. If the task
-         has no such section, derive 1–3 criteria from its goal, `#` cell
+         Rows A<n>: one per item of the issue's „Kryteria akceptacji”, in order; n is the label
+         the item starts with (`A3:`, `A3.`, `**A3**`) when every item has its own, else its
+         position (A1..An), as scripts/agent/kryteria-dowody numbers them. If the task has no
+         such section, derive 1–3 criteria from its goal, `#` cell
          `A1 (derived: <at most 4 words>)`.
          Rows R1..R8, from CLAUDE.md:
          R1 docs/README in Polish; agent-facing text (prompts, CLAUDE.md, commit message) in English
