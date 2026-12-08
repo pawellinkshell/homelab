@@ -188,6 +188,31 @@ class Pass(unittest.TestCase):
         self.assertEqual(r.tryb("immich", pending["immich"])[0], "wlasciciel")
         self.assertIn("library.db", r.BACKUP["beets"])
 
+    def test_legacy_inne_entry_provenance_from_commit_shas(self):
+        """HOM-1192 B4/B5: a queue entry saved before the flags is classified from its commits, not guessed."""
+        def legacy():
+            return {"smoke": {"prs": [3, 5], "commits": ["a", "b"], "files": ["deploy/smoke/x.py"], "inne": True}}
+
+        def commit(sha):
+            return {"commit": {"message": "x (#%d)" % {"a": 3, "b": 5}[sha]}, "files": []}
+        with mock.patch.object(r, "gh", side_effect=lambda path: commit(path.rsplit("/", 1)[1])):
+            with mock.patch.object(r, "is_renovate", return_value=False):  # the agent's own merges only
+                p = r.collect([], legacy())
+            self.assertEqual(r.tryb("smoke", p["smoke"]), ("wdroz", None))
+            with mock.patch.object(r, "is_renovate", side_effect=lambda c: "#5" in c["commit"]["message"]):
+                p = r.collect([], legacy())
+        self.assertEqual(r.tryb("smoke", p["smoke"])[0], "komentarz")  # Renovate's part is in it
+        self.assertEqual(p["smoke"]["rprs"], [5])
+        with mock.patch.object(r, "gh", side_effect=r.Fail("down")):  # unknown stays conservative
+            self.assertEqual(r.tryb("smoke", r.collect([], legacy())["smoke"])[0], "komentarz")
+
+    def test_owner_ask_links_the_renovate_pr(self):
+        """HOM-1192 B5: in a mixed batch the release notes are the Renovate PR's."""
+        with mock.patch.object(r, "linear_issue", return_value=("HOM-1", "u")) as li:
+            r.owner_ask("immich", {"prs": [3, 5], "rprs": [5], "files": []}, "migracja", False)
+        self.assertIn("/pull/5\n", li.call_args[0][2])
+        self.assertNotIn("/pull/3\n", li.call_args[0][2])
+
     def test_stack_outside_apps_says_so(self):
         """HOM-1192 A4: no app-deploy pipeline → no deploy, a reason, no owner issue."""
         self.state()
