@@ -203,6 +203,11 @@ class OtherIssueNumber(unittest.TestCase):
         self.assertEqual(len(self.out("A1 (`x)`, HOM-9): `grep x` → ok")), 1)
         self.assertEqual(self.out("**A1 (`)` HOM-7):** `grep x` → ok"), [])
 
+    def test_escaped_parenthesis_in_a_note(self):  # B5 of review a2ab836c
+        self.assertEqual(len(self.out(r"A1: (HOM-9 \) done) `grep x` → ok")), 1)
+        self.assertEqual(self.out(r"A1: (HOM-9 \), HOM-7) `grep x` → ok"), [])
+        self.assertEqual(self.out(r"A1 (HOM-9 \(, HOM-7): `grep x` → ok"), [])
+
     def test_issue_token_is_whole(self):  # B5 of review 32f7082e
         self.assertEqual(len(self.out("A1: (HOM-7-notes, HOM-9) `grep x` → ok")), 1)
         self.assertEqual(len(self.out("A1: (xHOM-7, HOM-9) `grep x` → ok")), 1)
