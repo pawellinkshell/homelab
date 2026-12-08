@@ -473,10 +473,12 @@ class PrReviewTest(unittest.TestCase):
         self.set_prior([prior(i, "%d" % i * 40) for i in range(1, 6)])
         self.assertEqual(self.start().returncode, 5)
 
-    def test_executor_limit_never_lowers_nor_passes_the_cap(self):
+    def test_executor_limit_never_lowers_the_manual_one(self):
         self.executor_limit(2)
         self.set_prior([prior(i, "%d" % i * 40) for i in range(1, 5)])
         self.assertIn("run 5 of 5", self.start().stdout)
+
+    def test_executor_limit_never_passes_the_cap(self):
         self.executor_limit(99)
         self.set_prior([prior(i, "%02x" % i * 20) for i in range(1, pr_review_module().RUNS_CAP + 1)])
         self.assertEqual(self.start().returncode, 5)
