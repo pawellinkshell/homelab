@@ -20,8 +20,7 @@ def _gh(gh):
 
 def _fakt(w):
     """(state, description); a PASS that used the fails-on-main exception keeps its case names, so
-    pr-review's m9_guard credits no run and the review grades the body's `Eval:` line (M9; review B
-    d99502f2 of #1090, B3)."""
+    pr-review's m9_guard credits the run and names those cases in the M9 line (reviews of #1090)."""
     if w.stan == "przeszla" and w.na_main:
         return w.stan, "%s; fails on main too: %s" % (w.opis, ", ".join(w.na_main))
     return w.stan, w.opis
