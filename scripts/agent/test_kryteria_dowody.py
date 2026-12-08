@@ -221,6 +221,11 @@ class OtherIssueNumber(unittest.TestCase):
         self.assertIsNone(kd.issue_number("HOM-7 is mentioned in this title"))
         self.assertEqual(self.out("A1: (HOM-9) `grep x` → ok", issue), [])
 
+    def test_header_colon_is_on_the_same_line(self):  # B5 of review 810e9c42
+        self.assertIsNone(kd.issue_number("HOM-7
+: not a header"))
+        self.assertEqual(kd.issue_number("HOM-7 : spaced header"), "7")
+
     def test_unknown_issue_number_as_before(self):  # A3
         self.assertEqual(self.out("A1: (HOM-1138) `grep x` → ok", "## Kryteria akceptacji\n\n* A1: x\n"), [])
 
