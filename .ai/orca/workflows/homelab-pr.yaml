@@ -327,6 +327,7 @@ nodes:
       for k in remote.origin.url "branch.$b.remote" "branch.$b.merge"; do
         v="$(git config --get "$k")" || continue; GIT_DIR="$safe" git config "$k" "$v" || exit 1; done &&
       GIT_DIR="$safe" git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' &&
+      GIT_DIR="$safe" git config gc.auto 0 && GIT_DIR="$safe" git config maintenance.auto false && # no auto gc: this dir cannot see other worktrees (review B B2, PR 1085)
       GIT_DIR="$safe" git config core.bare false && cp "$gd/orca-pr.json" "$safe/" &&
       export GIT_DIR="$safe" GIT_WORK_TREE="$wt" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
@@ -389,6 +390,7 @@ nodes:
       for k in remote.origin.url "branch.$b.remote" "branch.$b.merge"; do
         v="$(git config --get "$k")" || continue; GIT_DIR="$safe" git config "$k" "$v" || exit 1; done &&
       GIT_DIR="$safe" git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' &&
+      GIT_DIR="$safe" git config gc.auto 0 && GIT_DIR="$safe" git config maintenance.auto false && # no auto gc: this dir cannot see other worktrees (review B B2, PR 1085)
       GIT_DIR="$safe" git config core.bare false && cp "$gd/orca-pr.json" "$safe/" &&
       export GIT_DIR="$safe" GIT_WORK_TREE="$wt" &&
       git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" && echo "trusted scripts: main $main" &&
