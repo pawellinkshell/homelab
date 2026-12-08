@@ -208,6 +208,15 @@ class OtherIssueNumber(unittest.TestCase):
         self.assertEqual(self.out(r"A1: (HOM-9 \), HOM-7) `grep x` → ok"), [])
         self.assertEqual(self.out(r"A1 (HOM-9 \(, HOM-7): `grep x` → ok"), [])
 
+    def test_double_backslash_does_not_escape_a_parenthesis(self):  # B3 of review 660fdc3e
+        self.assertEqual(len(self.out(r"A1 (HOM-9 \\): `grep x` → ok, HOM-7 (done)")), 1)
+        self.assertEqual(self.out(r"A1 (HOM-9 \\\), HOM-7): `grep x` → ok"), [])
+
+    def test_unknown_issue_keeps_main_parsing(self):  # B5 of review 660fdc3e
+        issue = "tytuł bez numeru\n\n## Kryteria akceptacji\n\n* A1: x\n"
+        self.assertEqual(len(self.out(r"A1 (a \) b): `grep x` → ok", issue)), 1)
+        self.assertEqual(self.out(r"A1 (a \) b): `grep x` → ok"), [])
+
     def test_issue_token_is_whole(self):  # B5 of review 32f7082e
         self.assertEqual(len(self.out("A1: (HOM-7-notes, HOM-9) `grep x` → ok")), 1)
         self.assertEqual(len(self.out("A1: (xHOM-7, HOM-9) `grep x` → ok")), 1)
