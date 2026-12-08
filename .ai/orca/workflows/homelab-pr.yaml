@@ -101,7 +101,7 @@ nodes:
 
       Build a matrix with one row per criterion:
       | # | Criterion | Result | Evidence |
-      Rows A1..An: each item of the task's „Kryteria akceptacji”, copied as is. If the task has no
+      Rows A<n>: each item of the task's „Kryteria akceptacji”, copied as is; n is the label the item starts with (`A3:`, `A3.`, `**A3**`) when every item has its own, else its position, as scripts/agent/kryteria-dowody numbers them. If the task has no
       such section, derive 1–3 criteria from its goal and mark them "(derived)".
       Rows R1..R8, from CLAUDE.md:
       R1 docs/README in Polish; agent-facing text (prompts, CLAUDE.md, commit message) in English
@@ -113,7 +113,7 @@ nodes:
       R7 scope: nothing from „Poza zakresem”, no unrelated changes
       R8 commit messages in English with the HOM-xx ID
       Result is PASS, FAIL or N/A. Evidence is a file:line or a diff excerpt; N/A needs a reason.
-      A PASS row A1..An also needs one command you ran in this review that shows the criterion holds
+      A PASS row A<n> also needs one command you ran in this review that shows the criterion holds
       (its test, or a read-only grep or git command), in backticks, with the result you saw: the PR quotes it.
       A criterion that needs a host or a live run to verify is N/A with that reason, not FAIL.
       For each FAIL row, say exactly what must change.
@@ -238,7 +238,7 @@ nodes:
       shell runs the backticks; Write/Edit are denied under .git), one JSON object:
         "tytul": Polish PR title, at most 72 characters, ending with ` ({{issue}})`
         "zmiany": 2–6 Polish bullet lines (`- …`) on what changed and why
-        "dowody": one string per acceptance criterion A1..An of the task, `"A1=<evidence>"`;
+        "dowody": one string per acceptance criterion A<n> of the task (n numbered as in the matrix: the item's own label, else its position), `"A1=<evidence>"`;
                   in one line. The next step accepts only these forms (the examples show the form,
                   never copy their content):
                   - a command in backticks and its result, then optionally file:line:
