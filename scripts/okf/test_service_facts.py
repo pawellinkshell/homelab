@@ -395,7 +395,7 @@ class ModuleInvariants(unittest.TestCase):
 class Repo(unittest.TestCase):
     def test_generated_at_is_last_change(self):
         """HOM-508 (OKF v0.3 §5.2): generated.at keeps the old instant while the facts are the same."""
-        want = sf.FRONTMATTER.format(s="foo", at=sf.AT_PLACEHOLDER) + "\nbody\n"
+        want = sf.FRONTMATTER.format(s="foo", d="deploy/foo", at=sf.AT_PLACEHOLDER) + "\nbody\n"
         now = sf.dt.datetime(2026, 11, 23, 12, 0, tzinfo=sf.dt.timezone.utc)
         first = sf.stamp(want, None, now)
         self.assertIn("generated: {by: service-facts/1, at: 2026-11-23T12:00:00Z}", first)
