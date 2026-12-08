@@ -10,7 +10,8 @@ What it does per action of `engine.decide` (one action per PR head and tick):
   `PR_REVIEW_GLOWICA=<sha>` (another head: nothing starts), `PR_REVIEW_EWALUACJA=none` (pr-review
   starts no eval) and, on a model-prompt head, `MERGE_GUARD_EWALUACJA=<detail>` of the eval PASS of
   this head (HOM-1206: the eval runs first, both reviewers read it); a RETRY adds `PR_REVIEW_PONOWKA=<sha>`,
-  the one extra run of that head (pr-review's run limit still applies). Then a detached
+  the one extra run of that head (pr-review's run limit still applies), and
+  `PR_REVIEW_LIMIT` = the round budget + final head + syncs is that limit (HOM-1250). Then a detached
   `pr-review --result <run>` posts the verdict; the PR timer's collect sweep is the safety net
   (it collects a run whose status still says „Recenzja trwa”).
 - START/RETRY `recenzja_codex` (class B only): the same with `--drugi` (Orca workflow
@@ -963,7 +964,9 @@ class Executor:
     def _start_review(self, facts, decision, meta, stage=Stage.REVIEW_CLAUDE):
         issue_file = self._issue_file(facts.pr, meta)
         env = {"PR_REVIEW_GLOWICA": facts.sha, "PR_REVIEW_EWALUACJA": "none",
-               "MERGE_GUARD_EXECUTOR": "1"}
+               "MERGE_GUARD_EXECUTOR": "1",
+               # HOM-1250: the run limit follows the round budget (final head and syncs on top)
+               "PR_REVIEW_LIMIT": str(engine.budget(facts) + 1 + engine.MAX_SYNCS)}
         if decision.action == Action.RETRY:
             env["PR_REVIEW_PONOWKA"] = facts.sha
         # HOM-1206: the eval of this head (it ran first) is handed over; the body's claim is not read

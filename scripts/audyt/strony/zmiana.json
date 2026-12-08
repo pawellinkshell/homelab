@@ -103,7 +103,7 @@
   "review": {
    "nazwa": "Recenzje (merge-guard)",
    "kto": "auto",
-   "co": "Po zielonym CI i etapie 2 merge-guard zleca recenzję head SHA (klasa B: także Codex). Wynik trafia do statusu merge-guard i checklisty na PR. Najwyżej 5 rund poprawek; potem decydujesz Ty.",
+   "co": "Po zielonym CI i etapie 2 merge-guard zleca recenzję head SHA (klasa B: także Codex). Wynik trafia do statusu merge-guard i checklisty na PR. 6 rund poprawek (z dodatkowymi najwyżej 11); potem decydujesz Ty.",
    "jak": [
     "scripts/agent/merge_guard (CT 103, co 5 min)",
     "scripts/agent/pr-review <PR> --no-wait",

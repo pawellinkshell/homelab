@@ -21,7 +21,7 @@ another request. One effect only (policy clean-workflow): append one line.
 
 Rules: a code of the current 30 s step or one step either side, never a step used before (replay);
 5 bad codes in 15 min close the door for 15 min (whoever sent them: an agent can keep the owner
-out, the shell path stays); n must be 1..9 and above the grant in the file; the rounds file must
+out, the shell path stays); n must be 1..MAX_N and above the grant in the file; the rounds file must
 stay a regular root file not writable by group or others, else nothing is written. A request has
 10 s. Standard library only; installed from origin/main by `zainstaluj`, never run from a working
 tree that `claude` can change.
@@ -55,8 +55,8 @@ DRIFT = 1                     # steps accepted either side of now
 MAX_BAD = 5                   # bad codes ...
 BAD_WINDOW = 15 * 60          # ... within this window close the door ...
 LOCKOUT = 15 * 60             # ... for this long
-BASE_ROUNDS = 2               # engine.MAX_ROUNDS, only to show the limit (a test compares)
-MAX_N = 9                     # the reader skips a longer number; past 9 only closing is left
+BASE_ROUNDS = 6               # engine.MAX_ROUNDS, only to show the limit (a test compares)
+MAX_N = 5                     # engine.MAX_EXTRA (cap 11, HOM-1252): past it only closing is left
 MAX_BODY = 1024
 OWNER = 0                     # uid of the rounds and secret files (tests patch it)
 # the reader's line (sources.ROUNDS_LINE): `<PR> <N> HOM-xx [reason]`

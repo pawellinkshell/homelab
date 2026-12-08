@@ -720,7 +720,7 @@ ROW_FIELDS = ("title", "sha", "klasa", "action", "stages", "reason", "rounds", "
 
 def rounds_offer(row):
     """HOM-1011: what the page's „Dodaj rundy” form offers for a row with used-up rounds, else None:
-    `od` = the smallest useful grant (github_reporter.needed_grant), `do` = 9, `bazowe` = the
+    `od` = the smallest useful grant (github_reporter.needed_grant), `do` = engine.MAX_EXTRA, `bazowe` = the
     engine's rounds, `hom` = the first HOM-xx of the title (the owner can change it), `port` of
     merge-guard-rundy. The page only links to that service's own form: the TOTP code is never typed
     into this page, which `claude` serves (an agent could change it), and this process writes
@@ -728,7 +728,7 @@ def rounds_offer(row):
     if row.get("exhausted") is not True or row.get("action") not in ("ESCALATE", "WAIT_OWNER"):
         return None
     hom = HOM_RE.search(row.get("title") or "") if isinstance(row.get("title"), str) else None
-    return {"od": github_reporter.needed_grant(row), "do": 9, "bazowe": engine.MAX_ROUNDS,
+    return {"od": github_reporter.needed_grant(row), "do": engine.MAX_EXTRA, "bazowe": engine.MAX_ROUNDS,
             "hom": hom.group(0) if hom else None, "port": RUNDY_PORT}
 
 

@@ -101,6 +101,9 @@ MERGE_GUARD_EXECUTOR=1 (only merge-guard's executor sets it) and MERGE_GUARD_EWA
 that eval's PASS for the head, both reviews (also --drugi) get one more header line
 `V: model-prompt | M9: pass for head …`, which supersedes the PR body's eval claim;
 only a graded run id gives it, never the owner's override or `niepotrzebna`.
+HOM-1250: with MERGE_GUARD_EXECUTOR=1, PR_REVIEW_LIMIT=<n> is the run limit instead of MAX_RUNS
+(merge-guard's round budget + final head + syncs; never below MAX_RUNS, never past RUNS_CAP); the
+same-SHA refusal (exit 6) still holds. A manual run keeps MAX_RUNS.
 
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
@@ -143,6 +146,16 @@ MARKERS = {("cezar", False): "<!-- cezar-pr-review run={run} sha={sha} verdict={
            ("orca", True): "<!-- orca-pr-review-b run={run} sha={sha} verdict={verdict} -->"}
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
+RUNS_CAP = 14  # HOM-1250: merge_guard engine.ROUNDS_CAP + final head + MAX_SYNCS (a test compares)
+
+
+def run_limit():
+    """HOM-1250: the run limit; merge-guard's executor passes its round budget in
+    PR_REVIEW_LIMIT, which never lowers MAX_RUNS nor passes RUNS_CAP."""
+    v = os.environ.get("PR_REVIEW_LIMIT", "")
+    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or not v.isdigit():
+        return MAX_RUNS
+    return min(max(int(v), MAX_RUNS), RUNS_CAP)
 NOT_COUNTED = {"cancelled", "canceled"}  # stopped before review: no verdict, no full cost
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)  # HOM-153: Claude usage-limit error
 INTERRUPTED = 7
@@ -557,7 +570,7 @@ def no_verdict(run):
 
 
 def check_limits(number, head, owner_approved):
-    """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past MAX_RUNS
+    """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past run_limit()
     (exit 5) unless the owner approved it. Returns the earlier runs, oldest first."""
     every = pr_runs(number, with_checks_stop=True)  # HOM-731: a head stopped on S2 was reviewed
     runs = [r for r in every if not interrupted(r) and not orca_checks_stop(r)]  # HOM-153: a limit stop is not a round
@@ -581,15 +594,16 @@ def check_limits(number, head, owner_approved):
                "(also one started on the CI-green event, HOM-604): scripts/agent/pr-review --result %s"
             % (number, head[:7], same[-1]["id"][:8], same[-1].get("status"), same[-1]["id"]))
     # HOM-1068: git work only at the cap; below it nothing is exempted
-    exempt, head_exempt = merge_only(runs, head) if len(runs) >= MAX_RUNS else (0, False)
+    limit = run_limit()
+    exempt, head_exempt = merge_only(runs, head) if len(runs) >= limit else (0, False)
     counted = len(runs) - exempt
-    if counted >= MAX_RUNS and not head_exempt:
+    if counted >= limit and not head_exempt:
         if not owner_approved:
             die(5, "PR #%d already has %d counted review runs (limit %d; %d more not counted: main "
                    "merge only after a PASS). Ask the owner: record the open findings in Linear; "
                    "rerun with --owner-approved only after the owner agrees."
-                % (number, counted, MAX_RUNS, exempt))
-        print("pr-review: owner-approved run %d (over the limit of %d)" % (counted + 1, MAX_RUNS),
+                % (number, counted, limit, exempt))
+        print("pr-review: owner-approved run %d (over the limit of %d)" % (counted + 1, limit),
               file=sys.stderr)
     note = ", not counted: main merge only" if head_exempt else ""
     return runs, counted + (0 if head_exempt else 1), note
@@ -846,7 +860,7 @@ def start(number, issue_file, owner_approved=False):
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run_id[:8])
     # `started run <id>` is a contract: merge-guard's executor (STARTED_RUN) parses it.
     print("started run %s for PR #%d at %s (engine %s, model %s, run %d of %d%s)"
-          % (run_id, number, pr["headRefOid"][:7], SILNIK, model, nr, MAX_RUNS,
+          % (run_id, number, pr["headRefOid"][:7], SILNIK, model, nr, run_limit(),
              uncounted + (", incremental" if header else "")))
     return run_id
 
