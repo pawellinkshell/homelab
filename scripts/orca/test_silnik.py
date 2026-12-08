@@ -407,6 +407,8 @@ class HomelabPrTest(Base):
                    "a = __import__('sys').argv\n"
                    "print('BASE', subprocess.run(['git', 'rev-parse', a[a.index('--base') + 1]], capture_output=True, "
                    "text=True).stdout.strip())\n"
+                   "print('AUTO', *(subprocess.run(['git', 'config', '--get', k], capture_output=True, "
+                   "text=True).stdout.strip() or '-' for k in ('gc.auto', 'maintenance.auto')))\n"
                    "for c in (['status'], ['diff', 'HEAD']):\n"  # what fsmonitor and diff.external hook into
                    "    subprocess.run(['git'] + c, capture_output=True)\n")
         self.commit()
@@ -556,6 +558,18 @@ class HomelabPrTest(Base):
                 self.assertEqual(ref.returncode, 0, ref.stderr + out)
                 self.assertEqual(ref.stdout.strip(), tip, out)
                 self.assertIn("BASE " + tip, out)
+
+    def test_pr_check_runs_no_auto_gc_on_the_shared_store(self):
+        """HOM-1207 review B B2 (round 8): the temp git dir shares the object store but not the other
+        worktrees' HEADs, indexes or reflogs, so no fetch there (the node's or pr-utworz's) may run
+        automatic gc or maintenance that could prune objects they still need."""
+        for node_id in ("pr-check", "pr-open"):
+            with self.subTest(node_id):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, node_id=node_id)
+                self.assertEqual(run["end"], "ok", out)
+                self.assertIn("AUTO 0 false", out)
 
     def test_pr_open_ignores_worktree_git_config(self):
         """HOM-1205 A1: pr-open holds the push token, so a program planted in the worktree's git config
