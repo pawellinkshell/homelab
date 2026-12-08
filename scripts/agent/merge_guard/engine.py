@@ -33,7 +33,9 @@ of `recenzja_claude` and `ewaluacja`; every other stage keeps its decision.
 from .model import (CLASSES, MERGED, REVIEWS, Action, Decision, Facts, Hold, Result, Stage, State,
                     Status)
 
-MAX_ROUNDS = 2                # owner D3 2026-12-03 (HOM-854/HOM-860): after the 2nd FAIL ask the owner
+MAX_ROUNDS = 6                # owner 2026-12-08 (HOM-1252; was 2, D3 of HOM-860): rounds without the owner
+ROUNDS_CAP = 11               # HOM-1252: the hard cap with the owner's extra rounds (unchanged: was 2 + 9)
+MAX_EXTRA = ROUNDS_CAP - MAX_ROUNDS  # extra rounds of the rounds file that still count
 LIMIT_WINDOW = 5 * 3600       # s: a limit with no known reset time ends at the latest after this
 RUN_LIMIT_ASK = ":limit"    # HOM-1188: on the generic escalation key
 BURNED = ":burned"          # HOM-865: the round key of an escalated failing head (failed_shas)
@@ -480,7 +482,12 @@ def _budget(facts):
     """(rounds burned by older heads, the fix-round budget). The one source of every round guard
     (HOM-865): on every step after intake, and with the head's own FAIL (`failed_shas` with the
     head) at a return."""
-    return len(failed_shas(facts) - {facts.sha}), MAX_ROUNDS + facts.extra_rounds
+    return len(failed_shas(facts) - {facts.sha}), budget(facts)
+
+
+def budget(facts):
+    """The fix-round budget of a PR: the base and the owner's extra rounds, never past ROUNDS_CAP."""
+    return MAX_ROUNDS + min(facts.extra_rounds, MAX_EXTRA)
 
 
 def _exhausted(facts, decision, stages, budget, burns, asked=()):
@@ -515,6 +522,6 @@ def decide_queue(all_facts, now, signal=None):
     return [decide(f, now, signal, holds) for f in all_facts]
 
 
-__all__ = ["MAX_ROUNDS", "LIMIT_WINDOW", "FREE_RESUMES", "CLAUDE_STAGES", "TRANSITIONS", "Result",
+__all__ = ["MAX_ROUNDS", "ROUNDS_CAP", "MAX_EXTRA", "budget", "LIMIT_WINDOW", "FREE_RESUMES", "CLAUDE_STAGES", "TRANSITIONS", "Result",
            "after_unknown", "decide", "decide_queue", "entry_gates", "gate_outcome", "failed_shas", "limit_hold", "limit_holds", "review_step", "reviews_of",
            "stage_status", "state_from_exit", "steps", "unknown_streak"]

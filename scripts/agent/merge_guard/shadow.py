@@ -54,7 +54,7 @@ def pr_row(title, facts, decision, live=False):
     unknown = {s.value: engine.unknown_streak(facts, s) for s in SHOWN if s not in skipped}
     return {"pr": decision.pr, "title": title, "sha": decision.sha, "klasa": decision.klasa,
             "statuses": statuses, "unknown": {k: n for k, n in unknown.items() if n},
-            "rounds": decision.rounds, "max_rounds": engine.MAX_ROUNDS + facts.extra_rounds,
+            "rounds": decision.rounds, "max_rounds": engine.budget(facts),
             "action": decision.action.value, "gates": list(decision.gates),
             "override": list(decision.override), "draft": facts.draft, "url": facts.url,
             "exhausted": decision.exhausted,

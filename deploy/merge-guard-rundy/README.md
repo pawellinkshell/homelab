@@ -24,7 +24,7 @@ niczego nie dowodzi. Dowodzi tylko kod z Twojego telefonu. Sekret TOTP leży w
 * Strona usługi nie ma skryptów, wysyła formularz tylko do siebie i nie da się jej osadzić w innej
   stronie (CSP `form-action 'self'`, `frame-ancestors 'none'`).
 * Usługa odrzuca: zły kod, kod już użyty (każdy 30-sekundowy krok tylko raz), `N` nie większe od
-  obecnego przydziału, `N` > 9, zły numer PR-a albo zadania. Po 5 złych kodach w 15 min odrzuca
+  obecnego przydziału, `N` > 5 (razem z 6 bazowymi najwyżej 11 rund), zły numer PR-a albo zadania. Po 5 złych kodach w 15 min odrzuca
   wszystko przez 15 min, także Twoje kody. Agent może więc celowo zablokować przycisk. To
   świadomie przyjęte ryzyko: wtedy zostaje ręczny wpis z Proxmoxa.
 * Jedno żądanie naraz. Połączenie trwa najwyżej 15 s, potem usługa je zamyka, więc wolny klient
