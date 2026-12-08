@@ -653,6 +653,8 @@ class FailAndUnknown(unittest.TestCase):
         self.assertEqual((engine.MAX_ROUNDS, engine.ROUNDS_CAP), (6, 11))
         self.assertEqual(engine.budget(facts(intake(), extra_rounds=9)), 11)
         self.assertEqual(engine.budget(facts(intake(), extra_rounds=2)), 8)
+        self.assertEqual(engine.budget(facts(intake(), extra_rounds=engine.MAX_EXTRA)), 11)
+        self.assertEqual(engine.budget(facts(intake(), extra_rounds=engine.MAX_EXTRA - 1)), 10)
 
     def test_a1_the_owner_is_asked_only_after_the_base_rounds(self):
         """HOM-1252 A1: a PR that fails every round goes back for a fix until the base budget is

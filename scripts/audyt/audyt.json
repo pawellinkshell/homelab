@@ -99,7 +99,7 @@
        "when": "po scaleniu, :20/:50"
       },
       {
-       "name": "Merge klasy C / poza klasami, piąta runda, eskalacja",
+       "name": "Merge klasy C / poza klasami, wyczerpane rundy, eskalacja",
        "kind": "manual",
        "when": "właściciel; checklista „Dla właściciela” i etykieta czeka-na-właściciela"
       }
@@ -3611,7 +3611,7 @@
    "kind": "auto",
    "short": "merge-guard zleca, 6 rund na PR (najwyżej 11)",
    "source": ".ai/cezar/workflows/pr-review.yaml, docs/pr-review.md",
-   "desc": "Po zielonym CI i etapie 2 merge-guard zleca recenzję Claude (dla klasy B także Codex). Werdykt PASS/FAIL dla konkretnego SHA. Po piątej rundzie decyduje właściciel.",
+   "desc": "Po zielonym CI i etapie 2 merge-guard zleca recenzję Claude (dla klasy B także Codex). Werdykt PASS/FAIL dla konkretnego SHA. Po wyczerpaniu rund (6, z dodatkowymi najwyżej 11) decyduje właściciel.",
    "points": [
     {
      "name": "pr-review dla head SHA",
@@ -3624,13 +3624,13 @@
      "when": "FAIL i zmiany w kodzie; nigdy ten sam SHA"
     },
     {
-     "name": "Decyzja właściciela po 5 FAIL",
+     "name": "Decyzja właściciela po wyczerpaniu rund",
      "kind": "manual",
-     "when": "szósty przebieg tylko za zgodą (--owner-approved)"
+     "when": "dodatkowe rundy tylko z pliku rund właściciela (razem najwyżej 11)"
     }
    ],
    "gates": [
-    "limit 5 przebiegów",
+    "6 rund (najwyżej 11)",
     "werdykt dla SHA"
    ]
   },
@@ -3890,7 +3890,7 @@
    "desc": "Jeden runner w CT 105. CI nie jest wymaganym checkiem; od 3 grudnia 2026 `main` wymaga statusu merge-guard (bez obejścia), który daje success dopiero po zielonym CI, a automerge dodatkowo sprawdza zielone runy."
   },
   {
-   "name": "pr-review i limit 5",
+   "name": "pr-review i limit rund",
    "source": ".ai/cezar/workflows/pr-review.yaml, docs/pr-review.md",
    "desc": "Recenzję startuje merge-guard po zielonym CI i etapie 2. 6 rund poprawek na PR (dodatkowe tylko z pliku rund właściciela, razem najwyżej 11); limit przebiegów idzie za rundami; nigdy ten sam SHA; FAIL zastępuje tylko nowy kod. Po wyczerpaniu rund decyduje właściciel."
   },
@@ -5075,7 +5075,7 @@
    },
    {
     "id": "piaty",
-    "tekst": "Piąty FAIL<br/>decyzja właściciela",
+    "tekst": "Rundy wyczerpane<br/>decyzja właściciela",
     "rodzaj": "manual"
    },
    {
@@ -5193,7 +5193,7 @@
    [
     "pass",
     "piaty",
-    "5 × FAIL"
+    "6 × FAIL (najwyżej 11)"
    ],
    [
     "pass",
@@ -5332,7 +5332,7 @@
     [
      "C",
      "A",
-     "PASS (najwyżej 5 przebiegów)",
+     "PASS (6 rund, najwyżej 11)",
      "auto"
     ],
     [

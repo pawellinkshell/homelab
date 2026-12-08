@@ -483,6 +483,15 @@ class PrReviewTest(unittest.TestCase):
         self.set_prior([prior(i, "%02x" % i * 20) for i in range(1, pr_review_module().RUNS_CAP + 1)])
         self.assertEqual(self.start().returncode, 5)
 
+    def test_executor_limit_allows_the_last_run_below_the_cap(self):
+        """HOM-1252: 13 prior runs, the cap of 14 still lets the 14th through."""
+        cap = pr_review_module().RUNS_CAP
+        self.executor_limit(99)
+        self.set_prior([prior(i, "%02x" % i * 20) for i in range(1, cap)])
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("run %d of %d" % (cap, cap), r.stdout)
+
     def test_executor_limit_keeps_the_same_sha_refusal(self):
         """HOM-1250 A3: the same SHA is never reviewed twice (unlike --owner-approved)."""
         self.executor_limit(9)

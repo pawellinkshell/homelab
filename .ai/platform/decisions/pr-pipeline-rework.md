@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: PR pipeline rework - D1 to D5
-description: Matrix replay advisory and nightly, Codex review blocks class B (owner 2026-12-05), 2 fix rounds then an owner ask, main-ro moved at once after a merge, docs-only PRs without a model review.
+description: Matrix replay advisory and nightly, Codex review blocks class B (owner 2026-12-05), 6 fix rounds (owner-granted extras up to 11) then an owner ask, main-ro moved at once after a merge, docs-only PRs without a model review.
 domain: agent-factory
 status: stable
 governance: constraint
@@ -29,7 +29,7 @@ merge-guard work took 2–3 days per change: the Codex second review found a new
 - D5: a docs-only PR (`automerge.docs_only`: class A paths under `docs/`, OKF cards `.ai/okf/**/*.md`, `*.md` outside `.ai/`) needs no model review; deterministic checks still apply (HOM-866).
 
 ## Consequences
-- The `pr-review` tool keeps its own cap of 5 runs per PR ([review-limit](review-limit.md)); merge-guard's budget of 2 fix rounds is stricter and is what an agent meets first (HOM-1250: merge-guard now passes its own budget as the limit of the runs it starts).
+- The `pr-review` tool keeps its own cap of 5 runs per PR ([review-limit](review-limit.md)); that cap binds manual runs; runs that merge-guard starts follow its budget of 6 fix rounds, 11 at most with owner-granted extras (HOM-1250, HOM-1252: merge-guard passes its budget as `PR_REVIEW_LIMIT`).
 - `main` protection is unchanged: the required `merge-guard` status is the gate ([merge-settings](merge-settings.md)).
 - The merge-guard engine part of D5 (no review start for a docs-only head) follows in a class B PR of HOM-860 after HOM-866. The round-1 repro rule of the old D2 no longer gates a merge (HOM-1078); its leftovers are HOM-1088.
 - Cards: [merge-guard](../../okf/merge-guard.md), [pr-review](../../okf/pr-review.md).
