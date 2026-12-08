@@ -879,10 +879,11 @@ class Account(unittest.TestCase):
 class SameTextAfterSlimming(unittest.TestCase):
     """HOM-888 A2: removing the K4/K5 paths changes no text. The status and the checklist of a
     head with every gate passed, for class A, B and C live and under the fuse, hash exactly as
-    main 2350483 rendered them (`__main__.tick` then still set the row flag `k5`)."""
-    MAIN = {"A-live": "7ad845dd91b5ca22", "A-shadow": "d08f0690a488cd86",
-            "B-live": "a14985580b51be10", "B-shadow": "ef5490a62bc761a2",
-            "C-live": "8a349945fc2f55be", "C-shadow": "7f2f723d5733557d"}
+    main 2350483 rendered them (`__main__.tick` then still set the row flag `k5`); the live
+    footers since HOM-1206 say the eval runs before the reviews (only that text changed)."""
+    MAIN = {"A-live": "d0f82e5d75a27f4a", "A-shadow": "d08f0690a488cd86",
+            "B-live": "49364efd10ee259e", "B-shadow": "ef5490a62bc761a2",
+            "C-live": "bafdd11b4e8f737f", "C-shadow": "7f2f723d5733557d"}
 
     @staticmethod
     def render(klasa, live):

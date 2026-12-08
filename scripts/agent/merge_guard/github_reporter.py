@@ -231,7 +231,7 @@ OWNER_ACTIONS = ("ESCALATE", "WAIT_OWNER", "ASK_OWNER_MERGE")
 FOOTER_SHADOW = ("<sub>Bezpiecznik `SHADOW_MODE=all`: merge-guard niczego nie uruchamia ani nie "
                  "scala; recenzję (`pr-review`) i scalenie (`automerge`) prowadzą sesje.</sub>")
 FOOTER_LIVE = ("<sub>merge-guard sam uruchamia testy, recenzję Claude'a%s i "
-               "ewaluację tego PR-a (ewaluacja zawsze po recenzjach). %s</sub>")
+               "ewaluację tego PR-a (ewaluacja przed recenzjami, które czytają jej wynik dla tej głowy). %s</sub>")
 FOOTER_MERGE_OWNER = ("Klasa C: scala tylko właściciel, nigdy automerge; po zaliczeniu wszystkich "
                       "bram check `merge-guard` ma stan `success`, więc wystarczy zwykły przycisk "
                       "scalenia.")

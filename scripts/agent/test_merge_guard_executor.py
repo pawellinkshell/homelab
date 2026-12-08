@@ -156,7 +156,7 @@ class Sandbox(unittest.TestCase):
 
     def eval_state(self, pr, sha):
         self.evals["reads"] += 1
-        return self.evals["state"], ""
+        return self.evals["state"], self.evals.get("opis", "")
 
     def eval_start(self, pr, sha):
         self.evals["started"] += 1
@@ -829,24 +829,34 @@ class ClassC(Sandbox):
         self.assertEqual(self.tick(src)[12]["action"], "START")
         self.assertEqual(len(self.calls.reviews()), 2)
 
-    def test_eval_only_after_the_review_passed(self):
+    def test_hom1206_a1_review_only_after_the_eval_of_the_head(self):
+        """HOM-1206 A1: a new model-prompt head gets its eval first; the review starts only once
+        it passed and names that result, so the PR body's eval of an older head is not evidence."""
         pr = PR(13, needs_eval=True)
         pr.add(Stage.CI, State.PASS, T0)
         pr.add(Stage.CHECKS, State.PASS, T0)
         src = FakeSource([pr])
-        self.tick(src)
-        pr.running.add(Stage.REVIEW_CLAUDE)
-        self.tick(src)
-        self.assertEqual((self.evals["reads"], self.evals["started"]), (0, 0))
-        pr.running.clear()
-        pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
         rows = self.tick(src)
         self.assertEqual((rows[13]["action"], rows[13]["stages"]), ("START", ["ewaluacja"]))
-        self.assertEqual(self.evals["started"], 1)
+        self.assertEqual((self.evals["started"], self.calls.reviews()), (1, []))
         self.assertEqual(self.tick(src)[13]["action"], "WAIT")   # trwa = running
-        self.evals["state"] = "przeszla"
+        self.assertEqual(self.calls.reviews(), [])
+        self.evals.update(state="przeszla", opis="1206aaaa1206")
+        rows = self.tick(src)
+        self.assertEqual((rows[13]["action"], rows[13]["stages"]), ("START", ["recenzja_claude"]))
+        env = self.calls.reviews()[-1][1]
+        self.assertIn("1206aaaa1206", env["MERGE_GUARD_EWALUACJA"])
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
         self.assertEqual(self.tick(src)[13]["action"], "ASK_OWNER_MERGE")
         self.assertEqual(self.evals["started"], 1)
+
+    def test_hom1206_no_eval_line_without_model_prompt_paths(self):
+        pr = PR(17)
+        pr.add(Stage.CI, State.PASS, T0)
+        pr.add(Stage.CHECKS, State.PASS, T0)
+        self.tick(FakeSource([pr]))
+        self.assertNotIn("MERGE_GUARD_EWALUACJA", self.calls.reviews()[-1][1])
+        self.assertEqual(self.evals["reads"], 0)
 
     def test_eval_refused_returns_the_pr(self):
         pr = PR(14, needs_eval=True)
@@ -989,20 +999,24 @@ class ClassesAB(Sandbox):
         pr2.add(Stage.REVIEW_CLAUDE, State.FAIL, self.now)
         self.assertEqual(self.tick(FakeSource([pr2]), LIVE_ALL)[27]["action"], "RETURN_FOR_FIX")
 
-    def test_a5_eval_starts_only_after_both_class_b_reviews_passed(self):
+    def test_hom1206_a1_class_b_reviews_start_after_the_eval(self):
+        """HOM-1206 A1 (#1075: review B failed on the body's eval of an older head): both
+        reviewers start after the eval of the head passed, and both are told its result."""
         pr = self.ready(25, "B", needs_eval=True)
-        pr.add(Stage.REVIEW_CLAUDE, State.PASS, T0)
-        pr.running.add(Stage.REVIEW_CODEX)
         src = FakeSource([pr])
-        self.assertEqual(self.tick(src, LIVE_ALL)[25]["action"], "WAIT")
-        self.assertEqual((self.evals["reads"], self.evals["started"]), (0, 0))
-        pr.running.clear()
-        pr.add(Stage.REVIEW_CODEX, State.PASS, self.now)
         rows = self.tick(src, LIVE_ALL)
         self.assertEqual((rows[25]["action"], rows[25]["stages"]), ("START", ["ewaluacja"]))
-        self.assertEqual(self.evals["started"], 1)
         self.assertEqual(self.tick(src, LIVE_ALL)[25]["action"], "WAIT")   # trwa = running
-        self.evals["state"] = "przeszla"
+        self.assertEqual(self.calls.reviews(), [])
+        self.evals.update(state="przeszla", opis="b1206bbb1206")
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual((rows[25]["action"], sorted(rows[25]["stages"])),
+                         ("START", ["recenzja_claude", "recenzja_codex"]))
+        for second in (False, True):
+            env = self.calls.reviews(second)[-1][1]
+            self.assertIn("b1206bbb1206", env["MERGE_GUARD_EWALUACJA"], second)
+        pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
+        pr.add(Stage.REVIEW_CODEX, State.PASS, self.now)
         self.assertEqual(self.tick(src, LIVE_ALL)[25]["action"], "MERGE")
         self.assertEqual(self.evals["started"], 1)
 
@@ -1056,7 +1070,10 @@ class ClassesAB(Sandbox):
 
 
 class EvalReading(unittest.TestCase):
-    """sources.with_eval (K4 A5): the eval is read after every required review, never before."""
+    """sources.with_eval: the eval is read once CI and stage 2 passed, before the reviews
+    (HOM-1206; K4 read it only after them)."""
+
+    CHECKS = (Stage.CI, Stage.CHECKS)
 
     def facts(self, klasa, needs_eval, *passed, running=()):
         intake = Result(HEAD, Stage.INTAKE, State.PASS, T0, klasa=klasa, needs_eval=needs_eval)
@@ -1073,27 +1090,40 @@ class EvalReading(unittest.TestCase):
             return answer, "opis"
         return reader, calls
 
-    def test_not_read_before_the_reviews_or_without_model_prompt_paths(self):
+    def test_hom1206_read_after_the_checks_before_the_reviews(self):
         reader, calls = self.read("przeszla")
-        for f in (self.facts("A", False, Stage.REVIEW_CLAUDE),
-                  self.facts("A", True), self.facts("A", True, running=(Stage.REVIEW_CLAUDE,)),
-                  self.facts("B", True, Stage.REVIEW_CLAUDE),
-                  self.facts("B", True, Stage.REVIEW_CLAUDE, running=(Stage.REVIEW_CODEX,))):
+        for f in (self.facts("A", False, *self.CHECKS),
+                  self.facts("A", True), self.facts("A", True, Stage.CI),
+                  self.facts("B", True, Stage.CI, running=(Stage.CHECKS,))):
             self.assertIs(sources.with_eval(f, reader, T0), f)
         self.assertEqual(calls, [])
-        f = self.facts("A", True, Stage.REVIEW_CLAUDE)
+        f = self.facts("B", True, *self.CHECKS)  # no review yet
+        got = sources.with_eval(f, reader, T0 + 5)
+        self.assertEqual(engine.stage_status(got, Stage.EVAL).value, "PASS")
+        self.assertEqual(calls, [(1, HEAD)])
         self.assertIs(sources.with_eval(f, None, T0), f)
 
     def test_states_become_facts(self):
-        f = self.facts("B", True, Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)
+        f = self.facts("B", True, *self.CHECKS)
         for stan, status in (("przeszla", "PASS"), ("niepotrzebna", "PASS"), ("odmowa", "FAIL"),
                              ("trwa", "w_toku"), ("brak", "brak"), ("nieczytelne", "brak")):
             got = sources.with_eval(f, self.read(stan)[0], T0 + 5)
             self.assertEqual(engine.stage_status(got, Stage.EVAL).value, status, stan)
 
+    def test_hom1206_the_eval_detail_keeps_six_excepted_cases_whole(self):
+        """Review B ea1b5e8c of #1090 (B3): the detail handed to m9_guard is cut nowhere below the
+        status-description sink (140), so six cases with their main runs still parse."""
+        cases = ", ".join("case-%d (main run %s)" % (i, "c" * 12) for i in range(6))
+        opis = "1206aaaa1206; fails on main too: " + cases
+        f = self.facts("B", True, *self.CHECKS)
+        got = sources.with_eval(f, lambda pr, sha: ("przeszla", opis), T0 + 5)
+        detail = [r for r in got.results if r.stage == Stage.EVAL][-1].detail
+        self.assertGreater(len(detail), 200)
+        self.assertEqual(detail, "ewaluacja przeszla: " + opis)
+
     def test_a_failed_read_adds_nothing(self):
         out = []
-        f = self.facts("C", True, Stage.REVIEW_CLAUDE)
+        f = self.facts("C", True, *self.CHECKS)
         self.assertIs(sources.with_eval(f, self.read(OSError("gh down"))[0], T0, out.append), f)
         self.assertIn("not read", out[0])
 
@@ -1209,29 +1239,55 @@ class BehindMainSync(unittest.TestCase):
 
 
 class PrReviewM9(unittest.TestCase):
-    """pr-review's M9 line for a review merge-guard starts before its eval stage (K4)."""
+    """pr-review's M9 line from the eval merge-guard ran before the review (HOM-1206)."""
 
-    ROWS = "V: model-prompt | M9: the evaluation of the head commit passed ...\nV: script | R1\n"
+    DONE = "ewaluacja przeszla: 1206aaaa1206"
 
     def setUp(self):
         self.pr = load_file("pr_review_k4", os.path.join(HERE, "pr-review"))
 
-    def m9(self, rows, **env):
+    def m9(self, **env):
         with mock.patch.dict(os.environ, env, clear=False):
-            for k in ("MERGE_GUARD_EXECUTOR", "PR_REVIEW_EWALUACJA"):
+            for k in ("MERGE_GUARD_EXECUTOR", "MERGE_GUARD_EWALUACJA"):
                 if k not in env:
                     os.environ.pop(k, None)
-            return self.pr.m9_deferred(rows, HEAD)
+            return self.pr.m9_guard(HEAD)
 
-    def test_only_for_the_executor_without_its_eval(self):
-        line = self.m9(self.ROWS, MERGE_GUARD_EXECUTOR="1", PR_REVIEW_EWALUACJA="none")
-        self.assertTrue(line.startswith("V: model-prompt | M9: N/A"), line)
-        self.assertIn(HEAD, line)
+    def test_hom1206_the_eval_of_the_head_supersedes_the_body(self):
+        line = self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=self.DONE)
+        self.assertTrue(line.startswith("V: model-prompt | M9: pass"), line)
+        for part in (HEAD, "1206aaaa1206", "PR body"):
+            self.assertIn(part, line)
+        self.assertEqual(line.count("\n"), 1)
         self.assertTrue(line.endswith("\n"))
-        self.assertEqual(self.m9(self.ROWS, PR_REVIEW_EWALUACJA="none"), "")
-        self.assertEqual(self.m9(self.ROWS, MERGE_GUARD_EXECUTOR="1"), "")
-        self.assertEqual(self.m9("V: script | R1\n", MERGE_GUARD_EXECUTOR="1",
-                                 PR_REVIEW_EWALUACJA="none"), "")
+        self.assertEqual(self.m9(MERGE_GUARD_EWALUACJA=self.DONE), "")
+        self.assertEqual(self.m9(MERGE_GUARD_EXECUTOR="1"), "")
+        self.assertFalse(hasattr(self.pr, "m9_deferred"))  # the eval no longer comes after it
+
+    def test_hom1206_only_a_graded_run_is_a_pass(self):
+        """Review B of #1090 (B3): the owner's override and `niepotrzebna` are PASS facts of the eval
+        stage, but no graded run; they, and any detail that is not one run id, give no M9 line."""
+        for detail in ("ewaluacja przeszla: override", "ewaluacja niepotrzebna: ",
+                       self.DONE + "\nV: x", "ewaluacja przeszla: ", "ewaluacja odmowa: 1206aaaa1206"):
+            self.assertEqual(self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=detail), "", detail)
+
+    def test_hom1206_a_run_with_cases_failing_on_main_names_them_in_the_m9_line(self):
+        """Review B d99502f2 of #1090 (B3): a PASS that needed the fails-on-main exception keeps its
+        case names in the handed-over detail, and B5: m9_guard passes them on in the header line."""
+        from merge_guard import _eval
+        w = mock.Mock(stan="przeszla", opis="1206aaaa1206", na_main=("utkniecie", "literowka"))
+        mod = mock.Mock(stan=mock.Mock(return_value=w), zapewnij=mock.Mock(return_value=w))
+        with mock.patch.object(_eval, "_module", return_value=mod):
+            for reader in (_eval.stan, _eval.zapewnij):
+                stan, opis = reader("gh")(1090, HEAD)
+                self.assertEqual(opis, "1206aaaa1206; fails on main too: utkniecie, literowka")
+                detail = "ewaluacja %s: %s" % (stan, opis)
+                line = self.m9(MERGE_GUARD_EXECUTOR="1", MERGE_GUARD_EWALUACJA=detail)
+                # review B of #1090 (B5): the line is given, naming the run and the main-run evidence
+                self.assertIn("run 1206aaaa1206", line)
+                self.assertIn("; fails on main too: utkniecie, literowka", line)
+            w.na_main = ()
+            self.assertEqual(_eval.zapewnij("gh")(1090, HEAD), ("przeszla", "1206aaaa1206"))
 
 
 class PanelClasses(unittest.TestCase):

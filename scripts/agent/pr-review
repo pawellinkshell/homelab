@@ -96,10 +96,11 @@ HOM-819 (merge-guard K3, class C live): PR_REVIEW_PONOWKA=<sha> lets one more ru
 exact head only when its one earlier run ended without a verdict (merge-guard's single retry after
 `nieznane`); a head with a PASS or FAIL, a running run or two runs keeps exit 6, and unlike
 --owner-approved it never passes MAX_RUNS. Unset, nothing changes. merge-guard also passes
-PR_REVIEW_EWALUACJA=none: its eval runs after the review. HOM-821 (K4): with both that and
-MERGE_GUARD_EXECUTOR=1 (only merge-guard's executor sets it), a PR with `model-prompt` V rows gets
-one more header line `V: model-prompt | M9: N/A …`: the eval is merge-guard's next stage, so the
-reviewer grades M9 N/A instead of FAIL for the missing eval; the merge still needs its PASS.
+PR_REVIEW_EWALUACJA=none: its eval stage runs before the review. HOM-1206: with
+MERGE_GUARD_EXECUTOR=1 (only merge-guard's executor sets it) and MERGE_GUARD_EWALUACJA=<detail> of
+that eval's PASS for the head, both reviews (also --drugi) get one more header line
+`V: model-prompt | M9: pass for head …`, which supersedes the PR body's eval claim;
+only a graded run id gives it, never the owner's override or `niepotrzebna`.
 HOM-1250: with MERGE_GUARD_EXECUTOR=1, PR_REVIEW_LIMIT=<n> is the run limit instead of MAX_RUNS
 (merge-guard's round budget + final head + syncs; never below MAX_RUNS, never past RUNS_CAP); the
 same-SHA refusal (exit 6) still holds. A manual run keeps MAX_RUNS.
@@ -772,15 +773,18 @@ def stage2(number, pr):
     return mod.naglowek(res)
 
 
-def m9_deferred(vrows, head):
-    """HOM-821: the M9 line of a review merge-guard starts before its eval stage, "" otherwise."""
-    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or os.environ.get("PR_REVIEW_EWALUACJA") != "none":
+def m9_guard(head):
+    """HOM-1206: the M9 line from the eval merge-guard ran for this head before the review, "" when
+    merge-guard handed none over (no model-prompt paths, or a review started by hand), and also for
+    a PASS that is no graded run: the owner's override and `niepotrzebna`. A run with cases that
+    fail on main too is credited with those cases named, like eval_row does (review B of #1090)."""
+    run = re.fullmatch(r"ewaluacja %s: ([0-9a-f]{8,40})(?:; fails on main too: (.+))?"
+                       % ewaluacja_pr.PRZESZLA, os.environ.get("MERGE_GUARD_EWALUACJA", ""))
+    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or not run:
         return ""
-    if not any(line.startswith("V: model-prompt |") for line in vrows.splitlines()):
-        return ""
-    return ("V: model-prompt | M9: N/A at review time: merge-guard runs agent-eval-rfc for head %s "
-            "after this review passes (its stage `ewaluacja`) and the merge waits for that PASS; "
-            "grade M9 N/A, not FAIL, for the missing eval\n" % head)
+    return ("V: model-prompt | M9: pass for head %s by merge-guard's eval stage (agent-eval-rfc run %s%s); "
+            "it supersedes any eval claim of the PR body, which may name an older head\n"
+            % (head, run.group(1), "; fails on main too: " + run.group(2) if run.group(2) else ""))
 
 
 def eval_row(number, head):
@@ -830,7 +834,7 @@ def start(number, issue_file, owner_approved=False):
     prev = None if second else last_full(runs)  # HOM-731: never a run stopped on S2
     header = incremental_header(prev) if prev else ""
     mrows = "" if second else matrix_rows(pr.get("files"))
-    vrows = m9row + m9_deferred(mrows, pr["headRefOid"]) + mrows
+    vrows = m9row + m9_guard(pr["headRefOid"]) + mrows
     krows = "" if second else decision_rows()  # HOM-681
     erows = "" if second else evidence_rows(pr, issue_text)
     erows += "F: pass\n" if form_ok else ""  # HOM-645: R8 takes the validator's result
