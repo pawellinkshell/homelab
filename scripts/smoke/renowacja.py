@@ -455,14 +455,13 @@ def collect(commits, pending):
             if not bot and stack not in SCALENIA | KOMPONENTY | set(RECZNE):
                 continue
             e = pending.setdefault(stack, {"prs": [], "commits": [], "files": []})
-            if e["commits"] and "renovate" not in e:
-                e["renovate"] = True  # queued before HOM-1192: a Renovate commit may be in it, flags never said
-            e.setdefault("renovate", False)
-            e["inne" if not bot else "renovate"] = True
             if pr and pr not in e["prs"]:
                 e["prs"].append(pr)
-            if bot and pr and pr not in e.setdefault("rprs", []):
-                e["rprs"].append(pr)
+            if not (e["commits"] and "renovate" not in e):  # unresolved legacy entry: provenance() flags all its SHAs later
+                e.setdefault("renovate", False)
+                e["inne" if not bot else "renovate"] = True
+                if bot and pr and pr not in e.setdefault("rprs", []):
+                    e["rprs"].append(pr)
             e["commits"].append(c["sha"])
             e["files"] = sorted(set(e["files"]) | {f for f in files
                                                    if stos_z_sciezki(f) == stack})
@@ -604,6 +603,9 @@ def one_pass(now, dry=False):
                             f"(poprzednia aktualizacja nie przeszła testu działania). "
                             f"Nie wdrażam.", dry)
             del pending[stack]
+            continue
+        if entry["commits"] and "renovate" not in entry:  # HOM-1192: provenance lookup failed, retry next pass
+            print(f"renowacja: {stack}: pochodzenie wpisu nieznane (GitHub), czeka na następny przebieg")
             continue
         how, why = tryb(stack, entry)
         if how == "wlasciciel":

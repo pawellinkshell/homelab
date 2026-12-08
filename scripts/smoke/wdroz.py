@@ -186,6 +186,8 @@ def check(stack, attempts=ATTEMPTS, wait=WAIT):
             break
         if i >= attempts + (STARTING_EXTRA if only_starting(results) else 0):
             break
+        if time.monotonic() + wait >= _deadline - ROLLBACK_RESERVE:  # keep the time a rollback needs
+            break
     print(smoke.report(results), flush=True)
     return results
 
