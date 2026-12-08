@@ -454,7 +454,7 @@ def git(*args, cwd=ROOT, timeout=300):
 
 def pr_files(number):
     r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files" % number,
-                        "--jq", ".[] | {filename, status, previous_filename} | tojson"],
+                        "--jq", ".[] | {filename, status, previous_filename, changes} | tojson"],
                        cwd=ROOT, capture_output=True, text=True, timeout=120)
     if r.returncode:
         raise RuntimeError("gh pulls/%d/files: %s" % (number, r.stderr.strip()[-200:]))

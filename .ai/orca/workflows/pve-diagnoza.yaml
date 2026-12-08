@@ -62,7 +62,7 @@ nodes:
 
       Build a matrix with one row per criterion:
       | # | Criterion | Result | Evidence |
-      Rows A1..An: each item of the task's „Kryteria akceptacji”, copied as is. If the task has no
+      Rows A<n>: each item of the task's „Kryteria akceptacji”, copied as is; n is the label the item starts with (`A3:`, `A3.`, `**A3**`) when every item has its own, else its position, as scripts/agent/kryteria-dowody numbers them. If the task has no
       such section, A1 is "the answer addresses the question asked".
       D1 the conclusion follows from the quoted evidence
       D2 every number, date and status in the answer appears in the quoted pve-diag output

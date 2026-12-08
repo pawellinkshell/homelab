@@ -599,7 +599,7 @@ class Source:
             return self.renovate_facts(pr, now)
         depends_on = self.dependencies(number, pr.get("body"))
         files = self.github.get("pulls/%d/files?per_page=100" % number,
-                                ".[] | {filename, status, previous_filename} | tojson")
+                                ".[] | {filename, status, previous_filename, changes} | tojson")
         ci, ci_runs = ci_facts(sha, self.github.get(
             "actions/runs?head_sha=%s&per_page=100" % sha,
             ".workflow_runs[] | {id, run_attempt, run_started_at, head_branch, status, conclusion, "
@@ -633,7 +633,7 @@ class Source:
         number, sha = pr["number"], pr["sha"]
         labels = tuple(pr.get("labels") or ())
         files = self.github.get("pulls/%d/files?per_page=100" % number,
-                                ".[] | {filename, status, previous_filename} | tojson")
+                                ".[] | {filename, status, previous_filename, changes} | tojson")
         ci, ci_running = ci_facts(sha, self.github.get(
             "actions/runs?head_sha=%s&per_page=100" % sha,
             ".workflow_runs[] | {id, run_attempt, run_started_at, head_branch, status, conclusion, "
