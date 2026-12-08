@@ -205,14 +205,28 @@ class Order(unittest.TestCase):
         d = go(facts(intake("B"), *passed(*CHECKS)))
         self.assertEqual((d.action, d.stages), (Action.START, REVIEWS))
 
-    def test_eval_only_after_both_reviewers(self):
-        base = [intake("B", needs_eval=True)] + passed(*CHECKS, CLAUDE)
+    def test_hom1206_a1_eval_before_the_reviews(self):
+        """HOM-1206 A1: a new model-prompt head gets its eval before any review, so no reviewer
+        reads the PR body's eval of an older head as the evidence of this one."""
+        base = [intake("B", needs_eval=True)] + passed(*CHECKS)
         d = go(facts(*base))
-        self.assertEqual((d.action, d.stages), (Action.START, (CODEX,)))
-        d = go(facts(*base, running=(CODEX,)))
-        self.assertEqual((d.action, d.stages), (Action.WAIT, (CODEX,)))
-        d = go(facts(*base, *passed(CODEX)))
         self.assertEqual((d.action, d.stages), (Action.START, (EVAL,)))
+        d = go(facts(*base, running=(EVAL,)))
+        self.assertEqual((d.action, d.stages), (Action.WAIT, (EVAL,)))
+        d = go(facts(*base, *passed(EVAL)))
+        self.assertEqual((d.action, d.stages), (Action.START, REVIEWS))
+        d = go(facts(*base, *passed(EVAL, CLAUDE), running=(CODEX,)))
+        self.assertEqual((d.action, d.stages), (Action.WAIT, (CODEX,)))
+        self.assertEqual(go(facts(*base, *passed(EVAL, *REVIEWS))).action, Action.MERGE)
+
+    def test_hom1206_no_eval_next_to_a_running_review(self):
+        # a review a session or the engine before HOM-1206 started runs out first
+        d = go(facts(intake("B", needs_eval=True), *passed(*CHECKS), running=(CLAUDE,)))
+        self.assertEqual((d.action, d.stages), (Action.WAIT, (CLAUDE,)))
+
+    def test_hom1206_a_review_fail_of_the_head_returns_before_any_eval(self):
+        d = go(facts(intake("A", needs_eval=True), *passed(*CHECKS), result(CLAUDE, State.FAIL)))
+        self.assertEqual((d.action, d.stages), (Action.RETURN_FOR_FIX, (CLAUDE,)))
 
     def test_no_eval_without_prompt_paths(self):
         d = go(facts(intake(needs_eval=False), *passed(*CHECKS, *REVIEWS)))
@@ -407,6 +421,7 @@ class EveryCombination(unittest.TestCase):
 
     def test_invariants(self):
         starts = (Action.START, Action.RETRY)
+        first = (Status.RUNNING, Status.FAILED, Status.RUN_LIMIT, Status.UNKNOWN_AGAIN, Status.BEHIND)
         claude_stages = set(engine.CLAUDE_STAGES)
         without_codex = {}  # class A and C: the codex status must not matter
         count = 0
@@ -431,11 +446,13 @@ class EveryCombination(unittest.TestCase):
                 why = "%s %s -> %s %s / held %s %s" % (
                     klasa, [c.value for c in combo], d.action, d.stages, held.action, held.stages)
                 for x in (d, held):
+                    # HOM-1206: the eval of the head comes first; no review runs, nor
+                    # waits to be returned, next to its start
                     if x.action in starts and set(x.stages) & set(REVIEWS):
-                        self.assertTrue(checks_ok and got[EVAL] != Status.RUNNING, why)
+                        self.assertTrue(checks_ok and got[EVAL] == Status.PASSED, why)
                         self.assertLessEqual(set(x.stages), set(needed), why)
                     if x.action in starts and EVAL in x.stages:
-                        self.assertTrue(checks_ok and reviews_ok, why)
+                        self.assertTrue(checks_ok and not any(got[s] in first for s in needed), why)
                         self.assertEqual(x.stages, (EVAL,), why)
                     if x.action in (Action.MERGE, Action.ASK_OWNER_MERGE):
                         self.assertTrue(checks_ok and reviews_ok and got[EVAL] == Status.PASSED, why)

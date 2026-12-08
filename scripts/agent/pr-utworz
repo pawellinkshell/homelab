@@ -21,7 +21,8 @@ Template (owner-facing, Polish), filled from the arguments and the repo:
     ## Uwagi                  (only with --uwagi)
     <text>
 
-    Wdrożenie: <text>         (only with --wdrozenie, HOM-732: required when deploy/ non-.md changes)
+    Wdrożenie: <text>         (only with --wdrozenie, HOM-732: required when deploy/ non-.md changes;
+                               the deploy command is written here from pve-op policy.toml, HOM-1143)
     Eval: <text>              (only with --eval, HOM-732: run reference, `redakcyjna: <powód>`
                                or `nie dotyczy: <powód>`; required for Cezar/Orca workflows, model)
     Klasa: <A|B|C, computed from the changed files like the PR label>
@@ -30,7 +31,7 @@ Usage:
     scripts/agent/pr-utworz --issue HOM-645 --tytul "Polski tytuł" --zmiany zmiany.md \\
         --dowod 'A1=`python3 scripts/checks/test_check_forma.py` → OK' --dowod 'A2=N/A: host' \\
         [--delta 'pr-review=Zmienione: …'] [--uwagi uwagi.md] [--issue-file F] [--base origin/main]
-        [--wdrozenie 'ssh pve-op app-deploy x, smoke OK, wycofanie: revert PR'] [--eval 'nie dotyczy: <powód>']
+        [--wdrozenie 'Sprawdzenie: smoke OK; Wycofanie: revert PR'] [--eval 'nie dotyczy: <powód>']
         [--edytuj N] [--dry-run]
 
 --zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists; a
@@ -71,6 +72,7 @@ _loader = importlib.machinery.SourceFileLoader(
 _spec = importlib.util.spec_from_loader("check_forma", _loader)
 cf = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _loader.exec_module(cf)
+etap2 = cf.module("etap2", os.path.join(HERE, "etap2"))
 
 DOWOD = re.compile(r"^(A\d+(?:\s*,\s*A\d+)*)\s*=\s*(\S.*)$", re.S)
 ISSUE = re.compile(r"^HOM-\d+$")
@@ -100,6 +102,28 @@ def text_arg(value):
     return value.strip()
 
 
+BEFORE = re.compile(r"Przed wdrożeniem\s*:.*?(?=(?:Wdrożenie|Sprawdzenie|Wycofanie)\s*:|$)", re.I)
+
+
+def wdrozenie_line(text):
+    """The `Wdrożenie: …` line(s) of the body; a leading `Wdrożenie:` in the argument is not doubled.
+    `Przed wdrożeniem:` parts go on their own line above it, the gate does not read them (HOM-1143)."""
+    # line breaks become one space; spaces inside a command stay, the gate compares them (HOM-1143 B5)
+    text = re.sub(r"\s*\n\s*", " ",re.sub(r"^\s*Wdrożenie\s*:\s*", "", text or "", flags=re.I).strip())
+    lines = [x.strip().rstrip(" ;") for x in BEFORE.findall(text)]
+    rest = BEFORE.sub("", text).strip()
+    return "\n".join(lines + (["Wdrożenie: %s" % rest] if rest else []))
+
+
+def with_step(text, step):
+    """The `--wdrozenie` text with the generated step in front. Text that does not start with another label
+    is the author's own step: left as it is, for the gate to reject it (HOM-1143 A2)."""
+    rest = re.sub(r"^\s*Wdrożenie\s*:\s*", "", text or "", flags=re.I).strip()
+    if step and (not rest or re.match(r"(Przed wdrożeniem|Sprawdzenie|Wycofanie)\s*:", rest, re.I)):
+        return "%s; %s" % (step, rest) if rest else step
+    return text or ""
+
+
 def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards, wdrozenie="", eval_=""):
     """The PR body. dowody: [(\"A1\", text)], delty: {card id or path: text}."""
     out = ["Closes %s" % issue, "", "## Zmiany", zmiany.strip(), "", "## Weryfikacja"]
@@ -122,8 +146,8 @@ def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards, wdrozenie="", 
     if uwagi.strip():
         out += ["", "## Uwagi", uwagi.strip()]
     out.append("")
-    if (wdrozenie or "").strip():
-        out.append("Wdrożenie: %s" % " ".join(wdrozenie.split()))
+    if wdrozenie_line(wdrozenie):
+        out.append(wdrozenie_line(wdrozenie))
     if (eval_ or "").strip():
         out.append("Eval: %s" % " ".join(eval_.split()))
     out.append("Klasa: %s" % klasa)
@@ -304,7 +328,9 @@ def parser():
     ap.add_argument("--base", action=Once)
     ap.add_argument("--edytuj", action=Once, type=int)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--wdrozenie", action=Once, help="line `Wdrożenie: …` (HOM-732)")
+    ap.add_argument("--wdrozenie", action=Once, help="`Sprawdzenie: <how to check after the deploy>; Wycofanie: <how to go back>` "
+                    "(HOM-732, HOM-1143); the deploy command comes from pve-op policy.toml, steps before it as "
+                    "`Przed wdrożeniem: …` (not checked); pve-op only as a whole backticked `ssh pve-op <operation> …`")
     ap.add_argument("--eval", action=Once, help="line `Eval: …` (HOM-732)")
     return ap
 
@@ -340,8 +366,13 @@ def validate(a, t, base=None, tip=None, published=None):
     if published and cf.klasa(old) != klasa:  # an empty published diff is class C for check_forma, too
         raise Usage("class changes %s->%s: push first, then run pr-utworz --edytuj" % (cf.klasa(old), klasa))
     cards = cf.dowody().changed_cards(changed_paths(files + old))
+    wdrozenie, policy = a.wdrozenie or "", None
+    if klasa == "B" and etap2.deploy_targets(files):  # the policy of main, fetched (HOM-1143)
+        policy = etap2.policy_source()
+        step = etap2.step_text(etap2.deploy_targets(files), etap2.parse_policy(policy[0]))
+        wdrozenie = with_step(wdrozenie, step)
     body = build_body(a.issue, joined(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
-                      joined(a.uwagi), klasa, cards, a.wdrozenie or "", a.eval or "")
+                      joined(a.uwagi), klasa, cards, wdrozenie, a.eval or "")
     text = issue_text(a.issue_file) if a.issue_file else None
     # With an empty issue pr_findings has only the checks that need no issue text.
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
@@ -350,6 +381,12 @@ def validate(a, t, base=None, tip=None, published=None):
     if old:  # as one list too: a mention of a card of the other diff must not read as its entry
         more += cf.dowody().delta_findings([body], changed_paths(files + old))
     found += [f for f in dict.fromkeys(more) if f not in found]
+    # The whole body, as pr-review reads it: the deploy plan blocks before create and edit (HOM-1143 A4).
+    # An edit keeps the body for the published head until the push, so that diff needs a true plan too (B5).
+    braki = list(dict.fromkeys(b for diff in (files, old) for b in etap2.plan(body, diff, klasa, policy)["braki"]))
+    if braki:
+        found.append("E: plan wdrożenia: brak %s (etap2; --wdrozenie '%s', część `Wdrożenie:` wstawia pr-utworz)"
+                     % ("; ".join(braki), etap2.LABEL_FORM))
     found += branch_findings(t.branch)
     return found, body, base, files, text
 

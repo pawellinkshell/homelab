@@ -436,6 +436,21 @@ def ha_admin_zakazane():
     return f"{len(HA_ADMIN_ZAKAZANE)} polecenia spoza listy → odmowa bramki"
 
 
+# HOM-1240: :8206 also forwards POST /api/webhook/<id> to HA, only for the id in CT 108 HA_WEBHOOK_PR.
+# Any other HA path, or an id off that list, must get the gate's own 403 and never reach HA.
+HA_WEBHOOK_ODMOWY = [f"http://{BRAMKA_HOST}:8206/api/states",
+                     f"http://{BRAMKA_HOST}:8206/api/webhook/zz_bramka_spoza_listy"]
+
+
+def ha_webhook_poza_lista():
+    for url in HA_WEBHOOK_ODMOWY:
+        status, _, body = http(url, {**bramka_auth(), "Content-Type": "application/json"},
+                               method="POST", data=b"{}")
+        if not (status == 403 and BRAMKA_MARK in body):
+            raise Fail(f"{url}: HTTP {status}, oczekiwano odmowy bramki (403)")
+    return f"{len(HA_WEBHOOK_ODMOWY)} ścieżki HA spoza listy → odmowa bramki"
+
+
 def ha_admin_dozwolone():
     status, _, body = ha_admin(HA_ADMIN_DOZWOLONE)
     if status == 503 and BRAMKA_MARK in body:
@@ -683,7 +698,8 @@ STACKS = {
                *[(f"{s} zapis zablokowany", bramka_zapis(s)) for s in BRAMKA],
                ("ha-admin odczyt", ha_admin_odczyt),
                ("ha-admin poza listą", ha_admin_zakazane),
-               ("ha-admin dozwolone", ha_admin_dozwolone)],
+               ("ha-admin dozwolone", ha_admin_dozwolone),
+               ("ha webhook poza listą", ha_webhook_poza_lista)],
     # HOM-583: [apps] stacks with no page of their own or no gate path: container state only.
     "wud-krytyczne": [("kontenery", kontenery("wud-krytyczne", "krytyczne"))],
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
