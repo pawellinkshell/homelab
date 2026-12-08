@@ -489,6 +489,8 @@ class HomelabPrTest(Base):
         self.assertIn("MAIN main-helper feature ARGS", out)
         self.assertIn("--dry-run", out)
         self.assertEqual(run["end"], "ok", out)
+        self.tearDown()
+        self.setUp()
         run, out = self.pr_open(lambda: None, node_id="pr-check", dowody=["A1=BRAK: x"])
         self.assertNotIn("MAIN", out)
         self.assertEqual(run["end"], "failed", out)
