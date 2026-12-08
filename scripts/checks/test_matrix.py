@@ -94,6 +94,17 @@ class TestSelection(unittest.TestCase):
         run = matrix.expand(M)["oracles"]["stos:beets"]["run"]
         self.assertIn(".ai/modules/beets/kod/**/test_*.py", run)
 
+    def test_expand_finds_stack_in_module_code_dir(self):
+        # HOM-1254 review: a real .ai/modules/<x>/kod/ adds stos:<x> (no None in the stacks)
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "deploy"))
+            kod = os.path.join(d, ".ai", "modules", "zz", "kod")
+            os.makedirs(kod)
+            open(os.path.join(kod, "test_zz.py"), "w").close()
+            with mock.patch.object(matrix, "ROOT", d), mock.patch.object(matrix, "_modules", return_value={}):
+                run = matrix.expand(M)["oracles"]["stos:zz"]["run"]
+        self.assertIn(".ai/modules/zz/kod/**/test_*.py", run)
+
     def test_deploy_globs_have_module_code_twin(self):
         # HOM-1254 A4: every deploy/<x> glob of the matrix also names .ai/modules/<x>/kod
         lists = [t.get(k, []) for t in M["types"] for k in ("paths", "exclude", "exclude_keep")]
