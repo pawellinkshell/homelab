@@ -4,7 +4,7 @@ description: Runs Claude Code agents on Linear tasks and PR reviews in an isolat
 domain: agent-factory
 code_refs: [deploy/orca/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/host-op/**, .ai/cezar/tozsamosci.yaml]
 docs: [deploy/orca/README.md, docs/pr-review.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T21:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T23:45:00Z}
 stale_after: "2027-02-11"
 ---
 # Cezar: agent task runner in CT 104
@@ -14,7 +14,7 @@ Engine part card (platform tier, HOM-942): [platform/engine/cezar](../platform/e
 Related: [cezar-workflows](cezar-workflows.md) (workflow files, graphs, homelab-pr path, engine 0.20.0 capabilities), [jev-gate](jev-gate.md) (command gate, Jev measurements), [agent-eval](agent-eval.md) (agent and gate grading), [pr-review](pr-review.md). Successor in migration (HOM-654): [orca](orca.md). Since HOM-728 `pr-review` and `higiena` start Orca runs by default; Cezar runs them only with `HOMELAB_SILNIK=cezar` (or `PR_REVIEW_SILNIK`/`HIGIENA_SILNIK=cezar`), and `homelab-pr` stays on Cezar.
 
 ## Facts
-- `/tmp` of CT 104 is a tmpfs with a fixed inode count: `homelab-tmp-clean.timer` (hourly, as `dev`) removes `dev`'s temp dirs older than a day (`tmpXXXXXXXX`, `tmp.XXXXXXXXXX`, directly in /tmp) and fails above 80 % inode use; smoke `cezar` (no `cezar.service` since HOM-1032) checks the timer and the oneshot (`inactive` passes, `failed` fails). Leaked test dirs filled it on 2026-12-03 (HOM-848); test modules create temp dirs through `_mkdtemp()` (removed at exit).
+- `/tmp` of CT 104 is a tmpfs with a fixed inode count: `homelab-tmp-clean.timer` (hourly, as `dev`) removes `dev`'s temp dirs older than a day (`tmpXXXXXXXX`, `tmp.XXXXXXXXXX`, directly in /tmp) and fails above 80 % inode use; smoke `orca` (no `cezar.service` since HOM-1032) checks the timer and the oneshot (`inactive` passes, `failed` fails). Leaked test dirs filled it on 2026-12-03 (HOM-848); test modules create temp dirs through `_mkdtemp()` (removed at exit).
 - CT 104 `cezar`, 192.168.51.16 (`cezar.home`); Caddy :80 with basic auth → `/orca/*` Orca registry `127.0.0.1:4322`, everything else 404 (the Cezar route to `127.0.0.1:4321` is gone since HOM-1275; return: `deploy/orca/README.md` „Powrót Cezara”); the only password-free path is `/orca/zdrowie` → registry `/zdrowie` (200 `{"ok": true}`, 503 when `orcad` is down, no run data), probed by the Homepage tile „Orca (CT 104)”, Gatus „Orca (serwer i rejestr)” and smoke `orca` (HOM-1106, HOM-1186). Hosted mode `CEZ_REMOTE=1`, terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).
 - CT limits on `pve`: 6144 MiB RAM, 2048 MiB swap, 4 cores, `cpuunits 50` (3072/1024 thrashed: full swap, GB/s disk reads, host load ~60). Orca terminal limits are per terminal; their sum plus the service and system must fit in the CT.
 - Runner: Claude only (Ollama removed). Config `.ai/cezar/config.json` (base `main`).
