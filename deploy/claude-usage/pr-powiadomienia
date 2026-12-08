@@ -67,6 +67,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HOME = os.path.expanduser("~")
@@ -74,6 +75,9 @@ REPO = os.environ.get("PR_POW_REPO", os.path.join(HOME, "homelab"))
 GH = os.environ.get("GH", os.path.join(HOME, ".local/bin/gh"))
 STATE_DIR = os.environ.get("PR_POW_DIR", os.path.join(HOME, ".local/state/pr-powiadomienia"))
 WEBHOOK_FILE = os.environ.get("PR_POW_WEBHOOK", os.path.join(HOME, ".config/homelab/ha-pr.webhook"))
+# HOM-1240: the agent firewall blocks CT 103 → HA; the webhook goes through gate :8206, which needs the CT 103 token
+BRAMKA_HOST = "192.168.51.25"
+BRAMKA_TOKEN_FILE = os.path.join(HOME, ".config/homelab/bramka-token")
 HANDOFF_PAR = os.path.join(HOME, ".local/bin/handoff-par")
 
 MAX_SINGLE = 3                 # more pending notifications than this → one summary
@@ -839,8 +843,14 @@ def webhook_url():
 
 
 def send(url, payload, post=None):
-    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
-                                 headers={"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if urllib.parse.urlsplit(url).hostname == BRAMKA_HOST:
+        try:
+            with open(BRAMKA_TOKEN_FILE, encoding="utf-8") as f:
+                headers["Authorization"] = "Bearer " + f.read().strip()
+        except OSError:
+            return "webhook: brak-tokenu-bramki"
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST", headers=headers)
     try:
         (post or urllib.request.urlopen)(req, timeout=15).close()
     except (urllib.error.URLError, TimeoutError, OSError) as e:

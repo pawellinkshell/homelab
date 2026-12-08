@@ -356,10 +356,18 @@
 # each websocket command against its allow-list (area/entity aliases, entity area, Assist
 # exposure, registry reads; else 403) and runs it with HA_ADMIN_TOKEN, which never leaves CT 108.
 # Writes and refusals: /var/log/bramka/ha-admin.log.
+# HOM-1240: the same door forwards one HA webhook (pr-powiadomienia's iPhone notices, CT 103 → HA is
+# closed by the agent firewall): POST /api/webhook/<HA_WEBHOOK_PR> only, exact URI (the `path`
+# matcher ignores case, HA ids do not), no credential to HA; any other /api/* gets 403.
+# The id lives only in bramka.env; empty = every webhook refused.
 :8206 {
 	@obcy not remote_ip 192.168.51.15
 	import agenci
 	@polaczenie header Upgrade *
+	@webhook {
+		method POST
+		expression `{http.request.uri} == "/api/webhook/{$HA_WEBHOOK_PR}" && "{$HA_WEBHOOK_PR}" != ""`
+	}
 	log {
 		output file /logi/dostep.log {
 			roll_size 10MiB
@@ -374,6 +382,14 @@
 		request_body {
 			max_size 64KB
 		}
+		reverse_proxy @webhook 192.168.51.11:80 {
+			header_up -Authorization
+			header_up -Cookie
+			# HA answers 400 to X-Forwarded-For from a proxy not in its trusted_proxies (HOM-247).
+			header_up -X-Forwarded-*
+			header_down -Set-Cookie
+		}
+		respond /api/* "Bramka podglądu: do HA tylko dozwolony webhook (POST)" 403
 		reverse_proxy ha-admin:8080 {
 			# ha-admin checks the gate's internal token, not the host token (HOM-592).
 			header_up Authorization "Bearer {$BRAMKA_TOKEN}"
