@@ -56,6 +56,7 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
 
 - **Kto**: tylko sesje Claude'a w CT 103 (`192.168.51.15`), z tokenem agenta. CT 104 (Cezar) i przeglądarka agentów dostają odmowę (przeglądarka sięga tylko portów `8200`–`8204` i `8207`–`8218`).
 - **Jak**: `POST http://192.168.51.25:8206/ha` z jednym poleceniem [WebSocket HA](https://developers.home-assistant.io/docs/api/websocket) w JSON, np. `{"type": "config/area_registry/update", "area_id": "living_room", "aliases": ["salon"]}`. Kontener `ha-admin` w CT 108 sprawdza polecenie i wysyła je do HA z tokenem administratora `HA_ADMIN_TOKEN`, którego agent nigdy nie widzi.
+- **Webhook powiadomień o PR-ach** ([HOM-1240](https://linear.app/pawel-linkshell-homelab/issue/HOM-1240)): `POST http://192.168.51.25:8206/api/webhook/<id>` idzie do HA bez danych logowania, ale tylko dla identyfikatora zapisanego w CT 108 (`HA_WEBHOOK_PR` w `/etc/bramka/bramka.env`; puste = żaden). Inny identyfikator, inna metoda lub inna ścieżka `/api/…` → `403` „Bramka podglądu: …”. Korzysta z tego `pr-powiadomienia` w CT 103, bo zapora agentów nie wpuszcza CT 103 do HA.
 - **Dozwolone** (wszystko inne, także dodatkowe pola, → `403` „Bramka podglądu: …”):
 
 | Polecenie | Pola | Do czego |
