@@ -182,8 +182,11 @@ class Pass(unittest.TestCase):
     def test_legacy_queue_entry_keeps_renovate_provenance(self):
         """HOM-1192: an entry queued without flags is Renovate's; an agent merge joining it keeps that."""
         pending = {"immich": {"prs": [1], "commits": ["old"], "files": ["deploy/immich/docker-compose.yml"]}}
-        with mock.patch.object(r, "gh", return_value={"files": [{"filename": "deploy/immich/README.md"}]}), \
-                mock.patch.object(r, "pr_number", return_value=2), mock.patch.object(r, "is_renovate", return_value=False):
+        with mock.patch.object(r, "gh", side_effect=lambda path: {"sha": path.rsplit("/", 1)[1],
+                                                                 "files": [{"filename": "deploy/immich/README.md"}],
+                                                                 "commit": {"message": "x (#1)"}}), \
+                mock.patch.object(r, "pr_number", return_value=2), \
+                mock.patch.object(r, "is_renovate", side_effect=lambda c: c["sha"] == "old"):
             r.collect([{"sha": "new", "commit": {"message": "x (#2)"}}], pending)
         self.assertEqual(r.tryb("immich", pending["immich"])[0], "wlasciciel")
         self.assertIn("library.db", r.BACKUP["beets"])
@@ -412,7 +415,7 @@ class Pass(unittest.TestCase):
         self.assertEqual(calls, ["homepage"])
         self.assertEqual(list(st["czeka"]), ["jellyfin"])
         # a pass that ran too long also stops
-        self.state(czeka={"jellyfin": {"prs": [71], "commits": ["c2"], "files": []}})
+        self.state(czeka={"jellyfin": {"prs": [71], "commits": ["c2"], "files": [], "renovate": True}})
         late = DAY + r.PASS_BUDGET
         rc, calls, fake, st = self.go([commit("c2", "")], {}, clock=lambda: late)
         self.assertEqual((calls, list(st["czeka"])), ([], ["jellyfin"]))
@@ -502,7 +505,7 @@ class Pass(unittest.TestCase):
 
     def test_linear_down_after_max_tries_keeps_stack_pending(self):
         entry = {"prs": [55], "commits": ["c1"], "files": ["deploy/homepage/docker-compose.yml"],
-                 "proby": r.MAX_TRIES - 1}
+                 "proby": r.MAX_TRIES - 1, "renovate": True}
         self.state(ostatni="c1", czeka={"homepage": entry})
         fake = FakeGH([commit("c1", "")], {})
         with mock.patch.object(r, "gh", side_effect=fake), \

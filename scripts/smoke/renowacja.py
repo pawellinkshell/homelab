@@ -424,9 +424,23 @@ def in_window(now):
     return WINDOW[0] <= now.time() < WINDOW[1]
 
 
+def provenance(e):
+    """HOM-1192: an entry queued before the flags: classify its commits by SHA; on a GitHub error it stays unknown."""
+    try:
+        cs = [gh(f"repos/{REPO}/commits/{sha}") for sha in e["commits"]]
+    except Fail:
+        return
+    e["inne"] = any(not is_renovate(c) for c in cs)
+    e["renovate"] = any(is_renovate(c) for c in cs)
+    e["rprs"] = [n for c in cs if is_renovate(c) for n in [pr_number(c["commit"]["message"])] if n]
+
+
 def collect(commits, pending):
     """Merge new commits into pending: {stack: {prs, commits, files[, inne, renovate]}}. `inne`: at
     least one commit is not Renovate's (HOM-582), `renovate`: at least one is; those count only for dirs with a deploy pipeline."""
+    for e in pending.values():
+        if e["commits"] and "renovate" not in e:
+            provenance(e)
     for c in commits:
         bot = is_renovate(c)
         files = [f["filename"] for f in gh(f"repos/{REPO}/commits/{c['sha']}").get("files", [])]
@@ -441,6 +455,8 @@ def collect(commits, pending):
             e["inne" if not bot else "renovate"] = True
             if pr and pr not in e["prs"]:
                 e["prs"].append(pr)
+            if bot and pr and pr not in e.setdefault("rprs", []):
+                e["rprs"].append(pr)
             e["commits"].append(c["sha"])
             e["files"] = sorted(set(e["files"]) | {f for f in files
                                                    if stos_z_sciezki(f) == stack})
@@ -712,7 +728,7 @@ def owner_ask(stack, entry, why, dry):
             f"aktualizacje Renovate: {prs}. Do wdrożenia kontrola dryfu pokazuje `{stack}` "
             f"jako niezgodny z `main`.")
     read = (f"1. Przeczytaj informacje o wydaniu pod PR-em: "
-            f"https://github.com/{REPO}/pull/{entry['prs'][0]}\n" if entry["prs"] else
+            f"https://github.com/{REPO}/pull/{(entry.get('rprs') or entry['prs'])[0]}\n" if entry["prs"] else
             "1. Przeczytaj informacje o wydaniu w opisie PR-a Renovate.\n")
     ask = ("**Dla właściciela**\n\n"
            f"**Co:** aktualizacja `{stack}` ({prs}) jest scalona, ale niewdrożona: {why}.\n\n"
