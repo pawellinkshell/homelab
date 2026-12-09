@@ -13,6 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import smoke  # noqa: E402
+import stosy  # noqa: E402
 
 
 def dns_answer(qid, ips, rcode=0):
@@ -516,7 +517,7 @@ class Coverage(unittest.TestCase):
             for args in calls:
                 if "com.docker.compose.project" not in args[-1]:
                     continue
-                with open(os.path.join(smoke.HERE, "..", "..", "deploy", name, "manifest.json")) as f:
+                with open(os.path.join(stosy.REPO, stosy.manifest(name))) as f:
                     ct = json.load(f).get("ct", "101")
                 self.assertEqual(args[1], hosts[ct], name)
                 self.assertIn(f"com.docker.compose.project={name}", args[-1])
