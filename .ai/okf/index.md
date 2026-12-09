@@ -46,10 +46,10 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [orca](../platform/engine/orca/card.md) - Engine part orca - the workflow engine of unattended agent runs in CT 104 (graph files, run registry, local fallback), successor of Cezar; routed to card orca.
 * [pr-flow](../platform/engine/pr-flow/card.md) - Engine part pr-flow - the path of a PR from CI to merge and deploy (merge-guard, pr-review, automerge classes, PR timer) and the event ledger behind it; routed to the older cards.
 * [tokens](../platform/engine/tokens/card.md) - Engine part tokens - subscription usage and limits of agent work (limit guards, supervisor pace, budget per issue, cost per task); routed to the older cards and standard token-economy.
-* [cezar](../platform/services/cezar/agent/card.md) - CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 * [claude-code](../platform/services/claude-code/agent/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.
 * [gh-runner](../platform/services/gh-runner/agent/card.md) - CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables.
 * [langfuse](../platform/services/langfuse/agent/card.md) - Langfuse in CT 110 (deploy/langfuse) as a service agent; facts live in card langfuse, this card holds the agent's rules.
+* [orca](../platform/services/orca/agent/card.md) - CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 * [handoff](../platform/standards/handoff/card.md) - Platform standard for handoff - one unit per session, checkpoint first, then a fresh pinned-model session with a short English prompt, and the old session archives itself.
 * [model-routing](../platform/standards/model-routing/card.md) - Platform standard for model routing - the cheapest model that keeps quality, always pinned, Opus where judgment or root safety matters.
 * [token-economy](../platform/standards/token-economy/card.md) - Platform standard for token economy - short sessions, pinned models, effort medium, small context and cache-aware breaks, to keep the owner's subscription limits.
@@ -57,10 +57,10 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [pr-review](pr-review.md) - Cezar PR review runs, their limit and resume, PR labels, and automerge classes A/B/C.
 * [pr-timer](pr-timer.md) - PR timer pr-powiadomienia in CT 103: conflict auto-merge, iPhone notices, red CI loop, draft → ready, collect of uncollected review verdicts, owner merges, okf merge driver. Starts no review (merge-guard K7).
 * [pr-watch](pr-watch.md) - PR watch session hook: heartbeat, detached scan, merge/conflict/red-CI context notes, handoff of abandoned conflicting PRs.
-* [cezar](../cezar/services/cezar/card.md) - CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 * [claude-code](../cezar/services/claude-code/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.
 * [gh-runner](../cezar/services/gh-runner/card.md) - CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables.
 * [langfuse](../cezar/services/langfuse/card.md) - Langfuse in CT 110 (deploy/langfuse) as a service agent; facts live in card langfuse, this card holds the agent's rules.
+* [orca](../cezar/services/orca/card.md) - CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 * [task-cost](task-cost.md) - Cost per agent task and per handoff session: task-cost tasks.json, handoff-cost, where the numbers come from.
 * [token-economy](token-economy.md) - Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 * [triage](triage.md) - Homelab failure triage (HOM-689): scripts/triage/zbierz digests failure signals, Orca workflow triage ranks root causes with verbatim evidence and an Obszar, Linear issues only after the owner's gate; a session skill follows in HOM-690.
