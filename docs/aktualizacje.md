@@ -57,7 +57,7 @@ Przypięte wersje są **dokładnie tymi, które działały** (porównane po `sha
 ### Do poprawy
 
 - [x] `/opt/immich/.env` (zawiera `DB_PASSWORD`) — uprawnienia zmienione z `644` na `600` (2026-11-07).
-- [x] Pliki w `/opt/immich*` i `/opt/vaultwarden` należą do roota — agent wdraża je przez `pve` (`pct push` / `pct exec`) przy włączonym dostępie (claude-gate). Katalogów danych (`postgres`, `vw-data`, `ts-state`) nie ruszamy. Od HOM-321 `/opt/immich` wdraża `ssh pve-op app-deploy immich` (po jednorazowym `chown` katalogu na uid 1000, [`deploy/immich/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/README.md)); `.env` i `postgres/` zostają roota. Zapis o Vaultwarden jest historyczny: od [HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370) działa w CT 109 i wdraża go ręcznie właściciel (zob. [Wycofanie po nieudanym smoke](#wycofanie-po-nieudanym-smoke)).
+- [x] Pliki w `/opt/immich*` i `/opt/vaultwarden` należą do roota — agent wdraża je przez `pve` (`pct push` / `pct exec`) przy włączonym dostępie (claude-gate). Katalogów danych (`postgres`, `vw-data`, `ts-state`) nie ruszamy. Od HOM-321 `/opt/immich` wdraża `ssh pve-op app-deploy immich` (po jednorazowym `chown` katalogu na uid 1000, [`.ai/modules/immich/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/immich/kod/README.md)); `.env` i `postgres/` zostają roota. Zapis o Vaultwarden jest historyczny: od [HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370) działa w CT 109 i wdraża go ręcznie właściciel (zob. [Wycofanie po nieudanym smoke](#wycofanie-po-nieudanym-smoke)).
 
 ## Faza 2: sekcja „Aktualizacje” na Homepage
 

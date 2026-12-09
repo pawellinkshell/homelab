@@ -216,7 +216,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [zdrowie](../modules/zdrowie/card.md) - Module zdrowie - the health data stack in CT 101, context health of personal-data; Garmin, Withings, Tanita and export files in an append-only raw archive, charts in InfluxDB and Grafana rebuilt from it, deployed by hand after a merge.
 * [beets](../cezar/services/beets/card.md) - beets music tagger in CT 101 (.ai/modules/beets/kod): import inbox, plugins, essentia analysis, nothing deleted.
 * [filebrowser](../cezar/services/filebrowser/card.md) - FileBrowser Quantum in CT 101 (.ai/modules/filebrowser/kod): uploads of films, music and documents; Pocket ID login.
-* [immich](../cezar/services/immich/card.md) - Immich photo library in CT 101 (deploy/immich): storage, versions, OIDC, read access for agents, duplicates (HOM-9).
+* [immich](../cezar/services/immich/card.md) - Immich photo library in CT 101 (.ai/modules/immich/kod): storage, versions, OIDC, read access for agents, duplicates (HOM-9).
 * [immich-power-tools](../cezar/services/immich-power-tools/card.md) - Immich Power Tools in CT 101 (.ai/modules/immich-power-tools/kod): owner-only helper web app on :8001, no agent use.
 * [jellyfin](../cezar/services/jellyfin/card.md) - Jellyfin film server in CT 101 (deploy/jellyfin): library, transcoding, Tailscale `movies`, deploy.
 * [navidrome](../cezar/services/navidrome/card.md) - Navidrome music server in CT 101 (deploy/navidrome): read-only library, hourly scan, Tailscale `music`.
