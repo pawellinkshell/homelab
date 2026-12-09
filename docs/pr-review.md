@@ -34,9 +34,11 @@ Na laptopie właściciela (WSL) `pr-review` i `automerge` wykonują się w CT 10
 Od [HOM-728](https://linear.app/pawel-linkshell-homelab/issue/HOM-728) `pr-review` (także `--drugi`) i higiena bez żadnych zmiennych startują przebiegi w Orca (rejestr przebiegów w CT 104, usługa `orca-rejestr`). Komentarz recenzji ma nagłówek „Recenzja Orca” i znacznik `orca-pr-review`. Cezar dalej działa i jest powrotem:
 
 - wszystko naraz: `HOMELAB_SILNIK=cezar`,
-- tylko jeden skrypt: `PR_REVIEW_SILNIK=cezar` (recenzje) albo `HIGIENA_SILNIK=cezar` (higiena).
+- tylko recenzje: `PR_REVIEW_SILNIK=cezar`.
 
-Zmienna skryptu ma pierwszeństwo przed `HOMELAB_SILNIK`. Limit 5 przebiegów na PR, zasada „ten commit już zrecenzowany” i recenzja przyrostowa liczą przebiegi obu silników razem. Gdy nie ma klienta Cezara albo jego API nie odpowiada, recenzja Orca tylko ostrzega i startuje, a limit i zasada „zrecenzowany commit” liczą wtedy same przebiegi Orca (od [HOM-1032](https://linear.app/pawel-linkshell-homelab/issue/HOM-1032); od 29.11 Cezar nie uruchomił żadnego przebiegu). Z `HOMELAB_SILNIK=cezar` brak odpowiedzi nadal zatrzymuje recenzję (kod 3). `--result` istniejącego przebiegu szuka go w drugim rejestrze, gdy pierwszy nie odpowiada. Higiena kończy rozpoczęty przebieg na silniku zapisanym w swoim pliku stanu. Gdy laptop nie jest połączony (brak serwera Orca), przebieg działa w tle w usłudze `orca-rejestr` (limit 512 MB pamięci). Zdalne wywołanie z laptopa nie przekazuje tych zmiennych: w CT 103 obowiązuje domyślna Orca. Pełny powrót: revert PR HOM-728.
+Higiena działa tylko w Orca, bez powrotu do Cezara ([HOM-1325](https://linear.app/pawel-linkshell-homelab/issue/HOM-1325)).
+
+Zmienna skryptu ma pierwszeństwo przed `HOMELAB_SILNIK`. Limit 5 przebiegów na PR, zasada „ten commit już zrecenzowany” i recenzja przyrostowa liczą przebiegi obu silników razem. Gdy nie ma klienta Cezara albo jego API nie odpowiada, recenzja Orca tylko ostrzega i startuje, a limit i zasada „zrecenzowany commit” liczą wtedy same przebiegi Orca (od [HOM-1032](https://linear.app/pawel-linkshell-homelab/issue/HOM-1032); od 29.11 Cezar nie uruchomił żadnego przebiegu). Z `HOMELAB_SILNIK=cezar` brak odpowiedzi nadal zatrzymuje recenzję (kod 3). `--result` istniejącego przebiegu szuka go w drugim rejestrze, gdy pierwszy nie odpowiada. Gdy laptop nie jest połączony (brak serwera Orca), przebieg działa w tle w usłudze `orca-rejestr` (limit 512 MB pamięci). Zdalne wywołanie z laptopa nie przekazuje tych zmiennych: w CT 103 obowiązuje domyślna Orca. Pełny powrót: revert PR HOM-728.
 
 ## Forma commitów i opisu PR (HOM-645)
 

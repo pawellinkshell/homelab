@@ -23,13 +23,13 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [event-names](event-names.md) - Ledger event type names: old UPPER_CASE types and their <context>.<noun>.<past verb> names (NEW_NAMES).
 * [factory-metrics](factory-metrics.md) - Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-metryki timer, label kaizen.
 * [handoff](handoff.md) - Starting the next session: handoff flags and exit codes, preamble, issue state, bounded context, prompt body.
-* [hygiene-review](hygiene-review.md) - Hygiene review: scripts/higiena scan (duplicates, orphan files, stale cards, glossary), Cezar workflow higiena, one Linear issue, ct103-higiena timer.
+* [hygiene-review](hygiene-review.md) - Hygiene review: scripts/higiena scan (duplicates, orphan files, stale cards, glossary), Orca workflow higiena, one Linear issue, ct103-higiena timer.
 * [cezar](../infra/compute/cezar/card.md) - Compute unit CT 104 `cezar` on node lenovo (192.168.51.16) - container that is the security boundary for unattended CLI agents.
 * [claude](../infra/compute/claude/card.md) - Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - container of the resident Claude Code agent and its timers.
 * [gh-runner](../infra/compute/gh-runner/card.md) - Compute unit CT 105 `gh-runner` on node lenovo (192.168.51.17) - locked-down container of the self-hosted CI runner, no inbound services.
 * [langfuse](../infra/compute/langfuse/card.md) - Compute unit CT 110 `langfuse` on node lenovo (192.168.51.27) - Docker container for LLM agent traces, LAN only.
 * [jev-gate](jev-gate.md) - Jev: command gate hook in Cezar and Orca runs (Claude and Codex) (hard rules, .claude/ reads, git disk reads) and Jev measurements (NO-GO decisions).
-* [langfuse](langfuse.md) - Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 103, laptop and WSL sessions, langfuse-zrodla Cezar and Orca runs and CT 101 claude -p calls, every 10 min, tags HOM-xx.
+* [langfuse](langfuse.md) - Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 103, laptop and WSL sessions, langfuse-zrodla Orca runs and CT 101 claude -p calls, every 10 min, tags HOM-xx.
 * [limit-guard](limit-guard.md) - Cache guard, 5-hour limit guard, weekly limit forecast and the progress file agents write at each stage.
 * [merge-guard](merge-guard.md) - merge-guard, the PR dispatcher in CT 103 (target architecture after K7) - every class A, B, C live by default, the only switch SHADOW_MODE=all, entry gates, stage flow, four states, Claude limit pause, the merge-guard status (required check of main) and checklist comment, sources, run and unit, label cleanup.
 * [merge-guard-executor](merge-guard-executor.md) - merge-guard executor - what each engine action starts (etap2, Claude and Codex reviews, eval, automerge of A/B), exit codes as facts, idempotency keys in executor.json, watchdog, passing GitHub API errors, the class B deploy delegated to homelab-renowacja and read back (deploy, smoke, rollback keys), session automerge stepping back (owns_merge, K5 marker).

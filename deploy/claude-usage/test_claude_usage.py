@@ -48,22 +48,17 @@ class Base(unittest.TestCase):
             f.write(line("2026-10-20T10:00:00Z", "m3", "r3", inp=999999))
             f.write('{"type": "user", "message": {"content": "usage"}}\n')
             f.write("not json with \"usage\"\n")
-        self.cezar = os.path.join(d, "cezar-api")
-        runs = [{"createdAt": "2026-11-08T19:00:00Z", "tokensUsed": 50000, "costUsd": 0.32},
-                {"createdAt": "2026-11-03T19:00:00Z", "tokensUsed": 1500000, "costUsd": 2.0},
-                {"createdAt": "2026-10-01T19:00:00Z", "tokensUsed": 9, "costUsd": 9.0}]
-        with open(self.cezar, "w") as f:
-            f.write("#!/bin/sh\ncat <<'EOF'\n%s\nEOF\n" % json.dumps(runs))
-        os.chmod(self.cezar, 0o755)
         self.rejestr = os.path.join(d, "rejestr.py")
-        self.orca([])
+        self.orca([{"createdAt": "2026-11-08T19:00:00Z", "tokensUsed": {"input": 50000}, "costUsd": 0.32},
+                   {"createdAt": "2026-11-03T19:00:00Z", "tokensUsed": {"input": 1500000}, "costUsd": 2.0},
+                   {"createdAt": "2026-10-01T19:00:00Z", "tokensUsed": {"input": 9}, "costUsd": 9.0}])
         self.out = os.path.join(d, "usage.json")
         self.managed = os.path.join(d, "managed-settings.json")
         with open(self.managed, "w") as f:
             json.dump({"permissions": {"ask": ["Bash(ssh *-ask*)", "Bash(scp *pve*)", "Bash(ssh pve -*)",
                                                "Bash(rsync:*)", "Read(/etc/**)"]}}, f)
         self.env = mock.patch.multiple(cu, CREDENTIALS=self.creds, PROJECTS=os.path.dirname(self.projects),
-                                       CEZAR_API=self.cezar, OUT=self.out, MANAGED=self.managed,
+                                       OUT=self.out, MANAGED=self.managed,
                                        REJESTR=self.rejestr)
         self.env.start()
         self.lines = mock.patch.object(cu, "service_lines", return_value=[])
@@ -162,19 +157,10 @@ class SummaryTest(Base):
         ])
         with mock.patch.object(cu, "fetch_usage", return_value=USAGE):
             s = cu.summary(NOW)
-        self.assertEqual(s["cezar_ct104"], "dziś 200 tys., 0,82 USD · 7 dni 2,0 mln, 2,92 USD")
+        self.assertEqual(s["cezar_ct104"], "dziś 150 tys., 0,50 USD · 7 dni 410 tys., 0,60 USD")
 
-    def test_one_run_source_down_is_named(self):
+    def test_registry_down_only_affects_its_line(self):
         self.orca(None)
-        with mock.patch.object(cu, "fetch_usage", return_value=USAGE), mock.patch("sys.stderr"):
-            s = cu.summary(NOW)
-        self.assertEqual(s["cezar_ct104"],
-                         "dziś 50 tys., 0,32 USD · 7 dni 1,6 mln, 2,32 USD · bez Orca")
-
-    def test_both_run_sources_down_only_affect_their_line(self):
-        self.orca(None)
-        with open(self.cezar, "w") as f:
-            f.write("#!/bin/sh\nexit 2\n")
         with mock.patch.object(cu, "fetch_usage", return_value=USAGE), mock.patch("sys.stderr"):
             s = cu.summary(NOW)
         self.assertEqual(s["cezar_ct104"], cu.NO_DATA)
