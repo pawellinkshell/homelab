@@ -345,17 +345,6 @@ class HttpTest(Base):
             rejestr.runs(("http", "http://127.0.0.1:9/x", "", ""))
 
 
-class CezarTest(unittest.TestCase):
-    SSE = ('event: x\ndata: {"type":"item.completed","item":{"kind":"message","text":"a VERDICT: fail"}}\n\n'
-           'data: {"type":"item.completed","item":{"kind":"tool","text":"VERDICT: x"}}\n\n'
-           'data: not json\n\n'
-           'data: {"type":"item.completed","item":{"kind":"message","text":"b VERDICT: pass"}}\n\n')
-
-    def test_last_marked(self):
-        self.assertEqual(rejestr.cezar_messages(self.SSE), ["a VERDICT: fail", "b VERDICT: pass"])
-        self.assertEqual(rejestr.cezar_last_marked(self.SSE, "VERDICT:"), "b VERDICT: pass")
-        self.assertEqual(rejestr.cezar_last_marked("", "VERDICT:", "d"), "d")
-
 
 if __name__ == "__main__":
     unittest.main()

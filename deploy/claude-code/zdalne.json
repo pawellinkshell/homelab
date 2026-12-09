@@ -12,7 +12,7 @@
         "--owner-approved": null,
         "--drugi": null
       },
-      "lokalnie_gdy": ["PR_REVIEW_GH", "PR_REVIEW_CEZAR"]
+      "lokalnie_gdy": ["PR_REVIEW_GH"]
     },
     "automerge": {
       "skrypt": "scripts/agent/automerge",
@@ -21,7 +21,7 @@
         "--check": null
       },
       "lokalne_flagi": ["--codeowners"],
-      "lokalnie_gdy": ["AUTOMERGE_GH", "AUTOMERGE_CEZAR"]
+      "lokalnie_gdy": ["AUTOMERGE_GH"]
     },
     "handoff": {
       "skrypt": "scripts/agent/handoff",
@@ -67,10 +67,8 @@
     "scripts/agent/sekret": "tylko-ct103",
     "scripts/agent/sesje-stan": "lokalnie",
     "scripts/agent/stanowisko-check": "lokalnie",
-    "scripts/agent/zdarzenia-hostow": "tylko-ct103",
     "scripts/agent/zdarzenie": "lokalnie",
     "scripts/audyt/vzdump.py": "tylko-ct103",
-    "scripts/cezar/archiwizuj": "tylko-ct103",
     "scripts/checks/check_forma.py": "lokalnie",
     "scripts/checks/check_okf.py": "lokalnie",
     "scripts/checks/check_secrets.py": "lokalnie",
@@ -93,7 +91,6 @@
     "scripts/smoke/smoke.py": "tylko-ct103",
     "scripts/smoke/wdroz.py": "przez-ct103",
     "scripts/smoke/zapora.py": "lokalnie",
-    "scripts/tokeny/baseline.py": "lokalnie",
     "scripts/triage/zbierz": "tylko-ct103"
   }
 }

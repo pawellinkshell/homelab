@@ -1702,17 +1702,6 @@ def check_precondition(name):
         if tasks != []:
             return f"{len(tasks) if isinstance(tasks, list) else '?'} running PBS task(s)"
         return None
-    if name == "cezar-idle":
-        r = run(["pct", "exec", "104", "--", "curl", "-sf", "--max-time", "10",
-                 "http://127.0.0.1:4321/api/v1/runs"], 30, capture=True)
-        if r.returncode != 0:
-            return "Cezar API does not answer"
-        done = {"done", "failed", "canceled", "cancelled", "error", "stopped", "interrupted"}
-        try:
-            active = sum(1 for x in json.loads(r.stdout) if (x.get("status") or "") not in done)
-        except (ValueError, AttributeError, TypeError):
-            return "Cezar API answer is not a run list"
-        return None if active == 0 else f"{active} active Cezar run(s)"
     return f"unknown precondition {name!r}"
 
 

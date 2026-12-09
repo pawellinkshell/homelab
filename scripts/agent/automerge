@@ -15,11 +15,9 @@ Every condition must hold, otherwise the script refuses and prints each reason:
     and this head SHA finished (`status` done) and its
     walk (`graphState.taken`) ended through the verdict check's `pass` port, never just a
     step marked `done` (HOM-398); with no walk, the verdict step passed (checked in the
-    run records, not in PR comments). Runs come from the Cezar API and the Orca run registry
-    (scripts/orca/rejestr.py, HOM-659); the newest run of either engine decides, and one
-    unreadable source only warns while the other answers. For a run
-    Cezar resumed after a usage-limit stop, the last `continue-N` step's review text
-    passes the same check (head SHA named, last line `VERDICT: pass`; HOM-153)
+    run records, not in PR comments). Runs come from the Orca run registry
+    (scripts/orca/rejestr.py, HOM-659; the Cezar API source went with HOM-1276); the newest
+    run decides, and an unreadable registry is an error
   - every changed file is class A or class B (below) and no class B refusal hits; a class B PR
     also passes the deterministic checks K1–K3 of recenzja-b and needs the newest `pr-review-b`
     run of the head passed (HOM-1083), unless the owner dismissed its finished FAIL for that head
@@ -88,12 +86,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "orca"))
-import rejestr  # noqa: E402  HOM-659: Orca run registry and the shared Cezar SSE reader
+import rejestr  # noqa: E402  HOM-659: Orca run registry
 
 HOME = Path.home()
 GH = os.environ.get("AUTOMERGE_GH", str(HOME / ".local/bin/gh"))
 ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", str(Path(__file__).resolve().parent / "pr-etykiety"))
-CEZAR = os.environ.get("AUTOMERGE_CEZAR", str(HOME / ".local/bin/cezar-api"))
 KILL_SWITCH = Path(os.environ.get("AUTOMERGE_DISABLED_FILE",
                                   HOME / ".config/homelab/automerge-disabled"))
 LOG = Path(os.environ.get("AUTOMERGE_LOG", HOME / ".local/state/claude-automerge/log.jsonl"))
@@ -468,28 +465,6 @@ def steps_of(run):
     return {x["id"]: x for x in s}
 
 
-def review_text(run_id):
-    """Last agent message with a verdict, from the run's SSE event history (as pr-review)."""
-    raw = call([CEZAR, "GET", "/runs/%s/events" % run_id]).stdout
-    return rejestr.cezar_last_marked(raw, "VERDICT:")
-
-
-def resumed_pass(run, sha, text_of):
-    """HOM-153: Cezar resumed the run after a usage-limit stop (last step `continue-N`, done),
-    so the `verdict` check step never ran. Apply its check to the review text: the text names
-    the head SHA and its last non-empty line (Cezar `CEZ:` markers aside) is `VERDICT: pass`.
-    Orca never resumes a run, so this never applies to an Orca run."""
-    if run.get("_silnik") == "orca":
-        return False
-    st = [s for s in steps_of(run).values() if s.get("startedAt")]
-    last = max(st, key=lambda s: s["startedAt"]) if st else {}
-    if not (last.get("id", "").startswith("continue-") and last.get("status") == "done"):
-        return False
-    lines = [l.strip() for l in (text_of(run["id"]) or "").splitlines() if l.strip()]
-    lines = [l for l in lines if not l.startswith("CEZ:")]
-    return ("Head: " + sha) in lines and lines[-1] == "VERDICT: pass"
-
-
 def verdict_port(run):
     """HOM-398: the walk decides, not a step's status (in a graph an `if` step is `done` on
     both ports). True when the run's last graph transition left `verdict` by `pass`, False
@@ -498,7 +473,7 @@ def verdict_port(run):
     return taken[-1].startswith("verdict.pass->") if taken else None
 
 
-def review_reasons(runs, number, sha, text_of=review_text, workflow="pr-review"):
+def review_reasons(runs, number, sha, workflow="pr-review"):
     """Newest run of `workflow` for this PR and SHA decides; it must have passed. HOM-1277: for
     review B only runs merge-guard launched count (LAUNCHER_LINE in the script-written header
     before the first blank line, as pr-review launched()), so a hand run cannot veto its PASS."""
@@ -507,17 +482,14 @@ def review_reasons(runs, number, sha, text_of=review_text, workflow="pr-review")
             and (workflow != SECOND_WORKFLOW
                  or LAUNCHER_LINE in (r.get("task") or "").split("\n\n", 1)[0].splitlines())]
     if not mine:
-        return ["no %s run (Cezar or Orca) for PR #%d at %s" % (workflow, number, sha[:7])], None
+        return ["no %s run in the Orca registry for PR #%d at %s" % (workflow, number, sha[:7])], None
     run = max(mine, key=lambda r: r.get("createdAt") or "")
     verdict = steps_of(run).get("verdict", {}).get("status")
     port = verdict_port(run)
     passed = port if port is not None else verdict == "done"
-    if run.get("status") == "done" and not passed and resumed_pass(run, sha, text_of):
-        return [], run["id"]
     if run.get("status") != "done" or not passed:
-        return ["%s %s %s did not pass (run %s, verdict step %s)"
-                % ((run.get("_silnik") or "cezar").capitalize(),
-                   "review" if workflow == "pr-review" else workflow, run["id"][:8],
+        return ["Orca %s %s did not pass (run %s, verdict step %s)"
+                % ("review" if workflow == "pr-review" else workflow, run["id"][:8],
                    run.get("status"), verdict)], run["id"]
     return [], run["id"]
 
@@ -555,13 +527,13 @@ def base_agents(pr):
     return list(dict.fromkeys(names)) if found else None
 
 
-def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text, dismissed=False):
+def second_reasons(runs, number, sha, files, fetch, agents, dismissed=False):
     """HOM-586: a class B PR also needs the newest `pr-review-b` run of the head passed (owner
     decision 2026-12-05, HOM-1083: replaces the advisory D2 of HOM-866) and no finding of the
     deterministic checks K1–K3 of the second review, run here again on the base rules
     (CODEOWNERS, check_secrets, agent write_paths). HOM-1251: `dismissed` (b_dismissed_for)
     passes a finished run's FAIL only; no run, a running or a broken one still refuses."""
-    out, run_id = review_reasons(runs, number, sha, text_of, workflow=SECOND_WORKFLOW)
+    out, run_id = review_reasons(runs, number, sha, workflow=SECOND_WORKFLOW)
     if out and dismissed and any(r.get("id") == run_id and r.get("status") == "done" for r in runs):
         out = []
     return out + k_reasons(files, fetch, agents), run_id
@@ -832,27 +804,12 @@ def gather(number):
 
 
 def review_runs():
-    """Review runs of both engines, tagged with `_silnik` (HOM-659). One source that cannot be
-    read only warns; both unreadable is an error (nothing to check the review against)."""
-    out, errors = [], []
-    r = call([CEZAR, "GET", "/runs"]) if os.path.exists(CEZAR) else None
+    """Review runs of the Orca run registry, tagged with `_silnik` (HOM-659; Cezar's source
+    went with HOM-1276). An unreadable registry is an error: nothing to check the review against."""
     try:
-        if r is None:
-            raise ValueError("no %s" % CEZAR)
-        if r.returncode:
-            raise ValueError(r.stderr.strip()[:200])
-        out += [dict(x, _silnik="cezar") for x in json.loads(r.stdout)]
-    except ValueError as e:
-        errors.append("cezar-api GET /runs: %s" % e)
-    try:
-        out += [dict(x, _silnik="orca") for x in rejestr.runs()]
+        return [dict(x, _silnik="orca") for x in rejestr.runs()]
     except rejestr.RejestrError as e:
-        errors.append("Orca run registry: %s" % e)
-    if len(errors) == 2:
-        raise RuntimeError("; ".join(errors))
-    for e in errors:
-        print("automerge: warning: %s" % e, file=sys.stderr)
-    return out
+        raise RuntimeError("Orca run registry: %s" % e)
 
 
 def fetcher(pr):
@@ -928,7 +885,7 @@ def main():
         log({**entry, "result": "disabled"})
         sys.exit(3)
     try:
-        pr, files, ci, cezar_runs = gather(a.pr)
+        pr, files, ci, rev_runs = gather(a.pr)
     except (RuntimeError, ValueError) as e:
         print("automerge: %s" % e, file=sys.stderr)
         log({**entry, "result": "error", "error": str(e)})
@@ -941,17 +898,17 @@ def main():
     elif docs_only(files):  # HOM-866 (owner D5): documentation needs no model review
         rev, run_id = [], "docs-only"
     else:
-        rev, run_id = review_reasons(cezar_runs, a.pr, sha)
+        rev, run_id = review_reasons(rev_runs, a.pr, sha)
     fetch = fetcher(pr)
     reasons = pr_reasons(pr, renovate) + ci_reasons(ci, sha, forma_now(a.pr)) + rev + file_reasons(files)
     entry.update(sha=sha, review_run=run_id, files=[f["filename"] for f in files])
-    ev, entry["eval_run"] = eval_gate(pr, files, cezar_runs, fetch)  # HOM-761
+    ev, entry["eval_run"] = eval_gate(pr, files, rev_runs, fetch)  # HOM-761
     reasons += ev
     if pr_class(files) == "B" and renovate:  # HOM-1185: no review run, the checks K1–K3 still
         reasons += k_reasons(files, fetch, base_agents(pr))
     elif pr_class(files) == "B":  # HOM-586: both reviews must pass
         dismissed = entry["review_b_dismissed"] = b_dismissed_for(a.pr, sha)  # HOM-1251
-        rev_b, entry["review_b_run"] = second_reasons(cezar_runs, a.pr, sha, files, fetch,
+        rev_b, entry["review_b_run"] = second_reasons(rev_runs, a.pr, sha, files, fetch,
                                                       base_agents(pr), dismissed=dismissed)
         reasons += rev_b
     if reasons:

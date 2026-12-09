@@ -153,13 +153,6 @@ class Baseline(unittest.TestCase):
         self.assertEqual([r["run_id"] for r in rows], ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"])
         self.assertIn("| orca | homelab-pr | opus+sonnet | 1 | 100% |", out[0][2])
 
-    def test_cezar_runs(self):
-        p = os.path.join(self.d, "cezar.json")
-        write(p, json.dumps({"runs": [{"id": "x1", "workflow": "pr-review", "status": "done",
-                                       "modelIdentity": "anthropic/opus", "inputTokens": 5,
-                                       "outputTokens": 2, "costUsd": 1.5}]}))
-        [r] = b.cezar_rows(p)
-        self.assertEqual((r["model"], r["success"], r["cost_usd"]), ("opus", 1, 1.5))
 
 
 if __name__ == "__main__":

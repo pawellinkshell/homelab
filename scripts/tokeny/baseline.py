@@ -9,13 +9,12 @@ Reads only files that already exist, never starts a run and never calls an API:
                     tool calls, turns and model of each step. Repeatable.
   --transcripts DIR Claude Code transcripts (`~/.claude/projects`, CT 103): one row per session,
                     workflow = session class (handoff, supervisor, owner, orca-worker, other).
-  --cezar FILE      saved answer of `cezar-api GET "/runs?limit=N"` (CT 103): run totals only.
 
 Writes no prompt or answer text: only ids, workflow names, models, statuses and numbers.
 Output is deterministic for the same input (sorted rows, no clock): `--csv`, `--json`,
 summary table on stdout (median and p90, nearest rank, per workflow and model).
-USD in transcript rows is an estimate at API list prices; Orca/Cezar rows carry the cost the
-CLI or Cezar reported (`total_cost_usd`, `costUsd`).
+USD in transcript rows is an estimate at API list prices; Orca rows carry the cost the
+CLI reported (`total_cost_usd`).
 """
 import argparse
 import collections
@@ -264,22 +263,6 @@ def transcript_rows(root):
     return rows
 
 
-def cezar_rows(path):
-    with open(path) as f:
-        data = json.load(f)
-    runs = data.get("runs", data.get("items", [])) if isinstance(data, dict) else data
-    rows = []
-    for run in sorted(runs, key=lambda r: str(r.get("id"))):
-        row = empty("cezar", str(run.get("id")), run.get("workflow") or run.get("workflowName") or "?")
-        model = (run.get("modelIdentity") or run.get("model") or "").split("/")[-1]
-        row.update(status=run.get("status") or "", started=run.get("createdAt") or "",
-                   success=int(run.get("status") == "done"),
-                   input=int(run.get("inputTokens") or 0), output=int(run.get("outputTokens") or 0),
-                   cost_usd=round(float(run.get("costUsd") or 0), 6),
-                   model=short_model(model), models=model)
-        rows.append(row)
-    return rows
-
 
 def pct(values, q):
     """Nearest-rank percentile: the smallest value with at least q% of values at or below it."""
@@ -341,20 +324,17 @@ def main(argv=None):
     ap.add_argument("--runs", help="Orca run registry dir")
     ap.add_argument("--results", action="append", default=[], help="root with **/orca/*.result")
     ap.add_argument("--transcripts", help="Claude Code projects dir (JSONL transcripts)")
-    ap.add_argument("--cezar", help="saved JSON of cezar-api GET /runs")
     ap.add_argument("--csv", help="write per-run rows here")
     ap.add_argument("--json", help="write rows + summary here")
     ap.add_argument("--with-probes", action="store_true", help="keep proba* workflows in the summary")
     a = ap.parse_args(argv)
-    if not (a.runs or a.results or a.transcripts or a.cezar):
-        ap.error("give at least one source: --runs, --results, --transcripts or --cezar")
+    if not (a.runs or a.results or a.transcripts):
+        ap.error("give at least one source: --runs, --results or --transcripts")
     rows = []
     if a.runs or a.results:
         rows += orca_rows(a.runs or "/nonexistent", index_results(a.results))
     if a.transcripts:
         rows += transcript_rows(a.transcripts)
-    if a.cezar:
-        rows += cezar_rows(a.cezar)
     rows.sort(key=lambda r: (r["source"], r["workflow"], r["started"], r["run_id"]))
     summary = summarize(rows, a.with_probes)
     if a.csv:

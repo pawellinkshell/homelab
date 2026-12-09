@@ -7,7 +7,7 @@ set -u
 WT="${CT103_WORKTREE:-$HOME/homelab/.claude/worktrees/main-ro}"
 MAIN="$HOME/homelab"
 
-usage() { echo "usage: ct103-zadanie {node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|higiena|macierz-stan|macierz-replay|metryki|langfuse|sprzatanie|lista}" >&2; exit 2; }
+usage() { echo "usage: ct103-zadanie {node-update|glos-przejecia|zdarzenia-hostow|pojemnosc|owner-inbox|higiena|macierz-stan|macierz-replay|metryki|langfuse|sprzatanie|lista}" >&2; exit 2; }
 [ $# -eq 1 ] || usage
 
 # Bring the worktree to origin/main; one updater at a time. A failed update keeps the
@@ -24,7 +24,7 @@ odswiez() {
 
 case "$1" in
   lista) sed -n 's/^  \([a-z-]*\)) *cd .*/\1/p' "$0"; exit 0 ;;
-  node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|higiena|macierz-stan|macierz-replay|metryki|langfuse|sprzatanie) ;;
+  node-update|glos-przejecia|zdarzenia-hostow|pojemnosc|owner-inbox|higiena|macierz-stan|macierz-replay|metryki|langfuse|sprzatanie) ;;
   *) usage ;;
 esac
 mkdir -p "$HOME/.cache" "$HOME/.local/state/homelab"
@@ -35,7 +35,6 @@ case "$1" in
   node-update)      cd "$WT" && exec scripts/agent/node-update ;;
   glos-przejecia)   cd "$WT" && exec python3 deploy/glos/przejecia.py --cron ;;
   zdarzenia-hostow) cd "$WT" && exec scripts/agent/zdarzenia-hostow cykl ;;
-  cezar-archiwizuj) cd "$WT" && exec python3 scripts/cezar/archiwizuj --tak ;;
   pojemnosc)        cd "$WT" && { scripts/agent/pojemnosc zasoby --zapisz || echo "ct103-zadanie: zasoby failed" >&2; exec scripts/agent/pojemnosc zapisz; } ;;
   owner-inbox)      cd "$WT" && exec scripts/agent/owner-inbox ensure ;;
   macierz-stan)     cd "$WT" && exec scripts/agent/macierz zapisz-stan ;;
