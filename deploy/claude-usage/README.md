@@ -194,8 +194,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | --- | --- | --- |
 | `ct103-node-update.timer` | codziennie 05:25 | `scripts/agent/node-update` (HOM-374) |
 | `ct103-glos-przejecia.timer` | poniedziałek 06:40 | `deploy/glos/przejecia.py --cron` (HOM-378) |
-| `ct103-zdarzenia-hostow.timer` | co 15 min | `scripts/agent/zdarzenia-hostow cykl` (HOM-386; od HOM-389 także przebiegi Cezara z `cezar-api GET /runs`); kod 1 = złamana noc już zapisana, drop-in `ct103-zadanie-zdarzenia-hostow.conf` nie oznacza wtedy usługi jako `failed` (HOM-472) |
-| `ct103-cezar-archiwizuj.timer` | codziennie 04:20 | `scripts/cezar/archiwizuj --tak` (HOM-410) |
+| `ct103-zdarzenia-hostow.timer` | co 15 min | `scripts/agent/zdarzenia-hostow cykl` (HOM-386); kod 1 = złamana noc już zapisana, drop-in `ct103-zadanie-zdarzenia-hostow.conf` nie oznacza wtedy usługi jako `failed` (HOM-472) |
 | `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `scripts/agent/pojemnosc zasoby --zapisz` (HOM-544: `/var/lib/claude-usage/zasoby.json` dla kafelka „CT 103 — obciążenie” i alertu Gatusa, historia 8 dni w `~/.local/state/homelab/zasoby.jsonl` dla tygodniowych metryk), potem `scripts/agent/pojemnosc zapisz` (HOM-443) |
 | `ct103-owner-inbox.timer` | co 10 min | `scripts/agent/owner-inbox ensure` (HOM-220) |
 | `ct103-metryki.timer` | poniedziałek 07:10 | `scripts/agent/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |

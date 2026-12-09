@@ -227,8 +227,8 @@ class Import(unittest.TestCase):
         self.assertEqual([c[1] for c in calls], ["kopia:2026-11-21", "kopia:2026-11-22", "kopia:2026-11-23"])
 
 
-class CezarRuns(unittest.TestCase):
-    """HOM-389: Cezar runs from `cezar-api GET /runs` into the ledger."""
+class RunIdentity(unittest.TestCase):
+    """HOM-595: account and profile of a run (Cezar's reader went with HOM-1276)."""
     RUN = {"id": "99b89ac2-2696-4588-86d3-fecf5f436d13", "title": "HOM-389: webhooki",
            "task": "Fix HOM-180 rules", "workflow": "homelab-pr", "model": "opus",
            "status": "failed", "createdAt": "2026-11-23T01:06:32.241Z",
@@ -238,51 +238,21 @@ class CezarRuns(unittest.TestCase):
                       {"number": 512, "origin": "url"}],
            "steps": [{"id": "impl", "status": "done"}, {"id": "verdict", "status": "failed"}]}
 
-    def test_failed_run(self):
-        evs = zh.run_events(self.RUN)
-        self.assertEqual([e["type"] for e in evs], ["execution.cezar_run.started",
-                                                    "execution.cezar_pr.linked",
-                                                    "execution.cezar_run.failed"])
-        self.assertTrue(all(e["issue"] == "HOM-389" for e in evs), "issue from the title only")
-        end = evs[-1]["data"]
-        self.assertEqual((end["run"], end["koszt_usd"], end["min"], end["krok"], end["pr"]),
-                         ("99b89ac2", 0.5067, 10.0, "verdict", 512))
-        self.assertNotIn("powod", end)
-        self.assertEqual(evs[1]["data"]["skad"], "marker")
-        self.assertEqual(len({e["data"]["id"] for e in evs}), 3)
-        t = dt.datetime.fromisoformat(evs[0]["ts"])
-        self.assertEqual(t, dt.datetime(2026, 11, 23, 1, 6, 32, tzinfo=dt.timezone.utc))
-
-    def test_running_run_then_end(self):
-        run = {**self.RUN, "status": "running", "finishedAt": None, "prRefs": [], "prNumber": None,
-               "title": "512: PR: #512"}
-        evs = zh.run_events(run)
-        self.assertEqual([e["type"] for e in evs], ["execution.cezar_run.started"])
-        self.assertIsNone(evs[0]["issue"], "HOM-180 in the task body is not the issue")
-        done = zh.run_events({**run, "status": "done", "finishedAt": "2026-11-23T01:07:48Z"})
-        self.assertEqual(done[-1]["type"], "execution.cezar_run.finished")
-        self.assertEqual(done[0]["data"]["id"], evs[0]["data"]["id"])
-        resumed = zh.run_events({**run, "status": "done", "finishedAt": "2026-11-23T01:20:00Z"})
-        self.assertNotEqual(resumed[-1]["data"]["id"], done[-1]["data"]["id"],
-                            "a resumed run ends again with a new event")
-        cancelled = zh.run_events({**run, "status": "cancelled", "finishedAt": "2026-11-23T01:07:48Z"})
-        self.assertEqual(cancelled[-1]["type"], "execution.cezar_run.cancelled")
-
     def test_identity(self):
         """HOM-595: every run event names the account and the profile of the run."""
         cfg = zh.tozsamosci()
         self.assertEqual(cfg.get("konto"), "dev")
-        evs = zh.run_events({**self.RUN, "workflow": "pr-review"}, cfg)
+        evs = zh.orca_run_events({**self.RUN, "workflow": "pr-review"}, cfg)
         self.assertTrue(all((e["data"]["konto"], e["data"]["profil"], e["data"]["tokeny_rozdzielone"])
                             == ("dev", "recenzent", False) for e in evs))
-        pr = zh.run_events({**self.RUN, "task": "Fix it.\nObszar: paperless\n"}, cfg)
+        pr = zh.orca_run_events({**self.RUN, "task": "Fix it.\nObszar: paperless\n"}, cfg)
         self.assertEqual(pr[0]["data"]["profil"], "agent/paperless")
-        dom = zh.run_events({**self.RUN, "task": "Obszar: smart-home"}, cfg)
+        dom = zh.orca_run_events({**self.RUN, "task": "Obszar: smart-home"}, cfg)
         self.assertEqual(dom[0]["data"]["profil"], "domena/home")
-        self.assertEqual(zh.run_events({**self.RUN, "task": "no area"}, cfg)[0]["data"]["profil"], "zmiana")
-        self.assertEqual(zh.run_events({**self.RUN, "workflow": "nowy"}, cfg)[0]["data"]["profil"], "inny")
-        self.assertEqual(zh.run_events(self.RUN, {})[0]["data"]["konto"], "nieznane")
-        qt = zh.run_events({**self.RUN, "workflow": "quick-task", "task": "Obszar: paperless"}, cfg)
+        self.assertEqual(zh.orca_run_events({**self.RUN, "task": "no area"}, cfg)[0]["data"]["profil"], "zmiana")
+        self.assertEqual(zh.orca_run_events({**self.RUN, "workflow": "nowy"}, cfg)[0]["data"]["profil"], "inny")
+        self.assertEqual(zh.orca_run_events(self.RUN, {})[0]["data"]["konto"], "nieznane")
+        qt = zh.orca_run_events({**self.RUN, "workflow": "quick-task", "task": "Obszar: paperless"}, cfg)
         self.assertEqual(qt[0]["data"]["profil"], "zmiana", "only homelab-pr resolves a domain agent")
 
     def test_profiles_consistent(self):
@@ -300,24 +270,6 @@ class CezarRuns(unittest.TestCase):
             folder = "services" if kind == "agent" else "domains"
             self.assertTrue(list((zh.REPO / ".ai/cezar" / folder).glob(name + "*")), k)
             self.assertLessEqual(set(v), names)
-
-    def test_cmd_cezar_idempotent(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            zd.PATH = os.path.join(tmp, "z.jsonl")
-            fake = Path(tmp) / "cezar-api"
-            fake.write_text("#!/bin/sh\ncat %s\n" % (Path(tmp) / "runs.json"))
-            fake.chmod(0o755)
-            (Path(tmp) / "runs.json").write_text(json.dumps([self.RUN, {"bad": 1}]))
-            zh.CEZAR = str(fake)
-            a = type("A", (), {"dry_run": False})()
-            events = []
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(zh.cmd_cezar(a, events), 0)
-                self.assertEqual(zh.cmd_cezar(a, zd.read()[0]), 0)
-            self.assertEqual(len(zd.read()[0]), 3)
-            (Path(tmp) / "runs.json").write_text("{}")
-            with self.assertRaises(zh.Fail):
-                zh.cmd_cezar(a, [])
 
 
 class OrcaRuns(unittest.TestCase):
@@ -383,31 +335,16 @@ class OrcaRuns(unittest.TestCase):
         def bad(a, ev):
             calls.append("orca")
             raise zh.Fail("registry down")
-        saved = (zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_cezar, zh.cmd_orca, zh.nights_to_judge)
+        saved = (zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_orca, zh.nights_to_judge)
         try:
-            zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_cezar = ok("wdrozenia"), ok("kopie"), ok("cezar")
+            zh.cmd_wdrozenia, zh.cmd_kopie = ok("wdrozenia"), ok("kopie")
             zh.cmd_orca, zh.nights_to_judge = bad, lambda now: []
             with contextlib.redirect_stderr(io.StringIO()):
                 rc = zh.cmd_cykl(type("A", (), {"dry_run": True})(), [])
         finally:
-            zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_cezar, zh.cmd_orca, zh.nights_to_judge = saved
+            zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_orca, zh.nights_to_judge = saved
         self.assertEqual(rc, 3)
-        self.assertEqual(calls, ["wdrozenia", "kopie", "cezar", "orca"])
-
-    def test_cykl_only_warns_when_cezar_api_is_down(self):
-        # HOM-1032 A1: no cezar-api = a warning, the cycle still succeeds
-        saved = (zh.CEZAR, zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_orca, zh.nights_to_judge)
-        err = io.StringIO()
-        try:
-            zh.CEZAR = os.path.join(os.path.dirname(__file__), "no-cezar-api")
-            zh.cmd_wdrozenia = zh.cmd_kopie = zh.cmd_orca = lambda a, ev: 0
-            zh.nights_to_judge = lambda now: []
-            with contextlib.redirect_stderr(err):
-                rc = zh.cmd_cykl(type("A", (), {"dry_run": True})(), [])
-        finally:
-            zh.CEZAR, zh.cmd_wdrozenia, zh.cmd_kopie, zh.cmd_orca, zh.nights_to_judge = saved
-        self.assertEqual(rc, 0, err.getvalue())
-        self.assertIn("cezar-api", err.getvalue())
+        self.assertEqual(calls, ["wdrozenia", "kopie", "orca"])
 
     def test_event_types_described(self):
         for t in ("execution.orca_run.started", "execution.orca_run.finished",

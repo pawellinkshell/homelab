@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/automerge with fake `gh` and `cezar-api` (HOM-86, HOM-132)."""
+"""Tests for scripts/agent/automerge with a fake `gh` and a temporary Orca run registry (HOM-86, HOM-132)."""
 import importlib.machinery
 import importlib.util
 import hashlib
@@ -74,11 +74,6 @@ elif a[:2] == ["pr", "merge"]:
     sys.exit(int(os.environ.get("FAKE_MERGE_RC", "0")))
 else: sys.exit(9)
 """
-FAKE_CEZAR = r"""#!/bin/sh
-cat "$FAKE_DIR/cezar.json"
-"""
-
-
 def review_run(sha=SHA, pr=87, status="done", verdict="done", created="2026-11-08T10:00:00Z",
                workflow="pr-review", rid="r1", launcher=None):
     # HOM-1277: a review B run counts only with the launcher line merge-guard's executor writes
@@ -435,27 +430,6 @@ class UnitTest(unittest.TestCase):
         self.assertTrue(am.review_reasons([walked("verdict.pass->end", status="failed")], 87, SHA)[0])
 
 
-    def test_review_resumed_after_limit(self):
-        """HOM-153: the review step hit the usage limit, Cezar resumed it as continue-1."""
-        def resumed(last="done"):
-            r = review_run(verdict="pending")
-            r["steps"] = [{"id": "review", "status": "failed", "startedAt": "2026-11-11T22:01:18Z",
-                           "error": "You've hit your 5-hour limit"},
-                          {"id": "verdict", "status": "pending"},
-                          {"id": "continue-1", "status": last, "startedAt": "2026-11-11T23:07:41Z"}]
-            return r
-        ok = "CEZ:PR=87\n\nPR: #87\nHead: %s\n| A1 | x | PASS | f:1 |\n\nVERDICT: pass\n\nCEZ:DONE" % SHA
-        self.assertEqual(am.review_reasons([resumed()], 87, SHA, lambda _: ok)[0], [])
-        for text in (ok.replace("VERDICT: pass", "VERDICT: fail"),   # resumed review failed
-                     ok.replace(SHA, OLD),                            # review of another commit
-                     ok + "\nVERDICT: fail",                          # pass not on the last line
-                     ""):                                             # no review text
-            self.assertTrue(am.review_reasons([resumed()], 87, SHA, lambda _, t=text: t)[0], text)
-        # continuation not finished, or no continuation at all: not a pass
-        self.assertTrue(am.review_reasons([resumed(last="failed")], 87, SHA, lambda _: ok)[0])
-        plain = review_run(verdict="pending")
-        self.assertTrue(am.review_reasons([plain], 87, SHA, lambda _: ok)[0])
-
 
 WF_TEXT = "name: agent-eval-rfc\n"
 WF_SHA = hashlib.sha256(WF_TEXT.encode()).hexdigest()
@@ -626,17 +600,15 @@ class DocsOnlyTest(unittest.TestCase):
 class EndToEndTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(_mkdtemp())
-        for name, src in (("gh", FAKE_GH), ("cezar-api", FAKE_CEZAR)):
-            p = self.tmp / name
-            p.write_text(src)
-            p.chmod(0o755)
+        p = self.tmp / "gh"
+        p.write_text(FAKE_GH)
+        p.chmod(0o755)
         # HOM-824: no switch of the host (/etc/default/merge-guard, MERGE_GUARD_* of the process)
         base_env = {k: v for k, v in os.environ.items()
-                    if not k.startswith("MERGE_GUARD_") and k != "SHADOW_MODE"}
+                    if not k.startswith("MERGE_GUARD_") and k not in ("SHADOW_MODE", "ORCA_REJESTR_URL")}
         self.env = {**base_env, "FAKE_DIR": str(self.tmp),
                     "MERGE_GUARD_UI_ENV_FILE": str(self.tmp / "merge-guard"),
                     "AUTOMERGE_GH": str(self.tmp / "gh"),
-                    "AUTOMERGE_CEZAR": str(self.tmp / "cezar-api"),
                     "AUTOMERGE_DISABLED_FILE": str(self.tmp / "disabled"),
                     "AUTOMERGE_LOG": str(self.tmp / "log.jsonl"),
                     "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl"),
@@ -651,9 +623,14 @@ class EndToEndTest(unittest.TestCase):
                      files=[[{"filename": "scripts/jev.py", "status": "modified"}]],  # HOM-866: reviewed
                      ci=[{"name": "PR checks", "headSha": SHA, "status": "completed",
                           "conclusion": "success", "databaseId": 1}],
-                     cezar=[review_run()])
+                     runs=[review_run()])
 
     def fixture(self, **kw):
+        if "runs" in kw:  # review runs go to the test's Orca run registry (HOM-1276)
+            for old in (self.tmp / "orca-runs").glob("*.json"):
+                old.unlink()
+            for run in kw.pop("runs"):
+                self.orca(run)
         for k, v in kw.items():
             (self.tmp / (k + ".json")).write_text(json.dumps(v))
 
@@ -761,7 +738,7 @@ class EndToEndTest(unittest.TestCase):
             self.content(BASE, path, (REPO / path).read_text())
         self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml",
                      "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
-        self.fixture(cezar=[review_run(), review_run(workflow="pr-review-b", rid="r2")])
+        self.fixture(runs=[review_run(), review_run(workflow="pr-review-b", rid="r2")])
 
     def test_merges_class_b(self):
         # HOM-584: compose is class B; HOM-586: both reviews passed
@@ -867,18 +844,18 @@ class EndToEndTest(unittest.TestCase):
     def test_hom1083_a1_class_b_needs_the_second_review_passed(self):
         """HOM-1083 A1 (owner decision 2026-12-05, replaces D2 of HOM-866): a class B head with
         no pr-review-b run, a running one or a failed one is refused; the first review too."""
-        for cezar in ([review_run()],
+        for runs in ([review_run()],
                       [review_run(), review_run(workflow="pr-review-b", rid="r2",
                                                 status="running", verdict="pending")],
                       [review_run(), review_run(workflow="pr-review-b", rid="r2",
                                                 status="failed", verdict="failed")]):
             self.class_b("title: Homelab\n")
-            self.fixture(cezar=cezar)
+            self.fixture(runs=runs)
             r = self.run_am()
             self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
             self.assertIn("pr-review-b", r.stdout)
             self.assertFalse((self.tmp / "merged").exists())
-        self.fixture(cezar=[review_run(workflow="pr-review-b", rid="r2")])
+        self.fixture(runs=[review_run(workflow="pr-review-b", rid="r2")])
         self.assertEqual(self.run_am("--check").returncode, 4)
 
     def test_hom1083_a2_class_b_rechecks_the_review_statuses_before_the_merge(self):
@@ -936,7 +913,7 @@ class EndToEndTest(unittest.TestCase):
 
     def test_hom1251_a2_an_agents_own_file_dismisses_nothing(self):
         self.class_b("title: Homelab\n")
-        self.fixture(cezar=[review_run(), review_run(workflow="pr-review-b", rid="r2", verdict="failed")])
+        self.fixture(runs=[review_run(), review_run(workflow="pr-review-b", rid="r2", verdict="failed")])
         mine = self.tmp / "rundy"
         mine.write_text("87 B %s HOM-1251\n" % SHA)
         mine.chmod(0o644)
@@ -975,10 +952,10 @@ class EndToEndTest(unittest.TestCase):
         self.assertFalse((self.tmp / "merged").exists())
 
     def test_stale_review_refused(self):
-        self.fixture(cezar=[review_run(sha=OLD)])
+        self.fixture(runs=[review_run(sha=OLD)])
         r = self.run_am()
         self.assertEqual(r.returncode, 4)
-        self.assertIn("no pr-review run (Cezar or Orca)", r.stdout)
+        self.assertIn("no pr-review run in the Orca registry", r.stdout)
 
     def test_draft_refused(self):
         pr = json.loads((self.tmp / "pr.json").read_text())
@@ -989,14 +966,14 @@ class EndToEndTest(unittest.TestCase):
         (self.tmp / "orca-runs" / (run["id"] + ".json")).write_text(json.dumps(run))
 
     def test_orca_review_passes(self):
-        """HOM-659: a passed Orca pr-review run of the head is enough; Cezar has none."""
-        self.fixture(cezar=[])
+        """HOM-659: a passed Orca pr-review run of the head is enough."""
+        self.fixture(runs=[])
         self.orca({**review_run(), "id": "0123456789ab"})
         r = self.run_am()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.log()[-1]["review_run"], "0123456789ab")
 
-    def test_newest_run_of_either_engine_decides(self):
+    def test_newest_run_decides(self):
         failed = {**review_run(), "id": "0123456789ab", "createdAt": "2099-01-01T00:00:00Z",
                   "status": "failed", "graphState": {"taken": ["verdict.fail->failed"]}}
         self.orca(failed)
@@ -1004,24 +981,20 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("Orca review 01234567 did not pass", r.stdout)
 
-    def test_orca_registry_missing_only_warns(self):
+    def test_registry_missing_is_error(self):
+        """HOM-1276: with Cezar's source gone, an unreadable Orca registry stops the merge."""
         r = self.run_am(ORCA_RUNS_DIR=str(self.tmp / "missing"), CEZAR_API_CONF=str(self.tmp / "none"))
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("warning: Orca run registry", r.stderr)
-
-    def test_both_sources_missing_is_error(self):
-        r = self.run_am(ORCA_RUNS_DIR=str(self.tmp / "missing"), CEZAR_API_CONF=str(self.tmp / "none"),
-                        AUTOMERGE_CEZAR=str(self.tmp / "nope"))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("Orca run registry", r.stdout + r.stderr)
 
     def test_missing_review_refused(self):
-        self.fixture(cezar=[])
+        self.fixture(runs=[])
         r = self.run_am()
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("no pr-review run", r.stdout)
 
     def test_docs_only_merges_without_a_review(self):  # HOM-866 A1 (owner D5)
-        self.fixture(cezar=[], files=[[mod("docs/jev.md"), mod(".ai/okf/pr-review.md")]])
+        self.fixture(runs=[], files=[[mod("docs/jev.md"), mod(".ai/okf/pr-review.md")]])
         r = self.run_am()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((self.tmp / "merged").exists())
@@ -1030,7 +1003,7 @@ class EndToEndTest(unittest.TestCase):
     def eval_pr(self, behind="0"):
         """A class B PR that changes an Orca workflow, with both reviews passed."""
         self.fixture(files=[[mod(".ai/orca/workflows/x.yaml")]],
-                     cezar=[review_run(), {**review_run(workflow="pr-review-b"), "id": "b" * 8}])
+                     runs=[review_run(), {**review_run(workflow="pr-review-b"), "id": "b" * 8}])
         self.content("main", ".ai/verifiability-matrix.json", MATRIX_TEXT)
         self.content("main", ".ai/orca/workflows/agent-eval-rfc.yaml", WF_TEXT)
         (self.tmp / "behind").write_text(behind)
@@ -1064,7 +1037,7 @@ class EndToEndTest(unittest.TestCase):
         """A Renovate PR: no `Closes HOM-xx`, no review run; statuses of the head."""
         if klasa == "B":
             self.class_b("title: Homelab\n", extra=(mod("deploy/homepage/docker-compose.yml"),))
-        self.fixture(cezar=[], pr={"number": 87, "state": "OPEN", "isDraft": False,
+        self.fixture(runs=[], pr={"number": 87, "state": "OPEN", "isDraft": False,
                                    "body": "This PR contains the following updates:",
                                    "headRefName": "renovate/homepage", "headRefOid": SHA,
                                    "baseRefOid": BASE, "author": {"login": "app/renovate"},

@@ -155,8 +155,8 @@ apt_upgrade = true
 snapshot = true
 
 [preconditions]
-# unit -> check run before restart (defined in pve-op code). Empty since HOM-1275: cezar-idle read the
-# Cezar API, which is stopped (HOM-662); its code goes in K8 (HOM-1276).
+# unit -> check run before restart (defined in pve-op code; an unknown name refuses the restart).
+# Empty since HOM-1275; the only restart check left in code is pbs-idle (HOM-1276).
 
 [self_update]
 # self-update: install pve-op and this file from origin/main (HOM-286). The file list is fixed

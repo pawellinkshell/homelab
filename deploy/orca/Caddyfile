@@ -1,4 +1,4 @@
-# CT 104: bramka z hasłem przed rejestrem Orca (HOM-60). Trasa do panelu Cezara (127.0.0.1:4321)
+# CT 104: bramka z hasłem przed rejestrem Orca (HOM-60). Trasa do panelu Cezara
 # usunięta w HOM-1275 (HOM-662); powrót: deploy/orca/README.md, „Powrót Cezara”.
 # http://cezar.home (LAN i trasa subnetu Tailscale) oraz Tailscale Serve -> :80;
 # /orca/* -> rejestr przebiegów Orca (orca-rejestr.service, 127.0.0.1:4322, HOM-659).

@@ -11,7 +11,6 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | `orcad-start` | `/usr/local/lib/orca-rejestr/orcad-start` (755, root) — launcher serwera Orca `orcad` w CT 104 bez laptopa (HOM-1186): `condition` / `start` / `wait` / `health`; zostawia te same pliki co start z laptopa, więc Orca używa działającego serwera |
 | `orcad.service` | `/etc/systemd/system/orcad.service` — uruchamia `orcad-start` jako `dev` przy starcie CT, tylko `127.0.0.1`, przed `ssh.service`; `Restart=on-failure`, `KillMode=process` (przebiegi przeżywają awarię serwera) |
 | `cezar-add-agent` | `/usr/local/sbin/cezar-add-agent` — właściciel dodaje login agenta z CT 103 (tylko API, HOM-69) z podanego hasha |
-| `cezar-api` | **CT 103**: `~claude/.local/bin/cezar-api` — klient API Cezara dla agenta (HOM-69) |
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
 | `53cezar-tailscale` | `/etc/apt/apt.conf.d/53cezar-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
 | `53cezar-gh` | `/etc/apt/apt.conf.d/53cezar-gh` — `unattended-upgrades` aktualizuje też GitHub CLI (`gh`) z repozytorium cli.github.com (HOM-660) |
@@ -19,7 +18,7 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | `pve-diag` | `/usr/local/bin/pve-diag` (755) — diagnostyka Proxmoxa tylko do odczytu (HOM-54), opis niżej |
 | `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; przy zmianie wersji `try-restart cezar` (zatrzymanej usługi nie uruchamia, [HOM-1036](https://linear.app/pawel-linkshell-homelab/issue/HOM-1036)); po zmianie wersji Claude Code start testów regresji `agent-eval` w Orce, gdy automatyzacja `homelab/agent-eval` jest włączona (HOM-75, [opis](../../docs/agent-eval.md)) |
 | `homelab-tmp-clean`, `.service`, `.timer` | `/usr/local/sbin/homelab-tmp-clean` (755), `/etc/systemd/system/` — co godzinę jako `dev`: usuwa katalogi tymczasowe `dev` w `/tmp` starsze niż doba (`tmpXXXXXXXX` z Pythona, `tmp.XXXXXXXXXX` z `mktemp -d`); gdy po sprzątaniu zajętość i-węzłów `/tmp` przekracza 80%, kończy się błędem, a smoke (stos `cezar`) pokazuje FAIL. `/tmp` to tmpfs ze stałą liczbą i-węzłów: 3 grudnia 2026 zostawione przez testy katalogi zajęły wszystkie i testy padały z „No space left on device” (HOM-848). Ręcznie: `ssh pve-op run-unit 104 homelab-tmp-clean.service`, wynik: `journalctl -u homelab-tmp-clean` |
-| `cezar-repo-sync` | `/usr/local/sbin/cezar-repo-sync` (755) — `git pull` `main` w klonie `dev`, restart `cezar` po zmianie `.ai/cezar/` (HOM-80) |
+| `cezar-repo-sync` | `/usr/local/sbin/cezar-repo-sync` (755) — `git pull` `main` w klonie `dev` i instalacja bramek z `origin/main` (HOM-80); bez restartu Cezara od HOM-1276 |
 | `cezar-mcp-przegladarka` | `/usr/local/sbin/cezar-mcp-przegladarka` (755) — wpisuje serwer MCP `przegladarka` (przeglądarka agentów za bramką, HOM-234) do `~dev/.claude.json`; token czytany z `~dev/.config/homelab/bramka-token`; wołany przez `cezar-repo-sync` co 5 min, bez pliku tokenu nic nie robi (HOM-256) |
 | `cezar-repo-sync.service`, `.timer` | `/etc/systemd/system/` — co 5 min, opis niżej |
 | `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hooki `PreToolUse`: bramka Jev (HOM-74) i macierz akcji (HOM-395); instaluje `cezar-repo-sync` |
@@ -30,13 +29,13 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | `../../.ai/cezar/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `cezar-repo-sync` |
 | `../../scripts/jev/triage.py` | `/usr/local/lib/jev-gate/triage.py` (644, root) — triage Jev, pierwszy krok `homelab-pr` i `pve-diagnoza`, tryb cienia (HOM-73, [opis](../../docs/jev.md#triage-na-starcie-przebiegu-hom-73)); instaluje `cezar-repo-sync` |
 
-**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem `cezar-api` (CT 103) i plików bramki Jev (instaluje je `cezar-repo-sync`). Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
+**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem plików bramki Jev (instaluje je `cezar-repo-sync`). Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
 
 <a id="powrot-cezara"></a>
 
 ## Powrót Cezara (HOM-662, HOM-1275)
 
-Cezar jest zatrzymany: `systemctl disable --now cezar.service` w CT 104 (krok A2 w HOM-662). `ssh pve-op deploy orca` nie usuwa plików spoza manifestu, więc `/etc/systemd/system/cezar.service`, pakiet `cezar-run` i dane Cezara w `/home/dev` zostają w CT 104. Timery `cezar-repo-sync` i `cezar-npm-update` działają dalej i nie uruchamiają zatrzymanego Cezara: `cezar-npm-update` używa `systemctl try-restart`, a `cezar-repo-sync` restartuje go tylko wtedy, gdy jego API odpowiada.
+Cezar jest zatrzymany: `systemctl disable --now cezar.service` w CT 104 (krok A2 w HOM-662). `ssh pve-op deploy orca` nie usuwa plików spoza manifestu, więc `/etc/systemd/system/cezar.service`, pakiet `cezar-run` i dane Cezara w `/home/dev` zostają w CT 104. Timery `cezar-repo-sync` i `cezar-npm-update` działają dalej i nie uruchamiają zatrzymanego Cezara: `cezar-npm-update` używa `systemctl try-restart`, a `cezar-repo-sync` od HOM-1276 w ogóle go nie restartuje.
 
 Powrót zależy od czasu, jaki minął od wdrożenia:
 
@@ -136,12 +135,11 @@ Prompty workflow są po angielsku, bo to treść dla agentów: mniej tokenów ([
 
 Oba workflow same sprawdzają swój wynik.
 
-Workflow z plików ma dwie postaci. Plik v1 to liniowa lista `steps`, a krok z `onFail` cofa przebieg do wskazanego kroku; klucz `graph:` wewnątrz pliku v1 Cezar po cichu pomija. Graf (pętle, rozgałęzienia `if`, werdykty) to osobny plik z `version: 2`, `nodes` i `edges`, przykład: `.ai/cezar/workflows/graf-proba.yaml` ([HOM-388](https://linear.app/pawel-linkshell-homelab/issue/HOM-388)). Przebieg grafu oceniaj po `status` i `graphState` w `GET /runs/<id>`, nie po krokach `done`. Po zmianie pliku i restarcie sprawdź w `cezar-api GET /workflows`, że pole `issues` jest puste, a `steps` mają oczekiwaną kolejność.
+Workflow z plików ma dwie postaci. Plik v1 to liniowa lista `steps`, a krok z `onFail` cofa przebieg do wskazanego kroku; klucz `graph:` wewnątrz pliku v1 Cezar po cichu pomija. Graf (pętle, rozgałęzienia `if`, werdykty) to osobny plik z `version: 2`, `nodes` i `edges`, przykład: `.ai/cezar/workflows/graf-proba.yaml` ([HOM-388](https://linear.app/pawel-linkshell-homelab/issue/HOM-388)). Przebieg grafu oceniaj po `status` i `graphState` w `GET /runs/<id>`, nie po krokach `done`. Po zmianie pliku i restarcie sprawdź w API Cezara (`GET /api/v1/workflows`), że pole `issues` jest puste, a `steps` mają oczekiwaną kolejność.
 
 - **`scripts/checks/run_checks.py`** wybiera sprawdzenia według zmienionych plików względem `main`: mapa IP zawsze, Homepage przy zmianie w `deploy/homepage/`, linki przy zmianie Markdownu albo usunięciu pliku. Zmiana w `deploy/` bez dokumentacji to błąd. Z `--require-changes` brak zmian też jest błędem. Uruchomienie bez argumentów robi to samo lokalnie przed PR.
 - **Krok `review`** (osobny agent Claude, bez zmian w repo) buduje macierz PASS/FAIL: wiersze A z sekcji „Kryteria akceptacji” zadania i wiersze R z zasad `CLAUDE.md` (w `pve-diagnoza`: wiersze D, czyli zgodność odpowiedzi z wynikiem `pve-diag`). Zapisuje ją do `cezar-review.md` w katalogu git worktree (`git rev-parse --git-dir`), poza diffem. Ostatnia linia to `VERDICT: pass` albo `VERDICT: fail`.
 - **Krok `verdict`** (polecenie) kończy się błędem, gdy werdykt nie jest `pass`. Wtedy `onFail` cofa przebieg do agenta, który czyta macierz i poprawia wiersze FAIL, najwyżej 2 razy. Potem przebieg kończy się błędem. W `pve-diagnoza` odpowiedź trafia też do `cezar-answer.md` w tym samym katalogu, bo stamtąd czyta ją recenzent.
-- `cezar-api show` wypisuje ostatnią wiadomość każdego kroku, więc widać i odpowiedź, i macierz.
 - Koszt przebiegu rośnie o około połowę (recenzent czyta diff i `CLAUDE.md`).
 
 Szablon zadania dla agenta (opis zadania w Linearze):
@@ -175,7 +173,7 @@ Kryterium, którego nie da się sprawdzić w repo (wymaga hosta albo przebiegu),
 
 Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`). Workflow Cezar wczytuje przy starcie, więc po zmianie trzeba go zrestartować.
 
-Robi to sam `cezar-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku. Gdy po pobraniu zmieniło się coś w `.ai/cezar/`, restartuje `cezar`, ale dopiero wtedy, gdy żaden przebieg nie trwa (lokalne API `127.0.0.1:4321`). Do tego czasu czeka, a zaległy restart pamięta w `/var/lib/cezar-repo-sync/pending`. Po merge'u zmiany workflow nie trzeba wdrażać ręcznie: działa najpóźniej po około 5 minutach.
+Robi to sam `cezar-repo-sync.timer` (HOM-80). Co 5 minut skrypt pobiera `main` do `/home/dev/homelab`, tylko przez fast-forward. Gdy klon nie jest na `main` albo ma lokalne zmiany w śledzonych plikach, nic nie robi i zapisuje powód w dzienniku. Cezara nie restartuje (zatrzymany w HOM-662, restart usunięty w HOM-1276); stary plik `/var/lib/cezar-repo-sync/pending` w CT 104 nic już nie znaczy.
 
 Wymagania w CT 104: `apt-get install -y python3-yaml python3-venv` (`python3-yaml` dla `check_homepage.py`, `python3-venv` dla `deploy/glos/test_slownik.py`).
 
@@ -206,7 +204,7 @@ Co robi przebieg na końcu (kroki `raport-*`, `zglos-*` w `workflows/homelab-pr.
 - Identyfikatory operacji wynikają z przebiegu i zadania, więc powtórzony krok nie dubluje komentarza.
 - Przebieg uruchomiony ręcznie nie ma kontekstu zadania: krok `raport-*` kończy się `fail` i przebieg kończy się jak dawniej.
 
-Zmiany w `.ai/cezar/workflows/` po merge'u wdraża sam timer `cezar-repo-sync` (restart Cezara, gdy nie trwa żaden przebieg); w CT 104 nic nie trzeba robić.
+Zmiany w `.ai/cezar/workflows/` trafiają do klonu przez timer `cezar-repo-sync`, ale Cezar jest zatrzymany i ich nie wczytuje; przy powrocie Cezara restart trzeba zrobić ręcznie (HOM-1276).
 
 ## API Cezara dla agenta w CT 103 (HOM-69)
 
@@ -214,7 +212,7 @@ Agent w CT 103 sam sprawdza, czy przebieg się skończył i z jakim wynikiem, i 
 
 - W Caddy jest drugi login, `claude-ct103`. Ma dostęp tylko do `/api/v1/*` (i rejestru Orca `/orca/api/v1/*`, niżej), a interfejs w przeglądarce zwraca mu 403. Reguła jest w [`Caddyfile`](Caddyfile).
 - Hasło wygenerował agent w CT 103 i trzyma je w `~/.config/homelab/cezar-api` (600). Do CT 104 trafia tylko hash bcrypt, który nie jest sekretem.
-- Klient: `cezar-api runs` (lista: stan, workflow, runner, koszt), `cezar-api show <id>` (użyte narzędzia i końcowa odpowiedź agenta) i surowe `cezar-api GET /runs/<id>`. Hasło przekazuje do `curl` przez stdin, nie w linii poleceń. `/events` jest strumieniem SSE, który się nie zamyka, więc `show` czyta go 8 s i parsuje to, co przyszło. Trasy API opisuje dokumentacja Cezara (`/api/v1`, bez wbudowanego logowania).
+- Klient `cezar-api` (`runs`, `show`) usunięto w HOM-1276 (Cezar zatrzymany, HOM-662). Ten sam login czyta teraz tylko rejestr Orca (`scripts/orca/rejestr.py`).
 
 Uwaga: API pozwala też uruchamiać, kontynuować i anulować przebiegi. Agenci w CT 104 nie mają dostępu do hostów, więc granica bezpieczeństwa się nie zmienia.
 

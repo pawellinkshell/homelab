@@ -18,7 +18,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [ai-capacity](ai-capacity.md) - How many agent sessions run at once: nadzorca supervisor, pace from limits and resources, budget per issue, parallel handoff.
 * [cezar](cezar.md) - Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
 * [cezar-workflows](cezar-workflows.md) - Cezar workflow files: v1 steps and version 2 graphs, the homelab-pr path, engine facts and capabilities of Cezar 0.20.0.
-* [event-hosts](event-hosts.md) - Host events in the ledger: deploys from pve-op, nightly backup steps and night judgement, Cezar and Orca runs, restore tests.
+* [event-hosts](event-hosts.md) - Host events in the ledger: deploys from pve-op, nightly backup steps and night judgement, Orca runs, restore tests.
 * [event-ledger](event-ledger.md) - The JSONL event ledger (zdarzenie): writers, readers, ids and keys, restart point, weekly metrics.
 * [event-names](event-names.md) - Ledger event type names: old UPPER_CASE types and their <context>.<noun>.<past verb> names (NEW_NAMES).
 * [factory-metrics](factory-metrics.md) - Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-metryki timer, label kaizen.

@@ -1,5 +1,5 @@
 {
-  "description": "claude-usage in CT 103 (HOM-94): Claude limits and token summary every 5 min, served on 192.168.51.15:8770 for the Homepage tile (claude-usage-http; /wiek/<file>.json gives the file age for the Gatus staleness probe, HOM-547); task-cost (HOM-175): daily cost per HOM task in tasks.json for the weekly agent-eval report. nadzorca (HOM-341): supervisor tick every 20 min, claude -p only when a decision is needed. pr-powiadomienia (HOM-351): every 5 min, iPhone notice via HA webhook for merged PRs and PRs to fix, auto-merge of main into conflicting PRs, conflict handoff; red CI back to a fix session, max 3 per PR (HOM-397). wiedza-budowa (HOM-453): every 30 min, the OKF card page from origin/main to /opt/wiedza/strona in CT 101 (stack wiedza). ct103-zadanie (HOM-418): the scheduled jobs of user claude (node-update, glos-przejecia, zdarzenia-hostow, cezar-archiwizuj, pojemnosc, owner-inbox ensure, macierz zapisz-stan for the HOM-384 replay, macierz-replay nightly 05:05: 14-day replay of origin/main with the summary in /var/lib/claude-usage/macierz-replay.json for the Homepage tile (HOM-873), higiena cykl: HOM-405 weekly repo hygiene review via Cezar workflow higiena, metryki weekly to P-HOM-16 (HOM-406), langfuse every 10 min: CT 103 sessions, Cezar runs and CT 101 claude -p calls as Langfuse traces in CT 110 (HOM-519, HOM-520), sprzatanie daily 04:40: worktrees and branches of finished work and remote branches of closed PRs (HOM-648)) as ct103-<job>.timer instead of the user crontab, run from the main-ro worktree at origin/main; a drop-in lets zdarzenia-hostow exit 1 (broken night already recorded) without failing the unit (HOM-472).",
+  "description": "claude-usage in CT 103 (HOM-94): Claude limits and token summary every 5 min, served on 192.168.51.15:8770 for the Homepage tile (claude-usage-http; /wiek/<file>.json gives the file age for the Gatus staleness probe, HOM-547); task-cost (HOM-175): daily cost per HOM task in tasks.json for the weekly agent-eval report. nadzorca (HOM-341): supervisor tick every 20 min, claude -p only when a decision is needed. pr-powiadomienia (HOM-351): every 5 min, iPhone notice via HA webhook for merged PRs and PRs to fix, auto-merge of main into conflicting PRs, conflict handoff; red CI back to a fix session, max 3 per PR (HOM-397). wiedza-budowa (HOM-453): every 30 min, the OKF card page from origin/main to /opt/wiedza/strona in CT 101 (stack wiedza). ct103-zadanie (HOM-418): the scheduled jobs of user claude (node-update, glos-przejecia, zdarzenia-hostow, pojemnosc, owner-inbox ensure, macierz zapisz-stan for the HOM-384 replay, macierz-replay nightly 05:05: 14-day replay of origin/main with the summary in /var/lib/claude-usage/macierz-replay.json for the Homepage tile (HOM-873), higiena cykl: HOM-405 weekly repo hygiene review via Cezar workflow higiena, metryki weekly to P-HOM-16 (HOM-406), langfuse every 10 min: CT 103 sessions, Cezar runs and CT 101 claude -p calls as Langfuse traces in CT 110 (HOM-519, HOM-520), sprzatanie daily 04:40: worktrees and branches of finished work and remote branches of closed PRs (HOM-648)) as ct103-<job>.timer instead of the user crontab, run from the main-ro worktree at origin/main; a drop-in lets zdarzenia-hostow exit 1 (broken night already recorded) without failing the unit (HOM-472).",
   "targets": [
     "103"
   ],
@@ -151,14 +151,6 @@
       "src": "ct103-zadanie-zdarzenia-hostow.conf",
       "dest": "/etc/systemd/system/ct103-zadanie@zdarzenia-hostow.service.d/wynik.conf",
       "mode": "0644"
-    },
-    {
-      "src": "ct103-cezar-archiwizuj.timer",
-      "dest": "/etc/systemd/system/ct103-cezar-archiwizuj.timer",
-      "mode": "0644",
-      "enable": [
-        "ct103-cezar-archiwizuj.timer"
-      ]
     },
     {
       "src": "ct103-pojemnosc.timer",

@@ -293,8 +293,8 @@ Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/a
 
 - **Wdrożenia:** `ssh pve-op recent 999`, czyli własny log pve-op (odczyt, bez licznika). Każde wykonane `deploy`, `app-deploy`, `self-update` daje `DEPLOY_STARTED` i `DEPLOYED` albo `DEPLOY_FAILED`; `app-rollback` i przywrócenie plików przez pve-op dają `ROLLED_BACK`. W danych: stos lub komponent, SHA, wersja (krótki SHA), dla stosów aplikacji także obrazy z `docker-compose.yml` tego commita. „Nothing to do”, tryb shadow i odmowy to nie wdrożenia. Liczą się więc wdrożenia agentów, Renovate (`homelab-renowacja`) i właściciela.
 - **Nocna kopia:** na `pve` mały skrypt `kopia-zdarzenie` (z `deploy/nightly-backup`) dopisuje krok do `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: wybudzenie ASUS-a, vzdump, kopia do PBS, sprawdzenie (`vzdump-check` o 06:00), kopia poza domem (start). Zbieracz czyta plik przez `ssh docker` i dopisuje `BACKUP_STEP_STARTED`, `BACKUP_STEP_DONE`, `BACKUP_STEP_FAILED`.
-- **Przebiegi Cezara** ([HOM-389](https://linear.app/pawel-linkshell-homelab/issue/HOM-389)): `cezar-api GET /runs` (CT 104, konto `claude-ct103`). Każdy przebieg daje `execution.cezar_run.started`, po zakończeniu `execution.cezar_run.finished`, `.failed` albo `.cancelled` (koszt, czas w minutach, krok, który padł), a każdy PR powiązany z przebiegiem `execution.cezar_pr.linked`. Zadanie HOM bierzemy tylko z tytułu przebiegu; przebiegi `pr-review` mają w tytule numer PR, więc zadania nie mają. Decyzja: odpytywanie zamiast webhooków Cezara (`CEZ_WEBHOOKS` zostaje wyłączone). Nie trzeba zmieniać `cezar.service` ani otwierać odbiornika w CT 103, a lista przebiegów daje też start i PR, których webhooki nie wysyłają. Opóźnienie do 15 minut nie przeszkadza.
-- **Przebiegi Orca** ([HOM-809](https://linear.app/pawel-linkshell-homelab/issue/HOM-809)): rejestr przebiegów Orca (`scripts/orca/rejestr.py`; w CT 104 katalog lokalny, z CT 103 serwer `orca-rejestr`). Te same zdarzenia pod nazwami `execution.orca_run.*` i `execution.orca_pr.linked`, z polem `silnik: orca`. Zadanie HOM bierzemy z pola `issue` przebiegu, a gdy go brak, z tytułu. Przebieg czekający na bramkę (`waiting`) nie jest końcem. Gdy jedno źródło nie odpowiada, `cykl` kończy się kodem 3, ale pozostałe importy i tak się wykonują. Wyjątkiem są przebiegi Cezara: brak `cezar-api` daje w `cykl` tylko ostrzeżenie ([HOM-1032](https://linear.app/pawel-linkshell-homelab/issue/HOM-1032)). Podobnie `scripts/cezar/archiwizuj` bez `cezar-api` ostrzega i kończy się kodem 0, a smoke komponentu `cezar` nie sprawdza już `cezar.service` (pozostałe jednostki CT 104 i rejestr Orca zostają).
+- **Przebiegi Cezara** ([HOM-389](https://linear.app/pawel-linkshell-homelab/issue/HOM-389)): import z `cezar-api GET /runs` usunięty w [HOM-1276](https://linear.app/pawel-linkshell-homelab/issue/HOM-1276) (Cezar zatrzymany, HOM-662). Dawne zdarzenia `execution.cezar_run.*` i `execution.cezar_pr.linked` zostają w dzienniku.
+- **Przebiegi Orca** ([HOM-809](https://linear.app/pawel-linkshell-homelab/issue/HOM-809)): rejestr przebiegów Orca (`scripts/orca/rejestr.py`; w CT 104 katalog lokalny, z CT 103 serwer `orca-rejestr`). Zdarzenia `execution.orca_run.*` i `execution.orca_pr.linked`, z polem `silnik: orca`. Zadanie HOM bierzemy z pola `issue` przebiegu, a gdy go brak, z tytułu. Przebieg czekający na bramkę (`waiting`) nie jest końcem. Gdy jedno źródło nie odpowiada, `cykl` kończy się kodem 3, ale pozostałe importy i tak się wykonują. Smoke komponentu `cezar` nie sprawdza już `cezar.service` (pozostałe jednostki CT 104 i rejestr Orca zostają).
 
 Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy przebieg ocenia wczorajszą noc, a po 07:30 także dzisiejszą (przerwa w działaniu CT 103 nie gubi nocy): brak kroku to `INVARIANT_VIOLATED` z regułą `noc-kompletna`, krok z błędem to `noc-bez-bledow`, każda raz na noc. Wtedy powstaje zadanie dla agentów (etykiety Bug, Obszar/backup); dopóki jest otwarte, kolejne złe noce trafiają do niego jako komentarze. Noce sprzed pierwszego zdarzenia kopii nie są oceniane.
 
@@ -304,7 +304,6 @@ Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy prz
 ~/homelab/scripts/agent/zdarzenie noc 2026-11-20        # kroki jednej nocy i czego brakuje
 ~/homelab/scripts/agent/zdarzenia-hostow cykl           # import teraz (log: ~/.local/state/homelab/zdarzenia-hostow.log)
 ~/homelab/scripts/agent/zdarzenia-hostow noc 2026-11-20 --dry-run
-~/homelab/scripts/agent/zdarzenia-hostow cezar --dry-run   # co doszłoby z przebiegów Cezara
 ~/homelab/scripts/agent/zdarzenia-hostow orca --dry-run    # co doszłoby z przebiegów Orca
 ~/homelab/scripts/agent/zdarzenie lista --issue HOM-389     # zdarzenia zadania, także z Cezara
 ```
@@ -418,7 +417,7 @@ Cezar ogranicza próby tylko w jednym przebiegu (`onFail.max`, `loop.max`), a `b
 
 | Licznik | Skąd | Limit |
 |---|---|---|
-| przebiegi Cezara i Orca | zdarzenia `execution.cezar_run.*` z `cezar-api GET /runs` (HOM-389: zadanie z tytułu przebiegu) i `execution.orca_run.*` z rejestru przebiegów Orca (HOM-809: zadanie z pola `issue` przebiegu) oraz przebiegi na PR-ach zadania (`pr-review`, także `REVIEW_PASS`/`REVIEW_FAIL`); jeden przebieg liczy się raz | więcej niż 8 |
+| przebiegi Cezara i Orca | dawne zdarzenia `execution.cezar_run.*` (HOM-389, import usunięty w HOM-1276) i `execution.orca_run.*` z rejestru przebiegów Orca (HOM-809: zadanie z pola `issue` przebiegu) oraz przebiegi na PR-ach zadania (`pr-review`, także `REVIEW_PASS`/`REVIEW_FAIL`); jeden przebieg liczy się raz | więcej niż 8 |
 | koszt przebiegów | `costUsd` tych przebiegów (wycena API) | więcej niż 5 USD |
 | sesje w tle | `RUN_STARTED` zadania (handoff) | więcej niż 12 |
 
@@ -431,7 +430,7 @@ Zadanie ponad limitem dostaje regułę `budget` (`blocked`) i trafia do kwaranta
 ~/homelab/scripts/agent/macierz --budzet HOM-392 --json
 ```
 
-Przebiegi `homelab-pr` i innych workflow trafiają do dziennika dopiero z HOM-389 (`zdarzenia-hostow cezar`); do tego czasu licznik widzi przebiegi `pr-review` (zdarzenia recenzji) i sesje.
+Przebiegi workflow trafiają do dziennika z rejestru Orca (`zdarzenia-hostow orca`, HOM-809); import przebiegów Cezara (HOM-389) usunięto w HOM-1276.
 
 `budgetUsd` w workflow `dispatch` (według przeglądu pakietu Cezara 0.20.0 w HOM-387: `dist/contract/index.js`, `dist/workflows/graph.js`) nie daje twardego limitu na zadanie: dotyczy tylko jednego dziecka `dispatch`/`fork`, a `overBudget` zatrzymuje je dopiero na końcu tury. Przebieg najwyższego poziomu nie ma budżetu.
 
