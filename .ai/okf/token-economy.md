@@ -4,7 +4,7 @@ description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..
 domain: agent-factory
 code_refs: [.claude/settings.json, deploy/claude-code/managed-settings.d/**, .claude/skills/model-routing/**, scripts/agent/handoff]
 docs: [deploy/claude-code/README.md, docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T21:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T19:33:00Z}
 stale_after: "2027-02-11"
 ---
 # Models, effort, context and cache
@@ -39,7 +39,7 @@ Related: [limit-guard](limit-guard.md) (5-hour and weekly limit guards, cache gu
 - Do not switch model mid-session (new cache). Pick it at start.
 - Trim output (`tail`, `head`, `rg -n`), read file ranges; search with ripgrep, not grep ([ripgrep decision](../platform/decisions/ripgrep.md)). Read OKF cards before docs.
 - **Linear via `scripts/agent/linear`, MCP only for what the CLI cannot do** (HOM-344): a Linear MCP schema load ≈ 13k chars (413/week ≈ 30 USD), `save_issue` returns the whole issue; the CLI ≈ 1.5k. No ToolSearch for Linear tools: check `linear --help`, a missing operation → `linear gql`. MCP only for documents, projects, uploads, or when the CLI fails.
-- Probes without agents: `ssh pve-op`, `cezar-api runs/show`, `pve-diag`.
+- Probes without agents: `ssh pve-op`, `python3 scripts/orca/rejestr.py runs|get`, `pve-diag`.
 - Narrow agent sessions (HOM-514) skip `MEMORY.md`: handoff passes `--settings {"autoMemoryEnabled": false}` and the Bounded Context carries `memory/agents/base.md` + `<agent>.md` (≤ 1500 B each) instead of ~16 KB; see [handoff](handoff.md).
 - Read guard (HOM-515): a role session reading a repo file outside its context gets a warning naming the owning agent (hook `straznik-odczytu.py`), so it hands the question over instead of loading foreign files; see [verifiability](verifiability.md).
 - Memory index `MEMORY.md` is loaded by every other session: keep it ≤ 9000 chars, one line ≤ 120 chars per entry. When an issue is Done in Linear (`scripts/agent/linear get`), delete its entry and file in the same checkpoint; merge duplicates; no state logs there (Linear holds them).

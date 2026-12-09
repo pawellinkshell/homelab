@@ -30,7 +30,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 1. Krótkie sesje: przekazanie do nowej sesji po każdym etapie i gdy kontekst przekroczy ok. 150 tys. tokenów ([Przekazanie pracy agenta](agent-handoff.md)).
 2. Jedna sesja w tle naraz.
 3. Mniej danych w kontekście: przycinanie wyników poleceń, fragmenty plików, tylko potrzebne pola z Lineara.
-4. Sprawdzenia stanu bez agenta (`pve-op`, `cezar-api`, `pve-diag`).
+4. Sprawdzenia stanu bez agenta (`pve-op`, `scripts/orca/rejestr.py`, `pve-diag`).
 5. Model według tabeli powyżej.
 6. Krótkie odpowiedzi; po polsku to +39% tokenów.
 
