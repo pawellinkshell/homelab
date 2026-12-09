@@ -2,9 +2,9 @@
 type: Module
 description: The „Wiedza” page — every OKF card as a graph and a reader (domains, trust, stale cards) on lab.home:8175, built from origin/main in CT 103.
 domain: foundations
-code_refs: [scripts/wiedza/**, deploy/wiedza/**, deploy/claude-usage/wiedza-budowa*]
-docs: [deploy/wiedza/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T23:30:00Z}
+code_refs: [scripts/wiedza/**, .ai/modules/wiedza/kod/**, deploy/claude-usage/wiedza-budowa*]
+docs: [.ai/modules/wiedza/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-10T02:00:00Z}
 stale_after: "2027-02-18"
 ---
 # Wiedza: OKF card viewer (HOM-453)
