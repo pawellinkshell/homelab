@@ -168,8 +168,11 @@ class PrReviewTest(unittest.TestCase):
                     # HOM-659: the fake engine and an empty registry of the test, never the host's
                     "ORCA_REPO": str(self.tmp / "repo"),
                     "ORCA_RUNS_DIR": str(self.tmp / "orca-runs"),
+                    # no http fallback to the real registry (CT 103 has the cezar-api login file)
+                    "CEZAR_API_CONF": str(self.tmp / "missing.conf"),
                     # HOM-1068: no git work on the host clone; the merge-only tests set a repo
                     "PR_REVIEW_REPO": "none"}
+        self.env.pop("ORCA_REJESTR_URL", None)
         (self.tmp / "orca-runs").mkdir()
 
     def run_pr(self, *args):
