@@ -64,7 +64,6 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [token-economy](token-economy.md) - Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 * [triage](triage.md) - Homelab failure triage (HOM-689): scripts/triage/zbierz digests failure signals, Orca workflow triage ranks root causes with verbatim evidence and an Obszar, Linear issues only after the owner's gate; a session skill follows in HOM-690.
 * [verifiability](verifiability.md) - Which checks a change type needs (verifiability matrix), which paths an issue touches, and whether an issue can run now (executability matrix).
-* [wiedza](wiedza.md) - The „Wiedza” page — every OKF card as a graph and a reader (domains, trust, stale cards) on lab.home:8175, built from origin/main in CT 103.
 
 ## Platforma (`platform`)
 
@@ -126,7 +125,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 
 ## Fundamenty (`foundations`)
 
-* [foundations](../domains/foundations/card.md) - Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, observation of the shared host and of agent traces), its modules and which card to read today.
+* [foundations](../domains/foundations/card.md) - Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, read models of the shared host, agent traces and knowledge cards), its modules and which card to read today.
 * [lab](../infra/compute/lab/card.md) - Compute unit CT 107 `lab` on node lenovo (192.168.51.24) - small container for the HTTPS reverse proxy with the homelab CA, no Docker.
 * [langfuse](../infra/compute/langfuse/card.md) - Compute unit CT 110 `langfuse` on node lenovo (192.168.51.27) - Docker container for LLM agent traces, LAN only.
 * [lab-https (moved)](lab-https.md) - Moved: the lab.home HTTPS card is now the service folder .ai/cezar/services/lab/.
@@ -134,6 +133,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [langfuse](../modules/langfuse/card.md) - Module langfuse - Langfuse v4 in CT 110 for traces of LLM agent work, context observation of foundations; stack langfuse, deployed by hand after a snapshot.
 * [metryki](../modules/metryki/card.md) - Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher and Beszel agent of CT 101, context observation of foundations; stack metryki, deployed automatically.
 * [pocket-id](../modules/pocket-id/card.md) - Module pocket-id - the one passkey identity provider (OIDC) plus oauth2-proxy forward auth, context identity of foundations; stack pocket-id in CT 109, deployed by hand.
+* [wiedza](../modules/wiedza/card.md) - Module wiedza - the knowledge page that shows every OKF card as a graph and a reader, built from origin/main in CT 103 and served read-only by nginx in CT 101, context observation of foundations; stack wiedza, deployed automatically.
 * [network-ip](network-ip.md) - Pick a free address and keep DNS working.
 * [glances](../platform/services/glances/card.md) - Platform service glances - REST-only Glances API on the Proxmox hosts (temperature, battery, disks, NIC, live CPU and memory) for Homepage, unit glances-api@<ip>.
 * [homepage](../platform/services/homepage/card.md) - Platform service homepage - the start panel that renders one tile per host and app, its hoststats API, the family panel, Gatus and the Beszel hub, stack homepage in CT 109.
@@ -145,7 +145,6 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [vaultwarden](../platform/services/vaultwarden/card.md) - Platform service Vaultwarden - the only password vault, in CT 109 behind a Tailscale sidecar; deployed by hand by the owner (deploy manual, no pve-op manifest).
 * [vaultwarden](../platform/services/vaultwarden/agent/card.md) - Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, restore, /admin state, owner emergency access.
 * [vzdump-check](../platform/services/vzdump-check/card.md) - Platform service vzdump-check - read-only verdict on the nightly backup on pve (all vzdump tasks since 01:55, ASUS wake, database dumps, offsite copy, network disk), daily 06:00 and after the night.
-* [wiedza](../platform/services/wiedza/card.md) - Platform service wiedza - the knowledge page that shows every OKF card as a graph and a reader, built from origin/main in CT 103 and served read-only by nginx in CT 101.
 * [secrets](../platform/standards/secrets/card.md) - Platform standard for secrets - registry, vault, one token per service, what agents may and may not do with a secret.
 * [sso](../platform/standards/sso/card.md) - Platform standard for login - one passkey identity provider (Pocket ID, OIDC), forward auth behind Caddy, access by group, a local emergency account per app.
 * [secrets](secrets.md) - Where secrets live, the registry in docs/sekrety.md, the vault, and what agents may do with them.
@@ -156,6 +155,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [sso](sso.md) - One login for LAN services - Pocket ID passkeys (OIDC) and oauth2-proxy forward auth behind Caddy in CT 107.
 * [tailscale](tailscale.md) - Tailnet names (*.tail5ef6d5.ts.net) for apps: per-stack sidecars, the shared `tailnet` stack, subnet route for the rest.
 * [vaultwarden (moved)](vaultwarden.md) - Moved: the Vaultwarden card is now the service folder .ai/cezar/services/vaultwarden/.
+* [wiedza](wiedza.md) - The „Wiedza” page — every OKF card as a graph and a reader (domains, trust, stale cards) on lab.home:8175, built from origin/main in CT 103.
 
 ## Ciągłość danych (`data-continuity`)
 

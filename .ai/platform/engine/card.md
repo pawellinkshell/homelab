@@ -4,7 +4,7 @@ description: Root of the agent engine in the platform tier - which part runs, ga
 domain: agent-factory
 code_refs: []
 docs: [docs/agent-handoff.md, docs/claude-gate.md, docs/jev.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T12:27:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T23:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine (agent factory)
@@ -27,7 +27,7 @@ Part of [platform](../card.md) (tier 0), id `okf:platform/engine`. A pointer and
 - `agent-factory` cards with no part of their own, and where they route:
   - ledger [event-ledger](../../okf/event-ledger.md), [event-names](../../okf/event-names.md), [event-hosts](../../okf/event-hosts.md); owner side [owner-loop](../../okf/owner-loop.md), [owner-inbox](../../okf/owner-inbox.md), [triage](../../okf/triage.md), [hygiene-review](../../okf/hygiene-review.md), [factory-metrics](../../okf/factory-metrics.md) → part pr-flow.
   - [agent-hooks](../../okf/agent-hooks.md), [agent-memory](../../okf/agent-memory.md), [langfuse](../../okf/langfuse.md), [agent-browser](../../okf/agent-browser.md) → part claude-code; [agent-eval](../../okf/agent-eval.md) → part jev.
-  - [wiedza](../services/wiedza/card.md) is a platform service; [handoff](../../okf/handoff.md), [verifiability](../../okf/verifiability.md), [token-economy](../../okf/token-economy.md) back the standards above.
+  - [wiedza](okf:modules/wiedza) is a module of domain foundations; [handoff](../../okf/handoff.md), [verifiability](../../okf/verifiability.md), [token-economy](../../okf/token-economy.md) back the standards above.
   - owner [policies](../policies/index.md) and [decisions](../decisions/index.md) are platform cards (class C); `.ai/okf/policies/` and `.ai/okf/decisions/` keep only pointers (HOM-1029).
 
 ## Do
