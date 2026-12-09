@@ -469,7 +469,13 @@ class Main(MainBase):
         other.write(json.dumps({"request": request, "pid": 4242, "since": "2026-11-25T10:00:00+01:00"}))
         other.flush()
         if release_after is not None:
-            t = threading.Timer(release_after, other.close)
+            self.calls_at_release = []
+
+            def release():
+                self.calls_at_release.append(len(self.calls))
+                other.close()
+
+            t = threading.Timer(release_after, release)
             t.start()
             self.addCleanup(t.join)
         else:
