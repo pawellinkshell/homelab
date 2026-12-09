@@ -274,6 +274,20 @@ class GitFilesTests(unittest.TestCase):
                                   "previous_filename": self.OLD_NAME, "changes": 0}])
         self.assertEqual(cf.klasa(files), "B")
 
+    def test_link_only_stack_move_keeps_class_b(self):  # HOM-1319 A1/A3: forma agrees with the label
+        new = ".ai/modules/spliit/kod/README.md"
+        old_md = "deploy/spliit/README.md"
+        text = "# Spliit\n\nZobacz [opis](../../docs/spliit.md).\n" + "".join("w%d\n" % i for i in range(30))
+        self.commit({old_md: text.encode()})
+        self.base = cf.git("rev-parse", "HEAD").strip()
+        os.makedirs(os.path.join(cf.ROOT, ".ai/modules/spliit/kod"))
+        os.remove(os.path.join(cf.ROOT, old_md))
+        self.commit({new: text.replace("../../docs", "../../../../docs").encode()})
+        self.assertEqual(cf.klasa(cf.git_files(self.base)), "B")
+        os.remove(os.path.join(cf.ROOT, new))
+        self.commit({new: text.replace("Spliit", "Spliit nowy").encode()})
+        self.assertEqual(cf.klasa(cf.git_files(self.base)), "C")
+
     def test_quoted_class_b_path_needs_deploy_line(self):  # A4
         self.commit({self.OLD_NAME: b"a\n"})
         files = cf.git_files(self.base)

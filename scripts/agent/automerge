@@ -199,7 +199,8 @@ def runtime_file(path):
 
 def stack_move(f):
     """HOM-1271/HOM-1278: a content-free rename deploy/<x>/... -> .ai/modules/<x>/kod/... of an A/B
-    file that is no runtime file keeps its class. pr-etykiety klasa() uses this same rule.
+    file that is no runtime file keeps its class; HOM-1319: so does one that changes only relative
+    link targets (_links_only()). pr-etykiety klasa() uses this same rule.
     HOM-1290: the files API has no file modes; an entry with them (add_modes()) also needs both
     read and equal, so a rename that adds the executable bit is no clean move."""
     name, prev = f["filename"], f.get("previous_filename") or ""
@@ -207,8 +208,18 @@ def stack_move(f):
                                                   or f.get("mode") != f.get("previous_mode")):
         return False
     m = re.match(r"\.ai/modules/([^/]+)/kod/", name)
-    return bool(m and f.get("changes") == 0 and prev.startswith("deploy/%s/" % m.group(1))
-                and classify(prev) in ("A", "B") and not runtime_file(prev))
+    return bool(m and prev.startswith("deploy/%s/" % m.group(1))
+                and classify(prev) in ("A", "B") and not runtime_file(prev)
+                and (f.get("changes") == 0 or _links_only(f)))
+
+
+def _links_only(f):
+    """HOM-1319: a diff of relative link targets only, by links_only() of recenzja-b, the parser
+    K3 uses too; an unloadable recenzja-b refuses."""
+    try:
+        return recenzja_b().links_only(f["filename"], f.get("patch"), f.get("changes"))
+    except (OSError, SyntaxError):
+        return False
 
 
 def add_modes(files, base, head, api):
