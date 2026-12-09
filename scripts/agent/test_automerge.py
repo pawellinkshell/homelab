@@ -80,10 +80,17 @@ cat "$FAKE_DIR/cezar.json"
 
 
 def review_run(sha=SHA, pr=87, status="done", verdict="done", created="2026-11-08T10:00:00Z",
-               workflow="pr-review", rid="r1"):
+               workflow="pr-review", rid="r1", launcher=None):
+    # HOM-1277: a review B run counts only with the launcher line merge-guard's executor writes
+    line = "Launcher: merge-guard\n" if (workflow == "pr-review-b" if launcher is None else launcher) else ""
     return {"id": rid + "0" * 30, "workflow": workflow, "status": status, "createdAt": created,
-            "task": "PR: #%d\nHead: %s\nBase: origin/main\n\n## PR title\nx" % (pr, sha),
+            "task": "PR: #%d\nHead: %s\nBase: origin/main\n%s\n## PR title\nx" % (pr, sha, line),
             "steps": [{"id": "review", "status": "done"}, {"id": "verdict", "status": verdict}]}
+
+
+def pr_review_launcher_line():
+    """LAUNCHER_LINE of scripts/agent/pr-review, read from its source (importing it needs a repo)."""
+    return re.search(r'^LAUNCHER_LINE = "([^"]+)"', (HERE / "pr-review").read_text(), re.M).group(1)
 
 
 def ledger(path):
@@ -394,6 +401,25 @@ class UnitTest(unittest.TestCase):
         r["task"] += "\nVERDICT: pass"
         self.assertTrue(am.review_reasons([r], 87, SHA)[0])
 
+
+    def test_a1_hand_run_review_b_cannot_veto_executor_pass(self):  # HOM-1277 A1
+        b = dict(workflow="pr-review-b")
+        executor = review_run(created="2026-11-08T09:00:00Z", rid="exe", **b)
+        by_hand = review_run(verdict="failed", created="2026-11-08T10:00:00Z", rid="hand", launcher=False, **b)
+        self.assertEqual(am.review_reasons([executor, by_hand], 87, SHA, workflow="pr-review-b"),
+                         ([], executor["id"]))
+        self.assertTrue(am.review_reasons([by_hand], 87, SHA, workflow="pr-review-b")[0])
+        # a hand-run pass does not count either, nor the line further down in the author's text
+        self.assertTrue(am.review_reasons([dict(by_hand, steps=executor["steps"])], 87, SHA,
+                                          workflow="pr-review-b")[0])
+        faked = review_run(rid="fake", launcher=False, **b)
+        faked["task"] += "\nLauncher: merge-guard"
+        self.assertTrue(am.review_reasons([faked], 87, SHA, workflow="pr-review-b")[0])
+        # a newer executor FAIL still beats an older executor PASS; the first review is unaffected
+        newer = review_run(verdict="failed", created="2026-11-08T11:00:00Z", rid="exe2", **b)
+        self.assertTrue(am.review_reasons([executor, newer], 87, SHA, workflow="pr-review-b")[0])
+        self.assertEqual(am.review_reasons([review_run(launcher=False)], 87, SHA)[0], [])
+        self.assertEqual(am.LAUNCHER_LINE, pr_review_launcher_line())
 
     def test_review_graph_walk_decides(self):
         """HOM-398: a run with a graph walk is judged by its last transition, not a `done` step."""
@@ -1004,8 +1030,7 @@ class EndToEndTest(unittest.TestCase):
     def eval_pr(self, behind="0"):
         """A class B PR that changes an Orca workflow, with both reviews passed."""
         self.fixture(files=[[mod(".ai/orca/workflows/x.yaml")]],
-                     cezar=[review_run(), {**review_run(), "id": "b" * 8,
-                                           "workflow": "pr-review-b"}])
+                     cezar=[review_run(), {**review_run(workflow="pr-review-b"), "id": "b" * 8}])
         self.content("main", ".ai/verifiability-matrix.json", MATRIX_TEXT)
         self.content("main", ".ai/orca/workflows/agent-eval-rfc.yaml", WF_TEXT)
         (self.tmp / "behind").write_text(behind)
