@@ -521,6 +521,11 @@ def simple(url, want_body=None, want_status=200):
     return check
 
 
+def langfuse_health():
+    # HOM-519: direct to CT 110 like langfuse-import (LAN only, no gate route); "OK" = web up and DB reachable.
+    return simple("http://192.168.51.27:3000/api/public/health", b'"OK"')()
+
+
 def serwer_orca():
     """HOM-1186: /orca/zdrowie of CT 104 (no login) is 503 when orcad is down, also when the laptop
     started it, which `systemctl` would not show."""
@@ -689,8 +694,6 @@ UU_CTS = ["101", "102", "103", "104", "105", "107", "108", "109", "110"]
 STACKS = {
     "adguard": [("nazwa .home", adguard_home_name), ("domena zewnętrzna", adguard_external),
                 ("router zgodny", router_same_answer)],
-    # HOM-519: direct to CT 110 like langfuse-import (LAN only, no gate route); "OK" = web up and DB reachable.
-    "langfuse": [("health", simple("http://192.168.51.27:3000/api/public/health", b'"OK"'))],
     "bramka": [("zdrowie", simple(f"http://{BRAMKA_HOST}:8200/zdrowie", b"ok")),
                ("bez tokenu", bramka_bez_tokenu),
                *[(f"{s} odczyt", bramka_odczyt(s)) for s in BRAMKA],
