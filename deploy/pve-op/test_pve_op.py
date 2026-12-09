@@ -45,7 +45,7 @@ def plan(text, now=NOON):
     return po.plan(po.tokenize(text), POL, now)
 
 
-def add_precondition(path, key, cond="cezar-idle"):
+def add_precondition(path, key, cond="nie-ma"):
     """The real policy has no precondition since HOM-1275 (Cezar stopped); keep the code covered."""
     with open(path) as f:
         text = f.read()
@@ -247,9 +247,9 @@ class Allowed(unittest.TestCase):
         self.assertNotIn("dist-upgrade", sum(cmds, []))
 
     def test_precondition_attached(self):
-        pol = {**POL, "preconditions": {"104:caddy.service": "cezar-idle"}}
+        pol = {**POL, "preconditions": {"104:caddy.service": "pbs-idle"}}
         self.assertEqual(po.plan(po.tokenize("restart 104 caddy.service"), pol, NOON)["precondition"],
-                         "cezar-idle")
+                         "pbs-idle")
         self.assertIsNone(plan("restart 104 caddy.service")["precondition"])
         with self.assertRaises(po.Deny):  # HOM-1275: cezar.service is not restartable any more
             plan("restart 104 cezar.service")
@@ -363,7 +363,6 @@ class MainBase(unittest.TestCase):
         self.calls = []
         self.run_patch = mock.patch.object(po, "run", side_effect=self.fake_run)
         self.run_patch.start()
-        self.runs_json = "[]"
 
     def tearDown(self):
         self.run_patch.stop()
@@ -373,8 +372,7 @@ class MainBase(unittest.TestCase):
 
     def fake_run(self, argv, timeout, capture=False, env=None, text=True):
         self.calls.append(argv)
-        out = self.runs_json if "curl" in argv else ""
-        return mock.Mock(returncode=0, stdout=out, stderr="")
+        return mock.Mock(returncode=0, stdout="", stderr="")
 
     def main(self, *args, env=None, now=NOON):
         out, err = io.StringIO(), io.StringIO()
@@ -517,22 +515,26 @@ class Main(MainBase):
         self.assertEqual(seen[0]["pid"], os.getpid())
         self.assertIn("since", seen[0])
 
-    def test_precondition_blocks_restart_with_active_run(self):
+    def test_precondition_blocks_restart(self):
         self.set_mode("enforce")
-        add_precondition(po.POLICY_FILE, "104:caddy.service")
-        self.runs_json = json.dumps([{"status": "running"}, {"status": "done"}])
-        rc, _, err = self.main("restart", "104", "caddy.service")
+        add_precondition(po.POLICY_FILE, "104:caddy.service", "pbs-idle")
+        with mock.patch.object(po, "check_precondition", return_value="busy"):
+            rc, _, err = self.main("restart", "104", "caddy.service")
         self.assertEqual(rc, 4)
-        self.assertIn("1 active", err)
+        self.assertIn("precondition pbs-idle: busy", err)
         self.assertFalse(any("restart" in c for c in self.calls))
-        self.runs_json = json.dumps([{"status": "done"}])
-        self.assertEqual(self.main("restart", "104", "caddy.service")[0], 0)
+        with mock.patch.object(po, "check_precondition", return_value=None):
+            self.assertEqual(self.main("restart", "104", "caddy.service")[0], 0)
         self.assertTrue(any("restart" in c for c in self.calls))
 
-    def test_precondition_api_garbage(self):
-        add_precondition(po.POLICY_FILE, "104:caddy.service")
-        self.runs_json = "<html>"
-        self.assertEqual(self.main("restart", "104", "caddy.service")[0], 4)
+    def test_unknown_precondition_refuses(self):
+        # HOM-1276: a removed check (as the old Cezar one) still named in policy fails closed
+        self.set_mode("enforce")
+        add_precondition(po.POLICY_FILE, "104:caddy.service", "stary-warunek")
+        rc, _, err = self.main("restart", "104", "caddy.service")
+        self.assertEqual(rc, 4)
+        self.assertIn("unknown precondition 'stary-warunek'", err)
+        self.assertEqual(self.calls, [])
 
     def test_broken_policy_refuses(self):
         with open(po.POLICY_FILE, "w") as f:
@@ -722,7 +724,7 @@ class DeployBase(unittest.TestCase):
         self.src = po.REPO_URL
         self.sh("git", "init", "-q", "-b", "main", self.src)
         self.sh("git", "init", "-q", "--bare", po.REPO_DIR)
-        self.calls, self.ct, self.fail, self.runs_json = [], {}, set(), "[]"
+        self.calls, self.ct, self.fail = [], {}, set()
         self.dirs, self.links, self.state = {}, {}, {}
         self.timeouts = []
         self.services = ["homepage", "hoststats"]
@@ -759,9 +761,7 @@ class DeployBase(unittest.TestCase):
         self.calls.append(argv)
         self.timeouts.append(timeout)
         out, rc = "", 0
-        if "curl" in argv:
-            out = self.runs_json
-        elif argv[:2] == ["pct", "push"]:
+        if argv[:2] == ["pct", "push"]:
             with open(argv[3], "rb") as f:
                 self.ct[(argv[2], argv[4])] = (f.read(), argv[argv.index("--perms") + 1])
             self.ct[(argv[2], argv[4])] += (argv[argv.index("--user") + 1],)
@@ -1029,12 +1029,11 @@ class Deploy(DeployBase):
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
         self.commit({"deploy/orca/manifest.json": m, "deploy/orca/orca-rejestr.service": "[Unit]\n",
                      "deploy/orca/Caddyfile": ":80\n"})
-        self.runs_json = '[{"status": "running"}]'
-        rc, out = self.main("deploy", "orca")
+        rc, out = self.main("deploy", "orca")  # unknown precondition "nie-ma" fails closed
         self.assertEqual(rc, 4, out)
         self.assertEqual(self.ct, {})
-        self.runs_json = "[]"
-        rc, out = self.main("deploy", "orca")
+        with mock.patch.object(po, "check_precondition", return_value=None):
+            rc, out = self.main("deploy", "orca")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.ct[("104", "/etc/caddy/Caddyfile")], (b":80\n", "0644", "0"))
         pushes = [c for c in self.calls if c[:2] == ["pct", "push"]]
@@ -1048,8 +1047,7 @@ class Deploy(DeployBase):
         # Caddyfile only: caddy restart, no orca-rejestr restart, no daemon-reload
         self.calls.clear()
         self.commit({"deploy/orca/Caddyfile": ":81\n"})
-        self.runs_json = '[{"status": "running"}]'  # a busy engine does not matter now
-        rc, out = self.main("deploy", "orca")
+        rc, out = self.main("deploy", "orca")  # a failing precondition does not matter now
         self.assertEqual(rc, 0, out)
         tail = [c[4:] for c in self.calls if c[:2] == ["pct", "exec"] and c[4] == "systemctl"]
         self.assertEqual(tail, [["systemctl", "restart", "--", "caddy.service"],

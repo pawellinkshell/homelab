@@ -422,7 +422,6 @@ class TestModuleSelection(unittest.TestCase):
             with self.subTest(changed):
                 got = {s for _, s, _ in run_checks.select(changed, set(), run_all, M) if s}
                 self.assertIn("scripts/triaz/test_triaz.py", got)
-                self.assertIn("scripts/cezar/test_archiwizuj.py", got)
         every = {p for o in matrix.expand(M)["oracles"].values() if o.get("stage") == "checks"
                  for p in matrix.resolve(o)}
         tests = {os.path.relpath(p, matrix.ROOT) for p in

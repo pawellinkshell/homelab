@@ -31,7 +31,6 @@ Do pliku nie trafia żadna treść promptów ani odpowiedzi: tylko identyfikator
 | Rejestr przebiegów Orca | CT 104, `~/.local/state/homelab/orca-runs/*.json` | przepływ, status, `end`, koszt, powtórzenia kroków |
 | Pliki kroków Orca | `<git dir>/orca/<run>-<node>.result` (stream-json `claude -p`) | wejście, cache, wyjście, myślenie, narzędzia, tury, model na krok |
 | Transkrypcje Claude Code | CT 103, katalog projektów Claude Code (`*/*.jsonl`) | to samo na sesję: przekazania, nadzorca, właściciel, sesje Orca |
-| Cezar | CT 103, zapis `cezar-api GET "/runs?limit=N"` do pliku | tylko sumy przebiegu: wejście, wyjście, koszt |
 
 ## Jak uruchomić
 
@@ -47,12 +46,11 @@ python3 scripts/tokeny/baseline.py \
   --csv scripts/tokeny/baseline-2026-11-27.csv --json scripts/tokeny/baseline-2026-11-27.json
 ```
 
-CT 103 (sesje i Cezar):
+CT 103 (sesje; źródło Cezara usunięte w HOM-1276):
 
 ```bash
-cezar-api GET "/runs?limit=300" > /tmp/cezar-runs.json
 python3 scripts/tokeny/baseline.py --transcripts "$HOME/.claude/projects" \
-  --cezar /tmp/cezar-runs.json --csv baseline-ct103.csv --json baseline-ct103.json
+  --csv baseline-ct103.csv --json baseline-ct103.json
 ```
 
 Na wyjściu: tabela podsumowania (Markdown) na stdout, wiersze w CSV, wiersze i podsumowanie w JSON. Ten sam wejściowy stan daje bajt w bajt ten sam wynik (sortowanie, bez zegara). Przebiegi `proba*` i przebiegi bez pracy agenta (anulowane przed krokiem, tylko Codex) nie wchodzą do podsumowania; `--with-probes` je dołącza.

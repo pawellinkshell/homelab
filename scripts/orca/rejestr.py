@@ -327,33 +327,6 @@ def archive(run_id, src=None):
     return r
 
 
-# ---------------------------------------------------------------- Cezar (until stage 8, HOM-662)
-# Moved from scripts/agent/cezar_przebieg.py (HOM-631). `GET /runs/<id>/events` answers with an
-# SSE stream; agent messages are `item.completed` events whose item has `kind: message`.
-
-def cezar_messages(raw):
-    """Agent message texts of a Cezar SSE event history, in order."""
-    texts = []
-    for blk in (raw or "").split("\n\n"):
-        data = "\n".join(l[6:] for l in blk.splitlines() if l.startswith("data: "))
-        try:
-            e = json.loads(data)
-        except ValueError:
-            continue
-        if not isinstance(e, dict):
-            continue
-        item = e.get("item") or {}
-        if e.get("type") == "item.completed" and item.get("kind") == "message":
-            texts.append(item.get("text") or "")
-    return texts
-
-
-def cezar_last_marked(raw, marker, default=""):
-    """The last Cezar agent message that contains `marker`, else `default`."""
-    hits = [t for t in cezar_messages(raw) if marker in t]
-    return hits[-1] if hits else default
-
-
 # ---------------------------------------------------------------- CLI
 
 def main(argv=None):

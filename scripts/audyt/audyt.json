@@ -246,11 +246,11 @@
     },
     {
      "id": "koszty-i-narzedzia",
-     "name": "Liczniki kosztu, node-update, archiwizacja Cezara",
+     "name": "Liczniki kosztu, node-update",
      "trigger": "timer",
-     "schedule": "claude-usage co 5 min; task-cost 06:40; node-update 05:25; archiwizuj 04:20",
+     "schedule": "claude-usage co 5 min; task-cost 06:40; node-update 05:25",
      "host": "CT 103",
-     "source": "deploy/claude-usage/*.timer, scripts/agent/node-update, scripts/cezar/archiwizuj",
+     "source": "deploy/claude-usage/*.timer, scripts/agent/node-update",
      "steps": [
       {
        "name": "claude-usage.timer: podsumowanie limitów (*:0/5)",
@@ -263,7 +263,7 @@
        "when": "raz dziennie"
       },
       {
-       "name": "cron node-update 05:25, archiwizuj --tak 04:20",
+       "name": "cron node-update 05:25",
        "kind": "auto",
        "when": "codziennie"
       }
@@ -374,7 +374,7 @@
    "id": "cezar",
    "name": "Cezar (CT 104)",
    "card": ".ai/okf/cezar.md",
-   "summary": "Cezar uruchamia agentów na zadaniach Linear i review PR; repo-sync co 5 min, aktualizacja Claude Code 05:45, archiwizacja runów z CT 103.",
+   "summary": "Cezar uruchamia agentów na zadaniach Linear i review PR; repo-sync co 5 min, aktualizacja Claude Code 05:45; zatrzymany (HOM-662).",
    "workflows": [
     {
      "id": "cezar-repo-sync",
@@ -385,7 +385,7 @@
      "source": "deploy/orca/cezar-repo-sync.timer",
      "steps": [
       {
-       "name": "pull main, restart Cezara przy zmianie .ai/cezar",
+       "name": "pull main (bez restartu Cezara od HOM-1276)",
        "kind": "auto",
        "when": "zawsze; untracked plik blokuje sync"
       },
@@ -418,21 +418,6 @@
        "name": "agent-eval przy zmianie wersji",
        "kind": "auto",
        "when": "tylko gdy wersja się zmieniła"
-      }
-     ]
-    },
-    {
-     "id": "cezar-archiwizacja",
-     "name": "Archiwizacja runów",
-     "trigger": "timer",
-     "schedule": "codziennie 04:20",
-     "host": "CT 103",
-     "source": "scripts/cezar/archiwizuj",
-     "steps": [
-      {
-       "name": "archiwizuj --tak (runy zakończone >=24 h)",
-       "kind": "auto",
-       "when": "cron CT 103; domyślnie dry-run"
       }
      ]
     },
@@ -2255,7 +2240,7 @@
    "from": "ct103",
    "to": "cezar",
    "type": "api",
-   "label": "cezar-api: pr-review runs, wynik werdyktu; archiwizuj przez cezar-api; cezar-api, login claude-ct103, plik cezar-api",
+   "label": "brak odczytu przebiegów Cezara od HOM-1276; plik cezar-api (login claude-ct103) to login rejestru Orca",
    "areas": [
     "cezar",
     "cykl-zmian",
@@ -4330,11 +4315,6 @@
   "ct103-zdarzenia-hostow.timer": {
    "name": "Dziennik zdarzeń hostów",
    "area": "sesje-agentow",
-   "host": "CT 103"
-  },
-  "ct103-cezar-archiwizuj.timer": {
-   "name": "Cezar: archiwizacja przebiegów",
-   "area": "cezar",
    "host": "CT 103"
   },
   "ct103-node-update.timer": {
