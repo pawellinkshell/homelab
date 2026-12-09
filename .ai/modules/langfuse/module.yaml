@@ -1,0 +1,9 @@
+smoke:
+  checks:
+    - {name: health, kind: custom, fn: langfuse_health}
+  e2e:
+    port: 8218
+    expect: '(?i)langfuse|sign in'
+deploy:
+  mode: manual
+  why: 'Langfuse migruje bazy ClickHouse i Postgres przy starcie, a app-rollback nie cofa bazy'

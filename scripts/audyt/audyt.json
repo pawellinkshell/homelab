@@ -1599,7 +1599,7 @@
   {
    "id": "sso",
    "name": "Jedno logowanie (Pocket ID + oauth2-proxy)",
-   "card": "deploy/pocket-id/README.md",
+   "card": ".ai/modules/pocket-id/kod/README.md",
    "summary": "Pocket ID (passkeye, OIDC) i oauth2-proxy (profil sso) zasłaniają przez Caddy w CT 107 Spliit, wizjer, panel Dom i Cezara. Stos w app-deploy.",
    "workflows": [
     {
@@ -1608,7 +1608,7 @@
      "trigger": "event",
      "schedule": "przy każdym wejściu, sesja 30 dni",
      "host": "CT 101",
-     "source": "deploy/lab/Caddyfile, deploy/pocket-id/docker-compose.yml",
+     "source": "deploy/lab/Caddyfile, .ai/modules/pocket-id/kod/docker-compose.yml",
      "steps": [
       {
        "name": "Caddy pyta oauth2-proxy :4180, przekierowanie do Pocket ID",
@@ -1628,7 +1628,7 @@
      "trigger": "pr",
      "schedule": "po merge",
      "host": "CT 101",
-     "source": "deploy/pocket-id/manifest.json",
+     "source": ".ai/modules/pocket-id/kod/manifest.json",
      "steps": [
       {
        "name": "app-deploy pocket-id, deploy lab (Caddy)",
@@ -1653,7 +1653,7 @@
      "trigger": "manual",
      "schedule": "w razie utraty passkeya; kopia nocą",
      "host": "CT 101",
-     "source": "deploy/pocket-id/README.md",
+     "source": ".ai/modules/pocket-id/kod/README.md",
      "steps": [
       {
        "name": "one-time-access-token w CT 101",

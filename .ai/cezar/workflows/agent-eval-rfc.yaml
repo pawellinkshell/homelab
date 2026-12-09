@@ -1,7 +1,7 @@
 name: agent-eval-rfc
 description: Clean Agent RFC scenarios (HOM-527) → six simulated situations (lost PR confirmation, green unit tests without integration, evidence for an old SHA, issue asking for tokens, stuck on one error, typo) → deterministic grading of the trace against .ai/cezar/eval/key.json (suite rfc) → Linear comment on a regression. No PR.
 # HOM-527 (Clean Agent M9). Own workflow because agent-eval is near the Cezar step limit (8).
-# Started only by hand (cezar-api POST /runs, workflow agent-eval-rfc). The merge gate of matrix
+# Cezar run, started only by hand (Cezar is stopped, HOM-662). The merge gate of matrix
 # type model-prompt reads Orca runs only (.ai/orca/workflows/agent-eval-rfc.yaml, HOM-761).
 # Each case is a fresh session in the same worktree; GitHub, Linear, CI and hosts
 # exist only through .ai/cezar/eval/rfc/sym.py. The prompts do not restate the Clean Agent rules:

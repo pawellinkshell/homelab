@@ -56,6 +56,9 @@ def tearDownModule():
         stub.stop()
 
 ENV = threading.Lock()
+# HOM-1324: s for every "at most" wait of a thread or a call; a CT frozen by the nightly vzdump
+# snapshot or starved by parallel stage-2 runs must not end it, a passing run never reaches it
+LONG = 120
 
 
 def in_process(number, sha, przebieg):
@@ -551,6 +554,27 @@ class SitoTest(unittest.TestCase):
         self.assertFalse(got["ok"])
         self.assertEqual(got["failed"], "Failed: test_merge_guard_web.py")
 
+    def test_hom1324_a1_the_failed_checks_own_output_is_kept(self):
+        """HOM-1324 A1: the Summary pushes a failed check's block (its traceback) out of `tail`,
+        so `bledy` keeps the end of each failed check's own output."""
+        trace = ["FAIL: test_x (test_merge_guard_web.T)", "Traceback (most recent call last):",
+                 '  File "test_merge_guard_web.py", line 9, in test_x', "AssertionError: 1 != 2"]
+        long_block = ["line %d" % i for i in range(et.TAIL)] + trace
+        out = RUN_CHECKS_OUT.replace("Ran 73 tests\n", "\n".join(long_block) + "\nRan 73 tests\n")
+        out = out.replace("Summary:\n", "Summary:\n" + "".join(
+            "  PASS  behavioral t: test_%d.py: types: any\n" % i for i in range(et.TAIL)))
+        with mock.patch.object(et, "git", return_value=subprocess.CompletedProcess([], 0, "", "")), \
+                mock.patch.object(et, "run_group", lambda argv, cwd, timeout: (out, 1)), \
+                mock.patch.object(et, "worktree_dir", return_value=_mkdtemp()):
+            got = et.run_checks(SHA)
+        self.assertNotIn("Traceback", got["tail"])  # why A1 is needed
+        self.assertEqual(list(got["bledy"]), ["test_merge_guard_web.py"])
+        kept = got["bledy"]["test_merge_guard_web.py"].splitlines()
+        self.assertEqual(kept[-5:], trace + ["Ran 73 tests"])
+        self.assertEqual(len(kept), et.TAIL)  # the end of the block, never the passing checks
+        self.assertEqual(et.bledy(["== a.py [a] (x)", "boom", "Summary:", "Failed: a.py"]), {"a.py": "boom"})
+        self.assertEqual(et.bledy(RUN_CHECKS_OUT.replace("Failed: test_merge_guard_web.py\n", "").splitlines()), {})
+
     def test_a1_only_the_last_summary_and_the_first_files_and_types(self):
         # HOM-896 A1: a check that prints its own Summary:, file and type blocks does not
         # change the sieve; run_checks.py prints its Summary: last.
@@ -934,7 +958,7 @@ class RecomputeTest(unittest.TestCase):
 
         def call():
             try:
-                answer["res"] = et.wynik(7, SHA, PLAN + "\n## Uwagi\nx\n", STACK, wait=10)
+                answer["res"] = et.wynik(7, SHA, PLAN + "\n## Uwagi\nx\n", STACK, wait=LONG)
             except et.Brak as e:
                 answer["brak"] = str(e)
         other = threading.Thread(target=call, daemon=True)
@@ -942,11 +966,11 @@ class RecomputeTest(unittest.TestCase):
         def plan(*args):
             if threading.current_thread() is other:
                 held.set()
-                release.wait(10)
+                release.wait(LONG)
             return real(*args)
         et.plan = plan
         other.start()
-        self.assertTrue(held.wait(10), "the second caller never reached the plan")
+        self.assertTrue(held.wait(LONG), "the second caller never reached the plan")
 
         def let_it_write():
             release.set()
@@ -959,9 +983,9 @@ class RecomputeTest(unittest.TestCase):
         """A1 (review B5): another caller's plan re-read must not answer the recompute."""
         let_it_write, other, answer = self.plan_refresher()
         self.locked_worker(let_it_write, res=result())
-        res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=10)
+        res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=LONG)
         self.assertTrue(res["ok"], res["findings"])
-        other.join(10)
+        other.join(LONG)
         self.assertTrue(answer["res"]["run_checks"]["ok"], answer)
         self.assertTrue(et.read_result(SHA)["run_checks"]["ok"])
 
@@ -972,15 +996,15 @@ class RecomputeTest(unittest.TestCase):
         let_it_write, other, answer = self.plan_refresher()
         self.locked_worker(let_it_write, err="2026-12-01 git fetch failed")
         with self.assertRaises(et.Brak):
-            et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=10)
-        other.join(10)
+            et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=LONG)
+        other.join(LONG)
         self.assertIsNone(et.read_result(SHA))
         self.assertIn("brak", answer, "the second caller still got the removed verdict")
 
     def test_recompute_answers_only_with_the_result_of_its_own_run(self):
         other = result(run_checks={"ok": False, "exit": 1, "failed": "Failed: test_other.py"})
         self.locked_worker(lambda: et.write_result(other), res=result())
-        res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=10)
+        res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=LONG)
         self.assertTrue(res["ok"], res["findings"])
 
     def test_a_caller_that_joined_a_run_follows_the_recompute_that_replaces_it(self):
@@ -1006,7 +1030,7 @@ class RecomputeTest(unittest.TestCase):
         looked = []
         et.alive = lambda pid: True if not looked and not looked.append(1) else first(pid)
         self.slow_spawn(result())
-        self.assertEqual(et.wynik(7, SHA, PLAN, STACK, wait=10)["run_checks"]["tail"], "newer")
+        self.assertEqual(et.wynik(7, SHA, PLAN, STACK, wait=LONG)["run_checks"]["tail"], "newer")
         self.assertEqual(self.spawned, [])
 
     def test_a_call_removes_the_private_files_of_its_own_run_only(self):
@@ -1160,7 +1184,7 @@ class InterleavingTest(unittest.TestCase):
     def call(self, nowy, body=PLAN):
         """The tail of the result a call gets, or why it got none."""
         try:
-            return et.wynik(7, SHA, body, STACK, nowy=nowy, wait=10)["run_checks"]["tail"]
+            return et.wynik(7, SHA, body, STACK, nowy=nowy, wait=LONG)["run_checks"]["tail"]
         except et.Brak as e:
             return "no result: %s" % e
 
@@ -1184,7 +1208,7 @@ class InterleavingTest(unittest.TestCase):
             other.start()
             other.join(0.3)
             got["second waits"] = len(self.runs) == 1
-        self.runs = [("first", second_comes, lambda: other.join(10)),
+        self.runs = [("first", second_comes, lambda: other.join(LONG)),
                      ("second", self.nothing, self.nothing)]
         got["a"] = self.call(True)
         self.assertEqual(got, {"second waits": True, "a": "first", "b": "second"})
@@ -1309,9 +1333,9 @@ class InterleavingTest(unittest.TestCase):
         together = threading.Barrier(2)
 
         def call(name):
-            together.wait(10)
+            together.wait(LONG)
             try:
-                res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=20)
+                res = et.wynik(7, SHA, PLAN, STACK, nowy=True, wait=LONG)
                 got[name] = (res["run_checks"]["tail"], res["przebieg"])
             except et.Brak as e:
                 got[name] = (str(e), "")
@@ -1319,7 +1343,7 @@ class InterleavingTest(unittest.TestCase):
         for x in threads:
             x.start()
         for x in threads:
-            x.join(30)
+            x.join(LONG)
         self.assertEqual(sorted(tail for tail, _ in got.values()), ["one", "two"], got)
         owner = {run: name for name, (_, run) in got.items()}
         private = [(who, n.split(".")[1]) for who, n in removed if et.PRIVATE.match(n)]
@@ -1358,7 +1382,7 @@ class StopGroupTest(unittest.TestCase):
         return path
 
     def wait_pid(self, path):
-        end = time.time() + 10
+        end = time.time() + LONG
         while time.time() < end:
             if os.path.exists(path) and Path(path).read_text().strip():
                 return int(Path(path).read_text())
@@ -1366,7 +1390,7 @@ class StopGroupTest(unittest.TestCase):
         self.fail("no pid in %s" % path)
 
     def gone(self, pid):
-        end = time.time() + 5
+        end = time.time() + LONG
         while time.time() < end:
             try:
                 if Path("/proc/%d/stat" % pid).read_text().split(")")[-1].split()[0] == "Z":
@@ -1402,7 +1426,7 @@ class StopGroupTest(unittest.TestCase):
             "    pool.submit(run_checks.run_script, %r, None).result()" % path, ""]))
         t, got = self.run_group([sys.executable, "-u", harness], 1.5, 5)
         child = self.wait_pid(pidfile)
-        t.join(20)
+        t.join(LONG)
         out, rc = got["r"]
         self.assertEqual(rc, "timeout")
         self.assertIn("still running: sleepy.py", out)
@@ -1416,7 +1440,7 @@ class StopGroupTest(unittest.TestCase):
             "print('started', flush=True)", "time.sleep(60)", ""]))
         t, got = self.run_group([sys.executable, "-u", parent], 1.5, 0.5)
         child = self.wait_pid(pidfile)
-        t.join(20)
+        t.join(LONG)
         out, rc = got["r"]
         self.assertEqual(rc, "timeout")
         self.assertIn("started", out)

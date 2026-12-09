@@ -526,7 +526,28 @@ def run_checks(sha):
     lines = out.rstrip().splitlines()
     failed = [l for l in lines if l.startswith("Failed: ")] or [l for l in lines if l.startswith("FAIL")]
     return {"ok": rc == 0, "exit": rc, "failed": failed[-1][:200] if failed else None,
-            "tail": "\n".join(lines[-TAIL:]), "koniec": koniec, "sito": sito(lines)}
+            "tail": "\n".join(lines[-TAIL:]), "bledy": bledy(lines), "koniec": koniec,
+            "sito": sito(lines)}
+
+
+BLOCK_HEAD = re.compile(r"^== (\S+) \[")
+
+
+def bledy(lines):
+    """HOM-1324: {check: the last TAIL lines of its own output} for each check of the last
+    `Failed: …` line. `tail` ends with the Summary, which pushes a failed check's traceback out."""
+    failed = [l for l in lines if l.startswith("Failed: ")]
+    names = set(failed[-1][len("Failed: "):].split(", ")) if failed else set()
+    blocks, name = {}, None
+    for line in lines:
+        head = BLOCK_HEAD.match(line)
+        if head or line == "Summary:":
+            name = head.group(1) if head else None
+            if name in names:
+                blocks[name] = []
+        elif name in blocks:
+            blocks[name].append(line)
+    return {n: "\n".join("\n".join(b).rstrip().splitlines()[-TAIL:]) for n, b in blocks.items()}
 
 
 SUMMARY_LINE = re.compile(r"^  (PASS|FAIL)  (\S+)\s+([^:\s]+): (.+?): (.*)$")

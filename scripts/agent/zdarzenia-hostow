@@ -274,7 +274,7 @@ def run_identity(run, cfg):
     wf = run.get("workflow")
     name = next((n for n, p in profiles.items() if wf in ((p or {}).get("workflows") or [])), "inny")
     split = bool((profiles.get(name) or {}).get("tokeny_rozdzielone"))
-    if wf == "homelab-pr":  # only homelab-pr has the context node (kontekst --cezar)
+    if wf == "homelab-pr":  # only homelab-pr resolves the domain agent
         try:
             tg = kontekst().targets(text=run.get("task") or "")
         except Exception:

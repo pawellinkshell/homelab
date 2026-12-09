@@ -1,10 +1,10 @@
 # Pocket ID: logowanie passkeyami
 
-[Pocket ID](https://pocket-id.org) to dostawca tożsamości (OIDC), który loguje **tylko passkeyami** (Face ID, Touch ID, Windows Hello). Usługi domu, które umieją OIDC, będą logować przez niego ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231), plan: [Jedno logowanie](../../docs/logowanie.md)). Na razie działa sam Pocket ID: żadna usługa nie jest jeszcze do niego podpięta. Jedno logowanie dla usług bez własnego logowania (forward auth, [HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)) działa w tym stosie po włączeniu ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) — sekcja [niżej](#jedno-logowanie-forward-auth).
+[Pocket ID](https://pocket-id.org) to dostawca tożsamości (OIDC), który loguje **tylko passkeyami** (Face ID, Touch ID, Windows Hello). Usługi domu, które umieją OIDC, będą logować przez niego ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231), plan: [Jedno logowanie](../../../../docs/logowanie.md)). Na razie działa sam Pocket ID: żadna usługa nie jest jeszcze do niego podpięta. Jedno logowanie dla usług bez własnego logowania (forward auth, [HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)) działa w tym stosie po włączeniu ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) — sekcja [niżej](#jedno-logowanie-forward-auth).
 
 | Pole | Wartość |
 |---|---|
-| Adres | **`https://lab.home:1411`** (Caddy w CT 107, własne CA, [`deploy/lab`](../lab/README.md)) |
+| Adres | **`https://lab.home:1411`** (Caddy w CT 107, własne CA, [`deploy/lab`](../../../../deploy/lab/README.md)) |
 | Host | CT 109 `krytyczne` (od [HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370), wcześniej CT 101), katalog `/opt/pocket-id` |
 | Port w LAN | `192.168.51.26:1411`, tylko dla Caddy i testu zdrowia (`/healthz`); przez `http://` passkeye nie działają. `192.168.51.26:4180`: oauth2-proxy (forward auth), tylko dla Caddy, po włączeniu profilu `sso` |
 | Obraz | `ghcr.io/pocket-id/pocket-id` i `quay.io/oauth2-proxy/oauth2-proxy` (wersje przypięte z digestem; Renovate + WUD) |
@@ -63,7 +63,7 @@ Usługi bez własnego logowania (Spliit, odtwarzacz wizjera, panel „Dom”, Wi
 | Homepage (panel admina) | `import sso admin` po przeniesieniu na HTTPS: dziś woła `http://` API, które strona `https://` blokuje ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) | `hoststats` i inne API wołane z serwera Homepage (`192.168.51.12`) i z `192.168.51.10` | port `3000` |
 | Cezar | blok `https://lab.home:4321` usunięty przed wyłączeniem Cezara ([HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)) | — | — |
 
-Wyjątek dla API maszynowego w bloku usługi: `@maszyna remote_ip 192.168.51.10` + `handle @maszyna { reverse_proxy … }`, reszta w `handle { import sso … }` (wzór w [`deploy/lab/Caddyfile`](../lab/Caddyfile)). Porty w LAN zamykamy dopiero po tygodniu działania logowania; w Dockerze port opublikowany na `192.168.51.12` widzi cała sieć, więc ograniczenie do CT 107 wymaga reguły zapory (`DOCKER-USER`) albo zapory z [HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49).
+Wyjątek dla API maszynowego w bloku usługi: `@maszyna remote_ip 192.168.51.10` + `handle @maszyna { reverse_proxy … }`, reszta w `handle { import sso … }` (wzór w [`deploy/lab/Caddyfile`](../../../../deploy/lab/Caddyfile)). Porty w LAN zamykamy dopiero po tygodniu działania logowania; w Dockerze port opublikowany na `192.168.51.12` widzi cała sieć, więc ograniczenie do CT 107 wymaga reguły zapory (`DOCKER-USER`) albo zapory z [HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49).
 
 ### Włączenie
 

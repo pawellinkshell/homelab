@@ -5,10 +5,11 @@ service: langfuse
 domain: agent-factory
 code_refs: [deploy/langfuse/**, .ai/cezar/services/langfuse/events.yaml, .ai/cezar/services/langfuse/invariants.yaml, .ai/cezar/services/langfuse/agent.yaml]
 docs: [deploy/langfuse/README.md, docs/langfuse.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T22:00:00Z}
 stale_after: "2027-02-21"
 ---
 # Langfuse (service card)
+Module (tier 2, domain foundations): [modules/langfuse](../../../modules/langfuse/card.md).
 
 Context „Wykonanie” (`execution`) of domain agent-factory: traces of agent work. Facts (stack, importer, disk, keys) stay in card [langfuse](../../../okf/langfuse.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
