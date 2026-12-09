@@ -3,7 +3,7 @@ type: Module
 description: deploy/smoke in CT 103: smoke every 30 min, renowacja (deploy after every merge + rollback + drift), drift check, image cleanup.
 code_refs: [deploy/smoke/**, scripts/smoke/**, .ai/platform/services/smoke/agent/events.yaml, .ai/platform/services/smoke/agent/invariants.yaml, .ai/platform/services/smoke/agent/agent.yaml]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T21:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T22:30:00Z}
 stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)
@@ -21,7 +21,7 @@ Context „Wdrożenia” (`deployments`) of domain platform. Renowacja and Jev s
 - Coverage (HOM-583): every `[apps]` stack and `[deploy]` component in `deploy/pve-op/policy.toml` has a `smoke.STACKS` entry; `test_smoke.py` (`Coverage`) fails on a new one without it. Stacks with no page or gate path get `kontenery(stack, host)` (`docker ps` of the compose project over `ssh docker`/`ssh krytyczne`, same rule as wdroz `health()`, which then is not repeated); components get `jednostki(target, units)` (`ssh pve-op status`, `Active: active` passes; units must be in the target's `read_units`, tested); `jednostka(target, unit, oneshot=True)` for a oneshot service passes `inactive` too and fails only `failed` (`homelab-tmp-clean.service`, HOM-848). Component `orca` (was `cezar`, renamed in HOM-1275) does not check `cezar.service` (HOM-1032, Cezar stopped in HOM-662). `NO_SMOKE` in wdroz.py is empty. A unit the owner installs by hand in CT 103 (`merge-guard`, HOM-811) uses `usluga_lokalna`: local `systemctl is-active`, no unit file = SKIP.
 - HOM-1146 (T8.0c of HOM-1117): `scripts/smoke/stosy.py` resolves a stack's directory, `.ai/modules/<x>/kod/` before `deploy/<x>/` (D12), and lists `[apps]`/`[deploy]` names from pve-op `policy.toml`; `wdroz.py` and `renowacja.py` import it (HOM-1154) from their own directory, so its copy is in `deploy/smoke/manifest.json`; the installed copy passes `root` explicitly.
 - App checks go through the gate [bramka](../../bramka/agent/card.md); `test_smoke.py` fails on a direct app port.
-- `langfuse` (HOM-519) is the one direct check outside the gate: `GET 192.168.51.27:3000/api/public/health` wants `"OK"`; CT 103 has its own `103.fw` rule for it (the importer sends traces there too).
+- `langfuse` (HOM-519) is the one direct check outside the gate: `GET 192.168.51.27:3000/api/public/health` wants `"OK"` (`langfuse_health`, named in `.ai/modules/langfuse/module.yaml` since HOM-1370); CT 103 has its own `103.fw` rule for it (the importer sends traces there too).
 
 - HOM-625 `docker-op`: each CT 101 caller has its own host variable (`WDROZ_SSH_HOST`, `SMOKE_SSH_HOST`, `SPRZATANIE_SSH_HOST`, default `docker`); a value ending in `-op` sends `ct101-op` words (`ps`, `sonda`, `obrazy`, `usun-obraz`, `cache-prune`, `df`) instead of shell text. Component `ct101-op` is in `KOMPONENTY` and `RECZNE` (CT 101 changes only at night, renowacja runs by day); its smoke = `ssh docker-op help`.
 ## Do
