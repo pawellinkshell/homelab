@@ -62,7 +62,7 @@ plugins:
   - recordings
   - spotifylib
 
-# libnorm.py (repo .ai/modules/beets/kod): porządek w całej bibliotece po imporcie, `beet libnorm`.
+# libnorm.py (repo deploy/beets): porządek w całej bibliotece po imporcie, `beet libnorm`.
 pluginpath: [/plugins]
 
 playlist:
