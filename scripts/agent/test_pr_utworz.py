@@ -102,6 +102,9 @@ class Repo(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             def write(files, msg):
                 for name, text in files.items():
+                    if text is None:  # absent in this commit: a base-only path is a rename source
+                        Path(d, name).unlink(missing_ok=True)
+                        continue
                     Path(d, name).parent.mkdir(parents=True, exist_ok=True)
                     Path(d, name).write_text(text, encoding="utf-8")
                 git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -109,7 +112,7 @@ class Repo(unittest.TestCase):
                 subprocess.run(git + ["commit", "-qm", msg], check=True)
 
             subprocess.run(["git", "init", "-q", "-b", "hom-9-x", d], check=True)
-            write({name: base for name, (base, _) in changes.items()}, "chore: base (HOM-9)")
+            write({name: base for name, (base, _) in changes.items() if base is not None}, "chore: base (HOM-9)")
             write({name: head for name, (_, head) in changes.items()}, "chore: change (HOM-9)")
             if local:
                 write(local, "chore: unpushed (HOM-9)")
@@ -275,10 +278,46 @@ class DeployPlan(Repo):
             code, _, err, send, _ = self.plan_run(self.REST, mode=edit)
             self.assertEqual((code, send.call_count), (0, 1), err)
 
+    def test_a_pure_stack_move_is_class_b_with_the_generated_step(self):
+        # HOM-1330 A1, A2: a content-free git mv is one renamed entry (as on GitHub), no extra removed one
+        body = "services:\n  app:\n    image: spliit\n"
+        move = {"deploy/spliit/compose.yml": (body, None), ".ai/modules/spliit/kod/compose.yml": (None, body)}
+        code, out, err, _, _ = self.plan_run(self.REST, change=move)
+        self.assertEqual(code, 0, err)
+        self.assertIn("Klasa: B", out)
+        self.assertIn("Wdrożenie: `ssh pve-op app-deploy spliit`; " + self.REST, out)
+
     def test_a_change_that_needs_no_plan_reads_no_policy(self):
         code, _, err, _, src = self.plan_run("", change={"docs/a.md": ("a\n", "b\n")})
         self.assertEqual(code, 0, err)
         src.assert_not_called()
+
+
+class StackMoveModes(unittest.TestCase):
+    """HOM-1330 review B3: a stack move that also changes the file mode is class C, as pr-etykiety
+    counts it with add_modes(); the same move without a mode change stays B."""
+
+    def klasa(self, chmod):
+        with tempfile.TemporaryDirectory() as d:
+            git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "-q", d], check=True)
+            Path(d, "deploy/spliit").mkdir(parents=True)
+            Path(d, "deploy/spliit/compose.yml").write_text("services:\n  app:\n    image: spliit\n", encoding="utf-8")
+            subprocess.run(git + ["add", "."], check=True)
+            subprocess.run(git + ["commit", "-qm", "base"], check=True)
+            Path(d, ".ai/modules/spliit/kod").mkdir(parents=True)
+            subprocess.run(git + ["mv", "deploy/spliit/compose.yml", ".ai/modules/spliit/kod/compose.yml"], check=True)
+            if chmod:
+                subprocess.run(git + ["update-index", "--chmod=+x", ".ai/modules/spliit/kod/compose.yml"], check=True)
+            subprocess.run(git + ["commit", "-qm", "move"], check=True)
+            with mock.patch.object(cf, "ROOT", d), mock.patch.object(pu, "ROOT", d):
+                files = pu.diff_files("HEAD~1", "HEAD")
+        self.assertEqual([f["status"] for f in files], ["renamed"])
+        return cf.klasa(files)
+
+    def test_a_mode_change_makes_the_move_class_c(self):
+        self.assertEqual(self.klasa(chmod=False), "B")
+        self.assertEqual(self.klasa(chmod=True), "C")
 
 
 class MovedCard(Repo):

@@ -1752,7 +1752,7 @@
      "trigger": "container",
      "schedule": "ciągły",
      "host": "CT 101",
-     "source": "deploy/ezviz-proxy/*, docs/lenovo-pve.md:67",
+     "source": ".ai/modules/ezviz-proxy/kod/*, docs/lenovo-pve.md:67",
      "steps": [
       {
        "name": "pyezvizapi (chmura EZVIZ) -> MPEG-TS -> go2rtc RTSP :8554/drzwi",

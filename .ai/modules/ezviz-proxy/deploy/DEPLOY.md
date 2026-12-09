@@ -1,11 +1,11 @@
 # Deploy of module `ezviz-proxy`
 
-Deploy knowledge for the doorbell stack. Code stays in `deploy/ezviz-proxy/` until T8 (HOM-867, D1); this file only routes. Card: [ezviz-proxy](@/card.md); host: [CT 101](okf:infra/compute/docker).
+Deploy knowledge for the doorbell stack. Code lives in `.ai/modules/ezviz-proxy/kod/` (moved from `deploy/ezviz-proxy/` in T8, D12); this file only routes. Card: [ezviz-proxy](@/card.md); host: [CT 101](okf:infra/compute/docker).
 
-- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`): `docker-compose.yml`, `go2rtc.yaml` (restart `go2rtc`) and the three image files. Preview `ssh pve-op app-diff ezviz-proxy`; install with smoke and rollback: `python3 scripts/smoke/wdroz.py ezviz-proxy`, or `ssh pve-op app-deploy ezviz-proxy`. [`deploy/ezviz-proxy/manifest.json`]
-- Local image `homelab/ezviz-proxy:local`: `Dockerfile`, `entrypoint.sh` and `requirements.txt` are in the manifest with `build`, so `app-deploy` rebuilds it when they change; renowacja skips the auto deploy of such a merge, follow [image-rebuild](@/skills/image-rebuild/SKILL.md). [`deploy/ezviz-proxy/manifest.json`; `deploy/smoke/renowacja.py:645-649`]
+- Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`): `docker-compose.yml`, `go2rtc.yaml` (restart `go2rtc`) and the three image files. Preview `ssh pve-op app-diff ezviz-proxy`; install with smoke and rollback: `python3 scripts/smoke/wdroz.py ezviz-proxy`, or `ssh pve-op app-deploy ezviz-proxy`. [`.ai/modules/ezviz-proxy/kod/manifest.json`]
+- Local image `homelab/ezviz-proxy:local`: `Dockerfile`, `entrypoint.sh` and `requirements.txt` are in the manifest with `build`, so `app-deploy` rebuilds it when they change; renowacja skips the auto deploy of such a merge, follow [image-rebuild](@/skills/image-rebuild/SKILL.md). [`.ai/modules/ezviz-proxy/kod/manifest.json`; `deploy/smoke/renowacja.py:645-649`]
 - Not in the manifest, never touched by a deploy: `.env` and `data/` (EZVIZ token). [manifest `description`]
-- A `deploy/ezviz-proxy/` change is class B (stack in `scripts/agent/klasy.json` `stosy`): merge, then deploy and verify. [`scripts/agent/klasy.json:79`]
+- A `.ai/modules/ezviz-proxy/kod/` change is class B (stack in `scripts/agent/klasy.json` `stosy`): merge, then deploy and verify. [`scripts/agent/klasy.json:79`]
 - Automatic: Renovate automerges compose-only go2rtc updates and renowacja deploys them (`AUTO`); a Renovate PR with image files stays with the owner and gets no auto deploy. [`renovate.json:51-77`; `deploy/smoke/renowacja.py:72,645-649`; `docs/aktualizacje.md:130`]
 - Rollback: `app-rollback` restores the files of the last `app-deploy` (24 h), removes the ones it added, then rebuilds from that set; it does not restore the previous image, and a failed rollback build cannot be re-run. Tag the image `homelab/ezviz-proxy:pre-deploy` before a rebuilding deploy; recovery commands: README „Kopia i aktualizacje”. [`docs/aktualizacje.md:220`]
 - First install (directory, `.env`, owner login, HA Generic camera): README „Wdrożenie” steps 1–5; the login is [account-login](@/skills/account-login/SKILL.md).
