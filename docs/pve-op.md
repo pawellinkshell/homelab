@@ -107,7 +107,7 @@ ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z mani
 | `bramka` | CT 108 | bramka podglądu agentów ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)): pliki w `/usr/local/lib/bramka`, restart `bramka.service` (`docker compose up`) przy zmianie stosu; `bramka.env` w CT zapisuje tylko właściciel |
 | `unattended-upgrades` | CT 101–104 | restart timerów `apt-daily*`; **tylko w nocy** (CT 101 i 102) |
 
-Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Dockera w CT 101 (osobna operacja `app-deploy`, [niżej](#stosy-dockera-w-ct-101-app-deploy)), pliki w CT 103 (`cezar-api`), bramka Jev w CT 104 (instaluje ją `cezar-repo-sync`).
+Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Dockera w CT 101 (osobna operacja `app-deploy`, [niżej](#stosy-dockera-w-ct-101-app-deploy)), pliki w CT 103, bramka Jev w CT 104 (instaluje ją `cezar-repo-sync`).
 
 **Ograniczenia w kodzie** (manifest ani polityka ich nie zmieni):
 
@@ -237,7 +237,7 @@ Zadanie z operacją root na `pve` (np. „zrestartuj Caddy w CT 104”, „zaktu
 3. **Recenzja** (osobny agent): macierz PASS/FAIL. Czy każda operacja jest potrzebna, czy cele są właściwe, czy plan omija okna i listę zakazanych, czy przed ryzykowną zmianą jest snapshot. Werdykt jest przypięty do skrótu SHA-256 planu.
 4. **Wykonanie** (polecenie): `hostop.py execute` sprawdza plan jeszcze raz i wymaga recenzji PASS dla tego samego skrótu. Plan zmieniony po recenzji nie zostanie wykonany. Potem wywołuje `ssh pve-op <op> <arg…>` po kolei i zatrzymuje się na pierwszym błędzie.
    Przed każdą operacją zapisuje na dysk intencję (skrót planu, numer operacji, `op`, argumenty), po niej wynik (kod wyjścia), w dzienniku `host-op-journal.jsonl` w katalogu git przebiegu (HOM-530). Ponowne `execute` tego samego planu pomija operacje zakończone sukcesem i powtarza tę, która zwróciła błąd. Jeśli jakaś operacja ma intencję bez wyniku (proces padł w jej trakcie), `execute` niczego nie uruchamia, także po przepisaniu planu, i kończy się kodem 3, „skutek nieznany”. Wtedy sprawdzasz stan hosta i usuwasz dziennik. Status planu i każdej operacji trafia do `host-op-result.json` i do raportu.
-5. **Weryfikacja i raport** (agent): wynik każdego wywołania, stan z `pve-diag`, co zostaje dla Ciebie. W trybie cienia raport mówi wprost, że nic się nie zmieniło. Raport to odpowiedź agenta w przebiegu (`cezar-api show <id>`), bez osobnego pliku.
+5. **Weryfikacja i raport** (agent): wynik każdego wywołania, stan z `pve-diag`, co zostaje dla Ciebie. W trybie cienia raport mówi wprost, że nic się nie zmieniło. Raport to odpowiedź agenta w przebiegu (`python3 scripts/orca/rejestr.py tekst <id>`), bez osobnego pliku.
 
 Pierwszy przebieg na żywo (`6a821a2f`, 2026-11-08, $1.03): `status` → `restart 104 caddy.service` → `status`. Plan, sprawdzenie, recenzja i wykonanie przeszły, a `pve-op` zapisał restart w trybie cienia (`shadow: would run`).
 

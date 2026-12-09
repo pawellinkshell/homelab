@@ -4,7 +4,7 @@ description: Engine part cezar - the old agent task runner in CT 104, being reti
 domain: agent-factory
 code_refs: []
 docs: [deploy/orca/README.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T00:50:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T19:33:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: cezar (retiring)
@@ -27,4 +27,4 @@ Part of [engine](../card.md). Host: [cezar](okf:infra/compute/cezar) (CT 104). B
 - Never add a Cezar-only feature; route it to [orca](../orca/card.md).
 
 ## Check
-- `cezar-api runs` from CT 103 (Cezar runs), or the Orca registry for Orca runs. [card cezar]
+- Cezar is stopped (HOM-662); runs are in the Orca registry: `python3 scripts/orca/rejestr.py runs` from CT 103. [card cezar]

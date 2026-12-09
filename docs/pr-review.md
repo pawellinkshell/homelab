@@ -230,9 +230,9 @@ Etykiet `obszar:*` skrypt nie nadaje od HOM-816 (nic ich nie czytało). Stare et
 | Włączyć z powrotem | `rm ~/.config/homelab/automerge-disabled` |
 | Sprawdzić PR bez merge'u | `~/homelab/scripts/agent/automerge <PR> --check` |
 | Log prób merge'u | `~/.local/state/claude-automerge/log.jsonl` |
-| Przebiegi recenzji | `cezar-api runs` (workflow `pr-review`) |
+| Przebiegi recenzji | `python3 scripts/orca/rejestr.py runs` (workflow `pr-review`) |
 
-Przy wyłączonym auto-merge recenzja Cezara działa dalej, a każdy PR merge'ujesz Ty.
+Przy wyłączonym auto-merge recenzja działa dalej, a każdy PR merge'ujesz Ty.
 
 ## Koszt
 

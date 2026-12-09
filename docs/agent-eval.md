@@ -197,7 +197,7 @@ python3 scripts/orca/automatyzacje list              # homelab/agent-eval: on, n
 
 - Przebieg cotygodniowy i po aktualizacji Claude Code: `wlaczona: false` przy `homelab/agent-eval` w [`.ai/orca/automatyzacje.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/automatyzacje.yaml), przez PR, potem `automatyzacje apply`. `cezar-npm-update` czyta to pole z `main`.
 - Automatyzacja Cezara, dopóki istnieje: pauza w panelu (Automations → `agent-eval` → Pause).
-- **Wycofanie HOM-1040** (powrót do Cezara): oba kroki naraz, bo pauza w Cezarze nie wraca z repo przy revercie. 1) `wlaczona: false` przez PR i `automatyzacje apply`; 2) wznowienie automatyzacji Cezara: panel (Automations → `agent-eval` → Resume) albo `cezar-api POST /automations/<id>/resume '{}'`; sprawdzenie: `cezar-api GET /automations` pokazuje `agent-eval` jako `enabled` z najbliższą niedzielą 10:00. Bez kroku 2 nie działa żaden przebieg cotygodniowy.
+- **Wycofanie HOM-1040** (powrót do Cezara): oba kroki naraz, bo pauza w Cezarze nie wraca z repo przy revercie. 1) `wlaczona: false` przez PR i `automatyzacje apply`; 2) przywrócenie zatrzymanego Cezara (HOM-662) według [`deploy/orca/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md) i wznowienie jego automatyzacji w panelu (Automations → `agent-eval` → Resume); sprawdzenie: panel pokazuje `agent-eval` jako `enabled` z najbliższą niedzielą 10:00. Bez kroku 2 nie działa żaden przebieg cotygodniowy.
 
 ## Dodanie przypadku
 
