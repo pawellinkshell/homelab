@@ -4,6 +4,7 @@
 # Base image is updated by Renovate; isync, SASL modules and Node.js come from Debian at build time.
 # Claude Code (HOM-224): odsiew's weekly rule review runs `claude -p` on the owner's Claude
 # subscription; its version is updated by Renovate (custom regex on the ARG below).
+# app-deploy rebuilds the image when this file changes (manifest "build", HOM-1349).
 FROM python:3.13.18-slim-trixie@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
 
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
