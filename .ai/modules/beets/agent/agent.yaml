@@ -13,7 +13,7 @@ context:
   - .ai/modules/beets/deploy/DEPLOY.md
   - .ai/domains/personal-data/card.md
   - .ai/domains/personal-data/wiring.yaml
-  - .ai/okf/media.md      # shared media facts; its code_refs cover deploy/beets
+  - .ai/okf/media.md      # shared media facts; its code_refs cover .ai/modules/beets/kod
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -23,7 +23,7 @@ tools:
   host:
     - ssh pve-op app-diff beets
     - ssh pve-op app-deploy beets   # or scripts/smoke/wdroz.py beets
-write_paths: [deploy/beets/**, .ai/okf/media.md, .ai/modules/beets/**]
+write_paths: [.ai/modules/beets/kod/**, .ai/okf/media.md, .ai/modules/beets/**]
 never:
   - delete music (worse copies go to /mnt/crucial/cache/muzyka-odlozone)
   - run a bulk library change without a copy in cache/muzyka-przed-hom<N>

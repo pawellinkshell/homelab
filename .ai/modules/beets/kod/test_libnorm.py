@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for deploy/beets/libnorm.py (HOM-104). Run: python3 deploy/beets/test_libnorm.py"""
+"""Tests for .ai/modules/beets/kod/libnorm.py (HOM-104). Run: python3 .ai/modules/beets/kod/test_libnorm.py"""
 import importlib.util
 import os
 import sys

@@ -104,11 +104,11 @@
 - Porządek w muzyce:
     - beets:
         icon: mdi-music-box-multiple
-        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/beets/README.md#jak-dodać-nową-muzykę
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/beets/kod/README.md#jak-dodać-nową-muzykę
         description: Porządek w muzyce · nowe albumy wgrywaj przez FileBrowser · bez własnej strony
     - Essentia:
         icon: mdi-waveform
-        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/beets/README.md#nastrój-i-style
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/beets/kod/README.md#nastrój-i-style
         description: Analiza dźwięku i rozpoznawanie utworów (Shazam) dla beets · bez własnej strony · playlisty „Nastrój” i „Tempo” w Navidrome
 
 - Dom:
