@@ -65,7 +65,8 @@ GLYPH = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "w_toku": "⏳ w toku", "brak":
          "nieznane_1": "⚠️ nieznane (1)", "nieznane_2": "⚠️ nieznane (2)", "LIMIT": "⏸ limit",
          "nie_dotyczy": "— nie dotyczy",
          "za_main": "↻ w tyle za main (bez rundy)",
-         "limit_recenzji": "⛔ limit recenzji (bez powtórki)"}
+         "limit_recenzji": "⛔ limit recenzji (bez powtórki)",
+         "odrzucona": "✅ odrzucona przez właściciela"}  # HOM-1251
 STAGE_NAMES = (("wejscie", "Wejście"), ("ci", "CI"), ("run_checks", "run_checks"),
                ("recenzja_claude", "Recenzja Claude"), ("recenzja_codex", "Recenzja Codex"),
                ("ewaluacja", "Ewaluacja"))

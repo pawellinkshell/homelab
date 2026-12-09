@@ -872,6 +872,53 @@ class EndToEndTest(unittest.TestCase):
         (self.tmp / "statuses.json").unlink()
         self.assertEqual(self.run_am().returncode, 0)
 
+    def test_hom1251_a2_b_dismissed_only_by_the_root_line_of_the_head(self):
+        f = Path(_mkdtemp()) / "rundy"
+        f.write_text("87 2 HOM-1\n87 B %s HOM-1251 panel x\n88 B %s\n" % (SHA, OLD))
+        f.chmod(0o644)
+        me = os.getuid()
+        self.assertTrue(am.b_dismissed_for(87, SHA, f, owner=me))
+        self.assertFalse(am.b_dismissed_for(87, OLD, f, owner=me))  # A3: another head
+        self.assertFalse(am.b_dismissed_for(88, OLD, f, owner=me))  # no HOM-xx
+        self.assertFalse(am.b_dismissed_for(87, SHA, f, owner=me + 1))  # not the owner's file
+        f.chmod(0o664)
+        self.assertFalse(am.b_dismissed_for(87, SHA, f, owner=me))
+        self.assertFalse(am.b_dismissed_for(87, SHA, f.with_name("missing"), owner=me))
+
+    def test_hom1251_a1_a4_dismissal_passes_a_finished_b_fail_only(self):
+        fail = review_run(workflow="pr-review-b", rid="r2", verdict="failed")
+        running = review_run(workflow="pr-review-b", rid="r2", status="running", verdict="pending")
+        broken = review_run(workflow="pr-review-b", rid="r2", status="failed", verdict="failed")
+        k = ["cannot list the agent folders at the base for the write_paths check"]  # K1–K3 stay
+        self.assertEqual(am.second_reasons([fail], 87, SHA, [], None, None, dismissed=True)[0], k)
+        for runs in ([fail], [running], [broken], []):
+            out = am.second_reasons(runs, 87, SHA, [], None, None, dismissed=runs != [fail])[0]
+            self.assertTrue(any("pr-review-b" in x or "no pr-review-b" in x for x in out), runs)
+        at = "2026-11-08T1%d:00:00Z"
+        real = am.call
+        try:
+            for b, want in (("failure", []), ("pending", ["status Cezar review B of aaaaaaa is pending"])):
+                sts = [{"context": "Cezar review", "state": "success", "created_at": at % 0},
+                       {"context": "Cezar review B", "state": b, "created_at": at % 1}]
+                am.call = lambda argv, s=sts: subprocess.CompletedProcess(argv, 0, json.dumps(s), "")
+                self.assertEqual(am.status_reasons(SHA, dismissed=True), want)
+                self.assertTrue(am.status_reasons(SHA))
+            sts[0]["state"] = "failure"  # A4: never the first review
+            self.assertTrue(am.status_reasons(SHA, dismissed=True))
+        finally:
+            am.call = real
+
+    def test_hom1251_a2_an_agents_own_file_dismisses_nothing(self):
+        self.class_b("title: Homelab\n")
+        self.fixture(cezar=[review_run(), review_run(workflow="pr-review-b", rid="r2", verdict="failed")])
+        mine = self.tmp / "rundy"
+        mine.write_text("87 B %s HOM-1251\n" % SHA)
+        mine.chmod(0o644)
+        r = self.run_am(AUTOMERGE_ROUNDS_FILE=str(mine))  # not root's: no dismissal
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("pr-review-b", r.stdout)
+        self.assertIs(self.log()[-1]["review_b_dismissed"], False)
+
     def test_class_b_secret_in_added_line(self):
         self.class_b("title: Homelab\n", patch="@@ -0,0 +1 @@\n+token: ghp_" + "A1b2" * 10 + "\n")
         r = self.run_am()

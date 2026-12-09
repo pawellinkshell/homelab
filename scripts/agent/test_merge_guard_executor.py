@@ -44,6 +44,7 @@ class PR:
     def __init__(self, number, klasa="C", needs_eval=False, sha=HEAD):
         self.number, self.klasa, self.needs_eval, self.sha = number, klasa, needs_eval, sha
         self.results, self.running = [], set()
+        self.b_dismissed = False  # HOM-1251
 
     def add(self, stage, state, at, reset_at=None):
         self.results.append(Result(self.sha, stage, state, at, reset_at=reset_at))
@@ -52,7 +53,8 @@ class PR:
         intake = Result(self.sha, Stage.INTAKE, State.PASS, now, klasa=self.klasa,
                         needs_eval=self.needs_eval)
         return Facts(self.number, self.sha, tuple([intake] + self.results),
-                     frozenset((self.sha, s) for s in self.running), url="https://x/pull/%d" % self.number)
+                     frozenset((self.sha, s) for s in self.running), url="https://x/pull/%d" % self.number,
+                     b_dismissed=self.b_dismissed)
 
 
 class CiPR(PR):

@@ -34,6 +34,13 @@ def body(pr=901, n=1, hom="HOM-1011", kod=None):
     return urllib.parse.urlencode({"pr": pr, "n": n, "hom": hom, "kod": kod or code()}).encode()
 
 
+SHA = "ab" * 20
+
+
+def bbody(pr=901, sha=SHA, hom="HOM-1251", kod=None):
+    return urllib.parse.urlencode({"pr": pr, "sha": sha, "hom": hom, "kod": kod or code()}).encode()
+
+
 class Totp(unittest.TestCase):
     def test_rfc4226_vectors(self):
         key = b"12345678901234567890"
@@ -131,6 +138,41 @@ class Grant(unittest.TestCase):
         later = NOW + mgr.LOCKOUT + 60
         self.assertEqual(self.grant(body(n=3, kod=code(later)), later)["przydzial"], 3)
 
+    def dismiss(self, data, now=NOW):
+        return mgr.dismiss_b(data, now, self.rounds, self.secret, self.state)
+
+    def test_hom1251_a1_dismissal_appends_the_line_the_reader_sees(self):
+        reply = self.dismiss(bbody())
+        self.assertEqual(self.text().splitlines()[-1], "901 B %s HOM-1251 panel 2027-01-15T08:00Z" % SHA)
+        self.assertEqual(reply["sha"], SHA)
+        self.assertTrue(sources.b_dismissed(self.rounds, 901, SHA, owner=os.getuid()))
+        self.assertFalse(sources.b_dismissed(self.rounds, 901, "cd" * 20, owner=os.getuid()))
+        self.assertEqual(sources.extra_rounds(self.rounds, 901, owner=os.getuid()), 1)  # rounds kept
+
+    def test_hom1251_a2_a_bad_replayed_or_malformed_request_writes_nothing(self):
+        before = self.text()
+        wrong = "000000" if code() != "000000" else "111111"
+        for data, status in ((bbody(kod=wrong), 403), (bbody(sha="ab" * 19), 400),
+                             (bbody(sha="AB" * 20), 400), (bbody(pr=0), 400), (bbody(hom="x"), 400),
+                             (bbody() + b"&sha=" + SHA.encode(), 400)):
+            with self.assertRaises(mgr.Refused) as e:
+                self.dismiss(data)
+            self.assertEqual(e.exception.code, status, data)
+        self.assertEqual(self.text(), before)
+        self.dismiss(bbody())
+        with self.assertRaises(mgr.Refused) as e:  # the same code again: replay
+            self.dismiss(bbody(sha="cd" * 20))
+        self.assertEqual(e.exception.code, 403)
+        self.assertNotIn("cd" * 20, self.text())
+
+    def test_hom1251_a2_dismissal_shares_the_lockout(self):
+        wrong = "000000" if code() != "000000" else "111111"
+        for i in range(mgr.MAX_BAD):
+            self.refused(body(kod=wrong), 403, now=NOW + i)
+        with self.assertRaises(mgr.Refused) as e:
+            self.dismiss(bbody(), now=NOW + 10)
+        self.assertEqual(e.exception.code, 429)
+
     def test_unreadable_state_refuses(self):
         with open(self.state, "w") as f:
             f.write("{zepsute")
@@ -221,6 +263,29 @@ class Http(unittest.TestCase):
         with open(self.rounds) as f:
             self.assertRegex(f.read().splitlines()[-1], r"^901 3 HOM-1011 panel ")
 
+    def test_hom1251_b_form_shows_the_sha_and_posts_to_odrzuc_b(self):
+        status, headers, text = self.call("/b?pr=901&sha=%s&hom=HOM-77" % SHA)
+        self.assertEqual(status, 200)
+        self.assertIn('<form method="post" action="/odrzuc-b">', text)
+        self.assertIn('<input type="hidden" name="sha" value="%s">' % SHA, text)
+        self.assertIn("<code>%s</code>" % SHA, text)
+        self.assertIn('value="HOM-77"', text)
+        self.assertNotIn("<script", text)
+        # without a full SHA of a PR there is nothing to dismiss: no form
+        for query in ("/b?pr=901&sha=abc", "/b?sha=%s" % SHA, "/b?pr=901&sha=%3Cscript%3E"):
+            text = self.call(query)[2]
+            self.assertNotIn("<form", text)
+            self.assertNotIn("<script>", text)
+
+    def test_hom1251_good_dismissal_shows_the_line(self):
+        import time as t
+        status, _, text = self.call("/odrzuc-b", bbody(kod=code(t.time())))
+        self.assertEqual(status, 200, text)
+        self.assertIn("Uwagi recenzji B odrzucone", text)
+        with open(self.rounds) as f:
+            self.assertRegex(f.read().splitlines()[-1], r"^901 B %s HOM-1251 panel " % SHA)
+        self.assertEqual(self.call("/odrzuc-b", bbody(kod="abcdef"))[0], 400)
+
     def test_refusals_and_paths(self):
         status, _, text = self.call("/dodaj", body(kod="abcdef"))
         self.assertEqual(status, 400)
@@ -287,6 +352,7 @@ class Setup(unittest.TestCase):
 
     def test_reader_regex_and_base_are_the_same(self):
         self.assertEqual(mgr.ROUNDS_LINE.pattern, sources.ROUNDS_LINE.pattern)
+        self.assertEqual(mgr.B_LINE.pattern, sources.B_LINE.pattern)
         self.assertEqual((mgr.BASE_ROUNDS, mgr.MAX_N), (engine.MAX_ROUNDS, engine.MAX_EXTRA))
 
 

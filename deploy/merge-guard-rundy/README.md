@@ -8,6 +8,26 @@ stronę tej usługi ([http://192.168.51.15:8091](http://192.168.51.15:8091)) z t
 widzisz te same lampki (szare: limit bazowy, białe: dodane wcześniej, bursztynowe: dodajesz teraz),
 możesz zmienić wybór, wpisujesz kod z aplikacji TOTP i widzisz dopisaną linię.
 
+## Odrzucenie uwag recenzji B (HOM-1251)
+
+Gdy recenzja Codex (B) PR-a klasy B daje FAIL, a jej uwagi nie mają sensu, nie musisz wymuszać
+poprawek. W panelu merge-guard wiersz takiego PR-a ma link „Odrzuć uwagi B”. Otwiera on stronę
+`http://192.168.51.15:8091/b?pr=N&sha=…` z pełnym SHA commita. Wpisujesz kod TOTP, a usługa dopisuje
+do pliku rund linię `<PR> B <sha> HOM-xx panel <czas UTC>`.
+
+* Przed wpisaniem kodu porównaj SHA na stronie :8091 z SHA w komentarzu recenzji B z FAIL-em.
+  Usługa nie sprawdza, czy ten commit naprawdę ma FAIL. Zmieniony link z panelu mógłby więc
+  podsunąć nowszy commit, którego recenzja jeszcze nie przeszła.
+* Odrzucenie dotyczy tylko tego jednego commita. Nowy commit dostaje nową recenzję B i, jeśli
+  znów da FAIL, wymaga nowego odrzucenia.
+* merge-guard pokazuje wtedy „Recenzja Codex: odrzucona przez właściciela”, uruchamia ewaluację
+  i scala. Recenzja A, CI, `run_checks`, ewaluacja i K1–K3 dalej muszą przejść. Odrzucenie nie
+  zużywa rundy i nie podnosi limitu rund.
+* `automerge` czyta ten sam plik roota. Linia w pliku innego użytkownika niczego nie odrzuca.
+* Bez panelu: dopisz linię ręcznie w CT 103 (`echo "<PR> B <sha> HOM-xx powód" >> /etc/homelab/merge-guard-rundy`).
+* Odrzucenie podlega tym samym zasadom co rundy: zły albo użyty kod nic nie zapisuje, 5 złych kodów
+  blokuje obie strony na 15 min.
+
 ## Dlaczego osobna usługa i kod TOTP
 
 Plik rund należy do roota celowo (HOM-865): agent nie może sam dodać sobie rund. Panel :8090 i
@@ -15,8 +35,9 @@ wszyscy agenci w CT 103 działają jako `claude`, w LAN-ie bez logowania, więc 
 niczego nie dowodzi. Dowodzi tylko kod z Twojego telefonu. Sekret TOTP leży w
 `/etc/homelab/merge-guard-rundy.totp` (root, 0600) i żaden agent go nie odczyta.
 
-* `merge-guard-rundy.service` (root, port **8091**) ma jedno działanie: dopisuje jedną linię
-  `<PR> <N> HOM-xx panel <czas UTC>` do pliku rund. merge-guard bierze największe `N` danego PR-a.
+* `merge-guard-rundy.service` (root, port **8091**) ma jedno działanie na żądanie: dopisuje jedną
+  linię `<PR> <N> HOM-xx panel <czas UTC>` (rundy) albo `<PR> B <sha> HOM-xx panel <czas UTC>`
+  (odrzucenie recenzji B) do pliku rund. merge-guard bierze największe `N` danego PR-a.
 * Kod wpisujesz tylko na stronie usługi (port **8091**), nigdy w panelu. Panel serwuje użytkownik
   `claude`, więc agent mógłby zmienić jego stronę tak, żeby Twój kod poszedł na inny PR. Stronę
   :8091 serwuje root z plików, których agent nie zmieni. Sprawdź pasek adresu przed wpisaniem kodu.
