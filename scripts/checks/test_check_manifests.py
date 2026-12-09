@@ -19,7 +19,7 @@ class ModuleCode(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root)
         os.makedirs(os.path.join(root, "deploy", "pve-op"))
         shutil.copy(os.path.join(cm.ROOT, "deploy", "pve-op", "policy.toml"), os.path.join(root, "deploy", "pve-op"))
-        shutil.copytree(os.path.join(cm.ROOT, "deploy", "wymiana"), os.path.join(root, stack_dir))
+        shutil.copytree(os.path.join(cm.ROOT, ".ai", "modules", "wymiana", "kod"), os.path.join(root, stack_dir))
         if drop:
             os.remove(os.path.join(root, stack_dir, drop))
         out = io.StringIO()

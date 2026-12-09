@@ -1,6 +1,6 @@
 # Udostępnianie plików znajomym bez otwierania portów
 
-> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-16](https://linear.app/pawel-linkshell-homelab/issue/HOM-16). Badanie i rekomendacja; wdrożenie opisuje [`deploy/wymiana`](https://github.com/pawellinkshell/homelab/tree/main/deploy/wymiana) (instrukcja „Jak wysłać plik znajomemu”). **Decyzja właściciela (14 listopada 2026 r.): tak, Funnel tylko dla tej jednej instancji.** Wdrożenie: [HOM-257](https://linear.app/pawel-linkshell-homelab/issue/HOM-257). Opis funkcji zewnętrznych narzędzi pochodzi z ich dokumentacji i trzeba go potwierdzić w próbie (PoC) przed wdrożeniem.
+> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-16](https://linear.app/pawel-linkshell-homelab/issue/HOM-16). Badanie i rekomendacja; wdrożenie opisuje [`.ai/modules/wymiana/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/wymiana/kod) (instrukcja „Jak wysłać plik znajomemu”). **Decyzja właściciela (14 listopada 2026 r.): tak, Funnel tylko dla tej jednej instancji.** Wdrożenie: [HOM-257](https://linear.app/pawel-linkshell-homelab/issue/HOM-257). Opis funkcji zewnętrznych narzędzi pochodzi z ich dokumentacji i trzeba go potwierdzić w próbie (PoC) przed wdrożeniem.
 
 ## Wymagania
 
@@ -48,11 +48,11 @@ Link w Safari działa bez aplikacji. Własny iPhone: Tailscale na „On Demand�
 
 ## Wdrożenie (HOM-257)
 
-Stos [`deploy/wymiana`](https://github.com/pawellinkshell/homelab/tree/main/deploy/wymiana): FileBrowser Quantum (tylko `/mnt/crucial/wymiana`, port `8140` wyłącznie na `127.0.0.1`), kontener `sprzatanie` (kasuje pliki starsze niż 30 dni) i sidecar Tailscale `wymiana` z Funnel. Próba (PoC) potwierdziła w Quantum 2.0.2: hasło linku, termin ważności, limit pobrań, wgrywanie przez znajomego do udostępnionego folderu (opcja „allow create”) i odrzucanie ścieżek `../`. Szczegóły testu w README stosu. Do sprawdzenia po zalogowaniu węzła: link w Safari na iPhonie poza domem.
+Stos [`.ai/modules/wymiana/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/wymiana/kod): FileBrowser Quantum (tylko `/mnt/crucial/wymiana`, port `8140` wyłącznie na `127.0.0.1`), kontener `sprzatanie` (kasuje pliki starsze niż 30 dni) i sidecar Tailscale `wymiana` z Funnel. Próba (PoC) potwierdziła w Quantum 2.0.2: hasło linku, termin ważności, limit pobrań, wgrywanie przez znajomego do udostępnionego folderu (opcja „allow create”) i odrzucanie ścieżek `../`. Szczegóły testu w README stosu. Do sprawdzenia po zalogowaniu węzła: link w Safari na iPhonie poza domem.
 
 ## Zakres wdrożenia (pierwotny plan)
 
-1. `deploy/wymiana/` (compose: FileBrowser Quantum + sidecar Tailscale), katalog `/mnt/crucial/wymiana`, opis.
+1. `.ai/modules/wymiana/kod/` (compose: FileBrowser Quantum + sidecar Tailscale), katalog `/mnt/crucial/wymiana`, opis.
 2. Kafelek Homepage, backup (konfiguracja i `/var/lib/tailscale`; sama zawartość `wymiana` jest tymczasowa i może być poza backupem), automatyczne aktualizacje (Renovate + WUD).
 3. Timer czyszczący pliki starsze niż 30 dni.
 4. Test: link z hasłem i terminem w Safari na iPhonie poza domem, wygasanie, brak dostępu do `/mnt/crucial/media`.
