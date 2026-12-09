@@ -1,4 +1,4 @@
 # Pinned libraries for smart-home-inwentarz (HOM-267): Roomba (local MQTT) and Garmin Connect.
 # Installed into ~/.local/share/smart-home-inwentarz/venv; Renovate keeps the pins current.
 roombapy==2.0.2
-garminconnect==0.3.21
+garminconnect==0.3.22

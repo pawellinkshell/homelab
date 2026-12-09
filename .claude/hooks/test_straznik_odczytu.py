@@ -20,11 +20,14 @@ so = module_from_spec(spec_from_loader("straznik_odczytu", _l))
 _l.exec_module(so)
 
 FILES = {
-    ".ai/cezar/services/paperless/agent.yaml":
+    ".ai/platform/services/paperless/agent/agent.yaml":
         "service: paperless\nkind: service\ncontext:\n  - .ai/cezar/domains/documents.yaml  # dom\n"
         "  - docs/wspolne.md\nwrite_paths: [deploy/paperless/**, docs/dokumenty.md]\n",
-    ".ai/cezar/services/paperless/card.md": "---\n---\n",
-    ".ai/cezar/services/firefly/agent.yaml":
+    ".ai/platform/services/paperless/agent/card.md": "---\n---\n",
+    # an agent left only in the old folder is not read (HOM-1137)
+    ".ai/cezar/services/stary/agent.yaml": "service: stary\nwrite_paths: [deploy/stary/**]\n",
+    "deploy/stary/a": "x\n",
+    ".ai/platform/services/firefly/agent/agent.yaml":
         "service: firefly\nkind: service\nwrite_paths: [deploy/firefly/**, docs/finanse.md]\n",
     ".ai/cezar/domains/documents.yaml": "domain: documents\nservices: [paperless]\n",
     ".ai/okf/backup.md": "x\n",
@@ -62,7 +65,7 @@ class T(unittest.TestCase):
 
     def test_in_scope_reads_pass(self):
         for rel in ("deploy/paperless/compose.yaml", "docs/dokumenty.md", "docs/wspolne.md",
-                    ".ai/cezar/domains/documents.yaml", ".ai/cezar/services/paperless/card.md",
+                    ".ai/cezar/domains/documents.yaml", ".ai/platform/services/paperless/agent/card.md",
                     "CLAUDE.md", ".ai/okf/backup.md"):
             self.assertIsNone(self.run_hook("Read", rel), rel)
 
@@ -139,6 +142,26 @@ class T(unittest.TestCase):
         # docs/dokumenty.md and the old context file were only in the old agent.yaml
         self.assertIsNotNone(self.run_hook("Read", "docs/wspolne.md"))
         self.assertIsNotNone(self.run_hook("Read", "docs/dokumenty.md"))
+
+    def test_platform_agent_without_old_folder(self):  # HOM-1127 A1: a tree after T7
+        import shutil
+        shutil.rmtree(self.root / ".ai/cezar/services")
+        for rel, text in {
+            ".ai/platform/services/paperless/agent/agent.yaml":
+                "service: paperless\ncontext:\n  - docs/wspolne.md\nwrite_paths: [deploy/paperless/**]\n",
+            ".ai/platform/services/paperless/card.md": "x\n",
+        }.items():
+            p = self.root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        for rel in ("deploy/paperless/compose.yaml", "docs/wspolne.md", ".ai/platform/services/paperless/card.md"):
+            self.assertIsNone(self.run_hook("Read", rel), rel)
+        self.assertEqual(so.owners(self.root, "deploy/paperless/compose.yaml"), ["paperless"])
+
+    def test_old_folder_not_read(self):  # HOM-1137
+        self.assertEqual(so.owners(self.root, "deploy/stary/a"), [])
+        self.assertIsNone(self.run_hook("Read", "docs/inne.md", {"HOMELAB_ROLA": "stary"}))  # unknown role
+        self.assertIn("żaden wąski agent", self.run_hook("Read", "deploy/stary/a")["additionalContext"])
 
     def test_block_list(self):
         text = "context:\n  - a.md  # x\n  - 'b.md'\nnext: 1\n"

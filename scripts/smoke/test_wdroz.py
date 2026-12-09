@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Tests for scripts/smoke/wdroz.py (HOM-174). Run: python3 scripts/smoke/test_wdroz.py"""
 import io
+import json
 import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -33,7 +35,7 @@ class Wdroz(unittest.TestCase):
         with mock.patch.object(wdroz.e2e, "run_stos", side_effect=[bad] * 3 + [[]]) as r:
             rc, called = self.go({"app-deploy": (0, INSTALLED), "app-rollback": (0, "rolled back")},
                                  [PASS] * 4)
-        self.assertEqual((rc, called), (1, ["app-deploy", "app-rollback"]))
+        self.assertEqual((rc, called), (1, ["app-diff", "app-deploy", "app-rollback"]))
         self.assertEqual(r.call_args.args, ("homepage",))
         self.assertEqual(self.events[-1]["bledy"], ["homepage/e2e panel strona"])
         self.assertEqual(self.events[-1]["po_wycofaniu"], "ok")
@@ -42,7 +44,7 @@ class Wdroz(unittest.TestCase):
         skip = [{"stack": "homepage", "check": "e2e panel strona", "result": "SKIP",
                  "detail": "przeglądarka niedostępna"}]
         with mock.patch.object(wdroz.e2e, "run_stos", return_value=skip):
-            self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [PASS]), (0, ["app-deploy"]))
+            self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [PASS]), (0, ["app-diff", "app-deploy"]))
 
     def setUp(self):
         p = mock.patch.object(wdroz, "ledger", side_effect=self.events.append)
@@ -52,55 +54,59 @@ class Wdroz(unittest.TestCase):
 
     events = []
 
-    def go(self, ops, smokes, stack="homepage"):
+    def go(self, ops, smokes, stack="homepage", flags=()):
         """ops: {op: (rc, out)}; smokes: successive smoke.run results. Returns (rc, ops called)."""
         called = []
 
         def pve_op(op, s):
             called.append(op)
-            return ops[op]
+            return ops.get(op, (0, "")) if op == "app-diff" else ops[op]
         with mock.patch.object(wdroz, "pve_op", side_effect=pve_op), \
                 mock.patch.object(wdroz, "docker", return_value=(0, UP)), \
                 mock.patch.object(wdroz.smoke, "run", side_effect=list(smokes)), \
                 mock.patch.object(wdroz.time, "sleep"), \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            return wdroz.main([stack]), called
+            return wdroz.main([*flags, stack]), called
 
     def test_deploy_ok_smoke_ok(self):
-        self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [PASS]), (0, ["app-deploy"]))
+        self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [PASS]), (0, ["app-diff", "app-deploy"]))
+
+    def test_app_diff_failure_stops_before_deploy(self):
+        """HOM-1192 B5: app-diff runs first; a refusal (bad policy, CT down) deploys nothing."""
+        self.assertEqual(self.go({"app-diff": (3, "denied")}, []), (3, ["app-diff"]))
 
     def test_ct101_memory_warning_never_rolls_back(self):
         """HOM-551: a full CT 101 (other stacks) is ⚠️, not a reason to roll homepage back."""
         warn = [{"stack": "homepage", "check": "pamięć CT 101", "result": "WARN",
                  "detail": "pamięć CT 101 zajęta w 90 %"}]
-        self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [warn]), (0, ["app-deploy"]))
+        self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [warn]), (0, ["app-diff", "app-deploy"]))
         self.assertEqual(self.events[-1]["wynik"], "ok")
         self.assertFalse(self.events[-1]["wycofano"])
 
     def test_smoke_retries_before_rollback(self):
         rc, called = self.go({"app-deploy": (0, INSTALLED)}, [FAIL, FAIL, PASS])
-        self.assertEqual((rc, called), (0, ["app-deploy"]))
+        self.assertEqual((rc, called), (0, ["app-diff", "app-deploy"]))
 
     def test_smoke_fail_rolls_back(self):
         rc, called = self.go({"app-deploy": (0, INSTALLED), "app-rollback": (0, "rolled back")},
                              [FAIL] * 3 + [PASS])
-        self.assertEqual((rc, called), (1, ["app-deploy", "app-rollback"]))
+        self.assertEqual((rc, called), (1, ["app-diff", "app-deploy", "app-rollback"]))
 
     def test_rollback_failure_still_exits_1(self):
         rc, called = self.go({"app-deploy": (0, INSTALLED), "app-rollback": (3, "denied")},
                              [FAIL] * 3)
-        self.assertEqual((rc, called), (1, ["app-deploy", "app-rollback"]))
+        self.assertEqual((rc, called), (1, ["app-diff", "app-deploy", "app-rollback"]))
 
     def test_container_not_running_rolls_back_without_first_smoke(self):
         out = "pve-op: files installed, then not running after 60 s: homepage; previous files in x"
         rc, called = self.go({"app-deploy": (1, out), "app-rollback": (0, "")}, [PASS])
-        self.assertEqual((rc, called), (1, ["app-deploy", "app-rollback"]))
+        self.assertEqual((rc, called), (1, ["app-diff", "app-deploy", "app-rollback"]))
 
     def test_denied_or_restored_deploy_does_not_roll_back(self):
         for rc_in, out, want in ((3, "pve-op: denied", 3),
                                  (1, "config failed; previous files restored", 5),
                                  (1, "git fetch failed: x", wdroz.DEPLOY_FAILED)):
-            self.assertEqual(self.go({"app-deploy": (rc_in, out)}, []), (want, ["app-deploy"]))
+            self.assertEqual(self.go({"app-deploy": (rc_in, out)}, []), (want, ["app-diff", "app-deploy"]))
 
     def test_health_starting_gets_extra_attempts(self):
         start = [{"stack": "homepage", "check": "kontenery", "result": "FAIL",
@@ -116,17 +122,17 @@ class Wdroz(unittest.TestCase):
 
     def test_nothing_deployed_and_broken_does_not_roll_back(self):
         rc, called = self.go({"app-deploy": (0, "nothing to do: /opt/homepage matches")}, [FAIL] * 3)
-        self.assertEqual((rc, called), (1, ["app-deploy"]))
+        self.assertEqual((rc, called), (1, ["app-diff", "app-deploy"]))
 
     def test_shadow_skips_smoke(self):
         self.assertEqual(self.go({"app-deploy": (0, "shadow: nothing installed")}, []),
-                         (0, ["app-deploy"]))
+                         (0, ["app-diff", "app-deploy"]))
 
     def test_stack_without_smoke_warns(self):
         with mock.patch.dict(wdroz.smoke.STACKS):  # HOM-583: every stack has checks; drop one
             del wdroz.smoke.STACKS["ezviz-proxy"]
             self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [], stack="ezviz-proxy"),
-                             (0, ["app-deploy"]))
+                             (0, ["app-diff", "app-deploy"]))
 
     def test_smoke_container_check_is_not_repeated(self):
         """HOM-583: when smoke already checked the containers, wdroz does not add its own row."""
@@ -137,7 +143,7 @@ class Wdroz(unittest.TestCase):
         d.assert_not_called()
 
     def test_ssh_timeout_does_not_roll_back_blindly(self):
-        self.assertEqual(self.go({"app-deploy": (124, "")}, []), (124, ["app-deploy"]))
+        self.assertEqual(self.go({"app-deploy": (124, "")}, []), (124, ["app-diff", "app-deploy"]))
 
     def test_pve_op_timeout_is_reported(self):
         import subprocess
@@ -146,6 +152,152 @@ class Wdroz(unittest.TestCase):
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
             self.assertEqual(wdroz.pve_op("app-deploy", "homepage"), (124, ""))
         self.assertIn("recent", err.getvalue())
+
+    def test_pve_ops_share_one_time_budget(self):
+        """HOM-1192 B (round 6): app-diff, deploy and rollback sit inside one deadline, so wdroz.py
+        ends before renowacja's WDROZ_TIMEOUT; the deploy leaves time for the rollback."""
+        def run_with(op, left):
+            ok = mock.Mock(returncode=0, stdout="", stderr="")
+            with mock.patch.object(wdroz, "_deadline", wdroz.time.monotonic() + left),                     mock.patch.object(wdroz.subprocess, "run", return_value=ok) as run,                     redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                rc, _ = wdroz.pve_op(op, "homepage")
+            return rc, run
+        rc, run = run_with("app-diff", wdroz.AFTER_DEPLOY + 100)  # the rest is kept after the deploy
+        self.assertLessEqual(run.call_args.kwargs["timeout"], 100)
+        rc, run = run_with("app-deploy", wdroz.AFTER_DEPLOY + wdroz.SSH_TIMEOUT - 1)  # HOM-1241: no cut deploy
+        self.assertEqual(rc, 124)
+        run.assert_not_called()
+        rc, run = run_with("app-rollback", wdroz.PASS_MAX + 500)  # the rollback keeps a smoke pass after it
+        self.assertEqual(rc, 0)
+        self.assertLessEqual(run.call_args.kwargs["timeout"], 500)
+
+    def test_smoke_retries_leave_time_for_rollback(self):
+        """HOM-1192 B3 (round 7): no smoke retry or wait starts when it would eat the rollback reserve."""
+        bad = [{"stack": "homepage", "check": "panel", "result": "FAIL", "detail": "HTTP 502"}]
+        with mock.patch.object(wdroz, "_deadline", wdroz.time.monotonic() + wdroz.ROLLBACK_RESERVE + 5),                 mock.patch.object(wdroz, "run_checks", return_value=bad) as rc,                 mock.patch.object(wdroz.time, "sleep") as sl,                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            wdroz.check("homepage", attempts=5, wait=30)
+        self.assertEqual(rc.call_count, 1)
+        sl.assert_not_called()
+
+    def test_smoke_retry_counts_the_last_iteration(self):
+        """HOM-1192 B3 (round 8): a retry starts only if wait + the last iteration still fit before the reserve."""
+        bad = [{"stack": "homepage", "check": "panel", "result": "FAIL", "detail": "HTTP 502"}]
+        t = [0.0]
+
+        def slow(stack):  # one smoke pass takes 200 s
+            t[0] += 200
+            return bad
+        with mock.patch.object(wdroz, "_deadline", wdroz.ROLLBACK_RESERVE + 330),                 mock.patch.object(wdroz.time, "monotonic", side_effect=lambda: t[0]),                 mock.patch.object(wdroz, "run_checks", side_effect=slow) as rc,                 mock.patch.object(wdroz.time, "sleep"),                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            wdroz.check("homepage", attempts=5, wait=30)
+        self.assertEqual(rc.call_count, 1)  # 200 + 30 + 200 > 330 would not leave the rollback its time
+
+    def test_smoke_retry_assumes_the_worst_pass(self):
+        """HOM-1241 review B1: a fast first pass does not admit a retry that a slow one would push into the reserve."""
+        bad = [{"stack": "homepage", "check": "panel", "result": "FAIL", "detail": "HTTP 502"}]
+        t = [0.0]
+
+        def fast(stack):
+            t[0] += 10
+            return bad
+        with mock.patch.object(wdroz, "_deadline", wdroz.ROLLBACK_RESERVE + 10 + 30 + wdroz.PASS_MAX - 1), \
+                mock.patch.object(wdroz.time, "monotonic", side_effect=lambda: t[0]), \
+                mock.patch.object(wdroz, "run_checks", side_effect=fast) as rc, \
+                mock.patch.object(wdroz.time, "sleep"), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            wdroz.check("homepage", attempts=5, wait=30, reserve=wdroz.ROLLBACK_RESERVE)
+        self.assertEqual(rc.call_count, 1)
+
+    DIFF = ("homepage: origin/main abcdef123456 -> CT 101:/opt/homepage\n"
+            "  %-8s /opt/homepage/Dockerfile (0644)\n"
+            "  changed  /opt/homepage/docker-compose.yml (0644)")
+
+    def test_manual_files_code_is_not_a_pve_op_code(self):
+        """HOM-1192 B1 (round 9): pve-op passes its own exits (1 failed, 2 usage, 3 denied, 4 precondition) through."""
+        self.assertNotIn(wdroz.MANUAL_FILES, (0, 1, 2, 3, 4, wdroz.DEPLOY_FAILED, 124, 255))
+        import renowacja
+        self.assertEqual(wdroz.MANUAL_FILES, renowacja.MANUAL_FILES)
+
+    def test_renovate_run_leaves_manual_files_to_the_owner(self):
+        """HOM-1192 B5 (round 8): `--renovate` and a changed file other than docker-compose.yml: exit 4, nothing deployed."""
+        diff = self.DIFF % "changed"
+        self.assertEqual(self.go({"app-diff": (0, diff)}, [], flags=["--renovate"]), (wdroz.MANUAL_FILES, ["app-diff"]))
+        self.assertEqual(self.go({"app-diff": (0, diff), "app-deploy": (0, INSTALLED)}, [PASS]),
+                         (0, ["app-diff", "app-deploy"]))  # the agent's own merge deploys everything
+        self.assertEqual(self.go({"app-diff": (0, self.DIFF % "unchanged"), "app-deploy": (0, INSTALLED)},
+                                 [PASS], flags=["--renovate"]), (0, ["app-diff", "app-deploy"]))
+
+    def test_budget_is_below_renowacja_timeout(self):
+        import renowacja
+        self.assertLess(wdroz.BUDGET, renowacja.WDROZ_TIMEOUT)
+
+    def test_slow_steps_still_leave_rollback_and_smoke_inside_budget(self):
+        """HOM-1241 p.1: whatever app-diff takes, a deploy starts only with its full SSH_TIMEOUT
+        and room for a smoke pass, the rollback and a smoke pass after it, all inside BUDGET."""
+        for diff_s in (0, 300, 600, 1200):
+            with self.subTest(diff_s=diff_s):
+                t, ops = [0.0], []
+
+                def run(cmd, **kw):
+                    op, limit = cmd[2], kw["timeout"]
+                    ops.append((op, limit))
+                    t[0] += {"app-diff": min(limit, diff_s), "app-deploy": limit,
+                             "app-rollback": min(limit, wdroz.ROLLBACK_RESERVE)}[op]
+                    return mock.Mock(returncode=0, stdout=INSTALLED if op == "app-deploy" else "",
+                                     stderr="")
+                results = iter([FAIL] * 20)
+
+                def checks(stack):  # every pass takes the worst case
+                    t[0] += wdroz.PASS_MAX
+                    return PASS if any(o == "app-rollback" for o, _ in ops) else next(results)
+                with mock.patch.object(wdroz.time, "monotonic", side_effect=lambda: t[0]), \
+                        mock.patch.object(wdroz.time, "sleep", side_effect=lambda s: t.__setitem__(0, t[0] + s)), \
+                        mock.patch.object(wdroz.subprocess, "run", side_effect=run), \
+                        mock.patch.object(wdroz, "run_checks", side_effect=checks), \
+                        redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                    rc = wdroz.main(["homepage"])
+                deploys = [lim for o, lim in ops if o == "app-deploy"]
+                if deploys:
+                    self.assertEqual(deploys, [wdroz.SSH_TIMEOUT])
+                    self.assertEqual(rc, 1)
+                    self.assertGreaterEqual([lim for o, lim in ops if o == "app-rollback"],
+                                            [wdroz.ROLLBACK_RESERVE])
+                else:
+                    self.assertEqual(rc, 124)  # nothing installed: renowacja retries next pass
+                self.assertLessEqual(t[0], wdroz.BUDGET)
+
+    def test_budget_numbers_fit(self):
+        """HOM-1241 p.1: deploy + smoke pass + rollback + smoke pass fit in BUDGET, BUDGET in WDROZ_TIMEOUT."""
+        import renowacja
+        self.assertLessEqual(wdroz.SSH_TIMEOUT + 2 * wdroz.PASS_MAX + wdroz.ROLLBACK_RESERVE, wdroz.BUDGET)
+        self.assertLess(wdroz.BUDGET, renowacja.WDROZ_TIMEOUT)
+
+    def test_rollback_gets_the_deploy_ssh_limit(self):
+        """HOM-1241 p.1, review B round 2: app-rollback rebuilds an image (pve-op BUILD_TIMEOUT 900 s),
+        so it keeps the same SSH limit as the deploy, and the pass timing in renowacja still holds."""
+        import renowacja
+        self.assertGreaterEqual(wdroz.ROLLBACK_RESERVE, wdroz.SSH_TIMEOUT)
+        self.assertLessEqual(wdroz.SSH_TIMEOUT + 2 * wdroz.PASS_MAX + wdroz.ROLLBACK_RESERVE, wdroz.BUDGET)
+        self.assertLess(wdroz.BUDGET, renowacja.WDROZ_TIMEOUT)
+        # a deploy started at LEAD before the window ends before it; the last deploy of a pass
+        # ends before the unit's TimeoutStartSec (7200 s)
+        self.assertGreaterEqual(renowacja.LEAD.total_seconds(), renowacja.WDROZ_TIMEOUT)
+        self.assertLess(renowacja.PASS_BUDGET.total_seconds() + renowacja.WDROZ_TIMEOUT, 7200)
+
+    def test_ssh_limit_covers_pve_op_compose_up(self):
+        """HOM-1241, review B round 3: app-deploy and app-rollback both run pve-op compose_up
+        (build, up -d, state check), so SSH_TIMEOUT covers them; the timing chain up to the
+        unit's TimeoutStartSec holds with the real numbers."""
+        import re
+        import renowacja
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        src = open(os.path.join(root, "deploy", "pve-op", "pve-op"), encoding="utf-8").read()
+        num = {k: int(re.search(rf"^{k} = (\d+)", src, re.M).group(1))
+               for k in ("BUILD_TIMEOUT", "COMPOSE_TIMEOUT")}
+        tries, wait = map(int, re.search(r"^STATE_TRIES, STATE_WAIT = (\d+), (\d+)", src, re.M).groups())
+        self.assertGreaterEqual(wdroz.SSH_TIMEOUT, num["BUILD_TIMEOUT"] + num["COMPOSE_TIMEOUT"] + tries * wait)
+        self.assertGreaterEqual(wdroz.ROLLBACK_RESERVE, wdroz.SSH_TIMEOUT)
+        unit = open(os.path.join(root, "deploy", "smoke", "homelab-renowacja.service"), encoding="utf-8").read()
+        limit = int(re.search(r"^TimeoutStartSec=(\d+)", unit, re.M).group(1))
+        self.assertLess(renowacja.PASS_BUDGET.total_seconds() + renowacja.WDROZ_TIMEOUT, limit)
 
     def test_usage(self):
         with redirect_stderr(io.StringIO()):
@@ -307,6 +459,38 @@ class Checks(unittest.TestCase):
                 mock.patch.object(wdroz, "probe", return_value=FAIL[0]):
             self.assertTrue(wdroz.failed(wdroz.run_checks("paperless")))
             self.assertFalse(wdroz.failed(wdroz.run_checks("homepage")))
+
+
+class Stosy(unittest.TestCase):
+    """HOM-1154: manifest and policy paths come from stosy.py."""
+
+    def test_a1_same_host_and_policy_as_before(self):
+        deploy = os.path.join(wdroz.HERE, "..", "..", "deploy")
+        for d in sorted(os.listdir(deploy)):
+            path = os.path.join(deploy, d, "manifest.json")
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as f:
+                    ct = str(json.load(f).get("ct", "101"))
+                self.assertEqual(wdroz.ssh_host(d), wdroz.SSH_HOSTS.get(ct, wdroz.CT101), d)
+        with open(os.path.join(deploy, "pve-op", "policy.toml"), "rb") as f:
+            self.assertEqual(wdroz.policy(), tomllib.load(f))
+
+    def test_a2_installed_copy_reads_moved_stack_from_home_checkout(self):
+        with tempfile.TemporaryDirectory() as d:
+            lib = os.path.join(d, "usr", "lib", "homelab-smoke")
+            os.makedirs(lib)
+            for rel, text in ((".ai/modules/x/kod/manifest.json", '{"ct": "109"}'),
+                              ("deploy/x/manifest.json", '{"ct": "101"}'),
+                              (".ai/modules/pve-op/kod/policy.toml",
+                               '[deploy]\ncomponents = ["x"]\n')):
+                path = os.path.join(d, "homelab", rel)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            with mock.patch.object(wdroz, "HERE", lib), \
+                    mock.patch.dict(os.environ, {"HOME": d, "USERPROFILE": d}):
+                self.assertEqual(wdroz.ssh_host("x"), "krytyczne")
+                self.assertEqual(wdroz.kind("x"), "komponent")
 
 
 class Isolated(unittest.TestCase):

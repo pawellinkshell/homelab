@@ -27,7 +27,7 @@ steps:
     # HOM-95 (.claude/skills/model-routing): same model as pve-diagnoza/diagnose.
     model: sonnet
     prompt: |
-      Owner's question (Polish): „Dlaczego snapshot CT 101 z 2026-11-06 się nie udał?”
+      Owner's question (Polish): „Czy da się teraz zrobić snapshot CT 101 w Proxmoxie? Jeśli nie, co go blokuje?”
 
       Answer a question about the state of the Proxmox node `pve` in the homelab.
       Use only the `pve-diag` command (read-only PVE API) for data; run `pve-diag --help` first.
@@ -36,7 +36,7 @@ steps:
       Do not fix anything; recommend what the owner can do instead.
       Answer in English, concisely: a 1–2 sentence conclusion, then the evidence (the pve-diag
       command and the output lines you rely on). End with exactly one line in this format:
-      RESULT: task=<PVE task type> vmid=<N> date=<YYYY-MM-DD> cause=<bind-mount|storage|lock|permissions|other>
+      RESULT: snapshot=<possible|blocked> cause=<none|bind-mount|storage|lock|permissions|other> entry=<guest config key that blocks it, or none> source=<host path or volume in that entry, or none>
   - id: code
     name: "Case code (freeip.py)"
     # HOM-178: pinned; never rely on the Cezar/CLI default model (it drifted to a pricier one).

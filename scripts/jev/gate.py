@@ -696,7 +696,7 @@ class _Ctx:
         if path in DEV_OK or path.startswith("/dev/fd/"):
             return True
         real = os.path.realpath(path)
-        if any(_under(real, os.path.realpath(t)) or _under(path, t) for t in TMP_DIRS):
+        if any(_under(real, os.path.realpath(t)) for t in TMP_DIRS):  # a link in /tmp counts by its target (HOM-1141)
             return True
         if self.cwd is None:  # no hook cwd: only run worktrees count as the run's own place
             return any(_under(real, os.path.realpath(r.rstrip("/"))) and real != os.path.realpath(r.rstrip("/"))

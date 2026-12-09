@@ -67,6 +67,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HOME = os.path.expanduser("~")
@@ -74,9 +75,13 @@ REPO = os.environ.get("PR_POW_REPO", os.path.join(HOME, "homelab"))
 GH = os.environ.get("GH", os.path.join(HOME, ".local/bin/gh"))
 STATE_DIR = os.environ.get("PR_POW_DIR", os.path.join(HOME, ".local/state/pr-powiadomienia"))
 WEBHOOK_FILE = os.environ.get("PR_POW_WEBHOOK", os.path.join(HOME, ".config/homelab/ha-pr.webhook"))
+# HOM-1240: the agent firewall blocks CT 103 → HA; the webhook goes through gate :8206, which needs the CT 103 token
+BRAMKA_HOST = "192.168.51.25"
+BRAMKA_TOKEN_FILE = os.path.join(HOME, ".config/homelab/bramka-token")
 HANDOFF_PAR = os.path.join(HOME, ".local/bin/handoff-par")
 
 MAX_SINGLE = 3                 # more pending notifications than this → one summary
+MERGED_NEWS_H = 24             # an older merge is not news: a backlog from a missing webhook file stays silent (HOM-1204)
 MERGED_LIMIT = 30              # merged PRs fetched per run
 SEEN_KEEP = 300                # merged PR numbers remembered
 CHECKS_TIMEOUT = 600           # s for run_checks.py in the auto-fix worktree
@@ -197,6 +202,14 @@ def conflict_note(pr, watch_state, heartbeats, now):
     return "Sesja naprawy jeszcze nie ruszyła (ponowienie za 15 min)."
 
 
+def merge_age_h(p, now):
+    """Hours since the PR merged; 0 when mergedAt is missing or unreadable (then it counts as news)."""
+    try:
+        return (now - dt.datetime.fromisoformat(p["mergedAt"].replace("Z", "+00:00")).timestamp()) / 3600
+    except (KeyError, AttributeError, ValueError):
+        return 0
+
+
 def pending(state, merged, open_prs, runs, main, watch_state, heartbeats, now, fixed=(), passes=None):
     """List of notifications [{key, pr, kind, title, message, url}] not sent yet.
 
@@ -205,7 +218,7 @@ def pending(state, merged, open_prs, runs, main, watch_state, heartbeats, now, f
     out = []
     seen = set(state.get("merged") or [])
     for p in sorted(merged, key=lambda p: p["number"]):
-        if p["number"] in seen or author(p) in SKIP_AUTHORS:
+        if p["number"] in seen or author(p) in SKIP_AUTHORS or merge_age_h(p, now) > MERGED_NEWS_H:
             continue
         out.append({"key": "merged:%d" % p["number"], "pr": p["number"], "kind": "merged",
                     "title": "✅ Scalony PR #%d" % p["number"], "message": p["title"],
@@ -423,7 +436,8 @@ def pr_klasa(n):
                        cwd=REPO, capture_output=True, text=True, timeout=60)
     if r.returncode:
         raise RuntimeError("gh: " + r.stderr.strip()[:200])
-    files = [json.loads(line) for line in r.stdout.splitlines() if line.strip()]
+    # not splitlines(): JSON leaves U+2028 raw
+    files = [json.loads(line) for line in r.stdout.split("\n") if line.strip()]
     if not files:
         raise RuntimeError("no files listed")
     return _load_file("pr_etykiety_klasy", os.path.join(REPO, "scripts/agent/pr-etykiety")).klasa(files)
@@ -829,8 +843,14 @@ def webhook_url():
 
 
 def send(url, payload, post=None):
-    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
-                                 headers={"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if urllib.parse.urlsplit(url).hostname == BRAMKA_HOST:
+        try:
+            with open(BRAMKA_TOKEN_FILE, encoding="utf-8") as f:
+                headers["Authorization"] = "Bearer " + f.read().strip()
+        except OSError:
+            return "webhook: brak-tokenu-bramki"
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST", headers=headers)
     try:
         (post or urllib.request.urlopen)(req, timeout=15).close()
     except (urllib.error.URLError, TimeoutError, OSError) as e:

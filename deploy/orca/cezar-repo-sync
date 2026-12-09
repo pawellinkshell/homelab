@@ -1,0 +1,71 @@
+#!/bin/sh
+# HOM-80: pull main into dev's clone in CT 104; restart cezar when .ai/cezar/ changed and no run is active.
+# Runs as root from cezar-repo-sync.timer (every 5 min). git runs as dev (setpriv). Only fast-forward.
+# HOM-74: also installs the Jev safety gate (root-owned) from origin/main, never from the working tree.
+# HOM-82: and the host-op checker /usr/local/lib/host-op/hostop.py the same way.
+# HOM-73: and the Jev triage step /usr/local/lib/jev-gate/triage.py.
+set -eu
+REPO=/home/dev/homelab
+API=http://127.0.0.1:4321/api/v1
+STAMP=/var/lib/cezar-repo-sync/pending   # .ai/cezar/ changed, restart still owed
+as_dev() { setpriv --reuid=dev --regid=dev --init-groups env HOME=/home/dev sh -c "cd $REPO && $1"; }  # no PAM: quiet journal
+
+mkdir -p "${STAMP%/*}"
+as_dev 'git fetch -q origin main'
+
+# HOM-74: gate files come from the fetched origin/main object, so local edits by an agent in
+# dev's clone never reach the installed hook. Runs even when the pull below is skipped.
+install_from_main() {  # <path in repo> <target> <mode>
+    tmp=$(mktemp)
+    if as_dev "git show origin/main:$1" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+        if ! cmp -s "$tmp" "$2"; then
+            install -D -o root -g root -m "$3" "$tmp" "$2"; echo "Installed $2 from origin/main."
+        fi
+    else
+        echo "Gate: $1 missing in origin/main, $2 left as is."
+    fi
+    rm -f "$tmp"
+}
+install_from_main scripts/jev/jev.py /usr/local/lib/jev-gate/jev.py 644
+install_from_main scripts/jev/gate.py /usr/local/lib/jev-gate/gate.py 644
+# HOM-395: action matrix hook (role sessions edit only their Bounded Context), before the settings
+# that name it.
+install_from_main .claude/hooks/macierz-akcji.py /usr/local/lib/jev-gate/macierz-akcji.py 644
+# HOM-718: global settings shared with CT 103 and the laptop; the hooks stay in the base file below.
+install_from_main deploy/claude-code/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json 644
+install_from_main deploy/orca/claude-managed-settings.json /etc/claude-code/managed-settings.json 644
+# HOM-660: Codex agent steps (Orca runs) get the same gate as a managed hook, no full-access sandbox.
+install_from_main deploy/orca/codex-requirements.toml /etc/codex/requirements.toml 644
+install_from_main deploy/orca/codex-managed-config.toml /etc/codex/managed_config.toml 644
+# HOM-82: plan check and executor of the Cezar workflow host-op, root-owned like the gate.
+install_from_main .ai/cezar/host-op/hostop.py /usr/local/lib/host-op/hostop.py 644
+# HOM-73: Jev triage, the first (command) step of homelab-pr and pve-diagnoza; imports jev.py.
+install_from_main scripts/jev/triage.py /usr/local/lib/jev-gate/triage.py 644
+
+# HOM-256: Cezar gets the agent browser MCP (idempotent, no-op without the bramka token).
+/usr/local/sbin/cezar-mcp-przegladarka || echo "przegladarka: registration failed."
+
+branch=$(as_dev 'git symbolic-ref --short HEAD' 2>/dev/null || echo detached)
+if [ "$branch" != main ]; then echo "Skip: clone is on '$branch', not main."; exit 0; fi
+if [ -n "$(as_dev 'git status --porcelain --untracked-files=no')" ]; then
+    echo "Skip: clone has local changes:"; as_dev 'git status --short --untracked-files=no'; exit 0
+fi
+
+old=$(as_dev 'git rev-parse HEAD')
+new=$(as_dev 'git rev-parse origin/main')
+if [ "$old" != "$new" ]; then
+    as_dev 'git merge -q --ff-only origin/main'
+    echo "Pulled ${old%"${old#???????}"}..${new%"${new#???????}"}"
+    if [ -n "$(as_dev "git diff --name-only $old $new -- .ai/cezar/")" ]; then touch "$STAMP"; fi
+fi
+
+[ -e "$STAMP" ] || exit 0
+# Active run = any status outside the terminal set; if the API does not answer, do not restart.
+active=$(curl -sf --max-time 10 "$API/runs" | python3 -c '
+import json, sys
+done = {"done", "failed", "canceled", "cancelled", "error", "stopped", "interrupted"}
+print(sum(1 for r in json.load(sys.stdin) if (r.get("status") or "") not in done))') || active=api-down
+if [ "$active" != 0 ]; then echo "Restart owed, waiting: active runs = $active."; exit 0; fi
+systemctl restart cezar
+rm -f "$STAMP"
+echo "cezar restarted: .ai/cezar/ changed."

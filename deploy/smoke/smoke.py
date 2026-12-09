@@ -436,6 +436,21 @@ def ha_admin_zakazane():
     return f"{len(HA_ADMIN_ZAKAZANE)} polecenia spoza listy → odmowa bramki"
 
 
+# HOM-1240: :8206 also forwards POST /api/webhook/<id> to HA, only for the id in CT 108 HA_WEBHOOK_PR.
+# Any other HA path, or an id off that list, must get the gate's own 403 and never reach HA.
+HA_WEBHOOK_ODMOWY = [f"http://{BRAMKA_HOST}:8206/api/states",
+                     f"http://{BRAMKA_HOST}:8206/api/webhook/zz_bramka_spoza_listy"]
+
+
+def ha_webhook_poza_lista():
+    for url in HA_WEBHOOK_ODMOWY:
+        status, _, body = http(url, {**bramka_auth(), "Content-Type": "application/json"},
+                               method="POST", data=b"{}")
+        if not (status == 403 and BRAMKA_MARK in body):
+            raise Fail(f"{url}: HTTP {status}, oczekiwano odmowy bramki (403)")
+    return f"{len(HA_WEBHOOK_ODMOWY)} ścieżki HA spoza listy → odmowa bramki"
+
+
 def ha_admin_dozwolone():
     status, _, body = ha_admin(HA_ADMIN_DOZWOLONE)
     if status == 503 and BRAMKA_MARK in body:
@@ -504,6 +519,14 @@ def simple(url, want_body=None, want_status=200):
             raise Fail(f"{url}: brak „{want_body.decode()}” w odpowiedzi")
         return f"HTTP {status}"
     return check
+
+
+def serwer_orca():
+    """HOM-1186: /orca/zdrowie of CT 104 (no login) is 503 when orcad is down, also when the laptop
+    started it, which `systemctl` would not show."""
+    if in_backup_window():
+        raise Skip("okno kopii zapasowej 01:55-04:47")
+    return simple("http://192.168.51.16/orca/zdrowie")()
 
 
 def rejestr_orca():
@@ -675,17 +698,19 @@ STACKS = {
                *[(f"{s} zapis zablokowany", bramka_zapis(s)) for s in BRAMKA],
                ("ha-admin odczyt", ha_admin_odczyt),
                ("ha-admin poza listą", ha_admin_zakazane),
-               ("ha-admin dozwolone", ha_admin_dozwolone)],
+               ("ha-admin dozwolone", ha_admin_dozwolone),
+               ("ha webhook poza listą", ha_webhook_poza_lista)],
     # HOM-583: [apps] stacks with no page of their own or no gate path: container state only.
     "wud-krytyczne": [("kontenery", kontenery("wud-krytyczne", "krytyczne"))],
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
     "update-report": jednostki("pve", ["update-report.timer"]),
-    # HOM-1032: cezar.service is optional (being switched off, HOM-662)
-    "cezar": jednostki("104", ["cezar-repo-sync.timer", "cezar-npm-update.timer",
+    # HOM-1275: the Orca engine component; cezar.service is not checked (stopped, HOM-662)
+    "orca": jednostki("104", ["cezar-repo-sync.timer", "cezar-npm-update.timer",
                                "homelab-tmp-clean.timer"])
     # HOM-848: the hourly /tmp cleanup of CT 104 fails when the inodes stay above its limit
     + [("104 homelab-tmp-clean.service", jednostka("104", "homelab-tmp-clean.service", oneshot=True))]
-             + [("rejestr Orca", rejestr_orca)],  # HOM-659: orca-rejestr.service through Caddy
+             + [("rejestr Orca", rejestr_orca),  # HOM-659: orca-rejestr.service through Caddy
+                ("serwer Orca (orcad)", serwer_orca)],
     "unattended-upgrades": [c for ct in UU_CTS for c in jednostki(ct, ["unattended-upgrades.service"])],
     "nightly-backup": jednostki("pve", ["wake-pbs-for-backup.timer", "kopia-poza-domem.timer",
                                         "kopia-poza-domem-narzedzia.timer"]),

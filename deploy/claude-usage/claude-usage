@@ -105,6 +105,12 @@ def tokens(n):
     return str(n)
 
 
+def advisor_iterations(u):
+    """The "advisor_message" items of usage.iterations: the top-level usage leaves them out
+    (HOM-1081, as task-cost requests_of)."""
+    return [i for i in u.get("iterations") or [] if i.get("type") == "advisor_message"]
+
+
 def session_tokens(now):
     """Tokens of Claude Code turns: input + cache writes + output (cache reads left out: they
     are the same context read again each turn). One API message can span several lines, so
@@ -131,7 +137,8 @@ def session_tokens(now):
                 t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(TZ)
                 if t < week:
                     continue
-                n = sum(int(u.get(k) or 0) for k in
+                # The top level sums only the "message" iterations; add the advisor's (HOM-1095).
+                n = sum(int(r.get(k) or 0) for r in [u] + advisor_iterations(u) for k in
                         ("input_tokens", "cache_creation_input_tokens", "output_tokens"))
                 t_week += n
                 if t.date() == today:

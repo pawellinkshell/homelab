@@ -77,8 +77,8 @@ KEY_ENV = ("PR_AUTHOR", "CEZ_HEAD", "GITHUB_EVENT_PATH", "PR_BODY", "HEAD_SHA", 
            "OKF_BIN", "OKF_SCORECARD", "ZDARZENIA_PLIK")
 
 
-def git(*args):
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+def git(*args, text=True):
+    return os.fsdecode(subprocess.run(["git", *args], check=True, capture_output=True, text=text).stdout)
 
 
 def changed_files(base):
@@ -86,15 +86,13 @@ def changed_files(base):
     merge_base = git("merge-base", base, "HEAD").strip()
     changed, removed = set(), set()
     # --no-renames: a rename shows up as D old + A new, so the old path counts as removed.
-    lines = git("diff", "--name-status", "--no-renames", merge_base).splitlines()
-    lines += ["A\t" + p for p in git("ls-files", "--others", "--exclude-standard").splitlines()]
-    for line in lines:
-        status, _, path = line.partition("\t")
-        if not path:
-            continue
+    # -z: without it Git C-quotes unusual paths; bytes: text mode would turn a CR in a path into LF.
+    fields = git("diff", "--name-status", "-z", "--no-renames", merge_base, text=False).split("\0")[:-1]
+    for status, path in zip(fields[::2], fields[1::2]):
         changed.add(path)
-        if status.startswith("D"):
+        if status == "D":
             removed.add(path)
+    changed.update(git("ls-files", "-z", "--others", "--exclude-standard", text=False).split("\0")[:-1])
     return sorted(changed), removed
 
 
@@ -105,6 +103,8 @@ def is_doc(path):
 def select(changed, removed, run_all=False, m=None):
     """Return [(oracle id, script path or None for builtin, reason)] of stage `checks`."""
     m = m or matrix.load()
+    if not m.get("expanded"):
+        m = matrix.expand(m, () if run_all else changed)
     if run_all:
         types = [{"id": "--all", "all": True}]
     else:
@@ -115,7 +115,14 @@ def select(changed, removed, run_all=False, m=None):
         if o.get("builtin"):
             out.append((oid, None, reason))
         out += [(oid, p, reason) for p in matrix.resolve(o)]
-    return out
+    # a stack or module oracle (HOM-1115, after the matrix's own) skips scripts already listed
+    kept, listed = [], set()
+    for u in out:
+        if ":" in u[0] and u[1] in listed:
+            continue
+        listed.add(u[1])
+        kept.append(u)
+    return kept
 
 
 def issue_of(base):
@@ -340,6 +347,7 @@ def main():
     if errs:
         print("\nFAIL .ai/verifiability-matrix.json is invalid:\n  " + "\n  ".join(errs))
         return 1
+    m = matrix.expand(m, () if args.all else changed)  # stack and module tests (HOM-1115)
     if not args.all:
         types = matrix.types_for(m, changed, removed)
         print("\nChange types (Verifiability Matrix): " + ", ".join(t["id"] for t in types))
@@ -360,7 +368,7 @@ def main():
         for oid, script, reason in units:  # selection order, whatever order the scripts end in
             kind = m["oracles"][oid]["kind"]
             if script is None:  # builtin deploy-docs
-                deploy = [p for p in changed if p.startswith("deploy/") and not p.endswith(".md")]
+                deploy = [p for p in changed if (p.startswith("deploy/") or matrix.stack_of(p)) and not p.endswith(".md")]
                 if deploy and os.environ.get("PR_AUTHOR") != "renovate[bot]":
                     ok = any(is_doc(p) for p in changed)
                     results.append((oid, kind, "deploy/ needs docs", ok,

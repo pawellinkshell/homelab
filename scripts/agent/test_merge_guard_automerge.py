@@ -28,7 +28,7 @@ import test_merge_guard_executor as base  # noqa: E402
 from merge_guard import executor as ex, github_reporter as gr, shadow, sources, tryb, wdrozenie  # noqa: E402
 from merge_guard import web  # noqa: E402
 from merge_guard import engine  # noqa: E402
-from merge_guard.model import Action, Stage, State, UsageSignal  # noqa: E402
+from merge_guard.model import Action, Facts, Stage, State, UsageSignal  # noqa: E402
 
 HEAD = base.HEAD
 MERGE_SHA = "m" * 40
@@ -47,24 +47,26 @@ def load_file(name, path):
 RENOWACJA = load_file("renowacja_k5_test", os.path.join(sources.ROOT, "scripts", "smoke", "renowacja.py"))
 
 
-def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None, tries=0):
+def renowacja_comments(pr, stack, rc, out="", drift="ok", held=None, manual=None, tries=0,
+                       owner=None):
     """The PR comments renowacja's own one_pass writes for one stack (its code, stubbed I/O)."""
     said = []
     m = RENOWACJA
     state = {"ostatni": "o" * 40, "czeka": {stack: {"prs": [pr], "commits": [MERGE_SHA],
-                                                   "files": ["deploy/%s/x" % stack], "inne": True,
+                                                   "files": ["deploy/%s/x" % stack], "inne": True, "renovate": False,
                                                    "proby": tries}},
              "wstrzymane": {stack: held} if held else {}}
     patches = {
         "load": lambda: state, "save": lambda s: None, "jev_pass": lambda s, d: None,
         "new_commits": lambda last: ([], "h" * 40), "collect": lambda c, p: p,
-        "linear_open": lambda ident: True, "wdroz": lambda s: (rc, out),
+        "linear_open": lambda ident: True, "wdroz": lambda s, renovate=False: (rc, out),
         "fail_report": lambda s, e, o, h, d: ("HOM-900", ISSUE_URL, None),
         "linear_issue": lambda *a, **k: ("HOM-901", ISSUE_URL),
         "comment": lambda n, body, dry: said.append(body),
         "set_label": lambda *a: None, "drift_states": lambda: {stack: drift},
         "clock": lambda: dt.datetime(2026, 12, 2, 12, 0),
-        "skip_reason": (lambda s, e: manual) if manual else m.skip_reason,
+        "tryb": (lambda s, e: ("komentarz", manual)) if manual else
+                (lambda s, e: ("wlasciciel", owner)) if owner else m.tryb,
     }
     with mock.patch.multiple(m, **patches), contextlib.redirect_stdout(io.StringIO()),             contextlib.redirect_stderr(io.StringIO()):
         m.one_pass(dt.datetime(2026, 12, 2, 12, 0))
@@ -676,6 +678,12 @@ class Parsing(unittest.TestCase):
         self.check(renowacja_comments(1, "homepage", 0, held="HOM-7"), "homepage", deploy="held")
         self.check(renowacja_comments(1, "homepage", 0, manual="stos ręczny"), "homepage",
                    deploy="manual")
+        # HOM-1192: a database-migrating stack: owner issue, its link reaches the checklist
+        said = renowacja_comments(1, "immich", 0, owner="migracja bazy")
+        self.check(said, "immich", deploy="manual", issue=ISSUE_URL)
+        entry = wdrozenie.new_entry(1, "B", "a" * 40, MERGE_SHA, 0, ["immich"])
+        wdrozenie.observe(entry, [{"at": 1, "id": 1, "body": b} for b in said], 2, 0)
+        self.assertEqual(entry["status"], wdrozenie.MANUAL)
 
     def test_other_comments_are_not_results(self):
         for body in ("", "LGTM", "<!-- merge-guard:checklist -->\n**merge-guard**",
@@ -689,7 +697,65 @@ class Parsing(unittest.TestCase):
         self.assertIn("immich", known)  # RECZNE: renowacja comments „wdrożenie ręczne”
         files = [{"filename": f} for f in ("deploy/homepage/a", "deploy/vaultwarden/x",
                                            "deploy/README.md", "scripts/agent/x")]
-        self.assertEqual(wdrozenie.deploy_dirs(files, known), ["homepage"])
+        self.assertEqual(dirs_of(files, known), ["homepage"])
+
+
+def dirs_of(files, known):
+    return wdrozenie.deploy_dirs(files, known, sources.stosy().stos_z_sciezki)
+
+
+class StackPathsFromResolver(unittest.TestCase):
+    """HOM-1152: stack paths come from scripts/smoke/stosy.py, loaded as the services run."""
+
+    def stacks(self):
+        deploy = os.path.join(sources.ROOT, "deploy")
+        names = [n for n in os.listdir(deploy)
+                 if os.path.isfile(os.path.join(deploy, n, "manifest.json"))]
+        self.assertGreater(len(names), 20)
+        return names
+
+    def test_parity_for_every_stack_with_a_manifest(self):
+        edge = ["deploy/README.md", "deploy/homepage", "scripts/agent/x", "x/deploy/homepage/a",
+                ".ai/modules/homepage/module.yaml", ""]
+        known = set(self.stacks())
+        for name in sorted(known):
+            files = ["deploy/%s/manifest.json" % name, "deploy/%s/a/b" % name] + edge
+            before = sorted({n.split("/")[1] for n in files          # the rule until HOM-1152
+                             if n.startswith("deploy/") and n.count("/") >= 2} & known)
+            self.assertEqual(dirs_of([{"filename": f} for f in files], known), before, name)
+            self.assertEqual(before, [name])
+            self.assertEqual(os.path.normpath(os.path.join(
+                sources.ROOT, sources.stosy().katalog(name))),
+                os.path.join(sources.ROOT, "deploy", name))
+
+    def test_new_root_gives_the_new_paths(self):
+        files = [{"filename": ".ai/modules/homepage/kod/compose.yaml"}]
+        self.assertEqual(dirs_of(files, {"homepage"}), ["homepage"])
+
+    def test_executor_reads_the_new_root_and_survives_a_broken_resolver(self):
+        said = []
+        github = mock.Mock(get=mock.Mock(
+            return_value=[{"filename": ".ai/modules/homepage/kod/compose.yaml"}]))
+        with tempfile.TemporaryDirectory() as tmp:
+            executor = ex.Executor(os.path.join(tmp, "executor.json"), github=github,
+                                   renowacja={"homepage"}, out=said.append)
+            self.assertEqual(executor._dirs({"pr": 1}), ["homepage"])
+            with mock.patch.object(sources, "STACK_PATHS", "scripts/smoke/brak.py"):
+                self.assertIsNone(executor._dirs({"pr": 1}))   # read again next tick
+        self.assertIn("brak.py", said[-1])
+
+    def test_import_as_the_services_do(self):
+        # merge-guard*.service: python3 -m, cwd = the checkout, PYTHONPATH = scripts/agent only
+        code = ("from merge_guard import __main__, web, sources, wdrozenie; "
+                "s = sources.stosy().stos_z_sciezki; "
+                "print(wdrozenie.deploy_dirs([{'filename': 'deploy/homepage/a'}], {'homepage'}, s))")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+        env.update(PYTHONPATH=os.path.join(sources.ROOT, "scripts", "agent"),
+                   PYTHONDONTWRITEBYTECODE="1")
+        r = subprocess.run([sys.executable, "-c", code], cwd=sources.ROOT, env=env,
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stdout.splitlines()), (0, ["['homepage']"]),
+                         r.stderr)
 
 
 class OldPathsStepBack(unittest.TestCase):
@@ -756,6 +822,12 @@ class FailingStatusWriter(base.FakeWriter):
         return super().call(method, path, payload)
 
 
+class RenovatePR(base.PR):
+    def facts(self, now):
+        f = super().facts(now)
+        return Facts(f.pr, f.sha, f.results, f.running, url=f.url, renovate=True)
+
+
 class SameTick(K5Harness):
     """HOM-861 A2: every gate success -> the merge runs in the tick of the MERGE decision, after the
     `success` status of the head is written; a status that was not written keeps the merge for the
@@ -812,6 +884,33 @@ class SameTick(K5Harness):
         self.github.statuses.pop(HEAD)
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 1)
+
+    def test_hom1185_renovate_b_merges_after_ci_without_review_statuses(self):
+        """HOM-1185: a Renovate class B head has no Cezar reviews; the HOM-1078 re-read does not
+        apply, CI alone (with its statuses, read by sources) leads to the merge."""
+        pr = RenovatePR(65, "B")
+        pr.add(Stage.CI, State.PASS, base.T0)
+        src = base.FakeSource([pr])
+        self.github.files[65] = ["deploy/homepage/compose.yaml"]
+        self.github.statuses[HEAD] = [review_status("Cezar review B", "failure", 1)]
+        rows = self.tick(src)
+        self.assertEqual(rows[65]["action"], "MERGE")
+        self.assertEqual(self.statuses()[-1]["state"], "success")
+        self.assertEqual(len(self.calls.merges), 1)
+        self.assertNotIn("<!-- merge-guard:checklist -->", "".join(self.notes(65)))
+
+    def test_hom1185_one_merge_per_tick(self):
+        """HOM-1185: two ready PRs in one tick: one merge; the other in the next tick."""
+        one, two = self.ready(66, "A"), base.PR(67, "A", sha="c" * 40)
+        for stage in (Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE):
+            two.add(stage, State.PASS, base.T0)
+        src = base.FakeSource([one, two])
+        self.github.files[66] = self.github.files[67] = ["docs/a.md"]
+        self.tick(src)
+        self.assertEqual([argv[2] for argv, _, _ in self.calls.merges], ["66"])
+        self.merged_out(src, 66)
+        self.tick(src)
+        self.assertEqual([argv[2] for argv, _, _ in self.calls.merges], ["66", "67"])
 
     def test_hom861_a2_status_not_written_merge_waits_for_the_next_tick(self):
         self.writer = FailingStatusWriter(fail=1)
@@ -1149,8 +1248,9 @@ class ReadsPerTick(unittest.TestCase):
         prs.append({"number": 9, "sha": "f" * 40, "user": "renovate[bot]"})
         for pr in prs:
             src.facts(pr, base.T0)
-        # 4 reads per PR (files, CI runs, statuses, comments), +1 per Depends-On, none for Renovate
-        self.assertEqual(len(calls), 4 * 5 + 1)
+        # 4 reads per PR (files, CI runs, statuses, comments), +1 per Depends-On; Renovate
+        # (HOM-1185) 3, no comments (+1 conflict read only once its CI passed)
+        self.assertEqual(len(calls), 4 * 5 + 1 + 3)
         self.assertEqual(__import__("merge_guard.__main__", fromlist=["x"]).DEFAULT_INTERVAL, 60)
 
 

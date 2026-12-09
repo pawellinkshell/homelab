@@ -1183,9 +1183,10 @@ class Views(Base):
         self.snapshot(dict(self.row(action="ESCALATE"), exhausted=True, rounds=2,
                            title="Coś (HOM-45)"))
         self.assertEqual(self.view()["dodaj_rundy"],
-                         {"od": 1, "do": 9, "bazowe": 2, "hom": "HOM-45", "port": 8091})
-        # 3 burned against a grant of 1: the smallest useful grant is 2 (reporter's rule)
-        self.snapshot(dict(self.row(action="WAIT_OWNER"), exhausted=True, rounds=4, max_rounds=3,
+                         {"od": 1, "do": engine.MAX_EXTRA, "bazowe": engine.MAX_ROUNDS,
+                          "hom": "HOM-45", "port": 8091})
+        # 7 burned at base 6 against a grant of 1: the reporter's rule names the grant
+        self.snapshot(dict(self.row(action="WAIT_OWNER"), exhausted=True, rounds=8, max_rounds=7,
                            title=None))
         offer = self.view()["dodaj_rundy"]
         self.assertEqual((offer["od"], offer["hom"]), (3, None))
@@ -1588,6 +1589,29 @@ class Start(unittest.TestCase):
                      "Environment=MERGE_GUARD_LOG=/var/lib/merge-guard/decisions.jsonl"):
             self.assertIn(want, lines)
         self.assertFalse([x for x in lines if x.startswith("StateDirectory")])
+
+
+class UsageScriptFromResolver(unittest.TestCase):
+    """HOM-1157: the panel loads claude-usage from the directory scripts/smoke/stosy.py names."""
+
+    def loaded(self):
+        """The file the panel's Account loads."""
+        return os.path.normpath(web.Account({})._module().__file__)
+
+    def test_today_the_same_file(self):
+        self.assertEqual(self.loaded(),
+                         os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage"))
+
+    def test_new_root_gives_the_new_file(self):
+        real = web.usage_script
+        with tempfile.TemporaryDirectory() as root:
+            for d in (".ai/modules/claude-usage/kod", "deploy/claude-usage"):
+                os.makedirs(os.path.join(root, d))
+                with open(os.path.join(root, d, "claude-usage"), "w") as f:
+                    f.write("X = 1\n")
+            with mock.patch.object(web, "usage_script", lambda: real(root)):
+                self.assertEqual(self.loaded(), os.path.join(
+                    root, ".ai", "modules", "claude-usage", "kod", "claude-usage"))
 
 
 if __name__ == "__main__":

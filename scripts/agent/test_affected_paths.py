@@ -46,8 +46,8 @@ FILES = {
     ".ai/okf/finance.md": "---\ncode_refs: [scripts/finanse/**]\n---\n",
     "deploy/paperless/docker-compose.yml": "",
     "docs/dokumenty.md": "",
-    ".ai/cezar/services/paperless/card.md": "---\ncode_refs: [deploy/paperless/**, docs/dokumenty.md]\n---\n",
-    ".ai/cezar/services/paperless/agent.yaml": "",
+    ".ai/platform/services/paperless/agent/card.md": "---\ncode_refs: [deploy/paperless/**, docs/dokumenty.md]\n---\n",
+    ".ai/platform/services/paperless/agent/agent.yaml": "",
 }
 
 
@@ -127,10 +127,10 @@ class ServiceMap(Base):
 
     def test_service_folder_card(self):  # HOM-382
         paths, _ = self.run_("Paperless: nowy krok `paperless`.")
-        self.assertEqual(paths[".ai/cezar/services/paperless/card.md"]["source"], ["service:paperless"])
+        self.assertEqual(paths[".ai/platform/services/paperless/agent/card.md"]["source"], ["service:paperless"])
         self.assertIn("service:paperless", paths["docs/dokumenty.md"]["source"])
         paths, _ = self.run_("Popraw docs/dokumenty.md")
-        self.assertEqual(paths[".ai/cezar/services/paperless/card.md"]["source"], ["okf:docs/dokumenty.md"])
+        self.assertEqual(paths[".ai/platform/services/paperless/agent/card.md"]["source"], ["okf:docs/dokumenty.md"])
 
     def test_module_folder_maps_to_module(self):  # HOM-928 A4
         for rel, body in {".ai/modules/spliit/card.md": "---\ntype: Module\ncode_refs: [deploy/spliit/**, docs/rozliczenia.md]\n---\n",
@@ -247,6 +247,43 @@ class Cli(Base):
                                  env={"AFFECTED_PATHS_LOG_CMD": "false"})
         self.assertEqual(code, 0)
         self.assertIn("ledger", err)
+
+
+class StackPaths(Base):  # HOM-1155: stack paths come from scripts/smoke/stosy.py
+    def put(self, name, body=""):
+        p = self.repo / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body, encoding="utf-8")
+
+    def test_a1_parity_for_every_deploy_dir_of_this_repo(self):
+        files = AP.tracked(AP.REPO)
+        old = sorted({f.split("/")[1] for f in files if f.startswith("deploy/") and f.count("/") >= 2})
+        kod = sorted({f.split("/")[2] for f in files if f.startswith(".ai/modules/") and f.split("/")[3:4] == ["kod"]})
+        self.assertTrue(old)
+        self.assertEqual(AP.stacks(files), sorted(set(old) | set(kod)))  # kod = moved stacks (HOM-1258)
+        for name in old:
+            self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), "deploy/" + name)
+        for name in kod:
+            self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), f".ai/modules/{name}/kod")
+
+    def test_a2_stack_name_gives_the_new_home(self):
+        self.put(".ai/modules/foo/kod/docker-compose.yml")
+        paths, _ = self.run_("Stos `foo` nie wstaje.")
+        self.assertEqual(paths[".ai/modules/foo/kod/**"]["source"], ["stack:foo"])
+        self.assertNotIn("deploy/foo/**", paths)
+
+    def test_a2_new_copy_wins_over_the_old_one(self):
+        self.put(".ai/modules/jellyfin/kod/docker-compose.yml")
+        paths, _ = self.run_("Aktualizacja jellyfin.")
+        self.assertIn(".ai/modules/jellyfin/kod/**", paths)
+        self.assertNotIn("deploy/jellyfin/**", paths)
+
+    def test_moved_stack_keeps_its_module_card_refs(self):
+        self.put(".ai/modules/foo/kod/docker-compose.yml")
+        self.put(".ai/modules/foo/card.md", "---\ncode_refs: [docs/media.md]\n---\n")
+        paths, _ = self.run_("Stos `foo`.")
+        self.assertIn(".ai/modules/foo/card.md", paths)
+        self.assertEqual(paths["docs/media.md"]["source"][0], "module:foo")
 
 
 if __name__ == "__main__":

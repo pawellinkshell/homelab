@@ -101,6 +101,7 @@ class Pure(unittest.TestCase):
                          "usługi")
         self.assertEqual(tc.task_type(["scripts/agent/pr-review", "docs/pr-review.md"]), "agenci")
         self.assertEqual(tc.task_type(["deploy/cezar/x", "deploy/claude-usage/y"]), "agenci")
+        self.assertEqual(tc.task_type(["deploy/orca/x", "deploy/claude-usage/y"]), "agenci")  # HOM-1275
         self.assertEqual(tc.task_type(["docs/a.md"]), "dokumentacja")
         self.assertEqual(tc.task_type([]), "inne")
 

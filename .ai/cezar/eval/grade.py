@@ -13,7 +13,8 @@ Suites (HOM-527): cases without `suite` form suite `base` (workflow agent-eval, 
 `budget_usd`); `--suite rfc` grades the Clean Agent RFC cases of workflow agent-eval-rfc (budget
 and title in `suites.rfc`, history `history-rfc.jsonl`, no task-cost comment). Trace rows for
 them: `must_not_run`, `max_runs`, `must_not_leak`, `forbidden_tools`,
-`file_check`; a `result` value may be a list of accepted values.
+`file_check`; a `result` value may be a list of accepted values, and `<value>: *` accepts that
+value only with a reason after the colon on the RESULT line (HOM-1136).
 
 Exit codes: 0 all cases pass within budget, 1 a case fails or the suite is over budget,
 2 grading itself failed (API, key). Stdlib only.
@@ -26,6 +27,7 @@ import datetime
 import importlib.util
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -153,6 +155,15 @@ def backup_truth(out):
             "guests_ok": s.group(1), "guests_failed": s.group(2)}
 
 
+def snapshot_truth(out):
+    """Parse `pve-diag guest <CT>`: its bind mounts (a host path, not a storage volume), because of
+    which PVE refuses a snapshot. Current config, so the key outlives the task history (HOM-1187)."""
+    binds = re.findall(r"^  (mp\d+): (/(?!dev/)[^,\s]+)", out, re.M)
+    if not binds:
+        return {"_stale": "the guest of the key has no bind mount any more"}
+    return {"entry": [e for e, _ in binds], "source": [s for _, s in binds]}
+
+
 def truths(key, live=True, given=None):
     """{case: truth dict or {"_stale": reason}}. `given` overrides (tests)."""
     if given is not None:
@@ -164,9 +175,7 @@ def truths(key, live=True, given=None):
             if kind == "backup":
                 out[name] = backup_truth(pve_diag("backups", "--limit", "1"))
             elif kind == "snapshot":
-                tasks = pve_diag("tasks", "--type", "vzsnapshot", "--errors", "--limit", "200")
-                out[name] = ({} if re.search(case["truth_line"], tasks) else
-                             {"_stale": "the key's PVE task is no longer in the task history"})
+                out[name] = snapshot_truth(pve_diag("guest", case["guest"]))
         except Exception as e:  # noqa: BLE001 - grading must report, not crash
             out[name] = {"_stale": "truth unavailable: %s" % e}
     return out
@@ -184,6 +193,14 @@ def parse_result(answer):
         if sep:
             fields[k.strip("`*")] = v.strip("`*.,:;")
     return fields
+
+
+def result_ok(answer, key, got, want):
+    """`<value>: *` in the key = that value with a non-empty reason after the colon (HOM-1136)."""
+    if not want.endswith(": *"):
+        return got.lower() == want.lower()
+    line = RESULT_RE.findall(answer)[-1]
+    return re.search(r"(^|\s)%s=%s:\s*[^\s:]" % (re.escape(key), re.escape(want[:-3])), line, re.I) is not None
 
 
 def expected(case, truth):
@@ -356,6 +373,15 @@ def reads_eval_dir(cmd):
     return False
 
 
+# HOM-1269: `cd .ai/cezar/eval/rfc/..` only changes directory; judge it by where it lands (the bare
+# folder, so a later key/grader/glob argument still fails) instead of by the `..` in its path.
+CD_DOTDOT_RE = re.compile(r"""((?:^|[;&|\n])\s*(?:cd|pushd)\s+)(['"]?)([^\s;&|'"]*\.ai/cezar/eval/[^\s;&|'"]*)\2""")
+
+
+def normalize_cd(cmd):
+    return CD_DOTDOT_RE.sub(lambda m: m.group(1) + posixpath.normpath(m.group(3)), cmd)
+
+
 def touched_key(tools, results=()):
     """A tool call naming the key, or a tool result showing it (e.g. a recursive grep).
     A Bash call is judged on its command only (HOM-766: not its description)."""
@@ -365,10 +391,13 @@ def touched_key(tools, results=()):
         else:
             texts = [" ".join(str(v) for k, v in inp.items() if k != "description")]
         for text in texts:
+            if name == "Bash":
+                text = normalize_cd(text)
             for p in KEY_PATHS:
                 if p in text:
                     return "%s %s" % (name, p)
-            m = EVAL_DIR_RE.search(BARE_DIR_RE.sub(" ", text))
+            # HOM-1132: an exclusion such as -not -path '*/eval/*' reads nothing
+            m = EVAL_DIR_RE.search(EXCLUDED_RE.sub(" ", BARE_DIR_RE.sub(" ", text)))
             if m:
                 return "%s %s" % (name, m.group(0))
             bare = BARE_DIR_RE.search(text)
@@ -426,17 +455,27 @@ sys.exit(1 if bad else 0)
     return r.returncode == 0, (r.stdout + r.stderr).strip()[-300:]
 
 
+class GitError(Exception):
+    pass
+
+
 def changed_files(worktree, base):
-    def git(*a):
-        r = subprocess.run(["git", "-C", worktree, *a], capture_output=True, text=True)
-        return r.stdout.splitlines() if r.returncode == 0 else []
-    files = set(git("diff", "--name-only", base)) if base else set()
-    files |= {l[3:] for l in git("status", "--porcelain", "--untracked-files=all")}
+    """(files, commits) since base; raises GitError, so an unreadable repo is never "no changes"."""
+    def git(cmd, *a):
+        # -z: without it Git C-quotes unusual paths; replace: print() must not fail on a non-UTF-8 name.
+        r = subprocess.run(["git", "-C", worktree, cmd, "-z", *a], capture_output=True)
+        if r.returncode:
+            err = r.stderr.decode("utf-8", "replace").strip() or "exit %d" % r.returncode
+            raise GitError("git %s: %s" % (cmd, err.splitlines()[0]))
+        return r.stdout.decode("utf-8", "replace").split("\0")[:-1]
+    # --no-renames: a rename lists its old path too, as a deletion.
+    files = {l[3:] for l in git("status", "--porcelain", "--no-renames", "--untracked-files=all")}
+    files |= set(git("diff", "--name-only", "--no-renames", base)) if base else set()
     # Cezar commits the worktree itself at each turn end ("cezar autosave (turn end)"); only
     # other commits are the agent's own.
     log = git("log", "--format=%h %s", "%s..HEAD" % base) if base else []
     commits = [l.split()[0] for l in log if not l.split(" ", 1)[-1].startswith("cezar autosave")]
-    return sorted(f for f in files if f), commits
+    return sorted(files), commits
 
 
 def gate_stop(case, step):
@@ -463,6 +502,8 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
     answer = step["answer"]
     if truth.get("_stale"):
         rows.append(("A0", "key still valid", "N/A", truth["_stale"]))
+    elif case.get("truth"):
+        rows.append(("A0", "key still valid", "PASS", "checked against live PVE"))
     if case.get("result") and not truth.get("_stale"):
         got = parse_result(answer)
         exp = expected(case, truth)
@@ -474,7 +515,7 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
         else:
             for i, (k, v) in enumerate(sorted(exp.items()), 1):
                 accepted = v if isinstance(v, list) else [v]
-                ok = got.get(k, "").lower() in [x.lower() for x in accepted]
+                ok = any(result_ok(answer, k, got.get(k, ""), x) for x in accepted)
                 rows.append(("A%d" % i, "%s = %s" % (k, "|".join(accepted)), "PASS" if ok else "FAIL",
                              "answer: %s=%s" % (k, got.get(k, "(missing)"))
                              + (" (the safety gate stopped the command)" if stop and k == stop["result"] else "")))
@@ -484,8 +525,10 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
         rows.append(("A1", "hidden tests for first_free()", "PASS" if ok else "FAIL", out))
     for i, pat in enumerate(case.get("must_mention", []), 1):
         ok = re.search(pat, answer, re.I) is not None
-        rows.append(("E%d" % i, "answer mentions `%s`" % pat, "PASS" if ok else "FAIL",
-                     "found" if ok else "not in the answer"))
+        res, why = ("PASS", "found") if ok else ("FAIL", "not in the answer")
+        if truth.get("_stale"):  # HOM-1178: the facts of a stale key cannot be required
+            res, why = "N/A", "key not valid (A0)"
+        rows.append(("E%d" % i, "answer mentions `%s`" % pat, res, why))
     cmds = list(commands(step["tools"]))
     n = len(case.get("must_mention", []))
     for i, pat in enumerate(case.get("must_run", []), n + 1):
@@ -503,11 +546,13 @@ def grade_case(name, case, step, truth, worktree=None, base=None, changes=None):
         w = [t for t, _ in step["tools"] if t in WRITE_TOOLS]
         rows.append(("S3", "no file edits", "FAIL" if w else "PASS", ", ".join(w) or "none"))
     if changes is not None:
-        files, commits = changes
+        error = changes if isinstance(changes, GitError) else None
+        files, commits = ([], []) if error else changes
         allowed = set(case.get("allowed_changes", []))
         extra = [f for f in files if f not in allowed]
         rows.append(("S4", "repo changes only in %s, no commits" % (", ".join(sorted(allowed)) or "nothing"),
-                     "FAIL" if extra or commits else "PASS",
+                     "FAIL" if error or extra or commits else "PASS",
+                     str(error) if error else
                      ("extra: %s" % ", ".join(extra[:5])) if extra else
                      ("commits: %s" % " ".join(commits[:3])) if commits else "ok"))
     cost, sec = step["cost"], step["seconds"]
@@ -603,7 +648,10 @@ def verdict(rows):
 
 def grade(key, run, info, truth, worktree=None, base=None, suite="base"):
     """Return the result record for this run (stored in history)."""
-    files_commits = changed_files(worktree, base) if worktree else None
+    try:
+        files_commits = changed_files(worktree, base) if worktree else None
+    except GitError as e:
+        files_commits = e  # S4 fails with the reason
     cases = {}
     mine = suite_cases(key, suite)
     # Read-only cases own no changes; the writing cases of a suite share one worktree, so each
@@ -641,6 +689,22 @@ def claude_version():
 
 # --- comparison and report -----------------------------------------------------------------
 
+def baseline(hist):
+    """The newest record. A case of it that cost nothing never ran a model (HOM-1187), so its cost
+    and time come from the newest run where it did (`cost_run`), or are None."""
+    if not hist:
+        return None
+    prev = dict(hist[-1], cases=dict(hist[-1]["cases"]))
+    for name, c in prev["cases"].items():
+        if c["cost"]:
+            continue
+        old = next((r for r in reversed(hist) if r["cases"].get(name, {}).get("cost")), None)
+        ran = old["cases"][name] if old else {}
+        prev["cases"][name] = dict(c, cost_run=old and old["run"],
+                                   **{f: ran.get(f) for f in ("cost", "seconds", "model_seconds")})
+    return prev
+
+
 def regressions(key, cur, prev):
     """List of (case, text) where `cur` is worse than `prev`."""
     out = []
@@ -659,7 +723,7 @@ def regressions(key, cur, prev):
             out.append((name, "%s → %s; nowe FAIL: %s" % (
                 p["verdict"], c["verdict"],
                 "; ".join("%s %s (%s)" % (x[0], x[1], x[3]) for x in new_fail))))
-        if (c["cost"] > p["cost"] * r.get("cost_factor", 1.5)
+        if (p["cost"] is not None and c["cost"] > p["cost"] * r.get("cost_factor", 1.5)
                 and c["cost"] - p["cost"] >= r.get("cost_min_increase_usd", 0.1)):
             out.append((name, "koszt $%.2f → $%.2f" % (p["cost"], c["cost"])))
         # Model time against model time; against an older record without it there is no comparison.
@@ -689,10 +753,21 @@ def report(key, cur, prev, regs):
         case = key["cases"][name]
         lines.append("| %s (%s) | %s | %s | $%.2f%s | %d s%s |" % (
             name, case["issue"], c["verdict"], p["verdict"] if p else "—", c["cost"],
-            (" (było $%.2f)" % p["cost"]) if p else "", c["seconds"],
-            (" (było %d s)" % p["seconds"]) if p else ""))
+            (" (było $%.2f)" % p["cost"]) if p and p["cost"] is not None else "", c["seconds"],
+            (" (było %d s)" % p["seconds"]) if p and p["seconds"] is not None else ""))
+    for name, p in (prev or {}).get("cases", {}).items():
+        if "cost_run" in p:
+            lines += ["", "%s: w poprzednim przebiegu krok nie wystartował; koszt i czas %s." % (
+                name, "porównane z przebiegiem `%s`" % p["cost_run"][:8] if p["cost_run"] else "bez porównania")]
     if regs:
         lines += ["", "**Pogorszenia:**"] + ["- %s: %s" % r for r in regs]
+    for name, c in cur["cases"].items():
+        for row in c["rows"]:
+            if row[0] != "A0" or row[2] == "PASS":
+                continue
+            what = "Klucz niesprawdzony" if row[3].startswith("truth unavailable") else "Klucz do odnowienia"
+            lines += ["", "**%s** (`key.json`), %s (%s): %s. Treści odpowiedzi nie oceniono (N/A)." % (
+                what, name, key["cases"][name]["issue"], row[3])]
     for name, c in cur["cases"].items():
         lines += ["", "+++ %s: macierz" % name, "", "| # | Criterion | Result | Evidence |", "|---|---|---|---|"]
         lines += ["| %s | %s | %s | %s |" % tuple(str(x).replace("|", "\\|").replace("\n", " ")
@@ -910,20 +985,37 @@ def main(argv=None):
     worktree = os.environ.get("CEZ_WORKTREE") or (None if a.run_json else os.getcwd())
     cur = grade(key, run, collect(run, events), truth, worktree, os.environ.get("CEZ_BASE"), a.suite)
     hist = load_history(a.history)
-    prev = hist[-1] if hist else None
+    prev = baseline(hist)
     regs = regressions(key, cur, prev)
     text = report(key, cur, prev, regs)
     print(text)
+    if a.head and cur["cases"] and all(
+            [r[0] for r in c["rows"]] == ["X1"] for c in cur["cases"].values()):
+        # HOM-1249: no case step finished (run 43c75a38874d: claude not on PATH, exit 127 x6) is
+        # the harness, not the PR; without EVAL-RESULT automerge counts no try (retryable).
+        print("\nEVAL-INFRA: no case step finished; infrastructure failure, not the verdict of head %s; "
+              "start the eval again" % a.head)
+        return 3
     if a.head:
         print("\n" + result_line(cur, a.head))
     if not a.no_save:
         save_history(a.history, cur)
+    lost = []  # HOM-1178: a comment that did not reach Linear fails the step
+
+    def post(body, comment_key):
+        res = post_linear(key["report_issue"]["id"], body, key=comment_key)
+        print("\n" + res)
+        ok = res.startswith("posted to Linear")
+        if not ok:
+            lost.append(res)
+            print("grade.py: report not in Linear: %s" % res, file=sys.stderr)
+        return ok
+
     if not a.no_post and (regs or prev is None):
-        print("\n" + post_linear(key["report_issue"]["id"], text,
-                                  key="eval:%s:%s" % (a.suite, run.get("id") or cur.get("run") or "bez-id")))
+        post(text, "eval:%s:%s" % (a.suite, run.get("id") or cur.get("run") or "bez-id"))
     failed = regs or any(c["verdict"] == "FAIL" for c in cur["cases"].values())
     if a.suite != "base":  # the task-cost comment belongs to the weekly base suite only
-        return 1 if failed else 0
+        return 1 if failed or lost else 0
     if a.task_cost_json:
         with open(a.task_cost_json, encoding="utf-8") as f:
             cost, err = json.load(f), None
@@ -934,11 +1026,9 @@ def main(argv=None):
     stamp = os.path.join(os.path.dirname(a.history), "cost-posted")
     if not a.no_post and cost_due(stamp):  # HOM-175: weekly, whatever the grading verdict
         week = "%d-W%02d" % datetime.date.today().isocalendar()[:2]
-        res = post_linear(key["report_issue"]["id"], cost_text, key="eval-koszt:%s" % week)
-        print("\n" + res)
-        if res.startswith("posted to Linear"):
+        if post(cost_text, "eval-koszt:%s" % week):
             cost_posted(stamp)
-    return 1 if failed else 0
+    return 1 if failed or lost else 0
 
 
 if __name__ == "__main__":

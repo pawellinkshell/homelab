@@ -14,7 +14,7 @@ Dziennik kosztów usług: każde wywołanie `claude -p` (Paperless `paperless-te
 
 Tylko „Kredyty (realny koszt)” to pieniądze ponad subskrypcję. USD przy Cezarze („wycena API”) to jego `costUsd`: wycena tokenów po cenniku API, którą subskrypcja pokrywa ([HOM-175](https://linear.app/pawel-linkshell-homelab/issue/HOM-175)).
 
-Tokeny CT 103 to wejście + zapis do cache + wyjście. Odczyty z cache są pominięte: to ten sam kontekst czytany przy każdej odpowiedzi i zawyżałby liczby kilkadziesiąt razy. Pozycja „Cezar CT 104” sumuje przebiegi Cezara (`tokensUsed`) i Orca (wejście bez odczytów z cache + wyjście; starsze przebiegi Orca bez tego podziału liczą się z odczytami). Gdy jedno źródło nie odpowiada, linia kończy się „bez Cezara” albo „bez Orca”; gdy oba, pokazuje „brak danych” ([HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727)).
+Tokeny CT 103 to wejście + zapis do cache + wyjście, razem z pozycjami doradcy (`advisor_message` w `usage.iterations`), których pole zbiorcze `usage` nie obejmuje ([HOM-1095](https://linear.app/pawel-linkshell-homelab/issue/HOM-1095)). Odczyty z cache są pominięte: to ten sam kontekst czytany przy każdej odpowiedzi i zawyżałby liczby kilkadziesiąt razy. Pozycja „Cezar CT 104” sumuje przebiegi Cezara (`tokensUsed`) i Orca (wejście bez odczytów z cache + wyjście; starsze przebiegi Orca bez tego podziału liczą się z odczytami). Gdy jedno źródło nie odpowiada, linia kończy się „bez Cezara” albo „bez Orca”; gdy oba, pokazuje „brak danych” ([HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727)).
 
 ## Jak działa
 
@@ -63,7 +63,7 @@ Kolejne wersje: `ssh pve-op deploy claude-usage` (komponent w `deploy/pve-op/pol
 - Pola z `cezar` w nazwie (`usd_cezar`, `cezar_runs`) znaczą teraz „CT 104, oba silniki”; nazwy zmieni [HOM-661](https://linear.app/pawel-linkshell-homelab/issue/HOM-661).
 - Na zadanie: tokeny (wejście, wyjście, odczyt i zapis cache), USD z CT 103 i z CT 104, model, liczba sesji CT 103, przebiegów, rund recenzji i ponowień. Typ zadania wynika z plików zmienionych w PR: agenci, usługi, skrypty, dokumentacja, inne.
 - Zużycie zakończonych przebiegów Cezara trafia do `cezar-run-usage.json` obok, więc kolejne uruchomienia pobierają tylko nowe przebiegi. Pierwsze uruchomienie trwa kilka minut.
-- Raport tygodniowy `agent-eval` w CT 104 (Orca, poniedziałek 10:00) pobiera `tasks.json` i raz w tygodniu (najwyżej co 6 dni) publikuje sekcję „Koszt zadań agentów” w [HOM-75](https://linear.app/pawel-linkshell-homelab/issue/HOM-75). Szczegóły: [docs/agent-eval.md](../../docs/agent-eval.md).
+- Raport tygodniowy `agent-eval` w CT 104 (Orca, poniedziałek 10:00) pobiera `tasks.json` i raz w tygodniu (najwyżej co 6 dni) publikuje sekcję „Koszt zadań agentów” w [HOM-1177](https://linear.app/pawel-linkshell-homelab/issue/HOM-1177). Szczegóły: [docs/agent-eval.md](../../docs/agent-eval.md).
 
 **USD to szacunek, nie wydatek.** Kwoty liczone są po cennikach API (USD za mln tokenów):
 
@@ -168,7 +168,7 @@ Uruchamia je też `scripts/checks/run_checks.py`, gdy zmienia się `deploy/claud
    Testy (`test_pr_powiadomienia.py`) nie czytają pliku `/etc/default/merge-guard` hosta (HOM-823).
 5. **Powiadomienie na iPhone'a** przez webhook Home Assistanta: ✅ scalony PR (raz na PR, bez Renovate), 🛠️ PR naprawiony automatycznie, 🔧 konflikt z `main` (raz na stan `main`), 🛑 agent poddał się na czerwonym CI (raz na PR), 🟢 PR gotowy do scalenia (CI zielone, bez konfliktu, recenzja PASS tego commita w dzienniku zdarzeń od co najmniej 10 min, czyli automerge go nie wziął; raz na commit; bez PR-ów klas A i B, które `merge-guard` scala sam, chyba że działa bezpiecznik `SHADOW_MODE=all`). Samo czerwone CI nie wysyła powiadomienia. Więcej niż 3 naraz idą jednym podsumowaniem. Nieudana wysyłka jest ponawiana przy następnym przebiegu.
 
-Adres webhooka: tylko w pliku `/home/claude/.config/homelab/ha-pr.webhook` (prawa `600`). Bez pliku powiadomienia czekają, a samonaprawa i sesje naprawy działają dalej. Treść żądania: JSON `{"title", "message", "url"}`; automatyzacja HA jak w raporcie poczty, z osobnym `webhook_id`.
+Adres webhooka: tylko w pliku `/home/claude/.config/homelab/ha-pr.webhook` (prawa `600`). Od [HOM-1240](https://linear.app/pawel-linkshell-homelab/issue/HOM-1240) adres prowadzi przez bramkę: `http://192.168.51.25:8206/api/webhook/<id>` (zapora agentów nie wpuszcza CT 103 do HA `192.168.51.11`); bramka przepuszcza tylko identyfikator zapisany w CT 108 (`HA_WEBHOOK_PR`), a skrypt dokłada token z `~/.config/homelab/bramka-token` (bez niego w dzienniku `webhook: brak-tokenu-bramki`). Bez pliku powiadomienia czekają (w dzienniku `webhook: brak-webhooka`), a samonaprawa i sesje naprawy działają dalej. Scalenie starsze niż 24 h nie jest już wiadomością (HOM-1204): zaległość z czasu bez pliku nie zalewa telefonu po jego dodaniu. Treść żądania: JSON `{"title", "message", "url"}`; automatyzacja HA jak w raporcie poczty, z osobnym `webhook_id`.
 
 Stan: `~/.local/state/pr-powiadomienia/stan.json`, dziennik: `log.jsonl` obok (bez adresu webhooka).
 

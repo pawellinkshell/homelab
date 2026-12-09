@@ -81,6 +81,19 @@ class Base(unittest.TestCase):
 
 
 class SummaryTest(Base):
+    def test_session_tokens_count_advisor_iterations(self):
+        # HOM-1095 A1: the top level sums only "message" iterations; advisor tokens come on top.
+        u = {"input_tokens": 20, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 9000,
+             "output_tokens": 30, "iterations": [
+                 {"type": "message", "input_tokens": 10, "cache_creation_input_tokens": 100, "output_tokens": 10},
+                 {"type": "advisor_message", "model": "claude-opus-5-5", "input_tokens": 7000,
+                  "cache_creation_input_tokens": 0, "cache_read_input_tokens": 500, "output_tokens": 300},
+                 {"type": "message", "input_tokens": 10, "output_tokens": 20}]}
+        with open(os.path.join(self.projects, "a.jsonl"), "w") as f:
+            f.write(json.dumps({"timestamp": "2026-11-08T21:00:00Z", "requestId": "r9",
+                                "message": {"id": "m9", "usage": u}}) + "\n")
+        self.assertEqual(cu.session_tokens(NOW), (1210 + 150 + 7300, 4210 + 150 + 7300))
+
     def test_full_summary(self):
         with mock.patch.object(cu, "fetch_usage", return_value=USAGE):
             s = cu.summary(NOW)

@@ -20,14 +20,17 @@ _l = SourceFileLoader("macierz_akcji", str(HOOK))
 ma = module_from_spec(spec_from_loader("macierz_akcji", _l))
 _l.exec_module(ma)
 
+P = ".ai/platform/services"  # HOM-1137: platform agents live in <P>/<s>/agent/
 FILES = {
-    ".ai/cezar/services/poczta/agent.yaml":
+    f"{P}/poczta/agent/agent.yaml":
         "service: poczta\ndomain: papers-and-money\n"
         "write_paths: [deploy/poczta/**, docs/poczta.md, .ai/okf/mail.md]  # comment\n",
-    ".ai/cezar/services/poczta/card.md": "---\ndomain: papers-and-money\ncode_refs: [x/y.md]\n---\n",
-    ".ai/cezar/services/firefly/agent.yaml": "service: firefly\nwrite_paths: [deploy/firefly/**, docs/finanse*.md]\n",
-    ".ai/cezar/services/bezsciezek/agent.yaml": "service: bezsciezek\n",
-    ".ai/cezar/services/bezsciezek/card.md": "---\ncode_refs: [deploy/bez/**]\n---\n",
+    f"{P}/poczta/agent/card.md": "---\ncode_refs: [x/y.md]\n---\n",
+    f"{P}/firefly/agent/agent.yaml": "service: firefly\nwrite_paths: [deploy/firefly/**, docs/finanse*.md]\n",
+    f"{P}/bezsciezek/agent/agent.yaml": "service: bezsciezek\n",
+    f"{P}/bezsciezek/agent/card.md": "---\ncode_refs: [deploy/bez/**]\n---\n",
+    # an agent left only in the old folder is not read (HOM-1137)
+    ".ai/cezar/services/stary/agent.yaml": "service: stary\nwrite_paths: [deploy/stary/**]\n",
     ".ai/cezar/domains/papers-and-money.yaml": "domain: papers-and-money\nservices: [poczta, firefly]\n",
     ".ai/okf/finance.md": "---\ntype: Module\ndomain: papers-and-money\ncode_refs: [scripts/finanse/**]\n---\n",
     ".ai/okf/backup.md": "---\ndomain: data-continuity\ncode_refs: [deploy/nightly-backup/**]\n---\n",
@@ -128,7 +131,7 @@ class BoundedContext(Base):
         self.assertIn("deploy/firefly/app.py", why)
         self.assertIn("„poczta”", why)
         for rel in ("docs/poczta.md.bak", "deploy/pocztax/a", ".claude/rola",
-                    ".claude/hooks/macierz-akcji.py", ".ai/cezar/services/poczta/agent.yaml"):
+                    ".claude/hooks/macierz-akcji.py", f"{P}/poczta/agent/agent.yaml"):
             self.assertIsNotNone(self.edit(rel, e), rel)
         ev = self.events()
         self.assertEqual(len(ev), 6)
@@ -186,19 +189,21 @@ class BoundedContext(Base):
     def test_card_code_refs_when_no_write_paths(self):
         e = self.env("bezsciezek")
         self.assertIsNone(self.edit("deploy/bez/a.py", e))
-        self.assertIsNone(self.edit(".ai/cezar/services/bezsciezek/card.md", e))
+        self.assertIsNone(self.edit(f"{P}/bezsciezek/agent/card.md", e))
         self.assertIsNotNone(self.edit("deploy/poczta/app.py", e))
 
     def test_domain_role(self):
         e = self.env("papers-and-money")
+        # poczta's agent.yaml says the domain: its agent card and code_refs come along (HOM-1137)
         for rel in ("deploy/poczta/app.py", "deploy/firefly/a.py", "scripts/finanse/x.py",
-                    ".ai/okf/finance.md"):
+                    ".ai/okf/finance.md", f"{P}/poczta/agent/card.md", "x/y.md"):
             self.assertIsNone(self.edit(rel, e), rel)
-        for rel in ("deploy/nightly-backup/a", ".ai/okf/backup.md", "CLAUDE.md"):
+        for rel in ("deploy/nightly-backup/a", ".ai/okf/backup.md", "CLAUDE.md",
+                    f"{P}/bezsciezek/agent/card.md"):
             self.assertIsNotNone(self.edit(rel, e), rel)
 
     def test_unknown_role_denies_repo_edits(self):
-        for role in ("nieznana", "../poczta", "Poczta"):
+        for role in ("nieznana", "../poczta", "Poczta", "stary"):
             why = self.edit("deploy/poczta/app.py", self.env(role))
             self.assertIn("reguła role-unknown", why, role)
 
@@ -228,11 +233,10 @@ class BoundedContext(Base):
 
     def test_real_repo_roles_resolve(self):
         root = D.parent.parent
-        for svc in sorted(p.name for p in (root / ".ai/cezar/services").iterdir() if p.is_dir()):
+        for svc in sorted(p.parent.parent.name for p in (root / P).glob("*/agent/agent.yaml")):
             paths = ma.role_paths(root, svc)
             self.assertTrue(paths, svc)
-            self.assertTrue(ma.allowed(f".ai/cezar/services/{svc}/card.md", paths)
-                            or ma.allowed(f"deploy/{svc}/x", paths), svc)
+            self.assertTrue(ma.allowed(f"{P}/{svc}/agent/card.md", paths), svc)
         for dom in (root / ".ai/cezar/domains").glob("*.yaml"):
             self.assertIsNotNone(ma.role_paths(root, dom.stem), dom.stem)
 
@@ -242,7 +246,7 @@ MODULE_FILES = {  # HOM-928: module agents in .ai/modules/<m>/agent/agent.yaml
         "service: spliit\nkind: service\ndomain: papers-and-money\n"
         "write_paths: [deploy/spliit/**, .ai/modules/spliit/**]\n",
     ".ai/modules/spliit/card.md": "---\ntype: Module\nparent: papers-and-money\ncode_refs: [deploy/spliit/**]\n---\n",
-    # firefly has both files: the module one wins, the old one (docs/finanse*.md) is ignored
+    # firefly has both files: the module one wins, the platform one (docs/finanse*.md) is ignored
     ".ai/modules/firefly/agent/agent.yaml":
         "service: firefly\nkind: service\ndomain: papers-and-money\n"
         "write_paths: [deploy/firefly/**, .ai/modules/firefly/**]\n",
@@ -264,13 +268,14 @@ class Modules(Base):
         for rel in ("deploy/firefly/a.py", ".ai/modules/firefly/card.md", "docs/finanse.md"):
             self.assertIn("bounded-context", self.edit(rel, e) or "", rel)
 
-    def test_module_wins_over_old_folder(self):  # HOM-928 A2/A3
+    def test_module_wins_over_platform_folder(self):  # HOM-928 A2/A3
         e = self.env("firefly")
-        for rel in ("deploy/firefly/a.py", ".ai/modules/firefly/card.md",
-                    # the old card and generated.md stay writable while the old folder exists
-                    ".ai/cezar/services/firefly/card.md", ".ai/cezar/services/firefly/generated.md"):
+        for rel in ("deploy/firefly/a.py", ".ai/modules/firefly/card.md"):
             self.assertIsNone(self.edit(rel, e), rel)
-        self.assertIsNotNone(self.edit("docs/finanse.md", e))  # only the old file allowed it
+        self.assertIsNotNone(self.edit("docs/finanse.md", e))  # only the platform file allowed it
+        # HOM-1137: the old card and generated.md are no longer granted
+        for rel in (".ai/cezar/services/firefly/card.md", ".ai/cezar/services/firefly/generated.md"):
+            self.assertIsNotNone(self.edit(rel, e), rel)
 
     def test_domain_role_takes_its_modules(self):  # HOM-928 A3
         e = self.env("papers-and-money")
@@ -288,6 +293,18 @@ class Modules(Base):
             wp = ma.as_list(ma.yaml_key(d.read_text(encoding="utf-8"), "write_paths"))
             self.assertTrue(wp, m)
             self.assertTrue(set(wp) <= set(paths), m)
+
+
+class Platform(unittest.TestCase):  # HOM-1127 A1: a tree after T7, no .ai/cezar/services
+    def test_platform_agent_found(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            p = root / ".ai/platform/services/homepage/agent/agent.yaml"
+            p.parent.mkdir(parents=True)
+            p.write_text("service: homepage\nwrite_paths: [deploy/homepage/**]\n")
+            self.assertEqual(ma.agent_names(root), ["homepage"])
+            self.assertEqual(ma.agent_yaml(root, "homepage")[1], ".ai/platform/services/homepage/agent")
+            self.assertEqual(ma.role_paths(root, "homepage"), ["deploy/homepage/**"])
 
 
 class Dependencies(Base):

@@ -12,9 +12,10 @@ PR, so a PR cannot loosen the rules that judge it:
   K2 secrets: no added line carries a token-shaped value (`secret_values()` of the base
      scripts/checks/check_secrets.py, HOM-524). A file GitHub lists without `patch` is read as
      its head blob and scanned whole; binary, over 1 MiB or unreadable refuses (HOM-1071).
-  K3 scope: every changed path under deploy/ is covered by the `write_paths` of some Cezar
-     service agent (.ai/cezar/services/*/agent.yaml in the base); a stack no agent may write
-     does not merge by itself.
+  K3 scope: every changed path under deploy/ or .ai/modules/<m>/kod/ is covered by the
+     `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
+     .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
+     HOM-1137); a stack no agent may write does not merge by itself.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
@@ -24,6 +25,7 @@ diff, `sha` = head blob, fetched with `gh` when `patch` is missing).
 """
 import argparse
 import fnmatch
+import json
 import os
 import re
 import shutil
@@ -33,7 +35,10 @@ import types
 
 CODEOWNERS = ".github/CODEOWNERS"
 SECRETS = "scripts/checks/check_secrets.py"
-AGENTS_DIR = ".ai/cezar/services"
+# order as in scripts/agent/kontekst (HOM-928, HOM-1137): the module file wins; the old folder is not read
+AGENT_DIRS = (".ai/modules/{}/agent", ".ai/platform/services/{}/agent")
+# module code is judged like deploy/ (D12, HOM-1195); no import: this file runs alone
+KOD_RE = re.compile(r"\.ai/modules/[^/]+/kod/")
 BLOB_LIMIT = 1024 * 1024
 WRITE_RE = re.compile(r"^write_paths:\s*\[(.*)\]\s*$", re.M)
 
@@ -89,10 +94,22 @@ def write_paths(read, agents):
     any other form gives no patterns, so nothing is covered: fail closed)."""
     out = {}
     for name in agents:
-        m = WRITE_RE.search(read("%s/%s/agent.yaml" % (AGENTS_DIR, name)) or "")
+        texts = (read(d.format(name) + "/agent.yaml") for d in AGENT_DIRS)
+        m = WRITE_RE.search(next((t for t in texts if t is not None), ""))
         if m:
             out[name] = [p.strip().strip("'\"") for p in m.group(1).split(",") if p.strip()]
     return out
+
+
+def module_names(read):
+    """Module folders at the base for automerge, which may pass other root names only: its reader
+    gets a directory from the GitHub contents API as a JSON list. Unreadable or git `tree` text
+    (git mode already has them from git_agents) adds none: fail closed."""
+    try:
+        return [e["name"] for e in json.loads(read(AGENT_DIRS[0].split("/{}")[0]) or "")
+                if e["type"] == "dir"]
+    except (ValueError, KeyError, TypeError):
+        return []
 
 
 def covers(pattern, path):
@@ -139,18 +156,29 @@ def secrets_module(read):
 
 def findings(files, read, agents):
     """files: [{filename, status, previous_filename?, patch?, sha?}] (GitHub PR file entries).
-    read(path) -> base text or None. agents: agent folder names in the base.
+    read(path) -> base text or None. agents: agent names in the base.
     Returns finding lines `K<n> ...`; empty = pass."""
     out = []
     if not files:
         return ["K0 the PR changes no files"]
+    raw = read
+
+    def read(path):  # a read error of the K1/K2 files is their own finding below
+        try:
+            return raw(path)
+        except ReadError:
+            return None
     rules = codeowners_rules(read(CODEOWNERS))
     if not rules:
         out.append("K1 cannot read %s at the base" % CODEOWNERS)
     sec = secrets_module(read)
     if sec is None:
         out.append("K2 cannot load secret_values() from %s at the base" % SECRETS)
-    wp = write_paths(read, agents)
+    try:
+        wp = write_paths(raw, dict.fromkeys([*agents, *module_names(raw)]))
+    except ReadError as e:  # fail closed: nothing is covered
+        out.append("K3 cannot read %s at the base" % e)
+        wp = {}
     for f in files:
         name, prev = f["filename"], f.get("previous_filename")
         for p in [name] + ([prev] if prev else []):
@@ -165,30 +193,32 @@ def findings(files, read, agents):
             for rule, value in sec.secret_values(text or ""):
                 out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
         for p in [name] + ([prev] if prev else []):
-            if p.startswith("deploy/") and not any(covers(w, p) for ws in wp.values() for w in ws):
+            judged = p.startswith("deploy/") or KOD_RE.match(p)
+            if judged and not any(covers(w, p) for ws in wp.values() for w in ws):
                 out.append("K3 no Cezar agent has %s in write_paths" % p)
     return list(dict.fromkeys(out))
 
 
-def git(*args):
-    r = subprocess.run(["git", *args], capture_output=True, text=True)
+def git(*args, text=True):
+    # literal: a file name starting with ":" is not pathspec magic (HOM-1150)
+    r = subprocess.run(["git", "--literal-pathspecs", *args], capture_output=True, text=text)
     if r.returncode:
-        raise RuntimeError("git %s: %s" % (" ".join(args), r.stderr.strip()))
-    return r.stdout
+        raise RuntimeError("git %s: %s" % (" ".join(args), os.fsdecode(r.stderr).strip()))
+    return os.fsdecode(r.stdout)
 
 
 def git_files(base, head):
     """PR file entries from git, the shape GitHub's /pulls/<n>/files returns."""
     merge_base = git("merge-base", base, head).strip()
     files = []
-    for line in git("diff", "--name-status", "-M", merge_base, head).splitlines():
-        parts = line.split("\t")
-        st = parts[0][:1]
-        if st == "R":
-            f = {"filename": parts[2], "previous_filename": parts[1], "status": "renamed"}
+    # -z: without it Git C-quotes unusual paths; bytes: text mode would turn a CR in a path into LF.
+    fields = iter(git("diff", "--name-status", "-z", "-M", merge_base, head, text=False).split("\0")[:-1])
+    for st in fields:
+        if st[:1] == "R":
+            f = {"previous_filename": next(fields), "filename": next(fields), "status": "renamed"}
         else:
-            f = {"filename": parts[1],
-                 "status": {"A": "added", "D": "removed"}.get(st, "modified")}
+            f = {"filename": next(fields),
+                 "status": {"A": "added", "D": "removed"}.get(st[:1], "modified")}
         if f["status"] != "removed":
             d = git("diff", "--no-color", "-U0", merge_base, head, "--", f["filename"])
             f["patch"] = None if "Binary files" in d and "@@" not in d else d
@@ -196,16 +226,31 @@ def git_files(base, head):
     return files
 
 
+class ReadError(Exception):
+    """A base file exists (or may exist) but could not be read: never the same as missing."""
+
+
 def git_reader(ref):
     def read(path):
-        r = subprocess.run(["git", "show", "%s:%s" % (ref, path)], capture_output=True, text=True)
-        return None if r.returncode else r.stdout
+        r = subprocess.run(["git", "show", "%s:%s" % (ref, path)], capture_output=True)
+        err = r.stderr.decode("utf-8", "replace")
+        if not r.returncode:
+            try:
+                return r.stdout.decode("utf-8")
+            except UnicodeDecodeError as e:  # a file we cannot read is not a missing file
+                raise ReadError("%s: not UTF-8 (%s)" % (path, e))
+        # absent only when a successful tree lookup lists nothing: no parsing of git's message
+        t = subprocess.run(["git", "--literal-pathspecs", "ls-tree", "--full-tree", "--name-only", ref, "--", path], capture_output=True)
+        if not t.returncode and not t.stdout.strip():
+            return None
+        raise ReadError("%s: %s" % (path, err.strip()))
     return read
 
 
 def git_agents(ref):
-    out = git("ls-tree", "--name-only", "%s:%s" % (ref, AGENTS_DIR))
-    return [x for x in out.split() if x]
+    roots = [d.split("{}")[0] for d in AGENT_DIRS]  # a root missing in the base lists nothing
+    out = git("ls-tree", "--full-tree", "--name-only", ref, "--", *roots)
+    return list(dict.fromkeys(x.rsplit("/", 1)[1] for x in out.splitlines()))
 
 
 def main():

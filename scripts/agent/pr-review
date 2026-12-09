@@ -96,15 +96,21 @@ HOM-819 (merge-guard K3, class C live): PR_REVIEW_PONOWKA=<sha> lets one more ru
 exact head only when its one earlier run ended without a verdict (merge-guard's single retry after
 `nieznane`); a head with a PASS or FAIL, a running run or two runs keeps exit 6, and unlike
 --owner-approved it never passes MAX_RUNS. Unset, nothing changes. merge-guard also passes
-PR_REVIEW_EWALUACJA=none: its eval runs after the review. HOM-821 (K4): with both that and
-MERGE_GUARD_EXECUTOR=1 (only merge-guard's executor sets it), a PR with `model-prompt` V rows gets
-one more header line `V: model-prompt | M9: N/A …`: the eval is merge-guard's next stage, so the
-reviewer grades M9 N/A instead of FAIL for the missing eval; the merge still needs its PASS.
+PR_REVIEW_EWALUACJA=none: its eval stage runs before the review. HOM-1206: with
+MERGE_GUARD_EXECUTOR=1 (only merge-guard's executor sets it) and MERGE_GUARD_EWALUACJA=<detail> of
+that eval's PASS for the head, both reviews (also --drugi) get one more header line
+`V: model-prompt | M9: pass for head …`, which supersedes the PR body's eval claim;
+only a graded run id gives it, never the owner's override or `niepotrzebna`.
+HOM-1250: with MERGE_GUARD_EXECUTOR=1, PR_REVIEW_LIMIT=<n> is the run limit instead of MAX_RUNS
+(merge-guard's round budget + final head + syncs; never below MAX_RUNS, never past RUNS_CAP); the
+same-SHA refusal (exit 6) still holds. A manual run keeps MAX_RUNS.
 
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
 7 run interrupted by the usage limit (rerun `--result <run>` after Cezar resumes it),
+13 the model step never started (HOM-1268, e.g. `claude` not on PATH): no comment, no verdict,
+  not a round; fix the host and rerun the same head,
 8 form findings (HOM-645), a failed stage 2 (HOM-800) or the eval refused (HOM-788,
   „ewaluacja:” in the message): no run started, fix the PR body, commits or checks first,
 11 the pre-merge eval of the head was started or still runs (HOM-788): no review run yet.
@@ -142,9 +148,20 @@ MARKERS = {("cezar", False): "<!-- cezar-pr-review run={run} sha={sha} verdict={
            ("orca", True): "<!-- orca-pr-review-b run={run} sha={sha} verdict={verdict} -->"}
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
+RUNS_CAP = 14  # HOM-1250: merge_guard engine.ROUNDS_CAP + final head + MAX_SYNCS (a test compares)
+
+
+def run_limit():
+    """HOM-1250: the run limit; merge-guard's executor passes its round budget in
+    PR_REVIEW_LIMIT, which never lowers MAX_RUNS nor passes RUNS_CAP."""
+    v = os.environ.get("PR_REVIEW_LIMIT", "")
+    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or not v.isdigit():
+        return MAX_RUNS
+    return min(max(int(v), MAX_RUNS), RUNS_CAP)
 NOT_COUNTED = {"cancelled", "canceled"}  # stopped before review: no verdict, no full cost
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)  # HOM-153: Claude usage-limit error
 INTERRUPTED = 7
+INFRA = 13  # HOM-1268: the model step never started (exit 127, no tokens): an outage, not a review
 EVAL_RUNS = 11  # HOM-788: the eval of the head is not finished
 HEAD_MOVED = 12  # HOM-788: PR_REVIEW_GLOWICA=<sha> and the head is another one
 NOT_DONE = 10  # HOM-758: `PR_REVIEW_IF_DONE=1 --result` of a run still going or waiting for its resume
@@ -179,7 +196,23 @@ def use_second():
     global WORKFLOW, SECOND, STATUS_CONTEXT
     WORKFLOW = SECOND_WORKFLOW
     SECOND = True
-    STATUS_CONTEXT = "Cezar review B"
+    # HOM-1257: the context follows the run (launcher_context), set at start and at --result
+    STATUS_CONTEXT = launcher_context(os.environ.get("MERGE_GUARD_EXECUTOR") == "1")
+
+
+LAUNCHER_LINE = "Launcher: merge-guard"  # header line of a review B task started by merge-guard's executor
+
+
+def launched(run):
+    """True when merge-guard launched the run: the line sits in the script-written header (before
+    the first blank line), never in the PR author's text further down (review B of #1110, B3)."""
+    return LAUNCHER_LINE in ((run.get("task") or "").split("\n\n", 1)[0]).splitlines()
+
+
+def launcher_context(executor):
+    """Only a run merge-guard launched publishes `Cezar review B`; a hand-run review B gets a
+    context of its own, so it cannot poison the head (comment and verdict stay)."""
+    return "Cezar review B" if executor else "Cezar review B (ręcznie)"
 
 
 def engine(run):
@@ -390,7 +423,7 @@ def evidence_rows(pr, issue_text):
             code = r.stdout
         mod = {"__name__": "kryteria_dowody"}
         exec(compile(code, DOWODY_FILE, "exec"), mod)  # noqa: S102 - our own script from main
-        files = [f.get("path", "") for f in pr.get("files") or []]
+        files = [f.get("path", "") for f in pr.get("files") or []] + rename_sources(pr["number"], pr["headRefOid"])
         extra = dowody_inputs(pr, mod, from_main=not src)
         try:
             out = mod["findings"](issue_text, [pr.get("body") or ""], files, **extra)
@@ -403,6 +436,27 @@ def evidence_rows(pr, issue_text):
         print("pr-review: no E rows: %s" % e, file=sys.stderr)
         return ""
     return "".join(" ".join(line.split()) + "\n" for line in out if line.startswith("E: "))
+
+
+def rename_sources(number, head):
+    """Paths a PR renamed away from: `gh pr view --json files` lacks them, the files API has
+    `previous_filename`. They stay known when the compare diff is unavailable; failure only warns."""
+    try:
+        r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files" % number,
+                            "--jq", ".[].previous_filename // empty | @json"],
+                           capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
+        if r.returncode:
+            raise RuntimeError(r.stderr.strip()[:200])
+        names = [json.loads(line) for line in r.stdout.splitlines() if line.strip()]  # one JSON string per line
+        # A push during the call: the list may belong to another revision than the reviewed `head`.
+        now = subprocess.run([GH, "api", "repos/{owner}/{repo}/pulls/%d" % number, "--jq", ".head.sha"],
+                             capture_output=True, text=True, timeout=60)
+        if now.returncode or now.stdout.strip() != head:
+            raise RuntimeError("PR head is not %s any more" % head[:8])
+        return names
+    except Exception as e:  # noqa: BLE001 - the other E rows stay
+        print("pr-review: no rename sources for E rows: %s" % e, file=sys.stderr)
+        return []
 
 
 def dowody_inputs(pr, mod, from_main):
@@ -440,7 +494,7 @@ def dowody_inputs(pr, mod, from_main):
         with tempfile.TemporaryDirectory() as d:
             tar = os.path.join(d, "main.tar")
             for cmd in (["git", "-C", ROOT, "archive", "-o", tar, "origin/main", "scripts/agent/klasy.json",
-                         ".ai/okf", ".ai/cezar/services"], ["tar", "-x", "-f", tar, "-C", d]):
+                         ".ai"], ["tar", "-x", "-f", tar, "-C", d]):
                 a = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
                 if a.returncode:
                     raise RuntimeError(a.stderr.strip()[:200])
@@ -453,9 +507,10 @@ def dowody_inputs(pr, mod, from_main):
 def build_task(pr, issue_text, incremental="", header=""):
     """Header lines (PR, Head, Base and, for later runs, Previous-Run/Previous-Head) come only
     from this script; author text starts after the first blank line."""
-    return ("PR: #%d\nHead: %s\nBase: origin/main\n%s\n%s"
+    launcher = LAUNCHER_LINE + "\n" if WORKFLOW == SECOND_WORKFLOW and STATUS_CONTEXT == "Cezar review B" else ""
+    return ("PR: #%d\nHead: %s\nBase: origin/main\n%s%s\n%s"
             "## PR title\n%s\n\n## PR body\n%s\n\n## Linear issue\n%s\n"
-            % (pr["number"], pr["headRefOid"], header, incremental, pr["title"],
+            % (pr["number"], pr["headRefOid"], launcher, header, incremental, pr["title"],
                pr["body"] or "(empty)", issue_text.strip()))
 
 
@@ -466,7 +521,7 @@ def pr_runs(number, with_checks_stop=False):
     HOM-731: Orca runs stopped on red checks (no model) only with `with_checks_stop`."""
     out = []
     for r in all_runs():
-        if r.get("workflow") != WORKFLOW or r.get("status") in NOT_COUNTED or orca_limit_stop(r):
+        if r.get("workflow") != WORKFLOW or r.get("status") in NOT_COUNTED or orca_limit_stop(r) or orca_no_model(r):
             continue
         if orca_checks_stop(r) and not with_checks_stop:
             continue
@@ -535,9 +590,11 @@ def no_verdict(run):
 
 
 def check_limits(number, head, owner_approved):
-    """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past MAX_RUNS
+    """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past run_limit()
     (exit 5) unless the owner approved it. Returns the earlier runs, oldest first."""
     every = pr_runs(number, with_checks_stop=True)  # HOM-731: a head stopped on S2 was reviewed
+    if WORKFLOW == SECOND_WORKFLOW and os.environ.get("MERGE_GUARD_EXECUTOR") == "1":
+        every = [r for r in every if launched(r)]  # HOM-1257 B5: a hand-run review B neither blocks nor counts
     runs = [r for r in every if not interrupted(r) and not orca_checks_stop(r)]  # HOM-153: a limit stop is not a round
     same = [r for r in every if head_of(r)[0] == head]
     if same and interrupted(same[-1]) and not owner_approved:
@@ -559,15 +616,16 @@ def check_limits(number, head, owner_approved):
                "(also one started on the CI-green event, HOM-604): scripts/agent/pr-review --result %s"
             % (number, head[:7], same[-1]["id"][:8], same[-1].get("status"), same[-1]["id"]))
     # HOM-1068: git work only at the cap; below it nothing is exempted
-    exempt, head_exempt = merge_only(runs, head) if len(runs) >= MAX_RUNS else (0, False)
+    limit = run_limit()
+    exempt, head_exempt = merge_only(runs, head) if len(runs) >= limit else (0, False)
     counted = len(runs) - exempt
-    if counted >= MAX_RUNS and not head_exempt:
+    if counted >= limit and not head_exempt:
         if not owner_approved:
             die(5, "PR #%d already has %d counted review runs (limit %d; %d more not counted: main "
                    "merge only after a PASS). Ask the owner: record the open findings in Linear; "
                    "rerun with --owner-approved only after the owner agrees."
-                % (number, counted, MAX_RUNS, exempt))
-        print("pr-review: owner-approved run %d (over the limit of %d)" % (counted + 1, MAX_RUNS),
+                % (number, counted, limit, exempt))
+        print("pr-review: owner-approved run %d (over the limit of %d)" % (counted + 1, limit),
               file=sys.stderr)
     note = ", not counted: main merge only" if head_exempt else ""
     return runs, counted + (0 if head_exempt else 1), note
@@ -737,15 +795,18 @@ def stage2(number, pr):
     return mod.naglowek(res)
 
 
-def m9_deferred(vrows, head):
-    """HOM-821: the M9 line of a review merge-guard starts before its eval stage, "" otherwise."""
-    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or os.environ.get("PR_REVIEW_EWALUACJA") != "none":
+def m9_guard(head):
+    """HOM-1206: the M9 line from the eval merge-guard ran for this head before the review, "" when
+    merge-guard handed none over (no model-prompt paths, or a review started by hand), and also for
+    a PASS that is no graded run: the owner's override and `niepotrzebna`. A run with cases that
+    fail on main too is credited with those cases named, like eval_row does (review B of #1090)."""
+    run = re.fullmatch(r"ewaluacja %s: ([0-9a-f]{8,40})(?:; fails on main too: (.+))?"
+                       % ewaluacja_pr.PRZESZLA, os.environ.get("MERGE_GUARD_EWALUACJA", ""))
+    if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or not run:
         return ""
-    if not any(line.startswith("V: model-prompt |") for line in vrows.splitlines()):
-        return ""
-    return ("V: model-prompt | M9: N/A at review time: merge-guard runs agent-eval-rfc for head %s "
-            "after this review passes (its stage `ewaluacja`) and the merge waits for that PASS; "
-            "grade M9 N/A, not FAIL, for the missing eval\n" % head)
+    return ("V: model-prompt | M9: pass for head %s by merge-guard's eval stage (agent-eval-rfc run %s%s); "
+            "it supersedes any eval claim of the PR body, which may name an older head\n"
+            % (head, run.group(1), "; fails on main too: " + run.group(2) if run.group(2) else ""))
 
 
 def eval_row(number, head):
@@ -795,7 +856,7 @@ def start(number, issue_file, owner_approved=False):
     prev = None if second else last_full(runs)  # HOM-731: never a run stopped on S2
     header = incremental_header(prev) if prev else ""
     mrows = "" if second else matrix_rows(pr.get("files"))
-    vrows = m9row + m9_deferred(mrows, pr["headRefOid"]) + mrows
+    vrows = m9row + m9_guard(pr["headRefOid"]) + mrows
     krows = "" if second else decision_rows()  # HOM-681
     erows = "" if second else evidence_rows(pr, issue_text)
     erows += "F: pass\n" if form_ok else ""  # HOM-645: R8 takes the validator's result
@@ -821,7 +882,7 @@ def start(number, issue_file, owner_approved=False):
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run_id[:8])
     # `started run <id>` is a contract: merge-guard's executor (STARTED_RUN) parses it.
     print("started run %s for PR #%d at %s (engine %s, model %s, run %d of %d%s)"
-          % (run_id, number, pr["headRefOid"][:7], SILNIK, model, nr, MAX_RUNS,
+          % (run_id, number, pr["headRefOid"][:7], SILNIK, model, nr, run_limit(),
              uncounted + (", incremental" if header else "")))
     return run_id
 
@@ -895,6 +956,19 @@ def orca_limit_stop(run):
         if o.get("runner") and s.get("status") == "failed":
             texts += [o.get("summary") or "", s.get("error") or ""]
     return any(LIMIT_RE.search(t) for t in texts)
+
+
+def orca_no_model(run):
+    """HOM-1268: an Orca run whose model step died at start (exit 126/127: `claude` missing) with
+    no cost and no tokens: an outage, not a review, even when the walk still reached `verdict`
+    and published "no review text" as a FAIL (#1104)."""
+    if engine(run) != "orca" or run.get("status") != "failed" or run.get("costUsd"):
+        return False
+    if any((run.get("tokensUsed") or {}).values()):
+        return False
+    # only a model step (outputs.runner) counts: a check step exiting 127 is a real failure (review B of #1110, B3)
+    return any((s.get("outputs") or {}).get("runner") and (s.get("outputs") or {}).get("exitCode") in (126, 127)
+               for s in run.get("steps") or [])
 
 
 CHECKS_NODE = "checks"
@@ -1045,6 +1119,7 @@ def etykiety(number, *extra):
 
 
 def report(run_id, comment=True, if_done=False):
+    global STATUS_CONTEXT
     if if_done:  # HOM-758: the PR timer collects only finished runs, never waits or touches others
         run = find_run(run_id)
         if run.get("status") in ACTIVE or interrupted(run):
@@ -1054,6 +1129,7 @@ def report(run_id, comment=True, if_done=False):
         run = wait(run_id)
     if run.get("workflow") == SECOND_WORKFLOW:  # `--result` of a second review (HOM-586)
         use_second()
+        STATUS_CONTEXT = launcher_context(launched(run))
     sha, number = head_of(run)
     if interrupted(run):
         err = last_step(run).get("error") or "usage limit"
@@ -1072,6 +1148,14 @@ def report(run_id, comment=True, if_done=False):
               % (run["id"], number, number), file=sys.stderr)
         print("\nverdict=interrupted run=%s sha=%s pr=%d" % (run["id"], sha, number))
         return INTERRUPTED
+    if orca_no_model(run):  # HOM-1268: no review happened; never a FAIL, a comment or a round
+        set_status(sha, "error", "Awaria infrastruktury: krok modelu nie wystartował (przebieg %s)" % run["id"][:8])
+        print("pr-review: Orca run %s for PR #%d: the model step never started (exit 127, no tokens; "
+              "is `claude` on PATH?). Infrastructure error, not a FAIL: no PR comment, not counted as "
+              "a round. Fix the host and run scripts/agent/pr-review %d --issue-file F again (same head "
+              "allowed)." % (run["id"], number, number), file=sys.stderr)
+        print("\nverdict=infra run=%s sha=%s pr=%d" % (run["id"], sha, number))
+        return INFRA
     stop = orca_checks_stop(run)
     text = checks_text(run, sha, number) if stop else review_text(run)
     verdict = verdict_of(run, text)

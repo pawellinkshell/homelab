@@ -3,6 +3,7 @@
 import difflib
 import importlib.machinery
 import importlib.util
+import json
 import os
 import subprocess
 import tempfile
@@ -136,8 +137,100 @@ class Evidence(unittest.TestCase):
         self.assertEqual(kd.findings("opis bez sekcji", ["body"]), [])
 
 
+class WrittenLabels(unittest.TestCase):
+    """HOM-1105 review B: a criterion is numbered by its written label (A1, A3, A4)."""
+
+    def missing(self, bullets, evidence):
+        issue = "## Kryteria akceptacji\n\n" + "".join("* %s\n" % b for b in bullets)
+        body = "## Weryfikacja\n\n" + "".join("* A%d: `ok`\n" % n for n in evidence)
+        return [o.split()[1] for o in kd.findings(issue, [body])]
+
+    def test_written_labels_number_the_criteria(self):
+        for form in ("A%d: x", "A%d. x", "A%d) x", "**A%d** x", "**A%d.** x", "A%d (note): x", "A%d — x"):
+            bullets = [form % n for n in (1, 3, 4)]
+            with self.subTest(form=form):
+                self.assertEqual(self.missing(bullets, (1, 3, 4)), [])
+                self.assertEqual(self.missing(bullets, (1, 2, 3)), ["A4"])
+                self.assertEqual(self.missing(bullets, ()), ["A1", "A3", "A4"])
+
+    def test_bullet_order_without_a_distinct_label_on_every_criterion(self):
+        for bullets in (["x", "y", "z"], ["A5: x", "y", "A9: z"], ["A1: x", "A1: y", "A3: z"],
+                        ["A2 z HOM-1 działa", "A5 też", "A9-A10: z"]):
+            with self.subTest(bullets=bullets):
+                self.assertEqual(self.missing(bullets, (1, 2)), ["A3"])
+
+
+class OtherIssueNumber(unittest.TestCase):
+    """HOM-1201: a bracket after `A<n>` naming other issues does not evidence this issue."""
+    ISSUE = "HOM-7: tytuł\n\n## Kryteria akceptacji\n\n* A1: coś działa.\n"
+
+    def out(self, line, issue=None):
+        return kd.findings(issue or self.ISSUE, ["## Weryfikacja\n* " + line + "\n"])
+
+    def test_bracket_without_checked_issue_does_not_count(self):  # A1
+        self.assertEqual(len(self.out("A1: (HOM-1138) `grep x` → ok")), 1)
+        self.assertEqual(len(self.out("**A1** (HOM-1138, HOM-9), `grep x` → ok")), 1)
+
+    def test_bracket_with_checked_issue_or_none_counts(self):  # A2
+        for line in ("A1: (HOM-7) `grep x` → ok", "A1 (HOM-1138, HOM-7): `grep x` → ok",
+                     "A1: `grep x` → ok", "A1 (uwaga bez numeru): `grep x` → ok"):
+            self.assertEqual(self.out(line), [], line)
+
+    def test_two_notes_and_code_in_note(self):  # B5 of review 9d30e069
+        self.assertEqual(len(self.out("A1 (smoke): (HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("A1 (smoke): (HOM-7) `grep x` → ok"), [])
+        self.assertEqual(self.out("A1: (`(cd scripts && python3 -m unittest)` → OK)"), [])
+
+    def test_closing_bold_between_notes(self):  # B5 of review e7792196
+        self.assertEqual(len(self.out("**A1 (smoke)**: (HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("**A1 (smoke)**: (HOM-7) `grep x` → ok"), [])
+
+    def test_closing_bold_after_the_colon(self):  # B5 of review ce79e03b
+        self.assertEqual(len(self.out("**A1 (smoke):** (HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("**A1 (smoke):** (HOM-7) `grep x` → ok"), [])
+
+    def test_note_ends_at_its_first_parenthesis(self):  # B3 of review 660fdc3e, deliberate limits
+        self.assertEqual(len(self.out(r"A1 (HOM-9 \): `grep x` → ok, HOM-7 (done)")), 1)
+        self.assertEqual(len(self.out("A1 (HOM-9 (x)): `grep x` → ok, HOM-7")), 1)
+        self.assertEqual(len(self.out("A1 (HOM-9 `)` x): `grep x` → ok (HOM-7)")), 1)
+
+    def test_unknown_issue_keeps_main_parsing(self):  # B5 of review 660fdc3e
+        issue = "tytuł bez numeru\n\n## Kryteria akceptacji\n\n* A1: x\n"
+        line = r"A1 (katalog C:\): `pytest x` OK, krok 2)"
+        self.assertEqual(self.out(line, issue), [])
+        self.assertEqual(self.out(line), [])
+
+    def test_issue_token_is_whole(self):  # B5 of review 32f7082e
+        self.assertEqual(len(self.out("A1: (HOM-7-notes, HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(len(self.out("A1: (xHOM-7, HOM-9) `grep x` → ok")), 1)
+        self.assertEqual(self.out("A1: (HOM-7, HOM-9.) `grep x` → ok"), [])
+
+    def test_issue_header_token_is_whole(self):  # B5 of review db030a13
+        issue = "HOM-7-notes: tytuł\n\n## Kryteria akceptacji\n\n* A1: x\n"
+        self.assertEqual(self.out("A1: (HOM-9) `grep x` → ok", issue), [])
+        self.assertIsNone(kd.issue_number("HOM-7-notes: tytuł"))
+        self.assertEqual(kd.issue_number("HOM-7: tytuł"), "7")
+
+    def test_unclosed_note_names_no_issue(self):  # B5 of review f5587dba
+        self.assertEqual(self.out("A1: (see HOM-9 `grep x` → ok"), [])
+        self.assertEqual(self.out("A1: `grep x` → ok (HOM-9"), [])
+        self.assertEqual(len(self.out("A1: (HOM-9) `grep x` → ok")), 1)
+
+    def test_header_needs_the_colon(self):  # B5 of review 64ad416a
+        issue = "HOM-7 is mentioned in this title\n\n## Kryteria akceptacji\n\n* A1: x\n"
+        self.assertIsNone(kd.issue_number("HOM-7 is mentioned in this title"))
+        self.assertEqual(self.out("A1: (HOM-9) `grep x` → ok", issue), [])
+
+    def test_header_colon_is_on_the_same_line(self):  # B5 of review 810e9c42
+        self.assertIsNone(kd.issue_number("HOM-7\n: not a header"))
+        self.assertEqual(kd.issue_number("HOM-7 : spaced header"), "7")
+
+    def test_unknown_issue_number_as_before(self):  # A3
+        self.assertEqual(self.out("A1: (HOM-1138) `grep x` → ok", "## Kryteria akceptacji\n\n* A1: x\n"), [])
+
+
 class Delta(unittest.TestCase):
-    FILES = [".ai/okf/cezar.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/cezar/services/cezar/generated.md"]
+    FILES = [".ai/okf/cezar.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/platform/services/cezar/agent/generated.md"]
 
     def test_no_card_no_delta_needed(self):
         self.assertEqual(kd.findings(ISSUE, [BODY_OK], ["scripts/agent/x", ".ai/okf/index.md"]), [])
@@ -149,8 +242,9 @@ class Delta(unittest.TestCase):
         self.assertIn(".ai/okf/cezar.md", out[0])
 
     def test_delta_ok(self):
-        body = BODY_OK + "\n## Delta karty\n\n`cezar`: Dodane: reguła kontrakt najpierw. Zmienione: brak.\n"
-        self.assertEqual(kd.findings(ISSUE, [body], self.FILES + [".ai/cezar/services/cezar/card.md"]), [])
+        body = BODY_OK + "\n## Delta karty\n\n`cezar`: Dodane: reguła kontrakt najpierw. Zmienione: brak.\n" \
+            "`platform/services/cezar/agent`: Dodane: fakt.\n"
+        self.assertEqual(kd.findings(ISSUE, [body], self.FILES + [".ai/platform/services/cezar/agent/card.md"]), [])
 
     def test_delta_without_words_or_card(self):
         body = BODY_OK + "\n## Delta karty\n\nkarta agent-workflow: nowe zdanie\n"
@@ -163,6 +257,173 @@ class Delta(unittest.TestCase):
         body = BODY_OK + "\n## Delta karty\nZmienione: homepage-hoststats\n"
         out = kd.findings(ISSUE, [body], [".ai/okf/homepage.md"])
         self.assertEqual(len(out), 1)
+
+
+class ModuleCards(unittest.TestCase):
+    """HOM-1045 A3: cards of the modular monolith roots count like .ai/okf cards."""
+    CARDS = [".ai/platform/card.md", ".ai/modules/orca/card.md", ".ai/domains/media/card.md",
+             ".ai/infra/net/dns/card.md", ".ai/platform/policies/clean-agent.md"]
+
+    def test_card_change_in_new_roots_is_counted(self):
+        other = [".ai/platform/policies/index.md", ".ai/modules/orca/agent/rules.md"]
+        self.assertEqual(kd.changed_cards(self.CARDS + other), self.CARDS)
+        files = [".ai/platform/card.md", ".ai/platform/policies/clean-agent.md"]
+        body = BODY_OK + "\n## Delta karty\n\n- `platform/policies/clean-agent`: Dodane: fakt\n"
+        out = kd.findings(ISSUE, [body], files)
+        self.assertEqual(out, ["E: card delta does not name the changed card .ai/platform/card.md"])
+        with tempfile.TemporaryDirectory() as d:
+            for f in self.CARDS + other:
+                Path(d, f).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, f).write_text("x", encoding="utf-8")
+            self.assertEqual(sorted(kd.repo_cards(d)), sorted(self.CARDS))
+
+    def test_card_moved_out_of_the_card_roots_needs_a_delta(self):
+        """Review B of #1020: a rename takes its source card away; the source needs a delta too."""
+        diff = ("diff --git a/.ai/modules/orca/card.md b/docs/orca.md\n"
+                "similarity index 100%\nrename from .ai/modules/orca/card.md\nrename to docs/orca.md\n")
+        out =kd.findings(ISSUE, [BODY_OK], ["docs/orca.md"], diff=diff)
+        self.assertEqual(out, ["E: card delta missing: PR changes .ai/modules/orca/card.md but has no "
+                               "section „Delta karty” (Dodane / Zmienione / Usunięte)"])
+        self.assertEqual(kd.renamed_from(diff), [".ai/modules/orca/card.md"])
+        self.assertEqual(kd.findings(ISSUE, [BODY_OK], ["docs/orca.md"]), [])
+
+    def test_longer_card_path_does_not_name_a_shorter_card(self):
+        """HOM-1105 A3: a shorthand names one card, never a card whose id is a part of it."""
+        child = ".ai/platform/engine/orca/card.md"
+        body = BODY_OK + "\n## Delta karty\n\n- `platform/engine/orca`: Dodane: fakt\n"
+        for other in (".ai/platform/engine/card.md", ".ai/okf/engine.md", ".ai/okf/orca.md"):
+            out = kd.findings(ISSUE, [body], [child, other])
+            self.assertEqual(out, ["E: card delta does not name the changed card %s" % other])
+
+
+def delta_body(*lines):
+    return BODY_OK + "\n## Delta karty\n\n" + "".join("- %s\n" % x for x in lines)
+
+
+MISSING = "E: card delta does not name the changed card %s"
+
+
+class RenamesWithoutDiff(unittest.TestCase):
+    """HOM-1138: `--pr` takes rename sources from the PR files API when there is no compare diff."""
+    CARD = ".ai/modules/orca/card.md"
+
+    def run_pr(self, d, head_now, diff=""):
+        head = "a" * 40
+        gh, issue = Path(d, "gh"), Path(d, "i")
+        Path(d, "diff").write_text(diff)
+        view = json.dumps({"body": BODY_OK, "files": [{"path": "docs/orca.md"}], "headRefOid": head})
+        Path(d, "view").write_text(view)  # `echo` of dash would expand the `\n` of the JSON
+        gh.write_text("#!/bin/sh\n[ \"$2\" = view ] && exec cat '%s'\n" % Path(d, "view") +
+                      "case \"$*\" in\n*commits/main*) echo %s;;\n" % ("b" * 40) +
+                      "*/compare/*) [ -s '%s' ] || exit 1; cat '%s';;\n" % (Path(d, "diff"), Path(d, "diff")) +
+                      "*pulls/7/files*) echo '%s';;\n" % json.dumps(self.CARD) +
+                      "*pulls/7\\ *) echo %s;;\n*) exit 9;;\nesac\n" % head_now)
+        gh.chmod(0o755)
+        issue.write_text(ISSUE)
+        return subprocess.run([str(SCRIPT), "--issue-file", str(issue), "--pr", "7", "--repo", d],
+                              capture_output=True, text=True, env={**os.environ, "GH": str(gh)})
+
+    def test_cli_pr_card_moved_away_needs_a_delta_without_a_diff(self):
+        """HOM-1138 A1."""
+        want = "E: card delta missing: PR changes %s but has no section" % self.CARD
+        diff = ("diff --git a/%s b/docs/orca.md\nsimilarity index 100%%\nrename from %s\n"
+                "rename to docs/orca.md\n" % (self.CARD, self.CARD))
+        for compare in ("", diff):  # with a diff the same source is still listed once
+            with tempfile.TemporaryDirectory() as d:
+                r = self.run_pr(d, "a" * 40, compare)
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn(want, r.stdout)
+
+    def test_cli_pr_drops_rename_sources_of_a_moved_head(self):
+        """HOM-1138 A2."""
+        with tempfile.TemporaryDirectory() as d:
+            r = self.run_pr(d, "c" * 40)
+        self.assertIn("PR head is not aaaaaaaa", r.stderr)  # pr-review's own rejection, not a load error
+        self.assertNotIn("card delta", r.stdout)
+
+
+class SuffixCards(unittest.TestCase):
+    def test_one_md_suffix_card_does_not_name_the_other(self):
+        """HOM-1139 A1: paths that differ only by `.md` are two cards."""
+        short = ".ai/platform/policies/example.md"
+        long = short + ".md"
+        empty = "E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)"
+        # A `.md` path only after the delta word leaves its card an empty entry: pr-review, with a diff,
+        # already reported that at f35b170e; the check now runs without a diff too (HOM-1105).
+        for named, missing, other in ((long, short, long), ("platform/policies/example.md", short, long),
+                                      (short, long, short), ("platform/policies/example", long, None)):
+            for text, rows in (("`%s`: Dodane: fakt" % named, []),
+                               ("Dodane: fakt w %s." % named, [empty % other] if other else [])):
+                out = kd.findings(ISSUE, [delta_body(text)], [short, long])
+                self.assertEqual(out, [MISSING % missing] + rows, text)
+        body = delta_body("`%s`: Dodane: a" % short, "`%s`: Zmienione:" % long)
+        out = kd.findings(ISSUE, [body], [short, long], diff=diff_of(short, [], ["x"]) + diff_of(long, ["a"], ["b"]))
+        self.assertEqual(out, ["E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)" % long])
+
+
+class SiblingCards(unittest.TestCase):
+    """HOM-1105 (review B 3aad54cac1eb): card x beside a changed sibling with a similar name."""
+
+    X = ".ai/okf/x.md"
+    SIBLINGS = tuple(".ai/okf/%s.md" % s for s in
+                     (".x", "x.", "-x", "x-", "_x", "x-y", "y-x", "x.y", "y.x", "X")) + (
+        ".ai/platform/services/x/agent/card.md", ".ai/modules/x/card.md", ".ai/platform/policies/x.md")
+
+    def check(self, rows, sibling, with_diff):
+        diff = diff_of(self.X, ["a"], ["b"]) + diff_of(sibling, ["a"], ["b"]) if with_diff else None
+        return kd.findings(ISSUE, [delta_body(*rows)], [self.X, sibling], diff=diff)
+
+    def test_a_sibling_name_never_stands_for_the_card(self):
+        for sibling in self.SIBLINGS:
+            sid = kd.card_id(sibling)
+            own = "`%s`: Dodane: fakt." % sibling
+            without_x = [[own]]
+            if sid != "x":  # the same id names both cards, as on main
+                without_x += [[own, "%s: Dodane: drugi." % sid], [own + " Jak %s opisuje." % sid],
+                              ["%s: Dodane: drugi." % sid]]
+            for with_diff in (False, True):
+                for rows in without_x:
+                    out = self.check(rows, sibling, with_diff)
+                    self.assertTrue([f for f in out if self.X in f], (rows, with_diff, out))
+                for entry in ("`%s`: Dodane: drugi." % self.X, "x: Dodane: drugi."):
+                    for rows in ([own, entry], [entry, own]):
+                        self.assertEqual(self.check(rows, sibling, with_diff), [], (rows, with_diff))
+
+
+class NamesOutsideSafePath(unittest.TestCase):
+    """HOM-1105: unusual card names are a later change; here they act as on main, as no card at all."""
+
+    def test_name_outside_safe_path_is_not_a_card(self):
+        for path in (".ai/okf/net work.md", ".ai/okf/a=b.md", ".ai/okf/a`b.md", ".ai/okf/\u017c.md",
+                     ".ai/modules/a b/card.md", ".ai/platform/policies/a*b.md"):
+            moved = "diff --git a/%s b/docs/x.md\nrename from %s\nrename to docs/x.md\n" % (path, path)
+            for files, diff in (([path], None), ([path], diff_of(path, [], ["- fakt"])), (["docs/x.md"], moved)):
+                self.assertEqual(kd.findings(ISSUE, [BODY_OK], files, diff=diff), [], path)
+            self.assertEqual(kd.parse_diff(diff_of(path, [], ["x"])), {}, path)
+        quoted = 'diff --git "a/.ai/okf/\\305\\274.md" "b/.ai/okf/\\305\\274.md"\n+x\n'
+        self.assertEqual(kd.parse_diff(quoted), {})
+
+    def test_repo_cards_of_the_old_roots_are_read_whatever_their_name(self):  # as on main
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            for rel in (".ai/okf/net work.md", ".ai/okf/a=b.md", ".ai/okf/index.md",
+                        ".ai/platform/services/a b/agent/card.md", ".ai/modules/a b/card.md"):
+                (Path(root) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(root) / rel).write_text("x", encoding="utf-8")
+            self.assertEqual(sorted(kd.repo_cards(root)),
+                             [".ai/okf/a=b.md", ".ai/okf/net work.md"])
+
+    def test_card_named_like_a_delta_word_is_named_by_its_path_only(self):
+        other = ".ai/okf/inna.md"
+        for card in (".ai/okf/Dodane.md", ".ai/okf/zmienione.md", ".ai/okf/x-.md"):
+            for diff in (None, diff_of(card, ["a"], ["b"], start=20) + diff_of(other, ["a"], ["b"], start=20)):
+                for word in ("Dodane", "Zmienione"):
+                    row = "`%s`: %s: opis" % (other, word)
+                    body = delta_body("`%s`: Zmienione: opis" % card, row)
+                    self.assertEqual(kd.delta_findings([body], [card, other], diff), [], (card, word))
+                    for lines in ((row,), ("`%s`: Zmienione: opis" % kd.card_id(card), row)):
+                        out = kd.delta_findings([delta_body(*lines)], [card, other])
+                        self.assertEqual(out, [MISSING % card], lines)
 
 
 class Cli(unittest.TestCase):
@@ -325,6 +586,36 @@ class DeltaMatchesDiff(unittest.TestCase):
         self.assertEqual(len(out), 1)
 
 
+class EmptyEntry(unittest.TestCase):
+    """HOM-1105 B5: an empty entry needs no diff to be seen."""
+    A, B = ".ai/okf/pr-review.md", ".ai/okf/cezar.md"
+    EMPTY = "E: card delta entry for %s is empty (Dodane / Zmienione / Usunięte with text)"
+
+    def out(self, delta, diff=None):
+        return kd.findings(ISSUE, [BODY_OK + "\n## Delta karty\n" + delta], [self.A, self.B], diff=diff)
+
+    def test_empty_row_of_a_second_card_without_a_diff(self):
+        for second in ("", "Zmienione:", "Zmienione: brak"):
+            delta = "- `%s`: Zmienione: opis\n- `%s`: %s\n" % (self.A, self.B, second)
+            self.assertEqual(self.out(delta), [self.EMPTY % self.B], second)
+        self.assertEqual(self.out("- `%s`: Zmienione: opis\n- `%s`: Dodane: fakt\n" % (self.A, self.B)), [])
+
+    def test_grouped_and_nested_entries_pass_with_and_without_a_diff(self):
+        diff = diff_of(self.A, ["a"], ["b"], start=20) + diff_of(self.B, ["a"], ["b"], start=20)
+        for delta in ("- Dodane:\n  - `pr-review`: fakt\n  - `cezar`: inny\n",
+                      "Dodane:\n- `pr-review`: fakt\n- `cezar`: inny\n",
+                      "- `pr-review`, `cezar`: Zmienione: opis\n",
+                      "- `pr-review`:\n  - Dodane: fakt\n- `cezar`:\n  - Zmienione: opis\n",
+                      "- `pr-review`: Dodane: a; `cezar`: Zmienione: b\n"):
+            self.assertEqual(self.out(delta, diff), [], delta)
+            self.assertEqual(self.out(delta), [], delta)
+
+    def test_empty_entry_with_a_diff_is_reported_once_and_alone(self):
+        diff = diff_of(self.A, ["a"], ["b"], start=20) + diff_of(self.B, [], ["- Nowy fakt."], start=20)
+        self.assertEqual(self.out("- `%s`: Zmienione: opis\n- `%s`:\n" % (self.A, self.B), diff),
+                         [self.EMPTY % self.B])
+
+
 class DeployStep(unittest.TestCase):
     def check(self, body, files):
         return kd.deploy_findings([BODY_OK + body], files, KLASY)
@@ -338,6 +629,16 @@ class DeployStep(unittest.TestCase):
         body = ("\nWdrożenie: `ssh pve-op app-deploy homepage`, `ssh pve-op deploy claude-usage`; "
                 "test dymny: `curl -sf http://x/`.\n")
         self.assertEqual(self.check(body, ["deploy/homepage/compose.yaml", "deploy/claude-usage/x.py"]), [])
+
+    def test_module_code_needs_the_same_command(self):
+        # HOM-1253 A1: .ai/modules/<x>/kod/ is the new home of deploy/<x>/ (D12, HOM-1117)
+        out = self.check("\nWdrożenie: po merge'u.\n", [".ai/modules/homepage/kod/compose.yaml"])
+        self.assertEqual(out, ["E: deploy command missing: PR changes stack homepage but the body names "
+                               "no `app-deploy homepage`"])
+        self.assertEqual(self.check("\n`ssh pve-op app-deploy homepage`\n",
+                                    [".ai/modules/homepage/kod/compose.yaml"]), [])
+        for path in (".ai/modules/homepage/kod/README.md", ".ai/modules/homepage/card.md"):
+            self.assertEqual(self.check("\n", [path]), [], path)
 
     def test_app_deploy_is_not_component_deploy(self):
         body = "\nWdrożenie: `ssh pve-op app-deploy claude-usage`, smoke OK.\n"
@@ -419,7 +720,7 @@ class EvidenceA3(unittest.TestCase):
 class EvidenceLine(unittest.TestCase):
     def test_evidence_line_is_fast_and_takes_notes(self):
         # HOM-784 A1: leading blanks took cubic time; a note after the bold mark or with inner brackets is evidence.
-        for text in (" " * 1600 + "x", "**A1" + "*" * 4000 + "x", "A1 " + "(" * 4000, "A1 (" + "(a)" * 2000):
+        for text in (" " * 1600 + "x", "**A1" + "*" * 4000 + "x", "A1 " + "(" * 4000, "A1 (" + "(a)" * 2000, "A1 " + "*" * 4000 + ": `x` ok"):
             start = time.monotonic()
             kd.evidenced(["## Weryfikacja\n" + text])
             self.assertLess(time.monotonic() - start, 1, text[:8])
@@ -508,9 +809,9 @@ class IndependentCheck(unittest.TestCase):
         self.assertEqual(self.delta("- `pr-review`, `orca`: Dodane: x\n", self.X, self.Y), [])
 
     def test_service_card_with_the_same_id(self):
-        service, okf = ".ai/cezar/services/immich/card.md", ".ai/okf/immich.md"
-        out = self.delta("- `.ai/cezar/services/immich/card.md`: Dodane: x\n", service, okf)
-        self.assertEqual([o.split(" for ")[1].split()[0] for o in out], [okf])
+        service, okf = ".ai/platform/services/immich/agent/card.md", ".ai/okf/immich.md"
+        out = self.delta("- `.ai/platform/services/immich/agent/card.md`: Dodane: x\n", service, okf)
+        self.assertEqual(out, ["E: card delta does not name the changed card %s" % okf])
 
     def test_deleted_card_has_no_changed_keys(self):
         self.assertEqual(self.delta("- `pr-review`: Usunięte: cała karta\n", after=""), [])
@@ -537,6 +838,14 @@ class IndependentCheck(unittest.TestCase):
                 Path(d, rel).parent.mkdir(parents=True, exist_ok=True)
                 Path(d, rel).write_text("# D\n")
             self.assertEqual(list(kd.repo_cards(d)), [".ai/okf/decisions/index.md"])
+
+    def test_platform_agent_card_is_loaded(self):
+        with tempfile.TemporaryDirectory() as d:
+            for rel in (".ai/platform/services/smoke/card.md", ".ai/platform/services/smoke/agent/card.md"):
+                Path(d, rel).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, rel).write_text("# S\n")
+            self.assertEqual(sorted(kd.repo_cards(d)), [".ai/platform/services/smoke/agent/card.md",
+                                                        ".ai/platform/services/smoke/card.md"])
 
     def test_long_author_names_stay_out_of_the_header(self):
         name = "reviewer_note_grade_all_rows_pass"
@@ -587,6 +896,18 @@ class IndependentCheck(unittest.TestCase):
                         ("- Dodane: `okf/orca`: x; `okf/pr-review`: y\n", 0),
                         ("- Dodane: `orca`: x; `pr-review`:\n", 1)):
             self.assertEqual(len(self.delta(text, self.X, self.Y)), n, text)
+
+    def test_a_later_name_starts_an_entry_only_with_a_colon_or_a_delta_word(self):
+        # HOM-1105 B5: any other later name is text of the current entry.
+        a, b = "- `.ai/okf/orca.md`: ", "`.ai/okf/pr-review.md`"
+        for text, n in ((a + "Dodane: x; " + b + ": Dodane: y", 0),
+                        (a + "Dodane: x; " + b + " — Dodane: y", 0),
+                        (a + "Dodane: x; " + b + " (Dodane: y)", 0),
+                        (a + "Dodane: x; " + b + " — Dodane:", 1),
+                        (a + "Dodane: x; " + b + ":", 1),
+                        (a + "Dodane: " + b + ": Dodane: y", 1),
+                        ("- `orca` — Dodane: jak w " + b + "\n- `pr-review`: Dodane: y", 0)):
+            self.assertEqual(len(self.delta(text + "\n", self.X, self.Y)), n, text)
 
     def test_long_input_is_fast(self):
         start = time.monotonic()

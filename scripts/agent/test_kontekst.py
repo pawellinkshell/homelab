@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -33,13 +34,13 @@ K = load()
 
 class KontekstTest(unittest.TestCase):
     def test_mapping_points_at_existing_folders(self):
-        # the one mapping file must name only real service folders and domain files
+        # the one mapping file must name only real agents and domain files
         m = K.mapping()
         self.assertIn("paperless", m)
         for label, entry in m.items():
             self.assertEqual(label, label.lower(), label)
             if entry.get("service"):
-                self.assertTrue((K.REPO / f".ai/cezar/services/{entry['service']}/agent.yaml").is_file(), label)
+                self.assertIsNotNone(K.agent_file(entry["service"]), label)
             else:
                 self.assertTrue((K.REPO / f".ai/cezar/domains/{entry['domain']}.yaml").is_file(), label)
 
@@ -96,14 +97,59 @@ class KontekstTest(unittest.TestCase):
         self.assertIn("- Write only: deploy/spliit/**, .ai/modules/spliit/**.", b)
         self.assertIn("Service `spliit` (domain `papers-and-money`).", b)
 
+    def test_platform_agent_without_old_folder(self):  # HOM-1127 A1: a tree after T7
+        root = Path(_mkdtemp())
+        files = {
+            ".ai/platform/services/homepage/agent/agent.yaml":
+                "service: homepage\ndomain: platform\nmcp: []\ncontext:\n  - .ai/platform/services/homepage/card.md\n"
+                "write_paths: [deploy/homepage/**]\n",
+            ".ai/platform/services/homepage/card.md": "x\n",
+            ".ai/platform/services/homepage/agent/invariants.yaml":  # HOM-1137 A1
+                "service: homepage\ninvariants:\n  - id: ports-on-host-ip\n    why: only .26\n",
+            ".ai/modules/spliit/agent/agent.yaml": "service: spliit\nmcp: []\nwrite_paths: [deploy/spliit/**]\n",
+        }
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, encoding="utf-8")
+        K._miniyaml()
+        old = K.REPO
+        K.REPO = root
+        try:
+            self.assertEqual(K.agent_names(), ["homepage", "spliit"])
+            self.assertEqual(K.agent_file("homepage"), ".ai/platform/services/homepage/agent/agent.yaml")
+            self.assertEqual(K.path_agents("fix deploy/homepage/services.yaml"), ["homepage"])
+            block = K.build([("homepage", "service", "homepage")], memory=False)
+            self.assertIn("--- .ai/platform/services/homepage/card.md ---", block)
+            self.assertIn("- ports-on-host-ip: only .26", block)  # HOM-1137 A1
+        finally:
+            K.REPO = old
+
+    def test_host_agents_outside_old_folder(self):  # HOM-1137 A2
+        for name in ("adguard", "docker", "pbs", "pve", "router"):
+            self.assertIn(name, K.agent_names())
+            self.assertEqual(K.agent_dir(name), f".ai/platform/services/{name}/agent", name)
+
+    def test_platform_context_moved(self):  # HOM-1137 A4: context off the old folder, card text kept
+        old_root = ".ai/" + "cezar/services"
+        link = re.compile(r"\]\([^)]*\)")
+        for p in sorted((K.REPO / ".ai/platform/services").glob("*/agent/agent.yaml")):
+            name, ctx = p.parents[1].name, K.agent(p.parents[1].name).get("context") or []
+            self.assertFalse([c for c in ctx if c.startswith(old_root)], name)
+            old = K.REPO / old_root / name / "card.md"
+            if not old.is_file():  # shortcut: compares only while the old folder exists (until T7)
+                continue
+            have = {link.sub("]()", line) for c in ctx for line in (K.REPO / c).read_text(encoding="utf-8").splitlines()}
+            body = old.read_text(encoding="utf-8").split("\n---\n", 1)[1]
+            lost = [line for line in body.splitlines() if line.strip() and link.sub("]()", line) not in have]
+            self.assertEqual(lost, [], name)
+
     def test_module_wins_over_old_folder(self):  # HOM-928 A2: one source, the module file
         for m in ("firefly", "paperless"):
             self.assertTrue((K.REPO / f".ai/cezar/services/{m}/agent.yaml").is_file(), m)
             self.assertEqual(K.agent_file(m), f".ai/modules/{m}/agent/agent.yaml")
             self.assertIn(f".ai/modules/{m}/**", K.agent(m)["write_paths"])
-        # an agent without a module (picked live: T6 keeps adding modules) reads its old folder
-        old = next(n for n in K.agent_names() if not (K.REPO / f".ai/modules/{n}/agent/agent.yaml").is_file())
-        self.assertEqual(K.agent_file(old), f".ai/cezar/services/{old}/agent.yaml")
+        # HOM-1137: no agent resolves to the old service folder any more
+        self.assertEqual([n for n in K.agent_names() if not K.agent_file(n).startswith((".ai/modules/", ".ai/platform/"))], [])
         self.assertIsNone(K.agent_file("nie-ma-takiego"))
         self.assertEqual(K.agent_names().count("paperless"), 1)
         b = K.build(K.targets(["paperless"]))
@@ -266,6 +312,18 @@ class KontekstTest(unittest.TestCase):
         self.assertNotIn("mcp__paperless", r.stdout)
         r = subprocess.run([str(PATH), "--labels", "nic"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 3)
+
+
+
+
+class NoOldServiceRoot(unittest.TestCase):  # HOM-1137 A3
+    def test_hooks_and_scripts_do_not_name_old_root(self):
+        # tests build trees of their own; klasy.json is data (class rule kept for the old cards until T7)
+        old_root, repo = ".ai/" + "cezar/services", K.REPO
+        files = [p for d in (".claude/hooks", "scripts/agent") for p in (repo / d).rglob("*")
+                 if p.is_file() and not p.name.startswith("test_") and p.suffix not in (".pyc", ".json")]
+        bad = [p.relative_to(repo).as_posix() for p in files if old_root in p.read_text(encoding="utf-8", errors="replace")]
+        self.assertEqual(bad, [])
 
 
 if __name__ == "__main__":

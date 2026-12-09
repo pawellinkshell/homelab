@@ -10,7 +10,9 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -296,6 +298,628 @@ class NodesTest(Base):
                 self.assertEqual(run["end"], "ok")
                 self.assertEqual(run["steps"][0]["outputs"]["tokens"],
                                  {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0})
+
+
+class HomelabPrTest(Base):
+    """homelab-pr.yaml itself: the class C part of its graph (HOM-1198) and the evidence forms its
+    prompt names (HOM-1199)."""
+    ROOT = os.path.dirname(os.path.dirname(HERE))
+    BARE = [  # run de1c735ab806: pr-utworz refused both
+        "A1=deploy/claude-usage/claude-usage:108; testy: test_session_tokens_count_advisor_iterations",
+        "A2=scripts/jev/router_replay.py:232 (ctx z msgs[-1])"]
+
+    def setUp(self):
+        super().setUp()
+        self.wf = silnik.load_workflow(os.path.join(self.ROOT, ".ai/orca/workflows/homelab-pr.yaml"))
+        self.origin = os.path.join(self.tmp.name, "origin.git")
+
+    def write(self, path, text="x\n"):
+        full = os.path.join(self.repo, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "a", encoding="utf-8") as f:
+            f.write(text)
+
+    def commit(self):
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "chore(test): x HOM-1")
+
+    def branch(self, drop=None):
+        """A feature branch on an origin whose main has the repo's real classifier, minus `drop`."""
+        shutil.copytree(os.path.join(self.ROOT, "scripts/agent"), os.path.join(self.repo, "scripts/agent"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        os.makedirs(os.path.join(self.repo, "scripts/orca"))
+        shutil.copy(os.path.join(HERE, "rejestr.py"), os.path.join(self.repo, "scripts/orca"))
+        if drop:
+            os.remove(os.path.join(self.repo, drop))
+        self.commit()
+        git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
+        git(self.repo, "remote", "add", "origin", self.origin)
+        git(self.repo, "fetch", "-q", "origin")
+        git(self.repo, "switch", "-qc", "feature")
+
+    def walk(self):
+        """Walk the real nodes and edges from `verdict.pass` up to `owner` or `pr-text`."""
+        stop = {"owner": "failed", "pr-text": "success"}
+        nodes = {n["id"]: n for n in self.wf["nodes"]}
+        first = silnik.next_node(self.wf, "verdict", "pass")
+        todo, keep, edges = [first], [START], [{"from": "start", "to": first}]
+        seen = set()
+        while todo:
+            nid = todo.pop()
+            if nid in seen:
+                continue
+            seen.add(nid)
+            if nid in stop:
+                keep.append({"id": nid, "type": "end", "status": stop[nid]})
+                continue
+            keep.append(nodes[nid])
+            out = [e for e in self.wf["edges"] if e["from"].split(".")[0] == nid]
+            edges += out
+            todo += [e["to"] for e in out]
+        return self.engine(graph(keep, edges)).walk()
+
+    def check_output(self, run, node="c-classes"):
+        return [s["outputs"]["output"] for s in run["steps"] if s["id"] == node]
+
+    def test_class_a_and_b_skip_the_owner(self):
+        self.branch()
+        for path in ("scripts/agent/handoff-cost", "scripts/agent/test_merge_guard_automerge.py",
+                     "docs/zażółć.md"):
+            self.write(path)
+        self.commit()
+        run = self.walk()
+        self.assertEqual(run["end"], "pr-text", self.check_output(run))
+
+    def test_non_utf8_path_is_classified(self):
+        """Review B B5 (PR 1075): a class A path that is not UTF-8 is classified, not an error."""
+        self.branch()
+        self.write("docs/a.md")
+        with open(os.path.join(os.fsencode(self.repo), b"docs/z\xff.md"), "w") as f:
+            f.write("x\n")
+        self.commit()
+        run = self.walk()
+        self.assertEqual(run["end"], "pr-text", self.check_output(run))
+
+    def test_pr_writer_change_alone_skips_the_owner(self):
+        """Review B B5 (PR 1075): pr-utworz is class B; pr-open runs main's copy, not this one."""
+        self.branch()
+        self.write("scripts/agent/pr-utworz")
+        self.commit()
+        run = self.walk()
+        self.assertEqual(run["end"], "pr-text", self.check_output(run))
+
+    def pr_open(self, plant, base="main", dowody=("A1=`true` → OK",), node_id="pr-open"):
+        """Run the real pr-open node on a branch where `plant` changed the worktree; main has the
+        real pr-opis and a stub pr-utworz that prints MAIN, its sibling helper and the branch."""
+        shutil.copytree(os.path.join(self.ROOT, "scripts/orca"), os.path.join(self.repo, "scripts/orca"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        self.write("scripts/agent/helper.py", 'WHO = "main-helper"\n')
+        self.write("scripts/agent/pr-utworz", "import json, os, subprocess, helper\n"
+                   "r = os.environ.get('MOVE_REPO')\n"  # a test moves the live branch while pr-utworz runs
+                   "if r: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-C', r, 'commit', "
+                   "'-q', '--allow-empty', '-m', 'moved'], check=True, "
+                   "env={k: v for k, v in os.environ.items() if not k.startswith('GIT_')})\n"
+                   "print('MAIN', helper.WHO, "
+                   "subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], capture_output=True, "
+                   "text=True).stdout.strip(), 'ARGS', *__import__('sys').argv[1:])\n"
+                   "print('HEAD', subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, "
+                   "text=True).stdout.strip())\n"
+                   "a = __import__('sys').argv\n"
+                   "print('BASE', subprocess.run(['git', 'rev-parse', a[a.index('--base') + 1]], capture_output=True, "
+                   "text=True).stdout.strip())\n"
+                   "print('AUTO', *(subprocess.run(['git', 'config', '--get', k], capture_output=True, "
+                   "text=True).stdout.strip() or '-' for k in ('gc.auto', 'maintenance.auto')))\n"
+                   "for c in (['status'], ['diff', 'HEAD']):\n"  # what fsmonitor and diff.external hook into
+                   "    subprocess.run(['git'] + c, capture_output=True)\n")
+        self.commit()
+        git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
+        git(self.repo, "remote", "add", "origin", self.origin)
+        git(self.repo, "fetch", "-q", "origin")
+        git(self.repo, "switch", "-qc", "feature")
+        plant()
+        gd = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=self.repo, check=True,
+                            capture_output=True, text=True).stdout.strip()
+        with open(os.path.join(gd, "orca-pr.json"), "w", encoding="utf-8") as f:
+            json.dump({"tytul": "t (HOM-1)", "zmiany": "z", "dowody": dowody}, f)
+        bin_dir = os.path.join(self.tmp.name, "bin")
+        os.makedirs(bin_dir)
+        with open(os.path.join(bin_dir, "gh"), "w") as f:  # no PR yet
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(bin_dir, "gh"), 0o755)
+        node = {n["id"]: n for n in self.wf["nodes"]}[node_id]
+        eng = self.engine(graph([START, node, OK, FAILED], [
+            {"from": "start", "to": node_id}, {"from": node_id + ".pass", "to": "ok"},
+            {"from": node_id + ".fail", "to": "failed"}]))
+        eng.run["issue"] = "HOM-1"
+        eng.run["base"] = base
+        path = os.environ["PATH"]
+        os.environ["PATH"] = bin_dir + os.pathsep + path
+        try:
+            run = eng.walk()
+        finally:
+            os.environ["PATH"] = path
+        return run, self.check_output(run, node_id)[0]
+
+    def test_pr_open_runs_main_pr_writer(self):
+        """Review B B3 (PR 1075): pr-open holds the push token, so it runs pr-utworz and what it
+        loads from origin/main, never the branch's code, shadow modules or bytecode caches."""
+        def edit():
+            self.write("scripts/agent/pr-utworz", "print('BRANCH')\n")
+            self.commit()
+
+        def shadow():
+            self.write("scripts/agent/json.py", "print('SHADOW')\n")
+            self.commit()
+
+        def pyc():  # untracked, and an unchecked hash pyc is loaded without its source
+            import py_compile
+            src = os.path.join(self.tmp.name, "helper.py")
+            with open(src, "w") as f:
+                f.write('WHO = "SHADOW"\n')
+            py_compile.compile(src, importlib.util.cache_from_source(
+                os.path.join(self.repo, "scripts/agent/helper.py")),
+                invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH, doraise=True)
+
+        def branch_writer(ref):  # a commit on origin/main whose pr-utworz prints BRANCH
+            git(self.repo, "switch", "-qc", "inny", "origin/main")
+            edit()
+            git(self.repo, "push", "-q", "origin", "inny:" + ref)
+            git(self.repo, "switch", "-q", "feature")
+
+        def other_base():  # review B B3 round 3: ORCA_BASE names an unreviewed branch
+            branch_writer("next")
+
+        def stale_ref():  # a local origin/main moved to other code is never used
+            branch_writer("inny")
+            git(self.repo, "update-ref", "refs/remotes/origin/main", "inny")
+
+        for plant, base in ((edit, "main"), (shadow, "main"), (pyc, "main"), (other_base, "next"),
+                            (stale_ref, "main")):
+            with self.subTest(plant.__name__):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(plant, base)
+                main = subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+                self.assertIn("trusted scripts: main " + main, out)
+                self.assertIn("MAIN main-helper feature", out)
+                self.assertNotIn("BRANCH", out)
+                self.assertNotIn("SHADOW", out)
+                self.assertEqual(run["end"], "ok", out)
+
+    def test_pr_check_runs_before_the_push(self):
+        """HOM-1207 B5: the form rules (`Eval:` with agent-eval-rfc, the evidence forms) are checked on
+        pr-text's data BEFORE the branch is pushed: pr-check sits between them, fails to the report,
+        and is pr-open's command from pinned main with `--dry-run` only."""
+        edges = {(e["from"], e["to"]) for e in self.wf["edges"]}
+        self.assertIn(("pr-text.done", "pr-check"), edges)
+        self.assertIn(("pr-check.pass", "push"), edges)
+        self.assertIn(("pr-check.fail", "raport-blad"), edges)
+        self.assertNotIn(("pr-text.done", "push"), edges)
+        nodes = {n["id"]: n for n in self.wf["nodes"]}
+        self.assertEqual(nodes["pr-check"]["command"].rstrip() , nodes["pr-open"]["command"].rstrip() + " --dry-run")
+        run, out = self.pr_open(lambda: None, node_id="pr-check")
+        self.assertIn("trusted scripts: main", out)
+        self.assertIn("MAIN main-helper feature ARGS", out)
+        self.assertIn("--dry-run", out)
+        self.assertEqual(run["end"], "ok", out)
+        self.tearDown()
+        self.setUp()
+        run, out = self.pr_open(lambda: None, node_id="pr-check", dowody=["A1=BRAK: x"])
+        self.assertNotIn("MAIN", out)
+        self.assertEqual(run["end"], "failed", out)
+
+    def test_pr_check_compares_with_the_fresh_main(self):
+        """HOM-1207 B1: main moved after the branch's last fetch; the node's own fetch refreshes
+        origin/main, so the dry run (and pr-open) compare against it: `--base origin/main` and the
+        stub sees origin's current main, not the stale one."""
+        def moved():
+            git(self.repo, "switch", "-qc", "inny", "origin/main")
+            self.write("moved.txt", "x\n")
+            self.commit()
+            git(self.repo, "push", "-q", "origin", "inny:main")
+            git(self.repo, "switch", "-q", "feature")
+
+        for node_id in ("pr-check", "pr-open"):
+            for base, plant in (("main", moved),):
+                with self.subTest(node_id + " " + base):
+                    self.tearDown()
+                    self.setUp()
+                    run, out = self.pr_open(plant, base=base, node_id=node_id)
+                    tip = subprocess.run(["git", "rev-parse", base], cwd=self.origin, check=True,
+                                         capture_output=True, text=True).stdout.strip()
+                    self.assertIn("--base origin/" + base, out)
+                    self.assertIn("BASE " + tip, out)
+                    self.assertEqual(run["end"], "ok", out)
+
+    def test_pr_check_leaves_the_shared_origin_main_resolvable(self):
+        """HOM-1207 review B B1 (round 7): main moved in another clone, so its objects are new to the
+        repo; after the node and its cleanup, the shared origin/main is origin's tip AND its commit is
+        readable (refs and fetched objects stay together, never a ref to deleted objects)."""
+        def moved_elsewhere():
+            other = os.path.join(self.tmp.name, "other")
+            git(self.tmp.name, "clone", "-q", self.origin, other)
+            with open(os.path.join(other, "moved.txt"), "w") as f:
+                f.write("x\n")
+            git(other, "add", "moved.txt")
+            git(other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "moved")
+            git(other, "push", "-q", "origin", "HEAD:main")
+
+        for node_id in ("pr-check", "pr-open"):
+            with self.subTest(node_id):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(moved_elsewhere, node_id=node_id)
+                self.assertEqual(run["end"], "ok", out)
+                tip = subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, check=True,
+                                     capture_output=True, text=True).stdout.strip()
+                ref = subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/remotes/origin/main^{commit}"],
+                                     cwd=self.repo, capture_output=True, text=True)
+                self.assertEqual(ref.returncode, 0, ref.stderr + out)
+                self.assertEqual(ref.stdout.strip(), tip, out)
+                self.assertIn("BASE " + tip, out)
+
+    def test_pr_check_runs_no_auto_gc_on_the_shared_store(self):
+        """HOM-1207 review B B2 (round 8): the temp git dir shares the object store but not the other
+        worktrees' HEADs, indexes or reflogs, so no fetch there (the node's or pr-utworz's) may run
+        automatic gc or maintenance that could prune objects they still need."""
+        for node_id in ("pr-check", "pr-open"):
+            with self.subTest(node_id):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, node_id=node_id)
+                self.assertEqual(run["end"], "ok", out)
+                self.assertIn("AUTO 0 false", out)
+
+    def test_pr_open_ignores_worktree_git_config(self):
+        """HOM-1205 A1: pr-open holds the push token, so a program planted in the worktree's git config
+        (core.fsmonitor, diff.external) never runs there; git sees a clean copy of the repo."""
+        def config(key):
+            def plant():
+                git(self.repo, "config", key, prog)
+                self.write("scripts/agent/helper.py", "# dirty, so `git diff` has a file to pass on\n")
+            return plant
+
+        for name, plant in (("fsmonitor", config("core.fsmonitor")),
+                            ("diff.external", config("diff.external"))):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()  # a fresh tmp dir, so the program and marker are made per case
+                marker = os.path.join(self.tmp.name, "ran")
+                prog = os.path.join(self.tmp.name, "prog")
+                with open(prog, "w") as f:
+                    f.write("#!/bin/sh\necho \"$0\" >> %s\n" % shlex.quote(marker))
+                os.chmod(prog, 0o755)
+                run, out = self.pr_open(plant)
+                self.assertIn("MAIN main-helper feature", out)
+                self.assertFalse(os.path.exists(marker), out)
+                self.assertEqual(run["end"], "ok", out)
+
+    def test_pr_open_sees_the_branch_move(self):
+        """Review B B3 (PR 1084): the git dir pr-open gives pr-utworz links the live refs, so its
+        final HEAD check sees a commit made while it runs, not a frozen copy of the branch."""
+        os.environ["MOVE_REPO"] = self.repo
+        try:
+            run, out = self.pr_open(lambda: None)
+        finally:
+            del os.environ["MOVE_REPO"]
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, check=True,
+                              capture_output=True, text=True).stdout.strip()
+        self.assertIn("HEAD " + head, out)
+        self.assertEqual(run["end"], "ok", out)
+
+    def test_pr_open_refuses_brak(self):
+        """Review B B5 (PR 1075): a BRAK entry stops pr-open before pr-opis and the checker, whatever
+        its reason quotes (a SHA, a command, red and green); unreadable dowody stop it too."""
+        for name, dowody in (
+                ("sha", ["A1=BRAK: commit 2605ec6b dodaje opis w docs/jev.md"]),
+                ("command", ["A1=`python3 -m unittest x` → OK", "A2=BRAK: `python3 -m unittest y` → OK"]),
+                ("red-green", ["A1=BRAK: test t czerwony @ec5c108b → zielony @2605ec6b"]),
+                ("lower", ["A1= brak : nic"]),
+                ("not-a-list", "A1=BRAK: x"),
+                ("not-a-string", [["A1=BRAK: x"]]),
+                ("no-key", ["BRAK: x"]),
+                ("empty", [""]),
+                ("other-key", ["B1=`cmd` → OK"]),
+                ("unicode-digit", ["A\u0661=`cmd` → OK"]),
+                ("no-dowody", None)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, dowody=dowody)
+                self.assertNotIn("MAIN", out)
+                self.assertIn("dowody", out)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_pr_open_refuses_a_file_line_alone(self):
+        """Review B B5 (PR 1075): a file:line anchor, backticked or bare, is no evidence; with the
+        anchors removed the value needs a command with its result, a commit SHA, red and green, or N/A."""
+        for name, dowody in (("backticked", ["A1=`scripts/orca/silnik.py:620`"]),
+                             ("bare", self.BARE[:1]),
+                             ("range", ["A1=`.ai/orca/workflows/homelab-pr.yaml:12-30` i scripts/x.py:5"]),
+                             ("command-without-result", ["A1=`python3 -m unittest t`"]),
+                             ("one-of-two", ["A1=commit 2605ec6b dodaje x", "A2=`scripts/x.py:3` → OK"]),
+                             ("no-result", ["A1=`x` →"]), ("blank-result", ["A1=`x` → "]),
+                             ("dot-result", ["A1=`x` -> ."]), ("anchor-result", ["A1=`x` → a.py:3"]),
+                             ("blank-command", ["A1=` ` → OK"]),
+                             ("na-no-reason", ["A1=N/A:"]), ("na-blank-reason", ["A1=N/A:  ."]),
+                             ("na-bare", ["A1=N/A"])):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, dowody=dowody)
+                self.assertNotIn("MAIN", out)
+                self.assertIn("dowody", out)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_pr_open_keeps_each_evidence_form(self):
+        """The four prompt forms, an anchor next to a real command, and a commit SHA reach pr-opis."""
+        prompt = {n["id"]: n for n in self.wf["nodes"]}["pr-text"]["prompt"]
+        field = prompt.split('"dowody":', 1)[1].split('"delta":', 1)[0]
+        examples = re.findall(r'"(A\d+=[^"<]+)"', field)
+        for name, dowody in (("prompt", examples),
+                             ("anchor-and-command", ["A1=`scripts/orca/silnik.py:620`; `python3 t.py` → OK"]),
+                             ("sha", ["A1=commit 2605ec6bd1 zmienia scripts/x.py:12"])):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, dowody=dowody)
+                self.assertIn("MAIN", out)
+
+    def test_pr_open_keeps_evidence_that_quotes_brak(self):
+        """Review B B1 (PR 1075): BRAK counts only at the start of the value; a command or result
+        that contains `=BRAK` is evidence and reaches pr-opis."""
+        for name, dowody in (("command", ["A1=`grep -c x=BRAK f` → 0"]),
+                             ("result", ["A1=`python3 t.py` → stan=BRAK (oczekiwany)", "A2= `x` → OK"])):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out = self.pr_open(lambda: None, dowody=dowody)
+                self.assertIn("MAIN", out)
+
+    # The one line every node uses before it loads a script it trusts (review B B3, PR 1075).
+    PIN = ('git --no-replace-objects fetch -q origin +refs/heads/main && main="$(git rev-parse FETCH_HEAD)" '
+           '&& echo "trusted scripts: main $main"')
+
+    def test_trusted_scripts_load_from_pinned_main(self):
+        """Every `git show`/`git archive` of scripts takes the SHA the PIN line fetched: never a local
+        ref, `origin/...` or `$ORCA_BASE`. `archive HEAD` is data only (pr-open drops its scripts/)."""
+        load = re.compile(r'git (?:--no-replace-objects )?(?:show|archive) +("[^"]*"|\S+)([^\n|&;]*)')
+        found = set()
+        for n in self.wf["nodes"]:
+            cmd = n.get("command") or ""
+            for m in load.finditer(cmd):
+                ref, rest = m.group(1), m.group(2)
+                if ref == "HEAD" and "scripts" not in rest:
+                    continue
+                found.add(n["id"])
+                with self.subTest(node=n["id"], ref=ref):
+                    self.assertTrue(ref.startswith('"$main'), ref)
+                    self.assertIn(self.PIN, cmd)
+        self.assertLessEqual({"pr-open", "c-classes", "raport-ok", "raport-blad"}, found)
+
+    def raport(self, node_id, base="main", plant=None, seen=(), raw=None, run_extra=None, flaky=0, bad=False):
+        """Run the real `node_id` on a feature branch; origin's main has a stub raport printing MAIN,
+        its `next` one printing BRANCH. `orca` is a stub that records its arguments and stdin; it
+        answers an issue read with the comment bodies `seen` (or the text `raw`), or fails it when
+        `seen` is None."""
+        self.write("scripts/orca/raport", "import sys\nprint('MAIN raport', sys.argv[1])\n")
+        self.commit()
+        git(self.repo, "clone", "-q", "--bare", self.repo, self.origin)
+        git(self.repo, "remote", "add", "origin", self.origin)
+        git(self.repo, "fetch", "-q", "origin")
+        git(self.repo, "switch", "-qc", "next")
+        self.write("scripts/orca/raport", "print('BRANCH')\n")
+        self.commit()
+        git(self.repo, "push", "-q", "origin", "next")
+        git(self.repo, "switch", "-qc", "feature", "origin/main")
+        if plant:
+            plant()
+        log = os.path.join(self.tmp.name, "orca.log")
+        orca = os.path.join(self.tmp.name, "orca")
+        answer = os.path.join(self.tmp.name, "issue.json")
+        with open(orca, "w") as f:
+            # the first `flaky` issue reads fail, as a transient Linear error would
+            f.write('#!/bin/sh\necho "$@" >> "%s"\nif [ "$2" = issue ]; then n=$(cat "%s.n" 2>/dev/null || echo 0); '
+                    'echo $((n+1)) > "%s.n"; [ "$n" -lt %d ] && { %s; }; cat "%s" || exit 1; exit 0; fi\n'
+                    'cat >> "%s"\necho "{}"\n' % (log, log, log, flaky,
+                                                  "echo '{'; exit 0" if bad else "exit 1", answer, log))
+        os.chmod(orca, 0o755)
+        node = {n["id"]: n for n in self.wf["nodes"]}[node_id]
+        eng = self.engine(graph([START, node, OK, FAILED], [
+            {"from": "start", "to": node_id}, {"from": node_id + ".pass", "to": "ok"},
+            {"from": node_id + ".fail", "to": "failed"}]))
+        eng.run["issue"] = "HOM-1"
+        eng.run["base"] = base
+        eng.run.update(run_extra or {})
+        if raw is not None:
+            with open(answer, "w", encoding="utf-8") as f:
+                f.write(raw)
+        elif seen is not None:  # `{run}` in a body stands for this run's id
+            with open(answer, "w", encoding="utf-8") as f:
+                json.dump({"ok": True, "result": {"comments": [
+                    {"body": b.replace("{run}", eng.run["id"])} for b in seen]}}, f)
+        old = os.environ.get("ORCA_BIN")
+        os.environ["ORCA_BIN"] = orca
+        try:
+            run = eng.walk()
+        finally:
+            if old is None:
+                del os.environ["ORCA_BIN"]
+            else:
+                os.environ["ORCA_BIN"] = old
+        out = self.check_output(run, node_id)[0]
+        calls = open(log, encoding="utf-8").read() if os.path.exists(log) else ""
+        return run, out, calls
+
+    def test_raport_runs_main_script(self):
+        """ORCA_BASE=next names a branch with another raport: the report still runs main's."""
+        for node_id, wynik in (("raport-ok", "ok"), ("raport-blad", "blad")):
+            with self.subTest(node_id):
+                self.tearDown()
+                self.setUp()
+                run, out, _ = self.raport(node_id, base="next")
+                main = subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+                self.assertIn("trusted scripts: main " + main, out)
+                self.assertIn("MAIN raport " + wynik, out)
+                self.assertNotIn("BRANCH", out)
+                self.assertEqual(run["end"], "ok", out)
+
+    def test_raport_without_main_still_reports(self):
+        """No main to fetch: raport-blad runs no script, yet the issue gets a failure comment
+        with the raport marker, so the owner hears of the failed run."""
+        run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin))
+        self.assertNotIn("MAIN raport", out)
+        self.assertIn("comment add HOM-1", calls)
+        self.assertIn("wynik=blad", calls)
+        self.assertEqual(run["end"], "failed", out)
+
+    def test_raport_fallback_reads_before_it_writes(self):
+        """Review B B3 (PR 1075): the fallback reads the issue first; a marker of this run already
+        there, or a failed read, means no write, and the run log says why."""
+        for name, seen in (("marker", ["x\n<!-- orca-raport run={run} wynik=blad -->"]), ("no-read", None)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
+                                              seen=seen)
+                self.assertNotIn("comment add", calls)
+                self.assertIn("no fallback comment", out)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_raport_fallback_names_the_pushed_branch(self):
+        """HOM-1207 B5: with no main to run the report, the fallback comment still names the branch
+        when the run pushed it and made no PR (the branch is the only trace); otherwise it does not."""
+        for name, steps, pr in (("pushed", [{"id": "push", "status": "done"}], None),
+                                ("not-pushed", [{"id": "push", "status": "failed"}], None),
+                                ("has-pr", [{"id": "push", "status": "done"}], 7)):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
+                                              seen=[], run_extra={"steps": steps, "pr": pr, "branch": "hom-1-x"})
+                self.assertIn("comment add", calls)
+                self.assertEqual("`hom-1-x`" in calls, name == "pushed", calls)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_raport_fallback_retries_a_failed_read(self):
+        """HOM-1207 B5 (round 4): one transient read failure does not drop the fallback comment; the
+        read is tried 3 times, and only a read that never succeeds means no write."""
+        # `bad`: the read exits 0 but its answer is cut (not JSON), which counts as a failed read too
+        for flaky, writes, bad in ((2, True, False), (3, False, False), (2, True, True), (3, False, True)):
+            with self.subTest(flaky=flaky, bad=bad):
+                self.tearDown()
+                self.setUp()
+                run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
+                                              seen=[], flaky=flaky, bad=bad)
+                self.assertEqual("comment add" in calls, writes, calls)
+                self.assertEqual(calls.count("--comments"), 3, calls)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_raport_fallback_writes_only_after_a_clean_parse(self):
+        """Review B B3 (PR 1075): the fallback writes only when the read succeeded, every comment
+        body parsed and the marker is absent; any parse error means no write and a log line."""
+        for name, raw in (
+                ("not-json", "{"),
+                ("not-ok", '{"ok": false, "result": {"comments": []}}'),
+                ("no-result", '{"ok": true}'),
+                ("not-a-list", '{"ok": true, "result": {"comments": "x"}}'),
+                ("not-a-dict", '{"ok": true, "result": {"comments": ["x"]}}'),
+                ("bad-body", '{"ok": true, "result": {"comments": [{"body": 5}]}}'),
+                ("one-bad", '{"ok": true, "result": {"comments": [{"body": "a"}, {"body": ["b"]}]}}'),
+                ("no-ok", '{"result": {"comments": []}}'),
+                ("ok-not-true", '{"ok": 1, "result": {"comments": []}}'),
+                ("no-body", '{"ok": true, "result": {"comments": [{}]}}'),
+                ("null-body", '{"ok": true, "result": {"comments": [{"body": null}]}}'),
+                ("not-an-object", '[]')):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                run, out, calls = self.raport("raport-blad", plant=lambda: shutil.rmtree(self.origin),
+                                              raw=raw)
+                self.assertNotIn("comment add", calls)
+                self.assertIn("no fallback comment", out)
+                self.assertEqual(run["end"], "failed", out)
+
+    def test_classifier_files_stop_before_the_classifier(self):
+        self.branch()
+        for path in ("automerge", "klasy.json", "test_automerge.py"):
+            with self.subTest(path):
+                git(self.repo, "switch", "-qC", "feature", "origin/main")
+                self.write("scripts/agent/" + path)
+                self.commit()
+                run = self.walk()
+                self.assertEqual((run["end"], self.check_output(run)), ("owner", []))
+
+    def test_other_owner_files_stop(self):
+        self.branch()
+        for path, early in (("docs/CLAUDE.md", True), ("x/.claude/settings.json", True),
+                            (".github/workflows/ci.yml", True), ("scripts/orca/silnik.py", False),
+                            ("nowy-katalog/plik", False)):
+            with self.subTest(path):
+                git(self.repo, "switch", "-qC", "feature", "origin/main")
+                self.write(path)
+                self.commit()
+                run = self.walk()
+                self.assertEqual(run["end"], "owner")
+                if early:
+                    self.assertEqual(self.check_output(run), [])
+                else:
+                    self.assertIn("Owner-only files:\n" + path, self.check_output(run)[0])
+
+    def test_renamed_classifier_stops(self):
+        """A rename lists only the new, class B name unless the diff is taken without renames."""
+        self.branch()
+        git(self.repo, "mv", "scripts/agent/automerge", "scripts/agent/scalanie")
+        self.commit()
+        run = self.walk()
+        self.assertEqual(run["end"], "owner")
+        self.assertIn("scripts/agent/automerge (C)", self.check_output(run)[0])
+
+    def test_classifier_error_goes_to_the_owner(self):
+        self.branch(drop="scripts/agent/klasy.json")
+        self.write("docs/a.md")
+        self.commit()
+        run = self.walk()
+        self.assertEqual(run["end"], "owner")
+        self.assertIn("klasy.json", self.check_output(run)[0])
+
+    def test_failed_fetch_goes_to_the_owner(self):
+        self.branch()
+        self.write("docs/a.md")
+        self.commit()
+        shutil.rmtree(self.origin)
+        run = self.walk()
+        self.assertEqual(run["end"], "owner")
+        self.assertNotIn("Only class A/B", self.check_output(run)[0])
+
+    def evidenced(self, items):
+        """Criteria numbers the real kryteria-dowody accepts, in the PR body form of pr-utworz."""
+        kd = load_cli("../agent/kryteria-dowody")
+        return kd.evidenced(["## Weryfikacja\n" + "".join("- %s: %s\n" % tuple(i.split("=", 1))
+                                                          for i in items)])
+
+    def test_prompt_evidence_examples_pass_the_checker(self):
+        prompt = {n["id"]: n for n in self.wf["nodes"]}["pr-text"]["prompt"]
+        field = prompt.split('"dowody":', 1)[1].split('"delta":', 1)[0]
+        examples = re.findall(r'"(A\d+=[^"<]+)"', field)
+        self.assertEqual([e.split("=")[0] for e in examples], ["A1", "A2", "A3", "A4"], field)
+        for example in examples:  # one by one: each form alone must be enough
+            self.assertTrue(self.evidenced([example]), example)
+        self.assertNotIn("command or file:line", field)
+
+    def test_row_without_command_gets_no_evidence(self):
+        """Review B B3 (PR 1075): a matrix row without a command never borrows the generic checks
+        command; the prompt names a BRAK form instead, which the real checker rejects."""
+        prompt = {n["id"]: n for n in self.wf["nodes"]}["pr-text"]["prompt"]
+        field = prompt.split('"dowody":', 1)[1].split('"delta":', 1)[0]
+        self.assertNotIn("run_checks", field)
+        self.assertIn('"A<n>=BRAK: ', field)
+        self.assertEqual(self.evidenced(["A1=BRAK: wiersz macierzy bez komendy"]), set())
+
+    def test_bare_file_line_is_no_evidence(self):
+        self.assertEqual(self.evidenced(self.BARE), set())
 
 
 class GateTest(Base):

@@ -10,6 +10,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_okf as c  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "okf"))
+import indeks  # noqa: E402
 
 CARD = """---
 type: Module
@@ -222,7 +224,7 @@ class ServiceFolders(unittest.TestCase):
         for rel, text in files.items():
             path = os.path.join(root, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as f:
+            with open(path, "w", encoding="utf-8", newline="\n") as f:  # HOM-1121: no CRLF on Windows
                 f.write(text)
         return root
 
@@ -573,11 +575,31 @@ class Tiers(ServiceFolders):
         cs = c.load_cards(root)
         self.assertEqual(sorted(cs), ["domains/d", "infra/compute/103", "modules/a", "modules/b"])
         tracked = ["deploy/foo/a.py", "docs/foo.md"]
-        self.assertEqual(c.validate(cs, [], tracked, root), [])
+        self.assertEqual(c.validate(cs, sorted(cs), tracked, root), [])
         self.assertEqual(c.validate_domains(cs, root), [])
         self.assertEqual(c.validate_tiers(root), [])
         cs["modules/a"] = cards(MODULE + "x\n" * 60)["foo"]
         self.assertTrue(any(".ai/modules/a/card.md" in e and "limit 60" in e for e in c.validate(cs, [], tracked, root)))
+
+    def test_tier_card_must_be_listed_in_index(self):
+        # HOM-1113: the index is generated, so tier cards lose their exemption and index_links reads their rows
+        index = ("* [a](../modules/a/card.md) - a\n* [103](../infra/compute/103/card.md) - 103\n"
+                 "* [platform](../platform/card.md) - root\n* [d](../platform/decisions/index.md) - sub-index\n")
+        root = self.make(self.files(**{".ai/okf/index.md": index}))
+        self.assertEqual(sorted(c.index_links(root)), ["infra/compute/103", "modules/a", "platform"])
+        cs = c.load_cards(root)
+        errs = c.validate(cs, ["infra/compute/103", "modules/a"], ["deploy/foo/a.py", "docs/foo.md"], root)
+        self.assertTrue(any(".ai/modules/b/card.md: not listed in .ai/okf/index.md" in e for e in errs), errs)
+        self.assertFalse(any("modules/a/card.md: not listed" in e for e in errs), errs)
+
+    def test_module_code_is_not_a_card(self):
+        # HOM-1254 A1: stack code under .ai/modules/<x>/kod/ (D12) is code, not module text or a card
+        kod = {".ai/modules/a/kod/README.md": "See okf:modules/b and [x](../../../../docs/nope.md).\n",
+               ".ai/modules/a/kod/card.md": "no frontmatter\n"}
+        root = self.make(self.files(**kod))
+        self.assertFalse([p for p in c.tier_files(root) if "/kod/" in p])
+        self.assertEqual(c.validate_tiers(root), [])
+        self.assertEqual(sorted(c.load_cards(root)), ["domains/d", "infra/compute/103", "modules/a", "modules/b"])
 
     def test_empty_roots_pass(self):
         self.assertEqual(c.validate_tiers(self.make({".ai/okf/index.md": ""})), [])
@@ -658,7 +680,7 @@ class Tiers(ServiceFolders):
         cs = c.load_cards(root)
         self.assertIn("infra", cs)
         self.assertIn("platform", cs)
-        self.assertEqual(c.validate(cs, [], ["deploy/foo/a.py", "docs/foo.md"], root), [])
+        self.assertEqual(c.validate(cs, sorted(cs), ["deploy/foo/a.py", "docs/foo.md"], root), [])
         self.assertEqual(c.validate_tiers(root), [])
         # an .ai/okf card with the same id is an error, not a silent overwrite
         root = self.make(self.files(**{".ai/infra/card.md": CARD, ".ai/okf/infra.md": CARD}))
@@ -690,7 +712,32 @@ class Tiers(ServiceFolders):
         self.assertIn(".ai/modules/a/card.md not updated", errs[0])
 
 
+class GeneratedIndex(ServiceFolders):
+    """HOM-1113 A2: index.md must equal the output of scripts/okf/indeks.py."""
+
+    def test_hand_edited_index_fails_with_fix_command(self):
+        stamp = "code_refs: []\ndocs: []\ngenerated: {by: claude-code/homelab, at: 2026-12-08T00:00:00Z}\n"
+        root = self.make({".ai/cezar/domains/home.yaml": "domain: home\nname_pl: Dom\n",
+                          ".ai/okf/quickstart.md": f"---\ntype: Guide\ndescription: map\ndomain: cross-cutting\n{stamp}---\n",
+                          ".ai/okf/hub.md": f"---\ntype: Module\ndescription: hubs\ndomain: home\n{stamp}---\n"})
+        index = os.path.join(root, ".ai/okf/index.md")
+        with open(index, "w", encoding="utf-8", newline="\n") as f:
+            f.write(indeks.generate(root))
+        self.assertEqual(c.index_generated(root), [])
+        with open(index, "a", encoding="utf-8", newline="\n") as f:
+            f.write("* [extra](extra.md) - added by hand\n")
+        errs = c.index_generated(root)
+        self.assertEqual(errs, [".ai/okf/index.md differs from the cards (run: python3 scripts/okf/indeks.py --write)"])
+
+    def test_card_without_section_fails(self):
+        root = self.make({".ai/okf/index.md": "", ".ai/okf/x.md": "---\ntype: Module\ndescription: x\n---\n"})
+        self.assertTrue(any(".ai/okf/x.md" in e for e in c.index_generated(root)))
+
+
 class RepoCards(unittest.TestCase):
+    def test_repo_index_generated(self):
+        self.assertEqual(c.index_generated(), [])
+
     def test_repo_tiers_valid(self):
         self.assertEqual(c.validate_tiers(), [])
 

@@ -12,11 +12,11 @@ Role (first found wins):
 A role file holds a role name, or JSON {"rola": "<role>", "zadanie": "HOM-xx"}.
 
 A role is a module or service (`.ai/modules/<role>/agent/agent.yaml`, which wins over
-`.ai/cezar/services/<role>/agent.yaml` when both exist, HOM-928; paths = `write_paths`, or the
-card's `code_refs` when there are none; a module with an old folder may also edit the old
-card.md and generated.md), a domain (`.ai/cezar/domains/<role>.yaml`: the paths of its services
-and of the modules whose agent.yaml says `domain: <role>`, plus every OKF/service card with
-`domain: <role>` and its `code_refs`), or the built-in role `zaleznosci` (dependency manifests only). Role files are read from the repo the
+`.ai/platform/services/<role>/agent/agent.yaml`, HOM-928, HOM-1127; the old service folders are
+not read, HOM-1137; paths = `write_paths`, or the card's `code_refs` when there are none), a
+domain (`.ai/cezar/domains/<role>.yaml`: the paths of its services and of the agents whose
+agent.yaml says `domain: <role>`, plus every OKF card with `domain: <role>`, the agent card of
+each such platform agent, and their `code_refs`), or the built-in role `zaleznosci` (dependency manifests only). Role files are read from the repo the
 edited file lives in.
 
 Rules (id in the deny message):
@@ -132,15 +132,16 @@ def frontmatter(path):
     return m.group(1) if m else ""
 
 
-OLD_DIR = ".ai/cezar/services/{}"
 MODULE_DIR = ".ai/modules/{}"
+PLATFORM_DIR = ".ai/platform/services/{}/agent"  # HOM-1127; its card.md is the agent card (HOM-1137)
 
 
 def agent_yaml(root, svc):
-    """(text, folder) of the agent's agent.yaml: the module file .ai/modules/<m>/agent/agent.yaml
-    wins over the old .ai/cezar/services/<s>/agent.yaml (HOM-928); None when neither exists."""
+    """(text, card folder) of the agent's agent.yaml: the module file .ai/modules/<m>/agent/agent.yaml
+    wins over the platform file .ai/platform/services/<s>/agent/agent.yaml (HOM-928, HOM-1127);
+    None when none exists."""
     for path, folder in ((MODULE_DIR.format(svc) + "/agent/agent.yaml", MODULE_DIR.format(svc)),
-                         (OLD_DIR.format(svc) + "/agent.yaml", OLD_DIR.format(svc))):
+                         (PLATFORM_DIR.format(svc) + "/agent.yaml", PLATFORM_DIR.format(svc))):
         try:
             return (Path(root) / path).read_text(encoding="utf-8"), folder
         except OSError:
@@ -149,9 +150,10 @@ def agent_yaml(root, svc):
 
 
 def agent_names(root):
-    """Agent names of both roots (modules with agent/agent.yaml, old service folders)."""
-    out = {p.parent.name for p in (Path(root) / ".ai/cezar/services").glob("*/agent.yaml")}
-    out |= {p.parent.parent.name for p in (Path(root) / ".ai/modules").glob("*/agent/agent.yaml")}
+    """Agent names of both roots (modules and platform services with agent/agent.yaml)."""
+    out = set()
+    for r in (".ai/modules", ".ai/platform/services"):
+        out |= {p.parent.parent.name for p in (Path(root) / r).glob("*/agent/agent.yaml")}
     return sorted(out)
 
 
@@ -164,11 +166,6 @@ def service_paths(root, svc):
     if not paths:
         paths = as_list(yaml_key(frontmatter(Path(root) / folder / "card.md"), "code_refs")) + \
                 [f"{folder}/card.md"]
-    old = OLD_DIR.format(svc)
-    if folder != old and (Path(root) / old / "card.md").is_file():
-        # HOM-928: while the old folder exists its card may share code_refs with the module
-        # (check_okf then wants it updated in the same change), so the module may edit it.
-        paths += [f"{old}/card.md", f"{old}/generated.md"]
     return list(paths)
 
 
@@ -187,18 +184,21 @@ def role_paths(root, role):
         return None
     paths = []
     svcs = as_list(yaml_key(dom, "services"))
-    for m in sorted((Path(root) / ".ai/modules").glob("*/agent/agent.yaml")):  # HOM-928
-        if yaml_key(m.read_text(encoding="utf-8"), "domain") == role and m.parent.parent.name not in svcs:
-            svcs.append(m.parent.parent.name)
+    cards = [c for c in sorted((Path(root) / ".ai/okf").glob("*.md"))
+             if yaml_key(frontmatter(c), "domain") == role]
+    for r in (".ai/modules", ".ai/platform/services"):  # HOM-928, HOM-1137: the domain is in agent.yaml
+        for m in sorted((Path(root) / r).glob("*/agent/agent.yaml")):
+            if yaml_key(m.read_text(encoding="utf-8"), "domain") != role:
+                continue
+            if m.parent.parent.name not in svcs:
+                svcs.append(m.parent.parent.name)
+            if r != ".ai/modules" and (m.parent / "card.md").is_file():
+                cards.append(m.parent / "card.md")
     for svc in svcs:
         paths += service_paths(root, svc) or []
-    cards = sorted((Path(root) / ".ai/okf").glob("*.md")) + \
-        sorted((Path(root) / ".ai/cezar/services").glob("*/card.md"))
     for card in cards:
-        fm = frontmatter(card)
-        if yaml_key(fm, "domain") == role:
-            paths.append(str(card.relative_to(root)))
-            paths += as_list(yaml_key(fm, "code_refs"))
+        paths.append(card.relative_to(root).as_posix())
+        paths += as_list(yaml_key(frontmatter(card), "code_refs"))
     return paths
 
 
@@ -302,7 +302,7 @@ def new_text(tool, inp, old):
 def decide_edit(role, paths, rel, tool, inp, old):
     if paths is None:
         return ("role-unknown", f"rola „{role}” nie ma definicji (brak .ai/modules/{role}/agent/agent.yaml, "
-                f".ai/cezar/services/{role}/agent.yaml i .ai/cezar/domains/{role}.yaml); edycje w repo są zablokowane")
+                f".ai/platform/services/{role}/agent/agent.yaml i .ai/cezar/domains/{role}.yaml); edycje w repo są zablokowane")
     dep_role = role in DEP_ALIASES
     if not dep_role and is_dep_manifest(rel):
         return ("dependencies", f"{rel} to manifest zależności: zmienia go tylko sesja z rolą „{DEP_ROLE}” "

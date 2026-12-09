@@ -13,7 +13,7 @@ context:
   - .ai/modules/filebrowser/deploy/DEPLOY.md
   - .ai/domains/personal-data/card.md
   - .ai/domains/personal-data/wiring.yaml
-  - .ai/okf/media.md      # shared media facts; its code_refs cover deploy/filebrowser
+  - .ai/okf/media.md      # shared media facts; its code_refs cover .ai/modules/filebrowser/kod
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -23,7 +23,7 @@ tools:
   host:
     - ssh pve-op app-diff filebrowser
     - ssh pve-op app-deploy filebrowser   # or scripts/smoke/wdroz.py filebrowser
-write_paths: [deploy/filebrowser/**, .ai/okf/media.md, .ai/modules/filebrowser/**]
+write_paths: [.ai/modules/filebrowser/kod/**, .ai/okf/media.md, .ai/modules/filebrowser/**]
 never:
   - mount more than the media and document folders
   - drop the password login (fallback when Pocket ID is down)

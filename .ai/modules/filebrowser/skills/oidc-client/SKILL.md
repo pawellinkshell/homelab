@@ -16,8 +16,8 @@ Unit of work: `/opt/filebrowser/.env` (`FILEBROWSER_OIDC_CLIENT_ID`, `FILEBROWSE
 3. Client or secret: owner step, park it as a „Dla właściciela” ask. In Pocket ID *OIDC Clients* the client `FileBrowser`, callback `https://lab.home:8090/api/auth/oidc/callback`, PKCE off; for a rotation a new client secret. [README; `docs/sekrety.md`]
 4. Owner, on `pve` as root: `pct enter 101`, then
    `cd /opt/filebrowser && read -rp "Client ID: " I && read -rs -p "Client secret: " S && echo && (umask 077 && printf 'FILEBROWSER_OIDC_CLIENT_ID=%s\nFILEBROWSER_OIDC_CLIENT_SECRET=%s\n' "$I" "$S" > .env) && unset I S && chown claude:claude .env && chmod 600 .env && docker compose up -d`
-   `.env` holds only these two names, so overwriting it is safe. [`deploy/filebrowser/.env.example`; README]
-5. Never read `.env` back, never turn off TLS verification (`disableVerifyTLS` stays `false`) and never drop the password method. [`deploy/filebrowser/data/config.yaml`; [invariants.yaml](@/agent/invariants.yaml)]
+   `.env` holds only these two names, so overwriting it is safe. [`.ai/modules/filebrowser/kod/.env.example`; README]
+5. Never read `.env` back, never turn off TLS verification (`disableVerifyTLS` stays `false`) and never drop the password method. [`.ai/modules/filebrowser/kod/data/config.yaml`; [invariants.yaml](@/agent/invariants.yaml)]
 
 ## Check
 - The owner signs in with the Pocket ID button on `https://lab.home:8090`; members of group `filebrowser_admin` see the admin settings.

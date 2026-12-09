@@ -12,7 +12,7 @@ invariants:
 documented:
   - id: password-fallback
     rule: Password login stays enabled next to OIDC; the local admin account is the way in when Pocket ID is down.
-    enforced_by: deploy/filebrowser/data/config.yaml (auth.methods.password.enabled)
+    enforced_by: .ai/modules/filebrowser/kod/data/config.yaml (auth.methods.password.enabled)
   - id: narrow-mounts
     rule: Of the shared data only the media folder and the three document folders are mounted; besides them only its own data, CA file and cache.
-    enforced_by: deploy/filebrowser/docker-compose.yml (volumes)
+    enforced_by: .ai/modules/filebrowser/kod/docker-compose.yml (volumes)

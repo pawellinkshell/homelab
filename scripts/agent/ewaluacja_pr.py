@@ -130,15 +130,31 @@ def _runs():
         raise Blad("Orca run registry: %s" % e)
 
 
+def _na_main(am, runs, run, cases):
+    """`case (main run <id>)` for each of `cases` that fails on main too: the newest of the graded runs
+    of main (the ones automerge's eval_known reads, trusted as the passing `run` is) that failed
+    it (HOM-1206, review B of #1090, B3)."""
+    main = sorted((r for r in runs if am.eval_trusted(r, run.get("workflowSha"))
+                   and am.header_head(r.get("task")) is None),
+                  key=lambda r: r.get("createdAt") or "", reverse=True)
+    graded = [(r["id"], res) for r in main for res in [am.eval_result(r, "-")] if res is not None]
+    ids = {}
+    for rid, res in graded[:am.EVAL_TRIES]:
+        for c in res["fail"]:
+            ids.setdefault(str(c), rid)
+    return tuple("%s (main run %s)" % (c, ids[c]) if c in ids else c for c in cases)
+
+
 def _ocen(am, pr, files, runs):
     klasy = [am.classify(n) for f in files for n in (f["filename"], f.get("previous_filename")) if n]
     if any(k not in ("A", "B") for k in klasy):  # no exception: hide the runs of main itself
         runs = [r for r in runs if am.header_head(r.get("task")) is not None]
     reasons, passed = am.eval_gate(pr, files, runs, am.fetcher(pr))
     if not reasons:
-        res = next((am.eval_result(r, pr["headRefOid"]) for r in runs if r["id"] == passed), None)
+        run = next((r for r in runs if r["id"] == passed), {})
+        res = am.eval_result(run, pr["headRefOid"]) if run else None
         return Wynik(PRZESZLA if passed else NIEPOTRZEBNA, passed or "",
-                     tuple(map(str, (res or {}).get("fail") or ())))
+                     _na_main(am, runs, run, tuple(map(str, (res or {}).get("fail") or ()))))
     why = "; ".join(reasons)
     state = next((s for p, s in PREFIKSY if reasons[0].startswith(p)), ODMOWA)
     if state != BRAK:

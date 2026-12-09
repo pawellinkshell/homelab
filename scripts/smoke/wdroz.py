@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deploy an app stack or a host component, smoke-test it, roll it back on failure (HOM-174, HOM-581).
 
-    python3 scripts/smoke/wdroz.py <stack|component>      # e.g. homepage, paperless, bramka
+    python3 scripts/smoke/wdroz.py [--renovate] <stack|component>      # e.g. homepage, paperless, bramka
 
 One entry for both (HOM-581): a name in pve-op `[deploy] components` (deploy/pve-op/policy.toml)
 is a host component: `ssh pve-op deploy-diff` (nothing to do → no deploy), `ssh pve-op deploy`,
@@ -18,7 +18,8 @@ Steps: `ssh pve-op app-deploy <stack>`; when files were installed, the stack's s
 moment after `up -d`. A failed check, or app-deploy reporting "files installed, then ..."
 (compose up failed or a container is not running), runs `ssh pve-op app-rollback <stack>`
 and smoke again, and the exit code is 1. Exit 0: deployed (or nothing to do) and smoke has
-no ❌. Exit 1 = smoke ❌ (rolled back, or the stack was broken before). Any other app-deploy
+no ❌. Exit 1 = smoke ❌ (rolled back, or the stack was broken before). Exit 6 (only with --renovate):
+app-diff lists a file besides docker-compose.yml, nothing was deployed. Any other app-deploy
 failure (denied, busy, fetch failed, files restored by pve-op) is not a smoke result: its pve-op
 code passes through, and a pve-op code of 1 becomes DEPLOY_FAILED (5). Stacks without smoke
 checks only get a warning. The agent runs this instead of a bare
@@ -47,14 +48,28 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I skips it (HOM-304)
 import smoke  # noqa: E402
 import e2e  # noqa: E402  (imports the same smoke module)
+import stosy  # noqa: E402
 
 ATTEMPTS = 3
 STARTING_EXTRA = 6  # more attempts, WAIT s apart, while the only ❌ is "health: starting"
 DEPLOY_FAILED = 5
+MANUAL_FILES = 6  # not a pve-op exit (1-4), not DEPLOY_FAILED; --renovate: app-diff lists files besides docker-compose.yml, nothing deployed (HOM-1192)
 WAIT = 30
-SSH_TIMEOUT = 1200  # app-deploy: fetch + compose up (600 s) + state check (60 s), with margin
+# app-deploy and app-rollback: pve-op compose_up = build (900 s) + up -d (600 s) + state check (60 s),
+# with margin; shortcut: restarts (600 s each) are not counted, HOM-1265
+SSH_TIMEOUT = 1800
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCKER_TIMEOUT = 180
+# HOM-1192, HOM-1241: one budget for app-diff, deploy, smoke and rollback; renowacja kills wdroz.py
+# at WDROZ_TIMEOUT (5400 s), so it must end earlier. A deploy starts only with its full SSH_TIMEOUT
+# and AFTER_DEPLOY left: a smoke pass, the rollback (ROLLBACK_RESERVE) and a smoke pass after it.
+BUDGET = 5100
+ROLLBACK_RESERVE = SSH_TIMEOUT
+# shortcut: one run_checks pass is not cut (HOM-1265); 600 s covers smoke + e2e (BUDGET 150) + docker ps and
+# probe (DOCKER_TIMEOUT 180 each); raise it with those timeouts
+PASS_MAX = 600
+AFTER_DEPLOY = PASS_MAX + ROLLBACK_RESERVE + PASS_MAX
+_deadline = time.monotonic() + BUDGET
 # stack: (container, probe file next to this script, check label)
 PROBES = {"paperless": ("paperless-webserver-1", "sonda_paperless_gotenberg.py",
                         "konwersja Gotenberg")}
@@ -65,12 +80,17 @@ NO_SMOKE = {}
 
 def pve_op(op, stack):
     """Run one lane-1 op; echo its output; return (rc, stdout + stderr). rc 124 = no answer."""
+    reserve = PASS_MAX if op.endswith("rollback") else AFTER_DEPLOY
+    timeout = min(SSH_TIMEOUT, int(_deadline - time.monotonic() - reserve))
+    if timeout <= 0 or (op in ("app-deploy", "deploy") and timeout < SSH_TIMEOUT):  # a cut deploy = unknown state
+        print(f"wdroz: {op} {stack}: budżet czasu wyczerpany, nie uruchamiam", file=sys.stderr)
+        return 124, ""
     print(f"$ ssh pve-op {op} {stack}", flush=True)
     try:
         r = subprocess.run(["ssh", "pve-op", op, stack], capture_output=True, text=True,
-                           timeout=SSH_TIMEOUT)
+                           timeout=timeout)
     except subprocess.TimeoutExpired:
-        print(f"wdroz: {op} {stack} bez odpowiedzi po {SSH_TIMEOUT} s; stan nieznany: "
+        print(f"wdroz: {op} {stack} bez odpowiedzi po {timeout} s; stan nieznany: "
               f"sprawdź `ssh pve-op recent 5` i `ssh pve-op app-diff {stack}`", file=sys.stderr)
         return 124, ""
     out = (r.stdout or "") + (r.stderr or "")
@@ -84,13 +104,14 @@ SSH_HOSTS = {"101": CT101, "109": "krytyczne"}  # manifest "ct" → ssh alias (H
 
 
 def ssh_host(stack):
-    """ssh alias of the CT that runs <stack>: deploy/<stack>/manifest.json "ct", default 101.
+    """ssh alias of the CT that runs <stack>: its manifest.json "ct" (stosy.py), default 101.
 
     The manifest comes from this checkout (scripts/smoke) or, for the installed copy in
     /usr/local/lib/homelab-smoke (homelab-renowacja), from the checkout in ~/homelab."""
     for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
         try:
-            with open(os.path.join(root, "deploy", stack, "manifest.json"), encoding="utf-8") as f:
+            # root always explicit: stosy.REPO means nothing for the installed copy
+            with open(os.path.join(root, stosy.manifest(stack, root=root)), encoding="utf-8") as f:
                 return SSH_HOSTS.get(str(json.load(f).get("ct", "101")), CT101)
         except (OSError, ValueError):
             continue
@@ -162,17 +183,22 @@ def run_checks(stack):
     return results
 
 
-def check(stack, attempts=ATTEMPTS, wait=WAIT):
-    """Smoke the stack until it has no FAIL; return the last results."""
-    i = 0
+def check(stack, attempts=ATTEMPTS, wait=WAIT, reserve=ROLLBACK_RESERVE + PASS_MAX):
+    """Smoke the stack until it has no FAIL; return the last results. No retry starts that would
+    end within `reserve` of the deadline (after a deploy: the rollback and its smoke pass)."""
+    i, last = 0, 0.0
     while True:
         if i:
             time.sleep(wait)
+        t0 = time.monotonic()
         results = run_checks(stack)
+        last = max(time.monotonic() - t0, PASS_MAX)  # the next pass may take its worst case
         i += 1
         if not failed(results):
             break
         if i >= attempts + (STARTING_EXTRA if only_starting(results) else 0):
+            break
+        if time.monotonic() + wait + last >= _deadline - reserve:
             break
     print(smoke.report(results), flush=True)
     return results
@@ -204,7 +230,7 @@ def rollback(stack, why, ev):
         print(f"wdroz: {op} nie zadziałał (kod {rc}): popraw ręcznie, {hint}", file=sys.stderr)
         return 1
     ev["wycofano"] = True
-    after = check(stack)
+    after = check(stack, reserve=0)
     ev["po_wycofaniu"] = "fail" if failed(after) else "ok"
     if failed(after):
         print("wdroz: po wycofaniu smoke nadal ma ❌: problem nie leży w tym wdrożeniu",
@@ -213,11 +239,12 @@ def rollback(stack, why, ev):
 
 
 def policy():
-    """deploy/pve-op/policy.toml of this checkout or of ~/homelab (installed copy); {} if none."""
+    """pve-op policy.toml of this checkout or of ~/homelab (installed copy); {} if none."""
     import tomllib
     for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
         try:
-            with open(os.path.join(root, "deploy", "pve-op", "policy.toml"), "rb") as f:
+            path = os.path.join(root, stosy.katalog("pve-op", root=root), "policy.toml")
+            with open(path, "rb") as f:
                 return tomllib.load(f)
         except (OSError, ValueError):
             continue
@@ -263,15 +290,23 @@ def sha_of(out):
     return m.group(1)[:12] if m else None
 
 
-def deploy(stack, ev):
+def deploy(stack, ev, renovate=False):
     """diff (components), deploy, smoke, rollback on ❌. Fills ev; returns the exit code."""
     comp = ev["rodzaj"] == "komponent"
     op = "deploy" if comp else "app-deploy"
+    rc, out = pve_op("deploy-diff" if comp else "app-diff", stack)  # fails early on a bad policy or CT
+    if rc != 0:
+        ev["etap"] = "diff"
+        return DEPLOY_FAILED if rc == 1 else rc
+    if renovate and not comp:  # HOM-1192: Renovate's compose bump is automatic, other files wait for the agent
+        manual = [parts[1] for parts in (ln.split() for ln in out.splitlines())
+                  if len(parts) > 1 and parts[0] in ("new", "changed")
+                  and os.path.basename(parts[1]) != "docker-compose.yml"]
+        if manual:
+            ev["etap"] = "pliki"
+            print(f"wdroz: ręczne pliki czekają ({', '.join(manual)}): nic nie wdrożono", file=sys.stderr)
+            return MANUAL_FILES
     if comp:
-        rc, out = pve_op("deploy-diff", stack)
-        if rc != 0:
-            ev["etap"] = "diff"
-            return DEPLOY_FAILED if rc == 1 else rc
         ev["sha"] = sha_of(out)
         installed = "nothing to do" not in out
     if not comp or installed:
@@ -306,13 +341,17 @@ def deploy(stack, ev):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    renovate = argv[:1] == ["--renovate"]
+    argv = argv[renovate:]
     if len(argv) != 1 or argv[0].startswith("-"):
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
         return 2
     stack = argv[0]
+    global _deadline
+    _deadline = time.monotonic() + BUDGET
     ev = {"stos": stack, "rodzaj": kind(stack), "sha": None, "wdrozono": False,
           "wynik": "brak", "wycofano": None}
-    rc = deploy(stack, ev)
+    rc = deploy(stack, ev, renovate)
     ev["rc"] = rc
     if ev.get("etap") != "shadow":
         ledger(ev)

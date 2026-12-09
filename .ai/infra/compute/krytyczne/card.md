@@ -7,12 +7,12 @@ description: Compute unit CT 109 `krytyczne` on node lenovo (192.168.51.26) - Do
 domain: platform
 code_refs: [deploy/krytyczne/utworz-ct.sh, deploy/krytyczne/53krytyczne-docker]
 docs: [deploy/krytyczne/README.md, docs/service-addresses.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `krytyczne`: CT 109
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Which stacks run here is not listed on this card: a stack names its host with `"ct": "109"` in its `deploy/<x>/manifest.json`, and `service_facts.py` writes the Runtime section of its `generated.md` from this card. Host agent folder: [krytyczne](../../../cezar/services/krytyczne/card.md). Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). Which stacks run here is not listed on this card: a stack names its host with `"ct": "109"` in its `deploy/<x>/manifest.json`, and `service_facts.py` writes the Runtime section of its `generated.md` from this card. Host agent folder: [krytyczne](../../../platform/services/krytyczne/agent/card.md). Sources in brackets.
 
 ## Facts
 - LXC 109 `krytyczne` on `pve`: Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1`, 2 cores, 2048 MiB RAM + 512 MiB swap, rootfs 16 GB on `local-lvm`. [`deploy/krytyczne/utworz-ct.sh` `pct create`]

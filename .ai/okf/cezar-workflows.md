@@ -3,8 +3,8 @@ type: Module
 description: Cezar workflow files: v1 steps and version 2 graphs, the homelab-pr path, engine facts and capabilities of Cezar 0.20.0.
 domain: agent-factory
 code_refs: [.ai/cezar/workflows/**, .ai/cezar/tracker-raport/**]
-docs: [deploy/cezar/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-01T18:41:12Z}
+docs: [deploy/orca/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-08T21:45:00Z}
 stale_after: "2027-02-22"
 ---
 # Cezar workflows and engine 0.20.0

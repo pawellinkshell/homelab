@@ -9,7 +9,7 @@ reading is read again on every call and never kept, so a new one (another accoun
 The pre-merge eval (K4, HOM-821) is read through `eval_reader` (`_eval.stan`: scripts/agent/
 ewaluacja_pr.stan, which never starts a run; it reads GitHub with GETs, the Orca run registry and
 the rules of origin/main, for which it may `git fetch origin main` in this checkout) only for a head
-with model-prompt paths whose required reviews all passed: the eval comes after the reviews. The one
+with model-prompt paths whose CI and run_checks passed: the eval comes before the reviews (HOM-1206). The one
 read outside `check_read_only`. Without a reader (tests, a missing module) the eval stays unread.
 
 Not read yet (the facts stay empty, the log marks it): the deploy worker. Merged PRs are not
@@ -35,6 +35,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 CLASS_RULES = "scripts/agent/pr-etykiety"      # klasa(), as the PR label and etap2
 USAGE_PARSER = ".claude/hooks/limit-guard.py"  # parse_usage() of the usage.json lines
+STACK_PATHS = "scripts/smoke/stosy.py"         # the stack path resolver (HOM-1117)
 RENOVATE = ("renovate[bot]", "app/renovate")
 USAGE_MAX_AGE = 15 * 60  # s; claude-usage writes every 5 min
 
@@ -148,6 +149,11 @@ def _load(name, path):
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
     loader.exec_module(mod)
     return mod
+
+
+def stosy():
+    """The resolver, loaded on use: a broken file fails its caller, never the service start."""
+    return _load("merge_guard_stosy", os.path.join(ROOT, STACK_PATHS))
 
 
 def epoch(iso):
@@ -334,6 +340,37 @@ def review_facts(sha, statuses):
     return results, running
 
 
+OWN_CONTEXT = "merge-guard"  # the status merge-guard writes: never an input of its own gate
+JEV_CONTEXT = "jev/informacje-o-wydaniu"  # renowacja (HOM-302): Jev read the release notes
+JEV_LABEL = "automerge"  # renowacja's Jev reads only Renovate PRs with this label
+
+
+def renovate_ci(sha, ci, ci_running, statuses, labels):
+    """HOM-1185: (results, running, owner) of the CI stage of a Renovate head, the commit statuses
+    (`renovate/stability-days`, `jev/informacje-o-wydaniu`, any other but `merge-guard`) joined to
+    the Actions CI the way automerge.renovate_reasons reads them: a newest status `failure` or
+    `error` is a FAIL, `pending` (or no Jev status yet on a PR labelled `automerge`) keeps CI
+    running. A red or running Actions CI stays as it is. `owner`: Jev is red on a PR that is no
+    draft any more (renowacja drafts it, the owner made it ready), so the owner merges it; that
+    status alone then neither fails nor holds the head."""
+    newest = {}  # GitHub lists the newest first: reversed and a stable sort keep the newest last
+    for st in sorted(reversed(statuses), key=lambda x: epoch(x.get("created_at"))):
+        if st.get("context") != OWN_CONTEXT:
+            newest[st.get("context")] = st
+    owner = newest.get(JEV_CONTEXT, {}).get("state") in ("failure", "error")
+    if owner:
+        newest.pop(JEV_CONTEXT)
+    if ci_running or not ci or ci[-1].state != State.PASS:
+        return ci, ci_running, owner
+    red = sorted(c for c, st in newest.items() if st.get("state") in ("failure", "error"))
+    if red:
+        at = max(epoch(newest[c].get("created_at")) for c in red)
+        return [Result(sha, Stage.CI, State.FAIL, max(at, ci[-1].at),
+                       detail="status " + ", ".join(red))], False, owner
+    waiting = any(st.get("state") != "success" for st in newest.values())
+    return ci, waiting or (JEV_LABEL in labels and JEV_CONTEXT not in newest and not owner), owner
+
+
 def history_facts(head, comments):
     """FAIL verdicts of older heads, from the review comments of the repo owner: they count
     toward the burned fix rounds."""
@@ -428,20 +465,18 @@ def eval_fact(stan, opis=""):
     return EVAL_STATES.get(stan, (None, False))
 
 
-def reviews_passed(facts):
-    """Every reviewer the class of the head needs (engine.reviews_of) passed."""
-    intake = engine.intake_of(facts)
-    return intake is not None and all(engine.stage_status(facts, s) == Status.PASSED
-                                      for s in engine.review_step(intake))
+def checks_passed(facts):
+    """CI and run_checks of the head passed: the step before the eval (HOM-1206)."""
+    return all(engine.stage_status(facts, s) == Status.PASSED for s in (Stage.CI, Stage.CHECKS))
 
 
 def with_eval(facts, read, now, out=None):
     """The facts plus the eval reading of the head (K4): only for model-prompt paths and only once
-    every required review passed (the eval never runs next to a review). `read(pr, sha)` gives
+    CI and run_checks of the head passed (HOM-1206: the eval runs before the reviews). `read(pr, sha)` gives
     (ewaluacja_pr state, description). `brak`, `nieczytelne` or a failed read add nothing: the
     engine starts the eval, or the executor's watchdog bounds the wait."""
     intake = engine.intake_of(facts)
-    if read is None or intake is None or not intake.needs_eval or not reviews_passed(facts):
+    if read is None or intake is None or not intake.needs_eval or not checks_passed(facts):
         return facts
     try:
         stan, opis = read(facts.pr, facts.sha)
@@ -454,7 +489,8 @@ def with_eval(facts, read, now, out=None):
         return replace(facts, running=facts.running | {(facts.sha, Stage.EVAL)})
     if state is None:
         return facts
-    detail = ("ewaluacja %s: %s" % (stan, opis or ""))[:200]
+    # whole: m9_guard parses it (excepted cases + main runs); only the status-description sink cuts (140)
+    detail = ("ewaluacja %s: %s" % (stan, opis or ""))[:2000]
     return replace(facts, results=facts.results + (Result(facts.sha, Stage.EVAL, state, now,
                                                           detail=detail),))
 
@@ -557,11 +593,13 @@ class Source:
         number, sha = pr["number"], pr["sha"]
         renovate, draft = pr.get("user") in RENOVATE, bool(pr.get("draft"))
         labels, url = tuple(pr.get("labels") or ()), pr.get("url") or ""
-        if renovate or draft:  # held or skipped by the engine: no more reads
+        if draft:  # held by the engine: no more reads
             return Facts(number, sha, draft=draft, renovate=renovate, labels=labels, url=url)
+        if renovate:
+            return self.renovate_facts(pr, now)
         depends_on = self.dependencies(number, pr.get("body"))
         files = self.github.get("pulls/%d/files?per_page=100" % number,
-                                ".[] | {filename, status, previous_filename} | tojson")
+                                ".[] | {filename, status, previous_filename, changes} | tojson")
         ci, ci_runs = ci_facts(sha, self.github.get(
             "actions/runs?head_sha=%s&per_page=100" % sha,
             ".workflow_runs[] | {id, run_attempt, run_started_at, head_branch, status, conclusion, "
@@ -587,6 +625,32 @@ class Source:
                       extra_rounds=extra_rounds(self.rounds_file, number),
                       conflict=intake.klasa == "C" and self.conflict(number))
         return with_eval(facts, self.eval_reader, now, self.out)
+
+    def renovate_facts(self, pr, now):
+        """HOM-1185: a Renovate head: files (class), Actions CI and the commit statuses; no
+        comments (no checklist, no review rounds). The conflict is read only once CI passed (a
+        read per tick saved on every waiting PR)."""
+        number, sha = pr["number"], pr["sha"]
+        labels = tuple(pr.get("labels") or ())
+        files = self.github.get("pulls/%d/files?per_page=100" % number,
+                                ".[] | {filename, status, previous_filename, changes} | tojson")
+        ci, ci_running = ci_facts(sha, self.github.get(
+            "actions/runs?head_sha=%s&per_page=100" % sha,
+            ".workflow_runs[] | {id, run_attempt, run_started_at, head_branch, status, conclusion, "
+            "path, updated_at, pull_requests: [.pull_requests[]?.number]} | tojson"),
+            steps=self.run_steps, pr=number, branch=pr.get("branch"), judge=self.rules.ci_judge())
+        ci, ci_running, owner = renovate_ci(sha, ci, ci_running, self.github.get(
+            "commits/%s/statuses?per_page=100" % sha,
+            ".[] | {context, state, description, created_at} | tojson"), labels)
+        passed = not ci_running and bool(ci) and ci[-1].state == State.PASS
+        intake = self.rules.intake(sha, files, now)
+        if owner and intake.klasa in ("A", "B"):  # Jev held it, the owner took it: class C path
+            intake = replace(intake, klasa="C")
+        return Facts(number, sha, tuple([intake] + ci),
+                     frozenset({(sha, Stage.CI)} if ci_running else ()), renovate=True,
+                     labels=labels, url=pr.get("url") or "",
+                     extra_rounds=extra_rounds(self.rounds_file, number),
+                     conflict=passed and self.conflict(number))
 
     def run_steps(self, run_id, attempt):
         """The jobs of one attempt of a workflow run with their steps (GET), for ci_facts

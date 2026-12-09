@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import buduj  # noqa: E402
 import kafelki  # noqa: E402
+import wdrozenia  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -178,6 +180,47 @@ class WdrozeniaTest(unittest.TestCase):
                 rows = [wdrozenia.wiersz(n, policy, {"bramka": 5}, am, set())
                         for n in ("bramka", "glances")]
             self.assertEqual(tuple(r["lampy"][2]["stan"] for r in rows), want)
+
+
+
+class ResolverTest(unittest.TestCase):
+    """HOM-1153: stack paths come from scripts/smoke/stosy.py."""
+
+    def test_a1_paths_of_today(self):
+        kod = {p.parent.name for p in ROOT.glob(".ai/modules/*/kod") if p.is_dir()}  # moved stacks (HOM-1258)
+        names = sorted({p.name for p in (ROOT / "deploy").iterdir() if p.is_dir()} | kod)
+        want = [(n, ROOT / ".ai/modules" / n / "kod" if n in kod else ROOT / "deploy" / n) for n in names]
+        self.assertEqual(list(wdrozenia.katalogi(ROOT).items()), want)
+        old = [p.relative_to(ROOT).as_posix() for pat in ("*.timer", "*.timer.conf", "*-time.conf")
+               for p in sorted(ROOT.glob(f"deploy/**/{pat}"))]
+        self.assertEqual([p.relative_to(ROOT).as_posix() for p in buduj.timer_files()], old)
+
+    def test_a2_new_place(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel, text in {
+                    "deploy/pve-op/policy.toml": '[apps]\nstacks = ["app"]\n[deploy]\ncomponents = ["comp"]\n',
+                    "deploy/pve-op/pve-op": "",
+                    "deploy/homepage/config/services.yaml": "",
+                    "deploy/app/manifest.json": '{"ct": "999"}',
+                    ".ai/modules/app/kod/manifest.json": '{"ct": "101"}',
+                    ".ai/modules/app/kod/docker-compose.yml": "",
+                    ".ai/modules/comp/kod/manifest.json": '{"targets": ["pve"]}',
+                    ".ai/modules/comp/kod/a.timer": "OnCalendar=*-*-* 03:30\n",
+                    ".ai/modules/karta/card.md": ""}.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, encoding="utf-8")
+            with mock.patch.object(buduj, "ROOT", root), mock.patch.object(wdrozenia, "ROOT", root):
+                self.assertEqual([e["source"] for e in buduj.timer_entries({})], [".ai/modules/comp/kod/a.timer"])
+                self.assertEqual(buduj.deploy_components()[0], ["comp"])
+                rows = {r[0]: r for r in buduj.coverage({})["rows"]}
+                self.assertEqual(sorted(rows), ["app", "comp", "homepage", "pve-op"])
+                self.assertEqual((rows["app"][3], rows["app"][5]), ("app-deploy (CT 101)", "Renovate + WUD"))
+                seen = []
+                am = type("Am", (), {"classify": staticmethod(lambda p: seen.append(p) or "B")})
+                policy = {"apps": {"stacks": ["app"]}, "deploy": {"components": []}}
+                self.assertEqual(wdrozenia.wiersz("app", policy, {}, am, set())["gdzie"], "CT 101")
+                self.assertEqual(seen, [".ai/modules/app/kod/plik"])
 
 
 if __name__ == "__main__":

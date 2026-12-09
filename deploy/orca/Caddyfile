@@ -1,0 +1,35 @@
+# CT 104: bramka z hasłem przed rejestrem Orca (HOM-60). Trasa do panelu Cezara (127.0.0.1:4321)
+# usunięta w HOM-1275 (HOM-662); powrót: deploy/orca/README.md, „Powrót Cezara”.
+# http://cezar.home (LAN i trasa subnetu Tailscale) oraz Tailscale Serve -> :80;
+# /orca/* -> rejestr przebiegów Orca (orca-rejestr.service, 127.0.0.1:4322, HOM-659).
+# Loginy i hashe haseł: /etc/caddy/cezar-auth.env (600, poza repo):
+#   CEZAR_USER/CEZAR_HASH             — właściciel, ustawia `cezar-set-password`
+#   CEZAR_AGENT_USER/CEZAR_AGENT_HASH — agent w CT 103, tylko API, ustawia `cezar-add-agent` (HOM-69)
+# Bez tego pliku Caddy nie startuje (fail-closed).
+{
+	auto_https off
+}
+
+:80 {
+	# Jedyna ścieżka bez hasła (HOM-1106): zdrowie rejestru Orca dla Homepage i Gatus, bez danych przebiegów.
+	handle /orca/zdrowie {
+		rewrite * /zdrowie
+		reverse_proxy 127.0.0.1:4322
+	}
+	handle {
+		route {
+			basicauth {
+				{$CEZAR_USER} {$CEZAR_HASH}
+				{$CEZAR_AGENT_USER} {$CEZAR_AGENT_HASH}
+			}
+			# Agent z CT 103 widzi tylko rejestr Orca, bez interfejsu w przeglądarce.
+			@agent_poza_api expression `{http.auth.user.id} == "{$CEZAR_AGENT_USER}" && !path("/orca/api/v1/*")`
+			respond @agent_poza_api "Tylko /orca/api/v1 dla tego loginu" 403
+			# Rejestr przebiegów Orca (HOM-659): orca-rejestr.service dostaje ścieżkę bez /orca.
+			handle_path /orca/* {
+				reverse_proxy 127.0.0.1:4322
+			}
+			respond "Panel Cezara wyłączony (HOM-662); rejestr Orca: /orca/" 404
+		}
+	}
+}

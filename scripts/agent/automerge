@@ -4,6 +4,12 @@
 Every condition must hold, otherwise the script refuses and prints each reason:
   - kill switch ~/.config/homelab/automerge-disabled does not exist
   - PR is open, not a draft, its body has `Closes HOM-xx`
+  - Renovate mode (HOM-1185, owner 2026-12-07): a PR of `renovate[bot]` needs no `Closes HOM-xx`
+    and no review run (its diff is a version or a digest); instead no label `hold`/`wip`, no
+    conflict with main, and every commit status of the head `success` (`renovate/stability-days`,
+    `jev/informacje-o-wydaniu` and the rest; `merge-guard` itself aside), with the Jev status
+    present on a PR labelled `automerge` (renowacja reads its release notes first). Class C still
+    goes to the owner; a class B PR still passes K1–K3. Every other rule below holds
   - GitHub Actions runs for the head SHA exist and all finished green
   - unless the PR is docs-only (`docs_only`, owner D5, HOM-866), a `pr-review` run for this PR
     and this head SHA finished (`status` done) and its
@@ -51,6 +57,7 @@ script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps
     Cezar service folders (also agent.yaml, invariants.yaml), domain glossaries.
   - no class (the owner): every other path, e.g. other deploy/ directories (no pipeline:
     vaultwarden, a new stack), the rest of .ai/, files in the repo root.
+  - .ai/modules/<x>/kod/** (the new home of deploy/<x>/, D12 HOM-1117) has the class of deploy/<x>/**.
 Class B files that still go to the owner: <stack>/ts-config/** (Tailscale Serve/Funnel:
 exposure beyond the LAN is not undone by a rollback). An `.env` file never belongs in the
 repo. A file removed or renamed away is allowed only under docs/.
@@ -123,11 +130,20 @@ def matches(pattern, path):
     return re.fullmatch(rx, path) is not None
 
 
+def stack_dir(path):
+    """Name <x> of a file under deploy/<x>/ or its new home .ai/modules/<x>/kod/ (D12), else None.
+    Own parser on purpose: scripts/smoke/stosy.py is class A, so it must not decide merge classes."""
+    parts = path.split("/")
+    if len(parts) > 2 and parts[0] == "deploy":
+        return parts[1]
+    if len(parts) > 4 and parts[:2] == [".ai", "modules"] and parts[3] == "kod":
+        return parts[2]
+    return None
+
+
 def _rule_matches(pattern, path):
     if pattern in ("stosy", "komponenty"):
-        parts = path.split("/")
-        names = APP_STACKS if pattern == "stosy" else COMPONENTS
-        return len(parts) > 2 and parts[0] == "deploy" and parts[1] in names
+        return stack_dir(path) in (APP_STACKS if pattern == "stosy" else COMPONENTS)
     return matches(pattern, path)
 
 
@@ -172,6 +188,15 @@ def is_env_file(path):
 def runtime_file(path):
     """Class B files the owner merges anyway: Tailscale Serve/Funnel config of a stack."""
     return classify(path) == "B" and "ts-config" in path.split("/")
+
+
+def stack_move(f):
+    """HOM-1271/HOM-1278: a content-free rename deploy/<x>/... -> .ai/modules/<x>/kod/... of an A/B
+    file that is no runtime file keeps its class. pr-etykiety klasa() uses this same rule."""
+    name, prev = f["filename"], f.get("previous_filename") or ""
+    m = re.match(r"\.ai/modules/([^/]+)/kod/", name)
+    return bool(m and f.get("changes") == 0 and prev.startswith("deploy/%s/" % m.group(1))
+                and classify(prev) in ("A", "B") and not runtime_file(prev))
 
 
 def _docs_path(path):
@@ -219,7 +244,7 @@ def file_reasons(files):
                 out.append("class C (owner only, renamed from): %s" % prev)
             elif classify(prev) is None:
                 out.append("not class A or B (renamed from): %s" % prev)
-            elif not prev.startswith("docs/"):
+            elif not prev.startswith("docs/") and not stack_move(f):
                 out.append("rename away from a path outside docs/: %s" % prev)
         if status == "removed":
             continue
@@ -232,26 +257,73 @@ def file_reasons(files):
 
 def deploy_hint(files):
     """What to deploy and verify after a class B merge."""
-    names = {f["filename"].split("/")[1] for f in files
-             if classify(f["filename"]) == "B" and f["filename"].startswith("deploy/")}
+    names = {stack_dir(f["filename"]) for f in files
+             if classify(f["filename"]) == "B" and stack_dir(f["filename"])}
     out = ["deploy and verify each: " + ", ".join(
         ("`ssh pve-op app-deploy %s`" if n in APP_STACKS else "`ssh pve-op deploy %s`") % n
         for n in sorted(names))] if names else []
-    if any(classify(f["filename"]) == "B" and not f["filename"].startswith("deploy/") for f in files):
+    if any(classify(f["filename"]) == "B" and not stack_dir(f["filename"]) for f in files):
         out.append("scripts and Cezar workflows act from main: verify the next run "
                    "(rollback = revert PR)")
     return "; ".join(out)
 
 
-def pr_reasons(pr):
+def pr_reasons(pr, renovate=False):
     out = []
     if pr.get("state") != "OPEN":
         out.append("PR is %s, not OPEN" % pr.get("state"))
     if pr.get("isDraft"):
         out.append("PR is a draft")
-    if not re.search(r"\bCloses HOM-\d+\b", pr.get("body") or ""):
+    if not renovate and not re.search(r"\bCloses HOM-\d+\b", pr.get("body") or ""):
         out.append("PR body has no `Closes HOM-xx`")
     return out
+
+
+RENOVATE_AUTHORS = ("app/renovate", "renovate[bot]")  # `gh pr view` login, REST login
+HOLD_LABELS = ("hold", "wip")
+JEV_CONTEXT = "jev/informacje-o-wydaniu"  # scripts/smoke/renowacja.py JEV_CONTEXT
+JEV_LABEL = "automerge"                   # renowacja's Jev reads only PRs with this label
+OWN_CONTEXT = "merge-guard"               # the status merge-guard writes: the gate, not an input
+
+
+def is_renovate(pr):
+    return (pr.get("author") or {}).get("login") in RENOVATE_AUTHORS
+
+
+def renovate_reasons(pr, statuses):
+    """HOM-1185: the gates of a Renovate PR in place of the issue and the reviews. `statuses`:
+    the commit statuses of the head (GitHub, newest first) or an error text."""
+    labels = {(l or {}).get("name") for l in pr.get("labels") or ()}
+    out = ["label `%s`" % l for l in HOLD_LABELS if l in labels]
+    if pr.get("mergeable") == "CONFLICTING":
+        out.append("PR conflicts with main")
+    if isinstance(statuses, str):
+        return out + ["cannot read the commit statuses of the head: %s" % statuses]
+    newest = {}  # GitHub lists the newest first: reversed and a stable sort keep the newest last
+    for st in sorted((x for x in reversed(statuses) if isinstance(x, dict)),
+                     key=lambda x: x.get("created_at") or ""):
+        if st.get("context") != OWN_CONTEXT:
+            newest[st.get("context")] = st
+    out += ["status %s is %s (%s)" % (c, st.get("state"), (st.get("description") or "")[:80])
+            for c, st in sorted(newest.items()) if st.get("state") != "success"]
+    if JEV_LABEL in labels and JEV_CONTEXT not in newest:
+        out.append("no status %s yet (renowacja reads the release notes of an `%s` PR first)"
+                   % (JEV_CONTEXT, JEV_LABEL))
+    return out
+
+
+def head_statuses(sha):
+    """Commit statuses of the head (list), or the error text."""
+    r = call([GH, "api", "repos/{owner}/{repo}/commits/%s/statuses?per_page=100" % sha])
+    try:
+        if r.returncode:
+            raise ValueError(r.stderr.strip()[:200])
+        sts = json.loads(r.stdout)
+        if not isinstance(sts, list):
+            raise ValueError("not a list")
+        return sts
+    except ValueError as e:
+        return str(e) or "unreadable"
 
 
 def ci_reasons(runs, sha, rejudge=None):
@@ -414,15 +486,25 @@ def recenzja_b():
 
 
 def base_agents(pr):
-    """Cezar agent folders at the PR base (GitHub contents API), None when unreadable."""
-    r = call([GH, "api", "repos/{owner}/{repo}/contents/.ai/cezar/services?ref=%s"
-              % pr.get("baseRefOid")])
-    if r.returncode or not pr.get("baseRefOid"):
+    """Agent names at the PR base: the folders under the roots of recenzja-b AGENT_DIRS (GitHub
+    contents API). A missing root lists nothing; None, so a refusal, on any other failure and
+    when no root exists (a bad ref answers 404 too, HOM-1110)."""
+    if not pr.get("baseRefOid"):
         return None
+    names, found = [], False
     try:
-        return [e["name"] for e in json.loads(r.stdout) if e.get("type") == "dir"]
-    except (ValueError, KeyError, TypeError):
+        for d in recenzja_b().AGENT_DIRS:
+            r = call([GH, "api", "repos/{owner}/{repo}/contents/%s?ref=%s"
+                      % (d.split("/{}")[0], pr["baseRefOid"])])
+            if r.returncode:
+                if "(HTTP 404)" in r.stderr:
+                    continue
+                return None
+            found = True
+            names += [e["name"] for e in json.loads(r.stdout) if e.get("type") == "dir"]
+    except (OSError, SyntaxError, ValueError, KeyError, TypeError, AttributeError):
         return None
+    return list(dict.fromkeys(names)) if found else None
 
 
 def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text):
@@ -431,16 +513,28 @@ def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text)
     deterministic checks K1–K3 of the second review, run here again on the base rules
     (CODEOWNERS, check_secrets, agent write_paths)."""
     out, run_id = review_reasons(runs, number, sha, text_of, workflow=SECOND_WORKFLOW)
+    return out + k_reasons(files, fetch, agents), run_id
+
+
+def k_reasons(files, fetch, agents):
+    """Findings of the deterministic checks K1–K3 of recenzja-b on the base rules (no model run)."""
     if agents is None:
-        out.append("cannot list .ai/cezar/services at the base for the write_paths check")
-        return out, run_id
+        return ["cannot list the agent folders at the base for the write_paths check"]
     try:
         mod = recenzja_b()
     except (OSError, SyntaxError) as e:
-        return out + ["cannot load %s: %s" % (RECENZJA_B, e)], run_id
-    out += ["second review check " + x for x in
-            mod.findings(files, lambda path: fetch(path, "base"), agents)]
-    return out, run_id
+        return ["cannot load %s: %s" % (RECENZJA_B, e)]
+    out, failed = [], []
+
+    def read(path):
+        try:
+            return fetch(path, "base", strict=True)
+        except OSError as e:
+            # "" is not None: a failed read never makes recenzja-b fall through to the next root (HOM-991 B5)
+            failed.append("cannot read %s at the base: %s" % (path, e))
+            return ""
+    out += ["second review check " + x for x in mod.findings(files, read, agents)]
+    return out + list(dict.fromkeys(failed))
 
 
 REVIEW_CONTEXTS = ("Cezar review", "Cezar review B")  # commit statuses of both reviews
@@ -657,7 +751,7 @@ def gh_json(*args):
 
 def gather(number):
     pr = gh_json("pr", "view", str(number), "--json",
-                 "number,state,isDraft,body,headRefName,headRefOid,baseRefOid")
+                 "number,state,isDraft,body,headRefName,headRefOid,baseRefOid,author,labels,mergeable")
     files = gh_json("api", "--paginate", "--slurp",
                     "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number)
     files = [f for page in files for f in page]
@@ -694,14 +788,19 @@ def review_runs():
 
 
 def fetcher(pr):
-    """Text of a repo file at the PR base or head commit or on main; None when unreadable."""
+    """Text of a repo file at the PR base or head commit or on main; None when unreadable.
+    `strict`: None only for a missing file (404), any other failure raises OSError (HOM-1110)."""
     refs = {"base": pr.get("baseRefOid"), "head": pr.get("headRefOid"), "main": "main"}
 
-    def fetch(path, side):
+    def fetch(path, side, strict=False):
         if not refs[side]:
+            if strict:
+                raise OSError("no commit for the %s" % side)
             return None
         r = call([GH, "api", "-H", "Accept: application/vnd.github.raw",
                   "repos/{owner}/{repo}/contents/%s?ref=%s" % (urllib.parse.quote(path), refs[side])])
+        if r.returncode and strict and "(HTTP 404)" not in r.stderr:
+            raise OSError(r.stderr.strip()[:150])
         return None if r.returncode else r.stdout
     return fetch
 
@@ -768,16 +867,21 @@ def main():
         sys.exit(2)
 
     sha = pr["headRefOid"]
-    if docs_only(files):  # HOM-866 (owner D5): documentation needs no model review
+    renovate = is_renovate(pr)  # HOM-1185: CI and the Renovate statuses instead of a review
+    if renovate:
+        rev, run_id = renovate_reasons(pr, head_statuses(sha)), "renovate"
+    elif docs_only(files):  # HOM-866 (owner D5): documentation needs no model review
         rev, run_id = [], "docs-only"
     else:
         rev, run_id = review_reasons(cezar_runs, a.pr, sha)
     fetch = fetcher(pr)
-    reasons = pr_reasons(pr) + ci_reasons(ci, sha, forma_now(a.pr)) + rev + file_reasons(files)
+    reasons = pr_reasons(pr, renovate) + ci_reasons(ci, sha, forma_now(a.pr)) + rev + file_reasons(files)
     entry.update(sha=sha, review_run=run_id, files=[f["filename"] for f in files])
     ev, entry["eval_run"] = eval_gate(pr, files, cezar_runs, fetch)  # HOM-761
     reasons += ev
-    if pr_class(files) == "B":  # HOM-586: both reviews must pass
+    if pr_class(files) == "B" and renovate:  # HOM-1185: no review run, the checks K1–K3 still
+        reasons += k_reasons(files, fetch, base_agents(pr))
+    elif pr_class(files) == "B":  # HOM-586: both reviews must pass
         rev_b, entry["review_b_run"] = second_reasons(cezar_runs, a.pr, sha, files, fetch,
                                                       base_agents(pr))
         reasons += rev_b
@@ -795,7 +899,7 @@ def main():
     cls = pr_class(files)
     entry["class"] = cls
     if a.check:
-        print("automerge: PR #%d at %s is class %s and ready (review %s)" % (a.pr, sha[:7], cls, run_id if run_id == "docs-only" else run_id[:8]))
+        print("automerge: PR #%d at %s is class %s and ready (review %s)" % (a.pr, sha[:7], cls, run_id if run_id in ("docs-only", "renovate") else run_id[:8]))
         log({**entry, "result": "check-ok"})
         return
     if merge_guard_merges(cls) or merge_guard_marked(a.pr):  # HOM-824: K5 merges it, never twice
@@ -804,7 +908,7 @@ def main():
               % (a.pr, sha[:7], cls))
         log({**entry, "result": "merge-guard"})
         sys.exit(4)
-    late = status_reasons(sha) if cls == "B" else []  # HOM-1083: last read before the merge
+    late = status_reasons(sha) if cls == "B" and not renovate else []  # HOM-1083: last read before the merge
     if late:
         print("automerge: refused PR #%d at %s; the reviews of the head are not both PASS:"
               % (a.pr, sha[:7]))
@@ -817,16 +921,20 @@ def main():
         print("automerge: gh pr merge failed: %s" % r.stderr.strip(), file=sys.stderr)
         log({**entry, "result": "merge-failed", "error": r.stderr.strip()})
         sys.exit(5)
-    issue = re.search(r"\bCloses (HOM-\d+)\b", pr["body"]).group(1)
-    print("automerge: merged class %s PR #%d at %s (review %s). Now comment on %s in Linear."
-          % (cls, a.pr, sha[:7], run_id if run_id == "docs-only" else run_id[:8], issue))
+    if renovate:  # HOM-1185: no issue; homelab-renowacja deploys class B as before
+        issue = None
+        print("automerge: merged class %s Renovate PR #%d at %s." % (cls, a.pr, sha[:7]))
+    else:
+        issue = re.search(r"\bCloses (HOM-\d+)\b", pr["body"]).group(1)
+        print("automerge: merged class %s PR #%d at %s (review %s). Now comment on %s in Linear."
+              % (cls, a.pr, sha[:7], run_id if run_id == "docs-only" else run_id[:8], issue))
     if cls == "B":
         print("automerge: class B: " + deploy_hint(files))
     log({**entry, "result": "merged", "issue": issue})
     etykiety(a.pr)
     # HOM-404: the merge rests on the PASS review of this head
     zdarzenie("PR_MERGED", issue, os.environ.get("CLAUDE_CODE_SESSION_ID"),
-              przyczyna="REVIEW_PASS pr=%d sha=%s" % (a.pr, sha), pr=a.pr, sha=sha,
+              przyczyna=None if renovate else "REVIEW_PASS pr=%d sha=%s" % (a.pr, sha), pr=a.pr, sha=sha,
               cls=cls, review_run=run_id)
 
 

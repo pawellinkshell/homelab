@@ -7,12 +7,13 @@ Deterministic, no model. Sources, in this order:
      kept when the path, its directory or a glob over it exists in the repo
      (a new file in an existing directory counts: "new": true); a bare file name
      (`run_checks.py`) counts when exactly one tracked file has that name;
-  2. the service map: a word equal to a `deploy/<stack>` name or an OKF card id
-     (`.ai/okf/<id>.md`) adds `deploy/<stack>/**` or the card's `code_refs`.
+  2. the service map: a word equal to a stack name or an OKF card id (`.ai/okf/<id>.md`) adds
+     the stack's directory (`<dir>/**`, scripts/smoke/stosy.py: `.ai/modules/<stack>/kod/` before
+     `deploy/<stack>/`, HOM-1155) or the card's `code_refs`.
      Common Polish/English words (ASCII_WORDS) count only in backticks or as a path;
-     A service folder name (`.ai/cezar/services/<name>/`, HOM-380) adds its card.md and the
-     card's `code_refs` (source service:<name>); a module name (`.ai/modules/<m>/`, HOM-928)
-     adds its card.md and the card's `code_refs`, and a path inside `.ai/modules/<m>/` adds the
+     A platform agent name (`.ai/platform/services/<name>/agent/`, HOM-380, HOM-1137) adds its
+     agent card.md and the card's `code_refs` (source service:<name>); a module name
+     (`.ai/modules/<m>/`, HOM-928) adds its card.md and the card's `code_refs`, and a path inside `.ai/modules/<m>/` adds the
      module card (source module:<m>);
   3. OKF and service cards: every card whose `code_refs` cover a found path is added too
      (the card changes in the same PR, check_okf.py).
@@ -67,6 +68,9 @@ def load(name, path):
     return mod
 
 
+stosy = load("stosy_mod", HERE.parent / "smoke" / "stosy.py")
+
+
 def classify_fn():
     """automerge's rule for one path: classify(), then class B files the owner merges anyway
     (Tailscale config, ts-config/: runtime_file(), HOM-584)."""
@@ -99,12 +103,12 @@ def cards(repo):
 
 
 def services(repo):
-    """Service folder name -> (card path, code_refs) from .ai/cezar/services/<name>/card.md (HOM-380)."""
+    """Agent name -> (card path, code_refs) from .ai/platform/services/<name>/agent/card.md (HOM-380, HOM-1137)."""
     res = {}
-    for f in sorted((repo / ".ai/cezar/services").glob("*/card.md")):
+    for f in sorted((repo / ".ai/platform/services").glob("*/agent/card.md")):
         m = re.search(r"^code_refs:\s*\[(.*)\]\s*$", f.read_text(encoding="utf-8"), re.M)
         refs = [r.strip().strip("'\"") for r in m.group(1).split(",") if r.strip()] if m else []
-        res[f.parent.name] = (str(f.relative_to(repo)), refs)
+        res[f.parent.parent.name] = (str(f.relative_to(repo).as_posix()), refs)
     return res
 
 
@@ -119,7 +123,7 @@ def modules(repo):
 
 
 def stacks(files):
-    return sorted({f.split("/")[1] for f in files if f.startswith("deploy/") and f.count("/") >= 2})
+    return sorted({stosy.stos_z_sciezki(f) for f in files} - {None})
 
 
 def matches(ref, files):
@@ -203,7 +207,7 @@ def compute(text, repo=REPO, classify=None):
     in_code, in_plain = words(text)
     for st in stacks(files):
         if st in in_code or (st in in_plain and st not in ASCII_WORDS):
-            add(f"deploy/{st}/**", f"stack:{st}")
+            add(f"{stosy.katalog(st, root=repo)}/**", f"stack:{st}")
     for cid, refs in card_refs.items():
         if cid in in_code or (cid in in_plain and cid not in ASCII_WORDS):
             for ref in refs:
@@ -219,7 +223,8 @@ def compute(text, repo=REPO, classify=None):
     mods = modules(repo)
     for name, (card, refs) in mods.items():
         base = f".ai/modules/{name}/"
-        inside = [p for p in found if p.startswith(base)]
+        # a stack name alone is not a path in the folder: the module's code_refs stay (HOM-1155)
+        inside = [p for p in found if p.startswith(base) and found[p]["source"] != [f"stack:{name}"]]
         for p in inside:  # a path in the module folder is a change of that module
             add(p, f"module:{name}")
         if inside or name in in_code or (name in in_plain and name not in ASCII_WORDS):

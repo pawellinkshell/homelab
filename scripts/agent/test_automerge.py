@@ -44,7 +44,9 @@ if a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
 elif a[0] == "api" and "/contents/" in a[-1]:
     path, ref = a[-1].split("/contents/", 1)[1].split("?ref=")
     f = os.path.join(d, "contents", ref, path)
-    if not os.path.exists(f): sys.exit(1)
+    if os.environ.get("FAKE_LIST_ERROR") == path or os.environ.get("FAKE_FILE_ERROR") == path:
+        sys.exit("gh: Server Error (HTTP 502)")
+    if not os.path.exists(f): sys.exit("gh: Not Found (HTTP 404)")
     if os.path.isdir(f):
         import json
         print(json.dumps([{"name": n, "type": "dir" if os.path.isdir(os.path.join(f, n)) else "file"}
@@ -134,7 +136,7 @@ class UnitTest(unittest.TestCase):
                   "scripts/checks/test_x.sh", ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md",
                   ".ai/cezar/host-op/hostop.py", ".ai/verifiability-matrix.json",
                   # installed live as root by cezar-repo-sync, no pipeline or rollback (review 1/5)
-                  "deploy/cezar/claude-managed-settings.json", "deploy/cezar/cezar-repo-sync",
+                  "deploy/orca/claude-managed-settings.json", "deploy/orca/cezar-repo-sync",
                   "scripts/jev/jev.py", "scripts/jev/gate.py", ".claude/hooks/macierz-akcji.py",
                   "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", "deploy/claude-gate/x",
                   "deploy/claude-code/managed-settings.json", "deploy/bramka/manifest.json",
@@ -177,6 +179,26 @@ class UnitTest(unittest.TestCase):
         for p in ("/.ai/platform/policies/", "/.ai/platform/decisions/"):
             self.assertIn(p + " @pawellinkshell", owners)
 
+    def test_module_code_keeps_deploy_class(self):
+        # HOM-1117 T8.0a (D12): .ai/modules/<x>/kod/ is the new home of deploy/<x>/ and keeps its class
+        names = sorted(d.name for d in (REPO / "deploy").iterdir() if d.is_dir()) + ["nowy-stos"]
+        for x in names:
+            for f in ("x", "README.md", "docker-compose.yml", "ts-config/x", "CLAUDE.md", "sub/a.py"):
+                old, new = "deploy/%s/%s" % (x, f), ".ai/modules/%s/kod/%s" % (x, f)
+                self.assertEqual(am.classify(new), am.classify(old), new)
+            # a symlink in place of the directory (HOM-1145): the owner, like deploy/<x> itself
+            for link in (".ai/modules/%s/kod" % x, ".ai/modules/" + x):
+                self.assertIsNone(am.classify(link), link)
+        self.assertEqual(am.classify(".ai/modules/firefly/kod/docker-compose.yml"), "B")
+        self.assertEqual(am.classify(".ai/modules/pve-op/kod/pve-op"), "C")
+        self.assertIsNone(am.classify(".ai/modules/vaultwarden/kod/docker-compose.yml"))
+        # the module's cards around kod/ stay class A
+        for p in (".ai/modules/firefly/card.md", ".ai/modules/pve-op/card.md", ".ai/modules/x/kodx/a.md",
+                  ".ai/modules/firefly/agent/kod/a.md", ".ai/modules/index.md"):
+            self.assertEqual(am.classify(p), "A", p)
+        self.assertIn("/.ai/modules/pve-op/kod/ @pawellinkshell",
+                      (REPO / ".github/CODEOWNERS").read_text().splitlines())
+
     def test_no_class(self):
         # live with no rollback, or not on any list: the owner merges
         for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",
@@ -209,7 +231,8 @@ class UnitTest(unittest.TestCase):
         owner = {c for c in comps if am.classify("deploy/%s/x" % c) == "C"}
         self.assertEqual(sorted(comps - owner), sorted(am.COMPONENTS))
         for stack in am.APP_STACKS:
-            self.assertTrue((REPO / "deploy" / stack / "docker-compose.yml").is_file(), stack)
+            dirs = (REPO / "deploy" / stack, REPO / ".ai/modules" / stack / "kod")  # kod = moved stack (HOM-1258)
+            self.assertTrue(any((d / "docker-compose.yml").is_file() for d in dirs), stack)
         # every deploy/<x>/manifest.json is class B or C
         for man in sorted((REPO / "deploy").glob("*/manifest.json")):
             rel = man.relative_to(REPO).as_posix()
@@ -251,6 +274,9 @@ class UnitTest(unittest.TestCase):
         self.assertIn("`ssh pve-op deploy smoke`", h)
         self.assertNotIn("revert", h)
         self.assertIn("revert", am.deploy_hint([mod("scripts/agent/handoff")]))
+        # HOM-1117 T8.0a: a stack in its new home deploys the same way
+        h = am.deploy_hint([mod(".ai/modules/firefly/kod/docker-compose.yml"), mod(".ai/modules/smoke/kod/y")])
+        self.assertEqual(h, "deploy and verify each: `ssh pve-op app-deploy firefly`, `ssh pve-op deploy smoke`")
 
     def test_removals_and_renames(self):
         ok = [{"filename": "docs/a.md", "status": "removed"},
@@ -707,7 +733,7 @@ class EndToEndTest(unittest.TestCase):
         # HOM-586: base rules of the second review and its passed run
         for path in (".github/CODEOWNERS", "scripts/checks/check_secrets.py"):
             self.content(BASE, path, (REPO / path).read_text())
-        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml",
+        self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml",
                      "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
         self.fixture(cezar=[review_run(), review_run(workflow="pr-review-b", rid="r2")])
 
@@ -723,6 +749,94 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("app-deploy homepage", r.stdout)
         self.assertEqual(self.log()[-1]["result"], "merged")
         self.assertEqual(self.log()[-1]["class"], "B")
+
+    def modules_only(self, module):
+        """class_b on a base where the only agent file is the module `module`."""
+        self.class_b("title: Homelab\n")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform")
+        self.content(BASE, ".ai/modules/%s/agent/agent.yaml" % module,
+                     "name: %s\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n" % module)
+
+    def test_hom1110_a1_base_without_old_folders_is_not_refused(self):
+        self.modules_only("homepage")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_hom1110_a2_unreadable_agent_list_refuses(self):
+        for root in (".ai/modules", ".ai/platform/services"):
+            self.class_b("title: Homelab\n")
+            self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
+            r = self.run_am("--check", FAKE_LIST_ERROR=root)
+            self.assertEqual(r.returncode, 4, (root, r.stdout + r.stderr))
+            self.assertIn("cannot list the agent folders", r.stdout)
+
+    def test_hom1110_a2_both_roots_missing_refuses(self):
+        # a bad ref answers 404 too: nothing listed proves nothing
+        self.class_b("title: Homelab\n")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("cannot list the agent folders", r.stdout)
+
+    def test_hom1110_a3_module_named_unlike_the_stack_covers_it(self):
+        self.modules_only("panel")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_hom1110_a4_platform_service_file_covers_without_old_folders(self):
+        self.class_b("title: Homelab\n")
+        self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml",
+                     "name: homepage\nwrite_paths: [deploy/homepage/**]\n")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_hom1110_b5_failed_module_read_never_revives_the_platform_folder(self):
+        """A failed fetch of the module file is not a missing file: the platform folder, which
+        would cover the path, must not be read instead (HOM-991 B5)."""
+        self.class_b("title: Homelab\n")
+        self.content(BASE, ".ai/modules/homepage/agent/agent.yaml",
+                     "name: homepage\nwrite_paths: [docs/homepage.md]\n")
+        r = self.run_am("--check", FAKE_FILE_ERROR=".ai/modules/homepage/agent/agent.yaml")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("cannot read .ai/modules/homepage/agent/agent.yaml", r.stdout)
+
+    def test_hom1110_b5_missing_module_file_still_falls_back_to_the_platform_folder(self):
+        self.class_b("title: Homelab\n")  # no module file at all: the platform folder covers
+        self.assertEqual(self.run_am("--check").returncode, 0)
+
+    def test_hom1137_old_only_agent_does_not_cover(self):
+        """HOM-1137: the old service folder is not read, so it covers no class B path."""
+        self.class_b("title: Homelab\n")
+        shutil.rmtree(self.tmp / "contents" / BASE / ".ai/platform")
+        self.content(BASE, ".ai/modules/other/agent/agent.yaml", "name: other\n")
+        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml",
+                     "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("K3 no Cezar agent has deploy/homepage/config/settings.yaml", r.stdout)
+
+    def test_hom1137_class_a_module_file_beside_an_old_folder_is_merged(self):
+        """HOM-1137: no module file check for class A any more (HOM-991 B3 needed it for MIGRATED)."""
+        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
+        self.fixture(files=[[mod(".ai/modules/homepage/agent/agent.yaml", "added",
+                                 patch="@@ -0,0 +1 @@\n+name: homepage\n")]])
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_hom1110_b5_module_file_beside_a_platform_only_agent_is_merged(self):
+        """After T7 a platform-only component has no old folder: its module file is no finding."""
+        self.content(BASE, ".ai/platform/services/homepage/agent/agent.yaml", "name: homepage\n")
+        self.fixture(files=[[mod(".ai/modules/homepage/agent/agent.yaml", "added",
+                                 patch="@@ -0,0 +1 @@\n+name: homepage\n")]])
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_hom1110_b3_class_a_module_file_of_a_new_module_is_merged(self):
+        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml", "name: homepage\n")
+        self.fixture(files=[[mod(".ai/modules/newone/agent/agent.yaml", "added",
+                                 patch="@@ -0,0 +1 @@\n+name: newone\n")]])
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_hom1083_a1_class_b_needs_the_second_review_passed(self):
         """HOM-1083 A1 (owner decision 2026-12-05, replaces D2 of HOM-866): a class B head with
@@ -872,6 +986,109 @@ class EndToEndTest(unittest.TestCase):
         r = self.run_am()
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("cannot tell from the matrix on main", r.stdout)
+
+    # ---------- HOM-1185: Renovate PRs ----------
+    def renovate(self, labels=(), statuses=None, klasa="B", **pr):
+        """A Renovate PR: no `Closes HOM-xx`, no review run; statuses of the head."""
+        if klasa == "B":
+            self.class_b("title: Homelab\n", extra=(mod("deploy/homepage/docker-compose.yml"),))
+        self.fixture(cezar=[], pr={"number": 87, "state": "OPEN", "isDraft": False,
+                                   "body": "This PR contains the following updates:",
+                                   "headRefName": "renovate/homepage", "headRefOid": SHA,
+                                   "baseRefOid": BASE, "author": {"login": "app/renovate"},
+                                   "labels": [{"name": n} for n in labels],
+                                   "mergeable": "MERGEABLE", **pr},
+                     statuses=[{"context": "renovate/stability-days", "state": "success",
+                                "created_at": "2026-12-07T10:00:00Z"}]
+                     if statuses is None else statuses)
+
+    def refused(self, *why):
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        for w in why:
+            self.assertIn(w, r.stdout)
+        self.assertFalse((self.tmp / "merged").exists())
+        return r
+
+    def test_hom1185_renovate_b_merges_without_closes_and_review(self):
+        self.renovate()
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("--match-head-commit " + SHA, (self.tmp / "merged").read_text())
+        self.assertIn("--squash", (self.tmp / "merged").read_text())
+        self.assertIn("Renovate PR #87", r.stdout)
+        self.assertEqual((self.log()[-1]["result"], self.log()[-1]["class"]), ("merged", "B"))
+        [z] = ledger(self.tmp / "zdarzenia.jsonl")
+        self.assertEqual((z["type"], z["issue"]), ("PR_MERGED", None))
+
+    def test_hom1185_renovate_a_merges(self):
+        self.renovate(klasa="A")
+        self.fixture(files=[[mod("docs/aktualizacje.md")]])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_hom1185_renovate_rest_author_counts(self):
+        self.renovate(author={"login": "renovate[bot]"})
+        self.assertEqual(self.run_am().returncode, 0)
+
+    def test_hom1185_renovate_class_c_refused(self):
+        self.renovate()
+        self.fixture(files=[[mod("deploy/claude-code/README.md")]])
+        self.refused("class C (owner only): deploy/claude-code/README.md")
+
+    def test_hom1185_renovate_red_or_pending_status_refused(self):
+        for state, desc in (("failure", "failure"), ("error", "error"), ("pending", "pending")):
+            self.renovate(statuses=[{"context": "renovate/stability-days", "state": state,
+                                     "created_at": "2026-12-07T10:00:00Z"}])
+            self.refused("status renovate/stability-days is " + desc)
+
+    def test_hom1185_renovate_newest_status_counts_and_merge_guard_is_ignored(self):
+        self.renovate(statuses=[
+            {"context": "renovate/stability-days", "state": "success",
+             "created_at": "2026-12-07T11:00:00Z"},
+            {"context": "merge-guard", "state": "pending", "created_at": "2026-12-07T11:00:00Z"},
+            {"context": "renovate/stability-days", "state": "pending",
+             "created_at": "2026-12-07T10:00:00Z"}])
+        self.assertEqual(self.run_am().returncode, 0)
+
+    def test_hom1185_renovate_jev(self):
+        self.renovate(labels=("automerge",))
+        self.refused("no status jev/informacje-o-wydaniu yet")
+        self.renovate(labels=("automerge",), statuses=[
+            {"context": "jev/informacje-o-wydaniu", "state": "failure",
+             "description": "Jev 0.76", "created_at": "2026-12-07T10:00:00Z"}])
+        self.refused("status jev/informacje-o-wydaniu is failure (Jev 0.76)")
+        self.renovate(labels=("automerge",), statuses=[
+            {"context": "jev/informacje-o-wydaniu", "state": "success",
+             "created_at": "2026-12-07T10:00:00Z"}])
+        self.assertEqual(self.run_am().returncode, 0)
+
+    def test_hom1185_renovate_gates(self):
+        for kw, why in ((dict(labels=("hold",)), "label `hold`"),
+                        (dict(labels=("wip",)), "label `wip`"),
+                        (dict(isDraft=True), "PR is a draft"),
+                        (dict(mergeable="CONFLICTING"), "PR conflicts with main")):
+            self.renovate(**kw)
+            self.refused(why)
+
+    def test_hom1185_renovate_unread_statuses_refused(self):
+        self.renovate()
+        (self.tmp / "statuses.json").write_text("not json")
+        self.refused("cannot read the commit statuses of the head")
+
+    def test_hom1185_renovate_b_keeps_k1_to_k3(self):
+        self.renovate()
+        self.fixture(files=[[mod("deploy/homepage/docker-compose.yml"),
+                             mod("deploy/jellyfin/docker-compose.yml",
+                                 patch="@@ -0,0 +1 @@\n+token: ghp_" + "A1b2" * 10 + "\n")]])
+        self.refused("second review check K2 github-token",
+                     "K3 no Cezar agent has deploy/jellyfin/docker-compose.yml")
+
+    def test_hom1185_renovate_kill_switch(self):
+        self.renovate()
+        (self.tmp / "disabled").touch()
+        self.assertEqual(self.run_am().returncode, 3)
+        self.assertFalse((self.tmp / "merged").exists())
 
     def test_kill_switch(self):
         (self.tmp / "disabled").touch()

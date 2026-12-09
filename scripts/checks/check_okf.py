@@ -17,7 +17,7 @@ Errors:
 - an @/ or okf: link, superseded_by, code_refs or docs entry that does not resolve
   (scripts/okf/refs.py, HOM-892); the bundle includes .ai/{infra,platform,domains,modules},
 - tiers (HOM-871): cards .ai/{infra,platform}/**/card.md, .ai/{domains,modules}/<x>/card.md (id
-  <root>/<path>, no okf index entry, no `domain`); a file under .ai/modules/<A>/ naming another
+  <root>/<path>, listed in the okf index by its path, no `domain`); a file under .ai/modules/<A>/ naming another
   module (okf:modules/<B>, .ai/modules/<B>/, .ai/cezar/services/<B>/, a relative link there), a
   module agent/events.yaml with consumers/producer, a module card without parent, a parent
   without .ai/domains/<d>/card.md, a domain card without .ai/cezar/domains/<d>.yaml, a domain
@@ -26,6 +26,7 @@ Errors:
 - the bundle root .ai/index.md without okf_version "0.3", an index.md below it with
   frontmatter, a log.md with frontmatter or a date heading other than YYYY-MM-DD,
 - a card missing from index.md, or an index link to a missing card,
+- .ai/okf/index.md not equal to the output of scripts/okf/indeks.py (HOM-1113; fix: --write),
 - a code_refs entry that matches no tracked file,
 - a changed file (vs --base) inside a card's code_refs while that card did not
   change, unless a commit in the range carries "OKF-unchanged: <id>" (or "all"),
@@ -253,11 +254,14 @@ def load_cards(root=ROOT):
 
 
 def tier_files(root=ROOT, top=None):
-    """Repo paths of every file under .ai/<root> (all four roots, or only `top`), sorted."""
+    """Repo paths of every file under .ai/<root> (all four roots, or only `top`), sorted; stack code in
+    .ai/modules/<x>/kod/ (D12) is code, not knowledge (HOM-1254)."""
     out = []
     for t in [top] if top else ref_mod.ROOTS:
         for d, dirs, names in os.walk(os.path.join(root, BUNDLE, t)):
             dirs.sort()
+            if t == "modules" and "kod" in dirs and os.path.dirname(d) == os.path.join(root, BUNDLE, t):
+                dirs.remove("kod")
             rel = os.path.relpath(d, root).replace(os.sep, "/")
             out += [f"{rel}/{n}" for n in sorted(names)]
     return out
@@ -271,6 +275,7 @@ def index_links(root=ROOT):
         text = f.read()
     links = re.findall(r"\]\(([^)/]+)\.md\)", text)
     links += [SERVICE_PREFIX + s for s in re.findall(r"\]\(\.\./cezar/services/([^)/]+)/card\.md\)", text)]
+    links += re.findall(rf"\]\(\.\./((?:{'|'.join(ref_mod.ROOTS)})(?:/[^)]+)?)/card\.md\)", text)  # tier cards
     # a memory card is listed in its own folder's index.md, in .ai/okf/ or .ai/platform/ (HOM-1013)
     for base, prefix in ((CARDS_DIR, ""), (f"{BUNDLE}/{PLATFORM_MEMORY}", PLATFORM_MEMORY + "/")):
         for sub in MEMORY_DIRS:
@@ -407,7 +412,7 @@ def validate(cards, links, tracked, root=ROOT):
         if n > MAX_LINES:
             errors.append(f"{where}: {n} lines, limit {MAX_LINES}: split the card")
         mem = memory_dir(cid)
-        if cid not in links and (mem or not tier_id(cid)):  # tier cards: generated index in T7
+        if cid not in links:
             folder = f"{memory_root(cid)}/{mem}" if mem else CARDS_DIR
             errors.append(f"{where}: not listed in {folder}/index.md")
         sup = fm.get("superseded_by")
@@ -945,6 +950,22 @@ def scorecard(binary=None):
     return ["okf scorecard (advisory): " + ln for ln in keep]
 
 
+def index_generated(root=ROOT):
+    """Errors unless .ai/okf/index.md equals the output of scripts/okf/indeks.py (HOM-1113)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "okf"))
+    import indeks  # lazy: indeks imports this module
+    try:
+        want = indeks.generate(root)
+    except ValueError as e:
+        return str(e).split("\n")
+    have = ""
+    path = os.path.join(root, indeks.INDEX)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            have = f.read()
+    return [] if have == want else [f"{indeks.INDEX} differs from the cards {indeks.FIX}"]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--base", default=os.environ.get("CEZ_BASE") or "main")
@@ -952,7 +973,7 @@ def main():
     cards = load_cards()
     tracked = git("ls-files").splitlines()
     errors = (validate(cards, index_links(), tracked) + validate_bundle(tracked) + validate_services()
-              + validate_domains(cards) + validate_tiers())
+              + validate_domains(cards) + validate_tiers() + index_generated())
     changed, waived = changed_since(args.base)
     changed = pr_changed(changed)
     mb = merge_base(args.base)

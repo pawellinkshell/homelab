@@ -86,13 +86,15 @@ Grupa **AI** → **pve-op**: tryb (cień / wykonuje / wyłączony), liczba zmian
 Po merge'u PR agent instaluje zmienione pliki sam, bez przełącznika:
 
 ```bash
-ssh pve-op deploy-diff cezar   # co się różni (new / changed / mode / same), nic nie zmienia
-ssh pve-op deploy cezar        # instalacja, daemon-reload, restart usług z manifestu, sprawdzenie
+ssh pve-op deploy-diff orca   # co się różni (new / changed / mode / same), nic nie zmienia
+ssh pve-op deploy orca        # instalacja, daemon-reload, restart usług z manifestu, sprawdzenie
 ```
 
 **Skąd pliki.** `pve-op` pobiera gałąź `main` z GitHuba do własnego lustra `/var/lib/pve-op/repo.git` (root) kluczem wdrożeniowym tylko do odczytu (`/etc/pve-op/deploy_key`). Adres repo jest wpisany w kod. Pliki czyta z obiektu git, nigdy z katalogu roboczego agenta, więc instaluje tylko to, co przeszło przez merge. Linki symboliczne i submoduły w repo są odrzucane.
 
-**Manifest.** `deploy/<komponent>/manifest.json` w repo: cele (`pve` albo numery CT), pliki (`src` w katalogu komponentu, `dest`, `mode`) i usługi (`restart` przy zmianie pliku, `enable` dla timerów). Komponent musi być na liście `[deploy]` w `policy.toml`. Przykład: [`deploy/cezar/manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/manifest.json).
+**Katalog stosu lub komponentu.** Gdy w `main` istnieje katalog `.ai/modules/<x>/kod/`, `pve-op` bierze manifest i wszystkie pliki `<x>` stamtąd, inaczej z `deploy/<x>/` ([HOM-1156](https://linear.app/pawel-linkshell-homelab/issue/HOM-1156)). Nigdy nie miesza obu miejsc. Dotyczy to `deploy`, `app-deploy`, ich `-diff`, `drift`, `diag … sums`, `can-i` i manifestów do testów `self-update`. Lista dozwolonych nazw (`policy.toml`) i kontrola manifestu są te same dla obu miejsc. Sam `pve-op` i `claude-gate` są czytane tylko z `deploy/`. Funkcja jest kopią z `scripts/smoke/stosy.py`; test w `test_pve_op.py` pilnuje, że obie dają ten sam wynik.
+
+**Manifest.** `deploy/<komponent>/manifest.json` w repo: cele (`pve` albo numery CT), pliki (`src` w katalogu komponentu, `dest`, `mode`) i usługi (`restart` przy zmianie pliku, `enable` dla timerów). Komponent musi być na liście `[deploy]` w `policy.toml`. Przykład: [`deploy/orca/manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/manifest.json).
 
 | Komponent | Cel | Usługi |
 |---|---|---|
@@ -165,7 +167,7 @@ Kolejno:
 1. Pobranie `main` do lustra (jak `deploy`). Pliki tylko jako obiekty git z `origin/main`, lista w kodzie: `deploy/pve-op/pve-op` → `/usr/local/sbin/pve-op` (`0755`), `deploy/pve-op/policy.toml` → `/etc/pve-op/policy.toml` (`0644`). Polityka ani manifest nie dopiszą innego pliku.
 2. Gdy oba pliki są takie jak w repo: koniec, „nothing to do”.
 3. Sprawdzenie nowej wersji: polityka musi się wczytać i mieć `[limits]` i `[targets]`, `pve-op` musi się skompilować i zaczynać od `#!/usr/bin/python3`.
-4. Testy nowej wersji: `test_pve_op.py` z tego samego commita, w kopii w `/var/lib/pve-op/tmp/` (katalog `0700`, usuwany po testach) o układzie repo: `deploy/pve-op/` oraz `deploy/<x>/manifest.json` każdego komponentu i stosu z nowej polityki, bo testy sprawdzają te manifesty ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309): bez nich `self-update` zawsze odrzucał nową wersję), limit 10 min. Błąd testów = nic nie zostaje podmienione.
+4. Testy nowej wersji: `test_pve_op.py` z tego samego commita, w kopii w `/var/lib/pve-op/tmp/` (katalog `0700`, usuwany po testach) o układzie repo: `deploy/pve-op/` oraz `manifest.json` każdego komponentu i stosu z nowej polityki (z `.ai/modules/<x>/kod/` albo `deploy/<x>/`), bo testy sprawdzają te manifesty ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309): bez nich `self-update` zawsze odrzucał nową wersję), limit 10 min. Błąd testów = nic nie zostaje podmienione.
 5. Tryb cienia kończy tutaj. W `enforce`: kopia obecnych plików w `/var/lib/pve-op/backup/pve-op/<czas>-<commit>/` (z `modes.txt`), podmiana (zapis do pliku tymczasowego i `rename`, bez linków symbolicznych na ścieżce).
 6. Sprawdzenie po podmianie: zainstalowany `pve-op help` musi się uruchomić i wczytać nową politykę. Błąd = kod przywraca poprzednie pliki z uprawnieniami i kończy z kodem 1.
 7. Wpis w logu (`commit`, `changed`, `tests`, `backup`, ewentualnie `rolled_back`) i na kafelku (wiersz „Wersja (self-update)”).

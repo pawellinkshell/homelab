@@ -171,12 +171,12 @@ class Http(unittest.TestCase):
     def test_form_page_shows_the_grant_and_escapes(self):
         status, headers, text = self.call("/?pr=901&od=4&hom=HOM-77")
         self.assertEqual(status, 200)
-        self.assertIn("Limit rund poprawek: 4 (bazowe 2, dodane wcześniej 2)", text)
+        self.assertIn("Limit rund poprawek: 8 (bazowe 6, dodane wcześniej 2)", text)
         self.assertIn('<span class="plate">#901</span>', text)
         # od: grants below it are not offered, the smallest useful one is chosen
         self.assertIn('id="n4" value="4" checked>', text)
         self.assertNotIn('id="n3"', text)
-        self.assertIn('title="limit 6: +2 rundy"', text)
+        self.assertIn('title="limit 10: +2 rundy"', text)
         self.assertIn('value="HOM-77"', text)
         self.assertNotIn("<script", text)
         csp = headers["Content-Security-Policy"]
@@ -190,8 +190,8 @@ class Http(unittest.TestCase):
         self.assertIn('name="pr" required', text)
 
     def test_form_page_preselects_the_panel_choice(self):
-        text = self.call("/?pr=901&od=3&n=7")[2]
-        self.assertIn('id="n7" value="7" checked>', text)
+        text = self.call("/?pr=901&od=3&n=5")[2]
+        self.assertIn('id="n5" value="5" checked>', text)
         self.assertEqual(text.count(" checked>"), 1)
         # a choice below the smallest useful grant falls back to it
         self.assertIn('id="n3" value="3" checked>', self.call("/?pr=901&od=3&n=1")[2])
@@ -217,7 +217,7 @@ class Http(unittest.TestCase):
         status, _, text = self.call("/dodaj", body(n=3, kod=code(t.time())))
         self.assertEqual(status, 200, text)
         self.assertIn("Dodano 1 rundę", text)
-        self.assertIn("Nowy limit: 5 (przydział 3, był 2).", text)
+        self.assertIn("Nowy limit: 9 (przydział 3, był 2).", text)
         with open(self.rounds) as f:
             self.assertRegex(f.read().splitlines()[-1], r"^901 3 HOM-1011 panel ")
 
@@ -287,7 +287,7 @@ class Setup(unittest.TestCase):
 
     def test_reader_regex_and_base_are_the_same(self):
         self.assertEqual(mgr.ROUNDS_LINE.pattern, sources.ROUNDS_LINE.pattern)
-        self.assertEqual(mgr.BASE_ROUNDS, engine.MAX_ROUNDS)
+        self.assertEqual((mgr.BASE_ROUNDS, mgr.MAX_N), (engine.MAX_ROUNDS, engine.MAX_EXTRA))
 
 
 if __name__ == "__main__":

@@ -4,11 +4,11 @@ description: Updates outside apt and image Renovate: restic/rclone, Node tools i
 domain: platform
 code_refs: [scripts/agent/node-update, deploy/nightly-backup/kopia-poza-domem-narzedzia.*, deploy/iphone-kopia/ct/setup.sh, deploy/iphone-kopia/ct/requirements-narzedzia.txt, scripts/audyt/mermaid.json, scripts/audyt/mermaid.py, scripts/smart-home/requirements.txt]
 docs: [docs/aktualizacje.md, docs/smart-home-inwentarz.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T00:50:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T18:00:00Z}
 stale_after: "2027-02-11"
 sources:
-  - {id: c-pip, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L41", x-homelab-sha: "c30fdd148565"}
-  - {id: c-pip-disable, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L145", x-homelab-sha: "b005bb9620e6"}
+  - {id: c-pip, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L41", x-homelab-sha: "f32c1ee18daf"}
+  - {id: c-pip-disable, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L137", x-homelab-sha: "fe0091aa2a5e"}
 ---
 # Updates of tools outside apt and image Renovate
 

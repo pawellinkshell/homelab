@@ -14,6 +14,11 @@ class State(str, Enum):
     BEHIND = "za_main"   # HOM-864: only the head's lack of origin/main failed (model-prompt): no round
 
 
+# HOM-1188: the detail of a `nieznane` that is pr-review's own run limit (exit 5). Stored as
+# `nieznane`, not as a new State: a reverted engine would drop that and wait on the head for ever.
+RUN_LIMIT_DETAIL = "pr-review run limit (exit 5)"
+
+
 class Stage(str, Enum):
     INTAKE = "wejscie"
     CI = "ci"
@@ -39,6 +44,7 @@ class Status(str, Enum):
     UNKNOWN_AGAIN = "nieznane_2"
     LIMITED = "LIMIT"
     BEHIND = "za_main"  # HOM-864: stage 2 or the eval refused only because main moved on
+    RUN_LIMIT = "limit_recenzji"  # HOM-1188: pr-review refuses another run: the owner, no retry
 
 
 class Action(str, Enum):
@@ -54,7 +60,7 @@ class Action(str, Enum):
     DEPLOY = "DEPLOY"                    # log records of the deploy follow-up (executor, wdrozenie.py)
     HOLD_LIMIT = "HOLD_LIMIT"            # the stages wait for a usage limit, nothing else to do
     DONE = "DONE"
-    SKIP = "SKIP"                        # not for merge-guard (Renovate)
+    SKIP = "SKIP"                        # not for merge-guard (unused since HOM-1185: Renovate is merged)
     HOLD_GATE = "HOLD_GATE"              # an entry gate holds the PR on `wejscie` (K2)
     SYNC = "SYNC"                        # HOM-864: merge origin/main into the branch, once per head
 
@@ -71,6 +77,10 @@ class Result:
     needs_eval: Optional[bool] = None    # INTAKE only: the PR changes model-prompt paths
     docs_only: Optional[bool] = None     # INTAKE only: automerge.docs_only, no model review (D5)
     detail: str = ""
+
+    @property
+    def run_limit(self):
+        return self.state == State.UNKNOWN and self.detail.startswith(RUN_LIMIT_DETAIL)
 
 
 MERGED, OPEN, CLOSED, UNREAD = "merged", "open", "closed", "unread"
@@ -102,7 +112,8 @@ class Facts:
     checklist_body: str = ""             # its body: an equal new body is not written again
     extra_rounds: int = 0                # rounds the owner allowed beyond the limit
     shared_with: tuple = ()              # other open PRs with the same head SHA (HOM-865)
-    conflict: bool = False               # class C: GitHub says the head conflicts with main (HOM-893)
+    conflict: bool = False               # class C and Renovate: GitHub says the head conflicts with main
+                                         # (HOM-893, HOM-1185)
 
 
 @dataclass(frozen=True)

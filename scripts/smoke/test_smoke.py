@@ -131,7 +131,7 @@ class Tokens(unittest.TestCase):
 
     def test_app_checks_go_through_the_gate(self):
         """HOM-247: with the egress firewall on, CT 103 reaches CT 101 only on the gate ports,
-        Paperless MCP and ssh, plus Langfuse in CT 110; HA not at all. Every HTTP check must use one of those."""
+        Paperless MCP and ssh, plus Langfuse in CT 110 and Caddy in CT 104; HA not at all. Every HTTP check must use one of those."""
         self.gate_token()
         urls = []
 
@@ -143,6 +143,7 @@ class Tokens(unittest.TestCase):
             smoke.run([n for n in smoke.STACKS if n != "adguard"])
         allowed = tuple(f"http://{smoke.BRAMKA_HOST}:{p}/" for p in (8200, 8201, 8202, 8203, 8204, 8206))
         allowed += (f"http://{smoke.APPS}:8130/", "http://192.168.51.27:3000/")  # HOM-519: own 103.fw rule
+        allowed += ("http://192.168.51.16/orca/zdrowie",)  # HOM-1186: 103.fw opens .16:80
         self.assertTrue(urls)
         self.assertEqual([u for u in urls if not u.startswith(allowed)], [])
 
@@ -426,16 +427,16 @@ class Coverage(unittest.TestCase):
 
     def test_a_oneshot_unit_passes_between_its_runs_but_not_when_failed(self):
         """HOM-848: homelab-tmp-clean.service is a oneshot: `inactive` passes, `failed` is a FAIL."""
-        _, res = self.run_checks("cezar", "   Active: inactive (dead) since x", rc=3)
+        _, res = self.run_checks("orca", "   Active: inactive (dead) since x", rc=3)
         by = {r["check"]: r["result"] for r in res}
         self.assertEqual(by["104 homelab-tmp-clean.service"], "PASS")
-        _, res = self.run_checks("cezar", "   Active: failed (Result: exit-code)", rc=3)
+        _, res = self.run_checks("orca", "   Active: failed (Result: exit-code)", rc=3)
         by = {r["check"]: r["result"] for r in res}
         self.assertEqual(by["104 homelab-tmp-clean.service"], "FAIL")
 
-    def test_cezar_component_does_not_require_cezar_service(self):
+    def test_orca_component_does_not_require_cezar_service(self):
         # HOM-1032 A2: Cezar may be stopped; its other CT 104 units stay checked
-        calls, res = self.run_checks("cezar", "   Active: active (running) since x")
+        calls, res = self.run_checks("orca", "   Active: active (running) since x")
         names = {r["check"] for r in res}
         self.assertNotIn("104 cezar.service", names)
         self.assertIn("104 cezar-repo-sync.timer", names)
@@ -465,7 +466,7 @@ class Coverage(unittest.TestCase):
         with mock.patch.object(smoke.subprocess, "run") as run, \
                 mock.patch.object(smoke, "config", return_value={}), \
                 mock.patch.object(smoke, "in_backup_window", return_value=True):
-            res = smoke.run(["cezar"])
+            res = smoke.run(["orca"])
         run.assert_not_called()
         self.assertEqual({r["result"] for r in res}, {"SKIP"})
 
@@ -490,6 +491,18 @@ class Coverage(unittest.TestCase):
                 with mock.patch.object(smoke, "http", return_value=(200, {}, b"<html>")):
                     with self.assertRaises(smoke.Fail):
                         smoke.rejestr_orca()
+
+    def test_orcad_probe_fails_when_the_server_is_down(self):
+        """HOM-1186 A4: the orca smoke reads /orca/zdrowie; 503 = orcad is down."""
+        check = dict(smoke.STACKS["orca"]).get("serwer Orca (orcad)")
+        self.assertIsNotNone(check, "no orcad check in the orca smoke")
+        with mock.patch.object(smoke, "in_backup_window", return_value=False):
+            with mock.patch.object(smoke, "http", return_value=(200, {}, b'{"ok": true}')) as h:
+                self.assertIn("HTTP 200", check())
+            self.assertEqual(h.call_args.args, ("http://192.168.51.16/orca/zdrowie",))
+            with mock.patch.object(smoke, "http", return_value=(503, {}, b'{"ok": false}')):
+                with self.assertRaises(smoke.Fail):
+                    check()
 
     def test_uu_targets_follow_the_manifest(self):
         with open(os.path.join(smoke.HERE, "..", "..", "deploy", "unattended-upgrades", "manifest.json")) as f:
@@ -716,13 +729,40 @@ class Contracts(unittest.TestCase):
 
     def test_missing_data_file_fails(self):
         with tempfile.TemporaryDirectory() as d:
-            for name in ("smoke.py", "e2e.py", "renowacja.py"):
+            for name in ("smoke.py", "e2e.py", "renowacja.py", "stosy.py"):
                 shutil.copy(os.path.join(smoke.HERE, name), d)
             for name in ("smoke", "e2e", "renowacja"):
                 code = f"import sys; sys.path.insert(0, sys.argv[1]); import {name}"
                 r = subprocess.run([sys.executable, "-I", "-c", code, d], capture_output=True, timeout=30)
                 self.assertNotEqual(r.returncode, 0, name)
                 self.assertIn(b"moduly.json", r.stderr, name)
+
+
+class HaWebhookGate(unittest.TestCase):
+    """HOM-1240 A2: through :8206 only POST /api/webhook/<allowed id> reaches HA; any other HA path is refused."""
+
+    def setUp(self):
+        auth = mock.patch.object(smoke, "bramka_auth", return_value={"Authorization": "Bearer t"})
+        auth.start()
+        self.addCleanup(auth.stop)
+
+    def answer(self, status, mark=True):
+        body = smoke.BRAMKA_MARK + b": x" if mark else b""
+        return mock.patch.object(smoke, "http", return_value=(status, {}, body))
+
+    def test_other_ha_paths_refused_by_gate(self):
+        with self.answer(403) as h:
+            self.assertIn("odmowa bramki", smoke.ha_webhook_poza_lista())
+        urls = [c.args[0] for c in h.call_args_list]
+        self.assertTrue(any(u.endswith(":8206/api/states") for u in urls), urls)
+        self.assertTrue(any("/api/webhook/" in u for u in urls), urls)
+        self.assertTrue(all(c.kwargs.get("method") == "POST" for c in h.call_args_list))
+        for status, mark in ((200, False), (404, False), (401, True)):
+            with self.answer(status, mark), self.assertRaises(smoke.Fail):
+                smoke.ha_webhook_poza_lista()
+
+    def test_check_runs_in_bramka_group(self):
+        self.assertIn("ha webhook poza listą", [n for n, _ in smoke.STACKS["bramka"]])
 
 
 if __name__ == "__main__":

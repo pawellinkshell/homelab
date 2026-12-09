@@ -5,14 +5,14 @@ node: okf:infra/nodes/lenovo
 ip: 192.168.51.16
 description: Compute unit CT 104 `cezar` on node lenovo (192.168.51.16) - container that is the security boundary for unattended CLI agents.
 domain: agent-factory
-code_refs: [deploy/cezar/README.md, deploy/zapora-agentow/104.fw]
+code_refs: [deploy/orca/README.md, deploy/zapora-agentow/104.fw]
 docs: [docs/lenovo-pve.md, docs/service-addresses.md, deploy/zapora-agentow/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T21:45:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `cezar`: CT 104
 
-Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). The task panel, timers and workflows are in the host agent folder [cezar](../../../cezar/services/cezar/card.md); this card holds only the container. `deploy/cezar/**` and `deploy/zapora-agentow/**` are class C (owner merges): this card only points at them. Sources in brackets.
+Tier 0 compute unit of [infra](okf:infra) on node [lenovo](okf:infra/nodes/lenovo). The task panel, timers and workflows are in the host agent folder [cezar](../../../platform/services/cezar/agent/card.md); this card holds only the container. `deploy/orca/**` and `deploy/zapora-agentow/**` are class C (owner merges): this card only points at them. Sources in brackets.
 
 ## Facts
 - LXC 104 `cezar` on `pve`: Debian 13, unprivileged, `nesting=1`, `onboot=1`, time zone `Europe/Warsaw` (without it timers run an hour late, HOM-67). [`docs/lenovo-pve.md` „Cezar (CT 104)”]

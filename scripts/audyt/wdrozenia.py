@@ -18,9 +18,19 @@ import sys
 import tomllib
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[1] / "smoke"))
+import stosy  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PLIK = "fabryka.html"
+
+
+def katalogi(root):
+    """{name: folder} of every directory a resolver pattern holds; a new copy wins (HOM-1117)."""
+    names = {p.relative_to(root).parts[pat.split("/").index("{x}")]
+             for pat in stosy.KORZENIE for p in root.glob(pat.format(x="*")) if p.is_dir()}
+    return {n: root / stosy.katalog(n, root=root) for n in sorted(names)}
 
 
 def _automerge():
@@ -57,7 +67,7 @@ def lampa(stan, tekst):
 
 def wiersz(name, policy, smoke, am, permissions):
     apps, comps = set(policy["apps"]["stacks"]), set(policy["deploy"]["components"])
-    manifest = ROOT / "deploy" / name / "manifest.json"
+    manifest = ROOT / stosy.manifest(name, root=ROOT)
     ct = json.loads(manifest.read_text(encoding="utf-8")).get("ct") if manifest.exists() else None
     checks = smoke.get(name, 0)
     if name in apps:
@@ -82,7 +92,7 @@ def wiersz(name, policy, smoke, am, permissions):
         samo = lampa("brak", "nie")
     smk = lampa("ok", f"{checks} " + ("kontrola" if checks == 1 else "kontrole" if checks < 5 else "kontroli")) \
         if checks else lampa("brak", "brak")
-    cls = am.classify(f"deploy/{name}/plik")
+    cls = am.classify(f"{stosy.katalog(name, root=ROOT)}/plik")
     if cls in ("A", "B"):
         dzis = lampa("ok", "agent")
     else:
@@ -104,7 +114,7 @@ def page():
     policy = tomllib.loads((ROOT / "deploy/pve-op/policy.toml").read_text(encoding="utf-8"))
     smoke, am = _smoke_stacks(), _automerge()
     permissions = set(data.pop("uprawnienia"))
-    names = sorted(p.name for p in (ROOT / "deploy").iterdir() if p.is_dir() and not p.name.startswith("."))
+    names = [n for n in katalogi(ROOT) if not n.startswith(".")]
     order = {"stos": 0, "komponent": 1, "ręczny": 2}
     rows = sorted((wiersz(n, policy, smoke, am, permissions) for n in names),
                   key=lambda r: (order[r["rodzaj"]], r["nazwa"]))

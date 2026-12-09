@@ -27,6 +27,15 @@ po = importlib.util.module_from_spec(_spec)
 _loader.exec_module(po)
 
 POL = po.load_policy(os.path.join(HERE, "policy.toml"))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+STOSY = os.path.join(ROOT, "scripts", "smoke", "stosy.py")  # not in the self-update temp copy
+
+
+def repo_manifest(name):
+    """Real manifest of a stack or component: this checkout or the self-update temp copy."""
+    d = po.katalog(name, lambda p: os.path.isdir(os.path.join(ROOT, p)))
+    with open(os.path.join(ROOT, d, "manifest.json")) as f:
+        return json.load(f)
 NOON = dt.datetime(2026, 11, 9, 12, 0)
 NIGHT = dt.datetime(2026, 11, 9, 23, 30)
 BACKUP = dt.datetime(2026, 11, 9, 2, 30)
@@ -34,6 +43,14 @@ BACKUP = dt.datetime(2026, 11, 9, 2, 30)
 
 def plan(text, now=NOON):
     return po.plan(po.tokenize(text), POL, now)
+
+
+def add_precondition(path, key, cond="cezar-idle"):
+    """The real policy has no precondition since HOM-1275 (Cezar stopped); keep the code covered."""
+    with open(path) as f:
+        text = f.read()
+    with open(path, "w") as f:
+        f.write(text.replace("[preconditions]\n", f'[preconditions]\n"{key}" = "{cond}"\n', 1))
 
 
 ATTACKS = [
@@ -230,8 +247,12 @@ class Allowed(unittest.TestCase):
         self.assertNotIn("dist-upgrade", sum(cmds, []))
 
     def test_precondition_attached(self):
-        self.assertEqual(plan("restart 104 cezar.service")["precondition"], "cezar-idle")
+        pol = {**POL, "preconditions": {"104:caddy.service": "cezar-idle"}}
+        self.assertEqual(po.plan(po.tokenize("restart 104 caddy.service"), pol, NOON)["precondition"],
+                         "cezar-idle")
         self.assertIsNone(plan("restart 104 caddy.service")["precondition"])
+        with self.assertRaises(po.Deny):  # HOM-1275: cezar.service is not restartable any more
+            plan("restart 104 cezar.service")
 
     def test_policy_unit_lists_are_valid(self):
         for name, t in POL["targets"].items():
@@ -498,18 +519,20 @@ class Main(MainBase):
 
     def test_precondition_blocks_restart_with_active_run(self):
         self.set_mode("enforce")
+        add_precondition(po.POLICY_FILE, "104:caddy.service")
         self.runs_json = json.dumps([{"status": "running"}, {"status": "done"}])
-        rc, _, err = self.main("restart", "104", "cezar.service")
+        rc, _, err = self.main("restart", "104", "caddy.service")
         self.assertEqual(rc, 4)
         self.assertIn("1 active", err)
         self.assertFalse(any("restart" in c for c in self.calls))
         self.runs_json = json.dumps([{"status": "done"}])
-        self.assertEqual(self.main("restart", "104", "cezar.service")[0], 0)
+        self.assertEqual(self.main("restart", "104", "caddy.service")[0], 0)
         self.assertTrue(any("restart" in c for c in self.calls))
 
     def test_precondition_api_garbage(self):
+        add_precondition(po.POLICY_FILE, "104:caddy.service")
         self.runs_json = "<html>"
-        self.assertEqual(self.main("restart", "104", "cezar.service")[0], 4)
+        self.assertEqual(self.main("restart", "104", "caddy.service")[0], 4)
 
     def test_broken_policy_refuses(self):
         with open(po.POLICY_FILE, "w") as f:
@@ -547,65 +570,65 @@ def fe(dest, src="f", mode="0644", **kw):
 
 MANIFEST_ATTACKS = [
     # (component, manifest) that must be refused
-    ("cezar", manifest(["104"], [fe("/etc/sudoers.d/agent")])),
-    ("cezar", manifest(["104"], [fe("/root/.ssh/authorized_keys")])),
-    ("cezar", manifest(["104"], [fe("/home/dev/.ssh/authorized_keys")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/../../etc/shadow")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x/../../../etc/passwd")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin//x")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/")])),
-    ("cezar", manifest(["104"], [fe("usr/local/sbin/x")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/.hidden")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x y")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x;id")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/pve-op")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/claude-gate-check")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/lib/python3/dist-packages/json.py")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/lib/jev-gate/gate.py")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/lib/x.so")])),
-    ("cezar", manifest(["104"], [fe("/etc/pve/user.cfg")])),
-    ("cezar", manifest(["104"], [fe("/etc/network/interfaces")])),
-    ("cezar", manifest(["104"], [fe("/etc/caddy/cezar-auth.env")])),
-    ("cezar", manifest(["104"], [fe("/etc/passwd")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/ssh.service")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/sshd.service.d/x.conf")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/claude-gate.service")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/pve-cluster.service.d/x.conf")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/multi-user.target.wants/x.service")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/x.socket")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/x.service.d/run.sh")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/x.service.d/sub/y.conf")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="4755")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="2755")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="0777")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="0646")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="755")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode=493)])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src="../pve-op/pve-op")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src="/etc/shadow")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src=".git/config")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src="a/../../b")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x"), fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", owner="dev")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["sshd.service"])])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["tailscaled.service"])])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["claude-rc.service"])])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["caddy"])])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart="caddy.service")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", enable=["caddy.service"])])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/pve-op.service")])),
-    ("cezar", manifest(["100"], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["199"], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["asus"], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest([104], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest("104", [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["104", "104"], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest([], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["104"], [])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x%d" % i) for i in range(41)])),
-    ("cezar", {"targets": ["104"], "files": [fe("/usr/local/sbin/x")], "post": "rm -rf /"}),
-    ("cezar", {"targets": ["104"]}),
-    ("cezar", ["104"]),
+    ("orca", manifest(["104"], [fe("/etc/sudoers.d/agent")])),
+    ("orca", manifest(["104"], [fe("/root/.ssh/authorized_keys")])),
+    ("orca", manifest(["104"], [fe("/home/dev/.ssh/authorized_keys")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/../../etc/shadow")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x/../../../etc/passwd")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin//x")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/")])),
+    ("orca", manifest(["104"], [fe("usr/local/sbin/x")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/.hidden")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x y")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x;id")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/pve-op")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/claude-gate-check")])),
+    ("orca", manifest(["104"], [fe("/usr/local/lib/python3/dist-packages/json.py")])),
+    ("orca", manifest(["104"], [fe("/usr/local/lib/jev-gate/gate.py")])),
+    ("orca", manifest(["104"], [fe("/usr/local/lib/x.so")])),
+    ("orca", manifest(["104"], [fe("/etc/pve/user.cfg")])),
+    ("orca", manifest(["104"], [fe("/etc/network/interfaces")])),
+    ("orca", manifest(["104"], [fe("/etc/caddy/cezar-auth.env")])),
+    ("orca", manifest(["104"], [fe("/etc/passwd")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/ssh.service")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/sshd.service.d/x.conf")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/claude-gate.service")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/pve-cluster.service.d/x.conf")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/multi-user.target.wants/x.service")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/x.socket")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/x.service.d/run.sh")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/x.service.d/sub/y.conf")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode="4755")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode="2755")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode="0777")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode="0646")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode="755")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode=493)])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", src="../pve-op/pve-op")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", src="/etc/shadow")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", src=".git/config")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", src="a/../../b")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x"), fe("/usr/local/sbin/x")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", owner="dev")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", restart=["sshd.service"])])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", restart=["tailscaled.service"])])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", restart=["claude-rc.service"])])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", restart=["caddy"])])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", restart="caddy.service")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", enable=["caddy.service"])])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/pve-op.service")])),
+    ("orca", manifest(["100"], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest(["199"], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest(["asus"], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest([104], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest("104", [fe("/usr/local/sbin/x")])),
+    ("orca", manifest(["104", "104"], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest([], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest(["104"], [])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x%d" % i) for i in range(41)])),
+    ("orca", {"targets": ["104"], "files": [fe("/usr/local/sbin/x")], "post": "rm -rf /"}),
+    ("orca", {"targets": ["104"]}),
+    ("orca", ["104"]),
     ("pve-op", manifest(["pve"], [fe("/usr/local/sbin/x")])),
     ("claude-gate", manifest(["pve"], [fe("/usr/local/sbin/x")])),
     # night-only targets by day (validate with now=NOON)
@@ -628,8 +651,7 @@ class ManifestValidation(unittest.TestCase):
 
     def test_real_unattended_upgrades_manifest(self):
         """HOM-420: the repo manifest covers CT 101-110 and passes the repo policy."""
-        with open(os.path.join(HERE, "..", "unattended-upgrades", "manifest.json")) as f:
-            m = json.load(f)
+        m = repo_manifest("unattended-upgrades")
         # CT 106 stays out until it exists (HOM-560); the HOM-281 PR adds it back
         self.assertEqual(sorted(m["targets"]), [str(x) for x in range(101, 111) if x != 106])
         targets, _ = po.validate_manifest(m, "unattended-upgrades", POL, NIGHT)
@@ -645,12 +667,11 @@ class ManifestValidation(unittest.TestCase):
             fe("/etc/systemd/system/t@.service", restart=["t@1.service"]),
             fe("/etc/caddy/Caddyfile", restart=["caddy.service"]),     # policy restart_units
         ])
-        po.validate_manifest(ok, "cezar", POL, NOON)
+        po.validate_manifest(ok, "orca", POL, NOON)
 
     def test_repo_manifests_valid(self):
         for comp in POL["deploy"]["components"]:
-            with open(os.path.join(HERE, "..", comp, "manifest.json")) as f:
-                po.validate_manifest(json.load(f), comp, POL)
+            po.validate_manifest(repo_manifest(comp), comp, POL)
 
     def test_plan_component_checks(self):
         for text in ("deploy pve-op", "deploy claude-gate", "deploy homepage", "deploy Cezar",
@@ -659,11 +680,11 @@ class ManifestValidation(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises((po.Deny, po.Usage)):
                 plan(text)
         with self.assertRaises(po.Deny):
-            plan("deploy cezar", BACKUP)
+            plan("deploy orca", BACKUP)
         pol = {**POL, "deploy": {"components": ["pve-op", "cezar"]}}
         with self.assertRaises(po.Deny):  # deny list wins over policy
             po.plan(["deploy", "pve-op"], pol, NOON)
-        self.assertEqual(plan("deploy cezar")["component"], "cezar")
+        self.assertEqual(plan("deploy orca")["component"], "orca")
 
 
 GIT_TEST_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8",
@@ -1001,33 +1022,34 @@ class Deploy(DeployBase):
         self.assertEqual(rc, 3, out)
 
     def test_ct_deploy_restart_and_precondition(self):
+        add_precondition(po.POLICY_FILE, "104:orca-rejestr.service")
         m = {"targets": ["104"], "files": [
-            fe("/etc/systemd/system/cezar.service", src="cezar.service",
-               restart=["cezar.service"]),
+            fe("/etc/systemd/system/orca-rejestr.service", src="orca-rejestr.service",
+               restart=["orca-rejestr.service"]),
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
-        self.commit({"deploy/cezar/manifest.json": m, "deploy/cezar/cezar.service": "[Unit]\n",
-                     "deploy/cezar/Caddyfile": ":80\n"})
+        self.commit({"deploy/orca/manifest.json": m, "deploy/orca/orca-rejestr.service": "[Unit]\n",
+                     "deploy/orca/Caddyfile": ":80\n"})
         self.runs_json = '[{"status": "running"}]'
-        rc, out = self.main("deploy", "cezar")
+        rc, out = self.main("deploy", "orca")
         self.assertEqual(rc, 4, out)
         self.assertEqual(self.ct, {})
         self.runs_json = "[]"
-        rc, out = self.main("deploy", "cezar")
+        rc, out = self.main("deploy", "orca")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.ct[("104", "/etc/caddy/Caddyfile")], (b":80\n", "0644", "0"))
         pushes = [c for c in self.calls if c[:2] == ["pct", "push"]]
         self.assertTrue(all(c[-4:] == ["--user", "0", "--group", "0"] for c in pushes))
         tail = [c[4:] for c in self.calls if c[:2] == ["pct", "exec"] and c[4] == "systemctl"]
         self.assertEqual(tail, [["systemctl", "daemon-reload"],
-                                ["systemctl", "restart", "--", "cezar.service"],
+                                ["systemctl", "restart", "--", "orca-rejestr.service"],
                                 ["systemctl", "restart", "--", "caddy.service"],
-                                ["systemctl", "is-active", "--quiet", "--", "cezar.service"],
+                                ["systemctl", "is-active", "--quiet", "--", "orca-rejestr.service"],
                                 ["systemctl", "is-active", "--quiet", "--", "caddy.service"]])
-        # Caddyfile only: caddy restart, no cezar restart, no daemon-reload
+        # Caddyfile only: caddy restart, no orca-rejestr restart, no daemon-reload
         self.calls.clear()
-        self.commit({"deploy/cezar/Caddyfile": ":81\n"})
-        self.runs_json = '[{"status": "running"}]'  # cezar busy does not matter now
-        rc, out = self.main("deploy", "cezar")
+        self.commit({"deploy/orca/Caddyfile": ":81\n"})
+        self.runs_json = '[{"status": "running"}]'  # a busy engine does not matter now
+        rc, out = self.main("deploy", "orca")
         self.assertEqual(rc, 0, out)
         tail = [c[4:] for c in self.calls if c[:2] == ["pct", "exec"] and c[4] == "systemctl"]
         self.assertEqual(tail, [["systemctl", "restart", "--", "caddy.service"],
@@ -1036,10 +1058,10 @@ class Deploy(DeployBase):
     def test_failed_restart_reports_backup(self):
         m = {"targets": ["104"], "files": [
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
-        self.commit({"deploy/cezar/manifest.json": m, "deploy/cezar/Caddyfile": ":80\n"})
+        self.commit({"deploy/orca/manifest.json": m, "deploy/orca/Caddyfile": ":80\n"})
         self.ct[("104", "/etc/caddy/Caddyfile")] = (b"old\n", "0644")
         self.fail = {"is-active --quiet -- caddy.service"}
-        rc, out = self.main("deploy", "cezar")
+        rc, out = self.main("deploy", "orca")
         self.assertNotEqual(rc, 0)
         self.assertIn("previous files in", out)
         with open(os.path.join(self.last()["backup"], "104/etc/caddy/Caddyfile")) as f:
@@ -1050,10 +1072,10 @@ class Deploy(DeployBase):
         m = {"targets": ["104"], "files": [
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
         for i, rc_fail in enumerate((3, 4)):
-            self.commit({"deploy/cezar/manifest.json": m,
-                         "deploy/cezar/Caddyfile": f":80{i}\n"})
+            self.commit({"deploy/orca/manifest.json": m,
+                         "deploy/orca/Caddyfile": f":80{i}\n"})
             self.fail, self.fail_rc = {"is-active --quiet -- caddy.service"}, rc_fail
-            rc, out = self.main("deploy", "cezar")
+            rc, out = self.main("deploy", "orca")
             self.assertEqual(rc, rc_fail, out)
             self.assertEqual(self.last()["decision"], "executed")
             self.assertIn("files installed, then failed", self.last()["msg"])
@@ -1318,8 +1340,7 @@ class AppPlan(unittest.TestCase):
 
     def test_repo_app_manifests_valid(self):
         for stack in POL["apps"]["stacks"]:
-            with open(os.path.join(HERE, "..", stack, "manifest.json")) as f:
-                po.validate_app_manifest(json.load(f), stack, POL)
+            po.validate_app_manifest(repo_manifest(stack), stack, POL)
 
     def test_exact_argv(self):
         cases = {
@@ -2211,6 +2232,158 @@ class SelfUpdate(DeployBase):
                          {"deploy/smoke/manifest.json": b"{}",
                           "deploy/homepage/manifest.json": b"[]"})
         self.assertEqual(po.self_manifests(commit, b"not [toml"), {})
+        self.commit({".ai/modules/smoke/kod/manifest.json": "{1}"})    # HOM-1156: new place wins
+        self.assertEqual(po.self_manifests(po.fetch_main(), pol),
+                         {".ai/modules/smoke/kod/manifest.json": b"{1}",
+                          "deploy/homepage/manifest.json": b"[]"})
+
+    @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy: would run itself again")
+    def test_real_tests_pass_in_the_temp_copy(self):
+        """HOM-1156 A3: this file passes without scripts/smoke/, manifests in either place."""
+        files = {}
+        for name in ("pve-op", "policy.toml", "test_pve_op.py"):
+            with open(os.path.join(HERE, name)) as f:
+                files[f"deploy/pve-op/{name}"] = f.read()
+        for name in POL["deploy"]["components"] + POL["apps"]["stacks"]:
+            files[f"deploy/{name}/manifest.json"] = repo_manifest(name)
+        self.commit(files)
+        for moved in ((), ("unattended-upgrades", "homepage")):
+            for name in moved:
+                self.sh("git", "-C", self.src, "rm", "-q", f"deploy/{name}/manifest.json")
+                self.commit({f".ai/modules/{name}/kod/manifest.json": repo_manifest(name)})
+            commit = po.fetch_main()
+            new = {src: po.blob(commit, src) for src, _, _ in po.SELF_FILES}
+            manifests = po.self_manifests(commit, new["deploy/pve-op/policy.toml"])
+            self.assertEqual(sum(p.startswith(".ai/") for p in manifests), len(moved))
+            with self.subTest(moved=moved), mock.patch.object(po, "run", REAL_RUN):
+                ok, tail = po.self_tests(new, po.blob(commit, po.SELF_TESTS), manifests)
+                self.assertTrue(ok, tail)
+                self.assertIn("skipped=2", tail)
+
+
+def load_stosy():
+    spec = importlib.util.spec_from_file_location("stosy", STOSY)
+    stosy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(stosy)
+    return stosy
+
+
+class StackDir(DeployBase):
+    """HOM-1156: stack files come from .ai/modules/<x>/kod/ when it exists, else deploy/<x>/."""
+
+    NEW, OLD = ".ai/modules/{}/kod", "deploy/{}"
+
+    def put_all(self, root):
+        """Every policy component and stack with its real manifest under root; returns the paths."""
+        files = {}
+        for name in POL["deploy"]["components"] + POL["apps"]["stacks"]:
+            d = root.format(name)
+            m = files[f"{d}/manifest.json"] = repo_manifest(name)
+            files.update({f"{d}/{f['src']}": f"{root}\n" for f in m["files"]})
+            if "ct" in m:
+                self.dirs[(m["ct"], f"/opt/{name}")] = "1000"
+        self.commit(files)
+        return set(files)
+
+    def blobs_read(self, *request):
+        """Paths a request reads. The directory lookup is real git; contents come from the source
+        tree, not 3 git calls per file (self-update allows SELF_TEST_TIMEOUT for this file)."""
+        def blob(commit, path):
+            with open(os.path.join(self.src, path), "rb") as f:
+                return f.read()
+        with mock.patch.object(po, "blob", side_effect=blob) as b, \
+                mock.patch.object(po, "oldest_undeployed", return_value=None):
+            rc, out = self.main(*request)
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("  error ", out)
+        self.assertNotIn("  invalid ", out)
+        return {c.args[1] for c in b.call_args_list}
+
+    def check_reads(self, root, paths):
+        gate = {s for s, _, _ in po.GATE_FILES}
+        self.commit({s: "x\n" for s in gate})
+        self.assertEqual(self.blobs_read("drift"), paths | gate)
+        sums = set()
+        for t in ["pve", *(t for t in POL["targets"] if t != "pve" and t != "100")]:
+            sums |= self.blobs_read("diag", t, "sums")
+        self.assertEqual(sums, paths)
+        for op, names in (("deploy-diff", POL["deploy"]["components"]),
+                          ("app-diff", POL["apps"]["stacks"])):
+            for name in names:
+                with self.subTest(op=op, name=name):
+                    self.assertEqual(self.blobs_read(op, name),
+                                     {p for p in paths if p.startswith(root.format(name) + "/")})
+
+    def test_a1_only_old_place_reads_the_same_files(self):
+        self.check_reads(self.OLD, self.put_all(self.OLD))
+
+    def test_a2_new_place_wins(self):
+        self.put_all(self.OLD)
+        self.check_reads(self.NEW, self.put_all(self.NEW))
+
+    def test_a2_deploy_and_rollback_from_the_new_place(self):
+        self.ur_commit("v1\n")
+        self.assertEqual(self.main("deploy", "update-report")[0], 0)
+        self.commit({".ai/modules/update-report/kod/manifest.json": self.UR,
+                     ".ai/modules/update-report/kod/update-report": "v2\n",
+                     ".ai/modules/update-report/kod/update-report.timer": "[Timer]\n"})
+        dest = self.host("/usr/local/sbin/update-report")
+        for op, want in (("deploy", "v2\n"), ("deploy-rollback", "v1\n")):
+            rc, out = self.main(op, "update-report", now=NOON + dt.timedelta(minutes=1))
+            self.assertEqual(rc, 0, out)
+            with open(dest) as f:
+                self.assertEqual(f.read(), want)
+
+    def test_kod_that_is_not_a_directory_is_not_followed(self):
+        self.ur_commit()
+        # both links end in real directories, so only the link itself makes them no new place
+        self.commit({".ai/modules/glances/kod": "a file\n", "deploy/smoke/kod/x": "x\n"},
+                    symlinks=[(".ai/modules/update-report/kod", "../../../deploy/update-report"),
+                              (".ai/modules/smoke", "../../deploy/smoke")])
+        commit = po.fetch_main()
+        stosy = load_stosy() if os.path.isfile(STOSY) else None
+        for name in ("update-report", "glances", "smoke"):
+            self.assertEqual(po.stack_dir(commit, name), f"deploy/{name}")
+            if stosy:  # the real lookups of both resolvers agree on the same symlinks
+                self.assertEqual(stosy.katalog(name, root=self.src), f"deploy/{name}", name)
+        # a symlink inside the new place is refused like in deploy/
+        self.commit({".ai/modules/bramka/kod/x": "x\n"},
+                    symlinks=[(".ai/modules/bramka/kod/manifest.json", "x")])
+        self.assertEqual(self.main("deploy-diff", "bramka")[0], 3)
+
+    def test_a4_names_outside_the_policy_or_with_path_characters(self):
+        for name in ("obcy", "pve-op", "claude-gate"):
+            self.commit({f".ai/modules/{name}/kod/manifest.json": self.UR,
+                         f".ai/modules/{name}/kod/update-report": "x\n",
+                         f".ai/modules/{name}/kod/update-report.timer": "x\n"})
+        with mock.patch.object(po, "fetch_main") as fetch:
+            for op in ("deploy", "deploy-diff", "deploy-rollback", "app-deploy", "app-diff",
+                       "app-rollback"):
+                for name, rc in (("obcy", 3), ("pve-op", 3), ("claude-gate", 3), ("../cezar", 2),
+                                 ("cezar/kod", 2), (".ai", 2), ("cezar..", 2), ("Cezar", 2)):
+                    with self.subTest(op=op, name=name):
+                        got, out = self.main(op, name)
+                        self.assertIn(got, (2, 3), out)
+                        self.assertEqual(got, rc, out)
+        fetch.assert_not_called()
+        self.ur_commit()
+        commit = po.fetch_main()
+        for name in ("../x", "x/../update-report", "", ".", "update-report/", "update-report\n"):
+            with self.subTest(name=name), self.assertRaises(po.Deny):  # bad name in the policy
+                po.stack_dir(commit, name)
+
+    @unittest.skipUnless(os.path.isfile(STOSY), "self-update temp copy has no scripts/smoke/")
+    def test_a3_parity_with_stosy(self):
+        stosy = load_stosy()
+        self.assertEqual(po.KORZENIE, stosy.KORZENIE)
+        names = POL["deploy"]["components"] + POL["apps"]["stacks"]
+        self.assertEqual(set(names), set(stosy.stosy(ROOT)))
+        for name in [*names, "obcy"]:
+            old, new = self.OLD.format(name), self.NEW.format(name)
+            for have in ((), (old,), (new,), (old, new)):
+                with self.subTest(name=name, have=have):
+                    self.assertEqual(po.katalog(name, have.__contains__),
+                                     stosy.katalog(name, have.__contains__))
 
 
 if __name__ == "__main__":

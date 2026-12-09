@@ -77,8 +77,9 @@ SECTIONS = ("Co", "Po co", "Kroki", "Jak sprawdzić", "Co agent zrobi potem")
 DOCS_REF = re.compile(r"(?<![\w-])docs/|\b(?:patrz|zobacz|see)\s+(?:dokumentacj|docs)", re.I)
 # HOM-564: a merge ask comes only after a Cezar review PASS and green CI of the head, and says so.
 # „PR #5”, „#5”, „PR nr 5 i 6”: the PR numbers a merge ask names
-PR_NAMES = re.compile(r"(?:#|\bPR\w*(?:-\w+)?\s+(?:nr\s+)?)\d+(?:\s*(?:,|/|\bi\b|\boraz\b|\balbo\b|\blub\b)"
-                      r"\s*(?:PR\S*\s+)?#?\d+)*", re.I)
+PR_LABEL = r"PR(?:-\w{1,3}|a|em|ami|s|y|ów)?:?\s+"      # „PR”, „PR-a”, „PR-em”, „PRa”, „PRami”, „PRy”, „PR:”; never „przebieg”
+PR_NAMES = re.compile(r"(?:#|\b" + PR_LABEL + r"(?:nr\s+)?)\d+(?![A-Za-z0-9])(?:\s*(?:,|/|\bi\b|\boraz\b|\balbo\b|\blub\b)"
+                      r"\s*(?:" + PR_LABEL + r")?#?\d+(?![A-Za-z0-9]))*", re.I)
 MERGE_ASK = re.compile(r"\bscal\w*|merge pull request", re.I)
 REVIEW_PASS = re.compile(r"recenzj\w*[^\n]{0,60}\bPASS\b|VERDICT:\s*pass|recenzja:pass", re.I)
 CI_GREEN = re.compile(r"\bCI\b[^\n]{0,40}zielon|zielon\w*[^\n]{0,20}\bCI\b", re.I)

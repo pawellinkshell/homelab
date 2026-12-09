@@ -1,0 +1,35 @@
+[Unit]
+Description=Orca: serwer orcad w CT 104 bez laptopa (HOM-1186), tylko 127.0.0.1
+# Demon terminali Orca działa we własnym scope menedżera użytkownika dev.
+Wants=user@1000.service
+After=user@1000.service
+# Laptop łączy się kilka sekund po starcie CT i uruchomiłby drugi serwer; SSH czeka najwyżej TimeoutStartSec.
+# Bez ssh.socket: startuje przed basic.target, więc dałby cykl zależności przy starcie CT.
+Before=ssh.service
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+User=dev
+Group=dev
+UMask=0002
+Environment=HOME=/home/dev
+Environment=LANG=C.UTF-8
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/usr/games
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+# Limity ORCA_TERMINAL_*, które sesja SSH dostaje z PAM.
+EnvironmentFile=-/etc/environment
+ExecCondition=/usr/bin/python3 -I /usr/local/lib/orca-rejestr/orcad-start condition
+ExecStart=/usr/bin/python3 -I /usr/local/lib/orca-rejestr/orcad-start start
+ExecStartPost=/usr/bin/python3 -I /usr/local/lib/orca-rejestr/orcad-start wait
+TimeoutStartSec=90
+# Czyste wyjście to prośba Orca (aktualizacja z laptopa): wtedy serwer uruchamia laptop, nie systemd.
+Restart=on-failure
+RestartSec=10
+# Przebiegi odpięte przez automatyzacje to procesy potomne: awaria serwera ich nie zabija.
+KillMode=process
+OOMPolicy=continue
+
+[Install]
+WantedBy=multi-user.target

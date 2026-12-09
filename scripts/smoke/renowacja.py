@@ -17,16 +17,30 @@ One pass:
    the remaining stacks stay pending for the next pass.
 2. New commits on main since the last pass (GitHub API through `gh`): Renovate's and, since
    HOM-582, every other merge (agent automerge, owner merges). The first pass only records main.
-3. Per stack or component (deploy/<name>/...), at most one deploy per pass, however many PRs
-   touched it (host components from pve-op `[deploy]` after the stacks, `smoke` itself last):
-   - Renovate-only changes: stack in AUTO (pve-op `[apps]`) and only docker-compose.yml changed
-     → `wdroz.py <stack>` (app-deploy, smoke + container health + probes, app-rollback on ❌);
-     other stacks or files (Dockerfile, requirements) → no deploy, a PR comment says so; the
-     agent deploys them by hand (docs/aktualizacje.md);
-   - any other merge (HOM-582): stack in SCALENIA or component in KOMPONENTY, whatever files
-     changed → `wdroz.py <name>` (components: deploy-diff → deploy → smoke → deploy-rollback on
-     ❌); RECZNE stacks → PR comment „wdrożenie ręczne”; dirs without a pipeline → nothing;
-   - wdroz.py exit other than 0/1 (pve-op busy, denied, silent, fetch failed: not a smoke
+3. Per stack or component (paths: stosy.py), at most one deploy per pass, however many PRs
+   touched it (host components from pve-op `[deploy]` after the stacks, `smoke` itself last);
+   `tryb()` is the one branching (HOM-1192):
+   - stack in SCALENIA (pve-op `[apps]`, not RECZNE), whatever files changed (app-deploy rebuilds
+     images whose manifest file has `build`, app-rollback rebuilds the old ones) → `wdroz.py
+     <stack>` (app-deploy, smoke + container health + probes, app-rollback on ❌);
+   - Renovate update of a RECZNE stack (a database migrated on start: Immich, Pocket ID,
+     Langfuse) → no deploy, a Linear issue `czeka-na-właściciela` with a „Dla właściciela” ask
+     and a PR comment with the reason and the issue (Linear down: the stack stays pending, after
+     MAX_TRIES passes the comment says the issue is missing);
+   - any other merge (HOM-582): also components in KOMPONENTY → `wdroz.py <name>` (components:
+     deploy-diff → deploy → smoke → deploy-rollback on ❌); RECZNE → PR comment „wdrożenie
+     ręczne” (the merging agent deploys); dirs without a pipeline → nothing;
+   - Renovate in a dir without an app-deploy pipeline (component, stack outside `[apps]`) → PR
+     comment with the reason;
+   - `wdroz.py --renovate` (Renovate in the entry) exits 6 when `app-diff` lists a file besides
+     docker-compose.yml: nothing is deployed, PR comment (no retry, no issue);
+   - HOM-1256: a batch with Renovate and another merge (`inne`) left undeployed (the comment
+     path above, or exit 6) also gets a Linear issue for the agent (call and labels as after
+     MAX_TRIES, own key); Linear down: the batch stays queued, after MAX_TRIES the comment says
+     the issue is missing;
+   - wdroz.py killed at WDROZ_TIMEOUT (HOM-1241, a safety net: its own budget ends earlier) →
+     state unknown, handled as a smoke ❌ without a rollback claim: hold + owner issue;
+   - wdroz.py exit other than 0/1/6 (pve-op busy, denied, silent, fetch failed: not a smoke
      result) → the stack stays pending; after MAX_TRIES such passes a PR comment and a Linear
      issue for the agent (no hold, no owner label), and the stack leaves the queue.
 4. The result goes as a comment under each PR of the stack. After the deploys of a pass, one
@@ -62,6 +76,10 @@ import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:  # python3 -I skips it; appended, so importers keep their own order
+    sys.path.append(HERE)
+from stosy import stos_z_sciezki  # noqa: E402  (`stosy` is a function below)
+
 REPO = os.environ.get("RENOWACJA_REPO", "pawellinkshell/homelab")
 GH = os.environ.get("GH", os.path.expanduser("~/.local/bin/gh"))
 STATE_DIR = os.environ.get("STATE_DIRECTORY",
@@ -87,12 +105,12 @@ def stosy(mode):
 # AUTO: stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes
 # them. bramka is not here: CT 108, root `pve-op deploy bramka` after an owner merge (HOM-309).
 AUTO = stosy("auto")
-# HOM-582: stacks deployed after any other merge. Those outside AUTO are there only because the
-# owner merges their Renovate PRs; once merged they deploy like the rest.
+# Stacks deployed after every merge, Renovate's too (HOM-582, HOM-1192). AUTO differs only in
+# renovate.json automerge.
 SCALENIA = AUTO | stosy("after-owner-merge") | {"wud-krytyczne"}
 # Host components (pve-op `[deploy] components`; pve-op and claude-gate are refused in its code
 # and installed by the owner, so never here). `smoke` replaces this script: deployed last.
-KOMPONENTY = {"update-report", "cezar", "unattended-upgrades", "nightly-backup", "claude-usage",
+KOMPONENTY = {"update-report", "orca", "unattended-upgrades", "nightly-backup", "claude-usage",
               "lab", "bramka", "straznik-lacza", "ct101-op",
               *(s for s, d in TRYBY.items() if d["component"])}
 # Deployed by hand on purpose (mode `manual`; the reason is the PR comment), e.g. a database
@@ -108,9 +126,9 @@ RECZNE = {
     **{s: d["why"] for s, d in TRYBY.items() if d["mode"] == "manual"},
 }
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
-WDROZ_TIMEOUT = 3600
-LEAD = dt.timedelta(minutes=30)          # no deploy starts later than 30 min before WINDOW
-PASS_BUDGET = dt.timedelta(minutes=40)   # no new deploy after 40 min: budget + WDROZ_TIMEOUT
+WDROZ_TIMEOUT = 5400
+LEAD = dt.timedelta(minutes=95)          # no deploy starts later than 95 min before WINDOW (> WDROZ_TIMEOUT)
+PASS_BUDGET = dt.timedelta(minutes=25)   # no new deploy after 25 min: budget + WDROZ_TIMEOUT
                                          # < unit TimeoutStartSec=7200 (HOM-255)
 NO_ISSUE = "brak-zadania"                # hold whose Linear issue could not be created
 clock = dt.datetime.now
@@ -119,10 +137,13 @@ LINEAR_TOKEN = os.path.expanduser(os.environ.get("LINEAR_TOKEN_FILE",
                                                  "~/.config/homelab/linear-token"))
 LINEAR_LABELS = ["czeka-na-właściciela", "Bug", "Obszar/lenovo-pve"]
 AGENT_LABELS = ["Bug", "Obszar/lenovo-pve"]
+OWNER_LABELS = ["czeka-na-właściciela", "Obszar/lenovo-pve"]  # RECZNE update (HOM-1192)
 MAX_TRIES = 6
+MANUAL_FILES = 6  # not a pve-op exit (1-4), not DEPLOY_FAILED; wdroz.py exit 6: files besides docker-compose.yml wait (HOM-1192)
 ROLLED = "→ wycofuję"                    # wdroz.py started app-rollback or deploy-rollback
 ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deploy-, HOM-582): the
                                             # host runs the new files
+KILLED = f"renowacja: wdroz.py przerwany po {WDROZ_TIMEOUT} s, stan nieznany"  # HOM-1241
 OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
@@ -272,6 +293,14 @@ def linear_has_comment(issue_id, marker):
     return any(marker in (x.get("body") or "") for x in c)
 
 
+def linear_comment(issue_id, body):
+    """Linear can answer 200 with success=false: that is a failed write, not an ask that exists."""
+    res = linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }",
+                 {"i": {"issueId": issue_id, "body": body}})
+    if not (res.get("commentCreate") or {}).get("success"):
+        raise Fail("Linear: commentCreate bez success")
+
+
 def linear_issue(title, description, ask=None, labels=None, key=None):
     """New HOM issue (default: owner label + „Dla właściciela” comment); (identifier, url).
     With `key` (HOM-548) the description and the comment carry its marker and an existing issue
@@ -281,8 +310,7 @@ def linear_issue(title, description, ask=None, labels=None, key=None):
         old = linear_find_issue(marker)
         if old:
             if ask and not linear_has_comment(old["id"], marker):
-                linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }",
-                       {"i": {"issueId": old["id"], "body": ask + "\n\n" + marker}})
+                linear_comment(old["id"], ask + "\n\n" + marker)
             return old["identifier"], old["url"]
         description += "\n\n" + marker
         if ask:
@@ -297,8 +325,7 @@ def linear_issue(title, description, ask=None, labels=None, key=None):
         "teamId": t["id"], "title": title, "description": description, "labelIds": ids}})
     i = i["issueCreate"]["issue"]
     if ask:
-        linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }",
-               {"i": {"issueId": i["id"], "body": ask}})
+        linear_comment(i["id"], ask)
     return i["identifier"], i["url"]
 
 
@@ -413,31 +440,54 @@ def in_window(now):
     return WINDOW[0] <= now.time() < WINDOW[1]
 
 
+def provenance(e):
+    """HOM-1192: an entry queued before the flags: classify its commits by SHA; on a GitHub error it stays unknown."""
+    try:
+        cs = [gh(f"repos/{REPO}/commits/{sha}") for sha in e["commits"]]
+    except (Fail, OSError, subprocess.SubprocessError, ValueError):  # timeout, no gh, bad JSON: retry next pass
+        return
+    e["inne"] = any(not is_renovate(c) for c in cs)
+    e["renovate"] = any(is_renovate(c) for c in cs)
+    e["rprs"] = [n for c in cs if is_renovate(c) for n in [pr_number(c["commit"]["message"])] if n]
+
+
 def collect(commits, pending):
-    """Merge new commits into pending: {stack: {prs, commits, files[, inne]}}. `inne`: at least
-    one commit is not Renovate's (HOM-582); those count only for dirs with a deploy pipeline."""
+    """Merge new commits into pending: {stack: {prs, commits, files[, inne, renovate]}}. `inne`: at
+    least one commit is not Renovate's (HOM-582), `renovate`: at least one is; those count only for dirs with a deploy pipeline."""
+    for e in pending.values():
+        if e["commits"] and "renovate" not in e:
+            provenance(e)
     for c in commits:
         bot = is_renovate(c)
         files = [f["filename"] for f in gh(f"repos/{REPO}/commits/{c['sha']}").get("files", [])]
         pr = pr_number(c["commit"]["message"])
-        for stack in sorted({f.split("/")[1] for f in files
-                             if f.startswith("deploy/") and f.count("/") >= 2}):
+        for stack in sorted({stos_z_sciezki(f) for f in files} - {None}):
             if not bot and stack not in SCALENIA | KOMPONENTY | set(RECZNE):
                 continue
             e = pending.setdefault(stack, {"prs": [], "commits": [], "files": []})
-            if not bot:
-                e["inne"] = True
             if pr and pr not in e["prs"]:
                 e["prs"].append(pr)
+            if not (e["commits"] and "renovate" not in e):  # unresolved legacy entry: provenance() flags all its SHAs later
+                e.setdefault("renovate", False)
+                e["inne" if not bot else "renovate"] = True
+                if bot and pr and pr not in e.setdefault("rprs", []):
+                    e["rprs"].append(pr)
             e["commits"].append(c["sha"])
             e["files"] = sorted(set(e["files"]) | {f for f in files
-                                                   if f.startswith(f"deploy/{stack}/")})
+                                                   if stos_z_sciezki(f) == stack})
     return pending
 
 
-def wdroz(stack):
-    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "wdroz.py"), stack],
-                       capture_output=True, text=True, timeout=WDROZ_TIMEOUT)
+def wdroz(stack, renovate=False):
+    """(exit code, output) of wdroz.py. Killed at WDROZ_TIMEOUT (its own budget failed, HOM-1241):
+    state unknown, reported as a smoke ❌ (issue + hold), never retried into a second deploy."""
+    try:
+        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "wdroz.py"), *(["--renovate"] if renovate else []), stack],
+                           capture_output=True, text=True, timeout=WDROZ_TIMEOUT)
+    except subprocess.TimeoutExpired as e:
+        part = "".join(x.decode(errors="replace") if isinstance(x, bytes) else x
+                       for x in (e.stdout, e.stderr) if x)  # POSIX gives the partial output as bytes
+        return 1, f"{part.strip()}\n{KILLED}: sprawdź `ssh pve-op recent 10` i `ssh pve-op app-diff {stack}`"
     return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()
 
 
@@ -448,6 +498,8 @@ def block(out):
 
 def rollback_state(out):
     """'ok' (the rollback restored the old files), 'failed' (the host runs the new ones), None."""
+    if KILLED in out:  # a rollback cut short proves nothing
+        return None
     if ROLLBACK_FAILED in out:
         return "failed"
     return "ok" if ROLLED in out else None
@@ -482,15 +534,17 @@ def fail_report(stack, entry, out, head, dry):
             f"nie przeszedł testu działania"
     desc = (f"Automat `renowacja` (HOM-213, HOM-582) wdrożył "
             f"{'scalenia' if entry.get('inne') else 'aktualizacje Renovate'} {prs} `{stack}`. "
-            f"Test działania miał ❌. "
+            + (f"`wdroz.py` przerwany po {WDROZ_TIMEOUT} s: stan nieznany, sprawdź "
+               f"`ssh pve-op recent 10`. " if KILLED in out else "Test działania miał ❌. ")
             + (f"`{rollback_op(stack)}` przywrócił poprzednie pliki {host_of(stack)}. "
                if rolled else
                f"`{rollback_op(stack)}` się nie udał: {host_of(stack)} działa nowa wersja. "
-               if state == "failed" else
+               if state == "failed" else "" if KILLED in out else
                "Wycofania nie było (nic nowego nie wdrożono albo stos był zepsuty wcześniej). ")
             + (f"PR cofający wersję w repo: {revert}. " if revert else
                f"PR cofającego nie ma: `main` zgadza się z tym, co działa {host_of(stack)}. "
                if state == "failed" else
+               "PR cofającego nie ma: stan po przerwaniu jest nieznany. " if KILLED in out else
                "PR cofającego nie ma (kilka commitów albo pliki zmieniły się później). ")
             + f"Kolejne scalenia `{stack}` czekają z wdrożeniem, aż to zadanie będzie zamknięte."
             + "\n\n+++ Agent notes\n\n```\n" + out[-OUT_LIMIT:] + "\n```\n\n+++")
@@ -508,6 +562,7 @@ def fail_report(stack, entry, out, head, dry):
            + (f" i została wycofana {host_of(stack)}.\n\n" if rolled else
               f"; wycofanie się nie udało, więc {host_of(stack)} działa nowa wersja (może nie "
               f"działać poprawnie).\n\n" if state == "failed" else
+              "; `wdroz.py` przerwano po limicie czasu, stan stosu jest nieznany.\n\n" if KILLED in out else
               "; nic nie wycofano (stos mógł być zepsuty już wcześniej).\n\n")
            + f"**Po co:** żeby `main` zgadzał się z tym, co działa, a automat znów wdrażał "
            f"aktualizacje `{stack}`.\n\n**Kroki:**\n\n{steps}\n"
@@ -571,25 +626,66 @@ def one_pass(now, dry=False):
                             f"Nie wdrażam.", dry)
             del pending[stack]
             continue
-        why = skip_reason(stack, entry)
-        if why:
+        if entry["commits"] and "renovate" not in entry:  # HOM-1192: provenance lookup failed, retry next pass
+            entry["proby"] = entry.get("proby", 0) + 1
+            print(f"renowacja: {stack}: pochodzenie wpisu nieznane (GitHub), próba "
+                  f"{entry['proby']}/{MAX_TRIES}", file=sys.stderr)
+            if entry["proby"] < MAX_TRIES:
+                continue
+            entry["renovate"], entry["proby"] = True, 0  # conservative: count Renovate in, as tryb() does without the key
+        how, why = tryb(stack, entry)
+        if how == "wlasciciel":
+            try:
+                ident, url = owner_ask(stack, entry, why, dry)
+                tail = f"Czeka na właściciela. Zadanie: {url}."
+            except (Fail, OSError, urllib.error.URLError, KeyError, ValueError) as e:
+                entry["proby"] = entry.get("proby", 0) + 1
+                print(f"renowacja: {stack}: zadanie dla właściciela nie powstało ({e}), próba "
+                      f"{entry['proby']}/{MAX_TRIES}", file=sys.stderr)
+                if entry["proby"] < MAX_TRIES:
+                    if not dry:
+                        save(state)
+                    continue
+                tail = (f"Zadanie dla właściciela nie powstało po {MAX_TRIES} próbach (Linear "
+                        f"niedostępny): agent zakłada je ręcznie.")
+            for pr in prs:
+                comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: {why}. "
+                            + tail, dry)
+            del pending[stack]
+            continue
+        if how == "komentarz":
+            tail = batch_tail(stack, entry, why, "", dry)
+            if tail is None:  # Linear down: the agent's merge must not leave the queue unseen
+                if not dry:
+                    save(state)
+                continue
             for pr in prs:
                 comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: {why}. "
                             f"Wdrożenie ręczne: docs/aktualizacje.md, „Procedura wdrożenia "
-                            f"(agent)”.", dry)
+                            f"(agent)”." + tail, dry)
             del pending[stack]
             continue
         if dry:
             print(f"(sucho) wdroz.py {stack} dla {prs}")
             continue
-        rc, out = wdroz(stack)
+        rc, out = wdroz(stack, entry.get("renovate", True))
         print(f"== {stack}: wdroz.py kod {rc}\n{out}")
         if rc == 0:
             done.append((stack, prs, out, clock()))
             wynik[stack] = "wdrozony"
+        elif rc == MANUAL_FILES:
+            why = "zmienione pliki poza docker-compose.yml czekają (`pve-op app-diff`)"
+            tail = batch_tail(stack, entry, why, out, dry)
+            if tail is None:
+                save(state)
+                continue
+            for pr in prs:
+                comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: {why}. Wdrożenie "
+                            f"ręczne: docs/aktualizacje.md, „Procedura wdrożenia (agent)”." + tail, dry)
         elif rc == 1:
             ident, url, revert = fail_report(stack, entry, out, head, dry)
             state["wstrzymane"][stack] = ident
+            save(state)  # a failing PR comment below must not lose the hold
             if rollback_state(out) == "ok":
                 wynik[stack] = "wycofany"
             for pr in prs:
@@ -637,26 +733,100 @@ def one_pass(now, dry=False):
     return 0
 
 
+def agent_issue(stack, entry, why, out):
+    """HOM-1256: agent issue (labels and call as after MAX_TRIES) for a mixed batch left undeployed."""
+    prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
+    return linear_issue(
+        f"Wdrożenie: {stack} ({prs}) czeka na agenta",
+        f"Automat `renowacja` (HOM-1256) nie wdrożył `{stack}`: {why}. W tej partii jest też "
+        f"scalenie spoza Renovate, więc nikt go jeszcze nie wdrożył. Agent: przejrzeć "
+        f"`ssh pve-op app-diff {stack}` i wdrożyć ręcznie przez `wdroz.py {stack}` "
+        f"(docs/aktualizacje.md, „Procedura wdrożenia (agent)”)."
+        + (f"\n\n+++ Agent notes\n\n```\n{out[-OUT_LIMIT:]}\n```\n\n+++" if out else ""),
+        labels=AGENT_LABELS, key=stack_key("renowacja-partia", stack, entry))
+
+
+def batch_tail(stack, entry, why, out, dry):
+    """HOM-1256 A1: end of the PR comment for an undeployed batch. A mixed batch (agent merge +
+    Renovate) also gets an agent issue; None = Linear down, the batch stays queued (MAX_TRIES)."""
+    if not (entry.get("inne") and entry.get("renovate")):
+        return ""
+    try:
+        _, url = ("HOM-?", "(sucho)") if dry else agent_issue(stack, entry, why, out)
+    except (Fail, OSError, urllib.error.URLError, KeyError, ValueError) as e:
+        entry["proby"] = entry.get("proby", 0) + 1
+        print(f"renowacja: {stack}: zadanie dla agenta nie powstało ({e}), próba "
+              f"{entry['proby']}/{MAX_TRIES}", file=sys.stderr)
+        if entry["proby"] < MAX_TRIES:
+            return None
+        return (f" Zadanie dla agenta nie powstało po {MAX_TRIES} próbach (Linear niedostępny): "
+                f"scalenie spoza Renovate w tej partii wdraża agent ręcznie.")
+    return f" Scalenie spoza Renovate w tej partii czeka na wdrożenie przez agenta. Zadanie: {url}."
+
+
 def order(stack):
     """Stacks first, then host components, `smoke` (this script's own component) last."""
     return (stack == "smoke", stack in KOMPONENTY, stack)
 
 
-def skip_reason(stack, entry):
-    """Why `stack` gets no automatic deploy (PR comment), or None."""
+BACKUP = {"beets": "`library.db` i plików muzyki z tagami, które import przepisuje (sprawdzi, że da się je odtworzyć)"}
+
+
+def tryb(stack, entry):
+    """The one branching (HOM-1192): ("wdroz", None) deploy with smoke and rollback,
+    ("wlasciciel", why) owner issue + PR comment, ("komentarz", why) PR comment only."""
+    inne = entry.get("inne")  # HOM-582: a merge that is not only Renovate's
     if stack in RECZNE:
-        return RECZNE[stack]
-    if entry.get("inne"):  # HOM-582: a merge that is not only Renovate's
-        if stack in SCALENIA or stack in KOMPONENTY:
-            return None
-        return "stos poza `[apps]` w pve-op"
-    if stack not in AUTO:
-        return "stos poza `[apps]` w pve-op albo poza automatem Renovate"
+        # the agent's own merge alone, or a night-only component, is the agent's to deploy; a Renovate PR in the batch still gets the owner ask
+        return ("komentarz" if (inne and entry.get("renovate") is False) or stack in KOMPONENTY
+                else "wlasciciel"), RECZNE[stack]
+    renovate = entry.get("renovate", True)  # no key = queued before HOM-1192, provenance unknown: count Renovate in
     other = [f for f in entry["files"] if not f.endswith("/docker-compose.yml")]
-    if other:
-        return (f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
-                f"obraz budowany lokalnie, automat wdraża tylko docker-compose.yml")
-    return None
+    if stack in AUTO and renovate and other:  # also in a batch with the agent's merge
+        return "komentarz", (f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
+                             f"obraz budowany lokalnie, automat wdraża tylko docker-compose.yml")
+    if inne and renovate and stack in (SCALENIA - AUTO) | KOMPONENTY:  # Renovate's part has no pipeline here
+        return "komentarz", "w partii jest aktualizacja Renovate stosu lub komponentu, który po Renovate wdraża agent"
+    if inne and (stack in SCALENIA or stack in KOMPONENTY):
+        return "wdroz", None
+    if stack in AUTO:  # Renovate only: compose file, as before HOM-1192
+        return "wdroz", None
+    if stack == "wud-krytyczne":  # its compose is not in renovate.json (class C), so no Jev screening
+        return "komentarz", "Renovate nie przechodzi tu kontroli informacji o wydaniu (Jev): wdraża agent po scaleniu"
+    if stack in SCALENIA:
+        return "komentarz", "stos poza automatem Renovate: wdraża go agent po scaleniu"
+    if stack in KOMPONENTY:
+        return "komentarz", "komponent hosta: renowacja wdraża go tylko po scaleniach spoza Renovate"
+    return "komentarz", "brak potoku `app-deploy` (stos poza `[apps]` w pve-op)"
+
+
+def owner_ask(stack, entry, why, dry):
+    """Linear issue `czeka-na-właściciela` with the ask for a RECZNE update; (ident, url)."""
+    prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
+    title = f"Renovate: wdrożenie {stack} ({prs}) czeka na właściciela"
+    desc = (f"Automat `renowacja` (HOM-1192) nie wdraża `{stack}` sam: {why}. Scalone "
+            f"aktualizacje Renovate: {prs}. Do wdrożenia kontrola dryfu pokazuje `{stack}` "
+            f"jako niezgodny z `main`.")
+    read = (f"1. Przeczytaj informacje o wydaniu pod PR-em: "
+            f"https://github.com/{REPO}/pull/{(entry.get('rprs') or entry['prs'])[0]}\n" if entry["prs"] else
+            "1. Przeczytaj informacje o wydaniu w opisie PR-a Renovate.\n")
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** aktualizacja `{stack}` ({prs}) jest scalona, ale niewdrożona: {why}.\n\n"
+           f"**Po co:** automat celowo nie wdraża `{stack}`; bez decyzji stos zostaje na starej "
+           f"wersji, a `main` się z nim nie zgadza.\n\n"
+           f"**Kroki:**\n\n{read}"
+           f"2. Napisz w komentarzu tego zadania, kiedy agent ma wdrożyć `{stack}`, albo że tę "
+           f"wersję trzeba pominąć (agent doda regułę w `renovate.json`).\n\n"
+           f"**Jak sprawdzić:** po wdrożeniu kafelek „Testy działania” na Homepage pokazuje "
+           f"`{stack}` bez ❌, a agent wpisze tu wynik.\n\n"
+           f"**Co agent zrobi potem:** w ustalonym czasie zrobi kopię {BACKUP.get(stack, 'bazy')}, wdroży `{stack}` przez "
+           f"`wdroz.py {stack}` (test działania, wycofanie przy ❌), wpisze wynik i zamknie "
+           f"zadanie.")
+    if dry:
+        print(f"[Linear] {title}\n{ask}")
+        return "HOM-?", "(sucho)"
+    return linear_issue(title, desc, ask, labels=OWNER_LABELS,
+                        key=stack_key("renowacja-reczne", stack, entry))
 
 
 def drift_states():

@@ -340,6 +340,18 @@ class HostStack(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sf.generate("nic", self.root)
 
+    def test_cezar_folder_reads_orca_stack(self):
+        """HOM-1275: deploy/cezar moved to deploy/orca; the cezar service folder keeps its facts."""
+        write(self.root, "deploy/orca/manifest.json", """{"targets": ["ct104"], "files": [
+          {"src": "o.timer", "dest": "/etc/systemd/system/o.timer", "mode": "0644"}]}""")
+        write(self.root, "deploy/orca/o.timer", "[Timer]\nOnCalendar=daily\n")
+        write(self.root, ".ai/cezar/services/cezar/agent.yaml", "service: cezar\nkind: host\n")
+        out = sf.generate("cezar", self.root)
+        self.assertIn("manifest `deploy/orca/manifest.json`, `ssh pve-op deploy orca`", out)
+        self.assertIn("`o.timer`: `daily`", out)
+        self.assertIn("from deploy/orca/, Homepage", out)
+        self.assertEqual(sf.inputs_of("cezar", self.root)[0], "deploy/orca/")
+
     def test_invariants_need_compose(self):
         self.assertEqual(sf.check_invariants("bar", self.root), [])
         write(self.root, ".ai/cezar/services/bar/invariants.yaml", INVARIANTS.replace("foo", "bar"))
@@ -395,7 +407,7 @@ class ModuleInvariants(unittest.TestCase):
 class Repo(unittest.TestCase):
     def test_generated_at_is_last_change(self):
         """HOM-508 (OKF v0.3 §5.2): generated.at keeps the old instant while the facts are the same."""
-        want = sf.FRONTMATTER.format(s="foo", at=sf.AT_PLACEHOLDER) + "\nbody\n"
+        want = sf.FRONTMATTER.format(s="foo", d="deploy/foo", at=sf.AT_PLACEHOLDER) + "\nbody\n"
         now = sf.dt.datetime(2026, 11, 23, 12, 0, tzinfo=sf.dt.timezone.utc)
         first = sf.stamp(want, None, now)
         self.assertIn("generated: {by: service-facts/1, at: 2026-11-23T12:00:00Z}", first)
@@ -417,6 +429,41 @@ class Repo(unittest.TestCase):
             self.assertIn(f".ai/modules/{m}/agent/invariants.yaml", checked)
         for rel, s in checked.items():
             self.assertEqual(sf.check_invariants(s, rel=rel), [])
+
+
+
+class Resolver(unittest.TestCase):
+    """HOM-1153: stack paths come from scripts/smoke/stosy.py."""
+
+    def test_a1_paths_of_today(self):
+        for n in sorted(os.listdir(os.path.join(ROOT, "deploy"))):
+            if os.path.isdir(os.path.join(ROOT, "deploy", n)):
+                self.assertEqual(sf.inputs_of(n)[0], f"deploy/{n}/", n)
+
+    def test_a2_new_place(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        kod = ".ai/modules/foo/kod"
+        write(d.name, f"{kod}/docker-compose.yml", COMPOSE)
+        write(d.name, f"{kod}/manifest.json", '{"ct": "101"}')
+        write(d.name, f"{kod}/.env.example", ENV_EXAMPLE)
+        write(d.name, ".ai/modules/foo/card.md", MODULE_CARD.replace("deploy/foo/**", f"{kod}/**"))
+        write(d.name, ".ai/modules/foo/agent/invariants.yaml", INVARIANTS)
+        write(d.name, ".ai/modules/h/kod/manifest.json",
+              json.dumps({"targets": ["pve"], "files": [{"src": "a.timer", "dest": "/etc/systemd/system/a.timer"}]}))
+        write(d.name, ".ai/modules/h/kod/a.timer", "[Timer]\nOnCalendar=daily\n")
+        self.assertEqual(sf.module_targets(d.name), {"foo": "foo"})
+        self.assertEqual(sf.inputs_of("foo", d.name)[0], f"{kod}/")
+        out = sf.generate("foo", d.name)
+        self.assertIn(f"manifest `{kod}/manifest.json`", out)
+        self.assertIn("FOO_SECRET", out)
+        self.assertIn(f"from {kod}/, Homepage", out)  # HOM-1272: header names the moved stack
+        self.assertNotIn("deploy/foo/", out)
+        host = sf.generate("h", d.name)
+        self.assertIn("manifest `.ai/modules/h/kod/manifest.json`", host)
+        self.assertIn("`a.timer`: `daily`", host)
+        rel = ".ai/modules/foo/agent/invariants.yaml"
+        self.assertNotIn("host stack lacks", "\n".join(sf.check_invariants("foo", d.name, rel)))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3), the Cezar service folders and the local modular-monolith extensions.
-generated: {by: claude-code/homelab, at: 2026-12-05T11:54:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T13:02:00Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 
@@ -40,7 +40,7 @@ Rules:
 - Path fields (`superseded_by`, `sources[].resource`) and links resolve from the file's directory; a leading `/` resolves from `.ai/` (SPEC §6). A repo file outside `.ai/` (`docs/`, `CLAUDE.md`, `deploy/`) is not in the bundle: use its URL `https://github.com/pawellinkshell/homelab/blob/main/<path>`. A bare `docs/x.md` is the v0.2 form and fails the check.
 - Link concepts, not navigation: `index.md` and `log.md` are not concepts, so name them as a path in backticks.
 - When a card grows past 60 lines, split it.
-- Layout by domain (HOM-451): `domain` names one of the 7 event-storming domains (a context file such as `documents` counts under its `parent`), or `cross-cutting` for entry points (`quickstart`). `.ai/okf/index.md` has one section per domain, heading `## <name_pl> (`<domain>`)` plus `## Cross-cutting`; list a card in its domain's section. A new card also gets a row in [quickstart](okf/quickstart.md) when it answers a new kind of task.
+- Layout by domain (HOM-451): `domain` names one of the 7 event-storming domains (a context file such as `documents` counts under its `parent`), or `cross-cutting` for entry points (`quickstart`). `.ai/okf/index.md` has one section per domain, heading `## <name_pl> (`<domain>`)` plus `## Cross-cutting`. The index is generated (HOM-1113): `scripts/okf/indeks.py` lists every card of `.ai/okf/`, the service folders and the four roots in its `domain` section (a module card in its `parent` domain), row `* [<name>](<path>) - <description>`; never edit it by hand, run `python3 scripts/okf/indeks.py --write` after adding, moving or re-describing a card (without `--write` it checks and exits 1 on a difference; `check_okf` in `run_checks.py` fails on the same difference with that command). A new card also gets a row in [quickstart](okf/quickstart.md) when it answers a new kind of task.
 - Link a new card from at least one related card (not only from the index or `quickstart`): a card without such a link is an orphan in the knowledge graph.
 - Never secrets; names of tokens and paths only.
 
@@ -73,7 +73,7 @@ A card whose content moved keeps a pointer file: frontmatter `type`, `descriptio
 
 ## Service folders (HOM-380)
 
-Each service gets a folder `.ai/cezar/services/<service>/` (folder name = `deploy/<service>/`, English). A domain agent reads it instead of the whole repo. Cross-cutting cards (agent-workflow, host-access, network-ip, backup, secrets, token-economy) stay in `.ai/okf/`.
+Each service gets a folder `.ai/cezar/services/<service>/` (folder name = `deploy/<service>/`, English). A domain agent reads it instead of the whole repo. Being retired (HOM-867 T7): module agents read `.ai/modules/<m>/`, platform and host agents read a copy of these five files in `.ai/platform/services/<s>/agent/` (HOM-1137: tier card `card.md` without `service`/`domain`, `generated.md` written by `service_facts.py`); no tool reads the old folder. Cross-cutting cards (agent-workflow, host-access, network-ip, backup, secrets, token-economy) stay in `.ai/okf/`.
 
 | File | Written by | Content |
 |---|---|---|
@@ -114,7 +114,7 @@ Module file roles (`.ai/modules/<m>/`):
 | `card.md` | hand | OKF card (format above, at most 60 lines): contract and routing; `code_refs: [deploy/<x>/**]` points at the code (no second `manifest.json`) |
 | `generated.md` | generator only | computed facts; never edit by hand |
 | `agent/AGENT.md` | hand | the module agent's instructions |
-| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract read by `scripts/agent/kontekst`, `scripts/agent/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Rule (HOM-928): the module file wins**: when both `.ai/modules/<m>/agent/agent.yaml` and `.ai/cezar/services/<m>/agent.yaml` exist, the tools read only the module one (and its `invariants.yaml`); `check_okf.py` warns while the old file differs in a contract key and fails a change that edits the shadowed old file. While the old folder exists, a module role may also edit its `card.md` and `generated.md` |
+| `agent/agent.yaml` | hand | engine-neutral contract (`model`, `context`, `write_paths`, …), the platform contract read by `scripts/agent/kontekst`, `scripts/agent/affected-paths` and the hooks `macierz-akcji`, `straznik-odczytu`. **Rule (HOM-928): the module file wins**: when both `.ai/modules/<m>/agent/agent.yaml` and `.ai/cezar/services/<m>/agent.yaml` exist, the tools read only the module one (and its `invariants.yaml`); `check_okf.py` warns while the old file differs in a contract key and fails a change that edits the shadowed old file. The hooks no longer grant the old `card.md`/`generated.md` (HOM-1137): a change of a code ref of the old card adds `OKF-unchanged: services/<m>` until T7 |
 | `agent/events.yaml` | hand | events the module emits and consumes: `events.yaml` of Service folders without `consumers`/`producer` (Invariant 1) |
 | `agent/invariants.yaml` | hand | checkable rules, kinds as in Service folders; `service_facts.py` checks them against `deploy/<s>/docker-compose.yml`, `<s>` = the module's `deploy/<s>/**` code ref, else `<m>` (HOM-992) |
 | `skills/<s>/SKILL.md` | hand | a procedure loaded by path; NOT a Claude Code skill (never in `.claude/skills/`) |
@@ -181,7 +181,7 @@ hoststats: {name: Paperless-ngx}
 
 Local extensions (HOM-892): `check_okf.py` also reads every `.md` under `.ai/infra`, `.ai/platform`, `.ai/domains` and `.ai/modules` for the bundle and body-link rules, and fails on an `@/` or `okf:` body link, `superseded_by`, `code_refs` or `docs` entry that does not resolve (no `card.md` ancestor, no card or two, no file); `check_links.py` fails on such links in any Markdown file.
 
-Tiers (HOM-871): `check_okf.py` loads `.ai/infra/**/card.md`, `.ai/platform/**/card.md`, `.ai/domains/<d>/card.md` and `.ai/modules/<m>/card.md` as cards (id `<root>/<path>` as in `okf:`; same frontmatter, 60-line, `code_refs` and drift rules, `@/` expanded; no `.ai/okf/index.md` entry and no `domain` key). It fails when a file under `.ai/modules/<A>/` names another module (`okf:modules/<B>`, `.ai/modules/<B>/`, `.ai/cezar/services/<B>/` or a relative link there; one error per file and module), on `consumers`/`producer` keys in a module's `agent/events.yaml`, on a module card without `parent: <d>` (plain domain name) or a `parent` without `.ai/domains/<d>/card.md`, on a domain card without `.ai/cezar/domains/<d>.yaml` (until T7), and on a `wiring.yaml` naming a module whose `parent` is another domain. Empty roots pass.
+Tiers (HOM-871): `check_okf.py` loads `.ai/infra/**/card.md`, `.ai/platform/**/card.md`, `.ai/domains/<d>/card.md` and `.ai/modules/<m>/card.md` as cards (id `<root>/<path>` as in `okf:`; same frontmatter, 60-line, `code_refs` and drift rules, `@/` expanded; listed by `scripts/okf/indeks.py` in `.ai/okf/index.md` (HOM-1113), no `domain` key required). It fails when a file under `.ai/modules/<A>/` names another module (`okf:modules/<B>`, `.ai/modules/<B>/`, `.ai/cezar/services/<B>/` or a relative link there; one error per file and module), on `consumers`/`producer` keys in a module's `agent/events.yaml`, on a module card without `parent: <d>` (plain domain name) or a `parent` without `.ai/domains/<d>/card.md`, on a domain card without `.ai/cezar/domains/<d>.yaml` (until T7), and on a `wiring.yaml` naming a module whose `parent` is another domain. Empty roots pass.
 
 `scripts/okf/service_facts.py` (run by `run_checks.py` on every change) fails when `generated.md` differs from what `deploy/` gives (fix: `python3 scripts/okf/service_facts.py --write <service>`) and the change (diff against `CEZ_BASE` or `main`) touches its inputs (`deploy/<service>/`, Homepage `services.yaml`, `deploy/nightly-backup/`, `scripts/okf/`, the service folder); otherwise, and always for `PR_AUTHOR=renovate[bot]`, it only warns. A broken `invariants.yaml` rule (service folder or module) and a `module.yaml` that breaks its [format](#moduleyaml-runner-contract-t5) always fail.
 

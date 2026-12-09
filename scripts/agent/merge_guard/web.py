@@ -57,10 +57,9 @@ from . import __main__ as dispatcher
 from . import account as account_files
 from . import executor as executor_mod
 from . import engine, github_reporter, shadow, sources, tryb, wdrozenie
-from .model import Action, Facts, Stage
+from .model import RUN_LIMIT_DETAIL, Action, Facts, Stage
 
 PAGE = os.path.join(sources.HERE, "panel.html")
-USAGE_SCRIPT = os.path.join(sources.ROOT, "deploy", "claude-usage", "claude-usage")
 ENV_FILE, CONFIG_KEY, PLANS = account_files.ENV_FILE, account_files.CONFIG_KEY, account_files.PLANS
 DEFAULT_PORT = 8090
 USAGE_TTL, MIN_USAGE_TTL = 60, 10
@@ -118,10 +117,15 @@ def retry_after(headers, now):
         return None
 
 
+def usage_script(root=sources.ROOT):
+    """claude-usage in the directory the resolver names for its stack."""
+    return os.path.join(root, sources.stosy().katalog("claude-usage", root=root), "claude-usage")
+
+
 class Account:
     """The plan and the limit of the account Claude Code is logged in to right now."""
 
-    def __init__(self, env, script=USAGE_SCRIPT, env_file=ENV_FILE, ttl=USAGE_TTL,
+    def __init__(self, env, script=None, env_file=ENV_FILE, ttl=USAGE_TTL,
                  clock=time.time, usage_file=None):
         self.script, self.env_file, self.ttl, self.clock = script, env_file, ttl, clock
         self.usage_file = usage_file
@@ -143,7 +147,7 @@ class Account:
 
     def _module(self):
         """A fresh copy of claude-usage: its CREDENTIALS is set per account."""
-        return sources._load("merge_guard_claude_usage", self.script)
+        return sources._load("merge_guard_claude_usage", self.script or usage_script())
 
     plan = staticmethod(account_files.plan_of)
 
@@ -406,8 +410,9 @@ def read_executor(log):
     for r in stored if isinstance(stored, list) else ():
         if isinstance(r, dict) and _int(r.get("pr")) and all(
                 isinstance(r.get(f), str) for f in ("sha", "stage", "state")):
+            limited = r["state"] == "nieznane" and _text(r.get("detail")).startswith(RUN_LIMIT_DETAIL)
             results[(r["pr"], r["sha"], r["stage"])] = (
-                r["state"], _finite(r.get("reset_at")), _finite(r.get("at")))  # newest last
+                "limit_recenzji" if limited else r["state"], _finite(r.get("reset_at")), _finite(r.get("at")))  # newest last
     return keys, results
 
 
@@ -571,7 +576,7 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, inte
             state, reset_at, at = results.get((pr, sha, stage)) or (None, None, None)
             before = unknown.get(stage) if _int(unknown.get(stage)) else 0
             ask = {"PASS": None, "FAIL": "ESCALATE" if last_round else "RETURN_FOR_FIX",
-                   "LIMIT": "LIMIT",
+                   "LIMIT": "LIMIT", "limit_recenzji": "ESCALATE",
                    "nieznane": engine.after_unknown(before + 1).value}.get(state, "?")
             if state == "LIMIT":  # engine._limit_end: a later reset time, else 5 h after it
                 end = reset_at if reset_at and at and reset_at > at else (
@@ -585,6 +590,9 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, inte
             ask = "LIMIT"  # the queue-wide Claude pause holds a new attempt (engine.ATTEMPTS)
             ends.append(held)
         asks[stage] = ask
+    if any((results.get((pr, sha, x)) or (None,))[0] == "limit_recenzji" for x in stages):
+        # the engine's drop (HOM-1188): a PR past the run limit gets no return and no new run
+        asks = {x: None if a in ("RETURN_FOR_FIX", "START", "RETRY") else a for x, a in asks.items()}
     wanted = [a for a in asks.values() if a]
     if "?" in wanted:  # a result the panel cannot read: say so, the next tick decides
         return item("wynik", "Wynik zapisany; następny przebieg zdecyduje", due)
@@ -597,6 +605,9 @@ def _step(item, action, stages, row_keys, keys, results, row, pr, sha, due, inte
         return item("w_toku", "Uruchomiono: %s; czeka na wynik" % named, stages=chosen,
                     since=_iso(min(since)) if since else None)
     kind, text = STEP_TEXT[best]
+    if best == "ESCALATE" and any((results.get((pr, sha, x)) or (None,))[0] == "limit_recenzji"
+                                  for x in chosen):
+        text = "limit recenzji: " + text
     if best == "LIMIT":
         until = max(ends) if len(ends) == len(chosen) else None
         at = due + max(0, math.ceil((until - due) / interval)) * interval if until else None
@@ -709,7 +720,7 @@ ROW_FIELDS = ("title", "sha", "klasa", "action", "stages", "reason", "rounds", "
 
 def rounds_offer(row):
     """HOM-1011: what the page's „Dodaj rundy” form offers for a row with used-up rounds, else None:
-    `od` = the smallest useful grant (github_reporter.needed_grant), `do` = 9, `bazowe` = the
+    `od` = the smallest useful grant (github_reporter.needed_grant), `do` = engine.MAX_EXTRA, `bazowe` = the
     engine's rounds, `hom` = the first HOM-xx of the title (the owner can change it), `port` of
     merge-guard-rundy. The page only links to that service's own form: the TOTP code is never typed
     into this page, which `claude` serves (an agent could change it), and this process writes
@@ -717,7 +728,7 @@ def rounds_offer(row):
     if row.get("exhausted") is not True or row.get("action") not in ("ESCALATE", "WAIT_OWNER"):
         return None
     hom = HOM_RE.search(row.get("title") or "") if isinstance(row.get("title"), str) else None
-    return {"od": github_reporter.needed_grant(row), "do": 9, "bazowe": engine.MAX_ROUNDS,
+    return {"od": github_reporter.needed_grant(row), "do": engine.MAX_EXTRA, "bazowe": engine.MAX_ROUNDS,
             "hom": hom.group(0) if hom else None, "port": RUNDY_PORT}
 
 

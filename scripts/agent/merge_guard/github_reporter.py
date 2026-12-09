@@ -5,7 +5,9 @@ else is written: no agent, review, merge or deploy starts from here (the executo
 the live classes). Every open PR is reported, always (K7, HOM-855: no switch; also under the fuse
 SHADOW_MODE=all, then with shadow decisions); a class C PR that passed every gate gets `success`
 (HOM-832) and the checklist line „Dla właściciela”: that line is how the owner learns it is ready.
-Renovate PRs get `success` „nie dotyczy”, so the required check on `main` never blocks them.
+Renovate PRs get their real state (HOM-1185): `pending` while CI, `renovate/stability-days` or Jev
+wait or a gate holds, `success` once merge-guard hands the head to automerge (status only, no
+checklist comment).
 
 - Check: by default (`MERGE_GUARD_CHECK_KIND=status`, owner decision HOM-818) a commit status with
   the context `merge-guard` on the PR head (`POST statuses/<sha>`); a required status in Branch
@@ -29,7 +31,7 @@ States of the check (PR head; a status shows `pending` for `in_progress` and `ac
 pause), `success` (every gate passed: ready to merge / handed to the deploy; for class C ready for
 the owner's merge), `failure` (a FAIL that goes back for a fix), `action_required` (the owner
 must decide: an escalation or the fix rounds used up, HOM-860 D3; a commit status shows it as
-`pending`, so a required check never passes on it). Renovate PRs get `success` "nie dotyczy", so a required check does not stop their automerge.
+`pending`, so a required check never passes on it). Renovate PRs are reported the same way.
 """
 import hashlib
 import json
@@ -62,7 +64,8 @@ JQ = "{id: .id, html_url: .html_url} | tojson"
 GLYPH = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "w_toku": "⏳ w toku", "brak": "· jeszcze nie",
          "nieznane_1": "⚠️ nieznane (1)", "nieznane_2": "⚠️ nieznane (2)", "LIMIT": "⏸ limit",
          "nie_dotyczy": "— nie dotyczy",
-         "za_main": "↻ w tyle za main (bez rundy)"}
+         "za_main": "↻ w tyle za main (bez rundy)",
+         "limit_recenzji": "⛔ limit recenzji (bez powtórki)"}
 STAGE_NAMES = (("wejscie", "Wejście"), ("ci", "CI"), ("run_checks", "run_checks"),
                ("recenzja_claude", "Recenzja Claude"), ("recenzja_codex", "Recenzja Codex"),
                ("ewaluacja", "Ewaluacja"))
@@ -188,9 +191,6 @@ def conflict(facts, decision):
 def outcome(facts, decision, row):
     """The state of the check for a PR head, or None when nothing is to be said (merged, closed)."""
     action = decision.action
-    if facts.renovate and not facts.shared_with:  # HOM-865: a shared head is held, Renovate too
-        return Outcome("completed", "success", "nie dotyczy: PR Renovate",
-                       "PR Renovate jest poza merge-guard (scala go Renovate).")
     if action == Action.DONE:
         return None
     reason = row.get("reason") or ""
@@ -210,7 +210,9 @@ def outcome(facts, decision, row):
         status, conclusion, title = "completed", "success", OWNER_MERGE_TITLE
     elif action in (Action.ESCALATE, Action.WAIT_OWNER, Action.ASK_OWNER_MERGE):
         status, conclusion = "completed", "action_required"
-        title = "Czeka na właściciela: " + ACTION_PL[action.value]
+        statuses = row.get("statuses") or {}
+        limited = any(statuses.get(s.value) == "limit_recenzji" for s in decision.stages)
+        title = "Czeka na właściciela: " + ("limit recenzji" if limited else ACTION_PL[action.value])
     elif action in (Action.MERGE, Action.DEPLOY) or (
             action in (Action.WAIT, Action.RETRY) and decision.stages == (Stage.MERGE,)):
         # K5: a merge retry keeps `success` (the gates passed; the merge call failed, HOM-824)
@@ -229,7 +231,7 @@ OWNER_ACTIONS = ("ESCALATE", "WAIT_OWNER", "ASK_OWNER_MERGE")
 FOOTER_SHADOW = ("<sub>Bezpiecznik `SHADOW_MODE=all`: merge-guard niczego nie uruchamia ani nie "
                  "scala; recenzję (`pr-review`) i scalenie (`automerge`) prowadzą sesje.</sub>")
 FOOTER_LIVE = ("<sub>merge-guard sam uruchamia testy, recenzję Claude'a%s i "
-               "ewaluację tego PR-a (ewaluacja zawsze po recenzjach). %s</sub>")
+               "ewaluację tego PR-a (ewaluacja przed recenzjami, które czytają jej wynik dla tej głowy). %s</sub>")
 FOOTER_MERGE_OWNER = ("Klasa C: scala tylko właściciel, nigdy automerge; po zaliczeniu wszystkich "
                       "bram check `merge-guard` ma stan `success`, więc wystarczy zwykły przycisk "
                       "scalenia.")
@@ -262,7 +264,8 @@ def footer_live(klasa, conflicted=False):
 def needed_grant(row):
     """The smallest grant of the rounds file that lets a snapshot row with used-up rounds through
     one more round: the reader takes the largest grant of a PR, so above the grant in use, and a
-    budget above every round burned so far (review B5 of ae6c8bf). Past 9 only closing is left;
+    budget above every round burned so far (review B5 of ae6c8bf). Past engine.MAX_EXTRA (the cap,
+    HOM-1252) only closing is left;
     the panel's „Dodaj rundy” (HOM-1011) starts its choice here."""
     granted = max(0, (row.get("max_rounds") or engine.MAX_ROUNDS) - engine.MAX_ROUNDS)
     rounds = row.get("rounds") if isinstance(row.get("rounds"), int) else 0
@@ -278,10 +281,13 @@ def owner_line(row, conflicted=False):
     if conflicted:
         return CONFLICT_LINE
     if row.get("exhausted"):
+        limited = "limit_recenzji" in (row.get("statuses") or {}).values()
+        prefix = "limit recenzji (pr-review, kod 5); " if limited else ""
         needed = needed_grant(row)
-        if needed > 9:
-            return "limit rund wyczerpany (%s), ponad 9 dodatkowych: zamknij PR" % _rounds(row)
-        return ("limit rund wyczerpany (%s): „Dodaj rundy” w panelu merge-guard z kodem TOTP "
+        if needed > engine.MAX_EXTRA:
+            return prefix + "limit rund wyczerpany (%s), ponad %d dodatkowych: zamknij PR" % (
+                _rounds(row), engine.MAX_EXTRA)
+        return prefix + ("limit rund wyczerpany (%s): „Dodaj rundy” w panelu merge-guard z kodem TOTP "
                 "(HOM-1011), albo dopisz w CT 103 do `/etc/homelab/merge-guard-rundy` "
                 "linię `%s %d HOM-xx` (jedna runda więcej), albo zamknij PR"
                 % (_rounds(row), row.get("pr") or "<PR>", needed))

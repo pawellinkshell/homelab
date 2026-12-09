@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests of check_forma.py (HOM-645): A1 commit form, A2 PR body form."""
+import json
 import os
 import subprocess
 import sys
@@ -123,6 +124,26 @@ class PrTests(unittest.TestCase):
                          ("docs(okf): long subject cut here (HOM-645)", "Body"))
         self.assertEqual(cf.full_message("fix: x (HOM-1)", "b"), ("fix: x (HOM-1)", "b"))
 
+    def test_pr_mode_skips_merge_commits(self):  # HOM-1242 A1, HOM-1259: `gh pr view` has no parents
+        view = {"title": "t", "body": "b", "author": {"login": "x"}, "commits": [
+            {"oid": "aaa1111", "messageHeadline": "merge main (HOM-1201)", "messageBody": "",
+             "authoredDate": "2026-12-08T10:00:00Z"},
+            {"oid": "bbb2222", "messageHeadline": "fix: x (HOM-1)", "messageBody": "",
+             "authoredDate": "2026-12-08T10:00:00Z"}]}
+        rest = '{"sha":"aaa1111","parents":2}\n{"sha":"bbb2222","parents":1}\n'
+
+        def gh(*args):
+            if args[:2] == ("pr", "view"):
+                return json.dumps(view)
+            return rest if "commits" in args[2] else ""
+        old, cf.gh = cf.gh, gh
+        try:
+            commits = cf.gh_pr(7)[3]
+        finally:
+            cf.gh = old
+        self.assertEqual([c[0] for c in commits], ["bbb2222"])
+        self.assertEqual(cf.commits_findings(commits), [])
+
     def test_commit_prefix(self):
         out = cf.commits_findings([("abcdef1234", "Add x", "", None)])
         self.assertTrue(out and out[0].startswith("commit abcdef1: "), out)
@@ -146,6 +167,10 @@ class BodyLinesTests(unittest.TestCase):
 
     def test_a2_deploy_with_line_passes(self):
         self.assertEqual(self.found(self.DEPLOY, "Wdrożenie: ssh pve-op app-deploy poczta, smoke OK"), [])
+
+    def test_a2_module_code_needs_the_line(self):  # HOM-1254 A3: .ai/modules/<x>/kod/ like deploy/<x>/
+        out = self.found([{"filename": ".ai/modules/poczta/kod/docker-compose.yml", "status": "modified"}])
+        self.assertTrue(any("Wdrożenie:" in x for x in out), out)
 
     def test_a2_empty_line_fails(self):
         self.assertEqual(len(self.found(self.DEPLOY, "Wdrożenie:")), 1)
@@ -196,6 +221,66 @@ class BodyLinesTests(unittest.TestCase):
     def test_findings_never_quote_author_text(self):
         out = self.found(self.ORCA, "Eval: redakcyjna")
         self.assertNotIn("Eval: redakcyjna", "".join(out))
+
+
+class GitFilesTests(unittest.TestCase):
+    """HOM-1140: paths that Git C-quotes come back as they are, so class and line rules see them."""
+    OLD_NAME = "deploy/spliit/ź.yml"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(setattr, cf, "ROOT", cf.ROOT)
+        cf.ROOT = tmp.name
+        cf.git("init", "-q")
+        self.commit({self.OLD_NAME: b"".join(b"%d\n" % i for i in range(50))})
+        self.base = cf.git("rev-parse", "HEAD").strip()
+
+    def commit(self, files):
+        for name, data in files.items():
+            path = os.path.join(cf.ROOT, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(data)
+        cf.git("add", "-A")
+        cf.git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+               "commit", "-q", "-m", "x")
+
+    def test_non_ascii_path_unquoted(self):  # A1
+        self.commit({"deploy/spliit/ż.yml": b"a\n"})
+        self.assertEqual(cf.git_files(self.base),
+                         [{"filename": "deploy/spliit/ż.yml", "status": "added"}])
+
+    def test_control_and_quote_path_unquoted(self):  # A2
+        names = ["docs/a\tb.md", "docs/c\"d.md", "docs/e\r\nf.md", os.fsdecode(b"docs/\xff.md")]
+        self.commit(dict.fromkeys(names, b"a\n"))
+        self.assertEqual(sorted(f["filename"] for f in cf.git_files(self.base)), sorted(names))
+
+    def test_rename_source_unquoted(self):  # A3; the file after the rename keeps its own status
+        os.rename(os.path.join(cf.ROOT, self.OLD_NAME), os.path.join(cf.ROOT, "a\tż.yml"))
+        self.commit({"docs/x.md": b"a\n"})
+        self.assertEqual(cf.git_files(self.base), [
+            {"filename": "a\tż.yml", "status": "renamed", "previous_filename": self.OLD_NAME,
+             "changes": 0},  # HOM-1278: an exact rename (R100) has no changed lines
+            {"filename": "docs/x.md", "status": "added"}])
+
+    def test_pure_stack_move_keeps_class_b(self):  # HOM-1278: check_forma sees `changes` of a move
+        new = ".ai/modules/spliit/kod/ź.yml"
+        os.makedirs(os.path.join(cf.ROOT, ".ai/modules/spliit/kod"))
+        os.rename(os.path.join(cf.ROOT, self.OLD_NAME), os.path.join(cf.ROOT, new))
+        self.commit({})
+        files = cf.git_files(self.base)
+        self.assertEqual(files, [{"filename": new, "status": "renamed",
+                                  "previous_filename": self.OLD_NAME, "changes": 0}])
+        self.assertEqual(cf.klasa(files), "B")
+
+    def test_quoted_class_b_path_needs_deploy_line(self):  # A4
+        self.commit({self.OLD_NAME: b"a\n"})
+        files = cf.git_files(self.base)
+        self.assertEqual(cf.klasa(files), "B")
+        out = cf.pr_findings("Tytuł", body(klasa="B"), files, ISSUE)
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("Wdrożenie:", out[0])
 
 
 class Head(unittest.TestCase):

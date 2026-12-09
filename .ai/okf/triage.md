@@ -4,7 +4,7 @@ description: Homelab failure triage (HOM-689): scripts/triage/zbierz digests fai
 domain: agent-factory
 code_refs: [scripts/triage/zbierz, scripts/triage/triage, scripts/triage/test_triage.py, scripts/triage/fixtures/**, .ai/orca/workflows/triage.yaml]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-11-27T15:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-08T21:45:00Z}
 stale_after: "2027-02-25"
 ---
 # Triage of failure signals
@@ -18,7 +18,7 @@ Part of [owner-loop](owner-loop.md). Same shape as [hygiene-review](hygiene-revi
 - Workflow `.ai/orca/workflows/triage.yaml`: `collect` (check, digest to `<git dir>/triage-skrot.md`) → `triage` (Sonnet, read-only, `triage.json` + last answer `TRIAGE:` with a json block) → `check` (`triage sprawdz --run-file`: also refuses a digest whose sha256 differs from the `SKROT-SHA` that `collect` printed; 1 fix round) → `pusty` (no ranked problems → end `empty`) → gate `owner` (9 h) → `ok` | `rejected`.
 - `triage sprawdz`: evidence lines verbatim in the digest, every digest id ranked or in `pozostale` with a reason, at most 5 ranked, `obszar` ∈ `.ai/cezar/obszary.yaml` or `brak`, `karta` exists.
 - `triage cykl` (one tick; the CT 103 timer every 15 min lands with HOM-690, none is installed now): a finished run with `owner.approve`, a report of valid shape (`ksztalt`) whose canonical sha256 equals the `TRIAGE-SHA` the `check` step printed for triage.json → `triage zglos --tak` = `scripts/agent/linear create --key triage-<id>` (one issue per problem across runs), label `Obszar/<obszar>`, priority 1/2 for krytyczna/wysoka; a malformed report is logged and dropped, a Linear error (exit 3) keeps the run for the next tick, at most 8 tries (`MAX_PROB_ZGLOSZENIA`, 2 h), then drops it; else starts a run in slots 07:15 / 17:15 (open 2 h, CT 103 local time). State `~/.local/state/homelab/triage.json`.
-- Starting (and so `cykl`) needs `triage` in `START_WORKFLOWS` of `scripts/orca/rejestr.py` and `deploy/cezar/orca-rejestr-http` (class C).
+- Starting (and so `cykl`) needs `triage` in `START_WORKFLOWS` of `scripts/orca/rejestr.py` and `deploy/orca/orca-rejestr-http` (class C).
 
 ## Do
 - Session: `python3 -I scripts/triage/zbierz --bez-stanu` on CT 104 (skill `homelab-triage` planned in HOM-690).

@@ -105,6 +105,50 @@ class TestBuilder(unittest.TestCase):
         self.assertEqual(a["langfuse.trace.output"], "Sprawdzam.")
         self.assertEqual(gens[0]["startTimeUnixNano"], str(1795428005 * 10 ** 9))
 
+    def test_advisor_iterations_in_usage_details(self):
+        # HOM-1095 A1: advisor tokens are not in the top-level usage; they get advisor_* keys.
+        b = li.Builder({}, lambda model, u: 0.5)
+        u = {"input_tokens": 20, "output_tokens": 30, "iterations": [
+            {"type": "message", "input_tokens": 10, "output_tokens": 10},
+            {"type": "advisor_message", "model": "claude-opus-5-5", "input_tokens": 7000,
+             "cache_read_input_tokens": 500, "output_tokens": 300},
+            {"type": "message", "input_tokens": 10, "output_tokens": 20}]}
+        b.line(dict(LINES[1], message=dict(LINES[1]["message"], usage=u)), start=True)
+        gen, = by_type(b.batch(), "generation")
+        self.assertEqual(json.loads(attrs(gen)["langfuse.observation.usage_details"]),
+                         {"input": 20, "output": 30, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
+                          "advisor_input": 7000, "advisor_output": 300, "advisor_cache_read_input_tokens": 500,
+                          "advisor_cache_creation_input_tokens": 0})
+
+    def test_main_reads_advisor_usage_from_transcript(self):
+        # HOM-1095 A1: the whole reader, from a transcript file to the sent generation span.
+        u = {"input_tokens": 20, "output_tokens": 30, "iterations": [
+            {"type": "message", "input_tokens": 10, "output_tokens": 10},
+            {"type": "advisor_message", "model": "claude-opus-5-5", "input_tokens": 7000, "output_tokens": 300},
+            {"type": "message", "input_tokens": 10, "output_tokens": 20}]}
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d, "p", "s-1.jsonl")
+            f.parent.mkdir()
+            f.write_text("\n".join(json.dumps(e) for e in [LINES[0], dict(
+                LINES[1], message=dict(LINES[1]["message"], usage=u))]) + "\n")
+            sent = []
+            saved = {k: getattr(li, k) for k in ("PROJECTS", "STATE", "handoff_sessions", "_task_cost",
+                                                  "send", "load_keys")}
+            try:
+                li.PROJECTS, li.STATE = d, Path(d, "state.json")
+                li.handoff_sessions = lambda: {}
+                li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u: None)})
+                li.send = lambda spans, keys: sent.extend(spans) or 0
+                li.load_keys = lambda: {}
+                with unittest.mock.patch("sys.stdout", io.StringIO()):
+                    self.assertEqual(li.main([]), 0)
+            finally:
+                for k, v in saved.items():
+                    setattr(li, k, v)
+        gen, = by_type(sent, "generation")
+        usage = json.loads(attrs(gen)["langfuse.observation.usage_details"])
+        self.assertEqual((usage["advisor_input"], usage["advisor_output"]), (7000, 300))
+
     def test_tool_span_with_result_and_error(self):
         b, spans = build()
         tool = by_type(spans, "tool")[0]

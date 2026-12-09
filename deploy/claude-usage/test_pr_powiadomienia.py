@@ -56,6 +56,14 @@ class Pending(unittest.TestCase):
         return [i["key"] for i in pp.pending(state, list(merged), list(open_prs), list(runs), MAIN,
                                              ws or {}, hb or {}, NOW, fixed)]
 
+    def test_old_merges_not_news(self):
+        # HOM-1204 A2: a backlog queued while the webhook file was missing must not flood the phone
+        def m(n, h):
+            p = pr(n)
+            p["mergedAt"] = dt.datetime.fromtimestamp(NOW - h * 3600, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            return p
+        self.assertEqual(self.keys({"merged": []}, [m(1, 30), m(2, 2), pr(3)]), ["merged:2", "merged:3"])
+
     def test_merged_once_renovate_skipped(self):
         st = {"merged": [1]}
         merged = [pr(1), pr(2), pr(3, who=BOT)]
@@ -696,6 +704,52 @@ class PoCiNoOp(unittest.TestCase):
             self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
             self.assertLess(time.monotonic() - t0, 10)
             self.assertEqual(os.listdir(home), [])
+
+
+class PrKlasaLines(unittest.TestCase):  # HOM-1196 A1: gh emits U+2028 and friends raw inside a JSON line
+    def test_one_entry_per_file_with_unicode_line_breaks_in_names(self):
+        names = ["docs/a.md"] + ["docs/a%sb.md" % c for c in (" ", " ", "\x85")]
+        out = "".join(json.dumps({"filename": n, "status": "added", "previous_filename": None},
+                                 ensure_ascii=False) + "\n" for n in names)
+        klasy = unittest.mock.Mock()
+        klasy.klasa.return_value = "A"
+        done = subprocess.CompletedProcess([], 0, stdout=out, stderr="")
+        with unittest.mock.patch.object(pp.subprocess, "run", return_value=done), \
+                unittest.mock.patch.object(pp, "_load_file", return_value=klasy):
+            self.assertEqual(pp.pr_klasa(7), "A")
+        self.assertEqual([f["filename"] for f in klasy.klasa.call_args.args[0]], names)
+
+
+class SendViaGate(unittest.TestCase):  # HOM-1240 A1: the agent firewall lets CT 103 reach HA only through the gate :8206
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.tok = os.path.join(self.d.name, "bramka-token")
+        patch = unittest.mock.patch.object(pp, "BRAMKA_TOKEN_FILE", self.tok)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.sent = []
+
+    def post(self, req, timeout):
+        self.sent.append(req)
+        return unittest.mock.MagicMock()
+
+    def test_gate_url_gets_ct103_token(self):
+        with open(self.tok, "w") as f:
+            f.write("sekret\n")
+        self.assertIsNone(pp.send("http://192.168.51.25:8206/api/webhook/abc", {"t": 1}, post=self.post))
+        self.assertEqual(self.sent[0].get_header("Authorization"), "Bearer sekret")
+
+    def test_other_host_gets_no_token(self):
+        with open(self.tok, "w") as f:
+            f.write("sekret\n")
+        self.assertIsNone(pp.send("http://192.168.51.11/api/webhook/abc", {"t": 1}, post=self.post))
+        self.assertIsNone(self.sent[0].get_header("Authorization"))
+
+    def test_gate_url_without_token_file_is_logged_not_sent(self):
+        self.assertEqual(pp.send("http://192.168.51.25:8206/api/webhook/abc", {"t": 1}, post=self.post),
+                         "webhook: brak-tokenu-bramki")
+        self.assertEqual(self.sent, [])
 
 
 if __name__ == "__main__":

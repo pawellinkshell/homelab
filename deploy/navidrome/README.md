@@ -1,6 +1,6 @@
 # Navidrome
 
-Serwer muzyki z `/mnt/crucial/media/muzyka` ([HOM-98](https://linear.app/pawel-linkshell-homelab/issue/HOM-98)). Gra w przeglądarce i w aplikacjach Subsonic na iPhonie (np. Amperfy, Substreamer). Muzykę wgrywasz przez [FileBrowser Quantum](../filebrowser/README.md) do `muzyka-do-importu/` (`albumy/` lub `single/`); [beets](../beets/README.md) porządkuje tagi i przenosi ją do `muzyka/` ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)).
+Serwer muzyki z `/mnt/crucial/media/muzyka` ([HOM-98](https://linear.app/pawel-linkshell-homelab/issue/HOM-98)). Gra w przeglądarce i w aplikacjach Subsonic na iPhonie (np. Amperfy, Substreamer). Muzykę wgrywasz przez [FileBrowser Quantum](../../.ai/modules/filebrowser/kod/README.md) do `muzyka-do-importu/` (`albumy/` lub `single/`); [beets](../beets/README.md) porządkuje tagi i przenosi ją do `muzyka/` ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)).
 
 | Pole | Wartość |
 |---|---|

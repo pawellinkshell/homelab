@@ -213,13 +213,19 @@ STATUS = {"A": "added", "M": "modified", "D": "removed", "R": "renamed", "C": "c
 
 
 def git_files(base, head="HEAD"):
+    # -z: without it Git C-quotes unusual paths; bytes: text mode would turn a CR in a path into LF.
+    out = subprocess.run(["git", "-C", ROOT, "diff", "--name-status", "-z", "-M",
+                          "%s...%s" % (base, head)], check=True, capture_output=True).stdout
+    fields = iter(os.fsdecode(out).split("\0")[:-1])
     files = []
-    for line in git("diff", "--name-status", "-M", "%s...%s" % (base, head)).splitlines():
-        parts = line.split("\t")
-        st = STATUS.get(parts[0][:1], "modified")
-        f = {"filename": parts[-1], "status": st}
+    for code in fields:
+        st = STATUS.get(code[:1], "modified")
+        old = next(fields) if st in ("renamed", "copied") else None
+        f = {"filename": next(fields), "status": st}
         if st == "renamed":
-            f["previous_filename"] = parts[1]
+            f["previous_filename"] = old
+            if code == "R100":  # the files API's `changes`: an exact rename changes no line
+                f["changes"] = 0
         files.append(f)
     return files
 
@@ -244,12 +250,17 @@ def gh_pr(number):
     pr = json.loads(gh("pr", "view", str(number), "--json", "title,body,author,commits"))
     files = []
     for page in gh("api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number,
-                   "--jq", ".[] | {filename, status, previous_filename}").splitlines():
+                   "--jq", ".[] | {filename, status, previous_filename, changes}").splitlines():
         if page.strip():
             files.append({k: v for k, v in json.loads(page).items() if v is not None})
+    # `gh pr view` has no parents (HOM-1259): merge commits, any subject (HOM-1242), come from REST.
+    merges = {m["sha"] for m in (json.loads(x) for x in gh(
+        "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/commits?per_page=100" % number,
+        "--jq", ".[] | {sha, parents: (.parents | length)}").splitlines() if x.strip())
+        if m["parents"] > 1}
     commits = [(c.get("oid", ""),) + full_message(c.get("messageHeadline", ""), c.get("messageBody", ""))
                + (c.get("authoredDate", ""),) for c in pr.get("commits") or []
-               if len(c.get("parents") or []) < 2]
+               if c.get("oid") not in merges]
     return pr.get("title", ""), pr.get("body") or "", files, commits, (pr.get("author") or {}).get("login")
 
 

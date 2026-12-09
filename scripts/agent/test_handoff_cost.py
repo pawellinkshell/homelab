@@ -90,6 +90,31 @@ class HandoffCostTest(unittest.TestCase):
         rep = hc.report(list(rows.values()), 10)
         self.assertEqual(rep["bounded=True"]["change_tokens_mean"], 3300)
 
+    def test_transcript_with_advisor_turn_fills_token_column(self):
+        # HOM-1095 A1: handoff-cost reads a transcript file; the first edit's token column adds the advisor.
+        adv = call("e", 0, "2026-11-18T10:00:00Z", 30)
+        adv["message"]["usage"] = {"input_tokens": 20, "output_tokens": 30, "cache_read_input_tokens": 9000,
+                                   "iterations": [{"type": "message", "input_tokens": 10, "output_tokens": 10},
+                                                  {"type": "advisor_message", "model": OPUS,
+                                                   "input_tokens": 7000, "output_tokens": 300},
+                                                  {"type": "message", "input_tokens": 10, "output_tokens": 20}]}
+        adv["message"]["content"] = [{"type": "tool_use", "name": "Edit", "input": {}}]
+        d = Path(_mkdtemp())
+        (d / "p").mkdir()
+        (d / "p" / "e.jsonl").write_text("\n".join(json.dumps(l) for l in [
+            user("e", "Session HOM-6 · impl · #1: x\n\nBounded Context (HOM-381): Obszar/paperless"), adv]) + "\n")
+        rows = hc.build(hc.sessions(str(d), hc.task_cost().line_cost), "2026-11-18", "2026-11-25")
+        self.assertEqual(rows[0]["change_tokens"], 9050 + 7300)
+        self.assertEqual(rows[0]["unpriced_requests"], 0)
+
+    def test_tokens_count_advisor_iterations(self):
+        # HOM-1095 A1: the token column adds the advisor iterations the top level leaves out.
+        u = {"input_tokens": 20, "output_tokens": 30, "cache_read_input_tokens": 9000, "iterations": [
+            {"type": "message", "input_tokens": 10, "output_tokens": 10, "cache_read_input_tokens": 4500},
+            {"type": "advisor_message", "model": OPUS, "input_tokens": 7000, "output_tokens": 300},
+            {"type": "message", "input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 4500}]}
+        self.assertEqual(hc.tokens(u), 9050 + 7300)
+
     def test_unpriced_advisor_keeps_priced_requests_and_says_incomplete(self):
         # HOM-1081 (review B5): an advisor without a price must not zero the whole reply silently
         c = call("f", 0, "2026-11-22T10:00:00Z", 1000)

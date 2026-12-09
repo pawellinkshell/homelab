@@ -4,12 +4,12 @@ description: Platform service homepage - the start panel that renders one tile p
 domain: foundations
 code_refs: [deploy/homepage/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: homepage
 
-Shared platform service (tier 0, [platform](../../card.md)): a renderer of tiles. Modules bring their tile and, if they want, a state file; this card describes only the renderer and its contract, never what a tile shows. Runs on [krytyczne](okf:infra/compute/krytyczne) (CT 109). Tile rules, hoststats endpoints, layout and probes stay in the agent folder [homepage](../../../cezar/services/homepage/card.md) and cards [homepage-hoststats](../../../okf/homepage-hoststats.md), [homepage-layout](../../../okf/homepage-layout.md), [homepage-monitoring](../../../okf/homepage-monitoring.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Shared platform service (tier 0, [platform](../../card.md)): a renderer of tiles. Modules bring their tile and, if they want, a state file; this card describes only the renderer and its contract, never what a tile shows. Runs on [krytyczne](okf:infra/compute/krytyczne) (CT 109). Tile rules, hoststats endpoints, layout and probes stay in the agent folder [homepage](agent/card.md) and cards [homepage-hoststats](../../../okf/homepage-hoststats.md), [homepage-layout](../../../okf/homepage-layout.md), [homepage-monitoring](../../../okf/homepage-monitoring.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Stack `homepage` in CT 109 `/opt/homepage`, seven containers, every published port on `192.168.51.26`: `homepage` `:3000` (the panel), `homepage-dom` `:3001` (family panel, app shortcuts only), `hoststats` `:8080` (own Python API behind the tiles), `beszel` `:8160` (Beszel hub) with `beszel-proxy` and `beszel-agent` (no LAN port), `gatus` `:8170` (uptime probes). [`deploy/homepage/docker-compose.yml`; `deploy/homepage/manifest.json` description]

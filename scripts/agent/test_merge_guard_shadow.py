@@ -233,12 +233,63 @@ class ShadowWritesNothing(Sandbox):
         self.assertEqual(code, 3)
         self.assertEqual([(r["pr"], r["action"]) for r in self.lines()], [(None, "NO_DECISION")])
 
-    def test_renovate_and_draft_are_not_read_further(self):
-        gh = FakeGh({"pulls": [{"number": 4, "sha": HEAD, "draft": False, "user": "renovate[bot]"},
-                               {"number": 5, "sha": OLD, "draft": True, "user": "someone"}]})
+    def test_a_draft_is_not_read_further(self):
+        gh = FakeGh({"pulls": [{"number": 5, "sha": OLD, "draft": True, "user": "renovate[bot]"}]})
         self.assertEqual(self.run_once(gh)[0], 0)
         self.assertEqual(len(self.reads(gh)), 1)
-        self.assertEqual([r["action"] for r in self.lines()], ["SKIP", "HOLD_GATE"])
+        self.assertEqual([r["action"] for r in self.lines()], ["HOLD_GATE"])
+
+    def renovate(self, statuses, ci="success", labels=()):
+        data = github({4: (HEAD, "deploy/homepage/compose.yaml", [check(ci)], statuses)})
+        data["pulls"][0].update(user="renovate[bot]", labels=list(labels))
+        data["pulls/4"] = [{"mergeable": True, "mergeable_state": "clean"}]
+        gh = FakeGh(data)
+        self.assertEqual(self.run_once(gh)[0], 0)
+        return gh, self.lines()[-1]
+
+    def test_renovate_reads_files_ci_and_statuses_not_comments(self):
+        """HOM-1185: a Renovate PR is read (files, Actions CI, statuses, the conflict once CI
+        passed), never its comments, and merges after CI with no review."""
+        gh, line = self.renovate([status("renovate/stability-days", "success")])
+        paths = [a[5].split("repos/{owner}/{repo}/", 1)[1].split("?")[0] for a in self.reads(gh)]
+        self.assertEqual(paths, ["pulls", "pulls/4/files", "actions/runs",
+                                 "commits/%s/statuses" % HEAD, "pulls/4"])
+        self.assertEqual((line["action"], line["stage"]), ("MERGE", "scalenie"))
+
+    def test_renovate_waits_for_stability_days_and_jev(self):
+        for statuses, labels in (([status("renovate/stability-days", "pending")], ()),
+                                 ([status("renovate/stability-days", "success")], ("automerge",)),
+                                 ([status("merge-guard", "pending")], ("automerge",))):
+            _, line = self.renovate(statuses, labels=labels)
+            self.assertEqual((line["action"], line["stage"]), ("WAIT", "ci"), statuses)
+
+    def test_renovate_red_status_returns_and_newest_counts(self):
+        _, line = self.renovate([status("renovate/stability-days", "failure", at=200)])
+        self.assertEqual((line["action"], line["stage"]), ("RETURN_FOR_FIX", "ci"))
+        _, line = self.renovate([status("renovate/stability-days", "success", at=300),
+                                 status("renovate/stability-days", "pending", at=100)])
+        self.assertEqual(line["action"], "MERGE")
+
+    def test_renovate_held_by_jev_and_made_ready_goes_to_the_owner(self):
+        """HOM-1185 review C1: renowacja drafts a PR Jev marks red; once the owner made it ready
+        again it is the owner's merge (`success` „czeka na scalenie przez właściciela”), never
+        merge-guard's, so the required status does not block the owner."""
+        for jev in ("failure", "error"):
+            _, line = self.renovate([status("jev/informacje-o-wydaniu", jev),
+                                     status("renovate/stability-days", "success")],
+                                    labels=("automerge",))
+            self.assertEqual((line["action"], line["klasa"]), ("ASK_OWNER_MERGE", "C"), jev)
+        _, line = self.renovate([status("jev/informacje-o-wydaniu", "failure"),
+                                 status("renovate/stability-days", "pending")])
+        self.assertEqual((line["action"], line["stage"]), ("WAIT", "ci"))  # the rest still waits
+        _, line = self.renovate([status("jev/informacje-o-wydaniu", "failure")], ci="failure")
+        self.assertEqual((line["action"], line["stage"]), ("RETURN_FOR_FIX", "ci"))
+
+    def test_renovate_class_c_goes_to_the_owner(self):
+        data = github({4: (HEAD, "deploy/merge-guard/x", [check("success")], [])})
+        data["pulls"][0]["user"] = "renovate[bot]"
+        self.assertEqual(self.run_once(FakeGh(data))[0], 0)
+        self.assertEqual(self.lines()[-1]["action"], "ASK_OWNER_MERGE")
 
     def test_bad_interval_and_no_gh(self):
         gh = FakeGh({})
@@ -365,7 +416,6 @@ class Log(Sandbox):
         got = shadow.pr_row("t", facts, self.decision())["statuses"]
         self.assertEqual((got["recenzja_claude"], got["recenzja_codex"]),
                          ("nie_dotyczy", "nie_dotyczy"))
-        self.assertTrue(sources.reviews_passed(facts))
 
 
 class Mappings(Sandbox):
@@ -419,12 +469,16 @@ class Mappings(Sandbox):
                          [(OLD, Stage.REVIEW_CLAUDE), ("c" * 40, Stage.REVIEW_CODEX)])
 
     def test_hom1078_a_codex_fail_is_never_reviewed(self):
-        """HOM-1078 A1: the eval start and the panel never read a Codex FAIL as a done review."""
+        """HOM-1078 A1: no eval starts on a head with a Codex FAIL: the PR goes back for a fix
+        (HOM-1206: the eval comes first, a review FAIL already on the head still wins)."""
         facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B",
                                        needs_eval=True),
+                                Result(HEAD, Stage.CI, State.PASS, 1),
+                                Result(HEAD, Stage.CHECKS, State.PASS, 1),
                                 Result(HEAD, Stage.REVIEW_CLAUDE, State.PASS, 2),
                                 Result(HEAD, Stage.REVIEW_CODEX, State.FAIL, 3)))
-        self.assertFalse(sources.reviews_passed(facts))
+        d = engine.decide(facts, 10)
+        self.assertEqual((d.action, d.stages), (Action.RETURN_FOR_FIX, (Stage.REVIEW_CODEX,)))
 
     def test_checks_from_stage_two(self):
         def read(alive=lambda pid: False):

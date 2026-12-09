@@ -11,7 +11,7 @@ Why: `scripts/agent/kryteria-dowody` and the review count a criterion as met onl
 
 ## Steps
 
-1. **Find the criterion.** Read the issue's section „Kryteria akceptacji”; A<n> is the n-th top-level bullet (continuation lines belong to it). No section, no bullet n, or a criterion too vague to assert (no observable result): **stop**. Write nothing, commit nothing, and ask for one bullet in this form:
+1. **Find the criterion.** Read the issue's section „Kryteria akceptacji”; A<n> is the top-level bullet whose label is `A<n>` (`A3:`, `A3.`, `**A3**`) when every bullet has its own label, else the n-th top-level bullet (continuation lines belong to it), as `scripts/agent/kryteria-dowody` numbers them. No section, no bullet n, or a criterion too vague to assert (no observable result): **stop**. Write nothing, commit nothing, and ask for one bullet in this form:
    `* Zakładając <stan>, gdy <akcja>, wtedy <obserwowalny wynik>.`
    Status `zablokowane: brak kryterium A<n>`.
 

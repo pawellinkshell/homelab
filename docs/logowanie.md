@@ -91,7 +91,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Proxmox VE (Lenovo) | `https://pve.home:8006` | `root@pam` (z TOTP) | `Proxmox Lenovo — root@pam` | nie (realm OpenID później) | rejestr sekretów |
 | Proxmox VE (ASUS) | `https://192.168.51.14:8006` | `root@pam` | `Proxmox ASUS — root@pam` | nie | rejestr sekretów |
 | Proxmox Backup Server | `https://192.168.51.14:8007` | `root@pam` | `PBS — root@pam` | nie | rejestr sekretów |
-| Cezar | `http://cezar.home` (do wyłączenia Cezara; `https://lab.home:4321` usunięty, [HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)) | basic auth `pawel` | `Cezar — panel` | nie, tylko hasło Caddy | `deploy/cezar/cezar-set-password`; potwierdzone przez właściciela |
+| Cezar | `http://cezar.home` (do wyłączenia Cezara; `https://lab.home:4321` usunięty, [HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)) | basic auth `pawel` | `Cezar — panel` | nie, tylko hasło Caddy | `deploy/orca/cezar-set-password`; potwierdzone przez właściciela |
 | Immich | `http://192.168.51.12:2283` | `pawel.linkshell@gmail.com` (Immich loguje e-mailem) | `Immich — admin` | nie (OIDC następny, HOM-321) | rejestr sekretów |
 | Jellyfin | `http://192.168.51.12:8096` | `admin` | `Jellyfin — admin` | nie | `deploy/jellyfin/README.md` |
 | Navidrome | `http://192.168.51.12:4533` | `admin` | `Navidrome — admin` | nie | `deploy/navidrome/README.md` |
@@ -99,7 +99,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Firefly III | `http://192.168.51.12:8100` | e-mail właściciela | `Firefly — admin` | nie | `deploy/firefly/README.md` |
 | Vaultwarden | `https://vault.tail5ef6d5.ts.net` | `pawel.linkshell@gmail.com` | — (hasło główne tylko w głowie i na papierze) | nie, celowo | `docs/sejf-awaryjnie.md` |
 | Home Assistant | `http://192.168.51.11` | `pawel.linkshell` | `Home Assistant — pawel.linkshell` | nie | rejestr sekretów |
-| FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | tak (OIDC pod `https://lab.home:8090`, HOM-231) | `deploy/filebrowser/README.md` |
+| FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | tak (OIDC pod `https://lab.home:8090`, HOM-231) | `.ai/modules/filebrowser/kod/README.md` |
 | Wymiana plików (Funnel) | `https://wymiana.tail5ef6d5.ts.net` | `admin` | `Wymiana plików — admin` | nie | `deploy/wymiana/README.md` |
 | Wizjer EZVIZ | `http://192.168.51.12:1984` (przez Pocket ID tylko `https://lab.home:1984`) | `wizjer`; przez lab.home najpierw Pocket ID | `Wizjer — odtwarzacz` | tak (grupy `admin`, `rodzina`) + hasło odtwarzacza | `deploy/ezviz-proxy/README.md` |
 | Spliit | `http://192.168.51.12:8120` (przez Pocket ID tylko `https://lab.home:8120`) | brak loginu w LAN; przez lab.home Pocket ID | — | tak, tylko pod lab.home (HOM-317) | Caddyfile `deploy/lab` |

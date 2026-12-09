@@ -1,5 +1,5 @@
 # Vaultwarden in CT 109 `krytyczne` /opt/vaultwarden since HOM-370 (was CT 101). Deployed by hand
-# (not a pve-op app stack): card .ai/okf/vaultwarden.md.
+# (not a pve-op app stack): card .ai/platform/services/vaultwarden/card.md.
 services:
   tailscale:
     image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c

@@ -747,7 +747,7 @@ def main(argv=None):
     now = dt.datetime.now()
     if a.rola and role_paths(a.rola) is None:
         print(f"handoff: --rola {a.rola}: no .ai/modules/{a.rola}/agent/agent.yaml, "
-              f".ai/cezar/services/{a.rola}/agent.yaml or .ai/cezar/domains/{a.rola}.yaml (HOM-395)",
+              f".ai/platform/services/{a.rola}/agent/agent.yaml or .ai/cezar/domains/{a.rola}.yaml (HOM-395)",
               file=sys.stderr)
         return 2
 

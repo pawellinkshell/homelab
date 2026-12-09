@@ -7,16 +7,18 @@ What it does per action of `engine.decide` (one action per PR head and tick):
 - START/RETRY `run_checks`: `scripts/agent/etap2 <PR>` detached (one result per SHA, read back by
   sources.checks_facts).
 - START/RETRY `recenzja_claude`: `scripts/agent/pr-review <PR> --issue-file F --no-wait` with
-  `PR_REVIEW_GLOWICA=<sha>` (another head: nothing starts) and `PR_REVIEW_EWALUACJA=none` (the eval
-  comes after the review here, never before or next to it); a RETRY adds `PR_REVIEW_PONOWKA=<sha>`,
-  the one extra run of that head (pr-review's run limit still applies). Then a detached
+  `PR_REVIEW_GLOWICA=<sha>` (another head: nothing starts), `PR_REVIEW_EWALUACJA=none` (pr-review
+  starts no eval) and, on a model-prompt head, `MERGE_GUARD_EWALUACJA=<detail>` of the eval PASS of
+  this head (HOM-1206: the eval runs first, both reviewers read it); a RETRY adds `PR_REVIEW_PONOWKA=<sha>`,
+  the one extra run of that head (pr-review's run limit still applies), and
+  `PR_REVIEW_LIMIT` = the round budget + final head + syncs is that limit (HOM-1250). Then a detached
   `pr-review --result <run>` posts the verdict; the PR timer's collect sweep is the safety net
   (it collects a run whose status still says „Recenzja trwa”).
 - START/RETRY `recenzja_codex` (class B only): the same with `--drugi` (Orca workflow
   pr-review-b, Codex; its own runs, status „Cezar review B” and run limit). Not a Claude stage:
   a Claude pause does not hold it, a Codex LIMIT pauses only it. Both reviewers of a class B head
   start in one tick; the first FAIL of either returns the PR at once (engine).
-- START/RETRY `ewaluacja` (model-prompt paths only, after every required review passed):
+- START/RETRY `ewaluacja` (model-prompt paths only, after CI and run_checks, before the reviews):
   `ewaluacja_pr.zapewnij`. Its state is read every tick by sources.with_eval.
 - START/RETRY `ci`: nothing to start (CI runs on push); the key only turns it into a wait.
 - RETURN_FOR_FIX, ESCALATE, ASK_OWNER_MERGE: the key; the reporter (github_reporter) writes the
@@ -63,7 +65,7 @@ import time
 from dataclasses import replace
 
 from . import engine, sources, tryb, wdrozenie
-from .model import Action, Result, Stage, State
+from .model import RUN_LIMIT_DETAIL, Action, Result, Stage, State
 from .sources import ROOT
 
 STATE_FILE = "executor.json"
@@ -76,6 +78,7 @@ ETAP2 = os.path.join(AGENT, "etap2")
 AUTOMERGE = os.path.join(AGENT, "automerge")
 RENOWACJA = os.path.join(ROOT, "scripts", "smoke", "renowacja.py")
 MERGE_TIMEOUT = 900         # s for one automerge call (gh reads, check_forma, the merge)
+MERGES_PER_TICK = 1         # HOM-1185: automerge calls per tick (a queue of Renovate PRs merges one by one)
 LINEAR = os.path.join(AGENT, "linear")
 HOM = re.compile(r"\bHOM-\d+\b")
 STARTED_RUN = re.compile(r"started run ([0-9a-f][0-9a-f-]{7,})")
@@ -272,8 +275,8 @@ def review_outcome(code, stdout="", stderr=""):
         return "result", State.LIMIT, None, "usage limit: %s" % text
     if code == 8:  # form findings or a failed stage 2 (the etap2 file says so too): back for a fix
         return "result", State.FAIL, None, "pr-review exit 8: %s" % text
-    if code == 5:  # pr-review's own run limit: `nieznane`, the second one escalates
-        return "result", State.UNKNOWN, None, "pr-review run limit (exit 5): %s" % text
+    if code == 5:  # HOM-1188: pr-review's own run limit: the engine reads the detail, no retry
+        return "result", State.UNKNOWN, None, "%s: %s" % (RUN_LIMIT_DETAIL, text)
     return "result", State.UNKNOWN, None, "pr-review exit %s: %s" % (code, text)
 
 
@@ -308,6 +311,7 @@ class Executor:
         # GitHub GETs (sources.GitHub), the reporter (checklist comment) and renowacja's dirs
         self.github = github if github is not None else (sources.GitHub(gh) if gh else None)
         self.notes, self._renowacja = notes, renowacja
+        self.merges_left = None  # HOM-1185: automerge calls left this tick (tick sets it), None = any
         self.state = self._load()
 
     # ---------- state ----------
@@ -474,6 +478,9 @@ class Executor:
             if key is None or key in self.state["keys"]:
                 continue
             records.append(self._start(facts, decision, key, stage, ctx))
+            # HOM-1188: exit 5 is the PR's limit: the other reviewer gets no run on this SHA either
+            if records[-1] and records[-1]["reason"].startswith(RUN_LIMIT_DETAIL):
+                break
         return [r for r in records if r]
 
     def _hand_over(self, facts, decision):
@@ -548,7 +555,9 @@ class Executor:
                 return []
         if key in self.state["keys"]:
             return []
-        if decision.klasa == "B":  # HOM-1078: before any key, so a block burns neither one
+        if self.merges_left is not None and self.merges_left <= 0:
+            return []  # HOM-1185: one merge per tick; the WAIT on `scalenie` merges it next tick
+        if decision.klasa == "B" and not facts.renovate:  # HOM-1078 (Renovate has no review, HOM-1185)
             blocked = self._reviews_not_passed(facts)
             if blocked:
                 return [{"pr": facts.pr, "sha": facts.sha, "stage": Stage.MERGE.value,
@@ -557,6 +566,8 @@ class Executor:
         if retry is not None:
             self._mark(retry, facts, Stage.MERGE, Action.RETRY, "retry", "automerge once more")
         # at most once: the key is on disk before automerge starts (WF-07)
+        if self.merges_left is not None:
+            self.merges_left -= 1
         self.state["keys"][key] = {"pr": facts.pr, "sha": facts.sha, "stage": Stage.MERGE.value,
                                    "action": MERGE_ACTION, "klasa": decision.klasa,
                                    "comment_id": facts.checklist_id or self._comment_id(facts.pr),
@@ -737,7 +748,8 @@ class Executor:
         try:
             files = self.github.get("pulls/%d/files?per_page=100" % entry["pr"],
                                     ".[] | {filename} | tojson")
-            return wdrozenie.deploy_dirs(files, self.renowacja_dirs())
+            return wdrozenie.deploy_dirs(files, self.renowacja_dirs(),
+                                         sources.stosy().stos_z_sciezki)
         except Exception as e:  # noqa: BLE001 - unread files or rules: try again next tick
             self.out("merge-guard: deploy dirs PR #%d: %s" % (entry["pr"], str(e)[:200]))
             return None
@@ -952,9 +964,16 @@ class Executor:
     def _start_review(self, facts, decision, meta, stage=Stage.REVIEW_CLAUDE):
         issue_file = self._issue_file(facts.pr, meta)
         env = {"PR_REVIEW_GLOWICA": facts.sha, "PR_REVIEW_EWALUACJA": "none",
-               "MERGE_GUARD_EXECUTOR": "1"}
+               "MERGE_GUARD_EXECUTOR": "1",
+               # HOM-1250: the run limit follows the round budget (final head and syncs on top)
+               "PR_REVIEW_LIMIT": str(engine.budget(facts) + 1 + engine.MAX_SYNCS)}
         if decision.action == Action.RETRY:
             env["PR_REVIEW_PONOWKA"] = facts.sha
+        # HOM-1206: the eval of this head (it ran first) is handed over; the body's claim is not read
+        ev = [r for r in facts.results
+              if r.sha == facts.sha and r.stage == Stage.EVAL and r.state == State.PASS]
+        if ev:
+            env["MERGE_GUARD_EWALUACJA"] = ev[-1].detail
         try:
             argv = [sys.executable, PR_REVIEW, str(facts.pr), "--issue-file", issue_file, "--no-wait"]
             if stage == Stage.REVIEW_CODEX:

@@ -6,7 +6,7 @@
 
 - Immich ma 13 080 z 13 080 zdjęć i filmów. Biblioteka (848 GB, łącznie z innymi źródłami niż iPhone) leży na Crucial i trafia do nocnego backupu PBS (`host/immich-library-auto`).
 - iPhone „iPhoneJan” (256 GB, zajęte ok. 205 GB) ma dziś włączone Zdjęcia iCloud i Kopię iCloud. Plan iCloud jest wykupiony i według zadania zapełniony (stan konta do sprawdzenia na telefonie).
-- Kopia całego telefonu na ASUS-ie zamiast Kopii iCloud: [HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120) (PR #242, CT 201, jeszcze niewdrożone).
+- Kopia całego telefonu na ASUS-ie zamiast Kopii iCloud: [HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120) (PR #242; CT 201 działa na ASUS-ie, odczyt 6 grudnia 2026 r., [HOM-1099](https://linear.app/pawel-linkshell-homelab/issue/HOM-1099); pierwsza pełna kopia jeszcze niezapisana w HOM-120).
 - Kopia poza domem: [rekomendacja HOM-17](kopia-poza-domem.md), jeszcze niewdrożona.
 
 ## Od czego dziś zależy iCloud

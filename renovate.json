@@ -9,18 +9,18 @@
   "timezone": "Europe/Warsaw",
   "schedule": ["* 6-13 * * 6"],
   "enabledManagers": ["docker-compose", "dockerfile", "pip_requirements", "custom.regex"],
-  "dockerfile": { "managerFilePatterns": ["/^deploy/ezviz-proxy/Dockerfile$/", "/^deploy/beets/Dockerfile$/", "/^deploy/beets/essentia/Dockerfile$/", "/^deploy/poczta/Dockerfile$/", "/^deploy/paperless/terminy/Dockerfile$/", "/^deploy/zdrowie/Dockerfile$/", "/^deploy/pytania/Dockerfile$/"] },
+  "dockerfile": { "managerFilePatterns": ["/^(?:deploy/ezviz-proxy|\\.ai/modules/ezviz-proxy/kod)/Dockerfile$/", "/^(?:deploy/beets|\\.ai/modules/beets/kod)/Dockerfile$/", "/^(?:deploy/beets|\\.ai/modules/beets/kod)/essentia/Dockerfile$/", "/^(?:deploy/poczta|\\.ai/modules/poczta/kod)/Dockerfile$/", "/^(?:deploy/paperless|\\.ai/modules/paperless/kod)/terminy/Dockerfile$/", "/^(?:deploy/zdrowie|\\.ai/modules/zdrowie/kod)/Dockerfile$/", "/^(?:deploy/pytania|\\.ai/modules/pytania/kod)/Dockerfile$/"] },
   "customManagers": [
     {
       "description": "Claude Code w obrazach terminy Paperlessa (HOM-215), poczty (przegląd reguł odsiewu, HOM-224) i pytań asystenta głosowego (HOM-315): ARG z komentarzem renovate.",
       "customType": "regex",
-      "managerFilePatterns": ["/^deploy/paperless/terminy/Dockerfile$/", "/^deploy/poczta/Dockerfile$/", "/^deploy/pytania/Dockerfile$/"],
+      "managerFilePatterns": ["/^(?:deploy/paperless|\\.ai/modules/paperless/kod)/terminy/Dockerfile$/", "/^(?:deploy/poczta|\\.ai/modules/poczta/kod)/Dockerfile$/", "/^(?:deploy/pytania|\\.ai/modules/pytania/kod)/Dockerfile$/"],
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+ARG \\w+=(?<currentValue>\\S+)"]
     },
     {
       "description": "netmuxd (kopia iPhone'a, HOM-120): wersja w setup.sh CT 201; po merge'u właściciel albo agent uruchamia setup.sh w CT ponownie.",
       "customType": "regex",
-      "managerFilePatterns": ["/^deploy/iphone-kopia/ct/setup\\.sh$/"],
+      "managerFilePatterns": ["/^(?:deploy/iphone-kopia|\\.ai/modules/iphone-kopia/kod)/ct/setup\\.sh$/"],
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION=(?<currentValue>\\S+)"]
     },
     {
@@ -38,48 +38,40 @@
       "depNameTemplate": "mermaid"
     }
   ],
-  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements(-shazam)?\\.txt$/", "/^deploy/iphone-kopia/ct/requirements-narzedzia\\.txt$/", "/^deploy/zdrowie/requirements\\.txt$/", "/^scripts/smart-home/requirements\\.txt$/"] },
+  "pip_requirements": { "managerFilePatterns": ["/^(?:deploy/ezviz-proxy|\\.ai/modules/ezviz-proxy/kod)/requirements\\.txt$/", "/^(?:deploy/beets|\\.ai/modules/beets/kod)/essentia/requirements(-shazam)?\\.txt$/", "/^(?:deploy/iphone-kopia|\\.ai/modules/iphone-kopia/kod)/ct/requirements-narzedzia\\.txt$/", "/^(?:deploy/zdrowie|\\.ai/modules/zdrowie/kod)/requirements\\.txt$/", "/^scripts/smart-home/requirements\\.txt$/"] },
   "labels": ["aktualizacje", "renovate"],
   "automerge": false,
   "automergeType": "pr",
   "platformAutomerge": false,
-  "automergeSchedule": ["* 6-13 * * 6"],
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "dependencyDashboard": true,
   "dependencyDashboardTitle": "Renovate: przegląd aktualizacji obrazów",
   "commitMessagePrefix": "Aktualizacje:",
   "packageRules": [
     {
-      "description": "Automatyczny merge po zielonym „Sprawdzenia PR” (HOM-213): tylko obrazy w docker-compose.yml stosów, które pve-op app-deploy wdraża, a timer homelab-renowacja w CT 103 testuje (smoke, zdrowie kontenerów, konwersja Gotenberga) i w razie ❌ wycofuje. Wydania starsze niż 3 dni, żeby nie brać świeżo zepsutych. PR-y powstają w sobotę 06:00–08:59, merge 10:00–13:59: w tym czasie renowacja pyta Jev o informacje o wydaniu i czerwonym statusem jev/informacje-o-wydaniu (plus szkic) zostawia ryzykowne dla właściciela (HOM-302).",
+      "description": "Stosy wdrażane przez pve-op app-deploy i testowane przez homelab-renowacja w CT 103 (HOM-213). Renovate sam nie scala niczego (HOM-1191): scala wyłącznie merge-guard, o każdej porze, po zielonych bramach. Etykieta automerge zostaje, bo po niej renowacja pyta Jev o informacje o wydaniu (HOM-302) i wystawia status jev/informacje-o-wydaniu. PR-y powstają w sobotę 06:00–08:59, żeby Jev zdążył przed merge-guardem. Wiek wydania 3 dni (minimumReleaseAge) jest globalny, status renovate/stability-days wstrzymuje PR u merge-guarda.",
       "matchManagers": ["docker-compose"],
       "matchFileNames": [
-        "deploy/homepage/docker-compose.yml",
-        "deploy/navidrome/docker-compose.yml",
-        "deploy/jellyfin/docker-compose.yml",
-        "deploy/paperless/docker-compose.yml",
-        "deploy/poczta/docker-compose.yml",
-        "deploy/ezviz-proxy/docker-compose.yml",
-        "deploy/glos/docker-compose.yml",
-        "deploy/pytania/docker-compose.yml",
-        "deploy/metryki/docker-compose.yml",
-        "deploy/wiedza/docker-compose.yml",
-        "deploy/wymiana/docker-compose.yml",
-        "deploy/firefly/docker-compose.yml",
-        "deploy/spliit/docker-compose.yml",
-        "deploy/filebrowser/docker-compose.yml",
-        "deploy/immich-power-tools/docker-compose.yml"
+        "deploy/homepage/docker-compose.yml", ".ai/modules/homepage/kod/docker-compose.yml",
+        "deploy/navidrome/docker-compose.yml", ".ai/modules/navidrome/kod/docker-compose.yml",
+        "deploy/jellyfin/docker-compose.yml", ".ai/modules/jellyfin/kod/docker-compose.yml",
+        "deploy/paperless/docker-compose.yml", ".ai/modules/paperless/kod/docker-compose.yml",
+        "deploy/poczta/docker-compose.yml", ".ai/modules/poczta/kod/docker-compose.yml",
+        "deploy/ezviz-proxy/docker-compose.yml", ".ai/modules/ezviz-proxy/kod/docker-compose.yml",
+        "deploy/glos/docker-compose.yml", ".ai/modules/glos/kod/docker-compose.yml",
+        "deploy/pytania/docker-compose.yml", ".ai/modules/pytania/kod/docker-compose.yml",
+        "deploy/metryki/docker-compose.yml", ".ai/modules/metryki/kod/docker-compose.yml",
+        "deploy/wiedza/docker-compose.yml", ".ai/modules/wiedza/kod/docker-compose.yml",
+        "deploy/wymiana/docker-compose.yml", ".ai/modules/wymiana/kod/docker-compose.yml",
+        "deploy/firefly/docker-compose.yml", ".ai/modules/firefly/kod/docker-compose.yml",
+        "deploy/spliit/docker-compose.yml", ".ai/modules/spliit/kod/docker-compose.yml",
+        "deploy/filebrowser/docker-compose.yml", ".ai/modules/filebrowser/kod/docker-compose.yml",
+        "deploy/immich-power-tools/docker-compose.yml", ".ai/modules/immich-power-tools/kod/docker-compose.yml"
       ],
       "matchUpdateTypes": ["patch", "minor", "digest", "pin", "pinDigest"],
-      "automerge": true,
       "schedule": ["* 6-8 * * 6"],
-      "automergeSchedule": ["* 10-13 * * 6"],
-      "minimumReleaseAge": "3 days",
       "addLabels": ["automerge"]
-    },
-    {
-      "description": "Skróty obrazów (digest, pinDigest) nie mają daty wydania. Od Renovate 42 domyślne minimumReleaseAgeBehaviour=timestamp-required trzyma je bez końca na statusie renovate/stability-days, więc nigdy nie łączą się same (HOM-470, PR #464). Brak daty nie blokuje (w stosach z automerge'em smoke i wycofanie robi dalej homelab-renowacja).",
-      "matchManagers": ["docker-compose"],
-      "matchUpdateTypes": ["digest", "pinDigest"],
-      "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
       "description": "Wersje główne czekają na zatwierdzenie w Dependency Dashboard.",
@@ -108,13 +100,13 @@
     },
     {
       "description": "Vaultwarden i jego Tailscale razem.",
-      "matchFileNames": ["deploy/vaultwarden/**"],
+      "matchFileNames": ["deploy/vaultwarden/**", ".ai/modules/vaultwarden/kod/**"],
       "groupName": "Vaultwarden"
     },
     {
       "description": "hoststats, konwerter Paperlessa, archiwum poczty, cron Firefly III, zbieracz zdrowia i metryki stosów: tylko wydania poprawkowe Pythona 3.13.",
       "matchPackageNames": ["python"],
-      "matchFileNames": ["deploy/homepage/**", "deploy/paperless/**", "deploy/poczta/**", "deploy/firefly/**", "deploy/zdrowie/**", "deploy/pytania/**", "deploy/metryki/**"],
+      "matchFileNames": ["deploy/homepage/**", ".ai/modules/homepage/kod/**", "deploy/paperless/**", ".ai/modules/paperless/kod/**", "deploy/poczta/**", ".ai/modules/poczta/kod/**", "deploy/firefly/**", ".ai/modules/firefly/kod/**", "deploy/zdrowie/**", ".ai/modules/zdrowie/kod/**", "deploy/pytania/**", ".ai/modules/pytania/kod/**", "deploy/metryki/**", ".ai/modules/metryki/kod/**"],
       "allowedVersions": "/^3\\.13\\./"
     },
     {
@@ -124,41 +116,41 @@
     },
     {
       "description": "InfluxDB stosu „Zdrowie” tylko 1.x: garmin-grafana i wykresy archiwum używają API 1.x (InfluxQL), a 2.x wymaga migracji danych i innego logowania (HOM-278). Przejście na 2.x lub 3.x tylko osobnym zadaniem.",
-      "matchFileNames": ["deploy/zdrowie/**"],
+      "matchFileNames": ["deploy/zdrowie/**", ".ai/modules/zdrowie/kod/**"],
       "matchPackageNames": ["influxdb"],
       "allowedVersions": "<2"
     },
     {
       "description": "Speech-to-Phrase asystenta głosowego tylko 1.4.x: nowsze wydania nie mają jeszcze polskiego modelu (HOM-13, HOM-259). Blokadę zdjąć, gdy nowa linia doda pl.",
-      "matchFileNames": ["deploy/glos/**"],
+      "matchFileNames": ["deploy/glos/**", ".ai/modules/glos/kod/**"],
       "matchPackageNames": ["rhasspy/wyoming-speech-to-phrase"],
       "allowedVersions": "<1.5"
     },
     {
       "description": "Proxy wizjera EZVIZ: obraz bazowy i pyezvizapi w jednym PR; Python tylko 3.13.x.",
-      "matchFileNames": ["deploy/ezviz-proxy/**"],
+      "matchFileNames": ["deploy/ezviz-proxy/**", ".ai/modules/ezviz-proxy/kod/**"],
       "groupName": "Proxy wizjera EZVIZ"
     },
     {
       "description": "Menedżery dockerfile i pip_requirements tylko dla deploy/ezviz-proxy, deploy/beets, deploy/iphone-kopia, obrazu terminy Paperlessa, zbieracza zdrowia, pytań asystenta głosowego i bibliotek inwentarza smart home (managerFilePatterns dodaje się do domyślnych wzorców).",
       "matchManagers": ["dockerfile", "pip_requirements"],
-      "matchFileNames": ["!deploy/ezviz-proxy/**", "!deploy/beets/**", "!deploy/iphone-kopia/**", "!deploy/paperless/terminy/**", "!deploy/zdrowie/**", "!deploy/pytania/**", "!scripts/smart-home/**"],
+      "matchFileNames": ["!deploy/ezviz-proxy/**", "!.ai/modules/ezviz-proxy/kod/**", "!deploy/beets/**", "!.ai/modules/beets/kod/**", "!deploy/iphone-kopia/**", "!.ai/modules/iphone-kopia/kod/**", "!deploy/paperless/terminy/**", "!.ai/modules/paperless/kod/terminy/**", "!deploy/zdrowie/**", "!.ai/modules/zdrowie/kod/**", "!deploy/pytania/**", "!.ai/modules/pytania/kod/**", "!scripts/smart-home/**"],
       "enabled": false
     },
     {
       "description": "Essentia (HOM-117): essentia-tensorflow 2.1b6.dev1438 ma koło tylko dla Pythona 3.14; aktualizacja do 3.15 (#192) psuła budowanie obrazu (HOM-492). Zdjąć, gdy wyjdzie koło dla nowszego Pythona.",
       "matchPackageNames": ["python"],
-      "matchFileNames": ["deploy/beets/essentia/**"],
+      "matchFileNames": ["deploy/beets/essentia/**", ".ai/modules/beets/kod/essentia/**"],
       "allowedVersions": "<3.15"
     },
     {
       "matchPackageNames": ["python"],
-      "matchFileNames": ["deploy/ezviz-proxy/**"],
+      "matchFileNames": ["deploy/ezviz-proxy/**", ".ai/modules/ezviz-proxy/kod/**"],
       "allowedVersions": "/^3\\.13\\./"
     },
     {
       "description": "Zbieracz zdrowia (HOM-278): obraz bazowy i garminconnect z zależnościami w jednym PR.",
-      "matchFileNames": ["deploy/zdrowie/Dockerfile", "deploy/zdrowie/requirements.txt"],
+      "matchFileNames": ["deploy/zdrowie/Dockerfile", ".ai/modules/zdrowie/kod/Dockerfile", "deploy/zdrowie/requirements.txt", ".ai/modules/zdrowie/kod/requirements.txt"],
       "groupName": "Zbieracz zdrowia"
     },
     {

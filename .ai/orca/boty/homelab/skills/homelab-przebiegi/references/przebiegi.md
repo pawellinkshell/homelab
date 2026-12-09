@@ -36,7 +36,7 @@ precheck it must not start an agent); read its lines instead:
 |---|---|---|
 | `pr-review: pr-review --pr 725 -> run <id> (rc 3)` | review started | run id |
 | `pr-review: pr-review-b --pr 725 -> run <id> (rc 3)` | class B second review (Codex) started after a passing first one on this head | run id, that it is the second review |
-| `#725: 5 review runs, limit 5: owner` | review limit reached | the owner decides what next (CLAUDE.md: at most 5 per PR) |
+| `#725: 5 review runs, limit 5: owner` | review limit reached | the owner decides what next (CLAUDE.md: a manual `pr-review` at most 5 per PR; merge-guard's runs follow its round budget) |
 | `pr-review: nothing to do` | no review due | find out why (below) |
 | `pr-review: another cycle is running` | the automation is in a cycle right now | try again in a minute |
 | `pr-review: ERROR …` | the cycle failed | pass on the error |

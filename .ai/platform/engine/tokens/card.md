@@ -4,7 +4,7 @@ description: Engine part tokens - subscription usage and limits of agent work (l
 domain: agent-factory
 code_refs: []
 docs: [docs/model-routing.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: tokens (usage and limits)
@@ -12,7 +12,7 @@ stale_after: "2027-03-04"
 Part of [engine](../card.md). Rules stay in standards [token-economy](../../standards/token-economy/card.md) and [model-routing](../../standards/model-routing/card.md); mechanics in cards [limit-guard](../../../okf/limit-guard.md), [ai-capacity](../../../okf/ai-capacity.md), [task-cost](../../../okf/task-cost.md). Access tokens (credentials) are standard [secrets](../../standards/secrets/card.md), not this card. Sources in brackets.
 
 ## Facts
-- One usage source: `claude-usage.timer` in CT 103 writes `usage.json` every 5 min (5-hour and weekly windows). [host folder [claude-code](../../../cezar/services/claude-code/card.md)]
+- One usage source: `claude-usage.timer` in CT 103 writes `usage.json` every 5 min (5-hour and weekly windows). [host folder [claude-code](../../services/claude-code/agent/card.md)]
 - Session hooks: the cache guard blocks the first prompt after > 55 min idle in a > 100k session; the limit guard forecasts the 5-hour and weekly limits from `usage.json`. [card limit-guard]
 - Handoff stops on purpose at exit 7 (5-hour limit ≥ 85 %) and exit 9 (weekly forecast ≥ 100 %). [standard [handoff](../../standards/handoff/card.md)]
 - Supervisor `nadzorca.timer` (CT 103, every 20 min) paces background sessions without a model when nothing changed; `scripts/agent/macierz` rule `budget` blocks an issue past its run, cost or session limits. [card ai-capacity]
