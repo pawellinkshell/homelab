@@ -29,6 +29,10 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
   oddaje PR do poprawki jak FAIL Claude. Tuż przed `automerge` merge-guard czyta jeszcze raz
   statusy `Cezar review` i `Cezar review B` głowy; jeśli któryś nie jest `success`, nie scala.
   Kontrole K1–K3 blokują dalej w `run_checks` (etap 2) i w `automerge`.
+* Wyjątek (HOM-1251): właściciel może odrzucić FAIL Codexa jednej głowy kodem TOTP (link
+  „Odrzuć uwagi B” w panelu, [merge-guard-rundy](../merge-guard-rundy/README.md#odrzucenie-uwag-recenzji-b-hom-1251)).
+  Wtedy recenzja Codex ma stan „odrzucona przez właściciela”, nie zużywa rundy, a merge-guard
+  i `automerge` scalają po PASS reszty bramek. Nowy commit wymaga nowego odrzucenia.
 * Recenzja Claude jest wymagana dla każdej klasy, recenzja Codexa **tylko dla klasy B**. W klasie
   A i C etap `recenzja_codex` nie istnieje, a panel pokazuje „niepotrzebna”.
 * PR klasy A tylko z dokumentacją (`automerge.docs_only`: `docs/`, karty `.ai/okf/**/*.md`, `*.md`

@@ -10,6 +10,10 @@ GET  /?pr=N&od=K&hom=HOM-xx  the form (plain HTML, no script): PR, the grant in 
 POST /dodaj  form fields pr, n, hom, kod -> appends one line `<pr> <n> HOM-xx panel <UTC>` to the
              rounds file merge-guard reads (scripts/agent/merge_guard/sources.extra_rounds: the
              largest n of a PR counts) and shows the line written.
+GET  /b?pr=N&sha=S&hom=HOM-xx  HOM-1251: the form to dismiss the review B (Codex) findings of the
+             head S (40 hex); the panel links here for a class B PR with a Codex FAIL.
+POST /odrzuc-b  form fields pr, sha, hom, kod -> appends `<pr> B <sha> HOM-xx panel <UTC>`
+             (sources.b_dismissed, automerge.b_dismissed_for): only that SHA passes review B.
 GET  /zdrowie  200 {"ok": true}
 
 Why a separate root service with its own page (HOM-865 A3): the rounds file belongs to root, so an
@@ -61,6 +65,9 @@ MAX_BODY = 1024
 OWNER = 0                     # uid of the rounds and secret files (tests patch it)
 # the reader's line (sources.ROUNDS_LINE): `<PR> <N> HOM-xx [reason]`
 ROUNDS_LINE = re.compile(r"(\d{1,9})\s+([1-9])\s+HOM-\d+(?:\s.*)?")
+# HOM-1251, the reader's line (sources.B_LINE): `<PR> B <sha40> HOM-xx [reason]`
+B_LINE = re.compile(r"(\d{1,9})\s+B\s+([0-9a-f]{40})\s+HOM-\d+(?:\s.*)?")
+SHA_RE = re.compile(r"[0-9a-f]{40}")
 HOM_RE = re.compile(r"HOM-[1-9]\d{0,5}")
 CODE_RE = re.compile(r"\d{6}")
 NUMBER_RE = re.compile(r"[1-9]\d{0,5}")
@@ -170,15 +177,15 @@ def save_state(path, state):
 
 # --- the one action -------------------------------------------------------------------------
 
-def form_fields(body):
-    """The four fields of a form body, each exactly once, else Refused."""
+def form_fields(body, names=("pr", "n", "hom", "kod")):
+    """The named fields of a form body, each exactly once, else Refused."""
     try:
         data = urllib.parse.parse_qs(body.decode("ascii"), keep_blank_values=True,
                                      max_num_fields=8)
     except (UnicodeDecodeError, ValueError):
         raise Refused(400, "zapytanie nie jest formularzem")
     fields = {}
-    for name in ("pr", "n", "hom", "kod"):
+    for name in names:
         values = data.get(name) or []
         if len(values) != 1:
             raise Refused(400, "brak pola %s albo podane kilka razy" % name)
@@ -199,30 +206,61 @@ def parse_request(body):
     return int(f["pr"]), int(f["n"]), f["hom"], f["kod"]
 
 
-def grant(body, now, rounds_file=ROUNDS_FILE, secret_file=SECRET_FILE, state_file=STATE_FILE):
-    """Checks one request and appends its line. Returns the reply dict; raises Refused."""
+def open_door(state_file, now):
+    """The service state, unless bad codes closed the door (Refused 429)."""
     state = load_state(state_file)
     state["bledy"] = [t for t in state["bledy"] if now - t < max(BAD_WINDOW, LOCKOUT)]
     recent = [t for t in state["bledy"] if now - t < BAD_WINDOW]
     if len(recent) >= MAX_BAD and now - max(recent) < LOCKOUT:
         raise Refused(429, "za dużo złych kodów: spróbuj za %d min"
                       % ((LOCKOUT - (now - max(recent))) // 60 + 1))
-    pr, n, hom, code = parse_request(body)
+    return state
+
+
+def spend_code(state, code, now, secret_file, state_file):
+    """Accepts the TOTP code once (its step is used up), else counts a bad code and refuses."""
     key = decode_secret(read_root_file(secret_file, private=True))
     step = matching_step(key, code, now, state["ostatni_krok"])
     if step is None:
         state["bledy"].append(now)
         save_state(state_file, state)
         raise Refused(403, "zły albo już użyty kod TOTP")
-    state["ostatni_krok"] = step  # used up, also when the request is refused below
+    state["ostatni_krok"] = step  # used up, also when the request is refused after this
     state["bledy"] = []
     save_state(state_file, state)
+
+
+def grant(body, now, rounds_file=ROUNDS_FILE, secret_file=SECRET_FILE, state_file=STATE_FILE):
+    """Checks one request and appends its line. Returns the reply dict; raises Refused."""
+    state = open_door(state_file, now)
+    pr, n, hom, code = parse_request(body)
+    spend_code(state, code, now, secret_file, state_file)
     before = current_grant(read_root_file(rounds_file), pr)
     if n <= before:
         raise Refused(409, "PR #%d ma już przydział %d (nowy musi być większy)" % (pr, before))
     line = "%d %d %s panel %s" % (pr, n, hom, time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(now)))
     append_line(rounds_file, line)
     return {"ok": True, "pr": pr, "przydzial": n, "poprzedni": before, "linia": line}
+
+
+def dismiss_b(body, now, rounds_file=ROUNDS_FILE, secret_file=SECRET_FILE, state_file=STATE_FILE):
+    """HOM-1251: the owner dismisses the review B (Codex) findings of one head SHA; appends
+    `<pr> B <sha40> HOM-xx panel <UTC>` (sources.b_dismissed). Returns the reply; raises Refused."""
+    state = open_door(state_file, now)
+    f = form_fields(body, ("pr", "sha", "hom", "kod"))
+    if not NUMBER_RE.fullmatch(f["pr"]):
+        raise Refused(400, "zły numer PR-a")
+    if not SHA_RE.fullmatch(f["sha"]):
+        raise Refused(400, "SHA to pełne 40 znaków 0-9a-f")
+    if not HOM_RE.fullmatch(f["hom"]):
+        raise Refused(400, "zły numer zadania (HOM-xx)")
+    if not CODE_RE.fullmatch(f["kod"]):
+        raise Refused(400, "kod TOTP to 6 cyfr")
+    spend_code(state, f["kod"], now, secret_file, state_file)
+    pr = int(f["pr"])
+    line = "%d B %s %s panel %s" % (pr, f["sha"], f["hom"], time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(now)))
+    append_line(rounds_file, line)
+    return {"ok": True, "pr": pr, "sha": f["sha"], "linia": line}
 
 
 # --- HTTP -----------------------------------------------------------------------------------
@@ -383,6 +421,36 @@ def form_page(query, rounds_file, host=None):
     return page("Dodaj rundy", *parts, plate=pr)
 
 
+def b_page(query, host=None):
+    """HOM-1251: the form for `?pr=N&sha=<40 hex>&hom=HOM-xx`; without a valid PR and full SHA
+    there is nothing to dismiss, so no form. The SHA is shown whole: the owner dismisses one head."""
+    q = urllib.parse.parse_qs(query, max_num_fields=8)
+    one = lambda name: (q.get(name) or [""])[0].strip()  # noqa: E731
+    pr = int(one("pr")) if NUMBER_RE.fullmatch(one("pr")) else None
+    sha = one("sha") if SHA_RE.fullmatch(one("sha")) else ""
+    hom = one("hom") if HOM_RE.fullmatch(one("hom")) else ""
+    if pr is None or not sha:
+        return page("Odrzuć uwagi recenzji B",
+                    '<p class="bad">Brak numeru PR-a albo pełnego SHA: otwórz tę stronę z linku '
+                    'w panelu merge-guard.</p>', panel_link(host, pr), plate=pr)
+    return page(
+        "Odrzuć uwagi recenzji B",
+        "<p>Recenzja Codex (B) dała FAIL dla commita <code>%s</code>. Odrzucenie przepuszcza "
+        "tylko ten commit: nowy commit dostaje nową recenzję. Recenzja A, CI, run_checks, "
+        "ewaluacja i K1–K3 dalej muszą przejść.</p>" % sha,
+        '<form method="post" action="/odrzuc-b">'
+        '<input type="hidden" name="pr" value="%d"><input type="hidden" name="sha" value="%s">'
+        '<div class="fields">'
+        '<label class="field">Zadanie<input name="hom" required pattern="HOM-[1-9][0-9]{0,5}" '
+        'placeholder="HOM-xx" value="%s" autocomplete="off"></label>'
+        '<label class="field">Kod z aplikacji<input id="kod" name="kod" required maxlength="6" '
+        'pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" placeholder="······">'
+        '</label></div>'
+        '<p class="check">Kod wpisuj tylko tutaj, gdy pasek adresu pokazuje port 8091, nigdy w panelu.</p>'
+        '<button type="submit">Odrzuć uwagi B</button></form>' % (pr, sha, html.escape(hom)),
+        panel_link(host, pr), plate=pr)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "merge-guard-rundy"
     sys_version = ""
@@ -428,28 +496,32 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, "application/json", b'{"ok": true}')
         elif path == "/":
             self._html(200, form_page(query, self.server.rounds_file, self.headers.get("Host")))
+        elif path == "/b":
+            self._html(200, b_page(query, self.headers.get("Host")))
         else:
             self._html(404, page("Nie ma takiej strony", panel_link(self.headers.get("Host"))))
 
     def do_POST(self):
-        if self.path != "/dodaj":
+        if self.path not in ("/dodaj", "/odrzuc-b"):
             self._html(404, page("Nie ma takiej strony", panel_link(self.headers.get("Host"))))
             return
+        b = self.path == "/odrzuc-b"
+        failed = "Nie odrzucono uwag B" if b else "Nie dodano rund"
         try:
             length = int(self.headers.get("Content-Length") or "0")
         except ValueError:
             length = -1
         if not 0 < length <= MAX_BODY:
-            self._html(413, page("Nie dodano rund", '<p class="bad">Zapytanie za duże albo puste.</p>'))
+            self._html(413, page(failed, '<p class="bad">Zapytanie za duże albo puste.</p>'))
             return
         body = self.rfile.read(length)
         try:
-            reply = grant(body, time.time(), self.server.rounds_file, self.server.secret_file,
-                          self.server.state_file)
+            reply = (dismiss_b if b else grant)(body, time.time(), self.server.rounds_file,
+                                                self.server.secret_file, self.server.state_file)
         except Refused as e:
             self.log_message("odmowa %d: %s", e.code, e.text)
-            self._html(e.code, page("Nie dodano rund", '<p class="bad">%s.</p>'
-                                    '<p><a href="/">Spróbuj jeszcze raz</a></p>' % html.escape(e.text),
+            self._html(e.code, page(failed, '<p class="bad">%s.</p>' % html.escape(e.text),
+                                    "" if b else '<p><a href="/">Spróbuj jeszcze raz</a></p>',
                                     panel_link(self.headers.get("Host"))))
             return
         except Exception as e:  # noqa: BLE001 - the type only, never a secret or file text
@@ -457,7 +529,15 @@ class Handler(BaseHTTPRequestHandler):
             self._html(500, page("Błąd usługi", "<p>Szczegóły w dzienniku usługi.</p>"))
             return
         self.log_message("dopisano: %s", reply["linia"])
-        added = reply["przydzial"] - reply["poprzedni"]
+        if b:
+            self._html(200, page("Uwagi recenzji B odrzucone",
+                                 '<p class="ok">Commit <code>%s</code>: recenzja Codex odrzucona '
+                                 'przez właściciela.</p>' % reply["sha"],
+                                 "<p>Dopisana linia: <code>%s</code></p>" % html.escape(reply["linia"]),
+                                 "<p>merge-guard podejmie PR w następnym przebiegu, do minuty.</p>",
+                                 panel_link(self.headers.get("Host"), reply["pr"]), plate=reply["pr"]))
+            return
+        added =reply["przydzial"] - reply["poprzedni"]
         self._html(200, page("Dodano %d %s" % (added, rounds_word(added)),
                              static_lamps(reply["poprzedni"], added),
                              '<p class="ok">Nowy limit: %d (przydział %d, był %d).</p>'

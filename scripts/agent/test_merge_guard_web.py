@@ -1204,6 +1204,18 @@ class Views(Base):
         self.assertEqual(rows[7]["dodaj_rundy"]["hom"], "HOM-5")
         self.assertIsNone(rows[8]["dodaj_rundy"])
 
+    # ---------- HOM-1251: „Odrzuć uwagi B” ----------
+    def test_hom1251_b_offer_only_for_a_codex_fail_of_class_b(self):
+        self.snapshot(dict(self.row(action="RETURN_FOR_FIX", recenzja_codex="FAIL"), title="X (HOM-9)"))
+        self.assertEqual(self.view()["odrzuc_b"], {"sha": HEAD, "hom": "HOM-9", "port": 8091})
+        rows = {r["pr"]: r for r in self.panel().status()["prs"]}
+        self.assertEqual(rows[7]["odrzuc_b"]["sha"], HEAD)
+        for row in (self.row(recenzja_codex="PASS"), self.row(recenzja_codex="odrzucona"),
+                    dict(self.row(recenzja_codex="FAIL"), klasa="C"),
+                    dict(self.row(recenzja_codex="FAIL"), sha="abc")):
+            self.snapshot(row)
+            self.assertIsNone(self.view()["odrzuc_b"], row)
+
     def test_hom1011_offer_matches_the_owner_line(self):
         row = dict(self.row(action="WAIT_OWNER"), exhausted=True, rounds=3, max_rounds=3)
         self.assertIn("`7 %d HOM-xx`" % web.rounds_offer(row)["od"],
@@ -1504,7 +1516,8 @@ class ViewsServer(Server):
     def test_hom1011_page_only_links_to_the_rounds_service(self):
         status, headers, body = self.get("/")
         page = body.decode()
-        for want in ("roundsControl", "dodaj_rundy", "/?pr=", "&n=", "o.port", "aria-pressed"):
+        for want in ("roundsControl", "dodaj_rundy", "/?pr=", "&n=", "o.port", "aria-pressed",
+                     "odrzuc_b", "/b?pr=", "&sha="):  # HOM-1251
             self.assertIn(want, page)
         # the TOTP code is never typed into this page (an agent can change it): no field, no POST
         for never in ("one-time-code", "/dodaj", "method: \"POST\""):

@@ -173,6 +173,31 @@ class Reading(unittest.TestCase):
         f, _ = self.facts({"labels": ["guard:rundy+2", "guard:override"]}, {})
         self.assertEqual(f.extra_rounds, 0)  # no file given: never the host's
 
+    def test_hom1251_b_dismissed_only_by_the_owners_line_of_the_head(self):
+        """HOM-1251 A2/A3: a line `<PR> B <sha> HOM-xx` of the owner's rounds file dismisses the
+        Codex FAIL of that head only; another SHA, PR, a short SHA or a writable file never does,
+        and the line grants no rounds."""
+        if os.name != "posix":
+            self.skipTest("file owner and mode checks need POSIX (CT 103/104)")
+        me, head, other = os.getuid(), "a" * 40, "b" * 40
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "rundy")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("1 B %s HOM-1251 panel 2026-12-09T10:00:00Z\n7 B %s\n7 B aaaaaaa HOM-1\n"
+                        "8 b %s HOM-1\n" % (head, other, other))
+            os.chmod(path, 0o644)
+            self.assertTrue(sources.b_dismissed(path, 1, head, owner=me))
+            self.assertFalse(sources.b_dismissed(path, 1, other, owner=me))  # A3: a new head
+            self.assertFalse(sources.b_dismissed(path, 2, head, owner=me))
+            self.assertFalse(sources.b_dismissed(path, 7, other, owner=me))  # no HOM-xx
+            self.assertFalse(sources.b_dismissed(path, 8, other, owner=me))
+            self.assertEqual(sources.extra_rounds(path, 1, owner=me), 0)
+            self.assertFalse(sources.b_dismissed(path, 1, head, owner=me + 1))  # not the owner's
+            os.chmod(path, 0o664)
+            self.assertFalse(sources.b_dismissed(path, 1, head, owner=me))  # others may write
+            self.assertFalse(sources.b_dismissed(os.path.join(tmp, "nope"), 1, head, owner=me))
+        self.assertFalse(sources.b_dismissed(None, 1, head))
+
     def test_the_rounds_file_is_read_only_as_a_regular_file(self):
         """HOM-865 (review B1 of 863f1ef): a FIFO (or any non-regular file) at the path gives no
         grant and never blocks the tick."""
