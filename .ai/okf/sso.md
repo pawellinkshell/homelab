@@ -3,9 +3,9 @@ type: Module
 title: SSO (Pocket ID + oauth2-proxy)
 description: One login for LAN services - Pocket ID passkeys (OIDC) and oauth2-proxy forward auth behind Caddy in CT 107.
 domain: foundations
-code_refs: [deploy/pocket-id/**, .ai/modules/filebrowser/kod/docker-compose.yml]
-docs: [deploy/pocket-id/README.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T18:30:00Z}
+code_refs: [.ai/modules/pocket-id/kod/**, .ai/modules/filebrowser/kod/docker-compose.yml]
+docs: [.ai/modules/pocket-id/kod/README.md, docs/logowanie.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T19:57:48Z}
 stale_after: "2027-02-18"
 ---
 # SSO: Pocket ID and forward auth

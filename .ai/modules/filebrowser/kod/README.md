@@ -55,7 +55,7 @@ Stary `filebrowser/filebrowser` v2.63 (zarchiwizowany 2026-09-01) zatrzymany. Je
 
 ## Logowanie przez Pocket ID (HOM-231)
 
-Pod adresem **`https://lab.home:8090`** (Caddy w CT 107) można logować się passkeyem przez [Pocket ID](../../../../deploy/pocket-id/README.md) (przycisk OIDC na stronie logowania). Hasło konta `admin` działa dalej: to konto awaryjne (sejf: `File Browser — admin`). Pod `http://192.168.51.12:8090` OIDC nie zadziała (adres powrotu jest tylko pod `lab.home`).
+Pod adresem **`https://lab.home:8090`** (Caddy w CT 107) można logować się passkeyem przez [Pocket ID](../../pocket-id/kod/README.md) (przycisk OIDC na stronie logowania). Hasło konta `admin` działa dalej: to konto awaryjne (sejf: `File Browser — admin`). Pod `http://192.168.51.12:8090` OIDC nie zadziała (adres powrotu jest tylko pod `lab.home`).
 
 | Pole | Wartość |
 |---|---|
