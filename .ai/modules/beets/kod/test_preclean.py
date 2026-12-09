@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for deploy/beets/preclean.py (HOM-104). Run: python3 deploy/beets/test_preclean.py"""
+"""Tests for .ai/modules/beets/kod/preclean.py (HOM-104). Run: python3 .ai/modules/beets/kod/test_preclean.py"""
 import importlib.util
 import os
 import sys

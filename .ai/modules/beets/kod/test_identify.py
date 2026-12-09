@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for deploy/beets/identify.py and essentia/shazam.py (HOM-127). Run: python3 deploy/beets/test_identify.py"""
+"""Tests for .ai/modules/beets/kod/identify.py and essentia/shazam.py (HOM-127). Run: python3 .ai/modules/beets/kod/test_identify.py"""
 import asyncio
 import json
 import os
