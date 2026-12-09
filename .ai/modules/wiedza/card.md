@@ -1,15 +1,15 @@
 ---
 type: Module
-description: Platform service wiedza - the knowledge page that shows every OKF card as a graph and a reader, built from origin/main in CT 103 and served read-only by nginx in CT 101.
-domain: foundations
+description: Module wiedza - the knowledge page that shows every OKF card as a graph and a reader, built from origin/main in CT 103 and served read-only by nginx in CT 101, context observation of foundations; stack wiedza, deployed automatically.
+parent: foundations
 code_refs: [deploy/wiedza/**, scripts/wiedza/**]
 docs: [deploy/wiedza/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T23:30:00Z}
 stale_after: "2027-03-04"
 ---
-# Service: wiedza
+# Module: wiedza
 
-Shared platform service (tier 0, [platform](../../card.md)): the view of the agents' knowledge for people and the agent browser. Built on [claude](okf:infra/compute/claude) (CT 103), served from [docker](okf:infra/compute/docker) (CT 101). Generator detail (what becomes a node, an edge, a trust mark) stays in card [wiedza](../../../okf/wiedza.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`, coordinator's choice 2026-12-09, HOM-1116): a read model of the agents' knowledge cards for people and the agent browser, no domain events and no agent. Built on [claude](okf:infra/compute/claude) (CT 103), served from [docker](okf:infra/compute/docker) (CT 101). Generator detail (what becomes a node, an edge, a trust mark) stays in card [wiedza](../../okf/wiedza.md). Runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - Two parts: the build `wiedza-budowa` in CT 103 (component `claude-usage`, timer at :07 and :37) and the stack `wiedza` in CT 101 `/opt/wiedza`, which only serves files. [`deploy/wiedza/docker-compose.yml` header; `deploy/wiedza/README.md` „Jak to działa”]

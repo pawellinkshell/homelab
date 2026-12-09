@@ -1,6 +1,6 @@
-# Deploy of service `wiedza`
+# Deploy of module `wiedza`
 
-Deploy knowledge for the knowledge page. Code stays in `deploy/wiedza/` and `scripts/wiedza/` until T8 (HOM-867, D1); this file only routes. Card: [wiedza](../card.md).
+Deploy knowledge for the knowledge page. Code stays in `deploy/wiedza/` and `scripts/wiedza/` until its T8 move (HOM-1116); this file only routes. Card: [wiedza](@/card.md).
 
 - Serve stack: pve-op `[apps]` with `manifest.json` (`"ct": "101"`: `docker-compose.yml` and `nginx.conf`, which restarts `wiedza`); `python3 scripts/smoke/wdroz.py wiedza` (deploy, smoke, rollback on failure). [`deploy/wiedza/manifest.json`; `deploy/wiedza/README.md` „Pierwsza instalacja”]
 - Image updates: Renovate merges non-major nginx updates itself (set `AUTO`), renowacja deploys and smokes them; WUD shows new versions. [`deploy/smoke/renowacja.py` `AUTO`; `deploy/wiedza/README.md` „Kopia zapasowa i aktualizacje”]
