@@ -16,7 +16,7 @@
 
 ## Jak dodać nową muzykę
 
-1. W [FileBrowser Quantum](../../.ai/modules/filebrowser/kod/README.md) wejdź do `muzyka-do-importu`.
+1. W [FileBrowser Quantum](../../filebrowser/kod/README.md) wejdź do `muzyka-do-importu`.
 2. Cały album wrzuć jako folder do `albumy/` (jeden folder = jeden album). Pojedyncze utwory i paczki wrzuć do `single/`.
 3. Archiwa (`.rar`, `.zip`, `.7z`) beets rozpakowuje sam: album do `albumy/<nazwa archiwum>/`, paczkę z „dzwonki” w nazwie do `dzwonki/`. Archiwum trafia potem do `odlozone/archiwa/`. Nic nie jest nadpisywane: gdy folder albumu albo odłożone archiwum o tej nazwie już istnieje, nowe dostaje końcówkę `-1`, `-2` itd. ([HOM-1042](https://linear.app/pawel-linkshell-homelab/issue/HOM-1042)). Rozpakowuje do ukrytego `.rozpakowywanie*` obok; gdy nazwa celu zajmie się w trakcie, rozpakowane zostaje tam, archiwum zostaje w folderze importu, a log ma `ERR` (HOM-1052). Uszkodzone albo niepełne (np. pierwsza część wieloczęściowego RAR) idzie do `odlozone/archiwa-uszkodzone/` i nic z niego nie trafia do biblioteki.
 4. W ciągu godziny beets przeniesie pliki do `muzyka/`, a Navidrome je pokaże. Pliki inne niż muzyka (obrazki, `.url`) zostają w folderze do importu: usuń je ręcznie.
@@ -88,7 +88,7 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę, poza ciszą nocną 01:30�
 9. Wtyczka `replaygain` (ffmpeg, HOM-116): tagi wyrównania głośności utworu i albumu. Navidrome i klienci Subsonic grają wtedy utwory podobnie głośno. Nowe utwory dostają je przy imporcie, pętla uzupełnia resztę (`overwrite: no`).
 10. Wtyczka [`analysis`](analysis.py) (`beet analysis`, HOM-117), po `extras`, przed składankami:
     - `essentia`: każdy utwór raz (pole `essentia_checked`) idzie do kontenera `essentia` ([`essentia/analyze.py`](essentia/analyze.py)). Ten dekoduje środkowe 6 minut (ffmpeg, 16 kHz mono) i liczy modelami Discogs-EffNet: 400 stylów Discogs, nastrój (impreza, wesołe, spokojne, smutne, agresywne), taneczność oraz wokal czy instrumentalny. Mierzy też filtr kodera (`cutoff`, do raportu jakości): częstotliwość powyżej 10 kHz, na której poziom spada stromo, o co najmniej 25 dB w ok. 1 kHz. Muzyka z natury bez sopranów opada łagodnie i nie jest tu liczona (pierwsza wersja z „dnem widma” wskazywała 160 plików, w tym głośne utwory klubowe z odcięciem 0,4 kHz). Prawdopodobieństwa zostają w bazie beets (`mood_party`, `danceability`, `voice`, `styles_raw`…), więc progi w `analysis.py` można zmienić bez ponownej analizy.
-    - Z nich powstają tagi w plikach: `MOOD` (ID3 `TMOO`) z polskimi słowami, np. „Impreza; Taneczne” (progi dobrane na całej kolekcji tak, żeby każde słowo miało ok. 10–20% utworów; „Instrumentalne” przy wokalu poniżej 0,2), oraz `STYLE` (ID3 `TXXX:STYLE`) z 1–3 stylami Discogs, np. „Electro House; House”. Navidrome czyta `MOOD` sam, a `STYLE` dokłada do gatunków ([`navidrome.toml`](../navidrome/navidrome.toml)). Gatunki beets (krótka lista) zostają bez zmian, więc składanki i playlisty gatunków działają jak wcześniej.
+    - Z nich powstają tagi w plikach: `MOOD` (ID3 `TMOO`) z polskimi słowami, np. „Impreza; Taneczne” (progi dobrane na całej kolekcji tak, żeby każde słowo miało ok. 10–20% utworów; „Instrumentalne” przy wokalu poniżej 0,2), oraz `STYLE` (ID3 `TXXX:STYLE`) z 1–3 stylami Discogs, np. „Electro House; House”. Navidrome czyta `MOOD` sam, a `STYLE` dokłada do gatunków ([`navidrome.toml`](../../../../deploy/navidrome/navidrome.toml)). Gatunki beets (krótka lista) zostają bez zmian, więc składanki i playlisty gatunków działają jak wcześniej.
     - Utwór bez gatunku dostaje go ze stylów (np. „Disco Polo”, „Italo-Disco” → Dance; pole `genre_source = essentia`). Pętla układa potem składanki od nowa, więc taki singiel wychodzi z „Różności”.
     - `playlists`: inteligentne playlisty Navidrome (`.nsp` w `muzyka/Playlists`): „Tempo: rozgrzewka 115–124 BPM”, „Tempo: klubowe 125–135 BPM”, „Tempo: szybkie 140+ BPM”, „Nastrój: …” (każde słowo z co najmniej 10 utworami), „Z tekstem (do śpiewania)”, „Ostatnio dodane” (30 dni, najnowsze pierwsze), „Dawno niesłuchane” (nie grane od 90 dni albo nigdy, 100 losowych). Playlista z mniej niż 10 utworami nie powstaje.
     - `report` (tylko na żądanie, nic nie zmienia): lista w Markdown do wymiany lub rozpoznania: pliki stratne poniżej 128 kbps, MP3 od 192 kbps, w których dźwięk kończy się poniżej 17 kHz (zrobione z pliku 128 kbps), utwory bez wykonawcy.
@@ -152,7 +152,7 @@ docker exec beets beet spotify                                 # plan playlist z
 docker exec -i -e ANALYZE=/app/analyze.py essentia python3 - < essentia/test_find_cutoff.py   # test find_cutoff() (potrzebuje numpy)
 ```
 
-Testy (bez beets i Essentia): `python3 deploy/beets/test_analysis.py` (i pozostałe `test_*.py`). Test filtra kodera [`essentia/test_find_cutoff.py`](essentia/test_find_cutoff.py) potrzebuje numpy, więc uruchamia się go w kontenerze `essentia` (polecenie wyżej). Bez numpy jest pomijany.
+Testy (bez beets i Essentia): `python3 .ai/modules/beets/kod/test_analysis.py` (i pozostałe `test_*.py`). Test filtra kodera [`essentia/test_find_cutoff.py`](essentia/test_find_cutoff.py) potrzebuje numpy, więc uruchamia się go w kontenerze `essentia` (polecenie wyżej). Bez numpy jest pomijany.
 
 
 ## Pierwszy import (2026-11-09)
@@ -210,10 +210,10 @@ Potem agent (`ssh docker`):
 
 ```bash
 cd /opt/beets
-cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py,analysis.py,discogsfill.py,identify.py,recordings.py,spotifylib.py} .   # albo z klonu repo
-cp -r ~/homelab/deploy/beets/essentia .   # Dockerfile, requirements*.txt, analyze.py, shazam.py
+cp ~/homelab/.ai/modules/beets/kod/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py,analysis.py,discogsfill.py,identify.py,recordings.py,spotifylib.py} .   # albo z klonu repo
+cp -r ~/homelab/.ai/modules/beets/kod/essentia .   # Dockerfile, requirements*.txt, analyze.py, shazam.py
 mkdir -p config /mnt/crucial/media/muzyka-do-importu /mnt/crucial/media/dzwonki /mnt/crucial/cache/muzyka-odlozone
-cp ~/homelab/deploy/beets/config/{config.yaml,deezer-pass.yaml} config/
+cp ~/homelab/.ai/modules/beets/kod/config/{config.yaml,deezer-pass.yaml} config/
 docker compose build --pull && docker compose up -d
 ```
 
@@ -231,4 +231,4 @@ Zmiany z repo wdraża `ssh pve-op app-diff beets` i `ssh pve-op app-deploy beets
 - Kopia sprzed HOM-127 (rozpoznawanie): `/mnt/crucial/cache/muzyka-przed-hom127` (cała muzyka i `library.db`).
 - Token Discogs: `/opt/beets/config/discogs.yaml` jest w `vzdump` CT 101 razem z `/opt/beets`.
 - Kontener `essentia` nie ma danych: wyniki analizy są w `library.db` i w tagach plików. Modele są w obrazie.
-- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w [`Dockerfile`](Dockerfile) (tagi `X.Y.Z-lsNNN`). WUD pomija obraz budowany lokalnie (`wud.watch=false`). Czcionka, bsdtar, aubio i keyfinder-cli z Alpine odświeżają się przy każdym przebudowaniu. Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Obraz `essentia`: Renovate aktualizuje obraz `python` w [`essentia/Dockerfile`](essentia/Dockerfile) i `essentia-tensorflow` w [`essentia/requirements.txt`](essentia/requirements.txt) (koło bywa tylko dla jednej wersji Pythona, więc oba zmieniają się razem) oraz `shazamio` w [`essentia/requirements-shazam.txt`](essentia/requirements-shazam.txt) (osobna warstwa obrazu, żeby zmiana nie pobierała od nowa Essentii i modeli); ffmpeg z Debiana odświeża każde przebudowanie, modele mają stałe sumy SHA-256. WUD pomija oba obrazy lokalne. Wdrożenie: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md), dla tego stosu `ssh pve-op app-deploy beets` (buduje zmienione obrazy, HOM-417).
+- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w [`Dockerfile`](Dockerfile) (tagi `X.Y.Z-lsNNN`). WUD pomija obraz budowany lokalnie (`wud.watch=false`). Czcionka, bsdtar, aubio i keyfinder-cli z Alpine odświeżają się przy każdym przebudowaniu. Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Obraz `essentia`: Renovate aktualizuje obraz `python` w [`essentia/Dockerfile`](essentia/Dockerfile) i `essentia-tensorflow` w [`essentia/requirements.txt`](essentia/requirements.txt) (koło bywa tylko dla jednej wersji Pythona, więc oba zmieniają się razem) oraz `shazamio` w [`essentia/requirements-shazam.txt`](essentia/requirements-shazam.txt) (osobna warstwa obrazu, żeby zmiana nie pobierała od nowa Essentii i modeli); ffmpeg z Debiana odświeża każde przebudowanie, modele mają stałe sumy SHA-256. WUD pomija oba obrazy lokalne. Wdrożenie: [Aktualizacje, „Faza 4”](../../../../docs/aktualizacje.md), dla tego stosu `ssh pve-op app-deploy beets` (buduje zmienione obrazy, HOM-417).

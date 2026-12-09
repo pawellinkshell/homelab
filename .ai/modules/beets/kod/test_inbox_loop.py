@@ -3,7 +3,7 @@
 The functions run in `sh` with /inbox, /odlozone and /dzwonki moved to a temp dir and a fake bsdtar
 that writes one file `utwor.mp3` holding the archive's name; the full-loop test adds a fake `beet`
 that logs its arguments and a no-op `python3` (preclean), and `sleep` ends the pass.
-  python3 deploy/beets/test_inbox_loop.py
+  python3 .ai/modules/beets/kod/test_inbox_loop.py
 """
 import os
 import re

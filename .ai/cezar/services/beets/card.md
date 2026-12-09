@@ -1,11 +1,11 @@
 ---
 type: Module
-description: beets music tagger in CT 101 (deploy/beets): import inbox, plugins, essentia analysis, nothing deleted.
+description: beets music tagger in CT 101 (.ai/modules/beets/kod): import inbox, plugins, essentia analysis, nothing deleted.
 service: beets
 domain: personal-data
-code_refs: [deploy/beets/**, .ai/cezar/services/beets/events.yaml, .ai/cezar/services/beets/invariants.yaml, .ai/cezar/services/beets/agent.yaml]
-docs: [deploy/beets/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T21:45:00Z}
+code_refs: [.ai/modules/beets/kod/**, .ai/cezar/services/beets/events.yaml, .ai/cezar/services/beets/invariants.yaml, .ai/cezar/services/beets/agent.yaml]
+docs: [.ai/modules/beets/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T09:14:00Z}
 stale_after: "2027-02-18"
 ---
 # beets (service card)

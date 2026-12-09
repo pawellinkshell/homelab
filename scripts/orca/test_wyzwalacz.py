@@ -597,21 +597,44 @@ class Boty(unittest.TestCase):
 
 
 class CiState(unittest.TestCase):
-    """HOM-1291 A1: only the Actions runs of pr-checks.yml of the head count, not the rollup."""
+    """HOM-1291: only the pr-checks.yml runs of the head count, not the rollup; the same rule
+    as Engine.pr_head_state in silnik.py (HOM-1273)."""
     def run_(self, i, status, conclusion=None, path=".github/workflows/pr-checks.yml"):
         return {"id": i, "path": path, "status": status, "conclusion": conclusion}
 
+    def state(self, runs, edited=()):
+        return wz.ci_state(runs, lambda r: r["id"] not in edited)
+
     def test_green_ci_is_success_even_with_other_workflows_pending(self):
         runs = [self.run_(1, "completed", "success"), self.run_(2, "in_progress", None, "x.yml")]
-        self.assertEqual(wz.ci_state(runs), "SUCCESS")
+        self.assertEqual(self.state(runs), "SUCCESS")
 
-    def test_latest_attempt_wins_and_red_or_running_is_not_success(self):
-        self.assertEqual(wz.ci_state([self.run_(1, "completed", "failure"),
-                                      self.run_(2, "completed", "success")]), "SUCCESS")
-        self.assertEqual(wz.ci_state([self.run_(1, "completed", "success"),
-                                      self.run_(2, "completed", "failure")]), "FAILURE")
-        self.assertEqual(wz.ci_state([self.run_(1, "queued")]), "PENDING")
-        self.assertIsNone(wz.ci_state([self.run_(1, "completed", "success", "x.yml")]))
+    def test_cancelled_full_run_plus_green_edited_run_is_red(self):
+        runs = [self.run_(1, "completed", "cancelled"), self.run_(2, "completed", "success")]
+        self.assertEqual(self.state(runs, edited=(2,)), "FAILURE")
+        self.assertEqual(self.state([self.run_(2, "completed", "success")], edited=(2,)),
+                         "PENDING", "a green edited run alone is never green")
+
+    def test_late_cancel_is_ignored_when_a_full_success_exists(self):
+        for runs in ([self.run_(1, "completed", "cancelled"), self.run_(2, "completed", "success")],
+                     [self.run_(1, "completed", "success"), self.run_(2, "completed", "cancelled")]):
+            self.assertEqual(self.state(runs), "SUCCESS")
+
+    def test_in_flight_is_pending_and_failure_is_red(self):
+        self.assertEqual(self.state([self.run_(1, "completed", "success"),
+                                     self.run_(2, "in_progress")]), "PENDING")
+        self.assertEqual(self.state([self.run_(1, "queued")]), "PENDING")
+        for c in wz.RED:
+            self.assertEqual(self.state([self.run_(1, "completed", "success"),
+                                         self.run_(2, "completed", c)]), "FAILURE")
+
+    def test_cancelled_alone_is_red_and_skipped_neutral_are_ignored(self):
+        self.assertEqual(self.state([self.run_(1, "completed", "cancelled")]), "FAILURE")
+        self.assertEqual(self.state([self.run_(1, "completed", "success"),
+                                     self.run_(2, "completed", "skipped")]), "SUCCESS")
+        self.assertEqual(self.state([self.run_(1, "completed", "skipped"),
+                                     self.run_(2, "completed", "neutral")]), "PENDING")
+        self.assertIsNone(self.state([self.run_(1, "completed", "success", "x.yml")]))
 
 
 if __name__ == "__main__":

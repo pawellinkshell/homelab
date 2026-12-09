@@ -23,8 +23,8 @@ pe = _load("pr_etykiety", HERE / "pr-etykiety")
 OLD, NEW = "deploy/filebrowser/docker-compose.yml", ".ai/modules/filebrowser/kod/docker-compose.yml"
 
 
-def mv(new, old, changes=0):
-    return {"filename": new, "status": "renamed", "previous_filename": old, "changes": changes}
+def mv(new, old, changes=0, **modes):
+    return {"filename": new, "status": "renamed", "previous_filename": old, "changes": changes, **modes}
 
 
 CASES = [
@@ -37,6 +37,9 @@ CASES = [
     [mv(".ai/modules/filebrowser/kod/x", "nieznane/x")],
     [mv("scripts/y.py", "scripts/x.py")],
     [mv(NEW, OLD), {"filename": "docs/x.md", "status": "modified", "changes": 1}],
+    [mv(NEW, OLD, previous_mode="100644", mode="100644")],
+    [mv(NEW, OLD, previous_mode="100644", mode="100755")],  # HOM-1290: same blob, +x
+    [mv(NEW, OLD, previous_mode="100644", mode=None)],      # HOM-1290: mode unreadable
 ]
 
 
@@ -55,6 +58,46 @@ class PureStackMove(unittest.TestCase):
         for files in CASES:
             with self.subTest(files=files):
                 self.assertEqual(not am.file_reasons(files), pe.klasa(files) != "C")
+
+
+class ModeChange(unittest.TestCase):
+    """HOM-1290: a rename with the same blob but another file mode is no clean stack move."""
+
+    def test_a1_mode_change_is_no_stack_move(self):
+        self.assertTrue(am.stack_move(CASES[9][0]))
+        for files in CASES[10:]:
+            with self.subTest(files=files):
+                self.assertFalse(am.stack_move(files[0]))
+                self.assertIn("rename away from a path outside docs/: " + OLD, am.file_reasons(files))
+
+    def test_a3_pr_etykiety_klasa_same_rule(self):
+        self.assertEqual(pe.klasa(CASES[9]), "B")
+        self.assertEqual(pe.klasa(CASES[10]), "C")
+        self.assertEqual(pe.klasa(CASES[11]), "C")
+
+    def test_add_modes_from_trees(self):
+        calls = []
+        trees = {"mb": {"truncated": False, "tree": [{"path": OLD, "mode": "100644"}]},
+                 "head": {"truncated": False, "tree": [{"path": NEW, "mode": "100755"}]}}
+
+        def api(path):
+            calls.append(path)
+            if path.startswith("repos/{owner}/{repo}/compare/"):
+                return {"merge_base_commit": {"sha": "mb"}}
+            return trees[path.split("/git/trees/")[1].split("?")[0]]
+        other = {"filename": "docs/x.md", "status": "modified", "changes": 1}
+        files = am.add_modes([mv(NEW, OLD), other], "base", "head", api)
+        self.assertEqual((files[0]["previous_mode"], files[0]["mode"]), ("100644", "100755"))
+        self.assertNotIn("mode", files[1])
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(am.add_modes([other], "base", "head", api), [other])
+        self.assertEqual(len(calls), 3)  # no move candidate: no API call
+        trees["head"]["truncated"] = True
+        self.assertIsNone(am.add_modes([mv(NEW, OLD)], "base", "head", api)[0]["mode"])
+
+        def broken(path):
+            raise RuntimeError("gh api: HTTP 502")
+        self.assertIsNone(am.add_modes([mv(NEW, OLD)], "base", "head", broken)[0]["previous_mode"])
 
 
 if __name__ == "__main__":

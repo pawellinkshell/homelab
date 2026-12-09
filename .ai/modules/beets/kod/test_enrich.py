@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for deploy/beets/enrich.py (HOM-115). Run: python3 deploy/beets/test_enrich.py"""
+"""Tests for .ai/modules/beets/kod/enrich.py (HOM-115). Run: python3 .ai/modules/beets/kod/test_enrich.py"""
 import os
 import sys
 import types

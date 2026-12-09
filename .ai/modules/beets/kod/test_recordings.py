@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for deploy/beets/recordings.py (HOM-189). Run: python3 deploy/beets/test_recordings.py"""
+"""Tests for .ai/modules/beets/kod/recordings.py (HOM-189). Run: python3 .ai/modules/beets/kod/test_recordings.py"""
 import os
 import sys
 import tempfile

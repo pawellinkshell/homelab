@@ -214,7 +214,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [navidrome](../modules/navidrome/card.md) - Module navidrome - the music server in CT 101 on :4533, context media of personal-data; read-only music library with an hourly rescan, Tailscale `music`, optional Last.fm, deployed automatically.
 * [wymiana](../modules/wymiana/card.md) - Module wymiana - second FileBrowser Quantum in CT 101 for file exchange with friends, context media of personal-data; configured as the public instance behind Tailscale Funnel, sees only its own folder, files cleaned after 30 days, deployed automatically except data/config.yaml.
 * [zdrowie](../modules/zdrowie/card.md) - Module zdrowie - the health data stack in CT 101, context health of personal-data; Garmin, Withings, Tanita and export files in an append-only raw archive, charts in InfluxDB and Grafana rebuilt from it, deployed by hand after a merge.
-* [beets](../cezar/services/beets/card.md) - beets music tagger in CT 101 (deploy/beets): import inbox, plugins, essentia analysis, nothing deleted.
+* [beets](../cezar/services/beets/card.md) - beets music tagger in CT 101 (.ai/modules/beets/kod): import inbox, plugins, essentia analysis, nothing deleted.
 * [filebrowser](../cezar/services/filebrowser/card.md) - FileBrowser Quantum in CT 101 (.ai/modules/filebrowser/kod): uploads of films, music and documents; Pocket ID login.
 * [immich](../cezar/services/immich/card.md) - Immich photo library in CT 101 (deploy/immich): storage, versions, OIDC, read access for agents, duplicates (HOM-9).
 * [immich-power-tools](../cezar/services/immich-power-tools/card.md) - Immich Power Tools in CT 101 (deploy/immich-power-tools): owner-only helper web app on :8001, no agent use.

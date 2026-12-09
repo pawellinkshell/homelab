@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for deploy/beets/spotifylib.py (HOM-184). Run: python3 deploy/beets/test_spotifylib.py
+"""Tests for .ai/modules/beets/kod/spotifylib.py (HOM-184). Run: python3 .ai/modules/beets/kod/test_spotifylib.py
 
 Fixtures are synthetic, in the documented shape of the Spotify "Account data" export
 (YourLibrary.json, Playlist1.json); check the real file's shape when the owner's export arrives.

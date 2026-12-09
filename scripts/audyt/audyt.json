@@ -1396,7 +1396,7 @@
      "trigger": "container",
      "schedule": "co godzinę (BEETS_INTERVAL=3600)",
      "host": "CT 101",
-     "source": "deploy/beets/inbox-loop.sh",
+     "source": ".ai/modules/beets/kod/inbox-loop.sh",
      "steps": [
       {
        "name": "Wgranie albumów/singli do muzyka-do-importu przez FileBrowser",
@@ -4550,7 +4550,7 @@
    "area": "media",
    "kind": "auto",
    "host": "CT 101 (kontener)",
-   "source": "deploy/beets",
+   "source": ".ai/modules/beets/kod",
    "when": "co 60 min",
    "every": 60
   }

@@ -285,17 +285,40 @@ def repo_slug():
     return m.groups() if m else ("pawellinkshell", "homelab")
 
 
-def ci_state(runs):
-    """SUCCESS|FAILURE|PENDING|None from the Actions runs of one head: only `pr-checks.yml`
-    counts, the newest run decides (HOM-1291; the merge-guard and review statuses of the
-    rollup are not CI)."""
+RED = ("failure", "timed_out", "startup_failure", "action_required")
+
+
+def ci_state(runs, full):
+    """SUCCESS|FAILURE|PENDING|None from the Actions runs of one head (HOM-1291). Only
+    `pr-checks.yml` counts, not the rollup (it also holds merge-guard and the reviews).
+    `full(run)` is True for a run that checked out the code: the `edited` run only checks the PR
+    description, so its success is never green alone. Red: failure, timed_out, startup_failure,
+    action_required, or a cancelled run with no full success; a cancel is ignored once a full run
+    succeeded; skipped and neutral are ignored; anything else is PENDING. Same rule as
+    Engine.pr_head_state in silnik.py."""
     mine = [r for r in runs if (r.get("path") or "").endswith("/pr-checks.yml")]
     if not mine:
         return None
-    last = max(mine, key=lambda r: r.get("id") or 0)
-    if last.get("status") != "completed":
+    done = [r for r in mine if r.get("status") == "completed"]
+    if any(r.get("conclusion") in RED for r in done):
+        return "FAILURE"
+    if len(done) < len(mine):
         return "PENDING"
-    return "SUCCESS" if last.get("conclusion") == "success" else "FAILURE"
+    full_ok = any(r.get("conclusion") == "success" and full(r) for r in done)
+    if full_ok:  # a cancel comes from a newer run of the same head, judged on its own
+        return "SUCCESS"
+    return "FAILURE" if any(r.get("conclusion") == "cancelled" for r in done) else "PENDING"
+
+
+def full_run(owner, name, run):
+    """True when the run's `Pobierz repozytorium` step succeeded (skipped by the `edited` event);
+    False on any read problem (fail closed)."""
+    data, err = run_json([gh_bin(), "api", "repos/%s/%s/actions/runs/%s/jobs?per_page=100"
+                          % (owner, name, run.get("id"))])
+    if err:
+        return False
+    return any(st.get("name") == "Pobierz repozytorium" and st.get("conclusion") == "success"
+               for job in data.get("jobs") or [] for st in job.get("steps") or [])
 
 
 def rollup(sha):
@@ -304,7 +327,7 @@ def rollup(sha):
                           % (owner, name, sha)])
     if err:
         return None
-    return ci_state(data.get("workflow_runs") or [])
+    return ci_state(data.get("workflow_runs") or [], lambda r: full_run(owner, name, r))
 
 
 def klasa(number):
