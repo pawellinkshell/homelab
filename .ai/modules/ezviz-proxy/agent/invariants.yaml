@@ -11,7 +11,7 @@ invariants:
 documented:
   - id: proxy-without-port
     rule: The pyezvizapi proxy has no auth and publishes no port; only go2rtc reaches it inside the compose network.
-    enforced_by: deploy/ezviz-proxy/docker-compose.yml (no ports on ezviz-proxy); review
+    enforced_by: .ai/modules/ezviz-proxy/kod/docker-compose.yml (no ports on ezviz-proxy); review
   - id: passwords-required
     rule: go2rtc starts only with both passwords set (RTSP user ha, player user wizjer).
     enforced_by: compose ${GO2RTC_RTSP_PASSWORD:?} and ${GO2RTC_WEB_PASSWORD:?}; go2rtc.yaml rtsp/api username and password
