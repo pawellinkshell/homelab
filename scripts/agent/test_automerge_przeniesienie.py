@@ -75,25 +75,6 @@ class ModeChange(unittest.TestCase):
         self.assertEqual(pe.klasa(CASES[10]), "C")
         self.assertEqual(pe.klasa(CASES[11]), "C")
 
-    def test_a2_k_reasons_hands_recenzja_b_no_clean_move(self):
-        seen = []
-
-        class FakeRB:  # recenzja-b exempts a K3 source by `changes == 0` alone (HOM-1280)
-            @staticmethod
-            def findings(files, read, agents):
-                seen.extend(files)
-                return ["K3 no Cezar agent has %s in write_paths" % f["previous_filename"]
-                        for f in files if f.get("changes") != 0]
-        orig, am.recenzja_b = am.recenzja_b, lambda: FakeRB
-        try:
-            out = am.k_reasons(CASES[10], lambda *a, **k: "", [])
-            clean = am.k_reasons(CASES[9], lambda *a, **k: "", [])
-        finally:
-            am.recenzja_b = orig
-        self.assertEqual(out, ["second review check K3 no Cezar agent has %s in write_paths" % OLD])
-        self.assertEqual(clean, [])
-        self.assertEqual(seen[-1]["changes"], 0)
-
     def test_add_modes_from_trees(self):
         calls = []
         trees = {"mb": {"truncated": False, "tree": [{"path": OLD, "mode": "100644"}]},

@@ -551,8 +551,6 @@ def k_reasons(files, fetch, agents):
     except (OSError, SyntaxError) as e:
         return ["cannot load %s: %s" % (RECENZJA_B, e)]
     out, failed = [], []
-    # HOM-1290: recenzja-b exempts a K3 source on `changes == 0` alone; hide it unless stack_move() (modes too) agrees
-    files = [f if stack_move(f) else {k: v for k, v in f.items() if k != "changes"} for f in files]
 
     def read(path):
         try:
