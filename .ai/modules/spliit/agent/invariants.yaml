@@ -1,5 +1,5 @@
 # Invariants of module spliit (HOM-867 T4.1), kinds as in Service folders (.ai/okf-format.md). All
-# read deploy/spliit/docker-compose.yml. service_facts.py checks the rules of this file (HOM-992).
+# read .ai/modules/spliit/kod/docker-compose.yml. service_facts.py checks the rules of this file (HOM-992).
 # The cross-module rule (partner share computed only by Spliit) is in the domain wiring.yaml.
 service: spliit
 invariants:
@@ -24,7 +24,7 @@ invariants:
 documented:
   - id: no-funnel
     rule: The tailnet node rozliczenia is tailnet only (Serve, never Funnel) and shared only with the partner.
-    enforced_by: deploy/spliit/ts-config/serve.json (no AllowFunnel); owner controls Share in the Tailscale admin
+    enforced_by: .ai/modules/spliit/kod/ts-config/serve.json (no AllowFunnel); owner controls Share in the Tailscale admin
   - id: no-s3-upload
     rule: No photo upload from the expense form; S3_* are placeholders and nakladka answers /api/s3-upload with 403.
-    enforced_by: deploy/spliit/nakladka/nginx.conf
+    enforced_by: .ai/modules/spliit/kod/nakladka/nginx.conf

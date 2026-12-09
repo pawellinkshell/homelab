@@ -2,9 +2,9 @@
 type: Module
 description: Spliit stack, receipts page paragony (split, Do Spliit, month view, Spliit tile) and currency at the gates.
 domain: papers-and-money
-code_refs: [.ai/modules/firefly/kod/paragony.py, .ai/modules/firefly/kod/paragony.js, .ai/modules/firefly/kod/test_paragony.py, deploy/spliit/**]
-docs: [deploy/spliit/README.md, docs/finanse.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T15:22:44Z}
+code_refs: [.ai/modules/firefly/kod/paragony.py, .ai/modules/firefly/kod/paragony.js, .ai/modules/firefly/kod/test_paragony.py, .ai/modules/spliit/kod/**]
+docs: [.ai/modules/spliit/kod/README.md, docs/finanse.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T16:34:42Z}
 stale_after: "2027-02-23"
 ---
 # Finance: Spliit and the receipts page (paragony)

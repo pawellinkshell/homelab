@@ -1273,7 +1273,7 @@
      "trigger": "pr",
      "schedule": "po merge; kopia ok. 02:00",
      "host": "CT 101",
-     "source": ".ai/modules/firefly/kod, deploy/spliit, deploy/nightly-backup/zrzuty-baz",
+     "source": ".ai/modules/firefly/kod, .ai/modules/spliit/kod, deploy/nightly-backup/zrzuty-baz",
      "steps": [
       {
        "name": "pve-op app-deploy firefly, spliit",

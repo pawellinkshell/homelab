@@ -356,13 +356,13 @@ Próba 2026-11-12: testowy obraz paragonu (wygenerowany, nie zdjęcie; 5 pozycji
 
 ## Rozliczenia z partnerką (Spliit)
 
-Spliit zastępuje Settle Up: zapisujecie w nim wspólne wydatki, a aplikacja liczy, kto komu ile jest winien. Opis techniczny: [`deploy/spliit`](https://github.com/pawellinkshell/homelab/tree/main/deploy/spliit).
+Spliit zastępuje Settle Up: zapisujecie w nim wspólne wydatki, a aplikacja liczy, kto komu ile jest winien. Opis techniczny: [`.ai/modules/spliit/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/spliit/kod).
 
 **Zasada:** podział kosztów ustala Spliit, a nie Firefly III. Udział partnerki w kosztach mieszkania nie jest nigdzie wpisany jako stała kwota. Wynika z wydatków zapisanych w grupie. Firefly III tylko rozpoznaje jej przelewy po nadawcy ([HOM-148](https://linear.app/pawel-linkshell-homelab/issue/HOM-148)).
 
 ### Pierwsze uruchomienie
 
-1. Zaloguj węzeł Tailscale i udostępnij go partnerce: [`deploy/spliit/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/spliit/README.md), sekcja „Tailscale (Ty)”.
+1. Zaloguj węzeł Tailscale i udostępnij go partnerce: [`.ai/modules/spliit/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/spliit/kod/README.md), sekcja „Tailscale (Ty)”.
 2. Otwórz Spliit i wybierz **Utwórz grupę**: nazwa, waluta PLN, dwoje uczestników.
 3. Wyślij partnerce adres grupy w wersji `https://rozliczenia.tail5ef6d5.ts.net/groups/…`. Adres działa jak hasło: kto go zna i ma dostęp do serwera, widzi grupę.
 4. Oboje: przy pierwszym otwarciu odpowiedzcie na pytanie „Kim jesteś?” i dodajcie stronę do ekranu początkowego telefonu.
