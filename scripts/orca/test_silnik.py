@@ -1054,7 +1054,13 @@ class ReviewFixesTest(Base):
             "EDITED": [(CI, "completed", "success", False)],
             # `ready_for_review` cancels `opened` on the same head (one concurrency group)
             "READY": [(CI, "completed", "cancelled", False), (CI, "completed", "success", True)],
-            "LATE_CANCEL": [(CI, "completed", "success", True), (CI, "completed", "cancelled", True)]}
+            # a second quick body edit cancels the first `edited` run: no red (#1126 C1)
+            "LATE_CANCEL": [(CI, "completed", "success", True), (CI, "completed", "cancelled", False)],
+            # the cancelling run still in flight: wait, never green
+            "IN_FLIGHT": [(CI, "completed", "success", True), (CI, "completed", "cancelled", False),
+                          (CI, "in_progress", None, False)],
+            "LATE_FAIL": [(CI, "completed", "success", True), (CI, "completed", "cancelled", False),
+                          (CI, "completed", "failure", True)]}
 
     def fake_gh(self, heads, state_word="SUCCESS", rollup=None):
         """A `gh` on PATH: `pr view` answers the given heads in turn, `api repos/…/actions/runs`
@@ -1134,7 +1140,7 @@ class ReviewFixesTest(Base):
             return t[0]
         for runs, end in (("SUCCESS", "ok"), ("FAILURE", "failed"), ("PENDING", "late"),
                           ("CANCELLED", "failed"), ("EDITED", "late"), ("READY", "ok"),
-                          ("LATE_CANCEL", "failed")):
+                          ("LATE_CANCEL", "ok"), ("IN_FLIGHT", "late"), ("LATE_FAIL", "failed")):
             with self.subTest(runs=runs):
                 self.fake_gh([self.head()], runs, rollup="PENDING")
                 eng = self.engine(self.wait_ci_wf(), clock=clock)
