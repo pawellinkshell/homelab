@@ -1,6 +1,6 @@
 # Finanse domowe
 
-Firefly III zbiera w jednym miejscu wszystkie konta i wydatki ([projekt „Finanse domowe”](https://linear.app/pawel-linkshell-homelab/project/finanse-domowe-41163a232ca6)). Opis techniczny: [`deploy/firefly`](https://github.com/pawellinkshell/homelab/tree/main/deploy/firefly).
+Firefly III zbiera w jednym miejscu wszystkie konta i wydatki ([projekt „Finanse domowe”](https://linear.app/pawel-linkshell-homelab/project/finanse-domowe-41163a232ca6)). Opis techniczny: [`.ai/modules/firefly/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/firefly/kod).
 
 | Co | Adres |
 |---|---|
@@ -8,7 +8,7 @@ Firefly III zbiera w jednym miejscu wszystkie konta i wydatki ([projekt „Finan
 | Import (Data Importer) | [https://finanse.tail5ef6d5.ts.net:8443](https://finanse.tail5ef6d5.ts.net:8443), tylko przez Tailscale |
 | Rozliczenia z partnerką (Spliit) | [http://192.168.51.12:8120](http://192.168.51.12:8120) · [https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net) |
 
-Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Pierwsze logowanie”.
+Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`.ai/modules/firefly/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/firefly/kod/README.md), sekcja „Pierwsze logowanie”.
 
 ## Skąd biorą się dane
 
@@ -63,7 +63,7 @@ Zgoda banku jest ważna 89 dni. Na 14 dni przed końcem kafelek pokazuje ⚠️,
 3. Przypisz rachunki banku do kont w Firefly III i dokończ import.
 4. Nic więcej. Najbliższe dzienne pobieranie (5:30) samo zapisuje zgodę: przy odnowieniu zostaje dotychczasowy pierwszy dzień, nowy bank zaczyna dzień po końcu historii z wyciągu. Kafelek pokazuje nową datę ważności zgody po tym przebiegu.
 
-Import w importerze sięga 90 dni wstecz, więc płatności sprzed pierwszego dnia przychodzą drugi raz, obok historii z wyciągu. Dzienne pobieranie samo usuwa takie kopie, gdy na tym samym koncie jest wpis z wyciągu z tą samą kwotą najwyżej 3 dni dalej ([HOM-603](https://linear.app/pawel-linkshell-homelab/issue/HOM-603)). Płatność, której wyciąg nie miał, zostaje. Przypadki niejednoznaczne (np. dwie kawy po 12 zł, a kopia jedna) zostają bez zmian i trafiają do logu. Szczegóły: [`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Dzienne pobieranie z banków”. Wcześniej trzeba było to robić ręcznie: w Erste 79 duplikatów, w Alior 19.
+Import w importerze sięga 90 dni wstecz, więc płatności sprzed pierwszego dnia przychodzą drugi raz, obok historii z wyciągu. Dzienne pobieranie samo usuwa takie kopie, gdy na tym samym koncie jest wpis z wyciągu z tą samą kwotą najwyżej 3 dni dalej ([HOM-603](https://linear.app/pawel-linkshell-homelab/issue/HOM-603)). Płatność, której wyciąg nie miał, zostaje. Przypadki niejednoznaczne (np. dwie kawy po 12 zł, a kopia jedna) zostają bez zmian i trafiają do logu. Szczegóły: [`.ai/modules/firefly/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/firefly/kod/README.md), sekcja „Dzienne pobieranie z banków”. Wcześniej trzeba było to robić ręcznie: w Erste 79 duplikatów, w Alior 19.
 
 Każdego dnia po pobraniu saldo każdego konta w Firefly III jest porównywane z saldem, które podaje bank ([HOM-605](https://linear.app/pawel-linkshell-homelab/issue/HOM-605)). Kafelek banku na stronie Finanse ma wiersz „Saldo”: ✅ zgodne z bankiem albo ⚠️ z różnicą na koncie (np. „w Firefly o 12,50 zł mniej niż w banku”); różnica trafia też do „Do zrobienia dla mnie”. Zgodne saldo oznacza, że w Firefly nie brakuje transakcji i nie ma duplikatów, bez względu na przyczynę. Przy karcie kredytowej bank podaje zadłużenie jako kwotę dodatnią (a saldo dostępne to limit minus zadłużenie), a Firefly III trzyma je jako ujemne; porównanie uwzględnia ten znak i pomija saldo dostępne.
 
@@ -317,7 +317,7 @@ Dla Wiki (iPhone z Tailscale, dostęp tylko do węzła `rozliczenia`):
 3. Wydatek z paragonu ma tytuł „sklep data”. Po otwarciu widać: ile przypada na Ciebie, zdjęcie paragonu (dotknij, żeby powiększyć) i w notatce listę pozycji: wspólne (po połowie), tylko Twoje i tylko płacącego.
 4. Coś się nie zgadza? Daj znać płacącemu, która pozycja. Nie poprawiaj kwot w Spliit: następne wysłanie paragonu ze strony Paragony nadpisze wydatek.
 
-Szczegóły techniczne: [deploy/firefly/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md) („Paragony → Spliit”).
+Szczegóły techniczne: [.ai/modules/firefly/kod/README.md](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/firefly/kod/README.md) („Paragony → Spliit”).
 
 ### Ręczny odczyt (etap 1)
 

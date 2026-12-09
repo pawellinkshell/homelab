@@ -2,9 +2,9 @@
 type: Module
 description: Module firefly - household ledger (Firefly III, Data Importer, bank-sync, dokumenty, paragony, nakladka, cron, Tailscale) in CT 101, context finance of papers-and-money.
 parent: papers-and-money
-code_refs: [deploy/firefly/**, scripts/finanse/**]
-docs: [deploy/firefly/README.md, docs/finanse.md, docs/finanse-dokumenty.md, docs/finanse-zobowiazania.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T20:21:30Z}
+code_refs: [.ai/modules/firefly/kod/**, scripts/finanse/**]
+docs: [.ai/modules/firefly/kod/README.md, docs/finanse.md, docs/finanse-dokumenty.md, docs/finanse-zobowiazania.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T15:20:57Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -12,16 +12,16 @@ stale_after: "2027-03-04"
 Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (context `finance`): the household ledger fed by the banks, plus our glue that links documents and receipts to transactions. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
-- Stack `firefly` in `/opt/firefly`, 9 containers: `db` (Postgres 18, `./pgdata`), `app` (Firefly III, no own port), `importer` (Data Importer, no LAN port, no login of its own), `bank-sync`, `dokumenty`, `paragony`, `cron` (our Python, `read_only`), `nakladka` (nginx in front of `app`), `tailscale` (node `finanse`). [`deploy/firefly/docker-compose.yml`; `deploy/firefly/manifest.json`]
-- Access: LAN `http://192.168.51.12:8100` (only `nakladka` publishes, on the CT 101 address); tailnet `https://finanse.tail5ef6d5.ts.net` (`:443` → `nakladka:8080`, `:8443` → `importer:8080`). [compose `nakladka.ports`; `deploy/firefly/ts-config/serve.json`]
-- Timers in local time: `cron` calls the Firefly cron endpoint daily at 03:00; `bank-sync` pulls the banks through the importer daily at 05:30 (Enable Banking); `dokumenty` runs every 30 min (`DOKUMENTY_CO_ILE`, default 1800 s). [`deploy/firefly/cron.py:11`; `deploy/firefly/eb_sync.py:49`; `deploy/firefly/dokumenty.py:98`]
+- Stack `firefly` in `/opt/firefly`, 9 containers: `db` (Postgres 18, `./pgdata`), `app` (Firefly III, no own port), `importer` (Data Importer, no LAN port, no login of its own), `bank-sync`, `dokumenty`, `paragony`, `cron` (our Python, `read_only`), `nakladka` (nginx in front of `app`), `tailscale` (node `finanse`). [`.ai/modules/firefly/kod/docker-compose.yml`; `.ai/modules/firefly/kod/manifest.json`]
+- Access: LAN `http://192.168.51.12:8100` (only `nakladka` publishes, on the CT 101 address); tailnet `https://finanse.tail5ef6d5.ts.net` (`:443` → `nakladka:8080`, `:8443` → `importer:8080`). [compose `nakladka.ports`; `.ai/modules/firefly/kod/ts-config/serve.json`]
+- Timers in local time: `cron` calls the Firefly cron endpoint daily at 03:00; `bank-sync` pulls the banks through the importer daily at 05:30 (Enable Banking); `dokumenty` runs every 30 min (`DOKUMENTY_CO_ILE`, default 1800 s). [`.ai/modules/firefly/kod/cron.py:11`; `.ai/modules/firefly/kod/eb_sync.py:49`; `.ai/modules/firefly/kod/dokumenty.py:98`]
 - Glue containers and their detail cards: bank pull, balances, consents, own transfers [finance-bank-sync](../../okf/finance-bank-sync.md); document matching and the `nakladka` column [finance-documents](../../okf/finance-documents.md); loans tab [finance-loans](../../okf/finance-loans.md); receipts page `paragony` and currency at the gates [finance-receipts](../../okf/finance-receipts.md). Stack-wide facts (banks, tokens, bills, partner rules): [finance](../../okf/finance.md).
 - Events: emits `finance.transactions.imported`, `finance.transaction.matched`, `finance.expense.shared`; consumes `bank.transactions.provided`, `mail.document.queued`, `paperless.receipt.read`, `finance.settlement.computed`. Carriers: [events.yaml](@/agent/events.yaml); who is on the other side: the domain `wiring.yaml`. [`.ai/cezar/services/firefly/events.yaml`; compose mounts]
-- Secrets: `/opt/firefly/.env` (600, names in `.env.example`), `eb-private.pem` (Enable Banking key, owner 33, mode 440), `sekrety/` (Firefly PAT `dokumenty-dopasowanie`, Paperless token, Spliit group file). Standard: [secrets](okf:platform/standards/secrets). [`deploy/firefly/.env.example`; compose comments]
+- Secrets: `/opt/firefly/.env` (600, names in `.env.example`), `eb-private.pem` (Enable Banking key, owner 33, mode 440), `sekrety/` (Firefly PAT `dokumenty-dopasowanie`, Paperless token, Spliit group file). Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/firefly/kod/.env.example`; compose comments]
 - Backup: everything on the CT 101 disk (nightly vzdump `all=1`), plus nightly `pg_dump -Fc` of db `firefly` and a tar of the `upload` volume to `pve:/mnt/crucial/zrzuty/firefly`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup.dump`; `deploy/nightly-backup/zrzuty-baz` `dump_postgres`]
 - Monitoring: Gatus „Firefly III” (`:8100/health`) and „Paragony → Spliit” (`/homelab/paragony/zdrowie`); smoke `firefly` (logowanie, API); Homepage tiles in [generated.md](@/generated.md). [`deploy/homepage/gatus/config.yaml`; `deploy/smoke/smoke.py`]
 - Updates: Renovate + WUD (`version-X.Y.Z` tags, python `3.13.x-alpine`); renowacja deploys it (`AUTO`); Firefly III migrates its database on start. [compose labels; `deploy/smoke/renowacja.py:72`; README „Aktualizacje”]
-- Scripts outside the stack (not in the manifest, run by hand): `scripts/finanse/` (bank CSV importers, categories, cash-flow, manual receipt reader; tests `test_*.py`). [`.ai/okf/finance.md` Facts; `deploy/firefly/manifest.json`]
+- Scripts outside the stack (not in the manifest, run by hand): `scripts/finanse/` (bank CSV importers, categories, cash-flow, manual receipt reader; tests `test_*.py`). [`.ai/okf/finance.md` Facts; `.ai/modules/firefly/kod/manifest.json`]
 
 ## Procedures
 Loaded by path, one unit of work each (not Claude Code skills):
@@ -37,7 +37,7 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - nakladka: the nginx overlay in front of Firefly III (LAN, tailnet, column „Dokument”).
 
 ## Do
-- Change the stack in `deploy/firefly/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md); update the narrower `finance-*` card in the same PR.
+- Change the stack in `.ai/modules/firefly/kod/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md); update the narrower `finance-*` card in the same PR.
 - A change to a state file other stacks read (`stan/`) or to the Spliit calls is an event change: edit [events.yaml](@/agent/events.yaml) and the domain wiring together.
 
 ## Don't
@@ -47,4 +47,4 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - Never let `dokumenty` change amounts, categories, descriptions or an existing `external_url`.
 
 ## Check
-- `python3 scripts/smoke/smoke.py firefly`; tests `deploy/firefly/test_*.py`, `scripts/finanse/test_*.py`.
+- `python3 scripts/smoke/smoke.py firefly`; tests `.ai/modules/firefly/kod/test_*.py`, `scripts/finanse/test_*.py`.

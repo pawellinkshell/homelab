@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for dokumenty.py (HOM-171): python3 deploy/firefly/test_dokumenty.py"""
+"""Unit tests for dokumenty.py (HOM-171): python3 .ai/modules/firefly/kod/test_dokumenty.py"""
 import contextlib
 import datetime
 import importlib.util

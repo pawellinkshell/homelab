@@ -1193,7 +1193,7 @@
      "trigger": "container",
      "schedule": "codziennie 05:30 (eb_sync.py)",
      "host": "CT 101",
-     "source": "deploy/firefly/eb_sync.py",
+     "source": ".ai/modules/firefly/kod/eb_sync.py",
      "steps": [
       {
        "name": "Ostatnie 7 dni, dedupe po id banku, pominięte oczekujące",
@@ -1218,7 +1218,7 @@
      "trigger": "container",
      "schedule": "codziennie 03:00 (cron.py)",
      "host": "CT 101",
-     "source": "deploy/firefly/cron.py",
+     "source": ".ai/modules/firefly/kod/cron.py",
      "steps": [
       {
        "name": "GET /api/v1/cron z retry",
@@ -1233,7 +1233,7 @@
      "trigger": "container",
      "schedule": "co 30 min (DOKUMENTY_CO_ILE=1800)",
      "host": "CT 101",
-     "source": "deploy/firefly/dokumenty.py",
+     "source": ".ai/modules/firefly/kod/dokumenty.py",
      "steps": [
       {
        "name": "Kolejka z poczty/paragonów do external_url i tag paperless",
@@ -1273,7 +1273,7 @@
      "trigger": "pr",
      "schedule": "po merge; kopia ok. 02:00",
      "host": "CT 101",
-     "source": "deploy/firefly, deploy/spliit, deploy/nightly-backup/zrzuty-baz",
+     "source": ".ai/modules/firefly/kod, deploy/spliit, deploy/nightly-backup/zrzuty-baz",
      "steps": [
       {
        "name": "pve-op app-deploy firefly, spliit",
@@ -4475,7 +4475,7 @@
    "area": "finanse",
    "kind": "auto",
    "host": "CT 101 (kontener)",
-   "source": "deploy/firefly/cron.py",
+   "source": ".ai/modules/firefly/kod/cron.py",
    "when": "codziennie 03:00",
    "at": [
     [
@@ -4490,7 +4490,7 @@
    "area": "finanse",
    "kind": "auto",
    "host": "CT 101 (kontener)",
-   "source": "scripts/finanse, deploy/firefly",
+   "source": "scripts/finanse, .ai/modules/firefly/kod",
    "when": "codziennie 05:30",
    "at": [
     [
