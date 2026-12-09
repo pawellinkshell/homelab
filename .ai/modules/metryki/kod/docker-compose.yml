@@ -1,4 +1,4 @@
-# Metryki każdego kontenera i stosu w CT 101 (HOM-360). CT 101: /opt/metryki. Opis: deploy/metryki/README.md.
+# Metryki każdego kontenera i stosu w CT 101 (HOM-360). CT 101: /opt/metryki. Opis: .ai/modules/metryki/kod/README.md.
 # Wyjście: http://192.168.51.12:8180/metrics (format Prometheusa, bez sekretów), zbiera magazyn poza CT 101.
 # Dane: wud-store i beszel-agent-data (vzdump CT 101); ./rozmiary to wynik pomiaru, odtwarza się sam.
 # Od HOM-367 tu też WUD, jego docker-socket-proxy i agent Beszela (patrzą na Dockera CT 101) oraz

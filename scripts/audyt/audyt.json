@@ -901,7 +901,7 @@
      "trigger": "container",
      "schedule": "statystyki co 15 s, df co 30 min, rozmiary co 6 h (omija 01:00-05:30)",
      "host": "CT 101",
-     "source": "deploy/metryki/*, deploy/glances/glances-api@.service",
+     "source": ".ai/modules/metryki/kod/*, deploy/glances/glances-api@.service",
      "steps": [
       {
        "name": "eksporter :8180 + stan :8185 + Beszel agent",
@@ -3791,7 +3791,7 @@
    "name": "Monitoring",
    "kind": "auto",
    "short": "Homepage, hoststats, Gatus, Beszel, metryki",
-   "source": "deploy/homepage, deploy/metryki",
+   "source": "deploy/homepage, .ai/modules/metryki/kod",
    "desc": "Panel Homepage w CT 109 z kafelkami stanu (hoststats), Gatus co 2 min, Beszel i metryki stosów CT 101, dziennik zdarzeń hostów co 15 min.",
    "points": [
     {

@@ -21,7 +21,7 @@ tools:
   host:
     - ssh pve-op app-diff metryki
     - ssh pve-op app-deploy metryki
-write_paths: [deploy/metryki/**, .ai/okf/monitoring.md, docs/monitoring.md, .ai/modules/metryki/**]
+write_paths: [.ai/modules/metryki/kod/**, .ai/okf/monitoring.md, docs/monitoring.md, .ai/modules/metryki/**]
 never:
   - publish a docker-socket-proxy port (container JSON carries Env secrets)
   - add a state file to metryki-stan outside the PLIKI whitelist or for any address but 192.168.51.26

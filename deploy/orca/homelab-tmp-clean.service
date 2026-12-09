@@ -1,5 +1,5 @@
 [Unit]
-Description=Sprzątanie starych katalogów tymczasowych w /tmp CT 104 i kontrola i-węzłów (HOM-848)
+Description=Sprzątanie /tmp, klonów orca-dev-hom-* i cache npm w CT 104, kontrola i-węzłów i dysku (HOM-848, HOM-1356)
 
 [Service]
 Type=oneshot
@@ -8,4 +8,4 @@ Group=dev
 ExecStart=/usr/local/sbin/homelab-tmp-clean
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/tmp
+ReadWritePaths=/tmp /home/dev
