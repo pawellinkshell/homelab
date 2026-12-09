@@ -195,6 +195,14 @@ class ResolverTest(unittest.TestCase):
                for p in sorted(ROOT.glob(f"deploy/**/{pat}"))]
         self.assertEqual([p.relative_to(ROOT).as_posix() for p in buduj.timer_files()], old)
 
+    def test_leftover_pycache_dir_is_not_a_stack(self):  # HOM-1365 A1
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in ("deploy/app/manifest.json", "deploy/x/__pycache__/a.pyc", "deploy/x/lib/__pycache__/b.pyc"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text("{}", encoding="utf-8")
+            self.assertEqual(list(wdrozenia.katalogi(root)), ["app"])
+
     def test_a2_new_place(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
