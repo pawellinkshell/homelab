@@ -20,13 +20,7 @@ READER = re.compile(r"""(?:127\.0\.0\.1|localhost):4321|bin/cezar-api|\bdef ceza
 SKIP = {"scripts/agent/test_bez_cezara.py",
         "deploy/homepage/hoststats/test_bez_panelu_cezara.py"}  # asserts the panel is gone
 # Readers removed by the next PRs of HOM-1276; the list must be empty when it closes.
-LATER = {
-    "scripts/agent/automerge", "scripts/agent/zdarzenia-hostow", "scripts/cezar/archiwizuj",
-    "scripts/orca/rejestr.py", "scripts/orca/test_rejestr.py",
-    "scripts/tokeny/baseline.py", "scripts/tokeny/test_baseline.py",
-    "deploy/pve-op/pve-op", "deploy/pve-op/test_pve_op.py", "deploy/pve-op/policy.toml",
-    "deploy/orca/cezar-api", "deploy/orca/cezar-repo-sync", "deploy/orca/Caddyfile",
-}
+LATER: set = set()
 
 
 def readers():
