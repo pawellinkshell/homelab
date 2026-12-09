@@ -1,15 +1,15 @@
 ---
 type: Module
-description: Jellyfin film server in CT 101 (deploy/jellyfin): library, transcoding, Tailscale `movies`, deploy.
+description: Jellyfin film server in CT 101 (.ai/modules/jellyfin/kod): library, transcoding, Tailscale `movies`, deploy.
 service: jellyfin
 domain: personal-data
-code_refs: [deploy/jellyfin/**, .ai/cezar/services/jellyfin/events.yaml, .ai/cezar/services/jellyfin/invariants.yaml, .ai/cezar/services/jellyfin/agent.yaml]
-docs: [deploy/jellyfin/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:15:00Z}
+code_refs: [.ai/modules/jellyfin/kod/**, .ai/cezar/services/jellyfin/events.yaml, .ai/cezar/services/jellyfin/invariants.yaml, .ai/cezar/services/jellyfin/agent.yaml]
+docs: [.ai/modules/jellyfin/kod/README.md, docs/service-addresses.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T17:06:17Z}
 stale_after: "2027-02-18"
 sources:
-  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/jellyfin/docker-compose.yml#L23", x-homelab-sha: "706f1971fbc9"}
-  - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/jellyfin/docker-compose.yml#L29", x-homelab-sha: "ba36c37fc9fb"}
+  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/jellyfin/kod/docker-compose.yml#L23", x-homelab-sha: "706f1971fbc9"}
+  - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/jellyfin/kod/docker-compose.yml#L29", x-homelab-sha: "ba36c37fc9fb"}
 ---
 # Jellyfin (service card)
 
@@ -26,7 +26,7 @@ Context „Media” (`media`) of domain personal-data. Shared media facts (memor
 - Backup: `/opt/jellyfin` (config, ts-state) in vzdump CT 101; films in PBS `host/media-library-auto`.
 
 ## Do
-1. Change: edit `deploy/jellyfin/`, PR, then `ssh pve-op app-diff jellyfin` and `app-deploy jellyfin`, then smoke.
+1. Change: edit `.ai/modules/jellyfin/kod/`, PR, then `ssh pve-op app-diff jellyfin` and `app-deploy jellyfin`, then smoke.
 
 ## Don't
 - Never mount the film library read-write; never back up the transcoding cache.
