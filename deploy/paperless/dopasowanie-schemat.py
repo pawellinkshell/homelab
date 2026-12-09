@@ -5,7 +5,7 @@
 #   cd /opt/paperless && docker compose exec -T -e KONTO=dopasowanie webserver python3 manage.py shell < konto-podgladu.py
 #   cd /opt/paperless && docker compose exec -T webserver python3 manage.py shell < dopasowanie-schemat.py
 # Idempotent: creates missing items only. Existing field, tag and view stay untouched.
-# The token goes to /opt/firefly/sekrety/paperless-dopasowanie (deploy/firefly/README.md, „Dokumenty z poczty”).
+# The token goes to /opt/firefly/sekrety/paperless-dopasowanie (.ai/modules/firefly/kod/README.md, „Dokumenty z poczty”).
 import json
 
 from django.contrib.auth.models import User

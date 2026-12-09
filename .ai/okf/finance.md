@@ -2,9 +2,9 @@
 type: Module
 description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
-code_refs: [deploy/firefly/.env.example, deploy/firefly/README.md, deploy/firefly/cron.py, deploy/firefly/test_cron.py, deploy/firefly/docker-compose.yml, deploy/firefly/manifest.json, deploy/firefly/ts-config/**, scripts/finanse/**, docs/finanse.md]
-docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, deploy/firefly/README.md, deploy/spliit/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
+code_refs: [.ai/modules/firefly/kod/.env.example, .ai/modules/firefly/kod/README.md, .ai/modules/firefly/kod/cron.py, .ai/modules/firefly/kod/test_cron.py, .ai/modules/firefly/kod/docker-compose.yml, .ai/modules/firefly/kod/manifest.json, .ai/modules/firefly/kod/ts-config/**, scripts/finanse/**, docs/finanse.md]
+docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, .ai/modules/firefly/kod/README.md, deploy/spliit/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T15:22:44Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit
@@ -16,7 +16,7 @@ Spliit itself (stack, access, events, deploy) is module [spliit](okf:modules/spl
 The Firefly stack is module [firefly](okf:modules/firefly) (contract, events, agent, deploy; HOM-933); this card and the `finance-*` cards keep the detail facts.
 
 ## Facts
-- Firefly III in CT 101 `/opt/firefly`: LAN :8100, Tailscale `finanse` (:443 Firefly, :8443 Data Importer; importer has no LAN port). Containers: app, importer, db (Postgres 18), cron (`deploy/firefly/cron.py` calls the Firefly cron endpoint once a day at 03:00 local time, HOM-124), bank-sync, dokumenty, nakladka, tailscale. LAN :8100 and Tailscale :443 go through `nakladka` (nginx → app:8080). Currency PLN.
+- Firefly III in CT 101 `/opt/firefly`: LAN :8100, Tailscale `finanse` (:443 Firefly, :8443 Data Importer; importer has no LAN port). Containers: app, importer, db (Postgres 18), cron (`.ai/modules/firefly/kod/cron.py` calls the Firefly cron endpoint once a day at 03:00 local time, HOM-124), bank-sync, dokumenty, nakladka, tailscale. LAN :8100 and Tailscale :443 go through `nakladka` (nginx → app:8080). Currency PLN.
 - Daily bank pull at 05:30 via Enable Banking (last 7 days, dedupe by bank id; pending transactions skipped). Homepage shows one tile per bank key in `eb-sync.json` with its logo (HOM-537; new bank = appears after its first run, logo = entry in hoststats `LOGO`). Each run also writes key `konta` (HOM-538, `account_summary`): per bank the Firefly accounts of its `config.accounts` map, Firefly name + last 4 digits of IBAN/number only (one `GET /accounts/<id>` each; digit runs of 8+ in a name become „…1234”; on error the old list stays); tile „Enable Banking — panel” lists it. Connected: ING, Revolut, PayPal, VeloBank, Erste (2026-11-23, pull from 11-12), PKO account 715 + credit card 721 (pull from 11-16). Alior: CSV statements until connected. Set the importer start date to the day after the last statement, else duplicates (Erste: 79 removed, CSV side kept).
 - PayPal foreign-currency entries get PLN at the NBP mid rate and tag `kurs-szacowany`.
 - Homepage tile „Firefly III” (HOM-539): balances per bank and account from the `homepage` token via hoststats `/api/finanse/salda` (card [homepage-hoststats](homepage-hoststats.md)); credit cards as debt; loans/liabilities not shown there.
@@ -27,7 +27,7 @@ The Firefly stack is module [firefly](okf:modules/firefly) (contract, events, ag
 - Backup: all in CT 101 vzdump. Nightly `pg_dump -Fc` of Firefly (+ `upload` volume tar) and Spliit to `pve:/mnt/crucial/zrzuty/{firefly,spliit}` for the offsite copy (HOM-250, card [backup](backup.md)); restore steps `docs/kopia-poza-domem.md` („Odtworzenie baz”). Renaming db user/name or compose path breaks `zrzuty-baz` (list from `backup.dump` in the `module.yaml` files).
 
 ## Do
-1. Run `python3 scripts/finanse/test_finanse.py` (and the other `test_*.py`, `deploy/firefly/test_*.py`) after script changes.
+1. Run `python3 scripts/finanse/test_finanse.py` (and the other `test_*.py`, `.ai/modules/firefly/kod/test_*.py`) after script changes.
 2. Deploy: `ssh pve-op app-diff firefly|spliit`, then `ssh pve-op app-deploy firefly|spliit` (`manifest.json`, `[apps]` since HOM-417; restarts only containers of changed files). `.env`, `eb-private.pem`, `sekrety/`, `importer/`, `stan/` stay by hand.
 3. New bank: connect via Enable Banking in the importer; owner renews consent.
 

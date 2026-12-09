@@ -2,9 +2,9 @@
 type: Module
 description: dokumenty container: linking mail documents, attachments and receipt scans to Firefly transactions, Paperless backlinks, nakladka column.
 domain: papers-and-money
-code_refs: [deploy/firefly/dokumenty.py, deploy/firefly/test_dokumenty.py, deploy/firefly/nakladka/**, docs/finanse-dokumenty.md]
+code_refs: [.ai/modules/firefly/kod/dokumenty.py, .ai/modules/firefly/kod/test_dokumenty.py, .ai/modules/firefly/kod/nakladka/**, docs/finanse-dokumenty.md]
 docs: [docs/finanse-dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:07:40Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T15:22:44Z}
 stale_after: "2027-02-23"
 ---
 # Finance: document matching (dokumenty, nakladka)
@@ -19,4 +19,4 @@ Procedures (module firefly): [documents-manual-list](../modules/firefly/skills/d
 - Document visibility (HOM-225): every `dokumenty.py` run ends with `sync` (own try): all `has_any_external_url:true` transactions with a Paperless URL get Firefly tag `paperless` (not splits; filter `tag_is:paperless`), the Paperless doc gets custom field `Firefly` (URL, only if empty; oldest transaction wins) and tag `firefly` via `bulk_edit`; map `stan/nakladka/dokumenty.json` {group id: [{id, data, tytul, rodzaj}]}. HOM-237: the Paperless field `Firefly` is the group key (many docs per transaction; `tx_id_from_url` accepts LAN and Tailscale links); a group whose transaction lacks `external_url` gets the oldest doc (not splits); docs of a group get each other in documentlink field `Ta sama transakcja` (add only; Paperless reflects); manual-list entries with such a doc → `polaczono` (`mark_linked`). Docs the account cannot change (`user_can_change` false, owner-uploaded) are never written → `sync.bez_prawa_zmiany`. Missing transaction → `brak_transakcji`. `nakladka` (nginx, `nakladka/nginx.conf`) injects `nakladka/dokumenty.js` with the CSP nonce (`sub_filter`, `map` on upstream CSP); the JS adds column „Dokument” on list tables (`tr[data-id]`; count when >1) and a box on `/transactions/show/<id>` (button, list of docs, or how-to hint). JSON behind `auth_request` → `/profile`. Removing a link does not remove tag/field.
 
 ## Check
-- `python3 deploy/firefly/test_dokumenty.py`; manual list `dokumenty.py raport`.
+- `python3 .ai/modules/firefly/kod/test_dokumenty.py`; manual list `dokumenty.py raport`.

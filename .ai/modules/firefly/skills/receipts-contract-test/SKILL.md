@@ -5,10 +5,10 @@ description: Runs and reads the contract test between the receipts page paragony
 
 # Procedure: receipts contract test
 
-Unit of work: container `paragony` (`deploy/firefly/paragony.py`, `paragony.js`): CLI `kontrakt`, `grupy`, `grupa-testowa`, `wyslij`. It carries event `finance.expense.shared` ([events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [finance-receipts](../../../../okf/finance-receipts.md). Commands run in CT 101 in `/opt/firefly`.
+Unit of work: container `paragony` (`.ai/modules/firefly/kod/paragony.py`, `paragony.js`): CLI `kontrakt`, `grupy`, `grupa-testowa`, `wyslij`. It carries event `finance.expense.shared` ([events.yaml](@/agent/events.yaml)). Module card: [card.md](@/card.md); detail facts: [finance-receipts](../../../../okf/finance-receipts.md). Commands run in CT 101 in `/opt/firefly`.
 
 ## When
-- Gatus „Paragony → Spliit” is red: `/homelab/paragony/zdrowie` answers 503 (last test failed, or the last pass is older than 3 h). [`deploy/firefly/README.md` „Paragony → Spliit”; `paragony.py` `TEST_WAZNY`]
+- Gatus „Paragony → Spliit” is red: `/homelab/paragony/zdrowie` answers 503 (last test failed, or the last pass is older than 3 h). [`.ai/modules/firefly/kod/README.md` „Paragony → Spliit”; `paragony.py` `TEST_WAZNY`]
 - After an image update of the settlement app, or a change to `paragony.py` / `paragony.js`.
 
 ## Steps
@@ -20,5 +20,5 @@ Unit of work: container `paragony` (`deploy/firefly/paragony.py`, `paragony.js`)
 
 ## Check
 - `kontrakt` prints `OK …` and exits 0 (`BŁĄD …` exits 1); `/homelab/paragony/zdrowie` answers 200 `ok <time>`; Gatus „Paragony → Spliit” green. [`paragony.py` `main`, `zdrowie`]
-- `python3 deploy/firefly/test_paragony.py` green after any change.
+- `python3 .ai/modules/firefly/kod/test_paragony.py` green after any change.
 - Never write a group id, receipt amounts or items into the repo, Linear or a PR (the group id is a bearer secret).

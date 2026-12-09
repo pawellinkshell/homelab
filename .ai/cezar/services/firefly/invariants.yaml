@@ -1,5 +1,5 @@
 # Firefly III invariants (HOM-440). Checked by scripts/okf/service_facts.py against
-# deploy/firefly/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/firefly/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 # Process rules (bank dedup, partner share in Spliit, NBP rate) are in
 # .ai/cezar/domains/papers-and-money.yaml `invariants`.
 service: firefly

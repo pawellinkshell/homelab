@@ -96,7 +96,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Jellyfin | `http://192.168.51.12:8096` | `admin` | `Jellyfin — admin` | nie | `deploy/jellyfin/README.md` |
 | Navidrome | `http://192.168.51.12:4533` | `admin` | `Navidrome — admin` | nie | `deploy/navidrome/README.md` |
 | Paperless-ngx | `http://192.168.51.12:8000` | `admin` | `Paperless — admin` | nie | `deploy/paperless/README.md` |
-| Firefly III | `http://192.168.51.12:8100` | e-mail właściciela | `Firefly — admin` | nie | `deploy/firefly/README.md` |
+| Firefly III | `http://192.168.51.12:8100` | e-mail właściciela | `Firefly — admin` | nie | `.ai/modules/firefly/kod/README.md` |
 | Vaultwarden | `https://vault.tail5ef6d5.ts.net` | `pawel.linkshell@gmail.com` | — (hasło główne tylko w głowie i na papierze) | nie, celowo | `docs/sejf-awaryjnie.md` |
 | Home Assistant | `http://192.168.51.11` | `pawel.linkshell` | `Home Assistant — pawel.linkshell` | nie | rejestr sekretów |
 | FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | tak (OIDC pod `https://lab.home:8090`, HOM-231) | `.ai/modules/filebrowser/kod/README.md` |

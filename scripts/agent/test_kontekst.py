@@ -66,7 +66,7 @@ class KontekstTest(unittest.TestCase):
         self.assertEqual(K.targets([], "see deploy/paperless/ and docs/dokumenty.md."),
                          [("paths", "service", "paperless")])
         # several agents → no guess, path_agents lists them
-        text = "deploy/paperless/x and deploy/firefly/y"
+        text = "deploy/paperless/x and .ai/modules/firefly/kod/y"
         self.assertEqual(K.targets([], text), [])
         self.assertEqual(K.path_agents(text), ["firefly", "paperless"])
         # a mapped label wins over paths; an unmapped one leaves the fallback on
@@ -79,7 +79,7 @@ class KontekstTest(unittest.TestCase):
         # no path → agent name as a whole word; paths win over names
         self.assertEqual(K.targets([], "Daty Paperless są złe"), [("paths", "service", "paperless")])
         self.assertEqual(K.targets([], "Paperless i Firefly"), [])
-        self.assertEqual(K.targets([], "Paperless: deploy/firefly/x"), [("paths", "service", "firefly")])
+        self.assertEqual(K.targets([], "Paperless: .ai/modules/firefly/kod/x"), [("paths", "service", "firefly")])
         self.assertEqual(K.name_agents("paperless-ngx homelab.home"), [])
         self.assertEqual(K.task_text({"title": "T", "description": None}), "T\n")
         self.assertIn("paths or names in the task → service `paperless`", K.build(K.targets([], "deploy/paperless/a")))
