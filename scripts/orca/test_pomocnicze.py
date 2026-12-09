@@ -209,6 +209,71 @@ class ZapisTest(unittest.TestCase):
                 self.assertIn("Do not write any file. Your final answer is the report", text)
 
 
+class ReviewBTest(unittest.TestCase):
+    """HOM-1334: review B runs on Claude Sonnet (review A is Opus). Claude's gate lets it write in
+    the git dir, so `zapis` reads the stream-json answer and `kontrole` runs only the copies and
+    the head that `checkout` pinned in the run dir before the agent."""
+    git = ZapisTest.git
+
+    def setUp(self):
+        ZapisTest.setUp(self)
+        self.wf = __import__("silnik").load_workflow(
+            os.path.join(ROOT, ".ai/orca/workflows/pr-review-b.yaml"))
+        self.nodes = {n["id"]: n for n in self.wf["nodes"]}
+        self.gd = os.path.join(self.work, ".git")
+        with open(self.runfile + ".gitdir", "w") as f:
+            f.write(self.gd + "\n")
+        with open(self.runfile + ".head", "w") as f:
+            f.write(self.head + "\n")
+        for name, rc in (("glowa-pr", 1), ("recenzja-b", 0)):  # pinned: no stage 2, K1-K3 clean
+            with open(self.runfile + "." + name, "w") as f:
+                f.write("import sys; sys.exit(%d)\n" % rc)
+            with open(os.path.join(self.gd, name), "w") as f:  # what a reviewer could put there
+                f.write("import sys; sys.exit(9)\n")
+
+    def node(self, nid, answer=None):
+        with open(self.result, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "system"}) + "\n")
+            if answer is not None:
+                f.write(json.dumps({"type": "result", "result": answer}) + "\n")
+        with open(self.runfile, "w", encoding="utf-8") as f:
+            json.dump({"task": "PR: #5\nHead: %s\n\nx" % self.head, "graphState": {"outputs": {
+                "review": {"runner": "claude", "resultFile": self.result}}}}, f)
+        return subprocess.run(["bash", "-c", self.nodes[nid]["command"]], cwd=self.work,
+                              env=dict(os.environ, ORCA_RUN_FILE=self.runfile, ORCA_BASE="main"),
+                              capture_output=True, text=True)
+
+    def test_reviewer_is_claude_sonnet_isolated(self):
+        review = self.nodes["review"]
+        self.assertEqual((review["runner"], review["model"], review.get("isolate")),
+                         ("claude", "sonnet", True))
+        for word in ("Codex", "max_output_tokens", "no network"):
+            self.assertNotIn(word, review["prompt"])
+
+    def test_zapis_saves_the_answer_and_verdict_reads_it(self):
+        answer = self.ANSWER % self.head
+        p = self.node("zapis", answer)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        with open(os.path.join(self.gd, "orca-review-b.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), answer + "\n")
+        p = self.node("verdict", answer)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_zapis_fails_without_an_answer_or_on_a_moved_head(self):
+        self.assertEqual(self.node("zapis", None).returncode, 1)
+        self.assertFalse(os.path.exists(os.path.join(self.gd, "orca-review-b.md")))
+        with open(self.runfile + ".head", "w") as f:
+            f.write(SHA + "\n")
+        self.assertEqual(self.node("zapis", self.ANSWER % self.head).returncode, 1)
+
+    def test_kontrole_runs_the_pinned_copies(self):
+        p = self.node("kontrole")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        with open(self.runfile + ".recenzja-b", "w") as f:
+            f.write("import sys; sys.exit(1)\n")
+        self.assertEqual(self.node("kontrole").returncode, 1)
+
+
 class EvalPrzebiegTest(unittest.TestCase):
     def test_convert_stream_json(self):
         with tempfile.TemporaryDirectory() as tmp:
