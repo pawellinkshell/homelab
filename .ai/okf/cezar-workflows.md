@@ -4,7 +4,7 @@ description: Cezar workflow files: v1 steps and version 2 graphs, the homelab-pr
 domain: agent-factory
 code_refs: [.ai/cezar/workflows/**, .ai/cezar/tracker-raport/**]
 docs: [deploy/orca/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T19:33:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T23:40:00Z}
 stale_after: "2027-02-22"
 ---
 # Cezar workflows and engine 0.20.0
