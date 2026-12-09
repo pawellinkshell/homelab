@@ -970,8 +970,10 @@ def orca_no_model(run):
     if any((run.get("tokensUsed") or {}).values()):
         return False
     # only a model step (outputs.runner) counts: a check step exiting 127 is a real failure (review B of #1110, B3)
+    # exit 124 = the step hit its timeoutMs (Codex then also leaves no answer and no tokens): a run that counts
     return any((s.get("outputs") or {}).get("runner") and ((s.get("outputs") or {}).get("exitCode") in (126, 127) or (
-        s.get("status") == "failed" and not ((s.get("outputs") or {}).get("summary") or "").strip()))
+        s.get("status") == "failed" and (s.get("outputs") or {}).get("exitCode") != 124
+        and not ((s.get("outputs") or {}).get("summary") or "").strip()))
                for s in run.get("steps") or [])
 
 

@@ -1318,6 +1318,9 @@ class OrcaReviewTest(unittest.TestCase):
         answered["steps"][0]["outputs"]["summary"] = "| C1 | x | FAIL | y |\nVERDICT: fail"
         self.assertFalse(mod.orca_no_model(dict(answered, _silnik="orca")))
         self.assertFalse(mod.orca_no_model(dict(empty, tokensUsed={"input": 9, "output": 1}, _silnik="orca")))
+        timed_out = json.loads(json.dumps(empty))  # timeoutMs: rc 124, empty answer, no tokens, still a run
+        timed_out["steps"][0]["outputs"]["exitCode"] = 124
+        self.assertFalse(mod.orca_no_model(dict(timed_out, _silnik="orca")))
         self.assertTrue(mod.orca_no_model(dict(empty, _silnik="orca")))
 
     def long_review(self, keep_file):
