@@ -1362,7 +1362,7 @@
      "trigger": "pr",
      "schedule": "po merge",
      "host": "CT 101",
-     "source": "deploy/immich/manifest.json, deploy/immich-power-tools",
+     "source": "deploy/immich/manifest.json, .ai/modules/immich-power-tools/kod",
      "steps": [
       {
        "name": "pve-op app-deploy immich (po chown 1000 /opt/immich)",
