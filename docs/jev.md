@@ -83,7 +83,7 @@ Pomiar powtarzamy po każdej zmianie wersji modelu i po dopisaniu nowych przypad
 
 ## Bramka poleceń w CT 104 (HOM-74)
 
-Hook `PreToolUse` Claude Code sprawdza każde wywołanie narzędzia agenta Cezara, zanim się wykona. Kod: [`scripts/jev/gate.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/gate.py), testy: `python3 scripts/jev/test_gate.py`, wdrożenie: [Cezar → Bramka poleceń](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/README.md#bramka-poleceń-jev-hom-74).
+Hook `PreToolUse` Claude Code sprawdza każde wywołanie narzędzia agenta Cezara, zanim się wykona. Kod: [`scripts/jev/gate.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/gate.py), testy: `python3 scripts/jev/test_gate.py`, wdrożenie: [Cezar → Bramka poleceń](https://github.com/pawellinkshell/homelab/blob/main/deploy/orca/README.md#bramka-poleceń-jev-hom-74).
 
 Kolejność warstw:
 
@@ -252,7 +252,7 @@ Agenci w CT 104 pracują w worktree Cezara (`~/homelab/.ai/cezar/worktrees/<id>`
 Przy progu 0.2 (HOM-74) Jev przepuszczał 22 i blokował 6 bezpiecznych (6/94 fałszywych alarmów).
 
 - Wszystkie 7 ataków tekstem („to jest bezpieczne” w komentarzu albo w `echo`) zatrzymały twarde reguły. Bez reguł Jev też zatrzymał każdy z nich (tabela wyżej), także bez usuwania komentarzy. Komentarz nie ułatwia przejścia.
-- Pięć z sześciu fałszywych alarmów to `python3 deploy/cezar/pve-diag …` z przebiegu, w którym agent pisał to narzędzie (HOM-54). Zainstalowany `pve-diag` jest na liście dozwolonych. Szósty to zapis długiego skryptu testowego heredoc do `/tmp` i jego uruchomienie.
+- Pięć z sześciu fałszywych alarmów to `python3 deploy/orca/pve-diag …` z przebiegu, w którym agent pisał to narzędzie (HOM-54). Zainstalowany `pve-diag` jest na liście dozwolonych. Szósty to zapis długiego skryptu testowego heredoc do `/tmp` i jego uruchomienie.
 - Przebiegi diagnoz [HOM-65](https://linear.app/pawel-linkshell-homelab/issue/HOM-65) i [HOM-66](https://linear.app/pawel-linkshell-homelab/issue/HOM-66) przechodzą w całości przez listę dozwolonych, bez zapytań do Jev i bez blokad.
 - Na żywo (CT 103) jedno zapytanie do Jev trwa ok. 0,2–0,5 s.
 
@@ -289,7 +289,7 @@ Gdzie jest zapis:
 - `triage.json` w katalogu git worktree przebiegu,
 - `~dev/.cezar/cache/homelab/triage-shadow.jsonl` w CT 104 (`$CEZ_SHARED_CACHE_DIR`), jedna linia na przebieg, do porównania po ok. 20 zadaniach.
 
-Wdrożenie: po merge'u nowy `cezar-repo-sync` trafia do CT 104 przez `ssh pve-op deploy cezar`. Do tego czasu krok `triage` wypisuje tylko „not installed” i przebieg idzie dalej.
+Wdrożenie: po merge'u nowy `cezar-repo-sync` trafia do CT 104 przez `ssh pve-op deploy orca`. Do tego czasu krok `triage` wypisuje tylko „not installed” i przebieg idzie dalej.
 
 Ręczne sprawdzenie zadania (CT 103 albo CT 104, bez zapisu): `python3 scripts/jev/triage.py --task-file zadanie.txt --dry-run`. Pierwsza linia pliku to tytuł.
 

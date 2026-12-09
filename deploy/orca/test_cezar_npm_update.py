@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of deploy/cezar/cezar-npm-update (HOM-1036) with fake `su`, `systemctl`, `curl` and `git`.
-Linux only (POSIX sh). Run: python3 deploy/cezar/test_cezar_npm_update.py"""
+"""Tests of deploy/orca/cezar-npm-update (HOM-1036) with fake `su`, `systemctl`, `curl` and `git`.
+Linux only (POSIX sh). Run: python3 deploy/orca/test_cezar_npm_update.py"""
 import os
 import shutil
 import subprocess

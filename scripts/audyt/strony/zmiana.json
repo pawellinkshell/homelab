@@ -16,7 +16,7 @@
    "co": "Opisujesz potrzebę albo agent sam zakłada zadanie w zespole HOM. Zadanie ma „Kryteria akceptacji”, a bez niego nie ma PR.",
    "jak": [
     "scripts/agent/linear create",
-    "szablon: deploy/cezar/README.md"
+    "szablon: deploy/orca/README.md"
    ],
    "zdarzenia": [],
    "zadania": [

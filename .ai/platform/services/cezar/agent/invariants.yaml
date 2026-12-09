@@ -4,5 +4,5 @@ service: cezar
 invariants: []
 documented:
   - id: owner-merge-cezar
-    rule: "deploy/cezar/** is class C: owner merge before deploy."
+    rule: "deploy/orca/** is class C: owner merge before deploy."
     enforced_by: .github/CODEOWNERS

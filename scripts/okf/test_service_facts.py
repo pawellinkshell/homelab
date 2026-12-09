@@ -340,6 +340,18 @@ class HostStack(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sf.generate("nic", self.root)
 
+    def test_cezar_folder_reads_orca_stack(self):
+        """HOM-1275: deploy/cezar moved to deploy/orca; the cezar service folder keeps its facts."""
+        write(self.root, "deploy/orca/manifest.json", """{"targets": ["ct104"], "files": [
+          {"src": "o.timer", "dest": "/etc/systemd/system/o.timer", "mode": "0644"}]}""")
+        write(self.root, "deploy/orca/o.timer", "[Timer]\nOnCalendar=daily\n")
+        write(self.root, ".ai/cezar/services/cezar/agent.yaml", "service: cezar\nkind: host\n")
+        out = sf.generate("cezar", self.root)
+        self.assertIn("manifest `deploy/orca/manifest.json`, `ssh pve-op deploy orca`", out)
+        self.assertIn("`o.timer`: `daily`", out)
+        self.assertIn("from deploy/orca/, Homepage", out)
+        self.assertEqual(sf.inputs_of("cezar", self.root)[0], "deploy/orca/")
+
     def test_invariants_need_compose(self):
         self.assertEqual(sf.check_invariants("bar", self.root), [])
         write(self.root, ".ai/cezar/services/bar/invariants.yaml", INVARIANTS.replace("foo", "bar"))

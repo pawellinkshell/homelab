@@ -110,7 +110,7 @@ AUTO = stosy("auto")
 SCALENIA = AUTO | stosy("after-owner-merge") | {"wud-krytyczne"}
 # Host components (pve-op `[deploy] components`; pve-op and claude-gate are refused in its code
 # and installed by the owner, so never here). `smoke` replaces this script: deployed last.
-KOMPONENTY = {"update-report", "cezar", "unattended-upgrades", "nightly-backup", "claude-usage",
+KOMPONENTY = {"update-report", "orca", "unattended-upgrades", "nightly-backup", "claude-usage",
               "lab", "bramka", "straznik-lacza", "ct101-op",
               *(s for s, d in TRYBY.items() if d["component"])}
 # Deployed by hand on purpose (mode `manual`; the reason is the PR comment), e.g. a database

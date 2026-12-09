@@ -33,10 +33,10 @@ install_from_main scripts/jev/gate.py /usr/local/lib/jev-gate/gate.py 644
 install_from_main .claude/hooks/macierz-akcji.py /usr/local/lib/jev-gate/macierz-akcji.py 644
 # HOM-718: global settings shared with CT 103 and the laptop; the hooks stay in the base file below.
 install_from_main deploy/claude-code/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json 644
-install_from_main deploy/cezar/claude-managed-settings.json /etc/claude-code/managed-settings.json 644
+install_from_main deploy/orca/claude-managed-settings.json /etc/claude-code/managed-settings.json 644
 # HOM-660: Codex agent steps (Orca runs) get the same gate as a managed hook, no full-access sandbox.
-install_from_main deploy/cezar/codex-requirements.toml /etc/codex/requirements.toml 644
-install_from_main deploy/cezar/codex-managed-config.toml /etc/codex/managed_config.toml 644
+install_from_main deploy/orca/codex-requirements.toml /etc/codex/requirements.toml 644
+install_from_main deploy/orca/codex-managed-config.toml /etc/codex/managed_config.toml 644
 # HOM-82: plan check and executor of the Cezar workflow host-op, root-owned like the gate.
 install_from_main .ai/cezar/host-op/hostop.py /usr/local/lib/host-op/hostop.py 644
 # HOM-73: Jev triage, the first (command) step of homelab-pr and pve-diagnoza; imports jev.py.

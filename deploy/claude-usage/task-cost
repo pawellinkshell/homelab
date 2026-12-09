@@ -84,7 +84,7 @@ LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)
 # Task type from the paths the task's PRs changed: the area with the most files.
 AREAS = (
     ("agenci", (".ai/", ".claude/", "CLAUDE.md", "scripts/agent/", "scripts/checks/",
-                "scripts/jev/", "deploy/cezar/", "deploy/claude-", "deploy/pve-op/")),
+                "scripts/jev/", "deploy/cezar/", "deploy/orca/", "deploy/claude-", "deploy/pve-op/")),
     ("usługi", ("deploy/",)),
     ("skrypty", ("scripts/",)),
     ("dokumentacja", ("docs/", "README.md", "mkdocs.yml")),

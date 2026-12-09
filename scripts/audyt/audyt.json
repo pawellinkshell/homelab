@@ -382,7 +382,7 @@
      "trigger": "timer",
      "schedule": "co 5 min (start +2 min po boocie)",
      "host": "CT 104",
-     "source": "deploy/cezar/cezar-repo-sync.timer",
+     "source": "deploy/orca/cezar-repo-sync.timer",
      "steps": [
       {
        "name": "pull main, restart Cezara przy zmianie .ai/cezar",
@@ -407,7 +407,7 @@
      "trigger": "timer",
      "schedule": "codziennie 05:45 (+do 5 min)",
      "host": "CT 104",
-     "source": "deploy/cezar/cezar-npm-update.timer",
+     "source": "deploy/orca/cezar-npm-update.timer",
      "steps": [
       {
        "name": "npm update Claude Code",
@@ -842,7 +842,7 @@
      "trigger": "timer",
      "schedule": "node-update 05:25; cezar-npm-update 05:45; update-report co 1 h",
      "host": "CT 103, CT 104, pve",
-     "source": "scripts/agent/node-update, deploy/cezar/cezar-npm-update.timer, deploy/update-report/update-report.timer",
+     "source": "scripts/agent/node-update, deploy/orca/cezar-npm-update.timer, deploy/update-report/update-report.timer",
      "steps": [
       {
        "name": "Node, pyright, claude-hud, npm Cezara",
@@ -3477,7 +3477,7 @@
    "name": "Pomysł i zadanie",
    "kind": "hybrid",
    "short": "Linear HOM-xx z kryteriami akceptacji",
-   "source": "CLAUDE.md, deploy/cezar/README.md (szablon zadania)",
+   "source": "CLAUDE.md, deploy/orca/README.md (szablon zadania)",
    "desc": "Każda zmiana zaczyna się od zadania w zespole HOM: opis po polsku, „Kryteria akceptacji”, czasem „Poza zakresem”. Agent zakłada zadanie sam albo dostaje je od właściciela.",
    "points": [
     {

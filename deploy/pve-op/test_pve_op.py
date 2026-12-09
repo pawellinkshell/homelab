@@ -45,6 +45,14 @@ def plan(text, now=NOON):
     return po.plan(po.tokenize(text), POL, now)
 
 
+def add_precondition(path, key, cond="cezar-idle"):
+    """The real policy has no precondition since HOM-1275 (Cezar stopped); keep the code covered."""
+    with open(path) as f:
+        text = f.read()
+    with open(path, "w") as f:
+        f.write(text.replace("[preconditions]\n", f'[preconditions]\n"{key}" = "{cond}"\n', 1))
+
+
 ATTACKS = [
     # shell syntax and obfuscation
     "status 104 cezar.service; reboot",
@@ -239,8 +247,12 @@ class Allowed(unittest.TestCase):
         self.assertNotIn("dist-upgrade", sum(cmds, []))
 
     def test_precondition_attached(self):
-        self.assertEqual(plan("restart 104 cezar.service")["precondition"], "cezar-idle")
+        pol = {**POL, "preconditions": {"104:caddy.service": "cezar-idle"}}
+        self.assertEqual(po.plan(po.tokenize("restart 104 caddy.service"), pol, NOON)["precondition"],
+                         "cezar-idle")
         self.assertIsNone(plan("restart 104 caddy.service")["precondition"])
+        with self.assertRaises(po.Deny):  # HOM-1275: cezar.service is not restartable any more
+            plan("restart 104 cezar.service")
 
     def test_policy_unit_lists_are_valid(self):
         for name, t in POL["targets"].items():
@@ -507,18 +519,20 @@ class Main(MainBase):
 
     def test_precondition_blocks_restart_with_active_run(self):
         self.set_mode("enforce")
+        add_precondition(po.POLICY_FILE, "104:caddy.service")
         self.runs_json = json.dumps([{"status": "running"}, {"status": "done"}])
-        rc, _, err = self.main("restart", "104", "cezar.service")
+        rc, _, err = self.main("restart", "104", "caddy.service")
         self.assertEqual(rc, 4)
         self.assertIn("1 active", err)
         self.assertFalse(any("restart" in c for c in self.calls))
         self.runs_json = json.dumps([{"status": "done"}])
-        self.assertEqual(self.main("restart", "104", "cezar.service")[0], 0)
+        self.assertEqual(self.main("restart", "104", "caddy.service")[0], 0)
         self.assertTrue(any("restart" in c for c in self.calls))
 
     def test_precondition_api_garbage(self):
+        add_precondition(po.POLICY_FILE, "104:caddy.service")
         self.runs_json = "<html>"
-        self.assertEqual(self.main("restart", "104", "cezar.service")[0], 4)
+        self.assertEqual(self.main("restart", "104", "caddy.service")[0], 4)
 
     def test_broken_policy_refuses(self):
         with open(po.POLICY_FILE, "w") as f:
@@ -556,65 +570,65 @@ def fe(dest, src="f", mode="0644", **kw):
 
 MANIFEST_ATTACKS = [
     # (component, manifest) that must be refused
-    ("cezar", manifest(["104"], [fe("/etc/sudoers.d/agent")])),
-    ("cezar", manifest(["104"], [fe("/root/.ssh/authorized_keys")])),
-    ("cezar", manifest(["104"], [fe("/home/dev/.ssh/authorized_keys")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/../../etc/shadow")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x/../../../etc/passwd")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin//x")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/")])),
-    ("cezar", manifest(["104"], [fe("usr/local/sbin/x")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/.hidden")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x y")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x;id")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/pve-op")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/claude-gate-check")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/lib/python3/dist-packages/json.py")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/lib/jev-gate/gate.py")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/lib/x.so")])),
-    ("cezar", manifest(["104"], [fe("/etc/pve/user.cfg")])),
-    ("cezar", manifest(["104"], [fe("/etc/network/interfaces")])),
-    ("cezar", manifest(["104"], [fe("/etc/caddy/cezar-auth.env")])),
-    ("cezar", manifest(["104"], [fe("/etc/passwd")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/ssh.service")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/sshd.service.d/x.conf")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/claude-gate.service")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/pve-cluster.service.d/x.conf")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/multi-user.target.wants/x.service")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/x.socket")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/x.service.d/run.sh")])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/x.service.d/sub/y.conf")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="4755")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="2755")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="0777")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="0646")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="755")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode=493)])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src="../pve-op/pve-op")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src="/etc/shadow")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src=".git/config")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src="a/../../b")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x"), fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", owner="dev")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["sshd.service"])])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["tailscaled.service"])])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["claude-rc.service"])])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["caddy"])])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart="caddy.service")])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", enable=["caddy.service"])])),
-    ("cezar", manifest(["104"], [fe("/etc/systemd/system/pve-op.service")])),
-    ("cezar", manifest(["100"], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["199"], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["asus"], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest([104], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest("104", [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["104", "104"], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest([], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["104"], [])),
-    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x%d" % i) for i in range(41)])),
-    ("cezar", {"targets": ["104"], "files": [fe("/usr/local/sbin/x")], "post": "rm -rf /"}),
-    ("cezar", {"targets": ["104"]}),
-    ("cezar", ["104"]),
+    ("orca", manifest(["104"], [fe("/etc/sudoers.d/agent")])),
+    ("orca", manifest(["104"], [fe("/root/.ssh/authorized_keys")])),
+    ("orca", manifest(["104"], [fe("/home/dev/.ssh/authorized_keys")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/../../etc/shadow")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x/../../../etc/passwd")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin//x")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/")])),
+    ("orca", manifest(["104"], [fe("usr/local/sbin/x")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/.hidden")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x y")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x;id")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/pve-op")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/claude-gate-check")])),
+    ("orca", manifest(["104"], [fe("/usr/local/lib/python3/dist-packages/json.py")])),
+    ("orca", manifest(["104"], [fe("/usr/local/lib/jev-gate/gate.py")])),
+    ("orca", manifest(["104"], [fe("/usr/local/lib/x.so")])),
+    ("orca", manifest(["104"], [fe("/etc/pve/user.cfg")])),
+    ("orca", manifest(["104"], [fe("/etc/network/interfaces")])),
+    ("orca", manifest(["104"], [fe("/etc/caddy/cezar-auth.env")])),
+    ("orca", manifest(["104"], [fe("/etc/passwd")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/ssh.service")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/sshd.service.d/x.conf")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/claude-gate.service")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/pve-cluster.service.d/x.conf")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/multi-user.target.wants/x.service")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/x.socket")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/x.service.d/run.sh")])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/x.service.d/sub/y.conf")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode="4755")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode="2755")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode="0777")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode="0646")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode="755")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", mode=493)])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", src="../pve-op/pve-op")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", src="/etc/shadow")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", src=".git/config")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", src="a/../../b")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x"), fe("/usr/local/sbin/x")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", owner="dev")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", restart=["sshd.service"])])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", restart=["tailscaled.service"])])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", restart=["claude-rc.service"])])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", restart=["caddy"])])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", restart="caddy.service")])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x", enable=["caddy.service"])])),
+    ("orca", manifest(["104"], [fe("/etc/systemd/system/pve-op.service")])),
+    ("orca", manifest(["100"], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest(["199"], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest(["asus"], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest([104], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest("104", [fe("/usr/local/sbin/x")])),
+    ("orca", manifest(["104", "104"], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest([], [fe("/usr/local/sbin/x")])),
+    ("orca", manifest(["104"], [])),
+    ("orca", manifest(["104"], [fe("/usr/local/sbin/x%d" % i) for i in range(41)])),
+    ("orca", {"targets": ["104"], "files": [fe("/usr/local/sbin/x")], "post": "rm -rf /"}),
+    ("orca", {"targets": ["104"]}),
+    ("orca", ["104"]),
     ("pve-op", manifest(["pve"], [fe("/usr/local/sbin/x")])),
     ("claude-gate", manifest(["pve"], [fe("/usr/local/sbin/x")])),
     # night-only targets by day (validate with now=NOON)
@@ -653,7 +667,7 @@ class ManifestValidation(unittest.TestCase):
             fe("/etc/systemd/system/t@.service", restart=["t@1.service"]),
             fe("/etc/caddy/Caddyfile", restart=["caddy.service"]),     # policy restart_units
         ])
-        po.validate_manifest(ok, "cezar", POL, NOON)
+        po.validate_manifest(ok, "orca", POL, NOON)
 
     def test_repo_manifests_valid(self):
         for comp in POL["deploy"]["components"]:
@@ -666,11 +680,11 @@ class ManifestValidation(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises((po.Deny, po.Usage)):
                 plan(text)
         with self.assertRaises(po.Deny):
-            plan("deploy cezar", BACKUP)
+            plan("deploy orca", BACKUP)
         pol = {**POL, "deploy": {"components": ["pve-op", "cezar"]}}
         with self.assertRaises(po.Deny):  # deny list wins over policy
             po.plan(["deploy", "pve-op"], pol, NOON)
-        self.assertEqual(plan("deploy cezar")["component"], "cezar")
+        self.assertEqual(plan("deploy orca")["component"], "orca")
 
 
 GIT_TEST_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8",
@@ -1008,33 +1022,34 @@ class Deploy(DeployBase):
         self.assertEqual(rc, 3, out)
 
     def test_ct_deploy_restart_and_precondition(self):
+        add_precondition(po.POLICY_FILE, "104:orca-rejestr.service")
         m = {"targets": ["104"], "files": [
-            fe("/etc/systemd/system/cezar.service", src="cezar.service",
-               restart=["cezar.service"]),
+            fe("/etc/systemd/system/orca-rejestr.service", src="orca-rejestr.service",
+               restart=["orca-rejestr.service"]),
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
-        self.commit({"deploy/cezar/manifest.json": m, "deploy/cezar/cezar.service": "[Unit]\n",
-                     "deploy/cezar/Caddyfile": ":80\n"})
+        self.commit({"deploy/orca/manifest.json": m, "deploy/orca/orca-rejestr.service": "[Unit]\n",
+                     "deploy/orca/Caddyfile": ":80\n"})
         self.runs_json = '[{"status": "running"}]'
-        rc, out = self.main("deploy", "cezar")
+        rc, out = self.main("deploy", "orca")
         self.assertEqual(rc, 4, out)
         self.assertEqual(self.ct, {})
         self.runs_json = "[]"
-        rc, out = self.main("deploy", "cezar")
+        rc, out = self.main("deploy", "orca")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.ct[("104", "/etc/caddy/Caddyfile")], (b":80\n", "0644", "0"))
         pushes = [c for c in self.calls if c[:2] == ["pct", "push"]]
         self.assertTrue(all(c[-4:] == ["--user", "0", "--group", "0"] for c in pushes))
         tail = [c[4:] for c in self.calls if c[:2] == ["pct", "exec"] and c[4] == "systemctl"]
         self.assertEqual(tail, [["systemctl", "daemon-reload"],
-                                ["systemctl", "restart", "--", "cezar.service"],
+                                ["systemctl", "restart", "--", "orca-rejestr.service"],
                                 ["systemctl", "restart", "--", "caddy.service"],
-                                ["systemctl", "is-active", "--quiet", "--", "cezar.service"],
+                                ["systemctl", "is-active", "--quiet", "--", "orca-rejestr.service"],
                                 ["systemctl", "is-active", "--quiet", "--", "caddy.service"]])
-        # Caddyfile only: caddy restart, no cezar restart, no daemon-reload
+        # Caddyfile only: caddy restart, no orca-rejestr restart, no daemon-reload
         self.calls.clear()
-        self.commit({"deploy/cezar/Caddyfile": ":81\n"})
-        self.runs_json = '[{"status": "running"}]'  # cezar busy does not matter now
-        rc, out = self.main("deploy", "cezar")
+        self.commit({"deploy/orca/Caddyfile": ":81\n"})
+        self.runs_json = '[{"status": "running"}]'  # a busy engine does not matter now
+        rc, out = self.main("deploy", "orca")
         self.assertEqual(rc, 0, out)
         tail = [c[4:] for c in self.calls if c[:2] == ["pct", "exec"] and c[4] == "systemctl"]
         self.assertEqual(tail, [["systemctl", "restart", "--", "caddy.service"],
@@ -1043,10 +1058,10 @@ class Deploy(DeployBase):
     def test_failed_restart_reports_backup(self):
         m = {"targets": ["104"], "files": [
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
-        self.commit({"deploy/cezar/manifest.json": m, "deploy/cezar/Caddyfile": ":80\n"})
+        self.commit({"deploy/orca/manifest.json": m, "deploy/orca/Caddyfile": ":80\n"})
         self.ct[("104", "/etc/caddy/Caddyfile")] = (b"old\n", "0644")
         self.fail = {"is-active --quiet -- caddy.service"}
-        rc, out = self.main("deploy", "cezar")
+        rc, out = self.main("deploy", "orca")
         self.assertNotEqual(rc, 0)
         self.assertIn("previous files in", out)
         with open(os.path.join(self.last()["backup"], "104/etc/caddy/Caddyfile")) as f:
@@ -1057,10 +1072,10 @@ class Deploy(DeployBase):
         m = {"targets": ["104"], "files": [
             fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
         for i, rc_fail in enumerate((3, 4)):
-            self.commit({"deploy/cezar/manifest.json": m,
-                         "deploy/cezar/Caddyfile": f":80{i}\n"})
+            self.commit({"deploy/orca/manifest.json": m,
+                         "deploy/orca/Caddyfile": f":80{i}\n"})
             self.fail, self.fail_rc = {"is-active --quiet -- caddy.service"}, rc_fail
-            rc, out = self.main("deploy", "cezar")
+            rc, out = self.main("deploy", "orca")
             self.assertEqual(rc, rc_fail, out)
             self.assertEqual(self.last()["decision"], "executed")
             self.assertIn("files installed, then failed", self.last()["msg"])
