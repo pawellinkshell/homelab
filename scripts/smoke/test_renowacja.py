@@ -245,7 +245,7 @@ class Pass(unittest.TestCase):
         self.assertNotIn("smoke", st["czeka"])
 
     def test_pve_op_precondition_exit_stays_in_the_retry_queue(self):
-        """HOM-1192 B1 (round 9): pve-op deploy exits 4 on a failed precondition (cezar-idle): not manual files."""
+        """HOM-1192 B1 (round 9): pve-op deploy exits 4 on a failed precondition: not manual files."""
         self.state()
         hist = [commit("c1", "x (#22)"), commit("old", "")]
         rc, calls, fake, st = self.go(hist, {"c1": ["deploy/homepage/docker-compose.yml"]},

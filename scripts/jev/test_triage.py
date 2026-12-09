@@ -118,19 +118,18 @@ class Requests(unittest.TestCase):
 
 class Main(unittest.TestCase):
     def setUp(self):
-        # An Orca or Cezar run (e.g. pr-review running these tests) exports its own run variables.
+        # An Orca run (e.g. pr-review running these tests) exports its own run variables.
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
         for var in ("ORCA_RUN_FILE", "ORCA_RUN_ID", "CEZ_RUN_ID"):
             os.environ.pop(var, None)
 
-    def run_main(self, env, decide=None, run=None):
+    def run_main(self, env, decide=None):
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.dict(os.environ, dict(env, CEZ_SHARED_CACHE_DIR=tmp), clear=False), \
                 mock.patch.object(triage, "git_dir", return_value=tmp), \
-                mock.patch.object(triage, "run_record", return_value=run), \
                 mock.patch.object(triage.jev, "decide", decide or fake_decide(answers())), \
                 redirect_stdout(out):
             rc = triage.main([])
@@ -140,47 +139,44 @@ class Main(unittest.TestCase):
                     files[f] = fh.read()
         return rc, out.getvalue(), files
 
-    def test_run_from_api_records_shadow(self):
-        run = {"id": "r1", "task": NO_CRITERIA, "workflow": "homelab-pr"}
-        rc, out, files = self.run_main({"CEZ_RUN_ID": "r1"}, run=run)
+    def run_file(self, run):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = os.path.join(tmp.name, "run.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(run, f)
+        return {"ORCA_RUN_FILE": path}
+
+    def test_run_from_orca_run_file(self):  # HOM-657: the run file, no API
+        env = self.run_file({"id": "o1", "task": NO_CRITERIA, "workflow": "pve-diagnoza"})
+        rc, out, files = self.run_main(env)
         self.assertEqual(rc, 0)
         self.assertIn("SHADOW", out)
         self.assertIn("would-comment", out)
         self.assertIn("enforcing mode would stop here", out)
         rec = json.loads(files["triage.json"])
-        self.assertEqual(rec["run"], "r1")
+        self.assertEqual(rec["run"], "o1")
         self.assertEqual(rec["mode"], "shadow")
+        self.assertEqual(rec["run_workflow"], "pve-diagnoza")
         self.assertEqual(json.loads(files["triage-shadow.jsonl"].splitlines()[0])["decision"],
                          "would-comment")
 
-    def test_run_from_orca_run_file(self):  # HOM-657: no Cezar API
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "run.json")
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump({"id": "o1", "task": NO_CRITERIA, "workflow": "pve-diagnoza"}, f)
-            rc, out, files = self.run_main({"ORCA_RUN_FILE": path}, run=None)
-        self.assertEqual(rc, 0)
-        rec = json.loads(files["triage.json"])
-        self.assertEqual(rec["run"], "o1")
-        self.assertEqual(rec["run_workflow"], "pve-diagnoza")
-
     def test_missing_run_never_fails(self):
-        rc, out, _ = self.run_main({"CEZ_RUN_ID": "nope"}, run=None)
+        rc, out, _ = self.run_main({})
         self.assertEqual(rc, 0)
         self.assertIn("no-triage", out)
 
-    def test_api_down_never_fails(self):
-        with mock.patch.object(triage, "run_record", side_effect=OSError("refused")), \
-                redirect_stdout(io.StringIO()) as out, \
-                mock.patch.dict(os.environ, {"CEZ_RUN_ID": "r1"}):
+    def test_unreadable_run_file_never_fails(self):
+        with redirect_stdout(io.StringIO()) as out, \
+                mock.patch.dict(os.environ, {"ORCA_RUN_FILE": "/nonexistent/run.json"}):
             self.assertEqual(triage.main([]), 0)
         self.assertIn("cannot read the task", out.getvalue())
 
     def test_jev_down_never_fails(self):
         def boom(*a, **k):
             raise OSError("no key file")
-        run = {"id": "r1", "task": COMPLETE, "workflow": "homelab-pr"}
-        rc, out, files = self.run_main({"CEZ_RUN_ID": "r1"}, decide=boom, run=run)
+        env = self.run_file({"id": "r1", "task": COMPLETE, "workflow": "homelab-pr"})
+        rc, out, files = self.run_main(env, decide=boom)
         self.assertEqual(rc, 0)
         self.assertIn("no-triage", out)
         self.assertIn("run continues", out)

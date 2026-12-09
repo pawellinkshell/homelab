@@ -262,7 +262,7 @@ class KontekstTest(unittest.TestCase):
         self.assertEqual(K.deny_mcp([], home), [])  # no context: no restriction
         self.assertNotIn("mcp__okf", K.deny_mcp(K.targets(["firefly"]), home))
 
-    def test_cezar_step_writes_file_and_never_fails(self):
+    def test_run_step_writes_file_and_never_fails(self):
         d = Path(_mkdtemp())
         subprocess.run(["git", "init", "-q", str(d)], check=True)
         cwd = os.getcwd()
@@ -270,14 +270,12 @@ class KontekstTest(unittest.TestCase):
         K.LINEAR = str(d / "no-linear")  # Linear unreachable: description field only
         try:
             os.chdir(d)
-            self.assertEqual(K.cezar("HOM-1: zmiana\n\nObszar: paperless\n"), 0)
-            f = d / ".git/cezar-kontekst.md"
+            self.assertEqual(K.run_step("HOM-1: zmiana\n\nObszar: paperless\n"), 0)
+            f = d / ".git/orca-kontekst.md"
             self.assertIn("service `paperless`", f.read_text())
-            self.assertNotIn("agent memory", f.read_text())  # HOM-514: Cezar keeps global rules
-            self.assertEqual(K.cezar("HOM-2: bez obszaru"), 0)
+            self.assertNotIn("agent memory", f.read_text())  # HOM-514: the run keeps global rules
+            self.assertEqual(K.run_step("HOM-2: bez obszaru"), 0)
             self.assertFalse(f.exists())  # a stale block from an earlier task is removed
-            os.environ.pop("CEZ_RUN_ID", None)
-            self.assertEqual(K.cezar(), 0)
         finally:
             os.chdir(cwd)
             K.LINEAR = old
@@ -292,13 +290,12 @@ class KontekstTest(unittest.TestCase):
         try:
             os.chdir(d)
             os.environ["ORCA_RUN_FILE"] = str(run)
-            self.assertEqual(K.cezar(engine="orca"), 0)
+            self.assertEqual(K.run_step(), 0)
             self.assertIn("service `paperless`", (d / ".git/orca-kontekst.md").read_text())
-            self.assertFalse((d / ".git/cezar-kontekst.md").exists())
             os.environ["ORCA_RUN_FILE"] = str(d / "missing.json")
-            self.assertEqual(K.cezar(engine="orca"), 0)  # unreadable run never fails the step
+            self.assertEqual(K.run_step(), 0)  # unreadable run never fails the step
             os.environ.pop("ORCA_RUN_FILE")
-            self.assertEqual(K.cezar(engine="orca"), 0)
+            self.assertEqual(K.run_step(), 0)
         finally:
             os.chdir(cwd)
             K.LINEAR = old
