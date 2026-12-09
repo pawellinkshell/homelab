@@ -3,9 +3,9 @@ type: Module
 description: Stack metryki in CT 101: per-container/per-stack exporter :8180, state mirror :8185 for CT 109, WUD :8190, beszel-agent.
 service: metryki
 domain: platform
-code_refs: [deploy/metryki/**, .ai/cezar/services/metryki/events.yaml, .ai/cezar/services/metryki/invariants.yaml, .ai/cezar/services/metryki/agent.yaml]
-docs: [deploy/metryki/README.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T18:30:31Z}
+code_refs: [.ai/modules/metryki/kod/**, .ai/cezar/services/metryki/events.yaml, .ai/cezar/services/metryki/invariants.yaml, .ai/cezar/services/metryki/agent.yaml]
+docs: [.ai/modules/metryki/kod/README.md, docs/monitoring.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T19:31:50Z}
 stale_after: "2027-02-18"
 ---
 # Metryki (service card)
@@ -23,7 +23,7 @@ Monitoring facts (metric names, disk kinds, store plan) stay in card [monitoring
 
 ## Do
 1. New state file for a tile: add it to `PLIKI` in `stan.py` and `STAN_KATALOGI` in hoststats, PR, `ssh pve-op app-deploy metryki`, then `app-deploy homepage`.
-2. Tests: `python3 deploy/metryki/test_metryki.py`, `python3 deploy/metryki/test_stan.py`.
+2. Tests: `python3 .ai/modules/metryki/kod/test_metryki.py`, `python3 .ai/modules/metryki/kod/test_stan.py`.
 
 ## Don't
 - Never publish a `docker-socket-proxy` port; never serve `stan.json` to another address.
