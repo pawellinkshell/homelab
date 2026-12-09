@@ -163,7 +163,7 @@ Miara z archiwum 2026-11-12 (197 dokumentów, tryb raportu): termin z reguł dos
 
 ### Krok Claude (HOM-166)
 
-Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w którym nie znalazły terminu, choć jego rodzaj zwykle go ma (polisa, rata, płatność, wezwanie), oraz dokument bez korespondenta albo bez typu. `terminy/uzupelnij.py` w tym samym kontenerze wysyła tekst takich dokumentów do Claude'a i dostaje propozycję: termin, akcja, kwota, tytuł, korespondent, typ, tagi, pewność i ewentualne pytanie. Koszt każdego wywołania trafia do `stan/claude-koszty.jsonl` przez `terminy/claude_koszty.py`, kopię `deploy/pytania/claude_koszty.py` (test pilnuje zgodności, HOM-630).
+Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w którym nie znalazły terminu, choć jego rodzaj zwykle go ma (polisa, rata, płatność, wezwanie), oraz dokument bez korespondenta albo bez typu. `terminy/uzupelnij.py` w tym samym kontenerze wysyła tekst takich dokumentów do Claude'a i dostaje propozycję: termin, akcja, kwota, tytuł, korespondent, typ, tagi, pewność i ewentualne pytanie. Koszt każdego wywołania trafia do `stan/claude-koszty.jsonl` przez `terminy/claude_koszty.py`, kopię `.ai/modules/pytania/kod/claude_koszty.py` (test pilnuje zgodności, HOM-630).
 
 | Element | Opis |
 |---|---|

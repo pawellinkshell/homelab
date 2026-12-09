@@ -238,7 +238,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [glos](../cezar/services/glos/card.md) - Voice stack service card (deploy/glos): Polish dictionary and takeover events, rules and agent profile; facts stay in OKF card smart-home-voice.
 * [ha-asus-ladowanie](../cezar/services/ha-asus-ladowanie/card.md) - Proposed Home Assistant package (deploy/ha-asus-ladowanie) that powers the ASUS charger through an Aqara plug around the backup window; not deployed.
 * [homeassistant](../cezar/services/homeassistant/card.md) - VM 100 Home Assistant OS (192.168.51.11, port 80; tailnet `ha`): the home's automation host; agent for HA as a whole.
-* [pytania](../cezar/services/pytania/card.md) - Voice questions stack in CT 101 (deploy/pytania): fake Ollama API for HA backed by Claude, Parakeet v3 STT (service `whisper`), daily limit.
+* [pytania](../cezar/services/pytania/card.md) - Voice questions stack in CT 101 (.ai/modules/pytania/kod): fake Ollama API for HA backed by Claude, Parakeet v3 STT (service `whisper`), daily limit.
 * [smart-home](smart-home.md) - Smart home hubs on the LAN, how each reaches Home Assistant, and the rules for automations across them.
 * [smart-home-appliances](smart-home-appliances.md) - Samsung washer/dryer, Electrolux dishwasher and oven in HA: entities, end-of-cycle automations, 2.4 GHz router settings.
 * [smart-home-inventory](smart-home-inventory.md) - Smart home device inventory (smart-home-inwentarz), Aqara API limits, raw mDNS discovery from CT 103.

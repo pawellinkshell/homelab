@@ -1836,7 +1836,7 @@
      "trigger": "timer",
      "schedule": "pon 06:40",
      "host": "CT 103",
-     "source": "deploy/glos/przejecia.py, deploy/pytania/serwer.py",
+     "source": "deploy/glos/przejecia.py, .ai/modules/pytania/kod/serwer.py",
      "steps": [
       {
        "name": "cron: pobiera przejecia.py z origin/main, ssh docker, czyta przejecia.jsonl z 7 dni",
@@ -1866,7 +1866,7 @@
      "trigger": "event",
      "schedule": "na pytanie głosowe",
      "host": "CT 101",
-     "source": "deploy/pytania/serwer.py, docker-compose.yml",
+     "source": ".ai/modules/pytania/kod/serwer.py, docker-compose.yml",
      "steps": [
       {
        "name": "Parakeet v3 int8 (usługa whisper) :10301 -> serwer.py :11434 -> claude -p haiku -> Piper",

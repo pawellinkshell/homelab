@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for claude_koszty.py (HOM-630): python3 -m unittest deploy/pytania/test_claude_koszty.py"""
+"""Tests for claude_koszty.py (HOM-630): python3 -m unittest .ai/modules/pytania/kod/test_claude_koszty.py"""
 import json
 import os
 import sys
@@ -60,12 +60,12 @@ class ZapiszUzycie(unittest.TestCase):
 
 class Kopie(unittest.TestCase):
     def test_kopie_identyczne(self):
-        root = os.path.join(HERE, "..", "..")
+        root = os.path.join(HERE, "..", "..", "..", "..")
         with open(os.path.join(HERE, "claude_koszty.py"), "rb") as f:
             wzor = f.read()
         for kopia in KOPIE:
             with self.subTest(kopia), open(os.path.join(root, kopia), "rb") as f:
-                self.assertEqual(f.read(), wzor, f"run: cp deploy/pytania/claude_koszty.py {kopia}")
+                self.assertEqual(f.read(), wzor, f"run: cp .ai/modules/pytania/kod/claude_koszty.py {kopia}")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ Runs serwer.rozmowa_narzedzia exactly as HA would drive it (tool calls → simul
 results → next round), with real Claude calls through the local `claude` login, but never touches
 HA or the daily counter in CT 101. Cases live in zestaw.json (the owner may append).
 
-    python3 deploy/pytania/zestaw.py [--model haiku] [--tylko 1,5] [--json]
+    python3 .ai/modules/pytania/kod/zestaw.py [--model haiku] [--tylko 1,5] [--json]
 
 Stdlib only. Exit 0 when every case passes. Each case costs 1–5 Claude calls on the subscription.
 """

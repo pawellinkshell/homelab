@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for serwer.py (HOM-315). Stdlib only: python3 -m unittest deploy/pytania/test_serwer.py"""
+"""Tests for serwer.py (HOM-315). Stdlib only: python3 -m unittest .ai/modules/pytania/kod/test_serwer.py"""
 import functools
 import json
 import os
