@@ -480,10 +480,11 @@ class Main(MainBase):
         # HOM-641: the holder finishes while we wait, so the call runs instead of a denial
         self.set_mode("enforce")
         self.hold_lock("deploy bramka", release_after=0.1)
-        t0 = time.monotonic()
         rc, _, err = self.main("restart", "104", "caddy.service")
         self.assertEqual(rc, 0, err)
-        self.assertGreaterEqual(time.monotonic() - t0, 0.08)
+        # HOM-1323: order, not elapsed time: nothing had run when the holder released the lock
+        self.assertEqual(self.calls_at_release, [0])
+        self.assertTrue(self.calls)
         self.assertIn("waiting up to", err)
         self.assertIn("deploy bramka (pid 4242", err)
         self.assertEqual(self.log()[-1]["decision"], "executed")
