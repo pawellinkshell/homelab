@@ -54,7 +54,8 @@ MAX_SYNCS = 2                 # HOM-864 (WF-08): updates per PR; then main moves
 MAX_UNKNOWN_RETRIES = 1       # HOM-888: automatic retries of a `nieznane` per (head, stage)
 
 # The stages that spend the tokens of the active Claude subscription: they share one pause.
-CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
+# HOM-1341: review B too, it runs on Claude Sonnet since HOM-1334
+CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX, Stage.EVAL)
 
 # Entry gates (K2). Labels that hold a PR by hand, and the label that lets a hold through.
 HOLD_LABELS = ("wip", "hold")
@@ -322,7 +323,7 @@ def limit_hold(all_facts, signal, now, stages=CLAUDE_STAGES):
 
 def limit_holds(all_facts, signal, now):
     """{stage: Hold} of the paused stages. The Claude stages share one pause; any other stage that
-    reported LIMIT itself (Codex has its own account) is paused alone."""
+    reported LIMIT itself is paused alone."""
     claude = limit_hold(all_facts, signal, now)
     holds = {stage: claude for stage in CLAUDE_STAGES} if claude else {}
     for stage in Stage:

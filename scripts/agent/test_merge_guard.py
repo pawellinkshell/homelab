@@ -1137,7 +1137,7 @@ class Limit(unittest.TestCase):
                 3: (Action.RETURN_FOR_FIX, (CI,)),
                 4: (Action.RETRY, (RC,)),
                 5: (Action.START, CHECKS),
-                6: (Action.START, (CODEX,)),
+                6: (Action.HOLD_LIMIT, REVIEWS),
                 7: (Action.MERGE, (MERGE,)),
                 8: (Action.DONE, ()),
                 9: (Action.ASK_OWNER_MERGE, (MERGE,)),
@@ -1148,13 +1148,6 @@ class Limit(unittest.TestCase):
         for d in engine.decide_queue(self.queue(), NOW):
             if d.action == Action.HOLD_LIMIT:
                 self.assertEqual((d.keys, d.burns_round, d.until), ((), False, NOW + 600), d)
-
-    def test_codex_gets_only_its_own_key(self):
-        d = go(self.at_review("B"), USED_UP)
-        self.assertEqual((d.action, d.stages, len(d.keys)), (Action.START, (CODEX,), 1))
-        self.assertIn(":recenzja_codex:", d.keys[0])
-        again = go(Facts(1, HEAD, self.at_review("B").results, done=frozenset(d.keys)), USED_UP)
-        self.assertEqual((again.action, again.stages), (Action.WAIT, (CODEX,)))
 
     def test_a_retry_of_claude_waits_too(self):
         f = facts(intake("B"), *passed(*CHECKS, CODEX), result(CLAUDE, State.UNKNOWN))
@@ -1240,25 +1233,12 @@ class Limit(unittest.TestCase):
                   result(CLAUDE, State.LIMIT, at=NOW - 10))
         self.assertEqual(go(f, FREE).action, Action.START)
 
-    def test_a_codex_limit_pauses_only_codex_across_the_queue(self):
-        queue = [self.limited(stage=CODEX), self.at_review("B", pr=2), self.at_review("A", pr=3),
-                 facts(intake("B"), *passed(*CHECKS, *REVIEWS), pr=4)]
-        got = [(d.action, d.stages) for d in engine.decide_queue(queue, NOW)]
-        self.assertEqual(got, [(Action.HOLD_LIMIT, (CODEX,)), (Action.START, (CLAUDE,)),
-                               (Action.START, (CLAUDE,)), (Action.MERGE, (MERGE,))])
-
-    def test_claude_usage_says_nothing_about_codex(self):
-        f = self.limited(stage=CODEX)
-        self.assertEqual(go(f, FREE).action, Action.HOLD_LIMIT)  # a free Claude reading
-        self.assertEqual(go(f, now=NOW + 601).stages, (CODEX,))
-        both = self.at_review("B")
-        self.assertEqual(go(both, USED_UP).stages, (CODEX,))     # a used up one
-
     def test_both_reviewers_paused(self):
         f = facts(intake("B"), *passed(*CHECKS),
                   result(CODEX, State.LIMIT, at=NOW - 60, reset_at=NOW + 100))
         d = go(f, USED_UP)
-        self.assertEqual((d.action, d.stages, d.until), (Action.HOLD_LIMIT, REVIEWS, NOW + 100))
+        # one Claude pause: it lasts until the later of the reading's and the result's reset
+        self.assertEqual((d.action, d.stages, d.until), (Action.HOLD_LIMIT, REVIEWS, NOW + 600))
 
     def test_a_stage_that_reports_limit_waits_alone(self):
         for stage in (CI, RC, MERGE):

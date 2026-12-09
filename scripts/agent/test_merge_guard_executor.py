@@ -959,21 +959,17 @@ class ClassesAB(Sandbox):
         self.assertIn("recenzję Codex", body)
         self.assertEqual(len(self.calls.reviews()), 2)
 
-    def test_a3_codex_starts_while_claude_is_paused_by_the_limit(self):
+    def test_hom1341_review_b_waits_for_the_claude_pause_too(self):
         pr = self.ready(22, "B")
         src = FakeSource([pr])
         src.signal_value = UsageSignal(True, self.now + 300, reset_at=self.now + 3 * 3600)
         rows = self.tick(src, LIVE_ALL)
-        self.assertEqual((rows[22]["action"], rows[22]["stages"]), ("START", ["recenzja_codex"]))
-        self.assertEqual((len(self.calls.reviews(True)), self.calls.reviews(False)), (1, []))
-        rows = self.tick(src, LIVE_ALL)
-        self.assertEqual(self.calls.reviews(False), [])
-        pr.add(Stage.REVIEW_CODEX, State.PASS, self.now)
-        rows = self.tick(src, LIVE_ALL)
-        self.assertEqual((rows[22]["action"], rows[22]["stages"]), ("HOLD_LIMIT", ["recenzja_claude"]))
+        self.assertEqual((rows[22]["action"], rows[22]["stages"]),
+                         ("HOLD_LIMIT", ["recenzja_claude", "recenzja_codex"]))
+        self.assertEqual((self.calls.reviews(True), self.calls.reviews(False)), ([], []))
         src.signal_value = UsageSignal(False, self.now + 300)       # the limit is over
-        self.assertEqual(self.tick(src, LIVE_ALL)[22]["stages"], ["recenzja_claude"])
-        self.assertEqual(len(self.calls.reviews(False)), 1)
+        self.assertEqual(self.tick(src, LIVE_ALL)[22]["stages"], ["recenzja_claude", "recenzja_codex"])
+        self.assertEqual((len(self.calls.reviews(True)), len(self.calls.reviews(False))), (1, 1))
 
     def test_a3_a_codex_limit_pauses_only_codex(self):
         pr = self.ready(23, "B")
