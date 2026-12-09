@@ -21,7 +21,6 @@ SKIP = {"scripts/agent/test_bez_cezara.py",
         "deploy/homepage/hoststats/test_bez_panelu_cezara.py"}  # asserts the panel is gone
 # Readers removed by the next PRs of HOM-1276; the list must be empty when it closes.
 LATER = {
-    "scripts/agent/pr-review", "scripts/agent/test_pr_review.py",  # HOM-1326
     "scripts/agent/automerge", "scripts/agent/zdarzenia-hostow", "scripts/cezar/archiwizuj",
     "scripts/orca/rejestr.py", "scripts/orca/test_rejestr.py",
     "scripts/tokeny/baseline.py", "scripts/tokeny/test_baseline.py",

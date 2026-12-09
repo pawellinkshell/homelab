@@ -59,7 +59,6 @@ sys.exit(3)
 class GateTest(unittest.TestCase):
     def setUp(self):
         base.PrReviewTest.setUp(self)
-        base.OrcaReviewTest.orca(self)
         (self.tmp / "repo/scripts/orca/przebieg").write_text(ENGINE)
         (self.tmp / "gh").rename(self.tmp / "gh-base")
         (self.tmp / "gh").write_text(GH)

@@ -56,7 +56,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [model-routing](../platform/standards/model-routing/card.md) - Platform standard for model routing - the cheapest model that keeps quality, always pinned, Opus where judgment or root safety matters.
 * [token-economy](../platform/standards/token-economy/card.md) - Platform standard for token economy - short sessions, pinned models, effort medium, small context and cache-aware breaks, to keep the owner's subscription limits.
 * [verifiability](../platform/standards/verifiability/card.md) - Platform standard for verifiability - every change type has its oracles in the verifiability matrix, checks run from the matrix, and agents act only inside their bounded context.
-* [pr-review](pr-review.md) - Cezar PR review runs, their limit and resume, PR labels, and automerge classes A/B/C.
+* [pr-review](pr-review.md) - Orca PR review runs, their limit and usage-limit stop, PR labels, and automerge classes A/B/C.
 * [pr-timer](pr-timer.md) - PR timer pr-powiadomienia in CT 103: conflict auto-merge, iPhone notices, red CI loop, draft → ready, collect of uncollected review verdicts, owner merges, okf merge driver. Starts no review (merge-guard K7).
 * [pr-watch](pr-watch.md) - PR watch session hook: heartbeat, detached scan, merge/conflict/red-CI context notes, handoff of abandoned conflicting PRs.
 * [claude-code](../cezar/services/claude-code/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.

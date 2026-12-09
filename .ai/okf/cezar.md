@@ -4,14 +4,14 @@ description: Runs Claude Code agents on Linear tasks and PR reviews in an isolat
 domain: agent-factory
 code_refs: [deploy/orca/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/host-op/**, .ai/cezar/tozsamosci.yaml]
 docs: [deploy/orca/README.md, docs/pr-review.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T09:34:21Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T21:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Cezar: agent task runner in CT 104
 
 Engine part card (platform tier, HOM-942): [platform/engine/cezar](../platform/engine/cezar/card.md).
 
-Related: [cezar-workflows](cezar-workflows.md) (workflow files, graphs, homelab-pr path, engine 0.20.0 capabilities), [jev-gate](jev-gate.md) (command gate, Jev measurements), [agent-eval](agent-eval.md) (agent and gate grading), [pr-review](pr-review.md). Successor in migration (HOM-654): [orca](orca.md). Since HOM-728 `pr-review` starts Orca runs by default (Cezar only with `HOMELAB_SILNIK=cezar` or `PR_REVIEW_SILNIK=cezar`); `higiena`, `kontekst`, Jev triage, `task-cost`, the `claude-usage` tile and `langfuse-zrodla` no longer read Cezar runs (HOM-1325), so the Cezar `homelab-pr` workflow below is dead.
+Related: [cezar-workflows](cezar-workflows.md) (workflow files, graphs, homelab-pr path, engine 0.20.0 capabilities), [jev-gate](jev-gate.md) (command gate, Jev measurements), [agent-eval](agent-eval.md) (agent and gate grading), [pr-review](pr-review.md). Successor in migration (HOM-654): [orca](orca.md). `pr-review` starts only Orca runs (HOM-728 default, Orca only since HOM-1326); `higiena`, `kontekst`, Jev triage, `task-cost`, the `claude-usage` tile and `langfuse-zrodla` no longer read Cezar runs (HOM-1325), so the Cezar `homelab-pr` workflow below is dead.
 
 ## Facts
 - `/tmp` of CT 104 is a tmpfs with a fixed inode count: `homelab-tmp-clean.timer` (hourly, as `dev`) removes `dev`'s temp dirs older than a day (`tmpXXXXXXXX`, `tmp.XXXXXXXXXX`, directly in /tmp) and fails above 80 % inode use; smoke `orca` (no `cezar.service` since HOM-1032) checks the timer and the oneshot (`inactive` passes, `failed` fails). Leaked test dirs filled it on 2026-12-03 (HOM-848); test modules create temp dirs through `_mkdtemp()` (removed at exit).

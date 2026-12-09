@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""pr-review: Cezar review of an open PR at its head commit (HOM-86).
+"""pr-review: Orca review of an open PR at its head commit (HOM-86).
 
-The agent in CT 103 runs this after CI on the PR is green. It starts the Cezar
-workflow `pr-review` (.ai/cezar/workflows/pr-review.yaml) for the PR head SHA,
+The agent in CT 103 runs this after CI on the PR is green. It starts the Orca
+workflow `pr-review` (.ai/orca/workflows/pr-review.yaml) for the PR head SHA,
 waits for the result and posts the review matrix as a PR comment. The agent
 posts the same result to Linear itself (Linear MCP).
 
@@ -16,7 +16,7 @@ Usage:
 --issue-file holds the Linear issue text (title, description with „Kryteria
 akceptacji”). The reviewer grades the PR against it.
 
-HOM-180: at most MAX_RUNS (5) runs per PR, counted in the Cezar API by prNumber;
+HOM-180: at most MAX_RUNS (5) runs per PR, counted in the Orca run registry by the `PR: #n` task line;
 the sixth is refused unless the owner approved it (--owner-approved allows one
 more run per call). A head SHA that already has a run is never reviewed again.
 HOM-1068: at the cap, a run whose previous run passed and whose head has the same own PR diff
@@ -30,8 +30,7 @@ findings against the PR comment of that run (HOM-190).
 
 HOM-153: a run stopped by the usage limit ("You've hit your 5-hour limit") is not a FAIL:
 no PR comment, the commit status stays pending, exit 7, and it does not count toward
-MAX_RUNS. Cezar resumes such a run itself with a `continue-N` step; `--result` then takes the
-verdict from that last step's review text (the `verdict` check step never runs there).
+MAX_RUNS, and the same head may be reviewed again (the run is never resumed).
 
 HOM-394: the review rows of the Verifiability Matrix (.ai/verifiability-matrix.json, read from
 origin/main so a PR cannot weaken its own oracles) for the change types of the PR's files go into
@@ -53,27 +52,22 @@ directory, PR_REVIEW_DECYZJE=none sends no K rows. Not for --drugi.
 HOM-645: before any run, scripts/checks/check_forma.py (with scripts/checks and scripts/agent
 taken from origin/main) checks the form of the PR: title, body (`Closes HOM-xx`, „Zmiany”,
 „Weryfikacja” with evidence per A<n>, „Delta karty”, `Klasa:`), commit messages. Findings →
-exit 8, no Cezar run, no cost, not a round: fix with scripts/agent/pr-utworz --edytuj and push.
+exit 8, no run, no cost, not a round: fix with scripts/agent/pr-utworz --edytuj and push.
 A missing validator on main or a validator error only warns. PR_REVIEW_FORMA=none skips it,
 PR_REVIEW_FORMA=<file> runs another validator (tests).
 
-HOM-659 (Orca, migration from Cezar): PR_REVIEW_SILNIK=orca|cezar (else HOMELAB_SILNIK, default
-orca since HOM-728; HOMELAB_SILNIK=cezar goes back) picks the engine that runs the review. Orca runs come
-from the run registry (scripts/orca/rejestr.py: local in CT 104, HTTP from CT 103) and post the
+HOM-659/HOM-1326: Orca is the only engine (Cezar was stopped 2026-12-09, no PR_REVIEW_SILNIK). Runs
+come from the run registry (scripts/orca/rejestr.py: local in CT 104, HTTP from CT 103) and post the
 marker `orca-pr-review` (`orca-pr-review-b`); the run limit, the reviewed-SHA rule and the
-incremental review count Cezar and Orca runs of the PR together. A source that cannot be read
-only warns unless it is the engine in use. An Orca run stopped by the usage limit is not
-resumed: it is not counted, and the same head may be reviewed again.
+incremental review count Orca runs of the PR only. Old `cezar-pr-review` markers stay on old PR
+comments and are read by merge-guard, not written here. An Orca run stopped by the usage limit is
+not resumed: it is not counted, and the same head may be reviewed again.
 
-HOM-731: the checks run before the reviewer. Orca: the workflow's `checks` node runs
+HOM-731: the checks run before the reviewer. The workflow's `checks` node runs
 scripts/checks/run_checks.py on the pinned head; red ends the run on `checks.fail` without a model.
 `--result` then posts the comment itself (row `S2 | FAIL`, the tail of the output, `VERDICT: fail`)
 and writes REVIEW_FAIL, so the PR timer does not start it again. Such a run is not a round
 (MAX_RUNS) and never the base of an incremental review; its head still counts as reviewed (exit 6).
-Cezar: the reviewer runs the checks right after checkout and stops with the `S2 | FAIL` row; that
-run counts as a round (the model ran), but the next incremental review skips it for the last run
-with a full matrix.
-
 HOM-800 (stage 2 in one place, owner 2026-12-01): after the run limit and before any run, the
 head's stage-2 result of scripts/agent/etap2 (run_checks, K1–K3 for class B, model-prompt head
 contains origin/main, deploy plan; one saved result per SHA, computed once) decides. Failed →
@@ -106,9 +100,9 @@ HOM-1250: with MERGE_GUARD_EXECUTOR=1, PR_REVIEW_LIMIT=<n> is the run limit inst
 same-SHA refusal (exit 6) still holds. A manual run keeps MAX_RUNS.
 
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
-3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
+3 run registry error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
-7 run interrupted by the usage limit (rerun `--result <run>` after Cezar resumes it),
+7 run interrupted by the usage limit (not counted; rerun the review of the same head after the reset),
 13 the model step gave no answer and no tokens (HOM-1268 `claude` not on PATH; HOM-1332 Codex
   usage limit): no comment, no verdict,
   not a round; fix the host and rerun the same head,
@@ -128,11 +122,10 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "orca"))
 import ewaluacja_pr  # noqa: E402  HOM-788: the pre-merge eval of a model-prompt PR
-import rejestr  # noqa: E402  HOM-659: Orca run registry and the shared Cezar SSE reader
+import rejestr  # noqa: E402  HOM-659: Orca run registry
 
 GH = os.environ.get("PR_REVIEW_GH", os.path.expanduser("~/.local/bin/gh"))
 ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pr-etykiety"))
-CEZAR = os.environ.get("PR_REVIEW_CEZAR", os.path.expanduser("~/.local/bin/cezar-api"))
 WORKFLOW = "pr-review"
 POLL = int(os.environ.get("PR_REVIEW_POLL", "20"))
 TIMEOUT = int(os.environ.get("PR_REVIEW_TIMEOUT", "2400"))
@@ -140,13 +133,10 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__))
 MATRIX_FILE = ".ai/verifiability-matrix.json"
 DOWODY_FILE = "scripts/agent/kryteria-dowody"
 DECISIONS_DIR = ".ai/platform/decisions"
-SILNIK = os.environ.get("PR_REVIEW_SILNIK") or os.environ.get("HOMELAB_SILNIK") or "orca"  # HOM-728
 SECOND = False
-# HOM-659: the comment marker names the engine of the run; every reader accepts both.
-MARKERS = {("cezar", False): "<!-- cezar-pr-review run={run} sha={sha} verdict={verdict} -->",
-           ("cezar", True): "<!-- cezar-pr-review-b run={run} sha={sha} verdict={verdict} -->",
-           ("orca", False): "<!-- orca-pr-review run={run} sha={sha} verdict={verdict} -->",
-           ("orca", True): "<!-- orca-pr-review-b run={run} sha={sha} verdict={verdict} -->"}
+# HOM-659: the comment marker; merge-guard and the label script also read the old `cezar-pr-review`.
+MARKERS = {False: "<!-- orca-pr-review run={run} sha={sha} verdict={verdict} -->",
+           True: "<!-- orca-pr-review-b run={run} sha={sha} verdict={verdict} -->"}
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
 RUNS_CAP = 14  # HOM-1250: merge_guard engine.ROUNDS_CAP + final head + MAX_SYNCS (a test compares)
@@ -188,9 +178,8 @@ def zdarzenie(etype, issue=None, session=None, przyczyna=None, **data):
 
 
 # HOM-586: the second, independent review of a class B PR (`--drugi`): workflow pr-review-b,
-# its own marker, commit status and run count; always a full review on a pinned model.
+# its own marker, commit status and run count; always a full review.
 SECOND_WORKFLOW = "pr-review-b"
-SECOND_MODEL = "sonnet"  # another model than the first review (opus) for an independent voice
 
 
 def use_second():
@@ -216,12 +205,8 @@ def launcher_context(executor):
     return "Cezar review B" if executor else "Cezar review B (ręcznie)"
 
 
-def engine(run):
-    return run.get("_silnik") or "cezar"
-
-
 def marker(run):
-    return MARKERS[(engine(run), SECOND)]
+    return MARKERS[SECOND]
 
 
 def die(code, msg):
@@ -253,67 +238,15 @@ def gh_json(*args):
     return json.loads(r.stdout)
 
 
-def cezar(method, path, body=None, allow_timeout=False):
-    cmd = [CEZAR, method, path] + ([json.dumps(body)] if body is not None else [])
-    r = subprocess.run(cmd, capture_output=True, text=True)
-    if r.returncode and not allow_timeout:
-        die(3, "cezar-api %s %s: %s %s" % (method, path, r.stderr.strip(), r.stdout.strip()))
-    return r.stdout
-
-
-def cezar_runs(strict=True):
-    """Cezar's runs, tagged. While Orca runs the reviews an unreachable Cezar only warns
-    (HOM-1032): the 5-run limit and the reviewed-SHA rule then count Orca runs only. With Cezar
-    as the engine a read error stops (exit 3); `strict=False` (find_run) only warns."""
-    if SILNIK == "orca":
-        # HOM-1032: safe to drop the HOM-728 block, Cezar has started no run since 2026-11-29.
-        try:
-            r = subprocess.run([CEZAR, "GET", "/runs"], capture_output=True, text=True)
-            runs = json.loads(r.stdout) if not r.returncode else None
-            why = None if isinstance(runs, list) else r.stderr.strip()[:120]
-        except FileNotFoundError:
-            why = "no client %s" % CEZAR
-        except (OSError, ValueError) as e:
-            why = str(e)[:120]
-        if why is not None:
-            print("pr-review: warning: Cezar runs not read (%s); the run limit and the "
-                  "reviewed-SHA rule count Orca runs only" % why, file=sys.stderr)
-            return []
-    else:
-        try:
-            runs = json.loads(cezar("GET", "/runs"))
-        except (SystemExit, OSError, ValueError):
-            if strict:
-                raise
-            print("pr-review: warning: Cezar runs not read", file=sys.stderr)
-            return []
-    return [dict(r, _silnik="cezar") for r in runs]
-
-
 def orca_runs(strict=True):
-    """Orca's runs from the registry, tagged; unreadable only warns while Cezar reviews, or
-    with `strict=False` (find_run)."""
+    """Orca's runs from the registry; `strict=False` (find_run) only warns when it is unreadable."""
     try:
-        return [dict(r, _silnik="orca") for r in rejestr.runs()]
+        return rejestr.runs()
     except rejestr.RejestrError as e:
-        if SILNIK == "orca" and strict:
+        if strict:
             die(3, "Orca run registry: %s" % e)
         print("pr-review: warning: Orca runs not read (%s)" % str(e)[:120], file=sys.stderr)
         return []
-
-
-def all_runs():
-    return cezar_runs() + orca_runs()
-
-
-def review_model(files):
-    """HOM-95 (.claude/skills/model-routing): a PR that changes only docs/ gets Sonnet; anything
-    else (code, deploy/, .ai/, scripts/, CLAUDE.md) gets Opus. HOM-178: the model is always sent,
-    never left to the Cezar/CLI default (it moved to a pricier model). gh lists at most 100 files, so a list that long is not trusted as docs-only."""
-    paths = [f.get("path", "") for f in files or []]
-    if paths and len(paths) < 100 and all(p.startswith("docs/") for p in paths):
-        return "sonnet"
-    return "opus"
 
 
 def matrix_rows(files):
@@ -517,11 +450,10 @@ def build_task(pr, issue_text, incremental="", header=""):
 
 def pr_runs(number, with_checks_stop=False):
     """HOM-180: earlier pr-review runs of this PR, oldest first. The `PR: #n` line this script
-    writes first in the task decides; the API's prNumber is only a fallback, because Cezar
-    derives it from any PR mentioned in the task text (HOM-190: runs of #149 got 148).
+    writes first in the task decides; the registry's prNumber is only a fallback.
     HOM-731: Orca runs stopped on red checks (no model) only with `with_checks_stop`."""
     out = []
-    for r in all_runs():
+    for r in orca_runs():
         if r.get("workflow") != WORKFLOW or r.get("status") in NOT_COUNTED or orca_limit_stop(r) or orca_no_model(r):
             continue
         if orca_checks_stop(r) and not with_checks_stop:
@@ -534,14 +466,12 @@ def pr_runs(number, with_checks_stop=False):
 
 def findings_of(run, text=""):
     """FAIL rows and the „Fixes required” section of a finished run's review (verdict step
-    output, else the review step summary, else `text`, else the run events). Empty when there
+    output, else the review step summary, else `text`, else the agent answer). Empty when there
     is no text."""
     outs = (run.get("graphState") or {}).get("outputs") or {}
     text = ((outs.get("verdict") or {}).get("output")
             or (outs.get("review") or {}).get("summary") or text or "")
-    if engine(run) == "orca":  # Orca: the check's output is not the review; the agent's answer is
-        text = text or review_text(run)
-    if not text:  # HOM-190: no step output in graphState → the run's event history
+    if not text:  # no step output in graphState: the agent's answer is the review
         text = review_text(run)
     rows = [l for l in text.splitlines() if l.startswith("|") and re.search(r"\|\s*FAIL\b", l)]
     fixes = re.search(r"^## Fixes required\n(.*?)(?=^## |^VERDICT:|\Z)", text, re.M | re.S)
@@ -562,9 +492,8 @@ def incremental_section(prev, head):
     """HOM-180/HOM-190: task block for a run after the first one. No diff here: the reviewer
     computes `git diff <prev>..<head>` itself and checks the findings against the PR comment."""
     psha, _ = head_of(prev)
-    text = review_text(prev) if resumed(prev) else ""  # HOM-153
-    verdict = verdict_of(prev, text)
-    found = findings_of(prev, text) if verdict == "fail" else ""
+    verdict = verdict_of(prev)
+    found = findings_of(prev) if verdict == "fail" else ""
     # Lines starting with "## " would look like task sections; indent them.
     found = re.sub(r"^(#+ )", r"  \1", found, flags=re.M)
     s = ("## Incremental review (HOM-180)\n"
@@ -587,7 +516,7 @@ def no_verdict(run):
     taken = (run.get("graphState") or {}).get("taken") or []
     if any(str(t).startswith("verdict.") for t in taken):
         return False
-    return steps_of(run).get("verdict", {}).get("status") != "done" and not resumed(run)
+    return steps_of(run).get("verdict", {}).get("status") != "done"
 
 
 def check_limits(number, head, owner_approved):
@@ -596,14 +525,8 @@ def check_limits(number, head, owner_approved):
     every = pr_runs(number, with_checks_stop=True)  # HOM-731: a head stopped on S2 was reviewed
     if WORKFLOW == SECOND_WORKFLOW and os.environ.get("MERGE_GUARD_EXECUTOR") == "1":
         every = [r for r in every if launched(r)]  # HOM-1257 B5: a hand-run review B neither blocks nor counts
-    runs = [r for r in every if not interrupted(r) and not orca_checks_stop(r)]  # HOM-153: a limit stop is not a round
+    runs = [r for r in every if not orca_checks_stop(r)]
     same = [r for r in every if head_of(r)[0] == head]
-    if same and interrupted(same[-1]) and not owner_approved:
-        die(INTERRUPTED, "PR #%d head %s: run %s was stopped by the usage limit (%s). Cezar "
-                         "resumes it after the reset; then run: scripts/agent/pr-review --result %s (if it is "
-                         "never resumed: ask the owner, then rerun with --owner-approved)"
-            % (number, head[:7], same[-1]["id"][:8], last_step(same[-1]).get("error"),
-               same[-1]["id"]))
     # HOM-819: merge-guard's one retry after `nieznane` on this exact head: only when the head has
     # exactly one run, it ended and it never reached a verdict (a FAIL is never replaced);
     # MAX_RUNS still holds
@@ -868,35 +791,22 @@ def start(number, issue_file, owner_approved=False):
         title = title.replace(" review ", " review B ", 1)
     title += " run %d%s" % (nr, uncounted)
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
-    body = {"title": title, "task": build_task(pr, issue_text, incremental, header + vrows + krows + erows), "workflow": WORKFLOW,
-            "runner": "claude"}
-    model = SECOND_MODEL if second else review_model(pr.get("files"))
-    body["model"] = model  # HOM-178: always pinned; the run's model applies to steps without one
-    if SILNIK == "orca":  # HOM-659: the workflow picks its model itself (check `scope`, Codex for B)
-        try:
-            run_id = rejestr.start(WORKFLOW, task=body["task"], pr=number, title=title)
-        except rejestr.RejestrError as e:
-            die(3, "Orca: %s" % e)
-        model = "workflow"
-    else:
-        run_id = json.loads(cezar("POST", "/runs", body))["id"]
+    task = build_task(pr, issue_text, incremental, header + vrows + krows + erows)
+    try:  # HOM-659: the workflow picks its model itself (check `scope`, Codex for B)
+        run_id = rejestr.start(WORKFLOW, task=task, pr=number, title=title)
+    except rejestr.RejestrError as e:
+        die(3, "Orca: %s" % e)
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run_id[:8])
     # `started run <id>` is a contract: merge-guard's executor (STARTED_RUN) parses it.
-    print("started run %s for PR #%d at %s (engine %s, model %s, run %d of %d%s)"
-          % (run_id, number, pr["headRefOid"][:7], SILNIK, model, nr, run_limit(),
+    print("started run %s for PR #%d at %s (engine orca, run %d of %d%s)"
+          % (run_id, number, pr["headRefOid"][:7], nr, run_limit(),
              uncounted + (", incremental" if header else "")))
     return run_id
 
 
 def find_run(run_id):
-    """The run in the engine in use; the other engine is read only when the id is not there
-    (a `--result` of an older run), so a poll never reads both sources."""
-    first, second = (orca_runs, cezar_runs) if SILNIK == "orca" else (cezar_runs, orca_runs)
-    # HOM-728 (review fccb5555 B1): an unreadable source only warns here; a run is found in
-    # the other one, an error comes only when neither has it.
-    m = [r for r in first(strict=False) if r["id"].startswith(run_id)]
-    if not m:
-        m = [r for r in second(strict=False) if r["id"].startswith(run_id)]
+    # HOM-728 (review fccb5555 B1): an unreadable registry only warns here; an error comes when the id is not found.
+    m = [r for r in orca_runs(strict=False) if r["id"].startswith(run_id)]
     if len(m) != 1:
         die(2, "no unique run for %s" % run_id)
     return m[0]
@@ -910,31 +820,11 @@ def steps_of(run):
     return {x["id"]: x for x in s}
 
 
-def last_step(run):
-    """The step that started last (a resumed run ends with `continue-N`); {} before any."""
-    started = [s for s in steps_of(run).values() if s.get("startedAt")]
-    return max(started, key=lambda s: s["startedAt"]) if started else {}
-
-
-def interrupted(run):
-    """HOM-153: the usage limit stopped the run's last step; Cezar resumes it after the reset.
-    Orca never resumes a run (orca_limit_stop)."""
-    return (engine(run) == "cezar" and run.get("status") != "done" and run.get("status") not in ("running", "starting")
-            and bool(LIMIT_RE.search(last_step(run).get("error") or "")))
-
-
-def resumed(run):
-    """A finished run that Cezar resumed after a limit stop: the last step is `continue-N`
-    and the `verdict` check step never ran."""
-    return (engine(run) == "cezar" and run.get("status") == "done" and last_step(run).get("id", "").startswith("continue-")
-            and steps_of(run).get("verdict", {}).get("status") != "done")
-
-
 def wait(run_id):
     deadline = time.time() + TIMEOUT
     while True:
         run = find_run(run_id)
-        if run.get("status") not in ACTIVE or interrupted(run):
+        if run.get("status") not in ACTIVE:
             return run
         if time.time() > deadline:
             die(4, "run %s still %s after %ds" % (run_id, run.get("status"), TIMEOUT))
@@ -946,7 +836,7 @@ def orca_limit_stop(run):
     not a round, and its head may be reviewed again. Only when the review never reached the
     `verdict` check and a failed agent step (or the run's error) carries the limit text: a FAIL
     review that merely quotes the phrase is a real FAIL (review 455b7d90, C1)."""
-    if engine(run) != "orca" or run.get("status") != "failed":
+    if run.get("status") != "failed":
         return False
     taken = (run.get("graphState") or {}).get("taken") or []
     if any(t.startswith("verdict.") for t in taken):
@@ -965,7 +855,7 @@ def orca_no_model(run):
     and published "no review text" as a FAIL (#1104). HOM-1332: also a model step that failed
     with no answer at all (Codex exit 1 on the account's usage limit: the message stays in the
     removed worktree's events file)."""
-    if engine(run) != "orca" or run.get("status") != "failed" or run.get("costUsd"):
+    if run.get("status") != "failed" or run.get("costUsd"):
         return False
     if any((run.get("tokensUsed") or {}).values()):
         return False
@@ -987,7 +877,7 @@ FENCE = "`" * 3
 def orca_checks_stop(run):
     """HOM-731: the Orca walk left the `checks` node (run_checks.py) by `fail`: no model ran."""
     taken = (run.get("graphState") or {}).get("taken") or []
-    return engine(run) == "orca" and any(t.startswith(CHECKS_NODE + ".fail->") for t in taken)
+    return any(t.startswith(CHECKS_NODE + ".fail->") for t in taken)
 
 
 def stopped_early(run):
@@ -996,7 +886,7 @@ def stopped_early(run):
         return True
     if verdict_of(run) == "pass":
         return False
-    text = review_text(run) if engine(run) == "orca" else findings_of(run)
+    text = review_text(run)
     rows = [l for l in text.splitlines() if l.startswith("|") and not HEADER_ROW.match(l)]
     return bool(rows) and all(STOP_ROW.match(l) for l in rows)
 
@@ -1029,22 +919,9 @@ def checks_text(run, sha, number):
 
 
 def review_text(run):
-    """Last agent message that carries a verdict: Orca from the review file the engine kept
-    (full report, HOM-807; else the run's agent steps, marked when cut), Cezar from the run's
-    SSE event history."""
-    if engine(run) == "orca":
-        return rejestr.review_text(run, "VERDICT:", "(no review text in the run)")
-    raw = cezar("GET", "/runs/%s/events" % run["id"], allow_timeout=True)
-    return rejestr.cezar_last_marked(raw, "VERDICT:", "(no review text in the run events)")
-
-
-def text_verdict(text, sha):
-    """The `verdict` step's check applied to the review text: it names the head SHA and its
-    last non-empty line is exactly `VERDICT: pass`."""
-    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
-    lines = [l for l in lines if not l.startswith("CEZ:")]  # Cezar markers after the verdict
-    ok = bool(sha) and ("Head: " + sha) in lines and bool(lines) and lines[-1] == "VERDICT: pass"
-    return "pass" if ok else "fail"
+    """Last agent message that carries a verdict: from the review file the engine kept (full
+    report, HOM-807; else the run's agent steps, marked when cut)."""
+    return rejestr.review_text(run, "VERDICT:", "(no review text in the run)")
 
 
 def verdict_port(run):
@@ -1055,17 +932,14 @@ def verdict_port(run):
     return taken[-1].startswith("verdict.pass->") if taken else None
 
 
-def verdict_of(run, text=None):
+def verdict_of(run):
     """pass when the run finished and its walk ended through the verdict check's `pass` port
-    (no walk: the verdict step passed); for a run resumed after a limit stop (HOM-153), when
-    the last step's review text passes the same check."""
+    (no walk: the verdict step passed)."""
     if run.get("workflow") != WORKFLOW or run.get("status") != "done":
         return "fail"
     port = verdict_port(run)
     if port or (port is None and steps_of(run).get("verdict", {}).get("status") == "done"):
         return "pass"
-    if resumed(run) and last_step(run).get("status") == "done":
-        return text_verdict(review_text(run) if text is None else text, head_of(run)[0])
     return "fail"
 
 
@@ -1078,7 +952,7 @@ def head_of(run):
 def post_comment(number, sha, body, template):
     """HOM-373: at most one review comment per SHA. A repeated call (a retried `--result`)
     updates the existing marker comment instead of adding a duplicate. Returns its URL."""
-    prefix = template.split("run=")[0]  # e.g. "<!-- cezar-pr-review " or "<!-- orca-pr-review-b "
+    prefix = template.split("run=")[0]  # e.g. "<!-- orca-pr-review " or "<!-- orca-pr-review-b "
     existing = None
     r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/issues/%d/comments" % number,
                         "--jq", ".[] | {id, html_url, body} | tojson"],
@@ -1128,7 +1002,7 @@ def report(run_id, comment=True, if_done=False):
     global STATUS_CONTEXT
     if if_done:  # HOM-758: the PR timer collects only finished runs, never waits or touches others
         run = find_run(run_id)
-        if run.get("status") in ACTIVE or interrupted(run):
+        if run.get("status") in ACTIVE:
             print("verdict=running run=%s status=%s" % (run["id"], run.get("status")))
             return NOT_DONE
     else:
@@ -1137,16 +1011,7 @@ def report(run_id, comment=True, if_done=False):
         use_second()
         STATUS_CONTEXT = launcher_context(launched(run))
     sha, number = head_of(run)
-    if interrupted(run):
-        err = last_step(run).get("error") or "usage limit"
-        set_status(sha, "pending", "Przerwane limitem; Cezar wznowi przebieg %s" % run["id"][:8])
-        print("pr-review: run %s for PR #%d was stopped by the usage limit (%s). Not a FAIL: no PR "
-              "comment, not counted as a round. Cezar resumes it after the reset; then run: "
-              "scripts/agent/pr-review --result %s" % (run["id"][:8], number, err, run["id"]),
-              file=sys.stderr)
-        print("\nverdict=interrupted run=%s sha=%s pr=%d" % (run["id"], sha, number))
-        return INTERRUPTED
-    if orca_limit_stop(run):  # HOM-659: Orca never resumes; not a FAIL, not a round
+    if orca_limit_stop(run):  # HOM-659: never resumed; not a FAIL, not a round
         set_status(sha, "pending", "Przerwane limitem; uruchom recenzję ponownie po resecie")
         print("pr-review: Orca run %s for PR #%d was stopped by the usage limit. Not a FAIL: no PR "
               "comment, not counted as a round, and Orca does not resume it. After the reset run "
@@ -1165,9 +1030,9 @@ def report(run_id, comment=True, if_done=False):
         return INFRA
     stop = orca_checks_stop(run)
     text = checks_text(run, sha, number) if stop else review_text(run)
-    verdict = verdict_of(run, text)
+    verdict = verdict_of(run)
     cost = run.get("costUsd") or 0
-    name = "Cezara" if engine(run) == "cezar" else "Orca"
+    name = "Orca"
     template = marker(run)
     body = ("**%s: %s** (przebieg `%s`, commit `%s`, koszt $%.2f)\n\n%s\n\n%s"
             % ("Druga recenzja %s (klasa B)" % name if WORKFLOW == SECOND_WORKFLOW else "Recenzja " + name,
@@ -1185,7 +1050,7 @@ def report(run_id, comment=True, if_done=False):
     # HOM-404: the review was asked for by the calling session: its RUN_STARTED is the cause
     zdarzenie("REVIEW_PASS" if verdict == "pass" else "REVIEW_FAIL", issue and issue.group(1),
               caller, przyczyna=caller and "RUN_STARTED session=%s" % caller, pr=number, sha=sha, run=run["id"],
-              cost_usd=cost, workflow=WORKFLOW, silnik=engine(run), **({"etap": "S2"} if stop else {}))
+              cost_usd=cost, workflow=WORKFLOW, silnik="orca", **({"etap": "S2"} if stop else {}))
     if comment and number:
         etykiety(number)
     print(body)

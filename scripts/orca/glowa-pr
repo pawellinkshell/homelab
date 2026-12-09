@@ -65,7 +65,7 @@ def changed(base):
 
 
 def docs_only(paths):
-    """Same rule as review_model() in scripts/agent/pr-review (HOM-95): only docs/ = Sonnet;
+    """Same rule as the `scope` step of .ai/orca/workflows/pr-review.yaml (HOM-95): only docs/ = Sonnet;
     gh lists at most 100 files, so a list that long is not trusted as docs-only."""
     return bool(paths) and len(paths) < 100 and all(p.startswith("docs/") for p in paths)
 
