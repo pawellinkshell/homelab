@@ -26,6 +26,7 @@ diff, `sha` = head blob, fetched with `gh` when `patch` is missing).
 """
 import argparse
 import fnmatch
+import functools
 import json
 import os
 import re
@@ -167,26 +168,38 @@ def gh_json(path):
         return None
 
 
+MODE_RE = re.compile(r"1[0-7]{5}")
+
+
+@functools.lru_cache(maxsize=None)  # a commit SHA never changes; automerge loads a fresh copy per run
 def gh_tree(ref):
-    """{path: (mode, blob)} of commit `ref` via GitHub; None when unreadable or truncated."""
+    """{path: (mode, blob)} of commit `ref` via GitHub, entries with a valid mode only; None
+    when unreadable or truncated."""
     t = gh_json("repos/{owner}/{repo}/git/trees/%s?recursive=1" % ref)
     if not isinstance(t, dict) or t.get("truncated") or not isinstance(t.get("tree"), list):
         return None
-    return {e.get("path"): (e.get("mode"), e.get("sha")) for e in t["tree"] if isinstance(e, dict)}
+    return {e.get("path"): (e.get("mode"), e.get("sha")) for e in t["tree"]
+            if isinstance(e, dict) and isinstance(e.get("mode"), str) and MODE_RE.fullmatch(e["mode"])}
+
+
+@functools.lru_cache(maxsize=None)
+def gh_merge_base(head):
+    """Merge base of main and `head` via the GitHub compare API; None when unreadable."""
+    base = ((gh_json("repos/{owner}/{repo}/compare/main...%s" % head) or {})
+            .get("merge_base_commit") or {}).get("sha")
+    return base if isinstance(base, str) and re.fullmatch(r"[0-9a-f]{40}", base) else None
 
 
 def gh_same_entry(f):
     """GitHub path: the rename source at the merge base of main and the head has the mode and
     blob of the target at the head. GitHub's `changes` counts lines, not the executable bit.
-    shortcut: the base branch is main (the only one automerge merges into), and trees are fetched
-    per candidate file with no cache; upgrade if either changes or big moves time out."""
+    shortcut: the base branch is main (the only one automerge merges into); upgrade if that changes."""
     m = re.search(r"[?&]ref=([0-9a-f]{40})(?:&|$)", f.get("contents_url") or "")
     if not m:
         return False
     head = m.group(1)
-    base = ((gh_json("repos/{owner}/{repo}/compare/main...%s" % head) or {})
-            .get("merge_base_commit") or {}).get("sha")
-    if not isinstance(base, str) or not re.fullmatch(r"[0-9a-f]{40}", base):
+    base = gh_merge_base(head)
+    if not base:
         return False
     a, b = gh_tree(base), gh_tree(head)
     if not a or not b:
