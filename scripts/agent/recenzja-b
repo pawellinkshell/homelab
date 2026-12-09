@@ -16,7 +16,8 @@ PR, so a PR cannot loosen the rules that judge it:
      `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
      .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
      HOM-1137); a stack no agent may write does not merge by itself. A clean stack move
-     (stack_move(), HOM-1280: same mode and blob) is judged by its target only.
+     (stack_move(), HOM-1280: same mode and blob; HOM-1319: or same mode and only relative
+     link targets changed, links_only()) is judged by its target only.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
