@@ -109,7 +109,8 @@ Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
 7 run interrupted by the usage limit (rerun `--result <run>` after Cezar resumes it),
-13 the model step never started (HOM-1268, e.g. `claude` not on PATH): no comment, no verdict,
+13 the model step gave no answer and no tokens (HOM-1268 `claude` not on PATH; HOM-1332 Codex
+  usage limit): no comment, no verdict,
   not a round; fix the host and rerun the same head,
 8 form findings (HOM-645), a failed stage 2 (HOM-800) or the eval refused (HOM-788,
   „ewaluacja:” in the message): no run started, fix the PR body, commits or checks first,
@@ -961,13 +962,18 @@ def orca_limit_stop(run):
 def orca_no_model(run):
     """HOM-1268: an Orca run whose model step died at start (exit 126/127: `claude` missing) with
     no cost and no tokens: an outage, not a review, even when the walk still reached `verdict`
-    and published "no review text" as a FAIL (#1104)."""
+    and published "no review text" as a FAIL (#1104). HOM-1332: also a model step that failed
+    with no answer at all (Codex exit 1 on the account's usage limit: the message stays in the
+    removed worktree's events file)."""
     if engine(run) != "orca" or run.get("status") != "failed" or run.get("costUsd"):
         return False
     if any((run.get("tokensUsed") or {}).values()):
         return False
     # only a model step (outputs.runner) counts: a check step exiting 127 is a real failure (review B of #1110, B3)
-    return any((s.get("outputs") or {}).get("runner") and (s.get("outputs") or {}).get("exitCode") in (126, 127)
+    # exit 124 = the step hit its timeoutMs (Codex then also leaves no answer and no tokens): a run that counts
+    return any((s.get("outputs") or {}).get("runner") and ((s.get("outputs") or {}).get("exitCode") in (126, 127) or (
+        s.get("status") == "failed" and (s.get("outputs") or {}).get("exitCode") != 124
+        and not ((s.get("outputs") or {}).get("summary") or "").strip()))
                for s in run.get("steps") or [])
 
 
@@ -1149,9 +1155,10 @@ def report(run_id, comment=True, if_done=False):
         print("\nverdict=interrupted run=%s sha=%s pr=%d" % (run["id"], sha, number))
         return INTERRUPTED
     if orca_no_model(run):  # HOM-1268: no review happened; never a FAIL, a comment or a round
-        set_status(sha, "error", "Awaria infrastruktury: krok modelu nie wystartował (przebieg %s)" % run["id"][:8])
-        print("pr-review: Orca run %s for PR #%d: the model step never started (exit 127, no tokens; "
-              "is `claude` on PATH?). Infrastructure error, not a FAIL: no PR comment, not counted as "
+        set_status(sha, "error", "Błąd silnika: krok modelu bez odpowiedzi i tokenów (przebieg %s)" % run["id"][:8])
+        print("pr-review: Orca run %s for PR #%d: the model step gave no answer and no tokens (exit 127: "
+              "is `claude` on PATH?; Codex exit 1: usage limit or login, probe `codex exec` in CT 104). "
+              "Infrastructure error, not a FAIL: no PR comment, not counted as "
               "a round. Fix the host and run scripts/agent/pr-review %d --issue-file F again (same head "
               "allowed)." % (run["id"], number, number), file=sys.stderr)
         print("\nverdict=infra run=%s sha=%s pr=%d" % (run["id"], sha, number))
