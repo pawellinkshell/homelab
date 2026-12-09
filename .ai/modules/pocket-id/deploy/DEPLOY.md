@@ -1,9 +1,9 @@
-# Deploy of service `pocket-id`
+# Deploy of module `pocket-id`
 
-Deploy knowledge for the identity provider. Code stays in `deploy/pocket-id/` until T8 (HOM-867, D1); this file only routes. Card: [pocket-id](../card.md).
+Deploy knowledge for the identity provider. Code stays in `deploy/pocket-id/` until its T8 move (HOM-1116); this file only routes. Card: [pocket-id](@/card.md).
 
 - Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "109"`, only `docker-compose.yml`); `ssh pve-op app-diff pocket-id` shows the drift, `ssh pve-op app-deploy pocket-id` installs. [`deploy/pocket-id/manifest.json`; `deploy/pve-op/policy.toml` `[apps]`]
 - Deployed by hand on purpose, never by renowacja: Pocket ID migrates its SQLite on start and `app-rollback` puts back only the compose files, so an automatic rollback would start an old image on a migrated database (stack in `RECZNE`). [`deploy/smoke/renowacja.py` `RECZNE`; `docs/aktualizacje.md` „Faza 4”]
-- Image updates: Renovate + WUD track both images; the owner merges the Renovate PR, then the agent deploys at night with `python3 scripts/smoke/wdroz.py pocket-id` (deploy, smoke, rollback on failure), outside 01:55–05:00. The drift report shows the stack until it is deployed. [`docs/aktualizacje.md` „Faza 4”; agent folder [pocket-id](../agent/card.md)]
+- Image updates: Renovate + WUD track both images; the owner merges the Renovate PR, then the agent deploys at night with `python3 scripts/smoke/wdroz.py pocket-id` (deploy, smoke, rollback on failure), outside 01:55–05:00. The drift report shows the stack until it is deployed. [`docs/aktualizacje.md` „Faza 4”; agent [AGENT.md](@/agent/AGENT.md)]
 - Not in the manifest, so never touched by a deploy: `.env`, `data/`, `homelab-ca.crt` (the homelab CA that oauth2-proxy needs to call Pocket ID over HTTPS). [`deploy/pocket-id/manifest.json` description]
 - Turning forward auth on: owner creates the OIDC client (callback `https://lab.home:4180/oauth2/callback`, PKCE, groups `admin` and `rodzina`) and writes `SSO_CLIENT_ID`/`SSO_CLIENT_SECRET` with `read -rs`; then `COMPOSE_PROFILES=sso`, `app-deploy`, check `/ping`. Caddy side: `ssh pve-op deploy lab`. [`deploy/pocket-id/README.md` „Włączenie”]

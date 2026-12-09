@@ -1,0 +1,38 @@
+# Wiring of domain foundations (HOM-1351, T8 of HOM-867, D3): which side produces and consumes which event.
+# Same layout as .ai/domains/home/wiring.yaml. Child modules (`producer`/`consumers`): pocket-id, metryki.
+# Every other side is a platform service or a Cezar service folder (`producer_service`/`consumer_services`);
+# a side outside the homelab (the owner) is `producer_external`/`consumer_external`.
+# `flow_candidates` lists flows that cross into another domain, recorded here and not wired.
+# Copied from the events.yaml of .ai/platform/services/{metryki,pocket-id}/agent/ (moved to the modules).
+domain: foundations
+events:
+  - name: identity.user.authenticated
+    context: identity
+    carrier: OIDC tokens to oauth2-proxy and apps; session cookie _lab_sso
+    producer: pocket-id
+    consumer_services: [lab]
+    consumer_external: [owner]
+  - name: monitoring.metrics.exposed
+    context: observation
+    carrier: GET 192.168.51.12:8180/metrics and /zdrowie/<stack>
+    producer: metryki
+    consumer_services: [homepage, smoke]
+  - name: monitoring.state.mirrored
+    context: observation
+    carrier: GET 192.168.51.12:8185/stan.json (whitelist PLIKI, only for .26)
+    producer: metryki
+    consumer_services: [homepage]
+  - name: updates.image.found
+    context: observation
+    carrier: WUD API 192.168.51.12:8190/api/containers (read token)
+    producer: metryki
+    consumer_services: [homepage]
+flow_candidates:
+  - name: integration.pr.merged
+    from: agent-factory
+    to: foundations (metryki, pocket-id)
+    carrier: origin/main; `ssh pve-op app-deploy <stack>` copies the manifest files (pocket-id by hand, deploy mode manual)
+  - name: identity.user.authenticated
+    from: foundations (pocket-id)
+    to: every domain with an app behind `import sso`
+    carrier: session cookie _lab_sso for lab.home, checked by oauth2-proxy (Caddy forward auth)

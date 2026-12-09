@@ -1,16 +1,18 @@
-# Pocket ID domain agent (HOM-385). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Not wired into Cezar yet; context injection is a separate issue.
+# Agent contract of module pocket-id (HOM-1351, T8 of HOM-867). Moved from .ai/platform/services/pocket-id/agent/;
+# the old .ai/cezar/services/pocket-id/agent.yaml stays until T7 and this file wins over it (HOM-928).
 service: pocket-id
 kind: service
 domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/platform/services/pocket-id/agent/card.md
-  - .ai/platform/services/pocket-id/agent/generated.md
+  - .ai/modules/pocket-id/card.md
+  - .ai/modules/pocket-id/generated.md
+  - .ai/modules/pocket-id/deploy/DEPLOY.md
   - .ai/okf/sso.md
   - .ai/platform/services/lab/agent/card.md
-  - .ai/cezar/domains/foundations.yaml
+  - .ai/domains/foundations/card.md
+  - .ai/domains/foundations/wiring.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -19,7 +21,7 @@ tools:
   host:
     - ssh pve-op app-diff pocket-id
     - ssh pve-op app-deploy pocket-id
-write_paths: [deploy/pocket-id/**, .ai/okf/sso.md, docs/logowanie.md, .ai/platform/services/pocket-id/agent/card.md, .ai/platform/services/pocket-id/agent/generated.md]
+write_paths: [deploy/pocket-id/**, .ai/okf/sso.md, docs/logowanie.md, .ai/modules/pocket-id/**]
 never:
   - use Pocket ID at an IP or http address (passkeys need RP ID lab.home)
   - restart the stack in 01:55-05:00

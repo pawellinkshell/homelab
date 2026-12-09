@@ -1,0 +1,9 @@
+# Events of module pocket-id (HOM-1351, T8 of HOM-867). Names only (Invariant 1, D3): who produces or
+# consumes each event is in the parent domain's wiring.yaml (.ai/domains/foundations/wiring.yaml).
+# Moved from .ai/platform/services/pocket-id/agent/events.yaml without consumers/producer. The deploy
+# after a merge (integration.pr.merged) is a flow candidate in the domain wiring, not listed here.
+service: pocket-id
+emits:
+  - name: identity.user.authenticated
+    carrier: OIDC tokens to oauth2-proxy and apps; session cookie _lab_sso
+consumes: []

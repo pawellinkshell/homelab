@@ -1,0 +1,14 @@
+# Events of module metryki (HOM-1351, T8 of HOM-867). Names only (Invariant 1, D3): who produces or
+# consumes each event is in the parent domain's wiring.yaml (.ai/domains/foundations/wiring.yaml).
+# Moved from .ai/platform/services/metryki/agent/events.yaml without consumers/producer; read model
+# „Obserwacja”: technical feeds, no domain events. The deploy after a merge (integration.pr.merged)
+# is a flow candidate in the domain wiring, not listed here.
+service: metryki
+emits:
+  - name: monitoring.metrics.exposed
+    carrier: GET 192.168.51.12:8180/metrics and /zdrowie/<stack>
+  - name: monitoring.state.mirrored
+    carrier: GET 192.168.51.12:8185/stan.json (whitelist PLIKI, only for .26)
+  - name: updates.image.found
+    carrier: WUD API 192.168.51.12:8190/api/containers (read token)
+consumes: []

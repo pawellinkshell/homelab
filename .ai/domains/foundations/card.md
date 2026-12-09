@@ -1,0 +1,40 @@
+---
+type: Guide
+description: Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, observation of the shared host), its modules and which card to read today.
+domain: foundations
+code_refs: []
+docs: [docs/event-storming.md, docs/logowanie.md, docs/monitoring.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T18:30:31Z}
+stale_after: "2027-03-04"
+---
+# Domain: foundations
+
+Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md) „Local extensions”), generic type: configuration, not a model; identity, secrets, addresses and names that every other domain uses. It took the two stacks that fit no other domain (HOM-1116, coordinator's choice for the owner, 2026-12-09). The event-storming source stays `.ai/cezar/domains/foundations.yaml` until T7 (HOM-867). Which side produces and consumes which event: [wiring.yaml](wiring.yaml). Sources in brackets.
+
+## Facts
+- Contexts: [`.ai/cezar/domains/foundations.yaml` `contexts`; `observation`: this card]
+  - `identity` (Tożsamość i sekrety): Pocket ID, forward auth, Vaultwarden, lab CA; aggregates Sekret, Konto.
+  - `network` (Sieć i nazwy): AdGuard, router reservations, Tailscale; aggregate Adres IP.
+  - `observation` (Obserwacja): read model of the shared Docker host (stack metryki); no domain events, only technical feeds and no domain agent. Event storming calls it a read model, not a context; it is named a context here only so the module has a parent. Until T7 metryki stays listed in `.ai/cezar/domains/platform.yaml`. [`docs/event-storming.md` „Obserwacja”]
+- Pivotal events: none (`pivotal_events: []`). Events with a carrier today: `identity.user.authenticated`, `monitoring.metrics.exposed`, `monitoring.state.mirrored`, `updates.image.found`. [module `events.yaml`; [wiring.yaml](wiring.yaml)]
+- Upstream: the router and the Tailscale admin (owner only). Downstream: every app (OHS: OIDC and forward auth) and the platform's tiles, Gatus and smoke (metrics and state files). [`.ai/cezar/domains/foundations.yaml`]
+- Modules (tier 2): [pocket-id](okf:modules/pocket-id) (context `identity`, stack in CT 109), [metryki](okf:modules/metryki) (context `observation`, stack in CT 101). lab, tailnet and vaultwarden stay platform agents or cards for now.
+- Read today: [sso](../../okf/sso.md) (groups, OIDC clients, apps behind forward auth), [secrets](../../okf/secrets.md), [network-ip](../../okf/network-ip.md), [tailscale](../../okf/tailscale.md), [monitoring](../../okf/monitoring.md) (metric names, disk kinds).
+
+## Glossary
+- sekret: a token, password or key; never in the repo; only the owner creates it.
+- token usługi: one token per service, minimal permissions, read-only where possible.
+- rezerwacja: a router DHCP reservation; gives the `*.home` name; needed before a static IP is used.
+- adres: a static IP, first free in `.16`–`.99` of `192.168.51.0/24`.
+- klucz dostępu: a passkey login through Pocket ID.
+- Source: `.ai/cezar/domains/foundations.yaml` `glossary`.
+
+## Do
+- A task in this domain: read this card, then the card of the module it touches; cross-module effects go through events in [wiring.yaml](wiring.yaml).
+
+## Don't
+- Never write a secret into the repo or ask for one in chat; the owner creates every token.
+- Never let a module name another module; name the event (Invariant 1).
+
+## Check
+- `python3 scripts/checks/check_okf.py` (tier rules and wiring).

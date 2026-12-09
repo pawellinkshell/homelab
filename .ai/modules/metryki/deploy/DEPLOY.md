@@ -1,6 +1,6 @@
-# Deploy of service `metryki`
+# Deploy of module `metryki`
 
-Deploy knowledge for the CT 101 metrics stack. Code stays in `deploy/metryki/` until T8 (HOM-867, D1); this file only routes. Card: [metryki](../card.md).
+Deploy knowledge for the CT 101 metrics stack. Code stays in `deploy/metryki/` until its T8 move (HOM-1116); this file only routes. Card: [metryki](@/card.md).
 
 - Pipeline: stack in pve-op `[apps]` with `manifest.json` (`"ct": "101"`: `docker-compose.yml` plus the three scripts, each restarting only its container). First time `ssh pve-op mkdir-app 101 metryki`; then `python3 scripts/smoke/wdroz.py metryki` (deploy, smoke, rollback on failure). [`deploy/metryki/manifest.json`; `deploy/metryki/README.md` „Wdrożenie”]
 - Image updates: Renovate merges non-major updates itself (set `AUTO`) and renowacja deploys them; WUD only reports. [`deploy/smoke/renowacja.py` `AUTO`; `deploy/metryki/README.md` „Kopia i aktualizacje”]

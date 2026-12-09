@@ -5,11 +5,11 @@ service: pocket-id
 domain: foundations
 code_refs: [deploy/pocket-id/**, .ai/cezar/services/pocket-id/events.yaml, .ai/cezar/services/pocket-id/invariants.yaml, .ai/cezar/services/pocket-id/agent.yaml]
 docs: [deploy/pocket-id/README.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T18:30:31Z}
 stale_after: "2027-02-18"
 ---
 # Pocket ID (service card)
-Platform service (tier 0): [platform/services/pocket-id](../../../platform/services/pocket-id/card.md).
+Module (tier 2, domain foundations): [modules/pocket-id](../../../modules/pocket-id/card.md).
 
 Context „Tożsamość i sekrety” (`identity`) of domain foundations. Groups, OIDC apps and open ports stay in card [sso](../../../okf/sso.md); the Caddy side is [lab](../lab/card.md). Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
