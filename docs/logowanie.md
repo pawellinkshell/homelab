@@ -108,7 +108,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | AdGuard Home | `http://192.168.51.13` | `admin` | `AdGuard — admin` | nie | rejestr sekretów |
 | Router ASUS | `http://192.168.51.1` | `admin` | `Router ASUS — admin` | nie | rejestr sekretów |
 | Webmail (archiwum poczty) | `http://192.168.51.12:8110` | `poczta` | `Webmail — poczta` | nie | rejestr sekretów |
-| Grafana — zdrowie | `http://192.168.51.12:8150` | `admin` | `Zdrowie — Grafana` | nie | `deploy/zdrowie` |
+| Grafana — zdrowie | `http://192.168.51.12:8150` | `admin` | `Zdrowie — Grafana` | nie | `.ai/modules/zdrowie/kod` |
 | Beszel | `http://192.168.51.26:8160` | `admin@homelab.home` | `Beszel — …` | nie | rejestr sekretów |
 | WUD | CT 101 / CT 109 | `admin` | `WUD — admin` | nie | `wud.env.example` |
 

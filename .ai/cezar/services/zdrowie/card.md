@@ -1,11 +1,11 @@
 ---
 type: Module
-description: Health data in CT 101 (deploy/zdrowie): Garmin, Withings, Tanita, Apple exports into an append-only raw archive plus rebuildable charts.
+description: Health data in CT 101 (.ai/modules/zdrowie/kod): Garmin, Withings, Tanita, Apple exports into an append-only raw archive plus rebuildable charts.
 service: zdrowie
 domain: personal-data
-code_refs: [deploy/zdrowie/**, docs/zdrowie.md, .ai/cezar/services/zdrowie/events.yaml, .ai/cezar/services/zdrowie/invariants.yaml, .ai/cezar/services/zdrowie/agent.yaml]
-docs: [docs/zdrowie.md, deploy/zdrowie/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T18:59:39Z}
+code_refs: [.ai/modules/zdrowie/kod/**, docs/zdrowie.md, .ai/cezar/services/zdrowie/events.yaml, .ai/cezar/services/zdrowie/invariants.yaml, .ai/cezar/services/zdrowie/agent.yaml]
+docs: [docs/zdrowie.md, .ai/modules/zdrowie/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T14:38:41Z}
 stale_after: "2027-02-11"
 ---
 # Zdrowie (service card)
@@ -27,7 +27,7 @@ Context „Zdrowie” (`health`) of domain personal-data. Generated facts: `gene
 - Backup: PBS `host/zdrowie-auto` (surowe only, KEEP_LONG), offsite restic (`optional` in `module.yaml`: only when non-empty), rest in vzdump CT 101; `stan/` and `do-importu/` are not copied (state is rewritten daily; import copies inbox files to `<zrodlo>/eksport/` and leaves the originals in `do-importu/`).
 
 ## Do
-1. Change collector code → `python3 deploy/zdrowie/zbieracz/test_zbieracz.py`; after merge `ssh pve-op app-deploy zdrowie` (builds `zbieracz` when its code, `Dockerfile` or `requirements.txt` changed).
+1. Change collector code → `python3 .ai/modules/zdrowie/kod/zbieracz/test_zbieracz.py`; after merge `ssh pve-op app-deploy zdrowie` (builds `zbieracz` when its code, `Dockerfile` or `requirements.txt` changed).
 2. Charts wrong or schema changed → `docker compose run --rm zbieracz odbuduj`.
 
 ## Don't
