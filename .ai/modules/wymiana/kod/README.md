@@ -1,6 +1,6 @@
 # Wymiana plików ze znajomymi
 
-Osobna instancja [FileBrowser Quantum](https://github.com/gtsteffaniak/filebrowser) do wysyłania plików znajomym (i odbierania od nich) przez zwykły link w przeglądarce ([HOM-257](https://linear.app/pawel-linkshell-homelab/issue/HOM-257), badanie i uzasadnienie: [Udostępnianie plików znajomym](../../docs/udostepnianie-plikow.md)). Wystawiona do internetu przez **Tailscale Funnel**, bez otwierania portów na routerze. Zgoda właściciela (14.11.2026): Funnel tylko dla tej instancji, nigdy dla FileBrowsera z mediami (`.ai/modules/filebrowser/kod`).
+Osobna instancja [FileBrowser Quantum](https://github.com/gtsteffaniak/filebrowser) do wysyłania plików znajomym (i odbierania od nich) przez zwykły link w przeglądarce ([HOM-257](https://linear.app/pawel-linkshell-homelab/issue/HOM-257), badanie i uzasadnienie: [Udostępnianie plików znajomym](../../../../docs/udostepnianie-plikow.md)). Wystawiona do internetu przez **Tailscale Funnel**, bez otwierania portów na routerze. Zgoda właściciela (14.11.2026): Funnel tylko dla tej instancji, nigdy dla FileBrowsera z mediami (`.ai/modules/filebrowser/kod`).
 
 | Pole | Wartość |
 |---|---|

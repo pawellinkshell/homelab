@@ -60,7 +60,7 @@ services:
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=true
       # Serve + Funnel (AllowFunnel) only for filebrowser; Funnel also needs the tailnet
-      # policy nodeAttrs "funnel" for this node (owner, docs: deploy/wymiana/README.md).
+      # policy nodeAttrs "funnel" for this node (owner, docs: .ai/modules/wymiana/kod/README.md).
       - TS_SERVE_CONFIG=/config/serve.json
       # One-time login with an auth key from ./.env (HOM-102); used only while logged out.
       - TS_AUTHKEY=${TS_AUTHKEY:-}
