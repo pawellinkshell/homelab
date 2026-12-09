@@ -748,9 +748,9 @@ class Engine:
                     "name:$name){object(oid:$oid){... on Commit{statusCheckRollup{state}}}}}")
 
     def pr_head_state(self):
-        """(head SHA, rollup state, error) of the run's PR. Only the commit's rollup `state`
-        (SUCCESS|FAILURE|ERROR|PENDING|EXPECTED|None): the CT 104 token may read commit statuses
-        and Actions, not single check runs, so `statusCheckRollup` contexts are 403 (HOM-490)."""
+        """(head SHA, CI state, error) of the run's PR: SUCCESS|FAILURE|PENDING from the head's
+        `pr-checks.yml` Actions runs only. Not the commit's rollup: it also counts the merge-guard
+        and review statuses (HOM-1273), and its contexts are 403 to the CT 104 token (HOM-490)."""
         rc, out = sh(["gh", "pr", "view", str(self.run["pr"]), "--json", "headRefOid,url"],
                      cwd=self.cwd)
         if rc != 0:
@@ -761,15 +761,23 @@ class Engine:
         except (ValueError, KeyError, AttributeError) as exc:
             return None, None, "cannot read the PR: %s" % exc
         head = data.get("headRefOid")
-        rc, out = sh(["gh", "api", "graphql", "-f", "query=" + self.ROLLUP_QUERY, "-F",
-                      "owner=" + owner, "-F", "name=" + name, "-F", "oid=" + head], cwd=self.cwd)
+        rc, out = sh(["gh", "api", "repos/%s/%s/actions/runs?head_sha=%s&per_page=100"
+                      % (owner, name, head)], cwd=self.cwd)
         if rc != 0:
             return head, None, out
         try:
-            obj = (json.loads(out).get("data") or {}).get("repository", {}).get("object") or {}
-        except (ValueError, AttributeError) as exc:
-            return head, None, "bad GraphQL answer: %s" % exc
-        return head, ((obj.get("statusCheckRollup") or {}).get("state") or None), None
+            # only the CI workflow (merge-guard's CI_WORKFLOW): labels or branch cleanup are no CI
+            runs = [r for r in json.loads(out)["workflow_runs"]
+                    if r.get("path") == ".github/workflows/pr-checks.yml"]
+            done = [r.get("conclusion") for r in runs if r.get("status") == "completed"]
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            return head, None, "bad Actions answer: %s" % exc
+        if any(c in ("failure", "timed_out", "startup_failure", "action_required") for c in done):
+            return head, "FAILURE", None
+        # cancelled/skipped runs (a newer run of the same group) neither pass nor fail the head
+        if len(done) < len(runs) or "success" not in done:
+            return head, "PENDING", None
+        return head, "SUCCESS", None
 
     def do_wait_ci(self, node):
         """Green/red only for checks of the commit this run pushed (WF-04): until the PR's head
