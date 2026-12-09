@@ -268,6 +268,14 @@ class UndeployedFiles(unittest.TestCase):  # HOM-1347
                                  root=root, drift=ok)
                 self.assertEqual(got["wdrozenie"], {"do-wdrożenia"}, files)
 
+    def test_stack_without_a_manifest_keeps_the_label(self):  # A2: installed by hand, drift proves nothing
+        ok = {"components": [{"name": "foo", "state": "ok"}]}
+        with tempfile.TemporaryDirectory() as d:
+            root = self.stack(d, "deploy/foo/manifest.json", manifest("app.py"))
+            for paths in (["deploy/bar/tool"], ["deploy/foo/app.py", "deploy/bar/tool"]):
+                got = pe.desired(self.pr("do-wdrożenia"), [f(x) for x in paths], [], [], root=root, drift=ok)
+                self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, paths)
+
     def test_reconcile_marks_a_manual_deploy_without_arguments(self):  # A1
         pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "",
               "labels": [{"name": "do-wdrożenia"}, {"name": "recenzja:pass"}]}
