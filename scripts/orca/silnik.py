@@ -772,9 +772,11 @@ class Engine:
             done = [r.get("conclusion") for r in runs if r.get("status") == "completed"]
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             return head, None, "bad Actions answer: %s" % exc
-        if any(c in ("failure", "timed_out", "startup_failure", "action_required") for c in done):
+        # cancelled = red, as in the rollup: a cancelled full run must not pass on a green
+        # description-only (`edited`) run of the same head (#1126 B3)
+        if any(c in ("failure", "cancelled", "timed_out", "startup_failure", "action_required")
+               for c in done):
             return head, "FAILURE", None
-        # cancelled/skipped runs (a newer run of the same group) neither pass nor fail the head
         if len(done) < len(runs) or "success" not in done:
             return head, "PENDING", None
         return head, "SUCCESS", None
