@@ -29,7 +29,7 @@ def reader():
     return base.get
 
 
-BASE, HEAD, BLOB = "b" * 40, "h" * 40, "c" * 40
+BASE, HEAD, BLOB = "b" * 40, "d" * 40, "c" * 40
 
 
 def move(src=SRC, dst=DST, changes=0):

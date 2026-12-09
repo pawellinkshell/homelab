@@ -16,7 +16,7 @@ PR, so a PR cannot loosen the rules that judge it:
      `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
      .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
      HOM-1137); a stack no agent may write does not merge by itself. A clean stack move
-     (stack_move(), HOM-1280) is judged by its target only.
+     (stack_move(), HOM-1280: same mode and blob) is judged by its target only.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
@@ -155,13 +155,56 @@ def secrets_module(read):
     return mod if hasattr(mod, "secret_values") else None
 
 
+def gh_json(path):
+    """`gh api path` as JSON; None on any failure."""
+    gh = os.environ.get("AUTOMERGE_GH") or shutil.which("gh")
+    if not gh:
+        return None
+    try:
+        r = subprocess.run([gh, "api", path], capture_output=True, text=True, timeout=60)
+        return None if r.returncode else json.loads(r.stdout)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+def gh_tree(ref):
+    """{path: (mode, blob)} of commit `ref` via GitHub; None when unreadable or truncated."""
+    t = gh_json("repos/{owner}/{repo}/git/trees/%s?recursive=1" % ref)
+    if not isinstance(t, dict) or t.get("truncated") or not isinstance(t.get("tree"), list):
+        return None
+    return {e.get("path"): (e.get("mode"), e.get("sha")) for e in t["tree"] if isinstance(e, dict)}
+
+
+def gh_same_entry(f):
+    """GitHub path: the rename source at the merge base of main and the head has the mode and
+    blob of the target at the head. GitHub's `changes` counts lines, not the executable bit.
+    shortcut: the base branch is main (the only one automerge merges into), and trees are fetched
+    per candidate file with no cache; upgrade if either changes or big moves time out."""
+    m = re.search(r"[?&]ref=([0-9a-f]{40})(?:&|$)", f.get("contents_url") or "")
+    if not m:
+        return False
+    head = m.group(1)
+    base = ((gh_json("repos/{owner}/{repo}/compare/main...%s" % head) or {})
+            .get("merge_base_commit") or {}).get("sha")
+    if not isinstance(base, str) or not re.fullmatch(r"[0-9a-f]{40}", base):
+        return False
+    a, b = gh_tree(base), gh_tree(head)
+    if not a or not b:
+        return False
+    src = a.get(f["previous_filename"])
+    return src is not None and src == b.get(f["filename"]) and src[1] == f.get("sha")
+
+
 def stack_move(f):
-    """HOM-1280: a content-free rename deploy/<x>/... -> .ai/modules/<x>/kod/...: the path rule of
-    automerge stack_move() (HOM-1278) without its class part, which K1 and automerge keep;
-    test_k3_stack_move.py holds them consistent (no import: this file runs alone)."""
+    """HOM-1280: a content-free rename deploy/<x>/... -> .ai/modules/<x>/kod/... with the same mode
+    and blob: the path rule of automerge stack_move() (HOM-1278) without its class part, which K1
+    and automerge keep; test_k3_stack_move.py holds them consistent (no import: this file runs
+    alone). Git mode checks the entries in git_files(); a GitHub entry is checked here, and an
+    unreadable mode keeps the source judged."""
     m = re.match(r"\.ai/modules/([^/]+)/kod/", f["filename"])
     return bool(m and f.get("changes") == 0
-                and (f.get("previous_filename") or "").startswith("deploy/%s/" % m.group(1)))
+                and (f.get("previous_filename") or "").startswith("deploy/%s/" % m.group(1))
+                and (f.get("same_entry") or gh_same_entry(f)))
 
 
 def findings(files, read, agents):
@@ -236,7 +279,7 @@ def git_files(base, head):
             # GitHub lists a content-free rename with changes 0; R100 alone is git similarity
             # (reordered lines score 100), so mode and blob must be the same (HOM-1280)
             if st == "R100" and same_entry(merge_base, f["previous_filename"], head, f["filename"]):
-                f["changes"] = 0
+                f["changes"], f["same_entry"] = 0, True
         else:
             f = {"filename": next(fields),
                  "status": {"A": "added", "D": "removed"}.get(st[:1], "modified")}
