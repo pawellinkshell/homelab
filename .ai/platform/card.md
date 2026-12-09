@@ -9,7 +9,7 @@ stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
 
-Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the modular monolith (format: [okf-format](../okf-format.md) „Local extensions”). Hosts and network are the other root, `.ai/infra/`. A lower tier never depends on a higher one: domains and modules may name these cards, these cards never name a module.
+Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the modular monolith (format: [okf-format](../okf-format.md) „Local extensions”). Hosts and network are the other root, `.ai/infra/`. A lower tier never depends on a higher one: domains and modules may name these cards, these cards never name a module (exception: the flow cards in `flows/`, see okf-format „Local extensions”).
 
 ## Facts
 - `standards/<s>/card.md` (id `okf:platform/standards/<s>`): one rule set that binds every module and agent. Each standard is condensed from the older card in `.ai/okf/`, which keeps the operational detail and points here.
