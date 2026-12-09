@@ -1,0 +1,22 @@
+{
+  "general": {"disableAutoUpdate": true, "disableUpdateNag": true},
+  "context": {"fileName": "HOM-1334-no-project-context.md"},
+  "hooksConfig": {"enabled": true},
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "name": "jev-gate",
+            "type": "command",
+            "command": "env JEV_TIMEOUT=15 python3 -I /usr/local/lib/jev-gate/gate.py",
+            "timeout": 60000
+          }
+        ]
+      }
+    ]
+  },
+  "mcpServers": {},
+  "telemetry": {"enabled": false}
+}

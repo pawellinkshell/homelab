@@ -1,0 +1,15 @@
+# HOM-1334: managed Gemini CLI policy in CT 104 (/etc/gemini-cli/policies/jev.toml, root 644),
+# installed from origin/main by cezar-repo-sync. Admin tier: no user or workspace rule overrides it.
+# A Gemini step may run shell commands and read files only; each call then passes the Jev hook
+# (/etc/gemini-cli/settings.json). Writes, web, MCP, sub-agents and every other tool are denied
+# here, because a failed or timed-out hook lets a call through.
+
+[[rule]]
+toolName = ["run_shell_command", "read_file", "grep_search", "glob", "list_directory"]
+decision = "allow"
+priority = 900
+
+[[rule]]
+toolName = "*"
+decision = "deny"
+priority = 100

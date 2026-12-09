@@ -37,6 +37,9 @@ install_from_main deploy/orca/claude-managed-settings.json /etc/claude-code/mana
 # HOM-660: Codex agent steps (Orca runs) get the same gate as a managed hook, no full-access sandbox.
 install_from_main deploy/orca/codex-requirements.toml /etc/codex/requirements.toml 644
 install_from_main deploy/orca/codex-managed-config.toml /etc/codex/managed_config.toml 644
+# HOM-1334: Gemini agent steps (review B) get the same gate as a system hook, and a tool allowlist.
+install_from_main deploy/orca/gemini-settings.json /etc/gemini-cli/settings.json 644
+install_from_main deploy/orca/gemini-policy.toml /etc/gemini-cli/policies/jev.toml 644
 # HOM-82: plan check and executor of the Cezar workflow host-op, root-owned like the gate.
 install_from_main .ai/cezar/host-op/hostop.py /usr/local/lib/host-op/hostop.py 644
 # HOM-73: Jev triage, the first (command) step of homelab-pr and pve-diagnoza; imports jev.py.

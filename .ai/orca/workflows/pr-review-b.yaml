@@ -1,14 +1,14 @@
 version: 2
 name: pr-review-b
-description: Second, independent review of a class B PR (auto-merging app stack) at one head commit (port of Cezar pr-review-b, HOM-657) → checkout of the pinned head → Codex review (another vendor than the author and the first review) → deterministic checks K1–K3 from main → verdict. No repo changes.
+description: Second, independent review of a class B PR (auto-merging app stack) at one head commit (port of Cezar pr-review-b, HOM-657) → checkout of the pinned head → Gemini review (another vendor than the author and the first review) → deterministic checks K1–K3 from main → verdict. No repo changes.
 # HOM-586, HOM-657. Started only as the second review of a class B PR (`pr-review --drugi`;
-# moved to Orca in stage 4). Independent of pr-review: another prompt, another vendor (Codex
-# instead of Sonnet), no access to the first verdict, always a full review. Codex runs in its
-# `workspace-write` sandbox without network and without write access to the git dir (review
-# 358e515b: `commondir`, refs and config there steer every later check). So `checkout` fetches
-# the head and origin/main and copies scripts/agent/recenzja-b from origin/main into the git dir
-# BEFORE the agent runs; Codex only answers; `zapis` stores that answer (written by the codex CLI
-# outside the sandbox) as orca-review-b.md. `kontrole` runs the saved recenzja-b, so the PR
+# moved to Orca in stage 4). Independent of pr-review: another prompt, another vendor (Gemini
+# instead of Sonnet; Codex until HOM-1334), no access to the first verdict, always a full review.
+# Gemini may only run shell commands and read files (/etc/gemini-cli policy), each call through
+# the Jev gate; the gate keeps writes in the worktree. `checkout` fetches the head and origin/main
+# and copies scripts/agent/recenzja-b from origin/main into the git dir BEFORE the agent runs
+# (review 358e515b: `commondir`, refs and config there steer every later check); Gemini only
+# answers; `zapis` stores that answer (the engine writes it from the CLI's JSON) as orca-review-b.md. `kontrole` runs the saved recenzja-b, so the PR
 # cannot change it; any finding there fails the run whatever the reviewer wrote. HOM-800: when the
 # header has `S2: pass <Head> run_checks K1-K3` (stage 2 of this head ran the same recenzja-b from
 # main and passed), `kontrole` does not run it again.
@@ -26,12 +26,12 @@ nodes:
       git show origin/main:scripts/agent/recenzja-b > "$gd/recenzja-b" &&
       git rev-parse --absolute-git-dir > "$ORCA_RUN_FILE.gitdir"
   - id: review
-    name: Second review (class B, Codex)
+    name: Second review (class B, Gemini)
     type: agent
-    # Model-routing: Codex' default coding tier, the Sonnet-equivalent of the Cezar step.
-    runner: codex
-    model: gpt-6.2-sol
-    # HOM-728 (review 2226b67c B3): no AGENTS.md from the PR head steers the verdict.
+    # Model-routing (HOM-1334): Gemini Pro on the owner's Google account while the Codex limit is
+    # spent; the engine refuses a head with .gemini/ or .env, GEMINI.md is never loaded.
+    runner: gemini
+    model: gemini-3.1-pro-preview
     isolate: true
     timeoutMs: 3600000
     prompt: |
@@ -39,7 +39,7 @@ nodes:
       pass it, it merges and deploys to a running app stack in CT 101 without a human. Your job
       is to find what would break or weaken that stack, not to grade style. Do not edit repo
       files, commit, push, comment on GitHub or reach hosts. Do not read other review comments
-      on the PR: your verdict must be your own. You have no network: everything you need is
+      on the PR: your verdict must be your own. Do not use the network: everything you need is
       already in the local git repo.
 
       {{task}}
@@ -54,7 +54,7 @@ nodes:
       2. Rules come from main: `git show origin/main:CLAUDE.md`.
          Read `git diff origin/main...HEAD` and every changed file as far as a row needs it.
          Output over 15000 characters is saved to a file that the gate does not let you read
-         (HOM-725), so read every diff whole, in 12000-byte chunks, one command per Bash call, the
+         (HOM-725), so read every diff whole, in 12000-byte chunks, one command per shell call, the
          calls of one turn in parallel: each turn resends the whole context (HOM-746). Never put
          two chunks in one call. The first turn issues exactly these 5 calls together:
          `git diff origin/main...HEAD | wc -c`
@@ -64,10 +64,7 @@ nodes:
          `git diff origin/main...HEAD | tail -c +36001 | head -c 12000`
          When the byte count is over 48000, issue the remaining chunks (`+48001`, `+60001` and so on,
          12000 more each time) in batches of at most 8 parallel calls per turn, until the byte count is
-         covered. In Codex the calls of one script share one output cap: give every call that reads
-         chunks `max_output_tokens` of at least 5000 per chunk (40000 for 8), never lower it on a
-         retry; a `Warning: truncated output` line means that call was cut, so read its chunks
-         again one call each at the same or a higher limit. (HOM-1109)
+         covered.
          A chunk past the byte count is empty, which is fine. Exit status 141 or a
          `Broken pipe` message alone only means `head` closed the pipe after its bytes and is no
          error. When a chunk within the count returns an error or was cut, run that one call again
@@ -131,8 +128,8 @@ nodes:
       `VERDICT: fail`.
   - id: zapis
     name: Save the review
-    # The codex CLI wrote the answer to the step's result file (outside the sandbox). The git
-    # dir must be the one `checkout` pinned in the run dir (outside the sandbox): the worktree's
+    # The engine wrote Gemini's answer to the step's result file (from the CLI's JSON). The git
+    # dir must be the one `checkout` pinned in the run dir, outside the worktree: the worktree's
     # `.git` pointer file is inside it.
     type: check
     command: |
