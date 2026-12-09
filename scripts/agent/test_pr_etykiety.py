@@ -189,7 +189,9 @@ class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from scripts/
             gh.write_text("#!%s\nimport json, sys\na = ' '.join(sys.argv[1:])\n"
                           "if a.startswith('pr view'):\n    print(%r)\n"
                           "elif '/files' in a:\n    print(%r)\n"
-                          % (sys.executable, json.dumps(pr), json.dumps(f("deploy/homepage/config/services.yaml"))))
+                          "elif a.endswith('pulls/7'):\n    print(%r)\n"
+                          % (sys.executable, json.dumps(pr), json.dumps(f("deploy/homepage/config/services.yaml")),
+                             json.dumps({"base": {"sha": "b" * 40}})))
             gh.chmod(0o755)
             r = subprocess.run([sys.executable, str(HERE / "pr-etykiety"), "7", "--bez-linear", "--dry-run"],
                                capture_output=True, text=True, timeout=60,
@@ -211,6 +213,28 @@ class StackPaths(unittest.TestCase):  # HOM-1155: stack paths come from scripts/
             self.assertEqual((r.returncode, r.stdout.strip()), (0, "A"), r.stderr)
 
 
+class BaseSha(unittest.TestCase):  # HOM-1329: the runner gh has no baseRefOid field in `pr view --json`
+    def test_a1_base_sha_comes_from_the_pulls_api(self):
+        pr = {"number": 7, "state": "OPEN", "headRefOid": SHA, "body": "", "labels": []}
+        with tempfile.TemporaryDirectory() as d:
+            gh, log = Path(d) / "gh", Path(d) / "log"
+            gh.write_text("#!%s\nimport sys\na = ' '.join(sys.argv[1:])\nopen(%r, 'a').write(a + '\\n')\n"
+                          "if a.startswith('pr view') and 'baseRefOid' in a:\n"
+                          "    sys.exit('Unknown JSON field: baseRefOid')\n"
+                          "print(%r if a.startswith('pr view') else %r if a.endswith('pulls/7') else"
+                          " %r if '/files' in a else '')\n"
+                          % (sys.executable, str(log), json.dumps(pr), json.dumps({"base": {"sha": "b" * 40}}),
+                             json.dumps(f("docs/x.md"))))
+            gh.chmod(0o755)
+            r = subprocess.run([sys.executable, str(HERE / "pr-etykiety"), "7", "--bez-linear", "--dry-run"],
+                               capture_output=True, text=True, timeout=60,
+                               env={**os.environ, "PR_ETYKIETY_GH": str(gh)})
+            calls = log.read_text().splitlines()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("klasa:A", r.stdout)
+        self.assertIn("api repos/{owner}/{repo}/pulls/7", calls)
+
+
 class GhLines(unittest.TestCase):  # HOM-1174 A1: gh emits U+2028 and friends raw inside a JSON line
     def etykiety(self, patch, body):
         pr = {"number": 7, "state": "OPEN", "headRefOid": SHA, "body": "", "labels": []}
@@ -219,9 +243,9 @@ class GhLines(unittest.TestCase):  # HOM-1174 A1: gh emits U+2028 and friends ra
         with tempfile.TemporaryDirectory() as d:
             gh = Path(d) / "gh"
             gh.write_text("#!%s\nimport sys\na = ' '.join(sys.argv[1:])\n"
-                          "out = %s if a.startswith('pr view') else %s if '/files' in a else %s\n"
+                          "out = %s if a.startswith('pr view') else %s if '/files' in a else %s if a.endswith('pulls/7') else %s\n"
                           "sys.stdout.buffer.write(out.encode('utf-8'))\n"
-                          % (sys.executable, ascii(json.dumps(pr)), ascii(replies[0]), ascii(replies[1])))
+                          % (sys.executable, ascii(json.dumps(pr)), ascii(replies[0]), ascii(json.dumps({"base": {"sha": "b" * 40}})), ascii(replies[1])))
             gh.chmod(0o755)
             r = subprocess.run([sys.executable, str(HERE / "pr-etykiety"), "7", "--bez-linear", "--dry-run"],
                                capture_output=True, text=True, timeout=60,
