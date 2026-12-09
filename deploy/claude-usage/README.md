@@ -7,14 +7,14 @@ Podsumowanie zużycia Claude dla kafelka **Agenci → Claude — limity** na Hom
 | Limit 5 h, limit tygodniowy (procent, odnowienie) | To samo źródło co `/usage` w Claude Code, z tokenem logowania konta `claude` |
 | Kredyty (realny koszt): dodatkowe kredyty, wykorzystane / limit miesięczny | jak wyżej (`extra_usage`) |
 | Tokeny CT 103 (dziś, 7 dni) | Transkrypcje sesji `~/.claude/projects/**/*.jsonl` |
-| Cezar CT 104, czyli przebiegi obu silników (tokeny i koszt, dziś, 7 dni) | `cezar-api GET /runs` i rejestr Orca przez `scripts/orca/rejestr.py` (`tokensUsed`, kroki agentów, `costUsd`) |
+| Cezar CT 104, czyli przebiegi Orca (tokeny i koszt, dziś, 7 dni) | rejestr Orca przez `scripts/orca/rejestr.py` (`tokensUsed`, kroki agentów, `costUsd`) |
 | Usługi `claude -p` CT 101 (tokeny i koszt, dziś, 7 dni) | `claude-koszty.jsonl` w katalogu stanu usługi (`/opt/paperless/stan`, `/opt/poczta/stan`, `/opt/pytania/stan`), czytane przez `ssh docker` ([HOM-348](https://linear.app/pawel-linkshell-homelab/issue/HOM-348)) |
 
 Dziennik kosztów usług: każde wywołanie `claude -p` (Paperless `paperless-terminy` i `paperless-ocr`, poczta `poczta-odsiew` i `poczta-noclegi`, `pytania`) dopisuje jedną linię JSON: `ts`, `service`, `model`, `tokens` (wejście + zapis do cache + wyjście), `total_cost_usd` z `--output-format json`. Błąd zapisu nie psuje wywołania. Brak pliku (usługa jeszcze nie wdrożona albo nie wołana) jest pomijany. USD to wycena API, subskrypcja je pokrywa.
 
 Tylko „Kredyty (realny koszt)” to pieniądze ponad subskrypcję. USD przy Cezarze („wycena API”) to jego `costUsd`: wycena tokenów po cenniku API, którą subskrypcja pokrywa ([HOM-175](https://linear.app/pawel-linkshell-homelab/issue/HOM-175)).
 
-Tokeny CT 103 to wejście + zapis do cache + wyjście, razem z pozycjami doradcy (`advisor_message` w `usage.iterations`), których pole zbiorcze `usage` nie obejmuje ([HOM-1095](https://linear.app/pawel-linkshell-homelab/issue/HOM-1095)). Odczyty z cache są pominięte: to ten sam kontekst czytany przy każdej odpowiedzi i zawyżałby liczby kilkadziesiąt razy. Pozycja „Cezar CT 104” sumuje przebiegi Cezara (`tokensUsed`) i Orca (wejście bez odczytów z cache + wyjście; starsze przebiegi Orca bez tego podziału liczą się z odczytami). Gdy jedno źródło nie odpowiada, linia kończy się „bez Cezara” albo „bez Orca”; gdy oba, pokazuje „brak danych” ([HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727)).
+Tokeny CT 103 to wejście + zapis do cache + wyjście, razem z pozycjami doradcy (`advisor_message` w `usage.iterations`), których pole zbiorcze `usage` nie obejmuje ([HOM-1095](https://linear.app/pawel-linkshell-homelab/issue/HOM-1095)). Odczyty z cache są pominięte: to ten sam kontekst czytany przy każdej odpowiedzi i zawyżałby liczby kilkadziesiąt razy. Pozycja „Cezar CT 104” sumuje przebiegi Orca (wejście bez odczytów z cache + wyjście; starsze przebiegi bez tego podziału liczą się z odczytami). Gdy rejestr Orca nie odpowiada, pokazuje „brak danych” ([HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727)). Przebiegów Cezara (zatrzymany 9.12) nie czyta od [HOM-1325](https://linear.app/pawel-linkshell-homelab/issue/HOM-1325).
 
 ## Jak działa
 
@@ -56,13 +56,11 @@ Kolejne wersje: `ssh pve-op deploy claude-usage` (komponent w `deploy/pve-op/pol
 - `task-cost.timer` uruchamia `task-cost.service` codziennie o 06:40 (`Persistent=true`, oneshot, użytkownik `claude`). Wynik: `/var/lib/claude-usage/tasks.json`, czyli [http://192.168.51.15:8770/tasks.json](http://192.168.51.15:8770/tasks.json).
 - Źródła:
   - transkrypcje CT 103: zadanie z gałęzi `…/hom-NNN-…` albo katalogu `.claude/worktrees/hom-NNN`;
-  - przebiegi Cezara (`cezar-api GET /runs` i zdarzenia `turn.completed` przebiegu): zadanie z gałęzi albo z linii `PR: #n` zadania;
   - przebiegi Orca z rejestru w CT 104 (`scripts/orca/rejestr.py` z worktree `main-ro`, [HOM-727](https://linear.app/pawel-linkshell-homelab/issue/HOM-727)): zadanie z pola `issue`, gałęzi albo numeru PR; tokeny i USD z kroków agentów. Starsze przebiegi nie mają podziału tokenów, więc odczyt cache liczy się w nich jako wejście;
   - scalone PR z GitHuba (`gh pr list`), osobne zapytanie na każdy dzień i do 4 prób. Jedno zapytanie o cały tydzień (~175 PR z plikami i komentarzami) GitHub odrzucał błędem 502/504.
-- Gdy jedno źródło przebiegów nie odpowiada, `tasks.json` powstaje z drugiego i wymienia brak w `missing_sources` i `note`. Gdy nie odpowiada żadne, `task-cost` kończy się błędem i zostaje poprzedni plik.
-- Pola z `cezar` w nazwie (`usd_cezar`, `cezar_runs`) znaczą teraz „CT 104, oba silniki”; nazwy zmieni [HOM-661](https://linear.app/pawel-linkshell-homelab/issue/HOM-661).
+- Gdy rejestr Orca nie odpowiada, `task-cost` kończy się błędem i zostaje poprzedni plik (od HOM-1325 nie ma już drugiego źródła przebiegów ani pola `missing_sources`).
+- Pola z `cezar` w nazwie (`usd_cezar`, `cezar_runs`) znaczą teraz „CT 104, przebiegi Orca”; nazwy zmieni [HOM-661](https://linear.app/pawel-linkshell-homelab/issue/HOM-661).
 - Na zadanie: tokeny (wejście, wyjście, odczyt i zapis cache), USD z CT 103 i z CT 104, model, liczba sesji CT 103, przebiegów, rund recenzji i ponowień. Typ zadania wynika z plików zmienionych w PR: agenci, usługi, skrypty, dokumentacja, inne.
-- Zużycie zakończonych przebiegów Cezara trafia do `cezar-run-usage.json` obok, więc kolejne uruchomienia pobierają tylko nowe przebiegi. Pierwsze uruchomienie trwa kilka minut.
 - Raport tygodniowy `agent-eval` w CT 104 (Orca, poniedziałek 10:00) pobiera `tasks.json` i raz w tygodniu (najwyżej co 6 dni) publikuje sekcję „Koszt zadań agentów” w [HOM-1177](https://linear.app/pawel-linkshell-homelab/issue/HOM-1177). Szczegóły: [docs/agent-eval.md](../../docs/agent-eval.md).
 
 **USD to szacunek, nie wydatek.** Kwoty liczone są po cennikach API (USD za mln tokenów):
@@ -250,11 +248,11 @@ Raz w tygodniu (albo gdy od ostatniego przeglądu scalono 10 PR) `scripts/higien
 - karty OKF po `stale_after`,
 - sprzeczne nazwy w słownikach folderów usług i domen (ten sam termin z różnym znaczeniem albo dwie nazwy jednego pojęcia).
 
-Reguły są stałe (bez modelu); kandydatów sprawdza w kodzie przebieg Cezara `higiena` (Sonnet, `.ai/cezar/workflows/higiena.yaml`). Potwierdzeni trafiają do jednego zadania HOM w projekcie „Dark factory”; poprawki to osobne zadania. Brak znalezisk = brak zadania. Każdy przegląd zapisuje w dzienniku zdarzenie `factory.hygiene.reported` (to „HYGIENE_REPORT” z HOM-405, nazwa według konwencji HOM-442), z kluczem `skan`, więc powtórka nie zakłada drugiego zadania.
+Reguły są stałe (bez modelu); kandydatów sprawdza w kodzie przebieg Orca `higiena` (Sonnet, `.ai/orca/workflows/higiena.yaml`). Potwierdzeni trafiają do jednego zadania HOM w projekcie „Dark factory”; poprawki to osobne zadania. Brak znalezisk = brak zadania. Każdy przegląd zapisuje w dzienniku zdarzenie `factory.hygiene.reported` (to „HYGIENE_REPORT” z HOM-405, nazwa według konwencji HOM-442), z kluczem `skan`, więc powtórka nie zakłada drugiego zadania.
 
 ```bash
 scripts/higiena/higiena skanuj            # sami kandydaci, nic nie uruchamia
-scripts/higiena/higiena cykl --proba      # treść zadania dla Cezara, nic nie uruchamia
+scripts/higiena/higiena cykl --proba      # treść zadania dla Orca, nic nie uruchamia
 journalctl -u ct103-zadanie@higiena -n 30
 scripts/agent/zdarzenie lista -n 50 | grep hygiene
 ```

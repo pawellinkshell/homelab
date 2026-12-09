@@ -144,14 +144,12 @@ class Cykl(unittest.TestCase):
         self.saved = {}
         patch = {
             "STAN": os.path.join(self.tmp.name, "higiena.json"),
-            "SILNIK": "cezar",  # HOM-728: Orca is the default; these tests pin Cezar
             "merged_since": lambda iso: 0,
             "load_files": lambda: {},
             "head_sha": lambda: "abcdef1234567890" + "0" * 24,
             "scan": lambda files, today: list(self.cands),
-            "cezar": self.fake_cezar,
-            "find_run": lambda rid, silnik="cezar": self.cur,
-            "run_text": lambda rid, silnik="cezar", run=None: self.text,
+            "find_run": lambda rid: self.cur,
+            "run_text": lambda rid, run=None: self.text,
             "create_issue": self.fake_issue,
             "ledger": self.fake_ledger,
             "reported": lambda skan: skan in self.ledger_keys,
@@ -160,15 +158,18 @@ class Cykl(unittest.TestCase):
             self.saved[k] = getattr(h, k)
             setattr(h, k, v)
         self.cands, self.cur, self.text = [], None, ""
+        old_start = h.rejestr.start
+        self.addCleanup(setattr, h.rejestr, "start", old_start)
+        h.rejestr.start = self.fake_start
 
     def tearDown(self):
         for k, v in self.saved.items():
             setattr(h, k, v)
         self.tmp.cleanup()
 
-    def fake_cezar(self, method, path, body=None):
-        self.calls.append(("cezar", method, path, body))
-        return json.dumps({"id": "run-1"})
+    def fake_start(self, wf, **kw):
+        self.calls.append(("start", wf, kw))
+        return "run-1"
 
     def fake_issue(self, title, body, key):
         self.calls.append(("issue", title))
@@ -183,53 +184,25 @@ class Cykl(unittest.TestCase):
         with open(h.STAN) as f:
             return json.load(f)
 
-    def test_default_engine_is_orca(self):
-        """HOM-728 A1: no engine variable → Orca; HOMELAB_SILNIK=cezar or HIGIENA_SILNIK=cezar → Cezar."""
-        self.assertEqual(h.silnik({}), "orca")
-        self.assertEqual(h.silnik({"HOMELAB_SILNIK": "cezar"}), "cezar")
-        self.assertEqual(h.silnik({"HIGIENA_SILNIK": "cezar", "HOMELAB_SILNIK": "orca"}), "cezar")
-
-    def test_orca_run_started_and_finished_on_orca(self):
-        """HOM-659: with HIGIENA_SILNIK=orca the run starts in the Orca registry and the state
-        remembers the engine, so the next cycle reads that run there."""
-        self.cands = [{"rodzaj": "nieuzywany", "gdzie": ["deploy/x"], "opis": "o"}]
-        started, seen = [], []
-        old = (h.SILNIK, h.rejestr.start)
-        h.SILNIK = "orca"
-        h.rejestr.start = lambda wf, **kw: started.append((wf, kw)) or "0123456789ab"
-        h.find_run = lambda rid, silnik="cezar": seen.append((rid, silnik)) or self.cur
-        try:
-            self.assertEqual(h.cykl(), 0)
-        finally:
-            h.SILNIK, h.rejestr.start = old
-        self.assertEqual(started[0][0], "higiena")
-        self.assertTrue(started[0][1]["task"].startswith("Skan: "))
-        self.assertEqual((self.state()["run"], self.state()["silnik"]), ("0123456789ab", "orca"))
-        self.assertEqual(self.calls, [])  # no Cezar call
-        self.cur = {"id": "0123456789ab", "status": "done"}
-        self.text = 'HYGIENE: 1 of 1 kept\n```json\n[{"rodzaj": "nieuzywany", "gdzie": ["deploy/x"], "opis": "o"}]\n```'
-        self.assertEqual(h.cykl(), 0)
-        self.assertEqual(seen[-1], ("0123456789ab", "orca"))
-        self.assertEqual([c[0] for c in self.calls], ["issue", "ledger"])
-
     def test_orca_missing_run_is_none_local_and_http(self):
         find = self.saved["find_run"]
         old = h.rejestr.run
         try:
-            for msg in ("no single Orca run matches 'x'", "orca-rejestr GET /runs/x: HTTP 404 {}"):
+            for msg in ("no single Orca run matches 'x'", "orca-rejestr GET /runs/x: HTTP 404 {}",
+                        "bad run id '0f8e2c1a-1b2c-4d5e-8f90-123456789abc'"):
                 def gone(rid, msg=msg):
                     raise h.rejestr.RejestrError(msg)
                 h.rejestr.run = gone
-                self.assertIsNone(find("0123456789ab", "orca"))
+                self.assertIsNone(find("0123456789ab"))
             h.rejestr.run = lambda rid: (_ for _ in ()).throw(h.rejestr.RejestrError("HTTP 502"))
             with self.assertRaises(RuntimeError):
-                find("0123456789ab", "orca")
+                find("0123456789ab")
         finally:
             h.rejestr.run = old
 
     def test_orca_run_text_from_agent_steps(self):
         run = {"id": "0123456789ab", "steps": [{"outputs": {"runner": "claude", "summary": "HYGIENE: 0 of 1 kept\n```json\n[]\n```"}}]}
-        self.assertTrue(self.saved["run_text"]("0123456789ab", "orca", run).startswith("HYGIENE: 0 of 1"))
+        self.assertTrue(self.saved["run_text"]("0123456789ab", run).startswith("HYGIENE: 0 of 1"))
 
     def test_no_candidates_event_only(self):
         self.assertEqual(h.cykl(), 0)
@@ -243,10 +216,11 @@ class Cykl(unittest.TestCase):
         self.cands = [{"rodzaj": "nieuzywany", "gdzie": ["deploy/x"], "opis": "o"}]
         self.assertEqual(h.cykl(), 0)
         c = self.calls[0]
-        self.assertEqual((c[0], c[1], c[2]), ("cezar", "POST", "/runs"))
-        self.assertEqual((c[3]["workflow"], c[3]["model"]), ("higiena", "sonnet"))
+        self.assertEqual((c[0], c[1]), ("start", "higiena"))  # HOM-659: Orca registry
+        self.assertTrue(c[2]["task"].startswith("Skan: "))
         st = self.state()
         self.assertEqual((st["run"], st["kandydaci"]), ("run-1", 1))
+        self.assertEqual(st["silnik"], "orca")  # an older higiena still reads the run as Orca
         # still running: nothing happens
         self.cur = {"id": "run-1", "status": "running"}
         self.assertEqual(h.cykl(), 0)
@@ -256,7 +230,7 @@ class Cykl(unittest.TestCase):
         self.text = 'HYGIENE: 1 of 1 kept\n```json\n[{"rodzaj": "nieuzywany", "gdzie": ["deploy/x"], "opis": "o"}]\n```'
         self.assertEqual(h.cykl(), 0)
         kinds = [c[0] for c in self.calls]
-        self.assertEqual(kinds, ["cezar", "issue", "ledger"])
+        self.assertEqual(kinds, ["start", "issue", "ledger"])
         self.assertTrue(self.keys[0].startswith("higiena:"))
         ev = self.calls[-1][2]
         self.assertEqual((ev["issue"], ev["potwierdzone"], ev["run"]), ("HOM-999", 1, "run-1"))
@@ -306,7 +280,7 @@ class Cykl(unittest.TestCase):
 class Workflow(unittest.TestCase):
     def test_workflow_matches_script(self):
         root = os.path.dirname(os.path.dirname(HERE))
-        with open(os.path.join(root, ".ai/cezar/workflows/higiena.yaml"), encoding="utf-8") as f:
+        with open(os.path.join(root, ".ai/orca/workflows/higiena.yaml"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("name: %s\n" % h.WORKFLOW, text)
         self.assertIn("model: %s\n" % h.MODEL, text)

@@ -21,7 +21,7 @@ tools:
     - smoke             # python3 scripts/smoke/smoke.py immich
   host:
     - ssh pve-op        # app-diff immich, app-deploy immich (or scripts/smoke/wdroz.py immich)
-write_paths: [deploy/immich/**, scripts/immich/**, docs/immich-duplikaty.md, .ai/modules/immich/**]
+write_paths: [.ai/modules/immich/kod/**, scripts/immich/**, docs/immich-duplikaty.md, .ai/modules/immich/**]
 never:
   - delete, trash or resolve duplicates without the owner's decision in HOM-9
   - read the Immich database directly to get around a missing API key

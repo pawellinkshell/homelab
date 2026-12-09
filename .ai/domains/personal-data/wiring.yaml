@@ -87,7 +87,7 @@ invariants:
   - id: power-tools-on-immich-network
     aggregate: Zdjęcie
     rule: Power Tools reaches Immich only over the Docker network immich_default with the settings of /opt/immich/.env; renaming the Immich compose project breaks it.
-    enforced_by: deploy/immich-power-tools/docker-compose.yml (networks immich external, env_file); docs/lenovo-pve.md CT 101
+    enforced_by: .ai/modules/immich-power-tools/kod/docker-compose.yml (networks immich external, env_file); docs/lenovo-pve.md CT 101
   - id: music-never-deleted
     aggregate: Utwór
     rule: beets never deletes a music file; duplicates and archives move to muzyka-odlozone.

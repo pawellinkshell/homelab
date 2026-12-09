@@ -17,76 +17,12 @@ lz = importlib.util.module_from_spec(spec)
 loader.exec_module(lz)
 
 UTC = dt.timezone.utc
-RUN = {
-    "id": "0a81cf25-0acd-4d38-9d57-086f4ea0164f", "title": "577: PR: #577", "workflow": "pr-review",
-    "task": "PR: #577", "status": "failed", "model": "opus", "prNumber": 577, "branch": "pr-577-x",
-    "createdAt": "2026-11-24T00:17:00.957Z", "startedAt": "2026-11-24T00:17:01.116Z",
-    "finishedAt": "2026-11-24T00:23:20.572Z", "costUsd": 0.52, "tokensUsed": 91318,
-    "error": 'check "verdict" failed', "completionReason": None,
-    "steps": [
-        {"id": "review", "name": "PR review", "kind": "agent", "status": "done", "inputTokens": 14,
-         "outputTokens": 5831, "costUsd": 0.5269216, "startedAt": "2026-11-24T00:17:06.609Z",
-         "finishedAt": "2026-11-24T00:23:20.410Z"},
-        {"id": "verdict", "name": "Review verdict", "kind": "check", "status": "failed", "error": "No file",
-         "startedAt": "2026-11-24T00:23:20.420Z", "finishedAt": "2026-11-24T00:23:20.500Z"},
-        {"id": "fix", "name": "Fix", "kind": "agent", "status": "pending"},
-    ],
-    "graphState": {"outputs": {"review": {"summary": "VERDICT: pass", "costUsd": 0.5},
-                               "verdict": {"exitCode": 1, "output": "No file"}}},
-}
-
-
 def attrs(sp):
     out = {}
     for a in sp["attributes"]:
         v = a["value"]
         out[a["key"]] = [x["stringValue"] for x in v["arrayValue"]["values"]] if "arrayValue" in v else v["stringValue"]
     return out
-
-
-class Cezar(unittest.TestCase):
-    def test_run_spans(self):
-        root, review, verdict = lz.run_spans(RUN, "HOM-527")   # the step that never ran is left out
-        a = attrs(root)
-        self.assertEqual(a["langfuse.trace.name"], "pr-review · 577: PR: #577")
-        self.assertEqual(set(a["langfuse.trace.tags"]), {"HOM-527", "pr-review", "cezar", "ct104"})
-        self.assertEqual(a["langfuse.session.id"], "cezar:pr-577")
-        self.assertEqual(a["langfuse.trace.input"], "PR: #577")
-        self.assertEqual(a["langfuse.observation.level"], "ERROR")
-        self.assertEqual(root["traceId"], "0a81cf250acd4d389d57086f4ea0164f")
-        self.assertNotIn("parentSpanId", root)
-        r = attrs(review)
-        self.assertEqual(review["parentSpanId"], root["spanId"])
-        self.assertEqual(r["langfuse.observation.type"], "generation")
-        self.assertEqual(json.loads(r["langfuse.observation.usage_details"]), {"input": 14, "output": 5831})
-        self.assertEqual(json.loads(r["langfuse.observation.cost_details"]), {"total": 0.526922})
-        self.assertEqual(r["langfuse.observation.model.name"], "claude-opus-5-5")
-        self.assertEqual(r["langfuse.observation.output"], "VERDICT: pass")
-        self.assertNotIn("langfuse.trace.input", r)
-        v = attrs(verdict)
-        self.assertEqual(v["langfuse.observation.type"], "span")
-        self.assertEqual(v["langfuse.observation.level"], "ERROR")
-        self.assertEqual(v["langfuse.observation.status_message"], "No file")
-        self.assertEqual(verdict["status"], {"code": 2})
-        # fixed ids: a resend (Continue) updates the same spans
-        self.assertEqual([s["spanId"] for s in lz.run_spans(RUN, "HOM-527")],
-                         [root["spanId"], review["spanId"], verdict["spanId"]])
-
-    def test_issue_from_title_before_pr(self):
-        run = dict(RUN, title="HOM-520: zadanie", prNumber=None)
-        a = attrs(lz.run_spans(run, "HOM-1")[0])
-        self.assertIn("HOM-520", a["langfuse.trace.tags"])
-        self.assertEqual(a["langfuse.session.id"], "cezar:" + RUN["id"])
-
-    def test_select_runs(self):
-        cut = dt.datetime(2026, 11, 20, tzinfo=UTC)
-        old = dict(RUN, id="old", createdAt="2026-11-01T00:00:00Z")
-        live = dict(RUN, id="live", status="running")
-        resumed = dict(RUN, id="res", createdAt="2026-11-01T00:00:00Z")
-        sent = {RUN["id"]: RUN["finishedAt"], "res": "2026-11-02T00:00:00Z"}
-        got = lz.select_runs([RUN, old, live, resumed], sent, cut)
-        self.assertEqual([r["id"] for r in got], ["res"])
-        self.assertEqual([r["id"] for r in lz.select_runs([RUN], {}, cut)], [RUN["id"]])
 
 
 class Uslugi(unittest.TestCase):
@@ -123,42 +59,6 @@ class Uslugi(unittest.TestCase):
             self.assertEqual(lz.service_logs(), {"/opt/a": [self.LINE], "/opt/b": []})
 
 
-class Main(unittest.TestCase):
-    def test_missing_key_skips_and_send_updates_state(self):
-        with tempfile.TemporaryDirectory() as d:
-            st = Path(d) / "st.json"
-            key = Path(d) / "k"
-            sent = []
-            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"cezar": key, "uslugi": Path(d) / "none"}), \
-                    unittest.mock.patch.object(lz, "cezar_runs", return_value=[RUN]), \
-                    unittest.mock.patch.object(lz, "pr_issues", return_value={"577": "HOM-527"}), \
-                    unittest.mock.patch.object(lz.li, "send", side_effect=lambda s, k, **kw: sent.append((s, kw)) or 0):
-                self.assertEqual(lz.main(["wszystko"]), 0)       # no key at all: nothing read
-                self.assertFalse(st.exists())
-                key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
-                with unittest.mock.patch.object(lz, "service_logs") as logs:
-                    self.assertEqual(lz.main(["wszystko", "--dni", "100000"]), 0)
-                    logs.assert_not_called()                       # uslugi key still missing
-                self.assertEqual(len(sent), 1)
-                self.assertEqual(sent[0][1]["service"], "ct104-cezar")
-                self.assertEqual(json.loads(st.read_text())["cezar"]["sent"], {RUN["id"]: RUN["finishedAt"]})
-                self.assertEqual(lz.main(["cezar", "--dni", "100000"]), 0)   # already sent
-                self.assertEqual(len(sent), 1)
-
-    def test_send_failure_keeps_state(self):
-        with tempfile.TemporaryDirectory() as d:
-            st = Path(d) / "st.json"
-            key = Path(d) / "k"
-            key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
-            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"cezar": key, "uslugi": key}), \
-                    unittest.mock.patch.object(lz, "cezar_runs", return_value=[RUN]), \
-                    unittest.mock.patch.object(lz, "pr_issues", return_value={}), \
-                    unittest.mock.patch.object(lz.li, "send", side_effect=OSError("down")):
-                self.assertEqual(lz.main(["cezar", "--dni", "100000"]), 1)
-            self.assertFalse(st.exists())
-
-
-
 ORCA = {
     "id": "52480b6ed348", "workflow": "pr-review", "title": "PR #901 review (HOM-928) be63f7f run 2 [start:12703972]",
     "task": "PR: #901\nHead: be63f7f", "status": "done", "issue": None, "pr": 901,
@@ -183,6 +83,31 @@ ORCA = {
 
 class Orca(unittest.TestCase):
     """HOM-976 A1: settled Orca runs from the registry become traces tagged orca/ct104/workflow/HOM-xx."""
+
+    def test_select_runs(self):
+        cut = dt.datetime(2026, 11, 20, tzinfo=UTC)
+        old = dict(ORCA, id="old", createdAt="2026-11-01T00:00:00Z")
+        live = dict(ORCA, id="live", status="running")
+        resumed = dict(ORCA, id="res", createdAt="2026-11-01T00:00:00Z")
+        sent = {ORCA["id"]: ORCA["finishedAt"], "res": "2026-11-02T00:00:00Z"}
+        got = lz.select_runs([ORCA, old, live, resumed], sent, cut)
+        self.assertEqual([r["id"] for r in got], ["res"])
+        self.assertEqual([r["id"] for r in lz.select_runs([ORCA], {}, cut)], [ORCA["id"]])
+
+    def test_missing_key_skips_and_send_failure_keeps_state(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = Path(d) / "st.json"
+            key = Path(d) / "k"
+            with unittest.mock.patch.multiple(lz, STATE=st, KEYS={"orca": key, "uslugi": Path(d) / "none"}), \
+                    unittest.mock.patch.object(lz, "orca_runs", return_value=[ORCA]) as runs, \
+                    unittest.mock.patch.object(lz, "pr_issues", return_value={}), \
+                    unittest.mock.patch.object(lz.li, "send", side_effect=OSError("down")):
+                self.assertEqual(lz.main(["wszystko"]), 0)       # no key at all: nothing read
+                runs.assert_not_called()
+                self.assertFalse(st.exists())
+                key.write_text("LANGFUSE_PUBLIC_KEY=p\nLANGFUSE_SECRET_KEY=s\n")
+                self.assertEqual(lz.main(["orca", "--dni", "100000"]), 1)
+            self.assertFalse(st.exists())
 
     def test_orca_spans(self):
         spans = lz.orca_spans(ORCA)
@@ -226,7 +151,7 @@ class Orca(unittest.TestCase):
                     unittest.mock.patch.object(lz, "orca_runs", return_value=[ORCA]), \
                     unittest.mock.patch.object(lz, "pr_issues", return_value={}), \
                     unittest.mock.patch.object(lz.li, "send", side_effect=lambda s, k, **kw: sent.append(kw) or 0):
-                self.assertEqual(lz.main(["wszystko", "--dni", "100000"]), 0)   # cezar, uslugi: no key
+                self.assertEqual(lz.main(["wszystko", "--dni", "100000"]), 0)   # uslugi: no key
                 self.assertEqual(lz.main(["orca", "--dni", "100000"]), 0)       # already sent
             self.assertEqual([kw["service"] for kw in sent], ["ct104-orca"])
             self.assertEqual(json.loads(st.read_text())["orca"]["sent"], {ORCA["id"]: ORCA["finishedAt"]})
@@ -283,22 +208,14 @@ class Poziomy(unittest.TestCase):
         self.assertNotEqual(got[0]["id"], got[1]["id"])
         broken = check_run("verdict", "No file\n")
         self.assertEqual(lz.orca_scores(broken), [])
-        # Cezar: `error` only names the check that answered; its title has no round
-        cezar = dict(RUN, graphState={"outputs": {"verdict": {"exitCode": 1, "output": "x\nVERDICT: fail"}}})
-        self.assertEqual(levels(lz.run_spans(cezar)), [None, None, None])
-        (score,) = lz.cezar_scores(cezar)
-        self.assertEqual((score["value"], score.get("comment")), ("FAIL", None))
 
     def test_verdict_score_takes_the_round_from_the_run_title(self):
         # HOM-1045 A7: pr-review titles end with " run N", with a note when the run is not counted
-        outputs = {"verdict": {"exitCode": 1, "output": "x\nVERDICT: fail"}}
         for note in ("", ", not counted: main merge only"):
             title = "PR #901 review (HOM-928) be63f7f run 6" + note
-            cezar = dict(RUN, title=title, graphState={"outputs": outputs})
-            (score,) = lz.cezar_scores(cezar)
-            self.assertEqual((score.get("comment"), score.get("metadata")), ("runda 6", {"round": 6}), title)
             fail = dict(check_run("verdict", "VERDICT: fail\n"), title=title + " [start:12703972]")
-            self.assertEqual([x["comment"] for x in lz.orca_scores(fail)], ["runda 6"], title)
+            (score,) = lz.orca_scores(fail)
+            self.assertEqual((score.get("comment"), score.get("metadata")), ("runda 6", {"round": 6}), title)
 
     def test_scores_are_sent_and_a_failed_send_keeps_the_run(self):
         # HOM-1005 A2: the Score reaches /api/public/ingestion; a server failure is retried next tick
@@ -350,7 +267,6 @@ class Poziomy(unittest.TestCase):
         self.assertEqual(levels(lz.orca_spans(check_run("verdict", glued))), ["ERROR", "ERROR"])
         self.assertEqual(levels(lz.orca_spans(check_run("scope", "glowa-pr: cannot diff against origin/main\n"))),
                          ["ERROR", "ERROR"])
-        self.assertEqual(levels(lz.run_spans(RUN)), ["ERROR", None, "ERROR"])
         # an answered check before a broken agent step does not hide the failure
         run = check_run("scope", "docs-only: no (Opus)\n")
         run["steps"].append({"id": "review-opus", "type": "agent", "status": "failed",
@@ -371,9 +287,8 @@ class Modele(unittest.TestCase):
                             ("haiku", "claude-haiku-5-5"), ("anthropic/opus", "claude-opus-5-5"),
                             ("anthropic/claude-opus-5-5", "claude-opus-5-5"), ("gpt-6.2-sol", "gpt-6.2-sol")):
             orca = attrs(lz.orca_spans(agent_run(model=given))[1])
-            cezar = attrs(lz.run_spans(dict(RUN, model=given))[1])
             call = attrs(lz.call_spans("p", json.dumps({"ts": "2026-11-23T23:52:00Z", "model": given})))
-            self.assertEqual([x["langfuse.observation.model.name"] for x in (orca, cezar, call)], [want] * 3)
+            self.assertEqual([x["langfuse.observation.model.name"] for x in (orca, call)], [want] * 2)
         self.assertNotIn("langfuse.observation.model.name", attrs(lz.orca_spans(agent_run())[1]))
 
     def test_codex_step_without_cost_is_marked_unknown(self):
@@ -389,7 +304,7 @@ class Modele(unittest.TestCase):
 
     def test_every_span_has_source_as_user_and_environment(self):
         # HOM-1007 A3, A5: userId and environment = source on every observation
-        for source, spans in (("cezar", lz.run_spans(RUN)), ("orca", lz.orca_spans(ORCA)),
+        for source, spans in (("orca", lz.orca_spans(ORCA)),
                               ("ct101", [lz.call_spans("p", Uslugi.LINE)])):
             for sp in spans:
                 a = attrs(sp)

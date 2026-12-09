@@ -1,4 +1,4 @@
 # Immich Power Tools invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/immich-power-tools/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/immich-power-tools/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: immich-power-tools
 invariants: []

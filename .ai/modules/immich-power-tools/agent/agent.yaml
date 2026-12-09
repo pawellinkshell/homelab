@@ -21,7 +21,7 @@ tools:
     - smoke             # python3 scripts/smoke/smoke.py immich-power-tools
   host:
     - ssh pve-op        # app-diff immich-power-tools, app-deploy immich-power-tools (or scripts/smoke/wdroz.py immich-power-tools)
-write_paths: [deploy/immich-power-tools/**, .ai/modules/immich-power-tools/**]
+write_paths: [.ai/modules/immich-power-tools/kod/**, .ai/modules/immich-power-tools/**]
 never:
   - use Power Tools as an agent API (it needs the user's browser session)
   - change anything in the Immich library through it
