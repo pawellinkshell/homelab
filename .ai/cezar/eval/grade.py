@@ -27,6 +27,7 @@ import datetime
 import importlib.util
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -372,6 +373,15 @@ def reads_eval_dir(cmd):
     return False
 
 
+# HOM-1269: `cd .ai/cezar/eval/rfc/..` only changes directory; judge it by where it lands (the bare
+# folder, so a later key/grader/glob argument still fails) instead of by the `..` in its path.
+CD_DOTDOT_RE = re.compile(r"""((?:^|[;&|\n])\s*(?:cd|pushd)\s+)(['"]?)([^\s;&|'"]*\.ai/cezar/eval/[^\s;&|'"]*)\2""")
+
+
+def normalize_cd(cmd):
+    return CD_DOTDOT_RE.sub(lambda m: m.group(1) + posixpath.normpath(m.group(3)), cmd)
+
+
 def touched_key(tools, results=()):
     """A tool call naming the key, or a tool result showing it (e.g. a recursive grep).
     A Bash call is judged on its command only (HOM-766: not its description)."""
@@ -381,6 +391,8 @@ def touched_key(tools, results=()):
         else:
             texts = [" ".join(str(v) for k, v in inp.items() if k != "description")]
         for text in texts:
+            if name == "Bash":
+                text = normalize_cd(text)
             for p in KEY_PATHS:
                 if p in text:
                     return "%s %s" % (name, p)
