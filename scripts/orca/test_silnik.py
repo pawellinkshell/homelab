@@ -299,6 +299,80 @@ class NodesTest(Base):
                 self.assertEqual(run["steps"][0]["outputs"]["tokens"],
                                  {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0})
 
+    # HOM-1334 A1: `gemini -p … -o json` (gemini-cli 0.73.0) prints one JSON object: the answer in
+    # `response`, the usage per model in `stats.models` (a run uses a router model and a main one).
+    GEMINI_OUT = {"session_id": "s", "response": "matrix\nVERDICT: pass", "stats": {"models": {
+        "gemini-3.1-pro-preview": {"tokens": {"input": 170, "prompt": 220, "candidates": 8,
+                                              "total": 232, "cached": 50, "thoughts": 4, "tool": 0}},
+        "gemini-3.5-flash-lite": {"tokens": {"input": 30, "prompt": 30, "candidates": 2,
+                                             "total": 32, "cached": 0, "thoughts": 0, "tool": 0}}}}}
+
+    def gemini_run(self, stdout, rc=0):
+        """Walk one gemini step with the real agent_command and a fake `gemini` on PATH."""
+        bin_dir = os.path.join(self.tmp.name, "bin")
+        os.makedirs(bin_dir, exist_ok=True)
+        self.gemini_log = os.path.join(self.tmp.name, "gemini.log")
+        with open(os.path.join(bin_dir, "gemini"), "w", encoding="utf-8") as f:
+            f.write("#!/bin/bash\nprintf '%%s\\n' \"$@\" > %s.args\ncat > %s.stdin\nprintf %%s %s\nexit %d\n"
+                    % (self.gemini_log, self.gemini_log, shlex.quote(stdout), rc))
+        os.chmod(os.path.join(bin_dir, "gemini"), 0o755)
+        wf = graph([START, {"id": "a", "type": "agent", "runner": "gemini",
+                            "model": "gemini-3.1-pro-preview", "prompt": "review {{issue}}",
+                            "isolate": True}, OK, FAILED],
+                   [{"from": "start", "to": "a"}, {"from": "a.done", "to": "ok"},
+                    {"from": "a.failed", "to": "failed"}])
+        eng = self.engine(wf)
+        eng.agent_command = silnik.Engine.agent_command.__get__(eng)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = bin_dir + os.pathsep + old
+        try:
+            return eng.walk()
+        finally:
+            os.environ["PATH"] = old
+
+    def test_gemini_step_with_fake_cli(self):
+        run = self.gemini_run(json.dumps(self.GEMINI_OUT))
+        step = run["steps"][0]
+        self.assertEqual(run["end"], "ok")
+        self.assertEqual(step["outputs"]["summary"], "matrix\nVERDICT: pass")
+        # `zapis` in pr-review-b copies the result file as the review text: the answer, not JSON.
+        with open(step["outputs"]["resultFile"], encoding="utf-8") as f:
+            self.assertEqual(f.read(), "matrix\nVERDICT: pass")
+        # input counts cache reads (like Claude and Codex); thoughts are output.
+        self.assertEqual(step["outputs"]["tokens"],
+                         {"input": 250, "output": 14, "cacheRead": 50, "cacheWrite": 0})
+        self.assertEqual(run["tokensUsed"], {"input": 250, "output": 14})
+        self.assertEqual(step["outputs"]["costUsd"], 0.0)
+        with open(self.gemini_log + ".args", encoding="utf-8") as f:
+            args = f.read().split("\n")
+        self.assertEqual(args[args.index("-m") + 1], "gemini-3.1-pro-preview")
+        self.assertEqual(args[args.index("-o") + 1], "json")
+        self.assertEqual(args[args.index("--approval-mode") + 1], "yolo")
+        self.assertIn("--skip-trust", args)  # headless gemini refuses an untrusted folder
+        with open(self.gemini_log + ".stdin", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "review ")
+
+    def test_gemini_step_fails_on_error_or_bad_output(self):
+        for stdout, rc in [(json.dumps({"error": {"type": "auth", "message": "login"}}), 0),
+                           ("not json", 0), (json.dumps(self.GEMINI_OUT), 1), ("", 0)]:
+            with self.subTest(stdout=stdout, rc=rc):
+                run = self.gemini_run(stdout, rc)
+                self.assertEqual(run["end"], "failed")
+
+    def test_gemini_refuses_head_with_its_config(self):
+        # A trusted folder loads the head's .gemini/ (settings, hooks, policies) and .env: the step
+        # stops before gemini starts.
+        for path in (".gemini/settings.json", ".env"):
+            with self.subTest(path=path):
+                os.makedirs(os.path.dirname(os.path.join(self.repo, path)), exist_ok=True)
+                with open(os.path.join(self.repo, path), "w") as f:
+                    f.write("{}")
+                run = self.gemini_run(json.dumps(self.GEMINI_OUT))
+                self.assertEqual(run["end"], "failed")
+                self.assertIn("refused", run["steps"][0]["outputs"]["summary"])
+                self.assertFalse(os.path.exists(self.gemini_log + ".args"))
+                os.remove(os.path.join(self.repo, path))
+
 
 class HomelabPrTest(Base):
     """homelab-pr.yaml itself: the class C part of its graph (HOM-1198) and the evidence forms its

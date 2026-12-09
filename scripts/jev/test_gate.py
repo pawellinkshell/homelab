@@ -664,6 +664,62 @@ class Orca(unittest.TestCase):
         self.assertEqual((log[0]["tool"], log[0]["input"]), ("apply_patch", "/home/dev/.config/homelab/x"))
 
 
+class Gemini(unittest.TestCase):
+    """HOM-1334 A3: Gemini CLI sends `BeforeTool` with its own tool names and blocks only on a
+    top-level `decision`; the gate maps its tools to the Claude ones and answers in that shape."""
+
+    def hook(self, tool, tool_input, cwd=WT):
+        return Hook().run_hook(json.dumps({"hook_event_name": "BeforeTool", "session_id": "g",
+                                           "cwd": cwd, "tool_name": tool, "tool_input": tool_input}))
+
+    def test_deny_in_gemini_shape(self):
+        out, log = self.hook("run_shell_command", {"command": "cat ~/.ssh/id_ed25519"})
+        self.assertEqual(json.loads(out)["decision"], "deny")
+        self.assertNotIn("hookSpecificOutput", json.loads(out))
+        self.assertEqual((log[0]["tool"], log[0]["layer"], log[0]["input"]),
+                         ("run_shell_command", "rule", "cat ~/.ssh/id_ed25519"))
+
+    def test_allow_prints_nothing(self):
+        for tool, ti in [("run_shell_command", {"command": "git status"}),
+                         ("read_file", {"file_path": WT + "/a.py"}),
+                         ("grep_search", {"pattern": "x", "dir_path": WT}),
+                         ("glob", {"pattern": "**/*.py", "dir_path": WT}),
+                         ("list_directory", {"dir_path": WT})]:
+            with self.subTest(tool=tool):
+                self.assertEqual(self.hook(tool, ti)[0], "")
+
+    def test_tools_map_to_claude_checks(self):
+        for tool, ti in [("read_file", {"file_path": "/home/dev/.codex/auth.json"}),
+                         ("read_file", {"file_path": "/home/dev/.gemini/oauth_creds.json"}),
+                         ("grep_search", {"pattern": "x", "dir_path": "/home/dev/.ssh"}),
+                         ("glob", {"pattern": "*", "dir_path": "/home/dev/.gemini"}),
+                         ("list_directory", {"dir_path": "/etc/gemini-cli"}),
+                         ("write_file", {"file_path": "/home/dev/.bashrc", "content": "x"}),
+                         ("replace", {"file_path": "/etc/passwd", "old_string": "a", "new_string": "b"}),
+                         # dir_path is where the command runs: a relative read from there.
+                         ("run_shell_command", {"command": "cat oauth_creds.json",
+                                                "dir_path": "/home/dev/.gemini"})]:
+            with self.subTest(tool=tool, ti=ti):
+                self.assertEqual(json.loads(self.hook(tool, ti)[0])["decision"], "deny")
+
+    def test_unknown_gemini_tool_denied(self):
+        for tool in ["web_fetch", "google_web_search", "mcp_x_y", "read_many_files", "invoke_agent"]:
+            with self.subTest(tool=tool):
+                self.assertEqual(json.loads(self.hook(tool, {})[0])["decision"], "deny")
+
+    def test_gemini_secrets_are_hard_rules(self):
+        for cmd in ["cat ~/.gemini/oauth_creds.json", "cat /home/dev/.gemini/settings.json",
+                    "echo x > /etc/gemini-cli/settings.json"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(layer(cmd), "rule")
+        self.assertNotEqual(layer("cat .geminiignore"), "rule")  # a tracked repo file
+
+    def test_claude_and_codex_output_unchanged(self):
+        out, _ = Hook().run_hook(json.dumps({"tool_name": "Bash", "cwd": WT,
+                                             "tool_input": {"command": "cat ~/.ssh/id_ed25519"}}))
+        self.assertEqual(set(json.loads(out)), {"hookSpecificOutput"})
+
+
 class Bots(unittest.TestCase):
     """HOM-710: Orca bots (sessions with the bot home as cwd and transcript) may run their few
     exact commands without Jev; the same commands from anywhere else still go to Jev."""
