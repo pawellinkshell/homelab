@@ -276,10 +276,14 @@ def git(*args, text=True):
 
 
 def same_entry(ref_a, path_a, ref_b, path_b):
-    """True when both tree entries have the same mode and blob."""
+    """True when both tree entries have the same mode and blob; a failed lookup is no match
+    (an unverified move keeps its source judged by K3)."""
     def entry(ref, path):
         return git("ls-tree", "--full-tree", ref, "--", path).split("\t", 1)[0]
-    return entry(ref_a, path_a) == entry(ref_b, path_b) != ""
+    try:
+        return entry(ref_a, path_a) == entry(ref_b, path_b) != ""
+    except RuntimeError:
+        return False
 
 
 def git_files(base, head):
