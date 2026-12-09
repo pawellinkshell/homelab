@@ -246,11 +246,27 @@ class UndeployedFiles(unittest.TestCase):  # HOM-1347
         ok = {"components": [{"name": "foo", "state": "ok"}]}
         files = [f("deploy/foo/Dockerfile")]
         for text, want in ((manifest("Dockerfile"), "do-wdrożenia"), (manifest("app.py"), "do-wdrożenia"),
-                           (manifest("Dockerfile", build=["foo"]), "wdrożone")):
+                           (manifest("Dockerfile", build=["foo"]), "do-wdrożenia")):
             with tempfile.TemporaryDirectory() as d:
                 root = self.stack(d, "deploy/foo/manifest.json", text)
                 got = pe.desired(self.pr("do-wdrożenia"), files, [], [], root=root, drift=ok)
                 self.assertEqual(got["wdrozenie"], {want}, text)
+
+    def test_build_input_is_not_deployed_by_drift(self):  # A3: a failed build leaves the files installed
+        ok = {"components": [{"name": "foo", "state": "ok"}]}
+        with tempfile.TemporaryDirectory() as d:
+            root = self.stack(d, "deploy/foo/manifest.json", manifest("app.py", build=["foo"]))
+            got = pe.desired(self.pr("do-wdrożenia"), [f("deploy/foo/app.py")], [], [], root=root, drift=ok)
+            self.assertEqual(got["wdrozenie"], {"do-wdrożenia"})
+
+    def test_hand_deployed_file_outside_the_manifest_keeps_the_label(self):  # A2
+        ok = {"components": [{"name": "foo", "state": "ok"}]}
+        with tempfile.TemporaryDirectory() as d:
+            root = self.stack(d, "deploy/foo/manifest.json", manifest("app.py"))
+            for files in (["data/config.yaml"], ["data/config.yaml", "app.py"]):
+                got = pe.desired(self.pr("do-wdrożenia"), [f("deploy/foo/" + x) for x in files], [], [],
+                                 root=root, drift=ok)
+                self.assertEqual(got["wdrozenie"], {"do-wdrożenia"}, files)
 
     def test_reconcile_marks_a_manual_deploy_without_arguments(self):  # A1
         pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "",
