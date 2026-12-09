@@ -4,7 +4,7 @@ description: Module navidrome - the music server in CT 101 on :4533, context med
 parent: personal-data
 code_refs: [deploy/navidrome/**]
 docs: [deploy/navidrome/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T12:34:19Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T02:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: navidrome
@@ -13,7 +13,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 
 ## Facts
 - Stack `navidrome` in `/opt/navidrome`: `navidrome` (image `deluan/navidrome:0.64.2` with digest, runs as `1000:1000`) and the sidecar `tailscale` (node `music`). Memory limits: Navidrome 512m, sidecar 128m. [`deploy/navidrome/docker-compose.yml`]
-- Access: `http://192.168.51.12:4533` (published on the CT 101 address only, own network, so the LAN works with the Tailscale node logged out); `https://lab.home:4533` through Caddy in CT 107; off home `https://music.tail5ef6d5.ts.net` (Serve `:443` → `http://navidrome:4533`) from the sidecar of this stack, not from the shared [tailnet](okf:platform/services/tailnet) stack. [compose `ports`; `deploy/navidrome/ts-config/serve.json`; `deploy/lab/Caddyfile`; `docs/service-addresses.md`]
+- Access: `http://192.168.51.12:4533` (published on the CT 101 address only, own network, so the LAN works with the Tailscale node logged out); `https://lab.home:4533` through Caddy in CT 107; off home `https://music.tail5ef6d5.ts.net` (Serve `:443` → `http://navidrome:4533`) from the sidecar of this stack, not from the shared `tailnet` stack. [compose `ports`; `deploy/navidrome/ts-config/serve.json`; `deploy/lab/Caddyfile`; `docs/service-addresses.md`]
 - Music: `/mnt/crucial/media/muzyka` mounted read-only at `/music`, written by the music import (event `media.track.imported`). Navidrome watches the folder and also rescans every hour; entries of files that are gone are purged after each scan (the import moves files). [compose; `deploy/navidrome/README.md`; [events.yaml](@/agent/events.yaml)]
 - Tags: an album is the MusicBrainz id, or album artist + name, without the release date (`ND_PID_ALBUM`); `navidrome.toml` adds the `STYLE` tag to the genres. [compose; `deploy/navidrome/navidrome.toml`]
 - Last.fm (scrobbling, biographies, similar artists) needs the owner's API key pair; interface language `pl`, usage statistics off. [compose; README „Last.fm (HOM-119)”]

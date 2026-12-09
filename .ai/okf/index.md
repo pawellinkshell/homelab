@@ -133,14 +133,13 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [langfuse](../modules/langfuse/card.md) - Module langfuse - Langfuse v4 in CT 110 for traces of LLM agent work, context observation of foundations; stack langfuse, deployed by hand after a snapshot.
 * [metryki](../modules/metryki/card.md) - Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher and Beszel agent of CT 101, context observation of foundations; stack metryki, deployed automatically.
 * [pocket-id](../modules/pocket-id/card.md) - Module pocket-id - the one passkey identity provider (OIDC) plus oauth2-proxy forward auth, context identity of foundations; stack pocket-id in CT 109, deployed by hand.
+* [tailnet](../modules/tailnet/card.md) - Module tailnet - shared Tailscale Serve nodes in CT 101 that give LAN apps without their own sidecar an HTTPS name in the tailnet; context network of foundations, stack tailnet.
 * [wiedza](../modules/wiedza/card.md) - Module wiedza - the knowledge page that shows every OKF card as a graph and a reader, built from origin/main in CT 103 and served read-only by nginx in CT 101, context observation of foundations; stack wiedza, deployed automatically.
 * [network-ip](network-ip.md) - Pick a free address and keep DNS working.
 * [glances](../platform/services/glances/card.md) - Platform service glances - REST-only Glances API on the Proxmox hosts (temperature, battery, disks, NIC, live CPU and memory) for Homepage, unit glances-api@<ip>.
 * [homepage](../platform/services/homepage/card.md) - Platform service homepage - the start panel that renders one tile per host and app, its hoststats API, the family panel, Gatus and the Beszel hub, stack homepage in CT 109.
 * [lab](../platform/services/lab/agent/card.md) - HTTPS for LAN services through Caddy with the homelab CA in CT 107 (lab.home).
 * [smoke](../platform/services/smoke/card.md) - Platform service smoke - smoke checks of every stack and component every 30 min, renowacja (deploy after merge with rollback), daily drift check and weekly image cleanup, timers in CT 103.
-* [tailnet](../platform/services/tailnet/card.md) - Platform service tailnet - shared Tailscale Serve nodes in CT 101 that give LAN apps without their own sidecar an HTTPS name in the tailnet.
-* [tailnet](../platform/services/tailnet/agent/card.md) - Stack tailnet in CT 101: Tailscale Serve nodes immich, ha, pliki, status, kontenery for apps without their own sidecar.
 * [updates](../platform/services/updates/card.md) - Platform service updates - one service from three code folders - security-only unattended-upgrades in the containers, the hourly update report of the Proxmox hosts, and WUD watching the CT 109 images.
 * [vaultwarden](../platform/services/vaultwarden/card.md) - Platform service Vaultwarden - the only password vault, in CT 109 behind a Tailscale sidecar; deployed by hand by the owner (deploy manual, no pve-op manifest).
 * [vaultwarden](../platform/services/vaultwarden/agent/card.md) - Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, restore, /admin state, owner emergency access.

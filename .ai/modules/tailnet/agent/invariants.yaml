@@ -1,4 +1,4 @@
-# Tailnet invariants (HOM-385). Checked by scripts/okf/service_facts.py against
+# Tailnet invariants (HOM-385; module tailnet since HOM-1376). Checked by scripts/okf/service_facts.py against
 # deploy/tailnet/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: tailnet
 invariants:
