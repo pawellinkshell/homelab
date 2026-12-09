@@ -39,7 +39,7 @@ Hasło do odczytu (właściciel, root w CT 101): `cat /opt/filebrowser/admin-pas
 
 ## Jak wgrywać
 
-1. Otwórz [http://192.168.51.12:8090](http://192.168.51.12:8090), zaloguj się jako `admin`, wejdź do `filmy` albo `muzyka-do-importu` (muzykę porządkuje [beets](../../../../deploy/beets/README.md) i sam przenosi do `muzyka/`).
+1. Otwórz [http://192.168.51.12:8090](http://192.168.51.12:8090), zaloguj się jako `admin`, wejdź do `filmy` albo `muzyka-do-importu` (muzykę porządkuje [beets](../../beets/kod/README.md) i sam przenosi do `muzyka/`).
 2. Przycisk **Upload** (lub przeciągnij pliki albo cały folder). Muzykę najlepiej w układzie `Wykonawca/Album/utwór`.
 3. Pliki z komputera usuwaj dopiero po pierwszym nocnym backupie mediów (grupa `host/media-library-auto` w PBS, [HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)).
 

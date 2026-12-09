@@ -5,13 +5,13 @@ description: Finds out why uploaded music stays in muzyka-do-importu or does not
 
 # Procedure: upload not imported
 
-Unit of work: the loop `deploy/beets/inbox-loop.sh` and the inbox `/mnt/crucial/media/muzyka-do-importu`. Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker).
+Unit of work: the loop `.ai/modules/beets/kod/inbox-loop.sh` and the inbox `/mnt/crucial/media/muzyka-do-importu`. Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker).
 
 ## When
 - Files are still in the inbox after more than an hour, an album is missing, or tracks arrived without tags.
 
 ## Steps
-1. Look first: `ssh pve-op diag 101 docker` (both containers run), then `ssh docker 'docker logs --tail 50 beets'` (CT 103). [`deploy/beets/README.md` „Polecenia”]
+1. Look first: `ssh pve-op diag 101 docker` (both containers run), then `ssh docker 'docker logs --tail 50 beets'` (CT 103). [`.ai/modules/beets/kod/README.md` „Polecenia”]
 2. Expected waits: quiet hours 01:30–05:00; the loop sleeps an hour between passes; it does not start while any inbox file changed in the last 2 minutes. [`inbox-loop.sh`]
 3. Archives: `ERR archiwum uszkodzone` means the file went to `odlozone/archiwa-uszkodzone/` and nothing from it was imported (typical: one part of a multi-part RAR). The owner uploads a complete one. [`inbox-loop.sh`; README „Jak dodać nową muzykę”]
 4. Non-music files (pictures, `.url`) stay in the inbox by design. Only mp3, flac, m4a, ogg, wma and opus count as audio. [`inbox-loop.sh` `AUDIO`; README]

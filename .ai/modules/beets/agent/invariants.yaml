@@ -6,10 +6,10 @@ invariants: []
 documented:
   - id: nothing-deleted
     rule: beets never deletes a music file of the library; ringtones, worse copies and unpacked archives are moved aside. Only the partial output of a broken archive, empty folders and cover.jpg leftovers are removed.
-    enforced_by: deploy/beets/enrich.py (move_out), deploy/beets/recordings.py, deploy/beets/inbox-loop.sh (unpack) and the tests in deploy/beets
+    enforced_by: .ai/modules/beets/kod/enrich.py (move_out), .ai/modules/beets/kod/recordings.py, .ai/modules/beets/kod/inbox-loop.sh (unpack) and the tests in .ai/modules/beets/kod
   - id: quiet-hours
     rule: No import and no analysis between 01:30 and 05:00 local time (window of the nightly backup).
-    enforced_by: deploy/beets/inbox-loop.sh (cisza, BEETS_CISZA_OD and BEETS_CISZA_DO), /etc/localtime mounted by compose
+    enforced_by: .ai/modules/beets/kod/inbox-loop.sh (cisza, BEETS_CISZA_OD and BEETS_CISZA_DO), /etc/localtime mounted by compose
   - id: no-spotify-audio
     rule: Nothing downloads audio from Spotify; the export gives playlists and a list of missing tracks.
-    enforced_by: deploy/beets/spotifylib.py
+    enforced_by: .ai/modules/beets/kod/spotifylib.py

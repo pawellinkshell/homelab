@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for deploy/beets/analysis.py (HOM-117). Run: python3 deploy/beets/test_analysis.py"""
+"""Tests for .ai/modules/beets/kod/analysis.py (HOM-117). Run: python3 .ai/modules/beets/kod/test_analysis.py"""
 import os
 import sys
 import time

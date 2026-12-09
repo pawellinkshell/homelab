@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for find_cutoff() in analyze.py (HOM-117/118). Needs numpy, so run it in the essentia container:
 
-  docker exec -i -e ANALYZE=/app/analyze.py essentia python3 - < deploy/beets/essentia/test_find_cutoff.py
+  docker exec -i -e ANALYZE=/app/analyze.py essentia python3 - < .ai/modules/beets/kod/essentia/test_find_cutoff.py
 
 Without numpy (e.g. CT 103) the tests are skipped. Only find_cutoff() is taken from analyze.py: importing the
 module would load the TensorFlow models.
