@@ -385,7 +385,7 @@
      "source": "deploy/orca/cezar-repo-sync.timer",
      "steps": [
       {
-       "name": "pull main, restart Cezara przy zmianie .ai/cezar",
+       "name": "pull main (bez restartu Cezara od HOM-1276)",
        "kind": "auto",
        "when": "zawsze; untracked plik blokuje sync"
       },

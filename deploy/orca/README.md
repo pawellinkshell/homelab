@@ -11,7 +11,6 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | `orcad-start` | `/usr/local/lib/orca-rejestr/orcad-start` (755, root) — launcher serwera Orca `orcad` w CT 104 bez laptopa (HOM-1186): `condition` / `start` / `wait` / `health`; zostawia te same pliki co start z laptopa, więc Orca używa działającego serwera |
 | `orcad.service` | `/etc/systemd/system/orcad.service` — uruchamia `orcad-start` jako `dev` przy starcie CT, tylko `127.0.0.1`, przed `ssh.service`; `Restart=on-failure`, `KillMode=process` (przebiegi przeżywają awarię serwera) |
 | `cezar-add-agent` | `/usr/local/sbin/cezar-add-agent` — właściciel dodaje login agenta z CT 103 (tylko API, HOM-69) z podanego hasha |
-| `cezar-api` | **CT 103**: `~claude/.local/bin/cezar-api` — klient API Cezara dla agenta (HOM-69) |
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
 | `53cezar-tailscale` | `/etc/apt/apt.conf.d/53cezar-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
 | `53cezar-gh` | `/etc/apt/apt.conf.d/53cezar-gh` — `unattended-upgrades` aktualizuje też GitHub CLI (`gh`) z repozytorium cli.github.com (HOM-660) |
@@ -30,7 +29,7 @@ Silnik przebiegów agentów w CT 104 to Orca (`orcad`, rejestr przebiegów `orca
 | `../../.ai/cezar/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `cezar-repo-sync` |
 | `../../scripts/jev/triage.py` | `/usr/local/lib/jev-gate/triage.py` (644, root) — triage Jev, pierwszy krok `homelab-pr` i `pve-diagnoza`, tryb cienia (HOM-73, [opis](../../docs/jev.md#triage-na-starcie-przebiegu-hom-73)); instaluje `cezar-repo-sync` |
 
-**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem `cezar-api` (CT 103) i plików bramki Jev (instaluje je `cezar-repo-sync`). Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
+**Aktualizacja plików po merge'u:** `ssh pve-op deploy orca` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem plików bramki Jev (instaluje je `cezar-repo-sync`). Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
 
 <a id="powrot-cezara"></a>
 
@@ -136,12 +135,11 @@ Prompty workflow są po angielsku, bo to treść dla agentów: mniej tokenów ([
 
 Oba workflow same sprawdzają swój wynik.
 
-Workflow z plików ma dwie postaci. Plik v1 to liniowa lista `steps`, a krok z `onFail` cofa przebieg do wskazanego kroku; klucz `graph:` wewnątrz pliku v1 Cezar po cichu pomija. Graf (pętle, rozgałęzienia `if`, werdykty) to osobny plik z `version: 2`, `nodes` i `edges`, przykład: `.ai/cezar/workflows/graf-proba.yaml` ([HOM-388](https://linear.app/pawel-linkshell-homelab/issue/HOM-388)). Przebieg grafu oceniaj po `status` i `graphState` w `GET /runs/<id>`, nie po krokach `done`. Po zmianie pliku i restarcie sprawdź w `cezar-api GET /workflows`, że pole `issues` jest puste, a `steps` mają oczekiwaną kolejność.
+Workflow z plików ma dwie postaci. Plik v1 to liniowa lista `steps`, a krok z `onFail` cofa przebieg do wskazanego kroku; klucz `graph:` wewnątrz pliku v1 Cezar po cichu pomija. Graf (pętle, rozgałęzienia `if`, werdykty) to osobny plik z `version: 2`, `nodes` i `edges`, przykład: `.ai/cezar/workflows/graf-proba.yaml` ([HOM-388](https://linear.app/pawel-linkshell-homelab/issue/HOM-388)). Przebieg grafu oceniaj po `status` i `graphState` w `GET /runs/<id>`, nie po krokach `done`. Po zmianie pliku i restarcie sprawdź w API Cezara (`GET /api/v1/workflows`), że pole `issues` jest puste, a `steps` mają oczekiwaną kolejność.
 
 - **`scripts/checks/run_checks.py`** wybiera sprawdzenia według zmienionych plików względem `main`: mapa IP zawsze, Homepage przy zmianie w `deploy/homepage/`, linki przy zmianie Markdownu albo usunięciu pliku. Zmiana w `deploy/` bez dokumentacji to błąd. Z `--require-changes` brak zmian też jest błędem. Uruchomienie bez argumentów robi to samo lokalnie przed PR.
 - **Krok `review`** (osobny agent Claude, bez zmian w repo) buduje macierz PASS/FAIL: wiersze A z sekcji „Kryteria akceptacji” zadania i wiersze R z zasad `CLAUDE.md` (w `pve-diagnoza`: wiersze D, czyli zgodność odpowiedzi z wynikiem `pve-diag`). Zapisuje ją do `cezar-review.md` w katalogu git worktree (`git rev-parse --git-dir`), poza diffem. Ostatnia linia to `VERDICT: pass` albo `VERDICT: fail`.
 - **Krok `verdict`** (polecenie) kończy się błędem, gdy werdykt nie jest `pass`. Wtedy `onFail` cofa przebieg do agenta, który czyta macierz i poprawia wiersze FAIL, najwyżej 2 razy. Potem przebieg kończy się błędem. W `pve-diagnoza` odpowiedź trafia też do `cezar-answer.md` w tym samym katalogu, bo stamtąd czyta ją recenzent.
-- `cezar-api show` wypisuje ostatnią wiadomość każdego kroku, więc widać i odpowiedź, i macierz.
 - Koszt przebiegu rośnie o około połowę (recenzent czyta diff i `CLAUDE.md`).
 
 Szablon zadania dla agenta (opis zadania w Linearze):
@@ -214,7 +212,7 @@ Agent w CT 103 sam sprawdza, czy przebieg się skończył i z jakim wynikiem, i 
 
 - W Caddy jest drugi login, `claude-ct103`. Ma dostęp tylko do `/api/v1/*` (i rejestru Orca `/orca/api/v1/*`, niżej), a interfejs w przeglądarce zwraca mu 403. Reguła jest w [`Caddyfile`](Caddyfile).
 - Hasło wygenerował agent w CT 103 i trzyma je w `~/.config/homelab/cezar-api` (600). Do CT 104 trafia tylko hash bcrypt, który nie jest sekretem.
-- Klient: `cezar-api runs` (lista: stan, workflow, runner, koszt), `cezar-api show <id>` (użyte narzędzia i końcowa odpowiedź agenta) i surowe `cezar-api GET /runs/<id>`. Hasło przekazuje do `curl` przez stdin, nie w linii poleceń. `/events` jest strumieniem SSE, który się nie zamyka, więc `show` czyta go 8 s i parsuje to, co przyszło. Trasy API opisuje dokumentacja Cezara (`/api/v1`, bez wbudowanego logowania).
+- Klient `cezar-api` (`runs`, `show`) usunięto w HOM-1276 (Cezar zatrzymany, HOM-662). Ten sam login czyta teraz tylko rejestr Orca (`scripts/orca/rejestr.py`).
 
 Uwaga: API pozwala też uruchamiać, kontynuować i anulować przebiegi. Agenci w CT 104 nie mają dostępu do hostów, więc granica bezpieczeństwa się nie zmienia.
 
