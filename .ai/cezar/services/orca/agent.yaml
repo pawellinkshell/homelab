@@ -1,13 +1,13 @@
 # CT 104 `cezar` (Cezar task panel) host agent (HOM-516). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
 # Context injection: scripts/agent/kontekst via .ai/cezar/obszary.yaml.
-service: cezar
+service: orca
 kind: host
 domain: agent-factory
 model: opus            # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/cezar/card.md
-  - .ai/cezar/services/cezar/generated.md
+  - .ai/cezar/services/orca/card.md
+  - .ai/cezar/services/orca/generated.md
   - .ai/okf/cezar.md
   - .ai/okf/pr-review.md
   - .ai/cezar/domains/agent-factory.yaml
@@ -21,7 +21,7 @@ tools:
     - ssh pve-op deploy orca
     - ssh pve-op status 104 cezar.service
     - ssh pve-op run-unit 104 cezar-repo-sync.service
-write_paths: [deploy/orca/**, .ai/okf/cezar.md, .ai/cezar/services/cezar/card.md, .ai/cezar/services/cezar/generated.md]
+write_paths: [deploy/orca/**, .ai/okf/cezar.md, .ai/cezar/services/orca/card.md, .ai/cezar/services/orca/generated.md]
 never:
   - change Caddy basic auth or Cezar logins (owner)
   - deploy deploy/orca before an owner merge

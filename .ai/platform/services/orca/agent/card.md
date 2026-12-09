@@ -1,9 +1,9 @@
 ---
 type: Module
 description: CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
-code_refs: [deploy/orca/**, .ai/platform/services/cezar/agent/events.yaml, .ai/platform/services/cezar/agent/invariants.yaml, .ai/platform/services/cezar/agent/agent.yaml]
+code_refs: [deploy/orca/**, .ai/platform/services/orca/agent/events.yaml, .ai/platform/services/orca/agent/invariants.yaml, .ai/platform/services/orca/agent/agent.yaml]
 docs: [deploy/orca/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T23:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T00:50:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `cezar` (Cezar task panel) (host agent card)
