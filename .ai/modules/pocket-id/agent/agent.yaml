@@ -21,7 +21,7 @@ tools:
   host:
     - ssh pve-op app-diff pocket-id
     - ssh pve-op app-deploy pocket-id
-write_paths: [deploy/pocket-id/**, .ai/okf/sso.md, docs/logowanie.md, .ai/modules/pocket-id/**]
+write_paths: [.ai/modules/pocket-id/kod/**, .ai/okf/sso.md, docs/logowanie.md, .ai/modules/pocket-id/**]
 never:
   - use Pocket ID at an IP or http address (passkeys need RP ID lab.home)
   - restart the stack in 01:55-05:00

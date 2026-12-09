@@ -3,8 +3,8 @@ type: Policy
 description: Platform standard for login - one passkey identity provider (Pocket ID, OIDC), forward auth behind Caddy, access by group, a local emergency account per app.
 domain: foundations
 code_refs: [docs/logowanie.md]
-docs: [docs/logowanie.md, deploy/pocket-id/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:05:00Z}
+docs: [docs/logowanie.md, .ai/modules/pocket-id/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T19:57:48Z}
 stale_after: "2027-03-04"
 ---
 # Standard: SSO
