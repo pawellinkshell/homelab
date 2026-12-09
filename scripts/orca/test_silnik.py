@@ -1041,16 +1041,24 @@ class ReviewFixesTest(Base):
             with self.assertRaisesRegex(silnik.WorkflowError, "another engine"):
                 eng.walk()
 
-    def fake_gh(self, heads, state_word="SUCCESS"):
-        """A `gh` on PATH: `pr view` answers the given heads in turn, `api graphql` the rollup
-        state of the commit (only the rollup: the CT 104 token cannot read single checks)."""
+    RUNS = {"SUCCESS": [("completed", "success"), ("completed", "skipped")],
+            "FAILURE": [("completed", "success"), ("completed", "failure")],
+            "PENDING": [("completed", "success"), ("in_progress", None)]}
+
+    def fake_gh(self, heads, state_word="SUCCESS", rollup=None):
+        """A `gh` on PATH: `pr view` answers the given heads in turn, `api repos/…/actions/runs`
+        the head's workflow runs (as `state_word`), `api graphql` the commit's rollup (`rollup`,
+        default `state_word`), which also counts the merge-guard status (HOM-1273)."""
         bindir = os.path.join(self.tmp.name, "bin")
         os.makedirs(bindir, exist_ok=True)
         state = os.path.join(self.tmp.name, "gh-calls")
+        runs = json.dumps({"workflow_runs": [{"status": s, "conclusion": c}
+                                             for s, c in self.RUNS[state_word]]})
         with open(os.path.join(bindir, "gh"), "w") as f:
-            f.write("#!/bin/sh\nif [ \"$1\" = api ]; then\n"
+            f.write("#!/bin/sh\nif [ \"$1 $2\" = 'api graphql' ]; then\n"
                     "  echo '{\"data\":{\"repository\":{\"object\":{\"statusCheckRollup\":"
-                    "{\"state\":\"%s\"}}}}}'; exit 0\nfi\n" % state_word)
+                    "{\"state\":\"%s\"}}}}}'; exit 0\nfi\n" % (rollup or state_word))
+            f.write("if [ \"$1\" = api ]; then\n  echo %s; exit 0\nfi\n" % shlex.quote(runs))
             f.write("n=$(cat %s 2>/dev/null || echo 0); echo $((n+1)) > %s\n"
                     "case $n in\n" % (state, state))
             for i, head in enumerate(heads):
@@ -1096,6 +1104,21 @@ class ReviewFixesTest(Base):
         eng = self.engine(self.wait_ci_wf(), clock=clock)
         eng.run["pr"] = 7
         self.assertEqual(eng.walk()["end"], "late")
+
+    def test_wait_ci_judges_only_actions_not_merge_guard(self):
+        # HOM-1273 A1: rollup PENDING only through merge-guard, Actions green → green;
+        # a red or pending Actions run is still not green.
+        t = [0.0]
+
+        def clock():
+            t[0] += 4.0
+            return t[0]
+        for runs, end in (("SUCCESS", "ok"), ("FAILURE", "failed"), ("PENDING", "late")):
+            with self.subTest(runs=runs):
+                self.fake_gh([self.head()], runs, rollup="PENDING")
+                eng = self.engine(self.wait_ci_wf(), clock=clock)
+                eng.run["pr"] = 7
+                self.assertEqual(eng.walk()["end"], end)
 
     def test_wait_ci_old_head_only_times_out(self):
         self.fake_gh(["0" * 40])
