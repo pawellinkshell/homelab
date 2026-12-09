@@ -94,6 +94,34 @@ class OwnerInboxTest(unittest.TestCase):
     def test_no_ask(self):
         self.assertEqual(self.m.lint_body(None), ["no comment starting with **Dla właściciela**"])
 
+    def test_renovate_merge_ask_needs_green_ci_and_jev_result_not_review(self):  # HOM-1361 A1
+        ask = GOOD.replace("Recenzja Cezara PASS, CI zielone (commit abc1234)",
+                           "CI zielone (commit abc1234), bramka Jev czerwona (wynik 0.76)")
+        renovate = {5}
+        self.m.pr_is_renovate = lambda n: n in renovate
+        self.assertEqual(self.m.lint_body(ask), [])
+        for text in (ask.replace("CI zielone", "testy ok"),                      # no green CI
+                     ask.replace("bramka Jev czerwona (wynik 0.76)", "po Jev"),  # no Jev result
+                     ask.replace("bramka Jev czerwona (wynik 0.76)", "Jev czeka, kod zielony"),
+                     ask.replace("scal PR #5", "scal PR #5 i #6"),               # #6 has no link
+                     ask.replace("pawellinkshell/homelab/pull/5", "someone/else/pull/5"),
+                     ask.replace("/pull/5 ", "/pull/5 i https://github.com/pawellinkshell/homelab/pull/6 ")):
+            with self.subTest(text.splitlines()[1]):
+                self.assertTrue(any("review PASS" in e for e in self.m.lint_body(text)))
+        renovate.clear()                                                         # same ask, an agent's PR
+        self.assertTrue(any("review PASS" in e for e in self.m.lint_body(ask)))
+
+    def test_renovate_pr_is_by_author_or_branch(self):  # HOM-1361 A1
+        m = load()
+        def pr(login, ref, repo="pawellinkshell/homelab"):
+            return {"user": {"login": login}, "head": {"ref": ref, "repo": {"full_name": repo}}}
+        for data, want in ((pr("renovate[bot]", "x"), True), (pr("a", "renovate/x"), True),
+                           (pr("a", "renovate/x", "someone/else"), False), (pr("a", "hom-1-x"), False)):
+            with self.subTest(data), mock.patch.object(m.ewaluacja_pr, "_gh", return_value=data):
+                self.assertEqual(m.pr_is_renovate(5), want)
+        with mock.patch.object(m.ewaluacja_pr, "_gh", side_effect=m.ewaluacja_pr.Blad("gh down")):
+            self.assertFalse(m.pr_is_renovate(5))
+
     # --- fetch / render ---
     def test_latest_ask_wins_and_sorting(self):
         self.issues = [issue("HOM-9", [comment("c1", GOOD.replace("#5", "#1"), "2026-11-12T00:00:00Z"),
