@@ -2,7 +2,7 @@
 """higiena: weekly read-only hygiene review of the repo (HOM-405, dark factory).
 
 Narrow agents copy code and leave dead files behind. This script finds candidates with fixed
-rules (no model), a Cezar run (workflow `higiena`, Sonnet) checks them against the code, and
+rules (no model), an Orca run (workflow `higiena`, Sonnet) checks them against the code, and
 the confirmed ones become ONE Linear HOM issue. Nothing in the repo is changed; fixes are
 separate issues made from the report. No findings = no issue.
 
@@ -19,8 +19,7 @@ Detectors (`skanuj`):
      empty, write ledger event `factory.hygiene.reported` (the HYGIENE_REPORT of the issue,
      named per HOM-442), clear the state;
   2. else, when due (7 days since the last report, or 10+ PRs merged since then, or never):
-     scan; 0 candidates → only the event; else start the run (Orca by default since
-     HOM-728; Cezar with HIGIENA_SILNIK=cezar or HOMELAB_SILNIK=cezar) and remember it with its engine.
+     scan; 0 candidates → only the event; else start the Orca run and remember it.
 State: ~/.local/state/homelab/higiena.json (HIGIENA_STAN). Idempotency: event key `skan`.
 
 Usage:
@@ -29,7 +28,7 @@ Usage:
     scripts/higiena/higiena zadanie RUN_ID     # print the issue text a finished run would give
 
 Exit codes: 0 ok, 1 the run failed (state cleared, next cycle starts again), 2 bad usage,
-3 Cezar/Linear error.
+3 Orca/Linear error.
 """
 import argparse
 import collections
@@ -44,26 +43,16 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "agent"))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "orca"))
-import rejestr  # noqa: E402  HOM-659: Orca run registry and the shared Cezar SSE reader
+import rejestr  # noqa: E402  HOM-659: Orca run registry
 HOME = os.path.expanduser("~")
 STAN = os.environ.get("HIGIENA_STAN", os.path.join(HOME, ".local/state/homelab/higiena.json"))
-CEZAR = os.environ.get("HIGIENA_CEZAR", os.path.join(HOME, ".local/bin/cezar-api"))
-
-
-def silnik(env):
-    """HOM-659/HOM-728: engine of a new run: HIGIENA_SILNIK, else HOMELAB_SILNIK, default orca.
-    A run already started is finished on the engine recorded in the state file."""
-    return env.get("HIGIENA_SILNIK") or env.get("HOMELAB_SILNIK") or "orca"
-
-
-SILNIK = silnik(os.environ)
 GH = os.environ.get("HIGIENA_GH", os.path.join(HOME, ".local/bin/gh"))
 LINEAR = os.environ.get("HIGIENA_LINEAR", os.path.join(ROOT, "scripts/agent/linear"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(ROOT, "scripts/agent/zdarzenie"))
 
 EVENT = "factory.hygiene.reported"
 WORKFLOW = "higiena"
-MODEL = "sonnet"           # HOM-405 criteria; model-routing: triage of fixed candidates
+MODEL = "sonnet"           # HOM-405: pinned by .ai/orca/workflows/higiena.yaml (test checks)
 PROJECT = "Dark factory"   # P-HOM-16
 EVERY_DAYS = 7
 EVERY_PRS = 10
@@ -312,7 +301,7 @@ LABELS = {"duplikat": "Zduplikowana logika", "nieuzywany": "Nieużywane pliki",
           "karta-przeterminowana": "Karty OKF po terminie", "nazwy": "Sprzeczne nazwy pojęć"}
 
 
-def issue_text(skan, run_id, confirmed, scanned, silnik="cezar"):
+def issue_text(skan, run_id, confirmed, scanned):
     lines = ["Cotygodniowy przegląd higieny repo (HOM-405). Lista kandydatów do sprzątania; "
              "kod nie był zmieniany. Każdą poprawkę zrób jako osobne zadanie.", ""]
     groups = collections.OrderedDict((k, []) for k in LABELS)
@@ -332,9 +321,9 @@ def issue_text(skan, run_id, confirmed, scanned, silnik="cezar"):
     lines += ["## Kryteria akceptacji", "",
               "* Każdy kandydat: osobne zadanie z poprawką albo komentarz, dlaczego zostaje.", "",
               "+++ Agent notes", "",
-              "Scan `%s`, %s run `%s` (workflow `higiena`, Sonnet): %d of %d candidates "
-              "confirmed. Source: `scripts/higiena/higiena`." % (skan, silnik.capitalize(), run_id,
-                                                                  len(confirmed), scanned),
+              "Scan `%s`, Orca run `%s` (workflow `higiena`, Sonnet): %d of %d candidates "
+              "confirmed. Source: `scripts/higiena/higiena`." % (skan, run_id, len(confirmed),
+                                                                  scanned),
               "", "+++"]
     return "\n".join(lines)
 
@@ -370,35 +359,18 @@ def save_state(state):
     os.replace(tmp, STAN)
 
 
-def cezar(method, path, body=None):
-    cmd = [CEZAR, method, path] + ([json.dumps(body)] if body is not None else [])
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-    if r.returncode and "/events" not in path:
-        raise RuntimeError("cezar-api %s %s: %s" % (method, path, (r.stderr or r.stdout).strip()[:300]))
-    return r.stdout
+def find_run(run_id):
+    try:
+        return rejestr.run(run_id)
+    except rejestr.RejestrError as e:
+        if "no single" in str(e) or "HTTP 404" in str(e):  # local or HTTP: no such run
+            return None
+        raise RuntimeError("Orca run registry: %s" % e)
 
 
-def find_run(run_id, silnik="cezar"):
-    if silnik == "orca":
-        try:
-            return rejestr.run(run_id)
-        except rejestr.RejestrError as e:
-            if "no single" in str(e) or "HTTP 404" in str(e):  # local or HTTP: no such run
-                return None
-            raise RuntimeError("Orca run registry: %s" % e)
-    for r in json.loads(cezar("GET", "/runs")):
-        if r.get("id") == run_id:
-            return r
-    return None
-
-
-def run_text(run_id, silnik="cezar", run=None):
-    """Last agent message with `HYGIENE:`: Orca from the run's agent steps, Cezar from the run's
-    SSE history (as pr-review reads it)."""
-    if silnik == "orca":
-        return rejestr.last_marked(run or find_run(run_id, "orca") or {}, "HYGIENE:")
-    raw = cezar("GET", "/runs/%s/events" % run_id)
-    return rejestr.cezar_last_marked(raw, "HYGIENE:")
+def run_text(run_id, run=None):
+    """Last agent message with `HYGIENE:` from the Orca run's agent steps."""
+    return rejestr.last_marked(run or find_run(run_id) or {}, "HYGIENE:")
 
 
 def merged_since(iso):
@@ -465,8 +437,7 @@ def finish(state, run, now):
               file=sys.stderr)
         save_state({"ostatni": state.get("ostatni")})
         return 1
-    silnik = state.get("silnik") or "cezar"
-    confirmed = parse_result(run_text(run_id, silnik, run))
+    confirmed = parse_result(run_text(run_id, run))
     if confirmed is None:
         print("higiena: run %s gave no valid HYGIENE list; next cycle scans again" % run_id[:8],
               file=sys.stderr)
@@ -475,7 +446,7 @@ def finish(state, run, now):
     issue = None
     if confirmed and not reported(skan):
         title = "Higiena repo %s: %d kandydatów do sprzątania" % (skan[:10], len(confirmed))
-        issue = create_issue(title, issue_text(skan, run_id, confirmed, state.get("kandydaci", 0), silnik),
+        issue = create_issue(title, issue_text(skan, run_id, confirmed, state.get("kandydaci", 0)),
                              "higiena:%s" % re.sub(r"[^A-Za-z0-9._:-]", "-", skan))
     if not reported(skan):
         ledger(skan, issue=issue, run=run_id, sha=state.get("sha"),
@@ -491,7 +462,7 @@ def cykl(proba=False):
     now = now_local()
     state = load_state()
     if state.get("run"):
-        run = find_run(state["run"], state.get("silnik") or "cezar")
+        run = find_run(state["run"])
         if run and run.get("status") in ACTIVE:
             started = dt.datetime.fromisoformat(state["start"])
             if now - started < dt.timedelta(days=GIVE_UP_DAYS):
@@ -520,17 +491,13 @@ def cykl(proba=False):
         print("higiena: scan %s: no candidates, no issue" % skan)
         return 0
     title = "Higiena repo %s" % skan
-    if SILNIK == "orca":  # HOM-659: the Orca workflow pins its own model (Sonnet)
-        try:
-            run_id = rejestr.start(WORKFLOW, task=task, title=title)
-        except rejestr.RejestrError as e:
-            raise RuntimeError("Orca: %s" % e)
-    else:
-        body = {"title": title, "task": task, "workflow": WORKFLOW, "runner": "claude", "model": MODEL}
-        run_id = json.loads(cezar("POST", "/runs", body))["id"]
+    try:  # HOM-659: the Orca workflow pins its own model (Sonnet)
+        run_id = rejestr.start(WORKFLOW, task=task, title=title)
+    except rejestr.RejestrError as e:
+        raise RuntimeError("Orca: %s" % e)
     save_state({"ostatni": state.get("ostatni"), "skan": skan, "sha": sha, "run": run_id,
-                "silnik": SILNIK, "start": now.isoformat(), "kandydaci": len(cands)})
-    print("higiena: scan %s: %d candidates, started %s run %s" % (skan, len(cands), SILNIK, run_id))
+                "start": now.isoformat(), "kandydaci": len(cands)})
+    print("higiena: scan %s: %d candidates, started Orca run %s" % (skan, len(cands), run_id))
     return 0
 
 
