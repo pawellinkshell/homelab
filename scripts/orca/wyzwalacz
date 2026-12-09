@@ -10,7 +10,7 @@ Bypass Permissions screen. Its stdout is the precheck output in `orca automation
 Kinds (rodzaj):
   linear-agent  HOM issues with label `agent`, created since `od`, state type in `stany`
                 → workflow homelab-pr --issue (replaces Cezar's tracker automation, HOM-71)
-  pr-review     open non-draft non-Renovate PRs with `Closes HOM-` whose head rollup is SUCCESS
+  pr-review     open non-draft non-Renovate PRs with `Closes HOM-` whose head CI (pr-checks.yml runs) is green
                 → pr-review --pr (one per head SHA, at most `limit_recenzji` Orca reviews per
                 PR, runs stopped on red checks and main merges after a PASS (pr-review merge_only, HOM-1087) not counted); a class B PR whose pr-review of that head ended `ok` → pr-review-b
   agent-eval    once per ISO week → agent-eval
@@ -285,14 +285,26 @@ def repo_slug():
     return m.groups() if m else ("pawellinkshell", "homelab")
 
 
+def ci_state(runs):
+    """SUCCESS|FAILURE|PENDING|None from the Actions runs of one head: only `pr-checks.yml`
+    counts, the newest run decides (HOM-1291; the merge-guard and review statuses of the
+    rollup are not CI)."""
+    mine = [r for r in runs if (r.get("path") or "").endswith("/pr-checks.yml")]
+    if not mine:
+        return None
+    last = max(mine, key=lambda r: r.get("id") or 0)
+    if last.get("status") != "completed":
+        return "PENDING"
+    return "SUCCESS" if last.get("conclusion") == "success" else "FAILURE"
+
+
 def rollup(sha):
     owner, name = repo_slug()
-    data, err = run_json([gh_bin(), "api", "graphql", "-f", "query=" + silnik.Engine.ROLLUP_QUERY,
-                          "-F", "owner=" + owner, "-F", "name=" + name, "-F", "oid=" + sha])
+    data, err = run_json([gh_bin(), "api", "repos/%s/%s/actions/runs?head_sha=%s&per_page=100"
+                          % (owner, name, sha)])
     if err:
         return None
-    obj = ((data.get("data") or {}).get("repository") or {}).get("object") or {}
-    return (obj.get("statusCheckRollup") or {}).get("state")
+    return ci_state(data.get("workflow_runs") or [])
 
 
 def klasa(number):
