@@ -169,17 +169,19 @@ def gh_json(path):
 
 
 MODE_RE = re.compile(r"1[0-7]{5}")
+SHA_RE = re.compile(r"[0-9a-f]{40}")
 
 
 @functools.lru_cache(maxsize=None)  # a commit SHA never changes; automerge loads a fresh copy per run
 def gh_tree(ref):
-    """{path: (mode, blob)} of commit `ref` via GitHub, entries with a valid mode only; None
-    when unreadable or truncated."""
+    """{path: (mode, blob)} of commit `ref` via GitHub, entries with a valid mode and blob SHA
+    only; None when unreadable or truncated."""
     t = gh_json("repos/{owner}/{repo}/git/trees/%s?recursive=1" % ref)
     if not isinstance(t, dict) or t.get("truncated") or not isinstance(t.get("tree"), list):
         return None
     return {e.get("path"): (e.get("mode"), e.get("sha")) for e in t["tree"]
-            if isinstance(e, dict) and isinstance(e.get("mode"), str) and MODE_RE.fullmatch(e["mode"])}
+            if isinstance(e, dict) and all(isinstance(e.get(k), str) and r.fullmatch(e[k])
+                                           for k, r in (("mode", MODE_RE), ("sha", SHA_RE)))}
 
 
 @functools.lru_cache(maxsize=None)
@@ -187,7 +189,7 @@ def gh_merge_base(head):
     """Merge base of main and `head` via the GitHub compare API; None when unreadable."""
     base = ((gh_json("repos/{owner}/{repo}/compare/main...%s" % head) or {})
             .get("merge_base_commit") or {}).get("sha")
-    return base if isinstance(base, str) and re.fullmatch(r"[0-9a-f]{40}", base) else None
+    return base if isinstance(base, str) and SHA_RE.fullmatch(base) else None
 
 
 def gh_same_entry(f):
