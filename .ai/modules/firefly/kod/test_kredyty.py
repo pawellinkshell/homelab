@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for kredyty.py (HOM-540): python3 deploy/firefly/test_kredyty.py"""
+"""Unit tests for kredyty.py (HOM-540): python3 .ai/modules/firefly/kod/test_kredyty.py"""
 import json
 import os
 import sys

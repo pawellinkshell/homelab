@@ -1,6 +1,6 @@
 # Agent contract of module firefly (HOM-867 T4.2a, D7). Copied from
 # .ai/cezar/services/firefly/agent.yaml and tidied: host lane is pve-op
-# (deploy/firefly/manifest.json exists since HOM-417), the other stack's code is no write path,
+# (.ai/modules/firefly/kod/manifest.json exists since HOM-417), the other stack's code is no write path,
 # context points at the module and domain files. scripts/agent/kontekst and the hooks macierz-akcji
 # and straznik-odczytu read this file; it wins over the old one (HOM-928), which stays until T7. Class B stack (pve-op [apps],
 # scripts/agent/klasy.json `stosy`); module cards are class A.
@@ -23,7 +23,7 @@ tools:
     - smoke             # python3 scripts/smoke/smoke.py firefly
   host:
     - ssh pve-op        # app-diff firefly, app-deploy firefly (or scripts/smoke/wdroz.py firefly)
-write_paths: [deploy/firefly/**, scripts/finanse/**, docs/finanse*.md, .ai/okf/finance*.md, .ai/modules/firefly/**]
+write_paths: [.ai/modules/firefly/kod/**, scripts/finanse/**, docs/finanse*.md, .ai/okf/finance*.md, .ai/modules/firefly/**]
 never:
   - change amounts, categories, descriptions or an existing external_url
   - store a fixed partner share in Firefly

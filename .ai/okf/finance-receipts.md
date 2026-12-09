@@ -2,9 +2,9 @@
 type: Module
 description: Spliit stack, receipts page paragony (split, Do Spliit, month view, Spliit tile) and currency at the gates.
 domain: papers-and-money
-code_refs: [deploy/firefly/paragony.py, deploy/firefly/paragony.js, deploy/firefly/test_paragony.py, deploy/spliit/**]
+code_refs: [.ai/modules/firefly/kod/paragony.py, .ai/modules/firefly/kod/paragony.js, .ai/modules/firefly/kod/test_paragony.py, deploy/spliit/**]
 docs: [deploy/spliit/README.md, docs/finanse.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:07:40Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T15:22:44Z}
 stale_after: "2027-02-23"
 ---
 # Finance: Spliit and the receipts page (paragony)
@@ -21,4 +21,4 @@ The Spliit stack has its own module card [spliit](okf:modules/spliit) (events `f
 - Spliit tile (HOM-541): `paragony` writes `stan/spliit.json` every 5 min (CLI `paragony.py grupy`): per real group (`grupa=` + optional `grupy=a,b`, never `test=`) total of non-reimbursement expenses, share and paid per person (split modes as Spliit), balance and reimbursements from `groups.balances.list`; names and grosze only, no ids. Mirror: metryki-stan dir `spliit` → hoststats `/api/spliit` → tile „Rozliczenia (Spliit)”.
 
 ## Check
-- `python3 deploy/firefly/test_paragony.py`; `stan/paragony/kontrakt.json` (hourly contract test); Gatus „Paragony → Spliit”.
+- `python3 .ai/modules/firefly/kod/test_paragony.py`; `stan/paragony/kontrakt.json` (hourly contract test); Gatus „Paragony → Spliit”.

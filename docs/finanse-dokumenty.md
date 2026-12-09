@@ -175,4 +175,4 @@ Firefly ma wydatki od 2017 roku, więc część archiwum da się połączyć. No
 
 ## Wdrożenie
 
-Opis techniczny: [`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Dokumenty z poczty”.
+Opis techniczny: [`.ai/modules/firefly/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/firefly/kod/README.md), sekcja „Dokumenty z poczty”.

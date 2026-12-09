@@ -1,6 +1,6 @@
 # Firefly III
 
-Księga finansów domowych ([HOM-124](https://linear.app/pawel-linkshell-homelab/issue/HOM-124), projekt „Finanse domowe”): konta, wydatki, kategorie, budżety, zobowiązania (raty). Dane wchodzą przez Data Importer: z wyciągów CSV, a docelowo z banków przez Enable Banking ([HOM-125](https://linear.app/pawel-linkshell-homelab/issue/HOM-125)). Instrukcja dla właściciela: [Finanse domowe](../../docs/finanse.md).
+Księga finansów domowych ([HOM-124](https://linear.app/pawel-linkshell-homelab/issue/HOM-124), projekt „Finanse domowe”): konta, wydatki, kategorie, budżety, zobowiązania (raty). Dane wchodzą przez Data Importer: z wyciągów CSV, a docelowo z banków przez Enable Banking ([HOM-125](https://linear.app/pawel-linkshell-homelab/issue/HOM-125)). Instrukcja dla właściciela: [Finanse domowe](../../../../docs/finanse.md).
 
 | Pole | Wartość |
 |---|---|
@@ -50,11 +50,11 @@ Test 2026-11-11: `GET https://api.enablebanking.com/application` z tokenem JWT p
 
 ## Dzienne zadania
 
-Kontener `cron` ([`cron.py`](cron.py), sama biblioteka standardowa Pythona) wywołuje o 03:00 `/api/v1/cron/<token>`: transakcje cykliczne, automatyczne budżety, kursy walut. Gdy Firefly III nie odpowiada, ponawia 3 razy co 10 min. Log: `docker compose logs cron`. Testy: `python3 deploy/firefly/test_cron.py`.
+Kontener `cron` ([`cron.py`](cron.py), sama biblioteka standardowa Pythona) wywołuje o 03:00 `/api/v1/cron/<token>`: transakcje cykliczne, automatyczne budżety, kursy walut. Gdy Firefly III nie odpowiada, ponawia 3 razy co 10 min. Log: `docker compose logs cron`. Testy: `python3 .ai/modules/firefly/kod/test_cron.py`.
 
 ## Dzienne pobieranie z banków
 
-Kontener `bank-sync` ([`eb_sync.py`](eb_sync.py), sama biblioteka standardowa Pythona, [HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)) codziennie o 05:30 pobiera transakcje z banków podłączonych przez Enable Banking. Opis dla właściciela: [Finanse domowe](../../docs/finanse.md), sekcja „Codzienne pobieranie z banków”.
+Kontener `bank-sync` ([`eb_sync.py`](eb_sync.py), sama biblioteka standardowa Pythona, [HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)) codziennie o 05:30 pobiera transakcje z banków podłączonych przez Enable Banking. Opis dla właściciela: [Finanse domowe](../../../../docs/finanse.md), sekcja „Codzienne pobieranie z banków”.
 
 | Element | Gdzie |
 |---|---|
@@ -114,11 +114,11 @@ docker compose exec bank-sync python /app/eb_sync.py --przelewy 2026-11-11      
 
 Importer nie ma własnego logowania i ma wpisany token właściciela, dlatego jego port nie jest wystawiony w LAN. Dostęp: sidecar Tailscale (`:8443`) i sieć stosu (`bank-sync`).
 
-Testy: `python3 deploy/firefly/test_eb_sync.py`.
+Testy: `python3 .ai/modules/firefly/kod/test_eb_sync.py`.
 
 ## Dokumenty z poczty (HOM-171)
 
-Kontener `dokumenty` ([`dokumenty.py`](dokumenty.py)) co 30 min czyta kolejkę odsiewu poczty (`/opt/poczta/stan/dokumenty/dokumenty.json`, tylko do odczytu), szuka pliku w Paperlessie po nazwie (`original_filename__iexact`) i wpisuje odnośnik `http://192.168.51.12:8000/documents/<id>/details` w polu `external_url` jedynej pasującej transakcji. Zapisuje tylko transakcje bez odnośnika i bez podziału, z `apply_rules: false` i `fire_webhooks: false`. Stan i lista do decyzji: `/opt/firefly/stan/dokumenty.json` (pole `do_decyzji` z odnośnikami czyta tylko do odczytu odsiew poczty do raportu dziennego, HOM-217). Raty Enei (HOM-217) bez przelewu z kwotą raty dostają ostatnią zaliczkę „Opłata za prąd” w ciągu 31 dni przed terminem; zmiana reguł podnosi `RULES_VERSION`, więc pozycje do decyzji są sprawdzane raz jeszcze. Próba bez zapisu: `docker compose run --rm --no-deps dokumenty python /app/dokumenty.py proba`. Opis dla właściciela, reguły i pomiar: [Finanse: paragony z poczty](../../docs/finanse-dokumenty.md).
+Kontener `dokumenty` ([`dokumenty.py`](dokumenty.py)) co 30 min czyta kolejkę odsiewu poczty (`/opt/poczta/stan/dokumenty/dokumenty.json`, tylko do odczytu), szuka pliku w Paperlessie po nazwie (`original_filename__iexact`) i wpisuje odnośnik `http://192.168.51.12:8000/documents/<id>/details` w polu `external_url` jedynej pasującej transakcji. Zapisuje tylko transakcje bez odnośnika i bez podziału, z `apply_rules: false` i `fire_webhooks: false`. Stan i lista do decyzji: `/opt/firefly/stan/dokumenty.json` (pole `do_decyzji` z odnośnikami czyta tylko do odczytu odsiew poczty do raportu dziennego, HOM-217). Raty Enei (HOM-217) bez przelewu z kwotą raty dostają ostatnią zaliczkę „Opłata za prąd” w ciągu 31 dni przed terminem; zmiana reguł podnosi `RULES_VERSION`, więc pozycje do decyzji są sprawdzane raz jeszcze. Próba bez zapisu: `docker compose run --rm --no-deps dokumenty python /app/dokumenty.py proba`. Opis dla właściciela, reguły i pomiar: [Finanse: paragony z poczty](../../../../docs/finanse-dokumenty.md).
 
 PDF-y od dowolnych firm (HOM-413): każdy przebieg listuje też dokumenty Paperlessa z tagiem `zalaczniki` (HOM-108; bez kolejki odsiewu), pobiera tylko te do sprawdzenia (nowe albo do 60 dni od daty dokumentu) z treścią i polem „Kwota”, i łączy wydatek o jednej z kwot dokumentu (pole „Kwota”, inaczej kwoty z OCR), od 5 dni przed do 45 dni po dacie dokumentu, z wyrazem nazwy odbiorcy (`destination_name`, ≥4 litery, bez słów ogólnych i miast) w tekście dokumentu. Klucz w stanie: `zal-<id dokumentu>`; stany poza listą: `bez-kwoty`, `przed-firefly`, `bez-transakcji` (także dokument starszy niż rok), `inny-dokument`, `data-niepewna` (data = dzień importu, mail starszy; wraca po zmianie daty). Konto `dopasowanie` musi widzieć te dokumenty (uprawnienie z przepływu przy imporcie); typów dokumentów nie widzi (403), więc o „płatności” decydują słowa w treści.
 
@@ -138,7 +138,7 @@ Kontener `nakladka` (nginx, [`nakladka/nginx.conf`](nakladka/nginx.conf)) słuch
 Tokeny (sam token w pliku, 600, właściciel `claude`):
 
 - Firefly: `/opt/firefly/sekrety/dokumenty-dopasowanie`, Personal Access Token ze strony [/profile/oauth](http://192.168.51.12:8100/profile/oauth) (**Personal Access Tokens → Create new token**); wartość trafia do pliku przez `read -rs`, bez wyświetlania. Plik istnieje od 2026-11-13. Konto `claude` w CT 101 to uid 1000, czyli użytkownik kontenera.
-- Paperless: `/opt/firefly/sekrety/paperless-dopasowanie`, konto `dopasowanie` z prawem podglądu i zmiany dokumentów (zmiana tylko dla pola „Firefly” i tagu `firefly`) ([`deploy/paperless/konto-podgladu.py`](../paperless/konto-podgladu.py) z `KONTO=dopasowanie`, pole i tag: [`dopasowanie-schemat.py`](../paperless/dopasowanie-schemat.py)).
+- Paperless: `/opt/firefly/sekrety/paperless-dopasowanie`, konto `dopasowanie` z prawem podglądu i zmiany dokumentów (zmiana tylko dla pola „Firefly” i tagu `firefly`) ([`deploy/paperless/konto-podgladu.py`](../../../../deploy/paperless/konto-podgladu.py) z `KONTO=dopasowanie`, pole i tag: [`dopasowanie-schemat.py`](../../../../deploy/paperless/dopasowanie-schemat.py)).
 
 Wdrożenie (agent, `ssh docker`; katalogi przed pierwszym `up`, inaczej Docker założy je jako root):
 
@@ -154,7 +154,7 @@ cd /opt/firefly && docker compose up -d dokumenty && docker compose exec dokumen
 
 Paragony ze skanów (HOM-331): drugą kolejkę `/opt/paperless/stan/paragony/kolejka.json` (źródło `skan`) zapisuje krok paragonów w kontenerze `terminy` Paperlessa; `dokumenty` montuje jej katalog tylko do odczytu jako `/kolejka-paragony`. Wpis ma już numer dokumentu, więc nie ma szukania po nazwie pliku. Paragon gotówkowy bez wydatku → `bez-transakcji`; wydatek z innym dokumentem → `inny-dokument`, a krok paragonów dopisuje skan do tej grupy polem „Firefly” (konto `dopasowanie` nie może zmieniać skanów właściciela). Katalog musi istnieć przed `up` (`install -d -o 1000 -g 1000 /opt/paperless/stan/paragony`, robi to wdrożenie Paperlessa).
 
-Odsiew i schemat Paperlessa instaluje `ssh pve-op app-deploy poczta` i `ssh pve-op app-deploy paperless`. Testy: `python3 deploy/firefly/test_dokumenty.py`.
+Odsiew i schemat Paperlessa instaluje `ssh pve-op app-deploy poczta` i `ssh pve-op app-deploy paperless`. Testy: `python3 .ai/modules/firefly/kod/test_dokumenty.py`.
 
 ## Paragony → Spliit (HOM-332)
 
@@ -180,11 +180,11 @@ TEST=$(docker compose exec -T paragony python /app/paragony.py grupa-testowa)
 docker compose exec paragony python /app/paragony.py kontrakt
 ```
 
-Testy: `python3 deploy/firefly/test_paragony.py`.
+Testy: `python3 .ai/modules/firefly/kod/test_paragony.py`.
 
 ## Kopia zapasowa
 
-Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`), także stan strony paragonów (`stan/paragony`) i zdjęcia dla Spliit (`/opt/spliit/paragony`). Dodatkowo `zrzuty-baz` zrzuca co noc bazę (`pg_dump -Fc`) i załączniki Firefly do `/mnt/crucial/zrzuty/firefly/` na `pve` ([nightly-backup](../nightly-backup/README.md)); to część kopii poza domem.
+Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`), także stan strony paragonów (`stan/paragony`) i zdjęcia dla Spliit (`/opt/spliit/paragony`). Dodatkowo `zrzuty-baz` zrzuca co noc bazę (`pg_dump -Fc`) i załączniki Firefly do `/mnt/crucial/zrzuty/firefly/` na `pve` ([nightly-backup](../../../../deploy/nightly-backup/README.md)); to część kopii poza domem.
 
 ## Aktualizacje
 

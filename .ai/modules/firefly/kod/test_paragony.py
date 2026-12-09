@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for paragony.py (HOM-332): python3 deploy/firefly/test_paragony.py"""
+"""Unit tests for paragony.py (HOM-332): python3 .ai/modules/firefly/kod/test_paragony.py"""
 import importlib.util
 import datetime
 import io

@@ -5,7 +5,7 @@ description: Attaches a loan contract to its Firefly liability for the Homepage 
 
 # Procedure: loan contract link
 
-Unit of work: `deploy/firefly/kredyty.py` (state `stan/kredyty.json`, `link_contracts`), run by `dokumenty` after every loop. Module card: [card.md](@/card.md); detail facts: [finance-loans](../../../../okf/finance-loans.md). Commands run in CT 101.
+Unit of work: `.ai/modules/firefly/kod/kredyty.py` (state `stan/kredyty.json`, `link_contracts`), run by `dokumenty` after every loop. Module card: [card.md](@/card.md); detail facts: [finance-loans](../../../../okf/finance-loans.md). Commands run in CT 101.
 
 ## When
 - A loan tile shows an amber logo ring and „⚠️ brak umowy w Paperless”, or the tile „Zobowiązania w Firefly” counts contracts to attach. [`docs/finanse-zobowiazania.md` „Strona Kredyty i pożyczki”]
@@ -19,5 +19,5 @@ Unit of work: `deploy/firefly/kredyty.py` (state `stan/kredyty.json`, `link_cont
 5. A change to `kredyty.py`: tests first, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md) (restarts `dokumenty`).
 
 ## Check
-- `python3 deploy/firefly/test_kredyty.py` green; the dry run lists the loan with a contract; `stan/kredyty.json` has no `blad`.
+- `python3 .ai/modules/firefly/kod/test_kredyty.py` green; the dry run lists the loan with a contract; `stan/kredyty.json` has no `blad`.
 - `kredyty.py` reads Firefly with GET only and writes only the Paperless field `Firefly`; never copy contract numbers or amounts from its output into Linear or a PR.
