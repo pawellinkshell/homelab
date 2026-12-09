@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """HOM-1319: a stack move deploy/<x>/ -> .ai/modules/<x>/kod/ whose diff changes only relative
 Markdown link targets `](…)` keeps the stack class (B) in pr-etykiety, automerge and K3 of
-recenzja-b; any other change stays class C. Own file: #1127/#1129 edit test_automerge*.py."""
+recenzja-b; any other change, including link fixes in a non-.md file (it may be deployed), stays
+class C. Own file: #1127/#1129 edit test_automerge*.py."""
 import os
 import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
+
+import json
 
 from test_k3_stack_move import AGENT, AGENT_YAML, CODEOWNERS, SECRETS, SCRIPT, _mkdtemp, am, gh, rb, reader
 
@@ -39,11 +42,16 @@ def mv(patch, dst=DST, src=SRC, changes=None, **extra):
             "contents_url": "https://api.github.com/repos/o/r/contents/%s?ref=%s" % (dst, HEAD), **extra}
 
 
-A1_FILES = [mv(MD_LINK, README_DST, README_SRC), mv(YAML_COMMENT)]
+A1_FILES = [mv(MD_LINK, README_DST, README_SRC)]
 
 A2_FILES = {
     "code": mv("@@ -2 +2 @@\n-    image: x\n+    image: y"),
     "comment text": mv("@@ -1 +1 @@\n-# stary opis\n+# nowy opis"),
+    "comment text in .py": mv("@@ -1 +1 @@\n-# stary opis\n+# nowy opis", dst=DST[:-4] + "py",
+                              src=SRC[:-4] + "py"),
+    "link in a deployed file": mv(YAML_COMMENT),
+    "link in config.yaml": mv(YAML_COMMENT, dst=DST.replace("compose", "config"),
+                              src=SRC.replace("compose", "config")),
     "link and text": mv("@@ -1 +1 @@\n-# Opis: [README](../a.md)\n+# Nowy opis: [README](../../a.md)"),
     "call in code": mv("@@ -4 +4 @@\n-handlers[0](x)\n+handlers[0](y)", dst=DST[:-4] + "py",
                        src=SRC[:-4] + "py"),
@@ -60,6 +68,24 @@ A2_FILES = {
     "not a stack move": mv(MD_LINK, ".ai/modules/filebrowser/kod/README.md", "deploy/other/README.md"),
     "rename outside kod": mv(MD_LINK, "docs/fb.md", README_SRC),
 }
+
+
+def gh_md(dst_mode="100644", fail=False):
+    """gh() of test_k3_stack_move with README_SRC/README_DST in the base and head trees."""
+    inner = gh(dst_mode=dst_mode, fail=fail, blob=BLOB2)
+    run = inner.new
+
+    def wrap(cmd, **kw):
+        r = run(cmd, **kw)
+        if r.returncode == 0 and "/git/trees/" in cmd[-1]:
+            out = json.loads(r.stdout)
+            head = cmd[-1].split("/git/trees/")[1].startswith(HEAD)
+            out["tree"].append({"path": README_DST if head else README_SRC, "type": "blob", "sha": BLOB2,
+                                "mode": dst_mode if head else "100644"})
+            r = subprocess.CompletedProcess(cmd, 0, json.dumps(out), "")
+        return r
+    inner.new = wrap
+    return inner
 
 
 def setUpModule():
@@ -100,32 +126,33 @@ class ClassTest(unittest.TestCase):
 class K3Test(unittest.TestCase):
     """HOM-1319 A3: K3 of recenzja-b judges a link-only move by its target, with the same mode."""
     MISS = "K3 no Cezar agent has %s in write_paths" % SRC
+    MISS_MD = "K3 no Cezar agent has %s in write_paths" % README_SRC
 
     def k3(self, f):
         return [x for x in rb.findings([f], reader(), ["filebrowser"]) if "K3" in x]
 
     def test_a1_link_only_move_passes_k3(self):
-        with gh(blob=BLOB2):
-            self.assertEqual(self.k3(mv(YAML_COMMENT)), [])
+        with gh_md():
+            self.assertEqual(self.k3(A1_FILES[0]), [])
 
     def test_a2_mode_or_content_keeps_source_k3(self):
-        with gh(blob=BLOB2, dst_mode="100755"):
-            self.assertIn(self.MISS, self.k3(mv(YAML_COMMENT)))
-        with gh(fail=True):
-            self.assertIn(self.MISS, self.k3(mv(YAML_COMMENT)))
+        with gh_md(dst_mode="100755"):
+            self.assertIn(self.MISS_MD, self.k3(A1_FILES[0]))
+        with gh_md(fail=True):
+            self.assertIn(self.MISS_MD, self.k3(A1_FILES[0]))
         with gh(blob=BLOB2):
-            for why in ("code", "comment text", "link in code line"):
+            for why in ("code", "comment text", "link in code line", "link in a deployed file"):
                 self.assertIn(self.MISS, self.k3(A2_FILES[why]), why)
 
     def test_a3_same_rule_as_automerge(self):
-        with gh(blob=BLOB2):
+        with gh_md():
             for f in A1_FILES + list(A2_FILES.values()):
-                if f["filename"] == DST and "mode" not in f:
+                if f["filename"] in (DST, README_DST) and "mode" not in f:
                     self.assertEqual(rb.stack_move(f), am.stack_move(f), f["patch"])
 
 
 class GitModeTest(unittest.TestCase):
-    """The CLI as pr-review-b runs it: a `git mv` plus link fixes is a clean move."""
+    """The CLI as pr-review-b runs it: a `git mv` plus link fixes in .md is a clean move."""
     def git(self, *a):
         subprocess.run(["git", "-C", str(self.d), *a], check=True, capture_output=True)
 
@@ -141,24 +168,31 @@ class GitModeTest(unittest.TestCase):
         self.git("config", "user.name", "t")
         body = "".join("    k%d: v\n" % i for i in range(20))
         self.compose = "# Opis: [README](../../docs/fb.md)\nservices:\n  fb:\n" + body
+        self.readme = "# fb\n\nZobacz [opis](../../docs/fb.md).\n" + body
         for path, text in ((".github/CODEOWNERS", CODEOWNERS), (AGENT_YAML, AGENT),
-                           ("scripts/checks/check_secrets.py", SECRETS), (SRC, self.compose)):
+                           ("scripts/checks/check_secrets.py", SECRETS), (SRC, self.compose),
+                           (README_SRC, self.readme)):
             self.write(path, text)
         self.git("add", "-A")
         self.git("commit", "-qm", "base")
         self.git("checkout", "-qb", "pr")
         (self.d / DST).parent.mkdir(parents=True)
-        self.git("mv", SRC, DST)
 
-    def run_cli(self, text):
-        self.write(DST, text)
+    def run_cli(self, text, src=SRC, dst=DST):
+        self.git("mv", src, dst)
+        self.write(dst, text)
         self.git("commit", "-qam", "pr")
         return subprocess.run(["python3", "-I", str(SCRIPT), "--base", "main"], cwd=self.d,
                               capture_output=True, text=True)
 
     def test_a1_link_fix_passes(self):
-        r = self.run_cli(self.compose.replace("../../docs", "../../../../docs"))
+        r = self.run_cli(self.readme.replace("../../docs", "../../../../docs"), README_SRC, README_DST)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_a2_link_fix_in_deployed_file_keeps_source_k3(self):
+        r = self.run_cli(self.compose.replace("../../docs", "../../../../docs"))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(K3Test.MISS, r.stdout)
 
     def test_a2_other_change_keeps_source_k3(self):
         r = self.run_cli(self.compose.replace("k3: v", "k3: w"))

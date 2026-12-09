@@ -221,11 +221,11 @@ GIT_HEAD_RE = re.compile(r"diff --git |similarity index |rename (from|to) |index
 
 def links_only(name, patch, changes):
     """HOM-1319: the unified diff `patch` of `name` changes only relative Markdown link targets: in
-    every hunk the removed and the added lines are equal once each `](target)` reads `]()`. Outside
-    .md files each changed line must be a `#` comment, so code such as `f[0](x)` stays a change.
+    every hunk the removed and the added lines are equal once each `](target)` reads `]()`. Only
+    .md files: any other file may be deployed (manifest.json `src`) and stays byte-identical.
     `changes` (GitHub: added + removed lines) must match the patch when given. Anything else: False.
-    shortcut: a `#` line inside a string or YAML block scalar counts as a comment; review B reads it."""
-    if not isinstance(patch, str) or not patch:
+    shortcut: no manifest deploys an .md file (12-09); if one ever does, check `src` here too."""
+    if not name.endswith(".md") or not isinstance(patch, str) or not patch:
         return False
     hunks, n, side = [], 0, None
     lines = patch.split("\n")
@@ -240,8 +240,6 @@ def links_only(name, patch, changes):
                 return False
         elif line[:1] in "-+":
             text = LINK_RE.sub("]()", line[1:])
-            if not name.endswith(".md") and not line[1:].lstrip().startswith("#"):
-                return False
             side = hunks[-1][line[:1] == "+"]
             side.append(text)
             n += 1
