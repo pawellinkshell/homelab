@@ -2,9 +2,9 @@
 type: Module
 description: Module wymiana - second FileBrowser Quantum in CT 101 for file exchange with friends, context media of personal-data; configured as the public instance behind Tailscale Funnel, sees only its own folder, files cleaned after 30 days, deployed automatically except data/config.yaml.
 parent: personal-data
-code_refs: [deploy/wymiana/**]
-docs: [deploy/wymiana/README.md, docs/udostepnianie-plikow.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T22:35:00Z}
+code_refs: [.ai/modules/wymiana/kod/**]
+docs: [.ai/modules/wymiana/kod/README.md, docs/udostepnianie-plikow.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T17:34:44Z}
 stale_after: "2027-03-04"
 ---
 # Module: wymiana
@@ -12,11 +12,11 @@ stale_after: "2027-03-04"
 Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`): exchange of files with friends through a browser link. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [exchange-apply-config](@/skills/exchange-apply-config/SKILL.md), [exchange-node-login](@/skills/exchange-node-login/SKILL.md). Sources in brackets.
 
 ## Facts
-- Stack `wymiana` in `/opt/wymiana`, three containers: `filebrowser` (`gtstef/filebrowser` on a `X.Y.Z-stable` tag, 256m), `sprzatanie` (`alpine`, no network, 64m) and the sidecar `tailscale` (node `wymiana`, userspace, 128m); images pinned by digest. `filebrowser` and `sprzatanie` run as `1000:1000` with `cap_drop: ALL` and `no-new-privileges`. [`deploy/wymiana/docker-compose.yml`]
-- Public exposure: `ts-config/serve.json` serves `:443` to `filebrowser:80` with `AllowFunnel` on, and share links use `https://wymiana.tail5ef6d5.ts.net`; Funnel also needs the owner's tailnet policy for this node. Owner consent 2026-11-14 covers this instance only. Whether the node is logged in right now is not a repo fact. [`deploy/wymiana/ts-config/serve.json`; `deploy/wymiana/data/config.yaml` `externalUrl`; compose comments; README]
+- Stack `wymiana` in `/opt/wymiana`, three containers: `filebrowser` (`gtstef/filebrowser` on a `X.Y.Z-stable` tag, 256m), `sprzatanie` (`alpine`, no network, 64m) and the sidecar `tailscale` (node `wymiana`, userspace, 128m); images pinned by digest. `filebrowser` and `sprzatanie` run as `1000:1000` with `cap_drop: ALL` and `no-new-privileges`. [`.ai/modules/wymiana/kod/docker-compose.yml`]
+- Public exposure: `ts-config/serve.json` serves `:443` to `filebrowser:80` with `AllowFunnel` on, and share links use `https://wymiana.tail5ef6d5.ts.net`; Funnel also needs the owner's tailnet policy for this node. Owner consent 2026-11-14 covers this instance only. Whether the node is logged in right now is not a repo fact. [`.ai/modules/wymiana/kod/ts-config/serve.json`; `.ai/modules/wymiana/kod/data/config.yaml` `externalUrl`; compose comments; README]
 - Inside CT 101 the app listens on `127.0.0.1:8140` for tests; no LAN port. [compose `ports`]
 - Sees only `/mnt/crucial/wymiana` (`/srv`, source `wymiana`), besides its own `./data` and cache `/mnt/crucial/cache/wymiana`. [compose `volumes`; config `server.sources`]
-- Login: password only (min 16, no signup, passkey off), session 4 h. [`deploy/wymiana/data/config.yaml` `auth`]
+- Login: password only (min 16, no signup, passkey off), session 4 h. [`.ai/modules/wymiana/kod/data/config.yaml` `auth`]
 - Sharing is the owner's action in the UI: a link with expiry and password, optionally a download limit or „allow create” so a friend can upload; the password goes by another channel. [README „Jak wysłać plik znajomemu”]
 - `sprzatanie` once a day deletes files with `ctime` older than 30 days, then empty folders unchanged that long. [compose `command`]
 - Secrets, names only: `/opt/wymiana/.env` (`TS_AUTHKEY`, used only while the node is logged out) and `/opt/wymiana/admin-password` (vault entry `Wymiana plików — admin`). Standard: [secrets](okf:platform/standards/secrets). [compose; `.env.example`; `docs/sekrety.md`]
@@ -30,7 +30,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Share: a FileBrowser link to one file or folder.
 
 ## Do
-- Change the stack in `deploy/wymiana/`, then follow [DEPLOY.md](@/deploy/DEPLOY.md).
+- Change the stack in `.ai/modules/wymiana/kod/`, then follow [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## Don't
 - Never mount into the app anything but the exchange folder, its data and its cache; never turn on sign-up.

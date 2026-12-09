@@ -11,10 +11,10 @@ invariants:
 documented:
   - id: exchange-folder-only
     rule: Of the shared data only /mnt/crucial/wymiana is mounted; besides it only the app data, its cache and the sidecar state and config.
-    enforced_by: deploy/wymiana/docker-compose.yml (volumes)
+    enforced_by: .ai/modules/wymiana/kod/docker-compose.yml (volumes)
   - id: no-signup
     rule: Sign-up stays off; the panel is public.
-    enforced_by: deploy/wymiana/data/config.yaml (auth.methods.password.signup)
+    enforced_by: .ai/modules/wymiana/kod/data/config.yaml (auth.methods.password.signup)
   - id: funnel-owner-only
     rule: What is public is set by ts-config/serve.json; it changes only through an owner-merged PR.
     enforced_by: scripts/agent/automerge (runtime_file, ts-config goes to the owner)

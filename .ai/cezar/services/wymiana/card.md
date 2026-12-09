@@ -1,11 +1,11 @@
 ---
 type: Module
-description: File exchange with friends (deploy/wymiana): second FileBrowser Quantum behind Tailscale Funnel, 30-day cleanup.
+description: File exchange with friends (.ai/modules/wymiana/kod): second FileBrowser Quantum behind Tailscale Funnel, 30-day cleanup.
 service: wymiana
 domain: personal-data
-code_refs: [deploy/wymiana/**, .ai/cezar/services/wymiana/events.yaml, .ai/cezar/services/wymiana/invariants.yaml, .ai/cezar/services/wymiana/agent.yaml]
-docs: [deploy/wymiana/README.md, docs/udostepnianie-plikow.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T18:59:40Z}
+code_refs: [.ai/modules/wymiana/kod/**, .ai/cezar/services/wymiana/events.yaml, .ai/cezar/services/wymiana/invariants.yaml, .ai/cezar/services/wymiana/agent.yaml]
+docs: [.ai/modules/wymiana/kod/README.md, docs/udostepnianie-plikow.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T17:34:44Z}
 stale_after: "2027-02-18"
 ---
 # Wymiana (service card)

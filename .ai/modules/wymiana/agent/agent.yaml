@@ -14,7 +14,7 @@ context:
   - .ai/modules/wymiana/deploy/DEPLOY.md
   - .ai/domains/personal-data/card.md
   - .ai/domains/personal-data/wiring.yaml
-  - .ai/okf/media.md      # shared media facts; its code_refs cover deploy/wymiana
+  - .ai/okf/media.md      # shared media facts; its code_refs cover .ai/modules/wymiana/kod
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -24,7 +24,7 @@ tools:
   host:
     - ssh pve-op app-diff wymiana
     - ssh pve-op app-deploy wymiana   # or scripts/smoke/wdroz.py wymiana
-write_paths: [deploy/wymiana/**, docs/udostepnianie-plikow.md, .ai/okf/media.md, .ai/modules/wymiana/**]
+write_paths: [.ai/modules/wymiana/kod/**, docs/udostepnianie-plikow.md, .ai/okf/media.md, .ai/modules/wymiana/**]
 never:
   - mount other shared data than /mnt/crucial/wymiana (the app also has ./data and its cache)
   - publish a LAN port (Funnel only)
