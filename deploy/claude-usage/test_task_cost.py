@@ -50,21 +50,6 @@ def advisor_usage():
                            it("message", 1000, 1000, 60_000, 0, 1000)]}
 
 
-def turn(model, inp, out, cr, cw, usd):
-    return [{"type": "session.started", "model": model},
-            {"type": "turn.completed", "usage": {"input": inp, "output": out, "cacheRead": cr,
-                                                 "cacheWrite": cw}, "costUsd": usd}]
-
-
-def run(rid, workflow="pr-review", status="done", branch="", task="", error=None,
-        iterations=1, cost=0.5, created="2026-11-12T10:00:00Z"):
-    return {"id": rid, "workflow": workflow, "status": status, "branch": branch, "task": task,
-            "createdAt": created, "costUsd": cost, "modelIdentity": "anthropic/opus",
-            "inputTokens": 1, "outputTokens": 2,
-            "steps": [{"id": "review", "startedAt": created, "iterations": iterations,
-                       "error": error}]}
-
-
 def step(sid="review", model="opus", cost=0.5, status="done", summary="", tokens=(1000, 100, 700, 200)):
     out = {"runner": "claude", "model": model, "costUsd": cost, "summary": summary}
     if tokens:
@@ -231,22 +216,6 @@ class Pure(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 tc.orca_runs()
 
-    def test_run_issue_branch_then_pr_line(self):
-        self.assertEqual(tc.run_issue({"branch": "pawellinkshell/hom-7-x"}, {}), "HOM-7")
-        self.assertEqual(tc.run_issue({"branch": "x", "task": "PR: #12\nHead: abc"}, {12: "HOM-9"}),
-                         "HOM-9")
-        self.assertIsNone(tc.run_issue({"task": "PR: #13"}, {12: "HOM-9"}))
-
-    def test_parse_events(self):
-        text = 'event: x\ndata: {"type": "a"}\n\ndata: not json\n\ndata: {"type": "b"}\n\n'
-        self.assertEqual([e["type"] for e in tc.parse_events(text)], ["a", "b"])
-
-    def test_run_usage_falls_back_to_run_totals(self):
-        m = tc.run_usage(run("r"), [])
-        self.assertEqual(m["claude-opus"]["output"], 2)
-        self.assertEqual(m["claude-opus"]["usd"], 0.5)
-
-
 class Build(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -263,22 +232,19 @@ class Build(unittest.TestCase):
             f.write(tline("2026-10-01T11:00:00Z", "m4", branch="main", out=1_000_000))  # old
             f.write(tline("2026-11-12T11:00:00Z", "m5", branch="pawellinkshell/hom-8-z",
                           out=1_000_000))  # issue without a PASS PR
-        self.cache = os.path.join(self.tmp.name, "cache.json")
         self.prs = [pr(50, "HOM-5", files=("deploy/media/a", "deploy/media/b", "docs/x.md")),
                     pr(51, "HOM-6", files=("scripts/agent/x",)),
                     pr(52, "HOM-8", comments=(FAIL,))]
-        self.runs = [
-            run("a1", branch="pawellinkshell/hom-5-a", status="failed", iterations=2),
-            run("a2", branch="pawellinkshell/hom-5-a"),
-            run("a3", branch="pawellinkshell/hom-5-a", status="failed",
-                error="You've hit your 5-hour limit · resets 2:10am"),
-            run("a4", branch="pawellinkshell/hom-5-a", status="cancelled"),
-            run("b1", branch="other", task="PR: #51\nHead: x", workflow="homelab-pr"),
-            run("c1", branch="main", cost=2.0),
-            run("c2", branch="main", cost=9.0, created="2026-10-01T00:00:00Z"),
+        self.orca = [
+            orca("a1", branch="pawellinkshell/hom-5-a", status="failed", steps=[step(), step()]),
+            orca("a2", issue="HOM-5"),
+            orca("a3", pr=50, status="failed", taken=("review.failed->failed",),
+                 steps=[step(status="failed", cost=0.0, summary="You've hit your 5-hour limit")]),
+            orca("a4", issue="HOM-5", status="cancelled"),
+            orca("b1", branch="other", task="PR: #51\nHead: x", workflow="homelab-pr"),
+            orca("c1", branch="main", cost=2.0),
+            orca("c2", branch="main", cost=9.0, created="2026-10-01T00:00:00Z"),
         ]
-        self.orca = []
-        self.fetched = []
         self.ledger = os.path.join(self.tmp.name, "z.jsonl")
         with open(self.ledger, "w") as f:
             for typ, issue in (("CI_FAILED", "HOM-5"), ("verification.ci.failed", "HOM-5"),
@@ -291,21 +257,12 @@ class Build(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def events(self, rid):
-        self.fetched.append(rid)
-        return turn("claude-opus-5-5", 10, 1000, 5000, 200, 0.25)
-
     def build(self):
-        def source(name, runs, dump=lambda r: r):
-            if runs is None:
-                return mock.patch.object(tc, name, side_effect=RuntimeError(name + " is down"))
-            return mock.patch.object(tc, name, return_value=dump(runs))
-
+        registry = (mock.patch.object(tc, "orca_runs", side_effect=RuntimeError("rejestr exit 1"))
+                    if self.orca is None else mock.patch.object(tc, "orca_runs", return_value=self.orca))
         with mock.patch.object(tc, "PROJECTS", os.path.join(self.tmp.name, "projects")), \
-                mock.patch.object(tc, "merged_prs", return_value=self.prs), \
-                source("cezar", self.runs, json.dumps), source("orca_runs", self.orca):
-            return tc.build(NOW, 7, fetch_events=self.events, cache_path=self.cache,
-                            ledger=self.ledger, usage_json=self.usage)
+                mock.patch.object(tc, "merged_prs", return_value=self.prs), registry:
+            return tc.build(NOW, 7, ledger=self.ledger, usage_json=self.usage)
 
     def test_task_metrics(self):
         d = self.build()
@@ -317,50 +274,19 @@ class Build(unittest.TestCase):
         self.assertEqual(t["runs"], 4)
         self.assertEqual(t["review_rounds"], 2)  # limit stop and cancelled run are not rounds
         self.assertEqual(t["retries"], 4)  # failed, limit stop, cancelled, one repeated step
-        # CT 103: opus 1M in + 0.1M out = 4 + 2; fable 1M 1 h write = 16; Cezar 4 x 0.25.
+        # CT 103: opus 1M in + 0.1M out = 4 + 2; fable 1M 1 h write = 16; CT 104: 4 steps x 0.5.
         self.assertAlmostEqual(t["usd_ct103"], 22.0)
-        self.assertAlmostEqual(t["usd_cezar"], 1.0)
+        self.assertAlmostEqual(t["usd_cezar"], 2.0)
         self.assertEqual(t["model"], "claude-fable-5-2")
-        self.assertEqual(t["tokens"]["input"], 1_000_000 + 4 * 10)
-        self.assertEqual(t["tokens"]["cache_write"], 1_000_000 + 4 * 200)
+        self.assertEqual(t["tokens"]["input"], 1_000_000 + 5 * 100)
+        self.assertEqual(t["tokens"]["cache_read"], 5 * 700)
+        self.assertEqual(t["tokens"]["cache_write"], 1_000_000 + 5 * 200)
         self.assertEqual(tasks["HOM-6"]["runs"], 1)
         self.assertEqual(tasks["HOM-6"]["type"], "agenci")
 
-    def test_orca_runs_add_to_the_same_task(self):
-        limit = orca("o3", issue="HOM-5", status="failed", cost=0.0, taken=("review.failed->failed",),
-                     steps=[step(status="failed", cost=0.0, summary="You've hit your session limit")])
-        self.orca = [
-            orca("o1", issue="HOM-5"),
-            orca("o2", pr=50, status="failed", steps=[step(cost=0.25), step(cost=0.25)]),
-            limit,
-            orca("o4", cost=3.0),
-        ]
-        d = self.build()
-        t = {x["issue"]: x for x in d["tasks"]}["HOM-5"]
-        self.assertEqual(t["runs"], 4 + 3)
-        self.assertEqual(t["review_rounds"], 2 + 2)  # the Orca limit stop is not a round
-        self.assertEqual(t["retries"], 4 + 3)  # two failed Orca runs and one repeated agent step
-        self.assertAlmostEqual(t["usd_cezar"], 1.0 + 1.0)
-        self.assertEqual(t["tokens"]["cache_read"], 4 * 5000 + 4 * 700)
-        self.assertEqual(d["unattributed"]["cezar_runs"], 2)
-        self.assertEqual(d["unattributed"]["cezar_usd"], 5.0)
-        self.assertEqual(d["missing_sources"], [])
-
-    def test_one_source_down_is_named(self):
+    def test_registry_down_fails(self):
         self.orca = None
-        d = self.build()
-        self.assertEqual(d["missing_sources"], ["orca"])
-        self.assertIn("Orca", d["note"])
-        self.assertAlmostEqual(d["tasks"][0]["usd_cezar"], 1.0)
-        self.orca, self.runs = [orca("o1", issue="HOM-5")], None
-        d = self.build()
-        self.assertEqual(d["missing_sources"], ["cezar"])
-        self.assertIn("Cezar", d["note"])
-        self.assertAlmostEqual(d["tasks"][0]["usd_cezar"], 0.5)
-
-    def test_both_sources_down_fails(self):
-        self.runs = self.orca = None
-        with self.assertRaisesRegex(RuntimeError, "no run source"):
+        with self.assertRaisesRegex(RuntimeError, "rejestr"):
             self.build()
 
     def test_ci_share_limit_and_why(self):
@@ -393,18 +319,6 @@ class Build(unittest.TestCase):
         self.assertEqual(u["cezar_runs"], 1)  # c2 is older than the window
         self.assertEqual(u["cezar_usd"], 2.0)
         self.assertEqual(u["ct103_tokens"], 1_000_000)  # m3 only; m4 too old; m5 has an issue
-
-    def test_finished_runs_are_cached(self):
-        self.build()
-        first = sorted(self.fetched)
-        self.assertEqual(first, ["a1", "a2", "a3", "a4", "b1"])
-        self.fetched.clear()
-        self.runs.append(run("a5", branch="pawellinkshell/hom-5-a", status="running"))
-        self.build()
-        self.assertEqual(self.fetched, ["a5"])
-        self.fetched.clear()
-        self.build()
-        self.assertEqual(self.fetched, ["a5"])  # a running run is fetched again
 
     def test_note_says_estimate(self):
         self.assertIn("szacunek", self.build()["note"])

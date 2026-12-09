@@ -1,11 +1,11 @@
 ---
 type: Module
-description: EZVIZ doorbell proxy in CT 101 (deploy/ezviz-proxy): cloud stream to password RTSP and web player via go2rtc.
+description: EZVIZ doorbell proxy in CT 101 (.ai/modules/ezviz-proxy/kod): cloud stream to password RTSP and web player via go2rtc.
 service: ezviz-proxy
 domain: home
-code_refs: [deploy/ezviz-proxy/**, .ai/cezar/services/ezviz-proxy/events.yaml, .ai/cezar/services/ezviz-proxy/invariants.yaml, .ai/cezar/services/ezviz-proxy/agent.yaml]
-docs: [deploy/ezviz-proxy/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T19:48:51Z}
+code_refs: [.ai/modules/ezviz-proxy/kod/**, .ai/cezar/services/ezviz-proxy/events.yaml, .ai/cezar/services/ezviz-proxy/invariants.yaml, .ai/cezar/services/ezviz-proxy/agent.yaml]
+docs: [.ai/modules/ezviz-proxy/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T10:23:00Z}
 stale_after: "2027-02-18"
 ---
 # EZVIZ doorbell proxy (service card)

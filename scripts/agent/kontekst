@@ -20,15 +20,13 @@ allowed too). The block tells the agent to use it instead of reading .ai/okf/ind
 Tools (HOM-381): agent.yaml `mcp:` lists the MCP servers the session may use besides
 BASE_MCP; handoff passes every other known server as `--disallowedTools mcp__<name>`.
 
-Used by scripts/agent/handoff (import) and by the Cezar workflow homelab-pr (step
-`context`, `--cezar`). Read-only, stdlib only (CT 104 has no PyYAML).
+Used by scripts/agent/handoff (import) and by the Orca workflow homelab-pr (step
+`context`, `--orca`). Read-only, stdlib only (CT 104 has no PyYAML).
 
 Usage:
     scripts/agent/kontekst --issue HOM-381             # labels + description from Linear
     scripts/agent/kontekst --labels paperless           # block for these labels
     scripts/agent/kontekst --labels paperless --deny-mcp  # --disallowedTools values
-    scripts/agent/kontekst --cezar                      # Cezar step: task of $CEZ_RUN_ID →
-                                                        # <git dir>/cezar-kontekst.md, exit 0
     scripts/agent/kontekst --orca                       # Orca step: task of $ORCA_RUN_FILE →
                                                         # <git dir>/orca-kontekst.md, exit 0
 """
@@ -40,7 +38,6 @@ import os
 import re
 import subprocess
 import sys
-import urllib.request
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
@@ -51,7 +48,6 @@ BASE_MCP = ("okf", "claude_ai_Linear")          # every session keeps these
 KNOWN_MCP = ("okf", "przegladarka", "paperless")  # servers installed in CT 103/104 (docs)
 FIELD_RE = re.compile(r"^\s*\**Obszar\**\s*[:/]\s*\**\s*([\w./-]+)", re.I | re.M)
 ISSUE_RE = re.compile(r"\bHOM-\d{1,5}\b")
-CEZAR_API = os.environ.get("CEZ_TRIAGE_API", "http://127.0.0.1:4321/api/v1")
 LINEAR = os.environ.get("KONTEKST_LINEAR", str(REPO / "scripts/agent/linear"))
 MARK = "Bounded Context (HOM-381)"
 # HOM-514: each agent's own memory, outside git like the global memory (CT 103 only;
@@ -378,16 +374,6 @@ def labels_of(issue):
             if ((n.get("parent") or {}).get("name") or "").lower() == "obszar"]
 
 
-def cezar_task():
-    run_id = os.environ.get("CEZ_RUN_ID")
-    if not run_id:
-        return None
-    with urllib.request.urlopen(CEZAR_API + "/runs", timeout=10) as r:
-        runs = json.load(r)
-    run = next((x for x in runs if x.get("id") == run_id), None)
-    return (run.get("task") or run.get("title") or "") if run else None
-
-
 def orca_task():
     """Task of the Orca run in $ORCA_RUN_FILE (HOM-657); None without a run file."""
     path = os.environ.get("ORCA_RUN_FILE")
@@ -403,17 +389,16 @@ def git_dir():
     return r.stdout.strip() if not r.returncode else None
 
 
-def cezar(task=None, engine="cezar"):
-    """Cezar/Orca step: write the block for the run's task; never fails the run."""
+def run_step(task=None):
+    """Orca step: write the block for the run's task; never fails the run."""
     try:
         if task is None:
-            task = orca_task() if engine == "orca" else cezar_task()
+            task = orca_task()
     except Exception as e:  # noqa: BLE001 - the step must not stop the run
         print(f"kontekst: cannot read the task ({str(e)[:160]}); no Bounded Context, run continues")
         return 0
     if task is None:
-        src = "ORCA_RUN_FILE" if engine == "orca" else "CEZ_RUN_ID"
-        print(f"kontekst: no task (no {src} or run not found); run continues")
+        print("kontekst: no task (no ORCA_RUN_FILE); run continues")
         return 0
     labels = []
     m = ISSUE_RE.search(task)
@@ -422,7 +407,7 @@ def cezar(task=None, engine="cezar"):
         labels = labels or []
     tgts = targets(labels, task)
     gd = git_dir()
-    path = Path(gd) / f"{engine}-kontekst.md" if gd else None
+    path = Path(gd) / "orca-kontekst.md" if gd else None
     if not tgts:
         if path and path.exists():
             path.unlink()
@@ -430,7 +415,7 @@ def cezar(task=None, engine="cezar"):
         extra = f" (paths fit several agents: {', '.join(many)})" if len(many) > 1 else ""
         print(f"kontekst: the task names no Obszar from .ai/cezar/obszary.yaml{extra}; agent reads the OKF index")
         return 0
-    text = build(tgts, memory=False)  # HOM-514: Cezar keeps its own memory rules
+    text = build(tgts, memory=False)  # HOM-514: the run keeps its own memory rules
     if path:
         path.write_text(text, encoding="utf-8")
     print(f"kontekst: {', '.join(f'{k} {n}' for _, k, n in tgts)} → {path} ({len(text)} chars)")
@@ -443,13 +428,10 @@ def main(argv=None):
     ap.add_argument("--labels", default="", help="comma-separated Obszar labels")
     ap.add_argument("--text-file", help="task text (description) from a file, - = stdin")
     ap.add_argument("--deny-mcp", action="store_true", help="print --disallowedTools values")
-    ap.add_argument("--cezar", action="store_true", help="Cezar step (see module doc)")
     ap.add_argument("--orca", action="store_true", help="Orca step: task from $ORCA_RUN_FILE")
     a = ap.parse_args(argv)
-    if a.cezar:
-        return cezar()
     if a.orca:
-        return cezar(engine="orca")
+        return run_step()
     labels = [l.strip() for l in a.labels.split(",") if l.strip()]
     text = ""
     if a.text_file:

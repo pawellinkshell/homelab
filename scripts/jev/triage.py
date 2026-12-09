@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Jev triage at the start of a Cezar run (HOM-73), SHADOW mode.
+"""Jev triage at the start of an Orca run (HOM-73, HOM-657), SHADOW mode.
 
-The first step of the Cezar workflows `homelab-pr` and `pve-diagnoza` is a command step:
+The first step of the workflows `homelab-pr` and `pve-diagnoza` is a command step:
     python3 -I /usr/local/lib/jev-gate/triage.py
-cezar-repo-sync installs this file root-owned from origin/main (next to jev.py), so an
-agent in the run worktree cannot change it. It reads the run's task from the local Cezar
-API ($CEZ_RUN_ID), asks Jev three questions in two passes with the workflow options in
+It is installed root-owned from origin/main (next to jev.py), so an agent in the run
+worktree cannot change it. It reads the run's task from the Orca run file
+($ORCA_RUN_FILE), asks Jev three questions in two passes with the workflow options in
 reversed order, and records the decision:
   - in the step output (the run report),
   - in "$(git rev-parse --git-dir)/triage.json",
   - as one line in $CEZ_SHARED_CACHE_DIR/triage-shadow.jsonl (shadow log for the
     comparison after ~20 tasks, before any enforcement).
 Shadow mode: it never blocks and never comments in Linear. It always exits 0; a Jev or
-API error becomes the decision "no-triage" with the reason.
+read error becomes the decision "no-triage" with the reason.
 
 Thresholds come from the HOM-72 measurement (docs/jev.md):
   - workflow `choice`: 89% accuracy, 100% order-stable on 70 HOM issues;
@@ -31,12 +31,10 @@ import os
 import re
 import subprocess
 import sys
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jev  # noqa: E402
 
-API = os.environ.get("CEZ_TRIAGE_API", "http://127.0.0.1:4321/api/v1")
 MAX_TEXT = 6000  # characters of task text sent to Jev
 
 # Option texts are the ones measured in HOM-72 (scripts/jev/measure.py imports them).
@@ -127,12 +125,6 @@ def comment_text(missing):
             + "Uzupełnij zadanie i uruchom je ponownie.")
 
 
-def run_record(run_id):
-    with urllib.request.urlopen(API + "/runs", timeout=10) as r:
-        runs = json.load(r)
-    return next((x for x in runs if x.get("id") == run_id), None)
-
-
 def git_dir():
     try:
         return subprocess.run(["git", "rev-parse", "--absolute-git-dir"], capture_output=True,
@@ -178,12 +170,12 @@ def triage(text, run_workflow=None, decide=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--task-file", help="task text from a file instead of the Cezar/Orca run")
+    ap.add_argument("--task-file", help="task text from a file instead of the Orca run")
     ap.add_argument("--workflow", help="workflow the run uses (with --task-file)")
     ap.add_argument("--dry-run", action="store_true", help="print only, write no files")
     a = ap.parse_args(argv)
 
-    run_id, text, wf = os.environ.get("CEZ_RUN_ID"), None, a.workflow
+    run_id, text, wf = None, None, a.workflow
     try:
         if a.task_file:
             with open(a.task_file, encoding="utf-8") as f:
@@ -193,15 +185,11 @@ def main(argv=None):
                 run = json.load(f)
             run_id = run.get("id") or os.environ.get("ORCA_RUN_ID")
             text, wf = run.get("task") or run.get("title") or "", wf or run.get("workflow")
-        elif run_id:
-            run = run_record(run_id)
-            if run:
-                text, wf = run.get("task") or run.get("title") or "", wf or run.get("workflow")
     except Exception as e:
         print("Jev triage (SHADOW): no-triage\n  cannot read the task: %s" % str(e)[:200])
         return 0
     if text is None:
-        print("Jev triage (SHADOW): no-triage\n  no task (no ORCA_RUN_FILE or CEZ_RUN_ID, or run not found); the run continues")
+        print("Jev triage (SHADOW): no-triage\n  no task (no ORCA_RUN_FILE); the run continues")
         return 0
 
     rec = triage(text, wf)

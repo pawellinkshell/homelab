@@ -226,6 +226,9 @@ def git_files(base, head="HEAD"):
             f["previous_filename"] = old
             if code == "R100":  # the files API's `changes`: an exact rename changes no line
                 f["changes"] = 0
+            else:  # HOM-1319: the files API's `patch`, so a link-only stack move keeps its class
+                f["patch"] = git("--literal-pathspecs", "diff", "--no-color", "-U0", "-M",
+                                 "%s...%s" % (base, head), "--", old, f["filename"])
         files.append(f)
     return files
 
@@ -250,7 +253,7 @@ def gh_pr(number):
     pr = json.loads(gh("pr", "view", str(number), "--json", "title,body,author,commits"))
     files = []
     for page in gh("api", "--paginate", "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number,
-                   "--jq", ".[] | {filename, status, previous_filename, changes}").splitlines():
+                   "--jq", ".[] | {filename, status, previous_filename, changes, patch}").splitlines():
         if page.strip():
             files.append({k: v for k, v in json.loads(page).items() if v is not None})
     # `gh pr view` has no parents (HOM-1259): merge commits, any subject (HOM-1242), come from REST.
