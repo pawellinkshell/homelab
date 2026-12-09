@@ -192,9 +192,10 @@ def gh_merge_base(head):
     return base if isinstance(base, str) and SHA_RE.fullmatch(base) else None
 
 
-def gh_same_entry(f):
+def gh_same_entry(f, mode_only=False):
     """GitHub path: the rename source at the merge base of main and the head has the mode and
-    blob of the target at the head. GitHub's `changes` counts lines, not the executable bit.
+    blob (`mode_only`: the mode; HOM-1319) of the target at the head, whose blob is the entry's
+    `sha`. GitHub's `changes` counts lines, not the executable bit.
     shortcut: the base branch is main (the only one automerge merges into); upgrade if that changes."""
     m = re.search(r"[?&]ref=([0-9a-f]{40})(?:&|$)", f.get("contents_url") or "")
     if not m:
@@ -206,8 +207,62 @@ def gh_same_entry(f):
     a, b = gh_tree(base), gh_tree(head)
     if not a or not b:
         return False
-    src = a.get(f["previous_filename"])
-    return src is not None and src == b.get(f["filename"]) and src[1] == f.get("sha")
+    src, dst = a.get(f["previous_filename"]), b.get(f["filename"])
+    return (src is not None and dst is not None and dst[1] == f.get("sha")
+            and (src[0] == dst[0] if mode_only else src == dst))
+
+
+# HOM-1319: `](target)` of a relative Markdown link: no scheme, no `//`, no space or parenthesis
+LINK_RE = re.compile(r"\]\((?![A-Za-z][\w+.-]*:|//)[^\s()<>]*\)")
+# git diff headers before the first hunk that change nothing (mode, new or deleted file do)
+GIT_HEAD_RE = re.compile(r"diff --git |similarity index |rename (from|to) |index [0-9a-f]+\.\.[0-9a-f]+ 1[0-7]{5}$|--- |\+\+\+ ")
+
+
+def links_only(name, patch, changes):
+    """HOM-1319: the unified diff `patch` of `name` changes only relative Markdown link targets: in
+    every hunk the removed and the added lines are equal once each `](target)` reads `]()`. Outside
+    .md files each changed line must be a `#` comment, so code such as `f[0](x)` stays a change.
+    `changes` (GitHub: added + removed lines) must match the patch when given. Anything else: False.
+    shortcut: a `#` line inside a string or YAML block scalar counts as a comment; review B reads it."""
+    if not isinstance(patch, str) or not patch:
+        return False
+    hunks, n, side = [], 0, None
+    lines = patch.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    for line in lines:
+        if line.startswith("@@ "):
+            hunks.append(([], []))
+            side = None
+        elif not hunks:
+            if not GIT_HEAD_RE.match(line):
+                return False
+        elif line[:1] in "-+":
+            text = LINK_RE.sub("]()", line[1:])
+            if not name.endswith(".md") and not line[1:].lstrip().startswith("#"):
+                return False
+            side = hunks[-1][line[:1] == "+"]
+            side.append(text)
+            n += 1
+        elif line.startswith("\\"):  # `\ No newline at end of file` belongs to the line above
+            if side is not None:
+                side.append(line)
+        elif line.startswith(" "):
+            side = None
+        else:
+            return False
+    return (bool(hunks) and n > 0 and all(a == b for a, b in hunks)
+            and (changes is None or changes == n))
+
+
+def content_free(f):
+    """HOM-1280/HOM-1319: a rename is clean when it keeps mode and blob, or keeps the mode and
+    changes only relative link targets (links_only()). The one content rule of K3, automerge
+    stack_move() and pr-etykiety; git mode sets `same_entry`/`same_mode`, GitHub is asked here."""
+    if f.get("changes") == 0:
+        return bool(f.get("same_entry") or gh_same_entry(f))
+    return links_only(f["filename"], f.get("patch"), f.get("changes")) and bool(
+        f.get("same_mode") or gh_same_entry(f, mode_only=True))
 
 
 def stack_move(f):
@@ -215,11 +270,10 @@ def stack_move(f):
     and blob: the path rule of automerge stack_move() (HOM-1278) without its class part, which K1
     and automerge keep; test_k3_stack_move.py holds them consistent (no import: this file runs
     alone). Git mode checks the entries in git_files(); a GitHub entry is checked here, and an
-    unreadable mode keeps the source judged."""
+    unreadable mode keeps the source judged. HOM-1319: content_free() also lets link fixes pass."""
     m = re.match(r"\.ai/modules/([^/]+)/kod/", f["filename"])
-    return bool(m and f.get("changes") == 0
-                and (f.get("previous_filename") or "").startswith("deploy/%s/" % m.group(1))
-                and (f.get("same_entry") or gh_same_entry(f)))
+    return bool(m and (f.get("previous_filename") or "").startswith("deploy/%s/" % m.group(1))
+                and content_free(f))
 
 
 def findings(files, read, agents):
@@ -275,11 +329,12 @@ def git(*args, text=True):
     return os.fsdecode(r.stdout)
 
 
-def same_entry(ref_a, path_a, ref_b, path_b):
-    """True when both tree entries have the same mode and blob; a failed lookup is no match
-    (an unverified move keeps its source judged by K3)."""
+def same_entry(ref_a, path_a, ref_b, path_b, mode_only=False):
+    """True when both tree entries have the same mode and blob (`mode_only`: mode, HOM-1319); a
+    failed lookup is no match (an unverified move keeps its source judged by K3)."""
     def entry(ref, path):
-        return git("ls-tree", "--full-tree", ref, "--", path).split("\t", 1)[0]
+        e = git("ls-tree", "--full-tree", ref, "--", path).split("\t", 1)[0]
+        return e.split(" ", 1)[0] if mode_only else e
     try:
         return entry(ref_a, path_a) == entry(ref_b, path_b) != ""
     except RuntimeError:
@@ -299,11 +354,15 @@ def git_files(base, head):
             # (reordered lines score 100), so mode and blob must be the same (HOM-1280)
             if st == "R100" and same_entry(merge_base, f["previous_filename"], head, f["filename"]):
                 f["changes"], f["same_entry"] = 0, True
+            elif same_entry(merge_base, f["previous_filename"], head, f["filename"], mode_only=True):
+                f["same_mode"] = True  # HOM-1319: a link-only move needs the mode, see content_free()
         else:
             f = {"filename": next(fields),
                  "status": {"A": "added", "D": "removed"}.get(st[:1], "modified")}
         if f["status"] != "removed":
-            d = git("diff", "--no-color", "-U0", merge_base, head, "--", f["filename"])
+            # a rename diffs against its source, as GitHub's `patch` does (HOM-1319)
+            d = git("diff", "--no-color", "-U0", "-M", merge_base, head, "--",
+                    *([f["previous_filename"]] if f["status"] == "renamed" else []), f["filename"])
             f["patch"] = None if "Binary files" in d and "@@" not in d else d
         files.append(f)
     return files
