@@ -188,7 +188,7 @@ class ResolverTest(unittest.TestCase):
 
     def test_a1_paths_of_today(self):
         kod = {p.parent.name for p in ROOT.glob(".ai/modules/*/kod") if p.is_dir()}  # moved stacks (HOM-1258)
-        names = sorted({p.name for p in (ROOT / "deploy").iterdir() if p.is_dir()} | kod)
+        names = sorted({p.name for p in (ROOT / "deploy").iterdir() if p.is_dir() and wdrozenia.ma_pliki(p)} | kod)
         want = [(n, ROOT / ".ai/modules" / n / "kod" if n in kod else ROOT / "deploy" / n) for n in names]
         self.assertEqual(list(wdrozenia.katalogi(ROOT).items()), want)
         old = [p.relative_to(ROOT).as_posix() for pat in ("*.timer", "*.timer.conf", "*-time.conf")

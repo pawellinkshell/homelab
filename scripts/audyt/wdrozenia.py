@@ -26,10 +26,15 @@ ROOT = HERE.parents[1]
 PLIK = "fabryka.html"
 
 
+def ma_pliki(folder):
+    """False for a leftover of a moved or deleted stack that holds only __pycache__ (HOM-1365)."""
+    return any(f.is_file() and "__pycache__" not in f.relative_to(folder).parts for f in folder.rglob("*"))
+
+
 def katalogi(root):
     """{name: folder} of every directory a resolver pattern holds; a new copy wins (HOM-1117)."""
     names = {p.relative_to(root).parts[pat.split("/").index("{x}")]
-             for pat in stosy.KORZENIE for p in root.glob(pat.format(x="*")) if p.is_dir()}
+             for pat in stosy.KORZENIE for p in root.glob(pat.format(x="*")) if p.is_dir() and ma_pliki(p)}
     return {n: root / stosy.katalog(n, root=root) for n in sorted(names)}
 
 
