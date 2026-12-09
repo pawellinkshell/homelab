@@ -10,10 +10,13 @@ as it is):
   czeka-na-właściciela  the Linear issue has that label
   recenzja:pass|fail    the Cezar pr-review comment marker for the current head SHA; a push
                         without a new review removes the label
-  do-wdrożenia|wdrożone|wycofane  a merged PR that changes a stack with a manifest.json
-                        (deploy/<x>/ or .ai/modules/<x>/kod/, scripts/smoke/stosy.py);
-                        `renowacja` (HOM-582) or the agent (--wdrozone) switches it to wdrożone
-                        after deploy and drift check, renowacja to wycofane after a rollback
+  do-wdrożenia|wdrożone|wycofane  a merged PR that changes a deployed file of a stack: its
+                        manifest.json, a file the manifest lists, or a Dockerfile (deploy/<x>/
+                        or .ai/modules/<x>/kod/, scripts/smoke/stosy.py); otherwise do-wdrożenia
+                        is removed (HOM-1347). `renowacja` (HOM-582), the agent (--wdrozone) or the
+                        daily --uzgodnij switches it to wdrożone after deploy and drift check,
+                        renowacja to wycofane after a rollback. Drift cannot see an image rebuild,
+                        so a Dockerfile without `build` in the manifest stays do-wdrożenia
 
 Usage:
     scripts/agent/pr-etykiety 481 482          # compute and set
@@ -21,6 +24,8 @@ Usage:
     scripts/agent/pr-etykiety 481 --wdrozone   # deployed and verified: do-wdrożenia -> wdrożone
     scripts/agent/pr-etykiety 481 --bez-linear # GitHub Actions: no Linear token
     scripts/agent/pr-etykiety 470 471 --drift /tmp/drift.json   # deployed per `pve-op drift json`
+    scripts/agent/pr-etykiety --uzgodnij       # every merged do-wdrożenia PR against drift now
+                                               # (ct103-zadanie higiena, daily)
 Exit codes: 0 done, 1 a PR failed (others still processed), 2 bad usage.
 """
 import argparse
@@ -114,11 +119,38 @@ def recenzja(comments, sha):
     return verdict if verdict in ("pass", "fail") else None
 
 
-def deploy_dirs(files, root=REPO):
+def stack_files(files, root=REPO):
+    """(stack, path inside it, manifest entry or None) for each changed file of a stack with a manifest."""
     # loaded here, not at the top: pr-review form_check runs klasa() from a tree without scripts/smoke
     stosy = _load("stosy_mod", HERE.parent / "smoke" / "stosy.py")
-    names = {stosy.stos_z_sciezki(f["filename"]) for f in files} - {None}
-    return {x for x in names if (root / stosy.manifest(x, root=root)).exists()}
+    for f in files:
+        path = f["filename"]
+        name = stosy.stos_z_sciezki(path)
+        if not name:
+            continue
+        manifest = root / stosy.manifest(name, root=root)
+        if not manifest.exists():
+            continue
+        # matched inside the stack dir, so a PR from before a stack move still hits today's manifest
+        rel = re.sub(r"^(deploy/[^/]+|\.ai/modules/[^/]+/kod)/", "", path)
+        entries = json.loads(manifest.read_text(encoding="utf-8")).get("files", [])
+        yield name, rel, next((e for e in entries if e.get("src") == rel), None)
+
+
+def is_dockerfile(rel):
+    return rel.rsplit("/", 1)[-1] == "Dockerfile"
+
+
+def deploy_dirs(files, root=REPO):
+    """Stacks of which the PR changes something a deploy delivers (HOM-1347)."""
+    return {name for name, rel, entry in stack_files(files, root)
+            if entry or rel == "manifest.json" or is_dockerfile(rel)}
+
+
+def unbuilt(files, root=REPO):
+    """True when a changed Dockerfile has no `build` in the manifest: no deploy rebuilds its image."""
+    return any(is_dockerfile(rel) and not (entry or {}).get("build")
+               for _, rel, entry in stack_files(files, root))
 
 
 def deployed(dirs, drift):
@@ -141,11 +173,13 @@ def desired(pr, files, comments, issue_labels, wdrozone=False, root=REPO, drift=
     current = {l["name"] for l in pr.get("labels", [])}
     dirs = deploy_dirs(files, root)
     if pr.get("state") == "MERGED" and dirs:
-        done = wdrozone or WDROZONE in current or deployed(dirs, drift)
+        done = wdrozone or WDROZONE in current or (deployed(dirs, drift) and not unbuilt(files, root))
         out["wdrozenie"] = ({WDROZONE} if done else {WYCOFANE} if WYCOFANE in current
                             else {DO_WDROZENIA})
     elif wdrozone:
         out["wdrozenie"] = {WDROZONE}
+    elif pr.get("state") == "MERGED" and DO_WDROZENIA in current:
+        out["wdrozenie"] = current & {WDROZONE, WYCOFANE}  # nothing to deploy: drop do-wdrożenia
     return out
 
 
@@ -219,6 +253,8 @@ def run_one(number, args, existing):
     comments = [c.get("body", "") for c in gh_pages("repos/{owner}/{repo}/issues/%d/comments?per_page=100" % number)]
     labels = None if args.bez_linear else issue_labels(pr.get("body"))
     want = desired(pr, files, comments, labels, args.wdrozone, drift=args.drift_data)
+    if args.uzgodnij:  # old merged PRs: their klasa and recenzja labels stay as merged
+        want = {"wdrozenie": want["wdrozenie"]} if "wdrozenie" in want else {}
     current = {l["name"] for l in pr["labels"]}
     add, remove = plan(current, want)
     line = " ".join(["#%d" % number] + ["+" + a for a in add] + ["-" + r for r in remove]) \
@@ -240,13 +276,25 @@ def run_one(number, args, existing):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("pr", type=int, nargs="+")
+    ap.add_argument("pr", type=int, nargs="*")
+    ap.add_argument("--uzgodnij", action="store_true", help="recheck the deploy label of every "
+                    "merged do-wdrożenia PR against `pve-op drift json`")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--wdrozone", action="store_true", help="deployed and verified")
     ap.add_argument("--drift", metavar="FILE", help="`ssh pve-op drift json` output ('-' = run it): "
                     "a merged PR whose deploy dirs are all `ok` becomes wdrożone")
     ap.add_argument("--bez-linear", action="store_true", help="skip Linear (rodzaj, czeka)")
     args = ap.parse_args(argv)
+    if bool(args.pr) == args.uzgodnij:
+        ap.error("give PR numbers or --uzgodnij")
+    if args.uzgodnij:
+        found = json.loads(gh("pr", "list", "--state", "merged", "--label", DO_WDROZENIA,
+                              "--limit", "300", "--json", "number"))
+        if not found:
+            print("pr-etykiety: no merged PR waits for a deploy")
+            return 0
+        args.pr = [p["number"] for p in found]
+        args.drift, args.bez_linear = args.drift or "-", True
     args.drift_data = None
     if args.drift:
         try:
@@ -258,7 +306,7 @@ def main(argv=None):
     existing = set()
     if not args.dry_run:
         existing = {l["name"] for l in json.loads(gh("label", "list", "--limit", "500", "--json", "name"))}
-    rc = 0
+    rc = 1 if args.uzgodnij and args.drift_data is None else 0
     for n in args.pr:
         try:
             run_one(n, args, existing)
