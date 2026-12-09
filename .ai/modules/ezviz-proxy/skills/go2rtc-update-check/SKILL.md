@@ -1,11 +1,11 @@
 ---
 name: go2rtc-update-check
-description: Re-checks the go2rtc web player hardening (password, api.allow_paths, exec.allow_paths, rejected exec:/echo:/expr: sources) after a go2rtc version bump in deploy/ezviz-proxy/docker-compose.yml, and that the HA RTSP stream still plays; run on every go2rtc Renovate PR or deploy, or when port 1984 answers on a path it should not.
+description: Re-checks the go2rtc web player hardening (password, api.allow_paths, exec.allow_paths, rejected exec:/echo:/expr: sources) after a go2rtc version bump in .ai/modules/ezviz-proxy/kod/docker-compose.yml, and that the HA RTSP stream still plays; run on every go2rtc Renovate PR or deploy, or when port 1984 answers on a path it should not.
 ---
 
 # Procedure: go2rtc update check
 
-Unit of work: the `go2rtc` service in `deploy/ezviz-proxy/docker-compose.yml:25-43` and `deploy/ezviz-proxy/go2rtc.yaml`. Module card: [card.md](@/card.md); deploy: [DEPLOY.md](@/deploy/DEPLOY.md).
+Unit of work: the `go2rtc` service in `.ai/modules/ezviz-proxy/kod/docker-compose.yml:25-43` and `.ai/modules/ezviz-proxy/kod/go2rtc.yaml`. Module card: [card.md](@/card.md); deploy: [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## When
 - A go2rtc tag or digest changed (Renovate, automerged for patch/minor/digest and deployed by renowacja). [`renovate.json:51-77`; `deploy/smoke/renowacja.py:72`]
