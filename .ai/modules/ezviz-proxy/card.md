@@ -4,7 +4,7 @@ description: Module ezviz-proxy - EZVIZ DP2C doorbell live view in CT 101 (pyezv
 parent: home
 code_refs: [.ai/modules/ezviz-proxy/kod/**]
 docs: [.ai/modules/ezviz-proxy/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T10:23:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T11:55:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: ezviz-proxy
@@ -23,7 +23,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Autom
 - Events: emits `automation.doorbell.streamed`; consumes `integration.pr.merged`. Carriers: [events.yaml](@/agent/events.yaml); other sides: the domain `wiring.yaml`.
 - Backup: `/opt/ezviz-proxy` (config, `.env`, token) on the CT 101 disk, nightly vzdump `all=1`; the image rebuilds from the repo. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”]
 - Monitoring: Gatus „Wizjer EZVIZ” (`http://192.168.51.12:1984/`, page only, every 2 min); smoke `ezviz-proxy` checks container state only, the stream is checked in HA. [`deploy/homepage/gatus/config.yaml:152-156`; `deploy/smoke/smoke.py:669-670`]
-- Updates: Renovate group „Proxy wizjera EZVIZ” (all of `.ai/modules/ezviz-proxy/kod/**`; Python 3.13.x only); a compose-only go2rtc patch/minor/digest PR is automerged (Saturday, release ≥ 3 days) and deployed by renowacja (`AUTO`); a PR that also touches the image files gets no auto deploy; WUD skips the local image (`wud.watch=false`). [`renovate.json:51-77,137-141,154-158`; `deploy/smoke/renowacja.py:72,645-649`]
+- Updates: Renovate group „Proxy wizjera EZVIZ” (all of `.ai/modules/ezviz-proxy/kod/**`; Python 3.13.x only); a compose-only go2rtc patch/minor/digest PR is automerged (Saturday, release ≥ 3 days) and deployed by renowacja (`AUTO`); a PR that also touches the image files gets no auto deploy; WUD skips the local image (`wud.watch=false`). [`renovate.json:51-77,129-133,146-150`; `deploy/smoke/renowacja.py:105-110,785-792`]
 
 ## Glossary
 - VTM: EZVIZ cloud streaming protocol; the doorbell's only video path.
