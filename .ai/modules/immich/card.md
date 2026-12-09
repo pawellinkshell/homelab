@@ -2,9 +2,9 @@
 type: Module
 description: Module immich - the photo and video library (Immich server, machine learning, Valkey, Postgres) in CT 101, context media of personal-data; storage, access, OIDC, duplicates.
 parent: personal-data
-code_refs: [deploy/immich/**, scripts/immich/**]
-docs: [deploy/immich/README.md, docs/immich-duplikaty.md, docs/service-addresses.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:30:00Z}
+code_refs: [.ai/modules/immich/kod/**, scripts/immich/**]
+docs: [.ai/modules/immich/kod/README.md, docs/immich-duplikaty.md, docs/service-addresses.md, docs/aktualizacje.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T13:02:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: immich
@@ -12,15 +12,15 @@ stale_after: "2027-03-04"
 Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `media`, aggregate Zdjęcie): the owner's photo and video library; agents only read and measure. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md); procedures: [duplicates-report](@/skills/duplicates-report/SKILL.md), [version-upgrade](@/skills/version-upgrade/SKILL.md), [oidc-login](@/skills/oidc-login/SKILL.md). Sources in brackets.
 
 ## Facts
-- Stack `immich` in `/opt/immich`: `immich-server` (`immich_server`), `immich-machine-learning` (model cache in volume `model-cache`), `redis` (Valkey 9), `database` (`immich_postgres`, Postgres 14 with vectorchord). Server and ML images are pinned to the same tag (v3.4.2 on main); `IMMICH_VERSION` in `.env` is no longer used. [`deploy/immich/docker-compose.yml`]
+- Stack `immich` in `/opt/immich`: `immich-server` (`immich_server`), `immich-machine-learning` (model cache in volume `model-cache`), `redis` (Valkey 9), `database` (`immich_postgres`, Postgres 14 with vectorchord). Server and ML images are pinned to the same tag (v3.4.2 on main); `IMMICH_VERSION` in `.env` is no longer used. [`.ai/modules/immich/kod/docker-compose.yml`]
 - Memory limits: server 2g (peak 1.26 GB, HOM-358), ML 1280m (models ~1 GB loaded), Valkey 256m, Postgres 2g (HOM-542). [compose `mem_limit` comments]
-- Storage: `UPLOAD_LOCATION` in `.env` → container `/data` (the library on `/mnt/crucial/immich`, originals in `library/admin/<year>/<MM>/<DD>/`); database in `DB_DATA_LOCATION` (`postgres/`); the override mounts all of `/mnt/crucial` read-only as `/external`. `generated.md` cannot see these paths (they come from `.env`). [compose `volumes`; `deploy/immich/docker-compose.override.yml`; `deploy/immich/README.md` „Poza repo”; `docs/service-addresses.md`]
+- Storage: `UPLOAD_LOCATION` in `.env` → container `/data` (the library on `/mnt/crucial/immich`, originals in `library/admin/<year>/<MM>/<DD>/`); database in `DB_DATA_LOCATION` (`postgres/`); the override mounts all of `/mnt/crucial` read-only as `/external`. `generated.md` cannot see these paths (they come from `.env`). [compose `volumes`; `.ai/modules/immich/kod/docker-compose.override.yml`; `.ai/modules/immich/kod/README.md` „Poza repo”; `docs/service-addresses.md`]
 - Access: `http://192.168.51.12:2283` (published on all addresses of CT 101, `0.0.0.0:2283`; alias `immich.home` from the router reservation, used by the iPhone app); `https://lab.home:2283` through Caddy in CT 107; tailnet `https://immich.tail5ef6d5.ts.net` from node `immich` of the [tailnet](okf:platform/services/tailnet) stack (Serve `:443` → `http://192.168.51.12:2283`), no sidecar in this stack. [compose `ports`; `deploy/lab/Caddyfile`; `deploy/tailnet/docker-compose.yml`, `deploy/tailnet/ts-config/immich/serve.json`; `docs/service-addresses.md`]
-- Login: password everywhere; Pocket ID (OIDC, [sso](okf:platform/standards/sso)) works only under `https://lab.home:2283`. OAuth settings and the client secret live in the Immich database (admin UI), never in `.env`. `immich_server` trusts the homelab CA through `NODE_EXTRA_CA_CERTS=/homelab-ca/homelab-ca.crt` (`./homelab-ca`, read-only). First OIDC login links an account by `sub`, then by email; „Auto register” stays off. [compose `immich-server`; `deploy/immich/README.md` „Logowanie przez Pocket ID”]
+- Login: password everywhere; Pocket ID (OIDC, [sso](okf:platform/standards/sso)) works only under `https://lab.home:2283`. OAuth settings and the client secret live in the Immich database (admin UI), never in `.env`. `immich_server` trusts the homelab CA through `NODE_EXTRA_CA_CERTS=/homelab-ca/homelab-ca.crt` (`./homelab-ca`, read-only). First OIDC login links an account by `sub`, then by email; „Auto register” stays off. [compose `immich-server`; `.ai/modules/immich/kod/README.md` „Logowanie przez Pocket ID”]
 - Duplicates: Immich refuses identical files on upload, so no exact copies exist; `+1`/`+2` in a filename is a name clash on one day, almost always a different photo. Real duplicates are near-identical images from the „Duplicate Detection” job (`GET /api/duplicates`). Owner decision 2026-11-14: the owner resolves groups in Immich; agents only measure. Cleanup waits for the imports HOM-6, HOM-7, HOM-113. [`docs/immich-duplikaty.md`]
 - Agent reads: the read-only gate in CT 108 serves Immich on `192.168.51.25:8201` (CT 103 and CT 104 with the agent token, writes answered 403); the duplicate report reads its own read-only key file `~/.config/homelab/immich-duplikaty`. [`deploy/smoke/smoke.py` `BRAMKA`; `docs/service-addresses.md` „Bramka podglądu”; `scripts/immich/duplikaty.py`]
 - Events: emits `media.duplicates.measured` (the report) and the proposed `media.photo.uploaded`; who reads them: `wiring.yaml` of [the domain](okf:domains/personal-data). [`.ai/domains/personal-data/wiring.yaml`]
-- Secrets: `/opt/immich/.env` (root, 600) with `DB_PASSWORD` and the DB and path settings; names in `.env.example`. Standard: [secrets](okf:platform/standards/secrets). [`deploy/immich/manifest.json` description; `generated.md`]
+- Secrets: `/opt/immich/.env` (root, 600) with `DB_PASSWORD` and the DB and path settings; names in `.env.example`. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/immich/kod/manifest.json` description; `generated.md`]
 - Backup: the library `/mnt/crucial/immich` goes to PBS group `host/immich-library-auto` after the nightly vzdump (keep daily 14, weekly 8, monthly 12); the rest of `/opt/immich` is in vzdump of CT 101; offsite restic copy of `/mnt/crucial/immich` without `thumbs` and `encoded-video`. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/README.md`; `.ai/okf/backup.md`]
 - Monitoring: Gatus „Immich” on `http://192.168.51.12:2283`; Homepage tile „Immich” in group „Zdjęcia, filmy i muzyka” (missing from `generated.md`, HOM-955); smoke `immich` = ping through the gate health path plus a known asset (thumbnail and original) through `:8201`. [`deploy/homepage/gatus/config.yaml`; `deploy/homepage/config/services.yaml`; `deploy/smoke/smoke.py`]
 - Updates: Renovate opens image PRs, but immich is in renowacja `RECZNE`, not `AUTO`: Immich migrates Postgres on start and `app-rollback` restores only compose files. Procedure: [version-upgrade](@/skills/version-upgrade/SKILL.md). [`deploy/smoke/renowacja.py` `RECZNE`; `.ai/okf/updates-deploy.md`]
@@ -32,7 +32,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Power Tools: a separate stack on `:8001` that acts with the user's own browser session; agents do not use it.
 
 ## Do
-- Change the stack in `deploy/immich/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md) (database dump first on a version change).
+- Change the stack in `.ai/modules/immich/kod/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md) (database dump first on a version change).
 - Measure duplicates with [duplicates-report](@/skills/duplicates-report/SKILL.md) and update the table in `docs/immich-duplikaty.md`.
 
 ## Don't

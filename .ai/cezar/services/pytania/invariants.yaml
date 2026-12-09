@@ -1,5 +1,5 @@
 # Voice questions invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/pytania/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/pytania/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: pytania
 invariants:
   - id: lan-only-on-ct101
@@ -10,4 +10,4 @@ invariants:
 documented:
   - id: daily-limit
     rule: At most PYTANIA_LIMIT (30) questions or commands per day reach Claude.
-    enforced_by: deploy/pytania/serwer.py counter stan/licznik.json, test_serwer.py
+    enforced_by: .ai/modules/pytania/kod/serwer.py counter stan/licznik.json, test_serwer.py

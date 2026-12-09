@@ -1,7 +1,7 @@
 # Invariants of module pytania (HOM-867 T6.8, HOM-982), kinds as in Service folders
 # (.ai/okf-format.md). The checked rule lan-only-on-ct101 and the rule daily-limit are copied from
 # .ai/cezar/services/pytania/invariants.yaml; service_facts.py checks the rules of this file
-# against deploy/pytania/docker-compose.yml (HOM-992). The other rules come from the code and the
+# against .ai/modules/pytania/kod/docker-compose.yml (HOM-992). The other rules come from the code and the
 # old agent profile.
 service: pytania
 invariants:
@@ -19,10 +19,10 @@ invariants:
 documented:
   - id: daily-limit
     rule: At most PYTANIA_LIMIT (30) questions or commands per day reach Claude.
-    enforced_by: deploy/pytania/serwer.py counter stan/licznik.json, test_serwer.py
+    enforced_by: .ai/modules/pytania/kod/serwer.py counter stan/licznik.json, test_serwer.py
   - id: no-ha-token
     rule: Claude gets no tools and no Home Assistant token; it only names a tool from the list HA sent, and HA runs it.
-    enforced_by: deploy/pytania/serwer.py (polecenie, srodowisko, rozbierz), test_serwer.py
+    enforced_by: .ai/modules/pytania/kod/serwer.py (polecenie, srodowisko, rozbierz), test_serwer.py
   - id: no-texts-in-container-log
     rule: The container log carries numbers, lengths, tool names and errors, never the question or command text.
-    enforced_by: deploy/pytania/serwer.py log calls
+    enforced_by: .ai/modules/pytania/kod/serwer.py log calls

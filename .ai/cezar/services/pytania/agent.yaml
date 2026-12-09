@@ -1,26 +1,29 @@
-# Voice questions domain agent (HOM-385). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Not wired into Cezar yet; context injection is a separate issue.
+# Agent contract of module pytania (HOM-867 T6.8, HOM-982, D7). Copied from
+# .ai/cezar/services/pytania/agent.yaml (stays until T7) and tidied: context points at the module
+# and domain files, write paths include this module folder. The module file wins (HOM-928).
+# Class B stack (pve-op [apps], scripts/agent/klasy.json `stosy`); module cards are class A.
 service: pytania
 kind: service
 domain: home
-model: sonnet          # pinned (skill model-routing)
+model: sonnet          # pinned (skill model-routing); opus for design work
 effort: medium
 context:
-  - .ai/cezar/services/pytania/card.md
-  - .ai/cezar/services/pytania/generated.md
+  - .ai/modules/pytania/card.md
+  - .ai/modules/pytania/generated.md
+  - .ai/modules/pytania/deploy/DEPLOY.md
+  - .ai/domains/home/card.md
+  - .ai/domains/home/wiring.yaml
   - .ai/okf/smart-home.md
-  - .ai/okf/smart-home-questions.md
-  - .ai/cezar/services/glos/card.md
-  - .ai/cezar/domains/home.yaml
+  - .ai/okf/smart-home-questions.md   # code_refs on .ai/modules/pytania/kod files: update with a code change
 workflows: [homelab-pr, pr-review]
-mcp: []               # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - smoke             # python3 scripts/smoke/smoke.py pytania
   host:
     - ssh pve-op app-diff pytania
     - ssh pve-op app-deploy pytania
-write_paths: [deploy/pytania/**, .ai/okf/smart-home.md, .ai/okf/smart-home-questions.md, .ai/cezar/services/pytania/card.md, .ai/cezar/services/pytania/generated.md]
+write_paths: [.ai/modules/pytania/kod/**, .ai/okf/smart-home.md, .ai/okf/smart-home-questions.md, .ai/cezar/services/pytania/card.md, .ai/cezar/services/pytania/generated.md, .ai/modules/pytania/**]
 never:
   - give Claude a Home Assistant token (HA executes the tools)
   - raise the daily limit without the owner

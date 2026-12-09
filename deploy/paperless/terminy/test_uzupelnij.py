@@ -313,8 +313,8 @@ class Wywolanie(unittest.TestCase):
         # HOM-630: byte-identical copy of the one cost logger, installed and mounted
         tu = os.path.dirname(os.path.abspath(__file__))
         with open(os.path.join(tu, "claude_koszty.py"), "rb") as a, \
-                open(os.path.join(tu, "..", "..", "pytania", "claude_koszty.py"), "rb") as b:
-            self.assertEqual(a.read(), b.read(), "run: cp deploy/pytania/claude_koszty.py "
+                open(os.path.join(tu, "..", "..", "..", ".ai", "modules", "pytania", "kod", "claude_koszty.py"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "run: cp .ai/modules/pytania/kod/claude_koszty.py "
                              "deploy/paperless/terminy/claude_koszty.py")
         with open(os.path.join(tu, "..", "manifest.json"), encoding="utf-8") as f:
             pliki = {p["src"]: p for p in json.load(f)["files"]}

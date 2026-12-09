@@ -1,4 +1,4 @@
-# Pytania do Claude'a z asystenta głosowego (HOM-315). CT 101: /opt/pytania. Opis: deploy/pytania/README.md.
+# Pytania do Claude'a z asystenta głosowego (HOM-315). CT 101: /opt/pytania. Opis: .ai/modules/pytania/kod/README.md.
 # Dla Home Assistanta (VM 100), porty tylko w LAN:
 #   claude   udaje API Ollamy (integracja Ollama w HA)   192.168.51.12:11434
 #   whisper  mowa na tekst dla dowolnych pytań (Wyoming)  192.168.51.12:10301

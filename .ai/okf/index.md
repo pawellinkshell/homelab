@@ -216,7 +216,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [zdrowie](../modules/zdrowie/card.md) - Module zdrowie - the health data stack in CT 101, context health of personal-data; Garmin, Withings, Tanita and export files in an append-only raw archive, charts in InfluxDB and Grafana rebuilt from it, deployed by hand after a merge.
 * [beets](../cezar/services/beets/card.md) - beets music tagger in CT 101 (.ai/modules/beets/kod): import inbox, plugins, essentia analysis, nothing deleted.
 * [filebrowser](../cezar/services/filebrowser/card.md) - FileBrowser Quantum in CT 101 (.ai/modules/filebrowser/kod): uploads of films, music and documents; Pocket ID login.
-* [immich](../cezar/services/immich/card.md) - Immich photo library in CT 101 (deploy/immich): storage, versions, OIDC, read access for agents, duplicates (HOM-9).
+* [immich](../cezar/services/immich/card.md) - Immich photo library in CT 101 (.ai/modules/immich/kod): storage, versions, OIDC, read access for agents, duplicates (HOM-9).
 * [immich-power-tools](../cezar/services/immich-power-tools/card.md) - Immich Power Tools in CT 101 (.ai/modules/immich-power-tools/kod): owner-only helper web app on :8001, no agent use.
 * [jellyfin](../cezar/services/jellyfin/card.md) - Jellyfin film server in CT 101 (deploy/jellyfin): library, transcoding, Tailscale `movies`, deploy.
 * [navidrome](../cezar/services/navidrome/card.md) - Navidrome music server in CT 101 (deploy/navidrome): read-only library, hourly scan, Tailscale `music`.
@@ -238,7 +238,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [glos](../cezar/services/glos/card.md) - Voice stack service card (deploy/glos): Polish dictionary and takeover events, rules and agent profile; facts stay in OKF card smart-home-voice.
 * [ha-asus-ladowanie](../cezar/services/ha-asus-ladowanie/card.md) - Proposed Home Assistant package (deploy/ha-asus-ladowanie) that powers the ASUS charger through an Aqara plug around the backup window; not deployed.
 * [homeassistant](../cezar/services/homeassistant/card.md) - VM 100 Home Assistant OS (192.168.51.11, port 80; tailnet `ha`): the home's automation host; agent for HA as a whole.
-* [pytania](../cezar/services/pytania/card.md) - Voice questions stack in CT 101 (deploy/pytania): fake Ollama API for HA backed by Claude, Parakeet v3 STT (service `whisper`), daily limit.
+* [pytania](../cezar/services/pytania/card.md) - Voice questions stack in CT 101 (.ai/modules/pytania/kod): fake Ollama API for HA backed by Claude, Parakeet v3 STT (service `whisper`), daily limit.
 * [smart-home](smart-home.md) - Smart home hubs on the LAN, how each reaches Home Assistant, and the rules for automations across them.
 * [smart-home-appliances](smart-home-appliances.md) - Samsung washer/dryer, Electrolux dishwasher and oven in HA: entities, end-of-cycle automations, 2.4 GHz router settings.
 * [smart-home-inventory](smart-home-inventory.md) - Smart home device inventory (smart-home-inwentarz), Aqara API limits, raw mDNS discovery from CT 103.
