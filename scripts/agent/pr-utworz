@@ -288,10 +288,9 @@ def send(cmd, body):
 
 
 def diff_files(base, head):
-    """Files of base...head; a rename source is a changed path too."""
-    files = cf.git_files(base, head)
-    return files + [{"filename": f["previous_filename"], "status": "removed"}
-                    for f in files if f.get("previous_filename")]
+    """Files of base...head as GitHub lists them: a rename is one entry (HOM-1330: no extra removed
+    entry for its source, which klasa() would count as C); changed_paths() adds the source."""
+    return cf.git_files(base, head)
 
 
 def issue_text(path):
@@ -376,10 +375,11 @@ def validate(a, t, base=None, tip=None, published=None):
     text = issue_text(a.issue_file) if a.issue_file else None
     # With an empty issue pr_findings has only the checks that need no issue text.
     found = cf.pr_findings(a.tytul, body, files, text or "") + ["E: " + f for f in cf.commits_findings(commits)]
-    more = cf.line_findings(body, changed_paths(old), cf.rules()["pr"])
+    # pr_findings sees only `filename`; rename sources count here (HOM-1330: diff_files has no removed entry)
+    more = cf.line_findings(body, changed_paths(files + old), cf.rules()["pr"])
     more += cf.dowody().delta_findings([body], changed_paths(old))
-    if old:  # as one list too: a mention of a card of the other diff must not read as its entry
-        more += cf.dowody().delta_findings([body], changed_paths(files + old))
+    # as one list too: a mention of a card of the other diff must not read as its entry
+    more += cf.dowody().delta_findings([body], changed_paths(files + old))
     found += [f for f in dict.fromkeys(more) if f not in found]
     # The whole body, as pr-review reads it: the deploy plan blocks before create and edit (HOM-1143 A4).
     # An edit keeps the body for the published head until the push, so that diff needs a true plan too (B5).
