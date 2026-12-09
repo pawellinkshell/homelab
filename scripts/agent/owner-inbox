@@ -434,7 +434,7 @@ def ask_prs(ask):
     if not foreign and len(links) != len(re.findall(r"/pull/\d+", ask)):
         foreign = ["unreadable link"]
     numbers = sorted({int(n) for r, n in links if r.lower() == PR_REPO})
-    prose = re.sub(r"https?://[^\s)>\]]+", " ", ask)
+    prose = re.sub(r"https?://[^\s)>\]]+", "<link>", ask)  # not a space: „PR <url>\n1.” would read as PR 1
     named = {int(n) for group in PR_NAMES.findall(prose) for n in re.findall(r"\d+", group)}
     return numbers, foreign, sorted(named - set(numbers))
 
