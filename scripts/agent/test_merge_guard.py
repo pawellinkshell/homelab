@@ -1273,6 +1273,23 @@ class Limit(unittest.TestCase):
                 self.assertEqual((d.action, d.stages), (Action.HOLD_LIMIT, (stage,)), stage)
             self.assertEqual(engine.limit_hold([f], None, NOW), None, stage)
 
+    # HOM-1341 A1: review B runs on Claude (HOM-1334), so it shares the Claude pause
+    def test_hom1341_a1_a_used_up_reading_holds_review_b(self):
+        d = go(self.at_review("B"), USED_UP)
+        self.assertEqual((d.action, d.stages, d.until), (Action.HOLD_LIMIT, REVIEWS, NOW + 600))
+
+    def test_hom1341_a1_a_newer_free_reading_resumes_review_b(self):
+        far = self.limited(stage=CODEX, reset_at=NOW + 5 * 86400)
+        self.assertEqual(go(far).action, Action.HOLD_LIMIT)
+        self.assertEqual((go(far, FREE).action, go(far, FREE).stages), (Action.START, (CODEX,)))
+
+    def test_hom1341_a1_a_review_b_limit_pauses_every_claude_stage(self):
+        queue = [self.limited(stage=CODEX), self.at_review("A", pr=2),
+                 facts(intake("A", True), *passed(*CHECKS, CLAUDE), pr=3)]
+        got = [(d.action, d.stages) for d in engine.decide_queue(queue, NOW)]
+        self.assertEqual(got, [(Action.HOLD_LIMIT, (CODEX,)), (Action.HOLD_LIMIT, (CLAUDE,)),
+                               (Action.HOLD_LIMIT, (EVAL,))])
+
     def test_done_and_skip_stay(self):
         decisions = engine.decide_queue([self.limited(), facts(pr=2, renovate=True),
                                          facts(pr=3, closed=True)], NOW)
