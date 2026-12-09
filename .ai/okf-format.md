@@ -107,6 +107,8 @@ Tiers (a lower tier never depends on a higher one):
 | 1 | `.ai/domains/<d>/` | one domain: glossary, contexts, `wiring.yaml` (which module produces and consumes which event) |
 | 2 | `.ai/modules/<m>/` | one module (an app or service) |
 
+Exemption: flow cards in `.ai/platform/flows/` are navigation maps; they may name tier-1 and tier-2 cards as steps through `okf:` refs. No other tier-0 card may.
+
 Module file roles (`.ai/modules/<m>/`):
 
 | File | Written by | Role |

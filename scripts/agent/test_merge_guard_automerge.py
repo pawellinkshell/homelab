@@ -885,6 +885,24 @@ class SameTick(K5Harness):
         self.tick(src)
         self.assertEqual(len(self.calls.merges), 1)
 
+    def test_hom1251_a1_dismissed_b_failure_status_does_not_hold_the_merge(self):
+        """HOM-1251 A1/A3: the owner dismissed the Codex FAIL of the head, so its failed
+        `Cezar review B` status no longer holds automerge; a failed `Cezar review` still does
+        (without the dismissal: test_hom1078_a1)."""
+        pr = self.ready(68, "B")
+        pr.results[-1] = base.Result(pr.sha, Stage.REVIEW_CODEX, State.FAIL, base.T0)
+        src = base.FakeSource([pr])
+        self.github.files[68] = ["deploy/homepage/config/services.yaml"]
+        self.github.statuses[HEAD] = [review_status("Cezar review", "failure", 1),
+                                      review_status("Cezar review B", "failure", 1)]
+        pr.b_dismissed = True
+        self.tick(src)
+        self.assertEqual(self.calls.merges, [])  # review A failed: held
+        self.github.statuses[HEAD] = [review_status("Cezar review", "success", 1),
+                                      review_status("Cezar review B", "failure", 1)]
+        self.tick(src)
+        self.assertEqual(len(self.calls.merges), 1)
+
     def test_hom1185_renovate_b_merges_after_ci_without_review_statuses(self):
         """HOM-1185: a Renovate class B head has no Cezar reviews; the HOM-1078 re-read does not
         apply, CI alone (with its statuses, read by sources) leads to the merge."""

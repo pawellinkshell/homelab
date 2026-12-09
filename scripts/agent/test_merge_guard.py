@@ -349,6 +349,63 @@ class SecondReviewBlocks(unittest.TestCase):
         self.assertEqual(go(f).action, Action.RETURN_FOR_FIX)
 
 
+class OwnerDismissesB(unittest.TestCase):
+    """HOM-1251: the owner dismisses the Codex FAIL of the head (TOTP page :8091, a line of the
+    rounds file, sources.b_dismissed -> Facts.b_dismissed): the stage reads „odrzucona” and the PR
+    goes on to the eval and the merge; nothing else is passed."""
+
+    def head(self, *more, needs_eval=False, **kw):
+        return facts(intake("B", needs_eval), *passed(*CHECKS, CLAUDE), result(CODEX, State.FAIL),
+                     *more, **kw)
+
+    def test_a1_a_dismissed_codex_fail_merges(self):
+        f = self.head(b_dismissed=True)
+        self.assertEqual(engine.stage_status(f, CODEX), Status.DISMISSED)
+        self.assertEqual(go(f).action, Action.MERGE)
+        self.assertNotIn(HEAD, engine.failed_shas(f))
+
+    def test_a1_after_the_return_or_the_used_up_escalation(self):
+        returned = go(self.head())
+        self.assertEqual(returned.action, Action.RETURN_FOR_FIX)
+        older = frozenset("mg:1:%s:return" % s for s in ("c" * 40, "d" * 40, "e" * 40, "f" * 40, OLD))
+        escalated = go(self.head(done=older))  # the head's FAIL is the 6th round
+        self.assertEqual((escalated.action, escalated.exhausted), (Action.ESCALATE, True))
+        for done in (frozenset(returned.keys), older | frozenset(escalated.keys)):
+            d = go(self.head(done=done, b_dismissed=True))
+            self.assertEqual(d.action, Action.MERGE, done)
+
+    def test_a1_the_eval_runs_before_the_merge(self):
+        d = go(self.head(needs_eval=True, b_dismissed=True))
+        self.assertEqual((d.action, d.stages), (Action.START, (EVAL,)))
+        d = go(self.head(result(EVAL), needs_eval=True, b_dismissed=True))
+        self.assertEqual(d.action, Action.MERGE)
+
+    def test_a3_a_new_head_is_not_dismissed(self):
+        # sources reads the line of the head SHA only: an old SHA's line gives the new head False
+        f = facts(intake("B"), *passed(*CHECKS, CLAUDE), result(CODEX, State.FAIL),
+                  result(CODEX, State.FAIL, sha=OLD), done=frozenset({"mg:1:%s:return" % OLD}))
+        self.assertEqual(go(f).action, Action.RETURN_FOR_FIX)
+
+    def test_a4_only_the_codex_fail_is_dismissed(self):
+        claude = facts(intake("B"), *passed(*CHECKS, CODEX), result(CLAUDE, State.FAIL), b_dismissed=True)
+        self.assertEqual(go(claude).action, Action.RETURN_FOR_FIX)
+        checks = facts(intake("B"), result(CI), result(RC, State.FAIL), b_dismissed=True)
+        self.assertEqual(go(checks).action, Action.RETURN_FOR_FIX)
+        running = facts(intake("B"), *passed(*CHECKS, CLAUDE), running=(CODEX,), b_dismissed=True)
+        self.assertEqual(go(running).action, Action.WAIT)
+        unknown = facts(intake("B"), *passed(*CHECKS, CLAUDE), result(CODEX, State.UNKNOWN), b_dismissed=True)
+        self.assertEqual(go(unknown).action, Action.RETRY)
+        fresh = facts(intake("B"), *passed(*CHECKS, CLAUDE), b_dismissed=True)
+        self.assertEqual((go(fresh).action, go(fresh).stages), (Action.START, (CODEX,)))
+        eval_fail = self.head(result(EVAL, State.FAIL), needs_eval=True, b_dismissed=True)
+        self.assertEqual(go(eval_fail).action, Action.RETURN_FOR_FIX)
+
+    def test_reported_as_dismissed(self):
+        f = self.head(b_dismissed=True)
+        self.assertIn("odrzucona przez właściciela", github_reporter.GLYPH["odrzucona"])
+        self.assertEqual(dict(go(f).statuses)[CODEX], Status.DISMISSED)
+
+
 class NoAdvisoryFail(unittest.TestCase):
     """HOM-1088 A1: the advisory Codex FAIL of HOM-883 is gone from merge-guard (HOM-1078)."""
 
@@ -414,6 +471,7 @@ def build(status, stage):
         Status.RUNNING: ([], [stage]),
         Status.PASSED: ([result(stage)], []),
         Status.FAILED: ([result(stage, State.FAIL)], []),
+        Status.DISMISSED: ([result(stage, State.FAIL)], []),  # HOM-1251: with Facts.b_dismissed
         Status.UNKNOWN_ONCE: ([result(stage, State.UNKNOWN)], []),
         Status.UNKNOWN_AGAIN: ([result(stage, State.UNKNOWN, at=NOW - 200),
                                 result(stage, State.UNKNOWN)], []),
@@ -441,16 +499,18 @@ class EveryCombination(unittest.TestCase):
                     continue  # HOM-864: only stage 2 and the eval read `za_main`
                 if any(v == Status.RUN_LIMIT for s, v in got.items() if s not in REVIEWS):
                     continue  # HOM-1188: only pr-review has a run limit
+                if any(v == Status.DISMISSED for s, v in got.items() if s != CODEX):
+                    continue  # HOM-1251: the owner dismisses the Codex review only
                 results, running = [intake(klasa, True)], []
                 for stage, status in got.items():
                     more, run = build(status, stage)
                     results += more
                     running += run
-                f = facts(*results, running=running)
+                f = facts(*results, running=running, b_dismissed=got[CODEX] == Status.DISMISSED)
                 d, held = go(f), go(f, USED_UP)
                 count += 1
                 checks_ok = got[CI] == got[RC] == Status.PASSED
-                reviews_ok = all(got[s] == Status.PASSED for s in needed)
+                reviews_ok = all(got[s] in (Status.PASSED, Status.DISMISSED) for s in needed)
                 why = "%s %s -> %s %s / held %s %s" % (
                     klasa, [c.value for c in combo], d.action, d.stages, held.action, held.stages)
                 for x in (d, held):
@@ -493,8 +553,8 @@ class EveryCombination(unittest.TestCase):
                     seen = [(x.action, x.stages, x.keys, x.rounds) for x in (d, held)]
                     self.assertEqual(without_codex.setdefault(key, seen), seen, why)
         # BEHIND: stage 2 and the eval only
-        base = len(Status) - 2
-        per_stage = {s: base + (s in BEHIND_STAGES) + (s in REVIEWS) for s in PRE_MERGE}
+        base = len(Status) - 3  # BEHIND, RUN_LIMIT and DISMISSED (Codex only) added below
+        per_stage = {s: base + (s in BEHIND_STAGES) + (s in REVIEWS) + (s == CODEX) for s in PRE_MERGE}
         others = 1
         for s in PRE_MERGE:
             others *= per_stage[s] if s != CODEX else 1
@@ -503,9 +563,9 @@ class EveryCombination(unittest.TestCase):
 
     def test_build_gives_the_status(self):
         for status in Status:
-            stage = {Status.BEHIND: EVAL, Status.RUN_LIMIT: CLAUDE}.get(status, CI)
+            stage = {Status.BEHIND: EVAL, Status.RUN_LIMIT: CLAUDE, Status.DISMISSED: CODEX}.get(status, CI)
             results, running = build(status, stage)
-            f = facts(intake("B"), *results, running=running)
+            f = facts(intake("B"), *results, running=running, b_dismissed=status == Status.DISMISSED)
             self.assertEqual(engine.stage_status(f, stage), status)
 
     def test_table_covers_every_status(self):

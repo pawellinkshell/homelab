@@ -67,10 +67,16 @@ ROUNDS_FILE = "/etc/homelab/merge-guard-rundy"
 ROUNDS_LINE = re.compile(r"(\d{1,9})\s+([1-9])\s+HOM-\d+(?:\s.*)?")  # a longer number: skipped
 
 
-def extra_rounds(path, pr, owner=0):
-    """The fix rounds the owner added for PR `pr` in the rounds file, 0 without a usable line."""
+# HOM-1251: the owner's TOTP page (merge-guard-rundy) dismisses the Codex FAIL of one head with a
+# line `<PR> B <sha40> HOM-xx [reason]` of the same file; ROUNDS_LINE never reads it as a grant
+B_LINE = re.compile(r"(\d{1,9})\s+B\s+([0-9a-f]{40})\s+HOM-\d+(?:\s.*)?")
+
+
+def owner_lines(path, owner=0):
+    """The stripped lines of the owner's rounds file; () when it is missing, unreadable, not a
+    regular file of `owner` or writable by anyone else (fail closed, HOM-865)."""
     if not path:
-        return 0
+        return ()
     try:
         # never blocks (a FIFO at the path): opened without waiting, read only as a regular file
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))
@@ -82,12 +88,23 @@ def extra_rounds(path, pr, owner=0):
         with f:
             st = os.fstat(f.fileno())
             if not stat.S_ISREG(st.st_mode) or st.st_uid != owner or st.st_mode & 0o022:
-                return 0
-            found = [int(m.group(2)) for m in map(ROUNDS_LINE.fullmatch, (x.strip() for x in f))
-                     if m and int(m.group(1)) == pr]
+                return ()
+            return tuple(x.strip() for x in f)
     except Exception:  # noqa: BLE001 - any unreadable or odd file: no grant (fail closed, HOM-865)
-        return 0
+        return ()
+
+
+def extra_rounds(path, pr, owner=0):
+    """The fix rounds the owner added for PR `pr` in the rounds file, 0 without a usable line."""
+    found = [int(m.group(2)) for m in map(ROUNDS_LINE.fullmatch, owner_lines(path, owner))
+             if m and int(m.group(1)) == pr]
     return max(found, default=0)
+
+
+def b_dismissed(path, pr, sha, owner=0):
+    """HOM-1251: whether the owner dismissed the Codex review of head `sha` of PR `pr`."""
+    return any(m and int(m.group(1)) == pr and m.group(2) == sha
+               for m in map(B_LINE.fullmatch, owner_lines(path, owner)))
 
 
 def parse_depends_on(body, own=0):
@@ -623,6 +640,7 @@ class Source:
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
                       checklist_body=checklist.get("body", ""),
                       extra_rounds=extra_rounds(self.rounds_file, number),
+                      b_dismissed=b_dismissed(self.rounds_file, number, sha),
                       conflict=intake.klasa == "C" and self.conflict(number))
         return with_eval(facts, self.eval_reader, now, self.out)
 

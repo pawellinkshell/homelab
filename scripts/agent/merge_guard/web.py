@@ -732,6 +732,22 @@ def rounds_offer(row):
             "hom": hom.group(0) if hom else None, "port": RUNDY_PORT}
 
 
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def b_offer(row):
+    """HOM-1251: the „Odrzuć uwagi B” link of a class B row whose Codex review of the head failed,
+    else None: the head `sha` (the dismissal holds for that commit only), `hom` as in rounds_offer,
+    `port` of merge-guard-rundy. As there, the TOTP code is typed only on that service's page."""
+    statuses = row.get("statuses") if isinstance(row.get("statuses"), dict) else {}
+    sha = row.get("sha")
+    if row.get("klasa") != "B" or statuses.get("recenzja_codex") != "FAIL" \
+            or not isinstance(sha, str) or not FULL_SHA.fullmatch(sha):
+        return None
+    hom = HOM_RE.search(row.get("title") or "") if isinstance(row.get("title"), str) else None
+    return {"sha": sha, "hom": hom.group(0) if hom else None, "port": RUNDY_PORT}
+
+
 def _key_ts(rec):
     return _finite(rec.get("ts"))
 
@@ -933,7 +949,7 @@ class Panel:
                 "etap2": stage2,
                 "ewaluacja": {"stan": stan, "przebieg": _run_id("ewaluacja", found[-1])
                               if stan == "trwa" and found else None},
-                "log": head[:HEAD_LOG], "dodaj_rundy": rounds_offer(row)}
+                "log": head[:HEAD_LOG], "dodaj_rundy": rounds_offer(row), "odrzuc_b": b_offer(row)}
 
     def _matrix_types(self):
         path = self.matrix or MATRIX
@@ -990,7 +1006,7 @@ class Panel:
                 "merging": sorted(merging),
                 "classes_notes": notes, "claude": claude, "snapshot": snapshot,
                 # HOM-1011: every row with used-up rounds carries its „Dodaj rundy” offer
-                "prs": [dict(r, dodaj_rundy=rounds_offer(r)) for r in prs],
+                "prs": [dict(r, dodaj_rundy=rounds_offer(r), odrzuc_b=b_offer(r)) for r in prs],
                 "decisions": decisions, "next_tick": tick,
                 "upcoming": upcoming(prs, keys, tick, results, reports, set(classes), (
                     _epoch((hold or {}).get("until")),
