@@ -1470,7 +1470,7 @@ def pierwszy_skan_subskrypcji(db, now, puls=None):
 # --- documents for finance (HOM-171) ----------------------------------------------
 # Receipts and bills of known senders go to the Paperless consume folder (subfolder = label,
 # so Paperless tags them "poczta" and the label) and to a queue file that the Firefly stack
-# reads (deploy/firefly/dokumenty.py) to link the transaction. The queue holds no mail text:
+# reads (.ai/modules/firefly/kod/dokumenty.py) to link the transaction. The queue holds no mail text:
 # file name, source, date, amount, kind. This container has no Paperless or Firefly token.
 DOKUMENTY_DIR = os.environ.get("ODSIEW_DOKUMENTY", "/dokumenty")   # = consume/poczta
 KOLEJKA_DIR = os.path.join(STAN, "dokumenty")

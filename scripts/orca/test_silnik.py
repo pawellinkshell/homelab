@@ -139,7 +139,7 @@ class ValidateTest(Base):
             for n in silnik.load_workflow(path)["nodes"]:
                 if n["type"] == "agent" and n.get("isolate"):
                     isolated.add((os.path.basename(path), n["id"]))
-        # HOM-728: and the Codex reviewer of pr-review-b (review 2226b67c B3).
+        # HOM-728: and the reviewer of pr-review-b (review 2226b67c B3; Sonnet since HOM-1334).
         self.assertEqual(isolated, {("pr-review.yaml", "review-opus"),
                                     ("pr-review.yaml", "review-sonnet"),
                                     ("pr-review-b.yaml", "review")})

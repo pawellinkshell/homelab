@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for cron.py (HOM-124): python3 deploy/firefly/test_cron.py"""
+"""Unit tests for cron.py (HOM-124): python3 .ai/modules/firefly/kod/test_cron.py"""
 import contextlib
 import datetime
 import importlib.util

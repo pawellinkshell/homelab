@@ -1,6 +1,6 @@
 # Invariants of module firefly (HOM-867 T4.2a), kinds as in Service folders (.ai/okf-format.md).
 # Checked rules copied from .ai/cezar/services/firefly/invariants.yaml and extended;
-# service_facts.py checks the rules of this file against deploy/firefly/docker-compose.yml
+# service_facts.py checks the rules of this file against .ai/modules/firefly/kod/docker-compose.yml
 # (HOM-992). scripts/agent/kontekst puts the rules of this file into the prompt (HOM-928). Process
 # rules of the ledger alone (bank dedup, NBP rate) moved here from
 # .ai/cezar/domains/papers-and-money.yaml as documented rules; the rule that spans modules
@@ -27,13 +27,13 @@ invariants:
 documented:
   - id: bank-dedup
     rule: Imported transactions are deduplicated by bank id; pending ones are skipped.
-    enforced_by: deploy/firefly/eb_sync.py (DAYS_BACK re-download, duplicates skipped by bank id) and the Data Importer
+    enforced_by: .ai/modules/firefly/kod/eb_sync.py (DAYS_BACK re-download, duplicates skipped by bank id) and the Data Importer
   - id: foreign-currency-rate
     rule: A foreign-currency transaction uses the NBP mid rate and gets tag kurs-szacowany.
-    enforced_by: deploy/firefly/eb_sync.py
+    enforced_by: .ai/modules/firefly/kod/eb_sync.py
   - id: dokumenty-writes-only-empty-fields
     rule: dokumenty writes only an empty external_url and tag paperless in Firefly, only an empty field Firefly and tag firefly in Paperless; never amounts, categories or descriptions.
-    enforced_by: deploy/firefly/dokumenty.py (tests deploy/firefly/test_dokumenty.py)
+    enforced_by: .ai/modules/firefly/kod/dokumenty.py (tests .ai/modules/firefly/kod/test_dokumenty.py)
   - id: importer-tailnet-only
     rule: The Data Importer has no login of its own, so it is reachable only through the tailnet (:8443), never on the LAN.
-    enforced_by: deploy/firefly/docker-compose.yml (no ports on importer), deploy/firefly/ts-config/serve.json
+    enforced_by: .ai/modules/firefly/kod/docker-compose.yml (no ports on importer), .ai/modules/firefly/kod/ts-config/serve.json

@@ -15,8 +15,9 @@ What it does per action of `engine.decide` (one action per PR head and tick):
   `pr-review --result <run>` posts the verdict; the PR timer's collect sweep is the safety net
   (it collects a run whose status still says „Recenzja trwa”).
 - START/RETRY `recenzja_codex` (class B only): the same with `--drugi` (Orca workflow
-  pr-review-b, Codex; its own runs, status „Cezar review B” and run limit). Not a Claude stage:
-  a Claude pause does not hold it, a Codex LIMIT pauses only it. Both reviewers of a class B head
+  pr-review-b; its own runs, status „Cezar review B” and run limit). Not in CLAUDE_STAGES (it ran on
+  Codex until HOM-1334, now Claude Sonnet): a Claude pause does not hold it, its own LIMIT (exit 7)
+  pauses only it. Both reviewers of a class B head
   start in one tick; the first FAIL of either returns the PR at once (engine).
 - START/RETRY `ewaluacja` (model-prompt paths only, after CI and run_checks, before the reviews):
   `ewaluacja_pr.zapewnij`. Its state is read every tick by sources.with_eval.

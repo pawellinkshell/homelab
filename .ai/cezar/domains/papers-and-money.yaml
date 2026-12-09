@@ -51,7 +51,7 @@ invariants:
   - id: bank-dedup
     aggregate: Transakcja
     rule: Imported transactions are deduplicated by bank id; pending ones are skipped.
-    enforced_by: deploy/firefly bank pull (card finance)
+    enforced_by: .ai/modules/firefly/kod bank pull (card finance)
   - id: partner-share-in-spliit
     aggregate: Transakcja
     rule: The partner's share is computed by Spliit, never by Firefly.
@@ -59,4 +59,4 @@ invariants:
   - id: foreign-currency-rate
     aggregate: Transakcja
     rule: A foreign-currency transaction uses the NBP rate and gets tag kurs-szacowany.
-    enforced_by: deploy/firefly/eb_sync.py
+    enforced_by: .ai/modules/firefly/kod/eb_sync.py

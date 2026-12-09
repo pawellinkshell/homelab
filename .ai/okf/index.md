@@ -197,7 +197,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [spliit](../modules/spliit/card.md) - Module spliit - shared-cost settlement with the partner (Spliit, Postgres, nginx overlay, Tailscale sidecar) in CT 101, context finance of papers-and-money.
 * [paperless-terminy](paperless-terminy.md) - Paperless sidecar `terminy`: deadline rules, Claude, OCR, receipt and date steps, mail documents into consume/poczta.
 * [paper-to-money](../platform/flows/paper-to-money/card.md) - Flow from incoming mail and scanned documents through Paperless OCR/deadlines/receipts into Firefly bank matching and Spliit shared-expense settlement.
-* [firefly](../cezar/services/firefly/card.md) - Firefly III service card (deploy/firefly): events, rules and agent profile; stack facts stay in OKF card finance.
+* [firefly](../cezar/services/firefly/card.md) - Firefly III service card (.ai/modules/firefly/kod): events, rules and agent profile; stack facts stay in OKF card finance.
 * [paperless](../cezar/services/paperless/card.md) - Paperless-ngx service card: OCR archive with import folders, ASN barcodes, deadline/Claude/receipt steps, MCP.
 * [poczta](../cezar/services/poczta/card.md) - Mail archive service card (deploy/poczta): events, rules and agent profile; stack facts stay in OKF card mail.
 
@@ -221,7 +221,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [jellyfin](../cezar/services/jellyfin/card.md) - Jellyfin film server in CT 101 (deploy/jellyfin): library, transcoding, Tailscale `movies`, deploy.
 * [navidrome](../cezar/services/navidrome/card.md) - Navidrome music server in CT 101 (deploy/navidrome): read-only library, hourly scan, Tailscale `music`.
 * [wymiana](../cezar/services/wymiana/card.md) - File exchange with friends (deploy/wymiana): second FileBrowser Quantum behind Tailscale Funnel, 30-day cleanup.
-* [zdrowie](../cezar/services/zdrowie/card.md) - Health data in CT 101 (deploy/zdrowie): Garmin, Withings, Tanita, Apple exports into an append-only raw archive plus rebuildable charts.
+* [zdrowie](../cezar/services/zdrowie/card.md) - Health data in CT 101 (.ai/modules/zdrowie/kod): Garmin, Withings, Tanita, Apple exports into an append-only raw archive plus rebuildable charts.
 * [zdrowie (moved)](zdrowie.md) - Moved: the Health card is now the service folder .ai/cezar/services/zdrowie/.
 
 ## Dom (`home`)

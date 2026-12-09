@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for eb_sync.py (HOM-150): python3 deploy/firefly/test_eb_sync.py"""
+"""Unit tests for eb_sync.py (HOM-150): python3 .ai/modules/firefly/kod/test_eb_sync.py"""
 import contextlib
 import datetime
 import importlib.util
