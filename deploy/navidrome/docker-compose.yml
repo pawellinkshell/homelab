@@ -34,6 +34,8 @@ services:
       - ND_ENABLEINSIGHTSCOLLECTOR=false
       - ND_DEFAULTLANGUAGE=pl
       # Last.fm: scrobbling, biografie i podobni wykonawcy (HOM-119). Wartości tylko w ./.env (600), nie w repo.
+      # 0.65 usuwa lastfm z domyślnych źródeł; trzymamy wartość domyślną z 0.64 (HOM-1362).
+      - ND_AGENTS=deezer,lastfm,listenbrainz
       - ND_LASTFM_APIKEY=${ND_LASTFM_APIKEY:-}
       - ND_LASTFM_SECRET=${ND_LASTFM_SECRET:-}
       - ND_CONFIGFILE=/config/navidrome.toml  # tag STYLE jako gatunek (HOM-117)
