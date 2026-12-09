@@ -2,31 +2,96 @@
 # HOM-848: /tmp in CT 104 is a tmpfs with a fixed number of inodes. Tests (and tools) that left
 # their temp dirs behind filled all of them on 2026-12-03, and every later test failed with
 # "No space left on device" although the space was mostly free.
+# HOM-1356: on 2026-12-09 `/` itself was full: nothing removed the per-issue clones
+# ~/orca-dev-hom-<n>/homelab that laptop sessions make, and the npm cache had no limit.
 #
 # Every run (homelab-tmp-clean.timer, hourly, as the user `dev`):
 #  - removes the user's temp dirs older than a day: Python `tempfile` (tmpXXXXXXXX) and
 #    `mktemp -d` (tmp.XXXXXXXXXX), directly in /tmp only;
-#  - then checks the inode use of /tmp: above HOMELAB_TMP_LIMIT percent (80) it exits 1, so the
-#    unit fails and smoke reports it (stack `cezar`).
-# HOMELAB_TMP_ROOT (default /tmp) and HOMELAB_TMP_AGE_MIN (1440) exist for the tests.
+#  - removes ~/orca-dev-hom-<n> when nothing in it can be lost: no file changed for 2 days, no
+#    process uses it, no folder beside homelab/ (eval results), no linked worktree, clean tree,
+#    no stash, and every branch tip and HEAD is in origin/main or is the head of a closed PR;
+#  - removes ~/.npm/_cacache once ~/.npm is above HOMELAB_NPM_LIMIT_MB (1024);
+#  - then exits 1 when the inodes of /tmp are above HOMELAB_TMP_LIMIT percent (80), when the disk
+#    of the home is above HOMELAB_DISK_LIMIT percent (85) or when GitHub was not read, so the
+#    unit fails and smoke reports it (stack `orca`).
+# HOMELAB_TMP_ROOT (/tmp), HOMELAB_TMP_AGE_MIN (1440) and HOMELAB_HOME ($HOME) exist for the tests.
 set -u
 ROOT=${HOMELAB_TMP_ROOT:-/tmp}
 AGE=${HOMELAB_TMP_AGE_MIN:-1440}
 LIMIT=${HOMELAB_TMP_LIMIT:-80}
+HOMEDIR=${HOMELAB_HOME:-$HOME}
+DISK_LIMIT=${HOMELAB_DISK_LIMIT:-85}
+NPM_LIMIT_MB=${HOMELAB_NPM_LIMIT_MB:-1024}
+rc=0
+
+fail() {
+    echo "homelab-tmp-clean: $*" >&2
+    rc=1
+}
 
 removed=$(find "$ROOT" -mindepth 1 -maxdepth 1 -type d -user "$(id -un)" -mmin "+$AGE" \
     -regextype posix-extended \
     \( -regex "$ROOT/tmp[A-Za-z0-9_]{8}" -o -regex "$ROOT/tmp\.[A-Za-z0-9]{10}" \) \
     -print -exec rm -rf {} + | wc -l)
 
+# 0 = the clone dir $1 holds nothing that is not on GitHub and nobody works in it
+removable() {
+    repo=$1/homelab
+    [ -d "$repo/.git" ] || return 1
+    out=$(find "$1" -mindepth 1 -maxdepth 1 -type d ! -name homelab) && [ -z "$out" ] || return 1
+    out=$(find "$1" -newermt '-2 days' -print -quit) && [ -z "$out" ] || return 1
+    # cwd, open files and arguments of every process; "hom-13" must not match "hom-135"
+    printf '%s\n' "$used_paths" | grep -qE "${1##*/}([^0-9]|\$)" && return 1
+    out=$(git -C "$repo" worktree list --porcelain) || return 1
+    [ "$(printf '%s\n' "$out" | grep -c '^worktree ')" -eq 1 ] || return 1
+    out=$(GIT_OPTIONAL_LOCKS=0 git -C "$repo" status --porcelain) && [ -z "$out" ] || return 1
+    out=$(git -C "$repo" stash list) && [ -z "$out" ] || return 1
+    tips=$(git -C "$repo" for-each-ref --format='%(objectname)' refs/heads &&
+        git -C "$repo" rev-parse HEAD) || return 1
+    for tip in $tips; do
+        git -C "$repo" merge-base --is-ancestor "$tip" origin/main 2>/dev/null ||
+            printf '%s\n' "$closed_heads" | grep -qx "$tip" || return 1
+    done
+}
+
+clones=0
+set -- "$HOMEDIR"/orca-dev-hom-*
+if [ -e "$1" ]; then
+    if closed_heads=$(gh pr list -R pawellinkshell/homelab --state all --limit 100000 \
+        --json headRefOid,state --jq '.[] | select(.state != "OPEN") | .headRefOid'); then
+        used_paths=$( {
+            readlink /proc/[0-9]*/cwd /proc/[0-9]*/fd/*
+            cat /proc/[0-9]*/cmdline | tr '\0' '\n'
+        } 2>/dev/null)
+        for dir; do
+            case ${dir##*/orca-dev-hom-} in '' | *[!0-9]*) continue ;; esac
+            removable "$dir" || continue
+            if rm -rf "$dir"; then clones=$((clones + 1)); else fail "cannot remove $dir"; fi
+        done
+    else
+        fail "gh pr list failed: no clone removed"
+    fi
+fi
+
+if [ -d "$HOMEDIR/.npm/_cacache" ]; then
+    size=$(du -sm "$HOMEDIR/.npm" | cut -f1)
+    if [ "${size:-0}" -gt "$NPM_LIMIT_MB" ]; then
+        rm -rf "$HOMEDIR/.npm/_cacache" || fail "cannot remove the npm cache"
+    fi
+fi
+
 used=$(df --output=ipcent "$ROOT" | tail -n 1 | tr -dc '0-9')
-echo "homelab-tmp-clean: removed $removed temp dir(s) older than $AGE min; inodes of $ROOT: ${used:-?}%"
+disk=$(df --output=pcent "$HOMEDIR" | tail -n 1 | tr -dc '0-9')
+echo "homelab-tmp-clean: removed $removed temp dir(s) older than $AGE min; removed $clones clone(s); inodes of $ROOT: ${used:-?}%; disk of $HOMEDIR: ${disk:-?}%"
 if [ -z "$used" ]; then
-    echo "homelab-tmp-clean: inode use of $ROOT not read" >&2
-    exit 1
+    fail "inode use of $ROOT not read"
+elif [ "$used" -gt "$LIMIT" ]; then
+    fail "inodes of $ROOT at ${used}% (limit ${LIMIT}%): something else fills it"
 fi
-if [ "$used" -gt "$LIMIT" ]; then
-    echo "homelab-tmp-clean: inodes of $ROOT at ${used}% (limit ${LIMIT}%): something else fills it" >&2
-    exit 1
+if [ -z "$disk" ]; then
+    fail "disk use of $HOMEDIR not read"
+elif [ "$disk" -gt "$DISK_LIMIT" ]; then
+    fail "disk of $HOMEDIR at ${disk}% (limit ${DISK_LIMIT}%): du -xsh $HOMEDIR/* in CT 104"
 fi
-exit 0
+exit $rc
