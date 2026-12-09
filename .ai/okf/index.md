@@ -23,7 +23,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [event-names](event-names.md) - Ledger event type names: old UPPER_CASE types and their <context>.<noun>.<past verb> names (NEW_NAMES).
 * [factory-metrics](factory-metrics.md) - Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost, Kaizen/Ralph commits), P-HOM-16 status update, ct103-metryki timer, label kaizen.
 * [handoff](handoff.md) - Starting the next session: handoff flags and exit codes, preamble, issue state, bounded context, prompt body.
-* [hygiene-review](hygiene-review.md) - Hygiene review: scripts/higiena scan (duplicates, orphan files, stale cards, glossary), Cezar workflow higiena, one Linear issue, ct103-higiena timer.
+* [hygiene-review](hygiene-review.md) - Hygiene review: scripts/higiena scan (duplicates, orphan files, stale cards, glossary), Orca workflow higiena, one Linear issue, ct103-higiena timer.
 * [cezar](../infra/compute/cezar/card.md) - Compute unit CT 104 `cezar` on node lenovo (192.168.51.16) - container that is the security boundary for unattended CLI agents.
 * [claude](../infra/compute/claude/card.md) - Compute unit CT 103 `claude` on node lenovo (192.168.51.15) - container of the resident Claude Code agent and its timers.
 * [gh-runner](../infra/compute/gh-runner/card.md) - Compute unit CT 105 `gh-runner` on node lenovo (192.168.51.17) - locked-down container of the self-hosted CI runner, no inbound services.
