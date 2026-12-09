@@ -1,24 +1,29 @@
-# Jellyfin domain agent (HOM-385). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Not wired into Cezar yet; context injection is a separate issue.
+# Agent contract of module jellyfin (HOM-867 T6.9, HOM-983, D7). Copied from
+# .ai/cezar/services/jellyfin/agent.yaml (stays until T7) and tidied: context points at the module
+# and domain files. This file wins over the old one (HOM-928). Class B stack (pve-op [apps],
+# scripts/agent/klasy.json `stosy`); module cards are class A.
 service: jellyfin
 kind: service
 domain: personal-data
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/cezar/services/jellyfin/card.md
-  - .ai/cezar/services/jellyfin/generated.md
-  - .ai/okf/media.md
-  - .ai/cezar/domains/personal-data.yaml
+  - .ai/modules/jellyfin/card.md
+  - .ai/modules/jellyfin/generated.md
+  - .ai/modules/jellyfin/deploy/DEPLOY.md
+  - .ai/domains/personal-data/card.md
+  - .ai/domains/personal-data/wiring.yaml
+  - .ai/okf/media.md      # shared media facts; its code_refs cover .ai/modules/jellyfin/kod
 workflows: [homelab-pr, pr-review]
-mcp: []               # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - smoke             # python3 scripts/smoke/smoke.py jellyfin
   host:
     - ssh pve-op app-diff jellyfin
-    - ssh pve-op app-deploy jellyfin
-write_paths: [deploy/jellyfin/**, .ai/okf/media.md, .ai/cezar/services/jellyfin/card.md, .ai/cezar/services/jellyfin/generated.md]
+    - ssh pve-op app-deploy jellyfin   # or scripts/smoke/wdroz.py jellyfin
+write_paths: [.ai/modules/jellyfin/kod/**, .ai/okf/media.md, .ai/modules/jellyfin/**]
 never:
   - mount the film library read-write
   - back up the transcoding cache
+  - read or print .env

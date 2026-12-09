@@ -1,6 +1,6 @@
 # Jellyfin
 
-Filmy z `/mnt/crucial/media/filmy` w przeglądarce, na iPhonie i na telewizorze ([HOM-99](https://linear.app/pawel-linkshell-homelab/issue/HOM-99)). Filmy wgrywasz przez [File Browser](../../.ai/modules/filebrowser/kod/README.md) do `filmy/`, najlepiej jako `Tytuł (rok)/Tytuł (rok).mkv`: wtedy Jellyfin sam dopasuje okładkę i opis.
+Filmy z `/mnt/crucial/media/filmy` w przeglądarce, na iPhonie i na telewizorze ([HOM-99](https://linear.app/pawel-linkshell-homelab/issue/HOM-99)). Filmy wgrywasz przez [File Browser](../../filebrowser/kod/README.md) do `filmy/`, najlepiej jako `Tytuł (rok)/Tytuł (rok).mkv`: wtedy Jellyfin sam dopasuje okładkę i opis.
 
 | Pole | Wartość |
 |---|---|
@@ -35,7 +35,7 @@ Kreator pierwszego uruchomienia agent przechodzi przez API zaraz po starcie. Bez
 
 ## Tailscale
 
-Tak jak w [Navidrome](../navidrome/README.md): sidecar ma osobny kontener, `serve.json` kieruje `https://movies…` na `http://jellyfin:8096`, a Jellyfin publikuje port `8096` w LAN sam. Węzeł `movies` loguje się do tailnetu kluczem uwierzytelniającym z `/opt/jellyfin/.env` ([HOM-102](https://linear.app/pawel-linkshell-homelab/issue/HOM-102)). Logowanie linkiem z logów nie działa: `tailscale up` czeka na nie tylko 60 s, potem kontener startuje od nowa z nowym linkiem.
+Tak jak w [Navidrome](../../../../deploy/navidrome/README.md): sidecar ma osobny kontener, `serve.json` kieruje `https://movies…` na `http://jellyfin:8096`, a Jellyfin publikuje port `8096` w LAN sam. Węzeł `movies` loguje się do tailnetu kluczem uwierzytelniającym z `/opt/jellyfin/.env` ([HOM-102](https://linear.app/pawel-linkshell-homelab/issue/HOM-102)). Logowanie linkiem z logów nie działa: `tailscale up` czeka na nie tylko 60 s, potem kontener startuje od nowa z nowym linkiem.
 
 ### Logowanie węzła (Ty, raz)
 
@@ -84,4 +84,4 @@ Bez `dev0` w CT 101 kontener nie wystartuje (brak `/dev/dri/renderD128`). `dev0`
 ## Kopia i aktualizacje
 
 - Kopia: `config` i `ts-state` w `vzdump` CT 101; filmy w nocnym backupie mediów na PBS ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)). Cache nie ma kopii.
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Obraz ma tagi `X.Y` i `X.Y.<data>-<czas>`; przypięty jest `X.Y`, a etykieta `wud.tag.include` ogranicza WUD do tego samego wzorca. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Obraz ma tagi `X.Y` i `X.Y.<data>-<czas>`; przypięty jest `X.Y`, a etykieta `wud.tag.include` ogranicza WUD do tego samego wzorca. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../../../docs/aktualizacje.md).
