@@ -1289,6 +1289,37 @@ class OrcaReviewTest(unittest.TestCase):
         self.orca([run])
         self.assertEqual(self.run_pr("87", "--issue-file", str(self.tmp / "issue.md")).returncode, 6)
 
+    def test_hom1332_empty_codex_review_b_is_infra_error_not_fail(self):
+        """HOM-1332 A1-A3: review B's Codex step exits 1 on the account's usage limit with no answer
+        and no tokens (runs 61bcd381, 24c3f211): exit 13 with state `error`, no FAIL comment, not
+        counted toward the limit, the same head may be reviewed again."""
+        empty = orca_run(1, SHA, summary="", workflow="pr-review-b", limit=True)
+        empty["steps"][0].update(id="review")
+        empty["steps"][0]["outputs"].update(runner="codex", exitCode=1, costUsd=0.0,
+                                            tokens={"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0})
+        empty["graphState"]["taken"] = ["start->checkout", "checkout.pass->review", "review.failed->failed"]
+        empty["costUsd"] = 0.0
+        empty["tokensUsed"] = {"input": 0, "output": 0}
+        self.orca([empty])
+        r = self.run_pr("--result", empty["id"])
+        self.assertEqual(r.returncode, 13, r.stdout + r.stderr)
+        self.assertIn("verdict=infra", r.stdout)
+        self.assertNotIn("verdict=fail", r.stdout)
+        self.assertFalse((self.tmp / "comment").exists())
+        statuses = (self.tmp / "statuses").read_text()
+        self.assertIn("state=error", statuses)
+        self.assertNotIn("state=failure", statuses)
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--drugi")
+        self.assertNotEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertIn("run 1 of 5", r.stdout)
+        # the same exit 1 with an answer or with tokens is a real run: still a FAIL and a round
+        mod = pr_review_module()
+        answered = json.loads(json.dumps(empty))
+        answered["steps"][0]["outputs"]["summary"] = "| C1 | x | FAIL | y |\nVERDICT: fail"
+        self.assertFalse(mod.orca_no_model(dict(answered, _silnik="orca")))
+        self.assertFalse(mod.orca_no_model(dict(empty, tokensUsed={"input": 9, "output": 1}, _silnik="orca")))
+        self.assertTrue(mod.orca_no_model(dict(empty, _silnik="orca")))
+
     def long_review(self, keep_file):
         """HOM-807: a FAIL review longer than the engine's 20000-character summary limit."""
         rows = "".join("| B%d | x | PASS | f:%d |\n" % (i, i) for i in range(1, 900))
