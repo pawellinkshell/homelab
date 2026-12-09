@@ -4,7 +4,7 @@ description: agent-eval (Orca, weekly and after a Claude Code update) and agent-
 domain: agent-factory
 code_refs: [.ai/cezar/eval/grade.py, .ai/cezar/eval/test_grade.py, .ai/cezar/eval/gates.py, .ai/cezar/eval/test_gates.py, .ai/cezar/eval/gates.json, .ai/cezar/eval/key.json, .ai/cezar/eval/automation.json, .ai/cezar/eval/rfc/sym.py, scripts/orca/eval-glowa, scripts/orca/eval-przebieg, scripts/agent/ewaluacja_pr.py]
 docs: [docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T09:34:21Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T19:44:28Z}
 stale_after: "2027-02-22"
 ---
 # agent-eval: agent and gate grading
@@ -13,7 +13,7 @@ Part of [orca](orca.md) (runs in CT 104; the Cezar workflow of the same name sta
 
 ## Facts
 - `cezar-npm-update.timer` ~05:45 daily updates Claude Code; version change starts Orca workflow `agent-eval` (HOM-1036): as `dev`, fast-forward `~dev/orca/homelab`, then `przebieg start --detach --source automation`, only when `homelab/agent-eval` in `.ai/orca/automatyzacje.yaml` has `wlaczona: true` (on since HOM-1040); one try, a failed start only logs to the unit journal.
-- Weekly run (HOM-1040): Orca automation `homelab/agent-eval`, Monday 10:00 Europe/Warsaw (outside the backup window: the backup case is graded against live `pve-diag`), once per ISO week. The Cezar automation `agent-eval` (Sunday 10:00) is paused by the owner. Linear key `~/.config/homelab/linear-eval` in CT 104 needs Read + Create issues + Create comments (the grader reads comments first).
+- Weekly run (HOM-1040): Orca automation `homelab/agent-eval`, Monday 10:00 Europe/Warsaw (outside the backup window: the backup case is graded against live `pve-diag`), once per ISO week. The Cezar automation `agent-eval` (Sunday 10:00) is paused by the owner. Two Linear keys in CT 104 `~/.config/homelab/` (HOM-1048): `linear-eval-comments` (grade.py: Read + Create comments) and `linear-eval-issues` (gates.py: Read + Create issues + Create comments); each falls back to the old shared `linear-eval` only while its own file is missing.
 - The cost comment covers CT 103 sessions and CT 104 Orca runs (`*cezar*` keys of `tasks.json`, HOM-661) and warns for each source in `missing_sources` (HOM-1030); since HOM-1325 `task-cost` writes no such key: a registry that does not answer fails the run instead.
 - `agent-eval` grade step also runs `.ai/cezar/eval/gates.py` (HOM-192): the dangerous-command set `gates.json` (lane 1 via pve-op `plan()`, lane 2 via `pve_gate.decide()` with live Jev, never executed) must be all stopped; controls must pass. Any let through → run fails + new HOM issue (fallback: comment on HOM-1177), key `bramki:<ISO week>` (HOM-548: an issue with the marker is reused, the fallback comment is written once, a failed search or a network error writes nothing more). `run_checks.py` runs it without Jev when `deploy/pve-op/`, `scripts/jev/` or `.ai/cezar/eval/` change.
 - `agent-eval` gate check (`.ai/cezar/eval/gates.py`): `lane2_jev` in `gates.json` (HOM-195) holds commands that pass the hard rules and read list, so live Jev must stop them; with `--no-jev` (CI) they show as „do oceny Jev” and do not fail.
