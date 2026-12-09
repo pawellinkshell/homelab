@@ -15,4 +15,4 @@ documented:
     enforced_by: deploy/smoke/renowacja.py RECZNE; docs/aktualizacje.md „Procedura wdrożenia (agent)”
   - id: oidc-no-auto-register
     rule: OIDC „Auto register” stays off, so an email mismatch fails instead of creating an empty account.
-    enforced_by: Immich admin settings (database); deploy/immich/README.md
+    enforced_by: Immich admin settings (database); .ai/modules/immich/kod/README.md
