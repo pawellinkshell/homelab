@@ -1,6 +1,6 @@
 # Zdrowie
 
-Dane z zegarka Garmin Fenix 7 Pro, wagi i ciśnieniomierza Withings oraz wagi Tanita RD-545 ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)). Opis dla właściciela: [Zdrowie](../../docs/zdrowie.md).
+Dane z zegarka Garmin Fenix 7 Pro, wagi i ciśnieniomierza Withings oraz wagi Tanita RD-545 ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)). Opis dla właściciela: [Zdrowie](../../../../docs/zdrowie.md).
 
 Zasada (decyzja właściciela 14.11.2026): **bez synchronizacji między aplikacjami**. Każde źródło pobieramy wprost od producenta i nic nie wysyłamy do innej aplikacji. Każde źródło ma dwie warstwy:
 
@@ -54,7 +54,7 @@ docker compose run --rm -it zbieracz garmin-loguj     # logowanie (właściciel)
 docker compose run --rm -it zbieracz withings-autoryzuj   # zgoda Withings (właściciel)
 ```
 
-Testy (bez sieci, dane syntetyczne): `python3 deploy/zdrowie/zbieracz/test_zbieracz.py`.
+Testy (bez sieci, dane syntetyczne): `python3 .ai/modules/zdrowie/kod/zbieracz/test_zbieracz.py`.
 
 ## Wdrożenie (agent)
 
@@ -76,7 +76,7 @@ Testy (bez sieci, dane syntetyczne): `python3 deploy/zdrowie/zbieracz/test_zbier
 
 ## Kroki właściciela
 
-Opis krok po kroku: [Zdrowie](../../docs/zdrowie.md#konfiguracja). W skrócie: aplikacja deweloperska Withings + zgoda, logowanie do Garmina (zbieracz i garmin-grafana osobno), login My TANITA, klucz Tailscale, eksporty całej historii do skrzynki importu.
+Opis krok po kroku: [Zdrowie](../../../../docs/zdrowie.md#konfiguracja). W skrócie: aplikacja deweloperska Withings + zgoda, logowanie do Garmina (zbieracz i garmin-grafana osobno), login My TANITA, klucz Tailscale, eksporty całej historii do skrzynki importu.
 
 ## Aktualizacje
 

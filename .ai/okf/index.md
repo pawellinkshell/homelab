@@ -221,7 +221,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [jellyfin](../cezar/services/jellyfin/card.md) - Jellyfin film server in CT 101 (deploy/jellyfin): library, transcoding, Tailscale `movies`, deploy.
 * [navidrome](../cezar/services/navidrome/card.md) - Navidrome music server in CT 101 (deploy/navidrome): read-only library, hourly scan, Tailscale `music`.
 * [wymiana](../cezar/services/wymiana/card.md) - File exchange with friends (deploy/wymiana): second FileBrowser Quantum behind Tailscale Funnel, 30-day cleanup.
-* [zdrowie](../cezar/services/zdrowie/card.md) - Health data in CT 101 (deploy/zdrowie): Garmin, Withings, Tanita, Apple exports into an append-only raw archive plus rebuildable charts.
+* [zdrowie](../cezar/services/zdrowie/card.md) - Health data in CT 101 (.ai/modules/zdrowie/kod): Garmin, Withings, Tanita, Apple exports into an append-only raw archive plus rebuildable charts.
 * [zdrowie (moved)](zdrowie.md) - Moved: the Health card is now the service folder .ai/cezar/services/zdrowie/.
 
 ## Dom (`home`)

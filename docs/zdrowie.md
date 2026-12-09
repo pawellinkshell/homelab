@@ -1,6 +1,6 @@
 # Zdrowie: Garmin, Withings i Tanita
 
-> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278). Stos jest gotowy w repo; pobieranie ruszy po [konfiguracji](#konfiguracja) (konta Withings, Garmin i My TANITA). Szczegóły techniczne: [`deploy/zdrowie`](https://github.com/pawellinkshell/homelab/blob/main/deploy/zdrowie/README.md).
+> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278). Stos jest gotowy w repo; pobieranie ruszy po [konfiguracji](#konfiguracja) (konta Withings, Garmin i My TANITA). Szczegóły techniczne: [`.ai/modules/zdrowie/kod`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/zdrowie/kod/README.md).
 
 Dane z zegarka **Garmin Fenix 7 Pro**, wagi i ciśnieniomierza **Withings** oraz wagi **Tanita RD-545** w jednym miejscu, na własnym serwerze, z wykresami w Grafanie.
 

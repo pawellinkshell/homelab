@@ -1549,7 +1549,7 @@
      "trigger": "container",
      "schedule": "codziennie 06:30 (ZDROWIE_GODZINA)",
      "host": "CT 101",
-     "source": "deploy/zdrowie/zbieracz/zbieracz.py",
+     "source": ".ai/modules/zdrowie/kod/zbieracz/zbieracz.py",
      "steps": [
       {
        "name": "Garmin D-3..D-1, Withings getmeas, Tanita CSV, ładowanie do Zdrowie",
@@ -1594,7 +1594,7 @@
      "trigger": "manual",
      "schedule": "po merge",
      "host": "CT 101",
-     "source": "deploy/zdrowie",
+     "source": ".ai/modules/zdrowie/kod",
      "steps": [
       {
        "name": "pve-op app-deploy zdrowie (buduje obraz zbieracz)",
@@ -4535,7 +4535,7 @@
    "area": "zdrowie",
    "kind": "auto",
    "host": "CT 101 (kontener)",
-   "source": "deploy/zdrowie",
+   "source": ".ai/modules/zdrowie/kod",
    "when": "codziennie 06:30",
    "at": [
     [
