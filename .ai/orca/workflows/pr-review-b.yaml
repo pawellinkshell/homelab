@@ -1,15 +1,15 @@
 version: 2
 name: pr-review-b
-description: Second, independent review of a class B PR (auto-merging app stack) at one head commit (port of Cezar pr-review-b, HOM-657) → checkout of the pinned head → Codex review (another vendor than the author and the first review) → deterministic checks K1–K3 from main → verdict. No repo changes.
+description: Second, independent review of a class B PR (auto-merging app stack) at one head commit (port of Cezar pr-review-b, HOM-657) → checkout of the pinned head → Claude Sonnet review (another model than the first review's Opus) → deterministic checks K1–K3 from main → verdict. No repo changes.
 # HOM-586, HOM-657. Started only as the second review of a class B PR (`pr-review --drugi`;
-# moved to Orca in stage 4). Independent of pr-review: another prompt, another vendor (Codex
-# instead of Sonnet), no access to the first verdict, always a full review. Codex runs in its
-# `workspace-write` sandbox without network and without write access to the git dir (review
-# 358e515b: `commondir`, refs and config there steer every later check). So `checkout` fetches
-# the head and origin/main and copies scripts/agent/recenzja-b from origin/main into the git dir
-# BEFORE the agent runs; Codex only answers; `zapis` stores that answer (written by the codex CLI
-# outside the sandbox) as orca-review-b.md. `kontrole` runs the saved recenzja-b, so the PR
-# cannot change it; any finding there fails the run whatever the reviewer wrote. HOM-800: when the
+# moved to Orca in stage 4). Independent of pr-review: another prompt, another model (HOM-1334:
+# Sonnet, while review A of a class B PR is Opus), no access to the first verdict, always a full
+# review. The Jev gate lets a Claude reviewer write in the worktree's git dir (HEAD, scratch files),
+# so `checkout` pins glowa-pr, recenzja-b (from origin/main) and the head in the run dir, outside
+# every place the gate lets it write, BEFORE the agent runs; the agent only answers; `zapis`
+# checks the head and stores that answer as orca-review-b.md. `kontrole` runs the pinned
+# recenzja-b, so neither the PR nor the reviewer can change it; any finding there fails the run
+# whatever the reviewer wrote. HOM-800: when the
 # header has `S2: pass <Head> run_checks K1-K3` (stage 2 of this head ran the same recenzja-b from
 # main and passed), `kontrole` does not run it again.
 nodes:
@@ -19,18 +19,18 @@ nodes:
     name: Check out the PR head
     type: check
     command: |
-      gd="$(git rev-parse --git-dir)"
       git fetch -q origin "$ORCA_BASE" &&
-      git show "origin/$ORCA_BASE:scripts/orca/glowa-pr" > "$gd/glowa-pr" &&
-      python3 -I "$gd/glowa-pr" checkout &&
-      git show origin/main:scripts/agent/recenzja-b > "$gd/recenzja-b" &&
+      git show "origin/$ORCA_BASE:scripts/orca/glowa-pr" > "$ORCA_RUN_FILE.glowa-pr" &&
+      python3 -I "$ORCA_RUN_FILE.glowa-pr" checkout &&
+      git show origin/main:scripts/agent/recenzja-b > "$ORCA_RUN_FILE.recenzja-b" &&
+      git rev-parse HEAD > "$ORCA_RUN_FILE.head" &&
       git rev-parse --absolute-git-dir > "$ORCA_RUN_FILE.gitdir"
   - id: review
-    name: Second review (class B, Codex)
+    name: Second review (class B, Sonnet)
     type: agent
-    # Model-routing: Codex' default coding tier, the Sonnet-equivalent of the Cezar step.
-    runner: codex
-    model: gpt-6.2-sol
+    # Model-routing (HOM-1334): another model than review A, which is Opus for every non-docs PR.
+    runner: claude
+    model: sonnet
     # HOM-728 (review 2226b67c B3): no AGENTS.md from the PR head steers the verdict.
     isolate: true
     timeoutMs: 3600000
@@ -39,8 +39,8 @@ nodes:
       pass it, it merges and deploys to a running app stack in CT 101 without a human. Your job
       is to find what would break or weaken that stack, not to grade style. Do not edit repo
       files, commit, push, comment on GitHub or reach hosts. Do not read other review comments
-      on the PR: your verdict must be your own. You have no network: everything you need is
-      already in the local git repo.
+      on the PR: your verdict must be your own. Everything you need is already in the local git
+      repo.
 
       {{task}}
 
@@ -64,11 +64,7 @@ nodes:
          `git diff origin/main...HEAD | tail -c +36001 | head -c 12000`
          When the byte count is over 48000, issue the remaining chunks (`+48001`, `+60001` and so on,
          12000 more each time) in batches of at most 8 parallel calls per turn, until the byte count is
-         covered. In Codex the calls of one script share one output cap: give every call that reads
-         chunks `max_output_tokens` of at least 5000 per chunk (40000 for 8), never lower it on a
-         retry; a `Warning: truncated output` line means that call was cut, so read its chunks
-         again one call each at the same or a higher limit. (HOM-1109)
-         A chunk past the byte count is empty, which is fine. Exit status 141 or a
+         covered. A chunk past the byte count is empty, which is fine. Exit status 141 or a
          `Broken pipe` message alone only means `head` closed the pipe after its bytes and is no
          error. When a chunk within the count returns an error or was cut, run that one call again
          once; when it still cannot be read, or not all of it, write the row
@@ -131,22 +127,43 @@ nodes:
       `VERDICT: fail`.
   - id: zapis
     name: Save the review
-    # The codex CLI wrote the answer to the step's result file (outside the sandbox). The git
-    # dir must be the one `checkout` pinned in the run dir (outside the sandbox): the worktree's
-    # `.git` pointer file is inside it.
+    # The answer is the last `result` event of the step's stream-json file (as in pr-review). The
+    # git dir and the head must be the ones `checkout` pinned in the run dir: the worktree's `.git`
+    # pointer file and the git dir's HEAD are writable for the reviewer.
     type: check
     command: |
       gd="$(git rev-parse --absolute-git-dir)"
       [ "$gd" = "$(cat "$ORCA_RUN_FILE.gitdir")" ] || { echo "The git dir changed during the review: $gd"; exit 1; }
       [ "$(cat .git)" = "gitdir: $gd" ] || { echo "The worktree's .git pointer changed."; exit 1; }
-      cp "$gd/orca/$ORCA_RUN_ID-review.result" "$gd/orca-review-b.md"
+      [ "$(git rev-parse HEAD)" = "$(cat "$ORCA_RUN_FILE.head")" ] || { echo "HEAD moved during the review."; exit 1; }
+      rm -f "$gd/orca-review-b.md"
+      python3 -I - "$gd/orca-review-b.md" <<'PY' || { echo "The review was not saved."; exit 1; }
+      import json, os, sys
+      with open(os.environ["ORCA_RUN_FILE"], encoding="utf-8") as f:
+          outputs = (json.load(f).get("graphState") or {}).get("outputs") or {}
+      path = (outputs.get("review") or {}).get("resultFile")
+      text = None
+      if path:
+          with open(path, encoding="utf-8") as f:
+              for line in f:
+                  try:
+                      event = json.loads(line)
+                  except ValueError:
+                      continue
+                  if isinstance(event, dict) and event.get("type") == "result":
+                      text = event.get("result")
+      if not isinstance(text, str) or not text.strip():
+          sys.exit("no answer from the reviewer")
+      with open(sys.argv[1], "x", encoding="utf-8") as f:
+          f.write(text.rstrip("\n") + "\n")
+      PY
   - id: kontrole
     name: Deterministic checks K1–K3
-    # recenzja-b was saved from origin/main before the reviewer ran.
+    # glowa-pr and recenzja-b were pinned in the run dir before the reviewer ran.
     type: check
     command: |
-      python3 -I "$(git rev-parse --git-dir)/glowa-pr" etap2 k ||
-      python3 -I "$(git rev-parse --git-dir)/recenzja-b" --base origin/main --head HEAD
+      python3 -I "$ORCA_RUN_FILE.glowa-pr" etap2 k ||
+      python3 -I "$ORCA_RUN_FILE.recenzja-b" --base origin/main --head HEAD
   - id: verdict
     name: Review verdict
     type: check
