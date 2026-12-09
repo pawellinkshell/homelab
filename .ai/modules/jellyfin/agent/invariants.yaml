@@ -11,7 +11,7 @@ invariants:
 documented:
   - id: films-read-only
     rule: The film library /mnt/crucial/media/filmy is mounted read-only.
-    enforced_by: deploy/jellyfin/docker-compose.yml (volume with :ro)
+    enforced_by: .ai/modules/jellyfin/kod/docker-compose.yml (volume with :ro)
   - id: cache-not-backed-up
     rule: The cache /mnt/crucial/cache/jellyfin is rebuildable and stays out of every backup.
     enforced_by: deploy/nightly-backup/immich-pbs-backup (copies /mnt/crucial/media, not the cache)

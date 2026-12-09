@@ -13,7 +13,7 @@ context:
   - .ai/modules/jellyfin/deploy/DEPLOY.md
   - .ai/domains/personal-data/card.md
   - .ai/domains/personal-data/wiring.yaml
-  - .ai/okf/media.md      # shared media facts; its code_refs cover deploy/jellyfin
+  - .ai/okf/media.md      # shared media facts; its code_refs cover .ai/modules/jellyfin/kod
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -22,7 +22,7 @@ tools:
   host:
     - ssh pve-op app-diff jellyfin
     - ssh pve-op app-deploy jellyfin   # or scripts/smoke/wdroz.py jellyfin
-write_paths: [deploy/jellyfin/**, .ai/okf/media.md, .ai/modules/jellyfin/**]
+write_paths: [.ai/modules/jellyfin/kod/**, .ai/okf/media.md, .ai/modules/jellyfin/**]
 never:
   - mount the film library read-write
   - back up the transcoding cache

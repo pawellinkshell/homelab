@@ -5,10 +5,10 @@ description: Checks or restores Intel QSV hardware transcoding of Jellyfin - the
 
 # Procedure: hardware transcoding
 
-Unit of work: `devices` and `group_add` of `jellyfin` in `deploy/jellyfin/docker-compose.yml`, the device `dev0` of CT 101 (host setting) and the panel settings kept in `config`. Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker).
+Unit of work: `devices` and `group_add` of `jellyfin` in `.ai/modules/jellyfin/kod/docker-compose.yml`, the device `dev0` of CT 101 (host setting) and the panel settings kept in `config`. Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker).
 
 ## When
-- The container does not start (no `/dev/dri/renderD128`), a film that needs transcoding does not play, or CT 101 was rebuilt or restored. [`deploy/jellyfin/README.md` „Przekodowanie sprzętowe”, „Wdrożenie”]
+- The container does not start (no `/dev/dri/renderD128`), a film that needs transcoding does not play, or CT 101 was rebuilt or restored. [`.ai/modules/jellyfin/kod/README.md` „Przekodowanie sprzętowe”, „Wdrożenie”]
 
 ## Steps
 1. Look first: `ssh pve-op diag 101 docker` (container names, images, state).
