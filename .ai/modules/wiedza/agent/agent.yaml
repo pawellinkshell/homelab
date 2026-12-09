@@ -19,7 +19,7 @@ tools:
   host:
     - ssh pve-op app-diff wiedza
     - ssh pve-op app-deploy wiedza
-write_paths: [deploy/wiedza/**, .ai/modules/wiedza/kod/**, scripts/wiedza/**, .ai/okf/wiedza.md, .ai/modules/wiedza/**]
+write_paths: [.ai/modules/wiedza/kod/**, scripts/wiedza/**, .ai/okf/wiedza.md, .ai/modules/wiedza/**]
 never:
   - load anything external into the page except GitHub links
   - build the page from a working tree instead of git archive of origin/main
