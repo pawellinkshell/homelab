@@ -293,6 +293,33 @@ class DeployPlan(Repo):
         src.assert_not_called()
 
 
+class StackMoveModes(unittest.TestCase):
+    """HOM-1330 review B3: a stack move that also changes the file mode is class C, as pr-etykiety
+    counts it with add_modes(); the same move without a mode change stays B."""
+
+    def klasa(self, chmod):
+        with tempfile.TemporaryDirectory() as d:
+            git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "-q", d], check=True)
+            Path(d, "deploy/spliit").mkdir(parents=True)
+            Path(d, "deploy/spliit/compose.yml").write_text("services:\n  app:\n    image: spliit\n", encoding="utf-8")
+            subprocess.run(git + ["add", "."], check=True)
+            subprocess.run(git + ["commit", "-qm", "base"], check=True)
+            Path(d, ".ai/modules/spliit/kod").mkdir(parents=True)
+            subprocess.run(git + ["mv", "deploy/spliit/compose.yml", ".ai/modules/spliit/kod/compose.yml"], check=True)
+            if chmod:
+                subprocess.run(git + ["update-index", "--chmod=+x", ".ai/modules/spliit/kod/compose.yml"], check=True)
+            subprocess.run(git + ["commit", "-qm", "move"], check=True)
+            with mock.patch.object(cf, "ROOT", d), mock.patch.object(pu, "ROOT", d):
+                files = pu.diff_files("HEAD~1", "HEAD")
+        self.assertEqual([f["status"] for f in files], ["renamed"])
+        return cf.klasa(files)
+
+    def test_a_mode_change_makes_the_move_class_c(self):
+        self.assertEqual(self.klasa(chmod=False), "B")
+        self.assertEqual(self.klasa(chmod=True), "C")
+
+
 class MovedCard(Repo):
     """Review B of #1020: moving a card out of the card roots is a card change (its source counts)."""
 
