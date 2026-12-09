@@ -253,9 +253,14 @@ def gh_pr(number):
                    "--jq", ".[] | {filename, status, previous_filename, changes}").splitlines():
         if page.strip():
             files.append({k: v for k, v in json.loads(page).items() if v is not None})
+    # `gh pr view` has no parents (HOM-1259): merge commits, any subject (HOM-1242), come from REST.
+    merges = {m["sha"] for m in (json.loads(x) for x in gh(
+        "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/commits?per_page=100" % number,
+        "--jq", ".[] | {sha, parents: (.parents | length)}").splitlines() if x.strip())
+        if m["parents"] > 1}
     commits = [(c.get("oid", ""),) + full_message(c.get("messageHeadline", ""), c.get("messageBody", ""))
                + (c.get("authoredDate", ""),) for c in pr.get("commits") or []
-               if len(c.get("parents") or []) < 2]
+               if c.get("oid") not in merges]
     return pr.get("title", ""), pr.get("body") or "", files, commits, (pr.get("author") or {}).get("login")
 
 
