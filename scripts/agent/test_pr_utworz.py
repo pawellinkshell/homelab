@@ -102,6 +102,9 @@ class Repo(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             def write(files, msg):
                 for name, text in files.items():
+                    if text is None:  # absent in this commit: a base-only path is a rename source
+                        Path(d, name).unlink(missing_ok=True)
+                        continue
                     Path(d, name).parent.mkdir(parents=True, exist_ok=True)
                     Path(d, name).write_text(text, encoding="utf-8")
                 git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -109,7 +112,7 @@ class Repo(unittest.TestCase):
                 subprocess.run(git + ["commit", "-qm", msg], check=True)
 
             subprocess.run(["git", "init", "-q", "-b", "hom-9-x", d], check=True)
-            write({name: base for name, (base, _) in changes.items()}, "chore: base (HOM-9)")
+            write({name: base for name, (base, _) in changes.items() if base is not None}, "chore: base (HOM-9)")
             write({name: head for name, (_, head) in changes.items()}, "chore: change (HOM-9)")
             if local:
                 write(local, "chore: unpushed (HOM-9)")
@@ -274,6 +277,15 @@ class DeployPlan(Repo):
             self.assertEqual((code, send.call_count), (1, 0), err)
             code, _, err, send, _ = self.plan_run(self.REST, mode=edit)
             self.assertEqual((code, send.call_count), (0, 1), err)
+
+    def test_a_pure_stack_move_is_class_b_with_the_generated_step(self):
+        # HOM-1330 A1, A2: a content-free git mv is one renamed entry (as on GitHub), no extra removed one
+        body = "services:\n  app:\n    image: spliit\n"
+        move = {"deploy/spliit/compose.yml": (body, None), ".ai/modules/spliit/kod/compose.yml": (None, body)}
+        code, out, err, _, _ = self.plan_run(self.REST, change=move)
+        self.assertEqual(code, 0, err)
+        self.assertIn("Klasa: B", out)
+        self.assertIn("Wdrożenie: `ssh pve-op app-deploy spliit`; " + self.REST, out)
 
     def test_a_change_that_needs_no_plan_reads_no_policy(self):
         code, _, err, _, src = self.plan_run("", change={"docs/a.md": ("a\n", "b\n")})
