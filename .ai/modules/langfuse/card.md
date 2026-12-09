@@ -2,14 +2,14 @@
 type: Module
 description: Module langfuse - Langfuse v4 in CT 110 for traces of LLM agent work, context observation of foundations; stack langfuse, deployed by hand after a snapshot.
 parent: foundations
-code_refs: [deploy/langfuse/**]
+code_refs: [.ai/modules/langfuse/agent/agent.yaml, .ai/modules/langfuse/agent/events.yaml, .ai/modules/langfuse/agent/invariants.yaml]
 docs: [deploy/langfuse/README.md, docs/langfuse.md]
 generated: {by: claude-code/homelab, at: 2026-12-09T22:00:00Z}
 stale_after: "2027-03-09"
 ---
 # Module: langfuse
 
-Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`): a read model of agent work (traces), no domain events. Host: CT 110 `langfuse` ([compute](okf:infra/compute/langfuse)). Stack, importers, disk and keys stay in card [langfuse](../../okf/langfuse.md); this card does not copy them. Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`): a read model of agent work (traces), no domain events. Host: CT 110 `langfuse` ([compute](okf:infra/compute/langfuse)). Stack, importers, disk and keys stay in card [langfuse](../../okf/langfuse.md); this card does not copy them. Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Code paths: `deploy/langfuse/**` is governed by card [langfuse](../../okf/langfuse.md) until the stack moves to `kod/` (HOM-1116, with `module.yaml`). Sources in brackets.
 
 ## Facts
 - Owner decision 2026-12-05 (HOM-1049): the agent exists so that class B PRs in `deploy/langfuse/**` pass merge-guard check K3. Owner decision 2026-12-09 (HOM-1116): the module sits in foundations, context `observation`, like metryki. [HOM-1049; HOM-1116]
