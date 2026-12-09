@@ -1166,7 +1166,7 @@ class OrcaReviewTest(unittest.TestCase):
         empty["graphState"]["taken"] = ["start->checkout", "checkout.pass->review", "review.failed->failed"]
         empty["costUsd"] = 0.0
         empty["tokensUsed"] = {"input": 0, "output": 0}
-        self.orca([empty])
+        self.put([empty])
         r = self.run_pr("--result", empty["id"])
         self.assertEqual(r.returncode, 13, r.stdout + r.stderr)
         self.assertIn("verdict=infra", r.stdout)
