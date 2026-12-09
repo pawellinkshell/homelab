@@ -226,7 +226,10 @@ def git_files(base, head):
     for st in fields:
         if st[:1] == "R":
             f = {"previous_filename": next(fields), "filename": next(fields), "status": "renamed"}
-            if st == "R100":  # GitHub lists a content-free rename with changes 0
+            # GitHub lists a content-free rename with changes 0; R100 alone is git similarity
+            # (reordered lines score 100), so the blobs must be the same (HOM-1280)
+            if st == "R100" and len(set(git("rev-parse", "%s:%s" % (merge_base, f["previous_filename"]),
+                                            "%s:%s" % (head, f["filename"])).split())) == 1:
                 f["changes"] = 0
         else:
             f = {"filename": next(fields),
