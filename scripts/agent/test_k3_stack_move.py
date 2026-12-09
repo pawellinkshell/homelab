@@ -95,7 +95,7 @@ class GitModeTest(unittest.TestCase):
         self.git("config", "user.name", "t")
         for path, text in ((".github/CODEOWNERS", CODEOWNERS), (AGENT_YAML, AGENT),
                            ("scripts/checks/check_secrets.py", SECRETS),
-                           (SRC, "services:\n  fb:\n    image: x\n")):
+                           (SRC, "services:\n  fb:\n    image: x\n    restart: always\n")):
             self.write(path, text)
         self.git("add", "-A")
         self.git("commit", "-qm", "base")
@@ -113,8 +113,19 @@ class GitModeTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_a2_changed_content_keeps_source_k3(self):
-        self.write(DST, "services:\n  fb:\n    image: x\n    restart: always\n")
+        self.write(DST, "services:\n  fb:\n    image: x\n    restart: always\n    ports: [80]\n")
         r = self.run_cli()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("K3 no Cezar agent has %s in write_paths" % SRC, r.stdout)
+
+    def test_a2_reordered_lines_r100_keeps_source_k3(self):
+        # review B of #1120: git scores reordered lines R100, yet the content changed
+        self.write(DST, "services:\n  fb:\n    restart: always\n    image: x\n")
+        self.git("add", DST)
+        r = self.run_cli()
+        moved = subprocess.run(["git", "-C", str(self.d), "diff", "--name-status", "-M", "main", "pr"],
+                               capture_output=True, text=True).stdout
+        self.assertIn("R100", moved)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("K3 no Cezar agent has %s in write_paths" % SRC, r.stdout)
 
