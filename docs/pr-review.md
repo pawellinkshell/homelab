@@ -5,7 +5,7 @@ Każdy PR agenta recenzuje agent w CT 104, w silniku Orca ([niżej](#silnik-rece
 ## Przepływ
 
 1. Agent otwiera PR (nigdy jako szkic, HOM-564) i czeka na zielone CI (zasada HOM-84 w `CLAUDE.md`).
-2. Agent uruchamia [`scripts/agent/pr-review`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/pr-review) z numerem PR i treścią zadania z Lineara. Skrypt startuje w Cezarze workflow `pr-review` ([`.ai/cezar/workflows/pr-review.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/workflows/pr-review.yaml)) dla commita na czubku PR (head SHA).
+2. Agent uruchamia [`scripts/agent/pr-review`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/pr-review) z numerem PR i treścią zadania z Lineara. Skrypt startuje w Orca workflow `pr-review` ([`.ai/orca/workflows/pr-review.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/orca/workflows/pr-review.yaml)) dla commita na czubku PR (head SHA).
 3. Recenzent (osobny agent Claude w CT 104, bez prawa zmian) przechodzi na ten commit i buduje macierz PASS/FAIL:
    - wiersze A: „Kryteria akceptacji” z zadania,
    - wiersze R: zasady z `CLAUDE.md` (język, dokumentacja, sekrety, adresy IP, `.github/workflows/`, zakres, commity),
@@ -159,7 +159,7 @@ Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji. Tu stra�
 PR klasy B scala się i wdraża bez człowieka, więc dostaje dwie recenzje tego samego SHA. `merge-guard` i `automerge` scalają klasę B tylko przy PASS obu recenzji tej samej głowy, w każdej rundzie; każdy FAIL drugiej recenzji blokuje, a tuż przed scaleniem oba czytają jeszcze raz statusy `Cezar review` i `Cezar review B` głowy ([HOM-1078](https://linear.app/pawel-linkshell-homelab/issue/HOM-1078), [HOM-1083](https://linear.app/pawel-linkshell-homelab/issue/HOM-1083), decyzja właściciela 2026-12-05, zastępuje D2 z [HOM-866](https://linear.app/pawel-linkshell-homelab/issue/HOM-866) i [HOM-883](https://linear.app/pawel-linkshell-homelab/issue/HOM-883)):
 
 1. zwykłej recenzji `pr-review` (Opus, macierz kryteriów),
-2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Cezarze workflow `pr-review-b` (`.ai/cezar/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Sonnet), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `cezar-pr-review-b`, status commita „Cezar review B” (tylko z przebiegu `merge-guard`; ręcznie uruchomiona druga recenzja publikuje status „Cezar review B (ręcznie)”, którego `merge-guard` ani `automerge` nie liczą, HOM-1257), osobny limit przebiegów (5 ręcznie, budżet rund przy `merge-guard`).
+2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Orca workflow `pr-review-b` (`.ai/orca/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Claude Sonnet, ustawiony w pliku workflow, nie przez skrypt; [HOM-1334](https://linear.app/pawel-linkshell-homelab/issue/HOM-1334)), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `orca-pr-review-b`, status commita „Cezar review B” (tylko z przebiegu `merge-guard`; ręcznie uruchomiona druga recenzja publikuje status „Cezar review B (ręcznie)”, którego `merge-guard` ani `automerge` nie liczą, HOM-1257), osobny limit przebiegów (5 ręcznie, budżet rund przy `merge-guard`).
 
 W drugiej recenzji są trzy kontrole deterministyczne bez modelu, skrypt `scripts/agent/recenzja-b`. Zasady bierze zawsze z bazy (`origin/main`), nigdy z PR, więc PR nie poluzuje reguł, które go oceniają:
 
@@ -238,7 +238,7 @@ Przy wyłączonym auto-merge recenzja Cezara działa dalej, a każdy PR merge'uj
 
 Jeden przebieg `pr-review` to jeden agent Claude w CT 104, zwykle poniżej 1 USD. Recenzja dochodzi do kosztu zadania (zgoda na ok. +50% z HOM-70).
 
-PR, który zmienia tylko pliki w `docs/`, recenzuje Sonnet: skrypt dodaje `"model": "sonnet"` do przebiegu. Pozostałe PR recenzuje Opus ([HOM-95](model-routing.md)).
+PR, który zmienia tylko pliki w `docs/`, recenzuje Sonnet: wybiera go węzeł `scope` workflow `.ai/orca/workflows/pr-review.yaml`, skrypt nie wysyła modelu. Pozostałe PR recenzuje Opus ([HOM-95](model-routing.md)).
 
 ## Testy
 
