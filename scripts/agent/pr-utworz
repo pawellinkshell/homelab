@@ -289,8 +289,20 @@ def send(cmd, body):
 
 def diff_files(base, head):
     """Files of base...head as GitHub lists them: a rename is one entry (HOM-1330: no extra removed
-    entry for its source, which klasa() would count as C); changed_paths() adds the source."""
-    return cf.git_files(base, head)
+    entry for its source, which klasa() would count as C); changed_paths() adds the source.
+    A rename also gets `previous_mode` (merge base) and `mode` (head), as automerge.add_modes() gives
+    pr-etykiety, so a move that changes the mode is no stack move; an unreadable mode is None (review B3)."""
+    files = cf.git_files(base, head)
+    if any(f.get("previous_filename") for f in files):
+        mb = cf.git("merge-base", base, head).strip()
+
+        def mode(rev, path):
+            r = subprocess.run(["git", "-C", cf.ROOT, "ls-tree", rev, "--", path], capture_output=True, text=True)
+            return r.stdout.split(" ", 1)[0] if not r.returncode and r.stdout else None
+        for f in files:
+            if f.get("previous_filename"):
+                f["previous_mode"], f["mode"] = mode(mb, f["previous_filename"]), mode(head, f["filename"])
+    return files
 
 
 def issue_text(path):
