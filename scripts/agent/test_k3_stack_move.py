@@ -38,7 +38,7 @@ def move(src=SRC, dst=DST, changes=0):
             "contents_url": "https://api.github.com/repos/o/r/contents/%s?ref=%s" % (dst, HEAD)}
 
 
-def gh(src_mode="100644", dst_mode="100644", fail=False, calls=None):
+def gh(src_mode="100644", dst_mode="100644", fail=False, calls=None, blob=BLOB):
     """`gh api` as GitHub answers it: merge base of main and HEAD, then both trees (HOM-1280).
     A mode of None leaves `mode` out of the entry; `calls` collects every requested path."""
     for name in ("gh_tree", "gh_merge_base"):  # per-PR memo of recenzja-b; am loads its own copy
@@ -51,17 +51,18 @@ def gh(src_mode="100644", dst_mode="100644", fail=False, calls=None):
         if path == "repos/{owner}/{repo}/compare/main...%s" % HEAD:
             out = {"merge_base_commit": {"sha": BASE}}
         elif path == "repos/{owner}/{repo}/git/trees/%s?recursive=1" % BASE:
-            out = {"truncated": False, "tree": [{"path": p, "mode": src_mode, "type": "blob", "sha": BLOB}
+            out = {"truncated": False, "tree": [{"path": p, "mode": src_mode, "type": "blob", "sha": blob}
                                                 for p in (SRC, "deploy/other/compose.yaml",
                                                           "deploy/jellyfin/a.yaml",
                                                           "deploy/filebrowser/ts-config/serve.json")]}
         elif path == "repos/{owner}/{repo}/git/trees/%s?recursive=1" % HEAD:
-            out = {"truncated": False, "tree": [{"path": DST, "mode": dst_mode, "type": "blob", "sha": BLOB}] + [
+            out = {"truncated": False, "tree": [{"path": DST, "mode": dst_mode, "type": "blob", "sha": blob}] + [
                 {"path": p, "mode": "100644", "type": "blob", "sha": BLOB}
                 for p in (".ai/modules/jellyfin/kod/a.yaml", ".ai/modules/filebrowser/kod/ts-config/serve.json")]}
         for e in (out or {}).get("tree", []):
-            if e["mode"] is None:
-                del e["mode"]
+            for k in ("mode", "sha"):
+                if e[k] is None:
+                    del e[k]
         ok = out is not None and not fail
         return subprocess.CompletedProcess(cmd, 0 if ok else 1, json.dumps(out) if ok else "", "HTTP 404")
     return mock.patch.object(rb.subprocess, "run", run)
@@ -107,6 +108,12 @@ class FindingsTest(unittest.TestCase):
         # review B of #1120 round 5: entries without `mode` on both sides are no match
         with gh(src_mode=None, dst_mode=None):
             self.assertIn(miss, k3(rb.findings([move()], reader(), ["filebrowser"])))
+
+    def test_a2_github_blob_unknown_keeps_source_k3(self):
+        # review B of #1120 round 6: no blob SHA in the trees and in the PR entry is no match
+        miss = "K3 no Cezar agent has %s in write_paths" % SRC
+        with gh(blob=None):
+            self.assertIn(miss, k3(rb.findings([dict(move(), sha=None)], reader(), ["filebrowser"])))
 
     def test_a1_multi_file_move_reads_each_tree_once(self):
         # review B of #1120 round 5: one compare and one read per tree for the whole PR
