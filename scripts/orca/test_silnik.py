@@ -1041,9 +1041,13 @@ class ReviewFixesTest(Base):
             with self.assertRaisesRegex(silnik.WorkflowError, "another engine"):
                 eng.walk()
 
-    RUNS = {"SUCCESS": [("completed", "success"), ("completed", "skipped")],
-            "FAILURE": [("completed", "success"), ("completed", "failure")],
-            "PENDING": [("completed", "success"), ("in_progress", None)]}
+    CI, OTHER = ".github/workflows/pr-checks.yml", ".github/workflows/pr-usun-galaz.yml"
+    # A non-CI workflow's red run (pr-usun-galaz `startup_failure` seen on PR 1121's head) never
+    # turns CI red (HOM-1273).
+    RUNS = {"SUCCESS": [(CI, "completed", "success"), (CI, "completed", "skipped"),
+                        (OTHER, "completed", "startup_failure")],
+            "FAILURE": [(CI, "completed", "success"), (CI, "completed", "failure")],
+            "PENDING": [(CI, "completed", "success"), (CI, "in_progress", None)]}
 
     def fake_gh(self, heads, state_word="SUCCESS", rollup=None):
         """A `gh` on PATH: `pr view` answers the given heads in turn, `api repos/…/actions/runs`
@@ -1052,8 +1056,8 @@ class ReviewFixesTest(Base):
         bindir = os.path.join(self.tmp.name, "bin")
         os.makedirs(bindir, exist_ok=True)
         state = os.path.join(self.tmp.name, "gh-calls")
-        runs = json.dumps({"workflow_runs": [{"status": s, "conclusion": c}
-                                             for s, c in self.RUNS[state_word]]})
+        runs = json.dumps({"workflow_runs": [{"path": p, "status": s, "conclusion": c}
+                                             for p, s, c in self.RUNS[state_word]]})
         with open(os.path.join(bindir, "gh"), "w") as f:
             f.write("#!/bin/sh\nif [ \"$1 $2\" = 'api graphql' ]; then\n"
                     "  echo '{\"data\":{\"repository\":{\"object\":{\"statusCheckRollup\":"
