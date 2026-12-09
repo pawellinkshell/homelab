@@ -551,6 +551,27 @@ class SitoTest(unittest.TestCase):
         self.assertFalse(got["ok"])
         self.assertEqual(got["failed"], "Failed: test_merge_guard_web.py")
 
+    def test_hom1324_a1_the_failed_checks_own_output_is_kept(self):
+        """HOM-1324 A1: the Summary pushes a failed check's block (its traceback) out of `tail`,
+        so `bledy` keeps the end of each failed check's own output."""
+        trace = ["FAIL: test_x (test_merge_guard_web.T)", "Traceback (most recent call last):",
+                 '  File "test_merge_guard_web.py", line 9, in test_x', "AssertionError: 1 != 2"]
+        long_block = ["line %d" % i for i in range(et.TAIL)] + trace
+        out = RUN_CHECKS_OUT.replace("Ran 73 tests\n", "\n".join(long_block) + "\nRan 73 tests\n")
+        out = out.replace("Summary:\n", "Summary:\n" + "".join(
+            "  PASS  behavioral t: test_%d.py: types: any\n" % i for i in range(et.TAIL)))
+        with mock.patch.object(et, "git", return_value=subprocess.CompletedProcess([], 0, "", "")), \
+                mock.patch.object(et, "run_group", lambda argv, cwd, timeout: (out, 1)), \
+                mock.patch.object(et, "worktree_dir", return_value=_mkdtemp()):
+            got = et.run_checks(SHA)
+        self.assertNotIn("Traceback", got["tail"])  # why A1 is needed
+        self.assertEqual(list(got["bledy"]), ["test_merge_guard_web.py"])
+        kept = got["bledy"]["test_merge_guard_web.py"].splitlines()
+        self.assertEqual(kept[-5:], trace + ["Ran 73 tests"])
+        self.assertEqual(len(kept), et.TAIL)  # the end of the block, never the passing checks
+        self.assertEqual(et.bledy(["== a.py [a] (x)", "boom", "Summary:", "Failed: a.py"]), {"a.py": "boom"})
+        self.assertEqual(et.bledy(RUN_CHECKS_OUT.replace("Failed: test_merge_guard_web.py\n", "").splitlines()), {})
+
     def test_a1_only_the_last_summary_and_the_first_files_and_types(self):
         # HOM-896 A1: a check that prints its own Summary:, file and type blocks does not
         # change the sieve; run_checks.py prints its Summary: last.
