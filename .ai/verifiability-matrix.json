@@ -39,6 +39,7 @@
     "wiedza-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/wiedza/test_*.py"], "what": "Wiedza page generator (HOM-453)"},
     "audyt-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/audyt/test_*.py"], "what": "audit pages: generator, tile map from services.yaml, built pages up to date (buduj.py --sprawdz, HOM-447, HOM-466)"},
     "smoke-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/smoke/test_*.py", "deploy/smoke/test_*.py", ".ai/modules/smoke/kod/test_*.py"], "what": "smoke, wdroz, renowacja and the deploy/smoke copy"},
+    "stack-path-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_matrix.py", "scripts/smoke/test_smoke.py"], "what": "tests that read real stack folders; a stack change or T8 move (deploy/<x>/ -> .ai/modules/<x>/kod/) can break them (HOM-1328)"},
     "higiena-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/higiena/test_*.py"], "what": "repo hygiene review (HOM-405): detectors, cycle, workflow contract"},
     "orca-engine-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/orca/test_*.py"], "what": "Orca workflow engine (HOM-656): graph walk, ports, loops, gates, run registry; every .ai/orca/workflows file validates"},
     "eval-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/eval/test_grade.py"], "what": "agent eval grader"},
@@ -178,7 +179,7 @@
       "name": "deployed stack or host config (deploy/**)",
       "paths": ["deploy/*", ".ai/modules/*/kod/*"],
       "static": ["manifests", "syntax", "deploy-docs"],
-      "behavioral": ["deploy-smoke"],
+      "behavioral": ["stack-path-tests", "deploy-smoke"],
       "cross": ["pr-review"],
       "review": ["A new or changed service has a smoke check (the `smoke:` of its module.yaml, generated into scripts/smoke/moduly.json, or scripts/smoke; there is no `NO_SMOKE` way out), a manifest entry for pve-op, and the deploy step is named in the PR description"]
     },

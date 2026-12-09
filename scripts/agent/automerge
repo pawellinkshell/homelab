@@ -100,6 +100,7 @@ LOG = Path(os.environ.get("AUTOMERGE_LOG", HOME / ".local/state/claude-automerge
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(Path(__file__).resolve().parent / "zdarzenie"))
 RECENZJA_B = os.environ.get("AUTOMERGE_RECENZJA_B", str(Path(__file__).resolve().parent / "recenzja-b"))
 SECOND_WORKFLOW = "pr-review-b"  # HOM-586: second, independent review of class B
+LAUNCHER_LINE = "Launcher: merge-guard"  # HOM-1277: same header line as scripts/agent/pr-review
 # HOM-761: the pre-merge eval of matrix type model-prompt (Clean Agent M9)
 EVAL_WORKFLOW = "agent-eval-rfc"
 EVAL_WORKFLOW_FILE = ".ai/orca/workflows/agent-eval-rfc.yaml"
@@ -487,9 +488,13 @@ def verdict_port(run):
 
 
 def review_reasons(runs, number, sha, text_of=review_text, workflow="pr-review"):
-    """Newest run of `workflow` for this PR and SHA decides; it must have passed."""
+    """Newest run of `workflow` for this PR and SHA decides; it must have passed. HOM-1277: for
+    review B only runs merge-guard launched count (LAUNCHER_LINE in the script-written header
+    before the first blank line, as pr-review launched()), so a hand run cannot veto its PASS."""
     mine = [r for r in runs if r.get("workflow") == workflow
-            and task_ids(r.get("task")) == (sha, number)]
+            and task_ids(r.get("task")) == (sha, number)
+            and (workflow != SECOND_WORKFLOW
+                 or LAUNCHER_LINE in (r.get("task") or "").split("\n\n", 1)[0].splitlines())]
     if not mine:
         return ["no %s run (Cezar or Orca) for PR #%d at %s" % (workflow, number, sha[:7])], None
     run = max(mine, key=lambda r: r.get("createdAt") or "")
