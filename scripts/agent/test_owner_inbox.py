@@ -195,6 +195,17 @@ class OwnerInboxTest(unittest.TestCase):
                 self.assertEqual(rc, 1)
                 self.assertIn("#1096", out)
 
+    def test_pr_label_without_hyphen(self):
+        """HOM-1270 A1: „PRa 1096” / „PRami 1096” are PR names, „przebieg 7fc27ed8” still is not."""
+        p = Path(self.tmp.name, "draft.md")
+        for name in ("scal PR #5 i PRa 1096", "scal PR #5 i PRami 1096", "scal PR #5 i PRem 1096"):
+            with self.subTest(name):
+                p.write_text(GOOD.replace("scal PR #5", name).replace("(commit abc1234)", "(przebieg 7fc27ed8)"))
+                rc, out = self.run_cli("check", str(p))
+                self.assertEqual(rc, 1)
+                self.assertIn("#1096", out)
+                self.assertNotIn("7fc27ed8", out)
+
     def test_eval_problem_states(self):
         """A7: only „not needed” and „passed” let the ask through; an open PR only."""
         m = load()
