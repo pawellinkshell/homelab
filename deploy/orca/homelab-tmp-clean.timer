@@ -1,5 +1,5 @@
 [Unit]
-Description=Co godzinę — sprzątanie /tmp w CT 104 (HOM-848)
+Description=Co godzinę — sprzątanie dysku i /tmp w CT 104 (HOM-848, HOM-1356)
 
 [Timer]
 OnCalendar=hourly
