@@ -5,11 +5,11 @@ service: metryki
 domain: platform
 code_refs: [deploy/metryki/**, .ai/cezar/services/metryki/events.yaml, .ai/cezar/services/metryki/invariants.yaml, .ai/cezar/services/metryki/agent.yaml]
 docs: [deploy/metryki/README.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T18:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T18:30:31Z}
 stale_after: "2027-02-18"
 ---
 # Metryki (service card)
-Platform service (tier 0): [platform/services/metryki](../../../platform/services/metryki/card.md).
+Module (tier 2, domain foundations): [modules/metryki](../../../modules/metryki/card.md).
 
 Monitoring facts (metric names, disk kinds, store plan) stay in card [monitoring](../../../okf/monitoring.md); this card does not copy them. Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `events.yaml` lists only technical feeds, and `agent.yaml` is a maintenance profile, not a domain agent. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 

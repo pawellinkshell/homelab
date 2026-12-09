@@ -4,7 +4,7 @@ description: Platform service homepage - the start panel that renders one tile p
 domain: foundations
 code_refs: [deploy/homepage/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T18:30:31Z}
 stale_after: "2027-03-04"
 ---
 # Service: homepage
@@ -16,7 +16,7 @@ Shared platform service (tier 0, [platform](../../card.md)): a renderer of tiles
 - Every container has a `mem_limit` (CT 109 has 2 GiB); images pinned by digest. [`deploy/homepage/docker-compose.yml`]
 - People reach the panels through Caddy at `https://lab.home:3000` and `:3001`. [`deploy/homepage/docker-compose.yml` `HOMEPAGE_ALLOWED_HOSTS` and comment; `deploy/lab/Caddyfile`]
 - Homepage reloads `config/*.yaml` and `custom.css` by itself; `settings.yaml` and `custom.js` restart it (a changed layout can be served stale). [`deploy/homepage/manifest.json`]
-- hoststats polls the Proxmox API and Glances, receives the hosts' update reports, and mirrors the whitelisted CT 101 state files from the metrics stack; tiles read it with `customapi` or `dynamic-list` widgets. [agent folder homepage; [metryki](../metryki/card.md); [updates](../updates/card.md)]
+- hoststats polls the Proxmox API and Glances, receives the hosts' update reports, and mirrors the whitelisted CT 101 state files from the metrics stack; tiles read it with `customapi` or `dynamic-list` widgets. [agent folder homepage; [metryki](okf:modules/metryki); [updates](../updates/card.md)]
 - Own read-only credentials: `homepage@pve!homepage` (`PVEAuditor`, both PVE), `homepage@pbs!homepage` (`Audit`), Glances user `glances`. [`deploy/homepage/README.md` „Zasady”]
 - The stack manifest holds 40 files, the pve-op limit `MAX_FILES`: a new hoststats module or page file needs room first. [`deploy/homepage/manifest.json`; agent folder homepage]
 

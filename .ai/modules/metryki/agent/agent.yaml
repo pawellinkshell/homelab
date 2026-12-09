@@ -1,16 +1,18 @@
-# Metryki domain agent (HOM-385). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Not wired into Cezar yet; context injection is a separate issue.
+# Agent contract of module metryki (HOM-1351, T8 of HOM-867). Moved from .ai/platform/services/metryki/agent/;
+# the old .ai/cezar/services/metryki/agent.yaml stays until T7 and this file wins over it (HOM-928).
 service: metryki
 kind: service
-domain: platform
+domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/platform/services/metryki/agent/card.md
-  - .ai/platform/services/metryki/agent/generated.md
+  - .ai/modules/metryki/card.md
+  - .ai/modules/metryki/generated.md
+  - .ai/modules/metryki/deploy/DEPLOY.md
   - .ai/okf/monitoring.md
-  - .ai/platform/services/homepage/agent/card.md
-  - .ai/cezar/domains/platform.yaml
+  - .ai/platform/services/homepage/card.md
+  - .ai/domains/foundations/card.md
+  - .ai/domains/foundations/wiring.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -19,7 +21,7 @@ tools:
   host:
     - ssh pve-op app-diff metryki
     - ssh pve-op app-deploy metryki
-write_paths: [deploy/metryki/**, .ai/okf/monitoring.md, docs/monitoring.md, .ai/platform/services/metryki/agent/card.md, .ai/platform/services/metryki/agent/generated.md]
+write_paths: [deploy/metryki/**, .ai/okf/monitoring.md, docs/monitoring.md, .ai/modules/metryki/**]
 never:
   - publish a docker-socket-proxy port (container JSON carries Env secrets)
   - add a state file to metryki-stan outside the PLIKI whitelist or for any address but 192.168.51.26

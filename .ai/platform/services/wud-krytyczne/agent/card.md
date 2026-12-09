@@ -3,7 +3,7 @@ type: Module
 description: What's Up Docker for CT 109: read-only image check for the Aplikacje tile, API :8190 behind a read token.
 code_refs: [deploy/wud-krytyczne/**, .ai/platform/services/wud-krytyczne/agent/events.yaml, .ai/platform/services/wud-krytyczne/agent/invariants.yaml, .ai/platform/services/wud-krytyczne/agent/agent.yaml]
 docs: [deploy/wud-krytyczne/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T18:30:31Z}
 stale_after: "2027-02-18"
 ---
 # WUD in CT 109 (service card)
@@ -15,7 +15,7 @@ Context „Aktualizacje” (`updates`) of domain platform. Shared update facts s
 - CT 109 `/opt/wud-krytyczne` (`ssh pve-op app-deploy wud-krytyczne`): `wud-krytyczne` (192 MB) + read-only `docker-socket-proxy` (`CONTAINERS`, `IMAGES`, `INFO`, no POST, no port, 64 MB).
 - API `http://192.168.51.26:8190/api/containers`, token scope `read`; port open in the LAN (unprivileged CT has no iptables), firewall is HOM-49 work.
 - Consumer: hoststats `WUD_KRYTYCZNE_URL` + `HOSTSTATS_WUD_KRYTYCZNE_TOKEN` in `/opt/homepage/.env` ([homepage](../../homepage/agent/card.md)); rows of CT 109 stacks in „Aplikacje”.
-- No triggers: Renovate updates the images; CT 101 images are watched by `wud` in [metryki](../../metryki/agent/card.md).
+- No triggers: Renovate updates the images; CT 101 images are watched by `wud` in [metryki](okf:modules/metryki).
 - `wud.env` (secrets, 600) and `wud-store` (self-rebuilding) are not in the manifest; CT 109 in nightly vzdump.
 
 ## Do
