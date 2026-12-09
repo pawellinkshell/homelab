@@ -101,7 +101,6 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [straznik-lacza](../platform/services/straznik-lacza/agent/card.md) - straznik-lacza on pve: pings the router every minute; a failing USB bond primary leaves bond0 for good (manual return), other ports recover step by step; never reboots.
 * [unattended-upgrades](../platform/services/unattended-upgrades/agent/card.md) - Security-only unattended-upgrades config for CT 101-110: lists 05:15, install 05:30, no reboot, no removal.
 * [update-report](../platform/services/update-report/agent/card.md) - update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
-* [wud-krytyczne](../platform/services/wud-krytyczne/agent/card.md) - What's Up Docker for CT 109: read-only image check for the Aplikacje tile, API :8190 behind a read token.
 * [host-access](../platform/standards/host-access/card.md) - Platform standard for host access - three lanes (pve-op, claude-gate toggle, owner approval), their limits and what never to work around.
 * [adguard](../cezar/services/adguard/card.md) - CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback.
 * [bramka](../cezar/services/bramka/card.md) - Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
@@ -126,7 +125,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 
 ## Fundamenty (`foundations`)
 
-* [foundations](../domains/foundations/card.md) - Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, observation of the shared host and of agent traces), its modules and which card to read today.
+* [foundations](../domains/foundations/card.md) - Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, observation of the shared host, of agent traces and of the CT 109 images), its modules and which card to read today.
 * [lab](../infra/compute/lab/card.md) - Compute unit CT 107 `lab` on node lenovo (192.168.51.24) - small container for the HTTPS reverse proxy with the homelab CA, no Docker.
 * [langfuse](../infra/compute/langfuse/card.md) - Compute unit CT 110 `langfuse` on node lenovo (192.168.51.27) - Docker container for LLM agent traces, LAN only.
 * [lab-https (moved)](lab-https.md) - Moved: the lab.home HTTPS card is now the service folder .ai/cezar/services/lab/.
@@ -134,6 +133,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [langfuse](../modules/langfuse/card.md) - Module langfuse - Langfuse v4 in CT 110 for traces of LLM agent work, context observation of foundations; stack langfuse, deployed by hand after a snapshot.
 * [metryki](../modules/metryki/card.md) - Module metryki - per-container and per-stack metrics exporter, state-file mirror for tiles, image-version watcher and Beszel agent of CT 101, context observation of foundations; stack metryki, deployed automatically.
 * [pocket-id](../modules/pocket-id/card.md) - Module pocket-id - the one passkey identity provider (OIDC) plus oauth2-proxy forward auth, context identity of foundations; stack pocket-id in CT 109, deployed by hand.
+* [wud-krytyczne](../modules/wud-krytyczne/card.md) - Module wud-krytyczne - What's Up Docker for CT 109, read-only image check for the Aplikacje tile, context observation of foundations; stack wud-krytyczne, deployed after every merge.
 * [network-ip](network-ip.md) - Pick a free address and keep DNS working.
 * [glances](../platform/services/glances/card.md) - Platform service glances - REST-only Glances API on the Proxmox hosts (temperature, battery, disks, NIC, live CPU and memory) for Homepage, unit glances-api@<ip>.
 * [homepage](../platform/services/homepage/card.md) - Platform service homepage - the start panel that renders one tile per host and app, its hoststats API, the family panel, Gatus and the Beszel hub, stack homepage in CT 109.

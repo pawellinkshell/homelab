@@ -1,0 +1,7 @@
+smoke:
+  checks:
+    - {name: kontenery, kind: custom, fn: wud_krytyczne_kontenery}
+  e2e:
+    none: 'WUD w CT 109: API za tokenem, wynik widać w kafelku „Aplikacje”'
+deploy: {mode: after-owner-merge}
+hoststats: {name: WUD (CT 109)}

@@ -1,5 +1,5 @@
 # Wiring of domain foundations (HOM-1351, T8 of HOM-867, D3): which side produces and consumes which event.
-# Same layout as .ai/domains/home/wiring.yaml. Child modules (`producer`/`consumers`): pocket-id, metryki, langfuse.
+# Same layout as .ai/domains/home/wiring.yaml. Child modules (`producer`/`consumers`): pocket-id, metryki, langfuse, wud-krytyczne.
 # Every other side is a platform service or a Cezar service folder (`producer_service`/`consumer_services`);
 # a side outside the homelab (the owner) is `producer_external`/`consumer_external`.
 # `flow_candidates` lists flows that cross into another domain, recorded here and not wired.
@@ -27,10 +27,15 @@ events:
     carrier: WUD API 192.168.51.12:8190/api/containers (read token)
     producer: metryki
     consumer_services: [homepage]
+  - name: updates.image.found
+    context: observation
+    carrier: WUD API 192.168.51.26:8190/api/containers (read token)
+    producer: wud-krytyczne
+    consumer_services: [homepage]
 flow_candidates:
   - name: integration.pr.merged
     from: agent-factory
-    to: foundations (metryki, pocket-id, langfuse)
+    to: foundations (metryki, pocket-id, langfuse, wud-krytyczne)
     carrier: origin/main; `ssh pve-op app-deploy <stack>` copies the manifest files (pocket-id by hand, deploy mode manual; langfuse by hand after `ssh pve-op snapshot 110`)
   - name: identity.user.authenticated
     from: foundations (pocket-id)
