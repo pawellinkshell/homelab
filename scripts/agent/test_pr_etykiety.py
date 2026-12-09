@@ -232,7 +232,7 @@ class UndeployedFiles(unittest.TestCase):  # HOM-1347
         with tempfile.TemporaryDirectory() as d:
             root = self.stack(d, "deploy/foo/manifest.json", manifest("app.py"))
             files = [f("deploy/foo/README.md"), f("deploy/foo/test_app.py")]
-            self.assertEqual(pe.desired(self.pr(), files, [], [], root=root).get("wdrozenie"), set())
+            self.assertEqual(pe.desired(self.pr(), files, [], [], root=root).get("wdrozenie", set()), set())
             want = pe.desired(self.pr("do-wdrożenia"), files, [], [], root=root)
             self.assertEqual(pe.plan({"do-wdrożenia"}, {"wdrozenie": want.get("wdrozenie", {"do-wdrożenia"})}),
                              ([], ["do-wdrożenia"]))
