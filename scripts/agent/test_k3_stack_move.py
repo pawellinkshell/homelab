@@ -3,9 +3,12 @@
 deploy/<x>/ -> .ai/modules/<x>/kod/ by its target, not by its deploy/ source."""
 import importlib.machinery
 import importlib.util
+import json
+import os
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from test_recenzja_b import CODEOWNERS, SECRETS, SCRIPT, _mkdtemp, rb
 
@@ -26,9 +29,39 @@ def reader():
     return base.get
 
 
+BASE, HEAD, BLOB = "b" * 40, "h" * 40, "c" * 40
+
+
 def move(src=SRC, dst=DST, changes=0):
     return {"filename": dst, "previous_filename": src, "status": "renamed", "changes": changes,
-            "patch": "" if not changes else "@@ -1 +1 @@\n+b: 2\n"}
+            "patch": "" if not changes else "@@ -1 +1 @@\n+b: 2\n", "sha": BLOB,
+            "contents_url": "https://api.github.com/repos/o/r/contents/%s?ref=%s" % (dst, HEAD)}
+
+
+def gh(src_mode="100644", dst_mode="100644", fail=False):
+    """`gh api` as GitHub answers it: merge base of main and HEAD, then both trees (HOM-1280)."""
+    def run(cmd, **kw):
+        path, out = cmd[-1], None
+        if path == "repos/{owner}/{repo}/compare/main...%s" % HEAD:
+            out = {"merge_base_commit": {"sha": BASE}}
+        elif path == "repos/{owner}/{repo}/git/trees/%s?recursive=1" % BASE:
+            out = {"truncated": False, "tree": [{"path": p, "mode": src_mode, "type": "blob", "sha": BLOB}
+                                                for p in (SRC, "deploy/other/compose.yaml",
+                                                          "deploy/jellyfin/a.yaml",
+                                                          "deploy/filebrowser/ts-config/serve.json")]}
+        elif path == "repos/{owner}/{repo}/git/trees/%s?recursive=1" % HEAD:
+            out = {"truncated": False, "tree": [{"path": DST, "mode": dst_mode, "type": "blob", "sha": BLOB}] + [
+                {"path": p, "mode": "100644", "type": "blob", "sha": BLOB}
+                for p in (".ai/modules/jellyfin/kod/a.yaml", ".ai/modules/filebrowser/kod/ts-config/serve.json")]}
+        ok = out is not None and not fail
+        return subprocess.CompletedProcess(cmd, 0 if ok else 1, json.dumps(out) if ok else "", "HTTP 404")
+    return mock.patch.object(rb.subprocess, "run", run)
+
+
+def setUpModule():
+    env = mock.patch.dict(os.environ, {"AUTOMERGE_GH": "gh"})
+    env.start()
+    unittest.addModuleCleanup(env.stop)
 
 
 def k3(found):
@@ -36,12 +69,32 @@ def k3(found):
 
 
 class FindingsTest(unittest.TestCase):
+    def setUp(self):
+        p = gh()
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_a1_clean_move_passes_k3(self):
         self.assertEqual(rb.findings([move()], reader(), ["filebrowser"]), [])
 
     def test_a1_automerge_k_reasons(self):
         fetch = lambda path, ref, strict=False: reader()(path)  # noqa: E731
         self.assertEqual(am.k_reasons([move()], fetch, ["filebrowser"]), [])
+
+    def test_a2_github_mode_change_keeps_source_k3(self):
+        # review B of #1120 round 3: GitHub's changes 0 counts lines, not the executable bit
+        miss = "K3 no Cezar agent has %s in write_paths" % SRC
+        fetch = lambda path, ref, strict=False: reader()(path)  # noqa: E731
+        with gh(dst_mode="100755"):
+            self.assertIn(miss, k3(rb.findings([move()], reader(), ["filebrowser"])))
+            self.assertIn("second review check " + miss, am.k_reasons([move()], fetch, ["filebrowser"]))
+
+    def test_a2_github_mode_unknown_keeps_source_k3(self):
+        miss = "K3 no Cezar agent has %s in write_paths" % SRC
+        with gh(fail=True):
+            self.assertIn(miss, k3(rb.findings([move()], reader(), ["filebrowser"])))
+        no_ref = dict(move(), contents_url=None)
+        self.assertIn(miss, k3(rb.findings([no_ref], reader(), ["filebrowser"])))
 
     def test_a2_source_still_judged(self):
         miss = "K3 no Cezar agent has %s in write_paths"
