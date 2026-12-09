@@ -1,6 +1,6 @@
 version: 2
 name: homelab-pr
-description: HOM task from Linear → Bounded Context of its service (HOM-381) → change following CLAUDE.md → merge the fresh base → run_checks.py → review vs acceptance criteria (PASS/FAIL matrix) → class C files go to the owner's gate → draft PR (Closes HOM-xx from the handoff log) → wait for CI (red → fix, up to 2 rounds) → report to the Linear issue when a tracker automation started the run (HOM-71; comment, In Review on success).
+description: HOM task from Linear → change following CLAUDE.md → merge the fresh base → run_checks.py → review vs acceptance criteria (PASS/FAIL matrix) → class C files go to the owner's gate → draft PR (Closes HOM-xx from the handoff log) → wait for CI (red → fix, up to 2 rounds) → report to the Linear issue when a tracker automation started the run (HOM-71; comment, In Review on success).
 # HOM-398: a `version: 2` graph (HOM-388 decision: homelab-pr is the first graph; reference
 # shape graf-proba.yaml). Rules that follow from the engine (Cezar 0.20.0, dist/workflows/graph.js):
 # - Every cycle passes through a `loop` node; a loop's counter never resets within a run, so
@@ -24,14 +24,6 @@ nodes:
     command: |
       t=/usr/local/lib/jev-gate/triage.py
       [ -f "$t" ] && python3 -I "$t" || echo "Jev triage: not installed or failed; the run continues (shadow)."
-  - id: context
-    name: Bounded Context
-    type: check
-    # HOM-381: the task's service or domain (Linear label Obszar/<x> or an `Obszar: <x>` line,
-    # mapping .ai/cezar/obszary.yaml) → cezar-kontekst.md in the worktree's git dir, read by
-    # `implement` instead of the OKF index. Never fails the run; no file = no Bounded Context.
-    command: |
-      python3 scripts/agent/kontekst --cezar || echo "kontekst: failed; the run continues without a Bounded Context."
   - id: implement
     name: Change
     type: agent
@@ -43,9 +35,6 @@ nodes:
       You work in the homelab repo. Read CLAUDE.md before changing anything and follow it:
       documentation stays in Polish, a change in deploy/ ships with its documentation in the same commit,
       no secrets. Do not touch .github/workflows/. Do not connect to hosts — repo files only.
-      Bounded Context: if `"$(git rev-parse --git-dir)/cezar-kontekst.md"` exists, read it first. It holds
-      the card, facts, glossary, invariants and write paths of the task's service or domain; use it
-      instead of .ai/okf/index.md, keep to its write paths and never-rules, and use its glossary terms.
       Meet every item in the task's „Kryteria akceptacji” section; do nothing listed in „Poza zakresem”.
       A reviewer will check each criterion against your diff.
       Previous round: if `"$(git rev-parse --git-dir)/cezar-review.md"` exists, it is the reviewer's
@@ -286,13 +275,8 @@ edges:
   - from: start
     to: triage
   - from: triage.pass
-    to: context
-  - from: triage.fail
-    to: context
-  # HOM-381: the command never fails, but both ports are wired (an unwired fail port ends the run).
-  - from: context.pass
     to: implement
-  - from: context.fail
+  - from: triage.fail
     to: implement
   - from: implement.done
     to: sync

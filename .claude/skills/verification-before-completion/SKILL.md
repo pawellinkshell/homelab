@@ -25,7 +25,7 @@ Adapted from obra/superpowers `verification-before-completion` (MIT, see `../NOT
 | Bug fixed | the original symptom no longer reproduces | the code changed |
 | Deployed | `ssh pve-op app-deploy <stack>` output plus a smoke of the service | the deploy command returned |
 | Backup works | the first night's job result | the job is configured |
-| Cezar says done | the run (`cezar-api show`) | its report |
+| An Orca run says done | the run (`python3 scripts/orca/rejestr.py get <id>`) | its report |
 | Criteria met | each „Kryterium akceptacji” checked one by one | tests pass |
 
 ## Output
