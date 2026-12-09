@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests of check_forma.py (HOM-645): A1 commit form, A2 PR body form."""
+import json
 import os
 import subprocess
 import sys
@@ -122,6 +123,26 @@ class PrTests(unittest.TestCase):
         self.assertEqual(cf.full_message("docs(okf): long subject cut her…", "…e (HOM-645)\n\nBody"),
                          ("docs(okf): long subject cut here (HOM-645)", "Body"))
         self.assertEqual(cf.full_message("fix: x (HOM-1)", "b"), ("fix: x (HOM-1)", "b"))
+
+    def test_pr_mode_skips_merge_commits(self):  # HOM-1242 A1, HOM-1259: `gh pr view` has no parents
+        view = {"title": "t", "body": "b", "author": {"login": "x"}, "commits": [
+            {"oid": "aaa1111", "messageHeadline": "merge main (HOM-1201)", "messageBody": "",
+             "authoredDate": "2026-12-08T10:00:00Z"},
+            {"oid": "bbb2222", "messageHeadline": "fix: x (HOM-1)", "messageBody": "",
+             "authoredDate": "2026-12-08T10:00:00Z"}]}
+        rest = '{"sha":"aaa1111","parents":2}\n{"sha":"bbb2222","parents":1}\n'
+
+        def gh(*args):
+            if args[:2] == ("pr", "view"):
+                return json.dumps(view)
+            return rest if "commits" in args[2] else ""
+        old, cf.gh = cf.gh, gh
+        try:
+            commits = cf.gh_pr(7)[3]
+        finally:
+            cf.gh = old
+        self.assertEqual([c[0] for c in commits], ["bbb2222"])
+        self.assertEqual(cf.commits_findings(commits), [])
 
     def test_commit_prefix(self):
         out = cf.commits_findings([("abcdef1234", "Add x", "", None)])

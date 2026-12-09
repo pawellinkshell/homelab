@@ -3,8 +3,8 @@ type: Guide
 description: Engine part cezar - the old agent task runner in CT 104, being retired in favour of Orca (HOM-662); what still runs there and where the detail is.
 domain: agent-factory
 code_refs: []
-docs: [deploy/cezar/README.md, docs/tozsamosc-agentow.md]
-generated: {by: claude-code/homelab, at: 2026-12-06T12:00:00Z}
+docs: [deploy/orca/README.md, docs/tozsamosc-agentow.md]
+generated: {by: claude-code/homelab, at: 2026-12-08T21:45:00Z}
 stale_after: "2027-03-04"
 ---
 # Engine part: cezar (retiring)
@@ -21,7 +21,7 @@ Part of [engine](../card.md). Host: [cezar](okf:infra/compute/cezar) (CT 104). B
 
 ## Do
 - New workflows go to Orca, not Cezar. [card orca]
-- Deploy of the host files: `ssh pve-op deploy cezar`. [card cezar]
+- Deploy of the host files: `ssh pve-op deploy orca`. [card cezar]
 
 ## Don't
 - Never add a Cezar-only feature; route it to [orca](../orca/card.md).

@@ -11,7 +11,7 @@ launcher leaves the same files behind.
   health     exit 0 when the active server runs and accepts connections, however it was started
 
 .orcad-readiness also holds the pairing data: never print it.
-Installed root-owned by deploy/cezar/manifest.json; runs as dev.
+Installed root-owned by deploy/orca/manifest.json; runs as dev.
 """
 import glob
 import json

@@ -3,7 +3,7 @@
 
 The schedule and retention live in /etc/pve/jobs.cfg (root, set by the owner). This script
 reads them through the PVE API (`GET /cluster/backup`, token PVEAuditor in
-~/.config/homelab/pve-token, certificate key pinned as in deploy/cezar/pve-diag) and prints
+~/.config/homelab/pve-token, certificate key pinned as in deploy/orca/pve-diag) and prints
 every difference against the repo file. Volatile fields (id, next-run) are ignored; a job is
 matched by its schedule and storage.
 

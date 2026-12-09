@@ -76,13 +76,13 @@ Skilli `init` i `keybindings-help` nie było na liście także bez pliku, a skil
 | CT 103 (`claude`) | `stanowisko-check` `OK`; wyłączonych skilli brak; Linear, `przegladarka` i `okf` połączone; `/context` 24,2k przed i po (skille 1,9k → 1,7k) |
 | Laptop | `stanowisko-check` `OK` po instalacji wtyczek |
 
-Celowo różne zostają: reguły uprawnień (plik bazowy CT 103 i laptopa), bramka Jev (plik bazowy CT 104, [`deploy/cezar`](../cezar/README.md#bramka-poleceń-jev-hom-74)) i klucze SSH. Domyślnego modelu plik nie ustawia.
+Celowo różne zostają: reguły uprawnień (plik bazowy CT 103 i laptopa), bramka Jev (plik bazowy CT 104, [`deploy/orca`](../orca/README.md#bramka-poleceń-jev-hom-74)) i klucze SSH. Domyślnego modelu plik nie ustawia.
 
 ### Instalacja
 
 | Instancja | Kto i jak instaluje `/etc/claude-code/managed-settings.d/10-wspolne.json` (`root:root 644`) |
 |---|---|
-| CT 104 | `cezar-repo-sync` z `origin/main`, do 5 minut po merge'u. Nowy `cezar-repo-sync` instaluje raz `ssh pve-op deploy cezar` |
+| CT 104 | `cezar-repo-sync` z `origin/main`, do 5 minut po merge'u. Nowy `cezar-repo-sync` instaluje raz `ssh pve-op deploy orca` |
 | CT 103 | właściciel, jako root na `pve` (polecenia niżej) |
 | Laptop (WSL) | właściciel, w klonie repo na `main`: `sudo install -D -m 644 deploy/claude-code/managed-settings.d/10-wspolne.json /etc/claude-code/managed-settings.d/10-wspolne.json` |
 

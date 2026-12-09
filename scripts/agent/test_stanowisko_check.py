@@ -71,7 +71,7 @@ class Workstation:
                    '{"mcpServers": {"okf": {"command": "${HOME}/.local/bin/okf", "args": ["mcp", ".ai"]}}}')
         self.write(self.repo / ".claude/settings.json", json.dumps(
             {"enabledMcpjsonServers": ["okf"], "enabledPlugins": {name: True for name in PLUGINS}}))
-        self.write(self.repo / "deploy/cezar/claude-managed-settings.json", CEZAR_MANAGED)
+        self.write(self.repo / "deploy/orca/claude-managed-settings.json", CEZAR_MANAGED)
         self.write(self.repo / SHARED_REL, SHARED)
         self.write(self.etc / SHARED_ETC, SHARED)
         self.plugins(PLUGINS)

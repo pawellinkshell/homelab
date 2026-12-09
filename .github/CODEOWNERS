@@ -17,7 +17,7 @@ CLAUDE.local.md @pawellinkshell
 /deploy/claude-code/ @pawellinkshell
 /deploy/codex/ @pawellinkshell
 AGENTS.md @pawellinkshell
-/deploy/cezar/ @pawellinkshell
+/deploy/orca/ @pawellinkshell
 /deploy/bramka/ @pawellinkshell
 /deploy/zapora-agentow/ @pawellinkshell
 /deploy/merge-guard-rundy/ @pawellinkshell
@@ -25,7 +25,7 @@ AGENTS.md @pawellinkshell
 /.ai/modules/claude-gate/kod/ @pawellinkshell
 /.ai/modules/claude-code/kod/ @pawellinkshell
 /.ai/modules/codex/kod/ @pawellinkshell
-/.ai/modules/cezar/kod/ @pawellinkshell
+/.ai/modules/orca/kod/ @pawellinkshell
 /.ai/modules/bramka/kod/ @pawellinkshell
 /.ai/modules/zapora-agentow/kod/ @pawellinkshell
 /.ai/modules/merge-guard-rundy/kod/ @pawellinkshell

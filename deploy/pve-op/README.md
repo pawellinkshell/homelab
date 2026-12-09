@@ -24,8 +24,8 @@ ssh pve-op logs 104 cezar.service --since 2h --lines 50
 ssh pve-op restart 104 caddy.service
 ssh pve-op snapshot 104 przed-aktualizacja
 ssh pve-op recent 20
-ssh pve-op deploy-diff cezar        # co różni CT 104 od origin/main
-ssh pve-op deploy cezar             # instalacja według deploy/cezar/manifest.json
+ssh pve-op deploy-diff orca        # co różni CT 104 od origin/main
+ssh pve-op deploy orca             # instalacja według deploy/orca/manifest.json
 ssh pve-op can-i app-deploy homepage   # pas i powód, bez wykonania (HOM-130)
 ssh pve-op diag 101 docker          # odczyt: config, disk, storage, snapshots, docker, sums
 ssh pve-op app-diff homepage        # co różni /opt/homepage w CT stosu (manifest "ct") od origin/main

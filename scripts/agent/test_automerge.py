@@ -136,7 +136,7 @@ class UnitTest(unittest.TestCase):
                   "scripts/checks/test_x.sh", ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md",
                   ".ai/cezar/host-op/hostop.py", ".ai/verifiability-matrix.json",
                   # installed live as root by cezar-repo-sync, no pipeline or rollback (review 1/5)
-                  "deploy/cezar/claude-managed-settings.json", "deploy/cezar/cezar-repo-sync",
+                  "deploy/orca/claude-managed-settings.json", "deploy/orca/cezar-repo-sync",
                   "scripts/jev/jev.py", "scripts/jev/gate.py", ".claude/hooks/macierz-akcji.py",
                   "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", "deploy/claude-gate/x",
                   "deploy/claude-code/managed-settings.json", "deploy/bramka/manifest.json",

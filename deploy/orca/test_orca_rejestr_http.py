@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of deploy/cezar/orca-rejestr-http, the Orca run registry server for CT 103 (HOM-659)."""
+"""Tests of deploy/orca/orca-rejestr-http, the Orca run registry server for CT 103 (HOM-659)."""
 import importlib.machinery
 import importlib.util
 import json
