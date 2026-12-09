@@ -76,6 +76,7 @@ TRANSITIONS = {
     Status.LIMITED: Action.START,  # only reached when the hold is over: resume, not a retry
     Status.BEHIND: Action.SYNC,  # HOM-864: never a FAIL, no round
     Status.RUN_LIMIT: Action.ESCALATE,  # HOM-1188: no retry, no round
+    Status.DISMISSED: None,  # HOM-1251: the owner dismissed the Codex FAIL of the head
 }
 # Stage-specific forms of a table action.
 OVERRIDES = {
@@ -139,6 +140,9 @@ def stage_status(facts, stage):
     if last == State.PASS:
         return Status.PASSED
     if last == State.FAIL:
+        # HOM-1251: the owner dismissed the Codex FAIL of this head (TOTP page, root rounds file)
+        if stage == Stage.REVIEW_CODEX and facts.b_dismissed:
+            return Status.DISMISSED
         return Status.FAILED
     if last == State.LIMIT:
         return Status.LIMITED
@@ -201,7 +205,8 @@ def _burned(facts):
     unneeded = set(REVIEWS) - set(review_step(intake)) if intake is not None else set()
     burned = {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored
               and not (r.sha == facts.sha and r.stage in unneeded)
-              and (r.stage != Stage.REVIEW_CODEX or r.sha == facts.sha)}
+              and (r.stage != Stage.REVIEW_CODEX or r.sha == facts.sha)
+              and not (r.sha == facts.sha and r.stage == Stage.REVIEW_CODEX and facts.b_dismissed)}
     # HOM-865: an older head merge-guard returned for a fix, whatever failed (also only CI, which
     # leaves no review marker behind). The head itself counts by its results only: a red CI run a
     # newer full run superseded gives its round back (HOM-829). `:burned` is the key the escalation

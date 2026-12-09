@@ -606,6 +606,10 @@ class Executor:
             mine = sorted((r for r in reversed(rows) if r.get("context") == context),
                           key=lambda r: sources.epoch(r.get("created_at")))
             state = mine[-1].get("state") if mine else "brak"
+            # HOM-1251: the owner dismissed the Codex FAIL of this head (root file, TOTP)
+            if (facts.b_dismissed and state == "failure"
+                    and sources.REVIEW_CONTEXTS[context] == Stage.REVIEW_CODEX):
+                continue
             if state != "success":
                 bad.append("%s: %s" % (context, state))
         return ("automerge wstrzymany, recenzje głowy nie są obie PASS: " + ", ".join(bad)

@@ -140,6 +140,15 @@
       "review": ["New exit codes, ledger events and flags are in the agent-workflow card; a ledger or notification failure never changes the script's result"]
     },
     {
+      "id": "codeowners",
+      "name": ".github/CODEOWNERS, generated from scripts/agent/klasy.json (HOM-1292)",
+      "paths": [".github/CODEOWNERS"],
+      "static": ["syntax"],
+      "behavioral": ["merge-guard-tests"],
+      "cross": ["pr-review"],
+      "review": ["CODEOWNERS equals `scripts/agent/automerge --codeowners` output: changed through klasy.json, never by hand"]
+    },
+    {
       "id": "macierz",
       "name": "executability matrix (scripts/agent/macierz, HOM-382)",
       "paths": ["scripts/agent/macierz", "scripts/agent/pojemnosc", "scripts/agent/test_macierz.py", "scripts/agent/test_pojemnosc.py"],

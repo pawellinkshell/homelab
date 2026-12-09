@@ -358,6 +358,15 @@ class TestModuleSelection(unittest.TestCase):
         self.assertIn("deploy/beets/test_enrich.py",
                       {s for _, s, _ in run_checks.select([], set(), True, M) if s})  # --all too
 
+    def test_codeowners_is_owned_not_full_matrix(self):
+        # HOM-1292 A1: CODEOWNERS (generated from klasy.json) + deploy/<x>/ -> no `nieprzypisany`, no full matrix
+        changed = [".github/CODEOWNERS", "deploy/firefly/app.py"]
+        types = {t["id"] for t in matrix.expand(M, changed)["types"]}
+        self.assertNotIn("nieprzypisany ← .github/CODEOWNERS", types)
+        got = scripts(changed)
+        self.assertIn("scripts/agent/test_automerge.py", got)  # keeps CODEOWNERS equal to klasy.json
+        self.assertNotIn("deploy/beets/test_enrich.py", got)
+
     def test_log_names_module_and_path(self):
         # HOM-1115 A4: powód w logu, np. `modul: firefly ← deploy/firefly/app.py`
         reasons = {r for _, s, r in run_checks.select(["deploy/firefly/app.py"], set(), m=M)
