@@ -220,7 +220,9 @@ class ReviewBTest(unittest.TestCase):
         self.wf = __import__("silnik").load_workflow(
             os.path.join(ROOT, ".ai/orca/workflows/pr-review-b.yaml"))
         self.nodes = {n["id"]: n for n in self.wf["nodes"]}
-        self.gd = os.path.join(self.work, ".git")
+        self.git("worktree", "add", "-q", "--detach", self.work + "-wt")  # runs use a worktree
+        self.work += "-wt"
+        self.gd = self.git("rev-parse", "--absolute-git-dir")
         with open(self.runfile + ".gitdir", "w") as f:
             f.write(self.gd + "\n")
         with open(self.runfile + ".head", "w") as f:
