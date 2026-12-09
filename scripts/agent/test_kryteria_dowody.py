@@ -230,7 +230,7 @@ class OtherIssueNumber(unittest.TestCase):
 
 
 class Delta(unittest.TestCase):
-    FILES = [".ai/okf/cezar.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/platform/services/cezar/agent/generated.md"]
+    FILES = [".ai/okf/cezar.md", "scripts/agent/x", ".ai/okf/index.md", ".ai/platform/services/orca/agent/generated.md"]
 
     def test_no_card_no_delta_needed(self):
         self.assertEqual(kd.findings(ISSUE, [BODY_OK], ["scripts/agent/x", ".ai/okf/index.md"]), [])
@@ -243,8 +243,8 @@ class Delta(unittest.TestCase):
 
     def test_delta_ok(self):
         body = BODY_OK + "\n## Delta karty\n\n`cezar`: Dodane: reguła kontrakt najpierw. Zmienione: brak.\n" \
-            "`platform/services/cezar/agent`: Dodane: fakt.\n"
-        self.assertEqual(kd.findings(ISSUE, [body], self.FILES + [".ai/platform/services/cezar/agent/card.md"]), [])
+            "`platform/services/orca/agent`: Dodane: fakt.\n"
+        self.assertEqual(kd.findings(ISSUE, [body], self.FILES + [".ai/platform/services/orca/agent/card.md"]), [])
 
     def test_delta_without_words_or_card(self):
         body = BODY_OK + "\n## Delta karty\n\nkarta agent-workflow: nowe zdanie\n"
