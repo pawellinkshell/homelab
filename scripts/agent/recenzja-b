@@ -15,7 +15,8 @@ PR, so a PR cannot loosen the rules that judge it:
   K3 scope: every changed path under deploy/ or .ai/modules/<m>/kod/ is covered by the
      `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
      .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
-     HOM-1137); a stack no agent may write does not merge by itself.
+     HOM-1137); a stack no agent may write does not merge by itself. A clean stack move
+     (stack_move(), HOM-1280: same mode and blob) is judged by its target only.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
@@ -25,6 +26,7 @@ diff, `sha` = head blob, fetched with `gh` when `patch` is missing).
 """
 import argparse
 import fnmatch
+import functools
 import json
 import os
 import re
@@ -154,6 +156,72 @@ def secrets_module(read):
     return mod if hasattr(mod, "secret_values") else None
 
 
+def gh_json(path):
+    """`gh api path` as JSON; None on any failure."""
+    gh = os.environ.get("AUTOMERGE_GH") or shutil.which("gh")
+    if not gh:
+        return None
+    try:
+        r = subprocess.run([gh, "api", path], capture_output=True, text=True, timeout=60)
+        return None if r.returncode else json.loads(r.stdout)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+MODE_RE = re.compile(r"1[0-7]{5}")
+SHA_RE = re.compile(r"[0-9a-f]{40}")
+
+
+@functools.lru_cache(maxsize=None)  # a commit SHA never changes; automerge loads a fresh copy per run
+def gh_tree(ref):
+    """{path: (mode, blob)} of commit `ref` via GitHub, entries with a valid mode and blob SHA
+    only; None when unreadable or truncated."""
+    t = gh_json("repos/{owner}/{repo}/git/trees/%s?recursive=1" % ref)
+    if not isinstance(t, dict) or t.get("truncated") or not isinstance(t.get("tree"), list):
+        return None
+    return {e.get("path"): (e.get("mode"), e.get("sha")) for e in t["tree"]
+            if isinstance(e, dict) and all(isinstance(e.get(k), str) and r.fullmatch(e[k])
+                                           for k, r in (("mode", MODE_RE), ("sha", SHA_RE)))}
+
+
+@functools.lru_cache(maxsize=None)
+def gh_merge_base(head):
+    """Merge base of main and `head` via the GitHub compare API; None when unreadable."""
+    base = ((gh_json("repos/{owner}/{repo}/compare/main...%s" % head) or {})
+            .get("merge_base_commit") or {}).get("sha")
+    return base if isinstance(base, str) and SHA_RE.fullmatch(base) else None
+
+
+def gh_same_entry(f):
+    """GitHub path: the rename source at the merge base of main and the head has the mode and
+    blob of the target at the head. GitHub's `changes` counts lines, not the executable bit.
+    shortcut: the base branch is main (the only one automerge merges into); upgrade if that changes."""
+    m = re.search(r"[?&]ref=([0-9a-f]{40})(?:&|$)", f.get("contents_url") or "")
+    if not m:
+        return False
+    head = m.group(1)
+    base = gh_merge_base(head)
+    if not base:
+        return False
+    a, b = gh_tree(base), gh_tree(head)
+    if not a or not b:
+        return False
+    src = a.get(f["previous_filename"])
+    return src is not None and src == b.get(f["filename"]) and src[1] == f.get("sha")
+
+
+def stack_move(f):
+    """HOM-1280: a content-free rename deploy/<x>/... -> .ai/modules/<x>/kod/... with the same mode
+    and blob: the path rule of automerge stack_move() (HOM-1278) without its class part, which K1
+    and automerge keep; test_k3_stack_move.py holds them consistent (no import: this file runs
+    alone). Git mode checks the entries in git_files(); a GitHub entry is checked here, and an
+    unreadable mode keeps the source judged."""
+    m = re.match(r"\.ai/modules/([^/]+)/kod/", f["filename"])
+    return bool(m and f.get("changes") == 0
+                and (f.get("previous_filename") or "").startswith("deploy/%s/" % m.group(1))
+                and (f.get("same_entry") or gh_same_entry(f)))
+
+
 def findings(files, read, agents):
     """files: [{filename, status, previous_filename?, patch?, sha?}] (GitHub PR file entries).
     read(path) -> base text or None. agents: agent names in the base.
@@ -192,7 +260,7 @@ def findings(files, read, agents):
                     out.append("K2 no diff for %s (binary or too large): cannot check for secrets" % name)
             for rule, value in sec.secret_values(text or ""):
                 out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
-        for p in [name] + ([prev] if prev else []):
+        for p in [name] + ([prev] if prev and not stack_move(f) else []):
             judged = p.startswith("deploy/") or KOD_RE.match(p)
             if judged and not any(covers(w, p) for ws in wp.values() for w in ws):
                 out.append("K3 no Cezar agent has %s in write_paths" % p)
@@ -207,6 +275,17 @@ def git(*args, text=True):
     return os.fsdecode(r.stdout)
 
 
+def same_entry(ref_a, path_a, ref_b, path_b):
+    """True when both tree entries have the same mode and blob; a failed lookup is no match
+    (an unverified move keeps its source judged by K3)."""
+    def entry(ref, path):
+        return git("ls-tree", "--full-tree", ref, "--", path).split("\t", 1)[0]
+    try:
+        return entry(ref_a, path_a) == entry(ref_b, path_b) != ""
+    except RuntimeError:
+        return False
+
+
 def git_files(base, head):
     """PR file entries from git, the shape GitHub's /pulls/<n>/files returns."""
     merge_base = git("merge-base", base, head).strip()
@@ -216,6 +295,10 @@ def git_files(base, head):
     for st in fields:
         if st[:1] == "R":
             f = {"previous_filename": next(fields), "filename": next(fields), "status": "renamed"}
+            # GitHub lists a content-free rename with changes 0; R100 alone is git similarity
+            # (reordered lines score 100), so mode and blob must be the same (HOM-1280)
+            if st == "R100" and same_entry(merge_base, f["previous_filename"], head, f["filename"]):
+                f["changes"], f["same_entry"] = 0, True
         else:
             f = {"filename": next(fields),
                  "status": {"A": "added", "D": "removed"}.get(st[:1], "modified")}
