@@ -11,6 +11,7 @@ python3 scripts/agent/test_merge_guard_automerge.py
 """
 import contextlib
 import datetime as dt
+import glob
 import importlib.machinery
 import importlib.util
 import io
@@ -711,7 +712,8 @@ class StackPathsFromResolver(unittest.TestCase):
         deploy = os.path.join(sources.ROOT, "deploy")
         names = [n for n in os.listdir(deploy)
                  if os.path.isfile(os.path.join(deploy, n, "manifest.json"))]
-        self.assertGreater(len(names), 20)
+        moved = glob.glob(os.path.join(sources.ROOT, ".ai", "modules", "*", "kod", "manifest.json"))
+        self.assertGreater(len(names) + len(moved), 20)  # T8 empties deploy/ (HOM-1328)
         return names
 
     def test_parity_for_every_stack_with_a_manifest(self):
