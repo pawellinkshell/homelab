@@ -213,7 +213,7 @@ class ReviewBTest(unittest.TestCase):
     """HOM-1334: review B runs on Claude Sonnet (review A is Opus). Claude's gate lets it write in
     the git dir, so `zapis` reads the stream-json answer and `kontrole` runs only the copies and
     the head that `checkout` pinned in the run dir before the agent."""
-    git = ZapisTest.git
+    git, ANSWER = ZapisTest.git, ZapisTest.ANSWER
 
     def setUp(self):
         ZapisTest.setUp(self)
