@@ -15,6 +15,9 @@ poprawek. W panelu merge-guard wiersz takiego PR-a ma link „Odrzuć uwagi B”
 `http://192.168.51.15:8091/b?pr=N&sha=…` z pełnym SHA commita. Wpisujesz kod TOTP, a usługa dopisuje
 do pliku rund linię `<PR> B <sha> HOM-xx panel <czas UTC>`.
 
+* Przed wpisaniem kodu porównaj SHA na stronie :8091 z SHA w komentarzu recenzji B z FAIL-em.
+  Usługa nie sprawdza, czy ten commit naprawdę ma FAIL. Zmieniony link z panelu mógłby więc
+  podsunąć nowszy commit, którego recenzja jeszcze nie przeszła.
 * Odrzucenie dotyczy tylko tego jednego commita. Nowy commit dostaje nową recenzję B i, jeśli
   znów da FAIL, wymaga nowego odrzucenia.
 * merge-guard pokazuje wtedy „Recenzja Codex: odrzucona przez właściciela”, uruchamia ewaluację

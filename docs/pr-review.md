@@ -169,8 +169,6 @@ PR klasy B scala się i wdraża bez człowieka, więc dostaje dwie recenzje tego
 1. zwykłej recenzji `pr-review` (Opus, macierz kryteriów),
 2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Cezarze workflow `pr-review-b` (`.ai/cezar/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Sonnet), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `cezar-pr-review-b`, status commita „Cezar review B” (tylko z przebiegu `merge-guard`; ręcznie uruchomiona druga recenzja publikuje status „Cezar review B (ręcznie)”, którego `merge-guard` ani `automerge` nie liczą, HOM-1257), osobny limit przebiegów (5 ręcznie, budżet rund przy `merge-guard`).
 
-FAIL drugiej recenzji jednej głowy może odrzucić tylko właściciel, kodem TOTP w usłudze `merge-guard-rundy` (link „Odrzuć uwagi B” w panelu merge-guard, [HOM-1251](https://linear.app/pawel-linkshell-homelab/issue/HOM-1251)). Usługa dopisuje do pliku roota `/etc/homelab/merge-guard-rundy` linię `<PR> B <sha> HOM-xx`. `merge-guard` i `automerge` przepuszczają wtedy recenzję B tylko tego SHA; kontrole K1–K3 i pozostałe bramki blokują dalej.
-
 W drugiej recenzji są trzy kontrole deterministyczne bez modelu, skrypt `scripts/agent/recenzja-b`. Zasady bierze zawsze z bazy (`origin/main`), nigdy z PR, więc PR nie poluzuje reguł, które go oceniają:
 
 - **K1 pliki właściciela**: żadna zmieniona ścieżka (ani źródło przeniesienia) nie ma właściciela w `.github/CODEOWNERS` (ostatni pasujący wzorzec wygrywa). Od HOM-584 `CODEOWNERS` powstaje z `klasy.json`, więc to druga kontrola tych samych klas, liczona z bazy;
