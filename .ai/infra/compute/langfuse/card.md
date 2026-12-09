@@ -4,10 +4,10 @@ vmid: 110
 node: okf:infra/nodes/lenovo
 ip: 192.168.51.27
 description: Compute unit CT 110 `langfuse` on node lenovo (192.168.51.27) - Docker container for LLM agent traces, LAN only.
-domain: agent-factory
+domain: foundations
 code_refs: [deploy/langfuse/utworz-ct.sh]
 docs: [deploy/langfuse/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T22:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Compute `langfuse`: CT 110

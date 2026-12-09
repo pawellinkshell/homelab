@@ -245,6 +245,26 @@
    "component": false
   }
  },
+ "langfuse": {
+  "checks": [
+   {
+    "name": "health",
+    "kind": "custom",
+    "fn": "langfuse_health"
+   }
+  ],
+  "e2e": {
+   "name": "langfuse",
+   "port": 8218,
+   "expect": "(?i)langfuse|sign in",
+   "after_deploy": true
+  },
+  "deploy": {
+   "mode": "manual",
+   "why": "Langfuse migruje bazy ClickHouse i Postgres przy starcie, a app-rollback nie cofa bazy",
+   "component": false
+  }
+ },
  "metryki": {
   "checks": [
    {
