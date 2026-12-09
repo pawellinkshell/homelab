@@ -769,17 +769,37 @@ class Engine:
             # only the CI workflow (merge-guard's CI_WORKFLOW): labels or branch cleanup are no CI
             runs = [r for r in json.loads(out)["workflow_runs"]
                     if r.get("path") == ".github/workflows/pr-checks.yml"]
-            done = [r.get("conclusion") for r in runs if r.get("status") == "completed"]
+            done = [r for r in runs if r.get("status") == "completed"]
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             return head, None, "bad Actions answer: %s" % exc
-        # cancelled = red, as in the rollup: a cancelled full run must not pass on a green
-        # description-only (`edited`) run of the same head (#1126 B3)
-        if any(c in ("failure", "cancelled", "timed_out", "startup_failure", "action_required")
-               for c in done):
+        # same rule as wyzwalacz ci_state (HOM-1291); skipped and neutral runs are no verdict
+        if any(r.get("conclusion") in ("failure", "timed_out", "startup_failure",
+                                       "action_required") for r in done):
             return head, "FAILURE", None
-        if len(done) < len(runs) or "success" not in done:
+        if len(done) < len(runs):
             return head, "PENDING", None
-        return head, "SUCCESS", None
+        good = [r.get("id") or 0 for r in done
+                if r.get("conclusion") == "success" and self.full_run(owner, name, r)]
+        cancelled = [r.get("id") or 0 for r in done if r.get("conclusion") == "cancelled"]
+        if not good:  # a green description-only (`edited`) run never passes alone (#1126 B3)
+            return head, ("FAILURE" if cancelled else "PENDING"), None
+        # `ready_for_review` cancels `opened` of the same head: only a later cancel is red
+        return head, ("FAILURE" if any(c > max(good) for c in cancelled) else "SUCCESS"), None
+
+    def full_run(self, owner, name, run):
+        """True when the run checked out the code (`Pobierz repozytorium` succeeded; the
+        `edited` run skips it); False on any read problem (fail closed)."""
+        rc, out = sh(["gh", "api", "repos/%s/%s/actions/runs/%s/jobs?per_page=100"
+                      % (owner, name, run.get("id"))], cwd=self.cwd)
+        if rc != 0:
+            return False
+        try:
+            return any(st.get("name") == "Pobierz repozytorium"
+                       and st.get("conclusion") == "success"
+                       for job in json.loads(out).get("jobs") or []
+                       for st in job.get("steps") or [])
+        except (ValueError, TypeError, AttributeError):
+            return False
 
     def do_wait_ci(self, node):
         """Green/red only for checks of the commit this run pushed (WF-04): until the PR's head
