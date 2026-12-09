@@ -1047,7 +1047,9 @@ class ReviewFixesTest(Base):
     RUNS = {"SUCCESS": [(CI, "completed", "success"), (CI, "completed", "skipped"),
                         (OTHER, "completed", "startup_failure")],
             "FAILURE": [(CI, "completed", "success"), (CI, "completed", "failure")],
-            "PENDING": [(CI, "completed", "success"), (CI, "in_progress", None)]}
+            "PENDING": [(CI, "completed", "success"), (CI, "in_progress", None)],
+            # the full run cancelled, only the description run (`edited`) green (#1126 B3)
+            "CANCELLED": [(CI, "completed", "cancelled"), (CI, "completed", "success")]}
 
     def fake_gh(self, heads, state_word="SUCCESS", rollup=None):
         """A `gh` on PATH: `pr view` answers the given heads in turn, `api repos/…/actions/runs`
@@ -1117,7 +1119,8 @@ class ReviewFixesTest(Base):
         def clock():
             t[0] += 4.0
             return t[0]
-        for runs, end in (("SUCCESS", "ok"), ("FAILURE", "failed"), ("PENDING", "late")):
+        for runs, end in (("SUCCESS", "ok"), ("FAILURE", "failed"), ("PENDING", "late"),
+                          ("CANCELLED", "failed")):
             with self.subTest(runs=runs):
                 self.fake_gh([self.head()], runs, rollup="PENDING")
                 eng = self.engine(self.wait_ci_wf(), clock=clock)
