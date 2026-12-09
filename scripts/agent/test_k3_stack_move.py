@@ -131,7 +131,8 @@ class GitModeTest(unittest.TestCase):
 
     def test_a2_mode_change_keeps_source_k3(self):
         # review B of #1120 round 2: the same blob with an added executable bit is no clean move
-        self.git("update-index", "--chmod=+x", DST)
+        (self.d / DST).chmod(0o755)  # core.fileMode=true (Linux): commit -a reads this
+        self.git("update-index", "--chmod=+x", DST)  # core.fileMode=false (Windows)
         r = self.run_cli()
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("K3 no Cezar agent has %s in write_paths" % SRC, r.stdout)
