@@ -1,5 +1,5 @@
 # EZVIZ doorbell proxy invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/ezviz-proxy/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/ezviz-proxy/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: ezviz-proxy
 invariants:
   - id: lan-only-on-ct101

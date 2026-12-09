@@ -24,7 +24,7 @@ tools:
   host:
     - ssh pve-op app-diff ezviz-proxy
     - ssh pve-op app-deploy ezviz-proxy   # or scripts/smoke/wdroz.py ezviz-proxy
-write_paths: [deploy/ezviz-proxy/**, .ai/modules/ezviz-proxy/**]
+write_paths: [.ai/modules/ezviz-proxy/kod/**, .ai/modules/ezviz-proxy/**]
 never:
   - publish the stream without a password
   - publish a port of the proxy itself
