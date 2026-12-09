@@ -1,11 +1,11 @@
 ---
 type: Module
-description: Immich Power Tools in CT 101 (deploy/immich-power-tools): owner-only helper web app on :8001, no agent use.
+description: Immich Power Tools in CT 101 (.ai/modules/immich-power-tools/kod): owner-only helper web app on :8001, no agent use.
 service: immich-power-tools
 domain: personal-data
-code_refs: [deploy/immich-power-tools/**, .ai/cezar/services/immich-power-tools/events.yaml, .ai/cezar/services/immich-power-tools/invariants.yaml, .ai/cezar/services/immich-power-tools/agent.yaml]
+code_refs: [.ai/modules/immich-power-tools/kod/**, .ai/cezar/services/immich-power-tools/events.yaml, .ai/cezar/services/immich-power-tools/invariants.yaml, .ai/cezar/services/immich-power-tools/agent.yaml]
 docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:45:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T12:10:00Z}
 stale_after: "2027-02-18"
 ---
 # Immich Power Tools (service card)
