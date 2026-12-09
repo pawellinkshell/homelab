@@ -15,7 +15,7 @@ Part of [platform](okf:platform) (tier 0), id `okf:platform/flows`. Each flow ca
 - [issue-to-session](@/issue-to-session/card.md): Linear HOM issue → `macierz`/`nadzorca` → `handoff` → agent session (CT 103 / CT 104) → PR or owner ask.
 - [pr-to-deploy](@/pr-to-deploy/card.md): PR → CI (`gh-runner`) & `run_checks.py` → `merge-guard` (`pr-review`, `agent-eval-rfc`) → merge → `renowacja`/`wdroz.py` → `pve-op` → `smoke` / rollback.
 - [image-updates](@/image-updates/card.md): Renovate / WUD / OS updates → Jev release-notes gate → CI → merge → `wdroz.py` / `smoke` → update tiles.
-- [nightly-backup](@/nightly-backup/card.md): ASUS WoL + strip → `vaultwarden`/`zrzuty-baz` + `vzdump` + `pxar` + `iphone-kopia` → offsite → ASUS off → `vzdump-check` + ledger/Linear.
+- [nightly-backup](@/nightly-backup/card.md): ASUS WoL + strip → `vaultwarden`/`zrzuty-baz` + `vzdump` + `pxar` + `iphone-kopia` → ASUS off → separate offsite timer (05:00) → `vzdump-check` + ledger/Linear.
 - [paper-to-money](@/paper-to-money/card.md): `poczta` + scans (`filebrowser`) → `paperless` (OCR, deadlines, receipts) → `firefly` ↔ `spliit` → tiles, HA, backup export.
 - [voice-to-dictionary](@/voice-to-dictionary/card.md): `homeassistant` Assist → `pytania` Claude takeover → Monday `glos` dictionary PR → `pr-to-deploy` → `app-deploy glos`.
 - [monitoring-and-alerts](@/monitoring-and-alerts/card.md): `glances`, `metryki`, `updates`, `smoke`, module states → `homepage` (`hoststats`, `gatus`, `beszel`) → `homeassistant` alerts & `triage`.
