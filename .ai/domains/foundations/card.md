@@ -1,6 +1,6 @@
 ---
 type: Guide
-description: Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, observation of the shared host, of agent traces and of the CT 109 images), its modules and which card to read today.
+description: Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, read models of the shared host, agent traces, knowledge cards and the CT 109 images), its modules and which card to read today.
 domain: foundations
 code_refs: []
 docs: [docs/event-storming.md, docs/logowanie.md, docs/monitoring.md, docs/langfuse.md]
@@ -15,10 +15,10 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
 - Contexts: [`.ai/cezar/domains/foundations.yaml` `contexts`; `observation`: this card]
   - `identity` (Tożsamość i sekrety): Pocket ID, forward auth, Vaultwarden, lab CA; aggregates Sekret, Konto.
   - `network` (Sieć i nazwy): AdGuard, router reservations, Tailscale; aggregate Adres IP.
-  - `observation` (Obserwacja): read models of the shared Docker host (stack metryki) and of agent traces (stack langfuse, owner decision 2026-12-09, HOM-1116) and of the CT 109 image versions (stack wud-krytyczne, coordinator's choice 2026-12-09, HOM-1116); no domain events, only technical feeds and no domain agent. Event storming calls it a read model, not a context; it is named a context here only so the module has a parent. Until T7 metryki and wud-krytyczne stay listed in `.ai/cezar/domains/platform.yaml` and langfuse in `.ai/cezar/domains/agent-factory.yaml`. [`docs/event-storming.md` „Obserwacja”]
+  - `observation` (Obserwacja): read models with no domain events (metryki: the shared Docker host; langfuse: agent traces, owner decision 2026-12-09, HOM-1116; wiedza: the agents' knowledge cards, coordinator's choice 2026-12-09, HOM-1116; wud-krytyczne: the CT 109 image versions, coordinator's choice 2026-12-09, HOM-1116); no domain events, only technical feeds and no domain agent. Event storming calls it a read model, not a context; it is named a context here only so the module has a parent. Until T7 metryki and wud-krytyczne stay listed in `.ai/cezar/domains/platform.yaml` and langfuse in `.ai/cezar/domains/agent-factory.yaml`. [`docs/event-storming.md` „Obserwacja”]
 - Pivotal events: none (`pivotal_events: []`). Events with a carrier today: `identity.user.authenticated`, `monitoring.metrics.exposed`, `monitoring.state.mirrored`, `updates.image.found`. [module `events.yaml`; [wiring.yaml](wiring.yaml)]
 - Upstream: the router and the Tailscale admin (owner only). Downstream: every app (OHS: OIDC and forward auth) and the platform's tiles, Gatus and smoke (metrics and state files). [`.ai/cezar/domains/foundations.yaml`]
-- Modules (tier 2): [pocket-id](okf:modules/pocket-id) (context `identity`, stack in CT 109), [metryki](okf:modules/metryki) (context `observation`, stack in CT 101), [langfuse](okf:modules/langfuse) (context `observation`, stack in CT 110), [wud-krytyczne](okf:modules/wud-krytyczne) (context `observation`, stack in CT 109). lab, tailnet and vaultwarden stay platform agents or cards for now.
+- Modules (tier 2): [pocket-id](okf:modules/pocket-id) (context `identity`, stack in CT 109), [metryki](okf:modules/metryki) (context `observation`, stack in CT 101), [langfuse](okf:modules/langfuse) (context `observation`, stack in CT 110), [wiedza](okf:modules/wiedza) (context `observation`, build in CT 103, stack in CT 101), [wud-krytyczne](okf:modules/wud-krytyczne) (context `observation`, stack in CT 109). lab, tailnet and vaultwarden stay platform agents or cards for now.
 - Read today: [sso](../../okf/sso.md) (groups, OIDC clients, apps behind forward auth), [secrets](../../okf/secrets.md), [network-ip](../../okf/network-ip.md), [tailscale](../../okf/tailscale.md), [monitoring](../../okf/monitoring.md) (metric names, disk kinds), [langfuse](../../okf/langfuse.md) (importers, keys, disk).
 
 ## Glossary
