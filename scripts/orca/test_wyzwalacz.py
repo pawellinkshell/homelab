@@ -596,10 +596,6 @@ class Boty(unittest.TestCase):
                          "a present bot is still synced")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CiState(unittest.TestCase):
     """HOM-1291 A1: only the Actions runs of pr-checks.yml of the head count, not the rollup."""
     def run_(self, i, status, conclusion=None, path=".github/workflows/pr-checks.yml"):
@@ -616,3 +612,7 @@ class CiState(unittest.TestCase):
                                       self.run_(2, "completed", "failure")]), "FAILURE")
         self.assertEqual(wz.ci_state([self.run_(1, "queued")]), "PENDING")
         self.assertIsNone(wz.ci_state([self.run_(1, "completed", "success", "x.yml")]))
+
+
+if __name__ == "__main__":
+    unittest.main()
