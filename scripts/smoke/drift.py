@@ -6,7 +6,8 @@ i stosy `app-deploy` z origin/main. Ten skrypt zapisuje wynik dla kafelka Homepa
 (`--zapisz /var/lib/claude-usage/drift.json`, wiersze „Stan”, „Wynik”, „Najstarsza zmiana”)
 i gdy jakiś komponent odstaje dłużej niż 24 h, zakłada jedno zadanie dla agentów
 (`renowacja.linear_issue`). Niczego nie wdraża. Zadanie nie powstaje drugi raz, dopóki
-poprzednie jest otwarte (stan: `--stan`, domyślnie /var/lib/homelab-drift/stan.json).
+poprzednie jest otwarte i wymienia każdy z tych komponentów (HOM-1342; stan: `--stan`,
+domyślnie /var/lib/homelab-drift/stan.json).
 
     python3 scripts/smoke/drift.py --sucho          # tylko wypisz, bez zapisu i zadania
 """
@@ -109,7 +110,10 @@ def report(old, state_path, dry, issue_fn=None, open_fn=None):
             sys.path.insert(0, HERE)
         import renowacja
         issue_fn, open_fn = renowacja.linear_issue, renowacja.linear_open
-    if st.get("zadanie") and open_fn and open_fn(st["zadanie"]):
+    # HOM-1342: skip only when the open issue already names every old component (an open issue
+    # about immich hid 16 days of new drift); state without "nazwy" covers nothing
+    if (set(r["name"] for r in old) <= set(st.get("nazwy", ()))
+            and st.get("zadanie") and open_fn and open_fn(st["zadanie"])):
         return None
     names = ", ".join(r["name"] for r in old)
     lines = "\n".join(f"- `{r['name']}`: {len(r['files'])} plik(ów), najstarsza niewdrożona "
@@ -125,7 +129,7 @@ def report(old, state_path, dry, issue_fn=None, open_fn=None):
         return None
     ident, url = issue_fn(f"Rozjazd wdrożeń z main: {names}", desc,
                           labels=["Bug", "Obszar/lenovo-pve"])
-    write_json(state_path, {"zadanie": ident, "url": url,
+    write_json(state_path, {"zadanie": ident, "url": url, "nazwy": [r["name"] for r in old],
                             "czas": dt.datetime.now().strftime("%Y-%m-%d %H:%M")})
     return ident
 

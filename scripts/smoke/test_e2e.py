@@ -160,6 +160,13 @@ class PageErrors(unittest.TestCase):
                    "4. [GET] http://192.168.51.25:8207/x => [FAILED] net::ERR_ABORTED\n")
         self.assertIn("Homelab Pawła", panel_with(console, network))
 
+    def test_error_logged_without_message_passes(self):
+        # HOM-1342: Navidrome's login page logs console.error(undefined), seen live 2026-12-09.
+        console = "[ERROR] undefined @ http://192.168.51.25:8207/app/assets/index-7wbOXZOY.js:33\n"
+        self.assertIn("Homelab Pawła", panel_with(console=console))
+        with self.assertRaisesRegex(smoke.Fail, "konsola: undefined is not a function"):
+            panel_with(console="[ERROR] undefined is not a function @ http://192.168.51.25:8207/a.js:1\n")
+
     def test_own_5xx_or_failed_request_fails(self):
         for line in ("7. [GET] http://192.168.51.25:8207/api/services => [502] Bad Gateway",
                      "8. [GET] http://192.168.51.25:8207/app.js => [FAILED] net::ERR_EMPTY_RESPONSE"):
@@ -241,7 +248,7 @@ class Zapis(unittest.TestCase):
 
     def test_new_port_write_needs_gate_403(self):
         # HOM-620: a start page on a new port passes only when POST/PUT/DELETE got the gate's 403.
-        for name in sorted(e2e.NOWE_PORTY):
+        for name in sorted(e2e.NOWE_PORTY & set(e2e.ZAPIS)):
             url = e2e.STRONY[name][0]
             snap = "- Page Title: Navidrome Jellyfin Poczta Pocket ID Wiedza Firefly Spliit Grafana " \
                    "FileBrowser Power Tools Langfuse"
@@ -264,7 +271,7 @@ class Zapis(unittest.TestCase):
 
     def test_gate_health_page_has_no_probe(self):
         self.assertNotIn("bramka", e2e.ZAPIS)
-        self.assertEqual(set(e2e.ZAPIS), set(e2e.STRONY) - {"bramka"})
+        self.assertEqual(set(e2e.ZAPIS), set(e2e.STRONY) - {"bramka", "wiedza"})
         url = e2e.STRONY["bramka"][0]
         fake = FakeClient({url: ("- text: ok", False)}, evaluate="### Result\n\"nic\"")
         with mock.patch.object(e2e, "client", return_value=fake):
@@ -315,7 +322,8 @@ class Run(unittest.TestCase):
         self.assertEqual(len(e2e.NOWE_PORTY), 11)
         for name in e2e.NOWE_PORTY:
             self.assertEqual(e2e.STOSY[name], [f"{name} strona"])
-            self.assertIn(name, e2e.ZAPIS)
+            # HOM-1342: wiedza's CSP (default-src 'none') makes the browser refuse any fetch
+            self.assertEqual(name in e2e.ZAPIS, name != "wiedza")
             self.assertNotIn(name, e2e.BEZ_E2E)
         ports = [e2e.STRONY[n][0].rsplit(":", 1)[1] for n in e2e.STRONY]
         self.assertEqual(len(ports), len(set(ports)), "dwie strony na jednym porcie")

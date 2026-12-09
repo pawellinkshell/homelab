@@ -61,6 +61,23 @@ class Report(unittest.TestCase):
         self.assertEqual(drift.report(self.old, self.st, False, issue, opened), "HOM-999")
         self.assertEqual(issue.call_count, 2)
 
+    def test_new_component_gets_an_issue_while_an_old_one_is_open(self):
+        """HOM-1342: open HOM-497 (immich) silenced 16 days of new drift; skip only when covered."""
+        issue = mock.Mock(side_effect=[("HOM-1", "u1"), ("HOM-2", "u2")])
+        opened = mock.Mock(return_value=True)
+        self.assertEqual(drift.report(self.old, self.st, False, issue, opened), "HOM-1")
+        wiedza = row("wiedza", "differs", "2026-11-14T08:00:00+01:00", ["101:/w"])
+        self.assertEqual(drift.report(self.old + [wiedza], self.st, False, issue, opened), "HOM-2")
+        self.assertIsNone(drift.report([wiedza], self.st, False, issue, opened))  # covered by HOM-2
+        self.assertEqual(issue.call_count, 2)
+
+    def test_state_without_names_covers_nothing(self):
+        with open(self.st, "w", encoding="utf-8") as f:
+            json.dump({"zadanie": "HOM-497"}, f)   # written before HOM-1342
+        issue = mock.Mock(return_value=("HOM-3", "u"))
+        self.assertEqual(drift.report(self.old, self.st, False, issue, mock.Mock(return_value=True)),
+                         "HOM-3")
+
     def test_owner_row_says_the_owner_installs(self):
         """HOM-420: claude-gate (kind owner) cannot be deployed by the agent."""
         issue = mock.Mock(return_value=("HOM-999", "https://x"))

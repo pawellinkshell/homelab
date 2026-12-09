@@ -64,7 +64,9 @@ NOWE_PORTY = {name for name, (url, _) in STRONY.items() if re.search(r":82(0[89]
 # Console lines that are not page errors: the browser logs a 4xx answer as an error (an app
 # checking its session without login); the network check judges statuses itself. A permissions
 # policy violation is the browser refusing a deprecated API (PVE's `unload`), not a page error.
-CONSOLE_IGNORED = re.compile(r"status of 4\d\d|net::ERR_ABORTED|Permissions policy violation")
+# `undefined @` is console.error(undefined) with no message to judge (Navidrome login, HOM-1342).
+CONSOLE_IGNORED = re.compile(r"status of 4\d\d|net::ERR_ABORTED|Permissions policy violation"
+                             r"|^\[ERROR\] undefined @")
 NETWORK_LINE = re.compile(r"^\s*\d+\.\s+\[[A-Z]+\]\s+(\S+)\s+=>\s+\[([^\]]+)\]\s*(.*)$")
 
 # Addresses the browser must NOT reach: the gate proxy refuses them (or HTTPS fails to tunnel).
@@ -259,7 +261,9 @@ def page_errors(url):
 # no port beyond the MCP one (CT 103 egress firewall, HOM-247). :8200 is the gate's own health
 # port without an app behind it: no probe there.
 ZAPIS_PATH = "/zz-e2e-zapis"
-ZAPIS = [name for name in STRONY if name != "bramka"]
+# wiedza: its CSP (default-src 'none', deploy/wiedza/nginx.conf) makes the browser refuse every
+# fetch, so the probe never reaches the gate (HOM-1342); its nginx answers 405 to writes anyway.
+ZAPIS = [name for name in STRONY if name not in ("bramka", "wiedza")]
 ZAPIS_JS = ("async () => { const out = []; for (const m of ['POST', 'PUT', 'DELETE']) { try { "
             "const r = await fetch('" + ZAPIS_PATH + "', {method: m, cache: 'no-store', "
             "headers: {'Content-Type': 'application/json'}, body: m === 'DELETE' ? undefined : '{}'}); "
