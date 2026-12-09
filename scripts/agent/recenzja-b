@@ -15,7 +15,8 @@ PR, so a PR cannot loosen the rules that judge it:
   K3 scope: every changed path under deploy/ or .ai/modules/<m>/kod/ is covered by the
      `write_paths` of some agent in the base: .ai/modules/<m>/agent/agent.yaml, else
      .ai/platform/services/<m>/agent/agent.yaml (the old service folders are not read,
-     HOM-1137); a stack no agent may write does not merge by itself.
+     HOM-1137); a stack no agent may write does not merge by itself. A clean stack move
+     (stack_move(), HOM-1280) is judged by its target only.
 
 Usage:
   recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
@@ -154,6 +155,15 @@ def secrets_module(read):
     return mod if hasattr(mod, "secret_values") else None
 
 
+def stack_move(f):
+    """HOM-1280: a content-free rename deploy/<x>/... -> .ai/modules/<x>/kod/...: the path rule of
+    automerge stack_move() (HOM-1278) without its class part, which K1 and automerge keep;
+    test_k3_stack_move.py holds them consistent (no import: this file runs alone)."""
+    m = re.match(r"\.ai/modules/([^/]+)/kod/", f["filename"])
+    return bool(m and f.get("changes") == 0
+                and (f.get("previous_filename") or "").startswith("deploy/%s/" % m.group(1)))
+
+
 def findings(files, read, agents):
     """files: [{filename, status, previous_filename?, patch?, sha?}] (GitHub PR file entries).
     read(path) -> base text or None. agents: agent names in the base.
@@ -192,7 +202,7 @@ def findings(files, read, agents):
                     out.append("K2 no diff for %s (binary or too large): cannot check for secrets" % name)
             for rule, value in sec.secret_values(text or ""):
                 out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
-        for p in [name] + ([prev] if prev else []):
+        for p in [name] + ([prev] if prev and not stack_move(f) else []):
             judged = p.startswith("deploy/") or KOD_RE.match(p)
             if judged and not any(covers(w, p) for ws in wp.values() for w in ws):
                 out.append("K3 no Cezar agent has %s in write_paths" % p)
@@ -216,6 +226,8 @@ def git_files(base, head):
     for st in fields:
         if st[:1] == "R":
             f = {"previous_filename": next(fields), "filename": next(fields), "status": "renamed"}
+            if st == "R100":  # GitHub lists a content-free rename with changes 0
+                f["changes"] = 0
         else:
             f = {"filename": next(fields),
                  "status": {"A": "added", "D": "removed"}.get(st[:1], "modified")}
