@@ -646,7 +646,7 @@ class Dispatcher(Base):
                          (7, "<b>seven</b>", "B", "RETRY"))
         self.assertEqual(first["statuses"], {
             "wejscie": "PASS", "ci": "nieznane_1", "run_checks": "w_toku",
-            "recenzja_claude": "brak", "recenzja_codex": "brak", "ewaluacja": "nie_dotyczy"})
+            "recenzja_claude": "brak", "recenzja_b": "brak", "ewaluacja": "nie_dotyczy"})
         self.assertEqual((first["unknown"], first["rounds"], first["max_rounds"]), ({"ci": 1}, 0, engine.MAX_ROUNDS))
         self.assertEqual((second["pr"], second["title"], second["action"]),
                          (8, "eight", "NO_DECISION"))
@@ -656,7 +656,7 @@ class Dispatcher(Base):
         self.assertTrue(self.panel().status()["snapshot"]["stale"])
 
     def test_a_status_change_reaches_the_snapshot_without_a_new_log_line(self):
-        decision = Decision(1, HEAD, Action.WAIT, (Stage.REVIEW_CODEX,), "why", "A")
+        decision = Decision(1, HEAD, Action.WAIT, (Stage.REVIEW_B,), "why", "A")
         effector = shadow.ShadowEffector(self.log, out=lambda line: None, clock=lambda: NOW)
         for state in (State.UNKNOWN, State.PASS):
             facts = Facts(1, HEAD, (Result(HEAD, Stage.CI, state, 1),))
@@ -733,7 +733,7 @@ class Upcoming(Base):
         if reviewed:
             results.append(Result(HEAD, Stage.REVIEW_CLAUDE, State.PASS, 3))
             if klasa == "B":
-                results.append(Result(HEAD, Stage.REVIEW_CODEX, State.PASS, 3))
+                results.append(Result(HEAD, Stage.REVIEW_B, State.PASS, 3))
         return Facts(pr, HEAD, tuple(results), done=frozenset(done), **more)
 
     def tick(self, *facts, live=True, interval=300, signal=None):
@@ -895,7 +895,7 @@ class Upcoming(Base):
         due = shadow.iso(self.TS + 300)
         self.assertEqual(stored("nieznane"), ("ponowienie", ["recenzja_claude"], due))
         self.assertEqual(stored("FAIL"), ("poprawka", ["recenzja_claude"], due))
-        self.assertEqual(stored("PASS"), ("start", ["recenzja_codex"], due))
+        self.assertEqual(stored("PASS"), ("start", ["recenzja_b"], due))
         self.assertEqual(stored("nieznane", unknown_before=1), ("eskalacja", ["recenzja_claude"], due))
 
     def test_hom888_a3_the_panel_reads_the_engines_retry_rule(self):
@@ -934,13 +934,13 @@ class Upcoming(Base):
             keys = {claude: {"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "outcome": "result",
                              "ts": self.TS}}
             if codex_running:
-                keys[codex] = {"pr": 7, "sha": HEAD, "stage": "recenzja_codex",
+                keys[codex] = {"pr": 7, "sha": HEAD, "stage": "recenzja_b",
                                "outcome": "started", "ts": self.TS}
             else:  # Codex passed already
-                keys[codex] = {"pr": 7, "sha": HEAD, "stage": "recenzja_codex",
+                keys[codex] = {"pr": 7, "sha": HEAD, "stage": "recenzja_b",
                                "outcome": "result", "ts": self.TS}
             self.write("state/executor.json", {"keys": keys, "results": [
-                {"pr": 7, "sha": HEAD, "stage": "recenzja_codex", "state": "PASS", "at": self.TS},
+                {"pr": 7, "sha": HEAD, "stage": "recenzja_b", "state": "PASS", "at": self.TS},
                 {"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "state": state, "at": self.TS,
                  "reset_at": reset_at}] if not codex_running else [
                 {"pr": 7, "sha": HEAD, "stage": "recenzja_claude", "state": state, "at": self.TS,
@@ -952,7 +952,7 @@ class Upcoming(Base):
         self.assertEqual(stored("FAIL", rounds=last - 1)["kind"], "poprawka")
         self.assertEqual(stored("FAIL", rounds=last)["kind"], "eskalacja")  # 2/2 after this FAIL
         item = stored("LIMIT", codex_running=True)
-        self.assertEqual((item["kind"], item["stages"]), ("w_toku", ["recenzja_codex"]))
+        self.assertEqual((item["kind"], item["stages"]), ("w_toku", ["recenzja_b"]))
         item = stored("LIMIT", reset_at=self.TS + 1000)
         self.assertEqual((item["kind"], item["at"], item["until"]),
                          ("pauza", shadow.iso(self.TS + 1200), shadow.iso(self.TS + 1000)))
@@ -976,11 +976,11 @@ class Upcoming(Base):
         self.write("state/executor.json", {"keys": {}, "results": []})  # both keys released
         (item,) = self.upcoming()
         self.assertEqual((item["kind"], item["stages"], item["at"]),
-                         ("pauza", ["recenzja_claude", "recenzja_codex"], shadow.iso(self.TS + 1200)))
+                         ("pauza", ["recenzja_claude", "recenzja_b"], shadow.iso(self.TS + 1200)))
         claude, codex = start.keys
         self.write("state/executor.json", {"keys": {codex: {
-            "pr": 7, "sha": HEAD, "stage": "recenzja_codex", "outcome": "result", "ts": self.TS}},
-            "results": [{"pr": 7, "sha": HEAD, "stage": "recenzja_codex", "state": "PASS",
+            "pr": 7, "sha": HEAD, "stage": "recenzja_b", "outcome": "result", "ts": self.TS}},
+            "results": [{"pr": 7, "sha": HEAD, "stage": "recenzja_b", "state": "PASS",
                          "at": self.TS}]})
         (item,) = self.upcoming()  # only Claude is left: it pauses until the hold ends
         self.assertEqual((item["kind"], item["stages"], item["at"], item["until"]),
@@ -990,10 +990,10 @@ class Upcoming(Base):
     def test_a2_a_released_start_names_only_its_stage(self):
         b = self.facts(klasa="B", reviewed=False)
         (start,) = self.tick(b)
-        self.assertEqual(start.stages, (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX))
+        self.assertEqual(start.stages, (Stage.REVIEW_CLAUDE, Stage.REVIEW_B))
         self.keys({start.keys[0]: (7, "started")})  # Codex's key was released (api_transient)
         (item,) = self.upcoming()
-        self.assertEqual((item["kind"], item["stages"]), ("start", ["recenzja_codex"]))
+        self.assertEqual((item["kind"], item["stages"]), ("start", ["recenzja_b"]))
 
     def test_a4_a_huge_interval_is_not_a_500(self):
         self.write("state/state.json", {"ts": shadow.iso(self.TS), "interval": 10 ** 400, "prs": []})
@@ -1145,7 +1145,7 @@ class Views(Base):
 
     def row(self, pr=7, sha=HEAD, action="WAIT", stages=("recenzja_claude",), keys=(), **statuses):
         base = {"wejscie": "PASS", "ci": "PASS", "run_checks": "PASS", "recenzja_claude": "w_toku",
-                "recenzja_codex": "nie_dotyczy", "ewaluacja": "nie_dotyczy"}
+                "recenzja_b": "nie_dotyczy", "ewaluacja": "nie_dotyczy"}
         return {"pr": pr, "title": "t%d" % pr, "sha": sha, "klasa": "B", "statuses": {**base, **statuses},
                 "unknown": {}, "rounds": 0, "max_rounds": 2, "action": action, "gates": [],
                 "override": [], "draft": False, "exhausted": False, "stages": list(stages),
@@ -1206,13 +1206,13 @@ class Views(Base):
 
     # ---------- HOM-1251: „Odrzuć uwagi B” ----------
     def test_hom1251_b_offer_only_for_a_codex_fail_of_class_b(self):
-        self.snapshot(dict(self.row(action="RETURN_FOR_FIX", recenzja_codex="FAIL"), title="X (HOM-9)"))
+        self.snapshot(dict(self.row(action="RETURN_FOR_FIX", recenzja_b="FAIL"), title="X (HOM-9)"))
         self.assertEqual(self.view()["odrzuc_b"], {"sha": HEAD, "hom": "HOM-9", "port": 8091})
         rows = {r["pr"]: r for r in self.panel().status()["prs"]}
         self.assertEqual(rows[7]["odrzuc_b"]["sha"], HEAD)
-        for row in (self.row(recenzja_codex="PASS"), self.row(recenzja_codex="odrzucona"),
-                    dict(self.row(recenzja_codex="FAIL"), klasa="C"),
-                    dict(self.row(recenzja_codex="FAIL"), sha="abc")):
+        for row in (self.row(recenzja_b="PASS"), self.row(recenzja_b="odrzucona"),
+                    dict(self.row(recenzja_b="FAIL"), klasa="C"),
+                    dict(self.row(recenzja_b="FAIL"), sha="abc")):
             self.snapshot(row)
             self.assertIsNone(self.view()["odrzuc_b"], row)
 
@@ -1319,11 +1319,11 @@ class Views(Base):
 
     # ---------- A4: the times of the current head ----------
     def test_a4_stage_times_of_the_current_head(self):
-        self.snapshot(self.row(recenzja_codex="FAIL"))
+        self.snapshot(self.row(recenzja_b="FAIL"))
         keys = {**self.key("run_checks", self.TS - 400),
                 **self.key("recenzja_claude", self.TS - 200, detail="przebieg 3f2a9c1d"),
-                **self.key("recenzja_codex", self.TS - 200, outcome="result")}
-        self.executor(keys, [{"pr": 7, "sha": HEAD, "stage": "recenzja_codex", "state": "FAIL",
+                **self.key("recenzja_b", self.TS - 200, outcome="result")}
+        self.executor(keys, [{"pr": 7, "sha": HEAD, "stage": "recenzja_b", "state": "FAIL",
                               "at": self.TS - 80, "detail": TOKEN}])
         self.etap2(HEAD, self.result(), at=self.TS - 300)
         self.logged(self.record(pr=7, stage="ci", status="w_toku", ts=shadow.iso(self.TS - 900)),
@@ -1331,7 +1331,7 @@ class Views(Base):
         view = self.view()
         times = {e["etap"]: e for e in view["etapy"]}
         self.assertEqual([e["etap"] for e in view["etapy"]],
-                         ["wejscie", "ci", "run_checks", "recenzja_claude", "recenzja_codex",
+                         ["wejscie", "ci", "run_checks", "recenzja_claude", "recenzja_b",
                           "ewaluacja", "scalenie"])
         rc = times["run_checks"]
         self.assertEqual((rc["start"], rc["koniec"], rc["trwa_s"], rc["przyblizony"]),
@@ -1339,7 +1339,7 @@ class Views(Base):
         claude = times["recenzja_claude"]
         self.assertEqual((claude["koniec"], claude["trwa_s"], claude["w_toku"], claude["przebieg"]),
                          (None, 300, True, "3f2a9c1d"))
-        codex = times["recenzja_codex"]
+        codex = times["recenzja_b"]
         self.assertEqual((codex["status"], codex["trwa_s"], codex["przyblizony"]), ("FAIL", 120, False))
         ci = times["ci"]  # no key: both ends from the log, approximate
         self.assertEqual((ci["start"], ci["trwa_s"], ci["przyblizony"]),
@@ -1382,15 +1382,15 @@ class Views(Base):
     def test_hom1088_a1_a_removed_status_in_the_old_log_still_ends_a_stage(self):
         """Retained log lines keep statuses the engine no longer has (review B of #1006, B1)."""
         def line(status, ago):
-            return self.record(pr=7, stage="recenzja_codex", status=status,
+            return self.record(pr=7, stage="recenzja_b", status=status,
                                ts=shadow.iso(self.TS - ago))
-        self.snapshot(self.row(recenzja_codex="PASS"))
+        self.snapshot(self.row(recenzja_b="PASS"))
         self.executor(wdrozenia={
             "7": {"pr": 7, "sha": HEAD, "klasa": "B", "merged_at": self.TS, "status": "wdrozone"}})
         self.logged(line("w_toku", 900), line("doradczo", 700), line("PASS", 100))
         history = self.panel().status()["historia"][0]
-        self.assertEqual(history["etapy"]["recenzja_codex"], 200)
-        codex = {e["etap"]: e for e in self.view()["etapy"]}["recenzja_codex"]
+        self.assertEqual(history["etapy"]["recenzja_b"], 200)
+        codex = {e["etap"]: e for e in self.view()["etapy"]}["recenzja_b"]
         self.assertEqual(codex["trwa_s"], 200)
 
     # ---------- the first line: what now, does the owner act ----------

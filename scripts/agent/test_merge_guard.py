@@ -27,7 +27,7 @@ def old_base(test):
 HEAD, OLD = "a" * 40, "b" * 40
 NOW = 1_000_000.0
 I, CI, RC = Stage.INTAKE, Stage.CI, Stage.CHECKS
-CLAUDE, CODEX, EVAL, MERGE, DEPLOY = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX, Stage.EVAL,
+CLAUDE, CODEX, EVAL, MERGE, DEPLOY = (Stage.REVIEW_CLAUDE, Stage.REVIEW_B, Stage.EVAL,
                                       Stage.MERGE, Stage.DEPLOY)
 CHECKS = (CI, RC)
 PRE_MERGE = (CI, RC, CLAUDE, CODEX, EVAL)
@@ -350,7 +350,7 @@ class SecondReviewBlocks(unittest.TestCase):
 
 
 class OwnerDismissesB(unittest.TestCase):
-    """HOM-1251: the owner dismisses the Codex FAIL of the head (TOTP page :8091, a line of the
+    """HOM-1251: the owner dismisses the review B FAIL of the head (TOTP page :8091, a line of the
     rounds file, sources.b_dismissed -> Facts.b_dismissed): the stage reads „odrzucona” and the PR
     goes on to the eval and the merge; nothing else is passed."""
 

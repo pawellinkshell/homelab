@@ -347,7 +347,7 @@ class Log(Sandbox):
     def test_two_pauses_are_two_lines(self):
         self.effector().tick([
             self.decision(Action.HOLD_LIMIT, (Stage.REVIEW_CLAUDE,), pr=1, until=600.0),
-            self.decision(Action.HOLD_LIMIT, (Stage.REVIEW_CODEX,), pr=2, until=900.0)])
+            self.decision(Action.HOLD_LIMIT, (Stage.REVIEW_B,), pr=2, until=900.0)])
         self.assertEqual([r["prs"] for r in self.lines()], [[1], [2]])
 
     def limited_queue(self, now):
@@ -390,31 +390,31 @@ class Log(Sandbox):
         def row(klasa):
             facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa=klasa,
                                            needs_eval=False),
-                                    Result(HEAD, Stage.REVIEW_CODEX, State.UNKNOWN, 2)))
+                                    Result(HEAD, Stage.REVIEW_B, State.UNKNOWN, 2)))
             return shadow.pr_row("t", facts, self.decision())
 
         for klasa, status_, unknown in (("A", "nie_dotyczy", {}), ("C", "nie_dotyczy", {}),
-                                        ("B", "nieznane_1", {"recenzja_codex": 1})):
+                                        ("B", "nieznane_1", {"recenzja_b": 1})):
             got = row(klasa)
-            self.assertEqual((got["statuses"]["recenzja_codex"], got["unknown"]), (status_, unknown),
+            self.assertEqual((got["statuses"]["recenzja_b"], got["unknown"]), (status_, unknown),
                              klasa)
 
     def test_hom1078_codex_fail_shows_as_fail_in_every_round(self):
         # HOM-1078 (replaces HOM-883 D2 for class B): no advisory FAIL, Codex needed in round 2+
         base = (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="B", needs_eval=False),
-                Result(HEAD, Stage.REVIEW_CODEX, State.FAIL, 2))
+                Result(HEAD, Stage.REVIEW_B, State.FAIL, 2))
         row = shadow.pr_row("t", Facts(1, HEAD, base), self.decision())
-        self.assertEqual(row["statuses"]["recenzja_codex"], "FAIL")
+        self.assertEqual(row["statuses"]["recenzja_b"], "FAIL")
         later = Facts(1, HEAD, base, done=frozenset({"mg:1:%s:return" % OLD}))
         row = shadow.pr_row("t", later, self.decision())
-        self.assertEqual(row["statuses"]["recenzja_codex"], "FAIL")
+        self.assertEqual(row["statuses"]["recenzja_b"], "FAIL")
 
     def test_no_review_is_needed_for_documentation_only(self):
         # HOM-882 (owner D5): the panel and the checklist show both reviews as not needed
         facts = Facts(1, HEAD, (Result(HEAD, Stage.INTAKE, State.PASS, 1, klasa="A",
                                        needs_eval=False, docs_only=True),))
         got = shadow.pr_row("t", facts, self.decision())["statuses"]
-        self.assertEqual((got["recenzja_claude"], got["recenzja_codex"]),
+        self.assertEqual((got["recenzja_claude"], got["recenzja_b"]),
                          ("nie_dotyczy", "nie_dotyczy"))
 
 
@@ -442,7 +442,7 @@ class Mappings(Sandbox):
             status("Cezar review B", "pending", 100, "Recenzja trwa (przebieg y)"),
             status("Sprawdzenia", "failure")])
         self.assertEqual(self.states(results), [State.FAIL, State.PASS])
-        self.assertEqual(running, [Stage.REVIEW_CODEX])
+        self.assertEqual(running, [Stage.REVIEW_B])
 
     def test_two_statuses_of_one_second_keep_githubs_order(self):
         results, running = sources.review_facts(HEAD, [  # newest first, as GitHub lists them
@@ -466,7 +466,7 @@ class Mappings(Sandbox):
             comment(OLD, "fail"), comment("c" * 40, "fail", second="-b"), comment("d" * 40, "pass"),
             comment("e" * 40, "fail", who="NONE"), comment(HEAD, "fail")])
         self.assertEqual([(r.sha, r.stage) for r in got],
-                         [(OLD, Stage.REVIEW_CLAUDE), ("c" * 40, Stage.REVIEW_CODEX)])
+                         [(OLD, Stage.REVIEW_CLAUDE), ("c" * 40, Stage.REVIEW_B)])
 
     def test_hom1078_a_codex_fail_is_never_reviewed(self):
         """HOM-1078 A1: no eval starts on a head with a Codex FAIL: the PR goes back for a fix
@@ -476,9 +476,9 @@ class Mappings(Sandbox):
                                 Result(HEAD, Stage.CI, State.PASS, 1),
                                 Result(HEAD, Stage.CHECKS, State.PASS, 1),
                                 Result(HEAD, Stage.REVIEW_CLAUDE, State.PASS, 2),
-                                Result(HEAD, Stage.REVIEW_CODEX, State.FAIL, 3)))
+                                Result(HEAD, Stage.REVIEW_B, State.FAIL, 3)))
         d = engine.decide(facts, 10)
-        self.assertEqual((d.action, d.stages), (Action.RETURN_FOR_FIX, (Stage.REVIEW_CODEX,)))
+        self.assertEqual((d.action, d.stages), (Action.RETURN_FOR_FIX, (Stage.REVIEW_B,)))
 
     def test_checks_from_stage_two(self):
         def read(alive=lambda pid: False):
