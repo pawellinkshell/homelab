@@ -96,7 +96,7 @@ def types_for(m, changed, removed=()):
     return out
 
 
-GENERIC = {"any", "script", "app-stack", "class-c", "removed"}  # types that assign no tests (HOM-1115)
+GENERIC = {"any", "script", "app-stack", "class-c", "removed"}  # no module tests (HOM-1115; app-stack: shared stack-path-tests only)
 AGENTS = (".ai/modules/*/agent/agent.yaml", ".ai/platform/services/*/agent/agent.yaml")
 
 

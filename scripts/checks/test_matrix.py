@@ -13,11 +13,18 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "smoke"))
 import check_syntax  # noqa: E402
 import matrix  # noqa: E402
 import run_checks  # noqa: E402
+import stosy  # noqa: E402
 
 M = matrix.load()
+
+
+def S(stack, rel=""):
+    """Path in the stack's current home (HOM-1328): T8 moves deploy/<x>/ to .ai/modules/<x>/kod/."""
+    return stosy.katalog(stack) + "/" + rel
 
 
 def scripts(changed, removed=()):
@@ -323,26 +330,25 @@ class TestModuleSelection(unittest.TestCase):
 
     def test_stack_change_runs_its_tests_not_other_stacks(self):
         # HOM-1115 A1: zakładając zmianę tylko w deploy/<x>/, wtedy testy <x> i wspólne, nie innych stosów
-        for stack, want in (("beets", "deploy/beets/test_enrich.py"),
-                            ("beets", "deploy/beets/essentia/test_find_cutoff.py"),
-                            ("nightly-backup", "deploy/nightly-backup/test_nightly_backup.py"),
-                            ("ct101-op", "deploy/ct101-op/test_ct101_op.py")):
+        for stack, want in (("beets", "test_enrich.py"), ("beets", "essentia/test_find_cutoff.py"),
+                            ("nightly-backup", "test_nightly_backup.py"), ("ct101-op", "test_ct101_op.py")):
             with self.subTest(stack):
-                got = scripts(["deploy/%s/zzz.py" % stack])
-                self.assertIn(want, got)
+                got = scripts([S(stack, "zzz.py")])
+                self.assertIn(S(stack, want), got)
                 self.assertIn("scripts/checks/check_syntax.py", got)  # shared (type any)
-                self.assertFalse({s for s in got if s.startswith("deploy/poczta/")})
-        got = scripts(["deploy/firefly/app.py"])
-        self.assertIn("deploy/firefly/test_cron.py", got)
-        self.assertFalse({s for s in got if s.startswith(("deploy/poczta/", "deploy/beets/"))})
+                self.assertFalse({s for s in got if s.startswith(S("poczta"))})
+        self.assertTrue(os.path.isdir(os.path.join(matrix.ROOT, S("poczta"))))  # else the check above is empty
+        got = scripts([S("firefly", "app.py")])
+        self.assertIn(S("firefly", "test_cron.py"), got)
+        self.assertFalse({s for s in got if s.startswith((S("poczta"), S("beets")))})
 
     def test_module_change_runs_tests_of_its_other_write_paths(self):
         # HOM-1115 A2: zmiana deploy/firefly/ uruchamia też scripts/finanse/test_*.py (write_paths modułu)
-        got = scripts(["deploy/firefly/app.py"])
+        got = scripts([S("firefly", "app.py")])
         self.assertIn("scripts/finanse/test_finanse.py", got)
-        self.assertIn("deploy/nightly-backup/test_nightly_backup.py",
-                      scripts(["deploy/vzdump-check/x.sh"]))  # platform service nightly-backup
-        self.assertIn("deploy/firefly/test_cron.py", scripts(["scripts/finanse/x.py"]))
+        self.assertIn(S("nightly-backup", "test_nightly_backup.py"),
+                      scripts([S("vzdump-check", "x.sh")]))  # platform service nightly-backup
+        self.assertIn(S("firefly", "test_cron.py"), scripts(["scripts/finanse/x.py"]))
 
     def test_unassigned_change_runs_everything(self):
         # HOM-1115 A3: plik bez przypisania -> wszystko; docs/ nie; scripts/checks/** bez zmian (HOM-858)
@@ -351,35 +357,47 @@ class TestModuleSelection(unittest.TestCase):
             with self.subTest(path):
                 got = oracles([path])
                 self.assertTrue(every <= got, every - got)
-                self.assertIn("deploy/beets/test_enrich.py", scripts([path]))
+                self.assertIn(S("beets", "test_enrich.py"), scripts([path]))
         for path in ("docs/a.md", "README.md", "deploy/zzz/x.txt", "scripts/checks/check_links.py"):
             with self.subTest(path):
                 self.assertNotIn("agent-tests", oracles([path]))
-        self.assertIn("deploy/beets/test_enrich.py",
+        self.assertIn(S("beets", "test_enrich.py"),
                       {s for _, s, _ in run_checks.select([], set(), True, M) if s})  # --all too
 
     def test_codeowners_is_owned_not_full_matrix(self):
         # HOM-1292 A1: CODEOWNERS (generated from klasy.json) + deploy/<x>/ -> no `nieprzypisany`, no full matrix
-        changed = [".github/CODEOWNERS", "deploy/firefly/app.py"]
+        changed = [".github/CODEOWNERS", S("firefly", "app.py")]
         types = {t["id"] for t in matrix.expand(M, changed)["types"]}
         self.assertNotIn("nieprzypisany ← .github/CODEOWNERS", types)
         got = scripts(changed)
         self.assertIn("scripts/agent/test_automerge.py", got)  # keeps CODEOWNERS equal to klasy.json
-        self.assertNotIn("deploy/beets/test_enrich.py", got)
+        self.assertTrue(os.path.isfile(os.path.join(matrix.ROOT, S("beets", "test_enrich.py"))))
+        self.assertNotIn(S("beets", "test_enrich.py"), got)
 
     def test_log_names_module_and_path(self):
         # HOM-1115 A4: powód w logu, np. `modul: firefly ← deploy/firefly/app.py`
-        reasons = {r for _, s, r in run_checks.select(["deploy/firefly/app.py"], set(), m=M)
+        app, op = S("firefly", "app.py"), S("ct101-op", "x.py")
+        reasons = {r for _, s, r in run_checks.select([app], set(), m=M)
                    if s == "scripts/finanse/test_finanse.py"}
-        self.assertTrue(any("modul: firefly ← deploy/firefly/app.py" in r for r in reasons), reasons)
-        reasons = {r for _, s, r in run_checks.select(["deploy/ct101-op/x.py"], set(), m=M)
-                   if s == "deploy/ct101-op/test_ct101_op.py"}
-        self.assertTrue(any("stos: ct101-op ← deploy/ct101-op/x.py" in r for r in reasons), reasons)
+        self.assertTrue(any("modul: firefly ← " + app in r for r in reasons), reasons)
+        reasons = {r for _, s, r in run_checks.select([op], set(), m=M)
+                   if s == S("ct101-op", "test_ct101_op.py")}
+        self.assertTrue(any("stos: ct101-op ← " + op in r for r in reasons), reasons)
+
+    def test_stack_move_runs_the_stack_path_tests(self):
+        # HOM-1328 A2: zakładając PR, który przenosi stos (deploy/<x>/ -> .ai/modules/<x>/kod/),
+        # wtedy selektywne CI uruchamia test_matrix i test_smoke (mają ścieżki stosów), nie cały check-tests
+        want = {"scripts/checks/test_matrix.py", "scripts/smoke/test_smoke.py"}
+        for changed, removed in ((["deploy/zz/x.py"], ()), ([".ai/modules/zz/kod/x.py"], ()),
+                                 (["deploy/zz/x.py", ".ai/modules/zz/kod/x.py"], ["deploy/zz/x.py"])):
+            with self.subTest(changed):
+                self.assertTrue(want <= scripts(changed, removed), changed)
+                self.assertNotIn("check-tests", oracles(changed, removed))
 
     def test_script_listed_once(self):
         # a stack or module oracle drops scripts a matrix oracle already runs (pve-op-tests)
-        got = [s for _, s, _ in run_checks.select(["deploy/pve-op/x.py"], set(), m=M) if s]
-        self.assertEqual(got.count("deploy/pve-op/test_pve_op.py"), 1)
+        got = [s for _, s, _ in run_checks.select([S("pve-op", "x.py")], set(), m=M) if s]
+        self.assertEqual(got.count(S("pve-op", "test_pve_op.py")), 1)
         units = [(o, s) for o, s, _ in run_checks.select([], set(), True, M) if s]
         hand = {s for o, s in units if o in M["oracles"]}
         extra = [s for o, s in units if o not in M["oracles"]]

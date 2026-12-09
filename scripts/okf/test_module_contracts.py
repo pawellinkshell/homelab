@@ -19,6 +19,7 @@ import miniyaml  # noqa: E402
 import module_contracts as mc  # noqa: E402
 import service_facts as sf  # noqa: E402
 import smoke  # noqa: E402
+import stosy  # noqa: E402
 import e2e  # noqa: E402
 import renowacja  # noqa: E402
 
@@ -299,7 +300,7 @@ def missing(present):
                     out.append(owner)
             elif len(stacks) == 1:
                 stack = stacks.pop()
-                if stack in every and os.path.exists(os.path.join(ROOT, "deploy", stack, "manifest.json")):
+                if stack in every and os.path.exists(os.path.join(ROOT, stosy.manifest(stack, root=ROOT))):
                     out.append(owner)
     return out
 
@@ -313,7 +314,7 @@ class Parity(unittest.TestCase):
 
     def each(self):
         for owner, (stack, data) in sorted(self.owners.items()):
-            path = os.path.join(ROOT, "deploy", stack, "manifest.json")
+            path = os.path.join(ROOT, stosy.manifest(stack, root=ROOT))  # moved stacks too (HOM-1328)
             manifest = json.loads(source(path)) if os.path.exists(path) else {}
             with self.subTest(owner):
                 yield stack, data, manifest

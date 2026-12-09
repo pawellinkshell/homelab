@@ -212,9 +212,10 @@ def ensure_labels(names, existing):
 
 
 def run_one(number, args, existing):
-    pr = json.loads(gh("pr", "view", str(number), "--json", "number,state,baseRefOid,headRefOid,body,labels"))
+    pr = json.loads(gh("pr", "view", str(number), "--json", "number,state,headRefOid,body,labels"))
+    base = json.loads(gh("api", "repos/{owner}/{repo}/pulls/%d" % number))["base"]["sha"]  # runner gh lacks baseRefOid
     files = am.add_modes(gh_pages("repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number),
-                         pr.get("baseRefOid"), pr["headRefOid"], lambda path: json.loads(gh("api", path)))
+                         base, pr["headRefOid"], lambda path: json.loads(gh("api", path)))
     comments = [c.get("body", "") for c in gh_pages("repos/{owner}/{repo}/issues/%d/comments?per_page=100" % number)]
     labels = None if args.bez_linear else issue_labels(pr.get("body"))
     want = desired(pr, files, comments, labels, args.wdrozone, drift=args.drift_data)
