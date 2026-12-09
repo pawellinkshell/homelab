@@ -2,16 +2,16 @@
 type: Module
 description: Per-container and per-stack metrics of CT 101 (stack `metryki`), what each metric means, where storage and dashboard go.
 domain: platform
-code_refs: [deploy/metryki/**, docs/monitoring.md]
-docs: [docs/monitoring.md, deploy/metryki/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T13:00:00Z}
+code_refs: [.ai/modules/metryki/kod/**, docs/monitoring.md]
+docs: [docs/monitoring.md, .ai/modules/metryki/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T19:31:50Z}
 stale_after: "2027-02-16"
 ---
 # Monitoring: metrics per stack and container in CT 101
 
 ## Facts
 - Live views today: Beszel :8160 (agents in CT 101, 108, 109, 110 since HOM-562; CPU/RAM/net per container, no disk I/O, no stack sums) and Gatus :8170 (groups per host · guest, ASUS and CT 201 pushed only when awake, HOM-608/HOM-609; CT 105 by ICMP, CT 106 SMB, CT 110 HTTP), both in the homepage stack (card homepage). PVE itself only shows the whole CT.
-- Stack `metryki` in CT 101 (`/opt/metryki`, `pve-op app-deploy metryki`): every container has `mem_limit`. Since HOM-367 it also holds the CT 101 side of the panel in CT 109 (card homepage): `metryki-stan` (`stan.py`, `:8185`, `GET /stan.json` only for `192.168.51.26`, whitelist `PLIKI` of state files, read-only mounts; dir `spliit` = `/opt/firefly/stan/paragony`, HOM-541; `finanse/kredyty.json` loans, HOM-540; `zrzuty/lacze.json` Lenovo NICs from straznik-lacza, HOM-649), `wud` (`:8190`, `wud.env` 600, `wud-store`), its `docker-socket-proxy` (`CONTAINERS IMAGES INFO`, internal network `obrazy`) and `beszel-agent` (`:45876`, `beszel-agent.env` 600, `beszel-agent-data`). Tests: `python3 deploy/metryki/test_stan.py`.
+- Stack `metryki` in CT 101 (`/opt/metryki`, `pve-op app-deploy metryki`): every container has `mem_limit`. Since HOM-367 it also holds the CT 101 side of the panel in CT 109 (card homepage): `metryki-stan` (`stan.py`, `:8185`, `GET /stan.json` only for `192.168.51.26`, whitelist `PLIKI` of state files, read-only mounts; dir `spliit` = `/opt/firefly/stan/paragony`, HOM-541; `finanse/kredyty.json` loans, HOM-540; `zrzuty/lacze.json` Lenovo NICs from straznik-lacza, HOM-649), `wud` (`:8190`, `wud.env` 600, `wud-store`), its `docker-socket-proxy` (`CONTAINERS IMAGES INFO`, internal network `obrazy`) and `beszel-agent` (`:45876`, `beszel-agent.env` 600, `beszel-agent-data`). Tests: `python3 .ai/modules/metryki/kod/test_stan.py`.
   - `metryki-proxy`: own tecnativa docker-socket-proxy, `CONTAINERS SYSTEM INFO`, `POST=0`, only on internal network `wewnetrzna` (no port). Never publish it: `/containers/<id>/json` carries Env secrets.
   - `metryki`: `eksporter.py` (stdlib, python 3.13 alpine, uid 1000, read_only, cap_drop ALL), `GET /metrics` + `GET /zdrowie` on `192.168.51.12:8180`; `GET /zdrowie/<compose project>` (HOM-424) = 200 if all its containers run and none `unhealthy`, 503 if one is down or the list is >60 s old, 404 unknown; `?uslugi=a,b` also needs a container for each named compose service, else 503 `brakujace_uslugi` (siteMonitor for CT 101 stacks bound to 127.0.0.1, e.g. tile „Wymiana plików”; LAN DNS does not resolve `*.ts.net`). Stats every 15 s from `/containers/<id>/stats?one-shot=true` (~14 ms each, 70 containers < 1 s); `/system/df` every 30 min (~2 s). Never calls container inspect.
   - `metryki-rozmiary`: `rozmiary.py`, `network_mode: none`, root with only `DAC_READ_SEARCH`, `/opt` and `/mnt/crucial` mounted ro under `/host`; du-like totals (blocks, hard links once, one filesystem) of `/opt/<dir>` and `/mnt/crucial` dirs down to depth 4, every 6 h, skips 01:00–05:30; ~27 s per run. Output `./rozmiary/rozmiary.json` (not in manifest, rebuilt).
@@ -24,7 +24,7 @@ stale_after: "2027-02-16"
 
 ## Do
 - First deploy: `ssh pve-op mkdir-app 101 metryki`, then `python3 scripts/smoke/wdroz.py metryki` (or `ssh pve-op app-diff metryki` + `app-deploy metryki`).
-- Code change: edit `deploy/metryki/*.py`, run `python3 deploy/metryki/test_metryki.py`.
+- Code change: edit `.ai/modules/metryki/kod/*.py`, run `python3 .ai/modules/metryki/kod/test_metryki.py`.
 - Manual run on the host (no proxy): `DOCKER_HOST=unix:///var/run/docker.sock PORT=19180 python3 -I eksporter.py`.
 
 ## Don't
