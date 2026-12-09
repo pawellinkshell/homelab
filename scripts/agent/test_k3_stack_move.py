@@ -161,6 +161,15 @@ class FindingsTest(unittest.TestCase):
         self.assertTrue(am.stack_move(move()))
 
 
+class SameEntryTest(unittest.TestCase):
+    def test_a2_failed_ls_tree_is_no_match(self):
+        # review B of #1120 round 7: a failed lookup is an unverified move, so K3 judges the source
+        def git(*args, text=True):
+            raise RuntimeError("git ls-tree: fatal")
+        with mock.patch.object(rb, "git", git):
+            self.assertFalse(rb.same_entry("a" * 40, SRC, "b" * 40, DST))
+
+
 class GitModeTest(unittest.TestCase):
     """The CLI as pr-review-b runs it: a pure `git mv` (R100) is a clean move."""
     def git(self, *a):
