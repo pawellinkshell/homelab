@@ -46,6 +46,8 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [orca](../platform/engine/orca/card.md) - Engine part orca - the workflow engine of unattended agent runs in CT 104 (graph files, run registry, local fallback), successor of Cezar; routed to card orca.
 * [pr-flow](../platform/engine/pr-flow/card.md) - Engine part pr-flow - the path of a PR from CI to merge and deploy (merge-guard, pr-review, automerge classes, PR timer) and the event ledger behind it; routed to the older cards.
 * [tokens](../platform/engine/tokens/card.md) - Engine part tokens - subscription usage and limits of agent work (limit guards, supervisor pace, budget per issue, cost per task); routed to the older cards and standard token-economy.
+* [issue-to-session](../platform/flows/issue-to-session/card.md) - Flow from a Linear HOM issue through executability matrix, supervisor pacing and handoff into an agent session that opens a PR or parks an owner ask.
+* [pr-to-deploy](../platform/flows/pr-to-deploy/card.md) - Flow of a Pull Request from CI and local checks through merge-guard review, eval, merge and post-merge deploy with smoke verification and rollback.
 * [claude-code](../platform/services/claude-code/agent/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.
 * [gh-runner](../platform/services/gh-runner/agent/card.md) - CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables.
 * [langfuse](../platform/services/langfuse/agent/card.md) - Langfuse in CT 110 (deploy/langfuse) as a service agent; facts live in card langfuse, this card holds the agent's rules.
@@ -85,6 +87,9 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [network](../infra/nodes/network/card.md) - Physical node network - router ASUS RT-AX89X, LAN 192.168.51.0/24, DNS (AdGuard + router fallback), cabling, link guard and remote access.
 * [monitoring](monitoring.md) - Per-container and per-stack metrics of CT 101 (stack `metryki`), what each metric means, where storage and dashboard go.
 * [platform](../platform/card.md) - Root card of the platform tier - cross-cutting software standards every module and agent follows, and where each one lives.
+* [flows](../platform/flows/card.md) - Root of cross-module and cross-tier flows in the platform tier - routes end-to-end homelab processes to the owning module, domain, platform and infra cards without copying facts.
+* [image-updates](../platform/flows/image-updates/card.md) - Flow of container image updates (Renovate, Jev release-notes gate, renowacja deploy/rollback) and automated host/CT security patching and update reporting.
+* [monitoring-and-alerts](../platform/flows/monitoring-and-alerts/card.md) - Flow of observability read models, Homepage tiles, Gatus/Home Assistant alerts and automated failure triage across infra, platform and business domains.
 * [adguard](../platform/services/adguard/agent/card.md) - CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback.
 * [bramka](../platform/services/bramka/agent/card.md) - Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
 * [claude-gate](../platform/services/claude-gate/agent/card.md) - claude-gate on pve and ASUS: owner toggle for lane 2 `ssh pve|asus`, hard rules, read list, Jev judge, log and snapshot; owner installs.
@@ -163,6 +168,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [nas](../infra/nodes/nas/card.md) - Physical node nas - the 750 GB HDD on Lenovo and the Samba container CT 106 (192.168.51.23) that shares it, with its firewall.
 * [iphone-kopia](../modules/iphone-kopia/card.md) - Module iphone-kopia - the nightly encrypted iPhone backup (idevicebackup2 over Wi-Fi or cable) in CT 201 on the ASUS, its PBS history host/iphone-auto and the HA alert; context backup of data-continuity.
 * [nas](nas.md) - Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB HDD at /mnt/szybki.
+* [nightly-backup](../platform/flows/nightly-backup/card.md) - Flow of the nightly backup chain across Lenovo PVE, ASUS PBS, Home Assistant, data domains, offsite storage, morning verification and manual ASUS power.
 * [nas](../platform/services/nas/agent/card.md) - CT 106 `nas` (192.168.51.23): Samba on the 750 GB HDD /mnt/szybki; shares wspolne, prywatne-pawel, prywatne-wiktoria.
 * [nightly-backup](../platform/services/nightly-backup/agent/card.md) - Nightly backup chain service card (deploy/nightly-backup on pve): events, process rules and agent profile; facts stay in OKF card backup.
 * [pbs](../platform/services/pbs/agent/card.md) - ASUS N550JK `pbs` (192.168.51.14): Proxmox VE + PBS, datastore wd12; on only ~01:55–04:47 for the nightly backup.
@@ -190,6 +196,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [poczta](../modules/poczta/card.md) - Module poczta - read-only local archive of private mailboxes (mbsync, odsiew triage with Jev, webmail Dovecot + Roundcube, manual source cleanup, Tailscale) in CT 101, context mail of papers-and-money.
 * [spliit](../modules/spliit/card.md) - Module spliit - shared-cost settlement with the partner (Spliit, Postgres, nginx overlay, Tailscale sidecar) in CT 101, context finance of papers-and-money.
 * [paperless-terminy](paperless-terminy.md) - Paperless sidecar `terminy`: deadline rules, Claude, OCR, receipt and date steps, mail documents into consume/poczta.
+* [paper-to-money](../platform/flows/paper-to-money/card.md) - Flow from incoming mail and scanned documents through Paperless OCR/deadlines/receipts into Firefly bank matching and Spliit shared-expense settlement.
 * [firefly](../cezar/services/firefly/card.md) - Firefly III service card (deploy/firefly): events, rules and agent profile; stack facts stay in OKF card finance.
 * [paperless](../cezar/services/paperless/card.md) - Paperless-ngx service card: OCR archive with import folders, ASN barcodes, deadline/Claude/receipt steps, MCP.
 * [poczta](../cezar/services/poczta/card.md) - Mail archive service card (deploy/poczta): events, rules and agent profile; stack facts stay in OKF card mail.
@@ -226,6 +233,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [ha-asus-ladowanie](../modules/ha-asus-ladowanie/card.md) - Module ha-asus-ladowanie - archived proposal of a Home Assistant package that switches the ASUS charger plug around the backup window; not deployed and not to be deployed, context automation of home.
 * [homeassistant](../modules/homeassistant/card.md) - Module homeassistant - Home Assistant OS in VM 100 (hub integrations, room lights, dashboard Dom, appliance automations, Assist), context automation of home.
 * [pytania](../modules/pytania/card.md) - Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
+* [voice-to-dictionary](../platform/flows/voice-to-dictionary/card.md) - Flow from an unrecognised voice command in Home Assistant through Claude takeover and cost tracking to a weekly dictionary PR and glos redeploy.
 * [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) - EZVIZ doorbell proxy in CT 101 (deploy/ezviz-proxy): cloud stream to password RTSP and web player via go2rtc.
 * [glos](../cezar/services/glos/card.md) - Voice stack service card (deploy/glos): Polish dictionary and takeover events, rules and agent profile; facts stay in OKF card smart-home-voice.
 * [ha-asus-ladowanie](../cezar/services/ha-asus-ladowanie/card.md) - Proposed Home Assistant package (deploy/ha-asus-ladowanie) that powers the ASUS charger through an Aqara plug around the backup window; not deployed.

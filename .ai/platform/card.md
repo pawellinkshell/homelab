@@ -4,12 +4,12 @@ description: Root card of the platform tier - cross-cutting software standards e
 domain: platform
 code_refs: []
 docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T12:27:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-06T13:18:00Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
 
-Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the modular monolith (format: [okf-format](../okf-format.md) „Local extensions”). Hosts and network are the other root, `.ai/infra/`. A lower tier never depends on a higher one: domains and modules may name these cards, these cards never name a module.
+Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the modular monolith (format: [okf-format](../okf-format.md) „Local extensions”). Hosts and network are the other root, `.ai/infra/`. A lower tier never depends on a higher one: domains and modules may name these cards, these cards never name a module (exception: the flow cards in `flows/`, see okf-format „Local extensions”).
 
 ## Facts
 - `standards/<s>/card.md` (id `okf:platform/standards/<s>`): one rule set that binds every module and agent. Each standard is condensed from the older card in `.ai/okf/`, which keeps the operational detail and points here.
@@ -36,6 +36,7 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
   - [wiedza](services/wiedza/card.md): the page that shows every knowledge card.
   - [homepage](services/homepage/card.md): the start panel that renders tiles, its API and probes.
 - [engine](engine/card.md) (id `okf:platform/engine`): the agent engine of domain `agent-factory` - one routing card per part (claude-code, orca, cezar, jev, claude-gate, gh-runner, pr-flow, tokens), detail in the older `.ai/okf/` cards.
+- [flows](flows/card.md) (id `okf:platform/flows`): cross-module and cross-tier operational flows derived from `wiring.yaml`, `docs/event-storming.md` and service events.
 - Owner policies (durable agent rules): [policies/index.md](policies/index.md) (ids `okf:platform/policies/<x>`, T3b); the older cards in `.ai/okf/policies/` are pointers (HOM-1029).
 - Owner decisions: [decisions/index.md](decisions/index.md) (ids `okf:platform/decisions/<x>`, T3b); the older cards in `.ai/okf/decisions/` are pointers (HOM-1029).
 
