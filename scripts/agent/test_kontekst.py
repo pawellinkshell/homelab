@@ -89,12 +89,12 @@ class KontekstTest(unittest.TestCase):
         self.assertTrue((K.REPO / ".ai/modules/spliit/agent/agent.yaml").is_file())
         self.assertIn("spliit", K.agent_names())
         self.assertEqual(K.targets([], "Spliit: rozliczenie z partnerem"), [("paths", "service", "spliit")])
-        # module wins: firefly's old folder listed deploy/spliit/**, its module file does not
-        self.assertEqual(K.path_agents("fix deploy/spliit/nginx.conf"), ["spliit"])
-        b = K.build(K.targets([], "fix deploy/spliit/nginx.conf"))
+        # module wins: firefly's old folder listed the spliit stack, its module file does not
+        self.assertEqual(K.path_agents("fix .ai/modules/spliit/kod/nginx.conf"), ["spliit"])
+        b = K.build(K.targets([], "fix .ai/modules/spliit/kod/nginx.conf"))
         self.assertIn("--- .ai/modules/spliit/card.md ---", b)
         self.assertIn("--- .ai/domains/papers-and-money/wiring.yaml ---", b)
-        self.assertIn("- Write only: deploy/spliit/**, .ai/modules/spliit/**.", b)
+        self.assertIn("- Write only: .ai/modules/spliit/kod/**, .ai/modules/spliit/**.", b)
         self.assertIn("Service `spliit` (domain `papers-and-money`).", b)
 
     def test_platform_agent_without_old_folder(self):  # HOM-1127 A1: a tree after T7
