@@ -217,7 +217,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [beets](../cezar/services/beets/card.md) - beets music tagger in CT 101 (.ai/modules/beets/kod): import inbox, plugins, essentia analysis, nothing deleted.
 * [filebrowser](../cezar/services/filebrowser/card.md) - FileBrowser Quantum in CT 101 (.ai/modules/filebrowser/kod): uploads of films, music and documents; Pocket ID login.
 * [immich](../cezar/services/immich/card.md) - Immich photo library in CT 101 (deploy/immich): storage, versions, OIDC, read access for agents, duplicates (HOM-9).
-* [immich-power-tools](../cezar/services/immich-power-tools/card.md) - Immich Power Tools in CT 101 (deploy/immich-power-tools): owner-only helper web app on :8001, no agent use.
+* [immich-power-tools](../cezar/services/immich-power-tools/card.md) - Immich Power Tools in CT 101 (.ai/modules/immich-power-tools/kod): owner-only helper web app on :8001, no agent use.
 * [jellyfin](../cezar/services/jellyfin/card.md) - Jellyfin film server in CT 101 (deploy/jellyfin): library, transcoding, Tailscale `movies`, deploy.
 * [navidrome](../cezar/services/navidrome/card.md) - Navidrome music server in CT 101 (deploy/navidrome): read-only library, hourly scan, Tailscale `music`.
 * [wymiana](../cezar/services/wymiana/card.md) - File exchange with friends (deploy/wymiana): second FileBrowser Quantum behind Tailscale Funnel, 30-day cleanup.
