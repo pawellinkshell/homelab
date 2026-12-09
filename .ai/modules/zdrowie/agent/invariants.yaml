@@ -11,10 +11,10 @@ invariants:
 documented:
   - id: archive-append-only
     rule: "The raw archive is append only: a file is written once (0444) and never overwritten or deleted."
-    enforced_by: deploy/zdrowie/zbieracz/archiwum.py and test_zbieracz.py
+    enforced_by: .ai/modules/zdrowie/kod/zbieracz/archiwum.py and test_zbieracz.py
   - id: charts-rebuildable
     rule: The chart DB Zdrowie is built only from the archive; a rebuild equals the daily load.
-    enforced_by: test_rebuild_equals_incremental_and_is_repeatable in deploy/zdrowie/zbieracz/test_zbieracz.py
+    enforced_by: test_rebuild_equals_incremental_and_is_repeatable in .ai/modules/zdrowie/kod/zbieracz/test_zbieracz.py
   - id: no-vendor-sync
     rule: No data is sent from one vendor app to another (owner 2026-11-14).
-    enforced_by: documented rule only (deploy/zdrowie/README.md); no automated check
+    enforced_by: documented rule only (.ai/modules/zdrowie/kod/README.md); no automated check

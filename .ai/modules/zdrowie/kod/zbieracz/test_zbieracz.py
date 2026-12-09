@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the health collector (HOM-278): append-only archive, pulls with fake APIs, and the
 rebuild of the charts database from the archive. Synthetic numbers only, no real health data.
-Run: python3 deploy/zdrowie/zbieracz/test_zbieracz.py"""
+Run: python3 .ai/modules/zdrowie/kod/zbieracz/test_zbieracz.py"""
 import datetime
 import json
 import os
