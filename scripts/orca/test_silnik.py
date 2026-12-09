@@ -1041,16 +1041,49 @@ class ReviewFixesTest(Base):
             with self.assertRaisesRegex(silnik.WorkflowError, "another engine"):
                 eng.walk()
 
-    def fake_gh(self, heads, state_word="SUCCESS"):
-        """A `gh` on PATH: `pr view` answers the given heads in turn, `api graphql` the rollup
-        state of the commit (only the rollup: the CT 104 token cannot read single checks)."""
+    CI, OTHER = ".github/workflows/pr-checks.yml", ".github/workflows/pr-usun-galaz.yml"
+    # (path, status, conclusion, full) in run id order; `full` = the run checked out the code
+    # (the `edited` run only checks the PR description). A non-CI workflow's red run
+    # (pr-usun-galaz `startup_failure` seen on PR 1121's head) never turns CI red (HOM-1273).
+    RUNS = {"SUCCESS": [(CI, "completed", "success", True), (CI, "completed", "skipped", False),
+                        (OTHER, "completed", "startup_failure", False)],
+            "FAILURE": [(CI, "completed", "success", True), (CI, "completed", "failure", True)],
+            "PENDING": [(CI, "completed", "success", True), (CI, "in_progress", None, False)],
+            # the full run cancelled, only the description run green (#1126 B3)
+            "CANCELLED": [(CI, "completed", "cancelled", True), (CI, "completed", "success", False)],
+            "EDITED": [(CI, "completed", "success", False)],
+            # `ready_for_review` cancels `opened` on the same head (one concurrency group)
+            "READY": [(CI, "completed", "cancelled", False), (CI, "completed", "success", True)],
+            # a second quick body edit cancels the first `edited` run: no red (#1126 C1)
+            "LATE_CANCEL": [(CI, "completed", "success", True), (CI, "completed", "cancelled", False)],
+            # the cancelling run still in flight: wait, never green
+            "IN_FLIGHT": [(CI, "completed", "success", True), (CI, "completed", "cancelled", False),
+                          (CI, "in_progress", None, False)],
+            "LATE_FAIL": [(CI, "completed", "success", True), (CI, "completed", "cancelled", False),
+                          (CI, "completed", "failure", True)]}
+
+    def fake_gh(self, heads, state_word="SUCCESS", rollup=None):
+        """A `gh` on PATH: `pr view` answers the given heads in turn, `api repos/…/actions/runs`
+        the head's workflow runs (as `state_word`), `…/runs/<id>/jobs` its checkout step,
+        `api graphql` the commit's rollup (`rollup`, default `state_word`), which also counts the
+        merge-guard status (HOM-1273)."""
         bindir = os.path.join(self.tmp.name, "bin")
         os.makedirs(bindir, exist_ok=True)
         state = os.path.join(self.tmp.name, "gh-calls")
+        rows = self.RUNS[state_word]
+        runs = json.dumps({"workflow_runs": [{"id": i + 1, "path": p, "status": s, "conclusion": c}
+                                             for i, (p, s, c, _) in enumerate(rows)]})
         with open(os.path.join(bindir, "gh"), "w") as f:
-            f.write("#!/bin/sh\nif [ \"$1\" = api ]; then\n"
+            f.write("#!/bin/sh\nif [ \"$1 $2\" = 'api graphql' ]; then\n"
                     "  echo '{\"data\":{\"repository\":{\"object\":{\"statusCheckRollup\":"
-                    "{\"state\":\"%s\"}}}}}'; exit 0\nfi\n" % state_word)
+                    "{\"state\":\"%s\"}}}}}'; exit 0\nfi\n" % (rollup or state_word))
+            f.write('case "$1 $2" in\n')
+            for i, (_, _, _, full) in enumerate(rows):
+                jobs = json.dumps({"jobs": [{"steps": [{"name": "Pobierz repozytorium",
+                                                        "conclusion": "success" if full
+                                                        else "skipped"}]}]})
+                f.write("  'api '*/runs/%d/jobs*) echo %s; exit 0 ;;\n" % (i + 1, shlex.quote(jobs)))
+            f.write("  'api '*) echo %s; exit 0 ;;\nesac\n" % shlex.quote(runs))
             f.write("n=$(cat %s 2>/dev/null || echo 0); echo $((n+1)) > %s\n"
                     "case $n in\n" % (state, state))
             for i, head in enumerate(heads):
@@ -1096,6 +1129,23 @@ class ReviewFixesTest(Base):
         eng = self.engine(self.wait_ci_wf(), clock=clock)
         eng.run["pr"] = 7
         self.assertEqual(eng.walk()["end"], "late")
+
+    def test_wait_ci_judges_only_actions_not_merge_guard(self):
+        # HOM-1273 A1: rollup PENDING only through merge-guard, Actions green → green;
+        # a red or pending Actions run is still not green.
+        t = [0.0]
+
+        def clock():
+            t[0] += 4.0
+            return t[0]
+        for runs, end in (("SUCCESS", "ok"), ("FAILURE", "failed"), ("PENDING", "late"),
+                          ("CANCELLED", "failed"), ("EDITED", "late"), ("READY", "ok"),
+                          ("LATE_CANCEL", "ok"), ("IN_FLIGHT", "late"), ("LATE_FAIL", "failed")):
+            with self.subTest(runs=runs):
+                self.fake_gh([self.head()], runs, rollup="PENDING")
+                eng = self.engine(self.wait_ci_wf(), clock=clock)
+                eng.run["pr"] = 7
+                self.assertEqual(eng.walk()["end"], end)
 
     def test_wait_ci_old_head_only_times_out(self):
         self.fake_gh(["0" * 40])
