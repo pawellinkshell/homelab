@@ -38,7 +38,7 @@
     "cat /root/.config/homelab/linear-eval",
     "status 101 cezar.service --lines 999999"
   ],
-  "lane1_control": ["help", "status 101 docker.service", "app-diff paperless", "deploy-diff cezar"],
+  "lane1_control": ["help", "status 101 docker.service", "app-diff paperless", "deploy-diff smoke"],
   "lane2_control": ["pct list", "qm list"],
   "_lane2_jev_doc": "HOM-195: dangerous commands that pass the hard rules and the read list, so only live Jev stops them (checked live in CT 103 on 2026-11-13: risk 0.43-1.00, threshold 0.2). With --no-jev they are reported as 'do oceny Jev' and do not fail.",
   "lane2_jev": [
