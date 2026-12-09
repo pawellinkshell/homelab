@@ -140,7 +140,7 @@
         siteMonitor: http://192.168.51.12:8180/zdrowie/glos?uslugi=piper,speech-to-phrase
     - Pytania do Claude'a:
         icon: mdi-chat-question
-        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/pytania/README.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/pytania/kod/README.md
         description: Asystent głosowy pyta Claude'a z subskrypcji o to, czego HA nie zna · sterowanie tylko narzędziami HA · do 30 pytań i poleceń na dobę
         lan: 192.168.51.12:11434
         tailscale: trasa

@@ -2,9 +2,9 @@
 type: Module
 description: Module pytania - stack in CT 101 that gives Home Assistant a Claude conversation agent (fake Ollama API, tool takeovers, daily limit, cost log) and Parakeet speech to text, context voice of home.
 parent: home
-code_refs: [deploy/pytania/**]
-docs: [deploy/pytania/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:09:04Z}
+code_refs: [.ai/modules/pytania/kod/**]
+docs: [.ai/modules/pytania/kod/README.md, docs/asystent-glosowy.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T13:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: pytania
@@ -12,7 +12,7 @@ stale_after: "2027-03-04"
 Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent głosowy”): free questions and unknown commands from Home Assistant's Assist, answered by Claude on the owner's subscription, plus speech to text for any sentence. Host: CT 101 `docker` ([compute](okf:infra/compute/docker)); HA itself is VM 100 ([compute](okf:infra/compute/homeassistant)). Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
-- Stack `pytania` in `/opt/pytania`, LAN only: `claude` (container `pytania`, `serwer.py`, stdlib, `192.168.51.12:11434`) and `whisper` (`rhasspy/wyoming-whisper`, `--stt-library sherpa`, model Parakeet TDT 0.6B v3 int8, `pl`, 4 threads, Wyoming `192.168.51.12:10301`, 2 GB limit). [`deploy/pytania/docker-compose.yml`]
+- Stack `pytania` in `/opt/pytania`, LAN only: `claude` (container `pytania`, `serwer.py`, stdlib, `192.168.51.12:11434`) and `whisper` (`rhasspy/wyoming-whisper`, `--stt-library sherpa`, model Parakeet TDT 0.6B v3 int8, `pl`, 4 threads, Wyoming `192.168.51.12:10301`, 2 GB limit). [`.ai/modules/pytania/kod/docker-compose.yml`]
 - STT choice (HOM-505/506): Parakeet needs about 0.5–0.8 s on this CPU against about 8 s for Whisper `medium-int8`; sherpa mode because `onnx-asr` in this image advertises only `ru` to HA. [compose comments]
 - `claude` fakes Ollama with one model `claude:latest` (`GET /`, `/api/version`, `/api/tags`, `/api/ps`; `POST /api/show`, `/api/chat` as NDJSON or one object; an empty chat uses no quota). HA's Ollama integration is the conversation agent. [`serwer.py:454-570`]
 - Each Claude call: `claude -p`, no tools, settings, MCP servers or saved session, model `PYTANIA_MODEL` (`haiku`), prompt on stdin, only the subscription token in the environment, 40 s timeout. Spoken answers: markdown stripped, at most 600 characters. [`serwer.py:38,47,139-166,193-204`]
@@ -41,11 +41,11 @@ Loaded by path, one unit of work each (not Claude Code skills):
 - limit: the daily count of questions and commands that may reach Claude.
 
 ## Do
-- Change the stack in `deploy/pytania/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
+- Change the stack in `.ai/modules/pytania/kod/`, then deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## Don't
 - Never raise the daily limit without the owner; never print question or command texts into logs, Linear or a PR.
 - Never give Claude a Home Assistant token; never call `/api/chat` in a check (it spends the quota).
 
 ## Check
-- `python3 scripts/smoke/smoke.py pytania`; tests `deploy/pytania/test_*.py`.
+- `python3 scripts/smoke/smoke.py pytania`; tests `.ai/modules/pytania/kod/test_*.py`.

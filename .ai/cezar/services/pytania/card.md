@@ -1,11 +1,11 @@
 ---
 type: Module
-description: Voice questions stack in CT 101 (deploy/pytania): fake Ollama API for HA backed by Claude, Parakeet v3 STT (service `whisper`), daily limit.
+description: Voice questions stack in CT 101 (.ai/modules/pytania/kod): fake Ollama API for HA backed by Claude, Parakeet v3 STT (service `whisper`), daily limit.
 service: pytania
 domain: home
-code_refs: [deploy/pytania/**, .ai/cezar/services/pytania/events.yaml, .ai/cezar/services/pytania/invariants.yaml, .ai/cezar/services/pytania/agent.yaml]
-docs: [deploy/pytania/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T20:46:49Z}
+code_refs: [.ai/modules/pytania/kod/**, .ai/cezar/services/pytania/events.yaml, .ai/cezar/services/pytania/invariants.yaml, .ai/cezar/services/pytania/agent.yaml]
+docs: [.ai/modules/pytania/kod/README.md, docs/asystent-glosowy.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T13:30:00Z}
 stale_after: "2027-02-18"
 ---
 # Pytania (service card)
@@ -24,7 +24,7 @@ Context „Asystent głosowy” (`voice`) of domain home (HOM-315). Smart-home f
 - Manifest + pve-op `[apps]`; image built locally by `app-deploy` when the Dockerfile changes (manifest `build`); after a Renovate bump the agent runs `app-deploy pytania`.
 
 ## Do
-1. Change: run `deploy/pytania/test_serwer.py`, PR, `ssh pve-op app-deploy pytania`, then smoke.
+1. Change: run `.ai/modules/pytania/kod/test_serwer.py`, PR, `ssh pve-op app-deploy pytania`, then smoke.
 
 ## Don't
 - Never raise the daily limit without the owner; never log question or command texts.
