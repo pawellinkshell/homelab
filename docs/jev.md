@@ -262,7 +262,7 @@ Ograniczenia: bramka nie ocenia treści plików zapisywanych narzędziami Edit i
 
 ## Triage na starcie przebiegu (HOM-73)
 
-Pierwszy krok workflow `homelab-pr` i `pve-diagnoza` to krok-polecenie `triage`. Uruchamia [`scripts/jev/triage.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/triage.py) z kopii root `/usr/local/lib/jev-gate/triage.py`. Kopię instaluje `cezar-repo-sync` z `origin/main`, tak jak bramkę, więc agent nie zmieni jej w worktree. Triage działa dla każdego przebiegu, także uruchomionego ręcznie albo przez `cezar-api`.
+Pierwszy krok workflow `homelab-pr` i `pve-diagnoza` to krok-polecenie `triage`. Uruchamia [`scripts/jev/triage.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/triage.py) z kopii root `/usr/local/lib/jev-gate/triage.py`. Kopię instaluje `cezar-repo-sync` z `origin/main`, tak jak bramkę, więc agent nie zmieni jej w worktree. Triage działa dla każdego przebiegu, także uruchomionego ręcznie.
 
 **Tryb cienia.** Triage tylko zapisuje decyzję. Nie zatrzymuje przebiegu i nie pisze w Linearze. Każdy błąd (brak klucza, Jev albo API Cezara nie odpowiada) daje decyzję `no-triage` i przebieg idzie dalej.
 
@@ -285,7 +285,7 @@ Przy `would-comment` raport pokazuje treść komentarza, który tryb egzekwowani
 
 Gdzie jest zapis:
 
-- wynik kroku `triage` w przebiegu (widok Cezara, `cezar-api show <id>`),
+- wynik kroku `triage` w przebiegu (`python3 scripts/orca/rejestr.py get <id>`),
 - `triage.json` w katalogu git worktree przebiegu,
 - `~dev/.cezar/cache/homelab/triage-shadow.jsonl` w CT 104 (`$CEZ_SHARED_CACHE_DIR`), jedna linia na przebieg, do porównania po ok. 20 zadaniach.
 

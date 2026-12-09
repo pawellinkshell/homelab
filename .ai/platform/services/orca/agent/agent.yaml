@@ -15,7 +15,7 @@ workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
-    - cezar-api  # ~/.local/bin/cezar-api
+    - python3 scripts/orca/rejestr.py runs
   host:
     - ssh pve-op deploy-diff orca
     - ssh pve-op deploy orca

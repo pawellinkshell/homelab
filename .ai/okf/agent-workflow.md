@@ -4,7 +4,7 @@ description: The path every change takes (issue → PR → CI → review → mer
 domain: agent-factory
 code_refs: [scripts/agent/linear, scripts/higiena/**, .github/workflows/**, scripts/checks/run_checks.py, scripts/checks/check_commits.py, scripts/checks/check_forma.py, scripts/checks/forma.json, scripts/checks/hooks/commit-msg, scripts/agent/pr-utworz, scripts/checks/check_okf.py, .gitattributes, scripts/agent/test_linear.py]
 docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T01:05:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T19:33:00Z}
 stale_after: "2027-02-11"
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
@@ -46,4 +46,4 @@ Related: [pr-review](pr-review.md) (review runs, labels, automerge classes), [ha
 - No handoff while your own CI is red, or to retry a failing step.
 
 ## Check
-- `cezar-api runs | head` (cost per run), `gh pr view <n> --json state,statusCheckRollup`.
+- `python3 scripts/orca/rejestr.py runs --limit 10` (cost per run), `gh pr view <n> --json state,statusCheckRollup`.
