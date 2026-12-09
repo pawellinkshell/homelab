@@ -1,5 +1,5 @@
 # Pocket ID invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/pocket-id/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/pocket-id/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: pocket-id
 invariants:
   - id: ports-on-host-ip

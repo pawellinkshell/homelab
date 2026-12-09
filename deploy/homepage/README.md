@@ -177,7 +177,7 @@ Oba kafelki kończą się wierszem „Sprawdzono”. Kliknięcie wiersza otwiera
 | Źródło | Kafelki | Jak |
 |---|---|---|
 | Raporty [`update-report`](../update-report/README.md) z hostów | Systemy (hosty i CT), w Aplikacjach: AdGuard Home, Home Assistant OS | Host wysyła `POST /api/report/<host>` co godzinę. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a `pbs` tylko z `192.168.51.14` (inaczej 403). Zapis w `hoststats-data/reports/`. Wiersz CT dopisuje „auto-poprawki”, gdy [`unattended-upgrades`](../unattended-upgrades/README.md) ma ostrzeżenie (wyłączone, błąd) |
-| What's Up Docker (WUD) | Aplikacje: wszystkie stosy Docker w CT 101 i CT 109 | Kontener `wud` w stosie [`metryki`](../metryki/README.md) w CT 101 co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. Kontenery CT 109 widzi osobny WUD ze stosu [`wud-krytyczne`](../wud-krytyczne/README.md) (`http://192.168.51.26:8190`, token `HOSTSTATS_WUD_KRYTYCZNE_TOKEN`, [HOM-368](https://linear.app/pawel-linkshell-homelab/issue/HOM-368)); `hoststats` łączy oba odczyty, a wiersz „What's Up Docker (CT 109)” ostrzega, gdy drugi WUD nie odpowiada. `hoststats` co 10 min czyta `http://192.168.51.12:8190/api/containers` |
+| What's Up Docker (WUD) | Aplikacje: wszystkie stosy Docker w CT 101 i CT 109 | Kontener `wud` w stosie [`metryki`](../../.ai/modules/metryki/kod/README.md) w CT 101 co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. Kontenery CT 109 widzi osobny WUD ze stosu [`wud-krytyczne`](../wud-krytyczne/README.md) (`http://192.168.51.26:8190`, token `HOSTSTATS_WUD_KRYTYCZNE_TOKEN`, [HOM-368](https://linear.app/pawel-linkshell-homelab/issue/HOM-368)); `hoststats` łączy oba odczyty, a wiersz „What's Up Docker (CT 109)” ostrzega, gdy drugi WUD nie odpowiada. `hoststats` co 10 min czyta `http://192.168.51.12:8190/api/containers` |
 | GitHub (wydania) | Aplikacje: AdGuard Home, Home Assistant OS | `releases/latest` repozytoriów `AdGuardTeam/AdGuardHome` i `home-assistant/operating-system`, co 6 h, bez tokenu |
 
 | Oznaczenie | Znaczenie |
@@ -197,7 +197,7 @@ Kafelek „Renovate” ([HOM-48](https://linear.app/pawel-linkshell-homelab/issu
 
 WUD 9 nie uruchomi się bez konta administratora:
 
-- dane konta są w CT 101 w `/opt/metryki/wud.env` (chmod 600, wzór w [`wud.env.example`](../metryki/wud.env.example)) i tylko kontener `wud` czyta ten plik;
+- dane konta są w CT 101 w `/opt/metryki/wud.env` (chmod 600, wzór w [`wud.env.example`](../../.ai/modules/metryki/kod/wud.env.example)) i tylko kontener `wud` czyta ten plik;
 - przy pierwszym wdrożeniu agent wygenerował wartości na hoście (`openssl rand`) i ich nie wypisał;
 - `hoststats` czyta API tokenem WUD z zakresem `read` (`HOSTSTATS_WUD_TOKEN` w `.env`), utworzonym przez `POST /api/profile/tokens`.
 
@@ -235,7 +235,7 @@ Zakładka „Audyt” ma kafelki z małymi stronami. Każda strona opisuje jeden
 
 ## Beszel i Gatus (HOM-249)
 
-Stos zawiera też dwa narzędzia monitoringu: Beszel (hub `beszel`, port 8160; agent `beszel-agent` w stosie `metryki` w CT 101, `192.168.51.12:45876`) i Gatus (`gatus`, port 8170, historia dostępności, konfiguracja w [`gatus/config.yaml`](gatus/config.yaml)). Agent Beszela czyta Dockera przez `docker-socket-proxy`, jak WUD. Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](beszel.env.example)), dane `beszel-data/` i `gatus-data/` (uid 1000); w CT 101 w `/opt/metryki`: `beszel-agent.env` (klucz publiczny huba, wzór [`beszel-agent.env.example`](../metryki/beszel-agent.env.example)) i `beszel-agent-data/`. Opis i polityka miejsca na dysku: [Monitoring](../../docs/monitoring.md).
+Stos zawiera też dwa narzędzia monitoringu: Beszel (hub `beszel`, port 8160; agent `beszel-agent` w stosie `metryki` w CT 101, `192.168.51.12:45876`) i Gatus (`gatus`, port 8170, historia dostępności, konfiguracja w [`gatus/config.yaml`](gatus/config.yaml)). Agent Beszela czyta Dockera przez `docker-socket-proxy`, jak WUD. Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](beszel.env.example)), dane `beszel-data/` i `gatus-data/` (uid 1000); w CT 101 w `/opt/metryki`: `beszel-agent.env` (klucz publiczny huba, wzór [`beszel-agent.env.example`](../../.ai/modules/metryki/kod/beszel-agent.env.example)) i `beszel-agent-data/`. Opis i polityka miejsca na dysku: [Monitoring](../../docs/monitoring.md).
 
 ## Zrzuty panelu
 

@@ -278,7 +278,7 @@ def homepage_stan():
     k = s["kopia_stanu"]
     if k.get("wiek_s") is None or k["wiek_s"] > STAN_MAX_AGE:
         raise Fail(f"pliki stanu z CT 101 nieświeże (wiek {k.get('wiek_s')} s, błąd: {k.get('blad') or 'brak'}); "
-                   "metryki-stan w CT 101: deploy/metryki/README.md")
+                   "metryki-stan w CT 101: .ai/modules/metryki/kod/README.md")
     return f"kopia sprzed {k['wiek_s']} s"
 
 

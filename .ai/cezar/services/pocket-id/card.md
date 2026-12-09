@@ -3,9 +3,9 @@ type: Module
 description: Pocket ID (passkeys, OIDC) and oauth2-proxy forward auth in CT 109, behind lab.home:1411 and :4180.
 service: pocket-id
 domain: foundations
-code_refs: [deploy/pocket-id/**, .ai/cezar/services/pocket-id/events.yaml, .ai/cezar/services/pocket-id/invariants.yaml, .ai/cezar/services/pocket-id/agent.yaml]
-docs: [deploy/pocket-id/README.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T18:30:31Z}
+code_refs: [.ai/modules/pocket-id/kod/**, .ai/cezar/services/pocket-id/events.yaml, .ai/cezar/services/pocket-id/invariants.yaml, .ai/cezar/services/pocket-id/agent.yaml]
+docs: [.ai/modules/pocket-id/kod/README.md, docs/logowanie.md]
+generated: {by: claude-code/homelab, at: 2026-12-09T19:57:48Z}
 stale_after: "2027-02-18"
 ---
 # Pocket ID (service card)

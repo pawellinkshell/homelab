@@ -4,9 +4,9 @@
 
 > **Zmiana 15 listopada 2026 r.:** właściciel zdecydował: **bez kupowania domeny i bez publicznych certyfikatów**. HTTPS daje własne CA w CT 107 `lab` (`https://lab.home:<port>`), certyfikat główny instalowany raz na naszych urządzeniach ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230), [opis](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)). Poniższy wariant A z domeną i Cloudflare jest nieaktualny. Passkeys bez publicznej domeny trzeba najpierw sprawdzić na iPhonie (pierwszy krok [HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)).
 
-> **Pocket ID, 15 listopada 2026 r.:** stos [`deploy/pocket-id`](https://github.com/pawellinkshell/homelab/tree/main/deploy/pocket-id) pod adresem `https://lab.home:1411` ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)). FileBrowser loguje się przez Pocket ID (OIDC), a forward auth opisuje następny akapit. Sekcja [Pocket ID: passkeye bez domeny](#pocket-id-passkeye-bez-domeny) niżej.
+> **Pocket ID, 15 listopada 2026 r.:** stos [`.ai/modules/pocket-id/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/pocket-id/kod) pod adresem `https://lab.home:1411` ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)). FileBrowser loguje się przez Pocket ID (OIDC), a forward auth opisuje następny akapit. Sekcja [Pocket ID: passkeye bez domeny](#pocket-id-passkeye-bez-domeny) niżej.
 
-> **Forward auth:** przygotowane 15 listopada 2026 r. ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)), włączane w [HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317) dla Spliit, wizjera, panelu „Dom” i Cezara (`https://lab.home:4321`, usunięty przed wyłączeniem Cezara, [HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)). Caddy w CT 107 pyta **oauth2-proxy** (stos `pocket-id`, profil `sso`) o sesję Pocket ID; jedno logowanie obejmuje wszystkie adresy `https://lab.home:<port>`. Wybór oauth2-proxy zamiast TinyAuth, plan dla Spliit, wizjera i Homepage, wyjątki dla API i włączenie: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#jedno-logowanie-forward-auth).
+> **Forward auth:** przygotowane 15 listopada 2026 r. ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)), włączane w [HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317) dla Spliit, wizjera, panelu „Dom” i Cezara (`https://lab.home:4321`, usunięty przed wyłączeniem Cezara, [HOM-1102](https://linear.app/pawel-linkshell-homelab/issue/HOM-1102)). Caddy w CT 107 pyta **oauth2-proxy** (stos `pocket-id`, profil `sso`) o sesję Pocket ID; jedno logowanie obejmuje wszystkie adresy `https://lab.home:<port>`. Wybór oauth2-proxy zamiast TinyAuth, plan dla Spliit, wizjera i Homepage, wyjątki dla API i włączenie: [`.ai/modules/pocket-id/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/pocket-id/kod/README.md#jedno-logowanie-forward-auth).
 
 ## Problem
 
@@ -103,7 +103,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Wymiana plików (Funnel) | `https://wymiana.tail5ef6d5.ts.net` | `admin` | `Wymiana plików — admin` | nie | `.ai/modules/wymiana/kod/README.md` |
 | Wizjer EZVIZ | `http://192.168.51.12:1984` (przez Pocket ID tylko `https://lab.home:1984`) | `wizjer`; przez lab.home najpierw Pocket ID | `Wizjer — odtwarzacz` | tak (grupy `admin`, `rodzina`) + hasło odtwarzacza | `.ai/modules/ezviz-proxy/kod/README.md` |
 | Spliit | `http://192.168.51.12:8120` (przez Pocket ID tylko `https://lab.home:8120`) | brak loginu w LAN; przez lab.home Pocket ID | — | tak, tylko pod lab.home (HOM-317) | Caddyfile `deploy/lab` |
-| Panel „Dom” | `https://lab.home:3001` | Pocket ID | — | tak (HOM-317, HOM-245) | `deploy/pocket-id/README.md` |
+| Panel „Dom” | `https://lab.home:3001` | Pocket ID | — | tak (HOM-317, HOM-245) | `.ai/modules/pocket-id/kod/README.md` |
 | Pocket ID | `https://lab.home:1411` | `pawel` (passkey) | `Pocket ID — odzyskanie` (notatka) | to jest logowanie | sekcja „Urządzenia” wyżej |
 | AdGuard Home | `http://192.168.51.13` | `admin` | `AdGuard — admin` | nie | rejestr sekretów |
 | Router ASUS | `http://192.168.51.1` | `admin` | `Router ASUS — admin` | nie | rejestr sekretów |
@@ -172,7 +172,7 @@ Zasady:
 - Warunek na każdym urządzeniu: certyfikat główny „Homelab CA” zainstalowany i włączony jako zaufany ([`deploy/lab`](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)). Bez tego Safari nie uzna strony za bezpieczną i passkey się nie zapisze.
 - Badanie (15.11.2026): specyfikacja WebAuthn nie wymaga publicznej domeny, a `lab.home` jest poprawną nazwą dla passkeya; nie znalazłem źródła, które potwierdza albo wyklucza to na iOS. Rozstrzyga test na iPhonie: pierwsze konto przez `https://lab.home:1411/setup`, passkey, wylogowanie i ponowne logowanie Face ID.
 - Jeśli passkey nie zadziała: logowanie kodem jednorazowym zostaje, a wybór domeny wraca do właściciela.
-- Wynik testu 16.11.2026: **działa** na iPhonie. Dodanie urządzenia, odcięcie zgubionego: sekcja [Urządzenia](#urzadzenia) niżej; odzyskanie konta bez passkeya: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md).
+- Wynik testu 16.11.2026: **działa** na iPhonie. Dodanie urządzenia, odcięcie zgubionego: sekcja [Urządzenia](#urzadzenia) niżej; odzyskanie konta bez passkeya: [`.ai/modules/pocket-id/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/pocket-id/kod/README.md).
 
 ## Urządzenia: dodanie nowego, odcięcie zgubionego { #urzadzenia }
 
@@ -194,7 +194,7 @@ Warunek na każdym nowym urządzeniu: certyfikat główny „Homelab CA” zains
 3. Passkey z iCloud (iPhone, Mac) jest też w pęku kluczy Apple: na innym urządzeniu Apple **Ustawienia → Hasła** → `lab.home` → usuń passkey; zgubiony iPhone dodatkowo wyrzuć z konta Apple (**Znajdź**).
 4. Usługi z lokalną sesją (np. aplikacja Immich) wyloguj w ich ustawieniach albo zmień hasło lokalnego konta.
 
-**Brak jakiegokolwiek passkeya:** jednorazowy link logowania z CT 109 — polecenie w notatce sejfu „Pocket ID — odzyskanie” i w [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#nowe-urządzenie-zgubione-urządzenie-odzyskanie).
+**Brak jakiegokolwiek passkeya:** jednorazowy link logowania z CT 109 — polecenie w notatce sejfu „Pocket ID — odzyskanie” i w [`.ai/modules/pocket-id/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/pocket-id/kod/README.md#nowe-urządzenie-zgubione-urządzenie-odzyskanie).
 
 ## OIDC w usługach: stan { #oidc-stan }
 

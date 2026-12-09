@@ -30,7 +30,7 @@
 # about the session cookie; oauth2-proxy checks the `groups` claim against ?allowed_groups:
 # 2xx = pass with X-Auth-Request-* headers, 401 = login through Pocket ID (returns to this
 # address afterwards, callback on lab.home:4180), 403 = logged in but not in the group. On since
-# HOM-317 (deploy/pocket-id/README.md): with oauth2-proxy down the protected sites answer 502.
+# HOM-317 (.ai/modules/pocket-id/kod/README.md): with oauth2-proxy down the protected sites answer 502.
 # Machine API exceptions go in front of it per site: `@maszyna remote_ip <ip>` +
 # `handle @maszyna { reverse_proxy ... }`, the rest in `handle { import sso <groups>; reverse_proxy ... }`.
 (sso) {
