@@ -1,5 +1,5 @@
 # Metryki invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/metryki/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/metryki/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: metryki
 invariants:
   - id: ports-on-host-ip

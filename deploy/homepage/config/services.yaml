@@ -557,7 +557,7 @@
         siteMonitor: http://192.168.51.26:8160/api/health
     - Metryki stosów CT 101:
         icon: mdi-chart-box-outline
-        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/metryki/README.md
+        href: https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/metryki/kod/README.md
         description: RAM, CPU, sieć, I/O i dysk każdego stosu i kontenera · zbieracz dla pulpitu w CT 109 · bez własnej strony
         siteMonitor: http://192.168.51.12:8180/zdrowie
 
