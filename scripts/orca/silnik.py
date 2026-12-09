@@ -772,7 +772,7 @@ class Engine:
             done = [r for r in runs if r.get("status") == "completed"]
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             return head, None, "bad Actions answer: %s" % exc
-        # same rule as wyzwalacz ci_state (HOM-1291); skipped and neutral runs are no verdict
+        # the rule HOM-1291 brings to wyzwalacz ci_state (follow-up); skipped and neutral runs are no verdict
         if any(r.get("conclusion") in ("failure", "timed_out", "startup_failure",
                                        "action_required") for r in done):
             return head, "FAILURE", None
@@ -780,11 +780,11 @@ class Engine:
             return head, "PENDING", None
         good = [r.get("id") or 0 for r in done
                 if r.get("conclusion") == "success" and self.full_run(owner, name, r)]
-        cancelled = [r.get("id") or 0 for r in done if r.get("conclusion") == "cancelled"]
+        cancelled = any(r.get("conclusion") == "cancelled" for r in done)
         if not good:  # a green description-only (`edited`) run never passes alone (#1126 B3)
             return head, ("FAILURE" if cancelled else "PENDING"), None
-        # `ready_for_review` cancels `opened` of the same head: only a later cancel is red
-        return head, ("FAILURE" if any(c > max(good) for c in cancelled) else "SUCCESS"), None
+        # a cancel always comes from a newer run of the same group, judged above on its own
+        return head, "SUCCESS", None
 
     def full_run(self, owner, name, run):
         """True when the run checked out the code (`Pobierz repozytorium` succeeded; the
