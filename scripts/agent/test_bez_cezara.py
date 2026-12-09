@@ -2,8 +2,9 @@
 """HOM-1276 A1 (HOM-662 K8): nothing in scripts/ or deploy/ reads Cezar runs any more.
 
 Cezar (CT 104, API 127.0.0.1:4321) stopped on 2026-12-09. A reader shape is: the API address,
-running the client `~/.local/bin/cezar-api`, a `cezar_*` reader function, the `cezar-idle`
-precondition, or `cezar` as the value of a `*_SILNIK` engine variable. Not readers, so not
+running the client `~/.local/bin/cezar-api` (also as argv `["cezar-api", "GET", …]`),
+a `cezar_*` reader function, the `cezar-idle` precondition, or `cezar` as the value of a
+`*_SILNIK` engine variable. Not readers, so not
 matched: the login file ~/.config/homelab/cezar-api (Orca registry login), output field names
 such as `cezar_runs` (renamed in HOM-661), ledger event names, review markers and statuses."""
 import re
@@ -14,7 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 READER = re.compile(r"""(?:127\.0\.0\.1|localhost):4321|bin/cezar-api|\bdef cezar_\w*\(|"""
                     r"""\bcezar_(?:runs|messages|last_marked|task|rows)\(|cezar-idle|"""
-                    r"""SILNIK\b[^\n]*["']cezar["']""")
+                    r"""SILNIK\b[^\n]*["']cezar["']|"""
+                    r"""["']cezar-api["']\s*,\s*["'](?:GET|POST|PUT|DELETE)\b""")
 SKIP = {"scripts/agent/test_bez_cezara.py",
         "deploy/homepage/hoststats/test_bez_panelu_cezara.py"}  # asserts the panel is gone
 # Readers removed by the next PRs of HOM-1276; the list must be empty when it closes.
@@ -45,6 +47,11 @@ class BezCezara(unittest.TestCase):
     def test_no_cezar_run_reader_in_scripts_or_deploy(self):
         """HOM-1276 A1: only the files listed for the later PRs still read Cezar runs."""
         self.assertEqual(sorted(readers() - LATER), [])
+
+    def test_reader_shapes(self):
+        """An argv call of the client is a reader; the login file name is not."""
+        self.assertTrue(READER.search('run(["cezar-api", "GET", "/runs"])'))
+        self.assertFalse(READER.search('os.path.join(TOKEN_DIR, "cezar-api")'))
 
     def test_later_list_has_no_finished_files(self):
         """A file cleaned early leaves LATER, so the list shows what is left."""

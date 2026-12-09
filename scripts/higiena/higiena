@@ -363,7 +363,8 @@ def find_run(run_id):
     try:
         return rejestr.run(run_id)
     except rejestr.RejestrError as e:
-        if "no single" in str(e) or "HTTP 404" in str(e):  # local or HTTP: no such run
+        # local or HTTP: no such run; "bad run id" = a Cezar UUID left in the state
+        if any(m in str(e) for m in ("no single", "HTTP 404", "bad run id")):
             return None
         raise RuntimeError("Orca run registry: %s" % e)
 
@@ -495,7 +496,7 @@ def cykl(proba=False):
         run_id = rejestr.start(WORKFLOW, task=task, title=title)
     except rejestr.RejestrError as e:
         raise RuntimeError("Orca: %s" % e)
-    save_state({"ostatni": state.get("ostatni"), "skan": skan, "sha": sha, "run": run_id,
+    save_state({"ostatni": state.get("ostatni"), "skan": skan, "sha": sha, "run": run_id, "silnik": "orca",
                 "start": now.isoformat(), "kandydaci": len(cands)})
     print("higiena: scan %s: %d candidates, started Orca run %s" % (skan, len(cands), run_id))
     return 0

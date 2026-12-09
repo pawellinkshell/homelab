@@ -188,7 +188,8 @@ class Cykl(unittest.TestCase):
         find = self.saved["find_run"]
         old = h.rejestr.run
         try:
-            for msg in ("no single Orca run matches 'x'", "orca-rejestr GET /runs/x: HTTP 404 {}"):
+            for msg in ("no single Orca run matches 'x'", "orca-rejestr GET /runs/x: HTTP 404 {}",
+                        "bad run id '0f8e2c1a-1b2c-4d5e-8f90-123456789abc'"):
                 def gone(rid, msg=msg):
                     raise h.rejestr.RejestrError(msg)
                 h.rejestr.run = gone
@@ -219,6 +220,7 @@ class Cykl(unittest.TestCase):
         self.assertTrue(c[2]["task"].startswith("Skan: "))
         st = self.state()
         self.assertEqual((st["run"], st["kandydaci"]), ("run-1", 1))
+        self.assertEqual(st["silnik"], "orca")  # an older higiena still reads the run as Orca
         # still running: nothing happens
         self.cur = {"id": "run-1", "status": "running"}
         self.assertEqual(h.cykl(), 0)
