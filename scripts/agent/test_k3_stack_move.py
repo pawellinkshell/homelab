@@ -38,10 +38,16 @@ def move(src=SRC, dst=DST, changes=0):
             "contents_url": "https://api.github.com/repos/o/r/contents/%s?ref=%s" % (dst, HEAD)}
 
 
-def gh(src_mode="100644", dst_mode="100644", fail=False):
-    """`gh api` as GitHub answers it: merge base of main and HEAD, then both trees (HOM-1280)."""
+def gh(src_mode="100644", dst_mode="100644", fail=False, calls=None):
+    """`gh api` as GitHub answers it: merge base of main and HEAD, then both trees (HOM-1280).
+    A mode of None leaves `mode` out of the entry; `calls` collects every requested path."""
+    for name in ("gh_tree", "gh_merge_base"):  # per-PR memo of recenzja-b; am loads its own copy
+        getattr(getattr(rb, name, None), "cache_clear", lambda: None)()
+
     def run(cmd, **kw):
         path, out = cmd[-1], None
+        if calls is not None:
+            calls.append(path)
         if path == "repos/{owner}/{repo}/compare/main...%s" % HEAD:
             out = {"merge_base_commit": {"sha": BASE}}
         elif path == "repos/{owner}/{repo}/git/trees/%s?recursive=1" % BASE:
@@ -53,6 +59,9 @@ def gh(src_mode="100644", dst_mode="100644", fail=False):
             out = {"truncated": False, "tree": [{"path": DST, "mode": dst_mode, "type": "blob", "sha": BLOB}] + [
                 {"path": p, "mode": "100644", "type": "blob", "sha": BLOB}
                 for p in (".ai/modules/jellyfin/kod/a.yaml", ".ai/modules/filebrowser/kod/ts-config/serve.json")]}
+        for e in (out or {}).get("tree", []):
+            if e["mode"] is None:
+                del e["mode"]
         ok = out is not None and not fail
         return subprocess.CompletedProcess(cmd, 0 if ok else 1, json.dumps(out) if ok else "", "HTTP 404")
     return mock.patch.object(rb.subprocess, "run", run)
@@ -95,6 +104,20 @@ class FindingsTest(unittest.TestCase):
             self.assertIn(miss, k3(rb.findings([move()], reader(), ["filebrowser"])))
         no_ref = dict(move(), contents_url=None)
         self.assertIn(miss, k3(rb.findings([no_ref], reader(), ["filebrowser"])))
+        # review B of #1120 round 5: entries without `mode` on both sides are no match
+        with gh(src_mode=None, dst_mode=None):
+            self.assertIn(miss, k3(rb.findings([move()], reader(), ["filebrowser"])))
+
+    def test_a1_multi_file_move_reads_each_tree_once(self):
+        # review B of #1120 round 5: one compare and one read per tree for the whole PR
+        calls = []
+        fetch = lambda path, ref, strict=False: reader()(path)  # noqa: E731
+        ts = move(src="deploy/filebrowser/ts-config/serve.json",
+                  dst=".ai/modules/filebrowser/kod/ts-config/serve.json")
+        with gh(calls=calls):
+            self.assertEqual(am.k_reasons([move(), ts], fetch, ["filebrowser"]), [])
+        self.assertEqual(sorted(calls), sorted(set(calls)), calls)
+        self.assertEqual(len(calls), 3, calls)
 
     def test_a2_source_still_judged(self):
         miss = "K3 no Cezar agent has %s in write_paths"
