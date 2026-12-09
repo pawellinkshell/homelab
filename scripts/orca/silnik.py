@@ -17,7 +17,7 @@ graph semantics never depend on Orca being reachable.
 
 Node types and their ports (an unwired port ends the run `failed`, as in Cezar):
   start                         -> (single edge from `start`)
-  agent   runner claude|codex   -> done | failed
+  agent   runner claude|codex|gemini -> done | failed
   check   command               -> pass | fail
   if      condition             -> true | false
   loop    max                   -> repeat | exhausted   (counter never resets within a run)
@@ -64,7 +64,7 @@ PORTS = {
     "github.pr": ("created", "failed"),
     "github.wait-ci": ("green", "red", "timeout", "failed"),
 }
-MODELS = {"claude": ("haiku", "sonnet", "opus"), "codex": None}
+MODELS = {"claude": ("haiku", "sonnet", "opus"), "codex": None, "gemini": None}
 RUN_ENV_KEYS = ("ORCA_RUN_ID", "ORCA_RUN_FILE", "ORCA_BASE", "ORCA_BASE_SHA", "ORCA_WORKFLOW",
                 "ORCA_ISSUE", "ORCA_PR", "CEZ_BASE", "CEZ_RUN_ID")
 OWNER_LABEL = "czeka-na-właściciela"
@@ -107,6 +107,9 @@ ISOLATE_ENV = "CLAUDE_CODE_PROMPT_CACHE_TTL=5m "
 # HOM-728 (review 2226b67c B3): an isolated Codex reviewer reads no AGENTS.md of the head it
 # grades; managed /etc/codex policy (Jev hook, sandbox) still applies.
 CODEX_ISOLATE_FLAGS = "-c project_doc_max_bytes=0 "
+# HOM-1334: headless gemini runs only in a trusted folder, and a trusted folder loads its
+# .gemini/ (settings, hooks, policies) and .env: a step refuses a worktree that has them.
+GEMINI_REFUSE = (".gemini", ".env")
 
 
 def validate(wf, path="<workflow>"):
@@ -126,7 +129,7 @@ def validate(wf, path="<workflow>"):
         if typ == "agent":
             runner = n.get("runner", "claude")
             if runner not in MODELS:
-                raise WorkflowError("%s: node %s runner %r (claude|codex)" % (path, nid, runner))
+                raise WorkflowError("%s: node %s runner %r (claude|codex|gemini)" % (path, nid, runner))
             if not n.get("model"):
                 raise WorkflowError("%s: agent node %s needs an explicit model (skill model-routing)"
                                     % (path, nid))
@@ -466,6 +469,17 @@ class Engine:
                     % (CODEX_ISOLATE_FLAGS if node.get("isolate") else "", shlex.quote(model),
                        shlex.quote(result_file), shlex.quote(prompt_file),
                        shlex.quote(self.codex_events_file(result_file))))
+        if node.get("runner", "claude") == "gemini":
+            found = [p for p in GEMINI_REFUSE if os.path.lexists(os.path.join(self.cwd, p))]
+            if found:
+                return "printf %%s %s > %s; (exit 3)" % (
+                    shlex.quote("gemini step refused: the worktree has %s (HOM-1334)"
+                                % ", ".join(found)), shlex.quote(result_file))
+            # The prompt comes on stdin; -p only switches to headless mode. Write tools, web and
+            # MCP are denied by /etc/gemini-cli policy, shell and file reads pass the Jev hook.
+            return ("gemini -p %s --skip-trust --approval-mode yolo -m %s -o json < %s > %s"
+                    % (shlex.quote("Follow the instructions above."), shlex.quote(model),
+                       shlex.quote(prompt_file), shlex.quote(self.gemini_json_file(result_file))))
         # stream-json keeps every tool call (agent-eval grades the trace); its last line is the
         # `result` event with the answer, cost and tokens.
         return ("%sclaude -p --model %s --output-format stream-json --verbose %s"
@@ -525,13 +539,17 @@ class Engine:
         summary, cost, is_error = "", 0.0, rc != 0
         # `input` counts cache reads and writes too; readers subtract them (HOM-727).
         tokens = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
+        runner = node.get("runner", "claude")
+        if runner == "gemini":  # writes the answer to result_file, read below as for Codex
+            gemini = self.gemini_result(result_file)
+            tokens, is_error = gemini or tokens, is_error or gemini is None
         try:
             with open(result_file, encoding="utf-8") as f:
                 raw = f.read()
         except OSError:
             raw = ""
             is_error = True
-        if node.get("runner", "claude") == "claude" and raw.strip():
+        if runner == "claude" and raw.strip():
             try:
                 data = self.claude_result(raw)
                 summary = str(data.get("result") or "")
@@ -547,7 +565,8 @@ class Engine:
                 summary, is_error = raw, True
         else:
             summary = raw
-            tokens = self.codex_tokens(self.codex_events_file(result_file)) or tokens
+            if runner != "gemini":
+                tokens = self.codex_tokens(self.codex_events_file(result_file)) or tokens
         self.run["costUsd"] = round(self.run["costUsd"] + cost, 6)
         self.run["tokensUsed"]["input"] += tokens["input"]
         self.run["tokensUsed"]["output"] += tokens["output"]
@@ -555,6 +574,31 @@ class Engine:
                    "exitCode": rc, "runner": node.get("runner", "claude"), "model": node["model"],
                    "resultFile": result_file}
         return ("failed" if is_error else "done"), outputs
+
+    @staticmethod
+    def gemini_json_file(result_file):
+        return result_file + ".json"
+
+    def gemini_result(self, result_file):
+        """Tokens of a `gemini -o json` answer (gemini-cli 0.73.0), summed over `stats.models`
+        (router and main model; input counts cached tokens, thoughts are output), or None when
+        there is no answer or the CLI reports an error. Writes `response` to result_file."""
+        try:
+            with open(self.gemini_json_file(result_file), encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("error") or not isinstance(data.get("response"), str):
+                return None
+            tokens = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
+            for model in ((data.get("stats") or {}).get("models") or {}).values():
+                t = model.get("tokens") or {}
+                tokens["input"] += int(t.get("prompt") or 0)
+                tokens["output"] += int(t.get("candidates") or 0) + int(t.get("thoughts") or 0)
+                tokens["cacheRead"] += int(t.get("cached") or 0)
+        except (OSError, ValueError, TypeError, AttributeError):
+            return None
+        with open(result_file, "w", encoding="utf-8") as f:
+            f.write(data["response"])
+        return tokens
 
     @staticmethod
     def codex_events_file(result_file):

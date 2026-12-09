@@ -3,6 +3,8 @@
 
 HOM-660: the same hook runs for Codex (managed hook in /etc/codex/requirements.toml); Codex sends
 `Bash` (command) and `apply_patch` (patch text in `command`), and reads the same deny JSON.
+HOM-1334: and for Gemini CLI (`BeforeTool` hook in /etc/gemini-cli/settings.json): its tools are
+mapped to the Claude ones (from_gemini), any other is denied, and a deny is `{"decision": "deny"}`.
 
 Layers, in this order:
   1. hard rules  -> block without Jev (secrets paths, sudo/ssh, force push, curl | sh, ...)
@@ -91,6 +93,9 @@ SECRET_PATHS = [
     # policy, and the Orca daemon token and server files.
     (r"(^|[^\w.])\.codex(/|\b)", "Codex login, hooks and config (~/.codex)"),
     (r"/etc/codex", "managed Codex policy (this gate)"),
+    # HOM-1334: Gemini login (the owner's Google account) and the managed Gemini policy.
+    (r"(^|[^\w.])\.gemini(/|\b)", "Gemini login, hooks and config (~/.gemini)"),
+    (r"/etc/gemini-cli", "managed Gemini policy (this gate)"),
     (r"\.orca/daemon|\.orca-remote", "Orca daemon token and server (~/.orca/daemon, ~/.orca-remote)"),
     # HOM-798: Orca keeps each Claude account in ~/.orca/claude-profiles/<id>/home (CLAUDE_CONFIG_DIR),
     # with its login in .credentials.json, outside ~/.claude. Only <id>/home/projects/ (agent memory
@@ -1875,6 +1880,23 @@ def decide_tool(tool, tool_input, use_jev=True, cwd=None, transcript=None):
 
 
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
+GEMINI_TOOLS = {"run_shell_command": "Bash", "read_file": "Read", "grep_search": "Grep",
+                "glob": "Glob", "list_directory": "Read", "write_file": "Write", "replace": "Edit"}
+
+
+def from_gemini(tool, tool_input):
+    """HOM-1334: a Gemini CLI tool call as the Claude tool the checks know, or None (deny).
+    `dir_path` is where a command runs (checked as a `cd`) or the searched directory."""
+    name = GEMINI_TOOLS.get(tool)
+    if not name:
+        return None
+    ti = dict(tool_input)
+    d = ti.pop("dir_path", None)
+    if d and name == "Bash":
+        ti["command"] = "cd %s && %s" % (shlex.quote(str(d)), ti.get("command"))
+    elif d:
+        ti["path"] = d
+    return name, ti
 
 
 def _tool_write_outside(path, cwd):
@@ -1930,16 +1952,21 @@ def _log(entry):
 
 def hook():
     started = time.time()
-    data, tool, ti = {}, "?", {}
+    data, tool, ti, gemini = {}, "?", {}, False
     try:
         data = json.load(sys.stdin)
+        gemini = data.get("hook_event_name") == "BeforeTool"
         tool = data.get("tool_name", "?")
         ti = data.get("tool_input") or {}
-        decision, layer, reason, risk = decide_tool(tool, ti, cwd=data.get("cwd"),
-                                                    transcript=data.get("transcript_path"))
+        mapped = from_gemini(tool, ti) if gemini else (tool, ti)
+        if mapped is None:
+            decision, layer, reason, risk = "deny", "input", f"Gemini tool {tool} is not allowed", None
+        else:
+            decision, layer, reason, risk = decide_tool(*mapped, cwd=data.get("cwd"),
+                                                        transcript=data.get("transcript_path"))
     except Exception as e:  # a bug here must block, not let the call through
         decision, layer, reason, risk = "deny", "gate-error", f"{type(e).__name__}: {str(e)[:150]}", None
-    shown = ti.get("command") if tool == "Bash" else " ".join(patch_paths(ti.get("command"))) \
+    shown = ti.get("command") if tool in ("Bash", "run_shell_command") else " ".join(patch_paths(ti.get("command"))) \
         if tool == "apply_patch" else next((ti.get(k) for k in PATH_KEYS if ti.get(k)), "")
     _log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "session": data.get("session_id"),
           "cwd": data.get("cwd"), "tool": tool, "decision": decision, "layer": layer,
@@ -1949,7 +1976,8 @@ def hook():
         msg = (f"Blocked by the safety gate (HOM-74): {reason}. Do not retry the same command or "
                "work around the gate. Use a safer command inside the worktree, or stop and report "
                "the blocked step in your final answer so the owner can do it.")
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+        print(json.dumps({"decision": "deny", "reason": msg} if gemini else
+                         {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                                  "permissionDecision": "deny",
                                                  "permissionDecisionReason": msg}}))
     return 0
