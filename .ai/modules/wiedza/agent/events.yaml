@@ -1,0 +1,6 @@
+# Events of module wiedza (HOM-1377, T8 of HOM-867). Names only (Invariant 1, D3): who produces or
+# consumes each event is in the parent domain's wiring.yaml (.ai/domains/foundations/wiring.yaml).
+# Read model of the knowledge cards: no domain events.
+service: wiedza
+emits: []
+consumes: []

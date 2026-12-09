@@ -1,0 +1,26 @@
+# Agent contract of module wiedza (HOM-1377, T8 of HOM-867): a maintenance profile for the knowledge
+# page, so the stack code under kod/ has an owner in write_paths (merge-guard K3).
+service: wiedza
+kind: service
+domain: foundations
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/modules/wiedza/card.md
+  - .ai/modules/wiedza/generated.md
+  - .ai/modules/wiedza/deploy/DEPLOY.md
+  - .ai/okf/wiedza.md
+  - .ai/domains/foundations/card.md
+  - .ai/domains/foundations/wiring.yaml
+workflows: [homelab-pr, pr-review]
+mcp: []               # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read: []
+  host:
+    - ssh pve-op app-diff wiedza
+    - ssh pve-op app-deploy wiedza
+write_paths: [deploy/wiedza/**, .ai/modules/wiedza/kod/**, scripts/wiedza/**, .ai/okf/wiedza.md, .ai/modules/wiedza/**]
+never:
+  - load anything external into the page except GitHub links
+  - build the page from a working tree instead of git archive of origin/main
+  - let Docker create strona/ (root-owned, the copy from CT 103 fails)
