@@ -19,7 +19,7 @@ Repozytorium jest prywatne, więc stronę buduje CT 103, który ma już klon rep
 ## Pierwsza instalacja (agent, po scaleniu PR)
 
 ```bash
-ssh pve-op self-update                 # polityka pve-op z nowym stosem „wiedza” # HOM-453
+ssh pve-op self-update                 # polityka pve-op z nowym stosem „wiedza”
 ssh pve-op deploy claude-usage         # wiedza-budowa + timer w CT 103
 ssh pve-op mkdir-app 101 wiedza        # /opt/wiedza (właściciel claude)
 /usr/local/bin/wiedza-budowa --force   # pierwsza strona; tworzy /opt/wiedza/strona

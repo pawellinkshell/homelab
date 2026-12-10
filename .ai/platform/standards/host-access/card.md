@@ -21,7 +21,7 @@ Platform standard (tier 0, [platform](../../card.md)). The op list, callers, vau
 - After an owner merge touching `deploy/pve-op/**`: `ssh pve-op self-update-diff`, then `self-update`. `deploy/claude-gate/**` is installed by the owner only. [card host-access]
 
 ## Do
-- Prefer pve-op; else lane 2; lane 3 when lane 2 is in shadow or stopped the command. Add `# HOM-xx` to lane 2 and 3 commands, never to `ssh pve-op` (it rejects `#`; its call log names the op); one combined call: state before, change, verify. [card host-access; `CLAUDE.md` „Host access”]
+- Prefer pve-op; else lane 2; lane 3 when lane 2 is in shadow or stopped the command. Add `# HOM-xx` to lane 2 and 3 commands, never to `ssh pve-op` (a quoted `#` is rejected, an unquoted one never reaches it; its call log names the op); one combined call: state before, change, verify. [card host-access; `CLAUDE.md` „Host access”]
 - Use the vault only via `scripts/sejf/sejf-dostep` and `scripts/agent/sekret` (standard [secrets](../secrets/card.md)). [card host-access]
 
 ## Don't

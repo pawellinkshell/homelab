@@ -42,7 +42,7 @@ Network `192.168.51.0/24`; map and rule: `docs/service-addresses.md` („Adresac
 
 ## Host access
 
-Card `host-access`. Lane 1 `ssh pve-op <op>` first; lane 2 `ssh pve|asus <command>` with the owner's toggle (`shadow` mode runs nothing); lane 3 `ssh pve-ask|asus-ask <command>`, owner-approved. Never rephrase a command lane 2 stopped; add `# HOM-xx` to lane 2 and 3 commands, not to `ssh pve-op` (it rejects `#`; its call log names the op). Owner-only: router, Tailscale admin, root-owned files, managed settings. No workarounds (`docker run -v /:/host`, `curl -k`).
+Card `host-access`. Lane 1 `ssh pve-op <op>` first; lane 2 `ssh pve|asus <command>` with the owner's toggle (`shadow` mode runs nothing); lane 3 `ssh pve-ask|asus-ask <command>`, owner-approved. Never rephrase a command lane 2 stopped; add `# HOM-xx` to lane 2 and 3 commands, not to `ssh pve-op` (a quoted `#` is rejected, an unquoted one never reaches it; its call log names the op). Owner-only: router, Tailscale admin, root-owned files, managed settings. No workarounds (`docker run -v /:/host`, `curl -k`).
 
 ## Sessions, handoff and owner asks
 
