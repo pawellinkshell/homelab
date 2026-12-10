@@ -463,6 +463,30 @@ class RulesTest(unittest.TestCase):
         for e in entries:
             self.assertEqual(et.klasa([other, e]), "C", e)
 
+    def test_hom1368_pr_files_read_patch_and_modes(self):
+        """HOM-1368 A1: stage 2 reads `patch`, so a link-only stack move keeps class B as the
+        label says; HOM-1320 A1: it reads the file modes, so the same move made executable is C."""
+        old, new, base, mb = "deploy/spliit/README.md", ".ai/modules/spliit/kod/README.md", "b" * 40, "d" * 40
+        move = {"filename": new, "status": "renamed", "previous_filename": old, "changes": 2,
+                "patch": "@@ -3 +3 @@\n-Zobacz [opis](../../docs/spliit.md).\n"
+                         "+Zobacz [opis](../../../../docs/spliit.md)."}
+        for mode, want in (("100644", "B"), ("100755", "C")):
+            api = {"repos/{owner}/{repo}/pulls/7": {"base": {"sha": base}, "head": {"sha": SHA}},
+                   "repos/{owner}/{repo}/compare/%s...%s" % (base, SHA): {"merge_base_commit": {"sha": mb}},
+                   "repos/{owner}/{repo}/git/trees/%s?recursive=1" % mb: {"tree": [{"path": old, "mode": "100644"}]},
+                   "repos/{owner}/{repo}/git/trees/%s?recursive=1" % SHA: {"tree": [{"path": new, "mode": mode}]}}
+
+            def run(argv, **kw):
+                if "--jq" in argv:  # the files list: the projection must keep `patch`
+                    out = json.dumps(move) + "\n" if "patch" in argv[argv.index("--jq") + 1] else \
+                        json.dumps({k: v for k, v in move.items() if k != "patch"}) + "\n"
+                else:
+                    out = json.dumps(api[argv[-1]])
+                return subprocess.CompletedProcess(argv, 0, out, "")
+            with mock.patch.object(et.subprocess, "run", run):
+                files = et.pr_files(7)
+            self.assertEqual(et.klasa(files), want, mode)
+
     def test_plan_section_counts_and_scope(self):
         text = "## Wdrożenie\n" + D + "; Sprawdzenie: smoke; Wycofanie: poprzedni obraz\n## Uwagi\nx\n"
         self.assertTrue(et.plan(text, STACK, "B")["ok"])

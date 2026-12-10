@@ -214,16 +214,20 @@ STATUS = {"A": "added", "M": "modified", "D": "removed", "R": "renamed", "C": "c
 
 def git_files(base, head="HEAD"):
     # -z: without it Git C-quotes unusual paths; bytes: text mode would turn a CR in a path into LF.
-    out = subprocess.run(["git", "-C", ROOT, "diff", "--name-status", "-z", "-M",
+    # --raw: `:<old mode> <new mode> <old blob> <new blob> <status>`, the modes for HOM-1320
+    out = subprocess.run(["git", "-C", ROOT, "diff", "--raw", "-z", "-M",
                           "%s...%s" % (base, head)], check=True, capture_output=True).stdout
     fields = iter(os.fsdecode(out).split("\0")[:-1])
     files = []
-    for code in fields:
+    for meta in fields:
+        meta = meta.split()
+        code = meta[-1]
         st = STATUS.get(code[:1], "modified")
         old = next(fields) if st in ("renamed", "copied") else None
         f = {"filename": next(fields), "status": st}
         if st == "renamed":
             f["previous_filename"] = old
+            f["previous_mode"], f["mode"] = meta[0].lstrip(":"), meta[1]
             if code == "R100":  # the files API's `changes`: an exact rename changes no line
                 f["changes"] = 0
             else:  # HOM-1319: the files API's `patch`, so a link-only stack move keeps its class
@@ -256,6 +260,11 @@ def gh_pr(number):
                    "--jq", ".[] | {filename, status, previous_filename, changes, patch}").splitlines():
         if page.strip():
             files.append({k: v for k, v in json.loads(page).items() if v is not None})
+    am = module("pr_etykiety", os.path.join(AGENT, "pr-etykiety")).am
+    if any(am.stack_move(f) for f in files):  # HOM-1320: the modes, as pr-etykiety reads them
+        pull = json.loads(gh("api", "repos/{owner}/{repo}/pulls/%d" % number))
+        files = am.add_modes(files, pull["base"]["sha"], pull["head"]["sha"],
+                             lambda path: json.loads(gh("api", path)))
     # `gh pr view` has no parents (HOM-1259): merge commits, any subject (HOM-1242), come from REST.
     merges = {m["sha"] for m in (json.loads(x) for x in gh(
         "api", "--paginate", "repos/{owner}/{repo}/pulls/%d/commits?per_page=100" % number,
