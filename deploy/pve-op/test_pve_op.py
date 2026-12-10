@@ -714,7 +714,7 @@ class DeployBase(unittest.TestCase):
                  "LOG_FILE": "log.jsonl", "STATE_FILE": "state/state.json", "LOCK_FILE": "lock",
                  "GIT_LOCK_FILE": "git.lock",
                  "SUMMARY_FILE": "state/summary.json", "REPO_DIR": "mirror.git",
-                 "BACKUP_DIR": "backup", "BUILT_FILE": "state/built.json", "TMP_DIR": "tmp", "HOST_ROOT": "root",
+                 "BACKUP_DIR": "backup", "TMP_DIR": "tmp", "HOST_ROOT": "root",
                  "REPO_URL": "src"}
         self.patches = [mock.patch.object(po, k, os.path.join(d, v)) for k, v in paths.items()]
         self.patches.append(mock.patch.object(po, "GIT_ENV", env))
