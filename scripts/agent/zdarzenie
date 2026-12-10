@@ -991,6 +991,8 @@ FACTORY_PATHS = ["/scripts/agent/", "/scripts/orca/", "/scripts/higiena/", "/scr
                  "/AGENTS.md", "/deploy/claude-usage/", "/deploy/gh-runner/", "/deploy/langfuse/",
                  "/scripts/audyt/", "/.ai/modules/homepage/kod/audyt/"]  # audit pages built from OKF cards
 DOC_PATHS = ["/docs/", "/.ai/okf/*.md", "/.ai/platform/services/*/agent/card.md", "README.md", "/mkdocs.yml"]
+# Stack code moved under .ai/ (D12) is still the product; the audit pages stay factory.
+STACK_CODE, AUDIT_PAGES = "/.ai/modules/*/kod/", "/.ai/modules/homepage/kod/audyt/"
 _MATCHES = []
 
 
@@ -1026,7 +1028,8 @@ def kaizen_ralph(commits, wzorce, matches=None):
         for p in paths:
             if any(match(w, p) for w in wzorce["dokumentacja"]):
                 kinds.add("dokumentacja")
-            elif any(match(w, p) for w in wzorce["fabryka"]):
+            elif any(match(w, p) for w in wzorce["fabryka"]) and not (
+                    match(STACK_CODE, p) and not match(AUDIT_PAGES, p)):
                 kinds.add("kaizen")
             else:
                 kinds.add("ralph")
