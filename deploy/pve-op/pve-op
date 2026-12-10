@@ -54,7 +54,7 @@ preconditions.
 
 Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing = shadow),
 /etc/pve-op/disabled (exists = refuse everything), /var/log/pve-op.jsonl,
-/var/lib/pve-op/state.json (daily counter), /var/lib/pve-op-status/summary.json (Homepage tile,
+/var/lib/pve-op/state.json (daily counter), /var/lib/pve-op/built.json (image builds, HOM-1364), /var/lib/pve-op-status/summary.json (Homepage tile,
 no command output), /run/pve-op.lock (holds the holder's request, pid, since), /run/pve-op-git.lock (the same, for a fetch into the mirror). Deploy: /var/lib/pve-op/repo.git (bare mirror, fetched
 from GitHub with the read-only deploy key /etc/pve-op/deploy_key), /var/lib/pve-op/backup/
 (previous file versions; self-update: backup/pve-op/).
@@ -1270,6 +1270,39 @@ def ensure_app_dirs(ct, root, dest):
                 raise DeployError(f"cannot create {d} in CT {ct}")
 
 
+def built_file():
+    return os.path.join(os.path.dirname(STATE_FILE), "built.json")
+
+
+def read_built():
+    """{stack: {service: commit}}: the last successful compose build of each local image
+    (HOM-1364). Missing or broken file = no evidence."""
+    try:
+        with open(built_file()) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def set_built(stack, services, commit):
+    """commit None forgets the services (their image is being replaced by a rollback)."""
+    data = read_built()
+    rows = data.setdefault(stack, {})
+    for s in services:
+        if commit:
+            rows[s] = commit
+        else:
+            rows.pop(s, None)
+    if not rows:
+        del data[stack]
+    os.makedirs(os.path.dirname(built_file()), exist_ok=True)
+    tmp = built_file() + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, built_file())
+
+
 def app_deploy(p, pol, now, entry, mode):
     """app-diff (read) or app-deploy (shadow: plan only). Returns the exit code."""
     stack, apply = p["stack"], p["op"] == "app-deploy"
@@ -1355,6 +1388,11 @@ def app_deploy(p, pol, now, entry, mode):
         rc, why = failed
         return finish(entry, rc, f"files installed, then {why}; previous files in {backup} "
                       f"(app-rollback {stack})", decision="executed")
+    if builds:
+        try:
+            set_built(stack, builds, commit)
+        except OSError as e:        # the deploy worked; without the record the PR just waits
+            print(f"build record not saved: {e}", file=sys.stderr)
     print(f"installed {len(changes)} file(s); previous versions in {backup}")
     return finish(entry, 0, "ok")
 
@@ -1448,7 +1486,7 @@ def drift(p, pol, entry):
                 wanted.setdefault(t, []).extend(f["dest"] for f in files)
         except (Deny, DeployError, OSError, ValueError):
             pass                         # the row below reports it
-    seen = {}
+    seen, built = {}, read_built()
     for name, kind in items:
         row = {"name": name, "kind": kind or "component", "state": "ok",
                "files": [], "oldest": None}
@@ -1481,6 +1519,8 @@ def drift(p, pol, entry):
                 row["state"] = "differs"
         except (Deny, DeployError, OSError, ValueError, subprocess.TimeoutExpired) as e:
             row["state"], row["error"] = "error", str(e)[:200]
+        if kind == "stack" and built.get(name):
+            row["built"] = built[name]
         result["components"].append(row)
     bad = [r for r in result["components"] if r["state"] != "ok"]
     entry["changed"] = [r["name"] for r in bad]
@@ -1584,6 +1624,8 @@ def app_rollback(p, pol, now, entry, mode):
     if mode == "shadow":
         print("shadow: nothing changed")
         return finish(entry, 0, "shadow", decision="shadow")
+    if builds:
+        set_built(stack, builds, None)  # first: a half done rollback must not keep the proof
     for f in files:
         if f.get("new"):
             if run(in_guest(ct, ["rm", "-f", "--", f["dest"]]), 60).returncode != 0:

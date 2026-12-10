@@ -7,7 +7,7 @@ Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../docs/pve-op.m
 | `pve-op` | `/usr/local/sbin/pve-op` (`root:root 755`) | Python 3.11+ (`tomllib`), tylko biblioteka standardowa |
 | `policy.toml` | `/etc/pve-op/policy.toml` (`root:root 644`) | Lista dozwolonych; zmiana tylko przez PR |
 | — | `/etc/pve-op/mode` | `shadow` (domyślnie) albo `enforce`; od 2026-11-11 `enforce` |
-| — | `/var/log/pve-op.jsonl`, `/var/lib/pve-op/state.json` | Log i licznik dzienny |
+| — | `/var/log/pve-op.jsonl`, `/var/lib/pve-op/state.json`, `/var/lib/pve-op/built.json` | Log, licznik dzienny i commit ostatniej udanej przebudowy obrazu na stos i usługę (HOM-1364) |
 | — | `/var/lib/pve-op-status/summary.json` (katalog `0755`, plik `0644`) | Podsumowanie dla kafelka pve-op (czyta `claude-gate`); `/var/lib/pve-op` zostaje `0700` ([HOM-176](https://linear.app/pawel-linkshell-homelab/issue/HOM-176)) |
 | — | `/etc/pve-op/deploy_key`, `/etc/pve-op/github_known_hosts` | Klucz wdrożeniowy GitHuba tylko do odczytu i klucz hosta `github.com` (dla `deploy`) |
 | — | `/var/lib/pve-op/repo.git`, `/var/lib/pve-op/backup/` | Lustro `main` i poprzednie wersje plików po `deploy` i `self-update` (`backup/pve-op/`) |
@@ -39,7 +39,7 @@ ssh pve-op self-update-diff         # czy pve-op i policy.toml różnią się od
 ssh pve-op self-update              # instalacja obu z origin/main: testy, kopia, powrót przy błędzie
 ```
 
-Plik w manifeście stosu może mieć `"build": ["<usługa>"]` (HOM-417): gdy `app-deploy` go zmienia, najpierw uruchamia `docker compose build --pull <usługa>` (limit 900 s), potem `up -d`, które odtwarza kontener z nowym obrazem; `app-rollback` buduje go z przywróconych plików. Tak działają obrazy lokalne `terminy` (paperless), `zbieracz` (zdrowie), `beets` i `essentia` (beets). Gdy kontekst budowania to katalog stosu z danymi, obok `Dockerfile` leży `Dockerfile.dockerignore` (BuildKit), żeby `build` nie wysyłał danych do Dockera (zdrowie, beets).
+Plik w manifeście stosu może mieć `"build": ["<usługa>"]` (HOM-417): gdy `app-deploy` go zmienia, najpierw uruchamia `docker compose build --pull <usługa>` (limit 900 s), potem `up -d`, które odtwarza kontener z nowym obrazem; `app-rollback` buduje go z przywróconych plików. Udaną przebudowę (build, `up -d` i test stanu) `pve-op` zapisuje w `built.json`, a `drift json` pokazuje ją w wierszu stosu jako `built: {usługa: commit}`; `app-rollback` ten zapis usuwa. `pr-etykiety` jeszcze tego pola nie czyta; czytnik to [HOM-1400](https://linear.app/pawel-linkshell-homelab/issue/HOM-1400). Tak działają obrazy lokalne `terminy` (paperless), `zbieracz` (zdrowie), `beets` i `essentia` (beets). Gdy kontekst budowania to katalog stosu z danymi, obok `Dockerfile` leży `Dockerfile.dockerignore` (BuildKit), żeby `build` nie wysyłał danych do Dockera (zdrowie, beets).
 
 `deploy` wymaga jednorazowej konfiguracji (klucz wdrożeniowy, lustro repo): [docs/pve-op.md](../../docs/pve-op.md#wdrożenie-z-repo-deploy).
 

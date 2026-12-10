@@ -44,6 +44,12 @@ API_PATH = re.compile(r"repos/\{owner\}/\{repo\}/[A-Za-z0-9_./-]+(\?[A-Za-z0-9_=
 REVIEW_CONTEXTS = {"Cezar review": Stage.REVIEW_CLAUDE, "Cezar review B": Stage.REVIEW_B}
 CHECKS_FAILURES = ("FAIL etap 2", "FAIL S2")  # a review status that reports red checks
 LIMIT_STATUS = "Przerwane limitem"
+# HOM-1368: the changed files with the fields automerge.stack_move() reads; a patch only for a
+# rename (a link-only stack move), not for every file of every open PR on each tick.
+FILES_JQ = (".[] | {filename, status, previous_filename, changes, "
+            "patch: (if .status == \"renamed\" then .patch else null end)} | tojson")
+# HOM-1320: the merge base of automerge.add_modes(); `...` is allowed only in this shape.
+COMPARE_PATH = re.compile(r"repos/\{owner\}/\{repo\}/compare/[0-9a-f]{40}\.\.\.[0-9a-f]{40}")
 MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review(-b)? run=\S+ sha=([0-9a-f]{40}) "
                     r"verdict=(pass|fail) -->")
 # The CI workflow, read through the Actions API: the agent token cannot read check runs.
@@ -138,7 +144,8 @@ class ReadOnlyViolation(Exception):
 def check_read_only(argv):
     """The only command shape merge-guard may run in shadow mode."""
     if not (len(argv) == 8 and argv[1:5] == ["api", "--method", "GET", "--paginate"]
-            and API_PATH.fullmatch(argv[5]) and ".." not in argv[5] and argv[6] == "--jq"):
+            and API_PATH.fullmatch(argv[5]) and argv[6] == "--jq"
+            and (".." not in argv[5] or COMPARE_PATH.fullmatch(argv[5]))):
         raise ReadOnlyViolation(" ".join(argv))
     return argv
 
@@ -159,6 +166,14 @@ class GitHub:
             return [json.loads(line) for line in r.stdout.split("\n") if line.strip()]
         except (OSError, ValueError, subprocess.SubprocessError) as e:
             raise ReadError("gh api %s: %s" % (path, e))
+
+    def api(self, path):
+        """automerge.add_modes()'s reader: `repos/{owner}/{repo}/<path>` -> its JSON object; a
+        failed or refused read raises RuntimeError, so the move gets no modes and is class C."""
+        try:
+            return self.get(path.split("repos/{owner}/{repo}/", 1)[-1], "tojson")[0]
+        except (ReadError, ReadOnlyViolation, IndexError) as e:
+            raise RuntimeError(str(e))
 
 
 def _load(name, path):
@@ -576,11 +591,14 @@ class Rules:
         except Exception:  # noqa: BLE001 - no rule: a review
             return False
 
-    def intake(self, sha, files, now):
+    def intake(self, sha, files, now, base=None, api=None):
+        """HOM-1320: with `api`, the modes of every stack move (automerge.add_modes) first."""
         try:
             if not files:
                 raise ValueError("no changed files listed")
             self.module()
+            if api:
+                files = self._mod.am.add_modes(files, base, sha, api)
             with open(os.path.join(self.root, MATRIX_FILE), encoding="utf-8") as f:
                 paths = self._mod.am.eval_paths(f.read(), files)
             return Result(sha, Stage.INTAKE, State.PASS, now, klasa=self._mod.klasa(files),
@@ -602,7 +620,8 @@ class Source:
 
     def open_prs(self):
         return self.github.get("pulls?state=open&per_page=100",
-                               ".[] | {number, title, draft, sha: .head.sha, branch: .head.ref, "
+                               ".[] | {number, title, draft, sha: .head.sha, base: .base.sha, "
+                               "branch: .head.ref, "
                                "user: .user.login, body, "
                                "labels: [.labels[].name], url: .html_url} | tojson")
 
@@ -615,8 +634,7 @@ class Source:
         if renovate:
             return self.renovate_facts(pr, now)
         depends_on = self.dependencies(number, pr.get("body"))
-        files = self.github.get("pulls/%d/files?per_page=100" % number,
-                                ".[] | {filename, status, previous_filename, changes} | tojson")
+        files = self.github.get("pulls/%d/files?per_page=100" % number, FILES_JQ)
         ci, ci_runs = ci_facts(sha, self.github.get(
             "actions/runs?head_sha=%s&per_page=100" % sha,
             ".workflow_runs[] | {id, run_attempt, run_started_at, head_branch, status, conclusion, "
@@ -634,7 +652,7 @@ class Source:
         running = {(sha, s) for s in reviewing}
         running |= {(sha, Stage.CI)} if ci_runs else set()
         running |= {(sha, Stage.CHECKS)} if checking else set()
-        intake = self.rules.intake(sha, files, now)
+        intake = self.rules.intake(sha, files, now, pr.get("base"), self.github.api)
         results = [intake] + ci + checks + reviews + history
         facts = Facts(number, sha, tuple(results), frozenset(running), labels=labels,
                       depends_on=depends_on, url=url, checklist_id=checklist.get("id", 0),
@@ -650,8 +668,7 @@ class Source:
         read per tick saved on every waiting PR)."""
         number, sha = pr["number"], pr["sha"]
         labels = tuple(pr.get("labels") or ())
-        files = self.github.get("pulls/%d/files?per_page=100" % number,
-                                ".[] | {filename, status, previous_filename, changes} | tojson")
+        files = self.github.get("pulls/%d/files?per_page=100" % number, FILES_JQ)
         ci, ci_running = ci_facts(sha, self.github.get(
             "actions/runs?head_sha=%s&per_page=100" % sha,
             ".workflow_runs[] | {id, run_attempt, run_started_at, head_branch, status, conclusion, "
@@ -661,7 +678,7 @@ class Source:
             "commits/%s/statuses?per_page=100" % sha,
             ".[] | {context, state, description, created_at} | tojson"), labels)
         passed = not ci_running and bool(ci) and ci[-1].state == State.PASS
-        intake = self.rules.intake(sha, files, now)
+        intake = self.rules.intake(sha, files, now, pr.get("base"), self.github.api)
         if owner and intake.klasa in ("A", "B"):  # Jev held it, the owner took it: class C path
             intake = replace(intake, klasa="C")
         return Facts(number, sha, tuple([intake] + ci),
