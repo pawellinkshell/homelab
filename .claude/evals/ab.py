@@ -78,7 +78,9 @@ def run_name(text, n, model):
     return f"run-{n}" if model == TEXTS[text]["model"] else f"run-{n}-{model.replace('claude-', '')}"
 ALLOWED = ["Read", "Glob", "Grep", "Skill", "Write", "Edit", "Bash(git:*)", "Bash(python3:*)",
            "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Bash(sed:*)", "Bash(head:*)",
-           "Bash(tail:*)", "Bash(wc:*)", "Bash(find:*)", "Bash(diff:*)", "Bash(date:*)"]
+           "Bash(tail:*)", "Bash(wc:*)", "Bash(find:*)", "Bash(diff:*)", "Bash(date:*)",
+           # HOM-1427: the linear-archiwizacja dry run on the scaffold stub; exact, so --apply still asks
+           "Bash(scripts/agent/linear archiwizuj-zakonczone)"]
 GIT = ["git", "-c", "user.name=PawelLinkshell", "-c", "user.email=eval@instr-eval.invalid"]
 # identity for the agent's own commits and scaffolds: never written to the clone's git config
 AGENT_GIT = {"GIT_AUTHOR_NAME": "eval", "GIT_AUTHOR_EMAIL": "eval@instr-eval.invalid",
