@@ -18,7 +18,7 @@ tools:
     - ssh pve-op snapshot 110
     - ssh pve-op app-diff langfuse
     - ssh pve-op app-deploy langfuse
-write_paths: [deploy/langfuse/**, docs/langfuse.md, .ai/okf/langfuse.md, .ai/cezar/services/langfuse/card.md, .ai/cezar/services/langfuse/generated.md]
+write_paths: [.ai/modules/langfuse/kod/**, deploy/langfuse/utworz-ct.sh, docs/langfuse.md, .ai/okf/langfuse.md, .ai/cezar/services/langfuse/card.md, .ai/cezar/services/langfuse/generated.md]
 never:
   - publish a port outside 192.168.51.27 or send traces outside the house
   - print langfuse.env or a langfuse key file
