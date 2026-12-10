@@ -1,11 +1,11 @@
 ---
 type: Decision
 title: At most 5 review runs per PR
-description: manual pr-review runs stop at 5 per PR, merge-guard runs follow its round budget (6, 11 at most); then the owner decides.
+description: manual pr-review runs stop at 5 per PR, merge-guard runs follow its round budget (6, 11 with owner extras, then one per fix head, HOM-1203); then the owner decides.
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-12-10T13:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T16:00:00Z}
 sources:
   - {id: HOM-186, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-186"}
   - {id: HOM-180, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-180"}
