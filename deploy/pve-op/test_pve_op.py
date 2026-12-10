@@ -714,7 +714,7 @@ class DeployBase(unittest.TestCase):
                  "LOG_FILE": "log.jsonl", "STATE_FILE": "state/state.json", "LOCK_FILE": "lock",
                  "GIT_LOCK_FILE": "git.lock",
                  "SUMMARY_FILE": "state/summary.json", "REPO_DIR": "mirror.git",
-                 "BACKUP_DIR": "backup", "TMP_DIR": "tmp", "HOST_ROOT": "root",
+                 "BACKUP_DIR": "backup", "BUILT_FILE": "state/built.json", "TMP_DIR": "tmp", "HOST_ROOT": "root",
                  "REPO_URL": "src"}
         self.patches = [mock.patch.object(po, k, os.path.join(d, v)) for k, v in paths.items()]
         self.patches.append(mock.patch.object(po, "GIT_ENV", env))
@@ -1860,6 +1860,39 @@ class AppDeploy(DeployBase):
         self.assertEqual(rc, 1, out)
         self.assertIn("app-rollback zdrowie", out)
         self.assertNotIn(["up", "-d"], self.compose())
+
+    def test_drift_reports_only_a_successful_build(self):
+        """HOM-1364 A1/A2: drift carries the commit of the last successful build per service."""
+        m = {"ct": "101", "files": [ae("Dockerfile", build=["zbieracz"])]}
+        self.dirs[("101", "/opt/zdrowie")] = "1000"
+        self.services = ["zbieracz"]
+
+        def zd(dockerfile):
+            self.commit({"deploy/zdrowie/manifest.json": m, "deploy/zdrowie/Dockerfile": dockerfile})
+            return self.sh("git", "-C", self.src, "rev-parse", "HEAD").strip()
+
+        def built():
+            rc, out = self.main("drift", "json")
+            self.assertEqual(rc, 0, out)
+            rows = json.JSONDecoder().raw_decode(out[out.index("{"):])[0]["components"]
+            return next(r for r in rows if r["name"] == "zdrowie").get("built")
+
+        first = zd("FROM a\n")
+        self.assertIsNone(built())
+        self.assertEqual(self.main("app-deploy", "zdrowie")[0], 0)
+        self.assertEqual(built(), {"zbieracz": first})
+        zd("FROM b\n")
+        self.fail = {"build --pull zbieracz"}
+        later = NOON + dt.timedelta(minutes=5)   # backups are named by time
+        self.assertEqual(self.main("app-deploy", "zdrowie", now=later)[0], 1)
+        self.assertEqual(built(), {"zbieracz": first})   # still the old image
+        self.fail = set()
+        third = zd("FROM c\n")
+        later += dt.timedelta(minutes=5)
+        self.assertEqual(self.main("app-deploy", "zdrowie", now=later)[0], 0)
+        self.assertEqual(built(), {"zbieracz": third})
+        self.assertEqual(self.main("app-rollback", "zdrowie", now=later)[0], 0)
+        self.assertIsNone(built())                       # the rolled back image proves nothing
 
     def test_build_of_unknown_service_restores(self):
         self.dirs[("101", "/opt/zdrowie")] = "1000"
