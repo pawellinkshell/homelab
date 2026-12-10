@@ -325,7 +325,7 @@ class EvalPrzebiegTest(unittest.TestCase):
     def denied_by_grade(self, is_error):
         """`denied` that grade.py collects from an Orca step whose one command got the gate text."""
         loader = importlib.machinery.SourceFileLoader(
-            "grade", os.path.join(ROOT, ".ai", "cezar", "eval", "grade.py"))
+            "grade", os.path.join(ROOT, ".ai", "modules", "agent-eval", "kod", "grade.py"))
         spec = importlib.util.spec_from_loader("grade", loader)
         grade = importlib.util.module_from_spec(spec)
         loader.exec_module(grade)
@@ -355,7 +355,7 @@ class EvalPrzebiegTest(unittest.TestCase):
     def test_grade_reads_the_output(self):
         """The written files go through grade.py's own parsers (collect over parse_sse)."""
         loader = importlib.machinery.SourceFileLoader(
-            "grade", os.path.join(ROOT, ".ai", "cezar", "eval", "grade.py"))
+            "grade", os.path.join(ROOT, ".ai", "modules", "agent-eval", "kod", "grade.py"))
         spec = importlib.util.spec_from_loader("grade", loader)
         grade = importlib.util.module_from_spec(spec)
         loader.exec_module(grade)
