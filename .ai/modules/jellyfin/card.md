@@ -4,7 +4,7 @@ description: Module jellyfin - the film server in CT 101 on :8096, context media
 parent: personal-data
 code_refs: [.ai/modules/jellyfin/kod/**]
 docs: [.ai/modules/jellyfin/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/aktualizacje.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T17:06:17Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T02:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: jellyfin
@@ -13,7 +13,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 
 ## Facts
 - Stack `jellyfin` in `/opt/jellyfin`: `jellyfin` (image `jellyfin/jellyfin:12.4` with digest, runs as `1000:1000`) and the sidecar `tailscale` (node `movies`). Memory limits: Jellyfin 1280m (peak 295 MB, HOM-358; reservation 192m), sidecar 128m. [`.ai/modules/jellyfin/kod/docker-compose.yml`; `docs/monitoring.md` „Pamięć CT 101”]
-- Access: `http://192.168.51.12:8096` (published on the CT 101 address only, own network, so the LAN works with the Tailscale node logged out); `https://lab.home:8096` through Caddy in CT 107; off home `https://movies.tail5ef6d5.ts.net` (Serve `:443` → `http://jellyfin:8096`) from the sidecar of this stack, not from the shared [tailnet](okf:platform/services/tailnet) stack. [compose `ports`; `.ai/modules/jellyfin/kod/ts-config/serve.json`; `deploy/lab/Caddyfile`; `docs/service-addresses.md`]
+- Access: `http://192.168.51.12:8096` (published on the CT 101 address only, own network, so the LAN works with the Tailscale node logged out); `https://lab.home:8096` through Caddy in CT 107; off home `https://movies.tail5ef6d5.ts.net` (Serve `:443` → `http://jellyfin:8096`) from the sidecar of this stack, not from the shared `tailnet` stack. [compose `ports`; `.ai/modules/jellyfin/kod/ts-config/serve.json`; `deploy/lab/Caddyfile`; `docs/service-addresses.md`]
 - Films: `/mnt/crucial/media/filmy` mounted read-only at `/media/filmy`; the owner uploads them (event `media.film.uploaded`), ideally as `Tytuł (rok)/Tytuł (rok).mkv` so covers match, then a library scan picks them up. [compose `volumes`; `.ai/modules/jellyfin/kod/README.md`; [events.yaml](@/agent/events.yaml)]
 - Transcoding: Intel QSV/VA-API (UHD 620) through `/dev/dri/renderD128`, group `992`; CT 101 gets the device as `dev0`, without it the container does not start. The cache `/mnt/crucial/cache/jellyfin` holds images and transcodes and is rebuildable. [compose `devices`, `group_add`; `docs/lenovo-pve.md` „Urządzenie CT 101”; README „Przekodowanie sprzętowe”]
 - Login: Jellyfin's own accounts (`admin`, vault entry `Jellyfin — admin`); no Pocket ID, the SSO plugin is listed as „później”. [`docs/logowanie.md`; `docs/sekrety.md`]
