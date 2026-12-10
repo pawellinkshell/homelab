@@ -339,6 +339,18 @@ class NeverInstalled(unittest.TestCase):  # HOM-1379
                  "deploy/cezar/managed-settings.json"]  # a stack dir that no longer exists
         self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 +wdrożone -do-wdrożenia")
 
+    def test_setup_sh_waits_for_wdrozone(self):  # HOM-1404: it is rerun by hand, drift cannot see that
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "deploy/foo").mkdir(parents=True)
+            (root / "deploy/bar").mkdir()
+            (root / "deploy/foo/manifest.json").write_text(manifest("app.py"))
+            ok = {"components": [{"name": "foo", "state": "ok"}]}
+            pr = {"state": "MERGED", "headRefOid": SHA, "labels": []}
+            for x in ("deploy/foo/ct/setup.sh", "deploy/bar/ct/setup.sh"):  # with and without a manifest
+                got = pe.desired(pr, [f("deploy/foo/app.py"), f(x)], [], [], root=root, drift=ok)
+                self.assertEqual(got["wdrozenie"], {"do-wdrożenia"}, x)
+
     def test_every_never_installed_kind_is_deployed_by_drift(self):  # A1
         ok = {"components": [{"name": "foo", "state": "ok"}]}
         with tempfile.TemporaryDirectory() as d:
