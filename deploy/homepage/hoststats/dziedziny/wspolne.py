@@ -34,6 +34,7 @@ MODULE_STACK_NAMES = {
     "poczta": "Poczta",
     "pytania": "Pytania do Claude'a",
     "spliit": "Spliit",
+    "wud-krytyczne": "WUD (CT 109)",
     "wymiana": "Wymiana plików",
     "zdrowie": "Zdrowie"
 }

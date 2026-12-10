@@ -4,7 +4,7 @@ description: Module metryki - per-container and per-stack metrics exporter, stat
 parent: foundations
 code_refs: [.ai/modules/metryki/kod/**]
 docs: [.ai/modules/metryki/kod/README.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T19:31:50Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T01:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: metryki
@@ -17,7 +17,7 @@ Tier 2 module of domain [foundations](okf:domains/foundations) (context `observa
 - `GET /zdrowie/<compose project>`: 200 when all containers of the stack run and none is `unhealthy`, 503 when one stopped or the list is older than a minute, 404 for an unknown stack; `?uslugi=a,b` also requires those compose services to exist. Tiles, Gatus and smoke use it for stacks without their own page. [`.ai/modules/metryki/kod/README.md`]
 - `metryki-rozmiary` (`rozmiary.py`): sizes of `/opt/<stack>` and `/mnt/crucial` data dirs every 6 h, outside the backup window; read-only mounts and no network. [`.ai/modules/metryki/kod/docker-compose.yml`]
 - `metryki-stan` (`stan.py`) `:8185`: one `GET /stan.json` with a fixed whitelist `PLIKI` of small app state files, served only to `192.168.51.26` (hoststats of [homepage](okf:platform/services/homepage) mirrors it every 60 s); `/zdrowie` for anyone. [`.ai/modules/metryki/kod/docker-compose.yml` `STAN_KLIENCI`; `.ai/modules/metryki/kod/README.md` table]
-- `wud` `:8190` (read token): What's Up Docker checks CT 101 images for newer versions (cron `17 */6 * * *`) for the „Aplikacje” tile and updates nothing (Renovate does); CT 109 has its own [wud-krytyczne](okf:platform/services/wud-krytyczne/agent). [`.ai/modules/metryki/kod/docker-compose.yml`]
+- `wud` `:8190` (read token): What's Up Docker checks CT 101 images for newer versions (cron `17 */6 * * *`) for the „Aplikacje” tile and updates nothing (Renovate does); CT 109 has its own WUD (stack `wud-krytyczne`). [`.ai/modules/metryki/kod/docker-compose.yml`]
 - `beszel-agent` `:45876` for the Beszel hub in CT 109; accepts only the hub key (`beszel-agent.env`). [`.ai/modules/metryki/kod/docker-compose.yml`; `.ai/modules/metryki/kod/README.md` table]
 - Docker API only through two read-only `docker-socket-proxy` containers (`POST: "0"`) without a port, on internal networks. The split is on purpose: the container that sees files has no network, the containers with a port do not see files. [`.ai/modules/metryki/kod/docker-compose.yml`; `.ai/modules/metryki/kod/README.md` „Kontenery”]
 - Not in the manifest, never touched by a deploy: `wud.env`, `beszel-agent.env` (secrets), `rozmiary/`, `wud-store`, `beszel-agent-data`. [`.ai/modules/metryki/kod/manifest.json` description]

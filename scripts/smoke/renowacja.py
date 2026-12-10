@@ -107,7 +107,7 @@ def stosy(mode):
 AUTO = stosy("auto")
 # Stacks deployed after every merge, Renovate's too (HOM-582, HOM-1192). AUTO differs only in
 # renovate.json automerge.
-SCALENIA = AUTO | stosy("after-owner-merge") | {"wud-krytyczne"}
+SCALENIA = AUTO | stosy("after-owner-merge")
 # Host components (pve-op `[deploy] components`; pve-op and claude-gate are refused in its code
 # and installed by the owner, so never here). `smoke` replaces this script: deployed last.
 KOMPONENTY = {"update-report", "orca", "unattended-upgrades", "nightly-backup", "claude-usage",
