@@ -188,12 +188,20 @@ class ResolverTest(unittest.TestCase):
 
     def test_a1_paths_of_today(self):
         kod = {p.parent.name for p in ROOT.glob(".ai/modules/*/kod") if p.is_dir()}  # moved stacks (HOM-1258)
-        names = sorted({p.name for p in (ROOT / "deploy").iterdir() if p.is_dir()} | kod)
+        names = sorted({p.name for p in (ROOT / "deploy").iterdir() if p.is_dir() and wdrozenia.ma_pliki(p)} | kod)
         want = [(n, ROOT / ".ai/modules" / n / "kod" if n in kod else ROOT / "deploy" / n) for n in names]
         self.assertEqual(list(wdrozenia.katalogi(ROOT).items()), want)
         old = [p.relative_to(ROOT).as_posix() for pat in ("*.timer", "*.timer.conf", "*-time.conf")
                for p in sorted(ROOT.glob(f"deploy/**/{pat}"))]
         self.assertEqual([p.relative_to(ROOT).as_posix() for p in buduj.timer_files()], old)
+
+    def test_leftover_pycache_dir_is_not_a_stack(self):  # HOM-1365 A1
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in ("deploy/app/manifest.json", "deploy/x/__pycache__/a.pyc", "deploy/x/lib/__pycache__/b.pyc"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text("{}", encoding="utf-8")
+            self.assertEqual(list(wdrozenia.katalogi(root)), ["app"])
 
     def test_a2_new_place(self):
         with tempfile.TemporaryDirectory() as tmp:

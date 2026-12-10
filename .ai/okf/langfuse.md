@@ -1,14 +1,14 @@
 ---
 type: Module
 description: Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 103, laptop and WSL sessions, langfuse-zrodla Orca runs and CT 101 claude -p calls, every 10 min, tags HOM-xx.
-domain: agent-factory
+domain: foundations
 code_refs: [deploy/langfuse/**, scripts/agent/langfuse-import, scripts/agent/test_langfuse_import.py, scripts/agent/langfuse-zrodla, scripts/agent/test_langfuse_zrodla.py, scripts/agent/langfuse-laptop, scripts/agent/test_langfuse_laptop.py, deploy/claude-usage/ct103-langfuse.timer, deploy/claude-usage/ct103-zadanie]
 docs: [docs/langfuse.md, deploy/langfuse/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T09:34:21Z}
+generated: {by: claude-code/homelab, at: 2026-12-09T22:00:00Z}
 stale_after: "2027-02-21"
 ---
 # Langfuse: LLM agent traces
-Infra compute card (tier 0): [infra/compute/langfuse](../infra/compute/langfuse/card.md). Service agent (write paths, deploy steps): [services/langfuse](../platform/services/langfuse/agent/card.md); old copy until T7: [cezar/services/langfuse](../cezar/services/langfuse/card.md).
+Infra compute card (tier 0): [infra/compute/langfuse](../infra/compute/langfuse/card.md). Module (tier 2, domain foundations, context observation; write paths, deploy steps): [modules/langfuse](../modules/langfuse/card.md); old copy until T7: [cezar/services/langfuse](../cezar/services/langfuse/card.md).
 
 Part of [event-ledger](event-ledger.md) (observability of agent work); costs also in [task-cost](task-cost.md).
 

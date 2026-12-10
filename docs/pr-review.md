@@ -212,7 +212,7 @@ Każdy PR ma etykiety, żeby w GitHubie było widać kolejkę właściciela, sta
 | Rodzaj | `rodzaj:feature`, `rodzaj:bug`, `rodzaj:improvement`, `rodzaj:docs` | etykiety zgłoszenia w Linear |
 | Stan | `recenzja:pass`, `recenzja:fail` | komentarz Cezara dla bieżącego commita; przy następnym uruchomieniu skryptu po nowym pushu bez recenzji etykieta znika |
 | Stan | `czeka-na-właściciela` | etykieta zgłoszenia w Linear |
-| Wdrożenie | `do-wdrożenia` → `wdrożone` albo `wycofane` | scalony PR ze zmianą w `deploy/<x>/`; `renowacja` (HOM-582) przełącza po wdrożeniu i kontroli dryfu (`wycofane` po teście ❌ i wycofaniu), agent ręcznie `--wdrozone` |
+| Wdrożenie | `do-wdrożenia` → `wdrożone` albo `wycofane` | scalony PR zmieniający w stosie z `manifest.json` cokolwiek poza plikami `*.md` i testami (z innych scalonych PR-ów stara `do-wdrożenia` znika, chyba że PR zmienia taki plik w katalogu bez `manifest.json`, np. `deploy/pve-op/`, instalowanym ręcznie); `renowacja` (HOM-582) przełącza po wdrożeniu i kontroli dryfu (`wycofane` po teście ❌ i wycofaniu), wdrożenia ręczne widzi codzienne `--uzgodnij` ([HOM-1347](https://linear.app/pawel-linkshell-homelab/issue/HOM-1347)), agent może też ręcznie `--wdrozone`. Dryf potwierdza tylko `manifest.json` i pliki z manifestu bez `build`: PR z plikiem wejściowym obrazu (`build`), `Dockerfile` albo plikiem spoza manifestu (np. `config` kopiowany ręcznie) zostaje `do-wdrożenia` do `renowacja` albo `--wdrozone` |
 
 Gotowe filtry:
 

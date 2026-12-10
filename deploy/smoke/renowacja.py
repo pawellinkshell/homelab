@@ -120,9 +120,6 @@ RECZNE = {
     # HOM-625: pve-op changes CT 101 only at night (23:00-06:00), renowacja runs by day
     "ct101-op": "komponent w CT 101, a pve-op zmienia CT 101 tylko w nocy (23:00–06:00); "
                 "wdrożenie ręczne `ssh pve-op deploy ct101-op` w nocy",
-    # HOM-582
-    "langfuse": "Langfuse migruje bazy ClickHouse i Postgres przy starcie, a app-rollback nie cofa "
-                "bazy",
     **{s: d["why"] for s, d in TRYBY.items() if d["mode"] == "manual"},
 }
 WINDOW = (dt.time(1, 30), dt.time(5, 0))

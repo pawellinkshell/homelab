@@ -18,7 +18,7 @@ Owner decision 2026-11-08. This skill is the single source of the tables (R16): 
 | Handoff `--domain research` without design decisions: gather facts, measure, compare, answer a closed question | CT 103 `handoff --model sonnet --domain research` | sonnet | read-only like the agent-eval cases backup and snapshot (PASS on Sonnet 11-08, 11-15); HOM-343: research on Opus cost 2.88 USD/session vs 0.45 on Sonnet |
 | Handoff `--domain deploy` with a ready plan: merged PR, deploy and verify steps written in the issue or checkpoint | CT 103 `handoff --model sonnet --domain deploy` | sonnet | follows written steps (HOM-343) |
 | Research that chooses a design (architecture, trade-offs, a plan others implement) or a deploy without written steps, or one that changes the plan | CT 103 `handoff --model opus` | opus | judgment |
-| Probe: state of a unit, a run, a file | no agent: `ssh pve-op status/logs`, `cezar-api runs/show`, `pve-diag` | none | 0 tokens |
+| Probe: state of a unit, a run, a file | no agent: `ssh pve-op status/logs`, `scripts/orca/rejestr.py runs\|get`, `pve-diag` | none | 0 tokens |
 | Probe that needs an agent (read-only, one question) | Agent tool subagent with `model: haiku` | haiku | reads, no decisions |
 | `homelab-pr` implement, review | Cezar | opus | code + review of code |
 | `pr-review`: PR only under `docs/` | Cezar, `scripts/agent/pr-review` sets run model | sonnet | docs-only review |
@@ -76,8 +76,8 @@ The model (`opus`, `sonnet`, `haiku` or none), the row it comes from, and where 
 - **CT 103 session:** `claude --model <opus|sonnet|haiku>`; handoff: `scripts/agent/handoff --model sonnet --issue HOM-xx --domain docs "<prompt>"` (no flag = `--model opus`, `--domain impl`).
 - **Cezar workflow step:** `model: sonnet` under the step `id`/`name` in `.ai/cezar/workflows/*.yaml`. A step model wins over the run model (Cezar 0.18 `run.js`: `step.model ?? input.model`), unless `modelsLocked` is set in Cezar config.
 - **Cezar run:** `"model": "sonnet"` in the `POST /runs` body; applies to steps without their own `model`. `scripts/agent/pr-review` always sends it: `sonnet` for docs-only PRs, `opus` otherwise.
-- Valid ids: `cezar-api GET "/models?runner=claude"` (aliases `opus`, `sonnet`, `haiku`).
-- After a workflow change reaches CT 104 (`cezar-repo-sync`), check `cezar-api GET /workflows`: no `issues`, steps in order.
+- Valid ids: the aliases `opus`, `sonnet`, `haiku`.
+- After a workflow change under `.ai/orca/workflows/`: `python3 scripts/orca/przebieg validate .ai/orca/workflows/*.yaml`.
 
 In the handoff prompt for Sonnet name the closed question or the plan's location (PR, checkpoint comment). If a Sonnet session hits a design decision or a failed deploy step that the plan does not cover, it checkpoints and hands off with `--model opus` instead of improvising (HOM-343).
 

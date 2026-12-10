@@ -39,7 +39,7 @@ case "$1" in
   owner-inbox)      cd "$WT" && exec scripts/agent/owner-inbox ensure ;;
   macierz-stan)     cd "$WT" && exec scripts/agent/macierz zapisz-stan ;;
   macierz-replay)   cd "$WT" && exec scripts/agent/macierz replay --od "$(date -d '14 days ago' +%F)" --zapisz ;;
-  higiena)          cd "$WT" && { scripts/higiena/higiena cykl; a=$?; python3 scripts/higiena/po_scaleniu.py cykl; b=$?; exit $(( a > b ? a : b )); } ;;
+  higiena)          cd "$WT" && { scripts/higiena/higiena cykl; a=$?; scripts/agent/pr-etykiety --uzgodnij; c=$?; python3 scripts/higiena/po_scaleniu.py cykl; b=$?; b=$(( c > b ? c : b )); exit $(( a > b ? a : b )); } ;;
   metryki)          cd "$WT" && exec scripts/agent/zdarzenie metryki --tydzien --opublikuj ;;
   sprzatanie)       cd "$WT" && { scripts/agent/sprzataj zdalne --wykonaj; a=$?; scripts/agent/sprzataj wszystko --wykonaj; b=$?; exit $(( a > b ? a : b )); } ;;
   langfuse)         cd "$WT" && { scripts/agent/langfuse-import; a=$?; scripts/agent/langfuse-zrodla wszystko; b=$?; exit $(( a > b ? a : b )); } ;;

@@ -53,7 +53,6 @@ REFUSED = "sięga tylko bramki"
 STRONY = {
     "bramka": (f"{GATE}:8200/zdrowie", r"\bok\b"),
     "pve": (f"{GATE}:8203/", r"Proxmox"),
-    "langfuse": (f"{GATE}:8218/", r"(?i)langfuse|sign in"),
 }
 E2E = {stack: m["e2e"] for stack, m in smoke.MODULY.items() if "e2e" in m}
 STRONY.update({p["name"]: (f"{GATE}:{p['port']}/", p["expect"]) for p in E2E.values() if "port" in p})
@@ -261,7 +260,7 @@ def page_errors(url):
 # no port beyond the MCP one (CT 103 egress firewall, HOM-247). :8200 is the gate's own health
 # port without an app behind it: no probe there.
 ZAPIS_PATH = "/zz-e2e-zapis"
-# wiedza: its CSP (default-src 'none', deploy/wiedza/nginx.conf) makes the browser refuse every
+# wiedza: its CSP (default-src 'none', .ai/modules/wiedza/kod/nginx.conf) makes the browser refuse every
 # fetch, so the probe never reaches the gate (HOM-1342); its nginx answers 405 to writes anyway.
 ZAPIS = [name for name in STRONY if name not in ("bramka", "wiedza")]
 ZAPIS_JS = ("async () => { const out = []; for (const m of ['POST', 'PUT', 'DELETE']) { try { "
@@ -344,7 +343,6 @@ STACKS = {
 # wdroz.py after each deploy. HA and PVE are no stack: only the 30-min timer checks them.
 STOSY = {
     "bramka": ["bramka strona", *[f"{label} zablokowany" for label in ZAKAZANE]],
-    "langfuse": ["langfuse strona"],
     **{stack: [f"{p['name']} strona"] for stack, p in E2E.items() if p.get("after_deploy")},
 }
 # Stacks and components without a browser check, with the reason.

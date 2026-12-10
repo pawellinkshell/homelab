@@ -1,0 +1,9 @@
+# Wiedza invariants (HOM-1377). Checked by scripts/okf/service_facts.py against the stack's
+# docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+service: wiedza
+invariants:
+  - id: lan-only-on-ct101
+    why: The page shows every knowledge card; it is published only on the CT 101 LAN address, behind the one login.
+    check:
+      kind: ports_bound_to
+      ip: 192.168.51.12

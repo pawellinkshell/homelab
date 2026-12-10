@@ -1,15 +1,17 @@
-# Langfuse (CT 110) service agent (HOM-1053, owner decision in HOM-1049). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Not wired into Cezar yet; context injection is a separate issue.
+# Agent contract of module langfuse (HOM-1370, T8 of HOM-867). Moved from .ai/platform/services/langfuse/agent/;
+# the old .ai/cezar/services/langfuse/agent.yaml stays until T7 and this file wins over it (HOM-928).
 service: langfuse
 kind: service
-domain: agent-factory
+domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/platform/services/langfuse/agent/card.md
-  - .ai/platform/services/langfuse/agent/generated.md
+  - .ai/modules/langfuse/card.md
+  - .ai/modules/langfuse/generated.md
+  - .ai/modules/langfuse/deploy/DEPLOY.md
   - .ai/okf/langfuse.md
-  - .ai/cezar/domains/agent-factory.yaml
+  - .ai/domains/foundations/card.md
+  - .ai/domains/foundations/wiring.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []               # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -18,7 +20,7 @@ tools:
     - ssh pve-op snapshot 110
     - ssh pve-op app-diff langfuse
     - ssh pve-op app-deploy langfuse
-write_paths: [deploy/langfuse/**, docs/langfuse.md, .ai/okf/langfuse.md, .ai/platform/services/langfuse/agent/card.md, .ai/platform/services/langfuse/agent/generated.md]
+write_paths: [deploy/langfuse/**, docs/langfuse.md, .ai/okf/langfuse.md, .ai/modules/langfuse/**]
 never:
   - publish a port outside 192.168.51.27 or send traces outside the house
   - print langfuse.env or a langfuse key file

@@ -436,9 +436,13 @@ class Resolver(unittest.TestCase):
     """HOM-1153: stack paths come from scripts/smoke/stosy.py."""
 
     def test_a1_paths_of_today(self):
-        for n in sorted(os.listdir(os.path.join(ROOT, "deploy"))):
-            if os.path.isdir(os.path.join(ROOT, "deploy", n)):
-                self.assertEqual(sf.inputs_of(n)[0], f"deploy/{n}/", n)
+        # HOM-1365: tracked files only, so an untracked __pycache__ of a moved stack is no stack
+        tracked = subprocess.run(["git", "ls-files", "--", "deploy"], cwd=ROOT, capture_output=True,
+                                 text=True, encoding="utf-8", check=True).stdout.splitlines()
+        names = sorted({rel.split("/")[1] for rel in tracked if rel.count("/") > 1})
+        self.assertTrue(names)
+        for n in names:
+            self.assertEqual(sf.inputs_of(n)[0], f"deploy/{n}/", n)
 
     def test_a2_new_place(self):
         d = tempfile.TemporaryDirectory()
