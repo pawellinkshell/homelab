@@ -5,7 +5,7 @@ service: homepage
 domain: platform
 code_refs: [.ai/modules/homepage/kod/**, scripts/homepage/**, scripts/audyt/**, .claude/skills/frontend-design/**, .ai/cezar/services/homepage/events.yaml, .ai/cezar/services/homepage/invariants.yaml, .ai/cezar/services/homepage/agent.yaml]
 docs: [.ai/modules/homepage/kod/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T15:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T15:30:00Z}
 stale_after: "2027-02-11"
 ---
 # Homepage: dashboard in CT 109
