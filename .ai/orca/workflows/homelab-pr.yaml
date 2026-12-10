@@ -302,11 +302,16 @@ nodes:
       if brak:
           sys.exit("dowody: no evidence for %s (BRAK): no PR, the run reports to the owner"
                    % ", ".join(brak))
-      # A backticked anchor goes whole; a bare one keeps the backticks of a command around it.
-      anchor = re.compile(r"`[\w./-]+:[0-9]+(?:-[0-9]+)?`|[\w./-]+:[0-9]+(?:-[0-9]+)?")
-      # Each form needs its content: a result after the arrow, hex, both SHAs, a reason after N/A:.
-      form = re.compile(r"`[^`]*[^`\s][^`]*`\s*(?:→|->)\s*\w|\bcommit [0-9a-f]{7,40}\b"
-                        r"|czerwony @[0-9a-f]{7,40}\s*(?:→|->)\s*zielony @[0-9a-f]{7,40}\b|^N/A\s*:\s*\w", re.I)
+      # A backticked anchor goes whole; a bare one keeps the backticks of a command around it. The
+      # name needs a letter (`12:30` is a result); a list of anchors goes with its connectors.
+      one = r"(?=`?[\w./-]*[A-Za-z])(?:`[\w./-]+:[0-9]+(?:-[0-9]+)?`|[\w./-]+:[0-9]+(?:-[0-9]+)?)"
+      anchor = re.compile(r"%s(?:\s*(?:[,;+&]|(?:i|oraz|and)\b)\s*%s)*" % (one, one))
+      # Each form needs its content: a result after the arrow, hex, both SHAs, a reason after N/A.
+      # Narrower than kryteria-dowody on purpose (HOM-1444): a command needs its result, a SHA the
+      # word `commit`, and a file:line is no command. N/A takes the checker's separators and case.
+      form = re.compile(r"`[^`]*[^`\s][^`]*`\s*(?:→|->)\s*(?:\w|`[^`\s])|\bcommit [0-9a-f]{7,40}\b"
+                        r"|czerwony @[0-9a-f]{7,40}\s*(?:→|->)\s*zielony @[0-9a-f]{7,40}\b"
+                        r"|^(?-i:N/A)\s*[:(–—-]\s*\w.{2,}", re.I)
       none = [k.strip() for k, eq, v in pairs if not form.search(anchor.sub("", v).strip())]
       if none:
           sys.exit("dowody: no evidence for %s: no command with its result, commit SHA, red and green "
@@ -365,11 +370,16 @@ nodes:
       if brak:
           sys.exit("dowody: no evidence for %s (BRAK): no PR, the run reports to the owner"
                    % ", ".join(brak))
-      # A backticked anchor goes whole; a bare one keeps the backticks of a command around it.
-      anchor = re.compile(r"`[\w./-]+:[0-9]+(?:-[0-9]+)?`|[\w./-]+:[0-9]+(?:-[0-9]+)?")
-      # Each form needs its content: a result after the arrow, hex, both SHAs, a reason after N/A:.
-      form = re.compile(r"`[^`]*[^`\s][^`]*`\s*(?:→|->)\s*\w|\bcommit [0-9a-f]{7,40}\b"
-                        r"|czerwony @[0-9a-f]{7,40}\s*(?:→|->)\s*zielony @[0-9a-f]{7,40}\b|^N/A\s*:\s*\w", re.I)
+      # A backticked anchor goes whole; a bare one keeps the backticks of a command around it. The
+      # name needs a letter (`12:30` is a result); a list of anchors goes with its connectors.
+      one = r"(?=`?[\w./-]*[A-Za-z])(?:`[\w./-]+:[0-9]+(?:-[0-9]+)?`|[\w./-]+:[0-9]+(?:-[0-9]+)?)"
+      anchor = re.compile(r"%s(?:\s*(?:[,;+&]|(?:i|oraz|and)\b)\s*%s)*" % (one, one))
+      # Each form needs its content: a result after the arrow, hex, both SHAs, a reason after N/A.
+      # Narrower than kryteria-dowody on purpose (HOM-1444): a command needs its result, a SHA the
+      # word `commit`, and a file:line is no command. N/A takes the checker's separators and case.
+      form = re.compile(r"`[^`]*[^`\s][^`]*`\s*(?:→|->)\s*(?:\w|`[^`\s])|\bcommit [0-9a-f]{7,40}\b"
+                        r"|czerwony @[0-9a-f]{7,40}\s*(?:→|->)\s*zielony @[0-9a-f]{7,40}\b"
+                        r"|^(?-i:N/A)\s*[:(–—-]\s*\w.{2,}", re.I)
       none = [k.strip() for k, eq, v in pairs if not form.search(anchor.sub("", v).strip())]
       if none:
           sys.exit("dowody: no evidence for %s: no command with its result, commit SHA, red and green "

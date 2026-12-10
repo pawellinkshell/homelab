@@ -325,6 +325,20 @@ class Pass(unittest.TestCase):
         self.assertIn("stan nieznany", li.call_args[0][1])
         self.assertIn("PR cofającego nie ma: stan po przerwaniu", li.call_args[0][1])
 
+    def test_silent_ssh_holds_the_stack(self):
+        """HOM-1265 A4: wdroz.py exit 1 with the unknown-state marker: issue and hold, no
+        „wycofany”, no revert PR, no claim that the smoke ran."""
+        out = f"wdroz: app-rollback x: {r.UNKNOWN_STATE}\n{r.ROLLED}"
+        self.assertIsNone(r.rollback_state(out))
+        with mock.patch.object(r, "linear_issue", return_value=("HOM-1", "u")) as li, \
+                mock.patch.object(r, "revert_pr") as rp:
+            _, _, revert = r.fail_report("homepage", {"prs": [1], "commits": ["a"]}, out, "h", False)
+        rp.assert_not_called()
+        self.assertIsNone(revert)
+        self.assertIn("stan nieznany", li.call_args[0][1])
+        self.assertNotIn("Test działania miał", li.call_args[0][1])
+        self.assertIn("stan stosu jest nieznany", li.call_args[0][2])
+
     def test_owner_ask_links_the_renovate_pr(self):
         """HOM-1192 B5: in a mixed batch the release notes are the Renovate PR's."""
         with mock.patch.object(r, "linear_issue", return_value=("HOM-1", "u")) as li:
@@ -863,6 +877,18 @@ class LinearKey(unittest.TestCase):
         with mock.patch.object(r, "linear", linear):  # accepted at last: no second issue
             self.assertEqual(r.linear_issue("T", "D", "ask", key="renowacja:x:rej"), ("HOM-1", "u1"))
         self.assertEqual(len(issues), 1)
+
+    def test_issue_create_without_issue_is_a_fail(self):
+        """HOM-1260: `issue: null` without a GraphQL error takes the callers' „Linear down” path."""
+        linear, _, comments = self.fake_linear()
+
+        def empty(query, variables=None):
+            if "issueCreate" in query:
+                return {"issueCreate": {"issue": None}}
+            return linear(query, variables)
+        with mock.patch.object(r, "linear", empty), self.assertRaises(r.Fail):
+            r.linear_issue("T", "D", "ask", key="renowacja:x:null")
+        self.assertEqual(comments, [])
 
     def test_stack_key_uses_newest_commit(self):
         self.assertEqual(r.stack_key("renowacja", "jellyfin", {"commits": ["a" * 40, "b" * 40]}),
