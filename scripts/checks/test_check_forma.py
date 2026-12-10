@@ -144,6 +144,28 @@ class PrTests(unittest.TestCase):
         self.assertEqual([c[0] for c in commits], ["bbb2222"])
         self.assertEqual(cf.commits_findings(commits), [])
 
+    def test_hom1320_pr_mode_reads_modes_of_a_stack_move(self):  # HOM-1320 A1, PR mode
+        old, new, base, head, mb = "deploy/spliit/x.yml", ".ai/modules/spliit/kod/x.yml", "b" * 40, "c" * 40, "d" * 40
+        move = {"filename": new, "status": "renamed", "previous_filename": old, "changes": 0}
+        for mode, want in (("100644", "B"), ("100755", "C")):
+            api = {"repos/{owner}/{repo}/pulls/7": {"base": {"sha": base}, "head": {"sha": head}},
+                   "repos/{owner}/{repo}/compare/%s...%s" % (base, head): {"merge_base_commit": {"sha": mb}},
+                   "repos/{owner}/{repo}/git/trees/%s?recursive=1" % mb: {"tree": [{"path": old, "mode": "100644"}]},
+                   "repos/{owner}/{repo}/git/trees/%s?recursive=1" % head: {"tree": [{"path": new, "mode": mode}]}}
+
+            def gh(*args):
+                if args[:2] == ("pr", "view"):
+                    return json.dumps({"title": "t", "body": "b", "commits": []})
+                if len(args) == 2:  # automerge.add_modes() reads
+                    return json.dumps(api[args[1]])
+                return json.dumps(move) + "\n" if "/files" in args[2] else ""
+            old_gh, cf.gh = cf.gh, gh
+            try:
+                files = cf.gh_pr(7)[2]
+            finally:
+                cf.gh = old_gh
+            self.assertEqual(cf.klasa(files), want, mode)
+
     def test_commit_prefix(self):
         out = cf.commits_findings([("abcdef1234", "Add x", "", None)])
         self.assertTrue(out and out[0].startswith("commit abcdef1: "), out)
@@ -261,7 +283,7 @@ class GitFilesTests(unittest.TestCase):
         self.commit({"docs/x.md": b"a\n"})
         self.assertEqual(cf.git_files(self.base), [
             {"filename": "a\tż.yml", "status": "renamed", "previous_filename": self.OLD_NAME,
-             "changes": 0},  # HOM-1278: an exact rename (R100) has no changed lines
+             "changes": 0, "previous_mode": "100644", "mode": "100644"},  # HOM-1278: R100, no lines
             {"filename": "docs/x.md", "status": "added"}])
 
     def test_pure_stack_move_keeps_class_b(self):  # HOM-1278: check_forma sees `changes` of a move
@@ -270,9 +292,19 @@ class GitFilesTests(unittest.TestCase):
         os.rename(os.path.join(cf.ROOT, self.OLD_NAME), os.path.join(cf.ROOT, new))
         self.commit({})
         files = cf.git_files(self.base)
-        self.assertEqual(files, [{"filename": new, "status": "renamed",
-                                  "previous_filename": self.OLD_NAME, "changes": 0}])
+        self.assertEqual(files, [{"filename": new, "status": "renamed", "previous_filename": self.OLD_NAME,
+                                  "changes": 0, "previous_mode": "100644", "mode": "100644"}])
         self.assertEqual(cf.klasa(files), "B")
+
+    def test_hom1320_stack_move_with_another_mode_is_class_c(self):  # HOM-1320 A1, git mode
+        new = ".ai/modules/spliit/kod/ź.yml"
+        os.makedirs(os.path.join(cf.ROOT, ".ai/modules/spliit/kod"))
+        os.rename(os.path.join(cf.ROOT, self.OLD_NAME), os.path.join(cf.ROOT, new))
+        os.chmod(os.path.join(cf.ROOT, new), 0o755)
+        self.commit({})
+        files = cf.git_files(self.base)
+        self.assertEqual((files[0]["previous_mode"], files[0]["mode"]), ("100644", "100755"))
+        self.assertEqual(cf.klasa(files), "C")
 
     def test_link_only_stack_move_keeps_class_b(self):  # HOM-1319 A1/A3: forma agrees with the label
         new = ".ai/modules/spliit/kod/README.md"
