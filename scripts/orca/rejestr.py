@@ -300,10 +300,33 @@ def start(workflow, task=None, pr=None, issue=None, title=None, src=None):
     return m.group(1)
 
 
+def _main_workflow(repo, rel=".ai/orca/workflows/agent-eval-rfc.yaml"):
+    """HOM-1406 p. 3: a local start walks `repo`'s workflow file, and automerge trusts only a run
+    whose workflowSha is main's, so another file would spend a run that can never count.
+    shortcut: compares with this clone's origin/main as last fetched, so a stale ref refuses (or
+    lets through) until the next fetch; upgrade if that ever blocks merge-guard's main-ro."""
+    try:
+        with open(os.path.join(repo, rel), "rb") as f:
+            mine = f.read()
+        main = subprocess.run(["git", "-C", repo, "show", "origin/main:" + rel],
+                              capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise RejestrError("start-eval: cannot compare %s with origin/main: %s" % (rel, e))
+    if main.returncode:
+        raise RejestrError("start-eval: cannot read %s of origin/main in %s: %s"
+                           % (rel, repo, main.stderr.decode(errors="replace").strip()[-200:]))
+    if main.stdout != mine:
+        raise RejestrError("start-eval: %s in %s differs from origin/main, so the run would not be "
+                           "trusted; start it from a clone at main" % (rel, repo))
+
+
 def start_eval(pr, head, src=None):
     """HOM-761: start agent-eval-rfc for one PR head (the merge gate reads its result)."""
     if not re.match(r"^[0-9a-f]{40}$", head or ""):
         raise RejestrError("head must be a full commit SHA, got %r" % head)
+    src = src or zrodlo()
+    if src[0] == "local":
+        _main_workflow(os.path.expanduser(os.environ.get("ORCA_REPO") or ROOT))
     return start("agent-eval-rfc", task="PR: #%d\nHead: %s\n" % (pr, head), pr=pr,
                  title="agent-eval-rfc: PR #%d %s" % (pr, head[:7]), src=src)
 

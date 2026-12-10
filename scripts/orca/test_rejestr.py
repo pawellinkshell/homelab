@@ -130,6 +130,39 @@ class LocalTest(Base):
         self.assertEqual(args[args.index("--pr") + 1], "7")
         self.assertEqual(runs_dir, self.dir)
 
+    def test_hom1450_a1_local_start_eval_needs_mains_workflow(self):
+        """HOM-1406 p. 3: a local start-eval from a clone whose agent-eval-rfc.yaml differs from
+        origin/main gives an untrusted run (workflowSha), so it is refused; a git error refuses too."""
+        import subprocess
+        repo = os.path.join(self.tmp.name, "repo")
+        wf = os.path.join(repo, ".ai", "orca", "workflows", "agent-eval-rfc.yaml")
+        os.makedirs(os.path.dirname(wf))
+        os.makedirs(os.path.join(repo, "scripts", "orca"))
+        started = os.path.join(self.tmp.name, "started")
+        with open(os.path.join(repo, "scripts", "orca", "przebieg"), "w") as f:
+            f.write("open(%r, 'w').close()\nprint('run 0123456789ab  workflow agent-eval-rfc')\n" % started)
+        os.environ["ORCA_REPO"] = repo
+        self.addCleanup(os.environ.pop, "ORCA_REPO", None)
+        head = "d" * 40
+        with self.assertRaisesRegex(rejestr.RejestrError, "origin/main"):  # not a git repo yet
+            rejestr.start_eval(7, head)
+        git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "core.autocrlf=false", "-c", "user.name=t", "-c", "user.email=t@t"]
+                                        + list(a), check=True, capture_output=True)
+        with open(wf, "w") as f:
+            f.write("name: agent-eval-rfc\n")
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-q", "-m", "main")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        with open(wf, "a") as f:
+            f.write("# branch change\n")
+        with self.assertRaisesRegex(rejestr.RejestrError, "differs from origin/main"):
+            rejestr.start_eval(7, head)
+        self.assertFalse(os.path.exists(started))
+        git("checkout", "-q", "--", ".ai")
+        self.assertEqual(rejestr.start_eval(7, head), "0123456789ab")
+        self.assertTrue(os.path.exists(started))
+
     def test_start_refuses_other_workflows(self):
         with self.assertRaises(rejestr.RejestrError):
             rejestr.start("host-op", task="x")

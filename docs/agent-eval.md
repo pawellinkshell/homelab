@@ -148,6 +148,8 @@ python3 scripts/orca/rejestr.py start-eval --pr <N> --head <pełny SHA>
 python3 scripts/orca/rejestr.py get <id przebiegu>
 ```
 
+Z lokalnym rejestrem `start-eval` uruchamia workflow z pliku klonu, w którym działa (`ORCA_REPO`, inaczej ten klon). Gdy `.ai/orca/workflows/agent-eval-rfc.yaml` różni się tam od `origin/main` albo gita nie da się odczytać, polecenie odmawia i nic nie startuje: taki przebieg miałby inne `workflowSha` niż `main`, więc `automerge` by go nie uznał ([HOM-1450](https://linear.app/pawel-linkshell-homelab/issue/HOM-1450)). Uruchamiaj je z klonu na `main`.
+
 Przebieg Orca dostaje w zadaniu linię `Head: <SHA>`. Krok `checkout` ([`scripts/orca/eval-glowa`](https://github.com/pawellinkshell/homelab/blob/main/scripts/orca/eval-glowa)) sprawdza, że głowica zawiera `origin/main`, i wystawia ją z folderem `.ai/modules/agent-eval/kod` wziętym z `main`. Klucz, skrypt oceny i sama `eval-glowa` pochodzą z `main`, więc PR nie osłabi własnego testu. Krok `grade` kończy raport linią `EVAL-RESULT: {"suite", "head", "cases", "fail"}`. Taki przebieg nie dopisuje historii i nie pisze do Lineara. Przebieg bez linii `Head:` ocenia `main` jak dotąd.
 
 `automerge` nie scala PR z tymi ścieżkami (czyta macierz i workflow z `main`, a przebiegi z rejestru Orca, nie status z GitHuba), dopóki:
@@ -171,6 +173,8 @@ pct exec 103 -- sh -c 'umask 022; mkdir -p /etc/homelab; echo "<pełny SHA> HOM-
 ```
 
 Wyjątek dotyczy tylko ewaluacji (CI, recenzja i klasa ryzyka obowiązują dalej), nowy commit go unieważnia, a log `automerge` zapisuje `eval_run: override`.
+
+PR, który przenosi klucz albo skrypt oceny (`.ai/modules/agent-eval/kod/`), nie przejdzie własnej ewaluacji: ocenia go kod i klucz z `main`, które nie znają nowych ścieżek. Kodu oceny nie zmieniamy pod takie jednorazowe przeniesienie ([HOM-1450](https://linear.app/pawel-linkshell-homelab/issue/HOM-1450)); krok przejściowy to wyjątek właściciela dla SHA tego PR z powodem `przeniesienie klucza`. Po scaleniu następne przebiegi biorą już nowe ścieżki z `main`.
 
 ### Granice
 
