@@ -958,10 +958,11 @@ class SameTextAfterSlimming(unittest.TestCase):
     head with every gate passed, for class A, B and C live and under the fuse, hash exactly as
     main 2350483 rendered them (`__main__.tick` then still set the row flag `k5`); the live
     footers since HOM-1206 say the eval runs before the reviews, and since HOM-1341 name review B
-    „Recenzja B” (only those texts changed)."""
-    MAIN = {"A-live": "12b54b89c51bcc1b", "A-shadow": "7f9e29e3c0e4c698",
-            "B-live": "329bc885465d1a47", "B-shadow": "93725cddf2eedadd",
-            "C-live": "11034ee6679d82ef", "C-shadow": "022939fd262ec63c"}
+    „Recenzja B” (only those texts changed). Since HOM-1216 the eval row
+    stands above the reviews: same lines, new order."""
+    MAIN = {"A-live": "2d4688056e1fb119", "A-shadow": "e9a2b50c2295d6bf",
+            "B-live": "83ca316f453e22dd", "B-shadow": "4e014bf747cc936c",
+            "C-live": "2eb48c5ddbe64910", "C-shadow": "c09007ad38d737dd"}
 
     @staticmethod
     def render(klasa, live):

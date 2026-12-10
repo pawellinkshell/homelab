@@ -68,8 +68,8 @@ GLYPH = {"PASS": "✅ PASS", "FAIL": "❌ FAIL", "w_toku": "⏳ w toku", "brak":
          "limit_recenzji": "⛔ limit recenzji (bez powtórki)",
          "odrzucona": "✅ odrzucona przez właściciela"}  # HOM-1251
 STAGE_NAMES = (("wejscie", "Wejście"), ("ci", "CI"), ("run_checks", "run_checks"),
-               ("recenzja_claude", "Recenzja Claude"), ("recenzja_b", "Recenzja B"),
-               ("ewaluacja", "Ewaluacja"))
+               ("ewaluacja", "Ewaluacja"),
+               ("recenzja_claude", "Recenzja Claude"), ("recenzja_b", "Recenzja B"))
 ACTION_PL = {"START": "start", "RETRY": "powtórka", "WAIT": "czeka", "RETURN_FOR_FIX": "do poprawki",
              "WAIT_PUSH": "czeka na nowy commit", "ESCALATE": "pytanie do właściciela",
              "ASK_OWNER_MERGE": "scalenie przez właściciela", "WAIT_OWNER": "czeka na właściciela",
