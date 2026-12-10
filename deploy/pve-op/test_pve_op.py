@@ -847,6 +847,12 @@ class DeployBase(unittest.TestCase):
                      "deploy/update-report/update-report.timer": "[Timer]\n"})
 
 
+class DeployBaseAsserts(DeployBase):
+    def test_failed_assertion_keeps_its_message(self):
+        """HOM-1215 A1: DeployBase keeps unittest's fail(), so a failed check reads as AssertionError."""
+        with self.assertRaisesRegex(AssertionError, "boom"):
+            self.fail("boom")
+
 
 class DeployRollback(DeployBase):
     """HOM-581: deploy-rollback undoes the last deploy of a component."""
