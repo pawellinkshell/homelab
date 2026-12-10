@@ -1,6 +1,6 @@
 # Navidrome
 
-Serwer muzyki z `/mnt/crucial/media/muzyka` ([HOM-98](https://linear.app/pawel-linkshell-homelab/issue/HOM-98)). Gra w przeglądarce i w aplikacjach Subsonic na iPhonie (np. Amperfy, Substreamer). Muzykę wgrywasz przez [FileBrowser Quantum](../../.ai/modules/filebrowser/kod/README.md) do `muzyka-do-importu/` (`albumy/` lub `single/`); [beets](../../.ai/modules/beets/kod/README.md) porządkuje tagi i przenosi ją do `muzyka/` ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)).
+Serwer muzyki z `/mnt/crucial/media/muzyka` ([HOM-98](https://linear.app/pawel-linkshell-homelab/issue/HOM-98)). Gra w przeglądarce i w aplikacjach Subsonic na iPhonie (np. Amperfy, Substreamer). Muzykę wgrywasz przez [FileBrowser Quantum](../../filebrowser/kod/README.md) do `muzyka-do-importu/` (`albumy/` lub `single/`); [beets](../../beets/kod/README.md) porządkuje tagi i przenosi ją do `muzyka/` ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)).
 
 | Pole | Wartość |
 |---|---|
@@ -73,4 +73,4 @@ Krótki plik WAV w `muzyka/`: skan znalazł 1 utwór, `search3` go zwrócił, a 
 ## Kopia i aktualizacje
 
 - Kopia: `data` i `ts-state` w `vzdump` CT 101; muzyka w nocnym backupie mediów na PBS ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)).
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../../../docs/aktualizacje.md).
