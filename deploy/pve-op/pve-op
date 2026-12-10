@@ -155,6 +155,7 @@ APP_DATA_DIR = re.compile(r"(?i)(.*data|.*[-_]state|.*[-_]store|.*cache|db|postg
                           r"thumbs|profile|encoded-video)")
 ROLLBACK_MAX_AGE = dt.timedelta(hours=24)  # app-rollback: only the last deploy, only this recent
 COMPOSE_TIMEOUT = 600                    # up -d may pull a new image
+RESTART_TIMEOUT = 120                    # one `compose restart` of every listed service (HOM-1448)
 BUILD_TIMEOUT = 900                      # compose build of a local image (HOM-417)
 STATE_TRIES, STATE_WAIT = 12, 5          # state check: up to 60 s for every container to run
 SLEEP = time.sleep
@@ -1541,7 +1542,7 @@ def compose_up(ct, root, restarts, entry, builds=()):
     new image), restarts, then wait until every service runs. None or (rc, why)."""
     steps = ([(app_compose(ct, root, "build", "--pull", *builds), BUILD_TIMEOUT)]
              if builds else []) + [(app_compose(ct, root, "up", "-d"), COMPOSE_TIMEOUT)] + \
-        [(app_compose(ct, root, "restart", x), COMPOSE_TIMEOUT) for x in restarts]
+        ([(app_compose(ct, root, "restart", *restarts), RESTART_TIMEOUT)] if restarts else [])
     for c, timeout in steps:
         rc = run(c, timeout).returncode
         if rc != 0:

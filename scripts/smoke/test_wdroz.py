@@ -262,6 +262,17 @@ class Wdroz(unittest.TestCase):
         self.assertEqual(self.go({"app-diff": (0, self.DIFF % "unchanged"), "app-deploy": (0, INSTALLED)},
                                  [PASS], flags=["--renovate"]), (0, ["app-diff", "app-deploy"]))
 
+    def test_ssh_timeout_covers_pve_op_compose_up(self):
+        """HOM-1448 A1: the longest pve-op compose_up (build, up -d, restarts, state check) fits SSH_TIMEOUT."""
+        import importlib.machinery
+        import importlib.util
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "deploy", "pve-op", "pve-op")
+        loader = importlib.machinery.SourceFileLoader("pve_op_limits", path)
+        po = importlib.util.module_from_spec(importlib.util.spec_from_loader("pve_op_limits", loader))
+        loader.exec_module(po)
+        worst = po.BUILD_TIMEOUT + po.COMPOSE_TIMEOUT + po.RESTART_TIMEOUT + po.STATE_TRIES * po.STATE_WAIT
+        self.assertLessEqual(worst, wdroz.SSH_TIMEOUT)
+
     def test_budget_is_below_renowacja_timeout(self):
         import renowacja
         self.assertLess(wdroz.BUDGET, renowacja.WDROZ_TIMEOUT)

@@ -59,8 +59,8 @@ STARTING_EXTRA = 6  # more attempts, WAIT s apart, while the only ❌ is "health
 DEPLOY_FAILED = 5
 MANUAL_FILES = 6  # not a pve-op exit (1-4), not DEPLOY_FAILED; --renovate: app-diff lists files besides docker-compose.yml, nothing deployed (HOM-1192)
 WAIT = 30
-# app-deploy and app-rollback: pve-op compose_up = build (900 s) + up -d (600 s) + state check (60 s),
-# with margin; shortcut: restarts (600 s each) are not counted until pve-op limits them, HOM-1448
+# app-deploy and app-rollback: pve-op compose_up = build (900 s) + up -d (600 s) + one restart step
+# (120 s) + state check (60 s) = 1680 s, with margin; test_wdroz checks the sum (HOM-1448)
 SSH_TIMEOUT = 1800
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCKER_TIMEOUT = 180
