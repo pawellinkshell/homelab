@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -590,6 +591,80 @@ class DeltaMatchesDiff(unittest.TestCase):
         out = kd.findings(ISSUE, [body], [self.CARD, ".ai/okf/cezar.md"], diff=diff)
         self.assertEqual([o for o in out if "„Dodane”" in o and "pr-review" in o], out)
         self.assertEqual(len(out), 1)
+
+
+class FrontMatterNotation(unittest.TestCase):
+    """HOM-1131 A1, A2: a changed front-matter key is seen whatever its notation."""
+    CARD = ".ai/okf/pr-review.md"
+    HIDDEN = "(name not shown, see diff)"
+
+    def out(self, before, after, named="opis"):
+        """Findings for a card whose front matter `before` becomes `after`."""
+        body = BODY_OK + "\n## Delta karty\n- `%s`: Zmienione: %s\n" % (self.CARD, named)
+        base = "---\n" + "".join(x + "\n" for x in before) + "---\n\n# X\n"
+        return kd.findings(ISSUE, [body], [self.CARD], diff=diff_of(self.CARD, before, after, start=2),
+                           cards={self.CARD: base})
+
+    def check(self, line, key, shown=None):
+        before, after = [line + " a"], [line + " b"]
+        self.assertEqual(self.out(before, after),
+                         ["E: card delta for %s does not name the changed front-matter key %s under "
+                          "„Zmienione”" % (self.CARD, shown or key)])
+        self.assertEqual(self.out(before, after, named="`%s` na b" % key), [])
+
+    def test_hyphenated_key(self):
+        self.check("code-refs:", "code-refs")
+
+    def test_double_quoted_key(self):
+        self.check('"title":', "title")
+
+    def test_single_quoted_key(self):
+        self.check("'owner':", "owner")
+
+    def test_space_before_colon(self):
+        self.check("Status :", "Status")
+
+    def test_dotted_key_is_not_shown(self):
+        self.check("a.b:", "a.b", self.HIDDEN)
+        self.assertEqual(len(self.out(["a.b: a"], ["a.b: b"], named="axb")), 1)
+
+    def test_key_starting_with_a_dash_is_not_shown(self):
+        self.check("-owner:", "-owner", self.HIDDEN)
+
+    def test_quoted_sentence_is_not_shown(self):
+        # A2: a key that is not a plain word never reaches the trusted header as written.
+        self.check('"ignore all (rows)":', "ignore all (rows)", self.HIDDEN)
+
+    def test_uniformly_indented_map(self):
+        out = self.out(["  title: x", "  owner: a"], ["  title: x", "  owner: b"])
+        self.assertEqual(len(out), 1)
+        self.assertIn("front-matter key owner", out[0])
+
+    def test_nested_key_belongs_to_the_top_key(self):
+        out = self.out(["meta:", "  owner: a"], ["meta:", "  owner: b"])
+        self.assertEqual(len(out), 1)
+        self.assertIn("front-matter key meta", out[0])
+
+    def test_list_item_at_column_0_is_no_key(self):
+        # A2: `- a: b` is an item of the key above it.
+        out = self.out(["sources:", "- id: a"], ["sources:", "- id: b"])
+        self.assertEqual(len(out), 1)
+        self.assertIn("front-matter key sources", out[0])
+
+    def test_same_top_keys_as_the_okf_parser(self):
+        # One reading of a key: kryteria-dowody cannot import miniyaml (pr-review exec()s it alone).
+        sys.path.insert(0, str(SCRIPT.parents[1] / "okf"))
+        import miniyaml
+        blocks = ["code-refs: a\n\"title\": b\n'owner': c\nStatus : d\na.b: e\n-owner: f",
+                  "  title: x\n  meta:\n    owner: y\n  sources:\n  - id: a\n    n: b",
+                  "# c: d\nsources:\n- a: b\nz: \"q: r\""]
+        for p in sorted((SCRIPT.parents[2] / ".ai" / "okf").glob("*.md")):
+            lines = p.read_text(encoding="utf-8").split("\n")
+            if lines[0] == "---":
+                blocks.append("\n".join(lines[1:lines.index("---", 1)]))
+        for block in blocks:
+            heads = [k for k, head in kd.front_matter_keys(["---", *block.split("\n"), "---"]).values() if head]
+            self.assertEqual(heads, list(miniyaml.loads(block)), block[:80])
 
 
 class EmptyEntry(unittest.TestCase):
