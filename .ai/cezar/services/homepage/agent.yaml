@@ -20,7 +20,7 @@ tools:
   host:
     - ssh pve-op app-diff homepage
     - ssh pve-op app-deploy homepage
-write_paths: [deploy/homepage/**, scripts/homepage/**, scripts/audyt/**, docs/service-addresses.md, .ai/modules/homepage/**]  # equal to the module agent (HOM-928, HOM-1412)
+write_paths: [.ai/modules/homepage/kod/**, scripts/homepage/**, scripts/audyt/**, docs/service-addresses.md, .ai/modules/homepage/**]  # equal to the module agent (HOM-928, HOM-1412)
 never:
   - source /opt/homepage/.env or paste a quoted value into it
   - put shell commands or addresses into tile descriptions

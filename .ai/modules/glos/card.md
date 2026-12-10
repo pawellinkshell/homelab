@@ -4,7 +4,7 @@ description: Module glos - Polish voice assistant stack (Wyoming Piper, Speech-t
 parent: home
 code_refs: [deploy/glos/**]
 docs: [deploy/glos/README.md, docs/asystent-glosowy.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:21:03Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: glos
@@ -22,7 +22,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `voice`, „Asystent g
 - Weekly takeovers: timer `ct103-glos-przejecia` (CT 103, Monday 06:40) runs `przejecia.py --cron`, which reads `/opt/pytania/stan/przejecia.jsonl` over `ssh docker`, groups 7 days, and turns commands seen ≥ 2 times with one known HA intent into dictionary entries (category `przejecia`, only when hassil confirms); others go to a comment list. Something new = one HOM issue + PR; nothing new = nothing. Logs carry counts only; memory 90 days in `~/.local/state/glos-przejecia/stan.json`. [`deploy/glos/przejecia.py:1-48`; `deploy/claude-usage/ct103-glos-przejecia.timer`]
 - Events: emits `voice.dictionary.extended`; consumes `voice.takeover.recorded`; recognised/unrecognised commands are proposed only (no carrier we read). Carriers: [events.yaml](@/agent/events.yaml); other sides: the domain `wiring.yaml`.
 - Backup: everything on the CT 101 disk (nightly vzdump `all=1`); voices, model and training data re-download and retrain when lost. Standard: [backup](okf:platform/standards/backup). [compose header; README „Aktualizacje i kopia”]
-- Monitoring: Gatus „Asystent głosowy” via the CT 101 health route `:8180/zdrowie/glos`; smoke `glos` (Wyoming `describe` → `info` with Polish on both ports). [`deploy/homepage/gatus/config.yaml:157-161`; `deploy/smoke/smoke.py:658`]
+- Monitoring: Gatus „Asystent głosowy” via the CT 101 health route `:8180/zdrowie/glos`; smoke `glos` (Wyoming `describe` → `info` with Polish on both ports). [Gatus config of the start panel; `deploy/smoke/smoke.py:658`]
 - Updates: images pinned by tag and digest; Renovate and WUD; renowacja deploys it (`AUTO`). [compose labels; `deploy/smoke/renowacja.py:72`]
 
 ## Glossary

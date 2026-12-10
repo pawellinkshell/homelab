@@ -76,7 +76,7 @@ Przypięte wersje są **dokładnie tymi, które działały** (porównane po `sha
 2. Jest nowsze wydanie, a PR Renovate czeka (sobota 06:00–09:59) albo wymaga zgody w Dependency Dashboard (wersja główna).
 3. Fałszywy alarm, gdy WUD proponuje inny wariant tagu niż ten w repo (np. `8.10.3-alpine3.23` zamiast `8.10.3-alpine`) albo wersję, którą `renovate.json` celowo blokuje (np. Gotenberg 9). Rozwiązanie: etykieta `wud.tag.include` w compose z tym samym wzorcem co w Renovate (`$$` to dosłowny `$`).
 
-Raporty i opisy obsługuje `hoststats` w CT 101. Szczegóły techniczne: [`deploy/homepage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/homepage#aktualizacje).
+Raporty i opisy obsługuje `hoststats` w CT 101. Szczegóły techniczne: [`.ai/modules/homepage/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/homepage/kod#aktualizacje).
 
 **Pierwszy odczyt (2026-11-07 13:28):**
 

@@ -1,7 +1,7 @@
 """Tile map of the audit page „Panel Homepage” built from the Homepage config (HOM-447).
 
 The first three columns (page, group, tile) and the row order come from
-deploy/homepage/config/services.yaml and the `layout` tabs in settings.yaml. The other columns are
+.ai/modules/homepage/kod/config/services.yaml and the `layout` tabs in settings.yaml. The other columns are
 curated in scripts/audyt/strony/homepage.json under "opisy_kafelkow", keyed "<group> / <tile>".
 A tile without a description, or a description without a tile, stops the build, so the page cannot
 drift from the panel: buduj.py --sprawdz then fails until homepage.json is updated.
@@ -14,8 +14,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SERVICES = ROOT / "deploy/homepage/config/services.yaml"
-SETTINGS = ROOT / "deploy/homepage/config/settings.yaml"
+SERVICES = ROOT / ".ai/modules/homepage/kod/config/services.yaml"
+SETTINGS = ROOT / ".ai/modules/homepage/kod/config/settings.yaml"
 SOURCE_KEY = "opisy_kafelkow"
 
 _GROUP = re.compile(r"^- (?P<name>[^#].*?):\s*$")

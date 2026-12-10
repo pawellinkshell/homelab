@@ -4,7 +4,7 @@ description: Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB
 domain: data-continuity
 code_refs: [deploy/nas/**]
 docs: [deploy/nas/README.md, docs/szybki-dysk-sieciowy.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T15:35:27Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-02-13"
 ---
 # NAS: CT 106 Samba on /mnt/szybki
@@ -18,7 +18,7 @@ Infra node card (tier 0): [infra/nodes/nas](../infra/nodes/nas/card.md).
 - Samba: SMB3 min, signing mandatory, `disable netbios`, `map to guest = never`, `hosts allow` LAN only, nftables only tcp/445 from 192.168.51.0/24 (Tailscale arrives SNATed via pve subnet router), `nmbd`/ssh off, `fruit` for Apple. Shares `wspolne` (@rodzina, setgid 2770), `prywatne-pawel`, `prywatne-wiktoria` (0700). Accounts uid 2001/2002, gid 2000, nologin.
 - Passwords: owner only, vault first, then `read -rs` | `pct exec 106 -- smbpasswd -s -a <user>` (README „Hasła”). Never in chat/repo/Linear.
 - Backup: CT system in vzdump; data `host/nas-auto` (card [backup](backup.md)). Health: `vzdump-check` `nas_check` (SMART + usage > 85 %).
-- Panel until the CT runs (HOM-425): tile „Dysk sieciowy” says „w przygotowaniu” without `ping`/PVE status, row CT 106 in „Systemy” via `LXC_PLANNED` in `hoststats.py`, no shortcut on panel „Dom” (commented out in `deploy/homepage/dom/services.yaml`). After HOM-281: restore ping + `proxmoxVMID: 106`, drop `LXC_PLANNED["106"]`, uncomment the shortcut.
+- Panel until the CT runs (HOM-425): tile „Dysk sieciowy” says „w przygotowaniu” without `ping`/PVE status, row CT 106 in „Systemy” via `LXC_PLANNED` in `hoststats.py`, no shortcut on panel „Dom” (commented out in `.ai/modules/homepage/kod/dom/services.yaml`). After HOM-281: restore ping + `proxmoxVMID: 106`, drop `LXC_PLANNED["106"]`, uncomment the shortcut.
 - Not in pve-op yet: no deploy component; CT 106 not in pve-op targets or uu manifest until it exists (follow-up in HOM-281).
 
 ## Do

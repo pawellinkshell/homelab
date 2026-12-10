@@ -3,7 +3,7 @@
 
 Deterministic, no model. Sources, in this order:
   1. explicit paths in the issue text (title, description incl. „Agent notes”):
-     tokens like `deploy/homepage/config/services.yaml`, `scripts/agent/`, `CLAUDE.md`;
+     tokens like `.ai/modules/homepage/kod/config/services.yaml`, `scripts/agent/`, `CLAUDE.md`;
      kept when the path, its directory or a glob over it exists in the repo
      (a new file in an existing directory counts: "new": true); a bare file name
      (`run_checks.py`) counts when exactly one tracked file has that name;

@@ -6,7 +6,7 @@ Inputs (all from the repo, nothing from hosts):
                              lifecycle, mismatches, graph nodes/edges, extra schedules (cron, containers)
 - deploy/**/*.timer, *.timer.conf   systemd schedules (OnCalendar, OnUnitActiveSec) -> timeline
 - deploy/*/manifest.json, deploy/pve-op/policy.toml [apps] stacks   -> coverage: how each part deploys
-- deploy/homepage/config/services.yaml   -> coverage: Homepage tile; tile map of „Panel Homepage”
+- .ai/modules/homepage/kod/config/services.yaml   -> coverage: Homepage tile; tile map of „Panel Homepage”
                              (with settings.yaml tabs, kafelki.py, HOM-447)
 - docs/service-addresses.md   -> address table (service, host, IP, port, Tailscale)
 - .ai/okf/index.md   -> list of OKF cards
@@ -16,9 +16,9 @@ Inputs (all from the repo, nothing from hosts):
                              containers, dark factory, use cases, schedule, gaps; extra pages from
                              scripts/audyt/strony/*.json
 
-Output: deploy/homepage/audyt/index.html (full map) and deploy/homepage/audyt/<page>.html (served by
-Homepage from /app/public/audyt, see deploy/homepage/README.md „Audyt”). Mermaid itself is vendored
-by scripts/audyt/mermaid.py into deploy/homepage/audyt/lib/.
+Output: .ai/modules/homepage/kod/audyt/index.html (full map) and .ai/modules/homepage/kod/audyt/<page>.html (served by
+Homepage from /app/public/audyt, see .ai/modules/homepage/kod/README.md „Audyt”). Mermaid itself is vendored
+by scripts/audyt/mermaid.py into .ai/modules/homepage/kod/audyt/lib/.
 
 Usage (repo root):
     python3 scripts/audyt/buduj.py            # rebuild the page
@@ -39,7 +39,7 @@ import wdrozenia
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
-OUT = ROOT / "deploy/homepage/audyt/index.html"
+OUT = ROOT / ".ai/modules/homepage/kod/audyt/index.html"
 OUT_DIR = OUT.parent
 # keys of audyt.json used only by the small pages (HOM-422), kept out of the full map
 PAGE_KEYS = ("strony", "kontekst", "kontenery", "maszyny", "fabryka", "przypadki")
@@ -148,7 +148,7 @@ def deploy_components():
 def coverage(cfg):
     stacks = set(app_stacks())
     comps, _ = deploy_components()
-    services = (ROOT / "deploy/homepage/config/services.yaml").read_text(encoding="utf-8").lower()
+    services = (ROOT / ".ai/modules/homepage/kod/config/services.yaml").read_text(encoding="utf-8").lower()
     rows = []
     for name, d in wdrozenia.katalogi(ROOT).items():
         over = cfg.get(name, {})

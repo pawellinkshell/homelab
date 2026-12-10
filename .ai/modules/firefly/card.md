@@ -4,7 +4,7 @@ description: Module firefly - household ledger (Firefly III, Data Importer, bank
 parent: papers-and-money
 code_refs: [.ai/modules/firefly/kod/**, scripts/finanse/**]
 docs: [.ai/modules/firefly/kod/README.md, docs/finanse.md, docs/finanse-dokumenty.md, docs/finanse-zobowiazania.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T15:20:57Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: firefly
@@ -19,7 +19,7 @@ Tier 2 module of domain [papers-and-money](okf:domains/papers-and-money) (contex
 - Events: emits `finance.transactions.imported`, `finance.transaction.matched`, `finance.expense.shared`; consumes `bank.transactions.provided`, `mail.document.queued`, `paperless.receipt.read`, `finance.settlement.computed`. Carriers: [events.yaml](@/agent/events.yaml); who is on the other side: the domain `wiring.yaml`. [`.ai/cezar/services/firefly/events.yaml`; compose mounts]
 - Secrets: `/opt/firefly/.env` (600, names in `.env.example`), `eb-private.pem` (Enable Banking key, owner 33, mode 440), `sekrety/` (Firefly PAT `dokumenty-dopasowanie`, Paperless token, Spliit group file). Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/firefly/kod/.env.example`; compose comments]
 - Backup: everything on the CT 101 disk (nightly vzdump `all=1`), plus nightly `pg_dump -Fc` of db `firefly` and a tar of the `upload` volume to `pve:/mnt/crucial/zrzuty/firefly`. Standard: [backup](okf:platform/standards/backup). [`module.yaml` `backup.dump`; `deploy/nightly-backup/zrzuty-baz` `dump_postgres`]
-- Monitoring: Gatus „Firefly III” (`:8100/health`) and „Paragony → Spliit” (`/homelab/paragony/zdrowie`); smoke `firefly` (logowanie, API); Homepage tiles in [generated.md](@/generated.md). [`deploy/homepage/gatus/config.yaml`; `deploy/smoke/smoke.py`]
+- Monitoring: Gatus „Firefly III” (`:8100/health`) and „Paragony → Spliit” (`/homelab/paragony/zdrowie`); smoke `firefly` (logowanie, API); Homepage tiles in [generated.md](@/generated.md). [Gatus config of the start panel; `deploy/smoke/smoke.py`]
 - Updates: Renovate + WUD (`version-X.Y.Z` tags, python `3.13.x-alpine`); renowacja deploys it (`AUTO`); Firefly III migrates its database on start. [compose labels; `deploy/smoke/renowacja.py:72`; README „Aktualizacje”]
 - Scripts outside the stack (not in the manifest, run by hand): `scripts/finanse/` (bank CSV importers, categories, cash-flow, manual receipt reader; tests `test_*.py`). [`.ai/okf/finance.md` Facts; `.ai/modules/firefly/kod/manifest.json`]
 

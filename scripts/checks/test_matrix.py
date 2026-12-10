@@ -130,7 +130,7 @@ class TestSelection(unittest.TestCase):
 
     def test_poczta_by_shared_files(self):
         self.assertIn("poczta-tests", oracles(["scripts/jev/jev.py"]))
-        self.assertIn("poczta-tests", oracles(["deploy/homepage/hoststats/hoststats.py"]))
+        self.assertIn("poczta-tests", oracles([".ai/modules/homepage/kod/hoststats/hoststats.py"]))
 
     def test_macierz_change_lists_replay_as_advisory(self):  # HOM-384, HOM-859 A1
         """macierz-replay is advisory: the macierz type still names it, run_checks never runs it."""

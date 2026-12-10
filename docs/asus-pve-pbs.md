@@ -195,7 +195,7 @@ Homepage w CT 109 `krytyczne` (od [HOM-367](https://linear.app/pawel-linkshell-h
 | API PBS (`:8007`) | `homepage@pbs!homepage`, rola `Audit` | Zajętość `wd12`, nieudane zadania, czas ostatniej kopii każdej grupy |
 | Glances `glances-api@192.168.51.14` (`:61208`) | użytkownik `glances` + hasło | Temperatura CPU (`Package id 0`), zajętość `/` i `/mnt/datastore/wd12` |
 
-Sekrety są tylko w `/opt/homepage/.env` w CT 109. Szczegóły: [`deploy/homepage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/homepage) i [`deploy/glances`](https://github.com/pawellinkshell/homelab/tree/main/deploy/glances).
+Sekrety są tylko w `/opt/homepage/.env` w CT 109. Szczegóły: [`.ai/modules/homepage/kod`](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/homepage/kod) i [`deploy/glances`](https://github.com/pawellinkshell/homelab/tree/main/deploy/glances).
 
 ## Bateria
 

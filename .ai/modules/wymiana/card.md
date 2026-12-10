@@ -4,7 +4,7 @@ description: Module wymiana - second FileBrowser Quantum in CT 101 for file exch
 parent: personal-data
 code_refs: [.ai/modules/wymiana/kod/**]
 docs: [.ai/modules/wymiana/kod/README.md, docs/udostepnianie-plikow.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T17:34:44Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: wymiana
@@ -22,7 +22,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Secrets, names only: `/opt/wymiana/.env` (`TS_AUTHKEY`, used only while the node is logged out) and `/opt/wymiana/admin-password` (vault entry `Wymiana plików — admin`). Standard: [secrets](okf:platform/standards/secrets). [compose; `.env.example`; `docs/sekrety.md`]
 - Data: `/opt/wymiana/data` (`config.yaml` from the repo, `database.sqlite`) and `/opt/wymiana/ts-state` (node identity). [compose; README „Kopia i aktualizacje”]
 - Backup: `/opt/wymiana` in vzdump of CT 101; `/mnt/crucial/wymiana` and the cache have no nightly copy, on purpose for the temporary exchange files. Standard: [backup](okf:platform/standards/backup). [[generated.md](@/generated.md); README „Kopia i aktualizacje”; `.ai/okf/backup.md`]
-- Monitoring: Homepage tile „Wymiana plików (FileBrowser)” in group „Pliki”, its status from the metrics exporter for `filebrowser` and `tailscale`; smoke `wymiana` checks container state only, and there is no browser test. [`deploy/homepage/config/services.yaml`; `deploy/smoke/smoke.py`; `deploy/smoke/e2e.py` `BEZ_E2E`]
+- Monitoring: Homepage tile „Wymiana plików (FileBrowser)” in group „Pliki”, its status from the metrics exporter for `filebrowser` and `tailscale`; smoke `wymiana` checks container state only, and there is no browser test. [the start panel's services.yaml; `deploy/smoke/smoke.py`; `deploy/smoke/e2e.py` `BEZ_E2E`]
 - Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. [`renovate.json`; `deploy/smoke/renowacja.py` `AUTO`; `docs/aktualizacje.md`]
 
 ## Glossary

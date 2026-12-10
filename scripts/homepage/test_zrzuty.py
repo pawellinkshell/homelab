@@ -27,7 +27,7 @@ class Tabs(unittest.TestCase):
         self.assertEqual(zrzuty.tabs_from_settings(SETTINGS), ["Start", "Kopie i aktualizacje", "AI"])
 
     def test_repo_settings_has_pages(self):
-        path = os.path.join(os.path.dirname(__file__), "..", "..", "deploy", "homepage", "config", "settings.yaml")
+        path = os.path.join(os.path.dirname(__file__), "..", "..", ".ai", "modules", "homepage", "kod", "config", "settings.yaml")
         with open(path, encoding="utf-8") as fh:
             tabs = zrzuty.tabs_from_settings(fh.read())
         self.assertIn("Start", tabs)

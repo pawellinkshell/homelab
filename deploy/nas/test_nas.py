@@ -132,7 +132,7 @@ class Wiring(unittest.TestCase):
             self.assertRegex(f.read(), r"CT 106 `nas`.*`%s`" % re.escape(ip))
 
     def test_ct_in_homepage(self):
-        with open(os.path.join(ROOT, "deploy", "homepage", "hoststats", "hoststats.py")) as f:
+        with open(os.path.join(ROOT, ".ai", "modules", "homepage", "kod", "hoststats", "hoststats.py")) as f:
             self.assertIn('"ct106": "106"', f.read())
 
     def test_shell_syntax(self):

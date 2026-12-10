@@ -266,8 +266,8 @@ def constants(rel, *names):
     return [out[n] for n in names]
 
 
-UPDATES_PY = "deploy/homepage/hoststats/dziedziny/aktualizacje.py"
-DUMPS_PY = "deploy/homepage/hoststats/dziedziny/kopie.py"
+UPDATES_PY = ".ai/modules/homepage/kod/hoststats/dziedziny/aktualizacje.py"
+DUMPS_PY = ".ai/modules/homepage/kod/hoststats/dziedziny/kopie.py"
 BACKUP_SCRIPTS = ("immich-pbs-backup", "zrzuty-baz", "kopia-poza-domem")
 
 

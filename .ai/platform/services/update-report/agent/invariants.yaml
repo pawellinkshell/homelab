@@ -8,4 +8,4 @@ documented:
     enforced_by: test_update_report.py
   - id: source-ip
     rule: hoststats accepts the pve report only from .10 and the pbs report only from .14.
-    enforced_by: hoststats report endpoint (deploy/homepage)
+    enforced_by: hoststats report endpoint (.ai/modules/homepage/kod)
