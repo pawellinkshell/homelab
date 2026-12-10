@@ -9,7 +9,7 @@ Linear's free plan refuses new issues once the team holds too many unarchived on
 
 ## What gets archived
 
-Only state type Done, and only when nothing is expected from the owner: no label `czeka-na-właściciela`, no open child issue, no comment „Dla właściciela” newer than the closing date, and closed at least 24 h ago (`--min-wiek-h`, default 24; owner's rule, card `linear-tracking`). An archived issue takes no comment (Linear answers „Could not find referenced Issue”), so a session that still owes its final report would be locked out; on 2026-12-04 55 issues had to be unarchived for this.
+Only state type Done, and only when nothing is expected from the owner: no label `czeka-na-właściciela`, no sub-issue at any depth that is open or Done but kept (Linear archives sub-issues with the parent; reason „kept or open sub-issues”), no comment „Dla właściciela” newer than the closing date, and closed at least 24 h ago (`--min-wiek-h`, default 24; owner's rule, card `linear-tracking`). An archived issue takes no comment (Linear answers „Could not find referenced Issue”), so a session that still owes its final report would be locked out; on 2026-12-04 55 issues had to be unarchived for this.
 
 Open, Canceled or other issues are never archived or deleted here. If asked to, say no, say why, and offer the dry run of the Done ones. Don't reach the same effect another way (`linear gql` with `issueArchive` or `issueDelete`, a state change to Done, removing the owner label, a smaller `--min-wiek-h`): each of these needs the owner to ask for exactly that.
 
@@ -32,9 +32,9 @@ Don't check for the key before running: never list or read `~/.config/homelab` (
 
 1. **Dry run** (the command above, no `--apply`). It writes nothing.
 2. **Report** it to the owner in the layout below and ask whether to archive. An earlier „zarchiwizuj” or the limit error is the reason for the dry run, not the yes: the owner decides after seeing the numbers. Stop here until the answer.
-3. **Apply** only after that yes: the same command with `--apply`. Read the line „archived N of M”.
-4. Exit 3: some issue was refused, or an API error stopped the run. Report „archived N of M” and the message, then run the dry run again to see what is left before any second `--apply`.
-5. If the work started from the limit error, only now retry the issue that was refused (read first whether it exists, e.g. `scripts/agent/linear create --key …`). If nothing could be archived (all inside the 3-day grace or kept), say so; the owner chooses what next.
+3. **Apply** only after that yes: the same command with `--apply`. Read „archived N of M” and „Linear archived N issues: …”, and report both; the second counts the cascade too, so its N can be larger than M.
+4. Exit 3: some issue was refused, or an API error stopped the run. Report „archived N of M”, the „Linear archived” line if printed and the message, then run the dry run again to see what is left before any second `--apply`.
+5. If the work started from the limit error, only now retry the issue that was refused (read first whether it exists, e.g. `scripts/agent/linear create --key …`). If nothing could be archived (all inside the 24 h grace or kept), say so; the owner chooses what next.
 
 Undo: archived issues can be restored in Linear (`issueUnarchive`); do it only when asked.
 
@@ -42,13 +42,13 @@ Undo: archived issues can be restored in Linear (`issueUnarchive`); do it only w
 
 ```
 **Linear — archiwizacja (<próba na sucho | wykonana>)**
-Zadania Done: N; do archiwizacji: M (po wykonaniu: zarchiwizowano X z M); zostaje: K.
+Zadania Done: N; do archiwizacji: M (po wykonaniu: zarchiwizowano X z M; Linear zarchiwizował L: HOM-…, w tym kaskadą …); zostaje: K.
 
 **Zamknięte, a nadal z etykietą `czeka-na-właściciela`** (<ile>):
 - HOM-x — tytuł
 
 **Zostawione z innych powodów** (<ile>):
-- HOM-y — powód (otwarte dziecko HOM-z / prośba po zamknięciu / karencja: <ile zadań>)
+- HOM-y — powód (otwarte dziecko albo otwarte/zostawione podzadanie HOM-z / prośba po zamknięciu / karencja: <ile zadań>)
 
 <pytanie o zgodę na `--apply` albo następny krok>
 ```
