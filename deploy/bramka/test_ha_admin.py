@@ -516,6 +516,24 @@ class RoomLight(Base):
             cfg = json.load(open(os.path.join(d, n), encoding="utf-8"))
             self.assertTrue(cfg["alias"] and cfg["triggers"] and cfg["actions"], n)
 
+    def test_doorbell_automations(self):
+        """HOM-1421: offline > 1 h + recovery, low battery; HA state only, so no stream is opened."""
+        d = os.path.dirname(os.path.abspath(__file__))
+        man = json.load(open(os.path.join(d, "manifest.json"), encoding="utf-8"))
+        shipped = {f["src"] for f in man["files"]}
+        cfg = {}
+        for n in ("wizjer_siec", "wizjer_bateria"):
+            self.assertIn(f"automatyki/{n}.json", shipped)
+            cfg[n] = json.load(open(os.path.join(d, "automatyki", n + ".json"), encoding="utf-8"))
+        sensor = "sensor.hall_bialowieska_bateria"
+        off, back = cfg["wizjer_siec"]["triggers"]
+        self.assertEqual((off["entity_id"], off["to"], off["for"]), (sensor, "unavailable", {"hours": 1}))
+        self.assertEqual((back["entity_id"], back["from"]), (sensor, "unavailable"))
+        [low] = cfg["wizjer_bateria"]["triggers"]
+        self.assertEqual((low["trigger"], low["entity_id"], low["below"]), ("numeric_state", sensor, 20))
+        for c in cfg.values():
+            self.assertEqual([a["action"] for a in c["actions"]], ["notify.mobile_app_iphonejan"])
+
     def test_room_light_existing_title_updates_options(self):
         """HOM-477: same name again = options flow of that entry (entity id, area, aliases stay)."""
         self.ha.result = [{"entry_id": "X1", "title": "Światło salon"}]

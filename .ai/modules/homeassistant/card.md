@@ -4,7 +4,7 @@ description: Module homeassistant - Home Assistant OS in VM 100 (hub integration
 parent: home
 code_refs: [scripts/smart-home/**, deploy/bramka/automatyki/**]
 docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T17:44:26Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T18:26:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: homeassistant
@@ -19,7 +19,7 @@ No `generated.md`: `scripts/okf/service_facts.py` computes facts only for a modu
 - Split: in-system scenes stay in the vendor hub (~300 Aqara scenes on the M3); HA owns cross-system automations, notifications and the dashboard; one automation owner per device. [`.ai/okf/smart-home.md`]
 - Room lights: one gate-built template light `light.swiatlo_<room>` per area (Aqara relays power the Hue bulbs), plus „Barwa <room>” sensors and „Światło adaptacyjne <room>” switches; Assist sees only the room lights. Detail: [smart-home-lights](../../okf/smart-home-lights.md). [`.ai/okf/smart-home-lights.md`]
 - Areas and dashboard „Dom” (`dashboard-dom`): built by `scripts/smart-home/dom.py` from the HA registry and the Aqara rooms of the newest inventory export; `panel --zapisz` overwrites manual edits. [`scripts/smart-home/dom.py:1-22`]
-- Repo-held automations: `deploy/bramka/automatyki/{pranie,suszenie,zmywanie,piekarnik,sciemniacze}.json`, saved into HA by `scripts/agent/ha-admin automatyka <nazwa>`; same title keeps the HA id, else `homelab_<nazwa>`. Other HA config (`configuration.yaml`: HomeKit Bridge, REST sensors, Gatus webhook; custom sentences) lives only in the VM and is changed by the owner. [`docs/bramka-podgladu.md:88`; `.ai/okf/smart-home.md`]
+- Repo-held automations: `deploy/bramka/automatyki/{pranie,suszenie,zmywanie,piekarnik,sciemniacze,wizjer_siec,wizjer_bateria}.json`, saved into HA by `scripts/agent/ha-admin automatyka <nazwa>`; same title keeps the HA id, else `homelab_<nazwa>`. Other HA config (`configuration.yaml`: HomeKit Bridge, REST sensors, Gatus webhook; custom sentences) lives only in the VM and is changed by the owner. [`docs/bramka-podgladu.md:88`; `.ai/okf/smart-home.md`]
 - Agent access: writes only through the gate `ha-admin` (`http://192.168.51.25:8206/ha`, CT 103 only), which holds the HA admin token and allows a fixed list (aliases, areas, names, Assist exposure, registry and state reads, `light.turn_on/off`, room-light helpers, dashboard, repo automations); every call is logged in CT 108 `/var/log/bramka/ha-admin.log`. Read port 8204: non-admin user `bramka`, writes 403 (since 2026-12-05, HOM-247). [`scripts/agent/ha-admin:1-35`; `docs/bramka-podgladu.md:14-15,89`]
 - Device inventory: `scripts/smart-home/inwentarz.py` (`smart-home-inwentarz`) exports every hub and cloud to CT 103 `~/smart-home-inwentarz/` (never the repo or Linear); secrets in `~/.config/homelab/smart-home`. Detail: [smart-home-inventory](../../okf/smart-home-inventory.md). [`scripts/smart-home/inwentarz.py:1-35`]
 - Events: consumes `monitoring.summary.published` (REST sensors) and `monitoring.probe.failed` (Gatus webhook); emits none with a carrier. Carriers: [events.yaml](@/agent/events.yaml); the other side: the domain `wiring.yaml`.
