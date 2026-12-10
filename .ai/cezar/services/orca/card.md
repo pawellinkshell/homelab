@@ -5,7 +5,7 @@ service: orca
 domain: agent-factory
 code_refs: [deploy/orca/**, .ai/cezar/services/orca/events.yaml, .ai/cezar/services/orca/invariants.yaml, .ai/cezar/services/orca/agent.yaml]
 docs: [deploy/orca/README.md, docs/lenovo-pve.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T23:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T22:40:00Z}
 stale_after: "2027-02-22"
 ---
 # CT 104 `cezar` (Cezar task panel) (host agent card)
