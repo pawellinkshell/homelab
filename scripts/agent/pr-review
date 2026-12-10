@@ -96,7 +96,7 @@ that eval's PASS for the head, both reviews (also --drugi) get one more header l
 `V: model-prompt | M9: pass for head …`, which supersedes the PR body's eval claim;
 only a graded run id gives it, never the owner's override or `niepotrzebna`.
 HOM-1250: with MERGE_GUARD_EXECUTOR=1, PR_REVIEW_LIMIT=<n> is the run limit instead of MAX_RUNS
-(merge-guard's round budget + final head + syncs; never below MAX_RUNS, never past RUNS_CAP); the
+(merge-guard's round budget + final head + syncs; never below MAX_RUNS; HOM-1203: no cap); the
 same-SHA refusal (exit 6) still holds. A manual run keeps MAX_RUNS.
 
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
@@ -139,16 +139,16 @@ MARKERS = {False: "<!-- orca-pr-review run={run} sha={sha} verdict={verdict} -->
            True: "<!-- orca-pr-review-b run={run} sha={sha} verdict={verdict} -->"}
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
-RUNS_CAP = 14  # HOM-1250: merge_guard engine.ROUNDS_CAP + final head + MAX_SYNCS (a test compares)
 
 
 def run_limit():
     """HOM-1250: the run limit; merge-guard's executor passes its round budget in
-    PR_REVIEW_LIMIT, which never lowers MAX_RUNS nor passes RUNS_CAP."""
+    PR_REVIEW_LIMIT, which never lowers MAX_RUNS; no fixed cap, since past 11 rounds merge-guard
+    gives one round per fix head (HOM-1203)."""
     v = os.environ.get("PR_REVIEW_LIMIT", "")
     if os.environ.get("MERGE_GUARD_EXECUTOR") != "1" or not v.isdigit():
         return MAX_RUNS
-    return min(max(int(v), MAX_RUNS), RUNS_CAP)
+    return max(int(v), MAX_RUNS)
 NOT_COUNTED = {"cancelled", "canceled"}  # stopped before review: no verdict, no full cost
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)  # HOM-153: Claude usage-limit error
 INTERRUPTED = 7

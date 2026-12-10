@@ -754,7 +754,7 @@ class FailAndUnknown(unittest.TestCase):
         spent.append(result(CLAUDE, State.FAIL, sha=self.LAST, at=50))
         history = ((self.MB, (), "t0"), (self.LAST, (self.MB,), "t1")) + commits
         kw.setdefault("extra_rounds", engine.MAX_EXTRA)
-        return lambda *head: facts(*spent, intake(), *head, commits=history, **kw)
+        return lambda *head, **more: facts(*spent, intake(), *head, commits=history, **{**kw, **more})
 
     def test_hom1203_a1_a_fix_commit_past_the_cap_gets_one_round(self):
         """HOM-1203 A1: 11 rounds spent, a new head with a commit that changes the tree: its review
