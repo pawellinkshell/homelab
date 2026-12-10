@@ -1,9 +1,9 @@
 # Słownik poleceń głosowych po polsku (HOM-375): JEDNO źródło dla Speech-to-Phrase i agenta HA.
-# Z tego pliku `python3 deploy/glos/generuj.py` tworzy:
-#   - deploy/glos/zdania/pl/homelab.yaml     (Speech-to-Phrase: zdania, które rozpoznaje mowa),
-#   - deploy/glos/ha-zdania/pl/homelab.yaml  (HA custom_sentences: tylko to, czego wbudowany agent nie zna),
+# Z tego pliku `python3 .ai/modules/glos/kod/generuj.py` tworzy:
+#   - .ai/modules/glos/kod/zdania/pl/homelab.yaml     (Speech-to-Phrase: zdania, które rozpoznaje mowa),
+#   - .ai/modules/glos/kod/ha-zdania/pl/homelab.yaml  (HA custom_sentences: tylko to, czego wbudowany agent nie zna),
 #   - intent_script.yaml z odpowiedziami własnych intencji HA.
-# Pliki wynikowe edytuje tylko generator. Test `deploy/glos/test_slownik.py` (hassil + wbudowane polskie
+# Pliki wynikowe edytuje tylko generator. Test `.ai/modules/glos/kod/test_slownik.py` (hassil + wbudowane polskie
 # intencje HA) wymaga, żeby KAŻDE zdanie z `przyklady` trafiło w intencję po obu stronach.
 # Składnia szablonów: hassil: (a|b) wybór, [x] opcja, {lista} wartość z HA, <regula> = czasowniki niżej.
 language: pl

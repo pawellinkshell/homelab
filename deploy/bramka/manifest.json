@@ -9,6 +9,8 @@
     {"src": "automatyki/zmywanie.json", "dest": "/usr/local/lib/bramka/automatyki/zmywanie.json", "mode": "0644"},
     {"src": "automatyki/piekarnik.json", "dest": "/usr/local/lib/bramka/automatyki/piekarnik.json", "mode": "0644"},
     {"src": "automatyki/sciemniacze.json", "dest": "/usr/local/lib/bramka/automatyki/sciemniacze.json", "mode": "0644"},
+    {"src": "automatyki/wizjer_siec.json", "dest": "/usr/local/lib/bramka/automatyki/wizjer_siec.json", "mode": "0644"},
+    {"src": "automatyki/wizjer_bateria.json", "dest": "/usr/local/lib/bramka/automatyki/wizjer_bateria.json", "mode": "0644"},
     {"src": "Caddyfile", "dest": "/usr/local/lib/bramka/Caddyfile", "mode": "0644", "restart": ["bramka.service"]},
     {"src": "bramka.service", "dest": "/etc/systemd/system/bramka.service", "mode": "0644", "enable": ["bramka.service"]},
     {"src": "53bramka-docker", "dest": "/etc/apt/apt.conf.d/53bramka-docker", "mode": "0644"}

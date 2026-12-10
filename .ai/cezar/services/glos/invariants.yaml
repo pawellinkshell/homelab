@@ -1,5 +1,5 @@
 # Voice invariants (HOM-440). Checked by scripts/okf/service_facts.py against
-# deploy/glos/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/glos/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: glos
 invariants:
   - id: lan-only-on-ct101
@@ -10,4 +10,4 @@ invariants:
 documented:
   - id: phrases-only-through-pr
     rule: New voice phrases reach the dictionary only through a PR that passes test_slownik.py.
-    enforced_by: deploy/glos/test_slownik.py in run_checks.py, przejecia.py (hassil check before the PR)
+    enforced_by: .ai/modules/glos/kod/test_slownik.py in run_checks.py, przejecia.py (hassil check before the PR)

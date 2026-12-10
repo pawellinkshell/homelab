@@ -1,6 +1,6 @@
 # Asystent głosowy po polsku (Piper + Speech-to-Phrase)
 
-Lokalny polski asystent w Home Assistancie ([HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), rekomendacja: [Asystent głosowy po polsku](../../docs/asystent-glosowy.md)). Dwie usługi Wyoming w CT 101, z którymi łączy się HA (VM 100). Nagrania i odpowiedzi nie wychodzą z domu.
+Lokalny polski asystent w Home Assistancie ([HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), rekomendacja: [Asystent głosowy po polsku](../../../../docs/asystent-glosowy.md)). Dwie usługi Wyoming w CT 101, z którymi łączy się HA (VM 100). Nagrania i odpowiedzi nie wychodzą z domu.
 
 | Pole | Wartość |
 |---|---|
@@ -29,13 +29,13 @@ Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy god
 
 ### Słownik: jedno źródło (HOM-375)
 
-Zdanie działa tylko wtedy, gdy znają je oba elementy: Speech-to-Phrase i agent HA. Dlatego pliki zdań nie są edytowane ręcznie. Jedyne źródło to [`slownik/pl.yaml`](slownik/pl.yaml): synonimy czasowników, pokoje z miejscownikiem, nazwy urządzeń, AGD i kategorie poleceń, każda z zdaniami przykładowymi. Generator `python3 deploy/glos/generuj.py` tworzy z niego:
+Zdanie działa tylko wtedy, gdy znają je oba elementy: Speech-to-Phrase i agent HA. Dlatego pliki zdań nie są edytowane ręcznie. Jedyne źródło to [`slownik/pl.yaml`](slownik/pl.yaml): synonimy czasowników, pokoje z miejscownikiem, nazwy urządzeń, AGD i kategorie poleceń, każda z zdaniami przykładowymi. Generator `python3 .ai/modules/glos/kod/generuj.py` tworzy z niego:
 
 - `zdania/pl/homelab.yaml`: Speech-to-Phrase (montowany do kontenera);
 - `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD);
 - `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność);
 
-Test `test_slownik.py` (`python3 deploy/glos/test_slownik.py`, w `run_checks.py`; sam tworzy venv z `hassil`, `home-assistant-intents`, `pyyaml`) sprawdza, że pliki zgadzają się ze słownikiem i że **każde zdanie przykładowe** trafia w oczekiwaną intencję: w wbudowanych polskich intencjach HA plus `ha-zdania`, oraz w szablonach Speech-to-Phrase. Zdanie spoza przykładów nie wchodzi.
+Test `test_slownik.py` (`python3 .ai/modules/glos/kod/test_slownik.py`, w `run_checks.py`; sam tworzy venv z `hassil`, `home-assistant-intents`, `pyyaml`) sprawdza, że pliki zgadzają się ze słownikiem i że **każde zdanie przykładowe** trafia w oczekiwaną intencję: w wbudowanych polskich intencjach HA plus `ha-zdania`, oraz w szablonach Speech-to-Phrase. Zdanie spoza przykładów nie wchodzi.
 
 Nowe zdanie: dopisz szablon i przykład w `slownik/pl.yaml` (składnia [hassil](https://www.home-assistant.io/voice_control/custom_sentences_yaml/): `(a|b)` wybór, `[x]` opcja, `{area}` lista, `<wlacz>` synonimy czasownika), uruchom generator i test, PR. Po merge'u `app-deploy glos` restartuje Speech-to-Phrase, który trenuje model od nowa (1–3 min); pliki `ha-zdania/` trzeba wgrać do HA (niżej). Własną intencję HA dodawaj w `ha:` tylko, gdy wbudowana nie istnieje.
 
@@ -48,7 +48,7 @@ Polecenia, których Assist nie znał i które wykonał Claude (asystent „Polsk
 - Gdy jest coś nowego: jedno zadanie HOM na tydzień, PR `Closes HOM-n` (bez stopki „Generated with Claude Code”, HOM-613) ze słownikiem i plikami z `generuj.py`, komentarz z listą, a PR przejmuje sesja Sonnet (CI, przegląd, scalenie, `app-deploy glos`, prośba o wgranie `ha-zdania/` do HA, jeśli się zmieniły). Brak nowych pozycji: nic się nie dzieje.
 - Każde polecenie jest zgłaszane raz (pamięć 90 dni w `~/.local/state/glos-przejecia/stan.json` w CT 103). W dzienniku `journalctl -u ct103-zadanie@glos-przejecia` są tylko liczby, bez treści poleceń.
 
-Ręcznie: `python3 deploy/glos/przejecia.py --proba` (plan bez zmian, z treścią na ekranie; `--plik F` zamiast `ssh docker`). Timer uruchamia `przejecia.py --cron` z worktree na `origin/main`, a skrypt pracuje w świeżym worktree. Testy: `test_przejecia.py`, uruchamiane przez `test_slownik.py`.
+Ręcznie: `python3 .ai/modules/glos/kod/przejecia.py --proba` (plan bez zmian, z treścią na ekranie; `--plik F` zamiast `ssh docker`). Timer uruchamia `przejecia.py --cron` z worktree na `origin/main`, a skrypt pracuje w świeżym worktree. Testy: `test_przejecia.py`, uruchamiane przez `test_slownik.py`.
 
 ### Obszary i aliasy
 
@@ -81,7 +81,7 @@ Test: Ustawienia → Asystenci głosowi → ⋮ → Debuguj, albo Assist (ikona 
 
 ## Test pilota
 
-Lista 20 poleceń (w nawiasach przykładowe nazwy: zamień na swoje obszary i urządzenia). Dla każdego zapisz: trafione (tak / nie) i czas od końca mówienia do odpowiedzi. Wynik trafia do [dokumentu](../../docs/asystent-glosowy.md#wyniki-pilota).
+Lista 20 poleceń (w nawiasach przykładowe nazwy: zamień na swoje obszary i urządzenia). Dla każdego zapisz: trafione (tak / nie) i czas od końca mówienia do odpowiedzi. Wynik trafia do [dokumentu](../../../../docs/asystent-glosowy.md#wyniki-pilota).
 
 1. Jaką mamy godzinę
 2. Jaka jest dzisiejsza data
@@ -114,4 +114,4 @@ Próg z rekomendacji: co najmniej 80% trafień. Mniej → dodajemy faster-whispe
 
 ## Claude dla pytań spoza poleceń
 
-Projekt i warunki: [dokument](../../docs/asystent-glosowy.md#claude-dla-pytan) i [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). Ten stos go nie zawiera: wymaga nowego sekretu (token subskrypcji Claude).
+Projekt i warunki: [dokument](../../../../docs/asystent-glosowy.md#claude-dla-pytan) i [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). Ten stos go nie zawiera: wymaga nowego sekretu (token subskrypcji Claude).

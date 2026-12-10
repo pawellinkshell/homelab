@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Generator zdań głosowych z jednego słownika (HOM-375).
 
-Wejście:  deploy/glos/slownik/pl.yaml
-Wyjście:  deploy/glos/zdania/pl/homelab.yaml       (Speech-to-Phrase)
-          deploy/glos/ha-zdania/pl/homelab.yaml    (HA custom_sentences)
-          deploy/glos/ha-zdania/intent_script.yaml (odpowiedzi własnych intencji HA)
+Wejście:  .ai/modules/glos/kod/slownik/pl.yaml
+Wyjście:  .ai/modules/glos/kod/zdania/pl/homelab.yaml       (Speech-to-Phrase)
+          .ai/modules/glos/kod/ha-zdania/pl/homelab.yaml    (HA custom_sentences)
+          .ai/modules/glos/kod/ha-zdania/intent_script.yaml (odpowiedzi własnych intencji HA)
 
-Użycie: python3 deploy/glos/generuj.py          # zapisuje pliki
-        python3 deploy/glos/generuj.py --check  # kod wyjścia 1, gdy pliki różnią się od słownika
+Użycie: python3 .ai/modules/glos/kod/generuj.py          # zapisuje pliki
+        python3 .ai/modules/glos/kod/generuj.py --check  # kod wyjścia 1, gdy pliki różnią się od słownika
 Wymaga PyYAML (test_slownik.py sam przygotowuje venv).
 """
 import os
@@ -22,7 +22,7 @@ S2P_OUT = os.path.join(HERE, "zdania", "pl", "homelab.yaml")
 HA_OUT = os.path.join(HERE, "ha-zdania", "pl", "homelab.yaml")
 SCRIPT_OUT = os.path.join(HERE, "ha-zdania", "intent_script.yaml")
 
-HEADER = ("# GENEROWANY z deploy/glos/slownik/pl.yaml przez deploy/glos/generuj.py (HOM-375). Nie edytuj ręcznie:\n"
+HEADER = ("# GENEROWANY z .ai/modules/glos/kod/slownik/pl.yaml przez .ai/modules/glos/kod/generuj.py (HOM-375). Nie edytuj ręcznie:\n"
           "# zmień słownik i uruchom generator.\n")
 
 
@@ -121,7 +121,7 @@ def main(argv):
                     f.write(tresc)
     if "--check" in argv:
         if rozne:
-            print("Pliki nie zgadzają się ze słownikiem (uruchom deploy/glos/generuj.py): " + ", ".join(rozne))
+            print("Pliki nie zgadzają się ze słownikiem (uruchom .ai/modules/glos/kod/generuj.py): " + ", ".join(rozne))
             return 1
         print("OK: pliki zgodne ze słownikiem.")
         return 0

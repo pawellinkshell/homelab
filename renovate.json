@@ -59,7 +59,7 @@
         "deploy/paperless/docker-compose.yml", ".ai/modules/paperless/kod/docker-compose.yml",
         ".ai/modules/poczta/kod/docker-compose.yml",
         "deploy/ezviz-proxy/docker-compose.yml", ".ai/modules/ezviz-proxy/kod/docker-compose.yml",
-        "deploy/glos/docker-compose.yml", ".ai/modules/glos/kod/docker-compose.yml",
+        ".ai/modules/glos/kod/docker-compose.yml",
         "deploy/pytania/docker-compose.yml", ".ai/modules/pytania/kod/docker-compose.yml",
         "deploy/metryki/docker-compose.yml", ".ai/modules/metryki/kod/docker-compose.yml",
         "deploy/wiedza/docker-compose.yml", ".ai/modules/wiedza/kod/docker-compose.yml",
@@ -122,7 +122,7 @@
     },
     {
       "description": "Speech-to-Phrase asystenta głosowego tylko 1.4.x: nowsze wydania nie mają jeszcze polskiego modelu (HOM-13, HOM-259). Blokadę zdjąć, gdy nowa linia doda pl.",
-      "matchFileNames": ["deploy/glos/**", ".ai/modules/glos/kod/**"],
+      "matchFileNames": [".ai/modules/glos/kod/**"],
       "matchPackageNames": ["rhasspy/wyoming-speech-to-phrase"],
       "allowedVersions": "<1.5"
     },

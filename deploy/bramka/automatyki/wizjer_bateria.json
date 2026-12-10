@@ -1,0 +1,27 @@
+{
+  "alias": "Wizjer EZVIZ słaba bateria",
+  "description": "Jedno powiadomienie, gdy bateria wizjera spadnie poniżej 20% (HOM-1421).",
+  "mode": "single",
+  "triggers": [
+    {
+      "trigger": "numeric_state",
+      "entity_id": "sensor.hall_bialowieska_bateria",
+      "below": 20
+    }
+  ],
+  "conditions": [
+    {
+      "condition": "template",
+      "value_template": "{{ trigger.from_state.state | int(-1) >= 20 or\n   this.attributes.last_triggered is none or\n   (now() - this.attributes.last_triggered).days >= 7 }}"
+    }
+  ],
+  "actions": [
+    {
+      "action": "notify.mobile_app_iphonejan",
+      "data": {
+        "title": "Wizjer EZVIZ",
+        "message": "Bateria wizjera: {{ trigger.to_state.state }}%. Naładuj ją."
+      }
+    }
+  ]
+}

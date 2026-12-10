@@ -3,7 +3,7 @@ type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
 code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py, scripts/agent/ha-admin, .ai/platform/services/bramka/agent/events.yaml, .ai/platform/services/bramka/agent/invariants.yaml, .ai/platform/services/bramka/agent/agent.yaml]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T14:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T18:05:00Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-ops, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/bramka/ha_admin.py#L256-L298", x-homelab-sha: "14a12005c2a9"}
@@ -14,7 +14,7 @@ Infra compute card (tier 0): [infra/compute/bramka](../../../../infra/compute/br
 Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- CT 108 (container facts: compute card above): `bramka.service` runs `docker compose` from `/usr/local/lib/bramka` with `/etc/bramka/bramka.env`; changes via `ssh pve-op deploy bramka`. Image `caddy:2.11.9-alpine` pinned by digest, read-only rootfs, user 1000, no caps.
+- CT 108 (facts: compute card): `bramka.service` runs `docker compose` from `/usr/local/lib/bramka` with `/etc/bramka/bramka.env`; changes via `ssh pve-op deploy bramka`. Image `caddy:2.11.9-alpine` pinned by digest, read-only rootfs, user 1000, no caps.
 - Merge class C (`deploy/bramka/**` in automerge OWNER_ONLY_PREFIXES and CODEOWNERS; not in pve-op `[apps]`, Renovate automerge or renowacja AUTO): root installs it in a CT the agent cannot enter.
 - Ports on `192.168.51.25`: 8200 `/zdrowie` (no token, Homepage + smoke) and `/zdrowie/<app>` (HOM-247: one fixed health path per app, snippet `zdrowie_aplikacji`; GET/HEAD, Authorization/Cookie/X-Forwarded-* dropped, query stripped; names: homepage hoststats immich paperless firefly firefly-api poczta jellyfin navidrome spliit filebrowser homeassistant beszel gatus pocket-id sso pytania wiedza wiedza-strona; `wiedza-strona` returns the whole static OKF page, HOM-453), 8201 Immich, 8202 Paperless, 8203 PVE API (`https://192.168.51.10:8006`, TLS pinned to the PVE root CA inlined as `trust_der`, valid to 2036-10-21), 8204 Home Assistant (`192.168.51.11:80`), 8206 HA admin allow-list (below), 8207 Homepage panel read-only (HOM-554: CT 109 `:3000`, no credential, GET/HEAD, Host rewritten; for the agent browser). 8208–8218 app start pages, same rules (HOM-620, snippet `podglad`; list: `docs/bramka-podgladu.md`).
 - Order per request: source IP .15/.16 else 403 → `Authorization: Bearer <host token>` else 401 (HOM-592: host token only from its IP; internal `BRAMKA_TOKEN` from 127.0.0.1 or a host without its own) → read method (GET/HEAD; Immich also POST `/api/search/{metadata,smart,random,statistics}`; method-override headers and `Upgrade`/WebSocket refused) else 403 → service credential present else 503.
@@ -25,7 +25,7 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 - Access log CT 108 `/var/log/bramka/dostep.log` (JSON, 5×10 MiB, Authorization redacted); field `agent` = `ct103`, `ct104`, `przegladarka`, `ct10x-wspolny` or empty.
 - PBS (ASUS `.14:8007`) not in the gate (host up only ~01:55–04:47; later: `Audit` token, CA inline).
 - Tools via the gate (HOM-247): smoke (all app checks via 8200/8201/8202; direct only DNS and Paperless MCP :8130), `scripts/finanse/paragony.py` (Paperless via 8202 unless PAPERLESS_TOKEN), `pve-diag` in CT 104 (8203 when `~/.config/homelab/bramka-token` exists, else direct). `scripts/smoke/test_smoke.py` fails if a smoke HTTP check leaves the allowed ports.
-- Egress firewall for CT 103/104: `deploy/zapora-agentow/` (PVE `103.fw`/`104.fw`, `cluster.fw` enable + policy ACCEPT, `host.fw` enable 0; owner installs from the pve-op mirror; steps, tests: README). On since 2026-12-05. LAN doors: rules in `103.fw`/`104.fw`. `zapora.py` probes them in the CT; `test_zapora.py` keeps probes and .fw rules in sync.
+- Egress firewall for CT 103/104: `deploy/zapora-agentow/` (PVE `103.fw`/`104.fw`, `cluster.fw` enable + policy ACCEPT, `host.fw` enable 0; owner installs from the pve-op mirror; steps, tests: README). On since 2026-12-05. `zapora.py` probes them; `test_zapora.py` keeps probes and .fw in sync.
 - Bypasses no firewall closes: `ssh docker` (stays, owner 2026-12-05) (docker group = root in CT 101: app data, not the gate credentials) and CT 104's Tailscale node (tailnet ACL).
 - Web UIs (cookie login) show only their login page.
 - 8205 = agent browser MCP, 127.0.0.1 = its proxy :8299 (sources allowed besides .15/.16); see [agent-browser](../../../../okf/agent-browser.md).

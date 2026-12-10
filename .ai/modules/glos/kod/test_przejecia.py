@@ -1,7 +1,7 @@
 """Tests of the weekly takeover-log step (HOM-378, przejecia.py), on fixtures.
 
 Run by test_slownik.py (it imports these classes, so CI runs them with the hassil venv):
-  python3 deploy/glos/test_slownik.py
+  python3 .ai/modules/glos/kod/test_slownik.py
 """
 import copy
 import datetime
@@ -190,8 +190,8 @@ class TestPrzejecia(unittest.TestCase):
         # HOM-1042 A4: the weekly commit changes dictionary files only; check_okf drift must accept it.
         sys.path.insert(0, os.path.join(przejecia.REPO, "scripts", "checks"))
         import check_okf
-        pliki = ["deploy/glos/slownik/pl.yaml", "deploy/glos/zdania/pl/homelab.yaml",
-                 "deploy/glos/ha-zdania/pl/homelab.yaml"]
+        pliki = [".ai/modules/glos/kod/slownik/pl.yaml", ".ai/modules/glos/kod/zdania/pl/homelab.yaml",
+                 ".ai/modules/glos/kod/ha-zdania/pl/homelab.yaml"]
         msg = przejecia.wiadomosc_commitu("HOM-999", self.dop, "2026-W48", pliki)
         waived = {x.strip() for m in check_okf.WAIVER.findall(msg) for x in m.split(",") if x.strip()}
         errors, _ = check_okf.drift(pliki, check_okf.load_cards(przejecia.REPO), waived, przejecia.REPO)
