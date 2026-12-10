@@ -14,7 +14,7 @@ Repo: homelab docs (MkDocs, `docs/`) and host config (`deploy/`). Tasks: Linear 
 - Every change reaches `main` through a PR with `Closes HOM-xx`; create the issue first, with „Kryteria akceptacji”. Exception: Renovate PRs (`docs/aktualizacje.md`).
 - Open a PR only for finished work, never as a Draft (HOM-564).
 - A `deploy/` change updates its docs in the same PR.
-- **Every new PVE guest, app or service gets, in the same PR:** (1) Homepage tile (`deploy/homepage/README.md`; a CT also needs `LXC_TILES` in `hoststats.py`); (2) backup, checked after the first night; (3) automatic updates for every layer (OS, images, the rest).
+- **Every new PVE guest, app or service gets, in the same PR:** (1) Homepage tile (`.ai/modules/homepage/kod/README.md`; a CT also needs `LXC_TILES` in `hoststats.py`); (2) backup, checked after the first night; (3) automatic updates for every layer (OS, images, the rest).
 - `.github/workflows/` changes: give the owner a diff (no Workflows permission).
 - No Claude attribution in commits or PRs: no `Co-Authored-By`, no PR footer.
 - Run `python3 scripts/checks/run_checks.py` before a PR; own the CI result and the review loop (card `agent-workflow`).
@@ -29,7 +29,7 @@ Policy card `clean-workflow` binds anyone who adds or changes a process: gates o
 ## Secrets
 
 - Never write secrets to the repo; token names and secret file paths are fine.
-- Homepage secrets: `{{HOMEPAGE_VAR_*}}`, values only in CT 109 `/opt/homepage/.env`; each new variable goes empty into `deploy/homepage/.env.example`.
+- Homepage secrets: `{{HOMEPAGE_VAR_*}}`, values only in CT 109 `/opt/homepage/.env`; each new variable goes empty into `.ai/modules/homepage/kod/.env.example`.
 - The owner creates tokens: give commands to run (`read -rs`, write to a file). Never ask for a secret in chat.
 - Minimal permissions, read-only where possible (`PVEAuditor`, PBS `Audit`), one token per service.
 
