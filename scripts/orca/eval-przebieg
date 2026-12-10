@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """eval-przebieg: an Orca run as the run record and event stream grade.py reads (HOM-657).
 
-.ai/cezar/eval/grade.py grades agent-eval and agent-eval-rfc from a Cezar run (GET /runs) and
+.ai/modules/agent-eval/kod/grade.py grades agent-eval and agent-eval-rfc from a Cezar run (GET /runs) and
 its SSE events (tool calls, tool results, final answer, model). On Orca the run record is
 `.ai/orca/runs/<id>.json` and each Claude step leaves a stream-json file (`resultFile` in the
 step's outputs). This converts both, so grade.py runs unchanged with --run-json/--events-json.

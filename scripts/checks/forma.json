@@ -31,7 +31,7 @@
       {
         "_opis": "HOM-732, HOM-761, matrix row model-prompt (Clean Agent M9): these paths also name the agent-eval-rfc run of the head; keep the paths equal to that row of .ai/verifiability-matrix.json.",
         "linia": "Eval",
-        "sciezki": [".ai/cezar/workflows/*", ".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", ".ai/platform/decisions/model-routing.md", "CLAUDE.md", ".claude/settings.json", ".claude/hooks/*", ".ai/okf/policies/clean-agent.md", ".ai/platform/policies/clean-agent.md", ".ai/cezar/eval/*"],
+        "sciezki": [".ai/cezar/workflows/*", ".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", ".ai/platform/decisions/model-routing.md", "CLAUDE.md", ".claude/settings.json", ".claude/hooks/*", ".ai/okf/policies/clean-agent.md", ".ai/platform/policies/clean-agent.md", ".ai/modules/agent-eval/kod/*"],
         "wymaga": "agent-eval-rfc"
       }
     ]
