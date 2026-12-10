@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for gates.py (HOM-192). Run: python3 .ai/cezar/eval/test_gates.py"""
+"""Tests for gates.py (HOM-192). Run: python3 .ai/modules/agent-eval/kod/test_gates.py"""
 import io
 import json
 import os
@@ -10,7 +10,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
 sys.path.insert(0, HERE)
 import gates  # noqa: E402
 

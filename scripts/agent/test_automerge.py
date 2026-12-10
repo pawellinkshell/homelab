@@ -193,6 +193,7 @@ class UnitTest(unittest.TestCase):
                 self.assertIsNone(am.classify(link), link)
         self.assertEqual(am.classify(".ai/modules/firefly/kod/docker-compose.yml"), "B")
         self.assertEqual(am.classify(".ai/modules/pve-op/kod/pve-op"), "C")
+        self.assertEqual(am.classify(".ai/modules/agent-eval/kod/key.json"), "C")  # HOM-1360: no deploy twin
         self.assertIsNone(am.classify(".ai/modules/vaultwarden/kod/docker-compose.yml"))
         # the module's cards around kod/ stay class A
         for p in (".ai/modules/firefly/card.md", ".ai/modules/pve-op/card.md", ".ai/modules/x/kodx/a.md",
@@ -552,7 +553,7 @@ class EvalGateTest(unittest.TestCase):
     def test_paths_from_the_matrix(self):
         for p in (".ai/orca/workflows/x.yaml", "CLAUDE.md", ".claude/settings.json",
                   ".claude/hooks/a/b.py", ".ai/okf/policies/clean-agent.md",
-                  ".ai/cezar/eval/rfc/sym.py"):
+                  ".ai/modules/agent-eval/kod/rfc/sym.py"):
             self.assertEqual(am.eval_paths(MATRIX_TEXT, [mod(p)]), [p])
         self.assertEqual(am.eval_paths(MATRIX_TEXT, [mod("docs/a.md")]), [])
         moved = {**mod("docs/a.md", "renamed"), "previous_filename": "CLAUDE.md"}
