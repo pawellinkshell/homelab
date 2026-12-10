@@ -4,7 +4,7 @@
 set -eu
 
 if [ ! -s ezviz_token.json ]; then
-    echo "No /data/ezviz_token.json. Log in once first (deploy/ezviz-proxy/README.md, 'Logowanie')." >&2
+    echo "No /data/ezviz_token.json. Log in once first (.ai/modules/ezviz-proxy/kod/README.md, '3. Właściciel: logowanie i kod')." >&2
     exit 1
 fi
 
