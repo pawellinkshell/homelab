@@ -141,7 +141,7 @@ jobs:
 
       - name: Konfiguracja Homepage (docker compose config)
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        working-directory: deploy/homepage
+        working-directory: .ai/modules/homepage/kod
         run: docker compose config -q
 
       - name: Dokumentacja (mkdocs build --strict)
