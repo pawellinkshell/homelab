@@ -416,9 +416,16 @@ class HostEvidence(unittest.TestCase):  # HOM-1384: files outside a manifest tha
                           (pve_op + gate, {"gate": "differs"}),
                           (gate, {"gate": "differs"}),
                           (["deploy/claude-gate/extra.conf"], {}),
-                          (["deploy/zapora-agentow/103.fw"], {})):
+                          (["deploy/zapora-agentow/103.fw"], {}),
+                          (["deploy/claude-gate/claude-gate-check"], {})):  # also on ASUS, unchecked
             self.assertEqual(self.uzgodnij(paths, **kw), "#7 bez zmian", (paths, kw))
 
+
+    def test_gate_check_waits_after_merge(self):  # A2: no evidence for the ASUS copy
+        pr = {"state": "MERGED", "headRefOid": SHA, "labels": []}
+        drift = {"components": [{"name": "claude-gate", "state": "ok"}]}
+        got = pe.desired(pr, [f("deploy/claude-gate/claude-gate-check")], [], [], drift=drift)
+        self.assertEqual(got["wdrozenie"], {"do-wdrożenia"})
 
 class BaseSha(unittest.TestCase):  # HOM-1329: the runner gh has no baseRefOid field in `pr view --json`
     def test_a1_base_sha_comes_from_the_pulls_api(self):
