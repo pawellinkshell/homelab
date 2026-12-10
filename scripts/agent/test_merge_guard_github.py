@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from merge_guard import __main__ as cli  # noqa: E402
@@ -173,6 +174,32 @@ class Reading(unittest.TestCase):
             for argv in gh.calls:
                 sources.check_read_only(argv)
             self.assertTrue(all("patch" in a[7] for a in gh.calls if a[5].endswith("/files?per_page=100")))
+
+    def test_hom1203_the_head_history_is_read_only_past_the_owners_rounds(self):
+        """HOM-1203: with the owner's rounds used up, one compare base...head gives the history
+        (sha, parents, tree; the merge base without parents); below that nothing is read, and a
+        failed read leaves the history empty (no auto round)."""
+        base, mb, fix = OLD, "d" * 40, "c" * 40
+        rows = [{"sha": mb, "tree": "t0", "parents": []},
+                {"sha": fix, "tree": "t1", "parents": [mb]},
+                {"sha": HEAD, "tree": "t2", "parents": [fix]}]
+        for extra, broken, want in ((engine.MAX_EXTRA, (), ((mb, (), "t0"), (fix, (mb,), "t1"),
+                                                            (HEAD, (fix,), "t2"))),
+                                    (engine.MAX_EXTRA - 1, (), ()),
+                                    (engine.MAX_EXTRA, ("compare/%s...%s" % (base, HEAD),), ())):
+            data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+            data["pulls"][0]["base"] = base
+            data["compare/%s...%s" % (base, HEAD)] = rows + rows[:1]  # the merge base per page
+            gh = FakeGh(data, broken)
+            with tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(sources, "extra_rounds", return_value=extra):
+                source = sources.Source(sources.GitHub("/fake/gh", run=gh), tmp, os.path.join(tmp, "u"))
+                f = source.facts(source.open_prs()[0], NOW)
+            self.assertEqual(f.commits, want, extra)
+            compares = [a for a in gh.calls if "/compare/" in a[5]]
+            self.assertEqual(len(compares), 1 if extra == engine.MAX_EXTRA else 0, extra)
+            for argv in gh.calls:
+                sources.check_read_only(argv)
 
     def test_extra_rounds_come_only_from_the_owners_file(self):
         """HOM-865 A3: a line `<PR> <N> HOM-xx` of the owner's file (root-owned, written by nobody
