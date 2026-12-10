@@ -331,7 +331,7 @@ class DocsOnly(unittest.TestCase):
 class PendingRecheck(unittest.TestCase):
     """HOM-1441 A4: a queued finding is filed only if it still holds when the issue is created."""
 
-    def cykl(self, queued, merged=(), view=None):
+    def cykl(self, queued, merged=(), view=None, labelled=()):
         """`cykl` with `queued` waiting in the state: (titles of created issues, keys still waiting).
         `merged` = PRs the scan sees, `view` = what `gh pr view` answers (None: it fails)."""
         bodies = []
@@ -341,6 +341,8 @@ class PendingRecheck(unittest.TestCase):
                 if view is None:
                     raise RuntimeError("boom")
                 return view
+            if "--label" in args:
+                return list(labelled)
             return list(merged) if "merged:>=" in " ".join(args) else []
 
         def fake_linear(*args, body):
@@ -363,7 +365,8 @@ class PendingRecheck(unittest.TestCase):
         return ps.find_undeployed([pr(labels=["do-wdrożenia"])], NOW)
 
     def test_finding_gone_from_a_visible_pr_gets_no_issue(self):
-        self.assertEqual(self.cykl(self.queued(), merged=[pr(comments=[marker(SHA, "pass")])]), ([], []))
+        done = pr(comments=[marker(SHA, "pass")])  # label gone, so only the live read can say it is deployed
+        self.assertEqual(self.cykl(self.queued(), merged=[done], view=done), ([], []))
 
     def test_finding_outside_the_window_is_checked_live(self):
         bodies, waiting = self.cykl(self.queued(), view=pr(labels=["do-wdrożenia"]))
@@ -375,6 +378,13 @@ class PendingRecheck(unittest.TestCase):
         old[0]["detail"] = "stary opis"
         bodies, _ = self.cykl(old, view=pr(labels=["do-wdrożenia"]))
         self.assertNotIn("stary opis", bodies[0])
+
+    def test_unreviewed_pr_seen_only_by_label_is_checked_live(self):
+        # HOM-1445 A1: the (a) check never looked at a PR that is only in the do-wdrożenia list
+        old = pr(labels=["do-wdrożenia"])
+        bodies, waiting = self.cykl(ps.find_unreviewed([old], []), labelled=[old], view=old)
+        self.assertEqual((sum("bez-recenzji" in b for b in bodies), waiting.count(
+            ps.find_unreviewed([old], [])[0]["key"])), (1, 0))
 
     def test_failed_live_read_keeps_the_finding_unfiled(self):
         queued = self.queued()
