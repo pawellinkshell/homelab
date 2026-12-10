@@ -3,7 +3,7 @@
 # (.ai/domains/papers-and-money/wiring.yaml). Copied from .ai/cezar/services/poczta/events.yaml
 # (stays until T7) without the other side. Readers inside this module (odsiew and dovecot read
 # the Maildir, webmail reads the report) are not wiring; they are named in the carrier.
-# Carriers checked against deploy/poczta/docker-compose.yml. `status: proposed` = no code writes
+# Carriers checked against .ai/modules/poczta/kod/docker-compose.yml. `status: proposed` = no code writes
 # a carrier yet.
 service: poczta
 emits:

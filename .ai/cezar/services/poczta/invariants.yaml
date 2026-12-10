@@ -1,5 +1,5 @@
 # Mail archive invariants (HOM-440). Checked by scripts/okf/service_facts.py against
-# deploy/poczta/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/poczta/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 # Process rules that compose cannot show (Jev daily cap, mail text is data) are in
 # .ai/cezar/domains/papers-and-money.yaml `invariants`.
 service: poczta

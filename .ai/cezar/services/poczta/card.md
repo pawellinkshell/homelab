@@ -1,10 +1,10 @@
 ---
 type: Module
-description: Mail archive service card (deploy/poczta): events, rules and agent profile; stack facts stay in OKF card mail.
+description: Mail archive service card (.ai/modules/poczta/kod): events, rules and agent profile; stack facts stay in OKF card mail.
 service: poczta
 domain: papers-and-money
 code_refs: [.ai/cezar/services/poczta/events.yaml, .ai/cezar/services/poczta/invariants.yaml, .ai/cezar/services/poczta/agent.yaml]
-docs: [docs/poczta.md, deploy/poczta/README.md]
+docs: [docs/poczta.md, .ai/modules/poczta/kod/README.md]
 generated: {by: claude-code/homelab, at: 2026-12-05T19:15:39Z}
 stale_after: "2027-02-18"
 ---
@@ -19,7 +19,7 @@ Moved: module [poczta](okf:modules/poczta) (HOM-867 T6.3a) now holds the contrac
 - Read only by design: the archive never sends, moves or deletes mail (except manual `sprzatanie` to the provider Trash, card [mail-cleanup](../../../okf/mail-cleanup.md)).
 
 ## Do
-1. Read card [mail](../../../okf/mail.md) and the narrower card that owns the changed file (`code_refs`: [mail-odsiew](../../../okf/mail-odsiew.md), [mail-travel](../../../okf/mail-travel.md), [mail-cleanup](../../../okf/mail-cleanup.md)) before a change in `deploy/poczta/`; update facts there, not here.
+1. Read card [mail](../../../okf/mail.md) and the narrower card that owns the changed file (`code_refs`: [mail-odsiew](../../../okf/mail-odsiew.md), [mail-travel](../../../okf/mail-travel.md), [mail-cleanup](../../../okf/mail-cleanup.md)) before a change in `.ai/modules/poczta/kod/`; update facts there, not here.
 2. A new carrier (file, folder, webhook) between odsiew and another service: add it to `events.yaml` here and to the consumer's folder.
 
 ## Don't

@@ -58,7 +58,7 @@ MAX_ZAPYTAN_MAILE = 60          # extra requests per run for routes from mail (H
 SYGNALY_DNI = 14                # promo mail this recent counts
 MAX_SYGNALOW = 6                # extra destinations per run, newest mail first
 
-# Promo senders, as in deploy/poczta/drzewo-regul.txt (a test checks): an entry with "@" is one
+# Promo senders, as in .ai/modules/poczta/kod/drzewo-regul.txt (a test checks): an entry with "@" is one
 # address, else the domain and its subdomains. Value: the name in „z maila …”.
 NADAWCY_PROMO = {"wizznews.com": "Wizz", "travel@kiwi.com": "Kiwi", "alertbilecik.pl": "Alert Bilecik",
                  "mailing.lot.com": "LOT", "info.lot.com": "LOT"}

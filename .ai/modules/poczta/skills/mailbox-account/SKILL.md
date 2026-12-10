@@ -5,7 +5,7 @@ description: Sets up, repairs or adds a private mailbox of the mail archive - ow
 
 # Procedure: mailbox accounts
 
-Unit of work: `deploy/poczta/konfiguruj.sh` (in CT 101 as root-owned `/usr/local/sbin/poczta-konfiguruj`, outside the manifest) and `deploy/poczta/poczta.py` (`ACCOUNTS`, commands `login`, `status`) with `deploy/poczta/mbsyncrc`. Module card: [card.md](@/card.md); detail facts: [mail](../../../../okf/mail.md); host: [CT 101](okf:infra/compute/docker).
+Unit of work: `.ai/modules/poczta/kod/konfiguruj.sh` (in CT 101 as root-owned `/usr/local/sbin/poczta-konfiguruj`, outside the manifest) and `.ai/modules/poczta/kod/poczta.py` (`ACCOUNTS`, commands `login`, `status`) with `.ai/modules/poczta/kod/mbsyncrc`. Module card: [card.md](@/card.md); detail facts: [mail](../../../../okf/mail.md); host: [CT 101](okf:infra/compute/docker).
 
 ## When
 - A tile account row shows ⚪ (no password or token), ❌ (mbsync or Microsoft error, e.g. `invalid_grant` after a password change) or ⚠️ (no sync for 2 h). [`docs/poczta.md` „Kafelek”]
@@ -20,5 +20,5 @@ Unit of work: `deploy/poczta/konfiguruj.sh` (in CT 101 as root-owned `/usr/local
 6. A change to `konfiguruj.sh` reaches the host only by the owner's copy as root (`pct push … /usr/local/sbin/poczta-konfiguruj`); `app-deploy` never installs it. [`docs/poczta.md` „Wdrożenie”; `konfiguruj.sh` header]
 
 ## Check
-- `python3 deploy/poczta/test_poczta.py`, `python3 deploy/poczta/test_konfiguruj.py` (fake `docker`).
+- `python3 .ai/modules/poczta/kod/test_poczta.py`, `python3 .ai/modules/poczta/kod/test_konfiguruj.py` (fake `docker`).
 - Within 5 min the tile shows 🔄 (first sync) or ✅ with a message count for the account.

@@ -7,11 +7,11 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/poczta` |
-| Program | [mbsync (isync)](https://isync.sourceforge.io) 1.5, obraz lokalny `homelab/poczta:local` z [`deploy/poczta/Dockerfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/Dockerfile) (Python 3.13 na Debianie trixie + isync + wtyczka SASL XOAUTH2) |
-| Pętla i logowanie Microsoft | [`deploy/poczta/poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/poczta.py), konfiguracja kont [`deploy/poczta/mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/mbsyncrc) |
+| Program | [mbsync (isync)](https://isync.sourceforge.io) 1.5, obraz lokalny `homelab/poczta:local` z [`.ai/modules/poczta/kod/Dockerfile`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/Dockerfile) (Python 3.13 na Debianie trixie + isync + wtyczka SASL XOAUTH2) |
+| Pętla i logowanie Microsoft | [`.ai/modules/poczta/kod/poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/poczta.py), konfiguracja kont [`.ai/modules/poczta/kod/mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/mbsyncrc) |
 | Poczta | `/mnt/crucial/poczta/<konto>/`, format Maildir (jedna wiadomość = jeden plik) |
 | Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `gmail2.haslo`, `gmail3.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`. Odsiew ma osobny podkatalog `sekrety/odsiew/` (`openrouter-jev`, `ha.webhook`, `linear`, `claude`) i widzi tylko jego: haseł i tokenów skrzynek nie może odczytać |
-| Loginy i ID aplikacji Microsoft | `/opt/poczta/.env` (`600`), wzór [`deploy/poczta/.env.example`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/.env.example) |
+| Loginy i ID aplikacji Microsoft | `/opt/poczta/.env` (`600`), wzór [`.ai/modules/poczta/kod/.env.example`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/.env.example) |
 | Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `zestawienie.txt` (zestawienie tygodniowe), `city-break.json` (propozycje city breaków, [HOM-172](city-break.md)), `travelpayouts.json` (ceny lotów z ostatnich 3 dni, [HOM-282](city-break.md#ceny-lotów)), `raport/pelny.json` (pełny raport dla webmaila), `reguly.json`, `oceny.json` (historia ocen próbek), `probka*.csv`; pliki JSON czyta hoststats (`GET /api/poczta`) |
 | WWW | webmail [http://192.168.51.12:8110](http://192.168.51.12:8110), poza domem [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net); kafelki Homepage „Poczta (webmail)” i „Poczta (archiwum)” na stronie Dokumenty, grupa „Poczta i hasła” |
 | Webmail | [Roundcube](https://roundcube.net) 1.7 (php-fpm + nginx) nad [Dovecotem](https://www.dovecot.org) 2.4 (IMAP tylko w sieci Dockera); indeksy i wyszukiwanie pełnotekstowe w `/mnt/crucial/poczta-indeks` |
@@ -33,7 +33,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 
 ### Tylko odczyt
 
-Każdy kanał w `mbsyncrc` ma `Sync PullNew PullFlags`, `Create Near`, `Remove None`, `Expunge None`. mbsync pobiera tylko nowe wiadomości i ich flagi z serwera do archiwum. Niczego nie wysyła na serwer: nie zmienia flag (np. „przeczytana”), nie tworzy ani nie usuwa folderów, nie kasuje wiadomości. Wiadomość usunięta u dostawcy zostaje w archiwum. Test [`test_poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_poczta.py) pilnuje tych ustawień.
+Każdy kanał w `mbsyncrc` ma `Sync PullNew PullFlags`, `Create Near`, `Remove None`, `Expunge None`. mbsync pobiera tylko nowe wiadomości i ich flagi z serwera do archiwum. Niczego nie wysyła na serwer: nie zmienia flag (np. „przeczytana”), nie tworzy ani nie usuwa folderów, nie kasuje wiadomości. Wiadomość usunięta u dostawcy zostaje w archiwum. Test [`test_poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/test_poczta.py) pilnuje tych ustawień.
 
 Treść wiadomości to dane z zewnątrz. W etapie 3 krok AI dostanie je bez narzędzi.
 
@@ -80,7 +80,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
     ```
 
     Wpis z `@` w środku to pełny adres, pozostałe to domena razem z poddomenami. `szum` kończy sprawę bez pytania Jev. `wazne` gwarantuje co najmniej etykietę `wazne`, ale Jev nadal sprawdza, czy trzeba coś zrobić i czy to nie oszustwo (nadawcę da się podrobić).
-2. **Drzewo reguł** <a id="drzewo-regul"></a>w repo, [`deploy/poczta/drzewo-regul.txt`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/drzewo-regul.txt) ([HOM-168](https://linear.app/pawel-linkshell-homelab/issue/HOM-168)): stałe reguły według nadawcy i tematu, sprawdzane po Twoich listach i przed Jev. `szum`, `paragon` i `praca` kończą sprawę bez pytania Jev; grupy (`ludzie`, `rachunki`, `urzedy`, `podroze`, a także `wazne`) działają jak lista `wazne`: Jev dalej sprawdza oszustwo (phishing podszywa się pod banki), działanie i reklamę. Opis składni jest na początku pliku. Zasady:
+2. **Drzewo reguł** <a id="drzewo-regul"></a>w repo, [`.ai/modules/poczta/kod/drzewo-regul.txt`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/drzewo-regul.txt) ([HOM-168](https://linear.app/pawel-linkshell-homelab/issue/HOM-168)): stałe reguły według nadawcy i tematu, sprawdzane po Twoich listach i przed Jev. `szum`, `paragon` i `praca` kończą sprawę bez pytania Jev; grupy (`ludzie`, `rachunki`, `urzedy`, `podroze`, a także `wazne`) działają jak lista `wazne`: Jev dalej sprawdza oszustwo (phishing podszywa się pod banki), działanie i reklamę. Opis składni jest na początku pliku. Zasady:
 
     - wygrywa najdokładniejszy nadawca: pełny adres, potem najdłuższa domena (`news.bank.pl` przed `bank.pl`); przy remisie pierwszy w pliku;
     - potem wyjątki (wyrażenie regularne, bez rozróżniania wielkości liter) po temacie (`temat`) albo po początku treści, pierwszych 1000 znakach (`tresc`): najpierw nadawcy, potem całej sekcji. Wyjątek nadawcy nie wyśle do `szum`, `paragon` ani `praca` wiadomości, którą wyjątek sekcji kieruje do Jev. Sekcje `szum`, `paragon` i `praca` mają wyjątki bezpieczeństwa: faktura, wezwanie do zapłaty, zaległość, nieudana płatność, polisa, regulamin, zmiana umowy lub oprocentowania, logowanie, hasło, kod weryfikacyjny idą do Jev, więc rachunek nie zginie w szumie;
@@ -93,7 +93,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
 
     Celowo poza drzewem: Orange, Revolut, konta Google, Citi Handlowy (ta sama skrzynka wysyła reklamy i ważne komunikaty).
 
-    **Jak dodać regułę:** dopisz nadawcę pod właściwą sekcją (`domena.pl` albo `adres@domena.pl`), w razie potrzeby wcięty wyjątek `temat <regex> -> <etykieta|jev>` albo `tresc <regex> -> <etykieta|jev>`, uruchom `python3 deploy/poczta/test_odsiew.py` i zrób PR. Po wdrożeniu (`ssh pve-op app-deploy poczta`) `odsiew.py ponow 24` stosuje nowe drzewo do poczty z ostatniej doby. Szybka zmiana bez PR: lista w `reguly.json` (warstwa 1).
+    **Jak dodać regułę:** dopisz nadawcę pod właściwą sekcją (`domena.pl` albo `adres@domena.pl`), w razie potrzeby wcięty wyjątek `temat <regex> -> <etykieta|jev>` albo `tresc <regex> -> <etykieta|jev>`, uruchom `python3 .ai/modules/poczta/kod/test_odsiew.py` i zrób PR. Po wdrożeniu (`ssh pve-op app-deploy poczta`) `odsiew.py ponow 24` stosuje nowe drzewo do poczty z ostatniej doby. Szybka zmiana bez PR: lista w `reguly.json` (warstwa 1).
 
     Pomiar na archiwum 2025–2026 (21 848 wiadomości, bez własnych): drzewo kończy bez Jev 61,6% poczty (szum 11 961, paragony 1507), grupy z Jev 3,9%; zapytań do Jev o 64,3% mniej (20 954 → 7486). Żadna wiadomość z tematem o fakturze do zapłaty, zaległości, nieudanej płatności, polisie, zmianie umowy ani logowaniu nie trafia do `szum` ani `paragon`.
 3. **Jev** ([opis i pomiary](jev.md)) odpowiada na sześć pytań o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo, czy to automatyczny alert konta albo kod, czy to reklama, czy daje pieniądze bez wysiłku (okazja). Okazja od 0,85 zmienia `szum` i `informacja` na `okazja`, także reklamę; nie rusza `do-zrobienia`, `wazne`, alertów i oszustw. Reklama dostaje `szum` bez względu na nadawcę, także od firmy, w której masz konto, poza nadawcami z listy `wazne` i wiadomościami uznanymi za oszustwo ([HOM-145](https://linear.app/pawel-linkshell-homelab/issue/HOM-145)). Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
@@ -247,7 +247,7 @@ Kroki agenta (przez `ssh docker`, konto `claude`, uid 1000 w CT 101):
 
 ```bash
 mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety/odsiew /opt/poczta/stan && chmod 700 /opt/poczta/sekrety /opt/poczta/sekrety/odsiew
-# z repo (deploy/poczta) do /opt/poczta: wszystkie pliki z manifest.json (także z podkatalogów) oraz .env.example
+# z repo (.ai/modules/poczta/kod) do /opt/poczta: wszystkie pliki z manifest.json (także z podkatalogów) oraz .env.example
 cd /opt/poczta && docker compose build --pull && docker compose up -d
 ```
 
@@ -262,11 +262,11 @@ pct push 101 konfiguruj.sh /usr/local/sbin/poczta-konfiguruj --perms 0755 --user
 
 Bez przełącznika robi to właściciel tymi samymi poleceniami.
 
-Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py`. Oba pliki instaluje `ssh pve-op app-deploy poczta` z [`manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/manifest.json) i restartuje usługę `odsiew`. `deploy/poczta/jev.py` to kopia [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py); test `test_odsiew.py` pilnuje, żeby były identyczne (po zmianie źródła: `cp scripts/jev/jev.py deploy/poczta/jev.py`). Tak samo `claude_koszty.py` (dziennik kosztów Claude, HOM-630) to kopia `.ai/modules/pytania/kod/claude_koszty.py`, montowana w usługach `odsiew` i `sprzatanie`. Plik `jev.py` i katalog `sekrety/odsiew` muszą istnieć przed `docker compose up -d`, inaczej Docker utworzy je sam jako katalogi roota.
+Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py`. Oba pliki instaluje `ssh pve-op app-deploy poczta` z [`manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/manifest.json) i restartuje usługę `odsiew`. `.ai/modules/poczta/kod/jev.py` to kopia [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py); test `test_odsiew.py` pilnuje, żeby były identyczne (po zmianie źródła: `cp scripts/jev/jev.py .ai/modules/poczta/kod/jev.py`). Tak samo `claude_koszty.py` (dziennik kosztów Claude, HOM-630) to kopia `.ai/modules/pytania/kod/claude_koszty.py`, montowana w usługach `odsiew` i `sprzatanie`. Plik `jev.py` i katalog `sekrety/odsiew` muszą istnieć przed `docker compose up -d`, inaczej Docker utworzy je sam jako katalogi roota.
 
 Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt/homepage`, potem `docker compose up -d` (nowe montowanie `/opt/poczta/stan` w hoststats). Nocny backup: `pve-op deploy nightly-backup`.
 
-Webmail (HOM-136): do `/opt/poczta` dochodzą `dovecot.conf`, `roundcube.php`, `nginx.conf`, `roundcube-plugin/` i `ts-config/` (są w [`manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/manifest.json), więc instaluje je `ssh pve-op app-deploy poczta`) oraz `webmail-haslo` (prawa `755`, kopiowany ręcznie, bo pyta o hasło). Katalogi utwórz jako `claude` (uid 1000) przed pierwszym `up` i przed `app-deploy`, które samo robi `docker compose up -d`: inaczej Docker założy `/mnt/crucial/poczta-indeks` jako root i Dovecot nie zapisze indeksów.
+Webmail (HOM-136): do `/opt/poczta` dochodzą `dovecot.conf`, `roundcube.php`, `nginx.conf`, `roundcube-plugin/` i `ts-config/` (są w [`manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/manifest.json), więc instaluje je `ssh pve-op app-deploy poczta`) oraz `webmail-haslo` (prawa `755`, kopiowany ręcznie, bo pyta o hasło). Katalogi utwórz jako `claude` (uid 1000) przed pierwszym `up` i przed `app-deploy`, które samo robi `docker compose up -d`: inaczej Docker założy `/mnt/crucial/poczta-indeks` jako root i Dovecot nie zapisze indeksów.
 
 ```bash
 mkdir -p /mnt/crucial/poczta-indeks /opt/poczta/webmail/sekrety && chmod 700 /opt/poczta/webmail/sekrety
@@ -293,7 +293,7 @@ Najpierw przygotuj w przeglądarce: włączony IMAP w WP, hasło aplikacji Gmail
 4. Na pytanie „Zalogować konto outlook teraz?” odpowiedz `t`: pojawi się adres i kod do wpisania na telefonie (opis w punkcie 4). Potem to samo dla Hotmaila.
 5. Na końcu skrypt pokaże stan każdego konta. Wyjście z CT 101: `exit`.
 
-Skrypt należy do roota; po starcie przechodzi na konto `claude` (uid 1000), więc nie działa na plikach z uprawnieniami roota ([`deploy/poczta/konfiguruj.sh`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/konfiguruj.sh)). Poniżej te same kroki ręcznie.
+Skrypt należy do roota; po starcie przechodzi na konto `claude` (uid 1000), więc nie działa na plikach z uprawnieniami roota ([`.ai/modules/poczta/kod/konfiguruj.sh`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/konfiguruj.sh)). Poniżej te same kroki ręcznie.
 
 ### Ręcznie
 
@@ -477,7 +477,7 @@ Zadanie [HOM-173](https://linear.app/pawel-linkshell-homelab/issue/HOM-173). Rek
 
 | Pole | Wartość |
 |---|---|
-| Skrypt | [`deploy/poczta/sprzatanie.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/sprzatanie.py), usługa `sprzatanie` w `docker-compose.yml` (profil `reczne`: `up -d` jej nie uruchamia) |
+| Skrypt | [`.ai/modules/poczta/kod/sprzatanie.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/sprzatanie.py), usługa `sprzatanie` w `docker-compose.yml` (profil `reczne`: `up -d` jej nie uruchamia) |
 | Co robi w skrzynce | tylko przenosi wiadomość do Kosza przez IMAP (`MOVE`; bez niego `COPY` + `UID EXPUNGE` tylko tych wiadomości). Nigdy nie usuwa trwale, nie opróżnia Kosza, nie zmienia flag. Folder zamyka `UNSELECT` zamiast `CLOSE`, bo `CLOSE` usunąłby też wiadomości oznaczone do usunięcia przez inny program. Gdy `UID EXPUNGE` się nie uda, zdejmuje znacznik „usunięta” |
 | Archiwum | tylko do odczytu; mbsync nie przenosi skasowań ze źródła (bez `PullGone`, `Expunge None`, `Remove None`), więc wiadomość zostaje w `/mnt/crucial/poczta` i w kopii nocnej `host/mail-auto` |
 | Plan i dziennik | `/opt/poczta/stan/sprzatanie/plan.json` i `dziennik.jsonl` (tylko w CT 101: Message-ID i domeny nadawców, bez treści) |
@@ -546,10 +546,10 @@ Wiersz „Odsiew”: 🧪 tryb próbny z liczbami z dzisiaj i stanem raportu, �
 
 Tylko prywatne skrzynki; służbowych nie dodajemy (HOM-122). W jednym PR:
 
-1. Blok `IMAPAccount`, `IMAPStore`, `MaildirStore`, `Channel` w [`mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/mbsyncrc), z tymi samymi ustawieniami `Sync`/`Create`/`Remove`/`Expunge` co pozostałe.
-2. Konto w `ACCOUNTS` w [`poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/poczta.py) (`haslo` albo `oauth`; dla innego dostawcy OAuth2 niż Microsoft trzeba rozszerzyć `token`/`login`).
+1. Blok `IMAPAccount`, `IMAPStore`, `MaildirStore`, `Channel` w [`mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/mbsyncrc), z tymi samymi ustawieniami `Sync`/`Create`/`Remove`/`Expunge` co pozostałe.
+2. Konto w `ACCOUNTS` w [`poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/poczta.py) (`haslo` albo `oauth`; dla innego dostawcy OAuth2 niż Microsoft trzeba rozszerzyć `token`/`login`).
 3. Login w `.env.example`, konto w `MAIL_ACCOUNTS` w [`hoststats.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/hoststats/hoststats.py) i wiersz na kafelku w [`services.yaml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/config/services.yaml).
-4. Blok `namespace` w [`dovecot.conf`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/dovecot.conf) (skopiuj blok innego konta, zmień nazwę, `prefix` i ścieżki), żeby konto było widać w webmailu.
+4. Blok `namespace` w [`dovecot.conf`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/dovecot.conf) (skopiuj blok innego konta, zmień nazwę, `prefix` i ścieżki), żeby konto było widać w webmailu.
 5. Ten dokument; potem hasło lub `login` według kroków właściciela.
 
 ## Backup i aktualizacje

@@ -362,15 +362,15 @@ class Pass(unittest.TestCase):
         wud = {"files": ["deploy/wud-krytyczne/docker-compose.yml"]}
         self.assertEqual(r.tryb("wud-krytyczne", wud | {"renovate": True})[0], "komentarz")  # no Jev rule
         self.assertEqual(r.tryb("wud-krytyczne", wud | {"inne": True, "renovate": False}), ("wdroz", None))
-        queued = {"files": ["deploy/poczta/Dockerfile"]}  # persisted before HOM-1192: no flags at all
+        queued = {"files": [".ai/modules/poczta/kod/Dockerfile"]}  # persisted before HOM-1192: no flags at all
         self.assertEqual(r.tryb("poczta", queued)[0], "komentarz")
         for st in ("tailnet", "wud-krytyczne"):  # Renovate's part of a mixed batch is not deployed
             self.assertEqual(r.tryb(st, {"files": [], "inne": True, "renovate": True})[0], "komentarz")
         self.assertEqual(r.tryb("smoke", {"files": [], "inne": True, "renovate": True})[0], "komentarz")  # component
         self.assertEqual(r.tryb("smoke", {"files": [], "inne": True, "renovate": False}), ("wdroz", None))
         for st in ("smoke", "poczta", "tailnet"):  # HOM-1192 B5: saved before the flag existed, provenance unknown
-            self.assertEqual(r.tryb(st, {"files": ["deploy/poczta/Dockerfile"], "inne": True})[0], "komentarz")
-        batch = {"files": ["deploy/poczta/Dockerfile"], "inne": True, "renovate": True}
+            self.assertEqual(r.tryb(st, {"files": [".ai/modules/poczta/kod/Dockerfile"], "inne": True})[0], "komentarz")
+        batch = {"files": [".ai/modules/poczta/kod/Dockerfile"], "inne": True, "renovate": True}
         self.assertEqual(r.tryb("poczta", batch)[0], "komentarz")        # mixed batch, Renovate Dockerfile
         self.assertEqual(r.tryb("zdrowie", bot)[0], "wlasciciel")  # Grafana migrates its DB
         self.assertEqual(r.tryb("tailnet", bot)[0], "komentarz")        # Serve routes: by hand

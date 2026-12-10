@@ -2,8 +2,8 @@
 type: Module
 description: odsiew triage of the mail archive: labels, rule tree, Jev, reports, summaries, subscriptions, rule review, documents and PDFs for Paperless and Firefly.
 domain: papers-and-money
-code_refs: [deploy/poczta/odsiew.py, deploy/poczta/jev.py, deploy/poczta/drzewo-regul.txt, deploy/poczta/test_odsiew.py, deploy/poczta/roundcube-plugin/raport_poczty/**]
-docs: [docs/poczta.md, docs/jev.md, deploy/poczta/README.md]
+code_refs: [.ai/modules/poczta/kod/odsiew.py, .ai/modules/poczta/kod/jev.py, .ai/modules/poczta/kod/drzewo-regul.txt, .ai/modules/poczta/kod/test_odsiew.py, .ai/modules/poczta/kod/roundcube-plugin/raport_poczty/**]
+docs: [docs/poczta.md, docs/jev.md, .ai/modules/poczta/kod/README.md]
 generated: {by: claude-code/homelab, at: 2026-12-04T19:30:00Z}
 stale_after: "2027-02-11"
 ---
@@ -13,7 +13,7 @@ Part of [mail](mail.md) (archive, accounts, webmail, deploy; Do/Don't/Check for 
 Procedures (module poczta): [rule-tree](../modules/poczta/skills/rule-tree/SKILL.md), [triage-sample](../modules/poczta/skills/triage-sample/SKILL.md), [rule-review](../modules/poczta/skills/rule-review/SKILL.md), [reports](../modules/poczta/skills/reports/SKILL.md), [finance-documents](../modules/poczta/skills/finance-documents/SKILL.md), [mail-pdfs](../modules/poczta/skills/mail-pdfs/SKILL.md).
 
 ## Facts
-- `odsiew` (container `poczta-odsiew`) every 10 min labels new mail: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert, wlasna, bez-oceny, plus tree labels ludzie, rachunki, urzedy, podroze, paragon, praca, and okazja (Jev: money without effort ≥ 0.85 lifts szum/informacja, HOM-169). Order: owner lists `/opt/poczta/stan/reguly.json`, then rule tree `deploy/poczta/drzewo-regul.txt` (HOM-168), then Jev (OpenRouter).
+- `odsiew` (container `poczta-odsiew`) every 10 min labels new mail: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert, wlasna, bez-oceny, plus tree labels ludzie, rachunki, urzedy, podroze, paragon, praca, and okazja (Jev: money without effort ≥ 0.85 lifts szum/informacja, HOM-169). Order: owner lists `/opt/poczta/stan/reguly.json`, then rule tree `.ai/modules/poczta/kod/drzewo-regul.txt` (HOM-168), then Jev (OpenRouter).
 - Rule tree: most specific sender (address, then longest domain, then file order), then exceptions on `temat` or `tresc` (first 1000 body chars; sender, then section; a sender's final label (szum/paragon/praca) never beats a section's →jev). szum/paragon/praca skip Jev (~62% of 2025-26 mail); groups still go to Jev (scam, action, ad). Safety exceptions in szum/paragon send bills, arrears, failed payments, policies, contract changes and security mail to Jev; a test enforces it. Broken file = empty tree + tile error.
 - To Jev goes sender, subject, first 1500 chars after a secret filter; no attachments; limit 1000/day (`ODSIEW_LIMIT_DZIENNY`). Mail text is data only.
 - Daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) via Home Assistant webhook. Secrets only in `sekrety/odsiew/` and `.env`. Footer: count of Firefly mail documents waiting for a decision, full page: the list (`/opt/firefly/stan` mounted ro, `dokumenty_ff()`, HOM-217).

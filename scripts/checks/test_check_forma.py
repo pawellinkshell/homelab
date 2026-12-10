@@ -173,8 +173,8 @@ class PrTests(unittest.TestCase):
 
 class BodyLinesTests(unittest.TestCase):
     """HOM-732 A2/A3: required body lines `Wdrożenie: …` and `Eval: …` by changed paths."""
-    DEPLOY = [{"filename": "deploy/poczta/docker-compose.yml", "status": "modified"}]
-    DEPLOY_MD = [{"filename": "deploy/poczta/README.md", "status": "modified"}]
+    DEPLOY = [{"filename": ".ai/modules/poczta/kod/docker-compose.yml", "status": "modified"}]
+    DEPLOY_MD = [{"filename": ".ai/modules/poczta/kod/README.md", "status": "modified"}]
     CEZAR = [{"filename": ".ai/cezar/workflows/pr-review-b.yaml", "status": "modified"}]
     ORCA = [{"filename": ".ai/orca/workflows/homelab-pr.yaml", "status": "modified"}]
     MODEL = [{"filename": ".claude/skills/model-routing/SKILL.md", "status": "modified"}]

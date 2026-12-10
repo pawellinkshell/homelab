@@ -196,7 +196,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [paper-to-money](../platform/flows/paper-to-money/card.md) - Flow from incoming mail and scanned documents through Paperless OCR/deadlines/receipts into Firefly bank matching and Spliit shared-expense settlement.
 * [firefly](../cezar/services/firefly/card.md) - Firefly III service card (.ai/modules/firefly/kod): events, rules and agent profile; stack facts stay in OKF card finance.
 * [paperless](../cezar/services/paperless/card.md) - Paperless-ngx service card: OCR archive with import folders, ASN barcodes, deadline/Claude/receipt steps, MCP.
-* [poczta](../cezar/services/poczta/card.md) - Mail archive service card (deploy/poczta): events, rules and agent profile; stack facts stay in OKF card mail.
+* [poczta](../cezar/services/poczta/card.md) - Mail archive service card (.ai/modules/poczta/kod): events, rules and agent profile; stack facts stay in OKF card mail.
 
 ## Dane osobiste (`personal-data`)
 

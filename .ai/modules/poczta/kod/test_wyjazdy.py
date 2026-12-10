@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for wyjazdy.py (HOM-172). Run: python3 deploy/poczta/test_wyjazdy.py"""
+"""Unit tests for wyjazdy.py (HOM-172). Run: python3 .ai/modules/poczta/kod/test_wyjazdy.py"""
 import datetime
 import json
 import os

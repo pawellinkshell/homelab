@@ -24,7 +24,7 @@ P = ".ai/platform/services"  # HOM-1137: platform agents live in <P>/<s>/agent/
 FILES = {
     f"{P}/poczta/agent/agent.yaml":
         "service: poczta\ndomain: papers-and-money\n"
-        "write_paths: [deploy/poczta/**, docs/poczta.md, .ai/okf/mail.md]  # comment\n",
+        "write_paths: [.ai/modules/poczta/kod/**, docs/poczta.md, .ai/okf/mail.md]  # comment\n",
     f"{P}/poczta/agent/card.md": "---\ncode_refs: [x/y.md]\n---\n",
     f"{P}/firefly/agent/agent.yaml": "service: firefly\nwrite_paths: [deploy/firefly/**, docs/finanse*.md]\n",
     f"{P}/bezsciezek/agent/agent.yaml": "service: bezsciezek\n",
@@ -34,8 +34,8 @@ FILES = {
     ".ai/cezar/domains/papers-and-money.yaml": "domain: papers-and-money\nservices: [poczta, firefly]\n",
     ".ai/okf/finance.md": "---\ntype: Module\ndomain: papers-and-money\ncode_refs: [scripts/finanse/**]\n---\n",
     ".ai/okf/backup.md": "---\ndomain: data-continuity\ncode_refs: [deploy/nightly-backup/**]\n---\n",
-    "deploy/poczta/Dockerfile": "FROM python:3.12\nRUN pip install requests \\\n    imapclient\n",
-    "deploy/poczta/app.py": "print(1)\n",
+    ".ai/modules/poczta/kod/Dockerfile": "FROM python:3.12\nRUN pip install requests \\\n    imapclient\n",
+    ".ai/modules/poczta/kod/app.py": "print(1)\n",
 }
 FAKE_ZD = """#!/usr/bin/env python3
 import json, os, sys
@@ -119,7 +119,7 @@ class NoRole(Base):
 class BoundedContext(Base):
     def test_service_inside_allowed(self):
         e = self.env("poczta")
-        for rel in ("deploy/poczta/app.py", "deploy/poczta/sub/dir/x.sh", "docs/poczta.md",
+        for rel in (".ai/modules/poczta/kod/app.py", ".ai/modules/poczta/kod/sub/dir/x.sh", "docs/poczta.md",
                     ".ai/okf/mail.md"):
             self.assertIsNone(self.edit(rel, e), rel)
         self.assertEqual(self.events(), [])
@@ -130,7 +130,7 @@ class BoundedContext(Base):
         self.assertIn("reguła bounded-context", why)
         self.assertIn("deploy/firefly/app.py", why)
         self.assertIn("„poczta”", why)
-        for rel in ("docs/poczta.md.bak", "deploy/pocztax/a", ".claude/rola",
+        for rel in ("docs/poczta.md.bak", ".ai/modules/poczta/kodx/a", ".claude/rola",
                     ".claude/hooks/macierz-akcji.py", f"{P}/poczta/agent/agent.yaml"):
             self.assertIsNotNone(self.edit(rel, e), rel)
         ev = self.events()
@@ -163,8 +163,8 @@ class BoundedContext(Base):
 
     def test_relative_and_dotdot_paths(self):
         e = self.env("poczta")
-        self.assertIsNone(self.edit("deploy/poczta/app.py", e, file_path="deploy/poczta/app.py"))
-        self.assertIsNotNone(self.edit("x", e, file_path=str(self.repo / "deploy/poczta/../firefly/a")))
+        self.assertIsNone(self.edit(".ai/modules/poczta/kod/app.py", e, file_path=".ai/modules/poczta/kod/app.py"))
+        self.assertIsNotNone(self.edit("x", e, file_path=str(self.repo / ".ai/modules/poczta/kod/../firefly/a")))
 
     def test_outside_repo_not_checked(self):
         e = self.env("poczta")
@@ -190,12 +190,12 @@ class BoundedContext(Base):
         e = self.env("bezsciezek")
         self.assertIsNone(self.edit("deploy/bez/a.py", e))
         self.assertIsNone(self.edit(f"{P}/bezsciezek/agent/card.md", e))
-        self.assertIsNotNone(self.edit("deploy/poczta/app.py", e))
+        self.assertIsNotNone(self.edit(".ai/modules/poczta/kod/app.py", e))
 
     def test_domain_role(self):
         e = self.env("papers-and-money")
         # poczta's agent.yaml says the domain: its agent card and code_refs come along (HOM-1137)
-        for rel in ("deploy/poczta/app.py", "deploy/firefly/a.py", "scripts/finanse/x.py",
+        for rel in (".ai/modules/poczta/kod/app.py", "deploy/firefly/a.py", "scripts/finanse/x.py",
                     ".ai/okf/finance.md", f"{P}/poczta/agent/card.md", "x/y.md"):
             self.assertIsNone(self.edit(rel, e), rel)
         for rel in ("deploy/nightly-backup/a", ".ai/okf/backup.md", "CLAUDE.md",
@@ -204,20 +204,20 @@ class BoundedContext(Base):
 
     def test_unknown_role_denies_repo_edits(self):
         for role in ("nieznana", "../poczta", "Poczta", "stary"):
-            why = self.edit("deploy/poczta/app.py", self.env(role))
+            why = self.edit(".ai/modules/poczta/kod/app.py", self.env(role))
             self.assertIn("reguła role-unknown", why, role)
 
     def test_role_file_in_job_dir_and_worktree(self):
         (self.job / "rola").write_text(json.dumps({"rola": "poczta", "zadanie": "HOM-5"}))
         e = self.env()
         self.assertIsNotNone(self.edit("deploy/firefly/a", e))
-        self.assertIsNone(self.edit("deploy/poczta/a", e))
+        self.assertIsNone(self.edit(".ai/modules/poczta/kod/a", e))
         ev = self.events()
         self.assertEqual(ev[0][ev[0].index("--issue") + 1], "HOM-5")
         (self.job / "rola").unlink()
         (self.repo / ".claude").mkdir()
         (self.repo / ".claude/rola").write_text("firefly\n")
-        self.assertIsNotNone(self.edit("deploy/poczta/a", e))
+        self.assertIsNotNone(self.edit(".ai/modules/poczta/kod/a", e))
         self.assertIsNone(self.edit("deploy/firefly/a", e))
 
     def test_own_role_file_protected(self):
@@ -229,7 +229,7 @@ class BoundedContext(Base):
 
     def test_env_wins_over_file(self):
         (self.job / "rola").write_text("firefly")
-        self.assertIsNone(self.edit("deploy/poczta/a", self.env("poczta")))
+        self.assertIsNone(self.edit(".ai/modules/poczta/kod/a", self.env("poczta")))
 
     def test_real_repo_roles_resolve(self):
         root = D.parent.parent
@@ -279,7 +279,7 @@ class Modules(Base):
 
     def test_domain_role_takes_its_modules(self):  # HOM-928 A3
         e = self.env("papers-and-money")
-        for rel in ("deploy/spliit/a", ".ai/modules/spliit/card.md", "deploy/poczta/app.py"):
+        for rel in ("deploy/spliit/a", ".ai/modules/spliit/card.md", ".ai/modules/poczta/kod/app.py"):
             self.assertIsNone(self.edit(rel, e), rel)
         self.assertIsNotNone(self.edit("deploy/nightly-backup/a", e))
 
@@ -310,13 +310,13 @@ class Platform(unittest.TestCase):  # HOM-1127 A1: a tree after T7, no .ai/cezar
 class Dependencies(Base):
     def test_manifest_denied_even_inside_context(self):
         e = self.env("poczta")
-        for rel in ("deploy/poczta/requirements.txt", "deploy/poczta/requirements-dev.txt",
-                    "deploy/poczta/package.json", "deploy/poczta/pyproject.toml"):
+        for rel in (".ai/modules/poczta/kod/requirements.txt", ".ai/modules/poczta/kod/requirements-dev.txt",
+                    ".ai/modules/poczta/kod/package.json", ".ai/modules/poczta/kod/pyproject.toml"):
             self.assertIn("reguła dependencies", self.edit(rel, e, tool="Write", content="x"), rel)
 
     def test_dockerfile_new_package_only(self):
         e = self.env("poczta")
-        df = "deploy/poczta/Dockerfile"
+        df = ".ai/modules/poczta/kod/Dockerfile"
         self.assertIsNone(self.edit(df, e, old_string="python:3.12", new_string="python:3.13"))
         self.assertIsNone(self.edit(df, e, old_string="imapclient", new_string="imapclient \\\n    requests"))
         why = self.edit(df, e, old_string="imapclient", new_string="imapclient reqeusts")
@@ -329,11 +329,11 @@ class Dependencies(Base):
 
     def test_dependency_role(self):
         e = self.env("zaleznosci")
-        self.assertIsNone(self.edit("deploy/poczta/requirements.txt", e, tool="Write", content="x"))
+        self.assertIsNone(self.edit(".ai/modules/poczta/kod/requirements.txt", e, tool="Write", content="x"))
         self.assertIsNone(self.edit("package.json", e, tool="Write", content="{}"))
-        self.assertIsNone(self.edit("deploy/poczta/Dockerfile", e, tool="Write",
+        self.assertIsNone(self.edit(".ai/modules/poczta/kod/Dockerfile", e, tool="Write",
                                     content="RUN pip install newpkg\n"))
-        self.assertIn("bounded-context", self.edit("deploy/poczta/app.py", e))
+        self.assertIn("bounded-context", self.edit(".ai/modules/poczta/kod/app.py", e))
         self.assertIsNone(self.bash("pip install newpkg", e))
 
     def test_install_commands(self):

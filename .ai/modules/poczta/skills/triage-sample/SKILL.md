@@ -5,7 +5,7 @@ description: Measures mail triage accuracy in trial mode - writes a random sampl
 
 # Procedure: triage sample and grades
 
-Unit of work: the commands `probka`, `ocena` and `ponow` of `deploy/poczta/odsiew.py` (grades in `/opt/poczta/stan/oceny.json`). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
+Unit of work: the commands `probka`, `ocena` and `ponow` of `.ai/modules/poczta/kod/odsiew.py` (grades in `/opt/poczta/stan/oceny.json`). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
 
 ## When
 - The owner filled the column `poprawna` in a sample sheet (every Monday the daily report writes `probka-RRRR-MM-DD.csv`, 50 mails, `ODSIEW_PROBKA_N`, `ODSIEW_PROBKA_DZIEN`). [`docs/poczta.md` „Tryb próbny”]
@@ -19,5 +19,5 @@ Unit of work: the commands `probka`, `ocena` and `ponow` of `deploy/poczta/odsie
 4. Thresholds today: action and scam from 0.7, account alert and ad from 0.85, okazja 0.85; change them only with a before/after grade on the same sheet. [`docs/poczta.md` „Tryb próbny”]
 
 ## Check
-- `python3 deploy/poczta/test_odsiew.py` (class `StatusAndSample`) after a code change.
+- `python3 .ai/modules/poczta/kod/test_odsiew.py` (class `StatusAndSample`) after a code change.
 - Report the accuracy numbers only (counts and percentages), with the SHA deployed.

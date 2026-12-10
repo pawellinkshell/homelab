@@ -49,7 +49,7 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 | Linear: comments, checkpoint, owner ask, status, PR note | sonnet | medium | `scripts/agent/owner-inbox` `MODEL = "sonnet"`; Cezar `homelab-pr/pr-note` `model: sonnet` |
 | OKF lint: `check_okf`, `okf validate` | none | – | command |
 | OKF fix of lint findings (fields, links, byte limit) | sonnet | medium | `handoff --model sonnet --domain docs` |
-| Mail triage (labels) | Jev | – | `deploy/poczta/jev.py` (OpenRouter), rule tree first |
+| Mail triage (labels) | Jev | – | `.ai/modules/poczta/kod/jev.py` (OpenRouter), rule tree first |
 | Mail review, travel offers | sonnet | CLI default | `odsiew.py` `ODSIEW_PRZEGLAD_MODEL`, `ODSIEW_NOCLEGI_MODEL` |
 | Document classification, fields, OCR, receipts | sonnet | CLI default | `paperless/terminy` `TERMINY_CLAUDE_MODEL`, `TERMINY_OCR_MODEL`, `TERMINY_PARAGONY_MODEL`; `scripts/finanse/paragony.py` |
 | Voice questions (short answer, no tools) | haiku | CLI default | `pytania/serwer.py` `PYTANIA_MODEL` |

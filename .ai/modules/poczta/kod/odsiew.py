@@ -81,7 +81,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # jev.py next to this file is a copy of scripts/jev/jev.py (a test keeps the two equal), so
-# the stack installs from deploy/poczta alone (manifest.json).
+# the stack installs from .ai/modules/poczta/kod alone (manifest.json).
 sys.path.insert(1, HERE)
 import jev  # noqa: E402
 import wyjazdy  # noqa: E402  (city break proposals in the weekly summary, HOM-172)
@@ -397,7 +397,7 @@ def regula(adres, reguly):
 
 
 # --- layer 1b: fixed rule tree (HOM-168) ------------------------------------------
-# A readable file in the repo (deploy/poczta/drzewo-regul.txt; syntax in its header and in
+# A readable file in the repo (.ai/modules/poczta/kod/drzewo-regul.txt; syntax in its header and in
 # docs/poczta.md). "szum", "paragon" and "praca" are final and cost no Jev call. The groups are a
 # floor like the owner's "wazne": Jev still checks scams, required action and advertising.
 DRZEWO_PLIK = os.environ.get("ODSIEW_DRZEWO", os.path.join(HERE, "drzewo-regul.txt"))
@@ -2126,7 +2126,7 @@ def komentarz_przegladu(tydzien, szum, nowi, wazne, etykiety, model=PRZEGLAD_MOD
                          f" w tygodniu; Jev: {jev_})")
     if not do_wyjecia and not etykiety:
         lines += ["", "Brak propozycji."]
-    lines += ["", "Przykłady: wyszukaj domenę w webmailu. Zmiany w `deploy/poczta/drzewo-regul.txt` "
+    lines += ["", "Przykłady: wyszukaj domenę w webmailu. Zmiany w `.ai/modules/poczta/kod/drzewo-regul.txt` "
               "tylko przez PR."]
     return "\n".join(lines)
 

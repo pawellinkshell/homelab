@@ -5,7 +5,7 @@ description: Runs or repairs the weekly rule review in odsiew.py, where claude -
 
 # Procedure: weekly rule review
 
-Unit of work: `przeglad` in `deploy/poczta/odsiew.py` (constants `PRZEGLAD_*`; state `stan/przeglad-regul.json`). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
+Unit of work: `przeglad` in `.ai/modules/poczta/kod/odsiew.py` (constants `PRZEGLAD_*`; state `stan/przeglad-regul.json`). Module card: [card.md](@/card.md); detail facts: [mail-odsiew](../../../../okf/mail-odsiew.md); host: [CT 101](okf:infra/compute/docker). Commands run as `docker exec poczta-odsiew python /app/odsiew.py …`.
 
 ## When
 - No new comment `odsiew:<ISO week>` on HOM-203 after the summary day, or the 🌳 line of the weekly summary reports an error. [`docs/poczta.md` „Przegląd reguł”]
@@ -19,5 +19,5 @@ Unit of work: `przeglad` in `deploy/poczta/odsiew.py` (constants `PRZEGLAD_*`; s
 5. A code change: tests, PR, deploy per [DEPLOY.md](@/deploy/DEPLOY.md).
 
 ## Check
-- `python3 deploy/poczta/test_odsiew.py` (class `RuleReview`, Claude faked).
+- `python3 .ai/modules/poczta/kod/test_odsiew.py` (class `RuleReview`, Claude faked).
 - `przeglad --wyslij` exits 0 and HOM-203 has the week's comment with domains, labels and counts only.
