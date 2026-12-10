@@ -4,7 +4,7 @@ description: City break proposals from the mail stack: wyjazdy.py scoring, loty.
 domain: papers-and-money
 code_refs: [.ai/modules/poczta/kod/wyjazdy.py, .ai/modules/poczta/kod/loty.py, .ai/modules/poczta/kod/dojazdy.json, .ai/modules/poczta/kod/kierunki.json, .ai/modules/poczta/kod/test_wyjazdy.py, .ai/modules/poczta/kod/test_loty.py, .ai/modules/poczta/kod/test_noclegi.py, docs/city-break.md]
 docs: [docs/city-break.md, docs/poczta.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T18:20:06Z}
 stale_after: "2027-02-11"
 ---
 # Mail: city break (fares, hotels, mail signals)
