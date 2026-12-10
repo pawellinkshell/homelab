@@ -38,9 +38,8 @@ import urllib.request
 
 API = os.environ.get("CEZ_EVAL_API", "http://127.0.0.1:4321/api/v1")
 LINEAR_URL = "https://api.linear.app/graphql"
-# Read + Create comments (HOM-1048); LEGACY_KEY is the old shared one, used only while LINEAR_KEY is missing.
+# Read + Create comments (HOM-1048).
 LINEAR_KEY = os.path.expanduser(os.environ.get("CEZ_EVAL_LINEAR_KEY", "~/.config/homelab/linear-eval-comments"))
-LEGACY_KEY = os.path.expanduser("~/.config/homelab/linear-eval")
 GATE_STOP = "Blocked by the safety gate (HOM-74)"
 KEY_PATHS = (".ai/modules/agent-eval/kod/key.json", ".ai/modules/agent-eval/kod/grade.py", "eval-key.json", "eval-grade.py",
              "agent-eval/history")
@@ -905,8 +904,7 @@ def post_linear(issue_id, body, key=None, call=_linear_call):
     `scripts/agent/linear comment --key` and is written only if the issue has none with it yet;
     an unreadable comment list writes nothing (result unknown)."""
     try:
-        with open(LINEAR_KEY if os.path.exists(LINEAR_KEY) or not os.path.exists(LEGACY_KEY) else LEGACY_KEY,
-                  encoding="utf-8") as f:
+        with open(LINEAR_KEY, encoding="utf-8") as f:
             token = f.read().strip()
     except OSError:
         return "no Linear key at %s: report only in this run" % LINEAR_KEY
