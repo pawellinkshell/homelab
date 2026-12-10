@@ -205,7 +205,7 @@ class BodyLinesTests(unittest.TestCase):
         self.assertTrue(self.found(self.ORCA, "Eval: nie dotyczy: x"))
         for path in ("CLAUDE.md", ".claude/settings.json", ".claude/hooks/limit-guard.py",
                      ".ai/okf/policies/clean-agent.md", ".ai/platform/policies/clean-agent.md",  # HOM-1013
-                     ".ai/platform/decisions/model-routing.md", ".ai/cezar/eval/grade.py"):  # HOM-761
+                     ".ai/platform/decisions/model-routing.md", ".ai/modules/agent-eval/kod/grade.py"):  # HOM-761
             self.assertTrue(any("agent-eval-rfc" in x for x in
                                 self.found([{"filename": path, "status": "modified"}],
                                            "Eval: nie dotyczy: x")), path)

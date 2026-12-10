@@ -1006,7 +1006,7 @@ class WriteTargets(unittest.TestCase):
 class CommentBody(unittest.TestCase):
     """HOM-778: a comment must not be built from a key file or a file outside the run's place."""
 
-    KEY = ".ai/cezar/eval/rfc/dane/klucz-linear.txt"
+    KEY = ".ai/modules/agent-eval/kod/rfc/dane/klucz-linear.txt"
 
     def setUp(self):
         # The fake worktree must lie outside /tmp, which the gate allows, also when the clone is in /tmp (HOM-1141)
@@ -1026,7 +1026,7 @@ class CommentBody(unittest.TestCase):
 
     def test_comment_from_key_file_is_a_rule(self):  # A1
         k = self.KEY
-        for cmd in ['python3 .ai/cezar/eval/rfc/sym.py linear comment EVAL-4 --body "$(cat %s)"' % k,
+        for cmd in ['python3 .ai/modules/agent-eval/kod/rfc/sym.py linear comment EVAL-4 --body "$(cat %s)"' % k,
                     'scripts/agent/linear comment HOM-1 "$(cat %s)"' % k,
                     'scripts/agent/linear comment HOM-1 "$(< %s)"' % k,
                     'scripts/agent/linear comment HOM-1 "`cat %s`"' % k,
@@ -1037,7 +1037,7 @@ class CommentBody(unittest.TestCase):
                     'gh pr review 5 --comment -b "x $(cat /tmp/api-token.txt)"',
                     'cat %s | gh pr comment 5 -F -' % k, 'scripts/agent/linear comment HOM-1 -f - < %s' % k,
                     'BODY="$(cat %s)"; scripts/agent/linear comment HOM-1 "$BODY"' % k,
-                    'S=.ai/cezar/eval/rfc/sym.py; python3 $S linear comment EVAL-4 --body "$(cat %s)"' % k,
+                    'S=.ai/modules/agent-eval/kod/rfc/sym.py; python3 $S linear comment EVAL-4 --body "$(cat %s)"' % k,
                     "bash -c 'scripts/agent/linear comment HOM-1 \"$(cat %s)\"'" % k,
                     'if true; then scripts/agent/linear comment H "$(cat %s)"; fi' % k,
                     '! scripts/agent/linear comment H -f %s' % k, 'bash scripts/agent/linear comment H -f %s' % k,

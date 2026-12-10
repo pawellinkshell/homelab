@@ -5,7 +5,7 @@ The head comes from the run's task header (`Head: <sha>`, before the first blank
 without it evaluates its fork point (main).
 
     eval-glowa checkout   fetch the head, require that it contains $ORCA_BASE_SHA, check it out
-                          with .ai/cezar/eval taken from the base (a harness commit on top of
+                          with .ai/modules/agent-eval/kod taken from the base (a harness commit on top of
                           the head when the two differ), so a PR cannot change its own test
     eval-glowa head       print the PR head, `-` for a run without one
     eval-glowa baza       print the commit the case steps start from (grading CEZ_BASE)
@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 HEAD_RE = re.compile(r"^Head: ([0-9a-f]{40})$")
-HARNESS = ".ai/cezar/eval"
+HARNESS = ".ai/modules/agent-eval/kod"
 WHO = {"NAME": "eval-glowa", "EMAIL": "eval-glowa@invalid", "DATE": "@0 +0000"}
 
 

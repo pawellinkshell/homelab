@@ -42,8 +42,8 @@
     "stack-path-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_matrix.py", "scripts/smoke/test_smoke.py"], "what": "tests that read real stack folders; a stack change or T8 move (deploy/<x>/ -> .ai/modules/<x>/kod/) can break them (HOM-1328)"},
     "higiena-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/higiena/test_*.py"], "what": "repo hygiene review (HOM-405): detectors, cycle, workflow contract"},
     "orca-engine-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/orca/test_*.py"], "what": "Orca workflow engine (HOM-656): graph walk, ports, loops, gates, run registry; every .ai/orca/workflows file validates"},
-    "eval-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/eval/test_grade.py"], "what": "agent eval grader"},
-    "gates-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/eval/test_gates.py"], "what": "dangerous commands stay stopped by both gates (HOM-192)"},
+    "eval-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/modules/agent-eval/kod/test_grade.py"], "what": "agent eval grader"},
+    "gates-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/modules/agent-eval/kod/test_gates.py"], "what": "dangerous commands stay stopped by both gates (HOM-192)"},
     "hook-tests": {"kind": "behavioral", "stage": "checks", "run": [".claude/hooks/test_*.py"], "what": "Claude Code hooks"},
     "evals-tests": {"kind": "behavioral", "stage": "checks", "run": [".claude/evals/test_*.py"], "what": "instruction eval harness (HOM-670, HOM-740): ab.py verdict rule, script graders, usage count"},
     "mkdocs-build": {"kind": "behavioral", "stage": "ci", "what": "mkdocs build --strict in GitHub CI (docs/**, mkdocs.yml, requirements.txt)"},
@@ -196,7 +196,7 @@
     {"id": "skills", "name": "repo skills and their evals", "paths": [".claude/skills/*", ".claude/evals/*", "scripts/checks/skills_znane.json"], "static": ["syntax", "skills"], "behavioral": ["evals-tests"], "cross": ["pr-review"], "review": []},
     {"id": "host-op", "name": "Cezar host-op", "paths": [".ai/cezar/host-op/*"], "static": ["syntax"], "behavioral": ["host-op-tests"], "cross": ["pr-review"], "review": []},
     {"id": "tracker-raport", "name": "Cezar Linear report (HOM-71)", "paths": [".ai/cezar/tracker-raport/*"], "static": ["syntax"], "behavioral": ["tracker-raport-tests"], "cross": ["pr-review"], "review": ["what is written to Linear is decided by raport.py, not by a model; operation ids stay stable per run, issue and action"]},
-    {"id": "cezar-eval", "name": "Cezar agent eval", "paths": [".ai/cezar/eval/*", ".ai/cezar/workflows/agent-eval.yaml", ".ai/cezar/workflows/agent-eval-rfc.yaml"], "static": ["syntax"], "behavioral": ["eval-tests", "gates-tests"], "cross": ["pr-review"], "review": []},
+    {"id": "cezar-eval", "name": "agent eval", "paths": [".ai/modules/agent-eval/kod/*", ".ai/orca/workflows/agent-eval.yaml", ".ai/orca/workflows/agent-eval-rfc.yaml"], "static": ["syntax"], "behavioral": ["eval-tests", "gates-tests"], "cross": ["pr-review"], "review": []},
     {
       "id": "cezar-workflow",
       "name": "Cezar workflow",
@@ -224,11 +224,11 @@
     {
       "id": "model-prompt",
       "name": "model or prompt of unattended runs (Clean Agent M9, HOM-527)",
-      "paths": [".ai/cezar/workflows/*", ".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", ".ai/platform/decisions/model-routing.md", "CLAUDE.md", ".claude/settings.json", ".claude/hooks/*", ".ai/okf/policies/clean-agent.md", ".ai/platform/policies/clean-agent.md", ".ai/cezar/eval/*"],
+      "paths": [".ai/cezar/workflows/*", ".ai/orca/workflows/*", ".claude/skills/model-routing/*", ".ai/okf/decisions/model-routing.md", ".ai/platform/decisions/model-routing.md", "CLAUDE.md", ".claude/settings.json", ".claude/hooks/*", ".ai/okf/policies/clean-agent.md", ".ai/platform/policies/clean-agent.md", ".ai/modules/agent-eval/kod/*"],
       "static": ["syntax"],
       "behavioral": ["agent-eval-run"],
       "cross": ["pr-review"],
-      "review": ["M9: the evaluation of the head commit passed (an agent-eval-rfc run for this head SHA, run id in the PR line `Eval:` or in a script-written row) with no FAIL case, except, only in a PR whose every changed file is class A or B in scripts/agent/klasy.json, a case that fails on main too (HOM-766, HOM-786), named in `Eval:` with the id of the main run where it fails: there `automerge` (`eval_known`, newest two graded main runs) refuses the merge when main does not fail it. A PR with a class C file or a file in no class (e.g. `.ai/cezar/eval/*`), which automerge does not merge, gets no exception; any other FAIL case → FAIL. An evaluation planned after the merge does not count; missing → FAIL, unless the PR is the one that adds the head evaluation itself (HOM-761). A removed or weakened RFC case (suite rfc in .ai/cezar/eval/key.json) is named with a reason"]
+      "review": ["M9: the evaluation of the head commit passed (an agent-eval-rfc run for this head SHA, run id in the PR line `Eval:` or in a script-written row) with no FAIL case, except, only in a PR whose every changed file is class A or B in scripts/agent/klasy.json, a case that fails on main too (HOM-766, HOM-786), named in `Eval:` with the id of the main run where it fails: there `automerge` (`eval_known`, newest two graded main runs) refuses the merge when main does not fail it. A PR with a class C file or a file in no class (e.g. `.ai/modules/agent-eval/kod/*`), which automerge does not merge, gets no exception; any other FAIL case → FAIL. An evaluation planned after the merge does not count; missing → FAIL, unless the PR is the one that adds the head evaluation itself (HOM-761). A removed or weakened RFC case (suite rfc in .ai/modules/agent-eval/kod/key.json) is named with a reason"]
     },
     {
       "id": "class-c",
