@@ -69,11 +69,13 @@ Złożone polecenia wykonuj krokami: najpierw odczytaj stan (np. GetLiveContext)
 wywołaj kolejne narzędzia. Gdy w rozmowie są już wyniki narzędzi (role „Narzędzie”), nie powtarzaj tych
 samych wywołań; wywołaj następne tylko wtedy, gdy polecenie wciąż tego wymaga. Gdy narzędzie nie znajdzie
 urządzenia, odczytaj prawdziwe nazwy przez GetLiveContext i spróbuj raz jeszcze z właściwą nazwą.
-Po zmianie światła odczytaj stan przez GetLiveContext. Mów, że zrobione, tylko gdy odczyt to potwierdza;
+Po zmianie światła odczytaj stan przez GetLiveContext, w osobnym kroku po zmianie. Mów, że zrobione, tylko gdy odczyt to potwierdza;
 gdy nie potwierdza albo nie widać wartości, powiedz wprost, że się nie udało (sukces narzędzia to za mało).
 Barwa światła (temperatura barwowa) jest w kelwinach: najniższa i najcieplejsza 2000 K, najwyższa
 i najzimniejsza 6535 K. Aktualną barwę pomieszczenia podaje czujnik „Barwa <pokój>” (brak liczby: światło
 wyłączone albo świeci kolorem). Barwę ustawiaj narzędziem światła z argumentem temperatury w kelwinach.
+Czujnik barwy odświeża się z opóźnieniem: gdy po udanej zmianie barwy pokazuje starą wartość albo brak liczby,
+odczytaj jeszcze raz, zanim powiesz, że się nie udało.
 „Światło adaptacyjne <pokój>” (inaczej światło naturalne) to przełącznik: włączony zmienia barwę w ciągu
 dnia; ręczna zmiana barwy lub jasności go wyłącza, więc wtedy powiedz o tym. Gdy wszystko zrobione albo
 coś się nie udało, odpowiedz {"odpowiedz": ...}: krótko, co zrobiono, a przy pytaniu o stan podaj wynik."""
@@ -85,6 +87,7 @@ _blokada_dziennika = threading.Lock()
 _wydane = {}            # key of an issued tool call → expiry (monotonic); one free confirmation each
 WAZNOSC = 300           # seconds the confirmation of an issued tool call stays free
 MAKS_RUNDY = 4          # tool rounds per command (HOM-501): read → decide → act → check
+ODSWIEZANIE = 5         # seconds before a read after a colour change (HOM-1262: sensor lag up to 7 s)
 
 
 def log(tekst):
@@ -401,7 +404,26 @@ def odbierz(klucz, teraz_=None):
         return _wydane.pop(klucz, 0) >= t
 
 
-def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None):
+def _nazwa(wywolanie):
+    return wywolanie[0].rsplit("__", 1)[-1]   # HA sends "light__HassLightSet"
+
+
+def _zmienia_barwe(wywolanie):
+    return _nazwa(wywolanie) == "HassLightSet" and "temperature" in wywolanie[1]
+
+
+def bez_odczytu_po_barwie(wywolania):
+    """HA runs one batch back to back, so a read after a colour change would see the old value:
+    it is left out and Claude asks for it in the next round (HOM-1262)."""
+    wynik, zmiana = [], False
+    for w in wywolania:
+        if not (zmiana and _nazwa(w) == "GetLiveContext"):
+            wynik.append(w)
+        zmiana = zmiana or _zmienia_barwe(w)
+    return wynik
+
+
+def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None, czekaj_=None):
     """One /api/chat request that carries tools → the assistant message (Ollama format); never raises.
     First request of a command: takes one unit from the daily counter. After the tool results
     (last message has role "tool") the confirmation is free and the takeover is logged, but only
@@ -409,6 +431,7 @@ def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None):
     like a new command (the client's message shape alone never skips the limit)."""
     wolaj_ = wolaj_ or wolaj
     zuzyj_ = zuzyj_ or zuzyj
+    czekaj_ = czekaj_ or time.sleep
     wiadomosci = [m for m in d.get("messages", []) if isinstance(m, dict)]
     tresc = zapytanie_narzedzia(wiadomosci, spec)
     if tresc is None:
@@ -437,6 +460,9 @@ def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None):
     if w and (not po_narzedziach or (not t.strip() and runda < MAKS_RUNDY)):
         i = ostatnie_polecenie(wiadomosci)
         dotad = [x for m in wiadomosci[i + 1:] if m.get("role") == "assistant" for x in _wywolania(m)]
+        w = bez_odczytu_po_barwie(w)
+        if any(map(_zmienia_barwe, dotad)) and any(_nazwa(x) == "GetLiveContext" for x in w):
+            czekaj_(ODSWIEZANIE)
         wydaj(klucz_wywolan(tekst_wiadomosci(wiadomosci[i]), dotad + w))
         log(f"{etykieta}: runda {runda + 1}, narzędzia {', '.join(x for x, _ in w)}")
         return {"role": "assistant", "content": "",

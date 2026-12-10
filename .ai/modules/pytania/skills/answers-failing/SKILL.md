@@ -12,13 +12,13 @@ Unit of work: `/opt/pytania/stan/licznik.json`, the log of container `pytania` a
 
 ## Steps
 1. `python3 scripts/smoke/smoke.py pytania` (no quota used).
-2. Count and log (numbers, lengths, tool names, errors; no question texts): `ssh docker 'cat /opt/pytania/stan/licznik.json; docker logs pytania 2>&1 | grep -E "pytanie|polecenie|potwierdzenie" | tail -20'`. [`serwer.py:90,215-227,424-436`]
+2. Count and log (numbers, lengths, tool names, errors; no question texts): `ssh docker 'cat /opt/pytania/stan/licznik.json; docker logs pytania 2>&1 | grep -E "pytanie|polecenie|potwierdzenie" | tail -20'`. [`serwer.py:93,218-230,447-459`]
 3. Read the answer:
-   - `limit wyczerpany`: the daily limit; it resets at midnight Europe/Warsaw. Raising `PYTANIA_LIMIT` needs the owner. [`serwer.py:50,96-118`]
-   - `przekroczony czas 40 s`: Claude was slow; retry once, then check the subscription limits. [`serwer.py:38,220-223`]
-   - `brak tokenu` / `pusty token`: the file `sekrety/claude` is missing or empty. [`serwer.py:127-136`]
-   - `Claude Code: …`: the error text of the CLI (subscription limit, bad or expired token). [`serwer.py:159-164`]
-4. New token: the owner runs `claude setup-token` and stores it in the vault item „Token Claude — pytania” (ask in the HOM-220 shape; the value never goes into chat). The agent then writes it with `scripts/agent/sekret pobierz "Token Claude — pytania" /opt/pytania/sekrety/claude --host docker --nadpisz` and checks mode 600 and uid 1000. The server reads the file on every call. [README „Pliki w CT 101”; `scripts/agent/sekret:1-24`; `serwer.py:146-151`]
+   - `limit wyczerpany`: the daily limit; it resets at midnight Europe/Warsaw. Raising `PYTANIA_LIMIT` needs the owner. [`serwer.py:50,99-121`]
+   - `przekroczony czas 40 s`: Claude was slow; retry once, then check the subscription limits. [`serwer.py:38,223-226`]
+   - `brak tokenu` / `pusty token`: the file `sekrety/claude` is missing or empty. [`serwer.py:130-139`]
+   - `Claude Code: …`: the error text of the CLI (subscription limit, bad or expired token). [`serwer.py:162-167`]
+4. New token: the owner runs `claude setup-token` and stores it in the vault item „Token Claude — pytania” (ask in the HOM-220 shape; the value never goes into chat). The agent then writes it with `scripts/agent/sekret pobierz "Token Claude — pytania" /opt/pytania/sekrety/claude --host docker --nadpisz` and checks mode 600 and uid 1000. The server reads the file on every call. [README „Pliki w CT 101”; `scripts/agent/sekret:1-24`; `serwer.py:149-154`]
 
 ## Check
 - Smoke green; the next real question in the log ends with `odpowiedź … znaków` (the owner asks it, not the agent).
