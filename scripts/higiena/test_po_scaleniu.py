@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for scripts/higiena/po_scaleniu.py (HOM-799): findings (a)-(c), idempotency, read-only."""
+import contextlib
 import datetime as dt
 import importlib.util
+import io
 import json
 import subprocess
 import tempfile
@@ -262,7 +264,7 @@ class Reporting(unittest.TestCase):
                                pr(902, comments=[marker(SHA, "fail")])], [], [], [], NOW)
         ps.report(two, ps.load_state(), NOW, 1, False)
         self.calls.clear()
-        ps.report([], ps.load_state(), NOW + dt.timedelta(days=20), 1, False)
+        ps.report([], ps.load_state(), NOW + dt.timedelta(days=20), 1, False, recheck=lambda n: two)
         creates = [c for c in self.calls if c[0] == "create"]
         self.assertEqual(len(creates), 1)
         self.assertEqual(creates[0][creates[0].index("--key") + 1], two[1]["key"])
@@ -297,6 +299,88 @@ class Reporting(unittest.TestCase):
         self.assertFalse(self.state.exists())
 
 
+class DocsOnly(unittest.TestCase):
+    """HOM-1441 A1/A2: a docs-only automerge (HOM-866) has no review by design."""
+
+    def scan(self, *events):
+        out = io.StringIO()
+
+        def fake_gh(*args):
+            return [pr()] if "merged:>=" in " ".join(args) else []
+        with tempfile.TemporaryDirectory() as d:
+            ledger = Path(d) / "zdarzenia.jsonl"
+            ledger.write_text("".join(e + "\n" for e in events))
+            with mock.patch.object(ps, "gh_read", fake_gh), mock.patch.object(ps, "LEDGER", ledger), \
+                    mock.patch.object(ps, "registry_runs", lambda: []), contextlib.redirect_stdout(out):
+                self.assertEqual(ps.main(["skanuj", "--json"]), 0)
+        return [f["kind"] for f in json.loads(out.getvalue())]
+
+    def merged_event(self, sha, review_run):
+        return json.dumps({"type": "PR_MERGED", "ts": "2026-12-08T11:00:01+01:00", "source": "automerge",
+                           "data": {"pr": 900, "sha": sha, "cls": "A", "review_run": review_run}})
+
+    def test_docs_only_merge_is_not_reported(self):
+        self.assertEqual(self.scan(self.merged_event(SHA, "docs-only")), [])
+
+    def test_merge_without_pass_or_docs_only_entry_is_reported(self):
+        self.assertEqual(self.scan(), ["bez-recenzji"])
+        self.assertEqual(self.scan(self.merged_event(SHA, "r1")), ["bez-recenzji"])
+        self.assertEqual(self.scan(self.merged_event(OLD, "docs-only")), ["bez-recenzji"])
+
+
+class PendingRecheck(unittest.TestCase):
+    """HOM-1441 A4: a queued finding is filed only if it still holds when the issue is created."""
+
+    def cykl(self, queued, merged=(), view=None):
+        """`cykl` with `queued` waiting in the state: (titles of created issues, keys still waiting).
+        `merged` = PRs the scan sees, `view` = what `gh pr view` answers (None: it fails)."""
+        bodies = []
+
+        def fake_gh(*args):
+            if args[1] == "view":
+                if view is None:
+                    raise RuntimeError("boom")
+                return view
+            return list(merged) if "merged:>=" in " ".join(args) else []
+
+        def fake_linear(*args, body):
+            if args[0] == "create":
+                bodies.append(body)
+            return "HOM-1"
+        with tempfile.TemporaryDirectory() as d:
+            state = Path(d) / "stan.json"
+            state.write_text(json.dumps({"znane": {}, "tygodnie": [],
+                                         "oczekujace": {f["key"]: f for f in queued}}))
+            with mock.patch.object(ps, "STATE", state), mock.patch.object(ps, "linear", fake_linear), \
+                    mock.patch.object(ps, "gh_read", fake_gh), \
+                    mock.patch.object(ps, "LEDGER", Path(d) / "brak"), \
+                    mock.patch.object(ps, "registry_runs", lambda: []), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(ps.main(["cykl"]), 0)
+            return bodies, list(json.loads(state.read_text())["oczekujace"])
+
+    def queued(self):
+        return ps.find_undeployed([pr(labels=["do-wdrożenia"])], NOW)
+
+    def test_finding_gone_from_a_visible_pr_gets_no_issue(self):
+        self.assertEqual(self.cykl(self.queued(), merged=[pr(comments=[marker(SHA, "pass")])]), ([], []))
+
+    def test_finding_outside_the_window_is_checked_live(self):
+        bodies, waiting = self.cykl(self.queued(), view=pr(labels=["do-wdrożenia"]))
+        self.assertEqual((len(bodies), waiting), (1, []))
+        self.assertEqual(self.cykl(self.queued(), view=pr()), ([], []))
+
+    def test_confirmed_finding_gets_current_detail(self):
+        old = self.queued()
+        old[0]["detail"] = "stary opis"
+        bodies, _ = self.cykl(old, view=pr(labels=["do-wdrożenia"]))
+        self.assertNotIn("stary opis", bodies[0])
+
+    def test_failed_live_read_keeps_the_finding_unfiled(self):
+        queued = self.queued()
+        self.assertEqual(self.cykl(queued), ([], [queued[0]["key"]]))
+
+
 class ReadOnly(unittest.TestCase):
     """A5: nothing is written to GitHub or to the run registry."""
 
@@ -325,7 +409,7 @@ class ReadOnly(unittest.TestCase):
             self.assertEqual((ledger.read_bytes(), ledger.stat().st_mtime_ns), before)
         self.assertTrue(seen)
         for cmd in seen:
-            self.assertEqual(cmd[1:3], ["pr", "list"], cmd)
+            self.assertEqual(cmd[1:3], ["pr", "list"], cmd)  # `scan` needs no live recheck
         self.assertEqual([c[0] for c in reg.method_calls], ["runs"])
 
     def test_source_has_no_write_calls(self):
