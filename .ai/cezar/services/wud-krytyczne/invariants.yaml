@@ -1,5 +1,5 @@
 # WUD CT 109 invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/wud-krytyczne/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/wud-krytyczne/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: wud-krytyczne
 invariants:
   - id: ports-on-host-ip

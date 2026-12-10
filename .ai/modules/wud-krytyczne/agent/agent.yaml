@@ -19,7 +19,7 @@ tools:
   host:
     - ssh pve-op app-diff wud-krytyczne
     - ssh pve-op app-deploy wud-krytyczne
-write_paths: [deploy/wud-krytyczne/**, .ai/modules/wud-krytyczne/**]
+write_paths: [.ai/modules/wud-krytyczne/kod/**, .ai/modules/wud-krytyczne/**]
 never:
   - give WUD a trigger that updates containers
   - publish the docker-socket-proxy port
