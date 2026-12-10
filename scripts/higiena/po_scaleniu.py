@@ -440,7 +440,7 @@ def recheck_pending(pending, findings, known, seen, recheck):
         if key in known:
             continue
         found = current.get(key)
-        if not found and old["pr"] not in seen:
+        if not found and old["pr"] not in seen.get(old["kind"], ()):
             if not recheck:
                 continue
             try:
@@ -456,7 +456,7 @@ def recheck_pending(pending, findings, known, seen, recheck):
     return ok
 
 
-def report(findings, st, now, max_new, proba, seen=frozenset(), recheck=None):
+def report(findings, st, now, max_new, proba, seen=None, recheck=None):
     """New findings → one Linear issue each (key = idempotency); weekly summary once per week.
     A new finding is saved as pending first and stays pending until its issue is created, so one
     left over by the cap (or a failed create) is not lost when it drops out of the scan window;
@@ -466,7 +466,7 @@ def report(findings, st, now, max_new, proba, seen=frozenset(), recheck=None):
     for f in findings:
         if not f["zalegle"] and f["key"] not in known:
             pending.setdefault(f["key"], f)
-    new = recheck_pending(pending, findings, known, seen, recheck)
+    new = recheck_pending(pending, findings, known, seen or {}, recheck)
     if pending and not proba:
         save_state(st)   # pending survives a run that stops before the end
     for f in new[:max_new]:
@@ -536,7 +536,9 @@ def main(argv=None):
     def recheck(number):
         pr = gh_read("pr", "view", str(number), "--json", PR_FIELDS)
         return all_findings([pr], [pr], [], runs, now, docs_only)
-    seen = {p["number"] for p in merged + labelled + open_prs}
+    # per kind: a PR seen only by label was never checked for a review (HOM-1445)
+    seen = {kind: {p["number"] for p in prs} for kind, prs in (
+        ("bez-recenzji", merged), ("niewdrozony", labelled), ("sprzeczna-etykieta", merged + open_prs))}
     return report(findings, load_state(), now, a.max_nowych, a.proba, seen, recheck)
 
 

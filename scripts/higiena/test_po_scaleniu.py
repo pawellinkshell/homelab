@@ -365,7 +365,8 @@ class PendingRecheck(unittest.TestCase):
         return ps.find_undeployed([pr(labels=["do-wdrożenia"])], NOW)
 
     def test_finding_gone_from_a_visible_pr_gets_no_issue(self):
-        self.assertEqual(self.cykl(self.queued(), merged=[pr(comments=[marker(SHA, "pass")])]), ([], []))
+        done = pr(comments=[marker(SHA, "pass")])  # label gone, so only the live read can say it is deployed
+        self.assertEqual(self.cykl(self.queued(), merged=[done], view=done), ([], []))
 
     def test_finding_outside_the_window_is_checked_live(self):
         bodies, waiting = self.cykl(self.queued(), view=pr(labels=["do-wdrożenia"]))
