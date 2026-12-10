@@ -28,9 +28,8 @@ events:
     producer: glos
   - name: automation.doorbell.streamed
     context: automation
-    carrier: RTSP stream rtsp://192.168.51.12:8554/drzwi (go2rtc), read by the HA Generic camera
+    carrier: web player http://192.168.51.12:1984 (go2rtc, stream drzwi_web), opened from the Homepage tile
     producer: ezviz-proxy
-    consumers: [homeassistant]
     consumer_external: [owner]
   - name: automation.charger.switched
     context: automation

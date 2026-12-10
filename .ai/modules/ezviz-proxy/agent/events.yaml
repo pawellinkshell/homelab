@@ -5,7 +5,7 @@
 service: ezviz-proxy
 emits:
   - name: automation.doorbell.streamed
-    carrier: RTSP stream rtsp://192.168.51.12:8554/drzwi (go2rtc), read by the HA Generic camera
+    carrier: web player http://192.168.51.12:1984 (go2rtc, stream drzwi_web), opened from the Homepage tile
 consumes:
   - name: integration.pr.merged
     carrier: origin/main; `ssh pve-op app-deploy ezviz-proxy` copies the manifest files to /opt/ezviz-proxy
