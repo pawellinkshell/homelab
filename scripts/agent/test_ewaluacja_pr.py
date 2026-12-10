@@ -60,6 +60,14 @@ class GateTest(unittest.TestCase):
     def setUp(self):
         base.PrReviewTest.setUp(self)
         (self.tmp / "repo/scripts/orca/przebieg").write_text(ENGINE)
+        # HOM-1450: a local start-eval needs the engine repo's workflow file equal to origin/main
+        wf = self.tmp / "repo/.ai/orca/workflows/agent-eval-rfc.yaml"
+        wf.parent.mkdir(parents=True)
+        wf.write_text("name: agent-eval-rfc\n")
+        for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "main"],
+                    ["update-ref", "refs/remotes/origin/main", "HEAD"]):
+            subprocess.run(["git", "-C", str(self.tmp / "repo"), "-c", "user.name=t",
+                            "-c", "user.email=t@t"] + cmd, check=True, capture_output=True)
         (self.tmp / "gh").rename(self.tmp / "gh-base")
         (self.tmp / "gh").write_text(GH)
         (self.tmp / "gh").chmod(0o755)
