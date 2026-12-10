@@ -18,23 +18,23 @@ Kod: [`scripts/agent/merge_guard/`](../../scripts/agent/merge_guard/), jednostki
 ## Przepływ
 
 ```
-wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacja* -> scalenie -> wdrozenie**
+wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_b**] -> ewaluacja* -> scalenie -> wdrozenie**
 ```
 
 \* tylko PR ze ścieżkami typu `model-prompt`; \*\* tylko klasa B.
 
 * Etapy w nawiasach idą równolegle. Następny krok rusza po PASS wszystkich etapów poprzedniego.
-* Klasa B scala się tylko przy PASS obu recenzji (Claude i Codex) tej samej głowy, w każdej
-  rundzie (decyzja właściciela 2026-12-05, HOM-1078; zastępuje D2 z HOM-883). Każdy FAIL Codexa
-  oddaje PR do poprawki jak FAIL Claude. Tuż przed `automerge` merge-guard czyta jeszcze raz
+* Klasa B scala się tylko przy PASS obu recenzji (A i B) tej samej głowy, w każdej
+  rundzie (decyzja właściciela 2026-12-05, HOM-1078; zastępuje D2 z HOM-883). Każdy FAIL recenzji B
+  oddaje PR do poprawki jak FAIL recenzji A. Tuż przed `automerge` merge-guard czyta jeszcze raz
   statusy `Cezar review` i `Cezar review B` głowy; jeśli któryś nie jest `success`, nie scala.
   Kontrole K1–K3 blokują dalej w `run_checks` (etap 2) i w `automerge`.
-* Wyjątek (HOM-1251): właściciel może odrzucić FAIL Codexa jednej głowy kodem TOTP (link
+* Wyjątek (HOM-1251): właściciel może odrzucić FAIL recenzji B jednej głowy kodem TOTP (link
   „Odrzuć uwagi B” w panelu, [merge-guard-rundy](../merge-guard-rundy/README.md#odrzucenie-uwag-recenzji-b-hom-1251)).
-  Wtedy recenzja Codex ma stan „odrzucona przez właściciela”, nie zużywa rundy, a merge-guard
+  Wtedy recenzja B ma stan „odrzucona przez właściciela”, nie zużywa rundy, a merge-guard
   i `automerge` scalają po PASS reszty bramek. Nowy commit wymaga nowego odrzucenia.
-* Recenzja Claude jest wymagana dla każdej klasy, recenzja Codexa **tylko dla klasy B**. W klasie
-  A i C etap `recenzja_codex` nie istnieje, a panel pokazuje „niepotrzebna”.
+* Recenzja Claude jest wymagana dla każdej klasy, recenzja B **tylko dla klasy B**. W klasie
+  A i C etap `recenzja_b` nie istnieje, a panel pokazuje „niepotrzebna”.
 * PR klasy A tylko z dokumentacją (`automerge.docs_only`: `docs/`, karty `.ai/okf/**/*.md`, `*.md`
   poza `.ai/`) nie ma kroku recenzji: po CI i `run_checks` idzie prosto do scalenia, a panel i
   checklista pokazują obie recenzje jako „nie dotyczy” (decyzja D5, HOM-882). Gdy reguły nie da się
@@ -56,7 +56,7 @@ wejscie -> [ci | run_checks] -> [recenzja_claude | recenzja_codex**] -> ewaluacj
 | Klasa | Status `success`, gdy | Kto scala | Po scaleniu |
 |---|---|---|---|
 | A | CI, run_checks, recenzja Claude (+ ewaluacja przy `model-prompt`; bez recenzji, gdy PR to sama dokumentacja) | merge-guard (`automerge`) | nic |
-| B | jak A + recenzja Codex w każdej rundzie (jej FAIL blokuje) | merge-guard (`automerge`) | wdrożenie, smoke i wycofanie robi `homelab-renowacja`; merge-guard je śledzi |
+| B | jak A + recenzja B w każdej rundzie (jej FAIL blokuje) | merge-guard (`automerge`) | wdrożenie, smoke i wycofanie robi `homelab-renowacja`; merge-guard je śledzi |
 | C | jak A | właściciel, zwykły przycisk *Squash and merge* | — |
 | Renovate | bramy wejściowe, CI i zielone statusy głowy (bez recenzji); klasa C: jak C | merge-guard (A, B), właściciel (C) | renowacja |
 
@@ -66,7 +66,7 @@ Co robi efektor (`executor.py`) na każdym etapie:
 |---|---|
 | `run_checks` | `scripts/agent/etap2 <PR>` w tle (jeden wynik na SHA) |
 | `recenzja_claude` | `pr-review <PR> --no-wait` bez ewaluacji, potem `pr-review --result` w tle |
-| `recenzja_codex` (klasa B) | w tym samym przebiegu: `pr-review <PR> --no-wait --drugi` (Orca `pr-review-b`), potem `--result` |
+| `recenzja_b` (klasa B) | w tym samym przebiegu: `pr-review <PR> --no-wait --drugi` (Orca `pr-review-b`), potem `--result` |
 | `ewaluacja` | `ewaluacja_pr.zapewnij`; stan czytany w każdym przebiegu |
 | `scalenie` A/B | najpierw status `success`, zaraz po jego zapisie, w tym samym przebiegu, `scripts/agent/automerge <PR>` z `MERGE_GUARD_EXECUTOR=1` (te same bramy, squash przypięty do SHA); gdy zapis statusu się nie uda, w następnym przebiegu |
 | `scalenie` C | status `success` „czeka na scalenie przez właściciela” i w checkliście „Dla właściciela”; nigdy automerge |
@@ -154,12 +154,13 @@ pct exec 103 -- sh -c 'mkdir -p /etc/homelab && echo "854 1 HOM-865 jeszcze jedn
 
 ## Pauza LIMIT
 
-* Po wyczerpaniu limitu Claude nie startują tylko `recenzja_claude` i `ewaluacja`. `ci`,
-  `run_checks`, `recenzja_codex`, scalenie, wdrożenie i pytania do właściciela idą dalej.
+* Po wyczerpaniu limitu Claude nie startują tylko `recenzja_claude`, `recenzja_b` (od HOM-1334
+  działa na Claude Sonnet, HOM-1341) i `ewaluacja`. `ci`, `run_checks`, scalenie, wdrożenie
+  i pytania do właściciela idą dalej.
 * W każdym przebiegu usługa czyta `/var/lib/claude-usage/usage.json` od nowa: odczyt wolny i nowszy
   niż wynik `LIMIT` kończy pauzę od razu. Trzeci `LIMIT` z rzędu mimo wolnego odczytu czeka do
   resetu z wyniku albo 5 h.
-* `LIMIT` Codexa (status „Cezar review B”) wstrzymuje tylko `recenzja_codex`.
+* `LIMIT` recenzji B (status „Cezar review B”) to ta sama pauza Claude co `LIMIT` recenzji A.
 * Zmiana konta Claude (`Pro` → `Max`) nie wymaga restartu. Żeby nie czekać na nowy odczyt:
   `pct exec 103 -- systemctl start claude-usage.service`.
 

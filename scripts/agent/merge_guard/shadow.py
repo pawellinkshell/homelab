@@ -22,8 +22,8 @@ from . import engine, tryb
 from .model import Action, Stage
 
 SNAPSHOT = "state.json"
-SHOWN = (Stage.INTAKE, Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX, Stage.EVAL)
-NOT_NEEDED = "nie_dotyczy"  # the eval without model-prompt paths, Codex outside class B
+SHOWN = (Stage.INTAKE, Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE, Stage.REVIEW_B, Stage.EVAL)
+NOT_NEEDED = "nie_dotyczy"  # the eval without model-prompt paths, review B outside class B
 
 
 def shadow_mode(env):
@@ -48,7 +48,7 @@ def pr_row(title, facts, decision, live=False):
         if not intake.needs_eval:
             skipped.add(Stage.EVAL)
         needed = engine.review_step(intake)  # HOM-882 docs only
-        skipped.update(s for s in (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX) if s not in needed)
+        skipped.update(s for s in (Stage.REVIEW_CLAUDE, Stage.REVIEW_B) if s not in needed)
     statuses = {s.value: NOT_NEEDED if s in skipped else engine.stage_status(facts, s).value
                 for s in SHOWN}
     unknown = {s.value: engine.unknown_streak(facts, s) for s in SHOWN if s not in skipped}

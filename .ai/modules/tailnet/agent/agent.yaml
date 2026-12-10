@@ -1,15 +1,17 @@
-# Tailnet domain agent (HOM-385). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
-# Not wired into Cezar yet; context injection is a separate issue.
+# Agent contract of module tailnet (HOM-1376, T8 of HOM-867). Moved from .ai/platform/services/tailnet/agent/;
+# the old .ai/cezar/services/tailnet/agent.yaml stays until T7 and this file wins over it (HOM-928).
 service: tailnet
 kind: service
 domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium
 context:
-  - .ai/platform/services/tailnet/agent/card.md
-  - .ai/platform/services/tailnet/agent/generated.md
+  - .ai/modules/tailnet/card.md
+  - .ai/modules/tailnet/generated.md
+  - .ai/modules/tailnet/deploy/DEPLOY.md
   - .ai/okf/tailscale.md
-  - .ai/cezar/domains/foundations.yaml
+  - .ai/domains/foundations/card.md
+  - .ai/domains/foundations/wiring.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -17,7 +19,7 @@ tools:
   host:
     - ssh pve-op app-diff tailnet
     - ssh pve-op app-deploy tailnet
-write_paths: [deploy/tailnet/**, .ai/okf/tailscale.md, .ai/platform/services/tailnet/agent/card.md, .ai/platform/services/tailnet/agent/generated.md]
+write_paths: [deploy/tailnet/**, .ai/okf/tailscale.md, .ai/modules/tailnet/**]
 never:
   - create Tailscale keys or change tags/ACL (owner only)
   - make LAN access depend on a tailnet node

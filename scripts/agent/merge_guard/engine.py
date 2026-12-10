@@ -6,7 +6,7 @@ running stage, a done key), and the next call reads them. No I/O, no clock, no e
 
 Flow (a step starts only when every stage of the step before it passed):
 
-    wejscie -> [ci | run_checks] -> ewaluacja* -> [recenzja_claude | recenzja_codex**]
+    wejscie -> [ci | run_checks] -> ewaluacja* -> [recenzja_claude | recenzja_b**]
             -> scalenie                         * model-prompt paths only   ** class B only
 
 The eval runs before the reviews (HOM-1206): the executor hands its result of this head to both
@@ -54,7 +54,8 @@ MAX_SYNCS = 2                 # HOM-864 (WF-08): updates per PR; then main moves
 MAX_UNKNOWN_RETRIES = 1       # HOM-888: automatic retries of a `nieznane` per (head, stage)
 
 # The stages that spend the tokens of the active Claude subscription: they share one pause.
-CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.EVAL)
+# HOM-1341: review B too, it runs on Claude Sonnet since HOM-1334
+CLAUDE_STAGES = (Stage.REVIEW_CLAUDE, Stage.REVIEW_B, Stage.EVAL)
 
 # Entry gates (K2). Labels that hold a PR by hand, and the label that lets a hold through.
 HOLD_LABELS = ("wip", "hold")
@@ -76,7 +77,7 @@ TRANSITIONS = {
     Status.LIMITED: Action.START,  # only reached when the hold is over: resume, not a retry
     Status.BEHIND: Action.SYNC,  # HOM-864: never a FAIL, no round
     Status.RUN_LIMIT: Action.ESCALATE,  # HOM-1188: no retry, no round
-    Status.DISMISSED: None,  # HOM-1251: the owner dismissed the Codex FAIL of the head
+    Status.DISMISSED: None,  # HOM-1251: the owner dismissed the review B FAIL of the head
 }
 # Stage-specific forms of a table action.
 OVERRIDES = {
@@ -140,8 +141,8 @@ def stage_status(facts, stage):
     if last == State.PASS:
         return Status.PASSED
     if last == State.FAIL:
-        # HOM-1251: the owner dismissed the Codex FAIL of this head (TOTP page, root rounds file)
-        if stage == Stage.REVIEW_CODEX and facts.b_dismissed:
+        # HOM-1251: the owner dismissed the review B FAIL of this head (TOTP page, root rounds file)
+        if stage == Stage.REVIEW_B and facts.b_dismissed:
             return Status.DISMISSED
         return Status.FAILED
     if last == State.LIMIT:
@@ -175,7 +176,7 @@ def intake_of(facts):
 
 
 def reviews_of(klasa):
-    """The reviewers a PR needs: the second one (Codex) only for class B."""
+    """The reviewers a PR needs: the second one (review B) only for class B."""
     return REVIEWS if klasa == "B" else (Stage.REVIEW_CLAUDE,)
 
 
@@ -191,7 +192,7 @@ def review_step(intake):
 
 def failed_shas(facts):
     """SHAs that burned a fix round: a FAIL before the merge of a stage this PR needs, one round
-    per SHA. Every Codex FAIL of the head blocks (HOM-1078); an older head's counts through its
+    per SHA. Every review B FAIL of the head blocks (HOM-1078); an older head's counts through its
     return key."""
     return _burned(facts)
 
@@ -199,14 +200,14 @@ def failed_shas(facts):
 def _burned(facts):
     intake = intake_of(facts)
     ignored = set()  # HOM-888: no `wdrozenie` result reaches the facts (no engine stage)
-    if intake is not None and Stage.REVIEW_CODEX not in reviews_of(intake.klasa):
-        ignored.add(Stage.REVIEW_CODEX)
+    if intake is not None and Stage.REVIEW_B not in reviews_of(intake.klasa):
+        ignored.add(Stage.REVIEW_B)
     # HOM-882: a review the head does not need (documentation only) burns no round of the head
     unneeded = set(REVIEWS) - set(review_step(intake)) if intake is not None else set()
     burned = {r.sha for r in facts.results if r.state == State.FAIL and r.stage not in ignored
               and not (r.sha == facts.sha and r.stage in unneeded)
-              and (r.stage != Stage.REVIEW_CODEX or r.sha == facts.sha)
-              and not (r.sha == facts.sha and r.stage == Stage.REVIEW_CODEX and facts.b_dismissed)}
+              and (r.stage != Stage.REVIEW_B or r.sha == facts.sha)
+              and not (r.sha == facts.sha and r.stage == Stage.REVIEW_B and facts.b_dismissed)}
     # HOM-865: an older head merge-guard returned for a fix, whatever failed (also only CI, which
     # leaves no review marker behind). The head itself counts by its results only: a red CI run a
     # newer full run superseded gives its round back (HOM-829). `:burned` is the key the escalation
@@ -322,7 +323,7 @@ def limit_hold(all_facts, signal, now, stages=CLAUDE_STAGES):
 
 def limit_holds(all_facts, signal, now):
     """{stage: Hold} of the paused stages. The Claude stages share one pause; any other stage that
-    reported LIMIT itself (Codex has its own account) is paused alone."""
+    reported LIMIT itself is paused alone."""
     claude = limit_hold(all_facts, signal, now)
     holds = {stage: claude for stage in CLAUDE_STAGES} if claude else {}
     for stage in Stage:

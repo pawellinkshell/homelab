@@ -41,7 +41,7 @@ USAGE_MAX_AGE = 15 * 60  # s; claude-usage writes every 5 min
 
 API_PATH = re.compile(r"repos/\{owner\}/\{repo\}/[A-Za-z0-9_./-]+(\?[A-Za-z0-9_=&.-]+)?")
 # The commit statuses of scripts/agent/pr-review.
-REVIEW_CONTEXTS = {"Cezar review": Stage.REVIEW_CLAUDE, "Cezar review B": Stage.REVIEW_CODEX}
+REVIEW_CONTEXTS = {"Cezar review": Stage.REVIEW_CLAUDE, "Cezar review B": Stage.REVIEW_B}
 CHECKS_FAILURES = ("FAIL etap 2", "FAIL S2")  # a review status that reports red checks
 LIMIT_STATUS = "Przerwane limitem"
 MARKER = re.compile(r"<!-- (?:cezar|orca)-pr-review(-b)? run=\S+ sha=([0-9a-f]{40}) "
@@ -67,7 +67,7 @@ ROUNDS_FILE = "/etc/homelab/merge-guard-rundy"
 ROUNDS_LINE = re.compile(r"(\d{1,9})\s+([1-9])\s+HOM-\d+(?:\s.*)?")  # a longer number: skipped
 
 
-# HOM-1251: the owner's TOTP page (merge-guard-rundy) dismisses the Codex FAIL of one head with a
+# HOM-1251: the owner's TOTP page (merge-guard-rundy) dismisses the review B FAIL of one head with a
 # line `<PR> B <sha40> HOM-xx [reason]` of the same file; ROUNDS_LINE never reads it as a grant
 B_LINE = re.compile(r"(\d{1,9})\s+B\s+([0-9a-f]{40})\s+HOM-\d+(?:\s.*)?")
 
@@ -102,7 +102,7 @@ def extra_rounds(path, pr, owner=0):
 
 
 def b_dismissed(path, pr, sha, owner=0):
-    """HOM-1251: whether the owner dismissed the Codex review of head `sha` of PR `pr`."""
+    """HOM-1251: whether the owner dismissed review B of head `sha` of PR `pr`."""
     return any(m and int(m.group(1)) == pr and m.group(2) == sha
                for m in map(B_LINE.fullmatch, owner_lines(path, owner)))
 
@@ -397,7 +397,7 @@ def history_facts(head, comments):
             continue
         for second, sha, verdict in MARKER.findall(c.get("body") or ""):
             if sha != head and verdict == "fail":
-                stage = Stage.REVIEW_CODEX if second else Stage.REVIEW_CLAUDE
+                stage = Stage.REVIEW_B if second else Stage.REVIEW_CLAUDE
                 out.append(Result(sha, stage, State.FAIL, epoch(c.get("updated_at"))))
     return out
 

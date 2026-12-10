@@ -925,6 +925,23 @@ class ClassesAB(Sandbox):
                          [("automerge", "mg:20:%s:scalenie:merge:0" % HEAD)])
         # the merge itself (automerge, same tick): test_merge_guard_automerge.py
 
+    def test_hom1341_a2_an_old_state_file_keeps_the_review_b_in_flight(self):
+        pr = self.ready(25, "B")
+        src = FakeSource([pr])
+        self.tick(src, LIVE_ALL)
+        self.assertEqual((len(self.calls.reviews(False)), len(self.calls.reviews(True))), (1, 1))
+        path = ex.state_path(self.log)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn(":recenzja_b:start:0", text)
+        with open(path, "w", encoding="utf-8") as f:  # the file of an engine before the rename
+            f.write(text.replace("recenzja_b", "recenzja_codex"))
+        self.restart()
+        rows = self.tick(src, LIVE_ALL)
+        self.assertEqual((rows[25]["action"], rows[25]["stages"]), ("WAIT", ["recenzja_claude", "recenzja_b"]))
+        self.assertEqual((len(self.calls.reviews(False)), len(self.calls.reviews(True))), (1, 1))
+        self.assertNotIn("recenzja_codex", json.dumps(self.keys()))
+
     def test_run_limit_of_the_first_reviewer_stops_the_second_start(self):
         # HOM-1188 B5: exit 5 is the PR's limit; the other reviewer gets no run on this SHA
         self.calls.review = (5, "", "PR #22 already has 5 runs")
@@ -937,7 +954,7 @@ class ClassesAB(Sandbox):
         src = FakeSource([pr])
         rows = self.tick(src, LIVE_ALL)
         self.assertEqual((rows[21]["action"], sorted(rows[21]["stages"])),
-                         ("START", ["recenzja_claude", "recenzja_codex"]))
+                         ("START", ["recenzja_b", "recenzja_claude"]))
         (claude, env_a), = self.calls.reviews(False)
         (codex, env_b), = self.calls.reviews(True)
         self.assertEqual(codex[2:], claude[2:] + [ex.SECOND])
@@ -946,52 +963,48 @@ class ClassesAB(Sandbox):
         self.assertEqual(self.calls.spawns.count([sys.executable, ex.PR_REVIEW, "--result", RUN]), 2)
         for key, rec in self.keys()["keys"].items():
             self.assertEqual(key.split(":")[3], rec["stage"], key)
-        pr.running |= {Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX}
+        pr.running |= {Stage.REVIEW_CLAUDE, Stage.REVIEW_B}
         self.assertEqual(self.tick(src, LIVE_ALL)[21]["action"], "WAIT")
         pr.running.clear()
         pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
-        self.assertEqual(self.tick(src, LIVE_ALL)[21]["action"], "WAIT")   # Codex still due
-        pr.add(Stage.REVIEW_CODEX, State.PASS, self.now)
+        self.assertEqual(self.tick(src, LIVE_ALL)[21]["action"], "WAIT")   # review B still due
+        pr.add(Stage.REVIEW_B, State.PASS, self.now)
         rows = self.tick(src, LIVE_ALL)
         self.assertEqual(rows[21]["action"], "MERGE")
         self.assertEqual(self.statuses()[-1]["state"], "success")
         body = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
-        self.assertIn("recenzję Codex", body)
+        self.assertIn("recenzję B", body)
         self.assertEqual(len(self.calls.reviews()), 2)
 
-    def test_a3_codex_starts_while_claude_is_paused_by_the_limit(self):
+    def test_hom1341_review_b_waits_for_the_claude_pause_too(self):
         pr = self.ready(22, "B")
         src = FakeSource([pr])
         src.signal_value = UsageSignal(True, self.now + 300, reset_at=self.now + 3 * 3600)
         rows = self.tick(src, LIVE_ALL)
-        self.assertEqual((rows[22]["action"], rows[22]["stages"]), ("START", ["recenzja_codex"]))
-        self.assertEqual((len(self.calls.reviews(True)), self.calls.reviews(False)), (1, []))
-        rows = self.tick(src, LIVE_ALL)
-        self.assertEqual(self.calls.reviews(False), [])
-        pr.add(Stage.REVIEW_CODEX, State.PASS, self.now)
-        rows = self.tick(src, LIVE_ALL)
-        self.assertEqual((rows[22]["action"], rows[22]["stages"]), ("HOLD_LIMIT", ["recenzja_claude"]))
+        self.assertEqual((rows[22]["action"], rows[22]["stages"]),
+                         ("HOLD_LIMIT", ["recenzja_claude", "recenzja_b"]))
+        self.assertEqual((self.calls.reviews(True), self.calls.reviews(False)), ([], []))
         src.signal_value = UsageSignal(False, self.now + 300)       # the limit is over
-        self.assertEqual(self.tick(src, LIVE_ALL)[22]["stages"], ["recenzja_claude"])
-        self.assertEqual(len(self.calls.reviews(False)), 1)
+        self.assertEqual(self.tick(src, LIVE_ALL)[22]["stages"], ["recenzja_claude", "recenzja_b"])
+        self.assertEqual((len(self.calls.reviews(True)), len(self.calls.reviews(False))), (1, 1))
 
-    def test_a3_a_codex_limit_pauses_only_codex(self):
+    def test_a3_a_review_b_limit_is_stored_and_holds_it(self):
         pr = self.ready(23, "B")
         src = FakeSource([pr])
-        self.calls.review_b = (7, "", "Codex usage limit")
+        self.calls.review_b = (7, "", "usage limit")
         self.tick(src, LIVE_ALL)
         stored = [(r["stage"], r["state"]) for r in self.keys()["results"]]
-        self.assertEqual(stored, [("recenzja_codex", "LIMIT")])
-        self.assertEqual(len(self.calls.reviews(False)), 1)          # Claude started anyway
+        self.assertEqual(stored, [("recenzja_b", "LIMIT")])
+        self.assertEqual(len(self.calls.reviews(False)), 1)          # the same tick started it
         pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
         rows = self.tick(src, LIVE_ALL)
-        self.assertEqual((rows[23]["action"], rows[23]["stages"]), ("HOLD_LIMIT", ["recenzja_codex"]))
+        self.assertEqual((rows[23]["action"], rows[23]["stages"]), ("HOLD_LIMIT", ["recenzja_b"]))
         self.assertEqual(len(self.calls.reviews(True)), 1)
 
     def test_a4_one_reviewer_fail_returns_the_pr_at_once(self):
         pr = self.ready(24, "B")
         pr.running.add(Stage.REVIEW_CLAUDE)
-        pr.add(Stage.REVIEW_CODEX, State.FAIL, self.now)
+        pr.add(Stage.REVIEW_B, State.FAIL, self.now)
         rows = self.tick(FakeSource([pr]), LIVE_ALL)
         self.assertEqual((rows[24]["action"], rows[24]["rounds"]), ("RETURN_FOR_FIX", 1))
         self.assertEqual(self.statuses()[-1]["state"], "failure")
@@ -1013,12 +1026,12 @@ class ClassesAB(Sandbox):
         self.evals.update(state="przeszla", opis="b1206bbb1206")
         rows = self.tick(src, LIVE_ALL)
         self.assertEqual((rows[25]["action"], sorted(rows[25]["stages"])),
-                         ("START", ["recenzja_claude", "recenzja_codex"]))
+                         ("START", ["recenzja_b", "recenzja_claude"]))
         for second in (False, True):
             env = self.calls.reviews(second)[-1][1]
             self.assertIn("b1206bbb1206", env["MERGE_GUARD_EWALUACJA"], second)
         pr.add(Stage.REVIEW_CLAUDE, State.PASS, self.now)
-        pr.add(Stage.REVIEW_CODEX, State.PASS, self.now)
+        pr.add(Stage.REVIEW_B, State.PASS, self.now)
         self.assertEqual(self.tick(src, LIVE_ALL)[25]["action"], "MERGE")
         self.assertEqual(self.evals["started"], 1)
 
@@ -1039,16 +1052,16 @@ class ClassesAB(Sandbox):
         # a clock that moves within a tick, as time.time() does: the stored `nieznane` of the
         # watchdog is older than the RETRY key written right after it
         self.executor.clock = lambda: self.now + next(step) * 1e-3
-        self.assertEqual(self.tick(src, LIVE_ALL)[26]["stages"], ["recenzja_codex"])
+        self.assertEqual(self.tick(src, LIVE_ALL)[26]["stages"], ["recenzja_b"])
         self.assertEqual(self.tick(src, LIVE_ALL)[26]["action"], "WAIT")
         rows = self.tick(src, LIVE_ALL, advance=ex.WATCHDOG)
-        self.assertEqual((rows[26]["action"], rows[26]["stages"]), ("RETRY", ["recenzja_codex"]))
+        self.assertEqual((rows[26]["action"], rows[26]["stages"]), ("RETRY", ["recenzja_b"]))
         argv, env = self.calls.reviews(True)[-1]
         self.assertEqual(env["PR_REVIEW_PONOWKA"], HEAD)
         rows = self.tick(src, LIVE_ALL, advance=ex.WATCHDOG)
         self.assertEqual(rows[26]["action"], "ESCALATE")
         body = [p["body"] for m, path, p in self.writer.calls if "comments" in path][-1]
-        self.assertIn("eskalacja (recenzja_codex)", body)
+        self.assertIn("eskalacja (recenzja_b)", body)
         self.assertEqual(len(self.calls.reviews(True)), 2)
         self.assertEqual(self.calls.reviews(False), [])
 
@@ -1152,7 +1165,7 @@ class BehindMainSync(unittest.TestCase):
     def facts(self, sha=HEAD, done=frozenset()):
         intake = Result(sha, Stage.INTAKE, State.PASS, T0, klasa="B", needs_eval=True)
         passed = [Result(sha, s, State.PASS, T0) for s in
-                  (Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)]
+                  (Stage.CI, Stage.CHECKS, Stage.REVIEW_CLAUDE, Stage.REVIEW_B)]
         return Facts(5, sha, tuple([intake] + passed + [Result(sha, Stage.EVAL, State.BEHIND, T0)]),
                      done=done)
 

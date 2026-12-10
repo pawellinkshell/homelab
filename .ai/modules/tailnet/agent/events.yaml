@@ -1,0 +1,8 @@
+# Events of module tailnet (HOM-1376, T8 of HOM-867). Names only (Invariant 1, D3): who produces or
+# consumes each event is in the parent domain's wiring.yaml (.ai/domains/foundations/wiring.yaml).
+# Moved from .ai/platform/services/tailnet/agent/events.yaml without the producer; remote names:
+# no domain events. The deploy after a merge (integration.pr.merged) is a flow candidate in the
+# domain wiring.
+service: tailnet
+emits: []
+consumes: []

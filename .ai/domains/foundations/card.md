@@ -4,7 +4,7 @@ description: Domain card of foundations (Fundamenty) - shared configuration ever
 domain: foundations
 code_refs: []
 docs: [docs/event-storming.md, docs/logowanie.md, docs/monitoring.md, docs/langfuse.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T01:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T08:40:00Z}
 stale_after: "2027-03-04"
 ---
 # Domain: foundations
@@ -18,7 +18,7 @@ Tier 1 domain of the modular monolith (format: [okf-format](../../okf-format.md)
   - `observation` (Obserwacja): read models with no domain events (metryki: the shared Docker host; langfuse: agent traces, owner decision 2026-12-09, HOM-1116; wiedza: the agents' knowledge cards, coordinator's choice 2026-12-09, HOM-1116; wud-krytyczne: the CT 109 image versions, coordinator's choice 2026-12-09, HOM-1116); no domain events, only technical feeds and no domain agent. Event storming calls it a read model, not a context; it is named a context here only so the module has a parent. Until T7 metryki and wud-krytyczne stay listed in `.ai/cezar/domains/platform.yaml` and langfuse in `.ai/cezar/domains/agent-factory.yaml`. [`docs/event-storming.md` „Obserwacja”]
 - Pivotal events: none (`pivotal_events: []`). Events with a carrier today: `identity.user.authenticated`, `monitoring.metrics.exposed`, `monitoring.state.mirrored`, `updates.image.found`. [module `events.yaml`; [wiring.yaml](wiring.yaml)]
 - Upstream: the router and the Tailscale admin (owner only). Downstream: every app (OHS: OIDC and forward auth) and the platform's tiles, Gatus and smoke (metrics and state files). [`.ai/cezar/domains/foundations.yaml`]
-- Modules (tier 2): [pocket-id](okf:modules/pocket-id) (context `identity`, stack in CT 109), [metryki](okf:modules/metryki) (context `observation`, stack in CT 101), [langfuse](okf:modules/langfuse) (context `observation`, stack in CT 110), [wiedza](okf:modules/wiedza) (context `observation`, build in CT 103, stack in CT 101), [wud-krytyczne](okf:modules/wud-krytyczne) (context `observation`, stack in CT 109). lab, tailnet and vaultwarden stay platform agents or cards for now.
+- Modules (tier 2): [pocket-id](okf:modules/pocket-id) (context `identity`, stack in CT 109), [metryki](okf:modules/metryki) (context `observation`, stack in CT 101), [langfuse](okf:modules/langfuse) (context `observation`, stack in CT 110), [wiedza](okf:modules/wiedza) (context `observation`, build in CT 103, stack in CT 101), [wud-krytyczne](okf:modules/wud-krytyczne) (context `observation`, stack in CT 109), [tailnet](okf:modules/tailnet) (context `network`, stack in CT 101). lab and vaultwarden stay platform agents or cards for now.
 - Read today: [sso](../../okf/sso.md) (groups, OIDC clients, apps behind forward auth), [secrets](../../okf/secrets.md), [network-ip](../../okf/network-ip.md), [tailscale](../../okf/tailscale.md), [monitoring](../../okf/monitoring.md) (metric names, disk kinds), [langfuse](../../okf/langfuse.md) (importers, keys, disk).
 
 ## Glossary
