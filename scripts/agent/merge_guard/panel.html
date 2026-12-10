@@ -314,7 +314,7 @@
       <div class="scroll"><table>
         <thead><tr><th>PR</th><th>Scalono</th><th class="num">Całość</th><th class="num">Wejście</th>
           <th class="num">CI</th><th class="num">run_checks</th><th class="num">Claude</th>
-          <th class="num">Codex</th><th class="num">Ewaluacja</th><th class="num">Scalenie</th></tr></thead>
+          <th class="num">Recenzja B</th><th class="num">Ewaluacja</th><th class="num">Scalenie</th></tr></thead>
         <tbody id="history-rows"></tbody></table></div></details>
   </section>
 
@@ -366,7 +366,7 @@ const ACTIONS = {
 const STEPS = [
   ["Wejście", [["wejscie", ""]]],
   ["CI i run_checks", [["ci", "CI"], ["run_checks", "run_checks"]]],
-  ["Recenzenci", [["recenzja_claude", "Claude"], ["recenzja_codex", "Codex"]]],
+  ["Recenzenci", [["recenzja_claude", "Claude"], ["recenzja_b", "B"]]],
   ["Ewaluacja", [["ewaluacja", ""]]]
 ];
 // HOM-852: one upcoming action per live PR (web.py `upcoming`); [label, badge colour]
@@ -869,7 +869,7 @@ function roundsControl(p) {
   box.append(pips, el("div", "why", spent + " z " + budget + " rund, nowy limit " + pick), a);
   return box;
 }
-// HOM-1251: the owner dismisses the Codex FAIL of this head on the merge-guard-rundy page (TOTP
+// HOM-1251: the owner dismisses the review B FAIL of this head on the merge-guard-rundy page (TOTP
 // there, never here, as for the rounds above); a new commit needs a new dismissal
 function bLink(p) {
   const o = p.odrzuc_b;
@@ -935,7 +935,7 @@ function matrixView(m) {
 function historyRows() {
   const list = data.historia || [];
   if (!changed("historia", list)) return;
-  const stages = ["wejscie", "ci", "run_checks", "recenzja_claude", "recenzja_codex", "ewaluacja", "scalenie"];
+  const stages = ["wejscie", "ci", "run_checks", "recenzja_claude", "recenzja_b", "ewaluacja", "scalenie"];
   $("history-rows").replaceChildren(...list.map(h => el("tr", "", cell("#" + h.pr + " · " + (h.klasa || "?")),
     cell(h.merged_at ? when(h.merged_at) : "–"),
     ...(h.w_dzienniku ? [el("td", "num", "≈ " + ago(h.calosc_s)),

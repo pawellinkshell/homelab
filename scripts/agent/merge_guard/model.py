@@ -24,13 +24,13 @@ class Stage(str, Enum):
     CI = "ci"
     CHECKS = "run_checks"
     REVIEW_CLAUDE = "recenzja_claude"
-    REVIEW_CODEX = "recenzja_codex"
+    REVIEW_B = "recenzja_b"
     EVAL = "ewaluacja"
     MERGE = "scalenie"    # automerge: only the merge on GitHub
     DEPLOY = "wdrozenie"  # the follow-up of homelab-renowacja after the merge (class B, executor)
 
 
-REVIEWS = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)  # the second one: class B only
+REVIEWS = (Stage.REVIEW_CLAUDE, Stage.REVIEW_B)  # the second one: class B only
 CLASSES = ("A", "B", "C")
 
 
@@ -45,7 +45,7 @@ class Status(str, Enum):
     LIMITED = "LIMIT"
     BEHIND = "za_main"  # HOM-864: stage 2 or the eval refused only because main moved on
     RUN_LIMIT = "limit_recenzji"  # HOM-1188: pr-review refuses another run: the owner, no retry
-    DISMISSED = "odrzucona"  # HOM-1251: the owner dismissed the Codex FAIL of the head (TOTP): passed
+    DISMISSED = "odrzucona"  # HOM-1251: the owner dismissed the review B FAIL of the head (TOTP): passed
 
 
 class Action(str, Enum):
@@ -113,7 +113,7 @@ class Facts:
     checklist_body: str = ""             # its body: an equal new body is not written again
     extra_rounds: int = 0                # rounds the owner allowed beyond the limit
     shared_with: tuple = ()              # other open PRs with the same head SHA (HOM-865)
-    b_dismissed: bool = False            # HOM-1251: the owner's rounds file dismisses the Codex
+    b_dismissed: bool = False            # HOM-1251: the owner's rounds file dismisses review B
                                          # review of this head (sources.b_dismissed)
     conflict: bool = False               # class C and Renovate: GitHub says the head conflicts with main
                                          # (HOM-893, HOM-1185)

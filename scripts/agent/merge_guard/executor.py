@@ -14,10 +14,9 @@ What it does per action of `engine.decide` (one action per PR head and tick):
   `PR_REVIEW_LIMIT` = the round budget + final head + syncs is that limit (HOM-1250). Then a detached
   `pr-review --result <run>` posts the verdict; the PR timer's collect sweep is the safety net
   (it collects a run whose status still says „Recenzja trwa”).
-- START/RETRY `recenzja_codex` (class B only): the same with `--drugi` (Orca workflow
-  pr-review-b; its own runs, status „Cezar review B” and run limit). Not in CLAUDE_STAGES (it ran on
-  Codex until HOM-1334, now Claude Sonnet): a Claude pause does not hold it, its own LIMIT (exit 7)
-  pauses only it. Both reviewers of a class B head
+- START/RETRY `recenzja_b` (class B only): the same with `--drugi` (Orca workflow
+  pr-review-b; its own runs, status „Cezar review B” and run limit). In CLAUDE_STAGES since HOM-1341
+  (Claude Sonnet since HOM-1334): it shares the Claude pause. Both reviewers of a class B head
   start in one tick; the first FAIL of either returns the PR at once (engine).
 - START/RETRY `ewaluacja` (model-prompt paths only, after CI and run_checks, before the reviews):
   `ewaluacja_pr.zapewnij`. Its state is read every tick by sources.with_eval.
@@ -86,8 +85,8 @@ STARTED_RUN = re.compile(r"started run ([0-9a-f][0-9a-f-]{7,})")
 RUN_ID = re.compile(r"[0-9a-f][0-9a-f-]{7,63}")
 STARTS = (Action.START, Action.RETRY)
 REPORTED = (Action.RETURN_FOR_FIX, Action.ESCALATE, Action.ASK_OWNER_MERGE)
-REVIEW_STAGES = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX)
-SECOND = "--drugi"  # pr-review's second review of a class B PR (Codex, HOM-586)
+REVIEW_STAGES = (Stage.REVIEW_CLAUDE, Stage.REVIEW_B)
+SECOND = "--drugi"  # pr-review's second review of a class B PR (review B, HOM-586; Claude Sonnet since HOM-1334)
 MERGE_ACTION = "AUTOMERGE"  # the action of a merge key in executor.json
 # HOM-846: a gh call of pr-review (`die(2, "gh …")`) or automerge (`automerge: gh …`, exit 2; `gh pr
 # merge failed`, exit 5) that failed for a passing reason of GitHub's API: 5xx, 429/rate limit, a
@@ -121,6 +120,14 @@ SYNC_PATH = re.compile(r"repos/\{owner\}/\{repo\}/pulls/\d+/update-branch")
 SYNC_PIN = re.compile(r"expected_head_sha=[0-9a-f]{40}")
 GIT_STEPS = (["fetch", "-q", "origin", "main"], ["merge-base", "--is-ancestor", "HEAD", "origin/main"],
              ["checkout", "-q", "--detach", "origin/main"])
+
+
+def _renamed(text):
+    """HOM-1341: executor.json of an engine before the rename names review B `recenzja_codex` in
+    stage fields and in the keys (`mg:<pr>:<sha>:recenzja_codex:…`, api `<pr>:<sha>:recenzja_codex`).
+    Read as `recenzja_b`, an in-flight head keeps its START and ESCALATE keys (no second run or ask);
+    the next save writes the new name."""
+    return text.replace('recenzja_codex', Stage.REVIEW_B.value)
 
 
 def is_round_key(key):
@@ -319,7 +326,7 @@ class Executor:
     def _load(self):
         try:
             with open(self.path, encoding="utf-8") as f:
-                data = json.load(f)
+                data = json.loads(_renamed(f.read()))
             if isinstance(data, dict) and isinstance(data.get("keys"), dict) \
                     and isinstance(data.get("results"), list):
                 if not isinstance(data.get("wdrozenia"), dict):
@@ -607,9 +614,9 @@ class Executor:
             mine = sorted((r for r in reversed(rows) if r.get("context") == context),
                           key=lambda r: sources.epoch(r.get("created_at")))
             state = mine[-1].get("state") if mine else "brak"
-            # HOM-1251: the owner dismissed the Codex FAIL of this head (root file, TOTP)
+            # HOM-1251: the owner dismissed the review B FAIL of this head (root file, TOTP)
             if (facts.b_dismissed and state == "failure"
-                    and sources.REVIEW_CONTEXTS[context] == Stage.REVIEW_CODEX):
+                    and sources.REVIEW_CONTEXTS[context] == Stage.REVIEW_B):
                 continue
             if state != "success":
                 bad.append("%s: %s" % (context, state))
@@ -981,7 +988,7 @@ class Executor:
             env["MERGE_GUARD_EWALUACJA"] = ev[-1].detail
         try:
             argv = [sys.executable, PR_REVIEW, str(facts.pr), "--issue-file", issue_file, "--no-wait"]
-            if stage == Stage.REVIEW_CODEX:
+            if stage == Stage.REVIEW_B:
                 argv.append(SECOND)
             r = self.run(argv, timeout=START_TIMEOUT, env=dict(os.environ, **env))
             code, stdout, stderr = r.returncode, r.stdout, r.stderr
@@ -993,7 +1000,7 @@ class Executor:
         if what == "started":
             self.spawn([sys.executable, PR_REVIEW, "--result", run_id],
                        os.path.join(self._logdir(), "review%s-%d.log" % (
-                           "-b" if stage == Stage.REVIEW_CODEX else "", facts.pr)))
+                           "-b" if stage == Stage.REVIEW_B else "", facts.pr)))
         elif what == "result":
             self._store(facts.pr, facts.sha, stage, state, detail)
         return what, detail  # `api` (HOM-846): _start releases the key, nothing is stored

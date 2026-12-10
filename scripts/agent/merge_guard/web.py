@@ -344,7 +344,7 @@ def read_snapshot(path, now):
 # ---------- what comes next (HOM-852) ----------
 
 STAGE_PL = {"wejscie": "wejście", "ci": "CI", "run_checks": "run_checks",
-            "recenzja_claude": "recenzja Claude", "recenzja_codex": "recenzja Codex",
+            "recenzja_claude": "recenzja Claude", "recenzja_b": "recenzja B",
             "ewaluacja": "ewaluacja", "scalenie": "scalenie", "wdrozenie": "wdrożenie"}
 KEY_FIELDS = ("pr", "sha", "stage", "action", "outcome", "ts", "detail")  # detail: never sent
 # outcomes of a start key while its stage still runs (executor.augment); `result` and `watchdog`
@@ -736,12 +736,12 @@ FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def b_offer(row):
-    """HOM-1251: the „Odrzuć uwagi B” link of a class B row whose Codex review of the head failed,
+    """HOM-1251: the „Odrzuć uwagi B” link of a class B row whose review B of the head failed,
     else None: the head `sha` (the dismissal holds for that commit only), `hom` as in rounds_offer,
     `port` of merge-guard-rundy. As there, the TOTP code is typed only on that service's page."""
     statuses = row.get("statuses") if isinstance(row.get("statuses"), dict) else {}
     sha = row.get("sha")
-    if row.get("klasa") != "B" or statuses.get("recenzja_codex") != "FAIL" \
+    if row.get("klasa") != "B" or statuses.get("recenzja_b") != "FAIL" \
             or not isinstance(sha, str) or not FULL_SHA.fullmatch(sha):
         return None
     hom = HOM_RE.search(row.get("title") or "") if isinstance(row.get("title"), str) else None
@@ -766,7 +766,7 @@ def _head_keys(keys, pr, sha, stage):
 def _run_id(stage, rec):
     detail = _text((rec or {}).get("detail"))
     m = (executor_mod.STARTED_RUN if stage == "ewaluacja" else REVIEW_RUN).search(detail)
-    return m.group(1)[:36] if m and stage in ("ewaluacja", "recenzja_claude", "recenzja_codex") \
+    return m.group(1)[:36] if m and stage in ("ewaluacja", "recenzja_claude", "recenzja_b") \
         else None
 
 
