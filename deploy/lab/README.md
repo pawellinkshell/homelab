@@ -107,7 +107,7 @@ Stan wiedzy przed testem na naszych telefonach; zmieniamy adres w aplikacji dopi
 | Immich | do sprawdzenia | Część osób musiała włączyć w aplikacji „Allow self-signed SSL certificates”, mimo zaufanego CA |
 | Klienci Subsonic, Jellyfin | zostają na HTTP | |
 
-**Home Assistant za Caddy** (HOM-230) — Caddy nie wysyła do HA nagłówka `X-Forwarded-For` (`header_up -X-Forwarded-For` w `Caddyfile`). Działający HA odrzucał ten nagłówek („not set-up for reverse proxies”, odpowiedź 400) mimo wpisu w `configuration.yaml` (sprawdzone 17.11; od HA 2026.11 pomijanego). Skutek: HA widzi każde zapytanie przez `https://lab.home:8123` jako pochodzące z `192.168.51.24`, także w dzienniku logowań. Zaufane proxy HA ustawia się w interfejsie (Ustawienia → System → Sieć → Serwer HTTP → Odwrotne proxy; od HA 2026.11 `configuration.yaml` tego nie czyta), wpisy mogą zostać; `https://ha.tail5ef6d5.ts.net` korzysta z wpisu `192.168.51.12` ([tailnet](../tailnet/README.md)). `http://ha.home` działa bez zmian.
+**Home Assistant za Caddy** (HOM-230) — Caddy nie wysyła do HA nagłówka `X-Forwarded-For` (`header_up -X-Forwarded-For` w `Caddyfile`). Działający HA odrzucał ten nagłówek („not set-up for reverse proxies”, odpowiedź 400) mimo wpisu w `configuration.yaml` (sprawdzone 17.11; od HA 2026.11 pomijanego). Skutek: HA widzi każde zapytanie przez `https://lab.home:8123` jako pochodzące z `192.168.51.24`, także w dzienniku logowań. Zaufane proxy HA ustawia się w interfejsie (Ustawienia → System → Sieć → Serwer HTTP → Odwrotne proxy; od HA 2026.11 `configuration.yaml` tego nie czyta), wpisy mogą zostać; `https://ha.tail5ef6d5.ts.net` korzysta z wpisu `192.168.51.12` ([tailnet](../../.ai/modules/tailnet/kod/README.md)). `http://ha.home` działa bez zmian.
 
 ## Passkeys (HOM-231)
 

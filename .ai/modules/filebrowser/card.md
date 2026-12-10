@@ -4,7 +4,7 @@ description: Module filebrowser - FileBrowser Quantum in CT 101 on :8090, contex
 parent: personal-data
 code_refs: [.ai/modules/filebrowser/kod/**]
 docs: [.ai/modules/filebrowser/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/dokumenty.md, docs/sekrety.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T02:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T09:15:00Z}
 stale_after: "2027-03-04"
 ---
 # Module: filebrowser
@@ -13,7 +13,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 
 ## Facts
 - Stack `filebrowser` in `/opt/filebrowser`: one container, image `gtstef/filebrowser` on a `X.Y.Z-stable` tag pinned by digest, runs as `1000:1000`, limit 256m. [`.ai/modules/filebrowser/kod/docker-compose.yml`]
-- Access: `http://192.168.51.12:8090` (published on the CT 101 address only); `https://lab.home:8090` through Caddy in CT 107; off home `https://pliki.tail5ef6d5.ts.net`, a node of the shared `tailnet` stack. The stack has no sidecar and no Funnel. [compose `ports`; `deploy/lab/Caddyfile`; `deploy/tailnet/ts-config/pliki/serve.json`]
+- Access: `http://192.168.51.12:8090` (published on the CT 101 address only); `https://lab.home:8090` through Caddy in CT 107; off home `https://pliki.tail5ef6d5.ts.net`, a node of the shared `tailnet` stack. The stack has no sidecar and no Funnel. [compose `ports`; `deploy/lab/Caddyfile`; `ts-config/pliki/serve.json` of the `tailnet` stack]
 - Sources in the UI (all `defaultEnabled`): `media` (`/mnt/crucial/media`), `do-importu` (`dokumenty/consume`), `do-konwersji` and `do-druku` (same names under `/mnt/crucial/dokumenty`). New files get mode 664, folders 775. [compose `volumes`; `.ai/modules/filebrowser/kod/data/config.yaml`]
 - Uploads become events: films into `filmy/` (`media.film.uploaded`), music into `muzyka-do-importu/` (`media.track.uploaded`), documents into `do-importu` or `do-konwersji` (`scan.uploaded`; the files disappear once imported). `do-druku` holds sheets to print. [README; `docs/dokumenty.md`; [events.yaml](@/agent/events.yaml)]
 - Login: password (min 12, no signup) with the local `admin` as fallback; OIDC with Pocket ID is enabled in the config, callback only under `https://lab.home:8090` (`trustProxyHeaders`), group `filebrowser_admin` = admin, TLS verified with the homelab CA through `SSL_CERT_DIR`. Standard: [sso](okf:platform/standards/sso). [config; compose; README „Logowanie przez Pocket ID (HOM-231)”]
