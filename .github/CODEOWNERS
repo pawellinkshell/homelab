@@ -29,6 +29,7 @@ AGENTS.md @pawellinkshell
 /.ai/modules/bramka/kod/ @pawellinkshell
 /.ai/modules/zapora-agentow/kod/ @pawellinkshell
 /.ai/modules/merge-guard-rundy/kod/ @pawellinkshell
+/.ai/modules/agent-eval/kod/ @pawellinkshell
 /.ai/cezar/host-op/ @pawellinkshell
 /scripts/jev/jev.py @pawellinkshell
 /scripts/jev/gate.py @pawellinkshell
