@@ -1645,6 +1645,21 @@ class AppDeploy(DeployBase):
         self.assertNotIn(["restart", "hoststats"], self.compose())
         self.assertIn(["up", "-d"], self.compose())
 
+    def test_restarts_are_one_compose_step(self):
+        """HOM-1448: every restart of a stack in one `docker compose restart`, RESTART_TIMEOUT."""
+        hp = {"ct": "101", "files": [ae("docker-compose.yml"),
+                                      ae("config/services.yaml", restart=["homepage"]),
+                                      ae("hoststats/hoststats.py", restart=["hoststats"])]}
+        self.commit({"deploy/homepage/manifest.json": hp,
+                     "deploy/homepage/docker-compose.yml": "services: {}\n",
+                     "deploy/homepage/config/services.yaml": "- A\n",
+                     "deploy/homepage/hoststats/hoststats.py": "print(1)\n"})
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        restarts = [c for c in self.calls if c[4:6] == ["env", "-C"] and c[9] == "restart"]
+        self.assertEqual([c[9:] for c in restarts], [["restart", "homepage", "hoststats"]])
+        self.assertEqual(self.timeouts[self.calls.index(restarts[0])], po.RESTART_TIMEOUT)
+
     def test_owner_or_mode_drift_is_fixed(self):
         self.hp_commit()
         self.assertEqual(self.main("app-deploy", "homepage")[0], 0)
