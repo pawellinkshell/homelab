@@ -118,8 +118,8 @@ Aktualizacje: skrypt jest w repo i wdraża go `pve-op`. Używa tylko pakietów s
 Po merge'u (polityka `pve-op` z `straznik-lacza` na liście `[deploy]` w tym samym PR, `ssh pve-op self-update`):
 
 ```bash
-ssh pve-op deploy-diff straznik-lacza   # HOM-475
-ssh pve-op deploy straznik-lacza        # HOM-475
+ssh pve-op deploy-diff straznik-lacza
+ssh pve-op deploy straznik-lacza
 ```
 
 ## Sprawdzenie
