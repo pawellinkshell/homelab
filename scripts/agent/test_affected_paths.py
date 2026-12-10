@@ -261,7 +261,8 @@ class StackPaths(Base):  # HOM-1155: stack paths come from scripts/smoke/stosy.p
         kod = sorted({f.split("/")[2] for f in files if f.startswith(".ai/modules/") and f.split("/")[3:4] == ["kod"]})
         self.assertTrue(old)
         self.assertEqual(AP.stacks(files), sorted(set(old) | set(kod)))  # kod = moved stacks (HOM-1258)
-        for name in old:
+        # langfuse moved to kod/ but deploy/langfuse/utworz-ct.sh stays on purpose (HOM-1382)
+        for name in set(old) - {"langfuse"}:
             self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), "deploy/" + name)
         for name in kod:
             self.assertEqual(AP.stosy.katalog(name, root=AP.REPO), f".ai/modules/{name}/kod")
