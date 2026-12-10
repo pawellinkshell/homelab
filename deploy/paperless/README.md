@@ -334,7 +334,7 @@ Konto `dopasowanie` z [`konto-podgladu.py`](konto-podgladu.py) z `KONTO=dopasowa
 
 ## Tailscale
 
-Wzorzec jak w [Navidrome](../navidrome/README.md#tailscale): sidecar ma własny kontener, `serve.json` kieruje `https://docs…` na `http://webserver:8000`, a Paperless publikuje port `8000` w LAN sam. Dostęp w domu działa także bez Tailscale.
+Wzorzec jak w [Navidrome](../../.ai/modules/navidrome/kod/README.md#tailscale): sidecar ma własny kontener, `serve.json` kieruje `https://docs…` na `http://webserver:8000`, a Paperless publikuje port `8000` w LAN sam. Dostęp w domu działa także bez Tailscale.
 
 ### Logowanie węzła (Ty, raz)
 

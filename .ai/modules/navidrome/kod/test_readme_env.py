@@ -19,7 +19,7 @@ README = os.path.join(HERE, "README.md")
 
 
 def skill_path(skill):
-    return os.path.join(HERE, "..", "..", ".ai/modules/navidrome/skills", skill, "SKILL.md")
+    return os.path.join(HERE, "..", "skills", skill, "SKILL.md")
 
 
 def raw_line(path, marker):
