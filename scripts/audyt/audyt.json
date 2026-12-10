@@ -3791,7 +3791,7 @@
    "name": "Monitoring",
    "kind": "auto",
    "short": "Homepage, hoststats, Gatus, Beszel, metryki",
-   "source": "deploy/homepage, .ai/modules/metryki/kod",
+   "source": ".ai/modules/homepage/kod, .ai/modules/metryki/kod",
    "desc": "Panel Homepage w CT 109 z kafelkami stanu (hoststats), Gatus co 2 min, Beszel i metryki stosów CT 101, dziennik zdarzeń hostów co 15 min.",
    "points": [
     {
@@ -3811,7 +3811,7 @@
    "name": "Codzienne użytkowanie",
    "kind": "manual",
    "short": "Ty: aplikacje, głos, dokumenty, finanse",
-   "source": "deploy/homepage/config/services.yaml",
+   "source": ".ai/modules/homepage/kod/config/services.yaml",
    "desc": "Na co dzień korzystasz z aplikacji przez Homepage, lab.home (HTTPS) albo Tailscale poza domem. Prośby agentów trafiają do Linear z nagłówkiem „Dla właściciela”.",
    "points": [
     {
@@ -4445,7 +4445,7 @@
    "area": "monitoring",
    "kind": "auto",
    "host": "CT 109 (kontener)",
-   "source": "deploy/homepage/gatus/config.yaml",
+   "source": ".ai/modules/homepage/kod/gatus/config.yaml",
    "when": "co 2 min",
    "every": 2
   },

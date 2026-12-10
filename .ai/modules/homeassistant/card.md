@@ -4,7 +4,7 @@ description: Module homeassistant - Home Assistant OS in VM 100 (hub integration
 parent: home
 code_refs: [scripts/smart-home/**, deploy/bramka/automatyki/**]
 docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-12-05T18:10:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: homeassistant
@@ -14,7 +14,7 @@ Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Autom
 No `generated.md`: `scripts/okf/service_facts.py` computes facts only for a module whose `code_refs` hold `deploy/<x>/**`, and there is no `deploy/homeassistant/` (HA config lives in the VM). Runtime (VMID, node, IP, backup, updates): the [compute card](okf:infra/compute/homeassistant).
 
 ## Facts
-- HA OS in VM 100 `192.168.51.11`, HTTP on 80 (8123 closed), `ha.home`; tailnet `https://ha.tail5ef6d5.ts.net`; version 2026.11.0 on 2026-11-14. [`deploy/homepage/config/services.yaml` tile „Home Assistant”; `deploy/homepage/gatus/config.yaml:237-239`; `.ai/okf/smart-home.md`]
+- HA OS in VM 100 `192.168.51.11`, HTTP on 80 (8123 closed), `ha.home`; tailnet `https://ha.tail5ef6d5.ts.net`; version 2026.11.0 on 2026-11-14. [the start panel's services.yaml tile „Home Assistant”; Gatus config of the start panel; `.ai/okf/smart-home.md`]
 - Integrations: Hue (local), Matter multi-admin (Aqara M3 and IKEA DIRIGERA, HA fabric `523FC0F81E11FC07`), Tuya (cloud, SmartGateway devices), Samsung washer/dryer (HACS LocalThings, local), Electrolux dishwasher/oven (HACS Electrolux Status, cloud), Thread, SmartThings, EZVIZ doorbell via go2rtc. Detail: [smart-home-matter](../../okf/smart-home-matter.md). [`.ai/okf/smart-home.md` „Path per system”]
 - Split: in-system scenes stay in the vendor hub (~300 Aqara scenes on the M3); HA owns cross-system automations, notifications and the dashboard; one automation owner per device. [`.ai/okf/smart-home.md`]
 - Room lights: one gate-built template light `light.swiatlo_<room>` per area (Aqara relays power the Hue bulbs), plus „Barwa <room>” sensors and „Światło adaptacyjne <room>” switches; Assist sees only the room lights. Detail: [smart-home-lights](../../okf/smart-home-lights.md). [`.ai/okf/smart-home-lights.md`]
@@ -24,7 +24,7 @@ No `generated.md`: `scripts/okf/service_facts.py` computes facts only for a modu
 - Device inventory: `scripts/smart-home/inwentarz.py` (`smart-home-inwentarz`) exports every hub and cloud to CT 103 `~/smart-home-inwentarz/` (never the repo or Linear); secrets in `~/.config/homelab/smart-home`. Detail: [smart-home-inventory](../../okf/smart-home-inventory.md). [`scripts/smart-home/inwentarz.py:1-35`]
 - Events: consumes `automation.doorbell.streamed` (Generic camera), `monitoring.summary.published` (REST sensors) and `monitoring.probe.failed` (Gatus webhook); emits none with a carrier. Carriers: [events.yaml](@/agent/events.yaml); the other side: the domain `wiring.yaml`.
 - Backup: whole VM in nightly vzdump; no separate HA backup (restore = restore the VM). Updates: HA OS and Core through HA's own updater, manual (HA backs itself up first). Standards: [backup](okf:platform/standards/backup), [secrets](okf:platform/standards/secrets). [`.ai/okf/smart-home.md`; compute card]
-- Monitoring: Gatus „Home Assistant” (`http://192.168.51.11`, group „Lenovo · VM 100 Home Assistant”); smoke `homeassistant` (gate health route). [`deploy/homepage/gatus/config.yaml:237-239`; `deploy/smoke/smoke.py:657`]
+- Monitoring: Gatus „Home Assistant” (`http://192.168.51.11`, group „Lenovo · VM 100 Home Assistant”); smoke `homeassistant` (gate health route). [Gatus config of the start panel; `deploy/smoke/smoke.py:657`]
 
 ## Procedures
 Loaded by path, one unit of work each (not Claude Code skills):

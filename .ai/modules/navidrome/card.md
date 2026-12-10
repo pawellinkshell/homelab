@@ -4,7 +4,7 @@ description: Module navidrome - the music server in CT 101 on :4533, context med
 parent: personal-data
 code_refs: [.ai/modules/navidrome/kod/**]
 docs: [.ai/modules/navidrome/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/sekrety.md, docs/aktualizacje.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T11:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: navidrome
@@ -21,7 +21,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Agent reads: no API key through the read-only gate; the gate serves the health path `:8200/zdrowie/navidrome` and the start page on `192.168.51.25:8208`. [`deploy/bramka/Caddyfile`; `deploy/smoke/e2e.py`]
 - Secrets: `/opt/navidrome/.env` holds `TS_AUTHKEY`, `ND_LASTFM_APIKEY`, `ND_LASTFM_SECRET`. Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/navidrome/kod/.env.example`; `docs/sekrety.md`]
 - Backup: `/opt/navidrome` (`data`: database, covers; `ts-state`) in vzdump of CT 101; music in PBS `host/media-library-auto` (daily 7, weekly 4); `/mnt/crucial/media` is not among the sources of the offsite restic copy. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”; `deploy/nightly-backup/immich-pbs-backup`; `deploy/nightly-backup/moduly.json` `offsite`; `deploy/nightly-backup/kopia-poza-domem` `RUNNER_SOURCES`]
-- Monitoring: Gatus „Navidrome” on `http://192.168.51.12:4533`; Homepage tile „Navidrome” in group „Zdjęcia, filmy i muzyka”; smoke `navidrome` checks the health path (`/ping` behind the gate). [`deploy/homepage/gatus/config.yaml`; `deploy/homepage/config/services.yaml`; `deploy/smoke/smoke.py`; `deploy/bramka/Caddyfile`]
+- Monitoring: Gatus „Navidrome” on `http://192.168.51.12:4533`; Homepage tile „Navidrome” in group „Zdjęcia, filmy i muzyka”; smoke `navidrome` checks the health path (`/ping` behind the gate). [Gatus config of the start panel; the start panel's services.yaml; `deploy/smoke/smoke.py`; `deploy/bramka/Caddyfile`]
 - Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. [`deploy/smoke/renowacja.py` `AUTO`; `docs/aktualizacje.md`]
 
 ## Glossary

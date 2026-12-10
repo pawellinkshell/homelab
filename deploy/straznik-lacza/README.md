@@ -63,7 +63,7 @@ Na hoście to samo robi `systemctl start straznik-lacza-usb-wroc.service` albo `
 
 ## Alert dla właściciela
 
-Gatus (CT 109) sprawdza „Router” co 2 min. Po 5 kolejnych błędach (ok. 10 min) wysyła alert „Lenovo bez łącza do routera” przez webhook Home Assistanta (konfiguracja w [`deploy/homepage/gatus/config.yaml`](../homepage/gatus/config.yaml)). Strażnik zaczyna naprawę po ok. 3 min, więc alert oznacza, że naprawa nie pomogła.
+Gatus (CT 109) sprawdza „Router” co 2 min. Po 5 kolejnych błędach (ok. 10 min) wysyła alert „Lenovo bez łącza do routera” przez webhook Home Assistanta (konfiguracja w [`.ai/modules/homepage/kod/gatus/config.yaml`](../homepage/gatus/config.yaml)). Strażnik zaczyna naprawę po ok. 3 min, więc alert oznacza, że naprawa nie pomogła.
 
 **Ograniczenie:** gdy Lenovo nie ma łącza, nie ma go też Home Assistant (VM 100 na tym samym hoście). Webhook dochodzi do HA, ale push na telefon nie wyjdzie, bo HA nie ma internetu. Zostaje wpis w dzwonku HA („Powiadomienia”). Na telefon przychodzi dopiero wiadomość o powrocie łącza („🟢 Koniec alarmu: Lenovo bez łącza do routera”; tytuł składa się z opisu alertu, wspólny szablon z alertem CT 103, [HOM-544](https://linear.app/pawel-linkshell-homelab/issue/HOM-544)). Prawdziwe powiadomienie w trakcie awarii wymaga drugiej drogi do internetu (np. zapasowe łącze z [HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478)).
 

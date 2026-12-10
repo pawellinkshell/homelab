@@ -4,7 +4,7 @@ description: Module ezviz-proxy - EZVIZ DP2C doorbell live view in CT 101 (pyezv
 parent: home
 code_refs: [.ai/modules/ezviz-proxy/kod/**]
 docs: [.ai/modules/ezviz-proxy/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T11:55:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: ezviz-proxy
@@ -19,10 +19,10 @@ Tier 2 module of domain [home](okf:domains/home) (context `automation`, „Autom
 - On demand only: each client opens a cloud stream and wakes the battery doorbell; go2rtc pulls only while watched. HA „Preload stream” off, entity hidden, no auto-refreshing picture cards, no tile thumbnail. The cloud session ends by itself after ~2–2.5 min. [README „Ograniczenia”, „Test”]
 - Secrets: `/opt/ezviz-proxy/.env` (600: serial, channel, decrypt flag, media key, `GO2RTC_RTSP_PASSWORD`, `GO2RTC_WEB_PASSWORD`, the last two required by compose) and `data/ezviz_token.json` (600, the whole EZVIZ account). Standard: [secrets](okf:platform/standards/secrets). [`.ai/modules/ezviz-proxy/kod/.env.example`; compose:31-32; README table]
 - `EZVIZ_DECRYPT=1` only when „Image encryption” is on in the app; on a clear stream `--decrypt-video` corrupts HEVC. [`entrypoint.sh:18-26`]
-- Access: Homepage tile „Wizjer EZVIZ” (group „Dom”); `https://lab.home:1984` adds Pocket ID (groups `admin`, `rodzina`) in front of the player password. [`deploy/homepage/config/services.yaml:125-132`; `deploy/lab/Caddyfile:150-154`]
+- Access: Homepage tile „Wizjer EZVIZ” (group „Dom”); `https://lab.home:1984` adds Pocket ID (groups `admin`, `rodzina`) in front of the player password. [the start panel's services.yaml; `deploy/lab/Caddyfile:150-154`]
 - Events: emits `automation.doorbell.streamed`; consumes `integration.pr.merged`. Carriers: [events.yaml](@/agent/events.yaml); other sides: the domain `wiring.yaml`.
 - Backup: `/opt/ezviz-proxy` (config, `.env`, token) on the CT 101 disk, nightly vzdump `all=1`; the image rebuilds from the repo. Standard: [backup](okf:platform/standards/backup). [README „Kopia i aktualizacje”]
-- Monitoring: Gatus „Wizjer EZVIZ” (`http://192.168.51.12:1984/`, page only, every 2 min); smoke `ezviz-proxy` checks container state only, the stream is checked in HA. [`deploy/homepage/gatus/config.yaml:152-156`; `deploy/smoke/smoke.py:669-670`]
+- Monitoring: Gatus „Wizjer EZVIZ” (`http://192.168.51.12:1984/`, page only, every 2 min); smoke `ezviz-proxy` checks container state only, the stream is checked in HA. [Gatus config of the start panel; `deploy/smoke/smoke.py:669-670`]
 - Updates: Renovate group „Proxy wizjera EZVIZ” (all of `.ai/modules/ezviz-proxy/kod/**`; Python 3.13.x only); a compose-only go2rtc patch/minor/digest PR is automerged (Saturday, release ≥ 3 days) and deployed by renowacja (`AUTO`); a PR that also touches the image files gets no auto deploy; WUD skips the local image (`wud.watch=false`). [`renovate.json:51-77,129-133,146-150`; `deploy/smoke/renowacja.py:105-110,785-792`]
 
 ## Glossary

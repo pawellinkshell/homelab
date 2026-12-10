@@ -989,7 +989,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FACTORY_PATHS = ["/scripts/agent/", "/scripts/orca/", "/scripts/higiena/", "/scripts/jev/",
                  "/scripts/okf/", "/scripts/cezar/", "/.ai/", "/.agents/", "/.codex/",
                  "/AGENTS.md", "/deploy/claude-usage/", "/deploy/gh-runner/", "/deploy/langfuse/",
-                 "/scripts/audyt/", "/deploy/homepage/audyt/"]  # audit pages built from OKF cards
+                 "/scripts/audyt/", "/.ai/modules/homepage/kod/audyt/"]  # audit pages built from OKF cards
 DOC_PATHS = ["/docs/", "/.ai/okf/*.md", "/.ai/platform/services/*/agent/card.md", "README.md", "/mkdocs.yml"]
 _MATCHES = []
 

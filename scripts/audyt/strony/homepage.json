@@ -1,7 +1,7 @@
 {
  "tytul": "Panel Homepage",
  "kolejnosc": 70,
- "opis": "Jak zbudowany jest panel: pliki w deploy/homepage, dwa kontenery panelu i hoststats w CT 109, skąd każdy kafelek bierze dane, przyciski, które coś wykonują, porty i logowanie. Na dole mapa wszystkich kafelków z filtrem (kolejność i nazwy z services.yaml, HOM-447) i lista problemów do uporządkowania. Stan na 2026-11-20 (HOM-423).",
+ "opis": "Jak zbudowany jest panel: pliki w .ai/modules/homepage/kod, dwa kontenery panelu i hoststats w CT 109, skąd każdy kafelek bierze dane, przyciski, które coś wykonują, porty i logowanie. Na dole mapa wszystkich kafelków z filtrem (kolejność i nazwy z services.yaml, HOM-447) i lista problemów do uporządkowania. Stan na 2026-11-20 (HOM-423).",
  "diagramy": [
   {
    "tytul": "Kontenery (C4): kto z kim rozmawia",
@@ -30,8 +30,8 @@
   },
   {
    "tytul": "Zmiana kafelka: od PR do panelu",
-   "opis": "Ta sama droga dla każdej zmiany w deploy/homepage; obrazy aktualizuje Renovate.",
-   "mermaid": "flowchart TD\n  a[Zadanie HOM z kryteriami]:::reczne --> b[Gałąź: zmiana w deploy/homepage/config/services.yaml<br/>+ README, karta OKF]:::reczne\n  b --> c[run_checks.py lokalnie<br/>check_homepage: nazwy, tab, lan/tailscale, LXC_TILES]:::auto\n  c --> d[PR „Closes HOM-xx”]:::reczne\n  d --> e[CI GitHub Actions<br/>runner CT 105]:::auto\n  e --> f[pr-review Cezar<br/>6 rund, maks. 11]:::auto\n  f --> g{klasa}\n  g -->|B: stos homepage w apps| h[scripts/agent/automerge]:::auto\n  g -->|C: właściciel| h2[merge właściciela]:::osoba\n  h --> i[ssh pve-op app-diff homepage]:::hybryda\n  h2 --> i\n  i --> j[wdroz.py homepage = app-deploy + smoke<br/>app-rollback przy ❌]:::auto\n  j --> k[pliki z manifest.json → CT 109 /opt/homepage<br/>restart przy settings.yaml, custom.js, audyt]:::auto\n  k --> l[Homepage czyta YAML sam<br/>kafelek widoczny po odświeżeniu]:::system\n  k --> m[drift co dzień 09:40 CT 103<br/>kafelek „Zgodność wdrożeń”]:::auto\n  r[Renovate: nowy obraz Homepage]:::auto -.->|majory: właściciel| d\n"
+   "opis": "Ta sama droga dla każdej zmiany w .ai/modules/homepage/kod; obrazy aktualizuje Renovate.",
+   "mermaid": "flowchart TD\n  a[Zadanie HOM z kryteriami]:::reczne --> b[Gałąź: zmiana w .ai/modules/homepage/kod/config/services.yaml<br/>+ README, karta OKF]:::reczne\n  b --> c[run_checks.py lokalnie<br/>check_homepage: nazwy, tab, lan/tailscale, LXC_TILES]:::auto\n  c --> d[PR „Closes HOM-xx”]:::reczne\n  d --> e[CI GitHub Actions<br/>runner CT 105]:::auto\n  e --> f[pr-review Cezar<br/>6 rund, maks. 11]:::auto\n  f --> g{klasa}\n  g -->|B: stos homepage w apps| h[scripts/agent/automerge]:::auto\n  g -->|C: właściciel| h2[merge właściciela]:::osoba\n  h --> i[ssh pve-op app-diff homepage]:::hybryda\n  h2 --> i\n  i --> j[wdroz.py homepage = app-deploy + smoke<br/>app-rollback przy ❌]:::auto\n  j --> k[pliki z manifest.json → CT 109 /opt/homepage<br/>restart przy settings.yaml, custom.js, audyt]:::auto\n  k --> l[Homepage czyta YAML sam<br/>kafelek widoczny po odświeżeniu]:::system\n  k --> m[drift co dzień 09:40 CT 103<br/>kafelek „Zgodność wdrożeń”]:::auto\n  r[Renovate: nowy obraz Homepage]:::auto -.->|majory: właściciel| d\n"
   }
  ],
  "tabele": [
@@ -1097,7 +1097,7 @@
    ]
   },
   {
-   "tytul": "Pliki w deploy/homepage",
+   "tytul": "Pliki w .ai/modules/homepage/kod",
    "naglowki": [
     "Plik",
     "Co zawiera",

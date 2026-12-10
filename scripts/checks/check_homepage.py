@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sprawdza konfigurację Homepage w deploy/homepage/.
+"""Sprawdza konfigurację Homepage w .ai/modules/homepage/kod/.
 
 - każdy plik config/*.yaml ma poprawną składnię YAML,
 - każda zmienna {{HOMEPAGE_VAR_*}} użyta w konfiguracji jest opisana w .env.example
@@ -40,7 +40,7 @@ except ImportError:
     print("SKIP: brak PyYAML, sprawdzenie Homepage pominięte lokalnie. Zrobi je CI.")
     sys.exit(0)
 
-BASE = "deploy/homepage"
+BASE = ".ai/modules/homepage/kod"
 UPDATE_TILES = ("http://hoststats:8080/api/updates/systemy", "http://hoststats:8080/api/updates/aplikacje")
 VAR_RE = re.compile(r"\{\{\s*(HOMEPAGE_VAR_[A-Z0-9_]+)\s*\}\}")
 APP_TABS = {"Media i pliki", "Smart home", "Finanse", "Dokumenty", "Zdrowie"}
