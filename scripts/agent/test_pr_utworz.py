@@ -1010,7 +1010,7 @@ class PublishedDiff(Repo):
         published, local = self.split_cards(loc, pub)
         for filled, empty, mention in ((loc, pub, "agent-workflow"), (pub, loc, "pr-review")):
             key = {loc: "pr-review", pub: "agent-workflow"}
-            one = ("--uwagi", "U.", "--delta", "%s=Zmienione: as in %s." % (key[filled], mention))
+            one = ("--uwagi", "U.", "--delta", "%s=Zmienione: description, as in %s." % (key[filled], mention))
             with self.subTest(empty=empty):
                 result = self.edit(published, local, *one)
                 self.assert_blocked(result, "card delta entry for %s is empty" % empty)
