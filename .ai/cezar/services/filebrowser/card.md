@@ -5,7 +5,7 @@ service: filebrowser
 domain: personal-data
 code_refs: [.ai/modules/filebrowser/kod/**, .ai/cezar/services/filebrowser/events.yaml, .ai/cezar/services/filebrowser/invariants.yaml, .ai/cezar/services/filebrowser/agent.yaml]
 docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-12-08T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T09:15:00Z}
 stale_after: "2027-02-18"
 sources:
   - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/filebrowser/kod/docker-compose.yml#L7", x-homelab-sha: "8654d109a857"}
@@ -18,7 +18,7 @@ Moved: module [filebrowser](okf:modules/filebrowser) (HOM-867 T6.14) now holds t
 Context „Media” (`media`) of domain personal-data. Shared media facts (memory, uploads, Spotify, beets pipeline) stay in card [media](../../../okf/media.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- CT 101 `/opt/filebrowser`, `http://192.168.51.12:8090`[^c-port] (published on the CT 101 address only, invariant `lan-only-on-ct101`); HTTPS through `https://lab.home:8090`; off home `https://pliki.tail5ef6d5.ts.net`, a node of the shared tailnet stack (`deploy/tailnet`; tailnet only, no Funnel).
+- CT 101 `/opt/filebrowser`, `http://192.168.51.12:8090`[^c-port] (published on the CT 101 address only, invariant `lan-only-on-ct101`); HTTPS through `https://lab.home:8090`; off home `https://pliki.tail5ef6d5.ts.net`, a node of the shared tailnet stack (`.ai/modules/tailnet/kod`; tailnet only, no Funnel).
 - Image pin `gtstef/filebrowser:2.1.0-stable`[^c-image].
 - Mounts: `/mnt/crucial/media` (`/srv`), `dokumenty/consume` (`/do-importu`), `dokumenty/do-konwersji`, `dokumenty/do-druku`; cache `/mnt/crucial/cache/filebrowser` (no backup).
 - It is the upload door for three events: `media.film.uploaded` ([jellyfin](../jellyfin/card.md)), `media.track.uploaded` ([beets](../beets/card.md)) and `scan.uploaded` ([paperless](../paperless/card.md)).

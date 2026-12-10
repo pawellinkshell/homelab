@@ -43,7 +43,7 @@ Węzły logują się jednym tagowanym kluczem (`tag:usluga`). Tagowane węzły n
    cd /opt/tailnet && docker compose up -d && sleep 20 && for n in immich ha pliki status kontenery; do docker compose exec $n tailscale status --self --peers=false; done
    ```
 
-4. Home Assistant (od HA 2026.11 sekcja `http:` w `configuration.yaml` jest pomijana, ustawienie jest tylko w interfejsie): Ustawienia → System → Sieć → Serwer HTTP → **Odwrotne proxy**. Włącz **X-Forwarded-For** i dodaj zaufane proxy `192.168.51.12` (obok `192.168.51.24` z [lab](../lab/README.md), jeśli już jest), zapisz i uruchom HA ponownie, jeśli interfejs o to poprosi.
+4. Home Assistant (od HA 2026.11 sekcja `http:` w `configuration.yaml` jest pomijana, ustawienie jest tylko w interfejsie): Ustawienia → System → Sieć → Serwer HTTP → **Odwrotne proxy**. Włącz **X-Forwarded-For** i dodaj zaufane proxy `192.168.51.12` (obok `192.168.51.24` z [lab](../../../../deploy/lab/README.md), jeśli już jest), zapisz i uruchom HA ponownie, jeśli interfejs o to poprosi.
 
    Bez tego `https://ha.tail5ef6d5.ts.net` odpowiada błędem 400; `http://ha.home` działa w obu przypadkach.
 
@@ -52,7 +52,7 @@ Węzły logują się jednym tagowanym kluczem (`tag:usluga`). Tagowane węzły n
 - **Immich:** Ustawienia → Sieć → **Automatyczna zmiana adresu URL**: sieć domowa `http://192.168.51.12:2283`, adres zewnętrzny `https://immich.tail5ef6d5.ts.net`.
 - **Home Assistant (Companion):** Ustawienia → Aplikacja towarzysząca → serwer → **Zewnętrzny URL** `https://ha.tail5ef6d5.ts.net`, **Wewnętrzny URL** `http://ha.home` dla domowej sieci Wi-Fi.
 
-iPhone z Tailscale On Demand ma Tailscale wyłączony w domowym Wi-Fi, więc w domu otwiera adresy LAN; adresy `*.ts.net` działają w domu dopiero po ręcznym włączeniu Tailscale ([Adresy usług](../../docs/service-addresses.md#uslugi-tylko-w-tailnecie)).
+iPhone z Tailscale On Demand ma Tailscale wyłączony w domowym Wi-Fi, więc w domu otwiera adresy LAN; adresy `*.ts.net` działają w domu dopiero po ręcznym włączeniu Tailscale ([Adresy usług](../../../../docs/service-addresses.md#uslugi-tylko-w-tailnecie)).
 
 ## Sprawdzenie
 

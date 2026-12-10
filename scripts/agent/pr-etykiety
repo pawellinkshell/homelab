@@ -14,7 +14,8 @@ as it is):
                         (deploy/<x>/ or .ai/modules/<x>/kod/, scripts/smoke/stosy.py) other than
                         *.md and tests; otherwise do-wdrożenia is removed (HOM-1347),
                         unless it changes a hand-installed file of a stack without a manifest
-                        (pve-op, zapora-agentow). `renowacja`
+                        (pve-op, zapora-agentow). pve-op, policy.toml and the claude-gate files
+                        are confirmed by pve-op (HOM-1384, COMPARED). `renowacja`
                         (HOM-582), the agent (--wdrozone) or the daily --uzgodnij switches it to
                         wdrożone after deploy and drift check, renowacja to wycofane after a
                         rollback. Drift proves only manifest.json and listed files without `build`:
@@ -160,21 +161,32 @@ def never_installed(f, rel):
             or base in ("setup.sh", "utworz-ct.sh", "przejecia.py", "zestaw.py"))
 
 
+# files outside a manifest whose installed copy pve-op compares, per stack dir (HOM-1384)
+COMPARED = {"pve-op": ("pve-op", "policy.toml"),  # `pve-op self-update-diff`, self_update_row()
+            "claude-gate": ("claude-gate.py", "claude-gate.service")}  # drift json
+# installed, but a copy has no evidence (gate check: also on ASUS, which drift skips): waits for `--wdrozone`
+UNPROVEN = {"claude-gate": ("claude-gate-check",)}
+
+
+def compared(f, name, rel):
+    return f.get("status") != "removed" and rel in COMPARED.get(name, ())
+
+
 def deploy_dirs(files, root=REPO):
     """Stacks of which the PR changes something that ends up on a host (HOM-1347)."""
-    return {name for _, name, rel, entry, listed, _present in stack_files(files, root)
-            if listed and (entry or not repo_only(rel))}
+    return {name for f, name, rel, entry, listed, _present in stack_files(files, root)
+            if compared(f, name, rel) or rel in UNPROVEN.get(name, ()) or (listed and (entry or not repo_only(rel)))}
 
 
 def drift_blind(files, root=REPO):
     """True when drift `ok` proves nothing: a file outside the manifest (or of a stack without one)
-    is copied by hand, and a failed image build leaves the new files installed. A stack whose
+    is copied by hand (unless pve-op compares it, COMPARED), and a failed image build leaves the new files installed. A stack whose
     directory is gone (the old deploy/cezar) installs nothing."""
-    for f, _, rel, entry, _listed, present in stack_files(files, root):
+    for f, name, rel, entry, _listed, present in stack_files(files, root):
         if entry:
             if entry.get("build") or is_dockerfile(rel):
                 return True
-        elif present and rel != "manifest.json" and not never_installed(f, rel):
+        elif present and rel != "manifest.json" and not (compared(f, name, rel) or never_installed(f, rel)):
             return True
     return False
 
@@ -271,6 +283,15 @@ def ensure_labels(names, existing):
         existing.add(n)
 
 
+def self_update_row():
+    """pve-op's own drift row: `ok` only when `self-update-diff` finds nothing to do. A refusal
+    (backup window) or an ssh error is no evidence."""
+    r = subprocess.run(["ssh", "pve-op", "self-update-diff"], capture_output=True, text=True, timeout=600)
+    # shortcut: one verdict for pve-op and policy.toml together; split per file if one may lag
+    ok = r.returncode == 0 and re.search(r"^nothing to do:", r.stdout, re.M)
+    return {"name": "pve-op", "state": "ok" if ok else "differs"}
+
+
 def run_one(number, args, existing):
     pr = json.loads(gh("pr", "view", str(number), "--json", "number,state,headRefOid,body,labels"))
     base = json.loads(gh("api", "repos/{owner}/{repo}/pulls/%d" % number))["base"]["sha"]  # runner gh lacks baseRefOid
@@ -329,6 +350,8 @@ def main(argv=None):
             text = (subprocess.run(["ssh", "pve-op", "drift", "json"], capture_output=True, text=True,
                                    timeout=600).stdout if args.drift == "-" else Path(args.drift).read_text())
             args.drift_data = json.loads(text)
+            if args.drift == "-":
+                args.drift_data.setdefault("components", []).append(self_update_row())
         except (OSError, ValueError, subprocess.SubprocessError) as e:
             print("pr-etykiety: drift unreadable (%s); wdrożenie from labels only" % e, file=sys.stderr)
     existing = set()
