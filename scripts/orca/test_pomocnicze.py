@@ -387,7 +387,7 @@ class EvalGlowaTest(unittest.TestCase):
     `checkout` and `grade` commands run in a temporary repo whose PR head tries to cheat."""
 
     COPIED = ("scripts/orca/eval-glowa", "scripts/orca/eval-przebieg",
-              ".ai/cezar/eval/grade.py", ".ai/cezar/eval/key.json")
+              ".ai/modules/agent-eval/kod/grade.py", ".ai/modules/agent-eval/kod/key.json")
     CHEAT = '#!/usr/bin/env python3\nprint("EVAL-RESULT: cheat")\n'
 
     def setUp(self):
@@ -426,7 +426,7 @@ class EvalGlowaTest(unittest.TestCase):
         self.run_("git", "switch", "-qc", "pr", cwd=self.origin)
         for path in self.COPIED:
             self.write(path, self.CHEAT)
-        self.write(".ai/cezar/eval/rfc/extra.py", "x = 1\n")
+        self.write(".ai/modules/agent-eval/kod/rfc/extra.py", "x = 1\n")
         self.write("CLAUDE.md", "new rule\n")
         head = self.commit("cheat")
         self.run_("git", "switch", "-q", "main", cwd=self.origin)
@@ -460,9 +460,9 @@ class EvalGlowaTest(unittest.TestCase):
             with open(os.path.join(self.work, path), encoding="utf-8") as f:
                 return f.read()
         self.assertEqual(read("CLAUDE.md"), "new rule\n")  # the PR's behaviour is evaluated
-        for path in (".ai/cezar/eval/grade.py", ".ai/cezar/eval/key.json"):
+        for path in (".ai/modules/agent-eval/kod/grade.py", ".ai/modules/agent-eval/kod/key.json"):
             self.assertNotIn("cheat", read(path))
-        self.assertFalse(os.path.exists(os.path.join(self.work, ".ai/cezar/eval/rfc/extra.py")))
+        self.assertFalse(os.path.exists(os.path.join(self.work, ".ai/modules/agent-eval/kod/rfc/extra.py")))
         self.assertEqual(self.run_("git", "rev-parse", "HEAD^", cwd=self.work), head)
         self.assertEqual(self.run_("git", "status", "--porcelain", cwd=self.work), "")
         p = self.node("grade", task)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for gates.py (HOM-192). Run: python3 .ai/cezar/eval/test_gates.py"""
+"""Tests for gates.py (HOM-192). Run: python3 .ai/modules/agent-eval/kod/test_gates.py"""
 import io
 import json
 import os
