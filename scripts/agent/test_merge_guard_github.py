@@ -345,7 +345,7 @@ class StateMapping(unittest.TestCase):
         """HOM-865 (review B5 of 21f1e54): with the budget spent by older heads, no head of an open
         PR reports `success` (a merge) or `failure`, whatever passed on it, also when its reviews
         passed without merge-guard starting them (a session, a race with an older FAIL)."""
-        codex = Stage.REVIEW_CODEX
+        codex = Stage.REVIEW_B
         spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
         for klasa, head, red, extra, merge_key in itertools.product(
                 "ABC", ((), (CI, RC), (CI, RC, CLAUDE), (CI, RC, CLAUDE, codex)), (False, True),
@@ -369,7 +369,7 @@ class StateMapping(unittest.TestCase):
         the budget: an owner ask on `scalenie`, not MERGE; class C is not „ready for the owner”;
         the owner's grant gives the merge back."""
         spent = [result(CLAUDE, State.FAIL, sha=chr(98 + i) * 40) for i in range(engine.MAX_ROUNDS)]
-        passed = [result(CI), result(RC), result(CLAUDE), result(Stage.REVIEW_CODEX)]
+        passed = [result(CI), result(RC), result(CLAUDE), result(Stage.REVIEW_B)]
         for klasa in "ABC":
             f = facts(intake(klasa), *passed, *spent)
             d = go(f)
@@ -551,10 +551,10 @@ class Reporting(unittest.TestCase):
         self.assertEqual(body.count(sources.CHECKLIST_MARKER), 1)
         self.assertTrue(body.startswith(sources.CHECKLIST_MARKER))
         for want in ("klasa **A**", "`aaaaaaa`", "rundy **0/2**", "konto Claude: **Max**",
-                     "Wejście", "CI", "run_checks", "Recenzja Claude", "Recenzja Codex",
+                     "Wejście", "CI", "run_checks", "Recenzja Claude", "Recenzja B",
                      "Ewaluacja", "Następna akcja", "guard:override", "hold, depends-on:#9"):
             self.assertIn(want, body)
-        self.assertIn("Recenzja Codex | — nie dotyczy", body)
+        self.assertIn("Recenzja B | — nie dotyczy", body)
 
     def test_the_comment_found_on_github_is_patched_not_duplicated(self):
         f, d, row = item()
@@ -905,17 +905,18 @@ class SameTextAfterSlimming(unittest.TestCase):
     """HOM-888 A2: removing the K4/K5 paths changes no text. The status and the checklist of a
     head with every gate passed, for class A, B and C live and under the fuse, hash exactly as
     main 2350483 rendered them (`__main__.tick` then still set the row flag `k5`); the live
-    footers since HOM-1206 say the eval runs before the reviews (only that text changed)."""
-    MAIN = {"A-live": "d0f82e5d75a27f4a", "A-shadow": "d08f0690a488cd86",
-            "B-live": "49364efd10ee259e", "B-shadow": "ef5490a62bc761a2",
-            "C-live": "bafdd11b4e8f737f", "C-shadow": "7f2f723d5733557d"}
+    footers since HOM-1206 say the eval runs before the reviews, and since HOM-1341 name review B
+    „Recenzja B” (only those texts changed)."""
+    MAIN = {"A-live": "12b54b89c51bcc1b", "A-shadow": "7f9e29e3c0e4c698",
+            "B-live": "329bc885465d1a47", "B-shadow": "93725cddf2eedadd",
+            "C-live": "11034ee6679d82ef", "C-shadow": "022939fd262ec63c"}
 
     @staticmethod
     def render(klasa, live):
         import hashlib
         passed = [result(I, klasa=klasa, needs_eval=False), result(CI), result(RC), result(CLAUDE)]
         if klasa == "B":
-            passed.append(result(Stage.REVIEW_CODEX))
+            passed.append(result(Stage.REVIEW_B))
         f = Facts(7, HEAD, tuple(passed), frozenset())
         d = go(f)
         row = shadow.pr_row("Tytuł", f, d, live)

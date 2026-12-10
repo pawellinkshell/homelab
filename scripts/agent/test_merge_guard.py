@@ -27,7 +27,7 @@ def old_base(test):
 HEAD, OLD = "a" * 40, "b" * 40
 NOW = 1_000_000.0
 I, CI, RC = Stage.INTAKE, Stage.CI, Stage.CHECKS
-CLAUDE, CODEX, EVAL, MERGE, DEPLOY = (Stage.REVIEW_CLAUDE, Stage.REVIEW_CODEX, Stage.EVAL,
+CLAUDE, CODEX, EVAL, MERGE, DEPLOY = (Stage.REVIEW_CLAUDE, Stage.REVIEW_B, Stage.EVAL,
                                       Stage.MERGE, Stage.DEPLOY)
 CHECKS = (CI, RC)
 PRE_MERGE = (CI, RC, CLAUDE, CODEX, EVAL)
@@ -350,7 +350,7 @@ class SecondReviewBlocks(unittest.TestCase):
 
 
 class OwnerDismissesB(unittest.TestCase):
-    """HOM-1251: the owner dismisses the Codex FAIL of the head (TOTP page :8091, a line of the
+    """HOM-1251: the owner dismisses the review B FAIL of the head (TOTP page :8091, a line of the
     rounds file, sources.b_dismissed -> Facts.b_dismissed): the stage reads „odrzucona” and the PR
     goes on to the eval and the merge; nothing else is passed."""
 
@@ -1137,7 +1137,7 @@ class Limit(unittest.TestCase):
                 3: (Action.RETURN_FOR_FIX, (CI,)),
                 4: (Action.RETRY, (RC,)),
                 5: (Action.START, CHECKS),
-                6: (Action.START, (CODEX,)),
+                6: (Action.HOLD_LIMIT, REVIEWS),
                 7: (Action.MERGE, (MERGE,)),
                 8: (Action.DONE, ()),
                 9: (Action.ASK_OWNER_MERGE, (MERGE,)),
@@ -1148,13 +1148,6 @@ class Limit(unittest.TestCase):
         for d in engine.decide_queue(self.queue(), NOW):
             if d.action == Action.HOLD_LIMIT:
                 self.assertEqual((d.keys, d.burns_round, d.until), ((), False, NOW + 600), d)
-
-    def test_codex_gets_only_its_own_key(self):
-        d = go(self.at_review("B"), USED_UP)
-        self.assertEqual((d.action, d.stages, len(d.keys)), (Action.START, (CODEX,), 1))
-        self.assertIn(":recenzja_codex:", d.keys[0])
-        again = go(Facts(1, HEAD, self.at_review("B").results, done=frozenset(d.keys)), USED_UP)
-        self.assertEqual((again.action, again.stages), (Action.WAIT, (CODEX,)))
 
     def test_a_retry_of_claude_waits_too(self):
         f = facts(intake("B"), *passed(*CHECKS, CODEX), result(CLAUDE, State.UNKNOWN))
@@ -1240,25 +1233,12 @@ class Limit(unittest.TestCase):
                   result(CLAUDE, State.LIMIT, at=NOW - 10))
         self.assertEqual(go(f, FREE).action, Action.START)
 
-    def test_a_codex_limit_pauses_only_codex_across_the_queue(self):
-        queue = [self.limited(stage=CODEX), self.at_review("B", pr=2), self.at_review("A", pr=3),
-                 facts(intake("B"), *passed(*CHECKS, *REVIEWS), pr=4)]
-        got = [(d.action, d.stages) for d in engine.decide_queue(queue, NOW)]
-        self.assertEqual(got, [(Action.HOLD_LIMIT, (CODEX,)), (Action.START, (CLAUDE,)),
-                               (Action.START, (CLAUDE,)), (Action.MERGE, (MERGE,))])
-
-    def test_claude_usage_says_nothing_about_codex(self):
-        f = self.limited(stage=CODEX)
-        self.assertEqual(go(f, FREE).action, Action.HOLD_LIMIT)  # a free Claude reading
-        self.assertEqual(go(f, now=NOW + 601).stages, (CODEX,))
-        both = self.at_review("B")
-        self.assertEqual(go(both, USED_UP).stages, (CODEX,))     # a used up one
-
     def test_both_reviewers_paused(self):
         f = facts(intake("B"), *passed(*CHECKS),
                   result(CODEX, State.LIMIT, at=NOW - 60, reset_at=NOW + 100))
         d = go(f, USED_UP)
-        self.assertEqual((d.action, d.stages, d.until), (Action.HOLD_LIMIT, REVIEWS, NOW + 100))
+        # one Claude pause: it lasts until the later of the reading's and the result's reset
+        self.assertEqual((d.action, d.stages, d.until), (Action.HOLD_LIMIT, REVIEWS, NOW + 600))
 
     def test_a_stage_that_reports_limit_waits_alone(self):
         for stage in (CI, RC, MERGE):
@@ -1272,6 +1252,23 @@ class Limit(unittest.TestCase):
             else:
                 self.assertEqual((d.action, d.stages), (Action.HOLD_LIMIT, (stage,)), stage)
             self.assertEqual(engine.limit_hold([f], None, NOW), None, stage)
+
+    # HOM-1341 A1: review B runs on Claude (HOM-1334), so it shares the Claude pause
+    def test_hom1341_a1_a_used_up_reading_holds_review_b(self):
+        d = go(self.at_review("B"), USED_UP)
+        self.assertEqual((d.action, d.stages, d.until), (Action.HOLD_LIMIT, REVIEWS, NOW + 600))
+
+    def test_hom1341_a1_a_newer_free_reading_resumes_review_b(self):
+        far = self.limited(stage=CODEX, reset_at=NOW + 5 * 86400)
+        self.assertEqual(go(far).action, Action.HOLD_LIMIT)
+        self.assertEqual((go(far, FREE).action, go(far, FREE).stages), (Action.START, (CODEX,)))
+
+    def test_hom1341_a1_a_review_b_limit_pauses_every_claude_stage(self):
+        queue = [self.limited(stage=CODEX), self.at_review("A", pr=2),
+                 facts(intake("A", True), *passed(*CHECKS, CLAUDE), pr=3)]
+        got = [(d.action, d.stages) for d in engine.decide_queue(queue, NOW)]
+        self.assertEqual(got, [(Action.HOLD_LIMIT, (CODEX,)), (Action.HOLD_LIMIT, (CLAUDE,)),
+                               (Action.HOLD_LIMIT, (EVAL,))])
 
     def test_done_and_skip_stay(self):
         decisions = engine.decide_queue([self.limited(), facts(pr=2, renovate=True),
