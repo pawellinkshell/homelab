@@ -3,9 +3,9 @@ type: Module
 description: What's Up Docker for CT 109: read-only image check for the Aplikacje tile, API :8190 behind a read token.
 service: wud-krytyczne
 domain: platform
-code_refs: [deploy/wud-krytyczne/**, .ai/cezar/services/wud-krytyczne/events.yaml, .ai/cezar/services/wud-krytyczne/invariants.yaml, .ai/cezar/services/wud-krytyczne/agent.yaml]
-docs: [deploy/wud-krytyczne/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T01:00:00Z}
+code_refs: [.ai/modules/wud-krytyczne/kod/**, .ai/cezar/services/wud-krytyczne/events.yaml, .ai/cezar/services/wud-krytyczne/invariants.yaml, .ai/cezar/services/wud-krytyczne/agent.yaml]
+docs: [.ai/modules/wud-krytyczne/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-10T08:45:00Z}
 stale_after: "2027-02-18"
 ---
 # WUD in CT 109 (service card)
