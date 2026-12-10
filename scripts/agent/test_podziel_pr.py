@@ -70,6 +70,14 @@ class Podziel(unittest.TestCase):
         self.assertIn("CLAUDE.md", h)
         self.assertTrue(h.endswith("--pr 7 --wykonaj"))
 
+    def test_hom1449_a3_no_hint_when_the_owner_part_is_a_move(self):
+        """HOM-1406 p. 4 (#1181): a moved class C file and the A/B files fixing references to it
+        belong together; splitting them breaks the A/B part."""
+        for moved in (f(".ai/modules/agent-eval/kod/grade.py", "renamed", previous_filename="a/grade.py"),
+                      {"path": ".ai/modules/agent-eval/kod/grade.py", "changeType": "RENAMED"}):
+            self.assertIsNone(pp.wskazowka([moved, f("docs/agent-eval.md")], "cmd"), moved)
+        self.assertIsNotNone(pp.wskazowka([f("CLAUDE.md"), f("docs/x.md")], "cmd"))
+
     def test_name_status(self):
         self.assertEqual(pp.parse_name_status("M\0docs/a.md\0D\0x\0R087\0old\0new\0A\0n\0"),
                          [f("docs/a.md"), f("x", "removed"),
