@@ -142,11 +142,11 @@ class LocalTest(Base):
         with open(os.path.join(repo, "scripts", "orca", "przebieg"), "w") as f:
             f.write("open(%r, 'w').close()\nprint('run 0123456789ab  workflow agent-eval-rfc')\n" % started)
         os.environ["ORCA_REPO"] = repo
-        self.addCleanup(os.environ.pop, "ORCA_REPO")
+        self.addCleanup(os.environ.pop, "ORCA_REPO", None)
         head = "d" * 40
         with self.assertRaisesRegex(rejestr.RejestrError, "origin/main"):  # not a git repo yet
             rejestr.start_eval(7, head)
-        git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t"]
+        git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "core.autocrlf=false", "-c", "user.name=t", "-c", "user.email=t@t"]
                                         + list(a), check=True, capture_output=True)
         with open(wf, "w") as f:
             f.write("name: agent-eval-rfc\n")
