@@ -1,5 +1,5 @@
 # Langfuse invariants (HOM-1053). Checked by scripts/okf/service_facts.py against
-# deploy/langfuse/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/langfuse/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: langfuse
 invariants:
   - id: lan-only-on-ct110
