@@ -3,7 +3,7 @@
 service: ezviz-proxy
 invariants:
   - id: lan-only-on-ct101
-    why: RTSP and the web player are published only on the CT 101 address, both with a password.
+    why: The web player is published only on the CT 101 address, with a password; RTSP is not published.
     check:
       kind: ports_bound_to
       ip: 192.168.51.12

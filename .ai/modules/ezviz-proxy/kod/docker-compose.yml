@@ -1,4 +1,4 @@
-# EZVIZ DP2C doorbell live view for Home Assistant (HOM-114). Description: README.md
+# EZVIZ DP2C doorbell live view in the browser (HOM-114). Description: README.md
 services:
   ezviz-proxy:
     build: .
@@ -28,13 +28,11 @@ services:
       - ezviz-proxy
     environment:
       - EZVIZ_SERIAL=${EZVIZ_SERIAL}
-      - GO2RTC_RTSP_PASSWORD=${GO2RTC_RTSP_PASSWORD:?set GO2RTC_RTSP_PASSWORD in .env}
       - GO2RTC_WEB_PASSWORD=${GO2RTC_WEB_PASSWORD:?set GO2RTC_WEB_PASSWORD in .env}
     command: ["go2rtc", "-config", "/config/go2rtc.yaml"]
     volumes:
       - ./go2rtc.yaml:/config/go2rtc.yaml:ro
     ports:
-      - "192.168.51.12:8554:8554"
       - "192.168.51.12:1984:1984"   # web player, password (Homepage tile)
     read_only: true
     security_opt:
