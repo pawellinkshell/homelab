@@ -74,7 +74,7 @@ flow_candidates:
   - name: monitoring.probe.failed
     from: platform (homepage Gatus)
     to: home (homeassistant)
-    carrier: Gatus alert POST to the HA webhook GATUS_HA_WEBHOOK, phone push and HA notification (deploy/homepage/gatus/config.yaml)
+    carrier: Gatus alert POST to the HA webhook GATUS_HA_WEBHOOK, phone push and HA notification (.ai/modules/homepage/kod/gatus/config.yaml)
 invariants:
   - id: dictionary-through-pr
     aggregate: Słownik głosowy

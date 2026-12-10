@@ -548,7 +548,7 @@ Tylko prywatne skrzynki; służbowych nie dodajemy (HOM-122). W jednym PR:
 
 1. Blok `IMAPAccount`, `IMAPStore`, `MaildirStore`, `Channel` w [`mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/mbsyncrc), z tymi samymi ustawieniami `Sync`/`Create`/`Remove`/`Expunge` co pozostałe.
 2. Konto w `ACCOUNTS` w [`poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/poczta.py) (`haslo` albo `oauth`; dla innego dostawcy OAuth2 niż Microsoft trzeba rozszerzyć `token`/`login`).
-3. Login w `.env.example`, konto w `MAIL_ACCOUNTS` w [`hoststats.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/hoststats/hoststats.py) i wiersz na kafelku w [`services.yaml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/config/services.yaml).
+3. Login w `.env.example`, konto w `MAIL_ACCOUNTS` w [`hoststats.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homepage/kod/hoststats/hoststats.py) i wiersz na kafelku w [`services.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homepage/kod/config/services.yaml).
 4. Blok `namespace` w [`dovecot.conf`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/poczta/kod/dovecot.conf) (skopiuj blok innego konta, zmień nazwę, `prefix` i ścieżki), żeby konto było widać w webmailu.
 5. Ten dokument; potem hasło lub `login` według kroków właściciela.
 

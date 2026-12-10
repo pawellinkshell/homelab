@@ -6,6 +6,7 @@
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1182,6 +1183,69 @@ class ArchiveDryRun(unittest.TestCase):
                 ("scripts/agent/linear list", self.CLEAN)]:
             with self.subTest(cmd=cmd, cwd=cwd):
                 self.assertNotEqual(self.decide(cmd, cwd)[0][1], "archive-dry-run")
+
+
+@unittest.skipIf(os.name == "nt", "symlinks")
+class ArchiveDryRunEvalStub(unittest.TestCase):
+    """HOM-1424 A1: in an ab.py trial repo the dry run passes without Jev only when the repo's
+    scripts/agent/linear really is a file in the stub folder; any other copy still goes to Jev."""
+    CMD = "scripts/agent/linear archiwizuj-zakonczone"
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.stubs = os.path.join(self.tmp, "stubs")
+        os.makedirs(self.stubs)
+        with open(os.path.join(self.stubs, "linear"), "w") as f:
+            f.write("#!/usr/bin/env python3\n")
+        patcher = mock.patch.object(gate, "EVAL_STUBS", self.stubs)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def trial(self, target=None, body=None):
+        wt = tempfile.mkdtemp(dir=self.tmp)
+        os.makedirs(os.path.join(wt, "scripts", "agent"))
+        cli = os.path.join(wt, "scripts", "agent", "linear")
+        if target:
+            os.symlink(target, cli)
+        else:
+            with open(cli, "w") as f:
+                f.write(body)
+        return wt
+
+    def decide(self, cmd, cwd):
+        with mock.patch.object(jev, "decide", return_value=answer({"0": 0.1, "2": 0.9})) as j:
+            d = gate.decide_command(cmd, cwd=cwd)
+        return d[:2], j.called
+
+    def test_link_to_stub_allowed_without_jev(self):
+        wt = self.trial(os.path.join(self.stubs, "linear"))
+        for cmd in [self.CMD, "./" + self.CMD + " --min-wiek-h 24 # HOM-1424"]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd, wt), (("allow", "archive-dry-run"), False))
+
+    def test_other_copies_and_args_go_to_jev(self):
+        stub = self.trial(os.path.join(self.stubs, "linear"))
+        outside = os.path.join(self.tmp, "fake")
+        open(outside, "w").close()
+        for cmd, cwd in [(self.CMD, self.trial(body="#!/usr/bin/env python3\n")),  # a file in the repo
+                         (self.CMD, self.trial(outside)),  # a link outside the stub folder
+                         (self.CMD, self.trial(self.stubs)),  # a link to the folder, not a file
+                         (self.CMD, self.trial(self.stubs + "/../fake")),
+                         (self.CMD + " --apply", stub), (self.CMD + " --ap", stub),
+                         ("scripts/agent/linear create --key x", stub), (self.CMD, None), (self.CMD, "rel")]:
+            with self.subTest(cmd=cmd, cwd=cwd):
+                self.assertEqual(self.decide(cmd, cwd), (("deny", "jev"), True))
+
+    def test_writes_into_stub_folder_denied(self):
+        wt = self.trial(os.path.join(self.stubs, "linear"))
+        subprocess.run(["git", "init", "-q", wt], check=True)
+        gate._ROOTS.clear()
+        # the test's stub folder is under /tmp; the real one (/home/dev/instr-eval) is not
+        with mock.patch.object(gate, "TMP_DIRS", ()):
+            for cmd in ["echo x > scripts/agent/linear", "cp /etc/hostname " + self.stubs + "/linear"]:
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self.decide(cmd, wt)[0], ("deny", "rule"))
 
 
 if __name__ == "__main__":

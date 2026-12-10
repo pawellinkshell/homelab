@@ -1821,7 +1821,7 @@ class StatusAndSample(Base):
     def test_long_pass_keeps_the_tile_alive(self):
         """A pass of 3 hours (slow Jev): the status file is refreshed inside the pass, so the
         hoststats tile never says the service is down (HOM-141)."""
-        sys.path.insert(0, os.path.join(HERE, "..", "homepage", "hoststats"))
+        sys.path.insert(0, os.path.join(HERE, "..", "..", "homepage", "kod", "hoststats"))
         import laduj  # hoststats.py i dziedziny/ (HOM-448)
         h = laduj.hoststats({"HOSTSTATS_DB": os.path.join(self.tmp, "h.db")})
         plik = os.path.join(self.o.STAN, "odsiew.json")

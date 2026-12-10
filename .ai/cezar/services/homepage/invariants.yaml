@@ -1,5 +1,5 @@
 # Homepage invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/homepage/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/homepage/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: homepage
 invariants:
   - id: ports-on-host-ip

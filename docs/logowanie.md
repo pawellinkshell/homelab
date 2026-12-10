@@ -217,7 +217,7 @@ Homepage nie ma własnych kont, więc „konta” w panelu to dwa osobne panele 
 | `admin` | właściciel | tak | tak | tak |
 | `rodzina` | Wiktoria | nie | tak | tak |
 
-Co jest na panelu „Dom”: skróty do aplikacji dla rodziny (Immich, Jellyfin, Navidrome, Home Assistant, wizjer, Spliit, Firefly III, Paperless-ngx, FileBrowser, dysk sieciowy, Vaultwarden, Pocket ID) i jedna linia „wszystko działa / coś nie działa”. Bez stanu hostów, agentów, kopii, aktualizacji i bez danych z aplikacji; to, co Wiktoria widzi w środku aplikacji, zależy od jej konta (sekcja „Konta osób” wyżej). Opis panelu: [`deploy/homepage/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/README.md#panel-dom).
+Co jest na panelu „Dom”: skróty do aplikacji dla rodziny (Immich, Jellyfin, Navidrome, Home Assistant, wizjer, Spliit, Firefly III, Paperless-ngx, FileBrowser, dysk sieciowy, Vaultwarden, Pocket ID) i jedna linia „wszystko działa / coś nie działa”. Bez stanu hostów, agentów, kopii, aktualizacji i bez danych z aplikacji; to, co Wiktoria widzi w środku aplikacji, zależy od jej konta (sekcja „Konta osób” wyżej). Opis panelu: [`.ai/modules/homepage/kod/README.md`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/homepage/kod/README.md#panel-dom).
 
 Stan 17.11.2026:
 

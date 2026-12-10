@@ -4,7 +4,7 @@
 For every folder .ai/cezar/services/<service>/ the facts in generated.md are
 computed from deploy/<service>/ (docker-compose.yml, manifest.json, .env.example; a host stack
 without docker-compose.yml lists its manifest files and timers instead, HOM-440),
-the Homepage tiles (deploy/homepage/config/services.yaml) and the nightly backup
+the Homepage tiles (.ai/modules/homepage/kod/config/services.yaml) and the nightly backup
 scripts (deploy/nightly-backup/). Names only: .env.example values are never read
 into the output. A module card .ai/modules/<m>/card.md whose code_refs hold deploy/<service>/**
 gets the same facts in .ai/modules/<m>/generated.md, and a manifest `ct` with a compute card
@@ -39,7 +39,7 @@ MODULES_DIR = ".ai/modules"
 # HOM-1137: a platform or host agent keeps card, generated.md and invariants in its own agent/ folder
 PLATFORM_DIR = ".ai/platform/services"
 COMPUTE_DIR = ".ai/infra/compute"
-HOMEPAGE_SERVICES = "deploy/homepage/config/services.yaml"
+HOMEPAGE_SERVICES = ".ai/modules/homepage/kod/config/services.yaml"
 BACKUP_DIR = "deploy/nightly-backup"
 # OKF v0.3 frontmatter: generated.md is a concept of the .ai/ bundle (HOM-450). generated.at is
 # the last meaningful change (SPEC §5.2, HOM-508): --write keeps the old instant while the facts

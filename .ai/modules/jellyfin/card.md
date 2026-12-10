@@ -4,7 +4,7 @@ description: Module jellyfin - the film server in CT 101 on :8096, context media
 parent: personal-data
 code_refs: [.ai/modules/jellyfin/kod/**]
 docs: [.ai/modules/jellyfin/kod/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/logowanie.md, docs/aktualizacje.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-12-10T02:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:03:47Z}
 stale_after: "2027-03-04"
 ---
 # Module: jellyfin
@@ -20,7 +20,7 @@ Tier 2 module of domain [personal-data](okf:domains/personal-data) (context `med
 - Agent reads: no API key through the read-only gate; the gate serves the health path `:8200/zdrowie/jellyfin` and the start page on `192.168.51.25:8209` (login form). [`deploy/bramka/Caddyfile`; `scripts/smoke/e2e.py`]
 - Secrets: `/opt/jellyfin/.env` holds only `TS_AUTHKEY` (one-time key, used only while the node is logged out). Standard: [secrets](okf:platform/standards/secrets). [compose; `.ai/modules/jellyfin/kod/.env.example`]
 - Backup: `/opt/jellyfin` (`config`: database, users, settings; `ts-state`) in vzdump of CT 101; films in PBS `host/media-library-auto` (daily 7, weekly 4); the cache has no copy by design; `/mnt/crucial/media` is not among the sources of the offsite restic copy. Standard: [backup](okf:platform/standards/backup). [`deploy/nightly-backup/immich-pbs-backup`; `deploy/nightly-backup/moduly.json` `offsite`; `deploy/nightly-backup/kopia-poza-domem` `RUNNER_SOURCES`; README „Kopia i aktualizacje”]
-- Monitoring: Gatus „Jellyfin” on `http://192.168.51.12:8096`; Homepage tile „Jellyfin” in group „Zdjęcia, filmy i muzyka”; smoke `jellyfin` expects `Healthy` on the health path. [`deploy/homepage/gatus/config.yaml`; `deploy/homepage/config/services.yaml`; `deploy/smoke/smoke.py`]
+- Monitoring: Gatus „Jellyfin” on `http://192.168.51.12:8096`; Homepage tile „Jellyfin” in group „Zdjęcia, filmy i muzyka”; smoke `jellyfin` expects `Healthy` on the health path. [Gatus config of the start panel; the start panel's services.yaml; `deploy/smoke/smoke.py`]
 - Updates: Renovate merges non-major image bumps and renowacja deploys them with smoke and rollback (`AUTO`); majors stay with the owner. WUD follows only `X.Y` tags (`wud.tag.include`). [`deploy/smoke/renowacja.py` `AUTO`; compose `labels`; `docs/aktualizacje.md`]
 
 ## Glossary
