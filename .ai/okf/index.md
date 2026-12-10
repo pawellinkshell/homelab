@@ -58,7 +58,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [pr-watch](pr-watch.md) - PR watch session hook: heartbeat, detached scan, merge/conflict/red-CI context notes, handoff of abandoned conflicting PRs.
 * [claude-code](../cezar/services/claude-code/card.md) - CT 103 `claude` (192.168.51.15): Claude Code Remote Control sessions, handoff, supervisor, usage timer; managed settings in deploy/claude-code.
 * [gh-runner](../cezar/services/gh-runner/card.md) - CT 105 `gh-runner` (192.168.51.17): self-hosted GitHub Actions runner for PR checks, locked down by nftables.
-* [langfuse](../cezar/services/langfuse/card.md) - Langfuse in CT 110 (deploy/langfuse) as a service agent; facts live in card langfuse, this card holds the agent's rules.
+* [langfuse](../cezar/services/langfuse/card.md) - Langfuse in CT 110 (.ai/modules/langfuse/kod) as a service agent; facts live in card langfuse, this card holds the agent's rules.
 * [orca](../cezar/services/orca/card.md) - CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
 * [task-cost](task-cost.md) - Cost per agent task and per handoff session: task-cost tasks.json, handoff-cost, where the numbers come from.
 * [token-economy](token-economy.md) - Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
@@ -100,7 +100,6 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [straznik-lacza](../platform/services/straznik-lacza/agent/card.md) - straznik-lacza on pve: pings the router every minute; a failing USB bond primary leaves bond0 for good (manual return), other ports recover step by step; never reboots.
 * [unattended-upgrades](../platform/services/unattended-upgrades/agent/card.md) - Security-only unattended-upgrades config for CT 101-110: lists 05:15, install 05:30, no reboot, no removal.
 * [update-report](../platform/services/update-report/agent/card.md) - update-report on pve (and by hand on ASUS): pending host/CT packages, kernels, AdGuard/HAOS versions, agent lane counters for hoststats.
-* [wud-krytyczne](../platform/services/wud-krytyczne/agent/card.md) - What's Up Docker for CT 109: read-only image check for the Aplikacje tile, API :8190 behind a read token.
 * [host-access](../platform/standards/host-access/card.md) - Platform standard for host access - three lanes (pve-op, claude-gate toggle, owner approval), their limits and what never to work around.
 * [adguard](../cezar/services/adguard/card.md) - CT 102 AdGuard Home (192.168.51.13): primary DNS of the home network; router 192.168.51.1 is the fallback.
 * [bramka](../cezar/services/bramka/card.md) - Read-only Caddy gate through which agents read Immich, Paperless, the PVE API and HA without holding app credentials; plus the allow-listed HA admin door :8206.
@@ -125,7 +124,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 
 ## Fundamenty (`foundations`)
 
-* [foundations](../domains/foundations/card.md) - Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, read models of the shared host, agent traces and knowledge cards), its modules and which card to read today.
+* [foundations](../domains/foundations/card.md) - Domain card of foundations (Fundamenty) - shared configuration every app relies on (identity, secrets, addresses, read models of the shared host, agent traces, knowledge cards and the CT 109 images), its modules and which card to read today.
 * [lab](../infra/compute/lab/card.md) - Compute unit CT 107 `lab` on node lenovo (192.168.51.24) - small container for the HTTPS reverse proxy with the homelab CA, no Docker.
 * [langfuse](../infra/compute/langfuse/card.md) - Compute unit CT 110 `langfuse` on node lenovo (192.168.51.27) - Docker container for LLM agent traces, LAN only.
 * [lab-https (moved)](lab-https.md) - Moved: the lab.home HTTPS card is now the service folder .ai/cezar/services/lab/.
@@ -135,6 +134,7 @@ Generated from the cards' front matter by `scripts/okf/indeks.py` (HOM-1113); do
 * [pocket-id](../modules/pocket-id/card.md) - Module pocket-id - the one passkey identity provider (OIDC) plus oauth2-proxy forward auth, context identity of foundations; stack pocket-id in CT 109, deployed by hand.
 * [tailnet](../modules/tailnet/card.md) - Module tailnet - shared Tailscale Serve nodes in CT 101 that give LAN apps without their own sidecar an HTTPS name in the tailnet; context network of foundations, stack tailnet.
 * [wiedza](../modules/wiedza/card.md) - Module wiedza - the knowledge page that shows every OKF card as a graph and a reader, built from origin/main in CT 103 and served read-only by nginx in CT 101, context observation of foundations; stack wiedza, deployed automatically.
+* [wud-krytyczne](../modules/wud-krytyczne/card.md) - Module wud-krytyczne - What's Up Docker for CT 109, read-only image check for the Aplikacje tile, context observation of foundations; stack wud-krytyczne, deployed after every merge.
 * [network-ip](network-ip.md) - Pick a free address and keep DNS working.
 * [glances](../platform/services/glances/card.md) - Platform service glances - REST-only Glances API on the Proxmox hosts (temperature, battery, disks, NIC, live CPU and memory) for Homepage, unit glances-api@<ip>.
 * [homepage](../platform/services/homepage/card.md) - Platform service homepage - the start panel that renders one tile per host and app, its hoststats API, the family panel, Gatus and the Beszel hub, stack homepage in CT 109.

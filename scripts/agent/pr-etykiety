@@ -13,17 +13,20 @@ as it is):
   do-wdrożenia|wdrożone|wycofane  a merged PR that changes a file of a stack with a manifest.json
                         (deploy/<x>/ or .ai/modules/<x>/kod/, scripts/smoke/stosy.py) other than
                         *.md and tests; otherwise do-wdrożenia is removed (HOM-1347),
-                        unless it changes such a file of a stack without a manifest (pve-op). `renowacja`
+                        unless it changes a hand-installed file of a stack without a manifest
+                        (pve-op, zapora-agentow). `renowacja`
                         (HOM-582), the agent (--wdrozone) or the daily --uzgodnij switches it to
                         wdrożone after deploy and drift check, renowacja to wycofane after a
                         rollback. Drift proves only manifest.json and listed files without `build`:
                         a PR with a build input, a Dockerfile or an unlisted file waits for
-                        renowacja or --wdrozone
+                        renowacja or --wdrozone, except the never installed ones (HOM-1379,
+                        never_installed()): they do not hold the label
 
 Usage:
     scripts/agent/pr-etykiety 481 482          # compute and set
     scripts/agent/pr-etykiety 481 --dry-run    # print only
     scripts/agent/pr-etykiety 481 --wdrozone   # deployed and verified: do-wdrożenia -> wdrożone
+                                               # (a merged PR: no other label changes)
     scripts/agent/pr-etykiety 481 --bez-linear # GitHub Actions: no Linear token
     scripts/agent/pr-etykiety 470 471 --drift /tmp/drift.json   # deployed per `pve-op drift json`
     scripts/agent/pr-etykiety --uzgodnij       # every merged do-wdrożenia PR against drift now
@@ -122,7 +125,8 @@ def recenzja(comments, sha):
 
 
 def stack_files(files, root=REPO):
-    """(stack, path inside it, manifest entry or None, has a manifest) for each changed file of a stack."""
+    """(file, stack, path inside it, manifest entry or None, has a manifest, stack dir exists)
+    for each changed file of a stack."""
     # loaded here, not at the top: pr-review form_check runs klasa() from a tree without scripts/smoke
     stosy = _load("stosy_mod", HERE.parent / "smoke" / "stosy.py")
     for f in files:
@@ -135,7 +139,8 @@ def stack_files(files, root=REPO):
         rel = re.sub(r"^(deploy/[^/]+|\.ai/modules/[^/]+/kod)/", "", path)
         listed = manifest.exists()
         entries = json.loads(manifest.read_text(encoding="utf-8")).get("files", []) if listed else []
-        yield name, rel, next((e for e in entries if e.get("src") == rel), None), listed
+        present = (root / stosy.katalog(name, root=root)).is_dir()
+        yield f, name, rel, next((e for e in entries if e.get("src") == rel), None), listed, present
 
 
 def is_dockerfile(rel):
@@ -147,20 +152,29 @@ def repo_only(rel):
     return rel.endswith(".md") or bool(re.search(r"(^|/)(test_[^/]*\.py$|tests/|fixtures/)", rel))
 
 
+def never_installed(f, rel):
+    """A file outside a manifest that no deploy puts on a host (HOM-1379)."""
+    base = rel.rsplit("/", 1)[-1]
+    # shortcut: scripts run from the repo are listed by name, add a new one here
+    return (repo_only(rel) or f.get("status") == "removed" or base.endswith((".example", "-schemat.py"))
+            or base in ("setup.sh", "utworz-ct.sh", "przejecia.py", "zestaw.py"))
+
+
 def deploy_dirs(files, root=REPO):
     """Stacks of which the PR changes something that ends up on a host (HOM-1347)."""
-    return {name for name, rel, entry, listed in stack_files(files, root)
+    return {name for _, name, rel, entry, listed, _present in stack_files(files, root)
             if listed and (entry or not repo_only(rel))}
 
 
 def drift_blind(files, root=REPO):
     """True when drift `ok` proves nothing: a file outside the manifest (or of a stack without one)
-    is copied by hand, and a failed image build leaves the new files installed."""
-    for _, rel, entry, _listed in stack_files(files, root):
+    is copied by hand, and a failed image build leaves the new files installed. A stack whose
+    directory is gone (the old deploy/cezar) installs nothing."""
+    for f, _, rel, entry, _listed, present in stack_files(files, root):
         if entry:
             if entry.get("build") or is_dockerfile(rel):
                 return True
-        elif rel != "manifest.json" and not repo_only(rel):
+        elif present and rel != "manifest.json" and not never_installed(f, rel):
             return True
     return False
 
@@ -263,15 +277,17 @@ def run_one(number, args, existing):
     files = am.add_modes(gh_pages("repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number),
                          base, pr["headRefOid"], lambda path: json.loads(gh("api", path)))
     comments = [c.get("body", "") for c in gh_pages("repos/{owner}/{repo}/issues/%d/comments?per_page=100" % number)]
-    labels = None if args.bez_linear else issue_labels(pr.get("body"))
+    # old merged PRs keep their klasa and recenzja labels as merged: only the deploy label moves
+    only_deploy = args.uzgodnij or (args.wdrozone and pr.get("state") == "MERGED")
+    labels = None if args.bez_linear or only_deploy else issue_labels(pr.get("body"))
     want = desired(pr, files, comments, labels, args.wdrozone, drift=args.drift_data)
-    if args.uzgodnij:  # old merged PRs: their klasa and recenzja labels stay as merged
+    if only_deploy:
         want = {"wdrozenie": want["wdrozenie"]} if "wdrozenie" in want else {}
     current = {l["name"] for l in pr["labels"]}
     add, remove = plan(current, want)
     line = " ".join(["#%d" % number] + ["+" + a for a in add] + ["-" + r for r in remove]) \
         if add or remove else "#%d bez zmian" % number
-    if labels is None and not args.bez_linear:
+    if labels is None and not (args.bez_linear or only_deploy):
         line += " (Linear niedostępny: rodzaj i czeka bez zmian)"
     if args.dry_run:
         print(line + " (dry-run)")

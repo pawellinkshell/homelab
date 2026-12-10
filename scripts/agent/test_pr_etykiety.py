@@ -272,7 +272,8 @@ class UndeployedFiles(unittest.TestCase):  # HOM-1347
         ok = {"components": [{"name": "foo", "state": "ok"}]}
         with tempfile.TemporaryDirectory() as d:
             root = self.stack(d, "deploy/foo/manifest.json", manifest("app.py"))
-            for paths in (["deploy/bar/tool"], ["deploy/foo/app.py", "deploy/bar/tool"]):
+            self.stack(d, "deploy/bar/tool", "")  # HOM-1379: the dir exists; a gone one installs nothing
+            for paths in (["deploy/bar/tool"],["deploy/foo/app.py", "deploy/bar/tool"]):
                 got = pe.desired(self.pr("do-wdrożenia"), [f(x) for x in paths], [], [], root=root, drift=ok)
                 self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, paths)
 
@@ -305,6 +306,69 @@ class UndeployedFiles(unittest.TestCase):  # HOM-1347
                                     "PATH": d + os.pathsep + os.environ["PATH"]})
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(r.stdout.strip(), "#7 +wdrożone -do-wdrożenia")  # recenzja:pass untouched
+
+
+class NeverInstalled(unittest.TestCase):  # HOM-1379
+    def run_fake(self, labels, paths, args):
+        """The script against a fake gh and ssh; every stack with a manifest is `ok` in drift."""
+        pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "",
+              "labels": [{"name": n} for n in labels]}
+        drift = {"components": [{"name": n, "state": "ok"} for n in ("homepage", "bramka", "glos")]}
+        with tempfile.TemporaryDirectory() as d:
+            gh, ssh = Path(d) / "gh", Path(d) / "ssh"
+            gh.write_text("#!%s\nimport sys\na = ' '.join(sys.argv[1:])\n"
+                          "if a.startswith('pr list'):\n    print(%r)\n"
+                          "elif a.startswith('pr view'):\n    print(%r)\n"
+                          "elif a.startswith('label list'):\n    print('[]')\n"
+                          "elif '/files' in a:\n    print(%r)\n"
+                          "elif a.endswith('pulls/7'):\n    print(%r)\n"
+                          % (sys.executable, json.dumps([{"number": 7}]), json.dumps(pr),
+                             "\n".join(json.dumps(f(p)) for p in paths), json.dumps({"base": {"sha": "b" * 40}})))
+            ssh.write_text("#!%s\nprint(%r)\n" % (sys.executable, json.dumps(drift)))
+            gh.chmod(0o755)
+            ssh.chmod(0o755)
+            r = subprocess.run([sys.executable, str(HERE / "pr-etykiety"), *args], capture_output=True,
+                               text=True, timeout=60, env={**os.environ, "PR_ETYKIETY_GH": str(gh),
+                                                           "PATH": d + os.pathsep + os.environ["PATH"]})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def test_reconcile_marks_installed_and_never_installed_files_as_deployed(self):  # A1
+        paths = ["deploy/homepage/config/services.yaml", "deploy/homepage/.env.example",
+                 "deploy/bramka/utworz-ct.sh", "deploy/bramka/ct/setup.sh", "deploy/glos/przejecia.py",
+                 "deploy/cezar/managed-settings.json"]  # a stack dir that no longer exists
+        self.assertEqual(self.run_fake(["do-wdrożenia"], paths, ["--uzgodnij"]), "#7 +wdrożone -do-wdrożenia")
+
+    def test_every_never_installed_kind_is_deployed_by_drift(self):  # A1
+        ok = {"components": [{"name": "foo", "state": "ok"}]}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "deploy/foo").mkdir(parents=True)
+            (root / "deploy/foo/manifest.json").write_text(manifest("app.py"))
+            pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+            for x in (f("deploy/foo/a.env.example"), f("deploy/foo/ct/setup.sh"), f("deploy/foo/utworz-ct.sh"),
+                      f("deploy/foo/x-schemat.py"), f("deploy/foo/przejecia.py"), f("deploy/foo/zestaw.py"),
+                      f("deploy/foo/old.conf", "removed"), f("deploy/gone/tool")):
+                got = pe.desired(pr, [f("deploy/foo/app.py"), x], [], [], root=root, drift=ok)
+                self.assertEqual(got["wdrozenie"], {"wdrożone"}, x)
+
+    def test_wdrozone_on_a_merged_pr_changes_only_the_deploy_label(self):  # A2
+        got = self.run_fake(["klasa:C", "recenzja:pass", "do-wdrożenia"], ["deploy/homepage/config/services.yaml"],
+                            ["7", "--wdrozone", "--bez-linear", "--dry-run"])
+        self.assertEqual(got, "#7 +wdrożone -do-wdrożenia (dry-run)")
+
+    def test_hand_copied_files_keep_the_waiting_label(self):  # A3
+        ok = {"components": [{"name": "filebrowser", "state": "ok"}]}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "deploy/filebrowser").mkdir(parents=True)
+            (root / "deploy/filebrowser/manifest.json").write_text(manifest("docker-compose.yml"))
+            (root / "deploy/zapora-agentow").mkdir()
+            pr = {"state": "MERGED", "headRefOid": SHA, "labels": [{"name": "do-wdrożenia"}]}
+            for path in ("deploy/filebrowser/data/config.yaml", "deploy/zapora-agentow/103.fw"):
+                files = [f(path), f("deploy/filebrowser/.env.example")]
+                got = pe.desired(pr, files, [], [], root=root, drift=ok)
+                self.assertEqual(got.get("wdrozenie", {"do-wdrożenia"}), {"do-wdrożenia"}, path)
 
 
 class BaseSha(unittest.TestCase):  # HOM-1329: the runner gh has no baseRefOid field in `pr view --json`

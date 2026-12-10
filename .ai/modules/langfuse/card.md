@@ -2,9 +2,9 @@
 type: Module
 description: Module langfuse - Langfuse v4 in CT 110 for traces of LLM agent work, context observation of foundations; stack langfuse, deployed by hand after a snapshot.
 parent: foundations
-code_refs: [deploy/langfuse/**]
-docs: [deploy/langfuse/README.md, docs/langfuse.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T22:00:00Z}
+code_refs: [.ai/modules/langfuse/kod/**]
+docs: [.ai/modules/langfuse/kod/README.md, docs/langfuse.md]
+generated: {by: claude-code/homelab, at: 2026-12-10T04:00:00Z}
 stale_after: "2027-03-09"
 ---
 # Module: langfuse
@@ -12,10 +12,10 @@ stale_after: "2027-03-09"
 Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`): a read model of agent work (traces), no domain events. Host: CT 110 `langfuse` ([compute](okf:infra/compute/langfuse)). Stack, importers, disk and keys stay in card [langfuse](../../okf/langfuse.md); this card does not copy them. Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
-- Owner decision 2026-12-05 (HOM-1049): the agent exists so that class B PRs in `deploy/langfuse/**` pass merge-guard check K3. Owner decision 2026-12-09 (HOM-1116): the module sits in foundations, context `observation`, like metryki. [HOM-1049; HOM-1116]
-- Stack `langfuse` in CT 110 `/opt/langfuse`; only `192.168.51.27:3000` and the Beszel agent port are published (invariant `lan-only-on-ct110`). [`deploy/langfuse/manifest.json`; `deploy/langfuse/docker-compose.yml`]
+- Owner decision 2026-12-05 (HOM-1049): the agent exists so that class B PRs in the stack code (then `.ai/modules/langfuse/kod/**`, since HOM-1382 `kod/` of the module) pass merge-guard check K3. Owner decision 2026-12-09 (HOM-1116): the module sits in foundations, context `observation`, like metryki. [HOM-1049; HOM-1116]
+- Stack `langfuse` in CT 110 `/opt/langfuse`; only `192.168.51.27:3000` and the Beszel agent port are published (invariant `lan-only-on-ct110`). [`.ai/modules/langfuse/kod/manifest.json`; `.ai/modules/langfuse/kod/docker-compose.yml`]
 - Runner contract `module.yaml` (HOM-1370, the T5 migration langfuse missed): smoke `health` = `langfuse_health` in `scripts/smoke/smoke.py` (CT 110 `:3000/api/public/health` answers `"OK"`), browser page `:8218` after every deploy, deploy mode `manual` (Langfuse migrates ClickHouse and Postgres on start, app-rollback does not undo it). [`module.yaml`; `scripts/smoke/moduly.json`]
-- Not in the manifest, never touched by a deploy: `langfuse.env`, `beszel-agent.env` (secrets), Docker volumes (data). [`deploy/langfuse/manifest.json` description]
+- Not in the manifest, never touched by a deploy: `langfuse.env`, `beszel-agent.env` (secrets), Docker volumes (data). [`.ai/modules/langfuse/kod/manifest.json` description]
 
 ## Do
 - A change: PR, then the steps in [DEPLOY.md](@/deploy/DEPLOY.md).

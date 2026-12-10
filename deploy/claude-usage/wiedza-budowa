@@ -3,7 +3,7 @@
 #   wiedza-budowa            build only when origin/main moved since the last copy
 #   wiedza-budowa --force    build and copy anyway
 # Files come from the git object (git archive), never from the shared working tree. The page goes
-# to /opt/wiedza/strona in CT 101 over `ssh docker` (claude owns /opt/wiedza), served by deploy/wiedza.
+# to /opt/wiedza/strona in CT 101 over `ssh docker` (claude owns /opt/wiedza), served by the stack in .ai/modules/wiedza/kod/.
 set -euo pipefail
 
 REPO=${WIEDZA_REPO:-$HOME/homelab}

@@ -526,6 +526,11 @@ def langfuse_health():
     return simple("http://192.168.51.27:3000/api/public/health", b'"OK"')()
 
 
+def wud_krytyczne_kontenery():
+    # HOM-1374: CT 109 over `ssh krytyczne`; module.yaml kind `containers` reaches CT 101 only.
+    return kontenery("wud-krytyczne", "krytyczne")()
+
+
 def serwer_orca():
     """HOM-1186: /orca/zdrowie of CT 104 (no login) is 503 when orcad is down, also when the laptop
     started it, which `systemctl` would not show."""
@@ -704,7 +709,6 @@ STACKS = {
                ("ha-admin dozwolone", ha_admin_dozwolone),
                ("ha webhook poza listą", ha_webhook_poza_lista)],
     # HOM-583: [apps] stacks with no page of their own or no gate path: container state only.
-    "wud-krytyczne": [("kontenery", kontenery("wud-krytyczne", "krytyczne"))],
     # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
     "update-report": jednostki("pve", ["update-report.timer"]),
     # HOM-1275: the Orca engine component; cezar.service is not checked (stopped, HOM-662)

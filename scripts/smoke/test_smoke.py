@@ -725,7 +725,7 @@ class Contracts(unittest.TestCase):
     def test_no_owner_entry_by_hand(self):
         pages = {m["e2e"]["name"] for m in smoke.MODULY.values() if "name" in m.get("e2e", {})}
         hand = self.by_hand()
-        self.assertLessEqual({"adguard", "pve", "wud-krytyczne", "lab", "ct101-op"}, hand)
+        self.assertLessEqual({"adguard", "pve", "lab", "ct101-op"}, hand)
         self.assertEqual(sorted(hand & (set(smoke.MODULY) | pages)), [])
 
     def test_missing_data_file_fails(self):

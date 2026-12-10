@@ -260,7 +260,7 @@ def page_errors(url):
 # no port beyond the MCP one (CT 103 egress firewall, HOM-247). :8200 is the gate's own health
 # port without an app behind it: no probe there.
 ZAPIS_PATH = "/zz-e2e-zapis"
-# wiedza: its CSP (default-src 'none', deploy/wiedza/nginx.conf) makes the browser refuse every
+# wiedza: its CSP (default-src 'none', .ai/modules/wiedza/kod/nginx.conf) makes the browser refuse every
 # fetch, so the probe never reaches the gate (HOM-1342); its nginx answers 405 to writes anyway.
 ZAPIS = [name for name in STRONY if name not in ("bramka", "wiedza")]
 ZAPIS_JS = ("async () => { const out = []; for (const m of ['POST', 'PUT', 'DELETE']) { try { "
@@ -348,7 +348,6 @@ STOSY = {
 # Stacks and components without a browser check, with the reason.
 BEZ_E2E = {
     "ct101-op": "polecenie SSH w CT 101 bez strony (HOM-625)",
-    "wud-krytyczne": "WUD w CT 109: API za tokenem, wynik widać w kafelku „Aplikacje”",
     "update-report": "raport aktualizacji, bez WWW",
     "orca": "rejestr i API Orca za hasłem, bez strony dla przeglądarki",
     "unattended-upgrades": "konfiguracja systemu, bez WWW",

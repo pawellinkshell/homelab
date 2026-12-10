@@ -3,7 +3,7 @@
 Langfuse pokazuje pracę agentów krok po kroku: każda sesja Claude Code z CT 103 to jeden **ślad** (trace). W środku są odpowiedzi modelu (tokeny, koszt) i wywołania narzędzi (Bash, Edit, ssh) z wejściem, wynikiem i błędami. Osobne ślady mają przebiegi Orca (CT 104) i wywołania `claude -p` w usługach CT 101. Zgłoszenia: [HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519), [HOM-520](https://linear.app/pawel-linkshell-homelab/issue/HOM-520).
 
 - Adres: [http://192.168.51.27:3000](http://192.168.51.27:3000) (tylko LAN), kafelek „Langfuse” na stronie Agenci.
-- Host: CT 110 `langfuse` na Lenovo, stos Docker Compose `/opt/langfuse` ([deploy/langfuse](https://github.com/pawellinkshell/homelab/tree/main/deploy/langfuse)).
+- Host: CT 110 `langfuse` na Lenovo, stos Docker Compose `/opt/langfuse` ([.ai/modules/langfuse/kod](https://github.com/pawellinkshell/homelab/tree/main/.ai/modules/langfuse/kod)).
 
 ## Jak szukać
 
@@ -66,7 +66,7 @@ Dotyczy przebiegów Cezara i Orca ([HOM-1005](https://linear.app/pawel-linkshell
 ## Utrzymanie
 
 - **Kopia:** cały CT 110 w nocnym `vzdump` (`all=1`).
-- **Dysk** ([HOM-1006](https://linear.app/pawel-linkshell-homelab/issue/HOM-1006)): logi samego ClickHouse są ograniczone (`deploy/langfuse/clickhouse/system-logs.xml`: część wyłączona, reszta 7 dni). Śladów nic nie usuwa. Alarm Gatus od 70 %; jednorazowe zwalnianie miejsca opisuje [README stosu](https://github.com/pawellinkshell/homelab/blob/main/deploy/langfuse/README.md).
-- **Aktualizacje:** system CT przez `unattended-upgrades`; obrazy przez Renovate (`deploy/langfuse/docker-compose.yml`), wdrożenie `ssh pve-op app-deploy langfuse`.
+- **Dysk** ([HOM-1006](https://linear.app/pawel-linkshell-homelab/issue/HOM-1006)): logi samego ClickHouse są ograniczone (`.ai/modules/langfuse/kod/clickhouse/system-logs.xml`: część wyłączona, reszta 7 dni). Śladów nic nie usuwa. Alarm Gatus od 70 %; jednorazowe zwalnianie miejsca opisuje [README stosu](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/langfuse/kod/README.md).
+- **Aktualizacje:** system CT przez `unattended-upgrades`; obrazy przez Renovate (`.ai/modules/langfuse/kod/docker-compose.yml`), wdrożenie `ssh pve-op app-deploy langfuse`.
 - **Klucze:** projekt „Agenci” i para kluczy dla CT 103 powstają przy pierwszym starcie z `langfuse.env`. Klucz CT 103 leży w `~/.config/homelab/langfuse-ct103` (600). Każde źródło ma własny klucz (Settings → API Keys): przebiegi Orca `~/.config/homelab/langfuse-orca`, usługi CT 101 `~/.config/homelab/langfuse-ct101` (wszystkie w CT 103, 600), laptop `%USERPROFILE%\.config\homelab\langfuse-laptop`, WSL `~/.config/homelab/langfuse-wsl`. Bez pliku klucza dane źródło jest pomijane.
-- Instalacja i odtworzenie: [deploy/langfuse/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/langfuse/README.md).
+- Instalacja i odtworzenie: [.ai/modules/langfuse/kod/README.md](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/langfuse/kod/README.md).

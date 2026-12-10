@@ -5,10 +5,11 @@ service: wud-krytyczne
 domain: platform
 code_refs: [deploy/wud-krytyczne/**, .ai/cezar/services/wud-krytyczne/events.yaml, .ai/cezar/services/wud-krytyczne/invariants.yaml, .ai/cezar/services/wud-krytyczne/agent.yaml]
 docs: [deploy/wud-krytyczne/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T20:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T01:00:00Z}
 stale_after: "2027-02-18"
 ---
 # WUD in CT 109 (service card)
+Module (tier 2, domain foundations): [modules/wud-krytyczne](../../../modules/wud-krytyczne/card.md).
 Platform service (tier 0): [platform/services/updates](../../../platform/services/updates/card.md).
 
 Context „Aktualizacje” (`updates`) of domain platform. Shared update facts stay in card [updates](../../../okf/updates.md); this card does not copy them. Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `events.yaml` lists only technical feeds, and `agent.yaml` is a maintenance profile, not a domain agent. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
