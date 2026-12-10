@@ -431,16 +431,16 @@ def linear(*args, body):
     return m.group(0) if m else ""
 
 
-def recheck_pending(pending, findings, known, seen, recheck):
+def recheck_pending(pending, findings, known, recheck):
     """Which queued findings still hold (HOM-1441): current ones get today's text; one the scan no
-    longer yields is dropped if the scan saw its PR, else checked live with `recheck(number)`.
-    Returns the confirmed ones; one that cannot be checked stays queued, unfiled."""
+    longer yields is checked again with `recheck(number)`, since being on some PR list does not
+    mean the check of its kind covered that PR (HOM-1445). Returns the confirmed ones; one that cannot be checked stays queued, unfiled."""
     current, ok = {f["key"]: f for f in findings}, []
     for key, old in list(pending.items()):
         if key in known:
             continue
         found = current.get(key)
-        if not found and old["pr"] not in seen:
+        if not found:
             if not recheck:
                 continue
             try:
@@ -456,7 +456,7 @@ def recheck_pending(pending, findings, known, seen, recheck):
     return ok
 
 
-def report(findings, st, now, max_new, proba, seen=frozenset(), recheck=None):
+def report(findings, st, now, max_new, proba, recheck=None):
     """New findings → one Linear issue each (key = idempotency); weekly summary once per week.
     A new finding is saved as pending first and stays pending until its issue is created, so one
     left over by the cap (or a failed create) is not lost when it drops out of the scan window;
@@ -466,7 +466,7 @@ def report(findings, st, now, max_new, proba, seen=frozenset(), recheck=None):
     for f in findings:
         if not f["zalegle"] and f["key"] not in known:
             pending.setdefault(f["key"], f)
-    new = recheck_pending(pending, findings, known, seen, recheck)
+    new = recheck_pending(pending, findings, known, recheck)
     if pending and not proba:
         save_state(st)   # pending survives a run that stops before the end
     for f in new[:max_new]:
@@ -533,11 +533,11 @@ def main(argv=None):
             print("znaleziska: %d (zaległe sprzed %s: %d)"
                   % (len(findings), START[:10], sum(f["zalegle"] for f in findings)))
         return 0
+    fetched = {p["number"]: p for p in merged + labelled + open_prs}
     def recheck(number):
-        pr = gh_read("pr", "view", str(number), "--json", PR_FIELDS)
+        pr = fetched.get(number) or gh_read("pr", "view", str(number), "--json", PR_FIELDS)
         return all_findings([pr], [pr], [], runs, now, docs_only)
-    seen = {p["number"] for p in merged + labelled + open_prs}
-    return report(findings, load_state(), now, a.max_nowych, a.proba, seen, recheck)
+    return report(findings, load_state(), now, a.max_nowych, a.proba, recheck)
 
 
 if __name__ == "__main__":
