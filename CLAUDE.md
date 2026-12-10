@@ -51,7 +51,7 @@ Cards `token-economy`, `handoff`; details `docs/agent-handoff.md`.
 - One unit per session. When done (PR green, or merged + deployed + verified): checkpoint (Linear, memory, push), `scripts/agent/handoff` with an explicit model, one short Polish message with the link, then archive your own session. Hand off also past ~150k tokens or before a break over ~50 minutes. Orca sessions on the laptop relay at ~140k instead (skill `orca-koordynacja-sesji`, section 7).
 - No handoff while your CI is red; exit 8 = another live session has the issue, never start a duplicate.
 - Never idle on the owner: record the ask in Linear with label `czeka-na-właściciela` and move on.
-- **Owner ask shape (HOM-220, policy `owner-asks`):** one Polish Linear comment, first line `**Dla właściciela**`, then `**Co:**`, `**Po co:**`, `**Kroki:**` (numbered, raw URLs, full commands, secrets only via `read -rs`), `**Jak sprawdzić:**`, `**Co agent zrobi potem:**`; no links to `docs/`. A class C merge ask only after `VERDICT: pass` and green CI of the head (HOM-564). Check it with `scripts/agent/owner-inbox check -`, then label.
+- **Owner ask shape (HOM-220, policy `owner-asks`):** one Polish Linear comment, first line `**Dla właściciela**`, then `**Co:**`, `**Po co:**`, `**Kroki:**` (numbered, raw URLs, full commands, secrets only via `read -rs`), `**Jak sprawdzić:**`, `**Co agent zrobi potem:**`; no links to `docs/`. A class C merge ask only after `VERDICT: pass` and green CI of the head (HOM-564); a Renovate PR instead names green head CI and the Jev gate result (HOM-1361). Check it with `scripts/agent/owner-inbox check -`, then label.
 - Never stop the owner's session or a `working` one. Models always explicit (skill `model-routing`).
 
 ## Easy to forget
