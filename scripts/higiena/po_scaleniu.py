@@ -217,14 +217,15 @@ def finding(kind, pr, key_tail, detail):
             "zalegle": bool(parse_ts(pr.get("mergedAt")) and parse_ts(pr["mergedAt"]) < parse_ts(START))}
 
 
-def find_unreviewed(merged, runs):
-    """(a) merged PRs without a PASS for the merged head SHA recorded by the merge time."""
+def find_unreviewed(merged, runs, docs_only=frozenset()):
+    """(a) merged PRs without a PASS for the merged head SHA recorded by the merge time.
+    `docs_only`: (PR, SHA) pairs automerge merged without a review by design (HOM-866)."""
     out = []
     for pr in merged:
         sha = pr.get("headRefOid") or ""
         if not pr.get("mergedAt") or renovate(pr) or not sha:
             continue
-        if passed_before_merge(pr, sha, runs):
+        if (pr["number"], sha) in docs_only or passed_before_merge(pr, sha, runs):
             continue
         seen = timeline(pr, sha, runs)
         detail = ("scalony SHA %s nie ma PASS recenzji sprzed scalenia (werdykty dla tego SHA: %s)"
@@ -271,8 +272,8 @@ def find_contradicting(prs, runs=()):
     return out
 
 
-def all_findings(merged, labelled, open_prs, runs, now):
-    out = find_unreviewed(merged, runs) + find_undeployed(labelled, now) \
+def all_findings(merged, labelled, open_prs, runs, now, docs_only=frozenset()):
+    out = find_unreviewed(merged, runs, docs_only) + find_undeployed(labelled, now) \
         + find_contradicting(merged + open_prs, runs)
     uniq = {}
     for f in out:
@@ -373,16 +374,33 @@ def ledger_runs(lines, known_ids=()):
     return out
 
 
-def review_runs():
-    """Registry runs plus ledger verdicts not in the registry; an unreadable ledger only warns."""
-    runs = registry_runs()
+def docs_only_merges(lines):
+    """(PR, full SHA) of every `PR_MERGED` that automerge wrote with `review_run: docs-only`."""
+    out = set()
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        d = e.get("data") if isinstance(e, dict) else None
+        if isinstance(d, dict) and e.get("type") == "PR_MERGED" and d.get("review_run") == "docs-only":
+            out.add((d.get("pr"), d.get("sha")))
+    return out
+
+
+def ledger_lines():
+    """The event ledger; unreadable only warns (verdicts then come from registry and markers)."""
     try:
-        with LEDGER.open(encoding="utf-8") as fh:
-            extra = ledger_runs(fh, {r.get("id") for r in runs})
+        return LEDGER.read_text(encoding="utf-8").splitlines()
     except OSError as e:
         print("po_scaleniu: ledger unreadable (%s); registry and markers only" % e, file=sys.stderr)
-        extra = []
-    return runs + extra
+        return []
+
+
+def review_runs(lines):
+    """Registry runs plus ledger verdicts not in the registry."""
+    runs = registry_runs()
+    return runs + ledger_runs(lines, {r.get("id") for r in runs})
 
 
 # ---------- writes: Linear and own state ----------
@@ -473,7 +491,9 @@ def main(argv=None):
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
         print("po_scaleniu: GitHub unreadable: %s" % e, file=sys.stderr)
         return 3
-    findings = all_findings(merged, labelled, open_prs, review_runs(), now)
+    lines = ledger_lines()
+    runs, docs_only = review_runs(lines), docs_only_merges(lines)
+    findings = all_findings(merged, labelled, open_prs, runs, now, docs_only)
     if a.cmd == "skanuj":
         if a.json:
             print(json.dumps(findings, ensure_ascii=False, indent=1))
