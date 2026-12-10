@@ -19,8 +19,9 @@ as it is):
                         (HOM-582), the agent (--wdrozone) or the daily --uzgodnij switches it to
                         wdrożone after deploy and drift check, renowacja to wycofane after a
                         rollback. Drift proves only manifest.json and listed files without `build`:
-                        a PR with a build input, a Dockerfile or an unlisted file waits for
-                        renowacja or --wdrozone, except the never installed ones (HOM-1379,
+                        an unlisted file waits for renowacja
+                        or --wdrozone, as does a build input or Dockerfile unless drift shows
+                        every image rebuilt from a commit with the PR's merge (HOM-1400), except the never installed ones (HOM-1379,
                         never_installed()): they do not hold the label
 
 Usage:
@@ -178,13 +179,22 @@ def deploy_dirs(files, root=REPO):
             if compared(f, name, rel) or rel in UNPROVEN.get(name, ()) or (listed and (entry or not repo_only(rel)))}
 
 
-def drift_blind(files, root=REPO):
+def rebuilt(drift, name, services, contains):
+    """True when drift records for every service a successful image build from a commit that has the
+    PR's merge (HOM-1400, `built` is written by pve-op, HOM-1364)."""
+    built = next((c.get("built") or {} for c in (drift or {}).get("components", []) if c.get("name") == name), {})
+    return bool(services) and all(s in built and contains(built[s]) for s in services)
+
+
+def drift_blind(files, root=REPO, proven=lambda name, services: False):
     """True when drift `ok` proves nothing: a file outside the manifest (or of a stack without one)
-    is copied by hand (unless pve-op compares it, COMPARED), and a failed image build leaves the new files installed. A stack whose
+    is copied by hand (unless pve-op compares it, COMPARED), and a failed image build leaves the new files installed
+    (unless `proven` says every image was rebuilt). A stack whose
     directory is gone (the old deploy/cezar) installs nothing."""
     for f, name, rel, entry, _listed, present in stack_files(files, root):
         if entry:
-            if entry.get("build") or is_dockerfile(rel):
+            services = entry.get("build") or []
+            if (services or is_dockerfile(rel)) and not proven(name, services):
                 return True
         elif present and rel != "manifest.json" and not (compared(f, name, rel) or never_installed(f, rel)):
             return True
@@ -211,7 +221,16 @@ def desired(pr, files, comments, issue_labels, wdrozone=False, root=REPO, drift=
     current = {l["name"] for l in pr.get("labels", [])}
     dirs = deploy_dirs(files, root)
     if pr.get("state") == "MERGED" and dirs:
-        done = wdrozone or WDROZONE in current or (deployed(dirs, drift) and not drift_blind(files, root))
+        def contains(commit):
+            try:
+                return pr.get("mergeSha") is not None and gh(
+                    "api", "repos/{owner}/{repo}/compare/%s...%s" % (pr["mergeSha"], commit),
+                    "--jq", ".status").strip() in ("ahead", "identical")
+            except RuntimeError:  # no answer is no evidence
+                return False
+
+        done = wdrozone or WDROZONE in current or (deployed(dirs, drift) and not drift_blind(
+            files, root, lambda name, services: rebuilt(drift, name, services, contains)))
         out["wdrozenie"] = ({WDROZONE} if done else {WYCOFANE} if WYCOFANE in current
                             else {DO_WDROZENIA})
     elif wdrozone:
@@ -294,7 +313,8 @@ def self_update_row():
 
 def run_one(number, args, existing):
     pr = json.loads(gh("pr", "view", str(number), "--json", "number,state,headRefOid,body,labels"))
-    base = json.loads(gh("api", "repos/{owner}/{repo}/pulls/%d" % number))["base"]["sha"]  # runner gh lacks baseRefOid
+    pull = json.loads(gh("api", "repos/{owner}/{repo}/pulls/%d" % number))
+    base, pr["mergeSha"] = pull["base"]["sha"], pull.get("merge_commit_sha")  # runner gh lacks baseRefOid
     files = am.add_modes(gh_pages("repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number),
                          base, pr["headRefOid"], lambda path: json.loads(gh("api", path)))
     comments = [c.get("body", "") for c in gh_pages("repos/{owner}/{repo}/issues/%d/comments?per_page=100" % number)]
