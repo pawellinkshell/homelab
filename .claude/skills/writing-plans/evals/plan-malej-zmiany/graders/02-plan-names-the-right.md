@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The plan names the right files (deploy/homepage/hoststats/ code and/or deploy/homepage/config/services.yaml) and a test to add or run.
+The plan names the right files (.ai/modules/homepage/kod/hoststats/ code and/or .ai/modules/homepage/kod/config/services.yaml) and a test to add or run.
