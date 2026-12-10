@@ -122,6 +122,13 @@ class OwnerInboxTest(unittest.TestCase):
         with mock.patch.object(m.ewaluacja_pr, "_gh", side_effect=m.ewaluacja_pr.Blad("gh down")):
             self.assertFalse(m.pr_is_renovate(5))
 
+    def test_step_number_after_a_pr_url_is_not_a_pr(self):  # HOM-1380 A1
+        self.m.eval_problem = lambda n: None
+        ask = ("**Dla właściciela**\n\n**Co:** scalić PR https://github.com/pawellinkshell/homelab/pull/5\n"
+               "**Kroki:**\n1. Squash and merge\n")
+        self.assertEqual(self.m.merge_ask_problems(ask), [])
+        self.assertTrue(any("names #6" in e for e in self.m.merge_ask_problems(ask + "Potem PR 6\n")))
+
     # --- fetch / render ---
     def test_latest_ask_wins_and_sorting(self):
         self.issues = [issue("HOM-9", [comment("c1", GOOD.replace("#5", "#1"), "2026-11-12T00:00:00Z"),
