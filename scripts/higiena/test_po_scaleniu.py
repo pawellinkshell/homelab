@@ -328,6 +328,59 @@ class DocsOnly(unittest.TestCase):
         self.assertEqual(self.scan(self.merged_event(OLD, "docs-only")), ["bez-recenzji"])
 
 
+class PendingRecheck(unittest.TestCase):
+    """HOM-1441 A4: a queued finding is filed only if it still holds when the issue is created."""
+
+    def cykl(self, queued, merged=(), view=None):
+        """`cykl` with `queued` waiting in the state: (titles of created issues, keys still waiting).
+        `merged` = PRs the scan sees, `view` = what `gh pr view` answers (None: it fails)."""
+        bodies = []
+
+        def fake_gh(*args):
+            if args[1] == "view":
+                if view is None:
+                    raise RuntimeError("boom")
+                return view
+            return list(merged) if "merged:>=" in " ".join(args) else []
+
+        def fake_linear(*args, body):
+            if args[0] == "create":
+                bodies.append(body)
+            return "HOM-1"
+        with tempfile.TemporaryDirectory() as d:
+            state = Path(d) / "stan.json"
+            state.write_text(json.dumps({"znane": {}, "tygodnie": [],
+                                         "oczekujace": {f["key"]: f for f in queued}}))
+            with mock.patch.object(ps, "STATE", state), mock.patch.object(ps, "linear", fake_linear), \
+                    mock.patch.object(ps, "gh_read", fake_gh), \
+                    mock.patch.object(ps, "LEDGER", Path(d) / "brak"), \
+                    mock.patch.object(ps, "registry_runs", lambda: []), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(ps.main(["cykl"]), 0)
+            return bodies, list(json.loads(state.read_text())["oczekujace"])
+
+    def queued(self):
+        return ps.find_undeployed([pr(labels=["do-wdrożenia"])], NOW)
+
+    def test_finding_gone_from_a_visible_pr_gets_no_issue(self):
+        self.assertEqual(self.cykl(self.queued(), merged=[pr(comments=[marker(SHA, "pass")])]), ([], []))
+
+    def test_finding_outside_the_window_is_checked_live(self):
+        bodies, waiting = self.cykl(self.queued(), view=pr(labels=["do-wdrożenia"]))
+        self.assertEqual((len(bodies), waiting), (1, []))
+        self.assertEqual(self.cykl(self.queued(), view=pr()), ([], []))
+
+    def test_confirmed_finding_gets_current_detail(self):
+        old = self.queued()
+        old[0]["detail"] = "stary opis"
+        bodies, _ = self.cykl(old, view=pr(labels=["do-wdrożenia"]))
+        self.assertNotIn("stary opis", bodies[0])
+
+    def test_failed_live_read_keeps_the_finding_unfiled(self):
+        queued = self.queued()
+        self.assertEqual(self.cykl(queued), ([], [queued[0]["key"]]))
+
+
 class ReadOnly(unittest.TestCase):
     """A5: nothing is written to GitHub or to the run registry."""
 
