@@ -1,10 +1,10 @@
 #!/bin/sh
 # Starts the pyezvizapi stream proxy. One HTTP client = one cloud stream = the doorbell wakes up.
-# The proxy has no auth: it listens only inside the compose network; go2rtc publishes RTSP with a password.
+# The proxy has no auth: it listens only inside the compose network; go2rtc publishes the web player with a password.
 set -eu
 
 if [ ! -s ezviz_token.json ]; then
-    echo "No /data/ezviz_token.json. Log in once first (deploy/ezviz-proxy/README.md, 'Logowanie')." >&2
+    echo "No /data/ezviz_token.json. Log in once first (.ai/modules/ezviz-proxy/kod/README.md, '3. Właściciel: logowanie i kod')." >&2
     exit 1
 fi
 

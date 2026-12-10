@@ -13,6 +13,7 @@ Caddy, przez który agenci AI z CT 103 i CT 104 czytają Immich, Paperless, API 
 | `utworz-ct.sh` | jednorazowo na `pve` (root): tworzy CT 108, uruchamia `ct/setup.sh`, kopiuje `.env` z CT 101, włącza `unattended-upgrades` |
 | `ct/setup.sh` | w CT: Docker z oficjalnego repozytorium, rotacja logów, wyłączony `ssh`, pliki i usługa |
 | `.env.example` | nazwy zmiennych; wartości tylko w `/etc/bramka/bramka.env` (root, `0600`) |
+| (poza repo bramki) | konto Paperlessa `bramka` (tylko `view_*`) tworzy skrypt `.ai/modules/paperless/kod/konto-podgladu.py` z `KONTO=bramka`, w CT 101 ([docs/bramka-podgladu.md](../../docs/bramka-podgladu.md)) |
 
 ## Instalacja (raz)
 

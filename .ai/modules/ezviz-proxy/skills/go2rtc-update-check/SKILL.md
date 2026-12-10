@@ -1,6 +1,6 @@
 ---
 name: go2rtc-update-check
-description: Re-checks the go2rtc web player hardening (password, api.allow_paths, exec.allow_paths, rejected exec:/echo:/expr: sources) after a go2rtc version bump in .ai/modules/ezviz-proxy/kod/docker-compose.yml, and that the HA RTSP stream still plays; run on every go2rtc Renovate PR or deploy, or when port 1984 answers on a path it should not.
+description: Re-checks the go2rtc web player hardening (password, api.allow_paths, exec.allow_paths, rejected exec:/echo:/expr: sources) after a go2rtc version bump in .ai/modules/ezviz-proxy/kod/docker-compose.yml, and that RTSP stays closed to the LAN; run on every go2rtc Renovate PR or deploy, or when port 1984 answers on a path it should not.
 ---
 
 # Procedure: go2rtc update check
@@ -15,7 +15,7 @@ Unit of work: the `go2rtc` service in `.ai/modules/ezviz-proxy/kod/docker-compos
 1. Read the go2rtc release notes for changes to `api.allow_paths`, `exec.allow_paths` or `streams.Validate` (1.9.15 rejects `exec:`, `echo:`, `expr:` from `/api/ws?src=`). [`go2rtc.yaml:4-19`]
 2. After the deploy, from the LAN, without auth and with a wrong password: `http://192.168.51.12:1984/` → `401`. [README „Test”]
 3. With the player password (owner, or read from `.env` without printing it): `/api`, `/api/streams`, `/api/config`, `/api/frame.jpeg`, `/api/exit`, `/api/log` and `?src=exec:…` → `404`. [README „Test”, „Ograniczenia”]
-4. RTSP `192.168.51.12:8554/drzwi` without a password → `401`. [README „Test”]
+4. TCP connect to `192.168.51.12:8554` from CT 103 → connection refused (a plain connect; never request the stream, it wakes the doorbell). [`go2rtc.yaml` `rtsp.listen`]
 5. Any other answer: roll back (`app-rollback ezviz-proxy` within 24 h) and open an issue; never widen `allow_paths`.
 
 ## Check

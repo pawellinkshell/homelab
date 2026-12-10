@@ -31,7 +31,8 @@ Usage:
     scripts/agent/linear label-create NAME [--parent GROUP] [--color #rrggbb]
     scripts/agent/linear archiwizuj-zakonczone [--apply] [--min-wiek-h 24]
                                 # archive Done issues without the label czeka-na-właściciela, open
-                                # children or a newer "Dla właściciela" comment; dry run
+                                # sub-issues (nor a kept one at any depth) or a newer
+                                # "Dla właściciela" comment; --apply lists the cascade; dry run
                                 # without --apply; completed less than --min-wiek-h hours ago
                                 # stays, a session may still owe its final report (HOM-984)
     scripts/agent/linear gql 'query { viewer { name } }' [--vars JSON]
@@ -495,6 +496,63 @@ def _done_issues():
         after = page["pageInfo"]["endCursor"]
 
 
+# every issue of the team, archived too: a sub-issue can sit below an archived or canceled one
+_TREE_Q = """query($team: String!, $after: String) {
+  issues(first: 250, after: $after, includeArchived: true, filter: {team: {key: {eq: $team}}}) {
+    pageInfo { hasNextPage endCursor }
+    nodes { id identifier archivedAt state { type } parent { id } }
+  }
+}"""
+
+
+def _tree():
+    nodes, after = {}, None
+    while True:
+        page = gql(_TREE_Q, {"team": TEAM, "after": after})["issues"]
+        nodes.update((n["id"], n) for n in page["nodes"])
+        if not page["pageInfo"]["hasNextPage"]:
+            return nodes
+        after = page["pageInfo"]["endCursor"]
+
+
+def _descendants(tree, root):
+    kids = {}
+    for n in tree.values():
+        kids.setdefault((n.get("parent") or {}).get("id"), []).append(n)
+    found, todo, seen = [], [root], {root}
+    while todo:
+        for n in kids.get(todo.pop(), []):
+            if n["id"] not in seen:
+                seen.add(n["id"])
+                todo.append(n["id"])
+                found.append(n)
+    return sorted(found, key=_number)
+
+
+def _number(node):
+    return int(node["identifier"].rsplit("-", 1)[1])
+
+
+def _deepest_first(tree, issues):
+    def depth(uid):
+        seen = set()
+        while uid in tree and uid not in seen:
+            seen.add(uid)
+            uid = (tree[uid].get("parent") or {}).get("id")
+        return len(seen)
+
+    return sorted(issues, key=lambda i: -depth(i["id"]))
+
+
+def _sub_issue_reasons(tree, root, ok):
+    """Linear archives sub-issues with their parent (HOM-1414): one that is open, or Done but not
+    in `ok` (the ids that may be archived), keeps every ancestor. Archived ones are gone already."""
+    bad = [n["identifier"] for n in _descendants(tree, root)
+           if not n.get("archivedAt") and n["state"]["type"] != "canceled"
+           and (n["state"]["type"] != "completed" or n["id"] not in ok)]
+    return [f"kept or open sub-issues {','.join(bad)}"] if bad else []
+
+
 def _now():
     return datetime.datetime.now(datetime.timezone.utc)
 
@@ -538,17 +596,22 @@ def _changed(listed, min_age_h):
     return reasons
 
 
-def _archive(issues, min_age_h):
-    """issueArchive (reversible in Linear) one by one, each after a fresh read (HOM-1045). A refusal
-    goes on; an API error stops, its result is unknown. The count is printed either way; a rerun
-    takes only what is left."""
-    done, refused, error = 0, [], None
-    for issue in issues:
+def _archive(issues, min_age_h, tree):
+    """issueArchive (reversible in Linear) one by one, sub-issues before their parents, each after a
+    fresh read (HOM-1045). A refusal goes on; an API error stops, its result is unknown. The count and
+    what Linear archived are printed either way; a rerun takes only what is left."""
+    done, refused, error, tried = 0, [], None, []
+    ok = {i["id"] for i in issues}
+    for issue in _deepest_first(tree, issues):
         try:
-            reasons = _changed(issue, min_age_h)
+            # shortcut: the tree is read once, a sub-issue added or reopened below the first level during
+            # the run is not seen (the report still lists it); re-read per parent if that ever happens
+            reasons = _sub_issue_reasons(tree, issue["id"], ok) or _changed(issue, min_age_h)
             if reasons:
+                ok.discard(issue["id"])
                 print(f'KEEP {issue["identifier"]}: {"; ".join(reasons)} — {issue["title"][:70]}')
                 continue
+            tried.append(issue["id"])
             # limit (HOM-1107 B5, owner cf3635d5): issueArchive takes no condition, so a change between this
             # fresh read and the write cannot be refused; the window is one request and the archive is reversible
             res = gql("mutation($id: String!) { issueArchive(id: $id) { success } }", {"id": issue["id"]})
@@ -558,28 +621,52 @@ def _archive(issues, min_age_h):
         if res["issueArchive"]["success"]:
             done += 1
         else:
+            ok.discard(issue["id"])
             refused.append(issue["identifier"])
     print(f"archived {done} of {len(issues)}")
     if refused:
         print("linear: Linear refused to archive " + ", ".join(refused), file=sys.stderr)
+    if tried:
+        try:
+            _report_archived(tree, tried)
+        except Fail as e:
+            error = error or Fail(e.code, f"cannot read back what Linear archived: {e}")
     if error:
         raise error
     if refused:
         raise Fail(3, f"{len(refused)} not archived")
 
 
+def _report_archived(before, tried):
+    """What Linear really archived, read back: the issues written to and their sub-issues."""
+    after = _tree()
+    new = {n["id"]: n for root in tried for n in [after[root], *_descendants(after, root)]
+           if n.get("archivedAt") and not before.get(n["id"], {}).get("archivedAt")}
+    names = [n["identifier"] for n in sorted(new.values(), key=_number)]
+    cascade = [n["identifier"] for n in sorted(new.values(), key=_number) if n["id"] not in tried]
+    print(f'Linear archived {len(names)} issues: {", ".join(names) or "-"}'
+          + (f' (by cascade: {", ".join(cascade)})' if cascade else ""))
+
+
 def cmd_archive_done(a):
     """Counts and the kept issues with their reasons; --apply archives the rest, else nothing
-    is written. Done issues that still carry the owner label are listed apart: the owner has to
-    see them."""
+    is written. An issue above a kept or open sub-issue stays (HOM-1414). Done issues that still
+    carry the owner label are listed apart: the owner has to see them."""
     if a.min_wiek_h < 0:
         raise Fail(2, "--min-wiek-h: 0 or more")
+    listed = [(issue, _keep_reasons(issue, a.min_wiek_h)) for issue in _done_issues()]
+    tree = _tree()
+    ok = {issue["id"] for issue, reasons in listed if not reasons}
+    for issue in _deepest_first(tree, [i for i, reasons in listed if not reasons]):
+        if _sub_issue_reasons(tree, issue["id"], ok):
+            ok.discard(issue["id"])
     archive, labelled, other = [], [], []
-    for issue in _done_issues():
-        reasons = _keep_reasons(issue, a.min_wiek_h)
-        if not reasons:
+    for issue, reasons in listed:
+        if issue["id"] in ok:
             archive.append(issue)
-        elif reasons[0] == f"label {_OWNER_LABEL}":
+            continue
+        reasons = reasons or _sub_issue_reasons(tree, issue["id"], ok)
+        if reasons[0] == f"label {_OWNER_LABEL}":
             labelled.append((issue, reasons))
         else:
             other.append((issue, reasons))
@@ -590,7 +677,7 @@ def cmd_archive_done(a):
         for issue, reasons in group:
             print(f'KEEP {issue["identifier"]}: {"; ".join(reasons)} — {issue["title"][:70]}')
     if a.apply:
-        return _archive(archive, a.min_wiek_h)
+        return _archive(archive, a.min_wiek_h, tree)
     print("dry run, nothing changed; to archive: " + (", ".join(i["identifier"] for i in archive) or "-"))
 
 

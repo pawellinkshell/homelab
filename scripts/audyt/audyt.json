@@ -1733,14 +1733,14 @@
     },
     {
      "id": "ezviz-wizjer",
-     "name": "Wizjer EZVIZ: proxy + go2rtc dla HA",
+     "name": "Wizjer EZVIZ: proxy + go2rtc (podgląd w przeglądarce)",
      "trigger": "container",
      "schedule": "ciągły",
      "host": "CT 101",
      "source": ".ai/modules/ezviz-proxy/kod/*, docs/lenovo-pve.md:67",
      "steps": [
       {
-       "name": "pyezvizapi (chmura EZVIZ) -> MPEG-TS -> go2rtc RTSP :8554/drzwi",
+       "name": "pyezvizapi (chmura EZVIZ) -> MPEG-TS -> go2rtc, odtwarzacz :1984",
        "kind": "auto",
        "when": "zawsze; go2rtc.yaml wdraża app-deploy"
       },
@@ -3046,15 +3046,6 @@
    "to": "homepod",
    "type": "api",
    "label": "Apple TV / AirPlay",
-   "areas": [
-    "dom-ha"
-   ]
-  },
-  {
-   "from": "ezviz",
-   "to": "ha",
-   "type": "api",
-   "label": "RTSP z go2rtc, GO2RTC_RTSP_PASSWORD, EZVIZ_SERIAL",
    "areas": [
     "dom-ha"
    ]

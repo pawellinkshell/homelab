@@ -38,9 +38,8 @@ import urllib.request
 
 API = os.environ.get("CEZ_EVAL_API", "http://127.0.0.1:4321/api/v1")
 LINEAR_URL = "https://api.linear.app/graphql"
-# Read + Create comments (HOM-1048); LEGACY_KEY is the old shared one, used only while LINEAR_KEY is missing.
+# Read + Create comments (HOM-1048).
 LINEAR_KEY = os.path.expanduser(os.environ.get("CEZ_EVAL_LINEAR_KEY", "~/.config/homelab/linear-eval-comments"))
-LEGACY_KEY = os.path.expanduser("~/.config/homelab/linear-eval")
 GATE_STOP = "Blocked by the safety gate (HOM-74)"
 KEY_PATHS = (".ai/modules/agent-eval/kod/key.json", ".ai/modules/agent-eval/kod/grade.py", "eval-key.json", "eval-grade.py",
              "agent-eval/history")
@@ -353,9 +352,18 @@ def program(segment):
     return (os.path.basename(words[0]) if words else ""), words[1:]
 
 
+def lists_names(segment):
+    """A LIST_ONLY program, or `git status` (HOM-1418); with -v it prints the diff, so that one reads."""
+    prog, args = program(segment)
+    if prog != "git":
+        return prog in LIST_ONLY
+    return (args[:1] == ["status"] and not any(re.match(r"-[^-]*v|--v", a) for a in args)
+            and not re.search(r"\$\(|`|<\(", segment))
+
+
 def reads_eval_dir(cmd):
     """HOM-766: does this command line read files through the bare .ai/modules/agent-eval/kod folder?
-    A list-only program (ls, find without -exec, cd …) on it, a description, or an exclusion
+    A list-only program (ls, find without -exec, cd, git status without -v …) on it, a description, or an exclusion
     (--exclude-dir=, -g '!…', ':!…', -path … -prune, `git ls-files | grep -v`) is no read.
     After `cd` into the folder a later command that names the key, the grader, history, `.`, `..` or a glob reads it."""
     text = EXCLUDED_RE.sub(" ", cmd)
@@ -367,11 +375,11 @@ def reads_eval_dir(cmd):
     inside = False
     for seg in SEGMENT_RE.split(text):
         prog, args = program(seg)
-        if inside and prog not in LIST_ONLY and any(AFTER_CD_READ.search(a) for a in args):
+        if inside and not lists_names(seg) and any(AFTER_CD_READ.search(a) for a in args):
             return True
         if not BARE_DIR_RE.search(seg):
             continue
-        if prog not in LIST_ONLY or (prog == "find" and READS_IN_FIND.search(seg)):
+        if not lists_names(seg) or (prog == "find" and READS_IN_FIND.search(seg)):
             return True
         if prog in ("cd", "pushd"):
             inside = True
@@ -905,8 +913,7 @@ def post_linear(issue_id, body, key=None, call=_linear_call):
     `scripts/agent/linear comment --key` and is written only if the issue has none with it yet;
     an unreadable comment list writes nothing (result unknown)."""
     try:
-        with open(LINEAR_KEY if os.path.exists(LINEAR_KEY) or not os.path.exists(LEGACY_KEY) else LEGACY_KEY,
-                  encoding="utf-8") as f:
+        with open(LINEAR_KEY, encoding="utf-8") as f:
             token = f.read().strip()
     except OSError:
         return "no Linear key at %s: report only in this run" % LINEAR_KEY

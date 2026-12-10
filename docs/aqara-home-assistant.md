@@ -10,7 +10,7 @@ W Aqara Home są setki scen i automatyzacji. **Żadna ścieżka nie może wymaga
 
 - Hub **Aqara M3**: koordynator Zigbee wszystkich czujników i przełączników Aqara, router brzegowy Thread, kontroler i most Matter, nadajnik IR. Automatyzacje Aqara wykonuje lokalnie sam hub, jeśli ich wyzwalacze i akcje są lokalne.
 - Hub jest też w **Apple Home** (przez HomeKit, potwierdzone 14.11 z sieci).
-- **Home Assistant** (VM 100, `192.168.51.11`, [katalog usług](service-addresses.md)) nie ma dziś żadnej integracji Aqara. Ma tylko webhooki i czujniki z innych usług (raport poczty, terminy z dokumentów, wizjer EZVIZ). Czy jest zainstalowana aplikacja Matter Server: do sprawdzenia.
+- **Home Assistant** (VM 100, `192.168.51.11`, [katalog usług](service-addresses.md)) nie ma dziś żadnej integracji Aqara. Ma tylko webhooki i czujniki z innych usług (raport poczty, terminy z dokumentów). Czy jest zainstalowana aplikacja Matter Server: do sprawdzenia.
 
 ## Porównanie ścieżek
 

@@ -1,4 +1,4 @@
-# Wizjer EZVIZ DP2C — podgląd na żywo w Home Assistancie
+# Wizjer EZVIZ DP2C — podgląd na żywo w przeglądarce
 
 [HOM-114](https://linear.app/pawel-linkshell-homelab/issue/HOM-114). DP2C nie był potwierdzony w pyEzvizApi (działają BC1 i HP2). U nas działa od 2026-11-09, patrz [Test](#test-2026-11-09).
 
@@ -6,25 +6,24 @@ Wizjer „Białowieska” (CS-DP2C, SN `G75554220`, Wi-Fi 2.4 GHz, bateria, adre
 
 ```
 wizjer → chmura EZVIZ (VTM) → ezviz-proxy (pyezvizapi, MPEG-TS :8558, tylko sieć compose)
-       → go2rtc (RTSP :8554 z hasłem, 192.168.51.12) → Home Assistant (kamera Generic + wbudowane go2rtc/WebRTC)
-                                                     → odtwarzacz WWW :1984 z hasłem → kafelek Homepage
+       → go2rtc (RTSP :8554 tylko wewnątrz kontenera) → odtwarzacz WWW :1984 z hasłem (192.168.51.12) → kafelek Homepage
 ```
 
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/ezviz-proxy` (właściciel `claude`) |
-| Strumień dla HA | `rtsp://ha:<hasło>@192.168.51.12:8554/drzwi` |
 | Odtwarzacz | [http://192.168.51.12:1984/stream.html?src=drzwi_web](http://192.168.51.12:1984/stream.html?src=drzwi_web), użytkownik `wizjer`, hasło `GO2RTC_WEB_PASSWORD` z `.env`; kafelek „Wizjer EZVIZ” na Homepage |
 | Obraz | HEVC 1920×1080, 15 kl./s + dźwięk (AAC przekodowany przez go2rtc); szyfrowanie obrazu w wizjerze wyłączone |
-| Sekrety | `/opt/ezviz-proxy/.env` (600): hasło RTSP, kod weryfikacyjny wizjera (zapas, gdy włączysz szyfrowanie); `data/ezviz_token.json` (600): token konta EZVIZ |
+| Sekrety | `/opt/ezviz-proxy/.env` (600): hasło odtwarzacza, kod weryfikacyjny wizjera (zapas, gdy włączysz szyfrowanie); `data/ezviz_token.json` (600): token konta EZVIZ |
 | Wzór | [artepe/ezviz-bc1-w2h-home-assistant](https://github.com/artepe/ezviz-bc1-w2h-home-assistant) |
 
 ## Ograniczenia
 
 - **Tylko na żądanie.** Każde połączenie z proxy otwiera strumień w chmurze i budzi wizjer, a to zużywa baterię. go2rtc pobiera źródło tylko, gdy ktoś ogląda. Bez nagrywania 24/7 i bez Frigate.
-- W HA: przy kamerze wyłącz „Preload stream”. Na pulpicie nie dawaj karty z automatycznym podglądem (`picture-entity`/`picture-glance` odświeżają miniaturę co 10 s i za każdym razem budzą wizjer). Używaj przycisku, który otwiera okno kamery.
-- Proxy nie ma uwierzytelniania, więc nie publikuje portu. Z LAN dostępne są tylko RTSP i odtwarzacz go2rtc, oba z hasłem.
-- Odtwarzacz (port `1984`): `api.allow_paths` rejestruje tylko pliki strony, `/api/ws` i HLS. Panel go2rtc, `/api/streams`, `/api/config`, `/api/frame.jpeg` zwracają `404`. Źródło podane w `?src=` przechodzi przez `streams.Validate`, które w go2rtc 1.9.15 odrzuca `exec:`, `echo:` i `expr:`; dodatkowo `exec.allow_paths: [ffmpeg]`. Przy aktualizacji go2rtc sprawdź, czy tak zostało.
+- **Home Assistant nie ma dostępu do obrazu** ([HOM-1422](https://linear.app/pawel-linkshell-homelab/issue/HOM-1422)): kamera Generic budziła wizjer co ~20 min. RTSP nasłuchuje tylko na `127.0.0.1` w kontenerze go2rtc i port `8554` nie jest publikowany. Integrację Generic Camera w HA usuwa właściciel.
+- Proxy nie ma uwierzytelniania, więc nie publikuje portu. Z LAN dostępny jest tylko odtwarzacz go2rtc, z hasłem.
+- Odtwarzacz (port `1984`): `api.allow_paths` rejestruje tylko pliki strony, `/api/ws` i HLS. Panel go2rtc, `/api/streams`, `/api/config`, `/api/frame.jpeg` zwracają `404`. Źródło podane w `?src=` przechodzi przez `streams.Validate`, które w go2rtc 1.9.15 odrzuca `exec:`, `echo:` i `expr:`; dodatkowo `exec.allow_paths: [ffmpeg]`. Przy aktualizacji go2rtc sprawdź, czy tak zostało (w 1.10.0 sprawdzone 2026-12-09: te ścieżki nadal `404`).
+- **Wizjer offline** (np. rozładowana bateria, [HOM-1335](https://linear.app/pawel-linkshell-homelab/issue/HOM-1335)): proxy odpowiada `502` z „could not find codec parameters”, a odtwarzacz pokazuje `DESCRIBE failed: 404`. Sprawdź stan: `docker exec ezviz-proxy-ezviz-proxy-1 pyezvizapi --token-file ezviz_token.json devices --no-refresh status` (kolumna `status`: `1` online, `2` offline). Gdy jest `2`, naładuj wizjer. Wycofanie wersji nic tu nie da.
 - Kafelek Homepage nie ma miniatury: każde pobranie klatki budzi wizjer (ok. 15 s), a Homepage otwierasz często. Obraz pojawia się dopiero po kliknięciu.
 - Token konta EZVIZ w `data/` daje dostęp do wszystkich urządzeń na koncie.
 
@@ -40,7 +39,7 @@ mkdir -p /opt/ezviz-proxy/data && chown -R claude:claude /opt/ezviz-proxy && chm
 
 ### 2. Agent (`ssh docker`)
 
-Pliki z repo do `/opt/ezviz-proxy`: `Dockerfile`, `entrypoint.sh`, `requirements.txt`, `docker-compose.yml`, `go2rtc.yaml`, `.env.example` → `.env` (600) z `GO2RTC_RTSP_PASSWORD` i `GO2RTC_WEB_PASSWORD`, każde z osobnego `openssl rand -hex 16` (bez któregoś go2rtc nie wstanie). Potem `docker compose build`.
+Pliki z repo do `/opt/ezviz-proxy`: `Dockerfile`, `entrypoint.sh`, `requirements.txt`, `docker-compose.yml`, `go2rtc.yaml`, `.env.example` → `.env` (600) z `GO2RTC_WEB_PASSWORD` z `openssl rand -hex 16` (bez niego go2rtc nie wstanie). Potem `docker compose build`.
 
 ### 3. Właściciel: logowanie i kod (raz)
 
@@ -67,26 +66,15 @@ Błąd logowania `code=1226` oznacza zły login albo hasło (komunikat API: „u
 
 ```bash
 cd /opt/ezviz-proxy && docker compose up -d
-# test bez HA (budzi wizjer na ~15 s)
-docker compose run --rm -T --entrypoint ffprobe ezviz-proxy -v error -show_streams -rw_timeout 60000000 \
-  "rtsp://ha:$(sed -n 's/^GO2RTC_RTSP_PASSWORD=//p' .env)@go2rtc:8554/drzwi"
 ```
+
+Test: otwórz kafelek „Wizjer EZVIZ” na Homepage (budzi wizjer).
 
 Jeśli w aplikacji EZVIZ włączysz „Szyfrowanie obrazu”, ustaw `EZVIZ_DECRYPT=1` (używa kodu z `.env`). Przy wyłączonym szyfrowaniu `--decrypt-video` psuje HEVC (`PPS id out of range`, `VPS 4 does not exist`). Bez kodu pyezvizapi pobiera klucz z chmury, a to wymaga kodu MFA (`code=20002`).
 
-### 5. Właściciel: kamera w Home Assistancie
-
-Ustawienia → Urządzenia i usługi → Dodaj integrację → **Generic Camera**:
-
-- Still image URL: puste
-- Stream source: `rtsp://ha:<hasło z .env>@192.168.51.12:8554/drzwi`
-- RTSP transport: TCP
-
-Potem w ustawieniach encji kamery wyłącz „Preload stream”.
-
-Obraz jest w HEVC (H.265). Jeśli przeglądarka lub aplikacja HA pokaże czarny ekran, zmień w `go2rtc.yaml` `#video=copy` na `#video=h264` (przekodowanie, więcej CPU) i `docker compose restart go2rtc`.
-
 ## Test (2026-11-09)
+
+Wpisy o RTSP z LAN i o kamerze w HA opisują stan sprzed [HOM-1422](https://linear.app/pawel-linkshell-homelab/issue/HOM-1422).
 
 - Proxy bez deszyfrowania: 180 klatek w 12 s, bez błędów dekodowania, na klatce widać korytarz z datą i godziną.
 - RTSP z `192.168.51.12:8554` (jak HA): HEVC 1920×1080, 150 klatek w 10 s, dźwięk AAC. Bez hasła lub ze złym hasłem: `401`.
