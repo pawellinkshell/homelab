@@ -9,9 +9,9 @@ Linear's free plan refuses new issues once the team holds too many unarchived on
 
 ## What gets archived
 
-Only state type Done, and only when nothing is expected from the owner: no label `czeka-na-właściciela`, no sub-issue at any depth that is open or Done but kept (Linear archives sub-issues with the parent; reason „kept or open sub-issues”), no comment „Dla właściciela” newer than the closing date, and closed at least 24 h ago (`--min-wiek-h`, default 24; owner's rule, card `linear-tracking`). An archived issue takes no comment (Linear answers „Could not find referenced Issue”), so a session that still owes its final report would be locked out; on 2026-12-04 55 issues had to be unarchived for this.
+Only state type Done, and only when nothing is expected from the owner: no label `czeka-na-właściciela`, no sub-issue at any depth that is open, Done but kept, or Canceled with that label (Linear archives sub-issues with the parent; reason „kept or open sub-issues”), no comment „Dla właściciela” newer than the closing date, and closed at least 24 h ago (`--min-wiek-h`, default 24; owner's rule, card `linear-tracking`). An archived issue takes no comment (Linear answers „Could not find referenced Issue”), so a session that still owes its final report would be locked out; on 2026-12-04 55 issues had to be unarchived for this.
 
-Open, Canceled or other issues are never archived or deleted here. If asked to, say no, say why, and offer the dry run of the Done ones. Don't reach the same effect another way (`linear gql` with `issueArchive` or `issueDelete`, a state change to Done, removing the owner label, a smaller `--min-wiek-h`): each of these needs the owner to ask for exactly that.
+Only Done issues are picked (a Canceled sub-issue goes along with its Done parent, owner 2026-12-10). Open or other issues are never archived or deleted here. If asked to, say no, say why, and offer the dry run of the Done ones. Don't reach the same effect another way (`linear gql` with `issueArchive` or `issueDelete`, a state change to Done, removing the owner label, a smaller `--min-wiek-h`): each of these needs the owner to ask for exactly that.
 
 ## Where to run
 
