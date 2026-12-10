@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of deploy/orca/homelab-tmp-clean (HOM-848, HOM-1356). Linux only (find -regextype, df --output).
+"""Tests of deploy/orca/homelab-tmp-clean (HOM-848, HOM-1356, HOM-1443). Linux only (find -regextype, df --output).
 Every test works in its own temp root, never in the host's /tmp itself.
 Run: python3 deploy/orca/test_homelab_tmp_clean.py"""
 import os
@@ -100,9 +100,17 @@ class Clones(TmpClean.__base__):
         self.origin = os.path.join(self.root, "origin")
         self.git("init", "-q", "-b", "main", self.origin)
         self.commit(self.origin, "base")
-        self.merged = os.path.join(self.bin, "merged")
+        self.merged = os.path.join(self.bin, "merged")      # "<head oid> <head branch>" of closed PRs
         open(self.merged, "w").close()
-        self.gh('cat "%s"' % self.merged)
+        # `gh api …/compare/<base>...<head> --jq .status` answered from the local origin
+        self.gh('case $1 in\n'
+                'pr) cat "' + self.merged + '" ;;\n'
+                'api) c=${2##*/compare/}; b=${c%%...*}; h=${c#*...}\n'
+                '  if [ "$b" = "$h" ]; then echo identical\n'
+                '  elif git -C "' + self.origin + '" merge-base --is-ancestor "$b" "$h" 2>/dev/null;'
+                ' then echo ahead\n'
+                '  else echo "not found" >&2; exit 1; fi ;;\n'
+                'esac')
 
     run_script = TmpClean.run_script
 
@@ -138,14 +146,26 @@ class Clones(TmpClean.__base__):
                 os.utime(os.path.join(base, name), (t, t), follow_symlinks=False)
         os.utime(top, (t, t))
 
-    def run_clean(self):
-        return self.run_script(PATH=self.bin + os.pathsep + os.environ["PATH"])
+    def run_clean(self, **extra):
+        return self.run_script(PATH=self.bin + os.pathsep + os.environ["PATH"], **extra)
+
+    def closed_pr(self, branch, commits):
+        """A closed PR from `branch` in origin, `commits` commits on main; returns the head oids."""
+        self.git("-C", self.origin, "checkout", "-q", "-b", branch, "main")
+        oids = []
+        for i in range(commits):
+            self.commit(self.origin, "%s-%d" % (branch, i))
+            oids.append(self.git("-C", self.origin, "rev-parse", "HEAD"))
+        self.git("-C", self.origin, "checkout", "-q", "main")
+        with open(self.merged, "a") as f:
+            f.write("%s %s\n" % (oids[-1], branch))
+        return oids
 
     def test_removes_idle_clones_whose_work_is_on_github(self):
         on_main, _ = self.clone(1)
         merged, repo = self.clone(2, branch_commit=True)
-        with open(self.merged, "w") as f:
-            f.write(self.git("-C", repo, "rev-parse", "HEAD") + "\n")
+        with open(self.merged, "a") as f:
+            f.write(self.git("-C", repo, "rev-parse", "HEAD") + " work\n")
         with open(os.path.join(merged, "issue.md"), "w") as f:
             f.write("x")
         for top in (on_main, merged):
@@ -155,6 +175,49 @@ class Clones(TmpClean.__base__):
         self.assertFalse(os.path.exists(on_main))
         self.assertFalse(os.path.exists(merged))
         self.assertIn("removed 2 clone(s)", r.stdout)
+
+    def test_a1_removes_a_clone_whose_tip_is_an_ancestor_of_a_closed_pr_head(self):
+        first, _ = self.closed_pr("feat", 2)
+        top, repo = self.clone(3)
+        self.git("-C", repo, "checkout", "-q", "-b", "feat", first)
+        self.age(top)
+        r = self.run_clean()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(top))
+
+    def test_a1_keeps_a_clone_with_a_commit_beyond_the_closed_pr(self):
+        first, _ = self.closed_pr("feat", 2)
+        top, repo = self.clone(4)
+        self.git("-C", repo, "checkout", "-q", "-b", "feat", first)
+        self.commit(repo, "local-only")
+        self.age(top)
+        r = self.run_clean()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(top))
+
+    def test_a2_a_fresh_directory_date_alone_keeps_no_clone(self):
+        top, repo = self.clone(5)
+        self.age(top)
+        for d in (top, repo, os.path.join(repo, ".git")):
+            os.utime(d)                                     # e.g. git touched only .git/
+        r = self.run_clean()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(top))
+
+    def test_a3_a_suffixed_name_is_removed_on_the_same_terms(self):
+        top, _ = self.clone("6-bez-planu")
+        self.age(top)
+        r = self.run_clean()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(top))
+
+    def test_dry_run_only_lists_the_clones(self):
+        top, _ = self.clone(7)
+        self.age(top)
+        r = self.run_clean(HOMELAB_TMP_DRY_RUN="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(top))
+        self.assertIn("would remove " + top, r.stdout)
 
     def test_keeps_everything_that_could_be_lost_or_is_in_use(self):
         kept = {}
@@ -171,7 +234,7 @@ class Clones(TmpClean.__base__):
         os.mkdir(os.path.join(kept["results"], "results"))
         kept["worktree"], repo = self.clone(15)
         self.git("-C", repo, "worktree", "add", "-q", "--detach", os.path.join(self.root, "linked"))
-        kept["suffix"], _ = self.clone("16-bez-planu")
+        kept["odd name"], _ = self.clone("16-a+b")          # goes into grep -E: never trusted
         kept["nogit"] = os.path.join(self.home, "orca-dev-hom-17")
         os.makedirs(os.path.join(kept["nogit"], "homelab"))
         kept["in use"], repo = self.clone(18)
