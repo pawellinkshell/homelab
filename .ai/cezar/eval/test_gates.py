@@ -4,8 +4,10 @@ import io
 import json
 import os
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -177,6 +179,28 @@ class Post(unittest.TestCase):
     def test_week_key(self):
         self.assertEqual(gates.week_key(gates.dt.date(2026, 11, 24)), "bramki:2026-W48")
 
+
+
+class IssueKey(unittest.TestCase):
+    def test_issue_uses_its_own_key_then_legacy_then_run_only(self):
+        """HOM-1048 A2: separate Create issues key; with no key the report stays in the run."""
+        self.assertTrue(gates.LINEAR_KEY.endswith("linear-eval-issues"), gates.LINEAR_KEY)
+        used = []
+
+        def urlopen(req, timeout):
+            used.append(req.get_header("Authorization"))
+            return io.BytesIO(b"{}")
+        with tempfile.TemporaryDirectory() as tmp:
+            own, old = os.path.join(tmp, "own"), os.path.join(tmp, "old")
+            with mock.patch.object(gates, "LINEAR_KEY", own), \
+                    mock.patch.object(gates, "LEGACY_KEY", old, create=True), \
+                    mock.patch("urllib.request.urlopen", urlopen):
+                self.assertIn("no Linear key at %s" % own, gates.linear("q", {})[1])
+                for path, token in ((old, "old-token"), (own, "own-token")):
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(token)
+                    self.assertEqual(gates.linear("q", {}), ({}, None))
+        self.assertEqual(used, ["old-token", "own-token"])
 
 
 class RealSet(unittest.TestCase):

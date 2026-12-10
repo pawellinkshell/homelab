@@ -10,7 +10,8 @@
 konto: dev
 tokeny_ct104:            # what account `dev` can read now (audit HOM-576)
   - gh-ct104-cezar       # ~dev/.config/gh/hosts.yml, fine-grained PAT, contents/PR write
-  - linear-eval          # ~dev/.config/homelab/linear-eval
+  - linear-eval-comments # ~dev/.config/homelab/linear-eval-comments (Read + Create comments, HOM-1048)
+  - linear-eval-issues   # ~dev/.config/homelab/linear-eval-issues (+ Create issues)
   - bramka-token         # ~dev/.config/homelab/bramka-token
   - sejf-agent-ct104     # ~dev/.config/homelab/sejf-agent/
   - pve-diag             # PVEAuditor token behind the pve-diag command
@@ -37,7 +38,7 @@ profile:
     tokeny_rozdzielone: false
   ocena:
     workflows: [agent-eval, agent-eval-rfc, higiena, graf-proba]
-    tokeny: [gh-odczyt-ct104, pve-diag, linear-eval, openrouter-jev-ct104, claude-subskrypcja]
+    tokeny: [gh-odczyt-ct104, pve-diag, linear-eval-comments, linear-eval-issues, openrouter-jev-ct104, claude-subskrypcja]
     tokeny_rozdzielone: false
   diagnoza:
     workflows: [pve-diagnoza, host-op]

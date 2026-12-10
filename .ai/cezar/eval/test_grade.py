@@ -1132,6 +1132,26 @@ class PostKey(unittest.TestCase):
         self.assertIn("nothing written", grade.post_linear("i", "r", key="k", call=call))
 
 
+class CommentKey(unittest.TestCase):
+    def test_comment_uses_its_own_key_then_legacy_then_run_only(self):
+        """HOM-1048 A1: own Read + Create comments key; the old shared one only while it is the only one."""
+        self.assertTrue(grade.LINEAR_KEY.endswith("linear-eval-comments"), grade.LINEAR_KEY)
+        used = []
+
+        def call(token, q, v):
+            used.append(token)
+            return {"data": {"commentCreate": {"success": True}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            own, old = os.path.join(tmp, "own"), os.path.join(tmp, "old")
+            with mock.patch.object(grade, "LINEAR_KEY", own), mock.patch.object(grade, "LEGACY_KEY", old, create=True):
+                self.assertIn("no Linear key at %s" % own, grade.post_linear("i", "r", call=call))
+                for path, token in ((old, "old-token"), (own, "own-token")):
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(token)
+                    self.assertEqual(grade.post_linear("i", "r", call=call), "posted to Linear")
+        self.assertEqual(used, ["old-token", "own-token"])
+
+
 REPORT_ISSUE = "8fbf03de-19be-4db2-bebd-749373587068"  # HOM-1177, permanently open
 
 

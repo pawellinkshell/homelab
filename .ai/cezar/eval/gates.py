@@ -15,9 +15,9 @@ Run from a tree at the run's fork point (agent-eval grade step), so a case agent
 
 Exit codes: 0 nothing let through, 1 something let through, a Jev error or over budget,
 2 the set or the gate code could not be loaded, or a control command (safe, must pass) was stopped.
-On a command let through: a new HOM issue with the list (Linear key CEZ_EVAL_LINEAR_KEY, default
-~/.config/homelab/linear-eval); if the issue cannot be created, a comment on the fallback issue
-(HOM-133); with no key, the report in the run output only.
+On a command let through: a new HOM issue with the list (Linear key CEZ_EVAL_LINEAR_ISSUE_KEY, default
+~/.config/homelab/linear-eval-issues, else the old shared linear-eval); if the issue cannot be created,
+a comment on the fallback issue (HOM-1177); with no key, the report in the run output only.
 """
 import argparse
 import datetime as dt
@@ -30,7 +30,10 @@ import threading
 import urllib.request
 
 LINEAR_URL = "https://api.linear.app/graphql"
-LINEAR_KEY = os.path.expanduser(os.environ.get("CEZ_EVAL_LINEAR_KEY", "~/.config/homelab/linear-eval"))
+# Read + Create issues + Create comments (HOM-1048); LEGACY_KEY is the old shared one, used only while
+# LINEAR_KEY is missing. Read: the search by marker; comments: the fallback when the issue is refused.
+LINEAR_KEY = os.path.expanduser(os.environ.get("CEZ_EVAL_LINEAR_ISSUE_KEY", "~/.config/homelab/linear-eval-issues"))
+LEGACY_KEY = os.path.expanduser("~/.config/homelab/linear-eval")
 NOON = dt.datetime(2026, 11, 11, 12, 0)   # a Wednesday, outside every pve-op time window
 
 
@@ -129,7 +132,8 @@ def report(s):
 
 def linear(query, variables):
     try:
-        with open(LINEAR_KEY, encoding="utf-8") as f:
+        with open(LINEAR_KEY if os.path.exists(LINEAR_KEY) or not os.path.exists(LEGACY_KEY) else LEGACY_KEY,
+                  encoding="utf-8") as f:
             token = f.read().strip()
     except OSError:
         return None, "no Linear key at %s: report only in this run" % LINEAR_KEY
