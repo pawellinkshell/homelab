@@ -362,6 +362,7 @@ class ArchiveDoneTest(unittest.TestCase):
         # sub-issues the Done pages do not describe: n -> (state, parent n, already archived)
         self.extra = {40: ("completed", 4, True)}
         self.gone = set()  # uuids Linear archived during the test, cascade included
+        self.labelled = set()  # n of the sub-issues that carry the owner label
 
         def tree():
             nodes = {}
@@ -377,6 +378,9 @@ class ArchiveDoneTest(unittest.TestCase):
                 nodes[f"uuid-{n}"] = {"id": f"uuid-{n}", "identifier": f"HOM-{n}", "state": {"type": state},
                                       "archivedAt": "2026-11-01T00:00:00.000Z" if archived else None,
                                       "parent": {"id": f"uuid-{parent}"}}
+            for uid, n in nodes.items():
+                names = [{"name": OWNER_LABEL}] if int(uid[5:]) in self.labelled else []
+                n["labels"] = {"nodes": names}
             for uid in self.gone:
                 nodes[uid]["archivedAt"] = "2026-12-04T12:00:00.000Z"
             return nodes
@@ -576,6 +580,19 @@ class ArchiveDoneTest(unittest.TestCase):
         self.archive_result["uuid-31"] = False
         self.assertEqual(self.apply_tree(*pair)[0], 3)
         self.assertEqual(self.archived, ["uuid-31"])
+
+    def test_archive_done_keeps_an_issue_above_a_canceled_sub_issue_with_the_owner_label(self):
+        # HOM-1417: Canceled goes along with its parent, unless it still waits for the owner
+        self.extra = {62: ("canceled", 61, False), 63: ("canceled", 60, True)}
+        self.labelled = {62, 63}
+        code, out, err = self.apply_tree(done_issue(60, children=[("HOM-61", "canceled")]),
+                                         done_issue(64, children=[("HOM-65", "canceled")]))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.archived, ["uuid-64"])
+        self.assertIn("KEEP HOM-60: kept or open sub-issues HOM-62\n", out.replace(" — title 60", ""))
+        self.assertIn("Linear archived 2 issues: HOM-64, HOM-65 (by cascade: HOM-65)\n", out)
+        tree_query = next(q for q, _ in self.calls if "parent { id }" in q)
+        self.assertIn(OWNER_LABEL, tree_query)
 
     def test_archive_done_apply_reports_everything_linear_archived(self):
         # HOM-1414 A2: the cascade is listed, a sub-issue archived earlier is not

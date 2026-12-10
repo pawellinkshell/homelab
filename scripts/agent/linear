@@ -31,7 +31,8 @@ Usage:
     scripts/agent/linear label-create NAME [--parent GROUP] [--color #rrggbb]
     scripts/agent/linear archiwizuj-zakonczone [--apply] [--min-wiek-h 24]
                                 # archive Done issues without the label czeka-na-właściciela, open
-                                # sub-issues (nor a kept one at any depth) or a newer
+                                # sub-issues (nor a kept one at any depth, nor a Canceled one
+                                # with that label; other Canceled ones go along) or a newer
                                 # "Dla właściciela" comment; --apply lists the cascade; dry run
                                 # without --apply; completed less than --min-wiek-h hours ago
                                 # stays, a session may still owe its final report (HOM-984)
@@ -500,9 +501,12 @@ def _done_issues():
 _TREE_Q = """query($team: String!, $after: String) {
   issues(first: 250, after: $after, includeArchived: true, filter: {team: {key: {eq: $team}}}) {
     pageInfo { hasNextPage endCursor }
-    nodes { id identifier archivedAt state { type } parent { id } }
+    nodes {
+      id identifier archivedAt state { type } parent { id }
+      labels(first: 1, filter: {name: {eq: "%s"}}) { nodes { name } }
+    }
   }
-}"""
+}""" % _OWNER_LABEL
 
 
 def _tree():
@@ -545,11 +549,13 @@ def _deepest_first(tree, issues):
 
 
 def _sub_issue_reasons(tree, root, ok):
-    """Linear archives sub-issues with their parent (HOM-1414): one that is open, or Done but not
-    in `ok` (the ids that may be archived), keeps every ancestor. Archived ones are gone already."""
+    """Linear archives sub-issues with their parent (HOM-1414): one that is open, Done but not in
+    `ok` (the ids that may be archived), or Canceled with the owner label (HOM-1417), keeps every
+    ancestor. Archived ones are gone already."""
     bad = [n["identifier"] for n in _descendants(tree, root)
-           if not n.get("archivedAt") and n["state"]["type"] != "canceled"
-           and (n["state"]["type"] != "completed" or n["id"] not in ok)]
+           if not n.get("archivedAt")
+           and (n["labels"]["nodes"] if n["state"]["type"] == "canceled"
+                else n["state"]["type"] != "completed" or n["id"] not in ok)]
     return [f"kept or open sub-issues {','.join(bad)}"] if bad else []
 
 
@@ -604,7 +610,7 @@ def _archive(issues, min_age_h, tree):
     ok = {i["id"] for i in issues}
     for issue in _deepest_first(tree, issues):
         try:
-            # shortcut: the tree is read once, a sub-issue added or reopened below the first level during
+            # shortcut: the tree is read once, a sub-issue added, reopened or labelled below the first level during
             # the run is not seen (the report still lists it); re-read per parent if that ever happens
             reasons = _sub_issue_reasons(tree, issue["id"], ok) or _changed(issue, min_age_h)
             if reasons:
