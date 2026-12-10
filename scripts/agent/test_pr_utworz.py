@@ -98,7 +98,7 @@ EVID = ["--dowod", "A1, A2=`python3 t.py` OK"]
 class Repo(unittest.TestCase):
     """`pu.main(--dry-run)` in a temporary repo: one base commit, one change."""
 
-    def run_main(self, changes, *args, mode=("--dry-run",), issue_file=True, local=None):
+    def run_main(self, changes, *args, mode=("--dry-run",), issue_file=True, local=None, dirty=None):
         with tempfile.TemporaryDirectory() as d:
             def write(files, msg):
                 for name, text in files.items():
@@ -116,6 +116,8 @@ class Repo(unittest.TestCase):
             write({name: head for name, (_, head) in changes.items()}, "chore: change (HOM-9)")
             if local:
                 write(local, "chore: unpushed (HOM-9)")
+            for name, text in (dirty or {}).items():  # working tree only, never committed
+                Path(d, name).write_text(text, encoding="utf-8")
             Path(d, "issue.md").write_text(ISSUE, encoding="utf-8")
             out, err = io.StringIO(), io.StringIO()
             with contextlib.ExitStack() as stack:
@@ -130,6 +132,37 @@ class Repo(unittest.TestCase):
                 code = pu.main(["--issue", "HOM-9", "--tytul", "Tytuł", "--base", "HEAD~1"]
                                + file + list(mode) + EVID + list(args))
             return code, out.getvalue(), err.getvalue()
+
+
+class FrontMatterOfTheCommit(Repo):
+    """HOM-1131 A3: the delta is checked against the base...HEAD diff and the cards of the commit."""
+    PATH = ".ai/okf/pr-review.md"
+    CHANGE = {PATH: (CARD, CARD.replace("old", "new"))}
+    MISSING = "does not name the changed front-matter key description"
+
+    def delta(self, text, change=None, **kw):
+        return self.run_main(change or self.CHANGE, "--zmiany", "Z.", "--delta", "pr-review=Zmienione: " + text, **kw)
+
+    def test_missing_front_matter_key_is_an_error(self):
+        code, _, err = self.delta("nowy opis")
+        self.assertEqual(code, 1, err)
+        self.assertIn(self.MISSING, err)
+        code, _, err = self.delta("`description`")
+        self.assertEqual(code, 0, err)
+
+    def test_uncommitted_change_hides_nothing(self):
+        # a working copy without front matter must not hide the committed key change
+        code, _, err = self.delta("nowy opis", dirty={self.PATH: "Fakt.\n"})
+        self.assertEqual(code, 1, err)
+        self.assertIn(self.MISSING, err)
+
+    def test_unreadable_front_matter_blocks(self):
+        for bad in ("---\ntitle: pr-review\ndescription: new\n\nFakt.\n",  # never closed
+                    "---\ntitle pr-review\ndescription: new\n---\n\nFakt.\n",  # no `key:`
+                    "title: pr-review\ndescription: new\n---\n\nFakt.\n"):  # lost its opening line
+            code, _, err = self.delta("`title`, `description`", {self.PATH: (CARD, bad)})
+            self.assertEqual(code, 1, bad + err)
+            self.assertIn("E: front matter of %s cannot be read" % self.PATH, err)
 
 
 class NothingLost(Repo):
