@@ -606,6 +606,7 @@ class Reporting(unittest.TestCase):
                      "Ewaluacja", "Następna akcja", "guard:override", "hold, depends-on:#9"):
             self.assertIn(want, body)
         self.assertIn("Recenzja B | — nie dotyczy", body)
+        self.assertLess(body.index("Ewaluacja |"), body.index("Recenzja Claude |"))  # HOM-1216
 
     def test_the_comment_found_on_github_is_patched_not_duplicated(self):
         f, d, row = item()

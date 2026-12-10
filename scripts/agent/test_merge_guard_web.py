@@ -150,6 +150,15 @@ class Server(Base):
         self.assertEqual((code, headers["Content-Type"]), (200, "application/json"))
         return json.loads(body)
 
+    def test_page_shows_the_eval_before_the_reviews(self):  # HOM-1216: the engine's order
+        page = self.get("/")[2].decode()
+        for before, after in (("<th class=\"step w1\">Ewaluacja", "<th class=\"step w2\">Recenzenci"),
+                              ('["Ewaluacja", [', '["Recenzenci", ['),
+                              ("<th class=\"num\">Ewaluacja", "<th class=\"num\">Claude"),
+                              ('"run_checks", "ewaluacja", "recenzja_claude"', '"scalenie"]')):
+            self.assertIn(before, page)
+            self.assertLess(page.index(before), page.rindex(after), before)
+
     def test_main_page(self):
         code, headers, body = self.get("/")
         self.assertEqual((code, headers["Content-Type"]), (200, "text/html; charset=utf-8"))
@@ -1331,8 +1340,8 @@ class Views(Base):
         view = self.view()
         times = {e["etap"]: e for e in view["etapy"]}
         self.assertEqual([e["etap"] for e in view["etapy"]],
-                         ["wejscie", "ci", "run_checks", "recenzja_claude", "recenzja_b",
-                          "ewaluacja", "scalenie"])
+                         ["wejscie", "ci", "run_checks", "ewaluacja", "recenzja_claude",
+                          "recenzja_b", "scalenie"])
         rc = times["run_checks"]
         self.assertEqual((rc["start"], rc["koniec"], rc["trwa_s"], rc["przyblizony"]),
                          (shadow.iso(self.TS - 400), shadow.iso(self.TS - 300), 100, False))
