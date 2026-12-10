@@ -15,7 +15,7 @@ except ImportError:  # CT 103 has no PyYAML; CI has it
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "..", "config")
-LAB = os.path.join(HERE, "..", "..", "lab")
+LAB = os.path.join(HERE, "..", "..", "..", "..", "..", "deploy", "lab")
 CEZAR_UI = re.compile(r"^(?:https?://(?:cezar\.home|192\.168\.51\.16)(?::80)?/?$"
                       r"|https?://cezar\.tail5ef6d5\.ts\.net|https://lab\.home:4321)")
 ORCA_HEALTH = "http://192.168.51.16/orca/zdrowie"

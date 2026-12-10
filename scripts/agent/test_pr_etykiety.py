@@ -280,8 +280,8 @@ class UndeployedFiles(unittest.TestCase):  # HOM-1347
     def test_reconcile_marks_a_manual_deploy_without_arguments(self):  # A1
         pr = {"number": 7, "state": "MERGED", "headRefOid": SHA, "body": "",
               "labels": [{"name": "do-wdrożenia"}, {"name": "recenzja:pass"}]}
-        stack, src = next((m.parent.name, json.loads(m.read_text(encoding="utf-8"))["files"][0]["src"])
-                          for m in sorted((HERE.parent.parent / "deploy").glob("homepage/manifest.json")))
+        stack, src = next((m.parent.parent.name, json.loads(m.read_text(encoding="utf-8"))["files"][0]["src"])
+                          for m in sorted((HERE.parent.parent / ".ai/modules").glob("homepage/kod/manifest.json")))
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "calls"
             gh = Path(d) / "gh"
@@ -294,7 +294,7 @@ class UndeployedFiles(unittest.TestCase):  # HOM-1347
                           "elif a.endswith('pulls/7'):\n    print(%r)\n"
                           % (sys.executable, str(log), json.dumps([{"number": 7}]), json.dumps(pr),
                              json.dumps([{"name": "wdrożone"}]),
-                             json.dumps(f("deploy/%s/%s" % (stack, src))), json.dumps({"base": {"sha": "b" * 40}})))
+                             json.dumps(f(".ai/modules/%s/kod/%s" % (stack, src))), json.dumps({"base": {"sha": "b" * 40}})))
             gh.chmod(0o755)
             ssh = Path(d) / "ssh"
             ssh.write_text("#!%s\nprint(%r)\n" % (sys.executable,
