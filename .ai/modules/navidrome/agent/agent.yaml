@@ -13,7 +13,7 @@ context:
   - .ai/modules/navidrome/deploy/DEPLOY.md
   - .ai/domains/personal-data/card.md
   - .ai/domains/personal-data/wiring.yaml
-  - .ai/okf/media.md      # shared media facts; its code_refs cover deploy/navidrome
+  - .ai/okf/media.md      # shared media facts; its code_refs cover the stack in kod/
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -22,7 +22,7 @@ tools:
   host:
     - ssh pve-op app-diff navidrome
     - ssh pve-op app-deploy navidrome   # or scripts/smoke/wdroz.py navidrome
-write_paths: [deploy/navidrome/**, .ai/okf/media.md, .ai/modules/navidrome/**]
+write_paths: [.ai/okf/media.md, .ai/modules/navidrome/**]
 never:
   - mount the music library read-write
   - write music straight into muzyka/ (the music import tidies it first)

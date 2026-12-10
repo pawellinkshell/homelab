@@ -2,9 +2,9 @@
 type: Module
 description: Media stack in CT 101 on `/mnt/crucial/media`.
 domain: personal-data
-code_refs: [.ai/modules/jellyfin/kod/**, deploy/navidrome/**, .ai/modules/beets/kod/**, .ai/modules/filebrowser/kod/**, .ai/modules/wymiana/kod/**, .ai/modules/ezviz-proxy/kod/**]
-docs: [.ai/modules/jellyfin/kod/README.md, deploy/navidrome/README.md, .ai/modules/beets/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T17:34:44Z}
+code_refs: [.ai/modules/jellyfin/kod/**, .ai/modules/navidrome/kod/**, .ai/modules/beets/kod/**, .ai/modules/filebrowser/kod/**, .ai/modules/wymiana/kod/**, .ai/modules/ezviz-proxy/kod/**]
+docs: [.ai/modules/jellyfin/kod/README.md, .ai/modules/navidrome/kod/README.md, .ai/modules/beets/kod/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-10T11:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)

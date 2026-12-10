@@ -1,5 +1,5 @@
 # Navidrome invariants (HOM-385). Checked by scripts/okf/service_facts.py against
-# deploy/navidrome/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
+# .ai/modules/navidrome/kod/docker-compose.yml; a failing rule fails run_checks.py. Kinds: okf-format.md.
 service: navidrome
 invariants:
   - id: lan-only-on-ct101

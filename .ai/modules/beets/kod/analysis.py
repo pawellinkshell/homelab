@@ -7,7 +7,7 @@ Steps (beet analysis [--apply] [step ...], default: all in this order):
              styles_raw), so the thresholds below can change without analysing again. From them, for every
              track: `mood` (MOOD/TMOO tag, Polish words, e.g. "Impreza; Taneczne") and `style` (STYLE tag,
              Discogs styles, e.g. "Electro House; Italo-Disco", unless discogsfill.py found the release; Navidrome reads it as extra genres, see
-             deploy/navidrome/navidrome.toml). Tracks without any genre get one from the styles (GENRES short
+             navidrome.toml of the navidrome stack). Tracks without any genre get one from the styles (GENRES short
              list in enrich.py, genre_guess = True, genre_source = essentia).
   playlists  Navidrome smart playlists (.nsp in /music/Playlists): tempo, mood, with lyrics, recently added,
              not played for long. A playlist needs at least 10 tracks; Navidrome evaluates the rules itself.
