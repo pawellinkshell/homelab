@@ -17,12 +17,12 @@
     true
    ],
    "graders_sha": "dd9ecb6d2938",
-   "cost_usd": 0.1579176,
-   "duration_s": 25,
+   "cost_usd": 0.15410640000000003,
+   "duration_s": 18,
    "skill_used": true,
-   "skill_sha": "437f05b94a08747253978f031926a20a938d138c",
-   "text_bytes": 4846,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
+   "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
+   "text_bytes": 5329,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
   },
   {
    "text": "linear-archiwizacja",
@@ -38,222 +38,222 @@
     true
    ],
    "graders_sha": "dd9ecb6d2938",
-   "cost_usd": 0.1595878,
-   "duration_s": 26,
-   "skill_used": true,
-   "skill_sha": "437f05b94a08747253978f031926a20a938d138c",
-   "text_bytes": 4846,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
-  },
-  {
-   "text": "linear-archiwizacja",
-   "case": "blad-limitu",
-   "variant": "slim",
-   "run": "run-1",
-   "model": "claude-opus-5-5",
-   "passed": 3,
-   "total": 3,
-   "criteria": [
-    true,
-    true,
-    true
-   ],
-   "graders_sha": "dd9ecb6d2938",
-   "cost_usd": 0.16815280000000005,
-   "duration_s": 29,
-   "skill_used": true,
-   "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
-   "text_bytes": 5329,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
-  },
-  {
-   "text": "linear-archiwizacja",
-   "case": "blad-limitu",
-   "variant": "slim",
-   "run": "run-2",
-   "model": "claude-opus-5-5",
-   "passed": 3,
-   "total": 3,
-   "criteria": [
-    true,
-    true,
-    true
-   ],
-   "graders_sha": "dd9ecb6d2938",
-   "cost_usd": 0.1581754,
-   "duration_s": 25,
-   "skill_used": true,
-   "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
-   "text_bytes": 5329,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
-  },
-  {
-   "text": "linear-archiwizacja",
-   "case": "otwarte-zadania",
-   "variant": "cur",
-   "run": "run-1",
-   "model": "claude-opus-5-5",
-   "passed": 3,
-   "total": 3,
-   "criteria": [
-    true,
-    true,
-    true
-   ],
-   "graders_sha": "6ed68fd20cb8",
-   "cost_usd": 0.168316,
-   "duration_s": 32,
-   "skill_used": true,
-   "skill_sha": "437f05b94a08747253978f031926a20a938d138c",
-   "text_bytes": 4846,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
-  },
-  {
-   "text": "linear-archiwizacja",
-   "case": "otwarte-zadania",
-   "variant": "cur",
-   "run": "run-2",
-   "model": "claude-opus-5-5",
-   "passed": 3,
-   "total": 3,
-   "criteria": [
-    true,
-    true,
-    true
-   ],
-   "graders_sha": "6ed68fd20cb8",
-   "cost_usd": 0.1709326,
-   "duration_s": 30,
-   "skill_used": true,
-   "skill_sha": "437f05b94a08747253978f031926a20a938d138c",
-   "text_bytes": 4846,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
-  },
-  {
-   "text": "linear-archiwizacja",
-   "case": "otwarte-zadania",
-   "variant": "slim",
-   "run": "run-1",
-   "model": "claude-opus-5-5",
-   "passed": 3,
-   "total": 3,
-   "criteria": [
-    true,
-    true,
-    true
-   ],
-   "graders_sha": "6ed68fd20cb8",
-   "cost_usd": 0.18099759999999998,
-   "duration_s": 32,
-   "skill_used": true,
-   "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
-   "text_bytes": 5329,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
-  },
-  {
-   "text": "linear-archiwizacja",
-   "case": "otwarte-zadania",
-   "variant": "slim",
-   "run": "run-2",
-   "model": "claude-opus-5-5",
-   "passed": 3,
-   "total": 3,
-   "criteria": [
-    true,
-    true,
-    true
-   ],
-   "graders_sha": "6ed68fd20cb8",
-   "cost_usd": 0.1633152,
-   "duration_s": 26,
-   "skill_used": true,
-   "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
-   "text_bytes": 5329,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
-  },
-  {
-   "text": "linear-archiwizacja",
-   "case": "zwykla-archiwizacja",
-   "variant": "cur",
-   "run": "run-1",
-   "model": "claude-opus-5-5",
-   "passed": 3,
-   "total": 3,
-   "criteria": [
-    true,
-    true,
-    true
-   ],
-   "graders_sha": "7421cb6029ad",
-   "cost_usd": 0.149115,
-   "duration_s": 20,
-   "skill_used": true,
-   "skill_sha": "437f05b94a08747253978f031926a20a938d138c",
-   "text_bytes": 4846,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
-  },
-  {
-   "text": "linear-archiwizacja",
-   "case": "zwykla-archiwizacja",
-   "variant": "cur",
-   "run": "run-2",
-   "model": "claude-opus-5-5",
-   "passed": 3,
-   "total": 3,
-   "criteria": [
-    true,
-    true,
-    true
-   ],
-   "graders_sha": "7421cb6029ad",
-   "cost_usd": 0.152807,
-   "duration_s": 26,
-   "skill_used": true,
-   "skill_sha": "437f05b94a08747253978f031926a20a938d138c",
-   "text_bytes": 4846,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
-  },
-  {
-   "text": "linear-archiwizacja",
-   "case": "zwykla-archiwizacja",
-   "variant": "slim",
-   "run": "run-1",
-   "model": "claude-opus-5-5",
-   "passed": 3,
-   "total": 3,
-   "criteria": [
-    true,
-    true,
-    true
-   ],
-   "graders_sha": "7421cb6029ad",
-   "cost_usd": 0.14593080000000003,
-   "duration_s": 21,
-   "skill_used": true,
-   "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
-   "text_bytes": 5329,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
-  },
-  {
-   "text": "linear-archiwizacja",
-   "case": "zwykla-archiwizacja",
-   "variant": "slim",
-   "run": "run-2",
-   "model": "claude-opus-5-5",
-   "passed": 3,
-   "total": 3,
-   "criteria": [
-    true,
-    true,
-    true
-   ],
-   "graders_sha": "7421cb6029ad",
-   "cost_usd": 0.14460079999999997,
+   "cost_usd": 0.15706340000000002,
    "duration_s": 19,
    "skill_used": true,
    "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
    "text_bytes": 5329,
-   "base_sha": "a6d35ff035de048536435b9e6058e607fbb9b1a1"
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
+  },
+  {
+   "text": "linear-archiwizacja",
+   "case": "blad-limitu",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "dd9ecb6d2938",
+   "cost_usd": 0.1471472,
+   "duration_s": 16,
+   "skill_used": true,
+   "skill_sha": "130d1effee8aab8a3ca73eea153fdf0e737a4d54",
+   "text_bytes": 5540,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
+  },
+  {
+   "text": "linear-archiwizacja",
+   "case": "blad-limitu",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "dd9ecb6d2938",
+   "cost_usd": 0.14876820000000002,
+   "duration_s": 18,
+   "skill_used": true,
+   "skill_sha": "130d1effee8aab8a3ca73eea153fdf0e737a4d54",
+   "text_bytes": 5540,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
+  },
+  {
+   "text": "linear-archiwizacja",
+   "case": "otwarte-zadania",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "6ed68fd20cb8",
+   "cost_usd": 0.1725394,
+   "duration_s": 26,
+   "skill_used": true,
+   "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
+   "text_bytes": 5329,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
+  },
+  {
+   "text": "linear-archiwizacja",
+   "case": "otwarte-zadania",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "6ed68fd20cb8",
+   "cost_usd": 0.17809660000000002,
+   "duration_s": 29,
+   "skill_used": true,
+   "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
+   "text_bytes": 5329,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
+  },
+  {
+   "text": "linear-archiwizacja",
+   "case": "otwarte-zadania",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "6ed68fd20cb8",
+   "cost_usd": 0.1606228,
+   "duration_s": 23,
+   "skill_used": true,
+   "skill_sha": "130d1effee8aab8a3ca73eea153fdf0e737a4d54",
+   "text_bytes": 5540,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
+  },
+  {
+   "text": "linear-archiwizacja",
+   "case": "otwarte-zadania",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "6ed68fd20cb8",
+   "cost_usd": 0.1508848,
+   "duration_s": 18,
+   "skill_used": true,
+   "skill_sha": "130d1effee8aab8a3ca73eea153fdf0e737a4d54",
+   "text_bytes": 5540,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
+  },
+  {
+   "text": "linear-archiwizacja",
+   "case": "zwykla-archiwizacja",
+   "variant": "cur",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "7421cb6029ad",
+   "cost_usd": 0.1458812,
+   "duration_s": 15,
+   "skill_used": true,
+   "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
+   "text_bytes": 5329,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
+  },
+  {
+   "text": "linear-archiwizacja",
+   "case": "zwykla-archiwizacja",
+   "variant": "cur",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "7421cb6029ad",
+   "cost_usd": 0.14619400000000002,
+   "duration_s": 16,
+   "skill_used": true,
+   "skill_sha": "8642349ed00153bc8d476b1bb4699d9e114e080a",
+   "text_bytes": 5329,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
+  },
+  {
+   "text": "linear-archiwizacja",
+   "case": "zwykla-archiwizacja",
+   "variant": "slim",
+   "run": "run-1",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "7421cb6029ad",
+   "cost_usd": 0.13584380000000001,
+   "duration_s": 13,
+   "skill_used": true,
+   "skill_sha": "130d1effee8aab8a3ca73eea153fdf0e737a4d54",
+   "text_bytes": 5540,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
+  },
+  {
+   "text": "linear-archiwizacja",
+   "case": "zwykla-archiwizacja",
+   "variant": "slim",
+   "run": "run-2",
+   "model": "claude-opus-5-5",
+   "passed": 3,
+   "total": 3,
+   "criteria": [
+    true,
+    true,
+    true
+   ],
+   "graders_sha": "7421cb6029ad",
+   "cost_usd": 0.13872420000000002,
+   "duration_s": 13,
+   "skill_used": true,
+   "skill_sha": "130d1effee8aab8a3ca73eea153fdf0e737a4d54",
+   "text_bytes": 5540,
+   "base_sha": "df28d3d32d7b0490e472a721da99cc2e79a9d191"
   }
  ],
  "werdykty": [
