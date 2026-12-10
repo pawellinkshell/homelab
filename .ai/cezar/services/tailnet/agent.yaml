@@ -17,7 +17,7 @@ tools:
   host:
     - ssh pve-op app-diff tailnet
     - ssh pve-op app-deploy tailnet
-write_paths: [deploy/tailnet/**, .ai/okf/tailscale.md, .ai/cezar/services/tailnet/card.md, .ai/cezar/services/tailnet/generated.md]
+write_paths: [.ai/okf/tailscale.md, .ai/modules/tailnet/**]
 never:
   - create Tailscale keys or change tags/ACL (owner only)
   - make LAN access depend on a tailnet node
