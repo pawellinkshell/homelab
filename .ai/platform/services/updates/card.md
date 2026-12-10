@@ -4,12 +4,12 @@ description: Platform service updates - one service from three code folders - se
 domain: foundations
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, deploy/wud-krytyczne/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md, deploy/wud-krytyczne/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T18:30:31Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T01:00:00Z}
 stale_after: "2027-03-04"
 ---
 # Service: updates
 
-Shared platform service (tier 0, [platform](../../card.md)) behind the rule that every layer is updated automatically or reported. One card for three code folders on purpose: they serve one process (the three agent folders share context „Aktualizacje”), each part alone is small, and they meet in one place, the update tiles. Who updates what (Renovate, host windows, appliances) stays in card [updates](../../../okf/updates.md); agent folders [unattended-upgrades](../unattended-upgrades/agent/card.md), [update-report](../update-report/agent/card.md), [wud-krytyczne](../wud-krytyczne/agent/card.md). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
+Shared platform service (tier 0, [platform](../../card.md)) behind the rule that every layer is updated automatically or reported. One card for three code folders on purpose: they serve one process (the three agent folders share context „Aktualizacje”), each part alone is small, and they meet in one place, the update tiles. Who updates what (Renovate, host windows, appliances) stays in card [updates](../../../okf/updates.md); agent folders [unattended-upgrades](../unattended-upgrades/agent/card.md), [update-report](../update-report/agent/card.md), module [wud-krytyczne](okf:modules/wud-krytyczne) (domain foundations since HOM-1374). Deploy: [DEPLOY.md](deploy/DEPLOY.md). Sources in brackets.
 
 ## Facts
 - **unattended-upgrades** (containers): four apt files pushed to CTs 101–105 and 107–110; `install.sh` installs the package in a new CT. [`deploy/unattended-upgrades/manifest.json`]

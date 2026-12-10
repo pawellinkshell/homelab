@@ -316,7 +316,7 @@ def render_updates(svc):
 # Docker z etykiety compose w WUD, AdGuard Home i Home Assistant OS). Kafelki używają display:
 # dynamic-list, więc nowy CT albo stos pojawia się sam. Pojedyncze /api/updates/<usługa> zostają.
 
-RUNNER_STACK_NAMES = {"vaultwarden": "Vaultwarden", "wud-krytyczne": "WUD (CT 109)"}
+RUNNER_STACK_NAMES = {"vaultwarden": "Vaultwarden"}
 STACK_NAMES = {**MODULE_STACK_NAMES, **RUNNER_STACK_NAMES}
 
 

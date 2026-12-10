@@ -1,0 +1,10 @@
+# Events of module wud-krytyczne (HOM-1374, T8 of HOM-867). Names only (Invariant 1, D3): who produces or
+# consumes each event is in the parent domain's wiring.yaml (.ai/domains/foundations/wiring.yaml).
+# Moved from .ai/platform/services/wud-krytyczne/agent/events.yaml without consumers/producer; read model
+# „Obserwacja”: technical feeds, no domain events. The deploy after a merge (integration.pr.merged)
+# is a flow candidate in the domain wiring, not listed here.
+service: wud-krytyczne
+emits:
+  - name: updates.image.found
+    carrier: WUD API 192.168.51.26:8190/api/containers (read token)
+consumes: []

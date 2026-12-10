@@ -1,0 +1,32 @@
+---
+type: Module
+description: Module wud-krytyczne - What's Up Docker for CT 109, read-only image check for the Aplikacje tile, context observation of foundations; stack wud-krytyczne, deployed after every merge.
+parent: foundations
+code_refs: [deploy/wud-krytyczne/**]
+docs: [deploy/wud-krytyczne/README.md]
+generated: {by: claude-code/homelab, at: 2026-12-10T01:00:00Z}
+stale_after: "2027-03-10"
+---
+# Module: wud-krytyczne
+
+Tier 2 module of domain [foundations](okf:domains/foundations) (context `observation`, coordinator's choice 2026-12-09, HOM-1116): a read model of the CT 109 images, no domain events and a maintenance agent, not a domain agent. Shared update facts stay in card [updates](../../okf/updates.md) and platform service [updates](okf:platform/services/updates); this card does not copy them. Computed facts: [generated.md](@/generated.md); agent: [AGENT.md](@/agent/AGENT.md); events: [events.yaml](@/agent/events.yaml); runner contract: [module.yaml](@/module.yaml); deploy: [DEPLOY.md](@/deploy/DEPLOY.md). Sources in brackets.
+
+## Facts
+- CT 109 `/opt/wud-krytyczne`: `wud-krytyczne` (192 MB, cron `47 */6 * * *`) + read-only `docker-socket-proxy` (`CONTAINERS`, `IMAGES`, `INFO`, no POST, no port, 64 MB). [`deploy/wud-krytyczne/docker-compose.yml`; `deploy/wud-krytyczne/manifest.json`]
+- API `http://192.168.51.26:8190/api/containers`, token scope `read`; port open in the LAN (unprivileged CT has no iptables), firewall is HOM-49 work. Reader: hoststats (`WUD_KRYTYCZNE_URL` + `HOSTSTATS_WUD_KRYTYCZNE_TOKEN` in `/opt/homepage/.env`), rows of the CT 109 stacks in „Aplikacje”; who consumes `updates.image.found` is in the domain's `wiring.yaml`. [`deploy/wud-krytyczne/README.md`]
+- No triggers: Renovate updates the images; CT 101 images are watched by another WUD. [`deploy/wud-krytyczne/docker-compose.yml`]
+- Runner contract `module.yaml` (HOM-1374, the T5 migration wud-krytyczne missed): smoke `kontenery` = `wud_krytyczne_kontenery` in `scripts/smoke/smoke.py` (containers of the stack over `ssh krytyczne`, because kind `containers` reaches CT 101 only), no browser page (API behind a token), deploy mode `after-owner-merge`, hoststats row name „WUD (CT 109)”. [`module.yaml`; `scripts/smoke/moduly.json`; `deploy/homepage/hoststats/dziedziny/wspolne.py`]
+- Renovate: its compose file is not in `renovate.json` (class C), so renowacja only comments on a Renovate change and the agent deploys after the merge. [`scripts/smoke/renowacja.py` `tryb`]
+- `wud.env` (secrets, 600) and `wud-store` (self-rebuilding) are not in the manifest; CT 109 in nightly vzdump. [`deploy/wud-krytyczne/manifest.json`]
+
+## Do
+- A change: PR, then the steps in [DEPLOY.md](@/deploy/DEPLOY.md).
+
+## Don't
+- Never add an update trigger; never publish the proxy.
+
+## Check
+- Tile „Aplikacje” lists the CT 109 stacks; `python3 scripts/smoke/smoke.py wud-krytyczne`.
+
+## Glossary
+- **WUD**: What's Up Docker, compares running image tags with the registry.
