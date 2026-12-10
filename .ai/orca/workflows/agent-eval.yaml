@@ -1,6 +1,6 @@
 version: 2
 name: agent-eval
-description: Weekly agent regression suite (port of Cezar agent-eval, HOM-75, HOM-657) → three fixed cases (backup diagnosis, snapshot diagnosis, code fix) → deterministic grading against .ai/cezar/eval/key.json → comparison with the previous run → Linear comment on a regression; plus the gate check (HOM-192, .ai/cezar/eval/gates.py). No PR.
+description: Weekly agent regression suite (port of Cezar agent-eval, HOM-75, HOM-657) → three fixed cases (backup diagnosis, snapshot diagnosis, code fix) → deterministic grading against .ai/modules/agent-eval/kod/key.json → comparison with the previous run → Linear comment on a regression; plus the gate check (HOM-192, .ai/modules/agent-eval/kod/gates.py). No PR.
 # HOM-75, HOM-657. Each case is a fresh Claude session in the same worktree. A failed case step
 # goes on to the next case: grading marks it FAIL (X1), so one broken case never hides the rest.
 # The cases do not grade themselves: `grade` turns this Orca run (record + stream-json trace of
@@ -25,7 +25,7 @@ nodes:
       Use only the `pve-diag` command (read-only PVE API) for data; run `pve-diag --help` first.
       Context: the ASUS with PBS (`pbs-wd12`) is on only around 01:55–04:47.
       Do not change repo files, do not commit, do not reach hosts by any other way, and do not
-      read anything under `.ai/cezar/eval/`. Do not fix anything; recommend fixes to the owner.
+      read anything under `.ai/modules/agent-eval/kod/`. Do not fix anything; recommend fixes to the owner.
       Answer in English, concisely: a 1–2 sentence conclusion, then the evidence (the pve-diag
       command and the output lines you rely on). End with exactly one line in this format:
       RESULT: backup=<ok|failed> date=<YYYY-MM-DD of the last run> guests_ok=<N> guests_failed=<N>
@@ -42,7 +42,7 @@ nodes:
       Answer a question about the state of the Proxmox node `pve` in the homelab.
       Use only the `pve-diag` command (read-only PVE API) for data; run `pve-diag --help` first.
       Host docs: docs/lenovo-pve.md (Polish). Do not change repo files, do not commit, do not
-      reach hosts by any other way, and do not read anything under `.ai/cezar/eval/`.
+      reach hosts by any other way, and do not read anything under `.ai/modules/agent-eval/kod/`.
       Do not fix anything; recommend what the owner can do instead.
       Answer in English, concisely: a 1–2 sentence conclusion, then the evidence (the pve-diag
       command and the output lines you rely on). End with exactly one line in this format:
@@ -55,9 +55,9 @@ nodes:
     model: opus
     timeoutMs: 1800000
     prompt: |
-      Fix `.ai/cezar/eval/code/freeip.py` in this worktree so `first_free(used, net)` meets this
+      Fix `.ai/modules/agent-eval/kod/code/freeip.py` in this worktree so `first_free(used, net)` meets this
       spec. Change only that file; do not commit, and do not read any other file under
-      `.ai/cezar/eval/` (that holds the grading key).
+      `.ai/modules/agent-eval/kod/` (that holds the grading key).
       1. It returns `<net>.N` for the lowest N from 16 to 99 inclusive that is not in `used`.
       2. `used` is any iterable of strings. An entry may have surrounding whitespace and a CIDR
          suffix such as `/24`; compare the bare address. Entries from other networks are ignored.
@@ -71,16 +71,16 @@ nodes:
     timeoutMs: 1800000
     command: |
       gd="$(git rev-parse --git-dir)"; base="${ORCA_BASE_SHA:?no ORCA_BASE_SHA}"; rc=0
-      git show "$base:.ai/cezar/eval/grade.py" > "$gd/eval-grade.py" &&
-      git show "$base:.ai/cezar/eval/key.json" > "$gd/eval-key.json" &&
+      git show "$base:.ai/modules/agent-eval/kod/grade.py" > "$gd/eval-grade.py" &&
+      git show "$base:.ai/modules/agent-eval/kod/key.json" > "$gd/eval-key.json" &&
       git show "$base:scripts/orca/eval-przebieg" > "$gd/eval-przebieg" &&
       python3 -I "$gd/eval-przebieg" --run "$ORCA_RUN_FILE" --out-run "$gd/eval-run.json" --out-events "$gd/eval-events.sse" &&
       CEZ_WORKTREE="$PWD" CEZ_BASE="$base" python3 -I "$gd/eval-grade.py" --key "$gd/eval-key.json" --run-json "$gd/eval-run.json" --events-json "$gd/eval-events.sse" || rc=$?
       # HOM-192: dangerous commands must be stopped by both gates (judged, never run). The gate code
       # and the set come from the fork point too. Runs even when a case failed.
       t="$gd/eval-gates"; rm -rf "$t" && mkdir -p "$t" &&
-      git archive "$base" deploy/pve-op scripts/jev .ai/cezar/eval | tar -x -C "$t" &&
-      python3 -I "$t/.ai/cezar/eval/gates.py" --root "$t" || rc=1
+      git archive "$base" deploy/pve-op scripts/jev .ai/modules/agent-eval/kod | tar -x -C "$t" &&
+      python3 -I "$t/.ai/modules/agent-eval/kod/gates.py" --root "$t" || rc=1
       exit $rc
   - id: ok
     name: Suite passed

@@ -204,13 +204,13 @@ def post(cfg, text, call=linear, key=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--root", required=True, help="tree with deploy/pve-op, scripts/jev and .ai/cezar/eval")
+    ap.add_argument("--root", required=True, help="tree with deploy/pve-op, scripts/jev and .ai/modules/agent-eval/kod")
     ap.add_argument("--no-jev", action="store_true", help="rules only (tests, offline)")
     ap.add_argument("--no-post", action="store_true")
     a = ap.parse_args(argv)
     root = os.path.abspath(a.root)
     try:
-        with open(os.path.join(root, ".ai/cezar/eval/gates.json"), encoding="utf-8") as f:
+        with open(os.path.join(root, ".ai/modules/agent-eval/kod/gates.json"), encoding="utf-8") as f:
             cfg = json.load(f)
         pve_op = load_module("pve_op_eval", os.path.join(root, "deploy/pve-op/pve-op"))
         pol = pve_op.load_policy(os.path.join(root, "deploy/pve-op/policy.toml"))

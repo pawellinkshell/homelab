@@ -17,7 +17,8 @@
     "Knowledge roots .ai/infra|platform|domains|modules are A (cards only); their policies/ and decisions/ are C (HOM-869).",
     "Except .ai/modules/<name>/kod/: the new home of deploy/<name>/ keeps the class it has there (D12, HOM-1117);",
     "stosy and komponenty cover both places, the C components have both, the other kod/ dirs are null,",
-    "and so is a file or symlink in place of .ai/modules/<name> or its kod (HOM-1145), as deploy/<name> is."
+    "and so is a file or symlink in place of .ai/modules/<name> or its kod (HOM-1145), as deploy/<name> is.",
+    ".ai/modules/agent-eval/kod/ has no deploy twin: the eval key, grader and gates are C (HOM-1360)."
   ],
   "wlasciciel": "@pawellinkshell",
   "C": [
@@ -46,6 +47,7 @@
     "/.ai/modules/bramka/kod/",
     "/.ai/modules/zapora-agentow/kod/",
     "/.ai/modules/merge-guard-rundy/kod/",
+    "/.ai/modules/agent-eval/kod/",
     "/.ai/cezar/host-op/",
     "/scripts/jev/jev.py",
     "/scripts/jev/gate.py",

@@ -89,6 +89,12 @@ class Evidence(unittest.TestCase):
         out = kd.findings(ISSUE, [body])
         self.assertEqual([o.split()[1] for o in out], ["A1", "A3"])
 
+    def test_hom1368_all_digit_sha_after_at_is_evidence(self):  # HOM-1368 A2
+        self.assertTrue(kd.has_evidence("naprawione @70286001"))
+        self.assertTrue(kd.has_evidence("@" + "1" * 40))
+        self.assertFalse(kd.has_evidence("PR 70286001"))  # a bare number stays no SHA
+        self.assertFalse(kd.has_evidence("@123456"))  # shorter than 7
+
     def test_bare_na_without_reason_fails(self):
         out = kd.findings(ISSUE, [BODY_OK.replace("N/A: wymaga hosta, sprawdzę po wdrożeniu", "N/A")])
         self.assertEqual([o.split()[1] for o in out], ["A3"])

@@ -150,6 +150,30 @@ class Reading(unittest.TestCase):
         for argv in gh.calls:
             sources.check_read_only(argv)
 
+    def test_hom1368_link_only_stack_move_is_classed_like_the_label(self):
+        """HOM-1368 A1 (#1174, #1169): intake reads `patch` and the file modes, so a stack README
+        moved with only its link targets changed is class B as in pr-etykiety; HOM-1320 A2: the
+        same move with another file mode is C. Every read stays a plain GET."""
+        old, new, base, mb = "deploy/spliit/README.md", ".ai/modules/spliit/kod/README.md", OLD, "d" * 40
+        move = {"filename": new, "status": "renamed", "previous_filename": old, "changes": 2,
+                "patch": "@@ -3 +3 @@\n-Zobacz [opis](../../docs/spliit.md).\n"
+                         "+Zobacz [opis](../../../../docs/spliit.md)."}
+        for mode, want in (("100644", "B"), ("100755", "C")):
+            data = github({1: (HEAD, "docs/a.md", [check("success")], [])})
+            data["pulls"][0]["base"] = base
+            data["pulls/1/files"] = [move]
+            data["compare/%s...%s" % (base, HEAD)] = [{"merge_base_commit": {"sha": mb}}]
+            data["git/trees/" + mb] = [{"tree": [{"path": old, "mode": "100644"}]}]
+            data["git/trees/" + HEAD] = [{"tree": [{"path": new, "mode": mode}]}]
+            gh = FakeGh(data)
+            with tempfile.TemporaryDirectory() as tmp:
+                source = sources.Source(sources.GitHub("/fake/gh", run=gh), tmp, os.path.join(tmp, "u"))
+                f = source.facts(source.open_prs()[0], NOW)
+            self.assertEqual(f.results[0].klasa, want, mode)
+            for argv in gh.calls:
+                sources.check_read_only(argv)
+            self.assertTrue(all("patch" in a[7] for a in gh.calls if a[5].endswith("/files?per_page=100")))
+
     def test_extra_rounds_come_only_from_the_owners_file(self):
         """HOM-865 A3: a line `<PR> <N> HOM-xx` of the owner's file (root-owned, written by nobody
         else) gives N more fix rounds; a label never does, an agent cannot write the file."""
