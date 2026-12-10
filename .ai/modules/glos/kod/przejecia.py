@@ -7,7 +7,7 @@ HA tools to /opt/pytania/stan/przejecia.jsonl (HOM-376). Once a week this script
 1. reads the log through `ssh docker` (never prints command texts: logs carry counts only);
 2. groups the last 7 days by normalised command text;
 3. a command seen >= 2 times whose single tool call is an intent the dictionary already uses
-   (`przyklady` / `ha` in deploy/glos/slownik/pl.yaml) becomes a template + example in the category
+   (`przyklady` / `ha` in .ai/modules/glos/kod/slownik/pl.yaml) becomes a template + example in the category
    `przejecia`, but only when hassil confirms it (HA side gives that intent, Speech-to-Phrase knows it,
    every other example still passes);
 4. anything else repeated goes to a list in a Linear comment;
@@ -31,7 +31,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
+REPO = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
 SLOWNIK = os.path.join(HERE, "slownik", "pl.yaml")
 DZIENNIK = "/opt/pytania/stan/przejecia.jsonl"
 # HOM-625: "docker-op" = the closed-list key (ct101-op in CT 101); "docker" = the full key.
@@ -177,7 +177,7 @@ def propozycja(tekst, wywolania, s):
 def kategoria(s):
     kat = next((k for k in s["kategorie"] if k.get("id") == KATEGORIA), None)
     if kat is None:
-        kat = {"id": KATEGORIA, "tytul": "Zdania z dziennika przejęć (HOM-378, dopisuje deploy/glos/przejecia.py)",
+        kat = {"id": KATEGORIA, "tytul": "Zdania z dziennika przejęć (HOM-378, dopisuje .ai/modules/glos/kod/przejecia.py)",
                "zdania": [], "ha": [], "przyklady": []}
         s["kategorie"].append(kat)
     for k in ("zdania", "ha", "przyklady"):
@@ -379,7 +379,7 @@ def komentarz(dopisane, reszta, pr_url, n_pojedyncze):
 def opis_pr(issue, dopisane, ha_zmiana):
     w = ["Cotygodniowe uzupełnienie słownika głosowego z dziennika przejęć (HOM-378): polecenia, których Assist "
          "nie znał, powtórzone co najmniej 2 razy w tygodniu i pasujące do istniejącej intencji.", "",
-         "Zmiany: kategoria `przejecia` w `deploy/glos/slownik/pl.yaml`, pliki z `generuj.py`.", ""]
+         "Zmiany: kategoria `przejecia` w `.ai/modules/glos/kod/slownik/pl.yaml`, pliki z `generuj.py`.", ""]
     for tekst, licz, wpis in dopisane:
         w.append(f"- „{tekst}” ×{licz} → `{wpis['przyklad']['intencja']}`")
     w += ["", "Po scaleniu: `app-deploy glos`"
@@ -445,7 +445,7 @@ def wiadomosc_commitu(issue, dopisane, tyg, pliki):
     wlasciciele = sorted({c for p in pliki for c in check_okf.owners(p, karty, REPO)})
     return (f"Voice: dictionary entries from the takeover log, week {tyg} ({issue})\n\n"
             f"{len(dopisane)} repeated commands Claude took over, added to category przejecia by\n"
-            "deploy/glos/przejecia.py (HOM-378); generated files from generuj.py.\n"
+            ".ai/modules/glos/kod/przejecia.py (HOM-378); generated files from generuj.py.\n"
             + (f"\nOKF-unchanged: {', '.join(wlasciciele)}\n" if wlasciciele else ""))
 
 
@@ -462,7 +462,7 @@ def otworz_pr(issue, s_nowy, dopisane, tyg):
              tresc=False)
     zmiany = _sprawdz(run(["git", "-C", REPO, "status", "--porcelain"]), "git status")
     ha_zmiana = "ha-zdania/" in zmiany
-    _sprawdz(run(["git", "-C", REPO, "add", "deploy/glos"]), "git add")
+    _sprawdz(run(["git", "-C", REPO, "add", ".ai/modules/glos/kod"]), "git add")
     pliki = _sprawdz(run(["git", "-C", REPO, "diff", "--cached", "--name-only"]), "git diff").splitlines()
     _sprawdz(run(["git", "-C", REPO, "commit", "-q", "-F", "-"], input=wiadomosc_commitu(issue, dopisane, tyg, pliki)),
              "git commit")
@@ -475,7 +475,7 @@ def otworz_pr(issue, s_nowy, dopisane, tyg):
 
 def przekaz(issue, pr_url, ha_zmiana):
     """Hand the PR to a Sonnet session; a refusal is recorded in Linear (the PR waits, pr-powiadomienia watches)."""
-    prompt = (f"Weekly voice dictionary PR {pr_url} for {issue}, opened by deploy/glos/przejecia.py (HOM-378). "
+    prompt = (f"Weekly voice dictionary PR {pr_url} for {issue}, opened by .ai/modules/glos/kod/przejecia.py (HOM-378). "
               "Wait for CI (gh run list --branch), fix only what the dictionary test needs, one pr-review, "
               "automerge (class B, stack glos), then python3 scripts/smoke/wdroz.py glos and verify. "
               + ("ha-zdania/ changed: post a „Dla właściciela” ask to copy the HA files (as in HOM-375), "
@@ -497,11 +497,11 @@ def tryb_cron():
     wt = os.path.join(GLOWNE, ".claude", "worktrees", "glos-przejecia-" + teraz.strftime("%Y%m%d-%H%M"))
     _sprawdz(run(["git", "-C", GLOWNE, "worktree", "add", "-q", "--detach", wt, "origin/main"]), "worktree add")
     try:
-        skrypt = os.path.join(wt, "deploy", "glos", "przejecia.py")
+        skrypt = os.path.join(wt, ".ai", "modules", "glos", "kod", "przejecia.py")
         venv = os.environ.get("HOMELAB_GLOS_VENV") or os.path.expanduser("~/.cache/homelab-glos-venv")
         py = os.path.join(venv, "bin", "python")
         # test_slownik.py creates the venv when missing and proves main's dictionary is green first.
-        _sprawdz(run([sys.executable, os.path.join(wt, "deploy", "glos", "test_slownik.py")], cwd=wt, timeout=900),
+        _sprawdz(run([sys.executable, os.path.join(wt, ".ai", "modules", "glos", "kod", "test_slownik.py")], cwd=wt, timeout=900),
                  "test_slownik.py na origin/main")
         return subprocess.run([py, "-I", skrypt, "--uruchom"], cwd=wt).returncode
     finally:
@@ -563,7 +563,7 @@ def _w_venv():
     venv = os.environ.get("HOMELAB_GLOS_VENV") or os.path.expanduser("~/.cache/homelab-glos-venv")
     py = os.path.join(venv, "bin", "python")
     if os.environ.get("GLOS_PRZEJECIA_REEXEC") or not os.path.exists(py):
-        raise RuntimeError("brak hassil: uruchom najpierw python3 deploy/glos/test_slownik.py (tworzy venv)")
+        raise RuntimeError("brak hassil: uruchom najpierw python3 .ai/modules/glos/kod/test_slownik.py (tworzy venv)")
     os.environ["GLOS_PRZEJECIA_REEXEC"] = "1"
     os.execv(py, [py, "-I", os.path.abspath(__file__), *sys.argv[1:]])
 

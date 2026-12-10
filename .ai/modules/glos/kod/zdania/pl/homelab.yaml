@@ -1,4 +1,4 @@
-# GENEROWANY z deploy/glos/slownik/pl.yaml przez deploy/glos/generuj.py (HOM-375). Nie edytuj ręcznie:
+# GENEROWANY z .ai/modules/glos/kod/slownik/pl.yaml przez .ai/modules/glos/kod/generuj.py (HOM-375). Nie edytuj ręcznie:
 # zmień słownik i uruchom generator.
 language: pl
 lists:

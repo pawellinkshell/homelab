@@ -4,7 +4,7 @@
 service: glos
 emits:
   - name: voice.dictionary.extended
-    carrier: weekly HOM issue + PR `Closes HOM-n` with slownik/pl.yaml and generated files (deploy/glos/przejecia.py --cron, CT 103 Monday 06:40)
+    carrier: weekly HOM issue + PR `Closes HOM-n` with slownik/pl.yaml and generated files (.ai/modules/glos/kod/przejecia.py --cron, CT 103 Monday 06:40)
     consumers: [agent-factory]
   - name: voice.command.recognised
     status: proposed

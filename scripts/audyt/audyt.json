@@ -1791,7 +1791,7 @@
      "trigger": "manual",
      "schedule": "na żądanie",
      "host": "CT 103",
-     "source": "deploy/glos/slownik/pl.yaml, generuj.py, test_slownik.py",
+     "source": ".ai/modules/glos/kod/slownik/pl.yaml, generuj.py, test_slownik.py",
      "steps": [
       {
        "name": "Edycja slownik/pl.yaml, generuj.py, test_slownik (hassil)",
@@ -1821,7 +1821,7 @@
      "trigger": "timer",
      "schedule": "pon 06:40",
      "host": "CT 103",
-     "source": "deploy/glos/przejecia.py, .ai/modules/pytania/kod/serwer.py",
+     "source": ".ai/modules/glos/kod/przejecia.py, .ai/modules/pytania/kod/serwer.py",
      "steps": [
       {
        "name": "cron: pobiera przejecia.py z origin/main, ssh docker, czyta przejecia.jsonl z 7 dni",
@@ -3373,7 +3373,7 @@
   },
   {
    "kind": "manual-to-automate",
-   "desc": "Wgrywanie ha-zdania/ do VM 100 ręczne; deploy/glos/manifest.json wdraża tylko docker-compose.yml i zdania/pl/homelab.yaml",
+   "desc": "Wgrywanie ha-zdania/ do VM 100 ręczne; .ai/modules/glos/kod/manifest.json wdraża tylko docker-compose.yml i zdania/pl/homelab.yaml",
    "severity": "med",
    "area": "glos",
    "id": "R59",

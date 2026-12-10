@@ -1,11 +1,11 @@
 ---
 name: ha-sentences
-description: Gets the generated HA-side voice files (ha-zdania custom sentences and intent_script) into Home Assistant VM 100 through an owner ask, since agents cannot write HA files; run after a merged dictionary change that touched deploy/glos/ha-zdania/, or when Assist does not know „zgaś/zapal” or the appliance questions.
+description: Gets the generated HA-side voice files (ha-zdania custom sentences and intent_script) into Home Assistant VM 100 through an owner ask, since agents cannot write HA files; run after a merged dictionary change that touched .ai/modules/glos/kod/ha-zdania/, or when Assist does not know „zgaś/zapal” or the appliance questions.
 ---
 
 # Procedure: HA sentences
 
-Unit of work: `deploy/glos/ha-zdania/pl/homelab.yaml` and `deploy/glos/ha-zdania/intent_script.yaml` (written by `generuj.py`, not in the manifest). Module card: [card.md](@/card.md); HA host: [VM 100](okf:infra/compute/homeassistant).
+Unit of work: `.ai/modules/glos/kod/ha-zdania/pl/homelab.yaml` and `.ai/modules/glos/kod/ha-zdania/intent_script.yaml` (written by `generuj.py`, not in the manifest). Module card: [card.md](@/card.md); HA host: [VM 100](okf:infra/compute/homeassistant).
 
 ## When
 - A merged PR changed `ha-zdania/` (git diff of the merge). The built-in HA agent lacks „zgaś/zapal”, humidity and appliance phrases; these files teach it. [README „Zgaś i zapal światło”]

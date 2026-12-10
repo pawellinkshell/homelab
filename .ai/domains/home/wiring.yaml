@@ -39,7 +39,7 @@ events:
     consumer_external: [owner]
   - name: voice.dictionary.extended
     context: voice
-    carrier: weekly HOM issue + PR `Closes HOM-n` with slownik/pl.yaml and generated files (deploy/glos/przejecia.py --cron, CT 103 Monday 06:40)
+    carrier: weekly HOM issue + PR `Closes HOM-n` with slownik/pl.yaml and generated files (.ai/modules/glos/kod/przejecia.py --cron, CT 103 Monday 06:40)
     producer: glos
     # consumer: domain agent-factory, see flow_candidates
   - name: voice.question.answered
@@ -51,7 +51,7 @@ policies:
   - name: voice-takeover-to-dictionary
     when: voice.takeover.recorded
     then: voice.dictionary.extended
-    how: on Monday 06:40 glos (deploy/glos/przejecia.py --cron, CT 103) turns the week's takeovers into a HOM issue and a dictionary PR; after merge app-deploy glos restarts speech-to-phrase, which retrains
+    how: on Monday 06:40 glos (.ai/modules/glos/kod/przejecia.py --cron, CT 103) turns the week's takeovers into a HOM issue and a dictionary PR; after merge app-deploy glos restarts speech-to-phrase, which retrains
     source: docs/event-storming.md „Poziom procesów” 5; .ai/cezar/services/glos/events.yaml
 flow_candidates:
   - name: voice.dictionary.extended
@@ -79,4 +79,4 @@ invariants:
   - id: dictionary-through-pr
     aggregate: Słownik głosowy
     rule: New voice phrases come only through a PR, with the dictionary test before merge.
-    enforced_by: deploy/glos/test_slownik.py (dictionary test); docs/event-storming.md „Agregaty”
+    enforced_by: .ai/modules/glos/kod/test_slownik.py (dictionary test); docs/event-storming.md „Agregaty”
