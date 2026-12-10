@@ -5,7 +5,7 @@ description: Creates the Paperless objects that carry the transaction back link 
 
 # Procedure: back-link field, tag and view
 
-Unit of work: `deploy/paperless/dopasowanie-schemat.py`. It is the Paperless side of event `finance.transaction.matched` ([events.yaml](@/agent/events.yaml)); who writes into these objects is in the domain `wiring.yaml`. Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
+Unit of work: `.ai/modules/paperless/kod/dopasowanie-schemat.py`. It is the Paperless side of event `finance.transaction.matched` ([events.yaml](@/agent/events.yaml)); who writes into these objects is in the domain `wiring.yaml`. Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
 
 ## When
 - Fresh install, or the matching side reports that field `Firefly`, field `Ta sama transakcja` or tag `firefly` is missing. [script header; HOM-171, HOM-225, HOM-237]

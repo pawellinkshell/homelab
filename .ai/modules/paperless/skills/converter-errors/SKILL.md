@@ -5,10 +5,10 @@ description: Handles a file the konwerter container could not turn into a PDF (i
 
 # Procedure: converter failures
 
-Unit of work: `deploy/paperless/konwerter/konwerter.py` (container `konwerter`, watches `/mnt/crucial/dokumenty/do-konwersji`, converts through `gotenberg`, writes to `consume/`). Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
+Unit of work: `.ai/modules/paperless/kod/konwerter/konwerter.py` (container `konwerter`, watches `/mnt/crucial/dokumenty/do-konwersji`, converts through `gotenberg`, writes to `consume/`). Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
 
 ## When
-- A file put into FileBrowser source `do-konwersji` did not show up in Paperless, or `do-konwersji/_bledy/` is not empty. [`deploy/paperless/README.md` „Konwerter”]
+- A file put into FileBrowser source `do-konwersji` did not show up in Paperless, or `do-konwersji/_bledy/` is not empty. [`.ai/modules/paperless/kod/README.md` „Konwerter”]
 
 ## Steps
 1. A file is taken only after it has not changed for 60 s (passes every 20 s); wait two minutes after the upload before treating it as stuck. [`konwerter.py` `STABLE_SECONDS`, `POLL_SECONDS`]
@@ -20,4 +20,4 @@ Unit of work: `deploy/paperless/konwerter/konwerter.py` (container `konwerter`, 
 
 ## Check
 - The PDF appears in Paperless with tags from the subfolders; the original sits in `oryginaly/`.
-- `python3 deploy/paperless/konwerter/test_konwerter.py` after any change; deploy per [DEPLOY.md](@/deploy/DEPLOY.md) (restarts `konwerter`).
+- `python3 .ai/modules/paperless/kod/konwerter/test_konwerter.py` after any change; deploy per [DEPLOY.md](@/deploy/DEPLOY.md) (restarts `konwerter`).

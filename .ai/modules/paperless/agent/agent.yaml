@@ -15,7 +15,7 @@ context:
   - .ai/modules/paperless/deploy/DEPLOY.md
   - .ai/domains/papers-and-money/card.md
   - .ai/domains/papers-and-money/wiring.yaml
-  - .ai/okf/paperless-terminy.md   # only for deploy/paperless/terminy/** or the consume/poczta flow
+  - .ai/okf/paperless-terminy.md   # only for .ai/modules/paperless/kod/terminy/** or the consume/poczta flow
 workflows: [homelab-pr, pr-review]
 mcp: [paperless]       # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
@@ -25,7 +25,7 @@ tools:
     - smoke             # python3 scripts/smoke/smoke.py paperless
   host:
     - ssh pve-op        # app-diff paperless, app-deploy paperless, logs
-write_paths: [deploy/paperless/**, docs/dokumenty.md, .ai/okf/paperless-terminy.md, .ai/modules/paperless/**]
+write_paths: [docs/dokumenty.md, .ai/okf/paperless-terminy.md, .ai/modules/paperless/**]
 never:
   - send document text to Jev or any non-Claude model
   - add write tools to MCP or change/add/delete perms to the mcp account

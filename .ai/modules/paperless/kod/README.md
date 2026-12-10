@@ -23,9 +23,9 @@ Konto administratora agent założył zaraz po starcie (`createsuperuser`).
 
 ## Import z folderu (HOM-106)
 
-`/mnt/crucial/dokumenty/consume` jest źródłem `do-importu` w [FileBrowserze](../../.ai/modules/filebrowser/kod/README.md). Podfoldery stają się tagami (`PAPERLESS_CONSUMER_RECURSIVE`, `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`). FileBrowser zapisuje wgrywany plik po kawałku prosto w miejscu docelowym, dlatego Paperless czeka, aż plik nie zmienia się przez 30 s (`PAPERLESS_CONSUMER_STABILITY_DELAY`; w 3.x domyślnie 5 s, stara nazwa `PAPERLESS_CONSUMER_INOTIFY_DELAY` nie działa).
+`/mnt/crucial/dokumenty/consume` jest źródłem `do-importu` w [FileBrowserze](../../filebrowser/kod/README.md). Podfoldery stają się tagami (`PAPERLESS_CONSUMER_RECURSIVE`, `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`). FileBrowser zapisuje wgrywany plik po kawałku prosto w miejscu docelowym, dlatego Paperless czeka, aż plik nie zmienia się przez 30 s (`PAPERLESS_CONSUMER_STABILITY_DELAY`; w 3.x domyślnie 5 s, stara nazwa `PAPERLESS_CONSUMER_INOTIFY_DELAY` nie działa).
 
-Test 2026-11-09: PDF zapisany w dwóch kawałkach z 20 s przerwą do `consume/test-auto/`. Paperless pobrał go 30 s po ostatnim zapisie, dał tag `test-auto`, OCR znalazł „samochód”, a plik zniknął z `consume`. Przy domyślnych 5 s ten sam test kończył się błędem `InputFileError` (pobrana połowa pliku). Instrukcja dla właściciela: [Dokumenty: jak dodawać](../../docs/dokumenty.md).
+Test 2026-11-09: PDF zapisany w dwóch kawałkach z 20 s przerwą do `consume/test-auto/`. Paperless pobrał go 30 s po ostatnim zapisie, dał tag `test-auto`, OCR znalazł „samochód”, a plik zniknął z `consume`. Przy domyślnych 5 s ten sam test kończył się błędem `InputFileError` (pobrana połowa pliku). Instrukcja dla właściciela: [Dokumenty: jak dodawać](../../../../docs/dokumenty.md).
 
 ## PDF-y z hasłem (HOM-110)
 
@@ -41,7 +41,7 @@ Test 2026-11-09: dwa PDF-y zaszyfrowane (pikepdf, AES-256) testowym hasłem, jed
 
 ## Konwerter (HOM-109)
 
-Kontener `konwerter` ([`konwerter/konwerter.py`](konwerter/konwerter.py), sama biblioteka standardowa Pythona, obraz `python:3.13-alpine` jak `hoststats`) pilnuje `/mnt/crucial/dokumenty/do-konwersji` (źródło `do-konwersji` w [FileBrowserze](../../.ai/modules/filebrowser/kod/README.md)). Co 20 s sprawdza pliki; bierze plik, który nie zmienia się od 60 s:
+Kontener `konwerter` ([`konwerter/konwerter.py`](konwerter/konwerter.py), sama biblioteka standardowa Pythona, obraz `python:3.13-alpine` jak `hoststats`) pilnuje `/mnt/crucial/dokumenty/do-konwersji` (źródło `do-konwersji` w [FileBrowserze](../../filebrowser/kod/README.md)). Co 20 s sprawdza pliki; bierze plik, który nie zmienia się od 60 s:
 
 | Plik | Co robi |
 |---|---|
@@ -52,7 +52,7 @@ Kontener `konwerter` ([`konwerter/konwerter.py`](konwerter/konwerter.py), sama b
 
 PDF trafia do `consume/<te same podfoldery>`, oryginał do `oryginaly/<te same podfoldery>`. OOXML zawsze idzie przez PDF, bo libmagic w obrazie Paperlessa potrafi zwrócić `application/octet-stream` (HOM-106). Błąd konwersji: plik do `do-konwersji/_bledy/` z `<nazwa>.blad.txt`. Błąd 5xx Gotenberga konwerter ponawia 2 razy; gdy Gotenberg nie odpowiada (albo inny błąd przejściowy), plik czeka na następny przebieg, a po 10 takich przebiegach z rzędu trafia do `_bledy`. Każdy inny nieoczekiwany błąd pliku też kończy się w `_bledy`, a reszta plików idzie dalej. ZIP trafia do `oryginaly/` przed wyjęciem plików z folderu roboczego, więc archiwum nigdy nie rozpakuje się dwa razy. Konwerter usuwa też puste podfoldery (starsze niż 10 min) w `do-konwersji` i w `consume`, bo Paperless zostawia tam foldery tagów. Wyjątek: `consume/poczta` zostaje zawsze (`KONWERTER_ZOSTAW`, domyślnie `poczta`). Montuje go kontener `poczta-odsiew`, a po usunięciu folderu odsiew po cichu przestawał zapisywać paragony i PDF-y z poczty ([HOM-108](https://linear.app/pawel-linkshell-homelab/issue/HOM-108)). Gotenberg ma `--api-timeout=300s` (domyślnie 30 s) na duże prezentacje. Gotenberg zostaje na 8.x (reguła w `renovate.json`): Paperless-ngx 3.4 używa API Gotenberga 8, a w wersji 9 trasy `/forms/pdfengines/*` i pole `pdfa` zniknęły ([HOM-214](https://linear.app/pawel-linkshell-homelab/issue/HOM-214)).
 
-Wdrożenie: `docker-compose.yml` i `konwerter/konwerter.py` do `/opt/paperless`, `mkdir -p /mnt/crucial/dokumenty/{do-konwersji,oryginaly}` (właściciel 1000), `docker compose up -d gotenberg konwerter`. Log: `docker compose logs konwerter`. Testy jednostkowe: `python3 deploy/paperless/konwerter/test_konwerter.py`.
+Wdrożenie: `docker-compose.yml` i `konwerter/konwerter.py` do `/opt/paperless`, `mkdir -p /mnt/crucial/dokumenty/{do-konwersji,oryginaly}` (właściciel 1000), `docker compose up -d gotenberg konwerter`. Log: `docker compose logs konwerter`. Testy jednostkowe: `python3 .ai/modules/paperless/kod/konwerter/test_konwerter.py`.
 
 Test 2026-11-09 w CT 101: ZIP z podfolderami i polską nazwą (`umowa źdźbło.docx`) → trzy dokumenty z tagami z folderów archiwum; `.pptx`, `.docx` i HTML → PDF z tekstem (wyszukiwanie działa); `.pptx` właściciela odrzucony w HOM-106 („Unsupported mime type”) → PDF w Paperlessie; EPUB → `_bledy` (LibreOffice nie czyta EPUB-ów, Gotenberg 500). Plik, który tylko udaje `.pages`, LibreOffice czyta jako tekst i też robi z niego PDF. Dokumenty testowe usunięte (także z kosza), plik właściciela został.
 
@@ -66,7 +66,7 @@ Paperless czyta kody QR i kreskowe na wszystkich stronach (zxing-cpp, jedyny czy
 | `PATCHT` | dzieli skan na dokumenty w tym miejscu, strona z kodem znika |
 | `TAG:<nazwa>` | dodaje tag (tworzy go, jeśli nie istnieje) |
 
-Generator [`asn/naklejki_asn.py`](asn/naklejki_asn.py) działa w kontenerze `webserver` (ma już `zxingcpp`, Pillow i Django; nic nie doinstalowuje). Zapisuje PDF do `/mnt/crucial/dokumenty/do-druku` (źródło `do-druku` w [FileBrowserze](../../.ai/modules/filebrowser/kod/README.md)). Pierwszy numer to max(najwyższy ASN w Paperlessie, ostatni wydrukowany) + 1; ostatni wydrukowany jest w `data/asn-ostatni-wydrukowany.txt` (dysk CT 101, vzdump).
+Generator [`asn/naklejki_asn.py`](asn/naklejki_asn.py) działa w kontenerze `webserver` (ma już `zxingcpp`, Pillow i Django; nic nie doinstalowuje). Zapisuje PDF do `/mnt/crucial/dokumenty/do-druku` (źródło `do-druku` w [FileBrowserze](../../filebrowser/kod/README.md)). Pierwszy numer to max(najwyższy ASN w Paperlessie, ostatni wydrukowany) + 1; ostatni wydrukowany jest w `data/asn-ostatni-wydrukowany.txt` (dysk CT 101, vzdump).
 
 ```bash
 cd /opt/paperless
@@ -76,7 +76,7 @@ docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejk
 docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejki_asn.py --dry-run   # tylko zakres numerów
 ```
 
-Testy jednostkowe (numeracja, układ arkusza, plik stanu): `python3 deploy/paperless/asn/test_naklejki_asn.py`.
+Testy jednostkowe (numeracja, układ arkusza, plik stanu): `python3 .ai/modules/paperless/kod/asn/test_naklejki_asn.py`.
 
 Test 2026-11-12 w kontenerze: arkusze L4731 i L7651 oraz rozdzielacz zamienione z powrotem na obraz (300 DPI) i odczytane przez zxing. Wszystkie 189 i 65 kodów czytelne, zarówno z całej strony, jak i z każdej naklejki osobno; w odstępach między naklejkami nie ma tuszu (numer nie wychodzi poza naklejkę). Margines wokół kodu 1,5 mm: przy 1 mm odczyt z całej strony gubił 35 kodów. Numer ma czcionkę dopasowaną do miejsca obok kodu, w dwóch liniach („ASN” nad „00042”), bo tak wychodzi większy niż w jednej linii.
 
@@ -94,7 +94,7 @@ Każdy nowy dokument, zanim Paperless zrobi OCR, przechodzi przez skrypt `pre-co
 - Nie rusza: PDF-ów zaszyfrowanych i podpisanych cyfrowo, stron z adnotacjami, zwykłych skanów A4 (300 dpi), PDF-ów tekstowych, plików innych niż PDF/JPG. Przy błędzie zostawia plik bez zmian i import idzie dalej (log `zmniejsz:` w `docker compose logs webserver`).
 - Kody kreskowe (ASN, `PATCHT`) Paperless czyta **przed** skryptem, dlatego zostaje `PAPERLESS_CONSUMER_BARCODE_DPI: 150`.
 - Istniejących dokumentów nie przetwarzamy: zysk to ~25 MB z ~175 MB (badanie w HOM-361).
-- Ręcznie, na kopii: `docker compose exec -T webserver /usr/src/paperless/scripts/zmniejsz.py WEJ.pdf WYJ.pdf` (wypisuje zmiany, oryginału nie dotyka). Testy: `python3 deploy/paperless/pre-consume/test_zmniejsz.py` (pełne w obrazie Paperlessa, polecenie w nagłówku pliku).
+- Ręcznie, na kopii: `docker compose exec -T webserver /usr/src/paperless/scripts/zmniejsz.py WEJ.pdf WYJ.pdf` (wypisuje zmiany, oryginału nie dotyka). Testy: `python3 .ai/modules/paperless/kod/pre-consume/test_zmniejsz.py` (pełne w obrazie Paperlessa, polecenie w nagłówku pliku).
 
 ## Schemat porządku (HOM-107)
 
@@ -104,7 +104,7 @@ Typy dokumentów i tagi zatwierdzone przez właściciela 2026-11-09 zakłada skr
 cd /opt/paperless && docker compose exec -T webserver python3 manage.py shell < schemat.py
 ```
 
-Skrypt tworzy tylko brakujące pozycje (porównanie nazw bez wielkości liter). Istniejących, także zmienionych przez właściciela w panelu, nie rusza. Lista i reguły: w skrypcie; opis dla właściciela: [Dokumenty, „Porządek”](../../docs/dokumenty.md#porządek).
+Skrypt tworzy tylko brakujące pozycje (porównanie nazw bez wielkości liter). Istniejących, także zmienionych przez właściciela w panelu, nie rusza. Lista i reguły: w skrypcie; opis dla właściciela: [Dokumenty, „Porządek”](../../../../docs/dokumenty.md#porządek).
 
 - **Dopasowanie:** wyrażenie regularne (bez wielkości liter, na tekście OCR) tam, gdzie typowy zwrot wskazuje rodzaj dokumentu (np. `faktura vat nr`, `numer rejestracyjny`). Paperless nie używa flagi `MULTILINE`, więc `^` w regule oznacza początek całego tekstu. „Automatyczne” (klasyfikator uczony na poprawkach właściciela) dla `Decyzja/pismo urzędowe`, `dom` i `finanse`. Tagi stanu bez dopasowania. Gdy pasuje kilka typów, Paperless bierze pierwszy alfabetycznie (dlatego `Aneks` wygrywa z `Umowa`).
 - **Skrzynka:** `skrzynka` jest tagiem skrzynki (`is_inbox_tag`), więc każdy nowy dokument dostaje go sam.
@@ -117,7 +117,7 @@ Test: plik `.txt` z „FAKTURA VAT nr …” i „energii elektrycznej” wrzuco
 
 ## Terminy z dokumentów (HOM-163)
 
-Kontener `terminy` (`terminy/terminy.py`, sam Python, bez AI) czyta tekst dokumentów przez API Paperlessa i stałymi regułami uzupełnia pola własne **Termin** (data), **Akcja** (lista: opłacić, odnowić, wypowiedzieć, odpowiedzieć, sprawdzić), **Kwota** i **Załatwione**. Opis dla użytkownika: [`docs/dokumenty.md`](../../docs/dokumenty.md#terminy-i-przypomnienia).
+Kontener `terminy` (`terminy/terminy.py`, sam Python, bez AI) czyta tekst dokumentów przez API Paperlessa i stałymi regułami uzupełnia pola własne **Termin** (data), **Akcja** (lista: opłacić, odnowić, wypowiedzieć, odpowiedzieć, sprawdzić), **Kwota** i **Załatwione**. Opis dla użytkownika: [`docs/dokumenty.md`](../../../../docs/dokumenty.md#terminy-i-przypomnienia).
 
 | Element | Opis |
 |---|---|
@@ -156,7 +156,7 @@ chown -R 1000:1000 stan sekrety/terminy   # kontener działa jako 1000: zapis do
 # raport bez zapisu: co reguły by ustawiły, miara, lista dla kolejnego zadania
 docker compose exec -T terminy python /app/terminy.py raport
 docker compose exec -T terminy python /app/terminy.py raz      # jeden przebieg z zapisem
-python3 deploy/paperless/terminy/test_terminy.py               # testy na zmyślonych tekstach (w repo)
+python3 .ai/modules/paperless/kod/terminy/test_terminy.py               # testy na zmyślonych tekstach (w repo)
 ```
 
 Miara z archiwum 2026-11-12 (197 dokumentów, tryb raportu): termin z reguł dostało 57 dokumentów: 49 archiwalnych i 8 otwartych (4 w najbliższych 30 dniach). Według rodzaju: polisy 29 z 34, raty 34 z 70, płatności 30 z 41, wezwań w archiwum nie ma. 9 dokumentów nie ma tekstu. 45 dokumentów z tych rodzajów zostało bez terminu (głównie wyciągi i umowy kredytowe bez jednej daty); to lista dla zadania z Claude'em ([HOM-166](https://linear.app/pawel-linkshell-homelab/issue/HOM-166)).
@@ -191,7 +191,7 @@ read -rs K && printf '%s' "$K" > sekrety/terminy/claude && unset K
 chmod 600 sekrety/terminy/claude && chown 1000:1000 sekrety/terminy/claude   # kontener działa jako 1000
 # próbka bez zapisu: propozycje dla 20 dokumentów z tagiem do-claude
 docker compose exec -T terminy python /app/terminy.py claude-probka 20
-python3 deploy/paperless/terminy/test_uzupelnij.py                # testy w repo, Claude udawany
+python3 .ai/modules/paperless/kod/terminy/test_uzupelnij.py                # testy w repo, Claude udawany
 ```
 
 ### Data dokumentu z nazwy pliku (HOM-414)
@@ -203,7 +203,7 @@ Gdy Paperless nie znajdzie daty w treści, bierze dzień importu. Pomiar 23.11.2
 - zapisuje datę dokumentu i notatkę „Data dokumentu … z nazwy pliku …”; id i datę w `stan/daty.json` (krok Claude może ją potem zamienić na datę z treści);
 - skrót w `terminy.json` pod kluczem `daty`: `ustawione` (ten przebieg), `razem`, `z_importu` (nadal z datą importu, bez daty w nazwie).
 
-Lista i widok **„Dokumenty wg daty”** (z `schemat.py`, na pulpicie i w pasku bocznym administratora) sortują po dacie dokumentu, najnowsze na górze. Testy: `python3 deploy/paperless/terminy/test_daty.py`.
+Lista i widok **„Dokumenty wg daty”** (z `schemat.py`, na pulpicie i w pasku bocznym administratora) sortują po dacie dokumentu, najnowsze na górze. Testy: `python3 .ai/modules/paperless/kod/terminy/test_daty.py`.
 
 ### Krok ocr-ai: pismo ręczne i zdjęcia notatek (HOM-167)
 
@@ -230,14 +230,14 @@ docker compose exec -T webserver python3 manage.py shell < terminy-schemat.py
 docker compose build --pull terminy && docker compose up -d terminy
 # porównanie bez zapisu: Tesseract vs Claude dla 10 dokumentów z tagiem ocr-ai (zużywa 10 wywołań limitu)
 docker compose exec -T terminy python /app/terminy.py ocr-porownanie 10
-python3 deploy/paperless/terminy/test_ocr_ai.py                   # testy w repo, Claude udawany
+python3 .ai/modules/paperless/kod/terminy/test_ocr_ai.py                   # testy w repo, Claude udawany
 ```
 
 Wbudowane AI Paperlessa 3.4 (ustawienia → AI) tylko podpowiada w oknie edycji, na żądanie: nie wypełnia pól własnych, nie zostawia notatki i nie podaje pewności, dlatego krok jest własnym skryptem.
 
 ### Krok paragony: zdjęcia paragonów (HOM-331)
 
-`terminy/paragony_krok.py` w tym samym kontenerze czyta nowe skany paragonów przez Claude Code (jak krok ocr-ai: obrazy z `pdftoppm`, `--tools ""`), zapisuje pozycje i kategorie produktów w SQLite i przekazuje paragon do dopasowania w Firefly III. Reguły odczytu, schemat odpowiedzi i lista kategorii są w `terminy/paragon_odczyt.py`, wspólnym ze skryptem ręcznym `scripts/finanse/paragony.py`. Opis dla użytkownika: [`docs/finanse.md`](../../docs/finanse.md#automat-paragonów-etap-2).
+`terminy/paragony_krok.py` w tym samym kontenerze czyta nowe skany paragonów przez Claude Code (jak krok ocr-ai: obrazy z `pdftoppm`, `--tools ""`), zapisuje pozycje i kategorie produktów w SQLite i przekazuje paragon do dopasowania w Firefly III. Reguły odczytu, schemat odpowiedzi i lista kategorii są w `terminy/paragon_odczyt.py`, wspólnym ze skryptem ręcznym `scripts/finanse/paragony.py`. Opis dla użytkownika: [`docs/finanse.md`](../../../../docs/finanse.md#automat-paragonów-etap-2).
 
 | Element | Opis |
 |---|---|
@@ -260,7 +260,7 @@ install -d -o 1000 -g 1000 -m 755 stan/paragony
 # odczyt jednego dokumentu: bez zapisu (tymczasowa baza ze słownikiem), potem z zapisem
 docker compose exec -T terminy python /app/terminy.py paragon 586 --bez-zapisu
 docker compose exec -T terminy python /app/terminy.py paragon 586
-python3 deploy/paperless/terminy/test_paragony_krok.py            # testy w repo, Claude udawany
+python3 .ai/modules/paperless/kod/terminy/test_paragony_krok.py            # testy w repo, Claude udawany
 ```
 
 ## Serwer MCP (HOM-165)
@@ -301,7 +301,7 @@ curl -s http://192.168.51.12:8130/health                    # {"status":"ok"}
 curl -s -o /dev/null -w '%{http_code}\n' -X POST http://192.168.51.12:8130/mcp   # 401
 ```
 
-Klient w CT 103 (konto `claude`): token w `~/.config/homelab/paperless-mcp` (600), potem `claude mcp add --scope user --transport http paperless http://192.168.51.12:8130/mcp --header "Authorization: Bearer $(cat ~/.config/homelab/paperless-mcp)"`. Klient w CT 104 (konto `dev`, Cezar): to samo z tokenem `ct104`; polecenie dla właściciela w [Dokumenty, „Claude i dokumenty”](../../docs/dokumenty.md#claude-i-dokumenty). Jev nie korzysta z MCP: zwraca tylko prawdopodobieństwa odpowiedzi i nie wywołuje narzędzi.
+Klient w CT 103 (konto `claude`): token w `~/.config/homelab/paperless-mcp` (600), potem `claude mcp add --scope user --transport http paperless http://192.168.51.12:8130/mcp --header "Authorization: Bearer $(cat ~/.config/homelab/paperless-mcp)"`. Klient w CT 104 (konto `dev`, Cezar): to samo z tokenem `ct104`; polecenie dla właściciela w [Dokumenty, „Claude i dokumenty”](../../../../docs/dokumenty.md#claude-i-dokumenty). Jev nie korzysta z MCP: zwraca tylko prawdopodobieństwa odpowiedzi i nie wywołuje narzędzi.
 
 Nowy token klienta: dopisz wiersz w `tokens.toml` i `docker compose restart mcp`. Odebranie dostępu: usuń wiersz i zrestartuj.
 
@@ -311,7 +311,7 @@ Widget pokazuje liczbę dokumentów i dokumentów w skrzynce. Używa tokenu osob
 
 ## Home Assistant (HOM-164)
 
-Integracja `paperless_ngx` w Home Assistancie (VM 100) i czujniki terminów. Opis i kroki dla właściciela: [`docs/dokumenty.md`](../../docs/dokumenty.md#home-assistant).
+Integracja `paperless_ngx` w Home Assistancie (VM 100) i czujniki terminów. Opis i kroki dla właściciela: [`docs/dokumenty.md`](../../../../docs/dokumenty.md#home-assistant).
 
 | Co | Gdzie |
 |---|---|
@@ -330,11 +330,11 @@ Stan 2026-11-13: konto i token utworzone; `/api/statistics/` 200 (197 dokumentó
 
 ## Dopasowanie do Firefly III (HOM-171)
 
-Konto `dopasowanie` z [`konto-podgladu.py`](konto-podgladu.py) z `KONTO=dopasowanie`: `view_document`, `change_document`, `view_customfield`, `view_tag`, bez hasła i bez `staff`; workflow **„Dopasowanie: podgląd dokumentów”** daje mu podgląd każdego nowego dokumentu. Kontener `dokumenty` w stosie Firefly szuka nim dokumentu po nazwie pliku (`original_filename__iexact`) i bierze tylko jego numer. Od HOM-225 wpisuje też odnośnik zwrotny: puste pole własne **Firefly** (typ URL, adres transakcji) i tag `firefly`, przez `bulk_edit`, więc inne pola dokumentu zostają. Skrypt [`dopasowanie-schemat.py`](dopasowanie-schemat.py) zakłada pole, tag i widok **„Firefly: dokumenty z transakcją”** (dokumenty z polem „Firefly”, kolumna z odnośnikiem). Od HOM-237 zakłada też pole **Ta sama transakcja** (typ odnośnik do dokumentu): dokumenty z tym samym adresem w polu „Firefly” dostają tam odnośniki do siebie nawzajem; Paperless sam utrzymuje odnośnik zwrotny. Token leży w `/opt/firefly/sekrety/paperless-dopasowanie` (600), polecenia w [`.ai/modules/firefly/kod/README.md`](../../.ai/modules/firefly/kod/README.md), sekcja „Dokumenty z poczty”. Pliki z poczty przychodzą do `consume/poczta/paragon` i `consume/poczta/rachunki` (tagi `poczta` i `paragon` albo `rachunki`) od odsiewu ([Finanse: paragony z poczty](../../docs/finanse-dokumenty.md)).
+Konto `dopasowanie` z [`konto-podgladu.py`](konto-podgladu.py) z `KONTO=dopasowanie`: `view_document`, `change_document`, `view_customfield`, `view_tag`, bez hasła i bez `staff`; workflow **„Dopasowanie: podgląd dokumentów”** daje mu podgląd każdego nowego dokumentu. Kontener `dokumenty` w stosie Firefly szuka nim dokumentu po nazwie pliku (`original_filename__iexact`) i bierze tylko jego numer. Od HOM-225 wpisuje też odnośnik zwrotny: puste pole własne **Firefly** (typ URL, adres transakcji) i tag `firefly`, przez `bulk_edit`, więc inne pola dokumentu zostają. Skrypt [`dopasowanie-schemat.py`](dopasowanie-schemat.py) zakłada pole, tag i widok **„Firefly: dokumenty z transakcją”** (dokumenty z polem „Firefly”, kolumna z odnośnikiem). Od HOM-237 zakłada też pole **Ta sama transakcja** (typ odnośnik do dokumentu): dokumenty z tym samym adresem w polu „Firefly” dostają tam odnośniki do siebie nawzajem; Paperless sam utrzymuje odnośnik zwrotny. Token leży w `/opt/firefly/sekrety/paperless-dopasowanie` (600), polecenia w [`.ai/modules/firefly/kod/README.md`](../../firefly/kod/README.md), sekcja „Dokumenty z poczty”. Pliki z poczty przychodzą do `consume/poczta/paragon` i `consume/poczta/rachunki` (tagi `poczta` i `paragon` albo `rachunki`) od odsiewu ([Finanse: paragony z poczty](../../../../docs/finanse-dokumenty.md)).
 
 ## Tailscale
 
-Wzorzec jak w [Navidrome](../../.ai/modules/navidrome/kod/README.md#tailscale): sidecar ma własny kontener, `serve.json` kieruje `https://docs…` na `http://webserver:8000`, a Paperless publikuje port `8000` w LAN sam. Dostęp w domu działa także bez Tailscale.
+Wzorzec jak w [Navidrome](../../navidrome/kod/README.md#tailscale): sidecar ma własny kontener, `serve.json` kieruje `https://docs…` na `http://webserver:8000`, a Paperless publikuje port `8000` w LAN sam. Dostęp w domu działa także bez Tailscale.
 
 ### Logowanie węzła (Ty, raz)
 
@@ -388,8 +388,8 @@ Dokumenty testowe usunięte (także z kosza).
 
 ## Kopia i aktualizacje
 
-- Kopia: `/mnt/crucial/dokumenty` (także `oryginaly` i `do-konwersji`) co noc w grupie `host/documents-auto` na PBS `wd12`, poprzedzona świeżym eksportem Paperlessa ([nightly-backup](../nightly-backup/README.md#dokumenty-hom-105)). Baza i indeks w `vzdump` CT 101. Odtworzenie na czysto: eksport z PBS + `document_importer`.
+- Kopia: `/mnt/crucial/dokumenty` (także `oryginaly` i `do-konwersji`) co noc w grupie `host/documents-auto` na PBS `wd12`, poprzedzona świeżym eksportem Paperlessa ([nightly-backup](../../../../deploy/nightly-backup/README.md#dokumenty-hom-105)). Baza i indeks w `vzdump` CT 101. Odtworzenie na czysto: eksport z PBS + `document_importer`.
 - Pola własne z terminami są w bazie Paperlessa (vzdump CT 101 i nocny eksport); `/opt/paperless/stan` i token w `sekrety/` obejmuje vzdump, a stan da się odtworzyć jednym przebiegiem.
 - Baza paragonów `/opt/paperless/stan/paragony/paragony.sqlite` (pozycje, słownik kategorii) jest w nocnym `vzdump` CT 101; odczyty da się powtórzyć z oryginałów w Paperlessie, poprawki właściciela tylko z kopii.
 - Serwer MCP nie ma danych; jego sekrety w `sekrety/mcp` obejmuje vzdump CT 101.
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml` i `Dockerfile`) i WUD w CT 101, także obraz konwertera i serwera MCP (`ghcr.io/pvliesdonk/paperless-mcp`, tylko wydania `vX.Y.Z`); obraz kontenera `terminy` budowany jest lokalnie i WUD go pomija (`wud.watch: "false"`), jego obraz bazowy i Claude Code aktualizuje tylko Renovate; oba skrypty nie mają zależności spoza Pythona. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml` i `Dockerfile`) i WUD w CT 101, także obraz konwertera i serwera MCP (`ghcr.io/pvliesdonk/paperless-mcp`, tylko wydania `vX.Y.Z`); obraz kontenera `terminy` budowany jest lokalnie i WUD go pomija (`wud.watch: "false"`), jego obraz bazowy i Claude Code aktualizuje tylko Renovate; oba skrypty nie mają zależności spoza Pythona. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../../../docs/aktualizacje.md).

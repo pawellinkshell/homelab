@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for uzupelnij.py (HOM-166): python3 deploy/paperless/terminy/test_uzupelnij.py
+"""Unit tests for uzupelnij.py (HOM-166): python3 .ai/modules/paperless/kod/terminy/test_uzupelnij.py
 Claude is a fake; all document texts are made up."""
 import datetime
 import json
@@ -313,9 +313,9 @@ class Wywolanie(unittest.TestCase):
         # HOM-630: byte-identical copy of the one cost logger, installed and mounted
         tu = os.path.dirname(os.path.abspath(__file__))
         with open(os.path.join(tu, "claude_koszty.py"), "rb") as a, \
-                open(os.path.join(tu, "..", "..", "..", ".ai", "modules", "pytania", "kod", "claude_koszty.py"), "rb") as b:
+                open(os.path.join(tu, "..", "..", "..", "pytania", "kod", "claude_koszty.py"), "rb") as b:
             self.assertEqual(a.read(), b.read(), "run: cp .ai/modules/pytania/kod/claude_koszty.py "
-                             "deploy/paperless/terminy/claude_koszty.py")
+                             ".ai/modules/paperless/kod/terminy/claude_koszty.py")
         with open(os.path.join(tu, "..", "manifest.json"), encoding="utf-8") as f:
             pliki = {p["src"]: p for p in json.load(f)["files"]}
         self.assertEqual(pliki["terminy/claude_koszty.py"].get("restart"), ["terminy"])

@@ -5,10 +5,10 @@ zapisz_uzycie appends one JSONL line per finished `claude -p` call to
 langfuse-zrodla turns each line into a trace.
 
 Source of truth: .ai/modules/pytania/kod/claude_koszty.py. pve-op app-deploy copies only files inside a
-stack directory, so deploy/poczta/claude_koszty.py and deploy/paperless/terminy/claude_koszty.py
+stack directory, so deploy/poczta/claude_koszty.py and .ai/modules/paperless/kod/terminy/claude_koszty.py
 are byte-identical copies, checked by the tests of each stack:
   cp .ai/modules/pytania/kod/claude_koszty.py deploy/poczta/claude_koszty.py
-  cp .ai/modules/pytania/kod/claude_koszty.py deploy/paperless/terminy/claude_koszty.py
+  cp .ai/modules/pytania/kod/claude_koszty.py .ai/modules/paperless/kod/terminy/claude_koszty.py
 Stdlib only.
 """
 import datetime

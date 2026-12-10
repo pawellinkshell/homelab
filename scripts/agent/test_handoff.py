@@ -389,7 +389,7 @@ class HandoffTest(unittest.TestCase):
 
     def test_bounded_context_candidates(self):
         # HOM-514: several agents fit → the session is told and the log lists them
-        self.linear_answer([], description="Zmiana deploy/paperless/a i .ai/modules/firefly/kod/b\n")
+        self.linear_answer([], description="Zmiana .ai/modules/paperless/kod/a i .ai/modules/firefly/kod/b\n")
         self.run_h("--issue", "HOM-82", "Implement HOM-82 now")
         self.assertIn("several agents fit this task (firefly, paperless)", self.prompt_of())
         self.assertEqual(self.log()[-1]["context"], ["candidates:firefly", "candidates:paperless"])

@@ -5,7 +5,7 @@ description: Reads one receipt by hand (a Paperless document or a local file) in
 
 # Procedure: manual receipt reading
 
-Unit of work: `scripts/finanse/paragony.py` (stage 1; reading rules and categories are shared with the automatic receipt step `deploy/paperless/terminy/paragon_odczyt.py`). Not deployed; run by hand in CT 103 from the repo. Module card: [card.md](@/card.md).
+Unit of work: `scripts/finanse/paragony.py` (stage 1; reading rules and categories are shared with the automatic receipt step `terminy/paragon_odczyt.py` of the Paperless stack). Not deployed; run by hand in CT 103 from the repo. Module card: [card.md](@/card.md).
 
 ## When
 - The owner asks to read one receipt, or a change to the shared reading rules needs a check on a real document.

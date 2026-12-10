@@ -1,11 +1,11 @@
 # Paperless: service account with fixed permissions and a view workflow for new documents (HOM-629;
 # replaces the copies ha-schemat.py, mcp-schemat.py, deploy/bramka/paperless-konto.py and the account
 # part of dopasowanie-schemat.py). The env variable KONTO picks a profile from PROFILES below.
-# Run in CT 101 (agent from CT 103: ssh docker '<command>' < deploy/paperless/konto-podgladu.py):
+# Run in CT 101 (agent from CT 103: ssh docker '<command>' < .ai/modules/paperless/kod/konto-podgladu.py):
 #   cd /opt/paperless && docker compose exec -T -e KONTO=ha webserver python3 manage.py shell < konto-podgladu.py
 # Idempotent: creates missing items only. The account's permissions are reset to the profile on every run,
 # so a permission added by hand in the UI disappears here. An existing workflow stays untouched.
-# Tokens are created separately: deploy/paperless/README.md („Home Assistant”, „Serwer MCP”),
+# Tokens are created separately: .ai/modules/paperless/kod/README.md („Home Assistant”, „Serwer MCP”),
 # .ai/modules/firefly/kod/README.md („Dokumenty z poczty”), docs/bramka-podgladu.md („Wdrożenie”).
 import os
 

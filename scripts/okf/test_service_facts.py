@@ -155,7 +155,7 @@ class MiniYaml(unittest.TestCase):
                              cwd=ROOT, capture_output=True, text=True, check=True).stdout
         rels = [sf.HOMEPAGE_SERVICES] + out.split()
         self.assertIn(".ai/modules/tailnet/kod/docker-compose.yml", rels)
-        self.assertIn("deploy/paperless/docker-compose.yml", rels)
+        self.assertIn(".ai/modules/paperless/kod/docker-compose.yml", rels)
         for rel in sorted(rels):
             with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
                 text = f.read()

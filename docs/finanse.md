@@ -231,7 +231,7 @@ Paragony i rachunki z poczty (Bolt, Uber, Enea) trafiają do Paperlessa same, a 
 
 ### Automat paragonów (etap 2)
 
-Działa w usłudze `terminy` Paperlessa (CT 101, `/opt/paperless`), co 10 minut. Plik [`deploy/paperless/terminy/paragony_krok.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/terminy/paragony_krok.py).
+Działa w usłudze `terminy` Paperlessa (CT 101, `/opt/paperless`), co 10 minut. Plik [`.ai/modules/paperless/kod/terminy/paragony_krok.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/modules/paperless/kod/terminy/paragony_krok.py).
 
 1. Bierze dokumenty dodane w ostatnich 60 dniach: typu „Rachunek/paragon” oraz bez typu, jeśli tekst OCR ma „paragon fiskalny”, „PTU” albo „niefiskalny” albo jest fakturą sprzedaży ze sklepu („faktura” blisko „data sprzedaży”, np. faktura do paragonu z Biedronki). Pomija dokumenty z poczty (tag `poczta`).
 2. Robi z dokumentu obrazy w pełnej szerokości. Długi paragon idzie w kilku zachodzących na siebie kawałkach, żeby drobny druk był czytelny.
@@ -259,7 +259,7 @@ docker compose -f /opt/paperless/docker-compose.yml exec terminy python /app/ter
 
 Pierwsze polecenie tylko pokazuje odczyt. Drugie zapisuje go w bazie, w Paperlessie i na liście dla Firefly III. Każde zużywa jedno wywołanie z dziennego limitu.
 
-**Wyłączenie:** `TERMINY_PARAGONY: "0"` w `deploy/paperless/docker-compose.yml`. Model zmienia `TERMINY_PARAGONY_MODEL`.
+**Wyłączenie:** `TERMINY_PARAGONY: "0"` w `.ai/modules/paperless/kod/docker-compose.yml`. Model zmienia `TERMINY_PARAGONY_MODEL`.
 
 **Baza dla kolejnych etapów.** SQLite, kopia w nocnym `vzdump` CT 101. Kwoty w groszach.
 
@@ -321,7 +321,7 @@ Szczegóły techniczne: [.ai/modules/firefly/kod/README.md](https://github.com/p
 
 ### Ręczny odczyt (etap 1)
 
-Skrypt [`scripts/finanse/paragony.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/paragony.py) czyta jeden paragon i pokazuje, co zostało kupione. Niczego nie zapisuje. Reguły odczytu i lista kategorii są wspólne z automatem (`deploy/paperless/terminy/paragon_odczyt.py`).
+Skrypt [`scripts/finanse/paragony.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/paragony.py) czyta jeden paragon i pokazuje, co zostało kupione. Niczego nie zapisuje. Reguły odczytu i lista kategorii są wspólne z automatem (`.ai/modules/paperless/kod/terminy/paragon_odczyt.py`).
 
 Co robi skrypt:
 

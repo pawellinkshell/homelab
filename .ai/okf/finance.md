@@ -4,7 +4,7 @@ description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
 code_refs: [.ai/modules/firefly/kod/.env.example, .ai/modules/firefly/kod/README.md, .ai/modules/firefly/kod/cron.py, .ai/modules/firefly/kod/test_cron.py, .ai/modules/firefly/kod/docker-compose.yml, .ai/modules/firefly/kod/manifest.json, .ai/modules/firefly/kod/ts-config/**, scripts/finanse/**, docs/finanse.md]
 docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, .ai/modules/firefly/kod/README.md, .ai/modules/spliit/kod/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T16:34:42Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T14:30:00Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit
@@ -21,7 +21,7 @@ The Firefly stack is module [firefly](okf:modules/firefly) (contract, events, ag
 - PayPal foreign-currency entries get PLN at the NBP mid rate and tag `kurs-szacowany`.
 - Homepage tile „Firefly III” (HOM-539): balances per bank and account from the `homepage` token via hoststats `/api/finanse/salda` (card [homepage-hoststats](homepage-hoststats.md)); credit cards as debt; loans/liabilities not shown there.
 - Tokens: `data-importer` (`/opt/firefly/.env`, `FIREFLY_IMPORTER_TOKEN`), `homepage` (`/opt/homepage/.env`, `HOMEPAGE_VAR_FIREFLY_TOKEN`).
-- Scripts in `scripts/finanse/`: `kategorie.py` (categories/tags), `przeplywy.py` (monthly cash-flow), `paragony.py` (manual receipt reader via `claude -p`, core shared with the automatic step `deploy/paperless/terminy/paragon_odczyt.py`; Paperless via the agent gate `192.168.51.25:8202` with `bramka-token`, PAPERLESS_TOKEN switches to direct, HOM-247), importers per bank (CSV importers share `firefly_api.call`, retry on 5xx, HOM-632). Tests `test_*.py` there.
+- Scripts in `scripts/finanse/`: `kategorie.py` (categories/tags), `przeplywy.py` (monthly cash-flow), `paragony.py` (manual receipt reader via `claude -p`, core shared with the automatic step `.ai/modules/paperless/kod/terminy/paragon_odczyt.py`; Paperless via the agent gate `192.168.51.25:8202` with `bramka-token`, PAPERLESS_TOKEN switches to direct, HOM-247), importers per bank (CSV importers share `firefly_api.call`, retry on 5xx, HOM-632). Tests `test_*.py` there.
 - Partner rules: tag `wspólne z partnerką` (set by owner), category „Rozliczenia z partnerką”; local rules file `~/.config/homelab/finanse.json` (not in repo).
 - Bills (HOM-147): `date` = first payment of the standing order (day 5 for Alior „previous working day” bills 12/13, since Firefly has no holiday shift), notes line 1 „Od … do …”/„Od …, bezterminowo”, end_date only on instalments (Firefly keeps listing pay dates past it; set bill inactive after last instalment). Own transfers Erste→Alior 6000 and Alior→PKO 3850 are recurrences 1–2, `active=false` on purpose (bank import brings them; active would duplicate). Bill rules 1–15, 89–92 checked vs full history 2026-11-15.
 - Backup: all in CT 101 vzdump. Nightly `pg_dump -Fc` of Firefly (+ `upload` volume tar) and Spliit to `pve:/mnt/crucial/zrzuty/{firefly,spliit}` for the offsite copy (HOM-250, card [backup](backup.md)); restore steps `docs/kopia-poza-domem.md` („Odtworzenie baz”). Renaming db user/name or compose path breaks `zrzuty-baz` (list from `backup.dump` in the `module.yaml` files).

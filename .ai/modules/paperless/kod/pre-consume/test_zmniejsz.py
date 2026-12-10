@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Tests for the pre-consume scan shrinker (HOM-361): python3 deploy/paperless/pre-consume/test_zmniejsz.py
+"""Tests for the pre-consume scan shrinker (HOM-361): python3 .ai/modules/paperless/kod/pre-consume/test_zmniejsz.py
 
 The size rules run everywhere. The PDF/JPEG tests need pikepdf and Pillow, which exist in the
 Paperless image; elsewhere they are skipped. Full run, in a throwaway container with a limit:
-  docker run --rm --memory 1g -v "$PWD/deploy/paperless/pre-consume:/t:ro" --entrypoint python3 \
+  docker run --rm --memory 1g -v "$PWD/.ai/modules/paperless/kod/pre-consume:/t:ro" --entrypoint python3 \
     ghcr.io/paperless-ngx/paperless-ngx:3.4.2 /t/test_zmniejsz.py
 """
 import importlib.util

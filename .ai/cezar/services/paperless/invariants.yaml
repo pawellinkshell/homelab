@@ -1,5 +1,5 @@
 # Paperless invariants (HOM-380). Each rule is checked by scripts/okf/service_facts.py
-# against deploy/paperless/docker-compose.yml; a failing rule fails run_checks.py.
+# against .ai/modules/paperless/kod/docker-compose.yml; a failing rule fails run_checks.py.
 # Kinds: env_equals {container, name, value}, env_items_exclude {container, name, pattern}
 # (comma-separated value, no item may match the regex), key_set {containers, key}
 # (key may be dotted: environment.NAME), ports_bound_to {ip} (every published port binds

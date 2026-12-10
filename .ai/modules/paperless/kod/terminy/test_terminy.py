@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for terminy.py (HOM-163): python3 deploy/paperless/terminy/test_terminy.py
+"""Unit tests for terminy.py (HOM-163): python3 .ai/modules/paperless/kod/terminy/test_terminy.py
 All document texts are made up."""
 import datetime
 import importlib.util

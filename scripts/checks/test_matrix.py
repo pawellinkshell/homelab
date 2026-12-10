@@ -88,7 +88,7 @@ class TestSelection(unittest.TestCase):
     def test_stack(self):
         o = oracles(["deploy/paperless/terminy/x.py"])
         self.assertTrue({"manifests", "deploy-docs", "paperless-tests"} <= o)
-        self.assertIn("deploy/paperless/terminy/test_terminy.py", scripts(["deploy/paperless/terminy/x.py"]))
+        self.assertIn(".ai/modules/paperless/kod/terminy/test_terminy.py", scripts(["deploy/paperless/terminy/x.py"]))
 
     def test_stack_in_module_code(self):
         # HOM-1254 A3/A4: .ai/modules/<x>/kod/ (D12) gets the checks deploy/<x>/ gets

@@ -5,10 +5,10 @@ description: Checks or changes the Paperless pre-consume script zmniejsz.py that
 
 # Procedure: pre-consume shrink
 
-Unit of work: `deploy/paperless/pre-consume/zmniejsz.py` (`PAPERLESS_PRE_CONSUME_SCRIPT`, mounted into `webserver` as `/usr/src/paperless/scripts/zmniejsz.py`). Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
+Unit of work: `.ai/modules/paperless/kod/pre-consume/zmniejsz.py` (`PAPERLESS_PRE_CONSUME_SCRIPT`, mounted into `webserver` as `/usr/src/paperless/scripts/zmniejsz.py`). Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
 
 ## When
-- A new scan is much larger than expected, OCR is slow, or memory of `webserver` peaks on one document. [`deploy/paperless/README.md` „Mniejsze skany”]
+- A new scan is much larger than expected, OCR is slow, or memory of `webserver` peaks on one document. [`.ai/modules/paperless/kod/README.md` „Mniejsze skany”]
 - `docker compose logs webserver | grep zmniejsz:` shows errors, or the owner wants other limits.
 
 ## Steps
@@ -19,5 +19,5 @@ Unit of work: `deploy/paperless/pre-consume/zmniejsz.py` (`PAPERLESS_PRE_CONSUME
 5. Barcodes are read before the script, so `PAPERLESS_CONSUMER_BARCODE_DPI` stays `150` (invariant `barcode-dpi`). [compose `webserver.environment`]
 
 ## Check
-- `python3 deploy/paperless/pre-consume/test_zmniejsz.py` (size rules anywhere); the full PDF/JPEG tests need the Paperless image: the `docker run --rm --memory 1g … /t/test_zmniejsz.py` command in the test header.
+- `python3 .ai/modules/paperless/kod/pre-consume/test_zmniejsz.py` (size rules anywhere); the full PDF/JPEG tests need the Paperless image: the `docker run --rm --memory 1g … /t/test_zmniejsz.py` command in the test header.
 - A change is deployed per [DEPLOY.md](@/deploy/DEPLOY.md) (manifest restarts `webserver`); then import one scan and read the `zmniejsz:` log line.

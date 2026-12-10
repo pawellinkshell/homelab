@@ -5,10 +5,10 @@ description: Prints ASN barcode label sheets or the PATCHT separator page for Pa
 
 # Procedure: ASN labels and separator page
 
-Unit of work: `deploy/paperless/asn/naklejki_asn.py` (mounted read-only into `webserver` as `/usr/src/paperless/scripts/naklejki_asn.py`). Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
+Unit of work: `.ai/modules/paperless/kod/asn/naklejki_asn.py` (mounted read-only into `webserver` as `/usr/src/paperless/scripts/naklejki_asn.py`). Module card: [card.md](@/card.md); host: [CT 101](okf:infra/compute/docker). Commands run in CT 101 in `/opt/paperless`.
 
 ## When
-- The owner wants a sheet of ASN stickers (`ASN00042` → ASN 42) or the `PATCHT` separator page that splits a scan. [`deploy/paperless/README.md` „Kody kreskowe i ASN”]
+- The owner wants a sheet of ASN stickers (`ASN00042` → ASN 42) or the `PATCHT` separator page that splits a scan. [`.ai/modules/paperless/kod/README.md` „Kody kreskowe i ASN”]
 - An import failed because the ASN is already taken (duplicate). [README table „Kod”]
 
 ## Steps
@@ -19,5 +19,5 @@ Unit of work: `deploy/paperless/asn/naklejki_asn.py` (mounted read-only into `we
 5. Duplicate ASN on import: the sticker was used twice; the owner re-scans with a fresh sticker. Never edit the state file to lower the number.
 
 ## Check
-- `python3 deploy/paperless/asn/test_naklejki_asn.py` after any change to the script (numbering, sheet layout, state file).
+- `python3 .ai/modules/paperless/kod/asn/test_naklejki_asn.py` after any change to the script (numbering, sheet layout, state file).
 - A change to the script is deployed per [DEPLOY.md](@/deploy/DEPLOY.md) (manifest restarts `webserver`).

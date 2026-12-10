@@ -157,7 +157,7 @@ CT 108 `bramka` (Debian 13, nieuprzywilejowany, Docker z repozytorium `download.
 - **Stan i dziennik**: `ssh pve-op status 108 bramka.service`, `ssh pve-op logs 108 bramka.service`.
 - **Zmiana stosu** (`deploy/bramka/`) jest klasy C: łączy ją właściciel.
 
-Konto Paperlessa `bramka` (tylko `view_*`) tworzy agent skryptem `deploy/paperless/konto-podgladu.py` z `KONTO=bramka` (`ssh docker 'cd /opt/paperless && docker compose exec -T -e KONTO=bramka webserver python3 manage.py shell' < deploy/paperless/konto-podgladu.py`, CT 101). Jego token przeszedł z CT 101 razem z `.env`. Nowy token zapisuje do `bramka.env` właściciel (na `pve`: `pct exec 101 -- sh -c 'cd /opt/paperless && docker compose exec -T webserver python3 manage.py drf_create_token bramka'`, potem `read -rs` jak w kroku 1), bo agent nie pisze do CT 108.
+Konto Paperlessa `bramka` (tylko `view_*`) tworzy agent skryptem `.ai/modules/paperless/kod/konto-podgladu.py` z `KONTO=bramka` (`ssh docker 'cd /opt/paperless && docker compose exec -T -e KONTO=bramka webserver python3 manage.py shell' < .ai/modules/paperless/kod/konto-podgladu.py`, CT 101). Jego token przeszedł z CT 101 razem z `.env`. Nowy token zapisuje do `bramka.env` właściciel (na `pve`: `pct exec 101 -- sh -c 'cd /opt/paperless && docker compose exec -T webserver python3 manage.py drf_create_token bramka'`, potem `read -rs` jak w kroku 1), bo agent nie pisze do CT 108.
 
 Kroki właściciela (klucze, których agent nie może utworzyć):
 

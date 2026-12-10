@@ -935,7 +935,7 @@
      "trigger": "event",
      "schedule": "na bieżąco (watcher consume)",
      "host": "CT 101",
-     "source": "deploy/paperless/docker-compose.yml, pre-consume/zmniejsz.py, konwerter/konwerter.py",
+     "source": ".ai/modules/paperless/kod/docker-compose.yml, pre-consume/zmniejsz.py, konwerter/konwerter.py",
      "steps": [
       {
        "name": "Skan PDF/upload do consume lub przez Prześlij",
@@ -965,7 +965,7 @@
      "trigger": "container",
      "schedule": "co 10 min (TERMINY_CO_ILE=600)",
      "host": "CT 101",
-     "source": "deploy/paperless/terminy/*.py, docker-compose.yml",
+     "source": ".ai/modules/paperless/kod/terminy/*.py, docker-compose.yml",
      "steps": [
       {
        "name": "Reguły terminów wypełniają pola Termin/Akcja/Kwota",
@@ -1020,7 +1020,7 @@
      "trigger": "pr",
      "schedule": "po merge",
      "host": "CT 101",
-     "source": "deploy/paperless/manifest.json, scripts/smoke/renowacja.py",
+     "source": ".ai/modules/paperless/kod/manifest.json, scripts/smoke/renowacja.py",
      "steps": [
       {
        "name": "pve-op app-diff i app-deploy paperless",
@@ -4485,7 +4485,7 @@
    "area": "paperless",
    "kind": "auto",
    "host": "CT 101 (kontener)",
-   "source": "deploy/paperless/terminy",
+   "source": ".ai/modules/paperless/kod/terminy",
    "when": "co 10 min",
    "every": 10
   },

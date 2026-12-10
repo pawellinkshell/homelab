@@ -11,8 +11,8 @@ Od 2026-11-09 działa tu [FileBrowser Quantum](https://github.com/gtsteffaniak/f
 | Obraz | `gtstef/filebrowser`, kanał stable (`X.Y.Z-stable`) |
 | Pliki | `/mnt/crucial/media` → `/srv` w kontenerze, źródło `media` (`filmy/`, `muzyka/`, `muzyka-do-importu/`) |
 | Import dokumentów | `/mnt/crucial/dokumenty/consume` → `/do-importu`, źródło `do-importu`; Paperless-ngx pobiera pliki i je usuwa, podfoldery stają się tagami ([HOM-106](https://linear.app/pawel-linkshell-homelab/issue/HOM-106), [instrukcja](../../../../docs/dokumenty.md)) |
-| Konwersja dokumentów | `/mnt/crucial/dokumenty/do-konwersji` → `/do-konwersji`, źródło `do-konwersji`; konwerter w stosie Paperlessa zamienia ZIP-y i formaty, których Paperless nie czyta, na PDF ([HOM-109](https://linear.app/pawel-linkshell-homelab/issue/HOM-109), [konwerter](../../../../deploy/paperless/README.md#konwerter-hom-109)) |
-| Do wydruku | `/mnt/crucial/dokumenty/do-druku` → `/do-druku`, źródło `do-druku`; arkusze naklejek ASN i rozdzielacz z [generatora w Paperlessie](../../../../deploy/paperless/README.md#kody-kreskowe-i-asn-hom-162) ([HOM-162](https://linear.app/pawel-linkshell-homelab/issue/HOM-162)) |
+| Konwersja dokumentów | `/mnt/crucial/dokumenty/do-konwersji` → `/do-konwersji`, źródło `do-konwersji`; konwerter w stosie Paperlessa zamienia ZIP-y i formaty, których Paperless nie czyta, na PDF ([HOM-109](https://linear.app/pawel-linkshell-homelab/issue/HOM-109), [konwerter](../../paperless/kod/README.md#konwerter-hom-109)) |
+| Do wydruku | `/mnt/crucial/dokumenty/do-druku` → `/do-druku`, źródło `do-druku`; arkusze naklejek ASN i rozdzielacz z [generatora w Paperlessie](../../paperless/kod/README.md#kody-kreskowe-i-asn-hom-162) ([HOM-162](https://linear.app/pawel-linkshell-homelab/issue/HOM-162)) |
 | Użytkownik w kontenerze | `1000:1000`, właściciel `/mnt/crucial/media` |
 | Konfiguracja i baza | `/opt/filebrowser/data/config.yaml` (z repo: [`data/config.yaml`](data/config.yaml)), `/opt/filebrowser/data/database.sqlite` (w vzdump CT 101) |
 | Cache (podglądy, archiwa) | `/mnt/crucial/cache/filebrowser`, poza dyskiem CT 101 |
