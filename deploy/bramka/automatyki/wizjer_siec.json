@@ -1,0 +1,41 @@
+{
+  "alias": "Wizjer EZVIZ offline",
+  "description": "Powiadomienie, gdy wizjer jest niedostępny ponad 1 h, i po powrocie (HOM-1421). Tylko stan encji, bez strumienia. Restart HA w trakcie przerwy zeruje licznik.",
+  "mode": "single",
+  "triggers": [
+    {
+      "trigger": "state",
+      "id": "offline",
+      "entity_id": "sensor.hall_bialowieska_bateria",
+      "to": "unavailable",
+      "for": {
+        "hours": 1
+      }
+    },
+    {
+      "trigger": "state",
+      "id": "powrot",
+      "entity_id": "sensor.hall_bialowieska_bateria",
+      "from": "unavailable",
+      "not_to": [
+        "unavailable",
+        "unknown"
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "condition": "template",
+      "value_template": "{{ trigger.id == 'offline' or\n   (now() - trigger.from_state.last_changed).total_seconds() >= 3600 }}"
+    }
+  ],
+  "actions": [
+    {
+      "action": "notify.mobile_app_iphonejan",
+      "data": {
+        "title": "Wizjer EZVIZ",
+        "message": "{{ 'Wizjer jest niedostępny od ponad godziny (offline albo integracja EZVIZ w HA).' if trigger.id == 'offline' else 'Wizjer znów jest dostępny, bateria ' ~ trigger.to_state.state ~ '%.' }}"
+      }
+    }
+  ]
+}
