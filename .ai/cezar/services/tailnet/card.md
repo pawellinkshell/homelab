@@ -5,11 +5,11 @@ service: tailnet
 domain: foundations
 code_refs: [deploy/tailnet/**, .ai/cezar/services/tailnet/events.yaml, .ai/cezar/services/tailnet/invariants.yaml, .ai/cezar/services/tailnet/agent.yaml]
 docs: [deploy/tailnet/README.md]
-generated: {by: claude-code/homelab, at: 2026-12-04T19:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T02:30:00Z}
 stale_after: "2027-02-18"
 ---
 # Tailnet (service card)
-Platform service (tier 0): [platform/services/tailnet](../../../platform/services/tailnet/card.md).
+Module (tier 2, domain foundations): [modules/tailnet](../../../modules/tailnet/card.md).
 
 Context „Sieć i nazwy” (`network`) of domain foundations. Which apps get a name, sidecars and the subnet route stay in card [tailscale](../../../okf/tailscale.md). Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 

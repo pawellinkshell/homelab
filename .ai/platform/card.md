@@ -4,7 +4,7 @@ description: Root card of the platform tier - cross-cutting software standards e
 domain: platform
 code_refs: []
 docs: [docs/sekrety.md, docs/logowanie.md, docs/kopia-poza-domem.md, docs/pve-op.md, docs/claude-gate.md, docs/model-routing.md, docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-12-09T23:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-12-10T02:30:00Z}
 stale_after: "2027-03-04"
 ---
 # Platform (tier 0)
@@ -24,7 +24,7 @@ Root of `.ai/platform/` (id `okf:platform`), one of the two tier-0 roots of the 
   - [handoff](standards/handoff/card.md): checkpoint, fresh session, short English prompt.
 - `services/<x>/card.md` (id `okf:platform/services/<x>`): one shared platform service, its code in `deploy/<x>/` (`code_refs`), deploy knowledge in `services/<x>/deploy/DEPLOY.md`. Identity and access now:
   - [pocket-id](okf:modules/pocket-id): passkey identity provider and forward auth; a module of domain foundations since HOM-1351.
-  - [tailnet](services/tailnet/card.md): shared Tailscale Serve nodes for remote names.
+  - [tailnet](okf:modules/tailnet): shared Tailscale Serve nodes for remote names; a module of domain foundations since HOM-1116.
   - [vaultwarden](services/vaultwarden/card.md): the only password vault, `deploy: manual`.
 - Observability and deploy checks now:
   - [smoke](services/smoke/card.md): smoke checks every 30 min, deploy after merge with rollback, drift and image cleanup.
