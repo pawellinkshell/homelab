@@ -30,7 +30,7 @@ Don't check for the key before running: never list or read `~/.config/homelab` (
 
 ## Steps
 
-1. **Dry run** (the command above, no `--apply`). It writes nothing.
+1. **Dry run** (the command above, no `--apply`). It writes nothing. Run it exactly as the table gives it and add nothing before or after (no `; echo $?`, extra `&&`, `|` or `2>&1`): the gate passes only that form and may block any other. Read the exit code from the tool result.
 2. **Report** it to the owner in the layout below and ask whether to archive. An earlier „zarchiwizuj” or the limit error is the reason for the dry run, not the yes: the owner decides after seeing the numbers. Stop here until the answer.
 3. **Apply** only after that yes: the same command with `--apply`. Read „archived N of M” and „Linear archived N issues: …”, and report both; the second counts the cascade too, so its N can be larger than M.
 4. Exit 3: some issue was refused, or an API error stopped the run. Report „archived N of M”, the „Linear archived” line if printed and the message, then run the dry run again to see what is left before any second `--apply`.
