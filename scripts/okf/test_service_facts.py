@@ -442,7 +442,9 @@ class Resolver(unittest.TestCase):
         names = sorted({rel.split("/")[1] for rel in tracked if rel.count("/") > 1})
         self.assertTrue(names)
         for n in names:
-            self.assertEqual(sf.inputs_of(n)[0], f"deploy/{n}/", n)
+            # HOM-1382: a stack moved to kod/ may leave a CT creation script in deploy/<n>/
+            moved = os.path.isdir(os.path.join(ROOT, ".ai", "modules", n, "kod"))
+            self.assertEqual(sf.inputs_of(n)[0], f".ai/modules/{n}/kod/" if moved else f"deploy/{n}/", n)
 
     def test_a2_new_place(self):
         d = tempfile.TemporaryDirectory()
