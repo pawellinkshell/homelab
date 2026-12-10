@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import tempfile
 import tomllib
 import unittest
@@ -150,8 +151,44 @@ class Wdroz(unittest.TestCase):
         with mock.patch.object(wdroz.subprocess, "run",
                                side_effect=subprocess.TimeoutExpired("ssh", 1)), \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(wdroz.pve_op("app-deploy", "homepage"), (124, ""))
+            rc, out = wdroz.pve_op("app-deploy", "homepage")
+        self.assertEqual(rc, 124)
+        self.assertIn(wdroz.UNKNOWN_STATE, out)
         self.assertIn("recent", err.getvalue())
+
+    def test_deploy_without_answer_is_an_unknown_state(self):
+        """HOM-1265 A4: app-deploy/deploy started and SSH stayed silent: exit 1 with the marker
+        renowacja holds the stack on, no rollback, never a code that is retried."""
+        def run(cmd, **kw):
+            if cmd[2].endswith("diff"):
+                return mock.Mock(returncode=0, stdout="", stderr="")
+            raise subprocess.TimeoutExpired("ssh", 1)
+        err = io.StringIO()
+        with mock.patch.object(wdroz.subprocess, "run", side_effect=run) as r, \
+                redirect_stdout(io.StringIO()), redirect_stderr(err):
+            self.assertEqual(wdroz.main(["homepage"]), 1)
+        self.assertEqual([c.args[0][2] for c in r.call_args_list], ["app-diff", "app-deploy"])
+        self.assertIn(wdroz.UNKNOWN_STATE, err.getvalue())
+        import renowacja
+        self.assertEqual(wdroz.UNKNOWN_STATE, renowacja.UNKNOWN_STATE)
+
+    def test_pass_longer_than_pass_max_is_cut(self):
+        """HOM-1265 A1: a run_checks pass still running after PASS_MAX ends as ❌, once."""
+        hang = threading.Event()
+        self.addCleanup(hang.set)
+        with mock.patch.object(wdroz, "PASS_MAX", 0.1), \
+                mock.patch.object(wdroz, "run_checks", side_effect=lambda s: hang.wait(30) and []) as rc, \
+                mock.patch.object(wdroz.time, "sleep"), redirect_stdout(io.StringIO()):
+            t0 = wdroz.time.monotonic()
+            results = wdroz.check("homepage")
+        self.assertLess(wdroz.time.monotonic() - t0, 10)
+        self.assertTrue(wdroz.failed(results))
+        self.assertEqual(rc.call_count, 1)
+
+    def test_error_in_a_pass_is_not_swallowed(self):
+        with mock.patch.object(wdroz, "run_checks", side_effect=KeyError("x")), \
+                self.assertRaises(KeyError):
+            wdroz.check("homepage")
 
     def test_pve_ops_share_one_time_budget(self):
         """HOM-1192 B (round 6): app-diff, deploy and rollback sit inside one deadline, so wdroz.py
