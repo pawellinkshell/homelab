@@ -1,6 +1,6 @@
 # Langfuse (CT 110)
 
-Ślady pracy agentów LLM ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)). Jak korzystać: [docs/langfuse.md](../../docs/langfuse.md).
+Ślady pracy agentów LLM ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)). Jak korzystać: [docs/langfuse.md](../../../../docs/langfuse.md).
 
 | Plik | Rola |
 |---|---|
